@@ -25,6 +25,11 @@ const char* localized_function_name(ExcelLocale locale, std::string_view canonic
 /// case-insensitive), or nullptr when no localized name matches.
 const char* canonical_function_name(ExcelLocale locale, std::string_view localized) noexcept;
 
+/// Calls `visit(localized, context)` on every localized function name of
+/// every locale until one call returns true; returns whether one did.
+bool any_localized_function_name(bool (*visit)(std::string_view localized, const void* context),
+                                 const void* context) noexcept;
+
 /// Canonical spelling of the built-in defined name `name` (`Print_Area` or
 /// `_xlnm.Print_Area`, ASCII case-insensitive), without the `_xlnm.` prefix,
 /// or empty when it is none.

@@ -125,7 +125,55 @@ TEST(HostFunctionTable, RefusesWithTheDocumentedCode) {
       {"leading underscore", [](HostFunctionSpec& s) { s.name = "_ABC"; }, FormulonErrorCode::kInvalidArgument},
       {"storage prefix", [](HostFunctionSpec& s) { s.name = "_xludf.ABC"; }, FormulonErrorCode::kInvalidArgument},
       {"hyphen", [](HostFunctionSpec& s) { s.name = "A-B"; }, FormulonErrorCode::kInvalidArgument},
-      {"non-ASCII", [](HostFunctionSpec& s) { s.name = "F\xC3\xA9"; }, FormulonErrorCode::kInvalidArgument},
+      {"full-width underscore",
+       [](HostFunctionSpec& s) {
+         s.name =
+             "\xEF\xBC\xBF"
+             "ABC";
+       },
+       FormulonErrorCode::kInvalidArgument},
+      {"leading backslash", [](HostFunctionSpec& s) { s.name = "\\ABC"; }, FormulonErrorCode::kInvalidArgument},
+      {"full-width backslash",
+       [](HostFunctionSpec& s) {
+         s.name =
+             "\xEF\xBC\xBC"
+             "ABC";
+       },
+       FormulonErrorCode::kInvalidArgument},
+      {"question mark", [](HostFunctionSpec& s) { s.name = "A?B"; }, FormulonErrorCode::kInvalidArgument},
+      {"inner backslash", [](HostFunctionSpec& s) { s.name = "A\\B"; }, FormulonErrorCode::kInvalidArgument},
+      {"byte order mark",
+       [](HostFunctionSpec& s) {
+         s.name =
+             "A\xEF\xBB\xBF"
+             "B";
+       },
+       FormulonErrorCode::kInvalidArgument},
+      {"full-width question mark",
+       [](HostFunctionSpec& s) {
+         s.name =
+             "A\xEF\xBC\x9F"
+             "B";
+       },
+       FormulonErrorCode::kInvalidArgument},
+      {"malformed UTF-8", [](HostFunctionSpec& s) { s.name = "A\xC3"; }, FormulonErrorCode::kInvalidArgument},
+      {"ideographic space",
+       [](HostFunctionSpec& s) {
+         s.name =
+             "A\xE3\x80\x80"
+             "B";
+       },
+       FormulonErrorCode::kInvalidArgument},
+      {"full-width A1 cell", [](HostFunctionSpec& s) { s.name = "\xEF\xBC\xA1\xEF\xBC\x91"; },
+       FormulonErrorCode::kInvalidArgument},
+      {"256 UTF-16 units",
+       [](HostFunctionSpec& s) {
+         s.name.clear();
+         for (int i = 0; i < 128; ++i) {
+           s.name += "\xF0\x9F\x98\x80";
+         }
+       },
+       FormulonErrorCode::kInvalidArgument},
       {"A1 cell", [](HostFunctionSpec& s) { s.name = "AB12"; }, FormulonErrorCode::kInvalidArgument},
       {"R1C1 reference", [](HostFunctionSpec& s) { s.name = "R1C1"; }, FormulonErrorCode::kInvalidArgument},
       {"bare R", [](HostFunctionSpec& s) { s.name = "R"; }, FormulonErrorCode::kInvalidArgument},
@@ -155,6 +203,23 @@ TEST(HostFunctionTable, RefusesWithTheDocumentedCode) {
       {"TRUE", [](HostFunctionSpec& s) { s.name = "TRUE"; }, FormulonErrorCode::kAlreadyExists},
       {"false", [](HostFunctionSpec& s) { s.name = "false"; }, FormulonErrorCode::kAlreadyExists},
       {"localized name", [](HostFunctionSpec& s) { s.name = "SUMME"; }, FormulonErrorCode::kAlreadyExists},
+      {"full-width built-in", [](HostFunctionSpec& s) { s.name = "\xEF\xBC\xB3\xEF\xBC\xB5\xEF\xBC\xAD"; },
+       FormulonErrorCode::kAlreadyExists},
+      {"full-width TRUE", [](HostFunctionSpec& s) { s.name = "\xEF\xBC\xB4\xEF\xBC\xB2\xEF\xBC\xB5\xEF\xBC\xA5"; },
+       FormulonErrorCode::kAlreadyExists},
+      // сумм against ru-RU СУММ, länge against de-DE LÄNGE.
+      {"lower-case Cyrillic localized name", [](HostFunctionSpec& s) { s.name = "\xD1\x81\xD1\x83\xD0\xBC\xD0\xBC"; },
+       FormulonErrorCode::kAlreadyExists},
+      {"lower-case accented localized name",
+       [](HostFunctionSpec& s) {
+         s.name =
+             "l\xC3\xA4"
+             "nge";
+       },
+       FormulonErrorCode::kAlreadyExists},
+      {"full-width registered host function",
+       [](HostFunctionSpec& s) { s.name = "\xEF\xBD\x94\xEF\xBD\x81\xEF\xBD\x8B\xEF\xBD\x85\xEF\xBD\x8E"; },
+       FormulonErrorCode::kAlreadyExists},
       {"registered host function", [](HostFunctionSpec& s) { s.name = "taken"; }, FormulonErrorCode::kAlreadyExists},
       {"extra reservation", [](HostFunctionSpec& s) { s.name = "ReservedName"; }, FormulonErrorCode::kAlreadyExists},
   };
@@ -171,15 +236,69 @@ TEST(HostFunctionTable, RefusesWithTheDocumentedCode) {
   }
 }
 
+TEST(HostFunctionTable, AcceptsDefinedNameSpellingsVerbatim) {
+  HostFunctionTable table;
+  // Fé, Привет, 売上, MyФн, Отчёт.Сумма_1, Ñandú (NFD).
+  for (const char* name :
+       {"F\xC3\xA9", "\xD0\x9F\xD1\x80\xD0\xB8\xD0\xB2\xD0\xB5\xD1\x82", "\xE5\xA3\xB2\xE4\xB8\x8A",
+        "My\xD0\xA4\xD0\xBD", "\xD0\x9E\xD1\x82\xD1\x87\xD1\x91\xD1\x82.\xD0\xA1\xD1\x83\xD0\xBC\xD0\xBC\xD0\xB0_1",
+        "N\xCC\x83"
+        "andu\xCC\x81"}) {
+    auto added = table.add(MakeSpec(name), default_registry());
+    ASSERT_TRUE(added) << name << ": " << added.error().message;
+    EXPECT_EQ(added.value()->spec.name, name);
+    EXPECT_EQ(table.find(name), added.value()) << name;
+  }
+}
+
+TEST(HostFunctionTable, WideFoldTwinsCollideInBothDirections) {
+  // Straße against STRASSE, and the reverse.
+  for (const auto& pair : {std::pair<const char*, const char*>{"Stra\xC3\x9F"
+                                                               "e",
+                                                               "STRASSE"},
+                           std::pair<const char*, const char*>{"STRASSE",
+                                                               "Stra\xC3\x9F"
+                                                               "e"}}) {
+    HostFunctionTable table;
+    auto first = table.add(MakeSpec(pair.first), default_registry());
+    ASSERT_TRUE(first) << first.error().message;
+    const auto twin = table.add(MakeSpec(pair.second), default_registry());
+    ASSERT_FALSE(twin) << pair.second;
+    EXPECT_EQ(twin.error().code, FormulonErrorCode::kAlreadyExists) << pair.second;
+    EXPECT_EQ(table.find(pair.second), first.value()) << pair.second;
+    EXPECT_EQ(table.find("strasse"), first.value());
+    ASSERT_TRUE(table.remove(pair.second));
+    EXPECT_EQ(table.size(), 0U);
+  }
+}
+
+TEST(HostFunctionTable, DottedAndDotlessIAreDistinctNames) {
+  HostFunctionTable table;
+  auto dotted = table.add(MakeSpec("\xC4\xB0stanbul"), default_registry());  // İstanbul
+  ASSERT_TRUE(dotted) << dotted.error().message;
+  auto plain = table.add(MakeSpec("istanbul"), default_registry());
+  ASSERT_TRUE(plain) << plain.error().message;
+  auto dotless = table.add(MakeSpec("\xC4\xB1stanbul"), default_registry());  // ıstanbul
+  ASSERT_TRUE(dotless) << dotless.error().message;
+  EXPECT_EQ(table.find("ISTANBUL"), plain.value());
+  EXPECT_EQ(table.find("\xC4\xB0STANBUL"), dotted.value());
+  EXPECT_EQ(table.find("\xC4\xB1STANBUL"), dotless.value());
+}
+
 TEST(HostFunctionTable, AcceptsTheLimits) {
   HostFunctionTable table;
   EXPECT_TRUE(table.add(MakeSpec(std::string(255U, 'X'), 255U), default_registry()));
+  std::string kana;
+  for (int i = 0; i < 255; ++i) {
+    kana += "\xE3\x81\x82";  // あ
+  }
+  EXPECT_TRUE(table.add(MakeSpec(kana), default_registry()));
   HostFunctionSpec optional_tail = MakeSpec("OPTIONALTAIL", 3U);
   optional_tail.params[1].optional = true;
   optional_tail.params[2].optional = true;
   optional_tail.description = std::string("adds");
   EXPECT_TRUE(table.add(std::move(optional_tail), default_registry()));
-  EXPECT_EQ(table.size(), 2U);
+  EXPECT_EQ(table.size(), 3U);
 }
 
 TEST(HostFunctionTable, RefusedAddLeavesUserDataWithTheCaller) {

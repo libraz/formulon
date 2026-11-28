@@ -2,8 +2,10 @@
 // Host-registered functions: the registration record a host supplies and the
 // per-workbook table that owns the registered entries.
 //
-// A host function is identified by its registered spelling, compared ASCII
-// case-insensitively as built-in names are. Storage prefixes are not part of
+// A host function is named as a defined name is, and identified by the key
+// defined names resolve and collide under (`sheet_name.h`): case, width and
+// kana type fold, NFC equals NFD, accents count. The registered spelling is
+// kept verbatim. Storage prefixes are not part of
 // the name: only formula call resolution strips them, through
 // `strip_storage_prefix`. The table refuses a name the evaluator already
 // gives a meaning to (a built-in under any profile, a lazy or special form,
@@ -121,21 +123,23 @@ class HostFunctionTable {
   /// Registers `spec` and takes ownership of its `user_data`. Fails, leaving
   /// `user_data` with the caller, with
   ///   * `kBindingNullPointer` when `callback` is null,
-  ///   * `kInvalidArgument` for a name that is not an ASCII letter followed by
-  ///     ASCII letters, digits, `.` and `_` within 255 characters, that is no
-  ///     valid defined name, or that reads as an A1 or any locale's R1C1
-  ///     reference; for an empty function or parameter description, more
-  ///     than `kMaxHostFunctionParams` parameters, a parameter kind out of
-  ///     range, `repeating_count` above the parameter count, or a required
-  ///     parameter after an optional one,
-  ///   * `kAlreadyExists` for a name taken by a host function, a built-in of
-  ///     `registry` under any profile, a lazy or special form, TRUE / FALSE,
-  ///     a localized function name of any locale, or `also_reserved`.
+  ///   * `kInvalidArgument` for a name that is not well-formed UTF-8, is no
+  ///     valid defined name, opens with `_` or U+FF3F, holds `?`, `\`,
+  ///     U+FF1F, U+FF3C or U+FEFF, or reads as an A1 or any locale's R1C1
+  ///     reference; for an empty function or
+  ///     parameter description, more than `kMaxHostFunctionParams`
+  ///     parameters, a parameter kind out of range, `repeating_count` above
+  ///     the parameter count, or a required parameter after an optional one,
+  ///   * `kAlreadyExists` for a name equal, under the key a written defined
+  ///     name collides under (`sheet_names::write_collides`), to a host
+  ///     function, a built-in of `registry`, a lazy or special form,
+  ///     TRUE / FALSE or a localized function name of any locale; or for a
+  ///     name `also_reserved` accepts.
   Expected<const HostFunctionEntry*, Error> add(HostFunctionSpec spec, const FunctionRegistry& registry,
                                                 ReservedNamePredicate also_reserved = nullptr);
 
-  /// Removes the function registered as `name` (ASCII case-insensitive) and
-  /// releases its `user_data`; `kNotFound` when absent.
+  /// Removes the function `name` resolves to (as `find`) and releases its
+  /// `user_data`; `kNotFound` when absent.
   Expected<void, Error> remove(std::string_view name);
 
   /// Removes every function, releasing each `user_data` in registration order.
@@ -146,7 +150,9 @@ class HostFunctionTable {
   /// Precondition: `index < size()`.
   const HostFunctionEntry& at(std::size_t index) const noexcept { return *entries_[index]; }
 
-  /// The function registered as `name` (ASCII case-insensitive), or null.
+  /// The function `name` resolves to as a typed defined name does
+  /// (`sheet_names::resolve_by`: exact, else narrow fold, else the single
+  /// wide-fold match), or null. Its `spec.name` is the registered spelling.
   const HostFunctionEntry* find(std::string_view name) const;
 
   /// Advances on every registration, removal and non-empty clear.

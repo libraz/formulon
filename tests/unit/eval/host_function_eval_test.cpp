@@ -1043,6 +1043,133 @@ TEST(HostFunctionEval, StoragePrefixedCallResolvesToTheHostFunction) {
 }
 
 // ---------------------------------------------------------------------------
+// Call names resolve under the defined-name key, for host functions and named
+// LAMBDAs alike (Mac Excel 16.115 ja-JP, unknown calls and named LAMBDAs).
+// ---------------------------------------------------------------------------
+
+struct NameFoldClass {
+  const char* registered;
+  std::vector<std::pair<const char*, bool>> calls;  // spelling, resolves
+};
+
+const std::vector<NameFoldClass>& NameFoldClasses() {
+  static const std::vector<NameFoldClass> kClasses = {
+      {"AsciiFn", {{"AsciiFn", true}, {"ASCIIFN", true}, {"asciifn", true}}},
+      // Привет / привет / ПРИВЕТ
+      {"\xD0\x9F\xD1\x80\xD0\xB8\xD0\xB2\xD0\xB5\xD1\x82",
+       {{"\xD0\xBF\xD1\x80\xD0\xB8\xD0\xB2\xD0\xB5\xD1\x82", true},
+        {"\xD0\x9F\xD0\xA0\xD0\x98\xD0\x92\xD0\x95\xD0\xA2", true}}},
+      // 売上
+      {"\xE5\xA3\xB2\xE4\xB8\x8A", {{"\xE5\xA3\xB2\xE4\xB8\x8A", true}}},
+      // ＭＹＦＮ / MYFN / myfn / ｍｙｆｎ
+      {"\xEF\xBC\xAD\xEF\xBC\xB9\xEF\xBC\xA6\xEF\xBC\xAE",
+       {{"MYFN", true}, {"myfn", true}, {"\xEF\xBD\x8D\xEF\xBD\x99\xEF\xBD\x86\xEF\xBD\x8E", true}}},
+      // ウリアゲ / うりあげ / ｳﾘｱｹﾞ
+      {"\xE3\x82\xA6\xE3\x83\xAA\xE3\x82\xA2\xE3\x82\xB2",
+       {{"\xE3\x81\x86\xE3\x82\x8A\xE3\x81\x82\xE3\x81\x92", true},
+        {"\xEF\xBD\xB3\xEF\xBE\x98\xEF\xBD\xB1\xEF\xBD\xB9\xEF\xBE\x9E", true}}},
+      // ｶﾅﾒｲ / カナメイ / かなめい
+      {"\xEF\xBD\xB6\xEF\xBE\x85\xEF\xBE\x92\xEF\xBD\xB2",
+       {{"\xE3\x82\xAB\xE3\x83\x8A\xE3\x83\xA1\xE3\x82\xA4", true},
+        {"\xE3\x81\x8B\xE3\x81\xAA\xE3\x82\x81\xE3\x81\x84", true}}},
+      // Ñandú (NFC) / ñandú / ÑANDÚ / Ñandú (NFD) / Nandu
+      {"\xC3\x91"
+       "and\xC3\xBA",
+       {{"\xC3\xB1"
+         "and\xC3\xBA",
+         true},
+        {"\xC3\x91"
+         "AND\xC3\x9A",
+         true},
+        {"N\xCC\x83"
+         "andu\xCC\x81",
+         true},
+        {"Nandu", false}}},
+      // Straße / straße / STRASSE / strasse / STRAẞE
+      {"Stra\xC3\x9F"
+       "e",
+       {{"stra\xC3\x9F"
+         "e",
+         true},
+        {"STRASSE", true},
+        {"strasse", true},
+        {"STRA\xE1\xBA\x9E"
+         "E",
+         true}}},
+      // İstanbul / İSTANBUL / istanbul / ISTANBUL / ıstanbul
+      {"\xC4\xB0stanbul",
+       {{"\xC4\xB0STANBUL", true}, {"istanbul", false}, {"ISTANBUL", false}, {"\xC4\xB1stanbul", false}}},
+  };
+  return kClasses;
+}
+
+// Writes `=<call>(1)` per call spelling of `fold` into column B and returns
+// what each evaluates to: "2" when it reached the registration, else the error.
+std::vector<std::string> EvaluateFoldCalls(Workbook& wb, const NameFoldClass& fold) {
+  for (std::size_t i = 0; i < fold.calls.size(); ++i) {
+    SetFormula(wb, static_cast<std::uint32_t>(i), 1U, std::string("=") + fold.calls[i].first + "(1)");
+  }
+  EXPECT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  std::vector<std::string> out;
+  for (std::size_t i = 0; i < fold.calls.size(); ++i) {
+    out.push_back(CellText(wb, static_cast<std::uint32_t>(i), 1U));
+  }
+  return out;
+}
+
+std::vector<std::string> ExpectedFoldResults(const NameFoldClass& fold) {
+  std::vector<std::string> out;
+  for (const auto& call : fold.calls) {
+    out.emplace_back(call.second ? "2" : "#NAME?");
+  }
+  return out;
+}
+
+TEST(HostFunctionEval, CallNamesResolveUnderTheDefinedNameKey) {
+  for (const NameFoldClass& fold : NameFoldClasses()) {
+    SCOPED_TRACE(fold.registered);
+    Recorder rec;
+    rec.increment = true;
+    Workbook wb = Workbook::create();
+    Register(wb, RecordedSpec(fold.registered, &rec, {{HostParamKind::kValue, false}}));
+    EXPECT_EQ(EvaluateFoldCalls(wb, fold), ExpectedFoldResults(fold));
+    for (const auto& call : fold.calls) {
+      const HostFunctionEntry* entry = wb.find_host_function(call.first);
+      EXPECT_EQ(entry != nullptr, call.second) << call.first;
+      if (entry != nullptr) {
+        EXPECT_EQ(entry->spec.name, fold.registered) << call.first;
+      }
+    }
+  }
+}
+
+TEST(HostFunctionEval, NamedLambdaCallsResolveUnderTheSameKey) {
+  for (const NameFoldClass& fold : NameFoldClasses()) {
+    SCOPED_TRACE(fold.registered);
+    Workbook wb = Workbook::create();
+    ASSERT_TRUE(static_cast<bool>(wb.set_defined_name(fold.registered, "=LAMBDA(x,x+1)")));
+    EXPECT_EQ(EvaluateFoldCalls(wb, fold), ExpectedFoldResults(fold));
+  }
+}
+
+TEST(HostFunctionEval, AsciiCallFindsAnExpandingRegistration) {
+  Recorder rec;
+  rec.increment = true;
+  Workbook wb = Workbook::create();
+  Register(wb, RecordedSpec("Stra\xC3\x9F"
+                            "e",
+                            &rec, {{HostParamKind::kValue, false}}));
+  const auto twin = wb.add_host_function(RecordedSpec("STRASSE", &rec));
+  ASSERT_FALSE(static_cast<bool>(twin));
+  EXPECT_EQ(twin.error().code, FormulonErrorCode::kAlreadyExists);
+  SetFormula(wb, 0U, 1U, "=strasse(1)");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_EQ(CellText(wb, 0U, 1U), "2");
+  ASSERT_TRUE(static_cast<bool>(wb.remove_host_function("STRASSE")));
+  EXPECT_EQ(wb.host_function_count(), 0U);
+}
+
+// ---------------------------------------------------------------------------
 // A defined name of the same spelling wins where it is visible.
 // ---------------------------------------------------------------------------
 

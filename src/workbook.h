@@ -806,10 +806,9 @@ class Workbook {
   /// Like other mutators, it must not run concurrently with an evaluation.
   Expected<std::string_view, Error> add_host_function(eval::HostFunctionSpec spec);
 
-  /// Removes the host function registered as `name` (ASCII case-insensitive;
-  /// a storage-prefixed spelling names nothing) and releases its
-  /// `user_data`. Fails with `kGraphRecalcReentrant` as `add_host_function`,
-  /// or `kNotFound` when no host function has the name.
+  /// Removes the host function `name` resolves to (`find_host_function`)
+  /// and releases its `user_data`. Fails with `kGraphRecalcReentrant` as
+  /// `add_host_function`, or `kNotFound` when no host function has the name.
   Expected<void, Error> remove_host_function(std::string_view name);
 
   /// Removes every host function, releasing each `user_data`. Fails with
@@ -823,9 +822,9 @@ class Workbook {
   /// `index >= host_function_count()`. Valid until the next registration call.
   const eval::HostFunctionEntry* host_function_at(std::size_t index) const noexcept;
 
-  /// The host function registered as `name` (ASCII case-insensitive; a
-  /// storage-prefixed spelling names nothing), or null. Valid until the next
-  /// registration call.
+  /// The host function `name` resolves to under the defined-name key
+  /// (`eval::HostFunctionTable::find`; a storage-prefixed spelling names
+  /// nothing), or null. Valid until the next registration call.
   const eval::HostFunctionEntry* find_host_function(std::string_view name) const;
 
   /// The registered host functions, read by the evaluator.

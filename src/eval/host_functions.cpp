@@ -19,12 +19,14 @@
 #include "eval/function_registry.h"
 #include "eval/recalc_reentry.h"
 #include "eval/special_forms_catalog.h"
-#include "eval/tree_walker_lazy_table.h"
+#include "eval/tree_walker.h"
 #include "excel_locale.h"
 #include "excel_profile.h"
 #include "parser/formula_prefix.h"
+#include "sheet_name.h"
 #include "utils/name_syntax.h"
 #include "utils/strings.h"
+#include "utils/text_ops.h"
 
 namespace formulon {
 namespace eval {
@@ -36,22 +38,44 @@ Error invalid_spec(const char* message, const std::string& name) {
   return make_error(FormulonErrorCode::kInvalidArgument, message, "name=" + name);
 }
 
-bool is_ascii_letter(char c) noexcept {
-  return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+bool is_ascii(std::string_view name) noexcept {
+  return std::all_of(name.begin(), name.end(), [](char c) { return static_cast<unsigned char>(c) < 0x80U; });
 }
 
-bool is_name_char(char c) noexcept {
-  return is_ascii_letter(c) || (c >= '0' && c <= '9') || c == '.' || c == '_';
+// Whether `a` and `b` are one name under the defined-name key: ASCII case for
+// two ASCII spellings, else the wide fold a written defined name collides under.
+bool same_name_key(std::string_view a, std::string_view b) {
+  if (is_ascii(a) && is_ascii(b)) {
+    return strings::case_insensitive_eq(a, b);
+  }
+  return sheet_names::write_collides(a, b);
 }
 
-bool is_logical_name(std::string_view name) noexcept {
-  return strings::case_insensitive_eq(name, "TRUE") || strings::case_insensitive_eq(name, "FALSE");
+bool is_logical_name(std::string_view name) {
+  return same_name_key(name, "TRUE") || same_name_key(name, "FALSE");
 }
 
-// An ASCII letter (which rules out every `_xl` storage prefix), then letters,
-// digits, `.` and `_`, forming a defined name no profile reads as a reference.
+// `_` (either width), which every storage prefix opens with.
+bool opens_with_underscore(std::string_view name) noexcept {
+  std::size_t bytes = 0;
+  const std::uint32_t first = decode_utf8_step(name, 0U, &bytes);
+  return first == '_' || first == 0xFF3FU;
+}
+
+// `?` and `\` (either width) and U+FEFF, refused anywhere in a host name.
+bool holds_uncallable_char(std::string_view name) noexcept {
+  for (const std::string_view c : {"?", "\\", "\xEF\xBC\x9F", "\xEF\xBC\xBC", "\xEF\xBB\xBF"}) {
+    if (name.find(c) != std::string_view::npos) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// A defined name of well-formed UTF-8 that opens with no `_`, holds none of
+// the refused characters, and that no profile reads as a reference.
 bool is_valid_host_name(std::string_view name) {
-  if (name.empty() || !is_ascii_letter(name.front()) || !std::all_of(name.begin(), name.end(), is_name_char)) {
+  if (name.empty() || !sheet_names::valid_utf8(name) || opens_with_underscore(name) || holds_uncallable_char(name)) {
     return false;
   }
   // TRUE / FALSE are taken rather than malformed, refused with the collisions.
@@ -93,18 +117,37 @@ Expected<void, Error> check_params(const HostFunctionSpec& spec) {
   return Expected<void, Error>::Ok();
 }
 
-// Whether the evaluator already gives `name` a meaning under some profile or locale.
+bool any_name_in(const char* const* names, std::string_view name) {
+  for (; *names != nullptr; ++names) {
+    if (same_name_key(*names, name)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Whether the evaluator already gives `name` a meaning under some profile or
+// locale, compared under the defined-name key.
 bool evaluator_reserves(std::string_view name, const FunctionRegistry& registry) {
-  std::uint32_t min_arity = 0;
-  std::uint32_t max_arity = 0;
-  if (registry.lookup(name) != nullptr || find_lazy_entry(name) != nullptr ||
-      find_special_form_arity(name, &min_arity, &max_arity) || is_logical_name(name)) {
+  struct Probe {
+    std::string_view name;
+    bool hit;
+  } probe{name, false};
+  registry.for_each_name(
+      [](std::string_view builtin, void* context) {
+        auto& p = *static_cast<Probe*>(context);
+        p.hit = p.hit || same_name_key(builtin, p.name);
+      },
+      &probe);
+  if (probe.hit || any_name_in(lazy_form_names(), name) || any_name_in(parser_special_form_names(), name) ||
+      is_logical_name(name)) {
     return true;
   }
-  return std::any_of(::formulon::detail::kExcelProfileIds.begin(), ::formulon::detail::kExcelProfileIds.end(),
-                     [name](const ::formulon::detail::ExcelProfileIdEntry& entry) {
-                       return canonical_function_name(entry.profile.locale, name) != nullptr;
-                     });
+  return any_localized_function_name(
+      [](std::string_view localized, const void* context) {
+        return same_name_key(localized, *static_cast<const std::string_view*>(context));
+      },
+      &name);
 }
 
 // Releases `entry`'s user data inside the host callback scope.
@@ -172,8 +215,9 @@ Expected<const HostFunctionEntry*, Error> HostFunctionTable::add(HostFunctionSpe
   if (auto checked = check_params(spec); !checked) {
     return checked.error();
   }
-  if (find(spec.name) != nullptr || evaluator_reserves(spec.name, registry) ||
-      (also_reserved != nullptr && also_reserved(spec.name))) {
+  const bool taken = std::any_of(entries_.begin(), entries_.end(),
+                                 [&spec](const auto& entry) { return same_name_key(entry->spec.name, spec.name); });
+  if (taken || evaluator_reserves(spec.name, registry) || (also_reserved != nullptr && also_reserved(spec.name))) {
     return make_error(FormulonErrorCode::kAlreadyExists, "name is already taken", "name=" + spec.name);
   }
   auto entry = std::make_unique<HostFunctionEntry>();
@@ -185,9 +229,9 @@ Expected<const HostFunctionEntry*, Error> HostFunctionTable::add(HostFunctionSpe
 }
 
 Expected<void, Error> HostFunctionTable::remove(std::string_view name) {
-  const auto it = std::find_if(entries_.begin(), entries_.end(), [name](const auto& entry) {
-    return strings::case_insensitive_eq(entry->spec.name, name);
-  });
+  const HostFunctionEntry* target = find(name);
+  const auto it =
+      std::find_if(entries_.begin(), entries_.end(), [target](const auto& entry) { return entry.get() == target; });
   if (it == entries_.end()) {
     return make_error(FormulonErrorCode::kNotFound, "name is not a registered host function",
                       "name=" + std::string(name));
@@ -212,12 +256,10 @@ void HostFunctionTable::clear() {
 }
 
 const HostFunctionEntry* HostFunctionTable::find(std::string_view name) const {
-  for (const std::unique_ptr<HostFunctionEntry>& entry : entries_) {
-    if (strings::case_insensitive_eq(entry->spec.name, name)) {
-      return entry.get();
-    }
-  }
-  return nullptr;
+  const std::size_t index = sheet_names::resolve_by(entries_.size(), [&](std::size_t i, sheet_names::Fold fold) {
+    return sheet_names::same(entries_[i]->spec.name, name, fold);
+  });
+  return index == sheet_names::kNotFound ? nullptr : entries_[index].get();
 }
 
 }  // namespace eval

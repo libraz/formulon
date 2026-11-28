@@ -860,6 +860,23 @@ const char* canonical_function_name(ExcelLocale locale, std::string_view localiz
   });
 }
 
+bool any_localized_function_name(bool (*visit)(std::string_view localized, const void* context),
+                                 const void* context) noexcept {
+  const char* p = kLocaleFunctionNames;
+  const char* const end = kLocaleFunctionNames + kLocaleFunctionNamesSize;
+  while (p < end) {
+    p += std::strlen(p) + 1;
+    for (int c = 0; c < kLocaleFunctionNameColumns; ++c) {
+      const std::string_view field(p);
+      p += field.size() + 1;
+      if (!field.empty() && visit(field, context)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 void append_sheet_qualifier(std::string& out, std::string_view first, std::string_view last, bool quote) {
   if (quote) {
     out.push_back('\'');
