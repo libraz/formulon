@@ -1049,6 +1049,8 @@ Expected<XlsbReadResult, Error> read_xlsb(ByteSpan bytes, const ReadOptions& opt
   // resolve against the same tables.
   ASSIGN_OR_RETURN(auto name_table_or, DecodeWorkbookNames(wb_bytes));
   std::vector<XlsbName>& name_table = name_table_or;
+  // Add-in names from BrtSupAddin/record 361 travel on their XTI ranges,
+  // not through the package external-book numbering or link-part loader.
   ASSIGN_OR_RETURN(std::vector<XlsbSupBook> sup_books, DecodeSupBooks(wb_bytes));
   ASSIGN_OR_RETURN(auto sheet_ranges_or, DecodeExternSheet(wb_bytes, sup_books));
   std::vector<XlsbSheetRange>& sheet_ranges = sheet_ranges_or;
@@ -1212,7 +1214,7 @@ Expected<XlsbReadResult, Error> read_xlsb(ByteSpan bytes, const ReadOptions& opt
   // Last, once nothing else dirties formulas: the stale set Excel opens with follows fAlwaysCalc.
   finish_loaded_workbook(wb, options, recalc_marked);
   if (!sheet_ranges.empty()) {
-    wb.set_xti_order(ToExternSheetEntries(sheet_ranges, sheet_names, external_books));
+    wb.set_xti_order(ToExternSheetEntries(sheet_ranges, sheet_names, external_books, /*retain_addins=*/false));
   }
   // The links keep their stored order: Excel renumbers an .xlsx on load, not an .xlsb.
 

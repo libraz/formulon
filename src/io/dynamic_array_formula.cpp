@@ -148,6 +148,7 @@ void apply_loaded_dynamic_array_marks(Sheet& sheet, const std::unordered_set<std
 
 std::vector<xlsb::NameShape> defined_name_shapes(const Workbook& wb) {
   const std::vector<DefinedName>& names = wb.defined_names();
+  const xlsb::HostFunctionRecalc host = workbook_host_recalc(wb);
   std::vector<xlsb::NameShape> shapes(names.size());
   for (std::size_t i = 0; i < names.size(); ++i) {
     shapes[i] = NameFormulaShape(names[i].formula);
@@ -173,7 +174,7 @@ std::vector<xlsb::NameShape> defined_name_shapes(const Workbook& wb) {
       resolve(found);
       xlsb::NameShape shape = shapes[found];
       if (state[found] != State::kDone) {
-        shape.calc_exp = shape.always_calculates = false;
+        shape.calc_exp = shape.always_calculates = shape.calls_registered_host = false;
       }
       return shape;
     };
@@ -181,7 +182,9 @@ std::vector<xlsb::NameShape> defined_name_shapes(const Workbook& wb) {
     if (const parser::AstNode* body = parser::parse_strict(formula, arena, parser::name_body_options());
         body != nullptr) {
       shapes[i].calc_exp = xlsb::name_sets_calc_exp(*body, referenced);
-      shapes[i].always_calculates = xlsb::formula_always_calculates(*body, referenced);
+      const xlsb::FormulaRecalcFlags recalc = xlsb::formula_recalc_flags(*body, referenced, host);
+      shapes[i].always_calculates = recalc.always_calculates;
+      shapes[i].calls_registered_host = recalc.calls_registered_host;
     }
     state[i] = State::kDone;
   };
@@ -215,29 +218,40 @@ bool is_blocked_spill_anchor(const Sheet& sheet, std::uint32_t row, std::uint32_
 
 }  // namespace
 
-bool formula_cell_always_calculates(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const Cell& cell,
-                                    const parser::AstNode* root, const xlsb::NameShapes& names) {
-  if (cell.formula_text.empty()) {
-    return false;
+xlsb::HostFunctionRecalc workbook_host_recalc(const Workbook& wb) {
+  if (wb.host_function_count() == 0U) {
+    return {};
   }
-  if (is_blocked_spill_anchor(sheet, row, col, cell)) {
-    return true;
-  }
-  return root != nullptr && xlsb::formula_always_calculates(*root, names);
+  return {[](const void* context, std::string_view name) {
+            const auto& workbook = *static_cast<const Workbook*>(context);
+            const std::optional<bool> recalc = workbook.host_function_recalc_always(name);
+            if (!recalc.has_value()) {
+              return xlsb::HostRecalc::kAbsent;
+            }
+            return *recalc ? xlsb::HostRecalc::kAlways : xlsb::HostRecalc::kRegistered;
+          },
+          &wb};
 }
 
-bool formula_cell_always_calculates(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const Cell& cell,
-                                    const xlsb::NameShapes& names) {
+CellRecalcFlags formula_cell_recalc_flags(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const Cell& cell,
+                                          const parser::AstNode* root, const xlsb::NameShapes& names,
+                                          xlsb::HostFunctionRecalc host, bool recalc_marked) {
+  const xlsb::FormulaRecalcFlags formula =
+      root != nullptr ? xlsb::formula_recalc_flags(*root, names, host) : xlsb::FormulaRecalcFlags{};
+  const bool always =
+      formula.always_calculates || (!cell.formula_text.empty() && is_blocked_spill_anchor(sheet, row, col, cell));
+  return {always, always || (recalc_marked && !formula.calls_registered_host)};
+}
+
+CellRecalcFlags formula_cell_recalc_flags(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const Cell& cell,
+                                          const xlsb::NameShapes& names, xlsb::HostFunctionRecalc host,
+                                          bool recalc_marked) {
   if (cell.formula_text.empty()) {
-    return false;
-  }
-  if (is_blocked_spill_anchor(sheet, row, col, cell)) {
-    return true;
+    return {false, recalc_marked};
   }
   Arena arena;
-  parser::Parser parser(strip_formula_prefix(cell.formula_text), arena);
-  const parser::AstNode* root = parser.parse();
-  return root != nullptr && parser.errors().empty() && xlsb::formula_always_calculates(*root, names);
+  const parser::AstNode* root = parser::parse_strict(strip_formula_prefix(cell.formula_text), arena);
+  return formula_cell_recalc_flags(sheet, row, col, cell, root, names, host, recalc_marked);
 }
 
 bool entered_as_dynamic_array(const Workbook& wb, std::size_t sheet_index, const parser::AstNode& root) {

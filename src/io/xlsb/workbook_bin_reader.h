@@ -8,6 +8,7 @@
 #define FORMULON_IO_XLSB_WORKBOOK_BIN_READER_H_
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -64,17 +65,19 @@ void ApplyWorkbookBinInfo(const WorkbookBinInfo& info, Workbook& wb);
 
 /// Decodes the supporting-book list from `xl/workbook.bin` into one
 /// entry per book, in `BrtExternSheet`'s `iSupBook` order. The value is
-/// `0` for this workbook and `N >= 1` for the N-th external book in
-/// package order, which is the number the equivalent xlsx formula text
-/// spells as `[N]`.
+/// `0` for this workbook and `N >= 1` for the N-th package external book
+/// in order, which is the number the equivalent xlsx formula text spells
+/// as `[N]`. A recognized add-in is also `0`, distinguished by its
+/// non-null `addin_names`; other add-ins occupy an unresolved external-book slot.
 ///
 /// Layout verified against Excel-365-produced `xl/workbook.bin` files:
 /// the books are the records between `BrtBeginExternals` and
 /// `BrtEndExternals`, one record each, and the record id alone says
-/// which kind it is. Only `BrtSupSelf` is this workbook; `BrtSupAddin`
-/// and `BrtSupSame` are counted so later entries keep their index, but
-/// neither names a resolvable external package, so both are reported as
-/// external and therefore refused downstream.
+/// which kind it is. Only `BrtSupSelf` is this workbook; `BrtSupSame`
+/// remains counted as an external book. An empty `BrtSupAddin` followed
+/// immediately by valid `BrtSupAddinName` records carries a separate list
+/// of add-in names and consumes no package external-link index. A name that
+/// is not one function-name token makes the whole add-in book unresolved.
 ///
 /// A workbook can legitimately have no self entry: one whose only
 /// qualified references are cross-workbook carries a single
@@ -87,6 +90,9 @@ void ApplyWorkbookBinInfo(const WorkbookBinInfo& info, Workbook& wb);
 struct XlsbSupBook {
   std::uint32_t external_book = 0;
   std::string rel_id;
+  /// Names from the `BrtSupAddinName` list after `BrtSupAddin`; null for
+  /// every other supporting-book kind. Add-in books are not package links.
+  std::shared_ptr<std::vector<std::string>> addin_names = nullptr;
 };
 
 /// Decodes `xl/workbook.bin` to extract the ordered sheet-bundle list and

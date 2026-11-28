@@ -129,6 +129,7 @@ enum class XlsbRecordType : std::uint16_t {
   BrtEndExternals = 354,    ///< End of the supporting-book list.
   BrtSupBookSrc = 355,      ///< Another workbook, named by its externalLink rel id.
   BrtSupAddin = 667,        ///< An add-in function library.
+  BrtSupAddinName = 361,    ///< One add-in function name as an XLWideString.
   BrtSupSelf = 357,         ///< This workbook.
   BrtSupSame = 358,         ///< The same book as the preceding entry.
   /// Sheet-name table of the preceding supporting book: `count(u32)`

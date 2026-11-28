@@ -329,6 +329,7 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
   // emits into `xl/workbook.bin`.
   ASSIGN_OR_RETURN(auto sheet_ranges_or, BuildSheetRangeTable(workbook, sheet_names));
   const SheetRangeTable& sheet_ranges = sheet_ranges_or;
+  const HostFunctionRecalc host = workbook_host_recalc(workbook);
 
   SstBuilder sst;
   // The pivot plan decides which blocked pivots keep their anchor's rich value, so it precedes the metadata plan.
@@ -450,7 +451,7 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
     }
     ASSIGN_OR_RETURN(
         auto sheet_body_or,
-        emit_sheet(workbook.sheet(i), sst, sheet_names, sheet_ranges, sheet_name_table, sheet_hyperlink_rids[i],
+        emit_sheet(workbook.sheet(i), host, sst, sheet_names, sheet_ranges, sheet_name_table, sheet_hyperlink_rids[i],
                    default_column_width_chars(workbook.sheet(i), column_width_model), &downgraded_formula_count,
                    metadata.ifmd, name_shapes(workbook, i), table_rel_ids, sheet_drawing_rids[i], sheet_owns_drawing[i],
                    metadata.rich.vm_by_sheet.empty() ? nullptr : &metadata.rich.vm_by_sheet[i], book_directory,

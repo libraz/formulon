@@ -157,6 +157,14 @@ struct XlsbRetainedTable {
   std::vector<std::string> columns;
 };
 
+enum class HostRecalc : std::uint8_t { kAbsent, kRegistered, kAlways };
+
+/// A borrowed lookup for the callee as written in the formula.
+struct HostFunctionRecalc {
+  HostRecalc (*lookup)(const void* context, std::string_view name) = nullptr;
+  const void* context = nullptr;
+};
+
 /// Mirrors `xl/workbook.bin`'s `BrtExternSheet` table: `xti[i]` is the
 /// entry a `PtgRef3d` / `PtgArea3d` / `PtgNameX` token resolves via
 /// `ixti == i`. Built once per workbook by `collect_ptg_sheet_ranges`
@@ -168,6 +176,10 @@ struct SheetRangeTable {
   /// The external links the package saves, in the order their parts and
   /// `BrtSupBookSrc` records are written.
   std::vector<XlsbLinkTables> links;
+  /// Add-in supporting books after the package links, with names in ilbl order.
+  std::vector<std::vector<std::string>> addin_books;
+  /// Returns zero-based book and name positions for a modeled add-in call.
+  std::optional<std::pair<std::size_t, std::size_t>> find_addin_name(std::string_view name) const;
   /// Maps a cross-workbook reference's directory and book to the
   /// `ExternalLinkRecord::index` it names; unset when there are no links.
   parser::ExternalBookIndexer indexer{nullptr, nullptr};
@@ -250,8 +262,9 @@ struct EncodedFormula {
 ///     through a scoped key instead (`collect_sheet_qualified_names`).
 ///
 ///   * A callee with no function id (`Fn(3)`): a named LAMBDA, or a name no
-///     one defined, which Excel stores against an empty BrtName stub. Every
-///     built-in has an id or a hidden-name route, so this is never one.
+///     one defined. Unknown function names are collected separately through
+///     `user_function_names`; the workbook writer appends one empty `BrtName`
+///     stub per wide-fold class in fold order.
 ///
 ///   * The hidden `_xlfn.LET` / `_xlfn.LAMBDA` callee and one
 ///     `_xlpm.<param>` placeholder per LET binding or LAMBDA parameter.
@@ -265,9 +278,24 @@ struct EncodedFormula {
 ///
 /// `implied_intersections` (`legacy_intersections` of a legacy cell formula) lists the `@` nodes the encoder drops;
 /// they need no hidden SINGLE name.
+/// `user_function_names` receives unknown call names instead of adding them
+/// to `names`; the workbook writer appends those stubs after the existing
+/// hidden and ordinary name slots.
 void collect_ptg_names(const parser::AstNode& node, std::vector<std::string>& names, NameSet& seen,
-                       const std::vector<const parser::AstNode*>* function_values = nullptr,
-                       const std::vector<const parser::AstNode*>* implied_intersections = nullptr);
+                       const std::vector<const parser::AstNode*>* function_values,
+                       const std::vector<const parser::AstNode*>* implied_intersections,
+                       std::vector<std::string>& user_function_names);
+
+/// Adds a name once per wide-fold class, preserving the first spelling.
+void add_wide_name(std::string_view name, std::vector<std::string>& names);
+
+/// True when `_xludf.` prefixes a function recognized by this writer.
+bool udf_storage_call_is_known(std::string_view name);
+
+/// `_xll.` call-name helpers shared by workbook collection and Ptg emission.
+std::string_view xlsb_addin_function_name(std::string_view name);
+/// Stored name for a call: drops `_xludf.` only for a genuinely unknown function.
+std::string_view xlsb_user_function_record_name(std::string_view name);
 
 /// `collect_ptg_names` without the self-book `[0]!Rate`: every name the
 /// formula resolves from its own scope.
@@ -330,6 +358,8 @@ struct NameShape {
   bool defined = false;
   /// Its formula is recalculated every time (`formula_always_calculates`).
   bool always_calculates = false;
+  /// Its formula calls a registered host function.
+  bool calls_registered_host = false;
 };
 
 /// The `NameShape` of the defined name a `NameRef`, `[0]!Name` or name-call
@@ -365,8 +395,18 @@ bool formula_calls_volatile(const parser::AstNode& root);
 /// stores it with `ca="1"` in .xlsx: it calls a volatile function,
 /// one that is neither built in nor defined, or a reference (`A1(1)`), or
 /// refers to a defined name whose formula `names` says is recalculated every
-/// time.
-bool formula_always_calculates(const parser::AstNode& root, const NameShapes& names);
+/// time. A registered host adds an always-calculate cause when it is marked
+/// `recalc_always`; the non-host causes remain in effect.
+bool formula_always_calculates(const parser::AstNode& root, const NameShapes& names, HostFunctionRecalc host);
+
+/// Formula recalc properties consumed by stored-cell metadata.
+struct FormulaRecalcFlags {
+  bool always_calculates;
+  bool calls_registered_host;
+};
+
+/// Combines host-function state and other always-calculate causes for a formula.
+FormulaRecalcFlags formula_recalc_flags(const parser::AstNode& root, const NameShapes& names, HostFunctionRecalc host);
 
 /// The nodes of `root`, a cell formula without the dynamic-array mark, that
 /// Excel 365 shows behind an implicit-intersection `@` (its formula2 text):

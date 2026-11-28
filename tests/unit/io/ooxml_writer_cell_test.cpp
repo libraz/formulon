@@ -27,7 +27,7 @@ namespace {
 std::string SheetDataXml(const Sheet& sheet, const SharedStrings* shared_strings = nullptr,
                          std::uint32_t dynamic_array_cm_index = 0U) {
   std::string out;
-  AppendSheetDataXml(out, sheet, shared_strings, dynamic_array_cm_index);
+  AppendSheetDataXml(out, sheet, {}, shared_strings, dynamic_array_cm_index);
   return out;
 }
 
@@ -499,7 +499,7 @@ TEST(BuildSheetDataXml, NewerErrorsAreStoredAsTheirLegacyFallback) {
 
   const RichErrorVmMap vm = {{rich_error_cell_key(0U, 0U), 2U}, {rich_error_cell_key(1U, 0U), 1U}};
   std::string rich;
-  AppendSheetDataXml(rich, s, nullptr, 0U, xlsb::NameShapes(), nullptr, &vm);
+  AppendSheetDataXml(rich, s, {}, nullptr, 0U, xlsb::NameShapes(), nullptr, &vm);
   EXPECT_NE(rich.find("<c r=\"A1\" t=\"e\" vm=\"2\"><v>#VALUE!</v></c>"), std::string::npos) << rich;
   EXPECT_NE(rich.find("<c r=\"A2\" t=\"e\" vm=\"1\"><f>A1:A2</f><v>#VALUE!</v></c>"), std::string::npos) << rich;
   EXPECT_NE(rich.find("<c r=\"A3\" t=\"e\"><v>#N/A</v></c>"), std::string::npos) << rich;
@@ -516,7 +516,7 @@ TEST(BuildSheetDataXml, RichErrorValueMetadataFollowsCellMetadata) {
   s.set_cell_value(0U, 1U, Value::number(1.0));
   const RichErrorVmMap vm = {{rich_error_cell_key(0U, 0U), 4U}, {rich_error_cell_key(0U, 1U), 1U}};
   std::string xml;
-  AppendSheetDataXml(xml, s, nullptr, 1U, xlsb::NameShapes(), nullptr, &vm);
+  AppendSheetDataXml(xml, s, {}, nullptr, 1U, xlsb::NameShapes(), nullptr, &vm);
   EXPECT_NE(xml.find("<c r=\"A1\" s=\"3\" t=\"e\" cm=\"1\" vm=\"4\"><f t=\"array\""), std::string::npos) << xml;
   EXPECT_NE(xml.find("<c r=\"B1\"><v>1</v></c>"), std::string::npos) << xml;
 }

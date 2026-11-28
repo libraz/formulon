@@ -233,7 +233,7 @@ Expected<void, Error> Workbook::set_table_calculated_column(std::size_t sheet_in
                  groups.end());
     detail::fill_calculated_columns_locked(*this, sheet, mutator, table, rows.first, rows.last(), column, column);
     if (!contains_structured_ref(*root) &&
-        !io::xlsb::formula_always_calculates(*root, io::name_shapes(*this, sheet_index))) {
+        !io::xlsb::formula_always_calculates(*root, io::name_shapes(*this, sheet_index), {})) {
       groups.push_back(SharedFormulaGroup{cells});
     }
   }

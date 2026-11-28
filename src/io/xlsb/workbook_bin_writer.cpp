@@ -44,6 +44,7 @@
 #include "utils/error.h"
 #include "utils/expected.h"
 #include "utils/formula_text.h"
+#include "utils/index_sort.h"
 #include "utils/status_macros.h"
 #include "utils/strings.h"
 #include "workbook.h"
@@ -90,6 +91,25 @@ namespace {
 /// The scopes each defined-name spelling is declared in, compared like defined names.
 using DefinedScopes = std::unordered_map<std::string, std::vector<std::int32_t>, NameKeyHash, NameKeyEqual>;
 
+struct UserFunctionCandidate {
+  std::string name;
+  std::int32_t scope_sheet_id = -1;
+};
+
+void SortNamesByFold(std::vector<std::string>& names) {
+  if (names.size() < 2U) {
+    return;
+  }
+  std::vector<std::string> folds;
+  folds.reserve(names.size());
+  for (const std::string& name : names) {
+    folds.push_back(sheet_names::wide_key(name).value_or(name));
+  }
+  std::vector<std::uint32_t> order;
+  sorted_index_order_ascending(order, folds);
+  apply_index_order(names, order);
+}
+
 /// Whether exactly one key of `keys` equals `key` under the wide fold, so a
 /// spelling the case-fold key misses still resolves through it.
 bool HasUniqueWideKey(const NameSet& keys, std::string_view key) {
@@ -121,7 +141,8 @@ bool HasUniqueWideKey(const NameSet& keys, std::string_view key) {
 void CollectNamesFromFormula(std::string_view formula, std::int32_t scope_sheet_id, const DefinedScopes& defined_scopes,
                              std::vector<std::string>& names, NameSet& seen, std::vector<std::string>& invisible,
                              NameSet& invisible_seen, std::vector<std::pair<std::string, std::string>>& qualified,
-                             const NameShapes* legacy_shapes = nullptr, parser::ParserOptions opts = {}) {
+                             const NameShapes* legacy_shapes, parser::ParserOptions opts,
+                             std::vector<UserFunctionCandidate>& user_function_names) {
   formula = strip_formula_prefix(formula);
   Arena arena;
   parser::Parser p(formula, arena, opts);
@@ -146,7 +167,11 @@ void CollectNamesFromFormula(std::string_view formula, std::int32_t scope_sheet_
   const std::vector<const parser::AstNode*> function_values = function_value_refs(*root, visible_names);
   const std::vector<const parser::AstNode*> implied =
       legacy_shapes != nullptr ? legacy_intersections(*root, *legacy_shapes) : std::vector<const parser::AstNode*>{};
-  collect_ptg_names(*root, names, seen, &function_values, &implied);
+  std::vector<std::string> formula_user_function_names;
+  collect_ptg_names(*root, names, seen, &function_values, &implied, formula_user_function_names);
+  for (std::string& name : formula_user_function_names) {
+    user_function_names.push_back(UserFunctionCandidate{std::move(name), scope_sheet_id});
+  }
   collect_sheet_qualified_names(*root, qualified);
   std::vector<std::string> referenced;
   NameSet referenced_seen;
@@ -169,13 +194,20 @@ void CollectNamesFromFormula(std::string_view formula, std::int32_t scope_sheet_
 
 /// Builds the workbook's `BrtName` record order: every genuine defined
 /// name (`Workbook::defined_names()`, in declaration order) occupies the
-/// leading slots, followed by every future-function callee / `NameRef`
-/// `collect_ptg_names` discovers across defined-name and sheet formulas
-/// (in first-encounter order) that is not already a defined name, then a
-/// workbook-scope placeholder for each name referenced where none of its
-/// definitions is visible, then an empty stub scoped to `S` for each
-/// `S!Name` that neither `S` nor the workbook defines, as Excel 365 saves
-/// it. Slot `i` is the record a `PtgName` reaches with `ilbl == i + 1`.
+/// leading slots, followed by hidden future-function / parameter names and
+/// ordinary name references in first-encounter order, a workbook-scope
+/// placeholder for each name referenced where none of its definitions is
+/// visible, an empty stub scoped to `S` for each `S!Name` that neither `S`
+/// nor the workbook defines, and finally one ordinary stub per unknown
+/// function-name fold class in sorted order. Slot `i` is the record a
+/// `PtgName` reaches with `ilbl == i + 1`.
+///
+/// Unknown function names are collected from cell formulas first, so a
+/// cell's spelling governs its fold class. A definition suppresses the stub
+/// only where it is visible: a sheet-local one on its own sheet, while
+/// another sheet calling the same name still gets the workbook stub. A
+/// `NameRef` placeholder in a stub's fold class is the same unresolved
+/// record, so it leaves the placeholder slots and only the stub remains.
 ///
 /// Defined names take one slot each, duplicate name text included:
 /// `Workbook::set_defined_name_scoped` deliberately admits a
@@ -186,6 +218,8 @@ void CollectNamesFromFormula(std::string_view formula, std::int32_t scope_sheet_
 void BuildOrderedNames(const Workbook& wb, std::vector<OrderedName>& ordered_names) {
   std::vector<std::string> names;
   NameSet seen;
+  std::vector<UserFunctionCandidate> user_function_names;
+  std::vector<UserFunctionCandidate> cell_user_function_names;
   std::vector<std::string> invisible;
   NameSet invisible_seen;
   std::vector<std::pair<std::string, std::string>> qualified;
@@ -199,7 +233,7 @@ void BuildOrderedNames(const Workbook& wb, std::vector<OrderedName>& ordered_nam
   }
   for (const DefinedName& dn : wb.defined_names()) {
     CollectNamesFromFormula(dn.formula, dn.local_sheet_id, defined_scopes, names, seen, invisible, invisible_seen,
-                            qualified, /*legacy_shapes=*/nullptr, parser::name_body_options());
+                            qualified, /*legacy_shapes=*/nullptr, parser::name_body_options(), user_function_names);
   }
   for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
     const NameShapes legacy_shapes = name_shapes(wb, i);
@@ -207,18 +241,79 @@ void BuildOrderedNames(const Workbook& wb, std::vector<OrderedName>& ordered_nam
       if (site == SheetFormulaSite::kOwnRange) {
         return;
       }
-      CollectNamesFromFormula(formula, static_cast<std::int32_t>(i), defined_scopes, names, seen, invisible,
-                              invisible_seen, qualified,
-                              site == SheetFormulaSite::kLegacyCell ? &legacy_shapes : nullptr);
+      std::vector<UserFunctionCandidate>& formula_user_function_names =
+          site == SheetFormulaSite::kCell || site == SheetFormulaSite::kLegacyCell ? cell_user_function_names
+                                                                                   : user_function_names;
+      CollectNamesFromFormula(
+          formula, static_cast<std::int32_t>(i), defined_scopes, names, seen, invisible, invisible_seen, qualified,
+          site == SheetFormulaSite::kLegacyCell ? &legacy_shapes : nullptr, {}, formula_user_function_names);
     });
   }
   ForEachTableFormula(wb, [&](std::string_view formula, std::size_t sheet_index) {
     CollectNamesFromFormula(formula, static_cast<std::int32_t>(sheet_index), defined_scopes, names, seen, invisible,
-                            invisible_seen, qualified);
+                            invisible_seen, qualified, nullptr, {}, user_function_names);
   });
+  // Cell spellings come first; each candidate keeps its scope for the visibility test.
+  const std::size_t defined_count = wb.defined_names().size();
+  std::vector<std::string> user_function_stubs;
+  // Any wide match counts, ambiguous included: each could capture a bare stub on load.
+  const auto has_definition = [&defined_scopes](std::string_view name) {
+    return find_name_key(defined_scopes, name) != defined_scopes.end() ||
+           std::any_of(defined_scopes.begin(), defined_scopes.end(),
+                       [name](const auto& entry) { return sheet_names::wide_equal(entry.first, name); });
+  };
+  const auto collect_user_stub = [&](const UserFunctionCandidate& candidate) {
+    const std::string_view raw_name = candidate.name;
+    if (!xlsb_addin_function_name(raw_name).empty()) {
+      return;
+    }
+    const std::string_view normalized_name = xlsb_user_function_record_name(raw_name);
+    const bool has_udf_prefix = strings::case_insensitive_starts_with(raw_name, parser::kUdfPrefix);
+    const auto raw_definition = find_name_key(defined_scopes, raw_name);
+    const auto bare_definition = find_name_key(defined_scopes, normalized_name);
+    std::string_view record_name = normalized_name;
+    const bool raw_name_seen = seen.count(std::string(raw_name)) != 0U;
+    if (has_udf_prefix && (raw_name_seen || has_definition(raw_name))) {
+      record_name = raw_name;
+    } else if (has_udf_prefix && normalized_name != raw_name && has_definition(normalized_name)) {
+      // A prefixed stub keeps a bare defined name from capturing the `_xludf.` call on load.
+      record_name = raw_name;
+    }
+
+    if (has_udf_prefix && record_name == raw_name && raw_definition != defined_scopes.end() &&
+        std::any_of(raw_definition->second.begin(), raw_definition->second.end(),
+                    [&](std::int32_t scope) { return scope < 0 || scope == candidate.scope_sheet_id; })) {
+      return;
+    }
+    if (!has_udf_prefix && bare_definition != defined_scopes.end() &&
+        std::any_of(bare_definition->second.begin(), bare_definition->second.end(),
+                    [&](std::int32_t scope) { return scope < 0 || scope == candidate.scope_sheet_id; })) {
+      return;
+    }
+    add_wide_name(record_name, user_function_stubs);
+  };
+  for (const UserFunctionCandidate& candidate : cell_user_function_names) {
+    collect_user_stub(candidate);
+  }
+  for (const UserFunctionCandidate& candidate : user_function_names) {
+    collect_user_stub(candidate);
+  }
+
+  // Placeholders in a stub's fold class are represented by the stub alone.
+  const auto is_user_function_stub = [&user_function_stubs](std::string_view name) {
+    return std::any_of(user_function_stubs.begin(), user_function_stubs.end(),
+                       [name](const std::string& stub) { return sheet_names::wide_equal(stub, name); });
+  };
+  const std::size_t first_placeholder = std::min(defined_count, names.size());
+  names.erase(std::remove_if(names.begin() + static_cast<std::ptrdiff_t>(first_placeholder), names.end(),
+                             [&](const std::string& name) { return is_user_function_stub(name); }),
+              names.end());
+  invisible.erase(std::remove_if(invisible.begin(), invisible.end(),
+                                 [&](const std::string& name) { return is_user_function_stub(name); }),
+                  invisible.end());
+
   // A referenced spelling that resolves to a defined name only under the wide
   // fold reaches that record; a placeholder stays for genuinely unresolved text.
-  const std::size_t defined_count = wb.defined_names().size();
   for (std::size_t i = 0; i < names.size(); ++i) {
     if (i >= defined_count && find_wide_name_key(defined_scopes, names[i]) != defined_scopes.end()) {
       continue;
@@ -243,6 +338,12 @@ void BuildOrderedNames(const Workbook& wb, std::vector<OrderedName>& ordered_nam
     }
     if (scoped_keys.count(book_key) == 0 && scoped_keys.insert(local_key).second) {
       ordered_names.push_back(OrderedName{std::move(name), scope});
+    }
+  }
+  SortNamesByFold(user_function_stubs);
+  for (std::string& name : user_function_stubs) {
+    if (!name.empty()) {
+      ordered_names.push_back(OrderedName{std::move(name), -1, true});
     }
   }
 }
@@ -299,11 +400,24 @@ NameTable BuildNameTableForScope(const Workbook& wb, const std::vector<OrderedNa
   }
   for (std::size_t i = defined_count; i < ordered_names.size(); ++i) {
     const OrderedName& slot = ordered_names[i];
+    // A defined name visible here under the wide fold wins over a user-function stub.
+    if (slot.user_function_stub && std::any_of(defined.begin(), defined.end(), [&](const DefinedName& dn) {
+          return (dn.local_sheet_id < 0 || dn.local_sheet_id == scope_sheet_id) &&
+                 sheet_names::wide_equal(dn.name, slot.name);
+        })) {
+      continue;
+    }
     // A sheet-scoped stub is reachable only through its qualified key.
     name_table.emplace(slot.itab < 0 ? slot.name : sheet_scoped_name_key(slot.itab, slot.name),
                        static_cast<std::uint32_t>(i + 1));
   }
   for (std::size_t i = 0; i < defined_count; ++i) {
+    const auto resolved = find_name_key(name_table, ordered_names[i].name);
+    if (resolved != name_table.end() && resolved->second != 0U && resolved->second <= ordered_names.size() &&
+        ordered_names[resolved->second - 1U].user_function_stub) {
+      // A defined name's key never replaces the user-function stub chosen for this scope.
+      continue;
+    }
     name_table.emplace(ordered_names[i].name, static_cast<std::uint32_t>(i + 1));
   }
   // Scope-independent keys for sheet-qualified references (`Sheet2!Local`).
@@ -384,7 +498,18 @@ Expected<SheetRangeTable, Error> SeedFromRetainedTails(const Workbook& wb, const
     if (tail.extern_sheets.empty() || !TailHoldsFutureRecord(tail)) {
       continue;
     }
+    std::unordered_map<const std::vector<std::string>*, std::uint32_t> addin_positions;
     for (const XlsbExternSheetEntry& entry : tail.extern_sheets) {
+      if (entry.addin_names != nullptr) {
+        // All source XTIs that name the same add-in share its name table.
+        const auto [position, added] = addin_positions.try_emplace(
+            entry.addin_names.get(), static_cast<std::uint32_t>(links.size() + seed.addin_books.size() + 1U));
+        if (added) {
+          seed.addin_books.push_back(*entry.addin_names);
+        }
+        seed.xti.push_back(XtiEntry{position->second, kXtiNoSheet, kXtiNoSheet});
+        continue;
+      }
       if (entry.external_book != 0U) {
         const std::optional<XtiEntry> xti = ExternalSeedEntry(entry, links);
         if (!xti) {
@@ -552,6 +677,26 @@ Expected<SheetRangeTable, Error> BuildSheetRangeTable(const Workbook& wb, const 
     }
   }
   ranges.value().links = std::move(collected.links);
+  auto& addin_books = ranges.value().addin_books;
+  if (addin_books.empty()) {
+    addin_books = std::move(collected.addin_books);
+  } else if (!collected.addin_books.empty()) {
+    // Keep each source name slot. Only newly encountered names are sorted and appended.
+    auto& candidates = collected.addin_books.front();
+    SortNamesByFold(candidates);
+    for (std::string& name : candidates) {
+      if (!ranges.value().find_addin_name(name)) {
+        addin_books.front().push_back(std::move(name));
+      }
+    }
+  }
+  for (std::size_t book = 0; book < addin_books.size(); ++book) {
+    const auto position = static_cast<std::uint32_t>(ranges.value().links.size() + book + 1U);
+    const XtiEntry entry{position, kXtiNoSheet, kXtiNoSheet};
+    if (std::find(xti.begin(), xti.end(), entry) == xti.end()) {
+      xti.push_back(entry);
+    }
+  }
   ranges.value().indexer = collected.indexer;
   ranges.value().tables = collected.tables;
   ranges.value().retained_tables = std::move(collected.retained_tables);
@@ -761,17 +906,17 @@ Expected<std::vector<std::uint8_t>, Error> BuildWorkbookBin(const Workbook& wb,
   // workbook's formulas need an `ixti` for (single- and multi-sheet
   // alike; see `BuildSheetRangeTable`'s doc comment for why both share
   // this one table). Omitted entirely when no formula uses a qualified
-  // reference and there is no external link, matching the fallback the
+  // reference and there is no external link or add-in call, matching the fallback the
   // reader's `sheet_for_ixti` / `sheet_range_for_ixti` already implement
   // for that case.
   //
   // The record MUST be wrapped in the externals block: a bare
   // `BrtExternSheet` outside `BrtBeginExternals ... BrtEndExternals` is an
   // out-of-place record that makes Excel reject the package. The block lists
-  // the supporting books in Excel's order: `BrtSupSelf` when an XTI names
-  // this workbook, then one `BrtSupBookSrc` per external link, named by its
-  // workbook relationship. Every link is listed, referenced or not, so a
-  // reload finds each part.
+  // the supporting books in Excel's order: existing links and `BrtSupSelf`
+  // at its retained slot, then each add-in supporting book and its names.
+  // Every external link is listed, referenced or not, so a reload finds each
+  // part. Retained XTIs keep their slots; new XTIs follow them.
   if (!sheet_ranges.xti.empty() || !link_rel_ids.empty()) {
     emit_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginExternals), ByteSpan{});
     const std::optional<std::size_t> self_slot = SelfSupBookSlot(sheet_ranges);
@@ -789,6 +934,14 @@ Expected<std::vector<std::uint8_t>, Error> BuildWorkbookBin(const Workbook& wb,
     }
     if (self_slot && *self_slot >= link_rel_ids.size()) {
       emit_self();
+    }
+    for (const auto& names : sheet_ranges.addin_books) {
+      emit_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtSupAddin), ByteSpan{});
+      for (const std::string& name : names) {
+        std::vector<std::uint8_t> p;
+        emit_xlwidestring(p, name);
+        emit_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtSupAddinName), p);
+      }
     }
     EmitExternSheet(body, sheet_ranges);
     emit_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtEndExternals), ByteSpan{});

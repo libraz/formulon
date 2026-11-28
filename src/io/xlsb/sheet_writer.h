@@ -100,7 +100,7 @@ std::vector<std::string> hyperlink_relationship_ids(const Sheet& sheet);
 /// table) writes the sheet's conditional formats as `saved_conditional_formats`
 /// leaves them; null writes them as the model holds them.
 Expected<std::vector<std::uint8_t>, Error> emit_sheet(
-    const Sheet& sheet, SstBuilder& sst, const std::vector<std::string>& sheet_names,
+    const Sheet& sheet, HostFunctionRecalc host, SstBuilder& sst, const std::vector<std::string>& sheet_names,
     const SheetRangeTable& sheet_ranges, const NameTable& name_table, const std::vector<std::string>& hyperlink_ids,
     double unsized_column_width, std::uint32_t* downgraded_formula_count = nullptr,
     std::uint32_t dynamic_array_ifmd = 0, const NameShapes& name_shapes = NameShapes(),

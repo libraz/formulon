@@ -715,8 +715,8 @@ class Encoder {
   /// Encodes `Fn(args)` whose callee is a defined name or an in-scope LET /
   /// LAMBDA parameter: the callee `PtgName`, the arguments, then
   /// `PtgFuncVar(255)`, as Excel 365 saves a call to a named LAMBDA.
-  Expected<void, Error> emit_name_call(const parser::AstNode& node, std::uint8_t cls) {
-    RETURN_IF_ERROR(emit_name_ref(node.as_call_name()));
+  Expected<void, Error> emit_name_call(const parser::AstNode& node, std::uint8_t cls, std::string_view callee_name) {
+    RETURN_IF_ERROR(emit_name_ref(callee_name));
     const FlagScope scope(in_array_operand_, in_array_operand_ || (measured_calls_ && cls == kPtgArrayClass));
     const std::uint32_t arity = node.as_call_arity();
     for (std::uint32_t i = 0; i < arity; ++i) {
@@ -724,6 +724,25 @@ class Encoder {
     }
     emit_space(node, parser::WhitespaceSlot::kBeforeClose);
     return emit_hidden_call_tail(arity + 1, "Call(arity>254, named LAMBDA)", cls);
+  }
+
+  /// Encodes `_xll.NAME(args)` through the workbook's appended add-in
+  /// supporting book: `PtgNameX`, the arguments, then `PtgFuncVar(255)`.
+  Expected<void, Error> emit_addin_call(const parser::AstNode& node, std::string_view name, std::uint8_t cls) {
+    const auto index = sheet_ranges_.find_addin_name(name);
+    if (!index) {
+      return make_error(FormulonErrorCode::kIoXlsbUnsupportedPtg, "xlsb encoder: add-in name not in table",
+                        std::string(kCtx) + std::string(" fn=") + std::string(name));
+    }
+    const auto book = static_cast<std::uint32_t>(sheet_ranges_.links.size() + index->first + 1U);
+    RETURN_IF_ERROR(emit_name_x(static_cast<std::uint32_t>(index->second + 1U), kPtgReferenceClass, book));
+    const FlagScope scope(in_array_operand_, in_array_operand_ || (measured_calls_ && cls == kPtgArrayClass));
+    const std::uint32_t arity = node.as_call_arity();
+    for (std::uint32_t i = 0; i < arity; ++i) {
+      RETURN_IF_ERROR(emit(node.as_call_arg(i)));
+    }
+    emit_space(node, parser::WhitespaceSlot::kBeforeClose);
+    return emit_hidden_call_tail(arity + 1, "Call(arity>254, add-in function)", cls);
   }
 
   /// Encodes a `Lambda` as Excel 365 saves one: `PtgName(_xlfn.LAMBDA)`, a
@@ -1322,10 +1341,15 @@ class Encoder {
     // A localised formula-bar spelling resolves to the name Excel stores
     // before anything is looked up, so both containers agree on the
     // callee and `func_id_table` needs no alias of its own.
-    const std::string_view name = canonical_function_name(node.as_call_name());
+    const std::string_view raw_name = node.as_call_name();
+    const std::string_view record_name = callee_record_name(raw_name);
+    const std::string_view name = canonical_function_name(record_name);
     const bool reference_result = reference_slot && ReturnsReference(name);
     if (in_let_scope(node.as_call_name())) {
-      return emit_name_call(node, name_call_class);
+      return emit_name_call(node, name_call_class, node.as_call_name());
+    }
+    if (const std::string_view addin_name = xlsb_addin_function_name(node.as_call_name()); !addin_name.empty()) {
+      return emit_addin_call(node, addin_name, name_call_class);
     }
     if (UsesHiddenNameRoute(name)) {
       return emit_future_function_call(node, name,
@@ -1334,8 +1358,8 @@ class Encoder {
                                                          : kPtgValueClass);
     }
     const XlsbFuncEntry* entry = lookup_func_by_name(name);
-    if (entry == nullptr && name_table_.count(std::string(RecordName(node.as_call_name()))) != 0) {
-      return emit_name_call(node, name_call_class);
+    if (entry == nullptr && find_name_key(name_table_, record_name) != name_table_.end()) {
+      return emit_name_call(node, name_call_class, record_name);
     }
     if (entry == nullptr) {
       // A callee with no id whose name the caller's table lacks. Encoding it
@@ -1418,6 +1442,16 @@ class Encoder {
       emit_u16(out_, entry->id);
     }
     return patch_gotos();
+  }
+
+  /// Preserve a prefixed spelling only when workbook collection emitted that
+  /// raw candidate; otherwise use the normalized storage name.
+  std::string_view callee_record_name(std::string_view raw_name) const {
+    const std::string_view normalized_name = xlsb_user_function_record_name(raw_name);
+    if (normalized_name != raw_name && find_name_key(name_table_, raw_name) != name_table_.end()) {
+      return raw_name;
+    }
+    return normalized_name;
   }
 
   /// Emits argument `i` of the call `node`; the spaces before the call's

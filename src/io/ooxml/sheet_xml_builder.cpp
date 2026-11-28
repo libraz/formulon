@@ -468,19 +468,17 @@ std::string BuildDimensionXml(const Sheet& sheet, const CellStyleSavePlan* style
 
 }  // namespace
 
-std::string BuildWorksheetXml(const Sheet& sheet, const std::vector<EmissionPlan::PerSheetTable>& sheet_tables,
-                              const std::vector<std::string>& table_rids,
-                              const std::vector<std::string>& hyperlink_rids, std::string_view printer_settings_rid,
-                              std::string_view drawing_rid, std::string_view legacy_drawing_rid,
-                              const SharedStrings* shared_strings, const std::vector<DifferentialFormat>& dxfs,
-                              std::size_t sheet_index, std::uint32_t dynamic_array_cm_index,
-                              const xlsb::NameShapes& name_shapes, const parser::ExternalBookIndexer* indexer,
-                              double unsized_column_width, const std::vector<std::string>* sheet_names,
-                              const RichErrorVmMap* rich_error_vm, std::string_view book_directory,
-                              const std::optional<PhoneticProperties>& absent_phonetic,
-                              const CellStyleSavePlan* style_plan,
-                              const std::unordered_set<CellAddress, CellAddressHash>* recalc_marks,
-                              std::string_view custom_sheet_views_xml, bool selected_by_save) {
+std::string BuildWorksheetXml(
+    const Sheet& sheet, xlsb::HostFunctionRecalc host, const std::vector<EmissionPlan::PerSheetTable>& sheet_tables,
+    const std::vector<std::string>& table_rids, const std::vector<std::string>& hyperlink_rids,
+    std::string_view printer_settings_rid, std::string_view drawing_rid, std::string_view legacy_drawing_rid,
+    const SharedStrings* shared_strings, const std::vector<DifferentialFormat>& dxfs, std::size_t sheet_index,
+    std::uint32_t dynamic_array_cm_index, const xlsb::NameShapes& name_shapes,
+    const parser::ExternalBookIndexer* indexer, double unsized_column_width,
+    const std::vector<std::string>* sheet_names, const RichErrorVmMap* rich_error_vm, std::string_view book_directory,
+    const std::optional<PhoneticProperties>& absent_phonetic, const CellStyleSavePlan* style_plan,
+    const std::unordered_set<CellAddress, CellAddressHash>* recalc_marks, std::string_view custom_sheet_views_xml,
+    bool selected_by_save) {
   SheetView view = sheet.view();
   view.tab_selected = view.tab_selected || selected_by_save;
   const std::string sheet_view_xml = BuildSheetViewXml(view);
@@ -538,7 +536,7 @@ std::string BuildWorksheetXml(const Sheet& sheet, const std::vector<EmissionPlan
   // Built after the preceding parts and before the blocks below; external
   // book numbering depends on that order.
   out.append("  ");
-  AppendSheetDataXml(out, sheet, shared_strings, dynamic_array_cm_index, name_shapes, indexer, rich_error_vm,
+  AppendSheetDataXml(out, sheet, host, shared_strings, dynamic_array_cm_index, name_shapes, indexer, rich_error_vm,
                      style_plan, recalc_marks);
   out.push_back('\n');
   // Conditional-format blocks live between <sheetData> and <tableParts>

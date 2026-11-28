@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -134,6 +135,8 @@ struct XlsbExternSheetEntry {
   /// True for this workbook's entry into a deleted sheet (itabFirst = itabLast = -1), which Excel keeps in place
   /// while a reference through it, read as `#REF!`, remains. Also `unresolved`.
   bool deleted_sheet = false;
+  /// Source-order name slots for a sheetless add-in XTI, null for other entries.
+  std::shared_ptr<const std::vector<std::string>> addin_names = nullptr;
 };
 
 /// Worksheet records captured verbatim from an `.xlsb` sheet part that the

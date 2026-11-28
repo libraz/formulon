@@ -17,6 +17,7 @@
 #include <cstring>
 #include <optional>
 #include <string>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -322,6 +323,8 @@ Expected<parser::AstNode*, Error> decode_ptgs(
     const XlsbExternalBooks& external_books, std::int32_t host_itab, std::optional<PtgBaseCell> base,
     parser::FormulaWhitespace* whitespace, const std::vector<TableMetadata>* tables, const SxNameOperandHook& sx_name) {
   std::vector<parser::AstNode*> stack;
+  // Add-in PtgNameX operands awaiting their PtgFuncVar(255) callee; any left over refuses the formula.
+  std::unordered_set<const parser::AstNode*> addin_name_refs;
   // `PtgArray` stores only an 8-byte placeholder inline (see its case
   // below); the real dimensions + elements are consumed from this
   // cursor in encounter order.
@@ -567,7 +570,8 @@ Expected<parser::AstNode*, Error> decode_ptgs(
   // becomes a plain `Call` keeping the `_xlfn.` prefix intact, matching
   // the OOXML storage convention (`eval/tree_walker/dispatch.cpp`'s
   // `strip_future_prefix` removes it at evaluation time).
-  auto decode_future_function = [&arena, &pop, &stack](std::uint32_t cparams) -> Expected<parser::AstNode*, Error> {
+  auto decode_future_function = [&arena, &pop, &stack,
+                                 &addin_name_refs](std::uint32_t cparams) -> Expected<parser::AstNode*, Error> {
     if (cparams == 0 || stack.size() < cparams) {
       return make_error(FormulonErrorCode::kIoXlsbCorrupt, "xlsb PtgFuncVar(255): operand stack underflow",
                         std::string(kCtx) + " cparams=" + std::to_string(cparams));
@@ -589,6 +593,9 @@ Expected<parser::AstNode*, Error> decode_ptgs(
         return make_error(FormulonErrorCode::kOutOfMemory, "arena exhausted (LAMBDA call)", kCtx);
       }
       return n;
+    }
+    if (!addin_name_refs.empty()) {
+      addin_name_refs.erase(ops[0]);
     }
     const std::string_view callee = ops[0]->as_name();
     if (strings::case_insensitive_eq(callee, "_xlfn.LAMBDA")) {
@@ -1033,6 +1040,28 @@ Expected<parser::AstNode*, Error> decode_ptgs(
         // `external_sheet_for_ixti` for a sheet.
         ASSIGN_OR_RETURN(const std::uint32_t ixti, read_u16(cursor));
         ASSIGN_OR_RETURN(auto ilbl, read_u32(cursor));
+        if (ixti < sheet_ranges.size() && sheet_ranges[ixti].addin_names != nullptr) {
+          const XlsbSheetRange& range = sheet_ranges[ixti];
+          if (range.itab_first != -2 || range.itab_last != -2) {
+            return make_error(FormulonErrorCode::kIoXlsbUnsupportedPtg, "PtgNameX add-in entry is not book-scoped",
+                              kCtx);
+          }
+          const std::vector<std::string>& names = *range.addin_names;
+          if (ilbl == 0 || ilbl > names.size()) {
+            return make_error(FormulonErrorCode::kIoXlsbUnsupportedPtg,
+                              "PtgNameX ilbl is outside the add-in name table",
+                              std::string(kCtx) + " ilbl=" + std::to_string(ilbl));
+          }
+          std::string callee(parser::kXllPrefix);
+          callee.append(names[ilbl - 1U]);
+          parser::AstNode* n = parser::make_name_ref(arena, arena.intern(callee));
+          if (n == nullptr) {
+            return make_error(FormulonErrorCode::kOutOfMemory, "arena exhausted (add-in name reference)", kCtx);
+          }
+          addin_name_refs.insert(n);
+          RETURN_IF_ERROR(push_node(stack, n, "PtgNameX add-in"));
+          break;
+        }
         // An ExternSheet entry of this workbook names one of its own
         // `BrtName` records; that record's own scope decides the qualifier.
         // A workbook-scoped record is the self-book `[0]!Name`, which is
@@ -1489,6 +1518,10 @@ Expected<parser::AstNode*, Error> decode_ptgs(
 
   if (stack.size() != 1) {
     return corrupt_stack(stack.empty() ? "empty stack at end" : "multiple values at end");
+  }
+  if (!addin_name_refs.empty()) {
+    return make_error(FormulonErrorCode::kIoXlsbUnsupportedPtg, "PtgNameX add-in entry is not a PtgFuncVar(255) callee",
+                      kCtx);
   }
   stack.front() = close_chain(stack.front());
   if (chain_out_of_memory) {

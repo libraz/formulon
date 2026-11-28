@@ -65,7 +65,8 @@ class SharedStrings;
 /// sheet's `.xlsb` records, written where the element goes (empty for none).
 /// `unsized_column_width` is the width a `<col>` with none of its own is
 /// written at (`default_column_width_chars`).
-std::string BuildWorksheetXml(const Sheet& sheet, const std::vector<EmissionPlan::PerSheetTable>& sheet_tables,
+std::string BuildWorksheetXml(const Sheet& sheet, xlsb::HostFunctionRecalc host,
+                              const std::vector<EmissionPlan::PerSheetTable>& sheet_tables,
                               const std::vector<std::string>& table_rids,
                               const std::vector<std::string>& hyperlink_rids, std::string_view printer_settings_rid,
                               std::string_view drawing_rid, std::string_view legacy_drawing_rid,

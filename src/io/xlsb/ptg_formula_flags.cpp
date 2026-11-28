@@ -17,6 +17,8 @@
 #include "io/xlsb/ptg_writer.h"
 #include "parser/ast.h"
 #include "parser/ast_format.h"
+#include "parser/formula_prefix.h"
+#include "utils/arena.h"
 #include "utils/strings.h"
 
 namespace formulon {
@@ -413,76 +415,104 @@ bool RefersToCalcExpName(const parser::AstNode& node, const NameShapes& names) {
   return false;
 }
 
-/// Walker behind `formula_always_calculates`; `bound` holds the LET / LAMBDA
-/// names in scope, which a call may go through without being unknown.
-bool AlwaysCalculates(const parser::AstNode& node, const NameShapes& names, std::vector<std::string_view>& bound) {
+/// A future-function prefix is removed before resolving lexical and defined names.
+std::string_view HostCallLookupName(std::string_view name) {
+  for (const std::string_view prefix : {parser::kFnWsPrefix, parser::kFnPrefix}) {
+    if (name.size() > prefix.size() && strings::case_insensitive_starts_with(name, prefix)) {
+      return name.substr(prefix.size());
+    }
+  }
+  return name;
+}
+
+/// An already volatile formula still needs host presence to interpret the stored cell mark.
+void CollectRecalcFlags(const parser::AstNode& node, const NameShapes& names, std::vector<std::string_view>& bound,
+                        HostFunctionRecalc host, FormulaRecalcFlags& flags) {
   using parser::NodeKind;
-  auto is_bound = [&](std::string_view name) {
+  if (flags.always_calculates && (host.lookup == nullptr || flags.calls_registered_host)) {
+    return;
+  }
+  const auto is_bound = [&](std::string_view name) {
     return std::any_of(bound.begin(), bound.end(),
                        [&](std::string_view b) { return strings::case_insensitive_eq(b, name); });
   };
+  const auto include_shape = [&](NameShape shape) {
+    flags.always_calculates |= shape.always_calculates;
+    flags.calls_registered_host |= shape.calls_registered_host;
+  };
   switch (node.kind()) {
     case NodeKind::Call: {
-      const std::string_view name = node.as_call_name();
-      if (parser::is_volatile_function_name(name)) {
-        return true;
-      }
-      if (!IsBuiltin(canonical_function_name(name)) && !is_bound(name)) {
-        const NameShape shape = names ? names(node) : NameShape{};
-        if (!shape.defined || shape.always_calculates) {
-          return true;
+      const std::string_view written = node.as_call_name();
+      if (parser::is_volatile_function_name(written)) {
+        flags.always_calculates = true;
+      } else if (!IsBuiltin(canonical_function_name(written))) {
+        const bool written_bound = is_bound(written);
+        const NameShape written_shape = names && !written_bound ? names(node) : NameShape{};
+        const HostRecalc registered = host.lookup != nullptr ? host.lookup(host.context, written) : HostRecalc::kAbsent;
+        if (registered != HostRecalc::kAbsent) {
+          const std::string_view lookup = HostCallLookupName(written);
+          bool shadowed = written_bound || written_shape.defined;
+          if (lookup != written) {
+            shadowed = is_bound(lookup);
+            if (names && !shadowed) {
+              Arena arena;
+              if (const parser::AstNode* unprefixed = parser::make_call(arena, lookup, nullptr, 0U)) {
+                shadowed = names(*unprefixed).defined;
+              }
+            }
+          }
+          if (!shadowed) {
+            flags.calls_registered_host = true;
+            flags.always_calculates |= registered == HostRecalc::kAlways;
+            break;
+          }
+        }
+        if (!written_bound) {
+          include_shape(written_shape);
+          flags.always_calculates |= !written_shape.defined;
         }
       }
       break;
     }
     case NodeKind::NameRef:
     case NodeKind::ExternalRef:
-      if ((node.kind() == NodeKind::ExternalRef && !parser::is_self_book_name_ref(node)) ||
-          (node.kind() == NodeKind::NameRef && is_bound(node.as_name()))) {
-        break;
-      }
-      if (names && names(node).always_calculates) {
-        return true;
+      if (names && ((node.kind() == NodeKind::NameRef && !is_bound(node.as_name())) ||
+                    (node.kind() == NodeKind::ExternalRef && parser::is_self_book_name_ref(node)))) {
+        include_shape(names(node));
       }
       break;
     case NodeKind::LambdaCall: {
-      // A call through a reference (`A1(1)`) calls nothing Excel knows; a call
-      // of a computed function value (`CHOOSE(1,SUM,ABS)(5)`) does.
+      // A call through a reference (A1(1)) is not a call to a known function.
       const NodeKind callee = node.as_lambda_call_callee().kind();
-      if (callee != NodeKind::Lambda && callee != NodeKind::LambdaCall && callee != NodeKind::Call) {
-        return true;
-      }
+      flags.always_calculates |=
+          callee != NodeKind::Lambda && callee != NodeKind::LambdaCall && callee != NodeKind::Call;
       break;
     }
     case NodeKind::LetBinding: {
       const std::size_t depth = bound.size();
-      bool found = false;
-      for (std::uint32_t i = 0; i < node.as_let_binding_count() && !found; ++i) {
-        found = AlwaysCalculates(node.as_let_binding_expr(i), names, bound);
+      for (std::uint32_t i = 0; i < node.as_let_binding_count(); ++i) {
+        CollectRecalcFlags(node.as_let_binding_expr(i), names, bound, host, flags);
         bound.push_back(node.as_let_binding_name(i));
       }
-      found = found || AlwaysCalculates(node.as_let_body(), names, bound);
+      CollectRecalcFlags(node.as_let_body(), names, bound, host, flags);
       bound.resize(depth);
-      return found;
+      return;
     }
     case NodeKind::Lambda: {
       const std::size_t depth = bound.size();
       for (std::uint32_t i = 0; i < node.as_lambda_param_count(); ++i) {
         bound.push_back(node.as_lambda_param(i));
       }
-      const bool found = AlwaysCalculates(node.as_lambda_body(), names, bound);
+      CollectRecalcFlags(node.as_lambda_body(), names, bound, host, flags);
       bound.resize(depth);
-      return found;
+      return;
     }
     default:
       break;
   }
   for (const parser::AstNode* child : parser::child_nodes(node)) {
-    if (AlwaysCalculates(*child, names, bound)) {
-      return true;
-    }
+    CollectRecalcFlags(*child, names, bound, host, flags);
   }
-  return false;
 }
 
 /// True when `node` calls one of Excel's volatile functions anywhere.
@@ -556,9 +586,15 @@ bool formula_calls_volatile(const parser::AstNode& root) {
   return ContainsVolatileCall(root);
 }
 
-bool formula_always_calculates(const parser::AstNode& root, const NameShapes& names) {
+FormulaRecalcFlags formula_recalc_flags(const parser::AstNode& root, const NameShapes& names, HostFunctionRecalc host) {
+  FormulaRecalcFlags flags{};
   std::vector<std::string_view> bound;
-  return AlwaysCalculates(root, names, bound);
+  CollectRecalcFlags(root, names, bound, host, flags);
+  return flags;
+}
+
+bool formula_always_calculates(const parser::AstNode& root, const NameShapes& names, HostFunctionRecalc host) {
+  return formula_recalc_flags(root, names, host).always_calculates;
 }
 
 std::vector<const parser::AstNode*> legacy_intersections(const parser::AstNode& root, const NameShapes& names) {

@@ -27,6 +27,8 @@ namespace xlsb {
 struct OrderedName {
   std::string name;
   std::int32_t itab = -1;
+  /// True for a workbook-scope unknown-function stub appended in fold order.
+  bool user_function_stub = false;
 };
 
 /// Builds the workbook's `BrtName` record order (defined names first, then

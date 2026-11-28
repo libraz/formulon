@@ -21,6 +21,7 @@
 #include "parser/ast.h"
 #include "parser/ast_format.h"
 #include "parser/formula_prefix.h"
+#include "parser/parser.h"
 #include "sheet.h"
 #include "utils/arena.h"
 #include "utils/error.h"
@@ -195,6 +196,22 @@ bool IsStoragePlaceholderName(std::string_view name) {
   return false;
 }
 
+/// True when `name` is one function-name token: `_xll.<name>()` parses as a
+/// single zero-argument call to exactly `_xll.<name>`.
+bool IsAddinFunctionName(std::string_view name) {
+  if (name.empty()) {
+    return false;
+  }
+  std::string callee(parser::kXllPrefix);
+  callee.append(name);
+  std::string src = callee;
+  src.append("()");
+  Arena arena;
+  const parser::AstNode* root = parser::parse_strict(src, arena);
+  return root != nullptr && root->kind() == parser::NodeKind::Call && root->as_call_arity() == 0U &&
+         root->as_call_name() == callee;
+}
+
 }  // namespace
 
 /// Decodes the workbook-scope `BrtName` table from `xl/workbook.bin`:
@@ -244,11 +261,14 @@ Expected<std::vector<XlsbSupBook>, Error> DecodeSupBooks(const std::vector<std::
   std::vector<XlsbSupBook> books;
   ByteSpan cursor{body.data(), body.size()};
   bool inside = false;
-  std::uint32_t next_external = 1;
+  std::size_t active_addin = std::numeric_limits<std::size_t>::max();
   while (cursor.size > 0) {
     ASSIGN_OR_RETURN(auto rec_or, read_record(cursor));
     const XlsbRecord& rec = rec_or;
     const auto type = static_cast<XlsbRecordType>(rec.type);
+    if (type != XlsbRecordType::BrtSupAddinName) {
+      active_addin = std::numeric_limits<std::size_t>::max();
+    }
     if (type == XlsbRecordType::BrtBeginExternals) {
       inside = true;
       continue;
@@ -266,19 +286,52 @@ Expected<std::vector<XlsbSupBook>, Error> DecodeSupBooks(const std::vector<std::
       case XlsbRecordType::BrtSupBookSrc: {
         ByteSpan payload = rec.payload;
         auto rid_or = read_xlwidestring(payload);
-        books.push_back(XlsbSupBook{next_external, rid_or ? std::move(rid_or.value()) : std::string()});
-        ++next_external;
+        books.push_back(XlsbSupBook{1U, rid_or ? std::move(rid_or.value()) : std::string(), nullptr});
         break;
       }
-      case XlsbRecordType::BrtSupAddin:
+      case XlsbRecordType::BrtSupAddin: {
+        if (rec.payload.size == 0U) {
+          auto names = std::make_shared<std::vector<std::string>>();
+          books.push_back(XlsbSupBook{0U, std::string(), std::move(names)});
+          active_addin = books.size() - 1U;
+        } else {
+          // A payload-bearing add-in occupies an unresolved external-book slot.
+          books.push_back(XlsbSupBook{1U, std::string(), nullptr});
+        }
+        break;
+      }
       case XlsbRecordType::BrtSupSame:
-        books.push_back(XlsbSupBook{next_external, std::string()});
-        ++next_external;
+        books.push_back(XlsbSupBook{1U, std::string(), nullptr});
+        break;
+      case XlsbRecordType::BrtSupAddinName:
+        if (active_addin < books.size()) {
+          ByteSpan payload = rec.payload;
+          auto name_or = read_xlwidestring(payload);
+          if (!name_or || payload.size != 0U || !IsAddinFunctionName(name_or.value())) {
+            // A malformed name, or one that is not one function name, unresolves the whole book.
+            books[active_addin].addin_names.reset();
+            books[active_addin].external_book = 1U;
+            active_addin = std::numeric_limits<std::size_t>::max();
+          } else {
+            books[active_addin].addin_names->push_back(std::move(name_or.value()));
+          }
+        }
         break;
       default:
         // `BrtSupTabs` and the future-record framing that decorates a
         // book entry sit inside the same block without adding a book.
         break;
+    }
+  }
+  // A nameless add-in occupies an unresolved slot. A named add-in does not consume a [N] slot.
+  std::uint32_t next_external = 1U;
+  for (XlsbSupBook& book : books) {
+    if (book.addin_names != nullptr && book.addin_names->empty()) {
+      book.addin_names.reset();
+      book.external_book = 1U;
+    }
+    if (book.external_book != 0U) {
+      book.external_book = next_external++;
     }
   }
   return books;
@@ -331,13 +384,20 @@ Expected<std::vector<XlsbSheetRange>, Error> DecodeExternSheet(const std::vector
       // working to undecodable, so it keeps the weaker rule that index
       // 0 is this workbook.
       std::uint32_t external_book = std::numeric_limits<std::uint32_t>::max();
+      std::shared_ptr<const std::vector<std::string>> addin_names;
       if (books.empty()) {
         external_book = sup_book;
       } else if (sup_book < books.size()) {
-        external_book = books[sup_book].external_book;
+        if (books[sup_book].addin_names != nullptr) {
+          // The nonzero sentinel stays outside [N] so no sheet reference binds here.
+          addin_names = books[sup_book].addin_names;
+        } else {
+          external_book = books[sup_book].external_book;
+        }
       }
-      ranges.push_back(
-          XlsbSheetRange{static_cast<std::int32_t>(first), static_cast<std::int32_t>(last), external_book});
+      XlsbSheetRange range{static_cast<std::int32_t>(first), static_cast<std::int32_t>(last), external_book};
+      range.addin_names = std::move(addin_names);
+      ranges.push_back(std::move(range));
     }
     break;  // Exactly one BrtExternSheet record per workbook.
   }
@@ -409,6 +469,8 @@ Expected<void, Error> RegisterDefinedNames(const std::vector<std::uint8_t>& body
                         "workbook.bin: BrtName formula rgce length exceeds payload", kReadXlsbContext);
     }
     if (cce == 0) {
+      // Excel stores an unknown-function callee as an empty BrtName stub so
+      // PtgName can index it; it is not a defined name to install on Workbook.
       continue;
     }
     ByteSpan rgce{p.data, cce};

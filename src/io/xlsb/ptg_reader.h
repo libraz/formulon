@@ -25,6 +25,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -81,6 +82,12 @@ struct XlsbSheetRange {
   /// qualified references carries no `BrtSupSelf` entry and index 0 is
   /// then an external book.
   std::uint32_t external_book = 0;
+  /// The add-in name table for a `BrtSupAddin` XTI, kept separate from
+  /// package external books. `external_book` stays the unresolved sentinel
+  /// so no sheet reference binds to it. `PtgNameX` binds a name only through
+  /// a `(-2, -2)` XTI. Retained tails keep the entry together with its name
+  /// table.
+  std::shared_ptr<const std::vector<std::string>> addin_names = nullptr;
 };
 
 /// The name tables of one supporting workbook, as a `PtgNameX` /
@@ -123,7 +130,9 @@ using SxNameOperandHook = std::function<Expected<parser::AstNode*, Error>(std::u
 ///     future-function sentinel resolves the callee from a preceding
 ///     `PtgName` operand instead (post-2007 functions such as XLOOKUP,
 ///     LET, TEXTJOIN, CONCAT, IFS, SEQUENCE store their name this way —
-///     see `name_table`).
+///     see `name_table`). A `PtgNameX` from a `BrtSupAddin` book is
+///     supported only as the direct callee operand of that same token,
+///     and only for a book-scope `(-2, -2)` XTI.
 ///   * PtgAttr sub-kinds that are structurally transparent (Space is
 ///     dropped, Sum collapses to a unary SUM call, If/Choose/Goto
 ///     control jumps are consumed without changing the operand stack).
@@ -190,7 +199,7 @@ using SxNameOperandHook = std::function<Expected<parser::AstNode*, Error>(std::u
 ///
 /// Errors:
 ///   * `kIoXlsbUnsupportedPtg` — a token outside the supported set
-///     (PtgTbl/PtgNameX/PtgMemFunc materialisation/...), or a 3-D
+///     (PtgTbl, unsupported `PtgNameX`, PtgMemFunc materialisation/...), or a 3-D
 ///     reference whose ExternSheet entry names an external workbook.
 ///   * `kIoXlsbRecordTruncated` — a token's payload would overrun
 ///     `ptgs` or `rgcb`.

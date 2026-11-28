@@ -214,6 +214,7 @@ TEST(XlsbRecord, SupportingBookRecordNumbers) {
   EXPECT_EQ(static_cast<std::uint16_t>(XlsbRecordType::BrtSupSelf), 357U);
   EXPECT_EQ(static_cast<std::uint16_t>(XlsbRecordType::BrtSupSame), 358U);
   EXPECT_EQ(static_cast<std::uint16_t>(XlsbRecordType::BrtSupAddin), 667U);
+  EXPECT_EQ(static_cast<std::uint16_t>(XlsbRecordType::BrtSupAddinName), 361U);
 }
 
 }  // namespace

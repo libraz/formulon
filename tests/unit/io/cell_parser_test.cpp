@@ -274,7 +274,7 @@ TEST(CellParser, ExplicitZeroStyleWithoutAnAxisFormatLeavesNothingThroughDomAndS
   dom_workbook.sheet(0).apply_blank_slot_rule();
   EXPECT_FALSE(dom_workbook.sheet(0).has_cell_or_style(0U, 0U));
   std::string dom_xml;
-  AppendSheetDataXml(dom_xml, dom_workbook.sheet(0));
+  AppendSheetDataXml(dom_xml, dom_workbook.sheet(0), {});
   EXPECT_EQ(dom_xml.find("<c r=\"A1\""), std::string::npos);
 
   Workbook sax_workbook = Workbook::create();
@@ -285,7 +285,7 @@ TEST(CellParser, ExplicitZeroStyleWithoutAnAxisFormatLeavesNothingThroughDomAndS
   sax_workbook.sheet(0).apply_blank_slot_rule();
   EXPECT_FALSE(sax_workbook.sheet(0).has_cell_or_style(0U, 0U));
   std::string sax_xml;
-  AppendSheetDataXml(sax_xml, sax_workbook.sheet(0));
+  AppendSheetDataXml(sax_xml, sax_workbook.sheet(0), {});
   EXPECT_EQ(sax_xml.find("<c r=\"A1\""), std::string::npos);
 }
 

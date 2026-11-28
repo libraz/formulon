@@ -37,8 +37,8 @@ Workbook StyledWorkbook() {
 
 std::vector<std::uint8_t> EmitBody(const Sheet& sheet) {
   SstBuilder sst;
-  auto body = emit_sheet(sheet, sst, {sheet.name()}, SheetRangeTable{}, NameTable{}, hyperlink_relationship_ids(sheet),
-                         kUnsizedColumnWidth);
+  auto body = emit_sheet(sheet, {}, sst, {sheet.name()}, SheetRangeTable{}, NameTable{},
+                         hyperlink_relationship_ids(sheet), kUnsizedColumnWidth);
   EXPECT_TRUE(static_cast<bool>(body)) << body.error().message;
   return body.value();
 }

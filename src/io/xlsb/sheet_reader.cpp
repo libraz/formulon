@@ -800,9 +800,12 @@ Expected<RecordDisposition, Error> DispatchSheetRecord(const XlsbRecord& rec, Xl
 
 std::vector<XlsbExternSheetEntry> ToExternSheetEntries(const std::vector<XlsbSheetRange>& sheet_ranges,
                                                        const std::vector<std::string>& sheet_names,
-                                                       const XlsbExternalBooks& external_books) {
+                                                       const XlsbExternalBooks& external_books, bool retain_addins) {
   std::vector<XlsbExternSheetEntry> entries;
   for (const XlsbSheetRange& range : sheet_ranges) {
+    if (range.addin_names != nullptr && !retain_addins) {
+      continue;
+    }
     XlsbExternSheetEntry entry;
     const bool sheetless = range.itab_first == -2 && range.itab_last == -2;
     const auto in_book = [&sheet_names](std::int32_t itab) {
@@ -810,6 +813,9 @@ std::vector<XlsbExternSheetEntry> ToExternSheetEntries(const std::vector<XlsbShe
     };
     entry.unresolved =
         range.external_book != 0U || (!sheetless && !(in_book(range.itab_first) && in_book(range.itab_last)));
+    if (sheetless && range.addin_names != nullptr) {
+      entry.addin_names = range.addin_names;
+    }
     entry.deleted_sheet =
         range.external_book == 0U && range.itab_first == kXtiDeletedSheet && range.itab_last == kXtiDeletedSheet;
     if (!sheetless && !entry.unresolved) {
@@ -933,7 +939,7 @@ Expected<SheetDecodeState, Error> DecodeSheetBin(
     std::string ext_lst = wb.sheet(sheet_index).ext_lst_xml();
     take_sparkline_groups(state.tail, feature_ctx, ext_lst, &state.skipped_features);
     wb.sheet(sheet_index).set_ext_lst_xml(std::move(ext_lst));
-    state.tail.extern_sheets = ToExternSheetEntries(sheet_ranges, sheet_names, external_books);
+    state.tail.extern_sheets = ToExternSheetEntries(sheet_ranges, sheet_names, external_books, /*retain_addins=*/true);
     wb.sheet(sheet_index).set_xlsb_tail(std::move(state.tail));
   }
   return state;
