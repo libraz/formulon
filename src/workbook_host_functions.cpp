@@ -107,6 +107,14 @@ const eval::HostFunctionEntry* Workbook::find_host_function(std::string_view nam
   return host_functions_->find(name);
 }
 
+std::optional<bool> Workbook::host_function_recalc_always(std::string_view callee) const {
+  const eval::HostFunctionEntry* entry = find_host_function(eval::strip_storage_prefix(callee));
+  if (entry == nullptr) {
+    return std::nullopt;
+  }
+  return entry->spec.recalc_always;
+}
+
 const eval::HostFunctionTable& Workbook::host_functions() const noexcept {
   return *host_functions_;
 }

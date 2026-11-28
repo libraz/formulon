@@ -827,6 +827,9 @@ class Workbook {
   /// nothing), or null. Valid until the next registration call.
   const eval::HostFunctionEntry* find_host_function(std::string_view name) const;
 
+  /// Whether a written callee is registered as always recalculating, or nullopt if it is not registered.
+  std::optional<bool> host_function_recalc_always(std::string_view callee) const;
+
   /// The registered host functions, read by the evaluator.
   const eval::HostFunctionTable& host_functions() const noexcept;
 

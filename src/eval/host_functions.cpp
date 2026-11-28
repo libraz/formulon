@@ -32,7 +32,7 @@ namespace formulon {
 namespace eval {
 namespace {
 
-constexpr std::string_view kXllPrefix = "_xll.";
+constexpr std::string_view kXllPrefix = parser::kXllPrefix;
 
 Error invalid_spec(const char* message, const std::string& name) {
   return make_error(FormulonErrorCode::kInvalidArgument, message, "name=" + name);

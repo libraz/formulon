@@ -91,6 +91,8 @@ inline constexpr std::string_view kFnWsPrefix = "_xlfn._xlws.";
 inline constexpr std::string_view kEtaPrefix = "_xleta.";
 /// Storage prefix of a call to a user-defined (unknown) function.
 inline constexpr std::string_view kUdfPrefix = "_xludf.";
+/// Storage prefix of a call to an add-in function.
+inline constexpr std::string_view kXllPrefix = "_xll.";
 /// Storage calls that stand for the `@x` and `x#` operators.
 inline constexpr std::string_view kSingleFn = "SINGLE";
 inline constexpr std::string_view kAnchorArrayFn = "ANCHORARRAY";
