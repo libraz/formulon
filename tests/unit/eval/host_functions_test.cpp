@@ -21,7 +21,10 @@
 #include "eval/host_call.h"
 #include "eval/recalc_engine.h"
 #include "eval/recalc_reentry.h"
+#include "eval/scheduler.h"
 #include "eval/tail_array.h"
+#include "io/future_functions.h"
+#include "picture_table.h"
 #include "utils/a1_ref.h"
 #include "utils/arena.h"
 #include "utils/error.h"
@@ -278,6 +281,9 @@ TEST(HostFunctionTable, StripsOneStoragePrefix) {
   EXPECT_EQ(strip_storage_prefix("_xlfn._xludf.x"), "_xludf.x");
   EXPECT_EQ(strip_storage_prefix("_xludf."), "_xludf.");
   EXPECT_EQ(strip_storage_prefix("_xlws.foo"), "_xlws.foo");
+  EXPECT_EQ(strip_storage_prefix("_xlfn._xlws."), "_xlfn._xlws.");
+  EXPECT_EQ(strip_storage_prefix("_XLFN._XLWS."), "_XLFN._XLWS.");
+  EXPECT_EQ(strip_storage_prefix("_xlfn."), "_xlfn.");
 }
 
 TEST(HostFunctionTable, EntryServesItsMetadata) {
@@ -787,6 +793,182 @@ TEST(HostCall, ArrayResults) {
   EXPECT_EQ(At(top_left.value, 0U, 2U), 3.0);
 }
 
+TEST(HostCall, TextCapCountsSurrogatePairs) {
+  std::string emoji;
+  for (std::uint32_t i = 0; i < 16384U; ++i) {
+    emoji += "\xF0\x9F\x98\x80";
+  }
+  EXPECT_EQ(ValueCode(Value::text(emoji)), FormulonErrorCode::kInvalidArgument);
+  std::string fits = emoji.substr(0U, emoji.size() - 4U);
+  fits += "a";
+  EXPECT_EQ(ValueCode(Value::text(fits)), FormulonErrorCode::kOk);
+  const std::string huge(4U * 32767U + 1U, 'a');
+  EXPECT_EQ(ValueCode(Value::text(huge)), FormulonErrorCode::kInvalidArgument);
+}
+
+TEST(HostCall, LambdaArgumentIsValueError) {
+  Arena arena;
+  for (HostParamKind kind : {HostParamKind::kValue, HostParamKind::kArray}) {
+    Seen seen;
+    const HostFunctionSpec spec = CallSpec(&SumAndRecord, &seen, {kind});
+    const HostInput lambda = Scalar(Value::lambda(nullptr));
+    const HostCallResult result = call_host_function(spec, &lambda, 1U, std::nullopt, nullptr, arena);
+    ASSERT_TRUE(result.value.is_error());
+    EXPECT_EQ(result.value.as_error(), ErrorCode::Value);
+    EXPECT_EQ(result.calls, 0U);
+  }
+}
+
+// Returns the picture `user_data` points at.
+HostCallOutcome ReturnPicture(HostCall& call, void* data) {
+  return call.set_result_value(*static_cast<const Value*>(data)) ? HostCallOutcome::kOk : HostCallOutcome::kFailed;
+}
+
+TEST(HostCall, PictureResultTakesTheWorkbookMedia) {
+  PictureTable pictures;
+  const std::uint32_t media = pictures.add_media_at(0U, MediaKey{3U, 7U});
+  const std::uint32_t id = pictures.add_entry(media, std::nullopt);
+  // The media id the callback gives is replaced by the table's.
+  Value picture = Value::picture(PicturePayload{id, media + 100U}, 0U);
+  Arena arena;
+  const HostFunctionSpec spec = CallSpec(&ReturnPicture, &picture, {});
+  const HostCallResult result = call_host_function(spec, nullptr, 0U, std::nullopt, &pictures, arena);
+  ASSERT_TRUE(result.value.is_picture());
+  EXPECT_EQ(result.value.as_picture().picture_id, id);
+  EXPECT_EQ(result.value.as_picture().media_id, media);
+  EXPECT_EQ(result.failures, 0U);
+
+  Value unknown = Value::picture(PicturePayload{id + 1U, media}, 0U);
+  const HostFunctionSpec unknown_spec = CallSpec(&ReturnPicture, &unknown, {});
+  const HostCallResult refused = call_host_function(unknown_spec, nullptr, 0U, std::nullopt, &pictures, arena);
+  ASSERT_TRUE(refused.value.is_error());
+  EXPECT_EQ(refused.value.as_error(), ErrorCode::Value);
+}
+
+TEST(HostCall, LiftedValueBesideAnArrayParameter) {
+  Arena arena;
+  Seen seen;
+  const HostFunctionSpec spec = CallSpec(&SumAndRecord, &seen, {HostParamKind::kValue, HostParamKind::kArray});
+  const HostInput inputs[] = {Dense(arena, 1U, 3U, 1.0), Dense(arena, 2U, 2U, 10.0)};
+  const HostCallResult result = call_host_function(spec, inputs, 2U, std::nullopt, nullptr, arena);
+  ASSERT_TRUE(result.value.is_array());
+  EXPECT_EQ(result.value.as_array_rows(), 1U);
+  EXPECT_EQ(result.value.as_array_cols(), 3U);
+  EXPECT_EQ(result.calls, 3U);
+  for (std::uint32_t c = 0; c < 3U; ++c) {
+    EXPECT_EQ(At(result.value, 0U, c), 1.0 + c + 46.0) << c;
+  }
+  for (const auto& call_args : seen.args) {
+    EXPECT_EQ(call_args[1].kind, HostArgKind::kArray);
+    EXPECT_EQ(call_args[1].rows, 2U);
+    EXPECT_EQ(call_args[1].cols, 2U);
+  }
+}
+
+TEST(HostCall, WholeColumnSuppliesItsTailBesideALongerArray) {
+  // Past its populated head a whole column reads blank, whatever the head's length.
+  for (std::uint32_t head : {1U, 2U}) {
+    Arena arena;
+    Seen seen;
+    const HostFunctionSpec spec = CallSpec(&SumAndRecord, &seen, {HostParamKind::kValue, HostParamKind::kValue});
+    const HostInput inputs[] = {WholeColumn(arena, head, 1.0), Dense(arena, 5U, 1U, 100.0)};
+    const HostCallResult result = call_host_function(spec, inputs, 2U, std::nullopt, nullptr, arena);
+    ASSERT_TRUE(result.value.is_array()) << head;
+    EXPECT_EQ(result.value.as_array_rows(), 5U) << head;
+    EXPECT_EQ(result.value.as_array_cols(), 1U) << head;
+    EXPECT_EQ(result.calls, 5U) << head;
+    for (std::uint32_t r = 0; r < 5U; ++r) {
+      const double column = r < head ? 1.0 + r : 0.0;
+      EXPECT_EQ(At(result.value, r, 0U), column + 100.0 + r) << head << " row " << r;
+      EXPECT_EQ(seen.args[r][0].values[0].is_blank(), r >= head) << head << " row " << r;
+    }
+  }
+  // A one-row operand still stretches across the column's head.
+  Arena arena;
+  Seen seen;
+  const HostFunctionSpec spec = CallSpec(&SumAndRecord, &seen, {HostParamKind::kValue, HostParamKind::kValue});
+  const HostInput inputs[] = {WholeColumn(arena, 3U, 1.0), Dense(arena, 1U, 2U, 10.0)};
+  const HostCallResult result = call_host_function(spec, inputs, 2U, std::nullopt, nullptr, arena);
+  ASSERT_TRUE(result.value.is_array());
+  EXPECT_EQ(result.value.as_array_rows(), 3U);
+  EXPECT_EQ(result.value.as_array_cols(), 2U);
+  EXPECT_EQ(At(result.value, 2U, 1U), 3.0 + 11.0);
+}
+
+TEST(HostCall, EmptyHeadArrayArgumentIsOneBlank) {
+  Arena arena;
+  Seen seen;
+  const HostFunctionSpec spec = CallSpec(&SumAndRecord, &seen, {HostParamKind::kArray});
+  const HostInput empty = WholeColumn(arena, 0U, 0.0);
+  const HostCallResult result = call_host_function(spec, &empty, 1U, std::nullopt, nullptr, arena);
+  EXPECT_EQ(result.calls, 1U);
+  ASSERT_EQ(seen.args.size(), 1U);
+  EXPECT_EQ(seen.args[0][0].kind, HostArgKind::kArray);
+  EXPECT_EQ(seen.args[0][0].rows, 1U);
+  EXPECT_EQ(seen.args[0][0].cols, 1U);
+  EXPECT_TRUE(seen.args[0][0].values[0].is_blank());
+}
+
+TEST(HostCall, EmptyHeadWholeColumnBesideALongerArraySuppliesBlanks) {
+  Arena arena;
+  Seen seen;
+  const HostFunctionSpec spec = CallSpec(&SumAndRecord, &seen, {HostParamKind::kValue, HostParamKind::kValue});
+  const HostInput inputs[] = {WholeColumn(arena, 0U, 0.0), Dense(arena, 3U, 1U, 10.0)};
+  const HostCallResult result = call_host_function(spec, inputs, 2U, std::nullopt, nullptr, arena);
+  ASSERT_TRUE(result.value.is_array());
+  EXPECT_EQ(result.value.as_array_rows(), 3U);
+  EXPECT_EQ(result.value.as_array_cols(), 1U);
+  EXPECT_EQ(result.calls, 3U);
+  for (std::uint32_t r = 0; r < 3U; ++r) {
+    EXPECT_EQ(At(result.value, r, 0U), 10.0 + r) << r;
+    EXPECT_TRUE(seen.args[r][0].values[0].is_blank()) << r;
+  }
+}
+
+TEST(HostCall, EmptyHeadWholeColumnAloneIsCalcError) {
+  Arena arena;
+  Seen seen;
+  const HostFunctionSpec spec = CallSpec(&SumAndRecord, &seen, {HostParamKind::kValue, HostParamKind::kValue});
+  // A scalar beside it does not lift, so nothing sets the call shape.
+  const HostInput inputs[] = {WholeColumn(arena, 0U, 0.0), Scalar(Value::number(1.0))};
+  const HostCallResult result = call_host_function(spec, inputs, 2U, std::nullopt, nullptr, arena);
+  ASSERT_TRUE(result.value.is_error());
+  EXPECT_EQ(result.value.as_error(), ErrorCode::Calc);
+  EXPECT_EQ(result.calls, 0U);
+  EXPECT_TRUE(seen.args.empty());
+}
+
+TEST(HostCall, ArgumentErrorsTakeTheFirstInOrder) {
+  Arena arena;
+  HostInput multi;
+  multi.kind = HostInputKind::kMultiArea;
+  const HostInput div0 = Scalar(Value::error(ErrorCode::Div0));
+  const HostInput lambda = Scalar(Value::lambda(nullptr));
+  struct Case {
+    const char* label;
+    std::vector<HostParamKind> kinds;
+    std::vector<HostInput> inputs;
+    ErrorCode expected;
+  };
+  const Case cases[] = {
+      {"reference error first", {HostParamKind::kReference, HostParamKind::kValue}, {div0, multi}, ErrorCode::Div0},
+      {"several areas first", {HostParamKind::kValue, HostParamKind::kReference}, {multi, div0}, ErrorCode::Value},
+      {"lambda first", {HostParamKind::kValue, HostParamKind::kReference}, {lambda, div0}, ErrorCode::Value},
+      {"reference error before lambda",
+       {HostParamKind::kReference, HostParamKind::kValue},
+       {div0, lambda},
+       ErrorCode::Div0},
+  };
+  for (const Case& c : cases) {
+    Seen seen;
+    const HostFunctionSpec spec = CallSpec(&SumAndRecord, &seen, c.kinds);
+    const HostCallResult result = call_host_function(spec, c.inputs.data(), 2U, std::nullopt, nullptr, arena);
+    ASSERT_TRUE(result.value.is_error()) << c.label;
+    EXPECT_EQ(result.value.as_error(), c.expected) << c.label;
+    EXPECT_EQ(result.calls, 0U) << c.label;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Workbook registration
 // ---------------------------------------------------------------------------
@@ -828,6 +1010,39 @@ TEST(HostFunctionTable, WorkbookRegistration) {
   EXPECT_EQ(log.ids, (std::vector<int>{9}));
 }
 
+// Registers each visited name in `table`, sorting the outcomes.
+struct StoragePrefixedSweep {
+  HostFunctionTable table;
+  std::size_t visited = 0;
+  std::vector<std::string> malformed;
+  std::vector<std::string> not_taken;
+};
+
+void RegisterStoragePrefixedName(std::string_view name, void* context) {
+  auto& sweep = *static_cast<StoragePrefixedSweep*>(context);
+  ++sweep.visited;
+  const auto added = sweep.table.add(MakeSpec(std::string(name)), default_registry());
+  if (!added && added.error().code == FormulonErrorCode::kInvalidArgument) {
+    sweep.malformed.emplace_back(name);
+  } else if (added || added.error().code != FormulonErrorCode::kAlreadyExists) {
+    sweep.not_taken.emplace_back(name);
+  }
+}
+
+TEST(HostFunctionTable, EvaluatorReservesEveryStoragePrefixedName) {
+  StoragePrefixedSweep sweep;
+  io::for_each_storage_prefixed_name(&RegisterStoragePrefixedName, &sweep);
+  EXPECT_GT(sweep.visited, 0U);
+  std::string not_taken;
+  for (const std::string& name : sweep.not_taken) {
+    not_taken += name + " ";
+  }
+  EXPECT_TRUE(sweep.not_taken.empty()) << not_taken;
+  // The trim-reference operators start with `_`, which no host name may.
+  EXPECT_EQ(sweep.malformed, (std::vector<std::string>{"_TRO_ALL", "_TRO_LEADING", "_TRO_TRAILING"}));
+  EXPECT_EQ(sweep.table.size(), 0U);
+}
+
 TEST(HostFunctionTable, WorkbookRefusesInsideAHostCallback) {
   Workbook wb = Workbook::create();
   ASSERT_TRUE(wb.add_host_function(MakeSpec("KEPT")));
@@ -855,6 +1070,38 @@ TEST(HostFunctionTable, WorkbookRefusesInsideAHostCallback) {
   EXPECT_EQ(wb.host_function_count(), 1U);
   EXPECT_TRUE(wb.clear_host_functions());
   EXPECT_EQ(wb.host_function_count(), 0U);
+}
+
+TEST(HostFunctionTable, WorkbookRefusesInsideARecalc) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(wb.add_host_function(MakeSpec("KEPT")));
+  {
+    detail::RecalcReentryGuard guard;
+    const auto added = wb.add_host_function(MakeSpec("LATE"));
+    ASSERT_FALSE(added);
+    EXPECT_EQ(added.error().code, FormulonErrorCode::kGraphRecalcReentrant);
+    const auto removed = wb.remove_host_function("KEPT");
+    ASSERT_FALSE(removed);
+    EXPECT_EQ(removed.error().code, FormulonErrorCode::kGraphRecalcReentrant);
+    const auto cleared = wb.clear_host_functions();
+    ASSERT_FALSE(cleared);
+    EXPECT_EQ(cleared.error().code, FormulonErrorCode::kGraphRecalcReentrant);
+  }
+  EXPECT_EQ(wb.host_function_count(), 1U);
+  EXPECT_NE(wb.find_host_function("KEPT"), nullptr);
+}
+
+TEST(HostFunctionTable, RecalcParallelInsideAHostCallbackResetsStats) {
+  Workbook wb = Workbook::create();
+  SchedulerStats stats;
+  stats.cells_evaluated = 5U;
+  stats.sccs_processed = 3U;
+  detail::HostCallbackScope scope;
+  const auto refused = wb.recalc_parallel(default_registry(), SchedulerConfig{}, &stats);
+  ASSERT_FALSE(refused);
+  EXPECT_EQ(refused.error().code, FormulonErrorCode::kGraphRecalcReentrant);
+  EXPECT_EQ(stats.cells_evaluated, 0U);
+  EXPECT_EQ(stats.sccs_processed, 0U);
 }
 
 TEST(HostFunctionTable, EnsureCalculatedInsideAHostCallback) {

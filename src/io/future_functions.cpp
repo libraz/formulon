@@ -18,6 +18,7 @@
 #include "io/future_functions.h"
 
 #include <cstddef>
+#include <initializer_list>
 #include <string>
 #include <string_view>
 
@@ -166,6 +167,16 @@ bool xlsb_uses_hidden_name(std::string_view canonical_name) {
 bool has_storage_prefix(std::string_view canonical_name) {
   return classify_storage_prefix(canonical_name) != parser::StoragePrefixKind::None ||
          xlsb_uses_hidden_name(canonical_name);
+}
+
+void for_each_storage_prefixed_name(void (*visit)(std::string_view name, void* context), void* context) {
+  for (const std::string_view blob : {kXlfnFunctions, kXlwsFunctions, kXlsbHiddenNameFunctions}) {
+    for (std::size_t begin = 1U; begin < blob.size();) {
+      const std::size_t end = blob.find('|', begin);
+      visit(blob.substr(begin, end - begin), context);
+      begin = end + 1U;
+    }
+  }
 }
 
 bool bare_call_reads_as_udf(std::string_view name) {

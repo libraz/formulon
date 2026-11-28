@@ -102,6 +102,10 @@ bool xlsb_uses_hidden_name(std::string_view canonical_name);
 /// for these (`parser::strip_storage_prefixes`).
 bool has_storage_prefix(std::string_view canonical_name);
 
+/// Calls `visit(name, context)` once for each upper-case name for which
+/// `has_storage_prefix` holds.
+void for_each_storage_prefixed_name(void (*visit)(std::string_view name, void* context), void* context);
+
 /// True when Excel reads a call to `name` (any case) spelled bare in stored
 /// formula text as a user-defined function: any `_xlfn.` function but
 /// `ANCHORARRAY`, which stays bare. Such a formula evaluates to `#NAME?` and

@@ -88,9 +88,10 @@ struct HostFunctionSpec {
   HostParamKind param_kind(std::uint32_t index) const noexcept;
 };
 
-/// `name` without one leading `_xlfn._xlws.`, `_xlfn.`, `_xll.` or `_xludf.`
-/// (longest first, ASCII case-insensitive), the spelling a stored call is
-/// resolved by; `name` itself when it carries none or is only the prefix.
+/// `name` without the longest of `_xlfn._xlws.`, `_xlfn.`, `_xll.` and
+/// `_xludf.` it starts with (ASCII case-insensitive; exactly one is removed),
+/// the spelling a stored call is resolved by; `name` itself when it starts
+/// with none or is only that prefix.
 std::string_view strip_storage_prefix(std::string_view name) noexcept;
 
 /// A registered host function.

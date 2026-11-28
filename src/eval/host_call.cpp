@@ -6,6 +6,7 @@
 #include "eval/host_call.h"
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -110,10 +111,24 @@ ArrayView shaped_view(const Shaped& shaped) {
   return {1U, 1U, &shaped.value};
 }
 
+// A lifted VALUE argument. `extent` is the shape it contributes to the result
+// (a whole column / row its populated head); `view` reads positions, where a
+// whole column / row past its head reads its tail, as built-in lifting does.
 struct LiftedArg {
   std::uint32_t index;
+  ArrayView extent;
   ArrayView view;
 };
+
+// Each UTF-16 unit takes at least one byte and each UTF-8 sequence of at most
+// four bytes yields at least one unit, so only the band between is walked.
+bool within_text_cap(std::string_view text) {
+  if (text.size() <= kExcelTextCapUnits) {
+    return true;
+  }
+  const std::uint64_t units = text.size() > 4U * kExcelTextCapUnits ? (text.size() + 3U) / 4U : utf16_units_in(text);
+  return units <= kExcelTextCapUnits;
+}
 
 }  // namespace
 
@@ -132,7 +147,7 @@ Expected<void, Error> HostCall::check_element(const Value& value) const {
       }
       return Expected<void, Error>::Ok();
     case ValueKind::Text:
-      if (utf16_units_in(value.as_text()) > kExcelTextCapUnits) {
+      if (!within_text_cap(value.as_text())) {
         return invalid_result("result text is longer than 32767 UTF-16 units");
       }
       return Expected<void, Error>::Ok();
@@ -177,8 +192,7 @@ Value HostCall::store_element(const Value& value) {
 
 Expected<void, Error> HostCall::set_result_value(const Value& value) {
   if (has_result_) {
-    return make_error(FormulonErrorCode::kPreconditionFailed, "the call already has a result",
-                      "context=host_call_result");
+    return make_error(FormulonErrorCode::kPreconditionFailed, "call already has a result", "context=host_call_result");
   }
   if (auto checked = check_element(value); !checked) {
     return checked.error();
@@ -194,8 +208,7 @@ Expected<void, Error> HostCall::set_result_value(const Value& value) {
 
 Expected<void, Error> HostCall::set_result_array(std::uint32_t rows, std::uint32_t cols, const Value* values) {
   if (has_result_) {
-    return make_error(FormulonErrorCode::kPreconditionFailed, "the call already has a result",
-                      "context=host_call_result");
+    return make_error(FormulonErrorCode::kPreconditionFailed, "call already has a result", "context=host_call_result");
   }
   if (auto grid = check_result_grid(rows, cols); !grid) {
     return grid.error();
@@ -241,6 +254,8 @@ HostCallResult call_host_function(const HostFunctionSpec& spec, const HostInput*
   const auto declared = static_cast<std::uint32_t>(spec.params.size());
   std::vector<HostArg> args(std::max(input_count, declared));
   std::vector<LiftedArg> lifted;
+  // What an ARRAY argument with an empty populated head is passed as.
+  const Value blank_cell = Value::blank();
   for (std::uint32_t i = 0; i < input_count; ++i) {
     const HostInput& input = inputs[i];
     const HostParamKind kind = spec.param_kind(i);
@@ -248,6 +263,8 @@ HostCallResult call_host_function(const HostFunctionSpec& spec, const HostInput*
     if (input.kind == HostInputKind::kOmitted) {
       continue;
     }
+    assert(input.kind != HostInputKind::kMultiArea || kind != HostParamKind::kReference);
+    assert(input.kind != HostInputKind::kReference || kind == HostParamKind::kReference);
     if (input.kind == HostInputKind::kMultiArea) {
       out.value = Value::error(ErrorCode::Value);
       return out;
@@ -266,13 +283,15 @@ HostCallResult call_host_function(const HostFunctionSpec& spec, const HostInput*
     }
     const ArrayView view = shaped_view(input.value);
     if (kind == HostParamKind::kValue && !is_scalar) {
-      lifted.push_back(LiftedArg{i, view});
+      Value unused = Value::blank();
+      lifted.push_back(LiftedArg{i, view, as_array_view(input.value, &unused)});
       continue;
     }
     arg.kind = kind == HostParamKind::kValue ? HostArgKind::kValue : HostArgKind::kArray;
-    arg.rows = view.rows;
-    arg.cols = view.cols;
-    arg.values = view.cells;
+    const bool empty = view.rows == 0U || view.cols == 0U;
+    arg.rows = empty ? 1U : view.rows;
+    arg.cols = empty ? 1U : view.cols;
+    arg.values = empty ? &blank_cell : view.cells;
   }
   const Invocation invocation{spec, args, caller, pictures, arena, out};
   if (lifted.empty()) {
@@ -281,12 +300,16 @@ HostCallResult call_host_function(const HostFunctionSpec& spec, const HostInput*
   }
   std::uint32_t rows = 1U;
   std::uint32_t cols = 1U;
+  bool any_populated = false;
   for (const LiftedArg& l : lifted) {
-    if (l.view.rows == 0U || l.view.cols == 0U) {
-      out.value = Value::error(ErrorCode::Calc);
-      return out;
-    }
-    widen_shape(l.view, &rows, &cols);
+    // An empty head adds only its cross axis; past the head it supplies its tail.
+    const bool populated = l.extent.rows != 0U && l.extent.cols != 0U;
+    any_populated = any_populated || populated;
+    widen_shape(ArrayView{std::max(l.extent.rows, 1U), std::max(l.extent.cols, 1U), nullptr}, &rows, &cols);
+  }
+  if (!any_populated) {
+    out.value = Value::error(ErrorCode::Calc);
+    return out;
   }
   Value* buffer = nullptr;
   const ArrayValue* array = allocate_derived_array_value(rows, cols, arena, buffer);

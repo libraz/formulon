@@ -221,14 +221,16 @@ struct HostCallResult {
 /// once per element: the lifted shapes combine as built-in broadcasting does
 /// (a 1-row / 1-column operand stretches, any other shortfall is `#N/A` for
 /// that element), each element takes the top-left of an array result, and
-/// the result is an array. ARRAY and REFERENCE arguments are passed whole on
-/// every call. Nothing is called when an argument, taken in order, is a
-/// REFERENCE parameter given an error value (the value is that error) or a
-/// non-reference, a VALUE / ARRAY parameter given several areas, or a LAMBDA
-/// (the value is `#VALUE!`). Other error values are passed to the callback as
-/// they are. A failed call, or one that sets no result, is `#VALUE!`; an empty
-/// array result is `#CALC!`, as is a VALUE argument whose populated head is
-/// empty.
+/// the result is an array. A whole column / row never stretches along its own
+/// axis: beside a longer operand it supplies its tail (blank) past the head.
+/// ARRAY and REFERENCE arguments are passed whole on every call; an ARRAY
+/// argument whose populated head is empty is passed as one blank. Nothing is
+/// called when an argument, taken in order, is a REFERENCE parameter given an
+/// error value (the value is that error) or a non-reference, a VALUE / ARRAY
+/// parameter given several areas, or a LAMBDA (the value is `#VALUE!`). Other
+/// error values are passed to the callback as they are. A failed call, or one
+/// that sets no result, is `#VALUE!`; an empty array result is `#CALC!`, as is
+/// a call whose every lifted VALUE argument has an empty populated head.
 HostCallResult call_host_function(const HostFunctionSpec& spec, const HostInput* inputs, std::uint32_t input_count,
                                   const std::optional<HostCaller>& caller, const PictureTable* pictures, Arena& arena);
 

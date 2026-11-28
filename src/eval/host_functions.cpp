@@ -101,13 +101,10 @@ bool evaluator_reserves(std::string_view name, const FunctionRegistry& registry)
       find_special_form_arity(name, &min_arity, &max_arity) || is_logical_name(name)) {
     return true;
   }
-  for (auto locale = static_cast<std::uint8_t>(ExcelLocale::kJaJP);
-       locale <= static_cast<std::uint8_t>(ExcelLocale::kNlNL); ++locale) {
-    if (canonical_function_name(static_cast<ExcelLocale>(locale), name) != nullptr) {
-      return true;
-    }
-  }
-  return false;
+  return std::any_of(::formulon::detail::kExcelProfileIds.begin(), ::formulon::detail::kExcelProfileIds.end(),
+                     [name](const ::formulon::detail::ExcelProfileIdEntry& entry) {
+                       return canonical_function_name(entry.profile.locale, name) != nullptr;
+                     });
 }
 
 // Releases `entry`'s user data inside the host callback scope.
@@ -152,8 +149,8 @@ HostParamKind HostFunctionSpec::param_kind(std::uint32_t index) const noexcept {
 
 std::string_view strip_storage_prefix(std::string_view name) noexcept {
   for (const std::string_view prefix : {parser::kFnWsPrefix, parser::kFnPrefix, kXllPrefix, parser::kUdfPrefix}) {
-    if (name.size() > prefix.size() && strings::case_insensitive_starts_with(name, prefix)) {
-      return name.substr(prefix.size());
+    if (strings::case_insensitive_starts_with(name, prefix)) {
+      return name.size() > prefix.size() ? name.substr(prefix.size()) : name;
     }
   }
   return name;
@@ -192,7 +189,8 @@ Expected<void, Error> HostFunctionTable::remove(std::string_view name) {
     return strings::case_insensitive_eq(entry->spec.name, name);
   });
   if (it == entries_.end()) {
-    return make_error(FormulonErrorCode::kNotFound, "no host function has this name", "name=" + std::string(name));
+    return make_error(FormulonErrorCode::kNotFound, "name is not a registered host function",
+                      "name=" + std::string(name));
   }
   std::unique_ptr<HostFunctionEntry> removed = std::move(*it);
   entries_.erase(it);
