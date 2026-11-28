@@ -4205,6 +4205,100 @@ typedef struct {
   const char* provider_id;
 } fm_person_t;
 
+/** The call context passed to a host callback. Valid on the invoking thread
+ *  during that callback. */
+typedef struct fm_host_call fm_host_call_t;
+
+/** How a host parameter receives its argument. */
+typedef enum {
+  FM_HOST_PARAM_KIND_VALUE = 0,     /**< One value per call, with array lifting. */
+  FM_HOST_PARAM_KIND_ARRAY = 1,     /**< A rectangular array, including a 1 by 1 scalar. */
+  FM_HOST_PARAM_KIND_REFERENCE = 2, /**< A reference, with one or more areas. */
+} fm_host_param_kind_t;
+
+/** The shape of an argument the evaluator passes to the callback. */
+typedef enum {
+  FM_HOST_ARG_KIND_VALUE = 0,     /**< One value, which can be blank. */
+  FM_HOST_ARG_KIND_ARRAY = 1,     /**< A rectangular array of values. */
+  FM_HOST_ARG_KIND_REFERENCE = 2, /**< A reference, with one or more areas. */
+  FM_HOST_ARG_KIND_OMITTED = 3,   /**< An omitted argument slot. */
+} fm_host_arg_kind_t;
+
+/** Computes a result using the call context. Every status other than
+ *  `FM_STATUS_OK` marks the call as failed. A failed call or a call that returns
+ *  without setting a result produces `#VALUE!`. The engine does not interpret
+ *  the callback's status value.
+ *
+ *  Inside the callback, workbook recalc (including full and parallel forms),
+ *  data-table recalc, and adding, removing or clearing host registrations
+ *  return `FM_STATUS_GRAPH_RECALC_REENTRANT` (4005). The same status applies to
+ *  value reads that ensure calculation in automatic mode. In manual mode
+ *  that gate succeeds without recalculating. Other workbook calls are a
+ *  contract violation. */
+typedef fm_status_t (*fm_host_function_cb)(fm_host_call_t* call, void* user_data);
+
+/** Releases the caller's registration data during removal, clear or workbook
+ *  destruction. If supplied, this callback runs even when user data is `NULL`.
+ *  The release callback must not call any workbook function. */
+typedef void (*fm_host_user_data_free_cb)(void* user_data);
+
+/** Frozen parameter descriptor used as an array element on input and output.
+ *  Its layout never grows. */
+typedef struct {
+  const char* name;        /**< Parameter name shown in function metadata. */
+  const char* description; /**< Parameter description, or `NULL` when absent. */
+  /** How to pass the argument. */
+  int32_t kind;     /* fm_host_param_kind_t */
+  int32_t optional; /**< 1 for an optional parameter, 0 for a required one. */
+} fm_host_param_t;
+
+/** Inputs for registering a host function. All supplied strings must be valid UTF-8. */
+typedef struct {
+  uint32_t struct_size;          /**< Initialise with FM_STRUCT_INIT. */
+  const char* name;              /**< Name used in formulas. */
+  const char* description;       /**< Function description, or `NULL` when absent. */
+  const fm_host_param_t* params; /**< Parameters in formula order. */
+  uint32_t params_count;         /**< Number of parameter descriptors. */
+  uint32_t repeating_count;      /**< Number of trailing parameters that repeat as a group. */
+  /** Whether to run on every recalc. The default is false. */
+  int32_t recalc_always; /* fm_tristate_t */
+  /** Whether worker threads may invoke the callback. The default is false. */
+  int32_t thread_safe;                      /* fm_tristate_t */
+  fm_host_function_cb callback;             /**< The callback that supplies the result. */
+  void* user_data;                          /**< Opaque data passed to the callbacks. */
+  fm_host_user_data_free_cb free_user_data; /**< The optional release callback. */
+} fm_host_function_spec_t;
+
+/** Metadata of a registered host function. */
+typedef struct {
+  uint32_t struct_size;          /**< Initialise with FM_STRUCT_INIT. */
+  const char* name;              /**< The name as registered. */
+  const char* description;       /**< Function description, or `NULL` when absent. */
+  const fm_host_param_t* params; /**< Parameters in formula order. */
+  uint32_t params_count;         /**< Number of parameter descriptors. */
+  uint32_t repeating_count;      /**< Number of trailing parameters that repeat as a group. */
+  uint32_t min_arity;            /**< Least accepted argument count. */
+  uint32_t max_arity;            /**< Greatest accepted argument count. */
+  int32_t recalc_always;         /**< 1 if the function runs on every recalc, otherwise 0. */
+  int32_t thread_safe;           /**< 1 if the function may be called from workers, otherwise 0. */
+} fm_host_function_info_t;
+
+/** Coordinates and sheet name of a reference argument area. */
+typedef struct {
+  uint32_t struct_size;   /**< Initialise with FM_STRUCT_INIT. */
+  fm_sheet_rect_t range;  /**< Sheet and inclusive rectangle, including the full extent for a whole axis. */
+  const char* sheet_name; /**< Sheet name, valid during the callback. */
+  uint32_t rows;          /**< Rows of the area's values: the populated extent for a whole column / row. */
+  uint32_t columns;       /**< Columns of the area's values: the populated extent for a whole column / row. */
+} fm_host_area_info_t;
+
+/** Cell containing the stored formula that invoked the callback. */
+typedef struct {
+  uint32_t struct_size;   /**< Initialise with FM_STRUCT_INIT. */
+  uint32_t sheet_index;   /**< Zero-based sheet position. */
+  fm_cell_address_t cell; /**< Position of the formula cell. */
+} fm_host_caller_info_t;
+
 /**
  * @brief Number of threaded comments on the sheet, replies included.
  *
@@ -4398,6 +4492,277 @@ FM_API fm_status_t fm_workbook_add_person(fm_workbook_t* wb, const fm_person_t* 
  *         still names them.
  */
 FM_API fm_status_t fm_workbook_remove_person(fm_workbook_t* wb, const char* id);
+
+/**
+ * @brief Adds the function and writes its registered spelling to `*out_name`.
+ * `out_name` is required. The registration takes ownership of user data on
+ * success. On failure, user data remains with the caller.
+ *
+ * Lifetime: transient.
+ * The returned spelling is valid until the next registry mutation.
+ *
+ * @return `FM_STATUS_OK` (0) on success;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `spec` or `out_name` is `NULL`;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when `spec->callback` or `spec->name` is `NULL`, `spec->params` is `NULL`
+ *           with a non-zero `params_count`, a parameter's `name` is `NULL`, `spec->struct_size` is below the v1
+ *           size, `params_count` is more than 255, the name is not a valid host function name (a valid defined
+ *           name that opens with neither `_` nor U+FF3F, holds none of `?`, `\`, U+FF1F, U+FF3C and U+FEFF, and
+ *           that no locale reads as a cell reference), the description or a parameter description is empty,
+ *           `repeating_count` exceeds `params_count`, a parameter's `kind` is not a `fm_host_param_kind_t` member,
+ *           its `optional` is not `0` or `1`, a required parameter follows an optional one, or `recalc_always` or
+ *           `thread_safe` is not a `fm_tristate_t` member;
+ *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when the name, the description or a parameter's name or
+ *           description is not valid UTF-8;
+ *         `FM_STATUS_ALREADY_EXISTS` (7) when a host function of that name is registered or the evaluator already
+ *           gives the name a meaning, compared as defined names collide: case, width and kana type fold, NFC
+ *           equals NFD, accents count;
+ *         `FM_STATUS_GRAPH_RECALC_REENTRANT` (4005) when called inside a host callback.
+ */
+FM_API fm_status_t fm_workbook_add_host_function(fm_workbook_t* wb, const fm_host_function_spec_t* spec,
+                                                 const char** out_name);
+
+/**
+ * @brief Removes the host function `name` resolves to, as a typed defined
+ *        name resolves, and releases its user data. A storage-prefixed
+ *        spelling (`_xlfn.` and the like) names no host function.
+ *
+ * @return `FM_STATUS_OK` (0) on success;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `name` is `NULL`;
+ *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when `name` is not valid UTF-8;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when `name` is empty;
+ *         `FM_STATUS_NOT_FOUND` (6) when no host function has `name`;
+ *         `FM_STATUS_GRAPH_RECALC_REENTRANT` (4005) when called inside a host callback.
+ */
+FM_API fm_status_t fm_workbook_remove_host_function(fm_workbook_t* wb, const char* name);
+
+/**
+ * @brief Removes every registered host function, releasing each one's user data.
+ *
+ * @return `FM_STATUS_OK` (0) on success;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` is `NULL`;
+ *         `FM_STATUS_GRAPH_RECALC_REENTRANT` (4005) when called inside a host callback.
+ */
+FM_API fm_status_t fm_workbook_clear_host_functions(fm_workbook_t* wb);
+
+/**
+ * @brief Number of registered host functions.
+ *
+ * @return `FM_STATUS_OK` (0) on success; `FM_STATUS_BINDING_NULL_POINTER` (7001) if any argument is `NULL`.
+ */
+FM_API fm_status_t fm_workbook_get_host_function_count(const fm_workbook_t* wb, size_t* out_count);
+
+/**
+ * @brief Reads the metadata at the zero-based registration position `index`.
+ *
+ * Lifetime: transient.
+ * The metadata's pointers are valid until the next registry mutation.
+ *
+ * @return `FM_STATUS_OK` (0) on success;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if any pointer argument is `NULL`;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when `out->struct_size` is below the v1 size;
+ *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when `index` is out of range.
+ */
+FM_API fm_status_t fm_workbook_get_host_function_at(const fm_workbook_t* wb, size_t index,
+                                                    fm_host_function_info_t* out);
+
+/**
+ * @brief Reads the metadata of the host function `name` resolves to, as a
+ *        typed defined name resolves: an exact match, else one under Unicode
+ *        case folding, else the one match under the wider fold of case,
+ *        width, kana type and NFC / NFD. `*out_present` is `1` and `*out` filled
+ *        when there is one, else `0` and `*out` zeroed (still `FM_STATUS_OK`
+ *        (0)). A storage-prefixed spelling (`_xlfn.` and the like) names no
+ *        host function.
+ *
+ * Lifetime: transient.
+ * The metadata's pointers are valid until the next registry mutation.
+ *
+ * @return `FM_STATUS_OK` (0) on success;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if any pointer argument is `NULL`;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when `out->struct_size` is below the v1 size or `name` is empty;
+ *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when `name` is not valid UTF-8.
+ */
+FM_API fm_status_t fm_workbook_get_host_function(const fm_workbook_t* wb, const char* name, int32_t* out_present,
+                                                 fm_host_function_info_t* out);
+
+/*
+ * Every `fm_host_call_*` function takes the handle its callback received. A
+ * handle used after its callback returns, or on another thread, is a contract
+ * violation; where it is detected the call returns
+ * `FM_STATUS_BINDING_INVALID_HANDLE` (7000).
+ */
+
+/**
+ * @brief Writes the number of arguments passed to the callback, including omitted slots.
+ *
+ * @return `FM_STATUS_OK` (0) on success;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if any argument is `NULL`;
+ *         `FM_STATUS_BINDING_INVALID_HANDLE` (7000) when `call` is not the running callback's handle.
+ */
+FM_API fm_status_t fm_host_call_get_arg_count(const fm_host_call_t* call, size_t* out_count);
+
+/**
+ * @brief Writes the argument's `fm_host_arg_kind_t` as an integer.
+ *
+ * @return `FM_STATUS_OK` (0) on success;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if any pointer argument is `NULL`;
+ *         `FM_STATUS_BINDING_INVALID_HANDLE` (7000) when `call` is not the running callback's handle;
+ *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when `arg_index` is out of range.
+ */
+FM_API fm_status_t fm_host_call_get_arg_kind(const fm_host_call_t* call, size_t arg_index, int32_t* out_kind);
+
+/**
+ * @brief Writes 1 by 1 for `VALUE`, 0 by 0 for `OMITTED`, or the shape of
+ *        `ARRAY`. `REFERENCE` arguments are read through their areas.
+ *
+ * @return `FM_STATUS_OK` (0) on success;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if any pointer argument is `NULL`;
+ *         `FM_STATUS_BINDING_INVALID_HANDLE` (7000) when `call` is not the running callback's handle;
+ *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when `arg_index` is out of range;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when the argument is a `REFERENCE`.
+ */
+FM_API fm_status_t fm_host_call_get_arg_dimensions(const fm_host_call_t* call, size_t arg_index, uint32_t* out_rows,
+                                                   uint32_t* out_columns);
+
+/**
+ * @brief Writes the number of values in a `VALUE`, `ARRAY` or `OMITTED` argument.
+ *
+ * @return `FM_STATUS_OK` (0) on success;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if any pointer argument is `NULL`;
+ *         `FM_STATUS_BINDING_INVALID_HANDLE` (7000) when `call` is not the running callback's handle;
+ *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when `arg_index` is out of range;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when the argument is a `REFERENCE`.
+ */
+FM_API fm_status_t fm_host_call_get_arg_value_count(const fm_host_call_t* call, size_t arg_index, size_t* out_count);
+
+/**
+ * @brief Reads the argument's row-major value at `value_index`.
+ *
+ * Lifetime: transient.
+ * Text is valid during the callback.
+ *
+ * @return `FM_STATUS_OK` (0) on success;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if any pointer argument is `NULL`;
+ *         `FM_STATUS_BINDING_INVALID_HANDLE` (7000) when `call` is not the running callback's handle;
+ *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when `arg_index` or `value_index` is out of range;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when the argument is a `REFERENCE`.
+ */
+FM_API fm_status_t fm_host_call_get_arg_value_at(const fm_host_call_t* call, size_t arg_index, size_t value_index,
+                                                 fm_value_t* out);
+
+/**
+ * @brief Writes the number of areas in a `REFERENCE` argument.
+ *
+ * @return `FM_STATUS_OK` (0) on success;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if any pointer argument is `NULL`;
+ *         `FM_STATUS_BINDING_INVALID_HANDLE` (7000) when `call` is not the running callback's handle;
+ *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when `arg_index` is out of range;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when the argument is not a `REFERENCE`.
+ */
+FM_API fm_status_t fm_host_call_get_arg_area_count(const fm_host_call_t* call, size_t arg_index, size_t* out_count);
+
+/**
+ * @brief Reads the reference range, sheet name and value dimensions at
+ *        `area_index`. `rows * columns` is the count
+ *        `fm_host_call_get_arg_area_value_count` writes; the values are row-major.
+ *
+ * Lifetime: transient.
+ * The sheet name is valid during the callback.
+ *
+ * @return `FM_STATUS_OK` (0) on success;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if any pointer argument is `NULL`;
+ *         `FM_STATUS_BINDING_INVALID_HANDLE` (7000) when `call` is not the running callback's handle;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when `out->struct_size` is below the v1 size, or the argument is not a
+ *           `REFERENCE`;
+ *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when `arg_index` or `area_index` is out of range.
+ */
+FM_API fm_status_t fm_host_call_get_arg_area_at(const fm_host_call_t* call, size_t arg_index, size_t area_index,
+                                                fm_host_area_info_t* out);
+
+/**
+ * @brief Writes the number of values in a reference argument's area.
+ *
+ * @return `FM_STATUS_OK` (0) on success;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if any pointer argument is `NULL`;
+ *         `FM_STATUS_BINDING_INVALID_HANDLE` (7000) when `call` is not the running callback's handle;
+ *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when `arg_index` or `area_index` is out of range;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when the argument is not a `REFERENCE`.
+ */
+FM_API fm_status_t fm_host_call_get_arg_area_value_count(const fm_host_call_t* call, size_t arg_index,
+                                                         size_t area_index, size_t* out_count);
+
+/**
+ * @brief Reads the area's row-major value at `value_index`.
+ *
+ * Lifetime: transient.
+ * Text is valid during the callback.
+ *
+ * @return `FM_STATUS_OK` (0) on success;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if any pointer argument is `NULL`;
+ *         `FM_STATUS_BINDING_INVALID_HANDLE` (7000) when `call` is not the running callback's handle;
+ *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when `arg_index`, `area_index` or `value_index` is out of range;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when the argument is not a `REFERENCE`.
+ */
+FM_API fm_status_t fm_host_call_get_arg_area_value_at(const fm_host_call_t* call, size_t arg_index, size_t area_index,
+                                                      size_t value_index, fm_value_t* out);
+
+/**
+ * @brief Reads the cell whose stored formula invoked the callback, outside
+ *        data-table substitution. `*out_present` is `1` and `*out` filled
+ *        when there is one, else `0` and `*out` zeroed (still `FM_STATUS_OK`
+ *        (0)).
+ *
+ * @return `FM_STATUS_OK` (0) on success;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if any pointer argument is `NULL`;
+ *         `FM_STATUS_BINDING_INVALID_HANDLE` (7000) when `call` is not the running callback's handle;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when `out->struct_size` is below the v1 size.
+ */
+FM_API fm_status_t fm_host_call_get_caller(const fm_host_call_t* call, int32_t* out_present,
+                                           fm_host_caller_info_t* out);
+
+/**
+ * @brief Copies a scalar result into the call.
+ *
+ * @return `FM_STATUS_OK` (0) on success;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `call` or `value` is `NULL`;
+ *         `FM_STATUS_BINDING_INVALID_HANDLE` (7000) when `call` is not the running callback's handle;
+ *         `FM_STATUS_PRECONDITION_FAILED` (9) when the call already has a result;
+ *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when the text is not valid UTF-8;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when a `TEXT` value's string is `NULL`, the kind is not a scalar kind,
+ *           the number is not finite, the error code or picture id is unknown, or the text is longer than 32,767
+ *           UTF-16 units.
+ */
+FM_API fm_status_t fm_host_call_set_result_value(fm_host_call_t* call, const fm_value_t* value);
+
+/**
+ * @brief Copies a row-major array result into the call; each value follows
+ *        the `fm_host_call_set_result_value` rules. A zero dimension yields
+ *        `#CALC!`. The shape is checked before any value: the result state,
+ *        then the grid, then the element count.
+ *
+ * @return `FM_STATUS_OK` (0) on success;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `call` is `NULL`, or `values` is `NULL` with a non-zero
+ *           shape;
+ *         `FM_STATUS_BINDING_INVALID_HANDLE` (7000) when `call` is not the running callback's handle;
+ *         `FM_STATUS_PRECONDITION_FAILED` (9) when the call already has a result;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when `rows` or `columns` exceeds the grid, or a value breaks the scalar
+ *           rules;
+ *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when the shape has more than 2^24 elements;
+ *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when a text value is not valid UTF-8.
+ */
+FM_API fm_status_t fm_host_call_set_result_array(fm_host_call_t* call, uint32_t rows, uint32_t columns,
+                                                 const fm_value_t* values);
+
+/**
+ * @brief Sets the diagnostic message logged for a failed callback.
+ *
+ * @return `FM_STATUS_OK` (0) on success;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if any argument is `NULL`;
+ *         `FM_STATUS_BINDING_INVALID_HANDLE` (7000) when `call` is not the running callback's handle;
+ *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when `message` is not valid UTF-8;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when `message` is empty.
+ */
+FM_API fm_status_t fm_host_call_set_error_message(fm_host_call_t* call, const char* message);
 
 /* -------------------------------------------------------------------------- */
 /* Recalc                                                                     */

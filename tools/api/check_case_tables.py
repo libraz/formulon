@@ -2,15 +2,16 @@
 """Validates the shared case tables under `tools/api/`.
 
 Checks `parse_error_cases.json`, `date_value_cases.json`, `roundtrip_cases.json`,
-`roundtrip_pending.json` and `to_native_cases.json` for shape, so a malformed row fails
-here instead of in one of the five suites that read the tables:
+`roundtrip_pending.json`, `to_native_cases.json` and `host_function_cases.json` for
+shape, so a malformed row fails here instead of in a suite that reads the tables:
 
 * parse errors: unique ids, a known entry, `formula` xor `formula_repeat`, every code a
   `ParseErrorCode` member (src/parser/parse_error.h plus the entry codes 29..37), a status
   equal to the one the code maps to, start <= end, and line / column agreeing with start;
 * date values: unique ids, a known direction and input kind, an expectation per surface;
 * round trips: unique ids, ledger ops that exist, and pending rows naming a real row;
-* native values: every row carries a `native`, and a call that exists.
+* native values: every row carries a `native`, and a call that exists;
+* host functions: call inputs and observations, and registration expectations.
 
 Exit 0 when every table is well formed. `--self-test` runs the validators over malformed
 rows and fails unless each is rejected.
@@ -22,6 +23,7 @@ import argparse
 import json
 import re
 import sys
+from functools import lru_cache
 from pathlib import Path
 from typing import Callable, Dict, List
 
@@ -100,6 +102,42 @@ WRITE_KINDS = {"date", "datetime", "time", "aware_datetime", "timedelta", "inval
 EFFECTIVE_FORMATS = {"general", "custom", "row_style", "column_style"}
 NATIVE_CALLS = {"evaluate_formula", "evaluate_formula_array", "get_value", "get_values"}
 ROUNDTRIP_KINDS = {"patch", "readd"}
+HOST_CONTEXTS = {"cell", "adhoc", "cf", "dv", "data_table"}
+HOST_CALL_FIELDS = {
+    "id",
+    "sheet",
+    "context",
+    "params",
+    "repeating_count",
+    "recalc_always",
+    "formula",
+    "args_expected",
+    "result",
+    "expected",
+    "calls_expected",
+    "caller",
+}
+HOST_REGISTRATION_FIELDS = {"id", "spec", "c_status", "js_error", "py_error"}
+HOST_SPEC_FIELDS = {
+    "name",
+    "description",
+    "callback",
+    "params",
+    "params_count",
+    "repeating_count",
+    "recalc_always",
+    "unknown_option",
+    "struct_size",
+    "before",
+    "operation",
+    "during_callback",
+    "only",
+    "index",
+    "expected_name",
+}
+HOST_OPERATIONS = {"add", "remove", "clear", "get", "get_at", "set_value", "destroy"}
+HOST_SURFACES = {"c", "js", "py"}
+HOST_RECT_FIELDS = {"first_row", "first_col", "last_row", "last_col"}
 
 
 def parse_error_codes() -> Dict[str, int]:
@@ -128,6 +166,33 @@ def parse_error_codes() -> Dict[str, int]:
 
 def _int(v) -> bool:
     return isinstance(v, int) and not isinstance(v, bool)
+
+
+@lru_cache(maxsize=None)
+def _js_enum_names(name: str) -> set[str]:
+    path = REPO_ROOT / "packages" / "npm" / "common.mjs"
+    text = path.read_text(encoding="utf-8")
+    match = re.search(rf"^export const {name} = Object\.freeze\(\{{(.*?)^\}}\);", text, re.M | re.S)
+    if match is None:
+        raise SystemExit(f"check_case_tables: no {name} table in {path}")
+    return set(re.findall(r"^\s*(\w+):", match.group(1), re.M))
+
+
+@lru_cache(maxsize=1)
+def _host_status_names() -> dict[str, set[str]]:
+    c_header = REPO_ROOT / "src" / "c_api" / "formulon_status.h"
+    py_package = REPO_ROOT / "packages" / "python" / "formulon"
+    c_names = set(re.findall(r"^#define FM_STATUS_(\w+)\b", c_header.read_text(encoding="utf-8"), re.M))
+    py_status = (py_package / "_status.py").read_text(encoding="utf-8")
+    py_error = (py_package / "_c.py").read_text(encoding="utf-8")
+    py_names = set(re.findall(r"^    ([A-Z][A-Z0-9_]+)\s*=", py_status, re.M))
+    py_names.update(re.findall(r"^class (\w+Error)\(", py_error, re.M))
+    py_names.update(("TypeError", "ValueError"))
+    return {
+        "c_status": c_names,
+        "js_error": _js_enum_names("StatusCode") | {"TypeError", "RangeError"},
+        "py_error": py_names,
+    }
 
 
 def _unique(rows: List[dict], table: str) -> List[str]:
@@ -350,7 +415,11 @@ def _native_ok(value) -> bool:
     if value is None or isinstance(value, (bool, int, float, str)):
         return True
     if isinstance(value, dict):
-        return (set(value) == {"error"} and isinstance(value["error"], str)) or value == {"passthrough": True}
+        return (
+            set(value) == {"error"}
+            and isinstance(value["error"], str)
+            and value["error"] in _js_enum_names("ErrorCode")
+        ) or value == {"passthrough": True}
     if isinstance(value, list):
         return bool(value) and all(
             isinstance(r, list) and r and len(r) == len(value[0]) and all(_native_ok(c) for c in r) for r in value
@@ -412,6 +481,237 @@ def check_to_native(doc: dict) -> List[str]:
     return problems
 
 
+def _host_native_ok(value) -> bool:
+    if isinstance(value, list):
+        return (
+            bool(value)
+            and isinstance(value[0], list)
+            and all(
+                isinstance(row, list)
+                and row
+                and len(row) == len(value[0])
+                and all(not isinstance(cell, list) and _host_native_ok(cell) for cell in row)
+                for row in value
+            )
+        )
+    if isinstance(value, dict) and set(value) == {"picture"}:
+        return _int(value["picture"]) and 0 <= value["picture"] < 2**32
+    return value != {"passthrough": True} and _native_ok(value)
+
+
+def _host_area_ok(area) -> bool:
+    if not isinstance(area, dict) or set(area) != {"range", "sheet_name", "values"}:
+        return False
+    range_ = area["range"]
+    if not isinstance(range_, dict) or set(range_) != {"sheet", "rect"}:
+        return False
+    rect = range_["rect"]
+    return (
+        _int(range_["sheet"])
+        and range_["sheet"] >= 0
+        and isinstance(area["sheet_name"], str)
+        and bool(area["sheet_name"])
+        and isinstance(rect, dict)
+        and set(rect) == HOST_RECT_FIELDS
+        and all(_int(coordinate) and coordinate >= 0 for coordinate in rect.values())
+        and rect["first_row"] <= rect["last_row"]
+        and rect["first_col"] <= rect["last_col"]
+        and isinstance(area["values"], list)
+        and _host_native_ok(area["values"])
+    )
+
+
+def _host_arg_ok(argument) -> bool:
+    if isinstance(argument, dict):
+        if set(argument) == {"omitted"}:
+            return argument["omitted"] is True
+        if set(argument) == {"areas"}:
+            areas = argument["areas"]
+            return isinstance(areas, list) and bool(areas) and all(_host_area_ok(area) for area in areas)
+    return _host_native_ok(argument)
+
+
+def _host_result_ok(result) -> bool:
+    if isinstance(result, list):
+        # Inputs deliberately include empty and ragged arrays.
+        return all(
+            isinstance(row, list) and all(not isinstance(cell, list) and _host_native_ok(cell) for cell in row)
+            for row in result
+        )
+    if isinstance(result, dict):
+        if set(result) == {"unset"}:
+            return result["unset"] is True
+        if set(result) == {"array_shape"}:
+            shape = result["array_shape"]
+            return (
+                isinstance(shape, dict)
+                and set(shape) == {"rows", "cols"}
+                and all(_int(dimension) and dimension >= 0 for dimension in shape.values())
+            )
+        if set(result) == {"utf8", "utf16"}:
+            return all(
+                isinstance(result[key], list)
+                and bool(result[key])
+                and all(_int(unit) and 0 <= unit < limit for unit in result[key])
+                for key, limit in (("utf8", 2**8), ("utf16", 2**16))
+            )
+        if set(result) == {"text_repeat"}:
+            repeat = result["text_repeat"]
+            return (
+                isinstance(repeat, list)
+                and len(repeat) == 2
+                and isinstance(repeat[0], str)
+                and _int(repeat[1])
+                and repeat[1] > 0
+            )
+    return _host_native_ok(result)
+
+
+def _host_caller_ok(caller) -> bool:
+    if caller is None:
+        return True
+    if not isinstance(caller, dict) or set(caller) != {"sheet_index", "cell"}:
+        return False
+    cell = caller["cell"]
+    return (
+        _int(caller["sheet_index"])
+        and caller["sheet_index"] >= 0
+        and isinstance(cell, dict)
+        and set(cell) == {"row", "col"}
+        and all(_int(coordinate) and coordinate >= 0 for coordinate in cell.values())
+    )
+
+
+def _host_surfaces_ok(only) -> bool:
+    return (
+        isinstance(only, list)
+        and bool(only)
+        and all(isinstance(surface, str) and surface in HOST_SURFACES for surface in only)
+        and len(set(only)) == len(only)
+    )
+
+
+def _check_host_call(row: dict, w: str) -> List[str]:
+    if set(row) - {"only"} != HOST_CALL_FIELDS:
+        return [f"{w}: fields are {', '.join(sorted(HOST_CALL_FIELDS))}, with optional only"]
+    problems = []
+    if "only" in row and not _host_surfaces_ok(row["only"]):
+        problems.append(f"{w}: only lists distinct surfaces from {sorted(HOST_SURFACES)}")
+    sheet = row["sheet"]
+    if not isinstance(sheet, dict) or not all(
+        re.fullmatch(r"[A-Z]+[1-9][0-9]*", cell) and _host_native_ok(value) for cell, value in sheet.items()
+    ):
+        problems.append(f"{w}: sheet maps A1 cells to native values")
+    context = row["context"]
+    if not isinstance(context, str) or context not in HOST_CONTEXTS:
+        problems.append(f"{w}: context is one of {sorted(HOST_CONTEXTS)}")
+    params = row["params"]
+    if not isinstance(params, list) or not all(
+        isinstance(param, dict)
+        and set(param) == {"kind", "optional"}
+        and _int(param["kind"])
+        and param["kind"] in (0, 1, 2)
+        and isinstance(param["optional"], bool)
+        for param in params
+    ):
+        problems.append(f"{w}: params is a list of {{kind: 0 | 1 | 2, optional: bool}}")
+    repeat = row["repeating_count"]
+    repeat_ok = _int(repeat) and isinstance(params, list) and 0 <= repeat <= len(params)
+    if not repeat_ok:
+        problems.append(f"{w}: repeating_count is an integer between zero and the parameter count")
+    if not isinstance(row["recalc_always"], bool):
+        problems.append(f"{w}: recalc_always is a bool")
+    if not isinstance(row["formula"], str) or not row["formula"].startswith("=HOSTTEST("):
+        problems.append(f"{w}: formula starts with =HOSTTEST(")
+    args = row["args_expected"]
+    if not isinstance(args, list) or not all(
+        isinstance(call, list) and all(_host_arg_ok(arg) for arg in call) for call in args
+    ):
+        problems.append(f"{w}: args_expected lists one argument list per invocation")
+    elif args and repeat_ok:
+        arity = len(args[0])
+        excess = arity - len(params)
+        if excess < 0 or arity > 255 or (excess and (repeat == 0 or excess % repeat)):
+            problems.append(f"{w}: invocation arity must fit the parameters and repeating group")
+        if any(len(call) != arity for call in args):
+            problems.append(f"{w}: every invocation has the same arity")
+    count = row["calls_expected"]
+    if not (_int(count) and isinstance(args, list) and count == len(args)):
+        problems.append(f"{w}: calls_expected matches the number of argument lists")
+    callers = row["caller"]
+    if not (
+        isinstance(callers, list)
+        and isinstance(args, list)
+        and len(callers) == len(args)
+        and all(_host_caller_ok(caller) for caller in callers)
+    ):
+        problems.append(f"{w}: caller lists null or a caller record for each invocation")
+    elif context == "data_table":
+        # A lifted formula can invoke the callback more than once per pass.
+        passes = (True, False, True) if row["recalc_always"] else (False, True)
+        pass_size = len(args) // len(passes)
+        if args != args[:pass_size] * len(passes):
+            problems.append(f"{w}: data table repeats its arguments in every evaluation pass")
+        presence = [present for present in passes for _ in range(pass_size)]
+        if [caller is not None for caller in callers] != presence:
+            problems.append(
+                f"{w}: data table callers are present during settle and restore, absent during substitution"
+            )
+    elif any((caller is not None) != (context == "cell") for caller in callers):
+        problems.append(f"{w}: callers are present only for cell invocations")
+    if not _host_result_ok(row["result"]):
+        problems.append(f"{w}: result is a callback value or an input recipe")
+    if context in ("cf", "dv") and not isinstance(row["expected"], bool):
+        problems.append(f"{w}: expected is a bool for cf and dv")
+    elif not _host_native_ok(row["expected"]):
+        problems.append(f"{w}: expected is a native value")
+    return problems
+
+
+def _check_host_registration(row: dict, w: str) -> List[str]:
+    if set(row) != HOST_REGISTRATION_FIELDS:
+        return [f"{w}: fields are {', '.join(sorted(HOST_REGISTRATION_FIELDS))}"]
+    problems = []
+    spec = row["spec"]
+    if not isinstance(spec, dict):
+        problems.append(f"{w}: spec is an object")
+    else:
+        unknown = set(spec) - HOST_SPEC_FIELDS
+        if unknown:
+            problems.append(f"{w}: unknown spec fields {sorted(unknown)}")
+        if "only" in spec and not _host_surfaces_ok(spec["only"]):
+            problems.append(f"{w}: spec.only lists distinct surfaces from {sorted(HOST_SURFACES)}")
+        operation = spec.get("operation", "add")
+        if not isinstance(operation, str) or operation not in HOST_OPERATIONS:
+            problems.append(f"{w}: spec.operation is one of {sorted(HOST_OPERATIONS)}")
+        if "expected_name" in spec:
+            name = spec["expected_name"]
+            if not (
+                (operation == "get" and name is None)
+                or (operation in ("add", "get") and isinstance(name, str) and name)
+            ):
+                problems.append(f"{w}: spec.expected_name names an added or found function, or null for an absent get")
+    for key, names in _host_status_names().items():
+        value = row[key]
+        if value is not None and not (isinstance(value, str) and value in names):
+            problems.append(f"{w}: unrecognized {key} {value!r}")
+    return problems
+
+
+def check_host_functions(doc: dict) -> List[str]:
+    problems = []
+    for section, check in (("calls", _check_host_call), ("registrations", _check_host_registration)):
+        table = f"host_function_cases.{section}"
+        rows = doc.get(section)
+        if not isinstance(rows, list) or not rows or not all(isinstance(row, dict) for row in rows):
+            problems.append(f"{table}: expected a non-empty list of objects")
+            continue
+        problems += _unique(rows, table)
+        for row in rows:
+            problems += check(row, f"{table}[{row.get('id')}]")
+    return problems
+
+
 def _ledger_ids():
     try:
         return set(load_yaml((TOOLS_API / "names.yaml").read_text(encoding="utf-8"))["entries"])
@@ -429,6 +729,7 @@ def check_all() -> List[str]:
         + check_date_values(_load("date_value_cases.json"))
         + check_roundtrip(_load("roundtrip_cases.json"), _load("roundtrip_pending.json"), _ledger_ids())
         + check_to_native(_load("to_native_cases.json"))
+        + check_host_functions(_load("host_function_cases.json"))
     )
 
 
@@ -472,6 +773,27 @@ def self_test() -> List[str]:
         "typed_cases": [{"id": "p", "value": {"kind": "picture", "picture_id": 3}, "native": {"picture": 3}}],
         "facade_cases": [{"id": "x", "call": "evaluate_formula", "formula": "=1", "native": 1}],
     }
+    good_host_call = {
+        "id": "one_argument",
+        "sheet": {"A1": 1},
+        "context": "cell",
+        "params": [{"kind": 0, "optional": False}],
+        "repeating_count": 0,
+        "recalc_always": False,
+        "formula": "=HOSTTEST(A1)",
+        "args_expected": [[1]],
+        "result": 7,
+        "expected": 7,
+        "calls_expected": 1,
+        "caller": [{"sheet_index": 0, "cell": {"row": 4, "col": 3}}],
+    }
+    good_host_registration = {
+        "id": "no_parameters",
+        "spec": {"params": []},
+        "c_status": "OK",
+        "js_error": None,
+        "py_error": None,
+    }
     pending_ok = {"pending": []}
 
     def with_(base: dict, **kw) -> dict:
@@ -488,8 +810,26 @@ def self_test() -> List[str]:
     def rt(row, pending=pending_ok):
         return check_roundtrip({"cases": [row]}, pending, {"a.get", "a.set"})
 
+    def host(call=good_host_call, registration=good_host_registration):
+        return check_host_functions({"calls": [call], "registrations": [registration]})
+
+    table_call = with_(
+        good_host_call,
+        context="data_table",
+        args_expected=[[1], [1]],
+        calls_expected=2,
+        caller=[None, good_host_call["caller"][0]],
+    )
+    volatile_table_call = with_(
+        table_call,
+        recalc_always=True,
+        args_expected=[[1]] + table_call["args_expected"],
+        calls_expected=3,
+        caller=good_host_call["caller"] + table_call["caller"],
+    )
     # The well-formed rows must pass, or the negatives below prove nothing.
     baseline = parse(good_parse) + date(good_date) + rt(good_rt) + check_to_native(good_native)
+    baseline += host() + host(table_call) + host(volatile_table_call)
     if baseline:
         return [f"well-formed fixture rejected: {baseline}"]
     negatives: Dict[str, Callable[[], List[str]]] = {
@@ -543,6 +883,87 @@ def self_test() -> List[str]:
                 typed_cases=[{"id": "p", "value": {"kind": "picture", "picture_id": 3}, "native": {"picture": 4}}],
             )
         ),
+        "native: unknown error member": lambda: check_to_native(
+            with_(good_native, cases=[{"formula": "=NA()", "native": {"error": "#N/A"}}])
+        ),
+        "host: non-boolean recalc flag": lambda: host(with_(good_host_call, recalc_always=1)),
+        "host: call count disagrees": lambda: host(with_(good_host_call, calls_expected=2)),
+        "host: malformed native grid": lambda: host(with_(good_host_call, expected=[1, [2]])),
+        "host: unknown error member": lambda: host(with_(good_host_call, expected={"error": "NoSuchError"})),
+        "host: malformed registration": lambda: host(registration=with_(good_host_registration, js_error=4005)),
+        "host: unknown C status": lambda: host(registration=with_(good_host_registration, c_status="NOPE_STATUS")),
+        "host: unknown JS error": lambda: host(registration=with_(good_host_registration, js_error="Whatever")),
+        "host: unknown Python error": lambda: host(registration=with_(good_host_registration, py_error="BogusError")),
+        "host: unexpected builtin Python error": lambda: host(
+            registration=with_(good_host_registration, py_error="KeyError")
+        ),
+        "host: unknown registration field": lambda: host(registration=with_(good_host_registration, c_error="OK")),
+        "host: non-object spec": lambda: host(registration=with_(good_host_registration, spec=[])),
+        "host: unknown context": lambda: host(with_(good_host_call, context="sheet")),
+        "host: parameter kind out of range": lambda: host(
+            with_(good_host_call, params=[{"kind": 3, "optional": False}])
+        ),
+        "host: non-boolean optional flag": lambda: host(with_(good_host_call, params=[{"kind": 0, "optional": 0}])),
+        "host: repeating count exceeds parameters": lambda: host(with_(good_host_call, repeating_count=2)),
+        "host: malformed result recipe": lambda: host(with_(good_host_call, result={"text_repeat": ["a", 0]})),
+        "host: sheet key is not an A1 cell": lambda: host(with_(good_host_call, sheet={"A0": 1})),
+        "host: sheet value is not native": lambda: host(with_(good_host_call, sheet={"A1": {"passthrough": True}})),
+        "host: misspelled spec field": lambda: host(registration=with_(good_host_registration, spec={"nmae": "x"})),
+        "host: invalid registration surface": lambda: host(
+            registration=with_(good_host_registration, spec={"only": ["rust"]})
+        ),
+        "host: invalid call surface": lambda: host(with_(good_host_call, only=["wasm"])),
+        "host: invalid registration operation": lambda: host(
+            registration=with_(good_host_registration, spec={"operation": "get_param_at"})
+        ),
+        "host: obsolete registration mode": lambda: host(registration=with_(good_host_registration, spec={"mode": 0})),
+        "host: invalid expected name": lambda: host(
+            registration=with_(good_host_registration, spec={"operation": "get", "expected_name": 1})
+        ),
+        "host: obsolete reference area shape": lambda: host(
+            with_(
+                good_host_call,
+                args_expected=[
+                    [
+                        {
+                            "areas": [
+                                {
+                                    "sheet": 0,
+                                    "sheet_name": "Sheet1",
+                                    "rect": {"first_row": 0, "first_col": 0, "last_row": 0, "last_col": 0},
+                                    "values": [[1]],
+                                }
+                            ]
+                        }
+                    ]
+                ],
+            )
+        ),
+        "host: caller on validation": lambda: host(with_(good_host_call, context="dv", expected=True)),
+        "host: caller missing from cell invocation": lambda: host(with_(good_host_call, caller=[None])),
+        "host: caller without invocation": lambda: host(with_(good_host_call, args_expected=[], calls_expected=0)),
+        "host: caller present during substitution": lambda: host(
+            with_(table_call, caller=good_host_call["caller"] * 2)
+        ),
+        "host: caller missing during restore": lambda: host(with_(table_call, caller=[None, None])),
+        "host: volatile data table omits settle": lambda: host(with_(table_call, recalc_always=True)),
+        "host: caller missing during settle": lambda: host(
+            with_(volatile_table_call, caller=[None] + table_call["caller"])
+        ),
+        "host: different substitution and restore arguments": lambda: host(with_(table_call, args_expected=[[1], [2]])),
+        "host: non-boolean CF result": lambda: host(with_(good_host_call, context="cf", caller=[None], expected=[[7]])),
+        "host: invocation has an extra argument": lambda: host(with_(good_host_call, args_expected=[[1, 2]])),
+        "host: invocation has too few arguments": lambda: host(with_(good_host_call, args_expected=[[]])),
+        "host: inconsistent invocation arity": lambda: host(
+            with_(
+                good_host_call,
+                repeating_count=1,
+                args_expected=[[1], [1, 2]],
+                calls_expected=2,
+                caller=good_host_call["caller"] * 2,
+            )
+        ),
+        "host: unexpected function name": lambda: host(with_(good_host_call, formula="=SUM(1)")),
     }
     return [name for name, run in negatives.items() if not run()]
 

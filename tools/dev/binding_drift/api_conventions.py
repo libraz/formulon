@@ -80,6 +80,7 @@ SCOPES = (
     "chart",
     "chart_data",
     "value_array",
+    "host_call",
     "buffer",
 )
 _SCOPES_LONGEST_FIRST = tuple(sorted(SCOPES, key=len, reverse=True))

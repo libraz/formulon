@@ -181,6 +181,14 @@ int main(void) {
   _Static_assert(sizeof(fm_threaded_comment_t) == (sizeof(void*) == 4 ? 44 : 80),
                  "fm_threaded_comment_t ABI layout changed");
   _Static_assert(sizeof(fm_person_t) == 5 * sizeof(void*), "fm_person_t ABI layout changed");
+  _Static_assert(sizeof(fm_host_param_t) == (sizeof(void*) == 4 ? 16 : 24), "fm_host_param_t ABI layout changed");
+  _Static_assert(sizeof(fm_host_function_spec_t) == (sizeof(void*) == 4 ? 44 : 72),
+                 "fm_host_function_spec_t ABI layout changed");
+  _Static_assert(sizeof(fm_host_function_info_t) == (sizeof(void*) == 4 ? 40 : 56),
+                 "fm_host_function_info_t ABI layout changed");
+  _Static_assert(sizeof(fm_host_area_info_t) == (sizeof(void*) == 4 ? 36 : 40),
+                 "fm_host_area_info_t ABI layout changed");
+  _Static_assert(sizeof(fm_host_caller_info_t) == 16, "fm_host_caller_info_t ABI layout changed");
   _Static_assert(sizeof(fm_image_info_t) == 16, "fm_image_info_t ABI layout changed");
   _Static_assert(sizeof(fm_cell_picture_t) == (sizeof(void*) == 4 ? 32 : 48), "fm_cell_picture_t ABI layout changed");
   _Static_assert(sizeof(fm_drawing_object_info_t) == (sizeof(void*) == 4 ? 104 : 112),
@@ -396,6 +404,36 @@ int main(void) {
   fm_status_t (*add_shared_item_blank)(fm_workbook_t*, uint32_t, size_t, size_t*) =
       fm_workbook_add_pivot_cache_field_shared_item_blank;
   fm_status_t (*add_person)(fm_workbook_t*, const fm_person_t*, const char**) = fm_workbook_add_person;
+  fm_status_t (*add_host_function)(fm_workbook_t*, const fm_host_function_spec_t*, const char**) =
+      fm_workbook_add_host_function;
+  fm_status_t (*remove_host_function)(fm_workbook_t*, const char*) = fm_workbook_remove_host_function;
+  fm_status_t (*clear_host_functions)(fm_workbook_t*) = fm_workbook_clear_host_functions;
+  fm_status_t (*get_host_function_count)(const fm_workbook_t*, size_t*) = fm_workbook_get_host_function_count;
+  fm_status_t (*get_host_function_at)(const fm_workbook_t*, size_t, fm_host_function_info_t*) =
+      fm_workbook_get_host_function_at;
+  fm_status_t (*get_host_function)(const fm_workbook_t*, const char*, int32_t*, fm_host_function_info_t*) =
+      fm_workbook_get_host_function;
+  fm_status_t (*host_call_get_arg_count)(const fm_host_call_t*, size_t*) = fm_host_call_get_arg_count;
+  fm_status_t (*host_call_get_arg_kind)(const fm_host_call_t*, size_t, int32_t*) = fm_host_call_get_arg_kind;
+  fm_status_t (*host_call_get_arg_dimensions)(const fm_host_call_t*, size_t, uint32_t*, uint32_t*) =
+      fm_host_call_get_arg_dimensions;
+  fm_status_t (*host_call_get_arg_value_count)(const fm_host_call_t*, size_t, size_t*) =
+      fm_host_call_get_arg_value_count;
+  fm_status_t (*host_call_get_arg_value_at)(const fm_host_call_t*, size_t, size_t, fm_value_t*) =
+      fm_host_call_get_arg_value_at;
+  fm_status_t (*host_call_get_arg_area_count)(const fm_host_call_t*, size_t, size_t*) = fm_host_call_get_arg_area_count;
+  fm_status_t (*host_call_get_arg_area_at)(const fm_host_call_t*, size_t, size_t, fm_host_area_info_t*) =
+      fm_host_call_get_arg_area_at;
+  fm_status_t (*host_call_get_arg_area_value_count)(const fm_host_call_t*, size_t, size_t, size_t*) =
+      fm_host_call_get_arg_area_value_count;
+  fm_status_t (*host_call_get_arg_area_value_at)(const fm_host_call_t*, size_t, size_t, size_t, fm_value_t*) =
+      fm_host_call_get_arg_area_value_at;
+  fm_status_t (*host_call_get_caller)(const fm_host_call_t*, int32_t*, fm_host_caller_info_t*) =
+      fm_host_call_get_caller;
+  fm_status_t (*host_call_set_result_value)(fm_host_call_t*, const fm_value_t*) = fm_host_call_set_result_value;
+  fm_status_t (*host_call_set_result_array)(fm_host_call_t*, uint32_t, uint32_t, const fm_value_t*) =
+      fm_host_call_set_result_array;
+  fm_status_t (*host_call_set_error_message)(fm_host_call_t*, const char*) = fm_host_call_set_error_message;
   fm_status_t (*pivot_cache_field_formula)(const fm_workbook_t*, uint32_t, size_t, int32_t*, const char**) =
       fm_workbook_get_pivot_cache_field_formula;
   fm_pivot_field_patch_t pivot_field_patch = FM_STRUCT_INIT(fm_pivot_field_patch_t);
@@ -569,6 +607,25 @@ int main(void) {
   (void)add_shared_item_text;
   (void)add_shared_item_blank;
   (void)add_person;
+  (void)add_host_function;
+  (void)remove_host_function;
+  (void)clear_host_functions;
+  (void)get_host_function_count;
+  (void)get_host_function_at;
+  (void)get_host_function;
+  (void)host_call_get_arg_count;
+  (void)host_call_get_arg_kind;
+  (void)host_call_get_arg_dimensions;
+  (void)host_call_get_arg_value_count;
+  (void)host_call_get_arg_value_at;
+  (void)host_call_get_arg_area_count;
+  (void)host_call_get_arg_area_at;
+  (void)host_call_get_arg_area_value_count;
+  (void)host_call_get_arg_area_value_at;
+  (void)host_call_get_caller;
+  (void)host_call_set_result_value;
+  (void)host_call_set_result_array;
+  (void)host_call_set_error_message;
   (void)pivot_cache_field_formula;
   (void)pivot_field_patch;
   (void)format_value;

@@ -50,6 +50,7 @@ _WASM32_ENUM = (4, 4)
 
 _C_STRUCT_RE = re.compile(r"typedef\s+struct\s*\{(.*?)\}\s*(fm_[A-Za-z0-9_]+)\s*;", re.S)
 _C_ENUM_RE = re.compile(r"typedef\s+enum\s*\{[^}]*\}\s*([A-Za-z_][A-Za-z0-9_]*)\s*;")
+_C_FUNCTION_POINTER_TYPEDEF_RE = re.compile(r"typedef\s+[^;{}]+?\(\s*\*\s*([A-Za-z_]\w*)\s*\)\s*\(")
 # An anonymous `union { ... } name;` member, matched before the enclosing body
 # is split on `;` so the union's own members are not mistaken for the parent's.
 _C_UNION_MEMBER_RE = re.compile(r"union\s*\{(.*?)\}\s*([A-Za-z_][A-Za-z0-9_]*)\s*;", re.S)
@@ -80,6 +81,7 @@ class _Wasm32Layouts:
     def __init__(self, header: str) -> None:
         self._structs = {name: body for body, name in _C_STRUCT_RE.findall(header)}
         self._enums = set(_C_ENUM_RE.findall(header))
+        self._function_pointers = set(_C_FUNCTION_POINTER_TYPEDEF_RE.findall(header))
         self._members: dict[str, List[_Member]] = {}
         self._pending: Set[str] = set()
 
@@ -109,6 +111,8 @@ class _Wasm32Layouts:
         if "*" in ctype:
             return _WASM32_POINTER
         ctype = ctype.replace("const ", "").strip()
+        if ctype in self._function_pointers:
+            return _WASM32_POINTER
         if ctype in self._structs:
             _, size, align = _wasm32_layout([(m.name, m.size, m.align) for m in self.members(ctype)])
             return size, align

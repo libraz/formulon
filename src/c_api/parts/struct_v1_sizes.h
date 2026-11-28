@@ -4,7 +4,7 @@
 //
 // A record is a struct in `formulon_c.h` whose first member is
 // `uint32_t struct_size`; this table lists every one of them and nothing
-// else. v1 is the layout each record had in 0.19.0, so every entry is
+// else. v1 is the layout each record had in its first release, so every entry is
 // `sizeof(T)` today. When a field is appended to a record after 1.0, its
 // entry becomes `offsetof(T, <first appended field>)` and never moves again,
 // so a caller compiled against v1 is still accepted.
@@ -60,6 +60,10 @@ FORMULON_STRUCT_V1(fm_data_validation_patch_t, sizeof(fm_data_validation_patch_t
 FORMULON_STRUCT_V1(fm_validation_outcome_info_t, sizeof(fm_validation_outcome_info_t))
 FORMULON_STRUCT_V1(fm_threaded_comment_t, sizeof(fm_threaded_comment_t))
 FORMULON_STRUCT_V1(fm_person_t, sizeof(fm_person_t))
+FORMULON_STRUCT_V1(fm_host_function_spec_t, sizeof(fm_host_function_spec_t))
+FORMULON_STRUCT_V1(fm_host_function_info_t, sizeof(fm_host_function_info_t))
+FORMULON_STRUCT_V1(fm_host_area_info_t, sizeof(fm_host_area_info_t))
+FORMULON_STRUCT_V1(fm_host_caller_info_t, sizeof(fm_host_caller_info_t))
 FORMULON_STRUCT_V1(fm_threaded_comment_patch_t, sizeof(fm_threaded_comment_patch_t))
 FORMULON_STRUCT_V1(fm_parallel_recalc_stats_info_t, sizeof(fm_parallel_recalc_stats_info_t))
 FORMULON_STRUCT_V1(fm_iterative_settings_info_t, sizeof(fm_iterative_settings_info_t))
