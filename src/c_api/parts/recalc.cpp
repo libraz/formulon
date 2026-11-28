@@ -94,9 +94,9 @@ extern "C" fm_status_t fm_workbook_has_dirty_cells(const fm_workbook_t* wb, int3
     return null_argument();
   }
   // A recalc on this thread holds the engine and is mid-way through the dirty set.
-  if (formulon::eval::detail::g_in_recalc) {
+  if (formulon::eval::detail::in_engine_reentry_scope()) {
     return set_binding_error(formulon::FormulonErrorCode::kGraphRecalcReentrant,
-                             "dirty cells cannot be read inside a recalc");
+                             "dirty cells cannot be read inside a recalc or a host function callback");
   }
   *out_has_dirty = wb->workbook().recalc_engine().dirty().size() != 0U ? 1 : 0;
   return 0;
@@ -104,14 +104,14 @@ extern "C" fm_status_t fm_workbook_has_dirty_cells(const fm_workbook_t* wb, int3
 
 namespace {
 
-// Checks a circular-reference read of `sheet_index`: a sheet that exists, outside a recalc on this thread.
+// Checks a circular-reference read of `sheet_index`: a sheet that exists, outside a recalc or host callback.
 fm_status_t check_circular_reference_read(const fm_workbook_t* wb, std::size_t sheet_index) {
   if (auto rc = check_sheet_index(wb, sheet_index); rc != 0) {
     return rc;
   }
-  if (formulon::eval::detail::g_in_recalc) {
+  if (formulon::eval::detail::in_engine_reentry_scope()) {
     return set_binding_error(formulon::FormulonErrorCode::kGraphRecalcReentrant,
-                             "circular references cannot be read inside a recalc");
+                             "circular references cannot be read inside a recalc or a host function callback");
   }
   return 0;
 }
@@ -177,9 +177,9 @@ extern "C" fm_status_t fm_sheet_is_cell_stale(const fm_workbook_t* wb, std::size
   if (auto rc = formulon::c_api::parts::check_cell_coord(row, col); rc != 0) {
     return rc;
   }
-  if (formulon::eval::detail::g_in_recalc) {
+  if (formulon::eval::detail::in_engine_reentry_scope()) {
     return set_binding_error(formulon::FormulonErrorCode::kGraphRecalcReentrant,
-                             "stale cells cannot be read inside a recalc");
+                             "stale cells cannot be read inside a recalc or a host function callback");
   }
   const formulon::Workbook& book = wb->workbook();
   const formulon::Cell* cell = book.sheet(sheet_index).cell_at(row, col);

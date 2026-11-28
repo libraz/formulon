@@ -23,6 +23,7 @@ add_executable(formulon_concurrency_tests
   scheduler_test.cpp
   scheduler_layers_test.cpp
   scheduler_reliability_test.cpp
+  host_function_parallel_test.cpp
 )
 
 target_link_libraries(formulon_concurrency_tests
@@ -88,6 +89,7 @@ set(FORMULON_CONCURRENCY_TSAN_SOURCES
   recalc_lifetime_test.cpp
   registry_thread_safety_test.cpp
   error_detail_thread_test.cpp
+  host_function_parallel_test.cpp
   iterative_solver_thread_test.cpp
   parallel_dynamic_ref_test.cpp
   picture_value_parallel_test.cpp

@@ -181,6 +181,7 @@ set(FORMULON_CORE_SOURCES
   src/workbook_external_links.cpp
   src/workbook_defined_names.cpp
   src/workbook_hyperlinks.cpp
+  src/workbook_host_functions.cpp
   src/hyperlink_address.cpp
   src/workbook_merges_arrays.cpp
   src/io/auto_filter_xml.cpp
@@ -425,6 +426,9 @@ set(FORMULON_CORE_SOURCES
   src/eval/defined_name_resolve.cpp
   src/eval/range_dep_index.cpp
   src/eval/iterative_solver.cpp
+  src/eval/host_call.cpp
+  src/eval/host_functions.cpp
+  src/eval/host_tokens.cpp
   src/eval/recalc_dynamic_reads.cpp
   src/eval/recalc_engine.cpp
   src/eval/recalc_engine_partial.cpp
@@ -625,6 +629,7 @@ src/eval/aggregate_lazy.cpp
   src/c_api/parts/display.cpp
   src/c_api/parts/external_links.cpp
   src/c_api/parts/function_catalog.cpp
+  src/c_api/parts/host_functions.cpp
   src/c_api/parts/collation.cpp
   src/c_api/parts/locale.cpp
   src/c_api/parts/pivot_cache.cpp

@@ -26,6 +26,7 @@
 #include "eval/dep_graph.h"
 #include "eval/eval_profile_scope.h"
 #include "eval/formula_entry.h"
+#include "eval/host_functions.h"
 #include "eval/iterative_solver.h"
 #include "eval/pivot_formula.h"
 #include "eval/recalc_engine.h"
@@ -77,7 +78,10 @@ Expected<void, Error> check_sheet_index(std::size_t sheet_index, std::size_t she
   return Expected<void, Error>::Ok();
 }
 
-Workbook::Workbook() : engine_(std::make_unique<eval::RecalcEngine>()), kind_(WorkbookKind::kXlsx) {}
+Workbook::Workbook()
+    : engine_(std::make_unique<eval::RecalcEngine>()),
+      host_functions_(std::make_unique<eval::HostFunctionTable>()),
+      kind_(WorkbookKind::kXlsx) {}
 Workbook::Workbook(Workbook&&) noexcept = default;
 Workbook& Workbook::operator=(Workbook&&) noexcept = default;
 Workbook::~Workbook() = default;
@@ -416,21 +420,21 @@ std::size_t count_blocked_pivots(const std::vector<Sheet>& sheets) {
   return count;
 }
 
-// Marking takes the engine mutex a recalc on this thread already holds, so a nested call is refused first.
-std::optional<Error> full_recalc_reentry_error(const char* what) {
-  if (!eval::detail::g_in_recalc) {
+// A recalc or host callback on this thread may hold the engine mutex, so a nested pass is refused before locking.
+std::optional<Error> recalc_reentry_error(const char* what) {
+  if (!eval::detail::in_engine_reentry_scope()) {
     return std::nullopt;
   }
   return make_error(FormulonErrorCode::kGraphRecalcReentrant,
-                    std::string("Workbook::") + what + " called recursively on the same thread",
+                    std::string("Workbook::") + what + " called from inside a recalc or a host function callback",
                     "the engine does not support nested recalc; the inner call is rejected");
 }
 
 }  // namespace
 
 bool Workbook::has_dirty_cells() const {
-  // A nested call already holds the mutex; the engine rejects it as re-entrant.
-  if (eval::detail::g_in_recalc) {
+  // A nested call may already hold the mutex; the engine rejects it as re-entrant.
+  if (eval::detail::in_engine_reentry_scope()) {
     return false;
   }
   // Another thread's mutation writes the dirty set under the engine mutex.
@@ -439,6 +443,9 @@ bool Workbook::has_dirty_cells() const {
 }
 
 Expected<eval::RecalcStats, Error> Workbook::recalc(const eval::FunctionRegistry& registry) {
+  if (auto reentry = recalc_reentry_error("recalc")) {
+    return *reentry;
+  }
   settle_pivot_refresh_on_load(registry);
   // A write that dirtied only a data table's header or input cell evaluates nothing, yet changes the table.
   const bool had_dirty = has_dirty_cells();
@@ -464,12 +471,18 @@ Expected<eval::RecalcStats, Error> Workbook::recalc(const eval::FunctionRegistry
 }
 
 Expected<void, Error> Workbook::ensure_calculated(const eval::FunctionRegistry& registry) {
+  // Inside a recalc or host callback a Manual book still reads as it stands; any other read is refused unlocked.
+  if (eval::detail::in_engine_reentry_scope()) {
+    if (calc_mode_ == CalcMode::kManual) {
+      return {};
+    }
+    return *recalc_reentry_error("ensure_calculated");
+  }
   settle_pivot_refresh_on_load(registry);
   if (calc_mode_ == CalcMode::kManual) {
     return {};
   }
-  // Inside a recalc the dirty set cannot be read; recalc() rejects the nested pass as re-entrant.
-  if (!eval::detail::g_in_recalc && !has_dirty_cells()) {
+  if (!has_dirty_cells()) {
     return {};
   }
   auto result = recalc(registry);
@@ -481,6 +494,12 @@ Expected<void, Error> Workbook::ensure_calculated(const eval::FunctionRegistry& 
 
 Expected<void, Error> Workbook::recalc_parallel(const eval::FunctionRegistry& registry,
                                                 const eval::SchedulerConfig& cfg, eval::SchedulerStats* stats) {
+  if (auto reentry = recalc_reentry_error("recalc_parallel")) {
+    if (stats != nullptr) {
+      *stats = eval::SchedulerStats{};
+    }
+    return *reentry;
+  }
   settle_pivot_refresh_on_load(registry);
   eval::SchedulerStats local_stats;
   eval::SchedulerStats& pass_stats = stats != nullptr ? *stats : local_stats;
@@ -500,7 +519,7 @@ Expected<void, Error> Workbook::recalc_parallel(const eval::FunctionRegistry& re
 }
 
 Expected<eval::RecalcStats, Error> Workbook::recalc_full(const eval::FunctionRegistry& registry) {
-  if (auto reentry = full_recalc_reentry_error("recalc_full")) {
+  if (auto reentry = recalc_reentry_error("recalc_full")) {
     return *reentry;
   }
   mark_all_formulas_dirty();
@@ -509,7 +528,7 @@ Expected<eval::RecalcStats, Error> Workbook::recalc_full(const eval::FunctionReg
 
 Expected<void, Error> Workbook::recalc_full_parallel(const eval::FunctionRegistry& registry,
                                                      const eval::SchedulerConfig& cfg, eval::SchedulerStats* stats) {
-  if (auto reentry = full_recalc_reentry_error("recalc_full_parallel")) {
+  if (auto reentry = recalc_reentry_error("recalc_full_parallel")) {
     return *reentry;
   }
   mark_all_formulas_dirty();

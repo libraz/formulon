@@ -54,6 +54,9 @@ enum class ImageFormat : std::int32_t;  // drawing/image_header.h
 
 namespace eval {
 class FunctionRegistry;
+struct HostFunctionEntry;
+struct HostFunctionSpec;
+class HostFunctionTable;
 class RecalcEngine;
 struct RecalcStats;
 struct SchedulerConfig;
@@ -749,23 +752,27 @@ class Workbook {
   /// success, of the first pass. After the pass, blocked PivotTable reports
   /// whose range came free are rendered (`settle_blocked_pivots`) and their
   /// dependents recalculated in further passes, at most one more than the
-  /// blocked reports at the start.
+  /// blocked reports at the start. Called from inside a recalc or a host
+  /// function callback on this thread it fails with `kGraphRecalcReentrant`.
   Expected<eval::RecalcStats, Error> recalc(const eval::FunctionRegistry& registry);
 
   /// Excel's "calculate full": every formula in every sheet recomputes whether
   /// or not it is dirty, under any calc mode. Marks every formula dirty, then
   /// runs `recalc(registry)`. Data tables follow the calc mode exactly as in
   /// `recalc` (`kAutoNoTable` leaves them to `recalc_data_tables`). A failure
-  /// leaves every formula dirty. Called from inside a recalc on this thread it
-  /// fails with `kGraphRecalcReentrant` before marking anything.
+  /// leaves every formula dirty. Called from inside a recalc or a host function
+  /// callback on this thread it fails with `kGraphRecalcReentrant` before
+  /// marking anything.
   Expected<eval::RecalcStats, Error> recalc_full(const eval::FunctionRegistry& registry);
 
   /// Brings cached values up to date before a value read or a save: unless
   /// the calc mode is `kManual`, runs `recalc(registry)` when the dirty set
   /// is non-empty and discards its stats. A clean workbook is left alone, so
   /// volatile formulas are not recomputed per read. Called from inside a
-  /// recalc on this thread it fails with `kGraphRecalcReentrant`; any recalc
-  /// error is returned as is, with the dirty set as `recalc()` left it.
+  /// recalc or a host function callback on this thread it fails with
+  /// `kGraphRecalcReentrant` (a `kManual` workbook succeeds without touching
+  /// the engine); any recalc error is returned as is, with the dirty set as
+  /// `recalc()` left it.
   Expected<void, Error> ensure_calculated(const eval::FunctionRegistry& registry);
 
   /// Returns the embedded recalc engine. Exposed for tests and debug
@@ -779,6 +786,50 @@ class Workbook {
   /// raw engine handle is provided for the few code paths (the scheduler,
   /// targeted tests) that need direct access.
   eval::RecalcEngine& recalc_engine() noexcept { return *engine_; }
+
+  // ---------------------------------------------------------------------------
+  // Host-registered functions
+  // ---------------------------------------------------------------------------
+
+  /// Registers a host function callable from this workbook's formulas, takes
+  /// ownership of `spec.user_data` and returns the registered spelling (the
+  /// entry's own `spec.name`), valid until the next registration call
+  /// (`add_host_function`, `remove_host_function`, `clear_host_functions`).
+  /// The only registration path. Fails,
+  /// leaving `user_data` with the caller, with
+  ///   * `kGraphRecalcReentrant` inside a recalc or a host function callback
+  ///     on this thread,
+  ///   * any refusal of `eval::HostFunctionTable::add` against the default
+  ///     registry,
+  ///   * `kAlreadyExists` for a name the file formats store with a prefix
+  ///     (a future function).
+  /// Like other mutators, it must not run concurrently with an evaluation.
+  Expected<std::string_view, Error> add_host_function(eval::HostFunctionSpec spec);
+
+  /// Removes the host function registered as `name` (ASCII case-insensitive;
+  /// a storage-prefixed spelling names nothing) and releases its
+  /// `user_data`. Fails with `kGraphRecalcReentrant` as `add_host_function`,
+  /// or `kNotFound` when no host function has the name.
+  Expected<void, Error> remove_host_function(std::string_view name);
+
+  /// Removes every host function, releasing each `user_data`. Fails with
+  /// `kGraphRecalcReentrant` as `add_host_function`.
+  Expected<void, Error> clear_host_functions();
+
+  /// Number of registered host functions.
+  std::size_t host_function_count() const noexcept;
+
+  /// The host function at `index` in registration order, or null when
+  /// `index >= host_function_count()`. Valid until the next registration call.
+  const eval::HostFunctionEntry* host_function_at(std::size_t index) const noexcept;
+
+  /// The host function registered as `name` (ASCII case-insensitive; a
+  /// storage-prefixed spelling names nothing), or null. Valid until the next
+  /// registration call.
+  const eval::HostFunctionEntry* find_host_function(std::string_view name) const;
+
+  /// The registered host functions, read by the evaluator.
+  const eval::HostFunctionTable& host_functions() const noexcept;
 
   /// Drives a parallel incremental recalc using the embedded engine.
   ///
@@ -2422,6 +2473,8 @@ class Workbook {
   // `workbook.h` without dragging the `eval/recalc_engine.h` header (and
   // its own transitive deps on the dep graph / arena / parser).
   std::unique_ptr<eval::RecalcEngine> engine_;
+  // Owns every host function's user data; released when the workbook is.
+  std::unique_ptr<eval::HostFunctionTable> host_functions_;
   // Passive OOXML metadata; populated by the reader and consumed by
   // the writer for round-trip preservation. Empty by default.
   std::vector<DefinedName> defined_names_;

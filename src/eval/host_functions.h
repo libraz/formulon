@@ -1,0 +1,163 @@
+//
+// Host-registered functions: the registration record a host supplies and the
+// per-workbook table that owns the registered entries.
+//
+// A host function is identified by its registered spelling, compared ASCII
+// case-insensitively as built-in names are. Storage prefixes are not part of
+// the name: only formula call resolution strips them, through
+// `strip_storage_prefix`. The table refuses a name the evaluator already
+// gives a meaning to (a built-in under any profile, a lazy or special form,
+// TRUE / FALSE, a localized function name of any locale, another host
+// function); names reserved by the file formats are refused by
+// `Workbook::add_host_function`, the only registration path. The table owns
+// each entry's `user_data` from a successful `add` on and releases it exactly
+// once.
+
+#ifndef FORMULON_EVAL_HOST_FUNCTIONS_H_
+#define FORMULON_EVAL_HOST_FUNCTIONS_H_
+
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "eval/host_call.h"
+#include "utils/error.h"
+#include "utils/expected.h"
+
+namespace formulon {
+namespace eval {
+
+class FunctionRegistry;
+
+/// How a parameter's argument is evaluated and passed.
+enum class HostParamKind : std::int32_t {
+  kValue = 0,      ///< One value; an array argument calls once per element.
+  kArray = 1,      ///< A 2-D array of values; a scalar is 1x1.
+  kReference = 2,  ///< A reference, passed area by area.
+};
+
+/// Most parameters a host function may declare, Excel's argument limit.
+// @limit: excel
+inline constexpr std::size_t kMaxHostFunctionParams = 255U;
+
+/// One declared parameter.
+struct HostParamSpec {
+  std::string name;
+  /// Absent when there is none; an empty description is refused.
+  std::optional<std::string> description;
+  HostParamKind kind = HostParamKind::kValue;
+  bool optional = false;
+};
+
+/// The registration record of one host function.
+struct HostFunctionSpec {
+  std::string name;
+  /// Absent when there is none; an empty description is refused.
+  std::optional<std::string> description;
+  std::vector<HostParamSpec> params;
+  /// How many trailing parameters repeat as a group; 0 when none do.
+  std::uint32_t repeating_count = 0;
+  bool recalc_always = false;
+  bool thread_safe = false;
+  HostFunctionCallback callback = nullptr;
+  void* user_data = nullptr;
+  /// Called once with `user_data` when the entry is released, even when
+  /// `user_data` is null; null when nothing is to be released.
+  HostUserDataFree free_user_data = nullptr;
+
+  /// Declared parameters; at most `kMaxHostFunctionParams` once registered.
+  std::uint32_t param_count() const noexcept { return static_cast<std::uint32_t>(params.size()); }
+
+  /// Fewest arguments a call takes: the required parameters.
+  std::uint32_t min_arity() const noexcept;
+
+  /// Most arguments a call takes: the parameter count, or with a repeating
+  /// group of `r`, as many whole groups as fit within 255 arguments.
+  std::uint32_t max_arity() const noexcept;
+
+  /// Whether a call with `count` arguments is valid: within the arity, and
+  /// past the declared parameters only in whole repeating groups.
+  bool accepts_arg_count(std::uint32_t count) const noexcept;
+
+  /// The kind of the parameter argument `index` binds to, repeating groups
+  /// included. Precondition: `index < max_arity()`.
+  HostParamKind param_kind(std::uint32_t index) const noexcept;
+};
+
+/// `name` without one leading `_xlfn._xlws.`, `_xlfn.`, `_xll.` or `_xludf.`
+/// (longest first, ASCII case-insensitive), the spelling a stored call is
+/// resolved by; `name` itself when it carries none or is only the prefix.
+std::string_view strip_storage_prefix(std::string_view name) noexcept;
+
+/// A registered host function.
+struct HostFunctionEntry {
+  /// Unique within the table's life, increasing with each registration.
+  std::uint64_t id = 0;
+  /// Deep copy of the registration; `spec.name` is the registered spelling.
+  HostFunctionSpec spec;
+};
+
+/// The host functions of one workbook, in registration order. Entries keep
+/// their address, and their strings stay valid, until they are removed.
+/// Not thread-safe: the owner serializes registration against evaluation.
+class HostFunctionTable {
+ public:
+  /// Extra reservation consulted after the table's own, on the registered name.
+  using ReservedNamePredicate = bool (*)(std::string_view name);
+
+  HostFunctionTable() = default;
+  /// Releases every entry's `user_data`.
+  ~HostFunctionTable();
+  HostFunctionTable(const HostFunctionTable&) = delete;
+  HostFunctionTable& operator=(const HostFunctionTable&) = delete;
+  HostFunctionTable(HostFunctionTable&&) = delete;
+  HostFunctionTable& operator=(HostFunctionTable&&) = delete;
+
+  /// Registers `spec` and takes ownership of its `user_data`. Fails, leaving
+  /// `user_data` with the caller, with
+  ///   * `kBindingNullPointer` when `callback` is null,
+  ///   * `kInvalidArgument` for a name that is not an ASCII letter followed by
+  ///     ASCII letters, digits, `.` and `_` within 255 characters, that is no
+  ///     valid defined name, or that reads as an A1 or any locale's R1C1
+  ///     reference; for an empty function or parameter description, more
+  ///     than `kMaxHostFunctionParams` parameters, a parameter kind out of
+  ///     range, `repeating_count` above the parameter count, or a required
+  ///     parameter after an optional one,
+  ///   * `kAlreadyExists` for a name taken by a host function, a built-in of
+  ///     `registry` under any profile, a lazy or special form, TRUE / FALSE,
+  ///     a localized function name of any locale, or `also_reserved`.
+  Expected<const HostFunctionEntry*, Error> add(HostFunctionSpec spec, const FunctionRegistry& registry,
+                                                ReservedNamePredicate also_reserved = nullptr);
+
+  /// Removes the function registered as `name` (ASCII case-insensitive) and
+  /// releases its `user_data`; `kNotFound` when absent.
+  Expected<void, Error> remove(std::string_view name);
+
+  /// Removes every function, releasing each `user_data` in registration order.
+  void clear();
+
+  std::size_t size() const noexcept { return entries_.size(); }
+
+  /// Precondition: `index < size()`.
+  const HostFunctionEntry& at(std::size_t index) const noexcept { return *entries_[index]; }
+
+  /// The function registered as `name` (ASCII case-insensitive), or null.
+  const HostFunctionEntry* find(std::string_view name) const;
+
+  /// Advances on every registration, removal and non-empty clear.
+  std::uint64_t generation() const noexcept { return generation_; }
+
+ private:
+  std::vector<std::unique_ptr<HostFunctionEntry>> entries_;
+  std::uint64_t next_id_ = 1;
+  std::uint64_t generation_ = 0;
+};
+
+}  // namespace eval
+}  // namespace formulon
+
+#endif  // FORMULON_EVAL_HOST_FUNCTIONS_H_

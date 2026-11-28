@@ -1,0 +1,83 @@
+//
+// Workbook host function registration: the re-entry and mutex discipline
+// around the workbook's `eval::HostFunctionTable`, plus the file-format name
+// reservation the table itself does not know about.
+
+#include <cstddef>
+#include <mutex>
+#include <string>
+#include <string_view>
+#include <utility>
+
+#include "eval/function_registry.h"
+#include "eval/host_functions.h"
+#include "eval/recalc_engine.h"
+#include "eval/recalc_reentry.h"
+#include "io/future_functions.h"
+#include "parser/ast_format.h"
+#include "utils/error.h"
+#include "utils/expected.h"
+#include "workbook.h"
+
+namespace formulon {
+namespace {
+
+Error registration_reentry_error(const char* what) {
+  return make_error(FormulonErrorCode::kGraphRecalcReentrant,
+                    "Workbook host function registration called from inside a recalc or a host function callback",
+                    std::string("operation=") + what);
+}
+
+// A future function: the file formats store a call to it with a prefix.
+bool reserved_by_storage_prefix(std::string_view name) {
+  return io::classify_storage_prefix(name) != parser::StoragePrefixKind::None;
+}
+
+}  // namespace
+
+Expected<std::string_view, Error> Workbook::add_host_function(eval::HostFunctionSpec spec) {
+  if (eval::detail::in_engine_reentry_scope()) {
+    return registration_reentry_error("add");
+  }
+  std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
+  auto added = host_functions_->add(std::move(spec), eval::default_registry(), &reserved_by_storage_prefix);
+  if (!added) {
+    return added.error();
+  }
+  return std::string_view(added.value()->spec.name);
+}
+
+Expected<void, Error> Workbook::remove_host_function(std::string_view name) {
+  if (eval::detail::in_engine_reentry_scope()) {
+    return registration_reentry_error("remove");
+  }
+  std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
+  return host_functions_->remove(name);
+}
+
+Expected<void, Error> Workbook::clear_host_functions() {
+  if (eval::detail::in_engine_reentry_scope()) {
+    return registration_reentry_error("clear");
+  }
+  std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
+  host_functions_->clear();
+  return Expected<void, Error>::Ok();
+}
+
+std::size_t Workbook::host_function_count() const noexcept {
+  return host_functions_->size();
+}
+
+const eval::HostFunctionEntry* Workbook::host_function_at(std::size_t index) const noexcept {
+  return index < host_functions_->size() ? &host_functions_->at(index) : nullptr;
+}
+
+const eval::HostFunctionEntry* Workbook::find_host_function(std::string_view name) const {
+  return host_functions_->find(name);
+}
+
+const eval::HostFunctionTable& Workbook::host_functions() const noexcept {
+  return *host_functions_;
+}
+
+}  // namespace formulon

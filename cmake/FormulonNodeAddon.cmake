@@ -79,6 +79,7 @@ add_library(formulon_node MODULE
   src/node_addon/parts/data_tables.cc
   src/node_addon/parts/slicers.cc
   src/node_addon/parts/free_funcs.cc
+  src/node_addon/parts/host_functions.cc
   src/node_addon/parts/lifecycle.cc
   src/node_addon/parts/pivot_cache.cc
   src/node_addon/parts/pivot_table.cc

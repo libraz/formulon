@@ -119,6 +119,7 @@ if(FM_WASM_VARIANT STREQUAL "embind")
     src/wasm/parts/workbook_core.cpp
     src/wasm/parts/workbook_data_tables.cpp
     src/wasm/parts/workbook_drawing.cpp
+    src/wasm/parts/workbook_host_functions.cpp
     src/wasm/parts/workbook_shapes.cpp
     src/wasm/parts/workbook_slicers.cpp
     src/wasm/parts/workbook_misc.cpp
@@ -146,6 +147,10 @@ else()
   add_executable(formulon_wasm src/c_api/wasm_entry.cpp)
   target_include_directories(formulon_wasm PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
   target_link_libraries(formulon_wasm PRIVATE formulon_static)
+  # Host function calls reach the embedder through a module import, which
+  # only the standalone module has.
+  target_sources(formulon_core PRIVATE src/c_api/parts/host_import_trampoline.cpp)
+  list(APPEND FORMULON_CORE_SOURCES src/c_api/parts/host_import_trampoline.cpp)
 endif()
 
 # The N-API registration table is the canonical declaration of primitive
@@ -534,6 +539,8 @@ target_compile_definitions(formulon_core PRIVATE FORMULON_WASM=1)
 if(FM_WASM_VARIANT STREQUAL "capi")
   target_compile_definitions(formulon_core PRIVATE FORMULON_WASM_HOST_UTC_OFFSET=1)
   target_compile_definitions(formulon_wasm_stack_probe PRIVATE FORMULON_WASM_HOST_UTC_OFFSET=1)
+  target_compile_definitions(formulon_core PRIVATE FORMULON_WASM_HOST_IMPORT=1)
+  target_compile_definitions(formulon_wasm_stack_probe PRIVATE FORMULON_WASM_HOST_IMPORT=1)
 endif()
 
 # pugixml parses numbers with strtod and prints them with snprintf. Wrapping

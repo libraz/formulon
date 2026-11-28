@@ -50,15 +50,15 @@ const char* const kArenaExhaustedParallel = "evaluation arena exhausted during p
 
 // Per-thread re-entrancy flag and guard live in `recalc_reentry.h` so the
 // serial `RecalcEngine::recalc` and the parallel scheduler share the same
-// flag. A nested invocation on the same thread (typically a UDF or a
-// progress callback that calls back into the engine) trips the flag and
+// flags. A nested invocation on the same thread (a host function or a
+// progress callback that calls back into the engine) trips a flag and
 // surfaces `kGraphRecalcReentrant` instead of deadlocking on the engine
 // mutex. The scheduler intentionally does NOT extend the check across
 // worker threads: separate threads are still expected to obey the
 // documented "no two concurrent recalc on the same workbook" contract;
 // this guard exists to fail fast on a recursive same-thread call rather
 // than to police cross-thread misuse.
-using detail::g_in_recalc;
+using detail::in_engine_reentry_scope;
 using detail::LayerWork;
 using detail::LayerWorkerPool;
 using detail::process_scc;
@@ -398,14 +398,12 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
                       limit_context("threads", cfg.num_threads, kMaxSchedulerThreads));
   }
 
-  // Re-entrancy check. If this thread is already inside a
-  // `recalc_parallel` invocation, surface `kGraphRecalcReentrant` instead
-  // of corrupting the dirty / dep-graph bookkeeping. Triggered today only
-  // by a UDF that calls back into the engine; the guard exists so a future
-  // host-callable function family cannot accidentally race the dirty set
-  // by attempting nested recalc.
-  if (g_in_recalc) {
-    return make_error(FormulonErrorCode::kGraphRecalcReentrant, "Parallel recalc called recursively on the same thread",
+  // Re-entrancy check. If this thread is already inside a recalc or a host
+  // function callback, surface `kGraphRecalcReentrant` instead of corrupting
+  // the dirty / dep-graph bookkeeping or deadlocking on the engine mutex.
+  if (in_engine_reentry_scope()) {
+    return make_error(FormulonErrorCode::kGraphRecalcReentrant,
+                      "Parallel recalc called from inside a recalc or a host function callback",
                       "the scheduler does not support nested recalc; the inner call is rejected");
   }
   RecalcReentryGuard guard;
@@ -416,7 +414,7 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
   // single critical section over the whole recalc keeps the dep graph /
   // dirty set / volatile tracker consistent against any concurrent
   // `register_formula` / `mark_dirty` issued by another thread. Same-
-  // thread re-entry is already short-circuited by `g_in_recalc` above,
+  // thread re-entry is already short-circuited by the re-entry check above,
   // so a non-recursive `std::mutex` is sufficient — UDFs invoked during
   // evaluation must not call back into mutating `RecalcEngine` APIs.
   std::lock_guard<std::mutex> engine_guard(engine.mutex_);

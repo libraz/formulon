@@ -36,15 +36,15 @@ namespace formulon::eval {
 namespace {
 
 // Same-thread re-entry would deadlock on the non-recursive engine mutex. The
-// shared `g_in_recalc` flag (also tracked by `recalc_parallel_impl`) turns
-// that into a structured `kGraphRecalcReentrant` error, the friendlier
-// surface for a UDF or progress callback that calls back into the engine.
+// shared re-entry flags (also checked by `recalc_parallel_impl`) turn that
+// into a structured `kGraphRecalcReentrant` error, the friendlier surface for
+// a host function or progress callback that calls back into the engine.
 std::optional<Error> reentry_error(const char* what) {
-  if (!detail::g_in_recalc) {
+  if (!detail::in_engine_reentry_scope()) {
     return std::nullopt;
   }
   return make_error(FormulonErrorCode::kGraphRecalcReentrant,
-                    std::string("RecalcEngine::") + what + " called recursively on the same thread",
+                    std::string("RecalcEngine::") + what + " called from inside a recalc or a host function callback",
                     "the engine does not support nested recalc; the inner call is rejected");
 }
 
