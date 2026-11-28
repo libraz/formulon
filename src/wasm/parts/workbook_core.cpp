@@ -60,18 +60,17 @@ EM_JS_DEPS(fm_wasm_js_callback, "$Emval");
 // Aborts the in-flight `delete()` call with a JS-visible error instead of
 // letting `~JsWorkbook()` return normally into `fm_workbook_destroy`. The
 // throw unwinds back through embind's `delete()` (which never reaches the
-// lines that null out its pointer) and, if the caller is the progress
-// callback itself, on into the `try`/`catch` in
-// `fm_wasm_invoke_js_callback` above -- the same path an ordinarily
-// throwing callback takes. Error and message match the pre-js lifecycle
-// guard and the Node addon's `Workbook::Dispose`, so every path refuses alike.
+// lines that null out its pointer) and into the active callback's JS
+// exception boundary. The error matches the pre-js lifecycle guard.
 //
 // FORMULON-ALLOW: JavaScript source again, for the same reason as the
 // callback trampoline above -- it is the one place a JS-visible exception
 // can be raised from a binary built with -fno-exceptions.
 // clang-format off
-EM_JS(void, fm_wasm_throw_dispose_during_callback, (), {
-  var message = 'cannot dispose Workbook during an active method call (kGraphRecalcReentrant, 4005)';
+EM_JS(void, fm_wasm_throw_dispose_during_callback, (int32_t host_callback), {
+  var message = host_callback
+    ? 'cannot call a Workbook method from a host function callback (kGraphRecalcReentrant, 4005)'
+    : 'cannot dispose Workbook during an active method call (kGraphRecalcReentrant, 4005)';
   if (typeof Module.FormulonError !== 'function') throw new TypeError(message);
   throw new Module.FormulonError(4005, message, '');
 });
@@ -98,10 +97,11 @@ void record_progress_callback_threw() {
 }  // namespace
 
 JsWorkbook::~JsWorkbook() {
-  if (in_iterative_progress_callback_) {
+  const bool host_callback = host_function_callback_active();
+  if (in_iterative_progress_callback_ || host_callback) {
     // Never reached past this call: it throws into the JS caller of
-    // `delete()`, which is `progress_callback_` itself here.
-    fm_wasm_throw_dispose_during_callback();
+    // `delete()`, which is inside a workbook callback.
+    fm_wasm_throw_dispose_during_callback(host_callback ? 1 : 0);
   }
   if (handle_ != nullptr) {
     fm_workbook_destroy(handle_);
@@ -110,9 +110,9 @@ JsWorkbook::~JsWorkbook() {
 }
 
 void JsWorkbook::dispose() {
-  if (in_iterative_progress_callback_) {
-    // Throws into the JS caller, which is `progress_callback_` itself here.
-    fm_wasm_throw_dispose_during_callback();
+  const bool host_callback = host_function_callback_active();
+  if (in_iterative_progress_callback_ || host_callback) {
+    fm_wasm_throw_dispose_during_callback(host_callback ? 1 : 0);
   }
   if (handle_ != nullptr) {
     fm_workbook_destroy(handle_);
@@ -128,7 +128,8 @@ JsWorkbook::JsWorkbook(JsWorkbook&& other) noexcept
   other.handle_ = nullptr;
   other.progress_callback_ = emscripten::val::null();
   other.progress_callback_threw_ = false;
-  // The engine holds the address the callback was registered from.
+  // Progress uses the wrapper address. Host registrations use the C handle,
+  // which moves unchanged along with their registration records.
   rebind_progress_callback();
 }
 

@@ -35,7 +35,7 @@ FACADE_SCOPE_INC = REPO_ROOT / "src/node_addon/generated/facade_scope.inc"
 PARAM_NAMES_INC = REPO_ROOT / "src/c_api/generated/binding_param_names.inc"
 DEFAULT_NODE_SOURCE = REPO_ROOT / "src/node_addon/parts/workbook_class.cc"
 DEFAULT_WASM_SOURCE = REPO_ROOT / "src/wasm/parts/bindings_register.cpp"
-EXPECTED_NODE_REGISTRATIONS = 445
+EXPECTED_NODE_REGISTRATIONS = 450
 
 MASK_NAMES = (
     "u32",
@@ -358,6 +358,10 @@ def _render(metadata: dict[str, object]) -> str:
   // running, kept by the native trampoline. The callback runs inside the
   // recalc, so every method of such a workbook is refused, as on Node.
   const progressCallbackKey = Symbol.for('formulon.progressCallbackWorkbooks');
+  // An active host callback forbids workbook calls across module instances on this JS thread.
+  const hostCallbackKey = Symbol.for('formulon.hostFunctionCallbackActive');
+  const hostCallbackMessage = 'cannot call a Workbook method from a host function callback ' +
+                              '(kGraphRecalcReentrant, 4005)';
   const UINT32_MAX = 0xffffffff;
   const INT32_MIN = -0x80000000;
   const INT32_MAX = 0x7fffffff;
@@ -482,6 +486,9 @@ def _render(metadata: dict[str, object]) -> str:
 
   function makeCallableWrapper(call, original, spec, trackWorkbookCall) {{
     const wrapped = function (...args) {{
+      if (globalThis[hostCallbackKey] && (trackWorkbookCall || call[0].startsWith('Workbook.'))) {{
+        throw pendingError({{ kind: 3, code: 4005, context: '', message: hostCallbackMessage }});
+      }}
       validateArguments(call, args, spec);
       const receiverKey = trackWorkbookCall ? receiverStateKey(this) : null;
       const busy = module[progressCallbackKey];
@@ -610,6 +617,9 @@ def _render(metadata: dict[str, object]) -> str:
       }}
       const original = descriptor.value;
       const guarded = function (...args) {{
+        if (globalThis[hostCallbackKey]) {{
+          throw pendingError({{ kind: 3, code: 4005, context: '', message: hostCallbackMessage }});
+        }}
         const receiverKey = receiverStateKey(this);
         if (receiverKey !== null && activeWorkbookCalls.get(receiverKey) > 0) {{
           throw pendingError({{ kind: 3, code: 4005, context: '',
