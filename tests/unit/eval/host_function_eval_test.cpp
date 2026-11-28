@@ -1291,6 +1291,41 @@ TEST(HostFunctionEval, DataTableArrayResultMatchesAnArrayFormula) {
   EXPECT_EQ(CellText(host, kAnchorRow, kAnchorCol), CellText(plain, kAnchorRow, kAnchorCol));
 }
 
+HostCallOutcome SevenThenBlank(HostCall& call, void* /*data*/) {
+  const Value cells[2] = {Value::number(7.0), Value::blank()};
+  return call.set_result_array(1U, 2U, cells) ? HostCallOutcome::kOk : HostCallOutcome::kFailed;
+}
+
+// A blank array element behaves as EXPAND's computed empty padding: the spilled cell reads 0, ISBLANK on the
+// element inside a formula is TRUE and COUNTA counts it.
+TEST(HostFunctionEval, BlankArrayResultElementIsAComputedEmptyElement) {
+  const auto fill = [](Workbook& wb, const std::string& call) {
+    SetFormula(wb, 0U, 0U, "=" + call);
+    SetFormula(wb, 1U, 0U, "=B1");
+    SetFormula(wb, 1U, 1U, "=ISBLANK(B1)");
+    SetFormula(wb, 1U, 2U, "=COUNTA(" + call + ")");
+    SetFormula(wb, 1U, 3U, "=ISBLANK(INDEX(" + call + ",1,2))");
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  };
+  Workbook host = Workbook::create();
+  HostFunctionSpec spec;
+  spec.name = "HOSTTEST";
+  spec.callback = &SevenThenBlank;
+  Register(host, std::move(spec));
+  fill(host, "HOSTTEST()");
+  Workbook plain = Workbook::create();
+  fill(plain, "EXPAND({7},1,2,)");
+
+  EXPECT_EQ(CellText(host, 0U, 0U), "[7,0]");
+  EXPECT_EQ(CellText(host, 1U, 0U), "0");
+  EXPECT_EQ(CellText(host, 1U, 2U), "2");
+  EXPECT_EQ(CellText(host, 1U, 3U), "TRUE");
+  for (std::uint32_t col = 0; col < 4U; ++col) {
+    EXPECT_EQ(CellText(host, 1U, col), CellText(plain, 1U, col)) << col;
+  }
+  EXPECT_EQ(CellText(host, 0U, 0U), CellText(plain, 0U, 0U));
+}
+
 // ---------------------------------------------------------------------------
 // Failure log: the first failure per function per recalc, then one count line.
 // ---------------------------------------------------------------------------

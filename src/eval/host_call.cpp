@@ -227,7 +227,9 @@ Expected<void, Error> HostCall::set_result_array(std::uint32_t rows, std::uint32
   result_cells_.clear();
   result_cells_.reserve(count);
   for (std::size_t i = 0; i < count; ++i) {
-    result_cells_.push_back(store_element(values[i]));
+    // A blank element is a computed empty element: it spills as 0 and COUNTA counts it.
+    result_cells_.push_back(values[i].is_blank() ? Value::blank(BlankGridProjection::kValueArrayZero)
+                                                 : store_element(values[i]));
   }
   result_rows_ = rows;
   result_cols_ = cols;
