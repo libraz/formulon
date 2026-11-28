@@ -3,11 +3,13 @@
 
 #ifdef FORMULON_WASM_HOST_IMPORT
 
-namespace formulon {
-namespace c_api {
-namespace parts {}  // namespace parts
-}  // namespace c_api
-}  // namespace formulon
+#include <cstdint>
+
+#include "c_api/formulon_c.h"
+
+// Private export used by the Python WASM host to obtain callback table
+// indices. This is deliberately absent from the public C header.
+extern "C" FM_API std::int32_t formulon_host_trampoline(std::int32_t kind);
 
 #endif  // FORMULON_WASM_HOST_IMPORT
 

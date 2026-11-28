@@ -9604,7 +9604,7 @@ class Workbook(_NoCopy):
       ``update_iterative(max_iterations=...)``.
     """
 
-    __slots__ = ("_handle", "_sheets", "_tables", "_pivot_caches", "_ooxml")
+    __slots__ = ("_handle", "_sheets", "_tables", "_pivot_caches", "_ooxml", "_host_registry")
 
     def __init__(self) -> None:
         raise TypeError("use Workbook.create_default(), create_for_profile() or load()")
@@ -9618,6 +9618,7 @@ class Workbook(_NoCopy):
         # One handle per table runtime id and per cache id; an entry outlives its object.
         wb._tables = {}
         wb._pivot_caches = {}
+        wb._host_registry = None
         return wb
 
     # -- Factories ---------------------------------------------------------
@@ -9777,8 +9778,14 @@ class Workbook(_NoCopy):
     def close(self) -> None:
         """Release the underlying handle. Idempotent."""
         if self._handle:
-            LIB.fm_workbook_destroy(self._handle)
-            self._handle = 0
+            registry = self._host_registry
+            try:
+                LIB.fm_workbook_destroy(self._handle)
+                self._handle = 0
+                self._host_registry = None
+            finally:
+                if registry is not None:
+                    registry.release_pending()
 
     def __enter__(self) -> "Workbook":
         return self
@@ -9788,6 +9795,15 @@ class Workbook(_NoCopy):
 
     def __del__(self) -> None:  # pragma: no cover -- GC ordering best-effort
         try:
+            # The collector clears weak references before finalizers run, so the release imports need the map back.
+            if self._host_registry is not None:
+                self._host_registry.reattach()
+            # A collection inside a host callback cannot destroy now; the outer export drains it.
+            if self._handle and LIB._has_host_callback():
+                LIB._defer_workbook_destroy(self._handle, self._host_registry)
+                self._handle = 0
+                self._host_registry = None
+                return
             self.close()
         except Exception:  # noqa: BLE001 -- destructors must not raise
             pass
@@ -10768,6 +10784,8 @@ class Workbook(_NoCopy):
         """Switch the date system. Stored serials keep their numbers, so every date shifts by 1462 days."""
         h = self._require()
         _check(LIB.fm_workbook_set_date1904(h, int(_require_bool(date1904, "date1904"))))
+        if self._host_registry is not None:
+            self._host_registry.date1904 = date1904
 
     def get_cell_picture(self, picture_id: int) -> Optional[CellPicture]:
         """Return the picture ``picture_id`` names, or ``None`` when the workbook has none by that id.
@@ -11121,6 +11139,90 @@ class Workbook(_NoCopy):
         with _ArgScope() as scope:
             id_ptr = scope.cstr(id)
             _check(LIB.fm_workbook_remove_person(h, id_ptr))
+
+    def add_host_function(
+        self,
+        input: Union[HostFunctionInput, HostFunction],  # noqa: A002
+        callback: HostFunctionCallback,
+    ) -> str:
+        """Register a synchronous function for this workbook and return its registered spelling.
+
+        Pass the callback as the second argument. A read :class:`HostFunction` can be passed
+        as the input. Its minimum and maximum arity are computed again from the parameters.
+        The callback receives a :class:`HostCall` followed by the formula arguments. Omitted
+        declared parameters receive :data:`OMITTED`, blank arguments arrive as ``None``, and extra
+        repeating arguments are passed as written. A ``None`` result, whole or as an array element,
+        reads as ``0`` as a built-in formula's blank does. An exception raised by the callback makes
+        the call ``#VALUE!`` and is logged to the ``formulon`` logger. Workbook methods called from the
+        callback raise :class:`FormulonError` with ``StatusCode.GRAPH_RECALC_REENTRANT``; the callback
+        must also not wait for another thread to call the binding while it is running.
+
+        The name is a valid defined name (1 to 255 UTF-16 units) that opens with neither ``_`` nor
+        U+FF3F (so no ``_xl`` prefix either), holds none of ``?``, ``\\``, U+FF1F, U+FF3C and U+FEFF,
+        and that no locale reads as a cell reference. It collides as defined names do: case, width and
+        kana type fold, canonically equivalent (NFC / NFD) spellings are one name, and accents count.
+        The name is returned as registered. A visible defined name with the same spelling still takes
+        precedence in formulas.
+
+        Raises:
+          TypeError: when the input is not host function metadata, ``params`` is not a sequence, or the
+            callback is not callable.
+          AlreadyExistsError: when a host function of that name is registered or the evaluator already
+            gives the name a meaning.
+          InvalidArgumentError: when the name or parameter declaration is invalid, or the description
+            or a parameter description is empty.
+          ValueError: when ``repeating_count`` is 2**64 or greater.
+          FormulonError: with ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a host callback.
+        """
+        h = self._require()
+        if self._host_registry is None:
+            self._host_registry = _HostRegistry(date1904=self.get_date1904())
+        return self._host_registry.add(h, input, callback)
+
+    def remove_host_function(self, name: str) -> None:
+        """Remove the function registered as ``name``, matched as defined names are.
+
+        Raises:
+          NotFoundError: when no function is registered under that name.
+        """
+        h = self._require()
+        name = _host_text(name, "name")
+        registry = self._host_registry
+        try:
+            with _ArgScope() as scope:
+                _check(LIB.fm_workbook_remove_host_function(h, scope.cstr(name)))
+        finally:
+            if registry is not None:
+                registry.release_pending()
+
+    def clear_host_functions(self) -> None:
+        """Remove all host functions registered on this workbook."""
+        h = self._require()
+        registry = self._host_registry
+        try:
+            _check(LIB.fm_workbook_clear_host_functions(h))
+        finally:
+            if registry is not None:
+                registry.release_pending()
+
+    def get_host_function(self, name: str) -> Optional[HostFunction]:
+        """Return metadata for ``name``, matched as defined names are, or ``None`` when absent."""
+        self._require()
+        name = _host_text(name, "name")
+        return self._lookup(LIB.fm_workbook_get_host_function, (name,), S.HOST_FUNCTION_INFO, _host_function_from)
+
+    def list_host_functions(self) -> List[HostFunction]:
+        """Return the workbook's host functions in registration order."""
+        h = self._require()
+        n = _read_count(LIB.fm_workbook_get_host_function_count, h)
+        with _ArgScope() as scope:
+            ptr = scope.struct(S.HOST_FUNCTION_INFO)
+            out: List[HostFunction] = []
+            for index in range(n):
+                S.zero_struct(LIB, S.HOST_FUNCTION_INFO, ptr)
+                _check(LIB.fm_workbook_get_host_function_at(h, _uint(index, "idx", role="position"), ptr))
+                out.append(_host_function_from(S.HOST_FUNCTION_INFO.unpack(LIB, ptr)))
+            return out
 
     def format_value(self, value: "CellValueInput", number_format: str) -> DisplayText:
         """Render ``value`` under the number format ``number_format`` (empty means General).
@@ -11825,6 +11927,7 @@ def _lock_workbook_method(method):
             try:
                 while True:
                     with LIB.call_lock:
+                        LIB._require_no_host_callback()
                         try:
                             item = next(iterator)
                         except StopIteration:
@@ -11856,6 +11959,7 @@ def _lock_workbook_method(method):
     @wraps(method)
     def locked(*args, **kwargs):
         with LIB.call_lock:
+            LIB._require_no_host_callback()
             return method(*args, **kwargs)
 
     return locked
@@ -12597,3 +12701,13 @@ from ._pivot import Pivot  # noqa: E402
 from ._pivot_cache import PivotCache  # noqa: E402
 from ._sheet import CellValueInput, Sheet  # noqa: E402
 from ._table import Table  # noqa: E402
+
+# isort: split
+from ._host_functions import (  # noqa: E402
+    HostFunction,
+    HostFunctionCallback,
+    HostFunctionInput,
+    _host_function_from,
+    _host_text,
+    _HostRegistry,
+)

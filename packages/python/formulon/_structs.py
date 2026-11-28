@@ -112,6 +112,10 @@ RECORD_NAMES = frozenset(
         "fm_function_metadata_info_t",
         "fm_header_footer_patch_t",
         "fm_header_footer_t",
+        "fm_host_area_info_t",
+        "fm_host_caller_info_t",
+        "fm_host_function_info_t",
+        "fm_host_function_spec_t",
         "fm_hyperlink_t",
         "fm_image_info_t",
         "fm_iterative_settings_info_t",
@@ -727,6 +731,56 @@ PHONETIC_PROPERTIES = Struct(
 CELL_ADDRESS = Struct("fm_cell_address_t", [("row", U32), ("col", U32)])
 XF_CELL = Struct("fm_xf_cell_t", [("row", U32), ("col", U32), ("xf_index", U32)])
 XF_REMAP = Struct("fm_xf_remap_t", [("from_xf", U32), ("to_xf", U32)])
+
+# Host-function parameter descriptors are frozen array elements (no
+# ``struct_size``); the four host-function records below follow the C ABI's
+# ``struct_size`` convention. Pointers to ``params`` refer to arrays of this
+# exact 16-byte layout.
+HOST_PARAM = Struct(
+    "fm_host_param_t",
+    [("name", PTR), ("description", PTR), ("kind", I32), ("optional", I32)],
+)
+
+HOST_FUNCTION_SPEC = Struct(
+    "fm_host_function_spec_t",
+    [
+        ("name", PTR),
+        ("description", PTR),
+        ("params", PTR),
+        ("params_count", U32),
+        ("repeating_count", U32),
+        ("recalc_always", I32),
+        ("thread_safe", I32),
+        ("callback", PTR),
+        ("user_data", PTR),
+        ("free_user_data", PTR),
+    ],
+)
+
+HOST_FUNCTION_INFO = Struct(
+    "fm_host_function_info_t",
+    [
+        ("name", PTR),
+        ("description", PTR),
+        ("params", PTR),
+        ("params_count", U32),
+        ("repeating_count", U32),
+        ("min_arity", U32),
+        ("max_arity", U32),
+        ("recalc_always", I32),
+        ("thread_safe", I32),
+    ],
+)
+
+HOST_AREA_INFO = Struct(
+    "fm_host_area_info_t",
+    [("range", nested(SHEET_RECT)), ("sheet_name", PTR), ("rows", U32), ("columns", U32)],
+)
+
+HOST_CALLER_INFO = Struct(
+    "fm_host_caller_info_t",
+    [("sheet_index", U32), ("cell", nested(CELL_ADDRESS))],
+)
 
 CF_RANGE_EVALUATION_SPEC = Struct(
     "fm_cf_range_evaluation_spec_t",

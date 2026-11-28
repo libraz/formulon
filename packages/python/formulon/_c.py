@@ -589,6 +589,19 @@ class _NoCopy:
 # validate the binding without importing this module (or wasmtime).
 _STATUS_RETURNING_EXPORT_NAMES = (
     "fm_get_last_parse_error",
+    "fm_host_call_get_arg_count",
+    "fm_host_call_get_arg_dimensions",
+    "fm_host_call_get_arg_kind",
+    "fm_host_call_get_arg_value_at",
+    "fm_host_call_get_arg_value_count",
+    "fm_host_call_get_arg_area_at",
+    "fm_host_call_get_arg_area_count",
+    "fm_host_call_get_arg_area_value_at",
+    "fm_host_call_get_arg_area_value_count",
+    "fm_host_call_get_caller",
+    "fm_host_call_set_error_message",
+    "fm_host_call_set_result_array",
+    "fm_host_call_set_result_value",
     "fm_sheet_get_tab_color",
     "fm_sheet_set_tab_color",
     "fm_sheet_reset_cell_xf_index",
@@ -1128,12 +1141,44 @@ _STATUS_RETURNING_EXPORT_NAMES = (
     "fm_sheet_update_drawing",
     "fm_sheet_update_validation",
     "fm_workbook_get_pivot_cache_record_value",
+    "fm_workbook_add_host_function",
+    "fm_workbook_clear_host_functions",
+    "fm_workbook_get_host_function",
+    "fm_workbook_get_host_function_at",
+    "fm_workbook_get_host_function_count",
+    "fm_workbook_remove_host_function",
     "fm_workbook_set_border",
     "fm_workbook_set_cell_xf",
     "fm_workbook_set_dxf",
     "fm_workbook_set_fill",
 )
 _STATUS_RETURNING_EXPORTS = frozenset(_STATUS_RETURNING_EXPORT_NAMES)
+
+_HOST_CALLBACK_ALLOWED_EXPORTS = frozenset(
+    {
+        "fm_host_call_get_arg_count",
+        "fm_host_call_get_arg_dimensions",
+        "fm_host_call_get_arg_kind",
+        "fm_host_call_get_arg_value_at",
+        "fm_host_call_get_arg_value_count",
+        "fm_host_call_get_arg_area_at",
+        "fm_host_call_get_arg_area_count",
+        "fm_host_call_get_arg_area_value_at",
+        "fm_host_call_get_arg_area_value_count",
+        "fm_host_call_get_caller",
+        "fm_host_call_set_error_message",
+        "fm_host_call_set_result_array",
+        "fm_host_call_set_result_value",
+        "malloc",
+        "free",
+        "fm_get_last_error_message",
+        "fm_get_last_error_context",
+        "fm_get_last_parse_error",
+        # Result conversion for Python datetime/date values is stateless and
+        # does not expose a workbook or worksheet handle.
+        "fm_convert_civil_to_serial",
+    }
+)
 
 
 # ---------------------------------------------------------------------------
@@ -1247,6 +1292,11 @@ class _WasmInstance:
         self._init_lock = threading.Lock()
         self._call_lock = threading.RLock()
         self._last_diagnostic = threading.local()
+        self._host_callers = threading.local()
+        self._wasm_call_depth = threading.local()
+        self._host_interrupt = threading.local()
+        self._deferred_destroys: list = []
+        self._host_dispatch = None
         self._poison_message: Optional[str] = None
 
     def _ensure(self) -> None:
@@ -1294,6 +1344,26 @@ class _WasmInstance:
                     _host_utc_offset,
                 ),
             )
+            # Host-function callbacks and user-data releases reach Python through this import.
+            linker.define(
+                store,
+                "env",
+                "formulon_host_invoke",
+                wasmtime.Func(
+                    store,
+                    wasmtime.FuncType(
+                        [
+                            wasmtime.ValType.i32(),
+                            wasmtime.ValType.i32(),
+                            wasmtime.ValType.i64(),
+                            wasmtime.ValType.i32(),
+                        ],
+                        [wasmtime.ValType.i32()],
+                    ),
+                    self._invoke_host_import,
+                    access_caller=True,
+                ),
+            )
 
             instance = linker.instantiate(store, module)
             exports = dict(instance.exports(store).items())
@@ -1309,6 +1379,134 @@ class _WasmInstance:
             self._memory = exports["memory"]
             self._exports = exports
 
+    def _caller_slot(self) -> threading.local:
+        """The active wasmtime ``Caller`` stack, lazy for object.__new__ test seams."""
+        slot = self.__dict__.get("_host_callers")
+        if slot is None:
+            slot = threading.local()
+            self._host_callers = slot
+        if not hasattr(slot, "stack"):
+            slot.stack = []
+        return slot
+
+    def _active_caller(self):
+        stack = getattr(self._caller_slot(), "stack", ())
+        return stack[-1] if stack else None
+
+    def _wasm_depth_slot(self) -> threading.local:
+        """Nested wasm export depth, also lazy for lightweight fake instances."""
+        slot = self.__dict__.get("_wasm_call_depth")
+        if slot is None:
+            slot = threading.local()
+            self._wasm_call_depth = slot
+        return slot
+
+    def _host_interrupt_slot(self) -> threading.local:
+        slot = self.__dict__.get("_host_interrupt")
+        if slot is None:
+            slot = threading.local()
+            self._host_interrupt = slot
+        return slot
+
+    def _active_store(self):
+        """Use the live Caller context during an import and the Store otherwise."""
+        caller = self._active_caller()
+        if caller is not None:
+            return caller
+        return self._store
+
+    def _active_memory(self):
+        """Refresh the exported memory handle for the current Caller operation."""
+        caller = self._active_caller()
+        if caller is not None:
+            memory = caller.get("memory")
+            if memory is not None:
+                return memory
+        return self._memory
+
+    def _has_host_callback(self) -> bool:
+        return bool(getattr(self._caller_slot(), "stack", ()))
+
+    def _require_no_host_callback(self) -> None:
+        """Refuse workbook and worksheet methods during a synchronous callback."""
+        if self._has_host_callback():
+            raise FormulonError(
+                StatusCode.GRAPH_RECALC_REENTRANT,
+                "workbook methods cannot be called from a host callback",
+            )
+
+    def _remember_host_interrupt(self, exc: BaseException) -> None:
+        """Save the first callback interrupt until the outer wasm export has returned."""
+        slot = self._host_interrupt_slot()
+        # First wins: a second interrupt during the same outermost export is dropped.
+        if getattr(slot, "value", None) is None:
+            slot.value = exc
+
+    def _pending_host_interrupt(self) -> Optional[BaseException]:
+        """The interrupt saved by an earlier callback of the running export, if any."""
+        return getattr(self._host_interrupt_slot(), "value", None)
+
+    def _defer_workbook_destroy(self, handle: int, registry: object) -> None:
+        """Queue a workbook finalized during a callback for destroy after the outer export."""
+        self.__dict__.setdefault("_deferred_destroys", []).append((handle, registry))
+
+    def _drain_deferred_destroys(self) -> None:
+        """Destroy queued workbooks once no export or callback is running on this thread."""
+        if not self.__dict__.get("_deferred_destroys"):
+            return
+        if self._has_host_callback() or getattr(self._wasm_depth_slot(), "value", 0):
+            return
+        pending, self._deferred_destroys = self._deferred_destroys, []
+        destroy = self._exports["fm_workbook_destroy"]
+        for handle, registry in pending:
+            try:
+                self._call_or_poison(destroy, "fm_workbook_destroy", handle)
+            except Exception:  # noqa: BLE001 -- a finalizer's deferred destroy must not raise.
+                pass
+            finally:
+                if registry is not None:
+                    registry.release_pending()
+
+    def _raise_host_interrupt_if_ready(self) -> None:
+        """Re-raise a callback interrupt only after the outermost C export returned."""
+        slot = self._host_interrupt_slot()
+        interrupt = getattr(slot, "value", None)
+        if interrupt is None or self._has_host_callback() or getattr(self._wasm_depth_slot(), "value", 0):
+            return
+        slot.value = None
+        raise interrupt
+
+    def _invoke_host_import(self, caller, kind: int, record_id: int, token: int, call: int) -> int:
+        """Dispatch one C callback/release import while its Caller stays live."""
+        stack = None
+        prior_depth = None
+        try:
+            stack = self._caller_slot().stack
+            prior_depth = len(stack)
+            stack.append(caller)
+            dispatch = self.__dict__.get("_host_dispatch")
+            if dispatch is None:
+                from ._host_functions import _dispatch_host_import as dispatch
+
+                self._host_dispatch = dispatch
+
+            # Wasmtime exposes wasm i32 values as signed Python ints. C call
+            # handles are uint32 linear-memory addresses, so restore that bit.
+            return int(dispatch(kind, record_id, token, call & 0xFFFFFFFF))
+        except BaseException as exc:  # noqa: BLE001 -- Python exceptions cannot cross a Wasmtime import.
+            if isinstance(exc, (KeyboardInterrupt, SystemExit)):
+                try:
+                    self._remember_host_interrupt(exc)
+                except BaseException:  # noqa: BLE001 -- containment still takes priority if saving fails.
+                    pass
+            return int(StatusCode.BINDING_CALLBACK_EXCEPTION)
+        finally:
+            if stack is not None and prior_depth is not None:
+                try:
+                    del stack[prior_depth:]
+                except BaseException:  # noqa: BLE001 -- cleanup must not leak through the import boundary.
+                    pass
+
     # ----- raw export accessor --------------------------------------------
     def _call_or_poison(self, fn, name: str, *args):
         """Invoke a raw WASM export, converting a poisoned instance or a
@@ -1319,10 +1517,15 @@ class _WasmInstance:
         directly rather than through a named export lookup. The caller
         must already hold ``_call_lock``.
         """
+        if name not in _HOST_CALLBACK_ALLOWED_EXPORTS:
+            self._require_no_host_callback()
         if self._poison_message is not None:
             raise FormulonError(StatusCode.INTERNAL_ERROR, self._poison_message)
+        depth_slot = self._wasm_depth_slot()
+        depth = getattr(depth_slot, "value", 0)
+        depth_slot.value = depth + 1
         try:
-            return fn(self._store, *args)
+            return fn(self._active_store(), *args)
         except wasmtime.Trap as trap:
             # The call aborted partway through; the module's shared state
             # (allocator, diagnostic buffers) is no longer trustworthy.
@@ -1330,7 +1533,17 @@ class _WasmInstance:
             # other Workbook, fails the same way instead of running
             # against it.
             self._poison_message = str(trap)
-            raise FormulonError(StatusCode.INTERNAL_ERROR, self._poison_message) from trap
+            error = FormulonError(StatusCode.INTERNAL_ERROR, self._poison_message)
+            error.__cause__ = trap
+            # The outermost export re-raises a pending interrupt rather than losing it to the trap.
+            interrupt_slot = self._host_interrupt_slot()
+            interrupt = getattr(interrupt_slot, "value", None)
+            if interrupt is not None and depth == 0 and not self._has_host_callback():
+                interrupt_slot.value = None
+                raise interrupt from error
+            raise error
+        finally:
+            depth_slot.value = depth
 
     def __getattr__(self, name: str):
         self._ensure()
@@ -1365,6 +1578,10 @@ class _WasmInstance:
                         self._last_diagnostic.value = None
                         parse_slot.value = None
                     result = self._call_or_poison(fn, name, *args)
+                    if captures_diagnostics:
+                        # Nested host calls may have captured their own diagnostics.
+                        self._last_diagnostic.value = None
+                        parse_slot.value = None
                     # Only status-returning exports are allowed to populate
                     # the snapshot. Counts, indices, and pointers are all
                     # i32 in WASM and must never be mistaken for a failure
@@ -1375,11 +1592,13 @@ class _WasmInstance:
                         if message_fn is not None and context_fn is not None:
                             self._last_diagnostic.value = (
                                 result,
-                                self._read_cstr_unlocked(message_fn(self._store)),
-                                self._read_cstr_unlocked(context_fn(self._store)),
+                                self._read_cstr_unlocked(self._call_or_poison(message_fn, "fm_get_last_error_message")),
+                                self._read_cstr_unlocked(self._call_or_poison(context_fn, "fm_get_last_error_context")),
                             )
                         if captures_parse_error and _SYNTAX_STATUS_FIRST <= result <= _SYNTAX_STATUS_LAST:
                             parse_slot.value = (result, self._read_parse_error_unlocked())
+                    self._drain_deferred_destroys()
+                    self._raise_host_interrupt_if_ready()
                     return result
 
             # Tracebacks and reprs name the C ABI entry point, not this
@@ -1391,16 +1610,18 @@ class _WasmInstance:
 
     # ----- memory primitives ----------------------------------------------
     @property
-    def store(self) -> wasmtime.Store:
+    def store(self) -> Union[wasmtime.Store, wasmtime.Caller]:
         self._ensure()
-        assert self._store is not None
-        return self._store
+        store = self._active_store()
+        assert store is not None
+        return store
 
     @property
     def memory(self) -> wasmtime.Memory:
         self._ensure()
-        assert self._memory is not None
-        return self._memory
+        memory = self._active_memory()
+        assert memory is not None
+        return memory
 
     @property
     def call_lock(self) -> threading.RLock:
@@ -1415,9 +1636,11 @@ class _WasmInstance:
         race with this read.
         """
         self._ensure()
-        assert self._memory is not None
         with self._call_lock:
-            return bytes(self._memory.read(self._store, ptr, ptr + length))
+            memory = self._active_memory()
+            store = self._active_store()
+            assert memory is not None
+            return bytes(memory.read(store, ptr, ptr + length))
 
     def write_bytes(self, ptr: int, data: Union[bytes, bytearray]) -> None:
         """Write ``data`` into WASM memory starting at ``ptr``.
@@ -1425,9 +1648,11 @@ class _WasmInstance:
         Takes ``_call_lock`` for the same reason as :meth:`read_bytes`.
         """
         self._ensure()
-        assert self._memory is not None
         with self._call_lock:
-            self._memory.write(self._store, data, ptr)
+            memory = self._active_memory()
+            store = self._active_store()
+            assert memory is not None
+            memory.write(store, data, ptr)
 
     def read_u32(self, ptr: int) -> int:
         return struct.unpack("<I", self.read_bytes(ptr, 4))[0]
@@ -1460,13 +1685,15 @@ class _WasmInstance:
         """Decode a C string while the caller already owns ``_call_lock``."""
         if ptr == 0:
             return ""
-        assert self._memory is not None
         chunks: list[bytes] = []
         offset = ptr
-        mem_len = self._memory.data_len(self._store)
+        memory = self._active_memory()
+        store = self._active_store()
+        assert memory is not None
+        mem_len = memory.data_len(store)
         while offset < mem_len:
             end = min(offset + 256, mem_len)
-            buf = bytes(self._memory.read(self._store, offset, end))
+            buf = bytes(memory.read(store, offset, end))
             nul = buf.find(b"\x00")
             if nul >= 0:
                 chunks.append(buf[:nul])
@@ -1501,12 +1728,17 @@ class _WasmInstance:
         if ptr == 0:
             return None
         try:
-            assert self._memory is not None
             # One block: the `out_present` slot, then the record.
-            self._memory.write(self._store, bytes(4) + bytes(PARSE_ERROR.blank()), ptr)
+            memory = self._active_memory()
+            store = self._active_store()
+            assert memory is not None
+            memory.write(store, bytes(4) + bytes(PARSE_ERROR.blank()), ptr)
             if self._call_or_poison(getter, "fm_get_last_parse_error", ptr, ptr + 4) != 0:
                 return None
-            raw = bytes(self._memory.read(self._store, ptr, ptr + 4 + PARSE_ERROR.size))
+            memory = self._active_memory()
+            store = self._active_store()
+            assert memory is not None
+            raw = bytes(memory.read(store, ptr, ptr + 4 + PARSE_ERROR.size))
         finally:
             self._call_or_poison(self._exports["free"], "free", ptr)
         if struct.unpack_from("<i", raw, 0)[0] == 0:

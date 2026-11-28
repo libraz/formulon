@@ -39,6 +39,28 @@ fm_workbook_rename_sheet
 fm_workbook_set_defined_name
 fm_workbook_resolve_defined_name_key
 
+# -- Host functions --------------------------------------------------------------
+fm_workbook_add_host_function
+fm_workbook_remove_host_function
+fm_workbook_clear_host_functions
+fm_workbook_get_host_function_count
+fm_workbook_get_host_function_at
+fm_workbook_get_host_function
+fm_host_call_get_arg_count
+fm_host_call_get_arg_kind
+fm_host_call_get_arg_dimensions
+fm_host_call_get_arg_value_count
+fm_host_call_get_arg_value_at
+fm_host_call_get_arg_area_count
+fm_host_call_get_arg_area_at
+fm_host_call_get_arg_area_value_count
+fm_host_call_get_arg_area_value_at
+fm_host_call_get_caller
+fm_host_call_set_result_value
+fm_host_call_set_result_array
+fm_host_call_set_error_message
+formulon_host_trampoline
+
 # -- Row / column structural edits -----------------------------------------------
 fm_sheet_insert_rows
 fm_sheet_delete_rows
