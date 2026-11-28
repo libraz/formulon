@@ -44,14 +44,6 @@ std::size_t text_bytes(const Value* values, std::size_t count) {
   return bytes;
 }
 
-// Refuses a result shape the grid cannot hold.
-Expected<void, Error> check_result_grid(std::uint32_t rows, std::uint32_t cols) {
-  if (rows > a1::kMaxRows || cols > a1::kMaxCols) {
-    return invalid_result("result array is larger than the grid");
-  }
-  return Expected<void, Error>::Ok();
-}
-
 // The arguments of one call being shaped, and what the calls reported.
 struct Invocation {
   const HostFunctionSpec& spec;
@@ -190,9 +182,24 @@ Value HostCall::store_element(const Value& value) {
   }
 }
 
-Expected<void, Error> HostCall::set_result_value(const Value& value) {
+Expected<void, Error> HostCall::check_result_shape(std::uint32_t rows, std::uint32_t cols) const {
   if (has_result_) {
     return make_error(FormulonErrorCode::kPreconditionFailed, "call already has a result", "context=host_call_result");
+  }
+  if (rows > a1::kMaxRows || cols > a1::kMaxCols) {
+    return make_error(FormulonErrorCode::kInvalidArgument, "rows or columns exceed the grid",
+                      "rows=" + std::to_string(rows) + " columns=" + std::to_string(cols));
+  }
+  if (static_cast<std::uint64_t>(rows) * cols > kMaxHostResultElements) {
+    return make_error(FormulonErrorCode::kSecurityResourceLimit, "result array has more than 2^24 elements",
+                      "context=host_call_result");
+  }
+  return Expected<void, Error>::Ok();
+}
+
+Expected<void, Error> HostCall::set_result_value(const Value& value) {
+  if (auto shape = check_result_shape(1U, 1U); !shape) {
+    return shape.error();
   }
   if (auto checked = check_element(value); !checked) {
     return checked.error();
@@ -207,15 +214,8 @@ Expected<void, Error> HostCall::set_result_value(const Value& value) {
 }
 
 Expected<void, Error> HostCall::set_result_array(std::uint32_t rows, std::uint32_t cols, const Value* values) {
-  if (has_result_) {
-    return make_error(FormulonErrorCode::kPreconditionFailed, "call already has a result", "context=host_call_result");
-  }
-  if (auto grid = check_result_grid(rows, cols); !grid) {
-    return grid.error();
-  }
-  if (static_cast<std::uint64_t>(rows) * cols > kMaxHostResultElements) {
-    return make_error(FormulonErrorCode::kSecurityResourceLimit, "result array has more than 2^24 elements",
-                      "context=host_call_result");
+  if (auto shape = check_result_shape(rows, cols); !shape) {
+    return shape.error();
   }
   const std::size_t count = static_cast<std::size_t>(rows) * cols;
   for (std::size_t i = 0; i < count; ++i) {

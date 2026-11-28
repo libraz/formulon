@@ -115,8 +115,14 @@ class HostCall {
   /// The calling formula cell, absent outside a cell formula.
   const std::optional<HostCaller>& caller() const noexcept { return caller_; }
 
-  /// Sets a scalar result. Fails with
-  ///   * `kPreconditionFailed` when a result is already set,
+  /// Refuses a `rows` x `cols` result before its values are built: with
+  /// `kPreconditionFailed` when a result is already set, then
+  /// `kInvalidArgument` for more than `a1::kMaxRows` rows or `a1::kMaxCols`
+  /// columns, then `kSecurityResourceLimit` for more than
+  /// `kMaxHostResultElements` elements. Both setters run it first.
+  Expected<void, Error> check_result_shape(std::uint32_t rows, std::uint32_t cols) const;
+
+  /// Sets a scalar result. Fails as `check_result_shape(1, 1)`, then with
   ///   * `kInvalidArgument` for a NaN or infinite number, text over
   ///     `kExcelTextCapUnits` UTF-16 units, an unknown error code, a picture
   ///     id the workbook does not hold, or an array, reference or LAMBDA.
@@ -124,10 +130,8 @@ class HostCall {
   Expected<void, Error> set_result_value(const Value& value);
 
   /// Sets a `rows` x `cols` result from `values`, row-major (non-null unless
-  /// the shape is empty). Fails with `kInvalidArgument` for more than
-  /// `a1::kMaxRows` rows or `a1::kMaxCols` columns, then with
-  /// `kSecurityResourceLimit` for more than `kMaxHostResultElements`
-  /// elements, then as `set_result_value` for any element. An empty shape is
+  /// the shape is empty). Fails as `check_result_shape`, then as
+  /// `set_result_value` for any element. An empty shape is
   /// accepted; the call's value is then `#CALC!`.
   Expected<void, Error> set_result_array(std::uint32_t rows, std::uint32_t cols, const Value* values);
 
