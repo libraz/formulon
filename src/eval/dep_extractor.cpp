@@ -18,9 +18,13 @@
 #include "eval/declared_rect.h"
 #include "eval/defined_name_resolve.h"
 #include "eval/dep_graph.h"
+#include "eval/function_registry.h"
+#include "eval/host_functions.h"
 #include "eval/range_resolvers.h"
+#include "eval/special_forms_catalog.h"
 #include "eval/structured_ref.h"
 #include "eval/tree_walker/dispatch.h"
+#include "eval/tree_walker_lazy_table.h"
 #include "eval/volatile_tracker.h"
 #include "parser/ast.h"
 #include "parser/reference.h"
@@ -88,6 +92,11 @@ struct WalkState {
   /// Set just before walking a call that sits in a position-only slot, and
   /// consumed by that call: the reference it returns is only positioned too.
   bool position_only_call = false;
+  /// Host-call facts, folded into `out` once the walk ends. Kept here so a
+  /// lambda value's body, scanned into a scratch `out`, still contributes them.
+  bool calls_external_name = false;
+  bool host_thread_affine = false;
+  bool host_recalc_always = false;
 };
 
 const WalkState::LexicalBinding* lookup_lexical(std::string_view name, const WalkState& state) {
@@ -290,6 +299,19 @@ void walk_invoked_lambda_body(const parser::AstNode& lambda, WalkState& state, c
   }
   state.lambda_stack.pop_back();
   walk_deferred_args(args, param_count, state);
+}
+
+// Walks a lambda value's body as an invoked one into a scratch result, so
+// only the facts kept on `state` itself survive.
+void scan_lambda_value(const parser::AstNode& lambda, WalkState& state) {
+  ExtractedDeps scratch;
+  std::unordered_set<CellNodeId, CellNodeIdHash> scratch_seen;
+  ExtractedDeps* const out = state.out;
+  state.out = &scratch;
+  state.seen.swap(scratch_seen);
+  walk_invoked_lambda_body(lambda, state, nullptr);
+  state.seen.swap(scratch_seen);
+  state.out = out;
 }
 
 /// State `enter_defined_name_body` replaces and `leave_defined_name_body`
@@ -866,6 +888,16 @@ void walk_name_ref(const parser::AstNode& node, WalkState& state) {
   expand_defined_name(*def, state, /*invoked=*/false);
 }
 
+// A call name the evaluator resolves to nothing of its own: no lazy entry,
+// special form or built-in of any profile. Only a host function can answer it.
+bool names_external_function(std::string_view call_name) {
+  const std::string_view name = strip_storage_prefix(call_name);
+  std::uint32_t min_arity = 0;
+  std::uint32_t max_arity = 0;
+  return default_registry().lookup(name) == nullptr && find_lazy_entry(name) == nullptr &&
+         !find_special_form_arity(name, &min_arity, &max_arity);
+}
+
 void walk_call(const parser::AstNode& node, WalkState& state) {
   const bool in_position_only = state.position_only_call;
   state.position_only_call = false;
@@ -928,6 +960,14 @@ void walk_call(const parser::AstNode& node, WalkState& state) {
     state.out->is_volatile = true;
     if (reads_cells_at_run_time(node)) {
       state.out->has_dynamic_reference = true;
+    }
+  }
+  if (builtin && names_external_function(node.as_call_name())) {
+    state.calls_external_name = true;
+    if (const HostFunctionEntry* host = state.workbook->find_host_function(strip_storage_prefix(node.as_call_name()));
+        host != nullptr) {
+      state.host_recalc_always = state.host_recalc_always || host->spec.recalc_always;
+      state.host_thread_affine = state.host_thread_affine || !host->spec.thread_safe;
     }
   }
   if (lexical != nullptr) {
@@ -1099,10 +1139,10 @@ void walk(const parser::AstNode& node, WalkState& state) {
     }
 
     case parser::NodeKind::Lambda:
-      // LAMBDA bodies are evaluated at bind time with a parameter env; the
-      // body's references to lambda parameters cannot be statically
-      // distinguished from workbook refs without simulating the binding.
-      // Skip the body so we do not over-approximate.
+      // A lambda value's body runs wherever the value is called, which the
+      // walk cannot follow, so it contributes no dependencies: only the
+      // host-call facts, which must hold however the call is reached.
+      scan_lambda_value(node, state);
       return;
 
     case parser::NodeKind::LetBinding:
@@ -1126,6 +1166,9 @@ ExtractedDeps extract_deps(const parser::AstNode& node, CellNodeId formula_cell,
   WalkState state{&deps, {}, formula_cell.sheet_id, formula_cell.row, formula_cell.sheet_id, &workbook, &name_arena, {},
                   {},    {}};
   walk(node, state);
+  deps.calls_external_name = state.calls_external_name;
+  deps.host_thread_affine = state.host_thread_affine;
+  deps.is_volatile = deps.is_volatile || state.host_recalc_always;
   return deps;
 }
 

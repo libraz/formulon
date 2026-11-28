@@ -36,10 +36,13 @@
 #define FORMULON_EVAL_RECALC_ENGINE_H_
 
 #include <algorithm>
+#include <cassert>
 #include <cstdint>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -50,6 +53,7 @@
 #include "eval/dynamic_read_log.h"
 #include "eval/iterative_solver.h"
 #include "eval/range_dep_index.h"
+#include "eval/recalc_reentry.h"
 #include "eval/spill_committer.h"
 #include "eval/spill_potential.h"
 #include "eval/spill_producer_index.h"
@@ -221,6 +225,10 @@ class RecalcEngine {
     /// workbook topology edits skip scans on genuinely formula-free sheets
     /// without mistaking an empty graph for an empty formula registry.
     bool has_ever_registered_formula() const noexcept;
+    /// The formula cells that call a name the evaluator does not resolve
+    /// itself (`ExtractedDeps::calls_external_name`), in row-major order per
+    /// sheet. Host function registration re-registers and dirties them.
+    std::vector<CellNodeId> external_name_callers() const;
 
    private:
     friend class RecalcEngine;
@@ -391,6 +399,58 @@ class RecalcEngine {
   /// open even in a fully calculated workbook. Reads state only.
   std::unordered_set<CellNodeId, CellNodeIdHash> volatile_closure() const;
 
+  /// Logs host function callback failures. A recalc reports the first
+  /// failure of each function as it happens (cell, function, diagnostic) and
+  /// one count of that function's further failures when it ends; a failure
+  /// noted outside a recalc is not logged. `note` may be called from worker
+  /// threads.
+  class HostFailureLog {
+   public:
+    /// Opens a report; a nested open joins the outermost one.
+    void begin();
+    /// Records `failures` (> 0) failed invocations of `function` while
+    /// evaluating `sheet`!`cell`; `message` is the first one's diagnostic.
+    /// Ignored while no report is open.
+    void note(std::string_view function, std::string_view sheet, std::string_view cell, std::uint32_t failures,
+              std::string_view message);
+    /// Closes a report; the outermost close logs each function's count of
+    /// further failures.
+    void end();
+
+    /// Opens a report for its lifetime: around a recalc, one data-table
+    /// settle, one ad-hoc or CF evaluation, or one validation check.
+    class Scope {
+     public:
+      explicit Scope(HostFailureLog& log) : log_(&log) { log_->begin(); }
+      /// The report of `workbook`'s engine; nothing when `workbook` is null.
+      explicit Scope(const Workbook* workbook);
+      ~Scope() {
+        if (log_ != nullptr) {
+          log_->end();
+        }
+      }
+      Scope(const Scope&) = delete;
+      Scope& operator=(const Scope&) = delete;
+      Scope(Scope&&) = delete;
+      Scope& operator=(Scope&&) = delete;
+
+     private:
+      HostFailureLog* log_;
+    };
+
+   private:
+    struct Entry {
+      std::string function;
+      std::uint64_t further = 0;
+    };
+    std::mutex lock_;
+    std::uint32_t depth_ = 0;
+    std::vector<Entry> entries_;
+  };
+
+  /// The host function failure log of the evaluation in progress.
+  HostFailureLog& host_failure_log() const noexcept { return host_failures_; }
+
   /// Installs a progress callback for the iterative solver.
   ///
   /// The callback is invoked once per Gauss-Seidel sweep with the
@@ -442,7 +502,11 @@ class RecalcEngine {
   // mutators call them when they need a single critical section across
   // multiple engine operations plus a `Sheet` write.
   LockedMutator locked_mutator() noexcept { return LockedMutator(*this); }
-  std::mutex& mutex_for_compound_mutation() noexcept { return mutex_; }
+  std::mutex& mutex_for_compound_mutation() noexcept {
+    // A host function callback must not reach a mutating engine entry.
+    assert(!detail::g_in_host_callback);
+    return mutex_;
+  }
 
   // Internal helpers that assume `mutex_` is already held. Public
   // counterparts above lock and delegate; the scheduler reaches them
@@ -691,6 +755,13 @@ class RecalcEngine {
   std::unordered_set<CellNodeId, CellNodeIdHash> three_d_span_owners_;
   SpillProducerIndex potential_spill_producers_;
   VolatileTracker volatiles_;
+  // Formula cells with `ExtractedDeps::calls_external_name`.
+  std::unordered_set<CellNodeId, CellNodeIdHash> external_name_callers_;
+  // Formula cells with `ExtractedDeps::host_thread_affine`; the parallel
+  // scheduler runs their components on the calling thread.
+  std::unordered_set<CellNodeId, CellNodeIdHash> host_thread_affine_cells_;
+  // See `host_failure_log`; written from evaluation threads under its own lock.
+  mutable HostFailureLog host_failures_;
   DirtySet dirty_;
   // Reused across `recalc()` calls so the bump-allocator's largest chunk
   // sticks around. `reset()` is invoked at the end of every pass.

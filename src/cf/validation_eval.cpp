@@ -17,6 +17,7 @@
 #include "eval/function_registry.h"
 #include "eval/name_env.h"
 #include "eval/number_parse.h"
+#include "eval/recalc_engine.h"
 #include "eval/text_format/display_text.h"
 #include "sheet.h"
 #include "style_resolve.h"
@@ -305,6 +306,7 @@ Expected<ValidationOutcome, Error> validate_value(const Workbook& wb, const Shee
   if (!Sheet::rect_in_grid(row, col, row, col)) {
     return Result::Err(make_error(FormulonErrorCode::kInvalidArgument, "row and col must lie inside the grid"));
   }
+  const eval::RecalcEngine::HostFailureLog::Scope host_failures(&wb);
   ValidationOutcome out;
   const std::vector<DataValidation>& rules = sheet.validations();
   for (std::size_t i = 0; i < rules.size(); ++i) {

@@ -17,7 +17,9 @@
 #include <vector>
 
 #include "eval/function_registry.h"
+#include "eval/host_call.h"
 #include "eval/recalc_engine.h"
+#include "eval/recalc_reentry.h"
 #include "sheet.h"
 #include "utils/error.h"
 #include "utils/rect_iterator.h"
@@ -195,6 +197,11 @@ Expected<TableResult, Error> compute_table(Workbook& wb, std::size_t sheet_index
     }
     return Expected<void, Error>::Ok();
   };
+  // A recalc under substituted inputs; a host function called there reports no caller.
+  const auto settle_substituted = [&]() {
+    const eval::HostEvalScope substitution(/*substitution=*/true);
+    return settle();
+  };
   // An earlier table leaves its inputs' dependents stale; settle them before
   // reading headers, which may depend on the inputs.
   RETURN_IF_ERROR(settle());
@@ -227,7 +234,7 @@ Expected<TableResult, Error> compute_table(Workbook& wb, std::size_t sheet_index
           status = col_cell.set(left_values[i]);
         }
         if (status) {
-          status = settle();
+          status = settle_substituted();
         }
         if (status) {
           at(i, j) = read_result(sheet, top, left);
@@ -247,7 +254,7 @@ Expected<TableResult, Error> compute_table(Workbook& wb, std::size_t sheet_index
     for (std::uint32_t i = 0; i < rows && status; ++i) {
       status = cell.set(left_values[i]);
       if (status) {
-        status = settle();
+        status = settle_substituted();
       }
       for (std::uint32_t j = 0; j < cols && status; ++j) {
         at(i, j) = read_result(sheet, top, ref.first_col + j);
@@ -262,7 +269,7 @@ Expected<TableResult, Error> compute_table(Workbook& wb, std::size_t sheet_index
     for (std::uint32_t j = 0; j < cols && status; ++j) {
       status = cell.set(top_values[j]);
       if (status) {
-        status = settle();
+        status = settle_substituted();
       }
       for (std::uint32_t i = 0; i < rows && status; ++i) {
         at(i, j) = read_result(sheet, ref.first_row + i, left);
@@ -403,6 +410,12 @@ Expected<void, Error> Workbook::compute_data_tables(const eval::FunctionRegistry
 }
 
 Expected<void, Error> Workbook::recalc_data_tables(const eval::FunctionRegistry& registry) {
+  // A recalc or host callback on this thread may hold the engine mutex, so a nested pass is refused before locking.
+  if (eval::detail::in_engine_reentry_scope()) {
+    return make_error(FormulonErrorCode::kGraphRecalcReentrant,
+                      "Workbook::recalc_data_tables called from inside a recalc or a host function callback",
+                      "the engine does not support nested recalc; the inner call is rejected");
+  }
   return compute_data_tables(registry);
 }
 

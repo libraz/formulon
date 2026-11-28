@@ -27,6 +27,7 @@
 #include "eval/eval_context.h"
 #include "eval/eval_profile_scope.h"
 #include "eval/picture_compare.h"
+#include "eval/recalc_engine.h"
 #include "sheet.h"
 #include "utils/a1_ref.h"
 #include "utils/error.h"
@@ -306,6 +307,8 @@ Expected<std::vector<CFMatch>, Error> PreparedCfEvaluator::evaluate_checked(Cell
 }
 
 std::vector<CFMatch> evaluate_cf_at(const Sheet& sheet, CellAddress target, const CFHost& host) {
+  const eval::RecalcEngine::HostFailureLog::Scope host_failures(host.eval_ctx != nullptr ? host.eval_ctx->workbook()
+                                                                                         : nullptr);
   PreparedCfEvaluator prepared(sheet, host);
   return prepared.evaluate(target);
 }
@@ -323,6 +326,7 @@ Expected<std::vector<CFRangeCellMatches>, Error> evaluate_cf_for_range(const She
   if (!host_complete(host)) {
     return results;
   }
+  const eval::RecalcEngine::HostFailureLog::Scope host_failures(host.eval_ctx->workbook());
 
   // Only cells a `<conditionalFormatting>` block covers can produce a
   // match, so the walk is driven by the blocks rather than by the

@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -417,7 +418,9 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
   // thread re-entry is already short-circuited by the re-entry check above,
   // so a non-recursive `std::mutex` is sufficient — UDFs invoked during
   // evaluation must not call back into mutating `RecalcEngine` APIs.
+  assert(!detail::g_in_host_callback);
   std::lock_guard<std::mutex> engine_guard(engine.mutex_);
+  const RecalcEngine::HostFailureLog::Scope host_failures(engine.host_failures_);
 
   SpillReleaseQueue release_queue{&wb};
   const SpillReleaseCallback release_callback = &queue_spill_release;
@@ -530,7 +533,8 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
       for (const std::size_t scc_id : layer) {
         bool dynamic_reference_bearing = false;
         for (const CellNodeId member : idx.components[scc_id]) {
-          if (dynamic.log().observes(member)) {
+          // A host function that is not thread-safe runs on the calling thread only.
+          if (dynamic.log().observes(member) || engine.host_thread_affine_cells_.count(member) != 0U) {
             dynamic_reference_bearing = true;
             break;
           }

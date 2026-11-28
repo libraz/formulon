@@ -8,7 +8,8 @@
 // table in `tree_walker_lazy_table.cpp`; each impl owns its own arity
 // check and chooses which subtrees to evaluate.
 //
-// All other names are routed through `FunctionRegistry`:
+// All other names are routed through `FunctionRegistry`, then through the
+// workbook's host function table:
 //   * Unknown name -> #NAME?
 //   * Arity violation -> #VALUE!
 //   * Otherwise every argument is pre-evaluated in order; by default the
@@ -43,6 +44,8 @@
 #include "eval/eval_context.h"
 #include "eval/external_ref.h"
 #include "eval/function_registry.h"
+#include "eval/host_call.h"
+#include "eval/host_functions.h"
 #include "eval/lambda_value.h"
 #include "eval/lazy_impls.h"
 #include "eval/name_env.h"
@@ -50,7 +53,9 @@
 #include "eval/omitted_arg.h"
 #include "eval/range_args.h"
 #include "eval/range_resolvers.h"
+#include "eval/recalc_engine.h"
 #include "eval/reference/deref.h"
+#include "eval/reference/ref_value.h"
 #include "eval/scalar_args.h"
 #include "eval/tail_array.h"
 #include "eval/tree_walker/broadcast.h"
@@ -60,6 +65,7 @@
 #include "parser/ast.h"
 #include "parser/formula_prefix.h"
 #include "sheet.h"
+#include "utils/a1_column.h"
 #include "utils/arena.h"
 #include "utils/strings.h"
 #include "value.h"
@@ -499,6 +505,141 @@ Value map_reshaped(const Value& result, const ReshapeSource& source, Arena& aren
   return prepared;
 }
 
+// A reference of more than one area: a union of several areas or a 3-D span.
+bool names_several_areas(const RefView& view) {
+  if (view.form == RefForm::kSpan3D) {
+    return true;
+  }
+  return view.form == RefForm::kUnion &&
+         (view.area_count > 1U || (view.area_count == 1U && view.areas[0].sheet_first != view.areas[0].sheet_last));
+}
+
+// A VALUE or ARRAY argument: its value, a whole column / row kept as a `TailArray`.
+HostInput host_value_input(const parser::AstNode& arg, Arena& arena, const FunctionRegistry& registry,
+                           const EvalContext& ctx) {
+  HostInput in;
+  in.kind = HostInputKind::kValue;
+  if (!evaluates_to_reference(arg)) {
+    in.value = eval_node_shaped(arg, arena, registry, ctx);
+    return in;
+  }
+  const Value v = eval_node_ref(arg, arena, registry, ctx);
+  if (!v.is_ref()) {
+    in.value.value = v;
+  } else if (names_several_areas(v.as_ref())) {
+    in.kind = HostInputKind::kMultiArea;
+  } else {
+    in.value = deref_shaped(v, arena, registry, ctx, ReadCount::kCounted);
+  }
+  return in;
+}
+
+// A REFERENCE argument: one area per sheet of each area of the reference, with
+// the values it holds (a whole column / row: its populated head). A value, an
+// error, an external reference or a grid of references is passed as a value,
+// which the call refuses. `areas` keeps the areas for the call.
+HostInput host_reference_input(const parser::AstNode& arg, Arena& arena, const FunctionRegistry& registry,
+                               const EvalContext& ctx, std::vector<HostArea>* areas) {
+  HostInput in;
+  in.kind = HostInputKind::kValue;
+  const Value v = eval_node_ref(arg, arena, registry, ctx);
+  if (!v.is_ref()) {
+    in.value.value = v;
+    return in;
+  }
+  const RefView view = v.as_ref();
+  const std::optional<std::uint32_t> home = ctx.current_sheet_index();
+  if (view.book != 0U || view.form == RefForm::kGrid || !home.has_value()) {
+    in.value.value = Value::error(ErrorCode::Value);
+    return in;
+  }
+  const Workbook& wb = *ctx.workbook();
+  for (std::uint32_t a = 0; a < view.area_count; ++a) {
+    const RefArea& area = view.areas[a];
+    const bool homed = area.sheet_first == RefArea::kHomeSheet;
+    const std::uint32_t first = homed ? *home : area.sheet_first;
+    const std::uint32_t last = homed ? *home : area.sheet_last;
+    for (std::uint32_t sheet = first; sheet <= last; ++sheet) {
+      RefArea one = area;
+      one.sheet_first = static_cast<std::uint16_t>(sheet);
+      one.sheet_last = static_cast<std::uint16_t>(sheet);
+      const Shaped read = deref_shaped(make_union_ref(arena, &one, 1U), arena, registry, ctx, ReadCount::kCounted);
+      HostArea out;
+      out.sheet_index = sheet;
+      out.sheet_name = wb.sheet(sheet).name();
+      out.row_first = area.row_first;
+      out.col_first = area.col_first;
+      out.row_last = area.row_last;
+      out.col_last = area.col_last;
+      if (read.tail_array != nullptr) {
+        const TailArray& t = *read.tail_array;
+        out.value_rows = t.axis == TailAxis::kRows ? t.head : t.rows;
+        out.value_cols = t.axis == TailAxis::kRows ? t.cols : t.head;
+        out.values = t.cells;
+      } else if (read.value.is_array()) {
+        out.value_rows = read.value.as_array_rows();
+        out.value_cols = read.value.as_array_cols();
+        out.values = read.value.as_array_cells();
+      } else {
+        const Value* cell = arena.create<Value>(read.value);
+        if (cell == nullptr) {
+          in.value.value = Value::error(ErrorCode::Num);
+          return in;
+        }
+        out.value_rows = 1U;
+        out.value_cols = 1U;
+        out.values = cell;
+      }
+      areas->push_back(out);
+    }
+  }
+  in.kind = HostInputKind::kReference;
+  in.areas = areas->data();
+  in.area_count = static_cast<std::uint32_t>(areas->size());
+  return in;
+}
+
+// A call of the host function `entry`: each argument evaluated as its
+// parameter declares, then the callback, which reports a caller only for a
+// stored cell formula outside a data-table substitution.
+Value dispatch_host_call(const parser::AstNode& node, const HostFunctionEntry& entry, Arena& arena,
+                         const FunctionRegistry& registry, const EvalContext& ctx) {
+  const HostFunctionSpec& spec = entry.spec;
+  const std::uint32_t arity = node.as_call_arity();
+  if (!spec.accepts_arg_count(arity)) {
+    return Value::error(ErrorCode::Value);
+  }
+  std::vector<HostInput> inputs(arity);
+  std::vector<std::vector<HostArea>> areas(arity);
+  for (std::uint32_t i = 0; i < arity; ++i) {
+    const parser::AstNode& arg = node.as_call_arg(i);
+    if (is_omitted_arg(arg)) {
+      continue;
+    }
+    inputs[i] = spec.param_kind(i) == HostParamKind::kReference
+                    ? host_reference_input(arg, arena, registry, ctx, &areas[i])
+                    : host_value_input(arg, arena, registry, ctx);
+  }
+  const std::optional<std::uint32_t> home = ctx.current_sheet_index();
+  const HostEvalScope* scope = HostEvalScope::current();
+  std::optional<HostCaller> caller;
+  if (ctx.stored_formula_cell() && ctx.has_formula_cell() && home.has_value() &&
+      (scope == nullptr || !scope->substitution())) {
+    caller = HostCaller{*home, ctx.formula_row(), ctx.formula_col()};
+  }
+  const Workbook& wb = *ctx.workbook();
+  const HostCallResult result = call_host_function(spec, inputs.data(), arity, caller, &wb.picture_table(), arena);
+  if (result.failures != 0U) {
+    std::string cell;
+    if (ctx.has_formula_cell() && a1::append_column_letters(cell, ctx.formula_col())) {
+      cell += std::to_string(ctx.formula_row() + 1U);
+    }
+    const std::string_view sheet = ctx.current_sheet() != nullptr ? ctx.current_sheet()->name() : std::string_view();
+    wb.recalc_engine().host_failure_log().note(spec.name, sheet, cell, result.failures, result.first_failure_message);
+  }
+  return result.value;
+}
+
 // The body of `dispatch_call`. A scalar function applied over a whole column /
 // row returns through `*tail_out` (the returned value is then unused).
 Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
@@ -557,6 +698,12 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
 
   const FunctionDef* def = lookup_on_current_host(registry, name);
   if (def == nullptr) {
+    const Workbook* wb = ctx.workbook();
+    const HostFunctionEntry* host =
+        wb != nullptr ? wb->find_host_function(strip_storage_prefix(node.as_call_name())) : nullptr;
+    if (host != nullptr) {
+      return dispatch_host_call(node, *host, arena, registry, ctx);
+    }
     return Value::error(ErrorCode::Name);
   }
   // The pre-expansion arity guards min_arity / max_arity. This happens to

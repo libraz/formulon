@@ -19,7 +19,13 @@
 //      evaluation time (per `is_dynamic_reference_function`). The recalc
 //      engine uses the first to add the formula's cell to the
 //      always-dirty seed set and the second to decide whether the cell
-//      may be evaluated concurrently with its layer.
+//      may be evaluated concurrently with its layer. A call to a
+//      registered host function with `recalc_always` is volatile too.
+//   3. Whether a call names nothing the evaluator knows (a candidate host
+//      function), and whether it reaches a host function that is not
+//      thread-safe. These host-call facts also cover calls reached through
+//      defined-name bodies and LAMBDA bodies, a lambda value's included,
+//      though a lambda value contributes no dependencies.
 //
 // Defined-name (`NameRef`) nodes are resolved against the workbook's
 // `defined_names()` list: a sheet-scoped definition matching the current
@@ -137,6 +143,13 @@ struct ExtractedDeps {
   /// evaluation time, so `cell_deps` / `range_deps` cannot describe that
   /// read. Implies `is_volatile`.
   bool has_dynamic_reference = false;
+  /// True when a call names none of a LET / LAMBDA binding, a visible
+  /// defined name, a lazy entry, a special form or a built-in of any
+  /// profile, so registering or removing a host function can change it.
+  bool calls_external_name = false;
+  /// True when a call reaches a registered host function that is not
+  /// thread-safe, so the formula must run on the calling thread.
+  bool host_thread_affine = false;
 };
 
 /// Walks `node` and reports the cell dependencies and volatility status of

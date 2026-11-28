@@ -135,6 +135,15 @@ const Sheet* resolve_ref_target(const Sheet* current_sheet, const Workbook* work
 
 }  // namespace
 
+std::optional<std::uint32_t> EvalContext::current_sheet_index() const noexcept {
+  for (std::size_t i = 0; workbook_ != nullptr && current_sheet_ != nullptr && i < workbook_->sheet_count(); ++i) {
+    if (&workbook_->sheet(i) == current_sheet_) {
+      return static_cast<std::uint32_t>(i);
+    }
+  }
+  return std::nullopt;
+}
+
 const Sheet* EvalContext::sheet_for_qualifier(std::string_view sheet_name) const noexcept {
   if (sheet_name.empty()) {
     return current_sheet_;
@@ -369,7 +378,8 @@ Value EvalContext::resolve_cell(const Sheet& sheet, const parser::Reference& ref
     // `mutable_sheet_` (regular member, copied by `with_formula_cell`).
     // The referenced formula is not an argument of the call being
     // dispatched, so it does not inherit that call's whole-axis scope.
-    const EvalContext child_ctx = this->with_formula_cell(ref.row, ref.col).with_whole_axis_scope(nullptr);
+    const EvalContext child_ctx =
+        this->with_formula_cell(ref.row, ref.col).with_stored_formula_cell().with_whole_axis_scope(nullptr);
     result = stamp_picture_origins(evaluate(*root, arena, registry, child_ctx), arena);
 
     // Route every mutable recursive result through SpillCommitter. Arrays are

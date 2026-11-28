@@ -4,6 +4,7 @@
 // the spill-release dirty wave.
 
 #include <algorithm>
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -80,6 +81,7 @@ void collect_populated_cells(const Sheet& sheet, const CellRangeDependency& rang
 }  // namespace
 
 std::vector<CellNodeId> RecalcEngine::compact_range_precedents_of(CellNodeId cell, const Workbook& workbook) const {
+  assert(!detail::g_in_host_callback);
   std::lock_guard<std::mutex> guard(mutex_);
   std::vector<CellNodeId> precedents;
   range_dependencies_.for_each_range_of_owner(cell, [&](const CellRangeDependency& range) {
@@ -100,6 +102,7 @@ std::vector<CellNodeId> RecalcEngine::compact_range_precedents_of(CellNodeId cel
 }
 
 std::vector<CellNodeId> RecalcEngine::compact_range_dependents_of(CellNodeId cell) const {
+  assert(!detail::g_in_host_callback);
   std::lock_guard<std::mutex> guard(mutex_);
   std::vector<CellNodeId> owners;
   std::unordered_set<CellNodeId, CellNodeIdHash> seen;

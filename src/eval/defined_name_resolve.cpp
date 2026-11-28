@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -55,34 +56,13 @@ const DefinedName* find_defined_name(const Workbook& workbook, std::uint16_t cur
   return resolve_in_scope(names, name, [](std::int32_t id) { return id < 0; });
 }
 
-namespace {
-
-// Resolves the 0-based index of `ctx.current_sheet()` within its workbook.
-// Returns false (writing nothing) when either binding is absent or the sheet
-// is not owned by the workbook (defensive; the two should always agree).
-bool current_sheet_index(const EvalContext& ctx, std::uint16_t* out) noexcept {
-  const Workbook* wb = ctx.workbook();
-  const Sheet* current = ctx.current_sheet();
-  if (wb == nullptr || current == nullptr) {
-    return false;
-  }
-  for (std::size_t i = 0; i < wb->sheet_count(); ++i) {
-    if (&wb->sheet(i) == current) {
-      *out = static_cast<std::uint16_t>(i);
-      return true;
-    }
-  }
-  return false;
-}
-
-}  // namespace
-
 const DefinedName* find_defined_name(const EvalContext& ctx, std::string_view name) noexcept {
   const Workbook* wb = ctx.workbook();
-  std::uint16_t sheet_id = 0;
-  if (wb == nullptr || wb->defined_names().empty() || !current_sheet_index(ctx, &sheet_id)) {
+  const std::optional<std::uint32_t> home = ctx.current_sheet_index();
+  if (wb == nullptr || wb->defined_names().empty() || !home.has_value()) {
     return nullptr;
   }
+  std::uint16_t sheet_id = static_cast<std::uint16_t>(*home);
   if (ctx.name_scope_sheet() >= 0) {
     sheet_id = static_cast<std::uint16_t>(ctx.name_scope_sheet());
   }

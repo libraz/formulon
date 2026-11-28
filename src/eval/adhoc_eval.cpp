@@ -12,6 +12,7 @@
 #include "eval/eval_state.h"
 #include "eval/function_registry.h"
 #include "eval/implicit_intersection.h"
+#include "eval/recalc_engine.h"
 #include "eval/tree_walker.h"
 #include "parser/ast.h"
 #include "parser/ast_shift.h"
@@ -93,6 +94,7 @@ bool evaluate_cf_formula(const Workbook& workbook, const Sheet& sheet, std::uint
 
 Value evaluate_parsed_formula_array(const Workbook& workbook, const Sheet& sheet, std::uint32_t row, std::uint32_t col,
                                     const parser::AstNode& root, Arena& arena, const FunctionRegistry& registry) {
+  const RecalcEngine::HostFailureLog::Scope host_failures(&workbook);
   EvalState state;
   const EvalContext ctx = make_readonly_context(workbook, sheet, state, row, col);
   return evaluate(root, arena, registry, ctx);
@@ -101,6 +103,7 @@ Value evaluate_parsed_formula_array(const Workbook& workbook, const Sheet& sheet
 bool evaluate_parsed_cf_formula(const Workbook& workbook, const Sheet& sheet, std::uint32_t row, std::uint32_t col,
                                 std::uint32_t anchor_row, std::uint32_t anchor_col, const parser::AstNode& root,
                                 Arena& arena, const FunctionRegistry& registry) {
+  const RecalcEngine::HostFailureLog::Scope host_failures(&workbook);
   // Relative refs in a CF rule formula are authored relative to the
   // applied range's top-left (`anchor`); shift them to the target cell so
   // they resolve exactly as Excel does for `(row, col)`.

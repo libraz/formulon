@@ -1,7 +1,9 @@
 //
 // Workbook host function registration: the re-entry and mutex discipline
-// around the workbook's `eval::HostFunctionTable`, plus the file-format name
-// reservation the table itself does not know about.
+// around the workbook's `eval::HostFunctionTable`, the file-format name
+// reservation the table itself does not know about, and the immediate
+// re-analysis of every formula that calls a name only a host function can
+// answer, so the next calculation sees the change.
 
 #include <cstddef>
 #include <mutex>
@@ -9,15 +11,20 @@
 #include <string_view>
 #include <utility>
 
+#include "cell.h"
 #include "eval/function_registry.h"
 #include "eval/host_functions.h"
 #include "eval/recalc_engine.h"
 #include "eval/recalc_reentry.h"
 #include "io/future_functions.h"
 #include "parser/ast_format.h"
+#include "sheet.h"
+#include "utils/arena.h"
 #include "utils/error.h"
 #include "utils/expected.h"
+#include "utils/status_macros.h"
 #include "workbook.h"
+#include "workbook_formula_index.h"
 
 namespace formulon {
 namespace {
@@ -33,6 +40,26 @@ bool reserved_by_storage_prefix(std::string_view name) {
   return io::classify_storage_prefix(name) != parser::StoragePrefixKind::None;
 }
 
+// Re-registers and dirties every formula that calls a name the evaluator does
+// not resolve itself, after the host function table changed. The caller holds
+// the engine mutex.
+void reregister_external_name_callers(const eval::RecalcEngine::LockedMutator& mutator, const Workbook& workbook) {
+  Arena parser_arena;
+  for (const eval::CellNodeId cell : mutator.external_name_callers()) {
+    const Cell* formula_cell =
+        cell.sheet_id < workbook.sheet_count() ? workbook.sheet(cell.sheet_id).cell_at(cell.row, cell.col) : nullptr;
+    if (formula_cell == nullptr || formula_cell->formula_text.empty()) {
+      continue;
+    }
+    parser::AstNode* root = parse_stored_formula(formula_cell->formula_text, parser_arena);
+    if (root == nullptr) {
+      continue;
+    }
+    mutator.register_formula(cell, *root, workbook);
+    mutator.mark_dirty(cell);
+  }
+}
+
 }  // namespace
 
 Expected<std::string_view, Error> Workbook::add_host_function(eval::HostFunctionSpec spec) {
@@ -44,6 +71,7 @@ Expected<std::string_view, Error> Workbook::add_host_function(eval::HostFunction
   if (!added) {
     return added.error();
   }
+  reregister_external_name_callers(engine_->locked_mutator(), *this);
   return std::string_view(added.value()->spec.name);
 }
 
@@ -52,7 +80,9 @@ Expected<void, Error> Workbook::remove_host_function(std::string_view name) {
     return registration_reentry_error("remove");
   }
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
-  return host_functions_->remove(name);
+  RETURN_IF_ERROR(host_functions_->remove(name));
+  reregister_external_name_callers(engine_->locked_mutator(), *this);
+  return Expected<void, Error>::Ok();
 }
 
 Expected<void, Error> Workbook::clear_host_functions() {
@@ -61,6 +91,7 @@ Expected<void, Error> Workbook::clear_host_functions() {
   }
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
   host_functions_->clear();
+  reregister_external_name_callers(engine_->locked_mutator(), *this);
   return Expected<void, Error>::Ok();
 }
 

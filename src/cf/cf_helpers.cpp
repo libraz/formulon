@@ -22,6 +22,7 @@
 #include "eval/eval_context.h"
 #include "eval/eval_profile_scope.h"
 #include "eval/eval_state.h"
+#include "eval/recalc_engine.h"
 #include "eval/scalar_ops.h"
 #include "eval/tree_walker.h"
 #include "eval/value_identity.h"
@@ -149,6 +150,8 @@ Value parse_shift_evaluate(const std::string& source, const CFEvalContext& ctx) 
   if (ctx.arena == nullptr || ctx.registry == nullptr || ctx.eval_ctx == nullptr) {
     return Value::error(ErrorCode::Name);
   }
+  // Joins the report of the CF or validation entry that reached here, if any.
+  const eval::RecalcEngine::HostFailureLog::Scope host_failures(ctx.eval_ctx->workbook());
 
   // The model holds CF formulas in canonical formula-bar spelling (the
   // readers strip Excel's storage prefixes on load), without a leading `=`.

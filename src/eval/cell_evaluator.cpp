@@ -309,7 +309,8 @@ CellResult evaluate_cell_for_recalc(Workbook& workbook, Sheet& sheet, const Cell
                         .with_mutable_sheet(sheet)
                         .with_spill_release_callback(opts.spill_release_callback, opts.spill_release_user_data)
                         .with_dynamic_read_callback(opts.dynamic_read_callback, opts.dynamic_read_user_data)
-                        .with_formula_cell(row, col);
+                        .with_formula_cell(row, col)
+                        .with_stored_formula_cell();
   // The recalc engine owns iterative-calc resolution (SCC detection + the
   // iterative solver). Each per-cell evaluation it issues must be a single
   // pass; suppress the `evaluate()`-level fixed-point driver so the two

@@ -19,6 +19,7 @@
 #include "eval/eval_profile_scope.h"
 #include "eval/eval_state.h"
 #include "eval/function_registry.h"
+#include "eval/recalc_engine.h"
 #include "eval/text_format/display_text.h"
 #include "eval/wildcard.h"
 #include "sheet.h"
@@ -542,6 +543,8 @@ Expected<std::vector<bool>, Error> evaluate_auto_filter(const Workbook& wb, cons
     return make_error(FormulonErrorCode::kAutoFilterInvalid, "AutoFilter is opaque");
   }
   RETURN_IF_ERROR(validate_auto_filter(filter));
+  // One filter pass is one host-function failure report.
+  const eval::RecalcEngine::HostFailureLog::Scope host_failures(&wb);
 
   // Collaborators the caller did not supply are built here and live for the call.
   std::optional<Arena> own_arena;

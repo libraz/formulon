@@ -5,6 +5,7 @@
 #include "eval/recalc_engine.h"
 
 #include <algorithm>
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -29,6 +30,7 @@
 #include "utils/index_sort.h"
 #include "utils/resource_budget.h"
 #include "utils/status_macros.h"
+#include "utils/structured_log.h"
 #include "value.h"
 #include "workbook.h"
 
@@ -119,6 +121,12 @@ const DepGraph& RecalcEngine::LockedMutator::dep_graph() const noexcept {
 
 bool RecalcEngine::LockedMutator::has_ever_registered_formula() const noexcept {
   return engine_.has_ever_registered_formula_;
+}
+
+std::vector<CellNodeId> RecalcEngine::LockedMutator::external_name_callers() const {
+  std::vector<CellNodeId> cells(engine_.external_name_callers_.begin(), engine_.external_name_callers_.end());
+  sort_cell_ids(cells);
+  return cells;
 }
 
 std::vector<CellNodeId> RecalcEngine::LockedMutator::three_d_span_owners_covering_sheet(
@@ -382,6 +390,7 @@ Expected<void, Error> RecalcEngine::evaluate_cyclic_component_locked(const Seria
 // ---------------------------------------------------------------------------
 
 void RecalcEngine::register_formula(CellNodeId cell, const parser::AstNode& ast, const Workbook& workbook) {
+  assert(!detail::g_in_host_callback);
   std::lock_guard<std::mutex> guard(mutex_);
   register_formula_locked(cell, ast, workbook);
 }
@@ -444,10 +453,17 @@ void RecalcEngine::register_formula_locked(CellNodeId cell, const parser::AstNod
   if (deps.is_volatile) {
     volatiles_.register_cell(cell, deps.has_dynamic_reference ? VolatileKind::kDynamicReference : VolatileKind::kValue);
   }
+  if (deps.calls_external_name) {
+    external_name_callers_.insert(cell);
+  }
+  if (deps.host_thread_affine) {
+    host_thread_affine_cells_.insert(cell);
+  }
   potential_spill_producers_.update(cell, spill_potential(ast));
 }
 
 void RecalcEngine::unregister_formula(CellNodeId cell) {
+  assert(!detail::g_in_host_callback);
   std::lock_guard<std::mutex> guard(mutex_);
   unregister_formula_locked(cell);
 }
@@ -482,6 +498,7 @@ bool RecalcEngine::is_stale_seed_locked(CellNodeId cell) const {
 }
 
 bool RecalcEngine::awaits_recalc(CellNodeId cell) const {
+  assert(!detail::g_in_host_callback);
   std::lock_guard<std::mutex> guard(mutex_);
   if (is_stale_seed_locked(cell)) {
     return true;
@@ -504,11 +521,13 @@ bool RecalcEngine::awaits_recalc(CellNodeId cell) const {
 }
 
 std::unordered_set<CellNodeId, CellNodeIdHash> RecalcEngine::stale_cells() const {
+  assert(!detail::g_in_host_callback);
   std::lock_guard<std::mutex> guard(mutex_);
   return dependent_closure_locked(true, !dirty_.empty());
 }
 
 std::unordered_set<CellNodeId, CellNodeIdHash> RecalcEngine::volatile_closure() const {
+  assert(!detail::g_in_host_callback);
   std::lock_guard<std::mutex> guard(mutex_);
   return dependent_closure_locked(false, true);
 }
@@ -542,6 +561,7 @@ std::unordered_set<CellNodeId, CellNodeIdHash> RecalcEngine::dependent_closure_l
 }
 
 std::vector<CellNodeId> RecalcEngine::unresolved_cycle_cells(std::uint32_t sheet_id) const {
+  assert(!detail::g_in_host_callback);
   std::lock_guard<std::mutex> guard(mutex_);
   std::vector<CellNodeId> out;
   if (iterative_.enabled) {
@@ -557,6 +577,7 @@ std::vector<CellNodeId> RecalcEngine::unresolved_cycle_cells(std::uint32_t sheet
 }
 
 void RecalcEngine::clear_cell_dependencies(CellNodeId cell) {
+  assert(!detail::g_in_host_callback);
   std::lock_guard<std::mutex> guard(mutex_);
   clear_cell_dependencies_locked(cell);
 }
@@ -576,10 +597,13 @@ void RecalcEngine::drop_cell_registrations_locked(CellNodeId cell) {
         three_d_span_dependencies_.end());
   }
   volatiles_.unregister_cell(cell);
+  external_name_callers_.erase(cell);
+  host_thread_affine_cells_.erase(cell);
   potential_spill_producers_.update(cell, SpillPotential::kNever);
 }
 
 void RecalcEngine::mark_dirty(CellNodeId cell) {
+  assert(!detail::g_in_host_callback);
   std::lock_guard<std::mutex> guard(mutex_);
   mark_dirty_locked(cell);
 }
@@ -605,6 +629,8 @@ void RecalcEngine::reset_graph_locked() {
   three_d_span_owners_.clear();
   potential_spill_producers_.clear();
   volatiles_.clear();
+  external_name_callers_.clear();
+  host_thread_affine_cells_.clear();
   dirty_.clear();
   unresolved_cycle_cells_.clear();
 }
@@ -614,7 +640,9 @@ Expected<RecalcStats, Error> RecalcEngine::recalc(Workbook& workbook, const Func
     return *reentry;
   }
   detail::RecalcReentryGuard reentry_guard;
+  assert(!detail::g_in_host_callback);
   std::lock_guard<std::mutex> guard(mutex_);
+  const HostFailureLog::Scope host_failures(host_failures_);
   return recalc_locked(workbook, registry);
 }
 
@@ -722,8 +750,65 @@ Expected<RecalcStats, Error> RecalcEngine::partial_recalc(Workbook& workbook, co
     return *reentry;
   }
   detail::RecalcReentryGuard reentry_guard;
+  assert(!detail::g_in_host_callback);
   std::lock_guard<std::mutex> guard(mutex_);
+  const HostFailureLog::Scope host_failures(host_failures_);
   return partial_recalc_locked(workbook, registry, viewport);
+}
+
+RecalcEngine::HostFailureLog::Scope::Scope(const Workbook* workbook)
+    : log_(workbook != nullptr ? &workbook->recalc_engine().host_failure_log() : nullptr) {
+  if (log_ != nullptr) {
+    log_->begin();
+  }
+}
+
+void RecalcEngine::HostFailureLog::begin() {
+  const std::lock_guard<std::mutex> guard(lock_);
+  ++depth_;
+}
+
+void RecalcEngine::HostFailureLog::note(std::string_view function, std::string_view sheet, std::string_view cell,
+                                        std::uint32_t failures, std::string_view message) {
+  {
+    const std::lock_guard<std::mutex> guard(lock_);
+    if (depth_ == 0U) {
+      return;
+    }
+    const auto seen =
+        std::find_if(entries_.begin(), entries_.end(), [&](const Entry& e) { return e.function == function; });
+    if (seen != entries_.end()) {
+      seen->further += failures;
+      return;
+    }
+    entries_.push_back(Entry{std::string(function), failures - 1U});
+  }
+  StructuredLog("eval.host_function.failed")
+      .field("function", function)
+      .field("sheet", sheet)
+      .field("cell", cell)
+      .field("message", message)
+      .warn();
+}
+
+void RecalcEngine::HostFailureLog::end() {
+  std::vector<Entry> ended;
+  {
+    const std::lock_guard<std::mutex> guard(lock_);
+    assert(depth_ != 0U);
+    if (--depth_ != 0U) {
+      return;
+    }
+    ended.swap(entries_);
+  }
+  for (const Entry& e : ended) {
+    if (e.further != 0U) {
+      StructuredLog("eval.host_function.more_failures")
+          .field("function", std::string_view(e.function))
+          .field("count", static_cast<std::int64_t>(e.further))
+          .warn();
+    }
+  }
 }
 
 }  // namespace formulon::eval

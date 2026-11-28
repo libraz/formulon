@@ -364,6 +364,10 @@ class EvalContext {
   /// context was default-constructed.
   const Sheet* current_sheet() const noexcept { return current_sheet_; }
 
+  /// Returns the index of `current_sheet()` in the bound workbook, or
+  /// `std::nullopt` when there is no workbook or it does not own the sheet.
+  std::optional<std::uint32_t> current_sheet_index() const noexcept;
+
   /// Returns the sheet a reference qualifier names: the current sheet when
   /// `sheet_name` is empty, otherwise the bound workbook's sheet of that
   /// name. `nullptr` when no workbook is bound or the sheet is missing or a
@@ -580,13 +584,28 @@ class EvalContext {
   /// of the cell that owns the formula. During recursive `resolve_ref`
   /// evaluation the anchor is updated to the resolved target cell so that
   /// ROW() / COLUMN() inside a referenced formula report the referenced
-  /// cell's coordinates, not the caller's.
+  /// cell's coordinates, not the caller's. The copy does not evaluate a
+  /// stored cell formula until `with_stored_formula_cell` says so.
   EvalContext with_formula_cell(std::uint32_t row, std::uint32_t col) const noexcept {
     EvalContext copy = *this;
     copy.formula_row_ = row;
     copy.formula_col_ = col;
+    copy.stored_formula_cell_ = false;
     return copy;
   }
+
+  /// Returns a copy of `*this` marked as evaluating the formula stored in the
+  /// formula cell, as the recalc and a referenced formula cell do; ad-hoc,
+  /// conditional-formatting and validation formulas leave it unmarked. A host
+  /// function reports a caller only under this mark.
+  EvalContext with_stored_formula_cell() const noexcept {
+    EvalContext copy = *this;
+    copy.stored_formula_cell_ = true;
+    return copy;
+  }
+
+  /// True under `with_stored_formula_cell`.
+  bool stored_formula_cell() const noexcept { return stored_formula_cell_; }
 
   /// Returns a copy of `*this` whose `mutable_sheet()` is `&sheet`. Opting
   /// in to a mutable sheet authorises `dispatch_array_result` to commit
@@ -783,6 +802,8 @@ class EvalContext {
   bool intersection_at_top_left_ = false;
   // See `with_legacy_formula_cell`.
   bool legacy_formula_cell_ = false;
+  // See `with_stored_formula_cell`.
+  bool stored_formula_cell_ = false;
   // Whole-axis scope of the call being dispatched; see `WholeAxisScope`.
   WholeAxisScope* whole_axis_scope_ = nullptr;
 };
