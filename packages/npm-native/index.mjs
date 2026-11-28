@@ -123,6 +123,7 @@ export {
   GeometryMode,
   GradientType,
   HorizontalAlign,
+  HostParamKind,
   IconSetName,
   ImageFormat,
   LocaleDateOrder,

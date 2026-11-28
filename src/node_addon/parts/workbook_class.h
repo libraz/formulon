@@ -147,6 +147,11 @@ class Workbook : public Napi::ObjectWrap<Workbook> {
   /// iterative-calculation dialog without having written them first.
   Napi::Value GetIterative(const Napi::CallbackInfo& info);
   Napi::Value SetIterativeProgress(const Napi::CallbackInfo& info);
+  Napi::Value AddHostFunction(const Napi::CallbackInfo& info);
+  Napi::Value RemoveHostFunction(const Napi::CallbackInfo& info);
+  Napi::Value ClearHostFunctions(const Napi::CallbackInfo& info);
+  Napi::Value GetHostFunction(const Napi::CallbackInfo& info);
+  Napi::Value ListHostFunctions(const Napi::CallbackInfo& info);
   /// `save(format?)`: the workbook's bytes, as XLSX when `format` is omitted.
   Napi::Value Save(const Napi::CallbackInfo& info);
   Napi::Value SaveWithDiagnostics(const Napi::CallbackInfo& info);
@@ -654,23 +659,33 @@ class Workbook : public Napi::ObjectWrap<Workbook> {
   static bool ArgBool(const Napi::CallbackInfo& info, size_t idx);
   /// `info[idx]` for a position the registration's `object` mask guarantees.
   static Napi::Object ArgObject(const Napi::CallbackInfo& info, size_t idx);
+  /// The JS property of this wrapper holding the host function callback
+  /// table, kept on the wrapper as the iterative progress callback is.
+  static Napi::Symbol HostFunctionsKey(Napi::Env env);
 
-  /// Message of the refusal every method but `dispose()` throws while this
-  /// workbook's iterative progress callback runs; the WASM pre-js guard
-  /// throws the same text.
+  /// Shared callback reentry diagnostic. The WASM iterative-progress guard
+  /// uses the same text.
   static constexpr const char* kProgressCallbackReentryMessage =
       "cannot call a Workbook method from its iterative progress callback (kGraphRecalcReentrant, 4005)";
+  /// Host function callback reentry diagnostic.
+  static constexpr const char* kHostFunctionReentryMessage =
+      "cannot call a Workbook method from a host function callback (kGraphRecalcReentrant, 4005)";
 
   /// Runs one JS-visible method with this wrapper's active-call count
   /// raised. A getter or callback the method runs may call back into JS;
   /// `dispose()` from there is refused while the count shows the outer call
   /// still using `handle_`, as the WASM wrapper refuses `delete()`. Every
-  /// other method is refused while the progress callback runs.
+  /// other method is refused while the progress callback runs. A host
+  /// function callback may only use its call record, even when it has access
+  /// to a different workbook on the same thread.
   template <typename Method>
   Napi::Value RunActive(Method method, const Napi::CallbackInfo& info) {
+    // A callback may run while calculation owns the workbook, so refuse
+    // the nested call before it reaches the engine.
+    if (in_host_function_callback_) {
+      return ThrowReentrant(info.Env(), kHostFunctionReentryMessage);
+    }
     if (in_iterative_progress_callback_ && method != static_cast<Method>(&Workbook::Dispose)) {
-      // The solver holds this workbook mid-sweep: a write would deadlock or
-      // change state under it, and a read would see half-computed values.
       return ThrowReentrant(info.Env(), kProgressCallbackReentryMessage);
     }
     ++active_calls_;
@@ -877,6 +892,8 @@ class Workbook : public Napi::ObjectWrap<Workbook> {
   /// convention (`int32_t`, `0` = abort), not a C `bool`.
   static int32_t IterativeProgressTrampoline(uint32_t iteration, double max_residual, uint32_t max_iterations,
                                              void* user_data);
+  static fm_status_t HostFunctionTrampoline(fm_host_call_t* call, void* user_data);
+  static void FreeHostFunction(void* user_data);
   void DestroyHandle(Napi::Env env);
 
   /// Tells V8 how much memory this wrapper is really keeping alive.
@@ -909,6 +926,10 @@ class Workbook : public Napi::ObjectWrap<Workbook> {
   uint32_t active_calls_ = 0;
   /// Set while the iterative progress callback runs.
   bool in_iterative_progress_callback_ = false;
+  /// Host callbacks run on the calling thread and may reach another wrapper.
+  inline static thread_local bool in_host_function_callback_ = false;
+  /// C release callbacks only remove JS map entries while the wrapper is live.
+  bool finalizing_host_callbacks_ = false;
   /// Bytes currently attributed to this wrapper in V8's external-memory
   /// accounting; the baseline `SyncExternalMemory` computes its delta
   /// against.

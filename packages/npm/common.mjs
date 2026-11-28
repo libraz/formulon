@@ -16,6 +16,7 @@ export const ValueKind = Object.freeze({
 });
 export const WorkbookFormat = Object.freeze({ Xlsx: 0, Xlsb: 1 });
 export const CellShift = Object.freeze({ Down: 0, Right: 1, Up: 2, Left: 3 });
+export const HostParamKind = Object.freeze({ Value: 0, Array: 1, Reference: 2 });
 export const SpillCause = Object.freeze({ Occupied: 0, Merged: 1, BeyondEdge: 2 });
 export const TableTotalsRowFunction = Object.freeze({
   None: 0,
@@ -916,6 +917,7 @@ export const FORMULON_MEMBERS = Object.freeze([
   'ParseErrorCode',
   'WorkbookFormat',
   'CellShift',
+  'HostParamKind',
   'SpillCause',
   'PivotCellKind',
   'PivotCellExpansion',
@@ -1290,10 +1292,12 @@ export async function loadFormulon(factory, options, shared, registry) {
 const WORKBOOK_METHODS = Object.freeze([
   '[Symbol.iterator]',
   'activeSheet',
+  'addHostFunction',
   'addPerson',
   'addPivotCache',
   'addSheet',
   'applyTheme',
+  'clearHostFunctions',
   'copySheet',
   'dispose',
   'disposed',
@@ -1309,6 +1313,7 @@ const WORKBOOK_METHODS = Object.freeze([
   'getDefinedName',
   'getDiagnostics',
   'getFullPrecision',
+  'getHostFunction',
   'getIterative',
   'getLocation',
   'getMemoryUsage',
@@ -1327,6 +1332,7 @@ const WORKBOOK_METHODS = Object.freeze([
   'listCellStyles',
   'listDefinedNames',
   'listExternalLinks',
+  'listHostFunctions',
   'listPeople',
   'listPivotCaches',
   'listSheets',
@@ -1342,6 +1348,7 @@ const WORKBOOK_METHODS = Object.freeze([
   'recalcParallel',
   'removeCellStyle',
   'removeDefinedName',
+  'removeHostFunction',
   'removePerson',
   'removePivotCache',
   'removeSheet',
@@ -3918,11 +3925,13 @@ const METHOD_ARITY = Object.freeze({
   'Workbook.addDxf': 1,
   'Workbook.addFill': 1,
   'Workbook.addFont': 1,
+  'Workbook.addHostFunction': 2,
   'Workbook.addNumberFormat': 1,
   'Workbook.addPerson': 1,
   'Workbook.addPivotCache': 1,
   'Workbook.addSheet': 2,
   'Workbook.applyTheme': 1,
+  'Workbook.clearHostFunctions': 0,
   'Workbook.copySheet': 2,
   'Workbook.createDefault': 0,
   'Workbook.createEmpty': 0,
@@ -3946,6 +3955,7 @@ const METHOD_ARITY = Object.freeze({
   'Workbook.getFill': 1,
   'Workbook.getFont': 1,
   'Workbook.getFullPrecision': 0,
+  'Workbook.getHostFunction': 1,
   'Workbook.getIterative': 0,
   'Workbook.getLocation': 0,
   'Workbook.getMemoryUsage': 0,
@@ -3972,6 +3982,7 @@ const METHOD_ARITY = Object.freeze({
   'Workbook.listExternalLinks': 0,
   'Workbook.listFills': 0,
   'Workbook.listFonts': 0,
+  'Workbook.listHostFunctions': 0,
   'Workbook.listNumberFormats': 0,
   'Workbook.listPassthroughs': 0,
   'Workbook.listPeople': 0,
@@ -3989,6 +4000,7 @@ const METHOD_ARITY = Object.freeze({
   'Workbook.recalcParallel': 1,
   'Workbook.removeCellStyle': 1,
   'Workbook.removeDefinedName': 2,
+  'Workbook.removeHostFunction': 1,
   'Workbook.removePerson': 1,
   'Workbook.removePivotCache': 1,
   'Workbook.removeSheet': 1,
@@ -4617,6 +4629,7 @@ const PARAM_NAMES = Object.freeze({
   'Table.setAutoFilter': ['filter'],
   'Table.update': ['patch'],
   'Table.updateStyleOptions': ['patch'],
+  'Workbook.addHostFunction': ['input', 'callback'],
   'Workbook.addPerson': ['person'],
   'Workbook.addPivotCache': ['requestedId'],
   'Workbook.addSheet': ['name', 'options'],
@@ -4628,6 +4641,7 @@ const PARAM_NAMES = Object.freeze({
   'Workbook.getCellPicture': ['pictureId'],
   'Workbook.getCellStyle': ['name'],
   'Workbook.getDefinedName': ['name', 'scope'],
+  'Workbook.getHostFunction': ['name'],
   'Workbook.getPerson': ['id'],
   'Workbook.getTableStyle': ['name'],
   'Workbook.getThemeScriptFont': ['key'],
@@ -4640,6 +4654,7 @@ const PARAM_NAMES = Object.freeze({
   'Workbook.recalcParallel': ['threadCount'],
   'Workbook.removeCellStyle': ['name'],
   'Workbook.removeDefinedName': ['name', 'scope'],
+  'Workbook.removeHostFunction': ['name'],
   'Workbook.removePerson': ['id'],
   'Workbook.removePivotCache': ['cacheId'],
   'Workbook.removeSheet': ['sheet'],
@@ -5236,6 +5251,19 @@ const GRID_COLS = 16384;
 // @limit: engine
 const MAX_VALUES_CELLS = 4194304;
 const BLANK = Object.freeze({ kind: ValueKind.Blank });
+const HOST_FUNCTION_CALLBACK_STATE = { depth: 0 };
+// Facade members a host function callback may use; every other member refuses with 4005.
+const HOST_CALLBACK_MEMBERS = new Set();
+
+function refuseHostCallbackReentry() {
+  if (HOST_FUNCTION_CALLBACK_STATE.depth !== 0) {
+    throw new FormulonError(
+      StatusCode.GraphRecalcReentrant,
+      'cannot call a Workbook method from a host function callback (kGraphRecalcReentrant, 4005)',
+      '',
+    );
+  }
+}
 const DEFAULT_LEGEND = Object.freeze({ position: ChartLegendPosition.Right, overlay: false, hiddenEntries: [] });
 const GEOMETRY_MODES = new Set(Object.values(GeometryMode));
 
@@ -6274,6 +6302,199 @@ function valueRecord(runtime, raw, value, label) {
     return { kind: ValueKind.Number, number: dateSerial(runtime, value, raw.getDate1904(), label)[0] };
   }
   return value;
+}
+
+// @limit: engine
+const MAX_HOST_FUNCTION_ARRAY_CELLS = 1 << 24;
+
+function hostFunctionInput(input) {
+  const label = argLabel('Workbook.addHostFunction', 0);
+  requireObject(input, label);
+  refuseOtherKeys(label, input, [
+    'name',
+    'description',
+    'params',
+    'repeatingCount',
+    'recalcAlways',
+    // Read records are valid inputs. These computed fields are ignored on registration.
+    'minArity',
+    'maxArity',
+  ]);
+  const name = requireString(input.name, `${label}.name`);
+  const description = input.description == null ? null : requireString(input.description, `${label}.description`);
+  const paramInputs = input.params === undefined ? [] : requireArray(input.params, `${label}.params`);
+  const params = Array.from(paramInputs, (param, i) => {
+    const paramLabel = `${label}.params[${i}]`;
+    requireObject(param, paramLabel);
+    refuseOtherKeys(paramLabel, param, ['name', 'description', 'kind', 'optional']);
+    const paramName = requireString(param.name, `${paramLabel}.name`);
+    const paramDescription =
+      param.description == null ? null : requireString(param.description, `${paramLabel}.description`);
+    const kind =
+      param.kind === undefined ? HostParamKind.Value : requireIndex(param.kind, `${paramLabel}.kind`, 'quantity');
+    const optional = param.optional == null ? false : requireBoolean(param.optional, `${paramLabel}.optional`);
+    return { name: paramName, description: paramDescription, kind, optional };
+  });
+  const repeatingCount =
+    input.repeatingCount === undefined ? 0 : requireIndex(input.repeatingCount, `${label}.repeatingCount`, 'quantity');
+  const recalcAlways = input.recalcAlways == null ? false : requireBoolean(input.recalcAlways, `${label}.recalcAlways`);
+  return { name, description, params, repeatingCount, recalcAlways };
+}
+
+/** A scalar tagged value returned by a synchronous host callback. */
+function hostFunctionScalarResult(runtime, value, dateReader, label) {
+  if (value === undefined || value === null) return BLANK;
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return { kind: ValueKind.Error, errorCode: ErrorCode.Num };
+  }
+  if (
+    isObject(value) &&
+    value.kind === ValueKind.Number &&
+    typeof value.number === 'number' &&
+    !Number.isFinite(value.number)
+  ) {
+    return { kind: ValueKind.Error, errorCode: ErrorCode.Num };
+  }
+  return valueRecord(runtime, dateReader, value, label);
+}
+
+/** A rectangular tagged array returned by a callback; checks the complete shape before converting any cell. */
+function hostFunctionArrayResult(runtime, rows, dateReader, label) {
+  if (!Array.isArray(rows)) throw new TypeError(`${label} must be a rectangular array`);
+  const rowCount = rows.length;
+  const columnCount = rowCount === 0 ? 0 : Array.isArray(rows[0]) ? rows[0].length : -1;
+  for (const row of rows) {
+    if (!Array.isArray(row) || row.length !== columnCount) {
+      throw new TypeError(`${label} must be a rectangular array`);
+    }
+  }
+  if (rowCount > GRID_ROWS || columnCount > GRID_COLS) {
+    throw new FormulonError(StatusCode.InvalidArgument, `${label} exceeds the grid`, '');
+  }
+  if (rowCount === 0 || columnCount === 0) return Array.from(rows, (row) => Array.from(row));
+  if (rowCount * columnCount > MAX_HOST_FUNCTION_ARRAY_CELLS) {
+    throw new FormulonError(StatusCode.SecurityResourceLimit, `${label} exceeds the array result limit`, '');
+  }
+  return Array.from(rows, (row, r) =>
+    Array.from(row, (value, c) => hostFunctionScalarResult(runtime, value, dateReader, `${label}[${r}][${c}]`)),
+  );
+}
+
+/** Public callback result converted to the raw tagged representation. */
+function hostFunctionResult(runtime, value, dateReader, label) {
+  if (isObject(value) && typeof value.then === 'function') {
+    // The refused promise must not also surface as an unhandled rejection.
+    try {
+      value.then(undefined, () => undefined);
+    } catch {
+      // `then` is user code; the TypeError below is the call's outcome either way.
+    }
+    throw new TypeError(`${label} must not return a Promise`);
+  }
+  if (Array.isArray(value)) return hostFunctionArrayResult(runtime, value, dateReader, label);
+  return hostFunctionScalarResult(runtime, value, dateReader, label);
+}
+
+function hostFunctionRecord(record) {
+  return {
+    name: record.name,
+    description: record.description ?? null,
+    params: record.params.map(({ name, description, kind, optional }) => ({
+      name,
+      description: description ?? null,
+      kind,
+      optional,
+    })),
+    repeatingCount: record.repeatingCount,
+    minArity: record.minArity,
+    maxArity: record.maxArity,
+    recalcAlways: record.recalcAlways,
+  };
+}
+
+function hostFunctionCallRecord(call) {
+  const caller = call.caller;
+  return {
+    caller:
+      caller == null
+        ? null
+        : {
+            sheetIndex: caller.sheetIndex,
+            cell: { row: caller.cell.row, col: caller.cell.col },
+          },
+  };
+}
+
+function hostFunctionReference(value, label) {
+  requireObject(value, label);
+  requireArray(value.areas, `${label}.areas`);
+  return {
+    areas: value.areas.map((area, i) => {
+      const areaLabel = `${label}.areas[${i}]`;
+      requireObject(area, areaLabel);
+      requireObject(area.range, `${areaLabel}.range`);
+      requireObject(area.range.rect, `${areaLabel}.range.rect`);
+      requireArray(area.values, `${areaLabel}.values`);
+      return {
+        range: {
+          sheet: area.range.sheet,
+          rect: {
+            firstRow: area.range.rect.firstRow,
+            firstCol: area.range.rect.firstCol,
+            lastRow: area.range.rect.lastRow,
+            lastCol: area.range.rect.lastCol,
+          },
+        },
+        sheetName: area.sheetName,
+        values: Array.from(area.values, (row, r) => {
+          requireArray(row, `${areaLabel}.values[${r}]`);
+          return Array.from(row, nativeOf);
+        }),
+      };
+    }),
+  };
+}
+
+function hostFunctionArgument(value, kind, label) {
+  if (value === undefined) return undefined;
+  if (kind === HostParamKind.Reference) return hostFunctionReference(value, label);
+  if (kind === HostParamKind.Array) {
+    requireArray(value, label);
+    return Array.from(value, (row, r) => {
+      requireArray(row, `${label}[${r}]`);
+      return Array.from(row, nativeOf);
+    });
+  }
+  return nativeOf(value);
+}
+
+/**
+ * A bridge factory keeps the callback closure independent of the Workbook instance and raw handle. The raw layer
+ * calls the bridge as `(call, ...rawArgs)` with omitted trailing arguments absent, takes a tagged value or a
+ * rectangular array of them back, and turns a throw into the call's error message.
+ */
+function hostFunctionBridge(runtime, callback, paramKinds, repeatingCount) {
+  const where = 'Workbook.addHostFunction';
+  return function hostFunctionBridgeCallback(call, ...args) {
+    HOST_FUNCTION_CALLBACK_STATE.depth++;
+    try {
+      const count = Math.max(args.length, paramKinds.length);
+      const callbackArgs = new Array(count);
+      for (let i = 0; i < count; i++) {
+        let kind = paramKinds[i];
+        if (kind === undefined && repeatingCount > 0) {
+          const repeatStart = paramKinds.length - repeatingCount;
+          kind = paramKinds[repeatStart + ((i - paramKinds.length) % repeatingCount)];
+        }
+        callbackArgs[i] = hostFunctionArgument(args[i], kind, `${where} callback args[${i}]`);
+      }
+      const result = callback(hostFunctionCallRecord(call), ...callbackArgs);
+      const dateReader = { getDate1904: () => call.date1904 };
+      return hostFunctionResult(runtime, result, dateReader, `${where} callback result`);
+    } finally {
+      HOST_FUNCTION_CALLBACK_STATE.depth--;
+    }
+  };
 }
 
 /**
@@ -8729,6 +8950,7 @@ function makeFacade(Raw, registry, runtime) {
     #disposed = false;
     #deleted = false;
     #ooxml;
+    #hostFunctionHolders;
     // The registry's unregister token: an object of its own, so whoever sees the token cannot reach the workbook.
     #registration = {};
 
@@ -8740,6 +8962,7 @@ function makeFacade(Raw, registry, runtime) {
       }
       this.#handle = raw;
       this.#sheets = [];
+      if (registry !== undefined) this.#hostFunctionHolders = new Set();
       registry?.register(this, raw, this.#registration);
       const count = raw.getSheetCount();
       for (let i = 0; i < count; i++) this.#sheets.push(sheetState.create(this, i, raw.getSheetName(i)));
@@ -8758,6 +8981,7 @@ function makeFacade(Raw, registry, runtime) {
     }
 
     static load(bytes, options) {
+      refuseHostCallbackReentry();
       const data = requireBytes(bytes, 'Workbook.load', 'bytes');
       if (Array.isArray(options)) throw new TypeError(argumentMessage('Workbook.load', 'options', 'must be an object'));
       if (isObject(options)) refuseOtherKeys(argLabel('Workbook.load', 1), options, ['profileId']);
@@ -8765,14 +8989,17 @@ function makeFacade(Raw, registry, runtime) {
     }
 
     static createDefault() {
+      refuseHostCallbackReentry();
       return new Workbook(token, Raw.createDefault());
     }
 
     static createEmpty() {
+      refuseHostCallbackReentry();
       return new Workbook(token, Raw.createEmpty());
     }
 
     static createForProfile(profileId) {
+      refuseHostCallbackReentry();
       return new Workbook(token, Raw.createForProfile(profileId));
     }
 
@@ -8928,6 +9155,43 @@ function makeFacade(Raw, registry, runtime) {
         return ref >= 0 && ref < this.#sheets.length;
       }
       throw new TypeError(`${argLabel('Workbook.hasSheet', 0)} must be a sheet name, a sheet index or a Sheet`);
+    }
+
+    addHostFunction(input, callback) {
+      const where = 'Workbook.addHostFunction';
+      if (typeof callback !== 'function') {
+        throw new TypeError(argumentMessage(where, argumentPath(where, 1), 'must be a function'));
+      }
+      const record = hostFunctionInput(input);
+      const raw = this.#raw;
+      const paramKinds = record.params.map((param) => param.kind);
+      const bridge = hostFunctionBridge(runtime, callback, paramKinds, record.repeatingCount);
+      // A finalization registry comes exactly with the runtimes whose raw it releases; those hold the holder weakly.
+      if (registry === undefined) return raw.addHostFunction(record, bridge);
+
+      const holders = this.#hostFunctionHolders;
+      const holder = { bridge, release: () => holders.delete(holder) };
+      const registrationToken = new WeakRef(holder);
+      const registeredName = raw.addHostFunction(record, registrationToken);
+      holders.add(holder);
+      return registeredName;
+    }
+
+    removeHostFunction(name) {
+      return this.#raw.removeHostFunction(requireString(name, argLabel('Workbook.removeHostFunction', 0)));
+    }
+
+    clearHostFunctions() {
+      return this.#raw.clearHostFunctions();
+    }
+
+    getHostFunction(name) {
+      const record = this.#raw.getHostFunction(requireString(name, argLabel('Workbook.getHostFunction', 0)));
+      return record == null ? null : hostFunctionRecord(record);
+    }
+
+    listHostFunctions() {
+      return this.#raw.listHostFunctions().map(hostFunctionRecord);
     }
 
     activeSheet() {
@@ -9667,17 +9931,44 @@ function installInputGuards(proto, owner) {
 /**
  * Wraps every method `proto` defines itself (not `dispose`) so that the workbook's handle is checked before the
  * call reads or validates its arguments, and so that the workbook counts the call as active until it returns.
+ * Every member, `dispose` and getters included, refuses inside a host function callback unless it is in
+ * `HOST_CALLBACK_MEMBERS`.
  */
 function installCallGuards(proto, workbookOf, liveRaw, activeCalls) {
   for (const name of Object.getOwnPropertyNames(proto)) {
-    if (name === 'constructor' || name === 'dispose') continue;
+    if (name === 'constructor') continue;
     const desc = Object.getOwnPropertyDescriptor(proto, name);
+    const allowed = HOST_CALLBACK_MEMBERS.has(name);
+    if (desc.get !== undefined) {
+      if (allowed) continue;
+      const get = desc.get;
+      Object.defineProperty(proto, name, {
+        ...desc,
+        get() {
+          refuseHostCallbackReentry();
+          return get.call(this);
+        },
+      });
+      continue;
+    }
     if (typeof desc.value !== 'function') continue;
     const inner = desc.value;
+    if (name === 'dispose') {
+      defineMethod(
+        proto,
+        name,
+        namedFunction(name, function (args) {
+          refuseHostCallbackReentry();
+          return inner.apply(this, args);
+        }),
+      );
+      continue;
+    }
     defineMethod(
       proto,
       name,
       namedFunction(name, function (args) {
+        if (!allowed) refuseHostCallbackReentry();
         const workbook = workbookOf(this);
         liveRaw(workbook);
         activeCalls.set(workbook, (activeCalls.get(workbook) ?? 0) + 1);

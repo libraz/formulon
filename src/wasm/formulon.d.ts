@@ -2543,6 +2543,15 @@ export const CellShift: Readonly<{
 /** Union of the {@link CellShift} ordinals. */
 export type CellShift = 0 | 1 | 2 | 3;
 
+/** How a registered function receives a formula argument. */
+export const HostParamKind: Readonly<{
+  Value: 0;
+  Array: 1;
+  Reference: 2;
+}>;
+/** Union of the {@link HostParamKind} ordinals. */
+export type HostParamKind = 0 | 1 | 2;
+
 /** Cell rectangle: 0-based, inclusive corners `(firstRow, firstCol)` through `(lastRow, lastCol)`.
  *  Every rectangle the API returns uses this type. Where a record or an argument takes one, an A1 range
  *  (`'A1:B2'`) is accepted too, and a list of them also takes one A1 range; a space-separated multi-area
@@ -7097,6 +7106,115 @@ export type IterativeProgressCallback = (
   maxIterations: number,
 ) => boolean | undefined | void;
 
+/** The cell whose stored formula invoked a host function. */
+export interface HostCaller {
+  /** The 0-based index of the sheet containing the formula. */
+  readonly sheetIndex: number;
+  /** The cell containing the formula. */
+  readonly cell: CellAddress;
+}
+
+/** The context passed to a host callback. */
+export interface HostCall {
+  /** The formula cell, or `null` for ad-hoc, conditional-format, validation and data-table substitution evaluation. */
+  readonly caller: HostCaller | null;
+}
+
+/** One area of a reference passed to a host function. */
+export interface HostArea {
+  /** Sheet and inclusive rectangle. For a whole axis, the rectangle covers the entire axis. */
+  readonly range: SheetRect;
+  /** Name of the worksheet containing this area. */
+  readonly sheetName: string;
+  /** Values in row order. For a whole axis, these cover its populated head. Blank cells are `null`. */
+  readonly values: readonly (readonly NativeValue[])[];
+}
+
+/** The areas of a reference passed to a host function. */
+export interface HostReference {
+  /** Areas in reference order. */
+  readonly areas: readonly HostArea[];
+}
+
+/** Computes a scalar or rectangular array result. The callback receives one argument per declared parameter,
+ *  in order, with `undefined` for omitted arguments, followed by any additional arguments supplied for
+ *  repeating groups. Blank arguments are `null`. A blank result, whole or as an array element, reads as `0`
+ *  as a built-in formula's blank does. A thrown exception gives `#VALUE!` and a diagnostic.
+ *  Workbook methods called from the callback throw `FormulonError` with `code === StatusCode.GraphRecalcReentrant`. */
+export type HostFunctionCallback = (
+  call: HostCall,
+  ...args: (
+    | null
+    | number
+    | boolean
+    | string
+    | ExcelError
+    | ExcelPicture
+    | readonly (readonly NativeValue[])[]
+    | HostReference
+    | undefined
+  )[]
+) => CellValueInput | undefined | void | readonly (readonly (CellValueInput | undefined)[])[];
+
+/** Parameter metadata as read from a registered host function. */
+export interface HostParam {
+  /** The parameter name shown in function metadata. */
+  readonly name: string;
+  /** The description, or `null` when absent. */
+  readonly description: string | null;
+  /** How the function receives the argument. */
+  readonly kind: HostParamKind;
+  /** Whether the argument may be omitted. */
+  readonly optional: boolean;
+}
+
+/** Declares one parameter of a host function. A {@link HostParam} from a read passes as is. */
+export interface HostParamInput {
+  /** The parameter name shown in function metadata. */
+  name: string;
+  /** The description shown in function metadata. Omit it or pass `null` for no description; an empty string
+   *  fails with `StatusCode.InvalidArgument`. */
+  description?: string | null;
+  /** How the function receives the argument. Omit for `HostParamKind.Value`. */
+  kind?: HostParamKind;
+  /** Whether the argument may be omitted. Omission or `null` makes it required. */
+  optional?: boolean | null;
+}
+
+/** Metadata supplied to `Workbook.addHostFunction`. The `minArity` and `maxArity` of a {@link HostFunction}
+ *  passed back are accepted and ignored; the registration derives both from `params`. */
+export interface HostFunctionInput {
+  /** Name used in formulas: a valid defined name that opens with neither `_` nor U+FF3F, holds none of `?`,
+   *  `\`, U+FF1F, U+FF3C and U+FEFF, and that no locale reads as a cell reference. */
+  name: string;
+  /** The description, or `null` for no description. An empty string fails with `StatusCode.InvalidArgument`. */
+  description?: string | null;
+  /** Parameters in formula order, with required parameters before optional ones. Omission means no parameters. */
+  params?: readonly HostParamInput[];
+  /** Number of trailing parameters that repeat as a group. Omit for a fixed parameter list. */
+  repeatingCount?: number;
+  /** Whether formulas that use the function recalculate on every pass. Omission or `null` uses `false`. */
+  recalcAlways?: boolean | null;
+}
+
+/** Metadata returned for a registered host function. */
+export interface HostFunction {
+  /** The name exactly as registered. */
+  readonly name: string;
+  /** The description, or `null` when absent. */
+  readonly description: string | null;
+  /** Parameters in formula order. */
+  readonly params: readonly HostParam[];
+  /** Number of trailing parameters that repeat as a group. */
+  readonly repeatingCount: number;
+  /** The smallest accepted argument count. */
+  readonly minArity: number;
+  /** The greatest accepted argument count. */
+  readonly maxArity: number;
+  /** Whether formulas that use the function recalculate on every pass. */
+  readonly recalcAlways: boolean;
+}
+
 /** A sheet passed by its `Sheet` handle, its 0-based index, or its name (resolved by name identity, see
  *  {@link Workbook}). A `Sheet` of another workbook fails with `StatusCode.InvalidArgument`. */
 export type SheetRef = Sheet | number | string;
@@ -7562,6 +7680,24 @@ export interface Workbook {
   removePerson(id: string): void;
   /** Reads the person with `id`; `null` when the list has none. */
   getPerson(id: string): Person | null;
+  /** Registers a synchronous function for this workbook and returns its name as registered. Pass the callback as
+   *  the second argument. A missing or non-callable callback throws `TypeError`. A {@link HostFunction} from
+   *  a read passes unchanged as the first argument. An invalid name or parameter declaration fails with
+   *  `StatusCode.InvalidArgument`. A registered host function or a name the evaluator already gives a meaning
+   *  fails with `StatusCode.AlreadyExists`, compared as defined names collide: case, width and kana type fold,
+   *  NFC equals NFD, accents count. A visible defined name with the same spelling still takes precedence in
+   *  formulas. */
+  addHostFunction(input: HostFunctionInput | HostFunction, callback: HostFunctionCallback): string;
+  /** Removes the host function `name` resolves to, as a typed defined name resolves. An unknown name fails with
+   *  `StatusCode.NotFound`. */
+  removeHostFunction(name: string): void;
+  /** Removes every host function registered in this workbook. */
+  clearHostFunctions(): void;
+  /** Reads the host function `name` resolves to, as a typed defined name resolves. Returns `null` for an
+   *  unknown name. */
+  getHostFunction(name: string): HostFunction | null;
+  /** Lists the host functions registered in this workbook, in registration order. */
+  listHostFunctions(): readonly HostFunction[];
   /** The picture the id names, or `null` when this workbook has none with that id. `pictureId` is a
    *  {@link PictureValue.pictureId} or {@link ExcelPicture.pictureId} a read of this workbook returned; an id whose
    *  last cell was cleared still names its picture. */
@@ -9763,6 +9899,8 @@ export interface Formulon {
   WorkbookFormat: typeof WorkbookFormat;
   /** The `CellShift` enum. */
   CellShift: typeof CellShift;
+  /** The `HostParamKind` enum. */
+  HostParamKind: typeof HostParamKind;
   /** The `SpillCause` enum. */
   SpillCause: typeof SpillCause;
   /** The `PivotCellKind` enum. */

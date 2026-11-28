@@ -281,11 +281,16 @@ Workbook::Workbook(const Napi::CallbackInfo& info) : Napi::ObjectWrap<Workbook>(
 }
 
 Workbook::~Workbook() {
+  finalizing_host_callbacks_ = true;
   DestroyHandle(Env());
 }
 
 Napi::Symbol Workbook::IterativeProgressKey(Napi::Env env) {
   return Napi::Symbol::For(env, "formulon.iterativeProgress");
+}
+
+Napi::Symbol Workbook::HostFunctionsKey(Napi::Env env) {
+  return Napi::Symbol::For(env, "formulon.hostFunctions");
 }
 
 void Workbook::DestroyHandle(Napi::Env env) {
@@ -295,6 +300,10 @@ void Workbook::DestroyHandle(Napi::Env env) {
     (void)fm_workbook_set_iterative_progress(handle_, nullptr, nullptr);
     fm_workbook_destroy(handle_);
     handle_ = nullptr;
+  }
+  // The finalizer must not touch JS; Dispose drops the emptied table.
+  if (!finalizing_host_callbacks_) {
+    (void)Value().Delete(HostFunctionsKey(env));
   }
   // With the handle gone the measurement is zero, so this hands the
   // whole reported amount back to V8. Doing it after the destroy (rather
@@ -486,6 +495,11 @@ Napi::Function Workbook::GetClass(Napi::Env env) {
           GuardedInstanceMethod<&Workbook::GetAutoFilter, 0x1ULL>("getAutoFilter"),
           GuardedInstanceMethod<&Workbook::GetAutoFilterXml, 0x1ULL>("getAutoFilterXml"),
           GuardedInstanceMethod<&Workbook::GetPersons>("listPeople"),
+          GuardedInstanceMethod<&Workbook::AddHostFunction>("addHostFunction"),
+          GuardedInstanceMethod<&Workbook::RemoveHostFunction>("removeHostFunction"),
+          GuardedInstanceMethod<&Workbook::ClearHostFunctions>("clearHostFunctions"),
+          GuardedInstanceMethod<&Workbook::GetHostFunction>("getHostFunction"),
+          GuardedInstanceMethod<&Workbook::ListHostFunctions>("listHostFunctions"),
           GuardedInstanceMethod<&Workbook::GetTableAutoFilter, 0x3ULL>("getTableAutoFilter"),
           GuardedInstanceMethod<&Workbook::GetThreadedComments, 0x1ULL>("listThreadedComments"),
           GuardedInstanceMethod<&Workbook::ListInvalidCells, 0x1ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x4ULL, 0x2ULL, 0x6ULL>("getInvalidCells"),
