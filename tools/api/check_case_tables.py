@@ -591,6 +591,21 @@ def _host_surfaces_ok(only) -> bool:
     )
 
 
+def _host_cell_ok(cell) -> bool:
+    return isinstance(cell, str) and re.fullmatch(r"[A-Z]+[1-9][0-9]*", cell) is not None
+
+
+def _host_params_ok(params) -> bool:
+    return isinstance(params, list) and all(
+        isinstance(param, dict)
+        and set(param) == {"kind", "optional"}
+        and _int(param["kind"])
+        and param["kind"] in (0, 1, 2)
+        and isinstance(param["optional"], bool)
+        for param in params
+    )
+
+
 def _check_host_call(row: dict, w: str) -> List[str]:
     if set(row) - {"only"} != HOST_CALL_FIELDS:
         return [f"{w}: fields are {', '.join(sorted(HOST_CALL_FIELDS))}, with optional only"]
@@ -599,21 +614,14 @@ def _check_host_call(row: dict, w: str) -> List[str]:
         problems.append(f"{w}: only lists distinct surfaces from {sorted(HOST_SURFACES)}")
     sheet = row["sheet"]
     if not isinstance(sheet, dict) or not all(
-        re.fullmatch(r"[A-Z]+[1-9][0-9]*", cell) and _host_native_ok(value) for cell, value in sheet.items()
+        _host_cell_ok(cell) and _host_native_ok(value) for cell, value in sheet.items()
     ):
         problems.append(f"{w}: sheet maps A1 cells to native values")
     context = row["context"]
     if not isinstance(context, str) or context not in HOST_CONTEXTS:
         problems.append(f"{w}: context is one of {sorted(HOST_CONTEXTS)}")
     params = row["params"]
-    if not isinstance(params, list) or not all(
-        isinstance(param, dict)
-        and set(param) == {"kind", "optional"}
-        and _int(param["kind"])
-        and param["kind"] in (0, 1, 2)
-        and isinstance(param["optional"], bool)
-        for param in params
-    ):
+    if not _host_params_ok(params):
         problems.append(f"{w}: params is a list of {{kind: 0 | 1 | 2, optional: bool}}")
     repeat = row["repeating_count"]
     repeat_ok = _int(repeat) and isinstance(params, list) and 0 <= repeat <= len(params)
@@ -698,9 +706,196 @@ def _check_host_registration(row: dict, w: str) -> List[str]:
     return problems
 
 
+def _check_host_async(row: dict, w: str) -> List[str]:
+    required = {"id", "spec", "fixture", "steps", "invocations", "cancels"}
+    if set(row) - {"only", "callback"} != required:
+        return [f"{w}: fields are {', '.join(sorted(required))}, with optional callback and only"]
+    problems = []
+
+    def is_formula(value) -> bool:
+        return isinstance(value, str) and value.startswith("=") and len(value) > 1
+
+    def is_count(value) -> bool:
+        return _int(value) and value >= 0
+
+    if "only" in row and not _host_surfaces_ok(row["only"]):
+        problems.append(f"{w}: only lists distinct surfaces from {sorted(HOST_SURFACES)}")
+    for field in ("invocations", "cancels"):
+        if not is_count(row[field]):
+            problems.append(f"{w}: {field} is a non-negative integer")
+
+    spec = row["spec"]
+    mode = None
+    if not isinstance(spec, dict) or set(spec) != {"mode", "params", "on_cancel"}:
+        problems.append(f"{w}: spec fields are mode, on_cancel, params")
+    else:
+        mode = spec["mode"]
+        if not _int(mode) or mode not in (1, 2):
+            problems.append(f"{w}: spec.mode is 1 (async) or 2 (stream)")
+        if spec["on_cancel"] is not True:
+            problems.append(f"{w}: spec.on_cancel is true")
+        if not _host_params_ok(spec["params"]):
+            problems.append(f"{w}: spec.params is a list of {{kind: 0 | 1 | 2, optional: bool}}")
+
+    fixture = row["fixture"]
+    calc_mode = None
+    if not isinstance(fixture, dict):
+        problems.append(f"{w}: fixture is an object")
+    else:
+        if set(fixture) - {"calc_mode", "sheet", "formulas"}:
+            problems.append(f"{w}: fixture fields are calc_mode, formulas, sheet")
+        calc_mode = fixture.get("calc_mode")
+        if calc_mode not in ("auto", "manual"):
+            problems.append(f"{w}: fixture.calc_mode is auto or manual")
+        sheet = fixture.get("sheet")
+        if not isinstance(sheet, dict) or not all(
+            _host_cell_ok(cell) and _host_native_ok(value) for cell, value in sheet.items()
+        ):
+            problems.append(f"{w}: fixture.sheet maps A1 cells to native values")
+        formulas = fixture.get("formulas")
+        if not isinstance(formulas, dict) or not all(
+            _host_cell_ok(cell) and is_formula(value) for cell, value in formulas.items()
+        ):
+            problems.append(f"{w}: fixture.formulas maps A1 cells to formulas beginning with =")
+
+    callback = row.get("callback", {"inline": None})
+    if not isinstance(callback, dict) or set(callback) != {"inline"}:
+        problems.append(f"{w}: callback, when present, is an object with inline")
+    elif "callback" in row:
+        inline = callback["inline"]
+        if not (
+            isinstance(inline, dict)
+            and set(inline) == {"post", "final"}
+            and _host_native_ok(inline["post"])
+            and isinstance(inline["final"], bool)
+        ):
+            problems.append(f"{w}: callback.inline is {{post: native value, final: bool}}")
+        elif mode == 1 and not inline["final"]:
+            problems.append(f"{w}: an inline async post is final")
+
+    step_fields = {
+        "set_formula": {"cell", "formula"},
+        "set_value": {"cell", "value"},
+        "clear": {"cell"},
+        "insert_rows": {"sheet", "at", "count"},
+        "recalc": set(),
+        "recalc_full": set(),
+        "read": {"cell", "expect"},
+        "cf": {"cell", "expect"},
+        "post": {"token", "final", "thread", "status"},
+        "end": {"token", "thread", "status"},
+        "remove": set(),
+        "expect": {"invocations", "cancels", "pending"},
+        "destroy": set(),
+    }
+    steps = row["steps"]
+    if not isinstance(steps, list) or not steps:
+        return problems + [f"{w}: steps is a non-empty list"]
+    if steps[-1] != {"destroy": {}}:
+        problems.append(f"{w}: the last step is destroy")
+
+    observed_tokens = 0
+    observed_cancels = 0
+    evaluated = False
+    for index, step in enumerate(steps):
+        step_where = f"{w}.steps[{index}]"
+        if not isinstance(step, dict) or len(step) != 1:
+            problems.append(f"{step_where}: step has exactly one verb")
+            continue
+        verb, args = next(iter(step.items()))
+        if verb not in step_fields:
+            problems.append(f"{step_where}: unknown verb {verb!r}")
+            continue
+        step_where += f".{verb}"
+        if verb == "destroy" and index != len(steps) - 1:
+            problems.append(f"{step_where}: destroy is only allowed as the last step")
+        if not isinstance(args, dict):
+            problems.append(f"{step_where}: step arguments are an object")
+            continue
+        fields = set(args)
+        required = step_fields[verb]
+        if verb == "post":
+            if fields - {"value", "array"} != required or len(fields & {"value", "array"}) != 1:
+                problems.append(
+                    f"{step_where}: requires token, final, thread, status and exactly one of value or array"
+                )
+                continue
+        elif verb == "expect":
+            if not fields or not fields <= required:
+                problems.append(f"{step_where}: expects at least one of invocations, cancels, pending")
+                continue
+        elif fields != required:
+            problems.append(f"{step_where}: fields are {', '.join(sorted(required)) or '(none)'}")
+            continue
+
+        if "cell" in args and not _host_cell_ok(args["cell"]):
+            problems.append(f"{step_where}: cell is an A1 address")
+        if verb == "set_formula" and not is_formula(args["formula"]):
+            problems.append(f"{step_where}: formula begins with =")
+        if verb == "set_value" and not _host_native_ok(args["value"]):
+            problems.append(f"{step_where}: value is a native value")
+        if verb == "insert_rows" and not (
+            is_count(args["sheet"]) and is_count(args["at"]) and _int(args["count"]) and args["count"] > 0
+        ):
+            problems.append(f"{step_where}: sheet and at are zero-based indices and count is positive")
+        if verb == "read" and not _host_native_ok(args["expect"]):
+            problems.append(f"{step_where}: expect is a native value")
+        if verb == "cf" and not isinstance(args["expect"], bool):
+            problems.append(f"{step_where}: expect is a bool")
+        if verb in ("recalc", "recalc_full") or (verb in ("read", "cf") and calc_mode == "auto"):
+            evaluated = True
+        if verb in ("post", "end"):
+            token = args["token"]
+            if not _int(token) or not 1 <= token <= observed_tokens:
+                problems.append(
+                    f"{step_where}: token is a positive ordinal covered by an earlier expect.invocations checkpoint"
+                )
+            thread = args["thread"]
+            if thread not in ("caller", "other"):
+                problems.append(f"{step_where}: thread is caller or other")
+            elif thread == "other" and row.get("only") != ["c"]:
+                problems.append(f'{step_where}: thread other requires only ["c"]')
+            if args["status"] not in ("OK", "NOT_FOUND", "INVALID_ARGUMENT", "PRECONDITION_FAILED"):
+                problems.append(f"{step_where}: status is OK, NOT_FOUND, INVALID_ARGUMENT or PRECONDITION_FAILED")
+        if verb == "post":
+            if "value" in args and (isinstance(args["value"], list) or not _host_native_ok(args["value"])):
+                problems.append(f"{step_where}: value is a native scalar")
+            if "array" in args and (not isinstance(args["array"], list) or not _host_native_ok(args["array"])):
+                problems.append(f"{step_where}: array is a rectangular native array")
+            if not isinstance(args["final"], bool):
+                problems.append(f"{step_where}: final is a bool")
+        if verb == "expect":
+            if "pending" in args and not isinstance(args["pending"], bool):
+                problems.append(f"{step_where}: pending is a bool")
+            if "cancels" in args:
+                count = args["cancels"]
+                if not (is_count(count) and is_count(row["cancels"]) and observed_cancels <= count <= row["cancels"]):
+                    problems.append(f"{step_where}: cancels never decreases and fits the row total")
+                else:
+                    observed_cancels = count
+            if "invocations" in args:
+                count = args["invocations"]
+                if not (
+                    is_count(count)
+                    and is_count(row["invocations"])
+                    and observed_tokens <= count <= row["invocations"]
+                    and (count == observed_tokens or evaluated)
+                ):
+                    problems.append(f"{step_where}: invocations increases only after evaluation and fits the row total")
+                else:
+                    # Each invocation in these fixtures creates one token.
+                    observed_tokens = count
+                    evaluated = False
+    return problems
+
+
 def check_host_functions(doc: dict) -> List[str]:
     problems = []
-    for section, check in (("calls", _check_host_call), ("registrations", _check_host_registration)):
+    for section, check in (
+        ("calls", _check_host_call),
+        ("registrations", _check_host_registration),
+        ("async", _check_host_async),
+    ):
         table = f"host_function_cases.{section}"
         rows = doc.get(section)
         if not isinstance(rows, list) or not rows or not all(isinstance(row, dict) for row in rows):
@@ -794,6 +989,27 @@ def self_test() -> List[str]:
         "js_error": None,
         "py_error": None,
     }
+    async_post = {"token": 1, "value": 42, "final": False, "thread": "other", "status": "OK"}
+    async_read = {"read": {"cell": "D5", "expect": {"error": "Busy"}}}
+    async_setup = [{"recalc": {}}, {"expect": {"invocations": 1}}]
+    async_destroy = {"destroy": {}}
+    good_host_async = {
+        "id": "stream_post",
+        "spec": {"mode": 2, "params": good_host_call["params"], "on_cancel": True},
+        "fixture": {"calc_mode": "manual", "sheet": {"A1": 1}, "formulas": {"D5": "=HOSTTEST(A1)"}},
+        "steps": [*async_setup, {"post": async_post}, async_read, async_destroy],
+        "invocations": 1,
+        "cancels": 1,
+        "only": ["c"],
+    }
+    async_end_on_async = {
+        "spec": {"mode": 1, "params": good_host_call["params"], "on_cancel": True},
+        "steps": [
+            *async_setup,
+            {"end": {"token": 1, "thread": "caller", "status": "PRECONDITION_FAILED"}},
+            async_destroy,
+        ],
+    }
     pending_ok = {"pending": []}
 
     def with_(base: dict, **kw) -> dict:
@@ -810,8 +1026,11 @@ def self_test() -> List[str]:
     def rt(row, pending=pending_ok):
         return check_roundtrip({"cases": [row]}, pending, {"a.get", "a.set"})
 
-    def host(call=good_host_call, registration=good_host_registration):
-        return check_host_functions({"calls": [call], "registrations": [registration]})
+    def host(call=good_host_call, registration=good_host_registration, async_case=good_host_async):
+        return check_host_functions({"calls": [call], "registrations": [registration], "async": [async_case]})
+
+    def host_async(**overrides):
+        return host(async_case=with_(good_host_async, **overrides))
 
     table_call = with_(
         good_host_call,
@@ -829,7 +1048,7 @@ def self_test() -> List[str]:
     )
     # The well-formed rows must pass, or the negatives below prove nothing.
     baseline = parse(good_parse) + date(good_date) + rt(good_rt) + check_to_native(good_native)
-    baseline += host() + host(table_call) + host(volatile_table_call)
+    baseline += host() + host(table_call) + host(volatile_table_call) + host_async(**async_end_on_async)
     if baseline:
         return [f"well-formed fixture rejected: {baseline}"]
     negatives: Dict[str, Callable[[], List[str]]] = {
@@ -964,6 +1183,51 @@ def self_test() -> List[str]:
             )
         ),
         "host: unexpected function name": lambda: host(with_(good_host_call, formula="=SUM(1)")),
+        "async host: unknown verb": lambda: host_async(steps=[{"unknown": {}}, *good_host_async["steps"]]),
+        "async host: post without token": lambda: host_async(
+            steps=[*async_setup, {"post": {k: v for k, v in async_post.items() if k != "token"}}, async_destroy]
+        ),
+        "async host: destroy before last step": lambda: host_async(steps=[*good_host_async["steps"], {"recalc": {}}]),
+        "async host: missing calc mode": lambda: host_async(
+            fixture={k: v for k, v in good_host_async["fixture"].items() if k != "calc_mode"}
+        ),
+        "async host: background post on binding surface": lambda: host_async(only=["c", "js"]),
+        "async host: token beyond earlier invocations": lambda: host_async(
+            invocations=2,
+            steps=[*async_setup, {"post": with_(async_post, token=2)}, async_destroy],
+        ),
+        "async host: post before invocation checkpoint": lambda: host_async(
+            steps=[{"post": async_post}, *async_setup, async_destroy]
+        ),
+        "async host: non-scalar post value": lambda: host_async(
+            steps=[*async_setup, {"post": with_(async_post, value=[1, 2])}, async_destroy]
+        ),
+        "async host: unknown error value": lambda: host_async(
+            steps=[
+                *async_setup,
+                {"post": async_post},
+                {"read": {"cell": "D5", "expect": {"error": "#BUSY!"}}},
+                async_destroy,
+            ]
+        ),
+        "async host: background end on binding surface": lambda: host_async(
+            only=["c", "js"],
+            steps=[*async_setup, {"end": {"token": 1, "thread": "other", "status": "OK"}}, async_destroy],
+        ),
+        "async host: unknown thread": lambda: host_async(
+            steps=[*async_setup, {"post": with_(async_post, thread="worker")}, async_destroy]
+        ),
+        "async host: malformed inline callback": lambda: host_async(callback={"inline": {"post": 42}}),
+        "async host: empty callback": lambda: host_async(callback={}),
+        "async host: cancels checkpoint decreases": lambda: host_async(
+            steps=[*async_setup, {"expect": {"cancels": 1}}, {"expect": {"cancels": 0}}, async_destroy]
+        ),
+        "async host: cancels checkpoint beyond row total": lambda: host_async(
+            steps=[*async_setup, {"expect": {"cancels": 2}}, async_destroy]
+        ),
+        "async host: unknown end status": lambda: host_async(
+            steps=[*async_setup, {"end": {"token": 1, "thread": "caller", "status": "UNKNOWN"}}, async_destroy]
+        ),
     }
     return [name for name, run in negatives.items() if not run()]
 
