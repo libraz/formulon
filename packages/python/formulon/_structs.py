@@ -754,6 +754,8 @@ HOST_FUNCTION_SPEC = Struct(
         ("callback", PTR),
         ("user_data", PTR),
         ("free_user_data", PTR),
+        ("mode", I32),
+        ("on_cancel", PTR),
     ],
 )
 
@@ -769,6 +771,7 @@ HOST_FUNCTION_INFO = Struct(
         ("max_arity", U32),
         ("recalc_always", I32),
         ("thread_safe", I32),
+        ("mode", I32),
     ],
 )
 

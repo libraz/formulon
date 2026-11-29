@@ -261,6 +261,21 @@ struct ParseErrorRecord {
   std::uint32_t column_cp = 1;
 };
 
+// Preserves the calling thread's diagnostics across callbacks.
+class ScopedLastErrorState {
+ public:
+  ScopedLastErrorState() noexcept;
+  ~ScopedLastErrorState();
+  ScopedLastErrorState(const ScopedLastErrorState&) = delete;
+  ScopedLastErrorState& operator=(const ScopedLastErrorState&) = delete;
+
+ private:
+  std::string message_;
+  std::string context_;
+  ParseErrorRecord parse_error_;
+  bool has_parse_error_;
+};
+
 // The thread-local parse-error record of the current call, or NULL when it
 // recorded none.
 const ParseErrorRecord* last_parse_error();
@@ -720,8 +735,10 @@ struct fm_workbook {
     const_cast<fm_workbook*>(this)->settle_pivot_refresh_on_load();
     return *wb;
   }
-  // The workbook without that refresh, for `fm_workbook_set_profile_id`: the refresh runs under the profile set.
+  // Access without the deferred pivot refresh, for the profile setter (the refresh runs under the profile
+  // set), the host-result posts, the result-listener setter and the pending query.
   formulon::Workbook& workbook_before_refresh_on_load() { return *wb; }
+  const formulon::Workbook& workbook_before_refresh_on_load() const { return *wb; }
   void settle_pivot_refresh_on_load();
 };
 

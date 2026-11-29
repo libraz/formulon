@@ -134,6 +134,19 @@ HOST_SPEC_FIELDS = {
     "only",
     "index",
     "expected_name",
+    "mode",
+    "on_cancel",
+    "expected_mode",
+}
+# A setup registration takes the registration inputs only, never the row-control keys.
+HOST_REGISTER_FIELDS = HOST_SPEC_FIELDS - {
+    "before",
+    "operation",
+    "during_callback",
+    "only",
+    "index",
+    "expected_name",
+    "expected_mode",
 }
 HOST_OPERATIONS = {"add", "remove", "clear", "get", "get_at", "set_value", "destroy"}
 HOST_SURFACES = {"c", "js", "py"}
@@ -676,6 +689,19 @@ def _check_host_call(row: dict, w: str) -> List[str]:
     return problems
 
 
+def _check_host_registration_flags(spec: dict, path: str, allow_numeric_recalc: bool, w: str) -> List[str]:
+    problems = []
+    if "mode" in spec and not _int(spec["mode"]):
+        problems.append(f"{w}: {path}.mode is an integer ordinal")
+    if "on_cancel" in spec and not isinstance(spec["on_cancel"], bool):
+        problems.append(f"{w}: {path}.on_cancel is a bool")
+    if "recalc_always" in spec:
+        recalc_always = spec["recalc_always"]
+        if not isinstance(recalc_always, bool) and not (_int(recalc_always) and allow_numeric_recalc):
+            problems.append(f"{w}: numeric {path}.recalc_always is limited to C-only or binding type-probe rows")
+    return problems
+
+
 def _check_host_registration(row: dict, w: str) -> List[str]:
     if set(row) != HOST_REGISTRATION_FIELDS:
         return [f"{w}: fields are {', '.join(sorted(HOST_REGISTRATION_FIELDS))}"]
@@ -692,6 +718,8 @@ def _check_host_registration(row: dict, w: str) -> List[str]:
         operation = spec.get("operation", "add")
         if not isinstance(operation, str) or operation not in HOST_OPERATIONS:
             problems.append(f"{w}: spec.operation is one of {sorted(HOST_OPERATIONS)}")
+        allow_numeric_recalc = spec.get("only") == ["c"] or row["c_status"] is None
+        problems.extend(_check_host_registration_flags(spec, "spec", allow_numeric_recalc, w))
         if "expected_name" in spec:
             name = spec["expected_name"]
             if not (
@@ -699,6 +727,31 @@ def _check_host_registration(row: dict, w: str) -> List[str]:
                 or (operation in ("add", "get") and isinstance(name, str) and name)
             ):
                 problems.append(f"{w}: spec.expected_name names an added or found function, or null for an absent get")
+        if "expected_mode" in spec:
+            expected_mode = spec["expected_mode"]
+            name = spec.get("expected_name")
+            present_get = operation == "get" and isinstance(name, str) and bool(name)
+            if not _int(expected_mode) or not 0 <= expected_mode <= 2:
+                problems.append(f"{w}: spec.expected_mode is a host function mode ordinal")
+            if row["c_status"] != "OK" or not (present_get or operation == "get_at"):
+                problems.append(f"{w}: spec.expected_mode requires a successful get_at, or a get with expected_name")
+        before = spec.get("before")
+        if before is not None:
+            if not isinstance(before, dict):
+                problems.append(f"{w}: spec.before is an object")
+            elif "register" in before:
+                register = before["register"]
+                if isinstance(register, dict):
+                    unknown_register_fields = set(register) - HOST_REGISTER_FIELDS
+                    if unknown_register_fields:
+                        problems.append(
+                            f"{w}: before.register has unknown spec fields {sorted(unknown_register_fields)}"
+                        )
+                    problems.extend(
+                        _check_host_registration_flags(register, "before.register", allow_numeric_recalc, w)
+                    )
+                elif not isinstance(register, str):
+                    problems.append(f"{w}: before.register is a name or a registration spec object")
     for key, names in _host_status_names().items():
         value = row[key]
         if value is not None and not (isinstance(value, str) and value in names):
@@ -989,6 +1042,20 @@ def self_test() -> List[str]:
         "js_error": None,
         "py_error": None,
     }
+    good_host_mode_registration = {
+        "id": "get_mode",
+        "spec": {
+            "operation": "get",
+            "name": "HOSTTEST",
+            "before": {"register": {"mode": 1, "on_cancel": True}},
+            "expected_name": "HOSTTEST",
+            "expected_mode": 1,
+            "only": ["c"],
+        },
+        "c_status": "OK",
+        "js_error": None,
+        "py_error": None,
+    }
     async_post = {"token": 1, "value": 42, "final": False, "thread": "other", "status": "OK"}
     async_read = {"read": {"cell": "D5", "expect": {"error": "Busy"}}}
     async_setup = [{"recalc": {}}, {"expect": {"invocations": 1}}]
@@ -1049,6 +1116,7 @@ def self_test() -> List[str]:
     # The well-formed rows must pass, or the negatives below prove nothing.
     baseline = parse(good_parse) + date(good_date) + rt(good_rt) + check_to_native(good_native)
     baseline += host() + host(table_call) + host(volatile_table_call) + host_async(**async_end_on_async)
+    baseline += host(registration=good_host_mode_registration)
     if baseline:
         return [f"well-formed fixture rejected: {baseline}"]
     negatives: Dict[str, Callable[[], List[str]]] = {
@@ -1135,7 +1203,39 @@ def self_test() -> List[str]:
         "host: invalid registration operation": lambda: host(
             registration=with_(good_host_registration, spec={"operation": "get_param_at"})
         ),
-        "host: obsolete registration mode": lambda: host(registration=with_(good_host_registration, spec={"mode": 0})),
+        "host: non-integer registration mode": lambda: host(
+            registration=with_(good_host_registration, spec={"mode": "1"})
+        ),
+        "host: non-boolean cancellation callback": lambda: host(
+            registration=with_(good_host_registration, spec={"mode": 1, "on_cancel": 1})
+        ),
+        "host: expected mode outside getter": lambda: host(
+            registration=with_(good_host_registration, spec={"expected_mode": 0})
+        ),
+        "host: expected mode on a get without a found name": lambda: host(
+            registration=with_(
+                good_host_mode_registration,
+                spec={k: v for k, v in good_host_mode_registration["spec"].items() if k != "expected_name"},
+            )
+        ),
+        "host: row-control key in a setup registration": lambda: host(
+            registration=with_(
+                good_host_mode_registration,
+                spec={
+                    **good_host_mode_registration["spec"],
+                    "before": {"register": {"mode": 1, "on_cancel": True, "operation": "get"}},
+                },
+            )
+        ),
+        "host: setup registration neither name nor object": lambda: host(
+            registration=with_(
+                good_host_mode_registration,
+                spec={**good_host_mode_registration["spec"], "before": {"register": 1}},
+            )
+        ),
+        "host: numeric recalc flag on mixed surfaces": lambda: host(
+            registration=with_(good_host_registration, spec={"recalc_always": 1})
+        ),
         "host: invalid expected name": lambda: host(
             registration=with_(good_host_registration, spec={"operation": "get", "expected_name": 1})
         ),

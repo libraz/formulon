@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <deque>
 #include <limits>
 #include <memory>
 #include <string>
@@ -451,6 +452,16 @@ fm_status_t AddFunction(fm_workbook_t* wb, const std::string& name, fm_host_func
   return fm_workbook_add_host_function(wb, &spec, out_name);
 }
 
+extern "C" void NoopCancel(uint64_t, void*) {}
+
+std::int32_t TriStateFromJson(const Json* value) {
+  if (value == nullptr)
+    return FM_TRISTATE_DEFAULT;
+  if (value->kind == Json::Kind::kBool)
+    return value->boolean ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+  return static_cast<std::int32_t>(value->number);
+}
+
 std::pair<std::uint32_t, std::uint32_t> CellAddress(const std::string& address) {
   std::size_t split = 0;
   std::uint32_t col = 0;
@@ -732,10 +743,10 @@ TEST(HostFunction, EveryCallsCaseAdmittedForC) {
   EXPECT_GT(admitted, 0U);
 }
 
-fm_status_t RegisterFromSpec(fm_workbook_t* wb, const Json& row, std::string* returned_name,
-                             std::vector<std::string>* backing) {
-  const Json& input = row.At("spec");
-  backing->reserve(2U);
+// A deque keeps the strings of earlier calls in place, so their pointers stay valid. A setup registration
+// passes `setup` and always adds; only a row's own spec selects another operation.
+fm_status_t RegisterFromSpec(fm_workbook_t* wb, const Json& input, bool setup, std::string* returned_name,
+                             int32_t* returned_mode, std::deque<std::string>* backing) {
   fm_host_function_spec_t spec = FM_STRUCT_INIT(fm_host_function_spec_t);
   const Json* name = input.Find("name");
   if (name != nullptr) {
@@ -808,14 +819,19 @@ fm_status_t RegisterFromSpec(fm_workbook_t* wb, const Json& row, std::string* re
   if (input.Find("repeating_count") != nullptr && input.At("repeating_count").kind == Json::Kind::kNumber) {
     spec.repeating_count = static_cast<uint32_t>(input.At("repeating_count").number);
   }
-  spec.recalc_always = input.Find("recalc_always") != nullptr ? static_cast<int32_t>(input.At("recalc_always").number)
-                                                              : FM_TRISTATE_FALSE;
+  spec.recalc_always = TriStateFromJson(input.Find("recalc_always"));
+  if (const Json* mode = input.Find("mode"); mode != nullptr && mode->kind == Json::Kind::kNumber)
+    spec.mode = static_cast<int32_t>(mode->number);
+  spec.on_cancel = input.Find("on_cancel") != nullptr && input.At("on_cancel").kind == Json::Kind::kBool &&
+                           input.At("on_cancel").boolean
+                       ? &NoopCancel
+                       : nullptr;
   if (input.Find("struct_size") != nullptr)
     spec.struct_size = static_cast<uint32_t>(input.At("struct_size").number);
   const Json* callback = input.Find("callback");
   spec.callback = callback != nullptr && callback->kind == Json::Kind::kNull ? nullptr : &ReturnOne;
 
-  const Json* operation_value = input.Find("operation");
+  const Json* operation_value = setup ? nullptr : input.Find("operation");
   const std::string operation = operation_value != nullptr ? operation_value->text : "add";
   const Json* name_arg = input.Find("name");
   if (operation == "add") {
@@ -838,6 +854,7 @@ fm_status_t RegisterFromSpec(fm_workbook_t* wb, const Json& row, std::string* re
       *returned_name = "<absent>";
     } else if (status == FM_STATUS_OK && present == 1) {
       *returned_name = info.name != nullptr ? info.name : "<null-name>";
+      *returned_mode = info.mode;
     } else if (status == FM_STATUS_OK) {
       *returned_name = "<invalid-present>";
     }
@@ -847,11 +864,81 @@ fm_status_t RegisterFromSpec(fm_workbook_t* wb, const Json& row, std::string* re
     fm_host_function_info_t info = FM_STRUCT_INIT(fm_host_function_info_t);
     const std::size_t index = input.Find("index") != nullptr ? static_cast<std::size_t>(input.At("index").number) : 0U;
     const fm_status_t status = fm_workbook_get_host_function_at(wb, index, &info);
-    if (status == FM_STATUS_OK)
+    if (status == FM_STATUS_OK) {
       *returned_name = info.name != nullptr ? info.name : "<null-name>";
+      *returned_mode = info.mode;
+    }
     return status;
   }
   return FM_STATUS_INVALID_ARGUMENT;
+}
+
+void RunRegistrationRow(const Json& row, bool* completed) {
+  *completed = false;
+  const Json& spec_json = row.At("spec");
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  std::deque<std::string> backing;
+  const Json* before = spec_json.Find("before");
+  if (before != nullptr && before->Find("register") != nullptr) {
+    const Json& registration = before->At("register");
+    if (registration.kind == Json::Kind::kString) {
+      ASSERT_EQ(AddFunction(wb.handle, registration.text), FM_STATUS_OK);
+    } else {
+      ASSERT_EQ(registration.kind, Json::Kind::kObject);
+      std::string ignored_name;
+      int32_t ignored_mode = -1;
+      ASSERT_EQ(RegisterFromSpec(wb.handle, registration, true, &ignored_name, &ignored_mode, &backing), FM_STATUS_OK);
+    }
+  }
+  if (before != nullptr && before->Find("defined_name") != nullptr) {
+    ASSERT_EQ(SetDefinedName(wb.handle, before->At("defined_name").text.c_str(), "1"), FM_STATUS_OK);
+  }
+
+  const bool during = spec_json.Find("during_callback") != nullptr && spec_json.At("during_callback").boolean;
+  std::string returned_name;
+  int32_t returned_mode = -1;
+  fm_status_t status = FM_STATUS_OK;
+  ReentryState reentry;
+  reentry.workbook = wb.handle;
+  if (during) {
+    reentry.operation = spec_json.Find("operation") != nullptr ? spec_json.At("operation").text : "add";
+    reentry.name = spec_json.Find("name") != nullptr ? spec_json.At("name").text : "HOSTTEST";
+    if (before == nullptr || before->Find("register") == nullptr) {
+      ASSERT_EQ(AddFunction(wb.handle, "HOSTTEST"), FM_STATUS_OK);
+    }
+    ASSERT_EQ(AddFunction(wb.handle, "TRIGGER", &ProbeReentry, &reentry), FM_STATUS_OK);
+    ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 4, 3, "=TRIGGER()"), FM_STATUS_OK);
+    status = fm_workbook_recalc(wb.handle);
+    ASSERT_EQ(status, FM_STATUS_OK) << fm_get_last_error_message();
+    ASSERT_EQ(reentry.statuses.size(), 1U);
+    status = reentry.statuses.front();
+  } else {
+    status = RegisterFromSpec(wb.handle, spec_json, false, &returned_name, &returned_mode, &backing);
+  }
+  EXPECT_STREQ(fm_get_status_name(status), row.At("c_status").text.c_str());
+
+  const Json* expected_name = spec_json.Find("expected_name");
+  if (status == FM_STATUS_OK && expected_name != nullptr) {
+    if (expected_name->kind == Json::Kind::kNull) {
+      EXPECT_EQ(returned_name, "<absent>");
+    } else {
+      EXPECT_EQ(returned_name, expected_name->text);
+    }
+  }
+  const Json* expected_mode = spec_json.Find("expected_mode");
+  if (status == FM_STATUS_OK && expected_mode != nullptr) {
+    // The mode is read only from a record the get found.
+    EXPECT_NE(returned_mode, -1) << row.At("id").text;
+    EXPECT_EQ(returned_mode, static_cast<int32_t>(expected_mode->number)) << row.At("id").text;
+  }
+  const Json* operation = spec_json.Find("operation");
+  if (status == FM_STATUS_OK && (operation == nullptr || operation->text == "add")) {
+    const Json* requested = spec_json.Find("name");
+    const std::string spelling = requested == nullptr ? "HOSTTEST" : requested->text;
+    EXPECT_EQ(returned_name, spelling);
+  }
+  *completed = true;
 }
 
 TEST(HostFunction, EveryRegistrationCaseAdmittedForC) {
@@ -860,59 +947,14 @@ TEST(HostFunction, EveryRegistrationCaseAdmittedForC) {
   std::size_t admitted = 0;
   std::size_t ran = 0;
   for (const Json& row : table.At("registrations").items) {
-    const Json& spec_json = row.At("spec");
-    if (!OnlyHasC(spec_json) || !HasCStatus(row))
+    if (!OnlyHasC(row.At("spec")) || !HasCStatus(row))
       continue;
     ++admitted;
     SCOPED_TRACE(row.At("id").text);
-    WorkbookGuard wb;
-    ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
-    std::vector<std::string> backing;
-    const Json* before = row.At("spec").Find("before");
-    if (before != nullptr && before->Find("register") != nullptr) {
-      ASSERT_EQ(AddFunction(wb.handle, before->At("register").text), FM_STATUS_OK);
-    }
-    if (before != nullptr && before->Find("defined_name") != nullptr) {
-      ASSERT_EQ(SetDefinedName(wb.handle, before->At("defined_name").text.c_str(), "1"), FM_STATUS_OK);
-    }
-
-    const bool during = spec_json.Find("during_callback") != nullptr && spec_json.At("during_callback").boolean;
-    std::string returned_name;
-    fm_status_t status = FM_STATUS_OK;
-    ReentryState reentry;
-    reentry.workbook = wb.handle;
-    if (during) {
-      reentry.operation = spec_json.Find("operation") != nullptr ? spec_json.At("operation").text : "add";
-      reentry.name = spec_json.Find("name") != nullptr ? spec_json.At("name").text : "HOSTTEST";
-      if (before == nullptr || before->Find("register") == nullptr) {
-        ASSERT_EQ(AddFunction(wb.handle, "HOSTTEST"), FM_STATUS_OK);
-      }
-      ASSERT_EQ(AddFunction(wb.handle, "TRIGGER", &ProbeReentry, &reentry), FM_STATUS_OK);
-      ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 4, 3, "=TRIGGER()"), FM_STATUS_OK);
-      status = fm_workbook_recalc(wb.handle);
-      ASSERT_EQ(status, FM_STATUS_OK) << fm_get_last_error_message();
-      ASSERT_EQ(reentry.statuses.size(), 1U);
-      status = reentry.statuses.front();
-    } else {
-      status = RegisterFromSpec(wb.handle, row, &returned_name, &backing);
-    }
-    EXPECT_STREQ(fm_get_status_name(status), row.At("c_status").text.c_str());
-
-    const Json* expected_name = spec_json.Find("expected_name");
-    if (status == FM_STATUS_OK && expected_name != nullptr) {
-      if (expected_name->kind == Json::Kind::kNull) {
-        EXPECT_EQ(returned_name, "<absent>");
-      } else {
-        EXPECT_EQ(returned_name, expected_name->text);
-      }
-    }
-    const Json* operation = spec_json.Find("operation");
-    if (status == FM_STATUS_OK && (operation == nullptr || operation->text == "add")) {
-      const Json* requested = spec_json.Find("name");
-      const std::string spelling = requested == nullptr ? "HOSTTEST" : requested->text;
-      EXPECT_EQ(returned_name, spelling);
-    }
-    ++ran;
+    bool completed = false;
+    RunRegistrationRow(row, &completed);
+    if (completed)
+      ++ran;
   }
   EXPECT_EQ(ran, admitted);
   EXPECT_GT(admitted, 0U);
@@ -1030,6 +1072,7 @@ enum class SetterProbe {
   kInvalidUtf8Result,
   kInvalidUtf8ArrayElement,
   kInvalidUtf8Message,
+  kOverlongTextBeforeInvalidUtf8,
 };
 
 struct SetterProbeState {
@@ -1105,6 +1148,17 @@ extern "C" fm_status_t ProbeSetter(fm_host_call_t* call, void* user_data) {
       state->status = fm_host_call_set_error_message(call, invalid);
       break;
     }
+    case SetterProbe::kOverlongTextBeforeInvalidUtf8: {
+      const std::string overlong(32768, 'x');
+      const char invalid[] = {static_cast<char>(0xFF), '\0'};
+      fm_value_t values[2] = {};
+      values[0].kind = FM_VALUE_KIND_TEXT;
+      values[0].u.text = overlong.c_str();
+      values[1].kind = FM_VALUE_KIND_TEXT;
+      values[1].u.text = invalid;
+      state->status = fm_host_call_set_result_array(call, 1, 2, values);
+      break;
+    }
   }
   return FM_STATUS_OK;
 }
@@ -1151,6 +1205,8 @@ TEST(HostFunction, SetterRejectsInvalidValues) {
       {SetterProbe::kUnknownPicture, FM_STATUS_INVALID_ARGUMENT},
       {SetterProbe::kNonFiniteNumber, FM_STATUS_INVALID_ARGUMENT},
       {SetterProbe::kEmptyMessage, FM_STATUS_INVALID_ARGUMENT},
+      // The first failing element wins, as for the array post.
+      {SetterProbe::kOverlongTextBeforeInvalidUtf8, FM_STATUS_INVALID_ARGUMENT},
   };
   for (const auto& [probe, expected_status] : cases) {
     SCOPED_TRACE(static_cast<int>(probe));

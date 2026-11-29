@@ -21,7 +21,6 @@
 #include "c_api/parts/pivot_internal.h"
 #include "c_api/parts/struct_v1_sizes.h"
 #include "eval/function_registry.h"
-#include "eval/recalc_engine.h"
 #include "io/format_detect.h"
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
@@ -149,8 +148,7 @@ fm_status_t begin_save(const fm_workbook_t* wb, std::int32_t format, uint8_t** o
 // the same state, so a failed write keeps the commit.
 fm_status_t commit_for_save(fm_workbook_t* wb) {
   formulon::Workbook& book = wb->workbook();
-  if (book.calc_mode() == formulon::CalcMode::kManual && book.calc_options().calc_on_save &&
-      book.recalc_engine().dirty().size() != 0U) {
+  if (book.calc_mode() == formulon::CalcMode::kManual && book.calc_options().calc_on_save && book.has_dirty_cells()) {
     auto r = book.recalc(formulon::eval::default_registry());
     if (!r) {
       return set_last_error(r.error());
@@ -328,7 +326,10 @@ extern "C" fm_status_t fm_workbook_get_memory_usage(const fm_workbook_t* wb, siz
 }
 
 extern "C" void fm_workbook_destroy(fm_workbook_t* wb) {
-  // Mirrors `free(NULL)` semantics: silently accept NULL handles.
+  if (wb == nullptr) {
+    return;
+  }
+  const formulon::c_api::parts::ScopedLastErrorState diagnostics;
   delete wb;
 }
 

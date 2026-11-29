@@ -229,6 +229,12 @@ entries:
     c: thread_safe
     surfaces: [c]
     note: "Registration by JavaScript or Python always uses the calling thread."
+  field.host_function_input_on_cancel:
+    kind: field
+    record: record.host_function_input
+    c: on_cancel
+    surfaces: [c]
+    note: "The bindings install the cancel callback themselves."
   field.host_function_info_thread_safe:
     kind: field
     record: record.host_function
@@ -247,6 +253,25 @@ entries:
     c: params_count
     surfaces: [c]
     note: "The bindings use the length of params."
+  enum.host_function_mode:
+    kind: enum
+    c: fm_host_function_mode_t
+    surfaces: [c]
+  constant.fm_host_function_mode_sync:
+    kind: constant
+    c: FM_HOST_FUNCTION_MODE_SYNC
+    enum: enum.host_function_mode
+    surfaces: [c]
+  constant.fm_host_function_mode_async:
+    kind: constant
+    c: FM_HOST_FUNCTION_MODE_ASYNC
+    enum: enum.host_function_mode
+    surfaces: [c]
+  constant.fm_host_function_mode_stream:
+    kind: constant
+    c: FM_HOST_FUNCTION_MODE_STREAM
+    enum: enum.host_function_mode
+    surfaces: [c]
   enum.host_param_kind:
     kind: enum
     c: fm_host_param_kind_t
@@ -440,6 +465,43 @@ entries:
     scope: host_call
     noun: error_message
     c: fm_host_call_set_error_message
+    surfaces: [c]
+  host_call.create_token:
+    kind: op
+    scope: host_call
+    noun: token
+    c: fm_host_call_create_token
+    surfaces: [c]
+  host_result.post_value:
+    kind: op
+    scope: workbook
+    noun: host_result_value
+    c: fm_workbook_post_host_result_value
+    surfaces: [c]
+  host_result.post_array:
+    kind: op
+    scope: workbook
+    noun: host_result_array
+    c: fm_workbook_post_host_result_array
+    surfaces: [c]
+  host_result.post_failure:
+    kind: op
+    scope: workbook
+    noun: host_failure
+    c: fm_workbook_post_host_failure
+    surfaces: [c]
+  host_result_listener.set:
+    kind: op
+    scope: workbook
+    noun: host_result_listener
+    c: fm_workbook_set_host_result_listener
+    surfaces: [c]
+  pending_host_calls.has:
+    kind: op
+    scope: workbook
+    noun: pending_host_calls
+    c: fm_workbook_has_pending_host_calls
+    returns: bool
     surfaces: [c]
   type.status:
     kind: typedef

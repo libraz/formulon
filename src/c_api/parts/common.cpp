@@ -123,6 +123,20 @@ void clear_last_error() {
   g_has_last_parse_error = false;
 }
 
+ScopedLastErrorState::ScopedLastErrorState() noexcept
+    : parse_error_(g_last_parse_error), has_parse_error_(g_has_last_parse_error) {
+  message_.swap(g_last_error_message);
+  context_.swap(g_last_error_context);
+  g_has_last_parse_error = false;
+}
+
+ScopedLastErrorState::~ScopedLastErrorState() {
+  message_.swap(g_last_error_message);
+  context_.swap(g_last_error_context);
+  g_last_parse_error = parse_error_;
+  g_has_last_parse_error = has_parse_error_;
+}
+
 fm_status_t set_last_error(const formulon::Error& err) {
   g_last_error_message = err.message;
   g_last_error_context = err.context;

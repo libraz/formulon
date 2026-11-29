@@ -88,7 +88,7 @@ _SCOPES_LONGEST_FIRST = tuple(sorted(SCOPES, key=len, reverse=True))
 # The closed verb vocabulary. A new verb lands in the same change as its use.
 C_VERBS = frozenset(
     {
-        "get", "set", "is", "has", "clear",
+        "get", "set", "post", "is", "has", "clear",
         "add", "update", "remove", "insert", "delete",
         "create", "destroy",
         "copy", "move", "rename", "reset", "load", "save", "recalc", "evaluate",

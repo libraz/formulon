@@ -120,7 +120,17 @@
  *     that may launch and join internal worker threads for the duration of
  *     one call. Those implementation threads do not make cross-call handle
  *     access safe, and the same-handle external-concurrency restriction
- *     remains in force.
+ *     remains in force for ordinary calls.
+ *   * Host result delivery is the exception: the three result posts
+ *     (`fm_workbook_post_host_result_value`, `_array` and
+ *     `fm_workbook_post_host_failure`), `fm_workbook_set_host_result_listener`
+ *     and `fm_workbook_has_pending_host_calls` may be called from any thread,
+ *     concurrently with recalc, saves, ordinary edits and each other, and from
+ *     inside a result listener; the posts and the pending query also from
+ *     inside a host callback. `fm_workbook_destroy` is the exception and
+ *     states its own rule. A post is *accepted* once it will
+ *     return `FM_STATUS_OK`: its checks have passed and only the result
+ *     listener call remains before it returns.
  *   * A value read can calculate: under `FM_CALC_MODE_AUTO` /
  *     `FM_CALC_MODE_AUTO_NO_TABLE` it first recalculates dirty cells, so the
  *     owner-thread contract covers reads exactly as it covers mutations. Such a
@@ -651,6 +661,22 @@ FM_API fm_status_t fm_workbook_get_memory_usage(const fm_workbook_t* wb, size_t*
  * `wb == NULL` is a no-op (mirrors `free()` semantics). Every text
  * pointer previously surfaced through `fm_sheet_get_value` /
  * `fm_workbook_get_sheet_name` is invalidated.
+ *
+ * Waits until posts already accepted and listener calls already running on
+ * other threads return, then calls `on_cancel` for each pending token. There
+ * is no barrier before acceptance: a post that races destroy before it is
+ * accepted is the host's to exclude, and a token's `on_cancel` is where the
+ * host waits for its own running posts to that token. No function may be
+ * called with `wb` after `fm_workbook_destroy` returns, and
+ * `fm_workbook_destroy` itself must not be called from a host callback,
+ * `on_cancel`, `free_user_data` or the result listener; what each of those
+ * may call is stated in its own documentation.
+ *
+ * fm_workbook_destroy must not run concurrently with any other call on the
+ * handle, except a post for a token that is still pending: no final or end
+ * has been accepted for it and its on_cancel has not returned.
+ * A listener or a posting thread that waits on the destroying thread can
+ * deadlock.
  */
 FM_API void fm_workbook_destroy(fm_workbook_t* wb);
 
@@ -704,6 +730,11 @@ typedef enum {
  * `calcOnSave` recalculates, and pivots left stale by a cache edit are
  * projected into their cells. A write that fails keeps those changes; a
  * retry starts from the same state and writes the same bytes.
+ *
+ * If the save recalculates, it includes every host result whose post was
+ * accepted before that recalculation started, even if the post has not
+ * returned yet because its listener is still running. A save without
+ * recalculation writes the cached values.
  *
  * Lifetime: owned (until fm_buffer_destroy).
  *
@@ -770,8 +801,8 @@ typedef struct {
  * return. `*out_diagnostics` is therefore always written, success or
  * failure; on failure it reads all-zero.
  *
- * The returned `out_bytes` buffer follows the `fm_buffer_destroy` ownership
- * rule documented above.
+ * The same host-result and `fm_buffer_destroy` ownership rules apply as for
+ * `fm_workbook_save`.
  *
  * Lifetime: owned (until fm_buffer_destroy).
  *
@@ -4224,11 +4255,28 @@ typedef enum {
   FM_HOST_ARG_KIND_OMITTED = 3,   /**< An omitted argument slot. */
 } fm_host_arg_kind_t;
 
-/** Computes a result using the call context. Every status other than
- *  `FM_STATUS_OK` marks the call as failed. A failed call or a call that returns
- *  without setting a result produces `#VALUE!`. The engine does not interpret
- *  the callback's status value.
+/** How a registered host function delivers results.
  *
+ *  An ASYNC or STREAM callback creates a token with `fm_host_call_create_token`
+ *  and posts results to it later. Until its first result is published, a cell
+ *  whose call is pending reads `#BUSY!` (saved as `#VALUE!`). Calls the
+ *  callback cannot tell apart (the same function with the same argument
+ *  values under the same date system) share one callback invocation and one
+ *  token across every cell that makes them. */
+typedef enum {
+  FM_HOST_FUNCTION_MODE_SYNC = 0,   /**< Sets a result in the callback. */
+  FM_HOST_FUNCTION_MODE_ASYNC = 1,  /**< Sets an immediate result or posts one final result. */
+  FM_HOST_FUNCTION_MODE_STREAM = 2, /**< Posts partial results and can end the stream. */
+} fm_host_function_mode_t;
+
+/** Computes a result using the call context. Every status other than
+ *  `FM_STATUS_OK` marks the call as failed. A failed call or a call that
+ *  returns without setting a result or creating a token produces `#VALUE!`.
+ *  The engine does not interpret the callback's status value.
+ *
+ *  The callback may use the call accessors, result and error setters,
+ *  `fm_host_call_create_token`, the workbook result posts, and
+ *  `fm_workbook_has_pending_host_calls`.
  *  Inside the callback, workbook recalc (including full and parallel forms),
  *  data-table recalc, and adding, removing or clearing host registrations
  *  return `FM_STATUS_GRAPH_RECALC_REENTRANT` (4005). The same status applies to
@@ -4236,6 +4284,34 @@ typedef enum {
  *  that gate succeeds without recalculating. Other workbook calls are a
  *  contract violation. */
 typedef fm_status_t (*fm_host_function_cb)(fm_host_call_t* call, void* user_data);
+
+/** Reports that a pending token was cancelled. The token is positive, at
+ *  most 2^53-1, and is never reused. After a token is cancelled, posts to it return `FM_STATUS_NOT_FOUND`.
+ *
+ *  A token is cancelled when a recalculation ends with nothing left to
+ *  calculate and no cell uses its call any more, when its function is removed
+ *  or the host functions are cleared, when the callback that created it
+ *  returns a status other than `FM_STATUS_OK`, and when the workbook is
+ *  destroyed. No cancellation is reported for a token that already has an
+ *  accepted final result, end or failure.
+ *
+ *  Runs without a workbook lock on the thread that delivers the cancellation:
+ *  the one calling the recalc (including a value read or save that
+ *  recalculates), the registry call or `fm_workbook_destroy`. The host
+ *  callback reentry rules apply. Only the workbook result posts and
+ *  `fm_workbook_has_pending_host_calls` may be called with that workbook.
+ *  on_cancel must not return while another thread is inside a post for that token.
+ */
+typedef void (*fm_host_cancel_cb)(uint64_t token, void* user_data);
+
+/** Reports an accepted post on the posting thread before the post returns.
+ *
+ *  Inside the listener, only the result posts, `fm_workbook_has_pending_host_calls`
+ *  and `fm_workbook_set_host_result_listener` may be called with `wb`; the
+ *  listener can run while a host callback holds the workbook, so no other
+ *  call is safe there.
+ */
+typedef void (*fm_host_result_listener_cb)(uint64_t token, void* user_data);
 
 /** Releases the caller's registration data during removal, clear or workbook
  *  destruction. If supplied, this callback runs even when user data is `NULL`.
@@ -4267,6 +4343,9 @@ typedef struct {
   fm_host_function_cb callback;             /**< The callback that supplies the result. */
   void* user_data;                          /**< Opaque data passed to the callbacks. */
   fm_host_user_data_free_cb free_user_data; /**< The optional release callback. */
+  /** How the function delivers results. The default is synchronous. */
+  int32_t mode;                /* fm_host_function_mode_t */
+  fm_host_cancel_cb on_cancel; /**< Required for ASYNC and STREAM, `NULL` for SYNC. */
 } fm_host_function_spec_t;
 
 /** Metadata of a registered host function. */
@@ -4281,6 +4360,8 @@ typedef struct {
   uint32_t max_arity;            /**< Greatest accepted argument count. */
   int32_t recalc_always;         /**< 1 if the function runs on every recalc, otherwise 0. */
   int32_t thread_safe;           /**< 1 if the function may be called from workers, otherwise 0. */
+  /** How the function delivers results. */
+  int32_t mode; /* fm_host_function_mode_t */
 } fm_host_function_info_t;
 
 /** Coordinates and sheet name of a reference argument area. */
@@ -4510,7 +4591,9 @@ FM_API fm_status_t fm_workbook_remove_person(fm_workbook_t* wb, const char* id);
  *           U+FF1F, U+FF3C and U+FEFF, and that no locale reads as a cell reference), the description or a
  *           parameter description is empty, `repeating_count` exceeds `params_count`, a parameter's `kind` is not
  *           a `fm_host_param_kind_t` member, its `optional` is not `0` or `1`, a required parameter follows an
- *           optional one, or `recalc_always` or `thread_safe` is not a `fm_tristate_t` member;
+ *           optional one, `recalc_always` or `thread_safe` is not a `fm_tristate_t` member, `mode` is not a
+ *           `fm_host_function_mode_t` member, `recalc_always` is true outside SYNC mode, or `on_cancel` is
+ *           absent in ASYNC or STREAM mode or supplied in SYNC mode;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when the name, the description or a parameter's name or
  *           description is not valid UTF-8;
  *         `FM_STATUS_ALREADY_EXISTS` (7) when a host function of that name is registered or the evaluator already
@@ -4708,7 +4791,8 @@ FM_API fm_status_t fm_host_call_get_arg_area_value_at(const fm_host_call_t* call
 
 /**
  * @brief Reads the cell whose stored formula invoked the callback, outside
- *        data-table substitution. `*out_present` is `1` and `*out` filled
+ *        data-table substitution, for a SYNC function. ASYNC and STREAM calls
+ *        have no caller. `*out_present` is `1` and `*out` filled
  *        when there is one, else `0` and `*out` zeroed (still `FM_STATUS_OK`
  *        (0)).
  *
@@ -4726,7 +4810,7 @@ FM_API fm_status_t fm_host_call_get_caller(const fm_host_call_t* call, int32_t* 
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `call` or `value` is `NULL`;
  *         `FM_STATUS_BINDING_INVALID_HANDLE` (7000) when `call` is not the running callback's handle;
- *         `FM_STATUS_PRECONDITION_FAILED` (9) when the call already has a result;
+ *         `FM_STATUS_PRECONDITION_FAILED` (9) when the call already has a result or token, or is STREAM;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when the text is not valid UTF-8;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when a `TEXT` value's string is `NULL`, the kind is not a scalar kind,
  *           the number is not finite, the error code or picture id is unknown, or the text is longer than 32,767
@@ -4738,16 +4822,20 @@ FM_API fm_status_t fm_host_call_set_result_value(fm_host_call_t* call, const fm_
  * @brief Copies a row-major array result into the call; each value follows
  *        the `fm_host_call_set_result_value` rules. A zero dimension yields
  *        `#CALC!`. The shape is checked before any value: the result state,
- *        then the grid, then the element count.
+ *        then the grid, then the element count. Values are checked in
+ *        row-major order, and the first failing value decides the status;
+ *        an unknown picture id is reported only after every other value
+ *        check has passed.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `call` is `NULL`, or `values` is `NULL` with a non-zero
  *           shape;
  *         `FM_STATUS_BINDING_INVALID_HANDLE` (7000) when `call` is not the running callback's handle;
- *         `FM_STATUS_PRECONDITION_FAILED` (9) when the call already has a result;
+ *         `FM_STATUS_PRECONDITION_FAILED` (9) when the call already has a result or token, or is STREAM;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when `rows` or `columns` exceeds the grid, or a value breaks the scalar
  *           rules;
- *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when the shape has more than 2^24 elements;
+ *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when the shape has more than 2^24 elements or the
+ *           conversion cannot be allocated;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when a text value is not valid UTF-8.
  */
 FM_API fm_status_t fm_host_call_set_result_array(fm_host_call_t* call, uint32_t rows, uint32_t columns,
@@ -4763,6 +4851,155 @@ FM_API fm_status_t fm_host_call_set_result_array(fm_host_call_t* call, uint32_t 
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when `message` is empty.
  */
 FM_API fm_status_t fm_host_call_set_error_message(fm_host_call_t* call, const char* message);
+
+/**
+ * @brief Creates a token for posting results to this call.
+ *
+ * Tokens are positive, at most 2^53-1, and never reused. Writes `*out_token` only on success.
+ * Its cells read `#BUSY!` until its first result is published, and calls
+ * the callback cannot tell apart share it (see `fm_host_function_mode_t`). Cancellation is reported through the
+ * function's `on_cancel`.
+ *
+ * @return `FM_STATUS_OK` (0) on success;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when either pointer is `NULL`;
+ *         `FM_STATUS_BINDING_INVALID_HANDLE` (7000) when `call` is not the running callback's handle;
+ *         `FM_STATUS_PRECONDITION_FAILED` (9) in SYNC mode, or when a token already exists or a result is set;
+ *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when the token ids are exhausted.
+ */
+FM_API fm_status_t fm_host_call_create_token(fm_host_call_t* call, uint64_t* out_token);
+
+/**
+ * @brief Posts a scalar result for a pending token.
+ *
+ * ASYNC accepts one final result. STREAM accepts partial results and one end.
+ * A `NULL` value with `is_final == 1` ends a stream without changing its last
+ * value (including a queued partial, or `#BUSY!` if none arrived). A BLANK
+ * value is an ordinary result. Of the partials posted between two
+ * recalculations, only the latest is published.
+ *
+ * May be called from any thread, concurrently with recalc, saves, ordinary
+ * edits and other posts, and from inside a host callback or a result
+ * listener (see `fm_workbook_destroy` for destruction). The next recalc
+ * publishes the result, including a recalculating value read in automatic
+ * mode. Once the post is accepted, the result listener, if set, runs on the
+ * posting thread before this call returns.
+ * Payload checks precede token checks, so malformed input is refused even
+ * when the token has been cancelled or the workbook is closing.
+ *
+ * @return `FM_STATUS_OK` (0) on success;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when `wb` is `NULL`, or `value` is `NULL` and `is_final != 1`;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when `is_final` is neither 0 nor 1, or the scalar is invalid;
+ *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when text is not valid UTF-8;
+ *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when the payload cannot be allocated;
+ *         `FM_STATUS_NOT_FOUND` (6) for an unknown or terminal token or a closing workbook;
+ *         `FM_STATUS_PRECONDITION_FAILED` (9) for a partial or valueless end on an ASYNC token.
+ *
+ * Scalar rules are those of `fm_host_call_set_result_value`; picture ids are
+ * checked at recalc instead.
+ */
+FM_API fm_status_t fm_workbook_post_host_result_value(fm_workbook_t* wb, uint64_t token, const fm_value_t* value,
+                                                      int32_t is_final);
+
+/**
+ * @brief Posts a rectangular result, with values in row-major order.
+ *
+ * A zero dimension posts `#CALC!`. ASYNC accepts one final array; STREAM
+ * accepts partial arrays and one end. Of the partials posted between two
+ * recalculations, only the latest is published. Use the scalar post with `NULL` to end a stream
+ * without a value.
+ *
+ * May be called from any thread, concurrently with recalc, saves, ordinary
+ * edits and other posts, and from inside a host callback or a result
+ * listener (see `fm_workbook_destroy` for destruction). The next recalc
+ * publishes the result, including a recalculating value read in automatic
+ * mode. Once the post is accepted, the result listener, if set, runs on the
+ * posting thread before this call returns.
+ * Shape and element checks precede token checks, so malformed input is refused
+ * even when the token has been cancelled or the workbook is closing. Elements
+ * are checked in row-major order under the scalar post's rules. Picture ids
+ * are not checked by the post: an element whose picture id is unknown when a
+ * recalculation applies the result reads `#VALUE!`.
+ *
+ * @return `FM_STATUS_OK` (0) on success;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when `wb` is `NULL`, or `values` is `NULL` for a nonempty shape;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when `is_final` is neither 0 nor 1, the shape exceeds the grid,
+ *           or an element is invalid;
+ *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) for more than 2^24 elements or an allocation failure;
+ *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when text is not valid UTF-8;
+ *         `FM_STATUS_NOT_FOUND` (6) for an unknown or terminal token or a closing workbook;
+ *         `FM_STATUS_PRECONDITION_FAILED` (9) for a partial on an ASYNC token.
+ */
+FM_API fm_status_t fm_workbook_post_host_result_array(fm_workbook_t* wb, uint64_t token, uint32_t rows,
+                                                      uint32_t columns, const fm_value_t* values, int32_t is_final);
+
+/**
+ * @brief Posts a terminal failure for a pending token.
+ *
+ * Ends a pending ASYNC or STREAM call as failed: the cell reads #VALUE! for the
+ * key until full recalc or a key change (as a callback failure does), and the
+ * next recalc logs `message` with the function name. `message` NULL = no message.
+ *
+ * May be called from any thread, concurrently with recalc, saves, ordinary
+ * edits and other posts, and from inside a host callback or a result
+ * listener (see `fm_workbook_destroy` for destruction). The next recalc
+ * publishes the failure, including a recalculating value read in automatic
+ * mode. Once the post is accepted, the result listener, if set, runs on the
+ * posting thread before this call returns.
+ * The message is checked before the token, so malformed input is refused even
+ * when the token has been cancelled or the workbook is closing.
+ *
+ * @return `FM_STATUS_OK` (0) on success;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when `wb` is `NULL`;
+ *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when the message is not valid UTF-8;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when the message is empty;
+ *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when the message cannot be allocated;
+ *         `FM_STATUS_NOT_FOUND` (6) for an unknown or terminal token or a closing workbook.
+ */
+FM_API fm_status_t fm_workbook_post_host_failure(fm_workbook_t* wb, uint64_t token, const char* message);
+
+/**
+ * @brief Replaces the result listener, or clears it when `listener` is `NULL`.
+ *
+ * May be called from any thread, concurrently with recalc, saves, ordinary
+ * edits and the result posts, and from inside a result listener (see
+ * `fm_workbook_destroy` for destruction).
+ * Each accepted post calls the listener on the posting thread before returning,
+ * without a workbook lock unless the post was made inside a host callback.
+ * Replacement or clear outside a listener waits for all earlier listeners'
+ * running calls. Replacement or clear inside a listener does not wait.
+ * A listener that waits on the replacing thread can deadlock.
+ * After a replacement made from inside a listener, the previous `user_data` may
+ * still be in use until a later replacement made outside a listener, or
+ * `fm_workbook_destroy`, returns.
+ *
+ * @return `FM_STATUS_OK` (0) on success, or `FM_STATUS_BINDING_NULL_POINTER` (7001) when `wb` is `NULL`.
+ */
+FM_API fm_status_t fm_workbook_set_host_result_listener(fm_workbook_t* wb, fm_host_result_listener_cb listener,
+                                                        void* user_data);
+
+/**
+ * @brief Writes 1 while any created token has yet to receive its first value,
+ *        an end, a failure or cancellation, otherwise 0.
+ *
+ * This query is lock-free. It may be called from any thread, concurrently
+ * with recalc, saves, ordinary edits and the result posts, and from inside a
+ * host callback or a result listener (see `fm_workbook_destroy` for
+ * destruction).
+ * `fm_workbook_has_dirty_cells` returns `FM_STATUS_GRAPH_RECALC_REENTRANT` (4005)
+ * inside a recalc; this query does not.
+ *
+ * To save after first deliveries, recalculate. While the query writes 1 to
+ * `*out_has_pending`, wait for a delivery and recalculate again. Save when it writes 0.
+ * Every host call reached by the final recalc has had its first delivery.
+ * A first result accepted after the final recalculation is in the saved file
+ * only if the save itself recalculates and the result was accepted before
+ * that recalculation started; a save without recalculation writes
+ * the cached values. A recalculating save includes the latest stream value
+ * accepted before that recalculation started.
+ *
+ * @return `FM_STATUS_OK` (0) on success, or `FM_STATUS_BINDING_NULL_POINTER` (7001) when either pointer is `NULL`.
+ */
+FM_API fm_status_t fm_workbook_has_pending_host_calls(const fm_workbook_t* wb, int32_t* out_has_pending);
 
 /* -------------------------------------------------------------------------- */
 /* Recalc                                                                     */
@@ -4804,7 +5041,7 @@ FM_API fm_status_t fm_workbook_recalc_full(fm_workbook_t* wb);
 /**
  * @brief Writes `1` to `*out_has_dirty` when the workbook holds a change that
  *        no recalc (`fm_workbook_recalc` / `fm_workbook_recalc_parallel`)
- *        has applied yet, else `0`.
+ *        has applied yet or a host result is waiting for the next recalc, else `0`.
  *
  * Cell reads report the values of the last recalc, so a `1` means some
  * of them may be stale. A cell is dirty while a change has left its value

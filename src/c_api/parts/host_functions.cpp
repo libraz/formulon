@@ -1,10 +1,12 @@
-// Synchronous host-function registration and callback accessors.
+// Host-function registration, callback accessors and result delivery.
 
 #include "eval/host_functions.h"
 
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <memory>
+#include <new>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -39,6 +41,7 @@ using formulon::c_api::parts::value_to_fm;
 namespace {
 
 using formulon::eval::HostArgKind;
+using formulon::eval::HostFunctionMode;
 using formulon::eval::HostParamKind;
 
 static_assert(FM_HOST_PARAM_KIND_VALUE == static_cast<int>(HostParamKind::kValue));
@@ -48,11 +51,15 @@ static_assert(FM_HOST_ARG_KIND_VALUE == static_cast<int>(HostArgKind::kValue));
 static_assert(FM_HOST_ARG_KIND_ARRAY == static_cast<int>(HostArgKind::kArray));
 static_assert(FM_HOST_ARG_KIND_REFERENCE == static_cast<int>(HostArgKind::kReference));
 static_assert(FM_HOST_ARG_KIND_OMITTED == static_cast<int>(HostArgKind::kOmitted));
+static_assert(FM_HOST_FUNCTION_MODE_SYNC == static_cast<int>(HostFunctionMode::kSync));
+static_assert(FM_HOST_FUNCTION_MODE_ASYNC == static_cast<int>(HostFunctionMode::kAsync));
+static_assert(FM_HOST_FUNCTION_MODE_STREAM == static_cast<int>(HostFunctionMode::kStream));
 
 struct Registration {
   fm_host_function_cb callback = nullptr;
   void* user_data = nullptr;
   fm_host_user_data_free_cb free_user_data = nullptr;
+  fm_host_cancel_cb on_cancel = nullptr;
   std::vector<fm_host_param_t> params;
 };
 
@@ -147,6 +154,12 @@ formulon::eval::HostCallOutcome invoke_host_callback(formulon::eval::HostCall& c
   return status == FM_STATUS_OK ? formulon::eval::HostCallOutcome::kOk : formulon::eval::HostCallOutcome::kFailed;
 }
 
+void invoke_cancel_callback(std::uint64_t token, void* opaque) {
+  const auto* registration = static_cast<const Registration*>(opaque);
+  registration->on_cancel(token, registration->user_data);
+  clear_last_error();
+}
+
 void fill_function_info(const formulon::eval::HostFunctionEntry& entry, const Registration& registration,
                         fm_host_function_info_t* out) {
   const formulon::eval::HostFunctionSpec& spec = entry.spec;
@@ -159,6 +172,7 @@ void fill_function_info(const formulon::eval::HostFunctionEntry& entry, const Re
   out->max_arity = spec.max_arity();
   out->recalc_always = spec.recalc_always ? 1 : 0;
   out->thread_safe = spec.thread_safe ? 1 : 0;
+  out->mode = static_cast<std::int32_t>(spec.mode);
 }
 
 fm_status_t convert_value(const fm_value_t& in, formulon::Value* out) {
@@ -167,6 +181,45 @@ fm_status_t convert_value(const fm_value_t& in, formulon::Value* out) {
     return 0;
   }
   return value_from_fm(in, out);
+}
+
+fm_status_t convert_result_element(const fm_value_t& in, formulon::Value* out) {
+  if (auto rc = convert_value(in, out); rc != 0) {
+    return rc;
+  }
+  return finish_status(formulon::eval::check_host_result_element(*out));
+}
+
+using ResultScratch = std::unique_ptr<formulon::Value, decltype(&std::free)>;
+
+// Converts a shape-checked array, checking element i before converting element
+// i+1 so the first failing element wins. Value is trivially destructible, so
+// partially constructed scratch needs only free.
+fm_status_t convert_result_elements(const fm_value_t* values, std::uint64_t count, ResultScratch* out) {
+  const auto size = static_cast<std::size_t>(count);
+  if (size != 0U) {
+    out->reset(static_cast<formulon::Value*>(std::malloc(size * sizeof(formulon::Value))));
+    if (!*out) {
+      return set_binding_error(formulon::FormulonErrorCode::kSecurityResourceLimit,
+                               "host result array conversion allocation failed");
+    }
+  }
+  for (std::size_t i = 0; i < size; ++i) {
+    formulon::Value converted = formulon::Value::blank();
+    if (auto rc = convert_result_element(values[i], &converted); rc != 0) {
+      return rc;
+    }
+    ::new (static_cast<void*>(out->get() + i)) formulon::Value(converted);
+  }
+  return FM_STATUS_OK;
+}
+
+fm_status_t finish_post(const formulon::Expected<void, formulon::Error>& result) {
+  // The listener may have called another API on this thread.
+  if (result) {
+    clear_last_error();
+  }
+  return finish_status(result);
 }
 
 }  // namespace
@@ -219,6 +272,7 @@ extern "C" fm_status_t fm_workbook_add_host_function(fm_workbook_t* wb, const fm
   registration->callback = spec->callback;
   registration->user_data = spec->user_data;
   registration->free_user_data = spec->free_user_data;
+  registration->on_cancel = spec->on_cancel;
   registration->params.resize(spec->params_count);
 
   for (std::uint32_t i = 0; i < spec->params_count; ++i) {
@@ -255,6 +309,8 @@ extern "C" fm_status_t fm_workbook_add_host_function(fm_workbook_t* wb, const fm
   engine_spec.repeating_count = spec->repeating_count;
   engine_spec.recalc_always = spec->recalc_always == FM_TRISTATE_TRUE;
   engine_spec.thread_safe = spec->thread_safe == FM_TRISTATE_TRUE;
+  engine_spec.mode = static_cast<HostFunctionMode>(spec->mode);
+  engine_spec.on_cancel = registration->on_cancel == nullptr ? nullptr : &invoke_cancel_callback;
   engine_spec.callback = &invoke_host_callback;
   engine_spec.user_data = registration.get();
   engine_spec.free_user_data = &release_registration;
@@ -610,16 +666,11 @@ extern "C" fm_status_t fm_host_call_set_result_array(fm_host_call_t* call, uint3
   if (auto shape = active->check_result_shape(rows, columns); !shape) {
     return set_last_error(shape.error());
   }
-  std::vector<formulon::Value> converted;
-  converted.reserve(static_cast<std::size_t>(count));
-  for (std::size_t i = 0; i < static_cast<std::size_t>(count); ++i) {
-    formulon::Value value = formulon::Value::blank();
-    if (auto rc = convert_value(values[i], &value); rc != 0) {
-      return rc;
-    }
-    converted.push_back(value);
+  ResultScratch converted(nullptr, &std::free);
+  if (auto rc = convert_result_elements(values, count, &converted); rc != 0) {
+    return rc;
   }
-  return finish_status(active->set_result_array(rows, columns, converted.empty() ? nullptr : converted.data()));
+  return finish_status(active->set_result_array(rows, columns, converted.get()));
 }
 
 extern "C" fm_status_t fm_host_call_set_error_message(fm_host_call_t* call, const char* message) {
@@ -639,4 +690,98 @@ extern "C" fm_status_t fm_host_call_set_error_message(fm_host_call_t* call, cons
   }
   active->set_error_message(message);
   return 0;
+}
+
+extern "C" fm_status_t fm_host_call_create_token(fm_host_call_t* call, uint64_t* out_token) {
+  clear_last_error();
+  formulon::eval::HostCall* active = nullptr;
+  if (auto rc = active_call_mutable(call, &active); rc != 0) {
+    return rc;
+  }
+  if (out_token == nullptr) {
+    return null_argument("out_token");
+  }
+  auto token = active->create_token();
+  if (!token) {
+    return set_last_error(token.error());
+  }
+  *out_token = token.value();
+  return FM_STATUS_OK;
+}
+
+extern "C" fm_status_t fm_workbook_post_host_result_value(fm_workbook_t* wb, uint64_t token, const fm_value_t* value,
+                                                          int32_t is_final) {
+  clear_last_error();
+  if (wb == nullptr) {
+    return null_argument("wb");
+  }
+  if (value == nullptr && is_final != 1) {
+    return null_argument("value");
+  }
+  if (auto rc = check_flag(is_final, "is_final"); rc != 0) {
+    return rc;
+  }
+  formulon::Value converted = formulon::Value::blank();
+  if (value != nullptr) {
+    if (auto rc = convert_result_element(*value, &converted); rc != 0) {
+      return rc;
+    }
+  }
+  return finish_post(wb->workbook_before_refresh_on_load().post_host_result_value(
+      token, value == nullptr ? nullptr : &converted, is_final != 0));
+}
+
+extern "C" fm_status_t fm_workbook_post_host_result_array(fm_workbook_t* wb, uint64_t token, uint32_t rows,
+                                                          uint32_t columns, const fm_value_t* values,
+                                                          int32_t is_final) {
+  clear_last_error();
+  if (wb == nullptr) {
+    return null_argument("wb");
+  }
+  const std::uint64_t count = static_cast<std::uint64_t>(rows) * columns;
+  if (values == nullptr && count != 0U) {
+    return null_argument("values");
+  }
+  if (auto rc = check_flag(is_final, "is_final"); rc != 0) {
+    return rc;
+  }
+  if (auto shape = formulon::eval::check_host_result_shape(rows, columns); !shape) {
+    return set_last_error(shape.error());
+  }
+  // The shape check bounds the allocation, including on wasm32.
+  ResultScratch scratch(nullptr, &std::free);
+  if (auto rc = convert_result_elements(values, count, &scratch); rc != 0) {
+    return rc;
+  }
+  return finish_post(
+      wb->workbook_before_refresh_on_load().post_host_result_array(token, rows, columns, scratch.get(), is_final != 0));
+}
+
+extern "C" fm_status_t fm_workbook_post_host_failure(fm_workbook_t* wb, uint64_t token, const char* message) {
+  clear_last_error();
+  if (wb == nullptr) {
+    return null_argument("wb");
+  }
+  const std::optional<std::string_view> text =
+      message == nullptr ? std::nullopt : std::optional<std::string_view>(message);
+  return finish_post(wb->workbook_before_refresh_on_load().post_host_failure(token, text));
+}
+
+extern "C" fm_status_t fm_workbook_set_host_result_listener(fm_workbook_t* wb, fm_host_result_listener_cb listener,
+                                                            void* user_data) {
+  clear_last_error();
+  if (wb == nullptr) {
+    return null_argument("wb");
+  }
+  wb->workbook_before_refresh_on_load().set_host_result_listener(listener, user_data);
+  return FM_STATUS_OK;
+}
+
+extern "C" fm_status_t fm_workbook_has_pending_host_calls(const fm_workbook_t* wb, int32_t* out_has_pending) {
+  clear_last_error();
+  if (wb == nullptr || out_has_pending == nullptr) {
+    return null_argument();
+  }
+  *out_has_pending = wb->workbook_before_refresh_on_load().has_pending_host_calls() ? 1 : 0;
+  return FM_STATUS_OK;
 }

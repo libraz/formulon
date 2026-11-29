@@ -182,10 +182,16 @@ int main(void) {
                  "fm_threaded_comment_t ABI layout changed");
   _Static_assert(sizeof(fm_person_t) == 5 * sizeof(void*), "fm_person_t ABI layout changed");
   _Static_assert(sizeof(fm_host_param_t) == (sizeof(void*) == 4 ? 16 : 24), "fm_host_param_t ABI layout changed");
-  _Static_assert(sizeof(fm_host_function_spec_t) == (sizeof(void*) == 4 ? 44 : 72),
+  _Static_assert(sizeof(fm_host_function_spec_t) == (sizeof(void*) == 4 ? 52 : 88),
                  "fm_host_function_spec_t ABI layout changed");
-  _Static_assert(sizeof(fm_host_function_info_t) == (sizeof(void*) == 4 ? 40 : 56),
+  _Static_assert(sizeof(fm_host_function_info_t) == (sizeof(void*) == 4 ? 44 : 64),
                  "fm_host_function_info_t ABI layout changed");
+  _Static_assert(offsetof(fm_host_function_spec_t, mode) == (sizeof(void*) == 4 ? 44 : 72),
+                 "fm_host_function_spec_t mode offset changed");
+  _Static_assert(offsetof(fm_host_function_spec_t, on_cancel) == (sizeof(void*) == 4 ? 48 : 80),
+                 "fm_host_function_spec_t on_cancel offset changed");
+  _Static_assert(offsetof(fm_host_function_info_t, mode) == (sizeof(void*) == 4 ? 40 : 56),
+                 "fm_host_function_info_t mode offset changed");
   _Static_assert(sizeof(fm_host_area_info_t) == (sizeof(void*) == 4 ? 36 : 40),
                  "fm_host_area_info_t ABI layout changed");
   _Static_assert(sizeof(fm_host_caller_info_t) == 16, "fm_host_caller_info_t ABI layout changed");
@@ -434,6 +440,15 @@ int main(void) {
   fm_status_t (*host_call_set_result_array)(fm_host_call_t*, uint32_t, uint32_t, const fm_value_t*) =
       fm_host_call_set_result_array;
   fm_status_t (*host_call_set_error_message)(fm_host_call_t*, const char*) = fm_host_call_set_error_message;
+  fm_status_t (*host_call_create_token)(fm_host_call_t*, uint64_t*) = fm_host_call_create_token;
+  fm_status_t (*post_host_result_value)(fm_workbook_t*, uint64_t, const fm_value_t*, int32_t) =
+      fm_workbook_post_host_result_value;
+  fm_status_t (*post_host_result_array)(fm_workbook_t*, uint64_t, uint32_t, uint32_t, const fm_value_t*, int32_t) =
+      fm_workbook_post_host_result_array;
+  fm_status_t (*post_host_failure)(fm_workbook_t*, uint64_t, const char*) = fm_workbook_post_host_failure;
+  fm_status_t (*set_host_result_listener)(fm_workbook_t*, fm_host_result_listener_cb, void*) =
+      fm_workbook_set_host_result_listener;
+  fm_status_t (*has_pending_host_calls)(const fm_workbook_t*, int32_t*) = fm_workbook_has_pending_host_calls;
   fm_status_t (*pivot_cache_field_formula)(const fm_workbook_t*, uint32_t, size_t, int32_t*, const char**) =
       fm_workbook_get_pivot_cache_field_formula;
   fm_pivot_field_patch_t pivot_field_patch = FM_STRUCT_INIT(fm_pivot_field_patch_t);
@@ -626,6 +641,12 @@ int main(void) {
   (void)host_call_set_result_value;
   (void)host_call_set_result_array;
   (void)host_call_set_error_message;
+  (void)host_call_create_token;
+  (void)post_host_result_value;
+  (void)post_host_result_array;
+  (void)post_host_failure;
+  (void)set_host_result_listener;
+  (void)has_pending_host_calls;
   (void)pivot_cache_field_formula;
   (void)pivot_field_patch;
   (void)format_value;

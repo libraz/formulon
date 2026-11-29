@@ -98,7 +98,7 @@ extern "C" fm_status_t fm_workbook_has_dirty_cells(const fm_workbook_t* wb, int3
     return set_binding_error(formulon::FormulonErrorCode::kGraphRecalcReentrant,
                              "dirty cells cannot be read inside a recalc or a host function callback");
   }
-  *out_has_dirty = wb->workbook().recalc_engine().dirty().size() != 0U ? 1 : 0;
+  *out_has_dirty = wb->workbook().has_dirty_cells() ? 1 : 0;
   return 0;
 }
 
