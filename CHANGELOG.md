@@ -7,6 +7,107 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **API.** Register a workbook-scoped function for use in formulas with
+  `fm_workbook_add_host_function` in C, `addHostFunction` in both JavaScript
+  packages (`@libraz/formulon` and `@libraz/formulon-native`), or
+  `add_host_function` in Python. JavaScript and Python return the name as
+  registered. The name follows defined-name syntax, fits in 255 UTF-16 units,
+  starts with neither form of underscore, contains no question mark or
+  backslash of either width or U+FEFF, and cannot look like a cell reference
+  in any locale.
+- Read host-function metadata with `fm_workbook_get_host_function`,
+  `getHostFunction` or `get_host_function`. List functions in registration
+  order with `fm_workbook_get_host_function_count` and
+  `fm_workbook_get_host_function_at` in C, `listHostFunctions` in JavaScript,
+  or `list_host_functions` in Python. Metadata includes the registered
+  spelling, description, parameters, accepted argument counts, mode and
+  recalculation setting.
+- Host callbacks receive scalars, rectangular arrays, references and omitted
+  arguments. A synchronous call from a stored cell formula can identify its
+  calling cell. Callbacks run on the thread doing the calculation, with
+  worker-thread calls available during parallel recalculation for C functions
+  that opt in with `thread_safe`. Set `recalc_always` in C or Python or
+  `recalcAlways` in JavaScript to rerun formulas that use a synchronous host
+  function on every recalculation.
+- Choose synchronous, asynchronous or streaming delivery with
+  `fm_host_function_mode_t` in C or `HostFunctionMode` in JavaScript and
+  Python. Synchronous JavaScript and Python callbacks return a scalar or
+  rectangular array. C callbacks set it with `fm_host_call_set_result_value` or
+  `fm_host_call_set_result_array`. Asynchronous JavaScript callbacks can
+  return a promise and Python callbacks can return a future. A Python asyncio
+  future must belong to an event loop running on the recalculating thread.
+  Streaming callbacks publish partial values with `HostCall.emit` and finish
+  with `HostCall.end`. In C, asynchronous and streaming callbacks use
+  `fm_host_call_create_token` and deliver results with
+  `fm_workbook_post_host_result_value` or `fm_workbook_post_host_result_array`.
+  Cancellation can be handled with `on_cancel` in C,
+  `HostCall.setCancelListener` in JavaScript or `HostCall.set_cancel_listener`
+  in Python.
+- A pending cell reads `#BUSY!` until recalculation publishes a result. A
+  promise or future that never settles leaves the call pending. Invalid
+  callback returns and invalid fulfilled results produce `#VALUE!`. For
+  streaming calls, `emit()` raises `TypeError` for unsupported values or
+  ragged arrays. A grid over the row or column limit raises `FormulonError`
+  with `StatusCode.InvalidArgument` in JavaScript or `InvalidArgumentError`
+  in Python. A grid over the total element limit raises `FormulonError`
+  with `StatusCode.SecurityResourceLimit` or `SecurityError`, respectively.
+  Invalid text encoding in a live post raises `FormulonError` with
+  `StatusCode.BindingUtf8EncodingError` in JavaScript or `BindingError` in
+  Python. C result setters and posts report `FM_STATUS_INVALID_ARGUMENT` for
+  invalid values or dimensions and `FM_STATUS_SECURITY_RESOURCE_LIMIT` for
+  arrays over the element limit. Invalid UTF-8 reports
+  `FM_STATUS_BINDING_UTF8ENCODING_ERROR`.
+- Saving does not wait for first results. To include them, recalculate, then
+  wait for a delivery and recalculate again while
+  `fm_workbook_has_pending_host_calls`, `hasPendingHostCalls` or
+  `has_pending_host_calls` reports pending calls. The loop covers calls
+  started by later passes. C and JavaScript can signal delivery through
+  `fm_workbook_set_host_result_listener` and `setHostResultListener`,
+  respectively. A stream stops counting as pending once it delivers its
+  first value. A recalculating save includes the latest stream value accepted
+  before that recalculation starts. A save without recalculation writes
+  cached values, with unresolved `#BUSY!` saved as `#VALUE!`.
+- **Files.** A workbook Formulon creates carries Excel 365's file version,
+  calculation ID and list of calculation features, and writes them to `.xlsx`
+  and `.xlsb`. The file version follows the profile's host, Mac or Windows. A
+  loaded workbook keeps what its file held instead, including an absent value.
+
+### Changed
+
+- **Files.** Stale formulas are saved with the always-calculate mark (`ca="1"`
+  in `.xlsx`, the always-calculate flag in `.xlsb`) whenever the file would
+  keep its cached values on open: under manual calculation, or with the
+  current calculation ID and no full calculation on load. Excel recalculates
+  these cells on open. Formulon marks them dirty on load, and they compute on
+  the next read in automatic calculation or on an explicit recalculation;
+  reads in manual calculation do not recalculate.
+- A cell calling a registered host function that is not set to recalculate
+  always is saved without that mark and keeps its cached result.
+- **API.** A workbook Formulon created, calculated and saved reloads with its
+  cached values: `fm_workbook_has_dirty_cells`, `hasDirtyCells` and
+  `has_dirty_cells` report no pending formulas. Excel for Mac opens such a workbook with its cached values instead of
+  recalculating every formula. Opening it in Excel for Windows has not been
+  tested.
+
+### Fixed
+
+- **Files.** Saving to `.xlsb` preserves calls to functions without a built-in
+  ID, including host and add-in functions, where a save previously kept only
+  the cached value. Calls with more than 254 arguments still save as their
+  cached value in `.xlsb`. The `.xlsx` format keeps the formula.
+- When saving to `.xlsx` or `.xlsb`, a call to a registered host function
+  makes its formula always-calculate only if the current registration
+  requests it. The current registration takes precedence over the mark read
+  from the file.
+- Defined-name bodies are stored and saved without a leading equals sign.
+  One leading equals sign is accepted on entry and when loading `.xlsx`.
+- Loaded workbooks retain the file version, nonzero calculation ID and list
+  of calculation features when saving to either format or converting between
+  formats. In `.xlsb`, the feature list is written when the workbook also has
+  calculation properties to write.
+
 ## [0.19.0] - 2026-11-23
 
 0.19 makes the C ABI, the two JavaScript packages and the Python package one
