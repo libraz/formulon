@@ -27,6 +27,7 @@
 #include "eval/tree_walker/dispatch.h"
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -622,13 +623,20 @@ Value dispatch_host_call(const parser::AstNode& node, const HostFunctionEntry& e
   }
   const std::optional<std::uint32_t> home = ctx.current_sheet_index();
   const HostEvalScope* scope = HostEvalScope::current();
+  if (scope != nullptr && scope->owns_cell() && ctx.stored_formula_cell() && ctx.has_formula_cell()) {
+    assert(scope->owns_cell(ctx.current_sheet(), ctx.formula_row(), ctx.formula_col()));
+  }
   std::optional<HostCaller> caller;
-  if (ctx.stored_formula_cell() && ctx.has_formula_cell() && home.has_value() &&
+  if (spec.mode == HostFunctionMode::kSync && ctx.stored_formula_cell() && ctx.has_formula_cell() && home.has_value() &&
       (scope == nullptr || !scope->substitution())) {
     caller = HostCaller{*home, ctx.formula_row(), ctx.formula_col()};
   }
   const Workbook& wb = *ctx.workbook();
-  const HostCallResult result = call_host_function(spec, inputs.data(), arity, caller, &wb.picture_table(), arena);
+  const bool allow_claim = ctx.stored_formula_cell() && ctx.has_formula_cell() && home.has_value() &&
+                           scope != nullptr && !scope->substitution() &&
+                           scope->owns_cell(ctx.current_sheet(), ctx.formula_row(), ctx.formula_col());
+  const HostCallResult result = call_host_function(entry, wb.date1904(), inputs.data(), arity, caller,
+                                                   &wb.picture_table(), wb.host_tokens(), allow_claim, arena);
   if (result.failures != 0U) {
     std::string cell;
     if (ctx.has_formula_cell() && a1::append_column_letters(cell, ctx.formula_col())) {

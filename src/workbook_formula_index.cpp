@@ -18,6 +18,7 @@
 #include "cf/cf_types.h"
 #include "defined_name.h"
 #include "eval/builtin_names.h"
+#include "eval/host_tokens.h"
 #include "eval/recalc_engine.h"
 #include "merge_range.h"
 #include "parser/ast.h"
@@ -74,6 +75,7 @@ parser::AstNode* parse_stored_name_body(std::string_view text, Arena& arena) {
 // order.
 void reindex_all_formulas(std::vector<Sheet>& sheets, const eval::RecalcEngine::LockedMutator& mutator,
                           const Workbook& workbook) {
+  workbook.host_tokens().suspend_all_cells();
   // Defined-name retargets and sheet permutations invalidate every cached
   // formula result. Clear both committed and blocked spill geometry before
   // rebuilding edges; otherwise a NameRef that changed from SEQUENCE to a

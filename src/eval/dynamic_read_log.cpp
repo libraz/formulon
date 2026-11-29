@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "eval/cell_evaluator.h"
+#include "eval/host_tokens.h"
 #include "eval/volatile_tracker.h"
 #include "sheet.h"
 #include "workbook.h"
@@ -71,11 +72,13 @@ void DynamicReadLog::keep_prior_value(CellNodeId cell, const Value& prior) {
     case ValueKind::Bool:
     case ValueKind::Error:
     case ValueKind::Picture:
-      prior_values_.emplace(cell, PriorValue{prior, {}});
+      prior_values_.emplace(cell, PriorValue{prior, {}, workbook_.host_tokens().capture_touches(cell)});
       return;
     case ValueKind::Text: {
-      PriorValue& kept =
-          prior_values_.emplace(cell, PriorValue{Value::blank(), std::string(prior.as_text())}).first->second;
+      PriorValue& kept = prior_values_
+                             .emplace(cell, PriorValue{Value::blank(), std::string(prior.as_text()),
+                                                       workbook_.host_tokens().capture_touches(cell)})
+                             .first->second;
       kept.value = Value::text(kept.text);
       return;
     }
@@ -121,6 +124,15 @@ void DynamicReadLog::restore_prior_values(Workbook& workbook, const std::vector<
       Sheet& sheet = workbook.sheet(c.sheet_id);
       sheet.set_cell_cached_value(c.row, c.col, prior.is_blank() ? Value::number(0.0) : prior);
       sheet.clear_error_detail(c.row, c.col);
+    }
+  }
+}
+
+void DynamicReadLog::restore_prior_touches(Workbook& workbook, const std::vector<CellNodeId>& cells) const {
+  for (const CellNodeId cell : cells) {
+    const auto kept = prior_values_.find(cell);
+    if (cell.sheet_id < workbook.sheet_count() && kept != prior_values_.end()) {
+      publish_host_touches(workbook, cell, kept->second.host_touches);
     }
   }
 }

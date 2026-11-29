@@ -20,6 +20,7 @@
 #include "eval/dep_graph.h"
 #include "eval/dynamic_read_log.h"
 #include "eval/function_registry.h"
+#include "eval/host_tokens.h"
 #include "eval/recalc_reentry.h"
 #include "eval/spill_release.h"
 #include "parser/ast.h"
@@ -274,6 +275,7 @@ void RecalcEngine::commit_unresolved_cycle_locked(const SerialEvalPass& pass,
   note_component_cycle_state_locked(component, true);
   if (dynamic_cycle) {
     pass.dynamic.log().restore_prior_values(pass.workbook, component);
+    pass.dynamic.log().restore_prior_touches(pass.workbook, component);
   }
   for (const CellNodeId c : component) {
     if (c.sheet_id >= pass.workbook.sheet_count()) {
@@ -284,6 +286,7 @@ void RecalcEngine::commit_unresolved_cycle_locked(const SerialEvalPass& pass,
       SpillCommitter committer(&sheet, c.row, c.col, pass.release_callback, pass.release_user_data);
       sheet.set_cell_cached_value(c.row, c.col, committer.commit(unresolved));
       sheet.clear_error_detail(c.row, c.col);
+      publish_host_touches(pass.workbook, c, {});
     }
     pass.dynamic.log().note_commit(c, ordinal);
     ++pass.stats.cycle_cells;
@@ -325,6 +328,7 @@ Expected<void, Error> RecalcEngine::evaluate_formula_cell_locked(const SerialEva
     return make_error(FormulonErrorCode::kOutOfMemory, pass.oom_message);
   }
   commit_cell_result(sheet, cell.row, cell.col, result);
+  publish_host_touches(pass.workbook, cell, result.host_touches);
   pass.dynamic.log().note_commit(cell, ordinal);
   ++pass.stats.cells_evaluated;
   return Expected<void, Error>::Ok();
@@ -358,6 +362,7 @@ Expected<void, Error> RecalcEngine::evaluate_cyclic_component_locked(const Seria
   // A reader first evaluated as a singleton in this recalc has already
   // stepped once; the solver starts from the value it showed before.
   pass.dynamic.log().restore_prior_values(pass.workbook, cells);
+  pass.dynamic.log().restore_prior_touches(pass.workbook, cells);
   prepare_iterative_component_seeds(pass.workbook, cells);
   const IterativeOutcome outcome =
       run_iterative_solve(cells, iterative_, evaluate_one, commit, progress_cb_, progress_user_data_);
@@ -469,6 +474,9 @@ void RecalcEngine::unregister_formula(CellNodeId cell) {
 }
 
 void RecalcEngine::unregister_formula_locked(CellNodeId cell) {
+  if (host_tokens_ != nullptr) {
+    host_tokens_->release_cell(cell);
+  }
   // Preserve the pre-unregistration reverse snapshot. Removing the node
   // would otherwise erase the only path that can wake compact range
   // watchers (including a watcher that was linked through a previous spill
@@ -583,6 +591,9 @@ void RecalcEngine::clear_cell_dependencies(CellNodeId cell) {
 }
 
 void RecalcEngine::clear_cell_dependencies_locked(CellNodeId cell) {
+  if (host_tokens_ != nullptr) {
+    host_tokens_->release_cell(cell);
+  }
   forget_referenced_cells_locked(cell);
   graph_.clear_dependencies_of(cell);
   drop_cell_registrations_locked(cell);

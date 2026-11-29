@@ -14,6 +14,7 @@
 #include "cell.h"
 #include "eval/function_registry.h"
 #include "eval/host_functions.h"
+#include "eval/host_tokens.h"
 #include "eval/recalc_engine.h"
 #include "eval/recalc_reentry.h"
 #include "io/future_functions.h"
@@ -22,7 +23,6 @@
 #include "utils/arena.h"
 #include "utils/error.h"
 #include "utils/expected.h"
-#include "utils/status_macros.h"
 #include "workbook.h"
 #include "workbook_formula_index.h"
 
@@ -66,22 +66,34 @@ Expected<std::string_view, Error> Workbook::add_host_function(eval::HostFunction
   if (eval::detail::in_engine_reentry_scope()) {
     return registration_reentry_error("add");
   }
-  std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
-  auto added = host_functions_->add(std::move(spec), eval::default_registry(), &reserved_by_storage_prefix);
-  if (!added) {
-    return added.error();
+  std::string_view registered_name;
+  {
+    std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
+    auto added = host_functions_->add(std::move(spec), eval::default_registry(), &reserved_by_storage_prefix);
+    if (!added) {
+      return added.error();
+    }
+    reregister_external_name_callers(engine_->locked_mutator(), *this);
+    registered_name = added.value()->spec.name;
   }
-  reregister_external_name_callers(engine_->locked_mutator(), *this);
-  return std::string_view(added.value()->spec.name);
+  host_tokens_->flush();
+  return registered_name;
 }
 
 Expected<void, Error> Workbook::remove_host_function(std::string_view name) {
   if (eval::detail::in_engine_reentry_scope()) {
     return registration_reentry_error("remove");
   }
-  std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
-  RETURN_IF_ERROR(host_functions_->remove(name));
-  reregister_external_name_callers(engine_->locked_mutator(), *this);
+  {
+    std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
+    auto detached = host_functions_->detach(name);
+    if (!detached) {
+      return detached.error();
+    }
+    host_tokens_->detach_entry(*detached.value());
+    reregister_external_name_callers(engine_->locked_mutator(), *this);
+  }
+  host_tokens_->flush();
   return Expected<void, Error>::Ok();
 }
 
@@ -89,9 +101,14 @@ Expected<void, Error> Workbook::clear_host_functions() {
   if (eval::detail::in_engine_reentry_scope()) {
     return registration_reentry_error("clear");
   }
-  std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
-  host_functions_->clear();
-  reregister_external_name_callers(engine_->locked_mutator(), *this);
+  {
+    std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
+    for (const auto& entry : host_functions_->detach_all()) {
+      host_tokens_->detach_entry(*entry);
+    }
+    reregister_external_name_callers(engine_->locked_mutator(), *this);
+  }
+  host_tokens_->flush();
   return Expected<void, Error>::Ok();
 }
 
@@ -117,6 +134,27 @@ std::optional<bool> Workbook::host_function_recalc_always(std::string_view calle
 
 const eval::HostFunctionTable& Workbook::host_functions() const noexcept {
   return *host_functions_;
+}
+
+Expected<void, Error> Workbook::post_host_result_value(std::uint64_t token, const Value* value, bool is_final) {
+  return host_tokens_->post_value(token, value, is_final);
+}
+
+Expected<void, Error> Workbook::post_host_result_array(std::uint64_t token, std::uint32_t rows, std::uint32_t cols,
+                                                       const Value* values, bool is_final) {
+  return host_tokens_->post_array(token, rows, cols, values, is_final);
+}
+
+Expected<void, Error> Workbook::post_host_failure(std::uint64_t token, std::optional<std::string_view> message) {
+  return host_tokens_->post_failure(token, message);
+}
+
+void Workbook::set_host_result_listener(void (*listener)(std::uint64_t, void*), void* user_data) {
+  host_tokens_->set_listener(listener, user_data);
+}
+
+bool Workbook::has_pending_host_calls() const noexcept {
+  return host_tokens_->has_pending();
 }
 
 }  // namespace formulon

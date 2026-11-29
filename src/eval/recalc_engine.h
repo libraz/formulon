@@ -70,6 +70,7 @@ class Workbook;
 namespace eval {
 
 class FunctionRegistry;
+class HostTokenStore;
 namespace detail {
 class SpillWaveBudget;
 struct SpillReleaseQueue;
@@ -494,6 +495,7 @@ class RecalcEngine {
   // instead of round-tripping through the public API and re-acquiring
   // the lock between every call.
   friend class ::formulon::Workbook;
+  friend class HostTokenStore;
 
   // `Workbook` reaches the locked-mutator facade and the engine mutex
   // through these accessors; they are intentionally private so the rest
@@ -688,6 +690,8 @@ class RecalcEngine {
   // and `arena_`. Held for the full duration of each public entry; the
   // parallel scheduler also acquires it once at recalc entry.
   mutable std::mutex mutex_;
+  /// Borrowed from Workbook. Engine destruction never accesses the store.
+  HostTokenStore* host_tokens_ = nullptr;
   // Registration history is intentionally sticky: graph resets and formula
   // unregistration do not make a later sheet/name mutation safe to skip.
   bool has_ever_registered_formula_ = false;

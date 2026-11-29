@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -74,6 +75,19 @@ void CountNullRelease(void* data) {
   }
 }
 
+void ReleaseTableEntries(HostFunctionTable& table) {
+  for (auto& entry : table.detach_all()) {
+    HostRegistration::destroy(entry->registration.release());
+  }
+}
+
+class OwnedHostFunctionTable : public HostFunctionTable {
+ public:
+  ~OwnedHostFunctionTable() { ReleaseTableEntries(*this); }
+
+  void release_all() { ReleaseTableEntries(*this); }
+};
+
 bool ReserveReservedName(std::string_view name) {
   return strings::case_insensitive_eq(name, "RESERVEDNAME");
 }
@@ -83,7 +97,7 @@ bool ReserveReservedName(std::string_view name) {
 // ---------------------------------------------------------------------------
 
 TEST(HostFunctionTable, FindsTheRegisteredSpellingIgnoringCase) {
-  HostFunctionTable table;
+  OwnedHostFunctionTable table;
   const std::uint64_t before = table.generation();
   auto added = table.add(MakeSpec("My.Fn_2"), default_registry());
   ASSERT_TRUE(added) << added.error().message;
@@ -96,7 +110,10 @@ TEST(HostFunctionTable, FindsTheRegisteredSpellingIgnoringCase) {
   // A storage-prefixed spelling is not a name.
   for (const char* spelling : {"_xludf.My.Fn_2", "_xll.MY.FN_2", "_XLFN.my.fn_2", "_xlfn._xlws.My.Fn_2"}) {
     EXPECT_EQ(table.find(spelling), nullptr) << spelling;
-    const auto removed = table.remove(spelling);
+    const auto removed = table.detach(spelling);
+    if (removed) {
+      HostRegistration::destroy(removed.value()->registration.release());
+    }
     ASSERT_FALSE(removed) << spelling;
     EXPECT_EQ(removed.error().code, FormulonErrorCode::kNotFound) << spelling;
   }
@@ -224,7 +241,7 @@ TEST(HostFunctionTable, RefusesWithTheDocumentedCode) {
       {"extra reservation", [](HostFunctionSpec& s) { s.name = "ReservedName"; }, FormulonErrorCode::kAlreadyExists},
   };
   for (const RefusalCase& c : cases) {
-    HostFunctionTable table;
+    OwnedHostFunctionTable table;
     ASSERT_TRUE(table.add(MakeSpec("TAKEN"), default_registry()));
     HostFunctionSpec spec = MakeSpec("FRESH", 2U);
     spec.repeating_count = 1U;
@@ -237,7 +254,7 @@ TEST(HostFunctionTable, RefusesWithTheDocumentedCode) {
 }
 
 TEST(HostFunctionTable, AcceptsDefinedNameSpellingsVerbatim) {
-  HostFunctionTable table;
+  OwnedHostFunctionTable table;
   // Fé, Привет, 売上, MyФн, Отчёт.Сумма_1, Ñandú (NFD).
   for (const char* name :
        {"F\xC3\xA9", "\xD0\x9F\xD1\x80\xD0\xB8\xD0\xB2\xD0\xB5\xD1\x82", "\xE5\xA3\xB2\xE4\xB8\x8A",
@@ -259,7 +276,7 @@ TEST(HostFunctionTable, WideFoldTwinsCollideInBothDirections) {
                            std::pair<const char*, const char*>{"STRASSE",
                                                                "Stra\xC3\x9F"
                                                                "e"}}) {
-    HostFunctionTable table;
+    OwnedHostFunctionTable table;
     auto first = table.add(MakeSpec(pair.first), default_registry());
     ASSERT_TRUE(first) << first.error().message;
     const auto twin = table.add(MakeSpec(pair.second), default_registry());
@@ -267,13 +284,15 @@ TEST(HostFunctionTable, WideFoldTwinsCollideInBothDirections) {
     EXPECT_EQ(twin.error().code, FormulonErrorCode::kAlreadyExists) << pair.second;
     EXPECT_EQ(table.find(pair.second), first.value()) << pair.second;
     EXPECT_EQ(table.find("strasse"), first.value());
-    ASSERT_TRUE(table.remove(pair.second));
+    auto removed = table.detach(pair.second);
+    ASSERT_TRUE(removed);
+    HostRegistration::destroy(removed.value()->registration.release());
     EXPECT_EQ(table.size(), 0U);
   }
 }
 
 TEST(HostFunctionTable, DottedAndDotlessIAreDistinctNames) {
-  HostFunctionTable table;
+  OwnedHostFunctionTable table;
   auto dotted = table.add(MakeSpec("\xC4\xB0stanbul"), default_registry());  // İstanbul
   ASSERT_TRUE(dotted) << dotted.error().message;
   auto plain = table.add(MakeSpec("istanbul"), default_registry());
@@ -286,7 +305,7 @@ TEST(HostFunctionTable, DottedAndDotlessIAreDistinctNames) {
 }
 
 TEST(HostFunctionTable, AcceptsTheLimits) {
-  HostFunctionTable table;
+  OwnedHostFunctionTable table;
   EXPECT_TRUE(table.add(MakeSpec(std::string(255U, 'X'), 255U), default_registry()));
   std::string kana;
   for (int i = 0; i < 255; ++i) {
@@ -305,7 +324,7 @@ TEST(HostFunctionTable, RefusedAddLeavesUserDataWithTheCaller) {
   ReleaseLog log;
   Tagged tagged{&log, 1};
   {
-    HostFunctionTable table;
+    OwnedHostFunctionTable table;
     HostFunctionSpec spec = MakeSpec("SUM");
     spec.user_data = &tagged;
     spec.free_user_data = &ReleaseTagged;
@@ -321,19 +340,26 @@ TEST(HostFunctionTable, ReleasesUserDataOnceInTheCallbackScope) {
   Tagged c{&log, 3};
   Tagged d{&log, 4};
   {
-    HostFunctionTable table;
+    OwnedHostFunctionTable table;
     for (Tagged* t : {&a, &b, &c, &d}) {
       HostFunctionSpec spec = MakeSpec("REL_" + std::to_string(t->id));
       spec.user_data = t;
       spec.free_user_data = &ReleaseTagged;
       ASSERT_TRUE(table.add(std::move(spec), default_registry()));
     }
-    ASSERT_TRUE(table.remove("rel_2"));
+    auto removed = table.detach("rel_2");
+    ASSERT_TRUE(removed);
+    HostRegistration::destroy(removed.value()->registration.release());
     EXPECT_EQ(log.ids, (std::vector<int>{2}));
-    const auto missing = table.remove("REL_2");
+    const auto missing = table.detach("REL_2");
+    if (missing) {
+      HostRegistration::destroy(missing.value()->registration.release());
+    }
     ASSERT_FALSE(missing);
     EXPECT_EQ(missing.error().code, FormulonErrorCode::kNotFound);
-    table.clear();
+    table.release_all();
+    ASSERT_EQ(log.ids.size(), 4U);
+    std::sort(log.ids.begin() + 1, log.ids.end());
     EXPECT_EQ(log.ids, (std::vector<int>{2, 1, 3, 4}));
     EXPECT_EQ(table.size(), 0U);
     HostFunctionSpec spec = MakeSpec("REL_1");
@@ -349,7 +375,7 @@ TEST(HostFunctionTable, ReleasesUserDataOnceInTheCallbackScope) {
 TEST(HostFunctionTable, ReleasesNullUserData) {
   g_null_releases = 0;
   {
-    HostFunctionTable table;
+    OwnedHostFunctionTable table;
     HostFunctionSpec spec = MakeSpec("NULLDATA");
     spec.free_user_data = &CountNullRelease;
     ASSERT_TRUE(table.add(std::move(spec), default_registry()));
@@ -358,24 +384,26 @@ TEST(HostFunctionTable, ReleasesNullUserData) {
 }
 
 TEST(HostFunctionTable, GenerationAndIds) {
-  HostFunctionTable table;
+  OwnedHostFunctionTable table;
   const std::uint64_t g0 = table.generation();
-  table.clear();
+  EXPECT_TRUE(table.detach_all().empty());
   EXPECT_EQ(table.generation(), g0);
   auto first = table.add(MakeSpec("A"), default_registry());
   ASSERT_TRUE(first);
   const std::uint64_t first_id = first.value()->id;
-  ASSERT_TRUE(table.remove("A"));
+  auto removed = table.detach("A");
+  ASSERT_TRUE(removed);
+  HostRegistration::destroy(removed.value()->registration.release());
   auto second = table.add(MakeSpec("A"), default_registry());
   ASSERT_TRUE(second);
   EXPECT_GT(second.value()->id, first_id);
   const std::uint64_t g1 = table.generation();
-  table.clear();
+  table.release_all();
   EXPECT_GT(table.generation(), g1);
 }
 
 TEST(HostFunctionTable, EntriesKeepTheirAddressAndStrings) {
-  HostFunctionTable table;
+  OwnedHostFunctionTable table;
   HostFunctionSpec spec = MakeSpec("STABLE", 1U);
   spec.description = std::string("a description long enough to live on the heap");
   auto added = table.add(std::move(spec), default_registry());
@@ -406,7 +434,7 @@ TEST(HostFunctionTable, StripsOneStoragePrefix) {
 }
 
 TEST(HostFunctionTable, EntryServesItsMetadata) {
-  HostFunctionTable table;
+  OwnedHostFunctionTable table;
   HostFunctionSpec spec = MakeSpec("META", 3U);
   spec.params[0].description = std::string("first");
   spec.params[1].kind = HostParamKind::kArray;
@@ -1129,9 +1157,37 @@ TEST(HostFunctionTable, WorkbookRegistration) {
   EXPECT_EQ(log.ids, (std::vector<int>{9}));
 }
 
+TEST(HostFunctionTable, MoveAssignmentReleasesDestinationRegistration) {
+  ReleaseLog log;
+  Tagged source_tag{&log, 1};
+  Tagged destination_tag{&log, 2};
+  {
+    Workbook source = Workbook::create();
+    Workbook destination = Workbook::create();
+    HostFunctionSpec source_spec = MakeSpec("SOURCE_FN");
+    source_spec.user_data = &source_tag;
+    source_spec.free_user_data = &ReleaseTagged;
+    ASSERT_TRUE(source.add_host_function(std::move(source_spec)));
+    HostFunctionSpec destination_spec = MakeSpec("DESTINATION_FN");
+    destination_spec.user_data = &destination_tag;
+    destination_spec.free_user_data = &ReleaseTagged;
+    ASSERT_TRUE(destination.add_host_function(std::move(destination_spec)));
+
+    destination = std::move(source);
+
+    EXPECT_EQ(log.ids, (std::vector<int>{2}));
+    ASSERT_NE(destination.find_host_function("SOURCE_FN"), nullptr);
+    EXPECT_EQ(destination.find_host_function("SOURCE_FN")->spec.name, "SOURCE_FN");
+    EXPECT_EQ(destination.find_host_function("DESTINATION_FN"), nullptr);
+    EXPECT_EQ(destination.host_function_count(), 1U);
+  }
+  EXPECT_EQ(log.ids, (std::vector<int>{2, 1}));
+  EXPECT_TRUE(log.all_in_scope);
+}
+
 // Registers each visited name in `table`, sorting the outcomes.
 struct StoragePrefixedSweep {
-  HostFunctionTable table;
+  OwnedHostFunctionTable table;
   std::size_t visited = 0;
   std::vector<std::string> malformed;
   std::vector<std::string> not_taken;

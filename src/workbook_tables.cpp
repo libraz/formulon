@@ -607,9 +607,7 @@ Expected<std::string, Error> Workbook::rename_table_column(std::size_t table, st
   const std::optional<MergeRange> rect = parse_a1_rectangle(tables_[table].ref);
   if (tables_[table].header_row && rect.has_value() && tables_[table].sheet_index < sheets_.size()) {
     const std::uint32_t header_col = rect->first_col + static_cast<std::uint32_t>(column);
-    sheets_[tables_[table].sheet_index].set_cell_text(rect->first_row, header_col, final_name);
-    const eval::CellNodeId node = make_node(tables_[table].sheet_index, rect->first_row, header_col);
-    detail::mark_dependents_dirty(mutator, node);
+    put_cell_text_locked(tables_[table].sheet_index, rect->first_row, header_col, final_name);
   }
   if (renamed) {
     reindex_formulas_referencing_table(sheets_, mutator, *this, {tables_[table].name, tables_[table].display_name});

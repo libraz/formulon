@@ -27,11 +27,15 @@ namespace formulon {
 
 class Arena;
 class PictureTable;
+class Sheet;
 
 namespace eval {
 
 struct HostFunctionSpec;
+struct HostFunctionEntry;
+class HostTokenStore;
 class HostCall;
+enum class HostFunctionMode : std::int32_t;
 
 /// What a host function callback reports.
 enum class HostCallOutcome : std::uint8_t { kOk, kFailed };
@@ -92,15 +96,24 @@ struct HostCaller {
 // @limit: engine
 inline constexpr std::uint64_t kMaxHostResultElements = 1ULL << 24U;
 
+/// Checks the grid and element-count limits shared by setters and posts.
+Expected<void, Error> check_host_result_shape(std::uint32_t rows, std::uint32_t cols);
+
+/// Checks a result element without consulting the workbook's picture table.
+Expected<void, Error> check_host_result_element(const Value& value);
+
 /// The arguments, caller and result of one callback invocation.
 /// Neither copyable nor movable: result text views point into its own storage.
 class HostCall {
  public:
   /// `args` (`arg_count` entries) must outlive the call. `pictures` is the
   /// workbook's picture table a picture result is checked against; null
-  /// refuses every picture.
+  /// refuses every picture. The extended constructor also enables token
+  /// creation for the claimed async call.
   HostCall(const HostArg* args, std::uint32_t arg_count, std::optional<HostCaller> caller,
            const PictureTable* pictures) noexcept;
+  HostCall(const HostArg* args, std::uint32_t arg_count, std::optional<HostCaller> caller, const PictureTable* pictures,
+           HostTokenStore* tokens, std::uint64_t seq, HostFunctionMode mode) noexcept;
 
   HostCall(const HostCall&) = delete;
   HostCall& operator=(const HostCall&) = delete;
@@ -135,10 +148,15 @@ class HostCall {
   /// accepted; the call's value is then `#CALC!`.
   Expected<void, Error> set_result_array(std::uint32_t rows, std::uint32_t cols, const Value* values);
 
+  /// Creates a token for an asynchronous or streaming call. A second token,
+  /// a token after setting a result, and a token in synchronous mode fail.
+  Expected<std::uint64_t, Error> create_token();
+
   /// Records a diagnostic for a failed call, replacing any earlier one.
   void set_error_message(std::string_view message) { error_message_ = std::string(message); }
 
-  bool has_result() const noexcept { return has_result_; }
+  bool has_result() const noexcept { return state_ == State::kResultSet; }
+  bool has_token() const noexcept { return state_ == State::kTokenCreated; }
   bool result_is_array() const noexcept { return result_is_array_; }
   std::uint32_t result_rows() const noexcept { return result_rows_; }
   std::uint32_t result_cols() const noexcept { return result_cols_; }
@@ -157,7 +175,11 @@ class HostCall {
   std::uint32_t arg_count_;
   std::optional<HostCaller> caller_;
   const PictureTable* pictures_;
-  bool has_result_ = false;
+  enum class State : std::uint8_t { kNone, kResultSet, kTokenCreated };
+  State state_ = State::kNone;
+  HostTokenStore* tokens_ = nullptr;
+  std::uint64_t seq_ = 0;
+  HostFunctionMode mode_ = static_cast<HostFunctionMode>(0);
   bool result_is_array_ = false;
   std::uint32_t result_rows_ = 0;
   std::uint32_t result_cols_ = 0;
@@ -171,6 +193,7 @@ class HostCall {
 class HostEvalScope {
  public:
   explicit HostEvalScope(bool substitution) noexcept;
+  HostEvalScope(const Sheet& sheet, std::uint32_t row, std::uint32_t col) noexcept;
   ~HostEvalScope();
   HostEvalScope(const HostEvalScope&) = delete;
   HostEvalScope& operator=(const HostEvalScope&) = delete;
@@ -178,12 +201,23 @@ class HostEvalScope {
   HostEvalScope& operator=(HostEvalScope&&) = delete;
 
   bool substitution() const noexcept { return substitution_; }
+  bool owns_cell() const noexcept { return sheet_ != nullptr; }
+  bool owns_cell(const Sheet* sheet, std::uint32_t row, std::uint32_t col) const noexcept {
+    return owns_cell() && sheet_ == sheet && row_ == row && col_ == col;
+  }
+  void touch(std::uint64_t seq) const;
+  /// Returns the touched sequence numbers in ascending order, with duplicates removed.
+  std::vector<std::uint64_t> take_touches() noexcept;
 
   /// The innermost scope open on this thread, or null.
   static const HostEvalScope* current() noexcept;
 
  private:
   bool substitution_;
+  const Sheet* sheet_ = nullptr;
+  std::uint32_t row_ = 0;
+  std::uint32_t col_ = 0;
+  mutable std::vector<std::uint64_t> touches_;
   const HostEvalScope* prev_;
 };
 
@@ -237,6 +271,13 @@ struct HostCallResult {
 /// a call whose every lifted VALUE argument has an empty populated head.
 HostCallResult call_host_function(const HostFunctionSpec& spec, const HostInput* inputs, std::uint32_t input_count,
                                   const std::optional<HostCaller>& caller, const PictureTable* pictures, Arena& arena);
+
+/// Calls a registered entry, using the token store for ASYNC and STREAM modes.
+/// Only a stored formula cell scope may claim a new key; other contexts only
+/// look up an existing key and otherwise return `#BUSY!`.
+HostCallResult call_host_function(const HostFunctionEntry& entry, bool date1904, const HostInput* inputs,
+                                  std::uint32_t input_count, const std::optional<HostCaller>& caller,
+                                  const PictureTable* pictures, HostTokenStore& tokens, bool allow_claim, Arena& arena);
 
 }  // namespace eval
 }  // namespace formulon

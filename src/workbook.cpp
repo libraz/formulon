@@ -7,6 +7,7 @@
 #include "workbook.h"
 
 #include <algorithm>
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -27,6 +28,7 @@
 #include "eval/eval_profile_scope.h"
 #include "eval/formula_entry.h"
 #include "eval/host_functions.h"
+#include "eval/host_tokens.h"
 #include "eval/iterative_solver.h"
 #include "eval/pivot_formula.h"
 #include "eval/recalc_engine.h"
@@ -67,6 +69,13 @@
 namespace formulon {
 namespace {
 using detail::check_cell_target;
+
+void release_host_registrations(eval::HostFunctionTable& table, eval::HostTokenStore& store) {
+  for (const auto& entry : table.detach_all()) {
+    store.detach_entry(*entry);
+  }
+  store.flush();
+}
 }  // namespace
 
 // Range check for a mutator addressing one sheet.
@@ -81,10 +90,39 @@ Expected<void, Error> check_sheet_index(std::size_t sheet_index, std::size_t she
 Workbook::Workbook()
     : engine_(std::make_unique<eval::RecalcEngine>()),
       host_functions_(std::make_unique<eval::HostFunctionTable>()),
-      kind_(WorkbookKind::kXlsx) {}
+      host_tokens_(std::make_unique<eval::HostTokenStore>()),
+      kind_(WorkbookKind::kXlsx) {
+  host_move_check_.store = host_tokens_.get();
+  host_move_check_.table = host_functions_.get();
+  engine_->host_tokens_ = host_tokens_.get();
+}
+
+Workbook::HostMoveCheck::HostMoveCheck(HostMoveCheck&& other) noexcept {
+  *this = std::move(other);
+}
+
+Workbook::HostMoveCheck& Workbook::HostMoveCheck::operator=(HostMoveCheck&& other) noexcept {
+  assert(store == nullptr || store->quiescent());
+  assert(other.store == nullptr || other.store->quiescent());
+  if (this != &other) {
+    if (store != nullptr) {
+      release_host_registrations(*table, *store);
+    }
+    store = std::exchange(other.store, nullptr);
+    table = std::exchange(other.table, nullptr);
+  }
+  return *this;
+}
+
 Workbook::Workbook(Workbook&&) noexcept = default;
 Workbook& Workbook::operator=(Workbook&&) noexcept = default;
-Workbook::~Workbook() = default;
+Workbook::~Workbook() {
+  if (host_tokens_ == nullptr) {
+    return;
+  }
+  host_tokens_->close();
+  release_host_registrations(*host_functions_, *host_tokens_);
+}
 
 void Workbook::set_passthrough_parts(std::vector<PassthroughPart> parts) {
   passthrough_parts_ = std::move(parts);
@@ -439,7 +477,27 @@ bool Workbook::has_dirty_cells() const {
   }
   // Another thread's mutation writes the dirty set under the engine mutex.
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
-  return engine_->dirty().size() != 0U;
+  return engine_->dirty().size() != 0U || host_tokens_->has_posts();
+}
+
+void Workbook::drain_host_results() {
+  host_tokens_->drain(*engine_, picture_table_);
+}
+
+void Workbook::finish_host_recalc() {
+  {
+    std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
+    if (engine_->dirty().size() == 0U) {
+      host_tokens_->sweep();
+    }
+  }
+  host_tokens_->flush();
+}
+
+void Workbook::invalidate_completed_host_calls() {
+  std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
+  host_tokens_->invalidate_completed();
+  mark_all_formulas_dirty_locked(sheets_, engine_->locked_mutator());
 }
 
 Expected<eval::RecalcStats, Error> Workbook::recalc(const eval::FunctionRegistry& registry) {
@@ -447,6 +505,13 @@ Expected<eval::RecalcStats, Error> Workbook::recalc(const eval::FunctionRegistry
     return *reentry;
   }
   settle_pivot_refresh_on_load(registry);
+  const eval::RecalcEngine::HostFailureLog::Scope failures(this);
+  const HostRecalcExit exit{*this};
+  drain_host_results();
+  return recalc_impl(registry);
+}
+
+Expected<eval::RecalcStats, Error> Workbook::recalc_impl(const eval::FunctionRegistry& registry) {
   // A write that dirtied only a data table's header or input cell evaluates nothing, yet changes the table.
   const bool had_dirty = has_dirty_cells();
   const std::size_t blocked = count_blocked_pivots(sheets_);
@@ -501,6 +566,14 @@ Expected<void, Error> Workbook::recalc_parallel(const eval::FunctionRegistry& re
     return *reentry;
   }
   settle_pivot_refresh_on_load(registry);
+  const eval::RecalcEngine::HostFailureLog::Scope failures(this);
+  const HostRecalcExit exit{*this};
+  drain_host_results();
+  return recalc_parallel_impl(registry, cfg, stats);
+}
+
+Expected<void, Error> Workbook::recalc_parallel_impl(const eval::FunctionRegistry& registry,
+                                                     const eval::SchedulerConfig& cfg, eval::SchedulerStats* stats) {
   eval::SchedulerStats local_stats;
   eval::SchedulerStats& pass_stats = stats != nullptr ? *stats : local_stats;
   const bool had_dirty = has_dirty_cells();
@@ -522,8 +595,12 @@ Expected<eval::RecalcStats, Error> Workbook::recalc_full(const eval::FunctionReg
   if (auto reentry = recalc_reentry_error("recalc_full")) {
     return *reentry;
   }
-  mark_all_formulas_dirty();
-  return recalc(registry);
+  settle_pivot_refresh_on_load(registry);
+  const eval::RecalcEngine::HostFailureLog::Scope failures(this);
+  const HostRecalcExit exit{*this};
+  drain_host_results();
+  invalidate_completed_host_calls();
+  return recalc_impl(registry);
 }
 
 Expected<void, Error> Workbook::recalc_full_parallel(const eval::FunctionRegistry& registry,
@@ -531,8 +608,12 @@ Expected<void, Error> Workbook::recalc_full_parallel(const eval::FunctionRegistr
   if (auto reentry = recalc_reentry_error("recalc_full_parallel")) {
     return *reentry;
   }
-  mark_all_formulas_dirty();
-  return recalc_parallel(registry, cfg, stats);
+  settle_pivot_refresh_on_load(registry);
+  const eval::RecalcEngine::HostFailureLog::Scope failures(this);
+  const HostRecalcExit exit{*this};
+  drain_host_results();
+  invalidate_completed_host_calls();
+  return recalc_parallel_impl(registry, cfg, stats);
 }
 
 namespace {
@@ -641,6 +722,12 @@ const IterativeOptions& Workbook::iterative_options() const noexcept {
 
 Expected<eval::RecalcStats, Error> Workbook::partial_recalc(const eval::FunctionRegistry& registry,
                                                             const eval::SheetCellRange& viewport) {
+  if (auto reentry = recalc_reentry_error("partial_recalc")) {
+    return *reentry;
+  }
+  const eval::RecalcEngine::HostFailureLog::Scope failures(this);
+  const HostRecalcExit exit{*this};
+  drain_host_results();
   return engine_->partial_recalc(*this, registry, viewport);
 }
 
@@ -724,6 +811,9 @@ std::vector<std::unordered_set<CellAddress, CellAddressHash>> Workbook::saved_re
 bool Workbook::saves_stale_formulas() const {
   if (calc_mode_ == CalcMode::kAuto) {
     return false;
+  }
+  if (host_tokens_->has_posts()) {
+    return true;
   }
   for (const eval::CellNodeId& node : engine_->stale_cells()) {
     const Cell* cell = node.sheet_id < sheets_.size() ? sheets_[node.sheet_id].cell_at(node.row, node.col) : nullptr;

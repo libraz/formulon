@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <optional>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "cell.h"
@@ -21,6 +22,8 @@
 #include "eval/eval_context.h"
 #include "eval/eval_state.h"
 #include "eval/function_registry.h"
+#include "eval/host_call.h"
+#include "eval/host_tokens.h"
 #include "eval/iterative_solver.h"
 #include "eval/recalc_engine.h"
 #include "eval/spill_committer.h"
@@ -274,6 +277,11 @@ CellResult evaluate_cell_for_recalc(Workbook& workbook, Sheet& sheet, const Cell
                                     std::uint32_t col, const FunctionRegistry& registry, Arena& arena,
                                     const EvaluateCellOptions& opts) {
   const ErrorOriginScope origin_scope;
+  HostEvalScope host_scope(sheet, row, col);
+  const auto capture_touches = [&host_scope](CellResult result) {
+    result.host_touches = host_scope.take_touches();
+    return result;
+  };
   // Strip the leading '=' before parsing (the parser expects an expression,
   // not an assignment). `formula_text` is guaranteed non-empty by the
   // caller because we only feed formula cells through here. The shared
@@ -287,10 +295,10 @@ CellResult evaluate_cell_for_recalc(Workbook& workbook, Sheet& sheet, const Cell
     // were the whole formula. #NAME? matches the existing recursive resolver
     // behaviour in `EvalContext::resolve_ref`. It is committed like any other
     // result, so a legacy array block keeps its rectangle.
-    return classify_cell_result(
-        workbook, registry, sheet, row, col, nullptr,
-        SpillCommitter(&sheet, row, col, opts.spill_release_callback, opts.spill_release_user_data)
-            .commit(Value::error(ErrorCode::Name)));
+    return capture_touches(
+        classify_cell_result(workbook, registry, sheet, row, col, nullptr,
+                             SpillCommitter(&sheet, row, col, opts.spill_release_callback, opts.spill_release_user_data)
+                                 .commit(Value::error(ErrorCode::Name))));
   }
 
   // Build an EvalContext that authorises spill writes on `sheet` and
@@ -328,19 +336,28 @@ CellResult evaluate_cell_for_recalc(Workbook& workbook, Sheet& sheet, const Cell
   if (cell_data.array_block_rows != 0U) {
     const Value whole = evaluate_array_formula(*root, arena, registry, ctx);
     const Value block = fit_array_block(whole, cell_data.array_block_rows, cell_data.array_block_cols, arena);
-    return classify_cell_result(workbook, registry, sheet, row, col, root,
-                                ctx.dispatch_array_result(stamp_picture_origins(block, arena)));
+    return capture_touches(classify_cell_result(workbook, registry, sheet, row, col, root,
+                                                ctx.dispatch_array_result(stamp_picture_origins(block, arena))));
   }
   Value result = evaluate(*root, arena, registry, ctx);
   // If the top-level evaluator produced an Array (e.g. a SEQUENCE() at the
   // anchor), commit the spill and return the anchor scalar. Mirrors the
   // logic in `EvalContext::resolve_ref` for recursive Array results.
   result = ctx.dispatch_array_result(stamp_picture_origins(result, arena));
-  return classify_cell_result(workbook, registry, sheet, row, col, root, result);
+  return capture_touches(classify_cell_result(workbook, registry, sheet, row, col, root, result));
+}
+
+void publish_host_touches(Workbook& workbook, CellNodeId cell, const std::vector<std::uint64_t>& touches) {
+  const HostEvalScope* scope = HostEvalScope::current();
+  if (scope != nullptr && scope->substitution()) {
+    return;
+  }
+  workbook.host_tokens().commit_cell(cell, touches);
 }
 
 Value CyclicComponentEvaluator::evaluate(CellNodeId cell, EvalState* observer) {
   last_cell_.reset();
+  last_touches_.clear();
   if (cell.sheet_id >= workbook_.sheet_count()) {
     return Value::error(ErrorCode::Ref);
   }
@@ -362,13 +379,13 @@ Value CyclicComponentEvaluator::evaluate(CellNodeId cell, EvalState* observer) {
     log_->observe(cell, ordinal_, opts, nullptr);
     log_->note_iterative_member(cell, ordinal_);
   }
-  const CellResult result =
-      evaluate_cell_for_recalc(workbook_, sheet, staged_, cell.row, cell.col, registry_, arena_, opts);
+  CellResult result = evaluate_cell_for_recalc(workbook_, sheet, staged_, cell.row, cell.col, registry_, arena_, opts);
   if (log_ != nullptr) {
     log_->end();
   }
   last_cell_ = cell;
   last_detail_ = result.detail;
+  last_touches_ = std::move(result.host_touches);
   return result.value;
 }
 
@@ -383,11 +400,18 @@ void CyclicComponentEvaluator::commit(CellNodeId cell, Value value) {
   }
   CellResult result;
   result.value = value;
-  if (last_cell_ == cell) {
+  const bool publish_touches = last_cell_ == cell;
+  if (publish_touches) {
     result.detail = last_detail_;
   }
   result.clear = !result.detail.has_value();
   commit_cell_result(sheet, cell.row, cell.col, result);
+  if (guard.owns_lock()) {
+    guard.unlock();
+  }
+  if (publish_touches && !arena_.exhausted()) {
+    publish_host_touches(workbook_, cell, last_touches_);
+  }
   if (log_ != nullptr) {
     log_->note_commit(cell, ordinal_);
   }

@@ -96,6 +96,9 @@ class DynamicReadLog {
   /// value shows 0, as Excel shows an uncomputed cell.
   void restore_prior_values(Workbook& workbook, const std::vector<CellNodeId>& cells) const;
 
+  /// Publishes the touches paired with restored values, after the cache-write lock is released.
+  void restore_prior_touches(Workbook& workbook, const std::vector<CellNodeId>& cells) const;
+
   /// Drops the wave records and keeps the prior values.
   void clear_wave();
 
@@ -110,6 +113,7 @@ class DynamicReadLog {
   struct PriorValue {
     Value value;
     std::string text;
+    std::vector<std::uint64_t> host_touches;
   };
   // Evaluation ordinals and component ids; `size_t` shares the instantiation
   // the graph code already uses.

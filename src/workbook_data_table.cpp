@@ -416,6 +416,9 @@ Expected<void, Error> Workbook::recalc_data_tables(const eval::FunctionRegistry&
                       "Workbook::recalc_data_tables called from inside a recalc or a host function callback",
                       "the engine does not support nested recalc; the inner call is rejected");
   }
+  const eval::RecalcEngine::HostFailureLog::Scope failures(this);
+  const HostRecalcExit exit{*this};
+  drain_host_results();
   return compute_data_tables(registry);
 }
 

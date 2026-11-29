@@ -57,6 +57,7 @@ class FunctionRegistry;
 struct HostFunctionEntry;
 struct HostFunctionSpec;
 class HostFunctionTable;
+class HostTokenStore;
 class RecalcEngine;
 struct RecalcStats;
 struct SchedulerConfig;
@@ -782,6 +783,7 @@ class Workbook {
   /// Mutable access to the embedded recalc engine. Used by the parallel
   /// scheduler entry point in `eval/scheduler.{h,cpp}` to drive the same
   /// dirty-set / dep-graph state the single-threaded `recalc()` consumes.
+  /// Engine-internal and does not drain, sweep or flush host calls.
   /// External callers should prefer `recalc()` / `recalc_parallel()`; the
   /// raw engine handle is provided for the few code paths (the scheduler,
   /// targeted tests) that need direct access.
@@ -832,6 +834,23 @@ class Workbook {
 
   /// The registered host functions, read by the evaluator.
   const eval::HostFunctionTable& host_functions() const noexcept;
+
+  /// Queues a scalar result. A null value is a valueless stream end.
+  Expected<void, Error> post_host_result_value(std::uint64_t token, const Value* value, bool is_final);
+  /// Queues a rectangular result, copying its row-major values before admission.
+  Expected<void, Error> post_host_result_array(std::uint64_t token, std::uint32_t rows, std::uint32_t cols,
+                                               const Value* values, bool is_final);
+  /// Queues failure and its optional diagnostic for the next drain.
+  Expected<void, Error> post_host_failure(std::uint64_t token, std::optional<std::string_view> message);
+  /// Replaces or clears the posting-thread notification for admitted results.
+  void set_host_result_listener(void (*listener)(std::uint64_t, void*), void* user_data);
+  /// True until every created token has received a value, an end, a failure or cancellation.
+  bool has_pending_host_calls() const noexcept;
+  /// True while the engine has dirty cells or host results are waiting to be drained.
+  bool has_dirty_cells() const;
+  /// Engine-internal access to the host result store.
+  /// Const workbook evaluation and reindexing still update call and subscription state.
+  eval::HostTokenStore& host_tokens() const noexcept { return *host_tokens_; }
 
   /// Drives a parallel incremental recalc using the embedded engine.
   ///
@@ -2433,8 +2452,22 @@ class Workbook {
   // `block_cols` stores the cell as the anchor of a legacy array block.
   void put_cell_formula(std::size_t sheet_index, std::uint32_t row, std::uint32_t col, std::string formula,
                         FormulaSource source, std::uint32_t block_rows, std::uint32_t block_cols);
-  // Whether the dirty set is non-empty, read under the engine mutex.
-  bool has_dirty_cells() const;
+  /// Flushes cancellations and, when the dirty set is empty, sweeps unused calls.
+  void finish_host_recalc();
+  /// Snapshots posted results before a public recalculation pass.
+  void drain_host_results();
+  /// Drops completed async results before marking a full recalc dirty.
+  void invalidate_completed_host_calls();
+
+  /// Ensures every recalc exit flushes host cancellations.
+  struct HostRecalcExit {
+    Workbook& workbook;
+    ~HostRecalcExit() { workbook.finish_host_recalc(); }
+  };
+
+  Expected<eval::RecalcStats, Error> recalc_impl(const eval::FunctionRegistry& registry);
+  Expected<void, Error> recalc_parallel_impl(const eval::FunctionRegistry& registry, const eval::SchedulerConfig& cfg,
+                                             eval::SchedulerStats* stats);
   // Whether any sheet holds a data table, read under the engine mutex.
   bool has_data_tables() const;
   // The data-table step of `recalc()` / `recalc_parallel()`.
@@ -2470,6 +2503,15 @@ class Workbook {
   Expected<DefinedNameKey, Error> resolve_defined_name_key_unlocked(std::string_view name, std::string_view formula,
                                                                     std::int32_t local_sheet_id) const;
 
+  /// Checks quiescence and releases destination registrations before memberwise move starts.
+  struct HostMoveCheck {
+    eval::HostTokenStore* store = nullptr;
+    eval::HostFunctionTable* table = nullptr;
+    HostMoveCheck() = default;
+    HostMoveCheck(HostMoveCheck&& other) noexcept;
+    HostMoveCheck& operator=(HostMoveCheck&& other) noexcept;
+  } host_move_check_;
+
   std::vector<Sheet> sheets_;
   // Embedded recalc engine. PIMPL-via-unique_ptr so callers can include
   // `workbook.h` without dragging the `eval/recalc_engine.h` header (and
@@ -2477,6 +2519,7 @@ class Workbook {
   std::unique_ptr<eval::RecalcEngine> engine_;
   // Owns every host function's user data; released when the workbook is.
   std::unique_ptr<eval::HostFunctionTable> host_functions_;
+  std::unique_ptr<eval::HostTokenStore> host_tokens_;
   // Passive OOXML metadata; populated by the reader and consumed by
   // the writer for round-trip preservation. Empty by default.
   std::vector<DefinedName> defined_names_;

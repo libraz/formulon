@@ -260,6 +260,7 @@ CellEvalStatus evaluate_formula_cell(Workbook& wb, Sheet& sheet, CellNodeId cell
   } else {
     commit_cell_result(sheet, cell.row, cell.col, result);
   }
+  publish_host_touches(wb, cell, result.host_touches);
   obs.note_commit(cell);
   return CellEvalStatus::kCommitted;
 }
@@ -304,8 +305,11 @@ SccOutcome process_scc(const std::vector<CellNodeId>& component, Workbook& wb, c
       // cycle), except that a cycle closing through an OFFSET / INDIRECT read
       // keeps its members at their last value, as Excel does.
       if (dynamic_cycle) {
-        std::lock_guard<std::mutex> guard(write_mutex);
-        obs.log->restore_prior_values(wb, component);
+        {
+          std::lock_guard<std::mutex> guard(write_mutex);
+          obs.log->restore_prior_values(wb, component);
+        }
+        obs.log->restore_prior_touches(wb, component);
       }
       out.unresolved_cycle = true;
       const Value unresolved = unresolved_cycle_value(component);
@@ -318,19 +322,26 @@ SccOutcome process_scc(const std::vector<CellNodeId>& component, Workbook& wb, c
           continue;
         }
         Sheet& sheet = wb.sheet(c.sheet_id);
-        std::lock_guard<std::mutex> guard(write_mutex);
-        SpillCommitter committer(&sheet, c.row, c.col, release_callback, release_user_data);
-        sheet.set_cell_cached_value(c.row, c.col, committer.commit(unresolved));
-        sheet.clear_error_detail(c.row, c.col);
+        {
+          std::lock_guard<std::mutex> guard(write_mutex);
+          SpillCommitter committer(&sheet, c.row, c.col, release_callback, release_user_data);
+          sheet.set_cell_cached_value(c.row, c.col, committer.commit(unresolved));
+          sheet.clear_error_detail(c.row, c.col);
+        }
+        publish_host_touches(wb, c, {});
       }
       return out;
     }
-    {
+    if (obs.log != nullptr) {
       // A reader already evaluated as a singleton starts from the value it showed before.
-      std::lock_guard<std::mutex> guard(write_mutex);
-      if (obs.log != nullptr) {
+      {
+        std::lock_guard<std::mutex> guard(write_mutex);
         obs.log->restore_prior_values(wb, cells);
       }
+      obs.log->restore_prior_touches(wb, cells);
+    }
+    {
+      std::lock_guard<std::mutex> guard(write_mutex);
       prepare_iterative_component_seeds(wb, cells);
     }
     const IterativeOutcome outcome =
@@ -732,10 +743,12 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
   }
 }
 
+/// Engine-internal scheduler entry. Workbook owns host drains, sweeps and flushes.
 Expected<void, Error> recalc_parallel(Workbook& wb, const SchedulerConfig& cfg, SchedulerStats* stats) {
   return recalc_parallel(wb, default_registry(), cfg, stats);
 }
 
+/// Engine-internal scheduler entry. Workbook owns host drains, sweeps and flushes.
 Expected<void, Error> recalc_parallel(Workbook& wb, const FunctionRegistry& registry, const SchedulerConfig& cfg,
                                       SchedulerStats* stats) {
   // The engine is owned by the workbook; the scheduler is a friend of

@@ -1395,8 +1395,8 @@ TEST(HostFunctionEval, FailureLogFoldsARangeOfFailuresIntoOneCountLine) {
 }
 
 // Every evaluation entry owns one report: two failures of one function in it
-// give one first-failure line and one count line. A data-table computation
-// settles twice here (substitution, restore), each its own report.
+// give one first-failure line and one count line. Both data-table passes
+// belong to the same report.
 TEST(HostFunctionEval, FailureLogScopeIsTheOutermostEvaluationEntry) {
   const std::string formula = "=AND(ISERROR(HOSTTEST(1)),ISERROR(HOSTTEST(2)))";
   for (const Context context :
@@ -1411,12 +1411,14 @@ TEST(HostFunctionEval, FailureLogScopeIsTheOutermostEvaluationEntry) {
     ASSERT_TRUE(log.probe_and_clear());
     const std::string result = Evaluate(wb, context, formula, rec, [&log] { log.clear(); });
     EXPECT_EQ(result, "TRUE");
-    const std::size_t reports = context == Context::kDataTable ? 2U : 1U;
-    EXPECT_EQ(rec.calls(), 2U * reports);
-    EXPECT_EQ(CountRecords(log, "eval.host_function.failed"), reports) << log.joined();
-    EXPECT_EQ(CountRecords(log, "eval.host_function.more_failures"), reports) << log.joined();
+    const std::size_t calls = context == Context::kDataTable ? 4U : 2U;
+    EXPECT_EQ(rec.calls(), calls);
+    EXPECT_EQ(CountRecords(log, "eval.host_function.failed"), 1U) << log.joined();
+    EXPECT_EQ(CountRecords(log, "eval.host_function.more_failures"), 1U) << log.joined();
     EXPECT_TRUE(log.contains("\"message\":\"no data\"")) << log.joined();
-    EXPECT_TRUE(log.contains("\"function\":\"HOSTTEST\",\"count\":1")) << log.joined();
+    EXPECT_TRUE(log.contains(context == Context::kDataTable ? "\"function\":\"HOSTTEST\",\"count\":3"
+                                                            : "\"function\":\"HOSTTEST\",\"count\":1"))
+        << log.joined();
   }
 }
 

@@ -92,11 +92,16 @@ struct CellResult {
   Value value = Value::blank();
   std::optional<CellErrorDetail> detail;
   bool clear = true;
+  std::vector<std::uint64_t> host_touches;
 };
 
 /// Writes `result` to `(row, col)`: the cached value and, with it, the
 /// error detail. Every recalc commit of an evaluated formula goes through here.
 void commit_cell_result(Sheet& sheet, std::uint32_t row, std::uint32_t col, const CellResult& result);
+
+/// Publishes the async-call touch set after a cached value is written.
+/// A data-table substitution keeps the cell's existing touch set.
+void publish_host_touches(Workbook& workbook, CellNodeId cell, const std::vector<std::uint64_t>& touches);
 
 /// Re-parses and evaluates the formula at `(row, col)` on `sheet`. Returns
 /// the result (an Excel error sentinel on parse failure) with its error
@@ -173,6 +178,7 @@ class CyclicComponentEvaluator {
   // The last evaluation's cell and detail; drivers commit right after evaluating.
   std::optional<CellNodeId> last_cell_;
   std::optional<CellErrorDetail> last_detail_;
+  std::vector<std::uint64_t> last_touches_;
 };
 
 /// Settles the cells of a statically cyclic component by what they read (see

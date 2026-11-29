@@ -35,6 +35,12 @@ namespace eval {
 
 class FunctionRegistry;
 
+/// Execution protocol of a host registration.
+enum class HostFunctionMode : std::int32_t { kSync = 0, kAsync = 1, kStream = 2 };
+
+/// Called for an outstanding token that has been cancelled.
+using HostCancelCallback = void (*)(std::uint64_t token, void* user_data);
+
 /// How a parameter's argument is evaluated and passed.
 enum class HostParamKind : std::int32_t {
   kValue = 0,      ///< One value; an array argument calls once per element.
@@ -70,6 +76,10 @@ struct HostFunctionSpec {
   /// Called once with `user_data` when the entry is released, even when
   /// `user_data` is null; null when nothing is to be released.
   HostUserDataFree free_user_data = nullptr;
+  /// How the callback delivers its result.
+  HostFunctionMode mode = HostFunctionMode::kSync;
+  /// Required for async and streaming calls and absent for synchronous calls.
+  HostCancelCallback on_cancel = nullptr;
 
   /// Declared parameters; at most `kMaxHostFunctionParams` once registered.
   std::uint32_t param_count() const noexcept { return static_cast<std::uint32_t>(params.size()); }
@@ -96,16 +106,30 @@ struct HostFunctionSpec {
 /// with none or is only that prefix.
 std::string_view strip_storage_prefix(std::string_view name) noexcept;
 
+/// Callbacks shared by the registration and queued cancellations.
+struct HostRegistration {
+  std::size_t ref_count = 1;
+  HostCancelCallback on_cancel = nullptr;
+  HostUserDataFree free_user_data = nullptr;
+  void* user_data = nullptr;
+  std::string name;
+  HostRegistration* release_next = nullptr;
+
+  /// Releases the last reference after the owning store's locks have been released.
+  static void destroy(HostRegistration* registration);
+};
+
 /// A registered host function.
 struct HostFunctionEntry {
   /// Unique within the table's life, increasing with each registration.
   std::uint64_t id = 0;
   /// Deep copy of the registration; `spec.name` is the registered spelling.
   HostFunctionSpec spec;
+  std::unique_ptr<HostRegistration> registration;
 };
 
 /// The host functions of one workbook, in registration order. Entries keep
-/// their address, and their strings stay valid, until they are removed.
+/// their address, and their strings stay valid, until they are detached.
 /// Not thread-safe: the owner serializes registration against evaluation.
 class HostFunctionTable {
  public:
@@ -113,7 +137,7 @@ class HostFunctionTable {
   using ReservedNamePredicate = bool (*)(std::string_view name);
 
   HostFunctionTable() = default;
-  /// Releases every entry's `user_data`.
+  /// The table must be empty at destruction.
   ~HostFunctionTable();
   HostFunctionTable(const HostFunctionTable&) = delete;
   HostFunctionTable& operator=(const HostFunctionTable&) = delete;
@@ -138,12 +162,11 @@ class HostFunctionTable {
   Expected<const HostFunctionEntry*, Error> add(HostFunctionSpec spec, const FunctionRegistry& registry,
                                                 ReservedNamePredicate also_reserved = nullptr);
 
-  /// Removes the function `name` resolves to (as `find`) and releases its
-  /// `user_data`; `kNotFound` when absent.
-  Expected<void, Error> remove(std::string_view name);
+  /// Detaches one entry; the caller owns its registration reference.
+  Expected<std::unique_ptr<HostFunctionEntry>, Error> detach(std::string_view name);
 
-  /// Removes every function, releasing each `user_data` in registration order.
-  void clear();
+  /// Detaches all entries in registration order and transfers ownership.
+  std::vector<std::unique_ptr<HostFunctionEntry>> detach_all();
 
   std::size_t size() const noexcept { return entries_.size(); }
 
@@ -155,7 +178,7 @@ class HostFunctionTable {
   /// wide-fold match), or null. Its `spec.name` is the registered spelling.
   const HostFunctionEntry* find(std::string_view name) const;
 
-  /// Advances on every registration, removal and non-empty clear.
+  /// Advances on every registration, detachment, and non-empty detach_all.
   std::uint64_t generation() const noexcept { return generation_; }
 
  private:

@@ -6,6 +6,7 @@
 #include "eval/host_functions.h"
 
 #include <algorithm>
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
@@ -150,15 +151,15 @@ bool evaluator_reserves(std::string_view name, const FunctionRegistry& registry)
       &name);
 }
 
-// Releases `entry`'s user data inside the host callback scope.
-void release(HostFunctionEntry& entry) {
-  if (entry.spec.free_user_data != nullptr) {
+}  // namespace
+
+void HostRegistration::destroy(HostRegistration* registration) {
+  std::unique_ptr<HostRegistration> owned(registration);
+  if (owned->free_user_data != nullptr) {
     detail::HostCallbackScope scope;
-    entry.spec.free_user_data(entry.spec.user_data);
+    owned->free_user_data(owned->user_data);
   }
 }
-
-}  // namespace
 
 std::uint32_t HostFunctionSpec::min_arity() const noexcept {
   const auto required = std::count_if(params.begin(), params.end(), [](const HostParamSpec& p) { return !p.optional; });
@@ -200,7 +201,7 @@ std::string_view strip_storage_prefix(std::string_view name) noexcept {
 }
 
 HostFunctionTable::~HostFunctionTable() {
-  clear();
+  assert(entries_.empty());
 }
 
 Expected<const HostFunctionEntry*, Error> HostFunctionTable::add(HostFunctionSpec spec,
@@ -215,6 +216,16 @@ Expected<const HostFunctionEntry*, Error> HostFunctionTable::add(HostFunctionSpe
   if (auto checked = check_params(spec); !checked) {
     return checked.error();
   }
+  const bool sync = spec.mode == HostFunctionMode::kSync;
+  if (!sync && spec.mode != HostFunctionMode::kAsync && spec.mode != HostFunctionMode::kStream) {
+    return invalid_spec("host function mode is out of range", spec.name);
+  }
+  if (!sync && spec.recalc_always) {
+    return invalid_spec("recalc_always requires a synchronous host function", spec.name);
+  }
+  if (sync != (spec.on_cancel == nullptr)) {
+    return invalid_spec("on_cancel is required exactly for asynchronous and streaming host functions", spec.name);
+  }
   const bool taken = std::any_of(entries_.begin(), entries_.end(),
                                  [&spec](const auto& entry) { return same_name_key(entry->spec.name, spec.name); });
   if (taken || evaluator_reserves(spec.name, registry) || (also_reserved != nullptr && also_reserved(spec.name))) {
@@ -222,13 +233,15 @@ Expected<const HostFunctionEntry*, Error> HostFunctionTable::add(HostFunctionSpe
   }
   auto entry = std::make_unique<HostFunctionEntry>();
   entry->id = next_id_++;
+  entry->registration = std::make_unique<HostRegistration>(
+      HostRegistration{1, spec.on_cancel, spec.free_user_data, spec.user_data, spec.name});
   entry->spec = std::move(spec);
   entries_.push_back(std::move(entry));
   ++generation_;
   return entries_.back().get();
 }
 
-Expected<void, Error> HostFunctionTable::remove(std::string_view name) {
+Expected<std::unique_ptr<HostFunctionEntry>, Error> HostFunctionTable::detach(std::string_view name) {
   const HostFunctionEntry* target = find(name);
   const auto it =
       std::find_if(entries_.begin(), entries_.end(), [target](const auto& entry) { return entry.get() == target; });
@@ -239,20 +252,14 @@ Expected<void, Error> HostFunctionTable::remove(std::string_view name) {
   std::unique_ptr<HostFunctionEntry> removed = std::move(*it);
   entries_.erase(it);
   ++generation_;
-  release(*removed);
-  return Expected<void, Error>::Ok();
+  return removed;
 }
 
-void HostFunctionTable::clear() {
-  if (entries_.empty()) {
-    return;
+std::vector<std::unique_ptr<HostFunctionEntry>> HostFunctionTable::detach_all() {
+  if (!entries_.empty()) {
+    ++generation_;
   }
-  std::vector<std::unique_ptr<HostFunctionEntry>> removed = std::move(entries_);
-  entries_.clear();
-  ++generation_;
-  for (const std::unique_ptr<HostFunctionEntry>& entry : removed) {
-    release(*entry);
-  }
+  return std::exchange(entries_, {});
 }
 
 const HostFunctionEntry* HostFunctionTable::find(std::string_view name) const {
