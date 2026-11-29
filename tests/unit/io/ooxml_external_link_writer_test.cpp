@@ -27,10 +27,13 @@
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
 #include "miniz.h"
+#include "parser/parser.h"
 #include "passthrough_part.h"
 #include "pugixml.hpp"
 #include "sheet.h"
 #include "support/roundtrip_symmetry.h"
+#include "utils/arena.h"
+#include "utils/formula_text.h"
 #include "value.h"
 #include "workbook.h"
 
@@ -856,6 +859,35 @@ TEST(OoxmlExternalLinkWriter, FixtureFormulasSaveBackToTheirIndexForms) {
   ASSERT_EQ(expected,
             (std::vector<std::string>{"Local!A1", "SUM(Local!A1:A3)", "[1]Data!A1", "[1]!SrcTotal", "[2]!FarCell"}));
   EXPECT_EQ(FormulaTexts(Part(saved, "xl/worksheets/sheet1.xml")), expected);
+}
+
+TEST(OoxmlExternalLinkWriter, ExternalBookFunctionCallSavesBackToItsIndexForm) {
+  const std::vector<std::uint8_t> patched =
+      ReplaceZipPart(FixtureBytes("external_link_mixed.xlsx"), "xl/worksheets/sheet1.xml", "<f>[1]!SrcTotal</f>",
+                     "<f>[1]!SrcTotal(E4,G4/100)</f>");
+  ASSERT_FALSE(patched.empty());
+  Workbook wb = Load(patched);
+
+  const std::string formula = FormulaAt(wb, 0U, 3U, 0U);
+  Arena parse_arena;
+  EXPECT_NE(parser::parse_strict(strip_formula_prefix(formula), parse_arena), nullptr);
+  const Cell* before_recalc = wb.sheet(0U).cell_at(3U, 0U);
+  ASSERT_NE(before_recalc, nullptr);
+  ASSERT_TRUE(before_recalc->cached_value.is_number());
+  EXPECT_DOUBLE_EQ(before_recalc->cached_value.as_number(), 30.0);
+
+  const std::vector<std::uint8_t> saved = Save(wb);
+  EXPECT_EQ(FormulaTexts(Part(saved, "xl/worksheets/sheet1.xml")),
+            (std::vector<std::string>{"Local!A1", "SUM(Local!A1:A3)", "[1]Data!A1", "[1]!SrcTotal(E4,G4/100)",
+                                      "[2]!FarCell"}));
+  const std::string sheet = Part(saved, "xl/worksheets/sheet1.xml");
+  EXPECT_NE(sheet.find("<f ca=\"1\">[1]!SrcTotal(E4,G4/100)</f>"), std::string::npos);
+  EXPECT_TRUE(HasPart(saved, "xl/externalLinks/externalLink1.xml"));
+  EXPECT_TRUE(HasPart(saved, "xl/externalLinks/externalLink2.xml"));
+
+  const Value result = ValueAt(wb, 0U, 3U, 0U);
+  ASSERT_TRUE(result.is_error());
+  EXPECT_EQ(result.as_error(), ErrorCode::Name);
 }
 
 TEST(OoxmlExternalLinkWriter, FixtureKeepsTheAbsoluteRelationship) {

@@ -97,6 +97,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ID, including host and add-in functions, where a save previously kept only
   the cached value. Calls with more than 254 arguments still save as their
   cached value in `.xlsb`. The `.xlsx` format keeps the formula.
+- Formulas that call a function in a linked workbook, as in `[1]!name(...)`,
+  now save back to `.xlsx` with their link index, keep their formula when
+  saved to `.xlsb`, and load from `.xlsb` without extra parentheses around the
+  function name. These calls evaluate to `#NAME?`.
 - When saving to `.xlsx` or `.xlsb`, a call to a registered host function
   makes its formula always-calculate only if the current registration
   requests it. The current registration takes precedence over the mark read

@@ -26,9 +26,14 @@
 #include "external_book.h"
 #include "external_link.h"
 #include "gtest/gtest.h"
+#include "io/ooxml_reader.h"
+#include "io/ooxml_writer.h"
+#include "io/xlsb/reader.h"
+#include "io/xlsb/writer.h"
 #include "parser/parser.h"
 #include "sheet.h"
 #include "utils/arena.h"
+#include "utils/formula_text.h"
 #include "value.h"
 #include "workbook.h"
 
@@ -195,6 +200,57 @@ TEST_F(ExternalRefEval, ANewlyLinkedBookReadsRef) {
 TEST_F(ExternalRefEval, AnAbsentNameReadsName) {
   ExpectError("=Src.xlsx!Nothing", ErrorCode::Name);
   ExpectError("=[Src.xlsx]Data!Nothing", ErrorCode::Name);
+}
+
+TEST_F(ExternalRefEval, AnExternalBookFunctionCallIsName) {
+  for (const char* formula :
+       {"=Src.xlsx!Total(1)", "=Src.xlsx!Block(1)", "=Src.xlsx!Nothing(1)", "='/Users/x/Src.xlsx'!Total(1)",
+        "=Src.xlsx!Total(1/0)", "=Src.xlsx!Total(Src.xlsx!Block(1))", "=Src.xlsx!Total(1)(2)"}) {
+    Arena parse_arena;
+    EXPECT_NE(parser::parse_strict(strip_formula_prefix(formula), parse_arena), nullptr) << formula;
+    ExpectError(formula, ErrorCode::Name);
+  }
+
+  AddExtensionlessLink();
+  ExpectError("=[Src2]!Gone(1)", ErrorCode::Name);
+  ExpectError("=[Src2]!Name(1)", ErrorCode::Name);
+
+  EXPECT_EQ(EvalAt(0U, 0U, "=Src.xlsx!Total(A2)"), Value::error(ErrorCode::Name));
+  ASSERT_TRUE(static_cast<bool>(wb_.set_cell_value(0U, 1U, 0U, Value::number(5.0))));
+  EXPECT_TRUE(wb_.has_dirty_cells());
+  ASSERT_TRUE(static_cast<bool>(wb_.recalc(eval::default_registry())));
+  const Cell* cell = wb_.sheet(0U).cell_at(0U, 0U);
+  ASSERT_NE(cell, nullptr);
+  EXPECT_EQ(cell->cached_value, Value::error(ErrorCode::Name));
+}
+
+TEST_F(ExternalRefEval, EnteredExternalBookFunctionCallRoundTrips) {
+  const std::string formula = "=Book.xla!SUM(1)";
+  Arena arena;
+  ASSERT_NE(parser::parse_strict(strip_formula_prefix(formula), arena), nullptr);
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, formula)));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  const Cell* entered = wb.sheet(0U).cell_at(0U, 0U);
+  ASSERT_NE(entered, nullptr);
+  EXPECT_EQ(entered->formula_text, formula);
+  EXPECT_EQ(entered->cached_value, Value::error(ErrorCode::Name));
+
+  auto xlsx_saved = io::write_ooxml(wb);
+  ASSERT_TRUE(static_cast<bool>(xlsx_saved)) << xlsx_saved.error().message;
+  auto xlsx_loaded = io::read_ooxml(io::ByteSpan{xlsx_saved.value().data(), xlsx_saved.value().size()});
+  ASSERT_TRUE(static_cast<bool>(xlsx_loaded)) << xlsx_loaded.error().message;
+  const Cell* xlsx_cell = xlsx_loaded.value().workbook.sheet(0U).cell_at(0U, 0U);
+  ASSERT_NE(xlsx_cell, nullptr);
+  EXPECT_EQ(xlsx_cell->formula_text, formula);
+
+  auto xlsb_saved = io::xlsb::write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(xlsb_saved)) << xlsb_saved.error().message;
+  auto xlsb_loaded = io::xlsb::read_xlsb(io::ByteSpan{xlsb_saved.value().data(), xlsb_saved.value().size()});
+  ASSERT_TRUE(static_cast<bool>(xlsb_loaded)) << xlsb_loaded.error().message;
+  const Cell* xlsb_cell = xlsb_loaded.value().workbook.sheet(0U).cell_at(0U, 0U);
+  ASSERT_NE(xlsb_cell, nullptr);
+  EXPECT_EQ(xlsb_cell->formula_text, formula);
 }
 
 TEST_F(ExternalRefEval, BookScopeNames) {

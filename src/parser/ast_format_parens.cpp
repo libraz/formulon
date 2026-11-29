@@ -175,7 +175,7 @@ bool CalleePrintsBare(const AstNode& callee) {
     case NodeKind::Ref:
       return !callee.as_ref().sheet.empty() || !is_cellref_shaped_function_name(format_a1(callee.as_ref()));
     default:
-      return is_self_book_name_ref(callee);
+      return is_self_book_name_ref(callee) || is_book_scope_external_name(callee);
   }
 }
 

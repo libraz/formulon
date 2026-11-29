@@ -616,6 +616,11 @@ TEST(ShiftRefsWithRowColShift, SheetQualifiedNameIsUntouched) {
             "Sheet1!Rate+A3");
 }
 
+TEST(ShiftRefsWithRowColShift, OtherBookCallShiftsItsArgumentsOnly) {
+  EXPECT_EQ(ParseRowColShiftFormula("='/p/a.xla'!f(A1,2)", RowColAxis::kRow, RowColEdit::kInsert, 0U, 1U),
+            "'/p/a.xla'!f(A2,2)");
+}
+
 TEST(ShiftRefsWithSheetRename, RenameMatchIsCaseInsensitive) {
   Arena arena;
   const AstNode* root = ParseOrNull("=sheet1!A1", arena);

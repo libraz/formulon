@@ -154,10 +154,11 @@ bool IsRangeOperand(const AstNode& node) noexcept {
 }
 
 // Whether an `(` after `node` can open a LambdaCall: a lambda, a call result,
-// a sheet- or self-book-qualified name, or a cell/area/union/intersection callee.
+// a sheet-, self-book- or other-book-qualified name, or a cell/area/union/intersection callee.
 bool IsCallableLhs(const AstNode& node) noexcept {
   const NodeKind lk = node.kind();
-  const bool sheet_name = (lk == NodeKind::NameRef && !node.as_name_sheet().empty()) || is_self_book_name_ref(node);
+  const bool sheet_name = (lk == NodeKind::NameRef && !node.as_name_sheet().empty()) || is_self_book_name_ref(node) ||
+                          is_book_scope_external_name(node);
   // A cell or, parenthesised, an area, union or intersection invoked as a callee; Excel yields #REF!.
   auto is_cell = [](const AstNode& n) {
     return n.kind() == NodeKind::Ref && !n.as_ref().is_full_col && !n.as_ref().is_full_row;
@@ -780,8 +781,8 @@ AstNode* Parser::parse_expression(int min_bp, SyncContext ctx) {
       // `(`) and similar non-callable forms into LambdaCall nodes the user
       // did not write. Only `Lambda` (an immediate IIFE), `LambdaCall`
       // (chained curry), a call returning a function value
-      // (`CHOOSE(1,SUM,ABS)(5)`) and a sheet- or self-book-qualified name
-      // (`Sheet1!Fn(2)`, `[0]!Fn(2)`, whose unqualified spelling is an
+      // (`CHOOSE(1,SUM,ABS)(5)`) and a sheet-, self-book- or other-book-qualified name
+      // (`Sheet1!Fn(2)`, `[0]!Fn(2)`, `'C:\x\Book.xla'!Fn(2)`, whose unqualified spelling is an
       // ordinary `Call`) participate, plus a cell or area reference
       // (`A1(1)`, `Sheet1!LOG10(100)`, `(A1:A2)(1)`, `(A1,B1)(1)`).
       // Parenthesised lambda expressions like `(LAMBDA(x, x))(5)` still

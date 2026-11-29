@@ -251,6 +251,11 @@ TEST(ExternalRefParse, RejectedSpellings) {
            "='[Book.xlsx]'!A1",             // no sheet
            "=SUM([Book.xlsx]S1:S2!LName)",  // no name across a span
            "=[0]Sheet!A1",                  // `[0]` only names the own workbook's names
+           "='C:\\p\\[b.xlsx]'!f(1)",       // a directory requires the workbook name outside its brackets
+           "=[1]Sheet1!f(1)",               // sheet-scoped external names are not callable
+           "='/p/a.xla'!A1(1)",             // a cell reference is not a callable name
+           "='/p/a.xla'!Tbl[c](1)",         // a structured reference is not a callable name
+           "=[1]!f(1)",                     // raw link indices are resolved before parsing
        }) {
     Arena arena;
     Parser p(src, arena);
@@ -347,6 +352,68 @@ TEST(ExternalRefParse, ExtensionlessBookScopeNameIsBracketed) {
     (void)p.parse();
     EXPECT_FALSE(p.errors().empty()) << src;
   }
+}
+
+TEST(ExternalRefParse, BookScopeNameIsCallable) {
+  struct Row {
+    std::string_view source;
+    std::string_view path;
+    std::string_view book;
+    std::string_view name;
+    std::uint32_t arity;
+    bool nested_argument = false;
+    bool chained_call = false;
+  };
+  constexpr Row kRows[] = {
+      {"='/p/a.xla'!f()", "/p/", "a.xla", "f", 0U},
+      {"='/p/a.xla'!f(1,2)", "/p/", "a.xla", "f", 2U},
+      {"=a.xla!f(1)", "", "a.xla", "f", 1U},
+      {"=[Src2]!f(1)", "", "Src2", "f", 1U},
+      {"='[My Book]'!f(1)", "", "My Book", "f", 1U},
+      {"='/p/a.xla'!f('/p/a.xla'!g(1))", "/p/", "a.xla", "f", 1U, true},
+      {"='/p/a.xla'!f(1)(2)", "/p/", "a.xla", "f", 1U, false, true},
+      {"=Book.xla!SUM(1)", "", "Book.xla", "SUM", 1U},
+  };
+  for (const Row& row : kRows) {
+    Arena arena;
+    Parser p(row.source, arena);
+    const AstNode* root = p.parse();
+    ASSERT_NE(root, nullptr) << row.source;
+    ASSERT_TRUE(p.errors().empty()) << row.source;
+    ASSERT_EQ(root->kind(), NodeKind::LambdaCall) << row.source;
+
+    const AstNode* call = root;
+    if (row.chained_call) {
+      ASSERT_EQ(root->as_lambda_call_callee().kind(), NodeKind::LambdaCall) << row.source;
+      call = &root->as_lambda_call_callee();
+      EXPECT_EQ(root->as_lambda_call_arity(), 1U) << row.source;
+    }
+    ASSERT_EQ(call->as_lambda_call_arity(), row.arity) << row.source;
+    const AstNode& callee = call->as_lambda_call_callee();
+    ASSERT_EQ(callee.kind(), NodeKind::ExternalRef) << row.source;
+    EXPECT_TRUE(is_book_scope_external_name(callee)) << row.source;
+    EXPECT_FALSE(is_self_book_name_ref(callee)) << row.source;
+    EXPECT_EQ(callee.as_external_ref_path(), row.path) << row.source;
+    EXPECT_EQ(callee.as_external_ref_book(), row.book) << row.source;
+    EXPECT_TRUE(callee.as_external_ref_sheet().empty()) << row.source;
+    EXPECT_EQ(callee.as_external_ref_name(), row.name) << row.source;
+    EXPECT_TRUE(callee.as_external_ref_structured().empty()) << row.source;
+    if (row.nested_argument) {
+      ASSERT_EQ(call->as_lambda_call_arg(0).kind(), NodeKind::LambdaCall) << row.source;
+      const AstNode& nested = call->as_lambda_call_arg(0).as_lambda_call_callee();
+      ASSERT_EQ(nested.kind(), NodeKind::ExternalRef) << row.source;
+      EXPECT_TRUE(is_book_scope_external_name(nested)) << row.source;
+      EXPECT_EQ(nested.as_external_ref_name(), "g") << row.source;
+    }
+    EXPECT_EQ(format_formula(*root), row.source.substr(1)) << row.source;
+  }
+
+  Arena r1c1_arena;
+  Parser r1c1_parser("='/p/a.xla'!f(A1)", r1c1_arena);
+  const AstNode* r1c1_root = r1c1_parser.parse();
+  ASSERT_NE(r1c1_root, nullptr);
+  ASSERT_TRUE(r1c1_parser.errors().empty());
+  EXPECT_EQ(format_formula_r1c1(*r1c1_root, 0, 0), "'/p/a.xla'!f(RC)");
 }
 
 TEST(ExternalRefParse, SelfBookNameStaysSelf) {

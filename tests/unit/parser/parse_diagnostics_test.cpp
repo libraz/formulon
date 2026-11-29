@@ -1,6 +1,7 @@
 // Parse diagnostics: entry-path failures carry a ParseErrorCode and a UTF-16
 // range, and map onto the 1000-range status codes.
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -160,6 +161,33 @@ TEST(ParseDiagnostics, RangeCountsSupplementaryCodePointsAsTwoUnits) {
   EXPECT_EQ(failure.code, ParseErrorCode::UnexpectedToken);
   EXPECT_EQ(failure.range.start, 4U);
   EXPECT_EQ(failure.range.end, 5U);
+}
+
+TEST(ParseDiagnostics, OtherBookCallRejectionsKeepTheirCodesAndRanges) {
+  struct Row {
+    std::string_view source;
+    ParseErrorCode code;
+    std::size_t start;
+    std::size_t end;
+  };
+  constexpr Row kRows[] = {
+      {"[1]Sheet1!f(1)", ParseErrorCode::UnexpectedToken, 11U, 12U},
+      {"'[b\xF0\x9F\x98\x80.xlsx]S'!f(1)", ParseErrorCode::UnexpectedToken, 15U, 16U},
+      {"'/p/a.xla'!A1(1)", ParseErrorCode::InvalidReference, 0U, 10U},
+      {"'C:\\p\\[b.xlsx]'!f(1)", ParseErrorCode::InvalidReference, 0U, 15U},
+      {"'/p/a.xla'!Tbl[c](1)", ParseErrorCode::UnexpectedToken, 17U, 18U},
+  };
+  for (const Row& row : kRows) {
+    const ParseFailure failure = FailureOf(row.source);
+    EXPECT_EQ(failure.code, row.code) << row.source;
+    EXPECT_EQ(failure.range.start, row.start) << row.source;
+    EXPECT_EQ(failure.range.end, row.end) << row.source;
+  }
+
+  Arena arena;
+  ParseFailure failure;
+  EXPECT_NE(parse_entry_with_diagnostics("'/p/a.xla'!f(1)", arena, &failure), nullptr);
+  EXPECT_NE(parse_entry_with_diagnostics("Book.xla!SUM(1)", arena, &failure), nullptr);
 }
 
 TEST(ParseDiagnostics, OverlongFormulaIsExcessiveLength) {

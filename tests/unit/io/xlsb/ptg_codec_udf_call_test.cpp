@@ -1123,6 +1123,80 @@ TEST(PtgCodecUdfCall, PackageExternalLinkAndAddinKeepTheirOwnBookAndXtiOrder) {
   EXPECT_EQ(sheet.cell_at(1U, 0U)->formula_text, "=_xll.F(1)");
 }
 
+TEST(PtgCodecUdfCall, ExternalBookFunctionCallEncodesAsExcelDoes) {
+  const std::vector<std::uint8_t> fixture =
+      test::read_file_bytes(std::string(FORMULON_FIXTURES_DIR) + "/excel/external_link_mixed.xlsx");
+  ASSERT_FALSE(fixture.empty());
+  const std::vector<std::uint8_t> source_sheet = ReadPart(fixture, "xl/worksheets/sheet1.xml");
+  std::string sheet_xml(source_sheet.begin(), source_sheet.end());
+  const std::size_t sheet_data_begin = sheet_xml.find("<sheetData>");
+  ASSERT_NE(sheet_data_begin, std::string::npos) << sheet_xml;
+  const std::size_t sheet_data_end = sheet_xml.find("</sheetData>", sheet_data_begin);
+  ASSERT_NE(sheet_data_end, std::string::npos) << sheet_xml;
+  sheet_xml.replace(sheet_data_begin, sheet_data_end + std::string("</sheetData>").size() - sheet_data_begin,
+                    "<sheetData><row r=\"4\" spans=\"12:12\"><c r=\"L4\" t=\"e\"><f>"
+                    "[1]!SrcTotal(E4,G4/100)</f><v>#NAME?</v></c></row></sheetData>");
+  const std::vector<std::uint8_t> replaced_sheet(sheet_xml.begin(), sheet_xml.end());
+  const std::vector<std::uint8_t> package = RepackWithEntries(fixture, {{"xl/worksheets/sheet1.xml", replaced_sheet}});
+  auto loaded = io::read_ooxml(ByteSpan{package.data(), package.size()});
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  Workbook wb = std::move(loaded.value().workbook);
+  ASSERT_EQ(wb.external_links().size(), 2U);
+  const Cell* source = wb.sheet(0U).cell_at(3U, 11U);
+  ASSERT_NE(source, nullptr);
+  const std::string formula = source->formula_text;
+
+  auto saved = WriteWithoutFormulaDowngradeLog(wb);
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  EXPECT_EQ(saved.value().diagnostics.downgraded_formula_count, 0U);
+  const std::vector<std::uint8_t> workbook_bin = ReadPart(saved.value().bytes, "xl/workbook.bin");
+  const auto xti = ExternSheetEntries(workbook_bin);
+  ASSERT_TRUE(xti.has_value());
+  const auto formulas = FormulaCells(ReadPart(saved.value().bytes, "xl/worksheets/sheet1.bin"));
+  const auto wire_it = formulas.find(CellKey{3U, 11U});
+  ASSERT_NE(wire_it, formulas.end());
+  const FormulaWire& wire = wire_it->second;
+  EXPECT_EQ(wire.flags, 0x0002U);
+  ASSERT_GE(wire.rgce.size(), 7U);
+  EXPECT_EQ(wire.rgce[0U], 0x39U);
+  const std::uint16_t ixti = static_cast<std::uint16_t>(wire.rgce[1U] | (wire.rgce[2U] << 8U));
+  ASSERT_LT(static_cast<std::size_t>(ixti), xti->size());
+  EXPECT_EQ((*xti)[ixti].book, 0U);
+  EXPECT_EQ((*xti)[ixti].first, -2);
+  EXPECT_EQ((*xti)[ixti].last, -2);
+  EXPECT_EQ(std::vector<std::uint8_t>(wire.rgce.begin() + 3, wire.rgce.begin() + 7),
+            (std::vector<std::uint8_t>{0x01U, 0x00U, 0x00U, 0x00U}));
+  EXPECT_EQ(std::vector<std::uint8_t>(wire.rgce.begin() + 7, wire.rgce.end()),
+            (std::vector<std::uint8_t>{0x24U, 0x03U, 0x00U, 0x00U, 0x00U, 0x04U, 0xC0U, 0x44U, 0x03U, 0x00U, 0x00U,
+                                       0x00U, 0x06U, 0xC0U, 0x1EU, 0x64U, 0x00U, 0x06U, 0x42U, 0x03U, 0xFFU, 0x00U}));
+
+  auto reloaded = read_xlsb(SpanOf(saved.value().bytes));
+  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message;
+  ASSERT_EQ(reloaded.value().workbook.external_links().size(), 1U);
+  const Cell* decoded = reloaded.value().workbook.sheet(0U).cell_at(3U, 11U);
+  ASSERT_NE(decoded, nullptr);
+  EXPECT_EQ(decoded->formula_text, formula);
+}
+
+TEST(PtgCodecUdfCall, ExcelExternalBookFunctionBytesDecodeToTheIndexForm) {
+  const std::vector<std::uint8_t> tokens = {0x39U, 0x00U, 0x00U, 0x01U, 0x00U, 0x00U, 0x00U, 0x24U, 0x03U, 0x00U,
+                                            0x00U, 0x00U, 0x04U, 0xC0U, 0x44U, 0x03U, 0x00U, 0x00U, 0x00U, 0x06U,
+                                            0xC0U, 0x1EU, 0x64U, 0x00U, 0x06U, 0x42U, 0x03U, 0xFFU, 0x00U};
+  XlsbSheetRange range;
+  range.itab_first = -2;
+  range.itab_last = -2;
+  range.external_book = 1U;
+  const std::vector<XlsbSheetRange> ranges = {range};
+  XlsbExternalBooks external_books(1U);
+  external_books[0].names = {"vaporpressure"};
+  const std::vector<std::string> sheet_names = {"Sheet1"};
+  Arena arena;
+  const auto decoded = decode_ptgs(ByteSpan{tokens.data(), tokens.size()}, ByteSpan{}, arena, sheet_names, {}, ranges,
+                                   external_books, 0, PtgBaseCell{3U, 11U});
+  ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message;
+  EXPECT_EQ(parser::format_formula(*decoded.value()), "[1]!vaporpressure(E4,G4/100)");
+}
+
 TEST(PtgCodecUdfCall, XllFunctionNamesFoldIntoOneAddinNameAndOneIndex) {
   Workbook wb = Workbook::create_empty();
   wb.add_sheet("Sheet1");

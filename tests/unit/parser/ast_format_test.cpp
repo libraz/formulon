@@ -373,6 +373,21 @@ TEST(AstFormat, SelfBookNameRef) {
   ExpectRoundTripsToSame("=SUM([0]!Rng A1:A5)");
 }
 
+TEST(AstFormat, OtherBookNameCall) {
+  ExpectRoundTripsToSame("='/p/a.xla'!f(1)");
+  ExpectRoundTripsToSame("=[Src2]!f(1,2)");
+  ExpectRoundTripsToSame("='/p/a.xla'!f(1)(2)");
+  ExpectRoundTripsToSame("=('/p/a.xla'!f)(1)");
+
+  Arena arena;
+  const AstNode* parenthesised = parse_strict("('/p/a.xla'!f)(1)", arena);
+  ASSERT_NE(parenthesised, nullptr);
+  EXPECT_EQ(format_formula(*parenthesised), "('/p/a.xla'!f)(1)");
+
+  const ExternalBookIndexer indexer{&ExtensionlessBooks, nullptr};
+  EXPECT_EQ(StoreWith("=[Src2]!vaporpressure(E4,G4/100)", &indexer), "[1]!vaporpressure(E4,G4/100)");
+}
+
 TEST(AstFormat, StorageFormNeverPrefixesSelfBookName) {
   Arena a;
   Parser p("=LET(Rate,2,Rate*[0]!Rate)", a);

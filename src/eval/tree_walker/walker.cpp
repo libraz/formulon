@@ -183,14 +183,19 @@ Value eval_node_plain(const parser::AstNode& node, Arena& arena, const FunctionR
     }
 
     case parser::NodeKind::LambdaCall: {
+      const parser::AstNode& callee_node = node.as_lambda_call_callee();
+      // The link cache holds no function definition to run.
+      if (parser::is_book_scope_external_name(callee_node) && !parser::is_self_book_name_ref(callee_node)) {
+        return Value::error(ErrorCode::Name);
+      }
       // Calling a reference (`A1(1)`, `Sheet1!LOG10(100)`, `(A1:A2)(1)`) is
       // #REF! in Excel, whatever the cells hold.
-      if (is_reference_shape(node.as_lambda_call_callee())) {
+      if (is_reference_shape(callee_node)) {
         return Value::error(ErrorCode::Ref);
       }
       // Evaluate the callee expression. Excel rejects calling a non-lambda
       // with #VALUE! (e.g. `(1+2)(3)` — when the parser admits the form).
-      const Value callee = eval_node(node.as_lambda_call_callee(), arena, registry, ctx);
+      const Value callee = eval_node(callee_node, arena, registry, ctx);
       if (callee.is_error()) {
         return callee;
       }

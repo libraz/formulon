@@ -27,6 +27,7 @@
 #include "value.h"
 #include "workbook.h"
 #include "writer_test_helpers.h"
+#include "zip_repack_helpers.h"
 
 #ifndef FORMULON_FIXTURES_DIR
 #error "FORMULON_FIXTURES_DIR must be defined by the build"
@@ -372,6 +373,37 @@ TEST(ExternalLinkUnreferenced, ALinkOnlyANameReferencesIsKept) {
   EXPECT_EQ(WithoutTargets(XlsxLinkView(SaveXlsx(wb))), WithoutTargets(XlsxLinkView(FixtureBytes(reopened + ".xlsx"))));
   EXPECT_EQ(WithSortedXtis(ExternalsBlock(SaveXlsb(wb))),
             WithSortedXtis(ExternalsBlock(FixtureBytes(reopened + ".xlsb"))));
+}
+
+TEST(ExternalLinkUnreferenced, ALinkOnlyAFunctionCallReferencesIsKeptAndRenumbered) {
+  const std::vector<std::uint8_t> fixture = FixtureBytes("external_link_mixed.xlsx");
+  ASSERT_FALSE(fixture.empty());
+  std::string sheet_xml = Entry(fixture, "xl/worksheets/sheet1.xml");
+  const std::size_t sheet_data_begin = sheet_xml.find("<sheetData>");
+  ASSERT_NE(sheet_data_begin, std::string::npos) << sheet_xml;
+  const std::size_t sheet_data_end = sheet_xml.find("</sheetData>", sheet_data_begin);
+  ASSERT_NE(sheet_data_end, std::string::npos) << sheet_xml;
+  sheet_xml.replace(sheet_data_begin, sheet_data_end + std::string("</sheetData>").size() - sheet_data_begin,
+                    "<sheetData><row r=\"1\" spans=\"1:1\"><c r=\"A1\" t=\"e\"><f>"
+                    "[2]!Fn(1)</f><v>#NAME?</v></c></row></sheetData>");
+  const std::vector<std::uint8_t> replaced_sheet(sheet_xml.begin(), sheet_xml.end());
+  const std::vector<std::uint8_t> package = RepackWithEntries(fixture, {{"xl/worksheets/sheet1.xml", replaced_sheet}});
+  auto loaded = read_ooxml(SpanOf(package));
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  Workbook wb = std::move(loaded.value().workbook);
+  ASSERT_EQ(wb.external_links().size(), 2U);
+  // The load numbers links by first use, so the called book, the file's link 2, is now link 1.
+  EXPECT_EQ(wb.external_links()[0].index, 1U);
+  EXPECT_EQ(wb.external_links()[0].target, "ExtSource2.xlsx");
+
+  ExpectBothFormatsWrite(wb, 1U);
+  EXPECT_EQ(written_external_link_indices(wb), (std::vector<std::uint32_t>{1U}));
+  const std::vector<std::uint8_t> saved = SaveXlsx(wb);
+  const std::string saved_sheet = Entry(saved, "xl/worksheets/sheet1.xml");
+  EXPECT_NE(saved_sheet.find("<f ca=\"1\">[1]!Fn(1)</f>"), std::string::npos) << saved_sheet;
+  const std::string saved_rels = Entry(saved, "xl/externalLinks/_rels/externalLink1.xml.rels");
+  EXPECT_NE(saved_rels.find("ExtSource2.xlsx\""), std::string::npos) << saved_rels;
+  EXPECT_EQ(saved_rels.find("ExtSource.xlsx\""), std::string::npos) << saved_rels;
 }
 
 TEST(ExternalLinkUnreferenced, AMiddleLinkNothingReferencesIsDroppedAsExcelDoes) {
