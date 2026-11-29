@@ -183,11 +183,11 @@ Value eval_node_plain(const parser::AstNode& node, Arena& arena, const FunctionR
     }
 
     case parser::NodeKind::LambdaCall: {
-      const parser::AstNode& callee_node = node.as_lambda_call_callee();
-      // The link cache holds no function definition to run.
-      if (parser::is_book_scope_external_name(callee_node) && !parser::is_self_book_name_ref(callee_node)) {
-        return Value::error(ErrorCode::Name);
+      // The host table supplies the callable for an external-book name.
+      if (parser::is_external_name_call(node)) {
+        return dispatch_external_name_call(node, arena, registry, ctx);
       }
+      const parser::AstNode& callee_node = node.as_lambda_call_callee();
       // Calling a reference (`A1(1)`, `Sheet1!LOG10(100)`, `(A1:A2)(1)`) is
       // #REF! in Excel, whatever the cells hold.
       if (is_reference_shape(callee_node)) {
@@ -675,8 +675,9 @@ bool evaluates_to_reference(const parser::AstNode& node) {
     case parser::NodeKind::Literal:
       return node.as_literal().is_ref();
     case parser::NodeKind::NameRef:
-    case parser::NodeKind::LambdaCall:
       return true;
+    case parser::NodeKind::LambdaCall:
+      return !parser::is_external_name_call(node);
     case parser::NodeKind::LetBinding:
       return evaluates_to_reference(node.as_let_body());
     case parser::NodeKind::ImplicitIntersection:

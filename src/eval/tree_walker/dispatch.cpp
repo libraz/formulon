@@ -600,20 +600,23 @@ HostInput host_reference_input(const parser::AstNode& arg, Arena& arena, const F
   return in;
 }
 
-// A call of the host function `entry`: each argument evaluated as its
-// parameter declares, then the callback, which reports a caller only for a
-// stored cell formula outside a data-table substitution.
-Value dispatch_host_call(const parser::AstNode& node, const HostFunctionEntry& entry, Arena& arena,
-                         const FunctionRegistry& registry, const EvalContext& ctx) {
+// Resolves the callee as a registered host function.
+const HostFunctionEntry* called_host_function(const EvalContext& ctx, std::string_view written) {
+  const Workbook* wb = ctx.workbook();
+  return wb != nullptr ? wb->find_host_function(strip_storage_prefix(written)) : nullptr;
+}
+
+// Evaluates the arguments as declared and invokes the host callback.
+Value dispatch_host_call(const parser::AstNode* const* args, std::uint32_t arity, const HostFunctionEntry& entry,
+                         Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx) {
   const HostFunctionSpec& spec = entry.spec;
-  const std::uint32_t arity = node.as_call_arity();
   if (!spec.accepts_arg_count(arity)) {
     return Value::error(ErrorCode::Value);
   }
   std::vector<HostInput> inputs(arity);
   std::vector<std::vector<HostArea>> areas(arity);
   for (std::uint32_t i = 0; i < arity; ++i) {
-    const parser::AstNode& arg = node.as_call_arg(i);
+    const parser::AstNode& arg = *args[i];
     if (is_omitted_arg(arg)) {
       continue;
     }
@@ -706,11 +709,8 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
 
   const FunctionDef* def = lookup_on_current_host(registry, name);
   if (def == nullptr) {
-    const Workbook* wb = ctx.workbook();
-    const HostFunctionEntry* host =
-        wb != nullptr ? wb->find_host_function(strip_storage_prefix(node.as_call_name())) : nullptr;
-    if (host != nullptr) {
-      return dispatch_host_call(node, *host, arena, registry, ctx);
+    if (const HostFunctionEntry* host = called_host_function(ctx, node.as_call_name()); host != nullptr) {
+      return dispatch_host_call(node.as_call_args(), arity, *host, arena, registry, ctx);
     }
     return Value::error(ErrorCode::Name);
   }
@@ -1071,6 +1071,18 @@ Shaped dispatch_call(const parser::AstNode& node, Arena& arena, const FunctionRe
   Shaped out;
   out.value = dispatch_call_impl(node, arena, registry, ctx, &out.tail_array);
   return out;
+}
+
+Value dispatch_external_name_call(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
+                                  const EvalContext& ctx) {
+  if (ctx.whole_axis_scope() != nullptr) {
+    return dispatch_external_name_call(node, arena, registry, ctx.with_whole_axis_scope(nullptr));
+  }
+  const HostFunctionEntry* host = called_host_function(ctx, node.as_lambda_call_callee().as_external_ref_name());
+  if (host == nullptr) {
+    return Value::error(ErrorCode::Name);
+  }
+  return dispatch_host_call(node.as_lambda_call_args(), node.as_lambda_call_arity(), *host, arena, registry, ctx);
 }
 
 }  // namespace eval

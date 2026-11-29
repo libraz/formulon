@@ -650,6 +650,9 @@ bool is_self_book_name_ref(const AstNode& node) noexcept;
 /// workbook: no sheet, a name, no structured part (`[1]!Nm`).
 bool is_book_scope_external_name(const AstNode& node) noexcept;
 
+/// True for a call on a book-scope defined name of another workbook.
+bool is_external_name_call(const AstNode& node) noexcept;
+
 /// Storage-placement predicate: true when `root` holds a reference into a
 /// sheet other than `own_sheet` (Ref / area, SpillRef anchor, Ref3D end), or a
 /// `#REF!` whose site names such a sheet or a deleted one. An external

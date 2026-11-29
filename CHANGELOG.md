@@ -30,7 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   worker-thread calls available during parallel recalculation for C functions
   that opt in with `thread_safe`. Set `recalc_always` in C or Python or
   `recalcAlways` in JavaScript to rerun formulas that use a synchronous host
-  function on every recalculation.
+  function on every recalculation. A call qualified with another workbook,
+  such as `[1]!Fn(...)`, reaches the host function registered as `Fn`.
 - Choose synchronous, asynchronous or streaming delivery with
   `fm_host_function_mode_t` in C or `HostFunctionMode` in JavaScript and
   Python. Synchronous JavaScript and Python callbacks return a scalar or
@@ -100,7 +101,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Formulas that call a function in a linked workbook, as in `[1]!name(...)`,
   now save back to `.xlsx` with their link index, keep their formula when
   saved to `.xlsb`, and load from `.xlsb` without extra parentheses around the
-  function name. These calls evaluate to `#NAME?`.
+  function name. Such a call evaluates to `#NAME?` unless a host function is
+  registered under that name.
 - When saving to `.xlsx` or `.xlsb`, a call to a registered host function
   makes its formula always-calculate only if the current registration
   requests it. The current registration takes precedence over the mark read

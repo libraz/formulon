@@ -898,6 +898,16 @@ bool names_external_function(std::string_view call_name) {
          !find_special_form_arity(name, &min_arity, &max_arity);
 }
 
+// Records a call that the host can answer.
+void note_external_call(std::string_view written, WalkState& state) {
+  state.calls_external_name = true;
+  if (const HostFunctionEntry* host = state.workbook->find_host_function(strip_storage_prefix(written));
+      host != nullptr) {
+    state.host_recalc_always = state.host_recalc_always || host->spec.recalc_always;
+    state.host_thread_affine = state.host_thread_affine || !host->spec.thread_safe;
+  }
+}
+
 void walk_call(const parser::AstNode& node, WalkState& state) {
   const bool in_position_only = state.position_only_call;
   state.position_only_call = false;
@@ -963,12 +973,7 @@ void walk_call(const parser::AstNode& node, WalkState& state) {
     }
   }
   if (builtin && names_external_function(node.as_call_name())) {
-    state.calls_external_name = true;
-    if (const HostFunctionEntry* host = state.workbook->find_host_function(strip_storage_prefix(node.as_call_name()));
-        host != nullptr) {
-      state.host_recalc_always = state.host_recalc_always || host->spec.recalc_always;
-      state.host_thread_affine = state.host_thread_affine || !host->spec.thread_safe;
-    }
+    note_external_call(node.as_call_name(), state);
   }
   if (lexical != nullptr) {
     if (lexical_lambda != nullptr) {
@@ -1016,6 +1021,16 @@ void walk_let_binding(const parser::AstNode& node, WalkState& state) {
 void walk_lambda_call(const parser::AstNode& node, WalkState& state) {
   const parser::AstNode& callee = node.as_lambda_call_callee();
   const std::uint32_t arity = node.as_lambda_call_arity();
+  if (parser::is_external_name_call(node)) {
+    // Walk arguments as for an unqualified host call.
+    note_external_call(callee.as_external_ref_name(), state);
+    for (std::uint32_t i = 0; i < arity; ++i) {
+      if (!walk_callable_arg(node.as_lambda_call_arg(i), state, nullptr)) {
+        walk(node.as_lambda_call_arg(i), state);
+      }
+    }
+    return;
+  }
   DeferredArgs deferred(arity, nullptr);
   const DefinedName* def = nullptr;
   if (is_defined_name_ref(callee)) {

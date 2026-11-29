@@ -14,6 +14,7 @@
 //   * book and sheet names match without regard to ASCII case.
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -21,6 +22,8 @@
 #include "eval/eval_context.h"
 #include "eval/eval_state.h"
 #include "eval/function_registry.h"
+#include "eval/host_call.h"
+#include "eval/host_functions.h"
 #include "eval/recalc_engine.h"
 #include "eval/tree_walker.h"
 #include "external_book.h"
@@ -44,6 +47,23 @@ void Cache(ExternalBook& book, std::uint32_t sheet, std::uint32_t row, std::uint
   ExternalCell cell;
   cell.value = Value::number(value);
   book.cells.emplace(ExternalBook::cell_key(sheet, row, col), std::move(cell));
+}
+
+eval::HostCallOutcome ReturnFive(eval::HostCall& call, void* calls) {
+  if (calls != nullptr) {
+    ++*static_cast<int*>(calls);
+  }
+  return call.set_result_value(Value::number(5.0)) ? eval::HostCallOutcome::kOk : eval::HostCallOutcome::kFailed;
+}
+
+void RegisterHostFunction(Workbook& workbook, std::string name, int* calls = nullptr) {
+  eval::HostFunctionSpec spec;
+  spec.name = std::move(name);
+  spec.params.push_back(eval::HostParamSpec{"value", std::nullopt, eval::HostParamKind::kValue, false});
+  spec.callback = &ReturnFive;
+  spec.user_data = calls;
+  const auto added = workbook.add_host_function(std::move(spec));
+  ASSERT_TRUE(added.has_value()) << (added ? "" : added.error().message);
 }
 
 // `Src.xlsx` (absolute `/Users/x/Src.xlsx`) with sheets
@@ -222,6 +242,24 @@ TEST_F(ExternalRefEval, AnExternalBookFunctionCallIsName) {
   const Cell* cell = wb_.sheet(0U).cell_at(0U, 0U);
   ASSERT_NE(cell, nullptr);
   EXPECT_EQ(cell->cached_value, Value::error(ErrorCode::Name));
+}
+
+TEST_F(ExternalRefEval, AnExternalBookFunctionCallReachesTheHostFunction) {
+  RegisterHostFunction(wb_, "Total");
+  ExpectNumber("=Src.xlsx!Total(1)", 5.0);
+  ExpectNumber("='/Users/x/Src.xlsx'!Total(1)", 5.0);
+
+  AddExtensionlessLink();
+  RegisterHostFunction(wb_, "Gone");
+  ExpectNumber("=[Src2]!Gone(1)", 5.0);
+
+  // A sheet-scoped name on another workbook is not callable: the formula does not parse and reads #NAME?.
+  int local_calls = 0;
+  RegisterHostFunction(wb_, "Local", &local_calls);
+  Arena parse_arena;
+  EXPECT_EQ(parser::parse_strict(strip_formula_prefix("=[Src.xlsx]Data!Local(1)"), parse_arena), nullptr);
+  ExpectError("=[Src.xlsx]Data!Local(1)", ErrorCode::Name);
+  EXPECT_EQ(local_calls, 0);
 }
 
 TEST_F(ExternalRefEval, EnteredExternalBookFunctionCallRoundTrips) {

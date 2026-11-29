@@ -425,6 +425,17 @@ std::string_view HostCallLookupName(std::string_view name) {
   return name;
 }
 
+/// Returns the callee's registration state.
+HostRecalc LookupHost(HostFunctionRecalc host, std::string_view written) {
+  return host.lookup != nullptr ? host.lookup(host.context, written) : HostRecalc::kAbsent;
+}
+
+/// Includes the flags of a registered host call.
+void IncludeHostCall(HostRecalc registered, FormulaRecalcFlags& flags) {
+  flags.calls_registered_host = true;
+  flags.always_calculates |= registered == HostRecalc::kAlways;
+}
+
 /// An already volatile formula still needs host presence to interpret the stored cell mark.
 void CollectRecalcFlags(const parser::AstNode& node, const NameShapes& names, std::vector<std::string_view>& bound,
                         HostFunctionRecalc host, FormulaRecalcFlags& flags) {
@@ -448,7 +459,7 @@ void CollectRecalcFlags(const parser::AstNode& node, const NameShapes& names, st
       } else if (!IsBuiltin(canonical_function_name(written))) {
         const bool written_bound = is_bound(written);
         const NameShape written_shape = names && !written_bound ? names(node) : NameShape{};
-        const HostRecalc registered = host.lookup != nullptr ? host.lookup(host.context, written) : HostRecalc::kAbsent;
+        const HostRecalc registered = LookupHost(host, written);
         if (registered != HostRecalc::kAbsent) {
           const std::string_view lookup = HostCallLookupName(written);
           bool shadowed = written_bound || written_shape.defined;
@@ -462,8 +473,7 @@ void CollectRecalcFlags(const parser::AstNode& node, const NameShapes& names, st
             }
           }
           if (!shadowed) {
-            flags.calls_registered_host = true;
-            flags.always_calculates |= registered == HostRecalc::kAlways;
+            IncludeHostCall(registered, flags);
             break;
           }
         }
@@ -482,6 +492,15 @@ void CollectRecalcFlags(const parser::AstNode& node, const NameShapes& names, st
       }
       break;
     case NodeKind::LambdaCall: {
+      if (parser::is_external_name_call(node)) {
+        const HostRecalc registered = LookupHost(host, node.as_lambda_call_callee().as_external_ref_name());
+        if (registered != HostRecalc::kAbsent) {
+          IncludeHostCall(registered, flags);
+        } else {
+          flags.always_calculates = true;
+        }
+        break;
+      }
       // A call through a reference (A1(1)) is not a call to a known function.
       const NodeKind callee = node.as_lambda_call_callee().kind();
       flags.always_calculates |=

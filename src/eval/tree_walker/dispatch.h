@@ -78,6 +78,10 @@ Value run_lazy_call(const parser::AstNode& node, const LazyEntry& entry, Arena& 
 Shaped dispatch_call(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
                      const EvalContext& ctx);
 
+/// Dispatches a call on an external-book name through the host table.
+Value dispatch_external_name_call(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
+                                  const EvalContext& ctx);
+
 /// True when the rectangle `[lhs : rhs]` spans a whole grid axis, whether spelled
 /// with whole-column / whole-row endpoints (`A:C`, `1:3`) or with bounded ones
 /// (`A1:A1048576`) that Excel rewrites into that form. Both axes whole is true.

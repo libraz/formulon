@@ -431,6 +431,23 @@ TEST(HostFunctionAsync, PostDuringRecalcVisibleNextRecalc) {
   EXPECT_EQ(book.state.call_count(), 1U);
 }
 
+TEST(HostFunctionAsync, ExternalBookCalleeAsyncPostVisibleNextRecalc) {
+  HostBook book;
+  CallbackPlan plan;
+  PostedResult post;
+  post.final = true;
+  plan.posts.push_back(post);
+  book.state.plans.push_back(std::move(plan));
+  ASSERT_TRUE(Register(book));
+  SeedInputs(*book.workbook);
+  SetFormula(*book.workbook, 4U, 4U, "=Src.xlsx!HOSTTEST(A1)");
+  Recalc(*book.workbook);
+  ExpectError(CachedAt(*book.workbook, 4U, 4U), ErrorCode::Busy);
+  Recalc(*book.workbook);
+  ExpectNumber(CachedAt(*book.workbook, 4U, 4U), 42.0);
+  EXPECT_EQ(book.state.call_count(), 1U);
+}
+
 TEST(HostFunctionAsync, FullRecalcRecallsQueuedFinal) {
   HostBook book;
   ASSERT_TRUE(Register(book));
@@ -510,6 +527,20 @@ TEST(HostFunctionAsync, TwoInsertsBeforeRecalcKeepEqualKey) {
   EXPECT_EQ(book.state.cancel_count(), 0U);
 }
 
+TEST(HostFunctionAsync, ExternalBookCalleeSharesTheUnqualifiedKey) {
+  HostBook book;
+  book.workbook->set_calc_mode(CalcMode::kManual);
+  ASSERT_TRUE(Register(book));
+  SeedInputs(*book.workbook);
+  SetFormula(*book.workbook, 4U, 4U, "=HOSTTEST(A1)");
+  SetFormula(*book.workbook, 5U, 4U, "=Src.xlsx!HOSTTEST(A1)");
+  Recalc(*book.workbook);
+  ExpectError(CachedAt(*book.workbook, 4U, 4U), ErrorCode::Busy);
+  ExpectError(CachedAt(*book.workbook, 5U, 4U), ErrorCode::Busy);
+  EXPECT_EQ(book.state.call_count(), 1U);
+  EXPECT_EQ(book.state.cancel_count(), 0U);
+}
+
 TEST(HostFunctionAsync, BroadcastSameKeyCountsOnce) {
   HostBook book;
   ASSERT_TRUE(Register(book));
@@ -582,6 +613,39 @@ TEST(HostFunctionAsync, RemoveCancelsBeforeFree) {
   EXPECT_EQ(book.state.lifecycle[2], "free");
 }
 
+TEST(HostFunctionAsync, ExternalBookCalleeRemoveCancels) {
+  HostBook book;
+  book.state.free_records_lifecycle = true;
+  HostFunctionSpec spec = MakeSpec(book.state);
+  spec.free_user_data = &OnHostFree;
+  ASSERT_TRUE(book.workbook->add_host_function(std::move(spec)).has_value());
+  SeedInputs(*book.workbook);
+  SetNumber(*book.workbook, 0U, 1U, 2.0);
+  SetFormula(*book.workbook, 4U, 3U, "=Src.xlsx!HOSTTEST(A1)");
+  SetFormula(*book.workbook, 4U, 4U, "=Src.xlsx!HOSTTEST(B1)");
+  Recalc(*book.workbook);
+  ASSERT_EQ(book.state.call_count(), 2U);
+  CallbackLockProbe probe;
+  book.state.callback_lock_probe = &probe;
+  const FormulonErrorCode removed = RemoveHostFunction(*book.workbook);
+  book.state.callback_lock_probe = nullptr;
+  for (auto& worker : probe.workers) {
+    worker.join();
+  }
+  ASSERT_EQ(removed, FormulonErrorCode::kOk);
+  EXPECT_TRUE(probe.unlocked);
+  std::lock_guard<std::mutex> guard(book.state.mutex);
+  ASSERT_EQ(book.state.cancelled.size(), 2U);
+  ASSERT_EQ(book.state.tokens.size(), 2U);
+  EXPECT_NE(book.state.tokens[0], book.state.tokens[1]);
+  EXPECT_TRUE((book.state.cancelled[0] == book.state.tokens[0] && book.state.cancelled[1] == book.state.tokens[1]) ||
+              (book.state.cancelled[0] == book.state.tokens[1] && book.state.cancelled[1] == book.state.tokens[0]));
+  ASSERT_EQ(book.state.lifecycle.size(), 3U);
+  EXPECT_EQ(book.state.lifecycle[0], "cancel");
+  EXPECT_EQ(book.state.lifecycle[1], "cancel");
+  EXPECT_EQ(book.state.lifecycle[2], "free");
+}
+
 TEST(HostFunctionAsync, StreamCoalescesBetweenDrains) {
   HostBook book;
   book.workbook->set_calc_mode(CalcMode::kManual);
@@ -595,6 +659,22 @@ TEST(HostFunctionAsync, StreamCoalescesBetweenDrains) {
   }
   Recalc(*book.workbook);
   ExpectNumber(CachedAt(*book.workbook, 4U, 3U), 3.0);
+}
+
+TEST(HostFunctionAsync, ExternalBookCalleeStreamCoalescesBetweenDrains) {
+  HostBook book;
+  book.workbook->set_calc_mode(CalcMode::kManual);
+  ASSERT_TRUE(Register(book, HostFunctionMode::kStream));
+  SeedInputs(*book.workbook);
+  SetFormula(*book.workbook, 4U, 4U, "=Src.xlsx!HOSTTEST(A1)");
+  Recalc(*book.workbook);
+  const std::uint64_t token = book.state.token_at(0U);
+  for (double n : {1.0, 2.0, 3.0}) {
+    const Value value = Value::number(n);
+    ASSERT_EQ(PostValue(*book.workbook, token, &value, false), FormulonErrorCode::kOk);
+  }
+  Recalc(*book.workbook);
+  ExpectNumber(CachedAt(*book.workbook, 4U, 4U), 3.0);
 }
 
 TEST(HostFunctionAsync, FinalSticksOverLaterNotFound) {

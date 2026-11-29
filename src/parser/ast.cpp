@@ -911,6 +911,11 @@ bool is_book_scope_external_name(const AstNode& node) noexcept {
          !node.as_external_ref_name().empty() && node.as_external_ref_structured().empty();
 }
 
+bool is_external_name_call(const AstNode& node) noexcept {
+  return node.kind() == NodeKind::LambdaCall && is_book_scope_external_name(node.as_lambda_call_callee()) &&
+         !is_self_book_name_ref(node.as_lambda_call_callee());
+}
+
 bool references_other_sheet(const AstNode& root, std::string_view own_sheet,
                             const std::vector<std::string>* sheet_list) {
   const auto other = [&](std::string_view sheet) {

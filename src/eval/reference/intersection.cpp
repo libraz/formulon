@@ -317,6 +317,11 @@ bool resolve_range_endpoint(const parser::AstNode& endpoint, Arena& arena, const
     return evaluated_ref_rect(node, /*allow_whole_axis=*/true, arena, registry, ctx, out_sheet, out_top_row,
                               out_left_col, out_bottom_row, out_right_col, out_err);
   }
+  // A call on an external-book name cannot return a reference.
+  if (parser::is_external_name_call(node)) {
+    *out_err = ErrorCode::Value;
+    return false;
+  }
   // A LET, a lambda call or an `@` names its rectangle once evaluated, as a reference-returning call does.
   if (node.kind() == parser::NodeKind::LetBinding || node.kind() == parser::NodeKind::LambdaCall ||
       node.kind() == parser::NodeKind::ImplicitIntersection) {

@@ -840,6 +840,48 @@ eval::HostFunctionSpec HostSpec(std::string name, bool recalc_always) {
   return spec;
 }
 
+std::vector<std::uint8_t> ExternalBookFunctionCallPackage(bool include_ca) {
+  const std::vector<std::uint8_t> fixture =
+      test::read_file_bytes(std::string(FORMULON_FIXTURES_DIR) + "/excel/external_link_mixed.xlsx");
+  if (fixture.empty()) {
+    ADD_FAILURE() << "external-link fixture is empty";
+    return {};
+  }
+  const std::vector<std::uint8_t> source_sheet = ReadPart(fixture, "xl/worksheets/sheet1.xml");
+  std::string sheet_xml(source_sheet.begin(), source_sheet.end());
+  const std::size_t sheet_data_begin = sheet_xml.find("<sheetData>");
+  if (sheet_data_begin == std::string::npos) {
+    ADD_FAILURE() << "worksheet has no sheetData";
+    return {};
+  }
+  const std::size_t sheet_data_end = sheet_xml.find("</sheetData>", sheet_data_begin);
+  if (sheet_data_end == std::string::npos) {
+    ADD_FAILURE() << "worksheet sheetData is not closed";
+    return {};
+  }
+  const std::string formula_open = include_ca ? "<f ca=\"1\">" : "<f>";
+  sheet_xml.replace(sheet_data_begin, sheet_data_end + std::string("</sheetData>").size() - sheet_data_begin,
+                    "<sheetData><row r=\"4\" spans=\"12:12\"><c r=\"L4\" t=\"e\">" + formula_open +
+                        "[1]!SrcTotal(E4,G4/100)</f><v>#NAME?</v></c></row></sheetData>");
+  const std::vector<std::uint8_t> replaced_sheet(sheet_xml.begin(), sheet_xml.end());
+  return RepackWithEntries(fixture, {{"xl/worksheets/sheet1.xml", replaced_sheet}});
+}
+
+void ExpectExternalBookFunctionTokens(const FormulaWire& wire, const std::vector<Xti>& xti) {
+  ASSERT_GE(wire.rgce.size(), 7U);
+  EXPECT_EQ(wire.rgce[0U], 0x39U);
+  const std::uint16_t ixti = static_cast<std::uint16_t>(wire.rgce[1U] | (wire.rgce[2U] << 8U));
+  ASSERT_LT(static_cast<std::size_t>(ixti), xti.size());
+  EXPECT_EQ(xti[ixti].book, 0U);
+  EXPECT_EQ(xti[ixti].first, -2);
+  EXPECT_EQ(xti[ixti].last, -2);
+  EXPECT_EQ(std::vector<std::uint8_t>(wire.rgce.begin() + 3, wire.rgce.begin() + 7),
+            (std::vector<std::uint8_t>{0x01U, 0x00U, 0x00U, 0x00U}));
+  EXPECT_EQ(std::vector<std::uint8_t>(wire.rgce.begin() + 7, wire.rgce.end()),
+            (std::vector<std::uint8_t>{0x24U, 0x03U, 0x00U, 0x00U, 0x00U, 0x04U, 0xC0U, 0x44U, 0x03U, 0x00U, 0x00U,
+                                       0x00U, 0x06U, 0xC0U, 0x1EU, 0x64U, 0x00U, 0x06U, 0x42U, 0x03U, 0xFFU, 0x00U}));
+}
+
 bool HasPtgAttrSemi(const std::vector<std::uint8_t>& rgce) {
   constexpr std::array<std::uint8_t, 2> kAttrSemi = {0x19U, 0x01U};
   return std::search(rgce.begin(), rgce.end(), kAttrSemi.begin(), kAttrSemi.end()) != rgce.end();
@@ -1124,20 +1166,8 @@ TEST(PtgCodecUdfCall, PackageExternalLinkAndAddinKeepTheirOwnBookAndXtiOrder) {
 }
 
 TEST(PtgCodecUdfCall, ExternalBookFunctionCallEncodesAsExcelDoes) {
-  const std::vector<std::uint8_t> fixture =
-      test::read_file_bytes(std::string(FORMULON_FIXTURES_DIR) + "/excel/external_link_mixed.xlsx");
-  ASSERT_FALSE(fixture.empty());
-  const std::vector<std::uint8_t> source_sheet = ReadPart(fixture, "xl/worksheets/sheet1.xml");
-  std::string sheet_xml(source_sheet.begin(), source_sheet.end());
-  const std::size_t sheet_data_begin = sheet_xml.find("<sheetData>");
-  ASSERT_NE(sheet_data_begin, std::string::npos) << sheet_xml;
-  const std::size_t sheet_data_end = sheet_xml.find("</sheetData>", sheet_data_begin);
-  ASSERT_NE(sheet_data_end, std::string::npos) << sheet_xml;
-  sheet_xml.replace(sheet_data_begin, sheet_data_end + std::string("</sheetData>").size() - sheet_data_begin,
-                    "<sheetData><row r=\"4\" spans=\"12:12\"><c r=\"L4\" t=\"e\"><f>"
-                    "[1]!SrcTotal(E4,G4/100)</f><v>#NAME?</v></c></row></sheetData>");
-  const std::vector<std::uint8_t> replaced_sheet(sheet_xml.begin(), sheet_xml.end());
-  const std::vector<std::uint8_t> package = RepackWithEntries(fixture, {{"xl/worksheets/sheet1.xml", replaced_sheet}});
+  const std::vector<std::uint8_t> package = ExternalBookFunctionCallPackage(false);
+  ASSERT_FALSE(package.empty());
   auto loaded = io::read_ooxml(ByteSpan{package.data(), package.size()});
   ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
   Workbook wb = std::move(loaded.value().workbook);
@@ -1157,18 +1187,7 @@ TEST(PtgCodecUdfCall, ExternalBookFunctionCallEncodesAsExcelDoes) {
   ASSERT_NE(wire_it, formulas.end());
   const FormulaWire& wire = wire_it->second;
   EXPECT_EQ(wire.flags, 0x0002U);
-  ASSERT_GE(wire.rgce.size(), 7U);
-  EXPECT_EQ(wire.rgce[0U], 0x39U);
-  const std::uint16_t ixti = static_cast<std::uint16_t>(wire.rgce[1U] | (wire.rgce[2U] << 8U));
-  ASSERT_LT(static_cast<std::size_t>(ixti), xti->size());
-  EXPECT_EQ((*xti)[ixti].book, 0U);
-  EXPECT_EQ((*xti)[ixti].first, -2);
-  EXPECT_EQ((*xti)[ixti].last, -2);
-  EXPECT_EQ(std::vector<std::uint8_t>(wire.rgce.begin() + 3, wire.rgce.begin() + 7),
-            (std::vector<std::uint8_t>{0x01U, 0x00U, 0x00U, 0x00U}));
-  EXPECT_EQ(std::vector<std::uint8_t>(wire.rgce.begin() + 7, wire.rgce.end()),
-            (std::vector<std::uint8_t>{0x24U, 0x03U, 0x00U, 0x00U, 0x00U, 0x04U, 0xC0U, 0x44U, 0x03U, 0x00U, 0x00U,
-                                       0x00U, 0x06U, 0xC0U, 0x1EU, 0x64U, 0x00U, 0x06U, 0x42U, 0x03U, 0xFFU, 0x00U}));
+  ExpectExternalBookFunctionTokens(wire, *xti);
 
   auto reloaded = read_xlsb(SpanOf(saved.value().bytes));
   ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message;
@@ -1176,6 +1195,74 @@ TEST(PtgCodecUdfCall, ExternalBookFunctionCallEncodesAsExcelDoes) {
   const Cell* decoded = reloaded.value().workbook.sheet(0U).cell_at(3U, 11U);
   ASSERT_NE(decoded, nullptr);
   EXPECT_EQ(decoded->formula_text, formula);
+}
+
+TEST(PtgCodecUdfCall, ExternalBookHostCallRoundTripsWithItsComputedValue) {
+  const auto expect_round_trip = [](bool recalc_always) {
+    SCOPED_TRACE(recalc_always ? "recalc-always" : "manual");
+    const std::vector<std::uint8_t> package = ExternalBookFunctionCallPackage(true);
+    ASSERT_FALSE(package.empty());
+    auto loaded = io::read_ooxml(ByteSpan{package.data(), package.size()});
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    Workbook wb = std::move(loaded.value().workbook);
+    ASSERT_EQ(wb.external_links().size(), 2U);
+    const Cell* source = wb.sheet(0U).cell_at(3U, 11U);
+    ASSERT_NE(source, nullptr);
+    const std::string source_formula = source->formula_text;
+
+    eval::HostFunctionSpec spec = HostSpec("SrcTotal", recalc_always);
+    spec.params.push_back(eval::HostParamSpec{"divisor", std::nullopt, eval::HostParamKind::kValue, false});
+    ASSERT_TRUE(static_cast<bool>(wb.add_host_function(std::move(spec))));
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+    const Cell* evaluated = wb.sheet(0U).cell_at(3U, 11U);
+    ASSERT_NE(evaluated, nullptr);
+    ASSERT_TRUE(evaluated->cached_value.is_number());
+    EXPECT_DOUBLE_EQ(evaluated->cached_value.as_number(), 1.0);
+    EXPECT_EQ(evaluated->formula_text, source_formula);
+
+    auto xlsx = io::write_ooxml_with_result(wb);
+    ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+    EXPECT_EQ(xlsx.value().diagnostics.downgraded_formula_count, 0U);
+    const auto xlsx_ca = XlsxFormulaHasCa(xlsx.value().bytes, "L4");
+    ASSERT_TRUE(xlsx_ca.has_value());
+    EXPECT_EQ(*xlsx_ca, recalc_always);
+    const std::vector<std::uint8_t> xlsx_sheet = ReadPart(xlsx.value().bytes, "xl/worksheets/sheet1.xml");
+    const std::string xlsx_sheet_text(xlsx_sheet.begin(), xlsx_sheet.end());
+    EXPECT_NE(xlsx_sheet_text.find(">[1]!SrcTotal(E4,G4/100)</f>"), std::string::npos);
+    EXPECT_NE(xlsx_sheet_text.find("<v>1</v>"), std::string::npos);
+    auto xlsx_reloaded = io::read_ooxml(ByteSpan{xlsx.value().bytes.data(), xlsx.value().bytes.size()});
+    ASSERT_TRUE(static_cast<bool>(xlsx_reloaded)) << xlsx_reloaded.error().message;
+    const Cell* xlsx_decoded = xlsx_reloaded.value().workbook.sheet(0U).cell_at(3U, 11U);
+    ASSERT_NE(xlsx_decoded, nullptr);
+    EXPECT_EQ(xlsx_decoded->formula_text, source_formula);
+    ASSERT_TRUE(xlsx_decoded->cached_value.is_number());
+    EXPECT_DOUBLE_EQ(xlsx_decoded->cached_value.as_number(), 1.0);
+
+    auto xlsb = WriteWithoutFormulaDowngradeLog(wb);
+    ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+    EXPECT_EQ(xlsb.value().diagnostics.downgraded_formula_count, 0U);
+    const std::vector<std::uint8_t> workbook_bin = ReadPart(xlsb.value().bytes, "xl/workbook.bin");
+    const auto xti = ExternSheetEntries(workbook_bin);
+    ASSERT_TRUE(xti.has_value());
+    const auto formulas = FormulaCells(ReadPart(xlsb.value().bytes, "xl/worksheets/sheet1.bin"));
+    const auto wire_it = formulas.find(CellKey{3U, 11U});
+    ASSERT_NE(wire_it, formulas.end());
+    const FormulaWire& wire = wire_it->second;
+    EXPECT_EQ(wire.flags & 0x0002U, recalc_always ? 0x0002U : 0U);
+    ExpectExternalBookFunctionTokens(wire, *xti);
+
+    auto reloaded = read_xlsb(SpanOf(xlsb.value().bytes));
+    ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message;
+    ASSERT_EQ(reloaded.value().workbook.external_links().size(), 1U);
+    const Cell* decoded = reloaded.value().workbook.sheet(0U).cell_at(3U, 11U);
+    ASSERT_NE(decoded, nullptr);
+    EXPECT_EQ(decoded->formula_text, source_formula);
+    ASSERT_TRUE(decoded->cached_value.is_number());
+    EXPECT_DOUBLE_EQ(decoded->cached_value.as_number(), 1.0);
+  };
+
+  expect_round_trip(false);
+  expect_round_trip(true);
 }
 
 TEST(PtgCodecUdfCall, ExcelExternalBookFunctionBytesDecodeToTheIndexForm) {
@@ -1441,7 +1528,7 @@ TEST(PtgCodecUdfCall, AlwaysCalcCombinesRegisteredAndOtherCauses) {
   ASSERT_TRUE(static_cast<bool>(wb.add_host_function(HostSpec("HOSTMANUAL", false))));
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("VolatileName", "=NOW()")));
 
-  const std::array<std::string_view, 15> formulas = {"=HOSTALWAYS(1)",
+  const std::array<std::string_view, 19> formulas = {"=HOSTALWAYS(1)",
                                                      "=HOSTMANUAL(1)",
                                                      "=UNKNOWNUDF(1)",
                                                      "=SUM(1,2)",
@@ -1455,11 +1542,15 @@ TEST(PtgCodecUdfCall, AlwaysCalcCombinesRegisteredAndOtherCauses) {
                                                      "=HOSTMANUAL(1)+_xll.HOSTALWAYS(1)",
                                                      "=_xludf.HOSTMANUAL(1)",
                                                      "=_xll.HOSTMANUAL(1)",
-                                                     "=LET(HostManual,LAMBDA(v,v),_xlfn.HostManual(1))"};
-  const std::array<bool, 15> expected = {true, false, true, false, true,  true,  true, true,
-                                         true, true,  true, true,  false, false, true};
+                                                     "=LET(HostManual,LAMBDA(v,v),_xlfn.HostManual(1))",
+                                                     "=Src.xlsx!HOSTALWAYS(1)",
+                                                     "=Src.xlsx!HOSTMANUAL(1)",
+                                                     "=Src.xlsx!UNKNOWNUDF(1)",
+                                                     "=Src.xlsx!HOSTMANUAL(1)+NOW()"};
+  const std::array<bool, 19> expected = {true, false, true,  false, true, true, true,  true, true, true,
+                                         true, true,  false, false, true, true, false, true, true};
   for (std::uint32_t row = 0U; row < formulas.size(); ++row) {
-    if (row >= 10U) {
+    if (row >= 10U && row < 15U) {
       // Preserve storage prefixes so lexical and host lookup exercise them as written.
       wb.sheet(0U).set_cell_formula(row, 0U, std::string(formulas[row]));
     } else {

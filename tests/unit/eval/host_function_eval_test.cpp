@@ -896,6 +896,45 @@ TEST(HostFunctionEval, CallRowsShapeArgumentsPerContext) {
   }
 }
 
+TEST(HostFunctionEval, ExternalBookCalleeShapesArgumentsAsTheUnqualifiedCall) {
+  for (const CallRow& row : CallRows()) {
+    SCOPED_TRACE(std::string(row.id) + " (" + ContextName(row.context) + ")");
+    Recorder rec;
+    Workbook wb = ContextWorkbook(row.context);
+    for (const auto& [a1, n] : row.sheet) {
+      const auto [r, c] = CellAt(a1);
+      SetNumber(wb, r, c, n);
+    }
+    Register(wb, RecordedSpec("HOSTTEST", &rec, row.params, row.repeating_count, row.recalc_always));
+    std::string formula(row.formula);
+    std::size_t pos = 0U;
+    while ((pos = formula.find("HOSTTEST(", pos)) != std::string::npos) {
+      formula.replace(pos, std::string_view("HOSTTEST(").size(), "Src.xlsx!HOSTTEST(");
+      pos += std::string_view("Src.xlsx!HOSTTEST(").size();
+    }
+    EXPECT_EQ(Evaluate(wb, row.context, formula, rec), row.expected);
+    EXPECT_EQ(rec.args, row.args);
+    EXPECT_EQ(rec.callers, row.callers);
+  }
+
+  Recorder ordinary_rec;
+  Recorder external_rec;
+  Workbook ordinary = ContextWorkbook(Context::kAutoFilter);
+  Workbook external = ContextWorkbook(Context::kAutoFilter);
+  SetNumber(ordinary, 0U, 0U, 2.0);
+  SetNumber(external, 0U, 0U, 2.0);
+  Register(ordinary, RecordedSpec("HOSTTEST", &ordinary_rec, {{HostParamKind::kValue, false}}));
+  Register(external, RecordedSpec("HOSTTEST", &external_rec, {{HostParamKind::kValue, false}}));
+  const std::string ordinary_result = Evaluate(ordinary, Context::kAutoFilter, "=HOSTTEST(A1)", ordinary_rec);
+  const std::string external_result = Evaluate(external, Context::kAutoFilter, "=Src.xlsx!HOSTTEST(A1)", external_rec);
+  EXPECT_EQ(ordinary_result, "TRUE");
+  EXPECT_EQ(external_result, ordinary_result);
+  EXPECT_EQ(external_rec.args, ordinary_rec.args);
+  EXPECT_EQ(external_rec.callers, ordinary_rec.callers);
+  EXPECT_EQ(external_rec.calls(), 1U);
+  EXPECT_EQ(ordinary_rec.calls(), 1U);
+}
+
 // ---------------------------------------------------------------------------
 // Call counts.
 // ---------------------------------------------------------------------------
@@ -915,6 +954,37 @@ TEST(HostFunctionEval, RecalcCallsOnlyForChangedInputs) {
   EXPECT_EQ(rec.calls(), 2U);
 }
 
+TEST(HostFunctionEval, ExternalBookCalleeValueAndUnregisteredName) {
+  Recorder rec;
+  Workbook wb = Workbook::create();
+  SetFormula(wb, 0U, 1U, "=Src.xlsx!HOSTTEST(1)");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_EQ(CellText(wb, 0U, 1U), "#NAME?");
+
+  Register(wb, RecordedSpec("HOSTTEST", &rec, {{HostParamKind::kValue, false}}));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_EQ(CellText(wb, 0U, 1U), "7");
+  SetFormula(wb, 0U, 1U, "=Src.xlsx!hosttest(1)");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_EQ(CellText(wb, 0U, 1U), "7");
+  EXPECT_EQ(rec.calls(), 2U);
+}
+
+TEST(HostFunctionEval, ExternalBookCalleeRecalcCallsOnlyForChangedInputs) {
+  Recorder rec;
+  Workbook wb = Workbook::create();
+  Register(wb, RecordedSpec("HOSTTEST", &rec, {{HostParamKind::kValue, false}}));
+  SetNumber(wb, 0U, 0U, 1.0);
+  SetFormula(wb, 0U, 1U, "=Src.xlsx!HOSTTEST(A1)");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_EQ(rec.calls(), 1U);
+  SetNumber(wb, 0U, 0U, 2.0);
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_EQ(rec.calls(), 2U);
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_EQ(rec.calls(), 2U);
+}
+
 TEST(HostFunctionEval, RecalcAlwaysCallsOnEveryRecalc) {
   Recorder rec;
   Workbook wb = Workbook::create();
@@ -923,6 +993,20 @@ TEST(HostFunctionEval, RecalcAlwaysCallsOnEveryRecalc) {
   for (std::size_t pass = 1U; pass <= 3U; ++pass) {
     ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
     EXPECT_EQ(rec.calls(), pass);
+  }
+}
+
+TEST(HostFunctionEval, ExternalBookCalleeRecalcAlwaysCallsOnEveryRecalc) {
+  for (const char* formula : {"=Src.xlsx!HOSTTEST()", "=LET(f,LAMBDA(x,Src.xlsx!HOSTTEST()),f(1))"}) {
+    SCOPED_TRACE(formula);
+    Recorder rec;
+    Workbook wb = Workbook::create();
+    Register(wb, RecordedSpec("HOSTTEST", &rec, {}, 0U, /*recalc_always=*/true));
+    SetFormula(wb, 0U, 1U, formula);
+    for (std::size_t pass = 1U; pass <= 3U; ++pass) {
+      ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+      EXPECT_EQ(rec.calls(), pass);
+    }
   }
 }
 
@@ -993,6 +1077,93 @@ TEST(HostFunctionEval, AutoModeReadReflectsRegistration) {
   ASSERT_TRUE(static_cast<bool>(wb.ensure_calculated(default_registry())));
   EXPECT_EQ(CellText(wb, 0U, 1U), "#NAME?");
   EXPECT_EQ(rec.calls(), 2U);
+}
+
+TEST(HostFunctionEval, ExternalBookCalleeReadReflectsRegistration) {
+  Recorder rec;
+  Workbook wb = Workbook::create();
+  SetFormula(wb, 0U, 1U, "=Src.xlsx!HOSTTEST()");
+  SetFormula(wb, 1U, 1U, "=B1+1");
+  ASSERT_TRUE(static_cast<bool>(wb.ensure_calculated(default_registry())));
+  EXPECT_EQ(CellText(wb, 0U, 1U), "#NAME?");
+
+  Register(wb, RecordedSpec("HOSTTEST", &rec));
+  ASSERT_TRUE(static_cast<bool>(wb.ensure_calculated(default_registry())));
+  EXPECT_EQ(CellText(wb, 0U, 1U), "7");
+  EXPECT_EQ(CellText(wb, 1U, 1U), "8");
+
+  ASSERT_TRUE(static_cast<bool>(wb.remove_host_function("HOSTTEST")));
+  ASSERT_TRUE(static_cast<bool>(wb.ensure_calculated(default_registry())));
+  EXPECT_EQ(CellText(wb, 0U, 1U), "#NAME?");
+  EXPECT_EQ(CellText(wb, 1U, 1U), "#NAME?");
+
+  Register(wb, RecordedSpec("HOSTTEST", &rec));
+  ASSERT_TRUE(static_cast<bool>(wb.ensure_calculated(default_registry())));
+  EXPECT_EQ(CellText(wb, 0U, 1U), "7");
+  ASSERT_TRUE(static_cast<bool>(wb.clear_host_functions()));
+  ASSERT_TRUE(static_cast<bool>(wb.ensure_calculated(default_registry())));
+  EXPECT_EQ(CellText(wb, 0U, 1U), "#NAME?");
+  EXPECT_EQ(rec.calls(), 2U);
+}
+
+TEST(HostFunctionEval, ExternalBookCalleeNestedAndMixed) {
+  Recorder rec;
+  Workbook wb = Workbook::create();
+  Register(wb, RecordedSpec("HOSTTEST", &rec, {{HostParamKind::kValue, false}}));
+
+  SetFormula(wb, 0U, 1U, "=Src.xlsx!HOSTTEST(Src.xlsx!HOSTTEST(1))");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_EQ(CellText(wb, 0U, 1U), "7");
+  EXPECT_EQ(rec.args, (std::vector<std::string>{"1", "7"}));
+  EXPECT_EQ(rec.calls(), 2U);
+
+  rec.reset();
+  SetFormula(wb, 1U, 1U, "=SUM(Src.xlsx!HOSTTEST(1),2)");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_EQ(CellText(wb, 1U, 1U), "9");
+  EXPECT_EQ(rec.calls(), 1U);
+
+  rec.reset();
+  SetFormula(wb, 2U, 1U, "=ISREF(Src.xlsx!HOSTTEST(1))");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_EQ(CellText(wb, 2U, 1U), "FALSE");
+  EXPECT_EQ(rec.calls(), 0U);
+  rec.reset();
+  SetFormula(wb, 3U, 1U, "=ISREF(HOSTTEST(1))");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_EQ(CellText(wb, 3U, 1U), "FALSE");
+  EXPECT_EQ(rec.calls(), 0U);
+
+  rec.reset();
+  SetFormula(wb, 4U, 1U, "=N(Src.xlsx!HOSTTEST(1))");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_EQ(CellText(wb, 4U, 1U), "7");
+  EXPECT_EQ(rec.calls(), 1U);
+  rec.reset();
+  SetFormula(wb, 5U, 1U, "=N(HOSTTEST(1))");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_EQ(CellText(wb, 5U, 1U), "7");
+  EXPECT_EQ(rec.calls(), 1U);
+
+  rec.reset();
+  SetFormula(wb, 6U, 1U, "=A1:Src.xlsx!HOSTTEST(1)");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_EQ(CellText(wb, 6U, 1U), "#VALUE!");
+  EXPECT_EQ(rec.calls(), 0U);
+  SetFormula(wb, 7U, 1U, "=A1:HOSTTEST(1)");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_EQ(CellText(wb, 7U, 1U), "#VALUE!");
+  EXPECT_EQ(rec.calls(), 0U);
+}
+
+TEST(HostFunctionEval, SelfBookQualifiedCalleeIsUnchanged) {
+  Recorder rec;
+  Workbook wb = Workbook::create();
+  Register(wb, RecordedSpec("HOSTTEST", &rec, {{HostParamKind::kValue, false}}));
+  SetFormula(wb, 0U, 1U, "=[0]!HOSTTEST(1)");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_EQ(CellText(wb, 0U, 1U), "#NAME?");
+  EXPECT_EQ(rec.calls(), 0U);
 }
 
 TEST(HostFunctionEval, AutoModeReadReflectsRegistrationThroughNames) {
@@ -1193,6 +1364,20 @@ TEST(HostFunctionEval, VisibleDefinedNameWinsOverHostFunction) {
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
   EXPECT_EQ(CellText(wb, 0U, 0U), "20");
   EXPECT_EQ(ValueText(wb.sheet(1U).cell_at(0U, 0U)->cached_value), "200");
+  EXPECT_EQ(rec.calls(), 1U);
+}
+
+// An external-book callee reaches the host function past a local defined name of the same spelling.
+TEST(HostFunctionEval, ExternalBookCalleeIgnoresALocalNameOfTheSameSpelling) {
+  Recorder rec;
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("HOSTTEST", "=LAMBDA(x,x*10)")));
+  Register(wb, RecordedSpec("HOSTTEST", &rec, {{HostParamKind::kValue, false}}));
+  SetFormula(wb, 0U, 0U, "=HOSTTEST(1)");
+  SetFormula(wb, 0U, 1U, "=Src.xlsx!HOSTTEST(1)");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_EQ(CellText(wb, 0U, 0U), "10");
+  EXPECT_EQ(CellText(wb, 0U, 1U), "7");
   EXPECT_EQ(rec.calls(), 1U);
 }
 
