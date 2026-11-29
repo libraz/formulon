@@ -78,6 +78,12 @@ Value run_lazy_call(const parser::AstNode& node, const LazyEntry& entry, Arena& 
 Shaped dispatch_call(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
                      const EvalContext& ctx);
 
+/// What a `Call` node's name resolves to, first match in dispatch order.
+enum class CallTarget : std::uint8_t { kBinding, kDefinedName, kLazy, kBuiltin, kHost, kNone };
+
+/// Resolves the `Call` node `node` as `dispatch_call` does, without evaluating it.
+CallTarget resolve_call_target(const parser::AstNode& node, const FunctionRegistry& registry, const EvalContext& ctx);
+
 /// Dispatches a call on an external-book name through the host table.
 Value dispatch_external_name_call(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
                                   const EvalContext& ctx);

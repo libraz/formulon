@@ -1381,6 +1381,49 @@ TEST(HostFunctionEval, ExternalBookCalleeIgnoresALocalNameOfTheSameSpelling) {
   EXPECT_EQ(rec.calls(), 1U);
 }
 
+TEST(HostFunctionEval, ImplicitIntersectionCallsHostOnce) {
+  for (const char* formula : {"=@HOSTTEST(1)", "=@Src.xlsx!HOSTTEST(1)"}) {
+    SCOPED_TRACE(formula);
+    Recorder rec;
+    Workbook wb = Workbook::create();
+    Register(wb, RecordedSpec("HOSTTEST", &rec, {{HostParamKind::kValue, false}}));
+    SetFormula(wb, 0U, 1U, formula);
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+    EXPECT_EQ(CellText(wb, 0U, 1U), "7");
+    EXPECT_EQ(rec.calls(), 1U);
+  }
+}
+
+TEST(HostFunctionEval, SingleCallsHostOnce) {
+  Recorder rec;
+  Workbook wb = Workbook::create();
+  Register(wb, RecordedSpec("HOSTTEST", &rec, {{HostParamKind::kValue, false}}));
+  // Direct evaluation keeps SINGLE as a call rather than respelling it as @.
+  EXPECT_EQ(Evaluate(wb, Context::kAdhoc, "=_xlfn.SINGLE(HOSTTEST(1))", rec), "7");
+  EXPECT_EQ(rec.calls(), 1U);
+}
+
+TEST(HostFunctionEval, ImplicitIntersectionKeepsDefinedNamePrecedence) {
+  Recorder rec;
+  Workbook wb = Workbook::create();
+  SetNumber(wb, 0U, 0U, 10.0);
+  SetNumber(wb, 1U, 0U, 20.0);
+  SetNumber(wb, 2U, 0U, 30.0);
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("HOSTTEST", "=LAMBDA(x,x)")));
+  Register(wb, RecordedSpec("HOSTTEST", &rec, {{HostParamKind::kValue, false}}));
+  SetFormula(wb, 1U, 1U, "=@HOSTTEST(A1:A3)");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_EQ(CellText(wb, 1U, 1U), "20");
+  EXPECT_EQ(rec.calls(), 0U);
+}
+
+TEST(HostFunctionEval, ImplicitIntersectionKeepsUnknownCallNameError) {
+  Workbook wb = Workbook::create();
+  SetFormula(wb, 0U, 1U, "=@NOSUCH(1)");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_EQ(CellText(wb, 0U, 1U), "#NAME?");
+}
+
 // ---------------------------------------------------------------------------
 // Re-entry from a callback: recalc, ensure_calculated and registration are
 // refused, never deadlocking.

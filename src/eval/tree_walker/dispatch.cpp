@@ -606,6 +606,40 @@ const HostFunctionEntry* called_host_function(const EvalContext& ctx, std::strin
   return wb != nullptr ? wb->find_host_function(strip_storage_prefix(written)) : nullptr;
 }
 
+// The callee a Call names, in dispatch precedence order; at most one member is set.
+struct ResolvedCall {
+  const NameEnv::Binding* binding = nullptr;
+  bool defined_name = false;
+  const LazyEntry* lazy = nullptr;
+  const FunctionDef* builtin = nullptr;
+  const HostFunctionEntry* host = nullptr;
+};
+
+// Resolves `name` (`written` with its storage prefix stripped) in dispatch precedence order.
+ResolvedCall resolve_call(std::string_view written, std::string_view name, const FunctionRegistry& registry,
+                          const EvalContext& ctx) {
+  ResolvedCall target;
+  if (const NameEnv* env = ctx.name_env(); env != nullptr) {
+    target.binding = env->lookup(name);
+    if (target.binding != nullptr) {
+      return target;
+    }
+  }
+  target.defined_name = find_defined_name(ctx, name) != nullptr;
+  if (target.defined_name) {
+    return target;
+  }
+  target.lazy = find_lazy_entry(name);
+  if (target.lazy != nullptr) {
+    return target;
+  }
+  target.builtin = lookup_on_current_host(registry, name);
+  if (target.builtin == nullptr) {
+    target.host = called_host_function(ctx, written);
+  }
+  return target;
+}
+
 // Evaluates the arguments as declared and invokes the host callback.
 Value dispatch_host_call(const parser::AstNode* const* args, std::uint32_t arity, const HostFunctionEntry& entry,
                          Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx) {
@@ -657,6 +691,7 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
                          const EvalContext& ctx, const TailArray** tail_out) {
   const std::string_view name = strip_future_prefix(node.as_call_name());
   const std::uint32_t arity = node.as_call_arity();
+  const ResolvedCall target = resolve_call(node.as_call_name(), name, registry, ctx);
 
   // Name-bound lambda dispatch: when the formula text reads `f(x)` and `f`
   // resolves to a runtime `LambdaValue` via the lexical name environment
@@ -666,21 +701,19 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
   // A name bound to a reference is `#REF!`, as calling a cell is; any other
   // bound non-Lambda value is `#VALUE!`; a bound error propagates verbatim.
   // Unbound names fall through to the existing registry path.
-  if (const NameEnv* env = ctx.name_env(); env != nullptr) {
-    if (const auto* binding = env->lookup(name); binding != nullptr) {
-      if (binding->reference() != nullptr) {
-        return Value::error(ErrorCode::Ref);
-      }
-      const auto read = [&](const Value& ref) { return deref_shaped(ref, arena, registry, ctx, ReadCount::kCounted); };
-      const Value bound = NameEnv::binding_value(*binding, arena, read);
-      if (bound.is_lambda()) {
-        return invoke_lambda(bound.as_lambda(), arity, node.as_call_args(), arena, registry, ctx);
-      }
-      if (bound.is_error()) {
-        return bound;
-      }
-      return Value::error(ErrorCode::Value);
+  if (const auto* binding = target.binding; binding != nullptr) {
+    if (binding->reference() != nullptr) {
+      return Value::error(ErrorCode::Ref);
     }
+    const auto read = [&](const Value& ref) { return deref_shaped(ref, arena, registry, ctx, ReadCount::kCounted); };
+    const Value bound = NameEnv::binding_value(*binding, arena, read);
+    if (bound.is_lambda()) {
+      return invoke_lambda(bound.as_lambda(), arity, node.as_call_args(), arena, registry, ctx);
+    }
+    if (bound.is_error()) {
+      return bound;
+    }
+    return Value::error(ErrorCode::Value);
   }
 
   // A visible defined name has precedence over the lazy table and the
@@ -692,7 +725,7 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
   // has been removed, so a named lambda may recurse by resolving itself on
   // each nested call without being mistaken for a circular defined-name
   // reference.
-  if (find_defined_name(ctx, name) != nullptr) {
+  if (target.defined_name) {
     const Value defined = resolve_defined_name(name, arena, registry, ctx);
     if (defined.is_error()) {
       return defined;
@@ -703,13 +736,13 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
     return invoke_lambda(defined.as_lambda(), arity, node.as_call_args(), arena, registry, ctx);
   }
 
-  if (const LazyEntry* entry = find_lazy_entry(name); entry != nullptr) {
+  if (const LazyEntry* entry = target.lazy; entry != nullptr) {
     return run_lazy_call(node, *entry, arena, registry, ctx);
   }
 
-  const FunctionDef* def = lookup_on_current_host(registry, name);
+  const FunctionDef* def = target.builtin;
   if (def == nullptr) {
-    if (const HostFunctionEntry* host = called_host_function(ctx, node.as_call_name()); host != nullptr) {
+    if (const HostFunctionEntry* host = target.host; host != nullptr) {
       return dispatch_host_call(node.as_call_args(), arity, *host, arena, registry, ctx);
     }
     return Value::error(ErrorCode::Name);
@@ -1039,6 +1072,24 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
 }
 
 }  // namespace
+
+CallTarget resolve_call_target(const parser::AstNode& node, const FunctionRegistry& registry, const EvalContext& ctx) {
+  const std::string_view written = node.as_call_name();
+  const ResolvedCall target = resolve_call(written, strip_future_prefix(written), registry, ctx);
+  if (target.binding != nullptr) {
+    return CallTarget::kBinding;
+  }
+  if (target.defined_name) {
+    return CallTarget::kDefinedName;
+  }
+  if (target.lazy != nullptr) {
+    return CallTarget::kLazy;
+  }
+  if (target.builtin != nullptr) {
+    return CallTarget::kBuiltin;
+  }
+  return target.host != nullptr ? CallTarget::kHost : CallTarget::kNone;
+}
 
 Value run_lazy_call(const parser::AstNode& node, const LazyEntry& entry, Arena& arena, const FunctionRegistry& registry,
                     const EvalContext& ctx) {

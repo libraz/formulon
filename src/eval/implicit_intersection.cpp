@@ -6,7 +6,6 @@
 #include "eval/implicit_intersection.h"
 
 #include <optional>
-#include <string_view>
 
 #include "eval/declared_rect.h"
 #include "eval/eval_context.h"
@@ -16,7 +15,6 @@
 #include "eval/reference/deref.h"
 #include "eval/reference/ref_value.h"
 #include "eval/tree_walker/dispatch.h"
-#include "eval/tree_walker_lazy_table.h"
 #include "parser/formula_prefix.h"
 #include "utils/strings.h"
 
@@ -110,15 +108,16 @@ namespace {
 
 // Whether `operand` can yield a reference here: a name, a table reference, an intersection, a spill, a range, a
 // reference-returning call, or a LET or lambda call returning one.
-bool may_yield_reference(const parser::AstNode& operand, const FunctionRegistry& registry) {
+bool may_yield_reference(const parser::AstNode& operand, const FunctionRegistry& registry, const EvalContext& ctx) {
   switch (operand.kind()) {
     case parser::NodeKind::NameRef:
     case parser::NodeKind::StructuredRef:
     case parser::NodeKind::IntersectOp:
     case parser::NodeKind::SpillRef:
     case parser::NodeKind::LetBinding:
-    case parser::NodeKind::LambdaCall:
       return true;
+    case parser::NodeKind::LambdaCall:
+      return !parser::is_external_name_call(operand);
     case parser::NodeKind::Literal:
       return operand.as_literal().is_ref();
     case parser::NodeKind::ExternalRef:
@@ -127,9 +126,9 @@ bool may_yield_reference(const parser::AstNode& operand, const FunctionRegistry&
       return true;
     case parser::NodeKind::Call: {
       // A reference-returning built-in, or a call through a name bound to a LAMBDA.
-      const std::string_view name = operand.as_call_name();
-      return is_reference_call_name(name) || (lookup_on_current_host(registry, name) == nullptr &&
-                                              find_lazy_impl(strip_future_prefix(name)) == nullptr);
+      const CallTarget target = resolve_call_target(operand, registry, ctx);
+      return is_reference_call_name(operand.as_call_name()) || target == CallTarget::kBinding ||
+             target == CallTarget::kDefinedName || target == CallTarget::kNone;
     }
     default:
       return false;
@@ -140,12 +139,13 @@ bool may_yield_reference(const parser::AstNode& operand, const FunctionRegistry&
 
 bool project_reference_result(const parser::AstNode& operand, Arena& arena, const FunctionRegistry& registry,
                               const EvalContext& ctx, Value* out) {
+  const bool may_reference = may_yield_reference(operand, registry, ctx);
   // A call keeping a grid of references (`@SORT(OFFSET(A1,{0;3},{3;1}))`, `@+OFFSET(A1,{0;2},0)`) is projected in a
   // dynamic-array cell.
   const bool keeps_grid = !ctx.legacy_formula_cell() &&
                           (operand.kind() == parser::NodeKind::Call || operand.kind() == parser::NodeKind::UnaryOp) &&
-                          !may_yield_reference(operand, registry) && evaluates_to_reference(operand);
-  if (!keeps_grid && !may_yield_reference(operand, registry)) {
+                          !may_reference && evaluates_to_reference(operand);
+  if (!keeps_grid && !may_reference) {
     return false;
   }
   Value ref = eval_node_ref(operand, arena, registry, ctx);
