@@ -1,8 +1,10 @@
-// Synchronous host functions through the staged package and shared case table.
+// Host functions through the staged package and shared case table.
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import v8 from 'node:v8';
 import vm from 'node:vm';
 import { assert, getModule, isFormulonError, pkgRoot } from './smoke_support.mjs';
@@ -12,7 +14,51 @@ const readTable = (name) => JSON.parse(readFileSync(path.join(repoRoot, 'tools',
 
 const formulon = await getModule();
 const CASES = readTable('host_function_cases.json');
-const { CalcMode, ErrorCode, ExcelError, ExcelPicture, HostParamKind, StatusCode, ValidationType, Workbook } = formulon;
+const {
+  CalcMode,
+  ErrorCode,
+  ExcelError,
+  ExcelPicture,
+  HostFunctionMode,
+  HostParamKind,
+  LogLevel,
+  StatusCode,
+  ValidationType,
+  ValueKind,
+  Workbook,
+} = formulon;
+
+const testDir = path.dirname(fileURLToPath(import.meta.url));
+const nativeRoot = process.env.FORMULON_NATIVE_ROOT || path.resolve(testDir, '..', 'dist');
+const addonPath =
+  process.env.FORMULON_NODE_ADDON ??
+  [
+    path.resolve(nativeRoot, 'prebuilds', `${process.platform}-${process.arch}`, 'formulon.node'),
+    path.resolve(nativeRoot, 'formulon.node'),
+  ].find((candidate) => existsSync(candidate));
+assert.ok(addonPath, 'native addon not found; set FORMULON_NODE_ADDON or run `make node-native`');
+const rawAddon = createRequire(import.meta.url)(addonPath);
+rawAddon.__setErrorClass(formulon.FormulonError);
+
+function withRawWorkbook(body) {
+  const wb = rawAddon.Workbook.createDefault();
+  try {
+    return body(wb);
+  } finally {
+    wb.dispose();
+  }
+}
+
+async function withAsyncSheet(body) {
+  const wb = Workbook.createDefault();
+  try {
+    await body(wb.sheet(0), wb);
+  } finally {
+    if (!wb.disposed) wb.dispose();
+  }
+}
+
+const eventLoopTurn = () => new Promise((resolve) => setImmediate(resolve));
 
 function withSheet(body) {
   const wb = Workbook.createDefault();
@@ -155,6 +201,8 @@ function operation(ws, wb, spec) {
     during_callback: _during,
     only: _only,
     expected_name: _expected,
+    expected_mode: _expectedMode,
+    on_cancel: _onCancel,
     operation: action = 'add',
     params_count: count,
     callback = () => 7,
@@ -176,10 +224,7 @@ function operation(ws, wb, spec) {
     case 'clear':
       return () => wb.clearHostFunctions();
     case 'get':
-      return () => {
-        const record = wb.getHostFunction(input.name);
-        return record === null ? null : record.name;
-      };
+      return () => wb.getHostFunction(input.name);
     case 'set_value':
       return () => ws.setValue('A1', 9);
     case 'destroy':
@@ -195,10 +240,11 @@ for (const row of registrations) {
       wb.addSheet('Sheet2');
       const { spec } = row;
       if (spec.before?.register) {
-        assert.equal(
-          wb.addHostFunction({ name: spec.before.register }, () => 7),
-          spec.before.register,
-        );
+        const registered = expected(spec.before.register);
+        const { onCancel: _onCancel, ...registeredInput } = registered;
+        registeredInput.name ??= 'HOSTTEST';
+        const registeredCallback = registeredInput.mode === HostFunctionMode.Stream ? () => undefined : () => 7;
+        assert.equal(wb.addHostFunction(registeredInput, registeredCallback), registeredInput.name);
       }
       if (spec.before?.defined_name) wb.setDefinedName({ name: spec.before.defined_name, formula: '=LAMBDA(19)' });
       const run = operation(ws, wb, spec);
@@ -221,13 +267,627 @@ for (const row of registrations) {
         assertFailure(run, row.js_error);
       } else {
         const got = run();
-        if (Object.hasOwn(spec, 'expected_name')) assert.equal(got, spec.expected_name);
-        else if ((spec.operation ?? 'add') === 'add') assert.equal(got, spec.name ?? 'HOSTTEST');
+        const action = spec.operation ?? 'add';
+        if (Object.hasOwn(spec, 'expected_name')) {
+          assert.equal(action === 'get' ? (got?.name ?? null) : got, spec.expected_name);
+        } else if (action === 'add') {
+          assert.equal(got, spec.name ?? 'HOSTTEST');
+        }
+        if (Object.hasOwn(spec, 'expected_mode')) {
+          const record = action === 'get' ? got : wb.getHostFunction(got ?? spec.name ?? 'HOSTTEST');
+          assert.equal(record?.mode ?? null, spec.expected_mode);
+        }
       }
     });
     registrationsPassed++;
   });
 }
+
+const asyncCases = CASES.async.filter((row) => !row.only || row.only.includes('js'));
+let asyncCasesPassed = 0;
+
+function asyncStatusName(status) {
+  return status
+    .toLowerCase()
+    .split('_')
+    .map((word) => word[0].toUpperCase() + word.slice(1))
+    .join('');
+}
+
+function rawHostFunctionSpec(name, mode) {
+  return {
+    name,
+    description: null,
+    params: [],
+    repeatingCount: 0,
+    recalcAlways: false,
+    mode,
+  };
+}
+
+function runExpectedPost(status, action) {
+  if (status === 'OK') {
+    action();
+  } else {
+    assertFailure(action, asyncStatusName(status));
+  }
+}
+
+async function runAsyncCase(row) {
+  const wb = Workbook.createDefault();
+  const ws = wb.sheet(0);
+  const calls = [];
+  let cancels = 0;
+  let destroyed = false;
+  const mode = row.spec.mode === 1 ? HostFunctionMode.Async : HostFunctionMode.Stream;
+  try {
+    wb.setCalcMode(row.fixture.calc_mode === 'auto' ? CalcMode.Auto : CalcMode.Manual);
+    for (const [cell, value] of Object.entries(row.fixture.sheet)) ws.setValue(cell, expected(value));
+    for (const [cell, formula] of Object.entries(row.fixture.formulas)) ws.setFormula(cell, formula);
+
+    wb.addHostFunction(
+      {
+        name: 'HOSTTEST',
+        mode,
+        params: row.spec.params.map((param, index) => ({
+          name: `arg${index + 1}`,
+          kind: param.kind,
+          optional: param.optional,
+        })),
+      },
+      (call, ...args) => {
+        const invocation = { call, args };
+        calls.push(invocation);
+        assert.equal(call.caller, null);
+        call.setCancelListener(() => {
+          cancels += 1;
+        });
+        if (row.callback?.inline) {
+          const value = callbackResult(row.callback.inline.post);
+          if (mode === HostFunctionMode.Async) return Promise.resolve(value);
+          call.emit(value);
+          if (row.callback.inline.final) call.end();
+          return undefined;
+        }
+        if (mode === HostFunctionMode.Async) {
+          return new Promise((resolve, reject) => {
+            invocation.resolve = resolve;
+            invocation.reject = reject;
+          });
+        }
+        return undefined;
+      },
+    );
+
+    for (const [verb, payload] of row.steps.map((step) => Object.entries(step)[0])) {
+      switch (verb) {
+        case 'set_formula':
+          ws.setFormula(payload.cell, payload.formula);
+          break;
+        case 'set_value':
+          ws.setValue(payload.cell, expected(payload.value));
+          break;
+        case 'clear':
+          ws.setBlank(payload.cell);
+          break;
+        case 'insert_rows': {
+          const target = wb.sheet(payload.sheet);
+          target.insertRows(payload.at, payload.at + payload.count - 1);
+          break;
+        }
+        case 'recalc':
+          wb.recalc();
+          break;
+        case 'recalc_full':
+          wb.recalcFull();
+          break;
+        case 'read':
+          assert.deepEqual(ws.getValue(payload.cell), expected(payload.expect), row.id);
+          break;
+        case 'cf':
+          assert.equal(ws.evaluateCfFormula(payload.cell, payload.cell, '=HOSTTEST(1)'), payload.expect, row.id);
+          break;
+        case 'post': {
+          assert.notEqual(payload.thread, 'other', `${row.id}: a binding row cannot post from another thread`);
+          const invocation = calls[payload.token - 1];
+          assert.ok(invocation, `${row.id}: token ${payload.token} has an invocation`);
+          const value = expected(Object.hasOwn(payload, 'value') ? payload.value : payload.array);
+          if (mode === HostFunctionMode.Async) {
+            if (!payload.final) {
+              assertFailure(() => invocation.call.emit(value), 'PreconditionFailed');
+            } else if (payload.status === 'OK') {
+              invocation.resolve(value);
+            } else {
+              assert.fail(`${row.id}: async settlement has no synchronous status result`);
+            }
+          } else {
+            runExpectedPost(payload.status, () => {
+              invocation.call.emit(value);
+              if (payload.final) invocation.call.end();
+            });
+          }
+          break;
+        }
+        case 'end': {
+          assert.notEqual(payload.thread, 'other', `${row.id}: a binding row cannot end from another thread`);
+          const invocation = calls[payload.token - 1];
+          assert.ok(invocation, `${row.id}: token ${payload.token} has an invocation`);
+          runExpectedPost(payload.status, () => invocation.call.end());
+          break;
+        }
+        case 'remove':
+          wb.removeHostFunction('HOSTTEST');
+          break;
+        case 'expect':
+          if (payload.invocations !== undefined) assert.equal(calls.length, payload.invocations, row.id);
+          if (payload.cancels !== undefined) assert.equal(cancels, payload.cancels, row.id);
+          if (payload.pending !== undefined) assert.equal(wb.hasPendingHostCalls(), payload.pending, row.id);
+          break;
+        case 'destroy':
+          wb.dispose();
+          destroyed = true;
+          break;
+        default:
+          assert.fail(`${row.id}: unknown step ${verb}`);
+      }
+      await eventLoopTurn();
+    }
+
+    assert.equal(calls.length, row.invocations, row.id);
+    assert.equal(cancels, row.cancels, row.id);
+  } finally {
+    if (!destroyed && !wb.disposed) wb.dispose();
+  }
+}
+
+for (const row of asyncCases) {
+  test(`host function async case: ${row.id}`, async () => {
+    await runAsyncCase(row);
+    asyncCasesPassed += 1;
+  });
+}
+
+test('mode default', () => {
+  withSheet((_ws, wb) => {
+    assert.equal(
+      wb.addHostFunction({ name: 'HOSTTEST' }, () => 7),
+      'HOSTTEST',
+    );
+    assert.equal(wb.getHostFunction('HOSTTEST').mode, HostFunctionMode.Sync);
+  });
+});
+
+test('raw post carrier', () => {
+  withRawWorkbook((wb) => {
+    wb.setCalcMode(CalcMode.Manual);
+    let token;
+    wb.addHostFunction(rawHostFunctionSpec('RAWSTREAM', HostFunctionMode.Stream), {
+      invoke(call) {
+        token = call.createToken();
+        return undefined;
+      },
+      cancel() {},
+    });
+    wb.setFormula(0, 3, 3, '=RAWSTREAM()');
+    wb.recalc();
+    assert.equal(wb.hasPendingHostCalls(), true);
+    assert.throws(
+      () => wb.postHostResult(token, null, false),
+      (error) => error instanceof TypeError && /^Workbook\.postHostResult value .+$/.test(error.message),
+    );
+    wb.postHostResult(token, { kind: ValueKind.Blank }, false);
+    wb.recalc();
+    assert.equal(formulon.toNative(wb.getValue(0, 3, 3)), 0);
+    wb.postHostResult(token, null, true);
+    wb.recalc();
+    assert.equal(formulon.toNative(wb.getValue(0, 3, 3)), 0);
+    assertFailure(() => wb.postHostResult(token, { kind: ValueKind.Blank }, false), 'NotFound');
+  });
+});
+
+test('raw reentry before validation', () => {
+  withRawWorkbook((wb) => {
+    let caught;
+    wb.addHostFunction(rawHostFunctionSpec('RAWREENTRY', HostFunctionMode.Sync), {
+      invoke() {
+        try {
+          wb.getValue(-1, 0, 0);
+        } catch (error) {
+          caught = error;
+        }
+        return { kind: 1, number: 7 };
+      },
+      cancel: null,
+    });
+    wb.setFormula(0, 3, 3, '=RAWREENTRY()');
+    wb.recalc();
+    assert.ok(isFormulonError(caught, StatusCode.GraphRecalcReentrant));
+    assert.deepEqual(wb.getValue(0, 3, 3), { kind: 1, number: 7 });
+  });
+});
+
+test('ListenerCoalesces', async () => {
+  await withAsyncSheet(async (ws, wb) => {
+    wb.setCalcMode(CalcMode.Manual);
+    let call;
+    wb.addHostFunction({ name: 'HOSTTEST', mode: HostFunctionMode.Stream }, (hostCall) => {
+      call = hostCall;
+      return undefined;
+    });
+    ws.setFormula('D5', '=HOSTTEST()');
+    wb.recalc();
+    let notifications = 0;
+    wb.setHostResultListener(() => {
+      notifications += 1;
+    });
+    call.emit(1);
+    call.emit(2);
+    assert.equal(notifications, 0);
+    await Promise.resolve();
+    assert.equal(notifications, 1);
+  });
+});
+
+test('DisposeStopsNotifications', async () => {
+  await withAsyncSheet(async (ws, wb) => {
+    wb.setCalcMode(CalcMode.Manual);
+    let call;
+    wb.addHostFunction({ name: 'HOSTTEST', mode: HostFunctionMode.Stream }, (hostCall) => {
+      call = hostCall;
+      return undefined;
+    });
+    ws.setFormula('D5', '=HOSTTEST()');
+    wb.recalc();
+    let notifications = 0;
+    wb.setHostResultListener(() => {
+      notifications += 1;
+    });
+    call.emit(1);
+    wb.dispose();
+    await eventLoopTurn();
+    assert.equal(notifications, 0);
+  });
+});
+
+test('ListenerMayRecalc', async () => {
+  await withAsyncSheet(async (ws, wb) => {
+    wb.setCalcMode(CalcMode.Manual);
+    let call;
+    wb.addHostFunction({ name: 'HOSTTEST', mode: HostFunctionMode.Stream }, (hostCall) => {
+      call = hostCall;
+      return undefined;
+    });
+    ws.setFormula('D5', '=HOSTTEST()');
+    wb.recalc();
+    const observed = [];
+    wb.setHostResultListener(() => {
+      wb.recalc();
+      observed.push(ws.getValue('D5'));
+      call.emit(43);
+      wb.dispose();
+    });
+    call.emit(42);
+    await eventLoopTurn();
+    assert.deepEqual(observed, [42]);
+    assert.equal(wb.disposed, true);
+  });
+});
+
+test('async thenable', async () => {
+  await withAsyncSheet(async (ws, wb) => {
+    const unhandled = [];
+    const onUnhandled = (reason) => unhandled.push(reason);
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      wb.addHostFunction({ name: 'RESOLVED', mode: HostFunctionMode.Async }, () => ({
+        // biome-ignore lint/suspicious/noThenProperty: a thenable that is not a Promise is the case under test
+        then(resolve) {
+          resolve(12);
+        },
+      }));
+      wb.addHostFunction({ name: 'REJECTED', mode: HostFunctionMode.Async }, () =>
+        Promise.reject(new Error('callback failed')),
+      );
+      wb.addHostFunction({ name: 'IMMEDIATE', mode: HostFunctionMode.Async }, () => 14);
+      ws.setFormula('D5', '=RESOLVED()');
+      ws.setFormula('D6', '=REJECTED()');
+      ws.setFormula('D7', '=IMMEDIATE()');
+      assert.deepEqual(ws.getValue('D5'), new ExcelError(ErrorCode.Busy));
+      assert.deepEqual(ws.getValue('D6'), new ExcelError(ErrorCode.Busy));
+      assert.equal(ws.getValue('D7'), 14);
+      await eventLoopTurn();
+      assert.equal(ws.getValue('D5'), 12);
+      assert.deepEqual(ws.getValue('D6'), new ExcelError(ErrorCode.Value));
+      assert.deepEqual(unhandled, []);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+  });
+});
+
+test('end without value', async () => {
+  await withAsyncSheet(async (ws, wb) => {
+    let modeError;
+    wb.addHostFunction({ name: 'ENDWITHVALUE', mode: HostFunctionMode.Stream }, (call) => {
+      call.emit(42);
+      call.end();
+      return undefined;
+    });
+    wb.addHostFunction({ name: 'ENDONLY', mode: HostFunctionMode.Stream }, (call) => {
+      call.end();
+      return undefined;
+    });
+    wb.addHostFunction({ name: 'SYNC', mode: HostFunctionMode.Sync }, (call) => {
+      try {
+        call.emit(1);
+      } catch (error) {
+        modeError = error;
+      }
+      return 7;
+    });
+    ws.setFormula('D5', '=ENDWITHVALUE()');
+    ws.setFormula('D6', '=ENDONLY()');
+    ws.setFormula('D7', '=SYNC()');
+    assert.deepEqual(ws.getValue('D5'), new ExcelError(ErrorCode.Busy));
+    await eventLoopTurn();
+    assert.equal(ws.getValue('D5'), 42);
+    assert.deepEqual(ws.getValue('D6'), new ExcelError(ErrorCode.Busy));
+    await eventLoopTurn();
+    assert.deepEqual(ws.getValue('D6'), new ExcelError(ErrorCode.Busy));
+    assert.equal(wb.hasPendingHostCalls(), false);
+    assert.equal(ws.getValue('D7'), 7);
+    assert.ok(isFormulonError(modeError, StatusCode.PreconditionFailed));
+    let cellNumber = 8;
+    for (const mode of [HostFunctionMode.Sync, HostFunctionMode.Async]) {
+      for (const method of ['emit', 'end']) {
+        let caught;
+        const name = `WRONGMODE${cellNumber}`;
+        wb.addHostFunction({ name, mode }, (call) => {
+          try {
+            if (method === 'emit') call.emit(1);
+            else call.end();
+          } catch (error) {
+            caught = error;
+          }
+          return 8;
+        });
+        const cell = `D${cellNumber}`;
+        ws.setFormula(cell, `=${name}()`);
+        assert.equal(ws.getValue(cell), 8);
+        assert.ok(isFormulonError(caught, StatusCode.PreconditionFailed));
+        cellNumber += 1;
+      }
+    }
+  });
+});
+
+test('cancel listener replacement / late registration', async () => {
+  await withAsyncSheet(async (ws, wb) => {
+    wb.setCalcMode(CalcMode.Manual);
+    let call;
+    let first = 0;
+    let replacement = 0;
+    wb.addHostFunction({ name: 'HOSTTEST', mode: HostFunctionMode.Stream }, (hostCall) => {
+      call = hostCall;
+      call.setCancelListener(() => {
+        first += 1;
+      });
+      return undefined;
+    });
+    ws.setFormula('D5', '=HOSTTEST()');
+    wb.recalc();
+    wb.removeHostFunction('HOSTTEST');
+    assert.doesNotThrow(() => call.emit(42));
+    call.setCancelListener(() => {
+      replacement += 1;
+    });
+    await eventLoopTurn();
+    assert.equal(first, 0);
+    assert.equal(replacement, 1);
+    call.setCancelListener(() => {
+      first += 1;
+    });
+    await eventLoopTurn();
+    assert.equal(first, 0);
+    assert.equal(replacement, 1);
+  });
+
+  await withAsyncSheet(async (ws, wb) => {
+    wb.setCalcMode(CalcMode.Manual);
+    let call;
+    let delivered = 0;
+    wb.addHostFunction({ name: 'HOSTTEST', mode: HostFunctionMode.Stream }, (hostCall) => {
+      call = hostCall;
+      return undefined;
+    });
+    ws.setFormula('D5', '=HOSTTEST()');
+    wb.recalc();
+    wb.removeHostFunction('HOSTTEST');
+    call.setCancelListener(() => {
+      delivered += 1;
+    });
+    await eventLoopTurn();
+    assert.equal(delivered, 1);
+  });
+
+  await withAsyncSheet(async (ws, wb) => {
+    wb.setCalcMode(CalcMode.Manual);
+    let call;
+    let delivered = 0;
+    wb.addHostFunction({ name: 'HOSTTEST', mode: HostFunctionMode.Stream }, (hostCall) => {
+      call = hostCall;
+      hostCall.setCancelListener(() => {
+        delivered += 1;
+      });
+      return undefined;
+    });
+    ws.setFormula('D5', '=HOSTTEST()');
+    wb.recalc();
+    wb.removeHostFunction('HOSTTEST');
+    call.setCancelListener(null);
+    await eventLoopTurn();
+    assert.equal(delivered, 0);
+    call.setCancelListener(() => {
+      delivered += 1;
+    });
+    await eventLoopTurn();
+    assert.equal(delivered, 1);
+  });
+
+  await withAsyncSheet(async (ws, wb) => {
+    let immediateCancel = 0;
+    let syncError;
+    wb.addHostFunction({ name: 'IMMEDIATE', mode: HostFunctionMode.Async }, (call) => {
+      call.setCancelListener(() => {
+        immediateCancel += 1;
+      });
+      return 9;
+    });
+    wb.addHostFunction({ name: 'SYNC', mode: HostFunctionMode.Sync }, (call) => {
+      try {
+        call.setCancelListener(5);
+      } catch (error) {
+        syncError = error;
+      }
+      return 8;
+    });
+    ws.setFormula('D5', '=IMMEDIATE()');
+    ws.setFormula('D6', '=SYNC()');
+    assert.equal(ws.getValue('D5'), 9);
+    assert.equal(ws.getValue('D6'), 8);
+    assert.ok(isFormulonError(syncError, StatusCode.PreconditionFailed));
+    wb.removeHostFunction('IMMEDIATE');
+    await eventLoopTurn();
+    assert.equal(immediateCancel, 0);
+  });
+});
+
+test('invalid emit and settlement', async () => {
+  await withAsyncSheet(async (ws, wb) => {
+    wb.setCalcMode(CalcMode.Manual);
+    let call;
+    wb.addHostFunction({ name: 'HOSTTEST', mode: HostFunctionMode.Stream }, (hostCall) => {
+      call = hostCall;
+      return undefined;
+    });
+    ws.setFormula('D5', '=HOSTTEST()');
+    wb.recalc();
+    assert.deepEqual(ws.getValue('D5'), new ExcelError(ErrorCode.Busy));
+    assert.throws(() => call.emit([[1], [1, 2]]), TypeError);
+    assert.equal(wb.hasPendingHostCalls(), true);
+    assertFailure(() => call.emit(String.fromCharCode(0xd800)), 'BindingUtf8EncodingError');
+    assert.equal(wb.hasPendingHostCalls(), true);
+    call.emit(42);
+    call.end();
+    wb.recalc();
+    assert.equal(ws.getValue('D5'), 42);
+    assert.throws(() => call.emit([[1], [1, 2]]), TypeError);
+  });
+
+  await withAsyncSheet(async (ws, wb) => {
+    wb.addHostFunction({ name: 'HOSTTEST', mode: HostFunctionMode.Async }, () => Promise.resolve([[1], [1, 2]]));
+    ws.setFormula('D5', '=HOSTTEST()');
+    assert.deepEqual(ws.getValue('D5'), new ExcelError(ErrorCode.Busy));
+    await eventLoopTurn();
+    assert.deepEqual(ws.getValue('D5'), new ExcelError(ErrorCode.Value));
+  });
+});
+
+test('raw createToken lifetime', () => {
+  withRawWorkbook((wb) => {
+    let token;
+    let createToken;
+    wb.addHostFunction(rawHostFunctionSpec('RAWTOKEN', HostFunctionMode.Async), {
+      invoke(call) {
+        createToken = call.createToken;
+        token = call.createToken();
+        return undefined;
+      },
+      cancel() {},
+    });
+    wb.setFormula(0, 3, 3, '=RAWTOKEN()');
+    wb.recalc();
+    assert.equal(wb.hasPendingHostCalls(), true);
+    assert.ok(
+      isFormulonError(
+        (() => {
+          try {
+            createToken();
+          } catch (error) {
+            return error;
+          }
+          return null;
+        })(),
+        StatusCode.PreconditionFailed,
+      ),
+    );
+    assert.ok(
+      isFormulonError(
+        (() => {
+          try {
+            wb.postHostResult(0, { kind: 1, number: 1 }, true);
+          } catch (error) {
+            return error;
+          }
+          return null;
+        })(),
+        StatusCode.NotFound,
+      ),
+    );
+    assert.throws(() => wb.postHostResult(0.5, { kind: 1, number: 1 }, true), RangeError);
+    assertFailure(() => wb.postHostResult(-1, { kind: 1, number: 1 }, true), 'InvalidArgument');
+    assert.equal(typeof token, 'number');
+  });
+});
+
+test('result listener read at microtask time', async () => {
+  await withAsyncSheet(async (ws, wb) => {
+    const logs = [];
+    const unhandled = [];
+    const onUnhandled = (reason) => unhandled.push(reason);
+    formulon.setLogSink((entry) => logs.push(entry));
+    formulon.setLogMinLevel(LogLevel.Warn);
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      wb.setCalcMode(CalcMode.Manual);
+      let call;
+      wb.addHostFunction({ name: 'HOSTTEST', mode: HostFunctionMode.Stream }, (hostCall) => {
+        call = hostCall;
+        return undefined;
+      });
+      ws.setFormula('D5', '=HOSTTEST()');
+      wb.recalc();
+      let original = 0;
+      let replacement = 0;
+      wb.setHostResultListener(() => {
+        original += 1;
+      });
+      call.emit(1);
+      wb.setHostResultListener(() => {
+        replacement += 1;
+      });
+      await Promise.resolve();
+      assert.equal(original, 0);
+      assert.equal(replacement, 1);
+
+      wb.setHostResultListener(() => {
+        throw new Error('listener failed');
+      });
+      call.emit(2);
+      await eventLoopTurn();
+      assert.ok(
+        logs.some(
+          (entry) => entry.event === 'binding.host_result_listener.failed' && !Object.hasOwn(entry, 'function'),
+        ),
+      );
+      assert.deepEqual(unhandled, []);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+      formulon.setLogSink(null);
+      formulon.setLogMinLevel(LogLevel.Off);
+    }
+  });
+});
 
 test('a callback exception gives a cell error and the workbook remains usable', () => {
   withSheet((ws, wb) => {
@@ -331,13 +991,6 @@ test('a callback can read its caller but workbook members reject reentry', () =>
       assertFailure(() => {
         throw error;
       }, 'GraphRecalcReentrant');
-      // A method's message carries the facade's `Workbook.<name>` label; a getter's does not.
-      assert.ok(
-        error.message.endsWith(
-          'cannot call a Workbook method from a host function callback (kGraphRecalcReentrant, 4005)',
-        ),
-        error.message,
-      );
     }
   });
 });
@@ -388,6 +1041,7 @@ test('function metadata reads back and can be registered again with a callback',
       minArity: 1,
       maxArity: 255,
       recalcAlways: true,
+      mode: HostFunctionMode.Sync,
     };
     assert.equal(
       wb.addHostFunction(input, () => 7),
@@ -509,4 +1163,214 @@ test.after(() => {
   assert.ok(calls.length > 0 && registrations.length > 0);
   assert.equal(callsPassed, calls.length, 'all admitted call rows passed');
   assert.equal(registrationsPassed, registrations.length, 'all admitted registration rows passed');
+  assert.ok(asyncCases.length > 0);
+  assert.equal(asyncCasesPassed, asyncCases.length, 'all admitted async rows passed');
+});
+
+async function withHostLogs(body) {
+  const logs = [];
+  const unhandled = [];
+  const onUnhandled = (reason) => unhandled.push(reason);
+  formulon.setLogSink((record) => logs.push(record));
+  formulon.setLogMinLevel(LogLevel.Warn);
+  process.on('unhandledRejection', onUnhandled);
+  const wb = Workbook.createDefault();
+  try {
+    wb.setCalcMode(CalcMode.Manual);
+    await body(wb.sheet(0), wb, logs);
+    await eventLoopTurn();
+    assert.deepEqual(unhandled, []);
+  } finally {
+    process.off('unhandledRejection', onUnhandled);
+    if (!wb.disposed) wb.dispose();
+    formulon.setLogMinLevel(LogLevel.Off);
+    formulon.setLogSink(null);
+  }
+}
+
+// Engine records can reach the sink after the call that produced them.
+async function logEntry(logs, predicate) {
+  const deadline = Date.now() + 1000;
+  for (;;) {
+    const found = logs.find(predicate);
+    if (found !== undefined || Date.now() >= deadline) return found;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+}
+
+test('async failure diagnostics carry the bare rejection message and the conversion error', async () => {
+  await withHostLogs(async (ws, wb, logs) => {
+    wb.addHostFunction({ name: 'REJECTS', mode: HostFunctionMode.Async }, () =>
+      Promise.reject(new Error('lookup failed')),
+    );
+    wb.addHostFunction({ name: 'RAGGED', mode: HostFunctionMode.Async }, () => Promise.resolve([[1], [1, 2]]));
+    ws.setFormula('D5', '=REJECTS()');
+    ws.setFormula('D6', '=RAGGED()');
+    wb.recalc();
+    await eventLoopTurn();
+    wb.recalc();
+    assert.deepEqual(ws.getValue('D5'), new ExcelError(ErrorCode.Value));
+    assert.deepEqual(ws.getValue('D6'), new ExcelError(ErrorCode.Value));
+    const failure = (name) => logEntry(logs, (r) => r.event === 'eval.host_function.failed' && r.function === name);
+    assert.equal((await failure('REJECTS'))?.message, 'lookup failed');
+    assert.equal(
+      (await failure('RAGGED'))?.message,
+      'Workbook.addHostFunction callback result must be a rectangular array',
+    );
+  });
+});
+
+test('each throwing cancel listener is logged and does not skip the other deliveries', async () => {
+  await withHostLogs(async (ws, wb, logs) => {
+    const delivered = [];
+    wb.addHostFunction(
+      { name: 'HOSTTEST', mode: HostFunctionMode.Stream, params: [{ name: 'cell' }] },
+      (call, cell) => {
+        call.setCancelListener(() => {
+          delivered.push(cell);
+          throw new Error(`cancel ${cell} failed`);
+        });
+        return undefined;
+      },
+    );
+    ws.setFormula('D5', '=HOSTTEST("D5")');
+    ws.setFormula('D6', '=HOSTTEST("D6")');
+    wb.recalc();
+    wb.removeHostFunction('HOSTTEST');
+    await eventLoopTurn();
+    assert.deepEqual(delivered.sort(), ['D5', 'D6']);
+    const entries = logs.filter((r) => r.event === 'binding.host_function.cancel_listener_failed');
+    assert.deepEqual(entries.map((r) => [r.function, r.message]).sort(), [
+      ['HOSTTEST', 'cancel D5 failed'],
+      ['HOSTTEST', 'cancel D6 failed'],
+    ]);
+  });
+});
+
+test('a settlement after dispose, removal or cancellation is a no-op', async () => {
+  for (const ending of ['dispose', 'remove', 'cancel']) {
+    await withHostLogs(async (ws, wb, logs) => {
+      const resolvers = [];
+      wb.addHostFunction(
+        { name: 'HOSTTEST', mode: HostFunctionMode.Async },
+        () =>
+          new Promise((resolve) => {
+            resolvers.push(resolve);
+          }),
+      );
+      ws.setFormula('D5', '=HOSTTEST()');
+      wb.recalc();
+      assert.equal(wb.hasPendingHostCalls(), true, ending);
+      if (ending === 'dispose') {
+        wb.dispose();
+      } else {
+        if (ending === 'remove') {
+          wb.removeHostFunction('HOSTTEST');
+        } else {
+          ws.setBlank('D5');
+          wb.recalc();
+        }
+        assert.equal(wb.hasPendingHostCalls(), false, ending);
+      }
+      resolvers[0](42);
+      await eventLoopTurn();
+      assert.deepEqual(
+        logs.filter((r) => r.event === 'binding.host_function.settlement_failed'),
+        [],
+        ending,
+      );
+    });
+  }
+});
+
+test('switching the date system re-invokes a pending STREAM call and converts by the new call date system', async () => {
+  await withHostLogs(async (ws, wb) => {
+    const day = new Date(2000, 0, 1);
+    const dayUtc = Date.UTC(day.getFullYear(), day.getMonth(), day.getDate());
+    const serial1900 = (dayUtc - Date.UTC(1899, 11, 30)) / 86400000;
+    const serial1904 = (dayUtc - Date.UTC(1904, 0, 1)) / 86400000;
+    assert.equal(serial1900 - serial1904, 1462);
+
+    wb.setDate1904(false);
+    const calls = [];
+    const cancels = [];
+    wb.addHostFunction({ name: 'HOSTTEST', mode: HostFunctionMode.Stream }, (call) => {
+      const index = calls.length;
+      calls.push(call);
+      cancels.push(0);
+      call.setCancelListener(() => {
+        cancels[index] += 1;
+      });
+      return undefined;
+    });
+    ws.setFormula('D5', '=HOSTTEST()');
+    wb.recalc();
+    assert.equal(calls.length, 1);
+    assert.deepEqual(ws.getValue('D5'), new ExcelError(ErrorCode.Busy));
+
+    // The date system is part of the call key: the next recalc invokes again and cancels the old call.
+    wb.setDate1904(true);
+    wb.recalc();
+    await eventLoopTurn();
+    assert.equal(calls.length, 2);
+    assert.deepEqual(cancels, [1, 0]);
+
+    calls[0].emit(day);
+    calls[1].emit(day);
+    wb.recalc();
+    assert.equal(ws.getValue('D5'), serial1904);
+  });
+});
+
+test('a refused failure message is posted again with the default diagnostic', async () => {
+  await withHostLogs(async (ws, wb, logs) => {
+    wb.addHostFunction({ name: 'HOSTTEST', mode: HostFunctionMode.Async }, () =>
+      Promise.reject(new Error(String.fromCharCode(0xd800))),
+    );
+    ws.setFormula('D5', '=HOSTTEST()');
+    wb.recalc();
+    await eventLoopTurn();
+    assert.equal(wb.hasPendingHostCalls(), false);
+    wb.recalc();
+    assert.deepEqual(ws.getValue('D5'), new ExcelError(ErrorCode.Value));
+    const refusal = logs.find((r) => r.event === 'binding.host_function.settlement_failed');
+    assert.equal(refusal?.function, 'HOSTTEST');
+  });
+});
+
+test('an undefined emitted value reads as 0, as an undefined callback result does', async () => {
+  await withHostLogs(async (ws, wb) => {
+    wb.addHostFunction({ name: 'HOSTTEST', mode: HostFunctionMode.Stream }, (call) => {
+      call.emit(undefined);
+      call.end();
+      return undefined;
+    });
+    ws.setFormula('D5', '=HOSTTEST()');
+    wb.recalc();
+    wb.recalc();
+    assert.equal(ws.getValue('D5'), 0);
+  });
+});
+
+test('a STREAM callback that returns a value gives #VALUE! with a TypeError diagnostic', async () => {
+  await withHostLogs(async (ws, wb, logs) => {
+    wb.addHostFunction({ name: 'HOSTTEST', mode: HostFunctionMode.Stream }, () => 7);
+    ws.setFormula('D5', '=HOSTTEST()');
+    wb.recalc();
+    assert.deepEqual(ws.getValue('D5'), new ExcelError(ErrorCode.Value));
+    assert.equal(wb.hasPendingHostCalls(), false);
+    const failure = await logEntry(logs, (r) => r.event === 'eval.host_function.failed');
+    assert.equal(failure?.message, 'Workbook.addHostFunction callback result must be undefined in STREAM mode');
+  });
+});
+
+test('a thenable returned in STREAM mode gives #VALUE! and its rejection is consumed', async () => {
+  await withHostLogs(async (ws, wb) => {
+    wb.addHostFunction({ name: 'HOSTTEST', mode: HostFunctionMode.Stream }, () =>
+      Promise.reject(new Error('stream failed')),
+    );
+    ws.setFormula('D5', '=HOSTTEST()');
+    wb.recalc();
+    assert.deepEqual(ws.getValue('D5'), new ExcelError(ErrorCode.Value));
+  });
 });

@@ -16,6 +16,20 @@ namespace detail {
 #include "c_api/generated/binding_record_params.inc"
 }  // namespace detail
 
+/// @name Host-function result constraints
+/// Both raws check a callback's return or a posted value in one order: each row is an array of the first row's
+/// length (TypeError), the grid (InvalidArgument), the element limit (SecurityResourceLimit), then each element in
+/// index order (TypeError). A callback's return is reported under `kHostCallbackResultCall kHostCallbackResultPath`.
+/// @{
+inline constexpr char kHostResultNotValue[] = "must be a value";
+inline constexpr char kHostResultNotRectangular[] = "must be a rectangular array";
+inline constexpr char kHostResultExceedsGrid[] = "exceeds the grid";
+inline constexpr char kHostResultExceedsLimit[] = "exceeds the array result limit";
+inline constexpr char kHostResultInvalidElement[] = "must contain valid values";
+inline constexpr char kHostCallbackResultCall[] = "host function callback";
+inline constexpr char kHostCallbackResultPath[] = "result";
+/// @}
+
 /// `<call> <path> <constraint>`; an empty `path` gives `<call> <constraint>`.
 inline std::string argument_message(std::string_view call, std::string_view path, std::string_view constraint) {
   std::string message(call);

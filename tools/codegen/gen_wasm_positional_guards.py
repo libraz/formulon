@@ -28,14 +28,14 @@ from typing import Iterable
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
-# The sheet-scope method list and the handle-method table gen_facade_tables.py writes from the ledger, and the
-# d.ts parameter names it writes for the positional refusals; reading the generated copies keeps the WASM build
+# The sheet-scope method list, handle-method table and parameter names gen_facade_tables.py writes for
+# positional refusals; reading the generated copies keeps the WASM build
 # free of a YAML parser.
 FACADE_SCOPE_INC = REPO_ROOT / "src/node_addon/generated/facade_scope.inc"
 PARAM_NAMES_INC = REPO_ROOT / "src/c_api/generated/binding_param_names.inc"
 DEFAULT_NODE_SOURCE = REPO_ROOT / "src/node_addon/parts/workbook_class.cc"
 DEFAULT_WASM_SOURCE = REPO_ROOT / "src/wasm/parts/bindings_register.cpp"
-EXPECTED_NODE_REGISTRATIONS = 450
+EXPECTED_NODE_REGISTRATIONS = 453
 
 MASK_NAMES = (
     "u32",
@@ -286,7 +286,7 @@ def _handle_methods(wasm_methods: set[str], text: str | None = None) -> dict[str
 
 
 def _param_names(text: str | None = None) -> dict[str, list[str]]:
-    """`{call: [name, ...]}`: the d.ts positional parameter names of each call (`kParamNames`)."""
+    """`{call: [name, ...]}`: the generated positional parameter names of each call (`kParamNames`)."""
     text = PARAM_NAMES_INC.read_text(encoding="utf-8") if text is None else text
     rows = _PARAM_NAMES_ROW.findall(_inc_block("kParamNames", text, PARAM_NAMES_INC))
     return {call: names.split() for call, names in rows}
@@ -294,8 +294,8 @@ def _param_names(text: str | None = None) -> dict[str, list[str]]:
 
 def _call(label: str, supplied: int, names: dict[str, list[str]]) -> list[object]:
     """`[label, [name per raw argument]]` of one registered function, as the Node addon's `PublicArgumentName`
-    resolves it: the arguments the facade supplies have no name. The table already leaves out a call whose raw
-    layout is not its d.ts signature."""
+    resolves it: the arguments the facade supplies have no name. Internal methods without a declared signature
+    get their parameter names from the ledger."""
     return [label, [""] * supplied + names.get(label, [])]
 
 
@@ -358,8 +358,11 @@ def _render(metadata: dict[str, object]) -> str:
   // running, kept by the native trampoline. The callback runs inside the
   // recalc, so every method of such a workbook is refused, as on Node.
   const progressCallbackKey = Symbol.for('formulon.progressCallbackWorkbooks');
-  // An active host callback forbids workbook calls across module instances on this JS thread.
+  // The host callback state is shared across module instances on this JS thread.
   const hostCallbackKey = Symbol.for('formulon.hostFunctionCallbackActive');
+  const hostCallbackMembers = new Set([
+    'Workbook.hasPendingHostCalls', 'Workbook.postHostResult', 'Workbook.postHostFailure',
+  ]);
   const hostCallbackMessage = 'cannot call a Workbook method from a host function callback ' +
                               '(kGraphRecalcReentrant, 4005)';
   const UINT32_MAX = 0xffffffff;
@@ -486,7 +489,9 @@ def _render(metadata: dict[str, object]) -> str:
 
   function makeCallableWrapper(call, original, spec, trackWorkbookCall) {{
     const wrapped = function (...args) {{
-      if (globalThis[hostCallbackKey] && (trackWorkbookCall || call[0].startsWith('Workbook.'))) {{
+      const hostCallback = globalThis[hostCallbackKey];
+      if (hostCallback && (trackWorkbookCall || call[0].startsWith('Workbook.')) &&
+          (hostCallback !== true || !hostCallbackMembers.has(call[0]))) {{
         throw pendingError({{ kind: 3, code: 4005, context: '', message: hostCallbackMessage }});
       }}
       validateArguments(call, args, spec);

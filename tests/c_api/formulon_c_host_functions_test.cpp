@@ -882,14 +882,10 @@ void RunRegistrationRow(const Json& row, bool* completed) {
   const Json* before = spec_json.Find("before");
   if (before != nullptr && before->Find("register") != nullptr) {
     const Json& registration = before->At("register");
-    if (registration.kind == Json::Kind::kString) {
-      ASSERT_EQ(AddFunction(wb.handle, registration.text), FM_STATUS_OK);
-    } else {
-      ASSERT_EQ(registration.kind, Json::Kind::kObject);
-      std::string ignored_name;
-      int32_t ignored_mode = -1;
-      ASSERT_EQ(RegisterFromSpec(wb.handle, registration, true, &ignored_name, &ignored_mode, &backing), FM_STATUS_OK);
-    }
+    ASSERT_EQ(registration.kind, Json::Kind::kObject);
+    std::string ignored_name;
+    int32_t ignored_mode = -1;
+    ASSERT_EQ(RegisterFromSpec(wb.handle, registration, true, &ignored_name, &ignored_mode, &backing), FM_STATUS_OK);
   }
   if (before != nullptr && before->Find("defined_name") != nullptr) {
     ASSERT_EQ(SetDefinedName(wb.handle, before->At("defined_name").text.c_str(), "1"), FM_STATUS_OK);
@@ -1415,8 +1411,9 @@ TEST(HostFunction, AccessorsReportEveryIndexAndKindMismatch) {
   ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 4, 3, "=HOSTTEST(1,A1)"), FM_STATUS_OK);
   ASSERT_EQ(fm_workbook_recalc(wb.handle), FM_STATUS_OK) << fm_get_last_error_message();
   ASSERT_EQ(state.observed.size(), 25U);
-  for (const auto& [actual, expected] : state.observed)
+  for (const auto& [actual, expected] : state.observed) {
     EXPECT_EQ(actual, expected);
+  }
 }
 
 TEST(HostFunction, RegistryReadsBackEveryMetadataField) {
@@ -1715,8 +1712,9 @@ TEST(HostFunction, CallAccessorsRefuseInactiveHandlesAndBadOutRecords) {
   ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 4, 3, "=HOSTTEST(A1)"), FM_STATUS_OK);
   ASSERT_EQ(fm_workbook_recalc(wb.handle), FM_STATUS_OK) << fm_get_last_error_message();
   ASSERT_EQ(state.observed.size(), 7U);
-  for (const auto& [actual, expected] : state.observed)
+  for (const auto& [actual, expected] : state.observed) {
     EXPECT_EQ(actual, expected);
+  }
 
   // The handle saved from the finished callback is no longer active.
   ASSERT_NE(state.saved, nullptr);
@@ -1755,8 +1753,9 @@ extern "C" fm_status_t RecordAreaShapes(fm_host_call_t* call, void* user_data) {
 TEST(HostFunction, AreaReportsItsValueDimensions) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
-  for (std::uint32_t row = 0; row < 3U; ++row)
+  for (std::uint32_t row = 0; row < 3U; ++row) {
     ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, row, 0, 1.0 + row), FM_STATUS_OK);
+  }
   std::vector<AreaShape> shapes;
   const fm_host_param_t param{"reference", nullptr, FM_HOST_PARAM_KIND_REFERENCE, 0};
   ASSERT_EQ(AddFunction(wb.handle, "AREASHAPE", &RecordAreaShapes, &shapes, &param, 1), FM_STATUS_OK);

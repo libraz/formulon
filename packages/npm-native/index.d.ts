@@ -2546,6 +2546,15 @@ export const HostParamKind: Readonly<{
 /** Union of the {@link HostParamKind} ordinals. */
 export type HostParamKind = 0 | 1 | 2;
 
+/** How a registered function handles each formula evaluation. */
+export const HostFunctionMode: Readonly<{
+  Sync: 0;
+  Async: 1;
+  Stream: 2;
+}>;
+/** Union of the {@link HostFunctionMode} ordinals. */
+export type HostFunctionMode = 0 | 1 | 2;
+
 /** Cell rectangle: 0-based, inclusive corners `(firstRow, firstCol)` through `(lastRow, lastCol)`.
  *  Every rectangle the API returns uses this type. Where a record or an argument takes one, an A1 range
  *  (`'A1:B2'`) is accepted too, and a list of them also takes one A1 range; a space-separated multi-area
@@ -7110,8 +7119,29 @@ export interface HostCaller {
 
 /** The context passed to a host callback. */
 export interface HostCall {
-  /** The formula cell, or `null` for ad-hoc, conditional-format, validation and data-table substitution evaluation. */
+  /** The formula cell, or `null` for ASYNC and STREAM calls and for ad-hoc, conditional-format, validation and
+   *  data-table substitution evaluation. */
   readonly caller: HostCaller | null;
+  /** Posts a partial value for a STREAM call. Only the latest partial accepted before a recalculation is
+   *  published. An invalid value throws without posting, even after the stream ends; a valid value has no effect
+   *  after the stream ends or is cancelled. The value converts as a callback result does, so `undefined` and
+   *  `null` read as `0` as a blank does. An unconvertible value and a ragged grid throw `TypeError`; a grid past
+   *  the Excel grid fails with `StatusCode.InvalidArgument` and one past the engine element limit with
+   *  `StatusCode.SecurityResourceLimit`. A lone surrogate fails with `StatusCode.BindingUtf8EncodingError` only
+   *  while the stream is open, and the stream stays open. A non-STREAM call throws `FormulonError` with
+   *  `code === StatusCode.PreconditionFailed`. */
+  emit(value: HostFunctionResult): void;
+  /** Ends a STREAM call and keeps its last emitted value. A stream that ended without a value reads as
+   *  `#BUSY!`. Calls after the stream ends or is cancelled have no effect. A non-STREAM call throws
+   *  `FormulonError` with `code === StatusCode.PreconditionFailed`. */
+  end(): void;
+  /** Installs or replaces the cancellation listener for this call. Pass `null` to clear it. The listener may be
+   *  set after the callback returns and is read when cancellation is delivered. It runs at most once. On a SYNC
+   *  call this throws `FormulonError` with `code === StatusCode.PreconditionFailed` before checking the listener.
+   *  ASYNC and STREAM calls throw `TypeError` for a value other than a function or `null`. A throwing listener
+   *  is logged as `binding.host_function.cancel_listener_failed`. Removal, clearing or explicit disposal can
+   *  deliver a queued cancellation. Garbage collection drops cancellation delivery. */
+  setCancelListener(listener: (() => void) | null): void;
 }
 
 /** One area of a reference passed to a host function. */
@@ -7130,11 +7160,27 @@ export interface HostReference {
   readonly areas: readonly HostArea[];
 }
 
+type HostFunctionResult = CellValueInput | undefined | void | readonly (readonly (CellValueInput | undefined)[])[];
+
 /** Computes a scalar or rectangular array result. The callback receives one argument per declared parameter,
  *  in order, with `undefined` for omitted arguments, followed by any additional arguments supplied for
  *  repeating groups. Blank arguments are `null`. A blank result, whole or as an array element, reads as `0`
- *  as a built-in formula's blank does. A thrown exception gives `#VALUE!` and a diagnostic.
- *  Workbook methods called from the callback throw `FormulonError` with `code === StatusCode.GraphRecalcReentrant`. */
+ *  as a built-in formula's blank does.
+ *
+ *  The callback runs synchronously during calculation on the thread that called it. In SYNC mode, return a
+ *  value. A thrown exception gives `#VALUE!` and a diagnostic. In ASYNC mode, a `PromiseLike` return creates a
+ *  pending call: fulfillment posts its value (an unconvertible value gives `#VALUE!` and a diagnostic logged on
+ *  the next calculation), and rejection gives `#VALUE!` with its diagnostic logged on the next calculation. A
+ *  failure to post the settled result is logged as `binding.host_function.settlement_failed`. A promise that
+ *  never settles leaves the call pending until it is cancelled: the cell keeps `#BUSY!` and
+ *  `hasPendingHostCalls()` stays `true`, so the host bounds any wait on it or removes the function. A
+ *  non-promise return is an immediate result.
+ *  In STREAM mode, use `call.emit` and `call.end`, then return `undefined`. Returning another value gives
+ *  `#VALUE!` and a diagnostic. A returned thenable in SYNC or STREAM mode is rejected with `TypeError`, and its
+ *  rejection is consumed.
+ *
+ *  Workbook methods called from the callback throw `FormulonError` with
+ *  `code === StatusCode.GraphRecalcReentrant`, except `hasPendingHostCalls()`. */
 export type HostFunctionCallback = (
   call: HostCall,
   ...args: (
@@ -7148,7 +7194,7 @@ export type HostFunctionCallback = (
     | HostReference
     | undefined
   )[]
-) => CellValueInput | undefined | void | readonly (readonly (CellValueInput | undefined)[])[];
+) => HostFunctionResult | PromiseLike<HostFunctionResult>;
 
 /** Parameter metadata as read from a registered host function. */
 export interface HostParam {
@@ -7190,6 +7236,11 @@ export interface HostFunctionInput {
   repeatingCount?: number;
   /** Whether formulas that use the function recalculate on every pass. Omission or `null` uses `false`. */
   recalcAlways?: boolean | null;
+  /** Callback mode. Omission means `HostFunctionMode.Sync`. `Async` accepts a `PromiseLike` result and `Stream`
+   *  uses the callback's {@link HostCall.emit} and {@link HostCall.end} methods. A string throws `TypeError`, an
+   *  ordinal outside this enum fails with `StatusCode.InvalidArgument`, and `recalcAlways: true` with `Async` or
+   *  `Stream` also fails with `StatusCode.InvalidArgument`. */
+  mode?: HostFunctionMode;
 }
 
 /** Metadata returned for a registered host function. */
@@ -7208,6 +7259,8 @@ export interface HostFunction {
   readonly maxArity: number;
   /** Whether formulas that use the function recalculate on every pass. */
   readonly recalcAlways: boolean;
+  /** The mode used by this registration. */
+  readonly mode: HostFunctionMode;
 }
 
 /** A sheet passed by its `Sheet` handle, its 0-based index, or its name (resolved by name identity, see
@@ -7376,7 +7429,11 @@ export interface Workbook {
    *  `.xlsb` save of a workbook holding a feature this writer cannot write to xlsb, or a save to the other format of
    *  rich-value metadata kept as stored that does not convert while a cell names it, fails with
    *  `StatusCode.IoFeatureNotWritable` and writes nothing; the error context's `kind=` names the feature and, for a
-   *  sheet-scoped one, `sheet_index=` the sheet.
+   *  sheet-scoped one, `sheet_index=` the sheet. Saving does not wait for pending ASYNC calls or later STREAM
+   *  values. To include first deliveries, use {@link Workbook.hasPendingHostCalls} and
+   *  {@link Workbook.setHostResultListener}. Recalculate, then wait and recalculate again while the query returns
+   *  `true`. The loop covers calls started by a later pass. A recalculating save includes the latest stream
+   *  value accepted before its recalculation starts. A save without recalculation writes the cached values.
    *
    *  @example
    *  ```ts
@@ -7675,13 +7732,43 @@ export interface Workbook {
   removePerson(id: string): void;
   /** Reads the person with `id`; `null` when the list has none. */
   getPerson(id: string): Person | null;
-  /** Registers a synchronous function for this workbook and returns its name as registered. Pass the callback as
-   *  the second argument. A missing or non-callable callback throws `TypeError`. A {@link HostFunction} from
-   *  a read passes unchanged as the first argument. An invalid name or parameter declaration fails with
+  /** Registers a function for this workbook and returns its name as registered. Pass the callback as the second
+   *  argument. A missing or non-callable callback throws `TypeError`. A {@link HostFunction} from a read passes
+   *  unchanged as the first argument. An invalid name or parameter declaration fails with
    *  `StatusCode.InvalidArgument`. A registered host function or a name the evaluator already gives a meaning
    *  fails with `StatusCode.AlreadyExists`, compared as defined names collide: case, width and kana type fold,
    *  NFC equals NFD, accents count. A visible defined name with the same spelling still takes precedence in
-   *  formulas. */
+   *  formulas. Callback execution starts synchronously on the calculation thread. `mode` defaults to
+   *  `HostFunctionMode.Sync`. `Async` accepts a `PromiseLike` result. `Stream` delivers values through
+   *  {@link HostCall.emit} and {@link HostCall.end}. `recalcAlways: true` is valid only for SYNC functions;
+   *  with `Async` or `Stream` it fails with `StatusCode.InvalidArgument`. A `mode` or parameter `kind` that is
+   *  not a number throws `TypeError`, a fraction throws `RangeError`, and a number outside its enum fails with
+   *  `StatusCode.InvalidArgument`.
+   *
+   *  A settled promise is accepted as the call's result, and a stream's values are accepted as they are
+   *  emitted; the next calculation publishes them. A promise that never settles leaves its call pending until
+   *  it is cancelled, by removing the function, clearing the host functions or disposing the workbook, so a
+   *  wait on {@link Workbook.hasPendingHostCalls} must be bounded by the host.
+   *
+   *  @example
+   *  ```ts
+   *  wb.addHostFunction(
+   *    { name: 'LOOKUP_ASYNC', mode: HostFunctionMode.Async, params: [{ name: 'key' }] },
+   *    (_call, key) => Promise.resolve(String(key)),
+   *  );
+   *  ```
+   *
+   *  @example
+   *  ```ts
+   *  wb.addHostFunction(
+   *    { name: 'LIVE_VALUE', mode: HostFunctionMode.Stream },
+   *    (call) => {
+   *      const timer = setInterval(() => call.emit(10), 1000);
+   *      call.setCancelListener(() => clearInterval(timer));
+   *      return undefined;
+   *    },
+   *  );
+   *  ``` */
   addHostFunction(input: HostFunctionInput | HostFunction, callback: HostFunctionCallback): string;
   /** Removes the host function `name` resolves to, as a typed defined name resolves. An unknown name fails with
    *  `StatusCode.NotFound`. */
@@ -7693,6 +7780,48 @@ export interface Workbook {
   getHostFunction(name: string): HostFunction | null;
   /** Lists the host functions registered in this workbook, in registration order. */
   listHostFunctions(): readonly HostFunction[];
+  /** Whether a created ASYNC or STREAM call has yet to receive its first value, end, failure or cancellation.
+   *  A stream stops contributing to this query after its first value. Host callbacks can call this method.
+   *
+   *  To wait for first deliveries before saving, install a listener and repeat `recalc()` while this returns
+   *  `true`, waiting for the listener between passes. The loop covers calls started by later passes.
+   *  A recalculating save includes the latest stream value accepted before that recalculation starts.
+   *  A save without recalculation writes the cached values. A promise that never settles leaves the call
+   *  pending: the cell keeps `#BUSY!` and `hasPendingHostCalls()` stays `true`, so the loop below does not
+   *  finish. Bound the wait or remove the function.
+   *
+   *  @example
+   *  ```ts
+   *  async function saveAfterFirstResults(wb: Workbook): Promise<Uint8Array<ArrayBuffer>> {
+   *    let wake: (() => void) | undefined;
+   *    wb.setHostResultListener(() => wake?.());
+   *    try {
+   *      while (true) {
+   *        const notified = new Promise<void>(resolve => { wake = resolve; });
+   *        wb.recalc();
+   *        if (!wb.hasPendingHostCalls()) break;
+   *        await notified;
+   *      }
+   *      return wb.save();
+   *    } finally {
+   *      wb.setHostResultListener(null);
+   *    }
+   *  }
+   *  ``` */
+  hasPendingHostCalls(): boolean;
+  /** Installs or clears the JavaScript result notification listener. `null` clears it. Any other non-function
+   *  value throws `TypeError`. After one or more facade-posted results are accepted in a microtask turn, the
+   *  listener is called once in a fresh microtask with no arguments. Only posts made by this JavaScript binding
+   *  trigger it. It is read when that microtask runs, so a replacement or clear made first takes effect.
+   *  Listener errors go to the log sink as `binding.host_result_listener.failed`, with no `function` field.
+   *  The listener may call any workbook method, including `recalc()` and `dispose()`. Disposal takes effect at
+   *  once, clears the listener and drops queued notifications.
+   *
+   *  @example
+   *  ```ts
+   *  wb.setHostResultListener(() => console.log('Host result delivered'));
+   *  ``` */
+  setHostResultListener(listener: (() => void) | null): void;
   /** The picture the id names, or `null` when this workbook has none with that id. `pictureId` is a
    *  {@link PictureValue.pictureId} or {@link ExcelPicture.pictureId} a read of this workbook returned; an id whose
    *  last cell was cleared still names its picture. */
@@ -9896,6 +10025,8 @@ export interface Formulon {
   CellShift: typeof CellShift;
   /** The `HostParamKind` enum. */
   HostParamKind: typeof HostParamKind;
+  /** The `HostFunctionMode` enum. */
+  HostFunctionMode: typeof HostFunctionMode;
   /** The `SpillCause` enum. */
   SpillCause: typeof SpillCause;
   /** The `PivotCellKind` enum. */

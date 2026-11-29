@@ -85,6 +85,7 @@ export {
   GeometryMode,
   GradientType,
   HorizontalAlign,
+  HostFunctionMode,
   HostParamKind,
   IconSetName,
   ImageFormat,

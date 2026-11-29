@@ -59,6 +59,12 @@ fm_host_call_get_caller
 fm_host_call_set_result_value
 fm_host_call_set_result_array
 fm_host_call_set_error_message
+fm_host_call_create_token
+fm_workbook_post_host_result_value
+fm_workbook_post_host_result_array
+fm_workbook_post_host_failure
+fm_workbook_set_host_result_listener
+fm_workbook_has_pending_host_calls
 formulon_host_trampoline
 
 # -- Row / column structural edits -----------------------------------------------

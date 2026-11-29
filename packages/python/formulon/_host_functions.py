@@ -1,4 +1,4 @@
-"""Synchronous host-function records, registration and callback marshalling."""
+"""Host-function records, registration and callback marshalling."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import numbers
 import weakref
 from dataclasses import dataclass, field
 from enum import Enum, IntEnum
-from typing import Callable, Dict, List, Literal, Optional, Sequence, Union
+from typing import Callable, Dict, List, Literal, Optional, Protocol, Sequence, Union
 
 from . import _structs as S
 from ._c import LIB, FormulonError, ValueKind, _sint, _uint, fm_value_t_size
@@ -35,6 +35,7 @@ from ._workbook import (
 
 __all__ = [
     "HostParamKind",
+    "HostFunctionMode",
     "HostParam",
     "HostParamInput",
     "HostFunction",
@@ -55,6 +56,14 @@ class HostParamKind(IntEnum):
     VALUE = 0
     ARRAY = 1
     REFERENCE = 2
+
+
+class HostFunctionMode(IntEnum):
+    """How a host function supplies its result."""
+
+    SYNC = 0
+    ASYNC = 1
+    STREAM = 2
 
 
 @dataclass(frozen=True)
@@ -103,6 +112,8 @@ class HostFunction:
     max_arity: int
     #: Whether the function runs on every recalculation pass.
     recalc_always: bool
+    #: How the function supplies results.
+    mode: HostFunctionMode
 
 
 @dataclass
@@ -123,6 +134,8 @@ class HostFunctionInput:
     repeating_count: int = 0
     #: Whether formulas using the function recalculate on every pass; omitted means false.
     recalc_always: Optional[bool] = None
+    #: How the function supplies results; omitted means ``SYNC``. Only ``SYNC`` permits ``recalc_always=True``.
+    mode: HostFunctionMode = HostFunctionMode.SYNC
 
 
 @dataclass(frozen=True)
@@ -155,12 +168,244 @@ class HostReference:
     areas: List[HostArea]
 
 
-@dataclass(frozen=True)
 class HostCall:
     """The context supplied as the first argument to a host callback."""
 
-    #: The stored formula caller, or ``None`` for non-cell evaluation contexts.
-    caller: Optional[HostCaller]
+    def __init__(self, caller: Optional[HostCaller]) -> None:
+        self._caller = caller
+        self._record: Optional[weakref.ReferenceType[_HostRegistration]] = None
+        self._mode = HostFunctionMode.SYNC
+        self._date1904 = False
+        self._token = 0
+        self._accepts_posts = False
+        self._future: object = None
+        self._cancel_listener: Optional[Callable[[], None]] = None
+        self._cancelled = False
+        self._cancel_queued = False
+        self._cancel_closed = False
+
+    @property
+    def caller(self) -> Optional[HostCaller]:
+        """The stored formula caller of a SYNC call; ``None`` for non-cell evaluation contexts and always for ASYNC
+        and STREAM calls."""
+        return self._caller
+
+    def emit(self, value: _HostResult) -> None:
+        """Post a partial STREAM value for the next recalculation.
+
+        Only the latest partial accepted before a recalculation is published. An invalid
+        value raises without posting, even after the stream ends. A valid value has no
+        effect after the stream ends or is cancelled.
+
+        Raises:
+          TypeError: when ``value`` is not convertible or a grid is not rectangular.
+          InvalidArgumentError: when a grid exceeds the Excel row or column limit.
+          SecurityError: with ``StatusCode.SECURITY_RESOURCE_LIMIT`` when a grid exceeds the
+            engine element limit.
+          BindingError: with ``StatusCode.BINDING_UTF8ENCODING_ERROR`` when text holds a lone
+            surrogate; the engine refuses it, so this is raised only while the stream is open,
+            and the stream stays open.
+          FormulonError: with ``StatusCode.PRECONDITION_FAILED`` outside a STREAM call.
+        """
+        self._require_stream()
+        with LIB._host_call_scope():
+            # The value is validated before the staleness check; the post itself checks it.
+            _check(self._post_result(value, final=False, label="HostCall.emit value"))
+
+    def end(self) -> None:
+        """End a STREAM, retaining its last value (or ``#BUSY!`` before any value).
+
+        Calls after the stream ends or is cancelled have no effect.
+
+        Raises:
+          FormulonError: with ``StatusCode.PRECONDITION_FAILED`` outside a STREAM call.
+        """
+        self._require_stream()
+        with LIB._host_call_scope():
+            record = self._pending()
+            if record is not None:
+                status = LIB.fm_workbook_post_host_result_value(record.handle, self._token, 0, 1)
+                _check(self._finish_post(record, status, final=True))
+
+    def set_cancel_listener(self, listener: Optional[Callable[[], None]]) -> None:
+        """Replace the ASYNC or STREAM cancellation listener, or clear it with ``None``.
+
+        The listener runs at most once, outside the workbook lock, on the thread delivering
+        cancellation. With no listener, a future's callable ``cancel()`` is used. Workbook
+        garbage collection delivers neither.
+
+        Raises:
+          FormulonError: with ``StatusCode.PRECONDITION_FAILED`` on a SYNC call, checked
+            before ``listener``.
+          TypeError: when ``listener`` is neither callable nor ``None``.
+        """
+        if self._mode == HostFunctionMode.SYNC:
+            raise self._wrong_mode("requires an ASYNC or STREAM host call")
+        if listener is not None and not callable(listener):
+            raise TypeError(_argument_message("listener", f"must be callable or None, got {type(listener).__name__}"))
+        with LIB._host_call_scope():
+            if not self._cancel_closed:
+                self._cancel_listener = listener
+                if self._cancelled:
+                    self._queue_cancel()
+
+    def _require_stream(self) -> None:
+        if self._mode != HostFunctionMode.STREAM:
+            raise self._wrong_mode("requires a STREAM host call")
+
+    def _wrong_mode(self, constraint: str) -> FormulonError:
+        # The constraint is about the call, not a parameter, so the message names no path.
+        return FormulonError(StatusCode.PRECONDITION_FAILED, _argument_message("", constraint))
+
+    def _start(self, call: int, record: _HostRegistration) -> None:
+        with _ArgScope() as scope:
+            out = scope.alloc(8)
+            _check(LIB.fm_host_call_create_token(call, out))
+            self._token = int.from_bytes(LIB.read_bytes(out, 8), "little")
+        record.calls[self._token] = self
+        self._accepts_posts = True
+
+    def _pending(self) -> Optional[_HostRegistration]:
+        record = self._record() if self._accepts_posts and self._record is not None else None
+        if record is not None and record.handle and record.calls.get(self._token) is self:
+            return record
+        return None
+
+    def _finish_post(self, record: _HostRegistration, status: int, *, final: bool) -> int:
+        if status == StatusCode.NOT_FOUND:
+            # Native cancellation may be queued for delivery at the end of this recalc.
+            self._accepts_posts = False
+            return int(StatusCode.OK)
+        if status == StatusCode.OK and final:
+            record.calls.pop(self._token, None)
+            self._accepts_posts = False
+            self._close_cancel()
+        return status
+
+    def _post_result(self, value: object, *, final: bool, label: str) -> int:
+        def post_scalar(ptr: int) -> int:
+            record = self._pending()
+            if record is None:
+                return int(StatusCode.OK)
+            status = LIB.fm_workbook_post_host_result_value(record.handle, self._token, ptr, 1 if final else 0)
+            return self._finish_post(record, status, final=final)
+
+        def post_array(rows: int, columns: int, ptr: int) -> int:
+            record = self._pending()
+            if record is None:
+                return int(StatusCode.OK)
+            status = LIB.fm_workbook_post_host_result_array(
+                record.handle, self._token, _uint(rows, "rows"), _uint(columns, "columns"), ptr, 1 if final else 0
+            )
+            return self._finish_post(record, status, final=final)
+
+        return _write_callback_result(value, date1904=self._date1904, label=label, scalar=post_scalar, array=post_array)
+
+    def _post_failure(self, exc: BaseException) -> None:
+        if isinstance(exc, (KeyboardInterrupt, SystemExit)):
+            if LIB._has_host_callback():
+                LIB._remember_host_interrupt(exc)
+            else:
+                LIB._remember_host_scope_interrupt(exc)
+        # User code (str of the exception) runs before the lock is taken.
+        text = _exception_message(exc, fallback="") or None
+        # A failed post is logged, as a throwing cancel listener is, rather than raised into the
+        # future's callback machinery; the log runs after unlocking, before a deferred interrupt.
+        failures: List[Exception] = []
+        try:
+            with LIB._host_call_scope(), _ArgScope() as scope:
+                try:
+                    message = scope.opt_cstr(text)
+                    record = self._pending()
+                    if record is not None:
+                        status = LIB.fm_workbook_post_host_failure(record.handle, self._token, message)
+                        try:
+                            _check(self._finish_post(record, status, final=True))
+                        except Exception as error:
+                            if not message:
+                                raise
+                            failures.append(error)
+                            # The engine's default diagnostic still ends a call whose message was refused.
+                            status = LIB.fm_workbook_post_host_failure(record.handle, self._token, 0)
+                            _check(self._finish_post(record, status, final=True))
+                except Exception as error:
+                    failures.append(error)
+        finally:
+            for failure in failures:
+                _log_callback_error("host function settlement failed", failure)
+
+    def _settle(self, future: _HostFuture) -> None:
+        with LIB._host_call_scope():
+            if not self._pending():
+                return
+        # result() runs user code, so it is never called under the lock.
+        try:
+            result = future.result()
+        except BaseException as exc:
+            self._post_failure(exc)
+            return
+        failure: Optional[BaseException] = None
+        with LIB._host_call_scope():
+            if self._pending():
+                try:
+                    _check(self._post_result(result, final=True, label=_CALLBACK_RESULT_LABEL))
+                except BaseException as exc:
+                    failure = exc
+        if failure is not None:
+            self._post_failure(failure)
+
+    def _close_cancel(self) -> None:
+        self._cancel_closed = True
+        self._cancel_listener = None
+        self._future = None
+
+    def _cancel(self, *, gc_only: bool) -> None:
+        self._cancelled = True
+        if gc_only:
+            self._close_cancel()
+        else:
+            self._queue_cancel()
+
+    def _queue_cancel(self) -> None:
+        if not self._cancel_queued and not self._cancel_closed:
+            self._cancel_queued = True
+            LIB._queue_host_cancel(self._deliver_cancel)
+
+    def _deliver_cancel(self) -> None:
+        # Failures are logged; KeyboardInterrupt and SystemExit propagate to _host_call_scope,
+        # which keeps the first one, as _remember_host_scope_interrupt does.
+        default = None
+        try:
+            with LIB._host_call_scope():
+                future = self._future
+                if self._cancel_listener is not None or future is None:
+                    listener = self._take_cancel_listener()
+                    future = None
+            if future is not None:
+                try:
+                    default = getattr(future, "cancel", None)
+                except Exception as exc:
+                    _log_callback_error("host function cancellation failed", exc)
+                with LIB._host_call_scope():
+                    listener = self._take_cancel_listener(default)
+            if listener is not None:
+                listener()
+        except Exception as exc:
+            _log_callback_error("host function cancellation failed", exc)
+        finally:
+            # An interrupt before the listener was taken must not leave the delivery marked as queued.
+            self._cancel_queued = False
+
+    def _take_cancel_listener(self, default: object = None) -> Optional[Callable[[], None]]:
+        self._cancel_queued = False
+        listener = self._cancel_listener
+        if listener is None and callable(default):
+            listener = default
+        if listener is not None:
+            self._close_cancel()
+        else:
+            self._future = None
+        return listener
 
 
 class _OmittedType(Enum):
@@ -177,11 +422,20 @@ OMITTED: Literal[_OmittedType.OMITTED] = _OmittedType.OMITTED
 #: Annotation type of :data:`OMITTED`.
 Omitted = Literal[_OmittedType.OMITTED]
 
+_HostResult = Union[CellValueInput, List[List[CellValueInput]]]
+
+
+class _HostFuture(Protocol):
+    def add_done_callback(self, callback: Callable[[_HostFuture], None], /) -> object: ...
+
+    def result(self) -> _HostResult: ...
+
+
 #: A host callback: receives a :class:`HostCall`, then one argument per declared parameter (:data:`OMITTED` when
 #: omitted, ``None`` when blank) and any repeating arguments, and returns a scalar or a list of equal-length row
-#: lists. A ``None`` result, whole or as an element, reads as ``0``; a raised exception gives ``#VALUE!`` and a
-#: ``formulon`` log entry; workbook methods called from it raise ``StatusCode.GRAPH_RECALC_REENTRANT``.
-HostFunctionCallback = Callable[..., Union[CellValueInput, List[List[CellValueInput]]]]
+#: lists. ASYNC may return a future; STREAM returns ``None`` and posts via :class:`HostCall`.
+#: A blank result reads as ``0``. A raised exception gives ``#VALUE!`` and a ``formulon`` log entry.
+HostFunctionCallback = Callable[..., Union[_HostResult, _HostFuture]]
 
 
 _ARG_VALUE = 0
@@ -195,9 +449,12 @@ _MAX_RESULT_ELEMENTS = 1 << 24
 # @limit: excel
 _MAX_PARAMS = 255
 _U32_MAX = (1 << 32) - 1
-# Import kinds; mirror kHostImportCall / kHostImportRelease in src/c_api/parts/host_import_trampoline.cpp.
+# Import kinds shared with the WASM trampoline.
 _HOST_IMPORT_CALL = 0
 _HOST_IMPORT_RELEASE = 1
+_HOST_IMPORT_CANCEL = 2
+# Opens a refused callback or settled-future result, as the JS bridge labels it.
+_CALLBACK_RESULT_LABEL = "Workbook.add_host_function callback result"
 
 # Workbook methods and import dispatch already hold LIB.call_lock. The
 # dispatch table must not keep a callback that captures its Workbook alive.
@@ -227,18 +484,18 @@ def _strict_bool_or_none(value: object, field_name: str) -> Optional[bool]:
     return _require_bool(value, field_name)
 
 
-def _enum_input(value: object, field_name: str) -> int:
+def _enum_input(value: object, field_name: str, enum: type[IntEnum]) -> IntEnum:
     if isinstance(value, bool) or not isinstance(value, int):
-        raise TypeError(_argument_message(field_name, f"must be a HostParamKind, got {type(value).__name__}"))
+        raise TypeError(_argument_message(field_name, f"must be a {enum.__name__}, got {type(value).__name__}"))
     try:
-        return int(HostParamKind(value))
+        return enum(value)
     except ValueError:
-        raise _invalid_argument(field_name, "is not a HostParamKind", value) from None
+        raise _invalid_argument(field_name, f"is not a {enum.__name__}", value) from None
 
 
 def _validate_registration(
     input: object,
-) -> tuple[str, Optional[str], list[tuple[str, Optional[str], int, bool]], int, Optional[bool]]:
+) -> tuple[str, Optional[str], list[tuple[str, Optional[str], int, bool]], int, Optional[bool], HostFunctionMode]:
     if not isinstance(input, (HostFunctionInput, HostFunction)):
         raise TypeError(
             _argument_message("input", f"must be a HostFunctionInput or HostFunction, got {type(input).__name__}")
@@ -260,7 +517,7 @@ def _validate_registration(
             )
         param_name = _host_text(param.name, f"{path}.name")
         param_description = _optional_text(param.description, f"{path}.description")
-        kind = _enum_input(param.kind, f"{path}.kind")
+        kind = _enum_input(param.kind, f"{path}.kind", HostParamKind)
         optional = _strict_bool_or_none(param.optional, f"{path}.optional")
         params.append((param_name, param_description, kind, bool(optional)))
 
@@ -268,7 +525,8 @@ def _validate_registration(
     if repeating_count > _U32_MAX:
         raise _invalid_argument("input.repeating_count", "exceeds the number of parameters", repeating_count)
     recalc_always = _strict_bool_or_none(input.recalc_always, "input.recalc_always")
-    return name, description, params, repeating_count, recalc_always
+    mode = HostFunctionMode(_enum_input(input.mode, "input.mode", HostFunctionMode))
+    return name, description, params, repeating_count, recalc_always, mode
 
 
 def _host_function_from(d: dict[str, int]) -> HostFunction:
@@ -294,6 +552,7 @@ def _host_function_from(d: dict[str, int]) -> HostFunction:
         min_arity=d["min_arity"],
         max_arity=d["max_arity"],
         recalc_always=bool(d["recalc_always"]),
+        mode=HostFunctionMode(d["mode"]),
     )
 
 
@@ -429,35 +688,36 @@ def _callback_scalar_value(value: object, *, date1904: bool) -> Value:
     return converted
 
 
-def _set_callback_result(call: int, result: object, *, date1904: bool) -> None:
+def _write_callback_result(
+    result: object,
+    *,
+    date1904: bool,
+    label: str,
+    scalar: Callable[[int], int],
+    array: Callable[[int, int, int], int],
+) -> int:
+    """Convert and validate ``result`` completely, then hand it to ``scalar`` or ``array``.
+
+    ``label`` opens every refusal: a ragged grid raises ``TypeError``, one past the Excel grid
+    ``InvalidArgumentError``, and one past the engine element limit ``SecurityError``.
+    """
     if not isinstance(result, list):
         with _ArgScope() as scope:
             value = _callback_scalar_value(result, date1904=date1904)
             out = scope.alloc(fm_value_t_size)
             _write_value_input(value, out, scope)
-            _check(LIB.fm_host_call_set_result_value(call, out))
-            return
+            return scalar(out)
 
     rows = len(result)
-    if rows > _MAX_ROWS:
-        raise ValueError("callback result exceeds the Excel row limit")
-    if rows == 0:
-        columns = 0
-    else:
-        first = result[0]
-        if not isinstance(first, list):
-            raise TypeError("array callback results must be lists of rows")
-        columns = len(first)
-        for row_index, row in enumerate(result):
-            if not isinstance(row, list):
-                raise TypeError(f"array callback result row {row_index} must be a list")
-            if len(row) != columns:
-                raise ValueError("array callback result must be rectangular")
-    if columns > _MAX_COLUMNS:
-        raise ValueError("callback result exceeds the Excel column limit")
+    columns = 0 if rows == 0 else len(result[0]) if isinstance(result[0], list) else -1
+    for row in result:
+        if not isinstance(row, list) or len(row) != columns:
+            raise TypeError(f"{label} must be a rectangular array")
+    if rows > _MAX_ROWS or columns > _MAX_COLUMNS:
+        raise FormulonError(StatusCode.INVALID_ARGUMENT, f"{label} exceeds the grid", "")
     count = rows * columns
     if count > _MAX_RESULT_ELEMENTS:
-        raise ValueError("callback result exceeds the engine element limit")
+        raise FormulonError(StatusCode.SECURITY_RESOURCE_LIMIT, f"{label} exceeds the array result limit", "")
 
     with _ArgScope() as scope:
         values_ptr = scope.value_array(count)
@@ -467,23 +727,39 @@ def _set_callback_result(call: int, result: object, *, date1904: bool) -> None:
                 value = _callback_scalar_value(item, date1904=date1904)
                 _write_value_input(value, values_ptr + index * fm_value_t_size, scope)
                 index += 1
-        _check(LIB.fm_host_call_set_result_array(call, _uint(rows, "rows"), _uint(columns, "columns"), values_ptr))
+        return array(rows, columns, values_ptr)
 
 
-def _exception_message(exc: BaseException) -> str:
+def _set_callback_result(call: int, result: object, *, date1904: bool) -> None:
+    _check(
+        _write_callback_result(
+            result,
+            date1904=date1904,
+            label=_CALLBACK_RESULT_LABEL,
+            scalar=lambda ptr: LIB.fm_host_call_set_result_value(call, ptr),
+            array=lambda rows, cols, ptr: LIB.fm_host_call_set_result_array(
+                call, _uint(rows, "rows"), _uint(cols, "columns"), ptr
+            ),
+        )
+    )
+
+
+def _exception_message(exc: BaseException, *, fallback: str) -> str:
     try:
-        message = str(exc)
+        # The bare message, as the JS bridge passes `e.message`; str() of a FormulonError adds the status.
+        message = exc.message if isinstance(exc, FormulonError) else str(exc)
+        if not isinstance(message, str):
+            message = fallback
     except BaseException:
-        message = type(exc).__name__
-    if not message:
-        message = type(exc).__name__
+        message = fallback
+    message = message or fallback
     return message.encode("utf-8", "replace").decode("utf-8").replace("\x00", "\\0")
 
 
 def _fail_call(call: int, exc: BaseException) -> int:
     try:
         with _ArgScope() as scope:
-            message = scope.cstr(_exception_message(exc))
+            message = scope.cstr(_exception_message(exc, fallback=type(exc).__name__))
             LIB.fm_host_call_set_error_message(call, message)
     except BaseException:
         pass
@@ -495,13 +771,23 @@ def _report_callback_failure(call: int, exc: BaseException) -> int:
         # An interrupt is re-raised after the export rather than logged as a failure.
         LIB._remember_host_interrupt(exc)
         return _fail_call(call, exc)
+    _log_callback_error("host function callback failed", exc)
+    return _fail_call(call, exc)
+
+
+def _log_callback_error(message: str, exc: BaseException) -> None:
     try:
-        logging.getLogger("formulon").exception(
-            "host function callback failed", exc_info=(type(exc), exc, exc.__traceback__)
-        )
+        logging.getLogger("formulon").exception(message, exc_info=(type(exc), exc, exc.__traceback__))
     except BaseException:
         pass
-    return _fail_call(call, exc)
+
+
+@dataclass
+class _HostRegistration:
+    handle: int
+    mode: HostFunctionMode
+    callback: HostFunctionCallback
+    calls: dict[int, HostCall] = field(default_factory=dict)
 
 
 class _HostRegistry:
@@ -509,21 +795,22 @@ class _HostRegistry:
 
     def __init__(self, *, date1904: bool) -> None:
         self.date1904 = date1904
-        self._records: Dict[int, HostFunctionCallback] = {}
-        self._pending_release: List[HostFunctionCallback] = []
+        self.gc_only = False
+        self._records: Dict[int, _HostRegistration] = {}
+        self._pending_release: List[_HostRegistration] = []
 
     def add(self, handle: int, input: Union[HostFunctionInput, HostFunction], callback: HostFunctionCallback) -> str:
         """Register ``callback`` with the C ABI and return the registered spelling."""
         if not callable(callback):
             raise TypeError(_argument_message("callback", f"must be callable, got {type(callback).__name__}"))
-        name, description, params, repeating_count, recalc_always = _validate_registration(input)
+        name, description, params, repeating_count, recalc_always, mode = _validate_registration(input)
         record_id = next(_record_ids)
         if record_id > _U32_MAX:
             raise FormulonError(StatusCode.SECURITY_RESOURCE_LIMIT, _argument_message("callback", "limit reached"))
 
         committed = False
         try:
-            self._records[record_id] = callback
+            self._records[record_id] = _HostRegistration(handle, mode, callback)
             _registries_by_id[record_id] = self
             with _ArgScope() as scope:
                 param_ptr = scope.struct_array(S.HOST_PARAM, len(params))
@@ -549,10 +836,14 @@ class _HostRegistry:
                         "params_count": _uint(len(params), "params_count"),
                         "repeating_count": _uint(repeating_count, "repeating_count"),
                         "recalc_always": _tristate_default(recalc_always),
-                        "thread_safe": 0,
+                        "thread_safe": _tristate_default(False),
                         "callback": LIB.formulon_host_trampoline(_HOST_IMPORT_CALL),
                         "user_data": record_id,
                         "free_user_data": LIB.formulon_host_trampoline(_HOST_IMPORT_RELEASE),
+                        "mode": _sint(mode, "mode"),
+                        "on_cancel": (
+                            0 if mode == HostFunctionMode.SYNC else LIB.formulon_host_trampoline(_HOST_IMPORT_CANCEL)
+                        ),
                     },
                 )
                 out_name = scope.out_ptr()
@@ -574,7 +865,15 @@ class _HostRegistry:
         record = self._records.pop(record_id, None)
         _registries_by_id.pop(record_id, None)
         if record is not None:
+            record.handle = 0
             self._pending_release.append(record)
+
+    def _cancel(self, record_id: int, token: int) -> None:
+        record = self._records.get(record_id)
+        if record is not None:
+            host_call = record.calls.pop(token, None)
+            if host_call is not None:
+                host_call._cancel(gc_only=self.gc_only)
 
     def release_pending(self) -> None:
         """Drop callbacks detached by engine release imports outside the callback stack."""
@@ -582,33 +881,65 @@ class _HostRegistry:
         del pending
 
     def _invoke(self, record_id: int, call: int) -> int:
-        callback = self._records.get(record_id)
-        if callback is None:
+        record = self._records.get(record_id)
+        if record is None:
             return int(StatusCode.BINDING_INVALID_HANDLE)
         # A pending interrupt fails later calls of the same export without running user code.
         interrupt = LIB._pending_host_interrupt()
         if interrupt is not None:
             return _fail_call(call, interrupt)
+        host_call = None
         try:
             with _ArgScope() as scope:
                 arg_count = _read_u32(LIB.fm_host_call_get_arg_count, call)
                 value_ptr = scope.alloc(fm_value_t_size)
                 args = [_read_argument(call, index, value_ptr) for index in range(arg_count)]
             host_call = HostCall(caller=_read_caller(call))
-            result = callback(host_call, *args)
-            if inspect.isawaitable(result):
+            host_call._record = weakref.ref(record)
+            host_call._mode = record.mode
+            host_call._date1904 = self.date1904
+            if record.mode == HostFunctionMode.STREAM:
+                host_call._start(call, record)
+            result = record.callback(host_call, *args)
+            if record.mode == HostFunctionMode.STREAM:
+                if result is not None:
+                    if inspect.iscoroutine(result):
+                        result.close()
+                    raise TypeError(f"{_CALLBACK_RESULT_LABEL} must be None in STREAM mode")
+                return int(StatusCode.OK)
+            if record.mode == HostFunctionMode.ASYNC and inspect.iscoroutine(result):
+                result.close()
+                raise TypeError(
+                    f"{_CALLBACK_RESULT_LABEL} must not be a coroutine in ASYNC mode; wrap it with asyncio.ensure_future"
+                )
+            add_done_callback = getattr(result, "add_done_callback", None)
+            if record.mode == HostFunctionMode.ASYNC and callable(add_done_callback):
+                host_call._start(call, record)
+                host_call._future = result
+                call_ref = weakref.ref(host_call)
+
+                def done(future: _HostFuture) -> None:
+                    active = call_ref()
+                    if active is not None:
+                        active._settle(future)
+
+                add_done_callback(done)
+                return int(StatusCode.OK)
+            if record.mode == HostFunctionMode.SYNC and (callable(add_done_callback) or inspect.isawaitable(result)):
                 if inspect.iscoroutine(result):
                     result.close()
-                raise TypeError("a synchronous host function returned an awaitable")
-            _set_callback_result(call, result, date1904=self.date1904)
+                raise TypeError(f"{_CALLBACK_RESULT_LABEL} must not be awaitable in SYNC mode")
+            host_call._close_cancel()
+            _set_callback_result(call, result, date1904=host_call._date1904)
             return int(StatusCode.OK)
         except BaseException as exc:
+            if host_call is not None and host_call._token == 0:
+                host_call._close_cancel()
             return _report_callback_failure(call, exc)
 
 
 def _dispatch_host_import(kind: int, record_id: int, token: int, call: int) -> int:
-    """Dispatch a C callback/release import; never let a Python exception cross Wasmtime."""
-    del token
+    """Dispatch a C host import; never let a Python exception cross Wasmtime."""
     try:
         record_id &= _U32_MAX
         registry = _registries_by_id.get(record_id)
@@ -618,6 +949,9 @@ def _dispatch_host_import(kind: int, record_id: int, token: int, call: int) -> i
             return registry._invoke(record_id, call)
         if kind == _HOST_IMPORT_RELEASE:
             registry._release(record_id)
+            return int(StatusCode.OK)
+        if kind == _HOST_IMPORT_CANCEL:
+            registry._cancel(record_id, token)
             return int(StatusCode.OK)
         return int(StatusCode.INVALID_ARGUMENT)
     except BaseException as exc:

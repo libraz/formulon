@@ -1060,6 +1060,17 @@ def raw_layouts(ledger: Optional[facade_scope.Ledger] = None) -> Dict[str, List[
     return out
 
 
+def _ledger_slot_type(slot: object) -> str:
+    """The d.ts type `_holds` reads for a ledger param slot (`int`, `{type: bool, default: ...}`, `union:Value`)."""
+    kind = slot.get("type") if isinstance(slot, dict) else slot
+    kind = kind if isinstance(kind, str) else ""
+    if kind.startswith("union:"):
+        return kind[len("union:") :]
+    if kind == "bool":
+        return "boolean"
+    return "string" if kind == "string" else "number"
+
+
 def binding_param_names(
     ledger: Optional[facade_scope.Ledger] = None,
     dts: Optional[str] = None,
@@ -1088,6 +1099,15 @@ def binding_param_names(
         if len({tuple(name for name, _type in p) for p in params}) > 1:
             raise GenError(f"{label}: the classes that publish it name its parameters {sorted(params)}")
         out[label] = list(params.pop())
+    sheet = set(facade_scope.raw_sheet_methods(ledger, "js"))
+    for _key, entry in facade_scope._ops(ledger, ("op",)):
+        raw = facade_scope.raw_name(entry, "js")
+        slots = entry.get("params")
+        if raw is None or entry.get("internal") is not True or not isinstance(slots, dict) or "replaced_by" in entry:
+            continue
+        # An internal raw with no d.ts signature takes its names from the ledger params, in ledger order.
+        label = f"Sheet.{raw}" if raw in sheet else f"Workbook.{raw}"
+        out.setdefault(label, [(_camel(name), _ledger_slot_type(slot)) for name, slot in slots.items()])
     layouts = raw_layouts(ledger) if layouts is None else layouts
     return {
         call: [name for name, _type in params]

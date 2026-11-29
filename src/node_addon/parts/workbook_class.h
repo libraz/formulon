@@ -152,6 +152,9 @@ class Workbook : public Napi::ObjectWrap<Workbook> {
   Napi::Value ClearHostFunctions(const Napi::CallbackInfo& info);
   Napi::Value GetHostFunction(const Napi::CallbackInfo& info);
   Napi::Value ListHostFunctions(const Napi::CallbackInfo& info);
+  Napi::Value PostHostResult(const Napi::CallbackInfo& info);
+  Napi::Value PostHostFailure(const Napi::CallbackInfo& info);
+  Napi::Value HasPendingHostCalls(const Napi::CallbackInfo& info);
   /// `save(format?)`: the workbook's bytes, as XLSX when `format` is omitted.
   Napi::Value Save(const Napi::CallbackInfo& info);
   Napi::Value SaveWithDiagnostics(const Napi::CallbackInfo& info);
@@ -671,26 +674,44 @@ class Workbook : public Napi::ObjectWrap<Workbook> {
   static constexpr const char* kHostFunctionReentryMessage =
       "cannot call a Workbook method from a host function callback (kGraphRecalcReentrant, 4005)";
 
+  using InstanceMethod = Napi::Value (Workbook::*)(const Napi::CallbackInfo&);
+  static bool IsHostFunctionCallback() { return in_host_function_callback_; }
+  static bool IsAllowedHostFunctionCallbackMethod(InstanceMethod method) {
+    return method == &Workbook::HasPendingHostCalls || method == &Workbook::PostHostResult ||
+           method == &Workbook::PostHostFailure;
+  }
+
   /// Runs one JS-visible method with this wrapper's active-call count
   /// raised. A getter or callback the method runs may call back into JS;
   /// `dispose()` from there is refused while the count shows the outer call
   /// still using `handle_`, as the WASM wrapper refuses `delete()`. Every
   /// other method is refused while the progress callback runs. A host
-  /// function callback may only use its call record, even when it has access
-  /// to a different workbook on the same thread.
+  /// function callback may use its call record, post results, and query pending calls.
   template <typename Method>
   Napi::Value RunActive(Method method, const Napi::CallbackInfo& info) {
     // A callback may run while calculation owns the workbook, so refuse
     // the nested call before it reaches the engine.
-    if (in_host_function_callback_) {
+    if (in_host_function_callback_ && !IsAllowedHostFunctionCallbackMethod(static_cast<InstanceMethod>(method))) {
       return ThrowReentrant(info.Env(), kHostFunctionReentryMessage);
     }
     if (in_iterative_progress_callback_ && method != static_cast<Method>(&Workbook::Dispose)) {
       return ThrowReentrant(info.Env(), kProgressCallbackReentryMessage);
     }
+    DeferredHostCallbackStatus deferred_status;
+    const bool owns_status_scope = !in_host_function_callback_;
+    DeferredHostCallbackStatus* const previous_status_scope = active_host_callback_status_;
+    if (owns_status_scope) {
+      active_host_callback_status_ = &deferred_status;
+    }
     ++active_calls_;
     Napi::Value result = (this->*method)(info);
     --active_calls_;
+    if (owns_status_scope) {
+      active_host_callback_status_ = previous_status_scope;
+      if (deferred_status.status != FM_STATUS_OK) {
+        return ThrowDeferredHostCallbackStatus(info.Env(), deferred_status);
+      }
+    }
     return result;
   }
 
@@ -893,6 +914,7 @@ class Workbook : public Napi::ObjectWrap<Workbook> {
   static int32_t IterativeProgressTrampoline(uint32_t iteration, double max_residual, uint32_t max_iterations,
                                              void* user_data);
   static fm_status_t HostFunctionTrampoline(fm_host_call_t* call, void* user_data);
+  static void HostFunctionCancelTrampoline(uint64_t token, void* user_data);
   static void FreeHostFunction(void* user_data);
   void DestroyHandle(Napi::Env env);
 
@@ -928,6 +950,13 @@ class Workbook : public Napi::ObjectWrap<Workbook> {
   bool in_iterative_progress_callback_ = false;
   /// Host callbacks run on the calling thread and may reach another wrapper.
   inline static thread_local bool in_host_function_callback_ = false;
+  struct DeferredHostCallbackStatus {
+    fm_status_t status = FM_STATUS_OK;
+    std::string message;
+    std::string context;
+  };
+  static Napi::Value ThrowDeferredHostCallbackStatus(Napi::Env env, const DeferredHostCallbackStatus& status);
+  inline static thread_local DeferredHostCallbackStatus* active_host_callback_status_ = nullptr;
   /// C release callbacks only remove JS map entries while the wrapper is live.
   bool finalizing_host_callbacks_ = false;
   /// Bytes currently attributed to this wrapper in V8's external-memory

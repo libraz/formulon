@@ -212,6 +212,10 @@ napi_value GuardedInstanceMethodCallback(napi_env raw_env, napi_callback_info ra
       return info.Env().Undefined();
     }
     const ScopedReaderLabel label(&PublicMethodLabel, &PublicArgumentName, data);
+    if (Workbook::IsHostFunctionCallback() &&
+        !Workbook::IsAllowedHostFunctionCallbackMethod(static_cast<Workbook::InstanceMethod>(method))) {
+      return ThrowReentrant(info.Env(), Workbook::kHostFunctionReentryMessage);
+    }
     if (!ValidatePositionalArgs(info, *data)) {
       return info.Env().Undefined();
     }
@@ -391,6 +395,9 @@ Napi::Value Workbook::FactoryResult(Napi::Env env, Napi::Object jsobj, Workbook*
 
 Napi::Value Workbook::CreateWith(const Napi::CallbackInfo& info, CreateFn create) {
   Napi::Env env = info.Env();
+  if (in_host_function_callback_) {
+    return ThrowReentrant(env, kHostFunctionReentryMessage);
+  }
   Napi::Object jsobj = GetClass(env).New({});
   Workbook* wb = Napi::ObjectWrap<Workbook>::Unwrap(jsobj);
   return FactoryResult(env, jsobj, wb, create(&wb->handle_));
@@ -406,6 +413,9 @@ Napi::Value Workbook::CreateEmpty(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::CreateForProfile(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
+  if (in_host_function_callback_) {
+    return ThrowReentrant(env, kHostFunctionReentryMessage);
+  }
   if (!info[0].IsString()) {
     Napi::TypeError::New(env, formulon::binding::argument_message(
                                   "Workbook.createForProfile",
@@ -421,6 +431,9 @@ Napi::Value Workbook::CreateForProfile(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::LoadBytes(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
+  if (in_host_function_callback_) {
+    return ThrowReentrant(env, kHostFunctionReentryMessage);
+  }
   if (!info[0].IsObject()) {
     Napi::TypeError::New(env, "Workbook.load bytes must be an object").ThrowAsJavaScriptException();
     return env.Undefined();
@@ -500,6 +513,11 @@ Napi::Function Workbook::GetClass(Napi::Env env) {
           GuardedInstanceMethod<&Workbook::ClearHostFunctions>("clearHostFunctions"),
           GuardedInstanceMethod<&Workbook::GetHostFunction>("getHostFunction"),
           GuardedInstanceMethod<&Workbook::ListHostFunctions>("listHostFunctions"),
+          GuardedInstanceMethod<&Workbook::PostHostResult, 0x0ULL, 0x0ULL, 0x1ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL,
+                                0x0ULL, 0x6ULL>("postHostResult"),
+          GuardedInstanceMethod<&Workbook::PostHostFailure, 0x0ULL, 0x0ULL, 0x1ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL,
+                                0x0ULL, 0x0ULL, 0x2ULL>("postHostFailure"),
+          GuardedInstanceMethod<&Workbook::HasPendingHostCalls>("hasPendingHostCalls"),
           GuardedInstanceMethod<&Workbook::GetTableAutoFilter, 0x3ULL>("getTableAutoFilter"),
           GuardedInstanceMethod<&Workbook::GetThreadedComments, 0x1ULL>("listThreadedComments"),
           GuardedInstanceMethod<&Workbook::ListInvalidCells, 0x1ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x4ULL, 0x2ULL, 0x6ULL>("getInvalidCells"),

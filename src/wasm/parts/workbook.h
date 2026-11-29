@@ -236,12 +236,16 @@ class JsWorkbook {
   // ---- Iteration / metadata accessors ------------------------------------
 
   /// Registers the facade-normalized `input` record; `weak_holder` is a WeakRef
-  /// to the facade's holder, whose bridge each call runs and whose release() runs when the registration ends.
+  /// to the facade's `{ invoke, cancel, release }` holder. `mode` is required;
+  /// the holder's cancel route is null for SYNC.
   emscripten::val addHostFunction(emscripten::val input, emscripten::val weak_holder);
   void removeHostFunction(emscripten::val name);
   void clearHostFunctions();
   emscripten::val getHostFunction(emscripten::val name) const;
   emscripten::val listHostFunctions() const;
+  void postHostResult(double token, emscripten::val value, emscripten::val isFinal);
+  void postHostFailure(double token, emscripten::val message);
+  bool hasPendingHostCalls() const;
 
   emscripten::val listDefinedNames() const;
   emscripten::val getDefinedName(const std::string& name, int32_t localSheetId) const;
@@ -874,8 +878,11 @@ class JsWorkbook {
 
 // ---- Free helpers ------------------------------------------------------
 
-/// Whether a synchronous host callback owns the workbook call on this thread.
+/// Whether a host callback owns the workbook call on this thread.
 bool host_function_callback_active();
+
+/// Destroys the workbook and releases registrations without delivering JS cancellations.
+void destroy_workbook_without_host_cancels(fm_workbook_t* workbook);
 
 /// Evaluates `formula` read-only against a fresh single-sheet workbook,
 /// anchored at `Sheet1!A1`, and returns the whole result as

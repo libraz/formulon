@@ -7,8 +7,8 @@
 
 #include "c_api/formulon_c.h"
 
-// Private export used by the Python WASM host to obtain callback table
-// indices. This is deliberately absent from the public C header.
+// Private export returning the Python WASM host's call, release or cancel
+// callback table index.
 extern "C" FM_API std::int32_t formulon_host_trampoline(std::int32_t kind);
 
 #endif  // FORMULON_WASM_HOST_IMPORT

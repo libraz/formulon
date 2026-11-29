@@ -281,6 +281,28 @@ class MessageTablesTest(unittest.TestCase):
         self.assertNotIn("Sheet.setRowBreak", names)
         self.assertNotIn("Sheet.updateView", names)
 
+    def test_an_internal_raw_without_a_signature_takes_the_ledger_params(self) -> None:
+        ops = dict(OPS)
+        ops["host_result.post"] = _op(
+            "postHostResult",
+            "workbook",
+            internal=True,
+            surfaces=["wasm", "native"],
+            params={"token": "int", "value": "string", "is_final": "bool"},
+        )
+        ops["picture_value.set"] = _op("setPictureValue", "sheet", internal=True, surfaces=["wasm", "native"])
+        ops["image.add"] = _op(
+            "addImage", "sheet", internal=True, params={"anchor_kind": "enum:anchor_kind"}, replaced_by="image.put"
+        )
+        ops["date1904.set"] = _op("setDate1904", "workbook", internal=True, params={"flag": "bool"})
+        layouts = {"Workbook.postHostResult": [(0, {"u64": 0x1, "string": 0x2})]}
+        names = gen.binding_param_names(_ledger(ops), DTS, layouts)
+        self.assertEqual(names["Workbook.postHostResult"], ["token", "value", "isFinal"])
+        self.assertNotIn("Sheet.setPictureValue", names)
+        self.assertNotIn("Sheet.addImage", names)
+        # A d.ts signature still wins over the ledger params.
+        self.assertEqual(names["Workbook.setDate1904"], ["enabled"])
+
     def test_an_object_union_parameter_roots_its_record(self) -> None:
         dts = (
             DTS.replace("convertCivilToSerial(civil: CivilInput,", "convertCivilToSerial(date: DateInput,")

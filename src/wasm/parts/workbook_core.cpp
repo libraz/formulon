@@ -104,7 +104,7 @@ JsWorkbook::~JsWorkbook() {
     fm_wasm_throw_dispose_during_callback(host_callback ? 1 : 0);
   }
   if (handle_ != nullptr) {
-    fm_workbook_destroy(handle_);
+    destroy_workbook_without_host_cancels(handle_);
     handle_ = nullptr;
   }
 }
@@ -136,7 +136,7 @@ JsWorkbook::JsWorkbook(JsWorkbook&& other) noexcept
 JsWorkbook& JsWorkbook::operator=(JsWorkbook&& other) noexcept {
   if (this != &other) {
     if (handle_ != nullptr) {
-      fm_workbook_destroy(handle_);
+      destroy_workbook_without_host_cancels(handle_);
     }
     handle_ = other.handle_;
     progress_callback_ = std::move(other.progress_callback_);

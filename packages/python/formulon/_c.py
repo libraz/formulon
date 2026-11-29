@@ -49,6 +49,7 @@ import struct
 import sys
 import threading
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import IntEnum
 from pathlib import Path
@@ -602,6 +603,12 @@ _STATUS_RETURNING_EXPORT_NAMES = (
     "fm_host_call_set_error_message",
     "fm_host_call_set_result_array",
     "fm_host_call_set_result_value",
+    "fm_host_call_create_token",
+    "fm_workbook_post_host_result_value",
+    "fm_workbook_post_host_result_array",
+    "fm_workbook_post_host_failure",
+    "fm_workbook_set_host_result_listener",
+    "fm_workbook_has_pending_host_calls",
     "fm_sheet_get_tab_color",
     "fm_sheet_set_tab_color",
     "fm_sheet_reset_cell_xf_index",
@@ -1169,6 +1176,11 @@ _HOST_CALLBACK_ALLOWED_EXPORTS = frozenset(
         "fm_host_call_set_error_message",
         "fm_host_call_set_result_array",
         "fm_host_call_set_result_value",
+        "fm_host_call_create_token",
+        "fm_workbook_post_host_result_value",
+        "fm_workbook_post_host_result_array",
+        "fm_workbook_post_host_failure",
+        "fm_workbook_has_pending_host_calls",
         "malloc",
         "free",
         "fm_get_last_error_message",
@@ -1344,7 +1356,7 @@ class _WasmInstance:
                     _host_utc_offset,
                 ),
             )
-            # Host-function callbacks and user-data releases reach Python through this import.
+            # Host calls, cancellations and user-data releases reach Python through this import.
             linker.define(
                 store,
                 "env",
@@ -1408,6 +1420,45 @@ class _WasmInstance:
             self._host_interrupt = slot
         return slot
 
+    @contextmanager
+    def _host_call_scope(self):
+        """Serialize WASM access and deliver queued cancellations after unlocking."""
+        slot = self._host_interrupt_slot()
+        pending = ()
+        interrupt = None
+        try:
+            with self._call_lock:
+                depth = getattr(slot, "lock_depth", 0)
+                slot.lock_depth = depth + 1
+                try:
+                    yield
+                finally:
+                    slot.lock_depth = depth
+                    if depth == 0:
+                        pending = slot.__dict__.pop("cancels", ())
+                        interrupt = slot.__dict__.pop("lock_interrupt", None)
+        finally:
+            # Every queued delivery runs; the first interrupt wins, as in _remember_host_scope_interrupt.
+            for deliver in pending:
+                try:
+                    deliver()
+                except BaseException as exc:
+                    if interrupt is None:
+                        interrupt = exc
+            if interrupt is not None:
+                raise interrupt
+
+    def _queue_host_cancel(self, deliver: Callable[[], None]) -> None:
+        # lock_depth counts _host_call_scope entries only: an export that can reach a host import
+        # must run inside the scope, never under a bare call_lock, or delivery runs with the lock held.
+        slot = self._host_interrupt_slot()
+        if not getattr(slot, "lock_depth", 0):
+            deliver()
+            return
+        if not hasattr(slot, "cancels"):
+            slot.cancels = []
+        slot.cancels.append(deliver)
+
     def _active_store(self):
         """Use the live Caller context during an import and the Store otherwise."""
         caller = self._active_caller()
@@ -1428,7 +1479,7 @@ class _WasmInstance:
         return bool(getattr(self._caller_slot(), "stack", ()))
 
     def _require_no_host_callback(self) -> None:
-        """Refuse workbook and worksheet methods during a synchronous callback."""
+        """Refuse workbook and worksheet methods during a host callback."""
         if self._has_host_callback():
             raise FormulonError(
                 StatusCode.GRAPH_RECALC_REENTRANT,
@@ -1441,6 +1492,12 @@ class _WasmInstance:
         # First wins: a second interrupt during the same outermost export is dropped.
         if getattr(slot, "value", None) is None:
             slot.value = exc
+
+    def _remember_host_scope_interrupt(self, exc: BaseException) -> None:
+        """Re-raise a deferred callback interrupt once the current thread unlocks."""
+        slot = self._host_interrupt_slot()
+        if getattr(slot, "lock_interrupt", None) is None:
+            slot.lock_interrupt = exc
 
     def _pending_host_interrupt(self) -> Optional[BaseException]:
         """The interrupt saved by an earlier callback of the running export, if any."""
@@ -1477,22 +1534,23 @@ class _WasmInstance:
         raise interrupt
 
     def _invoke_host_import(self, caller, kind: int, record_id: int, token: int, call: int) -> int:
-        """Dispatch one C callback/release import while its Caller stays live."""
-        stack = None
-        prior_depth = None
+        """Dispatch one C host import while its Caller stays live."""
         try:
-            stack = self._caller_slot().stack
-            prior_depth = len(stack)
-            stack.append(caller)
-            dispatch = self.__dict__.get("_host_dispatch")
-            if dispatch is None:
-                from ._host_functions import _dispatch_host_import as dispatch
+            with self._host_call_scope():
+                stack = self._caller_slot().stack
+                prior_depth = len(stack)
+                try:
+                    stack.append(caller)
+                    dispatch = self.__dict__.get("_host_dispatch")
+                    if dispatch is None:
+                        from ._host_functions import _dispatch_host_import as dispatch
 
-                self._host_dispatch = dispatch
+                        self._host_dispatch = dispatch
 
-            # Wasmtime exposes wasm i32 values as signed Python ints. C call
-            # handles are uint32 linear-memory addresses, so restore that bit.
-            return int(dispatch(kind, record_id, token, call & 0xFFFFFFFF))
+                    # A call handle is an unsigned wasm32 address.
+                    return int(dispatch(kind, record_id, token, call & 0xFFFFFFFF))
+                finally:
+                    del stack[prior_depth:]
         except BaseException as exc:  # noqa: BLE001 -- Python exceptions cannot cross a Wasmtime import.
             if isinstance(exc, (KeyboardInterrupt, SystemExit)):
                 try:
@@ -1500,12 +1558,6 @@ class _WasmInstance:
                 except BaseException:  # noqa: BLE001 -- containment still takes priority if saving fails.
                     pass
             return int(StatusCode.BINDING_CALLBACK_EXCEPTION)
-        finally:
-            if stack is not None and prior_depth is not None:
-                try:
-                    del stack[prior_depth:]
-                except BaseException:  # noqa: BLE001 -- cleanup must not leak through the import boundary.
-                    pass
 
     # ----- raw export accessor --------------------------------------------
     def _call_or_poison(self, fn, name: str, *args):
@@ -1558,7 +1610,6 @@ class _WasmInstance:
             fn = self._exports.get(name)
             if fn is None:
                 raise AttributeError(f"WASM export '{name}' not found")
-            lock = self._call_lock
             captures_diagnostics = name in _STATUS_RETURNING_EXPORTS
             captures_parse_error = name != "fm_get_last_parse_error"
             parse_slot = self._parse_error_slot()
@@ -1568,7 +1619,7 @@ class _WasmInstance:
             # this makes every call share the same poison and diagnostics
             # trampoline for the life of this module instance.
             def _wrapped(*args):
-                with lock:
+                with self._host_call_scope():
                     if captures_diagnostics:
                         # The C ABI's diagnostic buffers are thread-local in
                         # the engine, but this WASM instance has no pthreads.

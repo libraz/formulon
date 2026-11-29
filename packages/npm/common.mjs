@@ -17,6 +17,7 @@ export const ValueKind = Object.freeze({
 export const WorkbookFormat = Object.freeze({ Xlsx: 0, Xlsb: 1 });
 export const CellShift = Object.freeze({ Down: 0, Right: 1, Up: 2, Left: 3 });
 export const HostParamKind = Object.freeze({ Value: 0, Array: 1, Reference: 2 });
+export const HostFunctionMode = Object.freeze({ Sync: 0, Async: 1, Stream: 2 });
 export const SpillCause = Object.freeze({ Occupied: 0, Merged: 1, BeyondEdge: 2 });
 export const TableTotalsRowFunction = Object.freeze({
   None: 0,
@@ -918,6 +919,7 @@ export const FORMULON_MEMBERS = Object.freeze([
   'WorkbookFormat',
   'CellShift',
   'HostParamKind',
+  'HostFunctionMode',
   'SpillCause',
   'PivotCellKind',
   'PivotCellExpansion',
@@ -1087,6 +1089,7 @@ const LOG_LEVELS = Object.freeze({
   warn: LogLevel.Warn,
   error: LogLevel.Error,
 });
+const RUNTIME_LOG_SETTINGS = new WeakMap();
 
 /** The `LogEvent` a log line of the engine's JSON carries: `level` as its `LogLevel` ordinal. */
 function logRecord(bytes) {
@@ -1164,14 +1167,23 @@ const RUNTIME_WRAPPERS = Object.freeze({
         return typedResult(evaluate(formulaText(formula, argLabel('Formulon.evaluateTypedFormula', 0))));
       },
   ],
+  setLogMinLevel: [
+    'setLogMinLevel',
+    (setLevel, settings) =>
+      function setLogMinLevel(level) {
+        setLevel(level);
+        settings.level = level;
+      },
+  ],
   setLogSink: [
     'setLogSink',
-    (setSink) =>
+    (setSink, settings) =>
       function setLogSink(sink) {
         if (sink !== null && typeof sink !== 'function') {
           throw new TypeError(argumentMessage('Formulon.setLogSink', 'sink', 'must be a function'));
         }
-        return setSink(sink === null ? null : recordThrown((bytes) => sink(logRecord(bytes))));
+        setSink(sink === null ? null : recordThrown((bytes) => sink(logRecord(bytes))));
+        settings.sink = sink;
       },
   ],
 });
@@ -1187,13 +1199,19 @@ const RUNTIME_WRAPPERS = Object.freeze({
  */
 export function buildFormulon(runtime, shared, registry) {
   const formulon = {};
+  let logSettings = RUNTIME_LOG_SETTINGS.get(runtime);
+  if (logSettings === undefined) {
+    const fallback = typeof runtime.printErr === 'function' ? runtime.printErr : console.error;
+    logSettings = { level: LogLevel.Off, sink: null, fallback };
+    RUNTIME_LOG_SETTINGS.set(runtime, logSettings);
+  }
   for (const name of FORMULON_MEMBERS) {
     let value;
     if (name === 'Workbook') {
-      value = runtime.Workbook === undefined ? undefined : makeFacade(runtime.Workbook, registry, runtime);
+      value = runtime.Workbook === undefined ? undefined : makeFacade(runtime.Workbook, registry, runtime, logSettings);
     } else if (Object.hasOwn(RUNTIME_WRAPPERS, name)) {
       const [source, wrap] = RUNTIME_WRAPPERS[name];
-      value = typeof runtime[source] === 'function' ? wrap(runtime[source]) : undefined;
+      value = typeof runtime[source] === 'function' ? wrap(runtime[source], logSettings) : undefined;
     } else {
       value = RUNTIME_MEMBERS.has(name) ? runtime[name] : shared[name];
     }
@@ -1328,6 +1346,7 @@ const WORKBOOK_METHODS = Object.freeze([
   'getThemeScriptFont',
   'getWorkbookProtection',
   'hasDirtyCells',
+  'hasPendingHostCalls',
   'hasSheet',
   'listCellStyles',
   'listDefinedNames',
@@ -1368,6 +1387,7 @@ const WORKBOOK_METHODS = Object.freeze([
   'setDefaultFont',
   'setDefinedName',
   'setFullPrecision',
+  'setHostResultListener',
   'setIterativeProgress',
   'setLocation',
   'setPinnedNow',
@@ -1718,6 +1738,7 @@ const HANDWRITTEN = Object.freeze([
   'setCellPicture',
   'setComment',
   'setFormula',
+  'setHostResultListener',
   'setHyperlink',
   'setPinnedNow',
   'setThemeColors',
@@ -3972,6 +3993,7 @@ const METHOD_ARITY = Object.freeze({
   'Workbook.getWorkbookProtection': 0,
   'Workbook.hasDirtyCells': 0,
   'Workbook.hasPassthrough': 1,
+  'Workbook.hasPendingHostCalls': 0,
   'Workbook.hasSheet': 1,
   'Workbook.listBorders': 0,
   'Workbook.listCellStyleXfs': 0,
@@ -4026,6 +4048,7 @@ const METHOD_ARITY = Object.freeze({
   'Workbook.setFill': 2,
   'Workbook.setFont': 2,
   'Workbook.setFullPrecision': 1,
+  'Workbook.setHostResultListener': 1,
   'Workbook.setIterativeProgress': 1,
   'Workbook.setLocation': 1,
   'Workbook.setPinnedNow': 1,
@@ -4672,6 +4695,7 @@ const PARAM_NAMES = Object.freeze({
   'Workbook.setDefaultFont': ['record'],
   'Workbook.setDefinedName': ['definedName'],
   'Workbook.setFullPrecision': ['fullPrecision'],
+  'Workbook.setHostResultListener': ['listener'],
   'Workbook.setIterativeProgress': ['callback'],
   'Workbook.setLocation': ['location'],
   'Workbook.setPinnedNow': ['time'],
@@ -5253,7 +5277,7 @@ const MAX_VALUES_CELLS = 4194304;
 const BLANK = Object.freeze({ kind: ValueKind.Blank });
 const HOST_FUNCTION_CALLBACK_STATE = { depth: 0 };
 // Facade members a host function callback may use; every other member refuses with 4005.
-const HOST_CALLBACK_MEMBERS = new Set();
+const HOST_CALLBACK_MEMBERS = new Set(['hasPendingHostCalls']);
 
 function refuseHostCallbackReentry() {
   if (HOST_FUNCTION_CALLBACK_STATE.depth !== 0) {
@@ -5503,6 +5527,19 @@ function requireGridIndex(value, extent, label) {
   requireIndex(value, label, 'coordinate');
   if (value >= extent) {
     throw new FormulonError(StatusCode.InvalidArgument, `${label} ${value} is outside the grid`, `coordinate=${value}`);
+  }
+  return value;
+}
+
+// An enum ordinal: a `quantity` (`requireIndex`) that must also be a member of `members`, else `InvalidArgument`.
+function requireOrdinal(value, label, members, typeName) {
+  requireIndex(value, label, 'quantity');
+  if (!Object.values(members).includes(value)) {
+    throw new FormulonError(
+      StatusCode.InvalidArgument,
+      argumentMessage(label, '', `is not a ${typeName}`),
+      `value=${value}`,
+    );
   }
   return value;
 }
@@ -6316,6 +6353,7 @@ function hostFunctionInput(input) {
     'params',
     'repeatingCount',
     'recalcAlways',
+    'mode',
     // Read records are valid inputs. These computed fields are ignored on registration.
     'minArity',
     'maxArity',
@@ -6331,14 +6369,20 @@ function hostFunctionInput(input) {
     const paramDescription =
       param.description == null ? null : requireString(param.description, `${paramLabel}.description`);
     const kind =
-      param.kind === undefined ? HostParamKind.Value : requireIndex(param.kind, `${paramLabel}.kind`, 'quantity');
+      param.kind === undefined
+        ? HostParamKind.Value
+        : requireOrdinal(param.kind, `${paramLabel}.kind`, HostParamKind, 'HostParamKind');
     const optional = param.optional == null ? false : requireBoolean(param.optional, `${paramLabel}.optional`);
     return { name: paramName, description: paramDescription, kind, optional };
   });
   const repeatingCount =
     input.repeatingCount === undefined ? 0 : requireIndex(input.repeatingCount, `${label}.repeatingCount`, 'quantity');
   const recalcAlways = input.recalcAlways == null ? false : requireBoolean(input.recalcAlways, `${label}.recalcAlways`);
-  return { name, description, params, repeatingCount, recalcAlways };
+  const mode =
+    input.mode === undefined
+      ? HostFunctionMode.Sync
+      : requireOrdinal(input.mode, `${label}.mode`, HostFunctionMode, 'HostFunctionMode');
+  return { name, description, params, repeatingCount, recalcAlways, mode };
 }
 
 /** A scalar tagged value returned by a synchronous host callback. */
@@ -6381,16 +6425,8 @@ function hostFunctionArrayResult(runtime, rows, dateReader, label) {
 }
 
 /** Public callback result converted to the raw tagged representation. */
-function hostFunctionResult(runtime, value, dateReader, label) {
-  if (isObject(value) && typeof value.then === 'function') {
-    // The refused promise must not also surface as an unhandled rejection.
-    try {
-      value.then(undefined, () => undefined);
-    } catch {
-      // `then` is user code; the TypeError below is the call's outcome either way.
-    }
-    throw new TypeError(`${label} must not return a Promise`);
-  }
+function hostFunctionResult(runtime, value, date1904, label) {
+  const dateReader = { getDate1904: () => date1904 };
   if (Array.isArray(value)) return hostFunctionArrayResult(runtime, value, dateReader, label);
   return hostFunctionScalarResult(runtime, value, dateReader, label);
 }
@@ -6409,19 +6445,7 @@ function hostFunctionRecord(record) {
     minArity: record.minArity,
     maxArity: record.maxArity,
     recalcAlways: record.recalcAlways,
-  };
-}
-
-function hostFunctionCallRecord(call) {
-  const caller = call.caller;
-  return {
-    caller:
-      caller == null
-        ? null
-        : {
-            sheetIndex: caller.sheetIndex,
-            cell: { row: caller.cell.row, col: caller.cell.col },
-          },
+    mode: record.mode,
   };
 }
 
@@ -6468,14 +6492,212 @@ function hostFunctionArgument(value, kind, label) {
   return nativeOf(value);
 }
 
-/**
- * A bridge factory keeps the callback closure independent of the Workbook instance and raw handle. The raw layer
- * calls the bridge as `(call, ...rawArgs)` with omitted trailing arguments absent, takes a tagged value or a
- * rectangular array of them back, and turns a throw into the call's error message.
- */
-function hostFunctionBridge(runtime, callback, paramKinds, repeatingCount) {
-  const where = 'Workbook.addHostFunction';
-  return function hostFunctionBridgeCallback(call, ...args) {
+function hostFailureMessage(error) {
+  try {
+    const message = typeof error === 'string' ? error : error?.message;
+    return typeof message === 'string' && message !== '' ? message : null;
+  } catch {
+    return null;
+  }
+}
+
+// The log events of failures the facade alone observes, each with the message used when the error carries none.
+const HOST_FACADE_FAILURES = Object.freeze({
+  'binding.host_result_listener.failed': 'host result listener failed',
+  'binding.host_function.cancel_listener_failed': 'host function cancel listener failed',
+  'binding.host_function.settlement_failed': 'host function settlement failed',
+});
+
+// Logs `event` at warn level; `name` (the host function) is `null` for a failure no host function owns.
+function reportHostListenerFailure(settings, event, name, error) {
+  const { level, sink, fallback } = settings;
+  if (level > LogLevel.Warn) return;
+  try {
+    const record = {
+      level: LogLevel.Warn,
+      event,
+      ...(name === null ? {} : { function: name }),
+      message: hostFailureMessage(error) ?? HOST_FACADE_FAILURES[event],
+    };
+    const result = sink === null ? fallback(JSON.stringify({ ...record, level: 'warn' })) : sink(record);
+    if (isHostThenable(result)) void Promise.resolve(result).catch(() => {});
+  } catch {
+    // A faulty sink cannot interrupt other deliveries.
+  }
+}
+
+function runHostListener(listener, logSettings, event, name) {
+  try {
+    const result = listener();
+    if (isHostThenable(result)) {
+      void Promise.resolve(result).catch((error) => reportHostListenerFailure(logSettings, event, name, error));
+    }
+  } catch (error) {
+    reportHostListenerFailure(logSettings, event, name, error);
+  }
+}
+
+function queueHostResultNotification(owner) {
+  if (owner.notificationQueued) return;
+  owner.notificationQueued = true;
+  const ownerRef = new WeakRef(owner);
+  queueMicrotask(() => {
+    const current = ownerRef.deref();
+    if (current === undefined) return;
+    current.notificationQueued = false;
+    const listener = current.listener;
+    if (current.raw !== null && listener !== null) {
+      runHostListener(listener, current.logSettings, 'binding.host_result_listener.failed', null);
+    }
+  });
+}
+
+function queueHostCancellation(state) {
+  if (state.cancelQueued || state.cancelDelivered) return;
+  state.cancelQueued = true;
+  queueMicrotask(() => {
+    state.cancelQueued = false;
+    const listener = state.cancelListener;
+    if (listener === null) return;
+    state.cancelDelivered = true;
+    state.cancelListener = null;
+    runHostListener(listener, state.logSettings, 'binding.host_function.cancel_listener_failed', state.name);
+  });
+}
+
+function isHostThenable(value) {
+  return (
+    value !== null && (typeof value === 'object' || typeof value === 'function') && typeof value.then === 'function'
+  );
+}
+
+function finishHostCall(state) {
+  state.postable = false;
+  state.finished = true;
+  state.cancelListener = null;
+}
+
+function postHostDelivery(registration, state, value, final, failed = false) {
+  if (!state.postable || registration === undefined) return;
+  const owner = registration.owner.deref();
+  if (owner === undefined || owner.raw === null) return;
+  try {
+    if (failed) owner.raw.postHostFailure(state.token, value);
+    else owner.raw.postHostResult(state.token, value, final);
+  } catch (error) {
+    if (error instanceof FormulonError && error.code === StatusCode.NotFound) {
+      // Native cancellation can be queued already. Keep its route until delivery.
+      state.postable = false;
+      return;
+    }
+    throw error;
+  }
+  if (final) {
+    registration.calls.delete(state.token);
+    finishHostCall(state);
+  }
+  queueHostResultNotification(owner);
+}
+
+const HOST_FUNCTION_RESULT_LABEL = 'Workbook.addHostFunction callback result';
+
+function settleHostPromise(registrationRef, token, settled, fulfilled) {
+  const registration = registrationRef.deref();
+  const state = registration?.calls.get(token);
+  if (state?.postable !== true) return;
+  let failure = settled;
+  if (fulfilled) {
+    try {
+      const value = hostFunctionResult(state.runtime, settled, state.date1904, HOST_FUNCTION_RESULT_LABEL);
+      postHostDelivery(registration, state, value, true);
+      return;
+    } catch (error) {
+      failure = error;
+    }
+  }
+  const message = hostFailureMessage(failure);
+  try {
+    postHostDelivery(registration, state, message, true, true);
+  } catch (error) {
+    reportHostListenerFailure(state.logSettings, 'binding.host_function.settlement_failed', state.name, error);
+    if (message === null) return;
+    try {
+      // `null` takes the engine's default diagnostic, so a refused message still ends the call.
+      postHostDelivery(registration, state, null, true, true);
+    } catch (retryError) {
+      reportHostListenerFailure(state.logSettings, 'binding.host_function.settlement_failed', state.name, retryError);
+    }
+  }
+}
+
+// Promise handlers retain only the token and weak registration route.
+function observeHostPromise(result, registrationRef, token) {
+  void Promise.resolve(result).then(
+    (value) => settleHostPromise(registrationRef, token, value, true),
+    (error) => settleHostPromise(registrationRef, token, error, false),
+  );
+}
+
+function makeHostCall(caller, mode, state, registrationRef) {
+  const syncCaller =
+    mode === HostFunctionMode.Sync && caller != null
+      ? { sheetIndex: caller.sheetIndex, cell: { row: caller.cell.row, col: caller.cell.col } }
+      : null;
+  return {
+    get caller() {
+      return syncCaller;
+    },
+    emit(value) {
+      const where = 'HostCall.emit';
+      if (mode !== HostFunctionMode.Stream) {
+        throw new FormulonError(
+          StatusCode.PreconditionFailed,
+          argumentMessage(where, '', 'requires a STREAM host call'),
+        );
+      }
+      const converted = hostFunctionResult(state.runtime, value, state.date1904, 'HostCall.emit value');
+      postHostDelivery(registrationRef.deref(), state, converted, false);
+    },
+    end() {
+      const where = 'HostCall.end';
+      if (mode !== HostFunctionMode.Stream) {
+        throw new FormulonError(
+          StatusCode.PreconditionFailed,
+          argumentMessage(where, '', 'requires a STREAM host call'),
+        );
+      }
+      postHostDelivery(registrationRef.deref(), state, null, true);
+    },
+    setCancelListener(listener) {
+      const where = 'HostCall.setCancelListener';
+      if (mode === HostFunctionMode.Sync) {
+        throw new FormulonError(
+          StatusCode.PreconditionFailed,
+          argumentMessage(where, '', 'requires an ASYNC or STREAM host call'),
+        );
+      }
+      if (listener !== null && typeof listener !== 'function') {
+        throw new TypeError(argumentMessage(where, 'listener', 'must be a function'));
+      }
+      if (state.finished || state.cancelDelivered) return;
+      state.cancelListener = listener;
+      if (state.cancelled) queueHostCancellation(state);
+    },
+  };
+}
+
+function startHostCall(call, registration, state) {
+  state.token = call.createToken();
+  state.postable = true;
+  registration.calls.set(state.token, state);
+}
+
+function makeHostRegistration(runtime, callback, input, ownerRef, logSettings) {
+  const { mode, name, repeatingCount } = input;
+  const paramKinds = input.params.map((param) => param.kind);
+  const registration = { owner: ownerRef, calls: new Map() };
+  const registrationRef = new WeakRef(registration);
+  const invoke = (call, ...args) => {
     HOST_FUNCTION_CALLBACK_STATE.depth++;
     try {
       const count = Math.max(args.length, paramKinds.length);
@@ -6486,15 +6708,62 @@ function hostFunctionBridge(runtime, callback, paramKinds, repeatingCount) {
           const repeatStart = paramKinds.length - repeatingCount;
           kind = paramKinds[repeatStart + ((i - paramKinds.length) % repeatingCount)];
         }
-        callbackArgs[i] = hostFunctionArgument(args[i], kind, `${where} callback args[${i}]`);
+        callbackArgs[i] = hostFunctionArgument(args[i], kind, `Workbook.addHostFunction callback args[${i}]`);
       }
-      const result = callback(hostFunctionCallRecord(call), ...callbackArgs);
-      const dateReader = { getDate1904: () => call.date1904 };
-      return hostFunctionResult(runtime, result, dateReader, `${where} callback result`);
+      const state = {
+        runtime,
+        name,
+        logSettings,
+        date1904: call.date1904,
+        token: null,
+        postable: false,
+        finished: false,
+        cancelled: false,
+        cancelListener: null,
+        cancelQueued: false,
+        cancelDelivered: false,
+      };
+      if (mode === HostFunctionMode.Stream) startHostCall(call, registration, state);
+      try {
+        const result = callback(makeHostCall(call.caller, mode, state, registrationRef), ...callbackArgs);
+        const thenable = isHostThenable(result);
+        if (mode === HostFunctionMode.Async && thenable) {
+          try {
+            startHostCall(call, registration, state);
+          } catch (error) {
+            void Promise.resolve(result).catch(() => {});
+            throw error;
+          }
+          observeHostPromise(result, registrationRef, state.token);
+          return undefined;
+        }
+        if (thenable) void Promise.resolve(result).catch(() => {});
+        if (mode === HostFunctionMode.Stream) {
+          if (result !== undefined)
+            throw new TypeError(`${HOST_FUNCTION_RESULT_LABEL} must be undefined in STREAM mode`);
+          return undefined;
+        }
+        if (thenable) throw new TypeError(`${HOST_FUNCTION_RESULT_LABEL} must not be a Promise in SYNC mode`);
+        return hostFunctionResult(runtime, result, state.date1904, HOST_FUNCTION_RESULT_LABEL);
+      } finally {
+        if (state.token === null) finishHostCall(state);
+      }
     } finally {
       HOST_FUNCTION_CALLBACK_STATE.depth--;
     }
   };
+  const cancel =
+    mode === HostFunctionMode.Sync
+      ? null
+      : (token) => {
+          const state = registration.calls.get(token);
+          if (state === undefined) return;
+          registration.calls.delete(token);
+          state.postable = false;
+          state.cancelled = true;
+          queueHostCancellation(state);
+        };
+  return { invoke, cancel };
 }
 
 /**
@@ -6923,9 +7192,10 @@ function resolveRuntimeId(resolve, message) {
  * @param {Function} Raw The runtime's raw `Workbook` class.
  * @param {FinalizationRegistry} [registry] See `buildFormulon`.
  * @param {object} runtime The runtime, for its civil-date conversions.
+ * @param {object} logSettings The runtime's structured-log settings.
  * @returns {Function} The public `Workbook` class.
  */
-function makeFacade(Raw, registry, runtime) {
+function makeFacade(Raw, registry, runtime, logSettings) {
   const token = Symbol('formulon.facade');
   let rawOf;
   let liveRaw;
@@ -8951,6 +9221,7 @@ function makeFacade(Raw, registry, runtime) {
     #deleted = false;
     #ooxml;
     #hostFunctionHolders;
+    #hostResults;
     // The registry's unregister token: an object of its own, so whoever sees the token cannot reach the workbook.
     #registration = {};
 
@@ -8962,6 +9233,7 @@ function makeFacade(Raw, registry, runtime) {
       }
       this.#handle = raw;
       this.#sheets = [];
+      this.#hostResults = { raw, logSettings, listener: null, notificationQueued: false };
       if (registry !== undefined) this.#hostFunctionHolders = new Set();
       registry?.register(this, raw, this.#registration);
       const count = raw.getSheetCount();
@@ -9029,6 +9301,8 @@ function makeFacade(Raw, registry, runtime) {
       }
       this.#handle.dispose();
       this.#disposed = true;
+      this.#hostResults.raw = null;
+      this.#hostResults.listener = null;
       if (registry !== undefined) {
         registry.unregister(this.#registration);
         this.#handle.delete();
@@ -9164,13 +9438,12 @@ function makeFacade(Raw, registry, runtime) {
       }
       const record = hostFunctionInput(input);
       const raw = this.#raw;
-      const paramKinds = record.params.map((param) => param.kind);
-      const bridge = hostFunctionBridge(runtime, callback, paramKinds, record.repeatingCount);
+      const carrier = makeHostRegistration(runtime, callback, record, new WeakRef(this.#hostResults), logSettings);
       // A finalization registry comes exactly with the runtimes whose raw it releases; those hold the holder weakly.
-      if (registry === undefined) return raw.addHostFunction(record, bridge);
+      if (registry === undefined) return raw.addHostFunction(record, carrier);
 
       const holders = this.#hostFunctionHolders;
-      const holder = { bridge, release: () => holders.delete(holder) };
+      const holder = { ...carrier, release: () => holders.delete(holder) };
       const registrationToken = new WeakRef(holder);
       const registeredName = raw.addHostFunction(record, registrationToken);
       holders.add(holder);
@@ -9192,6 +9465,13 @@ function makeFacade(Raw, registry, runtime) {
 
     listHostFunctions() {
       return this.#raw.listHostFunctions().map(hostFunctionRecord);
+    }
+
+    setHostResultListener(listener) {
+      if (listener !== null && typeof listener !== 'function') {
+        throw new TypeError(argumentMessage('Workbook.setHostResultListener', 'listener', 'must be a function'));
+      }
+      this.#hostResults.listener = listener;
     }
 
     activeSheet() {

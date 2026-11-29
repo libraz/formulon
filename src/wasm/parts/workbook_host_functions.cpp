@@ -1,5 +1,4 @@
-// Synchronous host functions. The JS facade owns each bridge and the C
-// registration holds only a WeakRef to the facade's holder.
+// Host-function registrations keep only a WeakRef to the facade's holder.
 
 #include <emscripten/em_js.h>
 
@@ -17,17 +16,20 @@
 #include <utility>
 #include <vector>
 
+#include "c_api/binding_message.h"
 #include "eval/host_functions.h"
 #include "wasm/parts/embind_common.h"
 
-// FORMULON-ALLOW: JS catch must contain bridge and release errors before they
-// can unwind through engine frames built without C++ exceptions.
+// FORMULON-ALLOW: JS catches contain bridge, cancel and release errors before
+// they can unwind through engine frames built without C++ exceptions. The
+// createToken closure throws JS FormulonError values synchronously to its
+// caller; no exception crosses a C++ frame.
 // clang-format off
-EM_JS(emscripten::EM_VAL, fm_wasm_host_scope_enter, (), {
+EM_JS(emscripten::EM_VAL, fm_wasm_host_scope_enter, (int32_t releasing), {
   var key = Symbol.for('formulon.hostFunctionCallbackActive');
   var errors = Module[Symbol.for('formulon.argumentErrors')];
   var saved = [globalThis[key], errors && errors.pending, errors && errors.thrown];
-  globalThis[key] = true;
+  globalThis[key] = releasing ? 'release' : true;
   if (errors) {
     errors.pending = undefined;
     errors.thrown = undefined;
@@ -45,12 +47,59 @@ EM_JS(void, fm_wasm_host_scope_leave, (emscripten::EM_VAL saved_handle), {
   }
 });
 
+// FORMULON-ALLOW: JS carrier accessors can throw and must not unwind through C++.
+EM_JS(int32_t, fm_wasm_check_host_holder, (emscripten::EM_VAL weak_handle, int32_t cancel_kind), {
+  try {
+    var weak = Emval.toValue(weak_handle);
+    if (weak === null || weak === undefined || typeof weak.deref !== 'function') return 1;
+    var holder = weak.deref();
+    if (holder === undefined || holder === null || typeof holder.invoke !== 'function') return 1;
+    var cancel = holder.cancel;
+    if ((cancel !== null && typeof cancel !== 'function') ||
+        (cancel_kind === 0 && cancel !== null) ||
+        (cancel_kind === 1 && typeof cancel !== 'function')) return 2;
+    if (typeof holder.release !== 'function') return 3;
+    return 0;
+  } catch (e) {
+    var errors = Module[Symbol.for('formulon.argumentErrors')];
+    if (errors && errors.depth && errors.pending === undefined) {
+      errors.pending = { kind: 2, message: "", thrown: { value: e } };
+    }
+    return 1;
+  }
+});
+
 EM_JS(emscripten::EM_VAL, fm_wasm_invoke_host_bridge,
-      (emscripten::EM_VAL weak_handle, emscripten::EM_VAL args_handle), {
+      (emscripten::EM_VAL weak_handle, emscripten::EM_VAL args_handle, uintptr_t token_context_address,
+       uintptr_t token_status_address, uintptr_t create_token_entry,
+       uintptr_t token_message_entry, uintptr_t token_context_entry), {
+  var active = false;
   try {
     var holder = Emval.toValue(weak_handle).deref();
     if (holder === undefined) return Emval.toHandle(undefined);
-    var result = Reflect.apply(holder.bridge, undefined, Emval.toValue(args_handle));
+    var args = Emval.toValue(args_handle);
+    var call = args[0];
+    call.createToken = function() {
+      if (!active) {
+        var LateError = Module.FormulonError;
+        if (typeof LateError !== 'function') throw new TypeError('FormulonError was not provided to the module factory');
+        throw new LateError(9, 'host call token is no longer valid', '');
+      }
+      var token = getWasmTableEntry(create_token_entry)(token_context_address);
+      var status = HEAP32[token_status_address >> 2];
+      if (status !== 0) {
+        var message = UTF8ToString(getWasmTableEntry(token_message_entry)(token_context_address));
+        var context = UTF8ToString(getWasmTableEntry(token_context_entry)(token_context_address));
+        var FormulonError = Module.FormulonError;
+        if (typeof FormulonError !== 'function') throw new TypeError('FormulonError was not provided to the module factory');
+        throw new FormulonError(status, message, context);
+      }
+      return token;
+    };
+    var invoke = holder.invoke;
+    active = true;
+    var result = Reflect.apply(invoke, undefined, args);
+    active = false;
     return Emval.toHandle([result, null]);
   } catch (e) {
     var message;
@@ -61,7 +110,18 @@ EM_JS(emscripten::EM_VAL, fm_wasm_invoke_host_bridge,
     }
     return Emval.toHandle([undefined,
       typeof message === 'string' && message ? message : 'host function callback failed']);
+  } finally {
+    active = false;
   }
+});
+
+EM_JS(void, fm_wasm_cancel_host_holder, (emscripten::EM_VAL weak_handle, double token), {
+  try {
+    var holder = Emval.toValue(weak_handle).deref();
+    if (holder !== undefined && typeof holder.cancel === 'function') {
+      Reflect.apply(holder.cancel, undefined, [token]);
+    }
+  } catch (ignored) {}
 });
 
 EM_JS(void, fm_wasm_release_host_holder, (emscripten::EM_VAL weak_handle), {
@@ -72,7 +132,7 @@ EM_JS(void, fm_wasm_release_host_holder, (emscripten::EM_VAL weak_handle), {
 });
 // clang-format on
 
-EM_JS_DEPS(fm_wasm_host_bridge_deps, "$Emval");
+EM_JS_DEPS(fm_wasm_host_bridge_deps, "$Emval,$getWasmTableEntry,$UTF8ToString");
 
 namespace formulon {
 namespace wasm {
@@ -82,12 +142,14 @@ namespace {
 using emscripten::val;
 
 thread_local bool host_callback_active = false;
+thread_local bool suppress_host_cancels = false;
 
 // The ordinary val readers report to the current pre-JS operation. Keep
 // callback conversion failures local so they cannot abort the workbook call.
 class HostCallbackScope {
  public:
-  HostCallbackScope() : previous_(host_callback_active), saved_(val::take_ownership(fm_wasm_host_scope_enter())) {
+  explicit HostCallbackScope(bool releasing = false)
+      : previous_(host_callback_active), saved_(val::take_ownership(fm_wasm_host_scope_enter(releasing ? 1 : 0))) {
     host_callback_active = true;
   }
   ~HostCallbackScope() {
@@ -106,7 +168,7 @@ struct HostRegistration {
   HostRegistration(fm_workbook_t* book, val weak) : workbook(book), weak_holder(std::move(weak)) {}
 
   ~HostRegistration() {
-    const HostCallbackScope scope;
+    const HostCallbackScope scope(true);
     fm_wasm_release_host_holder(weak_holder.as_handle());
   }
 
@@ -122,6 +184,45 @@ void release_host_registration(void* data) {
   delete static_cast<HostRegistration*>(data);
 }
 
+struct HostTokenContext {
+  fm_host_call_t* call = nullptr;
+  std::uint64_t token = 0U;
+  fm_status_t status = FM_STATUS_OK;
+  bool created = false;
+  std::string message;
+  std::string context;
+};
+
+double host_create_token_thunk(std::uintptr_t address) {
+  auto& context = *reinterpret_cast<HostTokenContext*>(address);
+  context.status = fm_host_call_create_token(context.call, &context.token);
+  if (context.status == FM_STATUS_OK) {
+    context.created = true;
+    return static_cast<double>(context.token);
+  }
+  const char* message = fm_get_last_error_message();
+  const char* error_context = fm_get_last_error_context();
+  context.message = message != nullptr ? message : "host call token creation failed";
+  context.context = error_context != nullptr ? error_context : "";
+  return 0.0;
+}
+
+std::uintptr_t host_token_message_thunk(std::uintptr_t address) {
+  const auto& context = *reinterpret_cast<const HostTokenContext*>(address);
+  return reinterpret_cast<std::uintptr_t>(context.message.c_str());
+}
+
+std::uintptr_t host_token_context_thunk(std::uintptr_t address) {
+  const auto& context = *reinterpret_cast<const HostTokenContext*>(address);
+  return reinterpret_cast<std::uintptr_t>(context.context.c_str());
+}
+
+struct CapturedStatus {
+  fm_status_t status = FM_STATUS_OK;
+  std::string message;
+  std::string context;
+};
+
 fm_status_t fail_host_call(fm_host_call_t* call, const char* message,
                            fm_status_t status = FM_STATUS_BINDING_CALLBACK_EXCEPTION) {
   const char* fallback = "host function callback failed";
@@ -131,12 +232,18 @@ fm_status_t fail_host_call(fm_host_call_t* call, const char* message,
   return status;
 }
 
-fm_status_t result_status(fm_host_call_t* call, fm_status_t status) {
+fm_status_t result_status(fm_host_call_t* call, fm_status_t status, CapturedStatus* captured = nullptr) {
   if (status == FM_STATUS_OK) {
     return status;
   }
   const char* message = fm_get_last_error_message();
   const std::string diagnostic = message != nullptr ? message : "";
+  if (captured != nullptr) {
+    const char* context = fm_get_last_error_context();
+    captured->status = status;
+    captured->message = diagnostic;
+    captured->context = context != nullptr ? context : "";
+  }
   return fail_host_call(call, diagnostic.c_str(), status);
 }
 
@@ -283,63 +390,111 @@ fm_status_t read_call(fm_host_call_t* call, const HostRegistration& registration
 // @limit: engine
 constexpr std::uint64_t kMaxHostResultElements = 1ULL << 24U;
 
-fm_status_t write_result(fm_host_call_t* call, const val& result) {
-  JsNarrowNumericReader reader("host function callback");
-  const bool is_array = reader.is_array(result, "result");
-  if (!reader.ok()) {
-    return fail_host_call(call, reader.message().c_str());
-  }
-  if (!is_array) {
-    fm_value_t value{};
-    std::string text;
-    if (!val_to_value(result, &value, text)) {
-      return fail_host_call(call, "host function callback returned an invalid value");
-    }
-    return result_status(call, fm_host_call_set_result_value(call, &value));
-  }
-
-  const std::uint32_t rows = reader.length(result, "result");
-  std::uint32_t columns = 0;
-  if (rows != 0U) {
-    const val first = reader.array_element(result, 0U, "result row");
-    if (!reader.require_array(first, "result row")) {
-      return fail_host_call(call, reader.message().c_str());
-    }
-    columns = reader.length(first, "result row");
-  }
-  if (!reader.ok()) {
-    return fail_host_call(call, reader.message().c_str());
-  }
-  if (rows > kWholeSheetRect.last_row + 1U || columns > kWholeSheetRect.last_col + 1U) {
-    return fail_host_call(call, "host function callback array exceeds the grid", FM_STATUS_INVALID_ARGUMENT);
-  }
-  const std::uint64_t count = static_cast<std::uint64_t>(rows) * columns;
-  if (count > kMaxHostResultElements) {
-    return fail_host_call(call, "host function callback array is too large", FM_STATUS_SECURITY_RESOURCE_LIMIT);
-  }
-
-  std::vector<fm_value_t> values(static_cast<std::size_t>(count));
+struct HostResultStorage {
+  bool is_array = false;
+  fm_value_t scalar{};
+  std::string text;
+  std::uint32_t rows = 0U;
+  std::uint32_t columns = 0U;
+  std::vector<fm_value_t> values;
   std::deque<std::string> texts;
-  std::size_t index = 0;
-  for (std::uint32_t r = 0; r < rows; ++r) {
-    const val row = reader.array_element(result, r, "result row");
-    if (!reader.require_array(row, "result row") || reader.length(row, "result row") != columns || !reader.ok()) {
-      return fail_host_call(call, "host function callback array must be rectangular");
+
+  const fm_value_t* array_data() const { return values.empty() ? nullptr : values.data(); }
+};
+
+// Reads `result` in the order binding_message.h states for host results, checking the whole shape before
+// allocating for it. `diagnostic` receives the complete message. When `reader.ok()` is false the reader has
+// already recorded its own failure (a throwing getter) and the caller records nothing.
+fm_status_t read_host_result(const val& result, JsNarrowNumericReader& reader, const char* call, const char* field,
+                             HostResultStorage& storage, std::string& diagnostic) {
+  const auto refuse = [&](const char* constraint, fm_status_t status) {
+    if (!reader.ok()) {
+      diagnostic = reader.message();
+      return FM_STATUS_BINDING_CALLBACK_EXCEPTION;
     }
-    for (std::uint32_t c = 0; c < columns; ++c, ++index) {
-      const val cell = reader.array_element(row, c, "result cell");
+    diagnostic = binding::argument_message(call, field, constraint);
+    return status;
+  };
+  const auto type_error = [&](const char* constraint) {
+    return refuse(constraint, FM_STATUS_BINDING_CALLBACK_EXCEPTION);
+  };
+  const std::string row_field = std::string(field) + " row";
+  // Row `r` when it is an array of `storage.columns` elements; `sets_width` takes the width from it instead.
+  const auto read_row = [&](std::uint32_t r, bool sets_width, val* row) -> const char* {
+    *row = reader.array_element(result, r, row_field.c_str());
+    if (!reader.ok() || !reader.is_array(*row, row_field.c_str())) {
+      return binding::kHostResultNotRectangular;
+    }
+    const std::uint32_t length = reader.length(*row, row_field.c_str());
+    if (sets_width) {
+      storage.columns = length;
+    }
+    return reader.ok() && length == storage.columns ? nullptr : binding::kHostResultNotRectangular;
+  };
+
+  storage.is_array = reader.is_array(result, field);
+  if (!reader.ok()) {
+    return type_error(binding::kHostResultNotValue);
+  }
+  if (!storage.is_array) {
+    return val_to_value(result, &storage.scalar, storage.text) ? FM_STATUS_OK
+                                                               : type_error(binding::kHostResultNotValue);
+  }
+
+  storage.rows = reader.length(result, field);
+  if (!reader.ok()) {
+    return type_error(binding::kHostResultNotRectangular);
+  }
+  val row = val::undefined();
+  for (std::uint32_t r = 0U; r < storage.rows; ++r) {
+    if (const char* constraint = read_row(r, r == 0U, &row); constraint != nullptr) {
+      return type_error(constraint);
+    }
+  }
+  if (storage.rows > kWholeSheetRect.last_row + 1U || storage.columns > kWholeSheetRect.last_col + 1U) {
+    return refuse(binding::kHostResultExceedsGrid, FM_STATUS_INVALID_ARGUMENT);
+  }
+  const std::uint64_t count = static_cast<std::uint64_t>(storage.rows) * storage.columns;
+  if (count > kMaxHostResultElements) {
+    return refuse(binding::kHostResultExceedsLimit, FM_STATUS_SECURITY_RESOURCE_LIMIT);
+  }
+
+  storage.values.resize(static_cast<std::size_t>(count));
+  std::size_t index = 0U;
+  const std::string cell_field = std::string(field) + " cell";
+  for (std::uint32_t r = 0U; r < storage.rows; ++r) {
+    // A getter may have reshaped the rows since the shape pass.
+    if (const char* constraint = read_row(r, false, &row); constraint != nullptr) {
+      return type_error(constraint);
+    }
+    for (std::uint32_t c = 0U; c < storage.columns; ++c, ++index) {
+      const val cell = reader.array_element(row, c, cell_field.c_str());
       std::string text;
-      if (!reader.ok() || !val_to_value(cell, &values[index], text)) {
-        return fail_host_call(call, "host function callback array contains an invalid value");
+      if (!reader.ok() || !val_to_value(cell, &storage.values[index], text)) {
+        return type_error(binding::kHostResultInvalidElement);
       }
-      if (values[index].kind == FM_VALUE_KIND_TEXT) {
-        texts.push_back(std::move(text));
-        values[index].u.text = texts.back().c_str();
+      if (storage.values[index].kind == FM_VALUE_KIND_TEXT) {
+        storage.texts.push_back(std::move(text));
+        storage.values[index].u.text = storage.texts.back().c_str();
       }
     }
   }
-  return result_status(call,
-                       fm_host_call_set_result_array(call, rows, columns, values.empty() ? nullptr : values.data()));
+  return FM_STATUS_OK;
+}
+
+fm_status_t write_result(fm_host_call_t* call, const val& result, CapturedStatus* captured) {
+  JsNarrowNumericReader reader(binding::kHostCallbackResultCall);
+  HostResultStorage storage;
+  std::string diagnostic;
+  const fm_status_t status = read_host_result(result, reader, binding::kHostCallbackResultCall,
+                                              binding::kHostCallbackResultPath, storage, diagnostic);
+  if (status != FM_STATUS_OK) {
+    return fail_host_call(call, diagnostic.c_str(), status);
+  }
+  const fm_status_t setter_status =
+      storage.is_array ? fm_host_call_set_result_array(call, storage.rows, storage.columns, storage.array_data())
+                       : fm_host_call_set_result_value(call, &storage.scalar);
+  return result_status(call, setter_status, captured);
 }
 
 fm_status_t invoke_host_function(fm_host_call_t* call, void* data) {
@@ -351,22 +506,55 @@ fm_status_t invoke_host_function(fm_host_call_t* call, void* data) {
     return fail_host_call(call, "host function callback cannot run off its owning thread");
   }
 #endif
+  CapturedStatus setter_failure;
+  fm_status_t callback_status = FM_STATUS_OK;
+  {
+    const HostCallbackScope scope;
+    val args = val::array();
+    if (const fm_status_t status = read_call(call, registration, args); status != FM_STATUS_OK) {
+      return result_status(call, status);
+    }
+    HostTokenContext token_context;
+    token_context.call = call;
+    const auto create_token_entry = reinterpret_cast<std::uintptr_t>(&host_create_token_thunk);
+    const auto token_message_entry = reinterpret_cast<std::uintptr_t>(&host_token_message_thunk);
+    const auto token_context_entry = reinterpret_cast<std::uintptr_t>(&host_token_context_thunk);
+    const val outcome = val::take_ownership(fm_wasm_invoke_host_bridge(
+        registration.weak_holder.as_handle(), args.as_handle(), reinterpret_cast<std::uintptr_t>(&token_context),
+        reinterpret_cast<std::uintptr_t>(&token_context.status), create_token_entry, token_message_entry,
+        token_context_entry));
+    if (outcome.isUndefined()) {
+      callback_status = fail_host_call(call, "host function callback is no longer available");
+    } else {
+      const val error = outcome[1U];
+      if (!error.isNull()) {
+        callback_status = fail_host_call(call, error.as<std::string>().c_str());
+      } else if (token_context.created && outcome[0U].isUndefined()) {
+        callback_status = FM_STATUS_OK;
+      } else {
+        callback_status = write_result(call, outcome[0U], token_context.created ? &setter_failure : nullptr);
+      }
+    }
+  }
+  if (setter_failure.status != FM_STATUS_OK) {
+    record_binding_failure(setter_failure.status, setter_failure.message.c_str(), setter_failure.context.c_str());
+  }
+  return callback_status;
+}
+
+void cancel_host_function(std::uint64_t token, void* data) {
+  const auto& registration = *static_cast<const HostRegistration*>(data);
+#ifdef __EMSCRIPTEN_PTHREADS__
+  // Same rule as invoke_host_function: never touch the JS handle off its owning thread. There is no call to fail.
+  if (pthread_equal(registration.owner_thread, pthread_self()) == 0) {
+    return;
+  }
+#endif
+  if (suppress_host_cancels) {
+    return;
+  }
   const HostCallbackScope scope;
-  val args = val::array();
-  if (const fm_status_t status = read_call(call, registration, args); status != FM_STATUS_OK) {
-    return result_status(call, status);
-  }
-  const val outcome =
-      val::take_ownership(fm_wasm_invoke_host_bridge(registration.weak_holder.as_handle(), args.as_handle()));
-  if (outcome.isUndefined()) {
-    // An unreachable facade has no callback to invoke.
-    return fail_host_call(call, "host function callback is no longer available");
-  }
-  const val error = outcome[1U];
-  if (!error.isNull()) {
-    return fail_host_call(call, error.as<std::string>().c_str());
-  }
-  return write_result(call, outcome[0U]);
+  fm_wasm_cancel_host_holder(registration.weak_holder.as_handle(), static_cast<double>(token));
 }
 
 val host_function_to_val(const fm_host_function_info_t& info) {
@@ -388,6 +576,7 @@ val host_function_to_val(const fm_host_function_info_t& info) {
   out.set("minArity", info.min_arity);
   out.set("maxArity", info.max_arity);
   out.set("recalcAlways", info.recalc_always != 0);
+  out.set("mode", info.mode);
   return out;
 }
 
@@ -400,6 +589,13 @@ struct ParamStrings {
 
 bool host_function_callback_active() {
   return host_callback_active;
+}
+
+void destroy_workbook_without_host_cancels(fm_workbook_t* workbook) {
+  const bool previous = suppress_host_cancels;
+  suppress_host_cancels = true;
+  fm_workbook_destroy(workbook);
+  suppress_host_cancels = previous;
 }
 
 val JsWorkbook::addHostFunction(val input, val weak_holder) {
@@ -420,6 +616,11 @@ val JsWorkbook::addHostFunction(val input, val weak_holder) {
   spec.repeating_count = reader.u32(input, "repeatingCount", 0U, "input.repeatingCount");
   spec.recalc_always =
       reader.boolean(input, "recalcAlways", false, "input.recalcAlways") ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+  const val mode = reader.value(input, "mode", "input.mode");
+  if (!js_value_present(mode)) {
+    reader.fail_required("input.mode");
+  }
+  spec.mode = reader.i32_value(mode, FM_HOST_FUNCTION_MODE_SYNC, "input.mode");
   const val params = reader.value(input, "params", "input.params");
   if (!reader.require_array(params, "input.params")) {
     return val::undefined();
@@ -460,8 +661,21 @@ val JsWorkbook::addHostFunction(val input, val weak_holder) {
     }
   }
   spec.params = descriptors.empty() ? nullptr : descriptors.data();
+  const bool sync = spec.mode == FM_HOST_FUNCTION_MODE_SYNC;
+  const bool async = spec.mode == FM_HOST_FUNCTION_MODE_ASYNC || spec.mode == FM_HOST_FUNCTION_MODE_STREAM;
+  const int32_t cancel_kind = sync ? 0 : async ? 1 : -1;
+  const int32_t carrier = fm_wasm_check_host_holder(registration->weak_holder.as_handle(), cancel_kind);
+  if (carrier != 0) {
+    const char* field = carrier == 2 ? "cancel" : carrier == 3 ? "release" : "invoke";
+    const std::string path = binding::field_path(binding::param_name("Workbook.addHostFunction", 1U), field);
+    const char* constraint =
+        carrier == 2 ? "must be null for SYNC or a function for ASYNC / STREAM" : "must be a function";
+    record_type_error(binding::argument_message("Workbook.addHostFunction", path, constraint).c_str());
+    return val::undefined();
+  }
   spec.thread_safe = FM_TRISTATE_FALSE;
   spec.callback = invoke_host_function;
+  spec.on_cancel = sync ? nullptr : cancel_host_function;
   spec.user_data = registration.get();
   spec.free_user_data = release_host_registration;
   const char* registered_name = nullptr;
@@ -534,6 +748,88 @@ val JsWorkbook::listHostFunctions() const {
     out.set(static_cast<std::uint32_t>(i), host_function_to_val(info));
   }
   return out;
+}
+
+void JsWorkbook::postHostResult(double token, val value, val isFinal) {
+  if (handle_ == nullptr) {
+    record_invalid_handle();
+    return;
+  }
+  constexpr const char* operation = "Workbook.postHostResult";
+  JsNarrowNumericReader reader(operation);
+  const std::string final_field(binding::param_name(operation, 2U));
+  if (!isFinal.isTrue() && !isFinal.isFalse()) {
+    reader.fail_type(final_field.c_str(), "a boolean");
+    return;
+  }
+  const int32_t is_final = isFinal.isTrue() ? 1 : 0;
+  const auto token_id = static_cast<std::uint64_t>(token);
+  const std::string value_field(binding::param_name(operation, 1U));
+  if (value.isNull()) {
+    if (is_final == 0) {
+      const std::string message =
+          binding::argument_message(operation, value_field, "must be a value when " + final_field + " is false");
+      record_type_error(message.c_str());
+      return;
+    }
+    (void)succeeded(fm_workbook_post_host_result_value(handle_, token_id, nullptr, is_final));
+    return;
+  }
+  HostResultStorage storage;
+  std::string diagnostic;
+  const fm_status_t status = read_host_result(value, reader, operation, value_field.c_str(), storage, diagnostic);
+  if (status != FM_STATUS_OK) {
+    // A reader failure is already recorded.
+    if (!reader.ok()) {
+      return;
+    }
+    if (status == FM_STATUS_BINDING_CALLBACK_EXCEPTION) {
+      record_type_error(diagnostic.c_str());
+    } else {
+      record_binding_failure(status, diagnostic.c_str());
+    }
+    return;
+  }
+  const fm_status_t post_status =
+      storage.is_array ? fm_workbook_post_host_result_array(handle_, token_id, storage.rows, storage.columns,
+                                                            storage.array_data(), is_final)
+                       : fm_workbook_post_host_result_value(handle_, token_id, &storage.scalar, is_final);
+  (void)succeeded(post_status);
+}
+
+void JsWorkbook::postHostFailure(double token, val message) {
+  if (handle_ == nullptr) {
+    record_invalid_handle();
+    return;
+  }
+  const auto token_id = static_cast<std::uint64_t>(token);
+  if (message.isNull()) {
+    (void)succeeded(fm_workbook_post_host_failure(handle_, token_id, nullptr));
+    return;
+  }
+  constexpr const char* operation = "Workbook.postHostFailure";
+  JsNarrowNumericReader reader(operation);
+  const std::string field(binding::param_name(operation, 1U));
+  if (!message.isString()) {
+    reader.fail_type(field.c_str(), "a string or null");
+    return;
+  }
+  const std::string storage = reader.string_value(message, field.c_str());
+  if (reader.ok()) {
+    (void)succeeded(fm_workbook_post_host_failure(handle_, token_id, storage.c_str()));
+  }
+}
+
+bool JsWorkbook::hasPendingHostCalls() const {
+  if (handle_ == nullptr) {
+    record_invalid_handle();
+    return false;
+  }
+  std::int32_t pending = 0;
+  if (!succeeded(fm_workbook_has_pending_host_calls(handle_, &pending))) {
+    return false;
+  }
+  return pending != 0;
 }
 
 }  // namespace parts

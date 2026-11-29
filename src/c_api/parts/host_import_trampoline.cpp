@@ -9,9 +9,10 @@ extern "C" __attribute__((import_module("env"), import_name("formulon_host_invok
 
 namespace {
 
-// Import kinds; mirror _HOST_IMPORT_CALL / _HOST_IMPORT_RELEASE in packages/python/formulon/_host_functions.py.
+// Import kinds shared with the Python host.
 constexpr std::int32_t kHostImportCall = 0;
 constexpr std::int32_t kHostImportRelease = 1;
+constexpr std::int32_t kHostImportCancel = 2;
 
 std::int32_t host_record_id(void* user_data) noexcept {
   return static_cast<std::int32_t>(reinterpret_cast<std::uintptr_t>(user_data));
@@ -30,6 +31,10 @@ void host_user_data_free_trampoline(void* user_data) {
   (void)formulon_host_invoke(kHostImportRelease, host_record_id(user_data), 0, 0);
 }
 
+void host_cancel_trampoline(std::uint64_t token, void* user_data) {
+  (void)formulon_host_invoke(kHostImportCancel, host_record_id(user_data), static_cast<std::int64_t>(token), 0);
+}
+
 template <typename Function>
 std::int32_t table_index(Function function) noexcept {
   return static_cast<std::int32_t>(reinterpret_cast<std::uintptr_t>(function));
@@ -43,6 +48,8 @@ extern "C" FM_API std::int32_t formulon_host_trampoline(std::int32_t kind) {
       return table_index(&host_call_trampoline);
     case kHostImportRelease:
       return table_index(&host_user_data_free_trampoline);
+    case kHostImportCancel:
+      return table_index(&host_cancel_trampoline);
     default:
       return 0;
   }

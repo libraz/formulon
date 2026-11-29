@@ -656,6 +656,12 @@ def _check(status: int) -> None:
         raise _relabel_engine_error(FormulonError._from_engine(status))
 
 
+def _require_workbook_handle(handle: int) -> int:
+    if not handle:
+        raise FormulonError(StatusCode.BINDING_INVALID_HANDLE, "the workbook is closed")
+    return handle
+
+
 # `_uint` / `_sint` live in `formulon._c` (imported above) alongside
 # `FormulonError`: they validate a value right at the WASM call boundary
 # that module owns, and `_c.py`'s own `fm_get_status_name` call needs one too.
@@ -9797,6 +9803,7 @@ class Workbook(_NoCopy):
         try:
             # The collector clears weak references before finalizers run, so the release imports need the map back.
             if self._host_registry is not None:
+                self._host_registry.gc_only = True
                 self._host_registry.reattach()
             # A collection inside a host callback cannot destroy now; the outer export drains it.
             if self._handle and LIB._has_host_callback():
@@ -9850,13 +9857,7 @@ class Workbook(_NoCopy):
             return LIB.read_u32(out)
 
     def _require(self) -> int:
-        if not self._handle:
-            raise FormulonError(
-                StatusCode.BINDING_INVALID_HANDLE,
-                "the workbook is closed",
-                "",
-            )
-        return self._handle
+        return _require_workbook_handle(self._handle)
 
     def _check_live(self) -> int:
         """Re-validate the handle at a generator resume point.
@@ -10185,11 +10186,25 @@ class Workbook(_NoCopy):
         :meth:`Sheet.recalc_viewport` does not clean it, and a
         failed recalc leaves it dirty. Under ``CalcMode.AUTO`` a value read
         calculates first, so this is mostly of use under ``CalcMode.MANUAL``.
+        Accepted host function results also count as dirty until the next recalculation.
         """
         h = self._require()
         with _ArgScope() as scope:
             out = scope.out_ptr()
             _check(LIB.fm_workbook_has_dirty_cells(h, out))
+            return LIB.read_i32(out) != 0
+
+    def has_pending_host_calls(self) -> bool:
+        """Whether an asynchronous or streaming host call is waiting for its first result.
+
+        A value, end, failure or cancellation ends the first-result wait.
+        Unlike :meth:`has_dirty_cells`, this query is safe from inside a host
+        function callback.
+        """
+        h = _require_workbook_handle(self._handle)
+        with _ArgScope() as scope:
+            out = scope.out_ptr()
+            _check(LIB.fm_workbook_has_pending_host_calls(h, out))
             return LIB.read_i32(out) != 0
 
     def update_iterative(
@@ -11145,7 +11160,7 @@ class Workbook(_NoCopy):
         input: Union[HostFunctionInput, HostFunction],  # noqa: A002
         callback: HostFunctionCallback,
     ) -> str:
-        """Register a synchronous function for this workbook and return its registered spelling.
+        """Register a function for this workbook and return its registered spelling.
 
         Pass the callback as the second argument. A read :class:`HostFunction` can be passed
         as the input. Its minimum and maximum arity are computed again from the parameters.
@@ -11153,9 +11168,36 @@ class Workbook(_NoCopy):
         declared parameters receive :data:`OMITTED`, blank arguments arrive as ``None``, and extra
         repeating arguments are passed as written. A ``None`` result, whole or as an array element,
         reads as ``0`` as a built-in formula's blank does. An exception raised by the callback makes
-        the call ``#VALUE!`` and is logged to the ``formulon`` logger. Workbook methods called from the
-        callback raise :class:`FormulonError` with ``StatusCode.GRAPH_RECALC_REENTRANT``; the callback
-        must also not wait for another thread to call the binding while it is running.
+        the call ``#VALUE!`` and is logged to the ``formulon`` logger.
+        :meth:`has_pending_host_calls` is safe inside the callback. Other workbook methods raise
+        :class:`FormulonError` with ``StatusCode.GRAPH_RECALC_REENTRANT``. The callback must not
+        wait for another thread to call the binding while it is running.
+
+        ``input.mode`` selects SYNC, ASYNC or STREAM. A SYNC callback returns its result
+        directly. An ASYNC callback may return an object with callable
+        ``add_done_callback``; that object's ``result()`` is posted when it settles. Other
+        values are used immediately; wrap a coroutine with ``asyncio.ensure_future`` first.
+        A STREAM callback sends partial values with ``call.emit(value)`` and finishes with
+        ``call.end()``; it must return ``None``. A blocking wait on the event-loop thread
+        deadlocks settlement; wait from another thread instead. Deferred
+        ``KeyboardInterrupt`` and ``SystemExit`` are re-raised on the thread or event loop that
+        runs the future's done callback; in a ``ThreadPoolExecutor`` worker that ends the worker thread.
+
+        ``add_done_callback`` is called on the thread running the recalculation, so an
+        ``asyncio`` future must belong to an event loop running on that thread. Return a result
+        produced on another thread's loop as the ``concurrent.futures.Future`` from
+        ``asyncio.run_coroutine_threadsafe``, or any future whose ``add_done_callback`` is
+        thread-safe. The binding does not detect the mismatch. A future that never completes,
+        including one whose loop closed before it settled, leaves the call pending: the cell
+        keeps its pending value and :meth:`has_pending_host_calls` stays true, so the wait below
+        does not finish. Bound the wait or remove the function.
+
+        To save after asynchronous or streaming calls, recalculate, then while
+        :meth:`has_pending_host_calls` is true wait for a delivery and recalculate again, and
+        save after the query becomes false. This ensures calls reached by that final recalc
+        have delivered their first result. A recalculating save includes the latest stream value
+        accepted before that recalculation started. A save without recalculation writes the
+        cached values.
 
         The name is a valid defined name (1 to 255 UTF-16 units) that opens with neither ``_`` nor
         U+FF3F (so no ``_xl`` prefix either), holds none of ``?``, ``\\``, U+FF1F, U+FF3C and U+FEFF,
@@ -11165,12 +11207,12 @@ class Workbook(_NoCopy):
         precedence in formulas.
 
         Raises:
-          TypeError: when the input is not host function metadata, ``params`` is not a sequence, or the
-            callback is not callable.
+          TypeError: when the input is not host function metadata, ``params`` is not a sequence,
+            ``mode`` has the wrong type, or the callback is not callable.
           AlreadyExistsError: when a host function of that name is registered or the evaluator already
             gives the name a meaning.
-          InvalidArgumentError: when the name or parameter declaration is invalid, or the description
-            or a parameter description is empty.
+          InvalidArgumentError: when the name, parameter declaration or mode is invalid, a description
+            is empty, or ``recalc_always`` is true in ASYNC or STREAM mode.
           ValueError: when ``repeating_count`` is 2**64 or greater.
           FormulonError: with ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a host callback.
         """
@@ -11907,6 +11949,9 @@ class Workbook(_NoCopy):
             )
 
 
+_HOST_CALLBACK_MEMBERS = frozenset({"has_pending_host_calls"})
+
+
 def _lock_workbook_method(method):
     """Serialize one complete public operation on the shared engine instance.
 
@@ -11926,15 +11971,16 @@ def _lock_workbook_method(method):
             iterator = method(*args, **kwargs)
             try:
                 while True:
-                    with LIB.call_lock:
-                        LIB._require_no_host_callback()
+                    with LIB._host_call_scope():
+                        if method.__name__ not in _HOST_CALLBACK_MEMBERS:
+                            LIB._require_no_host_callback()
                         try:
                             item = next(iterator)
                         except StopIteration:
                             return
                     yield item
             finally:
-                with LIB.call_lock:
+                with LIB._host_call_scope():
                     close = getattr(iterator, "close", None)
                     if close is not None:
                         close()
@@ -11949,7 +11995,7 @@ def _lock_workbook_method(method):
             # teardown has already cleared LIB. During normal execution the
             # same RLock also covers the nested close() call.
             try:
-                with LIB.call_lock:
+                with LIB._host_call_scope():
                     return method(*args, **kwargs)
             except Exception:  # noqa: BLE001 - finalizers must not raise
                 return None
@@ -11958,8 +12004,9 @@ def _lock_workbook_method(method):
 
     @wraps(method)
     def locked(*args, **kwargs):
-        with LIB.call_lock:
-            LIB._require_no_host_callback()
+        with LIB._host_call_scope():
+            if method.__name__ not in _HOST_CALLBACK_MEMBERS:
+                LIB._require_no_host_callback()
             return method(*args, **kwargs)
 
     return locked

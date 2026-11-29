@@ -256,22 +256,30 @@ entries:
   enum.host_function_mode:
     kind: enum
     c: fm_host_function_mode_t
-    surfaces: [c]
+    js: HostFunctionMode
+    py: HostFunctionMode
+    surfaces: [c, wasm, native, py]
   constant.fm_host_function_mode_sync:
     kind: constant
     c: FM_HOST_FUNCTION_MODE_SYNC
     enum: enum.host_function_mode
-    surfaces: [c]
+    js: Sync
+    py: SYNC
+    surfaces: [c, wasm, native, py]
   constant.fm_host_function_mode_async:
     kind: constant
     c: FM_HOST_FUNCTION_MODE_ASYNC
     enum: enum.host_function_mode
-    surfaces: [c]
+    js: Async
+    py: ASYNC
+    surfaces: [c, wasm, native, py]
   constant.fm_host_function_mode_stream:
     kind: constant
     c: FM_HOST_FUNCTION_MODE_STREAM
     enum: enum.host_function_mode
-    surfaces: [c]
+    js: Stream
+    py: STREAM
+    surfaces: [c, wasm, native, py]
   enum.host_param_kind:
     kind: enum
     c: fm_host_param_kind_t
@@ -446,8 +454,11 @@ entries:
     scope: host_call
     noun: caller
     c: fm_host_call_get_caller
-    surfaces: [c]
+    js: caller
+    py: caller
+    surfaces: [c, wasm, native, py]
     missing: null
+    exception: "The bindings expose the caller as a property of the call object, while C hosts read it through an accessor."
   host_call.set_result_value:
     kind: op
     scope: host_call
@@ -489,7 +500,10 @@ entries:
     scope: workbook
     noun: host_failure
     c: fm_workbook_post_host_failure
-    surfaces: [c]
+    js: postHostFailure
+    params: { token: int, message: string }
+    surfaces: [c, wasm, native]
+    internal: true
   host_result_listener.set:
     kind: op
     scope: workbook
@@ -501,8 +515,51 @@ entries:
     scope: workbook
     noun: pending_host_calls
     c: fm_workbook_has_pending_host_calls
+    js: hasPendingHostCalls
+    py: has_pending_host_calls
     returns: bool
-    surfaces: [c]
+    surfaces: [c, wasm, native, py]
+  binding.post_host_result:
+    kind: op
+    scope: workbook
+    noun: host_result
+    js: postHostResult
+    params: { token: int, value: "union:Value", is_final: bool }
+    surfaces: [wasm, native]
+    internal: true
+    exception: "One raw method for HostCall emit/end and Promise settlement covers both scalar and array C posts."
+  binding.set_host_result_listener:
+    kind: op
+    scope: workbook
+    noun: host_result_listener
+    js: setHostResultListener
+    surfaces: [wasm, native]
+    facade: handwritten
+    exception: "The JavaScript listener coalesces binding posts into one notification per microtask without a token, while the C listener reports every post with its token on the posting thread."
+  host_call.emit:
+    kind: op
+    scope: host_call
+    noun: result
+    js: emit
+    py: emit
+    surfaces: [wasm, native, py]
+    exception: "The binding posts a streaming partial through the call object, while C hosts post with a token and a workbook."
+  host_call.end:
+    kind: op
+    scope: host_call
+    noun: result
+    js: end
+    py: end
+    surfaces: [wasm, native, py]
+    exception: "The binding ends a stream through the call object, while C hosts post a valueless final."
+  host_call.set_cancel_listener:
+    kind: op
+    scope: host_call
+    noun: cancel_listener
+    js: setCancelListener
+    py: set_cancel_listener
+    surfaces: [wasm, native, py]
+    exception: "The binding installs cancellation listeners per call, while C hosts supply a cancellation callback per registration."
   type.status:
     kind: typedef
     c: fm_status_t

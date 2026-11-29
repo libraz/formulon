@@ -689,10 +689,15 @@ def _check_host_call(row: dict, w: str) -> List[str]:
     return problems
 
 
-def _check_host_registration_flags(spec: dict, path: str, allow_numeric_recalc: bool, w: str) -> List[str]:
+def _check_host_registration_flags(
+    spec: dict, path: str, allow_numeric_recalc: bool, w: str, *, allow_mode_type_probe: bool = False
+) -> List[str]:
     problems = []
     if "mode" in spec and not _int(spec["mode"]):
-        problems.append(f"{w}: {path}.mode is an integer ordinal")
+        # Only these kinds are a TypeError on every binding; null and fractions are not.
+        type_probe = isinstance(spec["mode"], (str, bool, list, dict))
+        if not (allow_mode_type_probe and type_probe):
+            problems.append(f"{w}: {path}.mode is an integer ordinal")
     if "on_cancel" in spec and not isinstance(spec["on_cancel"], bool):
         problems.append(f"{w}: {path}.on_cancel is a bool")
     if "recalc_always" in spec:
@@ -713,13 +718,25 @@ def _check_host_registration(row: dict, w: str) -> List[str]:
         unknown = set(spec) - HOST_SPEC_FIELDS
         if unknown:
             problems.append(f"{w}: unknown spec fields {sorted(unknown)}")
-        if "only" in spec and not _host_surfaces_ok(spec["only"]):
+        only = spec.get("only", ["c", "js", "py"])
+        surfaces_ok = _host_surfaces_ok(only)
+        if not surfaces_ok:
             problems.append(f"{w}: spec.only lists distinct surfaces from {sorted(HOST_SURFACES)}")
         operation = spec.get("operation", "add")
         if not isinstance(operation, str) or operation not in HOST_OPERATIONS:
             problems.append(f"{w}: spec.operation is one of {sorted(HOST_OPERATIONS)}")
-        allow_numeric_recalc = spec.get("only") == ["c"] or row["c_status"] is None
-        problems.extend(_check_host_registration_flags(spec, "spec", allow_numeric_recalc, w))
+        allow_numeric_recalc = only == ["c"] or row["c_status"] is None
+        bindings = [surface for surface in ("js", "py") if surfaces_ok and surface in only]
+        allow_mode_type_probe = (
+            row["c_status"] is None
+            and bool(bindings)
+            and all(row[f"{surface}_error"] == "TypeError" for surface in bindings)
+        )
+        problems.extend(
+            _check_host_registration_flags(
+                spec, "spec", allow_numeric_recalc, w, allow_mode_type_probe=allow_mode_type_probe
+            )
+        )
         if "expected_name" in spec:
             name = spec["expected_name"]
             if not (
@@ -750,8 +767,8 @@ def _check_host_registration(row: dict, w: str) -> List[str]:
                     problems.extend(
                         _check_host_registration_flags(register, "before.register", allow_numeric_recalc, w)
                     )
-                elif not isinstance(register, str):
-                    problems.append(f"{w}: before.register is a name or a registration spec object")
+                else:
+                    problems.append(f"{w}: before.register is a registration spec object")
     for key, names in _host_status_names().items():
         value = row[key]
         if value is not None and not (isinstance(value, str) and value in names):
@@ -1056,6 +1073,13 @@ def self_test() -> List[str]:
         "js_error": None,
         "py_error": None,
     }
+    good_host_mode_type_probe = {
+        "id": "wrong_mode_type",
+        "spec": {"mode": "1"},
+        "c_status": None,
+        "js_error": "TypeError",
+        "py_error": "TypeError",
+    }
     async_post = {"token": 1, "value": 42, "final": False, "thread": "other", "status": "OK"}
     async_read = {"read": {"cell": "D5", "expect": {"error": "Busy"}}}
     async_setup = [{"recalc": {}}, {"expect": {"invocations": 1}}]
@@ -1117,6 +1141,8 @@ def self_test() -> List[str]:
     baseline = parse(good_parse) + date(good_date) + rt(good_rt) + check_to_native(good_native)
     baseline += host() + host(table_call) + host(volatile_table_call) + host_async(**async_end_on_async)
     baseline += host(registration=good_host_mode_registration)
+    baseline += host(registration=good_host_mode_type_probe)
+    baseline += host(registration=with_(good_host_mode_type_probe, spec={"mode": "1", "only": ["js"]}, py_error=None))
     if baseline:
         return [f"well-formed fixture rejected: {baseline}"]
     negatives: Dict[str, Callable[[], List[str]]] = {
@@ -1203,8 +1229,20 @@ def self_test() -> List[str]:
         "host: invalid registration operation": lambda: host(
             registration=with_(good_host_registration, spec={"operation": "get_param_at"})
         ),
+        "host: fractional mode as a type probe": lambda: host(
+            registration=with_(good_host_mode_type_probe, spec={**good_host_mode_type_probe["spec"], "mode": 1.5})
+        ),
+        "host: null mode as a type probe": lambda: host(
+            registration=with_(good_host_mode_type_probe, spec={**good_host_mode_type_probe["spec"], "mode": None})
+        ),
         "host: non-integer registration mode": lambda: host(
-            registration=with_(good_host_registration, spec={"mode": "1"})
+            registration=with_(good_host_mode_type_probe, c_status="INVALID_ARGUMENT")
+        ),
+        "host: non-integer mode without a type error on every binding": lambda: host(
+            registration=with_(good_host_mode_type_probe, py_error=None)
+        ),
+        "host: non-integer mode with no binding surface": lambda: host(
+            registration=with_(good_host_mode_type_probe, spec={"mode": "1", "only": ["c"]})
         ),
         "host: non-boolean cancellation callback": lambda: host(
             registration=with_(good_host_registration, spec={"mode": 1, "on_cancel": 1})
@@ -1227,10 +1265,10 @@ def self_test() -> List[str]:
                 },
             )
         ),
-        "host: setup registration neither name nor object": lambda: host(
+        "host: setup registration as a string": lambda: host(
             registration=with_(
                 good_host_mode_registration,
-                spec={**good_host_mode_registration["spec"], "before": {"register": 1}},
+                spec={**good_host_mode_registration["spec"], "before": {"register": "HOSTTEST"}},
             )
         ),
         "host: numeric recalc flag on mixed surfaces": lambda: host(

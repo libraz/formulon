@@ -312,6 +312,7 @@ WORKBOOK_METHODS = (
     "get_theme_script_font",
     "get_workbook_protection",
     "has_dirty_cells",
+    "has_pending_host_calls",
     "list_cell_styles",
     "list_defined_names",
     "list_external_links",
