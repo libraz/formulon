@@ -852,10 +852,10 @@ TEST(InsertDeleteCells, DefinedNamesFollowTheBandRule) {
     const char* block;
   };
   const Case cases[] = {
-      {CellShift::kDown, "=Sheet1!$B$8", "=Sheet1!$D$3", "=Sheet1!$B$5:$C$6"},
-      {CellShift::kRight, "=Sheet1!$B$6", "=Sheet1!$F$3", "=Sheet1!$D$3:$E$4"},
-      {CellShift::kUp, "=Sheet1!$B$4", "=Sheet1!$D$3", "=Sheet1!#REF!"},
-      {CellShift::kLeft, "=Sheet1!$B$6", "=Sheet1!$B$3", "=Sheet1!#REF!"},
+      {CellShift::kDown, "Sheet1!$B$8", "Sheet1!$D$3", "Sheet1!$B$5:$C$6"},
+      {CellShift::kRight, "Sheet1!$B$6", "Sheet1!$F$3", "Sheet1!$D$3:$E$4"},
+      {CellShift::kUp, "Sheet1!$B$4", "Sheet1!$D$3", "Sheet1!#REF!"},
+      {CellShift::kLeft, "Sheet1!$B$6", "Sheet1!$B$3", "Sheet1!#REF!"},
   };
   for (const Case& c : cases) {
     SCOPED_TRACE(ShiftName(c.shift));
@@ -868,7 +868,7 @@ TEST(InsertDeleteCells, DefinedNamesFollowTheBandRule) {
     EXPECT_EQ(NameFormula(wb, "PointB6"), c.b6);
     EXPECT_EQ(NameFormula(wb, "PointD3"), c.d3);
     EXPECT_EQ(NameFormula(wb, "NBlock"), c.block);
-    EXPECT_EQ(NameFormula(wb, "NWide"), "=Sheet1!$A$1:$C$10");
+    EXPECT_EQ(NameFormula(wb, "NWide"), "Sheet1!$A$1:$C$10");
   }
 }
 
@@ -1754,16 +1754,16 @@ TEST(InsertDeleteCells, TotalsOnAndOffAdjustNamesInsideTheBand) {
     AddKv(wb);
     SetName(wb, "markOne", "=Sheet1!$A$6");
     TotalsOn(wb);
-    EXPECT_EQ(NameFormula(wb, "markOne"), "=Sheet1!$A$7");
+    EXPECT_EQ(NameFormula(wb, "markOne"), "Sheet1!$A$7");
     TotalsOff(wb);
-    EXPECT_EQ(NameFormula(wb, "markOne"), "=Sheet1!$A$6");
+    EXPECT_EQ(NameFormula(wb, "markOne"), "Sheet1!$A$6");
   }
   {
     Workbook wb = Workbook::create();
     AddKv(wb);
     SetName(wb, "markTwo", "=Sheet1!$A$1:$C$6");
     TotalsOn(wb);
-    EXPECT_EQ(NameFormula(wb, "markTwo"), "=Sheet1!$A$1:$C$6");
+    EXPECT_EQ(NameFormula(wb, "markTwo"), "Sheet1!$A$1:$C$6");
     ExpectTotalsRefused(wb, false, "A1:B5");
   }
 }
@@ -2137,7 +2137,7 @@ TEST(InsertDeleteCells, RuleDefinedNameOutsideStaysOnInsertRight) {
   Workbook wb = Workbook::create();
   SetName(wb, "N", "=Sheet1!$D$6:$E$7");
   ExpectOk(Edit(wb, "B3:C4", CellShift::kRight));
-  EXPECT_EQ(NameFormula(wb, "N"), "=Sheet1!$D$6:$E$7");
+  EXPECT_EQ(NameFormula(wb, "N"), "Sheet1!$D$6:$E$7");
 }
 
 TEST(InsertDeleteCells, RuleMergeOutsideStaysOnDeleteUp) {
@@ -2182,7 +2182,7 @@ TEST(InsertDeleteCells, RuleDefinedNameFollowsAWholeWidthInsertDown) {
   Workbook wb = Workbook::create();
   SetName(wb, "N", "=Sheet1!$A$6:$B$7");
   ExpectOk(Edit(wb, "A3:XFD4", CellShift::kDown));
-  EXPECT_EQ(NameFormula(wb, "N"), "=Sheet1!$A$8:$B$9");
+  EXPECT_EQ(NameFormula(wb, "N"), "Sheet1!$A$8:$B$9");
 }
 
 TEST(InsertDeleteCells, RuleMergeStraddlingIsUnmergedOnInsertRight) {
@@ -2249,7 +2249,7 @@ TEST(InsertDeleteCells, RuleDefinedNameAcrossTheEdgeShrinksOnDeleteUp) {
   Workbook wb = Workbook::create();
   SetName(wb, "N", "=Sheet1!$B$2:$C$5");
   ExpectOk(Edit(wb, "B3:C4", CellShift::kUp));
-  EXPECT_EQ(NameFormula(wb, "N"), "=Sheet1!$B$2:$C$3");
+  EXPECT_EQ(NameFormula(wb, "N"), "Sheet1!$B$2:$C$3");
 }
 
 TEST(InsertDeleteCells, RuleArrayFormulaStraddlingRefusesInsertRight) {
@@ -2429,7 +2429,7 @@ TEST(InsertDeleteCells, RuleDefinedNameInsideMovesLeft) {
   Workbook wb = Workbook::create();
   SetName(wb, "N", "=Sheet1!$D$3:$E$4");
   ExpectOk(Edit(wb, "B3:C4", CellShift::kLeft));
-  EXPECT_EQ(NameFormula(wb, "N"), "=Sheet1!$B$3:$C$4");
+  EXPECT_EQ(NameFormula(wb, "N"), "Sheet1!$B$3:$C$4");
 }
 
 TEST(InsertDeleteCells, RuleConditionalFormatOutsideStaysOnInsertRight) {
@@ -2495,7 +2495,7 @@ TEST(InsertDeleteCells, RuleDefinedNameStraddlingStaysOnInsertRight) {
   Workbook wb = Workbook::create();
   SetName(wb, "N", "=Sheet1!$D$2:$E$3");
   ExpectOk(Edit(wb, "B3:C4", CellShift::kRight));
-  EXPECT_EQ(NameFormula(wb, "N"), "=Sheet1!$D$2:$E$3");
+  EXPECT_EQ(NameFormula(wb, "N"), "Sheet1!$D$2:$E$3");
 }
 
 TEST(InsertDeleteCells, RuleHyperlinkFollowsAWholeWidthDeleteUp) {

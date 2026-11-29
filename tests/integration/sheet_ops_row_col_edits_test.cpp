@@ -46,7 +46,7 @@ TEST(WorkbookRowColEdits, QualifiedBuiltinsStayEdgeFreeWhenNamesForceFullReindex
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 2, 2, "=B2")));
   ASSERT_TRUE(static_cast<bool>(wb.insert_rows(0, 0, 1)));
   ASSERT_EQ(wb.defined_names().size(), 1U);
-  EXPECT_EQ(wb.defined_names()[0].formula, "=Sheet1!$A$3");
+  EXPECT_EQ(wb.defined_names()[0].formula, "Sheet1!$A$3");
   EXPECT_TRUE(wb.recalc_engine().dep_graph().dependencies_of({0, 2, 1}).empty());
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   ASSERT_TRUE(wb.sheet(0).cell_at(3, 2)->cached_value.is_error());

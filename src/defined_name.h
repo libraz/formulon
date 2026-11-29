@@ -37,12 +37,12 @@ struct DefinedNameKey {
 /// In-memory representation of one `<definedName>` element from
 /// `xl/workbook.xml`. `name` is preserved with its authored case
 /// (although Excel matches names case-insensitively at use-site);
-/// `formula` is the raw formula text (Excel sometimes wraps the body in
-/// surrounding whitespace, which the reader strips). `local_sheet_id`
-/// follows the OOXML attribute semantics: `-1` means workbook scope,
-/// `>= 0` is a 0-based sheet index for sheet-scoped names. `comment`
-/// is the optional human-readable note Excel exposes in the Name
-/// Manager dialog.
+/// `formula` is the formula body without a leading '='. The OOXML
+/// reader also strips surrounding whitespace. `local_sheet_id` follows
+/// the OOXML attribute semantics: `-1` means workbook scope, `>= 0` is
+/// a 0-based sheet index for sheet-scoped names. `comment` is the
+/// optional human-readable note Excel exposes in the Name Manager
+/// dialog.
 struct DefinedName {
   DefinedName() = default;
   // Keeps the five-field construction shape for call sites that initialise

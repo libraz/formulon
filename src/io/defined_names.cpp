@@ -19,6 +19,7 @@
 #include "pugixml.hpp"
 #include "utils/error.h"
 #include "utils/expected.h"
+#include "utils/formula_text.h"
 #include "utils/strings.h"
 #include "utils/structured_log.h"
 
@@ -96,12 +97,12 @@ Expected<std::vector<DefinedName>, Error> read_defined_names(const pugi::xml_doc
     // already undergone XML entity decoding; `AppendOoxmlTextUnescaped`
     // additionally decodes the OOXML `_xHHHH_` control-character escapes
     // the writer emits for this slot, matching every other element-text
-    // reader. Strip framing whitespace after that; interior whitespace
-    // stays put so round-tripping a formula that genuinely contains
-    // spaces is faithful.
+    // reader. Strip framing whitespace after that, then one leading '=';
+    // interior whitespace stays put so round-tripping a formula that
+    // genuinely contains spaces is faithful.
     entry.formula.clear();
     AppendOoxmlTextUnescaped(entry.formula, dn.child_value());
-    entry.formula = std::string(strings::trim(entry.formula));
+    entry.formula = std::string(strip_formula_prefix(strings::trim(entry.formula)));
     // Canonicalise the storage prefixes Excel tags post-2007 / LET-LAMBDA
     // constructs with (`_xlfn.`, `_xlfn._xlws.`, `_xlws.`, `_xlpm.`) so a
     // defined name holding `_xlfn.LAMBDA(_xlpm.x, ...)` is stored and

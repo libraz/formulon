@@ -199,7 +199,7 @@ TEST(DefinedNamesReader, HiddenUsesXsdBooleanLexiconAndPreservesPayloads) {
   const std::vector<bool> expected_hidden = {true, true, true, false, false, false, false, false, false, false};
   for (std::size_t i = 0; i < expected_names.size(); ++i) {
     EXPECT_EQ(names_or.value()[i].name, expected_names[i]);
-    EXPECT_EQ(names_or.value()[i].formula, "=SUM(A1, A2)");
+    EXPECT_EQ(names_or.value()[i].formula, "SUM(A1, A2)");
     EXPECT_EQ(names_or.value()[i].comment, "keep");
     EXPECT_EQ(names_or.value()[i].hidden, expected_hidden[i]);
   }
@@ -245,7 +245,7 @@ TEST(DefinedNamesReader, FormulaWhitespaceIsTrimmed) {
   auto names_or = read_defined_names(doc);
   ASSERT_TRUE(static_cast<bool>(names_or));
   ASSERT_EQ(names_or.value().size(), 1U);
-  EXPECT_EQ(names_or.value()[0].formula, "=SUM(A1, A2, A3)");
+  EXPECT_EQ(names_or.value()[0].formula, "SUM(A1, A2, A3)");
 }
 
 TEST(DefinedNamesReader, XlfnAndXlpmStoragePrefixesAreStripped) {

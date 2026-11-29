@@ -22,10 +22,12 @@
 #include "parser/ast.h"
 #include "parser/external_book_spelling.h"
 #include "parser/formula_prefix.h"
+#include "parser/parse_status.h"
 #include "sheet.h"
 #include "sheet_name.h"
 #include "utils/error.h"
 #include "utils/expected.h"
+#include "utils/formula_text.h"
 #include "utils/name_syntax.h"
 #include "utils/status_macros.h"
 #include "utils/strings.h"
@@ -42,6 +44,21 @@ namespace {
 using detail::defined_name_index;
 using detail::find_defined_name;
 using detail::kFilterDatabaseName;
+
+/// `formula` without its leading '=', bound to `book_name`; refuses a bare '=' and a second '=' as entry does.
+Expected<std::string, Error> normalize_defined_name_body(std::string formula, std::string_view book_name) {
+  const std::size_t prefix = formula_prefix_len(formula);
+  if (prefix != 0U && (formula.size() == prefix || formula[prefix] == '=')) {
+    const auto code = formula.size() == prefix ? parser::ParseErrorCode::ExpectedExpression
+                                               : parser::ParseErrorCode::EntryDoubleEquals;
+    return make_error(parser::parse_error_status(code), parser::default_message(code), "field=formula");
+  }
+  formula.erase(0, prefix);
+  if (!book_name.empty()) {
+    return parser::bind_self_book_names(formula, book_name);
+  }
+  return formula;
+}
 
 /// Diagnostic context naming a defined-name scope: `scope=workbook` or
 /// `scope=<sheet index>` (a workbook-scope id is -1).
@@ -216,10 +233,8 @@ Expected<DefinedNameKey, Error> Workbook::resolve_defined_name_key_unlocked(std:
 Expected<DefinedNameKey, Error> Workbook::resolve_defined_name_key(std::string name, std::string formula,
                                                                    std::int32_t local_sheet_id) const {
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
-  if (!file_name().empty()) {
-    formula = parser::bind_self_book_names(formula, file_name());
-  }
-  return resolve_defined_name_key_unlocked(name, formula, local_sheet_id);
+  ASSIGN_OR_RETURN(auto body, normalize_defined_name_body(std::move(formula), file_name()));
+  return resolve_defined_name_key_unlocked(name, body, local_sheet_id);
 }
 
 Expected<void, Error> Workbook::set_defined_name_scoped(std::string name, std::string formula,
@@ -229,9 +244,7 @@ Expected<void, Error> Workbook::set_defined_name_scoped(std::string name, std::s
   // count between validation and insertion, or a recalc can observe the
   // new definition before its graph is rebuilt.
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
-  if (!file_name().empty()) {
-    formula = parser::bind_self_book_names(formula, file_name());
-  }
+  ASSIGN_OR_RETURN(formula, normalize_defined_name_body(std::move(formula), file_name()));
   ASSIGN_OR_RETURN(auto resolved, resolve_defined_name_key_unlocked(name, formula, local_sheet_id));
   name = std::move(resolved.name);
   local_sheet_id = resolved.local_sheet_id;

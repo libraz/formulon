@@ -727,7 +727,7 @@ TEST(WorkbookSheetOps, SetDefinedNameAddsEntry) {
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Pi", "=3.14159")));
   ASSERT_EQ(wb.defined_names().size(), 1U);
   EXPECT_EQ(wb.defined_names()[0].name, "Pi");
-  EXPECT_EQ(wb.defined_names()[0].formula, "=3.14159");
+  EXPECT_EQ(wb.defined_names()[0].formula, "3.14159");
   EXPECT_EQ(wb.defined_names()[0].local_sheet_id, -1);
 }
 
@@ -738,7 +738,54 @@ TEST(WorkbookSheetOps, SetDefinedNameUpdatesExisting) {
   ASSERT_EQ(wb.defined_names().size(), 1U);
   // The update takes the new spelling, as Excel's Names.Add does.
   EXPECT_EQ(wb.defined_names()[0].name, "PI");
-  EXPECT_EQ(wb.defined_names()[0].formula, "=3.14159");
+  EXPECT_EQ(wb.defined_names()[0].formula, "3.14159");
+}
+
+TEST(WorkbookSheetOps, DefinedNameAcceptsFormulaWithOrWithoutLeadingEquals) {
+  Workbook wb = Workbook::create();
+  for (const char* formula : {"=1+1", "1+1"}) {
+    SCOPED_TRACE(formula);
+    ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("GlobalTotal", formula)));
+    ASSERT_TRUE(static_cast<bool>(wb.set_defined_name_scoped("LocalTotal", formula, 0)));
+    ASSERT_EQ(wb.defined_names().size(), 2U);
+    EXPECT_EQ(wb.defined_names()[0].formula, "1+1");
+    EXPECT_EQ(wb.defined_names()[1].formula, "1+1");
+  }
+}
+
+TEST(WorkbookSheetOps, DefinedNameRejectsMissingBodyAndSecondLeadingEquals) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Total", "1")));
+  for (const char* formula : {"=", "==1"}) {
+    SCOPED_TRACE(formula);
+    const auto key = wb.resolve_defined_name_key("Total", formula, -1);
+    ASSERT_FALSE(static_cast<bool>(key));
+    EXPECT_EQ(key.error().code, FormulonErrorCode::kParserUnexpectedToken);
+    const auto result = wb.set_defined_name("Total", formula);
+    ASSERT_FALSE(static_cast<bool>(result));
+    EXPECT_EQ(result.error().code, FormulonErrorCode::kParserUnexpectedToken);
+    EXPECT_EQ(result.error().context, "field=formula");
+    ASSERT_EQ(wb.defined_names().size(), 1U);
+    EXPECT_EQ(wb.defined_names()[0].formula, "1");
+  }
+}
+
+TEST(WorkbookSheetOps, SavedDefinedNamesHaveNoLeadingEquals) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("GlobalTotal", "=1+1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name_scoped("LocalRange", "=Sheet1!$A$1", 0)));
+
+  auto saved = wb.save();
+  ASSERT_TRUE(static_cast<bool>(saved));
+  pugi::xml_document workbook_xml;
+  ASSERT_TRUE(workbook_xml.load_string(SavedPart(saved.value(), "xl/workbook.xml").c_str()));
+  const pugi::xml_node names = workbook_xml.child("workbook").child("definedNames");
+  const pugi::xml_node total = names.find_child_by_attribute("definedName", "name", "GlobalTotal");
+  const pugi::xml_node range = names.find_child_by_attribute("definedName", "name", "LocalRange");
+  ASSERT_TRUE(total);
+  ASSERT_TRUE(range);
+  EXPECT_STREQ(total.child_value(), "1+1");
+  EXPECT_STREQ(range.child_value(), "Sheet1!$A$1");
 }
 
 TEST(WorkbookSheetOps, SetDefinedNameEmptyFormulaRemovesEntry) {
