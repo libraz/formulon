@@ -40,6 +40,10 @@ void AppendXmlEscapedCrlf(std::string& out, std::string_view in);
 // pugi::xml will escape `&` / `<` / `>` when it serialises the node.
 void AppendOoxmlTextEscaped(std::string& out, std::string_view in);
 
+/// True when `in` is valid UTF-8 with no C0 control (TAB / LF / CR included),
+/// U+FFFE or U+FFFF: text an attribute carries verbatim, without references.
+bool xml_attribute_text_is_lossless(std::string_view in) noexcept;
+
 // Escapes `in` for an attribute value (`name="..."`). `& < "` become named
 // entities; `>` and `'` stay raw, as Excel writes them. Attribute-value
 // normalisation turns a literal TAB / LF / CR into a space, so those three
@@ -53,7 +57,8 @@ void AppendOoxmlTextEscaped(std::string& out, std::string_view in);
 // the exact inverse of this function: every string an XML 1.0 attribute can
 // carry round-trips byte for byte. The bytes it cannot carry -- the C0
 // controls other than TAB / LF / CR, and invalid UTF-8 -- are replaced with
-// U+FFFD, which makes a second pass a fixed point.
+// U+FFFD, which makes a second pass a fixed point. U+FFFE / U+FFFF are
+// written as is; check `xml_attribute_text_is_lossless` first where that matters.
 //
 // This is also the escaper for `Relationship/@Target`: an `xsd:anyURI` must
 // not gain OOXML escapes, and this function emits none. Element text that is

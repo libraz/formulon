@@ -36,12 +36,22 @@ namespace formulon {
 namespace io {
 namespace xlsb {
 
+namespace {
+
+/// Progress through the calc-features FRT block. A close before any block
+/// is ignored; anything else out of shape makes the block not decoded.
+enum class CalcFeaturesState { kNone, kStrayEnd, kOpen, kClosed, kBad };
+
+}  // namespace
+
 void ApplyWorkbookBinInfo(const WorkbookBinInfo& info, Workbook& wb) {
   wb.set_date1904(info.date1904);
   wb.set_workbook_pr_xml(info.workbook_pr_xml);
   wb.set_workbook_protection_xml(info.protection_xml);
   wb.set_book_views_xml(info.book_views_xml);
   wb.set_loaded_abs_path(info.abs_path);
+  wb.set_file_version_xml(info.file_version_xml);
+  wb.set_calc_features(info.calc_features);
   if (info.has_calc_props) {
     wb.set_calc_mode(info.calc_props.mode);
     wb.set_iterative_options(info.calc_props.iterative);
@@ -55,10 +65,58 @@ Expected<WorkbookBinInfo, Error> DecodeWorkbookBin(const std::vector<std::uint8_
   WorkbookBinInfo info;
   std::string book_views;
   ByteSpan protection_iso{};
+  bool file_version_seen = false;
+  bool file_version_not_decoded = false;
+  CalcFeaturesState calc_features = CalcFeaturesState::kNone;
+  std::vector<std::string> calc_feature_names;
   ByteSpan cursor{body.data(), body.size()};
   while (cursor.size > 0) {
     ASSIGN_OR_RETURN(auto rec_or, read_record(cursor));
     const XlsbRecord& rec = rec_or;
+    if (rec.type == kBrtFileVersion) {
+      if (file_version_seen) {
+        info.file_version_xml.clear();
+        if (!file_version_not_decoded) {
+          ++info.skipped_feature_count;
+          StructuredLog("xlsb.file_version.not_decoded").warn();
+        }
+        file_version_not_decoded = true;
+      } else {
+        file_version_seen = true;
+        if (!decode_file_version(rec.payload, info.file_version_xml)) {
+          info.file_version_xml.clear();
+          ++info.skipped_feature_count;
+          StructuredLog("xlsb.file_version.not_decoded").warn();
+          file_version_not_decoded = true;
+        }
+      }
+      continue;
+    }
+    if (rec.type == kBeginCalcFeatures) {
+      const bool opens = calc_features == CalcFeaturesState::kNone && rec.payload.size == 0U;
+      calc_features = opens ? CalcFeaturesState::kOpen : CalcFeaturesState::kBad;
+      continue;
+    }
+    if (rec.type == kCalcFeature) {
+      const bool decoded =
+          calc_features == CalcFeaturesState::kOpen && decode_calc_feature(rec.payload, calc_feature_names);
+      calc_features = decoded ? CalcFeaturesState::kOpen : CalcFeaturesState::kBad;
+      continue;
+    }
+    if (rec.type == kEndCalcFeatures) {
+      if (calc_features == CalcFeaturesState::kOpen) {
+        const bool closes = rec.payload.size == 0U && !calc_feature_names.empty();
+        calc_features = closes ? CalcFeaturesState::kClosed : CalcFeaturesState::kBad;
+      } else if (calc_features == CalcFeaturesState::kNone || calc_features == CalcFeaturesState::kStrayEnd) {
+        calc_features = CalcFeaturesState::kStrayEnd;
+      } else {
+        calc_features = CalcFeaturesState::kBad;
+      }
+      continue;
+    }
+    if (calc_features == CalcFeaturesState::kOpen && rec.type != kFrtBegin && rec.type != kFrtEnd) {
+      calc_features = CalcFeaturesState::kBad;
+    }
     if (rec.type == static_cast<std::uint16_t>(XlsbRecordType::BrtWbProp)) {
       // BrtWbProp ([MS-XLSB] 2.4.868): flags, dwThemeVersion, CodeName.
       if (!decode_wb_prop(rec.payload, info.workbook_pr_xml, info.date1904)) {
@@ -133,6 +191,12 @@ Expected<WorkbookBinInfo, Error> DecodeWorkbookBin(const std::vector<std::uint8_
         break;
     }
     info.sheets.push_back(std::move(entry));
+  }
+  if (calc_features == CalcFeaturesState::kClosed) {
+    info.calc_features = std::move(calc_feature_names);
+  } else if (calc_features == CalcFeaturesState::kOpen || calc_features == CalcFeaturesState::kBad) {
+    ++info.skipped_feature_count;
+    StructuredLog("xlsb.calc_features.not_decoded").warn();
   }
   if (!book_views.empty()) {
     info.book_views_xml = "<bookViews>" + book_views + "</bookViews>";

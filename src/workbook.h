@@ -19,6 +19,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "calc_settings.h"
@@ -1934,6 +1935,10 @@ class Workbook {
   const CalcOptions& calc_options() const noexcept { return calc_options_; }
   CalcOptions& mutable_calc_options() noexcept { return calc_options_; }
 
+  /// Ordered calculation-feature names carried by the workbook. Empty means no modelled list.
+  const std::vector<std::string>& calc_features() const noexcept { return calc_features_; }
+  void set_calc_features(std::vector<std::string> names) { calc_features_ = std::move(names); }
+
   // ---------------------------------------------------------------------------
   // Date system (`<workbookPr date1904>`)
   // ---------------------------------------------------------------------------
@@ -2030,8 +2035,8 @@ class Workbook {
   const std::string& workbook_protection_xml() const noexcept { return workbook_protection_xml_; }
   void set_workbook_protection_xml(std::string xml) { workbook_protection_xml_ = std::move(xml); }
 
-  /// Raw `<fileVersion>` / `<fileSharing>` and trailing `<extLst>` elements
-  /// captured from workbook.xml. They are passive round-trip metadata.
+  /// Passive round-trip metadata for file version, file sharing, and workbook extensions.
+  /// The file version is retained from OOXML or decoded from XLSB.
   const std::string& file_version_xml() const noexcept { return file_version_xml_; }
   void set_file_version_xml(std::string xml) { file_version_xml_ = std::move(xml); }
   const std::string& file_sharing_xml() const noexcept { return file_sharing_xml_; }
@@ -2570,6 +2575,7 @@ class Workbook {
   // workbook in Excel.
   CalcMode calc_mode_ = CalcMode::kAuto;
   CalcOptions calc_options_;
+  std::vector<std::string> calc_features_;
   // A data table was created or skipped since the last table pass.
   bool data_tables_pending_ = false;
   // 1904 date system flag parsed from `<workbookPr date1904>`. Default

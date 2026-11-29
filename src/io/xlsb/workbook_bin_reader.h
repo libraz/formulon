@@ -54,13 +54,19 @@ struct WorkbookBinInfo {
   std::string book_views_xml;
   /// BrtAbsPath15: the folder the book was saved in, as stored; empty when absent.
   std::string abs_path;
+  /// `<fileVersion>` rebuilt from BrtFileVersion; empty when absent or not decodable.
+  std::string file_version_xml;
+  /// Ordered calc-feature names decoded from the workbook FRT block.
+  std::vector<std::string> calc_features;
+  /// Workbook records that were present but could not be represented.
+  std::uint32_t skipped_feature_count = 0;
   /// BrtCalcProp, when the stream carries one.
   bool has_calc_props = false;
   XlsbCalcProps calc_props;
 };
 
-/// Installs the workbook globals of `info` (date system, `<workbookPr>`,
-/// protection, windows, calc settings) on `wb`.
+/// Installs the workbook globals of `info` (date system, file version,
+/// calc features, `<workbookPr>`, protection, windows and calc settings) on `wb`.
 void ApplyWorkbookBinInfo(const WorkbookBinInfo& info, Workbook& wb);
 
 /// Decodes the supporting-book list from `xl/workbook.bin` into one

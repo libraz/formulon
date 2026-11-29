@@ -1218,13 +1218,14 @@ Expected<XlsbReadResult, Error> read_xlsb(ByteSpan bytes, const ReadOptions& opt
   }
   // The links keep their stored order: Excel renumbers an .xlsx on load, not an .xlsb.
 
-  XlsbReadResult result{std::move(wb),
-                        cells_read,
-                        undecoded_formula_count,
-                        undecoded_defined_name_count,
-                        dropped_part_count,
-                        dropped_record_count,
-                        table_diagnostics.skipped_feature_count + skipped_feature_count};
+  XlsbReadResult result{
+      std::move(wb),
+      cells_read,
+      undecoded_formula_count,
+      undecoded_defined_name_count,
+      dropped_part_count,
+      dropped_record_count,
+      table_diagnostics.skipped_feature_count + skipped_feature_count + workbook_info.skipped_feature_count};
   return result;
 }
 

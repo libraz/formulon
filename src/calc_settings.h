@@ -8,6 +8,7 @@
 #ifndef FORMULON_CALC_SETTINGS_H_
 #define FORMULON_CALC_SETTINGS_H_
 
+#include <cstddef>
 #include <cstdint>
 
 namespace formulon {
@@ -38,6 +39,12 @@ constexpr std::uint32_t kDefaultMaxIterations = 100U;
 /// trading fidelity for safety.
 // @limit: excel
 constexpr std::uint32_t kMaxIterationsCap = 32767U;
+/// Maximum number of calculation features retained from a workbook.
+// @limit: internal
+constexpr std::size_t kMaxCalcFeatures = 64U;
+/// Maximum length of a calculation feature name in UTF-8 bytes.
+// @limit: internal
+constexpr std::size_t kMaxCalcFeatureNameBytes = 256U;
 /// Excel's default absolute convergence threshold.
 constexpr double kDefaultMaxChange = 0.001;
 

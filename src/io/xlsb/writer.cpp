@@ -118,6 +118,12 @@ std::uint32_t ReportDeferredSheetFeatures(const Workbook& workbook, const XmlCus
   ReportDeferred(&count, "workbook_protection", book_protection && !book_protection.value() ? 1U : 0U, 0U);
   const bool wb_prop_carried = emit_wb_prop(scratch, workbook.workbook_pr_xml(), workbook.date1904());
   ReportDeferred(&count, "workbook_properties", wb_prop_carried ? 0U : 1U, 0U);
+  const bool file_version_carried = emit_file_version(scratch, workbook.file_version_xml());
+  ReportDeferred(&count, "file_version", file_version_carried ? 0U : 1U, 0U);
+  const bool calc_features_deferred =
+      workbook.calc_features().empty() ? workbook.workbook_ext_lst_xml().find(kCalcFeaturesExtUri) != std::string::npos
+                                       : calc_props_are_default(calc_props_for_save(workbook));
+  ReportDeferred(&count, "calc_features", calc_features_deferred ? 1U : 0U, 0U);
   const bool book_views_carried =
       emit_book_views(scratch, workbook.book_views_xml(), workbook.active_sheet(), workbook.sheet_count());
   ReportDeferred(&count, "book_views", book_views_carried ? 0U : 1U, 0U);

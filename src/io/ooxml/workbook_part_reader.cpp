@@ -3,12 +3,15 @@
 #include <algorithm>
 #include <cstdint>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "calc_settings.h"
 #include "io/ooxml/raw_child_sweep.h"
 #include "io/ooxml_defs.h"
+#include "io/xml_escape.h"
 #include "io/xml_utils.h"
 #include "io/xsd_bool.h"
 #include "io/xsd_double.h"
@@ -34,6 +37,73 @@ pugi::xml_node sole_element_child(const pugi::xml_node& node) {
     found = child;
   }
   return found;
+}
+
+bool is_xmlns_declaration(std::string_view name) {
+  return name == "xmlns" || (name.size() > 6U && name.substr(0U, 6U) == "xmlns:");
+}
+
+/// Reads the exact calc-features form represented by the workbook model.
+std::optional<std::vector<std::string>> read_calc_features(const pugi::xml_node& ext) {
+  const pugi::xml_attribute uri = ext.attribute("uri");
+  if (!uri || std::string_view(uri.value()) != kCalcFeaturesExtUri) {
+    return std::nullopt;
+  }
+  std::size_t uri_count = 0U;
+  for (const pugi::xml_attribute attr : ext.attributes()) {
+    const std::string_view name(attr.name());
+    if (name == "uri") {
+      ++uri_count;
+    } else if (!is_xmlns_declaration(name)) {
+      return std::nullopt;
+    }
+  }
+  if (uri_count != 1U) {
+    return std::nullopt;
+  }
+
+  const pugi::xml_node features = sole_element_child(ext);
+  if (!features || ext.first_child() != features || features.next_sibling() || local_name(features) != "calcFeatures" ||
+      features.first_attribute() ||
+      find_namespace_binding(features, qname_prefix(features.name())) != kNsCalcFeatures) {
+    return std::nullopt;
+  }
+
+  std::vector<std::string> names;
+  for (const pugi::xml_node feature : features.children()) {
+    if (feature.type() != pugi::node_element || local_name(feature) != "feature" || feature.first_child()) {
+      return std::nullopt;
+    }
+    if (find_namespace_binding(feature, qname_prefix(feature.name())) != kNsCalcFeatures) {
+      return std::nullopt;
+    }
+    const pugi::xml_attribute name = feature.attribute("name");
+    if (!name || name.value()[0] == '\0') {
+      return std::nullopt;
+    }
+    std::size_t name_count = 0U;
+    for (const pugi::xml_attribute attr : feature.attributes()) {
+      if (std::string_view(attr.name()) != "name") {
+        return std::nullopt;
+      }
+      ++name_count;
+    }
+    if (name_count != 1U) {
+      return std::nullopt;
+    }
+    const std::string_view value(name.value());
+    if (value.size() > kMaxCalcFeatureNameBytes || !xml_attribute_text_is_lossless(value)) {
+      return std::nullopt;
+    }
+    names.emplace_back(value);
+    if (names.size() > kMaxCalcFeatures) {
+      return std::nullopt;
+    }
+  }
+  if (names.empty()) {
+    return std::nullopt;
+  }
+  return names;
 }
 
 /// Whether `node` is the `mc:AlternateContent` Excel writes around
@@ -142,13 +212,21 @@ void apply_workbook_part_settings(const pugi::xml_node& wb_root, Workbook& wb) {
   if (pugi::xml_node book_views = wb_root.child("bookViews"); book_views) {
     wb.set_book_views_xml(raw_xml(book_views));
   }
-  // The Compatibility Version stamp, kept as read (absent unless the part carries one); the raw <extLst> keeps it too
-  // and the writer regenerates only that ext from the model.
+  // The writer regenerates the Compatibility Version and calc-features exts; the raw <extLst> keeps the rest.
   std::optional<std::uint32_t> compat_set_version;
   std::optional<std::uint32_t> compat_warn_below;
+  std::size_t calc_features_ext_count = 0U;
+  std::optional<std::vector<std::string>> calc_features;
   if (pugi::xml_node ext_lst = wb_root.child("extLst"); ext_lst) {
     wb.set_workbook_ext_lst_xml(raw_xml(ext_lst));
     for (pugi::xml_node ext : ext_lst.children()) {
+      if (ext.type() == pugi::node_element && local_name(ext) == "ext" &&
+          std::string_view(ext.attribute("uri").value()) == kCalcFeaturesExtUri) {
+        ++calc_features_ext_count;
+        if (calc_features_ext_count == 1U) {
+          calc_features = read_calc_features(ext);
+        }
+      }
       if (std::string_view(ext.attribute("uri").value()) != kCompatibilityVersionExtUri) {
         continue;
       }
@@ -160,6 +238,9 @@ void apply_workbook_part_settings(const pugi::xml_node& wb_root, Workbook& wb) {
         compat_warn_below = parse_xml_u32_attr_strict(version.attribute("warnBelowVersion"));
       }
     }
+  }
+  if (calc_features_ext_count == 1U && calc_features) {
+    wb.set_calc_features(std::move(*calc_features));
   }
   wb.restore_compatibility_stamp(compat_set_version, compat_warn_below);
 

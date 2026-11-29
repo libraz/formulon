@@ -282,6 +282,9 @@ constexpr Field kFields[] = {
     DataOnly(662, "BrtEndListParts"),
     DataOnly(2071, "BrtAbsPath15: string"),
     DataOnly(3072, "BrtUid: GUID"),
+    DataOnly(5095, "BrtBeginCalcFeatures"),
+    DataOnly(5096, "BrtEndCalcFeatures"),
+    {5097, 0, 4, kF, "calc feature FRT header flags"},
     // Compatibility Version stamp: reserved, warnBelowVersion (0 = none), setVersion.
     {5135, 0, 4, kR, "workbook Compatibility Version reserved"},
     {5135, 4, 4, kE, "workbook Compatibility Version warnBelowVersion"},

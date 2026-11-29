@@ -151,6 +151,17 @@ void AppendXmlEscapedImpl(std::string& out, std::string_view in, XmlEscapingMode
 
 }  // namespace
 
+bool xml_attribute_text_is_lossless(std::string_view in) noexcept {
+  while (!in.empty()) {
+    const Utf8DecodeResult decoded = decode_first_utf8_codepoint(in);
+    if (!decoded.valid || decoded.codepoint < 0x20U || decoded.codepoint == 0xFFFEU || decoded.codepoint == 0xFFFFU) {
+      return false;
+    }
+    in.remove_prefix(decoded.byte_len);
+  }
+  return true;
+}
+
 void AppendXmlEscaped(std::string& out, std::string_view in) {
   AppendXmlEscapedImpl(out, in, XmlEscapingMode::kElementText);
 }

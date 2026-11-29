@@ -74,9 +74,11 @@ struct ReadDiagnostics {
   /// Also counts one per defined name whose `xlm`, `function` or
   /// `vbProcedure` flag an .xlsx load drops because the book has no macro
   /// sheet, and one per .xlsb name whose lone `fFunc` flag the load drops.
+  /// Also counts skipped .xlsb file version records and calculation feature blocks.
   /// Fed by: `io.sheet.overlay.skip`, `io.cf.skip`, `io.sheet.formula.data_table_skip`,
   /// `io.table.column_header.skip`, `io.defined_name.macro_flag_dropped`,
-  /// `io.sparkline.skip`, `xlsb.defined_name.function_flag_dropped`, `xlsb.table.unreadable_dropped`.
+  /// `io.sparkline.skip`, `xlsb.defined_name.function_flag_dropped`, `xlsb.table.unreadable_dropped`,
+  /// `xlsb.file_version.not_decoded`, `xlsb.calc_features.not_decoded`.
   std::uint32_t skipped_feature_count = 0;
   /// Workbook parts whose declared content type was unrecognised, so the
   /// read fell back to `WorkbookKind::kXlsx`. At most 1 per read.

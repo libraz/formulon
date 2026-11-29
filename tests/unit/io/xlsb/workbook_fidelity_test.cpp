@@ -263,6 +263,17 @@ TEST(XlsbWorkbookFidelity, OnlyAWorkbookPrSettingExcelKeepsIsReportedDeferred) {
   std::uint32_t deferred = 0U;
   ToXlsb(wb, &deferred);
   EXPECT_EQ(deferred, baseline + 1U);
+
+  Workbook with_version = Workbook::create();
+  with_version.set_file_version_xml(
+      "<fileVersion appName=\"xl\" lastEdited=\"7\" lowestEdited=\"7\" rupBuild=\"10628\" codeName=\"Book\"/>");
+  ToXlsb(with_version, &deferred);
+  EXPECT_EQ(deferred, baseline + 1U);
+
+  Workbook with_features = Workbook::create();
+  with_features.set_calc_features({"microsoft.com:RD"});
+  ToXlsb(with_features, &deferred);
+  EXPECT_EQ(deferred, baseline + 1U);
 }
 
 // Each workbook-global setting Excel drops from its own xlsb save is written as Excel writes it and not reported:

@@ -16,6 +16,7 @@
 #include <utility>
 #include <vector>
 
+#include "io/xlsb/frt_records.h"
 #include "io/xlsb/guid_text.h"
 #include "io/xlsb/pivot_records_common.h"
 #include "io/xlsb/record.h"
@@ -448,12 +449,15 @@ inline void CheckSheetXfInRange(const XlsbParts& pkg, std::vector<std::string>& 
 }
 
 /// In `xl/workbook.bin` the records present among BrtCalcProp (157),
-/// BrtUserBookView (397), BrtBeginPivotCacheIDs (384), BrtFileRecover (155)
-/// and BrtEndBook (132) come in that order.
+/// BrtUserBookView (397), BrtBeginPivotCacheIDs (384), BrtFileRecover (155),
+/// the calculation features block, the Compatibility Version stamp, and
+/// BrtEndBook (132) come in that order.
 /// Evidence: accept retained_children_edit/children_0_base.xlsb and
 /// xlsb_parity/pivot/*.xlsb; Excel opens another order (writer-shape).
 inline void CheckWorkbookRecordOrder(const XlsbParts& pkg, std::vector<std::string>& out) {
-  constexpr std::uint16_t kOrder[] = {io::xlsb::kBrtCalcProp, kBrtUserBookView, kBrtBeginPivotCacheIds, kBrtFileRecover,
+  constexpr std::uint16_t kOrder[] = {io::xlsb::kBrtCalcProp,       kBrtUserBookView,
+                                      kBrtBeginPivotCacheIds,       kBrtFileRecover,
+                                      io::xlsb::kBeginCalcFeatures, io::xlsb::kWorkbookCompatibilityVersion,
                                       io::xlsb::kBrtEndBook};
   constexpr std::size_t kOrderSize = sizeof(kOrder) / sizeof(kOrder[0]);
   std::size_t last_rank = 0;

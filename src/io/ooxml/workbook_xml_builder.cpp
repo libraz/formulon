@@ -11,12 +11,14 @@
 #include "io/ooxml/workbook_xml_builder.h"
 
 #include <algorithm>
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "calc_settings.h"
@@ -66,60 +68,183 @@ std::string_view LocalPart(std::string_view qname) {
   return colon == std::string_view::npos ? qname : qname.substr(colon + 1U);
 }
 
-// `ext_lst` (a raw <extLst>, possibly empty) with every Compatibility Version
-// ext removed and, when the workbook carries a stamp, one built from it
-// appended last, as Excel writes it.
-std::string WithCompatibilityVersionExt(std::string ext_lst, const Workbook& wb) {
-  std::size_t pos = 0;
-  while ((pos = ext_lst.find('<', pos)) != std::string::npos) {
-    std::size_t name_end = 0;
-    const std::string_view name = TagName(ext_lst, pos + 1U, &name_end);
-    const std::size_t tag_end = ext_lst.find('>', name_end);
-    if (tag_end == std::string::npos) {
-      break;
+// Quote-aware: pugixml prints a literal `>` inside attribute values.
+bool FindTagEnd(std::string_view xml, std::size_t open, std::size_t* end) {
+  char quote = '\0';
+  for (std::size_t i = open + 1U; i < xml.size(); ++i) {
+    const char c = xml[i];
+    if (quote != '\0') {
+      if (c == quote) {
+        quote = '\0';
+      }
+    } else if (c == '\'' || c == '"') {
+      quote = c;
+    } else if (c == '>') {
+      *end = i;
+      return true;
     }
-    const std::string_view tag(ext_lst.data() + pos, tag_end + 1U - pos);
-    if (LocalPart(name) != "ext" || tag.find(kCompatibilityVersionExtUri) == std::string_view::npos) {
-      pos = tag_end + 1U;
+  }
+  return false;
+}
+
+// Finds the end of an element in pugixml raw-print output: elements, text and
+// CDATA only, and a self-closing tag ends in `/>` with no space before it.
+bool FindElementBounds(std::string_view xml, std::size_t open, std::size_t* close_open, std::size_t* end,
+                       bool* self_closing) {
+  std::size_t tag_end = 0;
+  if (open >= xml.size() || xml[open] != '<' || !FindTagEnd(xml, open, &tag_end)) {
+    return false;
+  }
+  if (xml[tag_end - 1U] == '/') {
+    *close_open = tag_end - 1U;
+    *end = tag_end + 1U;
+    *self_closing = true;
+    return true;
+  }
+
+  *self_closing = false;
+  std::size_t depth = 1U;
+  std::size_t pos = tag_end + 1U;
+  while ((pos = xml.find('<', pos)) != std::string_view::npos) {
+    if (xml.substr(pos, 9U) == "<![CDATA[") {
+      const std::size_t cdata_end = xml.find("]]>", pos + 9U);
+      if (cdata_end == std::string_view::npos) {
+        return false;
+      }
+      pos = cdata_end + 3U;
       continue;
     }
-    std::size_t erase_end = tag_end + 1U;
-    if (ext_lst[tag_end - 1U] != '/') {
-      const std::string close = "</" + std::string(name) + ">";
-      const std::size_t close_at = ext_lst.find(close, tag_end);
-      if (close_at == std::string::npos) {
-        break;
-      }
-      erase_end = close_at + close.size();
+    std::size_t child_tag_end = 0;
+    if (!FindTagEnd(xml, pos, &child_tag_end)) {
+      return false;
     }
-    ext_lst.erase(pos, erase_end - pos);
+    if (xml[pos + 1U] == '/') {
+      if (--depth == 0U) {
+        *close_open = pos;
+        *end = child_tag_end + 1U;
+        return true;
+      }
+    } else if (xml[child_tag_end - 1U] != '/') {
+      ++depth;
+    }
+    pos = child_tag_end + 1U;
+  }
+  return false;
+}
+
+// `ext_lst` is pugixml raw-print output (or empty), so every matching ext has
+// a real offset and well-formed bounds.
+void RemoveExtsByUri(std::string& ext_lst, std::string_view uri) {
+  if (ext_lst.empty()) {
+    return;
+  }
+  pugi::xml_document document;
+  [[maybe_unused]] const pugi::xml_parse_result parsed =
+      document.load_buffer(ext_lst.data(), ext_lst.size(), pugi::parse_default, pugi::encoding_utf8);
+  const pugi::xml_node root = document.document_element();
+  assert(parsed && root && LocalPart(root.name()) == "extLst");
+  std::vector<std::pair<std::size_t, std::size_t>> ranges;
+  for (const pugi::xml_node child : root.children()) {
+    if (child.type() != pugi::node_element || LocalPart(child.name()) != "ext") {
+      continue;
+    }
+    std::size_t uri_count = 0U;
+    bool matches = false;
+    for (const pugi::xml_attribute attr : child.attributes()) {
+      if (std::string_view(attr.name()) == "uri") {
+        ++uri_count;
+        matches = std::string_view(attr.value()) == uri;
+      }
+    }
+    if (uri_count != 1U || !matches) {
+      continue;
+    }
+    const std::ptrdiff_t offset = child.offset_debug();
+    assert(offset > 0);
+    const std::size_t open = static_cast<std::size_t>(offset - 1);
+    std::size_t close_open = 0;
+    std::size_t end = 0;
+    bool self_closing = false;
+    [[maybe_unused]] const bool bounded = FindElementBounds(ext_lst, open, &close_open, &end, &self_closing);
+    assert(bounded);
+    ranges.emplace_back(open, end);
+  }
+  for (auto it = ranges.rbegin(); it != ranges.rend(); ++it) {
+    ext_lst.erase(it->first, it->second - it->first);
+  }
+}
+
+std::string WorkbookExtPrefix(std::string_view ext_lst) {
+  const std::size_t root_open = ext_lst.find('<');
+  if (root_open == std::string_view::npos) {
+    return {};
+  }
+  std::size_t name_end = 0;
+  const std::string_view root = TagName(ext_lst, root_open + 1U, &name_end);
+  return std::string(qname_prefix_colon(root));
+}
+
+void AppendExt(std::string& ext_lst, std::string_view ext) {
+  if (ext_lst.empty()) {
+    ext_lst = "<extLst>" + std::string(ext) + "</extLst>";
+    return;
+  }
+  const std::size_t root_open = ext_lst.find('<');
+  if (root_open == std::string::npos) {
+    return;
+  }
+  std::size_t name_end = 0;
+  const std::string_view root = TagName(ext_lst, root_open + 1U, &name_end);
+  if (LocalPart(root) != "extLst") {
+    return;
+  }
+  std::size_t close_open = 0;
+  std::size_t end = 0;
+  bool self_closing = false;
+  if (!FindElementBounds(ext_lst, root_open, &close_open, &end, &self_closing)) {
+    return;
+  }
+  if (self_closing) {
+    const std::string close = "</" + std::string(root) + ">";
+    ext_lst.replace(close_open, end - close_open, ">" + std::string(ext) + close);
+  } else {
+    ext_lst.insert(close_open, ext.data(), ext.size());
+  }
+}
+
+std::string BuildCalcFeaturesExt(const Workbook& wb, std::string_view prefix) {
+  std::string ext = "<" + std::string(prefix) + "ext uri=\"" + std::string(kCalcFeaturesExtUri) + "\" xmlns:xcalcf=\"" +
+                    std::string(kNsCalcFeatures) + "\"><xcalcf:calcFeatures>";
+  for (const std::string& name : wb.calc_features()) {
+    ext.append("<xcalcf:feature");
+    append_xml_attr(ext, "name", name);
+    ext.append("/>");
+  }
+  ext.append("</xcalcf:calcFeatures></" + std::string(prefix) + "ext>");
+  return ext;
+}
+
+// `ext_lst` (a raw <extLst>, possibly empty) with generated workbook
+// extensions appended after retained extensions and before the stamp.
+std::string WithGeneratedWorkbookExts(std::string ext_lst, const Workbook& wb) {
+  RemoveExtsByUri(ext_lst, kCompatibilityVersionExtUri);
+  const std::vector<std::string>& calc_features = wb.calc_features();
+  if (!calc_features.empty()) {
+    RemoveExtsByUri(ext_lst, kCalcFeaturesExtUri);
+    AppendExt(ext_lst, BuildCalcFeaturesExt(wb, WorkbookExtPrefix(ext_lst)));
   }
   const std::optional<std::uint32_t> version = wb.compatibility_stamp();
   if (!version.has_value()) {
     return ext_lst;
   }
-  std::string prefix;
-  std::size_t root_name_end = 0;
-  const std::size_t root_open = ext_lst.find('<');
-  if (root_open != std::string::npos) {
-    const std::string_view root = TagName(ext_lst, root_open + 1U, &root_name_end);
-    prefix = std::string(qname_prefix_colon(root));
-  }
+  const std::string prefix = WorkbookExtPrefix(ext_lst);
   std::string ext = "<" + prefix + "ext uri=\"" + std::string(kCompatibilityVersionExtUri) + "\" xmlns:xlwcv=\"" +
                     std::string(kNsWorkbookCompatibilityVersion) + "\"><xlwcv:version";
   if (const std::optional<std::uint32_t> warn = wb.compatibility_warn_below(); warn.has_value()) {
     ext += " warnBelowVersion=\"" + std::to_string(*warn) + "\"";
   }
   ext += " setVersion=\"" + std::to_string(*version) + "\"/></" + prefix + "ext>";
-  if (ext_lst.empty()) {
-    return "<extLst>" + ext + "</extLst>";
-  }
-  const std::string close = "</" + prefix + "extLst>";
-  const std::size_t close_at = ext_lst.rfind(close);
-  if (close_at == std::string::npos) {
-    return ext_lst;
-  }
-  ext_lst.insert(close_at, ext);
+  AppendExt(ext_lst, ext);
   return ext_lst;
 }
 
@@ -708,7 +833,7 @@ std::string BuildWorkbookXml(const Workbook& wb, const EmissionPlan& plan, Write
   }
   flush_raw_before("extLst");
   if (const std::string ext_lst =
-          WithCompatibilityVersionExt(RemapRelationshipIds(wb, plan, wb.workbook_ext_lst_xml()), wb);
+          WithGeneratedWorkbookExts(RemapRelationshipIds(wb, plan, wb.workbook_ext_lst_xml()), wb);
       !ext_lst.empty()) {
     emit_line(ext_lst);
   }

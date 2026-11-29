@@ -54,10 +54,6 @@ namespace io {
 namespace xlsb {
 namespace {
 
-// Workbook-globals record ids the reader does not consume (so they are absent
-// from `XlsbRecordType`) but the writer must emit for a well-formed stream.
-// Workbook-globals structural records Excel expects before the sheet bundle.
-constexpr std::uint16_t kBrtFileVersion = 128;
 // The BrtACBegin Excel writes around BrtAbsPath15: one ACProductVersion,
 // version 0x0F03, fileExtension set.
 constexpr std::uint8_t kAbsPathAcBegin[] = {0x01, 0x00, 0x03, 0x0f, 0x00, 0x80};
@@ -859,19 +855,8 @@ Expected<std::vector<std::uint8_t>, Error> BuildWorkbookBin(const Workbook& wb,
   std::vector<std::uint8_t> body;
   emit_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginBook), ByteSpan{});
 
-  // Workbook globals Excel expects before the sheet bundle. These are
-  // fixed-shape records with no dependency on workbook content, so we emit
-  // known-valid default payloads (byte layout captured from a real Excel 365
-  // `xl/workbook.bin`):
-  //   * BrtFileVersion : appName "xl", lastEdited/lowestEdited "7", build.
-  //   * BrtWbProp      : from `<workbookPr>`; see `emit_wb_prop`.
-  //   * BrtBookView    : one per `<workbookView>`; see `emit_book_views`.
-  // Omitting these produced a workbook stream Excel rejected.
-  static const std::vector<std::uint8_t> kFileVersionPayload = {
-      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02,
-      0x00, 0x00, 0x00, 0x78, 0x00, 0x6c, 0x00, 0x01, 0x00, 0x00, 0x00, 0x37, 0x00, 0x01, 0x00, 0x00, 0x00,
-      0x37, 0x00, 0x05, 0x00, 0x00, 0x00, 0x31, 0x00, 0x30, 0x00, 0x36, 0x00, 0x32, 0x00, 0x38, 0x00};
-  emit_record(body, kBrtFileVersion, kFileVersionPayload);
+  // File version and workbook properties precede the sheet bundle.
+  emit_file_version(body, wb.file_version_xml());
   // A `<workbookPr>` attribute without a field is reported by the writer.
   emit_wb_prop(body, wb.workbook_pr_xml(), wb.date1904());
   emit_abs_path(body, wb);
@@ -990,11 +975,10 @@ Expected<std::vector<std::uint8_t>, Error> BuildWorkbookBin(const Workbook& wb,
   }
 
   // BrtCalcProp follows the BrtName table; omitted like a default `<calcPr>`.
-  XlsbCalcProps calc_props{wb.calc_mode(), wb.iterative_options(), wb.calc_options()};
-  // Excel saves a book with a stale formula as not fully calculated (fSomeUncalced).
-  calc_props.options.calc_completed = calc_props.options.calc_completed && !wb.saves_stale_formulas();
+  const XlsbCalcProps calc_props = calc_props_for_save(wb);
   if (!calc_props_are_default(calc_props)) {
     emit_calc_prop(body, calc_props);
+    emit_calc_features(body, wb.calc_features());
   }
 
   // The Compatibility Version stamp in its own FRT block, last before BrtEndBook, as Excel writes it.

@@ -1,6 +1,8 @@
 //
 // MS-XLSB workbook property records and the model state they carry:
 //
+//   * BrtFileVersion (128): a GUID and four version strings. Maps to
+//     `<fileVersion>`.
 //   * BrtWbProp (153, [MS-XLSB] 2.4.868): a u32 flag word, dwThemeVersion and
 //     the CodeName. Maps to `<workbookPr>`; the model keeps that element
 //     verbatim (`Workbook::workbook_pr_xml`) with `date1904` mirrored into
@@ -8,6 +10,7 @@
 //   * BrtCalcProp (157, [MS-XLSB] 2.4.318): recalcID, fAutoRecalc,
 //     cCalcCount, xnumDelta, cUserThreadCount and a u16 flag word. Maps to
 //     `<calcPr>`: `CalcMode`, `IterativeOptions` and `CalcOptions`.
+//   * Calc-features FRT (5095, 5097, 5096): the ordered list of feature names.
 //   * BrtBookView (158, 2.4.313) inside BrtBeginBookViews (135) /
 //     BrtEndBookViews (136): window position and size, iTabRatio, itabFirst,
 //     itabCur and a flag byte. One per `<workbookView>` of the retained
@@ -27,9 +30,13 @@
 #include "io/zip_reader.h"
 
 namespace formulon {
+class Workbook;
+
 namespace io {
 namespace xlsb {
 
+/// BrtFileVersion, the mandatory workbook version record.
+inline constexpr std::uint16_t kBrtFileVersion = 128;
 inline constexpr std::uint16_t kBrtCalcProp = 157;
 inline constexpr std::uint16_t kBrtBookView = 158;
 
@@ -51,6 +58,23 @@ bool calc_props_are_default(const XlsbCalcProps& props);
 /// Emits BrtCalcProp for `props`. An absent `calcId` writes recalcID 0,
 /// which asks the reader's application for a full recalculation on load.
 void emit_calc_prop(std::vector<std::uint8_t>& dst, const XlsbCalcProps& props);
+
+/// Returns the `<calcPr>` fields as XLSB writes them, including the stale-formula flag.
+XlsbCalcProps calc_props_for_save(const Workbook& workbook);
+
+/// Decodes BrtFileVersion into a `<fileVersion>` element. Returns false if
+/// the GUID, strings or trailing payload cannot be represented losslessly.
+bool decode_file_version(ByteSpan payload, std::string& xml);
+
+/// Emits BrtFileVersion, using its required default payload when `xml` is
+/// absent or cannot be represented. Returns true when carried or absent.
+bool emit_file_version(std::vector<std::uint8_t>& dst, const std::string& xml);
+
+/// Decodes one BrtCalcFeature payload and appends its name to `names`.
+bool decode_calc_feature(ByteSpan payload, std::vector<std::string>& names);
+
+/// Emits the workbook calc-features FRT block for `names`.
+void emit_calc_features(std::vector<std::uint8_t>& dst, const std::vector<std::string>& names);
 
 /// Decodes a BrtWbProp payload into a `<workbookPr>` element (empty when
 /// every field holds its schema default) and the 1904 flag. Returns false when

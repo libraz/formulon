@@ -6,16 +6,24 @@
 #include <string_view>
 #include <utility>
 
+#include "io/xlsb/frt_records.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_writer.h"
+#include "io/xml_escape.h"
 #include "io/xml_utils.h"
 #include "io/xsd_bool.h"
 #include "pugixml.hpp"
+#include "workbook.h"
 
 namespace formulon {
 namespace io {
 namespace xlsb {
 namespace {
+
+constexpr std::array<std::string_view, 4> kFileVersionAttributes = {"appName", "lastEdited", "lowestEdited",
+                                                                    "rupBuild"};
+// @limit: internal
+constexpr std::size_t kMaxFileVersionStringBytes = 64U;
 
 // BrtCalcProp flag word (2.4.318).
 constexpr std::uint16_t kCalcFullCalcOnLoad = 1U << 0U;
@@ -258,6 +266,146 @@ void emit_calc_prop(std::vector<std::uint8_t>& dst, const XlsbCalcProps& props) 
   f |= o.force_full_calc ? kCalcNoDeps : 0U;
   emit_u16(p, f);
   emit_record(dst, kBrtCalcProp, p);
+}
+
+XlsbCalcProps calc_props_for_save(const Workbook& workbook) {
+  XlsbCalcProps props{workbook.calc_mode(), workbook.iterative_options(), workbook.calc_options()};
+  props.options.calc_completed = props.options.calc_completed && !workbook.saves_stale_formulas();
+  return props;
+}
+
+bool decode_file_version(ByteSpan payload, std::string& xml) {
+  constexpr std::size_t kGuidBytes = 16U;
+  if (payload.size < kGuidBytes) {
+    return false;
+  }
+  for (std::size_t i = 0; i < kGuidBytes; ++i) {
+    if (payload.data[i] != 0U) {
+      return false;
+    }
+  }
+  payload.data += kGuidBytes;
+  payload.size -= kGuidBytes;
+
+  std::array<std::string, kFileVersionAttributes.size()> values;
+  for (std::string& value : values) {
+    ByteSpan length_cursor = payload;
+    auto units = read_u32(length_cursor);
+    if (!units || units.value() > kMaxFileVersionStringBytes) {
+      return false;
+    }
+    auto decoded = read_xlwidestring(payload);
+    if (!decoded) {
+      return false;
+    }
+    value = std::move(decoded.value());
+    if (value.size() > kMaxFileVersionStringBytes || !xml_attribute_text_is_lossless(value)) {
+      return false;
+    }
+  }
+  if (payload.size != 0U) {
+    return false;
+  }
+
+  std::string result = "<fileVersion";
+  for (std::size_t i = 0; i < kFileVersionAttributes.size(); ++i) {
+    append_xml_attr(result, kFileVersionAttributes[i], values[i]);
+  }
+  result.append("/>");
+  xml = std::move(result);
+  return true;
+}
+
+bool emit_file_version(std::vector<std::uint8_t>& dst, const std::string& xml) {
+  std::array<std::string_view, kFileVersionAttributes.size()> values{};
+  pugi::xml_document doc;
+  bool carried = xml.empty();
+  if (!xml.empty()) {
+    const bool parsed = doc.load_buffer(xml.data(), xml.size());
+    const pugi::xml_node node = parsed ? doc.document_element() : pugi::xml_node();
+    carried = node && std::string_view(node.name()) == "fileVersion" && !node.first_child();
+    if (carried) {
+      for (pugi::xml_node sibling = node.next_sibling(); sibling; sibling = sibling.next_sibling()) {
+        if (sibling.type() == pugi::node_element) {
+          carried = false;
+          break;
+        }
+      }
+    }
+    std::array<bool, kFileVersionAttributes.size()> found{};
+    if (carried) {
+      for (const pugi::xml_attribute attr : node.attributes()) {
+        std::size_t index = 0U;
+        while (index < kFileVersionAttributes.size() && kFileVersionAttributes[index] != attr.name()) {
+          ++index;
+        }
+        if (index == kFileVersionAttributes.size() || found[index]) {
+          carried = false;
+          break;
+        }
+        found[index] = true;
+        values[index] = attr.value();
+      }
+      for (std::size_t i = 0; i < found.size(); ++i) {
+        carried = carried && found[i] && values[i].size() <= kMaxFileVersionStringBytes &&
+                  xml_attribute_text_is_lossless(values[i]);
+      }
+    }
+  }
+
+  std::vector<std::uint8_t> payload;
+  if (carried && !xml.empty()) {
+    payload.insert(payload.end(), 16U, 0U);
+    for (const std::string_view value : values) {
+      emit_xlwidestring(payload, value);
+    }
+  } else {
+    // BrtFileVersion is mandatory, so an absent or unmappable value uses the default.
+    payload.insert(payload.end(), 16U, 0U);
+    emit_xlwidestring(payload, "xl");
+    emit_xlwidestring(payload, "7");
+    emit_xlwidestring(payload, "7");
+    emit_xlwidestring(payload, "10628");
+  }
+  emit_record(dst, kBrtFileVersion, payload);
+  return carried;
+}
+
+bool decode_calc_feature(ByteSpan payload, std::vector<std::string>& names) {
+  ByteSpan length_cursor = payload;
+  auto peeked_reserved = read_u32(length_cursor);
+  auto units = read_u32(length_cursor);
+  if (!peeked_reserved || peeked_reserved.value() != 0U || !units || units.value() > kMaxCalcFeatureNameBytes) {
+    return false;
+  }
+  auto reserved = read_u32(payload);
+  auto decoded = read_xlwidestring(payload);
+  if (!reserved || reserved.value() != 0U || !decoded || payload.size != 0U) {
+    return false;
+  }
+  std::string name = std::move(decoded.value());
+  if (name.empty() || name.size() > kMaxCalcFeatureNameBytes || !xml_attribute_text_is_lossless(name) ||
+      names.size() >= kMaxCalcFeatures) {
+    return false;
+  }
+  names.push_back(std::move(name));
+  return true;
+}
+
+void emit_calc_features(std::vector<std::uint8_t>& dst, const std::vector<std::string>& names) {
+  if (names.empty()) {
+    return;
+  }
+  emit_frt_begin(dst, kCalcFeaturesFrt);
+  emit_record(dst, kBeginCalcFeatures, ByteSpan{});
+  for (const std::string& name : names) {
+    std::vector<std::uint8_t> payload;
+    emit_u32(payload, 0U);
+    emit_xlwidestring(payload, name);
+    emit_record(dst, kCalcFeature, payload);
+  }
+  emit_record(dst, kEndCalcFeatures, ByteSpan{});
+  emit_record(dst, kFrtEnd, ByteSpan{});
 }
 
 bool decode_wb_prop(ByteSpan payload, std::string& workbook_pr_xml, bool& date1904) {

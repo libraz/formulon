@@ -15,6 +15,10 @@ namespace xlsb {
 
 inline constexpr std::uint16_t kFrtBegin = 35;
 inline constexpr std::uint16_t kFrtEnd = 36;
+inline constexpr std::uint16_t kBeginCalcFeatures = 5095;
+inline constexpr std::uint16_t kEndCalcFeatures = 5096;
+inline constexpr std::uint16_t kCalcFeature = 5097;
+inline constexpr std::uint32_t kCalcFeaturesFrt = 0x00001100U;
 /// The workbook's Compatibility Version stamp, in its own FRT block before
 /// BrtEndBook: u32 reserved (0), u32 warnBelowVersion (0 = none), u32 setVersion.
 inline constexpr std::uint16_t kWorkbookCompatibilityVersion = 5135;
