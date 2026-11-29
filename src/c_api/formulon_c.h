@@ -4255,7 +4255,7 @@ typedef struct {
 /** Inputs for registering a host function. All supplied strings must be valid UTF-8. */
 typedef struct {
   uint32_t struct_size;          /**< Initialise with FM_STRUCT_INIT. */
-  const char* name;              /**< Name used in formulas. */
+  const char* name;              /**< Name used in formulas, at most 255 UTF-16 units. */
   const char* description;       /**< Function description, or `NULL` when absent. */
   const fm_host_param_t* params; /**< Parameters in formula order. */
   uint32_t params_count;         /**< Number of parameter descriptors. */
@@ -4506,11 +4506,11 @@ FM_API fm_status_t fm_workbook_remove_person(fm_workbook_t* wb, const char* id);
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when `spec->callback` or `spec->name` is `NULL`, `spec->params` is `NULL`
  *           with a non-zero `params_count`, a parameter's `name` is `NULL`, `spec->struct_size` is below the v1
  *           size, `params_count` is more than 255, the name is not a valid host function name (a valid defined
- *           name that opens with neither `_` nor U+FF3F, holds none of `?`, `\`, U+FF1F, U+FF3C and U+FEFF, and
- *           that no locale reads as a cell reference), the description or a parameter description is empty,
- *           `repeating_count` exceeds `params_count`, a parameter's `kind` is not a `fm_host_param_kind_t` member,
- *           its `optional` is not `0` or `1`, a required parameter follows an optional one, or `recalc_always` or
- *           `thread_safe` is not a `fm_tristate_t` member;
+ *           name of at most 255 UTF-16 units that opens with neither `_` nor U+FF3F, holds none of `?`, `\`,
+ *           U+FF1F, U+FF3C and U+FEFF, and that no locale reads as a cell reference), the description or a
+ *           parameter description is empty, `repeating_count` exceeds `params_count`, a parameter's `kind` is not
+ *           a `fm_host_param_kind_t` member, its `optional` is not `0` or `1`, a required parameter follows an
+ *           optional one, or `recalc_always` or `thread_safe` is not a `fm_tristate_t` member;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when the name, the description or a parameter's name or
  *           description is not valid UTF-8;
  *         `FM_STATUS_ALREADY_EXISTS` (7) when a host function of that name is registered or the evaluator already

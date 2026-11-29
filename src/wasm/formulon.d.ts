@@ -7184,8 +7184,9 @@ export interface HostParamInput {
 /** Metadata supplied to `Workbook.addHostFunction`. The `minArity` and `maxArity` of a {@link HostFunction}
  *  passed back are accepted and ignored; the registration derives both from `params`. */
 export interface HostFunctionInput {
-  /** Name used in formulas: a valid defined name that opens with neither `_` nor U+FF3F, holds none of `?`,
-   *  `\`, U+FF1F, U+FF3C and U+FEFF, and that no locale reads as a cell reference. */
+  /** Name used in formulas: a valid defined name of at most 255 UTF-16 units that opens with neither `_`
+   *  nor U+FF3F, holds none of `?`, `\`, U+FF1F, U+FF3C and U+FEFF, and that no locale reads as a cell
+   *  reference. */
   name: string;
   /** The description, or `null` for no description. An empty string fails with `StatusCode.InvalidArgument`. */
   description?: string | null;
