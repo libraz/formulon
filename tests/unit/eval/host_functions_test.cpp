@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <initializer_list>
 #include <iterator>
@@ -601,9 +602,11 @@ TEST(HostCall, ArrayResultBoundaries) {
 // call_host_function
 // ---------------------------------------------------------------------------
 
-// What the callback saw on each call.
+// What the callback saw on each call. Argument values point into `values`, copied during the call, because the
+// engine's argument storage lives only as long as the callback.
 struct Seen {
   std::vector<std::vector<HostArg>> args;
+  std::deque<std::vector<Value>> values;
   bool in_scope = true;
   std::optional<HostCaller> caller;
 };
@@ -618,6 +621,10 @@ HostCallOutcome SumAndRecord(HostCall& call, void* data) {
   for (std::uint32_t i = 0; i < call.arg_count(); ++i) {
     const HostArg& arg = call.arg(i);
     args.push_back(arg);
+    if (arg.values != nullptr) {
+      seen.values.emplace_back(arg.values, arg.values + static_cast<std::size_t>(arg.rows) * arg.cols);
+      args.back().values = seen.values.back().data();
+    }
     for (std::uint32_t k = 0; k < arg.rows * arg.cols; ++k) {
       if (arg.values[k].is_number()) {
         sum += arg.values[k].as_number();
