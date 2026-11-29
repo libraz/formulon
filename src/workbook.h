@@ -985,10 +985,9 @@ class Workbook {
   /// the entry instead. This is a compatibility wrapper around
   /// `set_defined_name_scoped(name, formula, -1)`.
   ///
-  /// Returns `kOk` on success. Validation of the formula text is
-  /// deliberately deferred to evaluation time (matching how the I/O
-  /// reader carries formulas through unchanged), so this function
-  /// never surfaces a parser error.
+  /// Accepts and removes one leading `=`. A lone `=` or a second leading `=`
+  /// returns `kParserUnexpectedToken`. The remaining formula text is
+  /// validated at evaluation time.
   Expected<void, Error> set_defined_name(std::string name, std::string formula);
 
   /// Sets the formula text of a defined name in `local_sheet_id` scope,
@@ -997,7 +996,8 @@ class Workbook {
   /// removes the matching entry. `name` resolves within the same scope only
   /// (`sheet_names::resolve_by`); the entry found takes the new spelling and
   /// keeps its hidden flag, comment and macro kind.
-  /// The formula passes through `bind_self_book_names`.
+  /// One leading `=` is accepted and removed before `bind_self_book_names`.
+  /// A lone `=` or a second leading `=` returns `kParserUnexpectedToken`.
   ///
   /// `name` is first taken through `addressed_defined_name`. A new
   /// `_xlnm.Print_Area` or `_xlnm.Print_Titles` (typed so or promoted) asked
