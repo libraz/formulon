@@ -981,10 +981,10 @@ TEST(LegacyAt, LegacyImpliedAtIsNotStored) {
   auto sheet_or = zip.read_entry("xl/worksheets/sheet1.xml");
   ASSERT_TRUE(static_cast<bool>(sheet_or));
   const std::string sheet_xml(sheet_or.value().begin(), sheet_or.value().end());
-  EXPECT_NE(sheet_xml.find("<f>SUM(A1:A2*2)</f>"), std::string::npos) << sheet_xml;
-  EXPECT_NE(sheet_xml.find("<f>SUM(_xlfn.SINGLE(A1:A2))</f>"), std::string::npos) << sheet_xml;
-  EXPECT_NE(sheet_xml.find("<f>Rng</f>"), std::string::npos) << sheet_xml;
-  EXPECT_NE(sheet_xml.find("<f>_xlfn.SINGLE(Cel)</f>"), std::string::npos) << sheet_xml;
+  EXPECT_NE(sheet_xml.find("<f ca=\"1\">SUM(A1:A2*2)</f>"), std::string::npos) << sheet_xml;
+  EXPECT_NE(sheet_xml.find("<f ca=\"1\">SUM(_xlfn.SINGLE(A1:A2))</f>"), std::string::npos) << sheet_xml;
+  EXPECT_NE(sheet_xml.find("<f ca=\"1\">Rng</f>"), std::string::npos) << sheet_xml;
+  EXPECT_NE(sheet_xml.find("<f ca=\"1\">_xlfn.SINGLE(Cel)</f>"), std::string::npos) << sheet_xml;
 
   auto result_or = io::read_ooxml(SpanOf(bytes_or.value()));
   ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;

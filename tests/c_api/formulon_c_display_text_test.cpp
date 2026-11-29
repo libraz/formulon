@@ -96,6 +96,7 @@ Bytes ReplaceEntries(const Bytes& package, const std::map<std::string, std::stri
   return result;
 }
 
+/// The replacement sheet's cached values are placeholders; compute the loaded book with fm_workbook_recalc_full.
 /// Saves `wb` with its sheet1 replaced by `sheet_xml`, which names cell xfs by
 /// their model index. A save drops the cell xfs nothing references and
 /// renumbers the rest, so every one is first referenced from sheet1 cells the
@@ -251,7 +252,7 @@ TEST(FormulonCApiDisplayText, SpillPhantomsUseColumnRowAndCellStylePrecedence) {
 
   WorkbookGuard loaded;
   LoadPackage(PackageWithSheetXml(wb.handle, sheet), &loaded);
-  ASSERT_EQ(fm_workbook_recalc(loaded.handle), 0);
+  ASSERT_EQ(fm_workbook_recalc_full(loaded.handle), 0);
 
   const char* text = nullptr;
   int32_t status = -1;
@@ -314,7 +315,7 @@ TEST(FormulonCApiDisplayText, SpillPhantomUsesNonGeneralDefaultXfZero) {
       "</worksheet>";
   WorkbookGuard loaded;
   LoadPackage(PackageWithNonGeneralDefaultXf(wb.handle, sheet), &loaded);
-  ASSERT_EQ(fm_workbook_recalc(loaded.handle), 0);
+  ASSERT_EQ(fm_workbook_recalc_full(loaded.handle), 0);
 
   const char* text = nullptr;
   int32_t status = -1;
@@ -339,7 +340,7 @@ TEST(FormulonCApiDisplayText, InvalidRowXfFallsBackToDefaultRecord) {
       "</worksheet>";
   WorkbookGuard loaded;
   LoadPackage(PackageWithNonGeneralDefaultXf(wb.handle, sheet), &loaded);
-  ASSERT_EQ(fm_workbook_recalc(loaded.handle), 0);
+  ASSERT_EQ(fm_workbook_recalc_full(loaded.handle), 0);
 
   const char* text = nullptr;
   int32_t status = -1;
@@ -373,7 +374,7 @@ TEST(FormulonCApiDisplayText, MaterializedBlankGapDoesNotShadowColumnStyle) {
       "</sheetData></worksheet>";
   WorkbookGuard loaded;
   LoadPackage(PackageWithSheetXml(wb.handle, sheet), &loaded);
-  ASSERT_EQ(fm_workbook_recalc(loaded.handle), 0);
+  ASSERT_EQ(fm_workbook_recalc_full(loaded.handle), 0);
 
   const char* text = nullptr;
   int32_t status = -1;
@@ -401,7 +402,7 @@ TEST(FormulonCApiDisplayText, ExplicitDefaultCellXfOverridesInheritedColumnForma
 
   WorkbookGuard loaded;
   LoadPackage(PackageWithColumnPercentSpill(wb.handle, static_cast<uint32_t>(column_xf)), &loaded);
-  ASSERT_EQ(fm_workbook_recalc(loaded.handle), 0);
+  ASSERT_EQ(fm_workbook_recalc_full(loaded.handle), 0);
 
   const char* text = nullptr;
   int32_t status = -1;
@@ -445,7 +446,7 @@ TEST(FormulonCApiDisplayText, ExplicitDefaultRangeXfOverridesInheritedColumnForm
 
   WorkbookGuard loaded;
   LoadPackage(PackageWithColumnPercentSpill(wb.handle, static_cast<uint32_t>(column_xf)), &loaded);
-  ASSERT_EQ(fm_workbook_recalc(loaded.handle), 0);
+  ASSERT_EQ(fm_workbook_recalc_full(loaded.handle), 0);
   ASSERT_EQ(fm_sheet_set_range_xf_index(loaded.handle, 0, record_arg(fm_cell_rect_t{0, 1, 0, 1}), 0), 0);
 
   const char* text = nullptr;
@@ -476,7 +477,7 @@ TEST(FormulonCApiDisplayText, XlsbPreservesNonDefaultXfOnBlankCell) {
 
   WorkbookGuard loaded;
   LoadPackage(PackageWithColumnPercentSpill(wb.handle, static_cast<uint32_t>(column_xf)), &loaded);
-  ASSERT_EQ(fm_workbook_recalc(loaded.handle), 0);
+  ASSERT_EQ(fm_workbook_recalc_full(loaded.handle), 0);
   // B2 is outside the one-row spill, so this blank cell exercises ordinary
   // cell serialization while inheriting the column format when unstyled.
   ASSERT_EQ(fm_sheet_set_cell_xf_index(loaded.handle, 0, 1, 1, cell_xf), 0);
@@ -507,7 +508,7 @@ TEST(FormulonCApiDisplayText, XlsbPreservesExplicitDefaultXfOnBlankCell) {
 
   WorkbookGuard loaded;
   LoadPackage(PackageWithColumnPercentSpill(wb.handle, static_cast<uint32_t>(column_xf)), &loaded);
-  ASSERT_EQ(fm_workbook_recalc(loaded.handle), 0);
+  ASSERT_EQ(fm_workbook_recalc_full(loaded.handle), 0);
   // An explicit default XF must block inherited column formatting even though
   // B2 remains a blank cell outside the spill footprint.
   ASSERT_EQ(fm_sheet_set_cell_xf_index(loaded.handle, 0, 1, 1, 0), 0);
@@ -539,7 +540,7 @@ TEST(FormulonCApiDisplayText, XlsbKeepsInheritedFormatOnUnstyledSpillPhantom) {
 
   WorkbookGuard loaded;
   LoadPackage(PackageWithColumnPercentSpill(wb.handle, static_cast<uint32_t>(column_xf)), &loaded);
-  ASSERT_EQ(fm_workbook_recalc(loaded.handle), 0);
+  ASSERT_EQ(fm_workbook_recalc_full(loaded.handle), 0);
   const char* text = nullptr;
   int32_t status = -1;
   ASSERT_EQ(fm_sheet_get_display_text(loaded.handle, 0, 0, 1, &text, &status), 0);
@@ -578,7 +579,7 @@ TEST(FormulonCApiDisplayText, XlsbKeepsExplicitDefaultXfOnSpillPhantom) {
 
   WorkbookGuard loaded;
   LoadPackage(PackageWithColumnPercentSpill(wb.handle, static_cast<uint32_t>(column_xf)), &loaded);
-  ASSERT_EQ(fm_workbook_recalc(loaded.handle), 0);
+  ASSERT_EQ(fm_workbook_recalc_full(loaded.handle), 0);
   ASSERT_EQ(fm_sheet_set_cell_xf_index(loaded.handle, 0, 0, 1, 0), 0);
   const char* text = nullptr;
   int32_t status = -1;
@@ -622,7 +623,7 @@ TEST(FormulonCApiDisplayText, XlsxKeepsInheritedFormatOnUnstyledSpillPhantom) {
 
   WorkbookGuard loaded;
   LoadPackage(PackageWithColumnPercentSpill(wb.handle, static_cast<uint32_t>(column_xf)), &loaded);
-  ASSERT_EQ(fm_workbook_recalc(loaded.handle), 0);
+  ASSERT_EQ(fm_workbook_recalc_full(loaded.handle), 0);
 
   const Bytes saved = SavePackage(loaded.handle);
   ASSERT_FALSE(saved.empty());
@@ -652,7 +653,7 @@ TEST(FormulonCApiDisplayText, XlsxKeepsExplicitDefaultXfOnSpillPhantom) {
 
   WorkbookGuard loaded;
   LoadPackage(PackageWithColumnPercentSpill(wb.handle, static_cast<uint32_t>(column_xf)), &loaded);
-  ASSERT_EQ(fm_workbook_recalc(loaded.handle), 0);
+  ASSERT_EQ(fm_workbook_recalc_full(loaded.handle), 0);
   ASSERT_EQ(fm_sheet_set_cell_xf_index(loaded.handle, 0, 0, 1, 0), 0);
 
   const Bytes saved = SavePackage(loaded.handle);

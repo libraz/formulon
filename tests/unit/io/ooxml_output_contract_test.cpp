@@ -397,9 +397,10 @@ TEST(OoxmlDynamicArrayMetadata, FreshWorkbookGeneratesTheMetadataItsCmNames) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 0, 2, "=A1+1")));
 
   const std::string sheet_xml = SavedPart(wb, "xl/worksheets/sheet1.xml");
-  EXPECT_NE(sheet_xml.find("<c r=\"A1\" cm=\"1\"><f t=\"array\" ref=\"A1:A3\">"), std::string::npos) << sheet_xml;
-  EXPECT_NE(sheet_xml.find("<c r=\"B1\" cm=\"1\"><f t=\"array\" ref=\"B1\">"), std::string::npos) << sheet_xml;
-  EXPECT_NE(sheet_xml.find("<c r=\"C1\"><f>A1+1</f>"), std::string::npos) << sheet_xml;
+  EXPECT_NE(sheet_xml.find("<c r=\"A1\" cm=\"1\"><f t=\"array\" ref=\"A1:A3\" ca=\"1\">"), std::string::npos)
+      << sheet_xml;
+  EXPECT_NE(sheet_xml.find("<c r=\"B1\" cm=\"1\"><f t=\"array\" ref=\"B1\" ca=\"1\">"), std::string::npos) << sheet_xml;
+  EXPECT_NE(sheet_xml.find("<c r=\"C1\"><f ca=\"1\">A1+1</f>"), std::string::npos) << sheet_xml;
   const std::string metadata = SavedPart(wb, "xl/metadata.xml");
   EXPECT_EQ(metadata.size(), 733U) << metadata;
   EXPECT_NE(metadata.find("<cellMetadata count=\"1\"><bk><rc t=\"1\" v=\"0\"/></bk></cellMetadata>"),
@@ -425,7 +426,7 @@ TEST(OoxmlDynamicArrayMetadata, FreshWorkbookGeneratesTheMetadataItsCmNames) {
     EXPECT_NE(part.path, "xl/metadata.xml");
   }
   const std::string resaved = SavedPart(reloaded.value().workbook, "xl/worksheets/sheet1.xml");
-  EXPECT_NE(resaved.find("<c r=\"B1\" cm=\"1\"><f t=\"array\" ref=\"B1\">"), std::string::npos) << resaved;
+  EXPECT_NE(resaved.find("<c r=\"B1\" cm=\"1\"><f t=\"array\" ref=\"B1\""), std::string::npos) << resaved;
   EXPECT_EQ(SavedPart(reloaded.value().workbook, "xl/metadata.xml"), metadata);
 }
 

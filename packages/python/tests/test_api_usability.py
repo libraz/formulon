@@ -619,15 +619,14 @@ class DirtyCellsTests(unittest.TestCase):
             with Workbook.load(wb.save()) as loaded:
                 self.assertFalse(loaded.has_dirty_cells())
 
-    def test_loaded_formulas_are_dirty_until_the_first_recalc(self) -> None:
+    def test_a_created_workbook_reloads_with_its_cached_values(self) -> None:
         with _open() as wb:
             wb.sheet(0).set_number(0, 0, 1.0)
             wb.sheet(0).set_formula(0, 1, "=A1+1")
             wb.recalc()
             with Workbook.load(wb.save()) as loaded:
-                self.assertTrue(loaded.has_dirty_cells())
-                loaded.recalc()
                 self.assertFalse(loaded.has_dirty_cells())
+                self.assertEqual(loaded.sheet(0).get_value(0, 1), 2.0)
 
     @staticmethod
     def _stale_cache_book(full_calc_on_load: bool) -> Workbook:
@@ -645,8 +644,8 @@ class DirtyCellsTests(unittest.TestCase):
             for name in src.namelist():
                 body = src.read(name)
                 if name == "xl/workbook.xml":
-                    assert body.count(b"</sheets>") == 1
-                    body = body.replace(b"</sheets>", b"</sheets>" + calc_pr.encode())
+                    assert body.count(b'<calcPr calcId="191029"/>') == 1
+                    body = body.replace(b'<calcPr calcId="191029"/>', calc_pr.encode())
                 if name == "xl/worksheets/sheet1.xml":
                     assert body.count(b"<v>2</v>") == 1 and body.count(b'<v xml:space="preserve">a </v>') == 1
                     body = body.replace(b"<v>2</v>", b"<v>99</v>").replace(

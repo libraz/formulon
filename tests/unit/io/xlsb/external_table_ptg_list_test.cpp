@@ -15,6 +15,8 @@
 #include <vector>
 
 #include "cell.h"
+#include "eval/function_registry.h"
+#include "eval/recalc_engine.h"
 #include "external_link.h"
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
@@ -278,6 +280,7 @@ TEST(ExternalTablePtgList, AnEnteredThisRowFormIsStoredLongAndPlain) {
   Workbook wb = ReadXlsx(FormBook("selectors", ".xlsx"));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 80U, 0U, "=src_a.xlsx!Tbl[@v]")));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 81U, 0U, "=src_a.xlsx!Tbl[#Headers]")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   auto xlsx = io::write_ooxml(wb);
   ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
   const std::string sheet = ZipPart(xlsx.value(), "xl/worksheets/sheet1.xml");

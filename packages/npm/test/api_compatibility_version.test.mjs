@@ -113,7 +113,7 @@ test('a loaded workbook without a stamp reads version 1 and counts UTF-16 units'
   });
   try {
     assert.equal(wb.getCompatibilityVersion(), f.CompatibilityVersion.Version1);
-    wb.recalc();
+    wb.recalcFull();
     assert.equal(wb.sheet(0).getValue('A1'), 4);
   } finally {
     wb.dispose();
@@ -129,7 +129,7 @@ test('a stamp above 3 reads as stored, evaluates as version 2 and is saved back'
   });
   try {
     assert.equal(wb.getCompatibilityVersion(), 4);
-    wb.recalc();
+    wb.recalcFull();
     assert.equal(wb.sheet(0).getValue('A1'), 3);
     expectCode(() => wb.setCompatibilityVersion(4), f.StatusCode.InvalidArgument);
     const again = f.Workbook.load(wb.save());

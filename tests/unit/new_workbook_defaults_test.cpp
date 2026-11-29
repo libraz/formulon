@@ -310,5 +310,34 @@ TEST(NewWorkbookDefaults, CreateIsUnchanged) {
   EXPECT_TRUE(same_profile(wb.excel_profile(), default_excel_profile()));
 }
 
+TEST(NewWorkbookDefaults, CalcPropertiesFollowTheHost) {
+  const std::vector<std::string> calc_features = {
+      "microsoft.com:RD",     "microsoft.com:Single",    "microsoft.com:FV",          "microsoft.com:CNMTM",
+      "microsoft.com:LET_WF", "microsoft.com:LAMBDA_WF", "microsoft.com:ARRAYTEXT_WF"};
+  for (const auto& entry : detail::kExcelProfileIds) {
+    SCOPED_TRACE(entry.id);
+    Workbook workbook = Workbook::create_for_profile(entry.profile);
+    const std::string expected_file_version =
+        entry.profile.host == ExcelHost::kMac365
+            ? "<fileVersion appName=\"xl\" lastEdited=\"7\" lowestEdited=\"7\" rupBuild=\"11122\"/>"
+            : "<fileVersion appName=\"xl\" lastEdited=\"7\" lowestEdited=\"7\" rupBuild=\"30430\"/>";
+    EXPECT_EQ(workbook.file_version_xml(), expected_file_version);
+    ASSERT_TRUE(workbook.calc_options().has_calc_id);
+    EXPECT_EQ(workbook.calc_options().calc_id, kCurrentExcelCalcId);
+    EXPECT_EQ(workbook.calc_features(), calc_features);
+
+    const std::string original_file_version = workbook.file_version_xml();
+    const std::uint32_t original_calc_id = workbook.calc_options().calc_id;
+    const std::vector<std::string> original_features = workbook.calc_features();
+    ExcelProfile other_host = entry.profile;
+    other_host.host = entry.profile.host == ExcelHost::kMac365 ? ExcelHost::kWin365 : ExcelHost::kMac365;
+    workbook.set_excel_profile(other_host);
+    EXPECT_EQ(workbook.file_version_xml(), original_file_version);
+    EXPECT_TRUE(workbook.calc_options().has_calc_id);
+    EXPECT_EQ(workbook.calc_options().calc_id, original_calc_id);
+    EXPECT_EQ(workbook.calc_features(), original_features);
+  }
+}
+
 }  // namespace
 }  // namespace formulon

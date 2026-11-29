@@ -565,6 +565,7 @@ TEST(CalcPrFidelity, EveryAttributeSurvivesAResave) {
 
 TEST(CalcPrFidelity, DefaultsEmitNoElement) {
   Workbook wb = Workbook::create();
+  wb.mutable_calc_options() = CalcOptions{};
   EXPECT_FALSE(Has(ReadPart(SaveOrDie(wb), "xl/workbook.xml"), "<calcPr"));
 }
 

@@ -237,6 +237,7 @@ TEST(ExternalLinkUnreferenced, AnUnreferencedLinkBetweenReferencedOnesIsDroppedA
   Workbook wb = HostBook(3);
   AddCellRef(wb, 1);
   AddCellRef(wb, 3);
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   ExpectBothFormatsWrite(wb, 2U);
   EXPECT_EQ(written_external_link_indices(wb), (std::vector<std::uint32_t>{1U, 3U}));
   const std::string sheet = Entry(SaveXlsx(wb), "xl/worksheets/sheet1.xml");
@@ -387,6 +388,7 @@ TEST(ExternalLinkUnreferenced, ALeadingLinkNothingReferencesIsDroppedAsExcelDoes
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("N", "=[S3.xlsx]S!$A$1")));
   wb.sheet(0).erase_cell(0U, 0U);
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 1U, 0U, "=[S2.xlsx]S!A1")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   ExpectSavesLike(wb, "extlink_gap_lead_excel");
 }
 
@@ -396,6 +398,7 @@ TEST(ExternalLinkUnreferenced, ASaveLeavesTheModelSoALaterSaveWritesTheLinkAgain
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("N", "=[S3.xlsx]S!$A$1")));
   ExpectBothFormatsWrite(wb, 2U);
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 1U, 0U, "=[S2.xlsx]S!A1")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   ExpectBothFormatsWrite(wb, 3U);
   const std::string sheet = Entry(SaveXlsx(wb), "xl/worksheets/sheet1.xml");
   EXPECT_NE(sheet.find("<f>[2]S!A1</f>"), std::string::npos) << sheet;

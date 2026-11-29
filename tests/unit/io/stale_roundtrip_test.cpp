@@ -33,6 +33,9 @@
 #include "io/zip_reader.h"
 #include "pugixml.hpp"
 #include "sheet.h"
+#include "style_region.h"
+#include "style_resolve.h"
+#include "styles.h"
 #include "value.h"
 #include "workbook.h"
 
@@ -283,8 +286,9 @@ TEST(StaleRoundtrip, FullRecalcLeavesCaOnVolatileChains) {
   EXPECT_NE(CalcPr(Save(wb)).find("calcCompleted=\"0\""), std::string::npos);
 }
 
-// Automatic calculation never writes a formula as stale, computed or not; a volatile chain is still marked.
-TEST(StaleRoundtrip, AutomaticSaveWritesNoStaleMarks) {
+// A stale formula is marked whenever the file keeps its cached values on open; without the
+// current calcId the reader recomputes everything, so only the volatile chain is marked.
+TEST(StaleRoundtrip, AutomaticSaveMarksStaleFormulasWhenTheFileKeepsItsCache) {
   Workbook wb = Workbook::create();
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, 0, 0, Value::number(1.0))));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 0, 1, "=A1*2")));
@@ -293,11 +297,80 @@ TEST(StaleRoundtrip, AutomaticSaveWritesNoStaleMarks) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 0, 4, "=D1*2")));
   const std::vector<std::uint8_t> bytes = Save(wb);
   const std::string sheet = Part(bytes, "xl/worksheets/sheet1.xml");
-  EXPECT_EQ(FormulaTag(sheet, "B1"), "<f>");
+  EXPECT_TRUE(MarkedCa(sheet, "B1"));
   EXPECT_TRUE(MarkedCa(sheet, "C1"));
   EXPECT_TRUE(MarkedCa(sheet, "D1"));
   EXPECT_TRUE(MarkedCa(sheet, "E1"));  // reads the volatile transitively
   EXPECT_EQ(CalcPr(bytes).find("calcCompleted"), std::string::npos);
+
+  wb.mutable_calc_options() = CalcOptions{};
+  const std::string plain = Part(Save(wb), "xl/worksheets/sheet1.xml");
+  EXPECT_EQ(FormulaTag(plain, "B1"), "<f>");
+  EXPECT_TRUE(MarkedCa(plain, "C1"));
+}
+
+TEST(StaleRoundtrip, UncomputedAutomaticSaveReloadsStaleInBothContainers) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 0U, Value::number(4.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=A1*2")));
+
+  const std::vector<std::uint8_t> xlsx_bytes = Save(wb);
+  EXPECT_TRUE(MarkedCa(Part(xlsx_bytes, "xl/worksheets/sheet1.xml"), "B1"));
+  EXPECT_EQ(CalcPr(xlsx_bytes).find("calcCompleted"), std::string::npos);
+  Workbook xlsx_loaded = Load(xlsx_bytes);
+  EXPECT_EQ(StaleFormulas(xlsx_loaded), (CellSet{Node(0U, 0U, 1U)}));
+  ASSERT_TRUE(static_cast<bool>(xlsx_loaded.recalc(eval::default_registry())));
+  EXPECT_EQ(Number(xlsx_loaded, 0U, 0U, 1U), 8.0);
+
+  Workbook xlsb_loaded = LoadXlsb(SaveXlsb(wb));
+  EXPECT_EQ(StaleFormulas(xlsb_loaded), (CellSet{Node(0U, 0U, 1U)}));
+  ASSERT_TRUE(static_cast<bool>(xlsb_loaded.recalc(eval::default_registry())));
+  EXPECT_EQ(Number(xlsb_loaded, 0U, 0U, 1U), 8.0);
+
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  EXPECT_EQ(FormulaTag(Part(Save(wb), "xl/worksheets/sheet1.xml"), "B1"), "<f>");
+
+  Workbook edited_excel_current = Load(Package("calcId=\"191029\"", kOneCaRow));
+  ASSERT_TRUE(static_cast<bool>(edited_excel_current.set_cell_value(0U, 0U, 0U, Value::number(5.0))));
+  const std::string edited_sheet = Part(Save(edited_excel_current), "xl/worksheets/sheet1.xml");
+  EXPECT_TRUE(MarkedCa(edited_sheet, "B1"));
+  EXPECT_TRUE(MarkedCa(edited_sheet, "C1"));
+}
+
+TEST(StaleRoundtrip, ComputedSpillReloadsWithItsMembersInBothContainers) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=SEQUENCE(3)")));
+  // Column A carries a format, so the spill member A2 must reload with a cell format, not the column's.
+  CellXf percent;
+  percent.num_fmt_id = 10U;
+  percent.apply_number_format = true;
+  wb.mutable_styles().cell_xfs.push_back(percent);
+  const auto xf = static_cast<std::uint32_t>(wb.styles().cell_xfs.size() - 1U);
+  ASSERT_TRUE(static_cast<bool>(wb.set_range_xf_index(0U, StyleRect{0U, 0U, Sheet::kMaxRows - 1U, 0U}, xf)));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+
+  const auto expect_spill = [](Workbook loaded, const char* label) {
+    SCOPED_TRACE(label);
+    EXPECT_FALSE(loaded.opens_with_recalc());
+    EXPECT_FALSE(loaded.has_dirty_cells());
+    const EffectiveXf member = select_effective_xf(loaded.sheet(0U), 1U, 0U);
+    EXPECT_EQ(member.source, StyleSource::kCell);
+    ASSERT_LT(member.xf_index, loaded.styles().cell_xfs.size());
+    EXPECT_EQ(loaded.styles().cell_xfs[member.xf_index].num_fmt_id, 10U);
+    // The saved index is the one column A itself reloads with.
+    const EffectiveXf column = select_effective_xf(loaded.sheet(0U), 10U, 0U);
+    EXPECT_EQ(column.source, StyleSource::kColumn);
+    EXPECT_EQ(member.xf_index, column.xf_index);
+    EXPECT_EQ(loaded.sheet(0U).resolve_cell_value(1U, 0U), Value::number(2.0));
+    EXPECT_EQ(loaded.sheet(0U).resolve_cell_value(2U, 0U), Value::number(3.0));
+    ASSERT_TRUE(static_cast<bool>(loaded.recalc(eval::default_registry())));
+    EXPECT_EQ(Number(loaded, 0U, 0U, 0U), 1.0);
+    EXPECT_EQ(loaded.sheet(0U).resolve_cell_value(1U, 0U), Value::number(2.0));
+    EXPECT_EQ(loaded.sheet(0U).resolve_cell_value(2U, 0U), Value::number(3.0));
+  };
+
+  expect_spill(Load(Save(wb)), "xlsx");
+  expect_spill(LoadXlsb(SaveXlsb(wb)), "xlsb");
 }
 
 // Excel's K control: st_stale.xlsx recalculated and saved keeps ca on the volatiles and what reads them only.

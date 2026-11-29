@@ -193,9 +193,8 @@ TEST(FormulonCApiUsability, HasDirtyCellsRejectsNullArguments) {
   EXPECT_EQ(fm_workbook_has_dirty_cells(wb.handle, nullptr), FM_STATUS_BINDING_NULL_POINTER);
 }
 
-// A loaded workbook holds the file's cached results; its formulas stay pending
-// until the first full recalc re-evaluates them.
-TEST(FormulonCApiUsability, HasDirtyCellsAfterLoadReflectsThePendingFormulas) {
+// A workbook Formulon created reloads with its cached results: it carries the current calcId, so no formula is pending.
+TEST(FormulonCApiUsability, HasDirtyCellsAfterLoadIsClearForACreatedWorkbook) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 0, 0, 2.0), 0);
@@ -208,7 +207,7 @@ TEST(FormulonCApiUsability, HasDirtyCellsAfterLoadReflectsThePendingFormulas) {
   ASSERT_EQ(fm_workbook_recalc(wb.handle), 0);
   WorkbookGuard formulas;
   SaveAndReload(wb.handle, &formulas);
-  EXPECT_EQ(Dirty(formulas.handle), 1);
+  EXPECT_EQ(Dirty(formulas.handle), 0);
   ASSERT_EQ(fm_workbook_recalc(formulas.handle), 0);
   EXPECT_EQ(Dirty(formulas.handle), 0);
 }

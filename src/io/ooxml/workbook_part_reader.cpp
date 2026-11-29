@@ -125,6 +125,7 @@ bool IsAbsPathAlternateContent(const pugi::xml_node& node) {
 }  // namespace
 
 void apply_workbook_part_settings(const pugi::xml_node& wb_root, Workbook& wb) {
+  // A reader replaces the new-workbook stamp with the file's values, including absent values.
   // <calcPr> — workbook-level calc mode and iterative-calc options. The
   // element is optional; absence means Excel defaults (auto + iterative
   // off). When present, accept the documented `calcMode` values
@@ -183,6 +184,8 @@ void apply_workbook_part_settings(const pugi::xml_node& wb_root, Workbook& wb) {
       calc.has_concurrent_manual_count = true;
       calc.concurrent_manual_count = attr_u32(calc_pr, "concurrentManualCount", 0U);
     }
+  } else {
+    wb.mutable_calc_options() = CalcOptions{};
   }
 
   // Workbook-level elements captured raw for verbatim re-emission:
@@ -192,9 +195,8 @@ void apply_workbook_part_settings(const pugi::xml_node& wb_root, Workbook& wb) {
   // / `<pivotCaches>` and silently drops the date system, tab-selection
   // state, and workbook protection. `<workbookPr date1904>` additionally
   // seeds the model-level `date1904` flag the date-serial conversions read.
-  if (pugi::xml_node file_version = wb_root.child("fileVersion"); file_version) {
-    wb.set_file_version_xml(raw_xml(file_version));
-  }
+  const pugi::xml_node file_version = wb_root.child("fileVersion");
+  wb.set_file_version_xml(file_version ? raw_xml(file_version) : std::string());
   if (pugi::xml_node file_sharing = wb_root.child("fileSharing"); file_sharing) {
     wb.set_file_sharing_xml(raw_xml(file_sharing));
   }
@@ -239,9 +241,8 @@ void apply_workbook_part_settings(const pugi::xml_node& wb_root, Workbook& wb) {
       }
     }
   }
-  if (calc_features_ext_count == 1U && calc_features) {
-    wb.set_calc_features(std::move(*calc_features));
-  }
+  wb.set_calc_features(calc_features_ext_count == 1U && calc_features ? std::move(*calc_features)
+                                                                      : std::vector<std::string>{});
   wb.restore_compatibility_stamp(compat_set_version, compat_warn_below);
 
   // Everything else is retained by exclusion, so an element no release has

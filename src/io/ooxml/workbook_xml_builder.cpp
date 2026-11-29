@@ -754,8 +754,8 @@ std::string BuildWorkbookXml(const Workbook& wb, const EmissionPlan& plan, Write
   flush_raw_before("calcPr");
   // <calcPr> persists Excel's workbook-level calculation policy
   // (`calcMode` + iterative trio). Emit only when at least one
-  // attribute differs from the spec defaults so a fresh workbook keeps
-  // emitting a minimal, diff-friendly part. Element order per ECMA-376:
+  // attribute differs from the spec defaults; a new workbook carries calcId,
+  // so it writes `<calcPr calcId="191029"/>`. Element order per ECMA-376:
   // sheets, functionGroups, externalReferences, definedNames, calcPr,
   // oleSize, customWorkbookViews, pivotCaches, ...
   {

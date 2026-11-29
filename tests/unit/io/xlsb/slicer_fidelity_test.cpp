@@ -3,8 +3,10 @@
 // relationship ids the writer assigns; the XML slicer parts of an .xlsx source
 // have no binary form and are left out and counted as deferred.
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -120,8 +122,8 @@ TEST(XlsbSlicerFidelity, CacheListWithoutItsPartIsDropped) {
   EXPECT_TRUE(back.xlsb_book_frt().empty());
 }
 
-// The cache list is the last FRT block before BrtEndBook but for the
-// Compatibility Version stamp block (35, 5135, 36), which ranks after it.
+// The table-slicer list follows BrtCalcProp and precedes the calc-feature list
+// and the Compatibility Version block, in the book FRT grammar order.
 TEST(XlsbSlicerFidelity, CacheListSitsBeforeEndBook) {
   const std::vector<std::uint8_t> bytes = SaveXlsb(BookWithRetainedCache());
   ZipReader zip;
@@ -130,13 +132,27 @@ TEST(XlsbSlicerFidelity, CacheListSitsBeforeEndBook) {
   ASSERT_TRUE(static_cast<bool>(body));
   const std::vector<FramedRecord> recs = split_records(body.value());
   ASSERT_GE(recs.size(), 8U);
+
+  const auto slicer = std::find_if(recs.begin(), recs.end(), [](const FramedRecord& rec) { return rec.type == 2075U; });
+  ASSERT_NE(slicer, recs.end());
+  const std::size_t i = static_cast<std::size_t>(std::distance(recs.begin(), slicer));
+  ASSERT_GT(i, 0U);
+  ASSERT_LT(i + 4U, recs.size());
+  EXPECT_EQ(recs[i - 1U].type, 35U);
+  EXPECT_EQ(recs[i + 1U].type, 2076U);
+  EXPECT_EQ(recs[i + 2U].type, 36U);
+  EXPECT_EQ(recs[i + 3U].type, 35U);
+  EXPECT_EQ(recs[i + 4U].type, 5095U);
+
+  const auto calc_prop =
+      std::find_if(recs.begin(), recs.end(), [](const FramedRecord& rec) { return rec.type == 157U; });
+  ASSERT_NE(calc_prop, recs.end());
+  const std::size_t calc_prop_index = static_cast<std::size_t>(std::distance(recs.begin(), calc_prop));
+  EXPECT_LT(calc_prop_index, i - 1U);
   EXPECT_EQ(recs.back().type, 132U);
   EXPECT_EQ(recs[recs.size() - 2U].type, 36U);
   EXPECT_EQ(recs[recs.size() - 3U].type, 5135U);
   EXPECT_EQ(recs[recs.size() - 4U].type, 35U);
-  EXPECT_EQ(recs[recs.size() - 5U].type, 36U);
-  EXPECT_EQ(recs[recs.size() - 6U].type, 2076U);
-  EXPECT_EQ(recs[recs.size() - 7U].type, 2075U);
 }
 
 Workbook BookWithXmlSlicer(bool slicer) {

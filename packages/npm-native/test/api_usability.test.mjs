@@ -657,12 +657,11 @@ test('criterion 5: hasDirtyCells is false for a new workbook, a value-only load 
     assert.equal(wb.hasDirtyCells(), true);
     wb.recalc();
     assert.equal(wb.hasDirtyCells(), false);
-    // A workbook saved without the current calcId loads with its formulas dirty.
+    // A workbook Formulon created is saved with the current calcId and reloads with its cached values.
     const reloaded = f.Workbook.load(wb.save());
     try {
-      assert.equal(reloaded.hasDirtyCells(), true);
-      reloaded.recalc();
       assert.equal(reloaded.hasDirtyCells(), false);
+      assert.equal(reloaded.sheet(0).getTypedValue(0, 1).number, 2);
     } finally {
       reloaded.dispose();
     }

@@ -191,7 +191,9 @@ TEST(XlsbWorkbookFidelity, CalcPropMatchesTheSpecExample) {
 }
 
 TEST(XlsbWorkbookFidelity, DefaultCalcSettingsWriteNoCalcProp) {
-  EXPECT_TRUE(WorkbookRecords(ToXlsb(Workbook::create()), kBrtCalcProp).empty());
+  Workbook wb = Workbook::create();
+  wb.mutable_calc_options() = CalcOptions{};
+  EXPECT_TRUE(WorkbookRecords(ToXlsb(wb), kBrtCalcProp).empty());
 }
 
 // Excel's .xlsb twin of an .xlsx pins both records: the xlsx-sourced save
@@ -271,6 +273,7 @@ TEST(XlsbWorkbookFidelity, OnlyAWorkbookPrSettingExcelKeepsIsReportedDeferred) {
   EXPECT_EQ(deferred, baseline + 1U);
 
   Workbook with_features = Workbook::create();
+  with_features.mutable_calc_options() = CalcOptions{};
   with_features.set_calc_features({"microsoft.com:RD"});
   ToXlsb(with_features, &deferred);
   EXPECT_EQ(deferred, baseline + 1U);

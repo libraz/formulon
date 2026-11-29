@@ -34,7 +34,9 @@ function staleCacheBook(Module, fullCalcOnLoad) {
   const calcPr = fullCalcOnLoad ? '<calcPr calcId="191029" fullCalcOnLoad="1"/>' : '<calcPr calcId="191029"/>';
   const parts = zipNames(bytes).map((name) => {
     let body = readZipEntryText(bytes, name);
-    if (name === 'xl/workbook.xml') body = replaceOnce(body, '</sheets>', `</sheets>${calcPr}`);
+    if (name === 'xl/workbook.xml') {
+      body = replaceOnce(body, '<calcPr calcId="191029"/>', calcPr);
+    }
     if (name === 'xl/worksheets/sheet1.xml') {
       body = replaceOnce(
         replaceOnce(body, '<v>2</v>', '<v>99</v>'),
@@ -243,11 +245,9 @@ export function registerSurfaceRecalc(Module, test, threadsBuild) {
       assert.equal(wb.hasDirtyCells(), true);
       wb.recalc();
       assert.equal(wb.hasDirtyCells(), false);
-      // A loaded formula is dirty until the first full recalculation.
+      // A workbook Formulon created reloads with its cached values.
       const loaded = Module.Workbook.load(wb.save());
       try {
-        assert.equal(loaded.hasDirtyCells(), true);
-        loaded.recalc();
         assert.equal(loaded.hasDirtyCells(), false);
       } finally {
         loaded.delete();

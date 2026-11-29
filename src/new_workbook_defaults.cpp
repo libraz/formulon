@@ -1,8 +1,11 @@
 #include "new_workbook_defaults.h"
 
+#include <array>
 #include <cstddef>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 #include "builtin_style_names.h"
 #include "font_metrics.h"
@@ -12,6 +15,16 @@
 
 namespace formulon {
 namespace {
+
+// The host-specific file versions differ only in rupBuild.
+constexpr std::string_view kMacFileVersionXml =
+    "<fileVersion appName=\"xl\" lastEdited=\"7\" lowestEdited=\"7\" rupBuild=\"11122\"/>";
+constexpr std::string_view kWinFileVersionXml =
+    "<fileVersion appName=\"xl\" lastEdited=\"7\" lowestEdited=\"7\" rupBuild=\"30430\"/>";
+constexpr std::array<std::string_view, 7> kCalcFeatures = {
+    "microsoft.com:RD",     "microsoft.com:Single",    "microsoft.com:FV",           "microsoft.com:CNMTM",
+    "microsoft.com:LET_WF", "microsoft.com:LAMBDA_WF", "microsoft.com:ARRAYTEXT_WF",
+};
 
 constexpr NewSheetMargins kDefaultMargins = {
     "<pageMargins left=\"0.7\" right=\"0.7\" top=\"0.75\" bottom=\"0.75\" header=\"0.3\" footer=\"0.3\"/>",
@@ -70,6 +83,14 @@ void center_vertically(CellXf& xf) {
 }
 
 }  // namespace
+
+std::string_view new_workbook_file_version_xml(ExcelHost host) {
+  return host == ExcelHost::kMac365 ? kMacFileVersionXml : kWinFileVersionXml;
+}
+
+std::vector<std::string> new_workbook_calc_features() {
+  return {kCalcFeatures.begin(), kCalcFeatures.end()};
+}
 
 const NewWorkbookDefaults& new_workbook_defaults(ExcelLocale locale) {
   return kDefaults[static_cast<std::size_t>(locale)];

@@ -281,10 +281,8 @@ TEST(FormulonCApiCalcMode, IterativeOptionsRoundTripThroughCalcPr) {
   EXPECT_EQ(fm_workbook_recalc(wb2.handle), 0);
 }
 
-TEST(FormulonCApiCalcMode, AutoModeOmitsCalcPrFromOoxml) {
-  // Default calc mode + default iterative options means the writer
-  // should NOT emit a `<calcPr>` element. We verify behavioural
-  // equivalence: a fresh load must still report Auto.
+TEST(FormulonCApiCalcMode, AutoModeRoundTripsAsAuto) {
+  // A new workbook saved without a calc-mode change reloads in Auto mode.
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   // No set_calc_mode call → Auto by default.

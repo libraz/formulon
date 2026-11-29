@@ -56,6 +56,8 @@ void ApplyWorkbookBinInfo(const WorkbookBinInfo& info, Workbook& wb) {
     wb.set_calc_mode(info.calc_props.mode);
     wb.set_iterative_options(info.calc_props.iterative);
     wb.mutable_calc_options() = info.calc_props.options;
+  } else {
+    wb.mutable_calc_options() = CalcOptions{};
   }
 }
 

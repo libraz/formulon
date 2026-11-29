@@ -97,7 +97,7 @@ class LoadedStampTests(unittest.TestCase):
         wb = _reload_with_stamp(lambda xml: _STAMP_EXT.sub("", xml, count=1))
         self.addCleanup(wb.close)
         self.assertIs(wb.get_compatibility_version(), CompatibilityVersion.VERSION_1)
-        wb.recalc()
+        wb.recalc_full()
         self.assertEqual(wb.sheet(0).get_value("A1"), 4)
 
     def test_a_stamp_above_3_reads_as_stored_and_evaluates_as_version_2(self) -> None:
@@ -107,7 +107,7 @@ class LoadedStampTests(unittest.TestCase):
         self.assertIsInstance(version, CompatibilityVersion)
         self.assertEqual(version, 4)
         self.assertNotIn(version, list(CompatibilityVersion))
-        wb.recalc()
+        wb.recalc_full()
         self.assertEqual(wb.sheet(0).get_value("A1"), 3)
         with self.assertRaises(InvalidArgumentError):
             wb.set_compatibility_version(version)

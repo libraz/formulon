@@ -671,7 +671,7 @@ TEST(XlsbWriter, LegacyFormulasKeepTheirMeaningAcrossContainers) {
   const std::string sheet_xml(sheet_or.value().begin(), sheet_or.value().end());
   EXPECT_NE(sheet_xml.find("<c r=\"C1\"><f t=\"array\" ref=\"C1:C2\">"), std::string::npos) << sheet_xml;
   EXPECT_NE(sheet_xml.find("<c r=\"E1\"><f>SUM(A1:A2*2)</f>"), std::string::npos) << sheet_xml;
-  EXPECT_NE(sheet_xml.find("<c r=\"F1\" cm=\"1\"><f t=\"array\" ref=\"F1\">"), std::string::npos) << sheet_xml;
+  EXPECT_NE(sheet_xml.find("<c r=\"F1\" cm=\"1\"><f t=\"array\" ref=\"F1\""), std::string::npos) << sheet_xml;
   auto from_xlsx = read_ooxml(SpanOf(xlsx_or.value()));
   ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
   check(from_xlsx.value().workbook, "xlsx");

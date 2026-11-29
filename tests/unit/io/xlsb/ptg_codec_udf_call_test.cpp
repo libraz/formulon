@@ -14,8 +14,10 @@
 #include <vector>
 
 #include "cell.h"
+#include "eval/function_registry.h"
 #include "eval/host_call.h"
 #include "eval/host_functions.h"
+#include "eval/recalc_engine.h"
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
@@ -1391,6 +1393,8 @@ TEST(PtgCodecUdfCall, AlwaysCalcCombinesRegisteredAndOtherCauses) {
     }
   }
 
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+
   auto xlsx = io::write_ooxml_with_result(wb);
   ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
   EXPECT_EQ(xlsx.value().diagnostics.downgraded_formula_count, 0U);
@@ -1422,6 +1426,30 @@ TEST(PtgCodecUdfCall, AlwaysCalcCombinesRegisteredAndOtherCauses) {
   EXPECT_TRUE(HasPtgAttrSemi(cells.at(CellKey{6U, 0U}).rgce));
   EXPECT_FALSE(HasPtgAttrSemi(always->rgce));
   EXPECT_FALSE(HasPtgAttrSemi(manual->rgce));
+}
+
+TEST(PtgCodecUdfCall, StaleRegisteredHostCellStaysUnmarkedUnderAutomaticCalculation) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.add_host_function(HostSpec("HOSTMANUAL", false))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=HOSTMANUAL(1)")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 1U, 0U, "=SUM(1,2)")));
+
+  auto xlsx = io::write_ooxml_with_result(wb);
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  const auto host_ca = XlsxFormulaHasCa(xlsx.value().bytes, "A1");
+  const auto sum_ca = XlsxFormulaHasCa(xlsx.value().bytes, "A2");
+  ASSERT_TRUE(host_ca.has_value());
+  ASSERT_TRUE(sum_ca.has_value());
+  EXPECT_FALSE(*host_ca);
+  EXPECT_TRUE(*sum_ca);
+
+  auto xlsb = WriteWithoutFormulaDowngradeLog(wb);
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+  const auto formulas = FormulaCells(ReadPart(xlsb.value().bytes, "xl/worksheets/sheet1.bin"));
+  ASSERT_NE(formulas.count(CellKey{0U, 0U}), 0U);
+  ASSERT_NE(formulas.count(CellKey{1U, 0U}), 0U);
+  EXPECT_EQ(formulas.at(CellKey{0U, 0U}).flags & 0x0002U, 0U);
+  EXPECT_EQ(formulas.at(CellKey{1U, 0U}).flags & 0x0002U, 0x0002U);
 }
 
 TEST(PtgCodecUdfCall, BlockedDynamicArrayKeepsAlwaysCalcWithRegisteredManualHost) {

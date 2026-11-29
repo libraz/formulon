@@ -297,6 +297,7 @@ Workbook Workbook::create() {
   // A new workbook's only sheet is its selected tab, as in an Excel-made one.
   wb.sheets_.front().mutable_view().tab_selected = true;
   seed_default_styles(wb.styles_);
+  wb.stamp_new_workbook_calc_properties();
   return wb;
 }
 
@@ -308,6 +309,7 @@ Workbook Workbook::create_for_profile(const ExcelProfile& profile) {
   wb.sheets_.front().mutable_view().tab_selected = true;
   seed_default_styles(wb.styles_);
   apply_new_workbook_defaults(profile, wb.styles_, wb.sheets_.front());
+  wb.stamp_new_workbook_calc_properties();
   return wb;
 }
 
@@ -320,7 +322,15 @@ Workbook Workbook::create_empty() {
   // builds on top of this replaces the whole table with the one it parsed.
   Workbook wb;
   seed_default_styles(wb.styles_);
+  wb.stamp_new_workbook_calc_properties();
   return wb;
+}
+
+void Workbook::stamp_new_workbook_calc_properties() {
+  file_version_xml_ = std::string(new_workbook_file_version_xml(excel_profile_.host));
+  calc_options_.has_calc_id = true;
+  calc_options_.calc_id = kCurrentExcelCalcId;
+  calc_features_ = new_workbook_calc_features();
 }
 
 std::string_view Workbook::intern_text(std::string_view text) {
@@ -761,10 +771,13 @@ void Workbook::respell_loaded_cell_formulas(ExcelLocale locale, const std::vecto
   }
 }
 
+bool Workbook::keeps_cached_values_on_open() const noexcept {
+  return calc_mode_ == CalcMode::kManual || (!calc_options_.full_calc_on_load && calc_options_.has_calc_id &&
+                                             calc_options_.calc_id == kCurrentExcelCalcId);
+}
+
 void Workbook::apply_loaded_recalc_marks(const std::vector<std::vector<CellAddress>>& marked) {
-  opens_with_recalc_ =
-      calc_mode_ != CalcMode::kManual &&
-      (calc_options_.full_calc_on_load || !calc_options_.has_calc_id || calc_options_.calc_id != kCurrentExcelCalcId);
+  opens_with_recalc_ = !keeps_cached_values_on_open();
   if (opens_with_recalc_) {
     return;
   }
@@ -794,7 +807,7 @@ void Workbook::apply_loaded_recalc_marks(const std::vector<std::vector<CellAddre
 
 std::vector<std::unordered_set<CellAddress, CellAddressHash>> Workbook::saved_recalc_marks() const {
   std::unordered_set<eval::CellNodeId, eval::CellNodeIdHash> marks = engine_->volatile_closure();
-  if (calc_mode_ != CalcMode::kAuto) {
+  if (calc_mode_ != CalcMode::kAuto || keeps_cached_values_on_open()) {
     const std::unordered_set<eval::CellNodeId, eval::CellNodeIdHash> stale = engine_->stale_cells();
     marks.insert(stale.begin(), stale.end());
   }

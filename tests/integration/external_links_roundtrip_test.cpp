@@ -591,7 +591,17 @@ void ExpectAuthoredReferencesSurvive(WorkbookFormat format) {
     // Every `[N]` the package stores must name a link that exists.
     const std::string sheet_xml = EntryText(package, "xl/worksheets/sheet1.xml");
     const std::string workbook_xml = EntryText(package, "xl/workbook.xml");
-    EXPECT_FALSE(TagTexts(sheet_xml, "f").empty());
+    // The six authored cells are uncomputed at save, so each `<f>` carries `ca="1"`.
+    std::vector<std::string> formula_tags;
+    for (std::size_t at = sheet_xml.find("<f"); at != std::string::npos; at = sheet_xml.find("<f", at + 1U)) {
+      if (sheet_xml[at + 2U] == '>' || sheet_xml[at + 2U] == ' ') {
+        formula_tags.push_back(sheet_xml.substr(at, sheet_xml.find('>', at) + 1U - at));
+      }
+    }
+    EXPECT_EQ(formula_tags.size(), 6U) << sheet_xml;
+    for (const std::string& tag : formula_tags) {
+      EXPECT_NE(tag.find(" ca=\"1\""), std::string::npos) << tag;
+    }
     EXPECT_LE(MaxBracketIndex(sheet_xml), link_count);
     EXPECT_LE(MaxBracketIndex(workbook_xml), link_count);
     EXPECT_GE(MaxBracketIndex(sheet_xml), 1U);

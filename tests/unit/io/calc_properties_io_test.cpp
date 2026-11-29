@@ -9,6 +9,8 @@
 #include <utility>
 #include <vector>
 
+#include "eval/function_registry.h"
+#include "eval/recalc_engine.h"
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
@@ -490,27 +492,147 @@ TEST(CalcFeaturesIo, XlsbRecordOrderMatchesExcel) {
   }
 }
 
-TEST(CalcFeaturesIo, BooksWithoutTheItemsStayWithout) {
-  Workbook fresh = Workbook::create();
-  const Bytes fresh_xlsx = SaveXlsx(fresh);
-  const Bytes fresh_xlsb = SaveXlsb(fresh);
-  const std::string fresh_xml = EntryText(fresh_xlsx, "xl/workbook.xml");
-  const std::vector<RecordData> fresh_records = WorkbookRecords(fresh_xlsb);
-  EXPECT_EQ(fresh.calc_features(), std::vector<std::string>{});
-  EXPECT_EQ(Element(fresh_xml, "fileVersion"), "");
-  EXPECT_EQ(Element(fresh_xml, "calcPr"), "");
-  EXPECT_EQ(ExtByUri(RootExtList(fresh_xml), kCalcFeaturesUri), "");
-  EXPECT_EQ(Payloads(fresh_records, kBrtFileVersion), std::vector<Bytes>{ExpectedDefaultFileVersionPayload()});
-  EXPECT_EQ(Payloads(fresh_records, kBrtCalcProp).size(), 0U);
-  EXPECT_EQ(Payloads(fresh_records, kBeginCalcFeatures).size(), 0U);
+TEST(CalcFeaturesIo, NewWorkbookWritesExcelsThreeItems) {
+  const auto check_new_workbook = [](const Workbook& workbook, const std::string& xlsx_twin_path,
+                                     const std::string& xlsb_twin_path) {
+    const Bytes xlsx = SaveXlsx(workbook);
+    const std::string xml = EntryText(xlsx, "xl/workbook.xml");
+    const Bytes xlsx_twin = ReadFixture(xlsx_twin_path);
+    const std::string twin_xml = EntryText(xlsx_twin, "xl/workbook.xml");
+    EXPECT_EQ(Element(xml, "fileVersion"), Element(twin_xml, "fileVersion"));
+    EXPECT_EQ(Element(xml, "calcPr"), "<calcPr calcId=\"191029\"/>");
+    EXPECT_EQ(ExtByUri(RootExtList(xml), kCalcFeaturesUri), ExtByUri(RootExtList(twin_xml), kCalcFeaturesUri));
 
+    const std::vector<RecordData> records = WorkbookRecords(SaveXlsb(workbook));
+    const std::vector<RecordData> twin_records = WorkbookRecords(ReadFixture(xlsb_twin_path));
+    EXPECT_EQ(Payloads(records, kBrtFileVersion), Payloads(twin_records, kBrtFileVersion));
+    EXPECT_EQ(Payloads(records, kCalcFeature), Payloads(twin_records, kCalcFeature));
+    const std::vector<Bytes> calc_props = Payloads(records, kBrtCalcProp);
+    const std::vector<Bytes> twin_calc_props = Payloads(twin_records, kBrtCalcProp);
+    ASSERT_EQ(calc_props.size(), 1U);
+    ASSERT_EQ(twin_calc_props.size(), 1U);
+    ASSERT_GE(twin_calc_props.front().size(), 24U);
+    Bytes expected_calc_prop = twin_calc_props.front();
+    expected_calc_prop[20] = 0x01U;
+    expected_calc_prop[21] = 0U;
+    expected_calc_prop[22] = 0U;
+    expected_calc_prop[23] = 0U;
+    EXPECT_EQ(calc_props.front(), expected_calc_prop);
+    ExpectCalcRecordOrder(records);
+  };
+
+  const std::string win_xlsx = "excel/win/pivot_days_end/pivot_days_end.xlsx";
+  const std::string win_xlsb = "excel/win/pivot_days_end/pivot_days_end.xlsb";
+  const std::string mac_xlsx = "excel/host_functions/excel_saved/udf_calls.xlsx";
+  const std::string mac_xlsb = "excel/host_functions/excel_saved/udf_calls.xlsb";
+  check_new_workbook(Workbook::create(), win_xlsx, win_xlsb);
+  Workbook empty = Workbook::create_empty();
+  empty.add_sheet("Sheet1");
+  check_new_workbook(empty, win_xlsx, win_xlsb);
+  check_new_workbook(Workbook::create_for_profile(win_365_ja_jp_profile()), win_xlsx, win_xlsb);
+  check_new_workbook(Workbook::create_for_profile(mac_365_ja_jp_profile()), mac_xlsx, mac_xlsb);
+}
+
+TEST(CalcFeaturesIo, NewWorkbookItemsSurviveAReload) {
+  Workbook workbook = Workbook::create_for_profile(mac_365_ja_jp_profile());
+  ASSERT_TRUE(static_cast<bool>(workbook.set_cell_formula(0U, 0U, 0U, "=1+1")));
+  ASSERT_TRUE(static_cast<bool>(workbook.recalc(eval::default_registry())));
+  const std::string file_version = workbook.file_version_xml();
+
+  const auto expect_loaded = [&](const Workbook& loaded) {
+    ASSERT_EQ(loaded.sheet_count(), 1U);
+    EXPECT_EQ(loaded.file_version_xml(), file_version);
+    EXPECT_TRUE(loaded.calc_options().has_calc_id);
+    EXPECT_EQ(loaded.calc_options().calc_id, kCurrentExcelCalcId);
+    EXPECT_EQ(loaded.calc_features(), ExpectedCalcFeatures());
+    EXPECT_FALSE(loaded.opens_with_recalc());
+    const Cell* cell = loaded.sheet(0U).cell_at(0U, 0U);
+    ASSERT_NE(cell, nullptr);
+    ASSERT_TRUE(cell->cached_value.is_number());
+    EXPECT_DOUBLE_EQ(cell->cached_value.as_number(), 2.0);
+  };
+
+  const Bytes xlsx_first_save = SaveXlsx(workbook);
+  Workbook xlsx_loaded = LoadXlsx(xlsx_first_save);
+  expect_loaded(xlsx_loaded);
+  const Bytes xlsx_second_save = SaveXlsx(xlsx_loaded);
+  const std::string xlsx_first_xml = EntryText(xlsx_first_save, "xl/workbook.xml");
+  const std::string xlsx_second_xml = EntryText(xlsx_second_save, "xl/workbook.xml");
+  EXPECT_EQ(Element(xlsx_second_xml, "fileVersion"), Element(xlsx_first_xml, "fileVersion"));
+  EXPECT_EQ(Element(xlsx_second_xml, "calcPr"), Element(xlsx_first_xml, "calcPr"));
+  EXPECT_EQ(ExtByUri(RootExtList(xlsx_second_xml), kCalcFeaturesUri),
+            ExtByUri(RootExtList(xlsx_first_xml), kCalcFeaturesUri));
+
+  const Bytes xlsb_first_save = SaveXlsb(workbook);
+  Workbook xlsb_loaded = LoadXlsb(xlsb_first_save);
+  expect_loaded(xlsb_loaded);
+  const std::vector<RecordData> xlsb_first_records = WorkbookRecords(xlsb_first_save);
+  const std::vector<RecordData> xlsb_second_records = WorkbookRecords(SaveXlsb(xlsb_loaded));
+  EXPECT_EQ(Payloads(xlsb_second_records, kBrtFileVersion), Payloads(xlsb_first_records, kBrtFileVersion));
+  EXPECT_EQ(Payloads(xlsb_second_records, kBrtCalcProp), Payloads(xlsb_first_records, kBrtCalcProp));
+  ExpectSameRecords(CalcFeaturesBlock(xlsb_first_records), CalcFeaturesBlock(xlsb_second_records));
+}
+
+TEST(CalcFeaturesIo, ClearedItemsStayClearedThroughAReload) {
+  Workbook workbook = Workbook::create();
+  workbook.set_file_version_xml("");
+  workbook.mutable_calc_options() = CalcOptions{};
+  workbook.set_calc_features({});
+
+  Workbook xlsx_loaded = LoadXlsx(SaveXlsx(workbook));
+  EXPECT_TRUE(xlsx_loaded.file_version_xml().empty());
+  EXPECT_FALSE(xlsx_loaded.calc_options().has_calc_id);
+  EXPECT_TRUE(xlsx_loaded.calc_features().empty());
+  const std::string xlsx_xml = EntryText(SaveXlsx(xlsx_loaded), "xl/workbook.xml");
+  EXPECT_EQ(Element(xlsx_xml, "fileVersion"), "");
+  EXPECT_EQ(Element(xlsx_xml, "calcPr"), "");
+  EXPECT_EQ(ExtByUri(RootExtList(xlsx_xml), kCalcFeaturesUri), "");
+
+  Workbook xlsb_loaded = LoadXlsb(SaveXlsb(workbook));
+  EXPECT_FALSE(xlsb_loaded.calc_options().has_calc_id);
+  EXPECT_TRUE(xlsb_loaded.calc_features().empty());
+  EXPECT_EQ(xlsb_loaded.file_version_xml(),
+            "<fileVersion appName=\"xl\" lastEdited=\"7\" lowestEdited=\"7\" rupBuild=\"10628\"/>");
+  const std::vector<RecordData> xlsb_records = WorkbookRecords(SaveXlsb(xlsb_loaded));
+  EXPECT_TRUE(Payloads(xlsb_records, kBrtCalcProp).empty());
+  EXPECT_TRUE(Payloads(xlsb_records, kBeginCalcFeatures).empty());
+  EXPECT_EQ(Payloads(xlsb_records, kBrtFileVersion), std::vector<Bytes>{ExpectedDefaultFileVersionPayload()});
+}
+
+TEST(CalcFeaturesIo, PartialItemsStayPartial) {
+  Workbook xlsx_loaded = LoadXlsx(ReadFixture("excel/cf_x14_external_threshold/ext_cell_authored.xlsx"));
+  EXPECT_TRUE(xlsx_loaded.file_version_xml().empty());
+  EXPECT_TRUE(xlsx_loaded.calc_features().empty());
+  EXPECT_TRUE(xlsx_loaded.calc_options().has_calc_id);
+  EXPECT_EQ(xlsx_loaded.calc_options().calc_id, kCurrentExcelCalcId);
+  const std::string xlsx_xml = EntryText(SaveXlsx(xlsx_loaded), "xl/workbook.xml");
+  EXPECT_EQ(Element(xlsx_xml, "fileVersion"), "");
+  EXPECT_EQ(Element(xlsx_xml, "calcPr"), "<calcPr calcId=\"191029\"/>");
+  EXPECT_EQ(ExtByUri(RootExtList(xlsx_xml), kCalcFeaturesUri), "");
+
+  Workbook xlsb_loaded = LoadXlsb(ReadFixture("excel/own_output/copy_sheet_pivot_refresh_M2.xlsb"));
+  EXPECT_TRUE(xlsb_loaded.calc_features().empty());
+  EXPECT_TRUE(xlsb_loaded.calc_options().has_calc_id);
+  EXPECT_EQ(xlsb_loaded.calc_options().calc_id, 181029U);
+  EXPECT_EQ(xlsb_loaded.file_version_xml(),
+            "<fileVersion appName=\"xl\" lastEdited=\"7\" lowestEdited=\"7\" rupBuild=\"10628\"/>");
+  const std::vector<RecordData> xlsb_records = WorkbookRecords(SaveXlsb(xlsb_loaded));
+  EXPECT_TRUE(Payloads(xlsb_records, kBeginCalcFeatures).empty());
+}
+
+TEST(CalcFeaturesIo, BooksWithoutTheItemsStayWithout) {
   const Workbook xlsx_without = LoadXlsx(ReadFixture("excel/blankslot_authored.xlsx"));
   EXPECT_TRUE(xlsx_without.calc_features().empty());
+  EXPECT_TRUE(xlsx_without.file_version_xml().empty());
+  EXPECT_FALSE(xlsx_without.calc_options().has_calc_id);
   const std::string xlsx_without_saved = EntryText(SaveXlsx(xlsx_without), "xl/workbook.xml");
   EXPECT_EQ(Element(xlsx_without_saved, "fileVersion"), "");
   EXPECT_EQ(Element(xlsx_without_saved, "calcPr"), "");
   EXPECT_EQ(ExtByUri(RootExtList(xlsx_without_saved), kCalcFeaturesUri), "");
-  EXPECT_EQ(Payloads(WorkbookRecords(SaveXlsb(xlsx_without)), kBeginCalcFeatures).size(), 0U);
+  const std::vector<RecordData> xlsx_without_records = WorkbookRecords(SaveXlsb(xlsx_without));
+  EXPECT_EQ(Payloads(xlsx_without_records, kBeginCalcFeatures).size(), 0U);
+  EXPECT_EQ(Payloads(xlsx_without_records, kBrtCalcProp).size(), 0U);
+  EXPECT_EQ(Payloads(xlsx_without_records, kBrtFileVersion), std::vector<Bytes>{ExpectedDefaultFileVersionPayload()});
 
   const Workbook xlsb_without = LoadXlsb(ReadFixture("excel/own_output/copy_sheet_pivot_refresh_M2.xlsb"));
   const std::vector<RecordData> source_records =
@@ -642,6 +764,7 @@ TEST(CalcFeaturesIo, NonConformingXlsbBlockIsSkippedAndCounted) {
 
 TEST(CalcFeaturesIo, CalcFeaturesWithoutCalcPropAreNotWrittenToXlsb) {
   Workbook workbook = Workbook::create();
+  workbook.mutable_calc_options() = CalcOptions{};
   workbook.set_calc_features(ExpectedCalcFeatures());
   const auto saved = xlsb::write_xlsb_with_result(workbook);
   ASSERT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
@@ -661,10 +784,7 @@ TEST(FileVersionIo, XlsxFileVersionDrivesTheXlsbRecord) {
 }
 
 TEST(FileVersionIo, UnmappableFileVersionWritesTheConstantAndIsReported) {
-  Workbook fresh = Workbook::create();
-  const Bytes fresh_xlsb = SaveXlsb(fresh);
-  const std::vector<Bytes> constant = Payloads(WorkbookRecords(fresh_xlsb), kBrtFileVersion);
-  ASSERT_EQ(constant, std::vector<Bytes>{ExpectedDefaultFileVersionPayload()});
+  const std::vector<Bytes> constant{ExpectedDefaultFileVersionPayload()};
 
   const std::vector<std::string> invalid_xml = {
       "<fileVersion appName=\"xl\" lastEdited=\"7\" lowestEdited=\"7\" rupBuild=\"10628\" codeName=\"x\"/>",
@@ -680,6 +800,7 @@ TEST(FileVersionIo, UnmappableFileVersionWritesTheConstantAndIsReported) {
   }
 
   Workbook absent = Workbook::create();
+  absent.set_file_version_xml("");
   const auto saved_absent = xlsb::write_xlsb_with_result(absent);
   ASSERT_TRUE(static_cast<bool>(saved_absent)) << (saved_absent ? "" : saved_absent.error().message);
   EXPECT_EQ(Payloads(WorkbookRecords(saved_absent.value().bytes), kBrtFileVersion), constant);

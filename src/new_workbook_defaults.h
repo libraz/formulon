@@ -3,12 +3,16 @@
 // phonetic font, first sheet name, row metrics and page
 // margins. Values are those of the empty workbooks Mac Excel 365 saves per
 // locale; Windows reuses them with its own body size and leaves the row
-// metrics to the engine defaults.
+// metrics to the engine defaults. Calculation properties (file version, calc id,
+// feature list) are Excel 365's; the file version is per host.
 
 #ifndef FORMULON_NEW_WORKBOOK_DEFAULTS_H_
 #define FORMULON_NEW_WORKBOOK_DEFAULTS_H_
 
 #include <cstdint>
+#include <string>
+#include <string_view>
+#include <vector>
 
 #include "excel_profile.h"
 #include "sheet_layout.h"
@@ -63,6 +67,12 @@ void apply_new_workbook_defaults(ExcelProfile profile, StylesTable& styles, Shee
 /// workbook later: the row metrics, page margins and `phoneticPr` its
 /// first sheet received.
 void apply_new_sheet_defaults(ExcelProfile profile, Sheet& sheet);
+
+/// File-version element a new workbook carries for its host.
+std::string_view new_workbook_file_version_xml(ExcelHost host);
+
+/// Calculation-feature names a new workbook carries in Excel's order.
+std::vector<std::string> new_workbook_calc_features();
 
 }  // namespace formulon
 

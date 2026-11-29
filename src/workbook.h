@@ -160,7 +160,9 @@ class Workbook {
   /// Factory for the default workbook: a single sheet named `"Sheet1"`. Font 0
   /// is a fixed Calibri 11 (family 2) with no theme link, so the Normal font
   /// does not follow the theme; `create_for_profile` builds the workbook Excel
-  /// creates for a profile.
+  /// creates for a profile. A new workbook carries Excel 365's file version,
+  /// `kCurrentExcelCalcId` and calculation features for the default profile; a
+  /// reader replaces them with the values in the file.
   static Workbook create();
 
   /// Factory for a workbook with no sheets at all.
@@ -183,7 +185,9 @@ class Workbook {
   ///
   /// Move-only contract is identical to `create()`. Note that a
   /// zero-sheet workbook is invalid input for `save()` — Excel rejects
-  /// empty sheet lists, and so do we.
+  /// empty sheet lists, and so do we. A new workbook carries Excel 365's file
+  /// version, `kCurrentExcelCalcId` and calculation features for the default
+  /// profile; a reader replaces them with the values in the file.
   static Workbook create_empty();
 
   /// Factory for the workbook a new Excel book in `profile` starts as: one
@@ -198,7 +202,9 @@ class Workbook {
   /// the Office theme. The phonetic font (font 1) keeps the locale face
   /// when font 0 is changed later. Sheets added afterwards through any
   /// `add_sheet*` receive the first sheet's row metrics, page margins and
-  /// `phoneticPr`.
+  /// `phoneticPr`. A new workbook carries Excel 365's file version,
+  /// `kCurrentExcelCalcId` and calculation features for this profile's host; a
+  /// reader replaces them with the values in the file.
   static Workbook create_for_profile(const ExcelProfile& profile);
 
   Workbook(const Workbook&) = delete;
@@ -939,17 +945,22 @@ class Workbook {
   /// dirty; the rest keep their cached values as computed.
   void apply_loaded_recalc_marks(const std::vector<std::vector<CellAddress>>& marked);
 
-  /// Whether the load left every formula dirty for an open-time recalc:
-  /// calculation is not manual, and the file set `fullCalcOnLoad` or carries
-  /// a `calcId` other than `kCurrentExcelCalcId` (or none). False for a
-  /// workbook no reader built.
+  /// Whether loading left every formula dirty for recalculation on open.
+  /// False for a workbook no reader built. On load this is the negation of
+  /// `keeps_cached_values_on_open`.
   bool opens_with_recalc() const noexcept { return opens_with_recalc_; }
+
+  /// Whether a reader of this workbook's file keeps its cached values on open
+  /// under manual calculation or with the current `calcId` and no
+  /// `fullCalcOnLoad`. The load rule (`opens_with_recalc`) is its negation.
+  bool keeps_cached_values_on_open() const noexcept;
 
   /// The formula cells a save stores as recalculated on open (`ca="1"`,
   /// fAlwaysCalc) for what the workbook holds rather than what the formula
   /// says, per sheet index: every volatile formula and every formula reading
-  /// one, which Excel keeps marked after a full calculation too, and outside
-  /// automatic calculation every stale formula.
+  /// one, which Excel keeps marked after a full calculation too, and every
+  /// stale formula outside automatic calculation or whenever the file keeps
+  /// its cached values (`keeps_cached_values_on_open`).
   std::vector<std::unordered_set<CellAddress, CellAddressHash>> saved_recalc_marks() const;
 
   /// True when a save stores the workbook as not fully calculated
@@ -1935,7 +1946,8 @@ class Workbook {
   const CalcOptions& calc_options() const noexcept { return calc_options_; }
   CalcOptions& mutable_calc_options() noexcept { return calc_options_; }
 
-  /// Ordered calculation-feature names carried by the workbook. Empty means no modelled list.
+  /// Ordered calculation-feature names carried by the workbook. Empty means no modelled list; a new workbook starts
+  /// with Excel 365's list.
   const std::vector<std::string>& calc_features() const noexcept { return calc_features_; }
   void set_calc_features(std::vector<std::string> names) { calc_features_ = std::move(names); }
 
@@ -2035,8 +2047,8 @@ class Workbook {
   const std::string& workbook_protection_xml() const noexcept { return workbook_protection_xml_; }
   void set_workbook_protection_xml(std::string xml) { workbook_protection_xml_ = std::move(xml); }
 
-  /// Passive round-trip metadata for file version, file sharing, and workbook extensions.
-  /// The file version is retained from OOXML or decoded from XLSB.
+  /// Passive round-trip metadata for file version, file sharing, and workbook extensions. The file version is retained
+  /// from OOXML or decoded from XLSB; a new workbook starts with Excel 365's element for its host.
   const std::string& file_version_xml() const noexcept { return file_version_xml_; }
   void set_file_version_xml(std::string xml) { file_version_xml_ = std::move(xml); }
   const std::string& file_sharing_xml() const noexcept { return file_sharing_xml_; }
@@ -2422,6 +2434,10 @@ class Workbook {
 
  private:
   Workbook();
+
+  // Gives a workbook built from scratch Excel 365's file version, calcId and calculation features for its profile's
+  // host.
+  void stamp_new_workbook_calc_properties();
 
   // `set_cell_value` without the array / data-table write refusals.
   void put_cell_value(std::size_t sheet_index, std::uint32_t row, std::uint32_t col, Value value);

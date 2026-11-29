@@ -55,14 +55,14 @@ enum class RefMode : std::uint8_t {
   kR1C1 = 1,
 };
 
-/// The `calcId` the running Excel 365 stamps on a save (Mac measured; Windows assumed equal). An automatic
-/// book carrying it and no `fullCalcOnLoad` opens with its cached values.
+/// The `calcId` Excel 365 stamps on a save and a new workbook carries.
 inline constexpr std::uint32_t kCurrentExcelCalcId = 191029U;
 
 /// The `<calcPr>` attributes other than `calcMode` and the iterative trio.
 /// Round-trip metadata the host UI mirrors; the engine itself evaluates the
-/// same way whatever they hold. The defaults are the schema's, so a
-/// workbook that never set them writes none of them.
+/// same way whatever they hold. The defaults are the schema's; a new workbook
+/// sets calcId in the Workbook factories, and a loaded workbook holds its
+/// file's value.
 struct CalcOptions {
   /// `fullPrecision`: false is "set precision as displayed".
   bool full_precision = true;

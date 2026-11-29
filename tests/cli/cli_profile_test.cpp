@@ -130,7 +130,9 @@ TEST(FormulonCli, ProfileFlagRecalcComputesAManualBookUnderTheProfile) {
   }
 }
 
-TEST(FormulonCli, ProfileFlagAppliesAfterDumpLoad) {
+// --profile is applied at load, so a book saved with the current calcId keeps
+// the file's cached values in the values view under every profile.
+TEST(FormulonCli, ProfileFlagKeepsAnAutomaticBookCached) {
   const std::string input = temp_path("profile_dump_input.xlsx");
   PathGuard input_guard(input);
   ASSERT_TRUE(write_formula_fixture(input, "=DOLLAR(1234.5)"));
@@ -138,7 +140,7 @@ TEST(FormulonCli, ProfileFlagAppliesAfterDumpLoad) {
   for (const ProfileCase& profile : kProfiles) {
     const CliRun result = run_cli({"dump", "--profile", profile.id, "--view", "values", input});
     ASSERT_EQ(result.exit_code, 0) << profile.id << " stderr=" << result.stderr_text;
-    EXPECT_NE(result.stdout_text.find(profile.expected), std::string::npos) << profile.id;
+    EXPECT_NE(result.stdout_text.find("$1,234.50"), std::string::npos) << profile.id;
   }
 }
 
