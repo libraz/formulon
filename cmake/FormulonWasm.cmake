@@ -14,7 +14,7 @@
 #       OFF (default): no pthread, non-shared memory, so the module loads
 #         without cross-origin isolation; `recalcParallel` degrades to
 #         serial. Output: `<build>/formulon.{js,wasm}` (package root).
-#       ON: -pthread / -sUSE_PTHREADS=1 / -sPTHREAD_POOL_SIZE=8 so the
+#       ON: -pthread / -sPTHREAD_POOL_SIZE=8 so the
 #         parallel SCC scheduler runs on real Web Workers; needs
 #         SharedArrayBuffer, hence COOP/COEP in a browser. Output:
 #         `<build>/formulon_threads.{js,wasm}` (`@libraz/formulon/threads`).
@@ -397,7 +397,6 @@ if(FM_WASM_VARIANT STREQUAL "embind")
     # @size-budget-event: +~14 KB one-time pthread runtime.
     list(APPEND _FM_WASM_COMMON_LINK_FLAGS
       "-pthread"
-      "-sUSE_PTHREADS=1"
       "-sPTHREAD_POOL_SIZE=8"
       # Worker stacks would follow STACK_SIZE implicitly; state it so the
       # coupling survives a toolchain whose default changes. This reserves
@@ -410,14 +409,22 @@ if(FM_WASM_VARIANT STREQUAL "embind")
     # them adds init code that compresses worse than the zeros it removes:
     # skipping it measured raw +19 KB / Brotli -2.3 KB (Brotli binds).
     set(_FM_WASM_OPT_SKIP_PASSES "--skip-pass=memory-packing")
-    target_compile_options(formulon_wasm PRIVATE -pthread)
-    target_compile_options(formulon_core PRIVATE -pthread)
+    # Every object linked into the shared-memory module must be built
+    # -pthread, or wasm-ld refuses it for lacking atomics.
+    foreach(_fm_thread_target IN ITEMS formulon_wasm formulon_core
+            formulon::miniz formulon::pugixml formulon::pcre2 formulon::double_conversion)
+      get_target_property(_fm_thread_real ${_fm_thread_target} ALIASED_TARGET)
+      if(NOT _fm_thread_real)
+        set(_fm_thread_real ${_fm_thread_target})
+      endif()
+      target_compile_options(${_fm_thread_real} PRIVATE -pthread)
+    endforeach()
 
     # formulon_core is compiled -pthread under this variant, so anything
     # linking the archive has to agree with it. The probe runs
     # single-threaded, hence a pool of zero.
     set(_FM_WASM_PROBE_THREAD_FLAGS -pthread)
-    set(_FM_WASM_PROBE_THREAD_LINK_FLAGS "-pthread" "-sUSE_PTHREADS=1" "-sPTHREAD_POOL_SIZE=0")
+    set(_FM_WASM_PROBE_THREAD_LINK_FLAGS "-pthread" "-sPTHREAD_POOL_SIZE=0")
   else()
     # Without pthreads `launch_thread` sees pthread_create refuse with
     # EAGAIN, and the scheduler evaluates the pass on the calling thread.
