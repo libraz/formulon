@@ -142,18 +142,6 @@ Value invoke(const Invocation& in, bool lifted) {
   return result_value(call, in.arena, lifted);
 }
 
-// The row-major values of an ARRAY / VALUE argument; a whole column / row is its populated head.
-ArrayView shaped_view(const Shaped& shaped) {
-  if (shaped.tail_array != nullptr) {
-    const TailArray& t = *shaped.tail_array;
-    return t.axis == TailAxis::kRows ? ArrayView{t.head, t.cols, t.cells} : ArrayView{t.rows, t.head, t.cells};
-  }
-  if (shaped.value.is_array()) {
-    return {shaped.value.as_array_rows(), shaped.value.as_array_cols(), shaped.value.as_array_cells()};
-  }
-  return {1U, 1U, &shaped.value};
-}
-
 // A lifted VALUE argument. `extent` is the shape it contributes to the result
 // (a whole column / row its populated head); `view` reads positions, where a
 // whole column / row past its head reads its tail, as built-in lifting does.
@@ -175,9 +163,20 @@ bool within_text_cap(std::string_view text) {
 
 }  // namespace
 
+ArrayView shaped_view(const Shaped& shaped) {
+  if (shaped.tail_array != nullptr) {
+    const TailArray& t = *shaped.tail_array;
+    return t.axis == TailAxis::kRows ? ArrayView{t.head, t.cols, t.cells} : ArrayView{t.rows, t.head, t.cells};
+  }
+  if (shaped.value.is_array()) {
+    return {shaped.value.as_array_rows(), shaped.value.as_array_cols(), shaped.value.as_array_cells()};
+  }
+  return {1U, 1U, &shaped.value};
+}
+
 HostCall::HostCall(const HostArg* args, std::uint32_t arg_count, std::optional<HostCaller> caller,
                    const PictureTable* pictures) noexcept
-    : args_(args), arg_count_(arg_count), caller_(caller), pictures_(pictures), mode_(HostFunctionMode::kSync) {}
+    : HostCall(args, arg_count, caller, pictures, nullptr, 0U, HostFunctionMode::kSync) {}
 
 HostCall::HostCall(const HostArg* args, std::uint32_t arg_count, std::optional<HostCaller> caller,
                    const PictureTable* pictures, HostTokenStore* tokens, std::uint64_t seq,

@@ -35,6 +35,7 @@ struct HostFunctionSpec;
 struct HostFunctionEntry;
 class HostTokenStore;
 class HostCall;
+struct ArrayView;
 enum class HostFunctionMode : std::int32_t;
 
 /// What a host function callback reports.
@@ -179,7 +180,7 @@ class HostCall {
   State state_ = State::kNone;
   HostTokenStore* tokens_ = nullptr;
   std::uint64_t seq_ = 0;
-  HostFunctionMode mode_ = static_cast<HostFunctionMode>(0);
+  HostFunctionMode mode_;
   bool result_is_array_ = false;
   std::uint32_t result_rows_ = 0;
   std::uint32_t result_cols_ = 0;
@@ -249,6 +250,10 @@ struct HostCallResult {
   /// The diagnostic of the first failure, empty when it gave none.
   std::string first_failure_message;
 };
+
+/// The row-major values of an ARRAY / VALUE argument; a whole column / row is its populated head.
+/// A scalar's view points at `shaped.value`.
+ArrayView shaped_view(const Shaped& shaped);
 
 /// Calls `spec`'s callback over `inputs` (`input_count` arguments, which
 /// `spec.accepts_arg_count` admits) and returns the cell value, its text and

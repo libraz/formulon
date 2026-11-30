@@ -124,8 +124,12 @@ const eval::HostFunctionEntry* Workbook::find_host_function(std::string_view nam
   return host_functions_->find(name);
 }
 
+const eval::HostFunctionEntry* Workbook::find_called_host_function(std::string_view written) const {
+  return find_host_function(eval::strip_storage_prefix(written));
+}
+
 std::optional<bool> Workbook::host_function_recalc_always(std::string_view callee) const {
-  const eval::HostFunctionEntry* entry = find_host_function(eval::strip_storage_prefix(callee));
+  const eval::HostFunctionEntry* entry = find_called_host_function(callee);
   if (entry == nullptr) {
     return std::nullopt;
   }

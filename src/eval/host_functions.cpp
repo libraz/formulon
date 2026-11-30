@@ -33,8 +33,6 @@ namespace formulon {
 namespace eval {
 namespace {
 
-constexpr std::string_view kXllPrefix = parser::kXllPrefix;
-
 Error invalid_spec(const char* message, const std::string& name) {
   return make_error(FormulonErrorCode::kInvalidArgument, message, "name=" + name);
 }
@@ -192,7 +190,8 @@ HostParamKind HostFunctionSpec::param_kind(std::uint32_t index) const noexcept {
 }
 
 std::string_view strip_storage_prefix(std::string_view name) noexcept {
-  for (const std::string_view prefix : {parser::kFnWsPrefix, parser::kFnPrefix, kXllPrefix, parser::kUdfPrefix}) {
+  for (const std::string_view prefix :
+       {parser::kFnWsPrefix, parser::kFnPrefix, parser::kXllPrefix, parser::kUdfPrefix}) {
     if (strings::case_insensitive_starts_with(name, prefix)) {
       return name.size() > prefix.size() ? name.substr(prefix.size()) : name;
     }

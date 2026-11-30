@@ -901,8 +901,7 @@ bool names_external_function(std::string_view call_name) {
 // Records a call that the host can answer.
 void note_external_call(std::string_view written, WalkState& state) {
   state.calls_external_name = true;
-  if (const HostFunctionEntry* host = state.workbook->find_host_function(strip_storage_prefix(written));
-      host != nullptr) {
+  if (const HostFunctionEntry* host = state.workbook->find_called_host_function(written); host != nullptr) {
     state.host_recalc_always = state.host_recalc_always || host->spec.recalc_always;
     state.host_thread_affine = state.host_thread_affine || !host->spec.thread_safe;
   }

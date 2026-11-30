@@ -66,7 +66,7 @@
 #include "parser/ast.h"
 #include "parser/formula_prefix.h"
 #include "sheet.h"
-#include "utils/a1_column.h"
+#include "utils/a1_ref.h"
 #include "utils/arena.h"
 #include "utils/strings.h"
 #include "value.h"
@@ -572,24 +572,16 @@ HostInput host_reference_input(const parser::AstNode& arg, Arena& arena, const F
       out.col_first = area.col_first;
       out.row_last = area.row_last;
       out.col_last = area.col_last;
-      if (read.tail_array != nullptr) {
-        const TailArray& t = *read.tail_array;
-        out.value_rows = t.axis == TailAxis::kRows ? t.head : t.rows;
-        out.value_cols = t.axis == TailAxis::kRows ? t.cols : t.head;
-        out.values = t.cells;
-      } else if (read.value.is_array()) {
-        out.value_rows = read.value.as_array_rows();
-        out.value_cols = read.value.as_array_cols();
-        out.values = read.value.as_array_cells();
-      } else {
-        const Value* cell = arena.create<Value>(read.value);
-        if (cell == nullptr) {
+      const ArrayView cells_view = shaped_view(read);
+      out.value_rows = cells_view.rows;
+      out.value_cols = cells_view.cols;
+      out.values = cells_view.cells;
+      if (cells_view.cells == &read.value) {
+        out.values = arena.create<Value>(read.value);
+        if (out.values == nullptr) {
           in.value.value = Value::error(ErrorCode::Num);
           return in;
         }
-        out.value_rows = 1U;
-        out.value_cols = 1U;
-        out.values = cell;
       }
       areas->push_back(out);
     }
@@ -603,7 +595,7 @@ HostInput host_reference_input(const parser::AstNode& arg, Arena& arena, const F
 // Resolves the callee as a registered host function.
 const HostFunctionEntry* called_host_function(const EvalContext& ctx, std::string_view written) {
   const Workbook* wb = ctx.workbook();
-  return wb != nullptr ? wb->find_host_function(strip_storage_prefix(written)) : nullptr;
+  return wb != nullptr ? wb->find_called_host_function(written) : nullptr;
 }
 
 // The callee a Call names, in dispatch precedence order; at most one member is set.
@@ -660,25 +652,23 @@ Value dispatch_host_call(const parser::AstNode* const* args, std::uint32_t arity
   }
   const std::optional<std::uint32_t> home = ctx.current_sheet_index();
   const HostEvalScope* scope = HostEvalScope::current();
-  if (scope != nullptr && scope->owns_cell() && ctx.stored_formula_cell() && ctx.has_formula_cell()) {
+  const bool at_stored_cell = ctx.stored_formula_cell() && ctx.has_formula_cell();
+  if (scope != nullptr && scope->owns_cell() && at_stored_cell) {
     assert(scope->owns_cell(ctx.current_sheet(), ctx.formula_row(), ctx.formula_col()));
   }
   std::optional<HostCaller> caller;
-  if (spec.mode == HostFunctionMode::kSync && ctx.stored_formula_cell() && ctx.has_formula_cell() && home.has_value() &&
+  if (spec.mode == HostFunctionMode::kSync && at_stored_cell && home.has_value() &&
       (scope == nullptr || !scope->substitution())) {
     caller = HostCaller{*home, ctx.formula_row(), ctx.formula_col()};
   }
   const Workbook& wb = *ctx.workbook();
-  const bool allow_claim = ctx.stored_formula_cell() && ctx.has_formula_cell() && home.has_value() &&
-                           scope != nullptr && !scope->substitution() &&
+  const bool allow_claim = at_stored_cell && home.has_value() && scope != nullptr && !scope->substitution() &&
                            scope->owns_cell(ctx.current_sheet(), ctx.formula_row(), ctx.formula_col());
   const HostCallResult result = call_host_function(entry, wb.date1904(), inputs.data(), arity, caller,
                                                    &wb.picture_table(), wb.host_tokens(), allow_claim, arena);
   if (result.failures != 0U) {
-    std::string cell;
-    if (ctx.has_formula_cell() && a1::append_column_letters(cell, ctx.formula_col())) {
-      cell += std::to_string(ctx.formula_row() + 1U);
-    }
+    const std::string cell =
+        ctx.has_formula_cell() ? a1::encode_a1(ctx.formula_row(), ctx.formula_col()) : std::string();
     const std::string_view sheet = ctx.current_sheet() != nullptr ? ctx.current_sheet()->name() : std::string_view();
     wb.recalc_engine().host_failure_log().note(spec.name, sheet, cell, result.failures, result.first_failure_message);
   }

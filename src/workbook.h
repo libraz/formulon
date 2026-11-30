@@ -836,6 +836,10 @@ class Workbook {
   /// nothing), or null. Valid until the next registration call.
   const eval::HostFunctionEntry* find_host_function(std::string_view name) const;
 
+  /// The host function a written call name refers to (`find_host_function` on the name without its storage
+  /// prefix), or null.
+  const eval::HostFunctionEntry* find_called_host_function(std::string_view written) const;
+
   /// Whether a written callee is registered as always recalculating, or nullopt if it is not registered.
   std::optional<bool> host_function_recalc_always(std::string_view callee) const;
 
