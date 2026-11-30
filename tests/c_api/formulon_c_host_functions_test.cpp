@@ -526,7 +526,7 @@ void EvaluateCallRow(const Json& row, CallState* state, std::vector<std::string>
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
   ASSERT_EQ(fm_workbook_add_sheet(wb.handle, "Sheet2", append_position(wb.handle), ignored_index()), FM_STATUS_OK);
-  PopulateCells(wb.handle, row.At("sheet"));
+  ASSERT_NO_FATAL_FAILURE(PopulateCells(wb.handle, row.At("sheet")));
   ASSERT_EQ(RegisterForCallRow(wb.handle, row, state), FM_STATUS_OK) << fm_get_last_error_message();
 
   const std::string context = row.At("context").text;

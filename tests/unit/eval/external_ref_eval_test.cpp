@@ -463,9 +463,9 @@ TEST_F(ExternalRefBlank, AnUncachedCellIsNotCounted) {
 }
 
 TEST_F(ExternalRefBlank, AWholeColumnSpillsAtItsDeclaredHeight) {
-  ExpectTailSpill("=[Src.xlsx]S!B:B", 10.0, 50.0, __LINE__);
-  ExpectTailSpill("=[Src.xlsx]S!B:B+0", 10.0, 50.0, __LINE__);
-  ExpectTailSpill("=LET(x,[Src.xlsx]S!B:B,x)", 10.0, 50.0, __LINE__);
+  ASSERT_NO_FATAL_FAILURE(ExpectTailSpill("=[Src.xlsx]S!B:B", 10.0, 50.0, __LINE__));
+  ASSERT_NO_FATAL_FAILURE(ExpectTailSpill("=[Src.xlsx]S!B:B+0", 10.0, 50.0, __LINE__));
+  ASSERT_NO_FATAL_FAILURE(ExpectTailSpill("=LET(x,[Src.xlsx]S!B:B,x)", 10.0, 50.0, __LINE__));
 }
 
 TEST_F(ExternalRefBlank, AWholeColumnNotAtTheTopIsASpillError) {

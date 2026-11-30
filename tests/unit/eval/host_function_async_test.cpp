@@ -337,7 +337,13 @@ void SeedHostFormula(Workbook& workbook, bool two_cells = false) {
     return ::testing::AssertionFailure();
   }
   SeedHostFormula(*book.workbook);
+  if (::testing::Test::HasFatalFailure()) {
+    return ::testing::AssertionFailure() << "seeding the host formula failed";
+  }
   Recalc(*book.workbook);
+  if (::testing::Test::HasFatalFailure()) {
+    return ::testing::AssertionFailure() << "recalc failed";
+  }
   return ::testing::AssertionSuccess();
 }
 

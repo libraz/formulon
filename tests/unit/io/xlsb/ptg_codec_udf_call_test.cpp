@@ -835,7 +835,7 @@ TEST(PtgCodecUdfCall, ExternalBookFunctionCallEncodesAsExcelDoes) {
   ASSERT_NE(wire_it, formulas.end());
   const FormulaWire& wire = wire_it->second;
   EXPECT_EQ(wire.flags, kFormulaAlwaysCalc);
-  ExpectExternalBookFunctionTokens(wire, *xti);
+  ASSERT_NO_FATAL_FAILURE(ExpectExternalBookFunctionTokens(wire, *xti));
 
   auto reloaded = read_xlsb(SpanOf(saved.value().bytes));
   ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message;
@@ -896,7 +896,7 @@ TEST(PtgCodecUdfCall, ExternalBookHostCallRoundTripsWithItsComputedValue) {
     ASSERT_NE(wire_it, formulas.end());
     const FormulaWire& wire = wire_it->second;
     EXPECT_EQ(wire.flags & kFormulaAlwaysCalc, recalc_always ? kFormulaAlwaysCalc : 0U);
-    ExpectExternalBookFunctionTokens(wire, *xti);
+    ASSERT_NO_FATAL_FAILURE(ExpectExternalBookFunctionTokens(wire, *xti));
 
     auto reloaded = read_xlsb(SpanOf(xlsb.value().bytes));
     ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message;
@@ -1000,7 +1000,7 @@ TEST(PtgCodecUdfCall, AddinNameXRefusalsReturnUnsupportedAndCountTheCell) {
 
   for (const InvalidPtg& entry : cases) {
     SCOPED_TRACE(entry.name);
-    ExpectUnsupportedAddinDecode(entry.tokens, entry.range);
+    ASSERT_NO_FATAL_FAILURE(ExpectUnsupportedAddinDecode(entry.tokens, entry.range));
     const std::vector<std::uint8_t> package =
         PackageWithInvalidAddinCall(original, entry.tokens, entry.non_book_scoped, entry.name_mutation, __LINE__);
     ASSERT_FALSE(package.empty());
