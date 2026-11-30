@@ -324,7 +324,7 @@ bool rewrite_workbook_references(std::vector<Sheet>& sheets, std::vector<Defined
   }
   for (std::size_t sheet_idx = 0; sheet_idx < sheets.size(); ++sheet_idx) {
     for (FormulaCellUpdate& update : cell_updates[sheet_idx]) {
-      sheets[sheet_idx].set_cell_formula(update.row, update.col, std::move(update.formula));
+      sheets[sheet_idx].set_cell_formula_text(update.row, update.col, std::move(update.formula));
       // A rename preserves workbook-relative sheet ids and therefore keeps the
       // existing dependency edges valid. Dirtying the changed owner is enough
       // to propagate through those edges; removal performs one final full

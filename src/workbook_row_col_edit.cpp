@@ -307,8 +307,8 @@ void rewrite_formulas_for_row_col_edit(std::vector<Sheet>& sheets, const eval::R
       continue;
     }
     const Cell* current = update.sheet->cell_at(update.old_node.row, update.old_node.col);
-    if (current == nullptr || current->formula_text != update.formula) {
-      update.sheet->set_cell_formula(update.old_node.row, update.old_node.col, std::move(update.formula));
+    if (current->formula_text != update.formula) {
+      update.sheet->set_cell_formula_text(update.old_node.row, update.old_node.col, std::move(update.formula));
     }
     const Cell* formula_cell = update.sheet->cell_at(update.old_node.row, update.old_node.col);
     if (formula_cell == nullptr || formula_cell->formula_text.empty()) {
@@ -982,13 +982,10 @@ struct PreEditSnapshot {
   std::vector<const parser::RefTransform*> per_sheet_transforms(sheets.size(), &name_rewrite);
   per_sheet_transforms[sheet_index] = &local_rewrite;
   bool names_changed = rewrite_defined_names(defined_names, per_sheet_transforms, name_rewrite);
-  // Snapshot the pending-footprint records before formula text rewrites.
-  // `Sheet::set_cell_formula` quite correctly clears a user-overwritten
-  // blocked anchor; a structural rewrite of that same formula is not a user
-  // overwrite, so restore the mapped record after the physical move below.
-  // Keep the other sheets too: a name rewrite can force the full graph reset,
-  // whose spill invalidation must not silently discard unrelated pending
-  // producers.
+  // Snapshot the pending-footprint records before the edit, and restore the
+  // mapped records after the physical move below. Keep the other sheets too:
+  // a name rewrite can force the full graph reset, whose spill invalidation
+  // must not silently discard unrelated pending producers.
   snapshot.blocked_before_all = snapshot_blocked_footprints(sheets);
   Sheet& target = sheets[sheet_index];
   snapshot.blocked_before = snapshot.blocked_before_all[sheet_index];

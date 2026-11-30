@@ -412,8 +412,9 @@ class Sheet {
   void set_cell_array_block(std::uint32_t row, std::uint32_t col, std::uint32_t rows, std::uint32_t cols);
 
   /// Replaces the text of the formula at `(row, col)` with an equivalent
-  /// spelling, keeping its cached value and marks. No-op for a cell that
-  /// holds no formula.
+  /// spelling or a reference-shift rewrite, keeping its cached value and
+  /// marks until the next recalculation. No-op for a cell that holds no
+  /// formula.
   void set_cell_formula_text(std::uint32_t row, std::uint32_t col, std::string formula);
 
   /// Updates only the cached `Value` of an existing cell at `(row, col)`.

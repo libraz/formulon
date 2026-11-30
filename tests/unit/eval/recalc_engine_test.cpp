@@ -7,10 +7,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
+#include "calc_settings.h"
 #include "cell.h"
 #include "eval/builtin_names.h"
 #include "eval/dep_graph.h"
@@ -19,6 +22,8 @@
 #include "eval/volatile_tracker.h"
 #include "gtest/gtest.h"
 #include "parser/ast.h"
+#include "sheet.h"
+#include "table.h"
 #include "utils/arena.h"
 #include "utils/error.h"
 #include "value.h"
@@ -993,6 +998,215 @@ TEST(SpilledCellReadStructural, InsertRowAboveTheSpillKeepsTheLink) {
   SetFormula(wb, 1U, 1U, "=SEQUENCE(2,1,5)");
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
   EXPECT_DOUBLE_EQ(NumberAt(wb, 1U, 0U), 60.0);
+}
+
+// A structural edit that rewrites a formula keeps the cell's cached value;
+// the cell is recalculated from that value, not from blank.
+class StructuralRewriteKeepsValue : public ::testing::Test {
+ protected:
+  void Start(CalcMode mode, std::uint32_t max_iterations) {
+    wb_.set_calc_mode(mode);
+    IterativeOptions options;
+    options.enabled = true;
+    options.max_iterations = max_iterations;
+    wb_.set_iterative_options(options);
+  }
+
+  // Enters `text` at `(row, col)`, calculates it, then stores `cached` as the
+  // value a loaded book would carry.
+  void Seed(std::uint32_t row, std::uint32_t col, const char* text, double cached) {
+    SetFormula(wb_, row, col, text);
+    ASSERT_TRUE(static_cast<bool>(wb_.recalc(default_registry())));
+    wb_.sheet(0).set_cell_cached_value(row, col, Value::number(cached));
+  }
+
+  std::string FormulaAt(std::uint32_t row, std::uint32_t col) const {
+    const Cell* cell = wb_.sheet(0).cell_at(row, col);
+    return cell != nullptr ? cell->formula_text : std::string();
+  }
+
+  void Recalc() { ASSERT_TRUE(static_cast<bool>(wb_.recalc(default_registry()))); }
+
+  // Tbl on C1:C2 of the first sheet: header `Col`, one data row.
+  void AddTable() {
+    ASSERT_TRUE(static_cast<bool>(wb_.set_cell_text(0U, 0U, 2U, "Col")));
+    ASSERT_TRUE(static_cast<bool>(wb_.set_cell_value(0U, 1U, 2U, Value::number(1.0))));
+    TableMetadata table;
+    table.sheet_index = 0U;
+    table.name = "Tbl";
+    table.display_name = "Tbl";
+    table.ref = "C1:C2";
+    TableColumn column;
+    column.name = "Col";
+    table.columns.push_back(std::move(column));
+    ASSERT_TRUE(static_cast<bool>(wb_.add_table(std::move(table))));
+  }
+  void Calculate() { ASSERT_TRUE(static_cast<bool>(wb_.ensure_calculated(default_registry()))); }
+
+  Workbook wb_ = Workbook::create();
+};
+
+TEST_F(StructuralRewriteKeepsValue, ManualAccumulatorContinuesAfterRowInsert) {
+  Start(CalcMode::kManual, 1U);
+  Seed(4U, 0U, "=A5+1", 4.0);
+  ASSERT_TRUE(static_cast<bool>(wb_.insert_rows(0U, 0U, 1U)));
+  ASSERT_EQ(FormulaAt(5U, 0U), "=A6+1");
+  EXPECT_DOUBLE_EQ(NumberAt(wb_, 5U, 0U), 4.0);
+  Recalc();
+  EXPECT_DOUBLE_EQ(NumberAt(wb_, 5U, 0U), 5.0);
+}
+
+TEST_F(StructuralRewriteKeepsValue, ManualAccumulatorContinuesForEveryIteration) {
+  Start(CalcMode::kManual, 5U);
+  Seed(4U, 0U, "=A5+1", 16.0);
+  ASSERT_TRUE(static_cast<bool>(wb_.insert_rows(0U, 0U, 1U)));
+  EXPECT_DOUBLE_EQ(NumberAt(wb_, 5U, 0U), 16.0);
+  Recalc();
+  EXPECT_DOUBLE_EQ(NumberAt(wb_, 5U, 0U), 21.0);
+}
+
+TEST_F(StructuralRewriteKeepsValue, AutomaticAccumulatorContinuesAfterRowInsert) {
+  Start(CalcMode::kAuto, 1U);
+  Seed(4U, 0U, "=A5+1", 4.0);
+  ASSERT_TRUE(static_cast<bool>(wb_.insert_rows(0U, 0U, 1U)));
+  Calculate();
+  EXPECT_DOUBLE_EQ(NumberAt(wb_, 5U, 0U), 5.0);
+}
+
+TEST_F(StructuralRewriteKeepsValue, AutomaticAccumulatorContinuesForEveryIteration) {
+  Start(CalcMode::kAuto, 5U);
+  Seed(4U, 0U, "=A5+1", 20.0);
+  ASSERT_TRUE(static_cast<bool>(wb_.insert_rows(0U, 0U, 1U)));
+  Calculate();
+  EXPECT_DOUBLE_EQ(NumberAt(wb_, 5U, 0U), 25.0);
+}
+
+TEST_F(StructuralRewriteKeepsValue, TwoCellCycleContinuesAfterRowInsert) {
+  Start(CalcMode::kManual, 1U);
+  SetFormula(wb_, 4U, 0U, "=B5+1");
+  SetFormula(wb_, 4U, 1U, "=A5+1");
+  Recalc();
+  wb_.sheet(0).set_cell_cached_value(4U, 0U, Value::number(7.0));
+  wb_.sheet(0).set_cell_cached_value(4U, 1U, Value::number(8.0));
+  ASSERT_TRUE(static_cast<bool>(wb_.insert_rows(0U, 0U, 1U)));
+  EXPECT_DOUBLE_EQ(NumberAt(wb_, 5U, 0U), 7.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb_, 5U, 1U), 8.0);
+  Recalc();
+  EXPECT_DOUBLE_EQ(NumberAt(wb_, 5U, 0U), 9.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb_, 5U, 1U), 10.0);
+}
+
+TEST_F(StructuralRewriteKeepsValue, AccumulatorContinuesAfterColumnInsert) {
+  Start(CalcMode::kManual, 1U);
+  Seed(4U, 0U, "=A5+1", 4.0);
+  ASSERT_TRUE(static_cast<bool>(wb_.insert_cols(0U, 0U, 1U)));
+  ASSERT_EQ(FormulaAt(4U, 1U), "=B5+1");
+  EXPECT_DOUBLE_EQ(NumberAt(wb_, 4U, 1U), 4.0);
+  Recalc();
+  EXPECT_DOUBLE_EQ(NumberAt(wb_, 4U, 1U), 5.0);
+}
+
+TEST_F(StructuralRewriteKeepsValue, AccumulatorContinuesAfterRowDelete) {
+  Start(CalcMode::kManual, 1U);
+  Seed(4U, 0U, "=A5+1", 4.0);
+  ASSERT_TRUE(static_cast<bool>(wb_.delete_rows(0U, 0U, 1U)));
+  ASSERT_EQ(FormulaAt(3U, 0U), "=A4+1");
+  EXPECT_DOUBLE_EQ(NumberAt(wb_, 3U, 0U), 4.0);
+  Recalc();
+  EXPECT_DOUBLE_EQ(NumberAt(wb_, 3U, 0U), 5.0);
+}
+
+TEST_F(StructuralRewriteKeepsValue, UnmovedCellWithRewrittenTextContinues) {
+  Start(CalcMode::kManual, 1U);
+  Seed(0U, 0U, "=A1+1+0*A5", 4.0);
+  ASSERT_TRUE(static_cast<bool>(wb_.insert_rows(0U, 2U, 1U)));
+  ASSERT_EQ(FormulaAt(0U, 0U), "=A1+1+0*A6");
+  EXPECT_DOUBLE_EQ(NumberAt(wb_, 0U, 0U), 4.0);
+  Recalc();
+  EXPECT_DOUBLE_EQ(NumberAt(wb_, 0U, 0U), 5.0);
+}
+
+TEST_F(StructuralRewriteKeepsValue, UnchangedTextKeepsItsValue) {
+  Start(CalcMode::kManual, 1U);
+  Seed(0U, 0U, "=A1+1", 4.0);
+  ASSERT_TRUE(static_cast<bool>(wb_.insert_rows(0U, 2U, 1U)));
+  ASSERT_EQ(FormulaAt(0U, 0U), "=A1+1");
+  EXPECT_DOUBLE_EQ(NumberAt(wb_, 0U, 0U), 4.0);
+}
+
+TEST_F(StructuralRewriteKeepsValue, ManualNonCyclicFormulaKeepsItsValue) {
+  Start(CalcMode::kManual, 1U);
+  ASSERT_TRUE(static_cast<bool>(wb_.set_cell_value(0U, 4U, 0U, Value::number(2.0))));
+  Seed(4U, 1U, "=A5*10", 20.0);
+  ASSERT_TRUE(static_cast<bool>(wb_.insert_rows(0U, 0U, 1U)));
+  ASSERT_EQ(FormulaAt(5U, 1U), "=A6*10");
+  EXPECT_DOUBLE_EQ(NumberAt(wb_, 5U, 1U), 20.0);
+  Recalc();
+  EXPECT_DOUBLE_EQ(NumberAt(wb_, 5U, 1U), 20.0);
+}
+
+TEST_F(StructuralRewriteKeepsValue, AccumulatorContinuesAfterSheetRename) {
+  Start(CalcMode::kManual, 1U);
+  const std::size_t other = wb_.add_sheet("Other");
+  Seed(0U, 0U, "=A1+Other!B1*0+1", 4.0);
+  ASSERT_TRUE(static_cast<bool>(wb_.rename_sheet(static_cast<std::uint32_t>(other), "Renamed")));
+  ASSERT_EQ(FormulaAt(0U, 0U), "=A1+Renamed!B1*0+1");
+  EXPECT_DOUBLE_EQ(NumberAt(wb_, 0U, 0U), 4.0);
+  Recalc();
+  EXPECT_DOUBLE_EQ(NumberAt(wb_, 0U, 0U), 5.0);
+}
+
+TEST_F(StructuralRewriteKeepsValue, AccumulatorContinuesAfterTableRename) {
+  Start(CalcMode::kManual, 1U);
+  AddTable();
+  Seed(0U, 0U, "=A1+SUM(Tbl[Col])*0+1", 4.0);
+  ASSERT_TRUE(static_cast<bool>(wb_.rename_table(0U, "Renamed", "Renamed")));
+  ASSERT_NE(FormulaAt(0U, 0U).find("Renamed[Col]"), std::string::npos) << FormulaAt(0U, 0U);
+  EXPECT_DOUBLE_EQ(NumberAt(wb_, 0U, 0U), 4.0);
+  Recalc();
+  EXPECT_DOUBLE_EQ(NumberAt(wb_, 0U, 0U), 5.0);
+}
+
+TEST_F(StructuralRewriteKeepsValue, AccumulatorContinuesAfterTableColumnRename) {
+  Start(CalcMode::kManual, 1U);
+  AddTable();
+  Seed(0U, 0U, "=A1+SUM(Tbl[Col])*0+1", 4.0);
+  ASSERT_TRUE(static_cast<bool>(wb_.rename_table_column(0U, 0U, "Qty")));
+  ASSERT_NE(FormulaAt(0U, 0U).find("Tbl[Qty]"), std::string::npos) << FormulaAt(0U, 0U);
+  EXPECT_DOUBLE_EQ(NumberAt(wb_, 0U, 0U), 4.0);
+  Recalc();
+  EXPECT_DOUBLE_EQ(NumberAt(wb_, 0U, 0U), 5.0);
+}
+
+TEST_F(StructuralRewriteKeepsValue, SheetDeleteKeepsTheValueUntilRecalc) {
+  Start(CalcMode::kManual, 1U);
+  const std::size_t other = wb_.add_sheet("Other");
+  Seed(0U, 0U, "=A1+Other!B1*0+1", 4.0);
+  ASSERT_TRUE(static_cast<bool>(wb_.remove_sheet(static_cast<std::uint32_t>(other))));
+  ASSERT_EQ(FormulaAt(0U, 0U), "=A1+#REF!B1*0+1");
+  EXPECT_DOUBLE_EQ(NumberAt(wb_, 0U, 0U), 4.0);
+  Recalc();
+  const Value after = CellValue(wb_, 0U, 0U, 0U);
+  ASSERT_TRUE(after.is_error()) << after.debug_to_string();
+  EXPECT_EQ(after.as_error(), ErrorCode::Ref);
+}
+
+TEST_F(StructuralRewriteKeepsValue, SheetMoveOutOfASpanKeepsTheValueUntilRecalc) {
+  Start(CalcMode::kManual, 1U);
+  const double inputs[] = {3.0, 5.0, 7.0};
+  const char* const names[] = {"First", "Mid", "Last"};
+  for (std::size_t i = 0; i < 3U; ++i) {
+    const std::size_t index = wb_.add_sheet(names[i]);
+    ASSERT_TRUE(static_cast<bool>(wb_.set_cell_value(index, 0U, 1U, Value::number(inputs[i]))));
+  }
+  SetFormula(wb_, 0U, 0U, "=SUM(First:Last!B1)");
+  Recalc();
+  ASSERT_DOUBLE_EQ(NumberAt(wb_, 0U, 0U), 15.0);
+  ASSERT_TRUE(static_cast<bool>(wb_.move_sheet(2U, 3U)));
+  ASSERT_EQ(FormulaAt(0U, 0U), "=SUM(First:Last!B1)");
+  EXPECT_DOUBLE_EQ(NumberAt(wb_, 0U, 0U), 15.0);
+  Recalc();
+  EXPECT_DOUBLE_EQ(NumberAt(wb_, 0U, 0U), 10.0);
 }
 
 }  // namespace
