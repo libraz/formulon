@@ -202,7 +202,7 @@ Expected<std::size_t, Error> Workbook::copy_sheet(std::size_t source, std::size_
   if (insert_before != n) {
     move_sheet_locked(static_cast<std::uint32_t>(n), static_cast<std::uint32_t>(insert_before));
   } else {
-    reindex_all_formulas(sheets_, engine_->locked_mutator(), *this);
+    reindex_all_formulas(sheets_, engine_->locked_mutator(), *this, nullptr);
   }
   return insert_before;
 }

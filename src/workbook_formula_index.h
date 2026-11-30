@@ -36,7 +36,7 @@ parser::AstNode* parse_stored_name_body(std::string_view text, Arena& arena);
 eval::CellNodeId make_node(std::size_t sheet_index, std::uint32_t row, std::uint32_t col);
 
 void reindex_all_formulas(std::vector<Sheet>& sheets, const eval::RecalcEngine::LockedMutator& mutator,
-                          const Workbook& workbook);
+                          const Workbook& workbook, const std::vector<std::uint32_t>* new_to_old_sheet);
 bool references_any_name(const parser::AstNode& root, const std::vector<std::string>& candidates);
 std::vector<std::string> close_affected_names(const std::vector<DefinedName>& defined_names,
                                               std::vector<std::string> affected);

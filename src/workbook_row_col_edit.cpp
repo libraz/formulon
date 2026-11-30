@@ -21,6 +21,7 @@
 #include "drawing/drawing_geometry.h"
 #include "drawing/slicer_edit.h"
 #include "eval/dep_graph.h"
+#include "eval/host_tokens.h"
 #include "eval/recalc_engine.h"
 #include "io/auto_filter_xml.h"
 #include "io/ooxml/package_validator.h"
@@ -198,6 +199,7 @@ void rewrite_formulas_for_row_col_edit(std::vector<Sheet>& sheets, const eval::R
     eval::CellNodeId new_node;
     bool dropped = false;
     std::string formula;
+    eval::HostTouchSet host_touches;
   };
 
   // Collect the complete mutation set before touching the graph. A single
@@ -273,7 +275,13 @@ void rewrite_formulas_for_row_col_edit(std::vector<Sheet>& sheets, const eval::R
         if (!ast_changed) {
           rewritten = cell.formula_text;
         }
-        updates.push_back(FormulaUpdate{&sheet, old_node, new_node, dropped, std::move(rewritten)});
+        // A moved cell keeps its host subscriptions; phase 1 releases them at the old key.
+        eval::HostTouchSet host_touches;
+        if (!dropped && old_node != new_node) {
+          host_touches = workbook.host_tokens().capture_touches(old_node);
+        }
+        updates.push_back(
+            FormulaUpdate{&sheet, old_node, new_node, dropped, std::move(rewritten), std::move(host_touches)});
       }
     }
   }
@@ -282,6 +290,12 @@ void rewrite_formulas_for_row_col_edit(std::vector<Sheet>& sheets, const eval::R
   for (const FormulaUpdate& update : updates) {
     if (update.dropped || update.old_node != update.new_node) {
       mutator.unregister_formula(update.old_node);
+    }
+  }
+  // Carried subscriptions land only after every old key is released, so a reused key never loses them.
+  for (const FormulaUpdate& update : updates) {
+    if (!update.host_touches.empty()) {
+      workbook.host_tokens().commit_cell(update.new_node, update.host_touches);
     }
   }
 
@@ -774,7 +788,7 @@ void reindex_after_row_col_edit(std::vector<Sheet>& sheets, const eval::RecalcEn
                                 std::vector<std::vector<BlockedSpillFootprint>>& blocked_before_all,
                                 const std::vector<std::string>& changed_tables) {
   if (names_changed) {
-    reindex_all_formulas(sheets, mutator, wb);
+    reindex_all_formulas(sheets, mutator, wb, nullptr);
     for (std::size_t preserved_sheet = 0; preserved_sheet < sheets.size(); ++preserved_sheet) {
       if (preserved_sheet == sheet_index) {
         continue;

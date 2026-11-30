@@ -518,7 +518,11 @@ Expected<void, Error> Workbook::remove_sheet_locked(std::uint32_t index) {
     set_active_sheet(old_to_new[index]);
   }
   io::ooxml::remove_orphans(*this, std::move(orphan_candidates));
-  reindex_all_formulas(sheets_, mutator, *this);
+  std::vector<std::uint32_t> new_to_old(sheets_.size());
+  for (std::uint32_t new_index = 0; new_index < new_to_old.size(); ++new_index) {
+    new_to_old[new_index] = new_index < index ? new_index : new_index + 1U;
+  }
+  reindex_all_formulas(sheets_, mutator, *this, &new_to_old);
   return Expected<void, Error>::Ok();
 }
 
@@ -591,7 +595,11 @@ void Workbook::move_sheet_locked(std::uint32_t from_index, std::uint32_t to_inde
   // formula is marked dirty so the next `recalc()` re-evaluates it. This
   // mirrors Excel's post-rearrange behaviour where downstream formulas
   // re-evaluate.
-  reindex_all_formulas(sheets_, mutator, *this);
+  std::vector<std::uint32_t> new_to_old(old_to_new.size());
+  for (std::uint32_t old_index = 0; old_index < old_to_new.size(); ++old_index) {
+    new_to_old[old_to_new[old_index]] = old_index;
+  }
+  reindex_all_formulas(sheets_, mutator, *this, &new_to_old);
 }
 
 }  // namespace formulon

@@ -59,6 +59,37 @@ parser::AstNode* parse_stored_name_body(std::string_view text, Arena& arena) {
   return eval::parse_name_body(text, arena);
 }
 
+namespace {
+
+// Moves host subscriptions from each formula cell's pre-reorder sheet id to its current one; a cell on a removed
+// sheet is not visited, so its calls are cancelled by the next sweep.
+void carry_host_touches_across_sheet_reorder(const std::vector<Sheet>& sheets, const Workbook& workbook,
+                                             const std::vector<std::uint32_t>& new_to_old_sheet) {
+  eval::HostTokenStore& store = workbook.host_tokens();
+  std::vector<std::pair<eval::CellNodeId, eval::HostTouchSet>> carried;
+  for (std::size_t sheet_idx = 0; sheet_idx < sheets.size(); ++sheet_idx) {
+    for (const auto& [row, cells] : sheets[sheet_idx].rows()) {
+      for (const auto& [col, cell] : cells) {
+        if (cell.formula_text.empty()) {
+          continue;
+        }
+        const auto column = static_cast<std::uint32_t>(col);
+        eval::HostTouchSet touches = store.capture_touches(make_node(new_to_old_sheet[sheet_idx], row, column));
+        if (!touches.empty()) {
+          carried.emplace_back(make_node(sheet_idx, row, column), std::move(touches));
+        }
+      }
+    }
+  }
+  // Every pre-reorder key is dropped before any carried set lands, so a reused sheet id never merges two cells.
+  store.suspend_all_cells();
+  for (const auto& [node, touches] : carried) {
+    store.commit_cell(node, touches);
+  }
+}
+
+}  // namespace
+
 // Rebuilds the dependency graph from scratch after a sheet permutation.
 //
 // A `CellNodeId.sheet_id` is the workbook-relative sheet index, so
@@ -72,10 +103,13 @@ parser::AstNode* parse_stored_name_body(std::string_view text, Arena& arena) {
 //
 // Precondition: the caller holds the engine mutex for the lifetime of the
 // `LockedMutator&`, and `sheets` is already in its final post-permutation
-// order.
+// order. `new_to_old_sheet` maps each current sheet index to its index before
+// the permutation; null means no sheet was renumbered.
 void reindex_all_formulas(std::vector<Sheet>& sheets, const eval::RecalcEngine::LockedMutator& mutator,
-                          const Workbook& workbook) {
-  workbook.host_tokens().suspend_all_cells();
+                          const Workbook& workbook, const std::vector<std::uint32_t>* new_to_old_sheet) {
+  if (new_to_old_sheet != nullptr) {
+    carry_host_touches_across_sheet_reorder(sheets, workbook, *new_to_old_sheet);
+  }
   // Defined-name retargets and sheet permutations invalidate every cached
   // formula result. Clear both committed and blocked spill geometry before
   // rebuilding edges; otherwise a NameRef that changed from SEQUENCE to a

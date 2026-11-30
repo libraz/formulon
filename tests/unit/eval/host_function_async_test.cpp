@@ -1030,6 +1030,94 @@ TEST(HostFunctionAsync, DynamicCycleRestoreKeepsSubscription) {
   EXPECT_EQ(book.state.cancel_count(), 0U);
 }
 
+// Leaves D5 showing a stream's 42 while its formula cycles through its own dynamic read.
+void SeedSelfReadingStream(HostBook& book, std::string formula = "=IF($Z$1=0,HOSTTEST(1),OFFSET(D5,0,0))") {
+  book.workbook->set_calc_mode(CalcMode::kManual);
+  ASSERT_TRUE(Register(book, HostFunctionMode::kStream));
+  SetNumber(*book.workbook, 0U, 25U, 0.0);
+  SetFormula(*book.workbook, 4U, 3U, std::move(formula));
+  Recalc(*book.workbook);
+  const Value first = Value::number(42.0);
+  ASSERT_EQ(PostValue(*book.workbook, book.state.token_at(0U), &first, false), FormulonErrorCode::kOk);
+  Recalc(*book.workbook);
+  SetNumber(*book.workbook, 0U, 25U, 1.0);
+  Recalc(*book.workbook);
+  ExpectNumber(CachedAt(*book.workbook, 4U, 3U), 42.0);
+  ASSERT_EQ(book.state.cancel_count(), 0U);
+}
+
+// The moved cycle cell still shows the delivered value and the stream's next value still dirties it.
+void ExpectStreamFollowsCell(HostBook& book, eval::CellNodeId cell) {
+  EXPECT_EQ(book.state.cancel_count(), 0U);
+  const Cell* moved = book.workbook->sheet(cell.sheet_id).cell_at(cell.row, cell.col);
+  ASSERT_NE(moved, nullptr);
+  ExpectNumber(moved->cached_value, 42.0);
+  ASSERT_FALSE(std::as_const(*book.workbook).recalc_engine().dirty().contains(cell));
+  const Value later = Value::number(43.0);
+  ASSERT_EQ(PostValue(*book.workbook, book.state.token_at(0U), &later, false), FormulonErrorCode::kOk);
+  const eval::SheetCellRange viewport{0U, 0U, 0U, 0U, 0U};
+  ASSERT_TRUE(book.workbook->partial_recalc(eval::default_registry(), viewport).has_value());
+  EXPECT_TRUE(std::as_const(*book.workbook).recalc_engine().dirty().contains(cell));
+  EXPECT_EQ(book.state.cancel_count(), 0U);
+}
+
+TEST(HostFunctionAsync, SheetInsertedBeforeKeepsCycleCellSubscription) {
+  HostBook book;
+  ASSERT_NO_FATAL_FAILURE(SeedSelfReadingStream(book));
+  ASSERT_TRUE(book.workbook->add_sheet_entered("S0", 0U).has_value());
+  Recalc(*book.workbook);
+  ExpectStreamFollowsCell(book, eval::CellNodeId{1U, 4U, 3U});
+}
+
+TEST(HostFunctionAsync, SheetMovedBeforeKeepsCycleCellSubscription) {
+  HostBook book;
+  ASSERT_NO_FATAL_FAILURE(SeedSelfReadingStream(book));
+  ASSERT_EQ(book.workbook->add_sheet("S2"), 1U);
+  ASSERT_TRUE(book.workbook->move_sheet(1U, 0U).has_value());
+  Recalc(*book.workbook);
+  ExpectStreamFollowsCell(book, eval::CellNodeId{1U, 4U, 3U});
+}
+
+TEST(HostFunctionAsync, SheetRemovedBeforeKeepsCycleCellSubscription) {
+  HostBook book;
+  ASSERT_NO_FATAL_FAILURE(SeedSelfReadingStream(book));
+  ASSERT_TRUE(book.workbook->add_sheet_entered("S0", 0U).has_value());
+  Recalc(*book.workbook);
+  ASSERT_EQ(book.state.cancel_count(), 0U);
+  ASSERT_TRUE(book.workbook->remove_sheet(0U).has_value());
+  Recalc(*book.workbook);
+  ExpectStreamFollowsCell(book, eval::CellNodeId{0U, 4U, 3U});
+}
+
+// The self-read is position-free, so a row insert below Z1 moves the cell without rewriting its formula.
+constexpr const char* kPositionFreeSelfRead = "=IF($Z$1=0,HOSTTEST(1),INDIRECT(ADDRESS(ROW(),COLUMN())))";
+
+TEST(HostFunctionAsync, NameShiftingRowInsertKeepsCycleCellSubscription) {
+  HostBook book;
+  ASSERT_NO_FATAL_FAILURE(SeedSelfReadingStream(book, kPositionFreeSelfRead));
+  ASSERT_TRUE(book.workbook->set_defined_name("N", "=Sheet1!$A$1:$A$4").has_value());
+  ASSERT_TRUE(book.workbook->insert_rows(0U, 2U, 1U).has_value());
+  Recalc(*book.workbook);
+  ExpectStreamFollowsCell(book, eval::CellNodeId{0U, 5U, 3U});
+}
+
+TEST(HostFunctionAsync, RowInsertedAboveKeepsCycleCellSubscription) {
+  HostBook book;
+  ASSERT_NO_FATAL_FAILURE(SeedSelfReadingStream(book, kPositionFreeSelfRead));
+  ASSERT_TRUE(book.workbook->insert_rows(0U, 2U, 1U).has_value());
+  Recalc(*book.workbook);
+  ExpectStreamFollowsCell(book, eval::CellNodeId{0U, 5U, 3U});
+}
+
+TEST(HostFunctionAsync, DeletingCycleCellRowCancelsItsCall) {
+  HostBook book;
+  ASSERT_NO_FATAL_FAILURE(SeedSelfReadingStream(book));
+  ASSERT_TRUE(book.workbook->delete_rows(0U, 4U, 1U).has_value());
+  Recalc(*book.workbook);
+  EXPECT_EQ(book.workbook->sheet(0U).cell_at(4U, 3U), nullptr);
+  EXPECT_EQ(book.state.cancel_count(), 1U);
+}
+
 TEST(HostFunctionAsync, BlockedSpillAnchorStaysSubscribed) {
   HostBook book;
   book.workbook->set_calc_mode(CalcMode::kManual);
