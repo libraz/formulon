@@ -15,7 +15,6 @@
 
 #include "cell.h"
 #include "eval/function_registry.h"
-#include "eval/host_call.h"
 #include "eval/host_functions.h"
 #include "eval/recalc_engine.h"
 #include "gtest/gtest.h"
@@ -27,28 +26,21 @@
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_writer.h"
 #include "io/xlsb/writer.h"
-#include "io/zip_reader.h"
 #include "parser/ast_format.h"
-#include "pugixml.hpp"
+#include "ptg_codec_udf_call_test_helpers.h"
 #include "sheet.h"
 #include "support/roundtrip_symmetry.h"
 #include "utils/arena.h"
-#include "utils/structured_log.h"
 #include "value.h"
 #include "workbook.h"
 #include "writer_test_helpers.h"
 #include "zip_repack_helpers.h"
 
-#ifndef FORMULON_FIXTURES_DIR
-#error "FORMULON_FIXTURES_DIR must be defined by the build"
-#endif
-
 namespace formulon {
 namespace io {
 namespace xlsb {
 namespace {
-
-using CellKey = std::pair<std::uint32_t, std::uint32_t>;
+using namespace ptg_codec_udf_call_test_support;
 
 constexpr std::uint16_t kBrtBeginExternals = 353U;
 constexpr std::uint16_t kBrtEndExternals = 354U;
@@ -58,71 +50,15 @@ constexpr std::uint16_t kBrtSupAddin = 667U;
 constexpr std::uint16_t kBrtAddinName = static_cast<std::uint16_t>(XlsbRecordType::BrtSupAddinName);
 constexpr std::uint16_t kBrtExternSheet = 362U;
 
-constexpr std::uint16_t kFormulaAlwaysCalc = 0x0002U;
-
-struct FormulaWire {
-  std::uint16_t flags = 0;
-  std::vector<std::uint8_t> rgce;
-  std::vector<std::uint8_t> rgcb;
-};
-
 struct Xti {
   std::uint32_t book = 0;
   std::int32_t first = 0;
   std::int32_t last = 0;
 };
 
-std::string FixturePath(std::string_view extension) {
-  return std::string(FORMULON_FIXTURES_DIR) + "/excel/host_functions/excel_saved/udf_calls" + std::string(extension);
-}
-
-Workbook LoadFixture(std::string_view extension) {
-  const std::string path = FixturePath(extension);
-  const std::vector<std::uint8_t> bytes = test::read_file_bytes(path);
-  if (bytes.empty()) {
-    return Workbook::create_empty();
-  }
-  if (extension == ".xlsb") {
-    auto loaded = read_xlsb(ByteSpan{bytes.data(), bytes.size()});
-    EXPECT_TRUE(static_cast<bool>(loaded)) << path << ": " << (loaded ? "" : loaded.error().message);
-    if (!loaded) {
-      return Workbook::create_empty();
-    }
-    return std::move(loaded.value().workbook);
-  }
-  auto loaded = io::read_ooxml(ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(loaded)) << path << ": " << (loaded ? "" : loaded.error().message);
-  if (!loaded) {
-    return Workbook::create_empty();
-  }
-  return std::move(loaded.value().workbook);
-}
-
-std::vector<std::uint8_t> ReadPart(const std::vector<std::uint8_t>& package, std::string_view name) {
-  ZipReader zip;
-  auto opened = zip.open(SpanOf(package));
-  EXPECT_TRUE(static_cast<bool>(opened)) << name << ": " << (opened ? "" : opened.error().message);
-  if (!opened) {
-    return {};
-  }
-  auto part = zip.read_entry(name);
-  EXPECT_TRUE(static_cast<bool>(part)) << name << ": " << (part ? "" : part.error().message);
-  return part ? std::move(part.value()) : std::vector<std::uint8_t>{};
-}
-
 std::vector<std::uint8_t> FrameBytes(const std::vector<std::uint8_t>& stream, const FramedRecord& record) {
   return std::vector<std::uint8_t>(stream.begin() + static_cast<std::ptrdiff_t>(record.begin),
                                    stream.begin() + static_cast<std::ptrdiff_t>(record.end));
-}
-
-std::size_t CountEvent(std::string_view records, std::string_view event) {
-  std::size_t count = 0U;
-  std::size_t offset = 0U;
-  while ((offset = records.find(event, offset)) != std::string_view::npos) {
-    ++count;
-    offset += event.size();
-  }
-  return count;
 }
 
 Expected<std::string, Error> ReadDefinedName(ByteSpan payload) {
@@ -150,45 +86,6 @@ std::vector<std::string> NameTexts(const std::vector<std::uint8_t>& workbook_bin
     }
   }
   return out;
-}
-
-class StructuredLogCapture {
- public:
-  StructuredLogCapture() {
-    set_structured_log_sink(&Append, &records_);
-    set_structured_log_min_level(StructuredLogLevel::kDebug);
-  }
-  ~StructuredLogCapture() {
-    set_structured_log_sink(nullptr);
-    set_structured_log_min_level(StructuredLogLevel::kOff);
-  }
-
-  StructuredLogCapture(const StructuredLogCapture&) = delete;
-  StructuredLogCapture& operator=(const StructuredLogCapture&) = delete;
-
-  const std::string& records() const { return records_; }
-
- private:
-  static void Append(std::string_view record, void* user_data) { static_cast<std::string*>(user_data)->append(record); }
-
-  std::string records_;
-};
-
-Expected<XlsbWriteResult, Error> WriteWithoutFormulaDowngradeLog(const Workbook& wb) {
-  StructuredLogCapture capture;
-  auto saved = write_xlsb_with_result(wb);
-  EXPECT_EQ(CountEvent(capture.records(), "\"event\":\"xlsb.writer.formula_downgraded\""), 0U);
-  EXPECT_EQ(CountEvent(capture.records(), "\"event\":\"xlsb.writer.array_formula_downgraded\""), 0U);
-  return saved;
-}
-
-testing::AssertionResult CheckNoFormulaDowngrades(const Expected<XlsbWriteResult, Error>& saved, int line) {
-  if (!saved) {
-    return testing::AssertionFailure() << saved.error().message;
-  }
-  const testing::ScopedTrace trace(__FILE__, line, "XLSB write diagnostics");
-  EXPECT_EQ(saved.value().diagnostics.downgraded_formula_count, 0U);
-  return testing::AssertionSuccess();
 }
 
 std::map<std::string, std::vector<std::uint8_t>> NamedRecordFrames(const std::vector<std::uint8_t>& workbook_bin,
@@ -285,99 +182,6 @@ std::optional<std::vector<Xti>> ExternSheetEntries(const std::vector<std::uint8_
     return out;
   }
   return std::nullopt;
-}
-
-struct FormulaHeader {
-  std::uint32_t col;
-  std::uint16_t flags;
-  std::uint32_t cce;
-};
-
-std::optional<FormulaHeader> ReadFormulaHeader(ByteSpan& payload, std::uint16_t type) {
-  auto col = read_u32(payload);
-  if (!col || payload.size < 4U) {
-    ADD_FAILURE() << "truncated formula cell header";
-    return std::nullopt;
-  }
-  payload.data += 4U;  // iStyleRef / fPhShow
-  payload.size -= 4U;
-  if (type == static_cast<std::uint16_t>(XlsbRecordType::BrtFmlaNum)) {
-    if (payload.size < 8U) {
-      ADD_FAILURE() << "truncated numeric formula result";
-      return std::nullopt;
-    }
-    payload.data += 8U;
-    payload.size -= 8U;
-  } else if (type == static_cast<std::uint16_t>(XlsbRecordType::BrtFmlaString)) {
-    const auto value = read_xlwidestring(payload);
-    if (!value) {
-      ADD_FAILURE() << value.error().message;
-      return std::nullopt;
-    }
-  } else {
-    if (payload.size < 1U) {
-      ADD_FAILURE() << "truncated boolean/error formula result";
-      return std::nullopt;
-    }
-    payload.data += 1U;
-    payload.size -= 1U;
-  }
-
-  const auto flags = read_u16(payload);
-  const auto cce = read_u32(payload);
-  if (!flags || !cce || cce.value() > payload.size) {
-    ADD_FAILURE() << "truncated formula token stream";
-    return std::nullopt;
-  }
-  return FormulaHeader{col.value(), flags.value(), cce.value()};
-}
-
-std::map<CellKey, FormulaWire> FormulaCells(const std::vector<std::uint8_t>& sheet_bin, int line) {
-  const testing::ScopedTrace trace(__FILE__, line, "formula cells");
-  std::map<CellKey, FormulaWire> out;
-  std::uint32_t row = 0U;
-  ByteSpan cursor{sheet_bin.data(), sheet_bin.size()};
-  while (cursor.size != 0U) {
-    const auto record = read_record(cursor);
-    if (!record) {
-      ADD_FAILURE() << record.error().message;
-      return {};
-    }
-    if (record.value().type == static_cast<std::uint16_t>(XlsbRecordType::BrtRowHdr)) {
-      ByteSpan payload = record.value().payload;
-      const auto parsed_row = read_u32(payload);
-      if (!parsed_row) {
-        ADD_FAILURE() << parsed_row.error().message;
-        return {};
-      }
-      row = parsed_row.value();
-      continue;
-    }
-    const std::uint16_t type = record.value().type;
-    if (type < static_cast<std::uint16_t>(XlsbRecordType::BrtFmlaString) ||
-        type > static_cast<std::uint16_t>(XlsbRecordType::BrtFmlaError)) {
-      continue;
-    }
-
-    ByteSpan payload = record.value().payload;
-    const auto header = ReadFormulaHeader(payload, type);
-    if (!header) {
-      return {};
-    }
-    FormulaWire wire;
-    wire.flags = header->flags;
-    wire.rgce.assign(payload.data, payload.data + header->cce);
-    payload.data += header->cce;
-    payload.size -= header->cce;
-    const auto cb = read_u32(payload);
-    if (!cb || cb.value() > payload.size) {
-      ADD_FAILURE() << "truncated formula extra data";
-      return {};
-    }
-    wire.rgcb.assign(payload.data, payload.data + cb.value());
-    out.emplace(CellKey{row, header->col}, std::move(wire));
-  }
-  return out;
 }
 
 void AppendLittleU32(std::vector<std::uint8_t>& out, std::uint32_t value) {
@@ -679,113 +483,6 @@ void ExpectOneUndecodedFormula(const std::vector<std::uint8_t>& package) {
   EXPECT_TRUE(cell->formula_text.empty());
 }
 
-std::optional<bool> XlsxFormulaHasFlag(const std::vector<std::uint8_t>& package, std::string_view cell_ref,
-                                       const char* flag, int line) {
-  const testing::ScopedTrace trace(__FILE__, line, cell_ref);
-  const std::vector<std::uint8_t> part = ReadPart(package, "xl/worksheets/sheet1.xml");
-  if (part.empty()) {
-    return std::nullopt;
-  }
-  pugi::xml_document doc;
-  const pugi::xml_parse_result parsed = doc.load_buffer(part.data(), part.size());
-  EXPECT_TRUE(parsed) << parsed.description();
-  if (!parsed) {
-    return std::nullopt;
-  }
-  for (pugi::xml_node row : doc.document_element().child("sheetData").children("row")) {
-    for (pugi::xml_node cell : row.children("c")) {
-      if (std::string_view(cell.attribute("r").as_string()) == cell_ref) {
-        const pugi::xml_node formula = cell.child("f");
-        EXPECT_TRUE(formula) << cell_ref;
-        if (!formula) {
-          return std::nullopt;
-        }
-        return std::string_view(formula.attribute(flag).as_string()) == "1";
-      }
-    }
-  }
-  ADD_FAILURE() << "no formula cell " << cell_ref;
-  return std::nullopt;
-}
-
-std::optional<bool> XlsxFormulaHasCa(const std::vector<std::uint8_t>& package, std::string_view cell_ref, int line) {
-  return XlsxFormulaHasFlag(package, cell_ref, "ca", line);
-}
-
-std::optional<bool> XlsxFormulaHasAca(const std::vector<std::uint8_t>& package, std::string_view cell_ref, int line) {
-  return XlsxFormulaHasFlag(package, cell_ref, "aca", line);
-}
-
-std::optional<bool> XlsbArrayFormulaHasAlwaysCalc(const std::vector<std::uint8_t>& sheet_bin, CellKey anchor) {
-  for (const FramedRecord& record : split_records(sheet_bin)) {
-    if (record.type != static_cast<std::uint16_t>(XlsbRecordType::BrtArrFmla)) {
-      continue;
-    }
-    ByteSpan payload = record.payload;
-    auto row_first = read_u32(payload);
-    auto row_last = read_u32(payload);
-    auto col_first = read_u32(payload);
-    auto col_last = read_u32(payload);
-    auto flags = read_u8(payload);
-    EXPECT_TRUE(row_first.has_value());
-    EXPECT_TRUE(row_last.has_value());
-    EXPECT_TRUE(col_first.has_value());
-    EXPECT_TRUE(col_last.has_value());
-    EXPECT_TRUE(flags.has_value());
-    if (!row_first || !row_last || !col_first || !col_last || !flags) {
-      return std::nullopt;
-    }
-    if (CellKey{row_first.value(), col_first.value()} == anchor) {
-      EXPECT_GE(row_last.value(), row_first.value());
-      EXPECT_GE(col_last.value(), col_first.value());
-      return (flags.value() & 0x01U) != 0U;
-    }
-  }
-  ADD_FAILURE() << "no BrtArrFmla at row " << anchor.first << ", col " << anchor.second;
-  return std::nullopt;
-}
-
-// The tokens of the BrtArrFmla anchored at `anchor`; a dynamic-array cell's own record holds only PtgExp.
-std::optional<FormulaWire> ArrayFormulaWire(const std::vector<std::uint8_t>& sheet_bin, CellKey anchor) {
-  for (const FramedRecord& record : split_records(sheet_bin)) {
-    if (record.type != static_cast<std::uint16_t>(XlsbRecordType::BrtArrFmla)) {
-      continue;
-    }
-    ByteSpan payload = record.payload;
-    auto row_first = read_u32(payload);
-    auto row_last = read_u32(payload);
-    auto col_first = read_u32(payload);
-    auto col_last = read_u32(payload);
-    auto flags = read_u8(payload);
-    if (!row_first || !row_last || !col_first || !col_last || !flags) {
-      ADD_FAILURE() << "truncated BrtArrFmla header";
-      return std::nullopt;
-    }
-    if (CellKey{row_first.value(), col_first.value()} != anchor) {
-      continue;
-    }
-    const auto cce = read_u32(payload);
-    if (!cce || cce.value() > payload.size) {
-      ADD_FAILURE() << "truncated BrtArrFmla token stream";
-      return std::nullopt;
-    }
-    FormulaWire wire;
-    wire.flags = flags.value();
-    wire.rgce.assign(payload.data, payload.data + cce.value());
-    payload.data += cce.value();
-    payload.size -= cce.value();
-    const auto cb = read_u32(payload);
-    if (!cb || cb.value() > payload.size) {
-      ADD_FAILURE() << "truncated BrtArrFmla extra data";
-      return std::nullopt;
-    }
-    wire.rgcb.assign(payload.data, payload.data + cb.value());
-    return wire;
-  }
-  ADD_FAILURE() << "no BrtArrFmla at row " << anchor.first << ", col " << anchor.second;
-  return std::nullopt;
-}
-
 std::vector<std::string> FixtureFormulaTexts(const Workbook& wb) {
   std::vector<std::string> out;
   if (wb.sheet_count() == 0U) {
@@ -801,20 +498,6 @@ std::vector<std::string> FixtureFormulaTexts(const Workbook& wb) {
     }
   }
   return out;
-}
-
-eval::HostCallOutcome ReturnOne(eval::HostCall& call, void*) {
-  const auto result = call.set_result_value(Value::number(1.0));
-  return result ? eval::HostCallOutcome::kOk : eval::HostCallOutcome::kFailed;
-}
-
-eval::HostFunctionSpec HostSpec(std::string name, bool recalc_always) {
-  eval::HostFunctionSpec spec;
-  spec.name = std::move(name);
-  spec.recalc_always = recalc_always;
-  spec.callback = &ReturnOne;
-  spec.params.push_back(eval::HostParamSpec{"value", std::nullopt, eval::HostParamKind::kValue, false});
-  return spec;
 }
 
 std::vector<std::uint8_t> ExternalBookFunctionCallPackage(bool include_ca) {
@@ -857,11 +540,6 @@ void ExpectExternalBookFunctionTokens(const FormulaWire& wire, const std::vector
   EXPECT_EQ(std::vector<std::uint8_t>(wire.rgce.begin() + 7, wire.rgce.end()),
             (std::vector<std::uint8_t>{0x24U, 0x03U, 0x00U, 0x00U, 0x00U, 0x04U, 0xC0U, 0x44U, 0x03U, 0x00U, 0x00U,
                                        0x00U, 0x06U, 0xC0U, 0x1EU, 0x64U, 0x00U, 0x06U, 0x42U, 0x03U, 0xFFU, 0x00U}));
-}
-
-bool HasPtgAttrSemi(const std::vector<std::uint8_t>& rgce) {
-  constexpr std::array<std::uint8_t, 2> kAttrSemi = {0x19U, 0x01U};
-  return std::search(rgce.begin(), rgce.end(), kAttrSemi.begin(), kAttrSemi.end()) != rgce.end();
 }
 
 TEST(PtgCodecUdfCall, ExcelFixtureNameAndFormulaBytesRoundTrip) {
@@ -1486,222 +1164,6 @@ TEST(PtgCodecUdfCall, TwoAddinBooksHoldingOneNameDecodeAlikeAndKeepTheirSlotsOnl
       const Cell* cell = reloaded.value().workbook.sheet(0U).cell_at(row, 0U);
       ASSERT_NE(cell, nullptr) << row;
       EXPECT_EQ(cell->formula_text, "=@_xll.F(1)") << row;
-    }
-  }
-}
-
-TEST(PtgCodecUdfCall, AlwaysCalcCombinesRegisteredAndOtherCauses) {
-  Workbook wb = Workbook::create_empty();
-  wb.add_sheet("Sheet1");
-  ASSERT_TRUE(static_cast<bool>(wb.add_host_function(HostSpec("HOSTALWAYS", true))));
-  ASSERT_TRUE(static_cast<bool>(wb.add_host_function(HostSpec("HOSTMANUAL", false))));
-  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("VolatileName", "=NOW()")));
-
-  const std::array<std::string_view, 19> formulas = {"=HOSTALWAYS(1)",
-                                                     "=HOSTMANUAL(1)",
-                                                     "=UNKNOWNUDF(1)",
-                                                     "=SUM(1,2)",
-                                                     "=HOSTMANUAL(1)+NOW()",
-                                                     "=HOSTMANUAL(1)+HOSTALWAYS(1)",
-                                                     "=NOW()",
-                                                     "=HOSTMANUAL(1)+UNKNOWNUDF(1)",
-                                                     "=HOSTMANUAL(1)+VolatileName",
-                                                     "=HOSTMANUAL(1)+A1(1)",
-                                                     "=HOSTMANUAL(1)+_xludf.HOSTALWAYS(1)",
-                                                     "=HOSTMANUAL(1)+_xll.HOSTALWAYS(1)",
-                                                     "=_xludf.HOSTMANUAL(1)",
-                                                     "=_xll.HOSTMANUAL(1)",
-                                                     "=LET(HostManual,LAMBDA(v,v),_xlfn.HostManual(1))",
-                                                     "=Src.xlsx!HOSTALWAYS(1)",
-                                                     "=Src.xlsx!HOSTMANUAL(1)",
-                                                     "=Src.xlsx!UNKNOWNUDF(1)",
-                                                     "=Src.xlsx!HOSTMANUAL(1)+NOW()"};
-  const std::array<bool, 19> expected = {true, false, true,  false, true, true, true,  true, true, true,
-                                         true, true,  false, false, true, true, false, true, true};
-  for (std::uint32_t row = 0U; row < formulas.size(); ++row) {
-    if (row >= 10U && row < 15U) {
-      // Preserve storage prefixes so lexical and host lookup exercise them as written.
-      wb.sheet(0U).set_cell_formula(row, 0U, std::string(formulas[row]));
-    } else {
-      ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, row, 0U, std::string(formulas[row])))) << formulas[row];
-    }
-  }
-
-  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
-
-  auto xlsx = io::write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
-  EXPECT_EQ(xlsx.value().diagnostics.downgraded_formula_count, 0U);
-  for (std::uint32_t row = 0U; row < formulas.size(); ++row) {
-    const std::string cell = "A" + std::to_string(row + 1U);
-    const auto has_ca = XlsxFormulaHasCa(xlsx.value().bytes, cell, __LINE__);
-    ASSERT_TRUE(has_ca.has_value()) << cell;
-    EXPECT_EQ(*has_ca, expected[row]) << formulas[row];
-  }
-
-  auto xlsb = WriteWithoutFormulaDowngradeLog(wb);
-  ASSERT_TRUE(CheckNoFormulaDowngrades(xlsb, __LINE__));
-  const std::vector<std::uint8_t> sheet_bin = ReadPart(xlsb.value().bytes, "xl/worksheets/sheet1.bin");
-  const auto cells = FormulaCells(sheet_bin, __LINE__);
-  for (std::uint32_t row = 0U; row < formulas.size(); ++row) {
-    const auto it = cells.find(CellKey{row, 0U});
-    ASSERT_NE(it, cells.end()) << formulas[row];
-    EXPECT_EQ((it->second.flags & kFormulaAlwaysCalc) != 0U, expected[row]) << formulas[row];
-  }
-  // A1, A2 and A5 are dynamic-array cells, whose tokens sit in BrtArrFmla; A7 is a legacy cell.
-  const std::optional<FormulaWire> always = ArrayFormulaWire(sheet_bin, CellKey{0U, 0U});
-  const std::optional<FormulaWire> manual = ArrayFormulaWire(sheet_bin, CellKey{1U, 0U});
-  const std::optional<FormulaWire> manual_now = ArrayFormulaWire(sheet_bin, CellKey{4U, 0U});
-  ASSERT_TRUE(always.has_value());
-  ASSERT_TRUE(manual.has_value());
-  ASSERT_TRUE(manual_now.has_value());
-  EXPECT_TRUE(HasPtgAttrSemi(manual_now->rgce));
-  EXPECT_TRUE(HasPtgAttrSemi(cells.at(CellKey{6U, 0U}).rgce));
-  EXPECT_FALSE(HasPtgAttrSemi(always->rgce));
-  EXPECT_FALSE(HasPtgAttrSemi(manual->rgce));
-}
-
-TEST(PtgCodecUdfCall, StaleRegisteredHostCellStaysUnmarkedUnderAutomaticCalculation) {
-  Workbook wb = Workbook::create();
-  ASSERT_TRUE(static_cast<bool>(wb.add_host_function(HostSpec("HOSTMANUAL", false))));
-  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=HOSTMANUAL(1)")));
-  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 1U, 0U, "=SUM(1,2)")));
-
-  auto xlsx = io::write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
-  const auto host_ca = XlsxFormulaHasCa(xlsx.value().bytes, "A1", __LINE__);
-  const auto sum_ca = XlsxFormulaHasCa(xlsx.value().bytes, "A2", __LINE__);
-  ASSERT_TRUE(host_ca.has_value());
-  ASSERT_TRUE(sum_ca.has_value());
-  EXPECT_FALSE(*host_ca);
-  EXPECT_TRUE(*sum_ca);
-
-  auto xlsb = WriteWithoutFormulaDowngradeLog(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
-  const auto formulas = FormulaCells(ReadPart(xlsb.value().bytes, "xl/worksheets/sheet1.bin"), __LINE__);
-  ASSERT_NE(formulas.count(CellKey{0U, 0U}), 0U);
-  ASSERT_NE(formulas.count(CellKey{1U, 0U}), 0U);
-  EXPECT_EQ(formulas.at(CellKey{0U, 0U}).flags & kFormulaAlwaysCalc, 0U);
-  EXPECT_EQ(formulas.at(CellKey{1U, 0U}).flags & kFormulaAlwaysCalc, kFormulaAlwaysCalc);
-}
-
-TEST(PtgCodecUdfCall, BlockedDynamicArrayKeepsAlwaysCalcWithRegisteredManualHost) {
-  Workbook wb = Workbook::create_empty();
-  wb.add_sheet("Sheet1");
-  ASSERT_TRUE(static_cast<bool>(wb.add_host_function(HostSpec("HOSTMANUAL", false))));
-  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=HOSTMANUAL(1)")));
-  wb.sheet(0U).set_cell_dynamic_array(0U, 0U, true);
-  ASSERT_TRUE(static_cast<bool>(wb.restore_blocked_spill(0U, 0U, 0U, 2U, 1U, SpillCause::kOccupied)));
-  ASSERT_TRUE(wb.sheet(0U).blocked_spill_footprint_at(0U, 0U).has_value());
-
-  auto xlsx = io::write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
-  const auto xlsx_ca = XlsxFormulaHasCa(xlsx.value().bytes, "A1", __LINE__);
-  ASSERT_TRUE(xlsx_ca.has_value());
-  EXPECT_TRUE(*xlsx_ca);
-  const auto xlsx_aca = XlsxFormulaHasAca(xlsx.value().bytes, "A1", __LINE__);
-  ASSERT_TRUE(xlsx_aca.has_value());
-  EXPECT_TRUE(*xlsx_aca);
-
-  auto xlsb = WriteWithoutFormulaDowngradeLog(wb);
-  ASSERT_TRUE(CheckNoFormulaDowngrades(xlsb, __LINE__));
-  const std::vector<std::uint8_t> sheet_bin = ReadPart(xlsb.value().bytes, "xl/worksheets/sheet1.bin");
-  const auto array_flag = XlsbArrayFormulaHasAlwaysCalc(sheet_bin, CellKey{0U, 0U});
-  ASSERT_TRUE(array_flag.has_value());
-  EXPECT_TRUE(*array_flag);
-  const auto cells = FormulaCells(sheet_bin, __LINE__);
-  const auto cell = cells.find(CellKey{0U, 0U});
-  ASSERT_NE(cell, cells.end());
-  EXPECT_EQ(cell->second.flags & kFormulaAlwaysCalc, kFormulaAlwaysCalc);
-}
-
-TEST(PtgCodecUdfCall, DynamicArrayAlwaysCalcMatchesBetweenContainers) {
-  Workbook wb = Workbook::create_empty();
-  wb.add_sheet("Sheet1");
-  ASSERT_TRUE(static_cast<bool>(wb.add_host_function(HostSpec("HOSTALWAYS", true))));
-  ASSERT_TRUE(static_cast<bool>(wb.add_host_function(HostSpec("HOSTMANUAL", false))));
-  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=HOSTALWAYS(1)")));
-  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 1U, 0U, "=HOSTMANUAL(1)")));
-  wb.sheet(0U).set_cell_dynamic_array(0U, 0U, true);
-  wb.sheet(0U).set_cell_dynamic_array(1U, 0U, true);
-  wb.sheet(0U).set_cell_cached_value(0U, 0U, Value::number(1.0));
-  wb.sheet(0U).set_cell_cached_value(1U, 0U, Value::number(1.0));
-
-  auto xlsx = io::write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
-  for (const auto& [cell_ref, expected] : {std::pair{"A1", true}, std::pair{"A2", false}}) {
-    const auto has_aca = XlsxFormulaHasAca(xlsx.value().bytes, cell_ref, __LINE__);
-    ASSERT_TRUE(has_aca.has_value()) << cell_ref;
-    EXPECT_EQ(*has_aca, expected) << cell_ref;
-  }
-
-  auto xlsb = WriteWithoutFormulaDowngradeLog(wb);
-  ASSERT_TRUE(CheckNoFormulaDowngrades(xlsb, __LINE__));
-  const std::vector<std::uint8_t> sheet_bin = ReadPart(xlsb.value().bytes, "xl/worksheets/sheet1.bin");
-  const auto cells = FormulaCells(sheet_bin, __LINE__);
-  ASSERT_NE(cells.count(CellKey{0U, 0U}), 0U);
-  ASSERT_NE(cells.count(CellKey{1U, 0U}), 0U);
-  for (const auto& [anchor, expected] : {std::pair{CellKey{0U, 0U}, true}, std::pair{CellKey{1U, 0U}, false}}) {
-    const auto has_always = XlsbArrayFormulaHasAlwaysCalc(sheet_bin, anchor);
-    ASSERT_TRUE(has_always.has_value()) << anchor.first;
-    EXPECT_EQ(*has_always, expected) << anchor.first;
-  }
-  EXPECT_EQ(cells.at(CellKey{0U, 0U}).flags & kFormulaAlwaysCalc, kFormulaAlwaysCalc);
-  EXPECT_EQ(cells.at(CellKey{1U, 0U}).flags & kFormulaAlwaysCalc, 0U);
-}
-
-TEST(PtgCodecUdfCall, RegisteredHostInDefinedNameBodySetsAlwaysCalcAndSuppressesManualStaleMark) {
-  Workbook wb = Workbook::create_empty();
-  wb.add_sheet("Sheet1");
-  ASSERT_TRUE(static_cast<bool>(wb.add_host_function(HostSpec("HOSTALWAYS", true))));
-  ASSERT_TRUE(static_cast<bool>(wb.add_host_function(HostSpec("HOSTMANUAL", false))));
-  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("AlwaysName", "=HOSTALWAYS(1)")));
-  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("ManualName", "=HOSTMANUAL(1)")));
-  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=AlwaysName")));
-  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 1U, 0U, "=ManualName")));
-  wb.set_calc_mode(CalcMode::kManual);
-  ASSERT_TRUE(wb.saves_stale_formulas());
-
-  auto xlsx = io::write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
-  const auto always_ca = XlsxFormulaHasCa(xlsx.value().bytes, "A1", __LINE__);
-  const auto manual_ca = XlsxFormulaHasCa(xlsx.value().bytes, "A2", __LINE__);
-  ASSERT_TRUE(always_ca.has_value());
-  ASSERT_TRUE(manual_ca.has_value());
-  EXPECT_TRUE(*always_ca);
-  EXPECT_FALSE(*manual_ca);
-
-  auto xlsb = WriteWithoutFormulaDowngradeLog(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
-  const auto cells = FormulaCells(ReadPart(xlsb.value().bytes, "xl/worksheets/sheet1.bin"), __LINE__);
-  ASSERT_NE(cells.count(CellKey{0U, 0U}), 0U);
-  ASSERT_NE(cells.count(CellKey{1U, 0U}), 0U);
-  EXPECT_EQ(cells.at(CellKey{0U, 0U}).flags & kFormulaAlwaysCalc, kFormulaAlwaysCalc);
-  EXPECT_EQ(cells.at(CellKey{1U, 0U}).flags & kFormulaAlwaysCalc, 0U);
-}
-
-TEST(PtgCodecUdfCall, RegisteredManualFunctionOverridesLoadedAlwaysCalcMark) {
-  for (const std::string_view extension : {std::string_view(".xlsx"), std::string_view(".xlsb")}) {
-    SCOPED_TRACE(extension);
-    Workbook wb = LoadFixture(extension);
-    ASSERT_EQ(wb.sheet_count(), 1U);
-    const Cell* original = wb.sheet(0U).cell_at(1U, 5U);  // F2 is saved with ca / fAlwaysCalc.
-    ASSERT_NE(original, nullptr);
-    ASSERT_EQ(original->formula_text, "=@MYUDF(1)");
-    ASSERT_TRUE(static_cast<bool>(wb.add_host_function(HostSpec("MYUDF", false))));
-
-    if (extension == ".xlsx") {
-      auto saved = io::write_ooxml_with_result(wb);
-      ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
-      const auto has_ca = XlsxFormulaHasCa(saved.value().bytes, "F2", __LINE__);
-      ASSERT_TRUE(has_ca.has_value());
-      EXPECT_FALSE(*has_ca);
-    } else {
-      auto saved = WriteWithoutFormulaDowngradeLog(wb);
-      ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
-      const auto cells = FormulaCells(ReadPart(saved.value().bytes, "xl/worksheets/sheet1.bin"), __LINE__);
-      ASSERT_NE(cells.count(CellKey{1U, 5U}), 0U);
-      EXPECT_EQ(cells.at(CellKey{1U, 5U}).flags & kFormulaAlwaysCalc, 0U);
     }
   }
 }
