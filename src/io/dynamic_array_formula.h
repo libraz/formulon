@@ -62,6 +62,10 @@ std::vector<xlsb::NameShape> defined_name_shapes(const Workbook& wb);
 /// and the positive integer it is.
 xlsb::NameShapes name_shapes(const Workbook& wb, std::size_t sheet_index);
 
+/// As above over `shapes`, `defined_name_shapes(wb)` computed once per save;
+/// `shapes` must outlive the returned function.
+xlsb::NameShapes name_shapes(const Workbook& wb, std::size_t sheet_index, const std::vector<xlsb::NameShape>& shapes);
+
 /// Borrows the registered host functions of a workbook for save-time lookup.
 xlsb::HostFunctionRecalc workbook_host_recalc(const Workbook& wb);
 

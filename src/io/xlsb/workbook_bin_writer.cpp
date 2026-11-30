@@ -211,7 +211,8 @@ void CollectNamesFromFormula(std::string_view formula, std::int32_t scope_sheet_
 /// each needs its own `BrtName` record for the emission pass (which
 /// walks `wb.defined_names()` by the same index) to stay aligned with
 /// the `ilbl` values encoded into formulas.
-void BuildOrderedNames(const Workbook& wb, std::vector<OrderedName>& ordered_names) {
+void BuildOrderedNames(const Workbook& wb, const std::vector<NameShape>& shapes,
+                       std::vector<OrderedName>& ordered_names) {
   std::vector<std::string> names;
   NameSet seen;
   std::vector<UserFunctionCandidate> user_function_names;
@@ -232,7 +233,7 @@ void BuildOrderedNames(const Workbook& wb, std::vector<OrderedName>& ordered_nam
                             qualified, /*legacy_shapes=*/nullptr, parser::name_body_options(), user_function_names);
   }
   for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
-    const NameShapes legacy_shapes = name_shapes(wb, i);
+    const NameShapes legacy_shapes = name_shapes(wb, i, shapes);
     ForEachSheetFormula(wb.sheet(i), [&](std::string_view formula, SheetFormulaSite site) {
       if (site == SheetFormulaSite::kOwnRange) {
         return;
@@ -342,6 +343,10 @@ void BuildOrderedNames(const Workbook& wb, std::vector<OrderedName>& ordered_nam
       ordered_names.push_back(OrderedName{std::move(name), -1, true});
     }
   }
+}
+
+void BuildOrderedNames(const Workbook& wb, std::vector<OrderedName>& ordered_names) {
+  BuildOrderedNames(wb, defined_name_shapes(wb), ordered_names);
 }
 
 /// Builds the `name -> ilbl` map `encode_ptgs` consults for a formula
@@ -849,6 +854,7 @@ Expected<void, Error> EmitName(std::vector<std::uint8_t>& body, const std::strin
 
 Expected<std::vector<std::uint8_t>, Error> BuildWorkbookBin(const Workbook& wb,
                                                             const std::vector<OrderedName>& ordered_names,
+                                                            const std::vector<NameShape>& shapes,
                                                             const SheetRangeTable& sheet_ranges,
                                                             const std::vector<std::string>& sheet_names,
                                                             const std::vector<std::string>& link_rel_ids) {
@@ -956,7 +962,6 @@ Expected<std::vector<std::uint8_t>, Error> BuildWorkbookBin(const Workbook& wb,
     }
     return it->second;
   };
-  const std::vector<NameShape> shapes = defined_name_shapes(wb);
   for (std::size_t i = 0; i < ordered_names.size(); ++i) {
     if (i < defined_count) {
       const DefinedName& dn = wb.defined_names()[i];

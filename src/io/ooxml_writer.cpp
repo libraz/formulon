@@ -393,6 +393,8 @@ Expected<OoxmlWriteResult, Error> write_ooxml_with_result(const Workbook& wb) {
   std::vector<std::string> sheet_names = sheet_names_of(wb);
   const ColumnWidthModel column_width_model =
       resolve_column_width_model(wb, wb.excel_profile(), GeometryMode::kDisplay);
+  // Sheet-independent, so computed once for every sheet's lookup.
+  const std::vector<xlsb::NameShape> defined_shapes = defined_name_shapes(wb);
   for (std::size_t i = 0; i < sheet_count; ++i) {
     if (wb.sheet(i).is_opaque_ooxml_sheet()) {
       continue;
@@ -407,7 +409,7 @@ Expected<OoxmlWriteResult, Error> write_ooxml_with_result(const Workbook& wb) {
     std::string sheet_xml = BuildWorksheetXml(
         wb.sheet(i), workbook_host_recalc(wb), sheet_tables, rels_result.table_rids, rels_result.hyperlink_rids,
         rels_result.printer_settings_rid, rels_result.drawing_rid, rels_result.legacy_drawing_rid, &shared_strings,
-        wb.styles().dxfs, i, dynamic_array_cm_index, name_shapes(wb, i), &sheet_indexer,
+        wb.styles().dxfs, i, dynamic_array_cm_index, name_shapes(wb, i, defined_shapes), &sheet_indexer,
         default_column_width_chars(wb.sheet(i), column_width_model), &sheet_names,
         plan.rich_errors.vm_by_sheet.empty() ? nullptr : &plan.rich_errors.vm_by_sheet[i], plan.book_directory,
         font_plan.absent_sheet_phonetic(), &style_plan, &plan.recalc_marks[i], plan.custom_views.sheet_xml[i],

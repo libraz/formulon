@@ -16,11 +16,8 @@ namespace formulon {
 namespace io {
 namespace {
 
-// What a defined name's formula shows of it without evaluation.
-xlsb::NameShape NameFormulaShape(std::string_view formula) {
-  formula = strip_formula_prefix(formula);
-  Arena arena;
-  const parser::AstNode* body = parser::parse_strict(formula, arena, parser::name_body_options());
+// What a defined name's parsed formula shows of it without evaluation; null is a failed parse.
+xlsb::NameShape NameFormulaShape(const parser::AstNode* body) {
   xlsb::NameShape shape;
   if (body == nullptr) {
     return shape;
@@ -69,6 +66,17 @@ std::string_view NameOf(const parser::AstNode& node) {
     default:
       return node.as_external_ref_name();
   }
+}
+
+// The shape `shapes` (in `wb.defined_names()` order) holds for the name `node`
+// refers to from sheet `sheet_index`.
+xlsb::NameShape LookupNameShape(const Workbook& wb, std::size_t sheet_index, const std::vector<xlsb::NameShape>& shapes,
+                                const parser::AstNode& node) {
+  const std::string_view qualifier =
+      node.kind() == parser::NodeKind::NameRef ? node.as_name_sheet() : std::string_view();
+  const auto scope = static_cast<std::int32_t>(qualifier.empty() ? sheet_index : wb.sheet_index_by_name(qualifier));
+  const std::size_t found = FindDefinedName(wb.defined_names(), NameOf(node), scope);
+  return found < shapes.size() ? shapes[found] : xlsb::NameShape{};
 }
 
 }  // namespace
@@ -155,13 +163,10 @@ std::vector<xlsb::NameShape> defined_name_shapes(const Workbook& wb) {
   const std::vector<DefinedName>& names = wb.defined_names();
   const xlsb::HostFunctionRecalc host = workbook_host_recalc(wb);
   std::vector<xlsb::NameShape> shapes(names.size());
-  for (std::size_t i = 0; i < names.size(); ++i) {
-    shapes[i] = NameFormulaShape(names[i].formula);
-    shapes[i].defined = true;
-  }
   // fCalcExp and constant recalculation follow the names a formula refers
   // to, so they resolve in dependency order; a name reached again while it
-  // is being resolved counts as clear.
+  // is being resolved counts as clear. Its own shape is set before its
+  // references are walked, so a name in a cycle reads it.
   enum class State : std::uint8_t { kPending, kResolving, kDone };
   std::vector<State> state(names.size(), State::kPending);
   std::function<void(std::size_t)> resolve = [&](std::size_t i) {
@@ -184,8 +189,10 @@ std::vector<xlsb::NameShape> defined_name_shapes(const Workbook& wb) {
       return shape;
     };
     Arena arena;
-    if (const parser::AstNode* body = parser::parse_strict(formula, arena, parser::name_body_options());
-        body != nullptr) {
+    const parser::AstNode* body = parser::parse_strict(formula, arena, parser::name_body_options());
+    shapes[i] = NameFormulaShape(body);
+    shapes[i].defined = true;
+    if (body != nullptr) {
       shapes[i].calc_exp = xlsb::name_sets_calc_exp(*body, referenced);
       const xlsb::FormulaRecalcFlags recalc = xlsb::formula_recalc_flags(*body, referenced, host);
       shapes[i].always_calculates = recalc.always_calculates;
@@ -201,11 +208,13 @@ std::vector<xlsb::NameShape> defined_name_shapes(const Workbook& wb) {
 
 xlsb::NameShapes name_shapes(const Workbook& wb, std::size_t sheet_index) {
   return [&wb, sheet_index, shapes = defined_name_shapes(wb)](const parser::AstNode& node) {
-    const std::string_view qualifier =
-        node.kind() == parser::NodeKind::NameRef ? node.as_name_sheet() : std::string_view();
-    const auto scope = static_cast<std::int32_t>(qualifier.empty() ? sheet_index : wb.sheet_index_by_name(qualifier));
-    const std::size_t found = FindDefinedName(wb.defined_names(), NameOf(node), scope);
-    return found < shapes.size() ? shapes[found] : xlsb::NameShape{};
+    return LookupNameShape(wb, sheet_index, shapes, node);
+  };
+}
+
+xlsb::NameShapes name_shapes(const Workbook& wb, std::size_t sheet_index, const std::vector<xlsb::NameShape>& shapes) {
+  return [&wb, sheet_index, &shapes](const parser::AstNode& node) {
+    return LookupNameShape(wb, sheet_index, shapes, node);
   };
 }
 

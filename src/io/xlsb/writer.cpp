@@ -325,8 +325,10 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
   // `xl/workbook.bin`. The name -> `ilbl` map itself is per sheet: which
   // record a bare name resolves to depends on the sheet the formula sits
   // on (see `BuildNameTableForScope`).
+  // Sheet-independent, so computed once for the name table and every sheet.
+  const std::vector<NameShape> defined_shapes = defined_name_shapes(workbook);
   std::vector<OrderedName> ordered_names;
-  BuildOrderedNames(workbook, ordered_names);
+  BuildOrderedNames(workbook, defined_shapes, ordered_names);
 
   // ExternSheet table: every distinct sheet-qualified reference span
   // (single- or multi-sheet) any cell or defined-name formula needs an
@@ -459,9 +461,9 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
         auto sheet_body_or,
         emit_sheet(workbook.sheet(i), host, sst, sheet_names, sheet_ranges, sheet_name_table, sheet_hyperlink_rids[i],
                    default_column_width_chars(workbook.sheet(i), column_width_model), &downgraded_formula_count,
-                   metadata.ifmd, name_shapes(workbook, i), table_rel_ids, sheet_drawing_rids[i], sheet_owns_drawing[i],
-                   metadata.rich.vm_by_sheet.empty() ? nullptr : &metadata.rich.vm_by_sheet[i], book_directory,
-                   absent_phonetic, sheet_style_plan, comment_rids[i].vml, &recalc_marks[i],
+                   metadata.ifmd, name_shapes(workbook, i, defined_shapes), table_rel_ids, sheet_drawing_rids[i],
+                   sheet_owns_drawing[i], metadata.rich.vm_by_sheet.empty() ? nullptr : &metadata.rich.vm_by_sheet[i],
+                   book_directory, absent_phonetic, sheet_style_plan, comment_rids[i].vml, &recalc_marks[i],
                    &custom_views.sheet_blocks[i], theme.theme, tab_selected_by_save(workbook, i),
                    &workbook.styles().dxfs));
     sheet_bodies.push_back(std::move(sheet_body_or));
@@ -538,7 +540,8 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
       BuildWorkbookRels(sheet_count, emit_sst_part, plan, workbook, link_rel_ids, &diagnostics, &workbook_rel_ids)));
   // 4. xl/workbook.bin
   {
-    ASSIGN_OR_RETURN(auto wb_bytes, BuildWorkbookBin(workbook, ordered_names, sheet_ranges, sheet_names, link_rel_ids));
+    ASSIGN_OR_RETURN(auto wb_bytes, BuildWorkbookBin(workbook, ordered_names, defined_shapes, sheet_ranges, sheet_names,
+                                                     link_rel_ids));
     ReportDeferred(&diagnostics.deferred_feature_count, "custom_workbook_views",
                    splice_book_user_views(wb_bytes, workbook, custom_views.book_records), 0U);
     splice_book_pivot_cache_ids(wb_bytes, book_pivot_cache_ids(workbook.xlsb_pivot_cache_ids(), plan),
