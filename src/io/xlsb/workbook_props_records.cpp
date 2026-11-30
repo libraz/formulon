@@ -24,6 +24,8 @@ constexpr std::array<std::string_view, 4> kFileVersionAttributes = {"appName", "
                                                                     "rupBuild"};
 // @limit: internal
 constexpr std::size_t kMaxFileVersionStringBytes = 64U;
+// BrtFileVersion fallback values (appName, lastEdited, lowestEdited, rupBuild).
+constexpr std::array<std::string_view, 4> kDefaultFileVersionValues = {"xl", "7", "7", "10628"};
 
 // BrtCalcProp flag word (2.4.318).
 constexpr std::uint16_t kCalcFullCalcOnLoad = 1U << 0U;
@@ -217,9 +219,7 @@ bool decode_calc_prop(ByteSpan payload, XlsbCalcProps& out) {
                                            : CalcMode::kAuto;
   const std::uint16_t f = flags.value();
   props.iterative.enabled = (f & kCalcIter) != 0U;
-  props.iterative.max_iterations = count.value() < 1U                  ? 1U
-                                   : count.value() > kMaxIterationsCap ? kMaxIterationsCap
-                                                                       : count.value();
+  props.iterative.max_iterations = clamp_iteration_count(static_cast<long long>(count.value()));
   if (std::isfinite(delta.value()) && delta.value() >= 0.0) {
     props.iterative.max_change = delta.value();
   }
@@ -240,9 +240,7 @@ bool decode_calc_prop(ByteSpan payload, XlsbCalcProps& out) {
 }
 
 bool calc_props_are_default(const XlsbCalcProps& props) {
-  const IterativeOptions& iter = props.iterative;
-  return props.mode == CalcMode::kAuto && !iter.enabled && iter.max_iterations == kDefaultMaxIterations &&
-         iter.max_change == kDefaultMaxChange && props.options.is_default();
+  return calc_settings_are_default(props.mode, props.iterative, props.options);
 }
 
 void emit_calc_prop(std::vector<std::uint8_t>& dst, const XlsbCalcProps& props) {
@@ -362,10 +360,9 @@ bool emit_file_version(std::vector<std::uint8_t>& dst, const std::string& xml) {
   } else {
     // BrtFileVersion is mandatory, so an absent or unmappable value uses the default.
     payload.insert(payload.end(), 16U, 0U);
-    emit_xlwidestring(payload, "xl");
-    emit_xlwidestring(payload, "7");
-    emit_xlwidestring(payload, "7");
-    emit_xlwidestring(payload, "10628");
+    for (const std::string_view value : kDefaultFileVersionValues) {
+      emit_xlwidestring(payload, value);
+    }
   }
   emit_record(dst, kBrtFileVersion, payload);
   return carried;

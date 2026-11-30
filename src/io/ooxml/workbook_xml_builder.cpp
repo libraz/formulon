@@ -229,15 +229,15 @@ std::string BuildCalcFeaturesExt(const Workbook& wb, std::string_view prefix) {
 std::string WithGeneratedWorkbookExts(std::string ext_lst, const Workbook& wb) {
   RemoveExtsByUri(ext_lst, kCompatibilityVersionExtUri);
   const std::vector<std::string>& calc_features = wb.calc_features();
+  const std::string prefix = WorkbookExtPrefix(ext_lst);
   if (!calc_features.empty()) {
     RemoveExtsByUri(ext_lst, kCalcFeaturesExtUri);
-    AppendExt(ext_lst, BuildCalcFeaturesExt(wb, WorkbookExtPrefix(ext_lst)));
+    AppendExt(ext_lst, BuildCalcFeaturesExt(wb, prefix));
   }
   const std::optional<std::uint32_t> version = wb.compatibility_stamp();
   if (!version.has_value()) {
     return ext_lst;
   }
-  const std::string prefix = WorkbookExtPrefix(ext_lst);
   std::string ext = "<" + prefix + "ext uri=\"" + std::string(kCompatibilityVersionExtUri) + "\" xmlns:xlwcv=\"" +
                     std::string(kNsWorkbookCompatibilityVersion) + "\"><xlwcv:version";
   if (const std::optional<std::uint32_t> warn = wb.compatibility_warn_below(); warn.has_value()) {
@@ -761,11 +761,8 @@ std::string BuildWorkbookXml(const Workbook& wb, const EmissionPlan& plan, Write
   {
     const Workbook::CalcMode calc_mode = wb.calc_mode();
     const IterativeOptions& iter = wb.iterative_options();
-    const bool calc_mode_default = calc_mode == Workbook::CalcMode::kAuto;
-    const bool iterate_default =
-        !iter.enabled && iter.max_iterations == kDefaultMaxIterations && iter.max_change == kDefaultMaxChange;
     const CalcOptions& calc = wb.calc_options();
-    if (!calc_mode_default || !iterate_default || !calc.is_default()) {
+    if (!calc_settings_are_default(calc_mode, iter, calc)) {
       out.append("  <calcPr");
       if (calc.has_calc_id) {
         append_xml_attr_uint(out, "calcId", calc.calc_id);

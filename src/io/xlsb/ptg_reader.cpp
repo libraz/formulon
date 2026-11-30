@@ -594,9 +594,7 @@ Expected<parser::AstNode*, Error> decode_ptgs(
       }
       return n;
     }
-    if (!addin_name_refs.empty()) {
-      addin_name_refs.erase(ops[0]);
-    }
+    addin_name_refs.erase(ops[0]);
     const std::string_view callee = ops[0]->as_name();
     if (strings::case_insensitive_eq(callee, "_xlfn.LAMBDA")) {
       // LAMBDA(param1, ..., body): `_xlpm.*` parameter-name references

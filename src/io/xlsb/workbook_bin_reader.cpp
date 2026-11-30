@@ -76,21 +76,15 @@ Expected<WorkbookBinInfo, Error> DecodeWorkbookBin(const std::vector<std::uint8_
     ASSIGN_OR_RETURN(auto rec_or, read_record(cursor));
     const XlsbRecord& rec = rec_or;
     if (rec.type == kBrtFileVersion) {
-      if (file_version_seen) {
+      const bool repeated = file_version_seen;
+      file_version_seen = true;
+      if (repeated || !decode_file_version(rec.payload, info.file_version_xml)) {
         info.file_version_xml.clear();
         if (!file_version_not_decoded) {
           ++info.skipped_feature_count;
           StructuredLog("xlsb.file_version.not_decoded").warn();
         }
         file_version_not_decoded = true;
-      } else {
-        file_version_seen = true;
-        if (!decode_file_version(rec.payload, info.file_version_xml)) {
-          info.file_version_xml.clear();
-          ++info.skipped_feature_count;
-          StructuredLog("xlsb.file_version.not_decoded").warn();
-          file_version_not_decoded = true;
-        }
       }
       continue;
     }

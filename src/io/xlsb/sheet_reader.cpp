@@ -72,9 +72,6 @@ using detail::RecordDisposition;
 using detail::ResolveUnmodelledRecord;
 using detail::RetainTailRecord;
 
-/// BrtFmla* grbitFlags: fAlwaysCalc.
-constexpr std::uint16_t kFmlaAlwaysCalc = 0x0002U;
-
 /// Decodes a `BrtTable` payload ([MS-XLSB] 2.4.846, record 428): RfX, rwInput1 /
 /// colInput1, rwInput2 / colInput2 (u32 each), then fRw, fTbl2, fDeleted1,
 /// fDeleted2, fAlwaysCalc in the low bits of one byte. An input the flags

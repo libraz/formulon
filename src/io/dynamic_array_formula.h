@@ -65,6 +65,10 @@ xlsb::NameShapes name_shapes(const Workbook& wb, std::size_t sheet_index);
 /// Borrows the registered host functions of a workbook for save-time lookup.
 xlsb::HostFunctionRecalc workbook_host_recalc(const Workbook& wb);
 
+/// Whether the save marks the cell at (`row`, `col`) as recalculated on open; `marks` is null for none.
+bool is_recalc_marked(const std::unordered_set<CellAddress, CellAddressHash>* marks, std::uint32_t row,
+                      std::uint32_t col);
+
 struct CellRecalcFlags {
   bool always_calculates;
   bool calculate_on_open;

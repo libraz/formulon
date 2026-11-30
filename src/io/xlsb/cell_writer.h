@@ -115,10 +115,10 @@ void emit_data_table_anchor(std::vector<std::uint8_t>& dst, std::vector<std::uin
 /// whose `CellParsedFormula` is a lone `PtgExp` token pointing at the
 /// region's anchor (`anchor_row`, `anchor_col`). The phantom has no
 /// formula of its own; the real tokens live in the anchor's `BrtArrFmla`.
-/// `always_calculates`, the anchor's, sets its fAlwaysCalc as Excel does.
+/// `calculate_on_open` sets fAlwaysCalc when the anchor is recalculated every time or marked for recalculation on open.
 void emit_array_phantom(std::vector<std::uint8_t>& dst, std::vector<std::uint8_t>& scratch, std::uint32_t col,
                         std::uint32_t xf_index, const Value& cached, std::uint32_t anchor_row, std::uint32_t anchor_col,
-                        bool always_calculates);
+                        bool calculate_on_open);
 
 }  // namespace xlsb
 }  // namespace io

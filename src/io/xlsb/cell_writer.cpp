@@ -176,7 +176,7 @@ void EmitFormulaCellRecord(std::vector<std::uint8_t>& dst, std::vector<std::uint
       }
       break;
   }
-  emit_u16(p, always_calculates ? 0x0002U : 0U);  // grbitFlags: fAlwaysCalc
+  emit_u16(p, always_calculates ? kFmlaAlwaysCalc : 0U);  // grbitFlags
 
   emit_cell_parsed_formula(p, formula.rgce, formula.rgcb);
 
@@ -206,7 +206,7 @@ void EmitArrayFormulaRecord(std::vector<std::uint8_t>& dst, std::vector<std::uin
   scratch.clear();
   std::vector<std::uint8_t>& p = scratch;
   emit_rfx(p, MergeRange{rw_first, col_first, rw_last, col_last});
-  emit_u8(p, always_calculates ? 0x01U : 0U);  // flags: fAlwaysCalc, the `aca="1"` of .xlsx
+  emit_u8(p, always_calculates ? kArrFmlaAlwaysCalc : 0U);  // flags
   emit_cell_parsed_formula(p, formula.rgce, formula.rgcb);
   emit_record(dst, static_cast<std::uint16_t>(XlsbRecordType::BrtArrFmla), p);
 }
@@ -376,9 +376,9 @@ void emit_data_table_anchor(std::vector<std::uint8_t>& dst, std::vector<std::uin
 
 void emit_array_phantom(std::vector<std::uint8_t>& dst, std::vector<std::uint8_t>& scratch, std::uint32_t col,
                         std::uint32_t xf_index, const Value& cached, std::uint32_t anchor_row, std::uint32_t anchor_col,
-                        bool always_calculates) {
+                        bool calculate_on_open) {
   const EncodedFormula shell = MakePtgExpShell(anchor_row, anchor_col);
-  EmitFormulaCellRecord(dst, scratch, col, xf_index, cached, shell, always_calculates);
+  EmitFormulaCellRecord(dst, scratch, col, xf_index, cached, shell, calculate_on_open);
 }
 
 }  // namespace xlsb

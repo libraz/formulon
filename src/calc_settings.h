@@ -105,6 +105,20 @@ struct IterativeOptions {
   double max_change = kDefaultMaxChange;
 };
 
+/// Clamps a file's iteration count into Excel's dialog range `[1, kMaxIterationsCap]`.
+inline std::uint32_t clamp_iteration_count(long long count) noexcept {
+  return count < 1                                           ? 1U
+         : count > static_cast<long long>(kMaxIterationsCap) ? kMaxIterationsCap
+                                                             : static_cast<std::uint32_t>(count);
+}
+
+/// Whether every calculation setting holds its default, i.e. no `<calcPr>` / `BrtCalcProp` is written.
+inline bool calc_settings_are_default(CalcMode mode, const IterativeOptions& iter,
+                                      const CalcOptions& options) noexcept {
+  return mode == CalcMode::kAuto && !iter.enabled && iter.max_iterations == kDefaultMaxIterations &&
+         iter.max_change == kDefaultMaxChange && options.is_default();
+}
+
 }  // namespace formulon
 
 #endif  // FORMULON_CALC_SETTINGS_H_

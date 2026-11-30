@@ -91,6 +91,11 @@ bool is_dynamic_array_formula(const Cell& cell) {
   return cell.dynamic_array && !cell.formula_text.empty();
 }
 
+bool is_recalc_marked(const std::unordered_set<CellAddress, CellAddressHash>* marks, std::uint32_t row,
+                      std::uint32_t col) {
+  return marks != nullptr && marks->count(CellAddress{row, col}) != 0U;
+}
+
 bool has_dynamic_array_formula(const Workbook& wb) {
   for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
     for (const auto& [row, cells] : wb.sheet(i).rows()) {
@@ -238,8 +243,7 @@ CellRecalcFlags formula_cell_recalc_flags(const Sheet& sheet, std::uint32_t row,
                                           xlsb::HostFunctionRecalc host, bool recalc_marked) {
   const xlsb::FormulaRecalcFlags formula =
       root != nullptr ? xlsb::formula_recalc_flags(*root, names, host) : xlsb::FormulaRecalcFlags{};
-  const bool always =
-      formula.always_calculates || (!cell.formula_text.empty() && is_blocked_spill_anchor(sheet, row, col, cell));
+  const bool always = formula.always_calculates || is_blocked_spill_anchor(sheet, row, col, cell);
   return {always, always || (recalc_marked && !formula.calls_registered_host)};
 }
 

@@ -8,7 +8,6 @@
 #include <cstdint>
 #include <initializer_list>
 #include <string_view>
-#include <unordered_map>
 #include <vector>
 
 #include "io/future_functions.h"
@@ -389,8 +388,6 @@ bool ValueSetsCalcExp(const parser::AstNode& node, const parser::ParenCounts& pa
     case NodeKind::UnaryOp:
       return ValueSetsCalcExp(node.as_unary_operand(), parens);
     case NodeKind::BinaryOp:
-      return parser::any_child_node(node,
-                                    [&](const parser::AstNode& operand) { return ValueSetsCalcExp(operand, parens); });
     case NodeKind::RangeOp:
       return parser::any_child_node(node,
                                     [&](const parser::AstNode& operand) { return ValueSetsCalcExp(operand, parens); });
@@ -415,7 +412,13 @@ bool RefersToCalcExpName(const parser::AstNode& node, const NameShapes& names) {
   return false;
 }
 
-/// A future-function prefix is removed before resolving lexical and defined names.
+/// `name` is a LET / LAMBDA name in scope.
+bool IsBoundName(const std::vector<std::string_view>& bound, std::string_view name) {
+  return std::any_of(bound.begin(), bound.end(),
+                     [&](std::string_view b) { return strings::case_insensitive_eq(b, name); });
+}
+
+/// Strips only the future-function prefixes: lexical and defined-name lookup see add-in prefixes as written.
 std::string_view HostCallLookupName(std::string_view name) {
   for (const std::string_view prefix : {parser::kFnWsPrefix, parser::kFnPrefix}) {
     if (name.size() > prefix.size() && strings::case_insensitive_starts_with(name, prefix)) {
@@ -443,10 +446,7 @@ void CollectRecalcFlags(const parser::AstNode& node, const NameShapes& names, st
   if (flags.always_calculates && (host.lookup == nullptr || flags.calls_registered_host)) {
     return;
   }
-  const auto is_bound = [&](std::string_view name) {
-    return std::any_of(bound.begin(), bound.end(),
-                       [&](std::string_view b) { return strings::case_insensitive_eq(b, name); });
-  };
+  const auto is_bound = [&](std::string_view name) { return IsBoundName(bound, name); };
   const auto include_shape = [&](NameShape shape) {
     flags.always_calculates |= shape.always_calculates;
     flags.calls_registered_host |= shape.calls_registered_host;
@@ -555,8 +555,7 @@ void CollectFunctionValues(const parser::AstNode& node, const NameShapes& names,
   switch (node.kind()) {
     case NodeKind::NameRef: {
       const std::string_view name = node.as_name();
-      const bool is_bound = std::any_of(bound.begin(), bound.end(),
-                                        [&](std::string_view b) { return strings::case_insensitive_eq(b, name); });
+      const bool is_bound = IsBoundName(bound, name);
       if (node.as_name_sheet().empty() && !is_bound && !(names && names(node).defined) &&
           IsBuiltin(canonical_function_name(name))) {
         out.push_back(&node);

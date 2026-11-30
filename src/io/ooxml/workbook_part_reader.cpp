@@ -153,9 +153,7 @@ void apply_workbook_part_settings(const pugi::xml_node& wb_root, Workbook& wb) {
       // cancellation callback is null unless the host opted in. Without
       // this, `iterateCount="4294967295"` on a two-cell cycle is an
       // unrecoverable hang rather than a slow load.
-      opts.max_iterations = parsed < 1                                           ? 1U
-                            : parsed > static_cast<long long>(kMaxIterationsCap) ? kMaxIterationsCap
-                                                                                 : static_cast<std::uint32_t>(parsed);
+      opts.max_iterations = clamp_iteration_count(parsed);
     }
     // The solver stops once the largest change falls below `max_change`.
     // A NaN tolerance makes that comparison false forever, so the workbook
@@ -222,14 +220,14 @@ void apply_workbook_part_settings(const pugi::xml_node& wb_root, Workbook& wb) {
   if (pugi::xml_node ext_lst = wb_root.child("extLst"); ext_lst) {
     wb.set_workbook_ext_lst_xml(raw_xml(ext_lst));
     for (pugi::xml_node ext : ext_lst.children()) {
-      if (ext.type() == pugi::node_element && local_name(ext) == "ext" &&
-          std::string_view(ext.attribute("uri").value()) == kCalcFeaturesExtUri) {
+      const std::string_view ext_uri = ext.attribute("uri").value();
+      if (ext.type() == pugi::node_element && local_name(ext) == "ext" && ext_uri == kCalcFeaturesExtUri) {
         ++calc_features_ext_count;
         if (calc_features_ext_count == 1U) {
           calc_features = read_calc_features(ext);
         }
       }
-      if (std::string_view(ext.attribute("uri").value()) != kCompatibilityVersionExtUri) {
+      if (ext_uri != kCompatibilityVersionExtUri) {
         continue;
       }
       for (pugi::xml_node version : ext.children()) {

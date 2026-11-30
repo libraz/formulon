@@ -65,12 +65,6 @@ namespace formulon {
 namespace io {
 namespace {
 
-// Whether `marks` (null for none) holds the cell at (`row`, `col`).
-bool IsRecalcMarked(const std::unordered_set<CellAddress, CellAddressHash>* marks, std::uint32_t row,
-                    std::uint32_t col) {
-  return marks != nullptr && marks->count(CellAddress{row, col}) != 0U;
-}
-
 // ---------------------------------------------------------------------------
 // Cell emission
 // ---------------------------------------------------------------------------
@@ -273,10 +267,10 @@ void AppendFormulaValue(std::string& out, const Value& cached_value) {
 }
 
 // A spilled (non-anchor) cell as Excel 365 stores it: its own style, the
-// value typed as a formula result's, and `<f ca="1"/>` when the anchor is
-// recalculated every time.
+// value typed as a formula result's, and `<f ca="1"/>` when `calculate_on_open` (the anchor
+// is recalculated every time or is marked for recalculation on open).
 void AppendPhantomCellXml(std::string& out, std::uint32_t row, std::uint32_t col, std::uint32_t xf_index,
-                          bool force_style, const Value& value, bool always_calculates, std::uint32_t vm) {
+                          bool force_style, const Value& value, bool calculate_on_open, std::uint32_t vm) {
   out.append("<c r=\"");
   AppendCellRefForRef(out, row, col);
   out.append("\"");
@@ -284,7 +278,7 @@ void AppendPhantomCellXml(std::string& out, std::uint32_t row, std::uint32_t col
   AppendFormulaValueType(out, value);
   AppendVmAttr(out, stored_cell_value(value).is_error() ? vm : 0U);
   out.push_back('>');
-  if (always_calculates) {
+  if (calculate_on_open) {
     out.append("<f ca=\"1\"/>");
   }
   AppendFormulaValue(out, value);
@@ -304,10 +298,6 @@ struct SharedRole {
 };
 
 using SharedRoles = std::unordered_map<std::uint64_t, SharedRole>;
-
-std::uint64_t CellKey(std::uint32_t row, std::uint32_t col) {
-  return (static_cast<std::uint64_t>(row) << 32) | col;
-}
 
 // Whether the cell at `(row, col)` may sit in a shared formula: a formula
 // that is no CSE block, dynamic-array formula or spill anchor.
@@ -337,7 +327,7 @@ SharedRoles CollectSharedRoles(const Sheet& sheet, const xlsb::NameShapes& name_
     const MergeRange& ref = group.ref;
     const Cell* master = sheet.cell_at(ref.first_row, ref.first_col);
     if (!SharableFormulaCell(sheet, ref.first_row, ref.first_col, master) ||
-        roles.count(CellKey(ref.first_row, ref.first_col)) != 0U) {
+        roles.count(dynamic_array_cell_key(ref.first_row, ref.first_col)) != 0U) {
       continue;
     }
     const parser::AstNode* root = ParseCellFormula(master->formula_text, master_arena);
@@ -347,11 +337,11 @@ SharedRoles CollectSharedRoles(const Sheet& sheet, const xlsb::NameShapes& name_
       continue;
     }
     const std::uint32_t si = next_si++;
-    roles.emplace(CellKey(ref.first_row, ref.first_col), SharedRole{si, true, ref});
+    roles.emplace(dynamic_array_cell_key(ref.first_row, ref.first_col), SharedRole{si, true, ref});
     for (std::uint32_t row = ref.first_row; row <= ref.last_row; ++row) {
       for (std::uint32_t col = ref.first_col; col <= ref.last_col; ++col) {
         const Cell* cell = sheet.cell_at(row, col);
-        if (!SharableFormulaCell(sheet, row, col, cell) || roles.count(CellKey(row, col)) != 0U) {
+        if (!SharableFormulaCell(sheet, row, col, cell) || roles.count(dynamic_array_cell_key(row, col)) != 0U) {
           continue;
         }
         const parser::AstNode* own = ParseCellFormula(cell->formula_text, member_arena);
@@ -360,7 +350,7 @@ SharedRoles CollectSharedRoles(const Sheet& sheet, const xlsb::NameShapes& name_
             parser::shift_relative_refs(*root, shift_arena, static_cast<std::int32_t>(row - ref.first_row),
                                         static_cast<std::int32_t>(col - ref.first_col));
         if (own != nullptr && moved != nullptr && parser::format_formula(*own) == parser::format_formula(*moved)) {
-          roles.emplace(CellKey(row, col), SharedRole{si, false, ref});
+          roles.emplace(dynamic_array_cell_key(row, col), SharedRole{si, false, ref});
         }
       }
     }
@@ -618,10 +608,10 @@ bool AppendRowXml(std::string& out, const Sheet& sheet, std::uint32_t row, const
                   std::string_view override_attrs, bool keep_empty_row, bool implicit_hidden,
                   const SharedStrings* shared_strings, std::uint32_t dynamic_array_cm_index,
                   const xlsb::NameShapes& name_shapes, xlsb::HostFunctionRecalc host,
-                  std::unordered_map<std::uint64_t, bool>& always_by_anchor, const parser::ExternalBookIndexer* indexer,
-                  const SharedRoles& shared_roles, const RichErrorVmMap* rich_error_vm,
-                  const CellStyleSavePlan* style_plan, MergedCellIndex& merged_cells,
-                  const std::unordered_set<CellAddress, CellAddressHash>* recalc_marks) {
+                  std::unordered_map<std::uint64_t, bool>& calculate_on_open_by_anchor,
+                  const parser::ExternalBookIndexer* indexer, const SharedRoles& shared_roles,
+                  const RichErrorVmMap* rich_error_vm, const CellStyleSavePlan* style_plan,
+                  MergedCellIndex& merged_cells, const std::unordered_set<CellAddress, CellAddressHash>* recalc_marks) {
   // Write straight into `out`; a row that ends up with no content is truncated away.
   const std::size_t row_start = out.size();
   out.append("<row");
@@ -639,17 +629,17 @@ bool AppendRowXml(std::string& out, const Sheet& sheet, std::uint32_t row, const
     if (region == nullptr) {
       return;
     }
-    const std::uint64_t key = (static_cast<std::uint64_t>(region->anchor_row) << 32) | region->anchor_col;
-    auto it = always_by_anchor.find(key);
-    if (it == always_by_anchor.end()) {
+    const std::uint64_t key = dynamic_array_cell_key(region->anchor_row, region->anchor_col);
+    auto it = calculate_on_open_by_anchor.find(key);
+    if (it == calculate_on_open_by_anchor.end()) {
       const Cell* anchor = sheet.cell_at(region->anchor_row, region->anchor_col);
       // A spilled cell is marked as its anchor's `<f>` is.
-      const bool always =
+      const bool calculate_on_open =
           anchor != nullptr &&
           formula_cell_recalc_flags(sheet, region->anchor_row, region->anchor_col, *anchor, name_shapes, host,
-                                    IsRecalcMarked(recalc_marks, region->anchor_row, region->anchor_col))
+                                    is_recalc_marked(recalc_marks, region->anchor_row, region->anchor_col))
               .calculate_on_open;
-      it = always_by_anchor.emplace(key, always).first;
+      it = calculate_on_open_by_anchor.emplace(key, calculate_on_open).first;
     }
     const std::size_t idx =
         static_cast<std::size_t>(row - region->anchor_row) * region->cols + (col - region->anchor_col);
@@ -702,10 +692,10 @@ bool AppendRowXml(std::string& out, const Sheet& sheet, std::uint32_t row, const
       continue;
     }
     const RowCells::Entry e = *entry;
-    const auto role = shared_roles.find(CellKey(row, e.col));
+    const auto role = shared_roles.find(dynamic_array_cell_key(row, e.col));
     (void)AppendCellXml(out, sheet, row, e.col, e.cell, shared_strings, dynamic_array_cm_index, name_shapes, host,
                         indexer, role != shared_roles.end() ? &role->second : nullptr, VmAt(rich_error_vm, row, e.col),
-                        style_plan, merged_cells.covers(row, e.col), IsRecalcMarked(recalc_marks, row, e.col));
+                        style_plan, merged_cells.covers(row, e.col), is_recalc_marked(recalc_marks, row, e.col));
     ++entry;
   }
   if (out.size() == body_start) {
@@ -841,7 +831,7 @@ void AppendSheetDataXml(std::string& out, const Sheet& sheet, xlsb::HostFunction
   // per-row default-construction of std::string.
   static const RowCells kEmptyRow;
   static const std::vector<std::uint32_t> kNoPhantoms;
-  std::unordered_map<std::uint64_t, bool> always_by_anchor;
+  std::unordered_map<std::uint64_t, bool> calculate_on_open_by_anchor;
   const SharedRoles shared_roles = CollectSharedRoles(sheet, name_shapes, host);
   MergedCellIndex merged_cells(style_plan != nullptr ? sheet.merges() : std::vector<MergeRange>{});
   const bool default_observable = StyledColumnCrossesEveryRow(sheet.layout(), style_plan);
@@ -875,10 +865,10 @@ void AppendSheetDataXml(std::string& out, const Sheet& sheet, xlsb::HostFunction
       AppendRowOverrideAttrs(override_attrs, converted, style_plan, default_observable);
       implicit_hidden = false;
     }
-    AppendRowXml(out, sheet, row, row_cells, plan.runs,
-                 phantoms_it != phantom_cols.end() ? phantoms_it->second : kNoPhantoms, override_attrs, keep_empty_row,
-                 implicit_hidden, shared_strings, dynamic_array_cm_index, name_shapes, host, always_by_anchor, indexer,
-                 shared_roles, rich_error_vm, style_plan, merged_cells, recalc_marks);
+    AppendRowXml(
+        out, sheet, row, row_cells, plan.runs, phantoms_it != phantom_cols.end() ? phantoms_it->second : kNoPhantoms,
+        override_attrs, keep_empty_row, implicit_hidden, shared_strings, dynamic_array_cm_index, name_shapes, host,
+        calculate_on_open_by_anchor, indexer, shared_roles, rich_error_vm, style_plan, merged_cells, recalc_marks);
   }
 
   if (out.size() == rows_start) {

@@ -19,6 +19,11 @@ constexpr std::uint8_t kTableDeletedInput1 = 0x04U;
 constexpr std::uint8_t kTableDeletedInput2 = 0x08U;
 constexpr std::uint8_t kTableAlwaysCalc = 0x10U;
 
+/// `BrtFmla*` flag word: fAlwaysCalc, the `ca="1"` of .xlsx.
+constexpr std::uint16_t kFmlaAlwaysCalc = 0x0002U;
+/// `BrtArrFmla` flag byte: fAlwaysCalc, the `aca="1"` of .xlsx.
+constexpr std::uint8_t kArrFmlaAlwaysCalc = 0x01U;
+
 /// `BrtRowHdr` second flag byte.
 constexpr std::uint8_t kRowOutlineLevelMask = 0x07U;
 constexpr std::uint8_t kRowCollapsed = 0x08U;

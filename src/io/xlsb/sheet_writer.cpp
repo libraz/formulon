@@ -353,10 +353,6 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
   const std::vector<cf::ConditionalFormat> cf_formats =
       dxfs != nullptr ? saved_conditional_formats(sheet, *dxfs) : sheet.conditional_formats();
   const std::int32_t host_itab = resolve_ixti(sheet_names, sheet.name());
-  // Whether the save marks the formula at (`row`, `col`) as recalculated on open.
-  const auto marked = [recalc_marks](std::uint32_t row, std::uint32_t col) {
-    return recalc_marks != nullptr && recalc_marks->count(CellAddress{row, col}) != 0U;
-  };
 
   // Frame: BrtBeginSheet | BrtBeginSheetData | ... | BrtEndSheetData |
   // BrtEndSheet.
@@ -393,7 +389,7 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
     std::uint32_t anchor_row = 0;
     std::uint32_t anchor_col = 0;
     const Value* value = nullptr;  // into the sheet's spill region, or `blank`
-    bool always_calculates = false;
+    bool calculate_on_open = false;
   };
   const Value blank = Value::blank();
   std::map<std::uint32_t, std::map<std::uint32_t, PhantomShell>> phantoms;
@@ -407,9 +403,9 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
         continue;
       }
       // A spilled cell is marked as its anchor's cell record is.
-      const bool always =
-          formula_cell_recalc_flags(sheet, anchor_row, col, cell, name_shapes, host, marked(anchor_row, col))
-              .calculate_on_open;
+      const bool calculate_on_open = formula_cell_recalc_flags(sheet, anchor_row, col, cell, name_shapes, host,
+                                                               is_recalc_marked(recalc_marks, anchor_row, col))
+                                         .calculate_on_open;
       for (std::uint32_t r = 0; r < region->rows; ++r) {
         for (std::uint32_t c = 0; c < region->cols; ++c) {
           if (r == 0 && c == 0) {
@@ -417,7 +413,7 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
           }
           const std::size_t idx = static_cast<std::size_t>(r) * region->cols + c;
           const Value* value = idx < region->cells.size() ? &region->cells[idx] : &blank;
-          phantoms[anchor_row + r][col + c] = PhantomShell{anchor_row, col, value, always};
+          phantoms[anchor_row + r][col + c] = PhantomShell{anchor_row, col, value, calculate_on_open};
         }
       }
     }
@@ -444,7 +440,6 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
   row_indices.erase(std::unique(row_indices.begin(), row_indices.end()), row_indices.end());
 
   std::unordered_set<std::uint64_t> downgraded_array_anchors;
-  auto anchor_key = [](std::uint32_t row, std::uint32_t col) { return (static_cast<std::uint64_t>(row) << 32U) | col; };
 
   std::vector<ColSpan> spans;
   std::vector<std::uint8_t> cell_payload;
@@ -591,8 +586,8 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
       // A spilled cell carrying only its own style is still the spill's.
       if (cell != nullptr && !IsEmptySlot(sheet, row, col, *cell) && !(phantom && cell->formula_text.empty())) {
         const std::uint32_t xf = saved_cell_xf(style_plan, cell->xf_index, merged_cells.covers(row, col));
-        const CellRecalcFlags recalc =
-            formula_cell_recalc_flags(sheet, row, col, *cell, name_shapes, host, marked(row, col));
+        const CellRecalcFlags recalc = formula_cell_recalc_flags(sheet, row, col, *cell, name_shapes, host,
+                                                                 is_recalc_marked(recalc_marks, row, col));
         const SpillRegion* region = cell->formula_text.empty() ? nullptr : sheet.spill_region_at_anchor(row, col);
         // A dynamic-array formula keeps that form (its `BrtCellMeta` naming
         // the XLDAPR entry) even when it does not spill; a legacy CSE block
@@ -618,7 +613,7 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
                                             sheet_ranges, name_table, sst, downgraded_formula_count,
                                             &downgraded_to_literal, name_shapes, host_itab));
           if (downgraded_to_literal) {
-            downgraded_array_anchors.insert(anchor_key(row, col));
+            downgraded_array_anchors.insert(dynamic_array_cell_key(row, col));
           }
         } else if (const DataTable* table = sheet.data_table_anchored_at(row, col);
                    table != nullptr && cell->formula_text.empty()) {
@@ -631,13 +626,14 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
         continue;
       }
       if (phantom) {
-        if (downgraded_array_anchors.count(anchor_key(cur_ph->second.anchor_row, cur_ph->second.anchor_col)) != 0U) {
+        if (downgraded_array_anchors.count(
+                dynamic_array_cell_key(cur_ph->second.anchor_row, cur_ph->second.anchor_col)) != 0U) {
           continue;
         }
         const std::uint32_t xf_index = saved_cell_xf(style_plan, select_effective_xf(sheet, row, col).xf_index);
         emit_value_meta(row, col, *cur_ph->second.value);
         emit_array_phantom(body, cell_payload, col, xf_index, *cur_ph->second.value, cur_ph->second.anchor_row,
-                           cur_ph->second.anchor_col, cur_ph->second.always_calculates);
+                           cur_ph->second.anchor_col, cur_ph->second.calculate_on_open);
       }
     }
   }
