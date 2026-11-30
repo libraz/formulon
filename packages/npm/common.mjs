@@ -6434,10 +6434,10 @@ function hostFunctionResult(runtime, value, date1904, label) {
 function hostFunctionRecord(record) {
   return {
     name: record.name,
-    description: record.description ?? null,
+    description: record.description,
     params: record.params.map(({ name, description, kind, optional }) => ({
       name,
-      description: description ?? null,
+      description,
       kind,
       optional,
     })),
@@ -6449,6 +6449,14 @@ function hostFunctionRecord(record) {
   };
 }
 
+function hostFunctionGrid(rows, label) {
+  requireArray(rows, label);
+  return Array.from(rows, (row, r) => {
+    requireArray(row, `${label}[${r}]`);
+    return Array.from(row, nativeOf);
+  });
+}
+
 function hostFunctionReference(value, label) {
   requireObject(value, label);
   requireArray(value.areas, `${label}.areas`);
@@ -6458,7 +6466,6 @@ function hostFunctionReference(value, label) {
       requireObject(area, areaLabel);
       requireObject(area.range, `${areaLabel}.range`);
       requireObject(area.range.rect, `${areaLabel}.range.rect`);
-      requireArray(area.values, `${areaLabel}.values`);
       return {
         range: {
           sheet: area.range.sheet,
@@ -6470,10 +6477,7 @@ function hostFunctionReference(value, label) {
           },
         },
         sheetName: area.sheetName,
-        values: Array.from(area.values, (row, r) => {
-          requireArray(row, `${areaLabel}.values[${r}]`);
-          return Array.from(row, nativeOf);
-        }),
+        values: hostFunctionGrid(area.values, `${areaLabel}.values`),
       };
     }),
   };
@@ -6482,13 +6486,7 @@ function hostFunctionReference(value, label) {
 function hostFunctionArgument(value, kind, label) {
   if (value === undefined) return undefined;
   if (kind === HostParamKind.Reference) return hostFunctionReference(value, label);
-  if (kind === HostParamKind.Array) {
-    requireArray(value, label);
-    return Array.from(value, (row, r) => {
-      requireArray(row, `${label}[${r}]`);
-      return Array.from(row, nativeOf);
-    });
-  }
+  if (kind === HostParamKind.Array) return hostFunctionGrid(value, label);
   return nativeOf(value);
 }
 
@@ -6638,6 +6636,12 @@ function observeHostPromise(result, registrationRef, token) {
   );
 }
 
+function requireStreamHostCall(mode, where) {
+  if (mode !== HostFunctionMode.Stream) {
+    throw new FormulonError(StatusCode.PreconditionFailed, argumentMessage(where, '', 'requires a STREAM host call'));
+  }
+}
+
 function makeHostCall(caller, mode, state, registrationRef) {
   const syncCaller =
     mode === HostFunctionMode.Sync && caller != null
@@ -6648,24 +6652,12 @@ function makeHostCall(caller, mode, state, registrationRef) {
       return syncCaller;
     },
     emit(value) {
-      const where = 'HostCall.emit';
-      if (mode !== HostFunctionMode.Stream) {
-        throw new FormulonError(
-          StatusCode.PreconditionFailed,
-          argumentMessage(where, '', 'requires a STREAM host call'),
-        );
-      }
+      requireStreamHostCall(mode, 'HostCall.emit');
       const converted = hostFunctionResult(state.runtime, value, state.date1904, 'HostCall.emit value');
       postHostDelivery(registrationRef.deref(), state, converted, false);
     },
     end() {
-      const where = 'HostCall.end';
-      if (mode !== HostFunctionMode.Stream) {
-        throw new FormulonError(
-          StatusCode.PreconditionFailed,
-          argumentMessage(where, '', 'requires a STREAM host call'),
-        );
-      }
+      requireStreamHostCall(mode, 'HostCall.end');
       postHostDelivery(registrationRef.deref(), state, null, true);
     },
     setCancelListener(listener) {

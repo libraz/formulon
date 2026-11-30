@@ -27,6 +27,7 @@ from ._workbook import (
     _ArgScope,
     _argument_message,
     _check,
+    _read_count,
     _require_bool,
     _tristate_default,
     _write_value_input,
@@ -506,7 +507,7 @@ def _validate_registration(
     if isinstance(input.params, (str, bytes)) or not isinstance(input.params, Sequence):
         raise TypeError(_argument_message("input.params", "must be a sequence"))
     if len(input.params) > _MAX_PARAMS:
-        raise _invalid_argument("input.params", "must contain at most 255 parameters", len(input.params))
+        raise _invalid_argument("input.params", f"must contain at most {_MAX_PARAMS} parameters", len(input.params))
 
     params: list[tuple[str, Optional[str], int, bool]] = []
     for index, param in enumerate(input.params):
@@ -556,13 +557,6 @@ def _host_function_from(d: dict[str, int]) -> HostFunction:
     )
 
 
-def _read_u32(fn, call: int, *indices: int) -> int:
-    with _ArgScope() as scope:
-        out = scope.out_ptr()
-        _check(fn(call, *indices, out))
-        return LIB.read_u32(out)
-
-
 def _read_caller(call: int) -> Optional[HostCaller]:
     with _ArgScope() as scope:
         present = scope.out_ptr()
@@ -577,7 +571,26 @@ def _read_caller(call: int) -> Optional[HostCaller]:
     )
 
 
-def _read_area(call: int, arg_index: int, area_index: int) -> HostArea:
+def _read_value_grid(
+    read_value: Callable[[int], int], rows: int, columns: int, value_ptr: int
+) -> List[List[NativeValue]]:
+    """Read ``rows`` x ``columns`` values in row-major order.
+
+    ``read_value(index)`` fills ``value_ptr`` with the value at ``index``.
+    """
+    values: List[List[NativeValue]] = []
+    value_index = 0
+    for _row in range(rows):
+        row: List[NativeValue] = []
+        for _column in range(columns):
+            _check(read_value(value_index))
+            row.append(to_native(Value._from_wasm(value_ptr)))
+            value_index += 1
+        values.append(row)
+    return values
+
+
+def _read_area(call: int, arg_index: int, area_index: int, value_ptr: int) -> HostArea:
     with _ArgScope() as scope:
         out = scope.struct(S.HOST_AREA_INFO)
         _check(
@@ -593,24 +606,18 @@ def _read_area(call: int, arg_index: int, area_index: int) -> HostArea:
             sheet=info["range"]["sheet_index"],
             rect=CellRect(**info["range"]["rect"]),
         )
-        values: List[List[NativeValue]] = []
-        value_index = 0
-        value_ptr = scope.alloc(fm_value_t_size)
-        for _row in range(info["rows"]):
-            row: List[NativeValue] = []
-            for _column in range(info["columns"]):
-                _check(
-                    LIB.fm_host_call_get_arg_area_value_at(
-                        call,
-                        _uint(arg_index, "arg_index", bits=64, role="position"),
-                        _uint(area_index, "area_index", bits=64, role="position"),
-                        _uint(value_index, "value_index", bits=64, role="position"),
-                        value_ptr,
-                    )
-                )
-                row.append(to_native(Value._from_wasm(value_ptr)))
-                value_index += 1
-            values.append(row)
+        values = _read_value_grid(
+            lambda value_index: LIB.fm_host_call_get_arg_area_value_at(
+                call,
+                _uint(arg_index, "arg_index", bits=64, role="position"),
+                _uint(area_index, "area_index", bits=64, role="position"),
+                _uint(value_index, "value_index", bits=64, role="position"),
+                value_ptr,
+            ),
+            info["rows"],
+            info["columns"],
+            value_ptr,
+        )
     return HostArea(range=host_range, sheet_name=LIB.read_cstr(info["sheet_name"]), values=values)
 
 
@@ -623,8 +630,12 @@ def _read_argument(call: int, arg_index: int, value_ptr: int) -> Union[NativeVal
     if kind == _ARG_OMITTED:
         return OMITTED
     if kind == _ARG_REFERENCE:
-        area_count = _read_u32(LIB.fm_host_call_get_arg_area_count, call, arg_index)
-        return HostReference(areas=[_read_area(call, arg_index, area_index) for area_index in range(area_count)])
+        area_count = _read_count(
+            LIB.fm_host_call_get_arg_area_count, call, _uint(arg_index, "arg_index", bits=64, role="position")
+        )
+        return HostReference(
+            areas=[_read_area(call, arg_index, area_index, value_ptr) for area_index in range(area_count)]
+        )
     if kind not in (_ARG_VALUE, _ARG_ARRAY):
         raise RuntimeError(f"unknown host argument kind {kind}")
 
@@ -638,7 +649,9 @@ def _read_argument(call: int, arg_index: int, value_ptr: int) -> Union[NativeVal
         )
         rows = LIB.read_u32(rows_out)
         columns = LIB.read_u32(columns_out)
-        value_count = _read_u32(LIB.fm_host_call_get_arg_value_count, call, arg_index)
+        value_count = _read_count(
+            LIB.fm_host_call_get_arg_value_count, call, _uint(arg_index, "arg_index", bits=64, role="position")
+        )
         if rows * columns != value_count:
             raise RuntimeError("host argument dimensions do not match its value count")
         if kind == _ARG_VALUE:
@@ -650,23 +663,17 @@ def _read_argument(call: int, arg_index: int, value_ptr: int) -> Union[NativeVal
                 )
             )
             return to_native(Value._from_wasm(value_ptr))
-        values: List[List[NativeValue]] = []
-        value_index = 0
-        for _row in range(rows):
-            row: List[NativeValue] = []
-            for _column in range(columns):
-                _check(
-                    LIB.fm_host_call_get_arg_value_at(
-                        call,
-                        _uint(arg_index, "arg_index", bits=64, role="position"),
-                        _uint(value_index, "value_index", bits=64, role="position"),
-                        value_ptr,
-                    )
-                )
-                row.append(to_native(Value._from_wasm(value_ptr)))
-                value_index += 1
-            values.append(row)
-        return values
+        return _read_value_grid(
+            lambda value_index: LIB.fm_host_call_get_arg_value_at(
+                call,
+                _uint(arg_index, "arg_index", bits=64, role="position"),
+                _uint(value_index, "value_index", bits=64, role="position"),
+                value_ptr,
+            ),
+            rows,
+            columns,
+            value_ptr,
+        )
 
 
 def _callback_scalar_value(value: object, *, date1904: bool) -> Value:
@@ -891,7 +898,7 @@ class _HostRegistry:
         host_call = None
         try:
             with _ArgScope() as scope:
-                arg_count = _read_u32(LIB.fm_host_call_get_arg_count, call)
+                arg_count = _read_count(LIB.fm_host_call_get_arg_count, call)
                 value_ptr = scope.alloc(fm_value_t_size)
                 args = [_read_argument(call, index, value_ptr) for index in range(arg_count)]
             host_call = HostCall(caller=_read_caller(call))
