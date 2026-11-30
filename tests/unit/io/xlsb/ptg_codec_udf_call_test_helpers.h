@@ -118,11 +118,12 @@ inline Expected<XlsbWriteResult, Error> WriteWithoutFormulaDowngradeLog(const Wo
   return saved;
 }
 
-inline testing::AssertionResult CheckNoFormulaDowngrades(const Expected<XlsbWriteResult, Error>& saved, int line) {
+inline testing::AssertionResult CheckNoFormulaDowngrades(const Expected<XlsbWriteResult, Error>& saved, int line,
+                                                         const char* file = __builtin_FILE()) {
   if (!saved) {
     return testing::AssertionFailure() << saved.error().message;
   }
-  const testing::ScopedTrace trace(__FILE__, line, "XLSB write diagnostics");
+  const testing::ScopedTrace trace(file, line, "XLSB write diagnostics");
   EXPECT_EQ(saved.value().diagnostics.downgraded_formula_count, 0U);
   return testing::AssertionSuccess();
 }
@@ -172,8 +173,9 @@ inline std::optional<FormulaHeader> ReadFormulaHeader(ByteSpan& payload, std::ui
   return FormulaHeader{col.value(), flags.value(), cce.value()};
 }
 
-inline std::map<CellKey, FormulaWire> FormulaCells(const std::vector<std::uint8_t>& sheet_bin, int line) {
-  const testing::ScopedTrace trace(__FILE__, line, "formula cells");
+inline std::map<CellKey, FormulaWire> FormulaCells(const std::vector<std::uint8_t>& sheet_bin, int line,
+                                                   const char* file = __builtin_FILE()) {
+  const testing::ScopedTrace trace(file, line, "formula cells");
   std::map<CellKey, FormulaWire> out;
   std::uint32_t row = 0U;
   ByteSpan cursor{sheet_bin.data(), sheet_bin.size()};
@@ -221,8 +223,8 @@ inline std::map<CellKey, FormulaWire> FormulaCells(const std::vector<std::uint8_
 }
 
 inline std::optional<bool> XlsxFormulaHasFlag(const std::vector<std::uint8_t>& package, std::string_view cell_ref,
-                                              const char* flag, int line) {
-  const testing::ScopedTrace trace(__FILE__, line, cell_ref);
+                                              const char* flag, int line, const char* file = __builtin_FILE()) {
+  const testing::ScopedTrace trace(file, line, cell_ref);
   const std::vector<std::uint8_t> part = ReadPart(package, "xl/worksheets/sheet1.xml");
   if (part.empty()) {
     return std::nullopt;
@@ -250,8 +252,8 @@ inline std::optional<bool> XlsxFormulaHasFlag(const std::vector<std::uint8_t>& p
 }
 
 inline std::optional<bool> XlsxFormulaHasCa(const std::vector<std::uint8_t>& package, std::string_view cell_ref,
-                                            int line) {
-  return XlsxFormulaHasFlag(package, cell_ref, "ca", line);
+                                            int line, const char* file = __builtin_FILE()) {
+  return XlsxFormulaHasFlag(package, cell_ref, "ca", line, file);
 }
 
 // The tokens of the BrtArrFmla anchored at `anchor`; a dynamic-array cell's own record holds only PtgExp.
