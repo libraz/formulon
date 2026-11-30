@@ -14,12 +14,16 @@ constexpr std::int32_t kHostImportCall = 0;
 constexpr std::int32_t kHostImportRelease = 1;
 constexpr std::int32_t kHostImportCancel = 2;
 
+std::int32_t address_word(const void* pointer) noexcept {
+  return static_cast<std::int32_t>(reinterpret_cast<std::uintptr_t>(pointer));
+}
+
 std::int32_t host_record_id(void* user_data) noexcept {
-  return static_cast<std::int32_t>(reinterpret_cast<std::uintptr_t>(user_data));
+  return address_word(user_data);
 }
 
 std::int32_t host_call_address(fm_host_call_t* call) noexcept {
-  return static_cast<std::int32_t>(reinterpret_cast<std::uintptr_t>(call));
+  return address_word(call);
 }
 
 fm_status_t host_call_trampoline(fm_host_call_t* call, void* user_data) {

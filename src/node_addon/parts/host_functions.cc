@@ -4,6 +4,7 @@
 
 #include "eval/host_functions.h"
 
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -20,8 +21,8 @@ namespace {
 
 constexpr std::uint32_t kSheetRowCount = kWholeSheetRect.last_row + 1U;
 constexpr std::uint32_t kSheetColumnCount = kWholeSheetRect.last_col + 1U;
-// @limit: engine
-constexpr std::size_t kMaxHostResultElements = 1U << 24U;
+constexpr const char* kHostCallbackFailed = "host function callback failed";
+constexpr const char* kHostCallbackUnavailable = "host function callback is no longer available";
 
 /// C user data has a non-owning route to Workbook. Its address is its
 /// registration id in the wrapper's callback table.
@@ -39,8 +40,32 @@ std::string HostFunctionRecordKey(const HostFunctionRecord& record) {
   return std::to_string(record.id);
 }
 
+/// Reads the callback table stored under `key` on `wrapper`.
+bool ReadHostFunctionMap(const Napi::Object& wrapper, const Napi::Symbol& key, Napi::Env env, Napi::Object* out) {
+  const Napi::Value value = wrapper.Get(key);
+  if (env.IsExceptionPending()) {
+    return false;
+  }
+  if (!value.IsObject() || value.IsNull()) {
+    return false;
+  }
+  *out = value.As<Napi::Object>();
+  return true;
+}
+
+/// Reads the wrapper's own callback table; false when it does not exist.
+bool FindHostFunctionMap(Workbook* workbook, Napi::Env env, Napi::Object* out) {
+  const Napi::Object wrapper = workbook->Value();
+  const Napi::Symbol key = Workbook::HostFunctionsKey(env);
+  const bool has_map = wrapper.HasOwnProperty(key);
+  if (env.IsExceptionPending() || !has_map) {
+    return false;
+  }
+  return ReadHostFunctionMap(wrapper, key, env, out);
+}
+
 /// Reads or creates the wrapper's own callback table.
-bool GetHostFunctionMap(Workbook* workbook, Napi::Env env, bool create, Napi::Object* out) {
+bool EnsureHostFunctionMap(Workbook* workbook, Napi::Env env, Napi::Object* out) {
   const Napi::Object wrapper = workbook->Value();
   const Napi::Symbol key = Workbook::HostFunctionsKey(env);
   const bool has_map = wrapper.HasOwnProperty(key);
@@ -48,18 +73,7 @@ bool GetHostFunctionMap(Workbook* workbook, Napi::Env env, bool create, Napi::Ob
     return false;
   }
   if (has_map) {
-    const Napi::Value value = wrapper.Get(key);
-    if (env.IsExceptionPending()) {
-      return false;
-    }
-    if (!value.IsObject() || value.IsNull()) {
-      return false;
-    }
-    *out = value.As<Napi::Object>();
-    return true;
-  }
-  if (!create) {
-    return false;
+    return ReadHostFunctionMap(wrapper, key, env, out);
   }
   const Napi::Object map = Napi::Object::New(env);
   if (env.IsExceptionPending()) {
@@ -268,12 +282,11 @@ Napi::Object HostFunctionInfoToJs(Napi::Env env, const fm_host_function_info_t& 
 
 /// Records a failed bridge operation without leaving a JS exception for the
 /// evaluator to observe.
-fm_status_t FailHostCall(fm_host_call_t* call, const std::string& message,
-                         fm_status_t fallback = FM_STATUS_INVALID_ARGUMENT) {
-  const std::string diagnostic = message.empty() ? "host function callback failed" : message;
+fm_status_t FailHostCall(fm_host_call_t* call, const std::string& message, fm_status_t fallback) {
+  const std::string diagnostic = message.empty() ? kHostCallbackFailed : message;
   const fm_status_t diagnostic_status = fm_host_call_set_error_message(call, diagnostic.c_str());
   if (diagnostic_status != FM_STATUS_OK) {
-    (void)fm_host_call_set_error_message(call, "host function callback failed");
+    (void)fm_host_call_set_error_message(call, kHostCallbackFailed);
   }
   return fallback;
 }
@@ -324,12 +337,12 @@ class HostCleanupExceptionScope {
 
 std::string PendingExceptionMessage(Napi::Env env) {
   if (!env.IsExceptionPending()) {
-    return "host function callback failed";
+    return kHostCallbackFailed;
   }
   napi_value raw_exception = nullptr;
   if (napi_get_and_clear_last_exception(env, &raw_exception) != napi_ok || raw_exception == nullptr) {
     ClearPendingException(env);
-    return "host function callback failed";
+    return kHostCallbackFailed;
   }
   const Napi::Value exception(env, raw_exception);
   if (exception.IsString()) {
@@ -341,20 +354,20 @@ std::string PendingExceptionMessage(Napi::Env env) {
     if (env.IsExceptionPending()) {
       ClearPendingException(env);
     }
-    return "host function callback failed";
+    return kHostCallbackFailed;
   }
   if (!exception.IsObject() || exception.IsNull()) {
-    return "host function callback failed";
+    return kHostCallbackFailed;
   }
   const Napi::Value message_value = exception.As<Napi::Object>().Get("message");
   if (env.IsExceptionPending()) {
     // A user-defined diagnostic getter may fail too; clear it and use a
     // stable fallback diagnostic.
     ClearPendingException(env);
-    return "host function callback failed";
+    return kHostCallbackFailed;
   }
   if (!message_value.IsString()) {
-    return "host function callback failed";
+    return kHostCallbackFailed;
   }
   CheckedSpecReader reader(env);
   std::string message;
@@ -362,9 +375,18 @@ std::string PendingExceptionMessage(Napi::Env env) {
     if (env.IsExceptionPending()) {
       ClearPendingException(env);
     }
-    return "host function callback failed";
+    return kHostCallbackFailed;
   }
-  return message.empty() ? "host function callback failed" : message;
+  return message.empty() ? std::string(kHostCallbackFailed) : message;
+}
+
+/// Fails the call with the pending JS exception's message.
+fm_status_t FailPending(Napi::Env env, fm_host_call_t* call) {
+  return FailHostCall(call, PendingExceptionMessage(env), FM_STATUS_BINDING_CALLBACK_EXCEPTION);
+}
+
+fm_status_t CallbackUnavailable(fm_host_call_t* call) {
+  return FailHostCall(call, kHostCallbackUnavailable, FM_STATUS_BINDING_CALLBACK_EXCEPTION);
 }
 
 struct HostCallbackScope {
@@ -492,10 +514,6 @@ fm_status_t HostArgToJs(Napi::Env env, fm_host_call_t* call, std::size_t arg_ind
         if (rc != FM_STATUS_OK) {
           return rc;
         }
-        const std::uint64_t expected_count = static_cast<std::uint64_t>(area.rows) * area.columns;
-        if (expected_count != value_count) {
-          return FM_STATUS_INTERNAL_ERROR;
-        }
         Napi::Array values;
         rc = TaggedValuesToJs(env, area.rows, area.columns, value_count,
                               [call, arg_index, area_index](std::size_t index, fm_value_t* value) {
@@ -539,6 +557,8 @@ struct HostResultStorage {
   std::uint32_t columns = 0;
   std::vector<fm_value_t> values;
   std::deque<std::string> texts;
+
+  const fm_value_t* array_data() const { return values.empty() ? nullptr : values.data(); }
 };
 
 // Reads `result` in the order binding_message.h states for host results, checking the whole shape before
@@ -590,7 +610,7 @@ fm_status_t ReadHostResult(Napi::Env env, Napi::Value result, const std::string&
     return refuse(formulon::binding::kHostResultExceedsGrid, FM_STATUS_INVALID_ARGUMENT);
   }
   const std::uint64_t count = static_cast<std::uint64_t>(storage->rows) * storage->columns;
-  if (count > kMaxHostResultElements) {
+  if (count > formulon::eval::kMaxHostResultElements) {
     return refuse(formulon::binding::kHostResultExceedsLimit, FM_STATUS_SECURITY_RESOURCE_LIMIT);
   }
 
@@ -631,12 +651,10 @@ fm_status_t SetHostCallbackResult(Napi::Env env, fm_host_call_t* call, Napi::Val
     }
     return FailHostCall(call, diagnostic, rc);
   }
+  *setter_attempted = true;
   if (storage.is_array) {
-    *setter_attempted = true;
-    rc = fm_host_call_set_result_array(call, storage.rows, storage.columns,
-                                       storage.values.empty() ? nullptr : storage.values.data());
+    rc = fm_host_call_set_result_array(call, storage.rows, storage.columns, storage.array_data());
   } else {
-    *setter_attempted = true;
     rc = fm_host_call_set_result_value(call, &storage.value);
   }
   return SetResultStatus(call, rc, setter_diagnostic, setter_context);
@@ -692,7 +710,7 @@ Napi::Value Workbook::AddHostFunction(const Napi::CallbackInfo& info) {
   }
   record->id = reinterpret_cast<std::uintptr_t>(record.get());
   Napi::Object callback_map;
-  if (!GetHostFunctionMap(this, env, true, &callback_map)) {
+  if (!EnsureHostFunctionMap(this, env, &callback_map)) {
     return env.Undefined();
   }
   const std::string record_key = HostFunctionRecordKey(*record);
@@ -827,8 +845,7 @@ Napi::Value Workbook::PostHostResult(const Napi::CallbackInfo& info) {
     }
     if (storage.is_array) {
       rc = fm_workbook_post_host_result_array(handle_, token, storage.rows, storage.columns,
-                                              storage.values.empty() ? nullptr : storage.values.data(),
-                                              is_final ? 1 : 0);
+                                              storage.array_data(), is_final ? 1 : 0);
     } else {
       rc = fm_workbook_post_host_result_value(handle_, token, &storage.value, is_final ? 1 : 0);
     }
@@ -892,9 +909,7 @@ Napi::Value Workbook::ThrowDeferredHostCallbackStatus(Napi::Env env, const Defer
 
 fm_status_t Workbook::HostFunctionTrampoline(fm_host_call_t* call, void* user_data) {
   auto* record = static_cast<HostFunctionRecord*>(user_data);
-  if (record == nullptr || record->workbook == nullptr) {
-    return FM_STATUS_BINDING_INVALID_HANDLE;
-  }
+  assert(record != nullptr && record->workbook != nullptr);
   Workbook* workbook = record->workbook;
   Napi::Env env = workbook->Env();
   if (env.IsExceptionPending()) {
@@ -904,33 +919,33 @@ fm_status_t Workbook::HostFunctionTrampoline(fm_host_call_t* call, void* user_da
   HostCallbackScope callback_scope(in_host_function_callback_);
 
   Napi::Object callback_map;
-  if (!GetHostFunctionMap(workbook, env, false, &callback_map)) {
+  if (!FindHostFunctionMap(workbook, env, &callback_map)) {
     if (env.IsExceptionPending()) {
-      return FailHostCall(call, PendingExceptionMessage(env), FM_STATUS_BINDING_CALLBACK_EXCEPTION);
+      return FailPending(env, call);
     }
-    return FailHostCall(call, "host function callback is no longer available", FM_STATUS_BINDING_CALLBACK_EXCEPTION);
+    return CallbackUnavailable(call);
   }
   const std::string record_key = HostFunctionRecordKey(*record);
   const bool has_callback = callback_map.HasOwnProperty(record_key);
   if (env.IsExceptionPending()) {
-    return FailHostCall(call, PendingExceptionMessage(env), FM_STATUS_BINDING_CALLBACK_EXCEPTION);
+    return FailPending(env, call);
   }
   if (!has_callback) {
-    return FailHostCall(call, "host function callback is no longer available", FM_STATUS_BINDING_CALLBACK_EXCEPTION);
+    return CallbackUnavailable(call);
   }
   const Napi::Value callback_value = callback_map.Get(record_key);
   if (env.IsExceptionPending()) {
-    return FailHostCall(call, PendingExceptionMessage(env), FM_STATUS_BINDING_CALLBACK_EXCEPTION);
+    return FailPending(env, call);
   }
   if (!callback_value.IsObject() || callback_value.IsNull()) {
-    return FailHostCall(call, "host function callback is no longer available", FM_STATUS_BINDING_CALLBACK_EXCEPTION);
+    return CallbackUnavailable(call);
   }
   const Napi::Value invoke_value = callback_value.As<Napi::Object>().Get("invoke");
   if (env.IsExceptionPending()) {
-    return FailHostCall(call, PendingExceptionMessage(env), FM_STATUS_BINDING_CALLBACK_EXCEPTION);
+    return FailPending(env, call);
   }
   if (!invoke_value.IsFunction()) {
-    return FailHostCall(call, "host function callback is no longer available", FM_STATUS_BINDING_CALLBACK_EXCEPTION);
+    return CallbackUnavailable(call);
   }
 
   std::int32_t caller_present = 0;
@@ -962,11 +977,11 @@ fm_status_t Workbook::HostFunctionTrampoline(fm_host_call_t* call, void* user_da
       env, [token_state](const Napi::CallbackInfo& info) { return CreateHostCallToken(info.Env(), *token_state); },
       "createToken");
   if (env.IsExceptionPending()) {
-    return FailHostCall(call, PendingExceptionMessage(env), FM_STATUS_BINDING_CALLBACK_EXCEPTION);
+    return FailPending(env, call);
   }
   call_object.Set("createToken", create_token);
   if (env.IsExceptionPending()) {
-    return FailHostCall(call, PendingExceptionMessage(env), FM_STATUS_BINDING_CALLBACK_EXCEPTION);
+    return FailPending(env, call);
   }
 
   std::size_t arg_count = 0;
@@ -985,7 +1000,7 @@ fm_status_t Workbook::HostFunctionTrampoline(fm_host_call_t* call, void* user_da
     rc = HostArgToJs(env, call, index, &value);
     if (rc != FM_STATUS_OK) {
       if (env.IsExceptionPending()) {
-        return FailHostCall(call, PendingExceptionMessage(env), FM_STATUS_BINDING_CALLBACK_EXCEPTION);
+        return FailPending(env, call);
       }
       return rc;
     }
@@ -996,7 +1011,7 @@ fm_status_t Workbook::HostFunctionTrampoline(fm_host_call_t* call, void* user_da
   const Napi::Value result = invoke_value.As<Napi::Function>().Call(env.Undefined(), argv);
   token_state->call = nullptr;
   if (env.IsExceptionPending()) {
-    return FailHostCall(call, PendingExceptionMessage(env), FM_STATUS_BINDING_CALLBACK_EXCEPTION);
+    return FailPending(env, call);
   }
   if (token_state->created && result.IsUndefined()) {
     return FM_STATUS_OK;
@@ -1012,14 +1027,15 @@ fm_status_t Workbook::HostFunctionTrampoline(fm_host_call_t* call, void* user_da
     active_host_callback_status_->context = std::move(setter_context);
   }
   if (env.IsExceptionPending()) {
-    return FailHostCall(call, PendingExceptionMessage(env), FM_STATUS_BINDING_CALLBACK_EXCEPTION);
+    return FailPending(env, call);
   }
   return rc;
 }
 
 void Workbook::HostFunctionCancelTrampoline(std::uint64_t token, void* user_data) {
   auto* const record = static_cast<HostFunctionRecord*>(user_data);
-  if (record == nullptr || record->workbook == nullptr || record->workbook->finalizing_host_callbacks_) {
+  assert(record != nullptr && record->workbook != nullptr);
+  if (record->workbook->finalizing_host_callbacks_) {
     return;
   }
   Workbook* const workbook = record->workbook;
@@ -1029,7 +1045,7 @@ void Workbook::HostFunctionCancelTrampoline(std::uint64_t token, void* user_data
   HostCallbackScope callback_scope(in_host_function_callback_);
 
   Napi::Object callback_map;
-  if (!GetHostFunctionMap(workbook, env, false, &callback_map)) {
+  if (!FindHostFunctionMap(workbook, env, &callback_map)) {
     return;
   }
   const std::string record_key = HostFunctionRecordKey(*record);
@@ -1048,7 +1064,8 @@ void Workbook::HostFunctionCancelTrampoline(std::uint64_t token, void* user_data
 
 void Workbook::FreeHostFunction(void* user_data) {
   std::unique_ptr<HostFunctionRecord> record(static_cast<HostFunctionRecord*>(user_data));
-  if (!record || record->workbook == nullptr || record->workbook->finalizing_host_callbacks_) {
+  assert(record != nullptr && record->workbook != nullptr);
+  if (record->workbook->finalizing_host_callbacks_) {
     return;
   }
   Workbook* workbook = record->workbook;
@@ -1056,7 +1073,7 @@ void Workbook::FreeHostFunction(void* user_data) {
   const HostCleanupExceptionScope exception_scope(env);
   Napi::HandleScope handle_scope(env);
   Napi::Object callback_map;
-  if (GetHostFunctionMap(workbook, env, false, &callback_map)) {
+  if (FindHostFunctionMap(workbook, env, &callback_map)) {
     callback_map.Delete(HostFunctionRecordKey(*record));
   }
 }

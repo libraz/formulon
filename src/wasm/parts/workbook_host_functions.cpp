@@ -387,9 +387,6 @@ fm_status_t read_call(fm_host_call_t* call, const HostRegistration& registration
   return FM_STATUS_OK;
 }
 
-// @limit: engine
-constexpr std::uint64_t kMaxHostResultElements = 1ULL << 24U;
-
 struct HostResultStorage {
   bool is_array = false;
   fm_value_t scalar{};
@@ -455,7 +452,7 @@ fm_status_t read_host_result(const val& result, JsNarrowNumericReader& reader, c
     return refuse(binding::kHostResultExceedsGrid, FM_STATUS_INVALID_ARGUMENT);
   }
   const std::uint64_t count = static_cast<std::uint64_t>(storage.rows) * storage.columns;
-  if (count > kMaxHostResultElements) {
+  if (count > formulon::eval::kMaxHostResultElements) {
     return refuse(binding::kHostResultExceedsLimit, FM_STATUS_SECURITY_RESOURCE_LIMIT);
   }
 

@@ -126,6 +126,24 @@ fm_status_t arg_of_kind(const formulon::eval::HostCall& call, std::size_t arg_in
   return 0;
 }
 
+// Area `area_index` of reference argument `arg_index` of `call`.
+fm_status_t area_of(const formulon::eval::HostCall& call, std::size_t arg_index, std::size_t area_index,
+                    const formulon::eval::HostArea** out) {
+  const formulon::eval::HostArg* arg = nullptr;
+  if (auto rc = arg_of_kind(call, arg_index, true, &arg); rc != 0) {
+    return rc;
+  }
+  if (auto rc = check_index(area_index, arg->area_count, "area_index"); rc != 0) {
+    return rc;
+  }
+  *out = &arg->areas[area_index];
+  return 0;
+}
+
+std::size_t value_count(std::uint32_t rows, std::uint32_t cols) {
+  return static_cast<std::size_t>(rows) * cols;
+}
+
 fm_status_t active_call_mutable(fm_host_call_t* handle, formulon::eval::HostCall** out) {
   const formulon::eval::HostCall* call = nullptr;
   if (auto rc = active_call(handle, &call); rc != 0) {
@@ -160,9 +178,9 @@ void invoke_cancel_callback(std::uint64_t token, void* opaque) {
   clear_last_error();
 }
 
-void fill_function_info(const formulon::eval::HostFunctionEntry& entry, const Registration& registration,
-                        fm_host_function_info_t* out) {
+void fill_function_info(const formulon::eval::HostFunctionEntry& entry, fm_host_function_info_t* out) {
   const formulon::eval::HostFunctionSpec& spec = entry.spec;
+  const auto& registration = *static_cast<const Registration*>(spec.user_data);
   out->name = spec.name.c_str();
   out->description = spec.description.has_value() ? spec.description->c_str() : nullptr;
   out->params = registration.params.empty() ? nullptr : registration.params.data();
@@ -173,6 +191,17 @@ void fill_function_info(const formulon::eval::HostFunctionEntry& entry, const Re
   out->recalc_always = spec.recalc_always ? 1 : 0;
   out->thread_safe = spec.thread_safe ? 1 : 0;
   out->mode = static_cast<std::int32_t>(spec.mode);
+}
+
+// `text` as a non-empty UTF-8 string named `field`.
+fm_status_t check_nonempty_text(const char* text, const char* field) {
+  if (auto rc = check_utf8({text}); rc != 0) {
+    return rc;
+  }
+  if (text[0] == '\0') {
+    return invalid_argument((std::string(field) + " must not be empty").c_str(), std::string("field=") + field);
+  }
+  return 0;
 }
 
 fm_status_t convert_value(const fm_value_t& in, formulon::Value* out) {
@@ -341,11 +370,8 @@ extern "C" fm_status_t fm_workbook_remove_host_function(fm_workbook_t* wb, const
   if (name == nullptr) {
     return null_argument("name");
   }
-  if (auto rc = check_utf8({name}); rc != 0) {
+  if (auto rc = check_nonempty_text(name, "name"); rc != 0) {
     return rc;
-  }
-  if (name[0] == '\0') {
-    return invalid_argument("name must not be empty", "field=name");
   }
   return finish_status(wb->workbook().remove_host_function(name));
 }
@@ -388,8 +414,7 @@ extern "C" fm_status_t fm_workbook_get_host_function_at(const fm_workbook_t* wb,
     return check_index(index, book.host_function_count(), "index");
   }
   reset_record(out);
-  auto* registration = static_cast<Registration*>(entry->spec.user_data);
-  fill_function_info(*entry, *registration, out);
+  fill_function_info(*entry, out);
   return 0;
 }
 
@@ -405,11 +430,8 @@ extern "C" fm_status_t fm_workbook_get_host_function(const fm_workbook_t* wb, co
   if (auto rc = check_record_size(*out); rc != 0) {
     return rc;
   }
-  if (auto rc = check_utf8({name}); rc != 0) {
+  if (auto rc = check_nonempty_text(name, "name"); rc != 0) {
     return rc;
-  }
-  if (name[0] == '\0') {
-    return invalid_argument("name must not be empty", "field=name");
   }
   *out_present = 0;
   reset_record(out);
@@ -418,8 +440,7 @@ extern "C" fm_status_t fm_workbook_get_host_function(const fm_workbook_t* wb, co
     return 0;
   }
   *out_present = 1;
-  auto* registration = static_cast<Registration*>(entry->spec.user_data);
-  fill_function_info(*entry, *registration, out);
+  fill_function_info(*entry, out);
   return 0;
 }
 
@@ -485,7 +506,7 @@ extern "C" fm_status_t fm_host_call_get_arg_value_count(const fm_host_call_t* ca
   if (auto rc = arg_of_kind(*active, arg_index, false, &arg); rc != 0) {
     return rc;
   }
-  *out_count = static_cast<std::size_t>(arg->rows) * arg->cols;
+  *out_count = value_count(arg->rows, arg->cols);
   return 0;
 }
 
@@ -503,7 +524,7 @@ extern "C" fm_status_t fm_host_call_get_arg_value_at(const fm_host_call_t* call,
   if (auto rc = arg_of_kind(*active, arg_index, false, &arg); rc != 0) {
     return rc;
   }
-  const std::size_t count = static_cast<std::size_t>(arg->rows) * arg->cols;
+  const std::size_t count = value_count(arg->rows, arg->cols);
   if (auto rc = check_index(value_index, count, "value_index"); rc != 0) {
     return rc;
   }
@@ -542,14 +563,11 @@ extern "C" fm_status_t fm_host_call_get_arg_area_at(const fm_host_call_t* call, 
   if (auto rc = check_record_size(*out); rc != 0) {
     return rc;
   }
-  const formulon::eval::HostArg* arg = nullptr;
-  if (auto rc = arg_of_kind(*active, arg_index, true, &arg); rc != 0) {
+  const formulon::eval::HostArea* area_ptr = nullptr;
+  if (auto rc = area_of(*active, arg_index, area_index, &area_ptr); rc != 0) {
     return rc;
   }
-  if (auto rc = check_index(area_index, arg->area_count, "area_index"); rc != 0) {
-    return rc;
-  }
-  const formulon::eval::HostArea& area = arg->areas[area_index];
+  const formulon::eval::HostArea& area = *area_ptr;
   reset_record(out);
   out->range =
       fm_sheet_rect_t{area.sheet_index, fm_cell_rect_t{area.row_first, area.col_first, area.row_last, area.col_last}};
@@ -569,15 +587,12 @@ extern "C" fm_status_t fm_host_call_get_arg_area_value_count(const fm_host_call_
   if (out_count == nullptr) {
     return null_argument("out_count");
   }
-  const formulon::eval::HostArg* arg = nullptr;
-  if (auto rc = arg_of_kind(*active, arg_index, true, &arg); rc != 0) {
+  const formulon::eval::HostArea* area_ptr = nullptr;
+  if (auto rc = area_of(*active, arg_index, area_index, &area_ptr); rc != 0) {
     return rc;
   }
-  if (auto rc = check_index(area_index, arg->area_count, "area_index"); rc != 0) {
-    return rc;
-  }
-  const formulon::eval::HostArea& area = arg->areas[area_index];
-  *out_count = static_cast<std::size_t>(area.value_rows) * area.value_cols;
+  const formulon::eval::HostArea& area = *area_ptr;
+  *out_count = value_count(area.value_rows, area.value_cols);
   return 0;
 }
 
@@ -591,15 +606,12 @@ extern "C" fm_status_t fm_host_call_get_arg_area_value_at(const fm_host_call_t* 
   if (out == nullptr) {
     return null_argument("out");
   }
-  const formulon::eval::HostArg* arg = nullptr;
-  if (auto rc = arg_of_kind(*active, arg_index, true, &arg); rc != 0) {
+  const formulon::eval::HostArea* area_ptr = nullptr;
+  if (auto rc = area_of(*active, arg_index, area_index, &area_ptr); rc != 0) {
     return rc;
   }
-  if (auto rc = check_index(area_index, arg->area_count, "area_index"); rc != 0) {
-    return rc;
-  }
-  const formulon::eval::HostArea& area = arg->areas[area_index];
-  const std::size_t count = static_cast<std::size_t>(area.value_rows) * area.value_cols;
+  const formulon::eval::HostArea& area = *area_ptr;
+  const std::size_t count = value_count(area.value_rows, area.value_cols);
   if (auto rc = check_index(value_index, count, "value_index"); rc != 0) {
     return rc;
   }
@@ -682,11 +694,8 @@ extern "C" fm_status_t fm_host_call_set_error_message(fm_host_call_t* call, cons
   if (message == nullptr) {
     return null_argument("message");
   }
-  if (auto rc = check_utf8({message}); rc != 0) {
+  if (auto rc = check_nonempty_text(message, "message"); rc != 0) {
     return rc;
-  }
-  if (message[0] == '\0') {
-    return invalid_argument("message must not be empty", "field=message");
   }
   active->set_error_message(message);
   return 0;
