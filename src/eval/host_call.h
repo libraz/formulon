@@ -31,7 +31,6 @@ class Sheet;
 
 namespace eval {
 
-struct HostFunctionSpec;
 struct HostFunctionEntry;
 class HostTokenStore;
 class HostCall;
@@ -255,9 +254,9 @@ struct HostCallResult {
 /// A scalar's view points at `shaped.value`.
 ArrayView shaped_view(const Shaped& shaped);
 
-/// Calls `spec`'s callback over `inputs` (`input_count` arguments, which
-/// `spec.accepts_arg_count` admits) and returns the cell value, its text and
-/// arrays in `arena`.
+/// Calls the registered entry's callback over `inputs` (`input_count`
+/// arguments, which `entry.spec.accepts_arg_count` admits) and returns the
+/// cell value, its text and arrays in `arena`.
 ///
 /// Parameters past `input_count` are passed as omitted. A VALUE parameter
 /// given an array, or the populated head of a whole column / row, is called
@@ -274,10 +273,8 @@ ArrayView shaped_view(const Shaped& shaped);
 /// error values are passed to the callback as they are. A failed call, or one
 /// that sets no result, is `#VALUE!`; an empty array result is `#CALC!`, as is
 /// a call whose every lifted VALUE argument has an empty populated head.
-HostCallResult call_host_function(const HostFunctionSpec& spec, const HostInput* inputs, std::uint32_t input_count,
-                                  const std::optional<HostCaller>& caller, const PictureTable* pictures, Arena& arena);
-
-/// Calls a registered entry, using the token store for ASYNC and STREAM modes.
+///
+/// Uses the token store for ASYNC and STREAM modes.
 /// Only a stored formula cell scope may claim a new key; other contexts only
 /// look up an existing key and otherwise return `#BUSY!`.
 HostCallResult call_host_function(const HostFunctionEntry& entry, bool date1904, const HostInput* inputs,

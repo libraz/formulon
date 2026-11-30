@@ -21,6 +21,7 @@
 #include "eval/array_alloc.h"
 #include "eval/function_registry.h"
 #include "eval/host_call.h"
+#include "eval/host_tokens.h"
 #include "eval/recalc_engine.h"
 #include "eval/recalc_reentry.h"
 #include "eval/scheduler.h"
@@ -663,13 +664,31 @@ HostCallOutcome ArrayFromFirst(HostCall& call, void*) {
 
 HostFunctionSpec CallSpec(HostFunctionCallback callback, void* data, std::vector<HostParamKind> kinds) {
   HostFunctionSpec spec;
-  spec.name = "F";
+  spec.name = "HOSTFN";
   spec.callback = callback;
   spec.user_data = data;
   for (HostParamKind kind : kinds) {
     spec.params.push_back(HostParamSpec{"p", std::nullopt, kind, false});
   }
   return spec;
+}
+
+testing::AssertionResult CallRegisteredHostFunction(const HostFunctionSpec& spec, const HostInput* inputs,
+                                                    std::uint32_t input_count, const std::optional<HostCaller>& caller,
+                                                    const PictureTable* pictures, Arena& arena,
+                                                    HostCallResult& result) {
+  OwnedHostFunctionTable table;
+  const auto added = table.add(spec, default_registry());
+  if (!added) {
+    return testing::AssertionFailure() << added.error().message;
+  }
+  const HostFunctionEntry* entry = table.find(spec.name);
+  if (entry == nullptr) {
+    return testing::AssertionFailure() << "registered host function not found: " << spec.name;
+  }
+  HostTokenStore tokens;
+  result = call_host_function(*entry, false, inputs, input_count, caller, pictures, tokens, false, arena);
+  return testing::AssertionSuccess();
 }
 
 HostInput Scalar(Value v) {
@@ -712,7 +731,8 @@ TEST(HostCall, ScalarArgumentsCallOnce) {
   const HostFunctionSpec spec = CallSpec(&SumAndRecord, &seen, {HostParamKind::kValue, HostParamKind::kValue});
   const HostInput inputs[] = {Scalar(Value::number(2.0)), Scalar(Value::number(3.0))};
   const HostCaller caller{1U, 4U, 7U};
-  const HostCallResult result = call_host_function(spec, inputs, 2U, caller, nullptr, arena);
+  HostCallResult result;
+  ASSERT_TRUE(CallRegisteredHostFunction(spec, inputs, 2U, caller, nullptr, arena, result));
   ASSERT_TRUE(result.value.is_number());
   EXPECT_EQ(result.value.as_number(), 5.0);
   EXPECT_EQ(result.calls, 1U);
@@ -732,7 +752,8 @@ TEST(HostCall, MissingParametersArePassedAsOmitted) {
   spec.params[1].optional = true;
   spec.params[2].optional = true;
   HostInput inputs[] = {Scalar(Value::number(1.0)), HostInput{}};
-  const HostCallResult result = call_host_function(spec, inputs, 2U, std::nullopt, nullptr, arena);
+  HostCallResult result;
+  ASSERT_TRUE(CallRegisteredHostFunction(spec, inputs, 2U, std::nullopt, nullptr, arena, result));
   EXPECT_EQ(result.calls, 1U);
   ASSERT_EQ(seen.args[0].size(), 3U);
   EXPECT_EQ(seen.args[0][1].kind, HostArgKind::kOmitted);
@@ -759,7 +780,8 @@ TEST(HostCall, ValueParameterBroadcasts) {
     Seen seen;
     const HostFunctionSpec spec = CallSpec(&SumAndRecord, &seen, {HostParamKind::kValue, HostParamKind::kValue});
     const HostInput inputs[] = {Dense(arena, c.a_rows, c.a_cols, 1.0), Dense(arena, c.b_rows, c.b_cols, 100.0)};
-    const HostCallResult result = call_host_function(spec, inputs, 2U, std::nullopt, nullptr, arena);
+    HostCallResult result;
+    ASSERT_TRUE(CallRegisteredHostFunction(spec, inputs, 2U, std::nullopt, nullptr, arena, result));
     ASSERT_TRUE(result.value.is_array()) << c.label;
     EXPECT_EQ(result.value.as_array_rows(), c.out_rows) << c.label;
     EXPECT_EQ(result.value.as_array_cols(), c.out_cols) << c.label;
@@ -779,7 +801,8 @@ TEST(HostCall, ValueParameterBroadcasts) {
   Seen seen;
   const HostFunctionSpec spec = CallSpec(&SumAndRecord, &seen, {HostParamKind::kValue, HostParamKind::kValue});
   const HostInput inputs[] = {Dense(arena, 3U, 1U, 1.0), Dense(arena, 1U, 2U, 10.0)};
-  const HostCallResult result = call_host_function(spec, inputs, 2U, std::nullopt, nullptr, arena);
+  HostCallResult result;
+  ASSERT_TRUE(CallRegisteredHostFunction(spec, inputs, 2U, std::nullopt, nullptr, arena, result));
   EXPECT_EQ(At(result.value, 0U, 0U), 11.0);
   EXPECT_EQ(At(result.value, 2U, 1U), 14.0);
 }
@@ -789,7 +812,8 @@ TEST(HostCall, OneByOneArrayStillLifts) {
   Seen seen;
   const HostFunctionSpec spec = CallSpec(&SumAndRecord, &seen, {HostParamKind::kValue});
   const HostInput inputs[] = {Dense(arena, 1U, 1U, 4.0)};
-  const HostCallResult result = call_host_function(spec, inputs, 1U, std::nullopt, nullptr, arena);
+  HostCallResult result;
+  ASSERT_TRUE(CallRegisteredHostFunction(spec, inputs, 1U, std::nullopt, nullptr, arena, result));
   ASSERT_TRUE(result.value.is_array());
   EXPECT_EQ(result.value.as_array_rows(), 1U);
   EXPECT_EQ(At(result.value, 0U, 0U), 4.0);
@@ -800,7 +824,8 @@ TEST(HostCall, WholeColumnLiftsOverItsPopulatedHead) {
   Seen seen;
   const HostFunctionSpec spec = CallSpec(&SumAndRecord, &seen, {HostParamKind::kValue});
   const HostInput inputs[] = {WholeColumn(arena, 3U, 1.0)};
-  const HostCallResult result = call_host_function(spec, inputs, 1U, std::nullopt, nullptr, arena);
+  HostCallResult result;
+  ASSERT_TRUE(CallRegisteredHostFunction(spec, inputs, 1U, std::nullopt, nullptr, arena, result));
   ASSERT_TRUE(result.value.is_array());
   EXPECT_EQ(result.value.as_array_rows(), 3U);
   EXPECT_EQ(result.value.as_array_cols(), 1U);
@@ -810,7 +835,8 @@ TEST(HostCall, WholeColumnLiftsOverItsPopulatedHead) {
   Seen empty_seen;
   const HostFunctionSpec empty_spec = CallSpec(&SumAndRecord, &empty_seen, {HostParamKind::kValue});
   const HostInput empty[] = {WholeColumn(arena, 0U, 0.0)};
-  const HostCallResult none = call_host_function(empty_spec, empty, 1U, std::nullopt, nullptr, arena);
+  HostCallResult none;
+  ASSERT_TRUE(CallRegisteredHostFunction(empty_spec, empty, 1U, std::nullopt, nullptr, arena, none));
   ASSERT_TRUE(none.value.is_error());
   EXPECT_EQ(none.value.as_error(), ErrorCode::Calc);
   EXPECT_EQ(none.calls, 0U);
@@ -821,7 +847,8 @@ TEST(HostCall, ArrayParameterIsPassedWhole) {
   Seen seen;
   const HostFunctionSpec spec = CallSpec(&SumAndRecord, &seen, {HostParamKind::kArray, HostParamKind::kArray});
   const HostInput inputs[] = {Dense(arena, 2U, 3U, 1.0), WholeColumn(arena, 2U, 10.0)};
-  const HostCallResult result = call_host_function(spec, inputs, 2U, std::nullopt, nullptr, arena);
+  HostCallResult result;
+  ASSERT_TRUE(CallRegisteredHostFunction(spec, inputs, 2U, std::nullopt, nullptr, arena, result));
   ASSERT_TRUE(result.value.is_number());
   EXPECT_EQ(result.value.as_number(), 21.0 + 21.0);
   EXPECT_EQ(result.calls, 1U);
@@ -841,20 +868,23 @@ TEST(HostCall, ReferenceArguments) {
   ref.kind = HostInputKind::kReference;
   ref.areas = areas;
   ref.area_count = 2U;
-  const HostCallResult passed = call_host_function(spec, &ref, 1U, std::nullopt, nullptr, arena);
+  HostCallResult passed;
+  ASSERT_TRUE(CallRegisteredHostFunction(spec, &ref, 1U, std::nullopt, nullptr, arena, passed));
   EXPECT_EQ(passed.calls, 1U);
   EXPECT_EQ(seen.args[0][0].kind, HostArgKind::kReference);
   EXPECT_EQ(seen.args[0][0].areas, areas);
   EXPECT_EQ(seen.args[0][0].area_count, 2U);
 
   const HostInput error = Scalar(Value::error(ErrorCode::Div0));
-  const HostCallResult propagated = call_host_function(spec, &error, 1U, std::nullopt, nullptr, arena);
+  HostCallResult propagated;
+  ASSERT_TRUE(CallRegisteredHostFunction(spec, &error, 1U, std::nullopt, nullptr, arena, propagated));
   ASSERT_TRUE(propagated.value.is_error());
   EXPECT_EQ(propagated.value.as_error(), ErrorCode::Div0);
   EXPECT_EQ(propagated.calls, 0U);
 
   const HostInput number = Scalar(Value::number(1.0));
-  const HostCallResult refused = call_host_function(spec, &number, 1U, std::nullopt, nullptr, arena);
+  HostCallResult refused;
+  ASSERT_TRUE(CallRegisteredHostFunction(spec, &number, 1U, std::nullopt, nullptr, arena, refused));
   ASSERT_TRUE(refused.value.is_error());
   EXPECT_EQ(refused.value.as_error(), ErrorCode::Value);
   EXPECT_EQ(refused.calls, 0U);
@@ -867,7 +897,8 @@ TEST(HostCall, MultiAreaValueIsValueError) {
   HostInput multi;
   multi.kind = HostInputKind::kMultiArea;
   const HostInput inputs[] = {Scalar(Value::number(1.0)), multi};
-  const HostCallResult result = call_host_function(spec, inputs, 2U, std::nullopt, nullptr, arena);
+  HostCallResult result;
+  ASSERT_TRUE(CallRegisteredHostFunction(spec, inputs, 2U, std::nullopt, nullptr, arena, result));
   ASSERT_TRUE(result.value.is_error());
   EXPECT_EQ(result.value.as_error(), ErrorCode::Value);
   EXPECT_EQ(result.calls, 0U);
@@ -877,7 +908,8 @@ TEST(HostCall, ErrorValuesReachTheCallback) {
   Arena arena;
   const HostFunctionSpec spec = CallSpec(&Echo, nullptr, {HostParamKind::kValue});
   const HostInput input = Scalar(Value::error(ErrorCode::Div0));
-  const HostCallResult result = call_host_function(spec, &input, 1U, std::nullopt, nullptr, arena);
+  HostCallResult result;
+  ASSERT_TRUE(CallRegisteredHostFunction(spec, &input, 1U, std::nullopt, nullptr, arena, result));
   EXPECT_EQ(result.calls, 1U);
   ASSERT_TRUE(result.value.is_error());
   EXPECT_EQ(result.value.as_error(), ErrorCode::Div0);
@@ -888,7 +920,8 @@ TEST(HostCall, FailedCallsAreValueErrors) {
   int failures = 0;
   const HostFunctionSpec spec = CallSpec(&FailWithMessage, &failures, {HostParamKind::kValue});
   const HostInput lifted = Dense(arena, 1U, 3U, 1.0);
-  const HostCallResult result = call_host_function(spec, &lifted, 1U, std::nullopt, nullptr, arena);
+  HostCallResult result;
+  ASSERT_TRUE(CallRegisteredHostFunction(spec, &lifted, 1U, std::nullopt, nullptr, arena, result));
   EXPECT_EQ(failures, 3);
   EXPECT_EQ(result.calls, 3U);
   EXPECT_EQ(result.failures, 3U);
@@ -898,7 +931,8 @@ TEST(HostCall, FailedCallsAreValueErrors) {
     EXPECT_EQ(result.value.as_array_cells()[i].as_error(), ErrorCode::Value);
   }
   const HostFunctionSpec silent = CallSpec(&OkWithoutResult, nullptr, {});
-  const HostCallResult no_result = call_host_function(silent, nullptr, 0U, std::nullopt, nullptr, arena);
+  HostCallResult no_result;
+  ASSERT_TRUE(CallRegisteredHostFunction(silent, nullptr, 0U, std::nullopt, nullptr, arena, no_result));
   ASSERT_TRUE(no_result.value.is_error());
   EXPECT_EQ(no_result.value.as_error(), ErrorCode::Value);
   EXPECT_EQ(no_result.failures, 1U);
@@ -916,7 +950,8 @@ TEST(HostCall, RefusedResultIsValueError) {
   int report_ok = 1;
   for (void* data : {static_cast<void*>(nullptr), static_cast<void*>(&report_ok)}) {
     const HostFunctionSpec spec = CallSpec(&OverCap, data, {});
-    const HostCallResult result = call_host_function(spec, nullptr, 0U, std::nullopt, nullptr, arena);
+    HostCallResult result;
+    ASSERT_TRUE(CallRegisteredHostFunction(spec, nullptr, 0U, std::nullopt, nullptr, arena, result));
     ASSERT_TRUE(result.value.is_error());
     EXPECT_EQ(result.value.as_error(), ErrorCode::Value);
     EXPECT_EQ(result.failures, 1U);
@@ -926,20 +961,23 @@ TEST(HostCall, RefusedResultIsValueError) {
 TEST(HostCall, ArrayResults) {
   Arena arena;
   const HostFunctionSpec empty_spec = CallSpec(&EmptyArray, nullptr, {});
-  const HostCallResult empty = call_host_function(empty_spec, nullptr, 0U, std::nullopt, nullptr, arena);
+  HostCallResult empty;
+  ASSERT_TRUE(CallRegisteredHostFunction(empty_spec, nullptr, 0U, std::nullopt, nullptr, arena, empty));
   ASSERT_TRUE(empty.value.is_error());
   EXPECT_EQ(empty.value.as_error(), ErrorCode::Calc);
 
   const HostFunctionSpec spec = CallSpec(&ArrayFromFirst, nullptr, {HostParamKind::kValue});
   const HostInput scalar = Scalar(Value::number(7.0));
-  const HostCallResult whole = call_host_function(spec, &scalar, 1U, std::nullopt, nullptr, arena);
+  HostCallResult whole;
+  ASSERT_TRUE(CallRegisteredHostFunction(spec, &scalar, 1U, std::nullopt, nullptr, arena, whole));
   ASSERT_TRUE(whole.value.is_array());
   EXPECT_EQ(whole.value.as_array_rows(), 2U);
   EXPECT_EQ(At(whole.value, 0U, 0U), 7.0);
   EXPECT_EQ(whole.value.as_array_cells()[2].as_text(), "label");
 
   const HostInput lifted = Dense(arena, 1U, 3U, 1.0);
-  const HostCallResult top_left = call_host_function(spec, &lifted, 1U, std::nullopt, nullptr, arena);
+  HostCallResult top_left;
+  ASSERT_TRUE(CallRegisteredHostFunction(spec, &lifted, 1U, std::nullopt, nullptr, arena, top_left));
   ASSERT_TRUE(top_left.value.is_array());
   EXPECT_EQ(top_left.value.as_array_rows(), 1U);
   EXPECT_EQ(top_left.value.as_array_cols(), 3U);
@@ -966,7 +1004,8 @@ TEST(HostCall, LambdaArgumentIsValueError) {
     Seen seen;
     const HostFunctionSpec spec = CallSpec(&SumAndRecord, &seen, {kind});
     const HostInput lambda = Scalar(Value::lambda(nullptr));
-    const HostCallResult result = call_host_function(spec, &lambda, 1U, std::nullopt, nullptr, arena);
+    HostCallResult result;
+    ASSERT_TRUE(CallRegisteredHostFunction(spec, &lambda, 1U, std::nullopt, nullptr, arena, result));
     ASSERT_TRUE(result.value.is_error());
     EXPECT_EQ(result.value.as_error(), ErrorCode::Value);
     EXPECT_EQ(result.calls, 0U);
@@ -986,7 +1025,8 @@ TEST(HostCall, PictureResultTakesTheWorkbookMedia) {
   Value picture = Value::picture(PicturePayload{id, media + 100U}, 0U);
   Arena arena;
   const HostFunctionSpec spec = CallSpec(&ReturnPicture, &picture, {});
-  const HostCallResult result = call_host_function(spec, nullptr, 0U, std::nullopt, &pictures, arena);
+  HostCallResult result;
+  ASSERT_TRUE(CallRegisteredHostFunction(spec, nullptr, 0U, std::nullopt, &pictures, arena, result));
   ASSERT_TRUE(result.value.is_picture());
   EXPECT_EQ(result.value.as_picture().picture_id, id);
   EXPECT_EQ(result.value.as_picture().media_id, media);
@@ -994,7 +1034,8 @@ TEST(HostCall, PictureResultTakesTheWorkbookMedia) {
 
   Value unknown = Value::picture(PicturePayload{id + 1U, media}, 0U);
   const HostFunctionSpec unknown_spec = CallSpec(&ReturnPicture, &unknown, {});
-  const HostCallResult refused = call_host_function(unknown_spec, nullptr, 0U, std::nullopt, &pictures, arena);
+  HostCallResult refused;
+  ASSERT_TRUE(CallRegisteredHostFunction(unknown_spec, nullptr, 0U, std::nullopt, &pictures, arena, refused));
   ASSERT_TRUE(refused.value.is_error());
   EXPECT_EQ(refused.value.as_error(), ErrorCode::Value);
 }
@@ -1004,7 +1045,8 @@ TEST(HostCall, LiftedValueBesideAnArrayParameter) {
   Seen seen;
   const HostFunctionSpec spec = CallSpec(&SumAndRecord, &seen, {HostParamKind::kValue, HostParamKind::kArray});
   const HostInput inputs[] = {Dense(arena, 1U, 3U, 1.0), Dense(arena, 2U, 2U, 10.0)};
-  const HostCallResult result = call_host_function(spec, inputs, 2U, std::nullopt, nullptr, arena);
+  HostCallResult result;
+  ASSERT_TRUE(CallRegisteredHostFunction(spec, inputs, 2U, std::nullopt, nullptr, arena, result));
   ASSERT_TRUE(result.value.is_array());
   EXPECT_EQ(result.value.as_array_rows(), 1U);
   EXPECT_EQ(result.value.as_array_cols(), 3U);
@@ -1026,7 +1068,8 @@ TEST(HostCall, WholeColumnSuppliesItsTailBesideALongerArray) {
     Seen seen;
     const HostFunctionSpec spec = CallSpec(&SumAndRecord, &seen, {HostParamKind::kValue, HostParamKind::kValue});
     const HostInput inputs[] = {WholeColumn(arena, head, 1.0), Dense(arena, 5U, 1U, 100.0)};
-    const HostCallResult result = call_host_function(spec, inputs, 2U, std::nullopt, nullptr, arena);
+    HostCallResult result;
+    ASSERT_TRUE(CallRegisteredHostFunction(spec, inputs, 2U, std::nullopt, nullptr, arena, result));
     ASSERT_TRUE(result.value.is_array()) << head;
     EXPECT_EQ(result.value.as_array_rows(), 5U) << head;
     EXPECT_EQ(result.value.as_array_cols(), 1U) << head;
@@ -1042,7 +1085,8 @@ TEST(HostCall, WholeColumnSuppliesItsTailBesideALongerArray) {
   Seen seen;
   const HostFunctionSpec spec = CallSpec(&SumAndRecord, &seen, {HostParamKind::kValue, HostParamKind::kValue});
   const HostInput inputs[] = {WholeColumn(arena, 3U, 1.0), Dense(arena, 1U, 2U, 10.0)};
-  const HostCallResult result = call_host_function(spec, inputs, 2U, std::nullopt, nullptr, arena);
+  HostCallResult result;
+  ASSERT_TRUE(CallRegisteredHostFunction(spec, inputs, 2U, std::nullopt, nullptr, arena, result));
   ASSERT_TRUE(result.value.is_array());
   EXPECT_EQ(result.value.as_array_rows(), 3U);
   EXPECT_EQ(result.value.as_array_cols(), 2U);
@@ -1054,7 +1098,8 @@ TEST(HostCall, EmptyHeadArrayArgumentIsOneBlank) {
   Seen seen;
   const HostFunctionSpec spec = CallSpec(&SumAndRecord, &seen, {HostParamKind::kArray});
   const HostInput empty = WholeColumn(arena, 0U, 0.0);
-  const HostCallResult result = call_host_function(spec, &empty, 1U, std::nullopt, nullptr, arena);
+  HostCallResult result;
+  ASSERT_TRUE(CallRegisteredHostFunction(spec, &empty, 1U, std::nullopt, nullptr, arena, result));
   EXPECT_EQ(result.calls, 1U);
   ASSERT_EQ(seen.args.size(), 1U);
   EXPECT_EQ(seen.args[0][0].kind, HostArgKind::kArray);
@@ -1068,7 +1113,8 @@ TEST(HostCall, EmptyHeadWholeColumnBesideALongerArraySuppliesBlanks) {
   Seen seen;
   const HostFunctionSpec spec = CallSpec(&SumAndRecord, &seen, {HostParamKind::kValue, HostParamKind::kValue});
   const HostInput inputs[] = {WholeColumn(arena, 0U, 0.0), Dense(arena, 3U, 1U, 10.0)};
-  const HostCallResult result = call_host_function(spec, inputs, 2U, std::nullopt, nullptr, arena);
+  HostCallResult result;
+  ASSERT_TRUE(CallRegisteredHostFunction(spec, inputs, 2U, std::nullopt, nullptr, arena, result));
   ASSERT_TRUE(result.value.is_array());
   EXPECT_EQ(result.value.as_array_rows(), 3U);
   EXPECT_EQ(result.value.as_array_cols(), 1U);
@@ -1085,7 +1131,8 @@ TEST(HostCall, EmptyHeadWholeColumnAloneIsCalcError) {
   const HostFunctionSpec spec = CallSpec(&SumAndRecord, &seen, {HostParamKind::kValue, HostParamKind::kValue});
   // A scalar beside it does not lift, so nothing sets the call shape.
   const HostInput inputs[] = {WholeColumn(arena, 0U, 0.0), Scalar(Value::number(1.0))};
-  const HostCallResult result = call_host_function(spec, inputs, 2U, std::nullopt, nullptr, arena);
+  HostCallResult result;
+  ASSERT_TRUE(CallRegisteredHostFunction(spec, inputs, 2U, std::nullopt, nullptr, arena, result));
   ASSERT_TRUE(result.value.is_error());
   EXPECT_EQ(result.value.as_error(), ErrorCode::Calc);
   EXPECT_EQ(result.calls, 0U);
@@ -1116,7 +1163,8 @@ TEST(HostCall, ArgumentErrorsTakeTheFirstInOrder) {
   for (const Case& c : cases) {
     Seen seen;
     const HostFunctionSpec spec = CallSpec(&SumAndRecord, &seen, c.kinds);
-    const HostCallResult result = call_host_function(spec, c.inputs.data(), 2U, std::nullopt, nullptr, arena);
+    HostCallResult result;
+    ASSERT_TRUE(CallRegisteredHostFunction(spec, c.inputs.data(), 2U, std::nullopt, nullptr, arena, result));
     ASSERT_TRUE(result.value.is_error()) << c.label;
     EXPECT_EQ(result.value.as_error(), c.expected) << c.label;
     EXPECT_EQ(result.calls, 0U) << c.label;

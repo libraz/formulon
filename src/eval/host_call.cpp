@@ -99,7 +99,7 @@ Value lifted_value(Value value) {
 // Runs the callback once; a lifted call keeps the top-left of an array result.
 Value invoke(const Invocation& in, bool lifted) {
   std::uint64_t seq = 0;
-  if (in.entry != nullptr && in.tokens != nullptr && in.spec.mode != HostFunctionMode::kSync) {
+  if (in.spec.mode != HostFunctionMode::kSync) {
     const HostTokenClaim claim = in.tokens->lookup_or_claim(
         *in.entry, in.date1904, in.args.data(), static_cast<std::uint32_t>(in.args.size()), in.arena, in.allow_claim);
     if (claim.seq != 0U && in.allow_claim) {
@@ -122,7 +122,7 @@ Value invoke(const Invocation& in, bool lifted) {
     outcome = in.spec.callback(call, in.spec.user_data);
   }
   ++in.out.calls;
-  if (seq != 0U && in.tokens != nullptr) {
+  if (seq != 0U) {
     const bool has_result = call.has_result();
     const Value immediate = has_result ? result_value(call, in.arena, /*lifted=*/false) : Value::blank();
     const Value value = in.tokens->finish(seq, outcome, has_result, immediate);
@@ -457,12 +457,6 @@ HostCallResult call_host_function_impl(const HostFunctionSpec& spec, const HostF
 }
 
 }  // namespace
-
-HostCallResult call_host_function(const HostFunctionSpec& spec, const HostInput* inputs, std::uint32_t input_count,
-                                  const std::optional<HostCaller>& caller, const PictureTable* pictures, Arena& arena) {
-  assert(spec.mode == HostFunctionMode::kSync);
-  return call_host_function_impl(spec, nullptr, false, nullptr, false, inputs, input_count, caller, pictures, arena);
-}
 
 HostCallResult call_host_function(const HostFunctionEntry& entry, bool date1904, const HostInput* inputs,
                                   std::uint32_t input_count, const std::optional<HostCaller>& caller,
