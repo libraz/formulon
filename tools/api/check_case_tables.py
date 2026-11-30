@@ -11,7 +11,8 @@ shape, so a malformed row fails here instead of in a suite that reads the tables
 * date values: unique ids, a known direction and input kind, an expectation per surface;
 * round trips: unique ids, ledger ops that exist, and pending rows naming a real row;
 * native values: every row carries a `native`, and a call that exists;
-* host functions: call inputs and observations, and registration expectations.
+* host functions: call inputs and observations, and registration expectations; the
+  hand-written engine tests carry exactly the `call_NN_*` and `async_NN_*` ids of the table.
 
 Exit 0 when every table is well formed. `--self-test` runs the validators over malformed
 rows and fails unless each is rejected.
@@ -151,6 +152,11 @@ HOST_REGISTER_FIELDS = HOST_SPEC_FIELDS - {
 HOST_OPERATIONS = {"add", "remove", "clear", "get", "get_at", "set_value", "destroy"}
 HOST_SURFACES = {"c", "js", "py"}
 HOST_RECT_FIELDS = {"first_row", "first_col", "last_row", "last_col"}
+# Table section, id prefix, and the engine test that carries those rows by hand.
+HOST_ENGINE_TESTS = (
+    ("calls", "call_", "tests/unit/eval/host_function_eval_test.cpp"),
+    ("async", "async_", "tests/unit/eval/host_function_async_test.cpp"),
+)
 
 
 def parse_error_codes() -> Dict[str, int]:
@@ -977,6 +983,24 @@ def check_host_functions(doc: dict) -> List[str]:
     return problems
 
 
+def check_host_engine_ids(doc: dict, sources: Dict[str, str]) -> List[str]:
+    """Each engine test's quoted `<prefix>NN_*` ids equal the section's ids with that prefix."""
+    problems = []
+    for section, prefix, path in HOST_ENGINE_TESTS:
+        expected = {
+            row["id"]
+            for row in doc.get(section) or []
+            if isinstance(row, dict) and isinstance(row.get("id"), str) and row["id"].startswith(prefix)
+        }
+        found = set(re.findall(rf'"({prefix}[0-9]{{2}}_[a-z0-9_]+)"', sources[path]))
+        missing, extra = sorted(expected - found), sorted(found - expected)
+        if missing:
+            problems.append(f"{path}: missing host_function_cases.{section} ids: {', '.join(missing)}")
+        if extra:
+            problems.append(f"{path}: ids not in host_function_cases.{section}: {', '.join(extra)}")
+    return problems
+
+
 def _ledger_ids():
     try:
         return set(load_yaml((TOOLS_API / "names.yaml").read_text(encoding="utf-8"))["entries"])
@@ -995,6 +1019,10 @@ def check_all() -> List[str]:
         + check_roundtrip(_load("roundtrip_cases.json"), _load("roundtrip_pending.json"), _ledger_ids())
         + check_to_native(_load("to_native_cases.json"))
         + check_host_functions(_load("host_function_cases.json"))
+        + check_host_engine_ids(
+            _load("host_function_cases.json"),
+            {path: (REPO_ROOT / path).read_text(encoding="utf-8") for _, _, path in HOST_ENGINE_TESTS},
+        )
     )
 
 
@@ -1122,6 +1150,15 @@ def self_test() -> List[str]:
 
     def host_async(**overrides):
         return host(async_case=with_(good_host_async, **overrides))
+
+    engine_doc = {"calls": [{"id": "call_01_x"}, {"id": "named_row"}], "async": [{"id": "async_01_y"}]}
+    engine_sources = {
+        HOST_ENGINE_TESTS[0][2]: '{"call_01_x", Context::kCell}',
+        HOST_ENGINE_TESTS[1][2]: 'AsyncCase{"async_01_y",',
+    }
+
+    def engine(**sources):
+        return check_host_engine_ids(engine_doc, {**engine_sources, **sources})
 
     table_call = with_(
         good_host_call,
@@ -1296,6 +1333,11 @@ def self_test() -> List[str]:
                 ],
             )
         ),
+        "host engine ids: baseline accepted": lambda: not engine(),
+        "host engine ids: call row missing": lambda: engine(**{HOST_ENGINE_TESTS[0][2]: ""}),
+        "host engine ids: extra call id": lambda: engine(**{HOST_ENGINE_TESTS[0][2]: '"call_01_x" "call_02_z"'}),
+        "host engine ids: async row missing": lambda: engine(**{HOST_ENGINE_TESTS[1][2]: '"async_1_y"'}),
+        "host engine ids: extra async id": lambda: engine(**{HOST_ENGINE_TESTS[1][2]: '"async_01_y" "async_02_z"'}),
         "host: caller on validation": lambda: host(with_(good_host_call, context="dv", expected=True)),
         "host: caller missing from cell invocation": lambda: host(with_(good_host_call, caller=[None])),
         "host: caller without invocation": lambda: host(with_(good_host_call, args_expected=[], calls_expected=0)),
