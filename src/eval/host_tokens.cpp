@@ -5,7 +5,6 @@
 #include <algorithm>
 #include <atomic>
 #include <cassert>
-#include <cmath>
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
@@ -31,6 +30,7 @@
 #include "picture_table.h"
 #include "sheet_name.h"
 #include "utils/arena.h"
+#include "utils/fnv1a.h"
 
 namespace formulon {
 namespace eval {
@@ -43,6 +43,8 @@ constexpr std::uint64_t kMaxPublicToken = (1ULL << 53U) - 1U;
 Error token_error(FormulonErrorCode code, const char* message) {
   return make_error(code, message, "context=host_token");
 }
+
+constexpr const char* kTokenNotFound = "host token was not found";
 
 Error allocation_error() {
   return token_error(FormulonErrorCode::kSecurityResourceLimit, "host call payload exceeds the resource limit");
@@ -127,19 +129,11 @@ class OwnedValue {
       return shape.error();
     }
     const std::uint64_t wide_count = static_cast<std::uint64_t>(rows) * columns;
-    if (wide_count != 0U && values == nullptr) {
-      return token_error(FormulonErrorCode::kBindingNullPointer, "values is null");
-    }
     return from_values(rows, columns, /*is_array=*/true, values, static_cast<std::size_t>(wide_count),
                        /*array_blanks_are_zero=*/true);
   }
 
-  bool is_array() const noexcept { return is_array_; }
-  std::uint32_t rows() const noexcept { return rows_; }
-  std::uint32_t columns() const noexcept { return columns_; }
   std::size_t size() const noexcept { return is_array_ ? static_cast<std::size_t>(rows_) * columns_ : 1U; }
-  const Value* cells() const noexcept { return is_array_ ? cells_.get() : &scalar_; }
-  Value scalar_value() const noexcept { return scalar_; }
 
   Value materialize(Arena& arena) const noexcept {
     if (!is_array_) {
@@ -181,13 +175,11 @@ class OwnedValue {
       if (text.empty()) {
         return Value::text({});
       }
-      auto* bytes = static_cast<char*>(arena.allocate(text.size() + 1U, alignof(char)));
-      if (bytes == nullptr) {
+      const std::string_view interned = arena.intern(text);
+      if (interned.empty()) {
         return Value::error(ErrorCode::Num);
       }
-      std::memcpy(bytes, text.data(), text.size());
-      bytes[text.size()] = '\0';
-      return Value::text(std::string_view(bytes, text.size()));
+      return Value::text(interned);
     }
     return value;
   }
@@ -252,9 +244,6 @@ class OwnedValue {
           copied = Value::text(std::string_view(out.text_.get() + text_offset, text.size()));
           text_offset += text.size();
         }
-      } else if (copied.is_picture()) {
-        const PicturePayload picture = copied.as_picture();
-        copied = Value::picture(PicturePayload{picture.picture_id, picture.media_id}, copied.picture_origin());
       } else if (copied.is_blank() && array_blanks_are_zero) {
         copied = Value::blank(BlankGridProjection::kValueArrayZero);
       }
@@ -443,13 +432,7 @@ void encode_key(std::uint64_t entry_id, bool date1904, const HostArg* args, std:
 }
 
 std::size_t hash_key(std::string_view key) noexcept {
-  std::uint64_t hash = 14695981039346656037ULL;
-  for (char raw_byte : key) {
-    const auto byte = static_cast<unsigned char>(raw_byte);
-    hash ^= byte;
-    hash *= 1099511628211ULL;
-  }
-  return static_cast<std::size_t>(hash);
+  return static_cast<std::size_t>(fnv1a64(key));
 }
 
 thread_local bool g_in_host_result_listener = false;
@@ -509,7 +492,6 @@ struct HostTokenStore::Impl {
   std::unordered_multimap<std::size_t, Record*> records_by_key;
   std::unordered_map<CellNodeId, HostTouchSet, CellNodeIdHash> cell_touches;
   std::unordered_map<std::uint64_t, std::unordered_set<CellNodeId, CellNodeIdHash>> reverse_index;
-  std::vector<HostTouchSet> suspension_bundle;
   Record* filled_head = nullptr;
   Record* filled_tail = nullptr;
   Record* cancel_head = nullptr;
@@ -667,28 +649,21 @@ struct HostTokenStore::Impl {
     retired_head = raw;
   }
 
-  void retire_locked(Record& record) noexcept {
-    const auto it = records_by_seq.find(record.seq);
-    if (it != records_by_seq.end() && it->second.get() == &record) {
-      retire_locked(it);
-    }
-  }
-
-  void cancel_and_retire_locked(Record& record) noexcept {
-    if (!terminal(record)) {
+  void cancel_and_retire_locked(std::unordered_map<std::uint64_t, std::unique_ptr<Record>>::iterator it) noexcept {
+    Record& record = *it->second;
+    if (!terminal(record) && record.id != 0U) {
       queue_cancel_locked(record);
       record.state = State::kCancelled;
     }
-    retire_locked(record);
+    retire_locked(it);
   }
 
   void invalidate_entry_locked(std::uint64_t entry_id) noexcept {
     auto it = records_by_seq.begin();
     while (it != records_by_seq.end()) {
       auto current = it++;
-      Record& record = *current->second;
-      if (record.entry_id == entry_id) {
-        cancel_and_retire_locked(record);
+      if (current->second->entry_id == entry_id) {
+        cancel_and_retire_locked(current);
       }
     }
   }
@@ -703,11 +678,8 @@ struct HostTokenStore::Impl {
     }
   }
 
+  // The caller has checked that `seq` names a live record.
   void add_cell_reverse_locked(CellNodeId cell, std::uint64_t seq) {
-    const auto record = records_by_seq.find(seq);
-    if (record == records_by_seq.end()) {
-      return;
-    }
     auto& cells = reverse_index[seq];
     cells.insert(cell);
   }
@@ -725,6 +697,72 @@ struct HostTokenStore::Impl {
     }
     if (hook != nullptr) {
       hook(token, user_data);
+    }
+  }
+
+  // Returns the record a post may fill, or the refusal it reports.
+  Expected<Record*, Error> find_postable_locked(std::uint64_t token) {
+    if (closing) {
+      return token_error(FormulonErrorCode::kNotFound, kTokenNotFound);
+    }
+    const auto found = records_by_id.find(token);
+    if (token == 0U || found == records_by_id.end()) {
+      return token_error(FormulonErrorCode::kNotFound, kTokenNotFound);
+    }
+    Record* record = found->second;
+    if (terminal(*record)) {
+      return token_error(FormulonErrorCode::kNotFound, "host token is terminal");
+    }
+    return record;
+  }
+
+  struct PostDispatch {
+    std::uint64_t token = 0;
+    PostTestHook in_flight_hook = nullptr;
+    void* in_flight_user_data = nullptr;
+  };
+
+  // Queues a filled slot for drain and counts the post until its dispatch ends.
+  PostDispatch admit_post_locked(Record& record) {
+    link_filled(record);
+    decrement_first_value_locked(record);
+    ++posts_in_flight;
+    PostDispatch dispatch;
+    dispatch.token = record.id;
+    dispatch.in_flight_hook = in_flight_hook;
+    dispatch.in_flight_user_data = in_flight_user_data;
+    return dispatch;
+  }
+
+  // Runs the in-flight hook and the listener without the store lock, then releases the post.
+  void dispatch_post(const PostDispatch& dispatch) {
+    if (dispatch.in_flight_hook != nullptr) {
+      dispatch.in_flight_hook(dispatch.token, dispatch.in_flight_user_data);
+    }
+    notify_listener(dispatch.token);
+    {
+      std::lock_guard<std::mutex> lock(tokens_mutex);
+      assert(posts_in_flight != 0U);
+      --posts_in_flight;
+      posts_drained.notify_all();
+    }
+  }
+
+  // Under listener_mutex: whether a generation older than `target_id` still runs a listener.
+  bool older_in_flight_locked(std::uint64_t target_id) const noexcept {
+    for (const ListenerGeneration* generation = listeners; generation != nullptr; generation = generation->next) {
+      if (generation->id < target_id && generation->in_flight != 0U) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  static void delete_generations(ListenerGeneration* list) noexcept {
+    while (list != nullptr) {
+      ListenerGeneration* next = list->next;
+      delete list;
+      list = next;
     }
   }
 
@@ -856,9 +894,8 @@ HostTokenClaim HostTokenStore::lookup_or_claim(const HostFunctionEntry& entry, b
 
   const std::uint64_t seq = impl_->next_seq++;
   pending->seq = seq;
-  if (pending->registration != nullptr) {
-    ++pending->registration->ref_count;
-  }
+  assert(pending->registration != nullptr);
+  ++pending->registration->ref_count;
   Impl::Record* raw = pending.get();
   impl_->records_by_seq.emplace(seq, std::move(pending));
   impl_->records_by_key.emplace(hash, raw);
@@ -965,23 +1002,15 @@ Expected<void, Error> HostTokenStore::post_value(std::uint64_t token, const Valu
   }
 
   OwnedValue displaced;
-  std::uint64_t listener_token = 0;
-  PostTestHook in_flight_hook = nullptr;
-  void* in_flight_user_data = nullptr;
+  Impl::PostDispatch dispatch;
   impl_->run_pre_admission_hook(token);
   {
     std::lock_guard<std::mutex> lock(impl_->tokens_mutex);
-    if (impl_->closing) {
-      return token_error(FormulonErrorCode::kNotFound, "host token was not found");
+    auto found = impl_->find_postable_locked(token);
+    if (!found) {
+      return found.error();
     }
-    const auto found = impl_->records_by_id.find(token);
-    if (token == 0U || found == impl_->records_by_id.end()) {
-      return token_error(FormulonErrorCode::kNotFound, "host token was not found");
-    }
-    Impl::Record& record = *found->second;
-    if (Impl::terminal(record)) {
-      return token_error(FormulonErrorCode::kNotFound, "host token is terminal");
-    }
+    Impl::Record& record = *found.value();
     if (record.mode == HostFunctionMode::kAsync && (!is_final || valueless_end)) {
       return token_error(FormulonErrorCode::kPreconditionFailed, "ASYNC calls accept one final value");
     }
@@ -999,25 +1028,11 @@ Expected<void, Error> HostTokenStore::post_value(std::uint64_t token, const Valu
       record.slot.value = std::move(prepared);
       record.slot.kind = is_final ? Impl::SlotKind::kFinal : Impl::SlotKind::kPartial;
     }
-    impl_->link_filled(record);
-    impl_->decrement_first_value_locked(record);
-    ++impl_->posts_in_flight;
-    listener_token = record.id;
-    in_flight_hook = impl_->in_flight_hook;
-    in_flight_user_data = impl_->in_flight_user_data;
+    dispatch = impl_->admit_post_locked(record);
   }
 
   displaced = OwnedValue{};
-  if (in_flight_hook != nullptr) {
-    in_flight_hook(listener_token, in_flight_user_data);
-  }
-  impl_->notify_listener(listener_token);
-  {
-    std::lock_guard<std::mutex> lock(impl_->tokens_mutex);
-    assert(impl_->posts_in_flight != 0U);
-    --impl_->posts_in_flight;
-    impl_->posts_drained.notify_all();
-  }
+  impl_->dispatch_post(dispatch);
   return Expected<void, Error>::Ok();
 }
 
@@ -1034,23 +1049,15 @@ Expected<void, Error> HostTokenStore::post_array(std::uint64_t token, std::uint3
   OwnedValue prepared = copied.take();
 
   OwnedValue displaced;
-  std::uint64_t listener_token = 0;
-  PostTestHook in_flight_hook = nullptr;
-  void* in_flight_user_data = nullptr;
+  Impl::PostDispatch dispatch;
   impl_->run_pre_admission_hook(token);
   {
     std::lock_guard<std::mutex> lock(impl_->tokens_mutex);
-    if (impl_->closing) {
-      return token_error(FormulonErrorCode::kNotFound, "host token was not found");
+    auto found = impl_->find_postable_locked(token);
+    if (!found) {
+      return found.error();
     }
-    const auto found = impl_->records_by_id.find(token);
-    if (token == 0U || found == impl_->records_by_id.end()) {
-      return token_error(FormulonErrorCode::kNotFound, "host token was not found");
-    }
-    Impl::Record& record = *found->second;
-    if (Impl::terminal(record)) {
-      return token_error(FormulonErrorCode::kNotFound, "host token is terminal");
-    }
+    Impl::Record& record = *found.value();
     if (record.mode == HostFunctionMode::kAsync && !is_final) {
       return token_error(FormulonErrorCode::kPreconditionFailed, "ASYNC calls accept one final value");
     }
@@ -1059,25 +1066,11 @@ Expected<void, Error> HostTokenStore::post_array(std::uint64_t token, std::uint3
     }
     record.slot.value = std::move(prepared);
     record.slot.kind = is_final ? Impl::SlotKind::kFinal : Impl::SlotKind::kPartial;
-    impl_->link_filled(record);
-    impl_->decrement_first_value_locked(record);
-    ++impl_->posts_in_flight;
-    listener_token = record.id;
-    in_flight_hook = impl_->in_flight_hook;
-    in_flight_user_data = impl_->in_flight_user_data;
+    dispatch = impl_->admit_post_locked(record);
   }
 
   displaced = OwnedValue{};
-  if (in_flight_hook != nullptr) {
-    in_flight_hook(listener_token, in_flight_user_data);
-  }
-  impl_->notify_listener(listener_token);
-  {
-    std::lock_guard<std::mutex> lock(impl_->tokens_mutex);
-    assert(impl_->posts_in_flight != 0U);
-    --impl_->posts_in_flight;
-    impl_->posts_drained.notify_all();
-  }
+  impl_->dispatch_post(dispatch);
   return Expected<void, Error>::Ok();
 }
 
@@ -1099,49 +1092,27 @@ Expected<void, Error> HostTokenStore::post_failure(std::uint64_t token, std::opt
 
   OwnedValue displaced;
   OwnedText displaced_failure;
-  std::uint64_t listener_token = 0;
-  PostTestHook in_flight_hook = nullptr;
-  void* in_flight_user_data = nullptr;
+  Impl::PostDispatch dispatch;
   impl_->run_pre_admission_hook(token);
   {
     std::lock_guard<std::mutex> lock(impl_->tokens_mutex);
-    if (impl_->closing) {
-      return token_error(FormulonErrorCode::kNotFound, "host token was not found");
+    auto found = impl_->find_postable_locked(token);
+    if (!found) {
+      return found.error();
     }
-    const auto found = impl_->records_by_id.find(token);
-    if (token == 0U || found == impl_->records_by_id.end()) {
-      return token_error(FormulonErrorCode::kNotFound, "host token was not found");
-    }
-    Impl::Record& record = *found->second;
-    if (Impl::terminal(record)) {
-      return token_error(FormulonErrorCode::kNotFound, "host token is terminal");
-    }
+    Impl::Record& record = *found.value();
     if (record.slot.kind == Impl::SlotKind::kPartial) {
       displaced = std::move(record.slot.value);
     }
     displaced_failure = std::move(record.slot.failure_message);
     record.slot.failure_message = std::move(prepared);
     record.slot.kind = Impl::SlotKind::kFailure;
-    impl_->link_filled(record);
-    impl_->decrement_first_value_locked(record);
-    ++impl_->posts_in_flight;
-    listener_token = record.id;
-    in_flight_hook = impl_->in_flight_hook;
-    in_flight_user_data = impl_->in_flight_user_data;
+    dispatch = impl_->admit_post_locked(record);
   }
 
   displaced = OwnedValue{};
   displaced_failure = OwnedText{};
-  if (in_flight_hook != nullptr) {
-    in_flight_hook(listener_token, in_flight_user_data);
-  }
-  impl_->notify_listener(listener_token);
-  {
-    std::lock_guard<std::mutex> lock(impl_->tokens_mutex);
-    assert(impl_->posts_in_flight != 0U);
-    --impl_->posts_in_flight;
-    impl_->posts_drained.notify_all();
-  }
+  impl_->dispatch_post(dispatch);
   return Expected<void, Error>::Ok();
 }
 
@@ -1171,22 +1142,9 @@ void HostTokenStore::set_listener(ResultListener listener, void* user_data) {
 
   if (!g_in_host_result_listener) {
 #if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
-    for (Impl::ListenerGeneration* generation = impl_->listeners; generation != nullptr;
-         generation = generation->next) {
-      if (generation->id < target_id) {
-        assert(generation->in_flight == 0U);
-      }
-    }
+    assert(!impl_->older_in_flight_locked(target_id));
 #else
-    impl_->listeners_drained.wait(lock, [this, target_id] {
-      for (Impl::ListenerGeneration* generation = impl_->listeners; generation != nullptr;
-           generation = generation->next) {
-        if (generation->id < target_id && generation->in_flight != 0U) {
-          return false;
-        }
-      }
-      return true;
-    });
+    impl_->listeners_drained.wait(lock, [this, target_id] { return !impl_->older_in_flight_locked(target_id); });
 #endif
   }
 
@@ -1202,11 +1160,7 @@ void HostTokenStore::set_listener(ResultListener listener, void* user_data) {
     link = &generation->next;
   }
   lock.unlock();
-  while (retired != nullptr) {
-    Impl::ListenerGeneration* next = retired->next;
-    delete retired;
-    retired = next;
-  }
+  Impl::delete_generations(retired);
 }
 
 void HostTokenStore::set_pre_admission_hook_for_testing(PostTestHook hook, void* user_data) {
@@ -1330,18 +1284,10 @@ void HostTokenStore::suspend_all_cells() {
     return;
   }
   std::lock_guard<std::mutex> lock(impl_->tokens_mutex);
-  impl_->suspension_bundle.reserve(impl_->suspension_bundle.size() + impl_->cell_touches.size());
-  for (auto& cell : impl_->cell_touches) {
+  for (const auto& cell : impl_->cell_touches) {
     for (const std::uint64_t seq : cell.second) {
-      const auto reverse = impl_->reverse_index.find(seq);
-      if (reverse != impl_->reverse_index.end()) {
-        reverse->second.erase(cell.first);
-        if (reverse->second.empty()) {
-          impl_->reverse_index.erase(reverse);
-        }
-      }
+      impl_->remove_cell_reverse_locked(cell.first, seq);
     }
-    impl_->suspension_bundle.push_back(std::move(cell.second));
   }
   impl_->cell_touches.clear();
   impl_->cells_with_touches.store(0U, std::memory_order_relaxed);
@@ -1415,18 +1361,11 @@ void HostTokenStore::drain(RecalcEngine& engine, const PictureTable& pictures) {
 
 void HostTokenStore::sweep() {
   std::lock_guard<std::mutex> lock(impl_->tokens_mutex);
-  impl_->suspension_bundle.clear();
-
   auto it = impl_->records_by_seq.begin();
   while (it != impl_->records_by_seq.end()) {
     auto current = it++;
-    Impl::Record& record = *current->second;
-    if (impl_->reverse_index.find(record.seq) == impl_->reverse_index.end()) {
-      if (!Impl::terminal(record) && record.id != 0U) {
-        impl_->queue_cancel_locked(record);
-        record.state = Impl::State::kCancelled;
-      }
-      impl_->retire_locked(current);
+    if (impl_->reverse_index.find(current->second->seq) == impl_->reverse_index.end()) {
+      impl_->cancel_and_retire_locked(current);
     }
   }
 }
@@ -1549,16 +1488,10 @@ void HostTokenStore::close() {
     auto it = impl_->records_by_seq.begin();
     while (it != impl_->records_by_seq.end()) {
       auto current = it++;
-      Impl::Record& record = *current->second;
-      if (!Impl::terminal(record) && record.id != 0U) {
-        impl_->queue_cancel_locked(record);
-        record.state = Impl::State::kCancelled;
-      }
-      impl_->retire_locked(current);
+      impl_->cancel_and_retire_locked(current);
     }
     impl_->cell_touches.clear();
     impl_->reverse_index.clear();
-    impl_->suspension_bundle.clear();
     impl_->cells_with_touches.store(0U, std::memory_order_relaxed);
     if (impl_->close_observer != nullptr) {
       impl_->close_observer->store(true, std::memory_order_release);
@@ -1579,31 +1512,17 @@ void HostTokenStore::close() {
          generation = generation->next) {
       generation->current = false;
     }
+    // Every generation's id is below next_listener_id, so this covers all of them.
 #if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
     // Single-threaded WASM cannot have a listener running on another thread.
-    for (Impl::ListenerGeneration* generation = impl_->listeners; generation != nullptr;
-         generation = generation->next) {
-      assert(generation->in_flight == 0U);
-    }
+    assert(!impl_->older_in_flight_locked(impl_->next_listener_id));
 #else
-    impl_->listeners_drained.wait(lock, [this] {
-      for (Impl::ListenerGeneration* generation = impl_->listeners; generation != nullptr;
-           generation = generation->next) {
-        if (generation->in_flight != 0U) {
-          return false;
-        }
-      }
-      return true;
-    });
+    impl_->listeners_drained.wait(lock, [this] { return !impl_->older_in_flight_locked(impl_->next_listener_id); });
 #endif
     old = impl_->listeners;
     impl_->listeners = nullptr;
   }
-  while (old != nullptr) {
-    Impl::ListenerGeneration* next = old->next;
-    delete old;
-    old = next;
-  }
+  Impl::delete_generations(old);
   flush();
   {
     std::unique_lock<std::mutex> lock(impl_->tokens_mutex);

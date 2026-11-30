@@ -83,7 +83,7 @@ class HostTokenStore {
   void release_cell(CellNodeId cell);
   /// Copies the subscriptions associated with a cached value.
   HostTouchSet capture_touches(CellNodeId cell) const;
-  /// Retains old subscriptions across a workbook-wide formula reindex.
+  /// Drops every cell's subscriptions before a workbook-wide formula reindex; calls survive until sweep.
   void suspend_all_cells();
 
   /// Applies queued deliveries and marks their subscribers dirty.
