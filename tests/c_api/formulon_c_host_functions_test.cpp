@@ -1,5 +1,5 @@
-// C ABI integration tests for synchronous host functions. The shared table is
-// the cross-binding contract; named tests cover behavior visible only in C.
+// C ABI runners over the shared host-function case tables (the cross-binding contract), plus the
+// reentry test, which shares the file-local reentry callback machinery. Other C-only tests: the contract file.
 
 #include <algorithm>
 #include <cctype>
