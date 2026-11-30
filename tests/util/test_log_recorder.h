@@ -85,6 +85,17 @@ class LogRecorder {
     return false;
   }
 
+  /// The number of captured records containing `needle`.
+  std::size_t count(std::string_view needle) const {
+    std::size_t total = 0U;
+    for (const std::string& record : records_) {
+      if (record.find(needle) != std::string::npos) {
+        ++total;
+      }
+    }
+    return total;
+  }
+
   /// The captured records joined for a failure message; empty when none were
   /// captured.
   std::string joined() const {

@@ -1,12 +1,10 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
-#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
-#include <iterator>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -52,15 +50,12 @@ using eval::HostFunctionSpec;
 using eval::HostParamKind;
 using eval::HostParamSpec;
 
-enum class PostedKind : std::uint8_t { kValue, kArray, kEnd, kFailure };
+enum class PostedKind : std::uint8_t { kValue, kEnd };
 
 struct PostedResult {
   PostedKind kind = PostedKind::kValue;
   std::vector<Value> values{Value::number(42.0)};
-  std::uint32_t rows = 1U;
-  std::uint32_t cols = 1U;
   bool final = true;
-  std::string message;
 };
 
 struct CallbackPlan {
@@ -171,16 +166,8 @@ HostCallOutcome InvokeHostFunction(HostCall& call, void* user_data) {
           result = state.workbook->post_host_result_value(*token, post.values.empty() ? nullptr : &post.values[0],
                                                           post.final);
           break;
-        case PostedKind::kArray:
-          result = state.workbook->post_host_result_array(
-              *token, post.rows, post.cols, post.values.empty() ? nullptr : post.values.data(), post.final);
-          break;
         case PostedKind::kEnd:
           result = state.workbook->post_host_result_value(*token, nullptr, true);
-          break;
-        case PostedKind::kFailure:
-          result = state.workbook->post_host_failure(
-              *token, post.message.empty() ? std::nullopt : std::optional<std::string_view>(post.message));
           break;
       }
       const std::lock_guard<std::mutex> guard(state.mutex);
@@ -340,6 +327,18 @@ void SeedHostFormula(Workbook& workbook, bool two_cells = false) {
   if (two_cells) {
     SetFormula(workbook, 5U, 3U, "=HOSTTEST(A1)");
   }
+}
+
+::testing::AssertionResult PrepareManualHostFormula(HostBook& book, int caller_line,
+                                                    HostFunctionMode mode = HostFunctionMode::kAsync) {
+  const ::testing::ScopedTrace trace(__FILE__, caller_line, "host-function setup");
+  book.workbook->set_calc_mode(CalcMode::kManual);
+  if (!Register(book, mode)) {
+    return ::testing::AssertionFailure();
+  }
+  SeedHostFormula(*book.workbook);
+  Recalc(*book.workbook);
+  return ::testing::AssertionSuccess();
 }
 
 void ExpectError(const Value& value, ErrorCode expected) {
@@ -516,10 +515,7 @@ TEST(HostFunctionAsync, AdhocNestedStoredFormulaLookupOnly) {
 
 TEST(HostFunctionAsync, TwoInsertsBeforeRecalcKeepEqualKey) {
   HostBook book;
-  book.workbook->set_calc_mode(CalcMode::kManual);
-  ASSERT_TRUE(Register(book));
-  SeedHostFormula(*book.workbook);
-  Recalc(*book.workbook);
+  ASSERT_TRUE(PrepareManualHostFormula(book, __LINE__));
   ASSERT_TRUE(book.workbook->insert_rows(0U, 0U, 1U).has_value());
   ASSERT_TRUE(book.workbook->insert_rows(0U, 0U, 1U).has_value());
   Recalc(*book.workbook);
@@ -571,10 +567,7 @@ TEST(HostFunctionAsync, BroadcastSameKeyCountsOnce) {
 
 TEST(HostFunctionAsync, Date1904SwitchStartsNewKey) {
   HostBook book;
-  book.workbook->set_calc_mode(CalcMode::kManual);
-  ASSERT_TRUE(Register(book));
-  SeedHostFormula(*book.workbook);
-  Recalc(*book.workbook);
+  ASSERT_TRUE(PrepareManualHostFormula(book, __LINE__));
   book.workbook->set_date1904(true);
   Recalc(*book.workbook);
   EXPECT_EQ(book.state.call_count(), 2U);
@@ -648,10 +641,7 @@ TEST(HostFunctionAsync, ExternalBookCalleeRemoveCancels) {
 
 TEST(HostFunctionAsync, StreamCoalescesBetweenDrains) {
   HostBook book;
-  book.workbook->set_calc_mode(CalcMode::kManual);
-  ASSERT_TRUE(Register(book, HostFunctionMode::kStream));
-  SeedHostFormula(*book.workbook);
-  Recalc(*book.workbook);
+  ASSERT_TRUE(PrepareManualHostFormula(book, __LINE__, HostFunctionMode::kStream));
   const std::uint64_t token = book.state.token_at(0U);
   for (double n : {1.0, 2.0, 3.0}) {
     const Value value = Value::number(n);
@@ -679,10 +669,7 @@ TEST(HostFunctionAsync, ExternalBookCalleeStreamCoalescesBetweenDrains) {
 
 TEST(HostFunctionAsync, FinalSticksOverLaterNotFound) {
   HostBook book;
-  book.workbook->set_calc_mode(CalcMode::kManual);
-  ASSERT_TRUE(Register(book));
-  SeedHostFormula(*book.workbook);
-  Recalc(*book.workbook);
+  ASSERT_TRUE(PrepareManualHostFormula(book, __LINE__));
   const std::uint64_t token = book.state.token_at(0U);
   const Value final = Value::number(42.0);
   ASSERT_EQ(PostValue(*book.workbook, token, &final, true), FormulonErrorCode::kOk);
@@ -694,10 +681,7 @@ TEST(HostFunctionAsync, FinalSticksOverLaterNotFound) {
 
 TEST(HostFunctionAsync, ScalarPostRejectsArrayValue) {
   HostBook book;
-  book.workbook->set_calc_mode(CalcMode::kManual);
-  ASSERT_TRUE(Register(book));
-  SeedHostFormula(*book.workbook);
-  Recalc(*book.workbook);
+  ASSERT_TRUE(PrepareManualHostFormula(book, __LINE__));
   const Value element = Value::number(42.0);
   const ArrayValue array{1U, 1U, &element};
   const Value array_value = Value::array(&array);
@@ -935,10 +919,7 @@ TEST(HostFunctionAsync, SetterOrderTable) {
 
 TEST(HostFunctionAsync, RejectedFutureLogsAtDrain) {
   HostBook book;
-  book.workbook->set_calc_mode(CalcMode::kManual);
-  ASSERT_TRUE(Register(book));
-  SeedHostFormula(*book.workbook);
-  Recalc(*book.workbook);
+  ASSERT_TRUE(PrepareManualHostFormula(book, __LINE__));
   const std::uint64_t token = book.state.token_at(0U);
   test::LogRecorder log;
   ASSERT_TRUE(log.probe_and_clear());
@@ -950,10 +931,7 @@ TEST(HostFunctionAsync, RejectedFutureLogsAtDrain) {
 
 TEST(HostFunctionAsync, FailedFinalReachesZeroAndSavesValueError) {
   HostBook book;
-  book.workbook->set_calc_mode(CalcMode::kManual);
-  ASSERT_TRUE(Register(book));
-  SeedHostFormula(*book.workbook);
-  Recalc(*book.workbook);
+  ASSERT_TRUE(PrepareManualHostFormula(book, __LINE__));
   ASSERT_EQ(PostFailure(*book.workbook, book.state.token_at(0U), "no result"), FormulonErrorCode::kOk);
   EXPECT_FALSE(book.workbook->has_pending_host_calls());
   Recalc(*book.workbook);
@@ -967,10 +945,7 @@ TEST(HostFunctionAsync, FailedFinalReachesZeroAndSavesValueError) {
 
 TEST(HostFunctionAsync, StreamValuelessEndAfterUndrainedPartial) {
   HostBook book;
-  book.workbook->set_calc_mode(CalcMode::kManual);
-  ASSERT_TRUE(Register(book, HostFunctionMode::kStream));
-  SeedHostFormula(*book.workbook);
-  Recalc(*book.workbook);
+  ASSERT_TRUE(PrepareManualHostFormula(book, __LINE__, HostFunctionMode::kStream));
   const std::uint64_t token = book.state.token_at(0U);
   const Value partial = Value::number(42.0);
   ASSERT_EQ(PostValue(*book.workbook, token, &partial, false), FormulonErrorCode::kOk);
@@ -994,19 +969,11 @@ TEST(HostFunctionAsync, SequentialRecalcsEachLogTheirFirstFailure) {
   test::LogRecorder log;
   ASSERT_TRUE(log.probe_and_clear());
   Recalc(*book.workbook);
-  EXPECT_EQ(std::count_if(log.records().begin(), log.records().end(),
-                          [](const std::string& record) {
-                            return record.find("eval.host_function.failed") != std::string::npos;
-                          }),
-            1);
+  EXPECT_EQ(log.count("eval.host_function.failed"), 1U);
   log.clear();
   SetNumber(*book.workbook, 0U, 0U, 2.0);
   Recalc(*book.workbook);
-  EXPECT_EQ(std::count_if(log.records().begin(), log.records().end(),
-                          [](const std::string& record) {
-                            return record.find("eval.host_function.failed") != std::string::npos;
-                          }),
-            1);
+  EXPECT_EQ(log.count("eval.host_function.failed"), 1U);
   EXPECT_EQ(book.state.call_count(), 2U);
 }
 
@@ -1169,10 +1136,7 @@ TEST(HostFunctionAsync, RefreshOnLoadRunsBeforeTheCall) {
 
 TEST(HostFunctionAsync, PartialThatEmptiesDirtySetSweeps) {
   HostBook book;
-  book.workbook->set_calc_mode(CalcMode::kManual);
-  ASSERT_TRUE(Register(book, HostFunctionMode::kStream));
-  SeedHostFormula(*book.workbook);
-  Recalc(*book.workbook);
+  ASSERT_TRUE(PrepareManualHostFormula(book, __LINE__, HostFunctionMode::kStream));
   ClearCell(*book.workbook, 4U, 3U);
   EXPECT_EQ(book.state.cancel_count(), 0U);
   const eval::SheetCellRange viewport{0U, 4U, 4U, 3U, 3U};
@@ -1216,7 +1180,6 @@ TEST(HostFunctionAsync, MoveAssertsQuiescent) {
 }
 
 TEST(HostFunctionAsync, AsyncPartialRejectedThenCancelled) {
-  // async_01_async_partial_rejected_then_cancelled
   RunAsyncCase(AsyncCase{"async_01_async_partial_rejected_then_cancelled",
                          HostFunctionMode::kAsync,
                          CalcMode::kManual,
@@ -1236,7 +1199,6 @@ TEST(HostFunctionAsync, AsyncPartialRejectedThenCancelled) {
 }
 
 TEST(HostFunctionAsync, StreamInlinePartialNextReadDrains) {
-  // async_02_stream_inline_partial_next_read_drains
   RunAsyncCase(AsyncCase{"async_02_stream_inline_partial_next_read_drains",
                          HostFunctionMode::kStream,
                          CalcMode::kAuto,
@@ -1252,7 +1214,6 @@ TEST(HostFunctionAsync, StreamInlinePartialNextReadDrains) {
 }
 
 TEST(HostFunctionAsync, AsyncFullRecalcRestartsResolvedCall) {
-  // async_03_async_full_recalc_restarts_resolved_call
   RunAsyncCase(AsyncCase{"async_03_async_full_recalc_restarts_resolved_call",
                          HostFunctionMode::kAsync,
                          CalcMode::kAuto,
@@ -1274,7 +1235,6 @@ TEST(HostFunctionAsync, AsyncFullRecalcRestartsResolvedCall) {
 }
 
 TEST(HostFunctionAsync, StreamInlineFinalDrainsOnRecalc) {
-  // async_04_stream_inline_final_drains_on_recalc
   RunAsyncCase(AsyncCase{"async_04_stream_inline_final_drains_on_recalc",
                          HostFunctionMode::kStream,
                          CalcMode::kManual,
@@ -1293,7 +1253,6 @@ TEST(HostFunctionAsync, StreamInlineFinalDrainsOnRecalc) {
 }
 
 TEST(HostFunctionAsync, AsyncFinalWaitsForManualRecalc) {
-  // async_05_async_final_waits_for_manual_recalc
   RunAsyncCase(AsyncCase{"async_05_async_final_waits_for_manual_recalc",
                          HostFunctionMode::kAsync,
                          CalcMode::kManual,
@@ -1316,7 +1275,6 @@ TEST(HostFunctionAsync, AsyncFinalWaitsForManualRecalc) {
 }
 
 TEST(HostFunctionAsync, AsyncSharedKeyChangesWithArgs) {
-  // async_06_async_shared_key_changes_with_args
   RunAsyncCase(AsyncCase{"async_06_async_shared_key_changes_with_args",
                          HostFunctionMode::kAsync,
                          CalcMode::kManual,
@@ -1337,7 +1295,6 @@ TEST(HostFunctionAsync, AsyncSharedKeyChangesWithArgs) {
 }
 
 TEST(HostFunctionAsync, StreamRemoveCancelsSharedCall) {
-  // async_07_stream_remove_cancels_shared_call
   RunAsyncCase(AsyncCase{"async_07_stream_remove_cancels_shared_call",
                          HostFunctionMode::kStream,
                          CalcMode::kAuto,
@@ -1357,7 +1314,6 @@ TEST(HostFunctionAsync, StreamRemoveCancelsSharedCall) {
 }
 
 TEST(HostFunctionAsync, AsyncInsertPreservesSharedToken) {
-  // async_08_async_insert_preserves_shared_token
   RunAsyncCase(AsyncCase{"async_08_async_insert_preserves_shared_token",
                          HostFunctionMode::kAsync,
                          CalcMode::kAuto,
@@ -1378,7 +1334,6 @@ TEST(HostFunctionAsync, AsyncInsertPreservesSharedToken) {
 }
 
 TEST(HostFunctionAsync, AsyncRemoveLeavesManualCache) {
-  // async_09_async_remove_leaves_manual_cache
   RunAsyncCase(AsyncCase{"async_09_async_remove_leaves_manual_cache",
                          HostFunctionMode::kAsync,
                          CalcMode::kManual,
@@ -1400,7 +1355,6 @@ TEST(HostFunctionAsync, AsyncRemoveLeavesManualCache) {
 }
 
 TEST(HostFunctionAsync, AsyncClearAfterFinalSkipsCancel) {
-  // async_10_async_clear_after_final_skips_cancel
   RunAsyncCase(AsyncCase{"async_10_async_clear_after_final_skips_cancel",
                          HostFunctionMode::kAsync,
                          CalcMode::kAuto,
@@ -1418,7 +1372,6 @@ TEST(HostFunctionAsync, AsyncClearAfterFinalSkipsCancel) {
 }
 
 TEST(HostFunctionAsync, StreamFullRecalcKeepsSharedValue) {
-  // async_11_stream_full_recalc_keeps_shared_value
   RunAsyncCase(AsyncCase{"async_11_stream_full_recalc_keeps_shared_value",
                          HostFunctionMode::kStream,
                          CalcMode::kManual,
@@ -1436,7 +1389,6 @@ TEST(HostFunctionAsync, StreamFullRecalcKeepsSharedValue) {
 }
 
 TEST(HostFunctionAsync, StreamArgChangeCancelsOldToken) {
-  // async_12_stream_arg_change_cancels_old_token
   RunAsyncCase(AsyncCase{"async_12_stream_arg_change_cancels_old_token",
                          HostFunctionMode::kStream,
                          CalcMode::kAuto,
@@ -1458,7 +1410,6 @@ TEST(HostFunctionAsync, StreamArgChangeCancelsOldToken) {
 }
 
 TEST(HostFunctionAsync, StreamCfDrainsInlinePartial) {
-  // async_13_stream_cf_drains_inline_partial
   RunAsyncCase(AsyncCase{"async_13_stream_cf_drains_inline_partial",
                          HostFunctionMode::kStream,
                          CalcMode::kAuto,
@@ -1476,7 +1427,6 @@ TEST(HostFunctionAsync, StreamCfDrainsInlinePartial) {
 }
 
 TEST(HostFunctionAsync, AsyncArgChangeCancelsOldToken) {
-  // async_14_async_arg_change_cancels_old_token
   RunAsyncCase(AsyncCase{"async_14_async_arg_change_cancels_old_token",
                          HostFunctionMode::kAsync,
                          CalcMode::kManual,
@@ -1499,7 +1449,6 @@ TEST(HostFunctionAsync, AsyncArgChangeCancelsOldToken) {
 }
 
 TEST(HostFunctionAsync, AsyncInsertKeepsResolvedKey) {
-  // async_15_async_insert_keeps_resolved_key
   RunAsyncCase(AsyncCase{"async_15_async_insert_keeps_resolved_key",
                          HostFunctionMode::kAsync,
                          CalcMode::kManual,
@@ -1518,7 +1467,6 @@ TEST(HostFunctionAsync, AsyncInsertKeepsResolvedKey) {
 }
 
 TEST(HostFunctionAsync, StreamInlinePartialWaitsForRecalc) {
-  // async_16_stream_inline_partial_waits_for_recalc
   RunAsyncCase(AsyncCase{"async_16_stream_inline_partial_waits_for_recalc",
                          HostFunctionMode::kStream,
                          CalcMode::kManual,
@@ -1536,7 +1484,6 @@ TEST(HostFunctionAsync, StreamInlinePartialWaitsForRecalc) {
 }
 
 TEST(HostFunctionAsync, StreamInsertKeepsQueuedPartial) {
-  // async_17_stream_insert_keeps_queued_partial
   RunAsyncCase(AsyncCase{"async_17_stream_insert_keeps_queued_partial",
                          HostFunctionMode::kStream,
                          CalcMode::kManual,
@@ -1558,7 +1505,6 @@ TEST(HostFunctionAsync, StreamInsertKeepsQueuedPartial) {
 }
 
 TEST(HostFunctionAsync, StreamBackgroundPartialUpdatesSharedCells) {
-  // async_18_stream_background_partial_updates_shared_cells
   RunAsyncCase(AsyncCase{"async_18_stream_background_partial_updates_shared_cells",
                          HostFunctionMode::kStream,
                          CalcMode::kAuto,
@@ -1579,7 +1525,6 @@ TEST(HostFunctionAsync, StreamBackgroundPartialUpdatesSharedCells) {
 }
 
 TEST(HostFunctionAsync, StreamClearDefersCancelUntilRecalc) {
-  // async_19_stream_clear_defers_cancel_until_recalc
   RunAsyncCase(AsyncCase{"async_19_stream_clear_defers_cancel_until_recalc",
                          HostFunctionMode::kStream,
                          CalcMode::kManual,
@@ -1601,7 +1546,6 @@ TEST(HostFunctionAsync, StreamClearDefersCancelUntilRecalc) {
 }
 
 TEST(HostFunctionAsync, AsyncFullRecalcDrainsAndRestarts) {
-  // async_20_async_full_recalc_drains_and_restarts
   RunAsyncCase(AsyncCase{
       "async_20_async_full_recalc_drains_and_restarts",
       HostFunctionMode::kAsync,
@@ -1625,7 +1569,6 @@ TEST(HostFunctionAsync, AsyncFullRecalcDrainsAndRestarts) {
 }
 
 TEST(HostFunctionAsync, StreamClearCancelsLastSubscriber) {
-  // async_21_stream_clear_cancels_last_subscriber
   RunAsyncCase(AsyncCase{"async_21_stream_clear_cancels_last_subscriber",
                          HostFunctionMode::kStream,
                          CalcMode::kManual,
@@ -1650,7 +1593,6 @@ TEST(HostFunctionAsync, StreamClearCancelsLastSubscriber) {
 }
 
 TEST(HostFunctionAsync, AsyncBackgroundFinalWaitsForRecalc) {
-  // async_22_async_background_final_waits_for_recalc
   RunAsyncCase(AsyncCase{"async_22_async_background_final_waits_for_recalc",
                          HostFunctionMode::kAsync,
                          CalcMode::kManual,
@@ -1673,7 +1615,6 @@ TEST(HostFunctionAsync, AsyncBackgroundFinalWaitsForRecalc) {
 }
 
 TEST(HostFunctionAsync, StreamBackgroundPartialVisibleToCf) {
-  // async_23_stream_background_partial_visible_to_cf
   RunAsyncCase(AsyncCase{"async_23_stream_background_partial_visible_to_cf",
                          HostFunctionMode::kStream,
                          CalcMode::kManual,
@@ -1694,7 +1635,6 @@ TEST(HostFunctionAsync, StreamBackgroundPartialVisibleToCf) {
 }
 
 TEST(HostFunctionAsync, AsyncDestroyAfterFinalSkipsCancel) {
-  // async_24_async_destroy_after_final_skips_cancel
   RunAsyncCase(AsyncCase{"async_24_async_destroy_after_final_skips_cancel",
                          HostFunctionMode::kAsync,
                          CalcMode::kManual,
@@ -1714,7 +1654,6 @@ TEST(HostFunctionAsync, AsyncDestroyAfterFinalSkipsCancel) {
 }
 
 TEST(HostFunctionAsync, AsyncAutoReadDrainsFinalForCf) {
-  // async_25_async_auto_read_drains_final_for_cf
   RunAsyncCase(AsyncCase{"async_25_async_auto_read_drains_final_for_cf",
                          HostFunctionMode::kAsync,
                          CalcMode::kAuto,
@@ -1734,7 +1673,6 @@ TEST(HostFunctionAsync, AsyncAutoReadDrainsFinalForCf) {
 }
 
 TEST(HostFunctionAsync, StreamAutoReadDrainsPartial) {
-  // async_26_stream_auto_read_drains_partial
   RunAsyncCase(AsyncCase{"async_26_stream_auto_read_drains_partial",
                          HostFunctionMode::kStream,
                          CalcMode::kAuto,

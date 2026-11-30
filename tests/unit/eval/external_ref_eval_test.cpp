@@ -118,6 +118,17 @@ ExternalLinkRecord SourceLink() {
   return rec;
 }
 
+template <typename Writer, typename Reader>
+void ExpectFormulaTextRoundTrip(const Workbook& workbook, const std::string& formula, Writer writer, Reader reader) {
+  auto saved = writer(workbook);
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  auto loaded = reader(io::ByteSpan{saved.value().data(), saved.value().size()}, {});
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  const Cell* cell = loaded.value().workbook.sheet(0U).cell_at(0U, 0U);
+  ASSERT_NE(cell, nullptr);
+  EXPECT_EQ(cell->formula_text, formula);
+}
+
 class ExternalRefEval : public ::testing::Test {
  protected:
   void SetUp() override {
@@ -127,13 +138,7 @@ class ExternalRefEval : public ::testing::Test {
     wb_.set_external_links(std::move(links));
   }
 
-  Value Eval(const std::string& formula) {
-    EXPECT_TRUE(static_cast<bool>(wb_.set_cell_formula(0, 0, 0, formula))) << formula;
-    auto recalc_or = wb_.recalc(eval::default_registry());
-    EXPECT_TRUE(static_cast<bool>(recalc_or)) << formula;
-    const Cell* cell = wb_.sheet(0).cell_at(0, 0);
-    return cell == nullptr ? Value::blank() : cell->cached_value;
-  }
+  Value Eval(const std::string& formula) { return EvalAt(0U, 0U, formula); }
 
   void ExpectNumber(const std::string& formula, double expected) {
     const Value v = Eval(formula);
@@ -188,6 +193,21 @@ class ExternalRefEval : public ::testing::Test {
     EXPECT_TRUE(static_cast<bool>(recalc_or)) << formula;
     const Cell* cell = wb_.sheet(0).cell_at(row, col);
     return cell == nullptr ? Value::blank() : cell->cached_value;
+  }
+
+  // Evaluates the parsed expression at column A of the requested row.
+  Value EvalArrayAt(std::uint32_t row, const parser::AstNode& root, Arena& eval_arena) {
+    eval::EvalState state;
+    const eval::EvalContext base(wb_, wb_.sheet(0), state);
+    return eval::evaluate(root, eval_arena, eval::default_registry(), base.with_formula_cell(row, 0U));
+  }
+
+  Value EvalArrayAt(std::uint32_t row, const std::string& formula, Arena& eval_arena) {
+    Arena parse_arena;
+    parser::Parser p(formula, parse_arena);
+    const parser::AstNode* root = p.parse();
+    EXPECT_NE(root, nullptr) << formula;
+    return EvalArrayAt(row, *root, eval_arena);
   }
 
   Workbook wb_ = Workbook::create_empty();
@@ -274,21 +294,14 @@ TEST_F(ExternalRefEval, EnteredExternalBookFunctionCallRoundTrips) {
   EXPECT_EQ(entered->formula_text, formula);
   EXPECT_EQ(entered->cached_value, Value::error(ErrorCode::Name));
 
-  auto xlsx_saved = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsx_saved)) << xlsx_saved.error().message;
-  auto xlsx_loaded = io::read_ooxml(io::ByteSpan{xlsx_saved.value().data(), xlsx_saved.value().size()});
-  ASSERT_TRUE(static_cast<bool>(xlsx_loaded)) << xlsx_loaded.error().message;
-  const Cell* xlsx_cell = xlsx_loaded.value().workbook.sheet(0U).cell_at(0U, 0U);
-  ASSERT_NE(xlsx_cell, nullptr);
-  EXPECT_EQ(xlsx_cell->formula_text, formula);
-
-  auto xlsb_saved = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsb_saved)) << xlsb_saved.error().message;
-  auto xlsb_loaded = io::xlsb::read_xlsb(io::ByteSpan{xlsb_saved.value().data(), xlsb_saved.value().size()});
-  ASSERT_TRUE(static_cast<bool>(xlsb_loaded)) << xlsb_loaded.error().message;
-  const Cell* xlsb_cell = xlsb_loaded.value().workbook.sheet(0U).cell_at(0U, 0U);
-  ASSERT_NE(xlsb_cell, nullptr);
-  EXPECT_EQ(xlsb_cell->formula_text, formula);
+  {
+    SCOPED_TRACE("xlsx " + formula);
+    ASSERT_NO_FATAL_FAILURE(ExpectFormulaTextRoundTrip(wb, formula, &io::write_ooxml, &io::read_ooxml));
+  }
+  {
+    SCOPED_TRACE("xlsb " + formula);
+    ASSERT_NO_FATAL_FAILURE(ExpectFormulaTextRoundTrip(wb, formula, &io::xlsb::write_xlsb, &io::xlsb::read_xlsb));
+  }
 }
 
 TEST_F(ExternalRefEval, BookScopeNames) {
@@ -417,28 +430,17 @@ class ExternalRefBlank : public ExternalRefEval {
     wb_.set_external_links(std::move(links));
   }
 
-  // Evaluates `formula` as the only formula of the host sheet's A1 and
-  // returns its un-spilled array result.
-  Value EvalArrayAt(std::uint32_t row, const std::string& formula, Arena& eval_arena) {
-    Arena parse_arena;
-    parser::Parser p(formula, parse_arena);
-    const parser::AstNode* root = p.parse();
-    EXPECT_NE(root, nullptr) << formula;
-    eval::EvalState state;
-    const eval::EvalContext base(wb_, wb_.sheet(0), state);
-    return eval::evaluate(*root, eval_arena, eval::default_registry(), base.with_formula_cell(row, 0U));
-  }
-
-  void ExpectTailSpill(const std::string& formula, double head_first, double head_last) {
+  void ExpectTailSpill(const std::string& formula, double head_first, double head_last, int caller_line) {
+    const ::testing::ScopedTrace trace(__FILE__, caller_line, formula);
     Arena arena;
     const Value v = EvalArrayAt(0U, formula, arena);
-    ASSERT_TRUE(v.is_array()) << formula << " -> " << v.debug_to_string();
-    ASSERT_EQ(v.as_array_rows(), Sheet::kMaxRows) << formula;
-    ASSERT_EQ(v.as_array_cols(), 1U) << formula;
-    EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), head_first) << formula;
-    EXPECT_DOUBLE_EQ(v.as_array_cells()[4].as_number(), head_last) << formula;
-    EXPECT_DOUBLE_EQ(v.as_array_cells()[5].as_number(), 0.0) << formula;
-    EXPECT_DOUBLE_EQ(v.as_array_cells()[Sheet::kMaxRows - 1U].as_number(), 0.0) << formula;
+    ASSERT_TRUE(v.is_array()) << v.debug_to_string();
+    ASSERT_EQ(v.as_array_rows(), Sheet::kMaxRows);
+    ASSERT_EQ(v.as_array_cols(), 1U);
+    EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), head_first);
+    EXPECT_DOUBLE_EQ(v.as_array_cells()[4].as_number(), head_last);
+    EXPECT_DOUBLE_EQ(v.as_array_cells()[5].as_number(), 0.0);
+    EXPECT_DOUBLE_EQ(v.as_array_cells()[Sheet::kMaxRows - 1U].as_number(), 0.0);
   }
 };
 
@@ -461,9 +463,9 @@ TEST_F(ExternalRefBlank, AnUncachedCellIsNotCounted) {
 }
 
 TEST_F(ExternalRefBlank, AWholeColumnSpillsAtItsDeclaredHeight) {
-  ExpectTailSpill("=[Src.xlsx]S!B:B", 10.0, 50.0);
-  ExpectTailSpill("=[Src.xlsx]S!B:B+0", 10.0, 50.0);
-  ExpectTailSpill("=LET(x,[Src.xlsx]S!B:B,x)", 10.0, 50.0);
+  ExpectTailSpill("=[Src.xlsx]S!B:B", 10.0, 50.0, __LINE__);
+  ExpectTailSpill("=[Src.xlsx]S!B:B+0", 10.0, 50.0, __LINE__);
+  ExpectTailSpill("=LET(x,[Src.xlsx]S!B:B,x)", 10.0, 50.0, __LINE__);
 }
 
 TEST_F(ExternalRefBlank, AWholeColumnNotAtTheTopIsASpillError) {
@@ -538,9 +540,7 @@ TEST_F(ExternalRefEval, WholeAxisSpillsOnTheReadOnlyPath) {
   parser::Parser p("=[Src.xlsx]Data!A:A", parse_arena);
   const parser::AstNode* root = p.parse();
   ASSERT_NE(root, nullptr);
-  eval::EvalState state;
-  const eval::EvalContext base(wb_, wb_.sheet(0), state);
-  const Value spilled = eval::evaluate(*root, eval_arena, eval::default_registry(), base.with_formula_cell(1U, 0U));
+  const Value spilled = EvalArrayAt(1U, *root, eval_arena);
   ASSERT_TRUE(spilled.is_error()) << spilled.debug_to_string();
   EXPECT_EQ(spilled.as_error(), ErrorCode::Spill);
 }

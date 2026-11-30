@@ -15,8 +15,10 @@
 #include <vector>
 
 #include "c_api/formulon_c.h"
+#include "formulon_c_host_function_case_support.h"
 #include "formulon_c_out_index.h"
 #include "formulon_c_setters.h"
+#include "formulon_c_test_helpers.h"
 #include "gtest/gtest.h"
 #include "support/json_cases.h"
 #include "value.h"
@@ -24,14 +26,13 @@
 namespace {
 
 using formulon::test_support::Json;
+using formulon::test_support::host_function_case_support::ErrorOrdinal;
+using formulon::test_support::host_function_case_support::HasC;
+using formulon::test_support::host_function_case_support::LoadCases;
+using formulon::test_support::host_function_case_support::Number;
+using formulon::test_support::host_function_case_support::ValueFromJson;
 
-struct WorkbookGuard {
-  fm_workbook_t* handle = nullptr;
-  ~WorkbookGuard() { fm_workbook_destroy(handle); }
-  WorkbookGuard() = default;
-  WorkbookGuard(const WorkbookGuard&) = delete;
-  WorkbookGuard& operator=(const WorkbookGuard&) = delete;
-};
+constexpr char kLoneSurrogateUtf8[] = {static_cast<char>(0xED), static_cast<char>(0xA0), static_cast<char>(0x80), '\0'};
 
 struct ValueArrayGuard {
   fm_value_array_t* handle = nullptr;
@@ -41,60 +42,9 @@ struct ValueArrayGuard {
   ValueArrayGuard& operator=(const ValueArrayGuard&) = delete;
 };
 
-bool LoadCases(Json* out) {
-  return formulon::test_support::LoadRepoJson(__FILE__, "tests/c_api/", "tools/api/host_function_cases.json", out);
-}
-
-bool OnlyHasC(const Json& row) {
-  const Json* only = row.Find("only");
-  if (only == nullptr)
-    return true;
-  for (const Json& surface : only->items) {
-    if (surface.kind == Json::Kind::kString && surface.text == "c")
-      return true;
-  }
-  return false;
-}
-
 bool HasCStatus(const Json& row) {
   const Json* status = row.Find("c_status");
   return status != nullptr && status->kind == Json::Kind::kString;
-}
-
-std::int32_t ErrorOrdinal(const std::string& name) {
-  if (name == "Null")
-    return static_cast<std::int32_t>(formulon::ErrorCode::Null);
-  if (name == "Div0")
-    return static_cast<std::int32_t>(formulon::ErrorCode::Div0);
-  if (name == "Value")
-    return static_cast<std::int32_t>(formulon::ErrorCode::Value);
-  if (name == "Ref")
-    return static_cast<std::int32_t>(formulon::ErrorCode::Ref);
-  if (name == "Name")
-    return static_cast<std::int32_t>(formulon::ErrorCode::Name);
-  if (name == "Num")
-    return static_cast<std::int32_t>(formulon::ErrorCode::Num);
-  if (name == "NA")
-    return static_cast<std::int32_t>(formulon::ErrorCode::NA);
-  if (name == "GettingData")
-    return static_cast<std::int32_t>(formulon::ErrorCode::GettingData);
-  if (name == "Spill")
-    return static_cast<std::int32_t>(formulon::ErrorCode::Spill);
-  if (name == "Calc")
-    return static_cast<std::int32_t>(formulon::ErrorCode::Calc);
-  if (name == "Field")
-    return static_cast<std::int32_t>(formulon::ErrorCode::Field);
-  if (name == "Blocked")
-    return static_cast<std::int32_t>(formulon::ErrorCode::Blocked);
-  if (name == "Connect")
-    return static_cast<std::int32_t>(formulon::ErrorCode::Connect);
-  if (name == "External")
-    return static_cast<std::int32_t>(formulon::ErrorCode::External);
-  if (name == "Busy")
-    return static_cast<std::int32_t>(formulon::ErrorCode::Busy);
-  if (name == "Python")
-    return static_cast<std::int32_t>(formulon::ErrorCode::Python);
-  return static_cast<std::int32_t>(formulon::ErrorCode::Unknown);
 }
 
 std::string Bytes(const Json& bytes) {
@@ -102,41 +52,6 @@ std::string Bytes(const Json& bytes) {
   value.reserve(bytes.items.size());
   for (const Json& byte : bytes.items)
     value.push_back(static_cast<char>(static_cast<unsigned char>(byte.number)));
-  return value;
-}
-
-fm_value_t Number(double number) {
-  fm_value_t value{};
-  value.kind = FM_VALUE_KIND_NUMBER;
-  value.u.number = number;
-  return value;
-}
-
-fm_value_t ValueFromJson(const Json& json, std::vector<std::string>* backing) {
-  fm_value_t value{};
-  if (json.kind == Json::Kind::kNull) {
-    value.kind = FM_VALUE_KIND_BLANK;
-  } else if (json.kind == Json::Kind::kNumber) {
-    value.kind = FM_VALUE_KIND_NUMBER;
-    value.u.number = json.number;
-  } else if (json.kind == Json::Kind::kBool) {
-    value.kind = FM_VALUE_KIND_BOOL;
-    value.u.boolean = json.boolean ? 1 : 0;
-  } else if (json.kind == Json::Kind::kString) {
-    backing->push_back(json.text);
-    value.kind = FM_VALUE_KIND_TEXT;
-    value.u.text = backing->back().c_str();
-  } else if (json.kind == Json::Kind::kObject && json.Find("error") != nullptr) {
-    value.kind = FM_VALUE_KIND_ERROR;
-    value.u.error_code = ErrorOrdinal(json.At("error").text);
-  } else if (json.kind == Json::Kind::kObject && json.Find("utf8") != nullptr) {
-    backing->push_back(Bytes(json.At("utf8")));
-    value.kind = FM_VALUE_KIND_TEXT;
-    value.u.text = backing->back().c_str();
-  } else {
-    ADD_FAILURE() << "unrecognised value shape in the case table";
-    value.kind = FM_VALUE_KIND_BLANK;
-  }
   return value;
 }
 
@@ -280,8 +195,11 @@ fm_status_t SetCallbackResult(fm_host_call_t* call, const Json& result, CallStat
     backing.reserve(rows * cols);
     values.reserve(rows * cols);
     for (std::size_t row = 0; row < rows; ++row) {
-      for (std::size_t col = 0; col < cols; ++col)
-        values.push_back(ValueFromJson(result.items[row].items[col], &backing));
+      for (std::size_t col = 0; col < cols; ++col) {
+        backing.emplace_back();
+        values.push_back(
+            ValueFromJson(result.items[row].items[col], &backing.back(), ErrorOrdinal, __FILE__, __LINE__));
+      }
     }
     const fm_status_t status =
         fm_host_call_set_result_array(call, static_cast<std::uint32_t>(rows), static_cast<std::uint32_t>(cols),
@@ -303,8 +221,8 @@ fm_status_t SetCallbackResult(fm_host_call_t* call, const Json& result, CallStat
     state->setter_statuses.push_back(status);
     return status;
   }
-  std::vector<std::string> backing;
-  const fm_value_t value = ValueFromJson(result, &backing);
+  std::string backing;
+  const fm_value_t value = ValueFromJson(result, &backing, ErrorOrdinal, __FILE__, __LINE__);
   const fm_status_t status = fm_host_call_set_result_value(call, &value);
   state->setter_statuses.push_back(status);
   return status;
@@ -477,8 +395,8 @@ fm_status_t SetCellFromJson(fm_workbook_t* wb, std::size_t sheet, const std::str
   const auto [row, col] = CellAddress(address);
   if (json.kind == Json::Kind::kNull)
     return fm_sheet_set_blank(wb, sheet, row, col);
-  std::vector<std::string> backing;
-  const fm_value_t value = ValueFromJson(json, &backing);
+  std::string backing;
+  const fm_value_t value = ValueFromJson(json, &backing, ErrorOrdinal, __FILE__, __LINE__);
   return fm_sheet_set_value(wb, sheet, row, col, &value);
 }
 
@@ -726,7 +644,7 @@ TEST(HostFunction, EveryCallsCaseAdmittedForC) {
   std::size_t admitted = 0;
   std::size_t ran = 0;
   for (const Json& row : table.At("calls").items) {
-    if (!OnlyHasC(row))
+    if (!HasC(row))
       continue;
     ++admitted;
     SCOPED_TRACE(row.At("id").text);
@@ -943,7 +861,7 @@ TEST(HostFunction, EveryRegistrationCaseAdmittedForC) {
   std::size_t admitted = 0;
   std::size_t ran = 0;
   for (const Json& row : table.At("registrations").items) {
-    if (!OnlyHasC(row.At("spec")) || !HasCStatus(row))
+    if (!HasC(row.At("spec")) || !HasCStatus(row))
       continue;
     ++admitted;
     SCOPED_TRACE(row.At("id").text);
@@ -1126,21 +1044,21 @@ extern "C" fm_status_t ProbeSetter(fm_host_call_t* call, void* user_data) {
       state->status = fm_host_call_set_error_message(call, "");
       break;
     case SetterProbe::kInvalidUtf8Result: {
-      const char invalid[] = {static_cast<char>(0xED), static_cast<char>(0xA0), static_cast<char>(0x80), '\0'};
+      const char* invalid = kLoneSurrogateUtf8;
       value.kind = FM_VALUE_KIND_TEXT;
       value.u.text = invalid;
       state->status = fm_host_call_set_result_value(call, &value);
       break;
     }
     case SetterProbe::kInvalidUtf8ArrayElement: {
-      const char invalid[] = {static_cast<char>(0xED), static_cast<char>(0xA0), static_cast<char>(0x80), '\0'};
+      const char* invalid = kLoneSurrogateUtf8;
       value.kind = FM_VALUE_KIND_TEXT;
       value.u.text = invalid;
       state->status = fm_host_call_set_result_array(call, 1, 1, &value);
       break;
     }
     case SetterProbe::kInvalidUtf8Message: {
-      const char invalid[] = {static_cast<char>(0xED), static_cast<char>(0xA0), static_cast<char>(0x80), '\0'};
+      const char* invalid = kLoneSurrogateUtf8;
       state->status = fm_host_call_set_error_message(call, invalid);
       break;
     }
@@ -1166,13 +1084,21 @@ void ExpectValueError(fm_workbook_t* wb, std::uint32_t row = 4U) {
   EXPECT_EQ(value.u.error_code, static_cast<std::int32_t>(formulon::ErrorCode::Value));
 }
 
-void RunFailedSetterCase(SetterProbe probe, fm_status_t expected_status) {
+void RunFailedSetterCase(SetterProbe probe, fm_status_t expected_status, int caller_line,
+                         bool* setup_completed = nullptr) {
+  const ::testing::ScopedTrace trace(__FILE__, caller_line, "failed setter case");
+  if (setup_completed != nullptr) {
+    *setup_completed = false;
+  }
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
   SetterProbeState state{probe};
   ASSERT_EQ(AddFunction(wb.handle, "HOSTTEST", &ProbeSetter, &state), FM_STATUS_OK);
   ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 4, 3, "=HOSTTEST()"), FM_STATUS_OK);
   ASSERT_EQ(fm_workbook_recalc(wb.handle), FM_STATUS_OK) << fm_get_last_error_message();
+  if (setup_completed != nullptr) {
+    *setup_completed = true;
+  }
   EXPECT_EQ(state.status, expected_status);
   ExpectValueError(wb.handle);
 }
@@ -1206,14 +1132,11 @@ TEST(HostFunction, SetterRejectsInvalidValues) {
   };
   for (const auto& [probe, expected_status] : cases) {
     SCOPED_TRACE(static_cast<int>(probe));
-    WorkbookGuard wb;
-    ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
-    SetterProbeState state{probe};
-    ASSERT_EQ(AddFunction(wb.handle, "HOSTTEST", &ProbeSetter, &state), FM_STATUS_OK);
-    ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 4, 3, "=HOSTTEST()"), FM_STATUS_OK);
-    ASSERT_EQ(fm_workbook_recalc(wb.handle), FM_STATUS_OK) << fm_get_last_error_message();
-    EXPECT_EQ(state.status, expected_status);
-    ExpectValueError(wb.handle);
+    bool setup_completed = false;
+    RunFailedSetterCase(probe, expected_status, __LINE__, &setup_completed);
+    if (!setup_completed) {
+      return;
+    }
   }
 
   WorkbookGuard wb;
@@ -1231,21 +1154,21 @@ TEST(HostFunction, SetterRejectsInvalidValues) {
 }
 
 TEST(HostFunction, ResultTextRejectsMalformedUtf8) {
-  RunFailedSetterCase(SetterProbe::kInvalidUtf8Result, FM_STATUS_BINDING_UTF8ENCODING_ERROR);
+  RunFailedSetterCase(SetterProbe::kInvalidUtf8Result, FM_STATUS_BINDING_UTF8ENCODING_ERROR, __LINE__);
 }
 
 TEST(HostFunction, ArrayElementRejectsMalformedUtf8) {
-  RunFailedSetterCase(SetterProbe::kInvalidUtf8ArrayElement, FM_STATUS_BINDING_UTF8ENCODING_ERROR);
+  RunFailedSetterCase(SetterProbe::kInvalidUtf8ArrayElement, FM_STATUS_BINDING_UTF8ENCODING_ERROR, __LINE__);
 }
 
 TEST(HostFunction, ErrorMessageRejectsMalformedUtf8) {
-  RunFailedSetterCase(SetterProbe::kInvalidUtf8Message, FM_STATUS_BINDING_UTF8ENCODING_ERROR);
+  RunFailedSetterCase(SetterProbe::kInvalidUtf8Message, FM_STATUS_BINDING_UTF8ENCODING_ERROR, __LINE__);
 }
 
 TEST(HostFunction, RegistrationRejectsMalformedUtf8Name) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
-  const char invalid[] = {static_cast<char>(0xED), static_cast<char>(0xA0), static_cast<char>(0x80), '\0'};
+  const char* invalid = kLoneSurrogateUtf8;
   fm_host_function_spec_t spec = FM_STRUCT_INIT(fm_host_function_spec_t);
   spec.name = invalid;
   spec.callback = &ReturnOne;
@@ -1548,7 +1471,7 @@ TEST(HostFunction, FailedAddLeavesUserDataWithCaller) {
 }
 
 TEST(HostFunction, AdapterRefusalAfterParameterConversionLeavesUserDataWithCaller) {
-  const char invalid[] = {static_cast<char>(0xED), static_cast<char>(0xA0), static_cast<char>(0x80), '\0'};
+  const char* invalid = kLoneSurrogateUtf8;
   struct Variant {
     const char* second_name;
     int32_t second_optional;
@@ -1601,7 +1524,7 @@ TEST(HostFunction, ReleaseCallbackRunsOnceForNullUserData) {
 }
 
 TEST(HostFunction, RegistrationRejectsMalformedUtf8InEveryText) {
-  const char invalid[] = {static_cast<char>(0xED), static_cast<char>(0xA0), static_cast<char>(0x80), '\0'};
+  const char* invalid = kLoneSurrogateUtf8;
   struct Variant {
     const char* description;
     const char* second_name;
@@ -1628,7 +1551,7 @@ TEST(HostFunction, RegistrationRejectsMalformedUtf8InEveryText) {
 }
 
 TEST(HostFunction, NullParameterNameIsReportedBeforeMalformedText) {
-  const char invalid[] = {static_cast<char>(0xED), static_cast<char>(0xA0), static_cast<char>(0x80), '\0'};
+  const char* invalid = kLoneSurrogateUtf8;
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
   fm_host_param_t params[2]{};
@@ -1647,7 +1570,7 @@ TEST(HostFunction, NullParameterNameIsReportedBeforeMalformedText) {
 }
 
 TEST(HostFunction, RegistryLookupRefusesEmptyAndMalformedNames) {
-  const char invalid[] = {static_cast<char>(0xED), static_cast<char>(0xA0), static_cast<char>(0x80), '\0'};
+  const char* invalid = kLoneSurrogateUtf8;
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
   ASSERT_EQ(AddFunction(wb.handle, "HOSTTEST"), FM_STATUS_OK);

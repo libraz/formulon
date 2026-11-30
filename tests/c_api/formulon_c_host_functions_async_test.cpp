@@ -9,6 +9,8 @@
 #include <vector>
 
 #include "c_api/formulon_c.h"
+#include "formulon_c_host_function_case_support.h"
+#include "formulon_c_test_helpers.h"
 #include "gtest/gtest.h"
 #include "support/json_cases.h"
 #include "value.h"
@@ -16,81 +18,18 @@
 namespace {
 
 using formulon::test_support::Json;
+namespace case_support = formulon::test_support::host_function_case_support;
+using case_support::HasC;
+using case_support::LoadCases;
+using case_support::Number;
+using case_support::ValueFromJson;
 
-struct WorkbookGuard {
-  fm_workbook_t* handle = nullptr;
-  WorkbookGuard() = default;
-  WorkbookGuard(const WorkbookGuard&) = delete;
-  WorkbookGuard& operator=(const WorkbookGuard&) = delete;
-  ~WorkbookGuard() { fm_workbook_destroy(handle); }
-};
-
-bool LoadCases(Json* out) {
-  return formulon::test_support::LoadRepoJson(__FILE__, "tests/c_api/", "tools/api/host_function_cases.json", out);
-}
-
-std::int32_t ErrorOrdinal(const std::string& name) {
-  if (name == "Busy")
-    return static_cast<std::int32_t>(formulon::ErrorCode::Busy);
-  if (name == "Name")
-    return static_cast<std::int32_t>(formulon::ErrorCode::Name);
-  if (name == "Value")
-    return static_cast<std::int32_t>(formulon::ErrorCode::Value);
-  if (name == "NA")
-    return static_cast<std::int32_t>(formulon::ErrorCode::NA);
-  if (name == "Ref")
-    return static_cast<std::int32_t>(formulon::ErrorCode::Ref);
-  if (name == "Num")
-    return static_cast<std::int32_t>(formulon::ErrorCode::Num);
-  if (name == "Div0")
-    return static_cast<std::int32_t>(formulon::ErrorCode::Div0);
-  if (name == "Null")
-    return static_cast<std::int32_t>(formulon::ErrorCode::Null);
-  if (name == "Calc")
-    return static_cast<std::int32_t>(formulon::ErrorCode::Calc);
-  if (name == "Spill")
-    return static_cast<std::int32_t>(formulon::ErrorCode::Spill);
-  if (name == "GettingData")
-    return static_cast<std::int32_t>(formulon::ErrorCode::GettingData);
-  if (name == "Field")
-    return static_cast<std::int32_t>(formulon::ErrorCode::Field);
-  if (name == "Blocked")
-    return static_cast<std::int32_t>(formulon::ErrorCode::Blocked);
-  if (name == "Connect")
-    return static_cast<std::int32_t>(formulon::ErrorCode::Connect);
-  if (name == "External")
-    return static_cast<std::int32_t>(formulon::ErrorCode::External);
-  if (name == "Python")
-    return static_cast<std::int32_t>(formulon::ErrorCode::Python);
-  EXPECT_EQ(name, "Unknown");
-  return static_cast<std::int32_t>(formulon::ErrorCode::Unknown);
-}
-
-fm_value_t Number(double number) {
-  fm_value_t value{};
-  value.kind = FM_VALUE_KIND_NUMBER;
-  value.u.number = number;
-  return value;
-}
-
-fm_value_t ValueFromJson(const Json& json, std::string* backing) {
-  fm_value_t value{};
-  if (json.kind == Json::Kind::kNull) {
-    value.kind = FM_VALUE_KIND_BLANK;
-  } else if (json.kind == Json::Kind::kBool) {
-    value.kind = FM_VALUE_KIND_BOOL;
-    value.u.boolean = json.boolean ? 1 : 0;
-  } else if (json.kind == Json::Kind::kNumber) {
-    value = Number(json.number);
-  } else if (json.kind == Json::Kind::kString) {
-    *backing = json.text;
-    value.kind = FM_VALUE_KIND_TEXT;
-    value.u.text = backing->c_str();
-  } else if (json.kind == Json::Kind::kObject && json.Find("error") != nullptr) {
-    value.kind = FM_VALUE_KIND_ERROR;
-    value.u.error_code = ErrorOrdinal(json.At("error").text);
+std::int32_t CheckedErrorOrdinal(const std::string& name) {
+  const std::int32_t ordinal = case_support::ErrorOrdinal(name);
+  if (ordinal == static_cast<std::int32_t>(formulon::ErrorCode::Unknown)) {
+    EXPECT_EQ(name, "Unknown");
   }
-  return value;
+  return ordinal;
 }
 
 void ExpectValue(const fm_value_t& actual, const Json& expected) {
@@ -108,7 +47,7 @@ void ExpectValue(const fm_value_t& actual, const Json& expected) {
     EXPECT_EQ(actual.u.text, expected.text);
   } else if (expected.kind == Json::Kind::kObject && expected.Find("error") != nullptr) {
     ASSERT_EQ(actual.kind, FM_VALUE_KIND_ERROR);
-    EXPECT_EQ(actual.u.error_code, ErrorOrdinal(expected.At("error").text));
+    EXPECT_EQ(actual.u.error_code, CheckedErrorOrdinal(expected.At("error").text));
   } else {
     ADD_FAILURE() << "unsupported expected C value";
   }
@@ -129,7 +68,7 @@ fm_status_t SetCellValue(fm_workbook_t* wb, const std::string& address, const Js
   if (value.kind == Json::Kind::kNull)
     return fm_sheet_set_blank(wb, 0, row, col);
   std::string backing;
-  const fm_value_t native = ValueFromJson(value, &backing);
+  const fm_value_t native = ValueFromJson(value, &backing, CheckedErrorOrdinal, __FILE__, __LINE__);
   return fm_sheet_set_value(wb, 0, row, col, &native);
 }
 
@@ -188,7 +127,7 @@ void IgnoreCancel(std::uint64_t, void*) {}
 
 fm_status_t PostJsonValue(fm_workbook_t* wb, std::uint64_t token, const Json& value, bool final) {
   std::string backing;
-  const fm_value_t native = ValueFromJson(value, &backing);
+  const fm_value_t native = ValueFromJson(value, &backing, CheckedErrorOrdinal, __FILE__, __LINE__);
   return fm_workbook_post_host_result_value(wb, token, &native, final ? 1 : 0);
 }
 
@@ -200,7 +139,8 @@ fm_status_t PostJsonArray(fm_workbook_t* wb, std::uint64_t token, const Json& ar
   values.reserve(rows * cols);
   for (std::uint32_t row = 0; row < rows; ++row) {
     for (std::uint32_t col = 0; col < cols; ++col) {
-      values.push_back(ValueFromJson(array.items[row].items[col], &strings[row * cols + col]));
+      values.push_back(ValueFromJson(array.items[row].items[col], &strings[row * cols + col], CheckedErrorOrdinal,
+                                     __FILE__, __LINE__));
     }
   }
   return fm_workbook_post_host_result_array(wb, token, rows, cols, values.empty() ? nullptr : values.data(),
@@ -262,17 +202,6 @@ fm_status_t RegisterAsync(fm_workbook_t* wb, AsyncState* state, const Json* spec
   state->workbook = wb;
   const char* registered_name = nullptr;
   return fm_workbook_add_host_function(wb, &spec, &registered_name);
-}
-
-bool HasC(const Json& row) {
-  const Json* only = row.Find("only");
-  if (only == nullptr)
-    return true;
-  for (const Json& surface : only->items) {
-    if (surface.kind == Json::Kind::kString && surface.text == "c")
-      return true;
-  }
-  return false;
 }
 
 void PopulateFixture(fm_workbook_t* wb, const Json& fixture) {

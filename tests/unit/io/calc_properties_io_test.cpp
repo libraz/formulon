@@ -47,6 +47,8 @@ constexpr std::uint32_t kCalcFeaturesFrt = 0x00001100U;
 constexpr std::uint32_t kCompatibilityVersionFrt = 0x0002004DU;
 constexpr std::string_view kCalcFeaturesUri = "{B58B0392-4F1F-4190-BB64-5DF3571DCE5F}";
 constexpr std::string_view kBookViewExtUri = "{00000000-0000-0000-0000-00000000F00D}";
+constexpr char kUdfCallsXlsx[] = "excel/host_functions/excel_saved/udf_calls.xlsx";
+constexpr char kUdfCallsXlsb[] = "excel/host_functions/excel_saved/udf_calls.xlsb";
 
 Bytes ReadFixture(const std::string& relative) {
   std::ifstream in(std::string(FORMULON_FIXTURES_DIR) + "/" + relative, std::ios::binary);
@@ -220,21 +222,6 @@ std::size_t IndexOf(const std::vector<RecordData>& records, std::uint16_t type) 
   return found == records.end() ? records.size() : static_cast<std::size_t>(found - records.begin());
 }
 
-std::vector<RecordData> CalcFeaturesBlock(const std::vector<RecordData>& records) {
-  const std::size_t begin_record = IndexOf(records, kBeginCalcFeatures);
-  if (begin_record == records.size() || begin_record == 0U) {
-    return {};
-  }
-  const std::size_t start = begin_record - 1U;
-  for (std::size_t end = begin_record + 1U; end < records.size(); ++end) {
-    if (records[end].type == kFrtEnd) {
-      return std::vector<RecordData>(records.begin() + static_cast<std::ptrdiff_t>(start),
-                                     records.begin() + static_cast<std::ptrdiff_t>(end + 1U));
-    }
-  }
-  return {};
-}
-
 void ExpectSameRecords(const std::vector<RecordData>& expected, const std::vector<RecordData>& actual) {
   ASSERT_EQ(expected.size(), actual.size());
   for (std::size_t i = 0; i < expected.size(); ++i) {
@@ -297,6 +284,22 @@ std::pair<std::size_t, std::size_t> CalcFeaturesBlockRange(const std::vector<Rec
     }
   }
   return {begin_record - 1U, records.size()};
+}
+
+std::vector<RecordData> CalcFeaturesBlock(const std::vector<RecordData>& records) {
+  const std::pair<std::size_t, std::size_t> range = CalcFeaturesBlockRange(records);
+  if (range.first == records.size() || records[range.second - 1U].type != kFrtEnd) {
+    return {};
+  }
+  return std::vector<RecordData>(records.begin() + static_cast<std::ptrdiff_t>(range.first),
+                                 records.begin() + static_cast<std::ptrdiff_t>(range.second));
+}
+
+void ExpectSameXlsxCalcProperties(const std::string& actual_xml, const std::string& expected_xml, int caller_line) {
+  ::testing::ScopedTrace trace(__FILE__, caller_line, "XLSX calculation properties");
+  EXPECT_EQ(Element(actual_xml, "fileVersion"), Element(expected_xml, "fileVersion"));
+  EXPECT_EQ(Element(actual_xml, "calcPr"), Element(expected_xml, "calcPr"));
+  EXPECT_EQ(ExtByUri(RootExtList(actual_xml), kCalcFeaturesUri), ExtByUri(RootExtList(expected_xml), kCalcFeaturesUri));
 }
 
 std::vector<RecordData> MalformedCalcFeatures(const Bytes& source, const std::string& kind) {
@@ -371,7 +374,7 @@ std::uint32_t ReadU32(const Bytes& bytes, std::size_t offset) {
 }
 
 TEST(CalcFeaturesIo, XlsxExcelBookKeepsAllThreeItemsByteForByte) {
-  const Bytes source = ReadFixture("excel/host_functions/excel_saved/udf_calls.xlsx");
+  const Bytes source = ReadFixture(kUdfCallsXlsx);
   const std::string source_xml = EntryText(source, "xl/workbook.xml");
   const Workbook workbook = LoadXlsx(source);
   const Bytes saved = SaveXlsx(workbook);
@@ -384,7 +387,7 @@ TEST(CalcFeaturesIo, XlsxExcelBookKeepsAllThreeItemsByteForByte) {
 }
 
 TEST(CalcFeaturesIo, XlsbExcelBookKeepsAllThreeItems) {
-  const Bytes source = ReadFixture("excel/host_functions/excel_saved/udf_calls.xlsb");
+  const Bytes source = ReadFixture(kUdfCallsXlsb);
   const std::vector<RecordData> source_records = WorkbookRecords(source);
   const Workbook workbook = LoadXlsb(source);
   const Bytes saved = SaveXlsb(workbook);
@@ -398,11 +401,10 @@ TEST(CalcFeaturesIo, XlsbExcelBookKeepsAllThreeItems) {
 }
 
 TEST(CalcFeaturesIo, XlsxToXlsbMatchesExcelsTwin) {
-  const Workbook workbook = LoadXlsx(ReadFixture("excel/host_functions/excel_saved/udf_calls.xlsx"));
+  const Workbook workbook = LoadXlsx(ReadFixture(kUdfCallsXlsx));
   const Bytes converted = SaveXlsb(workbook);
   const std::vector<RecordData> converted_records = WorkbookRecords(converted);
-  const std::vector<RecordData> excel_records =
-      WorkbookRecords(ReadFixture("excel/host_functions/excel_saved/udf_calls.xlsb"));
+  const std::vector<RecordData> excel_records = WorkbookRecords(ReadFixture(kUdfCallsXlsb));
 
   EXPECT_EQ(Payloads(converted_records, kBrtFileVersion), Payloads(excel_records, kBrtFileVersion));
   ExpectCalcPropEqualExceptThreadCount(excel_records, converted_records);
@@ -411,15 +413,12 @@ TEST(CalcFeaturesIo, XlsxToXlsbMatchesExcelsTwin) {
 }
 
 TEST(CalcFeaturesIo, XlsbToXlsxMatchesExcelsTwin) {
-  const Workbook workbook = LoadXlsb(ReadFixture("excel/host_functions/excel_saved/udf_calls.xlsb"));
+  const Workbook workbook = LoadXlsb(ReadFixture(kUdfCallsXlsb));
   const Bytes converted = SaveXlsx(workbook);
   const std::string converted_xml = EntryText(converted, "xl/workbook.xml");
-  const std::string excel_xml =
-      EntryText(ReadFixture("excel/host_functions/excel_saved/udf_calls.xlsx"), "xl/workbook.xml");
+  const std::string excel_xml = EntryText(ReadFixture(kUdfCallsXlsx), "xl/workbook.xml");
 
-  EXPECT_EQ(Element(converted_xml, "fileVersion"), Element(excel_xml, "fileVersion"));
-  EXPECT_EQ(Element(converted_xml, "calcPr"), Element(excel_xml, "calcPr"));
-  EXPECT_EQ(ExtByUri(RootExtList(converted_xml), kCalcFeaturesUri), ExtByUri(RootExtList(excel_xml), kCalcFeaturesUri));
+  ExpectSameXlsxCalcProperties(converted_xml, excel_xml, __LINE__);
 }
 
 TEST(CalcFeaturesIo, XlsxExtOrderIsKeptWithOtherExts) {
@@ -523,8 +522,8 @@ TEST(CalcFeaturesIo, NewWorkbookWritesExcelsThreeItems) {
 
   const std::string win_xlsx = "excel/win/pivot_days_end/pivot_days_end.xlsx";
   const std::string win_xlsb = "excel/win/pivot_days_end/pivot_days_end.xlsb";
-  const std::string mac_xlsx = "excel/host_functions/excel_saved/udf_calls.xlsx";
-  const std::string mac_xlsb = "excel/host_functions/excel_saved/udf_calls.xlsb";
+  const std::string mac_xlsx = kUdfCallsXlsx;
+  const std::string mac_xlsb = kUdfCallsXlsb;
   check_new_workbook(Workbook::create(), win_xlsx, win_xlsb);
   Workbook empty = Workbook::create_empty();
   empty.add_sheet("Sheet1");
@@ -558,10 +557,7 @@ TEST(CalcFeaturesIo, NewWorkbookItemsSurviveAReload) {
   const Bytes xlsx_second_save = SaveXlsx(xlsx_loaded);
   const std::string xlsx_first_xml = EntryText(xlsx_first_save, "xl/workbook.xml");
   const std::string xlsx_second_xml = EntryText(xlsx_second_save, "xl/workbook.xml");
-  EXPECT_EQ(Element(xlsx_second_xml, "fileVersion"), Element(xlsx_first_xml, "fileVersion"));
-  EXPECT_EQ(Element(xlsx_second_xml, "calcPr"), Element(xlsx_first_xml, "calcPr"));
-  EXPECT_EQ(ExtByUri(RootExtList(xlsx_second_xml), kCalcFeaturesUri),
-            ExtByUri(RootExtList(xlsx_first_xml), kCalcFeaturesUri));
+  ExpectSameXlsxCalcProperties(xlsx_second_xml, xlsx_first_xml, __LINE__);
 
   const Bytes xlsb_first_save = SaveXlsb(workbook);
   Workbook xlsb_loaded = LoadXlsb(xlsb_first_save);
@@ -646,7 +642,7 @@ TEST(CalcFeaturesIo, BooksWithoutTheItemsStayWithout) {
 }
 
 TEST(CalcFeaturesIo, NonConformingXlsxExtIsKeptRawAndCountedOnXlsb) {
-  const Bytes source = ReadFixture("excel/host_functions/excel_saved/udf_calls.xlsx");
+  const Bytes source = ReadFixture(kUdfCallsXlsx);
   const std::string workbook_xml = EntryText(source, "xl/workbook.xml");
   const std::string raw_ext = ExtByUri(RootExtList(workbook_xml), kCalcFeaturesUri);
   ASSERT_FALSE(raw_ext.empty());
@@ -720,7 +716,7 @@ std::string WorkbookXmlWithCalcFeatures(const std::string& workbook_xml, const s
 }
 
 TEST(CalcFeaturesIo, XlsxFeatureCountAndNameLengthAtCapAreModelled) {
-  const Bytes source = ReadFixture("excel/host_functions/excel_saved/udf_calls.xlsx");
+  const Bytes source = ReadFixture(kUdfCallsXlsx);
   const std::string workbook_xml = EntryText(source, "xl/workbook.xml");
   const std::vector<std::vector<std::string>> cases = {NumberedFeatureNames(64U), {FeatureNameOfBytes(256U)}};
   for (const std::vector<std::string>& names : cases) {
@@ -731,7 +727,7 @@ TEST(CalcFeaturesIo, XlsxFeatureCountAndNameLengthAtCapAreModelled) {
 }
 
 TEST(CalcFeaturesIo, XlsxFeatureCountOrNameLengthOverCapIsKeptRaw) {
-  const Bytes source = ReadFixture("excel/host_functions/excel_saved/udf_calls.xlsx");
+  const Bytes source = ReadFixture(kUdfCallsXlsx);
   const std::string workbook_xml = EntryText(source, "xl/workbook.xml");
   const std::vector<std::vector<std::string>> cases = {NumberedFeatureNames(65U), {FeatureNameOfBytes(257U)}};
   for (const std::vector<std::string>& names : cases) {
@@ -744,7 +740,7 @@ TEST(CalcFeaturesIo, XlsxFeatureCountOrNameLengthOverCapIsKeptRaw) {
 }
 
 TEST(CalcFeaturesIo, NonConformingXlsbBlockIsSkippedAndCounted) {
-  const Bytes source = ReadFixture("excel/host_functions/excel_saved/udf_calls.xlsb");
+  const Bytes source = ReadFixture(kUdfCallsXlsb);
   const auto baseline = xlsb::read_xlsb(SpanOf(source));
   ASSERT_TRUE(static_cast<bool>(baseline)) << (baseline ? "" : baseline.error().message);
   const std::uint32_t baseline_skipped = baseline.value().skipped_feature_count;
@@ -808,7 +804,7 @@ TEST(FileVersionIo, UnmappableFileVersionWritesTheConstantAndIsReported) {
 }
 
 void ExpectPatchedFileVersionIsSkippedAndCounted(bool lone_surrogate) {
-  const Bytes source = ReadFixture("excel/host_functions/excel_saved/udf_calls.xlsb");
+  const Bytes source = ReadFixture(kUdfCallsXlsb);
   const auto baseline = xlsb::read_xlsb(SpanOf(source));
   ASSERT_TRUE(static_cast<bool>(baseline)) << (baseline ? "" : baseline.error().message);
   std::vector<RecordData> records = WorkbookRecords(source);
