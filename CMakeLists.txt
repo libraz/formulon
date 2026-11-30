@@ -429,6 +429,7 @@ set(FORMULON_CORE_SOURCES
   src/eval/host_call.cpp
   src/eval/host_functions.cpp
   src/eval/host_tokens.cpp
+  src/eval/host_call_key.cpp
   src/eval/recalc_dynamic_reads.cpp
   src/eval/recalc_engine.cpp
   src/eval/recalc_engine_partial.cpp
