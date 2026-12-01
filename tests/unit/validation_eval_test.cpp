@@ -609,6 +609,28 @@ TEST(ValidationEval, WholeBoundsFromCellReferences) {
   EXPECT_FALSE(f.Check(Value::number(9.0)).valid);
 }
 
+TEST(ValidationEval, BoundsReadIterativeCycleMembersAtTheirStoredValues) {
+  Fixture f;
+  f.wb.set_calc_mode(CalcMode::kManual);
+  IterativeOptions opts;
+  opts.enabled = true;
+  opts.max_iterations = 3U;
+  f.wb.set_iterative_options(opts);
+  ASSERT_TRUE(static_cast<bool>(f.wb.set_cell_formula(f.sheet_index, 0, 9, "=J1+1")));
+  ASSERT_TRUE(static_cast<bool>(f.wb.set_cell_formula(f.sheet_index, 0, 10, "=10*J1")));
+  ASSERT_TRUE(static_cast<bool>(f.wb.recalc(eval::default_registry())));
+  const Value stored = f.sheet().resolve_cell_value(0U, 9U);
+  ASSERT_TRUE(stored.is_number());
+  const double member = stored.as_number();
+  f.AddRule(Ty::kWhole, Op::kEqual, true, "$J$1");
+  f.AddRule(Ty::kWhole, Op::kEqual, true, "$K$1", "", 1, 0);
+  for (int pass = 0; pass < 2; ++pass) {
+    EXPECT_TRUE(f.Check(Value::number(member)).valid);
+    EXPECT_FALSE(f.Check(Value::number(member + 1.0)).valid);
+    EXPECT_TRUE(f.Check(Value::number(10.0 * member), 1, 0).valid);
+  }
+}
+
 TEST(ValidationEval, WholeRejectsFractionAndAcceptsLargeBound) {
   Fixture f;
   f.AddRule(Ty::kWhole, Op::kGreaterThanOrEqual, true, "-100000000000");

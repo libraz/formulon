@@ -341,6 +341,9 @@ Value EvalContext::resolve_cell(const Sheet& sheet, const parser::Reference& ref
     // shows 0 plus a circular-reference warning banner, which Formulon has
     // no surface for yet.
     if (workbook_ != nullptr && workbook_->iterative_options().enabled) {
+      if (state_->holds_cycle_members()) {
+        state_->mark_cycle_through(target, ref.row, ref.col);
+      }
       const Value cached = adopt_text_into(arena, read.value());
       return finish(cached);
     }
@@ -394,6 +397,10 @@ Value EvalContext::resolve_cell(const Sheet& sheet, const parser::Reference& ref
     result = finish(result);
   }
 
+  // A cycle member keeps its stored value; its re-evaluation was one iteration ahead.
+  if (state_->top_in_cycle()) {
+    result = finish(adopt_text_into(arena, read.value()));
+  }
   state_->pop_cell(target, ref.row, ref.col);
   state_->memoize(target, ref.row, ref.col, result);
   return result;

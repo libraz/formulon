@@ -20,13 +20,23 @@ namespace eval {
 
 bool EvalState::push_cell(const Sheet* sheet, std::uint32_t row, std::uint32_t col) {
   const CellKey key{sheet, row, col};
-  for (const CellKey& entry : stack_) {
-    if (entry == key) {
+  for (const Frame& entry : stack_) {
+    if (entry.key == key) {
       return false;
     }
   }
-  stack_.push_back(key);
+  stack_.push_back(Frame{key, false});
   return true;
+}
+
+void EvalState::mark_cycle_through(const Sheet* sheet, std::uint32_t row, std::uint32_t col) noexcept {
+  const CellKey key{sheet, row, col};
+  for (auto it = stack_.rbegin(); it != stack_.rend(); ++it) {
+    it->in_cycle = true;
+    if (it->key == key) {
+      return;
+    }
+  }
 }
 
 void EvalState::pop_cell(const Sheet* sheet, std::uint32_t row, std::uint32_t col) {
@@ -34,7 +44,7 @@ void EvalState::pop_cell(const Sheet* sheet, std::uint32_t row, std::uint32_t co
   // commas inside don't look like argument separators to the `assert`
   // function-like macro.
   const CellKey expected{sheet, row, col};
-  assert(!stack_.empty() && stack_.back() == expected);
+  assert(!stack_.empty() && stack_.back().key == expected);
   (void)expected;
   stack_.pop_back();
 }

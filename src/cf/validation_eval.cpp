@@ -80,7 +80,9 @@ struct Evaluator {
   const eval::FunctionRegistry* registry;
 
   Evaluator(const Workbook& w, const Sheet& s, CellAddress anc, CellAddress tgt, const eval::FunctionRegistry* reg)
-      : wb(w), sheet(s), anchor(anc), target(tgt), eval_ctx(w, s, state), registry(reg) {}
+      : wb(w), sheet(s), anchor(anc), target(tgt), eval_ctx(w, s, state), registry(reg) {
+    state.hold_cycle_members();
+  }
 
   Value run(const std::string& source, const eval::EvalContext* scope = nullptr) {
     cf::CFEvalContext ctx;

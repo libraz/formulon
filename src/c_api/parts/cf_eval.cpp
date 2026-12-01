@@ -165,6 +165,7 @@ extern "C" fm_status_t fm_sheet_evaluate_cf_range(const fm_workbook_t* wb, size_
   // evaluation instead of exhausting the host's memory.
   formulon::Arena arena(formulon::kDefaultArenaChunkBytes, formulon::kMaxEvalArenaBytes);
   formulon::eval::EvalState eval_state;
+  eval_state.hold_cycle_members();
   const formulon::eval::EvalContext eval_ctx =
       formulon::eval::EvalContext(wb->workbook(), wb->workbook().sheet(sheet_index), eval_state)
           .with_pinned_now(wb->workbook().pinned_now());

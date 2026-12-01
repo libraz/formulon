@@ -49,6 +49,9 @@ Value run_iterative_fixed_point(const parser::AstNode& node, Arena& arena, const
   Value current = Value::number(0.0);
   for (std::uint32_t pass = 0; pass < max_iter; ++pass) {
     EvalState pass_state;
+    if (const EvalState* outer = ctx.state(); outer != nullptr && outer->holds_cycle_members()) {
+      pass_state.hold_cycle_members();
+    }
     // Seed the anchor cell so any self-reference resolves to the previous
     // pass's value without re-entrant evaluation.
     pass_state.memoize(anchor_sheet, anchor_row, anchor_col, current);

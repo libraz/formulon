@@ -308,6 +308,65 @@ TEST(EvalContextRecursive, AdhocFormulaNotTouchingAnchorIsUnchanged) {
   EXPECT_DOUBLE_EQ(adhoc_number(wb, 0U, 2U, "=B1*2"), 8.0);
 }
 
+namespace {
+
+// A1 = A1+1 (a self cycle) and its reader D1 = 10*A1, calculated once.
+Workbook settled_self_cycle(bool iterate) {
+  Workbook wb = Workbook::create();
+  wb.set_calc_mode(CalcMode::kManual);
+  IterativeOptions opts;
+  opts.enabled = iterate;
+  opts.max_iterations = 3U;
+  wb.set_iterative_options(opts);
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=A1+1")));
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 3U, "=10*A1")));
+  EXPECT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  return wb;
+}
+
+}  // namespace
+
+TEST(EvalContextRecursive, AdhocReadOfIterativeCycleMemberGivesStoredValue) {
+  const Workbook wb = settled_self_cycle(true);
+  const Value stored = wb.sheet(0).resolve_cell_value(0U, 0U);
+  ASSERT_TRUE(stored.is_number());
+  ASSERT_GT(stored.as_number(), 0.0);
+  const double member = stored.as_number();
+  EXPECT_DOUBLE_EQ(adhoc_number(wb, 0U, 25U, "=A1"), member);
+  EXPECT_DOUBLE_EQ(adhoc_number(wb, 0U, 25U, "=A1"), member);
+  EXPECT_DOUBLE_EQ(adhoc_number(wb, 0U, 25U, "=D1"), 10.0 * member);
+  EXPECT_DOUBLE_EQ(adhoc_number(wb, 0U, 25U, "=D1"), 10.0 * member);
+  EXPECT_DOUBLE_EQ(adhoc_number(wb, 0U, 25U, "=D1+A1"), 11.0 * member);
+  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(0U, 0U).as_number(), member);
+}
+
+TEST(EvalContextRecursive, AdhocCfFormulaReadsIterativeCycleMemberStoredValue) {
+  const Workbook wb = settled_self_cycle(true);
+  const double member = wb.sheet(0).resolve_cell_value(0U, 0U).as_number();
+  const std::string stored = std::to_string(static_cast<long long>(member));
+  ASSERT_DOUBLE_EQ(static_cast<double>(static_cast<long long>(member)), member);
+  for (int pass = 0; pass < 2; ++pass) {
+    Arena arena;
+    EXPECT_TRUE(evaluate_cf_formula(wb, wb.sheet(0), 0U, 25U, 0U, 25U, "=A1=" + stored, arena, default_registry()));
+    EXPECT_TRUE(evaluate_cf_formula(wb, wb.sheet(0), 0U, 25U, 0U, 25U, "=D1=10*" + stored, arena, default_registry()));
+  }
+}
+
+// With iteration off the ad-hoc read of a cycle is the recursive resolver's, unchanged.
+TEST(EvalContextRecursive, AdhocReadOfCycleWithoutIterationMatchesRecursiveResolve) {
+  const Workbook wb = settled_self_cycle(false);
+  for (const std::uint32_t col : {0U, 3U}) {
+    EvalState state;
+    Arena resolve_arena;
+    const EvalContext ctx(wb, wb.sheet(0), state);
+    const Value resolved = ctx.resolve_ref(MakeLocalRef(0U, col), resolve_arena, default_registry());
+    Arena arena;
+    const Value adhoc =
+        evaluate_formula_text(wb, wb.sheet(0), 0U, 25U, col == 0U ? "=A1" : "=D1", arena, default_registry());
+    EXPECT_EQ(adhoc.debug_to_string(), resolved.debug_to_string()) << col;
+  }
+}
+
 TEST(EvalContextRecursive, ReadOnlyThreeDRangeUsesScalarFormulaAnchors) {
   Workbook wb = Workbook::create();
   wb.add_sheet("Sheet2");

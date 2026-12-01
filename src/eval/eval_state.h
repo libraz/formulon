@@ -80,7 +80,7 @@ class EvalState {
   /// is being evaluated innermost, so a failed push of it is the cell reading
   /// itself rather than a cycle through other cells.
   bool is_top_cell(const Sheet* sheet, std::uint32_t row, std::uint32_t col) const noexcept {
-    return !stack_.empty() && stack_.back() == CellKey{sheet, row, col};
+    return !stack_.empty() && stack_.back().key == CellKey{sheet, row, col};
   }
 
   /// Pops the top frame. In debug builds, asserts that the top matches
@@ -88,6 +88,16 @@ class EvalState {
   /// still unbalanced — callers must pair pushes with pops along every
   /// path.
   void pop_cell(const Sheet* sheet, std::uint32_t row, std::uint32_t col);
+
+  /// Makes a cell of an iterative cycle resolve to its stored value instead of
+  /// its re-evaluated formula, so a read-only evaluation never advances the cycle.
+  void hold_cycle_members() noexcept { holds_cycle_members_ = true; }
+  bool holds_cycle_members() const noexcept { return holds_cycle_members_; }
+  /// Marks the frame of `(sheet, row, col)` and every frame above it as one
+  /// cycle; a failed push of that address is the back edge closing it.
+  void mark_cycle_through(const Sheet* sheet, std::uint32_t row, std::uint32_t col) noexcept;
+  /// True when the top frame was marked by `mark_cycle_through`.
+  bool top_in_cycle() const noexcept { return !stack_.empty() && stack_.back().in_cycle; }
 
   /// Returns a pointer to the memoised result for `(sheet, row, col)` or
   /// `nullptr` when no result has been recorded for that address yet. The
@@ -162,10 +172,15 @@ class EvalState {
   // Callstack of addresses currently being evaluated. Depth is expected
   // to stay shallow (single-digit in practice), so linear search on
   // push_cell is cheaper than a parallel hash set.
-  std::vector<CellKey> stack_;
+  struct Frame {
+    CellKey key;
+    bool in_cycle;
+  };
+  std::vector<Frame> stack_;
   // Memoised results, keyed by the composite address.
   std::unordered_map<CellKey, Value, CellKeyHash> memo_;
   bool out_of_memory_ = false;
+  bool holds_cycle_members_ = false;
   bool observing_reads_ = false;
   std::unordered_map<CellKey, std::size_t, CellKeyHash> observed_;
   std::vector<std::size_t> observed_reads_;

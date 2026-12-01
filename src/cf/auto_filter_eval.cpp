@@ -549,6 +549,7 @@ Expected<std::vector<bool>, Error> evaluate_auto_filter(const Workbook& wb, cons
   // Collaborators the caller did not supply are built here and live for the call.
   std::optional<Arena> own_arena;
   eval::EvalState own_state;
+  own_state.hold_cycle_members();
   std::optional<eval::EvalContext> own_ctx;
   Arena* arena = deps.arena;
   if (arena == nullptr) {

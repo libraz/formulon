@@ -211,6 +211,9 @@ Value parse_shift_evaluate(const std::string& source, const CFEvalContext& ctx) 
   if (ctx.formula_cache != nullptr && caller_state != nullptr && !caller_state->observing_reads()) {
     // Scratch-backed results must not enter the caller's memo; read observers keep the caller state.
     eval::EvalState local_state;
+    if (caller_state->holds_cycle_members()) {
+      local_state.hold_cycle_members();
+    }
     const eval::EvalContext local_ctx = target_ctx.with_state(local_state);
     Value result = eval::evaluate_first_element(*shifted, *formula_arena, *ctx.registry, local_ctx);
     ctx.formula_cache->capture_resource_failure(local_state.out_of_memory());

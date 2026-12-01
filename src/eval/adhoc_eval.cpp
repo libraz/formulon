@@ -37,9 +37,11 @@ namespace {
 // calc: a self-reference reads the cell's cached value rather than engaging
 // the `evaluate()`-level fixed-point driver. Suppressing it here mirrors
 // `cell_evaluator.cpp`'s recalc-path context, which the recalc engine
-// itself owns iterative-calc resolution for.
+// itself owns iterative-calc resolution for. A member of an iterative cycle
+// reads its stored value, so the evaluation never advances the cycle.
 EvalContext make_readonly_context(const Workbook& workbook, const Sheet& sheet, EvalState& state, std::uint32_t row,
                                   std::uint32_t col) {
+  state.hold_cycle_members();
   return EvalContext(workbook, sheet, state)
       .with_date1904(workbook.date1904())
       .with_pinned_now(workbook.pinned_now())
