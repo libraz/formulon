@@ -48,6 +48,7 @@
 #include "utils/status_macros.h"
 #include "value.h"
 #include "workbook.h"
+#include "workbook_formula_index.h"
 #include "workbook_sheet_mutation.h"
 
 namespace formulon {
@@ -799,6 +800,9 @@ Expected<void, Error> Workbook::move_cells(std::size_t sheet_index, const MergeR
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
   ASSIGN_OR_RETURN(const std::vector<SourceCell> cells,
                    PlanRangeMove(*this, sheet_index, src, dst_row, dst_col, Op::kMove));
+  const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
+  Arena cycle_arena;
+  TakenCycleState cycle_state = take_cycle_state(sheets_, mutator, *this, cycle_arena);
   // The source cells go first: they are blanked through the value setter, so
   // their formulas leave the dependency graph, then dropped from the store.
   for (const SourceCell& cell : cells) {
@@ -826,6 +830,24 @@ Expected<void, Error> Workbook::move_cells(std::size_t sheet_index, const MergeR
       sheet.set_rich_value(cell.dest_row, cell.dest_col, *cell.rich);
     }
   }
+  const auto move_cycle_anchor = [&](eval::CellNodeId& cell) {
+    if (cell.sheet_id != sheet_index || !contains(src, CellRect(cell.row, cell.col))) {
+      return;
+    }
+    const auto source = std::lower_bound(cells.begin(), cells.end(), std::pair{cell.row, cell.col},
+                                         [](const SourceCell& candidate, const auto& address) {
+                                           return std::pair{candidate.row, candidate.col} < address;
+                                         });
+    if (source != cells.end() && source->row == cell.row && source->col == cell.col) {
+      cell.row = source->dest_row;
+      cell.col = source->dest_col;
+    }
+  };
+  for (auto& entry : cycle_state.cells) {
+    move_cycle_anchor(entry.cell);
+  }
+  // A spill over the source refuses the move, so every taken block stays where it is.
+  restore_cycle_state(sheets_, mutator, std::move(cycle_state));
   return Expected<void, Error>::Ok();
 }
 

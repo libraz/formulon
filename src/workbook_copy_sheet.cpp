@@ -204,6 +204,10 @@ Expected<std::size_t, Error> Workbook::copy_sheet(std::size_t source, std::size_
   } else {
     reindex_all_formulas(sheets_, engine_->locked_mutator(), *this, nullptr);
   }
+  // A cloned sheet starts with no spills; until the next recalculation the copy shows the spills its source kept
+  // through the reindex.
+  const std::size_t source_now = insert_before <= source ? source + 1U : source;
+  mirror_committed_spills(sheets_, source_now, insert_before);
   return insert_before;
 }
 

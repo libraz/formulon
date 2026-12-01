@@ -16,6 +16,7 @@
 #include "defined_name.h"
 #include "eval/function_registry.h"
 #include "eval/recalc_engine.h"
+#include "eval/scheduler.h"
 #include "gtest/gtest.h"
 #include "io/ooxml_writer.h"
 #include "io/zip_reader.h"
@@ -48,6 +49,18 @@ MergeRange Rect(std::string_view a1) {
 
 void Recalc(Workbook& wb) {
   ASSERT_TRUE(wb.recalc(eval::default_registry()).has_value());
+}
+
+void RecalcParallel(Workbook& wb) {
+  eval::SchedulerConfig cfg;
+  cfg.num_threads = 2U;
+  ASSERT_TRUE(wb.recalc_parallel(eval::default_registry(), cfg, nullptr).has_value());
+}
+
+std::vector<eval::CellNodeId> CycleMarks(const Workbook& wb) {
+  std::vector<eval::CellNodeId> cells;
+  wb.recalc_engine().cycle_mark_cells(0U, &cells);
+  return cells;
 }
 
 void SetNumber(Workbook& wb, std::string_view a1, double value, std::size_t sheet = 0U) {
@@ -182,6 +195,76 @@ TEST(RangeMove, MoveRewritesInsideReferencesAndEmptiesTheSource) {
   const std::string xml = SavedSheetXml(wb);
   EXPECT_NE(xml.find("D5*2</f>"), std::string::npos);
   EXPECT_NE(xml.find("$D$5+D$5+$D5</f>"), std::string::npos);
+}
+
+TEST(CycleStructural, RangeMoveKeepsFrozenState) {
+  for (const bool parallel : {false, true}) {
+    SCOPED_TRACE(parallel ? "parallel" : "serial");
+    Workbook wb = Workbook::create();
+    SetNumber(wb, "B1", 5.0);
+    SetFormula(wb, "A1", "=B1+1");
+    SetFormula(wb, "C1", "=B1*10");
+    Recalc(wb);
+    EXPECT_EQ(At(wb, "A1"), Value::number(6.0));
+    EXPECT_EQ(At(wb, "C1"), Value::number(50.0));
+    SetFormula(wb, "B1", "=A1+1");
+    Recalc(wb);
+    // The reader keeps the value it read before the cycle closed, not B1*10.
+    EXPECT_EQ(At(wb, "A1"), Value::number(6.0));
+    EXPECT_EQ(At(wb, "B1"), Value::number(0.0));
+    EXPECT_EQ(At(wb, "C1"), Value::number(50.0));
+
+    ASSERT_TRUE(wb.move_cells(0U, Rect("A1:C1"), 4U, 3U).has_value());
+    EXPECT_EQ(FormulaAt(wb, "D5"), "=E5+1");
+    EXPECT_EQ(FormulaAt(wb, "E5"), "=D5+1");
+    EXPECT_EQ(FormulaAt(wb, "F5"), "=E5*10");
+    const std::vector<eval::CellNodeId> marks{{0U, 4U, 3U}, {0U, 4U, 4U}, {0U, 4U, 5U}};
+    EXPECT_EQ(At(wb, "D5"), Value::number(6.0));
+    EXPECT_EQ(At(wb, "E5"), Value::number(0.0));
+    EXPECT_EQ(At(wb, "F5"), Value::number(50.0));
+    EXPECT_EQ(CycleMarks(wb), marks);
+
+    if (parallel) {
+      RecalcParallel(wb);
+    } else {
+      Recalc(wb);
+    }
+    EXPECT_EQ(At(wb, "D5"), Value::number(6.0));
+    EXPECT_EQ(At(wb, "E5"), Value::number(0.0));
+    EXPECT_EQ(At(wb, "F5"), Value::number(50.0));
+    EXPECT_EQ(CycleMarks(wb), marks);
+  }
+}
+
+TEST(CycleStructural, RangeMoveOfASpillingMemberRefuses) {
+  for (const bool parallel : {false, true}) {
+    SCOPED_TRACE(parallel ? "parallel" : "serial");
+    Workbook wb = Workbook::create();
+    SetNumber(wb, "B1", 0.0);
+    SetNumber(wb, "C1", 40.0);
+    SetFormula(wb, "A1", "=SEQUENCE(2,1)+B1+C1");
+    Recalc(wb);
+    SetFormula(wb, "B1", "=A1+1");
+    Recalc(wb);
+    const std::vector<eval::CellNodeId> marks{{0U, 0U, 0U}, {0U, 0U, 1U}};
+    ASSERT_EQ(CycleMarks(wb), marks);
+    ASSERT_EQ(At(wb, "A2"), Value::number(42.0));
+
+    ExpectMoveRefused(wb, "A1:B2", "D5");
+    EXPECT_EQ(CycleMarks(wb), marks);
+    EXPECT_EQ(At(wb, "A1"), Value::number(41.0));
+    EXPECT_EQ(At(wb, "A2"), Value::number(42.0));
+
+    if (parallel) {
+      RecalcParallel(wb);
+    } else {
+      Recalc(wb);
+    }
+    EXPECT_EQ(CycleMarks(wb), marks);
+    EXPECT_EQ(At(wb, "A1"), Value::number(41.0));
+    EXPECT_EQ(At(wb, "A2"), Value::number(42.0));
+    EXPECT_EQ(At(wb, "B1"), Value::number(0.0));
+  }
 }
 
 TEST(RangeMove, MoveCarriesTextAndBooleanValues) {

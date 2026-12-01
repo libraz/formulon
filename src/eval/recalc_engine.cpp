@@ -116,6 +116,14 @@ void RecalcEngine::LockedMutator::reset_graph() const {
   engine_.reset_graph_locked();
 }
 
+std::vector<CycleCellState> RecalcEngine::LockedMutator::take_cycle_state() const {
+  return engine_.take_cycle_state_locked();
+}
+
+void RecalcEngine::LockedMutator::install_cycle_state(std::vector<CycleCellState> state) const {
+  engine_.install_cycle_state_locked(std::move(state));
+}
+
 const DepGraph& RecalcEngine::LockedMutator::dep_graph() const noexcept {
   return engine_.graph_;
 }
@@ -824,6 +832,39 @@ void RecalcEngine::mark_range_dependents_dirty_locked(CellNodeId cell) {
 
 void RecalcEngine::mark_range_dependents_dirty_locked(const CellRangeDependency& range) {
   range_dependencies_.for_each_owner_intersecting(range, [this](CellNodeId owner) { dirty_.mark(owner); });
+}
+
+std::vector<CycleCellState> RecalcEngine::take_cycle_state_locked() {
+  std::vector<CycleCellState> state;
+  state.reserve(unresolved_cycle_cells_.size() + cycle_readers_.size());
+  for (const CellNodeId cell : unresolved_cycle_cells_) {
+    const auto reader = cycle_readers_.find(cell);
+    state.push_back({cell, true, reader == cycle_readers_.end() ? std::nullopt : std::optional{reader->second}});
+  }
+  for (const auto& [cell, kind] : cycle_readers_) {
+    if (unresolved_cycle_cells_.count(cell) == 0U) {
+      state.push_back({cell, false, kind});
+    }
+  }
+  unresolved_cycle_cells_.clear();
+  cycle_readers_.clear();
+  sort_by_index(state, [](const CycleCellState& lhs, const CycleCellState& rhs) {
+    return CellNodeIdOrder{}(lhs.cell, rhs.cell);
+  });
+  return state;
+}
+
+void RecalcEngine::install_cycle_state_locked(std::vector<CycleCellState> state) {
+  unresolved_cycle_cells_.clear();
+  cycle_readers_.clear();
+  for (const CycleCellState& entry : state) {
+    if (entry.member) {
+      unresolved_cycle_cells_.insert(entry.cell);
+    }
+    if (entry.reader.has_value()) {
+      cycle_readers_.emplace(entry.cell, *entry.reader);
+    }
+  }
 }
 
 void RecalcEngine::reset_graph_locked() {

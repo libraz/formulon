@@ -12,8 +12,10 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "defined_name.h"
@@ -22,8 +24,10 @@
 #include "merge_range.h"
 #include "parser/ast.h"
 #include "sheet.h"
+#include "sheet_metadata.h"
 #include "table.h"
 #include "utils/arena.h"
+#include "value.h"
 
 namespace formulon {
 
@@ -34,6 +38,32 @@ parser::AstNode* parse_stored_formula(std::string_view text, Arena& arena);
 // `parse_stored_formula` for a defined-name body, whose top-level comma is a union.
 parser::AstNode* parse_stored_name_body(std::string_view text, Arena& arena);
 eval::CellNodeId make_node(std::size_t sheet_index, std::uint32_t row, std::uint32_t col);
+
+/// The spill state of a cycle-state cell: its committed array, or the footprint of its refused spill.
+struct FrozenBlock {
+  eval::CellNodeId cell;
+  Value value;
+  std::optional<BlockedSpillFootprint> blocked;
+};
+
+/// Cycle registrations and their spill state across a workbook edit.
+struct TakenCycleState {
+  std::vector<eval::CycleCellState> cells;
+  std::vector<FrozenBlock> blocks;
+};
+
+/// Takes the cycle registrations, mapped through `new_to_old_sheet` when given; with iteration off also the spill
+/// state of their cells. `arena` must outlive the returned state.
+TakenCycleState take_cycle_state(const std::vector<Sheet>& sheets, const eval::RecalcEngine::LockedMutator& mutator,
+                                 const Workbook& workbook, Arena& arena,
+                                 const std::vector<std::uint32_t>* new_to_old_sheet = nullptr);
+
+/// Commits every committed spill of the sheet at `from_sheet` at the same anchors on the sheet at `to_sheet`.
+void mirror_committed_spills(std::vector<Sheet>& sheets, std::size_t from_sheet, std::size_t to_sheet);
+
+/// Restores taken cycle state and its spill state at their mapped coordinates.
+void restore_cycle_state(std::vector<Sheet>& sheets, const eval::RecalcEngine::LockedMutator& mutator,
+                         TakenCycleState state);
 
 void reindex_all_formulas(std::vector<Sheet>& sheets, const eval::RecalcEngine::LockedMutator& mutator,
                           const Workbook& workbook, const std::vector<std::uint32_t>* new_to_old_sheet);
@@ -58,18 +88,21 @@ std::vector<std::string> referenced_local_names_of_removed_sheet(const std::vect
 // `collect_affected_names`) is added, retargeted, or removed. Unlike
 // `reindex_all_formulas`, this leaves every unaffected formula's dep-graph
 // edges, cached value, and spill geometry untouched, so setting a print
-// area/print titles/unrelated name no longer wipes spills workbook-wide or
-// forces every formula to recompute. Shared by every scoped-reindex caller
+// area/print titles/unrelated name does not wipe spills workbook-wide or
+// force every formula to recompute. Shared by every scoped-reindex caller
 // (defined names, table structure) via `affected`, which tests the
 // already-parsed AST; the parse itself cannot be skipped for the unaffected
 // majority (no per-name/per-table dependent index exists in the recalc
 // engine to look this up directly), so cost is proportional to the
-// workbook's formula count regardless of how few are actually affected. It
-// no longer re-registers dep-graph edges, resets the graph, or clears
-// spills for that unaffected majority, unlike `reindex_all_formulas`.
+// workbook's formula count regardless of how few are actually affected.
+// Cycle registrations survive the re-registration; with iteration off the
+// spill state of their cells is recommitted, which leaves a spill that was
+// not cleared as it was.
 template <typename Affected>
 void reindex_formulas_if(std::vector<Sheet>& sheets, const eval::RecalcEngine::LockedMutator& mutator,
                          const Workbook& workbook, const Affected& affected) {
+  Arena cycle_arena;
+  TakenCycleState cycle_state = take_cycle_state(sheets, mutator, workbook, cycle_arena);
   Arena parser_arena;
   for (std::size_t sheet_idx = 0; sheet_idx < sheets.size(); ++sheet_idx) {
     Sheet& sheet = sheets[sheet_idx];
@@ -90,6 +123,7 @@ void reindex_formulas_if(std::vector<Sheet>& sheets, const eval::RecalcEngine::L
       }
     }
   }
+  restore_cycle_state(sheets, mutator, std::move(cycle_state));
 }
 
 void reindex_formulas_referencing_name(std::vector<Sheet>& sheets, const eval::RecalcEngine::LockedMutator& mutator,

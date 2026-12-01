@@ -6,6 +6,7 @@
 #include "workbook_formula_index.h"
 
 #include <algorithm>
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -17,9 +18,11 @@
 #include "auto_filter.h"
 #include "cf/cf_types.h"
 #include "defined_name.h"
+#include "eval/array_context.h"
 #include "eval/builtin_names.h"
 #include "eval/host_tokens.h"
 #include "eval/recalc_engine.h"
+#include "eval/spill_committer.h"
 #include "merge_range.h"
 #include "parser/ast.h"
 #include "sheet.h"
@@ -28,6 +31,7 @@
 #include "table.h"
 #include "utils/arena.h"
 #include "utils/formula_text.h"
+#include "utils/index_sort.h"
 #include "utils/strings.h"
 #include "workbook.h"
 #include "workbook_internal.h"
@@ -57,6 +61,116 @@ parser::AstNode* parse_stored_name_body(std::string_view text, Arena& arena) {
   }
   arena.reset();
   return eval::parse_name_body(text, arena);
+}
+
+namespace {
+
+// The spill array committed at `cell`, copied into `arena`; nullopt when `cell` anchors no committed spill.
+std::optional<FrozenBlock> read_committed_spill(const Sheet& sheet, eval::CellNodeId cell, Arena& arena) {
+  std::vector<Value> cells;
+  std::uint32_t rows = 0U;
+  std::uint32_t cols = 0U;
+  if (!sheet.read_spill_region_at_anchor(cell.row, cell.col, arena, cells, &rows, &cols)) {
+    return std::nullopt;
+  }
+  const Value value =
+      arena.exhausted()
+          ? Value::error(ErrorCode::Num)
+          : eval::detail::array_value_or_num_error(eval::detail::make_array_value(arena, rows, cols, cells));
+  return FrozenBlock{cell, value, std::nullopt};
+}
+
+// Recommits `block` on `sheet` at the block's anchor.
+void commit_frozen_block(Sheet& sheet, const FrozenBlock& block) {
+  if (block.blocked.has_value()) {
+    BlockedSpillFootprint footprint = *block.blocked;
+    footprint.anchor_row = block.cell.row;
+    footprint.anchor_col = block.cell.col;
+    sheet.restore_blocked_spill_footprints({footprint});
+    return;
+  }
+  eval::SpillCommitter committer(&sheet, block.cell.row, block.cell.col);
+  sheet.set_cell_cached_value(block.cell.row, block.cell.col, committer.commit(block.value));
+}
+
+}  // namespace
+
+void mirror_committed_spills(std::vector<Sheet>& sheets, std::size_t from_sheet, std::size_t to_sheet) {
+  Arena arena;
+  const Sheet& from = sheets[from_sheet];
+  Sheet& to = sheets[to_sheet];
+  for (const SpillFootprint& footprint : from.committed_spill_footprints()) {
+    if (std::optional<FrozenBlock> block =
+            read_committed_spill(from, make_node(to_sheet, footprint.anchor_row, footprint.anchor_col), arena)) {
+      commit_frozen_block(to, *block);
+    }
+  }
+}
+
+TakenCycleState take_cycle_state(const std::vector<Sheet>& sheets, const eval::RecalcEngine::LockedMutator& mutator,
+                                 const Workbook& workbook, Arena& arena,
+                                 const std::vector<std::uint32_t>* new_to_old_sheet) {
+  TakenCycleState state{mutator.take_cycle_state(), {}};
+  if (state.cells.empty()) {
+    return state;
+  }
+  if (new_to_old_sheet != nullptr) {
+    std::vector<std::optional<std::uint16_t>> old_to_new;
+    for (std::size_t new_sheet = 0; new_sheet < new_to_old_sheet->size(); ++new_sheet) {
+      const std::uint32_t old_sheet = (*new_to_old_sheet)[new_sheet];
+      if (old_to_new.size() <= old_sheet) {
+        old_to_new.resize(static_cast<std::size_t>(old_sheet) + 1U);
+      }
+      old_to_new[old_sheet] = static_cast<std::uint16_t>(new_sheet);
+    }
+    auto kept = state.cells.begin();
+    for (auto current = state.cells.begin(); current != state.cells.end(); ++current) {
+      const std::uint16_t old_sheet = current->cell.sheet_id;
+      if (old_sheet >= old_to_new.size() || !old_to_new[old_sheet].has_value()) {
+        continue;
+      }
+      current->cell.sheet_id = *old_to_new[old_sheet];
+      if (kept != current) {
+        *kept = std::move(*current);
+      }
+      ++kept;
+    }
+    state.cells.erase(kept, state.cells.end());
+  }
+  // With iteration on nothing is frozen, so only the registrations travel.
+  if (workbook.iterative_options().enabled) {
+    return state;
+  }
+  for (const eval::CycleCellState& cell_state : state.cells) {
+    const eval::CellNodeId cell = cell_state.cell;
+    assert(cell.sheet_id < sheets.size());
+    const Sheet& sheet = sheets[cell.sheet_id];
+    if (std::optional<BlockedSpillFootprint> blocked = sheet.blocked_spill_footprint_at(cell.row, cell.col)) {
+      state.blocks.push_back(FrozenBlock{cell, Value::blank(), blocked});
+      continue;
+    }
+    if (std::optional<FrozenBlock> block = read_committed_spill(sheet, cell, arena)) {
+      state.blocks.push_back(std::move(*block));
+    }
+  }
+  return state;
+}
+
+void restore_cycle_state(std::vector<Sheet>& sheets, const eval::RecalcEngine::LockedMutator& mutator,
+                         TakenCycleState state) {
+  if (state.cells.empty()) {
+    assert(state.blocks.empty());
+    return;
+  }
+  mutator.install_cycle_state(std::move(state.cells));
+  // Overlapping blocks claim their cells in address order.
+  sort_by_index(state.blocks, [](const FrozenBlock& lhs, const FrozenBlock& rhs) {
+    return eval::CellNodeIdOrder{}(lhs.cell, rhs.cell);
+  });
+  for (const FrozenBlock& block : state.blocks) {
+    assert(block.cell.sheet_id < sheets.size());
+    commit_frozen_block(sheets[block.cell.sheet_id], block);
+  }
 }
 
 namespace {
@@ -101,12 +215,18 @@ void carry_host_touches_across_sheet_reorder(const std::vector<Sheet>& sheets, c
 // cell is then marked dirty so the next recalc re-evaluates against the
 // rearranged workbook — matching Excel's post-rearrange recalculation.
 //
+// Every spill is cleared. Cycle registrations follow their cells to the
+// current sheet ids, and with iteration off the committed or blocked spills
+// of those cells are recommitted there.
+//
 // Precondition: the caller holds the engine mutex for the lifetime of the
 // `LockedMutator&`, and `sheets` is already in its final post-permutation
 // order. `new_to_old_sheet` maps each current sheet index to its index before
 // the permutation; null means no sheet was renumbered.
 void reindex_all_formulas(std::vector<Sheet>& sheets, const eval::RecalcEngine::LockedMutator& mutator,
                           const Workbook& workbook, const std::vector<std::uint32_t>* new_to_old_sheet) {
+  Arena cycle_arena;
+  TakenCycleState cycle_state = take_cycle_state(sheets, mutator, workbook, cycle_arena, new_to_old_sheet);
   if (new_to_old_sheet != nullptr) {
     carry_host_touches_across_sheet_reorder(sheets, workbook, *new_to_old_sheet);
   }
@@ -138,6 +258,7 @@ void reindex_all_formulas(std::vector<Sheet>& sheets, const eval::RecalcEngine::
       }
     }
   }
+  restore_cycle_state(sheets, mutator, std::move(cycle_state));
 }
 
 namespace {

@@ -26,15 +26,18 @@
 // Sheet axis (rename / move / remove): the structures keyed by sheet name or
 // sheet index rather than by coordinate.
 
+#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "cf/cf_types.h"
 #include "defined_name.h"
 #include "eval/function_registry.h"
 #include "eval/recalc_engine.h"
+#include "eval/scheduler.h"
 #include "gtest/gtest.h"
 #include "io/auto_filter_xml.h"
 #include "io/ooxml_reader.h"
@@ -43,6 +46,7 @@
 #include "pivot/pivot_table.h"
 #include "sheet.h"
 #include "table.h"
+#include "utils/a1_ref.h"
 #include "value.h"
 #include "workbook.h"
 
@@ -396,6 +400,109 @@ Workbook MakeDefinedNameOwnerWorkbook() {
 /// The cross-sheet rule on Sheet2 — the one qualified with the edited sheet.
 const std::string& CrossSheetCfFormula(const Workbook& wb) {
   return *wb.sheet(1).conditional_formats().at(0).rules.at(0).formula1;
+}
+
+std::vector<eval::CellNodeId> CycleMarks(const Workbook& wb, std::uint32_t sheet_id) {
+  std::vector<eval::CellNodeId> cells;
+  wb.recalc_engine().cycle_mark_cells(sheet_id, &cells);
+  return cells;
+}
+
+void Recalculate(Workbook& wb, bool parallel) {
+  if (parallel) {
+    eval::SchedulerConfig config;
+    config.num_threads = 2U;
+    const auto result = wb.recalc_parallel(eval::default_registry(), config, nullptr);
+    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  } else {
+    const auto result = wb.recalc(eval::default_registry());
+    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  }
+}
+
+std::vector<eval::CellNodeId> ExpectedFrozenCycleMarks(std::uint32_t sheet_id, std::uint32_t row, std::uint32_t col) {
+  const auto sheet = static_cast<std::uint16_t>(sheet_id);
+  return {{sheet, row, col}, {sheet, row, col + 1U}, {sheet, row, col + 3U}};
+}
+
+void ExpectFrozenSpillValues(const Workbook& wb, std::uint32_t sheet_id, std::uint32_t row, std::uint32_t col,
+                             double base) {
+  const SpillRegion* spill = wb.sheet(sheet_id).spill_region_at_anchor(row, col);
+  ASSERT_NE(spill, nullptr);
+  EXPECT_EQ(spill->rows, 2U);
+  EXPECT_EQ(spill->cols, 1U);
+  for (std::uint32_t offset = 0U; offset < 2U; ++offset) {
+    const Value value = wb.sheet(sheet_id).resolve_cell_value(row + offset, col);
+    ASSERT_TRUE(value.is_number()) << value.debug_to_string();
+    EXPECT_DOUBLE_EQ(value.as_number(), base + static_cast<double>(offset + 1U));
+  }
+  const Value feedback = wb.sheet(sheet_id).resolve_cell_value(row, col + 1U);
+  ASSERT_TRUE(feedback.is_number()) << feedback.debug_to_string();
+  EXPECT_DOUBLE_EQ(feedback.as_number(), 0.0);
+  const Value reader = wb.sheet(sheet_id).resolve_cell_value(row, col + 3U);
+  ASSERT_TRUE(reader.is_number()) << reader.debug_to_string();
+  EXPECT_DOUBLE_EQ(reader.as_number(), (base + 1.0) * 10.0);
+}
+
+void ExpectFrozenSpillCycle(const Workbook& wb, std::uint32_t sheet_id, std::uint32_t row, std::uint32_t col,
+                            double base) {
+  EXPECT_EQ(CycleMarks(wb, sheet_id), ExpectedFrozenCycleMarks(sheet_id, row, col));
+  ExpectFrozenSpillValues(wb, sheet_id, row, col, base);
+}
+
+void AddFrozenSpillCycleAt(Workbook& wb, std::uint32_t sheet_id, std::uint32_t row, std::uint32_t col, double base,
+                           std::string_view base_name = {}) {
+  const std::string anchor = a1::encode_a1(row, col);
+  const std::string feedback = a1::encode_a1(row, col + 1U);
+  const std::string control = a1::encode_a1(row, col + 2U);
+  const std::string reader = a1::encode_a1(row, col + 3U);
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(sheet_id, row, col + 1U, Value::number(0.0))));
+  std::string base_expression;
+  if (base_name.empty()) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(sheet_id, row, col + 2U, Value::number(base))));
+    base_expression = control;
+  } else {
+    base_expression = std::string(base_name);
+  }
+  ASSERT_TRUE(
+      static_cast<bool>(wb.set_cell_formula(sheet_id, row, col, "=SEQUENCE(2,1)+" + feedback + "+" + base_expression)));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(sheet_id, row, col + 3U, "=" + anchor + "*10")));
+  Recalculate(wb, false);
+  const SpillRegion* prior = wb.sheet(sheet_id).spill_region_at_anchor(row, col);
+  ASSERT_NE(prior, nullptr);
+  EXPECT_EQ(prior->rows, 2U);
+  EXPECT_EQ(prior->cols, 1U);
+
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(sheet_id, row, col + 1U, "=" + anchor + "+1")));
+  Recalculate(wb, false);
+  const std::vector<eval::CellNodeId> marks = CycleMarks(wb, sheet_id);
+  for (const eval::CellNodeId& cell : ExpectedFrozenCycleMarks(sheet_id, row, col)) {
+    EXPECT_NE(std::find(marks.begin(), marks.end(), cell), marks.end()) << cell.row << "," << cell.col;
+  }
+  ExpectFrozenSpillValues(wb, sheet_id, row, col, base);
+}
+
+void ExpectCrossSheetFrozenSpillCycle(const Workbook& wb) {
+  const std::vector<eval::CellNodeId> sheet_one_marks{{0U, 0U, 0U}, {0U, 0U, 3U}};
+  const std::vector<eval::CellNodeId> sheet_two_marks{{1U, 0U, 1U}};
+  EXPECT_EQ(CycleMarks(wb, 0U), sheet_one_marks);
+  EXPECT_EQ(CycleMarks(wb, 1U), sheet_two_marks);
+  const SpillRegion* spill = wb.sheet(0U).spill_region_at_anchor(0U, 0U);
+  ASSERT_NE(spill, nullptr);
+  EXPECT_EQ(spill->rows, 2U);
+  EXPECT_EQ(spill->cols, 1U);
+  const Value anchor = wb.sheet(0U).resolve_cell_value(0U, 0U);
+  const Value child = wb.sheet(0U).resolve_cell_value(1U, 0U);
+  const Value reader = wb.sheet(0U).resolve_cell_value(0U, 3U);
+  const Value feedback = wb.sheet(1U).resolve_cell_value(0U, 1U);
+  ASSERT_TRUE(anchor.is_number()) << anchor.debug_to_string();
+  ASSERT_TRUE(child.is_number()) << child.debug_to_string();
+  ASSERT_TRUE(reader.is_number()) << reader.debug_to_string();
+  ASSERT_TRUE(feedback.is_number()) << feedback.debug_to_string();
+  EXPECT_EQ(anchor, Value::number(41.0));
+  EXPECT_EQ(child, Value::number(42.0));
+  EXPECT_EQ(reader, Value::number(410.0));
+  EXPECT_EQ(feedback, Value::number(0.0));
 }
 
 // ---------------------------------------------------------------------------
@@ -1172,6 +1279,291 @@ TEST(StructuralEditMatrix, RemovingATablesSheetSendsStructuredReferencesToRef) {
   EXPECT_EQ(wb.sheet(0).cell_at(0, 0)->formula_text, "=SUM(#REF!)");
   EXPECT_EQ(wb.sheet(0).cell_at(1, 0)->formula_text, "=ROWS(Tbl)");
   EXPECT_EQ(wb.sheet(0).cell_at(2, 0)->formula_text, "=SUM(#REF!)");
+}
+
+TEST(CycleStructural, RowInsertKeepsFrozenState) {
+  for (const bool parallel : {false, true}) {
+    SCOPED_TRACE(parallel ? "parallel" : "serial");
+    Workbook wb = Workbook::create();
+    AddFrozenSpillCycleAt(wb, 0U, 0U, 0U, 40.0);
+
+    ASSERT_TRUE(static_cast<bool>(wb.insert_rows(0U, 0U, 1U)));
+    ExpectFrozenSpillCycle(wb, 0U, 1U, 0U, 40.0);
+    Recalculate(wb, parallel);
+    ExpectFrozenSpillCycle(wb, 0U, 1U, 0U, 40.0);
+  }
+}
+
+TEST(CycleStructural, NameChangingRowEditKeepsOtherSheetsSpills) {
+  for (const bool parallel : {false, true}) {
+    SCOPED_TRACE(parallel ? "parallel" : "serial");
+    Workbook wb = Workbook::create();
+    wb.add_sheet("Sheet2");
+    ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("RowAnchor", "Sheet1!$A$1")));
+    AddFrozenSpillCycleAt(wb, 1U, 0U, 0U, 70.0);
+
+    ASSERT_TRUE(static_cast<bool>(wb.insert_rows(0U, 0U, 1U)));
+    ASSERT_EQ(wb.defined_names().size(), 1U);
+    EXPECT_EQ(wb.defined_names()[0].formula, "Sheet1!$A$2");
+    ExpectFrozenSpillCycle(wb, 1U, 0U, 0U, 70.0);
+    Recalculate(wb, parallel);
+    ExpectFrozenSpillCycle(wb, 1U, 0U, 0U, 70.0);
+  }
+}
+
+TEST(CycleStructural, SheetMoveKeepsFrozenState) {
+  for (const bool parallel : {false, true}) {
+    SCOPED_TRACE(parallel ? "parallel" : "serial");
+    Workbook wb = Workbook::create();
+    wb.add_sheet("Middle");
+    wb.add_sheet("Tail");
+    AddFrozenSpillCycleAt(wb, 0U, 0U, 0U, 40.0);
+    AddFrozenSpillCycleAt(wb, 1U, 4U, 3U, 60.0);
+
+    // Sheet1, Middle, Tail becomes Middle, Tail, Sheet1.
+    ASSERT_TRUE(static_cast<bool>(wb.move_sheet(0U, 2U)));
+    ASSERT_EQ(wb.sheet(2U).name(), "Sheet1");
+    ExpectFrozenSpillCycle(wb, 0U, 4U, 3U, 60.0);
+    EXPECT_TRUE(CycleMarks(wb, 1U).empty());
+    ExpectFrozenSpillCycle(wb, 2U, 0U, 0U, 40.0);
+    Recalculate(wb, parallel);
+    ExpectFrozenSpillCycle(wb, 0U, 4U, 3U, 60.0);
+    EXPECT_TRUE(CycleMarks(wb, 1U).empty());
+    ExpectFrozenSpillCycle(wb, 2U, 0U, 0U, 40.0);
+  }
+}
+
+TEST(CycleStructural, SheetRemoveDropsItsState) {
+  for (const bool parallel : {false, true}) {
+    SCOPED_TRACE(parallel ? "parallel" : "serial");
+    Workbook wb = Workbook::create();
+    wb.add_sheet("Second");
+    AddFrozenSpillCycleAt(wb, 0U, 0U, 0U, 40.0);
+    AddFrozenSpillCycleAt(wb, 1U, 4U, 3U, 70.0);
+
+    ASSERT_TRUE(static_cast<bool>(wb.remove_sheet(0U)));
+    ExpectFrozenSpillCycle(wb, 0U, 4U, 3U, 70.0);
+    EXPECT_TRUE(CycleMarks(wb, 1U).empty());
+    Recalculate(wb, parallel);
+    ExpectFrozenSpillCycle(wb, 0U, 4U, 3U, 70.0);
+  }
+}
+
+TEST(CycleStructural, SheetRenameKeepsFrozenSpill) {
+  for (const bool parallel : {false, true}) {
+    SCOPED_TRACE(parallel ? "parallel" : "serial");
+    Workbook wb = Workbook::create();
+    wb.add_sheet("Other");
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 2U, Value::number(40.0))));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(1U, 0U, 1U, Value::number(0.0))));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=SEQUENCE(2,1)+Other!B1+C1")));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 3U, "=A1*10")));
+    Recalculate(wb, false);
+    ASSERT_NE(wb.sheet(0U).spill_region_at_anchor(0U, 0U), nullptr);
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(1U, 0U, 1U, "=Sheet1!A1+1")));
+    Recalculate(wb, false);
+
+    ExpectCrossSheetFrozenSpillCycle(wb);
+
+    ASSERT_TRUE(static_cast<bool>(wb.rename_sheet(1U, "Renamed")));
+    const Cell* renamed_formula = wb.sheet(0U).cell_at(0U, 0U);
+    ASSERT_NE(renamed_formula, nullptr);
+    EXPECT_EQ(renamed_formula->formula_text, "=SEQUENCE(2,1)+Renamed!B1+C1");
+    ExpectCrossSheetFrozenSpillCycle(wb);
+
+    Recalculate(wb, parallel);
+    ExpectCrossSheetFrozenSpillCycle(wb);
+  }
+}
+
+TEST(CycleStructural, DefinedNameChangeKeepsFrozenSpill) {
+  for (const bool parallel : {false, true}) {
+    SCOPED_TRACE(parallel ? "parallel" : "serial");
+    Workbook wb = Workbook::create();
+    ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("CycleBase", "=40")));
+    AddFrozenSpillCycleAt(wb, 0U, 0U, 0U, 40.0, "CycleBase");
+
+    ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("CycleBase", "=50")));
+    ASSERT_EQ(wb.defined_names().size(), 1U);
+    EXPECT_EQ(wb.defined_names()[0].formula, "50");
+    ExpectFrozenSpillCycle(wb, 0U, 0U, 0U, 40.0);
+    Recalculate(wb, parallel);
+    ExpectFrozenSpillCycle(wb, 0U, 0U, 0U, 40.0);
+  }
+}
+
+TEST(CycleStructural, ColumnInsertKeepsFrozenState) {
+  for (const bool parallel : {false, true}) {
+    SCOPED_TRACE(parallel ? "parallel" : "serial");
+    Workbook wb = Workbook::create();
+    AddFrozenSpillCycleAt(wb, 0U, 0U, 0U, 40.0);
+
+    ASSERT_TRUE(static_cast<bool>(wb.insert_cols(0U, 0U, 1U)));
+    ExpectFrozenSpillCycle(wb, 0U, 0U, 1U, 40.0);
+    Recalculate(wb, parallel);
+    ExpectFrozenSpillCycle(wb, 0U, 0U, 1U, 40.0);
+  }
+}
+
+TEST(CycleStructural, ColumnDeleteKeepsFrozenState) {
+  for (const bool parallel : {false, true}) {
+    SCOPED_TRACE(parallel ? "parallel" : "serial");
+    Workbook wb = Workbook::create();
+    AddFrozenSpillCycleAt(wb, 0U, 0U, 1U, 40.0);
+
+    ASSERT_TRUE(static_cast<bool>(wb.delete_cols(0U, 0U, 1U)));
+    ExpectFrozenSpillCycle(wb, 0U, 0U, 0U, 40.0);
+    Recalculate(wb, parallel);
+    ExpectFrozenSpillCycle(wb, 0U, 0U, 0U, 40.0);
+  }
+}
+
+TEST(CycleStructural, RowDeleteOfAMemberLeavesTheSurvivorsListed) {
+  for (const bool parallel : {false, true}) {
+    SCOPED_TRACE(parallel ? "parallel" : "serial");
+    Workbook wb = Workbook::create();
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 1U, 0U, "=A1+1")));
+    Recalculate(wb, false);
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 1U, 2U, "=A2*10")));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 2U, 0U, Value::number(7.0))));
+    Recalculate(wb, false);
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=A2+1")));
+    Recalculate(wb, false);
+    ASSERT_EQ(CycleMarks(wb, 0U), (std::vector<eval::CellNodeId>{{0U, 0U, 0U}, {0U, 1U, 0U}, {0U, 1U, 2U}}));
+    ASSERT_EQ(wb.sheet(0U).resolve_cell_value(1U, 0U), Value::number(1.0));
+    ASSERT_EQ(wb.sheet(0U).resolve_cell_value(1U, 2U), Value::number(10.0));
+
+    // The surviving member and reader move up a row; the value moved up to A2 carries no state.
+    ASSERT_TRUE(static_cast<bool>(wb.delete_rows(0U, 0U, 1U)));
+    const Cell* survivor = wb.sheet(0U).cell_at(0U, 0U);
+    ASSERT_NE(survivor, nullptr);
+    EXPECT_EQ(survivor->formula_text, "=#REF!+1");
+    EXPECT_EQ(CycleMarks(wb, 0U), (std::vector<eval::CellNodeId>{{0U, 0U, 0U}, {0U, 0U, 2U}}));
+    EXPECT_EQ(wb.sheet(0U).resolve_cell_value(0U, 0U), Value::number(1.0));
+    EXPECT_EQ(wb.sheet(0U).resolve_cell_value(0U, 2U), Value::number(10.0));
+    EXPECT_EQ(wb.sheet(0U).resolve_cell_value(1U, 0U), Value::number(7.0));
+
+    Recalculate(wb, parallel);
+    EXPECT_TRUE(CycleMarks(wb, 0U).empty());
+    EXPECT_EQ(wb.sheet(0U).resolve_cell_value(0U, 0U), Value::error(ErrorCode::Ref));
+    EXPECT_EQ(wb.sheet(0U).resolve_cell_value(0U, 2U), Value::error(ErrorCode::Ref));
+    EXPECT_EQ(wb.sheet(0U).resolve_cell_value(1U, 0U), Value::number(7.0));
+  }
+}
+
+TEST(CycleStructural, RowDeleteOfAReaderKeepsTheCycle) {
+  for (const bool parallel : {false, true}) {
+    SCOPED_TRACE(parallel ? "parallel" : "serial");
+    Workbook wb = Workbook::create();
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 3U, 4U, "=A1*100")));
+    AddFrozenSpillCycleAt(wb, 0U, 0U, 0U, 40.0);
+    ASSERT_EQ(CycleMarks(wb, 0U),
+              (std::vector<eval::CellNodeId>{{0U, 0U, 0U}, {0U, 0U, 1U}, {0U, 0U, 3U}, {0U, 3U, 4U}}));
+    ASSERT_EQ(wb.sheet(0U).resolve_cell_value(3U, 4U), Value::number(4100.0));
+
+    ASSERT_TRUE(static_cast<bool>(wb.delete_rows(0U, 3U, 1U)));
+    ExpectFrozenSpillCycle(wb, 0U, 0U, 0U, 40.0);
+    Recalculate(wb, parallel);
+    ExpectFrozenSpillCycle(wb, 0U, 0U, 0U, 40.0);
+  }
+}
+
+TEST(CycleStructural, BandInsertMovesOnlyTheBandsState) {
+  for (const bool parallel : {false, true}) {
+    SCOPED_TRACE(parallel ? "parallel" : "serial");
+    Workbook wb = Workbook::create();
+    AddFrozenSpillCycleAt(wb, 0U, 0U, 0U, 40.0);
+    AddFrozenSpillCycleAt(wb, 0U, 0U, 6U, 70.0);
+    const std::vector<eval::CellNodeId> marks{{0U, 0U, 6U}, {0U, 0U, 7U}, {0U, 0U, 9U},
+                                              {0U, 1U, 0U}, {0U, 1U, 1U}, {0U, 1U, 3U}};
+
+    // Insert Cells over A1:D1, shifting down: columns A:D move, G:J stay.
+    ASSERT_TRUE(static_cast<bool>(wb.insert_cells(0U, MergeRange{0U, 0U, 0U, 3U}, CellShift::kDown)));
+    EXPECT_EQ(CycleMarks(wb, 0U), marks);
+    ExpectFrozenSpillValues(wb, 0U, 1U, 0U, 40.0);
+    ExpectFrozenSpillValues(wb, 0U, 0U, 6U, 70.0);
+    Recalculate(wb, parallel);
+    EXPECT_EQ(CycleMarks(wb, 0U), marks);
+    ExpectFrozenSpillValues(wb, 0U, 1U, 0U, 40.0);
+    ExpectFrozenSpillValues(wb, 0U, 0U, 6U, 70.0);
+  }
+}
+
+TEST(CycleStructural, BlockedSpillMemberKeepsItsFootprint) {
+  for (const bool remove : {false, true}) {
+    for (const bool parallel : {false, true}) {
+      SCOPED_TRACE(remove ? "remove" : "move");
+      SCOPED_TRACE(parallel ? "parallel" : "serial");
+      Workbook wb = Workbook::create();
+      wb.add_sheet("Middle");
+      wb.add_sheet("Tail");
+      const std::uint32_t sheet = remove ? 1U : 0U;
+      ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(sheet, 0U, 1U, Value::number(0.0))));
+      ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(sheet, 1U, 0U, Value::number(5.0))));
+      ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(sheet, 0U, 0U, "=SEQUENCE(2,1)+B1")));
+      Recalculate(wb, false);
+      ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(sheet, 0U, 1U, "=A1+1")));
+      Recalculate(wb, false);
+      ASSERT_EQ(wb.sheet(sheet).resolve_cell_value(0U, 0U), Value::error(ErrorCode::Spill));
+      ASSERT_TRUE(wb.sheet(sheet).blocked_spill_footprint_at(0U, 0U).has_value());
+
+      // Sheet1 moves last, or its removal makes Middle the first sheet.
+      ASSERT_TRUE(static_cast<bool>(remove ? wb.remove_sheet(0U) : wb.move_sheet(0U, 2U)));
+      const std::uint32_t moved = remove ? 0U : 2U;
+      const auto expect_state = [&] {
+        const auto id = static_cast<std::uint16_t>(moved);
+        EXPECT_EQ(CycleMarks(wb, moved), (std::vector<eval::CellNodeId>{{id, 0U, 0U}, {id, 0U, 1U}}));
+        EXPECT_EQ(wb.sheet(moved).resolve_cell_value(0U, 0U), Value::error(ErrorCode::Spill));
+        const std::optional<BlockedSpillFootprint> footprint = wb.sheet(moved).blocked_spill_footprint_at(0U, 0U);
+        ASSERT_TRUE(footprint.has_value());
+        EXPECT_EQ(footprint->rows, 2U);
+        EXPECT_EQ(footprint->cols, 1U);
+      };
+      expect_state();
+      Recalculate(wb, parallel);
+      expect_state();
+    }
+  }
+}
+
+TEST(CycleStructural, IterationOnCarriesOnlyTheMarks) {
+  for (const bool parallel : {false, true}) {
+    SCOPED_TRACE(parallel ? "parallel" : "serial");
+    Workbook wb = Workbook::create();
+    wb.add_sheet("Middle");
+    wb.add_sheet("Tail");
+    IterativeOptions options;
+    options.enabled = true;
+    options.max_iterations = 1U;
+    options.max_change = 1e-12;
+    wb.set_iterative_options(options);
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=B1*0.5+1")));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=A1*0.5+1")));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 3U, "=SEQUENCE(2)+A1")));
+    Recalculate(wb, false);
+    Recalculate(wb, false);
+    const std::vector<eval::CellNodeId> marks_before{{0U, 0U, 0U}, {0U, 0U, 1U}, {0U, 0U, 3U}};
+    ASSERT_EQ(CycleMarks(wb, 0U), marks_before);
+    ASSERT_NE(wb.sheet(0U).spill_region_at_anchor(0U, 3U), nullptr);
+    const Value b1 = wb.sheet(0U).resolve_cell_value(0U, 1U);
+    ASSERT_TRUE(b1.is_number()) << b1.debug_to_string();
+
+    // With iteration on nothing is frozen: the edit clears the spill, and the next recalculation advances the
+    // cycle one sweep in cell order from the cached values.
+    ASSERT_TRUE(static_cast<bool>(wb.move_sheet(0U, 2U)));
+    const std::vector<eval::CellNodeId> marks{{2U, 0U, 0U}, {2U, 0U, 1U}, {2U, 0U, 3U}};
+    EXPECT_EQ(CycleMarks(wb, 2U), marks);
+    EXPECT_EQ(wb.sheet(2U).spill_region_at_anchor(0U, 3U), nullptr);
+    EXPECT_TRUE(wb.sheet(2U).resolve_cell_value(1U, 3U).is_blank());
+
+    Recalculate(wb, parallel);
+    const double a1 = b1.as_number() * 0.5 + 1.0;
+    EXPECT_EQ(CycleMarks(wb, 2U), marks);
+    EXPECT_EQ(wb.sheet(2U).resolve_cell_value(0U, 0U), Value::number(a1));
+    EXPECT_EQ(wb.sheet(2U).resolve_cell_value(0U, 1U), Value::number(a1 * 0.5 + 1.0));
+    EXPECT_EQ(wb.sheet(2U).resolve_cell_value(0U, 3U), Value::number(a1 + 1.0));
+    EXPECT_EQ(wb.sheet(2U).resolve_cell_value(1U, 3U), Value::number(a1 + 2.0));
+  }
 }
 
 }  // namespace

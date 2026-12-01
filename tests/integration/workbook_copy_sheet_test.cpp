@@ -17,6 +17,7 @@
 #include "drawing/drawing_xml.h"
 #include "eval/function_registry.h"
 #include "eval/recalc_engine.h"
+#include "eval/scheduler.h"
 #include "gtest/gtest.h"
 #include "io/auto_filter_xml.h"
 #include "io/ooxml_defs.h"
@@ -94,6 +95,12 @@ void Recalc(Workbook& wb) {
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
 }
 
+void RecalcParallel(Workbook& wb) {
+  eval::SchedulerConfig cfg;
+  cfg.num_threads = 2U;
+  ASSERT_TRUE(static_cast<bool>(wb.recalc_parallel(eval::default_registry(), cfg, nullptr)));
+}
+
 // Zero-based (row, col) of an A1 address with a one-letter column.
 std::pair<std::uint32_t, std::uint32_t> At(std::string_view a1) {
   const auto col = static_cast<std::uint32_t>(a1[0] - 'A');
@@ -116,6 +123,17 @@ double NumberAt(const Workbook& wb, std::size_t sheet, std::string_view a1) {
   const Value value = ValueAt(wb, sheet, a1);
   EXPECT_TRUE(value.is_number()) << a1;
   return value.is_number() ? value.as_number() : -1.0;
+}
+
+std::vector<eval::CellNodeId> CycleMarks(const Workbook& wb, std::size_t sheet) {
+  std::vector<eval::CellNodeId> cells;
+  wb.recalc_engine().cycle_mark_cells(static_cast<std::uint32_t>(sheet), &cells);
+  return cells;
+}
+
+void SetFormula(Workbook& wb, std::size_t sheet, std::string_view a1, std::string_view formula) {
+  const auto [row, col] = At(a1);
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(sheet, row, col, std::string(formula)))) << a1;
 }
 
 std::vector<std::string> SheetNames(const Workbook& wb) {
@@ -251,6 +269,117 @@ TEST(WorkbookCopySheet, MeasuredFormulas) {
   EXPECT_EQ(Strip(*sheet.conditional_formats()[0].rules[0].formula1), "$A$1>0");
   ASSERT_EQ(sheet.validations().size(), 1U);
   EXPECT_EQ(Strip(sheet.validations()[0].formula1), "$A$1:$A$3");
+}
+
+// A1 and B1 form a frozen cycle on `sheet`; C1 =SEQUENCE(2)+A1 reads it and keeps its spill.
+void AddFrozenSpillReader(Workbook& wb, std::size_t sheet) {
+  SetFormula(wb, sheet, "A1", "=B1+1");
+  SetFormula(wb, sheet, "C1", "=SEQUENCE(2)+A1");
+  Recalc(wb);
+  ASSERT_EQ(NumberAt(wb, sheet, "A1"), 1.0);
+  SetFormula(wb, sheet, "B1", "=A1+1");
+  Recalc(wb);
+}
+
+void ExpectFrozenSpillReaderValues(const Workbook& wb, std::size_t sheet) {
+  EXPECT_EQ(NumberAt(wb, sheet, "A1"), 1.0);
+  EXPECT_EQ(NumberAt(wb, sheet, "B1"), 0.0);
+  EXPECT_EQ(wb.sheet(sheet).resolve_cell_value(0U, 2U), Value::number(2.0));
+  EXPECT_EQ(wb.sheet(sheet).resolve_cell_value(1U, 2U), Value::number(3.0));
+}
+
+std::vector<eval::CellNodeId> FrozenSpillReaderMarks(std::size_t sheet) {
+  const auto id = static_cast<std::uint16_t>(sheet);
+  return {{id, 0U, 0U}, {id, 0U, 1U}, {id, 0U, 2U}};
+}
+
+void RecalcSerialOrParallel(Workbook& wb, bool parallel) {
+  if (parallel) {
+    RecalcParallel(wb);
+  } else {
+    Recalc(wb);
+  }
+}
+
+// The copy is classified by the next recalculation; until then it shows the
+// source's cached values, spills included.
+TEST(CycleStructural, CopySheetCarriesSourceValues) {
+  for (const bool parallel : {false, true}) {
+    SCOPED_TRACE(parallel ? "parallel" : "serial");
+    Workbook wb = Workbook::create();
+    AddFrozenSpillReader(wb, 0U);
+    ExpectFrozenSpillReaderValues(wb, 0U);
+
+    const auto copied = wb.copy_sheet(0U, 1U, std::nullopt);
+    ASSERT_TRUE(static_cast<bool>(copied)) << copied.error().message;
+    ASSERT_EQ(wb.sheet_count(), 2U);
+    const std::size_t copy_sheet = copied.value();
+    ExpectFrozenSpillReaderValues(wb, 0U);
+    ExpectFrozenSpillReaderValues(wb, copy_sheet);
+    EXPECT_EQ(CycleMarks(wb, 0U), FrozenSpillReaderMarks(0U));
+    EXPECT_TRUE(CycleMarks(wb, copy_sheet).empty());
+
+    RecalcSerialOrParallel(wb, parallel);
+    ExpectFrozenSpillReaderValues(wb, 0U);
+    ExpectFrozenSpillReaderValues(wb, copy_sheet);
+    EXPECT_EQ(CycleMarks(wb, 0U), FrozenSpillReaderMarks(0U));
+    EXPECT_EQ(CycleMarks(wb, copy_sheet), FrozenSpillReaderMarks(copy_sheet));
+  }
+}
+
+TEST(WorkbookCopySheet, CopyShowsWhatItsSourceShowsUntilRecalculated) {
+  for (const std::size_t insert_before : {std::size_t{0U}, std::size_t{1U}}) {
+    for (const bool parallel : {false, true}) {
+      SCOPED_TRACE(insert_before == 0U ? "before" : "after");
+      SCOPED_TRACE(parallel ? "parallel" : "serial");
+      Workbook wb = Workbook::create();
+      ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 1U, Value::number(10.0))));
+      SetFormula(wb, 0U, "A1", "=SEQUENCE(2)+B1");
+      Recalc(wb);
+
+      const auto copied = wb.copy_sheet(0U, insert_before, std::nullopt);
+      ASSERT_TRUE(static_cast<bool>(copied)) << copied.error().message;
+      const std::size_t copy_sheet = copied.value();
+      const std::size_t source_sheet = copy_sheet == 0U ? 1U : 0U;
+      EXPECT_EQ(wb.sheet(copy_sheet).spill_region_at_anchor(0U, 0U) == nullptr,
+                wb.sheet(source_sheet).spill_region_at_anchor(0U, 0U) == nullptr);
+      for (std::uint32_t row = 0U; row < 2U; ++row) {
+        EXPECT_EQ(wb.sheet(copy_sheet).resolve_cell_value(row, 0U), wb.sheet(source_sheet).resolve_cell_value(row, 0U))
+            << row;
+      }
+
+      ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(copy_sheet, 0U, 1U, Value::number(20.0))));
+      RecalcSerialOrParallel(wb, parallel);
+      EXPECT_EQ(wb.sheet(copy_sheet).resolve_cell_value(0U, 0U), Value::number(21.0));
+      EXPECT_EQ(wb.sheet(copy_sheet).resolve_cell_value(1U, 0U), Value::number(22.0));
+      EXPECT_EQ(wb.sheet(source_sheet).resolve_cell_value(0U, 0U), Value::number(11.0));
+      EXPECT_EQ(wb.sheet(source_sheet).resolve_cell_value(1U, 0U), Value::number(12.0));
+    }
+  }
+}
+
+TEST(CycleStructural, CopySheetBeforeItsSourceMovesTheSourceState) {
+  for (const bool parallel : {false, true}) {
+    SCOPED_TRACE(parallel ? "parallel" : "serial");
+    Workbook wb = Workbook::create();
+    AddFrozenSpillReader(wb, 0U);
+    ExpectFrozenSpillReaderValues(wb, 0U);
+
+    const auto copied = wb.copy_sheet(0U, 0U, std::nullopt);
+    ASSERT_TRUE(static_cast<bool>(copied)) << copied.error().message;
+    ASSERT_EQ(copied.value(), 0U);
+    ASSERT_EQ(wb.sheet(1U).name(), "Sheet1");
+    ExpectFrozenSpillReaderValues(wb, 0U);
+    ExpectFrozenSpillReaderValues(wb, 1U);
+    EXPECT_TRUE(CycleMarks(wb, 0U).empty());
+    EXPECT_EQ(CycleMarks(wb, 1U), FrozenSpillReaderMarks(1U));
+
+    RecalcSerialOrParallel(wb, parallel);
+    ExpectFrozenSpillReaderValues(wb, 0U);
+    ExpectFrozenSpillReaderValues(wb, 1U);
+    EXPECT_EQ(CycleMarks(wb, 0U), FrozenSpillReaderMarks(0U));
+    EXPECT_EQ(CycleMarks(wb, 1U), FrozenSpillReaderMarks(1U));
+  }
 }
 
 TEST(WorkbookCopySheet, ThreeDEndpoints) {

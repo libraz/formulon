@@ -992,6 +992,8 @@ struct PreEditSnapshot {
   snapshot.details_before = target.error_details();
   // The edit clears committed spills; snapshot their anchors so those formulas are re-dirtied.
   snapshot.committed_before = target.committed_spill_footprints();
+  Arena cycle_arena;
+  TakenCycleState cycle_state = take_cycle_state(sheets, mutator, wb, cycle_arena);
   // AutoFilters on the edited sheet, serialized before the move, to detect a
   // change that alters which hidden rows count as filtered.
   snapshot.had_sheet_filter = target.has_auto_filter();
@@ -1022,9 +1024,35 @@ struct PreEditSnapshot {
     cache->set_source_clean(false);
   }
   // Chart refs are always sheet-qualified, so the unowned policy is the right one.
-  RETURN_IF_ERROR(chart_ref::rewrite_all(wb, name_rewrite));
+  auto charts = chart_ref::rewrite_all(wb, name_rewrite);
+  if (!charts) {
+    restore_cycle_state(sheets, mutator, std::move(cycle_state));
+    return std::move(charts.error());
+  }
   apply_physical_move(wb, target, defined_names, sheet_index, edit, names_changed);
   finish_row_col_edit(wb, sheets, mutator, defined_names, sheet_index, edit, names_changed, local_rewrite, snapshot);
+  const auto shift_cycle_anchors = [&](auto& entries) {
+    auto kept = entries.begin();
+    for (auto current = entries.begin(); current != entries.end(); ++current) {
+      auto& cell = current->cell;
+      if (cell.sheet_id == sheet_index) {
+        const ShiftedCell shift = shift_cell_coords_for_row_col_edit(edit, cell.row, cell.col);
+        if (!shift.kept) {
+          continue;
+        }
+        cell.row = shift.new_row;
+        cell.col = shift.new_col;
+      }
+      if (kept != current) {
+        *kept = std::move(*current);
+      }
+      ++kept;
+    }
+    entries.erase(kept, entries.end());
+  };
+  shift_cycle_anchors(cycle_state.cells);
+  shift_cycle_anchors(cycle_state.blocks);
+  restore_cycle_state(sheets, mutator, std::move(cycle_state));
   return Expected<void, Error>::Ok();
 }
 

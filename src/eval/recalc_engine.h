@@ -140,6 +140,13 @@ struct RecalcStats {
 /// Whether a cell that reads a cycle keeps its prior value or records the read only.
 enum class ReaderKind : std::uint8_t { kBlocked, kMarked };
 
+/// The cycle state associated with one formula address.
+struct CycleCellState {
+  CellNodeId cell;
+  bool member;
+  std::optional<ReaderKind> reader;
+};
+
 /// Single-threaded incremental recalc orchestrator. Owned 1:1 by a
 /// `Workbook`; not copyable, not movable across workbooks.
 ///
@@ -215,6 +222,10 @@ class RecalcEngine {
     /// invalidate every `CellNodeId.sheet_id` at once and must re-register
     /// every formula from scratch rather than patch individual edges.
     void reset_graph() const;
+    /// Takes the cycle state and empties both sets.
+    std::vector<CycleCellState> take_cycle_state() const;
+    /// Replaces both cycle-state sets with the supplied state.
+    void install_cycle_state(std::vector<CycleCellState> state) const;
     /// Returns the formula owners whose extracted Ref3D span includes
     /// `edited_sheet`. The caller receives a stable snapshot while the
     /// workbook mutation lock is held; callers may then remap owners after
@@ -551,6 +562,10 @@ class RecalcEngine {
   void mark_range_dependents_dirty_locked(CellNodeId cell);
   void mark_range_dependents_dirty_locked(const CellRangeDependency& range);
   void reset_graph_locked();
+  /// Takes the cycle state while the engine lock is held.
+  std::vector<CycleCellState> take_cycle_state_locked();
+  /// Replaces cycle state while the engine lock is held.
+  void install_cycle_state_locked(std::vector<CycleCellState> state);
   Expected<RecalcStats, Error> recalc_locked(Workbook& workbook, const FunctionRegistry& registry, CyclePass pass);
   Expected<RecalcStats, Error> partial_recalc_locked(Workbook& workbook, const FunctionRegistry& registry,
                                                      const SheetCellRange& viewport);
