@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -23,12 +24,12 @@
 #include "eval/recalc_engine.h"
 #include "eval/scheduler.h"
 #include "excel_profile.h"
-#include "gtest/gtest-spi.h"
 #include "gtest/gtest.h"
 #include "io/ooxml/zip_part_writer.h"
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
 #include "io/xlsb/reader.h"
+#include "io/xlsb/sheet_record_flags.h"
 #include "io/xlsb/writer.h"
 #include "io/zip_reader.h"
 #include "pugixml.hpp"
@@ -36,8 +37,10 @@
 #include "style_region.h"
 #include "style_resolve.h"
 #include "styles.h"
+#include "utils/a1_ref.h"
 #include "value.h"
 #include "workbook.h"
+#include "xlsb/ptg_codec_udf_call_test_helpers.h"
 
 #ifndef FORMULON_FIXTURES_DIR
 #error "FORMULON_FIXTURES_DIR must be defined by the build"
@@ -975,6 +978,276 @@ TEST(CycleRecalcPass, StrippedCaMembersAdvanceOnFirstRecalc) {
   }
 }
 
+namespace {
+
+namespace udf_wire = io::xlsb::ptg_codec_udf_call_test_support;
+
+enum class SaveFormat { kXlsx, kXlsb };
+
+void Enter(Workbook& wb, std::uint32_t row, std::uint32_t col, const char* formula) {
+  const auto entered = wb.set_cell_formula(0U, row, col, formula);
+  EXPECT_TRUE(static_cast<bool>(entered)) << formula << ": " << (entered ? "" : entered.error().message);
+}
+
+void Recalc(Workbook& wb) {
+  const auto result = wb.recalc(eval::default_registry());
+  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message);
+}
+
+// Iterative calculation with one solver pass per recalc.
+void EnableIteration(Workbook& wb) {
+  IterativeOptions options;
+  options.enabled = true;
+  options.max_iterations = 1U;
+  wb.set_iterative_options(options);
+}
+
+// The recalculate-on-open marks one save of `wb` writes on its first sheet: `ca="1"` and `aca="1"` in `.xlsx`,
+// fAlwaysCalc on the cell record and on the BrtArrFmla in `.xlsb`.
+class SavedMarks {
+ public:
+  SavedMarks(const Workbook& wb, SaveFormat format) : format_(format) {
+    if (format_ == SaveFormat::kXlsx) {
+      sheet_xml_ = Part(Save(wb), "xl/worksheets/sheet1.xml");
+    } else {
+      sheet_bin_ = udf_wire::ReadPart(SaveXlsb(wb), "xl/worksheets/sheet1.bin");
+      cells_ = udf_wire::FormulaCells(sheet_bin_, __LINE__);
+    }
+  }
+
+  // The formula record of the cell at (`row`, `col`) is marked recalculated on open.
+  bool ca(std::uint32_t row, std::uint32_t col) const {
+    if (format_ == SaveFormat::kXlsx) {
+      const std::string tag = Tag(row, col);
+      return tag.find(" ca=\"1\"") != std::string::npos;
+    }
+    const auto it = cells_.find(udf_wire::CellKey{row, col});
+    if (it == cells_.end()) {
+      ADD_FAILURE() << "no formula record at " << a1::encode_a1(row, col);
+      return false;
+    }
+    return (it->second.flags & io::xlsb::kFmlaAlwaysCalc) != 0U;
+  }
+
+  // The array formula anchored at (`row`, `col`) is marked always calculated.
+  bool aca(std::uint32_t row, std::uint32_t col) const {
+    if (format_ == SaveFormat::kXlsx) {
+      return Tag(row, col).find(" aca=\"1\"") != std::string::npos;
+    }
+    const std::optional<udf_wire::FormulaWire> wire =
+        udf_wire::ArrayFormulaWire(sheet_bin_, udf_wire::CellKey{row, col});
+    return wire.has_value() && (wire->flags & io::xlsb::kArrFmlaAlwaysCalc) != 0U;
+  }
+
+  // The `.xlsx` opening `<f ...>` tag of the cell at (`row`, `col`).
+  std::string Tag(std::uint32_t row, std::uint32_t col) const {
+    const std::string tag = FormulaTag(sheet_xml_, a1::encode_a1(row, col));
+    EXPECT_FALSE(tag.empty()) << "no formula at " << a1::encode_a1(row, col);
+    return tag;
+  }
+
+ private:
+  SaveFormat format_;
+  std::string sheet_xml_;
+  std::vector<std::uint8_t> sheet_bin_;
+  std::map<udf_wire::CellKey, udf_wire::FormulaWire> cells_;
+};
+
+// A1 and B1 read each other; C1 and D1, entered after the cycle closed, read its values; L1 reads only K1.
+void ExpectMembersAndReadersCarryCa(SaveFormat format) {
+  for (const bool iterate : {false, true}) {
+    SCOPED_TRACE(iterate ? "iteration on" : "iteration off");
+    Workbook wb = Workbook::create();
+    if (iterate) {
+      EnableIteration(wb);
+    }
+    Enter(wb, 0U, 0U, "=B1+1");
+    Recalc(wb);
+    Enter(wb, 0U, 1U, "=A1+1");
+    Recalc(wb);
+    Enter(wb, 0U, 2U, "=A1+1");
+    Enter(wb, 0U, 3U, "=B1*2");
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 10U, Value::number(3.0))));
+    Enter(wb, 0U, 11U, "=K1*2");
+    Recalc(wb);
+    const SavedMarks marks(wb, format);
+    EXPECT_TRUE(marks.ca(0U, 0U));
+    EXPECT_TRUE(marks.ca(0U, 1U));
+    EXPECT_TRUE(marks.ca(0U, 2U));
+    EXPECT_TRUE(marks.ca(0U, 3U));
+    EXPECT_FALSE(marks.ca(0U, 11U));
+  }
+}
+
+// An iterating cycle A1/B1 with readers C1 and D1; C2 and C3 take only formula text, and FORMULATEXT is volatile.
+void ExpectFormulaTextChainCarriesCa(SaveFormat format) {
+  Workbook wb = Workbook::create();
+  EnableIteration(wb);
+  Enter(wb, 0U, 0U, "=B1+1");
+  Recalc(wb);
+  Enter(wb, 0U, 1U, "=A1+1");
+  Enter(wb, 0U, 2U, "=A1*2");
+  Enter(wb, 0U, 3U, "=C1+1");
+  Enter(wb, 1U, 2U, "=LEN(FORMULATEXT(A1))");
+  Enter(wb, 0U, 10U, "=1");
+  Enter(wb, 2U, 2U, "=LEN(FORMULATEXT(K1))");
+  Enter(wb, 3U, 10U, "=K1*3");
+  Recalc(wb);
+  EXPECT_EQ(Number(wb, 0, 1U, 2U), 5.0);
+  EXPECT_EQ(Number(wb, 0, 2U, 2U), 2.0);
+  const SavedMarks marks(wb, format);
+  for (const std::uint32_t col : {0U, 1U, 2U, 3U}) {
+    EXPECT_TRUE(marks.ca(0U, col)) << a1::encode_a1(0U, col);
+  }
+  EXPECT_TRUE(marks.ca(1U, 2U));
+  EXPECT_TRUE(marks.ca(2U, 2U));
+  EXPECT_FALSE(marks.ca(0U, 10U));
+  EXPECT_FALSE(marks.ca(3U, 10U));
+}
+
+// ISFORMULA and ROW take only the member's formula or position; N reads its value.
+void ExpectIsFormulaCarriesNoCa(SaveFormat format) {
+  Workbook wb = Workbook::create();
+  Enter(wb, 0U, 0U, "=B1+1");
+  Recalc(wb);
+  Enter(wb, 0U, 1U, "=A1+1");
+  Recalc(wb);
+  Enter(wb, 0U, 2U, "=ISFORMULA(A1)");
+  Enter(wb, 0U, 3U, "=ROW(A1)");
+  Enter(wb, 0U, 4U, "=N(A1)+10");
+  Recalc(wb);
+  const SavedMarks marks(wb, format);
+  EXPECT_TRUE(marks.ca(0U, 0U));
+  EXPECT_TRUE(marks.ca(0U, 1U));
+  EXPECT_FALSE(marks.ca(0U, 2U));
+  EXPECT_FALSE(marks.ca(0U, 3U));
+  EXPECT_TRUE(marks.ca(0U, 4U));
+}
+
+// F1, a dynamic-array formula entered after the cycle closed, reads a member and never spills.
+void ExpectFrozenAnchorCarriesAca(SaveFormat format) {
+  Workbook wb = Workbook::create();
+  Enter(wb, 0U, 0U, "=B1+1");
+  Recalc(wb);
+  Enter(wb, 0U, 1U, "=A1+1");
+  Recalc(wb);
+  Enter(wb, 0U, 5U, "=SEQUENCE(2)+A1*0");
+  Recalc(wb);
+  ASSERT_EQ(wb.sheet(0).spill_region_at_anchor(0U, 5U), nullptr);
+  EXPECT_EQ(Number(wb, 0, 0U, 5U), 0.0);
+  const SavedMarks marks(wb, format);
+  EXPECT_TRUE(marks.ca(0U, 5U));
+  EXPECT_TRUE(marks.aca(0U, 5U));
+  if (format == SaveFormat::kXlsx) {
+    EXPECT_EQ(marks.Tag(0U, 5U), "<f t=\"array\" aca=\"1\" ref=\"F1\" ca=\"1\">");
+  }
+}
+
+// P1 spills P1:P3 from A1, then the cycle closes through B1 and P1 keeps its spill.
+void ExpectFrozenSpillChildrenCarryCa(SaveFormat format) {
+  Workbook wb = Workbook::create();
+  Enter(wb, 0U, 0U, "=B1+1");
+  Enter(wb, 0U, 15U, "=SEQUENCE(3)+A1*0");
+  Recalc(wb);
+  Enter(wb, 0U, 1U, "=A1+1");
+  Recalc(wb);
+  const SpillRegion* region = wb.sheet(0).spill_region_at_anchor(0U, 15U);
+  ASSERT_NE(region, nullptr);
+  ASSERT_EQ(region->rows, 3U);
+  const SavedMarks marks(wb, format);
+  EXPECT_TRUE(marks.ca(0U, 15U));
+  EXPECT_TRUE(marks.aca(0U, 15U));
+  EXPECT_TRUE(marks.ca(1U, 15U));
+  EXPECT_TRUE(marks.ca(2U, 15U));
+  if (format == SaveFormat::kXlsx) {
+    EXPECT_EQ(marks.Tag(1U, 15U), "<f ca=\"1\"/>");
+    EXPECT_EQ(marks.Tag(2U, 15U), "<f ca=\"1\"/>");
+  }
+}
+
+// H1:H2, a legacy array block entered after the cycle closed, reads a member.
+void ExpectLegacyArrayReaderCarriesCaWithoutAca(SaveFormat format) {
+  Workbook wb = Workbook::create();
+  Enter(wb, 0U, 0U, "=B1+1");
+  Recalc(wb);
+  Enter(wb, 0U, 1U, "=A1+1");
+  Recalc(wb);
+  ASSERT_TRUE(static_cast<bool>(wb.set_array_formula(0U, 0U, 7U, 2U, 1U, "=A1+{1;2}")));
+  Recalc(wb);
+  const SavedMarks marks(wb, format);
+  EXPECT_TRUE(marks.ca(0U, 7U));
+  EXPECT_FALSE(marks.aca(0U, 7U));
+  if (format == SaveFormat::kXlsx) {
+    EXPECT_EQ(marks.Tag(0U, 7U), "<f t=\"array\" ref=\"H1:H2\" ca=\"1\">");
+  }
+}
+
+}  // namespace
+
+TEST(CycleSaveMarks, MembersAndReadersCarryCaXlsx) {
+  ExpectMembersAndReadersCarryCa(SaveFormat::kXlsx);
+}
+
+TEST(CycleSaveMarks, MembersAndReadersCarryCaXlsb) {
+  ExpectMembersAndReadersCarryCa(SaveFormat::kXlsb);
+}
+
+TEST(CycleSaveMarks, FormulaTextChainCarriesCaXlsx) {
+  ExpectFormulaTextChainCarriesCa(SaveFormat::kXlsx);
+}
+
+TEST(CycleSaveMarks, FormulaTextChainCarriesCaXlsb) {
+  ExpectFormulaTextChainCarriesCa(SaveFormat::kXlsb);
+}
+
+TEST(CycleSaveMarks, IsFormulaCarriesNoCaXlsx) {
+  ExpectIsFormulaCarriesNoCa(SaveFormat::kXlsx);
+}
+
+TEST(CycleSaveMarks, IsFormulaCarriesNoCaXlsb) {
+  ExpectIsFormulaCarriesNoCa(SaveFormat::kXlsb);
+}
+
+TEST(CycleSaveMarks, FrozenAnchorCarriesAcaXlsx) {
+  ExpectFrozenAnchorCarriesAca(SaveFormat::kXlsx);
+}
+
+TEST(CycleSaveMarks, FrozenAnchorCarriesAcaXlsb) {
+  ExpectFrozenAnchorCarriesAca(SaveFormat::kXlsb);
+}
+
+TEST(CycleSaveMarks, FrozenSpillChildrenCarryCaXlsx) {
+  ExpectFrozenSpillChildrenCarryCa(SaveFormat::kXlsx);
+}
+
+TEST(CycleSaveMarks, FrozenSpillChildrenCarryCaXlsb) {
+  ExpectFrozenSpillChildrenCarryCa(SaveFormat::kXlsb);
+}
+
+TEST(CycleSaveMarks, LegacyArrayReaderCarriesCaWithoutAcaXlsx) {
+  ExpectLegacyArrayReaderCarriesCaWithoutAca(SaveFormat::kXlsx);
+}
+
+TEST(CycleSaveMarks, LegacyArrayReaderCarriesCaWithoutAcaXlsb) {
+  ExpectLegacyArrayReaderCarriesCaWithoutAca(SaveFormat::kXlsb);
+}
+
+// B1 calls a registered host function that is not always recalculated; as a cycle member it is still marked.
+TEST(CycleSaveMarks, HostFunctionMemberCarriesCa) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.add_host_function(udf_wire::HostSpec("HOSTMANUAL", false))));
+  Enter(wb, 0U, 0U, "=B1+1");
+  Recalc(wb);
+  Enter(wb, 0U, 1U, "=HOSTMANUAL(A1)");
+  Recalc(wb);
+  for (const SaveFormat format : {SaveFormat::kXlsx, SaveFormat::kXlsb}) {
+    SCOPED_TRACE(format == SaveFormat::kXlsx ? "xlsx" : "xlsb");
+    const SavedMarks marks(wb, format);
+    EXPECT_TRUE(marks.ca(0U, 0U));
+    EXPECT_TRUE(marks.ca(0U, 1U));
+  }
+}
+
 // Calculated-column formulas filled into the table of `<stem>.xlsx`: whether the engine's save marks the first data
 // row `ca="1"`, against whether Excel's save of the same book (`<stem>_saved.xlsx`) does.
 struct CaMarks {
@@ -1007,19 +1280,12 @@ TEST(CalculatedColumnCa, AFormulaTakingOnlyTheShapeOfItsOwnColumnIsNotMarked) {
   EXPECT_EQ(marks.engine, marks.excel);
 }
 
-void ExpectSelfReadMarkAsExcel() {
-  const CaMarks marks = CalculatedColumnCaMarks("self_read_sum", "=SUM(Table1[X])");
-  EXPECT_EQ(marks.engine, marks.excel);
-}
-
-// `=SUM(Table1[X])` in a calculated column reads its own cell. Excel's save marks it `ca="1"`; the engine marks only
-// volatile, unknown-function and calculation-name formulas, so it does not. Fails once a self-reading formula is
-// marked.
-TEST(CalculatedColumnCa, ASelfReadingFormulaIsMarkedByExcelButNotByTheEngine) {
+// `=SUM(Table1[X])` in a calculated column reads its own cell, which makes it a circular-reference member; both saves
+// mark it `ca="1"`.
+TEST(CalculatedColumnCa, ASelfReadingFormulaIsMarkedByExcelAndTheEngine) {
   const CaMarks marks = CalculatedColumnCaMarks("self_read_sum", "=SUM(Table1[X])");
   EXPECT_TRUE(marks.excel);
-  EXPECT_FALSE(marks.engine);
-  EXPECT_NONFATAL_FAILURE(ExpectSelfReadMarkAsExcel(), "");
+  EXPECT_EQ(marks.engine, marks.excel);
 }
 
 }  // namespace formulon

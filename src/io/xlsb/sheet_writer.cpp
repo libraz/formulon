@@ -345,7 +345,7 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
     const NameShapes& name_shapes, const std::vector<std::string>& table_part_rel_ids, std::string_view drawing_rel_id,
     bool owns_drawing, const RichErrorVmMap* rich_error_vm, std::string_view book_directory,
     const std::optional<PhoneticProperties>& absent_phonetic, const CellStyleSavePlan* style_plan,
-    std::string_view legacy_drawing_rel_id, const std::unordered_set<CellAddress, CellAddressHash>* recalc_marks,
+    std::string_view legacy_drawing_rel_id, const Workbook::SavedRecalcMarks* recalc_marks,
     const std::vector<std::uint8_t>* custom_views, const Theme& theme, bool selected_by_save,
     const std::vector<DifferentialFormat>* dxfs) {
   std::vector<std::uint8_t> body;
@@ -404,7 +404,7 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
       }
       // A spilled cell is marked as its anchor's cell record is.
       const bool calculate_on_open = formula_cell_recalc_flags(sheet, anchor_row, col, cell, name_shapes, host,
-                                                               is_recalc_marked(recalc_marks, anchor_row, col))
+                                                               recalc_mark_at(recalc_marks, anchor_row, col))
                                          .calculate_on_open;
       for (std::uint32_t r = 0; r < region->rows; ++r) {
         for (std::uint32_t c = 0; c < region->cols; ++c) {
@@ -587,7 +587,7 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
       if (cell != nullptr && !IsEmptySlot(sheet, row, col, *cell) && !(phantom && cell->formula_text.empty())) {
         const std::uint32_t xf = saved_cell_xf(style_plan, cell->xf_index, merged_cells.covers(row, col));
         const CellRecalcFlags recalc = formula_cell_recalc_flags(sheet, row, col, *cell, name_shapes, host,
-                                                                 is_recalc_marked(recalc_marks, row, col));
+                                                                 recalc_mark_at(recalc_marks, row, col));
         const SpillRegion* region = cell->formula_text.empty() ? nullptr : sheet.spill_region_at_anchor(row, col);
         // A dynamic-array formula keeps that form (its `BrtCellMeta` naming
         // the XLDAPR entry) even when it does not spill; a legacy CSE block

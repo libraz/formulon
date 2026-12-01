@@ -19,7 +19,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <unordered_set>
 #include <vector>
 
 #include "cell.h"
@@ -65,20 +64,17 @@ class SharedStrings;
 /// sheet's `.xlsb` records, written where the element goes (empty for none).
 /// `unsized_column_width` is the width a `<col>` with none of its own is
 /// written at (`default_column_width_chars`).
-std::string BuildWorksheetXml(const Sheet& sheet, xlsb::HostFunctionRecalc host,
-                              const std::vector<EmissionPlan::PerSheetTable>& sheet_tables,
-                              const std::vector<std::string>& table_rids,
-                              const std::vector<std::string>& hyperlink_rids, std::string_view printer_settings_rid,
-                              std::string_view drawing_rid, std::string_view legacy_drawing_rid,
-                              const SharedStrings* shared_strings, const std::vector<DifferentialFormat>& dxfs,
-                              std::size_t sheet_index, std::uint32_t dynamic_array_cm_index,
-                              const xlsb::NameShapes& name_shapes, const parser::ExternalBookIndexer* indexer,
-                              double unsized_column_width, const std::vector<std::string>* sheet_names = nullptr,
-                              const RichErrorVmMap* rich_error_vm = nullptr, std::string_view book_directory = {},
-                              const std::optional<PhoneticProperties>& absent_phonetic = std::nullopt,
-                              const CellStyleSavePlan* style_plan = nullptr,
-                              const std::unordered_set<CellAddress, CellAddressHash>* recalc_marks = nullptr,
-                              std::string_view custom_sheet_views_xml = {}, bool selected_by_save = false);
+std::string BuildWorksheetXml(
+    const Sheet& sheet, xlsb::HostFunctionRecalc host, const std::vector<EmissionPlan::PerSheetTable>& sheet_tables,
+    const std::vector<std::string>& table_rids, const std::vector<std::string>& hyperlink_rids,
+    std::string_view printer_settings_rid, std::string_view drawing_rid, std::string_view legacy_drawing_rid,
+    const SharedStrings* shared_strings, const std::vector<DifferentialFormat>& dxfs, std::size_t sheet_index,
+    std::uint32_t dynamic_array_cm_index, const xlsb::NameShapes& name_shapes,
+    const parser::ExternalBookIndexer* indexer, double unsized_column_width,
+    const std::vector<std::string>* sheet_names = nullptr, const RichErrorVmMap* rich_error_vm = nullptr,
+    std::string_view book_directory = {}, const std::optional<PhoneticProperties>& absent_phonetic = std::nullopt,
+    const CellStyleSavePlan* style_plan = nullptr, const Workbook::SavedRecalcMarks* recalc_marks = nullptr,
+    std::string_view custom_sheet_views_xml = {}, bool selected_by_save = false);
 
 /// Builds the `_rels` document for a single sheet, covering tables,
 /// pivot tables, hyperlinks, printer settings, comments / VML, and

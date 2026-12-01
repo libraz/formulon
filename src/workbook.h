@@ -960,13 +960,23 @@ class Workbook {
   /// `fullCalcOnLoad`. The load rule (`opens_with_recalc`) is its negation.
   bool keeps_cached_values_on_open() const noexcept;
 
+  /// One sheet's `saved_recalc_marks`, by the reason a cell is marked; the two sets are disjoint.
+  struct SavedRecalcMarks {
+    /// Circular-reference members and the cells reading their values.
+    std::unordered_set<CellAddress, CellAddressHash> cycle;
+    /// Volatile chains and stale formulas.
+    std::unordered_set<CellAddress, CellAddressHash> other;
+  };
+
   /// The formula cells a save stores as recalculated on open (`ca="1"`,
   /// fAlwaysCalc) for what the workbook holds rather than what the formula
-  /// says, per sheet index: every volatile formula and every formula reading
-  /// one, which Excel keeps marked after a full calculation too, and every
-  /// stale formula outside automatic calculation or whenever the file keeps
-  /// its cached values (`keeps_cached_values_on_open`).
-  std::vector<std::unordered_set<CellAddress, CellAddressHash>> saved_recalc_marks() const;
+  /// says, per sheet index: every circular-reference member and every cell
+  /// reading one's value, under either iteration setting; every volatile
+  /// formula and every formula reading one, which Excel keeps marked after a
+  /// full calculation too; and every stale formula outside automatic
+  /// calculation or whenever the file keeps its cached values
+  /// (`keeps_cached_values_on_open`).
+  std::vector<SavedRecalcMarks> saved_recalc_marks() const;
 
   /// True when a save stores the workbook as not fully calculated
   /// (`calcCompleted="0"`, fSomeUncalced): outside automatic calculation, a

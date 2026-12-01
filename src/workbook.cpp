@@ -806,17 +806,33 @@ void Workbook::apply_loaded_recalc_marks(const std::vector<std::vector<CellAddre
   }
 }
 
-std::vector<std::unordered_set<CellAddress, CellAddressHash>> Workbook::saved_recalc_marks() const {
+std::vector<Workbook::SavedRecalcMarks> Workbook::saved_recalc_marks() const {
+  std::vector<SavedRecalcMarks> out(sheets_.size());
+  const auto is_formula = [&](const eval::CellNodeId& node) {
+    const Cell* cell = node.sheet_id < sheets_.size() ? sheets_[node.sheet_id].cell_at(node.row, node.col) : nullptr;
+    return cell != nullptr && !cell->formula_text.empty();
+  };
+  std::vector<eval::CellNodeId> cycle;
+  for (std::size_t sheet_idx = 0; sheet_idx < sheets_.size(); ++sheet_idx) {
+    cycle.clear();
+    engine_->cycle_mark_cells(static_cast<std::uint32_t>(sheet_idx), &cycle);
+    for (const eval::CellNodeId& node : cycle) {
+      if (is_formula(node)) {
+        out[sheet_idx].cycle.insert(CellAddress{node.row, node.col});
+      }
+    }
+  }
   std::unordered_set<eval::CellNodeId, eval::CellNodeIdHash> marks = engine_->volatile_closure();
   if (calc_mode_ != CalcMode::kAuto || keeps_cached_values_on_open()) {
     const std::unordered_set<eval::CellNodeId, eval::CellNodeIdHash> stale = engine_->stale_cells();
     marks.insert(stale.begin(), stale.end());
   }
-  std::vector<std::unordered_set<CellAddress, CellAddressHash>> out(sheets_.size());
   for (const eval::CellNodeId& node : marks) {
-    const Cell* cell = node.sheet_id < sheets_.size() ? sheets_[node.sheet_id].cell_at(node.row, node.col) : nullptr;
-    if (cell != nullptr && !cell->formula_text.empty()) {
-      out[node.sheet_id].insert(CellAddress{node.row, node.col});
+    if (is_formula(node)) {
+      const CellAddress at{node.row, node.col};
+      if (out[node.sheet_id].cycle.count(at) == 0U) {
+        out[node.sheet_id].other.insert(at);
+      }
     }
   }
   return out;

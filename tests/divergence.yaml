@@ -784,8 +784,8 @@ entries:
     cause: accepted-divergence
     mode: skip-oracle
     scope: unit-test
-    evidence: [tests/c_api/formulon_c_calc_mode_test.cpp]
-    reason: "Excel advances an iterating cycle by one pass when it saves in automatic mode, whether or not calcOnSave is set, and in manual mode only when calcOnSave is set. A Formulon save never runs a cycle pass of its own: in automatic mode it computes cells left pending by an unread edit, which advances a cycle only when one of its members is pending; in manual mode with calcOnSave it computes the pending cells the same way."
+    evidence: [tests/c_api/formulon_c_calc_mode_test.cpp, tests/unit/io/stale_roundtrip_test.cpp]
+    reason: "Excel advances an iterating cycle by one pass when it saves in automatic mode, whether or not calcOnSave is set, and in manual mode only when calcOnSave is set. A Formulon save never runs a cycle pass of its own: in automatic mode it computes cells left pending by an unread edit, which advances a cycle only when one of its members is pending; in manual mode with calcOnSave it computes the pending cells the same way. Formulon writes ca on every member and reader of the cycles it has calculated, so loading such a Formulon file and reading advances each of those cycles once."
     prefer: formulon
     first_noted: 2026-12-01
     last_verified_excel_version: "16.115.2"
@@ -795,7 +795,7 @@ entries:
     mode: skip-oracle
     scope: unit-test
     evidence: [tests/unit/io/stale_roundtrip_test.cpp]
-    reason: "In a workbook saved with calcId 191029 whose iterating cycle members carry no ca mark, Excel does not advance the cycle at open or Calculate and advances it at CalculateFull when the cells reading the cycle keep their ca mark (19, 19, 21), and advances it at open and at each calculation when no cell carries a ca mark (21, 23, 25). Formulon advances an iterating cycle at every explicit recalc and not at a read of an unmarked cycle (19, 21, 23 in both cases). Excel writes ca on every cycle member."
+    reason: "In a workbook saved with calcId 191029 whose iterating cycle members carry no ca mark, Excel does not advance the cycle at open or Calculate and advances it at CalculateFull when the cells reading the cycle keep their ca mark (19, 19, 21), and advances it at open and at each calculation when no cell carries a ca mark (21, 23, 25). Formulon advances an iterating cycle at every explicit recalc and not at a read of an unmarked cycle (19, 21, 23 in both cases). Excel writes ca on every cycle member and so does Formulon for every circular reference it has calculated; a file whose members lack the mark keeps that shape through a Formulon load and save until an explicit recalculation."
     prefer: formulon
     first_noted: 2026-12-01
     last_verified_excel_version: "16.115.2"

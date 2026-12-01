@@ -69,24 +69,34 @@ xlsb::NameShapes name_shapes(const Workbook& wb, std::size_t sheet_index, const 
 /// Borrows the registered host functions of a workbook for save-time lookup.
 xlsb::HostFunctionRecalc workbook_host_recalc(const Workbook& wb);
 
-/// Whether the save marks the cell at (`row`, `col`) as recalculated on open; `marks` is null for none.
-bool is_recalc_marked(const std::unordered_set<CellAddress, CellAddressHash>* marks, std::uint32_t row,
-                      std::uint32_t col);
+/// Why a save marks a formula cell as recalculated on open (`Workbook::saved_recalc_marks`).
+enum class RecalcMark : std::uint8_t {
+  kNone,
+  /// A volatile chain or a stale formula.
+  kOther,
+  /// A circular-reference member or a cell reading one's value.
+  kCycle,
+};
+
+/// The mark the save gives the cell at (`row`, `col`); `marks` is null for none.
+RecalcMark recalc_mark_at(const Workbook::SavedRecalcMarks* marks, std::uint32_t row, std::uint32_t col);
 
 struct CellRecalcFlags {
   bool always_calculates;
   bool calculate_on_open;
 };
 
-/// Determines the array and cell formula flags. Registered host calls take precedence over saved marks.
+/// Determines the array and cell formula flags. A registered host call drops
+/// a `kOther` mark; a `kCycle` mark always holds and makes a dynamic-array
+/// formula always calculate.
 CellRecalcFlags formula_cell_recalc_flags(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const Cell& cell,
                                           const xlsb::NameShapes& names, xlsb::HostFunctionRecalc host,
-                                          bool recalc_marked);
+                                          RecalcMark mark);
 
 /// As above with the already-parsed formula. Null represents a failed parse.
 CellRecalcFlags formula_cell_recalc_flags(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const Cell& cell,
                                           const parser::AstNode* root, const xlsb::NameShapes& names,
-                                          xlsb::HostFunctionRecalc host, bool recalc_marked);
+                                          xlsb::HostFunctionRecalc host, RecalcMark mark);
 
 /// True when Excel 365 marks `root`, a formula typed into sheet
 /// `sheet_index` of `wb`, as a dynamic-array formula

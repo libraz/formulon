@@ -16,7 +16,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <unordered_set>
 #include <vector>
 
 #include "cell.h"
@@ -27,10 +26,10 @@
 #include "io/xlsb/user_book_views.h"
 #include "passthrough_part.h"
 #include "row_cells.h"
+#include "workbook.h"
 
 namespace formulon {
 
-class Workbook;
 struct PassthroughPart;
 struct TableMetadata;
 struct ExternalLinkRecord;
@@ -141,8 +140,9 @@ struct EmissionPlan {
   // written (`Workbook::saves_stale_formulas`).
   bool stale_formulas = false;
   // Per sheet, the formula cells written `ca="1"` beyond what their formula
-  // says: the stale ones and the volatile chains (`Workbook::saved_recalc_marks`).
-  std::vector<std::unordered_set<CellAddress, CellAddressHash>> recalc_marks;
+  // says: circular-reference members and readers, the stale ones and the
+  // volatile chains (`Workbook::saved_recalc_marks`).
+  std::vector<Workbook::SavedRecalcMarks> recalc_marks;
   // Custom views an `.xlsb` source kept as records, decoded for this save.
   xlsb::RecordCustomViewPlan custom_views;
   // For each sheet (by 0-based index), the in-source TableMetadata

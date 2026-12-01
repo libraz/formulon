@@ -477,8 +477,7 @@ std::string BuildWorksheetXml(
     const parser::ExternalBookIndexer* indexer, double unsized_column_width,
     const std::vector<std::string>* sheet_names, const RichErrorVmMap* rich_error_vm, std::string_view book_directory,
     const std::optional<PhoneticProperties>& absent_phonetic, const CellStyleSavePlan* style_plan,
-    const std::unordered_set<CellAddress, CellAddressHash>* recalc_marks, std::string_view custom_sheet_views_xml,
-    bool selected_by_save) {
+    const Workbook::SavedRecalcMarks* recalc_marks, std::string_view custom_sheet_views_xml, bool selected_by_save) {
   SheetView view = sheet.view();
   view.tab_selected = view.tab_selected || selected_by_save;
   const std::string sheet_view_xml = BuildSheetViewXml(view);

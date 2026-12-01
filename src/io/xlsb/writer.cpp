@@ -415,7 +415,7 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
                                               ? std::string_view(*workbook.location()->directory)
                                               : std::string_view{};
   // The formulas saved as recalculated on open (fAlwaysCalc) beyond what their formula says.
-  const std::vector<std::unordered_set<CellAddress, CellAddressHash>> recalc_marks = workbook.saved_recalc_marks();
+  const std::vector<Workbook::SavedRecalcMarks> recalc_marks = workbook.saved_recalc_marks();
   // Tab colours store a theme colour's rendered value beside its index.
   const LoadedTheme theme = workbook.load_theme();
   const ColumnWidthModel column_width_model =

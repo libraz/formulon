@@ -99,9 +99,15 @@ bool is_dynamic_array_formula(const Cell& cell) {
   return cell.dynamic_array && !cell.formula_text.empty();
 }
 
-bool is_recalc_marked(const std::unordered_set<CellAddress, CellAddressHash>* marks, std::uint32_t row,
-                      std::uint32_t col) {
-  return marks != nullptr && marks->count(CellAddress{row, col}) != 0U;
+RecalcMark recalc_mark_at(const Workbook::SavedRecalcMarks* marks, std::uint32_t row, std::uint32_t col) {
+  if (marks == nullptr) {
+    return RecalcMark::kNone;
+  }
+  const CellAddress at{row, col};
+  if (marks->cycle.count(at) != 0U) {
+    return RecalcMark::kCycle;
+  }
+  return marks->other.count(at) != 0U ? RecalcMark::kOther : RecalcMark::kNone;
 }
 
 bool has_dynamic_array_formula(const Workbook& wb) {
@@ -249,22 +255,24 @@ xlsb::HostFunctionRecalc workbook_host_recalc(const Workbook& wb) {
 
 CellRecalcFlags formula_cell_recalc_flags(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const Cell& cell,
                                           const parser::AstNode* root, const xlsb::NameShapes& names,
-                                          xlsb::HostFunctionRecalc host, bool recalc_marked) {
+                                          xlsb::HostFunctionRecalc host, RecalcMark mark) {
   const xlsb::FormulaRecalcFlags formula =
       root != nullptr ? xlsb::formula_recalc_flags(*root, names, host) : xlsb::FormulaRecalcFlags{};
-  const bool always = formula.always_calculates || is_blocked_spill_anchor(sheet, row, col, cell);
-  return {always, always || (recalc_marked && !formula.calls_registered_host)};
+  const bool cycle = mark == RecalcMark::kCycle;
+  const bool always = formula.always_calculates || (cycle && is_dynamic_array_formula(cell)) ||
+                      is_blocked_spill_anchor(sheet, row, col, cell);
+  return {always, always || cycle || (mark == RecalcMark::kOther && !formula.calls_registered_host)};
 }
 
 CellRecalcFlags formula_cell_recalc_flags(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const Cell& cell,
                                           const xlsb::NameShapes& names, xlsb::HostFunctionRecalc host,
-                                          bool recalc_marked) {
+                                          RecalcMark mark) {
   if (cell.formula_text.empty()) {
-    return {false, recalc_marked};
+    return {false, mark != RecalcMark::kNone};
   }
   Arena arena;
   const parser::AstNode* root = parser::parse_strict(strip_formula_prefix(cell.formula_text), arena);
-  return formula_cell_recalc_flags(sheet, row, col, cell, root, names, host, recalc_marked);
+  return formula_cell_recalc_flags(sheet, row, col, cell, root, names, host, mark);
 }
 
 bool entered_as_dynamic_array(const Workbook& wb, std::size_t sheet_index, const parser::AstNode& root) {
