@@ -80,6 +80,30 @@ inline fm_drawing_placement_spec_t PullPlacement(CheckedSpecReader& reader, cons
 
 class Workbook : public Napi::ObjectWrap<Workbook> {
  public:
+  /// Tracks one raw invocation so a thrown callback can report whether its edit applied.
+  class RawCallScope {
+   public:
+    explicit RawCallScope(Workbook* workbook) noexcept;
+    ~RawCallScope();
+    RawCallScope(const RawCallScope&) = delete;
+    RawCallScope& operator=(const RawCallScope&) = delete;
+
+   private:
+    friend class Workbook;
+    Workbook* workbook_;
+    RawCallScope* previous_;
+    bool applied_ = false;
+  };
+
+  /// Records the status returned by the current raw workbook call.
+  static void RecordCurrentRawCallStatus(fm_status_t rc) noexcept;
+  /// Returns and clears whether the last raw workbook call applied its edit.
+  bool ConsumeCountedEditApplied() noexcept {
+    const bool applied = counted_edit_applied_;
+    counted_edit_applied_ = false;
+    return applied;
+  }
+
   static Napi::Function GetClass(Napi::Env env);
 
   explicit Workbook(const Napi::CallbackInfo& info);
@@ -741,7 +765,13 @@ class Workbook : public Napi::ObjectWrap<Workbook> {
     if (handle_ == nullptr) {
       return ThrowInvalidHandle(info.Env());
     }
-    return ValueOrThrow(info.Env(), call(handle_), info.Env().Undefined());
+    Napi::Env env = info.Env();
+    const fm_status_t rc = call(handle_);
+    RecordCurrentRawCallStatus(rc);
+    if (env.IsExceptionPending()) {
+      return env.Undefined();
+    }
+    return ValueOrThrow(env, rc, env.Undefined());
   }
 
   /// `StatusCall` for an add that returns the allocated index: `call(handle, out)`
@@ -754,6 +784,10 @@ class Workbook : public Napi::ObjectWrap<Workbook> {
     }
     std::size_t out = 0;
     const fm_status_t rc = call(handle_, &out);
+    RecordCurrentRawCallStatus(rc);
+    if (env.IsExceptionPending()) {
+      return env.Undefined();
+    }
     return ValueOrThrow(env, rc, Napi::Number::New(env, static_cast<double>(out)));
   }
 
@@ -766,6 +800,10 @@ class Workbook : public Napi::ObjectWrap<Workbook> {
     }
     uint32_t out = 0;
     const fm_status_t rc = call(handle_, &out);
+    RecordCurrentRawCallStatus(rc);
+    if (env.IsExceptionPending()) {
+      return env.Undefined();
+    }
     return ValueOrThrow(env, rc, Napi::Number::New(env, out));
   }
 
@@ -854,6 +892,10 @@ class Workbook : public Napi::ObjectWrap<Workbook> {
     }
     Rec record{};
     const fm_status_t rc = call(handle_, &record);
+    RecordCurrentRawCallStatus(rc);
+    if (env.IsExceptionPending()) {
+      return env.Undefined();
+    }
     return rc == 0 ? Napi::Value(to_js(env, record)) : ThrowStatus(env, rc);
   }
 
@@ -866,6 +908,10 @@ class Workbook : public Napi::ObjectWrap<Workbook> {
       return ThrowInvalidHandle(env);
     }
     const fm_status_t rc = call(handle_);
+    RecordCurrentRawCallStatus(rc);
+    if (env.IsExceptionPending()) {
+      return env.Undefined();
+    }
     if (rc != 0) {
       return ThrowStatus(env, rc);
     }
@@ -950,6 +996,9 @@ class Workbook : public Napi::ObjectWrap<Workbook> {
   bool in_iterative_progress_callback_ = false;
   /// Host callbacks run on the calling thread and may reach another wrapper.
   inline static thread_local bool in_host_function_callback_ = false;
+  inline static thread_local RawCallScope* active_raw_call_ = nullptr;
+  /// Whether the most recent raw method call completed an edit.
+  bool counted_edit_applied_ = false;
   struct DeferredHostCallbackStatus {
     fm_status_t status = FM_STATUS_OK;
     std::string message;

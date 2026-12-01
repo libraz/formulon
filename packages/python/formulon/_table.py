@@ -228,6 +228,8 @@ class Table(_NoCopy):
         A resize first gives each unmarked column the calculated-column mark its cells imply and fills the blank
         cells of a marked one in the added rows.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           TypeError: when a flag is not a ``bool``, ``range`` has the wrong
             type (``None`` included), or ``columns`` is not a sequence of :class:`TableColumnPatch`.
@@ -238,6 +240,8 @@ class Table(_NoCopy):
             when turning the totals row on finds the row below occupied while something
             straddles the table's columns, or the table on the last grid row; or when
             turning it off finds a formula or defined name referencing the totals row.
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         for key, flag in (("header_row", header_row), ("totals_row", totals_row)):
             if flag is not UNCHANGED:
@@ -420,6 +424,12 @@ class Table(_NoCopy):
         totals-row and defined-name formulas and chart series. Writing a
         value to a header cell (``set_text``, ``set_number``, ...) renames the
         same way.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         h, sheet, index = self._locate()
         with _ArgScope() as scope:
@@ -459,6 +469,8 @@ class Table(_NoCopy):
             ``first``; the span is inclusive. Defaults to ``first``. May be
             given only together with ``first``.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           TypeError: when ``first`` or ``last`` is not an integer, or ``last``
             is given without ``first``.
@@ -472,6 +484,8 @@ class Table(_NoCopy):
             border, merge or the table itself would be pushed past the last
             sheet row; the workbook is unchanged.
           NotFoundError: when the table was removed.
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         h, sheet, index = self._locate()
         data_rows, _ = self._extent(h, sheet, index)
@@ -508,11 +522,14 @@ class Table(_NoCopy):
             below ``first``; the span is inclusive. Defaults to ``first``. May
             be given only together with ``first``.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           TypeError, IndexOutOfRangeError, InvalidArgumentError: as
             :meth:`insert_rows`, with the last sheet column as the bound.
           FormulonError: with ``StatusCode.PRECONDITION_FAILED`` as
-            :meth:`insert_rows`.
+            :meth:`insert_rows`, if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
           NotFoundError: when the table was removed.
         """
         h, sheet, index = self._locate()
@@ -566,6 +583,12 @@ class Table(_NoCopy):
         ``range`` of the filter, of its sort state and of its sort conditions takes an A1 range too.
         A color-filter or sort-condition ``dxf_index`` that does not name an existing differential format fails with
         ``StatusCode.INDEX_OUT_OF_RANGE``.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         _, sheet, index = self._locate()
         if filter is not None:
@@ -573,7 +596,14 @@ class Table(_NoCopy):
         self._workbook._write_auto_filter(LIB.fm_sheet_set_table_auto_filter, filter, sheet, index)
 
     def apply_auto_filter(self) -> None:
-        """Hide the body rows the table's AutoFilter excludes and show the rest."""
+        """Hide the body rows the table's AutoFilter excludes and show the rest.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
+        """
         h, sheet, index = self._locate()
         _check(
             LIB.fm_sheet_apply_table_auto_filter(
@@ -586,6 +616,12 @@ class Table(_NoCopy):
 
         The AutoFilter itself stays (remove it with ``set_auto_filter(None)``);
         a filter without criteria is left as it is.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         h, sheet, index = self._locate()
         _check(

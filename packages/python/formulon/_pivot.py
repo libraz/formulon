@@ -242,9 +242,13 @@ class Pivot(_NoCopy):
     def rename(self, name: str) -> None:
         """Rename the pivot table.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           InvalidArgumentError: when ``name`` is empty.
           AlreadyExistsError: when the name collides with another pivot's on the sheet (ignoring case and width).
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         h, sheet, pivot_index = self._locate()
         with _ArgScope() as scope:
@@ -365,8 +369,12 @@ class Pivot(_NoCopy):
     ) -> None:
         """Toggle the row / column grand-total bands; an omitted argument keeps its band.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           TypeError: when a given flag is not a ``bool``.
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         values: Dict[str, object] = {}
         for name, value in (("rows", rows), ("columns", columns)):
@@ -482,7 +490,14 @@ class Pivot(_NoCopy):
             return PivotReportLayout(LIB.read_i32(out))
 
     def set_report_layout(self, layout: PivotReportLayout) -> None:
-        """Set the pivot's compact, tabular, or outline report layout."""
+        """Set the pivot's compact, tabular, or outline report layout.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
+        """
         h, sheet, pivot_index = self._locate()
         _check(
             LIB.fm_sheet_set_pivot_report_layout(
@@ -574,10 +589,14 @@ class Pivot(_NoCopy):
         given as ``None`` or ``""`` is cleared (api-conventions §5 rule 30); a flag or a number cannot be.
         A wrong-typed argument fails without changing the pivot.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           TypeError: when a flag is not a ``bool``, ``indent`` or
             ``page_wrap`` is not an integer, or a string argument is neither a
             ``str`` nor ``None``.
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         arguments = dict(locals())
         given = {name: arguments[name] for name in _PIVOT_OPTION_NAMES if arguments[name] is not UNCHANGED}
@@ -639,6 +658,12 @@ class Pivot(_NoCopy):
 
         It does not re-read the cache's source range. A report whose range is occupied or runs past the sheet edge
         is blocked instead (see :class:`Pivot`).
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         h, sheet, pivot_index = self._locate()
         _check(
@@ -804,9 +829,13 @@ class Pivot(_NoCopy):
         The whole update is checked first and applied at once: a rejected
         argument leaves every field as it was.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           TypeError: when a flag is not a ``bool`` (``None`` included) or a
             string argument is neither a ``str`` nor ``None``.
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         patch = {
             key: value
@@ -845,7 +874,14 @@ class Pivot(_NoCopy):
             )
 
     def clear_fields(self) -> None:
-        """Drop every field from the pivot, emptying the row and column orders."""
+        """Drop every field from the pivot, emptying the row and column orders.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
+        """
         h, sheet, pivot_index = self._locate()
         _check(
             LIB.fm_sheet_clear_pivot_fields(
@@ -862,6 +898,12 @@ class Pivot(_NoCopy):
         data fields are removed (later data-field indices shift down), as are
         filters naming it and value filters scoring a removed data field; its
         item visibility is kept.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         field_index = self._field_index(field_index)
         h, sheet, pivot_index = self._locate()
@@ -1105,9 +1147,13 @@ class Pivot(_NoCopy):
         checked first and applied at once: a rejected argument leaves the
         item as it was.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           TypeError: when a flag is not a ``bool`` (``None`` included) or
             ``caption`` is neither a ``str`` nor ``None``.
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         patch = {
             key: value
@@ -1163,11 +1209,15 @@ class Pivot(_NoCopy):
         per shared item, in display order. To set a custom item order, call
         :meth:`clear_field_items` and add the items in that order.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           TypeError: when both or neither of ``item`` and ``cache_index`` are given.
           AlreadyExistsError: when the field already lists an item for the
             shared item ``item`` or ``cache_index`` names; nothing changes. A
             label binding no shared item still appends.
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         visible_flag = int(_require_bool(visible, "visible"))
         if (item is None) == (cache_index is None):
@@ -1193,7 +1243,14 @@ class Pivot(_NoCopy):
             return LIB.read_u32(out)
 
     def clear_field_items(self, field_index: PivotFieldRef) -> None:
-        """Drop every manual-filter item from pivot field ``field_index``."""
+        """Drop every manual-filter item from pivot field ``field_index``.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
+        """
         field_index = self._field_index(field_index)
         h, sheet, pivot_index = self._locate()
         _check(
@@ -1213,8 +1270,12 @@ class Pivot(_NoCopy):
         The order of the list does not matter and an empty list clears the set, restoring the automatic
         subtotal choice. A function listed twice is rejected and nothing is written.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           InvalidArgumentError: when ``aggregations`` holds a function twice or a value that is not a member.
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         field_index = self._field_index(field_index)
         if isinstance(aggregations, (str, bytes)) or not hasattr(aggregations, "__iter__"):
@@ -1287,6 +1348,12 @@ class Pivot(_NoCopy):
         row axis, and fields left out come off it. Each field must be below
         the pivot's field count and may appear once; pass an empty list to
         clear. ``PIVOT_VALUES_FIELD`` (``-2``) places the Σ Values level.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         self._set_field_order(LIB.fm_sheet_set_pivot_row_field_order, fields)
 
@@ -1298,6 +1365,12 @@ class Pivot(_NoCopy):
         """Replace the column-axis field order with ``fields`` (indices or cache field names).
 
         Same contract as :meth:`set_row_field_order`.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         self._set_field_order(LIB.fm_sheet_set_pivot_column_field_order, fields)
 
@@ -1313,6 +1386,12 @@ class Pivot(_NoCopy):
         the pivot's field count and may appear once; pass an empty list to
         clear. ``PIVOT_VALUES_FIELD`` is never a page field and raises
         ``InvalidArgumentError``.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         self._set_field_order(LIB.fm_sheet_set_pivot_page_field_order, fields)
 
@@ -1400,10 +1479,14 @@ class Pivot(_NoCopy):
         as :meth:`get_data_field_default_name` reports it; ``""`` is an empty
         caption.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           AlreadyExistsError: when a given ``spec.name`` is another data field's
             name, an empty or blank one included, or a field's name; nothing changes.
             ``set_data_field`` lets an entry keep the caption it already shows.
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         field_index = self._field_index(spec.field_index)
         h, sheet, pivot_index = self._locate()
@@ -1426,8 +1509,12 @@ class Pivot(_NoCopy):
 
         An omitted or ``None`` ``spec.name`` is derived as in :meth:`add_data_field`.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           AlreadyExistsError: as in :meth:`add_data_field`.
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         field_index = self._field_index(spec.field_index)
         h, sheet, pivot_index = self._locate()
@@ -1471,7 +1558,14 @@ class Pivot(_NoCopy):
         )
 
     def clear_data_fields(self) -> None:
-        """Drop every data-field entry from the pivot."""
+        """Drop every data-field entry from the pivot.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
+        """
         h, sheet, pivot_index = self._locate()
         _check(
             LIB.fm_sheet_clear_pivot_data_fields(
@@ -1533,7 +1627,14 @@ class Pivot(_NoCopy):
             )
 
     def add_filter(self, spec: PivotFilterInput) -> int:
-        """Append a filter to the pivot and return its index; it is saved with it. See :meth:`list_filters`."""
+        """Append a filter to the pivot and return its index; it is saved with it. See :meth:`list_filters`.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
+        """
         field_index = self._field_index(spec.field_index)
         h, sheet, pivot_index = self._locate()
         operands = _encode_pivot_filter_operands(spec)
@@ -1569,7 +1670,14 @@ class Pivot(_NoCopy):
             return LIB.read_u32(out)
 
     def remove_filter(self, filter_index: int) -> None:
-        """Remove the filter at ``filter_index``."""
+        """Remove the filter at ``filter_index``.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
+        """
         h, sheet, pivot_index = self._locate()
         _check(
             LIB.fm_sheet_remove_pivot_filter(
@@ -1581,7 +1689,14 @@ class Pivot(_NoCopy):
         )
 
     def clear_filters(self) -> None:
-        """Drop every listed filter from the pivot."""
+        """Drop every listed filter from the pivot.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
+        """
         h, sheet, pivot_index = self._locate()
         _check(
             LIB.fm_sheet_clear_pivot_filters(

@@ -54,6 +54,10 @@ Napi::Value Workbook::AddDataTable(const Napi::CallbackInfo& info) {
   }
   fm_cell_address_t cell{};
   const fm_status_t rc = fm_sheet_add_data_table(handle_, ArgU32(info, 0), &table, &cell);
+  RecordCurrentRawCallStatus(rc);
+  if (env.IsExceptionPending()) {
+    return env.Undefined();
+  }
   if (rc != 0) {
     return ThrowStatus(env, rc);
   }

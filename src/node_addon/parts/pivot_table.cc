@@ -383,6 +383,10 @@ Napi::Value Workbook::PivotFieldAddItem(const Napi::CallbackInfo& info) {
     rc = fm_sheet_add_pivot_field_item_by_cache_index(handle_, field.sheet, field.pivot_index, field.field_index,
                                                       cache_index, visible, &item_index);
   }
+  RecordCurrentRawCallStatus(rc);
+  if (env.IsExceptionPending()) {
+    return env.Undefined();
+  }
   return ValueOrThrow(env, rc, JsNumber(env, static_cast<double>(item_index)));
 }
 
@@ -806,6 +810,10 @@ Napi::Value Workbook::PivotDataFieldAdd(const Napi::CallbackInfo& info) {
   }
   std::size_t out = 0;
   const fm_status_t rc = fm_sheet_add_pivot_data_field(handle_, sheet, pivot_index, &c_spec, &out);
+  RecordCurrentRawCallStatus(rc);
+  if (env.IsExceptionPending()) {
+    return env.Undefined();
+  }
   return ValueOrThrow(env, rc, Napi::Number::New(env, static_cast<double>(out)));
 }
 
@@ -979,6 +987,10 @@ Napi::Value Workbook::PivotFilterAdd(const Napi::CallbackInfo& info) {
   }
   std::size_t out = 0;
   const fm_status_t rc = fm_sheet_add_pivot_filter(handle_, sheet, pivot_index, &c_spec, &out);
+  RecordCurrentRawCallStatus(rc);
+  if (env.IsExceptionPending()) {
+    return env.Undefined();
+  }
   return ValueOrThrow(env, rc, Napi::Number::New(env, static_cast<double>(out)));
 }
 

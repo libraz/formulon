@@ -114,6 +114,9 @@ EM_JS(void, fm_wasm_record_argument_error, (int32_t kind, const char* message), 
   if (!errors || errors.depth === 0 || (errors.pending !== undefined && errors.pending.kind !== 3)) {
     return;
   }
+  if (errors.rawCalls && errors.rawCalls.length > 0) {
+    errors.rawCalls[errors.rawCalls.length - 1].applied = false;
+  }
   var thrown = kind === 2 ? errors.thrown : undefined;
   errors.thrown = undefined;
   errors.pending = { kind: kind, message: UTF8ToString(message), thrown: thrown };
@@ -121,6 +124,15 @@ EM_JS(void, fm_wasm_record_argument_error, (int32_t kind, const char* message), 
 // clang-format on
 
 EM_JS_DEPS(fm_wasm_argument_error, "$UTF8ToString");
+
+// Records whether a C-ABI status completed the current raw call.
+// clang-format off
+EM_JS(void, fm_wasm_record_counted_edit_outcome, (int32_t applied), {
+  var errors = Module[Symbol.for('formulon.argumentErrors')];
+  if (!errors || !errors.rawCalls || errors.rawCalls.length === 0) return;
+  errors.rawCalls[errors.rawCalls.length - 1].applied = applied !== 0;
+});
+// clang-format on
 
 // Records a failed status for the pre-js method wrapper, which throws it as
 // `FormulonError(code, message, context, parseError)` once the native method
@@ -182,6 +194,7 @@ emscripten::val js_object_or_empty(const emscripten::val& value) {
 }
 
 void record_binding_failure(int32_t code, const char* message, const char* context) {
+  fm_wasm_record_counted_edit_outcome(0);
   fm_wasm_record_status_error(code, message != nullptr ? message : "", context != nullptr ? context : "", nullptr);
 }
 
@@ -211,12 +224,20 @@ void record_failure(fm_status_t rc) {
       fm_get_last_parse_error(&parse_error_present, &parse_error) == 0 && parse_error_present != 0;
   const char* message = fm_get_last_error_message();
   const char* context = fm_get_last_error_context();
+  constexpr std::string_view applied_marker = "edit=applied";
+  constexpr std::string_view applied_suffix = " edit=applied";
+  const std::string_view context_view = context != nullptr ? context : "";
+  const bool applied = context_view == applied_marker ||
+                       (context_view.size() >= applied_suffix.size() &&
+                        context_view.substr(context_view.size() - applied_suffix.size()) == applied_suffix);
+  fm_wasm_record_counted_edit_outcome(applied ? 1 : 0);
   fm_wasm_record_status_error(rc, message != nullptr ? message : "", context != nullptr ? context : "",
                               has_parse_error ? &parse_error : nullptr);
 }
 
 bool succeeded(fm_status_t rc) {
   if (rc == 0) {
+    fm_wasm_record_counted_edit_outcome(1);
     return true;
   }
   record_failure(rc);

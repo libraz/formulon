@@ -2,6 +2,7 @@
 // N-API addon. See `addon_common.h` for the contract.
 
 #include "node_addon/parts/addon_common.h"
+#include "node_addon/parts/workbook_class.h"
 
 #include <cmath>
 #include <cstring>
@@ -727,6 +728,7 @@ AddonData& GetAddonData(Napi::Env env) {
 }
 
 Napi::Value ThrowStatus(Napi::Env env, fm_status_t rc) {
+  Workbook::RecordCurrentRawCallStatus(rc);
   if (env.IsExceptionPending()) {
     return env.Undefined();
   }
@@ -759,10 +761,15 @@ Napi::Value ThrowReentrant(Napi::Env env, const char* message) {
 }
 
 Napi::Value ValueOrThrow(Napi::Env env, fm_status_t rc, Napi::Value ok_value) {
-  return rc == 0 ? ok_value : ThrowStatus(env, rc);
+  if (rc != 0) {
+    return ThrowStatus(env, rc);
+  }
+  Workbook::RecordCurrentRawCallStatus(rc);
+  return ok_value;
 }
 
 Napi::Value OptionalOrNull(Napi::Env env, fm_status_t rc, int32_t present, Napi::Value item) {
+  Workbook::RecordCurrentRawCallStatus(rc);
   if (rc != 0) {
     return ThrowStatus(env, rc);
   }

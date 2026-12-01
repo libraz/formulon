@@ -3,8 +3,26 @@
 from __future__ import annotations
 
 import unittest
+from collections.abc import Callable
+from pathlib import Path
+from unittest.mock import patch
 
-from formulon import CellAddress, Workbook
+from formulon import (
+    ArrayFormula,
+    CalcMode,
+    CellAddress,
+    FormulonError,
+    HostFunctionInput,
+    Sheet,
+    StatusCode,
+    TableInput,
+    Workbook,
+)
+from formulon._c import LIB
+
+_CHARTSHEET_FIXTURE = (
+    Path(__file__).resolve().parents[3] / "tests/fixtures/excel/chartsheet_twins/tab_color_rgb_red.xlsx"
+)
 
 
 class ListCircularReferencesTests(unittest.TestCase):
@@ -43,6 +61,457 @@ class ListCircularReferencesTests(unittest.TestCase):
         self.wb.update_iterative(enabled=True)
         self.wb.recalc()
         self.assertEqual(self.ws.list_circular_references(), [])
+
+
+class CountedEditBatchTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.wb = Workbook.create_default()
+        self.addCleanup(self.wb.close)
+        self.ws = self.wb.sheet(0)
+
+    def _setup_iterative_cycle(self, mode: CalcMode = CalcMode.AUTO) -> float:
+        self.wb.set_calc_mode(CalcMode.MANUAL)
+        self.wb.update_iterative(enabled=True, max_iterations=1, max_change=0.0)
+        self.ws.set_formula("A1", "=A1+1")
+        self.wb.set_calc_mode(mode)
+        self.wb.recalc()
+        value = self.ws.get_typed_value("A1").number
+        if value is None:
+            self.fail("the iterative formula did not produce a number")
+        return value
+
+    def _expect_error(
+        self,
+        operation: Callable[[], object],
+        code: StatusCode,
+        context_fields: tuple[str, ...] = (),
+    ) -> FormulonError:
+        with self.assertRaises(FormulonError) as caught:
+            operation()
+        self.assertEqual(caught.exception.code, code)
+        fields = caught.exception.context.split()
+        for field in context_fields:
+            self.assertIn(field, fields)
+        return caught.exception
+
+    def _assert_applied_error(self, error: FormulonError, public_call: str) -> None:
+        self.assertEqual(error.code, StatusCode.GRAPH_SCHEDULE_FAILED)
+        self.assertEqual(error.message, f"{public_call} injected calculation failure")
+        self.assertEqual(error.context, "edit=applied")
+
+    def _inject_failure_after_raw_success(self, export: str, matches: Callable[[tuple[object, ...]], bool]):
+        original = getattr(LIB, export)
+        handle = self.wb._require()
+
+        def fail_after_apply(*args: object) -> int:
+            status = int(original(*args))
+            if args[0] == handle and status == 0 and matches(args):
+                LIB._last_diagnostic.value = (
+                    int(StatusCode.GRAPH_SCHEDULE_FAILED),
+                    "injected calculation failure",
+                    "edit=applied",
+                )
+                return int(StatusCode.GRAPH_SCHEDULE_FAILED)
+            return status
+
+        return patch.object(LIB, export, fail_after_apply)
+
+    def test_edit_calc_writes_a_3x3_grid_with_one_iterative_pass(self) -> None:
+        before = self._setup_iterative_cycle()
+        grid = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]
+        self.ws.set_values("D1", grid)
+        self.assertIs(self.wb.get_calc_mode(), CalcMode.AUTO)
+        actual = [[self.ws.get_typed_value(row, col + 3).number for col in range(3)] for row in range(3)]
+        self.assertEqual(actual, grid)
+        self.assertEqual(self.ws.get_typed_value("A1").number, before + 1)
+
+    def test_edit_calc_preserves_each_mode_and_calculates_only_in_automatic_modes(self) -> None:
+        for mode, passes in (
+            (CalcMode.AUTO, 1),
+            (CalcMode.AUTO_NO_TABLE, 1),
+            (CalcMode.MANUAL, 0),
+        ):
+            with self.subTest(mode=mode):
+                before = self._setup_iterative_cycle(mode)
+                self.ws.set_values("D1", [[7]])
+                self.assertIs(self.wb.get_calc_mode(), mode)
+                self.assertEqual(self.ws.get_typed_value("A1").number, before + passes)
+                self.wb.set_calc_mode(CalcMode.MANUAL)
+                self.ws.set_blank("A1")
+                self.wb.set_calc_mode(CalcMode.AUTO)
+
+    def test_edit_calc_leaves_an_empty_grid_without_switching_or_calculating(self) -> None:
+        before = self._setup_iterative_cycle()
+        original = Workbook.set_calc_mode
+        modes: list[CalcMode] = []
+
+        def record(target: Workbook, mode: CalcMode) -> None:
+            if target is self.wb:
+                modes.append(mode)
+            original(target, mode)
+
+        with patch.object(Workbook, "set_calc_mode", record):
+            self.ws.set_values("D1", [])
+            self.ws.set_values("D1", [[]])
+        self.assertEqual(modes, [])
+        self.assertIs(self.wb.get_calc_mode(), CalcMode.AUTO)
+        self.assertEqual(self.ws.get_typed_value("A1").number, before)
+
+    def test_edit_calc_rejects_invalid_grid_and_coordinates_before_switching_or_writing(self) -> None:
+        before = self._setup_iterative_cycle()
+        original = Workbook.set_calc_mode
+        modes: list[CalcMode] = []
+
+        def record(target: Workbook, mode: CalcMode) -> None:
+            if target is self.wb:
+                modes.append(mode)
+            original(target, mode)
+
+        with patch.object(Workbook, "set_calc_mode", record):
+            self._expect_error(
+                lambda: self.ws.set_values("D1", [[1], [2, 3]]),
+                StatusCode.INVALID_ARGUMENT,
+                ("row=1",),
+            )
+            self._expect_error(lambda: self.ws.set_values(-1, 0, [[1]]), StatusCode.INVALID_ARGUMENT)
+            self._expect_error(lambda: self.ws.set_values(0, -1, [[1]]), StatusCode.INVALID_ARGUMENT)
+        self.assertEqual(modes, [])
+        self.assertIs(self.wb.get_calc_mode(), CalcMode.AUTO)
+        self.assertIsNone(self.ws.get_value("D1"))
+        self.assertIsNone(self.ws.get_formula("D1"))
+        self.assertEqual(self.ws.get_typed_value("A1").number, before)
+
+    def test_edit_calc_rejects_a_chartsheet_before_switching_calculation_mode(self) -> None:
+        original = Workbook.set_calc_mode
+        with Workbook.load(_CHARTSHEET_FIXTURE.read_bytes()) as wb:
+            mode = wb.get_calc_mode()
+            chartsheet = wb.sheet(1)
+            modes: list[CalcMode] = []
+
+            def record(target: Workbook, next_mode: CalcMode) -> None:
+                if target is wb:
+                    modes.append(next_mode)
+                original(target, next_mode)
+
+            with patch.object(Workbook, "set_calc_mode", record):
+                with self.assertRaises(FormulonError) as caught:
+                    chartsheet.set_values("A1", [[1]])
+            self.assertEqual(caught.exception.code, StatusCode.INVALID_ARGUMENT)
+            self.assertEqual(modes, [])
+            self.assertIs(wb.get_calc_mode(), mode)
+
+    def test_edit_calc_restores_mode_after_a_partial_array_child_refusal_with_cell_coordinates(self) -> None:
+        self._setup_iterative_cycle()
+        self.ws.set_array_formula(ArrayFormula(range="E2:E3", formula="=SEQUENCE(2)"))
+        before = self.ws.get_typed_value("A1").number
+        self._expect_error(
+            lambda: self.ws.set_values("D3", [[33, 44]]),
+            StatusCode.PRECONDITION_FAILED,
+            ("row=2", "col=4"),
+        )
+        self.assertIs(self.wb.get_calc_mode(), CalcMode.AUTO)
+        self.assertEqual(self.ws.get_typed_value("D3").number, 33.0)
+        self.assertEqual(self.ws.get_typed_value("E3").number, 2.0)
+        self.assertEqual(self.ws.get_typed_value("A1").number, before + 1)
+
+    def test_edit_calc_restores_mode_and_runs_a_pass_after_first_cell_array_child_refusal(self) -> None:
+        self._setup_iterative_cycle()
+        self.ws.set_array_formula(ArrayFormula(range="E2:E3", formula="=SEQUENCE(2)"))
+        before = self.ws.get_typed_value("A1").number
+        self._expect_error(
+            lambda: self.ws.set_values("E3", [[44]]),
+            StatusCode.PRECONDITION_FAILED,
+            ("row=2", "col=4"),
+        )
+        self.assertIs(self.wb.get_calc_mode(), CalcMode.AUTO)
+        self.assertEqual(self.ws.get_typed_value("E3").number, 2.0)
+        self.assertEqual(self.ws.get_typed_value("A1").number, before + 1)
+
+    def test_edit_calc_writes_three_iteration_off_formulas_together_as_zeroes(self) -> None:
+        self.ws.set_values("D5", [["=E5+1", "=F5+1", "=D5+1"]])
+        self.assertEqual(
+            [self.ws.get_typed_value(cell).number for cell in ("D5", "E5", "F5")],
+            [0.0, 0.0, 0.0],
+        )
+
+    def test_edit_calc_leaves_an_acyclic_workbook_dirty(self) -> None:
+        self.assertIs(self.wb.get_calc_mode(), CalcMode.AUTO)
+        self.ws.set_values("A1", [["=1+1"]])
+        self.assertTrue(self.wb.has_dirty_cells())
+
+    def test_edit_calc_reports_restore_failure_after_a_successful_write_and_restore(self) -> None:
+        original = Workbook.set_calc_mode
+        modes: list[CalcMode] = []
+
+        def fail_after_restore(target: Workbook, mode: CalcMode) -> None:
+            if target is self.wb:
+                modes.append(mode)
+            original(target, mode)
+            if target is self.wb and mode is CalcMode.AUTO:
+                raise FormulonError(StatusCode.GRAPH_SCHEDULE_FAILED, "injected", "")
+
+        with patch.object(Workbook, "set_calc_mode", fail_after_restore):
+            self._expect_error(lambda: self.ws.set_values("A1", [[8]]), StatusCode.GRAPH_SCHEDULE_FAILED)
+        self.assertEqual(modes, [CalcMode.MANUAL, CalcMode.AUTO])
+        self.assertIs(self.wb.get_calc_mode(), CalcMode.AUTO)
+        self.assertEqual(self.ws.get_typed_value("A1").number, 8.0)
+
+    def test_edit_calc_keeps_cell_refusal_when_restoring_calculation_mode_also_fails(self) -> None:
+        self._setup_iterative_cycle()
+        self.ws.set_array_formula(ArrayFormula(range="E2:E3", formula="=SEQUENCE(2)"))
+        original = Workbook.set_calc_mode
+        modes: list[CalcMode] = []
+
+        def fail_after_restore(target: Workbook, mode: CalcMode) -> None:
+            if target is self.wb:
+                modes.append(mode)
+            original(target, mode)
+            if target is self.wb and mode is CalcMode.AUTO and len(modes) == 2:
+                raise FormulonError(StatusCode.GRAPH_SCHEDULE_FAILED, "injected restore failure", "")
+
+        with patch.object(Workbook, "set_calc_mode", fail_after_restore):
+            self._expect_error(
+                lambda: self.ws.set_values("D3", [[33, 44]]),
+                StatusCode.PRECONDITION_FAILED,
+                ("row=2", "col=4"),
+            )
+        self.assertEqual(modes, [CalcMode.MANUAL, CalcMode.AUTO])
+        self.assertIs(self.wb.get_calc_mode(), CalcMode.AUTO)
+        self.assertEqual(self.ws.get_typed_value("D3").number, 33.0)
+
+    def test_edit_calc_does_not_restore_after_a_reentry_refusal(self) -> None:
+        original = Workbook.set_calc_mode
+        modes: list[CalcMode] = []
+
+        def refuse_manual(target: Workbook, mode: CalcMode) -> None:
+            if target is self.wb:
+                modes.append(mode)
+                if mode is CalcMode.MANUAL:
+                    raise FormulonError(StatusCode.GRAPH_RECALC_REENTRANT, "injected reentry", "")
+            original(target, mode)
+
+        with patch.object(Workbook, "set_calc_mode", refuse_manual):
+            self._expect_error(
+                lambda: self.ws.set_values("A1", [[1]]),
+                StatusCode.GRAPH_RECALC_REENTRANT,
+            )
+        self.assertEqual(modes, [CalcMode.MANUAL])
+        self.assertIs(self.wb.get_calc_mode(), CalcMode.AUTO)
+        self.assertIsNone(self.ws.get_value("A1"))
+        self.assertIsNone(self.ws.get_formula("A1"))
+
+    def test_edit_calc_keeps_edit_applied_context_when_adding_cell_coordinates(self) -> None:
+        original = Sheet.set_number
+
+        def fail_after_write(target: Sheet, *args: object, **kwargs: object) -> None:
+            original(target, *args, **kwargs)
+            if target is self.ws:
+                raise FormulonError(
+                    StatusCode.GRAPH_SCHEDULE_FAILED,
+                    "injected calculation failure",
+                    "edit=applied",
+                )
+
+        with patch.object(Sheet, "set_number", fail_after_write):
+            error = self._expect_error(
+                lambda: self.ws.set_values("A1", [[8]]),
+                StatusCode.GRAPH_SCHEDULE_FAILED,
+            )
+        fields = error.context.split()
+        for field in ("edit=applied", "row=0", "col=0"):
+            self.assertIn(field, fields)
+        self.assertIs(self.wb.get_calc_mode(), CalcMode.AUTO)
+        self.assertEqual(self.ws.get_typed_value("A1").number, 8.0)
+
+    def test_edit_calc_tracks_a_sheet_added_before_an_existing_sheet_after_an_applied_error(self) -> None:
+        self._setup_iterative_cycle()
+        first = self.wb.sheet(0)
+        second = self.wb.add_sheet("Second")
+        third = self.wb.add_sheet("Third")
+
+        injected = self._inject_failure_after_raw_success("fm_workbook_add_sheet", lambda args: args[2] == 1)
+        with injected:
+            error = self._expect_error(
+                lambda: self.wb.add_sheet("Inserted", insert_before=second),
+                StatusCode.GRAPH_SCHEDULE_FAILED,
+            )
+
+        self._assert_applied_error(error, "Workbook.add_sheet")
+        sheets = [first, self.wb.sheet("Inserted"), second, third]
+        self.assertEqual([sheet.name for sheet in self.wb.list_sheets()], ["Sheet1", "Inserted", "Second", "Third"])
+        self.assertEqual(self.wb.list_sheets(), sheets)
+        for index, sheet in enumerate(sheets):
+            with self.subTest(index=index):
+                self.assertIs(sheet, self.wb.sheet(index))
+                self.assertIs(sheet, self.wb.sheet(sheet.name))
+                self.assertEqual(sheet.index, index)
+
+    def test_edit_calc_tracks_a_sheet_moved_after_an_applied_error(self) -> None:
+        self._setup_iterative_cycle()
+        first = self.wb.sheet(0)
+        second = self.wb.add_sheet("Second")
+        third = self.wb.add_sheet("Third")
+        injected = self._inject_failure_after_raw_success(
+            "fm_workbook_move_sheet", lambda args: args[1] == 2 and args[2] == 0
+        )
+        with injected:
+            error = self._expect_error(
+                lambda: third.move(first),
+                StatusCode.GRAPH_SCHEDULE_FAILED,
+            )
+
+        self._assert_applied_error(error, "Sheet.move")
+        sheets = [third, first, second]
+        self.assertEqual([sheet.name for sheet in self.wb.list_sheets()], ["Third", "Sheet1", "Second"])
+        self.assertEqual(self.wb.list_sheets(), sheets)
+        for index, sheet in enumerate(sheets):
+            with self.subTest(index=index):
+                self.assertIs(sheet, self.wb.sheet(index))
+                self.assertIs(sheet, self.wb.sheet(sheet.name))
+                self.assertEqual(sheet.index, index)
+
+    def test_edit_calc_tracks_a_default_named_sheet_after_an_applied_error(self) -> None:
+        first = self.wb.sheet(0)
+        injected = self._inject_failure_after_raw_success("fm_workbook_add_sheet", lambda args: args[2] == 1)
+        with injected:
+            error = self._expect_error(lambda: self.wb.add_sheet(), StatusCode.GRAPH_SCHEDULE_FAILED)
+
+        self._assert_applied_error(error, "Workbook.add_sheet")
+        added = self.wb.sheet("Sheet2")
+        sheets = [first, added]
+        self.assertEqual([sheet.name for sheet in self.wb.list_sheets()], ["Sheet1", "Sheet2"])
+        self.assertEqual(self.wb.list_sheets(), sheets)
+        for index, sheet in enumerate(sheets):
+            with self.subTest(index=index):
+                self.assertIs(sheet, self.wb.sheet(index))
+                self.assertIs(sheet, self.wb.sheet(sheet.name))
+                self.assertEqual(sheet.index, index)
+
+    def test_edit_calc_tracks_a_copied_sheet_without_a_new_name_after_an_applied_error(self) -> None:
+        first = self.wb.sheet(0)
+        second = self.wb.add_sheet("Second")
+        injected = self._inject_failure_after_raw_success(
+            "fm_workbook_copy_sheet", lambda args: args[1] == 0 and args[2] == 2 and args[3] == 0
+        )
+        with injected:
+            error = self._expect_error(
+                lambda: self.wb.copy_sheet(first),
+                StatusCode.GRAPH_SCHEDULE_FAILED,
+            )
+
+        self._assert_applied_error(error, "Workbook.copy_sheet")
+        copied = self.wb.sheet("Sheet1 (2)")
+        sheets = [first, second, copied]
+        self.assertEqual([sheet.name for sheet in self.wb.list_sheets()], ["Sheet1", "Second", "Sheet1 (2)"])
+        self.assertEqual(self.wb.list_sheets(), sheets)
+        for index, sheet in enumerate(sheets):
+            with self.subTest(index=index):
+                self.assertIs(sheet, self.wb.sheet(index))
+                self.assertIs(sheet, self.wb.sheet(sheet.name))
+                self.assertEqual(sheet.index, index)
+
+        named_failure = self._inject_failure_after_raw_success(
+            "fm_workbook_copy_sheet", lambda args: args[1] == 0 and args[2] == 1 and args[3] != 0
+        )
+        with named_failure:
+            named_error = self._expect_error(
+                lambda: self.wb.copy_sheet(first, insert_before=second, new_name="Named"),
+                StatusCode.GRAPH_SCHEDULE_FAILED,
+            )
+
+        self._assert_applied_error(named_error, "Workbook.copy_sheet")
+        named = self.wb.sheet("Named")
+        sheets = [first, named, second, copied]
+        self.assertEqual([sheet.name for sheet in self.wb.list_sheets()], ["Sheet1", "Named", "Second", "Sheet1 (2)"])
+        self.assertEqual(self.wb.list_sheets(), sheets)
+        for index, sheet in enumerate(sheets):
+            with self.subTest(index=index):
+                self.assertIs(sheet, self.wb.sheet(index))
+                self.assertIs(sheet, self.wb.sheet(sheet.name))
+                self.assertEqual(sheet.index, index)
+
+    def test_edit_calc_tracks_a_removed_sheet_after_an_applied_error(self) -> None:
+        first = self.wb.sheet(0)
+        removed = self.wb.add_sheet("Removed")
+        third = self.wb.add_sheet("Third")
+        injected = self._inject_failure_after_raw_success("fm_workbook_remove_sheet", lambda args: args[1] == 1)
+        with injected:
+            error = self._expect_error(
+                lambda: self.wb.remove_sheet(removed),
+                StatusCode.GRAPH_SCHEDULE_FAILED,
+            )
+
+        self._assert_applied_error(error, "Workbook.remove_sheet")
+        self.assertEqual([sheet.name for sheet in self.wb.list_sheets()], ["Sheet1", "Third"])
+        self.assertEqual(self.wb.list_sheets(), [first, third])
+        for index, sheet in enumerate((first, third)):
+            with self.subTest(index=index):
+                self.assertIs(sheet, self.wb.sheet(index))
+                self.assertIs(sheet, self.wb.sheet(sheet.name))
+                self.assertEqual(sheet.index, index)
+        self._expect_error(lambda: removed.index, StatusCode.NOT_FOUND)
+
+    def test_edit_calc_tracks_a_renamed_sheet_after_an_applied_error(self) -> None:
+        sheet = self.wb.sheet(0)
+        injected = self._inject_failure_after_raw_success("fm_workbook_rename_sheet", lambda args: args[1] == 0)
+        with injected:
+            error = self._expect_error(lambda: sheet.rename("Renamed"), StatusCode.GRAPH_SCHEDULE_FAILED)
+
+        self._assert_applied_error(error, "Sheet.rename")
+        self.assertEqual(sheet.name, "Renamed")
+        self.assertIs(self.wb.sheet("Renamed"), sheet)
+        with self.assertRaises(FormulonError) as caught:
+            self.wb.sheet("Sheet1")
+        self.assertEqual(caught.exception.code, StatusCode.NOT_FOUND)
+
+    def test_edit_calc_tracks_a_table_added_after_an_applied_error_and_rejects_a_marker_like_table_name(self) -> None:
+        before = self.ws.list_tables()
+        with self.assertRaises(FormulonError) as invalid:
+            self.ws.add_table(TableInput(range="G1:H2", name="x edit=applied", columns=["X", "Y"]))
+        self.assertEqual(invalid.exception.code, StatusCode.INVALID_ARGUMENT)
+        self.assertEqual(
+            invalid.exception.message,
+            "Sheet.add_table input.name is not a valid table name",
+        )
+        self.assertEqual(invalid.exception.context, 'name="x edit=applied" display_name="x edit=applied"')
+        self.assertEqual(self.ws.list_tables(), before)
+
+        injected = self._inject_failure_after_raw_success("fm_sheet_add_table", lambda args: args[1] == 0)
+        # Table handles are created on first lookup, so the call itself must look up the added table.
+        lookups: list[tuple[object, ...]] = []
+        original_lookup = LIB.fm_sheet_get_table_runtime_id
+
+        def record_lookup(*args: object) -> int:
+            lookups.append(args[1:3])
+            return int(original_lookup(*args))
+
+        with injected, patch.object(LIB, "fm_sheet_get_table_runtime_id", record_lookup):
+            error = self._expect_error(
+                lambda: self.ws.add_table(TableInput(range="D1:E2", name="Added", columns=["X", "Y"])),
+                StatusCode.GRAPH_SCHEDULE_FAILED,
+            )
+
+        self.assertEqual(lookups, [(0, 0)])
+        self._assert_applied_error(error, "Sheet.add_table")
+        table = self.ws.table("Added")
+        self.assertEqual(table.name, "Added")
+        self.assertEqual(table.index, 0)
+        self.assertIs(self.ws.list_tables()[0], table)
+
+    def test_edit_calc_updates_the_host_registry_after_an_applied_date_change(self) -> None:
+        self.wb.add_host_function(HostFunctionInput(name="HOSTTEST"), lambda _call: 1)
+        registry = self.wb._host_registry
+        self.assertIsNotNone(registry)
+        assert registry is not None
+        self.assertFalse(registry.date1904)
+
+        injected = self._inject_failure_after_raw_success("fm_workbook_set_date1904", lambda args: args[1] == 1)
+        with injected:
+            error = self._expect_error(lambda: self.wb.set_date1904(True), StatusCode.GRAPH_SCHEDULE_FAILED)
+
+        self._assert_applied_error(error, "Workbook.set_date1904")
+        self.assertTrue(self.wb.get_date1904())
+        self.assertTrue(registry.date1904)
 
 
 if __name__ == "__main__":

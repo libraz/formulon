@@ -66,6 +66,10 @@ Napi::Value Workbook::CopySheet(const Napi::CallbackInfo& info) {
   std::size_t out = 0;
   const fm_status_t rc =
       fm_workbook_copy_sheet(handle_, ArgU32(info, 0), ArgU32(info, 1), has_name ? name.c_str() : nullptr, &out);
+  RecordCurrentRawCallStatus(rc);
+  if (env.IsExceptionPending()) {
+    return env.Undefined();
+  }
   return ValueOrThrow(env, rc, Napi::Number::New(env, static_cast<uint32_t>(out)));
 }
 
@@ -405,6 +409,10 @@ Napi::Value Workbook::CreateTable(const Napi::CallbackInfo& info) {
   }
   std::size_t index = 0;
   const fm_status_t rc = fm_sheet_add_table(handle_, sheet, &table, &index);
+  RecordCurrentRawCallStatus(rc);
+  if (env.IsExceptionPending()) {
+    return env.Undefined();
+  }
   return ValueOrThrow(env, rc, Napi::Number::New(env, static_cast<uint32_t>(index)));
 }
 
@@ -528,6 +536,10 @@ Napi::Value Workbook::RenameTableColumn(const Napi::CallbackInfo& info) {
   const std::string name = ArgString(info, 3);
   const char* final_name = nullptr;
   const fm_status_t rc = fm_sheet_rename_table_column(handle_, sheet, idx, column, name.c_str(), &final_name);
+  RecordCurrentRawCallStatus(rc);
+  if (env.IsExceptionPending()) {
+    return env.Undefined();
+  }
   return ValueOrThrow(env, rc, JsString(env, final_name));
 }
 

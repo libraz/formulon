@@ -274,7 +274,8 @@ export class FormulonError extends Error {
   readonly name: 'FormulonError';
   /** The status code of the failure. */
   readonly code: StatusCode;
-  /** Structured detail as space-separated `key=value` pairs (`sheet_index=5 sheet_count=1`); empty when there is none. */
+  /** Structured detail as space-separated `key=value` pairs (`sheet_index=5 sheet_count=1`); empty when there is none.
+   *  `edit=applied` means the edit took effect and the calculation that followed failed. */
   readonly context: string;
   /** Where the formula failed to parse; `undefined` for a failure that is not a formula syntax error. */
   readonly parseError: ParseError | undefined;
@@ -7094,8 +7095,9 @@ export interface HeaderFooter {
  *  truthy value continues.
  *
  *  Throwing also aborts the solve, and the recalc that ran the callback
- *  rethrows that same exception. Cells committed by
- *  the sweeps that already ran keep their values, and the workbook stays
+ *  rethrows that same exception. A counted edit whose calculation runs the
+ *  callback rethrows that same exception too, and the edit stays in effect.
+ *  Cells committed by the sweeps that already ran keep their values, and the workbook stays
  *  usable — the next recalc behaves as if the aborted one had been
  *  cancelled deliberately.
  *
@@ -7375,13 +7377,19 @@ export type ProtectedRangeRef = number | string;
  *  one property to its default.
  *
  *  Under `CalcMode.Auto` (the default) a value read or a save first computes the cells a change left dirty,
- *  so a read after a write sees the new value without a `recalc()`. Such a read may run the iterative-progress
- *  callback and fail with a recalculation status (4000-4006). Under `CalcMode.Manual` a read returns the
+ *  so a read after a write sees the new value without a `recalc()`. Such a read may invoke the
+ *  iterative-progress callback and may report a calculation error. Under `CalcMode.Manual` a read returns the
  *  values as of the last recalc. A workbook loads with every formula dirty only when Excel would recalculate it on
  *  open; any other opens with its stored values, apart from the formulas the file marks for recalculation and those
  *  without a cached value. Call `setCalcMode(CalcMode.Manual)` right after `load` to read the cached values a file
  *  that loads dirty carries. `hasDirtyCells()` tells whether any cell is dirty, and `recalcFull()` recomputes every
  *  formula.
+ *
+ *  **Counted edits** can calculate before returning in automatic mode when the workbook has
+ *  circular-reference state, including edits made through sheet, table and pivot handles. Calculation may call
+ *  a progress or host-function callback on the calling thread.
+ *  `StatusCode.GraphRecalcReentrant` means the edit was refused and did not take effect. A calculation
+ *  failure leaves an applied edit in place and includes `edit=applied` in the error's context.
  *
  *  The XF-level style tables and the XML passthrough parts are reached through `ooxml`; the named styles are on
  *  the workbook itself.
@@ -7467,14 +7475,22 @@ export interface Workbook {
    *  when the name is empty, longer than 31 UTF-16 units, contains one of `: \ / ? * [ ]`, begins or ends with an
    *  apostrophe or is `History` in any case, with `StatusCode.AlreadyExists` when it collides with an existing sheet
    *  under name identity (see {@link Workbook}), and with `StatusCode.SecurityResourceLimit` at the maximum sheet
-   *  count. */
+   *  count.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   addSheet(name?: string | null, options?: AddSheetOptions): Sheet;
   /** Removes `sheet`; its handle then throws `StatusCode.NotFound`, and the handles after it move down one place.
    *  References to it are rewritten to `#REF!` at the affected subexpression (cell formulas, defined names,
    *  conditional-format, validation and table formulas); sheet-scoped names and tables owned by the sheet are
    *  dropped, as are pivot caches sourced from it and their pivot tables. Fails with
    *  `StatusCode.PreconditionFailed` when only one sheet remains or the sheet is the only visible one, and leaves
-   *  the workbook unchanged. */
+   *  the workbook unchanged.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   removeSheet(sheet: SheetRef): void;
   /** Copies the worksheet `source` into the workbook before `options.insertBefore` (a `Sheet`, an index or a name;
    *  omitted, `null` or `listSheets().length` appends) and returns the copy's handle. Without `options.newName` the
@@ -7482,8 +7498,12 @@ export interface Workbook {
    *  are re-pointed at the copy, tables are renamed, and the active sheet does not change. Fails with
    *  `StatusCode.SheetIndexOutOfRange`, `StatusCode.InvalidSheetName`, `StatusCode.AlreadyExists` (the name is taken),
    *  `StatusCode.SecurityResourceLimit` (the workbook is full), `StatusCode.PreconditionFailed` (very hidden source) or
-   *  `StatusCode.NotImplemented` (slicers, shapes, pivot charts and other content the copy cannot model); the workbook
-   *  is unchanged when it throws. */
+   *  `StatusCode.NotImplemented` (slicers, shapes, pivot charts and other content the copy cannot model). These
+   *  refusals leave the workbook unchanged.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   copySheet(source: SheetRef, options?: CopySheetOptions): Sheet;
   /** Returns the sheet the first `<workbookView>` marks active (`activeTab`); the first sheet without workbook
    *  views. Tab selection is not consulted. A load follows Excel's open rule: a hidden active sheet is unhidden,
@@ -7501,8 +7521,8 @@ export interface Workbook {
   formatValue(value: CellValueInput, numberFormat: string): DisplayText;
 
   /** Computes dirty cells and advances every iterative cycle, serially on the caller thread, whatever the
-   *  calc mode. Each cycle gets one solve with the configured iteration limit and tolerance, even with no
-   *  pending edits. A pivot refresh pending at open can calculate dirty cycles before the explicit pass.
+   *  calc mode. It settles pending work first in an automatic mode when the workbook has circular-reference
+   *  state. The explicit calculation uses the configured iteration limit and tolerance even with no pending edits.
    *  Under `CalcMode.Auto` a read computes dirty cells without scheduling a pass for clean cycles.
    *  See `recalcFull()` to recompute every formula.
    *
@@ -7521,12 +7541,14 @@ export interface Workbook {
    *  (Excel's "calculate full"), under any calc mode. `recalc()` advances iterative cycles and updates dirty
    *  cells. A workbook saved under the current Excel calculation engine opens with its stored values. Use
    *  this to compute all of them afresh. Data tables follow the calc mode as in `recalc()`: under `CalcMode.AutoNoTable` call
-   *  `recalcDataTables()` for them. A call that throws leaves every formula dirty. When an installed
-   *  `IterativeProgressCallback` throws, the pass stops and this call rethrows that same exception. */
+   *  `recalcDataTables()` for them. If settling pending work fails, the call stops before marking every
+   *  formula dirty for the full calculation. When an installed `IterativeProgressCallback` throws, the
+   *  calculation stops and this call rethrows that same exception. */
   recalcFull(): void;
   /**
    * Recalculates dirty cells and advances every iterative cycle using the parallel SCC scheduler, even with no
-   * pending edits. Returns per-call telemetry after all workers have joined.
+   * pending edits. As with `recalc`, it settles pending work first in an automatic mode when the workbook has
+   * circular-reference state. Returns per-call telemetry after all workers have joined.
    * `threadCount` is an integer: 0 (the default) selects
    * automatic detection (capped at 8), 1 keeps evaluation on the caller and
    * starts no workers, and 2..8 set the worker upper bound. `threadCount` is optional (0 = automatic, capped
@@ -7545,7 +7567,8 @@ export interface Workbook {
   recalcParallel(threadCount?: number): ParallelRecalcStats;
   /**
    * As `recalcFull()`, scheduled as `recalcParallel`: recalculates every formula whether or not it is dirty and
-   * returns per-call telemetry. This call is synchronous: it returns after all workers have joined.
+   * returns per-call telemetry. If settling pending work fails, the call stops before marking every formula
+   * dirty for the full calculation. This call is synchronous: it returns after all workers have joined.
    * `threadCount` is optional (0 = automatic, capped at 8); a non-number is `TypeError`, a fractional or
    * non-finite number `RangeError`, a negative number `StatusCode.InvalidArgument`, one above 8
    * `StatusCode.SecurityResourceLimit`; a call refused for its `threadCount` marks nothing dirty.
@@ -7574,7 +7597,12 @@ export interface Workbook {
    *  components and cells that read their values keep their prior cached values (0 if none), including spills.
    *  `maxIterations` is `1..32767` (Excel's own limit): 0 or a larger value fails with
    *  `StatusCode.InvalidArgument`, and a fractional one throws `RangeError`; `maxChange` is the absolute convergence
-   *  threshold, and a negative or non-finite value fails with `StatusCode.InvalidArgument`. */
+   *  threshold, and a negative or non-finite value fails with `StatusCode.InvalidArgument`.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`).
+   *  An empty patch performs no calculation. */
   updateIterative(patch: IterativeSettingsPatch): void;
   /** Reads back the stored iterative-calculation settings. The cap and
    *  threshold are the stored values even while `enabled` is false, so a
@@ -7592,7 +7620,14 @@ export interface Workbook {
 
   /** Workbook-level calc mode (`<calcPr calcMode>`): when dirty cells are computed (see {@link CalcMode}). */
   getCalcMode(): CalcMode;
-  /** Sets the calc mode. Fails with `StatusCode.InvalidArgument` for a value outside `CalcMode`. */
+  /** Sets the calc mode. Fails with `StatusCode.InvalidArgument` for a value outside `CalcMode`.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`).
+   *  Switching to manual mode performs no calculation. Selecting an automatic mode can calculate even when
+   *  that mode was already set. If calculation fails, the selected mode remains in effect and the error context
+   *  includes `edit=applied`. */
   setCalcMode(mode: CalcMode): void;
   /**
    *  The Compatibility Version the workbook evaluates under: its stored value. A new workbook reads
@@ -7611,6 +7646,9 @@ export interface Workbook {
   setCompatibilityVersion(version: CompatibilityVersion): void;
   /** `<calcPr fullPrecision>`; `false` is "set precision as displayed". Metadata only. */
   getFullPrecision(): boolean;
+  /** In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setFullPrecision(fullPrecision: boolean): void;
   /** `<calcPr calcOnSave>` (default `true`). Under `CalcMode.Manual`, `false` makes `save` write the cached
    *  values without computing dirty cells. */
@@ -7622,7 +7660,11 @@ export interface Workbook {
   setRefMode(mode: RefMode): void;
   /** The 1904 date system flag (`<workbookPr date1904>`). */
   getDate1904(): boolean;
-  /** Switches the date system without converting stored serials, so every date shifts by 1462 days. */
+  /** Switches the date system without converting stored serials, so every date shifts by 1462 days.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setDate1904(date1904: boolean): void;
 
   /**
@@ -7693,7 +7735,11 @@ export interface Workbook {
    *  `_xlnm.Print_Area`; the scope stays part of the key, and `resolveDefinedNameKey` gives the key a set would use. */
   getDefinedName(name: string, scope?: SheetRef | null): DefinedName | null;
   /** Removes the defined name `name` in scope `scope` (resolved as `getDefinedName` resolves it, so `Print_Area`
-   *  finds `_xlnm.Print_Area`; the scope is part of the key); `StatusCode.NotFound` when the scope has no such name. */
+   *  finds `_xlnm.Print_Area`; the scope is part of the key); `StatusCode.NotFound` when the scope has no such name.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   removeDefinedName(name: string, scope?: SheetRef | null): void;
   /** Adds a defined name, or replaces every attribute of an existing one in the same scope: an omitted `comment` /
    *  `hidden` returns to its default. A macro name read from an `.xlsb` stays one (an `.xlsx` save leaves it out);
@@ -7712,7 +7758,11 @@ export interface Workbook {
    *  scope when the active sheet is a chartsheet: that is the one way to give a chartsheet a print area or print
    *  titles, since `setPrintArea` / `setPrintTitles` refuse one. With any other kind of sheet active (dialog sheet,
    *  macro sheet) it fails with `StatusCode.InvalidArgument`, as does a new one scoped to a sheet that is not a
-   *  worksheet. One asked for in a sheet's scope stays there, and an existing entry is updated where it is. */
+   *  worksheet. One asked for in a sheet's scope stays there, and an existing entry is updated where it is.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setDefinedName(definedName: DefinedNameInput): void;
   /** Resolves the key `setDefinedName` would store `definedName` under, without changing the workbook: the spelling
    *  (a locale spelling of a built-in becomes `_xlnm.<name>`) and the scope (a new `Print_Area` / `Print_Titles` in
@@ -8010,6 +8060,11 @@ export interface Workbook {
  *  `CalcMode.Manual`; `evaluateFormula` computes every precedent it reads, even in Manual mode, without storing the
  *  results.
  *
+ *  **Counted edits** can calculate before returning in automatic mode when the workbook has
+ *  circular-reference state. `StatusCode.GraphRecalcReentrant` means the edit did not take effect.
+ *  If calculation fails after the edit takes effect, the error's context includes `edit=applied`.
+ *  See `setValues` for how a batch restores the calculation mode.
+ *
  *  The cell, row and column XF indices and the raw worksheet XML are reached through `ooxml`.
  *
  *  Most members need a worksheet and fail with `StatusCode.InvalidArgument`, naming the sheet's kind, on a chartsheet,
@@ -8032,7 +8087,11 @@ export interface Sheet {
    *  through a save; it has no cells. */
   readonly kind: SheetKind;
   /** Renames the sheet; this handle keeps addressing it under the new name. Fails with
-   *  `StatusCode.InvalidSheetName` under the `Workbook.addSheet` naming rules. */
+   *  `StatusCode.InvalidSheetName` under the `Workbook.addSheet` naming rules.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   rename(newName: string): void;
   /** The sheet's tab state. */
   getVisibility(): SheetVisibility;
@@ -8040,52 +8099,93 @@ export interface Sheet {
   setVisibility(visibility: SheetVisibility): void;
   /** Moves the sheet before `insertBefore`, a position of the list as it is now (a `Sheet`, an index or a name);
    *  `null` or `listSheets().length` appends. Moving a sheet before itself or before the next sheet changes
-   *  nothing. Every sheet handle keeps addressing its sheet. */
+   *  nothing. Every sheet handle keeps addressing its sheet.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   move(insertBefore: SheetRef | null): void;
-  /** Stores a numeric literal. NaN and infinity are rejected with `StatusCode.InvalidArgument`. */
+  /** Stores a numeric literal. NaN and infinity are rejected with `StatusCode.InvalidArgument`.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setNumber(row: number, col: number, value: number): void;
   /** `setNumber` at the A1 address `a1`. */
   setNumber(a1: string, value: number): void;
-  /** Stores a boolean literal. */
+  /** Stores a boolean literal.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setBool(row: number, col: number, value: boolean): void;
   /** `setBool` at the A1 address `a1`. */
   setBool(a1: string, value: boolean): void;
   /** Stores a static Excel error literal, an {@link ErrorCode} or an {@link ExcelError}. Unlike
    *  `setNumber`/`setBool`/`setText`, an omitted `error` has no sane zero-value default, so it is rejected
-   *  rather than silently writing error code 0 (`#NULL!`). */
+   *  rather than silently writing error code 0 (`#NULL!`).
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setError(row: number, col: number, error: ErrorCode | ExcelError): void;
   /** `setError` at the A1 address `a1`. */
   setError(a1: string, error: ErrorCode | ExcelError): void;
-  /** Stores a text literal. Text above 32,767 UTF-16 units fails with `StatusCode.InvalidArgument`. */
+  /** Stores a text literal. Text above 32,767 UTF-16 units fails with `StatusCode.InvalidArgument`.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setText(row: number, col: number, text: string): void;
   /** `setText` at the A1 address `a1`. */
   setText(a1: string, text: string): void;
   /** Stores the cell's OOXML phonetic guide (`<rPh>`); `null` and `""` both clear it, since Excel stores no empty reading (api-conventions §5 rule 30). Text above 32,767 UTF-16 units fails
-   *  with `StatusCode.InvalidArgument`. */
+   *  with `StatusCode.InvalidArgument`.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setCellPhonetic(row: number, col: number, phonetic: string | null): void;
   /** `setCellPhonetic` at the A1 address `a1`. */
   setCellPhonetic(a1: string, phonetic: string | null): void;
   /** Stores the cell's phonetic guide as one `<rPh>` block per run; `null` (or `[]`) clears it. Unlike
    *  `setCellPhonetic`, which annotates the whole cell, this keeps the span each reading covers. The runs must be
-   *  ordered: each run needs `start <= end` and must start at or after the previous run's `end`. */
+   *  ordered: each run needs `start <= end` and must start at or after the previous run's `end`.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setCellPhoneticRuns(row: number, col: number, runs: readonly PhoneticRun[] | null): void;
   /** `setCellPhoneticRuns` at the A1 address `a1`. */
   setCellPhoneticRuns(a1: string, runs: readonly PhoneticRun[] | null): void;
   /** Stores how the cell's guide renders, or with `null` resets it to the unstated triple (`stated: false`).
    *  Independent of `setCellPhoneticRuns` in both directions, and only observable on a cell that has runs; every
-   *  value setter clears both, so call it after the cell's text. */
+   *  value setter clears both, so call it after the cell's text.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`).
+   *  Changing only the alignment or font does not request calculation after the edit. */
   setCellPhoneticProperties(row: number, col: number, properties: PhoneticPropertiesInput | null): void;
   /** `setCellPhoneticProperties` at the A1 address `a1`. */
   setCellPhoneticProperties(a1: string, properties: PhoneticPropertiesInput | null): void;
   /** Stores a blank literal at the cell; equivalent to clearing it. Removes the content and keeps the cell's own
    *  non-default format, or an explicit default format where it overrides a row or column format. A cell with
-   *  neither stops existing: it is no longer counted or listed and inherits its row or column format. */
+   *  neither stops existing: it is no longer counted or listed and inherits its row or column format.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setBlank(row: number, col: number): void;
   /** `setBlank` at the A1 address `a1`. */
   setBlank(a1: string): void;
   /** Stores a formula at `(row, col)`; the leading `=` is optional. When the text does not parse (a syntax
    *  error, or a built-in called through a sheet / workbook qualifier) it fails with a parser status
    *  (1000-1014) whose `FormulonError.parseError` locates the failure, and changes nothing.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`).
    *
    *  @example
    *  ```ts
@@ -8106,6 +8206,10 @@ export interface Sheet {
    *  a symbol, an array, any other object, and an `ArrayValue` / `RefValue` / `LambdaValue` throw
    *  `TypeError`. Store untrusted text with `setText`, which never reads it as a formula.
    *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`).
+   *
    *  @example
    *  ```ts
    *  ws.setValue('A1', 42);
@@ -8123,6 +8227,12 @@ export interface Sheet {
    *  formula that does not parse throws with the cells before it already written, its `context` naming the
    *  cell (`row=` / `col=`). An empty `values` or empty rows write nothing. `getTypedValues` reads a block back
    *  so that it stores unchanged.
+   *
+   *  A nonempty batch requires a worksheet. In an automatic mode, the batch writes in manual mode and
+   *  restores the original mode, which can calculate the workbook if it has circular-reference state.
+   *  A failed write still attempts restoration and its error takes precedence over a restoration error.
+   *  A failed initial switch writes nothing and attempts no restoration. The batch adds no cell position to mode errors.
+   *  A calculation callback cannot call this method (`StatusCode.GraphRecalcReentrant`).
    *
    *  @example
    *  ```ts
@@ -8348,7 +8458,11 @@ export interface Sheet {
    *  array block or PivotTable, or would push one of them or a table past
    *  the sheet bound, or when it would push a value, formula, note, fill, border or merge past the last row (a
    *  font or number format, hyperlink, validation, conditional format or row format pushed off is dropped); the
-   *  workbook is unchanged. */
+   *  workbook is unchanged.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   insertRows(first: number, last: number): void;
   /** `insertRows` over the rows of the A1 row span `span` (`"3"`, `"3:5"`). */
   insertRows(span: string): void;
@@ -8362,7 +8476,11 @@ export interface Sheet {
    *  A span holding a table's header row but not the whole table fails with `StatusCode.PreconditionFailed`. A span
    *  covering every data row keeps the first data row, emptied. A span covering the totals row turns the table's totals
    *  off and clears every column's totals settings; the next `totalsRow: true` writes fresh defaults. A span covering
-   *  the whole table removes it. */
+   *  the whole table removes it.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   deleteRows(first: number, last: number): void;
   /** `deleteRows` over the rows of the A1 row span `span` (`"3"`, `"3:5"`). */
   deleteRows(span: string): void;
@@ -8372,7 +8490,11 @@ export interface Sheet {
    *  array block or PivotTable, or would push one of them or a table past
    *  the sheet bound, or when it would push a value, formula, note, fill, border or merge past the last column (a
    *  font or number format, hyperlink, validation, conditional format or column format pushed off is dropped); the
-   *  workbook is unchanged. */
+   *  workbook is unchanged.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   insertColumns(first: number, last: number): void;
   /** `insertColumns` over the columns of the A1 column span `span` (`"B"`, `"B:D"`). */
   insertColumns(span: string): void;
@@ -8380,7 +8502,11 @@ export interface Sheet {
    *  `StatusCode.InvalidArgument`.
    *  Fails with `StatusCode.PreconditionFailed` when the edit cuts into a data table, legacy
    *  array block or PivotTable, or would push one of them or a table past
-   *  the sheet bound; the workbook is unchanged. */
+   *  the sheet bound; the workbook is unchanged.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   deleteColumns(first: number, last: number): void;
   /** `deleteColumns` over the columns of the A1 column span `span` (`"B"`, `"B:D"`). */
   deleteColumns(span: string): void;
@@ -8402,7 +8528,11 @@ export interface Sheet {
    *  the range (one whose full width the band covers, and that is not inside the range, moves as one block; one outside
    *  the region stays); when the insert would push a value, formula, note, fill, border or merge off the grid (a
    *  font or number format, hyperlink, validation or conditional format pushed off is dropped); or when Excel
-   *  returns success without changing anything. The workbook is unchanged on failure. */
+   *  returns success without changing anything. These refusals leave the workbook unchanged.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   insertCells(range: CellRect | string, shift: CellShift): void;
   /** Deletes the cells of `range` and moves the cells beyond `CellShift.Up` or `CellShift.Left` into the gap; a
    *  range covering every column (or row) behaves as `deleteRows` (or `deleteColumns`).
@@ -8420,7 +8550,11 @@ export interface Sheet {
    *  (whole-row with `Left`); `StatusCode.PreconditionFailed` for the refusals of `insertCells`, a partial-table
    *  delete with `Up` and a PivotTable crossing the deleted range included. A band covering a table's columns follows
    *  the table rules of `deleteRows` (header row refused, all data rows keep the first, totals row delete turns
-   *  totals off). The workbook is unchanged on failure. */
+   *  totals off). These refusals leave the workbook unchanged.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   deleteCells(range: CellRect | string, shift: CellShift): void;
 
   /** Reads the sheet's typed AutoFilter; `null` when absent. */
@@ -8428,14 +8562,26 @@ export interface Sheet {
   /** Replaces the sheet AutoFilter and its hidden `_xlnm._FilterDatabase` name, or with `null` removes it (a
    *  sheet without one is left as it is). Row visibility is unchanged; call `applyAutoFilter` to hide the
    *  excluded rows. A color-filter or sort-condition `dxfIndex` that is not below `listDxfs().length` fails with
-   *  `StatusCode.IndexOutOfRange`. */
+   *  `StatusCode.IndexOutOfRange`.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setAutoFilter(filter: AutoFilterInput | null): void;
   /** Hides every body row the criteria exclude and shows the rest, as
-   *  Excel's Reapply does. Fails with StatusCode.NotFound when the sheet has no AutoFilter. */
+   *  Excel's Reapply does. Fails with StatusCode.NotFound when the sheet has no AutoFilter.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   applyAutoFilter(): void;
   /** Drops every column criterion and shows all body rows; the AutoFilter itself stays (remove it with
    *  `setAutoFilter(null)`). Does nothing on a filter without criteria.
-   *  Fails with StatusCode.NotFound when the sheet has no AutoFilter. */
+   *  Fails with StatusCode.NotFound when the sheet has no AutoFilter.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   clearAutoFilterCriteria(): void;
   /** Evaluates the sheet AutoFilter without changing the sheet.
    *  Fails with StatusCode.NotFound when the sheet has no AutoFilter. */
@@ -8531,14 +8677,22 @@ export interface Sheet {
    *  ("cannot change part of a data table") until the table is removed. Returns the top-left cell of the result range,
    *  the cell `getDataTable` and `removeDataTable` take. `StatusCode.DataTableInvalid` (8005) when no input is given,
    *  the range has no row above or column left of it, an input lies inside the range, or the range overlaps another
-   *  data table. */
+   *  data table.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   addDataTable(spec: DataTableInput): CellAddress;
   /** Reads the data table whose result range contains `(row, col)`; `null` when no table covers the cell. */
   getDataTable(row: number, col: number): DataTable | null;
   /** `getDataTable` at the A1 address `a1`. */
   getDataTable(a1: string): DataTable | null;
   /** Removes the data table containing `(row, col)` and blanks its result cells. `StatusCode.NotFound` when none covers
-   *  the cell. */
+   *  the cell.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   removeDataTable(row: number, col: number): void;
   /** `removeDataTable` at the A1 address `a1`. */
   removeDataTable(a1: string): void;
@@ -8614,6 +8768,10 @@ export interface Sheet {
    *  of the table's columns down; it fails with `StatusCode.PreconditionFailed` on the last grid row, and
    *  `headerRow` with `totalsRow` on one row fails with `StatusCode.InvalidArgument`.
    *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`).
+   *
    *  @example
    *  ```ts
    *  ws.setValues('A1', [['Item', 'Qty'], ['Apple', 3]]);
@@ -8621,7 +8779,11 @@ export interface Sheet {
    *  ``` */
   addTable(input: TableInput): Table;
   /** Removes the table `table`; its handle then fails with `StatusCode.NotFound`. Formulas that name the table keep
-   *  their structured references and evaluate to `#NAME?`. Fails as `table` does when there is no such table. */
+   *  their structured references and evaluate to `#NAME?`. Fails as `table` does when there is no such table.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   removeTable(table: TableRef): void;
 
   /** Evaluates every CF block on the sheet against the cells of `range` and returns only the cells that
@@ -8640,13 +8802,21 @@ export interface Sheet {
   getPrintArea(): readonly CellRect[] | null;
   /** Writes `_xlnm.Print_Area` from one or more rectangles, printed in the
    *  given order; a rectangle spanning every row or column is stored as whole
-   *  columns or rows; one A1 range string is one rectangle. `null` (or an empty array) removes it. More than 16384 ranges fail with `StatusCode.SecurityResourceLimit`. */
+   *  columns or rows; one A1 range string is one rectangle. `null` (or an empty array) removes it. More than 16384 ranges fail with `StatusCode.SecurityResourceLimit`.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setPrintArea(ranges: readonly (CellRect | string)[] | string | null): void;
   /** Reads the sheet-scoped `_xlnm.Print_Titles` as a row span and a column span; `null` when neither axis repeats.
    *  A workbook-scope one (a chartsheet's, or one read from a file) is not read. */
   getPrintTitles(): PrintTitles | null;
   /** Writes `_xlnm.Print_Titles`; an axis whose span is `null` does not repeat, and `null` removes the name.
-   *  The {@link PrintTitles} `getPrintTitles` returns passes as is. */
+   *  The {@link PrintTitles} `getPrintTitles` returns passes as is.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setPrintTitles(titles: PrintTitlesInput | null): void;
 
   /** Sets the row break before `row`, replacing the span and `manual` flag of one already there, or with `null`
@@ -8748,7 +8918,11 @@ export interface Sheet {
   setColumnOutline(first: number, last: number, level: number): void;
   /** `setColumnOutline` over the A1 column span `span` (`"B"`, `"B:D"`). */
   setColumnOutline(span: string, level: number): void;
-  /** Sets / clears the column `collapsed` flag on `[first, last]`. */
+  /** Sets / clears the column `collapsed` flag on `[first, last]`.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setColumnCollapsed(first: number, last: number, collapsed: boolean): void;
   /** `setColumnCollapsed` over the A1 column span `span` (`"B"`, `"B:D"`). */
   setColumnCollapsed(span: string, collapsed: boolean): void;
@@ -8767,7 +8941,11 @@ export interface Sheet {
   setRowAutoHeight(first: number, last: number, heightPt: number): void;
   /** `setRowAutoHeight` over the A1 row span `span` (`"3"`, `"3:5"`). */
   setRowAutoHeight(span: string, heightPt: number): void;
-  /** Sets / replaces the row hidden flag on `[first, last]`. */
+  /** Sets / replaces the row hidden flag on `[first, last]`.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setRowHidden(first: number, last: number, hidden: boolean): void;
   /** `setRowHidden` over the A1 row span `span` (`"3"`, `"3:5"`). */
   setRowHidden(span: string, hidden: boolean): void;
@@ -8776,7 +8954,11 @@ export interface Sheet {
   setRowOutline(first: number, last: number, level: number): void;
   /** `setRowOutline` over the A1 row span `span` (`"3"`, `"3:5"`). */
   setRowOutline(span: string, level: number): void;
-  /** Sets / clears the row `collapsed` flag on `[first, last]`. */
+  /** Sets / clears the row `collapsed` flag on `[first, last]`.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setRowCollapsed(first: number, last: number, collapsed: boolean): void;
   /** `setRowCollapsed` over the A1 row span `span` (`"3"`, `"3:5"`). */
   setRowCollapsed(span: string, collapsed: boolean): void;
@@ -8847,7 +9029,11 @@ export interface Sheet {
   /** Adds a merge range to the sheet and returns it as stored. Covered cells keep their values and stay writable;
    *  clear them first to match Excel's Merge. A range that intersects an existing merge (an identical one included)
    *  fails with `StatusCode.AlreadyExists`; one that intersects a table, pivot table, array formula or data table
-   *  fails with `StatusCode.PreconditionFailed`. */
+   *  fails with `StatusCode.PreconditionFailed`.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   addMerge(range: CellRect | string): CellRect;
   /** Removes every merge that overlaps `range` (inclusive); `StatusCode.NotFound` when nothing overlaps. */
   removeMerge(range: CellRect | string): void;
@@ -8938,7 +9124,12 @@ export interface Sheet {
    *  protection are kept; blank and merged-away cells are formatted too, and a whole-column range formats the
    *  column. Text for the top-left cell over 32,767 characters fails with `StatusCode.InvalidArgument`; a range over
    *  134,217,728 cells that is not a whole column or row fails with `StatusCode.SecurityResourceLimit` (the engine's
-   *  own ceiling, not an Excel limit). Either refusal changes nothing. */
+   *  own ceiling, not an Excel limit). Either refusal changes nothing.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`).
+   *  After the edit, calculation runs only if the link writes a cell value. */
   setHyperlink(link: HyperlinkInput): void;
   /** Reads the earliest-added hyperlink whose range contains the cell `(row, col)`; `null` when none does. */
   getHyperlink(row: number, col: number): Hyperlink | null;
@@ -8968,7 +9159,11 @@ export interface Sheet {
    *  including cells another remaining hyperlink still covers; values stay. Formatting added before or after the
    *  link is lost. Fails with `StatusCode.SecurityResourceLimit`, nothing removed, when a removed link covers more than
    *  134,217,728 cells and is not a whole column or row; {@link Sheet.removeHyperlinkAt} removes such a link without
-   *  touching formats. */
+   *  touching formats.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   clearHyperlinks(): void;
   /** Lists the sheet's data-validation rules; a rule's place in this list is its position, its `id` the stable key. */
   listValidations(): readonly DataValidation[];
@@ -9058,7 +9253,11 @@ export interface Sheet {
    *  array (one wholly inside is replaced), intersects a merged area, a data table or a PivotTable,
    *  or, for more than one cell, a table. Writing a value, blank or formula to a block's top-left
    *  cell replaces the whole block, which is how a block is cleared; a write to any other cell of
-   *  a block is refused. A block of more than 10,000,000 cells fails with `StatusCode.SecurityResourceLimit`. */
+   *  a block is refused. A block of more than 10,000,000 cells fails with `StatusCode.SecurityResourceLimit`.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setArrayFormula(arrayFormula: ArrayFormulaInput): void;
 }
 
@@ -9189,7 +9388,11 @@ export interface SheetOoxml {
    *  `<autoFilter>` element; `null` when the sheet has no AutoFilter definition. */
   getAutoFilterXml(): string | null;
   /** OOXML fragment for round trips; normally use `setAutoFilter`. Replaces the worksheet-level `<autoFilter>`
-   *  element; `null` clears it, and `""` fails with `StatusCode.InvalidArgument` (api-conventions §5 rule 30). */
+   *  element; `null` clears it, and `""` fails with `StatusCode.InvalidArgument` (api-conventions §5 rule 30).
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setAutoFilterXml(xml: string | null): void;
 
   /** OOXML fragment for round trips; normally use `getPageSetup`. Reads the worksheet's `<pageSetup>` element;
@@ -9394,7 +9597,12 @@ export interface Table {
    *  function without a formula, or a `calculatedFormula` that is an array or dynamic-array formula or whose
    *  references would leave the grid in the last data row fails with `StatusCode.InvalidArgument`, and a formula that
    *  does not parse with its parser status. A resize first gives each unmarked column the calculated-column mark its
-   *  cells imply, and fills the blank cells of a marked one in the added rows. */
+   *  cells imply, and fills the blank cells of a marked one in the added rows.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`).
+   *  An empty patch performs no calculation. */
   update(patch: TablePatch): void;
   /** Renames the table. A name another table already uses (by name identity, see {@link Workbook}) fails with
    *  `StatusCode.AlreadyExists`, an empty or malformed one with `StatusCode.InvalidArgument`. A new name that is, or starts with, a reference in the profile locale's R1C1 letters (de `Z1S1`) is refused likewise; renaming to the table's own name stays allowed, so a case-only rename works. Structured
@@ -9410,7 +9618,11 @@ export interface Table {
    *  `name` takes the Excel profile's `Column<N>` (`列<N>`) with the lowest unused N, a name another column already has
    *  (by name identity, see {@link Workbook}) gains the lowest unused N >= 2, and anything else is kept verbatim. Every
    *  structured reference to the column through this table follows: cell, totals-row and defined-name formulas
-   *  and chart series. Writing a value to a header cell (`setText`, `setNumber`, ...) renames the same way. */
+   *  and chart series. Writing a value to a header cell (`setText`, `setNumber`, ...) renames the same way.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   renameColumn(column: number, name: string): string;
   /** Inserts data rows into the table, as ListRows.Add does. The cells of the table's columns from the first new
    *  row downwards move down, the cells of other columns stay, and the table grows by the span. Every calculated
@@ -9431,7 +9643,11 @@ export interface Table {
    *  @throws RangeError when `first` or `last` is fractional or above 4294967295.
    *  @throws FormulonError with `StatusCode.IndexOutOfRange` when `first` is negative or past the data-row count, and
    *    with `StatusCode.InvalidArgument` when `last` is negative, above 2147483647 or below `first`.
-   *  @throws TypeError when `last` is given without `first`. */
+   *  @throws TypeError when `last` is given without `first`.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   insertRows(first?: number, last?: number): void;
   /** Inserts columns into the table, as ListColumns.Add does. The cells of the table's rows (header through
    *  totals row) from the first new column rightwards move right, the cells of other rows stay, and the table grows
@@ -9445,18 +9661,34 @@ export interface Table {
    *    the column count.
    *  @param last The 0-based table-column position of the last new column, not below `first`; the span is inclusive.
    *    Defaults to `first`. May be given only together with `first`.
-   *  @throws RangeError as {@link Table.insertRows}. */
+   *  @throws RangeError as {@link Table.insertRows}.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   insertColumns(first?: number, last?: number): void;
   /** Reads the table's AutoFilter; `null` when it has none. */
   getAutoFilter(): AutoFilter | null;
   /** Replaces the table's AutoFilter, or with `null` removes it (a table without one is left as it is). Row
    *  visibility is unchanged. A color-filter or sort-condition `dxfIndex` that is not below `listDxfs().length`
-   *  fails with `StatusCode.IndexOutOfRange`. */
+   *  fails with `StatusCode.IndexOutOfRange`.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setAutoFilter(filter: AutoFilterInput | null): void;
-  /** Hides every body row the table's criteria exclude and shows the rest. */
+  /** Hides every body row the table's criteria exclude and shows the rest.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   applyAutoFilter(): void;
   /** Drops every column criterion and shows all body rows; the AutoFilter itself stays (remove it with
-   *  `setAutoFilter(null)`). Does nothing on a filter without criteria. */
+   *  `setAutoFilter(null)`). Does nothing on a filter without criteria.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   clearAutoFilterCriteria(): void;
   /** Evaluates the table's AutoFilter without changing the sheet. */
   evaluateAutoFilter(): AutoFilterEval;
@@ -9489,7 +9721,11 @@ export interface Pivot {
   /** Reads the pivot's definition: name, cache id, report layout, grand totals and style options. */
   getProperties(): PivotProperties;
   /** Renames the pivot table. `StatusCode.InvalidArgument` for an empty name; `StatusCode.AlreadyExists` for a name
-   *  another pivot table on the sheet has under the name identity rule. */
+   *  another pivot table on the sheet has under the name identity rule.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   rename(name: string): void;
   /** The handle of the cache the pivot draws from, the same object `Workbook.pivotCache(cacheId)` returns. */
   cache(): PivotCache;
@@ -9506,7 +9742,12 @@ export interface Pivot {
   setAnchor(cell: CellAddress | string): void;
   /** Reads the row / column grand total flags `updateGrandTotals` writes. */
   getGrandTotals(): PivotGrandTotals;
-  /** Toggles the row / column grand total bands; an omitted key keeps its band. */
+  /** Toggles the row / column grand total bands; an omitted key keeps its band.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`).
+   *  An empty patch performs no calculation. */
   updateGrandTotals(patch: PivotGrandTotalsPatch): void;
   /** Reads the pivot's style name and toggles; `null` when the definition has no style element. */
   getStyleOptions(): PivotStyleOptions | null;
@@ -9518,12 +9759,21 @@ export interface Pivot {
   updateStyleOptions(patch: PivotStyleOptionsPatch): void;
   /** Reads the pivot's compact / tabular / outline report layout. */
   getReportLayout(): PivotReportLayout;
-  /** Sets the pivot's compact / tabular / outline report layout. */
+  /** Sets the pivot's compact / tabular / outline report layout.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setReportLayout(layout: PivotReportLayout): void;
   /** Reads the PivotTable Options `updateOptions` writes. */
   getOptions(): PivotOptions;
   /** Updates the PivotTable Options; members the patch omits keep their current value. Wrong-typed members
-   *  fail without changing the pivot. */
+   *  fail without changing the pivot.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`).
+   *  An empty patch performs no calculation. */
   updateOptions(patch: PivotOptionsPatch): void;
   /** Reads whether a cache change left the pivot's sheet cells stale; see `project`. Metadata only: records come
    *  from `addField` / `addRecord` / `setRecordValue`; neither `project()` nor a cell edit re-reads the range. A
@@ -9531,7 +9781,11 @@ export interface Pivot {
   isProjectionPending(): boolean;
   /** Writes the pivot's report, computed from its cache records, into its sheet cells now and clears the pending
    *  flag. It does not re-read the cache's source range. A report whose range is occupied or runs past the sheet
-   *  edge is blocked instead (see {@link Pivot}). */
+   *  edge is blocked instead (see {@link Pivot}).
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   project(): void;
   /** Reads the report's range, the record `Sheet.getSpill` returns at its anchor. A drawn report reads
    *  `blocked: false` with the range it was last drawn over, also while a cache change has left it pending; a
@@ -9553,24 +9807,42 @@ export interface Pivot {
   getField(fieldIndex: PivotFieldRef): PivotField;
   /** Updates pivot field `fieldIndex` with the keys `patch` names. A `customName` may be the field's own source
    *  name, not another field's source or custom name or a data field's name. The whole patch is checked first
-   *  and applied atomically: when any key is rejected, nothing changes. An empty patch changes nothing. */
+   *  and applied atomically: when any key is rejected, nothing changes. An empty patch changes nothing.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`).
+   *  An empty patch performs no calculation. */
   updateField(fieldIndex: PivotFieldRef, patch: PivotFieldPatch): void;
   /** Moves every field off its axis, emptying the row, column and page field orders; the fields themselves
-   *  stay, one per cache field. */
+   *  stay, one per cache field.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   clearFields(): void;
   /** Sets the axis of pivot field `fieldIndex`. Moving onto the row or column
    *  axis appends the field to that axis's order; moving off removes it.
    *  `null` takes the field off every axis, as unchecking it in a field list
    *  does: its data fields are removed (later data-field indices shift
    *  down), as are filters naming it and value filters scoring a
-   *  removed data field; its item visibility is kept. */
+   *  removed data field; its item visibility is kept.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setFieldAxis(fieldIndex: PivotFieldRef, axis: PivotAxis | null): void;
   /** Lists the field's items (what `addFieldItem` appends to); an item's position is its `itemIndex`. */
   listFieldItems(fieldIndex: PivotFieldRef): readonly PivotItem[];
   /** Reads item `itemIndex` of the field. */
   getFieldItem(fieldIndex: PivotFieldRef, itemIndex: number): PivotItem;
   /** Updates item `itemIndex` of pivot field `fieldIndex` with the keys `patch` names. The whole patch is
-   *  checked first and applied atomically: when any key is rejected, nothing changes. */
+   *  checked first and applied atomically: when any key is rejected, nothing changes.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`).
+   *  An empty patch performs no calculation. */
   updateFieldItem(fieldIndex: PivotFieldRef, itemIndex: number, patch: PivotItemPatch): void;
   /** Appends a manual-filter item to pivot field `fieldIndex` and returns its item index. The item is addressed
    *  one of two ways:
@@ -9588,16 +9860,28 @@ export interface Pivot {
    *  nothing; a label that binds no shared item still appends. To set a custom item order, call
    *  {@link Pivot.clearFieldItems} and add the items in that order.
    *
-   *  `options.visible` defaults to `true`. */
+   *  `options.visible` defaults to `true`.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   addFieldItem(
     fieldIndex: PivotFieldRef,
     item: string | { cacheIndex: number },
     options?: { visible?: boolean },
   ): number;
-  /** Drops every manual-filter item from pivot field `fieldIndex`. */
+  /** Drops every manual-filter item from pivot field `fieldIndex`.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   clearFieldItems(fieldIndex: PivotFieldRef): void;
   /** Replaces the custom subtotal functions of pivot field `fieldIndex` with `aggregations`; an empty list clears
-   *  them. A repeated function fails with `StatusCode.InvalidArgument`. */
+   *  them. A repeated function fails with `StatusCode.InvalidArgument`.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setFieldSubtotalFunctions(fieldIndex: PivotFieldRef, aggregations: readonly PivotAggregation[]): void;
   /** Groups the date field `fieldIndex` (a source field, or one of its group
    *  fields) by the `PivotDatePeriod` bits of `group.periods`, as Excel's Group
@@ -9653,16 +9937,28 @@ export interface Pivot {
   getRowFieldOrder(): readonly number[];
   /** Replaces the row-axis field order with `fields` (each a {@link PivotFieldRef} or {@link PIVOT_VALUES_FIELD},
    *  appearing once). The list is the axis's whole membership: listed fields move onto the row axis and fields
-   *  left out come off it. Pass an empty array to clear. */
+   *  left out come off it. Pass an empty array to clear.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setRowFieldOrder(fields: readonly PivotFieldRef[]): void;
   /** Reads the column-axis field order. */
   getColumnFieldOrder(): readonly number[];
-  /** Replaces the column-axis field order. Same contract as rows. */
+  /** Replaces the column-axis field order. Same contract as rows.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setColumnFieldOrder(fields: readonly PivotFieldRef[]): void;
   /** Reads the page-axis field order. */
   getPageFieldOrder(): readonly number[];
   /** Replaces the page-axis field order. Same contract as rows, except that {@link PIVOT_VALUES_FIELD} fails with
-   *  `StatusCode.InvalidArgument`: the Values level is never a page field. */
+   *  `StatusCode.InvalidArgument`: the Values level is never a page field.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setPageFieldOrder(fields: readonly PivotFieldRef[]): void;
   /** Lists the pivot's data fields; a data field's position is its `dataFieldIndex`. */
   listDataFields(): readonly PivotDataField[];
@@ -9671,26 +9967,50 @@ export interface Pivot {
   getDataField(dataFieldIndex: number): PivotDataField;
   /** Appends a new data-field entry. An omitted or `null` `spec.name` is derived from the Excel profile, `""` is an
    *  empty caption; see {@link PivotDataFieldInput}. A given name that another data field or a field already holds
-   *  fails with `StatusCode.AlreadyExists` and changes nothing. */
+   *  fails with `StatusCode.AlreadyExists` and changes nothing.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   addDataField(spec: PivotDataFieldInput): number;
   /** Replaces the data-field entry at `dataFieldIndex` in place. An omitted or `null` `spec.name` is derived as in
-   *  `addDataField`, and a given one is checked as there; the entry may keep the caption it already shows. */
+   *  `addDataField`, and a given one is checked as there; the entry may keep the caption it already shows.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setDataField(dataFieldIndex: number, spec: PivotDataFieldInput): void;
   /** Reads the name a new data field would get for `fieldIndex` and `aggregation`, without adding one.
    *  `excludeDataField` leaves that data field out of the numbering (as `setDataField` does); omit it
    *  for a new data field. */
   getDataFieldDefaultName(fieldIndex: PivotFieldRef, aggregation: PivotAggregation, excludeDataField?: number): string;
-  /** Drops every data-field entry from the pivot. */
+  /** Drops every data-field entry from the pivot.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   clearDataFields(): void;
   /** Lists the pivot's filters; a filter's position is its `filterIndex`. */
   listFilters(): readonly PivotFilter[];
   /** Reads filter `filterIndex`; an index past the last filter fails with `StatusCode.IndexOutOfRange`. */
   getFilter(filterIndex: number): PivotFilter;
-  /** Appends a filter, saved with the pivot; see {@link PivotFilter}. */
+  /** Appends a filter, saved with the pivot; see {@link PivotFilter}.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   addFilter(spec: PivotFilterInput): number;
-  /** Removes the filter at `filterIndex`. */
+  /** Removes the filter at `filterIndex`.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   removeFilter(filterIndex: number): void;
-  /** Drops every listed filter from the pivot. */
+  /** Drops every listed filter from the pivot.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   clearFilters(): void;
 }
 

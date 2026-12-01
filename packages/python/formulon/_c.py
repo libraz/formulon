@@ -429,7 +429,7 @@ class FormulonError(Exception):
     #: The human-readable description of the failure.
     message: str
     #: Structured detail as space-separated ``key=value`` pairs (``sheet_index=5 sheet_count=1``); empty when there is
-    #: none.
+    #: none. A calculation failure after an edit takes effect includes ``edit=applied``.
     context: str
     #: Where the formula failed to parse; ``None`` for a failure that is not a formula syntax error.
     parse_error: Optional[ParseError]

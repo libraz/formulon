@@ -207,6 +207,10 @@ template <InstanceMethodCallback method>
 napi_value GuardedInstanceMethodCallback(napi_env raw_env, napi_callback_info raw_info) {
   return Napi::details::WrapCallback(raw_env, [&] {
     Napi::CallbackInfo info(raw_env, raw_info);
+    void* raw_instance = nullptr;
+    const napi_status unwrap_status = napi_unwrap(raw_env, info.This(), &raw_instance);
+    Workbook* instance = unwrap_status == napi_ok ? static_cast<Workbook*>(raw_instance) : nullptr;
+    Workbook::RawCallScope raw_call_scope(instance);
     const auto* const data = static_cast<const GuardedMethodData*>(info.Data());
     if (data == nullptr) {
       return info.Env().Undefined();
@@ -219,9 +223,20 @@ napi_value GuardedInstanceMethodCallback(napi_env raw_env, napi_callback_info ra
     if (!ValidatePositionalArgs(info, *data)) {
       return info.Env().Undefined();
     }
-    Workbook* const instance = Workbook::Unwrap(info.This().As<Napi::Object>());
+    if (unwrap_status != napi_ok) {
+      instance = Workbook::Unwrap(info.This().As<Napi::Object>());
+    }
     return instance == nullptr ? Napi::Value() : instance->RunActive(method, info);
   });
+}
+
+Napi::Value ConsumeCountedEditAppliedCallback(const Napi::CallbackInfo& info) {
+  void* raw_instance = nullptr;
+  if (napi_unwrap(info.Env(), info.This(), &raw_instance) != napi_ok || raw_instance == nullptr) {
+    return Napi::Boolean::New(info.Env(), false);
+  }
+  Workbook* const instance = static_cast<Workbook*>(raw_instance);
+  return Napi::Boolean::New(info.Env(), instance->ConsumeCountedEditApplied());
 }
 
 // Each method is registered once, so the per-instantiation static holds its
@@ -295,6 +310,42 @@ Napi::Symbol Workbook::IterativeProgressKey(Napi::Env env) {
 
 Napi::Symbol Workbook::HostFunctionsKey(Napi::Env env) {
   return Napi::Symbol::For(env, "formulon.hostFunctions");
+}
+
+Workbook::RawCallScope::RawCallScope(Workbook* workbook) noexcept
+    : workbook_(workbook), previous_(Workbook::active_raw_call_) {
+  if (workbook_ != nullptr) {
+    workbook_->counted_edit_applied_ = false;
+  }
+  Workbook::active_raw_call_ = this;
+}
+
+Workbook::RawCallScope::~RawCallScope() {
+  if (workbook_ != nullptr) {
+    workbook_->counted_edit_applied_ = applied_;
+  }
+  Workbook::active_raw_call_ = previous_;
+}
+
+void Workbook::RecordCurrentRawCallStatus(fm_status_t rc) noexcept {
+  if (active_raw_call_ == nullptr) {
+    return;
+  }
+  bool applied = rc == 0;
+  if (!applied) {
+    const char* const context = fm_get_last_error_context();
+    constexpr char kAppliedMarker[] = "edit=applied";
+    if (context != nullptr) {
+      const std::size_t context_length = std::char_traits<char>::length(context);
+      constexpr std::size_t marker_length = sizeof(kAppliedMarker) - 1;
+      const bool marker_matches = context_length >= marker_length &&
+                                  std::char_traits<char>::compare(context + context_length - marker_length,
+                                                                  kAppliedMarker, marker_length) == 0;
+      applied = marker_matches &&
+                (context_length == marker_length || context[context_length - marker_length - 1] == ' ');
+    }
+  }
+  active_raw_call_->applied_ = applied;
 }
 
 void Workbook::DestroyHandle(Napi::Env env) {
@@ -945,9 +996,12 @@ Napi::Function Workbook::GetClass(Napi::Env env) {
       });
   // clang-format on
   // `using` calls [Symbol.dispose]; it is the same function as dispose().
+  Napi::Object prototype = constructor.Get("prototype").As<Napi::Object>();
+  prototype.DefineProperty(Napi::PropertyDescriptor::Value(
+      Napi::Symbol::For(env, "formulon.countedEditApplied"),
+      Napi::Function::New(env, &ConsumeCountedEditAppliedCallback, "countedEditApplied"), napi_configurable));
   const Napi::Value dispose_symbol = env.Global().Get("Symbol").As<Napi::Object>().Get("dispose");
   if (dispose_symbol.IsSymbol()) {
-    Napi::Object prototype = constructor.Get("prototype").As<Napi::Object>();
     prototype.Set(dispose_symbol, prototype.Get("dispose"));
   }
   data.workbook_class = Napi::Persistent(constructor);

@@ -354,6 +354,8 @@ def _render(metadata: dict[str, object]) -> str:
   const metadata = Object.freeze({data});
   const installKey = Symbol.for('formulon.checkedPositionalArguments');
   const activeWorkbookCalls = new WeakMap();
+  const countedEditAppliedKey = Symbol.for('formulon.countedEditApplied');
+  const countedEditOutcomes = new WeakMap();
   // Native addresses of the workbooks whose iterative progress callback is
   // running, kept by the native trampoline. The callback runs inside the
   // recalc, so every method of such a workbook is refused, as on Node.
@@ -374,7 +376,7 @@ def _render(metadata: dict[str, object]) -> str:
   // getter or callback threw, 3 a failed status. The wrapper throws it after
   // the method returns, so native frames unwind normally and both surfaces
   // raise the same error.
-  const argumentErrors = {{ depth: 0, pending: undefined, thrown: undefined }};
+  const argumentErrors = {{ depth: 0, pending: undefined, thrown: undefined, rawCalls: [] }};
   module[Symbol.for('formulon.argumentErrors')] = argumentErrors;
 
   function pendingError(pending) {{
@@ -487,44 +489,55 @@ def _render(metadata: dict[str, object]) -> str:
     return receiver;
   }}
 
-  function makeCallableWrapper(call, original, spec, trackWorkbookCall) {{
+  function makeCallableWrapper(call, original, spec, trackWorkbookCall, overloadLeaf = false) {{
     const wrapped = function (...args) {{
-      const hostCallback = globalThis[hostCallbackKey];
-      if (hostCallback && (trackWorkbookCall || call[0].startsWith('Workbook.')) &&
-          (hostCallback !== true || !hostCallbackMembers.has(call[0]))) {{
-        throw pendingError({{ kind: 3, code: 4005, context: '', message: hostCallbackMessage }});
-      }}
-      validateArguments(call, args, spec);
       const receiverKey = trackWorkbookCall ? receiverStateKey(this) : null;
-      const busy = module[progressCallbackKey];
-      if (busy !== undefined && busy.size > 0 && receiverKey !== null && busy.has(receiverKey.ptr)) {{
-        throw pendingError({{ kind: 3, code: 4005, context: '',
-          message: 'cannot call a Workbook method from its iterative progress callback ' +
-                   '(kGraphRecalcReentrant, 4005)' }});
-      }}
       const receiverTracked = receiverKey !== null;
-      if (receiverTracked) activeWorkbookCalls.set(receiverKey, (activeWorkbookCalls.get(receiverKey) ?? 0) + 1);
-      // A getter or callback may re-enter another wrapped method mid-call;
-      // each call owns only the failure recorded during its own native frame.
-      const outerPending = argumentErrors.pending;
-      argumentErrors.pending = undefined;
-      argumentErrors.depth += 1;
+      const rawCall = {{ applied: false }};
+      if (receiverTracked) countedEditOutcomes.set(receiverKey, false);
+      argumentErrors.rawCalls.push(rawCall);
       let pending;
       let result;
       try {{
-        result = Reflect.apply(original, this, args);
-      }} finally {{
-        argumentErrors.depth -= 1;
-        pending = argumentErrors.pending;
-        argumentErrors.pending = outerPending;
-        if (receiverTracked) {{
-          const depth = activeWorkbookCalls.get(receiverKey) ?? 1;
-          if (depth <= 1) activeWorkbookCalls.delete(receiverKey);
-          else activeWorkbookCalls.set(receiverKey, depth - 1);
+        const hostCallback = globalThis[hostCallbackKey];
+        if (hostCallback && (trackWorkbookCall || call[0].startsWith('Workbook.')) &&
+            (hostCallback !== true || !hostCallbackMembers.has(call[0]))) {{
+          throw pendingError({{ kind: 3, code: 4005, context: '', message: hostCallbackMessage }});
         }}
+        validateArguments(call, args, spec);
+        const busy = module[progressCallbackKey];
+        if (busy !== undefined && busy.size > 0 && receiverKey !== null && busy.has(receiverKey.ptr)) {{
+          throw pendingError({{ kind: 3, code: 4005, context: '',
+            message: 'cannot call a Workbook method from its iterative progress callback ' +
+                     '(kGraphRecalcReentrant, 4005)' }});
+        }}
+        if (receiverTracked) activeWorkbookCalls.set(receiverKey, (activeWorkbookCalls.get(receiverKey) ?? 0) + 1);
+        // A getter or callback may re-enter another wrapped method mid-call;
+        // each call owns only the failure recorded during its own native frame.
+        const outerPending = argumentErrors.pending;
+        argumentErrors.pending = undefined;
+        argumentErrors.depth += 1;
+        try {{
+          result = Reflect.apply(original, this, args);
+        }} finally {{
+          argumentErrors.depth -= 1;
+          pending = argumentErrors.pending;
+          argumentErrors.pending = outerPending;
+          if (receiverTracked) {{
+            const depth = activeWorkbookCalls.get(receiverKey) ?? 1;
+            if (depth <= 1) activeWorkbookCalls.delete(receiverKey);
+            else activeWorkbookCalls.set(receiverKey, depth - 1);
+          }}
+        }}
+        if (pending !== undefined) throw pendingError(pending);
+        return result;
+      }} finally {{
+        argumentErrors.rawCalls.pop();
+        // The dispatcher's frame encloses this leaf's; hand it the leaf's outcome to publish.
+        const rawCallCount = argumentErrors.rawCalls.length;
+        if (overloadLeaf && rawCallCount > 0) argumentErrors.rawCalls[rawCallCount - 1].applied = rawCall.applied;
+        if (receiverTracked) countedEditOutcomes.set(receiverKey, rawCall.applied);
       }}
-      if (pending !== undefined) throw pendingError(pending);
-      return result;
     }};
     Object.defineProperty(wrapped, 'name', {{ value: original.name, configurable: true }});
     const argCountDescriptor = Object.getOwnPropertyDescriptor(original, 'argCount');
@@ -549,7 +562,7 @@ def _render(metadata: dict[str, object]) -> str:
       // Leaf wrappers intentionally do not copy or inspect another
       // overloadTable. Current embind leaves are terminal functions; keeping
       // this non-recursive makes cycles fail closed at the dispatcher edge.
-      guarded[index] = makeCallableWrapper(call, entry, spec, trackWorkbookCall);
+      guarded[index] = makeCallableWrapper(call, entry, spec, trackWorkbookCall, true);
     }}
     return guarded;
   }}
@@ -597,6 +610,16 @@ def _render(metadata: dict[str, object]) -> str:
       else if (!metadata.wasmExcluded.includes(name)) throw new Error('missing positional binding ' + name);
     }}
     requireWrapped(workbook.prototype, wrappedMethods, 'Workbook method');
+    Object.defineProperty(workbook.prototype, countedEditAppliedKey, {{
+      configurable: true,
+      value: function () {{
+        const receiverKey = receiverStateKey(this);
+        if (receiverKey === null) return false;
+        const applied = countedEditOutcomes.get(receiverKey) === true;
+        countedEditOutcomes.delete(receiverKey);
+        return applied;
+      }},
+    }});
     for (const [name, spec] of Object.entries(metadata.static)) {{
       if (!wrap(metadata.calls.static[name], workbook, name, spec)) {{
         throw new Error('missing Workbook static function ' + name);

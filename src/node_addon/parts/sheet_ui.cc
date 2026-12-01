@@ -74,6 +74,10 @@ Napi::Value Workbook::AddMerge(const Napi::CallbackInfo& info) {
   return InvokeMergeEdit(info, handle_, [&](fm_workbook_t* handle, uint32_t sheet, const fm_cell_rect_t& range) {
     fm_cell_rect_t stored{};
     const fm_status_t rc = fm_sheet_add_merge(handle, sheet, &range, &stored);
+    Workbook::RecordCurrentRawCallStatus(rc);
+    if (info.Env().IsExceptionPending()) {
+      return info.Env().Undefined();
+    }
     return ValueOrThrow(info.Env(), rc, rc == 0 ? Napi::Value(RangeToJs(info.Env(), stored)) : info.Env().Undefined());
   });
 }

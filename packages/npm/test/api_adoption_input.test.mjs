@@ -354,7 +354,7 @@ test('a table name that reads as a cell is refused with that reason', () => {
       StatusCode.InvalidArgument,
       /^Sheet\.addTable input\.name must not be a cell address$/,
     );
-    assert.match(error.context, /name=T2/);
+    assert.match(error.context, /name="T2"/);
     assert.equal(ws.addTable({ range: 'A1:B3', name: 'Sales' }).name, 'Sales');
   });
 });

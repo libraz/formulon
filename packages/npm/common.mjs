@@ -5196,7 +5196,7 @@ function tableRange(raw, sheet, range, where) {
       throw new FormulonError(
         StatusCode.NotFound,
         `${argLabel(where, 0, 'range')} names no sheet of this workbook`,
-        `sheet_name=${ref.sheetName}`,
+        `sheet_name="${ref.sheetName}"`,
       );
     }
     rect = ref.rect;
@@ -5395,7 +5395,7 @@ function recordThrown(fn) {
     try {
       return fn.apply(this, args);
     } catch (e) {
-      if (isObject(e)) calledBackErrors.add(e);
+      if ((typeof e === 'object' && e !== null) || typeof e === 'function') calledBackErrors.add(e);
       throw e;
     }
   };
@@ -5407,11 +5407,25 @@ function withMessage(error, message) {
   return new error.constructor(message);
 }
 
+const countedEditApplied = Symbol.for('formulon.countedEditApplied');
+
+// An applied edit still needs its usual bookkeeping before a calculation error escapes.
+function trackCountedEdit(raw, edit, track, appliedResult) {
+  let result;
+  try {
+    result = edit();
+  } catch (error) {
+    if (raw[countedEditApplied]()) track(appliedResult?.());
+    throw error;
+  }
+  return track(result);
+}
+
 /**
  * `error` as the call `where` (`Class.method`) words it: a binding-layer message that leads with another call is
  * rewritten to lead with `where`, and an engine `FormulonError` that leads with no call is labelled with `where`;
  * when its first token is a C path naming one of the call's arguments (`<c_path> <rest>`), that token becomes
- * the public path. Anything else passes as it is.
+ * the public path. Calculation errors are labelled like other engine errors.
  */
 function relabelArgumentError(error, where) {
   if (calledBackErrors.has(error)) return error;
@@ -7990,8 +8004,13 @@ function makeFacade(Raw, registry, runtime, logSettings) {
     rename(newName) {
       const raw = rawOf(this.#workbook);
       const index = this.#current();
-      raw.renameSheet(index, newName);
-      this.#name = raw.getSheetName(index);
+      trackCountedEdit(
+        raw,
+        () => raw.renameSheet(index, newName),
+        () => {
+          this.#name = raw.getSheetName(index);
+        },
+      );
     }
 
     // `insertBefore` is the sheet the move lands before (a `SheetRef`), or `null` to append.
@@ -8181,34 +8200,61 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       requireInteger(col, argLabel(where, 1));
       const label = argLabel(where, 2);
       requireArray(values, label);
-      const width = values.length === 0 ? 0 : requireArray(values[0], `${label}[0]`).length;
+      const grid = [];
+      let width;
       for (const [i, line] of values.entries()) {
         requireArray(line, `${label}[${i}]`);
+        width ??= line.length;
         if (line.length !== width) {
           throw new FormulonError(StatusCode.InvalidArgument, `${label}[${i}] must have ${width} elements`, `row=${i}`);
         }
+        const cells = [];
         for (let j = 0; j < width; j++) {
-          if (!(j in line) || line[j] === undefined) throw new TypeError(`${label}[${i}][${j}] is required`);
-          checkCellValue(line[j], `${label}[${i}][${j}]`);
+          const value = j in line ? line[j] : undefined;
+          if (value === undefined) throw new TypeError(`${label}[${i}][${j}] is required`);
+          checkCellValue(value, `${label}[${i}][${j}]`);
+          cells.push(value);
         }
+        grid.push(cells);
       }
-      if (width === 0) return;
-      if (row < 0 || col < 0 || row + values.length > GRID_ROWS || col + width > GRID_COLS) {
+      if (!width) return;
+      if (row < 0 || col < 0 || row + grid.length > GRID_ROWS || col + width > GRID_COLS) {
         throw new FormulonError(
           StatusCode.InvalidArgument,
-          `${label} ${values.length}x${width} at (${row}, ${col}) is outside the grid`,
-          `row=${row} col=${col} rows=${values.length} cols=${width}`,
+          `${label} ${grid.length}x${width} at (${row}, ${col}) is outside the grid`,
+          `row=${row} col=${col} rows=${grid.length} cols=${width}`,
         );
       }
-      for (const [i, line] of values.entries()) {
-        for (let j = 0; j < width; j++) {
-          try {
-            this.setValue(row + i, col + j, line[j]);
-          } catch (e) {
-            throw withCell(e, row + i, col + j);
+      const workbook = this.#workbook;
+      requireWorksheet(rawOf(workbook), this.#current());
+      const mode = workbook.getCalcMode();
+      const write = () => {
+        for (const [i, line] of grid.entries()) {
+          for (let j = 0; j < width; j++) {
+            try {
+              this.setValue(row + i, col + j, line[j]);
+            } catch (e) {
+              throw withCell(e, row + i, col + j);
+            }
           }
         }
+      };
+      if (mode === CalcMode.Manual) {
+        write();
+        return;
       }
+      workbook.setCalcMode(CalcMode.Manual);
+      try {
+        write();
+      } catch (error) {
+        try {
+          workbook.setCalcMode(mode);
+        } catch {
+          // Keep the failed write's error when restoring the mode also fails.
+        }
+        throw error;
+      }
+      workbook.setCalcMode(mode);
     }
 
     getCellFormat(row, col) {
@@ -8269,11 +8315,16 @@ function makeFacade(Raw, registry, runtime, logSettings) {
         throw new FormulonError(
           StatusCode.InvalidArgument,
           `${argLabel('Sheet.addTable', 0, 'name')} must not be a cell address`,
-          `name=${input.name}`,
+          `name="${input.name}"`,
         );
       }
       const spec = input.columns === undefined ? { ...input, columns: [] } : input;
-      return this.#tableAt(raw, sheet, raw.addTable(sheet, spec));
+      return trackCountedEdit(
+        raw,
+        () => raw.addTable(sheet, spec),
+        (index) => this.#tableAt(raw, sheet, index),
+        () => raw.getTableCount(sheet) - 1,
+      );
     }
 
     // An inline `format` is registered as a new differential format and reaches the raw method as its `dxfIndex`.
@@ -9330,12 +9381,17 @@ function makeFacade(Raw, registry, runtime, logSettings) {
         insertBefore === null
           ? this.#sheets.length
           : this.#insertBefore(insertBefore, 'move', argumentPath('Sheet.move', 0), 'Sheet');
-      this.#raw.moveSheet(from, before);
       const to = before > from ? before - 1 : before;
-      if (to === from) return;
-      const [moved] = this.#sheets.splice(from, 1);
-      this.#sheets.splice(to, 0, moved);
-      this.#renumber();
+      trackCountedEdit(
+        this.#raw,
+        () => this.#raw.moveSheet(from, before),
+        () => {
+          if (to === from) return;
+          const [moved] = this.#sheets.splice(from, 1);
+          this.#sheets.splice(to, 0, moved);
+          this.#renumber();
+        },
+      );
     }
 
     // The position an `insertBefore` option names: a `SheetRef`, or `null` / omitted for the end.
@@ -9480,7 +9536,12 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       const where = 'Workbook.addSheet';
       if (name !== undefined && name !== null) requireString(name, argLabel(where, 0));
       const before = this.#insertPosition(options, 'addSheet', 1);
-      return this.#insert(this.#raw.addSheet(name ?? null, before));
+      return trackCountedEdit(
+        this.#raw,
+        () => this.#raw.addSheet(name ?? null, before),
+        (position) => this.#insert(position),
+        () => before,
+      );
     }
 
     copySheet(source, options) {
@@ -9488,17 +9549,26 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       const before = this.#insertPosition(options, 'copySheet', 1);
       const newName = options?.newName;
       if (newName !== undefined) requireString(newName, argLabel('Workbook.copySheet', 1, 'newName'));
-      const position =
-        newName === undefined ? this.#raw.copySheet(index, before) : this.#raw.copySheet(index, before, newName);
-      return this.#insert(position);
+      return trackCountedEdit(
+        this.#raw,
+        () =>
+          newName === undefined ? this.#raw.copySheet(index, before) : this.#raw.copySheet(index, before, newName),
+        (position) => this.#insert(position),
+        () => before,
+      );
     }
 
     removeSheet(sheet) {
       const index = this.#resolve(sheet, 'removeSheet', argumentPath('Workbook.removeSheet', 0));
-      this.#raw.removeSheet(index);
-      const [removed] = this.#sheets.splice(index, 1);
-      sheetState.place(removed, -1);
-      this.#renumber();
+      trackCountedEdit(
+        this.#raw,
+        () => this.#raw.removeSheet(index),
+        () => {
+          const [removed] = this.#sheets.splice(index, 1);
+          sheetState.place(removed, -1);
+          this.#renumber();
+        },
+      );
     }
 
     // The one workbook-wide table lookup: tables are added, listed and removed on their `Sheet`.

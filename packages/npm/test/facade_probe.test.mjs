@@ -63,6 +63,10 @@ function makeRaw(surface) {
     dispose() {
       this.isDisposed = true;
     }
+    // Every stub refusal comes before its edit, so no failed call leaves an edit applied.
+    [Symbol.for('formulon.countedEditApplied')]() {
+      return false;
+    }
     alive() {
       if (this.isDisposed) throw fail(StatusCode.BindingInvalidHandle, 'the workbook is disposed');
     }

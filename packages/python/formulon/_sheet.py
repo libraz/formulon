@@ -72,6 +72,7 @@ from ._workbook import (
     Border,
     BorderPatch,
     BorderStyle,
+    CalcMode,
     CellAddress,
     CellFormat,
     CellNode,
@@ -249,6 +250,7 @@ from ._workbook import (
     _sparkline_range_text,
     _spill_from,
     _threaded_comment_from,
+    _track_counted_edit,
     _tristate_default,
     _write_mentions,
     _write_value_input,
@@ -1451,6 +1453,12 @@ class Sheet(_NoCopy):
     ``CalcMode.MANUAL``; :meth:`evaluate_formula` computes every precedent it
     reads, even in manual mode, without storing the results.
 
+    Counted edits can calculate before returning in automatic mode when the
+    workbook has circular-reference state. ``StatusCode.GRAPH_RECALC_REENTRANT``
+    means the edit did not take effect. If calculation fails after the edit
+    takes effect, the error's context includes ``edit=applied``. See
+    :meth:`set_values` for how a batch restores the calculation mode.
+
     ``sheet["A1"]`` and ``sheet[row, col]`` read the cell's native value and
     ``sheet["A1:B2"]`` the grid :meth:`get_values` reads; ``sheet["A1"] = v``
     stores ``v`` as :meth:`set_value` does, and ``sheet["A1:B2"] = grid``
@@ -1560,16 +1568,25 @@ class Sheet(_NoCopy):
     def rename(self, name: str) -> None:
         """Rename the sheet to ``name``; this handle keeps addressing it under the new name.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           FormulonError: with ``StatusCode.INVALID_SHEET_NAME`` under the
             :meth:`Workbook.add_sheet` naming rules.
+            Also raised if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` from a calculation callback.
         """
         index = self._index()
         h = self._workbook._require()
+
+        def track() -> None:
+            self._name = self._workbook._sheet_name(index)
+
         with _ArgScope() as scope:
             name_ptr = scope.cstr(name)
-            _check(LIB.fm_workbook_rename_sheet(h, _uint(index, "sheet_index", role="sheet"), name_ptr))
-        self._name = self._workbook._sheet_name(index)
+            _track_counted_edit(
+                LIB.fm_workbook_rename_sheet(h, _uint(index, "sheet_index", role="sheet"), name_ptr), track
+            )
 
     def move(self, insert_before: Optional[SheetRef]) -> None:
         """Move the sheet before ``insert_before`` (a sheet, a name or a position in the current order).
@@ -1577,21 +1594,29 @@ class Sheet(_NoCopy):
         ``None`` or the sheet count moves it to the end; moving a sheet before itself or before the sheet
         after it changes nothing. Every :class:`Sheet` handle keeps pointing at its sheet.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           IndexOutOfRangeError: when ``insert_before`` is a position past the sheet count.
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         from_index = self._index()
         h = self._workbook._require()
         handles = self._workbook._sheet_handles()
         before = self._workbook._insert_before_position(insert_before, len(handles))
-        _check(
+        to_index = before if before < from_index else max(from_index, before - 1)
+
+        def track() -> None:
+            handles.insert(to_index, handles.pop(from_index))
+            self._workbook._renumber_sheets(handles)
+
+        _track_counted_edit(
             LIB.fm_workbook_move_sheet(
                 h, _uint(from_index, "from_index", role="sheet"), _uint(before, "insert_before", role="sheet")
-            )
+            ),
+            track,
         )
-        to_index = before if before < from_index else max(from_index, before - 1)
-        handles.insert(to_index, handles.pop(from_index))
-        self._workbook._renumber_sheets(handles)
 
     # -- A1 access ---------------------------------------------------------
     def _cell_args(
@@ -1740,6 +1765,12 @@ class Sheet(_NoCopy):
         """Store the number ``value`` at ``(row, col)``.
 
         ``row`` and ``col`` are 0-based.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         row, col, value = self._cell_args("set_number", args, kwargs, ("value",))
         sheet = self._index()
@@ -1764,6 +1795,12 @@ class Sheet(_NoCopy):
         """Store the boolean ``value`` at ``(row, col)``.
 
         ``row`` and ``col`` are 0-based.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         row, col, value = self._cell_args("set_bool", args, kwargs, ("value",))
         sheet = self._index()
@@ -1791,6 +1828,12 @@ class Sheet(_NoCopy):
         member, not a display literal, or an :class:`ExcelError` as the cell
         reads return it; the same member comes back out through
         :attr:`Value.error_code`.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         row, col, error = self._cell_args("set_error", args, kwargs, ("error",))
         if isinstance(error, ExcelError):
@@ -1820,6 +1863,12 @@ class Sheet(_NoCopy):
         verbatim; a leading ``=`` does not make it a formula (use
         :meth:`set_formula`). Text longer than 32,767 UTF-16 code units is
         rejected with ``InvalidArgumentError``.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         row, col, value = self._cell_args("set_text", args, kwargs, ("value",))
         sheet = self._index()
@@ -1850,6 +1899,12 @@ class Sheet(_NoCopy):
         default format where it overrides a row or column format. A cell with
         neither stops existing: it is no longer counted or listed and inherits
         its row or column format.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         row, col = self._cell_args("set_blank", args, kwargs, ())
         sheet = self._index()
@@ -1874,10 +1929,14 @@ class Sheet(_NoCopy):
 
         ``row`` and ``col`` are 0-based. The leading ``=`` is optional.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           FormulaSyntaxError: when the text does not parse (a syntax error, or
             a built-in called through a sheet or workbook qualifier); its
             ``start`` / ``end`` locate the failure and nothing changes.
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
 
         Example::
 
@@ -1935,6 +1994,8 @@ class Sheet(_NoCopy):
         under en-US and ``yyyy/m/d`` under ja-JP), id 22 with a time of day,
         or ``h:mm:ss`` for a ``time``.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           TypeError: for any other type (a ``timedelta`` included), or a
             :class:`Value` of kind ``ARRAY``, ``REF`` or ``LAMBDA``.
@@ -1944,6 +2005,8 @@ class Sheet(_NoCopy):
             outside the date system.
           FormulaSyntaxError: for a formula that does not parse.
           NotFoundError: for a picture id the workbook has no picture for.
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
 
         Example::
 
@@ -2001,6 +2064,12 @@ class Sheet(_NoCopy):
         guide: Excel stores no empty reading (api-conventions §5 rule 30). The guide is display metadata attached to the
         cell's string; it does not affect evaluation. Text longer than 32,767
         UTF-16 code units is rejected with ``InvalidArgumentError``.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         row, col, phonetic = self._cell_args("set_cell_phonetic", args, kwargs, ("phonetic",))
         sheet = self._index()
@@ -2033,6 +2102,12 @@ class Sheet(_NoCopy):
 
         The runs must be an ordered partition: each needs ``start <= end`` and
         must start at or after the previous run's ``end``.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         row, col, runs = self._cell_args("set_cell_phonetic_runs", args, kwargs, ("runs",))
         sheet = self._index()
@@ -2117,8 +2192,13 @@ class Sheet(_NoCopy):
         Only observable on a cell that has runs, and every value-setting
         method clears both, so call it after the cell's text.
 
+        In automatic calculation mode, this edit can calculate before returning.
+        Changing only the alignment or font does not request calculation after the edit.
+
         Raises:
           TypeError: when ``properties`` is neither a :class:`PhoneticProperties` nor ``None``.
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         row, col, properties = self._cell_args("set_cell_phonetic_properties", args, kwargs, ("properties",))
         if properties is not None and not isinstance(properties, PhoneticProperties):
@@ -2537,6 +2617,13 @@ class Sheet(_NoCopy):
         ``col=``). :meth:`get_typed_values` reads a block back so that it
         stores unchanged.
 
+        A nonempty batch requires a worksheet. In an automatic mode, the
+        batch writes in manual mode and restores the original mode, which can
+        calculate the workbook if it has circular-reference state. A failed
+        write still attempts restoration and its error takes precedence over
+        a restoration error. A failed initial switch writes nothing and
+        attempts no restoration. The batch adds no cell position to mode errors.
+
         Raises:
           TypeError: for a non-grid argument or an element :meth:`set_value`
             rejects by type.
@@ -2544,6 +2631,8 @@ class Sheet(_NoCopy):
           InvalidArgumentError: for rows of unequal length, a NaN or infinite
             number, or a grid reaching past the last row or column.
           FormulaSyntaxError: for a formula that does not parse.
+          FormulonError: for a calculation failure while restoring the mode,
+            or with ``StatusCode.GRAPH_RECALC_REENTRANT`` from a calculation callback.
 
         Example::
 
@@ -2569,18 +2658,39 @@ class Sheet(_NoCopy):
         width = width or 0
         if width == 0:
             return
+        row = _uint(row, "row", role="coordinate")
+        col = _uint(col, "col", role="coordinate")
         if row + len(grid) - 1 > _LAST_ROW or col + width - 1 > _LAST_COL:
             raise FormulonError(
                 StatusCode.INVALID_ARGUMENT,
                 _argument_message("values", f"{len(grid)}x{width} at ({row}, {col}) is outside the grid"),
                 "",
             )
-        for r, line in enumerate(grid):
-            for c, (setter, payload) in enumerate(line):
-                try:
-                    getattr(self, setter)(row + r, col + c, *payload)
-                except FormulonError as exc:
-                    raise _with_cell_context(exc, row + r, col + c) from None
+        self._require_worksheet()
+        workbook = self._workbook
+        mode = workbook.get_calc_mode()
+
+        def write() -> None:
+            for r, line in enumerate(grid):
+                for c, (setter, payload) in enumerate(line):
+                    try:
+                        getattr(self, setter)(row + r, col + c, *payload)
+                    except FormulonError as exc:
+                        raise _with_cell_context(exc, row + r, col + c) from None
+
+        if mode is CalcMode.MANUAL:
+            write()
+            return
+        workbook.set_calc_mode(CalcMode.MANUAL)
+        try:
+            write()
+        except BaseException:
+            try:
+                workbook.set_calc_mode(mode)
+            except Exception:  # noqa: BLE001 - preserve the failed write's error
+                pass
+            raise
+        workbook.set_calc_mode(mode)
 
     # -- Ad-hoc array evaluation ------------------------------------------
     @overload
@@ -2738,6 +2848,8 @@ class Sheet(_NoCopy):
         The anchor of an embedded OLE object or form control is not
         remapped; see the note above this method group.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           InvalidArgumentError: when ``first`` is past ``last`` or ``last`` is past the sheet bound.
           FormulonError: with ``StatusCode.PRECONDITION_FAILED`` when the edit cuts into
@@ -2746,6 +2858,8 @@ class Sheet(_NoCopy):
             past the sheet bound (a font or number format, hyperlink,
             validation, conditional format or row or column format pushed off
             is dropped); the workbook is unchanged.
+            Also raised if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` from a calculation callback.
         """
         first, last = self._span_args("insert_rows", args, kwargs, ("first", "last"))
         sheet = self._index()
@@ -2777,11 +2891,15 @@ class Sheet(_NoCopy):
         off and clears every column's totals settings (the next ``totals_row=True`` writes fresh defaults).
         A span covering the whole table removes it.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           InvalidArgumentError: when ``first`` is past ``last`` or ``last`` is past the sheet bound.
           FormulonError: with ``StatusCode.PRECONDITION_FAILED`` when the edit cuts into
             a data table, legacy array block or PivotTable, holds a table's header row without the whole
             table, or would push one of them or a table past the sheet bound; the workbook is unchanged.
+            Also raised if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` from a calculation callback.
         """
         first, last = self._span_args("delete_rows", args, kwargs, ("first", "last"))
         sheet = self._index()
@@ -2808,6 +2926,8 @@ class Sheet(_NoCopy):
         The anchor of an embedded OLE object or form control is not
         remapped; see the note above this method group.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           InvalidArgumentError: when ``first`` is past ``last`` or ``last`` is past the sheet bound.
           FormulonError: with ``StatusCode.PRECONDITION_FAILED`` when the edit cuts into
@@ -2816,6 +2936,8 @@ class Sheet(_NoCopy):
             past the sheet bound (a font or number format, hyperlink,
             validation, conditional format or row or column format pushed off
             is dropped); the workbook is unchanged.
+            Also raised if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` from a calculation callback.
         """
         first, last = self._span_args("insert_columns", args, kwargs, ("first", "last"))
         sheet = self._index()
@@ -2842,11 +2964,15 @@ class Sheet(_NoCopy):
         The anchor of an embedded OLE object or form control is not
         remapped; see the note above this method group.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           InvalidArgumentError: when ``first`` is past ``last`` or ``last`` is past the sheet bound.
           FormulonError: with ``StatusCode.PRECONDITION_FAILED`` when the edit cuts into
             a data table, legacy array block or PivotTable, or would push one
             of them or a table past the sheet bound; the workbook is unchanged.
+            Also raised if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` from a calculation callback.
         """
         first, last = self._span_args("delete_columns", args, kwargs, ("first", "last"))
         sheet = self._index()
@@ -2876,6 +3002,8 @@ class Sheet(_NoCopy):
         drawing anchors and the sheet view do not move. An inserted cell takes the format of the cell
         directly above (``DOWN``) or to its left (``RIGHT``), if that cell has one.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           InvalidArgumentError: for an inverted or off-grid ``range``, a ``shift`` of ``UP`` / ``LEFT``, or a
             ``shift`` along the full extent of the range (a whole-column range with ``DOWN``, a
@@ -2887,6 +3015,8 @@ class Sheet(_NoCopy):
             formula, note, fill, border or merge past the grid (a font or number format, hyperlink,
             validation or conditional format pushed off is dropped); or
             Excel would accept the edit without changing anything (an insert inside a PivotTable).
+            Also raised if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` from a calculation callback.
         """
         self._shift_cells(LIB.fm_sheet_insert_cells, range, shift)
 
@@ -2904,6 +3034,12 @@ class Sheet(_NoCopy):
         Raises as :meth:`insert_cells`, with the direction rule reversed (``DOWN`` and ``RIGHT`` are
         refused with ``InvalidArgumentError``) and no push-off refusal; a delete over part of a table or
         inside a PivotTable is refused with ``StatusCode.PRECONDITION_FAILED``.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         self._shift_cells(LIB.fm_sheet_delete_cells, range, shift)
 
@@ -2964,10 +3100,14 @@ class Sheet(_NoCopy):
         Covered cells keep their values and stay writable; clear them first to
         match Excel's Merge.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           AlreadyExistsError: when ``range`` intersects a merge already on the sheet.
           FormulonError: with ``StatusCode.PRECONDITION_FAILED`` when ``range`` intersects a table, a pivot table, an
             array formula or a data table.
+            Also raised if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` from a calculation callback.
         """
         merge = self._rect(range)
         sheet = self._index()
@@ -3082,6 +3222,9 @@ class Sheet(_NoCopy):
         and merged-away cells are formatted too, and a whole-column range
         formats the column.
 
+        In automatic calculation mode, this edit can calculate before returning.
+        After the edit, calculation runs only if the link writes a cell value.
+
         Raises:
           TypeError: when ``link`` is neither a :class:`HyperlinkInput` nor a :class:`Hyperlink`,
             its ``range`` is ``None``, or its ``target`` and ``location`` are both ``None``.
@@ -3089,6 +3232,8 @@ class Sheet(_NoCopy):
             or the text for the top-left cell exceeds 32,767 characters; nothing changes.
           SecurityError: when the range covers more than 134,217,728 cells and is not a whole column
             or row (the engine's own ceiling, not an Excel limit); nothing changes.
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         self._check_hyperlink(link)
         rect = self._rect(link.range, "link.range")
@@ -3198,10 +3343,14 @@ class Sheet(_NoCopy):
         format, including cells another remaining hyperlink still covers;
         values stay. Formatting added before or after the link is lost.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           SecurityError: when a link covers more than 134,217,728 cells and is not a whole column or
             row; nothing is removed. :meth:`remove_hyperlink_at` removes such a link without touching
             cell formats.
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         sheet = self._index()
         h = self._workbook._require()
@@ -4544,6 +4693,12 @@ class Sheet(_NoCopy):
         unqualified A1 range too; an :class:`AutoFilter` read back is accepted
         in place of an :class:`AutoFilterInput`. A color-filter or sort-condition ``dxf_index`` that does not name
         an existing differential format fails with ``StatusCode.INDEX_OUT_OF_RANGE``.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         sheet = self._index()
         if filter is not None:
@@ -4554,6 +4709,12 @@ class Sheet(_NoCopy):
         """Hide the body rows the sheet AutoFilter excludes and show the rest.
 
         Fails with NotFoundError when the sheet has no AutoFilter.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         sheet = self._index()
         h = self._workbook._require()
@@ -4566,6 +4727,12 @@ class Sheet(_NoCopy):
         a filter without criteria is left as it is.
 
         Fails with NotFoundError when the sheet has no AutoFilter.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         sheet = self._index()
         h = self._workbook._require()
@@ -5130,6 +5297,12 @@ class Sheet(_NoCopy):
         for a two-variable one. ``spec.range`` is a :class:`CellRect` or an unqualified A1 range; an input cell is a
         :class:`CellAddress`, a :class:`DataTableInputCell` or one A1 cell string. The result cells read 0 until the
         next recalc and refuse writes until the table is removed.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         if isinstance(spec, DataTable):
             spec = DataTableInput(range=spec.range, row_input=spec.row_input, column_input=spec.column_input)
@@ -5206,7 +5379,14 @@ class Sheet(_NoCopy):
     def remove_data_table(self, a1: str) -> None: ...
 
     def remove_data_table(self, *args: Any, **kwargs: Any) -> None:
-        """Remove the data table containing ``(row, col)`` and blank its result cells."""
+        """Remove the data table containing ``(row, col)`` and blank its result cells.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
+        """
         row, col = self._cell_args("remove_data_table", args, kwargs, ())
         sheet = self._index()
         h = self._workbook._require()
@@ -6021,8 +6201,12 @@ class Sheet(_NoCopy):
         or rows; one A1 range string is one rectangle. ``None`` or an empty
         list removes the name.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           SecurityError: when more than 16384 ranges are given.
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         items = [] if ranges is None else [ranges] if isinstance(ranges, str) else ranges
         rects = [self._rect(r, f"ranges[{i}]") for i, r in enumerate(items)]
@@ -6060,12 +6244,16 @@ class Sheet(_NoCopy):
         both axes ``None``, removes the name. A :class:`PrintTitles` read back is
         accepted in place of a :class:`PrintTitlesInput`.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           TypeError: when ``titles`` is not one of the two record types.
           FormulaSyntaxError: for a span string that does not parse, with the
             parser's status.
           InvalidArgumentError: for a span string that parses but is not a
             whole-row or whole-column span of its axis.
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         if titles is not None and not isinstance(titles, (PrintTitlesInput, PrintTitles)):
             raise TypeError(_argument_message("titles", "must be a PrintTitlesInput"))
@@ -6641,7 +6829,14 @@ class Sheet(_NoCopy):
     def set_column_collapsed(self, span: str, collapsed: bool) -> None: ...  # noqa: FBT001 -- a single-boolean setter takes its flag positionally
 
     def set_column_collapsed(self, *args: Any, **kwargs: Any) -> None:
-        """Set or clear the ``collapsed`` flag on the columns ``[first, last]``."""
+        """Set or clear the ``collapsed`` flag on the columns ``[first, last]``.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
+        """
         first, last, collapsed = self._span_args("set_column_collapsed", args, kwargs, ("first", "last", "collapsed"))
         sheet = self._index()
         h = self._workbook._require()
@@ -6727,7 +6922,14 @@ class Sheet(_NoCopy):
     def set_row_hidden(self, span: str, hidden: bool) -> None: ...  # noqa: FBT001 -- a single-boolean setter takes its flag positionally
 
     def set_row_hidden(self, *args: Any, **kwargs: Any) -> None:
-        """Set the row hidden flag on ``[first, last]``."""
+        """Set the row hidden flag on ``[first, last]``.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
+        """
         first, last, hidden = self._span_args("set_row_hidden", args, kwargs, ("first", "last", "hidden"))
         sheet = self._index()
         h = self._workbook._require()
@@ -6775,7 +6977,14 @@ class Sheet(_NoCopy):
     def set_row_collapsed(self, span: str, collapsed: bool) -> None: ...  # noqa: FBT001 -- a single-boolean setter takes its flag positionally
 
     def set_row_collapsed(self, *args: Any, **kwargs: Any) -> None:
-        """Set or clear the ``collapsed`` flag on ``[first, last]``."""
+        """Set or clear the ``collapsed`` flag on ``[first, last]``.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
+        """
         first, last, collapsed = self._span_args("set_row_collapsed", args, kwargs, ("first", "last", "collapsed"))
         sheet = self._index()
         h = self._workbook._require()
@@ -7757,6 +7966,12 @@ class Sheet(_NoCopy):
         ``qty3``, ``QTY4``, ``Qty2``. A renamed header cell is written with its
         final name.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
+
         Example::
 
             ws.set_values("A1", [["Item", "Qty"], ["Apple", 3]])
@@ -7769,6 +7984,12 @@ class Sheet(_NoCopy):
 
         Formulas that name the table keep their structured references and
         evaluate to ``#NAME?``. Fails as :meth:`table` does when there is no such table.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         table_index = _uint(self._table_index(table), "table_index", role="position")
         sheet = self._index()
@@ -7923,8 +8144,12 @@ class Sheet(_NoCopy):
         area, a data table, a PivotTable or (for more than one cell) a table.
         Writing to the top-left cell of a block replaces the whole block.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           SecurityError: when the rectangle holds more than 10,000,000 cells.
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         rect = self._rect(array_formula.range, "array_formula.range")
         sheet = self._index()
@@ -8029,6 +8254,12 @@ class SheetOoxml(_NoCopy):
         complete ``<autoFilter ...>`` fragment, so ``""`` is refused with ``InvalidArgumentError``
         (api-conventions §5 rule 30); the engine preserves filter
         extensions verbatim rather than validating them in detail.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         sheet = self._sheet._index()
         h = self._sheet._workbook._require()

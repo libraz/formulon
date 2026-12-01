@@ -43,6 +43,7 @@ from inspect import isgeneratorfunction
 from typing import (
     Any,
     BinaryIO,
+    Callable,
     Dict,
     Iterator,
     List,
@@ -52,6 +53,7 @@ from typing import (
     Sequence,
     Tuple,
     TypedDict,
+    TypeVar,
     Union,
     cast,
     overload,
@@ -654,6 +656,24 @@ def _check(status: int) -> None:
     """Raise :class:`FormulonError` (or its subclass for ``status``) if ``status`` is non-zero."""
     if status != 0:
         raise _relabel_engine_error(FormulonError._from_engine(status))
+
+
+_EditResult = TypeVar("_EditResult")
+
+
+def _edit_was_applied(error: FormulonError) -> bool:
+    return error.context == "edit=applied" or error.context.endswith(" edit=applied")
+
+
+def _track_counted_edit(status: int, track: Callable[[], _EditResult]) -> _EditResult:
+    """Track an applied edit before propagating a calculation failure."""
+    try:
+        _check(status)
+    except FormulonError as error:
+        if _edit_was_applied(error):
+            track()
+        raise
+    return track()
 
 
 def _require_workbook_handle(handle: int) -> int:
@@ -9588,6 +9608,12 @@ class Workbook(_NoCopy):
       other opens with its stored values, and :meth:`recalc_full` recomputes
       every formula.
 
+      Counted edits can calculate before returning in automatic mode when the
+      workbook has circular-reference state, including edits through sheet,
+      table and pivot handles. ``StatusCode.GRAPH_RECALC_REENTRANT`` means the
+      edit did not take effect. If calculation fails after the edit takes
+      effect, the error's context includes ``edit=applied``.
+
     Lifetime:
       Always release via :meth:`close`, ideally through ``with`` syntax::
 
@@ -9606,7 +9632,8 @@ class Workbook(_NoCopy):
       Each ``Workbook`` instance is single-threaded. Every engine call is
       serialised process-wide by an internal lock, so cross-thread misuse
       cannot corrupt engine state -- it just blocks. The wheel recalculates
-      serially; it has no parallel-recalc entry point. There is no
+      serially; it has no parallel-recalc entry point. A counted edit can
+      invoke a host function on the calling thread while it calculates. There is no
       iterative-progress callback; cap the work with
       ``update_iterative(max_iterations=...)``.
     """
@@ -10071,6 +10098,8 @@ class Workbook(_NoCopy):
         The sheet goes before ``insert_before`` (a sheet, a name or a position); omitted, ``None`` or the sheet
         count appends it.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           AlreadyExistsError: when the name collides with an existing sheet under
             the wide fold of the identity fold (case, width and kana type).
@@ -10078,6 +10107,8 @@ class Workbook(_NoCopy):
             empty, longer than 31 UTF-16 units, contains one of ``:``,
             backslash, ``/``, ``?``, ``*``, ``[`` or ``]``, begins or ends
             with an apostrophe, or is ``History`` in any case.
+            Also raised if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` from a calculation callback.
           SecurityError: at the maximum sheet count.
         """
         h = self._require()
@@ -10086,9 +10117,8 @@ class Workbook(_NoCopy):
         with _ArgScope() as scope:
             name_ptr = 0 if name is None else scope.cstr(name)
             out = scope.out_ptr()
-            _check(LIB.fm_workbook_add_sheet(h, name_ptr, _uint(before, "insert_before", role="sheet"), out))
-            index = LIB.read_u32(out)
-        return self._insert_sheet_handle(handles, index)
+            status = LIB.fm_workbook_add_sheet(h, name_ptr, _uint(before, "insert_before", role="sheet"), out)
+            return _track_counted_edit(status, lambda: self._insert_sheet_handle(handles, LIB.read_u32(out)))
 
     def _evaluate_typed_formula(self, sheet: int, row: int, col: int, formula: str) -> Value:
         """Evaluate as :meth:`Sheet.evaluate_typed_formula`: a 1x1 result is its cell, any other an ``ARRAY``."""
@@ -10139,9 +10169,9 @@ class Workbook(_NoCopy):
     def recalc(self) -> None:
         """Calculate dirty cells and advance every iterative cycle.
 
-        Each cycle gets one solve with the configured iteration limit and
-        tolerance, even with no pending edits. A pivot refresh pending at
-        open can calculate dirty cycles before the explicit pass. Under
+        In an automatic mode, pending work in a workbook with circular-reference
+        state is calculated first. The explicit calculation uses the iteration
+        limit and tolerance even with no pending edits. Under
         ``CalcMode.AUTO`` a read calculates dirty cells without scheduling a
         pass for clean cycles. See :meth:`recalc_full` to recompute every
         formula. The wheel always recalculates serially.
@@ -10165,8 +10195,9 @@ class Workbook(_NoCopy):
         compute all of them afresh. Works
         under every calculation mode, including ``CalcMode.MANUAL``. Data tables
         follow the calc mode as in :meth:`recalc`: under
-        ``CalcMode.AUTO_NO_TABLE`` call :meth:`recalc_data_tables` for them. A
-        failed call leaves every formula dirty.
+        ``CalcMode.AUTO_NO_TABLE`` call :meth:`recalc_data_tables` for them.
+        If settling pending work fails, the call stops before marking every
+        formula dirty for the full calculation.
 
         Example::
 
@@ -10220,11 +10251,16 @@ class Workbook(_NoCopy):
     ) -> None:
         """Update the iterative-calculation settings; an omitted argument keeps its setting.
 
+        In automatic calculation mode, this edit can calculate before returning.
+        An empty update performs no calculation.
+
         Raises:
           TypeError: when ``enabled`` is not a ``bool`` or ``max_iterations``
             is not an integer.
           InvalidArgumentError: when ``max_iterations`` is negative, 0 or above
             32767 (Excel's limit), or ``max_change`` is negative, NaN or infinite.
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         fields: Dict[str, object] = {}
         if enabled is not UNCHANGED:
@@ -10410,7 +10446,7 @@ class Workbook(_NoCopy):
             raise TypeError(f"table name must be a str, got {type(name).__name__}")
         found = self._find_table(name)
         if found is None:
-            raise FormulonError(StatusCode.NOT_FOUND, f'no table is named "{name}"', f"name={name}")
+            raise FormulonError(StatusCode.NOT_FOUND, f'no table is named "{name}"', f'name="{name}"')
         return self._table_handle(*found)
 
     def _find_table(self, name: str) -> Optional[Tuple[int, int]]:
@@ -10460,7 +10496,7 @@ class Workbook(_NoCopy):
             raise FormulonError(
                 StatusCode.INVALID_ARGUMENT,
                 f'invalid table name: "{table.name}" is a cell address',
-                f"name={table.name}",
+                f'name="{table.name}"',
             )
         h = self._require()
         sheet = _uint(sheet_index, "sheet_index", role="sheet")
@@ -10490,9 +10526,8 @@ class Workbook(_NoCopy):
                 },
             )
             out = scope.out_ptr()
-            _check(LIB.fm_sheet_add_table(h, sheet, spec, out))
-            index = LIB.read_u32(out)
-        return self._table_handle(sheet_index, index)
+            status = LIB.fm_sheet_add_table(h, sheet, spec, out)
+            return _track_counted_edit(status, lambda: self._table_handle(sheet_index, LIB.read_u32(out)))
 
     def _names_a_cell(self, text: str) -> bool:
         """Whether ``text`` reads as one A1 cell (``"T2"``), which a table name may not be."""
@@ -10514,12 +10549,16 @@ class Workbook(_NoCopy):
         (``Src (2)``); an explicit name follows the :meth:`add_sheet` rules.
         The active sheet does not change.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           AlreadyExistsError: when ``new_name`` collides with an existing sheet.
           SecurityError: when the workbook is already at the maximum sheet count.
           FormulonError: ``StatusCode.SHEET_INDEX_OUT_OF_RANGE``, ``StatusCode.INVALID_SHEET_NAME``,
             ``StatusCode.PRECONDITION_FAILED`` (very hidden source) or
             ``StatusCode.NOT_IMPLEMENTED`` (content the copy cannot model).
+            Also raised if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` from a calculation callback.
         """
         source_index = self.sheet(source).index
         h = self._require()
@@ -10527,31 +10566,39 @@ class Workbook(_NoCopy):
         before = self._insert_before_position(insert_before, len(handles))
         with _ArgScope() as scope:
             name_ptr = 0 if new_name is None else scope.cstr(new_name)
-            index = _read_count(
-                LIB.fm_workbook_copy_sheet,
+            out = scope.out_ptr()
+            status = LIB.fm_workbook_copy_sheet(
                 h,
                 _uint(source_index, "source", role="sheet"),
                 _uint(before, "insert_before", role="sheet"),
                 name_ptr,
+                out,
             )
-        return self._insert_sheet_handle(handles, index)
+            return _track_counted_edit(status, lambda: self._insert_sheet_handle(handles, LIB.read_u32(out)))
 
     def remove_sheet(self, sheet: SheetRef) -> None:
         """Remove ``sheet``; its handle raises :class:`NotFoundError` from then on.
+
+        In automatic calculation mode, this edit can calculate before returning.
 
         Raises:
           FormulonError: with ``StatusCode.PRECONDITION_FAILED`` when it is the
             workbook's only sheet or its only visible one; a workbook keeps at
             least one visible sheet.
+            Also raised if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` from a calculation callback.
         """
         removed = self.sheet(sheet)
         index = removed.index
         h = self._require()
         handles = self._sheet_handles()
-        _check(LIB.fm_workbook_remove_sheet(h, _uint(index, "sheet_index", role="sheet")))
-        handles.pop(index)
-        removed._position = None
-        self._renumber_sheets(handles)
+
+        def track() -> None:
+            handles.pop(index)
+            removed._position = None
+            self._renumber_sheets(handles)
+
+        _track_counted_edit(LIB.fm_workbook_remove_sheet(h, _uint(index, "sheet_index", role="sheet")), track)
 
     # -- Defined names -----------------------------------------------------
     def set_defined_name(self, defined_name: Union[DefinedNameInput, DefinedName]) -> None:
@@ -10583,6 +10630,8 @@ class Workbook(_NoCopy):
         one. One asked for in a sheet's scope stays there, and an existing
         entry is updated where it is.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           InvalidArgumentError: when ``formula`` is empty (remove a name with
             :meth:`remove_defined_name`), or the name is malformed. A new name that is,
@@ -10594,6 +10643,8 @@ class Workbook(_NoCopy):
             sheet is neither a worksheet nor a chartsheet (a dialog sheet, a macro sheet).
           AlreadyExistsError: when the name equals a table's name.
           IndexOutOfRangeError: when ``scope`` is a sheet index past the sheet count.
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         h = self._require()
         with _ArgScope() as scope:
@@ -10699,9 +10750,13 @@ class Workbook(_NoCopy):
 
         ``name`` resolves as in :meth:`get_defined_name`; the scope is part of the key.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           NotFoundError: when the scope has no such name.
           IndexOutOfRangeError: when ``scope`` is a sheet index past the sheet count.
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         sheet = None if scope is None else self.sheet(scope).index
         h = self._require()
@@ -10725,6 +10780,16 @@ class Workbook(_NoCopy):
         dirty (see :meth:`load`), set ``CalcMode.MANUAL`` right after
         :meth:`load`; to keep them through a save as well, also
         :meth:`set_calc_on_save` ``False``.
+
+        In automatic calculation mode, this edit can calculate before returning.
+        Switching to manual mode performs no calculation. Selecting an
+        automatic mode can calculate even when that mode was already set.
+        If calculation fails, the selected mode remains in effect and the
+        error context includes ``edit=applied``.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         h = self._require()
         _check(LIB.fm_workbook_set_calc_mode(h, _sint(mode, "mode")))
@@ -10771,7 +10836,14 @@ class Workbook(_NoCopy):
         return self._read_flag(LIB.fm_workbook_get_full_precision)
 
     def set_full_precision(self, full_precision: bool) -> None:  # noqa: FBT001 -- a single-boolean setter takes its flag positionally
-        """Set ``<calcPr fullPrecision>``."""
+        """Set ``<calcPr fullPrecision>``.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
+        """
         h = self._require()
         _check(LIB.fm_workbook_set_full_precision(h, int(_require_bool(full_precision, "full_precision"))))
 
@@ -10802,11 +10874,21 @@ class Workbook(_NoCopy):
         return self._read_flag(LIB.fm_workbook_get_date1904)
 
     def set_date1904(self, date1904: bool) -> None:  # noqa: FBT001 -- a single-boolean setter takes its flag positionally
-        """Switch the date system. Stored serials keep their numbers, so every date shifts by 1462 days."""
+        """Switch the date system. Stored serials keep their numbers, so every date shifts by 1462 days.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
+        """
         h = self._require()
-        _check(LIB.fm_workbook_set_date1904(h, int(_require_bool(date1904, "date1904"))))
-        if self._host_registry is not None:
-            self._host_registry.date1904 = date1904
+
+        def track() -> None:
+            if self._host_registry is not None:
+                self._host_registry.date1904 = date1904
+
+        _track_counted_edit(LIB.fm_workbook_set_date1904(h, int(_require_bool(date1904, "date1904"))), track)
 
     def get_cell_picture(self, picture_id: int) -> Optional[CellPicture]:
         """Return the picture ``picture_id`` names, or ``None`` when the workbook has none by that id.
