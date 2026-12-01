@@ -27,6 +27,9 @@ enum class CalcMode : std::uint8_t {
   kAutoNoTable = 2,
 };
 
+/// Whether to schedule iterative cycles even when their cells are clean.
+enum class CyclePass : std::uint8_t { kRun, kSkip };
+
 /// Excel's default iteration cap when iterative calc is enabled.
 constexpr std::uint32_t kDefaultMaxIterations = 100U;
 /// Excel's own upper bound on the iteration count, as enforced by its

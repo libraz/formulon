@@ -5,6 +5,7 @@
 // `<calcPr calcMode>`.
 
 #include <cstdint>
+#include <cstdio>
 #include <limits>
 #include <string>
 #include <vector>
@@ -14,6 +15,10 @@
 #include "gtest/gtest.h"
 #include "support/ooxml_package_fixture.h"
 #include "utils/error.h"
+
+#ifndef FORMULON_FIXTURES_DIR
+#error "FORMULON_FIXTURES_DIR must be defined by the build"
+#endif
 
 namespace {
 
@@ -33,6 +38,28 @@ struct BufferGuard {
   BufferGuard(const BufferGuard&) = delete;
   BufferGuard& operator=(const BufferGuard&) = delete;
 };
+
+std::vector<std::uint8_t> ReadCycleFixture(const std::string& name) {
+  std::vector<std::uint8_t> out;
+  const std::string path = std::string(FORMULON_FIXTURES_DIR) + "/excel/cycle_load/" + name;
+  FILE* file = std::fopen(path.c_str(), "rb");
+  if (file == nullptr) {
+    ADD_FAILURE() << "could not open fixture: " << path;
+    return out;
+  }
+  std::fseek(file, 0, SEEK_END);
+  const long size = std::ftell(file);
+  std::fseek(file, 0, SEEK_SET);
+  if (size > 0) {
+    out.resize(static_cast<std::size_t>(size));
+    if (std::fread(out.data(), 1, out.size(), file) != out.size()) {
+      ADD_FAILURE() << "short read on fixture: " << path;
+      out.clear();
+    }
+  }
+  std::fclose(file);
+  return out;
+}
 
 fm_iterative_settings_info_t ReadIterative(const fm_workbook_t* wb) {
   fm_iterative_settings_info_t info = FM_STRUCT_INIT(fm_iterative_settings_info_t);
@@ -341,6 +368,27 @@ std::string TextAt(const fm_workbook_t* wb, uint32_t col) {
 }
 
 }  // namespace
+
+TEST(CycleRecalcPass, SaveDoesNotAdvance) {
+  for (const int32_t mode : {FM_CALC_MODE_AUTO, FM_CALC_MODE_MANUAL}) {
+    SCOPED_TRACE(mode);
+    const std::vector<std::uint8_t> bytes = ReadCycleFixture("on_noca_c191029.xlsx");
+    ASSERT_FALSE(bytes.empty());
+    WorkbookGuard wb;
+    ASSERT_EQ(fm_workbook_load(bytes.data(), bytes.size(), nullptr, &wb.handle), 0) << fm_get_last_error_message();
+    ASSERT_EQ(fm_workbook_set_calc_mode(wb.handle, mode), 0);
+    ASSERT_EQ(fm_workbook_set_calc_on_save(wb.handle, 1), 0);
+    ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 12, "=40+2"), 0);
+    EXPECT_EQ(HasDirty(wb.handle), 1);
+
+    BufferGuard saved;
+    ASSERT_EQ(fm_workbook_save(wb.handle, FM_WORKBOOK_FORMAT_XLSX, &saved.data, &saved.len), 0)
+        << fm_get_last_error_message();
+    EXPECT_EQ(HasDirty(wb.handle), 0);
+    EXPECT_EQ(NumberAt(wb.handle, 0), 19.0);
+    EXPECT_EQ(NumberAt(wb.handle, 12), 42.0);
+  }
+}
 
 TEST(FormulonCApiCalcMode, FullRecalcRecomputesTheValuesABookOpensWith) {
   for (const int32_t mode : {FM_CALC_MODE_AUTO, FM_CALC_MODE_MANUAL}) {

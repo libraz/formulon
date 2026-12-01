@@ -501,6 +501,21 @@ void RecalcEngine::note_component_cycle_state_locked(const std::vector<CellNodeI
   }
 }
 
+void RecalcEngine::begin_explicit_cycle_pass_locked() {
+  if (!iterative_.enabled) {
+    return;
+  }
+  std::unordered_set<CellNodeId, CellNodeIdHash> nodes;
+  graph_.collect_nodes(&nodes);
+  for (const auto& component : graph_.tarjan_scc_subset(nodes)) {
+    if (is_cyclic_component(component, graph_)) {
+      for (const CellNodeId cell : cells_of_component(component)) {
+        dirty_.mark(cell);
+      }
+    }
+  }
+}
+
 bool RecalcEngine::is_stale_seed_locked(CellNodeId cell) const {
   return dirty_.contains(cell) || (!dirty_.empty() && volatiles_.contains(cell));
 }
@@ -646,7 +661,8 @@ void RecalcEngine::reset_graph_locked() {
   unresolved_cycle_cells_.clear();
 }
 
-Expected<RecalcStats, Error> RecalcEngine::recalc(Workbook& workbook, const FunctionRegistry& registry) {
+Expected<RecalcStats, Error> RecalcEngine::recalc(Workbook& workbook, const FunctionRegistry& registry,
+                                                  CyclePass pass) {
   if (std::optional<Error> reentry = reentry_error("recalc")) {
     return *reentry;
   }
@@ -654,7 +670,7 @@ Expected<RecalcStats, Error> RecalcEngine::recalc(Workbook& workbook, const Func
   assert(!detail::g_in_host_callback);
   std::lock_guard<std::mutex> guard(mutex_);
   const HostFailureLog::Scope host_failures(host_failures_);
-  return recalc_locked(workbook, registry);
+  return recalc_locked(workbook, registry, pass);
 }
 
 Expected<bool, Error> RecalcEngine::finish_wave_locked(Workbook& workbook, DynamicReadPass& dynamic,
@@ -698,14 +714,19 @@ Expected<bool, Error> RecalcEngine::finish_wave_locked(Workbook& workbook, Dynam
   return false;
 }
 
-Expected<RecalcStats, Error> RecalcEngine::recalc_locked(Workbook& workbook, const FunctionRegistry& registry) {
+Expected<RecalcStats, Error> RecalcEngine::recalc_locked(Workbook& workbook, const FunctionRegistry& registry,
+                                                         CyclePass pass) {
   RecalcStats stats;
   SpillReleaseQueue release_queue{&workbook};
   const SpillReleaseCallback release_callback = &queue_spill_release;
   SpillWaveBudget wave_budget;
   DynamicReadPass dynamic(*this, workbook);
-  const SerialEvalPass pass{
+  const SerialEvalPass eval_pass{
       workbook, registry, dynamic, release_callback, &release_queue, stats, kArenaExhaustedRecalc};
+
+  if (pass == CyclePass::kRun) {
+    begin_explicit_cycle_pass_locked();
+  }
 
   // Per-wave locals begin after this label and are destroyed on the backward
   // jump, while the counters, queue, and accumulated stats above persist.
@@ -740,7 +761,7 @@ recalc_next_wave:
   // standalone `=NOW()` that reads nothing). Tarjan only emits nodes that
   // appear in the forward / reverse adjacency maps; isolated formula
   // cells are absent from both.
-  RETURN_IF_ERROR(evaluate_dirty_components_locked(pass, sccs, nullptr, kArenaExhaustedIterative));
+  RETURN_IF_ERROR(evaluate_dirty_components_locked(eval_pass, sccs, nullptr, kArenaExhaustedIterative));
 
   ASSIGN_OR_RETURN(const bool another_wave,
                    finish_wave_locked(workbook, dynamic, wave_budget, release_queue,

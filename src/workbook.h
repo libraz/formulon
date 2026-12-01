@@ -751,9 +751,10 @@ class Workbook {
   /// volatile formula, except under `kAutoNoTable`. Each result cell is found by
   /// substituting into the input cell(s), recalculating the cells that read
   /// them, and restoring the inputs; `partial_recalc` leaves tables alone.
+  /// These calculations advance an iterative cycle only if one of its cells is dirty.
   Expected<void, Error> recalc_data_tables(const eval::FunctionRegistry& registry);
 
-  /// Recalculates the dirty cells using the embedded recalc engine.
+  /// Recalculates dirty cells and, by default, advances every iterative cycle.
   ///
   /// `registry` supplies the function dispatch table — typically
   /// `eval::default_registry()`. Returns the engine's `RecalcStats` on
@@ -762,7 +763,7 @@ class Workbook {
   /// dependents recalculated in further passes, at most one more than the
   /// blocked reports at the start. Called from inside a recalc or a host
   /// function callback on this thread it fails with `kGraphRecalcReentrant`.
-  Expected<eval::RecalcStats, Error> recalc(const eval::FunctionRegistry& registry);
+  Expected<eval::RecalcStats, Error> recalc(const eval::FunctionRegistry& registry, CyclePass pass = CyclePass::kRun);
 
   /// Excel's "calculate full": every formula in every sheet recomputes whether
   /// or not it is dirty, under any calc mode. Marks every formula dirty, then
@@ -774,10 +775,10 @@ class Workbook {
   Expected<eval::RecalcStats, Error> recalc_full(const eval::FunctionRegistry& registry);
 
   /// Brings cached values up to date before a value read or a save: unless
-  /// the calc mode is `kManual`, runs `recalc(registry)` when the dirty set
-  /// is non-empty and discards its stats. A clean workbook is left alone, so
-  /// volatile formulas are not recomputed per read. Called from inside a
-  /// recalc or a host function callback on this thread it fails with
+  /// the calc mode is `kManual`, recalculates when the dirty set is non-empty
+  /// and discards the stats. It does not schedule a pass for clean iterative
+  /// cycles. A clean workbook is left alone, including its volatile formulas.
+  /// Called from inside a recalc or a host function callback on this thread it fails with
   /// `kGraphRecalcReentrant` (a `kManual` workbook succeeds without touching
   /// the engine); any recalc error is returned as is, with the dirty set as
   /// `recalc()` left it.
@@ -865,9 +866,10 @@ class Workbook {
 
   /// Drives a parallel incremental recalc using the embedded engine.
   ///
-  /// Wrapper around `eval::recalc_parallel(*this, registry, cfg, stats)`,
-  /// settling blocked PivotTable reports after it as `recalc` does; `stats`
-  /// describes the first pass.
+  /// Advances every iterative cycle one pass, then runs
+  /// `eval::recalc_parallel(*this, registry, cfg, stats)`, settling blocked
+  /// PivotTable reports after it as `recalc` does; `stats` describes the
+  /// first pass.
   /// Callers MUST NOT race two `recalc_parallel` invocations on the same
   /// workbook — the scheduler does not own a workbook-level lock.
   ///
@@ -908,13 +910,11 @@ class Workbook {
   const IterativeOptions& iterative_options() const noexcept;
 
   // --- Recalc ---
-  // Pass-through wrappers that surface a few `RecalcEngine` knobs from
-  // the workbook handle. Kept intentionally trivial so the workbook
-  // header does not depend on `eval/recalc_engine.h` for the type body.
+  // Pass-through wrappers for the embedded recalc engine.
 
   /// Drives an incremental recalc bounded by `viewport`. Forwards to
   /// `RecalcEngine::partial_recalc`; see that method for the closure
-  /// semantics.
+  /// semantics. Does not schedule a pass for clean iterative cycles.
   Expected<eval::RecalcStats, Error> partial_recalc(const eval::FunctionRegistry& registry,
                                                     const eval::SheetCellRange& viewport);
 
@@ -2490,9 +2490,9 @@ class Workbook {
     ~HostRecalcExit() { workbook.finish_host_recalc(); }
   };
 
-  Expected<eval::RecalcStats, Error> recalc_impl(const eval::FunctionRegistry& registry);
+  Expected<eval::RecalcStats, Error> recalc_impl(const eval::FunctionRegistry& registry, CyclePass pass);
   Expected<void, Error> recalc_parallel_impl(const eval::FunctionRegistry& registry, const eval::SchedulerConfig& cfg,
-                                             eval::SchedulerStats* stats);
+                                             eval::SchedulerStats* stats, CyclePass pass);
   // Whether any sheet holds a data table, read under the engine mutex.
   bool has_data_tables() const;
   // The data-table step of `recalc()` / `recalc_parallel()`.

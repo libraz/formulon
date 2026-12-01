@@ -138,7 +138,7 @@ struct SchedulerStats {
 ///
 /// The function reads `wb`'s embedded `RecalcEngine` to obtain the dep
 /// graph + dirty / volatile state, performs the same end-to-end pass as
-/// `RecalcEngine::recalc`, and clears the dirty set on completion.
+/// `RecalcEngine::recalc` with `CyclePass::kSkip`, and clears the dirty set on completion.
 ///
 /// `cfg` selects the worker count (see `SchedulerConfig::num_threads`).
 /// `stats` (when non-null) receives the per-pass counters.

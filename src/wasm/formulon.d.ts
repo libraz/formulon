@@ -7429,8 +7429,9 @@ export interface Workbook {
 
   /** Serialises the workbook to an in-memory byte stream in `format` (default `WorkbookFormat.Xlsx`). Dirty
    *  cells are computed first unless the mode is `CalcMode.Manual` with `calcOnSave` off, which writes the
-   *  cached values. An archive or writer failure throws with one of the `StatusCode.Io*` codes; an unknown `format`
-   *  value with `StatusCode.InvalidArgument`. Saving fails with `StatusCode.IoWriteFailed` while a pivot uses a
+   *  cached values. Saving does not schedule a pass for clean iterative cycles. An archive or writer failure
+   *  throws with one of the `StatusCode.Io*` codes; an unknown `format` value with `StatusCode.InvalidArgument`.
+   *  Saving fails with `StatusCode.IoWriteFailed` while a pivot uses a
    *  cache without a worksheet source (see `addPivotCache`); a cache no pivot or slicer uses is not written. An
    *  `.xlsb` save of a workbook holding a feature this writer cannot write to xlsb, or a save to the other format of
    *  rich-value metadata kept as stored that does not convert while a cell names it, fails with
@@ -7505,9 +7506,11 @@ export interface Workbook {
    *  ({@link ExcelPicture} or `ValueKind.Picture`) fails with `StatusCode.InvalidArgument`. */
   formatValue(value: CellValueInput, numberFormat: string): DisplayText;
 
-  /** Computes every dirty cell now, serially on the caller thread, whatever the calc mode. Under
-   *  `CalcMode.Auto` a read does this on its own; call it to choose when the work happens, or under
-   *  `CalcMode.Manual`. See `recalcFull()` to recompute every formula.
+  /** Computes dirty cells and advances every iterative cycle, serially on the caller thread, whatever the
+   *  calc mode. Each cycle gets one solve with the configured iteration limit and tolerance, even with no
+   *  pending edits. A pivot refresh pending at open can calculate dirty cycles before the explicit pass.
+   *  Under `CalcMode.Auto` a read computes dirty cells without scheduling a pass for clean cycles.
+   *  See `recalcFull()` to recompute every formula.
    *
    *  When an installed `IterativeProgressCallback` throws, the pass stops and this call rethrows
    *  that same exception.
@@ -7521,16 +7524,16 @@ export interface Workbook {
    *  ``` */
   recalc(): void;
   /** Computes every formula in every sheet now, serially on the caller thread, whether or not it is dirty
-   *  (Excel's "calculate full"), under any calc mode. `recalc()` computes only the dirty cells, and a workbook
-   *  saved under the current Excel calculation engine opens with its stored values; call this to compute
-   *  all of them afresh. Data tables follow the calc mode as in `recalc()`: under `CalcMode.AutoNoTable` call
+   *  (Excel's "calculate full"), under any calc mode. `recalc()` advances iterative cycles and updates dirty
+   *  cells. A workbook saved under the current Excel calculation engine opens with its stored values. Use
+   *  this to compute all of them afresh. Data tables follow the calc mode as in `recalc()`: under `CalcMode.AutoNoTable` call
    *  `recalcDataTables()` for them. A call that throws leaves every formula dirty. When an installed
    *  `IterativeProgressCallback` throws, the pass stops and this call rethrows that same exception. */
   recalcFull(): void;
   /**
-   * Recalculates all dirty cells using the parallel SCC scheduler and returns
-   * per-call telemetry. This call is synchronous: it returns after all
-   * workers have joined. `threadCount` is an integer: 0 (the default) selects
+   * Recalculates dirty cells and advances every iterative cycle using the parallel SCC scheduler, even with no
+   * pending edits. Returns per-call telemetry after all workers have joined.
+   * `threadCount` is an integer: 0 (the default) selects
    * automatic detection (capped at 8), 1 keeps evaluation on the caller and
    * starts no workers, and 2..8 set the worker upper bound. `threadCount` is optional (0 = automatic, capped
    * at 8); a non-number is `TypeError`, a fractional or non-finite number `RangeError`, a negative number
@@ -7835,7 +7838,7 @@ export interface Workbook {
 
   /** Recomputes every data table now, whatever the calc mode. `recalc()` does the same after a pass that had a dirty
    *  cell or a volatile formula, except under `CalcMode.AutoNoTable`, which leaves it to this call; `recalcViewport()`
-   *  never computes tables. */
+   *  never computes tables. Data-table calculations do not schedule a pass for clean iterative cycles. */
   recalcDataTables(): void;
 
   /** Estimated heap bytes the workbook occupies: the cell store, shared strings, passthrough parts and workbook
@@ -8319,6 +8322,7 @@ export interface Sheet {
   /** `setCellShowPhonetic` at the A1 address `a1`. */
   setCellShowPhonetic(a1: string, show: boolean): void;
   /** Recalculates only cells touched by the supplied viewport and returns the number of cells evaluated.
+   *  This does not schedule a pass for clean iterative cycles.
    *  An exception thrown by an `IterativeProgressCallback` is rethrown from this call. */
   recalcViewport(viewport: CellRect | string): number;
 

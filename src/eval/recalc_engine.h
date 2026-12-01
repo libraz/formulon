@@ -22,7 +22,7 @@
 //   * `mark_dirty(cell)` adds the cell to the `DirtySet`. Callers (the
 //     `Workbook` mutation API) invoke it whenever a cell's value or
 //     formula text changes.
-//   * `recalc(workbook, registry)` performs an end-to-end incremental
+//   * `recalc(workbook, registry, pass)` performs an end-to-end incremental
 //     recalc: it seeds the dirty set with volatile cells, BFS-propagates
 //     dirtiness through reverse edges, runs Tarjan SCC over the dirty
 //     induced subgraph (`tarjan_scc_subset`), and evaluates every dirty SCC
@@ -47,6 +47,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "calc_settings.h"
 #include "eval/dep_extractor.h"
 #include "eval/dep_graph.h"
 #include "eval/dirty_set.h"
@@ -85,7 +86,7 @@ struct SchedulerStats;
 // `RecalcEngine` and reach its private graph / dirty / volatile state
 // without further widening the engine's public surface.
 Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry& registry, const SchedulerConfig& cfg,
-                                           SchedulerStats* stats, RecalcEngine& engine);
+                                           SchedulerStats* stats, RecalcEngine& engine, CyclePass pass);
 
 /// Workbook-relative half-open viewport rectangle, expressed in 0-based
 /// inclusive coordinates. Used by `RecalcEngine::partial_recalc` to bound
@@ -263,6 +264,7 @@ class RecalcEngine {
 
   /// Recalculates the dirty cells of `workbook`.
   ///
+  /// With `CyclePass::kRun` and iteration enabled, iterative cycles are marked dirty before the pass.
   /// The pass proceeds in five phases:
   ///   1. Seed the dirty set with every volatile cell so they re-execute
   ///      regardless of upstream changes.
@@ -282,7 +284,7 @@ class RecalcEngine {
   /// errors out of `recalc()`; bad formulas surface as Excel error sentinels
   /// in the cell store. The `Expected` return slot is reserved for future
   /// cancellation / resource-limit failures.
-  Expected<RecalcStats, Error> recalc(Workbook& workbook, const FunctionRegistry& registry);
+  Expected<RecalcStats, Error> recalc(Workbook& workbook, const FunctionRegistry& registry, CyclePass pass);
 
   /// Recalculates only those dirty cells whose final result is required to
   /// produce correct values within the supplied viewport rectangle.
@@ -484,7 +486,7 @@ class RecalcEngine {
   // friendship rather than widening the public surface keeps the
   // single-threaded contract intact for every other caller.
   friend Expected<void, Error> recalc_parallel_impl(Workbook&, const FunctionRegistry&, const SchedulerConfig&,
-                                                    SchedulerStats*, RecalcEngine&);
+                                                    SchedulerStats*, RecalcEngine&, CyclePass);
 
   // `Workbook` mutators (`set_cell_value`, `set_cell_formula`, the
   // row/col edit helpers, `remove_sheet`) issue several engine operations
@@ -520,7 +522,7 @@ class RecalcEngine {
   void mark_range_dependents_dirty_locked(CellNodeId cell);
   void mark_range_dependents_dirty_locked(const CellRangeDependency& range);
   void reset_graph_locked();
-  Expected<RecalcStats, Error> recalc_locked(Workbook& workbook, const FunctionRegistry& registry);
+  Expected<RecalcStats, Error> recalc_locked(Workbook& workbook, const FunctionRegistry& registry, CyclePass pass);
   Expected<RecalcStats, Error> partial_recalc_locked(Workbook& workbook, const FunctionRegistry& registry,
                                                      const SheetCellRange& viewport);
 
@@ -532,6 +534,9 @@ class RecalcEngine {
 
   /// Marks the dependent end of each edge dirty. The caller holds `mutex_`.
   void mark_edges_dirty_locked(const std::vector<DepGraph::Edge>& edges);
+
+  /// Marks the members of every iterative cycle dirty. The caller holds `mutex_`.
+  void begin_explicit_cycle_pass_locked();
 
   /// Marks every volatile cell dirty (counting them into `*volatile_cells`
   /// when non-null), then propagates dirtiness through reverse edges. The

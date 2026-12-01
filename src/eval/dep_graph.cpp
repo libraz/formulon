@@ -414,6 +414,15 @@ bool DepGraph::rect_cell_depends_on(CellNodeId node, std::uint32_t row_first, st
   return false;
 }
 
+void DepGraph::collect_nodes(std::unordered_set<CellNodeId, CellNodeIdHash>* out) const {
+  for (const auto& edge : forward_) {
+    out->insert(edge.first);
+  }
+  for (const auto& edge : reverse_) {
+    out->insert(edge.first);
+  }
+}
+
 std::vector<std::vector<CellNodeId>> DepGraph::tarjan_scc_subset(
     const std::unordered_set<CellNodeId, CellNodeIdHash>& nodes) const {
   // Iterative Tarjan to avoid blowing the WASM stack on deep dependency

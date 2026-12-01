@@ -458,9 +458,8 @@ int run_dump(const ArgList& args, std::ostream& out, std::ostream& err) {
     scope.range = ref.rect;
   }
 
-  // The values view shows what the file stores plus whatever the load left
-  // dirty, as Excel shows on open. The formulas and metadata views skip the
-  // recalc to keep the dump cheap and side-effect-free.
+  // The values view recalculates dirty cells and advances iterative cycles.
+  // The formulas and metadata views skip recalculation.
   if (mode == DumpMode::kValues) {
     if (auto rc = fm_workbook_recalc(wb.handle); rc != 0) {
       return fail_with_last_error(err, "dump", rc);

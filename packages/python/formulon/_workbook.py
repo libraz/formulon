@@ -10136,12 +10136,14 @@ class Workbook(_NoCopy):
 
     # -- Recalc ------------------------------------------------------------
     def recalc(self) -> None:
-        """Calculate every dirty cell now.
+        """Calculate dirty cells and advance every iterative cycle.
 
-        Under ``CalcMode.AUTO`` reads already do this; call it under
-        ``CalcMode.MANUAL``, or to re-evaluate volatile functions. The wheel
-        always recalculates serially. See :meth:`recalc_full` to recompute
-        every formula.
+        Each cycle gets one solve with the configured iteration limit and
+        tolerance, even with no pending edits. A pivot refresh pending at
+        open can calculate dirty cycles before the explicit pass. Under
+        ``CalcMode.AUTO`` a read calculates dirty cells without scheduling a
+        pass for clean cycles. See :meth:`recalc_full` to recompute every
+        formula. The wheel always recalculates serially.
 
         Example::
 
@@ -10156,9 +10158,10 @@ class Workbook(_NoCopy):
     def recalc_full(self) -> None:
         """Calculate every formula now, whether or not it is dirty.
 
-        :meth:`recalc` computes only the cells a change or the file left dirty,
-        and a workbook saved under the current Excel calculation engine opens
-        with its stored values; use this to compute all of them afresh. Works
+        :meth:`recalc` advances iterative cycles and calculates the cells a
+        change or the file left dirty. A workbook saved under the current
+        Excel calculation engine opens with its stored values. Use this to
+        compute all of them afresh. Works
         under every calculation mode, including ``CalcMode.MANUAL``. Data tables
         follow the calc mode as in :meth:`recalc`: under
         ``CalcMode.AUTO_NO_TABLE`` call :meth:`recalc_data_tables` for them. A
@@ -10268,6 +10271,8 @@ class Workbook(_NoCopy):
         format: Optional[WorkbookFormat] = None,
     ) -> Optional[bytes]:
         """Serialise the workbook as ``.xlsx`` or ``.xlsb``.
+
+        Saving does not schedule a pass for clean iterative cycles.
 
         Args:
           dest: where to write. Omitted or ``None``, the archive is returned
@@ -11099,7 +11104,11 @@ class Workbook(_NoCopy):
             return decode(layout.unpack(LIB, ptr))
 
     def recalc_data_tables(self) -> None:
-        """Recompute every data table now, whatever the calc mode (the explicit calculation of ``AUTO_NO_TABLE``)."""
+        """Recompute every data table now, whatever the calc mode.
+
+        This is the explicit calculation of ``AUTO_NO_TABLE`` and does not
+        schedule a pass for clean iterative cycles.
+        """
         _check(LIB.fm_workbook_recalc_data_tables(self._require()))
 
     def list_people(self) -> List[Person]:

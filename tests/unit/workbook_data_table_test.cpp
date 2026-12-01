@@ -134,5 +134,54 @@ TEST(WorkbookDataTable, AnInputThatWasAbsentIsAbsentAgainAfterTheTableRuns) {
   EXPECT_EQ(wb.sheet(0).cell_at(9, 9), nullptr);
 }
 
+TEST(CycleRecalcPass, DataTableComputationDoesNotAdvance) {
+  Workbook wb = OneSheet();
+  wb.set_calc_mode(CalcMode::kManual);
+  IterativeOptions options;
+  options.enabled = true;
+  options.max_iterations = 2U;
+  wb.set_iterative_options(options);
+  ASSERT_TRUE(wb.set_cell_formula(0, 0, 0, "=B1+1"));
+  ASSERT_TRUE(wb.set_cell_formula(0, 0, 1, "=A1/2"));
+  ASSERT_TRUE(wb.set_cell_value(0, 0, 2, Value::number(1.0)));
+  ASSERT_TRUE(wb.set_cell_formula(0, 0, 3, "=C1*2"));
+  ASSERT_TRUE(wb.set_cell_value(0, 1, 2, Value::number(2.0)));
+  ASSERT_TRUE(wb.set_cell_value(0, 2, 2, Value::number(3.0)));
+  ASSERT_TRUE(wb.set_cell_value(0, 3, 2, Value::number(4.0)));
+  ASSERT_TRUE(wb.recalc(eval::default_registry()));
+
+  const Cell* cycle_a = wb.sheet(0).cell_at(0, 0);
+  const Cell* cycle_b = wb.sheet(0).cell_at(0, 1);
+  ASSERT_NE(cycle_a, nullptr);
+  ASSERT_NE(cycle_b, nullptr);
+  ASSERT_TRUE(cycle_a->cached_value.is_number());
+  ASSERT_TRUE(cycle_b->cached_value.is_number());
+  const double cycle_a_before = cycle_a->cached_value.as_number();
+  const double cycle_b_before = cycle_b->cached_value.as_number();
+
+  ASSERT_TRUE(wb.add_data_table(0, MergeRange{1, 3, 3, 3}, DataTableInput{}, InputAt(0, 2)));
+  ASSERT_TRUE(wb.recalc_data_tables(eval::default_registry()));
+  const Cell* first_result = wb.sheet(0).cell_at(1, 3);
+  const Cell* second_result = wb.sheet(0).cell_at(2, 3);
+  const Cell* third_result = wb.sheet(0).cell_at(3, 3);
+  ASSERT_NE(first_result, nullptr);
+  ASSERT_NE(second_result, nullptr);
+  ASSERT_NE(third_result, nullptr);
+  ASSERT_TRUE(first_result->cached_value.is_number());
+  ASSERT_TRUE(second_result->cached_value.is_number());
+  ASSERT_TRUE(third_result->cached_value.is_number());
+  EXPECT_EQ(first_result->cached_value.as_number(), 4.0);
+  EXPECT_EQ(second_result->cached_value.as_number(), 6.0);
+  EXPECT_EQ(third_result->cached_value.as_number(), 8.0);
+  const Cell* cycle_a_after = wb.sheet(0).cell_at(0, 0);
+  const Cell* cycle_b_after = wb.sheet(0).cell_at(0, 1);
+  ASSERT_NE(cycle_a_after, nullptr);
+  ASSERT_NE(cycle_b_after, nullptr);
+  ASSERT_TRUE(cycle_a_after->cached_value.is_number());
+  ASSERT_TRUE(cycle_b_after->cached_value.is_number());
+  EXPECT_DOUBLE_EQ(cycle_a_after->cached_value.as_number(), cycle_a_before);
+  EXPECT_DOUBLE_EQ(cycle_b_after->cached_value.as_number(), cycle_b_before);
+}
+
 }  // namespace
 }  // namespace formulon

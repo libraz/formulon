@@ -149,7 +149,7 @@ fm_status_t begin_save(const fm_workbook_t* wb, std::int32_t format, uint8_t** o
 fm_status_t commit_for_save(fm_workbook_t* wb) {
   formulon::Workbook& book = wb->workbook();
   if (book.calc_mode() == formulon::CalcMode::kManual && book.calc_options().calc_on_save && book.has_dirty_cells()) {
-    auto r = book.recalc(formulon::eval::default_registry());
+    auto r = book.recalc(formulon::eval::default_registry(), formulon::CyclePass::kSkip);
     if (!r) {
       return set_last_error(r.error());
     }

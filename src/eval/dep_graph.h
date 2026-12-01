@@ -247,6 +247,9 @@ class DepGraph {
   std::vector<std::vector<CellNodeId>> tarjan_scc_subset(
       const std::unordered_set<CellNodeId, CellNodeIdHash>& nodes) const;
 
+  /// Adds every node with an incoming or outgoing edge, including range nodes.
+  void collect_nodes(std::unordered_set<CellNodeId, CellNodeIdHash>* out) const;
+
   /// Number of cells with at least one outgoing or incoming edge; virtual
   /// range nodes are not counted. O(1) — backed by a counter kept in sync
   /// by every mutator.

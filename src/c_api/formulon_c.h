@@ -730,6 +730,7 @@ typedef enum {
  * `calcOnSave` recalculates, and pivots left stale by a cache edit are
  * projected into their cells. A write that fails keeps those changes; a
  * retry starts from the same state and writes the same bytes.
+ * Saving does not schedule a pass for clean iterative cycles.
  *
  * If the save recalculates, it includes every host result whose post was
  * accepted before that recalculation started, even if the post has not
@@ -5007,7 +5008,12 @@ FM_API fm_status_t fm_workbook_has_pending_host_calls(const fm_workbook_t* wb, i
 
 /**
  * @brief Recalculates the dirty cells using the default function registry
- *        (`eval::default_registry()`).
+ *        (`eval::default_registry()`) and advances every iterative cycle.
+ *
+ * Each cycle gets one solve with the configured iteration limit and tolerance,
+ * even with no pending edits. A pivot refresh pending at open can calculate
+ * dirty cycles before the explicit pass. Under `FM_CALC_MODE_AUTO` a value
+ * read computes dirty cells without scheduling a pass for clean cycles.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`;
@@ -5021,9 +5027,9 @@ FM_API fm_status_t fm_workbook_recalc(fm_workbook_t* wb);
  * @brief Recalculates every formula in every sheet, whether or not it is
  *        dirty (Excel's "calculate full"), under any calculation mode.
  *
- * `fm_workbook_recalc` computes only the dirty cells: a change's dependents,
- * the formulas a loaded file marks for recalculation and those without a
- * cached value. A workbook that Excel saved under the current calculation
+ * `fm_workbook_recalc` advances iterative cycles and updates dirty cells:
+ * a change's dependents, formulas the file marks for recalculation and those
+ * without a cached value. A workbook that Excel saved under the current calculation
  * engine opens with its stored values, so this call is the way to compute all
  * of them afresh. It marks every formula dirty and then recalculates, so a
  * failed call leaves every formula dirty. Data tables follow the calc mode as
@@ -5156,7 +5162,8 @@ typedef struct {
 } fm_parallel_recalc_stats_info_t;
 
 /**
- * @brief Recalculates the dirty cells using the parallel SCC scheduler.
+ * @brief Recalculates the dirty cells and advances every iterative cycle
+ *        using the parallel SCC scheduler, even with no pending edits.
  *
  * `thread_count == 0` selects automatic detection (capped at 8); `1` keeps
  * all evaluation on the caller thread and starts no worker OS threads; values
@@ -5945,7 +5952,8 @@ typedef int32_t (*fm_iterative_progress_cb)(uint32_t iteration, double max_resid
  *
  * Cells outside the closure remain dirty; a subsequent
  * `fm_workbook_recalc` (or a `fm_sheet_recalc_viewport` whose closure
- * overlaps them) will visit them.
+ * overlaps them) will visit them. A viewport calculation does not schedule
+ * a pass for clean iterative cycles.
  *
  * @param wb                     Workbook handle. Must be non-NULL.
  * @param sheet_index            0-based sheet the viewport lies on.
@@ -18484,6 +18492,7 @@ FM_API fm_status_t fm_sheet_remove_data_table(fm_workbook_t* wb, size_t sheet_in
  *        does this itself after a pass that had a dirty cell or a volatile
  *        formula, except under
  *        `FM_CALC_MODE_AUTO_NO_TABLE`, which leaves it to this call.
+ *        A data-table calculation does not schedule a pass for clean iterative cycles.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`;

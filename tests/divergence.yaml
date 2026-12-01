@@ -785,6 +785,61 @@ entries:
     prefer: formulon
     first_noted: 2026-10-18
     last_verified_excel_version: "16.113.4"
+
+  # -- Circular reference with iterative calculation ON: calculation timing --
+  # Which calculations advance an iterating cycle by one pass: an explicit
+  # recalc advances every cycle, while reads, saves, viewport and data-table
+  # calculations advance a cycle only when one of its members is dirty.
+  - id: circular_reference_calculation_timing
+    applies_to: all
+    cause: engine-gap
+    mode: skip-oracle
+    scope: unit-test
+    evidence: [tests/integration/workbook_iterative_test.cpp]
+    reason: "With iterative calculation on, Excel advances every cycle once per calculating edit and once per write of the iteration settings even when they are unchanged; Formulon advances a cycle once at the next read when one of its members is dirty, and a settings write dirties formulas only when a setting changes."
+    prefer: excel
+    first_noted: 2026-12-01
+    last_verified_excel_version: "16.115.2"
+  - id: circular_reference_open_then_recalc_without_read
+    applies_to: all
+    cause: engine-gap
+    mode: skip-oracle
+    scope: unit-test
+    evidence: [tests/unit/io/stale_roundtrip_test.cpp]
+    reason: "Excel in automatic mode advances an iterating cycle by one pass when it opens a workbook saved with calcId 181029, or with calcId 191029 when the cycle members carry a ca mark, and by another at the following Calculate (19 saved, 21 after open, 23 after Calculate). Formulon advances the cycle at the first read after open; an explicit recalc straight after open, with no read before it, advances once (21)."
+    prefer: excel
+    first_noted: 2026-12-01
+    last_verified_excel_version: "16.115.2"
+  - id: circular_reference_save_runs_iterative_pass
+    applies_to: all
+    cause: accepted-divergence
+    mode: skip-oracle
+    scope: unit-test
+    evidence: [tests/c_api/formulon_c_calc_mode_test.cpp]
+    reason: "Excel advances an iterating cycle by one pass when it saves in automatic mode, whether or not calcOnSave is set, and in manual mode only when calcOnSave is set. A Formulon save never runs a cycle pass of its own: in automatic mode it computes cells left pending by an unread edit, which advances a cycle only when one of its members is pending; in manual mode with calcOnSave it computes the pending cells the same way."
+    prefer: formulon
+    first_noted: 2026-12-01
+    last_verified_excel_version: "16.115.2"
+  - id: circular_reference_members_without_ca_mark
+    applies_to: all
+    cause: accepted-divergence
+    mode: skip-oracle
+    scope: unit-test
+    evidence: [tests/unit/io/stale_roundtrip_test.cpp]
+    reason: "In a workbook saved with calcId 191029 whose iterating cycle members carry no ca mark, Excel does not advance the cycle at open or Calculate and advances it at CalculateFull when the cells reading the cycle keep their ca mark (19, 19, 21), and advances it at open and at each calculation when no cell carries a ca mark (21, 23, 25). Formulon advances an iterating cycle at every explicit recalc and not at a read of an unmarked cycle (19, 21, 23 in both cases). Excel writes ca on every cycle member."
+    prefer: formulon
+    first_noted: 2026-12-01
+    last_verified_excel_version: "16.115.2"
+  - id: circular_reference_data_table_passes
+    applies_to: all
+    cause: accepted-divergence
+    mode: skip-oracle
+    scope: unit-test
+    evidence: [tests/unit/workbook_data_table_test.cpp]
+    reason: "Adding a three-row data table advanced an iterating cycle by five passes in Excel and clearing it by one. Formulon computes a data table without running a cycle pass: the substituted calculations, the calculation before them and the one after the inputs are restored advance a cycle only when one of its members is pending."
+    prefer: formulon
+    first_noted: 2026-12-01
+    last_verified_excel_version: "16.115.2"
   - id: evaluated_array_between_resource_ceiling_and_excel_bound
     applies_to: all
     cause: accepted-divergence

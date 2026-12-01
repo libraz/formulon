@@ -191,7 +191,7 @@ Expected<TableResult, Error> compute_table(Workbook& wb, std::size_t sheet_index
   }
 
   const auto settle = [&]() -> Expected<void, Error> {
-    auto recalculated = wb.recalc_engine().recalc(wb, registry);
+    auto recalculated = wb.recalc_engine().recalc(wb, registry, CyclePass::kSkip);
     if (!recalculated) {
       return std::move(recalculated.error());
     }
@@ -402,7 +402,7 @@ Expected<void, Error> Workbook::compute_data_tables(const eval::FunctionRegistry
     return Expected<void, Error>::Ok();
   }
   // One pass for the inputs' restored dependents and the cells reading results.
-  auto settled = engine_->recalc(*this, registry);
+  auto settled = engine_->recalc(*this, registry, CyclePass::kSkip);
   if (!settled) {
     return std::move(settled.error());
   }

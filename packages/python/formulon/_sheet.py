@@ -2922,7 +2922,10 @@ class Sheet(_NoCopy):
     # is intentionally NOT bound -- it takes a C function pointer that the
     # wasmtime-py host cannot synthesise into the module's function table.
     def recalc_viewport(self, viewport: Union[CellRect, str]) -> int:
-        """Recalc the dependency closure for the viewport ``viewport``; return cell count."""
+        """Recalculate the dependency closure for the viewport and return the cell count.
+
+        This does not schedule a pass for clean iterative cycles.
+        """
         rect = self._rect(viewport, "viewport")
         sheet = self._index()
         h = self._workbook._require()

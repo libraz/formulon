@@ -40,6 +40,234 @@ Value StoredValue(const Workbook& wb, std::size_t sheet_index, std::uint32_t row
   return Value::blank();
 }
 
+void EnableSinglePassIteration(Workbook& wb) {
+  IterativeOptions options;
+  options.enabled = true;
+  options.max_iterations = 1U;
+  options.max_change = 0.0;
+  wb.set_iterative_options(options);
+}
+
+TEST(CycleRecalcPass, ExplicitRecalcAdvancesWithoutDirtyRecalc) {
+  Workbook wb = Workbook::create();
+  EnableSinglePassIteration(wb);
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=B1+1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=A1+1")));
+
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
+  ASSERT_TRUE(StoredValue(wb, 0U, 0U, 1U).is_number());
+  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 1.0);
+  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 2.0);
+
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
+  ASSERT_TRUE(StoredValue(wb, 0U, 0U, 1U).is_number());
+  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 3.0);
+  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 4.0);
+}
+
+TEST(CycleRecalcPass, ExplicitRecalcAdvancesWithoutDirtyRecalcParallel) {
+  Workbook wb = Workbook::create();
+  EnableSinglePassIteration(wb);
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=B1+1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=A1+1")));
+  eval::SchedulerConfig cfg;
+  cfg.num_threads = 2U;
+
+  ASSERT_TRUE(static_cast<bool>(wb.recalc_parallel(eval::default_registry(), cfg, nullptr)));
+  ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
+  ASSERT_TRUE(StoredValue(wb, 0U, 0U, 1U).is_number());
+  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 1.0);
+  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 2.0);
+
+  ASSERT_TRUE(static_cast<bool>(wb.recalc_parallel(eval::default_registry(), cfg, nullptr)));
+  ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
+  ASSERT_TRUE(StoredValue(wb, 0U, 0U, 1U).is_number());
+  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 3.0);
+  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 4.0);
+}
+
+TEST(CycleRecalcPass, ExplicitRecalcAdvancesWithoutDirtyFull) {
+  Workbook wb = Workbook::create();
+  EnableSinglePassIteration(wb);
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=B1+1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=A1+1")));
+
+  ASSERT_TRUE(static_cast<bool>(wb.recalc_full(eval::default_registry())));
+  ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
+  ASSERT_TRUE(StoredValue(wb, 0U, 0U, 1U).is_number());
+  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 1.0);
+  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 2.0);
+
+  ASSERT_TRUE(static_cast<bool>(wb.recalc_full(eval::default_registry())));
+  ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
+  ASSERT_TRUE(StoredValue(wb, 0U, 0U, 1U).is_number());
+  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 3.0);
+  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 4.0);
+}
+
+TEST(CycleRecalcPass, ExplicitRecalcAdvancesWithoutDirtyFullParallel) {
+  Workbook wb = Workbook::create();
+  EnableSinglePassIteration(wb);
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=B1+1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=A1+1")));
+  eval::SchedulerConfig cfg;
+  cfg.num_threads = 2U;
+
+  ASSERT_TRUE(static_cast<bool>(wb.recalc_full_parallel(eval::default_registry(), cfg, nullptr)));
+  ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
+  ASSERT_TRUE(StoredValue(wb, 0U, 0U, 1U).is_number());
+  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 1.0);
+  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 2.0);
+
+  ASSERT_TRUE(static_cast<bool>(wb.recalc_full_parallel(eval::default_registry(), cfg, nullptr)));
+  ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
+  ASSERT_TRUE(StoredValue(wb, 0U, 0U, 1U).is_number());
+  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 3.0);
+  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 4.0);
+}
+
+TEST(CycleRecalcPass, OnePassIsOneSolveOfMaxIterations) {
+  Workbook wb = Workbook::create();
+  IterativeOptions options;
+  options.enabled = true;
+  options.max_iterations = 5U;
+  options.max_change = 0.0;
+  wb.set_iterative_options(options);
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=A1+1")));
+
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
+  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 5.0);
+
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
+  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 10.0);
+}
+
+TEST(CycleRecalcPass, ReadDoesNotAdvance) {
+  Workbook wb = Workbook::create();
+  EnableSinglePassIteration(wb);
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=B1+1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=A1+1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 3U, Value::number(1.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 2U, "=D1+1")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 3U, Value::number(7.0))));
+
+  ASSERT_TRUE(static_cast<bool>(wb.ensure_calculated(eval::default_registry())));
+  ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
+  ASSERT_TRUE(StoredValue(wb, 0U, 0U, 1U).is_number());
+  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 1.0);
+  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 2.0);
+  ASSERT_TRUE(StoredValue(wb, 0U, 0U, 2U).is_number());
+  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 2U).as_number(), 8.0);
+}
+
+TEST(CycleRecalcPass, ViewportDoesNotAdvance) {
+  Workbook wb = Workbook::create();
+  EnableSinglePassIteration(wb);
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=B1+1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=A1+1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 3U, Value::number(1.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 2U, "=D1+1")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 3U, Value::number(7.0))));
+
+  eval::SheetCellRange viewport;
+  viewport.sheet_id = 0U;
+  viewport.first_row = 0U;
+  viewport.last_row = 0U;
+  viewport.first_col = 0U;
+  viewport.last_col = 2U;
+  ASSERT_TRUE(static_cast<bool>(wb.partial_recalc(eval::default_registry(), viewport)));
+  ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
+  ASSERT_TRUE(StoredValue(wb, 0U, 0U, 1U).is_number());
+  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 1.0);
+  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 2.0);
+  ASSERT_TRUE(StoredValue(wb, 0U, 0U, 2U).is_number());
+  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 2U).as_number(), 8.0);
+}
+
+TEST(CycleRecalcPass, OnReadersAdvanceInTheSamePassSerial) {
+  Workbook wb = Workbook::create();
+  EnableSinglePassIteration(wb);
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=B1+1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=A1+1")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 2U, "=A1*2")));
+
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
+  ASSERT_TRUE(StoredValue(wb, 0U, 0U, 1U).is_number());
+  ASSERT_TRUE(StoredValue(wb, 0U, 0U, 2U).is_number());
+  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 3.0);
+  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 4.0);
+  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 2U).as_number(), 6.0);
+}
+
+TEST(CycleRecalcPass, OnReadersAdvanceInTheSamePassParallel) {
+  Workbook wb = Workbook::create();
+  EnableSinglePassIteration(wb);
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=B1+1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=A1+1")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 2U, "=A1*2")));
+  eval::SchedulerConfig cfg;
+  cfg.num_threads = 2U;
+
+  ASSERT_TRUE(static_cast<bool>(wb.recalc_parallel(eval::default_registry(), cfg, nullptr)));
+  ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
+  ASSERT_TRUE(StoredValue(wb, 0U, 0U, 1U).is_number());
+  ASSERT_TRUE(StoredValue(wb, 0U, 0U, 2U).is_number());
+  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 3.0);
+  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 4.0);
+  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 2U).as_number(), 6.0);
+}
+
+TEST(CycleRecalcPass, IterationToggleOffToOnSwitchRecalcOnePass) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=A1+1")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+
+  EnableSinglePassIteration(wb);
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
+  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 1.0);
+}
+
+TEST(CycleRecalcPass, IterationToggleSwitchReadRecalcTwoPasses) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=A1+1")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+
+  EnableSinglePassIteration(wb);
+  ASSERT_TRUE(static_cast<bool>(wb.ensure_calculated(eval::default_registry())));
+  ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
+  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 1.0);
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
+  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 2.0);
+}
+
+TEST(CycleRecalcPass, CrossSheetOrderFollowsSheetIndex) {
+  Workbook wb = Workbook::create();
+  const std::size_t created_first = wb.add_sheet("CreatedFirst");
+  const std::size_t created_second = wb.add_sheet("CreatedSecond");
+  ASSERT_TRUE(static_cast<bool>(
+      wb.move_sheet(static_cast<std::uint32_t>(created_second), static_cast<std::uint32_t>(created_first))));
+  EnableSinglePassIteration(wb);
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(1U, 0U, 0U, "=CreatedFirst!A1+1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(2U, 0U, 0U, "=CreatedSecond!A1+1")));
+
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  ASSERT_TRUE(StoredValue(wb, 1U, 0U, 0U).is_number());
+  ASSERT_TRUE(StoredValue(wb, 2U, 0U, 0U).is_number());
+  EXPECT_DOUBLE_EQ(StoredValue(wb, 1U, 0U, 0U).as_number(), 1.0);
+  EXPECT_DOUBLE_EQ(StoredValue(wb, 2U, 0U, 0U).as_number(), 2.0);
+}
+
 TEST(WorkbookIterative, DefaultDisabledStillSurfacesRefForCycle) {
   // Default iterative options: enabled = false. A cycle between A1 and
   // B1 must surface #REF! on both cells, and `RecalcStats::cycle_cells`
@@ -92,14 +320,13 @@ TEST(WorkbookIterative, ChangingOptionsInvalidatesCachedCycleResults) {
   ASSERT_TRUE(a1.is_number());
   EXPECT_NEAR(a1.as_number(), 2.0, 1e-9);
 
-  // Re-applying the effective options is a no-op and must not cause a
-  // needless formula evaluation on the next pass.
+  // An explicit recalc advances an enabled cycle even when its options did not change.
   wb.set_iterative_options(enabled);
-  auto no_op_stats = wb.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(no_op_stats));
-  EXPECT_EQ(no_op_stats.value().cells_evaluated, 0U);
-  EXPECT_EQ(no_op_stats.value().iterative_cells, 0U);
-  EXPECT_EQ(no_op_stats.value().cycle_cells, 0U);
+  auto next_pass_stats = wb.recalc(eval::default_registry());
+  ASSERT_TRUE(static_cast<bool>(next_pass_stats));
+  EXPECT_EQ(next_pass_stats.value().cells_evaluated, 1U);
+  EXPECT_EQ(next_pass_stats.value().iterative_cells, 1U);
+  EXPECT_EQ(next_pass_stats.value().cycle_cells, 0U);
 
   // A numeric option change is also a recalculation boundary. One allowed
   // sweep cannot meet the tolerance from the cached 2.0 seed, so the
@@ -179,7 +406,7 @@ TEST(WorkbookIterative, EnablingIterationPreservesIndependentRefUntilRecalc) {
 
   auto full_stats = wb.recalc(eval::default_registry());
   ASSERT_TRUE(static_cast<bool>(full_stats));
-  EXPECT_EQ(full_stats.value().cells_evaluated, 1U);
+  EXPECT_EQ(full_stats.value().cells_evaluated, 2U);
   const Value full_a1 = StoredValue(wb, 0U, 0U, 0U);
   ASSERT_TRUE(full_a1.is_error()) << "A1 kind=" << static_cast<int>(full_a1.kind());
   EXPECT_EQ(full_a1.as_error(), ErrorCode::Ref);

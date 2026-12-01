@@ -396,7 +396,7 @@ std::uint32_t resolve_thread_count(std::uint32_t requested) {
 // recalc_parallel_impl — friend of RecalcEngine, declared in recalc_engine.h.
 // ---------------------------------------------------------------------------
 Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry& registry, const SchedulerConfig& cfg,
-                                           SchedulerStats* stats, RecalcEngine& engine) {
+                                           SchedulerStats* stats, RecalcEngine& engine, CyclePass pass) {
   // Keep the public scheduler contract bounded as well as the C ABI wrapper:
   // values above the eight-worker ceiling are refused, not silently rounded
   // down. The output is already reset before any validation or re-entry
@@ -457,6 +457,10 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
   const auto observation = [&](std::size_t layer, std::size_t position) {
     return ReadObservation{&dynamic.log(), (static_cast<std::uint64_t>(layer) << 32U) | position};
   };
+
+  if (pass == CyclePass::kRun) {
+    engine.begin_explicit_cycle_pass_locked();
+  }
 
   for (;;) {
     // Reconcile committed spill geometry before closure/SCC scheduling. A
@@ -754,7 +758,7 @@ Expected<void, Error> recalc_parallel(Workbook& wb, const FunctionRegistry& regi
   // The engine is owned by the workbook; the scheduler is a friend of
   // RecalcEngine so it may reach the private dep-graph / dirty / volatile
   // state through `recalc_parallel_impl`.
-  return recalc_parallel_impl(wb, registry, cfg, stats, wb.recalc_engine());
+  return recalc_parallel_impl(wb, registry, cfg, stats, wb.recalc_engine(), CyclePass::kSkip);
 }
 
 }  // namespace formulon::eval

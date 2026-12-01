@@ -48,8 +48,8 @@ namespace {
 
 using CellSet = std::unordered_set<eval::CellNodeId, eval::CellNodeIdHash>;
 
-std::vector<std::uint8_t> ReadFixture(const std::string& name) {
-  const std::string path = std::string(FORMULON_FIXTURES_DIR) + "/excel/stale/" + name;
+std::vector<std::uint8_t> ReadFixture(const std::string& name, const std::string& category = "stale") {
+  const std::string path = std::string(FORMULON_FIXTURES_DIR) + "/excel/" + category + "/" + name;
   std::vector<std::uint8_t> out;
   FILE* file = std::fopen(path.c_str(), "rb");
   if (file == nullptr) {
@@ -947,6 +947,32 @@ TEST(StaleRoundtrip, FullRecalcFromInsideARecalcIsRefused) {
   ASSERT_TRUE(probe.called);
   EXPECT_EQ(probe.serial, FormulonErrorCode::kGraphRecalcReentrant);
   EXPECT_EQ(probe.parallel, FormulonErrorCode::kGraphRecalcReentrant);
+}
+
+TEST(CycleRecalcPass, OpenThenRecalcAdvancesOnce) {
+  for (const char* fixture : {"on_ca_c191029.xlsx", "on_noca_c181029.xlsx"}) {
+    SCOPED_TRACE(fixture);
+    Workbook wb = Load(ReadFixture(fixture, "cycle_load"));
+    const Cell* a1 = wb.sheet(0).cell_at(0, 0);
+    ASSERT_NE(a1, nullptr);
+    ASSERT_TRUE(a1->cached_value.is_number());
+    EXPECT_EQ(a1->cached_value.as_number(), 19.0);
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+    EXPECT_EQ(Number(wb, 0, 0, 0), 21.0);
+  }
+}
+
+TEST(CycleRecalcPass, StrippedCaMembersAdvanceOnFirstRecalc) {
+  for (const char* fixture : {"on_noca_c191029.xlsx", "on_noca_all_c191029.xlsx"}) {
+    SCOPED_TRACE(fixture);
+    Workbook wb = Load(ReadFixture(fixture, "cycle_load"));
+    ASSERT_TRUE(static_cast<bool>(wb.ensure_calculated(eval::default_registry())));
+    EXPECT_EQ(Number(wb, 0, 0, 0), 19.0);
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+    EXPECT_EQ(Number(wb, 0, 0, 0), 21.0);
+    ASSERT_TRUE(static_cast<bool>(wb.recalc_full(eval::default_registry())));
+    EXPECT_EQ(Number(wb, 0, 0, 0), 23.0);
+  }
 }
 
 // Calculated-column formulas filled into the table of `<stem>.xlsx`: whether the engine's save marks the first data

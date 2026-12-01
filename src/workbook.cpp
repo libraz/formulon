@@ -510,7 +510,7 @@ void Workbook::invalidate_completed_host_calls() {
   mark_all_formulas_dirty_locked(sheets_, engine_->locked_mutator());
 }
 
-Expected<eval::RecalcStats, Error> Workbook::recalc(const eval::FunctionRegistry& registry) {
+Expected<eval::RecalcStats, Error> Workbook::recalc(const eval::FunctionRegistry& registry, CyclePass pass) {
   if (auto reentry = recalc_reentry_error("recalc")) {
     return *reentry;
   }
@@ -518,21 +518,21 @@ Expected<eval::RecalcStats, Error> Workbook::recalc(const eval::FunctionRegistry
   const eval::RecalcEngine::HostFailureLog::Scope failures(this);
   const HostRecalcExit exit{*this};
   drain_host_results();
-  return recalc_impl(registry);
+  return recalc_impl(registry, pass);
 }
 
-Expected<eval::RecalcStats, Error> Workbook::recalc_impl(const eval::FunctionRegistry& registry) {
+Expected<eval::RecalcStats, Error> Workbook::recalc_impl(const eval::FunctionRegistry& registry, CyclePass pass) {
   // A write that dirtied only a data table's header or input cell evaluates nothing, yet changes the table.
   const bool had_dirty = has_dirty_cells();
   const std::size_t blocked = count_blocked_pivots(sheets_);
-  auto result = engine_->recalc(*this, registry);
+  auto result = engine_->recalc(*this, registry, pass);
   if (!result) {
     return result;
   }
   RETURN_IF_ERROR(recalc_data_tables_after_pass(had_dirty || result.value().cells_evaluated != 0U, registry));
   // A blocked report projected after the pass changes cells its dependents read; each extra pass is bounded.
   for (std::size_t rounds = blocked + 1U; rounds > 0U && settle_blocked_pivots() > 0U; --rounds) {
-    auto again = engine_->recalc(*this, registry);
+    auto again = engine_->recalc(*this, registry, CyclePass::kSkip);
     if (!again) {
       return again;
     }
@@ -560,7 +560,7 @@ Expected<void, Error> Workbook::ensure_calculated(const eval::FunctionRegistry& 
   if (!has_dirty_cells()) {
     return {};
   }
-  auto result = recalc(registry);
+  auto result = recalc(registry, CyclePass::kSkip);
   if (!result) {
     return result.error();
   }
@@ -579,20 +579,21 @@ Expected<void, Error> Workbook::recalc_parallel(const eval::FunctionRegistry& re
   const eval::RecalcEngine::HostFailureLog::Scope failures(this);
   const HostRecalcExit exit{*this};
   drain_host_results();
-  return recalc_parallel_impl(registry, cfg, stats);
+  return recalc_parallel_impl(registry, cfg, stats, CyclePass::kRun);
 }
 
 Expected<void, Error> Workbook::recalc_parallel_impl(const eval::FunctionRegistry& registry,
-                                                     const eval::SchedulerConfig& cfg, eval::SchedulerStats* stats) {
+                                                     const eval::SchedulerConfig& cfg, eval::SchedulerStats* stats,
+                                                     CyclePass pass) {
   eval::SchedulerStats local_stats;
   eval::SchedulerStats& pass_stats = stats != nullptr ? *stats : local_stats;
   const bool had_dirty = has_dirty_cells();
   const std::size_t blocked = count_blocked_pivots(sheets_);
-  RETURN_IF_ERROR(eval::recalc_parallel(*this, registry, cfg, &pass_stats));
+  RETURN_IF_ERROR(eval::recalc_parallel_impl(*this, registry, cfg, &pass_stats, *engine_, pass));
   RETURN_IF_ERROR(recalc_data_tables_after_pass(had_dirty || pass_stats.cells_evaluated != 0U, registry));
   for (std::size_t rounds = blocked + 1U; rounds > 0U && settle_blocked_pivots() > 0U; --rounds) {
     eval::SchedulerStats again;
-    RETURN_IF_ERROR(eval::recalc_parallel(*this, registry, cfg, &again));
+    RETURN_IF_ERROR(eval::recalc_parallel_impl(*this, registry, cfg, &again, *engine_, CyclePass::kSkip));
     RETURN_IF_ERROR(recalc_data_tables_after_pass(true, registry));
   }
   if (!has_dirty_cells()) {
@@ -610,7 +611,7 @@ Expected<eval::RecalcStats, Error> Workbook::recalc_full(const eval::FunctionReg
   const HostRecalcExit exit{*this};
   drain_host_results();
   invalidate_completed_host_calls();
-  return recalc_impl(registry);
+  return recalc_impl(registry, CyclePass::kRun);
 }
 
 Expected<void, Error> Workbook::recalc_full_parallel(const eval::FunctionRegistry& registry,
@@ -623,7 +624,7 @@ Expected<void, Error> Workbook::recalc_full_parallel(const eval::FunctionRegistr
   const HostRecalcExit exit{*this};
   drain_host_results();
   invalidate_completed_host_calls();
-  return recalc_parallel_impl(registry, cfg, stats);
+  return recalc_parallel_impl(registry, cfg, stats, CyclePass::kRun);
 }
 
 namespace {
