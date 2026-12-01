@@ -5,8 +5,8 @@
 // configurations and verifies the recalc engine forwards SCCs to the
 // iterative solver under the expected conditions:
 //
-//   * iterative calc disabled (default) -> cyclic SCC surfaces #REF! and
-//     bumps `RecalcStats::cycle_cells` (legacy behaviour preserved).
+//   * iterative calc disabled (default) -> cycle members keep their prior
+//     values, initially 0, and `RecalcStats::cycle_cells` counts the members.
 //   * iterative calc enabled, convergent recurrence -> SCC members hold
 //     the converged numeric values, `RecalcStats::iterative_cells`
 //     reports per-member counts.
@@ -268,10 +268,10 @@ TEST(CycleRecalcPass, CrossSheetOrderFollowsSheetIndex) {
   EXPECT_DOUBLE_EQ(StoredValue(wb, 2U, 0U, 0U).as_number(), 2.0);
 }
 
-TEST(WorkbookIterative, DefaultDisabledStillSurfacesRefForCycle) {
+TEST(WorkbookIterative, DefaultDisabledHoldsZeroWithoutAnEarlierRead) {
   // Default iterative options: enabled = false. A cycle between A1 and
-  // B1 must surface #REF! on both cells, and `RecalcStats::cycle_cells`
-  // must report 2; `iterative_cells` stays at 0.
+  // B1 keeps the initial value 0 on both cells, and
+  // `RecalcStats::cycle_cells` must report 2; `iterative_cells` stays at 0.
   Workbook wb = Workbook::create();
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=B1+1")));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=A1+1")));
@@ -285,17 +285,45 @@ TEST(WorkbookIterative, DefaultDisabledStillSurfacesRefForCycle) {
 
   Value a1 = StoredValue(wb, 0U, 0U, 0U);
   Value b1 = StoredValue(wb, 0U, 0U, 1U);
-  ASSERT_TRUE(a1.is_error());
-  ASSERT_TRUE(b1.is_error());
-  EXPECT_EQ(a1.as_error(), ErrorCode::Ref);
-  EXPECT_EQ(b1.as_error(), ErrorCode::Ref);
+  ASSERT_TRUE(a1.is_number());
+  ASSERT_TRUE(b1.is_number());
+  EXPECT_DOUBLE_EQ(a1.as_number(), 0.0);
+  EXPECT_DOUBLE_EQ(b1.as_number(), 0.0);
+}
+
+TEST(CycleFreeze, OnToOffFreezes) {
+  Workbook wb = Workbook::create();
+  EnableSinglePassIteration(wb);
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=A1+1")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 2U, "=A1*2")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+
+  const Value member_before = StoredValue(wb, 0U, 0U, 0U);
+  const Value reader_before = StoredValue(wb, 0U, 0U, 2U);
+  ASSERT_TRUE(member_before.is_number());
+  ASSERT_TRUE(reader_before.is_number());
+  EXPECT_DOUBLE_EQ(member_before.as_number(), 3.0);
+  EXPECT_DOUBLE_EQ(reader_before.as_number(), 6.0);
+
+  IterativeOptions disabled;
+  disabled.enabled = false;
+  wb.set_iterative_options(disabled);
+  ASSERT_TRUE(static_cast<bool>(wb.ensure_calculated(eval::default_registry())));
+
+  ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
+  ASSERT_TRUE(StoredValue(wb, 0U, 0U, 2U).is_number());
+  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 3.0);
+  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 2U).as_number(), 6.0);
 }
 
 TEST(WorkbookIterative, ChangingOptionsInvalidatesCachedCycleResults) {
   // A self-referential averaging formula converges to 2 only when iterative
   // calculation is enabled; disabled, the cell is its cycle's only member
-  // and holds 0. Changing the workbook option must therefore re-run the
-  // already-cached cycle in both directions.
+  // and starts at 0. Changing the workbook option must therefore re-run the
+  // already-cached cycle in both directions. Disabling iteration freezes
+  // the value from the last enabled solve.
   Workbook wb = Workbook::create();
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=(A1+2)/2")));
 
@@ -340,6 +368,7 @@ TEST(WorkbookIterative, ChangingOptionsInvalidatesCachedCycleResults) {
   a1 = StoredValue(wb, 0U, 0U, 0U);
   ASSERT_TRUE(a1.is_number());
   EXPECT_NEAR(a1.as_number(), 2.0, 1e-9);
+  const double last_enabled = a1.as_number();
 
   enabled.enabled = false;
   wb.set_iterative_options(enabled);
@@ -349,7 +378,7 @@ TEST(WorkbookIterative, ChangingOptionsInvalidatesCachedCycleResults) {
   EXPECT_EQ(disabled_again_stats.value().iterative_cells, 0U);
   a1 = StoredValue(wb, 0U, 0U, 0U);
   ASSERT_TRUE(a1.is_number());
-  EXPECT_EQ(a1.as_number(), 0.0);
+  EXPECT_EQ(a1.as_number(), last_enabled);
 }
 
 TEST(WorkbookIterative, EnablingIterationPreservesIndependentRefUntilRecalc) {
@@ -653,8 +682,7 @@ TEST(WorkbookIterative, OptionsClampTheIterationBudgetOnTheWayIn) {
 
 TEST(WorkbookIterative, GenuineRefFromEnabledSolveSeedsTheNextSolve) {
   // A #REF! produced by an enabled solve is a real value, so the next solve
-  // seeds from it (IFERROR -> 0, ending at 99), not from the blank seed
-  // reserved for a #REF! left behind by a disabled-iteration cycle.
+  // seeds from it (IFERROR -> 0, ending at 99).
   Workbook wb = Workbook::create();
   IterativeOptions enabled;
   enabled.enabled = true;

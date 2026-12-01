@@ -758,45 +758,14 @@ entries:
   # oracle case, and golden (tests/oracle/targets/mac-365-ja_JP/golden/areas.golden.json, no
   # `skipped` field) all agree on #REF!; this is not a pending divergence.
 
-  # -- Circular reference with iterative calculation OFF ------------------
-  # A cycle through several cells resolves to #REF! for every member
-  # (src/eval/cell_evaluator.cpp unresolved_cycle_value); a cell that is its
-  # own only cycle member holds 0, as in Excel. Excel computes a multi-cell
-  # cycle along the chain from the member whose entry closed it, so its
-  # values depend on entry order, and so do the cells downstream of a member
-  # (circular_reference_downstream_cells_depend_on_entry_order).
-  - id: circular_reference_iterative_off_returns_ref
-    applies_to: all
-    cause: accepted-divergence
-    mode: skip-oracle
-    scope: unit-test
-    evidence: [tests/unit/eval/recalc_engine_test.cpp]
-    reason: "A cycle through two or more cells with iterative calc OFF resolves to #REF! for every member in Formulon. Excel seeds the member whose entry closed the cycle with 0 and computes the others along the chain (A1=B1+1 / B1=A1+1 entered A then B gives 1, 0; entered B then A gives 0, 1), so member values depend on entry order, which a workbook does not record. A cell whose cycle runs through itself alone is deterministic and holds 0 as in Excel."
-    prefer: formulon
-    first_noted: 2026-07-02
-    last_verified_excel_version: "16.113.4"
-  - id: circular_reference_downstream_cells_depend_on_entry_order
-    applies_to: all
-    cause: accepted-divergence
-    mode: skip-oracle
-    scope: unit-test
-    evidence: [tests/unit/eval/recalc_engine_test.cpp]
-    reason: "With iterative calculation off, Excel leaves a cell that reads a cycle member at 0 when the cell was entered after the cycle closed (C1 =A1+1, D1 =C1+1, E1 =ISERROR(D1), =ISNUMBER(A1) all read 0, at any depth and on another sheet), and computes it from the members' values when it existed before (C1 2, D1 3, ISERROR FALSE, ISNUMBER TRUE). Neither state changes under Calculate, CalculateFull or CalculateFullRebuild, and the workbook does not record which order produced it. The same holds downstream of a single-cell self-cycle (C1 0 entered after, 1 entered before). Breaking the cycle recomputes every cell. Formulon reports a multi-cell cycle's members as #REF! and propagates it downstream, so ISERROR of a downstream cell is TRUE; downstream of a self-cycle it computes from the member's 0."
-    prefer: formulon
-    first_noted: 2026-10-18
-    last_verified_excel_version: "16.113.4"
-
-  # -- Circular reference with iterative calculation ON: calculation timing --
-  # Which calculations advance an iterating cycle by one pass: an explicit
-  # recalc advances every cycle, while reads, saves, viewport and data-table
-  # calculations advance a cycle only when one of its members is dirty.
+  # -- Circular references: when a calculation happens ---------------------
   - id: circular_reference_calculation_timing
     applies_to: all
     cause: engine-gap
     mode: skip-oracle
     scope: unit-test
-    evidence: [tests/integration/workbook_iterative_test.cpp]
-    reason: "With iterative calculation on, Excel advances every cycle once per calculating edit and once per write of the iteration settings even when they are unchanged; Formulon advances a cycle once at the next read when one of its members is dirty, and a settings write dirties formulas only when a setting changes."
+    evidence: [tests/unit/eval/recalc_engine_test.cpp, tests/integration/workbook_iterative_test.cpp]
+    reason: "Excel calculates after every edit and, in manual mode, calculates the entered cell at entry; Formulon calculates at the next read or explicit recalc. With iterative calculation off, A1 =B1+1 then B1 =A1+1 gives A1 1, B1 0 in automatic mode in Excel (the entry that closed the cycle holds 0, the others keep their values); Formulon gives 1, 0 when a read comes between the entries and 0, 0 when none does. In manual mode Excel shows 1, 2 and keeps them through Calculate and CalculateFull; Formulon shows blank cells until an explicit recalc, then 0, 0. A cell that reads a member keeps the value of its last calculation before the cycle closed and holds 0 when it had none, so a reader with no read before the closing entry is 0 in Formulon where Excel shows its value. With iterative calculation on, Excel advances every cycle once per calculating edit and once per write of the iteration settings even when they are unchanged; Formulon advances a cycle once at the next read when one of its members is dirty, and a settings write dirties formulas only when a setting changes."
     prefer: excel
     first_noted: 2026-12-01
     last_verified_excel_version: "16.115.2"
@@ -836,7 +805,7 @@ entries:
     mode: skip-oracle
     scope: unit-test
     evidence: [tests/unit/workbook_data_table_test.cpp]
-    reason: "Adding a three-row data table advanced an iterating cycle by five passes in Excel and clearing it by one. Formulon computes a data table without running a cycle pass: the substituted calculations, the calculation before them and the one after the inputs are restored advance a cycle only when one of its members is pending."
+    reason: "Adding a three-row data table advanced an iterating cycle by five passes in Excel and clearing it by one. Formulon computes a data table without running a cycle pass: the substituted calculations, the calculation before them and the one after the inputs are restored advance a cycle only when one of its members is pending, and the substituted calculations never change which cells count as cycle members or readers, nor the values those cells keep."
     prefer: formulon
     first_noted: 2026-12-01
     last_verified_excel_version: "16.115.2"

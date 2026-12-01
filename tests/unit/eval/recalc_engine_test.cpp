@@ -18,7 +18,11 @@
 #include "cell.h"
 #include "eval/builtin_names.h"
 #include "eval/dep_graph.h"
+#include "eval/dynamic_read_log.h"
 #include "eval/function_registry.h"
+#include "eval/host_call.h"
+#include "eval/host_functions.h"
+#include "eval/host_tokens.h"
 #include "eval/scheduler.h"
 #include "eval/volatile_tracker.h"
 #include "gtest/gtest.h"
@@ -484,10 +488,10 @@ TEST(RecalcEngine, IterativePairSweepsInCellOrder) {
   EXPECT_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 9.996670103634685);
 }
 
-TEST(RecalcEngine, DirectCycleProducesRefError) {
+TEST(RecalcEngine, DirectCycleFreezesAtZero) {
   Workbook wb = Workbook::create();
   // A1 = =A2, A2 = =A1. Both cells participate in a 2-element cycle SCC
-  // and should receive #REF!.
+  // and have no prior value.
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=A2")));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 1U, 0U, "=A1")));
 
@@ -498,10 +502,10 @@ TEST(RecalcEngine, DirectCycleProducesRefError) {
 
   Value a1 = CellValue(wb, 0U, 0U, 0U);
   Value a2 = CellValue(wb, 0U, 1U, 0U);
-  ASSERT_TRUE(a1.is_error());
-  EXPECT_EQ(a1.as_error(), ErrorCode::Ref);
-  ASSERT_TRUE(a2.is_error());
-  EXPECT_EQ(a2.as_error(), ErrorCode::Ref);
+  ASSERT_TRUE(a1.is_number());
+  EXPECT_DOUBLE_EQ(a1.as_number(), 0.0);
+  ASSERT_TRUE(a2.is_number());
+  EXPECT_DOUBLE_EQ(a2.as_number(), 0.0);
 }
 
 TEST(RecalcEngine, VolatileCellReexecutesEveryRecalc) {
@@ -863,6 +867,565 @@ double NumberAt(const Workbook& wb, std::uint32_t row, std::uint32_t col) {
   return v.is_number() ? v.as_number() : -1.0;
 }
 
+enum class CycleDriver { kSerial, kParallel, kPartial, kFull, kFullParallel };
+
+void RunCycleRecalc(Workbook& wb, CycleDriver driver) {
+  if (driver == CycleDriver::kParallel) {
+    SchedulerConfig cfg;
+    cfg.num_threads = 2U;
+    const auto result = wb.recalc_parallel(default_registry(), cfg, nullptr);
+    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  } else if (driver == CycleDriver::kFullParallel) {
+    SchedulerConfig cfg;
+    cfg.num_threads = 2U;
+    const auto result = wb.recalc_full_parallel(default_registry(), cfg, nullptr);
+    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  } else if (driver == CycleDriver::kFull) {
+    const auto result = wb.recalc_full(default_registry());
+    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  } else if (driver == CycleDriver::kPartial) {
+    const auto result = wb.partial_recalc(default_registry(), SheetCellRange{0U, 0U, 0U, 0U, 3U});
+    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  } else {
+    const auto result = wb.recalc(default_registry());
+    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  }
+}
+
+std::vector<CellNodeId> CycleMarks(const Workbook& wb, std::uint32_t sheet_id = 0U) {
+  std::vector<CellNodeId> cells;
+  wb.recalc_engine().cycle_mark_cells(sheet_id, &cells);
+  return cells;
+}
+
+bool HasCycleMark(const std::vector<CellNodeId>& cells, CellNodeId cell) {
+  return std::find(cells.begin(), cells.end(), cell) != cells.end();
+}
+
+void AssertClosingEntryHoldsZeroOthersKeep(CycleDriver driver) {
+  Workbook wb = Workbook::create();
+  SetFormula(wb, 0U, 0U, "=B1+1");
+  RunCycleRecalc(wb, CycleDriver::kSerial);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 1.0);
+
+  SetFormula(wb, 0U, 1U, "=A1+1");
+  RunCycleRecalc(wb, driver);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 1.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 1U), 0.0);
+
+  SetFormula(wb, 0U, 2U, "=A1+1");
+  SetFormula(wb, 0U, 3U, "=B1*2");
+  RunCycleRecalc(wb, driver);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 2U), 0.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 3U), 0.0);
+  const std::vector<CellNodeId> marks{{0U, 0U, 0U}, {0U, 0U, 1U}, {0U, 0U, 2U}, {0U, 0U, 3U}};
+  EXPECT_EQ(CycleMarks(wb), marks);
+
+  // Another recalc through the same entry keeps the frozen values and marks.
+  RunCycleRecalc(wb, driver);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 1.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 1U), 0.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 2U), 0.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 3U), 0.0);
+  EXPECT_EQ(CycleMarks(wb), marks);
+}
+
+TEST(CycleFreeze, ClosingEntryHoldsZeroOthersKeepSerial) {
+  AssertClosingEntryHoldsZeroOthersKeep(CycleDriver::kSerial);
+}
+
+TEST(CycleFreeze, ClosingEntryHoldsZeroOthersKeepParallel) {
+  AssertClosingEntryHoldsZeroOthersKeep(CycleDriver::kParallel);
+}
+
+TEST(CycleFreeze, ClosingEntryHoldsZeroOthersKeepPartial) {
+  AssertClosingEntryHoldsZeroOthersKeep(CycleDriver::kPartial);
+}
+
+TEST(CycleFreeze, ClosingEntryHoldsZeroOthersKeepFull) {
+  AssertClosingEntryHoldsZeroOthersKeep(CycleDriver::kFull);
+}
+
+TEST(CycleFreeze, ClosingEntryHoldsZeroOthersKeepFullParallel) {
+  AssertClosingEntryHoldsZeroOthersKeep(CycleDriver::kFullParallel);
+}
+
+void AssertReentryResetsToZero(CycleDriver driver) {
+  Workbook wb = Workbook::create();
+  SetFormula(wb, 0U, 0U, "=B1+1");
+  RunCycleRecalc(wb, CycleDriver::kSerial);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 1.0);
+
+  SetFormula(wb, 0U, 1U, "=A1+1");
+  RunCycleRecalc(wb, driver);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 1.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 1U), 0.0);
+
+  SetFormula(wb, 0U, 0U, "=B1+1");
+  RunCycleRecalc(wb, driver);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 0.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 1U), 0.0);
+  SetFormula(wb, 0U, 1U, "=A1+1");
+  RunCycleRecalc(wb, driver);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 0.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 1U), 0.0);
+}
+
+TEST(CycleFreeze, ReentryResetsToZeroSerial) {
+  AssertReentryResetsToZero(CycleDriver::kSerial);
+}
+
+TEST(CycleFreeze, ReentryResetsToZeroParallel) {
+  AssertReentryResetsToZero(CycleDriver::kParallel);
+}
+
+void AssertReadAcyclicStaticCycleEvaluatesNormally(CycleDriver driver) {
+  Workbook wb = Workbook::create();
+  SetFormula(wb, 0U, 0U, "=IF(FALSE,B1,1)");
+  SetFormula(wb, 0U, 1U, "=A1+1");
+  RunCycleRecalc(wb, driver);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 1.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 1U), 2.0);
+  EXPECT_TRUE(CycleMarks(wb).empty());
+}
+
+TEST(CycleFreeze, ReadAcyclicStaticCycleEvaluatesNormallySerial) {
+  AssertReadAcyclicStaticCycleEvaluatesNormally(CycleDriver::kSerial);
+}
+
+TEST(CycleFreeze, ReadAcyclicStaticCycleEvaluatesNormallyParallel) {
+  AssertReadAcyclicStaticCycleEvaluatesNormally(CycleDriver::kParallel);
+}
+
+struct ReadNextState {
+  std::size_t calls = 0U;
+};
+
+HostCallOutcome ReadNextValue(HostCall& call, void* user_data) {
+  auto& state = *static_cast<ReadNextState*>(user_data);
+  const bool value = (state.calls++ % 2U) == 0U;
+  const auto result = call.set_result_value(Value::boolean(value));
+  return result ? HostCallOutcome::kOk : HostCallOutcome::kFailed;
+}
+
+TEST(CycleFreeze, SettleExhaustionFreezesTheWholeComponent) {
+  Workbook wb = Workbook::create();
+  ReadNextState state;
+  HostFunctionSpec spec;
+  spec.name = "READNEXTFN";
+  spec.callback = &ReadNextValue;
+  spec.user_data = &state;
+  ASSERT_TRUE(static_cast<bool>(wb.add_host_function(std::move(spec))));
+  SetFormula(wb, 0U, 0U, "=IF(READNEXTFN(),B1,1)");
+  SetFormula(wb, 0U, 1U, "=IF(READNEXTFN(),A1,2)");
+  const auto result = wb.recalc(default_registry());
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  EXPECT_EQ(result.value().cycle_cells, 2U);
+  EXPECT_EQ(result.value().cells_evaluated, 0U);
+  EXPECT_GT(state.calls, 2U);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 0.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 1U), 0.0);
+  EXPECT_EQ(CycleMarks(wb), (std::vector<CellNodeId>{{0U, 0U, 0U}, {0U, 0U, 1U}}));
+}
+
+TEST(CycleFreeze, NonMembersReevaluateInReadOrder) {
+  Workbook wb = Workbook::create();
+  SetFormula(wb, 0U, 0U, "=IF(B1=0,C1,B1)");
+  SetFormula(wb, 0U, 1U, "=A1+1");
+  SetFormula(wb, 0U, 2U, "=D1+1");
+  SetFormula(wb, 0U, 3U, "=IF(TRUE,E1,A1)");
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 4U, Value::number(5.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 1U, Value::number(0.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 6.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 2U), 6.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 3U), 5.0);
+
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 4U, Value::number(50.0))));
+  SetFormula(wb, 0U, 1U, "=A1+1");
+  const auto result = wb.recalc(default_registry());
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  EXPECT_EQ(result.value().cycle_cells, 2U);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 6.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 1U), 0.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 2U), 51.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 3U), 50.0);
+}
+
+TEST(CycleFreeze, NeverSpilledArrayAnchorFreezesAtZero) {
+  Workbook wb = Workbook::create();
+  SetFormula(wb, 0U, 0U, "=B1+1");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  SetFormula(wb, 0U, 1U, "=A1+1");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 1.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 1U), 0.0);
+
+  SetFormula(wb, 0U, 5U, "=SEQUENCE(2)+A1*0");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  const Sheet& sheet = wb.sheet(0U);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 5U), 0.0);
+  EXPECT_EQ(sheet.spill_region_at_anchor(0U, 5U), nullptr);
+  EXPECT_TRUE(sheet.resolve_cell_value(1U, 5U).is_blank());
+  EXPECT_TRUE(HasCycleMark(CycleMarks(wb), CellNodeId{0U, 0U, 5U}));
+}
+
+struct CycleTouchState {
+  std::uint64_t token = 0U;
+};
+
+HostCallOutcome StartCycleTouch(HostCall& call, void* user_data) {
+  auto& state = *static_cast<CycleTouchState*>(user_data);
+  const auto token = call.create_token();
+  if (!token) {
+    return HostCallOutcome::kFailed;
+  }
+  state.token = token.value();
+  return HostCallOutcome::kOk;
+}
+
+void CancelCycleTouch(std::uint64_t, void*) {}
+
+TEST(CycleFreeze, DiscardRestoresErrorDetailAndHostTouches) {
+  Workbook wb = Workbook::create();
+  CycleTouchState state;
+  HostFunctionSpec spec;
+  spec.name = "TOUCHFN";
+  spec.mode = HostFunctionMode::kStream;
+  spec.callback = &StartCycleTouch;
+  spec.user_data = &state;
+  spec.on_cancel = &CancelCycleTouch;
+  ASSERT_TRUE(static_cast<bool>(wb.add_host_function(std::move(spec))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 1U, Value::boolean(true))));
+  SetFormula(wb, 0U, 0U, "=IF(B1,TOUCHFN(),OFFSET(A1,0,0))");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  const CellNodeId cell{0U, 0U, 0U};
+  const std::vector<std::uint64_t> prior_touches = wb.host_tokens().capture_touches(cell);
+  ASSERT_EQ(prior_touches.size(), 1U);
+  EXPECT_EQ(prior_touches.front(), state.token);
+  ASSERT_TRUE(CellValue(wb, 0U, 0U, 0U).is_error());
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 0U).as_error(), ErrorCode::Busy);
+
+  CellErrorDetail detail;
+  detail.code = ErrorCode::Busy;
+  detail.shape = CellErrorDetail::Shape::kSubType;
+  detail.sub_type = 7U;
+  wb.sheet(0U).set_error_detail(0U, 0U, detail);
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 1U, Value::boolean(false))));
+  const auto result = wb.recalc(default_registry());
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  const Value frozen = CellValue(wb, 0U, 0U, 0U);
+  ASSERT_TRUE(frozen.is_error()) << frozen.debug_to_string();
+  EXPECT_EQ(frozen.as_error(), ErrorCode::Busy);
+  const std::optional<CellErrorDetail> restored = wb.sheet(0U).error_detail_at(0U, 0U);
+  ASSERT_TRUE(restored.has_value());
+  EXPECT_EQ(restored->code, ErrorCode::Busy);
+  EXPECT_EQ(restored->shape, CellErrorDetail::Shape::kSubType);
+  EXPECT_EQ(restored->sub_type, 7U);
+  EXPECT_EQ(wb.host_tokens().capture_touches(cell), prior_touches);
+}
+
+void AssertValueReadersFreeze(CycleDriver driver) {
+  Workbook wb = Workbook::create();
+  const std::size_t other = wb.add_sheet("Other");
+  SetFormula(wb, 0U, 0U, "=B1+1");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  SetFormula(wb, 0U, 4U, "=A1+6");
+  SetFormula(wb, 0U, 7U, "=E1+1");
+  SetFormula(wb, 1U, 7U, "=E1+2");
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(other, 0U, 0U, "=Sheet1!H1+10")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 4U), 7.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 7U), 8.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 1U, 7U), 9.0);
+  EXPECT_EQ(CellValue(wb, other, 0U, 0U), Value::number(18.0));
+
+  SetFormula(wb, 0U, 1U, "=A1+1");
+  RunCycleRecalc(wb, driver);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 1.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 1U), 0.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 4U), 7.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 7U), 8.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 1U, 7U), 9.0);
+  EXPECT_EQ(CellValue(wb, other, 0U, 0U), Value::number(18.0));
+
+  SetFormula(wb, 0U, 9U, "=A1+1");
+  SetFormula(wb, 1U, 9U, "=J1+1");
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(other, 0U, 1U, "=Sheet1!J1+1")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 9U), 0.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 1U, 9U), 0.0);
+  EXPECT_EQ(CellValue(wb, other, 0U, 1U), Value::number(0.0));
+  const std::vector<CellNodeId> marks{{0U, 0U, 0U}, {0U, 0U, 1U}, {0U, 0U, 4U}, {0U, 0U, 7U},
+                                      {0U, 0U, 9U}, {0U, 1U, 7U}, {0U, 1U, 9U}};
+  const auto other_id = static_cast<std::uint16_t>(other);
+  const std::vector<CellNodeId> other_marks{{other_id, 0U, 0U}, {other_id, 0U, 1U}};
+  EXPECT_EQ(CycleMarks(wb), marks);
+  EXPECT_EQ(CycleMarks(wb, other_id), other_marks);
+
+  // Another recalc through the same entry keeps the frozen values and marks.
+  RunCycleRecalc(wb, driver);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 4U), 7.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 9U), 0.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 1U, 9U), 0.0);
+  EXPECT_EQ(CellValue(wb, other, 0U, 0U), Value::number(18.0));
+  EXPECT_EQ(CellValue(wb, other, 0U, 1U), Value::number(0.0));
+  EXPECT_EQ(CycleMarks(wb), marks);
+  EXPECT_EQ(CycleMarks(wb, other_id), other_marks);
+}
+
+TEST(CycleReaders, ValueReadersFreezeSerial) {
+  AssertValueReadersFreeze(CycleDriver::kSerial);
+}
+
+TEST(CycleReaders, ValueReadersFreezeParallel) {
+  AssertValueReadersFreeze(CycleDriver::kParallel);
+}
+
+TEST(CycleReaders, ValueReadersFreezeFull) {
+  AssertValueReadersFreeze(CycleDriver::kFull);
+}
+
+TEST(CycleReaders, ValueReadersFreezeFullParallel) {
+  AssertValueReadersFreeze(CycleDriver::kFullParallel);
+}
+
+void AssertRangeAndSpillChildReadersFreeze(CycleDriver driver) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 1U, Value::number(5.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 10U, Value::number(1.0))));
+  SetFormula(wb, 0U, 0U, "=SEQUENCE(2)+B1");
+  SetFormula(wb, 0U, 5U, "=SUM(A1:B1)");
+  SetFormula(wb, 0U, 6U, "=A2*10+K1");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_EQ(wb.sheet(0U).resolve_cell_value(1U, 0U), Value::number(7.0));
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 5U), 11.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 6U), 71.0);
+
+  // A computed F1 would be 6 and G1 72; both keep their prior values.
+  SetFormula(wb, 0U, 1U, "=A1+1");
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 10U, Value::number(2.0))));
+  RunCycleRecalc(wb, driver);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 6.0);
+  EXPECT_EQ(wb.sheet(0U).resolve_cell_value(1U, 0U), Value::number(7.0));
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 1U), 0.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 5U), 11.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 6U), 71.0);
+
+  // Readers entered after the cycle closed hold 0 rather than 2 and 12.
+  SetFormula(wb, 0U, 7U, "=COUNTA(A1:B1)");
+  SetFormula(wb, 0U, 8U, "=A2+5");
+  RunCycleRecalc(wb, driver);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 7U), 0.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 8U), 0.0);
+  EXPECT_EQ(CycleMarks(wb), (std::vector<CellNodeId>{
+                                {0U, 0U, 0U}, {0U, 0U, 1U}, {0U, 0U, 5U}, {0U, 0U, 6U}, {0U, 0U, 7U}, {0U, 0U, 8U}}));
+}
+
+TEST(CycleReaders, RangeAndSpillChildReadersFreezeSerial) {
+  AssertRangeAndSpillChildReadersFreeze(CycleDriver::kSerial);
+}
+
+TEST(CycleReaders, RangeAndSpillChildReadersFreezeParallel) {
+  AssertRangeAndSpillChildReadersFreeze(CycleDriver::kParallel);
+}
+
+TEST(CycleReaders, NonValueReadersEvaluateNormally) {
+  Workbook wb = Workbook::create();
+  SetFormula(wb, 0U, 0U, "=B1+1");
+  SetFormula(wb, 0U, 1U, "=A1+1");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  SetFormula(wb, 0U, 2U, "=ISFORMULA(A1)");
+  SetFormula(wb, 0U, 3U, "=ROW(A1)");
+  SetFormula(wb, 0U, 4U, "=LEN(FORMULATEXT(A1))");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  const Value is_formula = CellValue(wb, 0U, 0U, 2U);
+  ASSERT_TRUE(is_formula.is_boolean()) << is_formula.debug_to_string();
+  EXPECT_TRUE(is_formula.as_boolean());
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 3U), 1.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 4U), 5.0);
+  EXPECT_EQ(CycleMarks(wb), (std::vector<CellNodeId>{{0U, 0U, 0U}, {0U, 0U, 1U}}));
+}
+
+TEST(CycleReaders, UnblockedReaderLosesItsMark) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 2U, Value::boolean(true))));
+  SetFormula(wb, 0U, 0U, "=B1+1");
+  SetFormula(wb, 0U, 4U, "=IF(C1,A1+1,5)");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 4U), 2.0);
+  SetFormula(wb, 0U, 1U, "=A1+1");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 4U), 2.0);
+  EXPECT_TRUE(HasCycleMark(CycleMarks(wb), CellNodeId{0U, 0U, 4U}));
+
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 2U, Value::boolean(false))));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 4U), 5.0);
+  EXPECT_FALSE(HasCycleMark(CycleMarks(wb), CellNodeId{0U, 0U, 4U}));
+}
+
+TEST(CycleReaders, BrokenCycleReleasesItsReadersInTheSameRecalc) {
+  Workbook wb = Workbook::create();
+  SetFormula(wb, 0U, 0U, "=B1+1");
+  SetFormula(wb, 0U, 2U, "=A1+5");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  SetFormula(wb, 0U, 1U, "=A1+1");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 2U), 6.0);
+  EXPECT_TRUE(HasCycleMark(CycleMarks(wb), CellNodeId{0U, 0U, 2U}));
+
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 1U, Value::number(10.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 11.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 2U), 16.0);
+  EXPECT_TRUE(CycleMarks(wb).empty());
+}
+
+TEST(CycleReaders, SeedOnlyCellNeverBecomesAHit) {
+  Workbook wb = Workbook::create();
+  SetFormula(wb, 0U, 0U, "=IF(TRUE,1,A1)");
+  SetFormula(wb, 0U, 1U, "=A1+5");
+  const auto result = wb.recalc(default_registry());
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  EXPECT_GT(result.value().observed_cells, 0U);
+  EXPECT_EQ(result.value().cycle_cells, 0U);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 1.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 1U), 6.0);
+  EXPECT_TRUE(CycleMarks(wb).empty());
+}
+
+void AssertOnSolveRecordsReadMembersAndMarkedReaders(CycleDriver driver);
+
+TEST(CycleReaders, OnSolveRecordsReadMembersAndMarkedReaders) {
+  AssertOnSolveRecordsReadMembersAndMarkedReaders(CycleDriver::kSerial);
+}
+
+TEST(CycleReaders, OnSolveRecordsReadMembersAndMarkedReadersParallel) {
+  AssertOnSolveRecordsReadMembersAndMarkedReaders(CycleDriver::kParallel);
+}
+
+void AssertOnSolveRecordsReadMembersAndMarkedReaders(CycleDriver driver) {
+  Workbook wb = Workbook::create();
+  IterativeOptions options;
+  options.enabled = true;
+  options.max_iterations = 100U;
+  options.max_change = 0.001;
+  wb.set_iterative_options(options);
+  SetFormula(wb, 0U, 23U, "=(X1+6)/2");
+  SetFormula(wb, 0U, 24U, "=X1+1");
+  SetFormula(wb, 0U, 0U, "=IF(B1>0,B1,D1+F1)+Y1*0");
+  SetFormula(wb, 0U, 1U, "=A1/2+1");
+  SetFormula(wb, 0U, 2U, "=A1+10");
+  SetFormula(wb, 0U, 3U, "=C1+1");
+  SetFormula(wb, 0U, 4U, "=IF(TRUE,X1,A1)");
+  SetFormula(wb, 0U, 5U, "=E1+1");
+  SetFormula(wb, 0U, 7U, "=1");
+  SetFormula(wb, 0U, 8U, "=H1+1");
+  SetFormula(wb, 0U, 9U, "=I1+1");
+  RunCycleRecalc(wb, driver);
+  EXPECT_TRUE(wb.recalc_engine().unresolved_cycle_cells(0U).empty());
+  EXPECT_EQ(CycleMarks(wb), (std::vector<CellNodeId>{{0U, 0U, 0U},
+                                                     {0U, 0U, 1U},
+                                                     {0U, 0U, 2U},
+                                                     {0U, 0U, 3U},
+                                                     {0U, 0U, 4U},
+                                                     {0U, 0U, 5U},
+                                                     {0U, 0U, 23U},
+                                                     {0U, 0U, 24U}}));
+  EXPECT_NEAR(NumberAt(wb, 0U, 0U), 2.0, 0.01);
+  EXPECT_NEAR(NumberAt(wb, 0U, 1U), 2.0, 0.01);
+  EXPECT_NEAR(NumberAt(wb, 0U, 2U), 12.0, 0.01);
+  EXPECT_NEAR(NumberAt(wb, 0U, 3U), 13.0, 0.01);
+  EXPECT_NEAR(NumberAt(wb, 0U, 4U), 6.0, 0.01);
+  EXPECT_NEAR(NumberAt(wb, 0U, 5U), 7.0, 0.01);
+}
+
+void AssertOffStaticAcyclicComponentReadsAnotherCycle(CycleDriver driver) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 23U, Value::number(4.0))));
+  SetFormula(wb, 0U, 0U, "=IF(FALSE,B1,X1)");
+  SetFormula(wb, 0U, 1U, "=A1+1");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 4.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 1U), 5.0);
+
+  SetFormula(wb, 0U, 23U, "=X1+1");
+  RunCycleRecalc(wb, driver);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 4.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 1U), 5.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 23U), 0.0);
+  EXPECT_EQ(wb.recalc_engine().unresolved_cycle_cells(0U), (std::vector<CellNodeId>{{0U, 0U, 23U}}));
+  EXPECT_EQ(CycleMarks(wb), (std::vector<CellNodeId>{{0U, 0U, 0U}, {0U, 0U, 1U}, {0U, 0U, 23U}}));
+}
+
+TEST(CycleReaders, OffStaticAcyclicComponentReadsAnotherCycleSerial) {
+  AssertOffStaticAcyclicComponentReadsAnotherCycle(CycleDriver::kSerial);
+}
+
+TEST(CycleReaders, OffStaticAcyclicComponentReadsAnotherCycleParallel) {
+  AssertOffStaticAcyclicComponentReadsAnotherCycle(CycleDriver::kParallel);
+}
+
+TEST(CycleReaders, FusedDynamicCycleLeavesReadAcyclicCellUnmarked) {
+  Workbook wb = Workbook::create();
+  IterativeOptions options;
+  options.enabled = true;
+  options.max_iterations = 2U;
+  wb.set_iterative_options(options);
+  SetFormula(wb, 0U, 0U, "=INDIRECT(\"A1\")+1");
+  SetFormula(wb, 0U, 25U, "=IF(FALSE,Z1,7+0*NOW())");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 25U), 7.0);
+  EXPECT_EQ(CycleMarks(wb), (std::vector<CellNodeId>{{0U, 0U, 0U}}));
+}
+
+TEST(CycleFreeze, PriorSpillSnapshotAllocationFailureUsesNumError) {
+  Workbook wb = Workbook::create();
+  SetFormula(wb, 0U, 0U, "=SEQUENCE(2)");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  const SpillRegion* prior = wb.sheet(0U).spill_region_at_anchor(0U, 0U);
+  ASSERT_NE(prior, nullptr);
+  EXPECT_EQ(prior->rows, 2U);
+
+  DepGraph graph;
+  VolatileTracker volatiles;
+  DynamicReadLog log(wb, volatiles, graph, 0U);
+  log.set_full_capture(true);
+  const CellNodeId anchor{0U, 0U, 0U};
+  log.capture_prior(anchor, wb.sheet(0U));
+  log.restore_frozen(wb, anchor, nullptr, nullptr);
+
+  const Value restored = CellValue(wb, 0U, 0U, 0U);
+  ASSERT_TRUE(restored.is_error()) << restored.debug_to_string();
+  EXPECT_EQ(restored.as_error(), ErrorCode::Num);
+  EXPECT_EQ(wb.sheet(0U).spill_region_at_anchor(0U, 0U), nullptr);
+}
+
+TEST(CycleFormulaText, FormulaTextAndItsReaderEvaluate) {
+  Workbook wb = Workbook::create();
+  SetFormula(wb, 0U, 0U, "=B1+1");
+  SetFormula(wb, 0U, 1U, "=A1+1");
+  SetFormula(wb, 0U, 2U, "=FORMULATEXT(A1)");
+  SetFormula(wb, 0U, 3U, "=LEN(FORMULATEXT(A1))");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  const Value text = CellValue(wb, 0U, 0U, 2U);
+  ASSERT_TRUE(text.is_text()) << text.debug_to_string();
+  EXPECT_EQ(text.as_text(), "=B1+1");
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 3U), 5.0);
+  EXPECT_EQ(CycleMarks(wb), (std::vector<CellNodeId>{{0U, 0U, 0U}, {0U, 0U, 1U}}));
+}
+
+TEST(CycleObserver, CycleFreeBookObservesNothing) {
+  Workbook wb = Workbook::create();
+  SetFormula(wb, 0U, 0U, "=1+1");
+  SetFormula(wb, 0U, 1U, "=A1+1");
+  const auto result = wb.recalc(default_registry());
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  EXPECT_EQ(result.value().observed_cells, 0U);
+  EXPECT_EQ(result.value().cells_evaluated, 2U);
+}
+
 class SpilledCellRead : public ::testing::TestWithParam<SpillReadDriver> {};
 
 // A1 `=B2*10` reads the second cell of B1's spill, whichever was entered
@@ -904,8 +1467,8 @@ TEST_P(SpilledCellRead, ReaderFollowsTheSpill) {
   EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 0.0) << "no spill";
 }
 
-// B1 `=SEQUENCE(2)+D1` with D1 `=B2+100`: D1 reads B1's own spill, which is
-// circular.
+// B1 `=SEQUENCE(2)+D1` with D1 `=B2+100`: D1 reads B1's own spill, so the
+// cycle has no prior values.
 TEST_P(SpilledCellRead, ReadingTheAnchorsOwnSpillIsCircular) {
   Workbook wb = Workbook::create();
   SetFormula(wb, 0U, 1U, "=SEQUENCE(2)+D1");
@@ -913,16 +1476,16 @@ TEST_P(SpilledCellRead, ReadingTheAnchorsOwnSpillIsCircular) {
   RecalcSpillBook(wb, GetParam());
   RecalcSpillBook(wb, GetParam());
   const Value d1 = CellValue(wb, 0U, 0U, 3U);
-  ASSERT_TRUE(d1.is_error()) << d1.debug_to_string();
-  EXPECT_EQ(d1.as_error(), ErrorCode::Ref);
+  ASSERT_TRUE(d1.is_number()) << d1.debug_to_string();
+  EXPECT_DOUBLE_EQ(d1.as_number(), 0.0);
 }
 
 INSTANTIATE_TEST_SUITE_P(Drivers, SpilledCellRead,
                          ::testing::Values(SpillReadDriver::kSerial, SpillReadDriver::kParallel));
 
 // A legacy array block E1:E2 whose formula reads its own anchor is a cycle.
-// The cycle value fills the whole block, which keeps its formula and its
-// write protection, whichever driver commits it.
+// With no prior value, 0 fills the block, which keeps its formula and write
+// protection whichever driver commits it.
 class ArrayBlockCycle : public ::testing::TestWithParam<SpillReadDriver> {};
 
 TEST_P(ArrayBlockCycle, CycleValueFillsTheWholeBlock) {

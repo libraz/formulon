@@ -890,9 +890,10 @@ class Workbook {
   /// Sets iterative-calc options for the workbook's recalc engine.
   /// Defaults match Excel's out-of-the-box settings:
   /// `{ enabled = false, max_iterations = 100, max_change = 0.001 }`.
-  /// Setting `enabled = true` opts in to circular-reference resolution;
-  /// circular SCCs that previously surfaced `#REF!` will then be solved
-  /// via fixed-point iteration up to `max_iterations` passes.
+  /// When disabled, circular components and cells that read their values keep
+  /// their prior cached values (0 if none), including spills. When enabled,
+  /// cyclic components are solved by fixed-point iteration up to
+  /// `max_iterations` passes.
   ///
   /// `max_iterations` is clamped to `kMaxIterationsCap`, so a value
   /// above it reads back as the cap. The clamp lives here because this is

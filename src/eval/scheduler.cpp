@@ -14,6 +14,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -234,7 +235,8 @@ enum class CellEvalStatus { kSkipped, kArenaExhausted, kCommitted };
 // `commit_mutex` when given; a pure-input cell is `kSkipped` and nothing is written.
 CellEvalStatus evaluate_formula_cell(Workbook& wb, Sheet& sheet, CellNodeId cell, const FunctionRegistry& registry,
                                      Arena& arena, SpillReleaseCallback release_callback, void* release_user_data,
-                                     const ReadObservation& obs, std::mutex* commit_mutex) {
+                                     const ReadObservation& obs, std::mutex* commit_mutex,
+                                     std::optional<bool>* reader_hit) {
   // `staged` must outlive the commit below: a formula whose result is a
   // string literal returns a view into its own source text, and
   // `set_cell_cached_value` is what deep-copies those bytes into the cell.
@@ -246,6 +248,7 @@ CellEvalStatus evaluate_formula_cell(Workbook& wb, Sheet& sheet, CellNodeId cell
   EvaluateCellOptions opts;
   opts.spill_release_callback = release_callback;
   opts.spill_release_user_data = release_user_data;
+  opts.cycle_hits = obs.cycle_hits;
   obs.observe(cell, opts, &sheet);
   const CellResult result = evaluate_cell_for_recalc(wb, sheet, staged, cell.row, cell.col, registry, arena, opts);
   if (obs.log != nullptr) {
@@ -261,6 +264,9 @@ CellEvalStatus evaluate_formula_cell(Workbook& wb, Sheet& sheet, CellNodeId cell
     commit_cell_result(sheet, cell.row, cell.col, result);
   }
   publish_host_touches(wb, cell, result.host_touches);
+  if (reader_hit != nullptr && obs.cycle_hits != nullptr) {
+    *reader_hit = result.cycle_hit;
+  }
   obs.note_commit(cell);
   return CellEvalStatus::kCommitted;
 }
@@ -277,61 +283,10 @@ SccOutcome process_scc(const std::vector<CellNodeId>& component, Workbook& wb, c
   const std::size_t sheet_count = wb.sheet_count();
 
   if (is_cyclic_component(component, graph)) {
-    // The read-ordered settle (iterative calc off) or the solver (on) drives
-    // the evaluator below, synchronously inside this worker. Concurrent SCC
-    // processors operate on disjoint cells (different SCCs by construction),
-    // so the cell-store mutex only ever contends inside `commit`.
+    assert(iter_opts.enabled);
     CyclicComponentEvaluator evaluator(wb, registry, arena, release_callback, release_user_data, obs.log, obs.ordinal,
                                        &write_mutex);
-    auto evaluate_one = [&](CellNodeId c) { return evaluator.evaluate(c, nullptr); };
-    auto commit = [&](CellNodeId c, Value v) { evaluator.commit(c, v); };
-
     const std::vector<CellNodeId> cells = cells_of_component(component);
-    if (!iter_opts.enabled) {
-      // Excel judges circularity by what evaluation reads, so only a cycle
-      // that reads back into itself is one; `settle_component_by_reads` is
-      // the rule the serial drivers apply too.
-      const bool dynamic_cycle = obs.log != nullptr && closes_through_dynamic_edge(component, graph);
-      const bool settled = !dynamic_cycle && settle_component_by_reads(cells, evaluator);
-      if (arena.exhausted()) {
-        out.arena_exhausted = true;
-        return out;
-      }
-      if (settled) {
-        out.cells_evaluated += cells.size();
-        return out;
-      }
-      // Otherwise every member surfaces #REF! (0 for a cell that is its own
-      // cycle), except that a cycle closing through an OFFSET / INDIRECT read
-      // keeps its members at their last value, as Excel does.
-      if (dynamic_cycle) {
-        {
-          std::lock_guard<std::mutex> guard(write_mutex);
-          obs.log->restore_prior_values(wb, component);
-        }
-        obs.log->restore_prior_touches(wb, component);
-      }
-      out.unresolved_cycle = true;
-      const Value unresolved = unresolved_cycle_value(component);
-      for (CellNodeId c : component) {
-        if (c.sheet_id >= sheet_count) {
-          continue;
-        }
-        obs.note_commit(c);
-        if (dynamic_cycle) {
-          continue;
-        }
-        Sheet& sheet = wb.sheet(c.sheet_id);
-        {
-          std::lock_guard<std::mutex> guard(write_mutex);
-          SpillCommitter committer(&sheet, c.row, c.col, release_callback, release_user_data);
-          sheet.set_cell_cached_value(c.row, c.col, committer.commit(unresolved));
-          sheet.clear_error_detail(c.row, c.col);
-        }
-        publish_host_touches(wb, c, {});
-      }
-      return out;
-    }
     if (obs.log != nullptr) {
       // A reader already evaluated as a singleton starts from the value it showed before.
       {
@@ -340,17 +295,14 @@ SccOutcome process_scc(const std::vector<CellNodeId>& component, Workbook& wb, c
       }
       obs.log->restore_prior_touches(wb, cells);
     }
-    {
-      std::lock_guard<std::mutex> guard(write_mutex);
-      prepare_iterative_component_seeds(wb, cells);
-    }
-    const IterativeOutcome outcome =
-        run_iterative_solve(cells, iter_opts, evaluate_one, commit, progress_cb, progress_user_data);
-    if (arena.exhausted()) {
+    CyclicComponentEvaluator::SolveOutcome outcome = evaluator.solve(cells, iter_opts, progress_cb, progress_user_data);
+    if (evaluator.arena_exhausted()) {
       out.arena_exhausted = true;
       return out;
     }
-    if (outcome.converged) {
+    out.cycle_members = std::move(outcome.members);
+    out.cycle_reads = std::move(outcome.trace);
+    if (outcome.iteration.converged) {
       ++out.cycle_recoveries;
       out.cells_evaluated += cells.size();
     }
@@ -363,8 +315,8 @@ SccOutcome process_scc(const std::vector<CellNodeId>& component, Workbook& wb, c
     return out;
   }
   Sheet& sheet = wb.sheet(only.sheet_id);
-  const CellEvalStatus status =
-      evaluate_formula_cell(wb, sheet, only, registry, arena, release_callback, release_user_data, obs, &write_mutex);
+  const CellEvalStatus status = evaluate_formula_cell(wb, sheet, only, registry, arena, release_callback,
+                                                      release_user_data, obs, &write_mutex, &out.singleton_reader_hit);
   if (status == CellEvalStatus::kArenaExhausted) {
     out.arena_exhausted = true;
   } else if (status == CellEvalStatus::kCommitted) {
@@ -457,6 +409,12 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
   const auto observation = [&](std::size_t layer, std::size_t position) {
     return ReadObservation{&dynamic.log(), (static_cast<std::uint64_t>(layer) << 32U) | position};
   };
+  const auto finish_wave = [&]() {
+    return engine.finish_wave_locked(
+        wb, dynamic, wave_budget, release_queue,
+        "parallel spill recovery or dynamic-reference retries exceeded the bounded wave budget");
+  };
+  bool caller_cycle_mode = false;
 
   if (pass == CyclePass::kRun) {
     engine.begin_explicit_cycle_pass_locked();
@@ -482,8 +440,25 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
     std::unordered_set<CellNodeId, CellNodeIdHash> dirty_nodes;
     dirty_nodes.reserve(engine.dirty_.size());
     engine.dirty_.for_each([&](CellNodeId c) { dirty_nodes.insert(c); });
-    std::vector<std::vector<CellNodeId>> dirty_sccs = engine.condense_dirty_locked(dynamic, dirty_nodes);
+    std::unordered_set<CellNodeId, CellNodeIdHash> observed;
+    std::vector<std::vector<CellNodeId>> dirty_sccs = engine.condense_dirty_locked(dynamic, wb, dirty_nodes, &observed);
     scc_nodes_considered += dirty_nodes.size();
+    caller_cycle_mode = caller_cycle_mode || engine.cycle_state_needs_caller_locked(dirty_sccs);
+    if (caller_cycle_mode) {
+      RecalcStats wave_stats;
+      const RecalcEngine::SerialEvalPass eval_pass{
+          wb,          registry, dynamic, release_callback, &release_queue, wave_stats, kArenaExhaustedParallel,
+          *arenas[0U], observed};
+      RETURN_IF_ERROR(engine.evaluate_dirty_components_locked(eval_pass, dirty_sccs, nullptr, kArenaExhaustedParallel));
+      cells_evaluated += wave_stats.cells_evaluated;
+      sccs_processed += dirty_sccs.size();
+      ++serial_fallback_steps;
+      ASSIGN_OR_RETURN(const bool another_wave, finish_wave());
+      if (another_wave) {
+        continue;
+      }
+      break;
+    }
 
     // Assign condensed-graph indices. Every emitted component is dirty by
     // construction, so no filtering pass is needed.
@@ -502,6 +477,19 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
     const IterativeOptions iter_opts = engine.iterative_options();
     const IterativeProgressCb progress_cb = engine.progress_cb_;
     void* const progress_user_data = engine.progress_user_data_;
+    const auto merge_cycle_state = [&](const std::vector<CellNodeId>& component, const SccOutcome& outcome) {
+      if (is_cyclic_component(component, engine.graph_)) {
+        auto members = outcome.cycle_members;
+        engine.add_dynamic_cycle_members_locked(component, members);
+        engine.note_component_cycle_state_locked(
+            component, members, outcome.cycle_reads.readers(engine, wb, cells_of_component(component), members));
+      } else {
+        engine.note_component_cycle_state_locked(component, {}, {});
+        if (outcome.singleton_reader_hit.value_or(false)) {
+          engine.cycle_readers_.insert_or_assign(component.front(), ReaderKind::kMarked);
+        }
+      }
+    };
 
     std::vector<std::vector<LayerProducer>> producers_by_sheet(wb.sheet_count());
     for (std::size_t layer_index = 0U; layer_index < layers.size(); ++layer_index) {
@@ -538,36 +526,42 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
       //
       // Value volatility (`RAND` / `NOW` / `TODAY` / ...) is a different
       // property: the result changes every pass, but every cell read is
-      // still described by an edge, so the layering is complete and those
-      // super-nodes stay poolable. Only the dynamic-reference class loses
-      // parallelism. Running them on the calling thread is also what lets
-      // their reads be observed without a per-worker log.
+      // still described by an edge. Observed cycle readers outside a cyclic
+      // component run on the caller so they can consult the confirmed state.
       std::vector<std::size_t> pooled;
       std::vector<std::size_t> isolated;
       pooled.reserve(layer.size());
       for (const std::size_t scc_id : layer) {
-        bool dynamic_reference_bearing = false;
-        for (const CellNodeId member : idx.components[scc_id]) {
+        const auto& component = idx.components[scc_id];
+        const bool cyclic = is_cyclic_component(component, engine.graph_);
+        bool run_on_caller = false;
+        for (const CellNodeId member : component) {
           // A host function that is not thread-safe runs on the calling thread only.
-          if (dynamic.log().observes(member) || engine.host_thread_affine_cells_.count(member) != 0U) {
-            dynamic_reference_bearing = true;
+          if (dynamic.log().observes(member) || engine.host_thread_affine_cells_.count(member) != 0U ||
+              (!cyclic && observed.count(member) != 0U)) {
+            run_on_caller = true;
             break;
           }
         }
-        (dynamic_reference_bearing ? isolated : pooled).push_back(scc_id);
+        (run_on_caller ? isolated : pooled).push_back(scc_id);
       }
 
       // Runs `sccs` in order on the calling thread; false once the arena is exhausted.
       const auto run_on_caller = [&](const std::vector<std::size_t>& sccs) {
         Arena& arena = *arenas[0U];
         for (std::size_t position = 0U; position < sccs.size(); ++position) {
-          const SccOutcome o = process_scc(idx.components[sccs[position]], wb, engine.graph_, registry, iter_opts,
-                                           arena, progress_cb, progress_user_data, write_mutex, release_callback,
-                                           &release_queue, observation(layer_index, position + 1U));
+          const auto& component = idx.components[sccs[position]];
+          engine.note_component_cycle_state_locked(component, {}, {});
+          ReadObservation obs = observation(layer_index, position + 1U);
+          if (observed.count(component.front()) != 0U) {
+            obs.cycle_hits = &engine;
+          }
+          const SccOutcome o = process_scc(component, wb, engine.graph_, registry, iter_opts, arena, progress_cb,
+                                           progress_user_data, write_mutex, release_callback, &release_queue, obs);
           if (o.arena_exhausted) {
             return false;
           }
-          engine.note_component_cycle_state_locked(idx.components[sccs[position]], o.unresolved_cycle);
+          merge_cycle_state(component, o);
           cells_evaluated += o.cells_evaluated;
           cycle_recoveries += o.cycle_recoveries;
         }
@@ -625,7 +619,7 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
         if (o.arena_exhausted) {
           return make_error(FormulonErrorCode::kOutOfMemory, kArenaExhaustedParallel);
         }
-        engine.note_component_cycle_state_locked(idx.components[pooled[i]], o.unresolved_cycle);
+        merge_cycle_state(idx.components[pooled[i]], o);
         cells_evaluated += o.cells_evaluated;
         cycle_recoveries += o.cycle_recoveries;
       }
@@ -703,14 +697,27 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
           continue;
         }
         Sheet& sheet = wb.sheet(c.sheet_id);
-        const CellEvalStatus status =
-            evaluate_formula_cell(wb, sheet, c, registry, arena, release_callback, &release_queue,
-                                  observation(layers.size(), position + 1U), /*commit_mutex=*/nullptr);
+        engine.capture_lent_prior_locked(wb, c);
+        ReadObservation obs = observation(layers.size(), position + 1U);
+        if (observed.count(c) != 0U) {
+          engine.unresolved_cycle_cells_.erase(c);
+          obs.cycle_hits = &engine;
+        }
+        std::optional<bool> reader_hit;
+        const CellEvalStatus status = evaluate_formula_cell(wb, sheet, c, registry, arena, release_callback,
+                                                            &release_queue, obs, /*commit_mutex=*/nullptr, &reader_hit);
         if (status == CellEvalStatus::kSkipped) {
           continue;
         }
         if (status == CellEvalStatus::kArenaExhausted) {
           return make_error(FormulonErrorCode::kOutOfMemory, kArenaExhaustedParallel);
+        }
+        if (reader_hit.has_value()) {
+          if (*reader_hit) {
+            engine.cycle_readers_.insert_or_assign(c, ReaderKind::kMarked);
+          } else {
+            engine.cycle_readers_.erase(c);
+          }
         }
         ++cells_evaluated;
         ++sccs_processed;  // Treat a standalone formula as its own component.
@@ -718,33 +725,28 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
       ++serial_fallback_steps;
     }
 
-    ASSIGN_OR_RETURN(const bool another_wave,
-                     engine.finish_wave_locked(
-                         wb, dynamic, wave_budget, release_queue,
-                         "parallel spill recovery or dynamic-reference retries exceeded the bounded wave budget"));
-    if (another_wave) {
-      continue;
+    ASSIGN_OR_RETURN(const bool another_wave, finish_wave());
+    if (!another_wave) {
+      break;
     }
-
-    // Phase 5: clear the dirty set.
-    engine.dirty_.clear();
-    engine.disabled_cycle_refs_pending_ = false;
-
-    if (stats != nullptr) {
-      stats->cells_evaluated = cells_evaluated;
-      stats->sccs_processed = sccs_processed;
-      stats->scc_nodes_considered = scc_nodes_considered;
-      stats->parallel_steps = parallel_steps;
-      stats->serial_fallback_steps = serial_fallback_steps;
-      stats->cycle_recoveries = cycle_recoveries;
-      if (worker_pool != nullptr) {
-        stats->worker_threads_started = worker_pool->size();
-        stats->worker_threads_used = worker_pool->used_count();
-      }
-    }
-
-    return Expected<void, Error>::Ok();
   }
+
+  // Phase 5: clear the dirty set.
+  engine.dirty_.clear();
+
+  if (stats != nullptr) {
+    stats->cells_evaluated = cells_evaluated;
+    stats->sccs_processed = sccs_processed;
+    stats->scc_nodes_considered = scc_nodes_considered;
+    stats->parallel_steps = parallel_steps;
+    stats->serial_fallback_steps = serial_fallback_steps;
+    stats->cycle_recoveries = cycle_recoveries;
+    if (worker_pool != nullptr) {
+      stats->worker_threads_started = worker_pool->size();
+      stats->worker_threads_used = worker_pool->used_count();
+    }
+  }
+  return Expected<void, Error>::Ok();
 }
 
 /// Engine-internal scheduler entry. Workbook owns host drains, sweeps and flushes.

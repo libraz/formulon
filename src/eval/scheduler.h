@@ -45,9 +45,11 @@
 // evaluation cost.
 //
 // Layers with 0 or 1 super-nodes dispatch synchronously on the calling
-// thread (skipping the pool overhead). Cyclic SCCs are forwarded to
-// `iterative_solver` exactly as in the single-threaded engine; the
-// solver runs on whichever worker pulled the SCC off the queue.
+// thread (skipping the pool overhead). With iteration enabled, cyclic SCCs
+// are forwarded to `iterative_solver` as in the single-threaded engine; the
+// solver runs on whichever worker pulled the SCC off the queue. With
+// iteration disabled, a recalc that handles cycle state evaluates its waves
+// on the calling thread.
 //
 // Concurrency contract
 // --------------------
@@ -123,8 +125,7 @@ struct SchedulerStats {
   /// the pool. A layer can therefore contribute to this counter and to
   /// `parallel_steps` at once.
   std::uint64_t serial_fallback_steps = 0;
-  /// Number of cyclic SCCs successfully resolved by the iterative solver
-  /// (excluding `#REF!`-fallback components).
+  /// Number of cyclic SCCs successfully resolved by the iterative solver.
   std::uint64_t cycle_recoveries = 0;
   /// Number of worker OS threads successfully started for this complete
   /// recalc pass. A caller-only pass reports zero.

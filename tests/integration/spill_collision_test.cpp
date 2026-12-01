@@ -493,7 +493,7 @@ TEST(SpillCollision, AddingMergeWakesCommittedSpillAndSurfacesCollision) {
   EXPECT_EQ(StoredValue(wb, 0U, 0U, 0U).as_error(), ErrorCode::Spill);
 }
 
-void AssertCycleClearsOldSpill(Workbook& wb, bool parallel, bool partial) {
+void AssertCycleKeepsOldSpillAsFrozenValue(Workbook& wb, bool parallel, bool partial) {
   wb.set_excel_profile(mac_365_ja_jp_profile());
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 1U, Value::number(2.0))));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=SEQUENCE(B1)")));
@@ -523,25 +523,233 @@ void AssertCycleClearsOldSpill(Workbook& wb, bool parallel, bool partial) {
     ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   }
 
-  EXPECT_EQ(wb.sheet(0).spill_region_at_anchor(0U, 0U), nullptr);
-  EXPECT_EQ(StoredValue(wb, 0U, 0U, 0U).as_error(), ErrorCode::Ref);
-  EXPECT_EQ(StoredValue(wb, 0U, 0U, 1U).as_error(), ErrorCode::Ref);
-  EXPECT_TRUE(wb.sheet(0).resolve_cell_value(1U, 0U).is_blank());
+  const SpillRegion* spill = wb.sheet(0).spill_region_at_anchor(0U, 0U);
+  ASSERT_NE(spill, nullptr);
+  EXPECT_EQ(spill->rows, 2U);
+  EXPECT_EQ(spill->cols, 1U);
+  const Value a1 = wb.sheet(0).resolve_cell_value(0U, 0U);
+  const Value a2 = wb.sheet(0).resolve_cell_value(1U, 0U);
+  const Value b1 = wb.sheet(0).resolve_cell_value(0U, 1U);
+  ASSERT_TRUE(a1.is_number()) << a1.debug_to_string();
+  ASSERT_TRUE(a2.is_number()) << a2.debug_to_string();
+  ASSERT_TRUE(b1.is_number()) << b1.debug_to_string();
+  EXPECT_DOUBLE_EQ(a1.as_number(), 1.0);
+  EXPECT_DOUBLE_EQ(a2.as_number(), 2.0);
+  EXPECT_DOUBLE_EQ(b1.as_number(), 0.0);
+  EXPECT_TRUE(wb.sheet(0).blocked_spill_anchors().empty());
 }
 
-TEST(SpillCollision, CycleDisabledSerialClearsOldSpillBeforeRef) {
+TEST(SpillCollision, CycleDisabledSerialKeepsOldSpillAsTheFrozenValue) {
   Workbook wb = Workbook::create();
-  AssertCycleClearsOldSpill(wb, false, false);
+  AssertCycleKeepsOldSpillAsFrozenValue(wb, false, false);
 }
 
-TEST(SpillCollision, CycleDisabledPartialClearsOldSpillBeforeRef) {
+TEST(SpillCollision, CycleDisabledPartialKeepsOldSpillAsTheFrozenValue) {
   Workbook wb = Workbook::create();
-  AssertCycleClearsOldSpill(wb, false, true);
+  AssertCycleKeepsOldSpillAsFrozenValue(wb, false, true);
 }
 
-TEST(SpillCollision, CycleDisabledParallelClearsOldSpillBeforeRef) {
+TEST(SpillCollision, CycleDisabledParallelKeepsOldSpillAsTheFrozenValue) {
   Workbook wb = Workbook::create();
-  AssertCycleClearsOldSpill(wb, true, false);
+  AssertCycleKeepsOldSpillAsFrozenValue(wb, true, false);
+}
+
+TEST(CycleFreeze, SpillBlockIsKeptAndRestoredAfterDiscardSerial) {
+  Workbook wb = Workbook::create();
+  AssertCycleKeepsOldSpillAsFrozenValue(wb, false, false);
+}
+
+TEST(CycleFreeze, SpillBlockIsKeptAndRestoredAfterDiscardParallel) {
+  Workbook wb = Workbook::create();
+  AssertCycleKeepsOldSpillAsFrozenValue(wb, true, false);
+}
+
+TEST(CycleFreeze, DiscardReleasesTransientSpillToABlockedProducer) {
+  Workbook wb = Workbook::create();
+  wb.set_excel_profile(mac_365_ja_jp_profile());
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 1U, Value::number(0.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 4U, Value::number(0.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 5U, Value::number(0.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=IF(F1=0,0,IF(E1=0,SEQUENCE(3,2),1))")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 2U, 0U, "=IF(F1=0,0,IF(TRUE,SEQUENCE(4,2),B1))")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  ASSERT_TRUE(wb.sheet(0U).resolve_cell_value(2U, 0U).is_number());
+  EXPECT_DOUBLE_EQ(wb.sheet(0U).resolve_cell_value(2U, 0U).as_number(), 0.0);
+
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 5U, Value::number(1.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 4U, "=INDIRECT(\"B1\")")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+
+  const Value b1 = wb.sheet(0U).resolve_cell_value(0U, 1U);
+  const Value a3 = wb.sheet(0U).resolve_cell_value(2U, 0U);
+  ASSERT_TRUE(b1.is_number()) << b1.debug_to_string();
+  ASSERT_TRUE(a3.is_number()) << a3.debug_to_string();
+  EXPECT_DOUBLE_EQ(b1.as_number(), 0.0);
+  EXPECT_DOUBLE_EQ(a3.as_number(), 1.0);
+  const SpillRegion* producer_spill = wb.sheet(0U).spill_region_at_anchor(2U, 0U);
+  ASSERT_NE(producer_spill, nullptr);
+  EXPECT_EQ(producer_spill->rows, 4U);
+  EXPECT_EQ(producer_spill->cols, 2U);
+  const Value b6 = wb.sheet(0U).resolve_cell_value(5U, 1U);
+  ASSERT_TRUE(b6.is_number()) << b6.debug_to_string();
+  EXPECT_DOUBLE_EQ(b6.as_number(), 8.0);
+  EXPECT_EQ(wb.sheet(0U).spill_region_at_anchor(0U, 1U), nullptr);
+  EXPECT_TRUE(wb.sheet(0U).blocked_spill_anchors().empty());
+}
+
+void AssertOverlappingPriorAndTransientSpillsRestore(bool parallel) {
+  // B1:B3 and A2:C2 intersect at B2, while neither anchor is in the other range.
+  Workbook wb = Workbook::create();
+  wb.set_excel_profile(mac_365_ja_jp_profile());
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 4U, Value::number(0.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 5U, Value::number(0.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 1U, 0U, Value::number(0.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=IF(F1=0,SEQUENCE(3,1),E1*0+1)")));
+  if (parallel) {
+    eval::SchedulerConfig cfg;
+    cfg.num_threads = 2U;
+    ASSERT_TRUE(static_cast<bool>(eval::recalc_parallel(wb, cfg)));
+  } else {
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  }
+
+  const SpillRegion* prior_spill = wb.sheet(0U).spill_region_at_anchor(0U, 1U);
+  ASSERT_NE(prior_spill, nullptr);
+  EXPECT_EQ(prior_spill->rows, 3U);
+  EXPECT_EQ(prior_spill->cols, 1U);
+  for (std::uint32_t row = 0U; row < 3U; ++row) {
+    const Value value = wb.sheet(0U).resolve_cell_value(row, 1U);
+    ASSERT_TRUE(value.is_number()) << value.debug_to_string();
+    EXPECT_DOUBLE_EQ(value.as_number(), static_cast<double>(row + 1U));
+  }
+  const Value initial_a2 = StoredValue(wb, 0U, 1U, 0U);
+  ASSERT_TRUE(initial_a2.is_number()) << initial_a2.debug_to_string();
+  EXPECT_DOUBLE_EQ(initial_a2.as_number(), 0.0);
+
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 4U, "=INDIRECT(\"A2\")")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 1U, 0U, "=SEQUENCE(1,3)+B1*0")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 5U, Value::number(1.0))));
+  if (parallel) {
+    eval::SchedulerConfig cfg;
+    cfg.num_threads = 2U;
+    ASSERT_TRUE(static_cast<bool>(eval::recalc_parallel(wb, cfg)));
+  } else {
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  }
+
+  const SpillRegion* restored_spill = wb.sheet(0U).spill_region_at_anchor(0U, 1U);
+  ASSERT_NE(restored_spill, nullptr);
+  EXPECT_EQ(restored_spill->rows, 3U);
+  EXPECT_EQ(restored_spill->cols, 1U);
+  for (std::uint32_t row = 0U; row < 3U; ++row) {
+    const Value value = wb.sheet(0U).resolve_cell_value(row, 1U);
+    ASSERT_TRUE(value.is_number()) << value.debug_to_string();
+    EXPECT_DOUBLE_EQ(value.as_number(), static_cast<double>(row + 1U));
+  }
+  const Value a2 = StoredValue(wb, 0U, 1U, 0U);
+  ASSERT_TRUE(a2.is_number()) << a2.debug_to_string();
+  EXPECT_DOUBLE_EQ(a2.as_number(), 0.0);
+  EXPECT_EQ(wb.sheet(0U).spill_region_at_anchor(1U, 0U), nullptr);
+  EXPECT_TRUE(wb.sheet(0U).blocked_spill_anchors().empty());
+}
+
+TEST(CycleFreeze, OverlappingPriorAndTransientSpillsRestoreSerial) {
+  AssertOverlappingPriorAndTransientSpillsRestore(false);
+}
+
+TEST(CycleFreeze, OverlappingPriorAndTransientSpillsRestoreParallel) {
+  AssertOverlappingPriorAndTransientSpillsRestore(true);
+}
+
+TEST(CycleFreeze, RestoringTheBlockerDoesNotRetryTheDiscardedComponent) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 6U, Value::boolean(false))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 2U, "=IF(G1,IFERROR(A3,0),SEQUENCE(3))")));
+  ASSERT_TRUE(
+      static_cast<bool>(wb.set_cell_formula(0U, 2U, 0U, "=IF(G1,SEQUENCE(1,3)+N(ISNUMBER(C1))*0,SEQUENCE(1,3))")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  const Value before = StoredValue(wb, 0U, 2U, 0U);
+  ASSERT_TRUE(before.is_error()) << before.debug_to_string();
+  EXPECT_EQ(before.as_error(), ErrorCode::Spill);
+
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 6U, Value::boolean(true))));
+  const auto result = wb.recalc(eval::default_registry());
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  const SpillRegion* restored = wb.sheet(0U).spill_region_at_anchor(0U, 2U);
+  ASSERT_NE(restored, nullptr);
+  EXPECT_EQ(restored->rows, 3U);
+  const Value after = StoredValue(wb, 0U, 2U, 0U);
+  ASSERT_TRUE(after.is_error()) << after.debug_to_string();
+  EXPECT_EQ(after.as_error(), ErrorCode::Spill);
+  EXPECT_TRUE(wb.sheet(0U).blocked_spill_footprint_at(2U, 0U).has_value());
+}
+
+TEST(CycleFreeze, DiscardRetriesAReleasedProducerOutsideTheComponent) {
+  Workbook wb = Workbook::create();
+  wb.set_excel_profile(mac_365_ja_jp_profile());
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 5U, Value::boolean(false))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=IF(F1,IF(E1=0,SEQUENCE(3,2),1),0)")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 4U, "=IF(F1,C3,0)")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 7U, "=F1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 2U, 0U, "=IF(H1,SEQUENCE(4,2),0)")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+
+  // B1 and A3 share a layer. B1 spills first, closing the cycle through C3
+  // and blocking A3 at B3 without a dependency from the cycle to A3.
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 5U, Value::boolean(true))));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+
+  const Value frozen = StoredValue(wb, 0U, 0U, 1U);
+  ASSERT_TRUE(frozen.is_number()) << frozen.debug_to_string();
+  EXPECT_DOUBLE_EQ(frozen.as_number(), 0.0);
+  EXPECT_EQ(wb.sheet(0U).spill_region_at_anchor(0U, 1U), nullptr);
+  EXPECT_TRUE(wb.sheet(0U).resolve_cell_value(2U, 2U).is_blank());
+  const SpillRegion* released = wb.sheet(0U).spill_region_at_anchor(2U, 0U);
+  ASSERT_NE(released, nullptr);
+  EXPECT_EQ(released->rows, 4U);
+  EXPECT_EQ(released->cols, 2U);
+  const Value last = wb.sheet(0U).resolve_cell_value(5U, 1U);
+  ASSERT_TRUE(last.is_number()) << last.debug_to_string();
+  EXPECT_DOUBLE_EQ(last.as_number(), 8.0);
+  EXPECT_FALSE(wb.sheet(0U).blocked_spill_footprint_at(2U, 0U).has_value());
+}
+
+TEST(CycleFreeze, DiscardKeepsALaterReleaseOfANonMemberAnchor) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 1U, Value::number(5.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 10U, Value::boolean(true))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=B1+1+IF(FALSE,C1,0)")));
+  // ROWS(A1) orders B2 after A1's component without reading a value.
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 1U, 1U, "=IF(K1,SEQUENCE(1,2),0)+0*ROWS(A1)")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  const SpillRegion* blocker = wb.sheet(0U).spill_region_at_anchor(1U, 1U);
+  ASSERT_NE(blocker, nullptr);
+  EXPECT_EQ(blocker->cols, 2U);
+
+  // C1 joins A1's static component without reading it and is blocked at C2 until B2 shrinks later in the wave.
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=A1+1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 2U, "=IF(FALSE,A1,SEQUENCE(3))")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 10U, Value::boolean(false))));
+  const auto result = wb.recalc(eval::default_registry());
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  EXPECT_EQ(result.value().cycle_cells, 2U);
+
+  const Value a1 = StoredValue(wb, 0U, 0U, 0U);
+  const Value b1 = StoredValue(wb, 0U, 0U, 1U);
+  ASSERT_TRUE(a1.is_number()) << a1.debug_to_string();
+  ASSERT_TRUE(b1.is_number()) << b1.debug_to_string();
+  EXPECT_DOUBLE_EQ(a1.as_number(), 6.0);
+  EXPECT_DOUBLE_EQ(b1.as_number(), 0.0);
+  EXPECT_EQ(wb.sheet(0U).spill_region_at_anchor(1U, 1U), nullptr);
+  const SpillRegion* anchor = wb.sheet(0U).spill_region_at_anchor(0U, 2U);
+  ASSERT_NE(anchor, nullptr);
+  EXPECT_EQ(anchor->rows, 3U);
+  for (std::uint32_t row = 0U; row < 3U; ++row) {
+    const Value value = wb.sheet(0U).resolve_cell_value(row, 2U);
+    ASSERT_TRUE(value.is_number()) << value.debug_to_string();
+    EXPECT_DOUBLE_EQ(value.as_number(), static_cast<double>(row + 1U));
+  }
+  EXPECT_TRUE(wb.sheet(0U).blocked_spill_anchors().empty());
 }
 
 TEST(SpillCollision, VolatileSpillWithPersistentBlockerDoesNotLoopRecoveryWaves) {

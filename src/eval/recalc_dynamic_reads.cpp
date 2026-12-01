@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <mutex>
 #include <unordered_set>
 #include <vector>
 
@@ -12,6 +13,7 @@
 #include "eval/dynamic_read_log.h"
 #include "eval/function_registry.h"
 #include "eval/recalc_engine.h"
+#include "eval/spill_release.h"
 #include "sheet.h"
 #include "utils/arena.h"
 #include "workbook.h"
@@ -26,7 +28,42 @@ constexpr std::uint64_t kMaxCheckedSpillReadCells = 256U;
 }  // namespace
 
 RecalcEngine::DynamicReadPass::DynamicReadPass(RecalcEngine& engine, const Workbook& workbook)
-    : engine_(engine), workbook_(workbook), log_(workbook, engine.volatiles_, engine.graph_) {}
+    : engine_(engine), workbook_(workbook), log_(workbook, engine.volatiles_, engine.graph_) {
+  log_.set_full_capture(!engine.iterative_options().enabled);
+  log_.lend_priors(engine.lent_priors_);
+}
+
+void RecalcEngine::DynamicReadPass::discard_spill_retries(detail::SpillReleaseQueue& queue, std::size_t queued_before,
+                                                          const std::vector<CellNodeId>& cells) {
+  const std::unordered_set<CellNodeId, CellNodeIdHash> discarded(cells.begin(), cells.end());
+  std::lock_guard<std::mutex> guard(queue.mutex);
+  const auto first = queue.anchors.begin() + static_cast<std::ptrdiff_t>(queued_before);
+  const auto kept = std::remove_if(first, queue.anchors.end(), [&](CellNodeId cell) {
+    if (discarded.count(cell) == 0U) {
+      return false;
+    }
+    queue.queued.erase(cell);
+    return true;
+  });
+  queue.anchors.erase(kept, queue.anchors.end());
+}
+
+void RecalcEngine::DynamicReadPass::prune_frozen_from_wave(std::unordered_set<CellNodeId, CellNodeIdHash>& nodes) {
+  for (const CellNodeId cell : frozen_) {
+    if (nodes.erase(cell) != 0U) {
+      engine_.dirty_.unmark(cell);
+    }
+  }
+}
+
+std::vector<CellNodeId> RecalcEngine::DynamicReadPass::take_spill_retries(detail::SpillReleaseQueue& queue) {
+  auto released = queue.take();
+  // Check at the wave boundary so later releases cannot requeue a frozen anchor.
+  released.erase(
+      std::remove_if(released.begin(), released.end(), [&](CellNodeId cell) { return frozen_.count(cell) != 0U; }),
+      released.end());
+  return released;
+}
 
 void RecalcEngine::DynamicReadPass::settle_sccs(std::vector<std::vector<CellNodeId>>& sccs,
                                                 const std::unordered_set<CellNodeId, CellNodeIdHash>& nodes) {
@@ -44,6 +81,8 @@ void RecalcEngine::DynamicReadPass::settle_sccs(std::vector<std::vector<CellNode
 const std::vector<CellNodeId>& RecalcEngine::DynamicReadPass::end_wave(
     const std::unordered_set<CellNodeId, CellNodeIdHash>* closure, const FunctionRegistry* registry) {
   stale_ = engine_.reconcile_dynamic_reads_locked(workbook_, log_, closure, refreshed_);
+  stale_.erase(std::remove_if(stale_.begin(), stale_.end(), [&](CellNodeId cell) { return frozen_.count(cell) != 0U; }),
+               stale_.end());
   if (closure != nullptr && registry != nullptr) {
     discover_pending_candidates(*registry, *closure);
   }

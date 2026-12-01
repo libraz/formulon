@@ -22,6 +22,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -31,6 +32,9 @@
 
 #include "eval/declared_rect.h"
 #include "eval/dep_graph.h"
+#include "eval/spill_committer.h"
+#include "sheet_metadata.h"
+#include "utils/arena.h"
 #include "value.h"
 
 namespace formulon {
@@ -56,8 +60,19 @@ class DynamicReadLog {
  public:
   /// `volatiles` and `graph` decide which cells are observed; all three
   /// must outlive the log.
-  DynamicReadLog(const Workbook& workbook, const VolatileTracker& volatiles, const DepGraph& graph) noexcept
-      : workbook_(workbook), volatiles_(volatiles), graph_(graph) {}
+  DynamicReadLog(const Workbook& workbook, const VolatileTracker& volatiles, const DepGraph& graph,
+                 std::size_t prior_arena_max_bytes = std::numeric_limits<std::size_t>::max()) noexcept
+      : workbook_(workbook),
+        volatiles_(volatiles),
+        graph_(graph),
+        prior_arena_(kDefaultArenaChunkBytes, prior_arena_max_bytes) {}
+
+  /// Selects the full prior-value snapshot used when iteration is disabled.
+  void set_full_capture(bool full_capture) noexcept { full_capture_ = full_capture; }
+
+  /// Takes the priors `lent` holds in place of this log's own captures of
+  /// the same cells; `lent` must outlive this log.
+  void lend_priors(const DynamicReadLog* lent) noexcept { lent_ = lent; }
 
   /// Whether `cell` resolves references at evaluation time: it holds an
   /// OFFSET / INDIRECT, or it learned a dynamic-reference edge before.
@@ -91,6 +106,12 @@ class DynamicReadLog {
   /// graph: the cells a cycle closing through a dynamic read can hold.
   void keep_prior_values_fed_by_readers(const std::unordered_set<CellNodeId, CellNodeIdHash>& nodes);
 
+  /// Captures the complete pre-recalc state of `cell`, unless already captured.
+  void capture_prior(CellNodeId cell, const Sheet& sheet);
+
+  /// Captures formula cells fed by dynamic readers in the current dirty set.
+  void capture_fed_by_readers(const std::unordered_set<CellNodeId, CellNodeIdHash>& nodes);
+
   /// Writes back the value each of `cells` showed before this recalc first
   /// evaluated it, where one was kept. A formula cell that had no computed
   /// value shows 0, as Excel shows an uncomputed cell.
@@ -98,6 +119,14 @@ class DynamicReadLog {
 
   /// Publishes the touches paired with restored values, after the cache-write lock is released.
   void restore_prior_touches(Workbook& workbook, const std::vector<CellNodeId>& cells) const;
+
+  /// Restores the complete prior state of a cell after an iteration-off cycle.
+  void restore_frozen(Workbook& workbook, CellNodeId cell, SpillReleaseCallback release_callback,
+                      void* release_user_data) const;
+
+  /// Clears a discarded set before restoring its prior values in cell order.
+  void restore_frozen_cells(Workbook& workbook, const std::vector<CellNodeId>& cells,
+                            SpillReleaseCallback release_callback, void* release_user_data) const;
 
   /// Drops the wave records and keeps the prior values.
   void clear_wave();
@@ -111,9 +140,12 @@ class DynamicReadLog {
   // A text `value` views `text`, which the map node keeps at a stable
   // address.
   struct PriorValue {
-    Value value;
+    Value value = Value::blank();
     std::string text;
     std::vector<std::uint64_t> host_touches;
+    bool absent = false;
+    std::optional<CellErrorDetail> error_detail = std::nullopt;
+    std::optional<BlockedSpillFootprint> blocked = std::nullopt;
   };
   // Evaluation ordinals and component ids; `size_t` shares the instantiation
   // the graph code already uses.
@@ -123,6 +155,12 @@ class DynamicReadLog {
   /// it, unless one is already kept. Only scalars are kept.
   void keep_prior_value(CellNodeId cell, const Value& prior);
 
+  /// The prior kept for `cell`, the lent one first; null when none.
+  const PriorValue* find_prior(CellNodeId cell) const;
+
+  /// Visits formula cells reached by the dynamic-reader dependency walk.
+  void walk_fed_by_readers(const std::unordered_set<CellNodeId, CellNodeIdHash>& nodes);
+
   const Workbook& workbook_;
   const VolatileTracker& volatiles_;
   const DepGraph& graph_;
@@ -130,10 +168,14 @@ class DynamicReadLog {
   std::vector<DynamicRead> reads_;
   CellIndex commits_;
   CellIndex iterative_members_;
+  std::unordered_set<CellNodeId, CellNodeIdHash> committed_in_recalc_;
+  Arena prior_arena_;
   std::unordered_map<CellNodeId, PriorValue, CellNodeIdHash> prior_values_;
+  const DynamicReadLog* lent_ = nullptr;
   CellNodeId current_{};
   std::uint64_t current_ordinal_ = 0;
   bool active_ = false;
+  bool full_capture_ = false;
 };
 
 }  // namespace eval

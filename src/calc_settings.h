@@ -92,8 +92,9 @@ struct CalcOptions {
 /// Excel: iterative calc disabled, capped at `kDefaultMaxIterations`
 /// passes, `kDefaultMaxChange` absolute max-change threshold.
 struct IterativeOptions {
-  /// When false, circular SCCs surface `#REF!` (the legacy behaviour).
-  /// When true, the recalc engine hands them to `run_iterative_solve`.
+  /// When false, circular components and cells that read their values keep
+  /// their prior cached values (0 if none), including spills. When true, the
+  /// recalc engine solves cyclic components with `run_iterative_solve`.
   bool enabled = false;
   /// Maximum number of evaluation passes the solver will run before
   /// giving up. Must be at least 1 to make any progress; the solver

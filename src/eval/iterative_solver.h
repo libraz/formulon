@@ -1,11 +1,8 @@
 //
 // Iterative-calculation solver for circular reference SCCs.
 //
-// When a workbook opts in to iterative calculation (Excel's "Enable
-// iterative calculation" workbook option), formulas that participate in a
-// cyclic SCC are no longer short-circuited to `#REF!`. Instead, the recalc
-// engine hands the SCC to `run_iterative_solve()`, which fixed-point
-// iterates the cells up to `IterativeOptions::max_iterations` times, looking
+// With iterative calculation enabled, `run_iterative_solve()` evaluates the
+// cyclic component up to `IterativeOptions::max_iterations` times, looking
 // for convergence. If the cap is exhausted, it retains the final iteration
 // rather than attempting to infer a divergent sequence:
 //
@@ -42,9 +39,16 @@
 
 #include "calc_settings.h"
 #include "eval/dep_graph.h"
+#include "eval/eval_state.h"
 #include "value.h"
 
+namespace formulon {
+class Workbook;
+}
+
 namespace formulon::eval {
+
+class RecalcEngine;
 
 /// Outcome of a single `run_iterative_solve` invocation.
 struct IterativeOutcome {
@@ -61,6 +65,31 @@ struct IterativeOutcome {
   /// inspecting the convergence condition.
   std::uint32_t iterations_run = 0U;
 };
+
+/// Read data captured for the final pass of a component evaluation.
+struct CycleReadTrace {
+  std::vector<std::vector<std::size_t>> local_reads;
+  std::vector<std::vector<ObservedReadRegion>> regions;
+
+  /// Returns non-members that depend locally on a member or on a marked cell.
+  std::vector<CellNodeId> readers(const RecalcEngine& engine, const Workbook& workbook,
+                                  const std::vector<CellNodeId>& cells, const std::vector<CellNodeId>& members) const;
+};
+
+/// Result of settling a statically cyclic component from observed reads.
+struct SettleOutcome {
+  bool settled = false;
+  std::vector<std::size_t> members;
+  std::vector<std::size_t> last_order;
+  std::vector<std::vector<std::size_t>> last_reads;
+  CycleReadTrace trace;
+};
+
+/// Finds cells that read themselves or belong to a nontrivial read cycle.
+std::vector<std::size_t> read_cycle_members(const std::vector<std::vector<std::size_t>>& reads);
+
+/// Orders non-members by their last-pass reads, using last_order to break ties.
+std::vector<std::size_t> order_non_members(const SettleOutcome& outcome);
 
 /// Iteration progress callback. Invoked after each Gauss-Seidel sweep.
 ///
@@ -114,16 +143,6 @@ IterativeOutcome run_iterative_solve_impl(const std::vector<CellNodeId>& scc, co
                                           const std::function<void(CellNodeId, Value)>& commit,
                                           IterativeProgressCb progress, void* progress_user_data);
 
-/// Settles a statically cyclic component the way Excel judges circularity:
-/// by what its formulas read when evaluated, so a back edge in a branch that
-/// is never taken (`=IF(FALSE,A1,1)` in A1) is no cycle. Evaluates and commits
-/// members `0 .. count-1` in an order where each follows every member it
-/// read, re-ordering from the reads each pass observes until a pass reads no
-/// member ahead of itself. `evaluate_one(i, reads)` evaluates member `i`
-/// against the current cell store and lists the members it read in `reads`.
-/// Returns false when a member reads itself or the observed reads form a
-/// cycle -- the cycle is real -- leaving what it committed for the caller to
-/// replace.
 /// Fuses independent cyclic components into one, so the solver sweeps every
 /// circular cell of the workbook together and applies a single max-change
 /// test, as Excel's iterative calculation does. `components` is in dependency
@@ -133,9 +152,19 @@ IterativeOutcome run_iterative_solve_impl(const std::vector<CellNodeId>& scc, co
 /// the rest stay separate.
 void fuse_cyclic_components(std::vector<std::vector<CellNodeId>>* components, const DepGraph& graph);
 
-bool settle_cycle_by_reads(std::size_t count,
-                           const std::function<Value(std::size_t, std::vector<std::size_t>*)>& evaluate_one,
-                           const std::function<void(std::size_t, Value)>& commit);
+/// Settles a statically cyclic component by what its formulas read. Evaluates
+/// and commits members `0 .. count-1` in an order where each follows every
+/// member it read, re-ordering from observed reads until a pass has no
+/// read-ahead. `evaluate_one(i, reads, regions)` evaluates member `i` against
+/// the current cell store, lists the members it read in `reads` and the
+/// rectangles it read in `regions`. The returned
+/// outcome includes the last pass's order and reads. A self-read or read cycle
+/// leaves its observed cycle members in `members`; exhausting the pass limit
+/// marks every member as unresolved.
+SettleOutcome settle_cycle_by_reads(
+    std::size_t count,
+    const std::function<Value(std::size_t, std::vector<std::size_t>*, std::vector<ObservedReadRegion>*)>& evaluate_one,
+    const std::function<void(std::size_t, Value)>& commit);
 
 /// Runs the iterative solver on a single SCC. See
 /// `run_iterative_solve_impl` for the contract. The template wrapper

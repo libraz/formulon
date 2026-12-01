@@ -15,8 +15,7 @@
 //     blocks the spill, including far outside the populated extent of the
 //     source;
 //   * self-reference: a formula inside the axis it references is circular.
-//     Excel leaves 0 with iterative calculation off; Formulon resolves a
-//     cycle to `#REF!` engine-wide, so that is what these tests assert.
+//     The cycle keeps prior values, or 0 when no value was computed.
 //
 // The recalc path is used rather than ad-hoc evaluation because only a
 // committed spill exposes the footprint and the phantom cells.
@@ -25,6 +24,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "eval/adhoc_eval.h"
 #include "eval/function_registry.h"
@@ -174,12 +174,8 @@ TEST(WholeAxisSpill, ColumnContainingItsOwnFormulaCellIsCircular) {
   // `=A:A` at A1, column A otherwise empty. The formula cell is the cycle's
   // only member, and Excel leaves it at 0 with iterative calculation off.
   //
-  // Both drivers are asserted on purpose. Recalc alone proves nothing about
-  // the evaluator: with a clear runway the rectangle commits, the committed
-  // footprint then feeds a self-edge back into the graph, and the engine's
-  // SCC pass answers on its own — after materialising 1,048,576 cells. The
-  // read-only driver has no graph to fall back on, so it is the one that
-  // shows the evaluator recognised the cycle.
+  // Both drivers are asserted: recalc judges the cycle from recorded reads,
+  // while the read-only driver has no engine and recognises it itself.
   Workbook wb = Workbook::create();
   SeedNumber(wb, 0U, 1U, 10.0);
   SeedNumber(wb, 0U, 2U, 100.0);
@@ -226,14 +222,45 @@ TEST(WholeAxisSpill, CircularityIsDecidedBeforeTheFootprint) {
 
 TEST(WholeAxisSpill, AnotherFormulaInsideTheAxisKeepsTheCyclePolicy) {
   // A2 reads A1, so `=A:A` at A1 closes a cycle through two cells, whose
-  // Excel values depend on the order they were entered; every member is
-  // `#REF!`.
+  // members have no prior values.
   Workbook wb = Workbook::create();
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 1U, 0U, "=A1+1")));
   const Sheet& sheet = RecalcWith(wb, 0U, 0U, "=A:A");
   const Value v = sheet.resolve_cell_value(0U, 0U);
-  ASSERT_TRUE(v.is_error()) << v.debug_to_string();
-  EXPECT_EQ(v.as_error(), ErrorCode::Ref);
+  ASSERT_TRUE(v.is_number()) << v.debug_to_string();
+  EXPECT_EQ(v.as_number(), 0.0);
+  const Value inside = sheet.resolve_cell_value(1U, 0U);
+  ASSERT_TRUE(inside.is_number()) << inside.debug_to_string();
+  EXPECT_EQ(inside.as_number(), 0.0);
+  EXPECT_EQ(wb.recalc_engine().unresolved_cycle_cells(0U),
+            (std::vector<CellNodeId>{CellNodeId{0U, 0U, 0U}, CellNodeId{0U, 1U, 0U}}));
+}
+
+TEST(WholeAxisSpill, SelfReferenceKeepsItsPriorValue) {
+  // A loaded book carries values for the cycle; A5 dirties A:A without breaking it.
+  Workbook wb = Workbook::create();
+  const Sheet& sole = RecalcWith(wb, 0U, 0U, "=A:A");
+  ASSERT_EQ(wb.recalc_engine().unresolved_cycle_cells(0U), (std::vector<CellNodeId>{CellNodeId{0U, 0U, 0U}}));
+  wb.sheet(0U).set_cell_cached_value(0U, 0U, Value::number(9.0));
+  SeedNumber(wb, 4U, 0U, 4.0);
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  const Value alone = sole.resolve_cell_value(0U, 0U);
+  ASSERT_TRUE(alone.is_number()) << alone.debug_to_string();
+  EXPECT_EQ(alone.as_number(), 9.0);
+  EXPECT_EQ(wb.recalc_engine().unresolved_cycle_cells(0U), (std::vector<CellNodeId>{CellNodeId{0U, 0U, 0U}}));
+
+  const Sheet& pair = RecalcWith(wb, 1U, 0U, "=A1+1");
+  ASSERT_EQ(wb.recalc_engine().unresolved_cycle_cells(0U),
+            (std::vector<CellNodeId>{CellNodeId{0U, 0U, 0U}, CellNodeId{0U, 1U, 0U}}));
+  wb.sheet(0U).set_cell_cached_value(1U, 0U, Value::number(10.0));
+  SeedNumber(wb, 4U, 0U, 5.0);
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  const Value anchor = pair.resolve_cell_value(0U, 0U);
+  const Value inside = pair.resolve_cell_value(1U, 0U);
+  ASSERT_TRUE(anchor.is_number()) << anchor.debug_to_string();
+  ASSERT_TRUE(inside.is_number()) << inside.debug_to_string();
+  EXPECT_EQ(anchor.as_number(), 9.0);
+  EXPECT_EQ(inside.as_number(), 10.0);
 }
 
 TEST(WholeAxisSpill, UnrelatedFormulaInsideTheAxisLeavesTheCellItsOwnCycle) {

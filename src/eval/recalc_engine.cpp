@@ -185,13 +185,74 @@ void RecalcEngine::mark_edges_dirty_locked(const std::vector<DepGraph::Edge>& ed
 }
 
 std::vector<std::vector<CellNodeId>> RecalcEngine::condense_dirty_locked(
-    DynamicReadPass& dynamic, const std::unordered_set<CellNodeId, CellNodeIdHash>& nodes) {
+    DynamicReadPass& dynamic, const Workbook& workbook, std::unordered_set<CellNodeId, CellNodeIdHash>& nodes,
+    std::unordered_set<CellNodeId, CellNodeIdHash>* observed) {
+  dynamic.prune_frozen_from_wave(nodes);
+  if (lent_priors_ != nullptr && !iterative_.enabled) {
+    for (const CellNodeId cell : nodes) {
+      capture_lent_prior_locked(workbook, cell);
+    }
+  }
   std::vector<std::vector<CellNodeId>> sccs = graph_.tarjan_scc_subset(nodes);
   dynamic.settle_sccs(sccs, nodes);
   if (iterative_.enabled) {
     fuse_cyclic_components(&sccs, graph_);
   }
+  observed->clear();
+  std::vector<CellNodeId> queue;
+  std::unordered_set<CellNodeId, CellNodeIdHash> seen;
+  const auto enqueue = [&](CellNodeId cell) {
+    if (seen.insert(cell).second) {
+      queue.push_back(cell);
+    }
+  };
+  for (const CellNodeId cell : unresolved_cycle_cells_) {
+    enqueue(cell);
+  }
+  for (const auto& reader : cycle_readers_) {
+    enqueue(reader.first);
+  }
+  for (const auto& component : sccs) {
+    if (is_cyclic_component(component, graph_)) {
+      for (const CellNodeId cell : component) {
+        if (!is_range_node(cell)) {
+          enqueue(cell);
+        }
+      }
+    }
+  }
+  if (!queue.empty()) {
+    for (std::size_t i = 0; i < queue.size(); ++i) {
+      const CellNodeId cell = queue[i];
+      if (!is_range_node(cell) && nodes.count(cell) != 0U) {
+        observed->insert(cell);
+      }
+      for (const CellNodeId dependent : graph_.dependents_of_ref(cell)) {
+        enqueue(dependent);
+      }
+    }
+    for (const CellNodeId cell : nodes) {
+      if (dynamic.log().observes(cell)) {
+        observed->insert(cell);
+      }
+    }
+  }
+  if (!iterative_.enabled) {
+    for (const CellNodeId cell : *observed) {
+      if (cell.sheet_id < workbook.sheet_count()) {
+        dynamic.log().capture_prior(cell, workbook.sheet(cell.sheet_id));
+      }
+    }
+    dynamic.log().capture_fed_by_readers(nodes);
+  }
   return sccs;
+}
+
+bool RecalcEngine::cycle_state_needs_caller_locked(const std::vector<std::vector<CellNodeId>>& sccs) const {
+  return !iterative_.enabled && (!unresolved_cycle_cells_.empty() || !cycle_readers_.empty() ||
+                                 std::any_of(sccs.begin(), sccs.end(), [&](const auto& component) {
+                                   return is_cyclic_component(component, graph_);
+                                 }));
 }
 
 void RecalcEngine::seed_dirty_locked(std::uint32_t* volatile_cells) {
@@ -233,7 +294,7 @@ Expected<void, Error> RecalcEngine::evaluate_dirty_components_locked(
     if (!any_dirty) {
       continue;
     }
-    note_component_cycle_state_locked(component, false);
+    note_component_cycle_state_locked(component, {}, {});
 
     if (is_cyclic_component(component, graph_)) {
       // A cycle the walk reaches is always surfaced as a cycle. Members are recorded as visited on every resolution
@@ -258,42 +319,15 @@ Expected<void, Error> RecalcEngine::evaluate_dirty_components_locked(
     }
   });
   for (CellNodeId c : standalone_dirty) {
+    unresolved_cycle_cells_.erase(c);
+    capture_lent_prior_locked(pass.workbook, c);
     RETURN_IF_ERROR(evaluate_formula_cell_locked(pass, c));
   }
   return Expected<void, Error>::Ok();
 }
 
-void RecalcEngine::commit_unresolved_cycle_locked(const SerialEvalPass& pass,
-                                                  const std::vector<CellNodeId>& component) {
-  // Excel shows a warning and leaves the cells as they were; with no UI to
-  // host that banner Formulon surfaces #REF! (0 for a cell that is its own
-  // cycle), keeping Excel's last value only for a cycle through an OFFSET /
-  // INDIRECT read.
-  const bool dynamic_cycle = closes_through_dynamic_edge(component, graph_);
-  const Value unresolved = unresolved_cycle_value(component);
-  const std::uint64_t ordinal = pass.dynamic.next_ordinal();
-  note_component_cycle_state_locked(component, true);
-  if (dynamic_cycle) {
-    pass.dynamic.log().restore_prior_values(pass.workbook, component);
-    pass.dynamic.log().restore_prior_touches(pass.workbook, component);
-  }
-  for (const CellNodeId c : component) {
-    if (c.sheet_id >= pass.workbook.sheet_count()) {
-      continue;  // A virtual range node.
-    }
-    if (!dynamic_cycle) {
-      Sheet& sheet = pass.workbook.sheet(c.sheet_id);
-      SpillCommitter committer(&sheet, c.row, c.col, pass.release_callback, pass.release_user_data);
-      sheet.set_cell_cached_value(c.row, c.col, committer.commit(unresolved));
-      sheet.clear_error_detail(c.row, c.col);
-      publish_host_touches(pass.workbook, c, {});
-    }
-    pass.dynamic.log().note_commit(c, ordinal);
-    ++pass.stats.cycle_cells;
-  }
-}
-
-Expected<void, Error> RecalcEngine::evaluate_formula_cell_locked(const SerialEvalPass& pass, CellNodeId cell) {
+Expected<void, Error> RecalcEngine::evaluate_formula_cell_locked(const SerialEvalPass& pass, CellNodeId cell,
+                                                                 std::optional<std::uint64_t> component_ordinal) {
   if (cell.sheet_id >= pass.workbook.sheet_count()) {
     return Expected<void, Error>::Ok();
   }
@@ -315,21 +349,38 @@ Expected<void, Error> RecalcEngine::evaluate_formula_cell_locked(const SerialEva
   //     `Cell::cached_text_owned` by `Sheet::set_cell_cached_value` on
   //     the write below, so the cached `string_view` does not dangle
   //     when the next cell's evaluation resets the arena.
-  arena_->reset();
+  pass.arena.reset();
   EvaluateCellOptions opts;
   opts.spill_release_callback = pass.release_callback;
-  opts.spill_release_user_data = pass.release_user_data;
-  const std::uint64_t ordinal = pass.dynamic.next_ordinal();
+  opts.spill_release_user_data = pass.release_queue;
+  if (pass.observed.count(cell) != 0U) {
+    opts.cycle_hits = this;
+  }
+  const std::uint64_t ordinal = component_ordinal.has_value() ? *component_ordinal : pass.dynamic.next_ordinal();
   pass.dynamic.log().observe(cell, ordinal, opts, &sheet);
   const CellResult result =
-      evaluate_cell_for_recalc(pass.workbook, sheet, staged, cell.row, cell.col, pass.registry, *arena_, opts);
+      evaluate_cell_for_recalc(pass.workbook, sheet, staged, cell.row, cell.col, pass.registry, pass.arena, opts);
   pass.dynamic.log().end();
-  if (arena_->exhausted()) {
+  if (pass.arena.exhausted()) {
     return make_error(FormulonErrorCode::kOutOfMemory, pass.oom_message);
   }
-  commit_cell_result(sheet, cell.row, cell.col, result);
-  publish_host_touches(pass.workbook, cell, result.host_touches);
-  pass.dynamic.log().note_commit(cell, ordinal);
+  if (result.cycle_hit && !iterative_.enabled) {
+    // A frozen reader stays re-evaluable: a later wave re-judges it once its target leaves the cycle.
+    pass.dynamic.log().restore_frozen(pass.workbook, cell, pass.release_callback, pass.release_queue);
+  } else {
+    commit_cell_result(sheet, cell.row, cell.col, result);
+    publish_host_touches(pass.workbook, cell, result.host_touches);
+  }
+  if (opts.cycle_hits != nullptr) {
+    if (result.cycle_hit) {
+      cycle_readers_.insert_or_assign(cell, iterative_.enabled ? ReaderKind::kMarked : ReaderKind::kBlocked);
+    } else {
+      cycle_readers_.erase(cell);
+    }
+  }
+  if (!component_ordinal.has_value()) {
+    pass.dynamic.log().note_commit(cell, ordinal);
+  }
   ++pass.stats.cells_evaluated;
   return Expected<void, Error>::Ok();
 }
@@ -337,39 +388,74 @@ Expected<void, Error> RecalcEngine::evaluate_formula_cell_locked(const SerialEva
 Expected<void, Error> RecalcEngine::evaluate_cyclic_component_locked(const SerialEvalPass& pass,
                                                                      const std::vector<CellNodeId>& component,
                                                                      const char* iterative_oom_message) {
-  CyclicComponentEvaluator evaluator(pass.workbook, pass.registry, *arena_, pass.release_callback,
-                                     pass.release_user_data, &pass.dynamic.log(), pass.dynamic.next_ordinal(),
-                                     /*commit_mutex=*/nullptr);
-  auto evaluate_one = [&](CellNodeId c) { return evaluator.evaluate(c, nullptr); };
-  auto commit = [&](CellNodeId c, Value v) { evaluator.commit(c, v); };
+  const std::uint64_t ordinal = pass.dynamic.next_ordinal();
+  CyclicComponentEvaluator evaluator(pass.workbook, pass.registry, pass.arena, pass.release_callback,
+                                     pass.release_queue, &pass.dynamic.log(), ordinal, /*commit_mutex=*/nullptr);
 
-  const std::vector<CellNodeId> cells = cells_of_component(component);
+  std::vector<CellNodeId> cells = cells_of_component(component);
   if (!iterative_.enabled) {
-    // Excel judges circularity by what evaluation reads, so only a cycle
-    // that reads back into itself is one. A cycle through an OFFSET /
-    // INDIRECT read keeps its own treatment.
-    const bool settled = !closes_through_dynamic_edge(component, graph_) && settle_component_by_reads(cells, evaluator);
-    if (arena_->exhausted()) {
+    Sheet::CellRead read;
+    cells.erase(std::remove_if(cells.begin(), cells.end(),
+                               [&](CellNodeId cell) {
+                                 if (cell.sheet_id >= pass.workbook.sheet_count()) {
+                                   return true;
+                                 }
+                                 pass.workbook.sheet(cell.sheet_id).read_formula_cell(cell.row, cell.col, read);
+                                 return !read.is_formula();
+                               }),
+                cells.end());
+    const bool dynamic_cycle = closes_through_dynamic_edge(component, graph_);
+    const SettleOutcome outcome = dynamic_cycle ? SettleOutcome{} : settle_component_by_reads(cells, evaluator);
+    if (evaluator.arena_exhausted()) {
       return make_error(FormulonErrorCode::kOutOfMemory, pass.oom_message);
     }
-    if (settled) {
+    if (outcome.settled) {
+      const auto readers = outcome.trace.readers(*this, pass.workbook, cells, {});
+      pass.dynamic.log().restore_frozen_cells(pass.workbook, readers, pass.release_callback, pass.release_queue);
+      for (const CellNodeId cell : readers) {
+        cycle_readers_.insert_or_assign(cell, ReaderKind::kBlocked);
+      }
       pass.stats.cells_evaluated += static_cast<std::uint32_t>(cells.size());
-      return Expected<void, Error>::Ok();
+    } else {
+      std::vector<CellNodeId> members;
+      if (dynamic_cycle) {
+        members = cells;
+      } else {
+        members.reserve(outcome.members.size());
+        for (const std::size_t member : outcome.members) {
+          members.push_back(cells[member]);
+        }
+      }
+      const std::size_t queued_before = pass.release_queue->anchors.size();
+      pass.dynamic.log().restore_frozen_cells(pass.workbook, cells, pass.release_callback, pass.release_queue);
+      pass.dynamic.discard_spill_retries(*pass.release_queue, queued_before, cells);
+      for (const CellNodeId cell : members) {
+        pass.dynamic.freeze_cell(cell);
+      }
+      note_component_cycle_state_locked(component, members, {});
+      pass.stats.cycle_cells += static_cast<std::uint32_t>(members.size());
+      for (const std::size_t index : order_non_members(outcome)) {
+        RETURN_IF_ERROR(evaluate_formula_cell_locked(pass, cells[index], ordinal));
+      }
     }
-    commit_unresolved_cycle_locked(pass, component);
+    for (const CellNodeId cell : cells) {
+      pass.dynamic.log().note_commit(cell, ordinal);
+    }
     return Expected<void, Error>::Ok();
   }
   // A reader first evaluated as a singleton in this recalc has already
   // stepped once; the solver starts from the value it showed before.
   pass.dynamic.log().restore_prior_values(pass.workbook, cells);
   pass.dynamic.log().restore_prior_touches(pass.workbook, cells);
-  prepare_iterative_component_seeds(pass.workbook, cells);
-  const IterativeOutcome outcome =
-      run_iterative_solve(cells, iterative_, evaluate_one, commit, progress_cb_, progress_user_data_);
-  if (arena_->exhausted()) {
+  CyclicComponentEvaluator::SolveOutcome outcome =
+      evaluator.solve(cells, iterative_, progress_cb_, progress_user_data_);
+  if (evaluator.arena_exhausted()) {
     return make_error(FormulonErrorCode::kOutOfMemory, iterative_oom_message);
   }
-  if (outcome.converged) {
+  add_dynamic_cycle_members_locked(component, outcome.members);
+  note_component_cycle_state_locked(component, outcome.members,
+                                    outcome.trace.readers(*this, pass.workbook, cells, outcome.members));
+  if (outcome.iteration.converged) {
     // Solver wrote the converged values into the cell store; count
     // each member as evaluated (singleton-style accounting) plus
     // tagged as iterative.
@@ -488,17 +574,56 @@ void RecalcEngine::unregister_formula_locked(CellNodeId cell) {
   forget_referenced_cells_locked(cell);
   graph_.remove_node(cell);
   drop_cell_registrations_locked(cell);
+  // Only a removed node leaves the cycle sets; an edited cell keeps the last recalc's state until the next one.
   unresolved_cycle_cells_.erase(cell);
+  cycle_readers_.erase(cell);
 }
 
-void RecalcEngine::note_component_cycle_state_locked(const std::vector<CellNodeId>& component, bool unresolved) {
+void RecalcEngine::note_component_cycle_state_locked(const std::vector<CellNodeId>& component,
+                                                     const std::vector<CellNodeId>& members,
+                                                     const std::vector<CellNodeId>& marked_readers) {
   for (const CellNodeId c : component) {
-    if (unresolved) {
-      unresolved_cycle_cells_.insert(c);
-    } else {
-      unresolved_cycle_cells_.erase(c);
+    unresolved_cycle_cells_.erase(c);
+    cycle_readers_.erase(c);
+  }
+  unresolved_cycle_cells_.insert(members.begin(), members.end());
+  for (const CellNodeId c : marked_readers) {
+    cycle_readers_.emplace(c, ReaderKind::kMarked);
+  }
+}
+
+bool RecalcEngine::cycle_hit_locked(CellNodeId cell) const {
+  return unresolved_cycle_cells_.count(cell) != 0U || cycle_readers_.count(cell) != 0U;
+}
+
+bool RecalcEngine::cycle_hit_in_range_locked(std::uint16_t sheet_id, const DeclaredRect& rect) const {
+  if (rect.single_cell()) {
+    return cycle_hit_locked(CellNodeId{sheet_id, rect.row_first, rect.col_first});
+  }
+  const auto inside = [&](CellNodeId cell) {
+    return cell.sheet_id == sheet_id && cell.row >= rect.row_first && cell.row <= rect.row_last &&
+           cell.col >= rect.col_first && cell.col <= rect.col_last;
+  };
+  return std::any_of(unresolved_cycle_cells_.begin(), unresolved_cycle_cells_.end(), inside) ||
+         std::any_of(cycle_readers_.begin(), cycle_readers_.end(),
+                     [&](const auto& reader) { return inside(reader.first); });
+}
+
+void RecalcEngine::add_dynamic_cycle_members_locked(const std::vector<CellNodeId>& component,
+                                                    std::vector<CellNodeId>& members) const {
+  if (!closes_through_dynamic_edge(component, graph_)) {
+    return;
+  }
+  // A fused iterative group can contain independent SCCs. Only the SCC
+  // with the learned edge pins all of its formula cells as members.
+  const std::unordered_set<CellNodeId, CellNodeIdHash> nodes(component.begin(), component.end());
+  for (const auto& scc : graph_.tarjan_scc_subset(nodes)) {
+    if (is_cyclic_component(scc, graph_) && closes_through_dynamic_edge(scc, graph_)) {
+      const auto cells = cells_of_component(scc);
+      members.insert(members.end(), cells.begin(), cells.end());
     }
   }
+  sort_unique_cell_ids(members);
 }
 
 void RecalcEngine::begin_explicit_cycle_pass_locked() {
@@ -599,6 +724,60 @@ std::vector<CellNodeId> RecalcEngine::unresolved_cycle_cells(std::uint32_t sheet
   return out;
 }
 
+void RecalcEngine::cycle_mark_cells(std::uint32_t sheet_id, std::vector<CellNodeId>* out) const {
+  assert(!detail::g_in_host_callback);
+  std::lock_guard<std::mutex> guard(mutex_);
+  std::vector<CellNodeId> cells;
+  for (const CellNodeId cell : unresolved_cycle_cells_) {
+    if (cell.sheet_id == sheet_id) {
+      cells.push_back(cell);
+    }
+  }
+  for (const auto& reader : cycle_readers_) {
+    if (reader.first.sheet_id == sheet_id && unresolved_cycle_cells_.count(reader.first) == 0U) {
+      cells.push_back(reader.first);
+    }
+  }
+  sort_by_index(cells, CellNodeIdOrder{});
+  out->insert(out->end(), cells.begin(), cells.end());
+}
+
+RecalcEngine::FreezeCycleState::FreezeCycleState(RecalcEngine& engine) : engine_(engine) {
+  std::lock_guard<std::mutex> guard(engine_.mutex_);
+  members_ = engine_.unresolved_cycle_cells_;
+  readers_ = engine_.cycle_readers_;
+}
+
+RecalcEngine::FreezeCycleState::~FreezeCycleState() {
+  std::lock_guard<std::mutex> guard(engine_.mutex_);
+  engine_.unresolved_cycle_cells_ = std::move(members_);
+  engine_.cycle_readers_ = std::move(readers_);
+}
+
+RecalcEngine::LendCyclePriors::LendCyclePriors(RecalcEngine& engine, const Workbook& workbook)
+    : engine_(engine), workbook_(workbook), priors_(workbook, engine.volatiles_, engine.graph_) {
+  std::lock_guard<std::mutex> guard(engine_.mutex_);
+  assert(engine_.lent_priors_ == nullptr);
+  engine_.lent_priors_ = &priors_;
+}
+
+RecalcEngine::LendCyclePriors::~LendCyclePriors() {
+  std::lock_guard<std::mutex> guard(engine_.mutex_);
+  engine_.lent_priors_ = nullptr;
+}
+
+void RecalcEngine::LendCyclePriors::capture_input(CellNodeId cell) {
+  std::lock_guard<std::mutex> guard(engine_.mutex_);
+  engine_.capture_lent_prior_locked(workbook_, cell);
+}
+
+void RecalcEngine::capture_lent_prior_locked(const Workbook& workbook, CellNodeId cell) {
+  if (lent_priors_ != nullptr && !iterative_.enabled && !is_range_node(cell) &&
+      cell.sheet_id < workbook.sheet_count()) {
+    lent_priors_->capture_prior(cell, workbook.sheet(cell.sheet_id));
+  }
+}
+
 void RecalcEngine::clear_cell_dependencies(CellNodeId cell) {
   assert(!detail::g_in_host_callback);
   std::lock_guard<std::mutex> guard(mutex_);
@@ -659,6 +838,7 @@ void RecalcEngine::reset_graph_locked() {
   host_thread_affine_cells_.clear();
   dirty_.clear();
   unresolved_cycle_cells_.clear();
+  cycle_readers_.clear();
 }
 
 Expected<RecalcStats, Error> RecalcEngine::recalc(Workbook& workbook, const FunctionRegistry& registry,
@@ -694,7 +874,7 @@ Expected<bool, Error> RecalcEngine::finish_wave_locked(Workbook& workbook, Dynam
   // A spill shape change can release cells that blocked a different pending
   // producer. Keep those anchors for a dependency-ordered next wave instead
   // of losing them when this pass clears its dirty set.
-  const std::vector<CellNodeId> released = release_queue.take();
+  const std::vector<CellNodeId> released = dynamic.take_spill_retries(release_queue);
   if (!released.empty() || dependency_retry) {
     wave_budget.count_release_wave();
     wave_budget.observe_release(workbook, released);
@@ -721,8 +901,9 @@ Expected<RecalcStats, Error> RecalcEngine::recalc_locked(Workbook& workbook, con
   const SpillReleaseCallback release_callback = &queue_spill_release;
   SpillWaveBudget wave_budget;
   DynamicReadPass dynamic(*this, workbook);
+  std::unordered_set<CellNodeId, CellNodeIdHash> observed;
   const SerialEvalPass eval_pass{
-      workbook, registry, dynamic, release_callback, &release_queue, stats, kArenaExhaustedRecalc};
+      workbook, registry, dynamic, release_callback, &release_queue, stats, kArenaExhaustedRecalc, *arena_, observed};
 
   if (pass == CyclePass::kRun) {
     begin_explicit_cycle_pass_locked();
@@ -753,7 +934,8 @@ recalc_next_wave:
   std::unordered_set<CellNodeId, CellNodeIdHash> dirty_nodes;
   dirty_nodes.reserve(dirty_.size());
   dirty_.for_each([&](CellNodeId c) { dirty_nodes.insert(c); });
-  std::vector<std::vector<CellNodeId>> sccs = condense_dirty_locked(dynamic, dirty_nodes);
+  std::vector<std::vector<CellNodeId>> sccs = condense_dirty_locked(dynamic, workbook, dirty_nodes, &observed);
+  stats.observed_cells += observed.size();
 
   // ---- Phase 4: evaluate every dirty SCC. ----
   // Also track which dirty cells have been visited via the SCC walk, so a
@@ -772,7 +954,6 @@ recalc_next_wave:
 
   // ---- Phase 5: clear the dirty set. ----
   dirty_.clear();
-  disabled_cycle_refs_pending_ = false;
   return stats;
 }
 

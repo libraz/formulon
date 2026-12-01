@@ -50,8 +50,9 @@ Expected<RecalcStats, Error> RecalcEngine::partial_recalc_locked(Workbook& workb
   const SpillReleaseCallback release_callback = &queue_spill_release;
   SpillWaveBudget wave_budget;
   DynamicReadPass dynamic(*this, workbook);
+  std::unordered_set<CellNodeId, CellNodeIdHash> observed;
   const SerialEvalPass pass{
-      workbook, registry, dynamic, release_callback, &release_queue, stats, kArenaExhaustedPartial};
+      workbook, registry, dynamic, release_callback, &release_queue, stats, kArenaExhaustedPartial, *arena_, observed};
 
   // ---- Phase 0: validate the viewport. ----
   // Empty viewport — collapsed row / column range, or unknown sheet —
@@ -257,7 +258,8 @@ partial_recalc_next_wave:
   std::unordered_set<CellNodeId, CellNodeIdHash> dirty_closure;
   dirty_closure.reserve(propagation_queue.size());
   for_each_dirty_in_closure([&](CellNodeId c) { dirty_closure.insert(c); });
-  std::vector<std::vector<CellNodeId>> sccs = condense_dirty_locked(dynamic, dirty_closure);
+  std::vector<std::vector<CellNodeId>> sccs = condense_dirty_locked(dynamic, workbook, dirty_closure, &observed);
+  stats.observed_cells += observed.size();
   RETURN_IF_ERROR(evaluate_dirty_components_locked(pass, sccs, &closure, kArenaExhaustedPartial));
 
   // Reconcile globally after this partial wave. A newly discovered
@@ -315,7 +317,7 @@ partial_recalc_next_wave:
   // being evaluated. Preserve releases outside the closure for a later full
   // or overlapping partial pass; releases inside the closure get a true
   // dependency-ordered next wave before this partial call returns.
-  const std::vector<CellNodeId> released = release_queue.take();
+  const std::vector<CellNodeId> released = dynamic.take_spill_retries(release_queue);
   if (!released.empty() || dependency_retry_in_closure) {
     mark_spill_release_wave_locked(released);
     bool release_in_closure = false;

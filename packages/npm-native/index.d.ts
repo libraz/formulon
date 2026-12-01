@@ -321,7 +321,7 @@ export interface ParallelRecalcStats {
   /** The number of serial batches processed on the calling thread, including the dynamic-reference tail of a pooled
    *  layer. */
   readonly serialFallbackSteps: number;
-  /** The number of cyclic components resolved by the iterative solver, not counting those that fell back to `#REF!`. */
+  /** The number of cyclic components resolved by the iterative solver. */
   readonly cycleRecoveries: number;
   /** The number of worker threads successfully started for this call; 0 when everything ran on the calling thread. */
   readonly workerThreadsStarted: number;
@@ -7536,6 +7536,8 @@ export interface Workbook {
    * through `Number.MAX_SAFE_INTEGER` (2^53 - 1).
    * As with `recalc`, an exception thrown by an `IterativeProgressCallback` is
    * rethrown from this call.
+   * With iterative calculation off, a recalculation that holds a circular reference at its prior cached values runs
+   * serially on the calling thread whatever the `threadCount`.
    * Only `@libraz/formulon/threads` starts workers. The default
    * `@libraz/formulon` build has no pthreads, so the same pass runs
    * serially with `workerThreadsStarted` at 0.
@@ -7551,6 +7553,8 @@ export interface Workbook {
    * through `Number.MAX_SAFE_INTEGER` (2^53 - 1).
    * As with `recalc`, an exception thrown by an `IterativeProgressCallback` is
    * rethrown from this call.
+   * With iterative calculation off, a recalculation that holds a circular reference at its prior cached values runs
+   * serially on the calling thread whatever the `threadCount`.
    * Only `@libraz/formulon/threads` starts workers. The default
    * `@libraz/formulon` build has no pthreads, so the same pass runs
    * serially with `workerThreadsStarted` at 0.
@@ -7566,8 +7570,9 @@ export interface Workbook {
    *  does not clear it, and a recalc that throws leaves it set. */
   hasDirtyCells(): boolean;
 
-  /** Updates the iterative-calculation settings; an omitted key keeps its value. When disabled (the default) cyclic
-   *  references surface `#REF!`. `maxIterations` is `1..32767` (Excel's own limit): 0 or a larger value fails with
+  /** Updates the iterative-calculation settings; an omitted key keeps its value. When disabled (the default), circular
+   *  components and cells that read their values keep their prior cached values (0 if none), including spills.
+   *  `maxIterations` is `1..32767` (Excel's own limit): 0 or a larger value fails with
    *  `StatusCode.InvalidArgument`, and a fractional one throws `RangeError`; `maxChange` is the absolute convergence
    *  threshold, and a negative or non-finite value fails with `StatusCode.InvalidArgument`. */
   updateIterative(patch: IterativeSettingsPatch): void;

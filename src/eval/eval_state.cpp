@@ -8,8 +8,12 @@
 #include <vector>
 
 #include "cell.h"
+#include "eval/declared_rect.h"
+#include "eval/dep_graph.h"
+#include "eval/recalc_engine.h"
 #include "sheet.h"
 #include "value.h"
+#include "workbook.h"
 
 namespace formulon {
 namespace eval {
@@ -57,14 +61,47 @@ void EvalState::observe_reads_of(const Sheet* sheet, std::uint32_t row, std::uin
   observed_.insert_or_assign(CellKey{sheet, row, col}, tag);
 }
 
+void EvalState::observe_hits(const RecalcEngine* hits, const Workbook* workbook) {
+  if (workbook_ != workbook) {
+    sheet_ids_.clear();
+  }
+  cycle_hits_ = hits;
+  workbook_ = workbook;
+  cycle_hit_ = false;
+  observed_ranges_.clear();
+}
+
 void EvalState::note_reads(const Sheet* sheet, std::uint32_t first_row, std::uint32_t first_col, std::uint32_t last_row,
                            std::uint32_t last_col) {
-  // The observed set is one cyclic component, so walking it beats walking
-  // the rectangle.
-  for (const auto& [key, tag] : observed_) {
-    if (key.sheet == sheet && key.row >= first_row && key.row <= last_row && key.col >= first_col &&
-        key.col <= last_col) {
-      observed_reads_.push_back(tag);
+  if (first_row == last_row && first_col == last_col) {
+    if (const auto found = observed_.find(CellKey{sheet, first_row, first_col}); found != observed_.end()) {
+      observed_reads_.push_back(found->second);
+    }
+  } else {
+    // Walk the observed cells instead of scanning the read rectangle.
+    for (const auto& [key, tag] : observed_) {
+      if (key.sheet == sheet && key.row >= first_row && key.row <= last_row && key.col >= first_col &&
+          key.col <= last_col) {
+        observed_reads_.push_back(tag);
+      }
+    }
+  }
+  auto sheet_id = sheet_ids_.find(sheet);
+  if (sheet_id == sheet_ids_.end() && workbook_ != nullptr) {
+    for (std::size_t i = 0; i < workbook_->sheet_count(); ++i) {
+      if (&workbook_->sheet(i) == sheet) {
+        sheet_id = sheet_ids_.emplace(sheet, static_cast<std::uint16_t>(i)).first;
+        break;
+      }
+    }
+  }
+  const DeclaredRect rect{first_row, last_row, first_col, last_col};
+  if (sheet_id != sheet_ids_.end()) {
+    if (cycle_hits_ != nullptr && cycle_hits_->cycle_hit_in_range_locked(sheet_id->second, rect)) {
+      cycle_hit_ = true;
+    }
+    if (observing_reads_) {
+      observed_ranges_.push_back(ObservedReadRegion{sheet_id->second, rect});
     }
   }
   const std::vector<CellAddress> anchors = sheet->committed_spill_anchors_intersecting(
@@ -72,6 +109,16 @@ void EvalState::note_reads(const Sheet* sheet, std::uint32_t first_row, std::uin
   for (const CellAddress anchor : anchors) {
     if (const auto found = observed_.find(CellKey{sheet, anchor.row, anchor.col}); found != observed_.end()) {
       observed_reads_.push_back(found->second);
+    }
+    if (sheet_id != sheet_ids_.end()) {
+      const CellNodeId node{sheet_id->second, anchor.row, anchor.col};
+      if (cycle_hits_ != nullptr && cycle_hits_->cycle_hit_locked(node)) {
+        cycle_hit_ = true;
+      }
+      if (observing_reads_) {
+        observed_ranges_.push_back(
+            ObservedReadRegion{sheet_id->second, DeclaredRect{anchor.row, anchor.row, anchor.col, anchor.col}});
+      }
     }
   }
 }

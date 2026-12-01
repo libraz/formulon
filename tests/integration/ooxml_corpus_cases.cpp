@@ -505,12 +505,9 @@ void AssertIterativeCircular(const Workbook& wb) {
   ASSERT_NE(b1, nullptr);
   EXPECT_EQ(a1->formula_text, "=B1+1");
   EXPECT_EQ(b1->formula_text, "=A1");
-  // The cached values are observable but not pinned: depending on
-  // whether iterative options were re-applied, the SCC will resolve
-  // either to a converged numeric pair (iterative on) or to #REF!
-  // (iterative off — the writer does not yet persist `<calcPr
-  // iterate=...>`). Either is acceptable here; the formula text is
-  // the load-bearing invariant.
+  // The cached values are observable but not pinned: the SCC either
+  // converges when iteration is on or keeps its prior values when it is
+  // off. Formula text is the load-bearing invariant.
 }
 
 void AssertDefinedNamesWorkbookScope(const Workbook& wb) {

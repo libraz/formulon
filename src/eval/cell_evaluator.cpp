@@ -9,6 +9,8 @@
 #include <cstdint>
 #include <optional>
 #include <string_view>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -233,7 +235,118 @@ CellResult classify_cell_result(const Workbook& workbook, const FunctionRegistry
   return result;
 }
 
+class ComponentReadRecorder {
+ public:
+  ComponentReadRecorder(const Workbook& workbook, const std::vector<CellNodeId>& cells)
+      : workbook_(workbook), cells_(cells) {
+    trace_.local_reads.resize(cells.size());
+    trace_.regions.resize(cells.size());
+    for (std::size_t i = 0; i < cells_.size(); ++i) {
+      const CellNodeId cell = cells_[i];
+      positions_.emplace(cell, i);
+      if (cell.sheet_id < workbook_.sheet_count()) {
+        observer_.observe_reads_of(&workbook_.sheet(cell.sheet_id), cell.row, cell.col, i);
+      }
+    }
+  }
+
+  Value evaluate(std::size_t index, CyclicComponentEvaluator& evaluator) {
+    if (index >= cells_.size()) {
+      return Value::blank();
+    }
+    observer_.clear_observed_reads();
+    const Value value = evaluator.evaluate(cells_[index], &observer_);
+    trace_.local_reads[index] = observer_.observed_reads();
+    trace_.regions[index] = observer_.observed_ranges();
+    return value;
+  }
+
+  Value evaluate(CellNodeId cell, CyclicComponentEvaluator& evaluator) {
+    const auto found = positions_.find(cell);
+    if (found == positions_.end()) {
+      return evaluator.evaluate(cell, nullptr);
+    }
+    return evaluate(found->second, evaluator);
+  }
+
+  const CycleReadTrace& trace() const noexcept { return trace_; }
+  CycleReadTrace take_trace() noexcept { return std::move(trace_); }
+
+ private:
+  const Workbook& workbook_;
+  const std::vector<CellNodeId>& cells_;
+  EvalState observer_;
+  std::unordered_map<CellNodeId, std::size_t, CellNodeIdHash> positions_;
+  CycleReadTrace trace_;
+};
+
 }  // namespace
+
+std::vector<CellNodeId> CycleReadTrace::readers(const RecalcEngine& engine, const Workbook& workbook,
+                                                const std::vector<CellNodeId>& cells,
+                                                const std::vector<CellNodeId>& members) const {
+  const std::size_t count = cells.size();
+  std::unordered_set<CellNodeId, CellNodeIdHash> member_set(members.begin(), members.end());
+  std::vector<bool> is_member(count, false);
+  std::vector<bool> is_reader(count, false);
+  std::vector<std::vector<std::size_t>> readers_by_input(count);
+  std::vector<std::size_t> pending;
+
+  for (std::size_t i = 0; i < count; ++i) {
+    is_member[i] = member_set.count(cells[i]) != 0U;
+  }
+  for (std::size_t i = 0; i < count; ++i) {
+    if (is_member[i]) {
+      continue;
+    }
+    if (i < local_reads.size()) {
+      for (const std::size_t read : local_reads[i]) {
+        if (read >= count) {
+          continue;
+        }
+        if (is_member[read]) {
+          if (!is_reader[i]) {
+            is_reader[i] = true;
+            pending.push_back(i);
+          }
+        } else {
+          readers_by_input[read].push_back(i);
+        }
+      }
+    }
+    if (i < regions.size()) {
+      for (const ObservedReadRegion& region : regions[i]) {
+        if (region.sheet_id >= workbook.sheet_count()) {
+          continue;
+        }
+        if (engine.cycle_hit_in_range_locked(region.sheet_id, region.rect)) {
+          if (!is_reader[i]) {
+            is_reader[i] = true;
+            pending.push_back(i);
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  for (std::size_t head = 0; head < pending.size(); ++head) {
+    for (const std::size_t reader : readers_by_input[pending[head]]) {
+      if (!is_reader[reader]) {
+        is_reader[reader] = true;
+        pending.push_back(reader);
+      }
+    }
+  }
+
+  std::vector<CellNodeId> result;
+  for (std::size_t i = 0; i < count; ++i) {
+    if (is_reader[i]) {
+      result.push_back(cells[i]);
+    }
+  }
+  return result;
+}
 
 Value stamp_picture_origins(Value v, Arena& arena) {
   if (v.is_picture()) {
@@ -278,8 +391,19 @@ CellResult evaluate_cell_for_recalc(Workbook& workbook, Sheet& sheet, const Cell
                                     const EvaluateCellOptions& opts) {
   const ErrorOriginScope origin_scope;
   HostEvalScope host_scope(sheet, row, col);
-  const auto capture_touches = [&host_scope](CellResult result) {
+  EvalState local_state;
+  EvalState* state = opts.read_observer;
+  if (state == nullptr && opts.cycle_hits != nullptr) {
+    state = &local_state;
+  }
+  if (state != nullptr) {
+    state->observe_hits(opts.cycle_hits, &workbook);
+  }
+  const auto capture_touches = [&host_scope, state](CellResult result) {
     result.host_touches = host_scope.take_touches();
+    if (state != nullptr) {
+      result.cycle_hit = state->cycle_hit();
+    }
     return result;
   };
   // Strip the leading '=' before parsing (the parser expects an expression,
@@ -324,8 +448,8 @@ CellResult evaluate_cell_for_recalc(Workbook& workbook, Sheet& sheet, const Cell
   // pass; suppress the `evaluate()`-level fixed-point driver so the two
   // mechanisms do not double-iterate or fight over divergence accounting.
   ctx = ctx.with_iterative_driver_suppressed();
-  if (opts.read_observer != nullptr) {
-    ctx = ctx.with_state(*opts.read_observer);
+  if (state != nullptr) {
+    ctx = ctx.with_state(*state);
   }
   if (!cell_data.dynamic_array && cell_data.array_block_rows == 0U) {
     ctx = ctx.with_legacy_formula_cell();
@@ -380,6 +504,7 @@ Value CyclicComponentEvaluator::evaluate(CellNodeId cell, EvalState* observer) {
     log_->note_iterative_member(cell, ordinal_);
   }
   CellResult result = evaluate_cell_for_recalc(workbook_, sheet, staged_, cell.row, cell.col, registry_, arena_, opts);
+  arena_exhausted_ = arena_exhausted_ || arena_.exhausted();
   if (log_ != nullptr) {
     log_->end();
   }
@@ -389,7 +514,7 @@ Value CyclicComponentEvaluator::evaluate(CellNodeId cell, EvalState* observer) {
   return result.value;
 }
 
-void CyclicComponentEvaluator::commit(CellNodeId cell, Value value) {
+void CyclicComponentEvaluator::commit(CellNodeId cell, Value value, bool note_wave_commit) {
   if (cell.sheet_id >= workbook_.sheet_count()) {
     return;
   }
@@ -412,56 +537,43 @@ void CyclicComponentEvaluator::commit(CellNodeId cell, Value value) {
   if (publish_touches && !arena_.exhausted()) {
     publish_host_touches(workbook_, cell, last_touches_);
   }
-  if (log_ != nullptr) {
+  if (note_wave_commit && log_ != nullptr) {
     log_->note_commit(cell, ordinal_);
   }
 }
 
-bool settle_component_by_reads(const std::vector<CellNodeId>& cells, CyclicComponentEvaluator& evaluator) {
-  const Workbook& workbook = evaluator.workbook();
-  EvalState observer;
-  for (std::size_t i = 0; i < cells.size(); ++i) {
-    const CellNodeId c = cells[i];
-    if (c.sheet_id < workbook.sheet_count()) {
-      observer.observe_reads_of(&workbook.sheet(c.sheet_id), c.row, c.col, i);
+CyclicComponentEvaluator::SolveOutcome CyclicComponentEvaluator::solve(const std::vector<CellNodeId>& cells,
+                                                                       const IterativeOptions& options,
+                                                                       IterativeProgressCb progress,
+                                                                       void* progress_user_data) {
+  ComponentReadRecorder recorder(workbook_, cells);
+  const IterativeOutcome iteration = run_iterative_solve(
+      cells, options, [&](CellNodeId cell) { return recorder.evaluate(cell, *this); },
+      [&](CellNodeId cell, Value value) { commit(cell, value); }, progress, progress_user_data);
+  const auto members = read_cycle_members(recorder.trace().local_reads);
+  SolveOutcome outcome;
+  outcome.iteration = iteration;
+  outcome.trace = recorder.take_trace();
+  outcome.members.reserve(members.size());
+  for (const std::size_t member : members) {
+    if (member < cells.size()) {
+      outcome.members.push_back(cells[member]);
     }
   }
+  return outcome;
+}
+
+SettleOutcome settle_component_by_reads(const std::vector<CellNodeId>& cells, CyclicComponentEvaluator& evaluator) {
+  ComponentReadRecorder recorder(evaluator.workbook(), cells);
   return settle_cycle_by_reads(
       cells.size(),
-      [&](std::size_t i, std::vector<std::size_t>* reads) {
-        observer.clear_observed_reads();
-        const Value v = evaluator.evaluate(cells[i], &observer);
-        *reads = observer.observed_reads();
-        return v;
+      [&](std::size_t i, std::vector<std::size_t>* reads, std::vector<ObservedReadRegion>* regions) {
+        const Value value = recorder.evaluate(i, evaluator);
+        *reads = recorder.trace().local_reads[i];
+        *regions = recorder.trace().regions[i];
+        return value;
       },
-      [&](std::size_t i, Value v) { evaluator.commit(cells[i], v); });
-}
-
-Value unresolved_cycle_value(const std::vector<CellNodeId>& component) {
-  return cell_count_of_component(component) == 1U ? Value::number(0.0) : Value::error(ErrorCode::Ref);
-}
-
-void prepare_iterative_component_seeds(Workbook& workbook, const std::vector<CellNodeId>& cells) {
-  if (!workbook.recalc_engine().disabled_cycle_refs_pending()) {
-    return;
-  }
-  const std::size_t sheet_count = workbook.sheet_count();
-  for (const CellNodeId cell : cells) {
-    if (cell.sheet_id >= sheet_count) {
-      continue;
-    }
-    Sheet& sheet = workbook.sheet(cell.sheet_id);
-    Sheet::CellRead read;
-    sheet.read_formula_cell(cell.row, cell.col, read);
-    if (!read.is_formula()) {
-      continue;
-    }
-    const Value cached = read.value();
-    if (!cached.is_error() || cached.as_error() != ErrorCode::Ref) {
-      continue;
-    }
-    sheet.set_cell_cached_value(cell.row, cell.col, Value::blank());
-  }
+      [&](std::size_t i, Value value) { evaluator.commit(cells[i], value, false); });
 }
 
 }  // namespace eval

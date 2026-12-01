@@ -160,7 +160,8 @@ struct TableResult {
 };
 
 Expected<TableResult, Error> compute_table(Workbook& wb, std::size_t sheet_index, const DataTable& table,
-                                           const eval::FunctionRegistry& registry, ResourceBudget& passes) {
+                                           const eval::FunctionRegistry& registry, ResourceBudget& passes,
+                                           eval::RecalcEngine::LendCyclePriors& priors) {
   TableResult result;
   const MergeRange& ref = table.ref;
   if (ref.first_row == 0U || ref.first_col == 0U ||
@@ -200,11 +201,20 @@ Expected<TableResult, Error> compute_table(Workbook& wb, std::size_t sheet_index
   // A recalc under substituted inputs; a host function called there reports no caller.
   const auto settle_substituted = [&]() {
     const eval::HostEvalScope substitution(/*substitution=*/true);
+    const eval::RecalcEngine::FreezeCycleState frozen_cycles(wb.recalc_engine());
     return settle();
   };
   // An earlier table leaves its inputs' dependents stale; settle them before
   // reading headers, which may depend on the inputs.
   RETURN_IF_ERROR(settle());
+  // Substitution overwrites the inputs outside any recalc.
+  const auto sheet_id = static_cast<std::uint16_t>(sheet_index);
+  if (needs_row_in) {
+    priors.capture_input(eval::CellNodeId{sheet_id, row_in.row, row_in.col});
+  }
+  if (needs_col_in) {
+    priors.capture_input(eval::CellNodeId{sheet_id, col_in.row, col_in.col});
+  }
 
   // Headers are read before any substitution.
   std::vector<OwnedValue> top_values;
@@ -377,11 +387,13 @@ Expected<void, Error> Workbook::compute_data_tables(const eval::FunctionRegistry
   data_tables_pending_ = false;
   bool wrote = false;
   ResourceBudget passes(kMaxDataTableRecalcPasses, "data_table_passes");
+  // A table computation is transient: cycle cells end at their pre-computation values.
+  eval::RecalcEngine::LendCyclePriors priors(*engine_, *this);
   for (std::size_t sheet_index = 0; sheet_index < sheets_.size(); ++sheet_index) {
     // Copied: computing a table rewrites cells, never the table list.
     const std::vector<DataTable> tables = sheets_[sheet_index].data_tables();
     for (const DataTable& table : tables) {
-      ASSIGN_OR_RETURN(TableResult result, compute_table(*this, sheet_index, table, registry, passes));
+      ASSIGN_OR_RETURN(TableResult result, compute_table(*this, sheet_index, table, registry, passes, priors));
       if (!result.computed) {
         continue;
       }

@@ -33,13 +33,23 @@
 #include <unordered_map>
 #include <vector>
 
+#include "eval/declared_rect.h"
 #include "value.h"
 
 namespace formulon {
 
 class Sheet;
+class Workbook;
 
 namespace eval {
+
+class RecalcEngine;
+
+/// A region whose value was read while evaluating one formula.
+struct ObservedReadRegion {
+  std::uint16_t sheet_id = 0U;
+  DeclaredRect rect;
+};
 
 /// Per-`evaluate()` recursive-evaluation state.
 ///
@@ -106,7 +116,12 @@ class EvalState {
   /// here records `tag` in `observed_reads()`. Recalc uses it to judge a
   /// statically cyclic component by what its formulas actually read.
   void observe_reads_of(const Sheet* sheet, std::uint32_t row, std::uint32_t col, std::size_t tag);
-  bool observing_reads() const noexcept { return observing_reads_; }
+  /// Observes current cycle marks, or records read regions when `hits` is null.
+  void observe_hits(const RecalcEngine* hits, const Workbook* workbook);
+  bool observing_reads() const noexcept { return observing_reads_ || cycle_hits_ != nullptr; }
+  /// True while a statically cyclic component is judged by the reads of its cells.
+  bool judging_component_reads() const noexcept { return observing_reads_; }
+  bool cycle_hit() const noexcept { return cycle_hit_; }
   /// Records a read of the rectangle `[first_row..last_row] x
   /// [first_col..last_col]` of `sheet`: every observed cell inside it, and
   /// every observed spill anchor whose committed region it overlaps (a
@@ -115,6 +130,7 @@ class EvalState {
                   std::uint32_t last_col);
   const std::vector<std::size_t>& observed_reads() const noexcept { return observed_reads_; }
   void clear_observed_reads() noexcept { observed_reads_.clear(); }
+  const std::vector<ObservedReadRegion>& observed_ranges() const noexcept { return observed_ranges_; }
 
  private:
   // Composite key identifying a single cell across all sheets in the
@@ -153,6 +169,11 @@ class EvalState {
   bool observing_reads_ = false;
   std::unordered_map<CellKey, std::size_t, CellKeyHash> observed_;
   std::vector<std::size_t> observed_reads_;
+  const RecalcEngine* cycle_hits_ = nullptr;
+  const Workbook* workbook_ = nullptr;
+  bool cycle_hit_ = false;
+  std::unordered_map<const Sheet*, std::uint16_t> sheet_ids_;
+  std::vector<ObservedReadRegion> observed_ranges_;
 };
 
 }  // namespace eval

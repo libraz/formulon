@@ -27,6 +27,7 @@
 #include "cell.h"
 #include "eval/dep_graph.h"
 #include "eval/eval_context.h"
+#include "eval/iterative_solver.h"
 #include "eval/spill_committer.h"
 #include "sheet_metadata.h"
 #include "value.h"
@@ -45,6 +46,7 @@ namespace eval {
 
 class DynamicReadLog;
 class FunctionRegistry;
+class RecalcEngine;
 
 /// Knobs for `evaluate_cell_for_recalc`. The defaults reproduce the plain
 /// singleton evaluation path used by `RecalcEngine::recalc()`.
@@ -57,6 +59,8 @@ struct EvaluateCellOptions {
   /// When set, a state observing reads (`EvalState::observe_reads_of`)
   /// records which of its cells the formula reads.
   EvalState* read_observer = nullptr;
+  /// Cycle state checked against this evaluation's value reads.
+  const RecalcEngine* cycle_hits = nullptr;
 };
 
 /// Copies the formula cell at `(row, col)` out of `sheet` into `staged`,
@@ -92,6 +96,7 @@ struct CellResult {
   Value value = Value::blank();
   std::optional<CellErrorDetail> detail;
   bool clear = true;
+  bool cycle_hit = false;
   std::vector<std::uint64_t> host_touches;
 };
 
@@ -153,6 +158,7 @@ class CyclicComponentEvaluator {
         commit_mutex_(commit_mutex) {}
 
   const Workbook& workbook() const noexcept { return workbook_; }
+  bool arena_exhausted() const noexcept { return arena_exhausted_; }
 
   /// Evaluates `cell` as the recalc driver does, passing `observer` as
   /// `EvaluateCellOptions::read_observer`.
@@ -160,7 +166,17 @@ class CyclicComponentEvaluator {
 
   /// Writes `value` to `cell`'s cached value, with the error detail of the
   /// evaluation that produced it when that was the last one, else none.
-  void commit(CellNodeId cell, Value value);
+  /// `note_wave_commit` is false for tentative OFF-cycle settle passes.
+  void commit(CellNodeId cell, Value value, bool note_wave_commit = true);
+
+  /// Runs iterative calculation and observes the reads from its final pass.
+  struct SolveOutcome {
+    IterativeOutcome iteration;
+    std::vector<CellNodeId> members;
+    CycleReadTrace trace;
+  };
+  SolveOutcome solve(const std::vector<CellNodeId>& cells, const IterativeOptions& options,
+                     IterativeProgressCb progress, void* progress_user_data);
 
  private:
   Workbook& workbook_;
@@ -179,29 +195,13 @@ class CyclicComponentEvaluator {
   std::optional<CellNodeId> last_cell_;
   std::optional<CellErrorDetail> last_detail_;
   std::vector<std::uint64_t> last_touches_;
+  bool arena_exhausted_ = false;
 };
 
 /// Settles the cells of a statically cyclic component by what they read (see
-/// `settle_cycle_by_reads`), the one rule every recalc driver applies with
-/// iterative calculation off. Returns false on a genuine cycle.
-bool settle_component_by_reads(const std::vector<CellNodeId>& cells, CyclicComponentEvaluator& evaluator);
-
-/// The value every member cell of a genuine cycle holds with iterative
-/// calculation off: 0 for a cell whose cycle runs through itself alone, which
-/// Excel leaves at 0 unevaluated (`=A:A` in A1, `=A1+1` in A1), and `#REF!`
-/// for a cycle through several cells, whose Excel values depend on the order
-/// the cells were entered.
-Value unresolved_cycle_value(const std::vector<CellNodeId>& component);
-
-/// Prepares the cached values of an iterative component for its first solve.
-/// A cycle persisted while iterative calculation was disabled holds `#REF!`,
-/// which is not a useful numerical seed. Until the first full recalculation
-/// after iteration is enabled (`RecalcEngine::disabled_cycle_refs_pending`), a
-/// formula member with a cached `#REF!` is reset to Blank; afterwards a
-/// `#REF!` is a genuine solver result and seeds the solve like any value.
-/// Only the supplied component is visited. Callers must hold the recalc
-/// write lock while restoring any prior values and invoking this helper.
-void prepare_iterative_component_seeds(Workbook& workbook, const std::vector<CellNodeId>& cells);
+/// `settle_cycle_by_reads`). Tentative commits do not advance the wave's read
+/// ordering.
+SettleOutcome settle_component_by_reads(const std::vector<CellNodeId>& cells, CyclicComponentEvaluator& evaluator);
 
 }  // namespace eval
 }  // namespace formulon

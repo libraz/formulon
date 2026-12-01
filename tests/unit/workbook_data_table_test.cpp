@@ -1,6 +1,7 @@
 // What-If data table calculation and creation preconditions on `Workbook`.
 
 #include <cstdint>
+#include <vector>
 
 #include "data_table.h"
 #include "eval/function_registry.h"
@@ -181,6 +182,136 @@ TEST(CycleRecalcPass, DataTableComputationDoesNotAdvance) {
   ASSERT_TRUE(cycle_b_after->cached_value.is_number());
   EXPECT_DOUBLE_EQ(cycle_a_after->cached_value.as_number(), cycle_a_before);
   EXPECT_DOUBLE_EQ(cycle_b_after->cached_value.as_number(), cycle_b_before);
+}
+
+// Restoring the member input re-derives the sets, so this pins the values; the scope itself is pinned below.
+TEST(CycleReaders, DataTableSubstitutionLeavesCycleStateUnchanged) {
+  Workbook wb = OneSheet();
+  ASSERT_TRUE(wb.set_cell_formula(0U, 0U, 0U, "=B1+1"));
+  ASSERT_TRUE(wb.set_cell_formula(0U, 0U, 1U, "=A1/2"));
+  ASSERT_TRUE(wb.set_cell_formula(0U, 0U, 3U, "=B1*2"));
+  for (std::uint32_t row = 1U; row <= 3U; ++row) {
+    ASSERT_TRUE(wb.set_cell_value(0U, row, 2U, Value::number(static_cast<double>(row))));
+  }
+  ASSERT_TRUE(wb.recalc(eval::default_registry()));
+
+  std::vector<eval::CellNodeId> before;
+  wb.recalc_engine().cycle_mark_cells(0U, &before);
+  ASSERT_EQ(before, (std::vector<eval::CellNodeId>{eval::CellNodeId{0U, 0U, 0U}, eval::CellNodeId{0U, 0U, 1U},
+                                                   eval::CellNodeId{0U, 0U, 3U}}));
+
+  ASSERT_TRUE(wb.add_data_table(0U, MergeRange{1U, 3U, 3U, 3U}, DataTableInput{}, InputAt(0U, 0U)));
+  ASSERT_TRUE(wb.recalc_data_tables(eval::default_registry()));
+  for (std::uint32_t row = 1U; row <= 3U; ++row) {
+    const Cell* result = wb.sheet(0U).cell_at(row, 3U);
+    ASSERT_NE(result, nullptr);
+    ASSERT_TRUE(result->cached_value.is_number());
+    EXPECT_DOUBLE_EQ(result->cached_value.as_number(), static_cast<double>(row));
+  }
+
+  std::vector<eval::CellNodeId> after;
+  wb.recalc_engine().cycle_mark_cells(0U, &after);
+  EXPECT_EQ(after, before);
+  const Value a1 = wb.sheet(0U).resolve_cell_value(0U, 0U);
+  const Value b1 = wb.sheet(0U).resolve_cell_value(0U, 1U);
+  const Value d1 = wb.sheet(0U).resolve_cell_value(0U, 3U);
+  ASSERT_TRUE(a1.is_number());
+  ASSERT_TRUE(b1.is_number());
+  ASSERT_TRUE(d1.is_number());
+  EXPECT_DOUBLE_EQ(a1.as_number(), 0.0);
+  EXPECT_DOUBLE_EQ(b1.as_number(), 0.0);
+  EXPECT_DOUBLE_EQ(d1.as_number(), 0.0);
+}
+
+TEST(CycleReaders, FreezeCycleStateRestoresTheSetsOnExit) {
+  Workbook wb = OneSheet();
+  ASSERT_TRUE(wb.set_cell_formula(0U, 0U, 0U, "=B1+1"));
+  ASSERT_TRUE(wb.set_cell_formula(0U, 0U, 1U, "=A1+1"));
+  ASSERT_TRUE(wb.set_cell_formula(0U, 0U, 3U, "=A1*2"));
+  ASSERT_TRUE(wb.recalc(eval::default_registry()));
+  const std::vector<eval::CellNodeId> members_before = wb.recalc_engine().unresolved_cycle_cells(0U);
+  std::vector<eval::CellNodeId> marks_before;
+  wb.recalc_engine().cycle_mark_cells(0U, &marks_before);
+  ASSERT_EQ(members_before,
+            (std::vector<eval::CellNodeId>{eval::CellNodeId{0U, 0U, 0U}, eval::CellNodeId{0U, 0U, 1U}}));
+  ASSERT_EQ(marks_before, (std::vector<eval::CellNodeId>{eval::CellNodeId{0U, 0U, 0U}, eval::CellNodeId{0U, 0U, 1U},
+                                                         eval::CellNodeId{0U, 0U, 3U}}));
+
+  {
+    const eval::RecalcEngine::FreezeCycleState frozen(wb.recalc_engine());
+    // Break the cycle and close another one: both sets change inside the scope.
+    ASSERT_TRUE(wb.set_cell_value(0U, 0U, 1U, Value::number(5.0)));
+    ASSERT_TRUE(wb.set_cell_formula(0U, 0U, 5U, "=G1+1"));
+    ASSERT_TRUE(wb.set_cell_formula(0U, 0U, 6U, "=F1+1"));
+    ASSERT_TRUE(wb.recalc(eval::default_registry()));
+    const std::vector<eval::CellNodeId> inside = wb.recalc_engine().unresolved_cycle_cells(0U);
+    EXPECT_EQ(inside, (std::vector<eval::CellNodeId>{eval::CellNodeId{0U, 0U, 5U}, eval::CellNodeId{0U, 0U, 6U}}));
+  }
+
+  std::vector<eval::CellNodeId> marks_after;
+  wb.recalc_engine().cycle_mark_cells(0U, &marks_after);
+  EXPECT_EQ(wb.recalc_engine().unresolved_cycle_cells(0U), members_before);
+  EXPECT_EQ(marks_after, marks_before);
+}
+
+double NumberAt(const Workbook& wb, std::uint32_t row, std::uint32_t col) {
+  const Value v = wb.sheet(0U).resolve_cell_value(row, col);
+  EXPECT_TRUE(v.is_number()) << v.debug_to_string();
+  return v.is_number() ? v.as_number() : -1.0;
+}
+
+// G1 reads H1 only once the table's results are non-zero, so the cycle closes in the settle after the inputs return.
+TEST(CycleReaders, CycleClosedThroughTheResultsKeepsThePreComputationValues) {
+  Workbook wb = OneSheet();
+  ASSERT_TRUE(wb.set_cell_value(0U, 0U, 0U, Value::number(1.0)));
+  ASSERT_TRUE(wb.set_cell_formula(0U, 0U, 3U, "=A1*2"));
+  for (std::uint32_t row = 1U; row <= 3U; ++row) {
+    ASSERT_TRUE(wb.set_cell_value(0U, row, 2U, Value::number(4.0 + static_cast<double>(row))));
+  }
+  ASSERT_TRUE(wb.set_cell_formula(0U, 0U, 6U, "=IF(SUM(D2:D4)>0,H1,A1)"));
+  ASSERT_TRUE(wb.set_cell_formula(0U, 0U, 7U, "=G1+1"));
+  ASSERT_TRUE(wb.recalc(eval::default_registry()));
+  ASSERT_DOUBLE_EQ(NumberAt(wb, 0U, 6U), 1.0);
+  ASSERT_DOUBLE_EQ(NumberAt(wb, 0U, 7U), 2.0);
+  ASSERT_TRUE(wb.recalc_engine().unresolved_cycle_cells(0U).empty());
+
+  ASSERT_TRUE(wb.add_data_table(0U, MergeRange{1U, 3U, 3U, 3U}, DataTableInput{}, InputAt(0U, 0U)));
+  ASSERT_TRUE(wb.recalc_data_tables(eval::default_registry()));
+  for (std::uint32_t row = 1U; row <= 3U; ++row) {
+    EXPECT_DOUBLE_EQ(NumberAt(wb, row, 3U), 2.0 * (4.0 + static_cast<double>(row)));
+  }
+  // The restored inputs leave the cycle closed, so its members keep the values they had before the table.
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 6U), 1.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 7U), 2.0);
+  EXPECT_EQ(wb.recalc_engine().unresolved_cycle_cells(0U),
+            (std::vector<eval::CellNodeId>{eval::CellNodeId{0U, 0U, 6U}, eval::CellNodeId{0U, 0U, 7U}}));
+}
+
+// G1 reads H1 only under the substitution 7, which freezes the cycle at its pre-computation values.
+TEST(CycleReaders, CellJoiningACycleDuringASubstitutionKeepsThePreComputationValue) {
+  Workbook wb = OneSheet();
+  ASSERT_TRUE(wb.set_cell_value(0U, 0U, 0U, Value::number(1.0)));
+  ASSERT_TRUE(wb.set_cell_formula(0U, 0U, 6U, "=IF(A1>5,H1,A1)"));
+  ASSERT_TRUE(wb.set_cell_formula(0U, 0U, 7U, "=G1+1"));
+  ASSERT_TRUE(wb.set_cell_formula(0U, 0U, 3U, "=H1"));
+  const double headers[] = {2.0, 7.0, 3.0};
+  for (std::uint32_t row = 1U; row <= 3U; ++row) {
+    ASSERT_TRUE(wb.set_cell_value(0U, row, 2U, Value::number(headers[row - 1U])));
+  }
+  ASSERT_TRUE(wb.recalc(eval::default_registry()));
+  ASSERT_TRUE(wb.recalc_engine().unresolved_cycle_cells(0U).empty());
+
+  ASSERT_TRUE(wb.add_data_table(0U, MergeRange{1U, 3U, 3U, 3U}, DataTableInput{}, InputAt(0U, 0U)));
+  ASSERT_TRUE(wb.recalc_data_tables(eval::default_registry()));
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 1U, 3U), 3.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 2U, 3U), 2.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 3U, 3U), 4.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 6U), 1.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 7U), 2.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 3U), 2.0);
+  std::vector<eval::CellNodeId> marks;
+  wb.recalc_engine().cycle_mark_cells(0U, &marks);
+  EXPECT_TRUE(marks.empty());
 }
 
 }  // namespace

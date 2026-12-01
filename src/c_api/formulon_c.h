@@ -5153,7 +5153,7 @@ typedef struct {
   /** The number of serial batches processed on the calling thread, including the dynamic-reference tail of a pooled
    *  layer. */
   uint64_t serial_fallback_steps;
-  /** The number of cyclic components resolved by the iterative solver, not counting those that fell back to `#REF!`. */
+  /** The number of cyclic components resolved by the iterative solver. */
   uint64_t cycle_recoveries;
   /** The number of worker threads successfully started for this call; 0 when everything ran on the calling thread. */
   uint32_t worker_threads_started;
@@ -5178,7 +5178,10 @@ typedef struct {
  * this call; `worker_threads_started` counts successfully launched OS
  * workers and `worker_threads_used` counts distinct launched workers that
  * claimed at least one SCC task. A configured iterative-progress callback
- * is always invoked on the caller thread for cyclic layers.
+ * is always invoked on the caller thread for cyclic layers. With iterative
+ * calculation off, a recalculation that holds a circular reference at its
+ * prior cached values runs serially on the calling thread whatever the
+ * `thread_count`.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) if `out_stats->struct_size` is below the v1 size;
@@ -5209,7 +5212,10 @@ FM_API fm_status_t fm_workbook_recalc_parallel(fm_workbook_t* wb, uint32_t threa
  * this call; `worker_threads_started` counts successfully launched OS
  * workers and `worker_threads_used` counts distinct launched workers that
  * claimed at least one SCC task. A configured iterative-progress callback
- * is always invoked on the caller thread for cyclic layers.
+ * is always invoked on the caller thread for cyclic layers. With iterative
+ * calculation off, a recalculation that holds a circular reference at its
+ * prior cached values runs serially on the calling thread whatever the
+ * `thread_count`.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) if `out_stats->struct_size` is below the v1 size;
@@ -5230,7 +5236,8 @@ FM_API fm_status_t fm_workbook_recalc_full_parallel(fm_workbook_t* wb, uint32_t 
  */
 typedef struct {
   uint32_t struct_size;
-  /** `1` when iterative calculation is on; off by default, when cyclic components surface `#REF!`. */
+  /** `1` when iterative calculation is on; off by default, when circular components and cells that read their values
+   *  keep their prior cached values (0 if none), including spills. */
   int32_t enabled;
   /** The iteration cap, 1 to 32767; meaningful even while `enabled` is `0`. */
   uint32_t max_iterations;

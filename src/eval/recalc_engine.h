@@ -28,19 +28,21 @@
 //     induced subgraph (`tarjan_scc_subset`), and evaluates every dirty SCC
 //     in reverse-topological order. Singleton SCCs without a self-loop are
 //     evaluated via the tree walker; a cyclic SCC is settled by what its
-//     members read, or by the iterative solver when iterative calc is
-//     enabled, and otherwise surfaces `#REF!`. The dirty set is cleared at
-//     the end of the pass.
+//     members read. When iterative calculation is disabled, confirmed
+//     members and their value readers keep their prior values. The dirty
+//     set is cleared at the end of the pass.
 
 #ifndef FORMULON_EVAL_RECALC_ENGINE_H_
 #define FORMULON_EVAL_RECALC_ENGINE_H_
 
 #include <algorithm>
 #include <cassert>
+#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -115,22 +117,14 @@ struct SheetCellRange {
 /// observability; the recalc engine itself does not interpret these counts.
 struct RecalcStats {
   /// Total cells whose formula was executed (including volatile-driven
-  /// re-evaluations). Cells in cycle SCCs are NOT counted here — they were
-  /// short-circuited to `#REF!` without invoking the evaluator.
+  /// re-evaluations). Tentative passes discarded for circularity do not count.
   std::uint32_t cells_evaluated = 0;
   /// Cells that were forced into the dirty set by their volatility status.
   /// A volatile cell whose value did not change is still counted because
   /// the formula was re-executed.
   std::uint32_t volatile_cells = 0;
-  /// Cells that participated in a cycle SCC and could not be resolved.
-  /// Two cases feed this counter:
-  ///   * iterative calc disabled — every cyclic SCC's members surface
-  ///     `#REF!` and bump this count;
-  ///   * iterative calc enabled — only SCCs whose iterative solve failed
-  ///     (max-iteration exhaustion or divergence detection) bump this
-  ///     count, with each member receiving `#NUM!`.
-  /// Successful iterative solves count toward `iterative_cells` /
-  /// `cells_evaluated` instead.
+  /// Cycle members frozen with iteration disabled, or cells in components
+  /// whose iterative solve did not converge.
   std::uint32_t cycle_cells = 0;
   /// Cells whose value was computed by the iterative solver (i.e. they
   /// participated in a cyclic SCC that converged with iterative calc
@@ -139,7 +133,12 @@ struct RecalcStats {
   /// "cells touched by iterative-calc machinery" total can read the
   /// dedicated counter without double-counting plain singleton evals.
   std::uint32_t iterative_cells = 0;
+  /// Number of cells observed for value reads across all waves.
+  std::uint64_t observed_cells = 0;
 };
+
+/// Whether a cell that reads a cycle keeps its prior value or records the read only.
+enum class ReaderKind : std::uint8_t { kBlocked, kMarked };
 
 /// Single-threaded incremental recalc orchestrator. Owned 1:1 by a
 /// `Workbook`; not copyable, not movable across workbooks.
@@ -275,9 +274,9 @@ class RecalcEngine {
   ///      dependencies are evaluated before the cell itself).
   ///   4. Walk the SCC list and evaluate every component whose intersection
   ///      with the dirty set is non-empty. Singleton SCCs without a
-  ///      self-loop run through the tree walker; a cyclic SCC is settled by
-  ///      what its members read, or by the iterative solver when iterative
-  ///      calc is enabled, and otherwise surfaces `#REF!`.
+  ///      self-loop run through the tree walker. Cyclic SCCs run the
+  ///      iterative solver when enabled. Otherwise, confirmed cycle
+  ///      members and their value readers retain prior values.
   ///   5. Clear the dirty set.
   ///
   /// Returns `RecalcStats` describing the pass. The engine never propagates
@@ -303,10 +302,8 @@ class RecalcEngine {
   ///   * Viewport extending beyond a sheet's bounds: silently clamped to
   ///     the populated cells inside the rectangle.
   ///   * Out-of-range `sheet_id`: no-op, returns `RecalcStats{}`.
-  ///   * Cycles inside the closure: surfaced exactly the way `recalc()`
-  ///     surfaces them (`#REF!` when iterative calc is disabled, the
-  ///     iterative solver otherwise) — the closure restriction never
-  ///     hides a circular reference.
+  ///   * Cycles inside the closure follow the same calculation rules as
+  ///     `recalc()`.
   ///
   /// Threading: this method runs on the calling thread, holding the same
   /// invariants as `recalc()`. Future revisions may dispatch the closure
@@ -366,17 +363,8 @@ class RecalcEngine {
   /// spelling for a single pass.
   void set_iterative_options(IterativeOptions opts) noexcept {
     opts.max_iterations = std::min(opts.max_iterations, kMaxIterationsCap);
-    if (!iterative_.enabled && opts.enabled) {
-      disabled_cycle_refs_pending_ = true;
-    }
     iterative_ = opts;
   }
-
-  /// True from the moment iterative calculation is enabled until the next
-  /// full recalculation completes. While set, a cached `#REF!` in a cyclic
-  /// component is the placeholder a disabled-iteration pass stored, and
-  /// `prepare_iterative_component_seeds` resets it to Blank before solving.
-  bool disabled_cycle_refs_pending() const noexcept { return disabled_cycle_refs_pending_; }
 
   /// Returns the active iterative-calc options.
   const IterativeOptions& iterative_options() const noexcept { return iterative_; }
@@ -385,6 +373,45 @@ class RecalcEngine {
   /// component left unresolved, row-major. Empty while iterative calculation
   /// is enabled, as Excel then reports no circular reference.
   std::vector<CellNodeId> unresolved_cycle_cells(std::uint32_t sheet_id) const;
+
+  /// Appends a sheet's cycle members and value readers in address order.
+  void cycle_mark_cells(std::uint32_t sheet_id, std::vector<CellNodeId>* out) const;
+
+  /// Preserves circular-reference state across a substituted data-table calculation.
+  class FreezeCycleState {
+   public:
+    explicit FreezeCycleState(RecalcEngine& engine);
+    ~FreezeCycleState();
+
+    FreezeCycleState(const FreezeCycleState&) = delete;
+    FreezeCycleState& operator=(const FreezeCycleState&) = delete;
+
+   private:
+    RecalcEngine& engine_;
+    std::unordered_set<CellNodeId, CellNodeIdHash> members_;
+    std::unordered_map<CellNodeId, ReaderKind, CellNodeIdHash> readers_;
+  };
+
+  /// Keeps the pre-computation state of a data-table computation: with
+  /// iteration off, each formula cell is captured before the scope first
+  /// changes it, and every recalc inside the scope freezes and restores a
+  /// cycle cell from that capture.
+  class LendCyclePriors {
+   public:
+    LendCyclePriors(RecalcEngine& engine, const Workbook& workbook);
+    ~LendCyclePriors();
+
+    LendCyclePriors(const LendCyclePriors&) = delete;
+    LendCyclePriors& operator=(const LendCyclePriors&) = delete;
+
+    /// Captures `cell` before the table writes it, unless already captured.
+    void capture_input(CellNodeId cell);
+
+   private:
+    RecalcEngine& engine_;
+    const Workbook& workbook_;
+    DynamicReadLog priors_;
+  };
 
   /// True when `cell`'s value has not been computed since its inputs
   /// changed: it is a stale seed (`is_stale_seed_locked`), or a cell it
@@ -498,6 +525,8 @@ class RecalcEngine {
   // the lock between every call.
   friend class ::formulon::Workbook;
   friend class HostTokenStore;
+  friend class EvalState;
+  friend struct CycleReadTrace;
 
   // `Workbook` reaches the locked-mutator facade and the engine mutex
   // through these accessors; they are intentionally private so the rest
@@ -583,6 +612,16 @@ class RecalcEngine {
     DynamicReadLog& log() noexcept { return log_; }
     std::uint64_t next_ordinal() noexcept { return next_ordinal_++; }
 
+    /// Keeps a cell with a final frozen value out of subsequent waves.
+    void freeze_cell(CellNodeId cell) { frozen_.insert(cell); }
+    /// Drops the retries a discard's restore queued, from index `queued_before` on, for `cells`.
+    void discard_spill_retries(detail::SpillReleaseQueue& queue, std::size_t queued_before,
+                               const std::vector<CellNodeId>& cells);
+    /// Removes frozen cells that became dirty during wave setup.
+    void prune_frozen_from_wave(std::unordered_set<CellNodeId, CellNodeIdHash>& nodes);
+    /// Drains the queue, retaining retries of cells that are not frozen.
+    std::vector<CellNodeId> take_spill_retries(detail::SpillReleaseQueue& queue);
+
     /// On the call's first wave, keeps the pre-recalc values a cycle through
     /// a dynamic read restores, forgets learned cycles made of dynamic-only
     /// edges and re-derives `sccs` over `nodes` when it did. Every recalc
@@ -623,6 +662,7 @@ class RecalcEngine {
     DynamicReadLog log_;
     std::unordered_set<CellNodeId, CellNodeIdHash> refreshed_;
     std::vector<CellNodeId> stale_;
+    std::unordered_set<CellNodeId, CellNodeIdHash> frozen_;
     CandidatePairs pending_candidates_;
     CandidatePairs attempted_candidates_;
     std::uint64_t next_ordinal_ = 0U;
@@ -636,14 +676,17 @@ class RecalcEngine {
     const FunctionRegistry& registry;
     DynamicReadPass& dynamic;
     SpillReleaseCallback release_callback;
-    void* release_user_data;
+    detail::SpillReleaseQueue* release_queue;
     RecalcStats& stats;
     const char* oom_message;
+    Arena& arena;
+    const std::unordered_set<CellNodeId, CellNodeIdHash>& observed;
   };
 
   /// Evaluates the formula at `cell` outside any cycle and commits its
   /// result; a cell with no formula is left alone.
-  Expected<void, Error> evaluate_formula_cell_locked(const SerialEvalPass& pass, CellNodeId cell);
+  Expected<void, Error> evaluate_formula_cell_locked(const SerialEvalPass& pass, CellNodeId cell,
+                                                     std::optional<std::uint64_t> component_ordinal = std::nullopt);
 
   /// Settles a cyclic component by its reads (iterative calc off) or runs
   /// the iterative solver (on). A solve that exhausts the arena fails with
@@ -655,8 +698,17 @@ class RecalcEngine {
   /// Condenses the dirty `nodes` into strongly connected components in
   /// reverse-topological order, settling dynamic-read cycles and fusing
   /// iterative components when iteration is enabled. The caller holds `mutex_`.
-  std::vector<std::vector<CellNodeId>> condense_dirty_locked(
-      DynamicReadPass& dynamic, const std::unordered_set<CellNodeId, CellNodeIdHash>& nodes);
+  std::vector<std::vector<CellNodeId>> condense_dirty_locked(DynamicReadPass& dynamic, const Workbook& workbook,
+                                                             std::unordered_set<CellNodeId, CellNodeIdHash>& nodes,
+                                                             std::unordered_set<CellNodeId, CellNodeIdHash>* observed);
+
+  /// Whether an iteration-disabled wave needs the calling-thread evaluator.
+  bool cycle_state_needs_caller_locked(const std::vector<std::vector<CellNodeId>>& sccs) const;
+
+  /// Captures `cell` into the lent store before a recalc first evaluates it;
+  /// a no-op outside a `LendCyclePriors` scope or with iteration on. Calling
+  /// thread only.
+  void capture_lent_prior_locked(const Workbook& workbook, CellNodeId cell);
 
   /// Evaluates every component of `sccs` (reverse-topological order) that has
   /// a dirty member, restricted to `closure` when non-null. Singletons go
@@ -681,15 +733,17 @@ class RecalcEngine {
   /// compact ranges covering it, so the next wave re-runs them in order.
   void mark_spill_release_wave_locked(const std::vector<CellNodeId>& anchors);
 
-  /// Commits a cyclic component iterative calc does not resolve: `#REF!` on
-  /// every member, except that a cycle closing through an OFFSET / INDIRECT
-  /// read restores each member's value from before this recalc, as Excel
-  /// leaves a circular cell at its last value. Counts the members in
-  /// `pass.stats.cycle_cells`.
-  void commit_unresolved_cycle_locked(const SerialEvalPass& pass, const std::vector<CellNodeId>& component);
-  /// Records how `component`'s evaluation left it: its members leave
-  /// `unresolved_cycle_cells_`, and rejoin it when `unresolved`.
-  void note_component_cycle_state_locked(const std::vector<CellNodeId>& component, bool unresolved);
+  /// Tests confirmed members and readers while the caller holds the engine lock.
+  bool cycle_hit_locked(CellNodeId cell) const;
+  bool cycle_hit_in_range_locked(std::uint16_t sheet_id, const DeclaredRect& rect) const;
+
+  /// Includes the members of SCCs that close through a learned dynamic edge.
+  void add_dynamic_cycle_members_locked(const std::vector<CellNodeId>& component,
+                                        std::vector<CellNodeId>& members) const;
+  /// Replaces cycle state for `component` with its confirmed members and marked readers.
+  void note_component_cycle_state_locked(const std::vector<CellNodeId>& component,
+                                         const std::vector<CellNodeId>& members,
+                                         const std::vector<CellNodeId>& marked_readers);
 
   // Serialises every mutating access to `graph_`, `volatiles_`, `dirty_`,
   // and `arena_`. Held for the full duration of each public entry; the
@@ -775,13 +829,13 @@ class RecalcEngine {
   // Reused across `recalc()` calls so the bump-allocator's largest chunk
   // sticks around. `reset()` is invoked at the end of every pass.
   std::unique_ptr<Arena> arena_;
-  // Iterative-calc knobs. Default-disabled so existing callers keep the
-  // legacy `#REF!` behaviour for cyclic SCCs without opting in.
+  // Iterative-calc knobs. Disabled by default.
   IterativeOptions iterative_;
-  // See `disabled_cycle_refs_pending()`.
-  bool disabled_cycle_refs_pending_ = false;
-  // Members of components whose last evaluation left the cycle unresolved.
+  // Cells whose last component evaluation confirmed a cycle.
   std::unordered_set<CellNodeId, CellNodeIdHash> unresolved_cycle_cells_;
+  std::unordered_map<CellNodeId, ReaderKind, CellNodeIdHash> cycle_readers_;
+  // Set while a `LendCyclePriors` scope is open.
+  DynamicReadLog* lent_priors_ = nullptr;
   // Optional progress callback for the iterative solver. `nullptr`
   // disables it (the legacy contract). `progress_user_data_` is
   // forwarded verbatim to every invocation; the engine does not own it.

@@ -371,37 +371,215 @@ void fuse_cyclic_components(std::vector<std::vector<CellNodeId>>* components, co
   comps = std::move(ordered);
 }
 
-bool settle_cycle_by_reads(std::size_t count,
-                           const std::function<Value(std::size_t, std::vector<std::size_t>*)>& evaluate_one,
-                           const std::function<void(std::size_t, Value)>& commit) {
-  // A value-dependent branch can change what the next pass reads; a few
-  // re-orders settle any realistic component, and one that keeps moving is
-  // treated as the cycle it may well be.
+std::vector<std::size_t> read_cycle_members(const std::vector<std::vector<std::size_t>>& reads) {
+  const std::size_t count = reads.size();
+  const std::size_t kUnvisited = std::numeric_limits<std::size_t>::max();
+  std::vector<std::size_t> indices(count, kUnvisited);
+  std::vector<std::size_t> low_links(count, kUnvisited);
+  std::vector<std::size_t> component_stack;
+  std::vector<bool> on_component_stack(count, false);
+  std::vector<bool> is_member(count, false);
+  std::size_t next_index = 0U;
+
+  struct Frame {
+    std::size_t node;
+    std::size_t next_edge;
+  };
+  std::vector<Frame> dfs_stack;
+
+  for (std::size_t root = 0; root < count; ++root) {
+    if (indices[root] != kUnvisited) {
+      continue;
+    }
+    indices[root] = next_index;
+    low_links[root] = next_index;
+    ++next_index;
+    component_stack.push_back(root);
+    on_component_stack[root] = true;
+    dfs_stack.push_back({root, 0U});
+
+    while (!dfs_stack.empty()) {
+      Frame& frame = dfs_stack.back();
+      const std::size_t node = frame.node;
+      if (frame.next_edge < reads[node].size()) {
+        const std::size_t next = reads[node][frame.next_edge++];
+        if (next >= count) {
+          continue;
+        }
+        if (indices[next] == kUnvisited) {
+          indices[next] = next_index;
+          low_links[next] = next_index;
+          ++next_index;
+          component_stack.push_back(next);
+          on_component_stack[next] = true;
+          dfs_stack.push_back({next, 0U});
+          continue;
+        }
+        if (on_component_stack[next]) {
+          low_links[node] = std::min(low_links[node], indices[next]);
+        }
+        continue;
+      }
+
+      dfs_stack.pop_back();
+      if (!dfs_stack.empty()) {
+        const std::size_t parent = dfs_stack.back().node;
+        low_links[parent] = std::min(low_links[parent], low_links[node]);
+      }
+      if (low_links[node] != indices[node]) {
+        continue;
+      }
+
+      std::vector<std::size_t> component;
+      while (!component_stack.empty()) {
+        const std::size_t member = component_stack.back();
+        component_stack.pop_back();
+        on_component_stack[member] = false;
+        component.push_back(member);
+        if (member == node) {
+          break;
+        }
+      }
+      if (component.size() > 1U) {
+        for (const std::size_t member : component) {
+          is_member[member] = true;
+        }
+      } else {
+        const std::size_t only = component.front();
+        if (std::find(reads[only].begin(), reads[only].end(), only) != reads[only].end()) {
+          is_member[only] = true;
+        }
+      }
+    }
+  }
+
+  std::vector<std::size_t> members;
+  for (std::size_t node = 0; node < count; ++node) {
+    if (is_member[node]) {
+      members.push_back(node);
+    }
+  }
+  return members;
+}
+
+std::vector<std::size_t> order_non_members(const SettleOutcome& outcome) {
+  const std::size_t count = outcome.last_reads.size();
+  std::vector<bool> is_member(count, false);
+  for (const std::size_t member : outcome.members) {
+    if (member < count) {
+      is_member[member] = true;
+    }
+  }
+
+  std::vector<std::size_t> position(count, count);
+  for (std::size_t i = 0; i < outcome.last_order.size(); ++i) {
+    const std::size_t node = outcome.last_order[i];
+    if (node < count) {
+      position[node] = i;
+    }
+  }
+  for (std::size_t node = 0; node < count; ++node) {
+    if (position[node] == count) {
+      position[node] = outcome.last_order.size() + node;
+    }
+  }
+
+  std::vector<std::size_t> pending(count, 0U);
+  std::vector<std::vector<std::size_t>> readers(count);
+  for (std::size_t node = 0; node < count; ++node) {
+    if (is_member[node]) {
+      continue;
+    }
+    for (const std::size_t read : outcome.last_reads[node]) {
+      if (read >= count || is_member[read]) {
+        continue;
+      }
+      ++pending[node];
+      readers[read].push_back(node);
+    }
+  }
+
+  const auto later = [&](std::size_t left, std::size_t right) { return position[left] > position[right]; };
+  std::priority_queue<std::size_t, std::vector<std::size_t>, decltype(later)> ready(later);
+  std::size_t non_member_count = 0U;
+  for (std::size_t node = 0; node < count; ++node) {
+    if (is_member[node]) {
+      continue;
+    }
+    ++non_member_count;
+    if (pending[node] == 0U) {
+      ready.push(node);
+    }
+  }
+
+  std::vector<std::size_t> order;
+  order.reserve(non_member_count);
+  while (!ready.empty()) {
+    const std::size_t node = ready.top();
+    ready.pop();
+    order.push_back(node);
+    for (const std::size_t reader : readers[node]) {
+      if (--pending[reader] == 0U) {
+        ready.push(reader);
+      }
+    }
+  }
+  return order;
+}
+
+SettleOutcome settle_cycle_by_reads(
+    std::size_t count,
+    const std::function<Value(std::size_t, std::vector<std::size_t>*, std::vector<ObservedReadRegion>*)>& evaluate_one,
+    const std::function<void(std::size_t, Value)>& commit) {
+  // Branch-dependent reads can change after a reordering. A component that
+  // still changes its read order at the pass limit remains unresolved.
   constexpr int kMaxPasses = 4;
   std::vector<std::size_t> order(count);
   for (std::size_t i = 0; i < count; ++i) {
     order[i] = i;
   }
   std::vector<std::vector<std::size_t>> reads(count);
+  std::vector<std::vector<ObservedReadRegion>> regions(count);
   std::vector<std::size_t> position(count);
+  const auto finish = [&](bool settled, std::vector<std::size_t> members) {
+    SettleOutcome outcome;
+    outcome.settled = settled;
+    outcome.members = std::move(members);
+    outcome.last_order = std::move(order);
+    outcome.last_reads = std::move(reads);
+    if (settled) {
+      outcome.trace.local_reads = outcome.last_reads;
+      outcome.trace.regions = std::move(regions);
+    }
+    return outcome;
+  };
   for (int pass = 0; pass < kMaxPasses; ++pass) {
     for (std::size_t i = 0; i < count; ++i) {
       position[order[i]] = i;
     }
     bool read_ahead = false;
+    bool read_self = false;
     for (std::size_t i = 0; i < count; ++i) {
       const std::size_t member = order[i];
       reads[member].clear();
-      commit(member, evaluate_one(member, &reads[member]));
+      regions[member].clear();
+      commit(member, evaluate_one(member, &reads[member], &regions[member]));
       for (const std::size_t read : reads[member]) {
         if (read == member) {
-          return false;
+          read_self = true;
+          continue;
+        }
+        if (read >= count) {
+          continue;
         }
         read_ahead = read_ahead || position[read] > i;
       }
     }
-    if (!read_ahead) {
-      return true;
+    if (!read_self && !read_ahead) {
+      return finish(true, {});
+    }
+    if (read_self) {
+      return finish(false, read_cycle_members(reads));
     }
     // Kahn over the observed reads, keeping the previous order among ties;
     // a member left over sits on a cycle of reads.
@@ -409,6 +587,9 @@ bool settle_cycle_by_reads(std::size_t count,
     std::vector<std::vector<std::size_t>> readers(count);
     for (std::size_t member = 0; member < count; ++member) {
       for (const std::size_t read : reads[member]) {
+        if (read >= count) {
+          continue;
+        }
         ++pending[member];
         readers[read].push_back(member);
       }
@@ -430,12 +611,18 @@ bool settle_cycle_by_reads(std::size_t count,
         progressed = true;
       }
       if (!progressed) {
-        return false;
+        return finish(false, read_cycle_members(reads));
       }
     }
-    order.swap(next);
+    if (pass + 1 < kMaxPasses) {
+      order.swap(next);
+    }
   }
-  return false;
+  std::vector<std::size_t> members(count);
+  for (std::size_t i = 0; i < count; ++i) {
+    members[i] = i;
+  }
+  return finish(false, std::move(members));
 }
 
 }  // namespace formulon::eval

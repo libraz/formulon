@@ -72,6 +72,16 @@ TEST(FormulonCApiCircularReference, ACellThatOnlyReadsACycleIsNotListed) {
   EXPECT_EQ(Circular(wb.handle, 0), (Cells{{0U, 1U}, {0U, 2U}}));
 }
 
+TEST(CycleReaders, ReaderIsNotListed) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  Formula(wb.handle, 0, 0U, 0U, "=B1+1");
+  Formula(wb.handle, 0, 0U, 1U, "=A1/2");
+  Formula(wb.handle, 0, 0U, 2U, "=A1+1");
+  ASSERT_EQ(fm_workbook_recalc(wb.handle), FM_STATUS_OK);
+  EXPECT_EQ(Circular(wb.handle, 0), (Cells{{0U, 0U}, {0U, 1U}}));
+}
+
 TEST(FormulonCApiCircularReference, TwoCyclesOnOneSheetAreBothListed) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);

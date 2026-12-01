@@ -233,10 +233,8 @@ TEST(BoundedRangeSpill, SmallRectangleSpillsUnchanged) {
 }
 
 // ---------------------------------------------------------------------------
-// A small rectangle containing its own formula cell. Excel abandons the
-// closure and leaves 0 with no spill; Formulon reports every cycle member as
-// `#REF!`, which is the registered engine-wide divergence rather than
-// anything specific to this shape.
+// A small rectangle containing its own formula cell. With no prior value,
+// the cycle leaves 0 and no spill.
 //
 // The two drivers answer differently here, and neither answer is visible
 // from the other, so they are asserted as two tests rather than two halves
@@ -286,6 +284,19 @@ TEST(BoundedRangeSpill, SmallRectangleContainingItsOwnFormulaCellIsCircularInThe
   EXPECT_EQ(sheet.spill_region_at_anchor(1U, 1U), nullptr);
   EXPECT_TRUE(sheet.resolve_cell_value(1U, 2U).is_blank());
   EXPECT_TRUE(sheet.resolve_cell_value(2U, 1U).is_blank());
+}
+
+TEST(CycleFreeze, CellCommittedEarlierInTheRecalcHasNoPrior) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=SEQUENCE(2)+A2")));
+  const auto result = wb.recalc(default_registry());
+  ASSERT_TRUE(static_cast<bool>(result));
+  EXPECT_EQ(result.value().cycle_cells, 1U);
+  const Value value = wb.sheet(0U).resolve_cell_value(0U, 0U);
+  ASSERT_TRUE(value.is_number()) << value.debug_to_string();
+  EXPECT_EQ(value.as_number(), 0.0);
+  EXPECT_EQ(wb.sheet(0U).spill_region_at_anchor(0U, 0U), nullptr);
+  EXPECT_TRUE(wb.sheet(0U).resolve_cell_value(1U, 0U).is_blank());
 }
 
 TEST(BoundedRangeSpill, SameRectangleAnchoredOutsideItselfSpills) {

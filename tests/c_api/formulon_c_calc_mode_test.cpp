@@ -283,8 +283,7 @@ TEST(FormulonCApiCalcMode, IterativeOptionsRoundTripThroughCalcPr) {
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   ASSERT_EQ(fm_workbook_set_calc_mode(wb.handle, FM_CALC_MODE_MANUAL), 0);
   ASSERT_EQ(SetIterative(wb.handle, /*enabled=*/1, /*max_iterations=*/25, /*max_change=*/0.005), 0);
-  // Cyclic refs would surface #REF! without iterative on; using a
-  // literal here keeps the test focused on metadata, not recalc paths.
+  // Use an acyclic formula to keep the save focused on calculation settings.
   ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 0, "=42"), 0);
   ASSERT_EQ(fm_workbook_recalc(wb.handle), 0);
 
@@ -296,16 +295,18 @@ TEST(FormulonCApiCalcMode, IterativeOptionsRoundTripThroughCalcPr) {
   int32_t mode = FM_CALC_MODE_AUTO;
   ASSERT_EQ(fm_workbook_get_calc_mode(wb2.handle, &mode), 0);
   EXPECT_EQ(mode, FM_CALC_MODE_MANUAL);
-  // Iterative attributes are observed indirectly: a cyclic A1=B1+1,
-  // B1=A1 chain only converges when the loaded workbook still has
-  // iterative=on. Attach those after load to verify the flag survived.
+  const fm_iterative_settings_info_t loaded = ReadIterative(wb2.handle);
+  EXPECT_EQ(loaded.enabled, 1);
+  EXPECT_EQ(loaded.max_iterations, 25U);
+  EXPECT_DOUBLE_EQ(loaded.max_change, 0.005);
+  // A cycle advances only with iteration on; with it off A1 would hold 0.
   ASSERT_EQ(fm_sheet_set_formula(wb2.handle, 0, 0, 0, "=B1+1"), 0);
   ASSERT_EQ(fm_sheet_set_formula(wb2.handle, 0, 0, 1, "=A1"), 0);
-  // Reading back via the workbook object isn't part of the C ABI here;
-  // instead drive a recalc and verify it does not surface #REF!. With
-  // iterative=off the cycle would fail; with iterative=on (preserved
-  // across the round-trip) the solver runs and returns kOk.
   EXPECT_EQ(fm_workbook_recalc(wb2.handle), 0);
+  fm_value_t a1{};
+  ASSERT_EQ(fm_sheet_get_value(wb2.handle, 0, 0, 0, &a1), 0);
+  ASSERT_EQ(a1.kind, FM_VALUE_KIND_NUMBER);
+  EXPECT_GT(a1.u.number, 0.0);
 }
 
 TEST(FormulonCApiCalcMode, AutoModeRoundTripsAsAuto) {

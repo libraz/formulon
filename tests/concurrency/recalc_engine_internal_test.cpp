@@ -242,17 +242,19 @@ TEST(RecalcEngineInternal, IterativeOptionsMutationRaceFree) {
   SchedulerConfig cfg;
   cfg.num_threads = 2U;
 
-  // First pass: iterative calc disabled -> #REF! on every member.
+  // First pass: iterative calc disabled -> the new members keep their
+  // initial value, 0.
   IterativeOptions disabled;
   disabled.enabled = false;
   wb.set_iterative_options(disabled);
   ASSERT_TRUE(static_cast<bool>(wb.recalc_parallel(default_registry(), cfg, nullptr)));
   Value a1 = StoredValue(wb, 0, 0, 0);
-  ASSERT_TRUE(a1.is_error());
+  ASSERT_TRUE(a1.is_number());
+  EXPECT_DOUBLE_EQ(a1.as_number(), 0.0);
 
   // Second pass: enable iterative calc, re-dirty, observe convergence
-  // attempt (the cycle is non-converging so the result is still an
-  // error, but the path through the iterative solver must not race).
+  // attempt (the cycle does not converge, but the path through the
+  // iterative solver must not race).
   IterativeOptions enabled;
   enabled.enabled = true;
   enabled.max_iterations = 20U;

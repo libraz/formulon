@@ -4650,7 +4650,8 @@ class RowLayout:
 class IterativeSettings:
     """Iterative-calculation settings read back by ``get_iterative``."""
 
-    #: ``True`` when iterative calculation is on; off by default, when cyclic components surface ``#REF!``.
+    #: ``True`` when iterative calculation is on; off by default, when circular components and cells that read their
+    #: values keep their prior cached values (0 if none), including spills.
     enabled: bool
     #: The iteration cap, 1 to 32767; meaningful even while ``enabled`` is ``False``.
     max_iterations: int

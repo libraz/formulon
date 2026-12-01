@@ -13,6 +13,7 @@
 #include "eval/dep_graph.h"
 #include "eval/error_origin.h"
 #include "eval/eval_context.h"
+#include "eval/eval_state.h"
 #include "eval/function_registry.h"
 #include "eval/lazy_impls.h"
 #include "eval/range_resolvers.h"
@@ -235,18 +236,11 @@ Shaped build_declared_rect(const parser::Reference& top_left, const parser::Refe
 // rectangle Excel does not canonicalise (`=A1:C3`) has no twin to disagree
 // with and keeps the per-cell route.
 //
-// For the committing driver this is a difference in cost, not in verdict:
-// the materialised footprint feeds a self-edge back into the dependency
-// graph and the engine's cycle policy answers on its own, after building
-// the rectangle. Pre-empting reaches the same answer without building it —
-// the same shape as the footprint pre-check above. The read-only driver has
-// no graph to fall back on, which is where the two spellings visibly
-// disagreed.
-//
-// The answer is the engine's cycle policy. When no cell inside the
-// rectangle reads the formula cell back, the formula cell is the only member
-// of its cycle, and Excel leaves it at 0; otherwise the cycle runs through
-// several cells, which Formulon reports as `#REF!`.
+// With iterative calculation on, the cycle reads the anchor's last value.
+// With it off, recalc records the rectangle as a value read of the anchor
+// and of every cell inside it, and the engine's read verdict makes the
+// cycle members keep their prior values. Evaluation outside recalc leaves a
+// sole member at 0 and reports a cycle through other cells as `#REF!`.
 //
 // Without a formula cell to anchor against there is no footprint to
 // measure and nothing that could spill, so the rectangle is built
@@ -275,18 +269,14 @@ Shaped evaluate_bare_range_spill(const parser::Reference& top_left, const parser
                                                                    : sheet_names::equal(top_left.sheet, sheet->name()));
   if (settle_circularity && same_sheet && anchor_row >= top_left.row && anchor_row <= bottom_right.row &&
       anchor_col >= top_left.col && anchor_col <= bottom_right.col) {
-    // Circular, and reported as the engine reports every other cycle
-    // rather than as anything specific to this shape: with iterative
-    // calculation off, 0 for a cell that is its own only cycle member and
-    // `#REF!` otherwise; the cell's last computed value when it is on. That
-    // mirrors `EvalContext::resolve_ref`'s back-edge branch and the value
-    // `RecalcEngine` writes for each member of a cyclic component. It
-    // cannot be delegated to `resolve_ref` here, because the
-    // dependency-ordered recalc path evaluates with no `EvalState` and
-    // short-circuits formula references to their cached values — asking it
-    // would yield the anchor's stale value instead of a cycle.
     const Workbook* workbook = ctx.workbook();
     if (workbook != nullptr && workbook->iterative_options().enabled) {
+      return Shaped{sheet->resolve_cell_value(anchor_row, anchor_col), nullptr};
+    }
+    // The anchor sits in its own rectangle's range node, so recalc judges it
+    // as a cyclic component: membership and value come from the recorded reads.
+    if (const EvalState* state = ctx.state(); state != nullptr && state->judging_component_reads()) {
+      ctx.note_value_reads(*sheet, top_left.row, top_left.col, bottom_right.row, bottom_right.col);
       return Shaped{sheet->resolve_cell_value(anchor_row, anchor_col), nullptr};
     }
     // Another cell joins the cycle only if it reads the anchor back; a

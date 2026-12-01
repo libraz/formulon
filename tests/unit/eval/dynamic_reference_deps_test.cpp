@@ -5,14 +5,19 @@
 // circular, OFFSET / INDIRECT resolving onto their own cell are, and the
 // verdict follows the resolved target; a circular cell keeps its last value.
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "calc_settings.h"
 #include "cell.h"
 #include "eval/function_registry.h"
+#include "eval/host_call.h"
+#include "eval/host_functions.h"
 #include "eval/recalc_engine.h"
 #include "eval/scheduler.h"
 #include "gtest/gtest.h"
@@ -52,6 +57,16 @@ eval::RecalcStats Recalc(Workbook& wb) {
 
 Value At_(const Workbook& wb, At at) {
   return wb.sheet(0).resolve_cell_value(at.row, at.col);
+}
+
+std::vector<eval::CellNodeId> CycleMarks(const Workbook& wb) {
+  std::vector<eval::CellNodeId> cells;
+  wb.recalc_engine().cycle_mark_cells(0U, &cells);
+  return cells;
+}
+
+bool HasCycleMark(const std::vector<eval::CellNodeId>& cells, eval::CellNodeId cell) {
+  return std::find(cells.begin(), cells.end(), cell) != cells.end();
 }
 
 void ExpectNumberAt(const Workbook& wb, At at, double want, const char* what) {
@@ -566,6 +581,167 @@ TEST_P(DynamicCycleRecalc, MemberIsNotRecomputedWhenItsOtherInputChanges) {
 
 INSTANTIATE_TEST_SUITE_P(Drivers, DynamicCycleRecalc, ::testing::Values(CycleDriver::kSerial, CycleDriver::kParallel));
 
+TEST(CycleFreeze, DynamicReaderDownstreamKeepsItsPrior) {
+  Workbook wb = Workbook::create();
+  Number(wb, {0U, kA}, 10.0);
+  Number(wb, {4U, kE}, 1.0);
+  Formula(wb, {0U, kD}, "=INDIRECT(\"A\"&E5)");
+  Formula(wb, {1U, kA}, "=D1+1");
+  Formula(wb, {0U, kE}, "=D1+E5");
+  Recalc(wb);
+  ExpectNumberAt(wb, {0U, kD}, 10.0, "D1 before the dynamic cycle");
+  ExpectNumberAt(wb, {1U, kA}, 11.0, "A2 before the dynamic cycle");
+  ExpectNumberAt(wb, {0U, kE}, 11.0, "E1 before the dynamic cycle");
+
+  Number(wb, {4U, kE}, 2.0);
+  const eval::RecalcStats stats = Recalc(wb);
+  EXPECT_EQ(stats.cycle_cells, 2U);
+  ExpectNumberAt(wb, {0U, kD}, 10.0, "D1 frozen value");
+  ExpectNumberAt(wb, {1U, kA}, 11.0, "A2 frozen value");
+  // A computed E1 would be 12.
+  ExpectNumberAt(wb, {0U, kE}, 11.0, "E1 frozen value");
+  const std::vector<eval::CellNodeId> marks = CycleMarks(wb);
+  EXPECT_TRUE(HasCycleMark(marks, eval::CellNodeId{0U, 0U, kD}));
+  EXPECT_TRUE(HasCycleMark(marks, eval::CellNodeId{0U, 1U, kA}));
+  EXPECT_TRUE(HasCycleMark(marks, eval::CellNodeId{0U, 0U, kE}));
+}
+
+TEST(CycleFreeze, DynamicCycleKeepsTheSpillBlockOfItsMember) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 2U, Value::boolean(false))));
+  Formula(wb, {0U, kB}, "=SEQUENCE(2)+IF(C1,OFFSET(B1,0,0),0)");
+  Recalc(wb);
+  const SpillRegion* initial = wb.sheet(0U).spill_region_at_anchor(0U, kB);
+  ASSERT_NE(initial, nullptr);
+  EXPECT_EQ(initial->rows, 2U);
+  ExpectNumberAt(wb, {0U, kB}, 1.0, "B1 initial anchor");
+  ExpectNumberAt(wb, {1U, kB}, 2.0, "B2 initial spill cell");
+
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 2U, Value::boolean(true))));
+  const eval::RecalcStats stats = Recalc(wb);
+  EXPECT_EQ(stats.cycle_cells, 1U);
+  const SpillRegion* frozen = wb.sheet(0U).spill_region_at_anchor(0U, kB);
+  ASSERT_NE(frozen, nullptr);
+  EXPECT_EQ(frozen->rows, 2U);
+  ExpectNumberAt(wb, {0U, kB}, 1.0, "B1 frozen anchor");
+  ExpectNumberAt(wb, {1U, kB}, 2.0, "B2 frozen spill cell");
+  EXPECT_TRUE(HasCycleMark(CycleMarks(wb), eval::CellNodeId{0U, 0U, kB}));
+}
+
+struct TargetFunctionState {
+  std::string_view target = "G1";
+};
+
+eval::HostCallOutcome ReturnTarget(eval::HostCall& call, void* user_data) {
+  const auto& state = *static_cast<TargetFunctionState*>(user_data);
+  const auto result = call.set_result_value(Value::text(state.target));
+  return result ? eval::HostCallOutcome::kOk : eval::HostCallOutcome::kFailed;
+}
+
+TEST(CycleFreeze, CellFirstDirtiedInALaterWaveKeepsItsPrior) {
+  Workbook wb = Workbook::create();
+  TargetFunctionState target;
+  eval::HostFunctionSpec spec;
+  spec.name = "TARGETFN";
+  spec.callback = &ReturnTarget;
+  spec.user_data = &target;
+  ASSERT_TRUE(static_cast<bool>(wb.add_host_function(std::move(spec))));
+  Number(wb, {0U, 6U}, 1.0);
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, kF, Value::boolean(true))));
+  // Of two new spills over one cell the first evaluated wins, so B1 spills before A2 is entered.
+  Formula(wb, {0U, kB}, "=IF(F1,SEQUENCE(3),0)");
+  Recalc(wb);
+  Formula(wb, {1U, kA}, "=SEQUENCE(1,3)+INDIRECT(TARGETFN())");
+  Formula(wb, {1U, kD}, "=IFERROR(A2,5)");
+  Formula(wb, {1U, kE}, "=D2+1");
+  Recalc(wb);
+  const Value blocked = At_(wb, {1U, kA});
+  ASSERT_TRUE(blocked.is_error()) << blocked.debug_to_string();
+  EXPECT_EQ(blocked.as_error(), ErrorCode::Spill);
+  ExpectNumberAt(wb, {1U, kD}, 5.0, "D2 before the blocker is released");
+  ExpectNumberAt(wb, {1U, kE}, 6.0, "E2 before the blocker is released");
+
+  target.target = "E2";
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, kF, Value::boolean(false))));
+  const eval::RecalcStats stats = Recalc(wb);
+  EXPECT_EQ(stats.cycle_cells, 3U);
+  const Value restored = At_(wb, {1U, kA});
+  ASSERT_TRUE(restored.is_error()) << restored.debug_to_string();
+  EXPECT_EQ(restored.as_error(), ErrorCode::Spill);
+  ExpectNumberAt(wb, {1U, kD}, 5.0, "D2 prior value");
+  ExpectNumberAt(wb, {1U, kE}, 6.0, "E2 prior value");
+  const std::vector<eval::CellNodeId> marks = CycleMarks(wb);
+  EXPECT_TRUE(HasCycleMark(marks, eval::CellNodeId{0U, 1U, kA}));
+  EXPECT_TRUE(HasCycleMark(marks, eval::CellNodeId{0U, 1U, kD}));
+  EXPECT_TRUE(HasCycleMark(marks, eval::CellNodeId{0U, 1U, kE}));
+}
+
+TEST(CycleReaders, DynamicReaderEvaluatedBeforeTheClosureIsJudgedAgain) {
+  Workbook wb = Workbook::create();
+  Number(wb, {0U, 6U}, 6.0);
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, kB, Value::text("G1"))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 7U, Value::boolean(true))));
+  Formula(wb, {0U, kA}, "=INDIRECT(B1)+1");
+  // C1's spill blocks B2 until H1 turns false; F1 reads itself only once B2 spills.
+  Formula(wb, {0U, kC}, "=IF(H1,SEQUENCE(3),0)");
+  Recalc(wb);
+  Formula(wb, {1U, kB}, "=SEQUENCE(1,2)");
+  Formula(wb, {0U, kF}, "=IF(ISERROR(B2),3,F1+1)");
+  Recalc(wb);
+  ExpectNumberAt(wb, {0U, kA}, 7.0, "A1 before the cycle");
+  ExpectNumberAt(wb, {0U, kF}, 3.0, "F1 before the cycle");
+  EXPECT_TRUE(CycleMarks(wb).empty());
+
+  // A1 reads F1 (3) in the first wave; F1 closes its cycle in the release wave that follows.
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, kB, Value::text("F1"))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 7U, Value::boolean(false))));
+  const eval::RecalcStats stats = Recalc(wb);
+  EXPECT_EQ(stats.cycle_cells, 1U);
+  ExpectNumberAt(wb, {0U, kA}, 7.0, "A1 frozen value");
+  ExpectNumberAt(wb, {0U, kF}, 3.0, "F1 frozen value");
+  EXPECT_EQ(CycleMarks(wb), (std::vector<eval::CellNodeId>{{0U, 0U, kA}, {0U, 0U, kF}}));
+}
+
+struct CallCountState {
+  std::size_t calls = 0U;
+};
+
+eval::HostCallOutcome CountCall(eval::HostCall& call, void* user_data) {
+  ++static_cast<CallCountState*>(user_data)->calls;
+  const auto result = call.set_result_value(Value::number(0.0));
+  return result ? eval::HostCallOutcome::kOk : eval::HostCallOutcome::kFailed;
+}
+
+TEST(CycleReaders, ReaderFrozenBeforeTheCycleBreaksIsJudgedAgain) {
+  Workbook wb = Workbook::create();
+  CallCountState count;
+  eval::HostFunctionSpec spec;
+  spec.name = "COUNTFN";
+  spec.callback = &CountCall;
+  spec.user_data = &count;
+  ASSERT_TRUE(static_cast<bool>(wb.add_host_function(std::move(spec))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, kF, Value::boolean(true))));
+  // C1's spill blocks B2 until F1 turns false; B1 reads A1 only while B2 is an error.
+  Formula(wb, {0U, kC}, "=IF(F1,SEQUENCE(3),0)");
+  Recalc(wb);
+  Formula(wb, {1U, kB}, "=SEQUENCE(1,2)");
+  Formula(wb, {0U, kA}, "=B1+1");
+  Formula(wb, {0U, kB}, "=IF(ISERROR(B2),A1+1,5)");
+  Recalc(wb);
+  EXPECT_EQ(CycleMarks(wb), (std::vector<eval::CellNodeId>{{0U, 0U, kA}, {0U, 0U, kB}}));
+
+  // D1 reads A1 in the first wave while A1 is a member; the cycle breaks in the release wave that follows.
+  Formula(wb, {0U, kD}, "=INDIRECT(\"A1\")+COUNTFN()");
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, kF, Value::boolean(false))));
+  const eval::RecalcStats stats = Recalc(wb);
+  EXPECT_EQ(stats.cycle_cells, 0U);
+  EXPECT_EQ(count.calls, 2U);
+  ExpectNumberAt(wb, {0U, kB}, 5.0, "B1 after the cycle breaks");
+  ExpectNumberAt(wb, {0U, kA}, 6.0, "A1 after the cycle breaks");
+  ExpectNumberAt(wb, {0U, kD}, 6.0, "D1 judged again");
+  EXPECT_TRUE(CycleMarks(wb).empty());
+}
+
 // Excel judges circularity by what evaluation reads: a formula whose only
 // path back to its own cell sits in a branch never taken is not circular.
 // On Mac Excel 365 with each formula in A1.
@@ -658,9 +834,8 @@ TEST_P(DynamicCycleRecalc, StaticCycleWithOneWayReadsComputes) {
   }
 }
 
-// The verdict follows the values: once the branch back to A1 is taken, the
-// cycle is real and reported as every static cycle is (#REF!, the accepted
-// divergence from Excel, which keeps the last value).
+// Once the branch back to A1 is taken, the cycle is real and the cell keeps
+// its prior value.
 TEST(ReadCircularity, VerdictFollowsTheBranchTaken) {
   Workbook wb = Workbook::create();
   Number(wb, {0U, kB}, 0.0);

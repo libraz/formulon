@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <vector>
 
 #include "eval/cell_evaluator.h"
@@ -26,6 +27,7 @@ namespace formulon {
 class Workbook;
 class Sheet;
 namespace eval {
+class RecalcEngine;
 namespace detail {
 
 // Per-thread evaluation arenas. Allocated up front (one per worker) and
@@ -52,8 +54,12 @@ struct SccOutcome {
   /// than report success — the same contract the serial engine applies at
   /// each of its evaluation sites.
   bool arena_exhausted = false;
-  /// Set when the component is a cycle its evaluation left unresolved.
-  bool unresolved_cycle = false;
+  /// The component's confirmed cycle members.
+  std::vector<CellNodeId> cycle_members;
+  /// Final reads used by the caller to classify non-members.
+  CycleReadTrace cycle_reads;
+  /// A singleton's reader verdict: nullopt when unobserved, true when it read a cycle cell.
+  std::optional<bool> singleton_reader_hit;
 };
 
 // How a component's OFFSET / INDIRECT reads are observed. Only components
@@ -62,6 +68,7 @@ struct SccOutcome {
 struct ReadObservation {
   DynamicReadLog* log = nullptr;
   std::uint64_t ordinal = 0U;
+  const RecalcEngine* cycle_hits = nullptr;
 
   void observe(CellNodeId cell, EvaluateCellOptions& opts, const Sheet* sheet) const {
     if (log != nullptr) {
