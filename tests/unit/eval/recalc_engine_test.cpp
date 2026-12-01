@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -21,8 +22,10 @@
 #include "eval/scheduler.h"
 #include "eval/volatile_tracker.h"
 #include "gtest/gtest.h"
+#include "merge_range.h"
 #include "parser/ast.h"
 #include "sheet.h"
+#include "sheet_metadata.h"
 #include "table.h"
 #include "utils/arena.h"
 #include "utils/error.h"
@@ -1207,6 +1210,90 @@ TEST_F(StructuralRewriteKeepsValue, SheetMoveOutOfASpanKeepsTheValueUntilRecalc)
   EXPECT_DOUBLE_EQ(NumberAt(wb_, 0U, 0U), 15.0);
   Recalc();
   EXPECT_DOUBLE_EQ(NumberAt(wb_, 0U, 0U), 10.0);
+}
+
+TEST_F(StructuralRewriteKeepsValue, ManualMovedAccumulatorContinues) {
+  Start(CalcMode::kManual, 1U);
+  Seed(4U, 3U, "=D5+1", 4.0);
+  ASSERT_TRUE(static_cast<bool>(wb_.move_cells(0U, MergeRange{4U, 3U, 4U, 3U}, 8U, 5U)));
+  ASSERT_EQ(FormulaAt(8U, 5U), "=F9+1");
+  EXPECT_EQ(wb_.sheet(0).cell_at(4U, 3U), nullptr);
+  EXPECT_DOUBLE_EQ(NumberAt(wb_, 8U, 5U), 4.0);
+  Recalc();
+  EXPECT_DOUBLE_EQ(NumberAt(wb_, 8U, 5U), 5.0);
+}
+
+TEST_F(StructuralRewriteKeepsValue, AutomaticMovedAccumulatorContinues) {
+  Start(CalcMode::kAuto, 1U);
+  Seed(4U, 3U, "=D5+1", 4.0);
+  ASSERT_TRUE(static_cast<bool>(wb_.move_cells(0U, MergeRange{4U, 3U, 4U, 3U}, 8U, 5U)));
+  Calculate();
+  EXPECT_DOUBLE_EQ(NumberAt(wb_, 8U, 5U), 5.0);
+}
+
+TEST_F(StructuralRewriteKeepsValue, MovedStaleFormulaKeepsItsValueUntilRecalc) {
+  Start(CalcMode::kManual, 1U);
+  ASSERT_TRUE(static_cast<bool>(wb_.set_cell_value(0U, 4U, 3U, Value::number(1.0))));
+  SetFormula(wb_, 4U, 4U, "=D5*10");
+  Recalc();
+  ASSERT_TRUE(static_cast<bool>(wb_.set_cell_value(0U, 4U, 3U, Value::number(2.0))));
+  ASSERT_DOUBLE_EQ(NumberAt(wb_, 4U, 4U), 10.0);
+  ASSERT_TRUE(static_cast<bool>(wb_.move_cells(0U, MergeRange{4U, 3U, 4U, 4U}, 8U, 5U)));
+  ASSERT_EQ(FormulaAt(8U, 6U), "=F9*10");
+  EXPECT_DOUBLE_EQ(NumberAt(wb_, 8U, 6U), 10.0);
+  Recalc();
+  EXPECT_DOUBLE_EQ(NumberAt(wb_, 8U, 6U), 20.0);
+}
+
+TEST_F(StructuralRewriteKeepsValue, MovedFormulaKeepsItsCachedText) {
+  Start(CalcMode::kManual, 1U);
+  ASSERT_TRUE(static_cast<bool>(wb_.set_cell_text(0U, 4U, 3U, "ab")));
+  SetFormula(wb_, 4U, 4U, "=D5&\"!\"");
+  Recalc();
+  ASSERT_TRUE(static_cast<bool>(wb_.set_cell_text(0U, 4U, 3U, "cd")));
+  ASSERT_TRUE(static_cast<bool>(wb_.move_cells(0U, MergeRange{4U, 3U, 4U, 4U}, 8U, 5U)));
+  const Value before = CellValue(wb_, 0U, 8U, 6U);
+  ASSERT_TRUE(before.is_text()) << before.debug_to_string();
+  EXPECT_EQ(before.as_text(), "ab!");
+  Recalc();
+  const Value after = CellValue(wb_, 0U, 8U, 6U);
+  ASSERT_TRUE(after.is_text()) << after.debug_to_string();
+  EXPECT_EQ(after.as_text(), "cd!");
+}
+
+TEST_F(StructuralRewriteKeepsValue, MovedFormulaKeepsItsErrorDetailAndRichValue) {
+  Start(CalcMode::kManual, 1U);
+  SetFormula(wb_, 4U, 3U, "=1+0");
+  SetFormula(wb_, 4U, 4U, "=2+0");
+  Recalc();
+  Sheet& sheet = wb_.sheet(0);
+  sheet.set_cell_cached_value(4U, 3U, Value::error(ErrorCode::Calc));
+  CellErrorDetail detail;
+  detail.code = ErrorCode::Calc;
+  detail.sub_type = 3U;
+  sheet.set_error_detail(4U, 3U, detail);
+  sheet.set_cell_cached_value(4U, 4U, Value::error(ErrorCode::Value));
+  OpaqueRichValue rich;
+  rich.structure_type = "_error";
+  sheet.set_rich_value(4U, 4U, rich);
+  ASSERT_TRUE(static_cast<bool>(wb_.move_cells(0U, MergeRange{4U, 3U, 4U, 4U}, 8U, 5U)));
+
+  const Value calc = CellValue(wb_, 0U, 8U, 5U);
+  ASSERT_TRUE(calc.is_error()) << calc.debug_to_string();
+  EXPECT_EQ(calc.as_error(), ErrorCode::Calc);
+  const std::optional<CellErrorDetail> moved_detail = sheet.error_detail_at(8U, 5U);
+  ASSERT_TRUE(moved_detail.has_value());
+  EXPECT_EQ(moved_detail->code, ErrorCode::Calc);
+  EXPECT_EQ(moved_detail->sub_type, 3U);
+  EXPECT_FALSE(sheet.error_detail_at(4U, 3U).has_value());
+
+  const Value value = CellValue(wb_, 0U, 8U, 6U);
+  ASSERT_TRUE(value.is_error()) << value.debug_to_string();
+  EXPECT_EQ(value.as_error(), ErrorCode::Value);
+  const std::optional<OpaqueRichValue> moved_rich = sheet.rich_value_at(8U, 6U);
+  ASSERT_TRUE(moved_rich.has_value());
+  EXPECT_EQ(moved_rich->structure_type, "_error");
+  EXPECT_FALSE(sheet.rich_value_at(4U, 4U).has_value());
 }
 
 }  // namespace

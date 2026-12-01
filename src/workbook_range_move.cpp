@@ -78,9 +78,13 @@ struct SourceCell {
   bool is_text = false;
   // Formula text for a formula, the string for a text value.
   std::string text;
+  // A value cell's value, or a formula's cached value (text in `cached_text`).
   Value value = Value::blank();
-  // The opaque rich value a value cell carries, written to the destination after its value.
+  std::string cached_text;
+  // The opaque rich value the cell carries, written to the destination after its value.
   std::optional<OpaqueRichValue> rich;
+  // A formula's error detail, which moves with its cached value.
+  std::optional<CellErrorDetail> error_detail;
 };
 
 // The references a formula may hold: when `inside` is set (move), unqualified
@@ -670,6 +674,19 @@ Expected<std::vector<SourceCell>, Error> ReadSource(const Sheet& sheet, const Me
       if (!cell.formula_text.empty()) {
         out.is_formula = true;
         out.text = cell.formula_text;
+        const Value& cached = cell.cached_value;
+        if (cached.is_text()) {
+          out.value = Value::text(std::string_view());
+          out.cached_text = std::string(cached.as_text());
+        } else if (cached.is_number() || cached.is_boolean() || cached.is_error() || cached.is_picture()) {
+          out.value = cached;
+        }
+        if (sheet.has_rich_values()) {
+          out.rich = sheet.rich_value_at(out.row, out.col);
+        }
+        if (sheet.has_error_details()) {
+          out.error_detail = sheet.error_detail_at(out.row, out.col);
+        }
       } else if (cell.cached_value.is_blank()) {
         continue;
       } else if (cell.cached_value.is_text()) {
@@ -788,16 +805,25 @@ Expected<void, Error> Workbook::move_cells(std::size_t sheet_index, const MergeR
     put_cell_value_locked(sheet_index, cell.row, cell.col, Value::blank());
     sheets_[sheet_index].erase_cell(cell.row, cell.col);
   }
+  // A moved formula stays dirty but keeps its cached value until recalculated.
+  Sheet& sheet = sheets_[sheet_index];
   for (const SourceCell& cell : cells) {
     if (cell.is_formula) {
       put_cell_formula_locked(sheet_index, cell.dest_row, cell.dest_col, cell.text, FormulaSource::kRendered, 0U, 0U);
+      if (!cell.value.is_blank()) {
+        sheet.set_cell_cached_value(cell.dest_row, cell.dest_col,
+                                    cell.value.is_text() ? Value::text(cell.cached_text) : cell.value);
+      }
+      if (cell.error_detail) {
+        sheet.set_error_detail(cell.dest_row, cell.dest_col, *cell.error_detail);
+      }
     } else if (cell.is_text) {
       put_cell_text_locked(sheet_index, cell.dest_row, cell.dest_col, cell.text);
     } else {
       put_cell_value_locked(sheet_index, cell.dest_row, cell.dest_col, cell.value);
-      if (cell.rich) {
-        sheets_[sheet_index].set_rich_value(cell.dest_row, cell.dest_col, *cell.rich);
-      }
+    }
+    if (cell.rich) {
+      sheet.set_rich_value(cell.dest_row, cell.dest_col, *cell.rich);
     }
   }
   return Expected<void, Error>::Ok();
