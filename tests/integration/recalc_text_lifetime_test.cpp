@@ -22,6 +22,7 @@
 #include <cstdint>
 #include <string>
 
+#include "calc_settings.h"
 #include "cell.h"
 #include "eval/function_registry.h"
 #include "eval/recalc_engine.h"
@@ -100,6 +101,8 @@ TEST(RecalcTextLifetime, IterativeTextCycleSurvivesFullAndPartialArenaResets) {
   // reaches a Text fixed point on its second sweep, after the per-cell arena
   // has reset at least once between the two SCC members.
   Workbook wb = Workbook::create();
+  // Manual mode: the explicit recalc is the only solve.
+  wb.set_calc_mode(CalcMode::kManual);
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=IF(B1=1,\"stable\",\"stable\")")));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=IF(A1=1,\"stable\",\"stable\")")));
 

@@ -494,13 +494,14 @@ Expected<void, Error> Workbook::rename_table(std::size_t index, std::string name
                       "index=" + std::to_string(index) + " table_count=" + std::to_string(tables_.size()));
   }
   RETURN_IF_ERROR(check_table_identity(*this, name, display_name, index));
-  const std::string old_name = tables_[index].name;
-  const std::string old_display_name = tables_[index].display_name;
+  const std::vector<std::string> new_table_names{name, display_name};
+  const std::vector<eval::CellNodeId> newly_resolved =
+      unresolved_table_reference_formula_cells(sheets_, *this, new_table_names);
   const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
   const TableRenameTransform transform(tables_, index, display_name);
-  const bool defined_names_changed =
-      rewrite_workbook_references(sheets_, defined_names_, tables_, pivot_caches_, transform, mutator, {}, {}, {});
   RETURN_IF_ERROR(chart_ref::rewrite_all(*this, transform));
+  rewrite_workbook_references(sheets_, defined_names_, tables_, pivot_caches_, transform, mutator, {}, {}, {},
+                              FormulaRebind::kRespell);
   for (std::unique_ptr<pivot::PivotCache>& cache : pivot_caches_) {
     if (cache == nullptr) {
       continue;
@@ -512,11 +513,8 @@ Expected<void, Error> Workbook::rename_table(std::size_t index, std::string name
   }
   tables_[index].name = std::move(name);
   tables_[index].display_name = std::move(display_name);
-  if (defined_names_changed) {
-    mark_all_formulas_dirty_locked(sheets_, mutator);
-  }
-  reindex_formulas_referencing_table(sheets_, mutator, *this,
-                                     {old_name, old_display_name, tables_[index].name, tables_[index].display_name});
+  reindex_formulas_referencing_table(sheets_, mutator, *this, new_table_names, FormulaRebind::kRespell,
+                                     &newly_resolved);
   return Expected<void, Error>::Ok();
 }
 

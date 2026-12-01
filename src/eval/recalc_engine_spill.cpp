@@ -189,12 +189,17 @@ DepGraph::DependencyDelta RecalcEngine::reconcile_spill_dependencies_locked(cons
 std::vector<CellNodeId> RecalcEngine::reconcile_dynamic_reads_locked(
     const Workbook& workbook, const DynamicReadLog& log, const std::unordered_set<CellNodeId, CellNodeIdHash>* closure,
     std::unordered_set<CellNodeId, CellNodeIdHash>& refreshed) {
+  std::unordered_map<CellNodeId, std::vector<CellNodeId>, CellNodeIdHash> desired_by_reader;
+  std::unordered_map<CellNodeId, std::unordered_set<CellNodeId, CellNodeIdHash>, CellNodeIdHash> seen_by_reader;
   for (const auto& [reader, ordinal] : log.readers()) {
     (void)ordinal;
-    // Edges accumulate across the waves of one recalc call, so a reader that
-    // is retried keeps ordering its targets in later waves.
-    if (refreshed.insert(reader).second) {
-      graph_.clear_dynamic_dependencies_of(reader);
+    // Edges accumulate across waves, while one wave replaces its read set atomically.
+    const bool first_wave = refreshed.insert(reader).second;
+    std::vector<CellNodeId>& desired = desired_by_reader[reader];
+    std::unordered_set<CellNodeId, CellNodeIdHash>& seen = seen_by_reader[reader];
+    if (!first_wave) {
+      desired = graph_.dependencies_of_source(reader, DepGraph::DependencySource::kDynamicReference);
+      seen.insert(desired.begin(), desired.end());
     }
   }
   std::vector<CellNodeId> stale;
@@ -227,7 +232,9 @@ std::vector<CellNodeId> RecalcEngine::reconcile_dynamic_reads_locked(
     }
     const std::optional<std::uint64_t> reader_component = log.iterative_component(read.reader);
     for (const CellNodeId target : targets) {
-      graph_.add_dynamic_dependency(read.reader, target);
+      if (seen_by_reader[read.reader].insert(target).second) {
+        desired_by_reader[read.reader].push_back(target);
+      }
       if (stale_seen.count(read.reader) != 0U) {
         continue;
       }
@@ -242,6 +249,9 @@ std::vector<CellNodeId> RecalcEngine::reconcile_dynamic_reads_locked(
         stale.push_back(read.reader);
       }
     }
+  }
+  for (const auto& [reader, desired] : desired_by_reader) {
+    graph_.replace_dynamic_dependencies(reader, desired);
   }
   sort_cell_ids(stale);
   return stale;

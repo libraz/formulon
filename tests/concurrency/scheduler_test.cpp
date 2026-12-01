@@ -62,6 +62,8 @@ TEST(Scheduler, SingleConstantCellEightThreads) {
 
 TEST(Scheduler, ParallelIterativeProgressCallbackCanAbort) {
   Workbook wb = Workbook::create();
+  // Manual mode: the explicit recalc is the only solve.
+  wb.set_calc_mode(CalcMode::kManual);
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=(A1+1000)/2")));
 
   IterativeOptions options;
@@ -89,6 +91,8 @@ TEST(Scheduler, ParallelIterativeProgressCallbackCanAbort) {
 
 TEST(Scheduler, IterativeProgressCallbackRunsOnCallerThread) {
   Workbook wb = Workbook::create();
+  // Manual mode: the explicit recalc is the only solve.
+  wb.set_calc_mode(CalcMode::kManual);
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=(A1+1000)/2")));
   // A second, disjoint self-cycle. Excel's stop test is workbook-wide, so the
   // two cycles are solved as one fused component on the caller's thread.

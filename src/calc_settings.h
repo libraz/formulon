@@ -30,6 +30,25 @@ enum class CalcMode : std::uint8_t {
 /// Whether to schedule iterative cycles even when their cells are clean.
 enum class CyclePass : std::uint8_t { kRun, kSkip };
 
+/// Whether an incoming formula can close a circular reference.
+enum class EditClosure : std::uint8_t { kCannot, kMay };
+
+/// When an edit computes pending cells before applying its changes.
+enum class EditSettle : std::uint8_t { kNever, kWhenCounting, kBeforeClosing };
+
+/// Passes after applying an edit, optionally limited to edits that mark cells dirty.
+struct EditPasses {
+  std::uint8_t fixed;
+  bool if_dirtied;
+};
+
+/// Cumulative counts for edit calculations and cycle-closure searches.
+struct EditCalcCounters {
+  std::uint64_t settles;
+  std::uint64_t passes;
+  std::uint64_t closure_visits;
+};
+
 /// Excel's default iteration cap when iterative calc is enabled.
 constexpr std::uint32_t kDefaultMaxIterations = 100U;
 /// Excel's own upper bound on the iteration count, as enforced by its

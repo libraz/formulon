@@ -111,6 +111,17 @@ std::vector<std::size_t> order_non_members(const SettleOutcome& outcome);
 using IterativeProgressCb = bool (*)(std::uint32_t iteration, double max_residual, std::uint32_t max_iterations,
                                      void* user_data);
 
+/// Stands in for the host callback once it has asked to abort: every later
+/// solve of the same calculation stops where an aborted one does, without the host.
+inline bool decline_iterative_progress(std::uint32_t, double, std::uint32_t, void*) noexcept {
+  return false;
+}
+
+/// The callback a solve uses: the host's, or the decline once the host aborted.
+inline IterativeProgressCb effective_iterative_progress(IterativeProgressCb host, bool aborted) noexcept {
+  return aborted ? &decline_iterative_progress : host;
+}
+
 /// Type-erased core of the iterative solver. The template-friendly
 /// wrapper below forwards into this function so the heavy logic lives in
 /// the translation unit, not in every caller.

@@ -12,6 +12,8 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -20,6 +22,7 @@
 #include "defined_name.h"
 #include "eval/array_context.h"
 #include "eval/builtin_names.h"
+#include "eval/dep_extractor.h"
 #include "eval/host_tokens.h"
 #include "eval/recalc_engine.h"
 #include "eval/spill_committer.h"
@@ -333,6 +336,67 @@ bool references_any_table(const parser::AstNode& root, const std::vector<std::st
   return references_any(root, candidates, RefKind::kTable);
 }
 
+bool references_unresolved_table(const parser::AstNode& node, const Workbook& workbook,
+                                 const std::vector<std::string>& candidates) {
+  if (node.kind() == parser::NodeKind::StructuredRef) {
+    const std::string_view table = node.as_structured_ref_table();
+    if (sheet_names::resolve_table(workbook.tables(), table) == sheet_names::kNotFound &&
+        std::any_of(candidates.begin(), candidates.end(),
+                    [table](const std::string& name) { return sheet_names::write_collides(name, table); })) {
+      return true;
+    }
+  }
+  return parser::any_child_node(node, [&workbook, &candidates](const parser::AstNode& child) {
+    return references_unresolved_table(child, workbook, candidates);
+  });
+}
+
+#ifndef NDEBUG
+bool static_dependencies_equal(eval::ExtractedDeps lhs, eval::ExtractedDeps rhs) {
+  const auto range_less = [](const eval::CellRangeDependency& a, const eval::CellRangeDependency& b) {
+    return std::tie(a.sheet_id, a.row_first, a.row_last, a.col_first, a.col_last) <
+           std::tie(b.sheet_id, b.row_first, b.row_last, b.col_first, b.col_last);
+  };
+  const auto span_less = [](const eval::ThreeDSheetSpanDependency& a, const eval::ThreeDSheetSpanDependency& b) {
+    return std::tie(a.sheet_first, a.sheet_last) < std::tie(b.sheet_first, b.sheet_last);
+  };
+  eval::sort_cell_ids(lhs.cell_deps);
+  eval::sort_cell_ids(rhs.cell_deps);
+  sort_by_index(lhs.range_deps, range_less);
+  sort_by_index(rhs.range_deps, range_less);
+  sort_by_index(lhs.three_d_spans, span_less);
+  sort_by_index(rhs.three_d_spans, span_less);
+  return lhs.cell_deps == rhs.cell_deps && lhs.range_deps == rhs.range_deps && lhs.three_d_spans == rhs.three_d_spans;
+}
+#endif
+
+void reindex_formula_cells(std::vector<Sheet>& sheets, const eval::RecalcEngine::LockedMutator& mutator,
+                           const Workbook& workbook, const std::vector<eval::CellNodeId>& cells) {
+  if (cells.empty()) {
+    return;
+  }
+  Arena cycle_arena;
+  TakenCycleState cycle_state = take_cycle_state(sheets, mutator, workbook, cycle_arena);
+  Arena parser_arena;
+  for (const eval::CellNodeId node : cells) {
+    if (node.sheet_id >= sheets.size()) {
+      continue;
+    }
+    Sheet& sheet = sheets[node.sheet_id];
+    const Cell* cell = sheet.cell_at(node.row, node.col);
+    if (cell == nullptr || cell->formula_text.empty()) {
+      continue;
+    }
+    parser::AstNode* root = parse_stored_formula(cell->formula_text, parser_arena);
+    sheet.clear_spill(node.row, node.col);
+    if (root != nullptr) {
+      mutator.register_formula(node, *root, workbook);
+    }
+    mutator.mark_dirty(node);
+  }
+  restore_cycle_state(sheets, mutator, std::move(cycle_state));
+}
+
 bool references_any_sheet(const parser::AstNode& root, const std::vector<std::string>& candidates) {
   return references_any(root, candidates, RefKind::kSheet);
 }
@@ -574,18 +638,74 @@ void mark_row_visibility_dependents_dirty_locked(const std::vector<Sheet>& sheet
   }
 }
 
-// Re-registers and dirties only the formula cells whose structured
-// reference resolves through `dep_extractor` into a static rectangle
-// derived from a table's current `ref`/columns (see
-// `eval/dep_extractor.cpp`'s `StructuredRef` handling), so a table create,
-// ref/column edit, or removal needs the same scoped treatment as a defined-
-// name edit: only a formula naming one of `table_names` (a table's `name`
-// and `display_name` can each appear in a structured reference) can be
-// affected.
+std::vector<eval::CellNodeId> unresolved_table_reference_formula_cells(const std::vector<Sheet>& sheets,
+                                                                       const Workbook& workbook,
+                                                                       const std::vector<std::string>& table_names) {
+  std::vector<eval::CellNodeId> cells;
+  if (table_names.empty()) {
+    return cells;
+  }
+  Arena parser_arena;
+  for (std::size_t sheet_idx = 0; sheet_idx < sheets.size(); ++sheet_idx) {
+    const Sheet& sheet = sheets[sheet_idx];
+    for (const auto& [row, row_cells] : sheet.rows()) {
+      for (const auto& [col, cell] : row_cells) {
+        if (cell.formula_text.empty()) {
+          continue;
+        }
+        parser::AstNode* root = parse_stored_formula(cell.formula_text, parser_arena);
+        if (root != nullptr && references_unresolved_table(*root, workbook, table_names)) {
+          cells.push_back(make_node(sheet_idx, row, static_cast<std::uint32_t>(col)));
+        }
+      }
+    }
+  }
+  return cells;
+}
+
+// Re-registers formulas that name one of `table_names`; a spelling-only
+// change leaves existing dependencies intact and rebinds only newly resolved
+// formulas.
 void reindex_formulas_referencing_table(std::vector<Sheet>& sheets, const eval::RecalcEngine::LockedMutator& mutator,
-                                        const Workbook& workbook, const std::vector<std::string>& table_names) {
-  reindex_formulas_if(sheets, mutator, workbook,
-                      [&](const parser::AstNode& root) { return references_any_table(root, table_names); });
+                                        const Workbook& workbook, const std::vector<std::string>& table_names,
+                                        FormulaRebind rebind, const std::vector<eval::CellNodeId>* newly_resolved) {
+  if (rebind == FormulaRebind::kRebind) {
+    reindex_formulas_if(sheets, mutator, workbook,
+                        [&](const parser::AstNode& root) { return references_any_table(root, table_names); });
+    return;
+  }
+
+  std::vector<eval::CellNodeId> rebind_cells;
+  if (newly_resolved != nullptr) {
+    rebind_cells = *newly_resolved;
+  }
+  eval::sort_unique_cell_ids(rebind_cells);
+#ifndef NDEBUG
+  const std::unordered_set<eval::CellNodeId, eval::CellNodeIdHash> rebind_set(rebind_cells.begin(), rebind_cells.end());
+  Arena parser_arena;
+  for (std::size_t sheet_idx = 0; sheet_idx < sheets.size(); ++sheet_idx) {
+    const Sheet& sheet = sheets[sheet_idx];
+    for (const auto& [row, cells] : sheet.rows()) {
+      for (const auto& [col, cell] : cells) {
+        if (cell.formula_text.empty()) {
+          continue;
+        }
+        parser::AstNode* root = parse_stored_formula(cell.formula_text, parser_arena);
+        if (root == nullptr || !references_any_table(*root, table_names)) {
+          continue;
+        }
+        const eval::CellNodeId node = make_node(sheet_idx, row, static_cast<std::uint32_t>(col));
+        if (rebind_set.find(node) != rebind_set.end()) {
+          continue;
+        }
+        const eval::ExtractedDeps current = eval::extract_deps(*root, node, workbook);
+        const eval::ExtractedDeps registered = mutator.registered_static_dependencies(node);
+        assert(static_dependencies_equal(current, registered));
+      }
+    }
+  }
+#endif
+  reindex_formula_cells(sheets, mutator, workbook, rebind_cells);
 }
 
 // Builds a CellNodeId for a workbook-relative coordinate. `sheet_index` is

@@ -479,6 +479,25 @@ std::optional<Error> recalc_reentry_error(const char* what) {
                     "the engine does not support nested recalc; the inner call is rejected");
 }
 
+void accumulate_stats(eval::RecalcStats& total, const eval::RecalcStats& pass) {
+  total.cells_evaluated += pass.cells_evaluated;
+  total.volatile_cells += pass.volatile_cells;
+  total.cycle_cells += pass.cycle_cells;
+  total.iterative_cells += pass.iterative_cells;
+  total.observed_cells += pass.observed_cells;
+}
+
+void accumulate_stats(eval::SchedulerStats& total, const eval::SchedulerStats& pass) {
+  total.cells_evaluated += pass.cells_evaluated;
+  total.sccs_processed += pass.sccs_processed;
+  total.scc_nodes_considered += pass.scc_nodes_considered;
+  total.parallel_steps += pass.parallel_steps;
+  total.serial_fallback_steps += pass.serial_fallback_steps;
+  total.cycle_recoveries += pass.cycle_recoveries;
+  total.worker_threads_started += pass.worker_threads_started;
+  total.worker_threads_used += pass.worker_threads_used;
+}
+
 }  // namespace
 
 bool Workbook::has_dirty_cells() const {
@@ -511,15 +530,124 @@ void Workbook::invalidate_completed_host_calls() {
   mark_all_formulas_dirty_locked(sheets_, engine_->locked_mutator());
 }
 
-Expected<eval::RecalcStats, Error> Workbook::recalc(const eval::FunctionRegistry& registry, CyclePass pass) {
-  if (auto reentry = recalc_reentry_error("recalc")) {
+bool Workbook::counts_edits() {
+  if (engine_->resolve_closure_candidates(*this)) {
+    cycle_close_pending_ = true;
+  }
+  return cycle_close_pending_ || engine_->has_cycle_state();
+}
+
+EditCalcCounters Workbook::edit_calc_counters() const {
+  return {edit_settles_, edit_passes_, engine_->closure_visits()};
+}
+
+void Workbook::inject_calc_failures_for_testing(std::uint32_t count) {
+  engine_->inject_calc_failures_for_testing(count);
+}
+
+Expected<void, Error> Workbook::begin_counted_edit(const eval::FunctionRegistry& registry, EditSettle settle) {
+  if (auto reentry = recalc_reentry_error("begin_counted_edit")) {
     return *reentry;
   }
+  calc_aborted_ = false;
+  if (settle != EditSettle::kNever && calc_mode_ != CalcMode::kManual && has_dirty_cells() &&
+      (counts_edits() || settle == EditSettle::kBeforeClosing)) {
+    ++edit_settles_;
+    (void)calculate(registry, {"begin_counted_edit", false, CyclePass::kSkip});
+  }
+  dirty_marks_before_edit_ = engine_->dirty_mark_count();
+  return {};
+}
+
+Expected<void, Error> Workbook::finish_counted_edit(const eval::FunctionRegistry& registry, EditPasses passes,
+                                                    bool applied) {
+  // An aborted settle ends calculation for this edit; its cells stay dirty.
+  if (calc_mode_ == CalcMode::kManual || calc_aborted_) {
+    return {};
+  }
+  const bool dirtied = engine_->dirty_mark_count() != dirty_marks_before_edit_;
+  if (!applied) {
+    if (dirtied && counts_edits() && has_dirty_cells()) {
+      ++edit_settles_;
+      (void)calculate(registry, {"finish_counted_edit", false, CyclePass::kSkip});
+    }
+    return {};
+  }
+  if (counts_edits()) {
+    const unsigned count = passes.if_dirtied ? (dirtied ? 1U : 0U) : passes.fixed;
+    for (unsigned pass = 0; pass < count && !calc_aborted_; ++pass) {
+      ++edit_passes_;
+      RETURN_IF_ERROR(calculate(registry, {"finish_counted_edit", false, CyclePass::kRun}));
+    }
+  }
+  return {};
+}
+
+Expected<void, Error> Workbook::calculate(const eval::FunctionRegistry& registry, const CalcRequest& request) {
+  if (auto reentry = recalc_reentry_error(request.entry)) {
+    return *reentry;
+  }
+  if (engine_->consume_calc_failure_for_testing()) {
+    return make_error(FormulonErrorCode::kGraphScheduleFailed, "Calculation failed before evaluation");
+  }
+  const eval::RecalcEngine::UncountedDirtyMarks marks(*engine_);
   settle_pivot_refresh_on_load(registry);
   const eval::RecalcEngine::HostFailureLog::Scope failures(this);
   const HostRecalcExit exit{*this};
   drain_host_results();
-  return recalc_impl(registry, pass);
+  if (request.full) {
+    invalidate_completed_host_calls();
+  }
+  if (request.parallel != nullptr) {
+    eval::SchedulerStats pass_stats;
+    const auto result = recalc_parallel_impl(registry, *request.parallel, &pass_stats, request.cycle_pass);
+    if (request.stats != nullptr) {
+      accumulate_stats(*request.stats, pass_stats);
+    }
+    RETURN_IF_ERROR(result);
+  } else {
+    auto result = recalc_impl(registry, request.cycle_pass);
+    if (!result) {
+      return result.error();
+    }
+    if (request.recalc_stats != nullptr) {
+      accumulate_stats(*request.recalc_stats, result.value());
+    }
+  }
+  cycle_close_pending_ = false;
+  engine_->discard_closure_candidates();
+  return {};
+}
+
+Expected<void, Error> Workbook::calculate_explicit(const eval::FunctionRegistry& registry, const CalcRequest& request) {
+  if (auto reentry = recalc_reentry_error(request.entry)) {
+    if (request.stats != nullptr && !request.full) {
+      *request.stats = {};
+    }
+    return *reentry;
+  }
+  if (request.stats != nullptr) {
+    *request.stats = {};
+  }
+  calc_aborted_ = false;
+  if (request.cycle_pass == CyclePass::kRun && calc_mode_ != CalcMode::kManual && counts_edits() && has_dirty_cells()) {
+    CalcRequest settle = request;
+    settle.full = false;
+    settle.cycle_pass = CyclePass::kSkip;
+    ++edit_settles_;
+    RETURN_IF_ERROR(calculate(registry, settle));
+    // An aborted settle ends the call: the explicit pass does not run.
+    if (calc_aborted_) {
+      return {};
+    }
+  }
+  return calculate(registry, request);
+}
+
+Expected<eval::RecalcStats, Error> Workbook::recalc(const eval::FunctionRegistry& registry, CyclePass pass) {
+  eval::RecalcStats stats;
+  RETURN_IF_ERROR(calculate_explicit(registry, {"recalc", false, pass, nullptr, &stats}));
+  return stats;
 }
 
 Expected<eval::RecalcStats, Error> Workbook::recalc_impl(const eval::FunctionRegistry& registry, CyclePass pass) {
@@ -530,12 +658,21 @@ Expected<eval::RecalcStats, Error> Workbook::recalc_impl(const eval::FunctionReg
   if (!result) {
     return result;
   }
+  // An aborted solve ends calculation for the call: no data tables, no follow-up rounds.
+  if (engine_->progress_aborted()) {
+    calc_aborted_ = true;
+    return result;
+  }
   RETURN_IF_ERROR(recalc_data_tables_after_pass(had_dirty || result.value().cells_evaluated != 0U, registry));
   // A blocked report projected after the pass changes cells its dependents read; each extra pass is bounded.
   for (std::size_t rounds = blocked + 1U; rounds > 0U && settle_blocked_pivots() > 0U; --rounds) {
     auto again = engine_->recalc(*this, registry, CyclePass::kSkip);
     if (!again) {
       return again;
+    }
+    if (engine_->progress_aborted()) {
+      calc_aborted_ = true;
+      return result;
     }
     RETURN_IF_ERROR(recalc_data_tables_after_pass(true, registry));
   }
@@ -554,6 +691,7 @@ Expected<void, Error> Workbook::ensure_calculated(const eval::FunctionRegistry& 
     }
     return *recalc_reentry_error("ensure_calculated");
   }
+  const eval::RecalcEngine::UncountedDirtyMarks marks(*engine_);
   settle_pivot_refresh_on_load(registry);
   if (calc_mode_ == CalcMode::kManual) {
     return {};
@@ -561,26 +699,12 @@ Expected<void, Error> Workbook::ensure_calculated(const eval::FunctionRegistry& 
   if (!has_dirty_cells()) {
     return {};
   }
-  auto result = recalc(registry, CyclePass::kSkip);
-  if (!result) {
-    return result.error();
-  }
-  return {};
+  return calculate(registry, {"ensure_calculated", false, CyclePass::kSkip});
 }
 
 Expected<void, Error> Workbook::recalc_parallel(const eval::FunctionRegistry& registry,
                                                 const eval::SchedulerConfig& cfg, eval::SchedulerStats* stats) {
-  if (auto reentry = recalc_reentry_error("recalc_parallel")) {
-    if (stats != nullptr) {
-      *stats = eval::SchedulerStats{};
-    }
-    return *reentry;
-  }
-  settle_pivot_refresh_on_load(registry);
-  const eval::RecalcEngine::HostFailureLog::Scope failures(this);
-  const HostRecalcExit exit{*this};
-  drain_host_results();
-  return recalc_parallel_impl(registry, cfg, stats, CyclePass::kRun);
+  return calculate_explicit(registry, {"recalc_parallel", false, CyclePass::kRun, &cfg, nullptr, stats});
 }
 
 Expected<void, Error> Workbook::recalc_parallel_impl(const eval::FunctionRegistry& registry,
@@ -591,10 +715,18 @@ Expected<void, Error> Workbook::recalc_parallel_impl(const eval::FunctionRegistr
   const bool had_dirty = has_dirty_cells();
   const std::size_t blocked = count_blocked_pivots(sheets_);
   RETURN_IF_ERROR(eval::recalc_parallel_impl(*this, registry, cfg, &pass_stats, *engine_, pass));
+  if (engine_->progress_aborted()) {
+    calc_aborted_ = true;
+    return Expected<void, Error>::Ok();
+  }
   RETURN_IF_ERROR(recalc_data_tables_after_pass(had_dirty || pass_stats.cells_evaluated != 0U, registry));
   for (std::size_t rounds = blocked + 1U; rounds > 0U && settle_blocked_pivots() > 0U; --rounds) {
     eval::SchedulerStats again;
     RETURN_IF_ERROR(eval::recalc_parallel_impl(*this, registry, cfg, &again, *engine_, CyclePass::kSkip));
+    if (engine_->progress_aborted()) {
+      calc_aborted_ = true;
+      return Expected<void, Error>::Ok();
+    }
     RETURN_IF_ERROR(recalc_data_tables_after_pass(true, registry));
   }
   if (!has_dirty_cells()) {
@@ -604,28 +736,14 @@ Expected<void, Error> Workbook::recalc_parallel_impl(const eval::FunctionRegistr
 }
 
 Expected<eval::RecalcStats, Error> Workbook::recalc_full(const eval::FunctionRegistry& registry) {
-  if (auto reentry = recalc_reentry_error("recalc_full")) {
-    return *reentry;
-  }
-  settle_pivot_refresh_on_load(registry);
-  const eval::RecalcEngine::HostFailureLog::Scope failures(this);
-  const HostRecalcExit exit{*this};
-  drain_host_results();
-  invalidate_completed_host_calls();
-  return recalc_impl(registry, CyclePass::kRun);
+  eval::RecalcStats stats;
+  RETURN_IF_ERROR(calculate_explicit(registry, {"recalc_full", true, CyclePass::kRun, nullptr, &stats}));
+  return stats;
 }
 
 Expected<void, Error> Workbook::recalc_full_parallel(const eval::FunctionRegistry& registry,
                                                      const eval::SchedulerConfig& cfg, eval::SchedulerStats* stats) {
-  if (auto reentry = recalc_reentry_error("recalc_full_parallel")) {
-    return *reentry;
-  }
-  settle_pivot_refresh_on_load(registry);
-  const eval::RecalcEngine::HostFailureLog::Scope failures(this);
-  const HostRecalcExit exit{*this};
-  drain_host_results();
-  invalidate_completed_host_calls();
-  return recalc_parallel_impl(registry, cfg, stats, CyclePass::kRun);
+  return calculate_explicit(registry, {"recalc_full_parallel", true, CyclePass::kRun, &cfg, nullptr, stats});
 }
 
 namespace {
@@ -780,6 +898,7 @@ bool Workbook::keeps_cached_values_on_open() const noexcept {
 
 void Workbook::apply_loaded_recalc_marks(const std::vector<std::vector<CellAddress>>& marked) {
   opens_with_recalc_ = !keeps_cached_values_on_open();
+  const eval::RecalcEngine::UncountedDirtyMarks marks(*engine_);
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
   const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
   std::unordered_set<eval::CellNodeId, eval::CellNodeIdHash> marked_formulas;
@@ -794,7 +913,9 @@ void Workbook::apply_loaded_recalc_marks(const std::vector<std::vector<CellAddre
     }
   }
   mutator.install_loaded_cycle_state(marked_formulas);
+  mutator.discard_closure_candidates();
   if (opens_with_recalc_) {
+    cycle_close_pending_ = mutator.has_graph_cycle();
     return;
   }
   mutator.clear_dirty();

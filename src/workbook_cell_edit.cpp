@@ -11,8 +11,10 @@
 #include <utility>
 #include <vector>
 
+#include "eval/dep_extractor.h"
 #include "eval/dep_graph.h"
 #include "eval/recalc_engine.h"
+#include "eval/recalc_reentry.h"
 #include "io/dynamic_array_formula.h"
 #include "io/future_functions.h"
 #include "io/xlsb/ptg_writer.h"
@@ -131,12 +133,14 @@ void mark_blocked_spill_anchors_released_by_cell(const eval::RecalcEngine::Locke
 // holds the engine mutex; call before the sheet write.
 void prepare_cell_overwrite(const eval::RecalcEngine::LockedMutator& mutator, std::size_t sheet_index,
                             std::vector<Sheet>& sheets, std::uint32_t row, std::uint32_t col) {
+  const Cell* previous = sheets[sheet_index].cell_at(row, col);
+  const bool removed_formula = previous != nullptr && !previous->formula_text.empty();
   sheets[sheet_index].clear_error_detail(row, col);
   const eval::CellNodeId node = make_node(sheet_index, row, col);
   mutator.mark_dirty(node);
   detail::mark_dependents_dirty(mutator, node);
   mark_blocked_spill_anchors_released_by_cell(mutator, sheet_index, sheets, row, col);
-  mutator.clear_cell_dependencies(node);
+  mutator.clear_cell_dependencies(node, removed_formula);
   mark_spill_anchor_dirty_if_covered(mutator, sheet_index, sheets, row, col);
 }
 
@@ -310,26 +314,40 @@ void Workbook::put_cell_formula(std::size_t sheet_index, std::uint32_t row, std:
   put_cell_formula_locked(sheet_index, row, col, std::move(formula), source, block_rows, block_cols);
 }
 
-void Workbook::put_cell_formula_locked(std::size_t sheet_index, std::uint32_t row, std::uint32_t col,
-                                       std::string formula, FormulaSource source, std::uint32_t block_rows,
-                                       std::uint32_t block_cols) {
-  // Normalize Excel's `_xlfn.` / `_xlfn._xlws.` / `_xlws.` / `_xlpm.`
-  // storage prefixes to the canonical formula-bar form at the single
-  // ingestion point every reader (OOXML DOM / SAX, XLSB) and binding
-  // funnels through. This keeps the stored `formula_text` (and the
-  // dependency-extraction parse below) matching what Excel's formula bar
-  // shows, and lets LET / LAMBDA resolve their `_xlpm.`-prefixed
-  // parameter names. The transform is a no-op on an already-canonical
-  // formula, so hand-authored / test formulas are unaffected. The writer
-  // re-applies the prefixes on save for Excel readability. The stored
-  // `SINGLE(x)` / `ANCHORARRAY(x)` calls read back as the `@x` / `x#` the
-  // formula bar shows. Entered text also takes the whitespace and number
-  // literal spelling Excel stores.
+std::string Workbook::prepare_cell_formula(std::string formula, FormulaSource source) const {
+  // Every reader and binding funnels through here: storage prefixes become formula-bar spelling so `_xlpm.` names
+  // resolve and the writer can re-apply them on save; explicit self-book names bind to workbook scope.
   formula = normalize_formula_text(std::move(formula), source);
   if (source == FormulaSource::kEntered && !file_name().empty()) {
     formula = parser::bind_self_book_names(formula, file_name());
   }
+  return formula;
+}
 
+EditClosure Workbook::formula_write_closure(std::size_t sheet, std::uint32_t first_row, std::uint32_t first_col,
+                                            std::uint32_t last_row, std::uint32_t last_col,
+                                            std::string_view formula) const {
+  if (eval::detail::in_engine_reentry_scope() || sheet >= sheets_.size()) {
+    return EditClosure::kCannot;
+  }
+  const std::string text = prepare_cell_formula(std::string(formula), FormulaSource::kEntered);
+  Arena arena;
+  const parser::AstNode* root = parse_indexable_formula(strip_formula_prefix(text), arena);
+  if (root == nullptr) {
+    return EditClosure::kCannot;
+  }
+  // External link bookkeeping leaves the AST and local dependencies unchanged.
+  const eval::CellNodeId anchor = make_node(sheet, first_row, first_col);
+  const auto deps = eval::extract_deps(*root, anchor, *this);
+  return engine_->write_closes_cycle(*this, anchor.sheet_id, first_row, first_col, last_row, last_col, deps)
+             ? EditClosure::kMay
+             : EditClosure::kCannot;
+}
+
+void Workbook::put_cell_formula_locked(std::size_t sheet_index, std::uint32_t row, std::uint32_t col,
+                                       std::string formula, FormulaSource source, std::uint32_t block_rows,
+                                       std::uint32_t block_cols) {
+  formula = prepare_cell_formula(std::move(formula), source);
   const eval::CellNodeId node = make_node(sheet_index, row, col);
 
   // Parse the formula in a throwaway arena to extract its dependency list.

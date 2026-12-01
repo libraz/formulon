@@ -757,8 +757,9 @@ class Workbook {
   /// Recalculates dirty cells and, by default, advances every iterative cycle.
   ///
   /// `registry` supplies the function dispatch table — typically
-  /// `eval::default_registry()`. Returns the engine's `RecalcStats` on
-  /// success, of the first pass. After the pass, blocked PivotTable reports
+  /// `eval::default_registry()`. In automatic calculation, an explicit pass
+  /// first settles pending cells in a workbook with circular references.
+  /// Stats include both passes. After each pass, blocked PivotTable reports
   /// whose range came free are rendered (`settle_blocked_pivots`) and their
   /// dependents recalculated in further passes, at most one more than the
   /// blocked reports at the start. Called from inside a recalc or a host
@@ -766,10 +767,10 @@ class Workbook {
   Expected<eval::RecalcStats, Error> recalc(const eval::FunctionRegistry& registry, CyclePass pass = CyclePass::kRun);
 
   /// Excel's "calculate full": every formula in every sheet recomputes whether
-  /// or not it is dirty, under any calc mode. Marks every formula dirty, then
-  /// runs `recalc(registry)`. Data tables follow the calc mode exactly as in
-  /// `recalc` (`kAutoNoTable` leaves them to `recalc_data_tables`). A failure
-  /// leaves every formula dirty. Called from inside a recalc or a host function
+  /// or not it is dirty, under any calc mode. Marks every formula dirty after
+  /// settling any pending cells as in `recalc`. Data tables follow the calc mode
+  /// exactly as in `recalc` (`kAutoNoTable` leaves them to `recalc_data_tables`).
+  /// Called from inside a recalc or a host function
   /// callback on this thread it fails with `kGraphRecalcReentrant` before
   /// marking anything.
   Expected<eval::RecalcStats, Error> recalc_full(const eval::FunctionRegistry& registry);
@@ -783,6 +784,20 @@ class Workbook {
   /// the engine); any recalc error is returned as is, with the dirty set as
   /// `recalc()` left it.
   Expected<void, Error> ensure_calculated(const eval::FunctionRegistry& registry);
+
+  /// Classifies whether writing a formula can close a circular reference.
+  EditClosure formula_write_closure(std::size_t sheet, std::uint32_t first_row, std::uint32_t first_col,
+                                    std::uint32_t last_row, std::uint32_t last_col, std::string_view formula) const;
+  /// Settles pending cells when required and records the dirty-mark count before applying the edit.
+  Expected<void, Error> begin_counted_edit(const eval::FunctionRegistry& registry, EditSettle settle);
+  /// Computes the passes due after applying an edit, or settles pending cells after a partial edit failure.
+  Expected<void, Error> finish_counted_edit(const eval::FunctionRegistry& registry, EditPasses passes, bool applied);
+  /// Resolves candidate circular references and reports whether edits require calculation.
+  bool counts_edits();
+  /// Returns cumulative edit calculation and closure search counts.
+  EditCalcCounters edit_calc_counters() const;
+  /// Fails the next count calculation requests before evaluation.
+  void inject_calc_failures_for_testing(std::uint32_t count);
 
   /// Returns the embedded recalc engine. Exposed for tests and debug
   /// tooling; lifetime is tied to the workbook.
@@ -866,10 +881,8 @@ class Workbook {
 
   /// Drives a parallel incremental recalc using the embedded engine.
   ///
-  /// Advances every iterative cycle one pass, then runs
-  /// `eval::recalc_parallel(*this, registry, cfg, stats)`, settling blocked
-  /// PivotTable reports after it as `recalc` does; `stats` describes the
-  /// first pass.
+  /// Uses the same passes as `recalc`, scheduled with `cfg`. The stats
+  /// include the pending-cell computation and the explicit pass.
   /// Callers MUST NOT race two `recalc_parallel` invocations on the same
   /// workbook — the scheduler does not own a workbook-level lock.
   ///
@@ -882,8 +895,7 @@ class Workbook {
                                         eval::SchedulerStats* stats);
 
   /// As `recalc_full`, scheduled as `recalc_parallel`: every formula recomputes
-  /// whether or not it is dirty, under any calc mode, and a failure leaves
-  /// every formula dirty.
+  /// whether or not it is dirty, under any calc mode.
   Expected<void, Error> recalc_full_parallel(const eval::FunctionRegistry& registry, const eval::SchedulerConfig& cfg,
                                              eval::SchedulerStats* stats);
 
@@ -2462,6 +2474,7 @@ class Workbook {
   void put_cell_text_locked(std::size_t sheet_index, std::uint32_t row, std::uint32_t col, std::string_view text);
   // `set_table_header_row` after its argument checks, without the row visibility the filter left behind.
   Expected<void, Error> set_table_header_row_cells(std::size_t index, bool shown, const MergeRange& rect);
+  std::string prepare_cell_formula(std::string formula, FormulaSource source) const;
   void put_cell_formula_locked(std::size_t sheet_index, std::uint32_t row, std::uint32_t col, std::string formula,
                                FormulaSource source, std::uint32_t block_rows, std::uint32_t block_cols);
   // `write_table_totals_cell` for a caller already holding the engine mutex.
@@ -2501,6 +2514,22 @@ class Workbook {
     ~HostRecalcExit() { workbook.finish_host_recalc(); }
   };
 
+  struct CalcRequest {
+    const char* entry;
+    bool full;
+    CyclePass cycle_pass;
+    const eval::SchedulerConfig* parallel = nullptr;
+    eval::RecalcStats* recalc_stats = nullptr;
+    eval::SchedulerStats* stats = nullptr;
+  };
+  Expected<void, Error> calculate(const eval::FunctionRegistry& registry, const CalcRequest& request);
+  Expected<void, Error> calculate_explicit(const eval::FunctionRegistry& registry, const CalcRequest& request);
+  bool cycle_close_pending_ = false;
+  // Set when the progress callback aborted a calculation of the current public call; no further one runs.
+  bool calc_aborted_ = false;
+  std::uint64_t edit_settles_ = 0;
+  std::uint64_t edit_passes_ = 0;
+  std::uint64_t dirty_marks_before_edit_ = 0;
   Expected<eval::RecalcStats, Error> recalc_impl(const eval::FunctionRegistry& registry, CyclePass pass);
   Expected<void, Error> recalc_parallel_impl(const eval::FunctionRegistry& registry, const eval::SchedulerConfig& cfg,
                                              eval::SchedulerStats* stats, CyclePass pass);

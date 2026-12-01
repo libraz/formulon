@@ -1548,8 +1548,7 @@ TEST(CycleStructural, IterationOnCarriesOnlyTheMarks) {
     const Value b1 = wb.sheet(0U).resolve_cell_value(0U, 1U);
     ASSERT_TRUE(b1.is_number()) << b1.debug_to_string();
 
-    // With iteration on nothing is frozen: the edit clears the spill, and the next recalculation advances the
-    // cycle one sweep in cell order from the cached values.
+    // With iteration on the edit clears the spill, and recalculation settles before its explicit sweep.
     ASSERT_TRUE(static_cast<bool>(wb.move_sheet(0U, 2U)));
     const std::vector<eval::CellNodeId> marks{{2U, 0U, 0U}, {2U, 0U, 1U}, {2U, 0U, 3U}};
     EXPECT_EQ(CycleMarks(wb, 2U), marks);
@@ -1557,7 +1556,9 @@ TEST(CycleStructural, IterationOnCarriesOnlyTheMarks) {
     EXPECT_TRUE(wb.sheet(2U).resolve_cell_value(1U, 3U).is_blank());
 
     Recalculate(wb, parallel);
-    const double a1 = b1.as_number() * 0.5 + 1.0;
+    const double settled_a1 = b1.as_number() * 0.5 + 1.0;
+    const double settled_b1 = settled_a1 * 0.5 + 1.0;
+    const double a1 = settled_b1 * 0.5 + 1.0;
     EXPECT_EQ(CycleMarks(wb, 2U), marks);
     EXPECT_EQ(wb.sheet(2U).resolve_cell_value(0U, 0U), Value::number(a1));
     EXPECT_EQ(wb.sheet(2U).resolve_cell_value(0U, 1U), Value::number(a1 * 0.5 + 1.0));

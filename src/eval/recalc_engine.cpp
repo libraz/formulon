@@ -53,6 +53,7 @@ std::optional<Error> reentry_error(const char* what) {
 
 const char* const kArenaExhaustedRecalc = "evaluation arena exhausted during recalc";
 const char* const kArenaExhaustedIterative = "evaluation arena exhausted during iterative recalc";
+thread_local const RecalcEngine* g_uncounted_dirty_marks_engine = nullptr;
 
 // The spill-release queue, the progress snapshot and the wave ceilings are
 // shared with the parallel scheduler; see `spill_release.h`.
@@ -76,6 +77,19 @@ void remove_range_nodes(DepGraph& graph, const std::vector<std::uint32_t>& relea
 RecalcEngine::RecalcEngine() : arena_(std::make_unique<Arena>(kDefaultArenaChunkBytes, kMaxEvalArenaBytes)) {}
 RecalcEngine::~RecalcEngine() = default;
 
+RecalcEngine::UncountedDirtyMarks::UncountedDirtyMarks(const RecalcEngine& engine) noexcept
+    : previous_(g_uncounted_dirty_marks_engine) {
+  g_uncounted_dirty_marks_engine = &engine;
+}
+
+RecalcEngine::UncountedDirtyMarks::~UncountedDirtyMarks() {
+  g_uncounted_dirty_marks_engine = previous_;
+}
+
+bool RecalcEngine::should_count_dirty_mark_locked() const noexcept {
+  return g_uncounted_dirty_marks_engine != this && lent_priors_ == nullptr;
+}
+
 // ---------------------------------------------------------------------------
 // LockedMutator — passkey facade routing `Workbook`'s compound mutators
 // through the engine's `*_locked` API. The facade never acquires the
@@ -92,19 +106,28 @@ void RecalcEngine::LockedMutator::unregister_formula(CellNodeId cell) const {
   engine_.unregister_formula_locked(cell);
 }
 
-void RecalcEngine::LockedMutator::clear_cell_dependencies(CellNodeId cell) const {
-  engine_.clear_cell_dependencies_locked(cell);
+void RecalcEngine::LockedMutator::clear_cell_dependencies(CellNodeId cell, bool registered_formula_removed) const {
+  engine_.clear_cell_dependencies_locked(cell, registered_formula_removed);
 }
 
 void RecalcEngine::LockedMutator::mark_dirty(CellNodeId cell) const {
+  if (engine_.should_count_dirty_mark_locked()) {
+    ++engine_.dirty_mark_count_;
+  }
   engine_.mark_dirty_locked(cell);
 }
 
 void RecalcEngine::LockedMutator::mark_range_dependents_dirty(CellNodeId cell) const {
+  if (engine_.should_count_dirty_mark_locked()) {
+    ++engine_.dirty_mark_count_;
+  }
   engine_.mark_range_dependents_dirty_locked(cell);
 }
 
 void RecalcEngine::LockedMutator::mark_range_dependents_dirty(const CellRangeDependency& range) const {
+  if (engine_.should_count_dirty_mark_locked()) {
+    ++engine_.dirty_mark_count_;
+  }
   engine_.mark_range_dependents_dirty_locked(range);
 }
 
@@ -114,6 +137,15 @@ void RecalcEngine::LockedMutator::clear_dirty() const {
 
 void RecalcEngine::LockedMutator::reset_graph() const {
   engine_.reset_graph_locked();
+}
+
+void RecalcEngine::LockedMutator::discard_closure_candidates() const {
+  engine_.closure_candidates_.clear();
+  engine_.closure_overflow_ = false;
+}
+
+bool RecalcEngine::LockedMutator::has_graph_cycle() const {
+  return engine_.has_graph_cycle_locked();
 }
 
 std::vector<CycleCellState> RecalcEngine::LockedMutator::take_cycle_state() const {
@@ -141,6 +173,297 @@ std::vector<CellNodeId> RecalcEngine::LockedMutator::external_name_callers() con
   std::vector<CellNodeId> cells(engine_.external_name_callers_.begin(), engine_.external_name_callers_.end());
   sort_cell_ids(cells);
   return cells;
+}
+
+ExtractedDeps RecalcEngine::LockedMutator::registered_static_dependencies(CellNodeId cell) const {
+  return engine_.registered_static_dependencies_locked(cell);
+}
+
+bool RecalcEngine::has_cycle_state() const {
+  std::lock_guard<std::mutex> guard(mutex_);
+  return !unresolved_cycle_cells_.empty() || !cycle_readers_.empty();
+}
+
+bool RecalcEngine::write_closes_cycle(const Workbook& workbook, std::uint32_t sheet_id, std::uint32_t first_row,
+                                      std::uint32_t first_col, std::uint32_t last_row, std::uint32_t last_col,
+                                      const ExtractedDeps& deps) const {
+  if (sheet_id >= kRangeNodeSheetId || sheet_id >= workbook.sheet_count() || first_row > last_row ||
+      first_col > last_col) {
+    return false;
+  }
+  std::lock_guard<std::mutex> guard(mutex_);
+  const auto contains = [sheet_id, first_row, first_col, last_row, last_col](CellNodeId cell) {
+    return cell.sheet_id == sheet_id && cell.row >= first_row && cell.row <= last_row && cell.col >= first_col &&
+           cell.col <= last_col;
+  };
+  const auto intersects = [sheet_id, first_row, first_col, last_row, last_col](const CellRangeDependency& range) {
+    return range.sheet_id == sheet_id && range.row_first <= last_row && range.row_last >= first_row &&
+           range.col_first <= last_col && range.col_last >= first_col;
+  };
+  if (std::any_of(deps.cell_deps.begin(), deps.cell_deps.end(), contains) ||
+      std::any_of(deps.range_deps.begin(), deps.range_deps.end(), intersects)) {
+    return true;
+  }
+
+  std::vector<CellNodeId> dependencies = deps.cell_deps;
+  for (const CellNodeId dependency : deps.cell_deps) {
+    if (dependency.sheet_id >= workbook.sheet_count()) {
+      continue;
+    }
+    const Sheet& sheet = workbook.sheet(dependency.sheet_id);
+    const std::optional<SpillFootprint> footprint =
+        sheet.committed_spill_footprint_covering(dependency.row, dependency.col);
+    if (footprint.has_value()) {
+      dependencies.push_back(CellNodeId{dependency.sheet_id, footprint->anchor_row, footprint->anchor_col});
+    }
+  }
+  // An interned rectangle enters through its range node, whose edges reach its formula cells one step at a time.
+  std::vector<bool> interned(deps.range_deps.size(), false);
+  if (!deps.range_deps.empty()) {
+    range_dependencies_.for_each_distinct_range(
+        [&](std::uint32_t range_id, const CellRangeDependency& range, const std::vector<CellNodeId>& owners) {
+          (void)owners;
+          for (std::size_t i = 0; i < deps.range_deps.size(); ++i) {
+            if (!interned[i] && deps.range_deps[i] == range) {
+              interned[i] = true;
+              dependencies.push_back(range_node(range_id));
+            }
+          }
+        });
+  }
+  for (std::size_t i = 0; i < deps.range_deps.size(); ++i) {
+    const CellRangeDependency& range = deps.range_deps[i];
+    if (range.sheet_id >= workbook.sheet_count()) {
+      continue;
+    }
+    const Sheet& sheet = workbook.sheet(range.sheet_id);
+    if (!interned[i]) {
+      for (const CellAddress cell :
+           sheet.formula_cells_in(range.row_first, range.col_first, range.row_last, range.col_last)) {
+        dependencies.push_back(CellNodeId{range.sheet_id, cell.row, cell.col});
+      }
+    }
+    for (const SpillFootprint& footprint : sheet.committed_spill_footprints()) {
+      if (footprint.rows == 0U || footprint.cols == 0U) {
+        continue;
+      }
+      const std::uint32_t spill_last_row = footprint.anchor_row + footprint.rows - 1U;
+      const std::uint32_t spill_last_col = footprint.anchor_col + footprint.cols - 1U;
+      if (footprint.anchor_row <= range.row_last && spill_last_row >= range.row_first &&
+          footprint.anchor_col <= range.col_last && spill_last_col >= range.col_first) {
+        dependencies.push_back(CellNodeId{range.sheet_id, footprint.anchor_row, footprint.anchor_col});
+      }
+    }
+  }
+  sort_unique_cell_ids(dependencies);
+  // A formula reading its own committed spill closes a cycle whether or not the target has readers.
+  if (std::any_of(dependencies.begin(), dependencies.end(), contains)) {
+    return true;
+  }
+
+  const auto target_sheet = static_cast<std::uint16_t>(sheet_id);
+  std::vector<CellNodeId> targets;
+  targets.push_back(CellNodeId{target_sheet, first_row, first_col});
+  if (first_row == last_row && first_col == last_col) {
+    range_dependencies_.for_each_range_covering(
+        CellNodeId{target_sheet, first_row, first_col},
+        [&targets](std::uint32_t range_id) { targets.push_back(range_node(range_id)); });
+  } else {
+    for (const CellAddress cell : workbook.sheet(sheet_id).formula_cells_in(first_row, first_col, last_row, last_col)) {
+      targets.push_back(CellNodeId{target_sheet, cell.row, cell.col});
+    }
+    referenced_cells_.for_each_in(target_sheet, first_row, first_col, last_row, last_col,
+                                  [&targets, target_sheet](std::uint32_t row, std::uint32_t col) {
+                                    targets.push_back(CellNodeId{target_sheet, row, col});
+                                  });
+    range_dependencies_.for_each_distinct_range([&targets, &intersects](std::uint32_t range_id,
+                                                                        const CellRangeDependency& range,
+                                                                        const std::vector<CellNodeId>& owners) {
+      (void)owners;
+      if (intersects(range)) {
+        targets.push_back(range_node(range_id));
+      }
+    });
+  }
+  sort_unique_cell_ids(targets);
+  if (std::none_of(targets.begin(), targets.end(),
+                   [this](CellNodeId target) { return !graph_.dependents_of_ref(target).empty(); })) {
+    return false;
+  }
+  return closure_search_locked(targets, dependencies);
+}
+
+bool RecalcEngine::resolve_closure_candidates(const Workbook& /*workbook*/) {
+  std::lock_guard<std::mutex> guard(mutex_);
+  return resolve_closure_candidates_locked();
+}
+
+void RecalcEngine::discard_closure_candidates() {
+  std::lock_guard<std::mutex> guard(mutex_);
+  closure_candidates_.clear();
+  closure_overflow_ = false;
+}
+
+std::uint64_t RecalcEngine::closure_visits() const {
+  std::lock_guard<std::mutex> guard(mutex_);
+  return closure_visits_;
+}
+
+std::uint64_t RecalcEngine::dirty_mark_count() const {
+  std::lock_guard<std::mutex> guard(mutex_);
+  return dirty_mark_count_;
+}
+
+std::uint64_t RecalcEngine::explicit_cycle_tarjan_runs() const {
+  std::lock_guard<std::mutex> guard(mutex_);
+  return explicit_cycle_tarjan_runs_;
+}
+
+void RecalcEngine::inject_calc_failures_for_testing(std::uint32_t count) {
+  std::lock_guard<std::mutex> guard(mutex_);
+  injected_calc_failures_ = count;
+}
+
+bool RecalcEngine::consume_calc_failure_for_testing() {
+  std::lock_guard<std::mutex> guard(mutex_);
+  if (injected_calc_failures_ == 0U) {
+    return false;
+  }
+  --injected_calc_failures_;
+  return true;
+}
+
+bool RecalcEngine::resolve_closure_candidates_locked() {
+  if (!unresolved_cycle_cells_.empty() || !cycle_readers_.empty()) {
+    closure_candidates_.clear();
+    closure_overflow_ = false;
+    return false;
+  }
+  const bool overflow = closure_overflow_;
+  std::vector<CellNodeId> candidates;
+  if (!overflow) {
+    candidates.assign(closure_candidates_.begin(), closure_candidates_.end());
+    sort_cell_ids(candidates);
+  }
+  closure_candidates_.clear();
+  closure_overflow_ = false;
+  if (overflow) {
+    return has_graph_cycle_locked(/*count_visits=*/true);
+  }
+  for (const CellNodeId candidate : candidates) {
+    if (candidate_closes_cycle_locked(candidate)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool RecalcEngine::has_graph_cycle_locked(bool count_visits) const {
+  std::unordered_set<CellNodeId, CellNodeIdHash> nodes;
+  graph_.collect_nodes(&nodes);
+  if (count_visits) {
+    closure_visits_ += static_cast<std::uint64_t>(nodes.size());
+  }
+  for (const std::vector<CellNodeId>& component : graph_.tarjan_scc_subset(nodes)) {
+    if (is_cyclic_component(component, graph_)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool RecalcEngine::candidate_closes_cycle_locked(CellNodeId candidate) const {
+  const std::vector<CellNodeId> dependencies = graph_.dependencies_of(candidate);
+  return closure_search_locked(std::vector<CellNodeId>{candidate}, dependencies);
+}
+
+bool RecalcEngine::closure_search_locked(const std::vector<CellNodeId>& targets,
+                                         const std::vector<CellNodeId>& dependencies) const {
+  std::unordered_set<CellNodeId, CellNodeIdHash> target_seen(targets.begin(), targets.end());
+  std::unordered_set<CellNodeId, CellNodeIdHash> dependency_seen(dependencies.begin(), dependencies.end());
+  if (std::any_of(target_seen.begin(), target_seen.end(),
+                  [&dependency_seen](CellNodeId cell) { return dependency_seen.count(cell) != 0U; })) {
+    closure_visits_ += static_cast<std::uint64_t>(target_seen.size() + dependency_seen.size());
+    return true;
+  }
+  closure_visits_ += static_cast<std::uint64_t>(target_seen.size() + dependency_seen.size());
+  std::vector<CellNodeId> target_queue(target_seen.begin(), target_seen.end());
+  std::vector<CellNodeId> dependency_queue(dependency_seen.begin(), dependency_seen.end());
+  sort_cell_ids(target_queue);
+  sort_cell_ids(dependency_queue);
+  std::size_t target_head = 0U;
+  std::size_t dependency_head = 0U;
+  std::size_t target_neighbor = 0U;
+  std::size_t dependency_neighbor = 0U;
+  const auto next_target_neighbor = [&]() -> std::optional<CellNodeId> {
+    while (target_head < target_queue.size()) {
+      const std::vector<CellNodeId>& dependents = graph_.dependents_of_ref(target_queue[target_head]);
+      if (target_neighbor == dependents.size()) {
+        ++target_head;
+        target_neighbor = 0U;
+        continue;
+      }
+      const CellNodeId dependent = dependents[target_neighbor++];
+      if (target_seen.insert(dependent).second) {
+        return dependent;
+      }
+    }
+    return std::nullopt;
+  };
+  const auto next_dependency_neighbor = [&]() -> std::optional<CellNodeId> {
+    while (dependency_head < dependency_queue.size()) {
+      const std::vector<CellNodeId>& precedents = graph_.dependencies_of_ref(dependency_queue[dependency_head]);
+      if (dependency_neighbor == precedents.size()) {
+        ++dependency_head;
+        dependency_neighbor = 0U;
+        continue;
+      }
+      const CellNodeId precedent = precedents[dependency_neighbor++];
+      if (dependency_seen.insert(precedent).second) {
+        return precedent;
+      }
+    }
+    return std::nullopt;
+  };
+  while (target_head < target_queue.size() && dependency_head < dependency_queue.size()) {
+    const std::optional<CellNodeId> dependent = next_target_neighbor();
+    if (!dependent.has_value()) {
+      return false;
+    }
+    ++closure_visits_;
+    if (dependency_seen.count(*dependent) != 0U) {
+      return true;
+    }
+    target_queue.push_back(*dependent);
+
+    const std::optional<CellNodeId> precedent = next_dependency_neighbor();
+    if (!precedent.has_value()) {
+      return false;
+    }
+    ++closure_visits_;
+    if (target_seen.count(*precedent) != 0U) {
+      return true;
+    }
+    dependency_queue.push_back(*precedent);
+  }
+  return false;
+}
+
+ExtractedDeps RecalcEngine::registered_static_dependencies_locked(CellNodeId cell) const {
+  ExtractedDeps deps;
+  for (const CellNodeId dependency : graph_.dependencies_of_source(cell, DepGraph::DependencySource::kAuthored)) {
+    if (!is_range_node(dependency)) {
+      deps.cell_deps.push_back(dependency);
+    }
+  }
+  range_dependencies_.for_each_range_of_owner(
+      cell, [&deps](const CellRangeDependency& range) { deps.range_deps.push_back(range); });
+  for (const RegisteredThreeDSpan& entry : three_d_span_dependencies_) {
+    if (entry.owner == cell) {
+      deps.three_d_spans.push_back(entry.span);
+    }
+  }
+  return deps;
 }
 
 std::vector<CellNodeId> RecalcEngine::LockedMutator::three_d_span_owners_covering_sheet(
@@ -460,8 +783,9 @@ Expected<void, Error> RecalcEngine::evaluate_cyclic_component_locked(const Seria
   // stepped once; the solver starts from the value it showed before.
   pass.dynamic.log().restore_prior_values(pass.workbook, cells);
   pass.dynamic.log().restore_prior_touches(pass.workbook, cells);
-  CyclicComponentEvaluator::SolveOutcome outcome =
-      evaluator.solve(cells, iterative_, progress_cb_, progress_user_data_);
+  CyclicComponentEvaluator::SolveOutcome outcome = evaluator.solve(
+      cells, iterative_, effective_iterative_progress(progress_cb_, progress_aborted_), progress_user_data_);
+  progress_aborted_ = progress_aborted_ || outcome.iteration.aborted;
   if (evaluator.arena_exhausted()) {
     return make_error(FormulonErrorCode::kOutOfMemory, iterative_oom_message);
   }
@@ -505,6 +829,8 @@ void RecalcEngine::register_formula_locked(CellNodeId cell, const parser::AstNod
   // dependency edges at all, yet must be reconsidered when that sheet is
   // appended or renamed into existence.
   has_ever_registered_formula_ = true;
+  graph_.begin_revision_batch();
+  graph_.advance_revision();
 
   // Drop the cell's previous outgoing edges and registrations (including its
   // spill-candidate membership, since a rewrite can change the result shape)
@@ -564,6 +890,14 @@ void RecalcEngine::register_formula_locked(CellNodeId cell, const parser::AstNod
     host_thread_affine_cells_.insert(cell);
   }
   potential_spill_producers_.update(cell, spill_potential(ast));
+  if (!closure_overflow_) {
+    closure_candidates_.insert(cell);
+    if (closure_candidates_.size() > kMaxClosureCandidates) {
+      closure_candidates_.clear();
+      closure_overflow_ = true;
+    }
+  }
+  graph_.end_revision_batch();
 }
 
 void RecalcEngine::unregister_formula(CellNodeId cell) {
@@ -573,9 +907,13 @@ void RecalcEngine::unregister_formula(CellNodeId cell) {
 }
 
 void RecalcEngine::unregister_formula_locked(CellNodeId cell) {
+  graph_.begin_revision_batch();
+  graph_.advance_revision();
   if (host_tokens_ != nullptr) {
     host_tokens_->release_cell(cell);
   }
+  // These marks bypass the counting facade, so they leave `dirty_mark_count_` unchanged; every edit path that
+  // unregisters also issues a counted mark, which is what moves the counter for that edit.
   // Preserve the pre-unregistration reverse snapshot. Removing the node
   // would otherwise erase the only path that can wake compact range
   // watchers (including a watcher that was linked through a previous spill
@@ -590,6 +928,7 @@ void RecalcEngine::unregister_formula_locked(CellNodeId cell) {
   // Only a removed node leaves the cycle sets; an edited cell keeps the last recalc's state until the next one.
   unresolved_cycle_cells_.erase(cell);
   cycle_readers_.erase(cell);
+  graph_.end_revision_batch();
 }
 
 void RecalcEngine::note_component_cycle_state_locked(const std::vector<CellNodeId>& component,
@@ -643,14 +982,22 @@ void RecalcEngine::begin_explicit_cycle_pass_locked() {
   if (!iterative_.enabled) {
     return;
   }
-  std::unordered_set<CellNodeId, CellNodeIdHash> nodes;
-  graph_.collect_nodes(&nodes);
-  for (const auto& component : graph_.tarjan_scc_subset(nodes)) {
-    if (is_cyclic_component(component, graph_)) {
-      for (const CellNodeId cell : cells_of_component(component)) {
-        dirty_.mark(cell);
+  const std::uint64_t revision = graph_.revision();
+  if (!iterative_members_revision_ || *iterative_members_revision_ != revision) {
+    std::unordered_set<CellNodeId, CellNodeIdHash> nodes;
+    graph_.collect_nodes(&nodes);
+    iterative_members_.clear();
+    for (const auto& component : graph_.tarjan_scc_subset(nodes)) {
+      if (is_cyclic_component(component, graph_)) {
+        const std::vector<CellNodeId> members = cells_of_component(component);
+        iterative_members_.insert(members.begin(), members.end());
       }
     }
+    iterative_members_revision_ = revision;
+    ++explicit_cycle_tarjan_runs_;
+  }
+  for (const CellNodeId cell : iterative_members_) {
+    dirty_.mark(cell);
   }
 }
 
@@ -791,19 +1138,24 @@ void RecalcEngine::capture_lent_prior_locked(const Workbook& workbook, CellNodeI
   }
 }
 
-void RecalcEngine::clear_cell_dependencies(CellNodeId cell) {
+void RecalcEngine::clear_cell_dependencies(CellNodeId cell, bool registered_formula_removed) {
   assert(!detail::g_in_host_callback);
   std::lock_guard<std::mutex> guard(mutex_);
-  clear_cell_dependencies_locked(cell);
+  clear_cell_dependencies_locked(cell, registered_formula_removed);
 }
 
-void RecalcEngine::clear_cell_dependencies_locked(CellNodeId cell) {
+void RecalcEngine::clear_cell_dependencies_locked(CellNodeId cell, bool registered_formula_removed) {
+  graph_.begin_revision_batch();
   if (host_tokens_ != nullptr) {
     host_tokens_->release_cell(cell);
+  }
+  if (registered_formula_removed) {
+    graph_.advance_revision();
   }
   forget_referenced_cells_locked(cell);
   graph_.clear_dependencies_of(cell);
   drop_cell_registrations_locked(cell);
+  graph_.end_revision_batch();
 }
 
 void RecalcEngine::drop_cell_registrations_locked(CellNodeId cell) {
@@ -823,6 +1175,9 @@ void RecalcEngine::drop_cell_registrations_locked(CellNodeId cell) {
 void RecalcEngine::mark_dirty(CellNodeId cell) {
   assert(!detail::g_in_host_callback);
   std::lock_guard<std::mutex> guard(mutex_);
+  if (should_count_dirty_mark_locked()) {
+    ++dirty_mark_count_;
+  }
   mark_dirty_locked(cell);
 }
 
@@ -910,7 +1265,7 @@ void RecalcEngine::install_loaded_cycle_state_locked(const std::unordered_set<Ce
 }
 
 void RecalcEngine::reset_graph_locked() {
-  graph_ = DepGraph{};
+  graph_.clear();
   range_dependencies_.clear();
   referenced_cells_.clear();
   three_d_span_dependencies_.clear();
@@ -922,6 +1277,8 @@ void RecalcEngine::reset_graph_locked() {
   dirty_.clear();
   unresolved_cycle_cells_.clear();
   cycle_readers_.clear();
+  closure_candidates_.clear();
+  closure_overflow_ = false;
 }
 
 Expected<RecalcStats, Error> RecalcEngine::recalc(Workbook& workbook, const FunctionRegistry& registry,
@@ -987,6 +1344,7 @@ Expected<RecalcStats, Error> RecalcEngine::recalc_locked(Workbook& workbook, con
   std::unordered_set<CellNodeId, CellNodeIdHash> observed;
   const SerialEvalPass eval_pass{
       workbook, registry, dynamic, release_callback, &release_queue, stats, kArenaExhaustedRecalc, *arena_, observed};
+  progress_aborted_ = false;
 
   if (pass == CyclePass::kRun) {
     begin_explicit_cycle_pass_locked();

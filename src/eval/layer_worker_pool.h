@@ -54,6 +54,8 @@ struct SccOutcome {
   /// than report success — the same contract the serial engine applies at
   /// each of its evaluation sites.
   bool arena_exhausted = false;
+  /// Set when the progress callback aborted the component's solve.
+  bool progress_aborted = false;
   /// The component's confirmed cycle members.
   std::vector<CellNodeId> cycle_members;
   /// Final reads used by the caller to classify non-members.

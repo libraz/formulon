@@ -952,7 +952,7 @@ TEST(StaleRoundtrip, FullRecalcFromInsideARecalcIsRefused) {
   EXPECT_EQ(probe.parallel, FormulonErrorCode::kGraphRecalcReentrant);
 }
 
-TEST(CycleRecalcPass, OpenThenRecalcAdvancesOnce) {
+TEST(CycleRecalcPass, OpenThenRecalcAdvancesTwoPasses) {
   for (const char* fixture : {"on_ca_c191029.xlsx", "on_noca_c181029.xlsx"}) {
     SCOPED_TRACE(fixture);
     Workbook wb = Load(ReadFixture(fixture, "cycle_load"));
@@ -961,8 +961,165 @@ TEST(CycleRecalcPass, OpenThenRecalcAdvancesOnce) {
     ASSERT_TRUE(a1->cached_value.is_number());
     EXPECT_EQ(a1->cached_value.as_number(), 19.0);
     ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
-    EXPECT_EQ(Number(wb, 0, 0, 0), 21.0);
+    EXPECT_EQ(Number(wb, 0, 0, 0), 23.0);
   }
+}
+
+TEST(CycleRecalcPass, ReadThenRecalcAdvancesTwoPasses) {
+  for (const char* fixture : {"on_ca_c191029.xlsx", "on_noca_c181029.xlsx"}) {
+    SCOPED_TRACE(fixture);
+    Workbook wb = Load(ReadFixture(fixture, "cycle_load"));
+    ASSERT_TRUE(static_cast<bool>(wb.ensure_calculated(eval::default_registry())));
+    EXPECT_EQ(Number(wb, 0U, 0U, 0U), 21.0);
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+    EXPECT_EQ(Number(wb, 0U, 0U, 0U), 23.0);
+  }
+}
+
+TEST(CycleRecalcPass, OpenThenFullRecalcAdvancesTwoPasses) {
+  for (const char* fixture : {"on_ca_c191029.xlsx", "on_noca_c181029.xlsx"}) {
+    SCOPED_TRACE(fixture);
+    Workbook wb = Load(ReadFixture(fixture, "cycle_load"));
+    const Cell* a1 = wb.sheet(0U).cell_at(0U, 0U);
+    ASSERT_NE(a1, nullptr);
+    ASSERT_TRUE(a1->cached_value.is_number());
+    EXPECT_EQ(a1->cached_value.as_number(), 19.0);
+    ASSERT_TRUE(static_cast<bool>(wb.recalc_full(eval::default_registry())));
+    EXPECT_EQ(Number(wb, 0U, 0U, 0U), 23.0);
+  }
+}
+
+TEST(CycleRecalcPass, ParallelRecalcAccumulatesBothPasses) {
+  Workbook serial = Load(ReadFixture("on_ca_c191029.xlsx", "cycle_load"));
+  Workbook parallel = Load(ReadFixture("on_ca_c191029.xlsx", "cycle_load"));
+  const auto serial_settle = serial.recalc(eval::default_registry(), CyclePass::kSkip);
+  ASSERT_TRUE(static_cast<bool>(serial_settle));
+  const auto serial_pass = serial.recalc(eval::default_registry());
+  ASSERT_TRUE(static_cast<bool>(serial_pass));
+  ASSERT_GT(serial_settle.value().cells_evaluated, 0U);
+  ASSERT_GT(serial_pass.value().cells_evaluated, 0U);
+
+  eval::SchedulerConfig config;
+  config.num_threads = 2U;
+  eval::SchedulerStats scheduler_stats;
+  ASSERT_TRUE(static_cast<bool>(parallel.recalc_parallel(eval::default_registry(), config, &scheduler_stats)));
+  EXPECT_EQ(Number(serial, 0U, 0U, 0U), 23.0);
+  EXPECT_EQ(Number(parallel, 0U, 0U, 0U), 23.0);
+  EXPECT_EQ(scheduler_stats.cells_evaluated,
+            serial_settle.value().cells_evaluated + serial_pass.value().cells_evaluated);
+}
+
+TEST(CycleRecalcPass, ParallelFullRecalcAccumulatesBothPasses) {
+  Workbook serial = Load(ReadFixture("on_ca_c191029.xlsx", "cycle_load"));
+  Workbook parallel = Load(ReadFixture("on_ca_c191029.xlsx", "cycle_load"));
+  const auto serial_settle = serial.recalc(eval::default_registry(), CyclePass::kSkip);
+  ASSERT_TRUE(static_cast<bool>(serial_settle));
+  const auto serial_pass = serial.recalc_full(eval::default_registry());
+  ASSERT_TRUE(static_cast<bool>(serial_pass));
+  ASSERT_GT(serial_settle.value().cells_evaluated, 0U);
+  ASSERT_GT(serial_pass.value().cells_evaluated, 0U);
+
+  eval::SchedulerConfig config;
+  config.num_threads = 2U;
+  eval::SchedulerStats scheduler_stats;
+  ASSERT_TRUE(static_cast<bool>(parallel.recalc_full_parallel(eval::default_registry(), config, &scheduler_stats)));
+  const Value serial_a1 = serial.sheet(0U).resolve_cell_value(0U, 0U);
+  const Value parallel_a1 = parallel.sheet(0U).resolve_cell_value(0U, 0U);
+  ASSERT_TRUE(serial_a1.is_number());
+  ASSERT_TRUE(parallel_a1.is_number());
+  EXPECT_DOUBLE_EQ(serial_a1.as_number(), 23.0);
+  EXPECT_DOUBLE_EQ(parallel_a1.as_number(), 23.0);
+  EXPECT_EQ(scheduler_stats.cells_evaluated,
+            serial_settle.value().cells_evaluated + serial_pass.value().cells_evaluated);
+}
+
+TEST(CycleRecalcPass, ManualOpenAdvancesOncePerExplicitRecalc) {
+  Workbook wb = Load(ReadFixture("on_ca_manual.xlsx", "cycle_load"));
+  ASSERT_EQ(wb.calc_mode(), CalcMode::kManual);
+  ASSERT_TRUE(wb.iterative_options().enabled);
+  EXPECT_EQ(Number(wb, 0U, 0U, 0U), 5.0);
+  EXPECT_EQ(Number(wb, 0U, 0U, 3U), 50.0);
+
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  EXPECT_EQ(Number(wb, 0U, 0U, 0U), 6.0);
+  EXPECT_EQ(Number(wb, 0U, 0U, 3U), 60.0);
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  EXPECT_EQ(Number(wb, 0U, 0U, 0U), 7.0);
+  EXPECT_EQ(Number(wb, 0U, 0U, 3U), 70.0);
+}
+
+TEST(CycleRecalcPass, SkipDoesNotSettleBeforeItsPass) {
+  Workbook wb = Load(ReadFixture("on_ca_c191029.xlsx", "cycle_load"));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry(), CyclePass::kSkip)));
+  EXPECT_EQ(Number(wb, 0U, 0U, 0U), 21.0);
+  EXPECT_EQ(wb.edit_calc_counters().settles, 0U);
+}
+
+TEST(CycleRecalcPass, FailedSettleDoesNotMarkCleanFormulasForFullRecalc) {
+  Workbook wb = Load(ReadFixture("on_ca_c191029.xlsx", "cycle_load"));
+  const auto& engine = wb.recalc_engine();
+  ASSERT_TRUE(engine.awaits_recalc(Node(0U, 0U, 0U)));
+  ASSERT_FALSE(engine.awaits_recalc(Node(0U, 3U, 10U)));
+  wb.inject_calc_failures_for_testing(1U);
+  const auto result = wb.recalc_full(eval::default_registry());
+  ASSERT_FALSE(static_cast<bool>(result));
+  EXPECT_EQ(result.error().code, FormulonErrorCode::kGraphScheduleFailed);
+  EXPECT_TRUE(engine.awaits_recalc(Node(0U, 0U, 0U)));
+  EXPECT_FALSE(engine.awaits_recalc(Node(0U, 3U, 10U)));
+  EXPECT_EQ(Number(wb, 0U, 0U, 0U), 19.0);
+}
+
+TEST(EditCalc, AcyclicNoCacheLoadEvaluatesEachFormulaOnceOnFullRecalc) {
+  Workbook source = Workbook::create();
+  source.mutable_calc_options().full_calc_on_load = true;
+  const std::size_t tail = source.add_sheet("Tail");
+  ASSERT_TRUE(static_cast<bool>(source.set_cell_formula(0U, 0U, 0U, "=1")));
+  ASSERT_TRUE(static_cast<bool>(source.set_cell_formula(tail, 0U, 0U, "=2")));
+  ASSERT_TRUE(static_cast<bool>(source.set_cell_formula(0U, 0U, 1U, "=SUM(Sheet1:Tail!A1)")));
+  Workbook wb = Load(Save(source));
+  ASSERT_TRUE(wb.opens_with_recalc());
+  EXPECT_FALSE(wb.counts_edits());
+
+  ASSERT_TRUE(static_cast<bool>(wb.begin_counted_edit(eval::default_registry(), EditSettle::kWhenCounting)));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 2U, Value::number(3.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.finish_counted_edit(eval::default_registry(), EditPasses{1U, false}, true)));
+  EXPECT_EQ(wb.edit_calc_counters().settles, 0U);
+  EXPECT_EQ(wb.edit_calc_counters().passes, 0U);
+
+  const auto stats = wb.recalc_full(eval::default_registry());
+  ASSERT_TRUE(static_cast<bool>(stats));
+  EXPECT_EQ(stats.value().cells_evaluated, 3U);
+  EXPECT_EQ(Number(wb, 0U, 0U, 1U), 3.0);
+}
+
+TEST(EditCalc, NoCacheLoadWithCycleThroughThreeDimensionalSpanSettlesBeforeFirstCountedEdit) {
+  // B1 reaches Tail!A1 only through the 3-D span, and Tail!A1 reads B1.
+  Workbook source = Workbook::create();
+  source.mutable_calc_options().full_calc_on_load = true;
+  const std::size_t tail = source.add_sheet("Tail");
+  ASSERT_TRUE(static_cast<bool>(source.set_cell_formula(0U, 0U, 1U, "=SUM(Sheet1:Tail!A1)")));
+  ASSERT_TRUE(static_cast<bool>(source.set_cell_formula(tail, 0U, 0U, "=Sheet1!B1+1")));
+  Workbook wb = Load(Save(source));
+  ASSERT_TRUE(wb.opens_with_recalc());
+  EXPECT_TRUE(wb.counts_edits());
+
+  ASSERT_TRUE(static_cast<bool>(wb.begin_counted_edit(eval::default_registry(), EditSettle::kWhenCounting)));
+  EXPECT_EQ(wb.edit_calc_counters().settles, 1U);
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 2U, Value::number(3.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.finish_counted_edit(eval::default_registry(), EditPasses{1U, false}, true)));
+}
+
+TEST(EditCalc, NoCacheCycleLoadSettlesBeforeFirstCountedEdit) {
+  Workbook wb = Load(ReadFixture("on_noca_c181029.xlsx", "cycle_load"));
+  ASSERT_TRUE(wb.opens_with_recalc());
+  for (unsigned pass = 0; pass < 2U; ++pass) {
+    ASSERT_TRUE(static_cast<bool>(wb.begin_counted_edit(eval::default_registry(), EditSettle::kWhenCounting)));
+    EXPECT_EQ(wb.edit_calc_counters().settles, 1U);
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 4U, Value::number(pass))));
+    ASSERT_TRUE(static_cast<bool>(wb.finish_counted_edit(eval::default_registry(), EditPasses{1U, false}, true)));
+    EXPECT_EQ(Number(wb, 0U, 0U, 0U), 23.0 + 2.0 * pass);
+  }
+  EXPECT_EQ(wb.edit_calc_counters().passes, 2U);
 }
 
 TEST(CycleRecalcPass, StrippedCaMembersAdvanceOnFirstRecalc) {

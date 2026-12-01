@@ -128,9 +128,12 @@ TEST(DepGraph, DynamicProvenanceCoexistsWithOtherSources) {
   const CellNodeId authored = Make(0, 2, 0);
   const CellNodeId learned = Make(0, 3, 0);
   g.add_dependency(reader, authored);
-  EXPECT_TRUE(g.add_dynamic_dependency(reader, authored));
-  EXPECT_TRUE(g.add_dynamic_dependency(reader, learned));
-  EXPECT_FALSE(g.add_dynamic_dependency(reader, learned));
+  g.replace_dynamic_dependencies(reader, {authored, learned});
+  EXPECT_TRUE(g.has_dependency_source(reader, authored, DepGraph::DependencySource::kDynamicReference));
+  EXPECT_TRUE(g.has_dependency_source(reader, learned, DepGraph::DependencySource::kDynamicReference));
+  const std::uint64_t revision = g.revision();
+  g.replace_dynamic_dependencies(reader, {authored, learned});
+  EXPECT_EQ(g.revision(), revision);
   EXPECT_TRUE(g.has_dynamic_dependencies(reader));
   EXPECT_FALSE(g.is_dynamic_only_edge(reader, authored));
   EXPECT_TRUE(g.is_dynamic_only_edge(reader, learned));
@@ -141,6 +144,27 @@ TEST(DepGraph, DynamicProvenanceCoexistsWithOtherSources) {
   EXPECT_TRUE(g.has_dependency_source(reader, authored, DepGraph::DependencySource::kAuthored));
   EXPECT_EQ(g.dependencies_of(reader), std::vector<CellNodeId>{authored});
   EXPECT_EQ(g.source_edge_count(DepGraph::DependencySource::kDynamicReference), 0U);
+}
+
+TEST(DepGraph, DynamicReplacementFollowsReadOrderWithoutRevisionForSameSet) {
+  DepGraph g;
+  const CellNodeId reader = Make(0, 1, 0);
+  const CellNodeId authored = Make(0, 2, 0);
+  const CellNodeId first = Make(0, 3, 0);
+  const CellNodeId second = Make(0, 4, 0);
+  const CellNodeId third = Make(0, 5, 0);
+  g.add_dependency(reader, authored);
+  g.replace_dynamic_dependencies(reader, {first, second});
+  ASSERT_EQ(g.dependencies_of(reader), (std::vector<CellNodeId>{authored, first, second}));
+
+  const std::uint64_t revision = g.revision();
+  g.replace_dynamic_dependencies(reader, {second, first});
+  EXPECT_EQ(g.revision(), revision);
+  EXPECT_EQ(g.dependencies_of(reader), (std::vector<CellNodeId>{authored, second, first}));
+
+  g.replace_dynamic_dependencies(reader, {third, first});
+  EXPECT_NE(g.revision(), revision);
+  EXPECT_EQ(g.dependencies_of(reader), (std::vector<CellNodeId>{authored, third, first}));
 }
 
 TEST(DepGraph, BulkDynamicClearPreservesSourcesOrderAndNodeCounts) {
@@ -155,17 +179,13 @@ TEST(DepGraph, BulkDynamicClearPreservesSourcesOrderAndNodeCounts) {
 
   g.add_dependency(incoming_reader, reader);
   g.add_dependency(reader, authored_only);
-  g.add_dynamic_dependency(reader, dynamic_only);
   g.add_dependency(reader, authored_dynamic);
-  g.add_dynamic_dependency(reader, authored_dynamic);
   g.replace_dependencies(DepGraph::DependencySource::kSpillFootprint, {{reader, spill_dynamic}});
-  g.add_dynamic_dependency(reader, spill_dynamic);
   g.add_dependency(reader, reader);
-  g.add_dynamic_dependency(reader, reader);
-  g.add_dynamic_dependency(reader, virtual_range);
+  g.replace_dynamic_dependencies(reader, {dynamic_only, authored_dynamic, spill_dynamic, reader, virtual_range});
 
-  ASSERT_EQ(g.dependencies_of(reader), (std::vector<CellNodeId>{authored_only, dynamic_only, authored_dynamic,
-                                                                spill_dynamic, reader, virtual_range}));
+  ASSERT_EQ(g.dependencies_of(reader), (std::vector<CellNodeId>{authored_only, authored_dynamic, spill_dynamic, reader,
+                                                                dynamic_only, virtual_range}));
   ASSERT_EQ(g.source_edge_count(DepGraph::DependencySource::kAuthored), 4U);
   ASSERT_EQ(g.source_edge_count(DepGraph::DependencySource::kSpillFootprint), 1U);
   ASSERT_EQ(g.source_edge_count(DepGraph::DependencySource::kDynamicReference), 5U);
@@ -200,14 +220,12 @@ TEST(DepGraph, BulkClearRemovesEveryProvenanceButKeepsIncomingEdges) {
 
   g.add_dependency(upstream, dependent);
   g.add_dependency(dependent, authored_target);
-  g.add_dynamic_dependency(dependent, dynamic_target);
   g.add_dependency(dependent, shared_target);
-  g.add_dynamic_dependency(dependent, shared_target);
   g.add_dependency(dependent, dependent);
-  g.add_dynamic_dependency(dependent, dependent);
+  g.replace_dynamic_dependencies(dependent, {dynamic_target, shared_target, dependent});
   g.add_dependency(dependent, virtual_range);
   g.add_dependency(peer, shared_target);
-  g.add_dynamic_dependency(peer, shared_target);
+  g.replace_dynamic_dependencies(peer, {shared_target});
   g.replace_dependencies(DepGraph::DependencySource::kSpillFootprint,
                          {{dependent, shared_target}, {peer, shared_target}});
 
@@ -236,12 +254,12 @@ TEST(DepGraph, NodeRemovalPurgesDynamicProvenance) {
   const CellNodeId reader = Make(0, 1, 0);
   const CellNodeId other_reader = Make(0, 4, 0);
   const CellNodeId target = Make(0, 3, 0);
-  g.add_dynamic_dependency(reader, target);
-  g.add_dynamic_dependency(other_reader, target);
+  g.replace_dynamic_dependencies(reader, {target});
+  g.replace_dynamic_dependencies(other_reader, {target});
   g.remove_node(target);
   EXPECT_FALSE(g.has_dynamic_dependencies(reader));
   EXPECT_FALSE(g.has_dynamic_dependencies(other_reader));
-  g.add_dynamic_dependency(reader, target);
+  g.replace_dynamic_dependencies(reader, {target});
   g.clear_dependencies_of(reader);
   EXPECT_FALSE(g.has_dynamic_dependencies(reader));
   EXPECT_EQ(g.source_edge_count(DepGraph::DependencySource::kDynamicReference), 0U);
@@ -265,8 +283,9 @@ TEST(DepGraph, RemoveHighIndegreeNodePreservesOwnerSourcesAndCounts) {
     const CellNodeId reader = Make(0, static_cast<std::uint32_t>(200U + i), 0);
     readers.push_back(reader);
     g.add_dependency(reader, target);
+    std::vector<CellNodeId> dynamic;
     if (i % 2U == 0U) {
-      g.add_dynamic_dependency(reader, target);
+      dynamic.push_back(target);
     }
     if (i % 3U == 0U) {
       spill_edges.emplace_back(reader, target);
@@ -274,15 +293,16 @@ TEST(DepGraph, RemoveHighIndegreeNodePreservesOwnerSourcesAndCounts) {
     if (i % 4U == 0U) {
       g.add_dependency(reader, shared_dependency);
       if (i % 12U == 0U) {
-        g.add_dynamic_dependency(reader, shared_dependency);
+        dynamic.push_back(shared_dependency);
       }
     }
+    g.replace_dynamic_dependencies(reader, dynamic);
   }
   g.add_dependency(target, target_output);
   g.add_dependency(target, target);
-  g.add_dynamic_dependency(target, target);
+  g.replace_dynamic_dependencies(target, {target});
   g.add_dependency(survivor, survivor_dependency);
-  g.add_dynamic_dependency(survivor, survivor_dependency);
+  g.replace_dynamic_dependencies(survivor, {survivor_dependency});
   spill_edges.emplace_back(target, target_output);
   spill_edges.emplace_back(target, target);
   spill_edges.emplace_back(survivor, survivor_dependency);

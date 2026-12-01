@@ -296,6 +296,7 @@ SccOutcome process_scc(const std::vector<CellNodeId>& component, Workbook& wb, c
       obs.log->restore_prior_touches(wb, cells);
     }
     CyclicComponentEvaluator::SolveOutcome outcome = evaluator.solve(cells, iter_opts, progress_cb, progress_user_data);
+    out.progress_aborted = outcome.iteration.aborted;
     if (evaluator.arena_exhausted()) {
       out.arena_exhausted = true;
       return out;
@@ -384,6 +385,7 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
   assert(!detail::g_in_host_callback);
   std::lock_guard<std::mutex> engine_guard(engine.mutex_);
   const RecalcEngine::HostFailureLog::Scope host_failures(engine.host_failures_);
+  engine.progress_aborted_ = false;
 
   SpillReleaseQueue release_queue{&wb};
   const SpillReleaseCallback release_callback = &queue_spill_release;
@@ -556,11 +558,13 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
           if (observed.count(component.front()) != 0U) {
             obs.cycle_hits = &engine;
           }
-          const SccOutcome o = process_scc(component, wb, engine.graph_, registry, iter_opts, arena, progress_cb,
+          const SccOutcome o = process_scc(component, wb, engine.graph_, registry, iter_opts, arena,
+                                           effective_iterative_progress(progress_cb, engine.progress_aborted_),
                                            progress_user_data, write_mutex, release_callback, &release_queue, obs);
           if (o.arena_exhausted) {
             return false;
           }
+          engine.progress_aborted_ = engine.progress_aborted_ || o.progress_aborted;
           merge_cycle_state(component, o);
           cells_evaluated += o.cells_evaluated;
           cycle_recoveries += o.cycle_recoveries;
@@ -604,7 +608,8 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
       work.graph = &engine.graph_;
       work.registry = &registry;
       work.iter_opts = &iter_opts;
-      work.progress_cb = progress_cb;
+      // Read on the caller before the workers start; they never touch the flag.
+      work.progress_cb = effective_iterative_progress(progress_cb, engine.progress_aborted_);
       work.progress_user_data = progress_user_data;
       work.arenas = &arenas;
       work.write_mutex = &write_mutex;
@@ -619,6 +624,7 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
         if (o.arena_exhausted) {
           return make_error(FormulonErrorCode::kOutOfMemory, kArenaExhaustedParallel);
         }
+        engine.progress_aborted_ = engine.progress_aborted_ || o.progress_aborted;
         merge_cycle_state(idx.components[pooled[i]], o);
         cells_evaluated += o.cells_evaluated;
         cycle_recoveries += o.cycle_recoveries;

@@ -105,6 +105,8 @@ struct SchedulerConfig {
 /// Counters reported by a `recalc_parallel` invocation. Mirrors the
 /// `RecalcStats` shape but adds parallel-specific telemetry (parallel /
 /// serial layer counts, cycle recoveries) needed by the scheduler tests.
+/// A workbook recalculation that runs more than one calculation reports
+/// every counter as the total over those calculations.
 struct SchedulerStats {
   /// Cells whose formula was actually executed. Mirrors
   /// `RecalcStats::cells_evaluated`.
@@ -127,11 +129,12 @@ struct SchedulerStats {
   std::uint64_t serial_fallback_steps = 0;
   /// Number of cyclic SCCs successfully resolved by the iterative solver.
   std::uint64_t cycle_recoveries = 0;
-  /// Number of worker OS threads successfully started for this complete
-  /// recalc pass. A caller-only pass reports zero.
+  /// Number of worker OS threads successfully started, summed over the
+  /// calculations of the call. A caller-only calculation adds zero.
   std::uint32_t worker_threads_started = 0;
-  /// Number of started workers that claimed at least one SCC task during
-  /// this recalc pass. This is a distinct-worker count, not a task count.
+  /// Number of started workers that claimed at least one SCC task, counted
+  /// as distinct workers per calculation (not tasks) and summed over the
+  /// calculations of the call.
   std::uint32_t worker_threads_used = 0;
 };
 

@@ -163,6 +163,21 @@ class DepGraph {
   /// is useful for scheduling a targeted recalc wave.
   DependencyDelta replace_dependencies(DependencySource source, const std::vector<Edge>& desired);
 
+  /// Replaces one dependent's dynamic-reference edges as a set, so an
+  /// unchanged read set does not change the graph revision. Edges only this
+  /// source owns end the forward list in `desired` order.
+  void replace_dynamic_dependencies(CellNodeId dependent, const std::vector<CellNodeId>& desired);
+
+  /// Clears all edges and provenance while retaining the monotonic revision.
+  void clear() noexcept;
+
+  /// Coalesces graph changes in one owning operation into one revision bump.
+  void begin_revision_batch() noexcept { ++revision_batch_depth_; }
+  void end_revision_batch() noexcept;
+
+  /// Returns the dependency neighbors owned by `source`.
+  std::vector<CellNodeId> dependencies_of_source(CellNodeId dependent, DependencySource source) const;
+
   /// Returns whether the edge currently carries `source` provenance.
   bool has_dependency_source(CellNodeId dependent, CellNodeId dependency, DependencySource source) const noexcept;
 
@@ -173,11 +188,6 @@ class DepGraph {
 
   /// Returns whether at least one edge carries `source` provenance.
   bool has_source_edges(DependencySource source) const noexcept { return source_edge_count(source) != 0U; }
-
-  /// Records that `dependent` read `dependency` through a reference resolved
-  /// at evaluation time. Returns true when the pair did not already carry
-  /// that provenance.
-  bool add_dynamic_dependency(CellNodeId dependent, CellNodeId dependency);
 
   /// Drops the dynamic-reference provenance of every outgoing edge of
   /// `dependent`; a pair another source also owns stays in the adjacency.
@@ -255,6 +265,13 @@ class DepGraph {
   /// by every mutator.
   std::size_t node_count() const noexcept { return node_count_; }
 
+  /// Revision of the union edge set and formula registration history.
+  std::uint64_t revision() const noexcept { return revision_; }
+
+  /// Advances the revision for a formula registration or unregistration,
+  /// including a formula with no graph edges.
+  void advance_revision() noexcept { note_revision_change(); }
+
   /// Whether the graph has no recorded edges.
   bool empty() const noexcept { return forward_.empty() && reverse_.empty(); }
 
@@ -280,6 +297,7 @@ class DepGraph {
   /// dependent's outgoing edges, then compacts the union adjacency once.
   void clear_outgoing_sources(CellNodeId dependent, const std::vector<CellNodeId>& dependencies,
                               std::uint8_t source_mask, bool dependent_was_known);
+  void note_revision_change() noexcept;
   /// Removes every provenance bit in `mask` from the pair.
   void remove_all_sources(CellNodeId dependent, CellNodeId dependency, std::uint8_t mask);
   /// Removes every provenance bit of the `dependent -> dependency` edge, if present.
@@ -331,6 +349,9 @@ class DepGraph {
   // O(1) `node_count()` accessor; without it, that accessor would
   // need to allocate and walk both adjacency maps every call.
   std::size_t node_count_ = 0;
+  std::uint64_t revision_ = 0;
+  std::size_t revision_batch_depth_ = 0;
+  bool revision_batch_changed_ = false;
 };
 
 /// Sorts `cells` into `CellNodeIdOrder` through the shared index sort.

@@ -1024,6 +1024,8 @@ TEST(HostFunctionEval, IterativeCalculationCallsOncePerIteration) {
   Recorder rec;
   rec.increment = true;
   Workbook wb = Workbook::create();
+  // Manual mode: the explicit recalc is the only solve.
+  wb.set_calc_mode(CalcMode::kManual);
   Register(wb, RecordedSpec("HOSTTEST", &rec, {{HostParamKind::kValue, false}}));
   IterativeOptions options;
   options.enabled = true;

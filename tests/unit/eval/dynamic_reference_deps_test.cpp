@@ -298,9 +298,13 @@ TEST(DynamicReferenceRecalc, IterativeOffsetOntoItselfMatchesADirectReference) {
   IterativeOptions opts;
   opts.enabled = true;
   Workbook direct = Workbook::create();
+  // Manual mode: the explicit recalc is the only solve.
+  direct.set_calc_mode(CalcMode::kManual);
   direct.set_iterative_options(opts);
   Formula(direct, {0U, kA}, "=A1+1");
   Workbook through_offset = Workbook::create();
+  // Manual mode: the explicit recalc is the only solve.
+  through_offset.set_calc_mode(CalcMode::kManual);
   through_offset.set_iterative_options(opts);
   Formula(through_offset, {0U, kA}, "=OFFSET(A1,0,0)+1");
   // Only the entry pass is compared: OFFSET is volatile, so later passes
@@ -714,6 +718,8 @@ eval::HostCallOutcome CountCall(eval::HostCall& call, void* user_data) {
 
 TEST(CycleReaders, ReaderFrozenBeforeTheCycleBreaksIsJudgedAgain) {
   Workbook wb = Workbook::create();
+  // Manual mode: one recalc is one calculation, so the call count is that calculation's alone.
+  wb.set_calc_mode(CalcMode::kManual);
   CallCountState count;
   eval::HostFunctionSpec spec;
   spec.name = "COUNTFN";

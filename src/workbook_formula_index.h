@@ -28,6 +28,7 @@
 #include "table.h"
 #include "utils/arena.h"
 #include "value.h"
+#include "workbook_ref_rewrite.h"
 
 namespace formulon {
 
@@ -131,7 +132,13 @@ void reindex_formulas_referencing_name(std::vector<Sheet>& sheets, const eval::R
 void reindex_formulas_referencing_sheet(std::vector<Sheet>& sheets, const eval::RecalcEngine::LockedMutator& mutator,
                                         const Workbook& workbook, std::string_view changed_sheet);
 void reindex_formulas_referencing_table(std::vector<Sheet>& sheets, const eval::RecalcEngine::LockedMutator& mutator,
-                                        const Workbook& workbook, const std::vector<std::string>& table_names);
+                                        const Workbook& workbook, const std::vector<std::string>& table_names,
+                                        FormulaRebind rebind = FormulaRebind::kRebind,
+                                        const std::vector<eval::CellNodeId>* newly_resolved = nullptr);
+/// Returns formula cells whose structured references have no current table match and match a supplied table name.
+std::vector<eval::CellNodeId> unresolved_table_reference_formula_cells(const std::vector<Sheet>& sheets,
+                                                                       const Workbook& workbook,
+                                                                       const std::vector<std::string>& table_names);
 void mark_row_visibility_dependents_dirty_locked(const std::vector<Sheet>& sheets,
                                                  const eval::RecalcEngine::LockedMutator& mutator,
                                                  const std::vector<DefinedName>& defined_names);

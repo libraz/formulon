@@ -313,7 +313,8 @@ bool rewrite_workbook_references(std::vector<Sheet>& sheets, std::vector<Defined
                                  std::vector<std::unique_ptr<pivot::PivotCache>>& pivot_caches,
                                  const parser::RefTransform& transform,
                                  const eval::RecalcEngine::LockedMutator& mutator, std::string_view direct_sheet_old,
-                                 std::string_view direct_sheet_new, std::string_view removed_sheet_name) {
+                                 std::string_view direct_sheet_new, std::string_view removed_sheet_name,
+                                 FormulaRebind rebind) {
   std::vector<std::vector<FormulaCellUpdate>> cell_updates(sheets.size());
 
   // Collect first so replacing a formula cannot invalidate the row/cell
@@ -325,11 +326,11 @@ bool rewrite_workbook_references(std::vector<Sheet>& sheets, std::vector<Defined
   for (std::size_t sheet_idx = 0; sheet_idx < sheets.size(); ++sheet_idx) {
     for (FormulaCellUpdate& update : cell_updates[sheet_idx]) {
       sheets[sheet_idx].set_cell_formula_text(update.row, update.col, std::move(update.formula));
-      // A rename preserves workbook-relative sheet ids and therefore keeps the
-      // existing dependency edges valid. Dirtying the changed owner is enough
-      // to propagate through those edges; removal performs one final full
-      // reindex after the sheet vector and metadata reach their final shape.
-      mutator.mark_dirty(make_node(sheet_idx, update.row, update.col));
+      // Rebinding dirties changed formulas; a spelling-only change keeps its
+      // existing dependency edges.
+      if (rebind == FormulaRebind::kRebind) {
+        mutator.mark_dirty(make_node(sheet_idx, update.row, update.col));
+      }
     }
   }
 

@@ -206,6 +206,8 @@ test('every method called from the iterative progress callback throws and change
     wb.sheet(1).setNumber(5, 5, 42);
     wb.updateIterative({ enabled: true, maxIterations: 10, maxChange: 0.001 });
     wb.sheet(0).setFormula(0, 0, '=(A1+10)/2');
+    // Settle first so the observed recalc is a single calculation.
+    wb.recalc();
     const attempts = {
       setFormula: () => wb.sheet(1).setFormula(0, 0, '=1'),
       setNumber: () => wb.sheet(1).setNumber(5, 5, 7),

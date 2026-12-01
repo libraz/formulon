@@ -174,6 +174,21 @@ struct CycleCellState {
 /// run.
 class RecalcEngine {
  public:
+  /// Suppresses edit-mark accounting for calculation bookkeeping on this thread.
+  class UncountedDirtyMarks {
+   public:
+    explicit UncountedDirtyMarks(const RecalcEngine& engine) noexcept;
+    ~UncountedDirtyMarks();
+
+    UncountedDirtyMarks(const UncountedDirtyMarks&) = delete;
+    UncountedDirtyMarks& operator=(const UncountedDirtyMarks&) = delete;
+    UncountedDirtyMarks(UncountedDirtyMarks&&) = delete;
+    UncountedDirtyMarks& operator=(UncountedDirtyMarks&&) = delete;
+
+   private:
+    const RecalcEngine* previous_;
+  };
+
   RecalcEngine();
   ~RecalcEngine();
 
@@ -204,7 +219,8 @@ class RecalcEngine {
 
     void register_formula(CellNodeId cell, const parser::AstNode& ast, const Workbook& workbook) const;
     void unregister_formula(CellNodeId cell) const;
-    void clear_cell_dependencies(CellNodeId cell) const;
+    /// Drops the outgoing edges of `cell`; `registered_formula_removed` advances the graph revision.
+    void clear_cell_dependencies(CellNodeId cell, bool registered_formula_removed) const;
     void mark_dirty(CellNodeId cell) const;
     /// Marks formulas that own a compact whole-row / whole-column
     /// dependency covering `cell` dirty. Called alongside the ordinary
@@ -222,6 +238,10 @@ class RecalcEngine {
     /// invalidate every `CellNodeId.sheet_id` at once and must re-register
     /// every formula from scratch rather than patch individual edges.
     void reset_graph() const;
+    /// Drops formula candidates accumulated since the last calculation.
+    void discard_closure_candidates() const;
+    /// Whether the registered graph has a cyclic component.
+    bool has_graph_cycle() const;
     /// Takes the cycle state and empties both sets.
     std::vector<CycleCellState> take_cycle_state() const;
     /// Replaces both cycle-state sets with the supplied state.
@@ -243,6 +263,8 @@ class RecalcEngine {
     /// itself (`ExtractedDeps::calls_external_name`), in row-major order per
     /// sheet. Host function registration re-registers and dirties them.
     std::vector<CellNodeId> external_name_callers() const;
+    /// Returns the registered authored dependencies of `cell`.
+    ExtractedDeps registered_static_dependencies(CellNodeId cell) const;
 
    private:
     friend class RecalcEngine;
@@ -269,7 +291,8 @@ class RecalcEngine {
   /// keep their wiring. Used by `Workbook::set_cell_value` when a formula
   /// cell is overwritten with a literal: dependents must continue to
   /// re-evaluate against the new literal value.
-  void clear_cell_dependencies(CellNodeId cell);
+  /// `registered_formula_removed` is true when `cell` held a registered formula; it advances the graph revision.
+  void clear_cell_dependencies(CellNodeId cell, bool registered_formula_removed);
 
   /// Marks `cell` as dirty for the next `recalc()` pass. Idempotent.
   void mark_dirty(CellNodeId cell);
@@ -352,6 +375,35 @@ class RecalcEngine {
   /// and equally invisible in `dep_graph()`. Order is unspecified;
   /// duplicates are removed.
   std::vector<CellNodeId> compact_range_dependents_of(CellNodeId cell) const;
+
+  /// Whether the last calculation recorded a cycle member or reader.
+  bool has_cycle_state() const;
+
+  /// Checks whether assigning `deps` to the target rectangle can close a cycle.
+  bool write_closes_cycle(const Workbook& workbook, std::uint32_t sheet_id, std::uint32_t first_row,
+                          std::uint32_t first_col, std::uint32_t last_row, std::uint32_t last_col,
+                          const ExtractedDeps& deps) const;
+
+  /// Consumes registered formula candidates and reports whether any lies on a cycle.
+  bool resolve_closure_candidates(const Workbook& workbook);
+
+  /// Drops registered formula candidates without examining them.
+  void discard_closure_candidates();
+
+  /// Number of graph-search and overflow-Tarjan visits used for cycle closure.
+  std::uint64_t closure_visits() const;
+
+  /// Number of edit-path dirty-mark calls.
+  std::uint64_t dirty_mark_count() const;
+
+  /// Number of full Tarjan passes used to seed iterative members.
+  std::uint64_t explicit_cycle_tarjan_runs() const;
+
+  /// Schedules failures for the next `count` calculation attempts.
+  void inject_calc_failures_for_testing(std::uint32_t count);
+
+  /// Consumes one injected calculation failure, if any.
+  bool consume_calc_failure_for_testing();
   /// Returns the current volatile tracker.
   const VolatileTracker& volatiles() const noexcept { return volatiles_; }
   /// Returns the current dirty set (post-recalc this is empty).
@@ -376,6 +428,10 @@ class RecalcEngine {
   /// spelling for a single pass.
   void set_iterative_options(IterativeOptions opts) noexcept {
     opts.max_iterations = std::min(opts.max_iterations, kMaxIterationsCap);
+    if (!opts.enabled) {
+      iterative_members_.clear();
+      iterative_members_revision_.reset();
+    }
     iterative_ = opts;
   }
 
@@ -520,6 +576,10 @@ class RecalcEngine {
     progress_user_data_ = user_data;
   }
 
+  /// Whether the progress callback asked to abort during the last
+  /// `recalc`, `partial_recalc` or parallel pass.
+  bool progress_aborted() const noexcept { return progress_aborted_; }
+
  private:
   // The parallel scheduler reads `graph_` / `volatiles_` and mutates
   // `dirty_` / `arena_` via the same algorithm as `recalc()`. Granting
@@ -559,10 +619,11 @@ class RecalcEngine {
   // through friend access after taking `mutex_` itself.
   void register_formula_locked(CellNodeId cell, const parser::AstNode& ast, const Workbook& workbook);
   void unregister_formula_locked(CellNodeId cell);
-  void clear_cell_dependencies_locked(CellNodeId cell);
+  void clear_cell_dependencies_locked(CellNodeId cell, bool registered_formula_removed);
   void mark_dirty_locked(CellNodeId cell);
   void mark_range_dependents_dirty_locked(CellNodeId cell);
   void mark_range_dependents_dirty_locked(const CellRangeDependency& range);
+  bool should_count_dirty_mark_locked() const noexcept;
   void reset_graph_locked();
   /// Takes the cycle state while the engine lock is held.
   std::vector<CycleCellState> take_cycle_state_locked();
@@ -582,6 +643,21 @@ class RecalcEngine {
 
   /// Marks the dependent end of each edge dirty. The caller holds `mutex_`.
   void mark_edges_dirty_locked(const std::vector<DepGraph::Edge>& edges);
+
+  /// Consumes candidates while `mutex_` is held.
+  bool resolve_closure_candidates_locked();
+
+  /// Checks the graph for a cycle while `mutex_` is held.
+  bool has_graph_cycle_locked(bool count_visits = false) const;
+
+  /// Checks one formula's registered graph path for a cycle while locked.
+  bool candidate_closes_cycle_locked(CellNodeId candidate) const;
+
+  /// Alternates dependent and precedent walks until they meet or one is exhausted.
+  bool closure_search_locked(const std::vector<CellNodeId>& targets, const std::vector<CellNodeId>& dependencies) const;
+
+  /// Returns the static dependency vectors currently registered for `cell`.
+  ExtractedDeps registered_static_dependencies_locked(CellNodeId cell) const;
 
   /// Marks the members of every iterative cycle dirty. The caller holds `mutex_`.
   void begin_explicit_cycle_pass_locked();
@@ -853,6 +929,16 @@ class RecalcEngine {
   // Cells whose last component evaluation confirmed a cycle.
   std::unordered_set<CellNodeId, CellNodeIdHash> unresolved_cycle_cells_;
   std::unordered_map<CellNodeId, ReaderKind, CellNodeIdHash> cycle_readers_;
+  // @limit: internal
+  static constexpr std::size_t kMaxClosureCandidates = 1024U;
+  std::unordered_set<CellNodeId, CellNodeIdHash> closure_candidates_;
+  bool closure_overflow_ = false;
+  mutable std::uint64_t closure_visits_ = 0U;
+  std::uint64_t dirty_mark_count_ = 0U;
+  std::uint32_t injected_calc_failures_ = 0U;
+  std::unordered_set<CellNodeId, CellNodeIdHash> iterative_members_;
+  std::optional<std::uint64_t> iterative_members_revision_;
+  std::uint64_t explicit_cycle_tarjan_runs_ = 0U;
   // Set while a `LendCyclePriors` scope is open.
   DynamicReadLog* lent_priors_ = nullptr;
   // Optional progress callback for the iterative solver. `nullptr`
@@ -860,6 +946,8 @@ class RecalcEngine {
   // forwarded verbatim to every invocation; the engine does not own it.
   IterativeProgressCb progress_cb_ = nullptr;
   void* progress_user_data_ = nullptr;
+  // Set when a solve of the current pass was aborted by the callback.
+  bool progress_aborted_ = false;
 };
 
 }  // namespace eval

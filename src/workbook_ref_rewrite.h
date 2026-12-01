@@ -23,6 +23,12 @@
 
 namespace formulon {
 
+/// Whether a rewritten cell formula needs its dependencies rebuilt.
+enum class FormulaRebind : std::uint8_t {
+  kRebind,
+  kRespell,
+};
+
 using parser::FormulaRewriteResult;
 using parser::rewrite_formula;
 
@@ -98,7 +104,8 @@ bool rewrite_workbook_references(std::vector<Sheet>& sheets, std::vector<Defined
                                  std::vector<std::unique_ptr<pivot::PivotCache>>& pivot_caches,
                                  const parser::RefTransform& transform,
                                  const eval::RecalcEngine::LockedMutator& mutator, std::string_view direct_sheet_old,
-                                 std::string_view direct_sheet_new, std::string_view removed_sheet_name);
+                                 std::string_view direct_sheet_new, std::string_view removed_sheet_name,
+                                 FormulaRebind rebind = FormulaRebind::kRebind);
 
 /// Remaps valid `<workbookView>` `activeTab` / `firstSheet` indices in the raw
 /// `<bookViews>` fragment. Each entry in `old_to_new` maps one pre-mutation

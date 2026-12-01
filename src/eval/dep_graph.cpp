@@ -56,6 +56,40 @@ constexpr std::uint8_t kAllSourceBits = all_source_bits();
 
 }  // namespace
 
+void DepGraph::note_revision_change() noexcept {
+  if (revision_batch_depth_ != 0U) {
+    revision_batch_changed_ = true;
+  } else {
+    ++revision_;
+  }
+}
+
+void DepGraph::clear() noexcept {
+  const bool had_edges = !edge_sources_.empty();
+  forward_.clear();
+  reverse_.clear();
+  edge_sources_.clear();
+  spill_footprint_edges_.clear();
+  dynamic_by_dependent_.clear();
+  dynamic_edge_count_ = 0U;
+  authored_edge_count_ = 0U;
+  node_count_ = 0U;
+  if (had_edges) {
+    note_revision_change();
+  }
+}
+
+void DepGraph::end_revision_batch() noexcept {
+  if (revision_batch_depth_ == 0U) {
+    return;
+  }
+  --revision_batch_depth_;
+  if (revision_batch_depth_ == 0U && revision_batch_changed_) {
+    ++revision_;
+    revision_batch_changed_ = false;
+  }
+}
+
 void DepGraph::add_dependency(CellNodeId dependent, CellNodeId dependency) {
   add_dependency_source(dependent, dependency, DependencySource::kAuthored);
 }
@@ -111,6 +145,7 @@ void DepGraph::add_dependency_source(CellNodeId dependent, CellNodeId dependency
   if (!dependency_was_known && dependent != dependency && !is_range_node(dependency)) {
     ++node_count_;
   }
+  note_revision_change();
 }
 
 bool DepGraph::remove_dependency_source(CellNodeId dependent, CellNodeId dependency, DependencySource source) {
@@ -140,6 +175,7 @@ bool DepGraph::remove_dependency_source(CellNodeId dependent, CellNodeId depende
   if (dependency != dependent && dependency_was_known && !dependency_is_known && !is_range_node(dependency)) {
     --node_count_;
   }
+  note_revision_change();
   return true;
 }
 
@@ -150,6 +186,7 @@ DepGraph::DependencyDelta DepGraph::replace_dependencies(DependencySource source
   if (current_count == 0U && desired.empty()) {
     return delta;
   }
+  begin_revision_batch();
   std::unordered_set<Edge, EdgeHash> wanted;
   wanted.reserve(desired.size());
   for (const Edge& edge : desired) {
@@ -184,6 +221,7 @@ DepGraph::DependencyDelta DepGraph::replace_dependencies(DependencySource source
       add_dependency_source(edge.first, edge.second, source);
     }
   }
+  end_revision_batch();
   return delta;
 }
 
@@ -203,12 +241,50 @@ std::size_t DepGraph::source_edge_count(DependencySource source) const noexcept 
   return source == DependencySource::kAuthored ? authored_edge_count_ : 0U;
 }
 
-bool DepGraph::add_dynamic_dependency(CellNodeId dependent, CellNodeId dependency) {
-  if (has_dependency_source(dependent, dependency, DependencySource::kDynamicReference)) {
-    return false;
+void DepGraph::replace_dynamic_dependencies(CellNodeId dependent, const std::vector<CellNodeId>& desired) {
+  const auto current_it = dynamic_by_dependent_.find(dependent);
+  std::vector<CellNodeId> current;
+  if (current_it != dynamic_by_dependent_.end()) {
+    current = current_it->second;
   }
-  add_dependency_source(dependent, dependency, DependencySource::kDynamicReference);
-  return true;
+  std::unordered_set<CellNodeId, CellNodeIdHash> wanted(desired.begin(), desired.end());
+  begin_revision_batch();
+  for (const CellNodeId dependency : current) {
+    if (wanted.count(dependency) == 0U) {
+      (void)remove_dependency_source(dependent, dependency, DependencySource::kDynamicReference);
+    }
+  }
+  for (const CellNodeId dependency : desired) {
+    if (!has_dependency_source(dependent, dependency, DependencySource::kDynamicReference)) {
+      add_dependency_source(dependent, dependency, DependencySource::kDynamicReference);
+    }
+  }
+  end_revision_batch();
+  // Order is not part of the edge set: dynamic-only edges move to the tail in `desired` order without a revision bump.
+  const auto forward = forward_.find(dependent);
+  if (forward == forward_.end()) {
+    return;
+  }
+  std::vector<CellNodeId>& order = forward->second;
+  const auto tail = std::stable_partition(order.begin(), order.end(), [this, dependent](CellNodeId dependency) {
+    return !is_dynamic_only_edge(dependent, dependency);
+  });
+  auto next = tail;
+  for (const CellNodeId dependency : desired) {
+    if (is_dynamic_only_edge(dependent, dependency) && wanted.erase(dependency) != 0U) {
+      *next++ = dependency;
+    }
+  }
+}
+
+std::vector<CellNodeId> DepGraph::dependencies_of_source(CellNodeId dependent, DependencySource source) const {
+  std::vector<CellNodeId> dependencies;
+  for (const CellNodeId dependency : dependencies_of_ref(dependent)) {
+    if (has_dependency_source(dependent, dependency, source)) {
+      dependencies.push_back(dependency);
+    }
+  }
+  return dependencies;
 }
 
 void DepGraph::clear_dynamic_dependencies_of(CellNodeId dependent) {
@@ -244,6 +320,7 @@ void DepGraph::remove_edge_sources(CellNodeId dependent, CellNodeId dependency) 
 
 void DepGraph::clear_outgoing_sources(CellNodeId dependent, const std::vector<CellNodeId>& dependencies,
                                       std::uint8_t source_mask, bool dependent_was_known) {
+  bool edge_set_changed = false;
   for (CellNodeId dependency : dependencies) {
     const auto edge = edge_sources_.find(Edge{dependent, dependency});
     if (edge == edge_sources_.end()) {
@@ -263,6 +340,7 @@ void DepGraph::clear_outgoing_sources(CellNodeId dependent, const std::vector<Ce
     if (edge->second != 0U) {
       continue;
     }
+    edge_set_changed = true;
     edge_sources_.erase(edge);
 
     // Targets are distinct, so each reverse bucket is edited once; the source list is compacted below.
@@ -288,6 +366,9 @@ void DepGraph::clear_outgoing_sources(CellNodeId dependent, const std::vector<Ce
   if (dependent_was_known && !is_range_node(dependent) && !is_known(dependent)) {
     --node_count_;
   }
+  if (edge_set_changed) {
+    note_revision_change();
+  }
 }
 
 void DepGraph::clear_dependencies_of(CellNodeId dependent) {
@@ -304,9 +385,11 @@ void DepGraph::clear_dependencies_of(CellNodeId dependent) {
 
 void DepGraph::remove_node(CellNodeId node) {
   // Detach both buckets whole so no per-edge removal shifts a high-degree list.
+  begin_revision_batch();
   clear_dependencies_of(node);
   auto rev = reverse_.find(node);
   if (rev == reverse_.end()) {
+    end_revision_batch();
     return;
   }
   const bool node_was_known = is_known(node);
@@ -318,6 +401,7 @@ void DepGraph::remove_node(CellNodeId node) {
   if (node_was_known && !is_range_node(node)) {
     --node_count_;
   }
+  end_revision_batch();
 }
 
 std::vector<CellNodeId> DepGraph::dependents_of(CellNodeId node) const {

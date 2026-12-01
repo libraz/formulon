@@ -53,6 +53,7 @@ Expected<RecalcStats, Error> RecalcEngine::partial_recalc_locked(Workbook& workb
   std::unordered_set<CellNodeId, CellNodeIdHash> observed;
   const SerialEvalPass pass{
       workbook, registry, dynamic, release_callback, &release_queue, stats, kArenaExhaustedPartial, *arena_, observed};
+  progress_aborted_ = false;
 
   // ---- Phase 0: validate the viewport. ----
   // Empty viewport — collapsed row / column range, or unknown sheet —

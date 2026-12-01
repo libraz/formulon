@@ -166,6 +166,8 @@ TEST(FormulonCApiPartialRecalc, IterativeProgressContinueRunsToConvergence) {
 TEST(FormulonCApiPartialRecalc, IterativeProgressAbortStopsEarly) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  // Manual mode: the explicit recalc is the only solve.
+  ASSERT_EQ(fm_workbook_set_calc_mode(wb.handle, FM_CALC_MODE_MANUAL), 0);
   ASSERT_EQ(SetIterative(wb.handle, 1, 100, 0.001), 0);
   ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 0, "=(A1+10)/2"), 0);
 
@@ -190,6 +192,8 @@ TEST(FormulonCApiPartialRecalc, IterativeProgressNullArgumentRejected) {
 TEST(FormulonCApiPartialRecalc, IterativeProgressForwardsCallerUserData) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  // Manual mode: the explicit recalc is the only solve.
+  ASSERT_EQ(fm_workbook_set_calc_mode(wb.handle, FM_CALC_MODE_MANUAL), 0);
   ASSERT_EQ(SetIterative(wb.handle, 1, 100, 0.001), 0);
   ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 0, "=(A1+10)/2"), 0);
 

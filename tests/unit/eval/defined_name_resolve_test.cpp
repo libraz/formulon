@@ -15,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "calc_settings.h"
 #include "defined_name.h"
 #include "eval/eval_context.h"
 #include "eval/eval_state.h"
@@ -699,6 +700,8 @@ TEST(DefinedNameResolve, NamedLambdaRunawayRecursionHitsNumCap) {
 
 TEST(DefinedNameResolve, HiddenMutationWaitsForConcurrentWorkbookMutation) {
   Workbook wb = Workbook::create();
+  // Manual mode: the explicit recalc is the only solve, so the callback runs once.
+  wb.set_calc_mode(CalcMode::kManual);
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Rate", "=1")));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=B1+1")));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=A1/2")));

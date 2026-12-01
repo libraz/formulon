@@ -126,6 +126,8 @@ TEST(Scheduler, CycleRecoveryViaIterativeSolver) {
   // A1 = (B1 + 10) / 2, B1 = (A1 + 20) / 2. Averaging cycle that
   // converges. Iterative-calc enabled.
   Workbook wb = Workbook::create();
+  // Manual mode: the explicit recalc is the only solve.
+  wb.set_calc_mode(CalcMode::kManual);
   IterativeOptions opts;
   opts.enabled = true;
   opts.max_iterations = 100U;
@@ -149,6 +151,8 @@ TEST(Scheduler, ParallelIterativeTextCycleSurvivesArenaResets) {
   // Text value while depending on the other cell, so the second sweep must
   // compare an owned convergence snapshot rather than an arena string_view.
   Workbook wb = Workbook::create();
+  // Manual mode: the explicit recalc is the only solve.
+  wb.set_calc_mode(CalcMode::kManual);
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=IF(B1=1,\"stable\",\"stable\")")));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=IF(A1=1,\"stable\",\"stable\")")));
 

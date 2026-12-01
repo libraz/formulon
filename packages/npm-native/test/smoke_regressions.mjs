@@ -6,6 +6,8 @@ test('a nested recalc from the iterative progress callback throws on serial and 
   const runOuterRecalc = (recalcOuter) => {
     const wb = mod.Workbook.createDefault();
     try {
+      // Manual mode: the explicit recalc is the only solve.
+      wb.setCalcMode(mod.CalcMode.Manual);
       wb.updateIterative({ enabled: true, maxIterations: 10, maxChange: 0.001 });
       wb.sheet(0).setFormula(0, 0, '=(A1+10)/2');
       let calls = 0;

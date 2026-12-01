@@ -418,6 +418,8 @@ TEST(RecalcEngine, DefinedNameReindexClearsStaleSpillFootprint) {
 
 TEST(RecalcEngine, IterationLimitRetainsLastApproximation) {
   Workbook wb = Workbook::create();
+  // Manual mode: the explicit recalc is the only solve.
+  wb.set_calc_mode(CalcMode::kManual);
   // A1 converges to 2 but cannot do so in one sweep. The engine must retain
   // that first finite approximation instead of overwriting it with #NUM!.
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=(A1+2)/2")));
@@ -439,6 +441,8 @@ TEST(RecalcEngine, IterativeStopRuleIsWorkbookWide) {
   // The fast cycle (A1) keeps sweeping until the slow one (B1) meets the
   // change threshold, so it ends at exactly 2 instead of at its own stop.
   Workbook wb = Workbook::create();
+  // Manual mode: the explicit recalc is the only solve.
+  wb.set_calc_mode(CalcMode::kManual);
   IterativeOptions options;
   options.enabled = true;
   options.max_iterations = 100U;
@@ -462,6 +466,8 @@ TEST(RecalcEngine, IterativeStopRuleIsWorkbookWide) {
 
 TEST(RecalcEngine, IterativeCycleAloneStopsAtItsOwnThreshold) {
   Workbook wb = Workbook::create();
+  // Manual mode: the explicit recalc is the only solve.
+  wb.set_calc_mode(CalcMode::kManual);
   IterativeOptions options;
   options.enabled = true;
   options.max_iterations = 100U;
@@ -476,6 +482,8 @@ TEST(RecalcEngine, IterativePairSweepsInCellOrder) {
   // A1 reads B1 and B1 reads A1: each sweep updates A1 first, then B1 from
   // the fresh A1. Mac Excel's values after the entry sweep and one Calculate.
   Workbook wb = Workbook::create();
+  // Manual mode: the explicit recalc is the only solve.
+  wb.set_calc_mode(CalcMode::kManual);
   IterativeOptions options;
   options.enabled = true;
   options.max_iterations = 100U;
@@ -1857,6 +1865,344 @@ TEST_F(StructuralRewriteKeepsValue, MovedFormulaKeepsItsErrorDetailAndRichValue)
   ASSERT_TRUE(moved_rich.has_value());
   EXPECT_EQ(moved_rich->structure_type, "_error");
   EXPECT_FALSE(sheet.rich_value_at(4U, 4U).has_value());
+}
+
+TEST(EditClosure, FormulaWriteClosureClassifiesSelfAndRectangles) {
+  Workbook wb = Workbook::create();
+  EXPECT_EQ(wb.formula_write_closure(0U, 0U, 0U, 0U, 0U, "=A1+1"), EditClosure::kMay);
+  EXPECT_EQ(wb.formula_write_closure(0U, 0U, 0U, 0U, 1U, "=SUM(A1:B1)"), EditClosure::kMay);
+
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 2U, "=A2+1")));
+  EXPECT_EQ(wb.formula_write_closure(0U, 0U, 0U, 1U, 0U, "=C1"), EditClosure::kMay);
+}
+
+TEST(EditClosure, FormulaWriteClosureFindsCyclesAlongChains) {
+  for (const bool reverse : {false, true}) {
+    SCOPED_TRACE(reverse ? "bottom-up" : "top-down");
+    Workbook wb = Workbook::create();
+    for (std::uint32_t step = 0U; step < 3U; ++step) {
+      const std::uint32_t row = reverse ? 2U - step : step;
+      const std::string formula = "=A" + std::to_string(row + 2U);
+      ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, row, 0U, formula)));
+    }
+    EXPECT_EQ(wb.formula_write_closure(0U, 3U, 0U, 3U, 0U, "=A1"), EditClosure::kMay);
+    EXPECT_EQ(wb.formula_write_closure(0U, 2U, 0U, 2U, 0U, "=A1"), EditClosure::kMay);
+    // An interior member with both a dependent and a precedent formula.
+    EXPECT_EQ(wb.formula_write_closure(0U, 1U, 0U, 1U, 0U, "=A3+A1"), EditClosure::kMay);
+    EXPECT_EQ(wb.formula_write_closure(0U, 1U, 0U, 1U, 0U, "=A3+1"), EditClosure::kCannot);
+  }
+}
+
+TEST(EditClosure, FormulaWriteClosureFindsNameAndThreeDimensionalCycles) {
+  {
+    Workbook wb = Workbook::create();
+    ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("NamedCell", "Sheet1!$A$1")));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=NamedCell")));
+    EXPECT_EQ(wb.formula_write_closure(0U, 0U, 0U, 0U, 0U, "=B1"), EditClosure::kMay);
+  }
+
+  {
+    Workbook wb = Workbook::create();
+    ASSERT_TRUE(static_cast<bool>(wb.rename_sheet(0U, "First")));
+    const std::size_t middle = wb.add_sheet("Middle");
+    const std::size_t last = wb.add_sheet("Last");
+    const std::size_t calc = wb.add_sheet("Calc");
+    ASSERT_EQ(middle, 1U);
+    ASSERT_EQ(last, 2U);
+    ASSERT_EQ(calc, 3U);
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(calc, 0U, 1U, "=SUM(First:Last!A1)")));
+    EXPECT_EQ(wb.formula_write_closure(middle, 0U, 0U, 0U, 0U, "=Calc!B1"), EditClosure::kMay);
+  }
+}
+
+TEST(EditClosure, FormulaWriteClosureFindsWholeColumnAndRangeNodeCycles) {
+  {
+    Workbook wb = Workbook::create();
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=SUM(A:A)")));
+    EXPECT_EQ(wb.formula_write_closure(0U, 0U, 0U, 0U, 0U, "=B1"), EditClosure::kMay);
+  }
+
+  {
+    Workbook wb = Workbook::create();
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=SUM(A1:A60000)")));
+    EXPECT_EQ(wb.formula_write_closure(0U, 50000U, 0U, 50000U, 0U, "=B1"), EditClosure::kMay);
+  }
+
+  {
+    Workbook wb = Workbook::create();
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 2U, "=SUM(A2:A60000)")));
+    EXPECT_EQ(wb.formula_write_closure(0U, 0U, 0U, 1U, 0U, "=C1"), EditClosure::kMay);
+  }
+}
+
+TEST(EditClosure, FormulaWriteClosureFollowsACommittedSpill) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=SEQUENCE(2)+B1")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  ASSERT_NE(wb.sheet(0U).spill_region_at_anchor(0U, 0U), nullptr);
+  EXPECT_EQ(wb.formula_write_closure(0U, 0U, 1U, 0U, 1U, "=A2"), EditClosure::kMay);
+}
+
+TEST(EditClosure, FormulaWriteClosureRejectsUnconnectedAndDynamicOnlyFormulas) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 3U, "=1+1")));
+  EXPECT_EQ(wb.formula_write_closure(0U, 0U, 1U, 0U, 1U, "=C1+1"), EditClosure::kCannot);
+  EXPECT_EQ(wb.formula_write_closure(0U, 0U, 1U, 0U, 1U, "=INDIRECT(\"B1\")"), EditClosure::kCannot);
+}
+
+TEST(EditClosure, ResolveClosureCandidatesFindsOneNewCandidate) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=B1+1")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=A1+1")));
+  EXPECT_TRUE(wb.recalc_engine().resolve_closure_candidates(wb));
+}
+
+constexpr std::uint64_t kOverflowFormulas = 1025U;
+
+// Registers more acyclic graph nodes on the first sheet than the candidate set holds.
+void OverflowClosureCandidates(Workbook& wb) {
+  for (std::uint32_t row = 10U; row < 10U + kOverflowFormulas; ++row) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, row, 0U, "=C1")));
+  }
+}
+
+TEST(EditClosure, ResolveClosureCandidatesHandlesOverflow) {
+  for (const bool cyclic : {false, true}) {
+    SCOPED_TRACE(cyclic ? "cyclic" : "acyclic");
+    Workbook wb = Workbook::create();
+    OverflowClosureCandidates(wb);
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=B1+1")));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, cyclic ? "=A1+1" : "=D1+1")));
+    const std::uint64_t before = wb.edit_calc_counters().closure_visits;
+    EXPECT_EQ(wb.recalc_engine().resolve_closure_candidates(wb), cyclic);
+    // The whole-graph search visits every node; a per-candidate search would stop at A1.
+    EXPECT_GE(wb.edit_calc_counters().closure_visits - before, kOverflowFormulas);
+  }
+}
+
+void AddThreeDimensionalSpanReader(Workbook& wb, bool overflow_candidates, bool close_cycle) {
+  ASSERT_TRUE(static_cast<bool>(wb.rename_sheet(0U, "First")));
+  const std::size_t middle = wb.add_sheet("Middle");
+  wb.add_sheet("Last");
+  const std::size_t calc = wb.add_sheet("Calc");
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(calc, 0U, 1U, "=SUM(First:Last!A1)")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  if (overflow_candidates) {
+    OverflowClosureCandidates(wb);
+  }
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(middle, 0U, 0U, close_cycle ? "=Calc!B1" : "=Calc!C1")));
+}
+
+TEST(EditClosure, ResolveClosureCandidatesFindsThreeDimensionalCycleBeforeOverflow) {
+  Workbook wb = Workbook::create();
+  AddThreeDimensionalSpanReader(wb, false, true);
+  EXPECT_TRUE(wb.recalc_engine().resolve_closure_candidates(wb));
+}
+
+TEST(EditClosure, ResolveClosureCandidatesAfterOverflowFindsOnlyCyclesThroughThreeDimensionalSpans) {
+  for (const bool cyclic : {false, true}) {
+    SCOPED_TRACE(cyclic ? "cyclic" : "acyclic");
+    Workbook wb = Workbook::create();
+    AddThreeDimensionalSpanReader(wb, true, cyclic);
+    EXPECT_EQ(wb.recalc_engine().resolve_closure_candidates(wb), cyclic);
+  }
+}
+
+TEST(EditClosure, ResolveClosureCandidatesSkipsSearchWhenCycleStateExists) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=B1+1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=A1+1")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  ASSERT_FALSE(wb.recalc_engine().unresolved_cycle_cells(0U).empty());
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 3U, "=1")));
+  EXPECT_FALSE(wb.recalc_engine().resolve_closure_candidates(wb));
+}
+
+void AssertChainClosureVisitsBounded(bool reverse) {
+  constexpr std::uint32_t kFormulaCount = 10000U;
+  Workbook wb = Workbook::create();
+  std::uint64_t max_visits = 0U;
+  std::uint32_t max_row = 0U;
+  for (std::uint32_t step = 0U; step < kFormulaCount; ++step) {
+    const std::uint32_t row = reverse ? kFormulaCount - step - 1U : step;
+    const std::string formula = "=A" + std::to_string(row + 2U) + "+1";
+    const std::uint64_t before = wb.edit_calc_counters().closure_visits;
+    EXPECT_EQ(wb.formula_write_closure(0U, row, 0U, row, 0U, formula), EditClosure::kCannot);
+    ASSERT_TRUE(static_cast<bool>(wb.begin_counted_edit(default_registry(), EditSettle::kNever)));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, row, 0U, formula)));
+    ASSERT_TRUE(static_cast<bool>(wb.finish_counted_edit(default_registry(), EditPasses{1U, false}, true)));
+    const std::uint64_t visits = wb.edit_calc_counters().closure_visits - before;
+    if (visits > max_visits) {
+      max_visits = visits;
+      max_row = row;
+    }
+  }
+  EXPECT_LE(max_visits, 8U) << "row " << max_row;
+  EXPECT_EQ(wb.edit_calc_counters().passes, 0U);
+  EXPECT_EQ(wb.edit_calc_counters().settles, 0U);
+}
+
+TEST(EditClosure, ClosureVisitsStayBoundedForLongChains) {
+  AssertChainClosureVisitsBounded(false);
+  AssertChainClosureVisitsBounded(true);
+}
+
+TEST(EditClosure, ShortPrecedentWalkBoundsWideDependentWalk) {
+  Workbook wb = Workbook::create();
+  for (std::uint32_t row = 1U; row <= 256U; ++row) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, row, 0U, "=A$1+1")));
+  }
+  const auto before = wb.edit_calc_counters().closure_visits;
+  EXPECT_EQ(wb.formula_write_closure(0U, 0U, 0U, 0U, 0U, "=B1"), EditClosure::kCannot);
+  EXPECT_LE(wb.edit_calc_counters().closure_visits - before, 5U);
+}
+
+TEST(EditClosure, BandEditsCanCloseCycles) {
+  {
+    Workbook wb = Workbook::create();
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=SUM(A2:B2)")));
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+    ASSERT_FALSE(wb.counts_edits());
+    ASSERT_TRUE(static_cast<bool>(wb.insert_cells(0U, MergeRange{0U, 0U, 0U, 0U}, CellShift::kDown)));
+    EXPECT_TRUE(wb.counts_edits());
+  }
+
+  {
+    Workbook wb = Workbook::create();
+    // A1:B2 crosses the band and outlives the deleted row, so it stays put while A3 moves into it.
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 2U, 0U, "=SUM(A1:B2)")));
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+    ASSERT_FALSE(wb.counts_edits());
+    ASSERT_TRUE(static_cast<bool>(wb.delete_cells(0U, MergeRange{0U, 0U, 0U, 0U}, CellShift::kUp)));
+    EXPECT_TRUE(wb.counts_edits());
+  }
+}
+
+TableMetadata MakeEditClosureTable(std::string name, std::string ref, bool totals_row = false) {
+  TableMetadata table;
+  table.name = name;
+  table.display_name = std::move(name);
+  table.ref = std::move(ref);
+  table.totals_row = totals_row;
+  table.columns.emplace_back(1U, "Col", "", totals_row ? "sum" : "", "");
+  return table;
+}
+
+TEST(EditClosure, TableRangeChangesCanCloseCycles) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(0U, 0U, 0U, "Col")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 2U, 0U, "=SUM(T[Col])")));
+  auto table = wb.add_table(MakeEditClosureTable("T", "A1:A2"));
+  ASSERT_TRUE(static_cast<bool>(table));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  ASSERT_FALSE(wb.counts_edits());
+
+  ASSERT_TRUE(static_cast<bool>(wb.resize_table(table.value(), MergeRange{0U, 0U, 2U, 0U})));
+  EXPECT_TRUE(wb.counts_edits());
+}
+
+TEST(EditClosure, TableFormulaPatchesCanCloseCycles) {
+  {
+    Workbook wb = Workbook::create();
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(0U, 0U, 1U, "Col")));
+    auto table = wb.add_table(MakeEditClosureTable("T", "B1:B3", true));
+    ASSERT_TRUE(static_cast<bool>(table));
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+    ASSERT_FALSE(wb.counts_edits());
+
+    TableColumn& column = wb.mutable_tables()[table.value()].columns[0U];
+    column.totals_function = "custom";
+    column.totals_row_formula = "B3+1";
+    ASSERT_TRUE(static_cast<bool>(wb.write_table_totals_cell(table.value(), 0U)));
+    EXPECT_TRUE(wb.counts_edits());
+  }
+
+  {
+    Workbook wb = Workbook::create();
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(0U, 0U, 1U, "Col")));
+    auto table = wb.add_table(MakeEditClosureTable("T", "B1:B3"));
+    ASSERT_TRUE(static_cast<bool>(table));
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+    ASSERT_FALSE(wb.counts_edits());
+
+    ASSERT_TRUE(static_cast<bool>(wb.set_table_calculated_column(0U, table.value(), 0U, "=B2+1")));
+    EXPECT_TRUE(wb.counts_edits());
+  }
+}
+
+TEST(EditClosure, AddingAndRenamingTablesCanCloseCycles) {
+  {
+    Workbook wb = Workbook::create();
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(0U, 0U, 1U, "Col")));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 1U, 1U, "=SUM(Later[Col])")));
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+    ASSERT_FALSE(wb.counts_edits());
+
+    ASSERT_TRUE(static_cast<bool>(wb.add_table(MakeEditClosureTable("Later", "B1:B2"))));
+    EXPECT_TRUE(wb.counts_edits());
+  }
+
+  {
+    Workbook wb = Workbook::create();
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(0U, 0U, 1U, "Col")));
+    auto table = wb.add_table(MakeEditClosureTable("Earlier", "B1:B2"));
+    ASSERT_TRUE(static_cast<bool>(table));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 1U, 1U, "=SUM(Later[Col])")));
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+    ASSERT_FALSE(wb.counts_edits());
+
+    ASSERT_TRUE(static_cast<bool>(wb.rename_table(table.value(), "Later", "Later")));
+    EXPECT_TRUE(wb.counts_edits());
+  }
+}
+
+TEST(EditClosure, RenamingSheetCanCloseCycles) {
+  Workbook wb = Workbook::create();
+  const std::size_t other = wb.add_sheet("Other");
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=Future!A1+1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(other, 0U, 0U, "=Sheet1!A1+1")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  ASSERT_FALSE(wb.counts_edits());
+
+  ASSERT_TRUE(static_cast<bool>(wb.rename_sheet(static_cast<std::uint32_t>(other), "Future")));
+  EXPECT_TRUE(wb.counts_edits());
+}
+
+TEST(EditClosure, BuiltInNameChangesCanCloseCycles) {
+  {
+    Workbook wb = Workbook::create();
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=SUM(_xlnm.Print_Area)")));
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+    ASSERT_FALSE(wb.counts_edits());
+
+    ASSERT_TRUE(static_cast<bool>(wb.set_defined_name_scoped("_xlnm.Print_Area", "Sheet1!$A$1", 0)));
+    EXPECT_TRUE(wb.counts_edits());
+  }
+
+  {
+    Workbook wb = Workbook::create();
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=SUM(_xlnm._FilterDatabase)")));
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+    ASSERT_FALSE(wb.counts_edits());
+    AutoFilter filter;
+    filter.range = MergeRange{0U, 0U, 0U, 0U};
+
+    ASSERT_TRUE(static_cast<bool>(wb.set_sheet_auto_filter(0U, std::move(filter))));
+    EXPECT_TRUE(wb.counts_edits());
+  }
+}
+
+TEST(EditClosure, RemovingScopedNameCanCloseCycles) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("N", "B1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name_scoped("N", "D1", 0)));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=N")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  ASSERT_FALSE(wb.counts_edits());
+
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name_scoped("N", "", 0)));
+  EXPECT_TRUE(wb.counts_edits());
 }
 
 }  // namespace
