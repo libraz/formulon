@@ -16,6 +16,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -779,11 +780,23 @@ bool Workbook::keeps_cached_values_on_open() const noexcept {
 
 void Workbook::apply_loaded_recalc_marks(const std::vector<std::vector<CellAddress>>& marked) {
   opens_with_recalc_ = !keeps_cached_values_on_open();
+  std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
+  const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
+  std::unordered_set<eval::CellNodeId, eval::CellNodeIdHash> marked_formulas;
+  assert(marked.size() <= sheets_.size());
+  for (std::size_t sheet_idx = 0; sheet_idx < marked.size(); ++sheet_idx) {
+    const Sheet& sheet = sheets_[sheet_idx];
+    for (const CellAddress& at : marked[sheet_idx]) {
+      const Cell* cell = sheet.cell_at(at.row, at.col);
+      if (cell != nullptr && !cell->formula_text.empty()) {
+        marked_formulas.insert(make_node(sheet_idx, at.row, at.col));
+      }
+    }
+  }
+  mutator.install_loaded_cycle_state(marked_formulas);
   if (opens_with_recalc_) {
     return;
   }
-  std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
-  const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
   mutator.clear_dirty();
   for (std::size_t sheet_idx = 0; sheet_idx < sheets_.size(); ++sheet_idx) {
     const Sheet& sheet = sheets_[sheet_idx];
@@ -794,15 +807,9 @@ void Workbook::apply_loaded_recalc_marks(const std::vector<std::vector<CellAddre
         }
       }
     }
-    if (sheet_idx >= marked.size()) {
-      continue;
-    }
-    for (const CellAddress& at : marked[sheet_idx]) {
-      const Cell* cell = sheet.cell_at(at.row, at.col);
-      if (cell != nullptr && !cell->formula_text.empty()) {
-        mutator.mark_dirty(make_node(sheet_idx, at.row, at.col));
-      }
-    }
+  }
+  for (const eval::CellNodeId cell : marked_formulas) {
+    mutator.mark_dirty(cell);
   }
 }
 

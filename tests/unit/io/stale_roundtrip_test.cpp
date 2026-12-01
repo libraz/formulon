@@ -1182,6 +1182,89 @@ void ExpectLegacyArrayReaderCarriesCaWithoutAca(SaveFormat format) {
   }
 }
 
+CellSet CycleMarks(const Workbook& wb, std::uint32_t sheet_id = 0U) {
+  std::vector<eval::CellNodeId> cells;
+  wb.recalc_engine().cycle_mark_cells(sheet_id, &cells);
+  return CellSet(cells.begin(), cells.end());
+}
+
+CellSet CycleMembers(const Workbook& wb, std::uint32_t sheet_id = 0U) {
+  const std::vector<eval::CellNodeId> cells = wb.recalc_engine().unresolved_cycle_cells(sheet_id);
+  return CellSet(cells.begin(), cells.end());
+}
+
+void ExpectOffCycleState(const Workbook& wb) {
+  const CellSet members = {Node(0U, 0U, 0U), Node(0U, 0U, 1U), Node(0U, 0U, 6U), Node(0U, 4U, 4U)};
+  const CellSet marks = {Node(0U, 0U, 0U), Node(0U, 0U, 1U), Node(0U, 0U, 2U),
+                         Node(0U, 0U, 3U), Node(0U, 0U, 6U), Node(0U, 4U, 4U)};
+  EXPECT_EQ(CycleMembers(wb), members);
+  EXPECT_EQ(CycleMarks(wb), marks);
+  EXPECT_EQ(Number(wb, 0U, 0U, 0U), 1.0);
+  EXPECT_EQ(Number(wb, 0U, 0U, 1U), 0.0);
+  EXPECT_EQ(Number(wb, 0U, 0U, 2U), 0.0);
+  EXPECT_EQ(Number(wb, 0U, 0U, 3U), 0.0);
+  EXPECT_EQ(Number(wb, 0U, 4U, 4U), 0.0);
+  const Value g1 = wb.sheet(0U).resolve_cell_value(0U, 6U);
+  ASSERT_TRUE(g1.is_error());
+  EXPECT_EQ(g1.as_error(), ErrorCode::Ref);
+}
+
+void ExpectRef(const Workbook& wb, std::uint32_t row, std::uint32_t col) {
+  const Value value = wb.sheet(0U).resolve_cell_value(row, col);
+  ASSERT_TRUE(value.is_error()) << row << "," << col;
+  EXPECT_EQ(value.as_error(), ErrorCode::Ref) << row << "," << col;
+}
+
+void ExpectFrozenSpillCycle(const Workbook& wb) {
+  EXPECT_EQ(CycleMembers(wb), (CellSet{Node(0U, 0U, 0U), Node(0U, 0U, 1U)}));
+  EXPECT_EQ(CycleMarks(wb), (CellSet{Node(0U, 0U, 0U), Node(0U, 0U, 1U), Node(0U, 0U, 15U)}));
+  EXPECT_EQ(Number(wb, 0U, 0U, 0U), 1.0);
+  EXPECT_EQ(Number(wb, 0U, 0U, 1U), 0.0);
+  ASSERT_NE(wb.sheet(0U).spill_region_at_anchor(0U, 15U), nullptr);
+  EXPECT_EQ(Number(wb, 0U, 0U, 15U), 7.0);
+  EXPECT_EQ(Number(wb, 0U, 1U, 15U), 8.0);
+  EXPECT_EQ(Number(wb, 0U, 2U, 15U), 9.0);
+}
+
+void ExpectFrozenSpillCycleMarks(const SavedMarks& marks) {
+  EXPECT_TRUE(marks.ca(0U, 0U));
+  EXPECT_TRUE(marks.ca(0U, 1U));
+  EXPECT_TRUE(marks.ca(0U, 15U));
+  EXPECT_TRUE(marks.aca(0U, 15U));
+  EXPECT_TRUE(marks.ca(1U, 15U));
+  EXPECT_TRUE(marks.ca(2U, 15U));
+}
+
+void ExpectFrozenSpillCycleRoundTrip(SaveFormat format) {
+  Workbook source = Workbook::create();
+  Enter(source, 0U, 0U, "=B1+1");
+  Enter(source, 0U, 15U, "=SEQUENCE(3)+A1+C1");
+  ASSERT_TRUE(static_cast<bool>(source.set_cell_value(0U, 0U, 2U, Value::number(5.0))));
+  Recalc(source);
+  ASSERT_NE(source.sheet(0U).spill_region_at_anchor(0U, 15U), nullptr);
+  ASSERT_TRUE(static_cast<bool>(source.set_cell_value(0U, 0U, 2U, Value::number(10.0))));
+  Enter(source, 0U, 1U, "=A1+1");
+  Recalc(source);
+  ExpectFrozenSpillCycle(source);
+  ExpectFrozenSpillCycleMarks(SavedMarks(source, format));
+
+  Workbook loaded = format == SaveFormat::kXlsx ? Load(Save(source)) : LoadXlsb(SaveXlsb(source));
+  ExpectFrozenSpillCycle(loaded);
+  ExpectFrozenSpillCycleMarks(SavedMarks(loaded, format));
+  ASSERT_TRUE(static_cast<bool>(loaded.recalc(eval::default_registry())));
+  ExpectFrozenSpillCycle(loaded);
+  ExpectFrozenSpillCycleMarks(SavedMarks(loaded, format));
+}
+
+// A1 reads B2 through the whole column B and B2 reads A1; D1 reads A1 and C1, which changed before B2 closed the cycle.
+void ExpectCompactRangeCycle(const Workbook& wb) {
+  EXPECT_EQ(CycleMembers(wb), (CellSet{Node(0U, 0U, 0U), Node(0U, 1U, 1U)}));
+  EXPECT_EQ(CycleMarks(wb), (CellSet{Node(0U, 0U, 0U), Node(0U, 1U, 1U), Node(0U, 0U, 3U)}));
+  EXPECT_EQ(Number(wb, 0U, 0U, 0U), 5.0);
+  EXPECT_EQ(Number(wb, 0U, 1U, 1U), 0.0);
+  EXPECT_EQ(Number(wb, 0U, 0U, 3U), 10.0);
+}
+
 }  // namespace
 
 TEST(CycleSaveMarks, MembersAndReadersCarryCaXlsx) {
@@ -1245,6 +1328,132 @@ TEST(CycleSaveMarks, HostFunctionMemberCarriesCa) {
     const SavedMarks marks(wb, format);
     EXPECT_TRUE(marks.ca(0U, 0U));
     EXPECT_TRUE(marks.ca(0U, 1U));
+  }
+}
+
+TEST(CycleLoad, CacheKeptOffBookKeepsValuesAndRef) {
+  for (const char* fixture : {"w03_off_c181029.xlsx", "w03_off_c191029.xlsx"}) {
+    SCOPED_TRACE(fixture);
+    Workbook wb = Load(ReadFixture(fixture, "cycle_load"));
+    ASSERT_EQ(wb.calc_mode(), CalcMode::kAuto);
+    ExpectOffCycleState(wb);
+    EXPECT_EQ(CycleMarks(wb).count(Node(0U, 0U, 11U)), 0U);
+
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+    ExpectOffCycleState(wb);
+    ASSERT_TRUE(static_cast<bool>(wb.recalc_full(eval::default_registry())));
+    ExpectOffCycleState(wb);
+  }
+}
+
+TEST(CycleLoad, OnBookSeedsCachedRef) {
+  Workbook wb = Load(ReadFixture("w05_ca_c191029_iton_auto.xlsx", "cycle_load"));
+  ASSERT_EQ(wb.calc_mode(), CalcMode::kAuto);
+  ASSERT_TRUE(wb.iterative_options().enabled);
+  const CellSet error_members = {Node(0U, 0U, 0U), Node(0U, 0U, 1U), Node(0U, 0U, 6U)};
+  const CellSet marks = {Node(0U, 0U, 0U), Node(0U, 0U, 1U), Node(0U, 0U, 2U),
+                         Node(0U, 0U, 3U), Node(0U, 0U, 6U), Node(0U, 4U, 4U)};
+  EXPECT_TRUE(CycleMembers(wb).empty());
+  EXPECT_EQ(CycleMarks(wb), marks);
+  for (const eval::CellNodeId& member : error_members) {
+    const Value value = wb.sheet(member.sheet_id).resolve_cell_value(member.row, member.col);
+    ASSERT_TRUE(value.is_error());
+    EXPECT_EQ(value.as_error(), ErrorCode::Ref);
+  }
+  EXPECT_EQ(Number(wb, 0U, 4U, 4U), 0.0);
+  EXPECT_EQ(Number(wb, 0U, 0U, 2U), 0.0);
+  ExpectRef(wb, 0U, 3U);
+
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  EXPECT_EQ(CycleMarks(wb), marks);
+  for (const eval::CellNodeId& member : error_members) {
+    const Value value = wb.sheet(member.sheet_id).resolve_cell_value(member.row, member.col);
+    ASSERT_TRUE(value.is_error());
+    EXPECT_EQ(value.as_error(), ErrorCode::Ref);
+  }
+  ExpectRef(wb, 4U, 4U);
+  ExpectRef(wb, 0U, 2U);
+}
+
+TEST(CycleLoad, IndirectReaderIsObservedBeforeFirstEvaluation) {
+  constexpr std::string_view kCells =
+      "<row r=\"1\"><c r=\"A1\"><f ca=\"1\">A1+1</f><v>7</v></c>"
+      "<c r=\"B1\"><f ca=\"1\">INDIRECT(\"A1\")+1</f><v>41</v></c></row>";
+  Workbook wb = Load(Package("calcId=\"191029\"", kCells));
+  ASSERT_EQ(wb.calc_mode(), CalcMode::kAuto);
+  EXPECT_EQ(CycleMembers(wb), (CellSet{Node(0U, 0U, 0U)}));
+  EXPECT_EQ(CycleMarks(wb), (CellSet{Node(0U, 0U, 0U)}));
+  EXPECT_EQ(Number(wb, 0U, 0U, 0U), 7.0);
+  EXPECT_EQ(Number(wb, 0U, 0U, 1U), 41.0);
+
+  const eval::SheetCellRange viewport{0U, 0U, 0U, 1U, 1U};
+  auto stats = wb.partial_recalc(eval::default_registry(), viewport);
+  ASSERT_TRUE(static_cast<bool>(stats)) << (stats ? "" : stats.error().message);
+  EXPECT_GT(stats.value().observed_cells, 0U);
+  EXPECT_EQ(Number(wb, 0U, 0U, 1U), 41.0);
+  EXPECT_EQ(CycleMembers(wb), (CellSet{Node(0U, 0U, 0U)}));
+  EXPECT_EQ(CycleMarks(wb), (CellSet{Node(0U, 0U, 0U), Node(0U, 0U, 1U)}));
+}
+
+TEST(CycleLoad, UnmarkedMembersAreNotRegistered) {
+  Workbook wb = Load(ReadFixture("w05_noca_c191029_itoff_auto.xlsx", "cycle_load"));
+  ASSERT_EQ(wb.calc_mode(), CalcMode::kAuto);
+  ASSERT_FALSE(wb.iterative_options().enabled);
+  const CellSet marked_cycle = {Node(0U, 0U, 6U), Node(0U, 4U, 4U)};
+  EXPECT_EQ(CycleMembers(wb), marked_cycle);
+  EXPECT_EQ(CycleMarks(wb), marked_cycle);
+  ExpectRef(wb, 0U, 0U);
+  ExpectRef(wb, 0U, 1U);
+  ExpectRef(wb, 0U, 6U);
+  EXPECT_EQ(Number(wb, 0U, 4U, 4U), 0.0);
+  EXPECT_EQ(Number(wb, 0U, 0U, 2U), 0.0);
+
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  EXPECT_EQ(CycleMembers(wb), marked_cycle);
+  EXPECT_EQ(CycleMarks(wb), marked_cycle);
+  ExpectRef(wb, 0U, 0U);
+  ExpectRef(wb, 0U, 1U);
+  ExpectRef(wb, 0U, 6U);
+  EXPECT_EQ(Number(wb, 0U, 4U, 4U), 0.0);
+  ExpectRef(wb, 0U, 2U);
+}
+
+TEST(CycleLoad, FormulonRoundTripKeepsFrozenStateXlsx) {
+  ExpectFrozenSpillCycleRoundTrip(SaveFormat::kXlsx);
+}
+
+TEST(CycleLoad, FormulonRoundTripKeepsFrozenStateXlsb) {
+  ExpectFrozenSpillCycleRoundTrip(SaveFormat::kXlsb);
+}
+
+TEST(CycleLoad, CompactRangeDoesNotKeepAnUnreadCycleAfterRecalc) {
+  constexpr std::string_view kCells =
+      "<row r=\"1\"><c r=\"A1\"><f ca=\"1\">IF(TRUE,NOW(),SUM(A:A))</f><v>1</v></c></row>";
+  Workbook wb = Load(Package("calcId=\"191029\"", kCells));
+  EXPECT_EQ(CycleMembers(wb), (CellSet{Node(0U, 0U, 0U)}));
+  EXPECT_EQ(CycleMarks(wb), (CellSet{Node(0U, 0U, 0U)}));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  EXPECT_TRUE(CycleMembers(wb).empty());
+  EXPECT_TRUE(CycleMarks(wb).empty());
+}
+
+TEST(CycleLoad, CycleThroughACompactRangeKeepsItsMembersAndReaders) {
+  Workbook source = Workbook::create();
+  Enter(source, 0U, 0U, "=SUM(B:B)+C1");
+  Enter(source, 0U, 3U, "=A1+C1");
+  ASSERT_TRUE(static_cast<bool>(source.set_cell_value(0U, 0U, 2U, Value::number(5.0))));
+  Recalc(source);
+  ASSERT_TRUE(static_cast<bool>(source.set_cell_value(0U, 0U, 2U, Value::number(10.0))));
+  Enter(source, 1U, 1U, "=A1+1");
+  Recalc(source);
+  ExpectCompactRangeCycle(source);
+
+  for (const SaveFormat format : {SaveFormat::kXlsx, SaveFormat::kXlsb}) {
+    SCOPED_TRACE(format == SaveFormat::kXlsx ? "xlsx" : "xlsb");
+    Workbook loaded = format == SaveFormat::kXlsx ? Load(Save(source)) : LoadXlsb(SaveXlsb(source));
+    ExpectCompactRangeCycle(loaded);
+    ASSERT_TRUE(static_cast<bool>(loaded.recalc(eval::default_registry())));
+    ExpectCompactRangeCycle(loaded);
   }
 }
 

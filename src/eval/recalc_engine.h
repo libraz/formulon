@@ -226,6 +226,8 @@ class RecalcEngine {
     std::vector<CycleCellState> take_cycle_state() const;
     /// Replaces both cycle-state sets with the supplied state.
     void install_cycle_state(std::vector<CycleCellState> state) const;
+    /// Installs cycle state from the file's marked formula cells without evaluating them.
+    void install_loaded_cycle_state(const std::unordered_set<CellNodeId, CellNodeIdHash>& marked) const;
     /// Returns the formula owners whose extracted Ref3D span includes
     /// `edited_sheet`. The caller receives a stable snapshot while the
     /// workbook mutation lock is held; callers may then remap owners after
@@ -566,6 +568,8 @@ class RecalcEngine {
   std::vector<CycleCellState> take_cycle_state_locked();
   /// Replaces cycle state while the engine lock is held.
   void install_cycle_state_locked(std::vector<CycleCellState> state);
+  /// Reconstructs cycle state from marked formulas and their static dependencies.
+  void install_loaded_cycle_state_locked(const std::unordered_set<CellNodeId, CellNodeIdHash>& marked);
   Expected<RecalcStats, Error> recalc_locked(Workbook& workbook, const FunctionRegistry& registry, CyclePass pass);
   Expected<RecalcStats, Error> partial_recalc_locked(Workbook& workbook, const FunctionRegistry& registry,
                                                      const SheetCellRange& viewport);

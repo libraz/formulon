@@ -124,6 +124,11 @@ void RecalcEngine::LockedMutator::install_cycle_state(std::vector<CycleCellState
   engine_.install_cycle_state_locked(std::move(state));
 }
 
+void RecalcEngine::LockedMutator::install_loaded_cycle_state(
+    const std::unordered_set<CellNodeId, CellNodeIdHash>& marked) const {
+  engine_.install_loaded_cycle_state_locked(marked);
+}
+
 const DepGraph& RecalcEngine::LockedMutator::dep_graph() const noexcept {
   return engine_.graph_;
 }
@@ -865,6 +870,43 @@ void RecalcEngine::install_cycle_state_locked(std::vector<CycleCellState> state)
       cycle_readers_.emplace(entry.cell, *entry.reader);
     }
   }
+}
+
+void RecalcEngine::install_loaded_cycle_state_locked(const std::unordered_set<CellNodeId, CellNodeIdHash>& marked) {
+  // Compact ranges connect formulas through virtual nodes without adding unmarked cells.
+  auto nodes = marked;
+  for (const CellNodeId cell : marked) {
+    for (const CellNodeId precedent : graph_.dependencies_of_ref(cell)) {
+      if (is_range_node(precedent)) {
+        nodes.insert(precedent);
+      }
+    }
+  }
+
+  std::vector<CellNodeId> downstream;
+  std::unordered_set<CellNodeId, CellNodeIdHash> seen;
+  std::vector<CycleCellState> state;
+  for (const auto& component : graph_.tarjan_scc_subset(nodes)) {
+    if (is_cyclic_component(component, graph_)) {
+      for (const CellNodeId member : cells_of_component(component)) {
+        state.push_back({member, true, std::nullopt});
+        downstream.push_back(member);
+        seen.insert(member);
+      }
+    }
+  }
+  const ReaderKind reader_kind = iterative_.enabled ? ReaderKind::kMarked : ReaderKind::kBlocked;
+  for (std::size_t i = 0; i < downstream.size(); ++i) {
+    for (const CellNodeId dependent : graph_.dependents_of_ref(downstream[i])) {
+      if (seen.insert(dependent).second) {
+        downstream.push_back(dependent);
+        if (marked.count(dependent) != 0U) {
+          state.push_back({dependent, false, reader_kind});
+        }
+      }
+    }
+  }
+  install_cycle_state_locked(std::move(state));
 }
 
 void RecalcEngine::reset_graph_locked() {
