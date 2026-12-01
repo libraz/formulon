@@ -15,6 +15,9 @@ R33.lifetime       A C function that outputs a pointer states `Lifetime: static`
                    `Lifetime: owned (until <declared fm_* function>)` in its doc.
 R34.reads_values   The C definition of an op the ledger marks `reads_values: true` calls `ensure_calculated`,
                    and no other definition does.
+R34.calculates     The C definition of an op the ledger marks `calculates: true` calls `begin_counted_edit` and
+                   `finish_counted_edit` and its declaration's doc says `Counted edit`; no other definition
+                   calls both.
 R35.trailing_default
                    A parameter the ledger gives a `default` (`params: {<c name>: {default: <value>}}`) may be
                    omitted on every binding surface, as may every parameter after it.
@@ -625,6 +628,50 @@ def _rule_reads_values(ctx: Context) -> Iterable[Violation]:
         if name not in gated and _GATE_RE.search(body):
             message = f"{name} calls `{GATE_CALL}` but its ledger op lacks `reads_values: true`"
             yield Violation("R34.reads_values", "c", ctx.op_key(name), "undeclared", message, f"{path}:{line}")
+
+
+# ---------------------------------------------------------------------------
+# R34.calculates
+# ---------------------------------------------------------------------------
+
+_BEGIN_RE = re.compile(r"\bbegin_counted_edit\s*\(")
+_FINISH_RE = re.compile(r"\bfinish_counted_edit\s*\(")
+COUNTED_DOC = "Counted edit"
+
+
+@rule("R34.calculates")
+def _rule_calculates(ctx: Context) -> Iterable[Violation]:
+    """The C definition of an op the ledger marks `calculates: true` calls `begin_counted_edit` and
+    `finish_counted_edit` and its declaration's doc says `Counted edit`; a definition that calls both
+    belongs to such an op.
+    """
+    if not _active(ctx):
+        return
+    definitions = _cached(ctx, "adoption-c-definitions", lambda: c_definitions(ctx.repo_root))
+    declared: Set[str] = set()
+    for key, entry in sorted(ctx.ledger.entries.items()):
+        if not isinstance(entry, dict) or entry.get("calculates") is not True:
+            continue
+        fn = _tree_c(ctx, entry)
+        name = fn.name if fn else entry.get("c")
+        if not isinstance(name, str):
+            continue
+        declared.add(name)
+        found = definitions.get(name)
+        if found is None:
+            message = f"{name} calculates but has no definition under {C_API_DIR}"
+            yield Violation("R34.calculates", "c", key, "definition", message, ctx.site(fn.line) if fn else "")
+            continue
+        if not (_BEGIN_RE.search(found[2]) and _FINISH_RE.search(found[2])):
+            message = f"{name} calculates but does not call `begin_counted_edit` and `finish_counted_edit`"
+            yield Violation("R34.calculates", "c", key, "gate", message, f"{found[0]}:{found[1]}")
+        if fn is not None and COUNTED_DOC not in fn.doc:
+            message = f"{name} calculates but its doc lacks `{COUNTED_DOC}`"
+            yield Violation("R34.calculates", "c", key, "doc", message, ctx.site(fn.line))
+    for name, (path, line, body) in sorted(definitions.items()):
+        if name not in declared and _BEGIN_RE.search(body) and _FINISH_RE.search(body):
+            message = f"{name} calls `begin_counted_edit` and `finish_counted_edit` but its ledger op lacks `calculates: true`"
+            yield Violation("R34.calculates", "c", ctx.op_key(name), "undeclared", message, f"{path}:{line}")
 
 
 # ---------------------------------------------------------------------------

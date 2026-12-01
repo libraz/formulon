@@ -24,7 +24,8 @@ column). `patch: true` names its getter's record in
 class), a raw name per scope.
 
 `reads_values: true` marks a C-backed op that computes pending cells before it
-reads; `resolved: true` a read whose XF-family indices are resolved output;
+reads; `calculates: true` a C-backed op that applies a change and then calculates
+(never together with `reads_values`); `resolved: true` a read whose XF-family indices are resolved output;
 `color: resolved` a record, field or op whose colours are rendered results;
 `namespace: ooxml` a `Workbook` / `Sheet` op published under `.ooxml`;
 `a1_exempt` the fields of an input record the bindings leave out of A1 normalisation;
@@ -114,7 +115,7 @@ FIELDS = frozenset(
         "missing", "facade", "review", "note", "cell_args", "rect_args", "ref_args", "ref_exempt", "patch",
         "patch_record", "patch_reason", "patch_nested", "span_args", "internal", "handle", "reads_values", "resolved",
         "color", "namespace", "a1_exempt", "add_returns", "clearable", "read_only_keys", "was_semantics",
-        "patch_key", "sheet_kinds",
+        "patch_key", "sheet_kinds", "calculates",
     }
 )  # fmt: skip
 # `sheet_kinds` of a `scope: sheet` op with a C function: the sheet kinds its call serves.
@@ -444,7 +445,7 @@ def _param_default_schema(where: str, spec: dict) -> List[str]:
 
 
 def _adoption_schema(where: str, entry: dict) -> List[str]:
-    """`reads_values`, `resolved`, `color`, `namespace`, `a1_exempt`, `add_returns` and `clearable` sit on the
+    """`reads_values`, `calculates`, `resolved`, `color`, `namespace`, `a1_exempt`, `add_returns` and `clearable` sit on the
     kinds they describe."""
     problems: List[str] = []
     kind = entry.get("kind")
@@ -479,6 +480,10 @@ def _adoption_schema(where: str, entry: dict) -> List[str]:
         problems.append(f"{where}: sheet_kinds is one of {sorted(SHEET_KINDS)} on a sheet-scope op with a C name")
     if "reads_values" in entry and (entry["reads_values"] is not True or kind != "op" or "c" not in entry):
         problems.append(f"{where}: reads_values is `true` on an op with a C name")
+    if "calculates" in entry and (
+        entry["calculates"] is not True or kind != "op" or "c" not in entry or "reads_values" in entry
+    ):
+        problems.append(f"{where}: calculates is `true` on an op with a C name and without reads_values")
     if "resolved" in entry and (entry["resolved"] is not True or kind != "op"):
         problems.append(f"{where}: resolved is `true` on an op")
     if "color" in entry and (entry["color"] not in COLOR_MODES or kind not in ("record", "field", "op")):

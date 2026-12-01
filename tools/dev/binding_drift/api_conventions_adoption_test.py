@@ -303,6 +303,48 @@ class AdoptionLedgerRuleTest(BindingRuleTestBase):
             [],
         )
 
+    def _calculates_context(self, header_doc: str, body: str, declared: bool = True) -> api_conventions.Context:
+        header = (
+            header_doc
+            + "FM_API fm_status_t fm_sheet_set_value(fm_workbook_t* wb, size_t sheet_index, const fm_value_t* v);\n"
+        )
+        op = {"kind": "op", "c": "fm_sheet_set_value"}
+        if declared:
+            op["calculates"] = True
+        ctx = self.fixture.context(header, {"entries": {"value.set": op}})
+        return self._parts(ctx, body)
+
+    _CALCULATES_BODY = (
+        'extern "C" fm_status_t fm_sheet_set_value(fm_workbook_t* wb, size_t sheet_index, const fm_value_t* v) {\n'
+        "  auto edit = parts::begin_counted_edit(wb);\n  apply(wb, v);\n"
+        "  return parts::finish_counted_edit(wb, edit);\n}\n"
+    )
+    _CALCULATES_DOC = '/** Sets a value. Counted edit: see "Counted edits" under Status rules. */\n'
+
+    def _calculates(self, ctx: api_conventions.Context) -> list:
+        return [v.discriminator for v in api_conventions.collect(ctx, {"R34.calculates": _rule("R34.calculates")})]
+
+    def test_r34_calculates_positive(self) -> None:
+        ctx = self._calculates_context(self._CALCULATES_DOC, self._CALCULATES_BODY)
+        self.assertEqual(self._calculates(ctx), [])
+
+    def test_r34_calculates_definition(self) -> None:
+        ctx = self._calculates_context(self._CALCULATES_DOC, "")
+        self.assertEqual(self._calculates(ctx), ["definition"])
+
+    def test_r34_calculates_gate(self) -> None:
+        body = self._CALCULATES_BODY.replace("parts::finish_counted_edit(wb, edit)", "OK")
+        ctx = self._calculates_context(self._CALCULATES_DOC, body)
+        self.assertEqual(self._calculates(ctx), ["gate"])
+
+    def test_r34_calculates_undeclared(self) -> None:
+        ctx = self._calculates_context(self._CALCULATES_DOC, self._CALCULATES_BODY, declared=False)
+        self.assertEqual(self._calculates(ctx), ["undeclared"])
+
+    def test_r34_calculates_doc(self) -> None:
+        ctx = self._calculates_context("/** Sets a value. */\n", self._CALCULATES_BODY)
+        self.assertEqual(self._calculates(ctx), ["doc"])
+
     def test_r35_a_trailing_default_may_be_omitted(self) -> None:
         ledger = {
             "entries": {

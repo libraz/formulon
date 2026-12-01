@@ -37,7 +37,7 @@ STATIC_RULE_IDS = {
     "R22.c", "R22.js", "R22.py", "R23.js", "R23.py", "R23.track", "R23.list", "R24.missing.js",
     "R24.missing.py", "R18.all", "R25.a1", "R25.rect", "R25.count", "R26.ref", "R27.sheetparam",
     "R25.span", "R28.handles", "R29.record_a1", "R30.ooxml_namespace", "R31.color", "R32.struct_size",
-    "R33.lifetime", "R34.reads_values", "R35.trailing_default", "R36.verb.update", "R37.add.returns",
+    "R33.lifetime", "R34.reads_values", "R34.calculates", "R35.trailing_default", "R36.verb.update", "R37.add.returns",
     "R38.enum.numeric", "R39.py.args", "R40.c.patch_op", "R41.bool.polarity", "R42.unit.suffix",
     "R43.c.status_doc", "R44.singleton.null",
 }  # fmt: skip

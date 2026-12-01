@@ -320,6 +320,12 @@ class LedgerSchemaTest(unittest.TestCase):
         self.assertTrue(_schema({"kind": "op", "js": "getValue", "reads_values": True}))
         self.assertTrue(_schema({"kind": "op", "c": "fm_sheet_get_value", "reads_values": "yes"}))
 
+    def test_calculates_on_a_c_backed_op(self) -> None:
+        self.assertEqual(_schema({"kind": "op", "c": "fm_sheet_set_value", "calculates": True}), [])
+        self.assertTrue(_schema({"kind": "op", "c": "fm_sheet_set_value", "calculates": "yes"}))
+        self.assertTrue(_schema({"kind": "op", "js": "setValue", "calculates": True}))
+        self.assertTrue(_schema({"kind": "op", "c": "fm_sheet_set_value", "calculates": True, "reads_values": True}))
+
     def test_resolved_and_color(self) -> None:
         self.assertEqual(_schema({"kind": "op", "resolved": True}), [])
         self.assertTrue(_schema({"kind": "record", "resolved": True}))
