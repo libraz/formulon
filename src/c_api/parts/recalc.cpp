@@ -21,6 +21,7 @@
 #include "utils/resource_budget.h"
 #include "workbook.h"
 
+using formulon::c_api::parts::begin_counted_edit;
 using formulon::c_api::parts::check_finite_non_negative;
 using formulon::c_api::parts::check_profile_id;
 using formulon::c_api::parts::check_record_size;
@@ -28,6 +29,7 @@ using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_sheet_index;
 using formulon::c_api::parts::check_sheet_rect;
 using formulon::c_api::parts::clear_last_error;
+using formulon::c_api::parts::finish_counted_edit;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::null_argument;
@@ -248,6 +250,21 @@ extern "C" fm_status_t fm_workbook_recalc_full_parallel(fm_workbook_t* wb, uint3
   return recalc_parallel_entry(wb, thread_count, out_stats, true);
 }
 
+static fm_status_t apply_update_iterative(fm_workbook_t* wb, const fm_iterative_settings_patch_t& patch) {
+  formulon::IterativeOptions opts = wb->workbook().iterative_options();
+  if (patch.enabled_op == FM_PATCH_OP_SET) {
+    opts.enabled = patch.enabled != 0;
+  }
+  if (patch.max_iterations_op == FM_PATCH_OP_SET) {
+    opts.max_iterations = patch.max_iterations;
+  }
+  if (patch.max_change_op == FM_PATCH_OP_SET) {
+    opts.max_change = patch.max_change;
+  }
+  wb->workbook().set_iterative_options(opts);
+  return 0;
+}
+
 extern "C" fm_status_t fm_workbook_update_iterative(fm_workbook_t* wb, const fm_iterative_settings_patch_t* patch) {
   clear_last_error();
   if (wb == nullptr) {
@@ -280,18 +297,15 @@ extern "C" fm_status_t fm_workbook_update_iterative(fm_workbook_t* wb, const fm_
       return rc;
     }
   }
-  formulon::IterativeOptions opts = wb->workbook().iterative_options();
-  if (patch->enabled_op == FM_PATCH_OP_SET) {
-    opts.enabled = patch->enabled != 0;
+  const bool keep = patch->enabled_op == FM_PATCH_OP_KEEP && patch->max_iterations_op == FM_PATCH_OP_KEEP &&
+                    patch->max_change_op == FM_PATCH_OP_KEEP;
+  const auto settle = keep ? formulon::EditSettle::kNever : formulon::EditSettle::kWhenCounting;
+  const formulon::EditPasses passes{static_cast<std::uint8_t>(keep ? 0 : 1), false};
+  if (const fm_status_t gate = begin_counted_edit(wb, settle); gate != 0) {
+    return gate;
   }
-  if (patch->max_iterations_op == FM_PATCH_OP_SET) {
-    opts.max_iterations = patch->max_iterations;
-  }
-  if (patch->max_change_op == FM_PATCH_OP_SET) {
-    opts.max_change = patch->max_change;
-  }
-  wb->workbook().set_iterative_options(opts);
-  return 0;
+  const fm_status_t applied = keep ? 0 : apply_update_iterative(wb, *patch);
+  return finish_counted_edit(wb, applied, passes);
 }
 
 extern "C" fm_status_t fm_workbook_get_iterative(const fm_workbook_t* wb, fm_iterative_settings_info_t* out) {
@@ -353,6 +367,12 @@ extern "C" fm_status_t fm_workbook_set_compatibility_version(fm_workbook_t* wb, 
       wb->workbook().set_compatibility_version(static_cast<std::uint32_t>(version)));
 }
 
+static fm_status_t apply_set_calc_mode(fm_workbook_t* wb, formulon::CalcMode mode) {
+  auto& book = mode == formulon::CalcMode::kManual ? wb->workbook_before_refresh_on_load() : wb->workbook();
+  book.set_calc_mode(mode);
+  return 0;
+}
+
 extern "C" fm_status_t fm_workbook_set_calc_mode(fm_workbook_t* wb, std::int32_t mode) {
   clear_last_error();
   if (wb == nullptr) {
@@ -372,8 +392,13 @@ extern "C" fm_status_t fm_workbook_set_calc_mode(fm_workbook_t* wb, std::int32_t
     default:
       return invalid_argument(("mode " + std::to_string(mode) + " is not a CalcMode").c_str());
   }
-  wb->workbook().set_calc_mode(resolved);
-  return 0;
+  const auto settle =
+      resolved == formulon::CalcMode::kManual ? formulon::EditSettle::kNever : formulon::EditSettle::kWhenCounting;
+  if (const fm_status_t gate = begin_counted_edit(wb, settle); gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = apply_set_calc_mode(wb, resolved);
+  return finish_counted_edit(wb, applied, {1U, false});
 }
 
 namespace {
@@ -406,8 +431,16 @@ extern "C" fm_status_t fm_workbook_get_full_precision(const fm_workbook_t* wb, s
 }
 
 extern "C" fm_status_t fm_workbook_set_full_precision(fm_workbook_t* wb, std::int32_t full_precision) {
-  return write_workbook_flag(
+  clear_last_error();
+  if (wb == nullptr) {
+    return null_argument("wb");
+  }
+  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = write_workbook_flag(
       wb, [full_precision](formulon::Workbook& w) { w.mutable_calc_options().full_precision = full_precision != 0; });
+  return finish_counted_edit(wb, applied, {1U, false});
 }
 
 extern "C" fm_status_t fm_workbook_get_calc_on_save(const fm_workbook_t* wb, std::int32_t* out) {
@@ -446,7 +479,16 @@ extern "C" fm_status_t fm_workbook_get_date1904(const fm_workbook_t* wb, std::in
 }
 
 extern "C" fm_status_t fm_workbook_set_date1904(fm_workbook_t* wb, std::int32_t date1904) {
-  return write_workbook_flag(wb, [date1904](formulon::Workbook& w) { w.set_date1904(date1904 != 0); });
+  clear_last_error();
+  if (wb == nullptr) {
+    return null_argument("wb");
+  }
+  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied =
+      write_workbook_flag(wb, [date1904](formulon::Workbook& w) { w.set_date1904(date1904 != 0); });
+  return finish_counted_edit(wb, applied, {1U, false});
 }
 
 extern "C" fm_status_t fm_workbook_get_pinned_now(const fm_workbook_t* wb, std::int32_t* out_present,

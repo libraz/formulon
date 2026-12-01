@@ -19,6 +19,7 @@
 #include "utils/error.h"
 #include "workbook.h"
 
+using formulon::c_api::parts::begin_counted_edit;
 using formulon::c_api::parts::c_str_or_null;
 using formulon::c_api::parts::check_cell_coord;
 using formulon::c_api::parts::check_index;
@@ -30,6 +31,7 @@ using formulon::c_api::parts::check_stored_formula;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::display_formula_text;
+using formulon::c_api::parts::finish_counted_edit;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::ingest_entered_formula;
@@ -139,6 +141,10 @@ bool tristate_to_bool(std::int32_t value) {
 // Hyperlinks
 // ---------------------------------------------------------------------------
 
+static fm_status_t apply_set_hyperlink(fm_workbook_t* wb, std::size_t sheet_index, formulon::Hyperlink link) {
+  return finish_status(wb->workbook().set_hyperlink(sheet_index, std::move(link)));
+}
+
 extern "C" fm_status_t fm_sheet_set_hyperlink(fm_workbook_t* wb, std::size_t sheet_index, const fm_hyperlink_t* hl) {
   clear_last_error();
   if (wb == nullptr) {
@@ -157,7 +163,11 @@ extern "C" fm_status_t fm_sheet_set_hyperlink(fm_workbook_t* wb, std::size_t she
   if (auto rc = convert_hyperlink(*hl, &link); rc != 0) {
     return rc;
   }
-  return finish_status(wb->workbook().set_hyperlink(sheet_index, std::move(link)));
+  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = apply_set_hyperlink(wb, sheet_index, std::move(link));
+  return finish_counted_edit(wb, applied, {1U, true});
 }
 
 extern "C" fm_status_t fm_sheet_insert_hyperlink_at(fm_workbook_t* wb, std::size_t sheet_index, std::size_t index,
@@ -222,12 +232,20 @@ extern "C" fm_status_t fm_sheet_remove_hyperlink_at(fm_workbook_t* wb, std::size
                               [](formulon::Sheet& s) -> decltype(auto) { return s.mutable_hyperlinks(); });
 }
 
+static fm_status_t apply_clear_hyperlinks(fm_workbook_t* wb, std::size_t sheet_index) {
+  return finish_status(wb->workbook().clear_hyperlinks(sheet_index));
+}
+
 extern "C" fm_status_t fm_sheet_clear_hyperlinks(fm_workbook_t* wb, std::size_t sheet_index) {
   clear_last_error();
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  return finish_status(wb->workbook().clear_hyperlinks(sheet_index));
+  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = apply_clear_hyperlinks(wb, sheet_index);
+  return finish_counted_edit(wb, applied, {1U, false});
 }
 
 extern "C" fm_status_t fm_sheet_get_hyperlink_at(const fm_workbook_t* wb, std::size_t sheet_index, std::size_t index,
@@ -290,6 +308,17 @@ extern "C" fm_status_t fm_sheet_get_hyperlink_count(const fm_workbook_t* wb, std
 // Merges
 // ---------------------------------------------------------------------------
 
+static fm_status_t apply_add_merge(fm_workbook_t* wb, std::size_t sheet_index, const formulon::MergeRange& range,
+                                   fm_cell_rect_t* out_merge) {
+  if (auto rc = finish_status(wb->workbook().add_merge(sheet_index, range)); rc != 0) {
+    return rc;
+  }
+  if (out_merge != nullptr) {
+    *out_merge = to_cell_rect(range);
+  }
+  return 0;
+}
+
 extern "C" fm_status_t fm_sheet_add_merge(fm_workbook_t* wb, std::size_t sheet_index, const fm_cell_rect_t* merge,
                                           fm_cell_rect_t* out_merge) {
   clear_last_error();
@@ -306,13 +335,11 @@ extern "C" fm_status_t fm_sheet_add_merge(fm_workbook_t* wb, std::size_t sheet_i
     return rc;
   }
   const formulon::MergeRange range = to_merge_range(*merge);
-  if (auto rc = finish_status(wb->workbook().add_merge(sheet_index, range)); rc != 0) {
-    return rc;
+  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
+    return gate;
   }
-  if (out_merge != nullptr) {
-    *out_merge = to_cell_rect(range);
-  }
-  return 0;
+  const fm_status_t applied = apply_add_merge(wb, sheet_index, range, out_merge);
+  return finish_counted_edit(wb, applied, {1U, false});
 }
 
 extern "C" fm_status_t fm_sheet_remove_merge(fm_workbook_t* wb, std::size_t sheet_index, const fm_cell_rect_t* range) {

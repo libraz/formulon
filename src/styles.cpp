@@ -254,11 +254,11 @@ std::size_t resolve_cell_style(const StylesTable& styles, std::string_view name,
 Expected<void, Error> remove_cell_style(StylesTable& styles, std::string_view name, ExcelProfile profile) {
   const std::size_t pos = resolve_cell_style(styles, name, profile);
   if (pos == sheet_names::kNotFound) {
-    return make_error(FormulonErrorCode::kNotFound, "name names no cell style", "name=" + std::string(name));
+    return make_error(FormulonErrorCode::kNotFound, "name names no cell style", "name=\"" + std::string(name) + "\"");
   }
   if (styles.cell_styles[pos].builtin_id == 0U) {
     return make_error(FormulonErrorCode::kInvalidArgument, "Normal style cannot be removed",
-                      "name=" + std::string(name));
+                      "name=\"" + std::string(name) + "\"");
   }
   const std::uint32_t removed_xf = styles.cell_styles[pos].xf_id;
   styles.cell_styles.erase(styles.cell_styles.begin() + static_cast<std::ptrdiff_t>(pos));

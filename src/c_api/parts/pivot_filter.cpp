@@ -76,9 +76,10 @@ void payload_to_fm(const FilterPayload& payload, std::int32_t* kind, std::int32_
   }
 }
 
-fm_status_t add_pivot_filter_impl(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
-                                  const fm_pivot_filter_t* spec, std::size_t* out_index) {
-  if (wb == nullptr || spec == nullptr || out_index == nullptr) {
+fm_status_t prepare_pivot_filter(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
+                                 const fm_pivot_filter_t* spec, formulon::pivot::PivotTable** out_table,
+                                 formulon::pivot::PivotFilter* out_filter) {
+  if (wb == nullptr || spec == nullptr || out_table == nullptr || out_filter == nullptr) {
     return null_argument();
   }
   if (auto rc = check_sheet_index(wb, sheet_index); rc != 0) {
@@ -193,6 +194,17 @@ fm_status_t add_pivot_filter_impl(fm_workbook_t* wb, std::size_t sheet_index, st
       return invalid_argument("value must be above 0 for this filter type", kind_detail);
     }
   }
+  *out_table = table;
+  *out_filter = std::move(filter);
+  return 0;
+}
+
+fm_status_t apply_add_pivot_filter(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
+                                   formulon::pivot::PivotFilter filter, std::size_t* out_index) {
+  formulon::pivot::PivotTable* table = nullptr;
+  if (fm_status_t rc = resolve_pivot_mut(wb, sheet_index, pivot_index, &table); rc != 0) {
+    return rc;
+  }
   PivotEdit edit(wb->workbook(), sheet_index, pivot_index, *table);
   table->mutable_active_filters().push_back(std::move(filter));
   const std::size_t added = table->active_filters().size() - 1U;
@@ -201,6 +213,28 @@ fm_status_t add_pivot_filter_impl(fm_workbook_t* wb, std::size_t sheet_index, st
     *out_index = added;
   }
   return status;
+}
+
+fm_status_t apply_clear_pivot_filters(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index) {
+  formulon::pivot::PivotTable* table = nullptr;
+  if (fm_status_t rc = resolve_pivot_mut(wb, sheet_index, pivot_index, &table); rc != 0) {
+    return rc;
+  }
+  PivotEdit edit(wb->workbook(), sheet_index, pivot_index, *table);
+  table->erase_active_filters_if([](const formulon::pivot::PivotFilter&) { return true; });
+  return edit.commit();
+}
+
+fm_status_t apply_remove_pivot_filter(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
+                                      std::size_t filter_index) {
+  formulon::pivot::PivotTable* table = nullptr;
+  if (fm_status_t rc = resolve_pivot_mut(wb, sheet_index, pivot_index, &table); rc != 0) {
+    return rc;
+  }
+  PivotEdit edit(wb->workbook(), sheet_index, pivot_index, *table);
+  std::size_t position = 0;
+  table->erase_active_filters_if([&](const formulon::pivot::PivotFilter&) { return position++ == filter_index; });
+  return edit.commit();
 }
 
 }  // namespace
@@ -243,7 +277,7 @@ extern "C" fm_status_t fm_sheet_get_pivot_filter_at(const fm_workbook_t* wb, std
   const auto& filter = filters[filter_index];
   const auto field = formulon::pivot::resolve_field_by_any_name(*table, filter.field_name);
   if (!field.has_value()) {
-    return invalid_argument("field_name names no pivot field", "field_name=" + filter.field_name);
+    return invalid_argument("field_name names no pivot field", "field_name=\"" + filter.field_name + "\"");
   }
   if (filter.type > formulon::pivot::FilterType::DateM12) {
     return invalid_argument("kind is not a representable filter kind");
@@ -273,7 +307,17 @@ extern "C" fm_status_t fm_sheet_add_pivot_filter(fm_workbook_t* wb, std::size_t 
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  return add_pivot_filter_impl(wb, sheet_index, pivot_index, spec, out_index);
+  formulon::pivot::PivotTable* table = nullptr;
+  formulon::pivot::PivotFilter filter;
+  if (fm_status_t rc = prepare_pivot_filter(wb, sheet_index, pivot_index, spec, &table, &filter); rc != 0) {
+    return rc;
+  }
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = apply_add_pivot_filter(wb, sheet_index, pivot_index, std::move(filter), out_index);
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1, false});
 }
 
 extern "C" fm_status_t fm_sheet_clear_pivot_filters(fm_workbook_t* wb, std::size_t sheet_index,
@@ -286,9 +330,12 @@ extern "C" fm_status_t fm_sheet_clear_pivot_filters(fm_workbook_t* wb, std::size
   if (fm_status_t rc = resolve_pivot_checked(wb, sheet_index, pivot_index, &table); rc != 0) {
     return rc;
   }
-  PivotEdit edit(wb->workbook(), sheet_index, pivot_index, *table);
-  table->erase_active_filters_if([](const formulon::pivot::PivotFilter&) { return true; });
-  return edit.commit();
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = apply_clear_pivot_filters(wb, sheet_index, pivot_index);
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1, false});
 }
 
 extern "C" fm_status_t fm_sheet_remove_pivot_filter(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
@@ -307,8 +354,10 @@ extern "C" fm_status_t fm_sheet_remove_pivot_filter(fm_workbook_t* wb, std::size
   if (auto rc = check_index(filter_index, table->active_filters().size(), "filter_index"); rc != 0) {
     return rc;
   }
-  PivotEdit edit(wb->workbook(), sheet_index, pivot_index, *table);
-  std::size_t position = 0;
-  table->erase_active_filters_if([&](const formulon::pivot::PivotFilter&) { return position++ == filter_index; });
-  return edit.commit();
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = apply_remove_pivot_filter(wb, sheet_index, pivot_index, filter_index);
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1, false});
 }

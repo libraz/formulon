@@ -128,7 +128,7 @@ TEST(FormulonCApiErrorText, MissingNaturalKeyRemoveReportsNotFoundWithoutInterna
   ExpectNoInternalNames(Message());
   ExpectNoInternalNames(Context());
   EXPECT_FALSE(Message().empty());
-  EXPECT_NE(Context().find("name=nope"), std::string::npos) << Context();
+  EXPECT_NE(Context().find("name=\"nope\""), std::string::npos) << Context();
 }
 
 TEST(FormulonCApiErrorText, MissingSheetNameLeavesNoErrorText) {

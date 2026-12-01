@@ -94,7 +94,7 @@ Expected<void, Error> check_field_patch(const Workbook& wb, const PivotTable& ta
   }
   if (patch.sort_by_field.has_value() && !by_field.empty() && !find_value_sort_data_field(table, by_field)) {
     return make_error(FormulonErrorCode::kNotFound, "patch.sort_by_field names no data field of the pivot",
-                      "sort_by_field=" + by_field);
+                      "sort_by_field=\"" + by_field + "\"");
   }
   return ok();
 }

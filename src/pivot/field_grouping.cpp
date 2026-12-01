@@ -512,13 +512,13 @@ Expected<GroupBounds, Error> resolve_date_group_bounds(const PivotCache& cache, 
   for (const BaseValue& v : base_values(cache, base)) {
     if (!v.value.is_number() || !is_valid_date_serial(v.value.as_number(), date1904) || !v.is_date) {
       return group_error(FormulonErrorCode::kPreconditionFailed,
-                         "only a field holding nothing but dates can be grouped", "field=" + field.name);
+                         "only a field holding nothing but dates can be grouped", "field=\"" + field.name + "\"");
     }
     range.add(v.value.as_number());
   }
   if (!range.any) {
     return group_error(FormulonErrorCode::kPreconditionFailed, "the field holds no date to group",
-                       "field=" + field.name);
+                       "field=\"" + field.name + "\"");
   }
   GroupBounds bounds = auto_date_group_bounds(range.lo, range.hi, date1904);
   const SharedItemsHints& hints = field.shared_items_hints;
@@ -572,13 +572,13 @@ Expected<NumericGroupState, Error> resolve_numeric_group(const PivotCache& cache
   for (const BaseValue& v : present_base_values(cache, base)) {
     if (!v.value.is_number() || v.is_date) {
       return group_error(FormulonErrorCode::kPreconditionFailed,
-                         "only a field holding nothing but numbers can be grouped", "field=" + field.name);
+                         "only a field holding nothing but numbers can be grouped", "field=\"" + field.name + "\"");
     }
     range.add(v.value.as_number());
   }
   if (!range.any && (!start.has_value() || !end.has_value())) {
     return group_error(FormulonErrorCode::kPreconditionFailed, "the field holds no number to take a bound from",
-                       "field=" + field.name);
+                       "field=\"" + field.name + "\"");
   }
   NumericGroupState state;
   state.start = start.value_or(range.lo);
@@ -867,7 +867,7 @@ Expected<std::size_t, Error> group_cache_by_date(PivotCache& cache, std::size_t 
   const std::optional<FieldGroup>& existing = cache.fields()[base].field_group;
   if (existing.has_value() && existing->par.has_value()) {
     return group_error(FormulonErrorCode::kPreconditionFailed, "the field is grouped already",
-                       "field=" + cache.fields()[base].name);
+                       "field=\"" + cache.fields()[base].name + "\"");
   }
   const std::size_t first = cache.fields().size();
   for (const GroupBy period : kDatePeriods) {
@@ -957,7 +957,7 @@ Expected<std::size_t, Error> group_cache_by_number(PivotCache& cache, std::size_
   const std::optional<FieldGroup>& existing = cache.fields()[base].field_group;
   if (existing.has_value() && existing->par.has_value()) {
     return group_error(FormulonErrorCode::kPreconditionFailed, "the field is grouped already",
-                       "field=" + cache.fields()[base].name);
+                       "field=\"" + cache.fields()[base].name + "\"");
   }
   const std::string& base_name = cache.fields()[base].name;
   const auto taken = [&cache](std::string_view name) {

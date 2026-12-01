@@ -198,7 +198,7 @@ Expected<DefinedNameKey, Error> Workbook::resolve_defined_name_key_unlocked(std:
                         "a built-in Print_Area or Print_Titles in workbook scope needs the active sheet to be a "
                         "worksheet or chartsheet, but it is a " +
                             std::string(sheet_kind_word(kind)),
-                        "name=" + key.name + " active_sheet=" + std::to_string(active));
+                        "name=\"" + key.name + "\" active_sheet=" + std::to_string(active));
     }
   }
   // Only a worksheet takes a new print area or print titles; a loaded one stays settable and clearable.
@@ -206,7 +206,7 @@ Expected<DefinedNameKey, Error> Workbook::resolve_defined_name_key_unlocked(std:
       sheets_[static_cast<std::size_t>(key.local_sheet_id)].kind() != SheetKind::kWorksheet) {
     return make_error(FormulonErrorCode::kInvalidArgument,
                       "name is a print area or print titles, which needs a worksheet scope",
-                      "name=" + key.name + " " + scope_context(key.local_sheet_id));
+                      "name=\"" + key.name + "\" " + scope_context(key.local_sheet_id));
   }
   const auto table_named = [&key](const auto& table) {
     return sheet_names::write_collides(table.name, key.name) ||
@@ -218,14 +218,15 @@ Expected<DefinedNameKey, Error> Workbook::resolve_defined_name_key_unlocked(std:
   const std::vector<io::xlsb::XlsbRetainedTable> retained = io::xlsb::xlsb_retained_tables(*this);
   const LocaleFacts& locale = locale_facts(excel_profile_);
   if (!is_valid_defined_name(key.name) || opens_with_r1c1(key.name, locale.r1c1_row, locale.r1c1_col)) {
-    return make_error(FormulonErrorCode::kInvalidArgument, "name is not a valid defined name", "name=" + key.name);
+    return make_error(FormulonErrorCode::kInvalidArgument, "name is not a valid defined name",
+                      "name=\"" + key.name + "\"");
   }
   if (std::any_of(tables_.begin(), tables_.end(), table_named) ||
       std::any_of(retained.begin(), retained.end(), table_named)) {
-    return make_error(FormulonErrorCode::kAlreadyExists, "name is taken by a table", "name=" + key.name);
+    return make_error(FormulonErrorCode::kAlreadyExists, "name is taken by a table", "name=\"" + key.name + "\"");
   }
   if (std::any_of(defined_names_.begin(), defined_names_.end(), scope_namesake)) {
-    return make_error(FormulonErrorCode::kAlreadyExists, "name is taken in this scope", "name=" + key.name);
+    return make_error(FormulonErrorCode::kAlreadyExists, "name is taken in this scope", "name=\"" + key.name + "\"");
   }
   return key;
 }
@@ -307,7 +308,7 @@ Expected<void, Error> Workbook::set_defined_name_hidden(std::string_view name, s
     return Expected<void, Error>::Ok();
   }
   return make_error(FormulonErrorCode::kInvalidArgument, "name matches no defined name",
-                    "name=" + std::string(name) + " " + scope_context(local_sheet_id));
+                    "name=\"" + std::string(name) + "\" " + scope_context(local_sheet_id));
 }
 
 Expected<void, Error> Workbook::set_defined_name_comment(std::string_view name, std::int32_t local_sheet_id,
@@ -318,7 +319,7 @@ Expected<void, Error> Workbook::set_defined_name_comment(std::string_view name, 
     return Expected<void, Error>::Ok();
   }
   return make_error(FormulonErrorCode::kInvalidArgument, "name matches no defined name",
-                    "name=" + std::string(name) + " " + scope_context(local_sheet_id));
+                    "name=\"" + std::string(name) + "\" " + scope_context(local_sheet_id));
 }
 
 std::vector<std::string> loaded_builtin_name_folds(const std::vector<LoadedNameScope>& names, ExcelLocale locale) {

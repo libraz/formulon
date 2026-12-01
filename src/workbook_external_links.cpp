@@ -713,7 +713,8 @@ constexpr std::size_t kMaxLocationPathBytes = 1024;
 
 Expected<void, Error> CheckFileName(std::string_view name, const std::vector<ExternalLinkRecord>& links) {
   const auto refuse = [name](const char* reason) {
-    return make_error(FormulonErrorCode::kInvalidArgument, std::string(reason), "file_name=" + std::string(name));
+    return make_error(FormulonErrorCode::kInvalidArgument, std::string(reason),
+                      "file_name=\"" + std::string(name) + "\"");
   };
   if (name.empty()) {
     return refuse("file_name is empty");
@@ -742,7 +743,8 @@ Expected<void, Error> CheckFileName(std::string_view name, const std::vector<Ext
 // or `//server/share/a`, with no trailing separator except at a root.
 Expected<std::string, Error> CanonicalDirectory(std::string_view dir) {
   const auto refuse = [dir](const char* reason) {
-    return make_error(FormulonErrorCode::kInvalidArgument, std::string(reason), "directory=" + std::string(dir));
+    return make_error(FormulonErrorCode::kInvalidArgument, std::string(reason),
+                      "directory=\"" + std::string(dir) + "\"");
   };
   if (dir.empty()) {
     return refuse("directory is empty");

@@ -24,15 +24,22 @@
 
 namespace formulon {
 
-namespace {
-
-/// Checks the inclusive position span `[first, last]` against `count`
-/// existing positions and the grid, for an insert that starts `start`
-/// cells into an axis of `axis_extent` and pushes the table's far edge,
-/// `table_last`, along by the span's length. Returns the span's length.
-Expected<std::uint64_t, Error> check_insert_span(std::uint32_t first, std::uint32_t last, std::uint64_t count,
-                                                 const char* noun, std::uint64_t start, std::uint64_t table_last,
-                                                 std::uint64_t axis_extent) {
+Expected<void, Error> Workbook::check_table_insert_span(std::size_t sheet_index, std::size_t table_index,
+                                                        std::uint32_t first, std::uint32_t last, bool rows) const {
+  ASSIGN_OR_RETURN(const MergeRange rect, detail::table_rect(*this, sheet_index, table_index));
+  const TableMetadata& table = tables_[table_index];
+  const std::uint64_t start = rows ? static_cast<std::uint64_t>(rect.first_row) + (table.header_row ? 1U : 0U)
+                                   : static_cast<std::uint64_t>(rect.first_col);
+  const std::uint64_t end = rows ? static_cast<std::uint64_t>(rect.last_row) + 1U - (table.totals_row ? 1U : 0U)
+                                 : static_cast<std::uint64_t>(rect.last_col) + 1U;
+  if (rows && end < start) {
+    return detail::invalid_argument("table has no room for its header and totals rows", "ref=" + table.ref);
+  }
+  const std::uint64_t count = end - start;
+  const std::uint64_t insertion_start = start + first;
+  const std::uint64_t table_last = rows ? rect.last_row : rect.last_col;
+  const std::uint64_t axis_extent = rows ? Sheet::kMaxRows : Sheet::kMaxCols;
+  const char* const noun = rows ? "row" : "column";
   if (first > count) {
     return make_error(FormulonErrorCode::kIndexOutOfRange,
                       "first " + std::to_string(first) + " is out of range (" + std::to_string(count) + " " + noun +
@@ -44,47 +51,29 @@ Expected<std::uint64_t, Error> check_insert_span(std::uint32_t first, std::uint3
                                     "first=" + std::to_string(first) + " last=" + std::to_string(last));
   }
   const std::uint64_t length = static_cast<std::uint64_t>(last) - first + 1U;
-  // An append against the grid's edge has no cell to start in: content would go off the grid.
-  if (start >= axis_extent) {
+  if (insertion_start >= axis_extent) {
     return make_error(FormulonErrorCode::kPreconditionFailed,
                       "first " + std::to_string(first) + " is outside the grid");
   }
-  if (start + length > axis_extent) {
+  if (insertion_start + length > axis_extent) {
     return detail::invalid_argument("last " + std::to_string(last) + " is outside the grid",
                                     "last=" + std::to_string(last));
   }
   if (table_last + length >= axis_extent) {
     return make_error(FormulonErrorCode::kPreconditionFailed, "last would push the table off the grid");
   }
-  return length;
+  return Expected<void, Error>::Ok();
 }
-
-}  // namespace
 
 Expected<void, Error> Workbook::insert_table_rows(std::size_t sheet_index, std::size_t table_index, std::uint32_t first,
                                                   std::uint32_t last) {
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
-  const Expected<MergeRange, Error> extent = detail::table_rect(*this, sheet_index, table_index);
-  if (!extent.has_value()) {
-    return extent.error();
-  }
-  const MergeRange rect = extent.value();
-  const bool has_header = tables_[table_index].header_row;
-  const bool has_totals = tables_[table_index].totals_row;
-  const std::uint64_t first_data = static_cast<std::uint64_t>(rect.first_row) + (has_header ? 1U : 0U);
-  const std::uint64_t end_data = static_cast<std::uint64_t>(rect.last_row) + 1U - (has_totals ? 1U : 0U);
-  if (end_data < first_data) {
-    return detail::invalid_argument("table has no room for its header and totals rows",
-                                    "ref=" + tables_[table_index].ref);
-  }
-  const std::uint64_t data_rows = end_data - first_data;
+  RETURN_IF_ERROR(check_table_insert_span(sheet_index, table_index, first, last, true));
+  const MergeRange rect = detail::table_rect(*this, sheet_index, table_index).value();
+  const std::uint64_t first_data =
+      static_cast<std::uint64_t>(rect.first_row) + (tables_[table_index].header_row ? 1U : 0U);
   const std::uint64_t start = first_data + first;
-  const Expected<std::uint64_t, Error> span =
-      check_insert_span(first, last, data_rows, "row", start, rect.last_row, Sheet::kMaxRows);
-  if (!span.has_value()) {
-    return span.error();
-  }
-  const std::uint32_t count = static_cast<std::uint32_t>(span.value());
+  const std::uint32_t count = static_cast<std::uint32_t>(static_cast<std::uint64_t>(last) - first + 1U);
   const std::uint32_t band_first = static_cast<std::uint32_t>(start);
   RETURN_IF_ERROR(apply_band_edit_locked(
       sheet_index, MergeRange{band_first, rect.first_col, band_first + count - 1U, rect.last_col}, CellShift::kDown,
@@ -109,19 +98,10 @@ Expected<void, Error> Workbook::insert_table_rows(std::size_t sheet_index, std::
 Expected<void, Error> Workbook::insert_table_columns(std::size_t sheet_index, std::size_t table_index,
                                                      std::uint32_t first, std::uint32_t last) {
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
-  const Expected<MergeRange, Error> extent = detail::table_rect(*this, sheet_index, table_index);
-  if (!extent.has_value()) {
-    return extent.error();
-  }
-  const MergeRange rect = extent.value();
-  const std::uint64_t width = static_cast<std::uint64_t>(rect.last_col) - rect.first_col + 1U;
+  RETURN_IF_ERROR(check_table_insert_span(sheet_index, table_index, first, last, false));
+  const MergeRange rect = detail::table_rect(*this, sheet_index, table_index).value();
   const std::uint64_t start = static_cast<std::uint64_t>(rect.first_col) + first;
-  const Expected<std::uint64_t, Error> span =
-      check_insert_span(first, last, width, "column", start, rect.last_col, Sheet::kMaxCols);
-  if (!span.has_value()) {
-    return span.error();
-  }
-  const std::uint32_t count = static_cast<std::uint32_t>(span.value());
+  const std::uint32_t count = static_cast<std::uint32_t>(static_cast<std::uint64_t>(last) - first + 1U);
   const std::uint32_t band_first = static_cast<std::uint32_t>(start);
   const std::size_t columns_before = tables_[table_index].columns.size();
   RETURN_IF_ERROR(apply_band_edit_locked(

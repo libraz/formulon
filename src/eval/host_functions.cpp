@@ -34,7 +34,7 @@ namespace eval {
 namespace {
 
 Error invalid_spec(const char* message, const std::string& name) {
-  return make_error(FormulonErrorCode::kInvalidArgument, message, "name=" + name);
+  return make_error(FormulonErrorCode::kInvalidArgument, message, "name=\"" + name + "\"");
 }
 
 bool is_ascii(std::string_view name) noexcept {
@@ -207,7 +207,7 @@ Expected<const HostFunctionEntry*, Error> HostFunctionTable::add(HostFunctionSpe
                                                                  const FunctionRegistry& registry,
                                                                  ReservedNamePredicate also_reserved) {
   if (spec.callback == nullptr) {
-    return make_error(FormulonErrorCode::kBindingNullPointer, "callback is null", "name=" + spec.name);
+    return make_error(FormulonErrorCode::kBindingNullPointer, "callback is null", "name=\"" + spec.name + "\"");
   }
   if (!is_valid_host_name(spec.name)) {
     return invalid_spec("name is not a valid host function name", spec.name);
@@ -228,7 +228,7 @@ Expected<const HostFunctionEntry*, Error> HostFunctionTable::add(HostFunctionSpe
   const bool taken = std::any_of(entries_.begin(), entries_.end(),
                                  [&spec](const auto& entry) { return same_name_key(entry->spec.name, spec.name); });
   if (taken || evaluator_reserves(spec.name, registry) || (also_reserved != nullptr && also_reserved(spec.name))) {
-    return make_error(FormulonErrorCode::kAlreadyExists, "name is already taken", "name=" + spec.name);
+    return make_error(FormulonErrorCode::kAlreadyExists, "name is already taken", "name=\"" + spec.name + "\"");
   }
   auto entry = std::make_unique<HostFunctionEntry>();
   entry->id = next_id_++;
@@ -246,7 +246,7 @@ Expected<std::unique_ptr<HostFunctionEntry>, Error> HostFunctionTable::detach(st
       std::find_if(entries_.begin(), entries_.end(), [target](const auto& entry) { return entry.get() == target; });
   if (it == entries_.end()) {
     return make_error(FormulonErrorCode::kNotFound, "name is not a registered host function",
-                      "name=" + std::string(name));
+                      "name=\"" + std::string(name) + "\"");
   }
   std::unique_ptr<HostFunctionEntry> removed = std::move(*it);
   entries_.erase(it);

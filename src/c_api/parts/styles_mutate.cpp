@@ -659,7 +659,7 @@ extern "C" fm_status_t fm_workbook_set_cell_style(fm_workbook_t* wb, const fm_ce
     }
     if (style.builtin_id != formulon::CellStyleRecord::kBuiltinIdNone && style.builtin_id != existing.builtin_id) {
       return set_binding_error(formulon::FormulonErrorCode::kAlreadyExists, "name already in use",
-                               "name=" + style.name);
+                               "name=\"" + style.name + "\"");
     }
     existing.name = std::move(style.name);
     existing.xf_id = style.xf_id;
@@ -670,7 +670,8 @@ extern "C" fm_status_t fm_workbook_set_cell_style(fm_workbook_t* wb, const fm_ce
   if (std::any_of(styles.cell_styles.begin(), styles.cell_styles.end(), [&](const formulon::CellStyleRecord& s) {
         return formulon::sheet_names::write_collides(s.name, style.name);
       })) {
-    return set_binding_error(formulon::FormulonErrorCode::kAlreadyExists, "name already in use", "name=" + style.name);
+    return set_binding_error(formulon::FormulonErrorCode::kAlreadyExists, "name already in use",
+                             "name=\"" + style.name + "\"");
   }
   styles.cell_styles.push_back(std::move(style));
   return 0;

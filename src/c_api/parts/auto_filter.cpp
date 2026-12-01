@@ -25,6 +25,7 @@
 #include "utils/error.h"
 #include "workbook.h"
 
+using formulon::c_api::parts::begin_counted_edit;
 using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_record_size;
@@ -34,6 +35,7 @@ using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::ensure_calculated;
 using formulon::c_api::parts::filter_operator_from_c;
+using formulon::c_api::parts::finish_counted_edit;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::FragmentValidation;
 using formulon::c_api::parts::fresh_arena;
@@ -505,14 +507,14 @@ fm_status_t store(fm_workbook_t* wb, const Target& target, formulon::AutoFilter 
 
 // An AutoFilter set on a sheet edits a PivotTable source it overlaps. The readers write through the Workbook
 // setter and leave the flag alone.
-fm_status_t set_body(fm_workbook_t* wb, const Target& target, const fm_auto_filter_t* filter) {
+fm_status_t prepare_filter(fm_workbook_t* wb, const fm_auto_filter_t* filter, formulon::AutoFilter* model) {
   if (auto rc = check_record_size(*filter); rc != 0) {
     return rc;
   }
-  formulon::AutoFilter model;
-  if (auto rc = filter_from_fm(*filter, wb->workbook().styles().dxfs.size(), &model); rc != 0) {
-    return rc;
-  }
+  return filter_from_fm(*filter, wb->workbook().styles().dxfs.size(), model);
+}
+
+fm_status_t apply_set_filter(fm_workbook_t* wb, const Target& target, formulon::AutoFilter model) {
   if (target.filter != nullptr && !target.filter->is_opaque()) {
     carry_unmodelled(*target.filter, &model);
   }
@@ -537,9 +539,6 @@ fm_status_t remove_body(fm_workbook_t* wb, const Target& target) {
 }
 
 fm_status_t apply_body(fm_workbook_t* wb, const Target& target) {
-  if (auto rc = require_typed(target); rc != 0) {
-    return rc;
-  }
   // Copied: the row edits must not read through storage the workbook owns.
   const formulon::AutoFilter filter = *target.filter;
   auto result = formulon::apply_auto_filter(wb->workbook(), target.sheet, filter);
@@ -547,9 +546,6 @@ fm_status_t apply_body(fm_workbook_t* wb, const Target& target) {
 }
 
 fm_status_t clear_body(fm_workbook_t* wb, const Target& target) {
-  if (auto rc = require_typed(target); rc != 0) {
-    return rc;
-  }
   formulon::AutoFilter filter = *target.filter;
   drop_criteria(filter);
   if (auto rc = store(wb, target, filter); rc != 0) {
@@ -613,7 +609,18 @@ extern "C" fm_status_t fm_sheet_set_auto_filter(fm_workbook_t* wb, size_t sheet_
   if (auto rc = resolve_sheet(wb, sheet_index, &target); rc != 0) {
     return rc;
   }
-  return filter == nullptr ? remove_body(wb, target) : set_body(wb, target, filter);
+  formulon::AutoFilter model;
+  if (filter != nullptr) {
+    if (auto rc = prepare_filter(wb, filter, &model); rc != 0) {
+      return rc;
+    }
+  }
+  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied =
+      filter == nullptr ? remove_body(wb, target) : apply_set_filter(wb, target, std::move(model));
+  return finish_counted_edit(wb, applied, {1U, false});
 }
 
 extern "C" fm_status_t fm_sheet_apply_auto_filter(fm_workbook_t* wb, size_t sheet_index) {
@@ -625,7 +632,14 @@ extern "C" fm_status_t fm_sheet_apply_auto_filter(fm_workbook_t* wb, size_t shee
   if (auto rc = resolve_sheet(wb, sheet_index, &target); rc != 0) {
     return rc;
   }
-  return apply_body(wb, target);
+  if (auto rc = require_typed(target); rc != 0) {
+    return rc;
+  }
+  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = apply_body(wb, target);
+  return finish_counted_edit(wb, applied, {1U, false});
 }
 
 extern "C" fm_status_t fm_sheet_clear_auto_filter_criteria(fm_workbook_t* wb, size_t sheet_index) {
@@ -637,7 +651,14 @@ extern "C" fm_status_t fm_sheet_clear_auto_filter_criteria(fm_workbook_t* wb, si
   if (auto rc = resolve_sheet(wb, sheet_index, &target); rc != 0) {
     return rc;
   }
-  return clear_body(wb, target);
+  if (auto rc = require_typed(target); rc != 0) {
+    return rc;
+  }
+  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = clear_body(wb, target);
+  return finish_counted_edit(wb, applied, {1U, false});
 }
 
 extern "C" fm_status_t fm_sheet_evaluate_auto_filter(const fm_workbook_t* wb, size_t sheet_index, uint8_t* out,
@@ -687,7 +708,18 @@ extern "C" fm_status_t fm_sheet_set_table_auto_filter(fm_workbook_t* wb, size_t 
   if (auto rc = resolve_table(wb, sheet_index, table_index, &target); rc != 0) {
     return rc;
   }
-  return filter == nullptr ? remove_body(wb, target) : set_body(wb, target, filter);
+  formulon::AutoFilter model;
+  if (filter != nullptr) {
+    if (auto rc = prepare_filter(wb, filter, &model); rc != 0) {
+      return rc;
+    }
+  }
+  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied =
+      filter == nullptr ? remove_body(wb, target) : apply_set_filter(wb, target, std::move(model));
+  return finish_counted_edit(wb, applied, {1U, false});
 }
 
 extern "C" fm_status_t fm_sheet_apply_table_auto_filter(fm_workbook_t* wb, size_t sheet_index, size_t table_index) {
@@ -699,7 +731,14 @@ extern "C" fm_status_t fm_sheet_apply_table_auto_filter(fm_workbook_t* wb, size_
   if (auto rc = resolve_table(wb, sheet_index, table_index, &target); rc != 0) {
     return rc;
   }
-  return apply_body(wb, target);
+  if (auto rc = require_typed(target); rc != 0) {
+    return rc;
+  }
+  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = apply_body(wb, target);
+  return finish_counted_edit(wb, applied, {1U, false});
 }
 
 extern "C" fm_status_t fm_sheet_clear_table_auto_filter_criteria(fm_workbook_t* wb, size_t sheet_index,
@@ -712,7 +751,14 @@ extern "C" fm_status_t fm_sheet_clear_table_auto_filter_criteria(fm_workbook_t* 
   if (auto rc = resolve_table(wb, sheet_index, table_index, &target); rc != 0) {
     return rc;
   }
-  return clear_body(wb, target);
+  if (auto rc = require_typed(target); rc != 0) {
+    return rc;
+  }
+  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = clear_body(wb, target);
+  return finish_counted_edit(wb, applied, {1U, false});
 }
 
 extern "C" fm_status_t fm_sheet_evaluate_table_auto_filter(const fm_workbook_t* wb, size_t sheet_index,
@@ -747,6 +793,18 @@ extern "C" fm_status_t fm_sheet_get_auto_filter_xml(const fm_workbook_t* wb, siz
   return 0;
 }
 
+static fm_status_t apply_set_auto_filter_xml(fm_workbook_t* wb, size_t sheet_index, const std::string& fragment) {
+  // Routed through the workbook so `_FilterDatabase` and SUBTOTAL/AGGREGATE
+  // dirty state follow the change.
+  if (auto result = wb->workbook().set_sheet_auto_filter_xml(sheet_index, fragment); !result) {
+    return set_last_error(result.error());
+  }
+  if (const formulon::AutoFilter* filter = wb->workbook().sheet(sheet_index).auto_filter(); filter != nullptr) {
+    formulon::pivot::mark_sources_edited(wb->workbook(), sheet_index, filter->range);
+  }
+  return 0;
+}
+
 extern "C" fm_status_t fm_sheet_set_auto_filter_xml(fm_workbook_t* wb, size_t sheet_index, const char* xml) {
   clear_last_error();
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
@@ -763,13 +821,9 @@ extern "C" fm_status_t fm_sheet_set_auto_filter_xml(fm_workbook_t* wb, size_t sh
       return invalid_argument("xml is not a valid autoFilter element", validation.context);
     }
   }
-  // Routed through the workbook so `_FilterDatabase` and SUBTOTAL/AGGREGATE
-  // dirty state follow the change.
-  if (auto result = wb->workbook().set_sheet_auto_filter_xml(sheet_index, fragment); !result) {
-    return set_last_error(result.error());
+  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
+    return gate;
   }
-  if (const formulon::AutoFilter* filter = wb->workbook().sheet(sheet_index).auto_filter(); filter != nullptr) {
-    formulon::pivot::mark_sources_edited(wb->workbook(), sheet_index, filter->range);
-  }
-  return 0;
+  const fm_status_t applied = apply_set_auto_filter_xml(wb, sheet_index, fragment);
+  return finish_counted_edit(wb, applied, {1U, false});
 }

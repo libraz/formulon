@@ -4,6 +4,54 @@
 
 using namespace formulon::cli_test;
 
+namespace {
+
+std::string cycle_load_fixture_path(std::string_view name) {
+  return std::string(FORMULON_FIXTURES_DIR) + "/excel/cycle_load/" + std::string(name);
+}
+
+struct CliWorkbookGuard {
+  fm_workbook_t* handle = nullptr;
+  ~CliWorkbookGuard() {
+    if (handle != nullptr) {
+      fm_workbook_destroy(handle);
+    }
+  }
+};
+
+::testing::AssertionResult cached_number_is(const std::string& path, std::uint32_t row, std::uint32_t col,
+                                            double expected) {
+  std::ifstream input(path, std::ios::binary);
+  if (!input) {
+    return ::testing::AssertionFailure() << "could not open saved workbook: " << path;
+  }
+  const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+  if (bytes.empty()) {
+    return ::testing::AssertionFailure() << "saved workbook is empty: " << path;
+  }
+
+  CliWorkbookGuard workbook;
+  if (const fm_status_t status = fm_workbook_load(bytes.data(), bytes.size(), nullptr, &workbook.handle); status != 0) {
+    return ::testing::AssertionFailure() << "could not load saved workbook: " << fm_get_last_error_message();
+  }
+  if (const fm_status_t status = fm_workbook_set_calc_mode(workbook.handle, FM_CALC_MODE_MANUAL); status != 0) {
+    return ::testing::AssertionFailure() << "could not preserve saved values: " << fm_get_last_error_message();
+  }
+  fm_value_t value{};
+  if (const fm_status_t status = fm_sheet_get_value(workbook.handle, 0, row, col, &value); status != 0) {
+    return ::testing::AssertionFailure() << "could not read saved cell: " << fm_get_last_error_message();
+  }
+  if (value.kind != FM_VALUE_KIND_NUMBER) {
+    return ::testing::AssertionFailure() << "saved cell is not numeric; kind=" << value.kind;
+  }
+  if (value.u.number != expected) {
+    return ::testing::AssertionFailure() << "saved cell value=" << value.u.number << ", expected=" << expected;
+  }
+  return ::testing::AssertionSuccess();
+}
+
+}  // namespace
+
 TEST(FormulonCli, RecalcRoundTripsFormulae) {
   // Build a fixture in /tmp.
   std::string in = temp_path("in.xlsx");
@@ -300,4 +348,24 @@ TEST(FormulonCli, RecalcRecomputesTheValuesABookStores) {
     EXPECT_EQ(v.u.number, 2.0);
     fm_workbook_destroy(wb);
   }
+}
+
+TEST(FormulonCliEditCalc, RecalcSettlesLoadedCycleBeforeTheExplicitPass) {
+  const std::string input = cycle_load_fixture_path("on_ca_c191029.xlsx");
+  const std::string output = temp_path("edit_calc_recalc_output.xlsx");
+  PathGuard output_guard(output);
+
+  const CliRun result = run_cli({"recalc", "--quiet", input, "-o", output});
+  ASSERT_EQ(result.exit_code, 0) << result.stderr_text;
+  EXPECT_TRUE(cached_number_is(output, 0, 0, 23.0));
+}
+
+TEST(FormulonCliEditCalc, RecalcIterativeCountsTheSettingPass) {
+  const std::string input = cycle_load_fixture_path("on_ca_c191029.xlsx");
+  const std::string output = temp_path("edit_calc_recalc_iterative_output.xlsx");
+  PathGuard output_guard(output);
+
+  const CliRun result = run_cli({"recalc", "--iterative", "--quiet", input, "-o", output});
+  ASSERT_EQ(result.exit_code, 0) << result.stderr_text;
+  EXPECT_TRUE(cached_number_is(output, 0, 0, 25.0));
 }

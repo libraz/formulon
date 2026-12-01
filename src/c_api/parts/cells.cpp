@@ -178,20 +178,45 @@ fm_status_t rename_from_header(fm_workbook_t* wb, const HeaderCell& header, std:
   return renamed ? 0 : set_last_error(renamed.error());
 }
 
-}  // namespace
-
-extern "C" fm_status_t fm_sheet_set_number(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
-                                           double value) {
-  clear_last_error();
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
+fm_status_t validate_set_number(uint32_t row, uint32_t col, double value) {
+  if (auto rc = check_cell_coord(row, col); rc != 0) {
     return rc;
+  }
+  return check_finite(value, "value");
+}
+
+fm_status_t validate_set_bool(uint32_t row, uint32_t col) {
+  return check_cell_coord(row, col);
+}
+
+fm_status_t validate_set_error(uint32_t row, uint32_t col, fm_error_code_t error) {
+  if (auto rc = check_cell_coord(row, col); rc != 0) {
+    return rc;
+  }
+  if (!is_valid_error_code(error)) {
+    return invalid_error_code(error);
+  }
+  return 0;
+}
+
+fm_status_t validate_set_text(uint32_t row, uint32_t col, const char* utf8) {
+  if (utf8 == nullptr) {
+    return null_argument("utf8");
   }
   if (auto rc = check_cell_coord(row, col); rc != 0) {
     return rc;
   }
-  if (auto rc = check_finite(value, "value"); rc != 0) {
+  if (auto rc = check_utf8({utf8}); rc != 0) {
     return rc;
   }
+  return check_cell_text_length(utf8, "text");
+}
+
+fm_status_t validate_set_blank(uint32_t row, uint32_t col) {
+  return check_cell_coord(row, col);
+}
+
+fm_status_t apply_set_number(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col, double value) {
   if (const auto header = table_header_cell(wb->workbook(), sheet_index, row, col)) {
     std::string text;
     formulon::format_double(text, value);
@@ -208,15 +233,7 @@ extern "C" fm_status_t fm_sheet_set_number(fm_workbook_t* wb, size_t sheet_index
   return follow_table_cell(wb, sheet_index, row, col, false);
 }
 
-extern "C" fm_status_t fm_sheet_set_bool(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
-                                         int32_t value) {
-  clear_last_error();
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_cell_coord(row, col); rc != 0) {
-    return rc;
-  }
+fm_status_t apply_set_bool(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col, int32_t value) {
   if (const auto header = table_header_cell(wb->workbook(), sheet_index, row, col)) {
     return rename_from_header(wb, *header, value != 0 ? "TRUE" : "FALSE");
   }
@@ -231,18 +248,7 @@ extern "C" fm_status_t fm_sheet_set_bool(fm_workbook_t* wb, size_t sheet_index, 
   return follow_table_cell(wb, sheet_index, row, col, false);
 }
 
-extern "C" fm_status_t fm_sheet_set_error(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
-                                          fm_error_code_t error) {
-  clear_last_error();
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_cell_coord(row, col); rc != 0) {
-    return rc;
-  }
-  if (!is_valid_error_code(error)) {
-    return invalid_error_code(error);
-  }
+fm_status_t apply_set_error(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col, fm_error_code_t error) {
   if (const auto header = table_header_cell(wb->workbook(), sheet_index, row, col)) {
     return rename_from_header(wb, *header, formulon::display_name(static_cast<formulon::ErrorCode>(error)));
   }
@@ -259,27 +265,7 @@ extern "C" fm_status_t fm_sheet_set_error(fm_workbook_t* wb, size_t sheet_index,
   return follow_table_cell(wb, sheet_index, row, col, false);
 }
 
-extern "C" fm_status_t fm_sheet_set_text(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
-                                         const char* utf8) {
-  clear_last_error();
-  if (wb == nullptr) {
-    return null_argument("wb");
-  }
-  if (utf8 == nullptr) {
-    return null_argument("utf8");
-  }
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_cell_coord(row, col); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_utf8({utf8}); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_cell_text_length(utf8, "text"); rc != 0) {
-    return rc;
-  }
+fm_status_t apply_set_text(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col, const char* utf8) {
   if (const auto header = table_header_cell(wb->workbook(), sheet_index, row, col)) {
     return rename_from_header(wb, *header, utf8);
   }
@@ -294,14 +280,7 @@ extern "C" fm_status_t fm_sheet_set_text(fm_workbook_t* wb, size_t sheet_index, 
   return follow_table_cell(wb, sheet_index, row, col, false);
 }
 
-extern "C" fm_status_t fm_sheet_set_blank(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col) {
-  clear_last_error();
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_cell_coord(row, col); rc != 0) {
-    return rc;
-  }
+fm_status_t apply_set_blank(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col) {
   if (const auto header = table_header_cell(wb->workbook(), sheet_index, row, col)) {
     return rename_from_header(wb, *header, std::string_view());
   }
@@ -311,6 +290,155 @@ extern "C" fm_status_t fm_sheet_set_blank(fm_workbook_t* wb, size_t sheet_index,
   }
   mark_pivot_sources_edited(wb, sheet_index, row, col);
   return follow_table_cell(wb, sheet_index, row, col, true);
+}
+
+fm_status_t apply_set_picture_value(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
+                                    const fm_value_t* value) {
+  if (auto rc = enter_cell(wb, sheet_index, row, col,
+                           [&](formulon::Workbook& book) {
+                             return book.place_picture_value(sheet_index, row, col, value->u.picture_id);
+                           });
+      rc != 0) {
+    return rc;
+  }
+  mark_pivot_sources_edited(wb, sheet_index, row, col);
+  return follow_table_cell(wb, sheet_index, row, col, false);
+}
+
+fm_status_t apply_set_value(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
+                            const fm_value_t* value) {
+  switch (value->kind) {
+    case FM_VALUE_KIND_BLANK:
+      return apply_set_blank(wb, sheet_index, row, col);
+    case FM_VALUE_KIND_NUMBER:
+      return apply_set_number(wb, sheet_index, row, col, value->u.number);
+    case FM_VALUE_KIND_BOOL:
+      return apply_set_bool(wb, sheet_index, row, col, value->u.boolean);
+    case FM_VALUE_KIND_TEXT:
+      return apply_set_text(wb, sheet_index, row, col, value->u.text);
+    case FM_VALUE_KIND_ERROR:
+      return apply_set_error(wb, sheet_index, row, col, value->u.error_code);
+    case FM_VALUE_KIND_PICTURE:
+      return apply_set_picture_value(wb, sheet_index, row, col, value);
+    default:
+      return invalid_argument("value kind is not a literal", "kind=" + std::to_string(value->kind));
+  }
+}
+
+fm_status_t apply_set_formula(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col, std::string bound) {
+  if (auto rc = enter_cell(
+          wb, sheet_index, row, col,
+          [&](formulon::Workbook& book) { return book.set_cell_formula(sheet_index, row, col, std::move(bound)); });
+      rc != 0) {
+    return rc;
+  }
+  return follow_table_cell(wb, sheet_index, row, col, false);
+}
+
+fm_status_t apply_set_array_formula(fm_workbook_t* wb, std::size_t sheet_index, const fm_cell_rect_t& range,
+                                    std::uint32_t rows, std::uint32_t cols, std::string bound) {
+  if (auto rc = enter_cell(wb, sheet_index, range.first_row, range.first_col,
+                           [&](formulon::Workbook& book) {
+                             return book.set_array_formula(sheet_index, range.first_row, range.first_col, rows, cols,
+                                                           std::move(bound));
+                           });
+      rc != 0) {
+    return rc;
+  }
+  follow_table_totals_cells(wb, sheet_index, range);
+  return 0;
+}
+
+}  // namespace
+
+extern "C" fm_status_t fm_sheet_set_number(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
+                                           double value) {
+  clear_last_error();
+  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
+    return rc;
+  }
+  if (auto rc = validate_set_number(row, col, value); rc != 0) {
+    return rc;
+  }
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = apply_set_number(wb, sheet_index, row, col, value);
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1U, false});
+}
+
+extern "C" fm_status_t fm_sheet_set_bool(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
+                                         int32_t value) {
+  clear_last_error();
+  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
+    return rc;
+  }
+  if (auto rc = validate_set_bool(row, col); rc != 0) {
+    return rc;
+  }
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = apply_set_bool(wb, sheet_index, row, col, value);
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1U, false});
+}
+
+extern "C" fm_status_t fm_sheet_set_error(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
+                                          fm_error_code_t error) {
+  clear_last_error();
+  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
+    return rc;
+  }
+  if (auto rc = validate_set_error(row, col, error); rc != 0) {
+    return rc;
+  }
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = apply_set_error(wb, sheet_index, row, col, error);
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1U, false});
+}
+
+extern "C" fm_status_t fm_sheet_set_text(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
+                                         const char* utf8) {
+  clear_last_error();
+  if (wb == nullptr) {
+    return null_argument("wb");
+  }
+  if (utf8 == nullptr) {
+    return null_argument("utf8");
+  }
+  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
+    return rc;
+  }
+  if (auto rc = validate_set_text(row, col, utf8); rc != 0) {
+    return rc;
+  }
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = apply_set_text(wb, sheet_index, row, col, utf8);
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1U, false});
+}
+
+extern "C" fm_status_t fm_sheet_set_blank(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col) {
+  clear_last_error();
+  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
+    return rc;
+  }
+  if (auto rc = validate_set_blank(row, col); rc != 0) {
+    return rc;
+  }
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = apply_set_blank(wb, sheet_index, row, col);
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1U, false});
 }
 
 extern "C" fm_status_t fm_sheet_set_value(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
@@ -327,32 +455,47 @@ extern "C" fm_status_t fm_sheet_set_value(fm_workbook_t* wb, size_t sheet_index,
   }
   switch (value->kind) {
     case FM_VALUE_KIND_BLANK:
-      return fm_sheet_set_blank(wb, sheet_index, row, col);
+      if (auto rc = validate_set_blank(row, col); rc != 0) {
+        return rc;
+      }
+      break;
     case FM_VALUE_KIND_NUMBER:
-      return fm_sheet_set_number(wb, sheet_index, row, col, value->u.number);
+      if (auto rc = validate_set_number(row, col, value->u.number); rc != 0) {
+        return rc;
+      }
+      break;
     case FM_VALUE_KIND_BOOL:
-      return fm_sheet_set_bool(wb, sheet_index, row, col, value->u.boolean);
+      if (auto rc = validate_set_bool(row, col); rc != 0) {
+        return rc;
+      }
+      break;
     case FM_VALUE_KIND_TEXT:
-      return fm_sheet_set_text(wb, sheet_index, row, col, value->u.text);
+      if (auto rc = validate_set_text(row, col, value->u.text); rc != 0) {
+        return rc;
+      }
+      break;
     case FM_VALUE_KIND_ERROR:
-      return fm_sheet_set_error(wb, sheet_index, row, col, value->u.error_code);
+      if (auto rc = validate_set_error(row, col, value->u.error_code); rc != 0) {
+        return rc;
+      }
+      break;
     case FM_VALUE_KIND_PICTURE: {
       if (auto rc = check_cell_coord(row, col); rc != 0) {
         return rc;
       }
-      if (auto rc = enter_cell(wb, sheet_index, row, col,
-                               [&](formulon::Workbook& book) {
-                                 return book.place_picture_value(sheet_index, row, col, value->u.picture_id);
-                               });
-          rc != 0) {
-        return rc;
-      }
-      mark_pivot_sources_edited(wb, sheet_index, row, col);
-      return follow_table_cell(wb, sheet_index, row, col, false);
+      break;
     }
     default:
       return invalid_argument("value kind is not a literal", "kind=" + std::to_string(value->kind));
   }
+  const formulon::EditPasses passes =
+      value->kind == FM_VALUE_KIND_PICTURE ? formulon::EditPasses{1U, true} : formulon::EditPasses{1U, false};
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = apply_set_value(wb, sheet_index, row, col, value);
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, passes);
 }
 
 extern "C" fm_status_t fm_sheet_set_formula(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
@@ -376,13 +519,13 @@ extern "C" fm_status_t fm_sheet_set_formula(fm_workbook_t* wb, size_t sheet_inde
       rc != 0) {
     return rc;
   }
-  if (auto rc = enter_cell(
-          wb, sheet_index, row, col,
-          [&](formulon::Workbook& book) { return book.set_cell_formula(sheet_index, row, col, std::move(bound)); });
-      rc != 0) {
-    return rc;
+  const formulon::EditSettle settle =
+      formulon::c_api::parts::formula_edit_settle(wb, sheet_index, row, col, row, col, bound);
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, settle); gate != 0) {
+    return gate;
   }
-  return follow_table_cell(wb, sheet_index, row, col, false);
+  const fm_status_t applied = apply_set_formula(wb, sheet_index, row, col, std::move(bound));
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1U, false});
 }
 
 // ---------------------------------------------------------------------------
@@ -729,15 +872,13 @@ extern "C" fm_status_t fm_sheet_set_array_formula(fm_workbook_t* wb, std::size_t
       rc != 0) {
     return rc;
   }
-  if (auto rc = enter_cell(wb, sheet_index, row, col,
-                           [&](formulon::Workbook& book) {
-                             return book.set_array_formula(sheet_index, row, col, rows, cols, std::move(bound));
-                           });
-      rc != 0) {
-    return rc;
+  const formulon::EditSettle settle = formulon::c_api::parts::formula_edit_settle(
+      wb, sheet_index, range->first_row, range->first_col, range->last_row, range->last_col, bound);
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, settle); gate != 0) {
+    return gate;
   }
-  follow_table_totals_cells(wb, sheet_index, *range);
-  return 0;
+  const fm_status_t applied = apply_set_array_formula(wb, sheet_index, *range, rows, cols, std::move(bound));
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1U, false});
 }
 
 // ---------------------------------------------------------------------------

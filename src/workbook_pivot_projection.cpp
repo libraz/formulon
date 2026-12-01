@@ -338,7 +338,8 @@ Error placement_refusal(const Sheet& sheet, const std::optional<detail::ReportOc
         break;
     }
   }
-  return make_error(FormulonErrorCode::kPreconditionFailed, std::move(message), "sheet=" + std::string(sheet.name()));
+  return make_error(FormulonErrorCode::kPreconditionFailed, std::move(message),
+                    "sheet=\"" + std::string(sheet.name()) + "\"");
 }
 
 // One thin border side in an explicit RGB colour or a legacy palette index.

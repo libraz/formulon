@@ -413,6 +413,10 @@ class Workbook {
   Expected<std::size_t, Error> copy_sheet(std::size_t source, std::size_t insert_before,
                                           std::optional<std::string> new_name);
 
+  /// Checks every `copy_sheet` refusal up to and including `new_name`, in the same order, without mutating.
+  Expected<void, Error> check_copy_sheet(std::size_t source, std::size_t insert_before,
+                                         const std::optional<std::string>& new_name) const;
+
   /// Lookup by display name through `sheet_names::resolve_by`: an exact
   /// match, else a case-fold match (`"SHEET2"` for `"Sheet2"`), else the one
   /// sheet equal under the wide fold (`"Ｓｈｅｅｔ２"`). Returns `nullptr`
@@ -737,6 +741,11 @@ class Workbook {
   /// `ref` overlaps another table.
   Expected<void, Error> add_data_table(std::size_t sheet_index, MergeRange ref, DataTableInput row_input,
                                        DataTableInput col_input);
+
+  /// Checks the sheet, the bounds of a normalized data-table range, the inputs, the result cell budget and
+  /// overlap with another data table, in `add_data_table`'s order.
+  Expected<void, Error> check_add_data_table(std::size_t sheet_index, const MergeRange& ref, DataTableInput row_input,
+                                             DataTableInput col_input) const;
 
   /// The data table whose result range contains `(row, col)`, or null.
   const DataTable* data_table_at(std::size_t sheet_index, std::uint32_t row, std::uint32_t col) const noexcept;
@@ -1191,6 +1200,13 @@ class Workbook {
   /// and no column carries a setting.
   Expected<std::size_t, Error> add_table(TableMetadata table);
 
+  /// Checks a new table's range, column count, row flags, name, `style_name` when given, and room for
+  /// the blank row a header-only range takes, in `add_table`'s order.
+  Expected<void, Error> check_add_table(std::size_t sheet_index, std::string_view ref,
+                                        const std::optional<MergeRange>& rect, std::string_view name,
+                                        std::string_view display_name, std::size_t column_count, bool header_row,
+                                        bool totals_row, std::optional<std::string_view> style_name) const;
+
   /// Checks `rect` as the new range of table `index`, as Excel's resize does:
   /// the first row stays, a table with a header row keeps a data row, and the
   /// range overlaps no other table, PivotTable, data table, multi-cell array
@@ -1293,6 +1309,10 @@ class Workbook {
   /// table shows a totals row. Returns `kInvalidArgument` for an out-of-range
   /// `index` or `column`, or a range that is not a single area.
   Expected<void, Error> write_table_totals_cell(std::size_t index, std::size_t column);
+
+  /// Checks an inclusive row or column insertion span against table `table_index` of `sheet_index` and the grid.
+  Expected<void, Error> check_table_insert_span(std::size_t sheet_index, std::size_t table_index, std::uint32_t first,
+                                                std::uint32_t last, bool rows) const;
 
   /// Inserts data rows into table `table_index` of `sheet_index`, as
   /// `ListRows.Add` does: the cells of the table's columns from the first new
@@ -1769,6 +1789,9 @@ class Workbook {
   /// pivots, and `kAlreadyExists` for a name another pivot on the sheet holds
   /// under the name identity rule.
   Expected<void, Error> rename_pivot(std::size_t sheet, std::size_t pivot, std::string_view name);
+
+  /// Checks that a pivot name is nonempty and is available on the sheet.
+  static Expected<void, Error> check_pivot_name(const Sheet& sheet, std::string_view name, std::size_t self);
 
   /// Removes pivot `pivot` from sheet `sheet`, clearing the cells and merges
   /// its report wrote. Retained `.xlsb` parts of the later pivots on the sheet

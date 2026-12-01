@@ -1027,7 +1027,7 @@ TEST(FormulonCApiTableStyleKinds, AddTableRefusesAStyleThatExcludesTables) {
   std::size_t index = 99U;
   EXPECT_EQ(AddTable(wb.handle, 0, &range, "Other", columns, 2, "PivotOnly", 1, 0, &index), kInvalidArgument);
   EXPECT_STREQ(fm_get_last_error_message(), "style_name must name a style that applies to tables");
-  EXPECT_STREQ(fm_get_last_error_context(), "style_name=PivotOnly kind=table");
+  EXPECT_STREQ(fm_get_last_error_context(), "style_name=\"PivotOnly\" kind=table");
   EXPECT_EQ(TableCount(wb.handle), 1U) << "a refused add creates nothing";
   ASSERT_EQ(AddTable(wb.handle, 0, &range, "Other", columns, 2, "TableOnly", 1, 0, &index), 0);
 }
@@ -1036,11 +1036,11 @@ TEST(FormulonCApiTableStyleKinds, UpdateStyleOptionsRefusesAStyleThatExcludesThe
   WorkbookGuard wb;
   KindStyles(wb);
   EXPECT_EQ(SetTableStyleName(wb.handle, 0, "PivotOnly"), kInvalidArgument);
-  EXPECT_STREQ(fm_get_last_error_context(), "style_name=PivotOnly kind=table");
+  EXPECT_STREQ(fm_get_last_error_context(), "style_name=\"PivotOnly\" kind=table");
   EXPECT_EQ(TableStyleOf(wb.handle), "TableStyleMedium2");
   EXPECT_EQ(SetPivotStyleName(wb.handle, "TableOnly"), kInvalidArgument);
   EXPECT_STREQ(fm_get_last_error_message(), "style_name must name a style that applies to PivotTables");
-  EXPECT_STREQ(fm_get_last_error_context(), "style_name=TableOnly kind=pivot");
+  EXPECT_STREQ(fm_get_last_error_context(), "style_name=\"TableOnly\" kind=pivot");
   EXPECT_EQ(PivotStyleOf(wb.handle), "PivotStyleLight16");
   EXPECT_EQ(SetTableStyleName(wb.handle, 0, "TableOnly"), 0);
   EXPECT_EQ(SetPivotStyleName(wb.handle, "PivotOnly"), 0);
@@ -1059,7 +1059,7 @@ TEST(FormulonCApiTableStyleKinds, BuiltInSlicerStylesAreRefusedOnTablesAndPivots
     EXPECT_EQ(UpdateStyleDefaults(wb.handle, name, nullptr), kInvalidArgument) << name;
     EXPECT_EQ(UpdateStyleDefaults(wb.handle, nullptr, name), kInvalidArgument) << name;
   }
-  EXPECT_STREQ(fm_get_last_error_context(), "pivot_style_name=SlicerStyleOther2 kind=pivot");
+  EXPECT_STREQ(fm_get_last_error_context(), "pivot_style_name=\"SlicerStyleOther2\" kind=pivot");
   EXPECT_EQ(TableCount(wb.handle), 1U);
   EXPECT_EQ(TableStyleOf(wb.handle), "TableStyleMedium2");
   EXPECT_EQ(PivotStyleOf(wb.handle), "PivotStyleLight16");
@@ -1094,7 +1094,7 @@ TEST(FormulonCApiTableStyleKinds, SetTableStyleRefusesToStrandAUser) {
   fm_table_style_t no_tables = MakeTableStyle("TableOnly", 1, 0, nullptr, 0U);
   EXPECT_EQ(fm_workbook_set_table_style(wb.handle, &no_tables), FM_STATUS_PRECONDITION_FAILED);
   EXPECT_STREQ(fm_get_last_error_message(), "table style is in use by a table; the new style must apply to tables");
-  EXPECT_STREQ(fm_get_last_error_context(), "name=TableOnly kind=table users=1");
+  EXPECT_STREQ(fm_get_last_error_context(), "name=\"TableOnly\" kind=table users=1");
   fm_table_style_t still_table = MakeTableStyle("TableOnly", 0, 1, nullptr, 0U);
   EXPECT_EQ(fm_workbook_set_table_style(wb.handle, &still_table), 0) << "flags that keep the users are accepted";
 
@@ -1103,7 +1103,7 @@ TEST(FormulonCApiTableStyleKinds, SetTableStyleRefusesToStrandAUser) {
   EXPECT_EQ(fm_workbook_set_table_style(wb.handle, &no_pivots), FM_STATUS_PRECONDITION_FAILED);
   EXPECT_STREQ(fm_get_last_error_message(),
                "table style is in use by a PivotTable; the new style must apply to PivotTables");
-  EXPECT_STREQ(fm_get_last_error_context(), "name=PivotOnly kind=pivot users=1");
+  EXPECT_STREQ(fm_get_last_error_context(), "name=\"PivotOnly\" kind=pivot users=1");
 
   ASSERT_EQ(UpdateStyleDefaults(wb.handle, "TableOnly", nullptr), 0);
   ASSERT_EQ(SetTableStyleName(wb.handle, 0, "TableStyleLight1"), 0);
@@ -1111,7 +1111,7 @@ TEST(FormulonCApiTableStyleKinds, SetTableStyleRefusesToStrandAUser) {
   EXPECT_EQ(fm_workbook_set_table_style(wb.handle, &no_default), FM_STATUS_PRECONDITION_FAILED);
   EXPECT_STREQ(fm_get_last_error_message(),
                "table style is the default table style; the new style must apply to tables");
-  EXPECT_STREQ(fm_get_last_error_context(), "name=TableOnly kind=table users=1");
+  EXPECT_STREQ(fm_get_last_error_context(), "name=\"TableOnly\" kind=table users=1");
   fm_table_style_t read = FM_STRUCT_INIT(fm_table_style_t);
   int32_t present = 0;
   ASSERT_EQ(fm_workbook_get_table_style(wb.handle, "TableOnly", &present, &read), 0);
@@ -1140,7 +1140,7 @@ TEST(FormulonCApiTableStyleKinds, ALoadedDefaultThatExcludesItsKindRefusesNewObj
   EXPECT_EQ(AddTable(no_tables.handle, 0, &range, "Other", columns, 2, nullptr, 1, 0, &index),
             FM_STATUS_PRECONDITION_FAILED);
   EXPECT_STREQ(fm_get_last_error_message(), "the workbook's default table style does not apply to tables");
-  EXPECT_STREQ(fm_get_last_error_context(), "default=Both kind=table");
+  EXPECT_STREQ(fm_get_last_error_context(), "default=\"Both\" kind=table");
   EXPECT_EQ(TableCount(no_tables.handle), 1U);
   EXPECT_EQ(AddTable(no_tables.handle, 0, &range, "Other", columns, 2, "TableStyleLight1", 1, 0, &index), 0);
   ASSERT_EQ(UpdateStyleDefaults(no_tables.handle, "TableStyleLight1", nullptr), 0)
@@ -1158,7 +1158,7 @@ TEST(FormulonCApiTableStyleKinds, ALoadedDefaultThatExcludesItsKindRefusesNewObj
   std::size_t pivot_index = 99U;
   EXPECT_EQ(fm_sheet_add_pivot(no_pivots.handle, 0, &spec, &pivot_index), FM_STATUS_PRECONDITION_FAILED);
   EXPECT_STREQ(fm_get_last_error_message(), "the workbook's default PivotTable style does not apply to PivotTables");
-  EXPECT_STREQ(fm_get_last_error_context(), "default=Both kind=pivot");
+  EXPECT_STREQ(fm_get_last_error_context(), "default=\"Both\" kind=pivot");
 }
 
 TEST(FormulonCApiTableStyleKinds, ALoadedSlicerStyleNameIsKeptThroughASave) {

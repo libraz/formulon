@@ -319,21 +319,16 @@ Error detail::unknown_pivot_cache(std::uint32_t cache_id) {
                     "cache_id=" + std::to_string(cache_id));
 }
 
-namespace {
-
-// Refuses an empty pivot name or one another pivot on `sheet` holds.
-Expected<void, Error> check_pivot_name(const Sheet& sheet, std::string_view name, std::size_t self) {
+Expected<void, Error> Workbook::check_pivot_name(const Sheet& sheet, std::string_view name, std::size_t self) {
   if (name.empty()) {
     return make_error(FormulonErrorCode::kInvalidArgument, "name is empty");
   }
   if (pivot::pivot_name_taken(sheet, name, self)) {
     return make_error(FormulonErrorCode::kAlreadyExists, "name is already in use by another pivot",
-                      "name=" + std::string(name));
+                      "name=\"" + std::string(name) + "\"");
   }
   return Expected<void, Error>::Ok();
 }
-
-}  // namespace
 
 Expected<std::size_t, Error> Workbook::add_pivot_cache_field(std::uint32_t cache_id, pivot::PivotCacheField field) {
   pivot::PivotCache* cache = detail::find_mutable_pivot_cache(*this, cache_id);

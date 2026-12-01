@@ -1061,11 +1061,11 @@ TEST(WorkbookStyleKind, CheckRefusesOnlyAnExcludedCustomStyleAndSlicerStyles) {
   ASSERT_FALSE(table.has_value());
   EXPECT_EQ(table.error().code, FormulonErrorCode::kInvalidArgument);
   EXPECT_EQ(table.error().message, "style_name must name a style that applies to tables");
-  EXPECT_EQ(table.error().context, "style_name=pivotonly kind=table");
+  EXPECT_EQ(table.error().context, "style_name=\"pivotonly\" kind=table");
   const Expected<void, Error> pivot = wb.check_style_kind("TableOnly", StyleKind::kPivot);
   ASSERT_FALSE(pivot.has_value());
   EXPECT_EQ(pivot.error().message, "style_name must name a style that applies to PivotTables");
-  EXPECT_EQ(pivot.error().context, "style_name=TableOnly kind=pivot");
+  EXPECT_EQ(pivot.error().context, "style_name=\"TableOnly\" kind=pivot");
 
   EXPECT_TRUE(wb.check_style_kind("PivotOnly", StyleKind::kPivot).has_value());
   EXPECT_TRUE(wb.check_style_kind("TableOnly", StyleKind::kTable).has_value());

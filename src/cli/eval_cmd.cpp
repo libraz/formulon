@@ -245,7 +245,7 @@ int run_eval(const ArgList& args, std::ostream& out, std::ostream& err) {
       return rc;
     }
     if (auto rc = fm_workbook_set_calc_mode(wb.handle, FM_CALC_MODE_AUTO); rc != 0) {
-      return fail_with_last_error(err, "eval", kExitFailure);
+      return fail_with_last_error(err, "eval", rc);
     }
     if (sheet_spec.has_value()) {
       if (auto rc = resolve_sheet(wb.handle, *sheet_spec, &sheet_index, err, "eval"); rc != 0) {

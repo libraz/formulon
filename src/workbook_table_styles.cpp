@@ -43,7 +43,7 @@ Expected<void, Error> Workbook::check_style_kind(std::string_view name, StyleKin
   return make_error(FormulonErrorCode::kInvalidArgument,
                     std::string(field) + (table ? " must name a style that applies to tables"
                                                 : " must name a style that applies to PivotTables"),
-                    std::string(field) + "=" + std::string(name) + (table ? " kind=table" : " kind=pivot"));
+                    std::string(field) + "=\"" + std::string(name) + "\"" + (table ? " kind=table" : " kind=pivot"));
 }
 
 std::size_t Workbook::style_users(std::size_t index, StyleKind kind) const {
@@ -70,7 +70,8 @@ Expected<void, Error> Workbook::remove_table_style(std::string_view name) {
   TableStylesSection& section = styles_.table_styles;
   const std::size_t index = sheet_names::resolve_named(section.styles, name);
   if (index == sheet_names::kNotFound) {
-    return make_error(FormulonErrorCode::kNotFound, "name names no custom table style", "name=" + std::string(name));
+    return make_error(FormulonErrorCode::kNotFound, "name names no custom table style",
+                      "name=\"" + std::string(name) + "\"");
   }
   std::vector<std::size_t> tables_using;
   for (std::size_t t = 0; t < tables_.size(); ++t) {

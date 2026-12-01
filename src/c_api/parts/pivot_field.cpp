@@ -96,6 +96,81 @@ void sync_field_order(formulon::pivot::PivotTable& table, std::uint32_t field) {
   }
 }
 
+fm_status_t apply_set_pivot_page_field_order(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
+                                             const std::vector<std::uint32_t>& requested_order) {
+  formulon::pivot::PivotTable* table = nullptr;
+  if (fm_status_t rc = resolve_pivot_mut(wb, sheet_index, pivot_index, &table); rc != 0) {
+    return rc;
+  }
+  PivotEdit edit(wb->workbook(), sheet_index, pivot_index, *table);
+  for (const std::uint32_t field : table->page_field_order()) {
+    if (std::find(requested_order.begin(), requested_order.end(), field) == requested_order.end()) {
+      table->set_field_axis(field, formulon::pivot::PivotAxis::None);
+    }
+  }
+  std::vector<formulon::pivot::PivotPageField> pages;
+  pages.reserve(requested_order.size());
+  for (const std::uint32_t field : requested_order) {
+    if (const formulon::pivot::PivotPageField* kept = table->find_page_field(field); kept != nullptr) {
+      pages.push_back(*kept);
+    } else {
+      formulon::pivot::PivotPageField added;
+      added.field_index = field;
+      pages.push_back(added);
+    }
+    table->set_field_axis(field, formulon::pivot::PivotAxis::Page);
+    remove_from_field_order(*table, true, field);
+    remove_from_field_order(*table, false, field);
+  }
+  table->mutable_page_fields() = std::move(pages);
+  return edit.commit();
+}
+
+fm_status_t apply_clear_pivot_fields(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index) {
+  formulon::pivot::PivotTable* table = nullptr;
+  if (fm_status_t rc = resolve_pivot_mut(wb, sheet_index, pivot_index, &table); rc != 0) {
+    return rc;
+  }
+  PivotEdit edit(wb->workbook(), sheet_index, pivot_index, *table);
+  // Excel's Clear All: every field leaves its axis and the values area, and
+  // the filters go with them; the fields themselves stay.
+  for (std::uint32_t i = 0; i < table->fields().size(); ++i) {
+    table->set_field_axis(i, formulon::pivot::PivotAxis::None);
+  }
+  // Clear All removes every format with the fields; chart formats are left as they are.
+  table->mutable_data_fields().clear();
+  table->mutable_formats().clear();
+  table->erase_active_filters_if([](const formulon::pivot::PivotFilter&) { return true; });
+  table->mutable_row_field_order().clear();
+  table->mutable_col_field_order().clear();
+  // A Values marker can only lead an empty order.
+  if (table->row_values_position().has_value()) {
+    table->set_row_values_position(0U);
+  }
+  if (table->col_values_position().has_value()) {
+    table->set_col_values_position(0U);
+  }
+  return edit.commit();
+}
+
+fm_status_t apply_set_pivot_field_axis(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
+                                       std::size_t field_index, std::int32_t axis) {
+  formulon::pivot::PivotTable* table = nullptr;
+  if (fm_status_t rc = resolve_pivot_mut(wb, sheet_index, pivot_index, &table); rc != 0) {
+    return rc;
+  }
+  PivotEdit edit(wb->workbook(), sheet_index, pivot_index, *table);
+  if (axis == FM_PIVOT_AXIS_ABSENT) {
+    table->set_field_axis(static_cast<std::uint32_t>(field_index), formulon::pivot::PivotAxis::None);
+    formulon::pivot::drop_field_aggregates(*table, field_index);
+  } else {
+    table->set_field_axis(static_cast<std::uint32_t>(field_index),
+                          pivot_axis_from_fm(static_cast<fm_pivot_axis_t>(axis)));
+  }
+  sync_field_order(*table, static_cast<std::uint32_t>(field_index));
+  return edit.commit();
+}
+
 // Resolves `field_index` on a const pivot. Returns 0 with `*out_field` (and
 // `*out_table` when non-NULL) set, or the error status with the binding error
 // populated.
@@ -161,28 +236,12 @@ extern "C" fm_status_t fm_sheet_set_pivot_page_field_order(fm_workbook_t* wb, st
   }
   // The list is the axis's whole membership: a page field left out comes off
   // the axis, and a listed field moves onto it from wherever it was.
-  PivotEdit edit(wb->workbook(), sheet_index, pivot_index, *table);
-  for (const std::uint32_t field : table->page_field_order()) {
-    if (!requested_field[field]) {
-      table->set_field_axis(field, formulon::pivot::PivotAxis::None);
-    }
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
   }
-  std::vector<formulon::pivot::PivotPageField> pages;
-  pages.reserve(requested_order.size());
-  for (const std::uint32_t field : requested_order) {
-    if (const formulon::pivot::PivotPageField* kept = table->find_page_field(field); kept != nullptr) {
-      pages.push_back(*kept);
-    } else {
-      formulon::pivot::PivotPageField added;
-      added.field_index = field;
-      pages.push_back(added);
-    }
-    table->set_field_axis(field, formulon::pivot::PivotAxis::Page);
-    remove_from_field_order(*table, true, field);
-    remove_from_field_order(*table, false, field);
-  }
-  table->mutable_page_fields() = std::move(pages);
-  return edit.commit();
+  const fm_status_t applied = apply_set_pivot_page_field_order(wb, sheet_index, pivot_index, requested_order);
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1, false});
 }
 
 extern "C" fm_status_t fm_sheet_get_pivot_page_field_order(const fm_workbook_t* wb, std::size_t sheet_index,
@@ -231,26 +290,12 @@ extern "C" fm_status_t fm_sheet_clear_pivot_fields(fm_workbook_t* wb, std::size_
   if (fm_status_t rc = resolve_pivot_checked(wb, sheet_index, pivot_index, &table); rc != 0) {
     return rc;
   }
-  PivotEdit edit(wb->workbook(), sheet_index, pivot_index, *table);
-  // Excel's Clear All: every field leaves its axis and the values area, and
-  // the filters go with them; the fields themselves stay.
-  for (std::uint32_t i = 0; i < table->fields().size(); ++i) {
-    table->set_field_axis(i, formulon::pivot::PivotAxis::None);
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
   }
-  // Clear All removes every format with the fields; chart formats are left as they are.
-  table->mutable_data_fields().clear();
-  table->mutable_formats().clear();
-  table->erase_active_filters_if([](const formulon::pivot::PivotFilter&) { return true; });
-  table->mutable_row_field_order().clear();
-  table->mutable_col_field_order().clear();
-  // A Values marker can only lead an empty order.
-  if (table->row_values_position().has_value()) {
-    table->set_row_values_position(0U);
-  }
-  if (table->col_values_position().has_value()) {
-    table->set_col_values_position(0U);
-  }
-  return edit.commit();
+  const fm_status_t applied = apply_clear_pivot_fields(wb, sheet_index, pivot_index);
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1, false});
 }
 
 namespace {
@@ -276,6 +321,19 @@ fm_status_t resolve_pivot_field(fm_workbook_t* wb, std::size_t sheet_index, std:
   }
   *field = &mutable_table->mutable_fields()[field_index];
   return 0;
+}
+
+fm_status_t apply_clear_pivot_field_items(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
+                                          std::size_t field_index) {
+  formulon::pivot::PivotTable* table = nullptr;
+  formulon::pivot::PivotField* field = nullptr;
+  if (fm_status_t rc = resolve_pivot_field(wb, sheet_index, pivot_index, field_index, &table, &field); rc != 0) {
+    return rc;
+  }
+  PivotEdit edit(wb->workbook(), sheet_index, pivot_index, *table);
+  field->items.clear();
+  field->marker_items.clear();
+  return edit.commit();
 }
 
 // Grouping edits the shared cache, so every pivot drawing from it is left
@@ -316,19 +374,6 @@ fm_status_t read_group_bounds(std::int32_t auto_start, double start_value, std::
     *end = end_value;
   }
   return 0;
-}
-
-template <typename Mutation>
-fm_status_t mutate_pivot_field(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
-                               std::size_t field_index, Mutation&& mutation) {
-  formulon::pivot::PivotTable* table = nullptr;
-  formulon::pivot::PivotField* field = nullptr;
-  if (fm_status_t rc = resolve_pivot_field(wb, sheet_index, pivot_index, field_index, &table, &field); rc != 0) {
-    return rc;
-  }
-  PivotEdit edit(wb->workbook(), sheet_index, pivot_index, *table);
-  std::forward<Mutation>(mutation)(*field);
-  return edit.commit();
 }
 
 // Refuses an item for shared item `cache_index` when `field` already lists one.
@@ -420,6 +465,42 @@ class FieldPatchReader {
   fm_status_t rc_ = 0;
 };
 
+fm_status_t apply_update_pivot_field(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
+                                     std::size_t field_index, formulon::pivot::PivotFieldPatch patch,
+                                     const std::optional<std::string>& number_format_code) {
+  formulon::pivot::PivotTable* table = nullptr;
+  if (fm_status_t rc = resolve_pivot_mut(wb, sheet_index, pivot_index, &table); rc != 0) {
+    return rc;
+  }
+  if (number_format_code.has_value()) {
+    std::string id_text;
+    if (auto rc = pivot_num_fmt_id_text(wb->workbook(), number_format_code->c_str(), &id_text); rc != 0) {
+      return rc;
+    }
+    patch.number_format = std::move(id_text);
+  }
+  PivotEdit edit(wb->workbook(), sheet_index, pivot_index, *table);
+  if (auto applied = formulon::pivot::apply_field_patch(wb->workbook(), *table, field_index, patch); !applied) {
+    return finish_status(applied);
+  }
+  return edit.commit();
+}
+
+fm_status_t apply_update_pivot_field_item(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
+                                          std::size_t field_index, std::size_t item_index,
+                                          const formulon::pivot::PivotItemPatch& patch) {
+  formulon::pivot::PivotTable* table = nullptr;
+  if (fm_status_t rc = resolve_pivot_mut(wb, sheet_index, pivot_index, &table); rc != 0) {
+    return rc;
+  }
+  PivotEdit edit(wb->workbook(), sheet_index, pivot_index, *table);
+  if (auto applied = formulon::pivot::apply_item_patch(wb->workbook(), *table, field_index, item_index, patch);
+      !applied) {
+    return finish_status(applied);
+  }
+  return edit.commit();
+}
+
 formulon::pivot::FieldSortOrder field_sort_order_from_fm(std::int32_t order) {
   switch (order) {
     case FM_PIVOT_SORT_ORDER_ASCENDING:
@@ -454,16 +535,12 @@ extern "C" fm_status_t fm_sheet_set_pivot_field_axis(fm_workbook_t* wb, std::siz
   if (fm_status_t rc = resolve_pivot_field(wb, sheet_index, pivot_index, field_index, &table, &field); rc != 0) {
     return rc;
   }
-  PivotEdit edit(wb->workbook(), sheet_index, pivot_index, *table);
-  if (axis == FM_PIVOT_AXIS_ABSENT) {
-    table->set_field_axis(static_cast<std::uint32_t>(field_index), formulon::pivot::PivotAxis::None);
-    formulon::pivot::drop_field_aggregates(*table, field_index);
-  } else {
-    table->set_field_axis(static_cast<std::uint32_t>(field_index),
-                          pivot_axis_from_fm(static_cast<fm_pivot_axis_t>(axis)));
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
   }
-  sync_field_order(*table, static_cast<std::uint32_t>(field_index));
-  return edit.commit();
+  const fm_status_t applied = apply_set_pivot_field_axis(wb, sheet_index, pivot_index, field_index, axis);
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1, false});
 }
 
 extern "C" fm_status_t fm_sheet_update_pivot_field(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
@@ -511,24 +588,22 @@ extern "C" fm_status_t fm_sheet_update_pivot_field(fm_workbook_t* wb, std::size_
     return finish_status(checked);
   }
   const bool format_changes = number_format_code.has_value();
-  if (format_changes) {
-    std::string id_text;
-    if (auto rc = pivot_num_fmt_id_text(wb->workbook(), number_format_code->c_str(), &id_text); rc != 0) {
-      return rc;
-    }
-    next.number_format = std::move(id_text);
-  }
   const bool changes = format_changes || next.custom_name || next.default_subtotal || next.insert_blank_row ||
                        next.fill_down_labels || next.show_all || next.subtotal_top || next.sort_order ||
                        next.sort_by_field || next.show_detail;
   if (!changes) {
-    return 0;
+    if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kNever); gate != 0) {
+      return gate;
+    }
+    return formulon::c_api::parts::finish_counted_edit(wb, 0, formulon::EditPasses{0, false});
   }
-  PivotEdit edit(wb->workbook(), sheet_index, pivot_index, *table);
-  if (auto applied = formulon::pivot::apply_field_patch(wb->workbook(), *table, field_index, next); !applied) {
-    return finish_status(applied);
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
   }
-  return edit.commit();
+  const fm_status_t applied =
+      apply_update_pivot_field(wb, sheet_index, pivot_index, field_index, std::move(next), number_format_code);
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1, false});
 }
 
 extern "C" fm_status_t fm_sheet_update_pivot_field_item(fm_workbook_t* wb, std::size_t sheet_index,
@@ -563,14 +638,18 @@ extern "C" fm_status_t fm_sheet_update_pivot_field_item(fm_workbook_t* wb, std::
     return finish_status(checked);
   }
   if (!next.visible && !next.show_detail && !next.caption && !next.clear_caption) {
-    return 0;
+    if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kNever); gate != 0) {
+      return gate;
+    }
+    return formulon::c_api::parts::finish_counted_edit(wb, 0, formulon::EditPasses{0, false});
   }
-  PivotEdit edit(wb->workbook(), sheet_index, pivot_index, *table);
-  if (auto applied = formulon::pivot::apply_item_patch(wb->workbook(), *table, field_index, item_index, next);
-      !applied) {
-    return finish_status(applied);
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
   }
-  return edit.commit();
+  const fm_status_t applied =
+      apply_update_pivot_field_item(wb, sheet_index, pivot_index, field_index, item_index, next);
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1, false});
 }
 
 namespace {
@@ -580,6 +659,38 @@ void follow_items_order(formulon::pivot::PivotField& field) {
   if (!field.sort.stated && field.sort.by_field.empty()) {
     field.sort.manual = true;
   }
+}
+
+fm_status_t apply_add_pivot_field_item(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
+                                       std::size_t field_index, formulon::pivot::PivotItem item,
+                                       std::size_t* out_index) {
+  formulon::pivot::PivotTable* table = nullptr;
+  formulon::pivot::PivotField* field = nullptr;
+  if (fm_status_t rc = resolve_pivot_field(wb, sheet_index, pivot_index, field_index, &table, &field); rc != 0) {
+    return rc;
+  }
+  PivotEdit edit(wb->workbook(), sheet_index, pivot_index, *table);
+  field->items.push_back(std::move(item));
+  follow_items_order(*field);
+  const std::size_t added = field->items.size() - 1U;
+  const fm_status_t status = edit.commit();
+  if (status == 0) {
+    *out_index = added;
+  }
+  return status;
+}
+
+fm_status_t apply_set_pivot_field_subtotal_functions(fm_workbook_t* wb, std::size_t sheet_index,
+                                                     std::size_t pivot_index, std::size_t field_index,
+                                                     const std::vector<formulon::pivot::SubtotalFn>& functions) {
+  formulon::pivot::PivotTable* table = nullptr;
+  formulon::pivot::PivotField* field = nullptr;
+  if (fm_status_t rc = resolve_pivot_field(wb, sheet_index, pivot_index, field_index, &table, &field); rc != 0) {
+    return rc;
+  }
+  PivotEdit edit(wb->workbook(), sheet_index, pivot_index, *table);
+  field->subtotal_fns = functions;
+  return edit.commit();
 }
 
 }  // namespace
@@ -628,15 +739,13 @@ extern "C" fm_status_t fm_sheet_add_pivot_field_item(fm_workbook_t* wb, std::siz
       return rc;
     }
   }
-  PivotEdit edit(wb->workbook(), sheet_index, pivot_index, *table);
-  field->items.push_back(std::move(item));
-  follow_items_order(*field);
-  const std::size_t added = field->items.size() - 1U;
-  const fm_status_t status = edit.commit();
-  if (status == 0) {
-    *out_index = added;
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
   }
-  return status;
+  const fm_status_t applied =
+      apply_add_pivot_field_item(wb, sheet_index, pivot_index, field_index, std::move(item), out_index);
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1, false});
 }
 
 extern "C" fm_status_t fm_sheet_add_pivot_field_item_by_cache_index(fm_workbook_t* wb, std::size_t sheet_index,
@@ -655,34 +764,26 @@ extern "C" fm_status_t fm_sheet_add_pivot_field_item_by_cache_index(fm_workbook_
     return check_limit(cache_index, static_cast<std::size_t>(std::numeric_limits<std::uint32_t>::max()) + 1U,
                        "cache_index");
   }
-  {
-    formulon::pivot::PivotField* field = nullptr;
-    if (fm_status_t rc = resolve_pivot_field(wb, sheet_index, pivot_index, field_index, nullptr, &field); rc != 0) {
-      return rc;
-    }
-    if (fm_status_t rc = refuse_listed_item(*field, field_index, static_cast<std::uint32_t>(cache_index)); rc != 0) {
-      return rc;
-    }
+  formulon::pivot::PivotTable* table = nullptr;
+  formulon::pivot::PivotField* field = nullptr;
+  if (fm_status_t rc = resolve_pivot_field(wb, sheet_index, pivot_index, field_index, &table, &field); rc != 0) {
+    return rc;
   }
-  std::size_t added = 0;
-  const fm_status_t status = mutate_pivot_field(
-      wb, sheet_index, pivot_index, field_index,
-      [cache_index = static_cast<std::uint32_t>(cache_index), visible, &added](formulon::pivot::PivotField& field) {
-        // The label is left empty: evaluation derives it from the bound shared item
-        // (`pivot_item_label`). A binding that resolves to a blank value has no
-        // label, which is what makes this the constructor for the blank item.
-        formulon::pivot::PivotItem item;
-        item.visible = visible != 0;
-        item.has_cache_index = true;
-        item.cache_index = cache_index;
-        field.items.push_back(std::move(item));
-        follow_items_order(field);
-        added = field.items.size() - 1U;
-      });
-  if (status == 0) {
-    *out_index = added;
+  if (fm_status_t rc = refuse_listed_item(*field, field_index, static_cast<std::uint32_t>(cache_index)); rc != 0) {
+    return rc;
   }
-  return status;
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
+  }
+  // A bound item derives its label from the shared cache value.
+  formulon::pivot::PivotItem item;
+  item.visible = visible != 0;
+  item.has_cache_index = true;
+  item.cache_index = static_cast<std::uint32_t>(cache_index);
+  const fm_status_t applied =
+      apply_add_pivot_field_item(wb, sheet_index, pivot_index, field_index, std::move(item), out_index);
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1, false});
 }
 
 extern "C" fm_status_t fm_sheet_clear_pivot_field_items(fm_workbook_t* wb, std::size_t sheet_index,
@@ -691,10 +792,17 @@ extern "C" fm_status_t fm_sheet_clear_pivot_field_items(fm_workbook_t* wb, std::
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  return mutate_pivot_field(wb, sheet_index, pivot_index, field_index, [](formulon::pivot::PivotField& field) {
-    field.items.clear();
-    field.marker_items.clear();
-  });
+  formulon::pivot::PivotTable* table = nullptr;
+  formulon::pivot::PivotField* field = nullptr;
+  if (fm_status_t rc = resolve_pivot_field(wb, sheet_index, pivot_index, field_index, &table, &field); rc != 0) {
+    return rc;
+  }
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = apply_clear_pivot_field_items(wb, sheet_index, pivot_index, field_index);
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1, false});
 }
 
 extern "C" fm_status_t fm_sheet_set_pivot_field_subtotal_functions(fm_workbook_t* wb, std::size_t sheet_index,
@@ -722,8 +830,18 @@ extern "C" fm_status_t fm_sheet_set_pivot_field_subtotal_functions(fm_workbook_t
     seen |= bit;
     functions.push_back(pivot_subtotal_from_fm(static_cast<fm_pivot_aggregation_t>(aggregations[i])));
   }
-  return mutate_pivot_field(wb, sheet_index, pivot_index, field_index,
-                            [&functions](formulon::pivot::PivotField& field) { field.subtotal_fns = functions; });
+  formulon::pivot::PivotTable* table = nullptr;
+  formulon::pivot::PivotField* field = nullptr;
+  if (fm_status_t rc = resolve_pivot_field(wb, sheet_index, pivot_index, field_index, &table, &field); rc != 0) {
+    return rc;
+  }
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied =
+      apply_set_pivot_field_subtotal_functions(wb, sheet_index, pivot_index, field_index, functions);
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1, false});
 }
 
 extern "C" fm_status_t fm_sheet_set_pivot_field_date_group(fm_workbook_t* wb, std::size_t sheet_index,

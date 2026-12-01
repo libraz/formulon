@@ -6,6 +6,7 @@
 // reads a cycle is never listed, a cross-sheet cycle is listed on each sheet
 // for that sheet's members, and iterative calculation lists nothing.
 
+#include <array>
 #include <cstdint>
 #include <utility>
 #include <vector>
@@ -58,6 +59,53 @@ TEST(FormulonCApiCircularReference, ASelfReferenceIsItsOwnCycle) {
   Formula(wb.handle, 0, 1U, 1U, "=B2+1");
   ASSERT_EQ(fm_workbook_recalc(wb.handle), FM_STATUS_OK);
   EXPECT_EQ(Circular(wb.handle, 0), (Cells{{1U, 1U}}));
+}
+
+TEST(FormulonCApiEditCalc, ClosingTwoCellCycleKeepsEarlierValue) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  Formula(wb.handle, 0U, 0U, 0U, "=B1+1");
+  Formula(wb.handle, 0U, 0U, 1U, "=A1+1");
+
+  fm_value_t a1{};
+  fm_value_t b1{};
+  ASSERT_EQ(fm_sheet_get_value(wb.handle, 0U, 0U, 0U, &a1), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_get_value(wb.handle, 0U, 0U, 1U, &b1), FM_STATUS_OK);
+  ASSERT_EQ(a1.kind, FM_VALUE_KIND_NUMBER);
+  ASSERT_EQ(b1.kind, FM_VALUE_KIND_NUMBER);
+  EXPECT_DOUBLE_EQ(a1.u.number, 1.0);
+  EXPECT_DOUBLE_EQ(b1.u.number, 0.0);
+}
+
+TEST(FormulonCApiEditCalc, ThreeCellClosureOrdersKeepEarlierValues) {
+  constexpr std::array<std::array<std::uint32_t, 3>, 6> orders = {{
+      {{0U, 1U, 2U}},
+      {{0U, 2U, 1U}},
+      {{1U, 0U, 2U}},
+      {{1U, 2U, 0U}},
+      {{2U, 0U, 1U}},
+      {{2U, 1U, 0U}},
+  }};
+  constexpr std::array<const char*, 3> formulas = {{"=B1+1", "=C1+1", "=A1+1"}};
+
+  for (const auto& order : orders) {
+    SCOPED_TRACE(order[0]);
+    SCOPED_TRACE(order[1]);
+    SCOPED_TRACE(order[2]);
+    WorkbookGuard wb;
+    ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+    for (const std::uint32_t cell : order) {
+      Formula(wb.handle, 0U, 0U, cell, formulas[cell]);
+    }
+
+    for (std::uint32_t cell = 0U; cell < 3U; ++cell) {
+      fm_value_t value{};
+      ASSERT_EQ(fm_sheet_get_value(wb.handle, 0U, 0U, cell, &value), FM_STATUS_OK);
+      ASSERT_EQ(value.kind, FM_VALUE_KIND_NUMBER);
+      const double expected = cell == order[2] ? 0.0 : (cell == (order[2] + 2U) % 3U ? 1.0 : 2.0);
+      EXPECT_DOUBLE_EQ(value.u.number, expected);
+    }
+  }
 }
 
 // A cell that only reads a cycle (c7 C1, d9 A1) is never reported.

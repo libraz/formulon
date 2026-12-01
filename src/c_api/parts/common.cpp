@@ -23,6 +23,7 @@
 #include "eval/coerce.h"
 #include "eval/formula_entry.h"
 #include "eval/function_registry.h"
+#include "eval/recalc_reentry.h"
 #include "num_fmt_locale.h"
 #include "parser/formula_prefix.h"
 #include "parser/parse_status.h"
@@ -233,6 +234,50 @@ fm_status_t check_struct_size(std::uint32_t got, std::size_t v1_size, const char
 fm_status_t ensure_calculated(const fm_workbook_t* wb) {
   return finish_status(
       const_cast<fm_workbook_t*>(wb)->workbook().ensure_calculated(formulon::eval::default_registry()));
+}
+
+fm_status_t begin_counted_edit(fm_workbook_t* wb, formulon::EditSettle settle) {
+  const auto result = [&] {
+    const ScopedLastErrorState saved;
+    return wb->workbook_before_refresh_on_load().begin_counted_edit(formulon::eval::default_registry(), settle);
+  }();
+  if (!result) {
+    return set_binding_error(FormulonErrorCode::kGraphRecalcReentrant,
+                             "the workbook cannot be edited inside a recalc or a host function callback");
+  }
+  return 0;
+}
+
+fm_status_t finish_counted_edit(fm_workbook_t* wb, fm_status_t applied, formulon::EditPasses passes) {
+  auto result = [&] {
+    const ScopedLastErrorState saved;
+    return wb->workbook_before_refresh_on_load().finish_counted_edit(formulon::eval::default_registry(), passes,
+                                                                     applied == 0);
+  }();
+  if (applied != 0 || result) {
+    return applied;
+  }
+  formulon::Error& error = result.error();
+  if (!error.context.empty()) {
+    error.context += ' ';
+  }
+  error.context += "edit=applied";
+  return set_last_error(error);
+}
+
+formulon::EditSettle formula_edit_settle(fm_workbook_t* wb, std::size_t sheet, std::uint32_t first_row,
+                                         std::uint32_t first_col, std::uint32_t last_row, std::uint32_t last_col,
+                                         std::string_view formula) {
+  auto& book = wb->workbook_before_refresh_on_load();
+  // Inside a recalc the edit is refused, so nothing may resolve closure state here.
+  if (formulon::eval::detail::in_engine_reentry_scope() || book.calc_mode() == formulon::CalcMode::kManual ||
+      !book.has_dirty_cells() || book.counts_edits()) {
+    return formulon::EditSettle::kWhenCounting;
+  }
+  return book.formula_write_closure(sheet, first_row, first_col, last_row, last_col, formula) ==
+                 formulon::EditClosure::kMay
+             ? formulon::EditSettle::kBeforeClosing
+             : formulon::EditSettle::kWhenCounting;
 }
 
 // These C enums carry the engine ordinals unchanged; pin the last member of each.
@@ -882,6 +927,16 @@ namespace {
 using StoredEntry = formulon::eval::EntryResult (*)(const formulon::Workbook&, formulon::eval::EnteredCallSpellings&,
                                                     std::string_view, std::string*, formulon::parser::ParseFailure*);
 
+template <typename Check>
+formulon::eval::EntryResult check_entry_spelling(const fm_workbook_t* wb, Check check) {
+  if (formulon::eval::detail::in_engine_reentry_scope()) {
+    // A refused edit must not change the spelling used by a later formula.
+    auto spellings = wb->entered_call_spellings;
+    return check(wb->workbook_before_refresh_on_load(), spellings);
+  }
+  return check(wb->workbook(), wb->entered_call_spellings);
+}
+
 fm_status_t check_stored_entry(const fm_workbook_t* wb, std::string_view formula, std::string_view context,
                                std::string* out, StoredEntry enter) {
   if (formula.empty()) {
@@ -890,8 +945,8 @@ fm_status_t check_stored_entry(const fm_workbook_t* wb, std::string_view formula
   }
   std::string stored;
   formulon::parser::ParseFailure failure;
-  const formulon::eval::EntryResult result =
-      enter(wb->workbook(), wb->entered_call_spellings, formula, &stored, &failure);
+  const auto result = check_entry_spelling(
+      wb, [&](const auto& book, auto& spellings) { return enter(book, spellings, formula, &stored, &failure); });
   if (auto rc = entry_status(result, formula, failure, context); rc != 0) {
     return rc;
   }
@@ -945,8 +1000,9 @@ bool parse_runtime_id(std::string_view text, std::uint32_t* out) {
 fm_status_t check_entered_cell_formula(const fm_workbook_t* wb, std::size_t sheet, std::uint32_t row, std::uint32_t col,
                                        std::string_view formula, std::string_view context, std::string* bound) {
   formulon::parser::ParseFailure failure;
-  const formulon::eval::EntryResult result = formulon::eval::enter_cell_formula(
-      wb->workbook(), wb->entered_call_spellings, sheet, row, col, formula, bound, &failure);
+  const auto result = check_entry_spelling(wb, [&](const auto& book, auto& spellings) {
+    return formulon::eval::enter_cell_formula(book, spellings, sheet, row, col, formula, bound, &failure);
+  });
   return entry_status(result, formula, failure, context);
 }
 
@@ -1035,5 +1091,7 @@ fm_status_t patch_op_refusal(fm_patch_op_t op, const std::string& field) {
 }  // namespace formulon
 
 void fm_workbook::settle_pivot_refresh_on_load() {
-  wb->settle_pivot_refresh_on_load(formulon::eval::default_registry());
+  if (!formulon::eval::detail::in_engine_reentry_scope()) {
+    wb->settle_pivot_refresh_on_load(formulon::eval::default_registry());
+  }
 }

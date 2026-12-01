@@ -197,7 +197,7 @@ fm_status_t resolve_function_name(const char* name_field, const char* name, cons
   }
   const char* canonical = formulon::eval::resolve_builtin_function_name(lookup);
   if (canonical == nullptr) {
-    return not_found("unknown function", std::string(name_field) + "=" + name);
+    return not_found("unknown function", std::string(name_field) + "=\"" + name + "\"");
   }
   const char* localized = localize ? formulon::eval::localized_function_name(locale, canonical) : nullptr;
   *out = localized != nullptr ? localized : canonical;

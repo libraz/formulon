@@ -87,27 +87,65 @@ bool name_in_use(const std::vector<TableMetadata>& tables, const std::vector<io:
   return false;
 }
 
-Expected<void, Error> check_table_identity(const Workbook& wb, std::string_view name, std::string_view display_name,
-                                           std::optional<std::size_t> self) {
+Expected<void, Error> check_table_name_syntax(const Workbook& wb, std::string_view name, std::string_view display_name,
+                                              std::optional<std::size_t> self) {
   if (name.empty() || !is_valid_table_name(display_name)) {
-    return detail::invalid_argument("name is not a valid table name",
-                                    "name=" + std::string(name) + " display_name=" + std::string(display_name));
+    return detail::invalid_argument(
+        "name is not a valid table name",
+        "name=\"" + std::string(name) + "\" display_name=\"" + std::string(display_name) + "\"");
   }
   const LocaleFacts& locale = locale_facts(wb.excel_profile());
   const bool keeps_own_name = self.has_value() && (sheet_names::write_collides(wb.tables()[*self].name, name) ||
                                                    sheet_names::write_collides(wb.tables()[*self].display_name, name));
   if (!keeps_own_name && (opens_with_r1c1(name, locale.r1c1_row, locale.r1c1_col) ||
                           opens_with_r1c1(display_name, locale.r1c1_row, locale.r1c1_col))) {
-    return detail::invalid_argument("name is not a valid table name",
-                                    "name=" + std::string(name) + " display_name=" + std::string(display_name));
+    return detail::invalid_argument(
+        "name is not a valid table name",
+        "name=\"" + std::string(name) + "\" display_name=\"" + std::string(display_name) + "\"");
   }
+  return Expected<void, Error>::Ok();
+}
+
+Expected<void, Error> check_table_name_available(const Workbook& wb, std::string_view name,
+                                                 std::string_view display_name, std::optional<std::size_t> self) {
   if (name_in_use(wb.tables(), io::xlsb::xlsb_retained_tables(wb), wb.defined_names(), name, display_name, self)) {
-    return make_error(FormulonErrorCode::kAlreadyExists, "table name already exists", "name=" + std::string(name));
+    return make_error(FormulonErrorCode::kAlreadyExists, "table name already exists",
+                      "name=\"" + std::string(name) + "\"");
   }
   return Expected<void, Error>::Ok();
 }
 
 }  // namespace
+
+Expected<void, Error> Workbook::check_add_table(std::size_t sheet_index, std::string_view ref,
+                                                const std::optional<MergeRange>& rect, std::string_view name,
+                                                std::string_view display_name, std::size_t column_count,
+                                                bool header_row, bool totals_row,
+                                                std::optional<std::string_view> style_name) const {
+  if (sheet_index >= sheet_count() || ref.empty() || name.empty() || display_name.empty() || column_count == 0U) {
+    return detail::invalid_argument("sheet_index is out of range, or name, range, or column_names is empty");
+  }
+  const std::size_t width = rect ? static_cast<std::size_t>(rect->last_col - rect->first_col) + 1U : 0U;
+  if (width != column_count) {
+    return detail::invalid_argument("column_count does not match the range width",
+                                    "ref=" + std::string(ref) + " column_count=" + std::to_string(column_count));
+  }
+  const bool header_only = header_row && rect->first_row == rect->last_row;
+  if (header_only && totals_row) {
+    return detail::invalid_argument("header_row and totals_row need a range of at least two rows",
+                                    "ref=" + std::string(ref));
+  }
+  RETURN_IF_ERROR(check_table_name_syntax(*this, name, display_name, std::nullopt));
+  RETURN_IF_ERROR(check_table_name_available(*this, name, display_name, std::nullopt));
+  if (style_name.has_value()) {
+    RETURN_IF_ERROR(check_style_kind(*style_name, StyleKind::kTable));
+  }
+  if (header_only && rect->last_row + 1U >= Sheet::kMaxRows) {
+    return make_error(FormulonErrorCode::kPreconditionFailed,
+                      "range cannot be a header row on the last row of the grid", "ref=" + std::string(ref));
+  }
+  return Expected<void, Error>::Ok();
+}
 
 namespace detail {
 
@@ -203,31 +241,15 @@ Expected<void, Error> check_table_range_free(const Workbook& wb, std::size_t she
 
 Expected<std::size_t, Error> Workbook::add_table(TableMetadata table) {
   const auto rect = parse_a1_rectangle(table.ref);
-  if (table.sheet_index >= sheet_count() || table.ref.empty() || table.name.empty() || table.display_name.empty() ||
-      table.columns.empty()) {
-    return detail::invalid_argument("sheet_index is out of range, or name, range, or column_names is empty");
-  }
-  const std::size_t width = rect ? static_cast<std::size_t>(rect->last_col - rect->first_col) + 1U : 0U;
-  if (width != table.columns.size()) {
-    return detail::invalid_argument("column_count does not match the range width",
-                                    "ref=" + table.ref + " column_count=" + std::to_string(table.columns.size()));
-  }
-  // A header-only range takes a blank data row below it; one row cannot hold both a header and a totals row.
+  RETURN_IF_ERROR(check_add_table(
+      table.sheet_index, table.ref, rect, table.name, table.display_name, table.columns.size(), table.header_row,
+      table.totals_row,
+      table.style_info.present ? std::optional<std::string_view>(table.style_info.name) : std::nullopt));
+  // A header-only range takes a blank data row below it.
   const bool header_only = table.header_row && rect->first_row == rect->last_row;
-  if (header_only && table.totals_row) {
-    return detail::invalid_argument("header_row and totals_row need a range of at least two rows", "ref=" + table.ref);
-  }
-  RETURN_IF_ERROR(check_table_identity(*this, table.name, table.display_name, std::nullopt));
-  if (table.style_info.present) {
-    RETURN_IF_ERROR(check_style_kind(table.style_info.name, StyleKind::kTable));
-  }
   MergeRange extent = *rect;
   std::vector<PendingShift> shifts;
   if (header_only) {
-    if (rect->last_row + 1U >= Sheet::kMaxRows) {
-      return make_error(FormulonErrorCode::kPreconditionFailed,
-                        "range cannot be a header row on the last row of the grid", "ref=" + table.ref);
-    }
     const MergeRange placeholder{rect->last_row + 1U, rect->first_col, rect->last_row + 1U, rect->last_col};
     for (std::uint32_t col = placeholder.first_col; col <= placeholder.last_col && shifts.empty(); ++col) {
       if (detail::cell_is_occupied(sheets_[table.sheet_index], placeholder.first_row, col)) {
@@ -493,7 +515,8 @@ Expected<void, Error> Workbook::rename_table(std::size_t index, std::string name
     return make_error(FormulonErrorCode::kInvalidArgument, "index out of range",
                       "index=" + std::to_string(index) + " table_count=" + std::to_string(tables_.size()));
   }
-  RETURN_IF_ERROR(check_table_identity(*this, name, display_name, index));
+  RETURN_IF_ERROR(check_table_name_syntax(*this, name, display_name, index));
+  RETURN_IF_ERROR(check_table_name_available(*this, name, display_name, index));
   const std::vector<std::string> new_table_names{name, display_name};
   const std::vector<eval::CellNodeId> newly_resolved =
       unresolved_table_reference_formula_cells(sheets_, *this, new_table_names);

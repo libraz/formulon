@@ -29,6 +29,7 @@ using formulon::drop_stateless_columns;
 using formulon::kMaxColumnWidthChars;
 using formulon::kMaxOutlineLevel;
 using formulon::overlay_column_span;
+using formulon::c_api::parts::begin_counted_edit;
 using formulon::c_api::parts::check_cell_xf_index;
 using formulon::c_api::parts::check_column_span;
 using formulon::c_api::parts::check_finite_non_negative;
@@ -41,6 +42,7 @@ using formulon::c_api::parts::check_sheet_index;
 using formulon::c_api::parts::check_sheet_rect;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::copy_owned_bytes;
+using formulon::c_api::parts::finish_counted_edit;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::null_argument;
@@ -249,15 +251,8 @@ extern "C" fm_status_t fm_sheet_set_column_outline(fm_workbook_t* wb, size_t she
   return 0;
 }
 
-extern "C" fm_status_t fm_sheet_set_column_collapsed(fm_workbook_t* wb, size_t sheet_index, uint32_t first,
-                                                     uint32_t last, int32_t collapsed) {
-  clear_last_error();
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_sheet_column_span(wb, sheet_index, first, last); rc != 0) {
-    return rc;
-  }
+static fm_status_t apply_set_column_collapsed(fm_workbook_t* wb, size_t sheet_index, uint32_t first, uint32_t last,
+                                              int32_t collapsed) {
   formulon::SheetLayout& layout = wb->workbook().sheet(sheet_index).mutable_layout();
   overlay_column_span(
       layout, first, last,
@@ -269,6 +264,22 @@ extern "C" fm_status_t fm_sheet_set_column_collapsed(fm_workbook_t* wb, size_t s
     drop_stateless_columns(layout);
   }
   return 0;
+}
+
+extern "C" fm_status_t fm_sheet_set_column_collapsed(fm_workbook_t* wb, size_t sheet_index, uint32_t first,
+                                                     uint32_t last, int32_t collapsed) {
+  clear_last_error();
+  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
+    return rc;
+  }
+  if (auto rc = check_sheet_column_span(wb, sheet_index, first, last); rc != 0) {
+    return rc;
+  }
+  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = apply_set_column_collapsed(wb, sheet_index, first, last, collapsed);
+  return finish_counted_edit(wb, applied, {1U, false});
 }
 
 extern "C" fm_status_t fm_sheet_set_column_xf_index(fm_workbook_t* wb, size_t sheet_index, uint32_t first,
@@ -405,15 +416,8 @@ extern "C" fm_status_t fm_sheet_set_row_auto_height(fm_workbook_t* wb, size_t sh
   return store_row_height(wb, sheet_index, first, last, height, false);
 }
 
-extern "C" fm_status_t fm_sheet_set_row_hidden(fm_workbook_t* wb, size_t sheet_index, uint32_t first, uint32_t last,
-                                               int32_t hidden) {
-  clear_last_error();
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_sheet_row_span(wb, sheet_index, first, last); rc != 0) {
-    return rc;
-  }
+static fm_status_t apply_set_row_hidden(fm_workbook_t* wb, size_t sheet_index, uint32_t first, uint32_t last,
+                                        int32_t hidden) {
   RowHiddenEdit edit{hidden != 0, false};
   overlay_row_span(
       wb->workbook().sheet(sheet_index), first, last,
@@ -431,6 +435,22 @@ extern "C" fm_status_t fm_sheet_set_row_hidden(fm_workbook_t* wb, size_t sheet_i
     wb->workbook().mark_row_visibility_dependents_dirty();
   }
   return 0;
+}
+
+extern "C" fm_status_t fm_sheet_set_row_hidden(fm_workbook_t* wb, size_t sheet_index, uint32_t first, uint32_t last,
+                                               int32_t hidden) {
+  clear_last_error();
+  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
+    return rc;
+  }
+  if (auto rc = check_sheet_row_span(wb, sheet_index, first, last); rc != 0) {
+    return rc;
+  }
+  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = apply_set_row_hidden(wb, sheet_index, first, last, hidden);
+  return finish_counted_edit(wb, applied, {1U, false});
 }
 
 extern "C" fm_status_t fm_sheet_set_row_outline(fm_workbook_t* wb, size_t sheet_index, uint32_t first, uint32_t last,
@@ -453,6 +473,17 @@ extern "C" fm_status_t fm_sheet_set_row_outline(fm_workbook_t* wb, size_t sheet_
   return 0;
 }
 
+static fm_status_t apply_set_row_collapsed(fm_workbook_t* wb, size_t sheet_index, uint32_t first, uint32_t last,
+                                           int32_t collapsed) {
+  formulon::Sheet& sheet = wb->workbook().sheet(sheet_index);
+  if (collapsed != 0) {
+    overlay_row_span(sheet, first, last, [](formulon::RowLayout& entry, void*) { entry.collapsed = true; }, nullptr);
+    return 0;
+  }
+  clear_row_flags(sheet, first, last, [](formulon::RowLayout& entry) { entry.collapsed = false; });
+  return 0;
+}
+
 extern "C" fm_status_t fm_sheet_set_row_collapsed(fm_workbook_t* wb, size_t sheet_index, uint32_t first, uint32_t last,
                                                   int32_t collapsed) {
   clear_last_error();
@@ -462,13 +493,11 @@ extern "C" fm_status_t fm_sheet_set_row_collapsed(fm_workbook_t* wb, size_t shee
   if (auto rc = check_sheet_row_span(wb, sheet_index, first, last); rc != 0) {
     return rc;
   }
-  formulon::Sheet& sheet = wb->workbook().sheet(sheet_index);
-  if (collapsed != 0) {
-    overlay_row_span(sheet, first, last, [](formulon::RowLayout& entry, void*) { entry.collapsed = true; }, nullptr);
-    return 0;
+  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
+    return gate;
   }
-  clear_row_flags(sheet, first, last, [](formulon::RowLayout& entry) { entry.collapsed = false; });
-  return 0;
+  const fm_status_t applied = apply_set_row_collapsed(wb, sheet_index, first, last, collapsed);
+  return finish_counted_edit(wb, applied, {1U, false});
 }
 
 extern "C" fm_status_t fm_sheet_set_row_xf_index(fm_workbook_t* wb, size_t sheet_index, uint32_t first, uint32_t last,

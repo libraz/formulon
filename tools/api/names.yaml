@@ -10,7 +10,9 @@
 # partial update whose keys are fields of `patch_record`, or `patch_record: none` with a
 # `patch_reason` when no getter returns a record.
 # `reads_values: true` marks a C function that computes pending cells before it reads (Auto
-# calculation); `resolved: true` a read whose XF-family indices are resolved output, and
+# calculation). `calculates: true` marks a C edit that can calculate after applying a change
+# in a workbook with circular-reference state when the calculation mode it leaves is automatic.
+# `resolved: true` marks a read whose XF-family indices are resolved output, and
 # `color: resolved` a record, field or op whose colours are rendered results. `namespace: ooxml`
 # publishes a `Workbook` / `Sheet` op under `.ooxml` instead of on the class. A `params` slot may be
 # `{ type, default }`: the binding may omit that trailing argument (`today`: the pinned clock, else
@@ -4879,6 +4881,7 @@ entries:
     returns: "union:Sheet"
     params: { name: { default: null } }
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_add_sheet, js: addSheet, py: add_sheet }
     facade: handwritten
     add_returns: handle
@@ -4891,6 +4894,7 @@ entries:
     py: move_sheet
     params: { insert_before: { default: null } }
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_move_sheet, js: moveSheet, py: move_sheet }
     facade: handwritten
     handle: { class: Sheet, js: move, py: move, supplies: [sheet] }
@@ -4903,6 +4907,7 @@ entries:
     py: copy_sheet
     returns: "union:Sheet"
     surfaces: [c, wasm, native, py]
+    calculates: true
     facade: handwritten
   active_sheet.get:
     kind: op
@@ -4935,6 +4940,7 @@ entries:
     js: removeSheet
     py: remove_sheet
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_remove_sheet, js: removeSheet, py: remove_sheet }
     facade: handwritten
   sheet.rename:
@@ -4945,6 +4951,7 @@ entries:
     js: renameSheet
     py: rename_sheet
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_rename_sheet, js: renameSheet, py: rename_sheet }
     facade: handwritten
     handle: { class: Sheet, js: rename, py: rename, supplies: [sheet] }
@@ -4964,6 +4971,7 @@ entries:
     js: setDefinedName
     py: set_defined_name
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_set_defined_name, js: setDefinedName, py: set_defined_name }
   defined_name_key.resolve:
     kind: op
@@ -5022,6 +5030,7 @@ entries:
     js: insertRows
     py: insert_rows
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_insert_rows, js: insertRows, py: insert_rows }
     span_args: [[0, row, span]]
   rows.delete:
@@ -5033,6 +5042,7 @@ entries:
     js: deleteRows
     py: delete_rows
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_delete_rows, js: deleteRows, py: delete_rows }
     span_args: [[0, row, span]]
   cols.insert:
@@ -5044,6 +5054,7 @@ entries:
     js: insertColumns
     py: insert_columns
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_insert_cols, js: insertCols, py: insert_cols }
     span_args: [[0, col, span]]
   cols.delete:
@@ -5055,6 +5066,7 @@ entries:
     js: deleteColumns
     py: delete_columns
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_delete_cols, js: deleteCols, py: delete_cols }
     span_args: [[0, col, span]]
   number.set:
@@ -5067,6 +5079,7 @@ entries:
     py: set_number
     cell_args: [[0, 1]]
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_set_number, js: setNumber, py: set_number }
   bool.set:
     kind: op
@@ -5079,6 +5092,7 @@ entries:
     params: { value: bool }
     cell_args: [[0, 1]]
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_set_bool, js: setBool, py: set_bool }
   error.set:
     kind: op
@@ -5090,6 +5104,7 @@ entries:
     py: set_error
     cell_args: [[0, 1]]
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_set_error, js: setError, py: set_error }
   text.set:
     kind: op
@@ -5101,6 +5116,7 @@ entries:
     py: set_text
     cell_args: [[0, 1]]
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_set_text, js: setText, py: set_text }
   cell_phonetic.set:
     kind: op
@@ -5112,6 +5128,7 @@ entries:
     py: set_cell_phonetic
     cell_args: [[0, 1]]
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_set_cell_phonetic, js: setCellPhonetic, py: set_phonetic }
   cell_phonetic_runs.set:
     kind: op
@@ -5123,6 +5140,7 @@ entries:
     py: set_cell_phonetic_runs
     cell_args: [[0, 1]]
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_set_cell_phonetic_runs, js: setCellPhoneticRuns, py: set_phonetic_runs }
   cell_show_phonetic.set:
     kind: op
@@ -5146,6 +5164,7 @@ entries:
     py: set_cell_phonetic_properties
     cell_args: [[0, 1]]
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_set_cell_phonetic_properties, js: setCellPhoneticProperties, py: set_phonetic_properties }
   blank.set:
     kind: op
@@ -5157,6 +5176,7 @@ entries:
     py: set_blank
     cell_args: [[0, 1]]
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_set_blank, js: setBlank, py: set_blank }
   formula.set:
     kind: op
@@ -5168,6 +5188,7 @@ entries:
     py: set_formula
     cell_args: [[0, 1]]
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_set_formula, js: setFormula, py: set_formula }
     facade: handwritten
   value.get:
@@ -5559,6 +5580,7 @@ entries:
     py: add_table
     params: { header_row: bool, totals_row: bool, show_first_column: bool, show_last_column: bool, show_row_stripes: bool, show_column_stripes: bool }
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_table_create, js: createTable, py: table_create }
     add_returns: handle
   table.update:
@@ -5573,6 +5595,7 @@ entries:
     patch: true
     patch_record: TableProperties
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_table_update, js: updateTable, py: table_update }
     handle: { class: Table, supplies: [sheet, table] }
     facade: handwritten
@@ -5586,6 +5609,7 @@ entries:
     py: remove_table
     ref_args: [0, table]
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_table_remove, js: removeTable, py: table_remove }
   table_runtime_id.get:
     kind: op
@@ -5667,6 +5691,7 @@ entries:
     js: renameTableColumn
     py: rename_table_column
     surfaces: [c, wasm, native, py]
+    calculates: true
     handle: { class: Table, supplies: [sheet, table] }
   table_rows.insert:
     kind: op
@@ -5678,6 +5703,7 @@ entries:
     py: insert_table_rows
     params: { first: { default: null }, last: { default: null } }
     surfaces: [c, wasm, native, py]
+    calculates: true
     facade: handwritten
     handle: { class: Table, js: insertRows, py: insert_rows, supplies: [sheet, table] }
   table_columns.insert:
@@ -5690,6 +5716,7 @@ entries:
     py: insert_table_columns
     params: { first: { default: null }, last: { default: null } }
     surfaces: [c, wasm, native, py]
+    calculates: true
     facade: handwritten
     handle: { class: Table, js: insertColumns, py: insert_columns, supplies: [sheet, table] }
   table_column_totals.set:
@@ -5729,6 +5756,7 @@ entries:
     js: setHyperlink
     py: set_hyperlink
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_sheet_add_hyperlink, js: addHyperlink, py: add_hyperlink }
     facade: handwritten
   hyperlink.set_range:
@@ -5781,6 +5809,7 @@ entries:
     js: clearHyperlinks
     py: clear_hyperlinks
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_sheet_clear_hyperlinks, js: clearHyperlinks, py: clear_hyperlinks }
   merge.add:
     kind: op
@@ -5792,6 +5821,7 @@ entries:
     py: add_merge
     rect_args: [0]
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_sheet_add_merge, js: addMerge, py: add_merge }
     add_returns: key
   merge.remove:
@@ -6285,6 +6315,7 @@ entries:
     patch: true
     patch_record: IterativeSettings
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_set_iterative, js: setIterative, py: set_iterative }
   iterative_enabled.set:
     kind: op
@@ -6323,6 +6354,7 @@ entries:
     py: set_calc_mode
     params: { mode: "enum:calc_mode" }
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_set_calc_mode, js: setCalcMode, py: set_calc_mode }
   compatibility_version.get:
     kind: op
@@ -6362,6 +6394,7 @@ entries:
     py: set_full_precision
     params: { full_precision: bool }
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_set_full_precision, js: setFullPrecision, py: set_full_precision }
   calc_on_save.get:
     kind: op
@@ -6422,6 +6455,7 @@ entries:
     py: set_date1904
     params: { date1904: bool }
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_set_date1904, js: setDate1904, py: set_date1904 }
   pinned_now.get:
     kind: op
@@ -6829,6 +6863,7 @@ entries:
     py: set_print_area
     rect_args: [0]
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_sheet_set_print_area, js: setSheetPrintArea, py: set_print_area }
   print_area.get:
     kind: op
@@ -6849,6 +6884,7 @@ entries:
     js: setPrintTitles
     py: set_print_titles
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_sheet_set_print_titles, js: setSheetPrintTitles, py: set_print_titles }
   print_titles.get:
     kind: op
@@ -7731,6 +7767,7 @@ entries:
     js: renamePivot
     py: rename_pivot
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_pivot_set_name, js: pivotSetName, py: pivot_set_name }
     handle: { class: Pivot, js: rename, py: rename, supplies: [sheet, pivot] }
   pivot_anchor.set:
@@ -7756,6 +7793,7 @@ entries:
     patch: true
     patch_record: PivotGrandTotals
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_pivot_set_grand_totals, js: pivotSetGrandTotals, py: pivot_set_grand_totals }
     facade: handwritten
     handle: { class: Pivot, supplies: [sheet, pivot] }
@@ -7794,6 +7832,7 @@ entries:
     py: set_pivot_report_layout
     params: { layout: "enum:pivot_layout" }
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_pivot_set_layout, js: pivotSetLayout, py: set_pivot_report_layout }
     handle: { class: Pivot, supplies: [sheet, pivot] }
   pivot_field.get_count:
@@ -7825,6 +7864,7 @@ entries:
     js: clearPivotFields
     py: clear_pivot_fields
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_pivot_field_clear, js: pivotFieldClear, py: pivot_field_clear }
     handle: { class: Pivot, supplies: [sheet, pivot] }
   pivot_field.update:
@@ -7838,6 +7878,7 @@ entries:
     patch: true
     patch_record: PivotField
     surfaces: [c, wasm, native, py]
+    calculates: true
     handle: { class: Pivot, supplies: [sheet, pivot] }
     facade: handwritten
   pivot_field_axis.set:
@@ -7850,6 +7891,7 @@ entries:
     py: set_pivot_field_axis
     params: { axis: "enum:pivot_axis" }
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_pivot_field_set_axis, js: pivotFieldSetAxis, py: pivot_field_set_axis }
     handle: { class: Pivot, supplies: [sheet, pivot] }
   pivot_field_sort.set:
@@ -7962,6 +8004,7 @@ entries:
     py: add_pivot_field_item
     params: { visible: bool }
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_pivot_field_add_item, js: pivotFieldAddItem, py: pivot_field_add_item }
     handle: { class: Pivot, supplies: [sheet, pivot] }
     add_returns: index
@@ -7973,6 +8016,7 @@ entries:
     c: fm_sheet_add_pivot_field_item_by_cache_index
     params: { visible: bool }
     surfaces: [c]
+    calculates: true
     drop: { js: pivotFieldAddItemAt, py: pivot_field_add_item_at, closes: R8.js, note: { js: "use Pivot.addFieldItem(field, { cacheIndex, visible })", py: "use Pivot.add_field_item(field_index, cache_index=..., visible=True)" } }
     exception: "C only: the bindings reach it through Pivot.addFieldItem(field, { cacheIndex })"
     was: { c: fm_workbook_pivot_field_add_item_at, js: pivotFieldAddItemAt, py: pivot_field_add_item_at }
@@ -7989,6 +8033,7 @@ entries:
     patch: true
     patch_record: PivotItem
     surfaces: [c, wasm, native, py]
+    calculates: true
     handle: { class: Pivot, supplies: [sheet, pivot] }
     facade: handwritten
   pivot_field_items.clear:
@@ -8000,6 +8045,7 @@ entries:
     js: clearPivotFieldItems
     py: clear_pivot_field_items
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_pivot_field_clear_items, js: pivotFieldClearItems, py: pivot_field_clear_items }
     handle: { class: Pivot, supplies: [sheet, pivot] }
   pivot_field_item_visible.set:
@@ -8116,6 +8162,7 @@ entries:
     js: setPivotRowFieldOrder
     py: set_pivot_row_field_order
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_pivot_set_row_field_order, js: pivotSetRowFieldOrder, py: pivot_set_row_field_order }
     handle: { class: Pivot, supplies: [sheet, pivot] }
   pivot_column_field_order.set:
@@ -8127,6 +8174,7 @@ entries:
     js: setPivotColumnFieldOrder
     py: set_pivot_column_field_order
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_pivot_set_col_field_order, js: pivotSetColFieldOrder, py: pivot_set_col_field_order }
     handle: { class: Pivot, supplies: [sheet, pivot] }
   pivot_page_field_order.set:
@@ -8138,6 +8186,7 @@ entries:
     js: setPivotPageFieldOrder
     py: set_pivot_page_field_order
     surfaces: [c, wasm, native, py]
+    calculates: true
     handle: { class: Pivot, supplies: [sheet, pivot] }
   pivot_data_field.get_count:
     kind: op
@@ -8159,6 +8208,7 @@ entries:
     js: addPivotDataField
     py: add_pivot_data_field
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_pivot_data_field_add, js: pivotDataFieldAdd, py: pivot_data_field_add }
     handle: { class: Pivot, supplies: [sheet, pivot] }
     add_returns: index
@@ -8171,6 +8221,7 @@ entries:
     js: clearPivotDataFields
     py: clear_pivot_data_fields
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_pivot_data_field_clear, js: pivotDataFieldClear, py: pivot_data_field_clear }
     handle: { class: Pivot, supplies: [sheet, pivot] }
   pivot_data_field.set:
@@ -8182,6 +8233,7 @@ entries:
     js: setPivotDataField
     py: set_pivot_data_field
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_pivot_data_field_set, js: pivotDataFieldSet, py: pivot_data_field_set }
     handle: { class: Pivot, supplies: [sheet, pivot] }
   pivot_data_field_default_name.get:
@@ -8250,6 +8302,7 @@ entries:
     patch: true
     patch_record: PivotOptions
     surfaces: [c, wasm, native, py]
+    calculates: true
     handle: { class: Pivot, supplies: [sheet, pivot] }
   pivot_project.get:
     kind: op
@@ -8260,6 +8313,7 @@ entries:
     js: projectPivot
     py: project_pivot
     surfaces: [c, wasm, native, py]
+    calculates: true
     handle: { class: Pivot, js: project, py: project, supplies: [sheet, pivot] }
   pivot_projection_pending.get:
     kind: op
@@ -8429,6 +8483,7 @@ entries:
     js: addPivotFilter
     py: add_pivot_filter
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_pivot_filter_add, js: pivotFilterAdd, py: pivot_filter_add }
     handle: { class: Pivot, supplies: [sheet, pivot] }
     add_returns: index
@@ -8441,6 +8496,7 @@ entries:
     js: clearPivotFilters
     py: clear_pivot_filters
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_pivot_filter_clear, js: pivotFilterClear, py: pivot_filter_clear }
     handle: { class: Pivot, supplies: [sheet, pivot] }
   pivot_filter.remove:
@@ -8452,6 +8508,7 @@ entries:
     js: removePivotFilter
     py: remove_pivot_filter
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_pivot_filter_remove_at, js: pivotFilterRemoveAt, py: pivot_filter_remove_at }
     handle: { class: Pivot, supplies: [sheet, pivot] }
   spill_info.get:
@@ -8485,6 +8542,7 @@ entries:
     js: setArrayFormula
     py: set_array_formula
     surfaces: [c, wasm, native, py]
+    calculates: true
     facade: handwritten
   function_metadata.get:
     kind: op
@@ -8712,6 +8770,7 @@ entries:
     js: setAutoFilterXml
     py: set_auto_filter_xml
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_sheet_set_auto_filter_xml, js: setSheetAutoFilterXml, py: set_auto_filter_xml }
   auto_filter.get:
     kind: op
@@ -8733,6 +8792,7 @@ entries:
     js: setAutoFilter
     py: set_auto_filter
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_sheet_set_auto_filter, js: setAutoFilter, py: set_auto_filter }
   auto_filter.remove:
     kind: op
@@ -8754,6 +8814,7 @@ entries:
     js: applyAutoFilter
     py: apply_auto_filter
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_sheet_apply_auto_filter, js: applyAutoFilter, py: apply_auto_filter }
   auto_filter.clear:
     kind: op
@@ -8764,6 +8825,7 @@ entries:
     js: clearAutoFilterCriteria
     py: clear_auto_filter_criteria
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_sheet_clear_auto_filter, js: clearAutoFilter, py: clear_auto_filter }
   auto_filter.evaluate:
     kind: op
@@ -8797,6 +8859,7 @@ entries:
     js: setTableAutoFilter
     py: set_table_auto_filter
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_table_set_auto_filter, js: setTableAutoFilter, py: set_table_auto_filter }
     handle: { class: Table, supplies: [sheet, table] }
   table_auto_filter.remove:
@@ -8819,6 +8882,7 @@ entries:
     js: applyTableAutoFilter
     py: apply_table_auto_filter
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_table_apply_auto_filter, js: applyTableAutoFilter, py: apply_table_auto_filter }
     handle: { class: Table, supplies: [sheet, table] }
   table_auto_filter.clear:
@@ -8830,6 +8894,7 @@ entries:
     js: clearTableAutoFilterCriteria
     py: clear_table_auto_filter_criteria
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_table_clear_auto_filter, js: clearTableAutoFilter, py: clear_table_auto_filter }
     handle: { class: Table, supplies: [sheet, table] }
   table_auto_filter.evaluate:
@@ -8899,6 +8964,7 @@ entries:
     py: set_column_collapsed
     params: { collapsed: bool }
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_sheet_set_column_collapsed, js: setColumnCollapsed, py: set_column_collapsed }
     span_args: [[0, col, span]]
   column_xf_index.set:
@@ -8956,6 +9022,7 @@ entries:
     py: set_row_hidden
     params: { hidden: bool }
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_sheet_set_row_hidden, js: setRowHidden, py: set_row_hidden }
     span_args: [[0, row, span]]
   row_outline.set:
@@ -8979,6 +9046,7 @@ entries:
     py: set_row_collapsed
     params: { collapsed: bool }
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_sheet_set_row_collapsed, js: setRowCollapsed, py: set_row_collapsed }
     span_args: [[0, row, span]]
   row_xf_index.set:
@@ -10852,6 +10920,7 @@ entries:
     js: addDataTable
     py: add_data_table
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_sheet_add_data_table, js: addDataTable, py: add_data_table }
     facade: handwritten
     add_returns: key
@@ -10877,6 +10946,7 @@ entries:
     py: remove_data_table
     cell_args: [[0, 1]]
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_sheet_remove_data_table, js: removeDataTable, py: remove_data_table }
   data_tables.recalc:
     kind: op
@@ -10947,6 +11017,7 @@ entries:
     js: removeDefinedName
     py: remove_defined_name
     surfaces: [c, wasm, native, py]
+    calculates: true
   table_style.get:
     kind: op
     scope: workbook
@@ -14961,7 +15032,7 @@ entries:
     py: set_values
     cell_args: [[0, 1]]
     surfaces: [wasm, native, py]
-    exception: "binding convenience: writes a dense two-dimensional array of values by the rules of the single-cell setter"
+    exception: "binding convenience: writes a dense two-dimensional array of values by the rules of the single-cell setter, and calculates once for the whole call in a workbook with circular-reference state"
     facade: handwritten
   binding.list_cells:
     kind: op
@@ -19318,6 +19389,7 @@ entries:
     js: setPivotFieldSubtotalFunctions
     py: set_pivot_field_subtotal_functions
     surfaces: [c, wasm, native, py]
+    calculates: true
     handle: { class: Pivot, supplies: [sheet, pivot] }
   visibility.get:
     kind: op
@@ -19395,6 +19467,7 @@ entries:
     noun: value
     c: fm_sheet_set_value
     surfaces: [c]
+    calculates: true
     exception: "C writes the tagged value it reads; the bindings write values through setValue"
   validation.update:
     kind: op
@@ -19798,6 +19871,7 @@ entries:
     params: { shift: "enum:cell_shift" }
     rect_args: [0]
     surfaces: [c, wasm, native, py]
+    calculates: true
   cells.delete:
     kind: op
     scope: sheet
@@ -19809,6 +19883,7 @@ entries:
     params: { shift: "enum:cell_shift" }
     rect_args: [0]
     surfaces: [c, wasm, native, py]
+    calculates: true
   enum.cell_shift:
     kind: enum
     c: fm_cell_shift_t

@@ -41,7 +41,8 @@ FragmentValidation validate_single_element_fragment(std::string_view fragment, s
     return {false, "pugixml=no_top_level_element"};
   }
   if (std::string_view(root.name()) != expected_name) {
-    return {false, "pugixml=wrong_root name=" + std::string(root.name()) + " expected=" + std::string(expected_name)};
+    return {false,
+            "pugixml=wrong_root name=\"" + std::string(root.name()) + "\" expected=" + std::string(expected_name)};
   }
   return {true, "pugixml=ok top_level_elements=1"};
 }

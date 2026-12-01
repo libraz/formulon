@@ -204,6 +204,13 @@ TEST(FormulonCli, EvalInEvaluatesAtA1OfTheFirstSheet) {
   EXPECT_EQ(r.stdout_text, "14\n");
 }
 
+TEST(FormulonCliEditCalc, EvalSwitchingFromManualRunsOnePass) {
+  const std::string input = std::string(FORMULON_FIXTURES_DIR) + "/excel/cycle_load/on_ca_manual.xlsx";
+  const CliRun result = run_cli({"eval", "--in", input, "=A1"});
+  ASSERT_EQ(result.exit_code, 0) << result.stderr_text;
+  EXPECT_EQ(result.stdout_text, "6\n");
+}
+
 TEST(FormulonCli, EvalInSelectsTheSheetByNameOrIndex) {
   const std::string in = temp_path("eval_in_sheets.xlsx");
   PathGuard guard(in);

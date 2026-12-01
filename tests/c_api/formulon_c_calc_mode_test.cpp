@@ -4,6 +4,7 @@
 // pair, validation of the enum domain, and OOXML round-trip via
 // `<calcPr calcMode>`.
 
+#include <array>
 #include <cstdint>
 #include <cstdio>
 #include <limits>
@@ -11,33 +12,20 @@
 #include <vector>
 
 #include "c_api/formulon_c.h"
+#include "c_api/parts/common.h"
+#include "eval/recalc_engine.h"
+#include "formulon_c_pivot_test_helpers.h"
 #include "formulon_c_setters.h"
 #include "gtest/gtest.h"
 #include "support/ooxml_package_fixture.h"
 #include "utils/error.h"
+#include "value.h"
 
 #ifndef FORMULON_FIXTURES_DIR
 #error "FORMULON_FIXTURES_DIR must be defined by the build"
 #endif
 
 namespace {
-
-struct WorkbookGuard {
-  fm_workbook_t* handle = nullptr;
-  ~WorkbookGuard() { fm_workbook_destroy(handle); }
-  WorkbookGuard() = default;
-  WorkbookGuard(const WorkbookGuard&) = delete;
-  WorkbookGuard& operator=(const WorkbookGuard&) = delete;
-};
-
-struct BufferGuard {
-  uint8_t* data = nullptr;
-  size_t len = 0;
-  ~BufferGuard() { fm_buffer_destroy(data); }
-  BufferGuard() = default;
-  BufferGuard(const BufferGuard&) = delete;
-  BufferGuard& operator=(const BufferGuard&) = delete;
-};
 
 std::vector<std::uint8_t> ReadCycleFixture(const std::string& name) {
   std::vector<std::uint8_t> out;
@@ -67,7 +55,756 @@ fm_iterative_settings_info_t ReadIterative(const fm_workbook_t* wb) {
   return info;
 }
 
+constexpr fm_status_t kNullPointer = static_cast<fm_status_t>(formulon::FormulonErrorCode::kBindingNullPointer);
+constexpr fm_status_t kReentrant = static_cast<fm_status_t>(formulon::FormulonErrorCode::kGraphRecalcReentrant);
+constexpr fm_status_t kResourceLimit = static_cast<fm_status_t>(formulon::FormulonErrorCode::kSecurityResourceLimit);
+constexpr fm_status_t kGraphScheduleFailed =
+    static_cast<fm_status_t>(formulon::FormulonErrorCode::kGraphScheduleFailed);
+
+enum class EditCycle { kNone, kKnown, kClosing };
+enum class EditAction { kValue, kFormula, kTwoPass, kIfDirtied, kNotCounted };
+
+struct EditCalcCase {
+  const char* label;
+  bool iteration_on;
+  int32_t calc_mode;
+  EditCycle cycle;
+  EditAction action;
+  bool read_between;
+};
+
+// Pairwise coverage of iteration, calculation mode, cycle, edit and the read before the edit.
+constexpr EditCalcCase kEditCalcCases[] = {
+    {"on_auto_none_value_read", true, FM_CALC_MODE_AUTO, EditCycle::kNone, EditAction::kValue, true},
+    {"on_semi_known_formula_no_read", true, FM_CALC_MODE_AUTO_NO_TABLE, EditCycle::kKnown, EditAction::kFormula, false},
+    {"off_manual_none_two_pass_no_read", false, FM_CALC_MODE_MANUAL, EditCycle::kNone, EditAction::kTwoPass, false},
+    {"off_auto_known_if_dirtied_read", false, FM_CALC_MODE_AUTO, EditCycle::kKnown, EditAction::kIfDirtied, true},
+    {"on_manual_closing_formula_read", true, FM_CALC_MODE_MANUAL, EditCycle::kClosing, EditAction::kFormula, true},
+    {"off_semi_none_not_counted_read", false, FM_CALC_MODE_AUTO_NO_TABLE, EditCycle::kNone, EditAction::kNotCounted,
+     true},
+    {"off_auto_closing_formula_no_read", false, FM_CALC_MODE_AUTO, EditCycle::kClosing, EditAction::kFormula, false},
+    {"on_manual_known_not_counted_no_read", true, FM_CALC_MODE_MANUAL, EditCycle::kKnown, EditAction::kNotCounted,
+     false},
+    {"on_auto_known_two_pass_read", true, FM_CALC_MODE_AUTO, EditCycle::kKnown, EditAction::kTwoPass, true},
+    {"on_semi_none_if_dirtied_no_read", true, FM_CALC_MODE_AUTO_NO_TABLE, EditCycle::kNone, EditAction::kIfDirtied,
+     false},
+    {"off_semi_known_value_no_read", false, FM_CALC_MODE_AUTO_NO_TABLE, EditCycle::kKnown, EditAction::kValue, false},
+    {"on_auto_none_formula_read", true, FM_CALC_MODE_AUTO, EditCycle::kNone, EditAction::kFormula, true},
+    {"on_auto_none_not_counted_read", true, FM_CALC_MODE_AUTO, EditCycle::kNone, EditAction::kNotCounted, true},
+    {"on_semi_none_two_pass_read", true, FM_CALC_MODE_AUTO_NO_TABLE, EditCycle::kNone, EditAction::kTwoPass, true},
+    {"on_semi_closing_formula_read", true, FM_CALC_MODE_AUTO_NO_TABLE, EditCycle::kClosing, EditAction::kFormula, true},
+    {"on_manual_none_value_read", true, FM_CALC_MODE_MANUAL, EditCycle::kNone, EditAction::kValue, true},
+    {"on_manual_none_if_dirtied_read", true, FM_CALC_MODE_MANUAL, EditCycle::kNone, EditAction::kIfDirtied, true},
+};
+
+double CachedNumberAt(const fm_workbook_t* wb, std::uint32_t row, std::uint32_t col) {
+  const formulon::Cell* cell = wb->workbook().sheet(0).cell_at(row, col);
+  if (cell == nullptr || !cell->cached_value.is_number()) {
+    return 0.0;
+  }
+  return cell->cached_value.as_number();
+}
+
+struct CountedMutationProbe {
+  fm_workbook_t* workbook = nullptr;
+  bool called = false;
+  fm_status_t valid_status = FM_STATUS_INTERNAL_ERROR;
+  fm_status_t invalid_status = FM_STATUS_INTERNAL_ERROR;
+  std::string invalid_context;
+  fm_status_t keep_status = FM_STATUS_INTERNAL_ERROR;
+};
+
+fm_status_t TryCountedMutation(fm_workbook_t* wb, CountedMutationProbe* probe) {
+  probe->valid_status = fm_sheet_set_number(wb, 0U, 0U, 4U, 99.0);
+  probe->invalid_status = fm_sheet_set_number(wb, 0U, 1048576U, 4U, 99.0);
+  probe->invalid_context = fm_get_last_error_context();
+  probe->keep_status = SetIterative(wb, -1, -1, -1.0);
+  return FM_STATUS_OK;
+}
+
+fm_status_t CountedMutationFromHost(fm_host_call_t* call, void* user_data) {
+  auto* probe = static_cast<CountedMutationProbe*>(user_data);
+  probe->called = true;
+  (void)TryCountedMutation(probe->workbook, probe);
+  fm_value_t result{};
+  result.kind = FM_VALUE_KIND_NUMBER;
+  result.u.number = 1.0;
+  return fm_host_call_set_result_value(call, &result);
+}
+
+std::int32_t CountedMutationFromProgress(std::uint32_t, double, std::uint32_t, void* user_data) {
+  auto* probe = static_cast<CountedMutationProbe*>(user_data);
+  if (!probe->called) {
+    probe->called = true;
+    (void)TryCountedMutation(probe->workbook, probe);
+  }
+  return 1;
+}
+
+int32_t HasDirty(const fm_workbook_t* wb);
+double NumberAt(const fm_workbook_t* wb, uint32_t col);
+
+void StartCounter(fm_workbook_t* wb) {
+  ASSERT_EQ(SetIterative(wb, 1, 1, 0.0), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_set_formula(wb, 0U, 0U, 0U, "=A1+1"), FM_STATUS_OK);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U), 1.0);
+}
+
+template <typename Edit>
+void ExpectEditPasses(fm_workbook_t* wb, const char* action, std::uint64_t passes, Edit edit) {
+  SCOPED_TRACE(action);
+  const double value_before = CachedNumberAt(wb, 0U, 0U);
+  const formulon::EditCalcCounters before = wb->workbook().edit_calc_counters();
+  ASSERT_EQ(edit(), FM_STATUS_OK) << fm_get_last_error_message();
+  const formulon::EditCalcCounters after = wb->workbook().edit_calc_counters();
+  EXPECT_EQ(after.settles - before.settles, 0U);
+  EXPECT_EQ(after.passes - before.passes, passes);
+  const double expected = value_before + static_cast<double>(passes);
+  EXPECT_DOUBLE_EQ(CachedNumberAt(wb, 0U, 0U), expected);
+  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U), expected);
+}
+
+// A21 and B21 form a cycle fed by C21; C21 is then rewritten outside a counted edit, so the next counted edit settles.
+void MakeDirtyCycle(fm_workbook_t* wb) {
+  ASSERT_EQ(SetIterative(wb, 1, 1, 0.0), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_set_number(wb, 0U, 20U, 2U, 1.0), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_set_formula(wb, 0U, 20U, 0U, "=B21+C21"), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_set_formula(wb, 0U, 20U, 1U, "=A21+1"), FM_STATUS_OK);
+  ASSERT_EQ(fm_workbook_recalc(wb), FM_STATUS_OK);
+  ASSERT_TRUE(wb->workbook().recalc_engine().has_cycle_state());
+  ASSERT_TRUE(wb->workbook().set_cell_value(0U, 20U, 2U, formulon::Value::number(2.0)).has_value());
+  ASSERT_TRUE(wb->workbook().has_dirty_cells());
+}
+
+template <typename Edit>
+void ExpectRefusedWithoutSettle(fm_workbook_t* wb, fm_status_t status, Edit edit) {
+  const formulon::EditCalcCounters before = wb->workbook().edit_calc_counters();
+  EXPECT_EQ(edit(), status) << fm_get_last_error_message();
+  const std::string context = fm_get_last_error_context();
+  EXPECT_EQ(context.find("edit=applied"), std::string::npos) << context;
+  const formulon::EditCalcCounters after = wb->workbook().edit_calc_counters();
+  EXPECT_EQ(after.settles, before.settles);
+  EXPECT_EQ(after.passes, before.passes);
+  EXPECT_TRUE(wb->workbook().has_dirty_cells());
+  // A valid counted edit in the same state settles first.
+  ASSERT_EQ(fm_sheet_set_number(wb, 0U, 30U, 0U, 5.0), FM_STATUS_OK) << fm_get_last_error_message();
+  EXPECT_EQ(wb->workbook().edit_calc_counters().settles, before.settles + 1U);
+}
+
 }  // namespace
+
+TEST(FormulonCApiEditCalc, PairwiseCountedEditMatrix) {
+  for (const EditCalcCase& test_case : kEditCalcCases) {
+    SCOPED_TRACE(test_case.label);
+    WorkbookGuard wb;
+    ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+    ASSERT_EQ(fm_workbook_set_calc_mode(wb.handle, test_case.calc_mode), FM_STATUS_OK);
+    ASSERT_EQ(SetIterative(wb.handle, test_case.iteration_on ? 1 : 0, 1, -1.0), FM_STATUS_OK);
+
+    if (test_case.cycle == EditCycle::kKnown) {
+      ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0U, 0U, 0U, "=A1+1"), FM_STATUS_OK);
+      if (test_case.calc_mode == FM_CALC_MODE_MANUAL) {
+        ASSERT_EQ(fm_workbook_recalc(wb.handle), FM_STATUS_OK);
+      }
+      fm_value_t initial{};
+      ASSERT_EQ(fm_sheet_get_value(wb.handle, 0U, 0U, 0U, &initial), FM_STATUS_OK);
+    } else if (test_case.cycle == EditCycle::kClosing) {
+      ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0U, 0U, 0U, "=B1+1"), FM_STATUS_OK);
+    }
+
+    if (test_case.action == EditAction::kIfDirtied) {
+      ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0U, 7U, 3U, "=D7"), FM_STATUS_OK);
+    }
+    if (test_case.read_between) {
+      fm_value_t ignored{};
+      ASSERT_EQ(fm_sheet_get_value(wb.handle, 0U, 0U, 0U, &ignored), FM_STATUS_OK);
+    }
+
+    const double a1_before = CachedNumberAt(wb.handle, 0U, 0U);
+    const formulon::EditCalcCounters before = wb.handle->workbook().edit_calc_counters();
+    fm_status_t status = FM_STATUS_OK;
+    switch (test_case.action) {
+      case EditAction::kValue:
+        status = fm_sheet_set_number(wb.handle, 0U, 4U, 3U, 17.0);
+        break;
+      case EditAction::kFormula:
+        status = test_case.cycle == EditCycle::kClosing ? fm_sheet_set_formula(wb.handle, 0U, 0U, 1U, "=A1+1")
+                                                        : fm_sheet_set_formula(wb.handle, 0U, 5U, 3U, "=D5*2");
+        break;
+      case EditAction::kTwoPass: {
+        std::size_t copied_sheet = std::numeric_limits<std::size_t>::max();
+        status = fm_workbook_copy_sheet(wb.handle, 0U, 1U, "Copy", &copied_sheet);
+        EXPECT_EQ(copied_sheet, 1U);
+        break;
+      }
+      case EditAction::kIfDirtied: {
+        fm_hyperlink_t link = FM_STRUCT_INIT(fm_hyperlink_t);
+        link.rect = fm_cell_rect_t{6U, 3U, 6U, 3U};
+        link.target = "https://example.invalid/";
+        status = fm_sheet_set_hyperlink(wb.handle, 0U, &link);
+        break;
+      }
+      case EditAction::kNotCounted:
+        status = fm_sheet_set_column_width(wb.handle, 0U, 3U, 3U, 9.0);
+        break;
+    }
+    ASSERT_EQ(status, FM_STATUS_OK) << fm_get_last_error_message();
+
+    const formulon::EditCalcCounters after = wb.handle->workbook().edit_calc_counters();
+    const std::uint64_t expected_settles =
+        test_case.cycle == EditCycle::kClosing && test_case.calc_mode != FM_CALC_MODE_MANUAL && !test_case.read_between
+            ? 1U
+            : 0U;
+    std::uint64_t expected_passes = 0U;
+    if (test_case.calc_mode != FM_CALC_MODE_MANUAL && test_case.cycle != EditCycle::kNone) {
+      if (test_case.cycle == EditCycle::kClosing) {
+        expected_passes = 1U;
+      } else {
+        switch (test_case.action) {
+          case EditAction::kValue:
+          case EditAction::kFormula:
+          case EditAction::kIfDirtied:
+            expected_passes = 1U;
+            break;
+          case EditAction::kTwoPass:
+            expected_passes = 2U;
+            break;
+          case EditAction::kNotCounted:
+            expected_passes = 0U;
+            break;
+        }
+      }
+    }
+    EXPECT_EQ(after.settles - before.settles, expected_settles);
+    EXPECT_EQ(after.passes - before.passes, expected_passes);
+    if (test_case.cycle == EditCycle::kKnown && test_case.iteration_on) {
+      EXPECT_DOUBLE_EQ(CachedNumberAt(wb.handle, 0U, 0U) - a1_before, static_cast<double>(expected_passes));
+    }
+  }
+}
+
+TEST(FormulonCApiEditCalc, ManualFixtureRecalculatesThenContinuesInAuto) {
+  const std::vector<std::uint8_t> bytes = ReadCycleFixture("on_ca_manual.xlsx");
+  ASSERT_FALSE(bytes.empty());
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_load(bytes.data(), bytes.size(), nullptr, &wb.handle), FM_STATUS_OK)
+      << fm_get_last_error_message();
+  EXPECT_DOUBLE_EQ(NumberAt(wb.handle, 0U), 5.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb.handle, 3U), 50.0);
+
+  ASSERT_EQ(fm_workbook_recalc(wb.handle), FM_STATUS_OK);
+  EXPECT_DOUBLE_EQ(NumberAt(wb.handle, 0U), 6.0);
+  ASSERT_EQ(fm_workbook_recalc(wb.handle), FM_STATUS_OK);
+  EXPECT_DOUBLE_EQ(NumberAt(wb.handle, 0U), 7.0);
+  ASSERT_EQ(fm_workbook_set_calc_mode(wb.handle, FM_CALC_MODE_AUTO), FM_STATUS_OK);
+  EXPECT_DOUBLE_EQ(NumberAt(wb.handle, 0U), 8.0);
+  EXPECT_DOUBLE_EQ(NumberAt(wb.handle, 3U), 80.0);
+}
+
+TEST(FormulonCApiEditCalc, CalculationFailureKeepsAppliedEditContext) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0U, 0U, 0U, "=A1+1"), FM_STATUS_OK);
+
+  wb.handle->workbook().inject_calc_failures_for_testing(1U);
+  EXPECT_EQ(fm_sheet_set_number(wb.handle, 0U, 0U, 4U, 12.0), kGraphScheduleFailed);
+  const std::string calc_context = fm_get_last_error_context();
+  EXPECT_NE(calc_context.find("edit=applied"), std::string::npos);
+  EXPECT_EQ(HasDirty(wb.handle), 1);
+  EXPECT_DOUBLE_EQ(NumberAt(wb.handle, 4U), 12.0);
+}
+
+TEST(FormulonCApiEditCalc, InvalidEditInsideCallbackReportsTheArgumentError) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(StartCounter(wb.handle));
+  CountedMutationProbe probe;
+  probe.workbook = wb.handle;
+  fm_host_function_spec_t spec = FM_STRUCT_INIT(fm_host_function_spec_t);
+  spec.name = "EDIT_PROBE";
+  spec.callback = &CountedMutationFromHost;
+  spec.user_data = &probe;
+  const char* registered = nullptr;
+  ASSERT_EQ(fm_workbook_add_host_function(wb.handle, &spec, &registered), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0U, 0U, 2U, "=EDIT_PROBE()"), FM_STATUS_OK) << fm_get_last_error_message();
+  ASSERT_TRUE(probe.called);
+  EXPECT_EQ(probe.valid_status, kReentrant);
+  EXPECT_EQ(probe.invalid_status, FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(probe.invalid_context.find("edit=applied"), std::string::npos);
+  EXPECT_EQ(wb.handle->workbook().sheet(0).cell_at(0U, 4U), nullptr);
+}
+
+TEST(FormulonCApiEditCalc, RefusedMergeHasNoAppliedContext) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(StartCounter(wb.handle));
+  const fm_cell_rect_t merge{4U, 3U, 4U, 4U};
+  fm_cell_rect_t added{};
+  ExpectEditPasses(wb.handle, "add_merge", 1U, [&] { return fm_sheet_add_merge(wb.handle, 0U, &merge, &added); });
+  const auto before = wb.handle->workbook().edit_calc_counters();
+  EXPECT_EQ(fm_sheet_add_merge(wb.handle, 0U, &merge, &added), FM_STATUS_ALREADY_EXISTS);
+  const std::string context = fm_get_last_error_context();
+  EXPECT_EQ(context.find("edit=applied"), std::string::npos);
+  EXPECT_EQ(wb.handle->workbook().edit_calc_counters().passes, before.passes);
+}
+
+TEST(FormulonCApiEditCalc, AddTableWithTakenNameIsRefusedBeforeSettling) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  const char* columns[] = {"Product", "Amount"};
+  const fm_cell_rect_t rect{2U, 5U, 4U, 6U};
+  std::size_t index = 0;
+  ASSERT_EQ(AddTable(wb.handle, 0U, &rect, "Sales", columns, 2U, "", 1, 0, &index), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  const fm_cell_rect_t other{2U, 8U, 4U, 9U};
+  ExpectRefusedWithoutSettle(wb.handle, FM_STATUS_ALREADY_EXISTS,
+                             [&] { return AddTable(wb.handle, 0U, &other, "Sales", columns, 2U, "", 1, 0, &index); });
+}
+
+TEST(FormulonCApiEditCalc, InsertTableRowsPastTheDataRowsIsRefusedBeforeSettling) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  const char* columns[] = {"Product", "Amount"};
+  const fm_cell_rect_t rect{2U, 5U, 4U, 6U};
+  std::size_t index = 0;
+  ASSERT_EQ(AddTable(wb.handle, 0U, &rect, "Sales", columns, 2U, "", 1, 0, &index), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  ExpectRefusedWithoutSettle(wb.handle, FM_STATUS_INDEX_OUT_OF_RANGE,
+                             [&] { return fm_sheet_insert_table_rows(wb.handle, 0U, index, 3U, 3U); });
+}
+
+TEST(FormulonCApiEditCalc, InsertTableColumnsPastTheColumnsIsRefusedBeforeSettling) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  const char* columns[] = {"Product", "Amount"};
+  const fm_cell_rect_t rect{2U, 5U, 4U, 6U};
+  std::size_t index = 0;
+  ASSERT_EQ(AddTable(wb.handle, 0U, &rect, "Sales", columns, 2U, "", 1, 0, &index), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  ExpectRefusedWithoutSettle(wb.handle, FM_STATUS_INDEX_OUT_OF_RANGE,
+                             [&] { return fm_sheet_insert_table_columns(wb.handle, 0U, index, 3U, 3U); });
+}
+
+TEST(FormulonCApiEditCalc, AddDataTableOverlappingAnotherIsRefusedBeforeSettling) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0U, 0U, 1U, 3.0), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0U, 1U, 1U, "=B1*B1"), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0U, 2U, 0U, 2.0), FM_STATUS_OK);
+  fm_data_table_t table = FM_STRUCT_INIT(fm_data_table_t);
+  table.rect = {2U, 1U, 2U, 1U};
+  table.has_column_input = 1;
+  table.column_input_col = 1U;
+  ASSERT_EQ(fm_sheet_add_data_table(wb.handle, 0U, &table, nullptr), FM_STATUS_OK) << fm_get_last_error_message();
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  table.rect = {2U, 1U, 3U, 1U};
+  ExpectRefusedWithoutSettle(wb.handle, FM_STATUS_DATA_TABLE_INVALID,
+                             [&] { return fm_sheet_add_data_table(wb.handle, 0U, &table, nullptr); });
+}
+
+TEST(FormulonCApiEditCalc, RenamePivotToATakenNameIsRefusedBeforeSettling) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  std::uint32_t cache_id = 0;
+  std::size_t pivot_index = 0;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, &cache_id, &pivot_index), FM_STATUS_OK) << fm_get_last_error_message();
+  std::size_t other = 0;
+  ASSERT_EQ(AddPivot(wb.handle, 0U, "Other", cache_id, 10U, 10U, &other), FM_STATUS_OK) << fm_get_last_error_message();
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  ExpectRefusedWithoutSettle(wb.handle, FM_STATUS_ALREADY_EXISTS,
+                             [&] { return fm_sheet_rename_pivot(wb.handle, 0U, other, "PT"); });
+}
+
+TEST(FormulonCApiEditCalc, CopySheetToATakenNameIsRefusedBeforeSettling) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  std::size_t copied = 0;
+  ExpectRefusedWithoutSettle(wb.handle, FM_STATUS_ALREADY_EXISTS,
+                             [&] { return fm_workbook_copy_sheet(wb.handle, 0U, 1U, "SHEET1", &copied); });
+}
+
+TEST(FormulonCApiEditCalc, ProgressAbortDoesNotFailTheEdit) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(StartCounter(wb.handle));
+  bool called = false;
+  const auto abort = +[](std::uint32_t, double, std::uint32_t, void* data) -> std::int32_t {
+    *static_cast<bool*>(data) = true;
+    return 0;
+  };
+  ASSERT_EQ(fm_workbook_set_iterative_progress(wb.handle, abort, &called), FM_STATUS_OK);
+  EXPECT_EQ(fm_sheet_set_number(wb.handle, 0U, 0U, 4U, 12.0), FM_STATUS_OK);
+  EXPECT_TRUE(called);
+  EXPECT_DOUBLE_EQ(NumberAt(wb.handle, 4U), 12.0);
+}
+
+TEST(FormulonCApiEditCalc, HostCallbackRefusesCountedEditsInEveryMode) {
+  const std::array<std::int32_t, 3> modes = {FM_CALC_MODE_AUTO, FM_CALC_MODE_AUTO_NO_TABLE, FM_CALC_MODE_MANUAL};
+  for (const std::int32_t mode : modes) {
+    SCOPED_TRACE(mode);
+    WorkbookGuard wb;
+    ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+    ASSERT_EQ(fm_workbook_set_calc_mode(wb.handle, mode), FM_STATUS_OK);
+    CountedMutationProbe probe;
+    probe.workbook = wb.handle;
+    fm_host_function_spec_t spec = FM_STRUCT_INIT(fm_host_function_spec_t);
+    spec.name = "EDIT_PROBE";
+    spec.callback = &CountedMutationFromHost;
+    spec.user_data = &probe;
+    const char* registered = nullptr;
+    ASSERT_EQ(fm_workbook_add_host_function(wb.handle, &spec, &registered), FM_STATUS_OK);
+    ASSERT_EQ(fm_sheet_set_number(wb.handle, 0U, 0U, 4U, 7.0), FM_STATUS_OK);
+    ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0U, 0U, 0U, "=EDIT_PROBE()"), FM_STATUS_OK);
+    ASSERT_EQ(fm_workbook_recalc(wb.handle), FM_STATUS_OK);
+    ASSERT_TRUE(probe.called);
+    EXPECT_EQ(probe.valid_status, kReentrant);
+    EXPECT_EQ(probe.invalid_status, FM_STATUS_INVALID_ARGUMENT);
+    EXPECT_EQ(probe.keep_status, kReentrant);
+    EXPECT_DOUBLE_EQ(NumberAt(wb.handle, 0U), 1.0);
+    EXPECT_DOUBLE_EQ(NumberAt(wb.handle, 4U), 7.0);
+  }
+}
+
+TEST(FormulonCApiEditCalc, ProgressCallbackRefusesCountedEditsInEveryMode) {
+  const std::array<std::int32_t, 3> modes = {FM_CALC_MODE_AUTO, FM_CALC_MODE_AUTO_NO_TABLE, FM_CALC_MODE_MANUAL};
+  for (const std::int32_t mode : modes) {
+    SCOPED_TRACE(mode);
+    WorkbookGuard wb;
+    ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+    ASSERT_EQ(fm_workbook_set_calc_mode(wb.handle, mode), FM_STATUS_OK);
+    ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0U, 0U, 0U, "=B1+1"), FM_STATUS_OK);
+    ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0U, 0U, 1U, "=A1/2"), FM_STATUS_OK);
+    ASSERT_EQ(SetIterative(wb.handle, 1, 1, -1.0), FM_STATUS_OK);
+    CountedMutationProbe probe;
+    probe.workbook = wb.handle;
+    ASSERT_EQ(fm_workbook_set_iterative_progress(wb.handle, &CountedMutationFromProgress, &probe), FM_STATUS_OK);
+    ASSERT_EQ(fm_workbook_recalc(wb.handle), FM_STATUS_OK);
+    ASSERT_TRUE(probe.called);
+    EXPECT_EQ(probe.valid_status, kReentrant);
+    EXPECT_EQ(probe.invalid_status, FM_STATUS_INVALID_ARGUMENT);
+    EXPECT_EQ(probe.keep_status, kReentrant);
+    EXPECT_EQ(wb.handle->workbook().sheet(0).cell_at(0U, 4U), nullptr);
+  }
+}
+
+TEST(FormulonCApiEditCalc, ValueKindsAdvanceOnce) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(StartCounter(wb.handle));
+  const std::array<std::uint8_t, 33> png = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0,    0,    0,
+                                            13,   'I', 'H', 'D', 'R',  0,    0,    0,    16,   0,    0,
+                                            0,    8,   8,   6,   0,    0,    0,    0x1F, 0x15, 0xC4, 0x89};
+  fm_cell_picture_t picture = FM_STRUCT_INIT(fm_cell_picture_t);
+  picture.bytes = png.data();
+  picture.len = png.size();
+  ASSERT_EQ(fm_sheet_set_cell_picture(wb.handle, 0U, 4U, 3U, &picture), FM_STATUS_OK);
+
+  std::array<fm_value_t, 6> values{};
+  values[0].kind = FM_VALUE_KIND_NUMBER;
+  values[0].u.number = 42.0;
+  values[1].kind = FM_VALUE_KIND_TEXT;
+  values[1].u.text = "text";
+  values[2].kind = FM_VALUE_KIND_BOOL;
+  values[2].u.boolean = 1;
+  values[3].kind = FM_VALUE_KIND_ERROR;
+  values[3].u.error_code = static_cast<std::int32_t>(formulon::ErrorCode::NA);
+  values[4].kind = FM_VALUE_KIND_BLANK;
+  ASSERT_EQ(fm_sheet_get_value(wb.handle, 0U, 4U, 3U, &values[5]), FM_STATUS_OK);
+  ASSERT_EQ(values[5].kind, FM_VALUE_KIND_PICTURE);
+
+  for (const fm_value_t& value : values) {
+    SCOPED_TRACE(value.kind);
+    ExpectEditPasses(wb.handle, "set_value", 1U, [&] { return fm_sheet_set_value(wb.handle, 0U, 5U, 3U, &value); });
+    fm_value_t actual{};
+    ASSERT_EQ(fm_sheet_get_value(wb.handle, 0U, 5U, 3U, &actual), FM_STATUS_OK);
+    EXPECT_EQ(actual.kind, value.kind);
+    if (value.kind == FM_VALUE_KIND_PICTURE) {
+      EXPECT_EQ(actual.u.picture_id, value.u.picture_id);
+    }
+  }
+}
+
+TEST(FormulonCApiEditCalc, CalcSettingsCountTransitionsAndSameValueSets) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(StartCounter(wb.handle));
+  struct ModeStep {
+    std::int32_t mode;
+    std::uint64_t passes;
+  };
+  const ModeStep steps[] = {{FM_CALC_MODE_MANUAL, 0U},        {FM_CALC_MODE_MANUAL, 0U}, {FM_CALC_MODE_AUTO, 1U},
+                            {FM_CALC_MODE_AUTO_NO_TABLE, 1U}, {FM_CALC_MODE_AUTO, 1U},   {FM_CALC_MODE_AUTO, 1U}};
+  for (const ModeStep& step : steps) {
+    SCOPED_TRACE(step.mode);
+    ExpectEditPasses(wb.handle, "set_calc_mode", step.passes,
+                     [&] { return fm_workbook_set_calc_mode(wb.handle, step.mode); });
+  }
+  ExpectEditPasses(wb.handle, "update_iterative SET", 1U, [&] { return SetIterative(wb.handle, 1, 1, 0.0); });
+  ExpectEditPasses(wb.handle, "update_iterative KEEP", 0U, [&] { return SetIterative(wb.handle, -1, -1, -1.0); });
+  ExpectEditPasses(wb.handle, "set_date1904", 1U, [&] { return fm_workbook_set_date1904(wb.handle, 0); });
+  ExpectEditPasses(wb.handle, "set_full_precision", 1U, [&] { return fm_workbook_set_full_precision(wb.handle, 1); });
+}
+
+TEST(FormulonCApiEditCalc, HyperlinkWritesAndBulkClearAdvance) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0U, 4U, 3U, 7.0), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(StartCounter(wb.handle));
+  fm_hyperlink_t link = FM_STRUCT_INIT(fm_hyperlink_t);
+  link.rect = {4U, 3U, 4U, 3U};
+  link.target = "https://example.invalid/";
+  ExpectEditPasses(wb.handle, "set_hyperlink with a value", 0U,
+                   [&] { return fm_sheet_set_hyperlink(wb.handle, 0U, &link); });
+  link.rect = {6U, 3U, 6U, 3U};
+  ExpectEditPasses(wb.handle, "set_hyperlink on a blank", 1U,
+                   [&] { return fm_sheet_set_hyperlink(wb.handle, 0U, &link); });
+  ExpectEditPasses(wb.handle, "remove_hyperlink", 0U,
+                   [&] { return fm_sheet_remove_hyperlink(wb.handle, 0U, &link.rect); });
+  ExpectEditPasses(wb.handle, "clear_hyperlinks", 1U, [&] { return fm_sheet_clear_hyperlinks(wb.handle, 0U); });
+}
+
+TEST(FormulonCApiEditCalc, TablePatchCountsActualResizeAndCellWrites) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(StartCounter(wb.handle));
+  const char* columns[] = {"Product", "Amount"};
+  const fm_cell_rect_t rect{2U, 1U, 4U, 2U};
+  std::size_t index = 0;
+  ExpectEditPasses(wb.handle, "add_table", 1U,
+                   [&] { return AddTable(wb.handle, 0U, &rect, "Sales", columns, 2U, "", 1, 0, &index); });
+  fm_auto_filter_t table_filter = FM_STRUCT_INIT(fm_auto_filter_t);
+  table_filter.range = rect;
+  ExpectEditPasses(wb.handle, "set_table_auto_filter", 1U,
+                   [&] { return fm_sheet_set_table_auto_filter(wb.handle, 0U, index, &table_filter); });
+  ExpectEditPasses(wb.handle, "apply_table_auto_filter", 1U,
+                   [&] { return fm_sheet_apply_table_auto_filter(wb.handle, 0U, index); });
+  ExpectEditPasses(wb.handle, "clear_table_auto_filter_criteria", 1U,
+                   [&] { return fm_sheet_clear_table_auto_filter_criteria(wb.handle, 0U, index); });
+  fm_table_patch_t patch = FM_STRUCT_INIT(fm_table_patch_t);
+  ExpectEditPasses(wb.handle, "update_table KEEP", 0U,
+                   [&] { return fm_sheet_update_table(wb.handle, 0U, index, &patch); });
+  ExpectEditPasses(wb.handle, "update_table setting a calculated column", 1U,
+                   [&] { return SetTableColumnCalculatedFormula(wb.handle, 0U, index, 1U, "=2"); });
+  ExpectEditPasses(wb.handle, "update_table setting the same formula", 0U,
+                   [&] { return SetTableColumnCalculatedFormula(wb.handle, 0U, index, 1U, "=2"); });
+  patch.header_row_op = FM_PATCH_OP_SET;
+  patch.header_row = 0;
+  patch.range_op = FM_PATCH_OP_SET;
+  patch.range = {3U, 1U, 4U, 2U};
+  ExpectEditPasses(wb.handle, "update_table hiding the header", 1U,
+                   [&] { return fm_sheet_update_table(wb.handle, 0U, index, &patch); });
+
+  const fm_cell_rect_t other{2U, 5U, 4U, 6U};
+  ASSERT_EQ(AddTable(wb.handle, 0U, &other, "Inventory", columns, 2U, "", 1, 0, &index), FM_STATUS_OK);
+  patch.range = {3U, 5U, 5U, 6U};
+  ExpectEditPasses(wb.handle, "update_table hiding the header and resizing", 2U,
+                   [&] { return fm_sheet_update_table(wb.handle, 0U, index, &patch); });
+  ExpectEditPasses(wb.handle, "insert_table_columns", 2U,
+                   [&] { return fm_sheet_insert_table_columns(wb.handle, 0U, index, 2U, 2U); });
+  ExpectEditPasses(wb.handle, "insert_table_rows", 1U,
+                   [&] { return fm_sheet_insert_table_rows(wb.handle, 0U, index, 1U, 1U); });
+  std::string column_name;
+  ExpectEditPasses(wb.handle, "rename_table_column", 1U, [&] {
+    const char* out = nullptr;
+    const fm_status_t status = fm_sheet_rename_table_column(wb.handle, 0U, index, 1U, "Quantity", &out);
+    if (out != nullptr) {
+      column_name = out;
+    }
+    return status;
+  });
+  EXPECT_EQ(column_name, "Quantity");
+  ExpectEditPasses(wb.handle, "remove_table", 1U, [&] { return fm_sheet_remove_table(wb.handle, 0U, index); });
+}
+
+TEST(FormulonCApiEditCalc, PhoneticRenderingCountsTypeChangesOnly) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_set_text(wb.handle, 0U, 4U, 3U, "東京"), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(StartCounter(wb.handle));
+  ExpectEditPasses(wb.handle, "set_cell_phonetic", 1U,
+                   [&] { return fm_sheet_set_cell_phonetic(wb.handle, 0U, 4U, 3U, "とうきょう"); });
+  const fm_phonetic_run_t run{0U, 2U, 0U, 0U, "トウキョウ"};
+  ExpectEditPasses(wb.handle, "set_cell_phonetic_runs", 1U, [&] {
+    return fm_sheet_set_cell_phonetic_runs(wb.handle, 0U, 4U, 3U, FM_TEXT_OFFSET_UNIT_UTF16, &run, 1U);
+  });
+  fm_phonetic_properties_t properties = FM_STRUCT_INIT(fm_phonetic_properties_t);
+  properties.type = FM_PHONETIC_TYPE_HIRAGANA;
+  properties.alignment = FM_PHONETIC_ALIGNMENT_CENTER;
+  ExpectEditPasses(wb.handle, "set_cell_phonetic_properties changing type", 2U,
+                   [&] { return fm_sheet_set_cell_phonetic_properties(wb.handle, 0U, 4U, 3U, &properties); });
+  properties.alignment = FM_PHONETIC_ALIGNMENT_LEFT;
+  ExpectEditPasses(wb.handle, "set_cell_phonetic_properties changing alignment", 0U,
+                   [&] { return fm_sheet_set_cell_phonetic_properties(wb.handle, 0U, 4U, 3U, &properties); });
+  EXPECT_EQ(HasDirty(wb.handle), 0);
+}
+
+TEST(FormulonCApiEditCalc, PrintAreaAndPivotFieldMovesAdvanceOnce) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  std::uint32_t cache_id = 0;
+  std::size_t pivot_index = 0;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, &cache_id, &pivot_index), FM_STATUS_OK) << fm_get_last_error_message();
+  ASSERT_NO_FATAL_FAILURE(StartCounter(wb.handle));
+  const fm_cell_rect_t area{2U, 1U, 7U, 5U};
+  ExpectEditPasses(wb.handle, "set_print_area", 1U, [&] { return fm_sheet_set_print_area(wb.handle, 0U, &area, 1U); });
+  ExpectEditPasses(wb.handle, "clear print area", 1U,
+                   [&] { return fm_sheet_set_print_area(wb.handle, 0U, nullptr, 0U); });
+  fm_print_titles_t titles = FM_STRUCT_INIT(fm_print_titles_t);
+  titles.has_rows = 1;
+  titles.last_row = 1U;
+  ExpectEditPasses(wb.handle, "set_print_titles", 1U,
+                   [&] { return fm_sheet_set_print_titles(wb.handle, 0U, &titles); });
+  ExpectEditPasses(wb.handle, "clear print titles", 1U,
+                   [&] { return fm_sheet_set_print_titles(wb.handle, 0U, nullptr); });
+  const std::uint32_t region = 0;
+  ExpectEditPasses(wb.handle, "set_pivot_column_field_order", 1U,
+                   [&] { return fm_sheet_set_pivot_column_field_order(wb.handle, 0U, pivot_index, &region, 1U); });
+  std::uint32_t field = 99;
+  std::size_t count = 0;
+  ASSERT_EQ(fm_sheet_get_pivot_column_field_order(wb.handle, 0U, pivot_index, &field, 1U, &count), FM_STATUS_OK);
+  EXPECT_EQ(count, 1U);
+  EXPECT_EQ(field, region);
+  ExpectEditPasses(wb.handle, "project_pivot", 1U, [&] { return fm_sheet_project_pivot(wb.handle, 0U, pivot_index); });
+}
+
+TEST(FormulonCApiEditCalc, SwitchingToManualKeepsTheLoadedCache) {
+  const std::vector<std::uint8_t> bytes = ReadCycleFixture("on_ca_c191029.xlsx");
+  ASSERT_FALSE(bytes.empty());
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_load(bytes.data(), bytes.size(), nullptr, &wb.handle), FM_STATUS_OK);
+  ASSERT_EQ(fm_workbook_set_calc_mode(wb.handle, FM_CALC_MODE_MANUAL), FM_STATUS_OK);
+  EXPECT_DOUBLE_EQ(NumberAt(wb.handle, 0U), 19.0);
+}
+
+TEST(FormulonCApiEditCalc, CellSettersAndStructuralEditsAdvanceOnce) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(StartCounter(wb.handle));
+  ExpectEditPasses(wb.handle, "set_number", 1U, [&] { return fm_sheet_set_number(wb.handle, 0U, 0U, 3U, 4.0); });
+  ExpectEditPasses(wb.handle, "set_text", 1U, [&] { return fm_sheet_set_text(wb.handle, 0U, 0U, 3U, "cell"); });
+  ExpectEditPasses(wb.handle, "set_bool", 1U, [&] { return fm_sheet_set_bool(wb.handle, 0U, 0U, 3U, 1); });
+  ExpectEditPasses(wb.handle, "set_error", 1U, [&] {
+    return fm_sheet_set_error(wb.handle, 0U, 0U, 3U, static_cast<fm_error_code_t>(formulon::ErrorCode::NA));
+  });
+  ExpectEditPasses(wb.handle, "set_blank", 1U, [&] { return fm_sheet_set_blank(wb.handle, 0U, 0U, 3U); });
+  ExpectEditPasses(wb.handle, "set_formula", 1U, [&] { return fm_sheet_set_formula(wb.handle, 0U, 0U, 3U, "=1"); });
+  const fm_cell_rect_t array{4U, 3U, 5U, 3U};
+  ExpectEditPasses(wb.handle, "set_array_formula", 1U,
+                   [&] { return fm_sheet_set_array_formula(wb.handle, 0U, &array, "=1"); });
+  ExpectEditPasses(wb.handle, "insert_rows", 1U, [&] { return fm_sheet_insert_rows(wb.handle, 0U, 8U, 8U); });
+  ExpectEditPasses(wb.handle, "delete_rows", 1U, [&] { return fm_sheet_delete_rows(wb.handle, 0U, 8U, 8U); });
+  ExpectEditPasses(wb.handle, "insert_columns", 1U, [&] { return fm_sheet_insert_columns(wb.handle, 0U, 8U, 8U); });
+  ExpectEditPasses(wb.handle, "delete_columns", 1U, [&] { return fm_sheet_delete_columns(wb.handle, 0U, 8U, 8U); });
+  const fm_cell_rect_t band{8U, 8U, 8U, 8U};
+  ExpectEditPasses(wb.handle, "insert_cells", 1U,
+                   [&] { return fm_sheet_insert_cells(wb.handle, 0U, &band, FM_CELL_SHIFT_DOWN); });
+  ExpectEditPasses(wb.handle, "delete_cells", 1U,
+                   [&] { return fm_sheet_delete_cells(wb.handle, 0U, &band, FM_CELL_SHIFT_UP); });
+}
+
+TEST(FormulonCApiEditCalc, SheetAndNameEditsAdvance) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(StartCounter(wb.handle));
+  std::size_t sheet = 0;
+  ExpectEditPasses(wb.handle, "add_sheet", 1U, [&] { return fm_workbook_add_sheet(wb.handle, "Spare", 1U, &sheet); });
+  ASSERT_EQ(sheet, 1U);
+  ExpectEditPasses(wb.handle, "rename_sheet", 1U,
+                   [&] { return fm_workbook_rename_sheet(wb.handle, sheet, "Renamed"); });
+  std::size_t copied = 0;
+  ExpectEditPasses(wb.handle, "copy_sheet", 2U,
+                   [&] { return fm_workbook_copy_sheet(wb.handle, sheet, 2U, "Copy", &copied); });
+  ASSERT_EQ(copied, 2U);
+  ExpectEditPasses(wb.handle, "move_sheet", 1U, [&] { return fm_workbook_move_sheet(wb.handle, copied, 1U); });
+  ExpectEditPasses(wb.handle, "remove_sheet", 1U, [&] { return fm_workbook_remove_sheet(wb.handle, 1U); });
+  ExpectEditPasses(wb.handle, "set_defined_name", 1U, [&] { return SetDefinedName(wb.handle, "Sample", "1"); });
+  ExpectEditPasses(wb.handle, "remove_defined_name", 1U, [&] {
+    return fm_workbook_remove_defined_name(wb.handle, "Sample", FM_DEFINED_NAME_SCOPE_WORKBOOK);
+  });
+}
+
+TEST(FormulonCApiEditCalc, FiltersAndOutlineSettersCountSameValueEdits) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(StartCounter(wb.handle));
+  fm_auto_filter_t filter = FM_STRUCT_INIT(fm_auto_filter_t);
+  filter.range = {2U, 1U, 4U, 2U};
+  ExpectEditPasses(wb.handle, "set_auto_filter", 1U, [&] { return fm_sheet_set_auto_filter(wb.handle, 0U, &filter); });
+  ExpectEditPasses(wb.handle, "apply_auto_filter", 1U, [&] { return fm_sheet_apply_auto_filter(wb.handle, 0U); });
+  ExpectEditPasses(wb.handle, "clear_auto_filter_criteria", 1U,
+                   [&] { return fm_sheet_clear_auto_filter_criteria(wb.handle, 0U); });
+  ExpectEditPasses(wb.handle, "set_auto_filter_xml", 1U,
+                   [&] { return fm_sheet_set_auto_filter_xml(wb.handle, 0U, "<autoFilter ref=\"B3:C5\"/>"); });
+  for (int i = 0; i < 2; ++i) {
+    SCOPED_TRACE(i);
+    ExpectEditPasses(wb.handle, "set_row_hidden", 1U,
+                     [&] { return fm_sheet_set_row_hidden(wb.handle, 0U, 6U, 6U, 1); });
+    ExpectEditPasses(wb.handle, "set_row_collapsed", 1U,
+                     [&] { return fm_sheet_set_row_collapsed(wb.handle, 0U, 6U, 6U, 1); });
+    ExpectEditPasses(wb.handle, "set_column_collapsed", 1U,
+                     [&] { return fm_sheet_set_column_collapsed(wb.handle, 0U, 6U, 6U, 1); });
+  }
+}
+
+TEST(FormulonCApiEditCalc, DataTableAddAndRemoveAdvanceOnce) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  std::size_t sheet = 0;
+  ASSERT_EQ(fm_workbook_add_sheet(wb.handle, "Inputs", 1U, &sheet), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, sheet, 0U, 1U, 3.0), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, sheet, 1U, 1U, "=B1*B1"), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, sheet, 2U, 0U, 2.0), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(StartCounter(wb.handle));
+  fm_data_table_t table = FM_STRUCT_INIT(fm_data_table_t);
+  table.rect = {2U, 1U, 2U, 1U};
+  table.has_column_input = 1;
+  table.column_input_col = 1U;
+  ExpectEditPasses(wb.handle, "add_data_table", 1U,
+                   [&] { return fm_sheet_add_data_table(wb.handle, sheet, &table, nullptr); });
+  fm_value_t result{};
+  ASSERT_EQ(fm_sheet_get_value(wb.handle, sheet, 2U, 1U, &result), FM_STATUS_OK);
+  ASSERT_EQ(result.kind, FM_VALUE_KIND_NUMBER);
+  EXPECT_DOUBLE_EQ(result.u.number, 4.0);
+  ExpectEditPasses(wb.handle, "remove_data_table", 1U,
+                   [&] { return fm_sheet_remove_data_table(wb.handle, sheet, 2U, 1U); });
+}
+
+TEST(FormulonCApiEditCalc, RecalcOfUnobservedLoadedCycleSettlesBeforeThePass) {
+  for (const char* fixture : {"on_ca_c191029.xlsx", "on_noca_c181029.xlsx"}) {
+    for (const bool parallel : {false, true}) {
+      SCOPED_TRACE(fixture);
+      SCOPED_TRACE(parallel);
+      const auto bytes = ReadCycleFixture(fixture);
+      ASSERT_FALSE(bytes.empty());
+      WorkbookGuard wb;
+      ASSERT_EQ(fm_workbook_load(bytes.data(), bytes.size(), nullptr, &wb.handle), FM_STATUS_OK);
+      ASSERT_EQ(parallel ? fm_workbook_recalc_parallel(wb.handle, 2U, nullptr) : fm_workbook_recalc(wb.handle),
+                FM_STATUS_OK);
+      EXPECT_DOUBLE_EQ(NumberAt(wb.handle, 0U), 23.0);
+    }
+  }
+}
+
+TEST(FormulonCApiEditCalc, AcyclicFormulaChainsStayLazy) {
+  constexpr std::uint32_t rows = 10000U;
+  for (const bool top_down : {false, true}) {
+    SCOPED_TRACE(top_down);
+    WorkbookGuard wb;
+    ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+    const auto before = wb.handle->workbook().edit_calc_counters();
+    for (std::uint32_t i = 0; i < rows; ++i) {
+      const std::uint32_t row = top_down ? i : rows - 1U - i;
+      const std::string formula = "=A" + std::to_string(row + 2U);
+      ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0U, row, 0U, formula.c_str()), FM_STATUS_OK);
+    }
+    const auto after = wb.handle->workbook().edit_calc_counters();
+    EXPECT_EQ(after.settles - before.settles, 0U);
+    EXPECT_EQ(after.passes - before.passes, 0U);
+    EXPECT_LE(after.closure_visits - before.closure_visits, 8U * rows);
+    EXPECT_EQ(HasDirty(wb.handle), 1);
+  }
+}
 
 TEST(FormulonCApiCalcMode, FreshWorkbookDefaultsToAuto) {
   WorkbookGuard wb;
@@ -327,10 +1064,6 @@ TEST(FormulonCApiCalcMode, AutoModeRoundTripsAsAuto) {
 
 namespace {
 
-constexpr fm_status_t kNullPointer = static_cast<fm_status_t>(formulon::FormulonErrorCode::kBindingNullPointer);
-constexpr fm_status_t kReentrant = static_cast<fm_status_t>(formulon::FormulonErrorCode::kGraphRecalcReentrant);
-constexpr fm_status_t kResourceLimit = static_cast<fm_status_t>(formulon::FormulonErrorCode::kSecurityResourceLimit);
-
 // A1 = 1, B1 = A1+1 caching 99 and C1 = "a"&" " caching "a", in an automatic workbook with the current calcId
 // (`full_calc_on_load` adds fullCalcOnLoad).
 void LoadStaleCacheBook(WorkbookGuard* out, bool full_calc_on_load = false) {
@@ -389,6 +1122,20 @@ TEST(CycleRecalcPass, SaveDoesNotAdvance) {
     EXPECT_EQ(NumberAt(wb.handle, 0), 19.0);
     EXPECT_EQ(NumberAt(wb.handle, 12), 42.0);
   }
+}
+
+TEST(FormulonCApiEditCalc, FullRecalcOfAcyclicBookDoesNotSettleFirst) {
+  WorkbookGuard wb;
+  ASSERT_NO_FATAL_FAILURE(LoadStaleCacheBook(&wb, true));
+  EXPECT_EQ(HasDirty(wb.handle), 1);
+  const auto before = wb.handle->workbook().edit_calc_counters();
+  fm_parallel_recalc_stats_info_t stats = FM_STRUCT_INIT(fm_parallel_recalc_stats_info_t);
+  ASSERT_EQ(fm_workbook_recalc_full_parallel(wb.handle, 2U, &stats), FM_STATUS_OK);
+  const auto after = wb.handle->workbook().edit_calc_counters();
+  EXPECT_EQ(after.settles - before.settles, 0U);
+  EXPECT_EQ(after.passes - before.passes, 0U);
+  EXPECT_EQ(stats.cells_evaluated, 2U);
+  EXPECT_DOUBLE_EQ(NumberAt(wb.handle, 1U), 2.0);
 }
 
 TEST(FormulonCApiCalcMode, FullRecalcRecomputesTheValuesABookOpensWith) {

@@ -916,14 +916,14 @@ Expected<PivotResult, Error> evaluate(const PivotTable& table, const PivotCache&
   // 1. Validate.
   if (table.pivot_cache_id() != cache.cache_id()) {
     return make_error(FormulonErrorCode::kEvalPivotMissing, "pivot table cache_id does not match supplied PivotCache",
-                      "table=" + table.name() + " table.cache_id=" + std::to_string(table.pivot_cache_id()) +
+                      "table=\"" + table.name() + "\" table.cache_id=" + std::to_string(table.pivot_cache_id()) +
                           " cache.cache_id=" + std::to_string(cache.cache_id()));
   }
   for (std::size_t i = 0; i < table.data_fields().size(); ++i) {
     const PivotDataField& df = table.data_fields()[i];
     if (df.field_index >= cache.fields().size()) {
       return make_error(FormulonErrorCode::kEvalPivotInvalid, "data field references out-of-range cache field",
-                        "data_field=" + df.name + " field_index=" + std::to_string(df.field_index) +
+                        "data_field=\"" + df.name + "\" field_index=" + std::to_string(df.field_index) +
                             " cache_fields=" + std::to_string(cache.fields().size()));
     }
   }

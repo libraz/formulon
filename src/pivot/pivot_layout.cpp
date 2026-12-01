@@ -284,7 +284,7 @@ Expected<void, Error> append_item_refs(const AxisEntry& entry, const std::vector
     }
     if (!node->identity.has_value()) {
       return make_error(FormulonErrorCode::kEvalPivotInvalid, "pivot cell item path: item has no identity",
-                        "label=" + node->label);
+                        "label=\"" + node->label + "\"");
     }
     PivotItemRef ref;
     ref.field_index = field_order[depth++];

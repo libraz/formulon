@@ -30,6 +30,7 @@
 #include "value.h"
 #include "workbook.h"
 
+using formulon::c_api::parts::begin_counted_edit;
 using formulon::c_api::parts::c_str_or_null;
 using formulon::c_api::parts::check_entered_cell_formula;
 using formulon::c_api::parts::check_enum_domain;
@@ -42,6 +43,7 @@ using formulon::c_api::parts::check_sheet_rect;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::display_formula_text;
+using formulon::c_api::parts::finish_counted_edit;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
@@ -250,8 +252,9 @@ fm_status_t table_column_names(const formulon::Workbook& book, std::size_t sheet
       } else if (column_names == nullptr) {
         (*names)[i] = std::move(header);
       } else if ((*names)[i] != header) {
-        return invalid_argument(("column_names[" + std::to_string(i) + "] must match its header cell").c_str(),
-                                "column_names[" + std::to_string(i) + "]=" + (*names)[i] + " header=" + header);
+        return invalid_argument(
+            ("column_names[" + std::to_string(i) + "] must match its header cell").c_str(),
+            "column_names[" + std::to_string(i) + "]=\"" + (*names)[i] + "\" header=\"" + header + "\"");
       }
     }
   }
@@ -593,6 +596,73 @@ extern "C" fm_status_t fm_workbook_resolve_table_runtime_id(const fm_workbook_t*
   return not_found(("id " + std::to_string(id) + " names no table").c_str(), "id=" + std::to_string(id));
 }
 
+static fm_status_t apply_add_table(formulon::Workbook& book, size_t sheet_index, const fm_table_spec_t* spec,
+                                   const std::string& ref, std::vector<std::string> names,
+                                   std::vector<bool> blank_headers, bool recheck, size_t* out_table_index) {
+  const fm_cell_rect_t& rect = spec->range;
+  const bool header_row = spec->header_row != FM_TRISTATE_FALSE;
+  const bool styled = spec->styled != FM_TRISTATE_FALSE;
+  if (recheck) {
+    names.clear();
+    if (auto rc = table_column_names(book, sheet_index, rect, header_row, spec->column_names, spec->column_count,
+                                     &names, &blank_headers);
+        rc != 0) {
+      return rc;
+    }
+  }
+  formulon::TableMetadata table;
+  table.sheet_index = sheet_index;
+  table.name = spec->name;
+  table.display_name = spec->name;
+  table.ref = ref;
+  table.header_row = header_row;
+  table.totals_row = spec->totals_row == FM_TRISTATE_TRUE;
+  table.columns.reserve(names.size());
+  for (const std::string& column_name : names) {
+    formulon::TableColumn column;
+    column.name = column_name;
+    table.columns.push_back(std::move(column));
+  }
+  if (styled) {
+    table.style_info =
+        default_style_info(spec->style_name != nullptr ? std::string_view(spec->style_name)
+                                                       : formulon::c_api::parts::default_table_style_name(book));
+  }
+  const std::pair<int32_t, bool formulon::TableStyleInfo::*> toggles[] = {
+      {spec->show_first_column, &formulon::TableStyleInfo::show_first_column},
+      {spec->show_last_column, &formulon::TableStyleInfo::show_last_column},
+      {spec->show_row_stripes, &formulon::TableStyleInfo::show_row_stripes},
+      {spec->show_column_stripes, &formulon::TableStyleInfo::show_column_stripes}};
+  for (const auto& [value, member] : toggles) {
+    if (value == FM_TRISTATE_DEFAULT) {
+      continue;
+    }
+    // A stated toggle on an unstyled table creates the element, as the style-options patch does.
+    if (!table.style_info.present) {
+      table.style_info.present = true;
+      table.style_info.show_row_stripes = true;
+    }
+    table.style_info.*member = value == FM_TRISTATE_TRUE;
+  }
+  auto added = book.add_table(std::move(table));
+  if (!added) {
+    return formulon::c_api::parts::set_last_error(added.error());
+  }
+  for (std::size_t i = 0; i < blank_headers.size(); ++i) {
+    if (!blank_headers[i]) {
+      continue;
+    }
+    const std::string& name = book.tables()[added.value()].columns[i].name;
+    if (auto rc = finish_status(
+            book.set_cell_text(sheet_index, rect.first_row, rect.first_col + static_cast<std::uint32_t>(i), name));
+        rc != 0) {
+      return rc;
+    }
+  }
+  *out_table_index = local_table_index(book, added.value());
+  return 0;
+}
+
 extern "C" fm_status_t fm_sheet_add_table(fm_workbook_t* wb, size_t sheet_index, const fm_table_spec_t* spec,
                                           size_t* out_table_index) {
   clear_last_error();
@@ -669,94 +739,39 @@ extern "C" fm_status_t fm_sheet_add_table(fm_workbook_t* wb, size_t sheet_index,
       return rc;
     }
   }
-  formulon::TableMetadata table;
-  table.sheet_index = sheet_index;
-  table.name = spec->name;
-  table.display_name = spec->name;
-  table.ref = ref;
-  table.header_row = header_row;
-  table.totals_row = spec->totals_row == FM_TRISTATE_TRUE;
-  table.columns.reserve(names.size());
-  for (const std::string& column_name : names) {
-    formulon::TableColumn column;
-    column.name = column_name;
-    table.columns.push_back(std::move(column));
-  }
+  std::optional<std::string_view> style_name;
   if (styled) {
-    table.style_info =
-        default_style_info(spec->style_name != nullptr ? std::string_view(spec->style_name)
-                                                       : formulon::c_api::parts::default_table_style_name(book));
+    style_name = spec->style_name != nullptr ? std::string_view(spec->style_name)
+                                             : formulon::c_api::parts::default_table_style_name(book);
   }
-  const std::pair<int32_t, bool formulon::TableStyleInfo::*> toggles[] = {
-      {spec->show_first_column, &formulon::TableStyleInfo::show_first_column},
-      {spec->show_last_column, &formulon::TableStyleInfo::show_last_column},
-      {spec->show_row_stripes, &formulon::TableStyleInfo::show_row_stripes},
-      {spec->show_column_stripes, &formulon::TableStyleInfo::show_column_stripes}};
-  for (const auto& [value, member] : toggles) {
-    if (value == FM_TRISTATE_DEFAULT) {
-      continue;
-    }
-    // A stated toggle on an unstyled table creates the element, as the style-options patch does.
-    if (!table.style_info.present) {
-      table.style_info.present = true;
-      table.style_info.show_row_stripes = true;
-    }
-    table.style_info.*member = value == FM_TRISTATE_TRUE;
+  if (const auto checked =
+          book.check_add_table(sheet_index, ref, to_merge_range(rect), spec->name, spec->name, names.size(), header_row,
+                               spec->totals_row == FM_TRISTATE_TRUE, style_name);
+      !checked.has_value()) {
+    return finish_status(checked);
   }
-  auto added = book.add_table(std::move(table));
-  if (!added) {
-    return formulon::c_api::parts::set_last_error(added.error());
+  const bool recheck = book.calc_mode() != formulon::CalcMode::kManual;
+  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
+    return gate;
   }
-  for (std::size_t i = 0; i < blank_headers.size(); ++i) {
-    if (!blank_headers[i]) {
-      continue;
-    }
-    const std::string& name = book.tables()[added.value()].columns[i].name;
-    if (auto rc = finish_status(
-            book.set_cell_text(sheet_index, rect.first_row, rect.first_col + static_cast<std::uint32_t>(i), name));
-        rc != 0) {
-      return rc;
-    }
-  }
-  *out_table_index = local_table_index(book, added.value());
-  return 0;
+  const fm_status_t applied = apply_add_table(book, sheet_index, spec, ref, std::move(names), std::move(blank_headers),
+                                              recheck, out_table_index);
+  return finish_counted_edit(wb, applied, {1U, false});
 }
 
-extern "C" fm_status_t fm_sheet_update_table(fm_workbook_t* wb, size_t sheet_index, size_t table_index,
-                                             const fm_table_patch_t* patch) {
-  clear_last_error();
-  if (wb == nullptr || patch == nullptr) {
-    return null_argument();
-  }
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_record_size(*patch); rc != 0) {
-    return rc;
-  }
-  std::size_t index = 0;
-  if (auto rc = resolve_sheet_table(wb, sheet_index, table_index, &index); rc != 0) {
-    return rc;
-  }
-  // The whole patch is checked before anything changes; no field is clearable.
-  for (const auto& [op, field] : {std::pair<fm_patch_op_t, const char*>{patch->range_op, "range"},
-                                  {patch->header_row_op, "header_row"},
-                                  {patch->totals_row_op, "totals_row"},
-                                  {patch->columns_op, "columns"}}) {
-    if (auto rc = check_patch_op(op, field, false); rc != 0) {
-      return rc;
-    }
-  }
-  for (const auto& [op, value, field] :
-       {std::tuple<fm_patch_op_t, int32_t, const char*>{patch->header_row_op, patch->header_row, "header_row"},
-        {patch->totals_row_op, patch->totals_row, "totals_row"}}) {
-    if (op == FM_PATCH_OP_SET) {
-      if (auto rc = check_flag(value, field); rc != 0) {
-        return rc;
-      }
-    }
-  }
-  formulon::Workbook& book = wb->workbook();
+namespace {
+
+struct TableUpdatePlan {
+  bool header_toggle = false;
+  bool totals_toggle = false;
+  formulon::TableShape shape;
+  std::optional<formulon::MergeRange> range;
+  std::vector<ColumnPlan> columns;
+};
+
+fm_status_t prepare_table_update(fm_workbook_t* wb, std::size_t index, const fm_table_patch_t* patch,
+                                 TableUpdatePlan* plan) {
+  const formulon::Workbook& book = wb->workbook();
   const formulon::TableMetadata& table = book.tables()[index];
   const std::optional<formulon::MergeRange> current_rect = formulon::parse_a1_rectangle(table.ref);
   if (!current_rect) {
@@ -824,27 +839,36 @@ extern "C" fm_status_t fm_sheet_update_table(fm_workbook_t* wb, size_t sheet_ind
   next_shape.header_row = shape.header_row;
   next_shape.totals_row = shape.totals_row;
   next_shape.totals_defaults = totals_toggle && totals_shown && !table.totals_row_shown.value_or(true);
-  std::vector<ColumnPlan> column_plans;
-  if (auto rc = plan_column_patches(wb, index, patch, next_shape, &column_plans); rc != 0) {
-    return rc;
-  }
+  *plan = {header_toggle, totals_toggle, shape, range, {}};
+  return plan_column_patches(wb, index, patch, next_shape, &plan->columns);
+}
 
-  // Past the checks every step succeeds; a failure here is a check that missed a refusal.
+fm_status_t apply_update_table(fm_workbook_t* wb, std::size_t index, const fm_table_patch_t* patch,
+                               TableUpdatePlan plan, bool recheck, formulon::EditPasses* passes) {
+  if (recheck) {
+    // Pending spills can change the occupancy checked by the plan.
+    if (auto rc = prepare_table_update(wb, index, patch, &plan); rc != 0) {
+      return rc;
+    }
+  }
+  auto& book = wb->workbook();
+  const auto& [header_toggle, totals_toggle, shape, range, column_plans] = plan;
   if (header_toggle) {
-    const formulon::Expected<void, formulon::Error> toggled = book.set_table_header_row(index, header_shown);
+    const formulon::Expected<void, formulon::Error> toggled = book.set_table_header_row(index, patch->header_row == 1);
     assert(toggled.has_value());
     if (auto rc = finish_status(toggled); rc != 0) {
       return rc;
     }
   }
   if (totals_toggle) {
-    const formulon::Expected<void, formulon::Error> toggled = book.set_table_totals_row(index, totals_shown);
+    const formulon::Expected<void, formulon::Error> toggled = book.set_table_totals_row(index, patch->totals_row == 1);
     assert(toggled.has_value());
     if (auto rc = finish_status(toggled); rc != 0) {
       return rc;
     }
   }
   if (range.has_value() && !(*range == shape.rect)) {
+    *passes = {2U, false};
     // The first row the new range adds below the data rows the toggles left.
     const std::uint32_t first_new_row = shape.rect.last_row + (shape.totals_row ? 0U : 1U);
     const formulon::Expected<void, formulon::Error> resized = book.resize_table(index, *range);
@@ -876,18 +900,60 @@ extern "C" fm_status_t fm_sheet_update_table(fm_workbook_t* wb, size_t sheet_ind
   return applied;
 }
 
-extern "C" fm_status_t fm_sheet_remove_table(fm_workbook_t* wb, size_t sheet_index, size_t table_index) {
+}  // namespace
+
+extern "C" fm_status_t fm_sheet_update_table(fm_workbook_t* wb, size_t sheet_index, size_t table_index,
+                                             const fm_table_patch_t* patch) {
   clear_last_error();
-  if (wb == nullptr) {
-    return null_argument("wb");
+  if (wb == nullptr || patch == nullptr) {
+    return null_argument();
   }
-  std::size_t index = 0;
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
+  if (auto rc = check_record_size(*patch); rc != 0) {
+    return rc;
+  }
+  std::size_t index = 0;
   if (auto rc = resolve_sheet_table(wb, sheet_index, table_index, &index); rc != 0) {
     return rc;
   }
+  // The whole patch is checked before anything changes; no field is clearable.
+  for (const auto& [op, field] : {std::pair<fm_patch_op_t, const char*>{patch->range_op, "range"},
+                                  {patch->header_row_op, "header_row"},
+                                  {patch->totals_row_op, "totals_row"},
+                                  {patch->columns_op, "columns"}}) {
+    if (auto rc = check_patch_op(op, field, false); rc != 0) {
+      return rc;
+    }
+  }
+  for (const auto& [op, value, field] :
+       {std::tuple<fm_patch_op_t, int32_t, const char*>{patch->header_row_op, patch->header_row, "header_row"},
+        {patch->totals_row_op, patch->totals_row, "totals_row"}}) {
+    if (op == FM_PATCH_OP_SET) {
+      if (auto rc = check_flag(value, field); rc != 0) {
+        return rc;
+      }
+    }
+  }
+  TableUpdatePlan plan;
+  if (auto rc = prepare_table_update(wb, index, patch, &plan); rc != 0) {
+    return rc;
+  }
+  const bool keep = patch->range_op == FM_PATCH_OP_KEEP && patch->header_row_op == FM_PATCH_OP_KEEP &&
+                    patch->totals_row_op == FM_PATCH_OP_KEEP && patch->columns_op == FM_PATCH_OP_KEEP;
+  const auto& book = wb->workbook();
+  const bool recheck = !keep && book.calc_mode() != formulon::CalcMode::kManual;
+  const auto settle = keep ? formulon::EditSettle::kNever : formulon::EditSettle::kWhenCounting;
+  if (const fm_status_t gate = begin_counted_edit(wb, settle); gate != 0) {
+    return gate;
+  }
+  formulon::EditPasses passes = keep ? formulon::EditPasses{0U, false} : formulon::EditPasses{1U, true};
+  const fm_status_t applied = keep ? 0 : apply_update_table(wb, index, patch, std::move(plan), recheck, &passes);
+  return finish_counted_edit(wb, applied, passes);
+}
+
+static fm_status_t apply_remove_table(fm_workbook_t* wb, std::size_t index) {
   auto& tables = wb->workbook().mutable_tables();
   // Capture identity before erasing: a formula naming the removed table now
   // resolves to nothing (Excel surfaces #NAME? / #REF! at the structured
@@ -902,6 +968,25 @@ extern "C" fm_status_t fm_sheet_remove_table(fm_workbook_t* wb, size_t sheet_ind
   // criteria.
   wb->workbook().mark_row_visibility_dependents_dirty();
   return 0;
+}
+
+extern "C" fm_status_t fm_sheet_remove_table(fm_workbook_t* wb, size_t sheet_index, size_t table_index) {
+  clear_last_error();
+  if (wb == nullptr) {
+    return null_argument("wb");
+  }
+  std::size_t index = 0;
+  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
+    return rc;
+  }
+  if (auto rc = resolve_sheet_table(wb, sheet_index, table_index, &index); rc != 0) {
+    return rc;
+  }
+  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = apply_remove_table(wb, index);
+  return finish_counted_edit(wb, applied, {1U, false});
 }
 
 extern "C" fm_status_t fm_sheet_get_table_column_index(const fm_workbook_t* wb, size_t sheet_index, size_t table_index,
@@ -1117,6 +1202,16 @@ extern "C" fm_status_t fm_sheet_rename_table(fm_workbook_t* wb, size_t sheet_ind
   return finish_status(book.rename_table(index, next_name, next_name));
 }
 
+static fm_status_t apply_rename_table_column(formulon::Workbook& book, fm_workbook_t* wb, std::size_t index,
+                                             size_t column_index, const char* name, const char** out_name) {
+  auto renamed = book.rename_table_column(index, column_index, name);
+  if (!renamed) {
+    return set_last_error(renamed.error());
+  }
+  *out_name = publish_scratch(wb, std::move(renamed.value()));
+  return 0;
+}
+
 extern "C" fm_status_t fm_sheet_rename_table_column(fm_workbook_t* wb, size_t sheet_index, size_t table_index,
                                                     size_t column_index, const char* name, const char** out_name) {
   clear_last_error();
@@ -1137,12 +1232,16 @@ extern "C" fm_status_t fm_sheet_rename_table_column(fm_workbook_t* wb, size_t sh
   if (auto rc = check_utf8({name}); rc != 0) {
     return rc;
   }
-  auto renamed = book.rename_table_column(index, column_index, name);
-  if (!renamed) {
-    return set_last_error(renamed.error());
+  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
+    return gate;
   }
-  *out_name = publish_scratch(wb, std::move(renamed.value()));
-  return 0;
+  const fm_status_t applied = apply_rename_table_column(book, wb, index, column_index, name, out_name);
+  return finish_counted_edit(wb, applied, {1U, false});
+}
+
+static fm_status_t apply_insert_table_rows(fm_workbook_t* wb, size_t sheet_index, std::size_t index, uint32_t first,
+                                           uint32_t last) {
+  return finish_status(wb->workbook().insert_table_rows(sheet_index, index, first, last));
 }
 
 extern "C" fm_status_t fm_sheet_insert_table_rows(fm_workbook_t* wb, size_t sheet_index, size_t table_index,
@@ -1158,7 +1257,19 @@ extern "C" fm_status_t fm_sheet_insert_table_rows(fm_workbook_t* wb, size_t shee
   if (auto rc = resolve_sheet_table(wb, sheet_index, table_index, &index); rc != 0) {
     return rc;
   }
-  return finish_status(wb->workbook().insert_table_rows(sheet_index, index, first, last));
+  if (auto rc = finish_status(wb->workbook().check_table_insert_span(sheet_index, index, first, last, true)); rc != 0) {
+    return rc;
+  }
+  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = apply_insert_table_rows(wb, sheet_index, index, first, last);
+  return finish_counted_edit(wb, applied, {1U, false});
+}
+
+static fm_status_t apply_insert_table_columns(fm_workbook_t* wb, size_t sheet_index, std::size_t index, uint32_t first,
+                                              uint32_t last) {
+  return finish_status(wb->workbook().insert_table_columns(sheet_index, index, first, last));
 }
 
 extern "C" fm_status_t fm_sheet_insert_table_columns(fm_workbook_t* wb, size_t sheet_index, size_t table_index,
@@ -1174,5 +1285,13 @@ extern "C" fm_status_t fm_sheet_insert_table_columns(fm_workbook_t* wb, size_t s
   if (auto rc = resolve_sheet_table(wb, sheet_index, table_index, &index); rc != 0) {
     return rc;
   }
-  return finish_status(wb->workbook().insert_table_columns(sheet_index, index, first, last));
+  if (auto rc = finish_status(wb->workbook().check_table_insert_span(sheet_index, index, first, last, false));
+      rc != 0) {
+    return rc;
+  }
+  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = apply_insert_table_columns(wb, sheet_index, index, first, last);
+  return finish_counted_edit(wb, applied, {2U, false});
 }

@@ -114,6 +114,13 @@ TEST(FormulonCli, DumpAndPaginateReportLoadLossesTheWayRecalcDoes) {
   }
 }
 
+TEST(FormulonCliEditCalc, DumpValueViewRunsOnePassWithTheLoadedCache) {
+  const std::string input = std::string(FORMULON_FIXTURES_DIR) + "/excel/cycle_load/on_ca_c191029.xlsx";
+  const CliRun result = run_cli({"dump", "--view", "values", input});
+  ASSERT_EQ(result.exit_code, 0) << result.stderr_text;
+  EXPECT_NE(result.stdout_text.find("S!A1 21\n"), std::string::npos) << result.stdout_text;
+}
+
 TEST(FormulonCli, DumpReportsUndecodedCountsBeforeItsSnapshot) {
   // The warning has to precede the snapshot on the wire, not trail it:
   // a user piping stdout into `diff` still needs to see the caveat while

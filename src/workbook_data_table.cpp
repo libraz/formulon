@@ -298,10 +298,9 @@ Expected<TableResult, Error> compute_table(Workbook& wb, std::size_t sheet_index
 
 }  // namespace
 
-Expected<void, Error> Workbook::add_data_table(std::size_t sheet_index, MergeRange ref, DataTableInput row_input,
-                                               DataTableInput col_input) {
+Expected<void, Error> Workbook::check_add_data_table(std::size_t sheet_index, const MergeRange& ref,
+                                                     DataTableInput row_input, DataTableInput col_input) const {
   RETURN_IF_ERROR(detail::check_sheet_in_range(sheet_index, sheets_.size()));
-  ref = normalized(ref);
   if (!Sheet::coord_in_grid(ref.first_row, ref.first_col) || !Sheet::coord_in_grid(ref.last_row, ref.last_col)) {
     return make_error(FormulonErrorCode::kInvalidArgument, "ref outside grid");
   }
@@ -329,6 +328,13 @@ Expected<void, Error> Workbook::add_data_table(std::size_t sheet_index, MergeRan
       return make_error(FormulonErrorCode::kDataTableInvalid, "ref overlaps another data table");
     }
   }
+  return Expected<void, Error>::Ok();
+}
+
+Expected<void, Error> Workbook::add_data_table(std::size_t sheet_index, MergeRange ref, DataTableInput row_input,
+                                               DataTableInput col_input) {
+  ref = normalized(ref);
+  RETURN_IF_ERROR(check_add_data_table(sheet_index, ref, row_input, col_input));
 
   if (intersects_array_or_spill(sheets_[sheet_index], ref)) {
     return make_error(FormulonErrorCode::kPreconditionFailed, "rect overlaps part of an array formula");

@@ -764,18 +764,17 @@ entries:
     cause: engine-gap
     mode: skip-oracle
     scope: unit-test
-    evidence: [tests/unit/eval/recalc_engine_test.cpp, tests/integration/workbook_iterative_test.cpp]
-    reason: "Excel calculates after every edit and, in manual mode, calculates the entered cell at entry; Formulon calculates at the next read or explicit recalc. With iterative calculation off, A1 =B1+1 then B1 =A1+1 gives A1 1, B1 0 in automatic mode in Excel (the entry that closed the cycle holds 0, the others keep their values); Formulon gives 1, 0 when a read comes between the entries and 0, 0 when none does. In manual mode Excel shows 1, 2 and keeps them through Calculate and CalculateFull; Formulon shows blank cells until an explicit recalc, then 0, 0. A cell that reads a member keeps the value of its last calculation before the cycle closed and holds 0 when it had none, so a reader with no read before the closing entry is 0 in Formulon where Excel shows its value. With iterative calculation on, Excel advances every cycle once per calculating edit and once per write of the iteration settings even when they are unchanged; Formulon advances a cycle once at the next read when one of its members is dirty, and a settings write dirties formulas only when a setting changes."
-    prefer: excel
-    first_noted: 2026-12-01
-    last_verified_excel_version: "16.115.2"
-  - id: circular_reference_open_then_recalc_without_read
-    applies_to: all
-    cause: engine-gap
-    mode: skip-oracle
-    scope: unit-test
-    evidence: [tests/unit/io/stale_roundtrip_test.cpp]
-    reason: "Excel in automatic mode advances an iterating cycle by one pass when it opens a workbook saved with calcId 181029, or with calcId 191029 when the cycle members carry a ca mark, and by another at the following Calculate (19 saved, 21 after open, 23 after Calculate). Formulon advances the cycle at the first read after open; an explicit recalc straight after open, with no read before it, advances once (21)."
+    evidence: [tests/unit/eval/recalc_engine_test.cpp, tests/integration/workbook_iterative_test.cpp, tests/cli/cli_recalc_semantics_test.cpp, tests/cli/cli_dump_paginate_test.cpp, tests/cli/cli_commands_version_eval_test.cpp]
+    reason: >-
+      In automatic mode Excel calculates after each calculating edit. Formulon defers edits that close a cycle
+      whose edges are learned only during calculation, such as a dynamic reference, a spill change or a changed
+      branch. With iteration off, a structural, table or name edit that closes a cycle can freeze pending formulas
+      at their cached values. A temporary switch to manual combines pending work, including the calculation due
+      on open, and intervening edits into one pass on return to automatic mode. A cycle closed within that window
+      can freeze pending formulas at their cached values. A batch rejected at its first cell still takes the
+      switch-back pass when the workbook has circular-reference state. Excel evaluates a cell at entry in manual
+      mode, while Formulon defers that evaluation. A table rename that resolves an unknown reference leaves its
+      formula dirty until the next calculation. Excel rejects entry of a formula with that unknown table name.
     prefer: excel
     first_noted: 2026-12-01
     last_verified_excel_version: "16.115.2"
@@ -805,7 +804,7 @@ entries:
     mode: skip-oracle
     scope: unit-test
     evidence: [tests/unit/workbook_data_table_test.cpp]
-    reason: "Adding a three-row data table advanced an iterating cycle by five passes in Excel and clearing it by one. Formulon computes a data table without running a cycle pass: the substituted calculations, the calculation before them and the one after the inputs are restored advance a cycle only when one of its members is pending, and the substituted calculations never change which cells count as cycle members or readers, nor the values those cells keep."
+    reason: "Adding a three-row data table advances an iterating cycle by five passes in Excel and one pass in Formulon; clearing it advances the cycle by one pass in each."
     prefer: formulon
     first_noted: 2026-12-01
     last_verified_excel_version: "16.115.2"

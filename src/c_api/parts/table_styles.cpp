@@ -71,7 +71,7 @@ fm_status_t check_replacement_keeps_users(const formulon::Workbook& book, std::s
     const char* const needs =
         table ? "; the new style must apply to tables" : "; the new style must apply to PivotTables";
     const std::string context =
-        "name=" + next.name + (table ? " kind=table" : " kind=pivot") + " users=" + std::to_string(users);
+        "name=\"" + next.name + "\"" + (table ? " kind=table" : " kind=pivot") + " users=" + std::to_string(users);
     const bool listed_user = users > (default_uses ? 1U : 0U);
     const std::string message =
         listed_user
@@ -104,7 +104,7 @@ fm_status_t check_default_style_kind(const formulon::Workbook& book, formulon::S
   }
   return precondition_failed(table ? "the workbook's default table style does not apply to tables"
                                    : "the workbook's default PivotTable style does not apply to PivotTables",
-                             "default=" + std::string(name) + (table ? " kind=table" : " kind=pivot"));
+                             "default=\"" + std::string(name) + "\"" + (table ? " kind=table" : " kind=pivot"));
 }
 
 }  // namespace formulon::c_api::parts
@@ -194,7 +194,7 @@ extern "C" fm_status_t fm_workbook_set_table_style(fm_workbook_t* wb, const fm_t
     return invalid_argument("name must not be empty", "name=");
   }
   if (is_builtin_style_name(name)) {
-    return invalid_argument("name must not be a built-in style name", "name=" + std::string(name));
+    return invalid_argument("name must not be a built-in style name", "name=\"" + std::string(name) + "\"");
   }
   if (auto rc = check_enum_domain(style->pivot, FM_TRISTATE_DEFAULT, FM_TRISTATE_TRUE, "pivot"); rc != 0) {
     return rc;
@@ -258,7 +258,8 @@ extern "C" fm_status_t fm_workbook_set_table_style(fm_workbook_t* wb, const fm_t
   } else if (std::any_of(section.styles.begin(), section.styles.end(), [&](const auto& other) {
                return formulon::sheet_names::write_collides(other.name, next.name);
              })) {
-    return set_binding_error(formulon::FormulonErrorCode::kAlreadyExists, "name already in use", "name=" + next.name);
+    return set_binding_error(formulon::FormulonErrorCode::kAlreadyExists, "name already in use",
+                             "name=\"" + next.name + "\"");
   } else {
     section.styles.push_back(std::move(next));
   }

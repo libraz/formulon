@@ -60,6 +60,22 @@
  *     (7001); malformed UTF-8 returns `FM_STATUS_BINDING_UTF8ENCODING_ERROR`
  *     (7002) (Text input, below).
  *
+ * Counted edits: an entry whose documentation says `Counted edit` and that
+ * changes a workbook with circular-reference state calculates after applying
+ * the change when the calculation mode it leaves is `FM_CALC_MODE_AUTO` or
+ * `FM_CALC_MODE_AUTO_NO_TABLE`. Pending dirty cells can be calculated before
+ * the change, including when the change is then refused. A status an entry
+ * documents for its own checks or its change is that entry's own failure, and
+ * each entry's validation and partial-application rules still apply. When the
+ * change was applied and the calculation that follows fails, the entry returns
+ * the calculation's status unchanged, whatever it is (including
+ * `FM_STATUS_OUT_OF_MEMORY`), the change stays applied, and
+ * `fm_get_last_error_context` includes `edit=applied`. Called inside a recalc
+ * or a host function callback, a counted edit returns
+ * `FM_STATUS_GRAPH_RECALC_REENTRANT` (4005) after the entry's argument checks,
+ * in every calculation mode, and nothing is applied. A counted edit can invoke
+ * progress and host function callbacks on its calling thread.
+ *
  * Absence: a read keyed by a name, id or cell takes `int32_t* out_present`
  * before its result and succeeds with `*out_present == 0` when nothing
  * matches; an optional string reads `NULL`, with `out_present` beside it
@@ -76,7 +92,7 @@
  * field is `const T* <field>`, `<field>_count` and `<field>_op`, and `SET`
  * replaces the whole array. An embedded sub-patch carries its own ops and has
  * none in the parent. The whole patch is checked before anything is written,
- * so a failed update changes nothing, and a patch whose ops are all `KEEP`
+ * so a validation failure changes nothing, and a patch whose ops are all `KEEP`
  * (`FM_STRUCT_INIT`) is a successful no-op.
  *
  * Verbs: `remove` deletes one element and returns `FM_STATUS_NOT_FOUND` when
@@ -135,7 +151,7 @@
  *     `FM_CALC_MODE_AUTO_NO_TABLE` it first recalculates dirty cells, so the
  *     owner-thread contract covers reads exactly as it covers mutations. Such a
  *     read can invoke the caller's progress callback and can return any
- *     `FM_STATUS_GRAPH_*` recalc status (4000-4006); called from inside a
+ *     `FM_STATUS_EVAL_*` or `FM_STATUS_GRAPH_*` recalc status; called from inside a
  *     progress callback it returns `FM_STATUS_GRAPH_RECALC_REENTRANT` (4005).
  *     A failed calculation is returned as is and leaves the cells it did not
  *     finish dirty, so the next read tries again.
@@ -910,6 +926,8 @@ FM_API fm_status_t fm_workbook_get_sheet_index(const fm_workbook_t* wb, const ch
  * trailing `1`, and `N` the smallest number whose name no sheet holds under
  * the wide fold of the identity fold.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @param wb         Workbook handle. Must be non-NULL.
  * @param name       Strict UTF-8 display name, or `NULL` for the default
  *                   name. Worksheet identity is the identity fold (see the
@@ -941,6 +959,8 @@ FM_API fm_status_t fm_workbook_add_sheet(fm_workbook_t* wb, const char* name, si
  * `insert_before == 3` moves sheet 0 to the end. Moving a sheet before itself
  * or before the sheet after it is a successful no-op.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @param wb            Workbook handle. Must be non-NULL.
  * @param from_index    0-based index of the sheet to move.
  * @param insert_before 0-based index of the sheet it goes before;
@@ -963,6 +983,8 @@ FM_API fm_status_t fm_workbook_move_sheet(fm_workbook_t* wb, size_t from_index, 
  * The active sheet and the tab selection do not change. See
  * the status list below for the failure cases. On any failure the workbook is
  * left unchanged.
+ *
+ * Counted edit: see "Counted edits" under Status rules.
  *
  * @param wb            Workbook handle. Must be non-NULL.
  * @param source_index  0-based index of the sheet to copy.
@@ -1041,6 +1063,8 @@ FM_API fm_status_t fm_workbook_set_active_sheet(fm_workbook_t* wb, size_t sheet_
  * sheet, so the only visible sheet cannot be removed while hidden ones
  * remain.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
@@ -1059,6 +1083,8 @@ FM_API fm_status_t fm_workbook_remove_sheet(fm_workbook_t* wb, size_t sheet_inde
  * byte-identical. Worksheet identity matching uses locale-independent
  * Unicode simple case folding, so a casing-only rename updates references
  * to the same sheet.
+ *
+ * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if any pointer argument is `NULL`;
@@ -1150,6 +1176,8 @@ typedef struct {
  * refused. One asked for in a sheet's scope stays there, and an existing
  * entry is updated where it is.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `name`, `name->name` or
  *         `name->formula` is `NULL`;
@@ -1231,6 +1259,8 @@ FM_API fm_status_t fm_workbook_resolve_defined_name_key(const fm_workbook_t* wb,
  *        workbook are rewritten to track the new positions; references that
  *        would land past the sheet bound collapse to `#REF!`.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
@@ -1254,6 +1284,8 @@ FM_API fm_status_t fm_sheet_insert_rows(fm_workbook_t* wb, size_t sheet_index, u
  *        totals row turns the table's totals off and clears every column's
  *        totals settings. A span covering the whole table removes it.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @return Same status codes as `fm_sheet_insert_rows`.
  */
 FM_API fm_status_t fm_sheet_delete_rows(fm_workbook_t* wb, size_t sheet_index, uint32_t first, uint32_t last);
@@ -1262,6 +1294,8 @@ FM_API fm_status_t fm_sheet_delete_rows(fm_workbook_t* wb, size_t sheet_index, u
  * @brief Inserts the inclusive column span `[first, last]` on `sheet_index`.
  *        Mirrors `fm_sheet_insert_rows` along the column axis.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @return Same status codes as `fm_sheet_insert_rows`, with the last column (16383) as the bound.
  */
 FM_API fm_status_t fm_sheet_insert_columns(fm_workbook_t* wb, size_t sheet_index, uint32_t first, uint32_t last);
@@ -1269,6 +1303,8 @@ FM_API fm_status_t fm_sheet_insert_columns(fm_workbook_t* wb, size_t sheet_index
 /**
  * @brief Deletes the inclusive column span `[first, last]` on `sheet_index`.
  *        Mirrors `fm_sheet_delete_rows` along the column axis.
+ *
+ * Counted edit: see "Counted edits" under Status rules.
  *
  * @return Same status codes as `fm_sheet_insert_rows`, with the last column (16383) as the bound.
  */
@@ -1336,6 +1372,8 @@ typedef enum {
  *
  * `shift` is an `fm_cell_shift_t`.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `range` is `NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
@@ -1357,6 +1395,8 @@ FM_API fm_status_t fm_sheet_insert_cells(fm_workbook_t* wb, size_t sheet_index, 
  * A band covering a table's columns follows the table rules of
  * `fm_sheet_delete_rows` (header row refused, all data rows keep the first,
  * totals row delete turns totals off).
+ *
+ * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `range` is `NULL`;
@@ -1394,13 +1434,16 @@ FM_API fm_status_t fm_sheet_delete_cells(fm_workbook_t* wb, size_t sheet_index, 
  * `FM_STATUS_INVALID_ARGUMENT` (2) for a `row` or `col` outside the grid and
  * for text past the limit above; `FM_STATUS_PRECONDITION_FAILED` (9) for a
  * non-anchor cell of a CSE block.
+ *
+ * In a workbook with circular-reference state a setter calculates at once;
+ * see "Counted edits" under Status rules.
  */
 
 /**
  * @brief Stores a numeric literal at `(row, col)` on the given sheet.
  *
  * Mirrors `Workbook::set_cell_value(... Value::number)`. Marks the
- * cell and any existing dependents dirty for the next recalc.
+ * cell and any existing dependents dirty.
  *
  * `value` must be finite: a Number-kind cell always holds a finite
  * IEEE-754 double, matching the engine's own invariant that every
@@ -1415,6 +1458,8 @@ FM_API fm_status_t fm_sheet_delete_cells(fm_workbook_t* wb, size_t sheet_index, 
  * to it (`fm_sheet_rename_table_column`), and the cell holds the final
  * name.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @return `FM_STATUS_OK` (0) on success, or a common cell-mutation failure;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when `value` is NaN or infinite.
@@ -1428,6 +1473,8 @@ FM_API fm_status_t fm_sheet_set_number(fm_workbook_t* wb, size_t sheet_index, ui
  * A table's header cell takes `TRUE` or `FALSE` as text instead: the column is renamed
  * to it (`fm_sheet_rename_table_column`), and the cell holds the final
  * name.
+ *
+ * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common cell-mutation failure;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`.
@@ -1444,6 +1491,8 @@ FM_API fm_status_t fm_sheet_set_bool(fm_workbook_t* wb, size_t sheet_index, uint
  * to it (`fm_sheet_rename_table_column`), and the cell holds the final
  * name.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @return `FM_STATUS_OK` (0) on success, or a common cell-mutation failure;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when `error` is out of range.
@@ -1458,6 +1507,8 @@ FM_API fm_status_t fm_sheet_set_error(fm_workbook_t* wb, size_t sheet_index, uin
  * A table's header cell takes `text` as its column name instead: the column is renamed
  * to it (`fm_sheet_rename_table_column`), and the cell holds the final
  * name.
+ *
+ * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common cell-mutation failure;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if any pointer argument is `NULL`;
@@ -1477,6 +1528,8 @@ FM_API fm_status_t fm_sheet_set_text(fm_workbook_t* wb, size_t sheet_index, uint
  * default where it overrides a row or column format). `FM_VALUE_KIND_PICTURE` places the picture
  * `value->u.picture_id` names, replacing a formula and refused as a value write is (array-formula block, data
  * table, protected sheet). A value read with `fm_sheet_get_value` can be written back unchanged.
+ *
+ * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common cell-mutation failure, or what the
  *         dispatched setter returns;
@@ -1539,6 +1592,8 @@ typedef struct {
  * flattens a partially annotated cell into a single whole-cell annotation.
  * Use `fm_sheet_set_cell_phonetic_runs` to preserve the spans.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @return `FM_STATUS_OK` (0) on success, or a common cell-mutation failure;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` is `NULL`;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when `text` is malformed UTF-8;
@@ -1570,6 +1625,8 @@ FM_API fm_status_t fm_sheet_set_cell_phonetic(fm_workbook_t* wb, size_t sheet_in
  * value-mutating setter clears the annotation anyway, so a span that
  * overshoots is treated as covering the remainder of the text rather than
  * as an error.
+ *
+ * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common cell-mutation failure;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` is `NULL`, if `runs` is `NULL` with
@@ -1661,6 +1718,8 @@ typedef struct {
  * these properties together, so set them after the cell's text. A host that
  * does not care can leave them alone.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @return `FM_STATUS_OK` (0) on success, or a common cell-mutation failure;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` is `NULL`;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when `font_index` exceeds 65535, or when `type` or
@@ -1682,6 +1741,8 @@ FM_API fm_status_t fm_sheet_set_cell_phonetic_properties(fm_workbook_t* wb, size
  * A table's header cell is not cleared: the column takes the profile's
  * default name (`Column1`, `列1`; `fm_sheet_rename_table_column` with an
  * empty name), and the cell holds that name.
+ *
+ * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common cell-mutation failure;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`.
@@ -1719,6 +1780,8 @@ FM_API fm_status_t fm_sheet_set_blank(fm_workbook_t* wb, size_t sheet_index, uin
  * table does not parse. A typed structured reference to a table whose name
  * is, or starts with, a reference in the profile locale's R1C1 letters is
  * `FM_STATUS_PARSER_INVALID_REFERENCE`.
+ *
+ * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common cell-mutation failure;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if any pointer argument is `NULL`;
@@ -2446,6 +2509,8 @@ FM_API fm_status_t fm_workbook_get_defined_name(const fm_workbook_t* wb, const c
  * `_xlnm.Print_Area`; the scope stays part of the key, and
  * `fm_workbook_resolve_defined_name_key` gives the key a set would use.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `name` is `NULL`;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when `name` is not valid UTF-8;
@@ -2649,6 +2714,8 @@ typedef struct {
  * `header_row` with `totals_row` on a one-row `range` is
  * `FM_STATUS_INVALID_ARGUMENT`.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `spec`, `spec->name` or `out_table_index` is `NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
@@ -2788,6 +2855,8 @@ typedef struct {
  * calculated-column mark its cells imply and fills the blank cells of a marked
  * one in the added rows. An empty `columns` changes nothing.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @return `FM_STATUS_OK` (0) on success, or a common table failure;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `patch` is `NULL`;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is out of range or `CLEAR` (a column patch's ops may clear),
@@ -2819,6 +2888,8 @@ FM_API fm_status_t fm_sheet_update_table(fm_workbook_t* wb, size_t sheet_index, 
  *
  * Formulas that name the table keep their structured references and
  * evaluate to `#NAME?`.
+ *
+ * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common table failure;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` is `NULL`.
@@ -3022,6 +3093,8 @@ FM_API fm_status_t fm_sheet_rename_table(fm_workbook_t* wb, size_t sheet_index, 
  *
  * Lifetime: transient.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @return `FM_STATUS_OK` (0) on success, or a common table failure;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `name` or `out_name` is `NULL`;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when `name` is not valid UTF-8.
@@ -3040,6 +3113,8 @@ FM_API fm_status_t fm_sheet_rename_table_column(fm_workbook_t* wb, size_t sheet_
  * column's formula is written into the new rows with its relative references
  * moved along; the other columns stay blank. Structured references and the
  * table's AutoFilter follow the new extent.
+ *
+ * Counted edit: see "Counted edits" under Status rules.
  *
  * @param wb          The workbook handle.
  * @param sheet_index The sheet holding the table.
@@ -3074,6 +3149,8 @@ FM_API fm_status_t fm_sheet_insert_table_rows(fm_workbook_t* wb, size_t sheet_in
  * left neighbour, takes the profile's column word plus the lowest free number,
  * `Column1` / `列1`); the name is written to the header cell when the table
  * has a header row, and the data and totals cells stay blank.
+ *
+ * Counted edit: see "Counted edits" under Status rules.
  *
  * @param wb          The workbook handle.
  * @param sheet_index The sheet holding the table.
@@ -3211,6 +3288,8 @@ typedef struct {
  * (followed by ` - <location>` when there is one) unless the link has its own; a stray `%` in a plain path (one
  * not starting a `%XX` escape) is written `%25`. A space in an external target is written as `%20` in a saved file.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `hl` is `NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
@@ -3288,6 +3367,8 @@ FM_API fm_status_t fm_sheet_remove_hyperlink_at(fm_workbook_t* wb, size_t sheet_
  * Resets every cell of each removed hyperlink's rectangle to the default
  * format (cell format 0), as `fm_sheet_remove_hyperlink` does; values stay.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
@@ -3303,6 +3384,8 @@ FM_API fm_status_t fm_sheet_clear_hyperlinks(fm_workbook_t* wb, size_t sheet_ind
  *
  * Covered cells keep their values and stay writable; clear them first to
  * match Excel's Merge. `out_merge` may be `NULL`.
+ *
+ * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `merge` is `NULL`;
@@ -4282,8 +4365,10 @@ typedef enum {
  *  data-table recalc, and adding, removing or clearing host registrations
  *  return `FM_STATUS_GRAPH_RECALC_REENTRANT` (4005). The same status applies to
  *  value reads that ensure calculation in automatic mode. In manual mode
- *  that gate succeeds without recalculating. Other workbook calls are a
- *  contract violation. */
+ *  that gate succeeds without recalculating. A counted edit is refused with
+ *  that status after the entry's argument checks, in every calculation mode,
+ *  and is not applied. Other workbook
+ *  calls are a contract violation. */
 typedef fm_status_t (*fm_host_function_cb)(fm_host_call_t* call, void* user_data);
 
 /** Reports that a pending token was cancelled. The token is positive, at
@@ -5014,6 +5099,9 @@ FM_API fm_status_t fm_workbook_has_pending_host_calls(const fm_workbook_t* wb, i
  * even with no pending edits. A pivot refresh pending at open can calculate
  * dirty cycles before the explicit pass. Under `FM_CALC_MODE_AUTO` a value
  * read computes dirty cells without scheduling a pass for clean cycles.
+ * In either automatic mode, pending dirty cells in a workbook with
+ * circular-reference state are calculated first, as a separate calculation
+ * before the explicit pass.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`;
@@ -5031,8 +5119,11 @@ FM_API fm_status_t fm_workbook_recalc(fm_workbook_t* wb);
  * a change's dependents, formulas the file marks for recalculation and those
  * without a cached value. A workbook that Excel saved under the current calculation
  * engine opens with its stored values, so this call is the way to compute all
- * of them afresh. It marks every formula dirty and then recalculates, so a
- * failed call leaves every formula dirty. Data tables follow the calc mode as
+ * of them afresh. In an automatic mode, pending dirty cells in a workbook with
+ * circular-reference state are calculated first. If that calculation fails,
+ * this call returns before marking every formula dirty. Otherwise it marks
+ * every formula dirty and recalculates, so a failure in that full calculation
+ * leaves every formula dirty. Data tables follow the calc mode as
  * in `fm_workbook_recalc`: computed, except under `FM_CALC_MODE_AUTO_NO_TABLE`
  * where `fm_workbook_recalc_data_tables` computes them.
  *
@@ -5169,9 +5260,9 @@ typedef struct {
  * all evaluation on the caller thread and starts no worker OS threads; values
  * `2..8` select the maximum worker count. The scheduler may start fewer
  * workers when the operating system refuses a launch and then completes the
- * pass through serial fallback. Workers are created once per complete call,
- * including any internal dynamic-array spill retry waves, and are joined
- * before this function returns.
+ * pass through serial fallback. Each calculation creates workers once and
+ * keeps them across its internal dynamic-array spill retry waves; those
+ * workers are joined before that calculation returns.
  *
  * `out_stats` is optional. When non-NULL it is zeroed on entry and remains
  * zero on every failure path. On success it reports the work performed by
@@ -5181,7 +5272,10 @@ typedef struct {
  * is always invoked on the caller thread for cyclic layers. With iterative
  * calculation off, a recalculation that holds a circular reference at its
  * prior cached values runs serially on the calling thread whatever the
- * `thread_count`.
+ * `thread_count`. In either automatic mode, pending dirty cells in a workbook
+ * with circular-reference state are calculated first, as a separate
+ * calculation before the explicit pass; on success, `out_stats` includes work
+ * from both calculations.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) if `out_stats->struct_size` is below the v1 size;
@@ -5203,9 +5297,9 @@ FM_API fm_status_t fm_workbook_recalc_parallel(fm_workbook_t* wb, uint32_t threa
  * all evaluation on the caller thread and starts no worker OS threads; values
  * `2..8` select the maximum worker count. The scheduler may start fewer
  * workers when the operating system refuses a launch and then completes the
- * pass through serial fallback. Workers are created once per complete call,
- * including any internal dynamic-array spill retry waves, and are joined
- * before this function returns.
+ * pass through serial fallback. Each calculation creates workers once and
+ * keeps them across its internal dynamic-array spill retry waves; those
+ * workers are joined before that calculation returns.
  *
  * `out_stats` is optional. When non-NULL it is zeroed on entry and remains
  * zero on every failure path. On success it reports the work performed by
@@ -5215,7 +5309,10 @@ FM_API fm_status_t fm_workbook_recalc_parallel(fm_workbook_t* wb, uint32_t threa
  * is always invoked on the caller thread for cyclic layers. With iterative
  * calculation off, a recalculation that holds a circular reference at its
  * prior cached values runs serially on the calling thread whatever the
- * `thread_count`.
+ * `thread_count`. In either automatic mode, pending dirty cells in a workbook
+ * with circular-reference state are calculated first, as a separate
+ * calculation before the full pass; on success, `out_stats` includes work
+ * from both calculations.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) if `out_stats->struct_size` is below the v1 size;
@@ -5271,10 +5368,19 @@ typedef struct {
  *        workbook's recalc engine. The whole patch is checked before anything
  *        changes.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
+ * In a workbook with circular-reference state, an accepted patch with at least
+ * one `SET` calculates in an automatic mode, even when it sets a field to its
+ * current value; a patch whose ops are all `KEEP` does not calculate, and
+ * manual mode does not calculate.
+ *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `patch` is `NULL`;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is outside 0..2 or `CLEAR`, a `SET`
- *           `max_iterations` is 0 or above 32767, or a `SET` `max_change` is negative, NaN or infinite.
+ *           `max_iterations` is 0 or above 32767, or a `SET` `max_change` is negative, NaN or infinite;
+ *         `FM_STATUS_GRAPH_RECALC_REENTRANT` (4005) when called inside a recalc or a host function callback;
+ *         the calculation's status when the calculation fails (see "Counted edits" under Status rules).
  */
 FM_API fm_status_t fm_workbook_update_iterative(fm_workbook_t* wb, const fm_iterative_settings_patch_t* patch);
 
@@ -5329,9 +5435,18 @@ FM_API fm_status_t fm_workbook_get_calc_mode(const fm_workbook_t* wb, int32_t* o
  * first constructing an out-of-domain C enum. Unknown values (outside the
  * documented range) return `FM_STATUS_INVALID_ARGUMENT` (2).
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
+ * In a workbook with circular-reference state, an accepted call selecting an
+ * automatic mode calculates; setting manual mode does not calculate. To batch
+ * edits, save the result of `fm_workbook_get_calc_mode`, set manual mode,
+ * apply the edits, then restore the saved mode.
+ *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) if `mode` is not a documented value.
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) if `mode` is not a documented value;
+ *         `FM_STATUS_GRAPH_RECALC_REENTRANT` (4005) when called inside a recalc or a host function callback;
+ *         the calculation's status when the calculation fails (see "Counted edits" under Status rules).
  */
 FM_API fm_status_t fm_workbook_set_calc_mode(fm_workbook_t* wb, int32_t mode);
 
@@ -5403,8 +5518,19 @@ typedef enum {
  */
 FM_API fm_status_t fm_workbook_get_full_precision(const fm_workbook_t* wb, int32_t* out);
 
-/** @brief Sets `<calcPr fullPrecision>` (non-zero = full precision). @return `FM_STATUS_OK` (0), or
- * `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` is NULL. */
+/**
+ * @brief Sets `<calcPr fullPrecision>` (non-zero = full precision).
+ *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
+ * In a workbook with circular-reference state, each accepted call calculates
+ * in an automatic mode, even when the value is unchanged; manual mode does not
+ * calculate.
+ *
+ * @return `FM_STATUS_OK` (0), or `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` is NULL;
+ *         `FM_STATUS_GRAPH_RECALC_REENTRANT` (4005) when called inside a recalc or a host function callback;
+ *         the calculation's status when the calculation fails (see "Counted edits" under Status rules).
+ */
 FM_API fm_status_t fm_workbook_set_full_precision(fm_workbook_t* wb, int32_t full_precision);
 
 /** @brief Reads `<calcPr calcOnSave>` (default 1). @return `FM_STATUS_OK` (0), or `FM_STATUS_BINDING_NULL_POINTER`
@@ -5438,7 +5564,15 @@ FM_API fm_status_t fm_workbook_get_date1904(const fm_workbook_t* wb, int32_t* ou
  * Existing date serials keep their numbers, so every date shifts by 1462
  * days; cached results depending on the date system are invalidated.
  *
- * @return `FM_STATUS_OK` (0), or `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` is NULL.
+ * Counted edit: see "Counted edits" under Status rules.
+ *
+ * In a workbook with circular-reference state, each accepted call calculates
+ * in an automatic mode, even when the value is unchanged; manual mode does not
+ * calculate.
+ *
+ * @return `FM_STATUS_OK` (0), or `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` is NULL;
+ *         `FM_STATUS_GRAPH_RECALC_REENTRANT` (4005) when called inside a recalc or a host function callback;
+ *         the calculation's status when the calculation fails (see "Counted edits" under Status rules).
  */
 FM_API fm_status_t fm_workbook_set_date1904(fm_workbook_t* wb, int32_t date1904);
 
@@ -5991,7 +6125,9 @@ FM_API fm_status_t fm_sheet_recalc_viewport(fm_workbook_t* wb, size_t sheet_inde
  * The callback runs inside the recalc and must not call any `fm_*`
  * function on the same workbook: a nested recalc returns
  * `FM_STATUS_GRAPH_RECALC_REENTRANT` (4005), and any other call may block or observe a
- * half-computed sweep.
+ * half-computed sweep. A counted edit returns `FM_STATUS_GRAPH_RECALC_REENTRANT`
+ * (4005) after the entry's argument checks, in every calculation mode, and is
+ * not applied.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`.
@@ -6580,6 +6716,8 @@ FM_API fm_status_t fm_sheet_set_sheet_pr_xml(fm_workbook_t* wb, size_t sheet_ind
  * spanning every column as rows (`$1:$50`). Area order is preserved - Excel
  * prints them in the stated order. `range_count` 0 removes the defined name.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` is `NULL`, or `ranges` is `NULL` with a
  *           non-zero `range_count`;
@@ -6622,6 +6760,8 @@ FM_API fm_status_t fm_sheet_get_print_area(const fm_workbook_t* wb, size_t sheet
  * `titles == NULL`, or both flags zero, removes the defined name. The stored
  * formula lists rows before columns and anchors every endpoint, matching
  * Excel (`Sheet1!$1:$2,Sheet1!$A:$A`).
+ *
+ * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`;
@@ -9624,6 +9764,8 @@ FM_API fm_status_t fm_sheet_remove_pivot(fm_workbook_t* wb, size_t sheet_index, 
 /**
  * @brief Renames the pivot table to `name`.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `name` is `NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
@@ -9679,6 +9821,8 @@ typedef struct {
 /**
  * @brief Merges `patch` into the pivot's row / column grand total bands, the
  *        values `fm_sheet_get_pivot_grand_totals` reads.
+ *
+ * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common pivot failure;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is outside 0..2 or `CLEAR`.
@@ -9760,6 +9904,8 @@ FM_API fm_status_t fm_sheet_get_pivot_report_layout(const fm_workbook_t* wb, siz
  * `layout` is a raw signed 32-bit ordinal; callers do not need to construct
  * an out-of-domain `fm_pivot_report_layout_t` value.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @return `FM_STATUS_OK` (0) on success, or a common pivot failure;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when `layout` names no `fm_pivot_report_layout_t`.
  */
@@ -9782,6 +9928,8 @@ FM_API fm_status_t fm_sheet_get_pivot_field_count(const fm_workbook_t* wb, size_
  * `FM_PIVOT_AXIS_ABSENT` afterwards; `fm_sheet_get_pivot_field_count` is
  * unchanged, and a field is placed again with `fm_sheet_set_pivot_field_axis`.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @return `FM_STATUS_OK` (0) on success, or a common pivot failure.
  */
 FM_API fm_status_t fm_sheet_clear_pivot_fields(fm_workbook_t* wb, size_t sheet_index, size_t pivot_index);
@@ -9798,6 +9946,8 @@ FM_API fm_status_t fm_sheet_clear_pivot_fields(fm_workbook_t* wb, size_t sheet_i
  * indices shift down), as are the filters naming the field and the
  * value filters scoring a removed data field; the field's item visibility
  * is kept.
+ *
+ * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common pivot failure;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when `axis` names no `fm_pivot_axis_t` member.
@@ -9884,6 +10034,8 @@ typedef struct {
  *        on any failure nothing changes. A patch whose ops are all `KEEP`
  *        (including a zero-initialised one) is a no-op.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `patch` is `NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
@@ -9932,6 +10084,8 @@ typedef struct {
  *        with the validate-then-apply and empty-patch rules of
  *        `fm_sheet_update_pivot_field`.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @return `FM_STATUS_OK` (0) on success, or a common pivot failure;
  *         `FM_STATUS_ALREADY_EXISTS` (7) when a `SET` caption matches the label another
  *           item of the field shows;
@@ -9962,6 +10116,8 @@ FM_API fm_status_t fm_sheet_update_pivot_field_item(fm_workbook_t* wb, size_t sh
  * shared item, in display order. To set a custom item order, call
  * `fm_sheet_clear_pivot_field_items` and add the items in that order.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @return `FM_STATUS_OK` (0) on success, `FM_STATUS_ALREADY_EXISTS` (7) when
  *         `name` binds a shared item the field already lists (nothing
  *         changes; a label binding no shared item still appends), or a common
@@ -9989,6 +10145,8 @@ FM_API fm_status_t fm_sheet_add_pivot_field_item(fm_workbook_t* wb, size_t sheet
  * `visible` is a 32-bit boolean. `*out_item_index` receives the new item's
  * position in the field's item list.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @return `FM_STATUS_OK` (0) on success, `FM_STATUS_ALREADY_EXISTS` (7) when
  *         the field already lists an item for `cache_index` (nothing
  *         changes), or a common pivot failure.
@@ -10000,6 +10158,8 @@ FM_API fm_status_t fm_sheet_add_pivot_field_item_by_cache_index(fm_workbook_t* w
 
 /**
  * @brief Drops every manual-filter item from pivot field `field_index`.
+ *
+ * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common pivot failure.
  */
@@ -10013,6 +10173,8 @@ FM_API fm_status_t fm_sheet_clear_pivot_field_items(fm_workbook_t* wb, size_t sh
  * Each entry is an `fm_pivot_aggregation_t` ordinal; the order of the list
  * does not matter, and a `count` of 0 clears the set. The selection reads
  * back through `fm_pivot_field_info_t::subtotal_functions`.
+ *
+ * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common pivot failure (a `NULL`
  *           `aggregations` is one only while `count > 0`);
@@ -10191,6 +10353,8 @@ FM_API fm_status_t fm_sheet_get_pivot_field_numeric_group(const fm_workbook_t* w
  * include it (`FM_STATUS_INVALID_ARGUMENT` (2) otherwise); the column axis holds it, at the
  * end, until it is moved.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @return `FM_STATUS_OK` (0) on success, or a common pivot failure; `FM_STATUS_INVALID_ARGUMENT`
  *         (2) as above.
  */
@@ -10199,6 +10363,8 @@ FM_API fm_status_t fm_sheet_set_pivot_row_field_order(fm_workbook_t* wb, size_t 
 
 /**
  * @brief Replaces the column-axis field order. Same contract as rows.
+ *
+ * Counted edit: see "Counted edits" under Status rules.
  *
  * @return As `fm_sheet_set_pivot_row_field_order`.
  */
@@ -10210,6 +10376,8 @@ FM_API fm_status_t fm_sheet_set_pivot_column_field_order(fm_workbook_t* wb, size
  *        rows, except that `FM_PIVOT_VALUES_FIELD` is
  *        `FM_STATUS_INVALID_ARGUMENT` (2): the Values level is never a page
  *        field. The saved `<pageFields>` follow this order.
+ *
+ * Counted edit: see "Counted edits" under Status rules.
  *
  * @return As `fm_sheet_set_pivot_row_field_order`.
  */
@@ -10230,6 +10398,8 @@ FM_API fm_status_t fm_sheet_get_pivot_data_field_count(const fm_workbook_t* wb, 
  *        `fm_pivot_data_field_t`; an empty one is kept, subject to the name
  *        rule there.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @return `FM_STATUS_OK` (0) on success, or a common pivot failure;
  *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when `spec->field_index` or a set
  *           `spec->show_as_base_field` is not an index into the pivot's fields
@@ -10247,6 +10417,8 @@ FM_API fm_status_t fm_sheet_add_pivot_data_field(fm_workbook_t* wb, size_t sheet
 /**
  * @brief Drops every data-field entry from the pivot.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @return `FM_STATUS_OK` (0) on success, or a common pivot failure.
  */
 FM_API fm_status_t fm_sheet_clear_pivot_data_fields(fm_workbook_t* wb, size_t sheet_index, size_t pivot_index);
@@ -10255,6 +10427,8 @@ FM_API fm_status_t fm_sheet_clear_pivot_data_fields(fm_workbook_t* wb, size_t sh
  * @brief Replaces the data-field entry at `data_field_index` in place. A
  *        `NULL` `spec->name` is derived, and an empty one kept, as in
  *        `fm_sheet_add_pivot_data_field`.
+ *
+ * Counted edit: see "Counted edits" under Status rules.
  *
  * @return As `fm_sheet_add_pivot_data_field`.
  */
@@ -10379,6 +10553,8 @@ FM_API fm_status_t fm_sheet_get_pivot_options(const fm_workbook_t* wb, size_t sh
  * @brief Merges `patch` into the pivot's options. The whole patch is checked
  *        before anything changes.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @return `FM_STATUS_OK` (0) on success, or a common pivot failure;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is outside 0..2, `CLEAR` hits a field that
  *           cannot be cleared, `SET` carries a `NULL` string, or a `SET` value breaks the
@@ -10392,6 +10568,8 @@ FM_API fm_status_t fm_sheet_update_pivot_options(fm_workbook_t* wb, size_t sheet
  *        mutation does, and clears its pending flag. A pivot over a cache
  *        loaded without its records writes nothing. A report whose range is
  *        occupied or runs past the sheet edge is blocked (Pivot tables, above).
+ *
+ * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` is `NULL`;
@@ -10628,6 +10806,8 @@ FM_API fm_status_t fm_sheet_get_pivot_filter_at(const fm_workbook_t* wb, size_t 
  * The entry is saved with the pivot; see the persistence contract above.
  * `*out_filter_index` receives its position among the active filters.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @return `FM_STATUS_OK` (0) on success, or a common pivot failure (a `NULL`
  *           `spec->value_text` where it is required is a `NULL` required pointer);
  *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) if `field_index` is not below the pivot's field count, or
@@ -10642,6 +10822,8 @@ FM_API fm_status_t fm_sheet_add_pivot_filter(fm_workbook_t* wb, size_t sheet_ind
  * @brief Drops every listed filter from the pivot. Loaded entries outside the
  *        list are kept; see the persistence contract above.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @return `FM_STATUS_OK` (0) on success, or a common pivot failure.
  */
 FM_API fm_status_t fm_sheet_clear_pivot_filters(fm_workbook_t* wb, size_t sheet_index, size_t pivot_index);
@@ -10649,6 +10831,8 @@ FM_API fm_status_t fm_sheet_clear_pivot_filters(fm_workbook_t* wb, size_t sheet_
 /**
  * @brief Removes the filter at `filter_index`; see the persistence contract
  *        above.
+ *
+ * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common pivot failure.
  */
@@ -10791,6 +10975,8 @@ FM_API fm_status_t fm_sheet_get_array_formula(const fm_workbook_t* wb, size_t sh
  * whole block, which is how a block is cleared; a write to any other cell
  * of a block is refused. Structured references are bound at the
  * top-left cell as `fm_sheet_set_formula` binds them.
+ *
+ * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when `wb`, `range` or `formula` is `NULL`;
@@ -11757,6 +11943,8 @@ FM_API fm_status_t fm_sheet_get_auto_filter_xml(const fm_workbook_t* wb, size_t 
  * with Excel/OOXML consumers because filter extensions are intentionally
  * preserved verbatim by the engine.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @return `FM_STATUS_OK` (0) on success; `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` is `NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) for an empty or malformed fragment.
@@ -12027,6 +12215,8 @@ FM_API fm_status_t fm_sheet_get_auto_filter(const fm_workbook_t* wb, size_t shee
  * the rows the criteria exclude. Removing drops the `_FilterDatabase` name
  * too and is a no-op when the sheet has no AutoFilter.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` is `NULL`, or an array
  *         pointer in `filter` is `NULL` with a non-zero count;
@@ -12049,6 +12239,8 @@ FM_API fm_status_t fm_sheet_set_auto_filter(fm_workbook_t* wb, size_t sheet_inde
  *        row hidden by hand is shown again, and rows outside the body are
  *        untouched.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
@@ -12064,6 +12256,8 @@ FM_API fm_status_t fm_sheet_apply_auto_filter(fm_workbook_t* wb, size_t sheet_in
  *        `fm_sheet_set_auto_filter(wb, sheet_index, NULL)`.
  *
  * A filter without criteria is left as it is (no-op).
+ *
+ * Counted edit: see "Counted edits" under Status rules.
  *
  * @return as `fm_sheet_apply_auto_filter`.
  */
@@ -12117,6 +12311,8 @@ FM_API fm_status_t fm_sheet_get_table_auto_filter(const fm_workbook_t* wb, size_
  *        `filter` is `NULL` (row visibility unchanged; a no-op when the table
  *        has none).
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @return `FM_STATUS_OK` (0) on success, or a common table failure;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` is `NULL`;
  *         `FM_STATUS_INVALID_ARGUMENT` (2), `FM_STATUS_AUTO_FILTER_INVALID` (8006) and
@@ -12128,6 +12324,8 @@ FM_API fm_status_t fm_sheet_set_table_auto_filter(fm_workbook_t* wb, size_t shee
 /**
  * @brief Evaluates the AutoFilter of table `table_index` and sets its body
  *        rows' hidden flags, as `fm_sheet_apply_auto_filter` does for a sheet.
+ *
+ * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common table failure;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`;
@@ -12141,6 +12339,8 @@ FM_API fm_status_t fm_sheet_apply_table_auto_filter(fm_workbook_t* wb, size_t sh
  *        `table_index` and shows all of its body rows, as
  *        `fm_sheet_clear_auto_filter_criteria` does for a sheet (a no-op on a
  *        filter without criteria).
+ *
+ * Counted edit: see "Counted edits" under Status rules.
  *
  * @return as `fm_sheet_apply_table_auto_filter`.
  */
@@ -12231,6 +12431,8 @@ FM_API fm_status_t fm_sheet_set_column_outline(fm_workbook_t* wb, size_t sheet_i
  *        the span is collapsed) for the inclusive column span `[first, last]`.
  *        See `fm_sheet_set_column_width` for the merge semantics.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
@@ -12309,6 +12511,8 @@ FM_API fm_status_t fm_sheet_set_row_auto_height(fm_workbook_t* wb, size_t sheet_
  * @brief Sets or replaces the row hidden flag for the inclusive row span
  *        `[first, last]`.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
@@ -12333,6 +12537,8 @@ FM_API fm_status_t fm_sheet_set_row_outline(fm_workbook_t* wb, size_t sheet_inde
 /**
  * @brief Sets or clears the `collapsed` flag (the outline group summarised by
  *        the row is collapsed) for the inclusive row span `[first, last]`.
+ *
+ * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`;
@@ -12831,6 +13037,8 @@ FM_API const char* fm_get_last_error_message(void);
  *
  * @return The context (`key=value` pairs), or an empty string (never `NULL`)
  *         when the error recorded none.
+ *         After a counted edit whose following calculation failed, it ends
+ *         with `edit=applied`; see "Counted edits" under Status rules.
  */
 FM_API const char* fm_get_last_error_context(void);
 
@@ -18460,6 +18668,8 @@ typedef struct {
  *
  * `out_cell` may be `NULL`.
  *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `spec == NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
@@ -18487,6 +18697,8 @@ FM_API fm_status_t fm_sheet_get_data_table(const fm_workbook_t* wb, size_t sheet
 /**
  * @brief Removes the data table whose result range contains `(row, col)` and
  *        blanks its result cells.
+ *
+ * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;

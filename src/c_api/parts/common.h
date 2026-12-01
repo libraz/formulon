@@ -71,6 +71,15 @@ fm_status_t set_last_error(const formulon::Error& err);
 // Maps a void result to a status: 0 on success, else `set_last_error` of its error.
 fm_status_t finish_status(const formulon::Expected<void, formulon::Error>& r);
 
+// Checks reentry and settles pending work before applying an edit.
+fm_status_t begin_counted_edit(fm_workbook_t* wb, formulon::EditSettle settle);
+// Preserves edit failures and identifies calculation failures after an applied edit.
+fm_status_t finish_counted_edit(fm_workbook_t* wb, fm_status_t applied, formulon::EditPasses passes);
+// Chooses the pending-work policy for a validated formula write.
+formulon::EditSettle formula_edit_settle(fm_workbook_t* wb, std::size_t sheet, std::uint32_t first_row,
+                                         std::uint32_t first_col, std::uint32_t last_row, std::uint32_t last_col,
+                                         std::string_view formula);
+
 // Convenience wrapper for the very common "binding misuse" case (NULL
 // pointer argument, unknown handle, ...). `context` is appended verbatim;
 // callers should keep it short and machine-friendly (key=value).

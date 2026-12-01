@@ -26,11 +26,13 @@
 #include "utils/error.h"
 #include "workbook.h"
 
+using formulon::c_api::parts::begin_counted_edit;
 using formulon::c_api::parts::check_column_span;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_row_span;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::clear_last_error;
+using formulon::c_api::parts::finish_counted_edit;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::set_last_error;
 using formulon::c_api::parts::SheetUse;
@@ -55,6 +57,12 @@ std::string sheet_qualifier(std::string_view sheet_name) {
 /* Print area and titles                                                      */
 /* -------------------------------------------------------------------------- */
 
+static fm_status_t apply_print_name(fm_workbook_t* wb, size_t sheet_index, std::string_view name, std::string formula) {
+  auto result = wb->workbook().set_defined_name_scoped(std::string(name), std::move(formula),
+                                                       static_cast<std::int32_t>(sheet_index));
+  return result ? 0 : set_last_error(result.error());
+}
+
 extern "C" fm_status_t fm_sheet_set_print_area(fm_workbook_t* wb, size_t sheet_index, const fm_cell_rect_t* ranges,
                                                size_t range_count) {
   clear_last_error();
@@ -78,12 +86,11 @@ extern "C" fm_status_t fm_sheet_set_print_area(fm_workbook_t* wb, size_t sheet_i
       formula.append(formulon::c_api::parts::format_rect_a1({}, ranges[i], /*absolute=*/true));
     }
   }
-  auto result = wb->workbook().set_defined_name_scoped(std::string(kPrintAreaName), std::move(formula),
-                                                       static_cast<std::int32_t>(sheet_index));
-  if (!result) {
-    return set_last_error(result.error());
+  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
+    return gate;
   }
-  return 0;
+  const fm_status_t applied = apply_print_name(wb, sheet_index, kPrintAreaName, std::move(formula));
+  return finish_counted_edit(wb, applied, {1U, false});
 }
 
 extern "C" fm_status_t fm_sheet_get_print_area(const fm_workbook_t* wb, size_t sheet_index, fm_cell_rect_t* out,
@@ -160,12 +167,11 @@ extern "C" fm_status_t fm_sheet_set_print_titles(fm_workbook_t* wb, size_t sheet
       formulon::a1::append_column_letters(formula, titles->last_col);
     }
   }
-  auto result = wb->workbook().set_defined_name_scoped(std::string(kPrintTitlesName), std::move(formula),
-                                                       static_cast<std::int32_t>(sheet_index));
-  if (!result) {
-    return set_last_error(result.error());
+  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
+    return gate;
   }
-  return 0;
+  const fm_status_t applied = apply_print_name(wb, sheet_index, kPrintTitlesName, std::move(formula));
+  return finish_counted_edit(wb, applied, {1U, false});
 }
 
 extern "C" fm_status_t fm_sheet_get_print_titles(const fm_workbook_t* wb, size_t sheet_index, fm_print_titles_t* out) {

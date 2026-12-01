@@ -12,10 +12,13 @@
 #include "utils/error.h"
 #include "workbook.h"
 
+using formulon::c_api::parts::begin_counted_edit;
 using formulon::c_api::parts::check_cell_coord;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::clear_last_error;
+using formulon::c_api::parts::finish_counted_edit;
+using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::not_found;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::reset_record;
@@ -35,6 +38,21 @@ formulon::DataTableInput input_of(int32_t has, uint32_t row, uint32_t col) {
 
 }  // namespace
 
+static fm_status_t apply_add_data_table(fm_workbook_t* wb, size_t sheet_index, const formulon::MergeRange& ref,
+                                        formulon::DataTableInput row_input, formulon::DataTableInput col_input,
+                                        fm_cell_address_t* out_cell) {
+  auto added = wb->workbook().add_data_table(sheet_index, ref, row_input, col_input);
+  if (!added) {
+    return set_last_error(added.error());
+  }
+  if (out_cell != nullptr) {
+    // The engine stores the range normalised; report its top-left cell.
+    const formulon::DataTable* table = wb->workbook().data_table_at(sheet_index, ref.first_row, ref.first_col);
+    *out_cell = fm_cell_address_t{table->ref.first_row, table->ref.first_col};
+  }
+  return 0;
+}
+
 extern "C" fm_status_t fm_sheet_add_data_table(fm_workbook_t* wb, size_t sheet_index, const fm_data_table_t* spec,
                                                fm_cell_address_t* out_cell) {
   clear_last_error();
@@ -50,19 +68,18 @@ extern "C" fm_status_t fm_sheet_add_data_table(fm_workbook_t* wb, size_t sheet_i
   if (auto rc = check_record_size(*spec); rc != 0) {
     return rc;
   }
-  const formulon::MergeRange ref{spec->rect.first_row, spec->rect.first_col, spec->rect.last_row, spec->rect.last_col};
-  auto added = wb->workbook().add_data_table(
-      sheet_index, ref, input_of(spec->has_row_input, spec->row_input_row, spec->row_input_col),
-      input_of(spec->has_column_input, spec->column_input_row, spec->column_input_col));
-  if (!added) {
-    return set_last_error(added.error());
+  const auto ref =
+      formulon::normalized({spec->rect.first_row, spec->rect.first_col, spec->rect.last_row, spec->rect.last_col});
+  const auto row_input = input_of(spec->has_row_input, spec->row_input_row, spec->row_input_col);
+  const auto col_input = input_of(spec->has_column_input, spec->column_input_row, spec->column_input_col);
+  if (auto rc = finish_status(wb->workbook().check_add_data_table(sheet_index, ref, row_input, col_input)); rc != 0) {
+    return rc;
   }
-  if (out_cell != nullptr) {
-    // The engine stores the range normalised; report its top-left cell.
-    const formulon::DataTable* table = wb->workbook().data_table_at(sheet_index, ref.first_row, ref.first_col);
-    *out_cell = fm_cell_address_t{table->ref.first_row, table->ref.first_col};
+  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
+    return gate;
   }
-  return 0;
+  const fm_status_t applied = apply_add_data_table(wb, sheet_index, ref, row_input, col_input, out_cell);
+  return finish_counted_edit(wb, applied, {1U, false});
 }
 
 extern "C" fm_status_t fm_sheet_get_data_table(const fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
@@ -103,6 +120,14 @@ extern "C" fm_status_t fm_sheet_get_data_table(const fm_workbook_t* wb, size_t s
   return 0;
 }
 
+static fm_status_t apply_remove_data_table(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col) {
+  auto removed = wb->workbook().remove_data_table(sheet_index, row, col);
+  if (!removed) {
+    return set_last_error(removed.error());
+  }
+  return 0;
+}
+
 extern "C" fm_status_t fm_sheet_remove_data_table(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col) {
   clear_last_error();
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
@@ -114,11 +139,11 @@ extern "C" fm_status_t fm_sheet_remove_data_table(fm_workbook_t* wb, size_t shee
   if (wb->workbook().data_table_at(sheet_index, row, col) == nullptr) {
     return not_found("no data table at that cell", "row=" + std::to_string(row) + " col=" + std::to_string(col));
   }
-  auto removed = wb->workbook().remove_data_table(sheet_index, row, col);
-  if (!removed) {
-    return set_last_error(removed.error());
+  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
+    return gate;
   }
-  return 0;
+  const fm_status_t applied = apply_remove_data_table(wb, sheet_index, row, col);
+  return finish_counted_edit(wb, applied, {1U, false});
 }
 
 extern "C" fm_status_t fm_workbook_recalc_data_tables(fm_workbook_t* wb) {

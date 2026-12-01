@@ -91,12 +91,104 @@ fm_status_t check_cell_edit(const fm_workbook_t* wb, std::size_t sheet_index, co
   return 0;
 }
 
+fm_status_t apply_add_sheet(fm_workbook_t* wb, const char* utf8_name, std::size_t insert_before, std::size_t count,
+                            std::size_t* out_index) {
+  formulon::Workbook& book = wb->workbook();
+  auto result = book.add_sheet_entered(utf8_name != nullptr ? std::string(utf8_name) : book.next_default_sheet_name(),
+                                       insert_before);
+  if (!result) {
+    return set_last_error(result.error());
+  }
+  if (insert_before < count) {
+    wb->clear_cell_enumeration_cache();
+  }
+  *out_index = std::min(insert_before, count);
+  return 0;
+}
+
+fm_status_t apply_move_sheet(fm_workbook_t* wb, std::size_t from_index, std::size_t to_index) {
+  auto result = wb->workbook().move_sheet(static_cast<std::uint32_t>(from_index), static_cast<std::uint32_t>(to_index));
+  if (!result) {
+    return set_last_error(result.error());
+  }
+  // The enumeration cache is keyed by sheet index. Moving sheets can put a
+  // different Sheet at a cached index with the same cell revision.
+  wb->clear_cell_enumeration_cache();
+  return 0;
+}
+
+fm_status_t apply_copy_sheet(fm_workbook_t* wb, std::size_t source_index, std::size_t insert_before,
+                             std::optional<std::string> name, std::size_t* out_index) {
+  auto result = wb->workbook().copy_sheet(source_index, insert_before, std::move(name));
+  if (!result) {
+    return set_last_error(result.error());
+  }
+  // The enumeration cache is keyed by sheet index; inserting a sheet shifts
+  // every later index.
+  wb->clear_cell_enumeration_cache();
+  *out_index = result.value();
+  return 0;
+}
+
+fm_status_t apply_remove_sheet(fm_workbook_t* wb, std::size_t index) {
+  auto result = wb->workbook().remove_sheet(saturate_index(index));
+  if (!result) {
+    return set_last_error(result.error());
+  }
+  // Removing a sheet shifts later sheet indices, so invalidate the
+  // index-keyed coordinate cache even though the remaining Sheet objects
+  // themselves were not mutated.
+  wb->clear_cell_enumeration_cache();
+  return 0;
+}
+
+fm_status_t apply_rename_sheet(fm_workbook_t* wb, std::size_t index, const char* new_name) {
+  return finish_status(wb->workbook().rename_sheet(saturate_index(index), std::string(new_name)));
+}
+
+fm_status_t apply_insert_rows(fm_workbook_t* wb, std::size_t sheet_index, std::uint32_t first, std::uint32_t count) {
+  return finish_status(wb->workbook().insert_rows(sheet_index, first, count));
+}
+
+fm_status_t apply_delete_rows(fm_workbook_t* wb, std::size_t sheet_index, std::uint32_t first, std::uint32_t count) {
+  return finish_status(wb->workbook().delete_rows(sheet_index, first, count));
+}
+
+fm_status_t apply_insert_columns(fm_workbook_t* wb, std::size_t sheet_index, std::uint32_t first, std::uint32_t count) {
+  return finish_status(wb->workbook().insert_cols(sheet_index, first, count));
+}
+
+fm_status_t apply_delete_columns(fm_workbook_t* wb, std::size_t sheet_index, std::uint32_t first, std::uint32_t count) {
+  return finish_status(wb->workbook().delete_cols(sheet_index, first, count));
+}
+
+fm_status_t apply_insert_cells(fm_workbook_t* wb, std::size_t sheet_index, const fm_cell_rect_t& range,
+                               std::int32_t shift) {
+  return finish_status(
+      wb->workbook().insert_cells(sheet_index, to_merge_range(range), static_cast<formulon::CellShift>(shift)));
+}
+
+fm_status_t apply_delete_cells(fm_workbook_t* wb, std::size_t sheet_index, const fm_cell_rect_t& range,
+                               std::int32_t shift) {
+  return finish_status(
+      wb->workbook().delete_cells(sheet_index, to_merge_range(range), static_cast<formulon::CellShift>(shift)));
+}
+
 fm_status_t sheet_index_out_of_range(std::size_t position, std::size_t count, const char* what) {
   return formulon::c_api::parts::set_binding_error(
       formulon::FormulonErrorCode::kSheetIndexOutOfRange,
       (std::string(what) + " " + std::to_string(position) + " is out of range (" + std::to_string(count) + " sheets)")
           .c_str(),
       std::string(what) + "=" + std::to_string(position));
+}
+
+fm_status_t check_sheet_edit_index(std::size_t index, std::size_t count) {
+  if (index < count) {
+    return 0;
+  }
+  return set_last_error(
+      formulon::make_error(formulon::FormulonErrorCode::kSheetIndexOutOfRange, "index out of range",
+                           "index=" + std::to_string(saturate_index(index)) + " sheet_count=" + std::to_string(count)));
 }
 
 // Projects the io layer's `WriteDiagnostics` onto the C ABI struct. Both
@@ -425,21 +517,17 @@ extern "C" fm_status_t fm_workbook_add_sheet(fm_workbook_t* wb, const char* utf8
       return rc;
     }
   }
-  formulon::Workbook& book = wb->workbook();
+  formulon::Workbook& book = wb->workbook_before_refresh_on_load();
   const std::size_t count = book.sheet_count();
   if (insert_before > count) {
     return sheet_index_out_of_range(insert_before, count, "insert_before");
   }
-  auto r = book.add_sheet_entered(utf8_name != nullptr ? std::string(utf8_name) : book.next_default_sheet_name(),
-                                  insert_before);
-  if (!r) {
-    return set_last_error(r.error());
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
   }
-  if (insert_before < count) {
-    wb->clear_cell_enumeration_cache();
-  }
-  *out_index = std::min(insert_before, count);
-  return 0;
+  const fm_status_t applied = apply_add_sheet(wb, utf8_name, insert_before, count, out_index);
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1U, false});
 }
 
 extern "C" fm_status_t fm_workbook_move_sheet(fm_workbook_t* wb, size_t from_index, size_t insert_before) {
@@ -447,7 +535,7 @@ extern "C" fm_status_t fm_workbook_move_sheet(fm_workbook_t* wb, size_t from_ind
   if (wb == nullptr) {
     return null_argument("wb");
   }
-  const std::size_t count = wb->workbook().sheet_count();
+  const std::size_t count = wb->workbook_before_refresh_on_load().sheet_count();
   if (from_index >= count) {
     return sheet_index_out_of_range(from_index, count, "from_index");
   }
@@ -456,14 +544,12 @@ extern "C" fm_status_t fm_workbook_move_sheet(fm_workbook_t* wb, size_t from_ind
   }
   // The engine's target index is a position in the list after the sheet is lifted out.
   const std::size_t to_index = insert_before > from_index ? insert_before - 1U : insert_before;
-  auto r = wb->workbook().move_sheet(static_cast<std::uint32_t>(from_index), static_cast<std::uint32_t>(to_index));
-  if (!r) {
-    return set_last_error(r.error());
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
   }
-  // The enumeration cache is keyed by sheet index. Moving sheets can put a
-  // different Sheet at a cached index with the same cell revision.
-  wb->clear_cell_enumeration_cache();
-  return 0;
+  const fm_status_t applied = apply_move_sheet(wb, from_index, to_index);
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1U, false});
 }
 
 extern "C" fm_status_t fm_workbook_copy_sheet(fm_workbook_t* wb, size_t source_index, size_t insert_before,
@@ -479,15 +565,17 @@ extern "C" fm_status_t fm_workbook_copy_sheet(fm_workbook_t* wb, size_t source_i
     }
     name = std::string(new_name);
   }
-  auto r = wb->workbook().copy_sheet(source_index, insert_before, std::move(name));
-  if (!r) {
-    return set_last_error(r.error());
+  if (auto rc =
+          finish_status(wb->workbook_before_refresh_on_load().check_copy_sheet(source_index, insert_before, name));
+      rc != 0) {
+    return rc;
   }
-  // The enumeration cache is keyed by sheet index; inserting a sheet shifts
-  // every later index.
-  wb->clear_cell_enumeration_cache();
-  *out_index = r.value();
-  return 0;
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = apply_copy_sheet(wb, source_index, insert_before, std::move(name), out_index);
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{2U, false});
 }
 
 extern "C" fm_status_t fm_workbook_get_active_sheet(const fm_workbook_t* wb, size_t* out_index) {
@@ -519,21 +607,22 @@ extern "C" fm_status_t fm_workbook_remove_sheet(fm_workbook_t* wb, size_t index)
   if (wb == nullptr) {
     return null_argument("wb");
   }
-  // Range and last-sheet refusals stay with `Workbook::remove_sheet`.
-  if (index < wb->workbook().sheet_count() && wb->workbook().sheet_count() > 1U) {
-    if (auto rc = check_keeps_visible_sheet(wb->workbook(), static_cast<std::uint32_t>(index)); rc != 0) {
+  const formulon::Workbook& before_refresh = wb->workbook_before_refresh_on_load();
+  const std::size_t count = before_refresh.sheet_count();
+  if (auto rc = check_sheet_edit_index(index, count); rc != 0) {
+    return rc;
+  }
+  if (count > 1U) {
+    if (auto rc = check_keeps_visible_sheet(before_refresh, static_cast<std::uint32_t>(index)); rc != 0) {
       return rc;
     }
   }
-  auto r = wb->workbook().remove_sheet(saturate_index(index));
-  if (!r) {
-    return set_last_error(r.error());
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
   }
-  // Removing a sheet shifts later sheet indices, so invalidate the
-  // index-keyed coordinate cache even though the remaining Sheet objects
-  // themselves were not mutated.
-  wb->clear_cell_enumeration_cache();
-  return 0;
+  const fm_status_t applied = apply_remove_sheet(wb, index);
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1U, false});
 }
 
 extern "C" fm_status_t fm_workbook_rename_sheet(fm_workbook_t* wb, size_t index, const char* new_name) {
@@ -544,7 +633,15 @@ extern "C" fm_status_t fm_workbook_rename_sheet(fm_workbook_t* wb, size_t index,
   if (auto rc = check_utf8({new_name}); rc != 0) {
     return rc;
   }
-  return finish_status(wb->workbook().rename_sheet(saturate_index(index), std::string(new_name)));
+  if (auto rc = check_sheet_edit_index(index, wb->workbook_before_refresh_on_load().sheet_count()); rc != 0) {
+    return rc;
+  }
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = apply_rename_sheet(wb, index, new_name);
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1U, false});
 }
 
 namespace {
@@ -591,9 +688,33 @@ fm_status_t check_defined_name_input(const fm_workbook_t* wb, const fm_defined_n
   }
   // The model reads an empty formula as a removal; a name always has one.
   if (stored->empty()) {
-    return invalid_argument("formula must not be empty", "name=" + std::string(input->name));
+    return invalid_argument("formula must not be empty", "name=\"" + std::string(input->name) + "\"");
   }
   return 0;
+}
+
+}  // namespace
+
+namespace {
+
+fm_status_t apply_set_defined_name(fm_workbook_t* wb, const fm_defined_name_t* input, std::string stored) {
+  formulon::Workbook& book = wb->workbook();
+  formulon::DefinedNameKey key;
+  if (auto result =
+          book.set_defined_name_scoped(std::string(input->name), std::move(stored), input->local_sheet_id, &key);
+      !result) {
+    return finish_status(std::move(result));
+  }
+  // The record replaces the whole entry, so absent attributes reset to their defaults.
+  if (auto result = book.set_defined_name_comment(key.name, key.local_sheet_id, text_or_empty(input->comment));
+      !result) {
+    return finish_status(std::move(result));
+  }
+  return finish_status(book.set_defined_name_hidden(key.name, key.local_sheet_id, input->hidden != 0));
+}
+
+fm_status_t apply_remove_defined_name(fm_workbook_t* wb, const char* name, std::int32_t local_sheet_id) {
+  return finish_status(wb->workbook().set_defined_name_scoped(std::string(name), std::string(), local_sheet_id));
 }
 
 }  // namespace
@@ -607,19 +728,12 @@ extern "C" fm_status_t fm_workbook_set_defined_name(fm_workbook_t* wb, const fm_
   if (auto rc = check_defined_name_input(wb, input, &stored); rc != 0) {
     return rc;
   }
-  auto& book = wb->workbook();
-  formulon::DefinedNameKey key;
-  if (auto result =
-          book.set_defined_name_scoped(std::string(input->name), std::move(stored), input->local_sheet_id, &key);
-      !result) {
-    return finish_status(std::move(result));
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
   }
-  // The record replaces the whole entry, so absent attributes reset to their defaults.
-  if (auto result = book.set_defined_name_comment(key.name, key.local_sheet_id, text_or_empty(input->comment));
-      !result) {
-    return finish_status(std::move(result));
-  }
-  return finish_status(book.set_defined_name_hidden(key.name, key.local_sheet_id, input->hidden != 0));
+  const fm_status_t applied = apply_set_defined_name(wb, input, std::move(stored));
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1U, false});
 }
 
 extern "C" fm_status_t fm_workbook_resolve_defined_name_key(const fm_workbook_t* wb, const fm_defined_name_t* input,
@@ -653,7 +767,12 @@ extern "C" fm_status_t fm_sheet_insert_rows(fm_workbook_t* wb, size_t sheet_inde
   if (auto rc = check_span(first, last, formulon::Sheet::kMaxRows); rc != 0) {
     return rc;
   }
-  return finish_status(wb->workbook().insert_rows(sheet_index, first, last - first + 1U));
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = apply_insert_rows(wb, sheet_index, first, last - first + 1U);
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1U, false});
 }
 
 extern "C" fm_status_t fm_sheet_delete_rows(fm_workbook_t* wb, size_t sheet_index, uint32_t first, uint32_t last) {
@@ -667,7 +786,12 @@ extern "C" fm_status_t fm_sheet_delete_rows(fm_workbook_t* wb, size_t sheet_inde
   if (auto rc = check_span(first, last, formulon::Sheet::kMaxRows); rc != 0) {
     return rc;
   }
-  return finish_status(wb->workbook().delete_rows(sheet_index, first, last - first + 1U));
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = apply_delete_rows(wb, sheet_index, first, last - first + 1U);
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1U, false});
 }
 
 extern "C" fm_status_t fm_sheet_insert_columns(fm_workbook_t* wb, size_t sheet_index, uint32_t first, uint32_t last) {
@@ -681,7 +805,12 @@ extern "C" fm_status_t fm_sheet_insert_columns(fm_workbook_t* wb, size_t sheet_i
   if (auto rc = check_span(first, last, formulon::Sheet::kMaxCols); rc != 0) {
     return rc;
   }
-  return finish_status(wb->workbook().insert_cols(sheet_index, first, last - first + 1U));
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = apply_insert_columns(wb, sheet_index, first, last - first + 1U);
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1U, false});
 }
 
 extern "C" fm_status_t fm_sheet_delete_columns(fm_workbook_t* wb, size_t sheet_index, uint32_t first, uint32_t last) {
@@ -695,7 +824,12 @@ extern "C" fm_status_t fm_sheet_delete_columns(fm_workbook_t* wb, size_t sheet_i
   if (auto rc = check_span(first, last, formulon::Sheet::kMaxCols); rc != 0) {
     return rc;
   }
-  return finish_status(wb->workbook().delete_cols(sheet_index, first, last - first + 1U));
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = apply_delete_columns(wb, sheet_index, first, last - first + 1U);
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1U, false});
 }
 
 extern "C" fm_status_t fm_sheet_insert_cells(fm_workbook_t* wb, size_t sheet_index, const fm_cell_rect_t* range,
@@ -710,8 +844,12 @@ extern "C" fm_status_t fm_sheet_insert_cells(fm_workbook_t* wb, size_t sheet_ind
   if (auto rc = check_cell_edit(wb, sheet_index, *range, shift); rc != 0) {
     return rc;
   }
-  return finish_status(
-      wb->workbook().insert_cells(sheet_index, to_merge_range(*range), static_cast<formulon::CellShift>(shift)));
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = apply_insert_cells(wb, sheet_index, *range, shift);
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1U, false});
 }
 
 extern "C" fm_status_t fm_sheet_delete_cells(fm_workbook_t* wb, size_t sheet_index, const fm_cell_rect_t* range,
@@ -726,8 +864,12 @@ extern "C" fm_status_t fm_sheet_delete_cells(fm_workbook_t* wb, size_t sheet_ind
   if (auto rc = check_cell_edit(wb, sheet_index, *range, shift); rc != 0) {
     return rc;
   }
-  return finish_status(
-      wb->workbook().delete_cells(sheet_index, to_merge_range(*range), static_cast<formulon::CellShift>(shift)));
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = apply_delete_cells(wb, sheet_index, *range, shift);
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1U, false});
 }
 
 // ---------------------------------------------------------------------------
@@ -818,9 +960,15 @@ extern "C" fm_status_t fm_workbook_remove_defined_name(fm_workbook_t* wb, const 
     return rc;
   }
   if (find_defined_name_index(wb, name, local_sheet_id) == wb->workbook().defined_names().size()) {
-    return not_found("no such name in that scope", "name=" + std::string(name) + " " + scope_context(local_sheet_id));
+    return not_found("no such name in that scope",
+                     "name=\"" + std::string(name) + "\" " + scope_context(local_sheet_id));
   }
-  return finish_status(wb->workbook().set_defined_name_scoped(std::string(name), std::string(), local_sheet_id));
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = apply_remove_defined_name(wb, name, local_sheet_id);
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1U, false});
 }
 
 extern "C" fm_status_t fm_workbook_get_passthrough_count(const fm_workbook_t* wb, size_t* out_count) {

@@ -56,9 +56,8 @@ std::string rewritten_name_body(std::string body, const parser::RefTransform& tr
 
 }  // namespace
 
-Expected<std::size_t, Error> Workbook::copy_sheet(std::size_t source, std::size_t insert_before,
-                                                  std::optional<std::string> new_name) {
-  std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
+Expected<void, Error> Workbook::check_copy_sheet(std::size_t source, std::size_t insert_before,
+                                                 const std::optional<std::string>& new_name) const {
   if (source >= sheets_.size() || insert_before > sheets_.size()) {
     return make_error(FormulonErrorCode::kSheetIndexOutOfRange, "index out of range",
                       "source=" + std::to_string(source) + " insert_before=" + std::to_string(insert_before) +
@@ -80,10 +79,20 @@ Expected<std::size_t, Error> Workbook::copy_sheet(std::size_t source, std::size_
   if (!framed_slicers(*this, source).empty()) {
     return unsupported("slicer");
   }
+  if (new_name.has_value()) {
+    RETURN_IF_ERROR(check_entered_new_sheet_name(*new_name));
+  }
+  return Expected<void, Error>::Ok();
+}
+
+Expected<std::size_t, Error> Workbook::copy_sheet(std::size_t source, std::size_t insert_before,
+                                                  std::optional<std::string> new_name) {
+  std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
+  RETURN_IF_ERROR(check_copy_sheet(source, insert_before, new_name));
+  const Sheet& src = sheets_[source];
 
   std::string copy_name;
   if (new_name.has_value()) {
-    RETURN_IF_ERROR(check_entered_new_sheet_name(*new_name));
     copy_name = std::move(*new_name);
   } else {
     copy_name = copy_sheet_default_name(src.name(), sheet_name_views(sheets_));
