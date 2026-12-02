@@ -82,10 +82,19 @@ struct SlicerSpec {
   SlicerCrossFilter cross_filter = SlicerCrossFilter::kShowItemsWithDataAtTop;
 };
 
+struct SlicerAddCheck {
+  std::string name;
+  std::string cache_name;
+};
+
 /// Table slicers hosted by sheet `sheet`, in list order. Fails with
 /// `kInvalidArgument` for a bad sheet and `kIoDrawingUnparseable` when the
 /// sheet's drawing does not parse.
 Expected<std::vector<SlicerInfo>, Error> list_slicers(const Workbook& wb, std::size_t sheet);
+
+/// Checks the stable inputs for adding a slicer and returns its names.
+Expected<SlicerAddCheck, Error> check_add_slicer(const Workbook& wb, std::size_t sheet, std::size_t table_index,
+                                                 std::size_t column, const SlicerSpec& spec);
 
 /// Adds a slicer on `sheet` over column `column` (0-based) of table
 /// `table_index`, with its cache, relationships, content types, `Slicer_*`
@@ -96,6 +105,9 @@ Expected<std::vector<SlicerInfo>, Error> list_slicers(const Workbook& wb, std::s
 /// from an `.xlsb` package.
 Expected<std::uint32_t, Error> add_slicer(Workbook& wb, std::size_t sheet, std::size_t table_index, std::size_t column,
                                           const SlicerSpec& spec);
+
+/// Checks removal of slicer `index` on `sheet`.
+Expected<void, Error> check_remove_slicer_at(const Workbook& wb, std::size_t sheet, std::size_t index);
 
 /// Applies the fields `spec.fields` names (all but `kName`) to slicer `index`.
 /// `kIndexOutOfRange` when `index` is past the sheet's slicers.

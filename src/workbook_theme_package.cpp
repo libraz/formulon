@@ -199,9 +199,12 @@ Expected<std::vector<CarriedRel>, Error> read_theme_rels(const Workbook& wb, con
   return carried;
 }
 
-}  // namespace
+struct ThemePackage {
+  Bytes theme;
+  std::vector<CarriedRel> media;
+};
 
-Expected<void, Error> apply_theme_package(Workbook& wb, const std::uint8_t* data, std::size_t size) {
+Expected<ThemePackage, Error> read_theme_package(const Workbook& wb, const std::uint8_t* data, std::size_t size) {
   if (data == nullptr) {
     return make_error(FormulonErrorCode::kBindingNullPointer, "theme package: data is NULL");
   }
@@ -223,6 +226,22 @@ Expected<void, Error> apply_theme_package(Workbook& wb, const std::uint8_t* data
                       "part=" + theme_src);
   }
   ASSIGN_OR_RETURN(std::vector<CarriedRel> carried, read_theme_rels(wb, zip, theme_src));
+  return ThemePackage{std::move(theme_bytes), std::move(carried)};
+}
+
+}  // namespace
+
+Expected<void, Error> check_theme_package(const Workbook& wb, const std::uint8_t* data, std::size_t size) {
+  auto package = read_theme_package(wb, data, size);
+  if (!package) {
+    return std::move(package.error());
+  }
+  return Expected<void, Error>::Ok();
+}
+
+Expected<void, Error> apply_theme_package(Workbook& wb, const std::uint8_t* data, std::size_t size) {
+  ASSIGN_OR_RETURN(ThemePackage package, read_theme_package(wb, data, size));
+  Bytes& theme_bytes = package.theme;
 
   // Everything is validated; from here the workbook changes.
   const std::string path = theme_part_path(wb);
@@ -241,7 +260,7 @@ Expected<void, Error> apply_theme_package(Workbook& wb, const std::uint8_t* data
   }
 
   std::vector<ooxml::DrawingRel> new_rels;
-  for (CarriedRel& item : carried) {
+  for (CarriedRel& item : package.media) {
     if (!item.bytes.empty()) {
       RETURN_IF_ERROR(wb.add_passthrough_part(PassthroughPart(item.media_path, "", std::move(item.bytes))));
       ensure_default_content_type(wb, item.ext, item.content_type);

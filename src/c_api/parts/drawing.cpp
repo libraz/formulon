@@ -33,6 +33,7 @@
 
 using formulon::c_api::parts::anchor_kind_from_c;
 using formulon::c_api::parts::AnchorPlan;
+using formulon::c_api::parts::begin_counted_edit;
 using formulon::c_api::parts::check_cell_coord;
 using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_flag;
@@ -48,6 +49,7 @@ using formulon::c_api::parts::drawing_patch_from_c;
 using formulon::c_api::parts::edit_as_from_c;
 using formulon::c_api::parts::ensure_calculated;
 using formulon::c_api::parts::fill_drawing_anchor;
+using formulon::c_api::parts::finish_counted_edit;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
@@ -620,6 +622,19 @@ extern "C" fm_status_t fm_workbook_get_cell_picture(const fm_workbook_t* wb, uin
   return 0;
 }
 
+static fm_status_t apply_set_cell_picture(fm_workbook_t* wb, std::size_t sheet_index, std::uint32_t row,
+                                          std::uint32_t col, const fm_cell_picture_t* picture) {
+  if (picture == nullptr) {
+    return finish_status(wb->workbook().clear_cell_picture(sheet_index, row, col));
+  }
+  std::optional<std::string_view> alt_text;
+  if (picture->alt_text != nullptr) {
+    alt_text = std::string_view(picture->alt_text);
+  }
+  return finish_status(wb->workbook().set_cell_picture(sheet_index, row, col, picture->bytes,
+                                                       static_cast<std::size_t>(picture->len), alt_text));
+}
+
 extern "C" fm_status_t fm_sheet_set_cell_picture(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
                                                  const fm_cell_picture_t* picture) {
   clear_last_error();
@@ -637,25 +652,28 @@ extern "C" fm_status_t fm_sheet_set_cell_picture(fm_workbook_t* wb, size_t sheet
   if (auto rc = check_cell_coord(row, col); rc != 0) {
     return rc;
   }
-  if (picture == nullptr) {
-    return finish_status(wb->workbook().clear_cell_picture(sheet_index, row, col));
+  if (picture != nullptr) {
+    if (picture->bytes == nullptr) {
+      return null_argument("picture->bytes");
+    }
+    // A length past the address space is over the engine's ceiling whatever the platform's `size_t` holds.
+    if (picture->len > std::numeric_limits<std::size_t>::max()) {
+      return set_binding_error(formulon::FormulonErrorCode::kSecurityResourceLimit, "picture->len is too large");
+    }
+    if (auto rc = check_utf8({picture->alt_text}); rc != 0) {
+      return rc;
+    }
+    if (auto checked = wb->workbook().check_set_cell_picture(sheet_index, row, col, picture->bytes,
+                                                             static_cast<std::size_t>(picture->len));
+        !checked) {
+      return set_last_error(checked.error());
+    }
   }
-  if (picture->bytes == nullptr) {
-    return null_argument("picture->bytes");
+  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
+    return gate;
   }
-  // A length past the address space is over the engine's ceiling whatever the platform's `size_t` holds.
-  if (picture->len > std::numeric_limits<std::size_t>::max()) {
-    return set_binding_error(formulon::FormulonErrorCode::kSecurityResourceLimit, "picture->len is too large");
-  }
-  if (auto rc = check_utf8({picture->alt_text}); rc != 0) {
-    return rc;
-  }
-  std::optional<std::string_view> alt_text;
-  if (picture->alt_text != nullptr) {
-    alt_text = std::string_view(picture->alt_text);
-  }
-  return finish_status(wb->workbook().set_cell_picture(sheet_index, row, col, picture->bytes,
-                                                       static_cast<std::size_t>(picture->len), alt_text));
+  const fm_status_t applied = apply_set_cell_picture(wb, sheet_index, row, col, picture);
+  return finish_counted_edit(wb, applied, {1U, true});
 }
 
 extern "C" fm_status_t fm_sheet_add_picture(fm_workbook_t* wb, size_t sheet_index, const uint8_t* bytes, size_t len,
@@ -709,7 +727,14 @@ extern "C" fm_status_t fm_sheet_remove_drawing(fm_workbook_t* wb, size_t sheet_i
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  return finish_status(formulon::remove_drawing(wb->workbook(), sheet_index, object_id));
+  if (auto rc = finish_status(wb->workbook().check_remove_drawing(sheet_index, object_id)); rc != 0) {
+    return rc;
+  }
+  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = finish_status(formulon::remove_drawing(wb->workbook(), sheet_index, object_id));
+  return finish_counted_edit(wb, applied, {1U, true});
 }
 
 extern "C" fm_status_t fm_sheet_update_drawing(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,

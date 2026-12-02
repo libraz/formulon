@@ -163,12 +163,21 @@ Expected<void, Error> set_date_group(Workbook& wb, std::size_t sheet, std::size_
                                      std::uint32_t periods, CalendarSystem calendar, std::uint32_t interval_days,
                                      std::optional<double> start, std::optional<double> end);
 
+/// The refusals of `set_date_group`, made without changing the workbook.
+Expected<void, Error> check_date_group(const Workbook& wb, std::size_t sheet, std::size_t pivot, std::size_t field,
+                                       std::uint32_t periods, CalendarSystem calendar, std::uint32_t interval_days,
+                                       std::optional<double> start, std::optional<double> end);
+
 /// Removes the date grouping of `field` (a base field or one of its group
 /// fields) from every pivot on its cache; the base returns to the axis
 /// position its group fields held. A field without grouping is left as is.
 /// `kSheetIndexOutOfRange` / `kIndexOutOfRange` for an index out of range, `kPreconditionFailed` as
 /// `ungroup_cache_field`.
 Expected<void, Error> clear_date_group(Workbook& wb, std::size_t sheet, std::size_t pivot, std::size_t field);
+
+/// The refusals of `clear_date_group`; yields whether the field is date-grouped.
+Expected<bool, Error> check_clear_date_group(const Workbook& wb, std::size_t sheet, std::size_t pivot,
+                                             std::size_t field);
 
 /// A date grouping as stored, for reading back: the settings `set_date_group`
 /// takes, with the stored bounds even where they are automatic.
@@ -227,10 +236,18 @@ std::optional<NumericGroupState> numeric_group_state(const PivotCache& cache, st
 Expected<void, Error> set_numeric_group(Workbook& wb, std::size_t sheet, std::size_t pivot, std::size_t field,
                                         std::optional<double> start, std::optional<double> end, double interval);
 
+/// The refusals of `set_numeric_group`, made without changing the workbook.
+Expected<void, Error> check_numeric_group(const Workbook& wb, std::size_t sheet, std::size_t pivot, std::size_t field,
+                                          std::optional<double> start, std::optional<double> end, double interval);
+
 /// Removes the numeric grouping of `field` from every pivot on its cache, as
 /// `clear_date_group` does for a date grouping. A field without one is left
 /// as it is.
 Expected<void, Error> clear_numeric_group(Workbook& wb, std::size_t sheet, std::size_t pivot, std::size_t field);
+
+/// The refusals of `clear_numeric_group`; yields whether the field is numerically grouped.
+Expected<bool, Error> check_clear_numeric_group(const Workbook& wb, std::size_t sheet, std::size_t pivot,
+                                                std::size_t field);
 
 }  // namespace formulon::pivot
 

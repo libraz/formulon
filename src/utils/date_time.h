@@ -61,6 +61,12 @@ struct CivilTime {
   HMS time;
 };
 
+/// True when both readings name the same second.
+inline bool same_civil_time(const CivilTime& lhs, const CivilTime& rhs) noexcept {
+  return lhs.date.y == rhs.date.y && lhs.date.m == rhs.date.m && lhs.date.d == rhs.date.d && lhs.time.h == rhs.time.h &&
+         lhs.time.m == rhs.time.m && lhs.time.s == rhs.time.s;
+}
+
 /// Number of seconds in one day. Floating-point expressions explicitly cast
 /// this value where needed; integer date rendering can use it directly.
 inline constexpr std::int64_t kSecondsPerDay = 86400;

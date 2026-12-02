@@ -52,6 +52,7 @@ namespace formulon {
 enum class WorkbookKind : std::uint8_t;
 enum class WorkbookFormat : std::uint8_t;
 enum class ImageFormat : std::int32_t;  // drawing/image_header.h
+struct SlicerSpec;
 
 namespace eval {
 class FunctionRegistry;
@@ -69,7 +70,9 @@ using IterativeProgressCb = bool (*)(std::uint32_t iteration, double max_residua
 }  // namespace eval
 
 namespace pivot {
+enum class CalendarSystem : std::uint8_t;
 class PivotCache;
+class PivotFormulaHost;
 class PivotTable;
 struct PivotCacheField;
 struct ParsedCacheFormulas;
@@ -684,9 +687,15 @@ class Workbook {
   /// anchor whose attempted footprint intersects the removed range.
   Expected<void, Error> remove_merges_intersecting(std::size_t sheet_index, MergeRange merge);
 
+  /// Checks whether the range intersects a merge on the sheet.
+  Expected<void, Error> check_remove_merges_intersecting(std::size_t sheet_index, MergeRange merge) const;
+
   /// Removes one merge by insertion order and wakes blocked spill anchors
   /// intersecting the removed rectangle.
   Expected<void, Error> remove_merge_at(std::size_t sheet_index, std::size_t index);
+
+  /// Checks the sheet and position of a merge to remove.
+  Expected<void, Error> check_remove_merge_at(std::size_t sheet_index, std::size_t index) const;
 
   /// Removes all merges from a sheet and wakes all of that sheet's blocked
   /// spill anchors.
@@ -840,14 +849,23 @@ class Workbook {
   /// Like other mutators, it must not run concurrently with an evaluation.
   Expected<std::string_view, Error> add_host_function(eval::HostFunctionSpec spec);
 
+  /// Checks a host registration before changing the registry.
+  Expected<void, Error> check_add_host_function(const eval::HostFunctionSpec& spec) const;
+
   /// Removes the host function `name` resolves to (`find_host_function`)
   /// and releases its `user_data`. Fails with `kGraphRecalcReentrant` as
   /// `add_host_function`, or `kNotFound` when no host function has the name.
   Expected<void, Error> remove_host_function(std::string_view name);
 
+  /// Checks that the host function can be removed.
+  Expected<void, Error> check_remove_host_function(std::string_view name) const;
+
   /// Removes every host function, releasing each `user_data`. Fails with
   /// `kGraphRecalcReentrant` as `add_host_function`.
   Expected<void, Error> clear_host_functions();
+
+  /// Checks that the current call can clear the host function registry.
+  Expected<void, Error> check_clear_host_functions() const;
 
   /// Number of registered host functions.
   std::size_t host_function_count() const noexcept;
@@ -1517,6 +1535,9 @@ class Workbook {
   /// and failure rules as `set_theme_colors`.
   Expected<void, Error> set_theme_fonts(const ThemeFonts& fonts);
 
+  /// Checks that the workbook's theme can accept a font edit.
+  Expected<void, Error> check_set_theme_fonts() const;
+
   /// Sets the face of one `a:font script` entry of `a:majorFont` (`major`)
   /// or `a:minorFont`, appending the entry when the script has none. Same
   /// generation and failure rules as `set_theme_colors`; a generated part
@@ -1524,6 +1545,10 @@ class Workbook {
   /// while `a:ea` is empty. `kInvalidArgument` unless `script` is four
   /// ASCII letters and `typeface` is non-empty.
   Expected<void, Error> set_theme_script_font(bool major, std::string_view script, std::string_view typeface);
+
+  /// Checks the script and face and that the workbook's theme can accept the edit.
+  Expected<void, Error> check_set_theme_script_font(bool major, std::string_view script,
+                                                    std::string_view typeface) const;
 
   /// Returns the workbook to the default theme by removing the theme part, its
   /// own rels part, the parts only it referenced and the workbook relationship
@@ -1537,6 +1562,9 @@ class Workbook {
   /// marks every formula dirty when the theme's fonts change. Atomic; see
   /// `io::apply_theme_package` for the failures.
   Expected<void, Error> apply_theme(const std::uint8_t* data, std::size_t size);
+
+  /// Checks a theme package without importing its parts.
+  Expected<void, Error> check_apply_theme(const std::uint8_t* data, std::size_t size) const;
 
   /// The current theme as a `.thmx` file (the default theme when the workbook
   /// has none), as Excel's Save Current Theme writes it, without a thumbnail.
@@ -1575,6 +1603,17 @@ class Workbook {
   Expected<void, Error> set_cell_picture(std::size_t sheet, std::uint32_t row, std::uint32_t col,
                                          const std::uint8_t* bytes, std::size_t len,
                                          std::optional<std::string_view> alt_text);
+
+  /// Checks a cell picture and identifies its image format for placement.
+  Expected<ImageFormat, Error> check_set_cell_picture(std::size_t sheet, std::uint32_t row, std::uint32_t col,
+                                                      const std::uint8_t* bytes, std::size_t len) const;
+
+  /// Checks that a drawing object can be resolved for removal.
+  Expected<void, Error> check_remove_drawing(std::size_t sheet, std::uint32_t object_id) const;
+
+  /// Checks a table slicer's target and specification without creating drawing parts.
+  Expected<void, Error> check_add_slicer(std::size_t sheet, std::size_t table_index, std::size_t column,
+                                         const SlicerSpec& spec) const;
 
   /// Removes a picture placed in the cell and empties the cell. A cell
   /// without one, or a formula cell or spill member producing a picture, is
@@ -1777,6 +1816,37 @@ class Workbook {
   /// `kNotFound` for an unknown cache.
   Expected<std::size_t, Error> add_pivot_cache_field(std::uint32_t cache_id, pivot::PivotCacheField field);
 
+  /// Checks an addition to a cache's calculated fields.
+  Expected<void, Error> check_add_calculated_field(std::uint32_t cache_id, std::string_view name,
+                                                   std::string_view formula, pivot::PivotFormulaHost& host) const;
+
+  /// Checks a replacement formula for a calculated field.
+  Expected<void, Error> check_set_calculated_field_formula(std::uint32_t cache_id, std::size_t field_index,
+                                                           std::string_view formula,
+                                                           pivot::PivotFormulaHost& host) const;
+
+  /// Checks whether a calculated field can be removed.
+  Expected<void, Error> check_remove_calculated_field(std::uint32_t cache_id, std::size_t field_index,
+                                                      pivot::PivotFormulaHost& host) const;
+
+  /// Checks an addition to a cache's calculated items.
+  Expected<void, Error> check_add_calculated_item(std::uint32_t cache_id, std::size_t field_index,
+                                                  std::string_view name, std::string_view formula,
+                                                  pivot::PivotFormulaHost& host) const;
+
+  /// Checks a replacement formula for a calculated item.
+  Expected<void, Error> check_set_calculated_item_formula(std::uint32_t cache_id, std::size_t index,
+                                                          std::string_view formula,
+                                                          pivot::PivotFormulaHost& host) const;
+
+  /// Checks whether a calculated item can be moved to the requested position.
+  Expected<void, Error> check_move_calculated_item(std::uint32_t cache_id, std::size_t index,
+                                                   std::size_t new_index) const;
+
+  /// Checks whether a calculated item can be removed.
+  Expected<void, Error> check_remove_calculated_item(std::uint32_t cache_id, std::size_t index,
+                                                     pivot::PivotFormulaHost& host) const;
+
   /// Appends `table` to sheet `sheet` and returns its pivot index. The table
   /// is bound to its `pivot_cache_id()` cache and gets one unplaced field per
   /// cache field and a creation order after every existing pivot; its report is not projected. Fails with
@@ -1799,6 +1869,29 @@ class Workbook {
   /// Fails with `kInvalidArgument` for a bad sheet and `kIndexOutOfRange` for
   /// a pivot index past the sheet's pivots.
   Expected<void, Error> remove_pivot(std::size_t sheet, std::size_t pivot);
+
+  /// Refuses a (sheet, pivot) pair that names no pivot table.
+  Expected<void, Error> check_pivot_slot(std::size_t sheet, std::size_t pivot) const;
+
+  /// Checks whether the pivot field can accept the requested date grouping.
+  Expected<void, Error> check_date_group(std::size_t sheet, std::size_t pivot, std::size_t field, std::uint32_t periods,
+                                         pivot::CalendarSystem calendar, std::uint32_t interval_days,
+                                         std::optional<double> start, std::optional<double> end) const;
+
+  /// Checks whether the pivot field's date grouping can be removed; yields whether the field is date-grouped.
+  Expected<bool, Error> check_clear_date_group(std::size_t sheet, std::size_t pivot, std::size_t field) const;
+
+  /// Checks whether the pivot field can accept the requested numeric grouping.
+  Expected<void, Error> check_numeric_group(std::size_t sheet, std::size_t pivot, std::size_t field,
+                                            std::optional<double> start, std::optional<double> end,
+                                            double interval) const;
+
+  /// Checks whether the pivot field's numeric grouping can be removed; yields whether the field is numerically
+  /// grouped.
+  Expected<bool, Error> check_clear_numeric_group(std::size_t sheet, std::size_t pivot, std::size_t field) const;
+
+  /// Checks the pivot and cache needed to insert a detail sheet.
+  Expected<void, Error> check_show_pivot_details(std::size_t sheet, std::size_t pivot) const;
 
   /// Runs Excel's Show Details on the value cell at absolute (`row`, `col`)
   /// of pivot `pivot` on sheet `sheet`, and returns the new sheet's index.
@@ -1906,6 +1999,7 @@ class Workbook {
   /// Every pivot table, across all sheets in sheet order, drawing from cache
   /// `cache_id`.
   std::vector<pivot::PivotTable*> pivots_of_cache(std::uint32_t cache_id);
+  std::vector<const pivot::PivotTable*> pivots_of_cache(std::uint32_t cache_id) const;
 
   /// Re-derives the group fields of cache `cache_id` and forgets every result
   /// and authored span of the pivots drawing from it, leaving their reports
@@ -2175,6 +2269,9 @@ class Workbook {
   /// Setting the current value changes nothing; another value stamps the book,
   /// and marks every formula dirty only when `text_index_unit()` changes.
   Expected<void, Error> set_compatibility_version(std::uint32_t version);
+
+  /// Checks the writable compatibility version domain.
+  static Expected<void, Error> check_compatibility_version(std::uint32_t version);
 
   /// The stamp as read from or written to the file: `setVersion` and
   /// `warnBelowVersion`, each absent when the file had none. Readers restore

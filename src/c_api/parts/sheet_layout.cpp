@@ -749,6 +749,37 @@ extern "C" fm_status_t fm_sheet_get_format_defaults(const fm_workbook_t* wb, siz
   return 0;
 }
 
+static fm_status_t apply_update_format_defaults(fm_workbook_t* wb, size_t sheet_index,
+                                                const fm_sheet_format_defaults_patch_t* patch) {
+  formulon::SheetFormatDefaults& target = wb->workbook().sheet(sheet_index).mutable_format_defaults();
+  if (patch->default_column_width_chars_op != FM_PATCH_OP_KEEP) {
+    const bool set = patch->default_column_width_chars_op == FM_PATCH_OP_SET;
+    target.default_col_width = set ? patch->default_column_width_chars : 0.0;
+    target.has_default_col_width = set;
+  }
+  if (patch->default_row_height_pt_op != FM_PATCH_OP_KEEP) {
+    const bool set = patch->default_row_height_pt_op == FM_PATCH_OP_SET;
+    target.default_row_height = set ? patch->default_row_height_pt : 0.0;
+    target.has_default_row_height = set;
+  }
+  if (patch->base_column_width_chars_op == FM_PATCH_OP_SET) {
+    target.base_col_width = patch->base_column_width_chars;
+  }
+  if (patch->custom_height_op == FM_PATCH_OP_SET) {
+    target.custom_height = patch->custom_height != 0;
+  }
+  if (patch->zero_height_op == FM_PATCH_OP_SET) {
+    // Hidden-row state (SUBTOTAL / AGGREGATE) depends on the default.
+    const bool zero_height = patch->zero_height != 0;
+    const bool zero_height_changed = target.zero_height != zero_height;
+    target.zero_height = zero_height;
+    if (zero_height_changed) {
+      wb->workbook().mark_row_visibility_dependents_dirty();
+    }
+  }
+  return 0;
+}
+
 extern "C" fm_status_t fm_sheet_update_format_defaults(fm_workbook_t* wb, size_t sheet_index,
                                                        const fm_sheet_format_defaults_patch_t* patch) {
   clear_last_error();
@@ -792,31 +823,18 @@ extern "C" fm_status_t fm_sheet_update_format_defaults(fm_workbook_t* wb, size_t
     return invalid_argument("base_column_width_chars must be a whole number of characters",
                             "base_column_width_chars=" + formulon::fixed_string(patch->base_column_width_chars, 6));
   }
-  formulon::SheetFormatDefaults& target = wb->workbook().sheet(sheet_index).mutable_format_defaults();
-  if (patch->default_column_width_chars_op != FM_PATCH_OP_KEEP) {
-    const bool set = patch->default_column_width_chars_op == FM_PATCH_OP_SET;
-    target.default_col_width = set ? patch->default_column_width_chars : 0.0;
-    target.has_default_col_width = set;
+  const bool keep = patch->default_column_width_chars_op == FM_PATCH_OP_KEEP &&
+                    patch->default_row_height_pt_op == FM_PATCH_OP_KEEP &&
+                    patch->base_column_width_chars_op == FM_PATCH_OP_KEEP &&
+                    patch->custom_height_op == FM_PATCH_OP_KEEP && patch->zero_height_op == FM_PATCH_OP_KEEP;
+  // Only a zero_height change reaches row-visibility readers, so any other patch settles nothing.
+  const bool zero_height_changes =
+      patch->zero_height_op == FM_PATCH_OP_SET &&
+      (patch->zero_height != 0) != wb->workbook().sheet(sheet_index).format_defaults().zero_height;
+  const auto settle = zero_height_changes ? formulon::EditSettle::kWhenCounting : formulon::EditSettle::kNever;
+  if (const fm_status_t gate = begin_counted_edit(wb, settle); gate != 0) {
+    return gate;
   }
-  if (patch->default_row_height_pt_op != FM_PATCH_OP_KEEP) {
-    const bool set = patch->default_row_height_pt_op == FM_PATCH_OP_SET;
-    target.default_row_height = set ? patch->default_row_height_pt : 0.0;
-    target.has_default_row_height = set;
-  }
-  if (patch->base_column_width_chars_op == FM_PATCH_OP_SET) {
-    target.base_col_width = patch->base_column_width_chars;
-  }
-  if (patch->custom_height_op == FM_PATCH_OP_SET) {
-    target.custom_height = patch->custom_height != 0;
-  }
-  if (patch->zero_height_op == FM_PATCH_OP_SET) {
-    // Hidden-row state (SUBTOTAL / AGGREGATE) depends on the default.
-    const bool zero_height = patch->zero_height != 0;
-    const bool zero_height_changed = target.zero_height != zero_height;
-    target.zero_height = zero_height;
-    if (zero_height_changed) {
-      wb->workbook().mark_row_visibility_dependents_dirty();
-    }
-  }
-  return 0;
+  const fm_status_t applied = keep ? 0 : apply_update_format_defaults(wb, sheet_index, patch);
+  return finish_counted_edit(wb, applied, keep ? formulon::EditPasses{0U, false} : formulon::EditPasses{1U, true});
 }

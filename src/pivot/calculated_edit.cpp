@@ -50,15 +50,19 @@ bool same_name(std::string_view a, std::string_view b) {
   return same_value(Value::text(a), Value::text(b));
 }
 
+std::vector<const PivotTable*> read_only_tables(const std::vector<PivotTable*>& tables) {
+  return std::vector<const PivotTable*>(tables.begin(), tables.end());
+}
+
 Expected<void, Error> check_name(std::string_view name) {
   if (name.empty()) {
     return invalid("name is empty");
   }
   if (name.find('[') != std::string_view::npos || name.find(']') != std::string_view::npos) {
-    return invalid("name contains a bracket", name);
+    return invalid("name contains a bracket", "name=\"" + std::string(name) + "\"");
   }
   if (same_name(name, "All") || same_name(name, "Blank")) {
-    return invalid("name is reserved", name);
+    return invalid("name is reserved", "name=\"" + std::string(name) + "\"");
   }
   return Expected<void, Error>::Ok();
 }
@@ -191,23 +195,31 @@ void sync_table_fields(const PivotCache& cache, const std::vector<PivotTable*>& 
   }
 }
 
-Expected<std::size_t, Error> add_calculated_field(PivotCache& cache, const std::vector<PivotTable*>& tables,
-                                                  std::string_view name, std::string_view formula,
-                                                  PivotFormulaHost& host) {
+Expected<void, Error> check_add_calculated_field(const PivotCache& cache, const std::vector<const PivotTable*>& tables,
+                                                 std::string_view name, std::string_view formula,
+                                                 PivotFormulaHost& host) {
   RETURN_IF_ERROR(check_name(name));
   for (const PivotCacheField& field : cache.fields()) {
     if (same_name(field.name, name)) {
-      return name_taken("calculated field name is already a field", std::string(name));
+      return name_taken("calculated field name is already a field", "name=\"" + std::string(name) + "\"");
     }
   }
   for (const PivotTable* table : tables) {
     for (const PivotField& field : table->fields()) {
       if (!field.custom_name.empty() && same_name(field.custom_name, name)) {
-        return name_taken("calculated field name is already a field", std::string(name));
+        return name_taken("calculated field name is already a field", "name=\"" + std::string(name) + "\"");
       }
     }
   }
   RETURN_IF_ERROR(compile_refs(host, cache, std::nullopt, formula));
+  return Expected<void, Error>::Ok();
+}
+
+Expected<std::size_t, Error> add_calculated_field(PivotCache& cache, const std::vector<PivotTable*>& tables,
+                                                  std::string_view name, std::string_view formula,
+                                                  PivotFormulaHost& host) {
+  const std::vector<const PivotTable*> check_tables = read_only_tables(tables);
+  RETURN_IF_ERROR(check_add_calculated_field(cache, check_tables, name, formula, host));
   PivotCacheField field;
   field.name = std::string(name);
   field.num_fmt_id = 0U;
@@ -223,8 +235,8 @@ Expected<std::size_t, Error> add_calculated_field(PivotCache& cache, const std::
   return cache.fields().size() - 1U;
 }
 
-Expected<void, Error> set_calculated_field_formula(PivotCache& cache, std::size_t field_index, std::string_view formula,
-                                                   PivotFormulaHost& host) {
+Expected<void, Error> check_set_calculated_field_formula(const PivotCache& cache, std::size_t field_index,
+                                                         std::string_view formula, PivotFormulaHost& host) {
   if (field_index >= cache.fields().size()) {
     return out_of_range("field_index", field_index, cache.fields().size());
   }
@@ -235,6 +247,12 @@ Expected<void, Error> set_calculated_field_formula(PivotCache& cache, std::size_
   if (field_refs_reach(host, cache, refs, field_index)) {
     return invalid("formula refers to its own field", formula);
   }
+  return Expected<void, Error>::Ok();
+}
+
+Expected<void, Error> set_calculated_field_formula(PivotCache& cache, std::size_t field_index, std::string_view formula,
+                                                   PivotFormulaHost& host) {
+  RETURN_IF_ERROR(check_set_calculated_field_formula(cache, field_index, formula, host));
   const bool from_source = cache.records_from_source();
   cache.mutable_fields()[field_index].formula = std::string(without_equals(formula));
   if (from_source) {
@@ -243,8 +261,8 @@ Expected<void, Error> set_calculated_field_formula(PivotCache& cache, std::size_
   return Expected<void, Error>::Ok();
 }
 
-Expected<void, Error> remove_calculated_field(PivotCache& cache, const std::vector<PivotTable*>& tables,
-                                              std::size_t field_index, PivotFormulaHost& host) {
+Expected<void, Error> check_remove_calculated_field(const PivotCache& cache, std::size_t field_index,
+                                                    PivotFormulaHost& host) {
   if (field_index >= cache.fields().size()) {
     return out_of_range("field_index", field_index, cache.fields().size());
   }
@@ -265,7 +283,12 @@ Expected<void, Error> remove_calculated_field(PivotCache& cache, const std::vect
       }
     }
   }
+  return Expected<void, Error>::Ok();
+}
 
+Expected<void, Error> remove_calculated_field(PivotCache& cache, const std::vector<PivotTable*>& tables,
+                                              std::size_t field_index, PivotFormulaHost& host) {
+  RETURN_IF_ERROR(check_remove_calculated_field(cache, field_index, host));
   const bool from_source = cache.records_from_source();
   std::vector<PivotCacheField>& fields = cache.mutable_fields();
   erase_at(fields, field_index);
@@ -328,9 +351,10 @@ Expected<void, Error> check_aggregation_with_calculated_items(const PivotCache& 
   return Expected<void, Error>::Ok();
 }
 
-Expected<std::size_t, Error> add_calculated_item(PivotCache& cache, const std::vector<PivotTable*>& tables,
-                                                 std::size_t field_index, std::string_view name,
-                                                 std::string_view formula, PivotFormulaHost& host) {
+Expected<CalculatedItemCheck, Error> check_add_calculated_item(const PivotCache& cache,
+                                                               const std::vector<const PivotTable*>& tables,
+                                                               std::size_t field_index, std::string_view name,
+                                                               std::string_view formula, PivotFormulaHost& host) {
   if (field_index >= cache.fields().size()) {
     return out_of_range("field_index", field_index, cache.fields().size());
   }
@@ -355,12 +379,20 @@ Expected<std::size_t, Error> add_calculated_item(PivotCache& cache, const std::v
   RETURN_IF_ERROR(check_name(name));
   for (const Value& item : cache_field.shared_items) {
     if (same_name(display_string(item), name)) {
-      return name_taken("calculated item name is already an item", std::string(name));
+      return name_taken("calculated item name is already an item", "name=\"" + std::string(name) + "\"");
     }
   }
   std::string canonical;
   RETURN_IF_ERROR(compile_refs(host, cache, field_index, formula, &canonical));
+  return CalculatedItemCheck{position.value(), std::move(canonical)};
+}
 
+Expected<std::size_t, Error> add_calculated_item(PivotCache& cache, const std::vector<PivotTable*>& tables,
+                                                 std::size_t field_index, std::string_view name,
+                                                 std::string_view formula, PivotFormulaHost& host) {
+  const std::vector<const PivotTable*> check_tables = read_only_tables(tables);
+  ASSIGN_OR_RETURN(CalculatedItemCheck checked,
+                   check_add_calculated_item(cache, check_tables, field_index, name, formula, host));
   PivotCacheField& field = cache.mutable_fields()[field_index];
   const auto item = static_cast<std::uint32_t>(field.shared_items.size());
   field.shared_items.push_back(intern_text(cache.mutable_text_storage(), name));
@@ -369,10 +401,10 @@ Expected<std::size_t, Error> add_calculated_item(PivotCache& cache, const std::v
 
   PivotCalculatedItem entry;
   entry.cache_field_index = static_cast<std::uint32_t>(field_index);
-  entry.formula = std::move(canonical);
+  entry.formula = std::move(checked.canonical_formula);
   entry.area.cache_index = true;
   entry.area.outline = false;
-  entry.area.field_position = position;
+  entry.area.field_position = checked.axis_position;
   PivotAreaReference reference;
   reference.field = static_cast<std::uint32_t>(field_index);
   reference.items.push_back(item);
@@ -407,8 +439,8 @@ Expected<std::size_t, Error> add_calculated_item(PivotCache& cache, const std::v
   return cache.calculated_items().size() - 1U;
 }
 
-Expected<void, Error> set_calculated_item_formula(PivotCache& cache, std::size_t index, std::string_view formula,
-                                                  PivotFormulaHost& host) {
+Expected<std::string, Error> check_set_calculated_item_formula(const PivotCache& cache, std::size_t index,
+                                                               std::string_view formula, PivotFormulaHost& host) {
   if (index >= cache.calculated_items().size()) {
     return out_of_range("index", index, cache.calculated_items().size());
   }
@@ -420,26 +452,37 @@ Expected<void, Error> set_calculated_item_formula(PivotCache& cache, std::size_t
       item.has_value() && item_refs_reach(host, cache, field, refs, *item)) {
     return invalid("formula refers to its own item", formula);
   }
+  return canonical;
+}
+
+Expected<void, Error> set_calculated_item_formula(PivotCache& cache, std::size_t index, std::string_view formula,
+                                                  PivotFormulaHost& host) {
+  ASSIGN_OR_RETURN(std::string canonical, check_set_calculated_item_formula(cache, index, formula, host));
   cache.mutable_calculated_items()[index].formula = std::move(canonical);
   return Expected<void, Error>::Ok();
 }
 
-Expected<void, Error> move_calculated_item(PivotCache& cache, std::size_t index, std::size_t new_index) {
-  std::vector<PivotCalculatedItem>& entries = cache.mutable_calculated_items();
+Expected<void, Error> check_move_calculated_item(const PivotCache& cache, std::size_t index, std::size_t new_index) {
+  const std::vector<PivotCalculatedItem>& entries = cache.calculated_items();
   if (index >= entries.size()) {
     return out_of_range("index", index, entries.size());
   }
   if (new_index >= entries.size()) {
     return out_of_range("new_index", new_index, entries.size());
   }
+  return Expected<void, Error>::Ok();
+}
+
+Expected<void, Error> move_calculated_item(PivotCache& cache, std::size_t index, std::size_t new_index) {
+  RETURN_IF_ERROR(check_move_calculated_item(cache, index, new_index));
+  std::vector<PivotCalculatedItem>& entries = cache.mutable_calculated_items();
   PivotCalculatedItem entry = std::move(entries[index]);
   entries.erase(entries.begin() + static_cast<std::ptrdiff_t>(index));
   entries.insert(entries.begin() + static_cast<std::ptrdiff_t>(new_index), std::move(entry));
   return Expected<void, Error>::Ok();
 }
 
-Expected<void, Error> remove_calculated_item(PivotCache& cache, const std::vector<PivotTable*>& tables,
-                                             std::size_t index, PivotFormulaHost& host) {
+Expected<void, Error> check_remove_calculated_item(const PivotCache& cache, std::size_t index, PivotFormulaHost& host) {
   if (index >= cache.calculated_items().size()) {
     return out_of_range("index", index, cache.calculated_items().size());
   }
@@ -462,7 +505,15 @@ Expected<void, Error> remove_calculated_item(PivotCache& cache, const std::vecto
       }
     }
   }
+  return Expected<void, Error>::Ok();
+}
 
+Expected<void, Error> remove_calculated_item(PivotCache& cache, const std::vector<PivotTable*>& tables,
+                                             std::size_t index, PivotFormulaHost& host) {
+  RETURN_IF_ERROR(check_remove_calculated_item(cache, index, host));
+  const PivotCalculatedItem& removed_entry = cache.calculated_items()[index];
+  const std::size_t field = removed_entry.cache_field_index;
+  const std::optional<std::uint32_t> item = entry_item(removed_entry);
   std::vector<PivotCalculatedItem>& entries = cache.mutable_calculated_items();
   erase_at(entries, index);
   if (!item.has_value() || field >= cache.fields().size()) {

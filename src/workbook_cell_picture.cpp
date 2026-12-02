@@ -201,9 +201,8 @@ Expected<void, Error> Workbook::place_picture_value(std::size_t sheet, std::uint
   return Expected<void, Error>::Ok();
 }
 
-Expected<void, Error> Workbook::set_cell_picture(std::size_t sheet, std::uint32_t row, std::uint32_t col,
-                                                 const std::uint8_t* bytes, std::size_t len,
-                                                 std::optional<std::string_view> alt_text) {
+Expected<ImageFormat, Error> Workbook::check_set_cell_picture(std::size_t sheet, std::uint32_t row, std::uint32_t col,
+                                                              const std::uint8_t* bytes, std::size_t len) const {
   if (bytes == nullptr) {
     return make_error(FormulonErrorCode::kBindingNullPointer, "bytes must not be NULL");
   }
@@ -216,7 +215,7 @@ Expected<void, Error> Workbook::set_cell_picture(std::size_t sheet, std::uint32_
   }
   const auto info = probe_image(bytes, len);
   if (!info) {
-    return Expected<void, Error>(info.error());
+    return info.error();
   }
   const ImageFormat format = info.value().format;
   if (format != ImageFormat::kPng && format != ImageFormat::kJpeg) {
@@ -231,6 +230,18 @@ Expected<void, Error> Workbook::set_cell_picture(std::size_t sheet, std::uint32_
                       "context=cell_picture kind=rich_value_set_kept_verbatim");
   }
 
+  if (io::ooxml::find_passthrough_part(*this, io::kRichValueRelRelsPartPath) != nullptr &&
+      media_with_bytes(*this, bytes, len) == nullptr) {
+    pugi::xml_document rels;
+    RETURN_IF_ERROR(io::ooxml::load_part_dom(*this, io::kRichValueRelRelsPartPath, kModule, rels));
+  }
+  return format;
+}
+
+Expected<void, Error> Workbook::set_cell_picture(std::size_t sheet, std::uint32_t row, std::uint32_t col,
+                                                 const std::uint8_t* bytes, std::size_t len,
+                                                 std::optional<std::string_view> alt_text) {
+  ASSIGN_OR_RETURN(const ImageFormat format, check_set_cell_picture(sheet, row, col, bytes, len));
   std::string media_path;
   if (const PassthroughPart* shared = media_with_bytes(*this, bytes, len)) {
     media_path = shared->path;

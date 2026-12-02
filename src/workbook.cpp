@@ -228,8 +228,17 @@ Expected<void, Error> Workbook::set_theme_fonts(const ThemeFonts& fonts) {
   return io::set_theme_fonts(*this, fonts);
 }
 
+Expected<void, Error> Workbook::check_set_theme_fonts() const {
+  return io::check_theme_fonts(*this, true, true);
+}
+
 Expected<void, Error> Workbook::set_theme_script_font(bool major, std::string_view script, std::string_view typeface) {
   return io::set_theme_script_font(*this, major, script, typeface);
+}
+
+Expected<void, Error> Workbook::check_set_theme_script_font(bool major, std::string_view script,
+                                                            std::string_view typeface) const {
+  return io::check_theme_script_font(*this, major, script, typeface);
 }
 
 Expected<void, Error> Workbook::reset_theme() {
@@ -238,6 +247,23 @@ Expected<void, Error> Workbook::reset_theme() {
 
 Expected<void, Error> Workbook::apply_theme(const std::uint8_t* data, std::size_t size) {
   return io::apply_theme_package(*this, data, size);
+}
+
+Expected<void, Error> Workbook::check_apply_theme(const std::uint8_t* data, std::size_t size) const {
+  return io::check_theme_package(*this, data, size);
+}
+
+Expected<void, Error> Workbook::check_remove_drawing(std::size_t sheet, std::uint32_t object_id) const {
+  return formulon::check_remove_drawing(*this, sheet, object_id);
+}
+
+Expected<void, Error> Workbook::check_add_slicer(std::size_t sheet, std::size_t table_index, std::size_t column,
+                                                 const SlicerSpec& spec) const {
+  auto checked = formulon::check_add_slicer(*this, sheet, table_index, column, spec);
+  if (!checked) {
+    return checked.error();
+  }
+  return Expected<void, Error>::Ok();
 }
 
 Expected<std::vector<std::uint8_t>, Error> Workbook::save_theme() const {
@@ -762,11 +788,6 @@ void invalidate_context_dependent_state_locked(std::vector<Sheet>& sheets,
   mark_all_formulas_dirty_locked(sheets, mutator);
 }
 
-bool same_civil_time(const date_time::CivilTime& lhs, const date_time::CivilTime& rhs) noexcept {
-  return lhs.date.y == rhs.date.y && lhs.date.m == rhs.date.m && lhs.date.d == rhs.date.d && lhs.time.h == rhs.time.h &&
-         lhs.time.m == rhs.time.m && lhs.time.s == rhs.time.s;
-}
-
 }  // namespace
 
 void Workbook::set_excel_profile(ExcelProfile profile) {
@@ -779,10 +800,15 @@ void Workbook::set_excel_profile(ExcelProfile profile) {
   invalidate_context_dependent_state_locked(sheets_, engine_->locked_mutator());
 }
 
-Expected<void, Error> Workbook::set_compatibility_version(std::uint32_t version) {
+Expected<void, Error> Workbook::check_compatibility_version(std::uint32_t version) {
   if (version < 1U || version > 3U) {
     return make_error(FormulonErrorCode::kInvalidArgument, "version must be 1, 2 or 3");
   }
+  return Expected<void, Error>::Ok();
+}
+
+Expected<void, Error> Workbook::set_compatibility_version(std::uint32_t version) {
+  RETURN_IF_ERROR(check_compatibility_version(version));
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
   if (version == compatibility_version()) {
     return Expected<void, Error>::Ok();
@@ -830,7 +856,7 @@ void Workbook::set_date1904(bool value) {
 
 void Workbook::set_pinned_now(date_time::CivilTime value) {
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
-  if (pinned_now_.has_value() && same_civil_time(*pinned_now_, value)) {
+  if (pinned_now_.has_value() && date_time::same_civil_time(*pinned_now_, value)) {
     return;
   }
   pinned_now_ = value;

@@ -162,8 +162,15 @@ class HostFunctionTable {
   Expected<const HostFunctionEntry*, Error> add(HostFunctionSpec spec, const FunctionRegistry& registry,
                                                 ReservedNamePredicate also_reserved = nullptr);
 
+  /// Checks every registration refusal without changing the table.
+  Expected<void, Error> check_add(const HostFunctionSpec& spec, const FunctionRegistry& registry,
+                                  ReservedNamePredicate also_reserved = nullptr) const;
+
   /// Detaches one entry; the caller owns its registration reference.
   Expected<std::unique_ptr<HostFunctionEntry>, Error> detach(std::string_view name);
+
+  /// Returns the entry `name` resolves to, or its not-found error.
+  Expected<const HostFunctionEntry*, Error> check_detach(std::string_view name) const;
 
   /// Detaches all entries in registration order and transfers ownership.
   std::vector<std::unique_ptr<HostFunctionEntry>> detach_all();

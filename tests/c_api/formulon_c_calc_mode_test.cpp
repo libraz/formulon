@@ -17,6 +17,7 @@
 #include "formulon_c_pivot_test_helpers.h"
 #include "formulon_c_setters.h"
 #include "gtest/gtest.h"
+#include "io/rich_values.h"
 #include "support/ooxml_package_fixture.h"
 #include "utils/error.h"
 #include "value.h"
@@ -112,13 +113,27 @@ struct CountedMutationProbe {
   fm_status_t invalid_status = FM_STATUS_INTERNAL_ERROR;
   std::string invalid_context;
   fm_status_t keep_status = FM_STATUS_INTERNAL_ERROR;
+  fm_status_t host_add_status = FM_STATUS_INTERNAL_ERROR;
+  fm_status_t host_remove_status = FM_STATUS_INTERNAL_ERROR;
+  fm_status_t host_clear_status = FM_STATUS_INTERNAL_ERROR;
 };
+
+fm_status_t NoopHostFunction(fm_host_call_t*, void*) {
+  return FM_STATUS_OK;
+}
 
 fm_status_t TryCountedMutation(fm_workbook_t* wb, CountedMutationProbe* probe) {
   probe->valid_status = fm_sheet_set_number(wb, 0U, 0U, 4U, 99.0);
   probe->invalid_status = fm_sheet_set_number(wb, 0U, 1048576U, 4U, 99.0);
   probe->invalid_context = fm_get_last_error_context();
   probe->keep_status = SetIterative(wb, -1, -1, -1.0);
+  fm_host_function_spec_t nested = FM_STRUCT_INIT(fm_host_function_spec_t);
+  nested.name = "NESTED_PROBE";
+  nested.callback = &NoopHostFunction;
+  const char* registered_name = nullptr;
+  probe->host_add_status = fm_workbook_add_host_function(wb, &nested, &registered_name);
+  probe->host_remove_status = fm_workbook_remove_host_function(wb, "EDIT_PROBE");
+  probe->host_clear_status = fm_workbook_clear_host_functions(wb);
   return FM_STATUS_OK;
 }
 
@@ -189,6 +204,19 @@ void ExpectRefusedWithoutSettle(fm_workbook_t* wb, fm_status_t status, Edit edit
   // A valid counted edit in the same state settles first.
   ASSERT_EQ(fm_sheet_set_number(wb, 0U, 30U, 0U, 5.0), FM_STATUS_OK) << fm_get_last_error_message();
   EXPECT_EQ(wb->workbook().edit_calc_counters().settles, before.settles + 1U);
+}
+
+// A no-op edit over pending cells neither settles nor calculates, so the cells stay pending.
+template <typename Edit>
+void ExpectNoOpEdit(fm_workbook_t* wb, const char* action, Edit edit) {
+  SCOPED_TRACE(action);
+  ASSERT_TRUE(wb->workbook().has_dirty_cells());
+  const formulon::EditCalcCounters before = wb->workbook().edit_calc_counters();
+  ASSERT_EQ(edit(), FM_STATUS_OK) << fm_get_last_error_message();
+  const formulon::EditCalcCounters after = wb->workbook().edit_calc_counters();
+  EXPECT_EQ(after.settles, before.settles);
+  EXPECT_EQ(after.passes, before.passes);
+  EXPECT_TRUE(wb->workbook().has_dirty_cells());
 }
 
 }  // namespace
@@ -331,6 +359,9 @@ TEST(FormulonCApiEditCalc, InvalidEditInsideCallbackReportsTheArgumentError) {
   EXPECT_EQ(probe.valid_status, kReentrant);
   EXPECT_EQ(probe.invalid_status, FM_STATUS_INVALID_ARGUMENT);
   EXPECT_EQ(probe.invalid_context.find("edit=applied"), std::string::npos);
+  EXPECT_EQ(probe.host_add_status, kReentrant);
+  EXPECT_EQ(probe.host_remove_status, kReentrant);
+  EXPECT_EQ(probe.host_clear_status, kReentrant);
   EXPECT_EQ(wb.handle->workbook().sheet(0).cell_at(0U, 4U), nullptr);
 }
 
@@ -461,6 +492,9 @@ TEST(FormulonCApiEditCalc, HostCallbackRefusesCountedEditsInEveryMode) {
     EXPECT_EQ(probe.valid_status, kReentrant);
     EXPECT_EQ(probe.invalid_status, FM_STATUS_INVALID_ARGUMENT);
     EXPECT_EQ(probe.keep_status, kReentrant);
+    EXPECT_EQ(probe.host_add_status, kReentrant);
+    EXPECT_EQ(probe.host_remove_status, kReentrant);
+    EXPECT_EQ(probe.host_clear_status, kReentrant);
     EXPECT_DOUBLE_EQ(NumberAt(wb.handle, 0U), 1.0);
     EXPECT_DOUBLE_EQ(NumberAt(wb.handle, 4U), 7.0);
   }
@@ -484,6 +518,9 @@ TEST(FormulonCApiEditCalc, ProgressCallbackRefusesCountedEditsInEveryMode) {
     EXPECT_EQ(probe.valid_status, kReentrant);
     EXPECT_EQ(probe.invalid_status, FM_STATUS_INVALID_ARGUMENT);
     EXPECT_EQ(probe.keep_status, kReentrant);
+    EXPECT_EQ(probe.host_add_status, kReentrant);
+    EXPECT_EQ(probe.host_remove_status, kReentrant);
+    EXPECT_EQ(probe.host_clear_status, kReentrant);
     EXPECT_EQ(wb.handle->workbook().sheet(0).cell_at(0U, 4U), nullptr);
   }
 }
@@ -1222,4 +1259,774 @@ TEST(FormulonCApiCalcMode, FullRecalcFromAProgressCallbackIsReentrant) {
   ASSERT_TRUE(probe.called);
   EXPECT_EQ(probe.serial, kReentrant);
   EXPECT_EQ(probe.parallel, kReentrant);
+}
+
+namespace {
+
+struct HostEditProbe {
+  std::uint32_t calls = 0;
+  std::uint32_t frees = 0;
+};
+
+fm_status_t ReturnSeventeen(fm_host_call_t* call, void* user_data) {
+  auto* probe = static_cast<HostEditProbe*>(user_data);
+  ++probe->calls;
+  fm_value_t value{};
+  value.kind = FM_VALUE_KIND_NUMBER;
+  value.u.number = 17.0;
+  return fm_host_call_set_result_value(call, &value);
+}
+
+void CountHostRelease(void* user_data) {
+  ++static_cast<HostEditProbe*>(user_data)->frees;
+}
+
+fm_host_function_spec_t RuleFunction(HostEditProbe* probe) {
+  fm_host_function_spec_t spec = FM_STRUCT_INIT(fm_host_function_spec_t);
+  spec.name = "RULEFN";
+  spec.callback = &ReturnSeventeen;
+  spec.user_data = probe;
+  spec.free_user_data = &CountHostRelease;
+  return spec;
+}
+
+std::vector<std::uint8_t> TinyPng() {
+  return {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 'I',  'H',  'D',  'R', 0,
+          0,    0,   1,   0,   0,    0,    1,    8,    6, 0, 0, 0,  0x1F, 0x15, 0xC4, 0x89};
+}
+
+fm_value_t CellValue(const fm_workbook_t* wb, std::size_t sheet, std::uint32_t row, std::uint32_t col) {
+  fm_value_t value{};
+  EXPECT_EQ(fm_sheet_get_value(wb, sheet, row, col, &value), FM_STATUS_OK) << fm_get_last_error_message();
+  return value;
+}
+
+void PreparePivotRefresh(fm_workbook_t* wb, std::uint32_t* cache_id) {
+  ASSERT_EQ(BuildScratchPivot(wb, cache_id, nullptr), FM_STATUS_OK) << fm_get_last_error_message();
+  std::size_t inputs = 0;
+  ASSERT_EQ(fm_workbook_add_sheet(wb, "Inputs", 1U, &inputs), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_set_text(wb, inputs, 0U, 0U, "Region"), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_set_text(wb, inputs, 0U, 1U, "Amount"), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_set_text(wb, inputs, 1U, 0U, "North"), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_set_number(wb, inputs, 1U, 2U, 4.0), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_set_formula(wb, inputs, 1U, 1U, "=C2+1"), FM_STATUS_OK);
+  ASSERT_EQ(SetPivotCacheWorksheetSource(wb, *cache_id, 1, "A1:B2", "Inputs", nullptr), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(StartCounter(wb));
+  ASSERT_TRUE(wb->workbook().set_cell_value(inputs, 1U, 2U, formulon::Value::number(16.0)).has_value());
+  ASSERT_TRUE(wb->workbook().has_dirty_cells());
+}
+
+void AddSalesTable(fm_workbook_t* wb, std::size_t* out_index) {
+  ASSERT_EQ(fm_sheet_set_text(wb, 0U, 7U, 4U, "Product"), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_set_text(wb, 0U, 7U, 5U, "Amount"), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_set_text(wb, 0U, 8U, 4U, "Widget"), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_set_number(wb, 0U, 8U, 5U, 10.0), FM_STATUS_OK);
+  const char* columns[] = {"Product", "Amount"};
+  const fm_cell_rect_t rect{7U, 4U, 8U, 5U};
+  ASSERT_EQ(AddTable(wb, 0U, &rect, "Sales", columns, 2U, "", 1, 0, out_index), FM_STATUS_OK)
+      << fm_get_last_error_message();
+}
+
+fm_slicer_spec_t SlicerAtD5() {
+  fm_slicer_spec_t spec = FM_STRUCT_INIT(fm_slicer_spec_t);
+  spec.placement = FM_STRUCT_INIT(fm_drawing_placement_spec_t);
+  spec.placement.anchor.from_row = 4U;
+  spec.placement.anchor.from_col = 3U;
+  spec.placement.anchor.to_row = 14U;
+  spec.placement.anchor.to_col = 5U;
+  return spec;
+}
+
+std::vector<std::uint8_t> BrokenThemeWorkbook() {
+  const std::string content_types =
+      "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+      "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
+      "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"
+      "<Default Extension=\"xml\" ContentType=\"application/xml\"/>"
+      "<Override PartName=\"/xl/workbook.xml\" ContentType=\""
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/>"
+      "<Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\""
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>"
+      "<Override PartName=\"/xl/theme/theme1.xml\" ContentType=\""
+      "application/vnd.openxmlformats-officedocument.theme+xml\"/></Types>";
+  const std::string rels =
+      "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+      "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+      "<Relationship Id=\"rId1\" "
+      "Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" "
+      "Target=\"worksheets/sheet1.xml\"/>"
+      "<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme\" "
+      "Target=\"theme/theme1.xml\"/></Relationships>";
+  return formulon::test::BuildOoxmlPackage(content_types, formulon::test::kEmptySheetXml,
+                                           formulon::test::kOneSheetWorkbookXml, rels,
+                                           {{"xl/theme/theme1.xml", "<a:theme"}});
+}
+
+}  // namespace
+
+TEST(FormulonCApiEditCalcRule, SettingAndClearingPictureCalculatesCellReaders) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0U, 5U, 3U, "=D5"), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(StartCounter(wb.handle));
+  const std::vector<std::uint8_t> png = TinyPng();
+  fm_cell_picture_t picture = FM_STRUCT_INIT(fm_cell_picture_t);
+  picture.bytes = png.data();
+  picture.len = png.size();
+  ExpectEditPasses(wb.handle, "set_cell_picture", 1U,
+                   [&] { return fm_sheet_set_cell_picture(wb.handle, 0U, 4U, 3U, &picture); });
+  fm_value_t dependent = CellValue(wb.handle, 0U, 5U, 3U);
+  ASSERT_EQ(dependent.kind, FM_VALUE_KIND_PICTURE);
+  ExpectEditPasses(wb.handle, "clear_cell_picture", 1U,
+                   [&] { return fm_sheet_set_cell_picture(wb.handle, 0U, 4U, 3U, nullptr); });
+  dependent = CellValue(wb.handle, 0U, 5U, 3U);
+  ASSERT_EQ(dependent.kind, FM_VALUE_KIND_NUMBER);
+  EXPECT_DOUBLE_EQ(dependent.u.number, 0.0);
+}
+
+TEST(FormulonCApiEditCalcRule, HostRegistrationAndRemovalCalculateCallers) {
+  HostEditProbe probe;
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0U, 4U, 3U, "=RULEFN()"), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(StartCounter(wb.handle));
+
+  fm_host_function_spec_t spec = RuleFunction(&probe);
+  const char* registered_name = nullptr;
+  ExpectEditPasses(wb.handle, "add_host_function", 1U,
+                   [&] { return fm_workbook_add_host_function(wb.handle, &spec, &registered_name); });
+  ASSERT_STREQ(registered_name, "RULEFN");
+  EXPECT_EQ(probe.calls, 1U);
+  EXPECT_DOUBLE_EQ(NumberAt(wb.handle, 0U), 2.0);
+
+  ExpectEditPasses(wb.handle, "remove_host_function", 1U,
+                   [&] { return fm_workbook_remove_host_function(wb.handle, "RULEFN"); });
+  EXPECT_EQ(probe.frees, 1U);
+
+  spec = RuleFunction(&probe);
+  ExpectEditPasses(wb.handle, "add_host_function again", 1U,
+                   [&] { return fm_workbook_add_host_function(wb.handle, &spec, &registered_name); });
+  EXPECT_EQ(probe.calls, 2U);
+  ExpectEditPasses(wb.handle, "clear_host_functions", 1U, [&] { return fm_workbook_clear_host_functions(wb.handle); });
+  EXPECT_EQ(probe.frees, 2U);
+}
+
+TEST(FormulonCApiEditCalcRule, AppliedHostAddRetainsOwnershipOnCalculationFailure) {
+  HostEditProbe probe;
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0U, 4U, 3U, "=RULEFN()"), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(StartCounter(wb.handle));
+  fm_host_function_spec_t spec = RuleFunction(&probe);
+  const char* registered_name = nullptr;
+
+  wb.handle->workbook().inject_calc_failures_for_testing(1U);
+  EXPECT_EQ(fm_workbook_add_host_function(wb.handle, &spec, &registered_name), kGraphScheduleFailed);
+  ASSERT_STREQ(registered_name, "RULEFN");
+  EXPECT_NE(std::string(fm_get_last_error_context()).find("edit=applied"), std::string::npos);
+  probe.calls = 0U;
+  ASSERT_EQ(fm_workbook_recalc(wb.handle), FM_STATUS_OK) << fm_get_last_error_message();
+  EXPECT_EQ(probe.calls, 1U);
+  ASSERT_EQ(fm_workbook_remove_host_function(wb.handle, "RULEFN"), FM_STATUS_OK) << fm_get_last_error_message();
+  EXPECT_EQ(probe.frees, 1U);
+}
+
+TEST(FormulonCApiEditCalcRule, PivotReportsAreCountedWhenWritten) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  std::uint32_t cache_id = 0U;
+  std::size_t pivot_index = 0U;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, &cache_id, &pivot_index), FM_STATUS_OK) << fm_get_last_error_message();
+  ASSERT_EQ(fm_sheet_project_pivot(wb.handle, 0U, pivot_index), FM_STATUS_OK) << fm_get_last_error_message();
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0U, 29U, 10U, "=ISBLANK(D1)"), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(StartCounter(wb.handle));
+  const fm_value_t before = CellValue(wb.handle, 0U, 29U, 10U);
+  ASSERT_EQ(before.kind, FM_VALUE_KIND_BOOL);
+  ASSERT_EQ(before.u.boolean, 0);
+
+  ExpectEditPasses(wb.handle, "set_pivot_anchor", 1U,
+                   [&] { return fm_sheet_set_pivot_anchor(wb.handle, 0U, pivot_index, 9U, 3U); });
+  const fm_value_t after = CellValue(wb.handle, 0U, 29U, 10U);
+  EXPECT_EQ(after.kind, FM_VALUE_KIND_BOOL);
+  EXPECT_EQ(after.u.boolean, 1);
+}
+
+TEST(FormulonCApiEditCalcRule, PivotGroupingDirtiesAffectedReports) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  std::uint32_t cache_id = 0U;
+  std::size_t pivot_index = 0U;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, &cache_id, &pivot_index), FM_STATUS_OK) << fm_get_last_error_message();
+  const double amounts[] = {20.0, 150.0, 250.0, 300.0};
+  for (std::size_t i = 0U; i < 4U; ++i) {
+    ASSERT_EQ(fm_workbook_set_pivot_cache_record_number(wb.handle, cache_id, i, 1U, amounts[i]), FM_STATUS_OK);
+  }
+  fm_pivot_numeric_group_t group = FM_STRUCT_INIT(fm_pivot_numeric_group_t);
+  group.interval = 100.0;
+  ASSERT_EQ(fm_sheet_set_pivot_field_numeric_group(wb.handle, 0U, pivot_index, 1U, &group), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_set_pivot_field_axis(wb.handle, 0U, pivot_index, 2U, FM_PIVOT_AXIS_ROW), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_project_pivot(wb.handle, 0U, pivot_index), FM_STATUS_OK) << fm_get_last_error_message();
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0U, 29U, 10U, "=COUNTA(D1:D20)"), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(StartCounter(wb.handle));
+
+  group.interval = 50.0;
+  ExpectEditPasses(wb.handle, "set_pivot_field_numeric_group", 1U,
+                   [&] { return fm_sheet_set_pivot_field_numeric_group(wb.handle, 0U, pivot_index, 1U, &group); });
+}
+
+TEST(FormulonCApiEditCalcRule, CacheRecordEditsDirtyDependentPivotReports) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  std::uint32_t cache_id = 0U;
+  std::size_t pivot_index = 0U;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, &cache_id, &pivot_index), FM_STATUS_OK) << fm_get_last_error_message();
+  ASSERT_EQ(fm_workbook_set_pivot_cache_record_number(wb.handle, cache_id, 0U, 1U, 10.0), FM_STATUS_OK)
+      << fm_get_last_error_message();
+  ASSERT_EQ(fm_sheet_project_pivot(wb.handle, 0U, pivot_index), FM_STATUS_OK) << fm_get_last_error_message();
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0U, 29U, 10U, "=SUM(E2:E5)"), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(StartCounter(wb.handle));
+
+  ExpectEditPasses(wb.handle, "set_pivot_cache_record_number", 1U,
+                   [&] { return fm_workbook_set_pivot_cache_record_number(wb.handle, cache_id, 0U, 1U, 17.0); });
+  fm_value_t record{};
+  ASSERT_EQ(fm_workbook_get_pivot_cache_record_value(wb.handle, cache_id, 0U, 1U, &record), FM_STATUS_OK)
+      << fm_get_last_error_message();
+  EXPECT_EQ(record.kind, FM_VALUE_KIND_NUMBER);
+  EXPECT_DOUBLE_EQ(record.u.number, 17.0);
+}
+
+TEST(FormulonCApiEditCalcRule, RefreshPivotCacheRunsOneEditPass) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  std::uint32_t cache_id = 0U;
+  ASSERT_NO_FATAL_FAILURE(PreparePivotRefresh(wb.handle, &cache_id));
+  const formulon::EditCalcCounters before = wb.handle->workbook().edit_calc_counters();
+  const double cycle_value = CachedNumberAt(wb.handle, 0U, 0U);
+  wb.handle->workbook().inject_calc_failures_for_testing(1U);
+
+  ASSERT_EQ(fm_workbook_refresh_pivot_cache(wb.handle, cache_id), FM_STATUS_OK) << fm_get_last_error_message();
+  const formulon::EditCalcCounters after = wb.handle->workbook().edit_calc_counters();
+  EXPECT_EQ(after.settles, before.settles + 1U);
+  EXPECT_EQ(after.passes, before.passes + 1U);
+  EXPECT_DOUBLE_EQ(CachedNumberAt(wb.handle, 0U, 0U), cycle_value + 1.0);
+  fm_value_t record{};
+  ASSERT_EQ(fm_workbook_get_pivot_cache_record_value(wb.handle, cache_id, 0U, 1U, &record), FM_STATUS_OK);
+  ASSERT_EQ(record.kind, FM_VALUE_KIND_NUMBER);
+  EXPECT_DOUBLE_EQ(record.u.number, 17.0);
+}
+
+TEST(FormulonCApiEditCalcRule, RefreshPivotCachePersistentScheduleFailureLeavesCacheUnchanged) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  std::uint32_t cache_id = 0U;
+  ASSERT_NO_FATAL_FAILURE(PreparePivotRefresh(wb.handle, &cache_id));
+  const formulon::EditCalcCounters before = wb.handle->workbook().edit_calc_counters();
+  wb.handle->workbook().inject_calc_failures_for_testing(2U);
+
+  EXPECT_EQ(fm_workbook_refresh_pivot_cache(wb.handle, cache_id), kGraphScheduleFailed);
+  const std::string context = fm_get_last_error_context();
+  EXPECT_EQ(context.find("edit=applied"), std::string::npos) << context;
+  const formulon::EditCalcCounters after = wb.handle->workbook().edit_calc_counters();
+  EXPECT_EQ(after.settles, before.settles + 1U);
+  EXPECT_EQ(after.passes, before.passes);
+  EXPECT_TRUE(wb.handle->workbook().has_dirty_cells());
+  std::size_t records = 0;
+  ASSERT_EQ(fm_workbook_get_pivot_cache_record_count(wb.handle, cache_id, &records), FM_STATUS_OK);
+  EXPECT_EQ(records, 4U);
+  fm_value_t record{};
+  ASSERT_EQ(fm_workbook_get_pivot_cache_record_value(wb.handle, cache_id, 0U, 1U, &record), FM_STATUS_OK);
+  ASSERT_EQ(record.kind, FM_VALUE_KIND_NUMBER);
+  EXPECT_DOUBLE_EQ(record.u.number, 100.0);
+}
+
+TEST(FormulonCApiEditCalcRule, ContextSettingsCountOnlyWhenTheyDirty) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0U, 4U, 3U, "=1+1"), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(StartCounter(wb.handle));
+  const fm_civil_time_t pin{2024, 5, 6, 7, 8, 9};
+  ExpectEditPasses(wb.handle, "set_profile_id", 1U,
+                   [&] { return fm_workbook_set_profile_id(wb.handle, "mac-365-en_US"); });
+  ExpectEditPasses(wb.handle, "set_compatibility_version", 1U,
+                   [&] { return fm_workbook_set_compatibility_version(wb.handle, 1); });
+  ExpectEditPasses(wb.handle, "set_pinned_now", 1U, [&] { return fm_workbook_set_pinned_now(wb.handle, &pin); });
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  ExpectNoOpEdit(wb.handle, "set_profile_id to the same value",
+                 [&] { return fm_workbook_set_profile_id(wb.handle, "mac-365-en_US"); });
+  ExpectNoOpEdit(wb.handle, "set_compatibility_version to the same value",
+                 [&] { return fm_workbook_set_compatibility_version(wb.handle, 1); });
+  ExpectNoOpEdit(wb.handle, "set_pinned_now to the same time",
+                 [&] { return fm_workbook_set_pinned_now(wb.handle, &pin); });
+  ASSERT_EQ(fm_workbook_set_pinned_now(wb.handle, nullptr), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  ExpectNoOpEdit(wb.handle, "set_pinned_now clearing no pin",
+                 [&] { return fm_workbook_set_pinned_now(wb.handle, nullptr); });
+}
+
+TEST(FormulonCApiEditCalcRule, ProfileChangeCalculatesWithoutSettling) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  const formulon::EditCalcCounters before = wb.handle->workbook().edit_calc_counters();
+  ASSERT_EQ(fm_workbook_set_profile_id(wb.handle, "mac-365-en_US"), FM_STATUS_OK) << fm_get_last_error_message();
+  const formulon::EditCalcCounters after = wb.handle->workbook().edit_calc_counters();
+  // The pass computes the pending cells under the new profile.
+  EXPECT_EQ(after.settles, before.settles);
+  EXPECT_EQ(after.passes, before.passes + 1U);
+}
+
+TEST(FormulonCApiEditCalcRule, ZeroHeightCanCountAndWidthOnlyCannot) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0U, 7U, 4U, 10.0), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0U, 8U, 4U, 20.0), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_set_row_hidden(wb.handle, 0U, 7U, 7U, 0), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0U, 4U, 3U, "=SUBTOTAL(109,E8:E9)"), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(StartCounter(wb.handle));
+  fm_sheet_format_defaults_patch_t patch = FM_STRUCT_INIT(fm_sheet_format_defaults_patch_t);
+  patch.zero_height_op = FM_PATCH_OP_SET;
+  patch.zero_height = 1;
+  ExpectEditPasses(wb.handle, "update_format_defaults zero_height", 1U,
+                   [&] { return fm_sheet_update_format_defaults(wb.handle, 0U, &patch); });
+  const fm_value_t result = CellValue(wb.handle, 0U, 4U, 3U);
+  EXPECT_EQ(result.kind, FM_VALUE_KIND_NUMBER);
+  EXPECT_DOUBLE_EQ(result.u.number, 10.0);
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  ExpectNoOpEdit(wb.handle, "update_format_defaults zero_height to the same value",
+                 [&] { return fm_sheet_update_format_defaults(wb.handle, 0U, &patch); });
+  fm_sheet_format_defaults_patch_t width = FM_STRUCT_INIT(fm_sheet_format_defaults_patch_t);
+  width.default_column_width_chars_op = FM_PATCH_OP_SET;
+  width.default_column_width_chars = 12.0;
+  ExpectNoOpEdit(wb.handle, "update_format_defaults width only",
+                 [&] { return fm_sheet_update_format_defaults(wb.handle, 0U, &width); });
+}
+
+TEST(FormulonCApiEditCalcRule, RemovingMergeCountsOnlyWhenItUnblocksSpill) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  const fm_cell_rect_t merge{5U, 6U, 5U, 7U};
+  fm_cell_rect_t added{};
+  ASSERT_EQ(fm_sheet_add_merge(wb.handle, 0U, &merge, &added), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0U, 5U, 5U, "=SEQUENCE(1,2)"), FM_STATUS_OK);
+  const fm_value_t blocked = CellValue(wb.handle, 0U, 5U, 5U);
+  ASSERT_EQ(blocked.kind, FM_VALUE_KIND_ERROR);
+  ASSERT_EQ(blocked.u.error_code, static_cast<std::int32_t>(formulon::ErrorCode::Spill));
+  ASSERT_NO_FATAL_FAILURE(StartCounter(wb.handle));
+  ExpectEditPasses(wb.handle, "remove_merge", 1U, [&] { return fm_sheet_remove_merge(wb.handle, 0U, &merge); });
+  const fm_value_t anchor = CellValue(wb.handle, 0U, 5U, 5U);
+  const fm_value_t child = CellValue(wb.handle, 0U, 5U, 6U);
+  EXPECT_EQ(anchor.kind, FM_VALUE_KIND_NUMBER);
+  EXPECT_DOUBLE_EQ(anchor.u.number, 1.0);
+  EXPECT_EQ(child.kind, FM_VALUE_KIND_NUMBER);
+  EXPECT_DOUBLE_EQ(child.u.number, 2.0);
+}
+
+TEST(FormulonCApiEditCalcRule, RemovingSlicerDrawingCalculatesNameReaders) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  std::size_t table_index = 0U;
+  AddSalesTable(wb.handle, &table_index);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0U, 4U, 3U, "=ISNA(Slicer_Product)"), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(StartCounter(wb.handle));
+  fm_slicer_spec_t spec = SlicerAtD5();
+  std::uint32_t object_id = 0U;
+  ExpectEditPasses(wb.handle, "add_slicer", 1U,
+                   [&] { return fm_sheet_add_slicer(wb.handle, 0U, 0U, table_index, 0U, &spec, &object_id); });
+  fm_value_t result = CellValue(wb.handle, 0U, 4U, 3U);
+  ASSERT_EQ(result.kind, FM_VALUE_KIND_BOOL);
+  EXPECT_EQ(result.u.boolean, 1);
+  ExpectEditPasses(wb.handle, "remove_drawing slicer", 1U,
+                   [&] { return fm_sheet_remove_drawing(wb.handle, 0U, object_id); });
+  result = CellValue(wb.handle, 0U, 4U, 3U);
+  ASSERT_EQ(result.kind, FM_VALUE_KIND_BOOL);
+  EXPECT_EQ(result.u.boolean, 0);
+}
+
+TEST(FormulonCApiEditCalcRule, ThemeFontChangesCountAndIdenticalFontsDoNot) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0U, 4U, 3U, "=CELL(\"width\",A1)"), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(StartCounter(wb.handle));
+  fm_theme_fonts_t fonts = FM_STRUCT_INIT(fm_theme_fonts_t);
+  fonts.major_latin = "Georgia";
+  fonts.major_east_asian = "MS Mincho";
+  fonts.minor_latin = "Arial";
+  fonts.minor_east_asian = "Meiryo";
+  ExpectEditPasses(wb.handle, "set_theme_fonts", 1U, [&] { return fm_workbook_set_theme_fonts(wb.handle, &fonts); });
+  ExpectEditPasses(wb.handle, "set_theme_script_font", 1U, [&] {
+    return fm_workbook_set_theme_script_font(wb.handle, FM_FONT_SCHEME_MAJOR, "Hang", "Batang");
+  });
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  ExpectNoOpEdit(wb.handle, "set_theme_fonts to the same values",
+                 [&] { return fm_workbook_set_theme_fonts(wb.handle, &fonts); });
+  ExpectNoOpEdit(wb.handle, "set_theme_script_font to the same face",
+                 [&] { return fm_workbook_set_theme_script_font(wb.handle, FM_FONT_SCHEME_MAJOR, "Hang", "Batang"); });
+}
+
+TEST(FormulonCApiEditCalcRule, EditsWithNothingToChangeNeitherSettleNorCalculate) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  ExpectNoOpEdit(wb.handle, "clear_merges without merges", [&] { return fm_sheet_clear_merges(wb.handle, 0U); });
+  ExpectNoOpEdit(wb.handle, "reset_theme without a theme", [&] { return fm_workbook_reset_theme(wb.handle); });
+  ExpectNoOpEdit(wb.handle, "clear_host_functions without functions",
+                 [&] { return fm_workbook_clear_host_functions(wb.handle); });
+}
+
+TEST(FormulonCApiEditCalcRule, ClearingAnUngroupedFieldDoesNotSettle) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  std::size_t pivot_index = 0U;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, nullptr, &pivot_index), FM_STATUS_OK) << fm_get_last_error_message();
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  for (const bool date : {true, false}) {
+    SCOPED_TRACE(date ? "date group" : "numeric group");
+    const formulon::EditCalcCounters before = wb.handle->workbook().edit_calc_counters();
+    const fm_status_t status = date ? fm_sheet_set_pivot_field_date_group(wb.handle, 0U, pivot_index, 1U, nullptr)
+                                    : fm_sheet_set_pivot_field_numeric_group(wb.handle, 0U, pivot_index, 1U, nullptr);
+    ASSERT_EQ(status, FM_STATUS_OK) << fm_get_last_error_message();
+    EXPECT_EQ(wb.handle->workbook().edit_calc_counters().settles, before.settles);
+  }
+}
+
+TEST(FormulonCApiEditCalcRule, EmptyCellPictureIsRefusedBeforeSettling) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  const std::uint8_t byte = 0U;
+  fm_cell_picture_t picture = FM_STRUCT_INIT(fm_cell_picture_t);
+  picture.bytes = &byte;
+  picture.len = 0U;
+  ExpectRefusedWithoutSettle(wb.handle, FM_STATUS_IO_IMAGE_UNSUPPORTED,
+                             [&] { return fm_sheet_set_cell_picture(wb.handle, 0U, 4U, 3U, &picture); });
+}
+
+TEST(FormulonCApiEditCalcRule, UnknownDrawingRemovalIsRefusedBeforeSettling) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  ExpectRefusedWithoutSettle(wb.handle, FM_STATUS_NOT_FOUND,
+                             [&] { return fm_sheet_remove_drawing(wb.handle, 0U, 999U); });
+}
+
+TEST(FormulonCApiEditCalcRule, MalformedPictureRelationshipsAreRefusedBeforeSettling) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  ASSERT_TRUE(wb.handle->workbook().add_passthrough_part(
+      formulon::PassthroughPart(std::string(formulon::io::kRichValueRelRelsPartPath), "", {'<'})));
+  const std::vector<std::uint8_t> png = TinyPng();
+  fm_cell_picture_t picture = FM_STRUCT_INIT(fm_cell_picture_t);
+  picture.bytes = png.data();
+  picture.len = png.size();
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  ExpectRefusedWithoutSettle(wb.handle, FM_STATUS_IO_XML_PARSE,
+                             [&] { return fm_sheet_set_cell_picture(wb.handle, 0U, 4U, 3U, &picture); });
+}
+
+TEST(FormulonCApiEditCalcRule, InvalidCompatibilityVersionIsRefusedBeforeSettling) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  ExpectRefusedWithoutSettle(wb.handle, FM_STATUS_INVALID_ARGUMENT,
+                             [&] { return fm_workbook_set_compatibility_version(wb.handle, 99); });
+}
+
+TEST(FormulonCApiEditCalcRule, MissingMergeRangeIsRefusedBeforeSettling) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  const fm_cell_rect_t missing{5U, 6U, 5U, 7U};
+  ExpectRefusedWithoutSettle(wb.handle, FM_STATUS_NOT_FOUND,
+                             [&] { return fm_sheet_remove_merge(wb.handle, 0U, &missing); });
+}
+
+TEST(FormulonCApiEditCalcRule, MissingMergeIndexIsRefusedBeforeSettling) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  ExpectRefusedWithoutSettle(wb.handle, FM_STATUS_INDEX_OUT_OF_RANGE,
+                             [&] { return fm_sheet_remove_merge_at(wb.handle, 0U, 0U); });
+}
+
+TEST(FormulonCApiEditCalcRule, InvalidHostNameIsRefusedBeforeSettling) {
+  HostEditProbe probe;
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  fm_host_function_spec_t spec = RuleFunction(&probe);
+  spec.name = "A1";
+  const char* registered_name = nullptr;
+  ExpectRefusedWithoutSettle(wb.handle, FM_STATUS_INVALID_ARGUMENT,
+                             [&] { return fm_workbook_add_host_function(wb.handle, &spec, &registered_name); });
+  EXPECT_EQ(probe.frees, 0U);
+}
+
+TEST(FormulonCApiEditCalcRule, MissingHostNameIsRefusedBeforeSettling) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  ExpectRefusedWithoutSettle(wb.handle, FM_STATUS_NOT_FOUND,
+                             [&] { return fm_workbook_remove_host_function(wb.handle, "NO_SUCH_HOST"); });
+}
+
+TEST(FormulonCApiEditCalcRule, MissingPivotCacheIsRefusedBeforeSettling) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  std::uint32_t cache_id = 0U;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, &cache_id, nullptr), FM_STATUS_OK) << fm_get_last_error_message();
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  ExpectRefusedWithoutSettle(wb.handle, FM_STATUS_NOT_FOUND, [&] {
+    return fm_workbook_set_pivot_cache_record_number(wb.handle, cache_id + 100U, 0U, 0U, 1.0);
+  });
+}
+
+TEST(FormulonCApiEditCalcRule, DuplicateCalculatedFieldIsRefusedBeforeSettling) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  std::uint32_t cache_id = 0U;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, &cache_id, nullptr), FM_STATUS_OK) << fm_get_last_error_message();
+  std::size_t field_index = 99U;
+  ASSERT_EQ(fm_workbook_add_pivot_cache_calculated_field(wb.handle, cache_id, "DoubleAmount", "Amount*2", &field_index),
+            FM_STATUS_OK)
+      << fm_get_last_error_message();
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  std::size_t duplicate_index = 99U;
+  ExpectRefusedWithoutSettle(wb.handle, FM_STATUS_ALREADY_EXISTS, [&] {
+    return fm_workbook_add_pivot_cache_calculated_field(wb.handle, cache_id, "DoubleAmount", "Amount*3",
+                                                        &duplicate_index);
+  });
+}
+
+TEST(FormulonCApiEditCalcRule, InvalidCalculatedFieldIndexIsRefusedBeforeSettling) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  std::uint32_t cache_id = 0U;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, &cache_id, nullptr), FM_STATUS_OK) << fm_get_last_error_message();
+  std::size_t field_index = 99U;
+  ASSERT_EQ(fm_workbook_add_pivot_cache_calculated_field(wb.handle, cache_id, "DoubleAmount", "Amount*2", &field_index),
+            FM_STATUS_OK)
+      << fm_get_last_error_message();
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  ExpectRefusedWithoutSettle(wb.handle, FM_STATUS_INDEX_OUT_OF_RANGE, [&] {
+    return fm_workbook_set_pivot_cache_calculated_field_formula(wb.handle, cache_id, field_index + 1U, "Amount*3");
+  });
+}
+
+TEST(FormulonCApiEditCalcRule, MissingCalculatedFieldIsRefusedBeforeSettling) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  std::uint32_t cache_id = 0U;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, &cache_id, nullptr), FM_STATUS_OK) << fm_get_last_error_message();
+  std::size_t field_index = 99U;
+  ASSERT_EQ(fm_workbook_add_pivot_cache_calculated_field(wb.handle, cache_id, "DoubleAmount", "Amount*2", &field_index),
+            FM_STATUS_OK)
+      << fm_get_last_error_message();
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  ExpectRefusedWithoutSettle(wb.handle, FM_STATUS_INDEX_OUT_OF_RANGE, [&] {
+    return fm_workbook_remove_pivot_cache_calculated_field(wb.handle, cache_id, field_index + 1U);
+  });
+}
+
+TEST(FormulonCApiEditCalcRule, DuplicateCalculatedItemIsRefusedBeforeSettling) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  std::uint32_t cache_id = 0U;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, &cache_id, nullptr), FM_STATUS_OK) << fm_get_last_error_message();
+  std::size_t item_index = 99U;
+  ASSERT_EQ(fm_workbook_add_pivot_cache_calculated_item(wb.handle, cache_id, 0U, "Extra", "North+South", &item_index),
+            FM_STATUS_OK)
+      << fm_get_last_error_message();
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  std::size_t duplicate_index = 99U;
+  ExpectRefusedWithoutSettle(wb.handle, FM_STATUS_ALREADY_EXISTS, [&] {
+    return fm_workbook_add_pivot_cache_calculated_item(wb.handle, cache_id, 0U, "Extra", "North+South",
+                                                       &duplicate_index);
+  });
+}
+
+TEST(FormulonCApiEditCalcRule, InvalidCalculatedItemIndexIsRefusedBeforeSettling) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  std::uint32_t cache_id = 0U;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, &cache_id, nullptr), FM_STATUS_OK) << fm_get_last_error_message();
+  std::size_t item_index = 99U;
+  ASSERT_EQ(fm_workbook_add_pivot_cache_calculated_item(wb.handle, cache_id, 0U, "Extra", "North+South", &item_index),
+            FM_STATUS_OK)
+      << fm_get_last_error_message();
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  ExpectRefusedWithoutSettle(wb.handle, FM_STATUS_INDEX_OUT_OF_RANGE, [&] {
+    return fm_workbook_set_pivot_cache_calculated_item_formula(wb.handle, cache_id, item_index + 1U, "North+South");
+  });
+}
+
+TEST(FormulonCApiEditCalcRule, MovingMissingCalculatedItemIsRefusedBeforeSettling) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  std::uint32_t cache_id = 0U;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, &cache_id, nullptr), FM_STATUS_OK) << fm_get_last_error_message();
+  std::size_t item_index = 99U;
+  ASSERT_EQ(fm_workbook_add_pivot_cache_calculated_item(wb.handle, cache_id, 0U, "Extra", "North+South", &item_index),
+            FM_STATUS_OK)
+      << fm_get_last_error_message();
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  ExpectRefusedWithoutSettle(wb.handle, FM_STATUS_INDEX_OUT_OF_RANGE, [&] {
+    return fm_workbook_move_pivot_cache_calculated_item(wb.handle, cache_id, item_index + 1U, 0U);
+  });
+}
+
+TEST(FormulonCApiEditCalcRule, RemovingMissingCalculatedItemIsRefusedBeforeSettling) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  std::uint32_t cache_id = 0U;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, &cache_id, nullptr), FM_STATUS_OK) << fm_get_last_error_message();
+  std::size_t item_index = 99U;
+  ASSERT_EQ(fm_workbook_add_pivot_cache_calculated_item(wb.handle, cache_id, 0U, "Extra", "North+South", &item_index),
+            FM_STATUS_OK)
+      << fm_get_last_error_message();
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  ExpectRefusedWithoutSettle(wb.handle, FM_STATUS_INDEX_OUT_OF_RANGE, [&] {
+    return fm_workbook_remove_pivot_cache_calculated_item(wb.handle, cache_id, item_index + 1U);
+  });
+}
+
+TEST(FormulonCApiEditCalcRule, InvalidNumericGroupIsRefusedBeforeSettling) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  std::size_t pivot_index = 0U;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, nullptr, &pivot_index), FM_STATUS_OK) << fm_get_last_error_message();
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  fm_pivot_numeric_group_t group = FM_STRUCT_INIT(fm_pivot_numeric_group_t);
+  group.interval = 0.0;
+  ExpectRefusedWithoutSettle(wb.handle, FM_STATUS_INVALID_ARGUMENT, [&] {
+    return fm_sheet_set_pivot_field_numeric_group(wb.handle, 0U, pivot_index, 1U, &group);
+  });
+}
+
+TEST(FormulonCApiEditCalcRule, InvalidDateGroupIsRefusedBeforeSettling) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  std::size_t pivot_index = 0U;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, nullptr, &pivot_index), FM_STATUS_OK) << fm_get_last_error_message();
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  fm_pivot_date_group_t group = FM_STRUCT_INIT(fm_pivot_date_group_t);
+  group.periods = 0U;
+  group.calendar = FM_PIVOT_CALENDAR_GREGORIAN;
+  group.interval_days = 1U;
+  ExpectRefusedWithoutSettle(wb.handle, FM_STATUS_INVALID_ARGUMENT, [&] {
+    return fm_sheet_set_pivot_field_date_group(wb.handle, 0U, pivot_index, 1U, &group);
+  });
+}
+
+TEST(FormulonCApiEditCalcRule, MissingPivotFieldIsRefusedBeforeSettling) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  std::size_t pivot_index = 0U;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, nullptr, &pivot_index), FM_STATUS_OK) << fm_get_last_error_message();
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  ExpectRefusedWithoutSettle(wb.handle, FM_STATUS_INDEX_OUT_OF_RANGE, [&] {
+    return fm_sheet_set_pivot_field_numeric_group(wb.handle, 0U, pivot_index, 99U, nullptr);
+  });
+}
+
+TEST(FormulonCApiEditCalcRule, ClearingMissingDateGroupFieldIsRefusedBeforeSettling) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  std::size_t pivot_index = 0U;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, nullptr, &pivot_index), FM_STATUS_OK) << fm_get_last_error_message();
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  ExpectRefusedWithoutSettle(wb.handle, FM_STATUS_INDEX_OUT_OF_RANGE, [&] {
+    return fm_sheet_set_pivot_field_date_group(wb.handle, 0U, pivot_index, 99U, nullptr);
+  });
+}
+
+TEST(FormulonCApiEditCalcRule, DuplicatePivotNameIsRefusedBeforeSettling) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  std::uint32_t cache_id = 0U;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, &cache_id, nullptr), FM_STATUS_OK) << fm_get_last_error_message();
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  std::size_t duplicate_index = 99U;
+  ExpectRefusedWithoutSettle(wb.handle, FM_STATUS_ALREADY_EXISTS,
+                             [&] { return AddPivot(wb.handle, 0U, "PT", cache_id, 10U, 10U, &duplicate_index); });
+}
+
+TEST(FormulonCApiEditCalcRule, MissingPivotIndexIsRefusedBeforeSettling) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  std::size_t pivot_index = 0U;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, nullptr, &pivot_index), FM_STATUS_OK) << fm_get_last_error_message();
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  ExpectRefusedWithoutSettle(wb.handle, FM_STATUS_INDEX_OUT_OF_RANGE,
+                             [&] { return fm_sheet_set_pivot_anchor(wb.handle, 0U, pivot_index + 1U, 10U, 3U); });
+}
+
+TEST(FormulonCApiEditCalcRule, DisabledPivotDrillDownIsRefusedBeforeSettling) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  std::size_t pivot_index = 0U;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, nullptr, &pivot_index), FM_STATUS_OK) << fm_get_last_error_message();
+  ASSERT_EQ(fm_sheet_project_pivot(wb.handle, 0U, pivot_index), FM_STATUS_OK) << fm_get_last_error_message();
+  wb.handle->workbook().sheet(0U).mutable_pivot_tables()[pivot_index]->set_enable_drill(false);
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  std::size_t inserted_sheet = 99U;
+  ExpectRefusedWithoutSettle(wb.handle, FM_STATUS_PRECONDITION_FAILED, [&] {
+    return fm_sheet_show_pivot_details(wb.handle, 0U, pivot_index, 0U, 3U, &inserted_sheet);
+  });
+}
+
+TEST(FormulonCApiEditCalcRule, MissingSlicerColumnIsRefusedBeforeSettling) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  std::size_t table_index = 0U;
+  AddSalesTable(wb.handle, &table_index);
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  fm_slicer_spec_t spec = SlicerAtD5();
+  std::uint32_t object_id = 99U;
+  ExpectRefusedWithoutSettle(wb.handle, FM_STATUS_INDEX_OUT_OF_RANGE, [&] {
+    return fm_sheet_add_slicer(wb.handle, 0U, 0U, table_index, 9U, &spec, &object_id);
+  });
+}
+
+TEST(FormulonCApiEditCalcRule, InvalidThemeScriptIsRefusedBeforeSettling) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  ExpectRefusedWithoutSettle(wb.handle, FM_STATUS_INVALID_ARGUMENT, [&] {
+    return fm_workbook_set_theme_script_font(wb.handle, FM_FONT_SCHEME_MAJOR, "Lat", "Georgia");
+  });
+}
+
+TEST(FormulonCApiEditCalcRule, InvalidThemePackageIsRefusedBeforeSettling) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  const std::uint8_t byte = 0U;
+  ExpectRefusedWithoutSettle(wb.handle, FM_STATUS_IO_ZIP_CORRUPT,
+                             [&] { return fm_workbook_apply_theme(wb.handle, &byte, 1U); });
+}
+
+TEST(FormulonCApiEditCalcRule, UnparseableThemeIsRefusedBeforeSettling) {
+  const std::vector<std::uint8_t> bytes = BrokenThemeWorkbook();
+  ASSERT_FALSE(bytes.empty());
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_load(bytes.data(), bytes.size(), nullptr, &wb.handle), FM_STATUS_OK)
+      << fm_get_last_error_message();
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  fm_theme_fonts_t fonts = FM_STRUCT_INIT(fm_theme_fonts_t);
+  fonts.major_latin = "Georgia";
+  fonts.major_east_asian = "MS Mincho";
+  fonts.minor_latin = "Arial";
+  fonts.minor_east_asian = "Meiryo";
+  ExpectRefusedWithoutSettle(wb.handle, FM_STATUS_IO_XML_PARSE,
+                             [&] { return fm_workbook_set_theme_fonts(wb.handle, &fonts); });
+}
+
+TEST(FormulonCApiEditCalcRule, NullPivotSlotIsRefusedBeforeSettling) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  ASSERT_EQ(BuildScratchPivot(wb.handle, nullptr, nullptr), FM_STATUS_OK) << fm_get_last_error_message();
+  wb.handle->workbook().sheet(0U).mutable_pivot_tables().push_back(nullptr);
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  ExpectRefusedWithoutSettle(wb.handle, FM_STATUS_INVALID_ARGUMENT,
+                             [&] { return fm_sheet_remove_pivot(wb.handle, 0U, 1U); });
 }

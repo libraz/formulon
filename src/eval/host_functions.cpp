@@ -206,6 +206,21 @@ HostFunctionTable::~HostFunctionTable() {
 Expected<const HostFunctionEntry*, Error> HostFunctionTable::add(HostFunctionSpec spec,
                                                                  const FunctionRegistry& registry,
                                                                  ReservedNamePredicate also_reserved) {
+  if (auto checked = check_add(spec, registry, also_reserved); !checked) {
+    return checked.error();
+  }
+  auto entry = std::make_unique<HostFunctionEntry>();
+  entry->id = next_id_++;
+  entry->registration = std::make_unique<HostRegistration>(
+      HostRegistration{1, spec.on_cancel, spec.free_user_data, spec.user_data, spec.name});
+  entry->spec = std::move(spec);
+  entries_.push_back(std::move(entry));
+  ++generation_;
+  return entries_.back().get();
+}
+
+Expected<void, Error> HostFunctionTable::check_add(const HostFunctionSpec& spec, const FunctionRegistry& registry,
+                                                   ReservedNamePredicate also_reserved) const {
   if (spec.callback == nullptr) {
     return make_error(FormulonErrorCode::kBindingNullPointer, "callback is null", "name=\"" + spec.name + "\"");
   }
@@ -230,18 +245,24 @@ Expected<const HostFunctionEntry*, Error> HostFunctionTable::add(HostFunctionSpe
   if (taken || evaluator_reserves(spec.name, registry) || (also_reserved != nullptr && also_reserved(spec.name))) {
     return make_error(FormulonErrorCode::kAlreadyExists, "name is already taken", "name=\"" + spec.name + "\"");
   }
-  auto entry = std::make_unique<HostFunctionEntry>();
-  entry->id = next_id_++;
-  entry->registration = std::make_unique<HostRegistration>(
-      HostRegistration{1, spec.on_cancel, spec.free_user_data, spec.user_data, spec.name});
-  entry->spec = std::move(spec);
-  entries_.push_back(std::move(entry));
-  ++generation_;
-  return entries_.back().get();
+  return Expected<void, Error>::Ok();
+}
+
+Expected<const HostFunctionEntry*, Error> HostFunctionTable::check_detach(std::string_view name) const {
+  const HostFunctionEntry* entry = find(name);
+  if (entry == nullptr) {
+    return make_error(FormulonErrorCode::kNotFound, "name is not a registered host function",
+                      "name=\"" + std::string(name) + "\"");
+  }
+  return entry;
 }
 
 Expected<std::unique_ptr<HostFunctionEntry>, Error> HostFunctionTable::detach(std::string_view name) {
-  const HostFunctionEntry* target = find(name);
+  auto checked = check_detach(name);
+  if (!checked) {
+    return checked.error();
+  }
+  const HostFunctionEntry* target = checked.value();
   const auto it =
       std::find_if(entries_.begin(), entries_.end(), [target](const auto& entry) { return entry.get() == target; });
   if (it == entries_.end()) {

@@ -140,6 +140,17 @@ fm_status_t find_slicer(const fm_workbook_t* wb, size_t sheet_index, uint32_t ob
   return 0;
 }
 
+fm_status_t apply_add_slicer(fm_workbook_t* wb, size_t sheet_index, size_t table_index, size_t column_index,
+                             const formulon::SlicerSpec& model, const fm_drawing_placement_spec_t& placement,
+                             uint32_t* out_object_id) {
+  auto id = formulon::add_slicer(wb->workbook(), sheet_index, table_index, column_index, model);
+  if (!id) {
+    return set_last_error(id.error());
+  }
+  *out_object_id = id.value();
+  return apply_placement_extras(wb->workbook(), sheet_index, id.value(), placement, true);
+}
+
 }  // namespace
 
 extern "C" fm_status_t fm_sheet_get_slicer(const fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
@@ -257,12 +268,15 @@ extern "C" fm_status_t fm_sheet_add_slicer(fm_workbook_t* wb, size_t sheet_index
     model.fields |= field::kName;
     model.name = placement.name;
   }
-  auto id = formulon::add_slicer(wb->workbook(), sheet_index, global, column_index, model);
-  if (!id) {
-    return set_last_error(id.error());
+  if (auto rc = finish_status(wb->workbook().check_add_slicer(sheet_index, global, column_index, model)); rc != 0) {
+    return rc;
   }
-  *out_object_id = id.value();
-  return apply_placement_extras(wb->workbook(), sheet_index, id.value(), placement, true);
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = apply_add_slicer(wb, sheet_index, global, column_index, model, placement, out_object_id);
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1, true});
 }
 
 extern "C" fm_status_t fm_sheet_update_slicer(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,

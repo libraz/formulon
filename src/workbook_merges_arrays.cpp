@@ -264,12 +264,24 @@ void Workbook::put_merge(std::size_t sheet_index, const MergeRange& merge) {
                                         &Sheet::committed_spill_anchors_intersecting);
 }
 
-Expected<void, Error> Workbook::remove_merges_intersecting(std::size_t sheet_index, MergeRange merge) {
+Expected<void, Error> Workbook::check_remove_merges_intersecting(std::size_t sheet_index, MergeRange merge) const {
   RETURN_IF_ERROR(check_sheet_index(sheet_index, sheets_.size()));
   merge = normalized(merge);
+  const auto& merges = sheets_[sheet_index].merges();
+  if (std::none_of(merges.begin(), merges.end(),
+                   [&merge](const MergeRange& item) { return intersects(item, merge); })) {
+    return make_error(FormulonErrorCode::kNotFound, "No merged range intersects that range");
+  }
+  return Expected<void, Error>::Ok();
+}
+
+Expected<void, Error> Workbook::remove_merges_intersecting(std::size_t sheet_index, MergeRange merge) {
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
+  if (auto checked = check_remove_merges_intersecting(sheet_index, merge); !checked) {
+    return checked.error().code == FormulonErrorCode::kNotFound ? Expected<void, Error>::Ok() : checked;
+  }
   const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
-  const std::vector<MergeRange> removed = sheets_[sheet_index].remove_merges_intersecting(merge);
+  const std::vector<MergeRange> removed = sheets_[sheet_index].remove_merges_intersecting(normalized(merge));
   for (const MergeRange& erased : removed) {
     mark_spill_anchors_intersecting_merge(mutator, sheet_index, sheets_, erased,
                                           &Sheet::blocked_spill_anchors_intersecting);
@@ -277,14 +289,20 @@ Expected<void, Error> Workbook::remove_merges_intersecting(std::size_t sheet_ind
   return Expected<void, Error>::Ok();
 }
 
-Expected<void, Error> Workbook::remove_merge_at(std::size_t sheet_index, std::size_t index) {
+Expected<void, Error> Workbook::check_remove_merge_at(std::size_t sheet_index, std::size_t index) const {
   RETURN_IF_ERROR(check_sheet_index(sheet_index, sheets_.size()));
-  std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
-  const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
-  MergeRange removed;
-  if (!sheets_[sheet_index].remove_merge_at(index, &removed)) {
+  if (index >= sheets_[sheet_index].merges().size()) {
     return make_error(FormulonErrorCode::kInvalidArgument, "index out of range", "index=" + std::to_string(index));
   }
+  return Expected<void, Error>::Ok();
+}
+
+Expected<void, Error> Workbook::remove_merge_at(std::size_t sheet_index, std::size_t index) {
+  std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
+  RETURN_IF_ERROR(check_remove_merge_at(sheet_index, index));
+  const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
+  MergeRange removed;
+  (void)sheets_[sheet_index].remove_merge_at(index, &removed);
   mark_spill_anchors_intersecting_merge(mutator, sheet_index, sheets_, removed,
                                         &Sheet::blocked_spill_anchors_intersecting);
   return Expected<void, Error>::Ok();

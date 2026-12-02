@@ -341,6 +341,7 @@ entries:
     js: addHostFunction
     py: add_host_function
     surfaces: [c, wasm, native, py]
+    calculates: true
     add_returns: key
     note: "JavaScript and Python take the required callback as the second argument. The C spec carries the callback."
   host_function.remove:
@@ -351,6 +352,7 @@ entries:
     js: removeHostFunction
     py: remove_host_function
     surfaces: [c, wasm, native, py]
+    calculates: true
     missing: throw
   host_function.clear:
     kind: op
@@ -360,6 +362,7 @@ entries:
     js: clearHostFunctions
     py: clear_host_functions
     surfaces: [c, wasm, native, py]
+    calculates: true
   host_function.get:
     kind: op
     scope: workbook
@@ -5834,6 +5837,7 @@ entries:
     py: remove_merge
     rect_args: [0]
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_sheet_remove_merge, js: removeMerge, py: remove_merge }
   merge.remove_at:
     kind: op
@@ -5844,6 +5848,7 @@ entries:
     js: removeMergeAt
     py: remove_merge_at
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_sheet_remove_merge_at, js: removeMergeAt, py: remove_merge_at }
     drop: { js: removeMergeAt, py: remove_merge_at, closes: R0.coverage, note: { js: "use Sheet.removeMerge(range); addressed by range (removes every merge overlapping it), not by merge index", py: "use Sheet.remove_merge(range); addressed by range (removes every merge overlapping it), not by merge index" } }
   merges.clear:
@@ -5855,6 +5860,7 @@ entries:
     js: clearMerges
     py: clear_merges
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_sheet_clear_merges, js: clearMerges, py: clear_merges }
   comment.get:
     kind: op
@@ -5976,6 +5982,7 @@ entries:
     py: set_cell_picture
     cell_args: [[0, 1]]
     surfaces: [c, wasm, native, py]
+    calculates: true
     facade: handwritten
   comment_visible.get:
     kind: op
@@ -6375,6 +6382,7 @@ entries:
     py: set_compatibility_version
     params: { version: "enum:compatibility_version" }
     surfaces: [c, wasm, native, py]
+    calculates: true
   full_precision.get:
     kind: op
     scope: workbook
@@ -6474,6 +6482,7 @@ entries:
     js: setPinnedNow
     py: set_pinned_now
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_set_pinned_now, js: setPinnedNow, py: set_pinned_now }
     facade: handwritten
   pinned_now.clear:
@@ -6504,6 +6513,7 @@ entries:
     js: setProfileId
     py: set_profile_id
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_set_excel_profile_id, js: setExcelProfileId, py: set_excel_profile_id }
   location.get:
     kind: op
@@ -7335,6 +7345,7 @@ entries:
     js: setPivotCacheWorksheetSource
     py: set_pivot_cache_worksheet_source
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_pivot_cache_set_worksheet_source, js: pivotCacheSetWorksheetSource, py: set_pivot_cache_worksheet_source }
     handle: { class: PivotCache, supplies: [cache_id] }
     facade: handwritten
@@ -7346,6 +7357,7 @@ entries:
     js: refreshPivotCache
     py: refresh_pivot_cache
     surfaces: [c, wasm, native, py]
+    calculates: true
     handle: { class: PivotCache, supplies: [cache_id] }
   pivot_cache_field_index.get:
     kind: op
@@ -7385,6 +7397,7 @@ entries:
     js: addPivotCacheField
     py: add_pivot_cache_field
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_pivot_cache_field_add, js: pivotCacheFieldAdd, py: pivot_cache_field_add }
     handle: { class: PivotCache, supplies: [cache_id] }
     add_returns: index
@@ -7396,6 +7409,7 @@ entries:
     js: clearPivotCacheFields
     py: clear_pivot_cache_fields
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_pivot_cache_field_clear, js: pivotCacheFieldClear, py: pivot_cache_field_clear }
     handle: { class: PivotCache, supplies: [cache_id] }
   pivot_cache_field_shared_item.get_count:
@@ -7425,6 +7439,7 @@ entries:
     js: addPivotCacheFieldSharedItemNumber
     py: add_pivot_cache_field_shared_item_number
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_pivot_cache_field_add_shared_item_number, js: pivotCacheFieldAddSharedItemNumber, py: pivot_cache_field_add_shared_item_number }
     drop: { js: addPivotCacheFieldSharedItemNumber, py: add_pivot_cache_field_shared_item_number, closes: R0.coverage, note: { js: "use PivotCache.addFieldSharedItem(field, value): one call for every kind, the kind following the JS value; value is null (blank), boolean, ErrorValue, number or string", py: "use PivotCache.add_field_shared_item(field, value): one call for every kind, the kind following the Python value" } }
     add_returns: index
@@ -7436,6 +7451,7 @@ entries:
     js: addPivotCacheFieldSharedItemDate
     py: add_pivot_cache_field_shared_item_date
     surfaces: [c, wasm, native, py]
+    calculates: true
     drop: { js: addPivotCacheFieldSharedItemDate, py: add_pivot_cache_field_shared_item_date, closes: R0.coverage }
     add_returns: index
   pivot_cache_field_shared_item_date.is:
@@ -7456,6 +7472,7 @@ entries:
     js: addPivotCacheFieldSharedItemText
     py: add_pivot_cache_field_shared_item_text
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_pivot_cache_field_add_shared_item_text, js: pivotCacheFieldAddSharedItemText, py: pivot_cache_field_add_shared_item_text }
     drop: { js: addPivotCacheFieldSharedItemText, py: add_pivot_cache_field_shared_item_text, closes: R0.coverage, note: { js: "use PivotCache.addFieldSharedItem(field, value): one call for every kind, the kind following the JS value; value is null (blank), boolean, ErrorValue, number or string", py: "use PivotCache.add_field_shared_item(field, value): one call for every kind, the kind following the Python value" } }
     add_returns: index
@@ -7468,6 +7485,7 @@ entries:
     py: add_pivot_cache_field_shared_item_bool
     params: { value: bool }
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_pivot_cache_field_add_shared_item_bool, js: pivotCacheFieldAddSharedItemBool, py: pivot_cache_field_add_shared_item_bool }
     drop: { js: addPivotCacheFieldSharedItemBool, py: add_pivot_cache_field_shared_item_bool, closes: R0.coverage, note: { js: "use PivotCache.addFieldSharedItem(field, value): one call for every kind, the kind following the JS value; value is null (blank), boolean, ErrorValue, number or string", py: "use PivotCache.add_field_shared_item(field, value): one call for every kind, the kind following the Python value" } }
     add_returns: index
@@ -7479,6 +7497,7 @@ entries:
     js: addPivotCacheFieldSharedItemBlank
     py: add_pivot_cache_field_shared_item_blank
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_pivot_cache_field_add_shared_item_blank, js: pivotCacheFieldAddSharedItemBlank, py: pivot_cache_field_add_shared_item_blank }
     drop: { js: addPivotCacheFieldSharedItemBlank, py: add_pivot_cache_field_shared_item_blank, closes: R0.coverage, note: { js: "use PivotCache.addFieldSharedItem(field, value): one call for every kind, the kind following the JS value; value is null (blank), boolean, ErrorValue, number or string", py: "use PivotCache.add_field_shared_item(field, value): one call for every kind, the kind following the Python value" } }
     add_returns: index
@@ -7490,6 +7509,7 @@ entries:
     js: addPivotCacheFieldSharedItemError
     py: add_pivot_cache_field_shared_item_error
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_pivot_cache_field_add_shared_item_error, js: pivotCacheFieldAddSharedItemError, py: pivot_cache_field_add_shared_item_error }
     drop: { js: addPivotCacheFieldSharedItemError, py: add_pivot_cache_field_shared_item_error, closes: R0.coverage, note: { js: "use PivotCache.addFieldSharedItem(field, value): one call for every kind, the kind following the JS value; value is null (blank), boolean, ErrorValue, number or string", py: "use PivotCache.add_field_shared_item(field, value): one call for every kind, the kind following the Python value" } }
     add_returns: index
@@ -7501,6 +7521,7 @@ entries:
     js: clearPivotCacheFieldSharedItems
     py: clear_pivot_cache_field_shared_items
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_pivot_cache_field_clear_shared_items, js: pivotCacheFieldClearSharedItems, py: pivot_cache_field_clear_shared_items }
     handle: { class: PivotCache, supplies: [cache_id] }
   pivot_cache_record.get_count:
@@ -7521,6 +7542,7 @@ entries:
     js: addPivotCacheRecord
     py: add_pivot_cache_record
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_pivot_cache_record_add, js: pivotCacheRecordAdd, py: pivot_cache_record_add }
     handle: { class: PivotCache, supplies: [cache_id] }
     add_returns: index
@@ -7532,6 +7554,7 @@ entries:
     js: clearPivotCacheRecords
     py: clear_pivot_cache_records
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_pivot_cache_record_clear, js: pivotCacheRecordClear, py: pivot_cache_record_clear }
     handle: { class: PivotCache, supplies: [cache_id] }
   pivot_cache_record_number.set:
@@ -7542,6 +7565,7 @@ entries:
     js: setPivotCacheRecordNumber
     py: set_pivot_cache_record_number
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_pivot_cache_record_set_number, js: pivotCacheRecordSetNumber, py: pivot_cache_record_set_number }
     drop: { js: setPivotCacheRecordNumber, py: set_pivot_cache_record_number, closes: R0.coverage, note: { js: "use PivotCache.setRecordValue(recordIndex, field, value): one call for every kind, the kind following the JS value; value is null (blank), boolean, ErrorValue, number or string", py: "use PivotCache.set_record_value(record_index, field, value): one call for every kind, the kind following the Python value" } }
   pivot_cache_record_date.set:
@@ -7552,6 +7576,7 @@ entries:
     js: setPivotCacheRecordDate
     py: set_pivot_cache_record_date
     surfaces: [c, wasm, native, py]
+    calculates: true
     drop: { js: setPivotCacheRecordDate, py: set_pivot_cache_record_date, closes: R0.coverage }
   pivot_cache_record_text.set:
     kind: op
@@ -7561,6 +7586,7 @@ entries:
     js: setPivotCacheRecordText
     py: set_pivot_cache_record_text
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_pivot_cache_record_set_text, js: pivotCacheRecordSetText, py: pivot_cache_record_set_text }
     drop: { js: setPivotCacheRecordText, py: set_pivot_cache_record_text, closes: R0.coverage, note: { js: "use PivotCache.setRecordValue(recordIndex, field, value): one call for every kind, the kind following the JS value; value is null (blank), boolean, ErrorValue, number or string", py: "use PivotCache.set_record_value(record_index, field, value): one call for every kind, the kind following the Python value" } }
   pivot_cache_record_bool.set:
@@ -7572,6 +7598,7 @@ entries:
     py: set_pivot_cache_record_bool
     params: { value: bool }
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_pivot_cache_record_set_bool, js: pivotCacheRecordSetBool, py: pivot_cache_record_set_bool }
     drop: { js: setPivotCacheRecordBool, py: set_pivot_cache_record_bool, closes: R0.coverage, note: { js: "use PivotCache.setRecordValue(recordIndex, field, value): one call for every kind, the kind following the JS value; value is null (blank), boolean, ErrorValue, number or string", py: "use PivotCache.set_record_value(record_index, field, value): one call for every kind, the kind following the Python value" } }
   pivot_cache_record_blank.set:
@@ -7582,6 +7609,7 @@ entries:
     js: setPivotCacheRecordBlank
     py: set_pivot_cache_record_blank
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_pivot_cache_record_set_blank, js: pivotCacheRecordSetBlank, py: pivot_cache_record_set_blank }
     drop: { js: setPivotCacheRecordBlank, py: set_pivot_cache_record_blank, closes: R0.coverage, note: { js: "use PivotCache.setRecordValue(recordIndex, field, value): one call for every kind, the kind following the JS value; value is null (blank), boolean, ErrorValue, number or string", py: "use PivotCache.set_record_value(record_index, field, value): one call for every kind, the kind following the Python value" } }
   pivot_cache_record_error.set:
@@ -7592,6 +7620,7 @@ entries:
     js: setPivotCacheRecordError
     py: set_pivot_cache_record_error
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_pivot_cache_record_set_error, js: pivotCacheRecordSetError, py: pivot_cache_record_set_error }
     drop: { js: setPivotCacheRecordError, py: set_pivot_cache_record_error, closes: R0.coverage, note: { js: "use PivotCache.setRecordValue(recordIndex, field, value): one call for every kind, the kind following the JS value; value is null (blank), boolean, ErrorValue, number or string", py: "use PivotCache.set_record_value(record_index, field, value): one call for every kind, the kind following the Python value" } }
   pivot_cache_options.get:
@@ -7622,6 +7651,7 @@ entries:
     js: addPivotCacheCalculatedField
     py: add_pivot_cache_calculated_field
     surfaces: [c, wasm, native, py]
+    calculates: true
     handle: { class: PivotCache, supplies: [cache_id] }
     add_returns: index
   pivot_cache_calculated_field_formula.set:
@@ -7632,6 +7662,7 @@ entries:
     js: setPivotCacheCalculatedFieldFormula
     py: set_pivot_cache_calculated_field_formula
     surfaces: [c, wasm, native, py]
+    calculates: true
     handle: { class: PivotCache, supplies: [cache_id] }
   pivot_cache_calculated_field.remove:
     kind: op
@@ -7641,6 +7672,7 @@ entries:
     js: removePivotCacheCalculatedField
     py: remove_pivot_cache_calculated_field
     surfaces: [c, wasm, native, py]
+    calculates: true
     handle: { class: PivotCache, supplies: [cache_id] }
   pivot_cache_field_formula.get:
     kind: op
@@ -7668,6 +7700,7 @@ entries:
     js: addPivotCacheCalculatedItem
     py: add_pivot_cache_calculated_item
     surfaces: [c, wasm, native, py]
+    calculates: true
     handle: { class: PivotCache, supplies: [cache_id] }
     add_returns: index
   pivot_cache_calculated_item.get_count:
@@ -7697,6 +7730,7 @@ entries:
     js: setPivotCacheCalculatedItemFormula
     py: set_pivot_cache_calculated_item_formula
     surfaces: [c, wasm, native, py]
+    calculates: true
     handle: { class: PivotCache, supplies: [cache_id] }
   pivot_cache_calculated_item.move:
     kind: op
@@ -7706,6 +7740,7 @@ entries:
     js: movePivotCacheCalculatedItem
     py: move_pivot_cache_calculated_item
     surfaces: [c, wasm, native, py]
+    calculates: true
     handle: { class: PivotCache, supplies: [cache_id] }
   pivot_cache_calculated_item.remove:
     kind: op
@@ -7715,6 +7750,7 @@ entries:
     js: removePivotCacheCalculatedItem
     py: remove_pivot_cache_calculated_item
     surfaces: [c, wasm, native, py]
+    calculates: true
     handle: { class: PivotCache, supplies: [cache_id] }
   pivot.create:
     kind: op
@@ -7725,6 +7761,7 @@ entries:
     js: addPivot
     py: add_pivot
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_pivot_create, js: pivotCreate, py: pivot_create }
     add_returns: handle
   pivot.remove:
@@ -7737,6 +7774,7 @@ entries:
     py: remove_pivot
     ref_args: [0, pivot]
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_pivot_remove, js: pivotRemove, py: pivot_remove }
   pivot_runtime_id.get:
     kind: op
@@ -7779,6 +7817,7 @@ entries:
     js: setPivotAnchor
     py: set_pivot_anchor
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_pivot_set_anchor, js: pivotSetAnchor, py: pivot_set_anchor }
     handle: { class: Pivot, supplies: [sheet, pivot] }
   pivot_grand_totals.set:
@@ -8094,6 +8133,7 @@ entries:
     py: set_pivot_field_date_group
     params: { calendar: "enum:pivot_calendar" }
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_pivot_field_set_date_group, js: pivotFieldSetDateGroup, py: pivot_field_set_date_group }
     facade: handwritten
     handle: { class: Pivot, supplies: [sheet, pivot] }
@@ -8118,6 +8158,7 @@ entries:
     js: setPivotFieldNumericGroup
     py: set_pivot_field_numeric_group
     surfaces: [c, wasm, native, py]
+    calculates: true
     handle: { class: Pivot, supplies: [sheet, pivot] }
     facade: handwritten
   pivot_field_numeric_group.get:
@@ -8348,6 +8389,7 @@ entries:
     returns: "union:Sheet"
     cell_args: [[0, 1]]
     surfaces: [c, wasm, native, py]
+    calculates: true
     facade: handwritten
     handle: { class: Pivot, js: showDetails, py: show_details, supplies: [sheet, pivot] }
   pivot_grand_totals.get:
@@ -9178,6 +9220,7 @@ entries:
     patch: true
     patch_record: SheetFormatDefaults
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_sheet_set_format_defaults, js: setSheetFormatDefaults, py: set_sheet_format_defaults }
   cell_rect_pt.get:
     kind: op
@@ -10092,6 +10135,7 @@ entries:
     js: setThemeFonts
     py: set_theme_fonts
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_set_theme_fonts, js: setThemeFonts, py: set_theme_fonts }
   theme_script_font.get_count:
     kind: op
@@ -10116,6 +10160,7 @@ entries:
     py: set_theme_script_font
     params: { scheme: "enum:font_scheme" }
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_set_theme_script_font, js: setThemeScriptFont, py: set_theme_script_font }
     facade: handwritten
   theme.reset:
@@ -10126,6 +10171,7 @@ entries:
     js: resetTheme
     py: reset_theme
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_reset_theme, js: resetTheme, py: reset_theme }
   theme.apply:
     kind: op
@@ -10135,6 +10181,7 @@ entries:
     js: applyTheme
     py: apply_theme
     surfaces: [c, wasm, native, py]
+    calculates: true
   theme.save:
     kind: op
     scope: workbook
@@ -10270,6 +10317,7 @@ entries:
     js: removeDrawingObject
     py: remove_drawing_object
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_sheet_remove_drawing }
     exception: "the binding name carries the collection noun (drawing_object); the C name is unchanged"
     internal: true
@@ -10428,6 +10476,7 @@ entries:
     params: { sort_order: "enum:slicer_sort", cross_filter: "enum:slicer_cross_filter" }
     ref_exempt: { params: [table], reason: "table indices are sheet-local and a slicer may filter a table on another sheet" }
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_sheet_add_slicer, js: addSlicer, py: add_slicer }
     add_returns: handle
   slicer.update:

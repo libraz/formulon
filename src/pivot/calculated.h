@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -52,11 +53,20 @@ Expected<std::size_t, Error> add_calculated_field(PivotCache& cache, const std::
                                                   std::string_view name, std::string_view formula,
                                                   PivotFormulaHost& host);
 
+/// Validates a calculated-field add without changing the cache or tables.
+Expected<void, Error> check_add_calculated_field(const PivotCache& cache, const std::vector<const PivotTable*>& tables,
+                                                 std::string_view name, std::string_view formula,
+                                                 PivotFormulaHost& host);
+
 /// Replaces a calculated field's formula. `kIndexOutOfRange` for a
 /// `field_index` past the fields; `kInvalidArgument` when it is not a
 /// calculated field or the formula is rejected as on add.
 Expected<void, Error> set_calculated_field_formula(PivotCache& cache, std::size_t field_index, std::string_view formula,
                                                    PivotFormulaHost& host);
+
+/// Validates a calculated-field formula replacement without changing the cache.
+Expected<void, Error> check_set_calculated_field_formula(const PivotCache& cache, std::size_t field_index,
+                                                         std::string_view formula, PivotFormulaHost& host);
 
 /// Removes a calculated field, its data fields in every table, and renumbers
 /// the fields after it. `kIndexOutOfRange` for a `field_index` past the
@@ -64,6 +74,15 @@ Expected<void, Error> set_calculated_field_formula(PivotCache& cache, std::size_
 /// `kPreconditionFailed` while another formula names it.
 Expected<void, Error> remove_calculated_field(PivotCache& cache, const std::vector<PivotTable*>& tables,
                                               std::size_t field_index, PivotFormulaHost& host);
+
+/// Validates a calculated-field removal without changing the cache or tables.
+Expected<void, Error> check_remove_calculated_field(const PivotCache& cache, std::size_t field_index,
+                                                    PivotFormulaHost& host);
+
+struct CalculatedItemCheck {
+  std::uint32_t axis_position;
+  std::string canonical_formula;
+};
 
 /// Appends calculated item `name` = `formula` to cache field `field_index`:
 /// a calculated shared item, its `<calculatedItem>` entry (last in solve
@@ -80,18 +99,34 @@ Expected<std::size_t, Error> add_calculated_item(PivotCache& cache, const std::v
                                                  std::size_t field_index, std::string_view name,
                                                  std::string_view formula, PivotFormulaHost& host);
 
+/// Validates a calculated-item add and returns the values needed to apply it.
+Expected<CalculatedItemCheck, Error> check_add_calculated_item(const PivotCache& cache,
+                                                               const std::vector<const PivotTable*>& tables,
+                                                               std::size_t field_index, std::string_view name,
+                                                               std::string_view formula, PivotFormulaHost& host);
+
 /// Replaces entry `index`'s formula, checked and stored as on add.
 Expected<void, Error> set_calculated_item_formula(PivotCache& cache, std::size_t index, std::string_view formula,
                                                   PivotFormulaHost& host);
 
+/// Validates a calculated-item formula replacement and returns its stored form.
+Expected<std::string, Error> check_set_calculated_item_formula(const PivotCache& cache, std::size_t index,
+                                                               std::string_view formula, PivotFormulaHost& host);
+
 /// Moves entry `index` to `new_index` in solve order.
 Expected<void, Error> move_calculated_item(PivotCache& cache, std::size_t index, std::size_t new_index);
+
+/// Validates a calculated-item move without changing the cache.
+Expected<void, Error> check_move_calculated_item(const PivotCache& cache, std::size_t index, std::size_t new_index);
 
 /// Removes entry `index`, its shared item and its item in every table, and
 /// renumbers the shared items after it. `kPreconditionFailed` while another
 /// calculated item names it.
 Expected<void, Error> remove_calculated_item(PivotCache& cache, const std::vector<PivotTable*>& tables,
                                              std::size_t index, PivotFormulaHost& host);
+
+/// Validates a calculated-item removal without changing the cache or tables.
+Expected<void, Error> check_remove_calculated_item(const PivotCache& cache, std::size_t index, PivotFormulaHost& host);
 
 /// True for the functions a data field cannot use beside calculated items:
 /// Average, StdDev, StdDevP, Var and VarP.

@@ -354,15 +354,17 @@ extern "C" fm_status_t fm_sheet_remove_merge(fm_workbook_t* wb, std::size_t shee
     return rc;
   }
   const formulon::MergeRange target = to_merge_range(*range);
-  const auto& merges = wb->workbook().sheet(sheet_index).merges();
-  const bool any = std::any_of(merges.begin(), merges.end(), [&](const formulon::MergeRange& m) {
-    return m.first_row <= target.last_row && target.first_row <= m.last_row && m.first_col <= target.last_col &&
-           target.first_col <= m.last_col;
-  });
-  if (!any) {
-    return not_found("no merged range intersects that range");
+  if (auto checked = wb->workbook().check_remove_merges_intersecting(sheet_index, target); !checked) {
+    if (checked.error().code == formulon::FormulonErrorCode::kNotFound) {
+      return not_found("no merged range intersects that range");
+    }
+    return finish_status(checked);
   }
-  return finish_status(wb->workbook().remove_merges_intersecting(sheet_index, target));
+  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = finish_status(wb->workbook().remove_merges_intersecting(sheet_index, target));
+  return finish_counted_edit(wb, applied, {1U, true});
 }
 
 extern "C" fm_status_t fm_sheet_remove_merge_at(fm_workbook_t* wb, std::size_t sheet_index, std::size_t index) {
@@ -373,7 +375,14 @@ extern "C" fm_status_t fm_sheet_remove_merge_at(fm_workbook_t* wb, std::size_t s
   if (auto rc = check_index(index, wb->workbook().sheet(sheet_index).merges().size(), "index"); rc != 0) {
     return rc;
   }
-  return finish_status(wb->workbook().remove_merge_at(sheet_index, index));
+  if (auto rc = finish_status(wb->workbook().check_remove_merge_at(sheet_index, index)); rc != 0) {
+    return rc;
+  }
+  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = finish_status(wb->workbook().remove_merge_at(sheet_index, index));
+  return finish_counted_edit(wb, applied, {1U, true});
 }
 
 extern "C" fm_status_t fm_sheet_clear_merges(fm_workbook_t* wb, std::size_t sheet_index) {
@@ -381,7 +390,13 @@ extern "C" fm_status_t fm_sheet_clear_merges(fm_workbook_t* wb, std::size_t shee
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  return finish_status(wb->workbook().clear_merges(sheet_index));
+  const auto settle = wb->workbook().sheet(sheet_index).merges().empty() ? formulon::EditSettle::kNever
+                                                                         : formulon::EditSettle::kWhenCounting;
+  if (const fm_status_t gate = begin_counted_edit(wb, settle); gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = finish_status(wb->workbook().clear_merges(sheet_index));
+  return finish_counted_edit(wb, applied, {1U, true});
 }
 
 extern "C" fm_status_t fm_sheet_get_merge_at(const fm_workbook_t* wb, std::size_t sheet_index, std::size_t index,

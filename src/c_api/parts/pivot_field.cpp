@@ -340,8 +340,8 @@ fm_status_t apply_clear_pivot_field_items(fm_workbook_t* wb, std::size_t sheet_i
 // pending; the grouped pivot itself is then projected. A report that cannot be
 // placed is withheld with `#SPILL!` at its anchor and the grouping succeeds; a
 // projection failure of another kind leaves the report pending.
-fm_status_t finish_cache_grouping(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
-                                  const formulon::Expected<void, formulon::Error>& grouped) {
+fm_status_t apply_cache_grouping(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
+                                 const formulon::Expected<void, formulon::Error>& grouped) {
   if (grouped) {
     formulon::Workbook& book = wb->workbook();
     mark_cache_pivots_pending(book, book.sheet(sheet_index).pivot_tables()[pivot_index]->pivot_cache_id());
@@ -855,9 +855,19 @@ extern "C" fm_status_t fm_sheet_set_pivot_field_date_group(fm_workbook_t* wb, st
     return rc;
   }
   if (group == nullptr) {
-    return finish_cache_grouping(
-        wb, sheet_index, pivot_index,
-        formulon::pivot::clear_date_group(wb->workbook(), sheet_index, pivot_index, field_index));
+    const auto grouped = wb->workbook().check_clear_date_group(sheet_index, pivot_index, field_index);
+    if (!grouped) {
+      return set_last_error(grouped.error());
+    }
+    // Clearing an ungrouped field changes nothing, so it settles nothing.
+    const auto settle = grouped.value() ? formulon::EditSettle::kWhenCounting : formulon::EditSettle::kNever;
+    if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, settle); gate != 0) {
+      return gate;
+    }
+    const fm_status_t applied =
+        apply_cache_grouping(wb, sheet_index, pivot_index,
+                             formulon::pivot::clear_date_group(wb->workbook(), sheet_index, pivot_index, field_index));
+    return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1, true});
   }
   if (auto rc = check_record_size(*group); rc != 0) {
     return rc;
@@ -871,11 +881,22 @@ extern "C" fm_status_t fm_sheet_set_pivot_field_date_group(fm_workbook_t* wb, st
       rc != 0) {
     return rc;
   }
-  return finish_cache_grouping(
-      wb, sheet_index, pivot_index,
-      formulon::pivot::set_date_group(wb->workbook(), sheet_index, pivot_index, field_index, group->periods,
-                                      pivot_calendar_from_fm(static_cast<fm_pivot_calendar_t>(group->calendar)),
-                                      group->interval_days, start, end));
+  const formulon::pivot::CalendarSystem calendar =
+      pivot_calendar_from_fm(static_cast<fm_pivot_calendar_t>(group->calendar));
+  if (auto rc = finish_status(wb->workbook().check_date_group(sheet_index, pivot_index, field_index, group->periods,
+                                                              calendar, group->interval_days, start, end));
+      rc != 0) {
+    return rc;
+  }
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied =
+      apply_cache_grouping(wb, sheet_index, pivot_index,
+                           formulon::pivot::set_date_group(wb->workbook(), sheet_index, pivot_index, field_index,
+                                                           group->periods, calendar, group->interval_days, start, end));
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1, true});
 }
 
 extern "C" fm_status_t fm_sheet_set_pivot_field_numeric_group(fm_workbook_t* wb, std::size_t sheet_index,
@@ -889,9 +910,19 @@ extern "C" fm_status_t fm_sheet_set_pivot_field_numeric_group(fm_workbook_t* wb,
     return rc;
   }
   if (group == nullptr) {
-    return finish_cache_grouping(
+    const auto grouped = wb->workbook().check_clear_numeric_group(sheet_index, pivot_index, field_index);
+    if (!grouped) {
+      return set_last_error(grouped.error());
+    }
+    // Clearing an ungrouped field changes nothing, so it settles nothing.
+    const auto settle = grouped.value() ? formulon::EditSettle::kWhenCounting : formulon::EditSettle::kNever;
+    if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, settle); gate != 0) {
+      return gate;
+    }
+    const fm_status_t applied = apply_cache_grouping(
         wb, sheet_index, pivot_index,
         formulon::pivot::clear_numeric_group(wb->workbook(), sheet_index, pivot_index, field_index));
+    return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1, true});
   }
   if (auto rc = check_record_size(*group); rc != 0) {
     return rc;
@@ -905,9 +936,20 @@ extern "C" fm_status_t fm_sheet_set_pivot_field_numeric_group(fm_workbook_t* wb,
   if (auto rc = check_finite(group->interval, "interval"); rc != 0) {
     return rc;
   }
-  return finish_cache_grouping(wb, sheet_index, pivot_index,
-                               formulon::pivot::set_numeric_group(wb->workbook(), sheet_index, pivot_index, field_index,
-                                                                  start, end, group->interval));
+  if (auto rc = finish_status(
+          wb->workbook().check_numeric_group(sheet_index, pivot_index, field_index, start, end, group->interval));
+      rc != 0) {
+    return rc;
+  }
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied =
+      apply_cache_grouping(wb, sheet_index, pivot_index,
+                           formulon::pivot::set_numeric_group(wb->workbook(), sheet_index, pivot_index, field_index,
+                                                              start, end, group->interval));
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1, true});
 }
 
 extern "C" fm_status_t fm_sheet_get_pivot_field_date_group(const fm_workbook_t* wb, std::size_t sheet_index,

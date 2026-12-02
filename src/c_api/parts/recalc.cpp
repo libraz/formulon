@@ -360,11 +360,17 @@ extern "C" fm_status_t fm_workbook_set_compatibility_version(fm_workbook_t* wb, 
   if (wb == nullptr) {
     return null_argument("wb");
   }
-  if (version < FM_COMPATIBILITY_VERSION_1 || version > FM_COMPATIBILITY_VERSION_3) {
+  const auto model = static_cast<std::uint32_t>(version);
+  if (!formulon::Workbook::check_compatibility_version(model)) {
     return invalid_argument(("version " + std::to_string(version) + " is not a CompatibilityVersion").c_str());
   }
-  return formulon::c_api::parts::finish_status(
-      wb->workbook().set_compatibility_version(static_cast<std::uint32_t>(version)));
+  const auto settle = model == wb->workbook().compatibility_version() ? formulon::EditSettle::kNever
+                                                                      : formulon::EditSettle::kWhenCounting;
+  if (const fm_status_t gate = begin_counted_edit(wb, settle); gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = formulon::c_api::parts::finish_status(wb->workbook().set_compatibility_version(model));
+  return finish_counted_edit(wb, applied, {1U, true});
 }
 
 static fm_status_t apply_set_calc_mode(fm_workbook_t* wb, formulon::CalcMode mode) {
@@ -511,31 +517,46 @@ extern "C" fm_status_t fm_workbook_get_pinned_now(const fm_workbook_t* wb, std::
   return 0;
 }
 
+static formulon::date_time::CivilTime civil_time(const fm_civil_time_t& now) {
+  return {{now.year, static_cast<unsigned>(now.month), static_cast<unsigned>(now.day)},
+          {static_cast<unsigned>(now.hour), static_cast<unsigned>(now.minute), static_cast<unsigned>(now.second)}};
+}
+
+static fm_status_t apply_set_pinned_now(fm_workbook_t* wb, const fm_civil_time_t* now) {
+  if (now == nullptr) {
+    wb->workbook().clear_pinned_now();
+    return 0;
+  }
+  wb->workbook().set_pinned_now(civil_time(*now));
+  return 0;
+}
+
 extern "C" fm_status_t fm_workbook_set_pinned_now(fm_workbook_t* wb, const fm_civil_time_t* now) {
   clear_last_error();
   if (wb == nullptr) {
     return null_argument();
   }
-  if (now == nullptr) {
-    wb->workbook().clear_pinned_now();
-    return 0;
+  if (now != nullptr) {
+    const bool in_range = now->year >= 1900 && now->year <= 9999 && now->month >= 1 && now->month <= 12 &&
+                          now->day >= 1 &&
+                          now->day <= static_cast<std::int32_t>(formulon::date_time::days_in_month(
+                                          now->year, static_cast<unsigned>(now->month))) &&
+                          now->hour >= 0 && now->hour <= 23 && now->minute >= 0 && now->minute <= 59 &&
+                          now->second >= 0 && now->second <= 59;
+    if (!in_range) {
+      return invalid_argument("now must be a date and time between 1900-01-01 and 9999-12-31");
+    }
   }
-  // Validated rather than normalised: `days_from_civil` would happily roll
-  // month 13 into the next January, and a pin that silently moved would make
-  // every result computed under it unexplainable to the host that set it.
-  const bool in_range =
-      now->year >= 1900 && now->year <= 9999 && now->month >= 1 && now->month <= 12 && now->day >= 1 &&
-      now->day <=
-          static_cast<std::int32_t>(formulon::date_time::days_in_month(now->year, static_cast<unsigned>(now->month))) &&
-      now->hour >= 0 && now->hour <= 23 && now->minute >= 0 && now->minute <= 59 && now->second >= 0 &&
-      now->second <= 59;
-  if (!in_range) {
-    return invalid_argument("now must be a date and time between 1900-01-01 and 9999-12-31");
+  const std::optional<formulon::date_time::CivilTime>& pinned = wb->workbook().pinned_now();
+  const bool keep = now == nullptr
+                        ? !pinned.has_value()
+                        : pinned.has_value() && formulon::date_time::same_civil_time(*pinned, civil_time(*now));
+  const auto settle = keep ? formulon::EditSettle::kNever : formulon::EditSettle::kWhenCounting;
+  if (const fm_status_t gate = begin_counted_edit(wb, settle); gate != 0) {
+    return gate;
   }
-  wb->workbook().set_pinned_now(formulon::date_time::CivilTime{
-      {now->year, static_cast<unsigned>(now->month), static_cast<unsigned>(now->day)},
-      {static_cast<unsigned>(now->hour), static_cast<unsigned>(now->minute), static_cast<unsigned>(now->second)}});
-  return 0;
+  const fm_status_t applied = apply_set_pinned_now(wb, now);
+  return finish_counted_edit(wb, applied, {1U, true});
 }
 
 extern "C" fm_status_t fm_workbook_get_profile_id(const fm_workbook_t* wb, const char** out_profile_id) {
@@ -544,6 +565,20 @@ extern "C" fm_status_t fm_workbook_get_profile_id(const fm_workbook_t* wb, const
     return null_argument();
   }
   *out_profile_id = formulon::excel_profile_id(wb->workbook().excel_profile());
+  return 0;
+}
+
+static fm_status_t apply_set_profile_id(fm_workbook_t* wb, formulon::ExcelProfile profile) {
+  formulon::Workbook& book = wb->workbook_before_refresh_on_load();
+  const bool changed = !formulon::same_profile(book.excel_profile(), profile);
+  book.set_excel_profile(profile);
+  if (changed) {
+    // Profile-sensitive evaluation (SUMIF/COUNTIF criteria matching,
+    // INFO/CELL, other host-dependent branches) is not confined to a
+    // enumerable set of function names the way SUBTOTAL/AGGREGATE are, so
+    // every formula cell needs the recompute rather than a scoped subset.
+    book.mark_all_formulas_dirty();
+  }
   return 0;
 }
 
@@ -556,17 +591,12 @@ extern "C" fm_status_t fm_workbook_set_profile_id(fm_workbook_t* wb, const char*
   if (auto rc = check_profile_id(profile_id, &profile); rc != 0) {
     return rc;
   }
-  formulon::Workbook& book = wb->workbook_before_refresh_on_load();
-  const bool changed = !formulon::same_profile(book.excel_profile(), profile);
-  book.set_excel_profile(profile);
-  if (changed) {
-    // Profile-sensitive evaluation (SUMIF/COUNTIF criteria matching,
-    // INFO/CELL, other host-dependent branches) is not confined to a
-    // enumerable set of function names the way SUBTOTAL/AGGREGATE are, so
-    // every formula cell needs the recompute rather than a scoped subset.
-    book.mark_all_formulas_dirty();
+  // A changed profile dirties every formula, so the pass also runs the pending refresh under the new profile.
+  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kNever); gate != 0) {
+    return gate;
   }
-  return 0;
+  const fm_status_t applied = apply_set_profile_id(wb, profile);
+  return finish_counted_edit(wb, applied, {1U, true});
 }
 
 extern "C" fm_status_t fm_workbook_get_location(const fm_workbook_t* wb, std::int32_t* out_present,

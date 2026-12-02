@@ -193,12 +193,28 @@ void invalidate_tables(Workbook& wb, std::uint32_t cache_id) {
 
 // The pivot `(sheet, pivot)`, its cache and the base of its field `field`.
 struct GroupTarget {
-  PivotTable* table = nullptr;
-  PivotCache* cache = nullptr;
-  std::size_t base = 0;
+  std::size_t cache;
+  std::size_t base;
 };
 
-Expected<GroupTarget, Error> resolve_group_target(Workbook& wb, std::size_t sheet, std::size_t pivot,
+struct DateGroupEditCheck {
+  GroupTarget target;
+  GroupRun run;
+};
+
+struct NumericGroupEditCheck {
+  GroupTarget target;
+  GroupRun run;
+  NumericGroupState state;
+};
+
+struct ClearGroupEditCheck {
+  GroupTarget target;
+  GroupRun run;
+  bool grouped = false;
+};
+
+Expected<GroupTarget, Error> resolve_group_target(const Workbook& wb, std::size_t sheet, std::size_t pivot,
                                                   std::size_t field) {
   const std::string where =
       "sheet=" + std::to_string(sheet) + " pivot=" + std::to_string(pivot) + " field=" + std::to_string(field);
@@ -208,24 +224,64 @@ Expected<GroupTarget, Error> resolve_group_target(Workbook& wb, std::size_t shee
   if (pivot >= wb.sheet(sheet).pivot_tables().size()) {
     return group_error(FormulonErrorCode::kIndexOutOfRange, "no such pivot table", where);
   }
-  if (wb.sheet(sheet).pivot_tables()[pivot] == nullptr) {
+  const PivotTable* table = wb.sheet(sheet).pivot_tables()[pivot].get();
+  if (table == nullptr) {
     return group_error(FormulonErrorCode::kInvalidArgument, "no such pivot table", where);
   }
-  GroupTarget target;
-  target.table = wb.sheet(sheet).mutable_pivot_tables()[pivot].get();
-  for (std::unique_ptr<PivotCache>& cache : wb.mutable_pivot_caches()) {
-    if (cache != nullptr && cache->cache_id() == target.table->pivot_cache_id()) {
-      target.cache = cache.get();
+  const auto& caches = wb.pivot_caches();
+  std::size_t cache_index = caches.size();
+  for (std::size_t i = 0; i < caches.size(); ++i) {
+    if (caches[i] != nullptr && caches[i]->cache_id() == table->pivot_cache_id()) {
+      cache_index = i;
     }
   }
-  if (target.cache == nullptr) {
+  if (cache_index == caches.size()) {
     return group_error(FormulonErrorCode::kInvalidArgument, "the pivot table has no cache", where);
   }
-  if (field >= target.table->fields().size() || field >= target.cache->fields().size()) {
+  const PivotCache& cache = *caches[cache_index];
+  if (field >= table->fields().size() || field >= cache.fields().size()) {
     return group_error(FormulonErrorCode::kIndexOutOfRange, "no such pivot field", where);
   }
-  target.base = group_base_index(*target.cache, field);
-  return target;
+  return GroupTarget{cache_index, group_base_index(cache, field)};
+}
+
+Expected<DateGroupEditCheck, Error> prepare_date_group(const Workbook& wb, std::size_t sheet, std::size_t pivot,
+                                                       std::size_t field, const DateGroupSpec& spec) {
+  ASSIGN_OR_RETURN(GroupTarget target, resolve_group_target(wb, sheet, pivot, field));
+  const PivotCache& cache = *wb.pivot_caches()[target.cache];
+  RETURN_IF_ERROR(resolve_date_group_bounds(cache, target.base, spec, wb.date1904()));
+  ASSIGN_OR_RETURN(GroupRun run, group_run(cache, target.base));
+  return DateGroupEditCheck{target, run};
+}
+
+Expected<NumericGroupEditCheck, Error> prepare_numeric_group(const Workbook& wb, std::size_t sheet, std::size_t pivot,
+                                                             std::size_t field, std::optional<double> start,
+                                                             std::optional<double> end, double interval) {
+  ASSIGN_OR_RETURN(GroupTarget target, resolve_group_target(wb, sheet, pivot, field));
+  const PivotCache& cache = *wb.pivot_caches()[target.cache];
+  ASSIGN_OR_RETURN(NumericGroupState state, resolve_numeric_group(cache, target.base, start, end, interval));
+  ASSIGN_OR_RETURN(GroupRun run, group_run(cache, target.base));
+  return NumericGroupEditCheck{target, run, state};
+}
+
+Expected<ClearGroupEditCheck, Error> prepare_clear_date_group(const Workbook& wb, std::size_t sheet, std::size_t pivot,
+                                                              std::size_t field) {
+  ASSIGN_OR_RETURN(GroupTarget target, resolve_group_target(wb, sheet, pivot, field));
+  const PivotCache& cache = *wb.pivot_caches()[target.cache];
+  ASSIGN_OR_RETURN(GroupRun run, group_run(cache, target.base));
+  return ClearGroupEditCheck{target, run, run.count != 0U};
+}
+
+Expected<ClearGroupEditCheck, Error> prepare_clear_numeric_group(const Workbook& wb, std::size_t sheet,
+                                                                 std::size_t pivot, std::size_t field) {
+  ASSIGN_OR_RETURN(GroupTarget target, resolve_group_target(wb, sheet, pivot, field));
+  const PivotCache& cache = *wb.pivot_caches()[target.cache];
+  const bool grouped = numeric_group_state(cache, target.base).has_value();
+  GroupRun run;
+  if (grouped) {
+    ASSIGN_OR_RETURN(run, group_run(cache, target.base));
+  }
+  return ClearGroupEditCheck{target, run, grouped};
 }
 
 // Takes the group fields over `base` off every pivot on `cache` and out of
@@ -241,16 +297,19 @@ void remove_group(Workbook& wb, PivotCache& cache, std::size_t base, const Group
 Expected<void, Error> set_date_group(Workbook& wb, std::size_t sheet, std::size_t pivot, std::size_t field,
                                      std::uint32_t periods, CalendarSystem calendar, std::uint32_t interval_days,
                                      std::optional<double> start, std::optional<double> end) {
-  ASSIGN_OR_RETURN(GroupTarget target, resolve_group_target(wb, sheet, pivot, field));
-  PivotCache& cache = *target.cache;
+  ASSIGN_OR_RETURN(
+      DateGroupEditCheck checked,
+      prepare_date_group(wb, sheet, pivot, field, DateGroupSpec{periods, calendar, interval_days, start, end}));
+  const GroupTarget target = checked.target;
+  PivotCache& cache = *wb.mutable_pivot_caches()[target.cache];
   const std::size_t base = target.base;
   const DateGroupSpec spec{periods, calendar, interval_days, start, end};
-  RETURN_IF_ERROR(resolve_date_group_bounds(cache, base, spec, wb.date1904()));
-  ASSIGN_OR_RETURN(GroupRun run, group_run(cache, base));
+  const GroupRun run = checked.run;
   remove_group(wb, cache, base, run);
   ASSIGN_OR_RETURN(std::size_t first, group_cache_by_date(cache, base, spec, wb.date1904(), wb.excel_profile()));
+  const PivotTable* target_table = wb.sheet(sheet).pivot_tables()[pivot].get();
   for_each_cache_table(wb, cache.cache_id(), [&](PivotTable& table) {
-    add_group_pivot_fields(table, cache, base, first, &table == target.table);
+    add_group_pivot_fields(table, cache, base, first, &table == target_table);
     resolve_pivot_names(table, cache);
   });
   share_cache_axis_fields(wb, cache);
@@ -260,9 +319,10 @@ Expected<void, Error> set_date_group(Workbook& wb, std::size_t sheet, std::size_
 }
 
 Expected<void, Error> clear_date_group(Workbook& wb, std::size_t sheet, std::size_t pivot, std::size_t field) {
-  ASSIGN_OR_RETURN(GroupTarget target, resolve_group_target(wb, sheet, pivot, field));
-  PivotCache& cache = *target.cache;
-  ASSIGN_OR_RETURN(GroupRun run, group_run(cache, target.base));
+  ASSIGN_OR_RETURN(ClearGroupEditCheck checked, prepare_clear_date_group(wb, sheet, pivot, field));
+  const GroupTarget target = checked.target;
+  PivotCache& cache = *wb.mutable_pivot_caches()[target.cache];
+  const GroupRun run = checked.run;
   if (run.count == 0U) {
     return Expected<void, Error>::Ok();
   }
@@ -274,16 +334,18 @@ Expected<void, Error> clear_date_group(Workbook& wb, std::size_t sheet, std::siz
 
 Expected<void, Error> set_numeric_group(Workbook& wb, std::size_t sheet, std::size_t pivot, std::size_t field,
                                         std::optional<double> start, std::optional<double> end, double interval) {
-  ASSIGN_OR_RETURN(GroupTarget target, resolve_group_target(wb, sheet, pivot, field));
-  PivotCache& cache = *target.cache;
+  ASSIGN_OR_RETURN(NumericGroupEditCheck checked, prepare_numeric_group(wb, sheet, pivot, field, start, end, interval));
+  const GroupTarget target = checked.target;
+  PivotCache& cache = *wb.mutable_pivot_caches()[target.cache];
   const std::size_t base = target.base;
-  ASSIGN_OR_RETURN(NumericGroupState state, resolve_numeric_group(cache, base, start, end, interval));
-  ASSIGN_OR_RETURN(GroupRun run, group_run(cache, base));
+  const NumericGroupState& state = checked.state;
+  const GroupRun run = checked.run;
   remove_group(wb, cache, base, run);
   ASSIGN_OR_RETURN(std::size_t first,
                    detail::group_cache_by_number(cache, base, state, wb.date1904(), wb.excel_profile()));
+  const PivotTable* target_table = wb.sheet(sheet).pivot_tables()[pivot].get();
   for_each_cache_table(wb, cache.cache_id(), [&](PivotTable& table) {
-    add_group_pivot_fields(table, cache, base, first, &table == target.table);
+    add_group_pivot_fields(table, cache, base, first, &table == target_table);
     resolve_pivot_names(table, cache);
   });
   share_cache_axis_fields(wb, cache);
@@ -292,12 +354,13 @@ Expected<void, Error> set_numeric_group(Workbook& wb, std::size_t sheet, std::si
 }
 
 Expected<void, Error> clear_numeric_group(Workbook& wb, std::size_t sheet, std::size_t pivot, std::size_t field) {
-  ASSIGN_OR_RETURN(GroupTarget target, resolve_group_target(wb, sheet, pivot, field));
-  PivotCache& cache = *target.cache;
-  if (!numeric_group_state(cache, target.base).has_value()) {
+  ASSIGN_OR_RETURN(ClearGroupEditCheck checked, prepare_clear_numeric_group(wb, sheet, pivot, field));
+  const GroupTarget target = checked.target;
+  PivotCache& cache = *wb.mutable_pivot_caches()[target.cache];
+  if (!checked.grouped) {
     return Expected<void, Error>::Ok();
   }
-  ASSIGN_OR_RETURN(GroupRun run, group_run(cache, target.base));
+  const GroupRun run = checked.run;
   // A range group sits on its field, so the field's own formats go with the grouping.
   for_each_cache_table(wb, cache.cache_id(), [&](PivotTable& table) {
     std::vector<bool> gone(table.fields().size(), false);
@@ -310,6 +373,38 @@ Expected<void, Error> clear_numeric_group(Workbook& wb, std::size_t sheet, std::
   share_cache_axis_fields(wb, cache);
   invalidate_tables(wb, cache.cache_id());
   return Expected<void, Error>::Ok();
+}
+
+Expected<void, Error> check_date_group(const Workbook& wb, std::size_t sheet, std::size_t pivot, std::size_t field,
+                                       std::uint32_t periods, CalendarSystem calendar, std::uint32_t interval_days,
+                                       std::optional<double> start, std::optional<double> end) {
+  auto checked =
+      prepare_date_group(wb, sheet, pivot, field, DateGroupSpec{periods, calendar, interval_days, start, end});
+  if (!checked) {
+    return checked.error();
+  }
+  return Expected<void, Error>::Ok();
+}
+
+Expected<bool, Error> check_clear_date_group(const Workbook& wb, std::size_t sheet, std::size_t pivot,
+                                             std::size_t field) {
+  ASSIGN_OR_RETURN(const ClearGroupEditCheck checked, prepare_clear_date_group(wb, sheet, pivot, field));
+  return checked.grouped;
+}
+
+Expected<void, Error> check_numeric_group(const Workbook& wb, std::size_t sheet, std::size_t pivot, std::size_t field,
+                                          std::optional<double> start, std::optional<double> end, double interval) {
+  auto checked = prepare_numeric_group(wb, sheet, pivot, field, start, end, interval);
+  if (!checked) {
+    return checked.error();
+  }
+  return Expected<void, Error>::Ok();
+}
+
+Expected<bool, Error> check_clear_numeric_group(const Workbook& wb, std::size_t sheet, std::size_t pivot,
+                                                std::size_t field) {
+  ASSIGN_OR_RETURN(const ClearGroupEditCheck checked, prepare_clear_numeric_group(wb, sheet, pivot, field));
+  return checked.grouped;
 }
 
 }  // namespace formulon::pivot

@@ -178,8 +178,16 @@ std::string build_default_theme_xml() {
 
 namespace {
 
-/// Parses the workbook's theme part for editing, generating and registering a
-/// default one when absent. Yields the part path and the parsed document.
+/// Parses an existing theme part for editing.
+Expected<void, Error> load_theme_for_edit(const Workbook& wb, const std::string& path, pugi::xml_document& doc) {
+  RETURN_IF_ERROR(ooxml::load_part_dom(wb, path, "theme", doc));
+  if (!parse_theme(doc)) {
+    return make_error(FormulonErrorCode::kIoXmlParse, "theme: part is not a parseable theme", "part=" + path);
+  }
+  return Expected<void, Error>::Ok();
+}
+
+/// Opens the theme part for editing, generating and registering a default one when absent.
 Expected<std::string, Error> open_theme_for_edit(Workbook& wb, pugi::xml_document& doc) {
   std::string path = theme_part_path(wb);
   if (ooxml::find_passthrough_part(wb, path) == nullptr) {
@@ -188,10 +196,7 @@ Expected<std::string, Error> open_theme_for_edit(Workbook& wb, pugi::xml_documen
     RETURN_IF_ERROR(wb.add_passthrough_part(std::move(part)));
     wb.add_workbook_relationship(std::string(kRelTheme), path);
   }
-  RETURN_IF_ERROR(ooxml::load_part_dom(wb, path, "theme", doc));
-  if (!parse_theme(doc)) {
-    return make_error(FormulonErrorCode::kIoXmlParse, "theme: part is not a parseable theme", "part=" + path);
-  }
+  RETURN_IF_ERROR(load_theme_for_edit(wb, path, doc));
   return path;
 }
 
@@ -377,7 +382,37 @@ Expected<void, Error> set_theme_colors(Workbook& wb, const ThemeColors& colors) 
   return Expected<void, Error>();
 }
 
+Expected<void, Error> check_theme_fonts(const Workbook& wb, bool need_major, bool need_minor) {
+  // A generated default theme has both font nodes.
+  const std::string path = theme_part_path(wb);
+  if (ooxml::find_passthrough_part(wb, path) == nullptr) {
+    return Expected<void, Error>::Ok();
+  }
+  pugi::xml_document doc;
+  RETURN_IF_ERROR(load_theme_for_edit(wb, path, doc));
+  const pugi::xml_node scheme = font_scheme_of(doc);
+  if ((need_major && !child_local(scheme, "majorFont")) || (need_minor && !child_local(scheme, "minorFont"))) {
+    return make_error(FormulonErrorCode::kIoXmlParse, "theme: font scheme has no major/minor font", "part=" + path);
+  }
+  return Expected<void, Error>::Ok();
+}
+
+Expected<void, Error> check_theme_script_font(const Workbook& wb, bool major, std::string_view script,
+                                              std::string_view typeface) {
+  bool valid = script.size() == 4U;
+  for (const char c : script) {
+    valid = valid && strings::is_ascii_alpha(c);
+  }
+  if (!valid || typeface.empty()) {
+    return make_error(FormulonErrorCode::kInvalidArgument,
+                      valid ? "theme: typeface must not be empty" : "theme: script must be four ASCII letters",
+                      "script=" + std::string(script));
+  }
+  return check_theme_fonts(wb, major, !major);
+}
+
 Expected<void, Error> set_theme_fonts(Workbook& wb, const ThemeFonts& fonts) {
+  RETURN_IF_ERROR(check_theme_fonts(wb, true, true));
   pugi::xml_document doc;
   auto path_or = open_theme_for_edit(wb, doc);
   if (!path_or) {
@@ -386,10 +421,6 @@ Expected<void, Error> set_theme_fonts(Workbook& wb, const ThemeFonts& fonts) {
   const pugi::xml_node scheme = font_scheme_of(doc);
   const pugi::xml_node major = child_local(scheme, "majorFont");
   const pugi::xml_node minor = child_local(scheme, "minorFont");
-  if (!major || !minor) {
-    return make_error(FormulonErrorCode::kIoXmlParse, "theme: font scheme has no major/minor font",
-                      "part=" + path_or.value());
-  }
   const Theme before = load_theme(wb).theme;
   patch_font(major, fonts.major_latin, fonts.major_ea);
   patch_font(minor, fonts.minor_latin, fonts.minor_ea);
@@ -402,25 +433,13 @@ Expected<void, Error> set_theme_fonts(Workbook& wb, const ThemeFonts& fonts) {
 
 Expected<void, Error> set_theme_script_font(Workbook& wb, bool major, std::string_view script,
                                             std::string_view typeface) {
-  bool valid = script.size() == 4U;
-  for (const char c : script) {
-    valid = valid && strings::is_ascii_alpha(c);
-  }
-  if (!valid || typeface.empty()) {
-    return make_error(FormulonErrorCode::kInvalidArgument,
-                      valid ? "theme: typeface must not be empty" : "theme: script must be four ASCII letters",
-                      "script=" + std::string(script));
-  }
+  RETURN_IF_ERROR(check_theme_script_font(wb, major, script, typeface));
   pugi::xml_document doc;
   auto path_or = open_theme_for_edit(wb, doc);
   if (!path_or) {
     return Expected<void, Error>(std::move(path_or.error()));
   }
   const pugi::xml_node font_node = child_local(font_scheme_of(doc), major ? "majorFont" : "minorFont");
-  if (!font_node) {
-    return make_error(FormulonErrorCode::kIoXmlParse, "theme: font scheme has no major/minor font",
-                      "part=" + path_or.value());
-  }
   const Theme before = load_theme(wb).theme;
   set_script_face(font_node, script, typeface);
   RETURN_IF_ERROR(ooxml::store_part_dom(wb, path_or.value(), doc));

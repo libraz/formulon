@@ -635,25 +635,56 @@ std::optional<std::size_t> drawing_edit::slicer_index_of(const std::vector<Slice
   return std::nullopt;
 }
 
-Expected<void, Error> remove_drawing(Workbook& wb, std::size_t sheet, std::uint32_t object_id) {
-  pugi::xml_document doc;
-  ASSIGN_OR_RETURN(std::string path, load_object_drawing(wb, sheet, doc));
-  const pugi::xml_node root = doc.document_element();
+namespace {
+
+struct DrawingRemoval {
+  pugi::xml_node top;
+  std::optional<std::size_t> slicer;
+};
+
+Expected<DrawingRemoval, Error> check_drawing_removal(const Workbook& wb, std::size_t sheet, std::uint32_t object_id,
+                                                      const pugi::xml_node& root) {
   if (const pugi::xml_node target = find_drawing_object(root, object_id, is_editable)) {
-    return drop_objects(wb, sheet, path, doc, {top_of(root, target)});
+    return DrawingRemoval{top_of(root, target), std::nullopt};
   }
   // A slicer frame is checked before the shapes: its `mc:Fallback` holds a shape with the same id.
   if (find_drawing_object(root, object_id, is_slicer_object)) {
     ASSIGN_OR_RETURN(std::vector<SlicerInfo> slicers, list_slicers(wb, sheet));
     if (const std::optional<std::size_t> index = slicer_index_of(slicers, object_id)) {
-      return remove_slicer(wb, sheet, *index);
+      return DrawingRemoval{{}, index};
     }
     return refuse_object(root, object_id, kNoObject);
   }
-  if (find_drawing_object(root, object_id, is_shape_kind)) {
-    return remove_shape(wb, sheet, object_id);
+  if (const pugi::xml_node target = find_drawing_object(root, object_id, is_shape_kind)) {
+    return DrawingRemoval{top_of(root, target), std::nullopt};
   }
   return refuse_object(root, object_id, kNoObject);
+}
+
+}  // namespace
+
+Expected<void, Error> check_remove_drawing(const Workbook& wb, std::size_t sheet, std::uint32_t object_id) {
+  pugi::xml_document doc;
+  ASSIGN_OR_RETURN(const std::string path, load_object_drawing(wb, sheet, doc));
+  ASSIGN_OR_RETURN(const DrawingRemoval removal, check_drawing_removal(wb, sheet, object_id, doc.document_element()));
+  if (removal.slicer) {
+    return check_remove_slicer_at(wb, sheet, *removal.slicer);
+  }
+  auto rels = load_part_rels(wb, path);
+  if (!rels) {
+    return std::move(rels.error());
+  }
+  return Expected<void, Error>::Ok();
+}
+
+Expected<void, Error> remove_drawing(Workbook& wb, std::size_t sheet, std::uint32_t object_id) {
+  pugi::xml_document doc;
+  ASSIGN_OR_RETURN(const std::string path, load_object_drawing(wb, sheet, doc));
+  ASSIGN_OR_RETURN(const DrawingRemoval removal, check_drawing_removal(wb, sheet, object_id, doc.document_element()));
+  if (removal.top) {
+    return drop_objects(wb, sheet, path, doc, {removal.top});
+  }
+  return remove_slicer(wb, sheet, *removal.slicer);
 }
 
 std::vector<std::pair<std::uint32_t, std::int64_t>> slicer_frame_extents(const Workbook& wb, std::size_t sheet,

@@ -292,16 +292,6 @@ Expected<void, Error> remove_merges_within(Workbook& wb, std::size_t sheet_index
   return Expected<void, Error>::Ok();
 }
 
-// Refuses a (sheet, pivot) pair that names no pivot table.
-Expected<void, Error> check_pivot_slot(const Workbook& wb, std::size_t sheet_index, std::size_t pivot_index) {
-  if (sheet_index >= wb.sheet_count() || pivot_index >= wb.sheet(sheet_index).pivot_tables().size() ||
-      wb.sheet(sheet_index).pivot_tables()[pivot_index] == nullptr) {
-    return make_error(FormulonErrorCode::kInvalidArgument, "index out of range",
-                      "sheet=" + std::to_string(sheet_index) + " pivot=" + std::to_string(pivot_index));
-  }
-  return Expected<void, Error>::Ok();
-}
-
 // `Sheet!A1` for a message.
 std::string cell_name(const Sheet& sheet, std::uint32_t row, std::uint32_t col) {
   std::string out;
@@ -414,7 +404,7 @@ Expected<detail::PivotReportPlan, Error> detail::plan_pivot_report(const Workboo
 
 Expected<detail::PivotReportPlan, Error> detail::plan_pivot_report(Workbook& wb, std::size_t sheet_index,
                                                                    std::size_t pivot_index) {
-  RETURN_IF_ERROR(check_pivot_slot(wb, sheet_index, pivot_index));
+  RETURN_IF_ERROR(wb.check_pivot_slot(sheet_index, pivot_index));
   return plan_pivot_report(wb, *wb.sheet(sheet_index).pivot_tables()[pivot_index]);
 }
 
@@ -551,8 +541,17 @@ void Workbook::project_pending_pivots() {
   }
 }
 
+Expected<void, Error> Workbook::check_pivot_slot(std::size_t sheet_index, std::size_t pivot_index) const {
+  if (sheet_index >= sheets_.size() || pivot_index >= sheets_[sheet_index].pivot_tables().size() ||
+      sheets_[sheet_index].pivot_tables()[pivot_index] == nullptr) {
+    return make_error(FormulonErrorCode::kInvalidArgument, "index out of range",
+                      "sheet=" + std::to_string(sheet_index) + " pivot=" + std::to_string(pivot_index));
+  }
+  return Expected<void, Error>::Ok();
+}
+
 Expected<void, Error> Workbook::clear_pivot_projection(std::size_t sheet_index, std::size_t pivot_index) {
-  RETURN_IF_ERROR(check_pivot_slot(*this, sheet_index, pivot_index));
+  RETURN_IF_ERROR(check_pivot_slot(sheet_index, pivot_index));
   pivot::PivotTable& table = *sheets_[sheet_index].mutable_pivot_tables()[pivot_index];
   if (!table.projected_extent().has_value()) {
     return Expected<void, Error>::Ok();

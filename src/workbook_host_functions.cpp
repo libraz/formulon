@@ -35,6 +35,13 @@ Error registration_reentry_error(const char* what) {
                     std::string("operation=") + what);
 }
 
+Expected<void, Error> check_registration_reentry(const char* what) {
+  if (eval::detail::in_engine_reentry_scope()) {
+    return registration_reentry_error(what);
+  }
+  return Expected<void, Error>::Ok();
+}
+
 // A future function: the file formats store a call to it with a prefix.
 bool reserved_by_storage_prefix(std::string_view name) {
   return io::classify_storage_prefix(name) != parser::StoragePrefixKind::None;
@@ -63,8 +70,8 @@ void reregister_external_name_callers(const eval::RecalcEngine::LockedMutator& m
 }  // namespace
 
 Expected<std::string_view, Error> Workbook::add_host_function(eval::HostFunctionSpec spec) {
-  if (eval::detail::in_engine_reentry_scope()) {
-    return registration_reentry_error("add");
+  if (auto checked = check_registration_reentry("add"); !checked) {
+    return checked.error();
   }
   std::string_view registered_name;
   {
@@ -80,9 +87,17 @@ Expected<std::string_view, Error> Workbook::add_host_function(eval::HostFunction
   return registered_name;
 }
 
+Expected<void, Error> Workbook::check_add_host_function(const eval::HostFunctionSpec& spec) const {
+  if (auto checked = check_registration_reentry("add"); !checked) {
+    return checked.error();
+  }
+  std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
+  return host_functions_->check_add(spec, eval::default_registry(), &reserved_by_storage_prefix);
+}
+
 Expected<void, Error> Workbook::remove_host_function(std::string_view name) {
-  if (eval::detail::in_engine_reentry_scope()) {
-    return registration_reentry_error("remove");
+  if (auto checked = check_registration_reentry("remove"); !checked) {
+    return checked.error();
   }
   {
     std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
@@ -97,9 +112,25 @@ Expected<void, Error> Workbook::remove_host_function(std::string_view name) {
   return Expected<void, Error>::Ok();
 }
 
+Expected<void, Error> Workbook::check_remove_host_function(std::string_view name) const {
+  if (auto checked = check_registration_reentry("remove"); !checked) {
+    return checked.error();
+  }
+  std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
+  auto checked = host_functions_->check_detach(name);
+  if (!checked) {
+    return checked.error();
+  }
+  return Expected<void, Error>::Ok();
+}
+
+Expected<void, Error> Workbook::check_clear_host_functions() const {
+  return check_registration_reentry("clear");
+}
+
 Expected<void, Error> Workbook::clear_host_functions() {
-  if (eval::detail::in_engine_reentry_scope()) {
-    return registration_reentry_error("clear");
+  if (auto checked = check_clear_host_functions(); !checked) {
+    return checked.error();
   }
   {
     std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());

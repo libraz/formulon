@@ -136,8 +136,7 @@ std::vector<std::size_t> display_ranks(const pivot::PivotTable& table, const piv
 
 }  // namespace
 
-Expected<std::size_t, Error> Workbook::show_pivot_details(std::size_t sheet, std::size_t pivot, std::uint32_t row,
-                                                          std::uint32_t col) {
+Expected<void, Error> Workbook::check_show_pivot_details(std::size_t sheet, std::size_t pivot) const {
   if (sheet >= sheet_count() || pivot >= sheets_[sheet].pivot_tables().size() ||
       sheets_[sheet].pivot_tables()[pivot] == nullptr) {
     return make_error(FormulonErrorCode::kInvalidArgument, "sheet or pivot index out of range",
@@ -147,11 +146,18 @@ Expected<std::size_t, Error> Workbook::show_pivot_details(std::size_t sheet, std
   if (!table.enable_drill()) {
     return make_error(FormulonErrorCode::kPreconditionFailed, "The pivot disables drill-down");
   }
-  const pivot::PivotCache* cache = find_pivot_cache(table.pivot_cache_id());
-  if (cache == nullptr) {
+  if (find_pivot_cache(table.pivot_cache_id()) == nullptr) {
     return make_error(FormulonErrorCode::kEvalPivotMissing, "pivot cache not found",
                       "cache_id=" + std::to_string(table.pivot_cache_id()));
   }
+  return Expected<void, Error>::Ok();
+}
+
+Expected<std::size_t, Error> Workbook::show_pivot_details(std::size_t sheet, std::size_t pivot, std::uint32_t row,
+                                                          std::uint32_t col) {
+  RETURN_IF_ERROR(check_show_pivot_details(sheet, pivot));
+  const pivot::PivotTable& table = *sheets_[sheet].pivot_tables()[pivot];
+  const pivot::PivotCache* cache = find_pivot_cache(table.pivot_cache_id());
 
   const pivot::PivotLayoutOptions options = pivot::pivot_layout_options_for(excel_profile_);
   pivot::PivotFilterEnv env{pinned_now_, date1904_, &styles_};
@@ -271,16 +277,133 @@ Expected<std::size_t, Error> Workbook::show_pivot_details(std::size_t sheet, std
   return sheet;
 }
 
-std::vector<pivot::PivotTable*> Workbook::pivots_of_cache(std::uint32_t cache_id) {
-  std::vector<pivot::PivotTable*> tables;
-  for (Sheet& sheet : sheets_) {
-    for (std::unique_ptr<pivot::PivotTable>& table : sheet.mutable_pivot_tables()) {
+namespace {
+
+// `Table` is `PivotTable` for the mutable view, `const PivotTable` for the read-only one.
+template <typename Table>
+std::vector<Table*> tables_of_cache(const std::vector<Sheet>& sheets, std::uint32_t cache_id) {
+  std::vector<Table*> tables;
+  for (const Sheet& sheet : sheets) {
+    for (const std::unique_ptr<pivot::PivotTable>& table : sheet.pivot_tables()) {
       if (table != nullptr && table->pivot_cache_id() == cache_id) {
         tables.push_back(table.get());
       }
     }
   }
   return tables;
+}
+
+Error pivot_cache_not_found(std::uint32_t cache_id) {
+  return make_error(FormulonErrorCode::kNotFound, "cache_id does not name a pivot cache",
+                    "cache_id=" + std::to_string(cache_id));
+}
+
+}  // namespace
+
+std::vector<pivot::PivotTable*> Workbook::pivots_of_cache(std::uint32_t cache_id) {
+  return tables_of_cache<pivot::PivotTable>(sheets_, cache_id);
+}
+
+std::vector<const pivot::PivotTable*> Workbook::pivots_of_cache(std::uint32_t cache_id) const {
+  return tables_of_cache<const pivot::PivotTable>(sheets_, cache_id);
+}
+
+Expected<void, Error> Workbook::check_add_calculated_field(std::uint32_t cache_id, std::string_view name,
+                                                           std::string_view formula,
+                                                           pivot::PivotFormulaHost& host) const {
+  const pivot::PivotCache* cache = find_pivot_cache(cache_id);
+  if (cache == nullptr) {
+    return pivot_cache_not_found(cache_id);
+  }
+  return pivot::check_add_calculated_field(*cache, pivots_of_cache(cache_id), name, formula, host);
+}
+
+Expected<void, Error> Workbook::check_set_calculated_field_formula(std::uint32_t cache_id, std::size_t field_index,
+                                                                   std::string_view formula,
+                                                                   pivot::PivotFormulaHost& host) const {
+  const pivot::PivotCache* cache = find_pivot_cache(cache_id);
+  if (cache == nullptr) {
+    return pivot_cache_not_found(cache_id);
+  }
+  return pivot::check_set_calculated_field_formula(*cache, field_index, formula, host);
+}
+
+Expected<void, Error> Workbook::check_remove_calculated_field(std::uint32_t cache_id, std::size_t field_index,
+                                                              pivot::PivotFormulaHost& host) const {
+  const pivot::PivotCache* cache = find_pivot_cache(cache_id);
+  if (cache == nullptr) {
+    return pivot_cache_not_found(cache_id);
+  }
+  return pivot::check_remove_calculated_field(*cache, field_index, host);
+}
+
+Expected<void, Error> Workbook::check_add_calculated_item(std::uint32_t cache_id, std::size_t field_index,
+                                                          std::string_view name, std::string_view formula,
+                                                          pivot::PivotFormulaHost& host) const {
+  const pivot::PivotCache* cache = find_pivot_cache(cache_id);
+  if (cache == nullptr) {
+    return pivot_cache_not_found(cache_id);
+  }
+  const auto checked =
+      pivot::check_add_calculated_item(*cache, pivots_of_cache(cache_id), field_index, name, formula, host);
+  if (!checked) {
+    return checked.error();
+  }
+  return Expected<void, Error>::Ok();
+}
+
+Expected<void, Error> Workbook::check_set_calculated_item_formula(std::uint32_t cache_id, std::size_t index,
+                                                                  std::string_view formula,
+                                                                  pivot::PivotFormulaHost& host) const {
+  const pivot::PivotCache* cache = find_pivot_cache(cache_id);
+  if (cache == nullptr) {
+    return pivot_cache_not_found(cache_id);
+  }
+  const auto checked = pivot::check_set_calculated_item_formula(*cache, index, formula, host);
+  if (!checked) {
+    return checked.error();
+  }
+  return Expected<void, Error>::Ok();
+}
+
+Expected<void, Error> Workbook::check_move_calculated_item(std::uint32_t cache_id, std::size_t index,
+                                                           std::size_t new_index) const {
+  const pivot::PivotCache* cache = find_pivot_cache(cache_id);
+  if (cache == nullptr) {
+    return pivot_cache_not_found(cache_id);
+  }
+  return pivot::check_move_calculated_item(*cache, index, new_index);
+}
+
+Expected<void, Error> Workbook::check_remove_calculated_item(std::uint32_t cache_id, std::size_t index,
+                                                             pivot::PivotFormulaHost& host) const {
+  const pivot::PivotCache* cache = find_pivot_cache(cache_id);
+  if (cache == nullptr) {
+    return pivot_cache_not_found(cache_id);
+  }
+  return pivot::check_remove_calculated_item(*cache, index, host);
+}
+
+Expected<void, Error> Workbook::check_date_group(std::size_t sheet, std::size_t pivot, std::size_t field,
+                                                 std::uint32_t periods, pivot::CalendarSystem calendar,
+                                                 std::uint32_t interval_days, std::optional<double> start,
+                                                 std::optional<double> end) const {
+  return pivot::check_date_group(*this, sheet, pivot, field, periods, calendar, interval_days, start, end);
+}
+
+Expected<bool, Error> Workbook::check_clear_date_group(std::size_t sheet, std::size_t pivot, std::size_t field) const {
+  return pivot::check_clear_date_group(*this, sheet, pivot, field);
+}
+
+Expected<void, Error> Workbook::check_numeric_group(std::size_t sheet, std::size_t pivot, std::size_t field,
+                                                    std::optional<double> start, std::optional<double> end,
+                                                    double interval) const {
+  return pivot::check_numeric_group(*this, sheet, pivot, field, start, end, interval);
+}
+
+Expected<bool, Error> Workbook::check_clear_numeric_group(std::size_t sheet, std::size_t pivot,
+                                                          std::size_t field) const {
+  return pivot::check_clear_numeric_group(*this, sheet, pivot, field);
 }
 
 void Workbook::invalidate_pivot_results(std::uint32_t cache_id) {

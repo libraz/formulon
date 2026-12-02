@@ -31,6 +31,9 @@ namespace io {
 /// dirty when the major or minor font faces change.
 Expected<void, Error> apply_theme_package(Workbook& wb, const std::uint8_t* data, std::size_t size);
 
+/// Implements `Workbook::check_apply_theme`: the reads and checks of `apply_theme_package`, without the import.
+Expected<void, Error> check_theme_package(const Workbook& wb, const std::uint8_t* data, std::size_t size);
+
 /// Implements `Workbook::save_theme`. Packages the current theme part (the
 /// default theme when the workbook has none) with its rels and media.
 Expected<std::vector<std::uint8_t>, Error> save_theme_package(const Workbook& wb);

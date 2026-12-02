@@ -46,6 +46,7 @@ using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::ensure_calculated;
 using formulon::c_api::parts::find_cache;
+using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::kMaxPivotNameUnits;
@@ -293,6 +294,69 @@ fm_status_t apply_project_pivot(fm_workbook_t* wb, std::size_t sheet_index, std:
   return 0;
 }
 
+fm_status_t apply_add_pivot(fm_workbook_t* wb, std::size_t sheet_index, const fm_pivot_spec_t& spec,
+                            std::size_t* out_pivot_index) {
+  auto table = std::make_unique<formulon::pivot::PivotTable>();
+  table->set_name(spec.name);
+  table->set_pivot_cache_id(spec.cache_id);
+  // Default span is 1x1; callers can adjust it with `fm_sheet_set_pivot_anchor`.
+  table->set_anchor(spec.anchor_row, spec.anchor_col, 1U, 1U);
+  // Preserve the creating profile's Values caption across locales.
+  table->set_data_caption(formulon::pivot::pivot_layout_options_for(wb->workbook().excel_profile()).values_label);
+  table->set_style_info(new_pivot_style(wb->workbook()));
+  table->apply_new_pivot_defaults();
+  // The model rejects a taken or empty name and creates one field per cache field.
+  auto added = wb->workbook().add_pivot(sheet_index, std::move(table));
+  if (!added) {
+    return set_last_error(added.error());
+  }
+  formulon::Sheet& sheet = wb->workbook().sheet(sheet_index);
+  const std::size_t pivot_index = added.value();
+  // A report that cannot be placed is not created.
+  if (auto projected = project_pivot(wb->workbook(), sheet_index, pivot_index, formulon::ReportPlacement::kRefuse);
+      !projected) {
+    auto& pivots = sheet.mutable_pivot_tables();
+    pivots.erase(pivots.begin() + static_cast<std::ptrdiff_t>(pivot_index));
+    return set_last_error(projected.error());
+  }
+  // A pivot is removed when the workbook's default style excludes PivotTables.
+  if (auto rc = formulon::c_api::parts::check_default_style_kind(wb->workbook(), formulon::StyleKind::kPivot);
+      rc != 0) {
+    if (auto cleared = wb->workbook().clear_pivot_projection(sheet_index, pivot_index); !cleared) {
+      return set_last_error(cleared.error());
+    }
+    auto& pivots = sheet.mutable_pivot_tables();
+    pivots.erase(pivots.begin() + static_cast<std::ptrdiff_t>(pivot_index));
+    return rc;
+  }
+  *out_pivot_index = pivot_index;
+  wb->workbook().mark_all_formulas_dirty();
+  return 0;
+}
+
+fm_status_t apply_remove_pivot(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index) {
+  if (auto removed = wb->workbook().remove_pivot(sheet_index, pivot_index); !removed) {
+    return set_last_error(removed.error());
+  }
+  wb->workbook().mark_all_formulas_dirty();
+  return 0;
+}
+
+fm_status_t apply_set_pivot_anchor(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
+                                   std::uint32_t anchor_row, std::uint32_t anchor_col) {
+  return finish_status(wb->workbook().move_pivot(sheet_index, pivot_index, anchor_row, anchor_col));
+}
+
+fm_status_t apply_show_pivot_details(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
+                                     std::uint32_t row, std::uint32_t col, std::size_t* out_sheet_index) {
+  auto created = wb->workbook().show_pivot_details(sheet_index, pivot_index, row, col);
+  if (!created) {
+    return set_last_error(created.error());
+  }
+  *out_sheet_index = created.value();
+  return 0;
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------------------
@@ -324,45 +388,17 @@ extern "C" fm_status_t fm_sheet_add_pivot(fm_workbook_t* wb, std::size_t sheet_i
   if (auto rc = check_cell_coord(spec->anchor_row, spec->anchor_col); rc != 0) {
     return rc;
   }
-  auto table = std::make_unique<formulon::pivot::PivotTable>();
-  table->set_name(spec->name);
-  table->set_pivot_cache_id(spec->cache_id);
-  // Default span of 1x1 anchored at the requested cell; callers can
-  // adjust via `fm_sheet_set_pivot_anchor`.
-  table->set_anchor(spec->anchor_row, spec->anchor_col, 1U, 1U);
-  // Excel stores the Values caption in the creating UI's wording and keeps it
-  // when the file is opened under another locale.
-  table->set_data_caption(formulon::pivot::pivot_layout_options_for(wb->workbook().excel_profile()).values_label);
-  table->set_style_info(new_pivot_style(wb->workbook()));
-  table->apply_new_pivot_defaults();
-  // The engine refuses a taken or empty name and gives the pivot one field per cache field.
-  auto added = wb->workbook().add_pivot(sheet_index, std::move(table));
-  if (!added) {
-    return set_last_error(added.error());
-  }
-  formulon::Sheet& sheet = wb->workbook().sheet(sheet_index);
-  const std::size_t pivot_index = added.value();
-  // A report that cannot be placed is not created.
-  if (auto projected = project_pivot(wb->workbook(), sheet_index, pivot_index, formulon::ReportPlacement::kRefuse);
-      !projected) {
-    auto& pivots = sheet.mutable_pivot_tables();
-    pivots.erase(pivots.begin() + static_cast<std::ptrdiff_t>(pivot_index));
-    return set_last_error(projected.error());
-  }
-  // The workbook default is state: it is checked once the name and the placement are accepted, and the new
-  // report is taken back out when the default excludes PivotTables.
-  if (auto rc = formulon::c_api::parts::check_default_style_kind(wb->workbook(), formulon::StyleKind::kPivot);
+  const formulon::Sheet& sheet = wb->workbook().sheet(sheet_index);
+  if (auto rc = finish_status(formulon::Workbook::check_pivot_name(sheet, spec->name, sheet.pivot_tables().size()));
       rc != 0) {
-    if (auto cleared = wb->workbook().clear_pivot_projection(sheet_index, pivot_index); !cleared) {
-      return set_last_error(cleared.error());
-    }
-    auto& pivots = sheet.mutable_pivot_tables();
-    pivots.erase(pivots.begin() + static_cast<std::ptrdiff_t>(pivot_index));
     return rc;
   }
-  *out_pivot_index = pivot_index;
-  wb->workbook().mark_all_formulas_dirty();
-  return 0;
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = apply_add_pivot(wb, sheet_index, *spec, out_pivot_index);
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1, true});
 }
 
 extern "C" fm_status_t fm_sheet_remove_pivot(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index) {
@@ -370,16 +406,20 @@ extern "C" fm_status_t fm_sheet_remove_pivot(fm_workbook_t* wb, std::size_t shee
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  formulon::Sheet& sheet = wb->workbook().sheet(sheet_index);
-  auto& pivots = sheet.mutable_pivot_tables();
+  const formulon::Sheet& sheet = wb->workbook().sheet(sheet_index);
+  const auto& pivots = sheet.pivot_tables();
   if (auto rc = check_index(pivot_index, pivots.size(), "pivot_index"); rc != 0) {
     return rc;
   }
-  if (auto removed = wb->workbook().remove_pivot(sheet_index, pivot_index); !removed) {
-    return set_last_error(removed.error());
+  if (auto rc = finish_status(wb->workbook().check_pivot_slot(sheet_index, pivot_index)); rc != 0) {
+    return rc;
   }
-  wb->workbook().mark_all_formulas_dirty();
-  return 0;
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = apply_remove_pivot(wb, sheet_index, pivot_index);
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1, true});
 }
 
 extern "C" fm_status_t fm_sheet_rename_pivot(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
@@ -428,10 +468,12 @@ extern "C" fm_status_t fm_sheet_set_pivot_anchor(fm_workbook_t* wb, std::size_t 
   if (fm_status_t rc = resolve_pivot_checked(wb, sheet_index, pivot_index, &table); rc != 0) {
     return rc;
   }
-  if (auto moved = wb->workbook().move_pivot(sheet_index, pivot_index, anchor_row, anchor_col); !moved) {
-    return set_last_error(moved.error());
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
   }
-  return 0;
+  const fm_status_t applied = apply_set_pivot_anchor(wb, sheet_index, pivot_index, anchor_row, anchor_col);
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1, true});
 }
 
 extern "C" fm_status_t fm_sheet_update_pivot_grand_totals(fm_workbook_t* wb, std::size_t sheet_index,
@@ -490,13 +532,15 @@ extern "C" fm_status_t fm_sheet_show_pivot_details(fm_workbook_t* wb, std::size_
   if (auto rc = check_cell_coord(row, col); rc != 0) {
     return rc;
   }
-  formulon::Expected<std::size_t, formulon::Error> created =
-      wb->workbook().show_pivot_details(sheet_index, pivot_index, row, col);
-  if (!created) {
-    return set_last_error(created.error());
+  if (auto rc = finish_status(wb->workbook().check_show_pivot_details(sheet_index, pivot_index)); rc != 0) {
+    return rc;
   }
-  *out_sheet_index = created.value();
-  return 0;
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = apply_show_pivot_details(wb, sheet_index, pivot_index, row, col, out_sheet_index);
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1, true});
 }
 
 extern "C" fm_status_t fm_sheet_update_pivot_style_options(fm_workbook_t* wb, std::size_t sheet_index,

@@ -68,8 +68,15 @@ void drop_default_theme_version(Workbook& wb);
 /// Implements `Workbook::set_theme_colors`.
 Expected<void, Error> set_theme_colors(Workbook& wb, const ThemeColors& colors);
 
+/// Implements `Workbook::check_set_theme_fonts`; `need_major` / `need_minor` name the font nodes the edit writes.
+Expected<void, Error> check_theme_fonts(const Workbook& wb, bool need_major, bool need_minor);
+
 /// Implements `Workbook::set_theme_fonts`.
 Expected<void, Error> set_theme_fonts(Workbook& wb, const ThemeFonts& fonts);
+
+/// Implements `Workbook::check_set_theme_script_font`.
+Expected<void, Error> check_theme_script_font(const Workbook& wb, bool major, std::string_view script,
+                                              std::string_view typeface);
 
 /// Implements `Workbook::set_theme_script_font`.
 Expected<void, Error> set_theme_script_font(Workbook& wb, bool major, std::string_view script,

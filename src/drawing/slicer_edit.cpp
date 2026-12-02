@@ -11,6 +11,7 @@
 #include "drawing/drawing_edit.h"
 #include "drawing/drawing_edit_internal.h"
 #include "drawing/drawing_geometry.h"
+#include "drawing/drawing_xml.h"
 #include "io/ooxml/part_dom.h"
 #include "io/ooxml/part_graph.h"
 #include "io/ooxml_defs.h"
@@ -458,13 +459,11 @@ Expected<std::vector<SlicerInfo>, Error> list_slicers(const Workbook& wb, std::s
   return infos;
 }
 
-Expected<std::uint32_t, Error> add_slicer(Workbook& wb, std::size_t sheet, std::size_t table_index, std::size_t column,
-                                          const SlicerSpec& request) {
-  using namespace slicer_field;
-  SlicerSpec spec = request;
+Expected<SlicerAddCheck, Error> check_add_slicer(const Workbook& wb, std::size_t sheet, std::size_t table_index,
+                                                 std::size_t column, const SlicerSpec& spec) {
   RETURN_IF_ERROR(check_spec(spec));
   if (sheet >= wb.sheet_count() || wb.sheet(sheet).is_opaque_ooxml_sheet() || table_index >= wb.tables().size() ||
-      (spec.fields & kAnchor) == 0U) {
+      (spec.fields & slicer_field::kAnchor) == 0U) {
     return invalid("sheet_index or table_index is out of range, or placement.anchor is missing");
   }
   if (column >= wb.tables()[table_index].columns.size()) {
@@ -475,9 +474,7 @@ Expected<std::uint32_t, Error> add_slicer(Workbook& wb, std::size_t sheet, std::
                   [](const UnknownRelationship& rel) { return rel.type == io::kRelDrawing; })) {
     return unparseable("Drawing retained from an xlsb package is not editable");
   }
-  const TableMetadata& table = wb.tables()[table_index];
-  const TableColumn& col = table.columns[column];
-
+  const TableColumn& col = wb.tables()[table_index].columns[column];
   std::vector<std::string> slicer_names;
   std::vector<std::string> cache_names;
   collect_names(wb, "xl/slicers/", slicer_names);
@@ -485,7 +482,8 @@ Expected<std::uint32_t, Error> add_slicer(Workbook& wb, std::size_t sheet, std::
   for (const DefinedName& defined : wb.defined_names()) {
     cache_names.push_back(defined.name);
   }
-  const std::string name = unique_name((spec.fields & kName) != 0U ? spec.name : col.name, " ", slicer_names);
+  const std::string name =
+      unique_name((spec.fields & slicer_field::kName) != 0U ? spec.name : col.name, " ", slicer_names);
   std::string cache_base = "Slicer_";
   for (const char c : col.name) {
     const auto byte = static_cast<unsigned char>(c);
@@ -495,6 +493,18 @@ Expected<std::uint32_t, Error> add_slicer(Workbook& wb, std::size_t sheet, std::
   if (!is_valid_defined_name(cache_name)) {
     return invalid("The column name yields no valid cache name");
   }
+  return SlicerAddCheck{name, cache_name};
+}
+
+Expected<std::uint32_t, Error> add_slicer(Workbook& wb, std::size_t sheet, std::size_t table_index, std::size_t column,
+                                          const SlicerSpec& request) {
+  using namespace slicer_field;
+  ASSIGN_OR_RETURN(SlicerAddCheck checked, check_add_slicer(wb, sheet, table_index, column, request));
+  SlicerSpec spec = request;
+  const TableMetadata& table = wb.tables()[table_index];
+  const TableColumn& col = table.columns[column];
+  const std::string& name = checked.name;
+  const std::string& cache_name = checked.cache_name;
   if ((spec.fields & kCaption) == 0U) {
     spec.caption = col.name;
   }
@@ -531,6 +541,7 @@ Expected<std::uint32_t, Error> add_slicer(Workbook& wb, std::size_t sheet, std::
   apply_anchor(wb, sheet, frame, spec);
 
   std::string slicers_path;
+  const std::vector<UnknownRelationship>& sheet_rels = wb.sheet(sheet).unknown_relationships();
   for (const UnknownRelationship& rel : sheet_rels) {
     if (rel.type == kRelSlicer && !rel.target_external && io::ooxml::find_passthrough_part(wb, rel.target) != nullptr) {
       slicers_path = rel.target;
@@ -678,10 +689,23 @@ void drop_linked_part(Workbook& wb, const std::size_t* sheet, const std::string&
 }
 
 // Removes slicer `index`; the `Slicer_*` names of caches that went with it are appended to `dropped`.
-Expected<void, Error> remove_slicer_at(Workbook& wb, std::size_t sheet, std::size_t index,
-                                       std::vector<std::string>& dropped) {
+Expected<Slot, Error> prepare_remove_slicer_at(const Workbook& wb, std::size_t sheet, std::size_t index) {
   Slot slot;
   RETURN_IF_ERROR(slot_at(wb, sheet, index, slot));
+  pugi::xml_document drawing;
+  RETURN_IF_ERROR(load_drawing(wb, sheet, drawing));
+  pugi::xml_document doc;
+  ASSIGN_OR_RETURN(const pugi::xml_node node, load_slicer_node(wb, slot, doc));
+  (void)node;
+  if (find_frame(drawing, slot.info.name)) {
+    RETURN_IF_ERROR(load_part_rels(wb, wb.sheet(sheet).drawing_rel_target()));
+  }
+  return slot;
+}
+
+Expected<void, Error> remove_slicer_at(Workbook& wb, std::size_t sheet, std::size_t index,
+                                       std::vector<std::string>& dropped) {
+  ASSIGN_OR_RETURN(Slot slot, prepare_remove_slicer_at(wb, sheet, index));
   pugi::xml_document drawing;
   RETURN_IF_ERROR(load_drawing(wb, sheet, drawing));
   pugi::xml_document doc;
@@ -751,6 +775,14 @@ void remove_table_slicers_at(Workbook& wb, std::uint32_t table_id, std::vector<s
 }
 
 }  // namespace
+
+Expected<void, Error> check_remove_slicer_at(const Workbook& wb, std::size_t sheet, std::size_t index) {
+  auto checked = prepare_remove_slicer_at(wb, sheet, index);
+  if (!checked) {
+    return checked.error();
+  }
+  return Expected<void, Error>::Ok();
+}
 
 Expected<void, Error> remove_slicer(Workbook& wb, std::size_t sheet, std::size_t index) {
   std::vector<std::string> dropped;

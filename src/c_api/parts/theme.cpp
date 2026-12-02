@@ -3,6 +3,7 @@
 
 #include "theme.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -19,6 +20,7 @@
 #include "utils/error.h"
 #include "workbook.h"
 
+using formulon::c_api::parts::begin_counted_edit;
 using formulon::c_api::parts::check_cell_coord;
 using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_finite;
@@ -28,6 +30,7 @@ using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::copy_owned_bytes;
+using formulon::c_api::parts::finish_counted_edit;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
@@ -148,7 +151,20 @@ extern "C" fm_status_t fm_workbook_set_theme_fonts(fm_workbook_t* wb, const fm_t
   model.major_ea = fonts->major_east_asian;
   model.minor_latin = fonts->minor_latin;
   model.minor_ea = fonts->minor_east_asian;
-  return finish_status(wb->workbook().set_theme_fonts(model));
+  if (auto rc = finish_status(wb->workbook().check_set_theme_fonts()); rc != 0) {
+    return rc;
+  }
+  // Only a face change reaches formulas, so writing the current faces settles nothing.
+  const formulon::ThemeFonts current = wb->workbook().load_theme().theme.fonts;
+  const bool same = current.major_latin == model.major_latin && current.major_ea == model.major_ea &&
+                    current.minor_latin == model.minor_latin && current.minor_ea == model.minor_ea;
+  if (const fm_status_t gate =
+          begin_counted_edit(wb, same ? formulon::EditSettle::kNever : formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = finish_status(wb->workbook().set_theme_fonts(model));
+  return finish_counted_edit(wb, applied, {1U, true});
 }
 
 extern "C" fm_status_t fm_workbook_get_theme_script_font_count(const fm_workbook_t* wb, int32_t scheme,
@@ -227,7 +243,22 @@ extern "C" fm_status_t fm_workbook_set_theme_script_font(fm_workbook_t* wb, int3
   if (auto rc = check_utf8({script, typeface}); rc != 0) {
     return rc;
   }
-  return finish_status(wb->workbook().set_theme_script_font(major, script, typeface));
+  if (auto rc = finish_status(wb->workbook().check_set_theme_script_font(major, script, typeface)); rc != 0) {
+    return rc;
+  }
+  // Only a face change reaches formulas, so writing the current face settles nothing.
+  const formulon::LoadedTheme loaded = wb->workbook().load_theme();
+  const auto& scripts = major ? loaded.theme.major_scripts : loaded.theme.minor_scripts;
+  const bool same = std::any_of(scripts.begin(), scripts.end(), [&](const formulon::ThemeScriptFont& entry) {
+    return entry.script == script && entry.typeface == typeface;
+  });
+  if (const fm_status_t gate =
+          begin_counted_edit(wb, same ? formulon::EditSettle::kNever : formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = finish_status(wb->workbook().set_theme_script_font(major, script, typeface));
+  return finish_counted_edit(wb, applied, {1U, true});
 }
 
 extern "C" fm_status_t fm_workbook_reset_theme(fm_workbook_t* wb) {
@@ -235,7 +266,15 @@ extern "C" fm_status_t fm_workbook_reset_theme(fm_workbook_t* wb) {
   if (wb == nullptr) {
     return null_argument();
   }
-  return finish_status(wb->workbook().reset_theme());
+  // A workbook without a theme part keeps the default theme.
+  const bool keep = wb->workbook().load_theme().source == formulon::ThemeSource::kDefault;
+  if (const fm_status_t gate =
+          begin_counted_edit(wb, keep ? formulon::EditSettle::kNever : formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = finish_status(wb->workbook().reset_theme());
+  return finish_counted_edit(wb, applied, {1U, true});
 }
 
 extern "C" fm_status_t fm_workbook_apply_theme(fm_workbook_t* wb, const uint8_t* bytes, size_t len) {
@@ -249,7 +288,14 @@ extern "C" fm_status_t fm_workbook_apply_theme(fm_workbook_t* wb, const uint8_t*
   if (len == 0) {
     return invalid_argument("bytes must not be empty", "len=0");
   }
-  return finish_status(wb->workbook().apply_theme(bytes, len));
+  if (auto rc = finish_status(wb->workbook().check_apply_theme(bytes, len)); rc != 0) {
+    return rc;
+  }
+  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = finish_status(wb->workbook().apply_theme(bytes, len));
+  return finish_counted_edit(wb, applied, {1U, true});
 }
 
 extern "C" fm_status_t fm_workbook_save_theme(const fm_workbook_t* wb, uint8_t** out_bytes, size_t* out_len) {

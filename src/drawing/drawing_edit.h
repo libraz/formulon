@@ -241,6 +241,9 @@ Expected<std::uint32_t, Error> restore_drawing(Workbook& wb, std::size_t sheet, 
 /// `kInvalidArgument` for an object no edit models (SmartArt, a content part).
 Expected<void, Error> remove_drawing(Workbook& wb, std::size_t sheet, std::uint32_t object_id);
 
+/// The refusals of `remove_drawing` made before the workbook changes.
+Expected<void, Error> check_remove_drawing(const Workbook& wb, std::size_t sheet, std::uint32_t object_id);
+
 /// The extent along the row (`row_axis`) or column axis of each move-only
 /// slicer frame of sheet `sheet`, by `cNvPr/@id`. A slicer frame stores no
 /// size, so this is read from its markers before an edit moves the lines.

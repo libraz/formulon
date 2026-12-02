@@ -21,12 +21,14 @@
 #include "value.h"
 #include "workbook.h"
 
+using formulon::c_api::parts::begin_counted_edit;
 using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
+using formulon::c_api::parts::finish_counted_edit;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::null_argument;
@@ -251,6 +253,25 @@ fm_status_t finish_post(const formulon::Expected<void, formulon::Error>& result)
   return finish_status(result);
 }
 
+fm_status_t apply_add_host_function(formulon::Workbook& book, formulon::eval::HostFunctionSpec engine_spec,
+                                    std::unique_ptr<Registration>& registration, const char** out_name) {
+  auto added = book.add_host_function(std::move(engine_spec));
+  if (!added) {
+    return set_last_error(added.error());
+  }
+  // The registered entry owns the strings returned by the metadata getters.
+  const formulon::eval::HostFunctionEntry* entry = book.find_host_function(added.value());
+  for (std::size_t i = 0; i < entry->spec.params.size(); ++i) {
+    const formulon::eval::HostParamSpec& param = entry->spec.params[i];
+    registration->params[i] =
+        fm_host_param_t{param.name.c_str(), param.description.has_value() ? param.description->c_str() : nullptr,
+                        static_cast<std::int32_t>(param.kind), param.optional ? 1 : 0};
+  }
+  registration.release();
+  *out_name = added.value().data();
+  return 0;
+}
+
 }  // namespace
 
 extern "C" fm_status_t fm_workbook_add_host_function(fm_workbook_t* wb, const fm_host_function_spec_t* spec,
@@ -345,21 +366,14 @@ extern "C" fm_status_t fm_workbook_add_host_function(fm_workbook_t* wb, const fm
   engine_spec.free_user_data = &release_registration;
 
   formulon::Workbook& book = wb->workbook();
-  auto added = book.add_host_function(std::move(engine_spec));
-  if (!added) {
-    return set_last_error(added.error());
+  if (auto checked = book.check_add_host_function(engine_spec); !checked) {
+    return set_last_error(checked.error());
   }
-  // The registered entry owns the strings returned by the metadata getters.
-  const formulon::eval::HostFunctionEntry* entry = book.find_host_function(added.value());
-  for (std::size_t i = 0; i < entry->spec.params.size(); ++i) {
-    const formulon::eval::HostParamSpec& param = entry->spec.params[i];
-    registration->params[i] =
-        fm_host_param_t{param.name.c_str(), param.description.has_value() ? param.description->c_str() : nullptr,
-                        static_cast<std::int32_t>(param.kind), param.optional ? 1 : 0};
+  if (fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
+    return gate;
   }
-  registration.release();
-  *out_name = added.value().data();
-  return 0;
+  const fm_status_t applied = apply_add_host_function(book, std::move(engine_spec), registration, out_name);
+  return finish_counted_edit(wb, applied, {1U, true});
 }
 
 extern "C" fm_status_t fm_workbook_remove_host_function(fm_workbook_t* wb, const char* name) {
@@ -373,7 +387,15 @@ extern "C" fm_status_t fm_workbook_remove_host_function(fm_workbook_t* wb, const
   if (auto rc = check_nonempty_text(name, "name"); rc != 0) {
     return rc;
   }
-  return finish_status(wb->workbook().remove_host_function(name));
+  formulon::Workbook& book = wb->workbook();
+  if (auto checked = book.check_remove_host_function(name); !checked) {
+    return set_last_error(checked.error());
+  }
+  if (fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = finish_status(book.remove_host_function(name));
+  return finish_counted_edit(wb, applied, formulon::EditPasses{1U, true});
 }
 
 extern "C" fm_status_t fm_workbook_clear_host_functions(fm_workbook_t* wb) {
@@ -381,7 +403,17 @@ extern "C" fm_status_t fm_workbook_clear_host_functions(fm_workbook_t* wb) {
   if (wb == nullptr) {
     return null_argument("wb");
   }
-  return finish_status(wb->workbook().clear_host_functions());
+  formulon::Workbook& book = wb->workbook();
+  if (auto checked = book.check_clear_host_functions(); !checked) {
+    return set_last_error(checked.error());
+  }
+  const auto settle =
+      book.host_function_count() == 0U ? formulon::EditSettle::kNever : formulon::EditSettle::kWhenCounting;
+  if (fm_status_t gate = begin_counted_edit(wb, settle); gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = finish_status(book.clear_host_functions());
+  return finish_counted_edit(wb, applied, formulon::EditPasses{1U, true});
 }
 
 extern "C" fm_status_t fm_workbook_get_host_function_count(const fm_workbook_t* wb, size_t* out_count) {
