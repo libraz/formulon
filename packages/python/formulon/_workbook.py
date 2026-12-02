@@ -10820,6 +10820,12 @@ class Workbook(_NoCopy):
         nothing. A value other than ``VERSION_1``, ``VERSION_2`` or
         ``VERSION_3``, including one read back from a later Excel's stamp,
         raises :class:`InvalidArgumentError` and leaves the workbook unchanged.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         h = self._require()
         _check(LIB.fm_workbook_set_compatibility_version(h, _sint(version, "version")))
@@ -10949,13 +10955,15 @@ class Workbook(_NoCopy):
 
         This is model state, not file state: nothing in the OOXML package
         records it, so :meth:`save` drops it. Setting or clearing the pin
-        marks every formula cell dirty, as a profile or iterative change
-        does; in ``CalcMode.AUTO`` the next read recomputes, in
-        ``CalcMode.MANUAL`` :meth:`recalc` does.
+        invalidates every formula.
+
+        In automatic calculation mode, this edit can calculate before returning.
 
         Raises:
           TypeError: when ``time`` is not a ``datetime.date`` or ``datetime.datetime``.
           InvalidArgumentError: unless the year is in ``[1900, 9999]``.
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         h = self._require()
         if time is None:
@@ -10995,7 +11003,13 @@ class Workbook(_NoCopy):
 
         New workbooks use ``win-365-en_US`` by default. Ids have the form
         ``{mac,win}-365-{ja_JP,en_US,de_DE,fr_FR,zh_CN,ko_KR,th_TH,es_ES,es_MX,pt_BR,ru_RU,zh_TW,it_IT,nl_NL}``.
-        A change marks every formula cell dirty.
+        A change invalidates every formula.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         h = self._require()
         with _ArgScope() as scope:
@@ -11298,6 +11312,8 @@ class Workbook(_NoCopy):
         The name is returned as registered. A visible defined name with the same spelling still takes
         precedence in formulas.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           TypeError: when the input is not host function metadata, ``params`` is not a sequence,
             ``mode`` has the wrong type, or the callback is not callable.
@@ -11306,7 +11322,8 @@ class Workbook(_NoCopy):
           InvalidArgumentError: when the name, parameter declaration or mode is invalid, a description
             is empty, or ``recalc_always`` is true in ASYNC or STREAM mode.
           ValueError: when ``repeating_count`` is 2**64 or greater.
-          FormulonError: with ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a host callback.
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         h = self._require()
         if self._host_registry is None:
@@ -11316,8 +11333,12 @@ class Workbook(_NoCopy):
     def remove_host_function(self, name: str) -> None:
         """Remove the function registered as ``name``, matched as defined names are.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           NotFoundError: when no function is registered under that name.
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         h = self._require()
         name = _host_text(name, "name")
@@ -11330,7 +11351,14 @@ class Workbook(_NoCopy):
                 registry.release_pending()
 
     def clear_host_functions(self) -> None:
-        """Remove all host functions registered on this workbook."""
+        """Remove all host functions registered on this workbook.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
+        """
         h = self._require()
         registry = self._host_registry
         try:
@@ -11705,7 +11733,14 @@ class Workbook(_NoCopy):
             _check(LIB.fm_workbook_set_theme_colors(h, ptr))
 
     def set_theme_fonts(self, fonts: ThemeFonts) -> None:
-        """Replace the theme's major and minor typefaces."""
+        """Replace the theme's major and minor typefaces.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
+        """
         h = self._require()
         with _ArgScope() as scope:
             ptr = scope.struct(S.THEME_FONTS)
@@ -11770,6 +11805,12 @@ class Workbook(_NoCopy):
         ``Jpan`` also changes ``ThemeFonts.*_east_asian``. A workbook without a
         theme part first gets one carrying the full default set. Invalid
         arguments raise ``FormulonError``.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         if not isinstance(font, ThemeScriptFont):
             raise TypeError(f"expected a ThemeScriptFont, got {type(font).__name__}")
@@ -11784,6 +11825,12 @@ class Workbook(_NoCopy):
 
         :meth:`get_theme_colors` then reports ``ThemeSource.DEFAULT``. Excel adds a
         theme part again when it saves the file.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         h = self._require()
         _check(LIB.fm_workbook_reset_theme(h))
@@ -11795,8 +11842,10 @@ class Workbook(_NoCopy):
         previous theme's images are dropped. A variant in the file is ignored
         (the default theme is applied). Fonts that follow the theme switch to the
         new theme's faces, and formulas are recalculated when the theme's font
-        faces change. The call is atomic: on failure the workbook is unchanged.
+        faces change. Refusing the theme leaves the workbook unchanged.
         Windows Excel's behaviour is unmeasured.
+
+        In automatic calculation mode, this edit can calculate before returning.
 
         Raises:
           InvalidArgumentError: when ``bytes`` is empty.
@@ -11805,6 +11854,8 @@ class Workbook(_NoCopy):
             (``IO_RELATIONSHIP_BROKEN``), or holds a theme that cannot be parsed
             (``IO_XML_PARSE``).
           SecurityError: when the archive exceeds 64 MiB.
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         h = self._require()
         raw = builtins.bytes(bytes)

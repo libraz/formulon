@@ -13,6 +13,12 @@ from formulon import (
     CellAddress,
     FormulonError,
     HostFunctionInput,
+    PivotAggregation,
+    PivotAxis,
+    PivotCellKind,
+    PivotDataFieldInput,
+    PivotInput,
+    PivotWorksheetSourceInput,
     Sheet,
     StatusCode,
     TableInput,
@@ -512,6 +518,79 @@ class CountedEditBatchTests(unittest.TestCase):
         self._assert_applied_error(error, "Workbook.set_date1904")
         self.assertTrue(self.wb.get_date1904())
         self.assertTrue(registry.date1904)
+
+    def _add_pivot_cache_for_edit_test(self):
+        self.ws.set_values(
+            "A1",
+            [["Region", "Amount"], ["East", 10], ["West", 30]],
+        )
+        cache = self.wb.add_pivot_cache()
+        cache.set_worksheet_source(PivotWorksheetSourceInput(range="A1:B3", sheet="Sheet1"))
+        cache.add_field("Region")
+        cache.add_field("Amount")
+        cache.add_field_shared_item(0, "East")
+        cache.add_field_shared_item(0, "West")
+        for region, amount in (("East", 10), ("West", 30)):
+            record = cache.add_record()
+            cache.set_record_value(record, 0, region)
+            cache.set_record_value(record, 1, amount)
+        return cache
+
+    def test_edit_calc_keeps_a_host_registration_after_an_applied_add_error(self) -> None:
+        self._setup_iterative_cycle()
+        self.ws.set_formula("B1", "=HOSTTEST()")
+        calls = 0
+
+        def callback(_call):
+            nonlocal calls
+            calls += 1
+            return calls
+
+        injected = self._inject_failure_after_raw_success("fm_workbook_add_host_function", lambda args: True)
+        with injected:
+            error = self._expect_error(
+                lambda: self.wb.add_host_function(HostFunctionInput(name="HOSTTEST", recalc_always=True), callback),
+                StatusCode.GRAPH_SCHEDULE_FAILED,
+            )
+
+        self._assert_applied_error(error, "Workbook.add_host_function")
+        self.assertGreater(calls, 0)
+        self.assertEqual(self.wb.get_host_function("HOSTTEST").name, "HOSTTEST")
+        before_recalc = calls
+        self.wb.recalc_full()
+        self.assertGreater(calls, before_recalc)
+        after_recalc = calls
+        self.wb.remove_host_function("HOSTTEST")
+        self.assertIsNone(self.wb.get_host_function("HOSTTEST"))
+        self.assertEqual(calls, after_recalc)
+
+    def test_edit_calc_tracks_the_detail_sheet_after_an_applied_show_details_error(self) -> None:
+        cache = self._add_pivot_cache_for_edit_test()
+        pivot = self.ws.add_pivot(PivotInput(name="Pivot1", cache_id=cache.cache_id, anchor=CellAddress(0, 4)))
+        pivot.set_field_axis("Region", PivotAxis.ROW)
+        pivot.set_field_axis("Amount", PivotAxis.VALUE)
+        pivot.add_data_field(
+            PivotDataFieldInput(name="Sum of Amount", field_index="Amount", aggregation=PivotAggregation.SUM)
+        )
+        cell = next(
+            item
+            for item in pivot.get_layout().cells
+            if item.kind is PivotCellKind.GRAND_TOTAL and isinstance(item.value, (int, float))
+        )
+
+        injected = self._inject_failure_after_raw_success("fm_sheet_show_pivot_details", lambda args: args[1] == 0)
+        with injected:
+            error = self._expect_error(
+                lambda: pivot.show_details(cell.row, cell.col),
+                StatusCode.GRAPH_SCHEDULE_FAILED,
+            )
+
+        self._assert_applied_error(error, "Pivot.show_details")
+        self.assertEqual(len(self.wb.list_sheets()), 2)
+        self.assertIsNot(self.wb.sheet(0), self.ws)
+        self.assertEqual(self.ws.index, 1)
+        self.assertIs(self.wb.sheet(1), self.ws)
+        self.assertIs(self.ws.list_pivots()[0], pivot)
 
 
 if __name__ == "__main__":

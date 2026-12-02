@@ -86,6 +86,10 @@ Napi::Value Workbook::AddSlicer(const Napi::CallbackInfo& info) {
   uint32_t object_id = 0;
   const fm_status_t rc = fm_sheet_add_slicer(handle_, ArgU32(info, 0), ArgU32(info, 1), ArgU32(info, 2),
                                              ArgU32(info, 3), &slicer, &object_id);
+  RecordCurrentRawCallStatus(rc);
+  if (env.IsExceptionPending()) {
+    return env.Undefined();
+  }
   return ValueOrThrow(env, rc, JsNumber(env, object_id));
 }
 

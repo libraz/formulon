@@ -676,11 +676,14 @@ val JsWorkbook::addHostFunction(val input, val weak_holder) {
   spec.user_data = registration.get();
   spec.free_user_data = release_host_registration;
   const char* registered_name = nullptr;
-  if (!succeeded(fm_workbook_add_host_function(handle_, &spec, &registered_name))) {
+  const fm_status_t rc = fm_workbook_add_host_function(handle_, &spec, &registered_name);
+  if (!succeeded(rc)) {
+    if (registered_name != nullptr) {
+      (void)registration.release();
+    }
     return val::undefined();
   }
-  // Failed adds use the same destructor locally. On success the C table
-  // takes ownership and calls free_user_data when the registration ends.
+  // The C registry releases the record after it accepts the registration.
   (void)registration.release();
   return val(string_from_cstr(registered_name));
 }

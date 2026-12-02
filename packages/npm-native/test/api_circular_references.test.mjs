@@ -6,6 +6,8 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import v8 from 'node:v8';
+import vm from 'node:vm';
 
 import { getModule, pkgRoot } from './smoke_support.mjs';
 
@@ -776,5 +778,123 @@ test('edit calc tracks a table added after an applied error and rejects a marker
     assert.equal(table.name, 'Added');
     assert.equal(table.index, 0);
     assert.equal(ws.listTables()[0], table);
+  });
+});
+
+function addPivotCacheForEditTest(ws, wb) {
+  ws.setValues('A1', [
+    ['Region', 'Amount'],
+    ['East', 10],
+    ['West', 30],
+  ]);
+  const cache = wb.addPivotCache();
+  cache.setWorksheetSource({ range: 'A1:B3', sheet: 'Sheet1' });
+  cache.addField('Region');
+  cache.addField('Amount');
+  cache.addFieldSharedItem(0, 'East');
+  cache.addFieldSharedItem(0, 'West');
+  for (const [region, amount] of [
+    ['East', 10],
+    ['West', 30],
+  ]) {
+    const record = cache.addRecord();
+    cache.setRecordValue(record, 0, region);
+    cache.setRecordValue(record, 1, amount);
+  }
+  return cache;
+}
+
+test('edit calc keeps a host registration whose add a progress callback throw interrupts', async () => {
+  v8.setFlagsFromString('--expose-gc');
+  const gc = vm.runInNewContext('gc');
+  await withWorkbook(async (wb, f) => {
+    const ws = wb.sheet(0);
+    setupIterativeCycle(wb, ws, f);
+    ws.setFormula('B1', '=HOSTTEST()');
+    const stop = new Error('progress callback stop');
+    let progressCalls = 0;
+    let calls = 0;
+    let collected = false;
+    const callbacks = new FinalizationRegistry(() => {
+      collected = true;
+    });
+    wb.setIterativeProgress(() => {
+      progressCalls += 1;
+      throw stop;
+    });
+    try {
+      expectSameThrownValue(() => {
+        const callback = () => ++calls;
+        callbacks.register(callback, 'HOSTTEST');
+        wb.addHostFunction({ name: 'HOSTTEST', recalcAlways: true }, callback);
+      }, stop);
+    } finally {
+      wb.setIterativeProgress(null);
+    }
+    assert.ok(progressCalls > 0);
+    assert.equal(wb.getHostFunction('HOSTTEST').name, 'HOSTTEST');
+
+    // The registration alone keeps the callback alive across jobs.
+    for (let round = 0; round < 10; round += 1) {
+      gc();
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    assert.equal(collected, false);
+    const beforeRecalc = calls;
+    wb.recalcFull();
+    assert.ok(calls > beforeRecalc);
+    assert.equal(ws.getTypedValue('B1').number, calls);
+
+    wb.removeHostFunction('HOSTTEST');
+    assert.equal(wb.getHostFunction('HOSTTEST'), null);
+    const afterRemove = calls;
+    wb.recalcFull();
+    assert.equal(calls, afterRemove);
+    for (let round = 0; round < 100 && !collected; round += 1) {
+      gc();
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    assert.equal(collected, true, 'removing the function releases its callback');
+  });
+});
+
+test('edit calc tracks the detail sheet after an applied show-details error', async () => {
+  await withRawFacade((wb, f, rawWorkbook) => {
+    const ws = wb.sheet(0);
+    const cache = addPivotCacheForEditTest(ws, wb);
+    const pivot = ws.addPivot({ name: 'Pivot1', cacheId: cache.cacheId, anchor: 'E1' });
+    pivot.setFieldAxis('Region', f.PivotAxis.Row);
+    pivot.setFieldAxis('Amount', f.PivotAxis.Value);
+    pivot.addDataField({ name: 'Sum of Amount', fieldIndex: 'Amount', aggregation: f.PivotAggregation.Sum });
+    const cell = pivot
+      .getLayout()
+      .cells.find((item) => item.kind === f.PivotCellKind.GrandTotal && typeof item.value === 'number');
+    assert.ok(cell);
+
+    const injected = new f.FormulonError(
+      f.StatusCode.GraphScheduleFailed,
+      'injected calculation failure',
+      'edit=applied',
+    );
+    const patch = patchAfterRawSuccess(
+      rawWorkbook,
+      'showPivotDetails',
+      ([sheet, pivotIndex]) => sheet === 0 && pivotIndex === 0,
+      injected,
+    );
+    let error;
+    try {
+      error = expectFormulonError(() => pivot.showDetails(cell.row, cell.col), f.StatusCode.GraphScheduleFailed);
+    } finally {
+      patch.restore();
+    }
+
+    assert.equal(patch.calls(), 1);
+    assertAppliedError(error, f, 'Pivot.showDetails');
+    assert.equal(wb.sheetCount, 2);
+    assert.notEqual(wb.sheet(0), ws);
+    assert.equal(ws.index, 1);
+    assert.equal(wb.sheet(1), ws);
+    assert.equal(ws.listPivots()[0], pivot);
   });
 });

@@ -738,16 +738,23 @@ Napi::Value Workbook::AddHostFunction(const Napi::CallbackInfo& info) {
 
   const char* registered_name = nullptr;
   const fm_status_t rc = fm_workbook_add_host_function(handle_, &spec, &registered_name);
+  RecordCurrentRawCallStatus(rc);
+  if (registered_name != nullptr) {
+    (void)record.release();
+  }
   if (rc != FM_STATUS_OK) {
     const bool was_pending = env.IsExceptionPending();
-    callback_map.Delete(record_key);
+    if (registered_name == nullptr) {
+      callback_map.Delete(record_key);
+    }
     if (!was_pending) {
       ClearPendingException(env);
     }
     return ThrowStatus(env, rc);
   }
-  // The C registry owns record from this point and releases it once.
-  (void)record.release();
+  if (env.IsExceptionPending()) {
+    return env.Undefined();
+  }
   return JsString(env, registered_name);
 }
 

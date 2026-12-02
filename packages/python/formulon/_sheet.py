@@ -3119,7 +3119,14 @@ class Sheet(_NoCopy):
             return _decode_cell_rect_at(out)
 
     def remove_merge(self, range: Union[CellRect, str]) -> None:
-        """Remove every merge on the sheet overlapping ``range``."""
+        """Remove every merge on the sheet overlapping ``range``.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
+        """
         merge = self._rect(range)
         sheet = self._index()
         h = self._workbook._require()
@@ -3128,7 +3135,14 @@ class Sheet(_NoCopy):
             _check(LIB.fm_sheet_remove_merge(h, _uint(sheet, "sheet", role="sheet"), ptr))
 
     def clear_merges(self) -> None:
-        """Drop every merge range on the sheet."""
+        """Drop every merge range on the sheet.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
+        """
         sheet = self._index()
         h = self._workbook._require()
         _check(LIB.fm_sheet_clear_merges(h, _uint(sheet, "sheet", role="sheet")))
@@ -3530,6 +3544,8 @@ class Sheet(_NoCopy):
         cell. A formula that reads the cell returns the picture (``ValueKind.PICTURE``). Trailing
         spaces of ``alt_text`` are removed, and an alt that is then empty is none.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           TypeError: when ``picture`` is not a :class:`CellPictureInput`, a :class:`CellPicture` or ``None``, its
             ``bytes`` is not bytes-like or its ``alt_text`` is neither a ``str`` nor ``None``.
@@ -3537,6 +3553,8 @@ class Sheet(_NoCopy):
             with ``StatusCode.IO_FEATURE_NOT_WRITABLE`` when the workbook keeps its rich values as stored, which
             cannot take a new picture.
           SecurityError: when ``bytes`` is longer than 32 MiB.
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         row, col, picture = self._cell_args("set_cell_picture", args, kwargs, ("picture",))
         if picture is not None:
@@ -4398,10 +4416,14 @@ class Sheet(_NoCopy):
         from 0 to 255. A sheet loaded from a file Excel itself refuses can read a width or base above
         255; this method refuses such a value.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           TypeError: when ``base_column_width_chars`` is ``None`` or a flag is not a ``bool``.
           InvalidArgumentError: when a number is outside its range or the base column width is
             fractional; nothing is written.
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         if base_column_width_chars is None:
             raise TypeError(_argument_message("base_column_width_chars", "must not be None"))
@@ -5195,10 +5217,14 @@ class Sheet(_NoCopy):
         caption default to the column name (the name is made unique),
         ``row_height_pt`` to 19 and ``column_count`` to 1.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           NotFoundError: when no table has the name ``table`` or the table has no column named ``column``.
           TypeError: when ``table`` is neither a ``str`` nor a :class:`Table`, or ``column`` is neither an
             ``int`` nor a ``str``.
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         from ._table import Table
 
@@ -5272,10 +5298,14 @@ class Sheet(_NoCopy):
         A shape, connector or group goes with its children; a slicer with its
         frame, and its cache when no other slicer uses it.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           NotFoundError: when the sheet's drawing has no such object.
           InvalidArgumentError: when the sheet is a chartsheet, or ``object_id``
             is a :class:`Drawing` of another sheet.
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         drawing = self.drawing(object_id)
         sheet = self._index()
@@ -7857,11 +7887,15 @@ class Sheet(_NoCopy):
         placed, the report is Excel's empty placeholder: a bordered frame 3 columns wide and 18 rows high from the
         anchor, with no values.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           InvalidArgumentError: when ``input.cache_id`` is a :class:`PivotCache` of another workbook.
           FormulonError: with ``code == StatusCode.PRECONDITION_FAILED``, creating nothing, when the report's range is
             occupied (see :class:`Pivot`) or runs past the sheet edge, or when the workbook's default PivotTable
             style does not apply to PivotTables.
+            Also raised if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
 
         Example::
 
@@ -7886,7 +7920,14 @@ class Sheet(_NoCopy):
         return self._pivot_at(pivot_index)
 
     def remove_pivot(self, pivot: PivotRef) -> None:
-        """Remove the pivot table ``pivot``; its handle raises :class:`NotFoundError` from then on."""
+        """Remove the pivot table ``pivot``; its handle raises :class:`NotFoundError` from then on.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
+        """
         pivot_index = self._pivot_index(pivot)
         sheet = self._index()
         h = self._workbook._require()

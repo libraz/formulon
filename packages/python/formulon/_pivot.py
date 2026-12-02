@@ -69,6 +69,7 @@ from ._workbook import (
     _read_count,
     _read_cstr_out,
     _spill_from,
+    _track_counted_edit,
     to_native,
 )
 
@@ -324,12 +325,16 @@ class Pivot(_NoCopy):
         merges, spill range cells and legacy array blocks or data tables lying wholly inside are cleared, and a table
         meeting it is deleted.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           TypeError: when ``cell`` is neither a :class:`CellAddress` nor a ``str``.
           InvalidArgumentError: when the text is not one unqualified A1 cell.
           FormulonError: with ``code == StatusCode.PRECONDITION_FAILED``, changing nothing, when the destination runs
             past the sheet edge, covers another pivot, or meets a legacy array block or a data table's result range
             that crosses its edge.
+            Also raised if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         if isinstance(cell, CellAddress):
             row, col = cell.row, cell.col
@@ -714,6 +719,12 @@ class Pivot(_NoCopy):
         active sheet; the pivot's sheet and the ones after it move up one
         place, and every existing :class:`Sheet` handle keeps pointing at its
         sheet.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         from ._sheet import _split_cell_args
 
@@ -725,18 +736,15 @@ class Pivot(_NoCopy):
         handles = workbook._sheet_handles()
         with _ArgScope() as scope:
             out = scope.out_ptr()
-            _check(
-                LIB.fm_sheet_show_pivot_details(
-                    h,
-                    _uint(sheet, "sheet_index", role="sheet"),
-                    _uint(pivot_index, "pivot_index", role="position"),
-                    _uint(row, "row", role="coordinate"),
-                    _uint(col, "col", role="coordinate"),
-                    out,
-                )
+            status = LIB.fm_sheet_show_pivot_details(
+                h,
+                _uint(sheet, "sheet_index", role="sheet"),
+                _uint(pivot_index, "pivot_index", role="position"),
+                _uint(row, "row", role="coordinate"),
+                _uint(col, "col", role="coordinate"),
+                out,
             )
-            index = LIB.read_u32(out)
-        return workbook._insert_sheet_handle(handles, index)
+            return _track_counted_edit(status, lambda: workbook._insert_sheet_handle(handles, LIB.read_u32(out)))
 
     # -- Fields ------------------------------------------------------------
     def list_fields(self) -> List[PivotField]:
@@ -947,6 +955,8 @@ class Pivot(_NoCopy):
         fields, which must be the last fields of the cache, are removed from the
         cache. A field that is not grouped is left as it is.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           TypeError: when ``group`` is neither ``None``, a :class:`PivotDateGroupInput` nor a
             :class:`PivotDateGroup`, or an ``auto_start`` / ``auto_end`` of false has no ``start`` / ``end``.
@@ -956,6 +966,8 @@ class Pivot(_NoCopy):
             calculated or holds a blank, a value that is not a date (a plain number included), or no
             value, when it is grouped and its group fields are not the last fields of the cache, or when ``group``
             is ``None`` and the group fields are not the last fields.
+            Also raised if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         if group is not None and not isinstance(group, (PivotDateGroupInput, PivotDateGroup)):
             raise TypeError(_argument_message("group", "must be a PivotDateGroupInput, a PivotDateGroup or None"))
@@ -1060,6 +1072,8 @@ class Pivot(_NoCopy):
         A report that cannot be placed (occupied range, sheet edge) is blocked with ``#SPILL!`` at its anchor and
         the call succeeds; a refusal changes nothing.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           TypeError: when ``group`` is neither ``None``, a :class:`PivotNumericGroupInput` nor a
             :class:`PivotNumericGroup`, ``interval``, ``start`` or ``end`` is not a number, or an ``auto_start`` / ``auto_end`` of false has
@@ -1068,6 +1082,8 @@ class Pivot(_NoCopy):
             non-finite bound, a start after the end, or a grouping that would make more items than a field holds
             (Excel's limit of 1,048,576 unique items); with ``PRECONDITION_FAILED`` when the field is calculated
             or holds a blank, a value that is not a number, or no value.
+            Also raised if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         if group is not None and not isinstance(group, (PivotNumericGroupInput, PivotNumericGroup)):
             raise TypeError(_argument_message("group", "must be a PivotNumericGroupInput, a PivotNumericGroup or None"))

@@ -140,9 +140,13 @@ class PivotCache(_NoCopy):
         range, and neither does :meth:`Pivot.project` or a cell edit;
         :meth:`refresh` rebuilds the records from it.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           TypeError: when ``source`` is neither a source record nor ``None``.
           InvalidArgumentError: when the range's sheet disagrees with ``sheet``.
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         h, cache_id = self._call()
         with _ArgScope() as scope:
@@ -161,6 +165,8 @@ class PivotCache(_NoCopy):
         the one growing into the other's current report is blocked, and of two
         whose new ranges alone overlap, the one created first renders.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           FormulonError: with ``code == StatusCode.PRECONDITION_FAILED`` when
             the source does not resolve (none, an external or non-worksheet
@@ -170,7 +176,8 @@ class PivotCache(_NoCopy):
             source exceeds the record cell limit; with ``PRECONDITION_FAILED``
             also when a numeric group would hold more items than a field does;
             with ``NOT_IMPLEMENTED`` when a numeric group has a start, end or
-            interval that is not an integer.
+            interval that is not an integer. Also raised if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         h, cache_id = self._call()
         _check(LIB.fm_workbook_refresh_pivot_cache(h, cache_id))
@@ -278,7 +285,14 @@ class PivotCache(_NoCopy):
         return fields
 
     def add_field(self, name: str) -> int:
-        """Append a field named ``name`` to the cache; return its index."""
+        """Append a field named ``name`` to the cache; return its index.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
+        """
         h, cache_id = self._call()
         with _ArgScope() as scope:
             name_ptr = scope.cstr(name)
@@ -287,7 +301,14 @@ class PivotCache(_NoCopy):
             return LIB.read_u32(out)
 
     def clear_fields(self) -> None:
-        """Drop every field (and record) from the cache."""
+        """Drop every field (and record) from the cache.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
+        """
         h, cache_id = self._call()
         _check(LIB.fm_workbook_clear_pivot_cache_fields(h, cache_id))
 
@@ -297,6 +318,12 @@ class PivotCache(_NoCopy):
 
         The formula is in English canonical form and names cache fields only,
         quoting a name with spaces as ``'Amt Net'``. A leading ``=`` is optional.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         h, cache_id = self._call()
         with _ArgScope() as scope:
@@ -307,7 +334,14 @@ class PivotCache(_NoCopy):
             return LIB.read_u32(out)
 
     def set_calculated_field_formula(self, field: PivotFieldRef, formula: str) -> None:
-        """Replace the formula of calculated field ``field``."""
+        """Replace the formula of calculated field ``field``.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
+        """
         h, cache_id = self._call()
         with _ArgScope() as scope:
             formula_ptr = scope.cstr(formula)
@@ -318,7 +352,14 @@ class PivotCache(_NoCopy):
             )
 
     def remove_calculated_field(self, field: PivotFieldRef) -> None:
-        """Remove calculated field ``field`` and its data fields in every pivot table."""
+        """Remove calculated field ``field`` and its data fields in every pivot table.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
+        """
         h, cache_id = self._call()
         _check(
             LIB.fm_workbook_remove_pivot_cache_calculated_field(
@@ -356,6 +397,12 @@ class PivotCache(_NoCopy):
 
         The formula names items of the same field, as ``North``, ``'North East'``,
         ``Region[North]``, ``Region[2]`` or ``Region[-1]``.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         h, cache_id = self._call()
         with _ArgScope() as scope:
@@ -375,7 +422,14 @@ class PivotCache(_NoCopy):
             return LIB.read_u32(out)
 
     def set_calculated_item_formula(self, calculated_item_index: int, formula: str) -> None:
-        """Replace the formula of calculated item ``calculated_item_index``."""
+        """Replace the formula of calculated item ``calculated_item_index``.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
+        """
         h, cache_id = self._call()
         with _ArgScope() as scope:
             formula_ptr = scope.cstr(formula)
@@ -386,7 +440,14 @@ class PivotCache(_NoCopy):
             )
 
     def move_calculated_item(self, calculated_item_index: int, new_index: int) -> None:
-        """Move calculated item ``calculated_item_index`` to position ``new_index`` in solve order."""
+        """Move calculated item ``calculated_item_index`` to position ``new_index`` in solve order.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
+        """
         h, cache_id = self._call()
         _check(
             LIB.fm_workbook_move_pivot_cache_calculated_item(
@@ -398,7 +459,14 @@ class PivotCache(_NoCopy):
         )
 
     def remove_calculated_item(self, calculated_item_index: int) -> None:
-        """Remove calculated item ``calculated_item_index``, its item in the cache field and in every pivot table."""
+        """Remove calculated item ``calculated_item_index``, its item in the cache field and in every pivot table.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
+        """
         h, cache_id = self._call()
         _check(
             LIB.fm_workbook_remove_pivot_cache_calculated_item(
@@ -453,11 +521,15 @@ class PivotCache(_NoCopy):
 
         A :class:`PivotCacheValue` read back is accepted.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           TypeError: when ``value`` is none of the above.
           AlreadyExistsError: when the field already holds ``value``; text
             that differs only in case is the same item, while a date and the
             number of its serial are different items.
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         kind, value = self._typed_value(value)
         h, cache_id = self._call()
@@ -495,7 +567,14 @@ class PivotCache(_NoCopy):
             return LIB.read_u32(out)
 
     def clear_field_shared_items(self, field: PivotFieldRef) -> None:
-        """Drop every shared item from cache field ``field``."""
+        """Drop every shared item from cache field ``field``.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
+        """
         h, cache_id = self._call()
         _check(
             LIB.fm_workbook_clear_pivot_cache_field_shared_items(
@@ -510,7 +589,14 @@ class PivotCache(_NoCopy):
         return _read_count(LIB.fm_workbook_get_pivot_cache_record_count, h, cache_id)
 
     def add_record(self) -> int:
-        """Append an empty record to the cache; return its index."""
+        """Append an empty record to the cache; return its index.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
+        """
         h, cache_id = self._call()
         with _ArgScope() as scope:
             out = scope.out_ptr()
@@ -518,7 +604,14 @@ class PivotCache(_NoCopy):
             return LIB.read_u32(out)
 
     def clear_records(self) -> None:
-        """Drop every record from the cache."""
+        """Drop every record from the cache.
+
+        In automatic calculation mode, this edit can calculate before returning.
+
+        Raises:
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
+        """
         h, cache_id = self._call()
         _check(LIB.fm_workbook_clear_pivot_cache_records(h, cache_id))
 
@@ -548,8 +641,12 @@ class PivotCache(_NoCopy):
     ) -> None:
         """Set cache cell ``(record_index, field_index)``; ``value`` as in :meth:`add_field_shared_item`.
 
+        In automatic calculation mode, this edit can calculate before returning.
+
         Raises:
           TypeError: when ``value`` is not an accepted kind.
+          FormulonError: if calculation fails, or with
+            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         kind, value = self._typed_value(value)
         h, cache_id = self._call()

@@ -854,8 +854,11 @@ class _HostRegistry:
                     },
                 )
                 out_name = scope.out_ptr()
-                _check(LIB.fm_workbook_add_host_function(handle, spec, out_name))
-                committed = True
+                try:
+                    status = LIB.fm_workbook_add_host_function(handle, spec, out_name)
+                finally:
+                    committed = bool(LIB.read_u32(out_name))
+                _check(status)
                 return LIB.read_cstr(LIB.read_u32(out_name))
         except BaseException:
             if not committed:

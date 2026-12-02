@@ -7642,7 +7642,10 @@ export interface Workbook {
    *  between `Version1` and `Version2` or `Version3`; a change between `Version2` and `Version3` marks
    *  nothing. A value outside `CompatibilityVersion` (a number above 3 read from the getter included) fails
    *  with `StatusCode.InvalidArgument` and leaves the workbook unchanged.
-   */
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setCompatibilityVersion(version: CompatibilityVersion): void;
   /** `<calcPr fullPrecision>`; `false` is "set precision as displayed". Metadata only. */
   getFullPrecision(): boolean;
@@ -7682,8 +7685,7 @@ export interface Workbook {
    * results in any zone. This is model state, not file state — `save()` does
    * not record it and a reloaded workbook comes back unpinned.
    *
-   * Setting or clearing the pin marks every formula cell dirty, as a profile or iterative change does; in Auto
-   * mode the next read recomputes, in Manual mode `recalc()` does.
+   * Setting or clearing the pin invalidates every formula.
    *
    * `setPinnedNow` fails with `StatusCode.InvalidArgument` unless `year` is in
    * `[1900, 9999]`, `month` in `[1, 12]`, `day` within that month's real
@@ -7694,7 +7696,11 @@ export interface Workbook {
   getPinnedNow(): CivilTime | null;
   /** Pins the workbook clock to a local civil instant (see `getPinnedNow` for the accepted ranges), or with `null`
    *  releases the pin so the clock follows the host again; releasing an unpinned workbook does nothing. A `Date`
-   *  pins its local wall clock (see {@link DateInput}). */
+   *  pins its local wall clock (see {@link DateInput}).
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setPinnedNow(time: DateInput | null): void;
 
   /** The workbook's Excel profile id. Defaults to `win-365-en_US`.
@@ -7702,7 +7708,11 @@ export interface Workbook {
    */
   getProfileId(): ProfileId;
   /** Selects the Excel profile; `StatusCode.InvalidArgument` for an id that is not a {@link ProfileId}.
-   *  The change leaves the formulas dirty, computed as {@link CalcMode} says. */
+   *  A change invalidates every formula.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setProfileId(profileId: ProfileId): void;
   /** Where the workbook is saved, its folder and file name; `null` when the workbook has no location, as for a book
    *  that has not been saved. Loading from bytes leaves it unset.
@@ -7808,6 +7818,10 @@ export interface Workbook {
    *  it is cancelled, by removing the function, clearing the host functions or disposing the workbook, so a
    *  wait on {@link Workbook.hasPendingHostCalls} must be bounded by the host.
    *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`).
+   *
    *  @example
    *  ```ts
    *  wb.addHostFunction(
@@ -7829,9 +7843,17 @@ export interface Workbook {
    *  ``` */
   addHostFunction(input: HostFunctionInput | HostFunction, callback: HostFunctionCallback): string;
   /** Removes the host function `name` resolves to, as a typed defined name resolves. An unknown name fails with
-   *  `StatusCode.NotFound`. */
+   *  `StatusCode.NotFound`.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   removeHostFunction(name: string): void;
-  /** Removes every host function registered in this workbook. */
+  /** Removes every host function registered in this workbook.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   clearHostFunctions(): void;
   /** Reads the host function `name` resolves to, as a typed defined name resolves. Returns `null` for an
    *  unknown name. */
@@ -7976,13 +7998,21 @@ export interface Workbook {
   /** Rewrites the 12 scheme colours (`clrScheme` order, alpha ignored). A
    *  workbook without a theme part first gets a minimal one. */
   setThemeColors(colors: ThemeColorsInput): void;
-  /** Rewrites the theme's major and minor typefaces. */
+  /** Rewrites the theme's major and minor typefaces.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setThemeFonts(fonts: ThemeFonts): void;
   /** Sets one script's typeface in the major (`FontScheme.Major`) or minor (`FontScheme.Minor`) font set;
    *  other scripts are unchanged and an unknown script is appended. `Jpan` also
    *  changes `ThemeFonts.*EastAsian`. A workbook without a theme part first gets
    *  one with the full default set. `script` must be four ASCII letters and
-   *  `typeface` non-empty, else the call fails with `StatusCode.InvalidArgument`. */
+   *  `typeface` non-empty, else the call fails with `StatusCode.InvalidArgument`.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setThemeScriptFont(font: ThemeScriptFontInput): void;
   /** Reads the typeface of `key.script` in the major (`FontScheme.Major`) or minor (`FontScheme.Minor`) font set;
    *  `null` when the set does not list the script. */
@@ -7992,16 +8022,24 @@ export interface Workbook {
    *  `FontScheme.None` fails with `StatusCode.InvalidArgument`. */
   listThemeScriptFonts(scheme: FontScheme): readonly ThemeScriptFont[];
   /** Restores the default Office theme by removing the theme part, so the workbook reports the default theme
-   *  (`source` is `Default`). Excel adds a theme part again when it saves the file. */
+   *  (`source` is `Default`). Excel adds a theme part again when it saves the file.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   resetTheme(): void;
   /** Applies a theme file (`.thmx`) as Excel's Page Layout > Themes > Browse does: the theme part is replaced
    *  together with the images the theme uses, and the previous theme's images are dropped. A variant in the file
    *  is ignored (the default theme is applied). Fonts that follow the theme switch to the new theme's faces, and
-   *  formulas are recalculated when the theme's font faces change. The call is atomic: on failure the workbook is
+   *  formulas are recalculated when the theme's font faces change. Refusing the theme leaves the workbook
    *  unchanged. Empty bytes fail with `StatusCode.InvalidArgument`, bytes that are not a zip archive with
    *  `StatusCode.IoZipCorrupt`, a package without a theme with `StatusCode.IoRelationshipBroken`, an unparseable
    *  theme with `StatusCode.IoXmlParse` and an archive over 64 MiB with `StatusCode.SecurityResourceLimit`.
-   *  Windows Excel's behaviour is unmeasured. */
+   *  Windows Excel's behaviour is unmeasured.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   applyTheme(bytes: BytesInput): void;
   /** Writes the current theme as a theme file (`.thmx`) that `applyTheme` accepts: the theme part (the default
    *  Office theme when the workbook has none) and the images it uses, without a thumbnail. Fails with
@@ -8658,7 +8696,11 @@ export interface Sheet {
    *  name identity, see {@link Workbook}), and returns its handle. `column` is the column's 0-based position or its
    *  name (resolved the same way); a name the table lacks fails with `StatusCode.NotFound`. It creates the slicer and
    *  cache parts, the `Slicer_*` defined name and the drawing frame; the table may live on another sheet. A name no
-   *  table has fails with `StatusCode.NotFound`. */
+   *  table has fails with `StatusCode.NotFound`.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   addSlicer(table: Table | string, column: number | string, spec: SlicerInput): Slicer;
   /** Puts a `snapshot` capture of a picture, chart, shape, connector or group back and returns the object's
    *  handle: in place of
@@ -8669,7 +8711,11 @@ export interface Sheet {
   /** Removes the drawing object `objectId` and the parts only it reaches; other drawing content is kept. A
    *  shape, connector or group goes with its children; a slicer with its frame, and its cache when no other
    *  slicer uses it. `StatusCode.NotFound` when the sheet's drawing has no such object, and
-   *  `StatusCode.InvalidArgument` for an object that is not a picture, chart, shape or table slicer. */
+   *  `StatusCode.InvalidArgument` for an object that is not a picture, chart, shape or table slicer.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   removeDrawing(objectId: number | Drawing): void;
 
   // What-If data tables. The formulas sit in the row above the result range and the substitution values in the column left of it (or the other way round); each result cell is found by substituting into the input cell(s), recalculating the cells that read them and restoring the inputs.
@@ -8735,6 +8781,10 @@ export interface Sheet {
    *  past the sheet edge, or the workbook's default PivotTable style does not apply to PivotTables, the call fails
    *  with `StatusCode.PreconditionFailed` and creates nothing.
    *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`).
+   *
    *  @example
    *  ```ts
    *  const cache = wb.addPivotCache();
@@ -8744,7 +8794,11 @@ export interface Sheet {
    *  pivot.addDataField({ fieldIndex: 'Amount', aggregation: formulon.PivotAggregation.Sum });
    *  ``` */
   addPivot(input: PivotInput): Pivot;
-  /** Removes the pivot table `pivot`; its handle then fails with `StatusCode.NotFound`. */
+  /** Removes the pivot table `pivot`; its handle then fails with `StatusCode.NotFound`.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   removePivot(pivot: PivotRef): void;
 
   /** Lists the handles of the sheet's worksheet tables; a table's position in the array is its sheet-local
@@ -8976,7 +9030,11 @@ export interface Sheet {
   getFormatDefaults(): SheetFormatDefaults;
   /** Updates the sheet's default column / row metrics; an omitted key keeps its value and `null` clears
    *  `defaultColumnWidthChars` / `defaultRowHeightPt`. A value outside its range or a fractional base column width
-   *  fails with `StatusCode.InvalidArgument` and writes nothing. */
+   *  fails with `StatusCode.InvalidArgument` and writes nothing.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   updateFormatDefaults(patch: SheetFormatDefaultsPatch): void;
 
   /** Rectangle covering the inclusive cell range, in points from the top-left of A1.
@@ -9035,9 +9093,17 @@ export interface Sheet {
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
    *  (`StatusCode.GraphRecalcReentrant`). */
   addMerge(range: CellRect | string): CellRect;
-  /** Removes every merge that overlaps `range` (inclusive); `StatusCode.NotFound` when nothing overlaps. */
+  /** Removes every merge that overlaps `range` (inclusive); `StatusCode.NotFound` when nothing overlaps.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   removeMerge(range: CellRect | string): void;
-  /** Drops every merge on the sheet. */
+  /** Drops every merge on the sheet.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   clearMerges(): void;
   /** Returns every merge range on the sheet as a JS array. */
   listMerges(): readonly CellRect[];
@@ -9081,9 +9147,17 @@ export interface Sheet {
    *  spill produces it). PNG and JPEG are stored as given;
    *  fails with `StatusCode.IoImageUnsupported` for empty or any other image data, `StatusCode.SecurityResourceLimit`
    *  when `bytes` is longer than 32 MiB, `StatusCode.IoFeatureNotWritable` when the workbook keeps its rich values as
-   *  stored, which cannot take a new picture. A formula that reads the cell returns the picture (`ValueKind.Picture`). */
+   *  stored, which cannot take a new picture. A formula that reads the cell returns the picture (`ValueKind.Picture`).
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setCellPicture(row: number, col: number, picture: CellPictureInput | null): void;
-  /** `setCellPicture` at the A1 address `a1`. */
+  /** `setCellPicture` at the A1 address `a1`.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setCellPicture(a1: string, picture: CellPictureInput | null): void;
   /** Lists the sheet's protected ranges; a range's position, or its name, is the `protectedRange` argument of the other
    *  protected-range methods. */
@@ -9738,7 +9812,11 @@ export interface Pivot {
    *  cells and legacy array blocks or data tables lying wholly inside are cleared, and a table meeting it is
    *  deleted. Fails with `StatusCode.PreconditionFailed`, changing nothing, when the destination runs past the sheet
    *  edge, covers another pivot, or meets a legacy array block or a data table's result range that crosses its
-   *  edge. */
+   *  edge.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setAnchor(cell: CellAddress | string): void;
   /** Reads the row / column grand total flags `updateGrandTotals` writes. */
   getGrandTotals(): PivotGrandTotals;
@@ -9797,9 +9875,17 @@ export interface Pivot {
    *  calculated first, which renders a report whose range came free. */
   getSpill(): Spill | null;
   /** Writes the records behind data cell (`row`, `col`) onto a new sheet, inserted before the pivot's sheet, and
-   *  activates it. Returns the new sheet's handle; the pivot's sheet and the ones after it move up one place. */
+   *  activates it. Returns the new sheet's handle; the pivot's sheet and the ones after it move up one place.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   showDetails(row: number, col: number): Sheet;
-  /** `showDetails` at the A1 address `a1`. */
+  /** `showDetails` at the A1 address `a1`.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   showDetails(a1: string): Sheet;
   /** Lists the pivot's fields; a field's position is its `fieldIndex`. */
   listFields(): readonly PivotField[];
@@ -9909,7 +9995,11 @@ export interface Pivot {
    *  group fields) from every pivot on its cache; the field returns to the axis position its group fields held.
    *  Its group fields, which must be the last fields of the cache, are removed from the cache. A field that is not
    *  grouped is left as it is. `StatusCode.PreconditionFailed` when the group fields are not the last fields of the
-   *  cache. */
+   *  cache.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setFieldDateGroup(fieldIndex: PivotFieldRef, group: PivotDateGroupInput | null): void;
   /** Reads the date grouping over pivot field `fieldIndex` (a source field, or one of its group fields); `null`
    *  when the field is not date-grouped. */
@@ -9928,7 +10018,11 @@ export interface Pivot {
    *  cannot be placed (occupied range, sheet edge) is blocked with `#SPILL!` at its anchor and the call succeeds.
    *
    *  A `group` of `null` removes the numeric grouping of the field from every pivot on its cache; a field that is not
-   *  grouped is left as it is. */
+   *  grouped is left as it is.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setFieldNumericGroup(fieldIndex: PivotFieldRef, group: PivotNumericGroupInput | null): void;
   /** Reads the numeric grouping over pivot field `fieldIndex` (a source field, or its group field); `null` when the
    *  field is not numerically grouped. */
@@ -10036,7 +10130,11 @@ export interface PivotCache {
   getWorksheetSourceRange(): SheetRect | null;
   /** Sets the cache's worksheet source metadata, or removes the source with `null`. An empty object writes a
    *  source with no attributes. Setting the source does not re-read the range, and neither does `project()` or a
-   *  cell edit; `refresh()` rebuilds the records from it. */
+   *  cell edit; `refresh()` rebuilds the records from it.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setWorksheetSource(source: PivotWorksheetSourceInput | null): void;
   /** Rebuilds the cache from its worksheet source (a range, a defined name or a table of this workbook) and
    *  re-projects every pivot drawing from it, as Excel's Refresh does. Pending cells are calculated first and the
@@ -10047,7 +10145,11 @@ export interface PivotCache {
    *  `StatusCode.PreconditionFailed` when the source does not resolve (none, an external or non-worksheet source,
    *  a missing sheet, name or table, a `#REF!` or dynamic name); with
    *  `StatusCode.SecurityResourceLimit` when (rows - 1) x columns of the source exceeds the record cell limit; with
-   *  `StatusCode.PreconditionFailed` also when a numeric group would hold more items than a field does. */
+   *  `StatusCode.PreconditionFailed` also when a numeric group would hold more items than a field does.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   refresh(): void;
   /** Reads the cache's options. */
   getOptions(): PivotCacheOptions;
@@ -10055,27 +10157,63 @@ export interface PivotCache {
   updateOptions(patch: PivotCacheOptionsPatch): void;
   /** Lists the cache's fields; a field's position is its `fieldIndex`. */
   listFields(): readonly PivotCacheField[];
-  /** Appends a new field with the given UTF-8 name to the cache. Returns the new field's index. */
+  /** Appends a new field with the given UTF-8 name to the cache. Returns the new field's index.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   addField(name: string): number;
-  /** Drops every field (and every record) from the cache. */
+  /** Drops every field (and every record) from the cache.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   clearFields(): void;
   /** Adds calculated field `name` with `formula` (English canonical form, naming cache fields only) as the last
-   *  cache field. Returns the new field's index. */
+   *  cache field. Returns the new field's index.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   addCalculatedField(name: string, formula: string): number;
-  /** Replaces the formula of calculated field `field`. */
+  /** Replaces the formula of calculated field `field`.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setCalculatedFieldFormula(field: PivotFieldRef, formula: string): void;
-  /** Removes calculated field `field` and its data fields in every pivot. */
+  /** Removes calculated field `field` and its data fields in every pivot.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   removeCalculatedField(field: PivotFieldRef): void;
   /** Lists the cache's calculated items in solve order; an item's position is its `calculatedItemIndex`. */
   listCalculatedItems(): readonly PivotCalculatedItem[];
   /** Adds calculated item `name` with `formula` to cache field `field`; `index` is its position in solve
-   *  order. */
+   *  order.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   addCalculatedItem(field: PivotFieldRef, name: string, formula: string): number;
-  /** Replaces the formula of calculated item `calculatedItemIndex`. */
+  /** Replaces the formula of calculated item `calculatedItemIndex`.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setCalculatedItemFormula(calculatedItemIndex: number, formula: string): void;
-  /** Moves calculated item `calculatedItemIndex` to position `newIndex` in solve order. */
+  /** Moves calculated item `calculatedItemIndex` to position `newIndex` in solve order.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   moveCalculatedItem(calculatedItemIndex: number, newIndex: number): void;
-  /** Removes calculated item `calculatedItemIndex`, its item in the cache field and in every pivot. */
+  /** Removes calculated item `calculatedItemIndex`, its item in the cache field and in every pivot.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   removeCalculatedItem(calculatedItemIndex: number): void;
   /** Lists the shared items of cache field `field`; an item's position is its index. */
   listFieldSharedItems(field: PivotFieldRef): readonly PivotCacheValue[];
@@ -10083,21 +10221,41 @@ export interface PivotCache {
    *  date in the workbook's date system (not before 1900, not past 9999-12-31, else `StatusCode.InvalidArgument`),
    *  saved with seconds precision, and read through its local getters (see {@link DateInput}); a number is a number.
    *  Fails with `StatusCode.AlreadyExists` when the field already holds `value`: text that differs only in case is the
-   *  same item, while a `Date` and the number of its serial are different items. */
+   *  same item, while a `Date` and the number of its serial are different items.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   addFieldSharedItem(field: PivotFieldRef, value: number | string | boolean | null | Date | ErrorValue): number;
-  /** Drops every shared item from cache field `field`. */
+  /** Drops every shared item from cache field `field`.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   clearFieldSharedItems(field: PivotFieldRef): void;
   /** Returns the number of records on the cache. */
   getRecordCount(): number;
-  /** Appends a new empty record and returns its index. */
+  /** Appends a new empty record and returns its index.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   addRecord(): number;
-  /** Drops every record from the cache. */
+  /** Drops every record from the cache.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   clearRecords(): void;
   /** Reads cell `(recordIndex, field)`; see {@link PivotCacheValue}. An index past the end fails with
    *  `StatusCode.IndexOutOfRange`. */
   getRecordValue(recordIndex: number, field: PivotFieldRef): PivotCacheValue;
   /** Sets cell `(recordIndex, field)` to `value`; `null` is Blank and a `Date` is read as in
-   *  `addFieldSharedItem`. A {@link PivotCacheValue} read back from `getRecordValue` is accepted as is. */
+   *  `addFieldSharedItem`. A {@link PivotCacheValue} read back from `getRecordValue` is accepted as is.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   setRecordValue(
     recordIndex: number,
     field: PivotFieldRef,

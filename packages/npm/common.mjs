@@ -7376,7 +7376,13 @@ function makeFacade(Raw, registry, runtime, logSettings) {
 
     showDetails(row, col) {
       const [raw, sheet, pivot] = this.#locate();
-      return insertSheet(this.#sheet.workbook, raw.showPivotDetails(sheet, pivot, row, col));
+      const workbook = this.#sheet.workbook;
+      return trackCountedEdit(
+        raw,
+        () => raw.showPivotDetails(sheet, pivot, row, col),
+        (index) => insertSheet(workbook, index),
+        () => sheet,
+      );
     }
 
     // The whole patch is checked here and applied by one raw call; the record keys it cannot write are dropped.
@@ -9493,9 +9499,20 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       const holders = this.#hostFunctionHolders;
       const holder = { ...carrier, release: () => holders.delete(holder) };
       const registrationToken = new WeakRef(holder);
-      const registeredName = raw.addHostFunction(record, registrationToken);
       holders.add(holder);
-      return registeredName;
+      let retained = false;
+      try {
+        return trackCountedEdit(
+          raw,
+          () => raw.addHostFunction(record, registrationToken),
+          (name) => {
+            retained = true;
+            return name;
+          },
+        );
+      } finally {
+        if (!retained) holder.release();
+      }
     }
 
     removeHostFunction(name) {
