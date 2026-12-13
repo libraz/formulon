@@ -93,11 +93,9 @@ struct ExternalLinkRecord {
   std::string absolute_rel_id;
   std::string relative_target;
   std::string relative_rel_id;
-  /// The `/`-separated path of a link the engine created, relative to the book's rule folder (below it) or to its
-  /// parent (`../...`); the .xlsx writer spells the link with it. Empty otherwise.
-  std::string created_relative;
-  /// `created_relative` is the link's only target (the book is below the rule folder), not an alternate.
-  bool created_relative_is_target = false;
+  /// The engine created the link (`Workbook::bind_external_books`); a save spells it from `target` and the folder
+  /// the book is saved in (`spell_link`). A loaded link is saved as loaded.
+  bool created = false;
   bool target_external = true;
   bool target_path_missing = false;
   Kind kind = Kind::kUnknown;
@@ -119,6 +117,21 @@ class Workbook;
 /// differ (the book was moved) or neither exists. Also empty when `rec` has no
 /// target or a relative target with a `.` or `..` segment.
 std::string linked_book_path(const Workbook& wb, const ExternalLinkRecord& rec);
+
+/// The relationship targets a save writes for one link, with the ids of the two alternate URLs. An empty id
+/// leaves the choice to the writer.
+struct ExternalLinkSpelling {
+  std::string target;
+  std::string absolute_target;
+  std::string absolute_rel_id;
+  std::string relative_target;
+  std::string relative_rel_id;
+};
+
+/// How `wb` saves `rec`: a loaded link as loaded; a created link spelled from its target and the folder `wb` is
+/// saved in (see `linked_book_path`), with the absolute URL as `rId2` and the relative URL as `rId3`, or `rId2`
+/// with no absolute URL. Both container writers spell links through this.
+ExternalLinkSpelling spell_link(const Workbook& wb, const ExternalLinkRecord& rec);
 
 }  // namespace formulon
 

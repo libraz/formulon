@@ -441,15 +441,15 @@ std::string bind_self_book_names(std::string_view text, std::string_view file_na
   return out;
 }
 
-std::string display_path_for_link_target(std::string_view target) {
+std::string display_path_for_link_target(std::string_view target, std::string_view main_root) {
   if (strings::starts_with(target, "file://")) {
     const std::string_view rest = target.substr(7);
     if (!rest.empty() && rest.front() == '/') {
-      // file:///<path>: a drive path or a POSIX absolute path.
+      // file:///<path>: a drive path, a `\\server\share` path or a POSIX absolute path.
       const std::string path = percent_decode(rest.substr(1));
       const bool drive =
           path.size() >= 3 && strings::is_ascii_alpha(path[0]) && path[1] == ':' && detail::IsPathSeparator(path[2]);
-      if (drive) {
+      if (drive || strings::starts_with(path, "\\\\")) {
         return WithBackslashes(DirectoryPrefix(path));
       }
       return std::string(DirectoryPrefix(percent_decode(rest)));
@@ -468,6 +468,10 @@ std::string display_path_for_link_target(std::string_view target) {
     return last >= host ? std::string(target.substr(0, last + 1)) : std::string();
   }
   if (!target.empty() && target.front() == '/') {
+    // A path below a drive or share is a `file:` URL path on the root of the book it is read from.
+    if (!main_root.empty() && (target.size() < 2U || target[1] != '/')) {
+      return WithBackslashes(std::string(main_root) + percent_decode(DirectoryPrefix(target)));
+    }
     return std::string(DirectoryPrefix(target));
   }
   return std::string();

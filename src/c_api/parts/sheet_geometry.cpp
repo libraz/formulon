@@ -76,13 +76,13 @@ extern "C" fm_status_t fm_sheet_get_cell_rect_pt(const fm_workbook_t* wb, size_t
   for (const double chars : formulon::print::column_widths_chars(sheet, first_col, last_col, model)) {
     width += formulon::column_chars_to_points(chars, model);
   }
-  const double y = formulon::print::row_offset_pt(sheet, first_row);
+  const double y = formulon::print::row_offset_pt(sheet, first_row, model);
   reset_record(out);
   out->x = formulon::print::column_offset_pt(sheet, first_col, model);
   out->y = y;
   out->width_pt = width;
-  out->height_pt = first_row == last_row ? formulon::print::effective_row_height_pt(sheet, first_row)
-                                         : formulon::print::row_offset_pt(sheet, last_row + 1U) - y;
+  out->height_pt = first_row == last_row ? formulon::print::effective_row_height_pt(sheet, first_row, model)
+                                         : formulon::print::row_offset_pt(sheet, last_row + 1U, model) - y;
   return 0;
 }
 
@@ -118,7 +118,8 @@ extern "C" fm_status_t fm_sheet_get_row_height_pt(const fm_workbook_t* wb, size_
   if (auto rc = check_sheet_row(wb, sheet_index, row); rc != 0) {
     return rc;
   }
-  *out_pt = formulon::print::effective_row_height_pt(wb->workbook().sheet(sheet_index), row);
+  *out_pt = formulon::print::effective_row_height_pt(wb->workbook().sheet(sheet_index), row,
+                                                     width_model_for(wb, FM_GEOMETRY_MODE_DISPLAY));
   return 0;
 }
 

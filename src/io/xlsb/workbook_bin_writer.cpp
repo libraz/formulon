@@ -19,6 +19,7 @@
 #include "cf/cf_types.h"
 #include "external_book.h"
 #include "external_link.h"
+#include "io/abs_path.h"
 #include "io/dynamic_array_formula.h"
 #include "io/external_link_use.h"
 #include "io/future_functions.h"
@@ -59,15 +60,12 @@ namespace {
 constexpr std::uint8_t kAbsPathAcBegin[] = {0x01, 0x00, 0x03, 0x0f, 0x00, 0x80};
 
 /// The BrtACBegin / BrtAbsPath15 / BrtACEnd block naming the location's
-/// folder with a trailing `/`, as Excel writes it after BrtWbProp; nothing
+/// folder (`abs_path_text`), as Excel writes it after BrtWbProp; nothing
 /// when the location has no folder.
 void emit_abs_path(std::vector<std::uint8_t>& dst, const Workbook& wb) {
-  if (!wb.location() || !wb.location()->directory) {
+  const std::string url = abs_path_text(wb);
+  if (url.empty()) {
     return;
-  }
-  std::string url = *wb.location()->directory;
-  if (url.back() != '/') {
-    url.push_back('/');
   }
   std::vector<std::uint8_t> payload;
   emit_xlwidestring(payload, url);

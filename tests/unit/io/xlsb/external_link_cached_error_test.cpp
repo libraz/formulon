@@ -13,6 +13,7 @@
 #include "io/xlsb/external_link_writer.h"
 #include "io/xlsb/record.h"
 #include "value.h"
+#include "workbook.h"
 
 namespace formulon {
 namespace io {
@@ -29,7 +30,7 @@ ErrorCode CachedErrorAfterWrite(ErrorCode written) {
   XlsbLinkTables tables;
   tables.index = 1;
   tables.sheet_names = {"S"};
-  const std::vector<std::uint8_t> bin = build_external_link_bin(link, tables);
+  const std::vector<std::uint8_t> bin = build_external_link_bin(Workbook::create(), link, tables);
   auto book = read_external_link_bin(ByteSpan{bin.data(), bin.size()});
   EXPECT_TRUE(static_cast<bool>(book));
   if (!book) {
@@ -66,7 +67,7 @@ TEST(XlsbExternalLinkCachedError, NonFiniteNumbersAreStoredAsNumErrors) {
   XlsbLinkTables tables;
   tables.index = 1;
   tables.sheet_names = {"S"};
-  const std::vector<std::uint8_t> bin = build_external_link_bin(link, tables);
+  const std::vector<std::uint8_t> bin = build_external_link_bin(Workbook::create(), link, tables);
   auto book = read_external_link_bin(ByteSpan{bin.data(), bin.size()});
   ASSERT_TRUE(static_cast<bool>(book));
   for (std::uint32_t col = 0; col < 3U; ++col) {
@@ -90,7 +91,7 @@ TEST(XlsbExternalLinkCachedError, OffGridColumnDoesNotAliasTheNextRow) {
   XlsbLinkTables tables;
   tables.index = 1;
   tables.sheet_names = {"S"};
-  std::vector<std::uint8_t> bin = build_external_link_bin(link, tables);
+  std::vector<std::uint8_t> bin = build_external_link_bin(Workbook::create(), link, tables);
   // Rewrite the column of the (0, 5) cell to 16384, one past the grid.
   std::vector<std::uint8_t> needle = {5, 0, 0, 0};
   const double seven = 7.0;

@@ -107,7 +107,7 @@ test('getSheetFormatDefaults reports the effective default width and height', as
   let d = wb.sheet(0).getFormatDefaults();
   // Stored width of the base-8 Calibri 11 default (64 px, shown as 8.43).
   assert.equal(d.effectiveDefaultColumnWidthChars, 2340 / 256);
-  assert.equal(d.effectiveDefaultRowHeightPt, 102 / 7);
+  assert.equal(d.effectiveDefaultRowHeightPt, 15); // Calibri 11 row height on Windows.
   wb.sheet(0).updateFormatDefaults({ defaultColumnWidthChars: 12.5, defaultRowHeightPt: 20.25 });
   d = wb.sheet(0).getFormatDefaults();
   assert.equal(d.effectiveDefaultColumnWidthChars, 12.5);

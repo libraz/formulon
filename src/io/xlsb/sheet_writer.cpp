@@ -341,13 +341,13 @@ std::vector<std::string> hyperlink_relationship_ids(const Sheet& sheet) {
 Expected<std::vector<std::uint8_t>, Error> emit_sheet(
     const Sheet& sheet, HostFunctionRecalc host, SstBuilder& sst, const std::vector<std::string>& sheet_names,
     const SheetRangeTable& sheet_ranges, const NameTable& name_table, const std::vector<std::string>& hyperlink_ids,
-    double unsized_column_width, std::uint32_t* downgraded_formula_count, std::uint32_t dynamic_array_ifmd,
-    const NameShapes& name_shapes, const std::vector<std::string>& table_part_rel_ids, std::string_view drawing_rel_id,
-    bool owns_drawing, const RichErrorVmMap* rich_error_vm, std::string_view book_directory,
-    const std::optional<PhoneticProperties>& absent_phonetic, const CellStyleSavePlan* style_plan,
-    std::string_view legacy_drawing_rel_id, const Workbook::SavedRecalcMarks* recalc_marks,
-    const std::vector<std::uint8_t>* custom_views, const Theme& theme, bool selected_by_save,
-    const std::vector<DifferentialFormat>* dxfs) {
+    double unsized_column_width, double unsized_row_height, std::uint32_t* downgraded_formula_count,
+    std::uint32_t dynamic_array_ifmd, const NameShapes& name_shapes, const std::vector<std::string>& table_part_rel_ids,
+    std::string_view drawing_rel_id, bool owns_drawing, const RichErrorVmMap* rich_error_vm,
+    std::string_view book_directory, const std::optional<PhoneticProperties>& absent_phonetic,
+    const CellStyleSavePlan* style_plan, std::string_view legacy_drawing_rel_id,
+    const Workbook::SavedRecalcMarks* recalc_marks, const std::vector<std::uint8_t>* custom_views, const Theme& theme,
+    bool selected_by_save, const std::vector<DifferentialFormat>* dxfs) {
   std::vector<std::uint8_t> body;
   // Every part of the save reads one view of the sheet's conditional formats.
   const std::vector<cf::ConditionalFormat> cf_formats =
@@ -362,10 +362,10 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
   const auto own_index =
       static_cast<std::size_t>(std::find(sheet_names.begin(), sheet_names.end(), sheet.name()) - sheet_names.begin());
   // BrtWsFmtInfo always carries a row height, so an unset default is written
-  // as Excel's standard row height.
+  // as the height the sheet lays out at.
   SheetFormatDefaults format_defaults = WithDerivedOutlineLevels(sheet.format_defaults(), sheet.layout());
   if (!format_defaults.has_default_row_height) {
-    format_defaults.default_row_height = ooxml_defaults::kStandardRowHeightPt;
+    format_defaults.default_row_height = unsized_row_height;
     format_defaults.has_default_row_height = true;
   }
   // A row without its own height states the default, truncated to twips as BrtWsFmtInfo stores it.

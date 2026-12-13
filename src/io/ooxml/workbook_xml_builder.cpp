@@ -24,6 +24,7 @@
 #include "calc_settings.h"
 #include "default_content_type.h"
 #include "defined_name.h"
+#include "io/abs_path.h"
 #include "io/dynamic_array_formula.h"
 #include "io/future_functions.h"
 #include "io/ooxml/emission_plan.h"
@@ -276,16 +277,13 @@ constexpr std::string_view kCtExternalLink =
     "application/vnd.openxmlformats-officedocument.spreadsheetml.externalLink+xml";
 
 /// The `x15ac:absPath` Excel writes after `<workbookPr>`, inside its
-/// `mc:AlternateContent`, naming the location's folder with a trailing `/`;
+/// `mc:AlternateContent`, naming the location's folder (`abs_path_text`);
 /// empty when the location has no folder. `x15` is declared here unless the
 /// root already declares it, so the `Requires` prefix always resolves.
 std::string BuildAbsPath(const Workbook& wb) {
-  if (!wb.location() || !wb.location()->directory) {
+  const std::string url = abs_path_text(wb);
+  if (url.empty()) {
     return {};
-  }
-  std::string url = *wb.location()->directory;
-  if (url.back() != '/') {
-    url.push_back('/');
   }
   std::string out = "<mc:AlternateContent";
   append_xml_ns_decl(out, "mc", kNsMarkupCompat);

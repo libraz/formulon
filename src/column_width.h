@@ -22,6 +22,9 @@
 // through 96-DPI pixels; Mac lays columns out in whole points, one pixel being
 // one point. A Normal font outside the host's table falls back to that host's
 // Calibri 11 figure and reports `calibrated == false`.
+//
+// The model also carries the row height of a sheet that declares no default:
+// the Normal font's automatic row height on screen, 102/7 pt in print.
 
 #ifndef FORMULON_COLUMN_WIDTH_H_
 #define FORMULON_COLUMN_WIDTH_H_
@@ -42,7 +45,7 @@ struct FontRecord;
 struct StylesTable;
 struct Theme;
 
-/// Which column-width figure a conversion uses.
+/// Which figure a conversion uses for column widths and the default row height.
 enum class GeometryMode : std::int32_t {
   kDisplay = 0,  ///< Screen figure of the profile's host.
   kPrint = 1,    ///< Print-layout figure used by pagination (Mac: the screen figure).
@@ -61,6 +64,8 @@ struct ColumnWidthModel {
   /// False when `(normal_font_name, normal_font_size)` is not a tabulated
   /// calibration point of `host` and its Calibri 11 figure was used instead.
   bool calibrated = true;
+  /// Row height, in points, of a sheet without `<sheetFormatPr defaultRowHeight>`.
+  double row_height_pt = 0.0;
   ExcelHost host = ExcelHost::kWin365;  ///< Host whose table the model uses.
   const char* platform = "win";         ///< `"win"` or `"mac"`, spelling of `host`.
 };
@@ -100,6 +105,10 @@ double column_display_chars(double chars, const ColumnWidthModel& model);
 /// Calibri 11, base 8: 9.140625, shown as 8.43). On Mac a sheet that stores
 /// no default row height (no `<sheetFormatPr>`) derives it from base 10.
 double default_column_width_chars(const Sheet& sheet, const ColumnWidthModel& model);
+
+/// The sheet's default row height in points: `defaultRowHeight`, else the
+/// model's `row_height_pt`.
+double default_row_height_pt(const Sheet& sheet, const ColumnWidthModel& model);
 
 }  // namespace formulon
 

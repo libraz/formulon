@@ -26,8 +26,9 @@ namespace xlsb {
 namespace {
 
 constexpr std::uint64_t kRowHeaderBytes = sizeof(SheetDecodeState::DecodedRowHeader);
-// Calibri 11 default width; no sheet here has a column entry.
+// Calibri 11 default width and row height; no sheet here has a column entry.
 constexpr double kUnsizedColumnWidth = 9.140625;
+constexpr double kUnsizedRowHeight = 15.0;
 
 Workbook StyledWorkbook() {
   Workbook wb = Workbook::create();
@@ -38,7 +39,7 @@ Workbook StyledWorkbook() {
 std::vector<std::uint8_t> EmitBody(const Sheet& sheet) {
   SstBuilder sst;
   auto body = emit_sheet(sheet, {}, sst, {sheet.name()}, SheetRangeTable{}, NameTable{},
-                         hyperlink_relationship_ids(sheet), kUnsizedColumnWidth);
+                         hyperlink_relationship_ids(sheet), kUnsizedColumnWidth, kUnsizedRowHeight);
   EXPECT_TRUE(static_cast<bool>(body)) << body.error().message;
   return body.value();
 }

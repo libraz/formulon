@@ -45,19 +45,19 @@ struct LinkRelIds {
   std::string relative;  // Empty without a relative URL.
 };
 
-/// The rel ids the part names its target and absolute URL by: the loaded
+/// The rel ids the part names its target and alternate URLs by: the spelled
 /// ones, else `rId1` / `rId2` as Excel numbers them.
-LinkRelIds RelIdsOf(const ExternalLinkRecord& link) {
+LinkRelIds RelIdsOf(const ExternalLinkRecord& link, const ExternalLinkSpelling& spelling) {
   LinkRelIds ids;
   ids.target = link.body_rel_id.empty() ? std::string("rId1") : link.body_rel_id;
-  if (!link.absolute_target.empty()) {
-    ids.absolute = link.absolute_rel_id;
+  if (!spelling.absolute_target.empty()) {
+    ids.absolute = spelling.absolute_rel_id;
     if (ids.absolute.empty() || ids.absolute == ids.target) {
       ids.absolute = ids.target == "rId2" ? "rId1" : "rId2";
     }
   }
-  if (!link.relative_target.empty()) {
-    ids.relative = link.relative_rel_id;
+  if (!spelling.relative_target.empty()) {
+    ids.relative = spelling.relative_rel_id;
     if (ids.relative.empty() || ids.relative == ids.target || ids.relative == ids.absolute) {
       for (const char* candidate : {"rId3", "rId2", "rId1"}) {
         if (ids.target != candidate && ids.absolute != candidate) {
@@ -185,8 +185,9 @@ std::string external_link_part_path(std::size_t position) {
   return "xl/externalLinks/externalLink" + std::to_string(position) + ".bin";
 }
 
-std::vector<std::uint8_t> build_external_link_bin(const ExternalLinkRecord& link, const XlsbLinkTables& tables) {
-  const LinkRelIds ids = RelIdsOf(link);
+std::vector<std::uint8_t> build_external_link_bin(const Workbook& wb, const ExternalLinkRecord& link,
+                                                  const XlsbLinkTables& tables) {
+  const LinkRelIds ids = RelIdsOf(link, spell_link(wb, link));
   const ExternalBook& book = link.book;
   std::vector<std::uint8_t> out;
   std::vector<std::uint8_t> p;
@@ -238,23 +239,25 @@ std::vector<std::uint8_t> build_external_link_bin(const ExternalLinkRecord& link
   return out;
 }
 
-std::string build_external_link_rels(const ExternalLinkRecord& link) {
-  const LinkRelIds ids = RelIdsOf(link);
+std::string build_external_link_rels(const Workbook& wb, const ExternalLinkRecord& link) {
+  const ExternalLinkSpelling spelling = spell_link(wb, link);
+  const LinkRelIds ids = RelIdsOf(link, spelling);
   std::string out;
   out.append(kXmlDecl);
   BeginRelationships(out);
   // Excel lists the relative URL, then the absolute one, then the target.
   if (!ids.relative.empty()) {
-    AppendRelationship(out, ids.relative, kRelExternalLinkPath, link.relative_target, /*target_external=*/true,
+    AppendRelationship(out, ids.relative, kRelExternalLinkPath, spelling.relative_target, /*target_external=*/true,
                        /*escape_target=*/true);
   }
   if (!ids.absolute.empty()) {
-    AppendRelationship(out, ids.absolute, kRelExternalLinkPath, link.absolute_target, /*target_external=*/true,
+    AppendRelationship(out, ids.absolute, kRelExternalLinkPath, spelling.absolute_target, /*target_external=*/true,
                        /*escape_target=*/true);
   }
   // A missing-path target is stored decoded and re-encoded with only a space and `%` escaped, as Excel does.
-  const std::string target =
-      link.target_path_missing ? parser::percent_encode_target(parser::percent_decode(link.target)) : link.target;
+  const std::string target = link.target_path_missing
+                                 ? parser::percent_encode_target(parser::percent_decode(spelling.target))
+                                 : spelling.target;
   AppendRelationship(out, ids.target, link.target_path_missing ? kRelExternalLinkPathMissing : kRelExternalLinkPath,
                      target, link.target_external, /*escape_target=*/true);
   EndRelationships(out);

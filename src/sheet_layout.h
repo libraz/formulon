@@ -103,9 +103,9 @@ namespace ooxml_defaults {
 /// `<sheetFormatPr baseColWidth>` default (characters).
 inline constexpr double kBaseColWidthChars = 8.0;
 
-/// Excel's row height, in points, when neither a `<row ht>` override nor
-/// `<sheetFormatPr defaultRowHeight>` applies. The nominal 15.0 is the
-/// 96-DPI screen figure; Excel resolves 102/7.
+/// Print row height, in points, when neither a `<row ht>` override nor
+/// `<sheetFormatPr defaultRowHeight>` applies. On screen such a row takes the
+/// Normal font's row height instead (`default_row_height_pt`).
 inline constexpr double kStandardRowHeightPt = 102.0 / 7.0;
 
 /// `<pageSetup paperSize>` default (9 = A4).

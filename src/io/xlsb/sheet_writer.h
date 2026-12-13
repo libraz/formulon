@@ -81,7 +81,8 @@ std::vector<std::string> hyperlink_relationship_ids(const Sheet& sheet);
 /// `hyperlink_ids` is `hyperlink_relationship_ids(sheet)`, which the caller
 /// also needs for the sheet's relationships part. `unsized_column_width` is
 /// the width a column with none of its own is written at
-/// (`default_column_width_chars`).
+/// (`default_column_width_chars`); `unsized_row_height` is the BrtWsFmtInfo
+/// row height of a sheet without a declared one (`default_row_height_pt`).
 /// `owns_drawing` drops every retained BrtDrawing record; a non-empty
 /// `drawing_rel_id` then writes the one record naming the sheet's drawing.
 /// `rich_error_vm` gives the value-metadata index of each error cell saved
@@ -102,7 +103,7 @@ std::vector<std::string> hyperlink_relationship_ids(const Sheet& sheet);
 Expected<std::vector<std::uint8_t>, Error> emit_sheet(
     const Sheet& sheet, HostFunctionRecalc host, SstBuilder& sst, const std::vector<std::string>& sheet_names,
     const SheetRangeTable& sheet_ranges, const NameTable& name_table, const std::vector<std::string>& hyperlink_ids,
-    double unsized_column_width, std::uint32_t* downgraded_formula_count = nullptr,
+    double unsized_column_width, double unsized_row_height, std::uint32_t* downgraded_formula_count = nullptr,
     std::uint32_t dynamic_array_ifmd = 0, const NameShapes& name_shapes = NameShapes(),
     const std::vector<std::string>& table_part_rel_ids = {}, std::string_view drawing_rel_id = {},
     bool owns_drawing = false, const RichErrorVmMap* rich_error_vm = nullptr, std::string_view book_directory = {},

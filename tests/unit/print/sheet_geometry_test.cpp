@@ -19,6 +19,9 @@ constexpr double kDisplayMdw = 5.25;
 constexpr double kDisplayPad = 3.75;
 constexpr double kPrintMdw = 39.0 / 7.0;
 constexpr double kPrintPad = 27.0 / 7.0;
+// Row height of a sheet without a declared default: Calibri 11's automatic
+// height on screen, the DPI-stable figure in print.
+constexpr double kDisplayRowPt = 15.0;
 constexpr double kStandardRowPt = 102.0 / 7.0;
 // Stored widths (padding included) Excel writes for Calibri 11 columns of
 // 8.43 (the base-8 default, 64 px) and 30 displayed characters (215 px).
@@ -214,8 +217,47 @@ TEST(SheetGeometry, DefaultsFallBackToExcelStandards) {
   Workbook wb = Workbook::create();
   const Sheet& sheet = wb.sheet(0);
   const ColumnWidthModel model = resolve_column_width_model(wb, wb.excel_profile(), GeometryMode::kDisplay);
+  const ColumnWidthModel print = resolve_column_width_model(wb, wb.excel_profile(), GeometryMode::kPrint);
   EXPECT_DOUBLE_EQ(default_column_width_chars(sheet, model), kStandardColChars);
-  EXPECT_DOUBLE_EQ(default_row_height_pt(sheet), kStandardRowPt);
+  EXPECT_DOUBLE_EQ(default_row_height_pt(sheet, model), kDisplayRowPt);
+  EXPECT_DOUBLE_EQ(default_row_height_pt(sheet, print), kStandardRowPt);
+}
+
+TEST(SheetGeometry, UndeclaredDisplayRowHeightFollowsTheNormalFont) {
+  Workbook wb = Workbook::create();
+  SetNormalFont(&wb, "游ゴシック", 11.0);
+  const Sheet& sheet = wb.sheet(0);
+  const ColumnWidthModel display = resolve_column_width_model(wb, wb.excel_profile(), GeometryMode::kDisplay);
+  const ColumnWidthModel print = resolve_column_width_model(wb, wb.excel_profile(), GeometryMode::kPrint);
+  EXPECT_DOUBLE_EQ(default_row_height_pt(sheet, display), 18.75);
+  EXPECT_DOUBLE_EQ(effective_row_height_pt(sheet, 3, display), 18.75);
+  EXPECT_DOUBLE_EQ(row_offset_pt(sheet, 4, display), 4.0 * 18.75);
+  EXPECT_DOUBLE_EQ(default_row_height_pt(sheet, print), kStandardRowPt);
+  EXPECT_DOUBLE_EQ(row_offset_pt(sheet, 4, print), 4.0 * kStandardRowPt);
+}
+
+TEST(SheetGeometry, UndeclaredDisplayRowHeightFollowsTheMacHost) {
+  Workbook wb = Workbook::create();
+  wb.set_excel_profile(mac_365_ja_jp_profile());
+  SetNormalFont(&wb, "游ゴシック", 11.0);
+  const Sheet& sheet = wb.sheet(0);
+  const ColumnWidthModel display = resolve_column_width_model(wb, wb.excel_profile(), GeometryMode::kDisplay);
+  const ColumnWidthModel print = resolve_column_width_model(wb, wb.excel_profile(), GeometryMode::kPrint);
+  // Mac lays 游ゴシック 11 rows out at 18 pt (Windows: 18.75); print keeps the DPI-stable figure.
+  EXPECT_DOUBLE_EQ(default_row_height_pt(sheet, display), 18.0);
+  EXPECT_DOUBLE_EQ(default_row_height_pt(sheet, print), kStandardRowPt);
+}
+
+TEST(SheetGeometry, DeclaredRowHeightWinsInBothModes) {
+  Workbook wb = Workbook::create();
+  Sheet& sheet = wb.sheet(0);
+  sheet.mutable_format_defaults().has_default_row_height = true;
+  sheet.mutable_format_defaults().default_row_height = 21.0;
+  const ColumnWidthModel display = resolve_column_width_model(wb, wb.excel_profile(), GeometryMode::kDisplay);
+  const ColumnWidthModel print = resolve_column_width_model(wb, wb.excel_profile(), GeometryMode::kPrint);
+  EXPECT_DOUBLE_EQ(default_row_height_pt(sheet, display), 21.0);
+  EXPECT_DOUBLE_EQ(default_row_height_pt(sheet, print), 21.0);
+  EXPECT_DOUBLE_EQ(row_offset_pt(sheet, 2, display), row_offset_pt(sheet, 2, print));
 }
 
 TEST(SheetGeometry, SheetDefaultsOverrideStandards) {
@@ -227,17 +269,18 @@ TEST(SheetGeometry, SheetDefaultsOverrideStandards) {
   sheet.mutable_format_defaults().default_row_height = 20.0;
   const ColumnWidthModel model = resolve_column_width_model(wb, wb.excel_profile(), GeometryMode::kDisplay);
   EXPECT_DOUBLE_EQ(effective_column_width_chars(sheet, 5, model), 12.0);
-  EXPECT_DOUBLE_EQ(effective_row_height_pt(sheet, 5), 20.0);
+  EXPECT_DOUBLE_EQ(effective_row_height_pt(sheet, 5, model), 20.0);
 }
 
 TEST(SheetGeometry, DefaultHiddenRowsHaveZeroImplicitExtent) {
   Workbook wb = Workbook::create();
   Sheet& sheet = wb.sheet(0);
   sheet.mutable_format_defaults().zero_height = true;
+  const ColumnWidthModel model = resolve_column_width_model(wb, wb.excel_profile(), GeometryMode::kPrint);
 
-  EXPECT_DOUBLE_EQ(default_row_height_pt(sheet), kStandardRowPt);
-  EXPECT_DOUBLE_EQ(effective_row_height_pt(sheet, 0), 0.0);
-  EXPECT_DOUBLE_EQ(row_offset_pt(sheet, 4), 0.0);
+  EXPECT_DOUBLE_EQ(default_row_height_pt(sheet, model), kStandardRowPt);
+  EXPECT_DOUBLE_EQ(effective_row_height_pt(sheet, 0, model), 0.0);
+  EXPECT_DOUBLE_EQ(row_offset_pt(sheet, 4, model), 0.0);
 
   RowLayout visible;
   visible.row = 1U;
@@ -247,20 +290,20 @@ TEST(SheetGeometry, DefaultHiddenRowsHaveZeroImplicitExtent) {
   AddRow(&sheet, 2U, 25.0, false);
   AddRow(&sheet, 3U, 0.0, true);
 
-  EXPECT_DOUBLE_EQ(effective_row_height_pt(sheet, 0), 0.0);
-  EXPECT_DOUBLE_EQ(effective_row_height_pt(sheet, 1), kStandardRowPt);
-  EXPECT_DOUBLE_EQ(effective_row_height_pt(sheet, 2), 25.0);
-  EXPECT_DOUBLE_EQ(effective_row_height_pt(sheet, 3), 0.0);
-  EXPECT_DOUBLE_EQ(effective_row_height_pt(sheet, 4), 0.0);
+  EXPECT_DOUBLE_EQ(effective_row_height_pt(sheet, 0, model), 0.0);
+  EXPECT_DOUBLE_EQ(effective_row_height_pt(sheet, 1, model), kStandardRowPt);
+  EXPECT_DOUBLE_EQ(effective_row_height_pt(sheet, 2, model), 25.0);
+  EXPECT_DOUBLE_EQ(effective_row_height_pt(sheet, 3, model), 0.0);
+  EXPECT_DOUBLE_EQ(effective_row_height_pt(sheet, 4, model), 0.0);
 
-  const std::vector<double> heights = row_heights_pt(sheet, 0, 4);
+  const std::vector<double> heights = row_heights_pt(sheet, 0, 4, model);
   ASSERT_EQ(heights.size(), 5U);
   EXPECT_DOUBLE_EQ(heights[0], 0.0);
   EXPECT_DOUBLE_EQ(heights[1], kStandardRowPt);
   EXPECT_DOUBLE_EQ(heights[2], 25.0);
   EXPECT_DOUBLE_EQ(heights[3], 0.0);
   EXPECT_DOUBLE_EQ(heights[4], 0.0);
-  EXPECT_DOUBLE_EQ(row_offset_pt(sheet, 4), kStandardRowPt + 25.0);
+  EXPECT_DOUBLE_EQ(row_offset_pt(sheet, 4, model), kStandardRowPt + 25.0);
 }
 
 TEST(SheetGeometry, OverridesAndHiddenTracksShapeEffectiveSizes) {
@@ -275,20 +318,20 @@ TEST(SheetGeometry, OverridesAndHiddenTracksShapeEffectiveSizes) {
   EXPECT_DOUBLE_EQ(effective_column_width_chars(sheet, 0, model), kStandardColChars);
   EXPECT_DOUBLE_EQ(effective_column_width_chars(sheet, 1, model), 10.0);
   EXPECT_DOUBLE_EQ(effective_column_width_chars(sheet, 2, model), 0.0);
-  EXPECT_DOUBLE_EQ(effective_row_height_pt(sheet, 0), kStandardRowPt);
-  EXPECT_DOUBLE_EQ(effective_row_height_pt(sheet, 1), 30.0);
-  EXPECT_DOUBLE_EQ(effective_row_height_pt(sheet, 2), 0.0);
+  EXPECT_DOUBLE_EQ(effective_row_height_pt(sheet, 0, model), kDisplayRowPt);
+  EXPECT_DOUBLE_EQ(effective_row_height_pt(sheet, 1, model), 30.0);
+  EXPECT_DOUBLE_EQ(effective_row_height_pt(sheet, 2, model), 0.0);
 
   const std::vector<double> widths = column_widths_chars(sheet, 0, 3, model);
   ASSERT_EQ(widths.size(), 4U);
   EXPECT_DOUBLE_EQ(widths[1], 10.0);
   EXPECT_DOUBLE_EQ(widths[2], 0.0);
   EXPECT_DOUBLE_EQ(widths[3], kStandardColChars);
-  const std::vector<double> heights = row_heights_pt(sheet, 1, 3);
+  const std::vector<double> heights = row_heights_pt(sheet, 1, 3, model);
   ASSERT_EQ(heights.size(), 3U);
   EXPECT_DOUBLE_EQ(heights[0], 30.0);
   EXPECT_DOUBLE_EQ(heights[1], 0.0);
-  EXPECT_DOUBLE_EQ(heights[2], kStandardRowPt);
+  EXPECT_DOUBLE_EQ(heights[2], kDisplayRowPt);
 }
 
 TEST(SheetGeometry, OverlappingColumnSpansResolveFirstWinsInLinearTime) {
@@ -323,9 +366,10 @@ TEST(SheetGeometry, RowOffsetUsesFirstUnsortedDuplicateOverrideOnce) {
   AddRow(&sheet, 5U, 20.0, false);
   AddRow(&sheet, 2U, 30.0, false);
   AddRow(&sheet, 5U, 40.0, false);
+  const ColumnWidthModel model = resolve_column_width_model(wb, wb.excel_profile(), GeometryMode::kPrint);
 
   const double expected = kStandardRowPt * 6.0 + (20.0 - kStandardRowPt) + (30.0 - kStandardRowPt);
-  EXPECT_DOUBLE_EQ(row_offset_pt(sheet, 6U), expected);
+  EXPECT_DOUBLE_EQ(row_offset_pt(sheet, 6U, model), expected);
 }
 
 TEST(SheetGeometry, CellRectHasTopLeftOriginAndSkipsHiddenTracks) {
@@ -341,16 +385,16 @@ TEST(SheetGeometry, CellRectHasTopLeftOriginAndSkipsHiddenTracks) {
   EXPECT_DOUBLE_EQ(a1.x, 0.0);
   EXPECT_DOUBLE_EQ(a1.y, 0.0);
   EXPECT_DOUBLE_EQ(a1.width, kStandardColPt);
-  EXPECT_DOUBLE_EQ(a1.height, kStandardRowPt);
+  EXPECT_DOUBLE_EQ(a1.height, kDisplayRowPt);
 
   // D4: column C is hidden (zero width) and row 3 is hidden (zero height).
   const RectPt d4 = cell_rect_pt(sheet, 3, 3, model);
   const double col_a = kStandardColPt;
   const double col_b = 52.5;
   EXPECT_DOUBLE_EQ(d4.x, col_a + col_b);
-  EXPECT_DOUBLE_EQ(d4.y, kStandardRowPt + 30.0);
+  EXPECT_DOUBLE_EQ(d4.y, kDisplayRowPt + 30.0);
   EXPECT_DOUBLE_EQ(d4.width, col_a);
-  EXPECT_DOUBLE_EQ(d4.height, kStandardRowPt);
+  EXPECT_DOUBLE_EQ(d4.height, kDisplayRowPt);
 
   const RectPt hidden = cell_rect_pt(sheet, 2, 2, model);
   EXPECT_DOUBLE_EQ(hidden.width, 0.0);

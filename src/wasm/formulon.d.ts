@@ -413,27 +413,13 @@ export interface PictureValue {
  *  that kind needs, and throws `TypeError` when that field is missing or has
  *  the wrong type; `BoolValue.boolean` must be a `boolean`, not 0 / 1. */
 export type Value =
-  | BlankValue
-  | NumberValue
-  | BoolValue
-  | TextValue
-  | ErrorValue
-  | ArrayValue
-  | RefValue
-  | LambdaValue
-  | PictureValue;
+  BlankValue | NumberValue | BoolValue | TextValue | ErrorValue | ArrayValue | RefValue | LambdaValue | PictureValue;
 
 /** A value as plain JS data, as the primary reads return it: `null` for blank, a `number`, a `boolean`, a
  *  `string`, an {@link ExcelError}, an {@link ExcelPicture}, or the rows of an array result. A read that must keep every distinction
  *  (`getTypedValues` before `setValues`) uses the `*Typed*` variant. */
 export type NativeValue =
-  | null
-  | number
-  | boolean
-  | string
-  | ExcelError
-  | ExcelPicture
-  | readonly (readonly NativeValue[])[];
+  null | number | boolean | string | ExcelError | ExcelPicture | readonly (readonly NativeValue[])[];
 
 /**
  * Return type of `Workbook.saveWithDiagnostics(format)`.
@@ -2098,10 +2084,11 @@ export interface PaginationPage {
   readonly heightPt: number;
 }
 
-/** Which column-width figure a geometry call uses.
+/** Which figure a geometry call uses for column widths and the default row height.
  *  `Display` is the screen figure of the workbook profile's host: Windows `Range.Width` at 96 DPI, or Mac Excel's
- *  whole-point layout. `Print` is the DPI-stable Windows figure pagination breaks on, on every host. Row heights are
- *  identical in both. */
+ *  whole-point layout. `Print` is the DPI-stable Windows figure pagination breaks on, on every host. A sheet that
+ *  declares no default row height lays rows out at the Normal font's row height in `Display` and at 102/7 pt in
+ *  `Print`. */
 export const GeometryMode: Readonly<{
   Display: 0;
   Print: 1;
@@ -2175,8 +2162,8 @@ export interface SheetFormatDefaults extends SheetFormatDefaultsInput {
    *  row height (no `<sheetFormatPr>`) derives it from base 10, although `baseColumnWidthChars` still reads 8.
    *  Read-only. */
   readonly effectiveDefaultColumnWidthChars: number;
-  /** Points the sheet lays rows out with: the stated default row height when set, else 102/7 (about 14.57); 0 when the
-   *  sheet hides rows by default. Read-only. */
+  /** Points the sheet lays rows out with on screen: the stated default row height when set, else the Normal font's row
+   *  height on the profile's host (Windows Calibri 11: 15); 0 when the sheet hides rows by default. Read-only. */
   readonly effectiveDefaultRowHeightPt: number;
 }
 
@@ -9053,7 +9040,7 @@ export interface Sheet {
   /** `getColumnWidthPt` for the A1 column `a1` (`"B"`); a span of several columns fails with
    *  `StatusCode.InvalidArgument`. */
   getColumnWidthPt(a1: string, mode?: GeometryMode): number;
-  /** Effective row height in points; zero when hidden. */
+  /** Effective row height on screen in points; zero when hidden. */
   getRowHeightPt(row: number): number;
   /** `getRowHeightPt` for the A1 row `a1` (`"3"`); a span of several rows fails with `StatusCode.InvalidArgument`. */
   getRowHeightPt(a1: string): number;

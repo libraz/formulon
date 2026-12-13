@@ -17,7 +17,6 @@
 #include "c_api/parts/common.h"
 #include "c_api/parts/struct_v1_sizes.h"
 #include "column_width.h"
-#include "print/sheet_geometry.h"
 #include "sheet.h"
 #include "sheet_layout_edit.h"
 #include "style_region.h"
@@ -742,10 +741,10 @@ extern "C" fm_status_t fm_sheet_get_format_defaults(const fm_workbook_t* wb, siz
   out->custom_height = defaults.custom_height ? 1 : 0;
   out->zero_height = defaults.zero_height ? 1 : 0;
   const formulon::Sheet& sheet = wb->workbook().sheet(sheet_index);
-  out->effective_default_column_width_chars = formulon::default_column_width_chars(
-      sheet, formulon::resolve_column_width_model(wb->workbook(), wb->workbook().excel_profile(),
-                                                  formulon::GeometryMode::kDisplay));
-  out->effective_default_row_height_pt = defaults.zero_height ? 0.0 : formulon::print::default_row_height_pt(sheet);
+  const formulon::ColumnWidthModel display = formulon::resolve_column_width_model(
+      wb->workbook(), wb->workbook().excel_profile(), formulon::GeometryMode::kDisplay);
+  out->effective_default_column_width_chars = formulon::default_column_width_chars(sheet, display);
+  out->effective_default_row_height_pt = defaults.zero_height ? 0.0 : formulon::default_row_height_pt(sheet, display);
   return 0;
 }
 

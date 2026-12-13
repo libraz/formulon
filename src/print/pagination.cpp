@@ -308,8 +308,9 @@ Expected<PaginationResult, Error> paginate(const Workbook& wb, std::uint32_t she
   // An override that carries only outline / hidden metadata has no `ht`, so
   // it must retain the sheet default height rather than becoming a 0pt row.
   const CellRange union_box = BoundingBox(effective_areas);
-  const double default_row_h = default_row_height_pt(sheet);
-  const std::vector<double> row_heights = row_heights_pt(sheet, union_box.first_row, union_box.last_row);
+  const double default_row_h = default_row_height_pt(sheet, column_geometry);
+  const std::vector<double> row_heights =
+      row_heights_pt(sheet, union_box.first_row, union_box.last_row, column_geometry);
   const std::vector<double> col_widths =
       column_widths_chars(sheet, union_box.first_col, union_box.last_col, column_geometry);
   // Every queried track lies inside an effective area, hence inside `union_box`.
@@ -339,7 +340,7 @@ Expected<PaginationResult, Error> paginate(const Workbook& wb, std::uint32_t she
         title_height += row_heights[static_cast<std::size_t>(row - union_box.first_row)];
       }
     } else {
-      const std::vector<double> title_row_heights = row_heights_pt(sheet, first, last);
+      const std::vector<double> title_row_heights = row_heights_pt(sheet, first, last, column_geometry);
       for (const double height : title_row_heights) {
         title_height += height;
       }

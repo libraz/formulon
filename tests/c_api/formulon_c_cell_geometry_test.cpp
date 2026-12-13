@@ -329,6 +329,38 @@ TEST(FormulonCApiCellGeometry, DefaultsDriveUnoverriddenTracks) {
   EXPECT_EQ(height, 21.0);
 }
 
+// Rows of a sheet without a declared default: the profile's Normal-font row
+// height on screen, 102/7 pt in print.
+void ExpectUndeclaredRowGeometry(fm_workbook_t* wb, double display_row_pt) {
+  double height = 0.0;
+  ASSERT_EQ(fm_sheet_get_row_height_pt(wb, 0, 7U, &height), 0);
+  EXPECT_DOUBLE_EQ(height, display_row_pt);
+  fm_rect_pt_info_t rect = FM_STRUCT_INIT(fm_rect_pt_info_t);
+  ASSERT_EQ(
+      fm_sheet_get_cell_rect_pt(wb, 0, record_arg(fm_cell_rect_t{3U, 0U, 5U, 0U}), FM_GEOMETRY_MODE_DISPLAY, &rect), 0);
+  EXPECT_DOUBLE_EQ(rect.y, 3.0 * display_row_pt);
+  EXPECT_DOUBLE_EQ(rect.height_pt, 3.0 * display_row_pt);
+  ASSERT_EQ(fm_sheet_get_cell_rect_pt(wb, 0, record_arg(fm_cell_rect_t{3U, 0U, 5U, 0U}), FM_GEOMETRY_MODE_PRINT, &rect),
+            0);
+  EXPECT_DOUBLE_EQ(rect.y, 3.0 * (102.0 / 7.0));
+  EXPECT_DOUBLE_EQ(rect.height_pt, 3.0 * (102.0 / 7.0));
+}
+
+TEST(FormulonCApiCellGeometry, UndeclaredDefaultRowFollowsTheNormalFont) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ExpectUndeclaredRowGeometry(wb.handle, 15.0);  // Calibri 11 on Windows.
+}
+
+TEST(FormulonCApiCellGeometry, UndeclaredDefaultRowFollowsTheJapaneseProfileFont) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_for_profile("win-365-ja_JP", &wb.handle), 0);
+  fm_sheet_format_defaults_patch_t clear = FM_STRUCT_INIT(fm_sheet_format_defaults_patch_t);
+  clear.default_row_height_pt_op = FM_PATCH_OP_CLEAR;
+  ASSERT_EQ(fm_sheet_update_format_defaults(wb.handle, 0, &clear), 0);
+  ExpectUndeclaredRowGeometry(wb.handle, 18.75);  // 游ゴシック 11 on Windows.
+}
+
 /* -------------------------------------------------------------------------- */
 /* Range enumeration and formula text                                         */
 /* -------------------------------------------------------------------------- */

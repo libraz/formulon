@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "../small_stack.h"
+#include "drawing/drawing_geometry.h"
 #include "excel_profile.h"
 #include "gtest/gtest.h"
 #include "io/ooxml/part_graph.h"
@@ -825,6 +826,81 @@ TEST(DrawingEdit, TwoCellInsertDerivesToFromSize) {
   ExpectAnchor(objects[0], {4, 1, 50800, 38100}, {7, 1, 127000, 419100});
   const std::string xml(Part(wb, kDrawingPath)->bytes.begin(), Part(wb, kDrawingPath)->bytes.end());
   EXPECT_EQ(xml.find("editAs"), std::string::npos);
+}
+
+// Inserts a 160 x 60 px two-cell picture at E3 and returns the inserted object.
+DrawingObject InsertTwoCellPicture(Workbook& wb) {
+  const Bytes png = Png(160, 60);
+  ImageInsertOptions options;
+  options.anchor_kind = AnchorKind::kTwoCell;
+  options.edit_as = EditAs::kOneCell;
+  options.row = 2;
+  options.col = 4;
+  options.width_emu = 160 * 9525;
+  options.height_emu = 60 * 9525;
+  EXPECT_TRUE(static_cast<bool>(insert_image(wb, 0, png.data(), png.size(), options)));
+  const std::vector<DrawingObject> objects = List(wb);
+  EXPECT_EQ(objects.size(), 1U);
+  return objects.empty() ? DrawingObject{} : objects[0];
+}
+
+TEST(DrawingEdit, TwoCellInsertSpansRowsAtTheNormalFontRowHeight) {
+  // Calibri 11 on Windows: 15 pt rows and 48 pt columns, so 45 pt is three
+  // whole rows and 120 pt is two columns plus 24 pt.
+  Workbook wb = Workbook::create();
+  ASSERT_FALSE(wb.sheet(0).format_defaults().has_default_row_height);
+  ExpectAnchor(InsertTwoCellPicture(wb), {2, 4, 0, 0}, {5, 6, 0, 304800});
+}
+
+TEST(DrawingEdit, TwoCellInsertSpansRowsAtTheJapaneseProfileRowHeight) {
+  // 游ゴシック 11 on Windows: 18.75 pt rows, so 45 pt is two rows plus 7.5 pt.
+  Workbook wb = Workbook::create_for_profile(win_365_ja_jp_profile());
+  wb.sheet(0).mutable_format_defaults().has_default_row_height = false;
+  const DrawingObject obj = InsertTwoCellPicture(wb);
+  EXPECT_EQ(obj.to.row, 4U);
+  EXPECT_EQ(obj.to.row_off, 95250);
+}
+
+// An undeclared row height is saved as the height the sheet lays out at, so
+// the reloaded sheet keeps its rows and the picture its size.
+void ExpectUndeclaredRowHeightSurvives(Workbook (*reload)(const Workbook&)) {
+  Workbook wb = Workbook::create_for_profile(win_365_ja_jp_profile());
+  Sheet& sheet = wb.sheet(0);
+  sheet.mutable_format_defaults().has_default_row_height = false;
+  // An outline level makes the xlsx writer state `<sheetFormatPr>`.
+  RowLayout grouped;
+  grouped.row = 20U;
+  grouped.outline_level = 1U;
+  sheet.mutable_layout().row_overrides.push_back(grouped);
+  const DrawingObject inserted = InsertTwoCellPicture(wb);
+
+  const Workbook reloaded = reload(wb);
+  const SheetFormatDefaults& defaults = reloaded.sheet(0).format_defaults();
+  EXPECT_TRUE(defaults.has_default_row_height);
+  EXPECT_DOUBLE_EQ(defaults.default_row_height, 18.75);
+  const std::vector<DrawingObject> objects = List(reloaded);
+  ASSERT_EQ(objects.size(), 1U);
+  ExpectAnchor(objects[0], inserted.from, inserted.to);
+  const Geometry before(wb, wb.sheet(0));
+  const Geometry after(reloaded, reloaded.sheet(0));
+  EXPECT_EQ(after.size(true, 7U), before.size(true, 7U));
+  EXPECT_EQ(after.span(true, objects[0].from, objects[0].to), 60 * 9525);
+}
+
+Workbook RoundTripXlsb(const Workbook& wb) {
+  auto bytes = io::xlsb::write_xlsb(wb);
+  EXPECT_TRUE(static_cast<bool>(bytes));
+  auto read = io::xlsb::read_xlsb(io::ByteSpan{bytes.value().data(), bytes.value().size()});
+  EXPECT_TRUE(static_cast<bool>(read));
+  return std::move(read.value().workbook);
+}
+
+TEST(DrawingEdit, UndeclaredRowHeightSurvivesAnXlsxRoundTrip) {
+  ExpectUndeclaredRowHeightSurvives(&RoundTrip);
+}
+
+TEST(DrawingEdit, UndeclaredRowHeightSurvivesAnXlsbRoundTrip) {
+  ExpectUndeclaredRowHeightSurvives(&RoundTripXlsb);
 }
 
 TEST(DrawingEdit, IdsStayUniqueAcrossNestedObjects) {

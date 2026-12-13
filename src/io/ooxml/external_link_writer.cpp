@@ -55,19 +55,20 @@ std::string_view TargetRelId(const ExternalLinkRecord& rec) {
   return rec.body_rel_id.empty() ? std::string_view("rId1") : std::string_view(rec.body_rel_id);
 }
 
-std::string_view AbsoluteRelId(const ExternalLinkRecord& rec) {
-  if (!rec.absolute_rel_id.empty()) {
-    return rec.absolute_rel_id;
+std::string_view AbsoluteRelId(const ExternalLinkRecord& rec, const ExternalLinkSpelling& spelling) {
+  if (!spelling.absolute_rel_id.empty()) {
+    return spelling.absolute_rel_id;
   }
   return TargetRelId(rec) == "rId2" ? std::string_view("rId3") : std::string_view("rId2");
 }
 
-/// The loaded relative-URL id when it clashes with neither sibling, else the first free of rId3, rId2, rId1.
-std::string_view RelativeRelId(const ExternalLinkRecord& rec) {
+/// The spelled relative-URL id when it clashes with neither sibling, else the first free of rId3, rId2, rId1.
+std::string_view RelativeRelId(const ExternalLinkRecord& rec, const ExternalLinkSpelling& spelling) {
   const std::string_view target = TargetRelId(rec);
-  const std::string_view absolute = rec.absolute_target.empty() ? std::string_view() : AbsoluteRelId(rec);
-  if (!rec.relative_rel_id.empty() && rec.relative_rel_id != target && rec.relative_rel_id != absolute) {
-    return rec.relative_rel_id;
+  const std::string_view absolute =
+      spelling.absolute_target.empty() ? std::string_view() : AbsoluteRelId(rec, spelling);
+  if (!spelling.relative_rel_id.empty() && spelling.relative_rel_id != target && spelling.relative_rel_id != absolute) {
+    return spelling.relative_rel_id;
   }
   for (const std::string_view candidate :
        {std::string_view("rId3"), std::string_view("rId2"), std::string_view("rId1")}) {
@@ -218,24 +219,8 @@ std::size_t ExternalLinkOrdinals::SheetPosition(const void* ctx, std::string_vie
   return self->links_.sheet_position(self->links_.ctx, path, book, sheet);
 }
 
-// The record as the .xlsx part spells it: a created link takes its folder-relative spelling.
-static ExternalLinkRecord WithCreatedSpelling(const ExternalLinkRecord& rec) {
-  ExternalLinkRecord out = rec;
-  if (rec.created_relative_is_target) {
-    out.target = rec.created_relative;
-  } else {
-    out.relative_target = rec.created_relative;
-    out.relative_rel_id = "rId2";
-  }
-  out.created_relative.clear();
-  return out;
-}
-
-std::string BuildExternalLinkXml(const ExternalLinkRecord& input) {
-  if (!input.created_relative.empty()) {
-    return BuildExternalLinkXml(WithCreatedSpelling(input));
-  }
-  const ExternalLinkRecord& rec = input;
+std::string BuildExternalLinkXml(const Workbook& wb, const ExternalLinkRecord& rec) {
+  const ExternalLinkSpelling spelling = spell_link(wb, rec);
   const ExternalBook& book = rec.book;
   std::string out;
   out.reserve(512U + book.sheet_names.size() * 48U + book.names.size() * 64U + book.cells.size() * 40U);
@@ -243,16 +228,16 @@ std::string BuildExternalLinkXml(const ExternalLinkRecord& input) {
   AppendExternalLinkOpen(out);
   AppendXmlAttrEscaped(out, TargetRelId(rec));
   out.append("\">");
-  if (!rec.absolute_target.empty() || !rec.relative_target.empty()) {
+  if (!spelling.absolute_target.empty() || !spelling.relative_target.empty()) {
     out.append("<xxl21:alternateUrls>");
-    if (!rec.absolute_target.empty()) {
+    if (!spelling.absolute_target.empty()) {
       out.append("<xxl21:absoluteUrl r:id=\"");
-      AppendXmlAttrEscaped(out, AbsoluteRelId(rec));
+      AppendXmlAttrEscaped(out, AbsoluteRelId(rec, spelling));
       out.append("\"/>");
     }
-    if (!rec.relative_target.empty()) {
+    if (!spelling.relative_target.empty()) {
       out.append("<xxl21:relativeUrl r:id=\"");
-      AppendXmlAttrEscaped(out, RelativeRelId(rec));
+      AppendXmlAttrEscaped(out, RelativeRelId(rec, spelling));
       out.append("\"/>");
     }
     out.append("</xxl21:alternateUrls>");
@@ -317,12 +302,9 @@ std::string BuildExternalLinkXml(const ExternalLinkRecord& input) {
   return out;
 }
 
-std::string BuildExternalLinkRels(const ExternalLinkRecord& input) {
-  if (!input.created_relative.empty()) {
-    return BuildExternalLinkRels(WithCreatedSpelling(input));
-  }
-  const ExternalLinkRecord& rec = input;
-  if (rec.target.empty() && rec.absolute_target.empty() && rec.relative_target.empty()) {
+std::string BuildExternalLinkRels(const Workbook& wb, const ExternalLinkRecord& rec) {
+  const ExternalLinkSpelling spelling = spell_link(wb, rec);
+  if (spelling.target.empty() && spelling.absolute_target.empty() && spelling.relative_target.empty()) {
     return {};
   }
   std::string_view type = kRelExternalLinkPath;
@@ -344,18 +326,19 @@ std::string BuildExternalLinkRels(const ExternalLinkRecord& input) {
   out.append(kXmlDecl);
   BeginRelationships(out);
   // Relative path, then absolute, then the target: the order Excel writes.
-  if (!rec.relative_target.empty()) {
-    AppendRelationship(out, RelativeRelId(rec), kRelExternalLinkPath, rec.relative_target, /*target_external=*/true,
-                       /*escape_target=*/true);
+  if (!spelling.relative_target.empty()) {
+    AppendRelationship(out, RelativeRelId(rec, spelling), kRelExternalLinkPath, spelling.relative_target,
+                       /*target_external=*/true, /*escape_target=*/true);
   }
-  if (!rec.absolute_target.empty()) {
-    AppendRelationship(out, AbsoluteRelId(rec), kRelExternalLinkPath, rec.absolute_target, /*target_external=*/true,
-                       /*escape_target=*/true);
+  if (!spelling.absolute_target.empty()) {
+    AppendRelationship(out, AbsoluteRelId(rec, spelling), kRelExternalLinkPath, spelling.absolute_target,
+                       /*target_external=*/true, /*escape_target=*/true);
   }
-  if (!rec.target.empty()) {
+  if (!spelling.target.empty()) {
     // A missing-path target is stored decoded and re-encoded with only a space and `%` escaped, as Excel does.
-    const std::string target =
-        rec.target_path_missing ? parser::percent_encode_target(parser::percent_decode(rec.target)) : rec.target;
+    const std::string target = rec.target_path_missing
+                                   ? parser::percent_encode_target(parser::percent_decode(spelling.target))
+                                   : spelling.target;
     AppendRelationship(out, TargetRelId(rec), type, target, rec.target_external, /*escape_target=*/true);
   }
   EndRelationships(out);

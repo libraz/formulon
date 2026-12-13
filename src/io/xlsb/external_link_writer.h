@@ -35,13 +35,15 @@ std::vector<const ExternalLinkRecord*> written_external_links(const Workbook& wb
 /// Package path of the part written at 1-based `position`.
 std::string external_link_part_path(std::size_t position);
 
-/// Encodes `link`'s part. `tables` is its entry in the workbook's
-/// `SheetRangeTable`, whose `names` decide each name's `ilbl`.
-std::vector<std::uint8_t> build_external_link_bin(const ExternalLinkRecord& link, const XlsbLinkTables& tables);
+/// Encodes `link`'s part, with the alternate URLs `spell_link(wb, link)` gives
+/// it. `tables` is its entry in the workbook's `SheetRangeTable`, whose
+/// `names` decide each name's `ilbl`.
+std::vector<std::uint8_t> build_external_link_bin(const Workbook& wb, const ExternalLinkRecord& link,
+                                                  const XlsbLinkTables& tables);
 
-/// The part's rels: the target relationship and, when the link records one,
-/// the absolute URL beside it.
-std::string build_external_link_rels(const ExternalLinkRecord& link);
+/// The part's rels: the target and alternate-URL relationships
+/// `spell_link(wb, link)` gives the link.
+std::string build_external_link_rels(const Workbook& wb, const ExternalLinkRecord& link);
 
 }  // namespace xlsb
 }  // namespace io

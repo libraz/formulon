@@ -32,17 +32,12 @@ double SpanColumnWidth(const ColumnLayout& span, double default_width) {
 
 }  // namespace
 
-double default_row_height_pt(const Sheet& sheet) {
-  const SheetFormatDefaults& defaults = sheet.format_defaults();
-  return defaults.has_default_row_height ? defaults.default_row_height : ooxml_defaults::kStandardRowHeightPt;
-}
-
 /// The nominal default remains available to callers that need the stored
 /// height (for example, an explicitly visible row without its own `ht`). The
 /// implicit extent is zero when `<sheetFormatPr zeroHeight="1">` hides rows by
 /// default.
-double implicit_row_height_pt(const Sheet& sheet) {
-  return sheet.format_defaults().zero_height ? 0.0 : default_row_height_pt(sheet);
+double implicit_row_height_pt(const Sheet& sheet, const ColumnWidthModel& model) {
+  return sheet.format_defaults().zero_height ? 0.0 : default_row_height_pt(sheet, model);
 }
 
 double effective_column_width_chars(const Sheet& sheet, std::uint32_t col, const ColumnWidthModel& model) {
@@ -57,14 +52,14 @@ double effective_column_width_chars(const Sheet& sheet, std::uint32_t col, const
   return default_width;
 }
 
-double effective_row_height_pt(const Sheet& sheet, std::uint32_t row) {
-  const double default_height = default_row_height_pt(sheet);
+double effective_row_height_pt(const Sheet& sheet, std::uint32_t row, const ColumnWidthModel& model) {
+  const double default_height = default_row_height_pt(sheet, model);
   for (const RowLayout& override_row : sheet.layout().row_overrides) {
     if (override_row.row == row) {
       return OverrideRowHeight(override_row, default_height);
     }
   }
-  return implicit_row_height_pt(sheet);
+  return implicit_row_height_pt(sheet, model);
 }
 
 std::vector<double> column_widths_chars(const Sheet& sheet, std::uint32_t first, std::uint32_t last,
@@ -102,9 +97,10 @@ std::vector<double> column_widths_chars(const Sheet& sheet, std::uint32_t first,
   return widths;
 }
 
-std::vector<double> row_heights_pt(const Sheet& sheet, std::uint32_t first, std::uint32_t last) {
-  const double default_height = default_row_height_pt(sheet);
-  std::vector<double> heights(static_cast<std::size_t>(last - first) + 1U, implicit_row_height_pt(sheet));
+std::vector<double> row_heights_pt(const Sheet& sheet, std::uint32_t first, std::uint32_t last,
+                                   const ColumnWidthModel& model) {
+  const double default_height = default_row_height_pt(sheet, model);
+  std::vector<double> heights(static_cast<std::size_t>(last - first) + 1U, implicit_row_height_pt(sheet, model));
   std::vector<bool> assigned(heights.size(), false);
   for (const RowLayout& layout : sheet.layout().row_overrides) {
     if (layout.row < first || layout.row > last) {
@@ -135,11 +131,11 @@ double column_offset_pt(const Sheet& sheet, std::uint32_t col, const ColumnWidth
   return offset;
 }
 
-double row_offset_pt(const Sheet& sheet, std::uint32_t row) {
+double row_offset_pt(const Sheet& sheet, std::uint32_t row, const ColumnWidthModel& model) {
   // Rows are numerous (up to 2^20), so adjust the default-height run by the
   // overrides instead of materialising every row.
-  const double default_height = default_row_height_pt(sheet);
-  const double implicit_height = implicit_row_height_pt(sheet);
+  const double default_height = default_row_height_pt(sheet, model);
+  const double implicit_height = implicit_row_height_pt(sheet, model);
   double offset = implicit_height * static_cast<double>(row);
   if (row == 0U) {
     return offset;
@@ -177,9 +173,9 @@ double row_offset_pt(const Sheet& sheet, std::uint32_t row) {
 RectPt cell_rect_pt(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const ColumnWidthModel& model) {
   RectPt rect;
   rect.x = column_offset_pt(sheet, col, model);
-  rect.y = row_offset_pt(sheet, row);
+  rect.y = row_offset_pt(sheet, row, model);
   rect.width = effective_column_width_pt(sheet, col, model);
-  rect.height = effective_row_height_pt(sheet, row);
+  rect.height = effective_row_height_pt(sheet, row, model);
   return rect;
 }
 

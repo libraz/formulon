@@ -348,6 +348,29 @@ TEST(PaginationTest, PrintTitleReservationIsScaledLikeTheDataItCompetesWith) {
   EXPECT_EQ(result.value().h_breaks.front(), rows_per_page);
 }
 
+// A sheet without a declared default row height paginates on 102/7 pt rows
+// whatever the Normal font's screen row height is.
+TEST(PaginationTest, UndeclaredRowHeightPaginatesOnThePrintRowHeight) {
+  const auto paginate_rows = [](bool declare, double height_pt) {
+    Workbook wb = Workbook::create();
+    SetNormalFont(&wb, "游ゴシック", 11.0);
+    Sheet& sheet = wb.sheet(0);
+    sheet.mutable_format_defaults().has_default_row_height = declare;
+    sheet.mutable_format_defaults().default_row_height = declare ? height_pt : 0.0;
+    for (std::uint32_t row = 0; row < 300U; ++row) {
+      sheet.set_cell_value(row, 0U, Value::number(1.0));
+    }
+    wb.set_defined_names({PrintArea("Sheet1!$A$1:$A$300", 0)});
+    auto result = paginate(wb, 0);
+    EXPECT_TRUE(static_cast<bool>(result));
+    return result ? result.value().h_breaks : std::vector<std::uint32_t>{};
+  };
+  const std::vector<std::uint32_t> undeclared = paginate_rows(false, 0.0);
+  ASSERT_FALSE(undeclared.empty());
+  EXPECT_EQ(undeclared, paginate_rows(true, 102.0 / 7.0));
+  EXPECT_NE(undeclared, paginate_rows(true, 18.75));
+}
+
 // The other half of the scale contract. `fitToPage` derives the factor
 // instead of reading it, and repeated titles are part of what has to
 // fit: every one of the N pages reprints them, so N pages carry N title

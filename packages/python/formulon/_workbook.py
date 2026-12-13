@@ -1278,11 +1278,12 @@ class WidthPlatform(IntEnum):
 
 
 class GeometryMode(IntEnum):
-    """Which column-width figure a geometry call uses.
+    """Which figure a geometry call uses for column widths and the default row height.
 
     ``DISPLAY`` is the screen figure of the workbook profile's host: Windows ``Range.Width`` at 96 DPI, or Mac Excel's
-    whole-point layout. ``PRINT`` is the DPI-stable Windows figure pagination breaks on, on every host. Row heights are
-    the same in both modes.
+    whole-point layout. ``PRINT`` is the DPI-stable Windows figure pagination breaks on, on every host. A sheet that
+    declares no default row height lays rows out at the Normal font's row height in ``DISPLAY`` and at 102/7 pt in
+    ``PRINT``.
     """
 
     DISPLAY = 0
@@ -4877,8 +4878,8 @@ class SheetFormatDefaults:
     #: row height (no ``<sheetFormatPr>``) derives it from base 10, although ``base_column_width_chars`` still reads 8.
     #: Read-only.
     effective_default_column_width_chars: float = 0.0
-    #: Points the sheet lays rows out with: the stated default row height when set, else 102/7 (about 14.57); 0 when the
-    #: sheet hides rows by default. Read-only.
+    #: Points the sheet lays rows out with on screen: the stated default row height when set, else the Normal font's row
+    #: height on the profile's host (Windows Calibri 11: 15); 0 when the sheet hides rows by default. Read-only.
     effective_default_row_height_pt: float = 0.0
     #: ``True`` when ``default_row_height_pt`` is an explicit override that stays as written, rather than a cached
     #: figure Excel recomputes from the Normal font; ``None`` keeps the stored flag when setting.

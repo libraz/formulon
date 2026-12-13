@@ -164,6 +164,20 @@ TEST(ExternalBookSpellingDisplayPath, UncShare) {
   EXPECT_EQ(display_path_for_link_target("file://server/share/Book.xlsx"), "\\\\server\\share\\");
 }
 
+TEST(ExternalBookSpellingDisplayPath, FileUrlWithBackslashedShare) {
+  EXPECT_EQ(display_path_for_link_target("file:///\\\\host\\C$\\a\\u\\Unc.xlsx"), "\\\\host\\C$\\a\\u\\");
+  EXPECT_EQ(display_path_for_link_target("file:///\\\\host\\share\\Book.xlsx"), "\\\\host\\share\\");
+  EXPECT_EQ(display_path_for_link_target("file:///\\\\host\\my%20share\\Book.xlsx"), "\\\\host\\my share\\");
+}
+
+TEST(ExternalBookSpellingDisplayPath, RootedPathTakesTheRootOfTheReadingBook) {
+  EXPECT_EQ(display_path_for_link_target("/a/it's%20ext/Book.xlsx", "C:"), "C:\\a\\it's ext\\");
+  EXPECT_EQ(display_path_for_link_target("/a/Book.xlsx", "\\\\host\\share"), "\\\\host\\share\\a\\");
+  EXPECT_EQ(display_path_for_link_target("/Book.xlsx", "D:"), "D:\\");
+  EXPECT_EQ(display_path_for_link_target("file:///C:/a/Book.xlsx", "D:"), "C:\\a\\");
+  EXPECT_EQ(display_path_for_link_target("a/Book.xlsx", "C:"), "");
+}
+
 TEST(ExternalBookSpellingDisplayPath, HttpDirectory) {
   EXPECT_EQ(display_path_for_link_target("https://host/a/b/Book.xlsx"), "https://host/a/b/");
   EXPECT_EQ(display_path_for_link_target("http://host/Book.xlsx"), "http://host/");

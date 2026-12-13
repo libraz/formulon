@@ -460,7 +460,8 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
     ASSIGN_OR_RETURN(
         auto sheet_body_or,
         emit_sheet(workbook.sheet(i), host, sst, sheet_names, sheet_ranges, sheet_name_table, sheet_hyperlink_rids[i],
-                   default_column_width_chars(workbook.sheet(i), column_width_model), &downgraded_formula_count,
+                   default_column_width_chars(workbook.sheet(i), column_width_model),
+                   default_row_height_pt(workbook.sheet(i), column_width_model), &downgraded_formula_count,
                    metadata.ifmd, name_shapes(workbook, i, defined_shapes), table_rel_ids, sheet_drawing_rids[i],
                    sheet_owns_drawing[i], metadata.rich.vm_by_sheet.empty() ? nullptr : &metadata.rich.vm_by_sheet[i],
                    book_directory, absent_phonetic, sheet_style_plan, comment_rids[i].vml, &recalc_marks[i],
@@ -670,9 +671,9 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
   // 5b. xl/externalLinks/externalLink<N>.bin and its rels, one per link, in
   // the order `BrtSupBookSrc` lists them.
   for (std::size_t i = 0; i < links.size(); ++i) {
-    const std::vector<std::uint8_t> link_bytes = build_external_link_bin(*links[i], sheet_ranges.links[i]);
+    const std::vector<std::uint8_t> link_bytes = build_external_link_bin(workbook, *links[i], sheet_ranges.links[i]);
     RETURN_IF_ERROR(AddPartBytes(writer.get(), external_link_part_path(i + 1U), link_bytes));
-    RETURN_IF_ERROR(AddPart(writer.get(), ExternalLinkRelsPath(i + 1U), build_external_link_rels(*links[i])));
+    RETURN_IF_ERROR(AddPart(writer.get(), ExternalLinkRelsPath(i + 1U), build_external_link_rels(workbook, *links[i])));
   }
   // 6. xl/sharedStrings.bin (conditional)
   if (emit_sst_part) {

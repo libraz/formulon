@@ -111,6 +111,8 @@ ColumnWidthModel resolve_column_width_model(const StylesTable& styles, const The
   model.normal_font_size = metrics.size_pt;
   model.calibrated = metrics.width_calibrated;
   model.host = metrics.host;
+  const bool print = mode == GeometryMode::kPrint;
+  model.row_height_pt = print ? ooxml_defaults::kStandardRowHeightPt : metrics.row_height_pt;
   if (metrics.host == ExcelHost::kMac365) {
     // A pixel is a point on Mac, and Mac Excel paginates with the screen layout.
     model.points_per_char = metrics.mdw_pt;
@@ -121,7 +123,6 @@ ColumnWidthModel resolve_column_width_model(const StylesTable& styles, const The
     return model;
   }
   // Print scales the display calibration by Calibri 11's print/display ratios.
-  const bool print = mode == GeometryMode::kPrint;
   model.points_per_char = print ? metrics.mdw_pt * kPrintMdwRatio : metrics.mdw_pt;
   model.padding_pt = print ? metrics.padding_pt * kPrintPaddingRatio : metrics.padding_pt;
   model.max_digit_width_px = static_cast<int>(std::lround(metrics.mdw_pt / kPointsPerPixel96));
@@ -204,6 +205,11 @@ double default_column_width_chars(const Sheet& sheet, const ColumnWidthModel& mo
   const double pixels =
       std::ceil((defaults.base_col_width * mdw + static_cast<double>(model.padding_px)) / step) * step;
   return std::floor(pixels / mdw * kStoredWidthSteps) / kStoredWidthSteps;
+}
+
+double default_row_height_pt(const Sheet& sheet, const ColumnWidthModel& model) {
+  const SheetFormatDefaults& defaults = sheet.format_defaults();
+  return defaults.has_default_row_height ? defaults.default_row_height : model.row_height_pt;
 }
 
 }  // namespace formulon

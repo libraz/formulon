@@ -3,7 +3,8 @@
 //
 // Walks a sheet's column and row overrides to place cells. Column widths are
 // the stored character unit and go through the width model in
-// `column_width.h`; row heights are already points.
+// `column_width.h`; row heights are already points, and a sheet without a
+// declared default row height takes the model's (`default_row_height_pt`).
 //
 // Cell rectangles have their origin at the top-left of cell A1; hidden rows
 // and columns contribute zero extent.
@@ -31,15 +32,11 @@ struct RectPt {
   double height = 0.0;
 };
 
-/// The sheet's default row height in points (`defaultRowHeight`, else the
-/// 102/7 pt).
-double default_row_height_pt(const Sheet& sheet);
-
 /// Effective stored width of column `col`; zero when hidden.
 double effective_column_width_chars(const Sheet& sheet, std::uint32_t col, const ColumnWidthModel& model);
 
-/// Effective height of row `row` in points; zero when hidden.
-double effective_row_height_pt(const Sheet& sheet, std::uint32_t row);
+/// Effective height of row `row` in points under `model`; zero when hidden.
+double effective_row_height_pt(const Sheet& sheet, std::uint32_t row, const ColumnWidthModel& model);
 
 /// Effective stored widths of columns `first..last` (inclusive). Equivalent
 /// to calling `effective_column_width_chars` per column, in one pass over the
@@ -47,8 +44,9 @@ double effective_row_height_pt(const Sheet& sheet, std::uint32_t row);
 std::vector<double> column_widths_chars(const Sheet& sheet, std::uint32_t first, std::uint32_t last,
                                         const ColumnWidthModel& model);
 
-/// Effective heights of rows `first..last` (inclusive) in points.
-std::vector<double> row_heights_pt(const Sheet& sheet, std::uint32_t first, std::uint32_t last);
+/// Effective heights of rows `first..last` (inclusive) in points under `model`.
+std::vector<double> row_heights_pt(const Sheet& sheet, std::uint32_t first, std::uint32_t last,
+                                   const ColumnWidthModel& model);
 
 /// Effective width of column `col` in points under `model`.
 double effective_column_width_pt(const Sheet& sheet, std::uint32_t col, const ColumnWidthModel& model);
@@ -56,8 +54,8 @@ double effective_column_width_pt(const Sheet& sheet, std::uint32_t col, const Co
 /// Distance from the sheet's left edge to the left edge of column `col`.
 double column_offset_pt(const Sheet& sheet, std::uint32_t col, const ColumnWidthModel& model);
 
-/// Distance from the sheet's top edge to the top edge of row `row`.
-double row_offset_pt(const Sheet& sheet, std::uint32_t row);
+/// Distance from the sheet's top edge to the top edge of row `row` under `model`.
+double row_offset_pt(const Sheet& sheet, std::uint32_t row, const ColumnWidthModel& model);
 
 /// The rectangle of cell (`row`, `col`), 0-based, in points.
 RectPt cell_rect_pt(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const ColumnWidthModel& model);

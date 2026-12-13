@@ -15,7 +15,8 @@ namespace formulon {
 
 inline constexpr std::int64_t kEmuPerPoint = 12700;
 
-// Cell extents in EMU under the Windows display geometry. Column widths are
+// Cell extents in EMU under the profile's display geometry: rows without a
+// declared default take the Normal font's row height. Column widths are
 // resolved once for the whole grid, so walking columns costs O(columns +
 // spans) however many `<col>` spans the sheet carries.
 class Geometry {
@@ -26,13 +27,13 @@ class Geometry {
         column_chars_(print::column_widths_chars(sheet, 0U, Sheet::kMaxCols - 1U, model_)) {}
 
   std::int64_t size(bool row_axis, std::uint32_t index) const {
-    const double pt = row_axis ? print::effective_row_height_pt(sheet_, index) : column_pt(index);
+    const double pt = row_axis ? print::effective_row_height_pt(sheet_, index, model_) : column_pt(index);
     return std::llround(pt * kEmuPerPoint);
   }
 
   std::int64_t offset(bool row_axis, std::uint32_t index) const {
     if (row_axis) {
-      return std::llround(print::row_offset_pt(sheet_, index) * kEmuPerPoint);
+      return std::llround(print::row_offset_pt(sheet_, index, model_) * kEmuPerPoint);
     }
     // Summed in the order `print::column_offset_pt` sums them.
     double pt = 0.0;

@@ -17,6 +17,7 @@
 #include "external_link.h"
 #include "hyperlink_address.h"
 #include "io/format_detect.h"
+#include "local_path.h"
 #include "parser/ast.h"
 #include "parser/ast_format.h"
 #include "parser/ast_shift.h"
@@ -44,16 +45,23 @@ namespace {
 
 using detail::MayNameExternalBook;
 
+using local_path::LocalPath;
+using local_path::RootKind;
+using parser::detail::IsPathSeparator;
+
 // The percent-decoded file name a link target ends in.
 std::string LinkFileName(std::string_view target) {
   const std::size_t sep = target.find_last_of("/\\");
   return parser::percent_decode(sep == std::string_view::npos ? target : target.substr(sep + 1));
 }
 
-// Directory the link displays: from the alternate absolute URL when Excel
-// recorded one, otherwise from the target itself.
-std::string LinkDisplayPath(const ExternalLinkRecord& rec) {
-  return parser::display_path_for_link_target(rec.absolute_target.empty() ? rec.target : rec.absolute_target);
+constexpr std::string_view kFileUrlPrefix = "file:///";
+
+// Directory the link displays: from the alternate absolute URL when Excel recorded one, otherwise from the target
+// itself; a `/`-rooted target is a path on `main_root`, the drive or share of the book (see `MainRoot`).
+std::string LinkDisplayPath(const ExternalLinkRecord& rec, std::string_view main_root) {
+  return parser::display_path_for_link_target(rec.absolute_target.empty() ? rec.target : rec.absolute_target,
+                                              main_root);
 }
 
 std::string LinkBookName(const ExternalLinkRecord& rec) {
@@ -63,8 +71,6 @@ std::string LinkBookName(const ExternalLinkRecord& rec) {
 bool IsBookLink(const ExternalLinkRecord& rec) noexcept {
   return rec.kind == ExternalLinkRecord::Kind::kExternalBook || rec.kind == ExternalLinkRecord::Kind::kUnknown;
 }
-
-using parser::detail::IsPathSeparator;
 
 // Path equality under ASCII case folding, with `/` and `\` interchangeable.
 bool SamePath(std::string_view a, std::string_view b) noexcept {
@@ -82,31 +88,120 @@ bool SamePath(std::string_view a, std::string_view b) noexcept {
   return true;
 }
 
-// The target a new link records for `path` + `book`: the file name alone,
-// a POSIX path as written, and a Windows drive or UNC path as a `file:` URL.
-std::string TargetForNewLink(std::string_view path, std::string_view book) {
-  std::string out;
-  const bool drive = path.size() >= 2 && strings::is_ascii_alpha(path[0]) && path[1] == ':';
-  const bool unc = path.size() >= 2 && path[0] == '\\' && path[1] == '\\';
-  if (drive) {
-    out = "file:///";
-    out.append(path);
-  } else if (unc) {
-    out = "file:";
-    for (const char c : path) {
-      out.push_back(c == '\\' ? '/' : c);
-    }
-  } else {
-    out.append(path);
+std::string_view StripTrailingSeparators(std::string_view path) noexcept {
+  while (!path.empty() && IsPathSeparator(path.back())) {
+    path.remove_suffix(1U);
   }
-  out.append(book);
+  return path;
+}
+
+// The folder a book's rule paths are spelled against: the location's directory, the loaded `absPath`, or the one
+// both name; empty when they differ or neither exists.
+std::string RuleFolder(const Workbook& wb) {
+  std::string_view located;
+  if (wb.location() && wb.location()->directory) {
+    located = StripTrailingSeparators(*wb.location()->directory);
+  }
+  const std::string_view loaded = StripTrailingSeparators(wb.loaded_abs_path());
+  if (located.empty()) {
+    return std::string(loaded);
+  }
+  return loaded.empty() || SamePath(located, loaded) ? std::string(located) : std::string();
+}
+
+// `folder` split at its root; a bare drive (`C:`) is that drive's root folder.
+std::optional<LocalPath> ParseFolder(std::string_view folder) {
+  if (folder.size() == 2U && strings::is_ascii_alpha(folder[0]) && folder[1] == ':') {
+    return local_path::parse_plain_path(std::string(folder) + "\\");
+  }
+  return local_path::parse_plain_path(folder);
+}
+
+// The root of a drive or UNC path as Windows writes it (`C:`, `\\server\share`); empty for a POSIX path.
+std::string RootText(const LocalPath& path) {
+  switch (path.kind) {
+    case RootKind::kDrive:
+      return path.root + ":";
+    case RootKind::kUnc: {
+      std::string out = "\\\\" + path.root;
+      for (char& c : out) {
+        c = c == '/' ? '\\' : c;
+      }
+      return out;
+    }
+    case RootKind::kPosix:
+      break;
+  }
+  return {};
+}
+
+// The drive or share of the folder `wb` is saved in; empty for a POSIX or unknown folder.
+std::string MainRoot(const Workbook& wb) {
+  const std::optional<LocalPath> folder = ParseFolder(RuleFolder(wb));
+  return folder ? RootText(*folder) : std::string();
+}
+
+// The book a `file:///` URL on a drive or UNC share names, split at its root; none for any other target.
+std::optional<LocalPath> ParseWindowsUrl(std::string_view target) {
+  if (!strings::starts_with(target, kFileUrlPrefix)) {
+    return std::nullopt;
+  }
+  std::optional<LocalPath> path =
+      local_path::parse_plain_path(parser::percent_decode(target.substr(kFileUrlPrefix.size())));
+  if (!path || path->kind == RootKind::kPosix || path->segments.empty()) {
+    return std::nullopt;
+  }
+  return path;
+}
+
+// The segments of `path` from `from` on, joined with `/`.
+std::string SlashPath(const LocalPath& path, std::size_t from) {
+  std::string out;
+  for (std::size_t i = from; i < path.segments.size(); ++i) {
+    if (i != from) {
+      out.push_back('/');
+    }
+    out.append(path.segments[i]);
+  }
   return out;
+}
+
+// Whether the folders of the book `link` names open with the first `count` folders of `folder`, ASCII
+// case-insensitively.
+bool OpensWithFolders(const LocalPath& link, const LocalPath& folder, std::size_t count) {
+  if (link.segments.size() <= count) {
+    return false;
+  }
+  for (std::size_t i = 0; i < count; ++i) {
+    if (!strings::case_insensitive_eq(link.segments[i], folder.segments[i])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The target a new link records for `path` + `book`: a drive or UNC path as the `file:///` URL a save writes for
+// it, any other path followed by the book.
+std::string TargetForNewLink(std::string_view path, std::string_view book) {
+  const std::optional<LocalPath> folder = path.empty() || path[0] == '/' ? std::nullopt : ParseFolder(path);
+  if (!folder) {
+    std::string out(path);
+    out.append(book);
+    return out;
+  }
+  std::string url(kFileUrlPrefix);
+  url.append(RootText(*folder)).push_back('\\');
+  for (const std::string& name : folder->segments) {
+    url.append(name).push_back('\\');
+  }
+  url.append(book);
+  return parser::percent_encode_target(url);
 }
 
 // Position in `links` of the link `path` + `book` names (see
 // `Workbook::find_external_link`), or `links.size()` when none does.
-std::size_t FindLinkPosition(const std::vector<ExternalLinkRecord>& links, std::string_view path,
-                             std::string_view book) noexcept {
+std::size_t FindLinkPosition(const std::vector<ExternalLinkRecord>& links, std::string_view path, std::string_view book,
+                             std::string_view main_root) {
   std::size_t found = links.size();
   const auto take_lowest = [&links, &found](std::size_t i) {
     if (found == links.size() || links[i].index < links[found].index) {
@@ -121,7 +216,7 @@ std::size_t FindLinkPosition(const std::vector<ExternalLinkRecord>& links, std::
     dirs.reserve(links.size());
     names.reserve(links.size());
     for (const ExternalLinkRecord& link : links) {
-      dirs.push_back(LinkDisplayPath(link));
+      dirs.push_back(LinkDisplayPath(link, main_root));
       names.push_back(LinkBookName(link));
     }
     for (std::size_t i = 0; i < links.size(); ++i) {
@@ -191,7 +286,8 @@ std::size_t LinkedSheetPosition(const void* ctx, std::string_view path, std::str
 }
 
 bool ResolveLinkIndex(const void* ctx, std::uint32_t index, parser::ExternalBookDisplay* out) {
-  for (const ExternalLinkRecord& rec : *static_cast<const std::vector<ExternalLinkRecord>*>(ctx)) {
+  const auto& wb = *static_cast<const Workbook*>(ctx);
+  for (const ExternalLinkRecord& rec : wb.external_links()) {
     if (rec.index != index) {
       continue;
     }
@@ -199,36 +295,10 @@ bool ResolveLinkIndex(const void* ctx, std::uint32_t index, parser::ExternalBook
     if (out->book.empty()) {
       return false;
     }
-    out->path = LinkDisplayPath(rec);
+    out->path = LinkDisplayPath(rec, MainRoot(wb));
     return true;
   }
   return false;
-}
-
-std::string_view StripTrailingSeparators(std::string_view path) noexcept {
-  while (!path.empty() && IsPathSeparator(path.back())) {
-    path.remove_suffix(1U);
-  }
-  return path;
-}
-
-// The folder a book's rule paths are spelled against: the location's directory, the loaded `absPath`, or the one
-// both name; empty when they differ or neither exists.
-std::string RuleFolder(const Workbook& wb) {
-  std::string_view located;
-  if (wb.location() && wb.location()->directory) {
-    located = StripTrailingSeparators(*wb.location()->directory);
-  }
-  const std::string_view loaded = StripTrailingSeparators(wb.loaded_abs_path());
-  if (located.empty()) {
-    return std::string(loaded);
-  }
-  return loaded.empty() || SamePath(located, loaded) ? std::string(located) : std::string();
-}
-
-bool IsDriveOrUncPath(std::string_view path) noexcept {
-  const bool drive = path.size() >= 3 && strings::is_ascii_alpha(path[0]) && path[1] == ':' && IsPathSeparator(path[2]);
-  return drive || strings::starts_with(path, "\\\\");
 }
 
 // `relative` joined onto `folder`; empty when `relative` has a `.` or `..` segment.
@@ -265,12 +335,11 @@ std::string BelowFolder(std::string_view folder, std::string_view full) {
   return out;
 }
 
-// Records the spelling Excel gives a created link to `full` named from a rule in `folder`: relative to the folder
-// alone when below it, else the absolute target plus a `../` alternate when below its parent.
-void RecordFolderRelativeSpelling(ExternalLinkRecord& rec, std::string_view folder, std::string_view full) {
+// Spells a created link to `full` from `folder` as Excel does: relative to the folder alone when below it, else the
+// absolute target plus a `../` relative URL when below its parent.
+void SpellFolderRelative(ExternalLinkSpelling& out, std::string_view folder, std::string_view full) {
   if (std::string below = BelowFolder(folder, full); !below.empty()) {
-    rec.created_relative = std::move(below);
-    rec.created_relative_is_target = true;
+    out.target = std::move(below);
     return;
   }
   std::size_t cut = folder.size();
@@ -281,23 +350,84 @@ void RecordFolderRelativeSpelling(ExternalLinkRecord& rec, std::string_view fold
     return;
   }
   if (std::string below = BelowFolder(folder.substr(0, cut - 1U), full); !below.empty()) {
-    rec.created_relative = "../" + below;
+    out.relative_target = "../" + below;
+    out.relative_rel_id = "rId2";
   }
+}
+
+// The spelling a save gives the created link `rec` from the book's `folder` (empty when unknown), keyed by the root
+// of the link's path. A drive or UNC book is written with its absolute URL beside the primary target: on another
+// root, or with no folder, the URL is the primary too; on the folder's root the primary is the path from the folder
+// when below it, else the path below the root, with a `../` relative URL when below the folder's parent. Any other
+// path takes the POSIX rule (`SpellFolderRelative`), unless the link was retargeted at it, which keeps the path as
+// both its target and its absolute URL.
+ExternalLinkSpelling SpellCreatedLink(const ExternalLinkRecord& rec, std::string_view folder) {
+  ExternalLinkSpelling out;
+  out.target = rec.target;
+  if (rec.target_path_missing || rec.target.find_first_of("/\\") == std::string::npos) {
+    return out;
+  }
+  const std::optional<LocalPath> link = ParseWindowsUrl(rec.target);
+  if (!link && !rec.absolute_target.empty()) {
+    out.absolute_target = rec.absolute_target;
+    out.absolute_rel_id = "rId2";
+    return out;
+  }
+  if (!link) {
+    SpellFolderRelative(out, folder, rec.target);
+    return out;
+  }
+  out.absolute_target = rec.target;
+  out.absolute_rel_id = "rId2";
+  const std::optional<LocalPath> main = ParseFolder(folder);
+  if (!main || main->kind != link->kind || !strings::case_insensitive_eq(main->root, link->root)) {
+    return out;
+  }
+  const std::size_t depth = main->segments.size();
+  if (OpensWithFolders(*link, *main, depth)) {
+    out.target = parser::percent_encode_target(SlashPath(*link, depth));
+    return out;
+  }
+  out.target = parser::percent_encode_target("/" + SlashPath(*link, 0));
+  // One `..` level at most, and none from a folder directly below the root.
+  if (depth >= 2U && OpensWithFolders(*link, *main, depth - 1U)) {
+    out.relative_target = parser::percent_encode_target("../" + SlashPath(*link, depth - 1U));
+    out.relative_rel_id = "rId3";
+  }
+  return out;
 }
 
 }  // namespace
 
+ExternalLinkSpelling spell_link(const Workbook& wb, const ExternalLinkRecord& rec) {
+  if (rec.created) {
+    return SpellCreatedLink(rec, RuleFolder(wb));
+  }
+  return ExternalLinkSpelling{rec.target, rec.absolute_target, rec.absolute_rel_id, rec.relative_target,
+                              rec.relative_rel_id};
+}
+
 std::string linked_book_path(const Workbook& wb, const ExternalLinkRecord& rec) {
   const std::string name = LinkFileName(rec.target);
-  const std::string folder = RuleFolder(wb);
-  if (name.empty() || folder.empty()) {
+  if (name.empty()) {
     return {};
   }
-  if (const std::string dir = parser::display_path_for_link_target(rec.target); !dir.empty()) {
+  // A drive or UNC URL names the book whatever the folder; a target beside it may lack the drive.
+  for (const std::string* url : {&rec.absolute_target, &rec.target}) {
+    if (ParseWindowsUrl(*url)) {
+      return parser::display_path_for_link_target(*url) + name;
+    }
+  }
+  const std::string folder = RuleFolder(wb);
+  if (folder.empty()) {
+    return {};
+  }
+  if (const std::string dir = parser::display_path_for_link_target(rec.target, MainRoot(wb)); !dir.empty()) {
     return dir + name;
   }
   const std::string target = parser::percent_decode(rec.target);
-  return IsDriveOrUncPath(target) ? target : ResolveAgainst(folder, target);
+  const std::optional<LocalPath> rooted = local_path::parse_plain_path(target);
+  return rooted && rooted->kind != RootKind::kPosix ? target : ResolveAgainst(folder, target);
 }
 
 std::vector<const ExternalLinkRecord*> Workbook::external_links_by_index(bool skip_ole_dde) const {
@@ -320,16 +450,17 @@ std::vector<const ExternalLinkRecord*> Workbook::external_links_by_index(bool sk
 }
 
 const ExternalLinkRecord* Workbook::find_external_link(std::string_view path, std::string_view book) const noexcept {
-  const std::size_t at = FindLinkPosition(external_links_, path, book);
+  const std::size_t at = FindLinkPosition(external_links_, path, book, MainRoot(*this));
   return at == external_links_.size() ? nullptr : &external_links_[at];
 }
 
 bool Workbook::extensionless_link_spelling(std::string_view qualifier, std::string* book, std::string* sheet) const {
   std::vector<const ExternalLinkRecord*> links;
   std::vector<std::string> names;
+  const std::string main_root = MainRoot(*this);
   for (const ExternalLinkRecord* rec : external_links_by_index(/*skip_ole_dde=*/true)) {
     std::string name = LinkBookName(*rec);
-    if (!name.empty() && LinkDisplayPath(*rec).empty() && !parser::detail::HasWorkbookExtension(name)) {
+    if (!name.empty() && LinkDisplayPath(*rec, main_root).empty() && !parser::detail::HasWorkbookExtension(name)) {
       links.push_back(rec);
       names.push_back(std::move(name));
     }
@@ -376,6 +507,7 @@ void Workbook::bind_external_books_unlocked(std::string_view formula) {
 }
 
 void Workbook::bind_external_books_unlocked(const parser::AstNode& root) {
+  const std::string main_root = MainRoot(*this);
   std::vector<const parser::AstNode*> pending{&root};
   while (!pending.empty()) {
     const parser::AstNode* node = pending.back();
@@ -436,7 +568,7 @@ void Workbook::bind_external_books_unlocked(const parser::AstNode& root) {
       pending.insert(pending.end(), children.rbegin(), children.rend());
       continue;
     }
-    const std::size_t at = FindLinkPosition(external_links_, path, book);
+    const std::size_t at = FindLinkPosition(external_links_, path, book, main_root);
     ExternalLinkRecord* rec = at == external_links_.size() ? nullptr : &external_links_[at];
     if (rec == nullptr) {
       std::uint32_t next = 1;
@@ -451,12 +583,10 @@ void Workbook::bind_external_books_unlocked(const parser::AstNode& root) {
       // target is percent-encoded as Excel saves it.
       created.target_path_missing = path.empty() && !parser::detail::HasWorkbookExtension(book);
       created.target = created.target_path_missing ? parser::percent_encode_target(book) : TargetForNewLink(path, book);
-      if (!created.target_path_missing && !path.empty()) {
-        RecordFolderRelativeSpelling(created, RuleFolder(*this), std::string(path).append(book));
-      }
+      created.created = true;
       external_links_.push_back(std::move(created));
       rec = &external_links_.back();
-    } else if (!path.empty() && LinkDisplayPath(*rec).empty()) {
+    } else if (!path.empty() && LinkDisplayPath(*rec, main_root).empty()) {
       // Excel keeps one link for the book and retargets it at the absolute path.
       rec->target = TargetForNewLink(path, book);
       rec->target_path_missing = false;
@@ -510,7 +640,7 @@ parser::LinkSpelling LoadedLinkByName(const void* ctx, std::string_view typed) {
 // External defined names, structured references and 3-D spans are left as stored.
 class RuleExternalRewriter final : public parser::RefTransform {
  public:
-  explicit RuleExternalRewriter(const Workbook& wb) : wb_(wb), links_(wb.external_links()) {}
+  explicit RuleExternalRewriter(const Workbook& wb) : wb_(wb), links_(wb.external_links()), main_root_(MainRoot(wb)) {}
 
   std::optional<parser::Reference> apply(const parser::Reference& ref) const override { return ref; }
 
@@ -533,7 +663,7 @@ class RuleExternalRewriter final : public parser::RefTransform {
       return &node;
     }
     for (const ExternalLinkRecord& rec : links_) {
-      if (!IsBookLink(rec) || !LinkDisplayPath(rec).empty()) {
+      if (!IsBookLink(rec) || !LinkDisplayPath(rec, main_root_).empty()) {
         continue;
       }
       const std::string name = LinkBookName(rec);
@@ -552,7 +682,7 @@ class RuleExternalRewriter final : public parser::RefTransform {
     std::string pointed_path;
     std::string pointed_book;
     bool repointed = false;
-    if (!path.empty() && FindLinkPosition(links_, path, book) == links_.size()) {
+    if (!path.empty() && FindLinkPosition(links_, path, book, main_root_) == links_.size()) {
       const ExternalLinkRecord* only = nullptr;
       std::size_t same_name = 0;
       for (const ExternalLinkRecord& rec : links_) {
@@ -562,7 +692,7 @@ class RuleExternalRewriter final : public parser::RefTransform {
         }
       }
       if (same_name == 1U) {
-        pointed_path = LinkDisplayPath(*only);
+        pointed_path = LinkDisplayPath(*only, main_root_);
         pointed_book = LinkBookName(*only);
         path = pointed_path;
         book = pointed_book;
@@ -577,6 +707,7 @@ class RuleExternalRewriter final : public parser::RefTransform {
 
   const Workbook& wb_;
   const std::vector<ExternalLinkRecord>& links_;
+  std::string main_root_;
 };
 
 }  // namespace
@@ -592,7 +723,7 @@ std::string Workbook::ingest_stored_formula(std::string_view stored, FormulaSour
         rec.target = std::to_string(rec.index);
       }
     }
-    text = parser::spell_external_books(text, parser::ExternalBookResolver{&ResolveLinkIndex, &external_links_});
+    text = parser::spell_external_books(text, parser::ExternalBookResolver{&ResolveLinkIndex, this});
     // A span into a link reads in the link's sheet-list order, as Excel shows it while the source is closed.
     text = parser::order_sheet_spans(text, parser::SheetOrder{&LinkedSheetPosition, this});
   }

@@ -56,14 +56,13 @@ class ExternalLinkOrdinals {
 
 /// The `externalLink<N>.xml` body for `rec`, generated from its cached
 /// book: every sheet name, every cached name (`sheetId` on a sheet-scope
-/// one), a `<sheetData>` for each sheet that has data, and the absolute
-/// path's relationship when `rec.absolute_target` is set.
-std::string BuildExternalLinkXml(const ExternalLinkRecord& rec);
+/// one), a `<sheetData>` for each sheet that has data, and the alternate
+/// URLs `spell_link(wb, rec)` gives it.
+std::string BuildExternalLinkXml(const Workbook& wb, const ExternalLinkRecord& rec);
 
-/// The per-link rels file: the target relationship, and the absolute
-/// path's when `rec.absolute_target` is set. Empty when the record has
-/// neither.
-std::string BuildExternalLinkRels(const ExternalLinkRecord& rec);
+/// The per-link rels file: the target and alternate-URL relationships
+/// `spell_link(wb, rec)` gives the link. Empty when it has none.
+std::string BuildExternalLinkRels(const Workbook& wb, const ExternalLinkRecord& rec);
 
 /// True when a formula must be written as `storage` rather than as its
 /// held text: the storage form adds a prefix, names a book by index, or

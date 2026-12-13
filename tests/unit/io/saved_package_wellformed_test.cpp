@@ -162,5 +162,11 @@ TEST(SavedPackageWellFormed, BlankSlotFixtures) {
   ExpectSavedPartsParse("blankslot_partial_authored.xlsx");
 }
 
+// Links to books on drive and UNC paths, whose bodies carry `xxl21:` alternate URLs.
+TEST(SavedPackageWellFormed, WindowsExternalLinkFixtures) {
+  ExpectSavedPartsParse("external_links_windows/Main.xlsx");
+  ExpectSavedPartsParse("external_links_windows/Main2.xlsx");
+}
+
 }  // namespace
 }  // namespace formulon

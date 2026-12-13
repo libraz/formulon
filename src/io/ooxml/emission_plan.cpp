@@ -374,11 +374,11 @@ void PlanExternalLinks(const Workbook& wb, const std::vector<const PassthroughPa
         entry.part_path = dense_path;
       }
       if (stem_sheet.empty()) {
-        entry.generated_body = BuildExternalLinkXml(rec);
+        entry.generated_body = BuildExternalLinkXml(wb, rec);
       } else {
         ExternalLinkRecord saved = rec;
         saved.book.sheet_names.push_back(std::move(stem_sheet));
-        entry.generated_body = BuildExternalLinkXml(saved);
+        entry.generated_body = BuildExternalLinkXml(wb, saved);
       }
       entry.written = true;
     }

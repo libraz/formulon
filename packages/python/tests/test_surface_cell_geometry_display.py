@@ -131,7 +131,8 @@ class GeometryTests(unittest.TestCase):
             d = wb.sheet(0).get_format_defaults()
             # Stored width of the base-8 Calibri 11 default (64 px, shown as 8.43).
             self.assertEqual(d.effective_default_column_width_chars, 2340 / 256)
-            self.assertEqual(d.effective_default_row_height_pt, 102 / 7)
+            # Calibri 11 row height on Windows.
+            self.assertEqual(d.effective_default_row_height_pt, 15.0)
             wb.sheet(0).update_format_defaults(
                 default_column_width_chars=12.5, default_row_height_pt=20.25, base_column_width_chars=8.0
             )

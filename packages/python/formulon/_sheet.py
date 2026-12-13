@@ -4507,7 +4507,7 @@ class Sheet(_NoCopy):
         )
 
     def get_row_height_pt(self, row: Union[int, str]) -> float:
-        """Return the effective height of ``row`` in points (0 when hidden).
+        """Return the effective height of ``row`` on screen in points (0 when hidden).
 
         ``row`` is a zero-based index or one A1 row such as ``"3"``.
         """

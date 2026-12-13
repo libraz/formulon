@@ -58,8 +58,11 @@ std::string percent_encode_target(std::string_view s);
 /// The directory a link target displays as a qualifier path, with its
 /// trailing separator, or empty when the target has none (a relative path or
 /// a bare file name). `file:` URLs are percent-decoded; a Windows drive or
-/// UNC target uses backslashes.
-std::string display_path_for_link_target(std::string_view target);
+/// UNC target uses backslashes. `main_root` is the drive (`C:`) or share
+/// (`\\server\share`) of the book the link is read from, empty for any other
+/// book; a `/`-rooted target then names a path on that root and is
+/// percent-decoded.
+std::string display_path_for_link_target(std::string_view target, std::string_view main_root = {});
 
 }  // namespace parser
 }  // namespace formulon

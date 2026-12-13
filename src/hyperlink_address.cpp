@@ -7,11 +7,19 @@
 #include <utility>
 #include <vector>
 
+#include "local_path.h"
 #include "utils/strings.h"
 
 namespace formulon {
 
 namespace {
+
+using local_path::is_drive_path;
+using local_path::is_separator;
+using local_path::LocalPath;
+using local_path::parse_plain_path;
+using local_path::RootKind;
+using local_path::split_segments;
 
 bool is_unreserved(char c) {
   return strings::is_ascii_alpha(c) || strings::is_ascii_digit(c) || c == '-' || c == '.' || c == '_' || c == '~';
@@ -66,18 +74,9 @@ std::size_t hierarchical_scheme_length(std::string_view text) {
   return 0U;
 }
 
-bool is_separator(char c) {
-  return c == '/' || c == '\\';
-}
-
-/// Whether `text` opens with a drive letter and a separator (`C:\`, `C:/`).
 /// A scheme-less absolute POSIX path (`/a/b`), the form a target holding `%` keeps.
 bool is_plain_posix_path(std::string_view text) {
   return !text.empty() && text[0] == '/' && (text.size() < 2U || text[1] != '/');
-}
-
-bool is_drive_path(std::string_view text) {
-  return text.size() >= 3U && strings::is_ascii_alpha(text[0]) && text[1] == ':' && is_separator(text[2]);
 }
 
 /// Whether `text` opens with a URL scheme of two or more characters; a
@@ -110,58 +109,6 @@ std::string decode_spaces(std::string_view text) {
     out.push_back(text[i]);
   }
   return out;
-}
-
-enum class RootKind { kPosix, kDrive, kUnc };
-
-/// An absolute local path: the root (empty for POSIX, the drive letter, or
-/// `server/share`) and the segments below it.
-struct LocalPath {
-  RootKind kind = RootKind::kPosix;
-  std::string root;
-  std::vector<std::string> segments;
-};
-
-/// Appends the non-empty pieces of `text` split at `/`, and at `\` too when
-/// `backslash` is set.
-void split_segments(std::string_view text, bool backslash, std::vector<std::string>& out) {
-  std::size_t start = 0;
-  for (std::size_t i = 0; i <= text.size(); ++i) {
-    if (i == text.size() || text[i] == '/' || (backslash && text[i] == '\\')) {
-      if (i > start) {
-        out.emplace_back(text.substr(start, i - start));
-      }
-      start = i + 1U;
-    }
-  }
-}
-
-/// `path` without a scheme: `/a/b`, `C:\a` / `C:/a`, `\\server\share\a` or
-/// `//server/share/a`. `\` separates only in the drive and UNC forms.
-std::optional<LocalPath> parse_plain_path(std::string_view path) {
-  LocalPath out;
-  if (path.size() >= 2U && ((path[0] == '/' && path[1] == '/') || (path[0] == '\\' && path[1] == '\\'))) {
-    std::vector<std::string> pieces;
-    split_segments(path.substr(2), /*backslash=*/true, pieces);
-    if (pieces.size() < 2U) {
-      return std::nullopt;
-    }
-    out.kind = RootKind::kUnc;
-    out.root = pieces[0] + "/" + pieces[1];
-    out.segments.assign(pieces.begin() + 2, pieces.end());
-    return out;
-  }
-  if (is_drive_path(path)) {
-    out.kind = RootKind::kDrive;
-    out.root = std::string(1, path[0]);
-    split_segments(path.substr(3), /*backslash=*/true, out.segments);
-    return out;
-  }
-  if (!path.empty() && path[0] == '/') {
-    split_segments(path.substr(1), /*backslash=*/false, out.segments);
-    return out;
-  }
-  return std::nullopt;
 }
 
 /// A local absolute target: a `file:` URL with an empty host (`file:///a`,

@@ -12891,8 +12891,8 @@ typedef struct {
    *  row height (no `<sheetFormatPr>`) derives it from base 10, although `base_column_width_chars` still reads 8.
    *  Read-only. */
   double effective_default_column_width_chars;
-  /** Points the sheet lays rows out with: the stated default row height when set, else 102/7 (about 14.57); 0 when the
-   *  sheet hides rows by default. Read-only. */
+  /** Points the sheet lays rows out with on screen: the stated default row height when set, else the Normal font's row
+   *  height on the profile's host (Windows Calibri 11: 15); 0 when the sheet hides rows by default. Read-only. */
   double effective_default_row_height_pt;
 } fm_sheet_format_defaults_t;
 
@@ -12956,12 +12956,14 @@ FM_API fm_status_t fm_sheet_update_format_defaults(fm_workbook_t* wb, size_t she
                                                    const fm_sheet_format_defaults_patch_t* patch);
 
 /**
- * @brief Which column-width figure a geometry call uses.
+ * @brief Which figure a geometry call uses for column widths and the default
+ *        row height.
  *
  * `FM_GEOMETRY_MODE_DISPLAY` is the screen figure of the workbook profile's host:
  * Windows `Range.Width` at 96 DPI, or Mac Excel's whole-point layout.
  * `FM_GEOMETRY_MODE_PRINT` is the DPI-stable Windows figure pagination breaks on,
- * on every host. Row heights are the same in both modes.
+ * on every host. A sheet that declares no default row height lays rows out at
+ * the Normal font's row height in display mode and at 102/7 pt in print mode.
  */
 typedef enum {
   FM_GEOMETRY_MODE_DISPLAY = 0,
@@ -13035,8 +13037,8 @@ FM_API fm_status_t fm_sheet_get_column_width_pt(const fm_workbook_t* wb, size_t 
                                                 double* out_pt);
 
 /**
- * @brief Reads the effective height of row `row` in points; zero when the
- *        row is hidden.
+ * @brief Reads the effective height of row `row` on screen in points; zero
+ *        when the row is hidden.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if any pointer argument is `NULL`;

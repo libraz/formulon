@@ -57,7 +57,7 @@ export function registerCellGeometryDisplay(Module, test) {
       let d = wb.getFormatDefaults(0);
       assert.equal(d.defaultColumnWidthChars, null);
       assert.equal(d.effectiveDefaultColumnWidthChars, 2340 / 256); // Base-8 Calibri 11 default, shown as 8.43.
-      assert.equal(d.effectiveDefaultRowHeightPt, 102 / 7);
+      assert.equal(d.effectiveDefaultRowHeightPt, 15); // Calibri 11 row height on Windows.
       wb.updateFormatDefaults(0, { defaultColumnWidthChars: 12.5, defaultRowHeightPt: 20.25 });
       d = wb.getFormatDefaults(0);
       assert.equal(d.effectiveDefaultColumnWidthChars, 12.5);

@@ -313,8 +313,9 @@ std::string BuildSheetViewXml(const SheetView& view) {
 /// and `<row>` records, these metrics apply to every un-overridden track, so
 /// silently omitting them changes pagination and visible geometry across the
 /// whole worksheet. The outline summaries stay at most 7: Excel opens a row or
-/// column at level 8 but refuses a file whose summary says 8.
-std::string BuildSheetFormatPrXml(const SheetFormatDefaults& defaults) {
+/// column at level 8 but refuses a file whose summary says 8. A sheet without
+/// a declared row height states `unsized_row_height`, the height it lays out at.
+std::string BuildSheetFormatPrXml(const SheetFormatDefaults& defaults, double unsized_row_height) {
   if (!defaults.has_default_col_width && !defaults.has_default_row_height && !defaults.custom_height &&
       !defaults.zero_height && !defaults.thick_top && !defaults.thick_bottom && defaults.outline_level_row == 0U &&
       defaults.outline_level_col == 0U && defaults.base_col_width == ooxml_defaults::kBaseColWidthChars) {
@@ -328,9 +329,8 @@ std::string BuildSheetFormatPrXml(const SheetFormatDefaults& defaults) {
     append_xml_attr_number(out, "defaultColWidth", defaults.default_col_width);
   }
   // The schema requires defaultRowHeight whenever the element is written.
-  append_xml_attr_number(
-      out, "defaultRowHeight",
-      defaults.has_default_row_height ? defaults.default_row_height : ooxml_defaults::kStandardRowHeightPt);
+  append_xml_attr_number(out, "defaultRowHeight",
+                         defaults.has_default_row_height ? defaults.default_row_height : unsized_row_height);
   if (defaults.custom_height) {
     emit_xsd_bool_attr(out, "customHeight", true);
   }
@@ -474,7 +474,7 @@ std::string BuildWorksheetXml(
     std::string_view printer_settings_rid, std::string_view drawing_rid, std::string_view legacy_drawing_rid,
     const SharedStrings* shared_strings, const std::vector<DifferentialFormat>& dxfs, std::size_t sheet_index,
     std::uint32_t dynamic_array_cm_index, const xlsb::NameShapes& name_shapes,
-    const parser::ExternalBookIndexer* indexer, double unsized_column_width,
+    const parser::ExternalBookIndexer* indexer, double unsized_column_width, double unsized_row_height,
     const std::vector<std::string>* sheet_names, const RichErrorVmMap* rich_error_vm, std::string_view book_directory,
     const std::optional<PhoneticProperties>& absent_phonetic, const CellStyleSavePlan* style_plan,
     const Workbook::SavedRecalcMarks* recalc_marks, std::string_view custom_sheet_views_xml, bool selected_by_save) {
@@ -482,7 +482,7 @@ std::string BuildWorksheetXml(
   view.tab_selected = view.tab_selected || selected_by_save;
   const std::string sheet_view_xml = BuildSheetViewXml(view);
   const std::string sheet_format_xml =
-      BuildSheetFormatPrXml(WithDerivedOutlineLevels(sheet.format_defaults(), sheet.layout()));
+      BuildSheetFormatPrXml(WithDerivedOutlineLevels(sheet.format_defaults(), sheet.layout()), unsized_row_height);
   const std::string cols_xml = BuildColsXml(sheet.layout(), style_plan, unsized_column_width);
   const SheetPrintSettings& print = sheet.print_settings();
   const WorksheetRawExtensions& raw_extensions = sheet.raw_extensions();

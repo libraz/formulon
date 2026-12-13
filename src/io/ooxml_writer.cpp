@@ -410,7 +410,8 @@ Expected<OoxmlWriteResult, Error> write_ooxml_with_result(const Workbook& wb) {
         wb.sheet(i), workbook_host_recalc(wb), sheet_tables, rels_result.table_rids, rels_result.hyperlink_rids,
         rels_result.printer_settings_rid, rels_result.drawing_rid, rels_result.legacy_drawing_rid, &shared_strings,
         wb.styles().dxfs, i, dynamic_array_cm_index, name_shapes(wb, i, defined_shapes), &sheet_indexer,
-        default_column_width_chars(wb.sheet(i), column_width_model), &sheet_names,
+        default_column_width_chars(wb.sheet(i), column_width_model),
+        default_row_height_pt(wb.sheet(i), column_width_model), &sheet_names,
         plan.rich_errors.vm_by_sheet.empty() ? nullptr : &plan.rich_errors.vm_by_sheet[i], plan.book_directory,
         font_plan.absent_sheet_phonetic(), &style_plan, &plan.recalc_marks[i], plan.custom_views.sheet_xml[i],
         tab_selected_by_save(wb, i));
@@ -621,7 +622,7 @@ Expected<OoxmlWriteResult, Error> write_ooxml_with_result(const Workbook& wb) {
     if (!e.generated_body.empty()) {
       RETURN_IF_ERROR(AddPart(writer.get(), e.part_path, e.generated_body, &written_paths));
     }
-    std::string rels_xml = BuildExternalLinkRels(*e.record);
+    std::string rels_xml = BuildExternalLinkRels(wb, *e.record);
     if (rels_xml.empty()) {
       continue;
     }

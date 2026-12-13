@@ -1696,7 +1696,7 @@ TEST(FormulonCApiSheetLayout, EffectiveFormatDefaultsFollowTheStatedValues) {
   ASSERT_EQ(fm_sheet_get_format_defaults(wb.handle, 0, &d), 0);
   EXPECT_EQ(d.has_default_column_width_chars, 0);
   EXPECT_DOUBLE_EQ(d.effective_default_column_width_chars, 2340.0 / 256.0);  // Base 8: 64 px, shown as 8.43.
-  EXPECT_DOUBLE_EQ(d.effective_default_row_height_pt, 102.0 / 7.0);
+  EXPECT_DOUBLE_EQ(d.effective_default_row_height_pt, 15.0);                 // Calibri 11 on Windows.
 
   // zeroHeight hides rows without an explicit override, so the effective
   // layout baseline is zero even though the nominal default is retained.
@@ -1720,7 +1720,19 @@ TEST(FormulonCApiSheetLayout, EffectiveFormatDefaultsFollowTheStatedValues) {
   ASSERT_EQ(fm_sheet_update_format_defaults(wb.handle, 0, &next), 0);
   ASSERT_EQ(fm_sheet_get_format_defaults(wb.handle, 0, &d), 0);
   EXPECT_DOUBLE_EQ(d.effective_default_column_width_chars, 2340.0 / 256.0);  // Base 8: 64 px, shown as 8.43.
-  EXPECT_DOUBLE_EQ(d.effective_default_row_height_pt, 102.0 / 7.0);
+  EXPECT_DOUBLE_EQ(d.effective_default_row_height_pt, 15.0);                 // Calibri 11 on Windows.
+}
+
+TEST(FormulonCApiSheetLayout, EffectiveDefaultRowHeightFollowsTheProfileNormalFont) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_for_profile("win-365-ja_JP", &wb.handle), 0);
+  fm_sheet_format_defaults_t d = FM_STRUCT_INIT(fm_sheet_format_defaults_t);
+  fm_sheet_format_defaults_patch_t clear = FM_STRUCT_INIT(fm_sheet_format_defaults_patch_t);
+  clear.default_row_height_pt_op = FM_PATCH_OP_CLEAR;
+  ASSERT_EQ(fm_sheet_update_format_defaults(wb.handle, 0, &clear), 0);
+  ASSERT_EQ(fm_sheet_get_format_defaults(wb.handle, 0, &d), 0);
+  EXPECT_EQ(d.has_default_row_height_pt, 0);
+  EXPECT_DOUBLE_EQ(d.effective_default_row_height_pt, 18.75);  // 游ゴシック 11 on Windows.
 }
 
 TEST(FormulonCApiSheetLayout, FormatDefaultsRoundTripThroughSave) {

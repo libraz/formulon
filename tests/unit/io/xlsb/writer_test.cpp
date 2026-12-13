@@ -372,7 +372,7 @@ TEST(XlsbWriter, EmitsCanonicalAbsentWorksheetFormatDefaults) {
   ASSERT_TRUE(dx_or && cch_or && miy_or && flags_or);
   EXPECT_EQ(dx_or.value(), 0xFFFFFFFFU);
   EXPECT_EQ(cch_or.value(), 8U);
-  EXPECT_EQ(miy_or.value(), 291U);  // engine default 102/7 pt in twips
+  EXPECT_EQ(miy_or.value(), 300U);  // Calibri 11's 15 pt row in twips
   EXPECT_EQ(flags_or.value(), 0U);
   EXPECT_EQ(cursor.size, 0U);
 }
@@ -528,14 +528,10 @@ TEST(XlsbWriter, DefinedNameAbsentCommentRoundTripsToEmptyString) {
   EXPECT_TRUE(names[0].comment.empty());
 }
 
-TEST(XlsbWriter, AbsentFormatDefaultsPreservePaginationAcrossRoundTrip) {
-  // A sheet with no `<sheetFormatPr>` defaults must fall back to the same
-  // engine defaults (15pt / 8.43ch) whether the source is the in-memory
-  // model or a workbook that just came back through the XLSB writer/reader
-  // pair -- neither path may bake in XLSB's own on-wire fallback (20pt row
-  // height) as an *observable* default height. `paginate()`'s page count
-  // is the sharpest end-to-end signal of that: two rows apart tall enough
-  // to force a page break at the default row height.
+TEST(XlsbWriter, AbsentFormatDefaultsRoundTripAtTheDisplayRowHeight) {
+  // A sheet with no `<sheetFormatPr>` defaults is written at the row height
+  // it lays out at on screen, so it reloads declaring that height and
+  // paginates as a sheet that declared it.
   Workbook wb = Workbook::create_empty();
   Sheet& sheet = wb.sheet(wb.add_sheet("S1"));
   sheet.set_cell_value(0U, 0U, Value::number(1.0));
@@ -543,21 +539,21 @@ TEST(XlsbWriter, AbsentFormatDefaultsPreservePaginationAcrossRoundTrip) {
   ASSERT_FALSE(sheet.format_defaults().has_default_row_height);
   ASSERT_FALSE(sheet.format_defaults().has_default_col_width);
 
-  auto before_or = print::paginate(wb, 0U);
-  ASSERT_TRUE(static_cast<bool>(before_or)) << before_or.error().message;
-
   auto bytes_or = write_xlsb(wb);
   ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message << " | " << bytes_or.error().context;
   auto read_or = read_xlsb(SpanOf(bytes_or.value()));
   ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
   const Sheet& round_tripped = read_or.value().workbook.sheet(0);
-  // The record always carries a row height: the engine default comes back
-  // as an explicit default quantized to twips (102/7 pt -> 291 twips).
+  // The record always carries a row height: Calibri 11's 15 pt comes back declared.
   EXPECT_TRUE(round_tripped.format_defaults().has_default_row_height);
-  EXPECT_DOUBLE_EQ(round_tripped.format_defaults().default_row_height, 291.0 / 20.0);
+  EXPECT_DOUBLE_EQ(round_tripped.format_defaults().default_row_height, 15.0);
   EXPECT_FALSE(round_tripped.format_defaults().custom_height);
   EXPECT_FALSE(round_tripped.format_defaults().has_default_col_width);
 
+  sheet.mutable_format_defaults().has_default_row_height = true;
+  sheet.mutable_format_defaults().default_row_height = 15.0;
+  auto before_or = print::paginate(wb, 0U);
+  ASSERT_TRUE(static_cast<bool>(before_or)) << before_or.error().message;
   auto after_or = print::paginate(read_or.value().workbook, 0U);
   ASSERT_TRUE(static_cast<bool>(after_or)) << after_or.error().message;
   EXPECT_EQ(after_or.value().page_count, before_or.value().page_count);
