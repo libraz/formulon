@@ -24,7 +24,9 @@ and what replaces it:
 The table lives in the upgrade guide of the newest ``CHANGELOG.md`` release
 (``docs/releases/upgrading-<major>.<minor>.md``) between the two marker comments
 below, so the generated rows and the hand-written notes around them never
-overlap. A former name is one the previous release shipped.
+overlap. A row is a change of this release's cycle: its former name is one the
+previous release shipped, and the previous release did not already have its
+outcome (see ``render``).
 
 Modes:
   (default)  print the table
@@ -38,7 +40,7 @@ import argparse
 import re
 import sys
 from pathlib import Path
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Dict, List, NamedTuple, Optional, Set, Tuple
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "tools" / "dev"))
@@ -50,7 +52,14 @@ from binding_drift.api_conventions import (  # noqa: E402
     handle_classes,
     handle_name,
 )
-from check_changelog_identifiers import previous_release, released_names, upgrade_guide  # noqa: E402
+from check_changelog_identifiers import (  # noqa: E402
+    RELEASED_DIR,
+    RELEASES_DIR,
+    current_names,
+    previous_release,
+    released_names,
+    upgrade_guide,
+)
 
 try:
     from tools.yaml_load import load_yaml
@@ -260,11 +269,44 @@ def rows(data: dict) -> Dict[str, List[Row]]:
     return out
 
 
-def render(data: dict, released: Optional[Set[str]] = None) -> str:
-    """The tables; with ``released``, only rows whose former name the previous release shipped."""
+class Cycle(NamedTuple):
+    """What decides whether a removal is this cycle's (see ``render``)."""
+
+    current: Set[str]  # the tree's identifiers
+    earlier: Optional[Set[str]]  # the identifiers of the release before the previous one, when known
+    listed: Set[str]  # the former names the previous release's migration table lists
+
+
+def _this_cycle(row: Row, released: Set[str], cycle: Optional[Cycle]) -> bool:
+    before, after = row
+    old = set(IDENT.findall(before))
+    if not old <= released:
+        return False
+    if after.startswith("`"):
+        return not set(IDENT.findall(after.split("`")[1])) <= released
+    if cycle is None:
+        return True
+    if before in cycle.listed:
+        return False
+    return not old <= cycle.current or cycle.earlier is None or old <= cycle.earlier
+
+
+def render(data: dict, released: Optional[Set[str]] = None, cycle: Optional[Cycle] = None) -> str:
+    """The tables; with ``released`` (the previous release's identifiers), only this cycle's rows.
+
+    A row is kept when every identifier of its former name is in ``released`` and:
+
+    * a rename: not every identifier of its new name (the first code span after)
+      is in ``released``, so the rename had not shipped yet;
+    * a removal or fold, with ``cycle``: the previous release's table does not
+      list the former name, and either some identifier of the former name left
+      the tree, or the release before the previous one shipped it too (a name
+      kept as the spelling of something else is not evidence it was removed
+      earlier) or is unknown.
+    """
     table = rows(data)
     if released is not None:
-        table = {f: [r for r in rs if set(IDENT.findall(r[0])) <= released] for f, rs in table.items()}
+        table = {f: [r for r in rs if _this_cycle(r, released, cycle)] for f, rs in table.items()}
     parts: List[str] = []
     for field, title in SURFACES:
         if not table[field]:
@@ -272,7 +314,7 @@ def render(data: dict, released: Optional[Set[str]] = None) -> str:
         parts.append(f"#### {title}\n\n| Before | After |\n|---|---|\n")
         parts.append("".join(f"| {before} | {after} |\n" for before, after in table[field]))
         parts.append("\n")
-    return "".join(parts).rstrip("\n") + "\n"
+    return "".join(parts).rstrip("\n") + "\n" if parts else ""
 
 
 def _region(text: str) -> Optional[Tuple[int, int]]:
@@ -281,6 +323,24 @@ def _region(text: str) -> Optional[Tuple[int, int]]:
     if start < 0 or end < 0:
         return None
     return start + len(BEGIN), end
+
+
+def _version(text: str) -> Tuple[int, ...]:
+    return tuple(int(n) for n in text.split("."))
+
+
+def _cycle(changelog: str, guide: Path) -> Cycle:
+    prev = previous_release(changelog)
+    older = [p.stem for p in RELEASED_DIR.glob("*.txt") if _version(p.stem) < _version(prev)]
+    earlier = max(older, key=_version) if older else None
+    major, minor, _ = prev.split(".")
+    previous = RELEASES_DIR / f"upgrading-{major}.{minor}.md"
+    listed: Set[str] = set()
+    text = previous.read_text(encoding="utf-8") if previous.is_file() and previous != guide else ""
+    span = _region(text)
+    if span is not None:
+        listed = {line.split(" | ")[0][2:] for line in text[span[0] : span[1]].splitlines() if line.startswith("| `")}
+    return Cycle(current_names(), released_names(earlier) if earlier else None, listed)
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -294,11 +354,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = parser.parse_args(argv)
     changelog = args.changelog.read_text(encoding="utf-8")
     released = released_names(previous_release(changelog))
-    body = "\n" + render(load_ledger(args.ledger), released)
+    guide: Path = args.guide or upgrade_guide(changelog)
+    body = "\n" + render(load_ledger(args.ledger), released, _cycle(changelog, guide))
     if not (args.write or args.check):
         sys.stdout.write(body.lstrip("\n"))
         return 0
-    guide: Path = args.guide or upgrade_guide(changelog)
     text = guide.read_text(encoding="utf-8") if guide.is_file() else ""
     span = _region(text)
     if span is None:

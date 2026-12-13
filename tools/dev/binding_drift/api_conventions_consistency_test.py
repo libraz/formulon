@@ -640,6 +640,31 @@ class MigrationTableTest(unittest.TestCase):
         self.assertIn("| `Legend.overlap` | `ChartLegend.overlay` |", rendered)
         self.assertNotIn("Asc", rendered)
 
+    def test_render_skips_a_rename_the_previous_release_already_shipped(self) -> None:
+        gen = _tool("api", "gen_migration_table")
+        shipped = {"Legend", "overlap", "SortDirection", "SortOrder", "ChartLegend", "overlay"}
+        self.assertEqual(gen.render(ENUM_LEDGER, released=shipped), "")
+        # A rename new in this cycle stays.
+        rendered = gen.render(ENUM_LEDGER, released={"Legend", "overlap", "SortDirection", "ChartLegend"})
+        self.assertIn("| `Legend.overlap` | `ChartLegend.overlay` |", rendered)
+        self.assertNotIn("| `Legend` |", rendered)
+
+    def test_render_keeps_only_removals_made_in_this_cycle(self) -> None:
+        gen = _tool("api", "gen_migration_table")
+        entry = {"kind": "op", "js": "gone", "drop": {"js": "gone"}}
+        ledger = {"schema": 1, "collections": {}, "entries": {"op.gone": entry}}
+
+        def rendered(current, earlier, listed=frozenset()):
+            return gen.render(ledger, released={"gone"}, cycle=gen.Cycle(set(current), earlier, set(listed)))
+
+        self.assertIn("| `gone()` | removed |", rendered(set(), set()))
+        self.assertIn("| `gone()` | removed |", rendered({"gone"}, {"gone"}))
+        self.assertIn("| `gone()` | removed |", rendered({"gone"}, None))
+        # Still spelled in both releases but not shipped before the previous one: removed earlier.
+        self.assertEqual(rendered({"gone"}, set()), "")
+        # The previous release's table already lists it.
+        self.assertEqual(rendered(set(), {"gone"}, {"`gone()`"}), "")
+
 
 class PatchClearCasesTest(unittest.TestCase):
     DTS = (
