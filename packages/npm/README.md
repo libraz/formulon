@@ -14,7 +14,7 @@ Known differences from Excel are listed case by case in [`tests/divergence.yaml`
 
 ## What's inside
 
-- **Formula engine** — 527 Excel function names, 512 implemented locally; dynamic arrays, `LET` / `LAMBDA`, and `REGEX*`. [Coverage](https://formulon.libraz.net/compatibility/formula-coverage)
+- **Formula engine** — 527 Excel function names, 512 implemented locally; dynamic arrays, `LET` / `LAMBDA`, and `REGEX*`. Functions you register with `addHostFunction` can be called from formulas, answering synchronously, with a promise or as a stream. [Coverage](https://formulon.libraz.net/compatibility/formula-coverage)
 - **Workbook I/O** — read, recalculate and write `.xlsx` and `.xlsb`, including styles, conditional formatting, tables, pivot tables (refresh and grouping), charts, chartsheets, in-cell pictures, theme apply and save, and print layout; `.xlsb` carries pictures, charts and pivot tables too. A loaded workbook keeps its cached values where Excel would, and `recalcFull()` recomputes everything. A save of a workbook that holds something the target format cannot store fails with `IoFeatureNotWritable` and writes nothing. [File formats](https://formulon.libraz.net/compatibility/file-format-support)
 - **Locale profiles** — 28 Excel behavior profiles across fourteen locales on Mac and Windows hosts. [Locale profiles](https://formulon.libraz.net/compatibility/locale-profiles)
 - **Excel oracle** — formula results are compared bit for bit against goldens captured from Mac Excel 365 in fourteen locales. [Oracle testing](https://formulon.libraz.net/compatibility/oracle-testing)
@@ -98,7 +98,7 @@ try {
 }
 ```
 
-In the default automatic calculation mode a read calculates pending cells first; in manual mode it returns the value as of the last `recalc()`, and `wb.hasDirtyCells()` tells whether edits are still waiting for one. `ErrorDisplayName[ErrorCode.Div0]` gives `'#DIV/0!'` without a workbook. New workbooks use `win-365-en_US`; `wb.setProfileId(id)` takes any of `{mac,win}-365-{ja_JP,en_US,de_DE,fr_FR,zh_CN,ko_KR,th_TH,es_ES,es_MX,pt_BR,ru_RU,zh_TW,it_IT,nl_NL}`. Switching profiles is covered in the [root README](https://github.com/libraz/formulon#switching-excel-profiles).
+In the default automatic calculation mode a read calculates pending cells first, and in a workbook that holds a circular reference an edit calculates before it returns; in manual mode it returns the value as of the last `recalc()`, and `wb.hasDirtyCells()` tells whether edits are still waiting for one. `ErrorDisplayName[ErrorCode.Div0]` gives `'#DIV/0!'` without a workbook. New workbooks use `win-365-en_US`; `wb.setProfileId(id)` takes any of `{mac,win}-365-{ja_JP,en_US,de_DE,fr_FR,zh_CN,ko_KR,th_TH,es_ES,es_MX,pt_BR,ru_RU,zh_TW,it_IT,nl_NL}`. Switching profiles is covered in the [root README](https://github.com/libraz/formulon#switching-excel-profiles).
 
 ## Tables, pivot tables and charts
 

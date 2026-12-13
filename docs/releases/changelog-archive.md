@@ -1,6 +1,356 @@
 # Changelog archive
 
-Releases of Formulon up to 0.17.0. Newer releases are in the [CHANGELOG](../../CHANGELOG.md).
+Releases of Formulon up to 0.18.0. Newer releases are in the [CHANGELOG](../../CHANGELOG.md).
+
+## [0.18.0] - 2026-10-26
+
+### BREAKING
+
+- **C ABI:** `fm_sheet_view_t` grows by `split_x` / `split_y`,
+  `show_formulas` and `show_outline_symbols` (64 to 88 bytes on 64-bit
+  targets), `fm_font_record`
+  by the `outline` / `shadow` / `condense` / `extend` toggles and their `has_*`
+  flags (88 to 120 bytes), and `fm_fill_record` by the gradient members (64 to
+  128 bytes); `fm_dxf_record` grows with them. `fm_cf_rule_t` gains
+  `icon_set_icons` / `icon_set_icon_count` at its end, and
+  `fm_pivot_field_info_t` gains `default_subtotal` / `subtotal_fns` at its end.
+  `fm_sheet_format_defaults` takes `custom_height` / `zero_height` ahead of the
+  `effective_*` members, which move (48 to 56 bytes). `fm_column_layout_t` and
+  `fm_row_layout_t` keep their size and take `collapsed` from padding. A caller
+  compiled against an earlier header must be recompiled.
+- **C ABI:** text arguments that are not well-formed UTF-8 (surrogate code
+  points, overlong forms, truncated sequences) are rejected with
+  `kBindingUtf8EncodingError` (7002), and index, count and outline-level
+  arguments are range-checked before anything changes (an outline level
+  above 7, an `xf_index` outside the cell-XF table, hiding or removing the
+  only visible sheet). Every binding reports the same statuses.
+- JS packages: both packages check every positional argument the same way
+  before any engine call, as the documented `Status` contract states. A
+  missing required argument, a value of the wrong type, or a primitive or
+  `null` where an object is declared throws `TypeError`; the native package
+  no longer substitutes `0`, `""`, `false` or an empty object (for example
+  `setNumber(0, 0, 0)`, `setIterative(true)` and `addFont(null)`). Malformed
+  arguments a method reports as a status return 2 (`kInvalidArgument`) on
+  both packages; the native package returned 7001.
+- Python: `Value` validates its payload on construction. A payload the kind
+  does not take, or a missing one, raises `ValueError`; a payload of the
+  wrong type raises `TypeError`. Packed integer arguments are range-checked
+  before the C call.
+- Sheet names: a name that begins or ends with an apostrophe is refused on
+  add and rename (`kInvalidSheetName`), and an `.xlsx` or `.xlsb` file
+  carrying one fails to load (`kIoSheetCorrupt`), as Excel refuses the name
+  and fails to open the file. `History`, in any case, is refused under the
+  `win-*` profiles, the default included; Mac profiles accept it, as Mac
+  Excel does.
+- Row and column inserts and deletes that cut through a data table, a
+  legacy array block or a PivotTable, or that would push one of them or a
+  table past the grid edge, are refused with `kPreconditionFailed`, as Excel
+  refuses them.
+- What-If data tables in a loaded file are modelled (see Added) rather than
+  frozen into values, so a write into a result cell is refused with
+  `kPreconditionFailed`.
+- A formula nesting more than 65 function calls is refused with
+  `NestedFormulaTooDeep`, as Excel refuses it; up to 127 nested calls parsed
+  before.
+
+### Added
+
+- Outline: `collapsed` on `<row>` and `<col>` is read, kept, written and
+  reported by the row and column override getters, with
+  `fm_sheet_set_row_collapsed` / `fm_sheet_set_column_collapsed` (and
+  `setRowCollapsed` / `setColumnCollapsed` / `set_row_collapsed` /
+  `set_column_collapsed`). `<sheetFormatPr outlineLevelRow outlineLevelCol>`
+  is derived from the deepest row and column levels on every save, XLSX and
+  XLSB, so the outline gutter shows its symbols.
+- Sheet view: `showFormulas`, `showOutlineSymbols`, `windowProtection`,
+  `showRuler`, `showWhiteSpace`, `defaultGridColor`, `colorId`,
+  `zoomScaleNormal`, `zoomScaleSheetLayoutView`, `zoomScalePageLayoutView`,
+  `<selection activeCellId>`, `<pivotSelection>` and the view's `<extLst>` are
+  kept across a resave. `showFormulas` and `showOutlineSymbols` are reported by
+  the view getter and have setters (`fm_sheet_set_show_formulas`,
+  `fm_sheet_set_show_outline_symbols`). `<sheetView>` elements after the first
+  (additional workbook windows) are kept verbatim and written after the
+  modelled view.
+- Split panes: `fm_sheet_set_split` (`setSheetSplit` / `set_sheet_split`)
+  splits the view at a twips offset on either axis without freezing it. A split
+  replaces a freeze and the other way round; a change resets the pane origin
+  and active pane and keeps the active selection.
+- Gradient fills (`<gradientFill>`, linear and path, with stops) are read,
+  written and exposed by the fill and dxf getters and `add_fill` / `add_dxf`.
+- Font `<outline>`, `<shadow>`, `<condense>` and `<extend>` are read, written
+  and exposed by the font getters and setters.
+- Custom icon sets: the per-level `<x14:cfIcon>` icons of an icon-set rule are
+  read from and written to the linked x14 rule and exposed by the conditional
+  format getter and `add_rule` (`icon_set_icons`; `icons` in the JS and Python
+  bindings). A rule Excel stores only in the x14 extension, and the legacy
+  copy Excel adds beside the x14 rule in `.xlsb`, each load as one rule.
+- `<calcPr>`: `calcId`, `fullPrecision`, `calcOnSave`, `refMode`,
+  `concurrentCalc`, `concurrentManualCount`, `forceFullCalc`, `fullCalcOnLoad`
+  and `calcCompleted` are kept across a resave. `fullPrecision`, `calcOnSave`,
+  `refMode` and the date system (`<workbookPr date1904>`) have typed getters
+  and setters in the C ABI and every binding (`fm_workbook_full_precision` /
+  `fm_workbook_set_full_precision`, `fm_workbook_calc_on_save` /
+  `fm_workbook_set_calc_on_save`, `fm_workbook_ref_mode` /
+  `fm_workbook_set_ref_mode`, `fm_workbook_date1904` /
+  `fm_workbook_set_date1904`).
+- Defined names: `comment` and `hidden` are read with
+  `fm_workbook_defined_name_attrs_at` and set with
+  `fm_workbook_set_defined_name_attrs` / `setDefinedNameAttrs` /
+  `set_defined_name_attrs`; replacing a name's formula keeps both.
+- Tables: `<tableStyleInfo>` (style name and the first-column, last-column,
+  row-stripe and column-stripe toggles), the header and totals row counts and
+  each column's totals-row function, label and formula are read with
+  `fm_workbook_table_get_info` / `fm_workbook_table_get_column` (`tableAt` in
+  JavaScript) and written with `fm_workbook_table_set_style_info` /
+  `fm_workbook_table_set_column_totals` (`setTableColumnTotals` /
+  `table_set_style_info` / `table_set_column_totals`). `fm_workbook_table_rename`
+  (`table_rename`) renames a table and its display name and rewrites structured
+  references to it in cells, defined names, conditional formats, data
+  validations, calculated-column and totals-row formulas and chart series; a
+  pivot cache sourced from the table follows. Turning the totals row on writes
+  each column's totals cell.
+- Custom table and PivotTable styles (`<tableStyles>`): listed, added or
+  replaced, and removed with `fm_styles_get_table_style_count` /
+  `fm_styles_get_table_style` / `fm_styles_set_table_style` /
+  `fm_styles_remove_table_style` (`tableStyleCount` / `getTableStyle` /
+  `setTableStyle` / `removeTableStyle`; `table_style_count` /
+  `get_table_style` / `set_table_style` / `remove_table_style`), and the
+  default table and PivotTable style names with
+  `fm_styles_get_table_style_defaults` / `fm_styles_set_table_style_defaults`
+  (`getTableStyleDefaults` / `setTableStyleDefaults`; `table_style_defaults` /
+  `set_table_style_defaults`).
+- Pivot table style: `<pivotTableStyleInfo>` is read and written with
+  `fm_workbook_pivot_get_style_info` / `fm_workbook_pivot_set_style_info`
+  (`pivotGetStyleInfo` / `pivotSetStyleInfo`; `pivot_style_info` /
+  `pivot_set_style_info`).
+- Workbook protection: `<workbookProtection>` (`lockStructure`, `lockWindows`,
+  `lockRevision`, the legacy password hashes and the `workbook*` / `revisions*`
+  algorithm, hash, salt and spin-count attributes) has a typed getter and setter
+  in the C ABI and every binding (`fm_workbook_get_protection` /
+  `fm_workbook_set_protection`, `fm_workbook_protection_t`;
+  `getWorkbookProtection` / `setWorkbookProtection`;
+  `get_workbook_protection` / `set_workbook_protection`). Hashes are stored as
+  the host computes them; attributes the record does not model are kept.
+- Protected ranges: a sheet's `<protectedRange>` entries (name, sqref, password
+  hash, algorithm, hash, salt, spin count, security descriptor) can be listed,
+  added, updated and removed (`fm_sheet_protected_range_count`,
+  `fm_sheet_get_protected_range`, `fm_sheet_add_protected_range`,
+  `fm_sheet_update_protected_range`, `fm_sheet_remove_protected_range`,
+  `fm_protected_range_t`; `getProtectedRanges` / `addProtectedRange` /
+  `updateProtectedRange` / `removeProtectedRange`; the `*_protected_range`
+  methods in Python). The ranges move with row and column edits.
+- Legacy notes: a note's shown/hidden state is read and written with
+  `fm_sheet_get_comment_visible` / `fm_sheet_set_comment_visible`
+  (`getCommentVisible` / `setCommentVisible`, `get_comment_visible` /
+  `set_comment_visible`). A note's box (`x:Anchor`), its visibility and the
+  authors table of its comments part, including authors no remaining note
+  names, are kept across a resave; adding, removing or showing a note
+  regenerates the drawing without resetting the other notes' boxes or
+  visibility, and a box follows its note through row and column edits. Each
+  remaining note re-emits its own original `<v:shape>` (fill, stroke, shadow,
+  text box style, font, size) with only its anchor, visibility and cell
+  patched; only a new note gets the default shape.
+- Drawing shapes: the `xdr:sp` shapes and text boxes, `xdr:cxnSp` lines and
+  connectors and `xdr:grpSp` groups of a sheet's drawing can be listed (id,
+  name, kind, preset geometry, anchor, text, solid fill, outline colour and
+  width, rotation, hidden), inserted, updated and removed
+  (`fm_sheet_shape_count`, `fm_sheet_shape_at`, `fm_sheet_insert_shape`,
+  `fm_sheet_update_shape`, `fm_sheet_remove_shape`, `fm_shape`;
+  `listShapes` / `insertShape` / `updateShape` / `removeShape`; the `*_shape`
+  methods in Python). An update rewrites only the fields it names and keeps
+  the rest of the shape's XML; shapes the record cannot express are listed
+  with `ShapePaint.Other` or empty fields and pass through a save unchanged.
+  Shapes follow row and column edits like pictures do.
+- Sparkline groups: the `x14:sparklineGroups` of a sheet's worksheet extension
+  list can be listed with every attribute and colour the group carries, added,
+  updated, given new sparklines and removed
+  (`fm_sheet_sparkline_group_count`, `fm_sheet_sparkline_group_at`,
+  `fm_sheet_sparkline_at`, `fm_sheet_add_sparkline_group`,
+  `fm_sheet_update_sparkline_group`, `fm_sheet_set_sparkline_group_sparklines`,
+  `fm_sheet_remove_sparkline_group`, `fm_sparkline_group`, `fm_sparkline`;
+  `listSparklineGroups` / `addSparklineGroup` / `updateSparklineGroup` /
+  `setSparklineGroupSparklines` / `removeSparklineGroup`; the
+  `*_sparkline_group*` methods in Python). Attributes and children outside the
+  record (`rightToLeft`, `uid`, unknown extensions) are kept by an update.
+  Sparklines of a workbook loaded from `.xlsb` are listed and editable the same
+  way, and groups from any source are written to `.xlsb`.
+- Table slicers: a loaded table slicer (slicer part, slicer cache, the workbook
+  and worksheet extension entries, the `Slicer_*` defined name and the drawing
+  frame with its fallback) is kept across a resave and its frame moves with row
+  and column edits. A new C ABI (`fm_sheet_slicer_count`, `fm_sheet_slicer_at`,
+  `fm_sheet_add_slicer`, `fm_sheet_update_slicer`, `fm_sheet_remove_slicer`,
+  `fm_slicer`; `listSlicers` / `addSlicer` / `updateSlicer` / `removeSlicer`;
+  `list_slicers` / `add_slicer` / `update_slicer` / `remove_slicer` in Python)
+  lists the slicers of a sheet with their caption, cache, table and column,
+  style, item columns, row height, sort order, cross filter and anchor, adds a
+  slicer over a table column with all its parts, relationships and content
+  types, updates caption, style, item columns, row height, sort order, cross
+  filter and anchor, and removes a slicer together with its cache once no slicer
+  uses it, and drops the sheet's drawing when the slicer was its last object.
+  Removing a table or a sheet, or deleting the rows or columns under a
+  slicer's frame, removes the slicers bound to it the same way. Slicers
+  over a pivot cache pass through untouched and are not listed; the selection of
+  a table slicer lives in the table's AutoFilter.
+- What-If data tables (`<f t="dataTable">`) are modelled instead of frozen into
+  values: the sheet keeps each table's result range, orientation and input
+  cells with the `dt2D`, `dtr`, `r1`, `r2`, `del1`, `del2`, `ca` and `aca`
+  attributes, and a save writes the formula back on the anchor cell. A recalc
+  fills the result cells of one-variable (column or row input) and
+  two-variable tables by substituting each value into the input cell(s),
+  recalculating the cells that read them and restoring the inputs; under
+  `calcMode="autoNoTable"` it leaves them alone until
+  `fm_workbook_recalc_data_tables` (`recalcDataTables` /
+  `recalc_data_tables`), and `partial_recalc` never computes them. The result
+  range refuses cell writes ("cannot change part of a data table"). Row and
+  column inserts and deletes shift the range and the input cells; deleting an
+  input cell sets `del1` / `del2` and the table evaluates to `#REF!`, deleting
+  the range removes the table. `fm_sheet_add_data_table` /
+  `fm_sheet_data_table_at` / `fm_sheet_remove_data_table` (`addDataTable` /
+  `getDataTable` / `removeDataTable` in JavaScript, `add_data_table` /
+  `get_data_table` / `remove_data_table` in Python, `fm_data_table`) create a
+  table, read the one covering a cell, and remove it with its result cells.
+  XLSB reads and writes the table as `BrtTable` (428) ahead of the anchor's
+  plain value record, with the always-calculate flag. Inserting or deleting
+  rows or columns that cut into a data table (its result range, or the header
+  row and column holding the formula and input values) is refused with
+  `kPreconditionFailed`; deleting the whole block removes the table. Result
+  cells report `=TABLE(row_input,col_input)` through the formula getters,
+  `FORMULATEXT` returns `{=TABLE(...)}` like an array formula, and `ISFORMULA`
+  is TRUE.
+- XLSB parity with the features above: gradient fills (`BrtFill`, `BrtDXF`
+  gradient props); dxf font outline, shadow, condense and extend, and explicit
+  "off" toggles in dxf fonts; calculation settings (`BrtCalcProp`); workbook
+  properties (`BrtWbProp`); workbook protection including lockWindows,
+  lockRevision and the revisions password (`BrtBookProtection`,
+  `BrtBookProtectionIso`); every workbook window (`BrtBookView`) and the sheet
+  views of extra windows; sheet view mode and `activeCellId`; protected ranges
+  (`BrtRangeProtection`, `BrtRangeProtectionIso`); custom icon sets as x14 rules
+  (`BrtBeginCFRule14`, `BrtBeginIconSet14`, `BrtCFVO14`, `BrtCFIcon`); sparkline
+  groups; tables (`BrtBeginList` and friends, with style, flags, totals,
+  calculated columns, AutoFilter and sort state); structured references
+  (`PtgList`); pivot filters and style info on read; and the workbook's slicer
+  cache lists, so table slicers survive an `.xlsb` resave. Table slicers from an
+  `.xlsx` source, security descriptors of protected ranges,
+  `workbookPr dateCompatibility` / `allowRefreshQuery`, custom table and
+  PivotTable styles, sparkline groups whose references cannot be encoded, and
+  pivot tables from an `.xlsx` source are not written to `.xlsb` and are
+  counted in `deferred_feature_count`.
+
+### Changed
+
+- Formula nesting follows Excel's limits: 256 parentheses and 1024 unary
+  signs parse and evaluate, where an expression depth of 128 was the limit
+  before. The WASM stack (1.5 MiB) and the worker-thread stack are sized for
+  them.
+- The evaluated-array element bound is raised from 53,687,091 to
+  107,374,182, as measured on Mac Excel 365: `A:CX+0` evaluates, while
+  `A:CY+0` and `SEQUENCE(1048576,103)` give the number 0. The bound applies
+  under every profile, though Windows Excel abandons smaller arrays. `SUM`,
+  `AVERAGE`, `MIN`, `MAX`, `PRODUCT` and `COUNTA` fold whole-axis operation
+  results without materialising them.
+- Recalc visits cells in a deterministic order, so spill winners and legacy
+  array blocks resolve the same way on every run; a legacy array block whose
+  formula fails to parse keeps its rectangle.
+
+### Performance
+
+- The `.wasm` builds compile the cold evaluator families (special
+  functions, financial, `FORECAST.ETS`, format parsing, `GROUPBY` /
+  `PIVOTBY`, regex, database, regression) and PCRE2 for size, about 26 KB
+  smaller over Brotli with bit-identical results.
+- Chart point gathering and sheet-name comparison allocate and decode less;
+  table-name comparison allocates less, and pivot field-order updates are
+  linear.
+
+### Fixed
+
+- `ADDRESS` quotes a sheet name by the active locale's rules (its own R1C1
+  letters and boolean names, U+3000 in double-byte locales), and
+  `CELL("address")` on another sheet quotes it by the cross-workbook rule
+  instead of appending it bare. A sheet name opening with `.` is quoted in
+  every sheet qualifier, like a leading digit.
+- `TEXT` and number formats: a subnormal scientific exponent follows the
+  integer placeholder count; a fraction format's integer part is grouped,
+  with the locale's group separator and with literals between its
+  placeholders kept in the group; in fr-FR / ru-RU a blank run after a digit
+  placeholder is one grouping run; the 127-decimal cap is checked on the
+  stored format.
+- `VALUE` and text-to-number coercion reject a grouped number only when its
+  first group is all zeros (`046.565.118` parses in de-DE; `000.509` and
+  `0,123` are `#VALUE!`).
+- The `^` operator flushes a subnormal square to zero, as `POWER` does.
+- `ROUNDUP` rounds on the 15-digit view, so binary noise no longer adds a
+  unit (`ROUNDUP(0.1+0.2,1)` is 0.3).
+- `IMSUM` and `IMPRODUCT` fold ranges and arrays, a blank cell as 0.
+- `FORECAST.ETS` targets more than 2^31-1 steps past the timeline are
+  `#NUM!`, and calendar targets are placed by month difference; `FORECAST`
+  and the regression family lift array-valued targets.
+- `GROUPBY` / `PIVOTBY` number sort orders key columns first, then value
+  columns, and call a two-argument aggregator (`PERCENTOF`, a two-parameter
+  `LAMBDA`) with the group slice and the whole filtered column.
+- `LOOKUP`, `MATCH` and `INDEX` read whole-axis references by their declared
+  shape. In `LOOKUP` an empty whole-axis vector is `#N/A`, and a result past
+  the populated extent is blank.
+- `REGEXREPLACE` bounds an unterminated `\U` / `\L` run by the text cap, and
+  `XMATCH` / `XLOOKUP` in regex mode return `#VALUE!` when the match limit is
+  exhausted, as `REGEXTEST` does.
+- Scalar errors broadcast against arrays.
+- Conditional formatting: Cell Value rules compare with worksheet
+  semantics (blank is 0 against a number and `""` against text; numbers <
+  text < booleans). Error cells match "does not contain" text rules and no
+  longer match No Blanks.
+- PivotTables: Percent of Grand Total and Index divide by the whole-table
+  aggregate when the grand totals are hidden.
+- Structural edits: `:` chain operands shift on their qualified sheet,
+  whole-axis references stay anchored, structured references to a removed
+  table or column become `#REF!`, and internal hyperlink locations are left
+  as written.
+- Formula text that shows `SINGLE` / `ANCHORARRAY` as `@` / `#`, or places
+  an implied `@`, is no longer garbled when the formula holds non-ASCII text
+  (a Japanese sheet name, a string literal), and `ANCHORARRAY` of a cell
+  that is not a spill anchor keeps its call spelling instead of an
+  unparsable `x#`.
+- Pivot field-order updates accept getter-owned storage and keep the values
+  marker in place when fields move between axes.
+- `.xlsx`: unmodelled attributes and children of comments, conditional
+  formats, styles, pivot caches and tables are kept across a resave, and
+  sizes read from a file are bounded on load, recalc and save (a pivot cache
+  above 2^25 record slots fails the load with `kIoFileTooLarge`).
+- `.xlsx` and `.xlsb` keep the source sheet ids instead of renumbering them
+  by position.
+- Python: the type stub declares the runtime dataclass constructors and enum
+  members.
+- Workbook-level extension entries that name a relationship by `r:id` (slicer
+  caches, timeline caches) follow the relationship ids the writer assigns
+  instead of pointing at a stale id after a resave.
+- `.xlsb` tables kept verbatim (a part the model cannot hold) keep their
+  name and id: creating a table onto either is refused.
+- JS packages: any `Workbook` method called from that workbook's iterative
+  progress callback throws `TypeError` naming `kGraphRecalcReentrant` (4005)
+  and changes nothing, instead of blocking forever (native and threads
+  builds) or changing the workbook mid-sweep (single-threaded build).
+- `@libraz/formulon-native`: `dispose()` from a spec getter or callback while
+  a method of the same workbook is running throws `TypeError` (`cannot
+  dispose Workbook during an active method call`), as `delete()` does on the
+  WASM package, instead of freeing the handle the running method still uses.
+- `@libraz/formulon-native`: a workbook with an iterative progress callback
+  is garbage-collected once unreachable, also when the callback refers to
+  the workbook.
+- `@libraz/formulon`: `setIterativeProgress` and `setLogSink` reject a value
+  that is not a function or `null` with status 2 and keep the installed
+  callback, as the native package does, instead of accepting it and failing
+  at the next recalc.
+- `@libraz/formulon`: a string field of a spec object that holds a lone UTF-16
+  surrogate is stored with U+FFFD in its place, as on the native package,
+  instead of reaching the engine as ill-formed UTF-8.
+- `pivotFieldSetDateGroup` takes 7 to 10 arguments on both JS packages, with
+  `intervalDays` defaulting to 1 and `startSerial` / `endSerial` to -1.
+- A failed `getCellXf` / `getCellStyleXf` reports `locked: true` and a failed
+  `validateValue` reports `valid: false` on both JS packages.
+- The `@libraz/formulon-native` TypeScript declarations type pivot fields and
+  parameters with the same enum types as `@libraz/formulon` (`PivotAxis`,
+  `PivotAggregation`, `PivotSortOrder`, ...), so code written against one
+  package's types compiles against the other's.
 
 ## [0.17.0] - 2026-10-21
 
@@ -3002,6 +3352,7 @@ See the
 [GitHub release page](https://github.com/libraz/formulon/releases/tag/v0.9.0)
 for the full auto-generated change list.
 
+[0.18.0]: https://github.com/libraz/formulon/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/libraz/formulon/compare/v0.16.1...v0.17.0
 [0.16.1]: https://github.com/libraz/formulon/compare/v0.16.0...v0.16.1
 [0.16.0]: https://github.com/libraz/formulon/compare/v0.15.2...v0.16.0

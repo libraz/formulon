@@ -15,7 +15,7 @@ Known differences from Excel are listed case by case in [`tests/divergence.yaml`
 
 ## What's inside
 
-- **Formula engine** — 527 Excel function names, 512 implemented locally; dynamic arrays, `LET` / `LAMBDA`, and `REGEX*`. [Coverage](https://formulon.libraz.net/compatibility/formula-coverage)
+- **Formula engine** — 527 Excel function names, 512 implemented locally; dynamic arrays, `LET` / `LAMBDA`, and `REGEX*`. Functions you register with `add_host_function` can be called from formulas, answering synchronously, with a future or as a stream. [Coverage](https://formulon.libraz.net/compatibility/formula-coverage)
 - **Workbook I/O** — read, recalculate and write `.xlsx` and `.xlsb`, including styles, conditional formatting, tables, pivot tables (refresh and grouping), charts, chartsheets, in-cell pictures, theme apply and save, and print layout; `.xlsb` carries pictures, charts and pivot tables too. A loaded workbook keeps its cached values where Excel would, and `recalc_full()` recomputes everything. A save of a workbook that holds something the target format cannot store fails with `IoError` (`StatusCode.IO_FEATURE_NOT_WRITABLE`) and writes nothing. [File formats](https://formulon.libraz.net/compatibility/file-format-support)
 - **Workbook editing** — cells, sheets, rows and columns, styles, merges, comments, validations, pivot tables, print settings, furigana, Insert / Delete Cells and worksheet copy, through typed `Workbook` and `Sheet` APIs. [API](https://formulon.libraz.net/api/python)
 - **Locale profiles** — 28 Excel behavior profiles across fourteen locales on Mac and Windows hosts. [Locale profiles](https://formulon.libraz.net/compatibility/locale-profiles)
@@ -69,7 +69,7 @@ with Workbook.load("input.xlsx") as wb:
     print(ws["A1"])  # 1.0
 ```
 
-Every method that takes a cell accepts either `(row, col)` or an A1 string, and a rectangle argument accepts `"A1:B2"`. `ws["A1"]` and `ws[row, col]` read and write native values; `get_values` and `set_values` move a block of cells. A string that starts with `=` is entered as a formula; enter untrusted text with `ws.set_text("A1", text)`, which always stores text. In the default automatic calculation mode a read calculates pending cells first; in manual mode it returns the value as of the last `recalc()`, and `wb.has_dirty_cells()` tells whether edits are still waiting for one. `ErrorCode.DIV0.display_name` is `"#DIV/0!"`.
+Every method that takes a cell accepts either `(row, col)` or an A1 string, and a rectangle argument accepts `"A1:B2"`. `ws["A1"]` and `ws[row, col]` read and write native values; `get_values` and `set_values` move a block of cells. A string that starts with `=` is entered as a formula; enter untrusted text with `ws.set_text("A1", text)`, which always stores text. In the default automatic calculation mode a read calculates pending cells first, and in a workbook that holds a circular reference an edit calculates before it returns; in manual mode it returns the value as of the last `recalc()`, and `wb.has_dirty_cells()` tells whether edits are still waiting for one. `ErrorCode.DIV0.display_name` is `"#DIV/0!"`.
 
 A `Sheet` handle stays on the same sheet when sheets are added, moved or removed around it. `wb.sheet(key)` and `wb[key]` take an index or a name and raise `NotFoundError` or `IndexOutOfRangeError` when nothing matches (`wb[-1]` is the last sheet, while a negative index passed to `wb.sheet()` is `IndexOutOfRangeError`); `wb.list_sheets()` lists every sheet.
 
