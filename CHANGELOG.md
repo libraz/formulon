@@ -11,6 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - C: `fm_sheet_format_defaults_t` grew to carry the field below, so callers
   compiled against the earlier header rebuild.
+- C: `fm_shape_info_t`, `fm_shape_spec_t` and `fm_shape_patch_t` grew to carry
+  the shape text keys below; callers compiled against the earlier header
+  rebuild.
+- **Shapes.** An inserted shape carries the style, default text body and
+  default name Excel writes. A filled preset gets the themed fill, line and
+  light text; open presets (arcs, brackets, braces) and connectors get the
+  line-only style. A shape inserted with only a fill or only a line now also
+  has the other from its style; pass `fill: { none: true }` or
+  `line: { none: true }` to draw nothing. Text boxes and connectors are named
+  with the locale word and a number; autoshapes stay `Shape <id>`.
 
 ### Added
 
@@ -19,15 +29,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   height a row with no height of its own takes when it is shown. It equals
   `effectiveDefaultRowHeightPt` unless the sheet hides rows by default
   (`zeroHeight`).
+- Shape text-body keys, readable, settable on insert and patchable or
+  clearable in every binding: `textAnchor`, `textAlign`, the four insets
+  (`textInsetLeftPt` ... `textInsetBottomPt`, in points), `fontSizePt`
+  (1..4000) and `fontColor` (Python `text_anchor` ... `font_color`; C
+  `fm_shape_text_anchor_t`, `fm_shape_text_align_t`; JS `ShapeTextAnchor`,
+  `ShapeTextAlign`). Writing back what a shape reads changes nothing; a
+  connector or group refuses a text key that differs from what it reads
+  (`InvalidArgument`).
+- `Shape.getEffectiveStyle()` (Python `Shape.get_effective_style()`, C
+  `fm_sheet_get_shape_effective_style`): the fill, line, font scheme, font
+  colour and font size a shape is drawn with after its style references are
+  resolved against the theme.
 
 ### Changed
 
 - Setting `defaultRowHeightPt` (`default_row_height_pt`) without `customHeight`
   (`custom_height`) also sets `customHeight`, and clearing it clears
   `customHeight`; a stated `customHeight` wins.
+- `ShapeInput.textVert: null` (and the Python and C equivalents) states no
+  vertical text direction instead of raising.
 
 ### Fixed
 
+- Pasting or duplicating a text box or connector that still has its default
+  name renumbers the name as Excel does.
+- The default theme carries the format scheme Excel writes.
 - On Mac profiles a stated default row height without `customHeight` gives way
   to the Normal font's row height on screen, as Excel does. This is the value
   of `effectiveDefaultRowHeightPt` (`effective_default_row_height_pt`) and of
