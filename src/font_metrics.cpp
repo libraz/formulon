@@ -45,6 +45,7 @@ struct FontMetricsRow {
 // Mac Excel 16.115, whole points (1 px = 1 pt): MDW and `StandardHeight`, every row measured. Faces cover 8-12, 14,
 // 16, 18 and 20 pt (Calibri and 游ゴシック also 13, 15, 22 and 24 pt). MDW depends on the face at a given size
 // (11 pt: 新細明體 5, Calibri 6).
+// Arial also 6, 7, 24, 28, 36 pt; Courier New also 6, 7, 24, 28 pt; ＭＳ Ｐゴシック also 24, 28 pt.
 constexpr FontMetricsRow kMacRows[] = {
     {"Calibri", 8, 4.0, 11.0},
     {"Calibri", 9, 5.0, 12.0},
@@ -144,6 +145,8 @@ constexpr FontMetricsRow kMacRows[] = {
     {"ＭＳ Ｐゴシック", 16, 8.0, 19.0},
     {"ＭＳ Ｐゴシック", 18, 9.0, 22.0},
     {"ＭＳ Ｐゴシック", 20, 10.0, 24.0},
+    {"ＭＳ Ｐゴシック", 24, 12.0, 28.0},
+    {"ＭＳ Ｐゴシック", 28, 14.0, 33.0},
     {"Meiryo", 8, 5.0, 13.0},
     {"Meiryo", 9, 6.0, 16.0},
     {"Meiryo", 10, 6.0, 17.0},
@@ -153,6 +156,8 @@ constexpr FontMetricsRow kMacRows[] = {
     {"Meiryo", 16, 10.0, 26.0},
     {"Meiryo", 18, 11.0, 29.0},
     {"Meiryo", 20, 12.0, 32.0},
+    {"Arial", 6, 3.0, 10.0},
+    {"Arial", 7, 4.0, 11.0},
     {"Arial", 8, 4.0, 11.0},
     {"Arial", 9, 5.0, 12.0},
     {"Arial", 10, 6.0, 13.0},
@@ -162,6 +167,9 @@ constexpr FontMetricsRow kMacRows[] = {
     {"Arial", 16, 9.0, 20.0},
     {"Arial", 18, 10.0, 23.0},
     {"Arial", 20, 11.0, 25.0},
+    {"Arial", 24, 13.0, 30.0},
+    {"Arial", 28, 16.0, 35.0},
+    {"Arial", 36, 20.0, 45.0},
     {"Cambria", 8, 4.0, 11.0},
     {"Cambria", 9, 5.0, 12.0},
     {"Cambria", 10, 6.0, 13.0},
@@ -243,6 +251,8 @@ constexpr FontMetricsRow kMacRows[] = {
     {"游明朝", 16, 9.0, 27.0},
     {"游明朝", 18, 10.0, 31.0},
     {"游明朝", 20, 11.0, 33.0},
+    {"Courier New", 6, 4.0, 9.0},
+    {"Courier New", 7, 4.0, 10.0},
     {"Courier New", 8, 5.0, 11.0},
     {"Courier New", 9, 5.0, 13.0},
     {"Courier New", 10, 6.0, 14.0},
@@ -252,6 +262,8 @@ constexpr FontMetricsRow kMacRows[] = {
     {"Courier New", 16, 10.0, 22.0},
     {"Courier New", 18, 11.0, 24.0},
     {"Courier New", 20, 12.0, 27.0},
+    {"Courier New", 24, 14.0, 32.0},
+    {"Courier New", 28, 17.0, 37.0},
     {"Segoe UI", 8, 4.0, 11.0},
     {"Segoe UI", 9, 5.0, 13.0},
     {"Segoe UI", 10, 5.0, 14.0},
@@ -270,6 +282,15 @@ constexpr FontMetricsRow kMacRows[] = {
     {"Consolas", 16, 9.0, 23.0},
     {"Consolas", 18, 10.0, 26.0},
     {"Consolas", 20, 11.0, 28.0},
+    {"微軟正黑體", 8, 5.0, 13.0},
+    {"微軟正黑體", 9, 5.0, 14.0},
+    {"微軟正黑體", 10, 6.0, 16.0},
+    {"微軟正黑體", 11, 6.0, 17.0},
+    {"微軟正黑體", 12, 7.0, 18.0},
+    {"微軟正黑體", 14, 8.0, 21.0},
+    {"微軟正黑體", 16, 9.0, 23.0},
+    {"微軟正黑體", 18, 10.0, 26.0},
+    {"微軟正黑體", 20, 12.0, 30.0},
 };
 
 // Windows Excel 365 ja-JP (build 16.0.20228) at 100% display scaling (96 DPI), the scaling a win-* profile means:
@@ -309,7 +330,7 @@ struct MacAlias {
 // tabulated size. A spelling whose measurements differ (Yu Gothic) has rows of its own.
 constexpr MacAlias kMacAliases[] = {
     {"MS PGothic", "ＭＳ Ｐゴシック"}, {"DengXian", "等线"},   {"Malgun Gothic", "맑은 고딕"},
-    {"PMingLiU", "新細明體"},          {"メイリオ", "Meiryo"},
+    {"PMingLiU", "新細明體"},          {"メイリオ", "Meiryo"}, {"Microsoft JhengHei", "微軟正黑體"},
 };
 
 template <std::size_t N>

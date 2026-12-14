@@ -42,21 +42,70 @@ struct MacRow {
 };
 
 constexpr MacRow kMacRows[] = {
-    {"Calibri", 11, 6, 5, 15},         {"Calibri", 14, 7, 5, 19},      {"Calibri", 20, 10, 7, 26},
-    {"Aptos Narrow", 11, 6, 5, 15},    {"Aptos Narrow", 12, 6, 5, 16}, {"游ゴシック", 11, 6, 5, 18},
-    {"游ゴシック", 12, 7, 5, 20},      {"等线", 12, 6, 5, 16},         {"맑은 고딕", 12, 7, 5, 18},
-    {"Tahoma", 12, 7, 5, 15},          {"新細明體", 12, 6, 5, 15},     {"ＭＳ Ｐゴシック", 11, 6, 5, 14},
-    {"Calibri", 12, 6, 5, 16},         {"Meiryo", 11, 7, 5, 19},       {"Aptos", 11, 6, 5, 15},
-    {"Aptos", 12, 6, 5, 16},           {"Arial", 10, 6, 5, 13},        {"Arial", 11, 6, 5, 14},
-    {"Arial", 12, 7, 5, 16},           {"Calibri", 10, 5, 5, 14},      {"Cambria", 11, 6, 5, 14},
-    {"Times New Roman", 12, 6, 5, 16}, {"Verdana", 10, 6, 5, 13},      {"Helvetica", 12, 7, 5, 16},
-    {"Helvetica Neue", 12, 7, 5, 16},  {"Meiryo", 10, 6, 5, 17},       {"Meiryo", 12, 7, 5, 20},
-    {"Meiryo UI", 9, 6, 5, 14},        {"Meiryo UI", 11, 7, 5, 16},    {"ＭＳ ゴシック", 11, 6, 5, 14},
-    {"ＭＳ 明朝", 11, 6, 5, 14},       {"游明朝", 11, 6, 5, 18},       {"メイリオ", 11, 7, 5, 19},
-    {"游ゴシック", 10, 6, 5, 17},      {"游ゴシック", 14, 8, 5, 24},   {"Aptos Narrow", 10, 5, 5, 14},
-    {"Aptos Narrow", 14, 7, 5, 19},    {"等线", 11, 6, 5, 15},         {"맑은 고딕", 11, 6, 5, 17},
-    {"Tahoma", 10, 5, 5, 13},          {"Tahoma", 11, 6, 5, 14},       {"Courier New", 10, 6, 5, 14},
-    {"ＭＳ Ｐゴシック", 12, 6, 5, 15}, {"新細明體", 11, 5, 5, 14},
+    {"Calibri", 11, 6, 5, 15},
+    {"Calibri", 14, 7, 5, 19},
+    {"Calibri", 20, 10, 7, 26},
+    {"Aptos Narrow", 11, 6, 5, 15},
+    {"Aptos Narrow", 12, 6, 5, 16},
+    {"游ゴシック", 11, 6, 5, 18},
+    {"游ゴシック", 12, 7, 5, 20},
+    {"等线", 12, 6, 5, 16},
+    {"맑은 고딕", 12, 7, 5, 18},
+    {"Tahoma", 12, 7, 5, 15},
+    {"新細明體", 12, 6, 5, 15},
+    {"ＭＳ Ｐゴシック", 11, 6, 5, 14},
+    {"Calibri", 12, 6, 5, 16},
+    {"Meiryo", 11, 7, 5, 19},
+    {"Aptos", 11, 6, 5, 15},
+    {"Aptos", 12, 6, 5, 16},
+    {"Arial", 10, 6, 5, 13},
+    {"Arial", 11, 6, 5, 14},
+    {"Arial", 12, 7, 5, 16},
+    {"Calibri", 10, 5, 5, 14},
+    {"Cambria", 11, 6, 5, 14},
+    {"Times New Roman", 12, 6, 5, 16},
+    {"Verdana", 10, 6, 5, 13},
+    {"Helvetica", 12, 7, 5, 16},
+    {"Helvetica Neue", 12, 7, 5, 16},
+    {"Meiryo", 10, 6, 5, 17},
+    {"Meiryo", 12, 7, 5, 20},
+    {"Meiryo UI", 9, 6, 5, 14},
+    {"Meiryo UI", 11, 7, 5, 16},
+    {"ＭＳ ゴシック", 11, 6, 5, 14},
+    {"ＭＳ 明朝", 11, 6, 5, 14},
+    {"游明朝", 11, 6, 5, 18},
+    {"メイリオ", 11, 7, 5, 19},
+    {"游ゴシック", 10, 6, 5, 17},
+    {"游ゴシック", 14, 8, 5, 24},
+    {"Aptos Narrow", 10, 5, 5, 14},
+    {"Aptos Narrow", 14, 7, 5, 19},
+    {"等线", 11, 6, 5, 15},
+    {"맑은 고딕", 11, 6, 5, 17},
+    {"Tahoma", 10, 5, 5, 13},
+    {"Tahoma", 11, 6, 5, 14},
+    {"Courier New", 10, 6, 5, 14},
+    {"ＭＳ Ｐゴシック", 12, 6, 5, 15},
+    {"新細明體", 11, 5, 5, 14},
+    {"Arial", 6, 3, 3, 10},
+    {"Arial", 7, 4, 3, 11},
+    {"Arial", 24, 13, 9, 30},
+    {"Arial", 28, 16, 9, 35},
+    {"Arial", 36, 20, 11, 45},
+    {"Courier New", 6, 4, 3, 9},
+    {"Courier New", 7, 4, 3, 10},
+    {"Courier New", 24, 14, 9, 32},
+    {"Courier New", 28, 17, 11, 37},
+    {"ＭＳ Ｐゴシック", 24, 12, 7, 28},
+    {"ＭＳ Ｐゴシック", 28, 14, 9, 33},
+    {"微軟正黑體", 8, 5, 5, 13},
+    {"微軟正黑體", 9, 5, 5, 14},
+    {"微軟正黑體", 10, 6, 5, 16},
+    {"微軟正黑體", 11, 6, 5, 17},
+    {"微軟正黑體", 12, 7, 5, 18},
+    {"微軟正黑體", 14, 8, 5, 21},
+    {"微軟正黑體", 16, 9, 7, 23},
+    {"微軟正黑體", 18, 10, 7, 26},
+    {"微軟正黑體", 20, 12, 7, 30},
 };
 
 TEST(FontMetrics, MacTableRowsAreCalibratedWholePoints) {
@@ -154,6 +203,12 @@ TEST(FontMetrics, MacEnglishAliasesResolveAndYuGothicIsItsOwnFace) {
   EXPECT_TRUE(yu.width_calibrated);
   EXPECT_DOUBLE_EQ(yu.mdw_pt, 6.0);
   EXPECT_DOUBLE_EQ(yu.row_height_pt, 17.0);
+}
+
+TEST(FontMetrics, MacJhengHeiAliasResolvesToItsFace) {
+  const NormalFontMetrics m = Metrics("Microsoft JhengHei", 12, mac_365_ja_jp_profile());
+  EXPECT_TRUE(m.row_height_calibrated);
+  EXPECT_DOUBLE_EQ(m.row_height_pt, 18.0);
 }
 
 // Model of the scheme=minor face test: host (mac, win) x locale (7) x scheme (none, minor) x
