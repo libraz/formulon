@@ -26,6 +26,7 @@
 #include "chart/chart_model.h"
 #include "drawing/drawing_edit.h"
 #include "drawing/drawing_xml.h"
+#include "drawing/shape_text_body.h"
 #include "styles.h"
 #include "utils/error.h"
 #include "utils/expected.h"
@@ -90,6 +91,9 @@ struct ShapeInfo {
   /// A connector's glued start and end; unset when that end is free or the object is not a connector.
   std::optional<ShapeConnection> start_connection;
   std::optional<ShapeConnection> end_connection;
+  /// The text-frame properties as `read_text_props` reads them; all unset for a connector, a group or a
+  /// shape without a text body.
+  ShapeTextProps text_props;
 };
 
 /// `ShapeSpec::fields` bits: the fields an insert or update applies.
@@ -104,7 +108,15 @@ inline constexpr std::uint32_t kHidden = 1U << 6;
 inline constexpr std::uint32_t kFlipH = 1U << 7;
 inline constexpr std::uint32_t kFlipV = 1U << 8;
 inline constexpr std::uint32_t kTextVert = 1U << 9;
-inline constexpr std::uint32_t kAll = (1U << 10) - 1U;
+inline constexpr std::uint32_t kTextAnchor = 1U << 10;
+inline constexpr std::uint32_t kTextAlign = 1U << 11;
+inline constexpr std::uint32_t kTextInsetLeft = 1U << 12;
+inline constexpr std::uint32_t kTextInsetTop = 1U << 13;
+inline constexpr std::uint32_t kTextInsetRight = 1U << 14;
+inline constexpr std::uint32_t kTextInsetBottom = 1U << 15;
+inline constexpr std::uint32_t kFontSize = 1U << 16;
+inline constexpr std::uint32_t kFontColor = 1U << 17;
+inline constexpr std::uint32_t kAll = (1U << 18) - 1U;
 }  // namespace shape_field
 
 /// Values for an insert or update; fields outside `fields` are ignored.
@@ -119,6 +131,9 @@ struct ShapeSpec {
   std::string text;
   bool text_box = false;
   std::optional<ShapeTextVert> text_vert;  ///< `kTextVert`; unset removes `vert`. A shape only.
+  /// `kTextAnchor` .. `kFontColor`, one bit per member; a key whose bit is set and whose value is unset is
+  /// removed. A shape only.
+  ShapeTextProps text_props;
   AnchorKind anchor_kind = AnchorKind::kTwoCell;
   EditAs edit_as = EditAs::kTwoCell;
   AnchorPoint from;
@@ -144,9 +159,13 @@ struct ShapeSpec {
 Expected<std::vector<ShapeInfo>, Error> list_shapes(const Workbook& wb, std::size_t sheet);
 
 /// Appends a shape on top and returns its `cNvPr` id. `kAnchor` is required;
-/// an unset or empty `prst` is `rect`, the name defaults to `Shape <id>`. A
-/// `prst` naming a line or connector geometry makes an `xdr:cxnSp`, which
-/// carries no text. A sheet without a drawing gets one. Fails with
+/// an unset or empty `prst` is `rect`, the name defaults to `default_shape_name`.
+/// A `prst` naming a line or connector geometry makes an `xdr:cxnSp`, which
+/// carries no text. The new object carries the `xdr:style` Excel writes for
+/// its kind and, unless it is a connector, Excel's default text body; a text
+/// box also states its white fill and grey outline, which `paint_fill`
+/// replaces and `paint_line` edits member by member. The text keys apply over
+/// that default body. A sheet without a drawing gets one. Fails with
 /// `kInvalidArgument` for a bad sheet, a missing anchor, a `prst` that is not
 /// an ECMA-376 `ST_ShapeType` name, a paint patch `write_paint_properties`
 /// refuses, an offset or size outside [0, 2^31) EMU, a cell outside the
@@ -156,10 +175,15 @@ Expected<std::vector<ShapeInfo>, Error> list_shapes(const Workbook& wb, std::siz
 Expected<std::uint32_t, Error> insert_shape(Workbook& wb, std::size_t sheet, const ShapeSpec& spec);
 
 /// Applies the fields `spec.fields` names to the shape, connector or group
-/// with `object_id`. An anchor of another kind converts the anchor. Text applies to a shape
-/// only and keeps the first paragraph's properties and first run's
-/// formatting. Fails like `insert_shape`, with `kNotFound` for an unknown id,
-/// and with `kInvalidArgument` for an object of another kind.
+/// with `object_id`. An anchor of another kind converts the anchor. `text`,
+/// `text_vert`, `text_box` and the text-frame keys write nothing when the
+/// input equals what `list_shapes` reads; any other value applies to a shape
+/// only, and on a connector or group fails with `kInvalidArgument`. They apply
+/// in the order text, text direction, text-frame keys. New text keeps the
+/// first paragraph's properties and first run's formatting, and the last
+/// paragraph keeps a paragraph mark that differs from that formatting. Fails
+/// like `insert_shape` and `write_text_props`, with `kNotFound` for an unknown
+/// id, and with `kInvalidArgument` for an object of another kind.
 Expected<void, Error> update_shape(Workbook& wb, std::size_t sheet, std::uint32_t object_id, const ShapeSpec& spec);
 
 /// Applies `common` (the `cNvPr` fields and anchor, as `update_drawing`) and

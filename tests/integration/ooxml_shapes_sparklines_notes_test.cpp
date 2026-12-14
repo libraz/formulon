@@ -552,7 +552,10 @@ TEST(ShapeFidelity, InsertIntoASheetWithoutADrawingCreatesOne) {
   EXPECT_EQ(shapes.value()[0].object.from.row_off, 6000);
 
   spec.fields = shape_field::kText;
+  spec.text = "label";
   EXPECT_FALSE(static_cast<bool>(update_shape(again, 0, id.value(), spec)));  // connectors hold no text
+  spec.text.clear();
+  EXPECT_TRUE(static_cast<bool>(update_shape(again, 0, id.value(), spec)));  // empty text equals what it reads
 }
 
 TEST(ShapeFidelity, InsertRejectsBadInput) {

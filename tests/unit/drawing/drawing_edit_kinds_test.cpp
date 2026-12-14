@@ -1302,8 +1302,19 @@ TEST(ShapeTextVert, ShapeWithoutTextGetsABodyOnlyWhenSet) {
   set.fields = shape_field::kTextVert;
   set.text_vert = ShapeTextVert::kEaVert;
   ASSERT_TRUE(static_cast<bool>(update_shape(wb, 0, 2, set)));
-  EXPECT_NE(TextBodyXml(wb, 2).find("vert=\"eaVert\"/><a:lstStyle/><a:p/></xdr:txBody>"), std::string::npos);
+  EXPECT_EQ(TextBodyXml(wb, 2),
+            "<xdr:txBody><a:bodyPr vertOverflow=\"clip\" horzOverflow=\"clip\" rtlCol=\"0\" anchor=\"t\" "
+            "vert=\"eaVert\"/><a:lstStyle/><a:p><a:pPr algn=\"l\"/><a:endParaRPr lang=\"en-US\" sz=\"1100\"/></a:p>"
+            "</xdr:txBody>");
   EXPECT_EQ(ShapeWithId(wb, 2).text_vert, std::optional<ShapeTextVert>(ShapeTextVert::kEaVert));
+
+  // Clearing the direction leaves the default body without the attribute.
+  ASSERT_TRUE(static_cast<bool>(update_shape(wb, 0, 2, unset)));
+  EXPECT_EQ(TextBodyXml(wb, 2),
+            "<xdr:txBody><a:bodyPr vertOverflow=\"clip\" horzOverflow=\"clip\" rtlCol=\"0\" anchor=\"t\"/>"
+            "<a:lstStyle/><a:p><a:pPr algn=\"l\"/><a:endParaRPr lang=\"en-US\" sz=\"1100\"/></a:p></xdr:txBody>");
+  EXPECT_FALSE(ShapeWithId(wb, 2).text_vert.has_value());
+  ASSERT_TRUE(static_cast<bool>(update_shape(wb, 0, 2, set)));
 
   // A connector carries no text, and a value outside the enum is refused.
   EXPECT_EQ(Code(update_shape(wb, 0, 4, set)), FormulonErrorCode::kInvalidArgument);

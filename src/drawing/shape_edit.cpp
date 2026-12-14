@@ -19,6 +19,9 @@
 #include "drawing/drawing_edit.h"
 #include "drawing/drawing_edit_internal.h"
 #include "drawing/drawing_geometry.h"
+#include "drawing/drawing_prefix.h"
+#include "drawing/shape_default_names.h"
+#include "drawing/shape_text_body.h"
 #include "io/ooxml/part_dom.h"
 #include "io/ooxml/preset_geometry.h"
 #include "io/ooxml_defs.h"
@@ -51,35 +54,9 @@ bool is_fill(pugi::xml_node node) {
   return std::find(std::begin(kFillNames), std::end(kFillNames), local_name(node)) != std::end(kFillNames);
 }
 
-// Prefix (with its colon, empty for the default namespace) binding `uri` at `node`.
-std::optional<std::string> bound_prefix(pugi::xml_node node, std::string_view uri) {
-  for (pugi::xml_node n = node; n; n = n.parent()) {
-    for (pugi::xml_attribute attr = n.first_attribute(); attr; attr = attr.next_attribute()) {
-      const std::string_view name = attr.name();
-      if (attr.value() == uri && (name == "xmlns" || strings::starts_with(name, "xmlns:"))) {
-        return name == "xmlns" ? std::string() : std::string(name.substr(6)) + ":";
-      }
-    }
-  }
-  return std::nullopt;
-}
-
-// The `a:` prefix at `node`, declared on the drawing root when nothing binds it.
-std::string a_prefix(pugi::xml_node node) {
-  if (const auto bound = bound_prefix(node, kNsA)) {
-    return *bound;
-  }
-  pugi::xml_node top = node.root().first_child();
-  while (top && top.type() != pugi::node_element) {
-    top = top.next_sibling();
-  }
-  top.append_attribute("xmlns:a").set_value(kNsA);
-  return "a:";
-}
-
-std::string xdr_prefix(pugi::xml_node node) {
-  return bound_prefix(node, kNsXdr).value_or("xdr:");
-}
+using drawing::a_prefix;
+using drawing::bound_prefix;
+using drawing::xdr_prefix;
 
 pugi::xml_node props_of(pugi::xml_node content) {
   return child_local(content, local_name(content) == "grpSp" ? "grpSpPr" : "spPr");
@@ -221,6 +198,7 @@ ShapeInfo read_shape(const Workbook& wb, pugi::xml_node anchor, DrawingObject ob
   const pugi::xml_node cxn = child_local(child_local(content, "nvCxnSpPr"), "cNvCxnSpPr");
   info.start_connection = read_connection(child_local(cxn, "stCxn"));
   info.end_connection = read_connection(child_local(cxn, "endCxn"));
+  info.text_props = read_text_props(wb, content);
   return info;
 }
 
@@ -366,28 +344,23 @@ Expected<void, Error> place(const Workbook& wb, std::size_t sheet, pugi::xml_nod
   return Expected<void, Error>::Ok();
 }
 
-/// The shape's `txBody`, created with one empty paragraph when absent.
-pugi::xml_node ensure_text_body(pugi::xml_node content) {
-  pugi::xml_node body = child_local(content, "txBody");
-  if (!body) {
-    const std::string ap = a_prefix(content);
-    body = content.append_child((xdr_prefix(content) + "txBody").c_str());
-    pugi::xml_node pr = body.append_child((ap + "bodyPr").c_str());
-    pr.append_attribute("vertOverflow").set_value("clip");
-    pr.append_attribute("wrap").set_value("square");
-    pr.append_attribute("rtlCol").set_value("0");
-    pr.append_attribute("anchor").set_value("t");
-    body.append_child((ap + "lstStyle").c_str());
-    body.append_child((ap + "p").c_str());
-  }
-  return body;
+bool is_text_box(pugi::xml_node content) {
+  return child_local(child_local(content, "nvSpPr"), "cNvSpPr").attribute("txBox").as_bool();
 }
 
-void set_text_vert(pugi::xml_node content, std::optional<ShapeTextVert> vert) {
+/// The shape's `txBody`, created as Excel's default body (a text box's when the shape is one) when absent.
+pugi::xml_node ensure_text_body(pugi::xml_node content, ExcelLocale locale) {
+  if (!child_local(content, "txBody")) {
+    append_default_text_body(content, is_text_box(content), locale);
+  }
+  return child_local(content, "txBody");
+}
+
+void set_text_vert(pugi::xml_node content, std::optional<ShapeTextVert> vert, ExcelLocale locale) {
   if (!vert && !child_local(content, "txBody")) {
     return;
   }
-  pugi::xml_node body = ensure_text_body(content);
+  pugi::xml_node body = ensure_text_body(content, locale);
   pugi::xml_node pr = child_local(body, "bodyPr");
   if (!pr) {
     pr = body.prepend_child((a_prefix(content) + "bodyPr").c_str());
@@ -399,17 +372,56 @@ void set_text_vert(pugi::xml_node content, std::optional<ShapeTextVert> vert) {
   io::ensure_attribute(pr, "vert").set_value(kTextVertTokens[static_cast<std::size_t>(*vert)]);
 }
 
-void set_text(pugi::xml_node content, const std::string& text) {
+// True when `a` and `b` carry the same attributes in the same order and the same children.
+bool same_run_props(const pugi::xml_node& a, const pugi::xml_node& b) {
+  pugi::xml_attribute x = a.first_attribute();
+  pugi::xml_attribute y = b.first_attribute();
+  for (; x && y; x = x.next_attribute(), y = y.next_attribute()) {
+    if (std::string_view(x.name()) != y.name() || std::string_view(x.value()) != y.value()) {
+      return false;
+    }
+  }
+  if (x || y) {
+    return false;
+  }
+  pugi::xml_node c = a.first_child();
+  pugi::xml_node d = b.first_child();
+  for (; c && d; c = c.next_sibling(), d = d.next_sibling()) {
+    if (io::raw_xml(c) != io::raw_xml(d)) {
+      return false;
+    }
+  }
+  return !c && !d;
+}
+
+// The first `a:r` or `a:fld` of paragraph `p`.
+pugi::xml_node first_run(const pugi::xml_node& p) {
+  for (pugi::xml_node child = p.first_child(); child; child = child.next_sibling()) {
+    const std::string_view name = local_name(child);
+    if (name == "r" || name == "fld") {
+      return child;
+    }
+  }
+  return pugi::xml_node();
+}
+
+void set_text(pugi::xml_node content, const std::string& text, ExcelLocale locale) {
   const std::string ap = a_prefix(content);
-  pugi::xml_node body = ensure_text_body(content);
-  // The first paragraph's properties and first run's formatting serve every new paragraph.
-  pugi::xml_node first = child_local(body, "p");
-  pugi::xml_node ppr = child_local(first, "pPr");
-  pugi::xml_node rpr = child_local(child_local(first, "r"), "rPr");
-  if (!rpr) {
-    rpr = child_local(first, "endParaRPr");
+  pugi::xml_node body = ensure_text_body(content, locale);
+  if (!child_local(body, "p")) {
+    append_default_paragraph(body, is_text_box(content), locale);
   }
   std::vector<pugi::xml_node> old = children_local(body, "p");
+  // The first paragraph's properties and first run's formatting (its mark's without a run) serve every new paragraph.
+  const pugi::xml_node first = old.front();
+  const pugi::xml_node ppr = child_local(first, "pPr");
+  const pugi::xml_node run_of_first = first_run(first);
+  const pugi::xml_node rpr = run_of_first ? child_local(run_of_first, "rPr") : child_local(first, "endParaRPr");
+  // The old last paragraph mark moves to the new last paragraph when it differs from that formatting.
+  pugi::xml_node last_mark = child_local(old.back(), "endParaRPr");
+  if (last_mark && same_run_props(last_mark, rpr)) {
+    last_mark = pugi::xml_node();
+  }
   std::size_t start = 0;
   while (true) {
     const std::size_t end = text.find('\n', start);
@@ -424,8 +436,12 @@ void set_text(pugi::xml_node content, const std::string& text) {
         run.append_copy(rpr).set_name((ap + "rPr").c_str());
       }
       run.append_child((ap + "t").c_str()).text().set(line.c_str());
-    } else if (rpr) {
-      p.append_copy(rpr).set_name((ap + "endParaRPr").c_str());
+    }
+    const pugi::xml_node mark = end == std::string::npos && last_mark ? last_mark
+                                : line.empty()                        ? rpr
+                                                                      : pugi::xml_node();
+    if (mark) {
+      p.append_copy(mark).set_name((ap + "endParaRPr").c_str());
     }
     if (end == std::string::npos) {
       break;
@@ -475,10 +491,57 @@ void apply_adjust_values(pugi::xml_node geom, const std::string& ap, const std::
   }
 }
 
-// Applies the non-anchor fields of `spec` to `content`; `anchor` names its `cNvPr`.
-Expected<void, Error> apply_fields(pugi::xml_node anchor, pugi::xml_node content, const ShapeSpec& spec) {
+/// One text-frame key: its `ShapeSpec::fields` bit, its `text_prop_field` bit and the refusal on an object that
+/// takes no text.
+struct TextKey {
+  std::uint32_t shape_bit;
+  std::uint32_t text_bit;
+  const char* refusal;
+};
+
+constexpr TextKey kTextKeys[] = {
+    {shape_field::kTextAnchor, text_prop_field::kAnchor, "text_anchor applies only to a shape"},
+    {shape_field::kTextAlign, text_prop_field::kAlign, "text_align applies only to a shape"},
+    {shape_field::kTextInsetLeft, text_prop_field::kInsetLeft, "text_inset_left_pt applies only to a shape"},
+    {shape_field::kTextInsetTop, text_prop_field::kInsetTop, "text_inset_top_pt applies only to a shape"},
+    {shape_field::kTextInsetRight, text_prop_field::kInsetRight, "text_inset_right_pt applies only to a shape"},
+    {shape_field::kTextInsetBottom, text_prop_field::kInsetBottom, "text_inset_bottom_pt applies only to a shape"},
+    {shape_field::kFontSize, text_prop_field::kFontSize, "font_size_pt applies only to a shape"},
+    {shape_field::kFontColor, text_prop_field::kFontColor, "font_color applies only to a shape"},
+};
+
+// Whether `want` and `have` differ in the key `text_bit` names; unset equals unset.
+bool text_key_differs(const ShapeTextProps& want, const ShapeTextProps& have, std::uint32_t text_bit) {
+  switch (text_bit) {
+    case text_prop_field::kAnchor:
+      return want.anchor != have.anchor;
+    case text_prop_field::kAlign:
+      return want.align != have.align;
+    case text_prop_field::kInsetLeft:
+      return want.inset_left_pt != have.inset_left_pt;
+    case text_prop_field::kInsetTop:
+      return want.inset_top_pt != have.inset_top_pt;
+    case text_prop_field::kInsetRight:
+      return want.inset_right_pt != have.inset_right_pt;
+    case text_prop_field::kInsetBottom:
+      return want.inset_bottom_pt != have.inset_bottom_pt;
+    case text_prop_field::kFontSize:
+      return want.font_size_pt != have.font_size_pt;
+    default:
+      if (!want.font_color || !have.font_color) {
+        return want.font_color.has_value() != have.font_color.has_value();
+      }
+      return !drawing_color::same_drawing_color(*want.font_color, *have.font_color);
+  }
+}
+
+// Applies the non-anchor fields of `spec` to `content`; `anchor` names its `cNvPr`. A text key whose input equals
+// the current read is skipped, so only a differing one meets the kind check.
+Expected<void, Error> apply_fields(const Workbook& wb, pugi::xml_node anchor, pugi::xml_node content,
+                                   const ShapeSpec& spec) {
   const std::uint32_t f = spec.fields;
   const std::string_view kind = local_name(content);
+  const ExcelLocale locale = wb.excel_profile().locale;
   const bool group = kind == "grpSp";
   pugi::xml_node props = props_of(content);
   if (!props) {
@@ -506,19 +569,34 @@ Expected<void, Error> apply_fields(pugi::xml_node anchor, pugi::xml_node content
       }
     }
   }
-  if ((f & (shape_field::kText | shape_field::kTextBox)) != 0U && kind != "sp") {
-    return invalid("text and text_box apply only to a shape");
+  const bool write_text = (f & shape_field::kText) != 0U && spec.text != read_text(content);
+  const bool write_text_box = (f & shape_field::kTextBox) != 0U && spec.text_box != is_text_box(content);
+  const bool write_text_vert = (f & shape_field::kTextVert) != 0U && spec.text_vert != read_text_vert(content);
+  const ShapeTextProps current_props = read_text_props(wb, content);
+  std::uint32_t text_mask = 0;
+  for (const TextKey& key : kTextKeys) {
+    if ((f & key.shape_bit) != 0U && text_key_differs(spec.text_props, current_props, key.text_bit)) {
+      text_mask |= key.text_bit;
+    }
   }
-  if ((f & shape_field::kTextVert) != 0U && kind != "sp") {
-    return invalid("text_vert applies only to a shape");
+  if (kind != "sp") {
+    if (write_text || write_text_box) {
+      return invalid("text and text_box apply only to a shape");
+    }
+    if (write_text_vert) {
+      return invalid("text_vert applies only to a shape");
+    }
+    for (const TextKey& key : kTextKeys) {
+      if ((text_mask & key.text_bit) != 0U) {
+        return invalid(key.refusal);
+      }
+    }
   }
-  if ((f & shape_field::kTextVert) != 0U && spec.text_vert &&
-      static_cast<std::size_t>(*spec.text_vert) >= std::size(kTextVertTokens)) {
+  if (write_text_vert && spec.text_vert && static_cast<std::size_t>(*spec.text_vert) >= std::size(kTextVertTokens)) {
     return invalid("text_vert must be a DrawingML text direction");
   }
-  if ((f & shape_field::kText) != 0U && std::any_of(spec.text.begin(), spec.text.end(), [](unsigned char c) {
-        return c < 0x20U && c != '\n' && c != '\t';
-      })) {
+  if (write_text && std::any_of(spec.text.begin(), spec.text.end(),
+                                [](unsigned char c) { return c < 0x20U && c != '\n' && c != '\t'; })) {
     return invalid("text must not hold a control character");
   }
   pugi::xml_node cnvpr = anchor_cnvpr(anchor);
@@ -528,7 +606,7 @@ Expected<void, Error> apply_fields(pugi::xml_node anchor, pugi::xml_node content
   if ((f & shape_field::kHidden) != 0U) {
     drawing_edit::set_cnvpr_hidden(cnvpr, spec.hidden);
   }
-  if ((f & shape_field::kTextBox) != 0U) {
+  if (write_text_box) {
     pugi::xml_node cnv = child_local(child_local(content, "nvSpPr"), "cNvSpPr");
     if (spec.text_box) {
       io::ensure_attribute(cnv, "txBox").set_value("1");
@@ -573,11 +651,14 @@ Expected<void, Error> apply_fields(pugi::xml_node anchor, pugi::xml_node content
       detach_connector(content);
     }
   }
-  if ((f & shape_field::kText) != 0U) {
-    set_text(content, spec.text);
+  if (write_text) {
+    set_text(content, spec.text, locale);
   }
-  if ((f & shape_field::kTextVert) != 0U) {
-    set_text_vert(content, spec.text_vert);
+  if (write_text_vert) {
+    set_text_vert(content, spec.text_vert, locale);
+  }
+  if (text_mask != 0U) {
+    RETURN_IF_ERROR(write_text_props(content, spec.text_props, text_mask, is_text_box(content), locale));
   }
   return apply_paint_records(props, spec);
 }
@@ -589,6 +670,73 @@ bool is_connector_prst(const std::string& prst) {
 
 void add_marker(pugi::xml_node parent, const std::string& xp, const char* tag) {
   zero_marker_parts(parent.append_child((xp + tag).c_str()), xp);
+}
+
+/// One reference of a new object's `xdr:style`: `@idx` and a scheme colour (shaded when `shade` is set), or a black
+/// `a:scrgbClr` when `scheme` is null.
+struct StyleRef {
+  const char* idx;
+  const char* scheme;
+  const char* shade;
+};
+
+/// The `lnRef`, `fillRef`, `effectRef` and `fontRef` Excel writes into a new object.
+struct InsertStyle {
+  StyleRef line;
+  StyleRef fill;
+  StyleRef effect;
+  StyleRef font;
+};
+
+constexpr InsertStyle kFilledStyle = {
+    {"2", "accent1", "15000"}, {"1", "accent1", nullptr}, {"0", "accent1", nullptr}, {"minor", "lt1", nullptr}};
+constexpr InsertStyle kOutlineStyle = {
+    {"2", "accent1", nullptr}, {"0", "accent1", nullptr}, {"1", "accent1", nullptr}, {"minor", "tx1", nullptr}};
+constexpr InsertStyle kTextBoxStyle = {
+    {"0", nullptr, nullptr}, {"0", nullptr, nullptr}, {"0", nullptr, nullptr}, {"minor", "dk1", nullptr}};
+
+/// The open-path presets Excel inserts with the outline style of a connector rather than the filled one.
+constexpr std::string_view kOpenPathPresets[] = {"arc",        "leftBracket", "rightBracket", "leftBrace",
+                                                 "rightBrace", "bracketPair", "bracePair"};
+
+void append_style_ref(pugi::xml_node style, const std::string& ap, const char* tag, const StyleRef& ref) {
+  pugi::xml_node node = style.append_child((ap + tag).c_str());
+  node.append_attribute("idx").set_value(ref.idx);
+  if (ref.scheme == nullptr) {
+    pugi::xml_node clr = node.append_child((ap + "scrgbClr").c_str());
+    for (const char* channel : {"r", "g", "b"}) {
+      clr.append_attribute(channel).set_value("0");
+    }
+    return;
+  }
+  pugi::xml_node clr = node.append_child((ap + "schemeClr").c_str());
+  clr.append_attribute("val").set_value(ref.scheme);
+  if (ref.shade != nullptr) {
+    clr.append_child((ap + "shade").c_str()).append_attribute("val").set_value(ref.shade);
+  }
+}
+
+void append_insert_style(pugi::xml_node content, const std::string& xp, const std::string& ap,
+                         const InsertStyle& style) {
+  pugi::xml_node node = content.append_child((xp + "style").c_str());
+  append_style_ref(node, ap, "lnRef", style.line);
+  append_style_ref(node, ap, "fillRef", style.fill);
+  append_style_ref(node, ap, "effectRef", style.effect);
+  append_style_ref(node, ap, "fontRef", style.font);
+}
+
+/// The white fill and grey outline Excel states in a new text box's `spPr`.
+void append_text_box_paint(pugi::xml_node props, const std::string& ap) {
+  props.append_child((ap + "solidFill").c_str())
+      .append_child((ap + "schemeClr").c_str())
+      .append_attribute("val")
+      .set_value("lt1");
+  pugi::xml_node ln = props.append_child((ap + "ln").c_str());
+  ln.append_attribute("w").set_value("9525");
+  ln.append_attribute("cmpd").set_value("sng");
+  pugi::xml_node clr = ln.append_child((ap + "solidFill").c_str()).append_child((ap + "schemeClr").c_str());
+  clr.append_attribute("val").set_value("lt1");
+  clr.append_child((ap + "shade").c_str()).append_attribute("val").set_value("50000");
 }
 
 }  // namespace
@@ -620,6 +768,8 @@ Expected<std::uint32_t, Error> insert_shape(Workbook& wb, std::size_t sheet, con
     return invalid("preset_geometry must be a DrawingML shape type");
   }
   const bool connector = is_connector_prst(prst);
+  // A connector takes no text; `apply_fields` refuses the flag on one.
+  const bool text_box = !connector && (spec.fields & shape_field::kTextBox) != 0U && spec.text_box;
   const bool fresh = path.empty();
   pugi::xml_document doc;
   if (fresh) {
@@ -660,19 +810,34 @@ Expected<std::uint32_t, Error> insert_shape(Workbook& wb, std::size_t sheet, con
   pugi::xml_node cnvpr = nv.append_child((xp + "cNvPr").c_str());
   cnvpr.append_attribute("id").set_value(id);
   cnvpr.append_attribute("name").set_value(
-      ((spec.fields & shape_field::kName) != 0U ? spec.name : "Shape " + std::to_string(id)).c_str());
-  nv.append_child((xp + (connector ? "cNvCxnSpPr" : "cNvSpPr")).c_str());
+      ((spec.fields & shape_field::kName) != 0U ? spec.name : default_shape_name(wb, prst, connector, text_box, id))
+          .c_str());
+  pugi::xml_node cnv = nv.append_child((xp + (connector ? "cNvCxnSpPr" : "cNvSpPr")).c_str());
+  if (text_box) {
+    cnv.append_attribute("txBox").set_value("1");
+  }
   pugi::xml_node props = content.append_child((xp + "spPr").c_str());
   pugi::xml_node geom = props.append_child((ap + "prstGeom").c_str());
   geom.append_attribute("prst").set_value(prst.c_str());
   geom.append_child((ap + "avLst").c_str());
+  if (text_box) {
+    append_text_box_paint(props, ap);
+  }
+  const bool open_path =
+      std::find(std::begin(kOpenPathPresets), std::end(kOpenPathPresets), prst) != std::end(kOpenPathPresets);
+  const InsertStyle& style = text_box ? kTextBoxStyle : (connector || open_path) ? kOutlineStyle : kFilledStyle;
+  append_insert_style(content, xp, ap, style);
+  if (!connector) {
+    append_default_text_body(content, text_box, wb.excel_profile().locale);
+  }
   anchor.append_child((xp + "clientData").c_str());
 
+  // The stated text keys apply over the default body, as an update of the new object would.
   ShapeSpec rest = spec;
   rest.fields &= ~(shape_field::kName | shape_field::kPrst | shape_field::kAnchor);
   auto placed = place(wb, sheet, anchor, content, spec);
   if (placed) {
-    placed = apply_fields(anchor, content, rest);
+    placed = apply_fields(wb, anchor, content, rest);
   }
   if (!placed) {
     return std::move(placed.error());
@@ -715,7 +880,7 @@ Expected<void, Error> edit_shape(Workbook& wb, std::size_t sheet, std::uint32_t 
   }
   ShapeSpec rest = spec;
   rest.fields &= ~shape_field::kAnchor;
-  RETURN_IF_ERROR(apply_fields(anchor, content, rest));
+  RETURN_IF_ERROR(apply_fields(wb, anchor, content, rest));
   drawing_edit::follow_glued_shapes(wb, sheet, doc.document_element(), glued);
   if (!store) {
     return Expected<void, Error>::Ok();
