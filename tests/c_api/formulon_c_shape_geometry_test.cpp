@@ -1,9 +1,13 @@
 //
 // C ABI tests for the geometry fields of a shape: connector glue, preset
-// adjust values and the text direction.
+// adjust values, the text direction and the text keys.
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <fstream>
+#include <iterator>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -317,6 +321,402 @@ TEST(FormulonCApiShapeGeometry, TextDirectionRefusals) {
   EXPECT_EQ(Patch(wb.handle, connector, vert), FM_STATUS_INVALID_ARGUMENT);
   EXPECT_EQ(ReadShape(wb.handle, connector).text_vert, FM_SHAPE_TEXT_VERT_ABSENT);
   EXPECT_EQ(ReadShape(wb.handle, id).text_vert, FM_SHAPE_TEXT_VERT_ABSENT);
+}
+
+// ---- Text keys: vertical anchor, paragraph alignment, insets, font size and colour ----
+
+fm_drawing_color_t RgbColor(std::uint32_t argb) {
+  fm_drawing_color_t c{};
+  c.base.kind = FM_COLOR_KIND_RGB;
+  c.base.argb = argb;
+  return c;
+}
+
+fm_drawing_color_t ThemeColor(std::uint32_t theme) {
+  fm_drawing_color_t c{};
+  c.base.kind = FM_COLOR_KIND_THEME;
+  c.base.theme = theme;
+  return c;
+}
+
+// A spec that states all eight text keys.
+fm_shape_spec_t TextKeysSpec() {
+  fm_shape_spec_t s = ShapeSpec("rect");
+  s.text = "Text";
+  s.has_text_anchor = 1;
+  s.text_anchor = FM_SHAPE_TEXT_ANCHOR_CENTER;
+  s.has_text_align = 1;
+  s.text_align = FM_SHAPE_TEXT_ALIGN_RIGHT;
+  s.has_text_inset_left_pt = 1;
+  s.text_inset_left_pt = 1.5;
+  s.has_text_inset_top_pt = 1;
+  s.text_inset_top_pt = 2.5;
+  s.has_text_inset_right_pt = 1;
+  s.text_inset_right_pt = 3.5;
+  s.has_text_inset_bottom_pt = 1;
+  s.text_inset_bottom_pt = 4.5;
+  s.has_font_size_pt = 1;
+  s.font_size_pt = 14;
+  s.font_color = RgbColor(0xFF112233U);
+  return s;
+}
+
+// A patch that sets all eight text keys.
+fm_shape_patch_t TextKeysSetPatch() {
+  fm_shape_patch_t p = FM_STRUCT_INIT(fm_shape_patch_t);
+  p.text_anchor_op = FM_PATCH_OP_SET;
+  p.text_anchor = FM_SHAPE_TEXT_ANCHOR_BOTTOM;
+  p.text_align_op = FM_PATCH_OP_SET;
+  p.text_align = FM_SHAPE_TEXT_ALIGN_CENTER;
+  p.text_inset_left_pt_op = FM_PATCH_OP_SET;
+  p.text_inset_left_pt = 5;
+  p.text_inset_top_pt_op = FM_PATCH_OP_SET;
+  p.text_inset_top_pt = 6;
+  p.text_inset_right_pt_op = FM_PATCH_OP_SET;
+  p.text_inset_right_pt = 7;
+  p.text_inset_bottom_pt_op = FM_PATCH_OP_SET;
+  p.text_inset_bottom_pt = 8;
+  p.font_size_pt_op = FM_PATCH_OP_SET;
+  p.font_size_pt = 20;
+  p.font_color_op = FM_PATCH_OP_SET;
+  p.font_color = ThemeColor(4);
+  return p;
+}
+
+// A patch that clears all eight text keys.
+fm_shape_patch_t TextKeysClearPatch() {
+  fm_shape_patch_t p = FM_STRUCT_INIT(fm_shape_patch_t);
+  p.text_anchor_op = FM_PATCH_OP_CLEAR;
+  p.text_align_op = FM_PATCH_OP_CLEAR;
+  p.text_inset_left_pt_op = FM_PATCH_OP_CLEAR;
+  p.text_inset_top_pt_op = FM_PATCH_OP_CLEAR;
+  p.text_inset_right_pt_op = FM_PATCH_OP_CLEAR;
+  p.text_inset_bottom_pt_op = FM_PATCH_OP_CLEAR;
+  p.font_size_pt_op = FM_PATCH_OP_CLEAR;
+  p.font_color_op = FM_PATCH_OP_CLEAR;
+  return p;
+}
+
+// The patch that writes back what `info` reads: SET for a stated key, CLEAR for an unstated one.
+fm_shape_patch_t EchoPatch(const fm_shape_info_t& info) {
+  fm_shape_patch_t p = FM_STRUCT_INIT(fm_shape_patch_t);
+  const auto op = [](bool stated) { return stated ? FM_PATCH_OP_SET : FM_PATCH_OP_CLEAR; };
+  p.text_anchor_op = op(info.text_anchor != FM_SHAPE_TEXT_ANCHOR_ABSENT);
+  p.text_anchor = info.text_anchor;
+  p.text_align_op = op(info.text_align != FM_SHAPE_TEXT_ALIGN_ABSENT);
+  p.text_align = info.text_align;
+  p.text_inset_left_pt_op = op(info.has_text_inset_left_pt != 0);
+  p.text_inset_left_pt = info.text_inset_left_pt;
+  p.text_inset_top_pt_op = op(info.has_text_inset_top_pt != 0);
+  p.text_inset_top_pt = info.text_inset_top_pt;
+  p.text_inset_right_pt_op = op(info.has_text_inset_right_pt != 0);
+  p.text_inset_right_pt = info.text_inset_right_pt;
+  p.text_inset_bottom_pt_op = op(info.has_text_inset_bottom_pt != 0);
+  p.text_inset_bottom_pt = info.text_inset_bottom_pt;
+  p.font_size_pt_op = op(info.has_font_size_pt != 0);
+  p.font_size_pt = info.font_size_pt;
+  p.font_color_op = op(info.font_color.base.kind != FM_COLOR_KIND_NONE);
+  p.font_color = info.font_color;
+  return p;
+}
+
+void ExpectNoTextKeys(const fm_shape_info_t& info) {
+  EXPECT_EQ(info.text_anchor, FM_SHAPE_TEXT_ANCHOR_ABSENT);
+  EXPECT_EQ(info.text_align, FM_SHAPE_TEXT_ALIGN_ABSENT);
+  EXPECT_EQ(info.has_text_inset_left_pt, 0);
+  EXPECT_EQ(info.has_text_inset_top_pt, 0);
+  EXPECT_EQ(info.has_text_inset_right_pt, 0);
+  EXPECT_EQ(info.has_text_inset_bottom_pt, 0);
+  EXPECT_EQ(info.has_font_size_pt, 0);
+  EXPECT_EQ(info.font_color.base.kind, FM_COLOR_KIND_NONE);
+}
+
+void ExpectSameTextKeys(const fm_shape_info_t& before, const fm_shape_info_t& after) {
+  EXPECT_EQ(after.text_anchor, before.text_anchor);
+  EXPECT_EQ(after.text_align, before.text_align);
+  EXPECT_EQ(after.has_text_inset_left_pt, before.has_text_inset_left_pt);
+  EXPECT_EQ(after.has_text_inset_top_pt, before.has_text_inset_top_pt);
+  EXPECT_EQ(after.has_text_inset_right_pt, before.has_text_inset_right_pt);
+  EXPECT_EQ(after.has_text_inset_bottom_pt, before.has_text_inset_bottom_pt);
+  EXPECT_EQ(after.has_font_size_pt, before.has_font_size_pt);
+  EXPECT_DOUBLE_EQ(after.font_size_pt, before.font_size_pt);
+  EXPECT_EQ(after.font_color.base.kind, before.font_color.base.kind);
+}
+
+std::vector<std::uint8_t> ReadShapeFixture(const std::string& name) {
+  std::ifstream in(std::string(FORMULON_FIXTURES_DIR) + "/excel/shapes/" + name, std::ios::binary);
+  return std::vector<std::uint8_t>(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+}
+
+TEST(FormulonCApiShapeTextKeys, EnumOrdinals) {
+  EXPECT_EQ(FM_SHAPE_TEXT_ANCHOR_ABSENT, -1);
+  EXPECT_EQ(FM_SHAPE_TEXT_ANCHOR_TOP, 0);
+  EXPECT_EQ(FM_SHAPE_TEXT_ANCHOR_DISTRIBUTED, 4);
+  EXPECT_EQ(FM_SHAPE_TEXT_ALIGN_ABSENT, -1);
+  EXPECT_EQ(FM_SHAPE_TEXT_ALIGN_LEFT, 0);
+  EXPECT_EQ(FM_SHAPE_TEXT_ALIGN_THAI_DISTRIBUTED, 6);
+}
+
+TEST(FormulonCApiShapeTextKeys, AddStatesAllKeysAndReadsThemBack) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  const uint32_t id = AddShape(wb.handle, TextKeysSpec());
+  WorkbookGuard again;
+  SaveAndReload(wb, &again);
+  for (fm_workbook_t* handle : {wb.handle, again.handle}) {
+    const fm_shape_info_t info = ReadShape(handle, id);
+    EXPECT_EQ(info.text_anchor, FM_SHAPE_TEXT_ANCHOR_CENTER);
+    EXPECT_EQ(info.text_align, FM_SHAPE_TEXT_ALIGN_RIGHT);
+    EXPECT_EQ(info.has_text_inset_left_pt, 1);
+    EXPECT_DOUBLE_EQ(info.text_inset_left_pt, 1.5);
+    EXPECT_EQ(info.has_text_inset_top_pt, 1);
+    EXPECT_DOUBLE_EQ(info.text_inset_top_pt, 2.5);
+    EXPECT_EQ(info.has_text_inset_right_pt, 1);
+    EXPECT_DOUBLE_EQ(info.text_inset_right_pt, 3.5);
+    EXPECT_EQ(info.has_text_inset_bottom_pt, 1);
+    EXPECT_DOUBLE_EQ(info.text_inset_bottom_pt, 4.5);
+    EXPECT_EQ(info.has_font_size_pt, 1);
+    EXPECT_DOUBLE_EQ(info.font_size_pt, 14.0);
+    EXPECT_EQ(info.font_color.base.kind, FM_COLOR_KIND_RGB);
+    EXPECT_EQ(info.font_color.base.argb & 0xFFFFFFU, 0x112233U);
+  }
+}
+
+TEST(FormulonCApiShapeTextKeys, UpdateSetsEachKeyAndClearRemovesIt) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  fm_shape_spec_t plain = ShapeSpec("rect");
+  plain.text = "Text";
+  const uint32_t id = AddShape(wb.handle, plain);
+
+  const fm_shape_patch_t set = TextKeysSetPatch();
+  ASSERT_EQ(Patch(wb.handle, id, set), FM_STATUS_OK) << fm_get_last_error_message();
+  fm_shape_info_t info = ReadShape(wb.handle, id);
+  EXPECT_EQ(info.text_anchor, FM_SHAPE_TEXT_ANCHOR_BOTTOM);
+  EXPECT_EQ(info.text_align, FM_SHAPE_TEXT_ALIGN_CENTER);
+  EXPECT_DOUBLE_EQ(info.text_inset_left_pt, 5.0);
+  EXPECT_DOUBLE_EQ(info.text_inset_top_pt, 6.0);
+  EXPECT_DOUBLE_EQ(info.text_inset_right_pt, 7.0);
+  EXPECT_DOUBLE_EQ(info.text_inset_bottom_pt, 8.0);
+  EXPECT_EQ(info.has_text_inset_left_pt + info.has_text_inset_top_pt + info.has_text_inset_right_pt +
+                info.has_text_inset_bottom_pt,
+            4);
+  EXPECT_EQ(info.has_font_size_pt, 1);
+  EXPECT_DOUBLE_EQ(info.font_size_pt, 20.0);
+  EXPECT_EQ(info.font_color.base.kind, FM_COLOR_KIND_THEME);
+  EXPECT_EQ(info.font_color.base.theme, 4U);
+
+  // Each key on its own: the others stay as they were.
+  fm_shape_patch_t only_anchor = FM_STRUCT_INIT(fm_shape_patch_t);
+  only_anchor.text_anchor_op = FM_PATCH_OP_SET;
+  only_anchor.text_anchor = FM_SHAPE_TEXT_ANCHOR_JUSTIFY;
+  ASSERT_EQ(Patch(wb.handle, id, only_anchor), FM_STATUS_OK) << fm_get_last_error_message();
+  info = ReadShape(wb.handle, id);
+  EXPECT_EQ(info.text_anchor, FM_SHAPE_TEXT_ANCHOR_JUSTIFY);
+  EXPECT_EQ(info.text_align, FM_SHAPE_TEXT_ALIGN_CENTER);
+  EXPECT_DOUBLE_EQ(info.font_size_pt, 20.0);
+
+  const fm_shape_patch_t clear = TextKeysClearPatch();
+  ASSERT_EQ(Patch(wb.handle, id, clear), FM_STATUS_OK) << fm_get_last_error_message();
+  ExpectNoTextKeys(ReadShape(wb.handle, id));
+}
+
+TEST(FormulonCApiShapeTextKeys, EnumValuesOutsideTheDomainAreRefused) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  const uint32_t id = AddShape(wb.handle, ShapeSpec("rect"));
+  const fm_shape_info_t before = ReadShape(wb.handle, id);
+  const int32_t kMax = std::numeric_limits<int32_t>::max();
+  for (const int32_t value : {-1, 5, kMax}) {
+    fm_shape_patch_t p = FM_STRUCT_INIT(fm_shape_patch_t);
+    p.text_anchor_op = FM_PATCH_OP_SET;
+    p.text_anchor = value;
+    EXPECT_EQ(Patch(wb.handle, id, p), FM_STATUS_INVALID_ARGUMENT) << value;
+    fm_shape_spec_t s = ShapeSpec("rect");
+    s.has_text_anchor = 1;
+    s.text_anchor = value;
+    uint32_t ignored = 0;
+    EXPECT_EQ(fm_sheet_add_shape(wb.handle, 0, &s, &ignored), FM_STATUS_INVALID_ARGUMENT) << value;
+  }
+  for (const int32_t value : {-1, 7, kMax}) {
+    fm_shape_patch_t p = FM_STRUCT_INIT(fm_shape_patch_t);
+    p.text_align_op = FM_PATCH_OP_SET;
+    p.text_align = value;
+    EXPECT_EQ(Patch(wb.handle, id, p), FM_STATUS_INVALID_ARGUMENT) << value;
+    fm_shape_spec_t s = ShapeSpec("rect");
+    s.has_text_align = 1;
+    s.text_align = value;
+    uint32_t ignored = 0;
+    EXPECT_EQ(fm_sheet_add_shape(wb.handle, 0, &s, &ignored), FM_STATUS_INVALID_ARGUMENT) << value;
+  }
+  ExpectSameTextKeys(before, ReadShape(wb.handle, id));
+}
+
+TEST(FormulonCApiShapeTextKeys, OpAndFlagDomains) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  const uint32_t id = AddShape(wb.handle, ShapeSpec("rect"));
+  fm_shape_patch_t p = FM_STRUCT_INIT(fm_shape_patch_t);
+  p.font_size_pt_op = static_cast<fm_patch_op_t>(3);
+  EXPECT_EQ(Patch(wb.handle, id, p), FM_STATUS_INVALID_ARGUMENT);
+  fm_shape_patch_t color = FM_STRUCT_INIT(fm_shape_patch_t);
+  color.font_color_op = static_cast<fm_patch_op_t>(3);
+  EXPECT_EQ(Patch(wb.handle, id, color), FM_STATUS_INVALID_ARGUMENT);
+  fm_shape_spec_t s = ShapeSpec("rect");
+  s.has_text_inset_top_pt = 2;
+  uint32_t ignored = 0;
+  EXPECT_EQ(fm_sheet_add_shape(wb.handle, 0, &s, &ignored), FM_STATUS_INVALID_ARGUMENT);
+}
+
+TEST(FormulonCApiShapeTextKeys, NumbersAreCheckedByTheEngine) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  fm_shape_spec_t plain = ShapeSpec("rect");
+  plain.text = "Text";
+  const uint32_t id = AddShape(wb.handle, plain);
+
+  for (const double size : {0.0, 4000.004, std::nan("")}) {
+    fm_shape_patch_t p = FM_STRUCT_INIT(fm_shape_patch_t);
+    p.font_size_pt_op = FM_PATCH_OP_SET;
+    p.font_size_pt = size;
+    EXPECT_EQ(Patch(wb.handle, id, p), FM_STATUS_INVALID_ARGUMENT) << size;
+    fm_shape_spec_t s = ShapeSpec("rect");
+    s.has_font_size_pt = 1;
+    s.font_size_pt = size;
+    uint32_t ignored = 0;
+    EXPECT_EQ(fm_sheet_add_shape(wb.handle, 0, &s, &ignored), FM_STATUS_INVALID_ARGUMENT) << size;
+  }
+  fm_shape_patch_t size = FM_STRUCT_INIT(fm_shape_patch_t);
+  size.font_size_pt_op = FM_PATCH_OP_SET;
+  size.font_size_pt = 10.557;
+  ASSERT_EQ(Patch(wb.handle, id, size), FM_STATUS_OK) << fm_get_last_error_message();
+  EXPECT_DOUBLE_EQ(ReadShape(wb.handle, id).font_size_pt, 10.56);
+
+  fm_shape_patch_t negative = FM_STRUCT_INIT(fm_shape_patch_t);
+  negative.text_inset_left_pt_op = FM_PATCH_OP_SET;
+  negative.text_inset_left_pt = -1;
+  ASSERT_EQ(Patch(wb.handle, id, negative), FM_STATUS_OK) << fm_get_last_error_message();
+  const fm_shape_info_t info = ReadShape(wb.handle, id);
+  EXPECT_EQ(info.has_text_inset_left_pt, 1);
+  EXPECT_DOUBLE_EQ(info.text_inset_left_pt, -1.0);
+
+  fm_shape_patch_t nan = FM_STRUCT_INIT(fm_shape_patch_t);
+  nan.text_inset_bottom_pt_op = FM_PATCH_OP_SET;
+  nan.text_inset_bottom_pt = std::nan("");
+  EXPECT_EQ(Patch(wb.handle, id, nan), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(ReadShape(wb.handle, id).has_text_inset_bottom_pt, 0);
+}
+
+TEST(FormulonCApiShapeTextKeys, ColourWithTooManyTransformsIsAResourceLimit) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  fm_shape_spec_t plain = ShapeSpec("rect");
+  plain.text = "Text";
+  const uint32_t id = AddShape(wb.handle, plain);
+  const std::vector<fm_color_transform_t> transforms(65, fm_color_transform_t{"lumMod", 1, 50000});
+  fm_drawing_color_t color = RgbColor(0xFF112233U);
+  color.transforms = transforms.data();
+  color.transform_count = static_cast<std::uint32_t>(transforms.size());
+
+  fm_shape_patch_t p = FM_STRUCT_INIT(fm_shape_patch_t);
+  p.font_color_op = FM_PATCH_OP_SET;
+  p.font_color = color;
+  EXPECT_EQ(Patch(wb.handle, id, p), FM_STATUS_SECURITY_RESOURCE_LIMIT);
+  fm_shape_spec_t s = ShapeSpec("rect");
+  s.font_color = color;
+  uint32_t ignored = 0;
+  EXPECT_EQ(fm_sheet_add_shape(wb.handle, 0, &s, &ignored), FM_STATUS_SECURITY_RESOURCE_LIMIT);
+  EXPECT_EQ(ReadShape(wb.handle, id).font_color.base.kind, FM_COLOR_KIND_NONE);
+}
+
+TEST(FormulonCApiShapeTextKeys, ColourReadFromAShapeIsAcceptedBack) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  fm_shape_spec_t spec = ShapeSpec("rect");
+  spec.text = "Text";
+  spec.font_color = ThemeColor(4);
+  const uint32_t first = AddShape(wb.handle, spec);
+  const fm_shape_info_t read = ReadShape(wb.handle, first);
+  ASSERT_EQ(read.font_color.base.kind, FM_COLOR_KIND_THEME);
+  fm_shape_spec_t copy = ShapeSpec("rect");
+  copy.text = "Text";
+  copy.font_color = read.font_color;
+  const uint32_t second = AddShape(wb.handle, copy);
+  EXPECT_EQ(ReadShape(wb.handle, second).font_color.base.theme, 4U);
+}
+
+TEST(FormulonCApiShapeTextKeys, TextBoxReadsHorzAndNoAlignment) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  fm_shape_spec_t spec = ShapeSpec("rect");
+  spec.text_box = 1;
+  const uint32_t id = AddShape(wb.handle, spec);
+  const fm_shape_info_t info = ReadShape(wb.handle, id);
+  EXPECT_EQ(info.text_vert, FM_SHAPE_TEXT_VERT_HORZ);
+  EXPECT_EQ(info.text_align, FM_SHAPE_TEXT_ALIGN_ABSENT);
+}
+
+TEST(FormulonCApiShapeTextKeys, ConnectorTakesOnlyWhatItReads) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  const uint32_t id = AddShape(wb.handle, ShapeSpec("straightConnector1"));
+  const fm_shape_info_t info = ReadShape(wb.handle, id);
+  ExpectNoTextKeys(info);
+
+  const fm_shape_patch_t echo = EchoPatch(info);
+  EXPECT_EQ(Patch(wb.handle, id, echo), FM_STATUS_OK) << fm_get_last_error_message();
+  ExpectNoTextKeys(ReadShape(wb.handle, id));
+
+  const fm_shape_patch_t set = TextKeysSetPatch();
+  EXPECT_EQ(Patch(wb.handle, id, set), FM_STATUS_INVALID_ARGUMENT);
+  ExpectNoTextKeys(ReadShape(wb.handle, id));
+}
+
+TEST(FormulonCApiShapeTextKeys, ExcelSavedValuesRead) {
+  const std::vector<std::uint8_t> bytes = ReadShapeFixture("text_properties.xlsx");
+  ASSERT_FALSE(bytes.empty());
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_load(bytes.data(), bytes.size(), nullptr, &wb.handle), FM_STATUS_OK)
+      << fm_get_last_error_message();
+
+  fm_shape_info_t info = ReadShape(wb.handle, 2);  // D_rect: empty body, left aligned
+  EXPECT_EQ(info.text_anchor, FM_SHAPE_TEXT_ANCHOR_TOP);
+  EXPECT_EQ(info.text_align, FM_SHAPE_TEXT_ALIGN_LEFT);
+  EXPECT_EQ(info.has_font_size_pt, 1);
+  EXPECT_DOUBLE_EQ(info.font_size_pt, 11.0);
+  EXPECT_EQ(info.font_color.base.kind, FM_COLOR_KIND_NONE);
+  EXPECT_EQ(info.has_text_inset_left_pt, 0);
+
+  info = ReadShape(wb.handle, 3);  // D_textbox: no paragraph properties
+  EXPECT_EQ(info.text_vert, FM_SHAPE_TEXT_VERT_HORZ);
+  EXPECT_EQ(info.text_align, FM_SHAPE_TEXT_ALIGN_ABSENT);
+
+  EXPECT_EQ(ReadShape(wb.handle, 5).text_anchor, FM_SHAPE_TEXT_ANCHOR_CENTER);  // T_vmiddle
+  EXPECT_EQ(ReadShape(wb.handle, 6).text_anchor, FM_SHAPE_TEXT_ANCHOR_BOTTOM);  // T_vbottom
+  EXPECT_EQ(ReadShape(wb.handle, 7).text_align, FM_SHAPE_TEXT_ALIGN_CENTER);    // T_hcenter
+  EXPECT_EQ(ReadShape(wb.handle, 8).text_align, FM_SHAPE_TEXT_ALIGN_RIGHT);     // T_hright
+  EXPECT_DOUBLE_EQ(ReadShape(wb.handle, 9).font_size_pt, 14.0);                 // T_size14
+
+  info = ReadShape(wb.handle, 10);  // T_red
+  EXPECT_EQ(info.font_color.base.kind, FM_COLOR_KIND_RGB);
+  EXPECT_EQ(info.font_color.base.argb & 0xFFFFFFU, 0xFF0000U);
+  info = ReadShape(wb.handle, 11);  // T_theme_accent1
+  EXPECT_EQ(info.font_color.base.kind, FM_COLOR_KIND_THEME);
+  EXPECT_EQ(info.font_color.base.theme, 4U);
+
+  info = ReadShape(wb.handle, 12);  // T_mleft10
+  EXPECT_EQ(info.has_text_inset_left_pt, 1);
+  EXPECT_DOUBLE_EQ(info.text_inset_left_pt, 10.0);
+  EXPECT_EQ(info.has_text_inset_top_pt, 0);
+  info = ReadShape(wb.handle, 13);  // T_mright11
+  EXPECT_EQ(info.has_text_inset_right_pt, 1);
+  EXPECT_DOUBLE_EQ(info.text_inset_right_pt, 11.0);
+  info = ReadShape(wb.handle, 14);  // T_mtop12
+  EXPECT_EQ(info.has_text_inset_top_pt, 1);
+  EXPECT_DOUBLE_EQ(info.text_inset_top_pt, 12.0);
+  info = ReadShape(wb.handle, 15);  // T_mbottom13
+  EXPECT_EQ(info.has_text_inset_bottom_pt, 1);
+  EXPECT_DOUBLE_EQ(info.text_inset_bottom_pt, 13.0);
 }
 
 }  // namespace

@@ -19,9 +19,9 @@
 namespace {
 
 constexpr bool kWasm32 = sizeof(void*) == 4U;
-static_assert(sizeof(fm_shape_info_t) == (kWasm32 ? 312U : 328U), "fm_shape_info_t ABI layout changed");
-static_assert(sizeof(fm_shape_spec_t) == (kWasm32 ? 376U : 408U), "fm_shape_spec_t ABI layout changed");
-static_assert(sizeof(fm_shape_patch_t) == (kWasm32 ? 328U : 352U), "fm_shape_patch_t ABI layout changed");
+static_assert(sizeof(fm_shape_info_t) == 472U, "fm_shape_info_t ABI layout changed");
+static_assert(sizeof(fm_shape_spec_t) == (kWasm32 ? 520U : 552U), "fm_shape_spec_t ABI layout changed");
+static_assert(sizeof(fm_shape_patch_t) == (kWasm32 ? 488U : 504U), "fm_shape_patch_t ABI layout changed");
 static_assert(sizeof(fm_shape_connection_t) == 8U, "fm_shape_connection_t ABI layout changed");
 static_assert(sizeof(fm_shape_adjust_t) == (kWasm32 ? 8U : 16U), "fm_shape_adjust_t ABI layout changed");
 static_assert(sizeof(fm_shape_adjust_patch_t) == (kWasm32 ? 12U : 16U), "fm_shape_adjust_patch_t ABI layout changed");

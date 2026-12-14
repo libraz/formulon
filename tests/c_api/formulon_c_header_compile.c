@@ -214,8 +214,22 @@ int main(void) {
   _Static_assert(sizeof(((fm_shape_patch_t*)0)->line) == sizeof(fm_chart_line_patch_t),
                  "fm_shape_patch_t.line is a chart line patch");
   _Static_assert(FM_DRAWING_RESTORE_NEW_ID == 1u, "FM_DRAWING_RESTORE_NEW_ID changed");
-  _Static_assert(sizeof(fm_shape_info_t) == (sizeof(void*) == 4 ? 312 : 328), "fm_shape_info_t ABI layout changed");
-  _Static_assert(sizeof(fm_shape_spec_t) == (sizeof(void*) == 4 ? 376 : 408), "fm_shape_spec_t ABI layout changed");
+  _Static_assert(sizeof(fm_shape_info_t) == 472, "fm_shape_info_t ABI layout changed");
+  _Static_assert(sizeof(fm_shape_spec_t) == (sizeof(void*) == 4 ? 520 : 552), "fm_shape_spec_t ABI layout changed");
+  _Static_assert(sizeof(fm_shape_effective_style_info_t) == 312, "fm_shape_effective_style_info_t ABI layout changed");
+  // The text colour of a shape, read and written, is a drawing colour; the effective style embeds the paint pair.
+  _Static_assert(sizeof(((fm_shape_info_t*)0)->font_color) == sizeof(fm_drawing_color_t),
+                 "fm_shape_info_t.font_color is a drawing colour");
+  _Static_assert(sizeof(((fm_shape_spec_t*)0)->font_color) == sizeof(fm_drawing_color_t),
+                 "fm_shape_spec_t.font_color is a drawing colour");
+  _Static_assert(sizeof(((fm_shape_patch_t*)0)->font_color) == sizeof(fm_drawing_color_t),
+                 "fm_shape_patch_t.font_color is a drawing colour");
+  _Static_assert(sizeof(((fm_shape_effective_style_info_t*)0)->fill) == sizeof(fm_chart_fill_t),
+                 "fm_shape_effective_style_info_t.fill is a chart fill");
+  _Static_assert(sizeof(((fm_shape_effective_style_info_t*)0)->line) == sizeof(fm_chart_line_t),
+                 "fm_shape_effective_style_info_t.line is a chart line");
+  _Static_assert(sizeof(((fm_shape_effective_style_info_t*)0)->font_color) == sizeof(fm_drawing_color_t),
+                 "fm_shape_effective_style_info_t.font_color is a drawing colour");
   // A paint colour is a base colour, its transforms and the rendered result.
   _Static_assert(sizeof(((fm_chart_fill_t*)0)->color) == sizeof(fm_drawing_color_t),
                  "fm_chart_fill_t.color is a drawing colour");
@@ -223,6 +237,12 @@ int main(void) {
   _Static_assert(sizeof(fm_shape_connection_t) == 8, "fm_shape_connection_t ABI layout changed");
   _Static_assert(FM_CHART_LINE_END_SIZE_MEDIUM == 0, "a zeroed line end size is the schema default");
   _Static_assert(FM_SHAPE_TEXT_VERT_ABSENT == -1, "FM_SHAPE_TEXT_VERT_ABSENT changed");
+  _Static_assert(FM_SHAPE_TEXT_ANCHOR_ABSENT == -1, "FM_SHAPE_TEXT_ANCHOR_ABSENT changed");
+  _Static_assert(FM_SHAPE_TEXT_ANCHOR_TOP == 0, "a zeroed text anchor is the top");
+  _Static_assert(FM_SHAPE_TEXT_ANCHOR_DISTRIBUTED == 4, "fm_shape_text_anchor_t changed");
+  _Static_assert(FM_SHAPE_TEXT_ALIGN_ABSENT == -1, "FM_SHAPE_TEXT_ALIGN_ABSENT changed");
+  _Static_assert(FM_SHAPE_TEXT_ALIGN_LEFT == 0, "a zeroed text alignment is left");
+  _Static_assert(FM_SHAPE_TEXT_ALIGN_THAI_DISTRIBUTED == 6, "fm_shape_text_align_t changed");
   _Static_assert(FM_CHART_LINE_DASH_SYS_DASH_DOT_DOT == 11, "fm_chart_line_dash_t changed");
   _Static_assert(sizeof(fm_slicer_info_t) == (sizeof(void*) == 4 ? 56 : 72), "fm_slicer_info_t ABI layout changed");
   _Static_assert(sizeof(fm_slicer_spec_t) == (sizeof(void*) == 4 ? 128 : 152), "fm_slicer_spec_t ABI layout changed");
@@ -231,12 +251,14 @@ int main(void) {
   _Static_assert(sizeof(fm_sparkline_group_t) == (sizeof(void*) == 4 ? 296 : 312),
                  "fm_sparkline_group_t ABI layout changed");
   // The common drawing fields share one patch; each kind's update takes its own fields only.
-  _Static_assert(sizeof(fm_shape_patch_t) == (sizeof(void*) == 4 ? 328 : 352), "fm_shape_patch_t ABI layout changed");
+  _Static_assert(sizeof(fm_shape_patch_t) == (sizeof(void*) == 4 ? 488 : 504), "fm_shape_patch_t ABI layout changed");
   _Static_assert(sizeof(fm_picture_info_t) == 24, "fm_picture_info_t ABI layout changed");
   _Static_assert(sizeof(fm_picture_patch_t) == 32, "fm_picture_patch_t ABI layout changed");
   _Static_assert(sizeof(fm_slicer_patch_t) == (sizeof(void*) == 4 ? 56 : 72), "fm_slicer_patch_t ABI layout changed");
   _Static_assert(sizeof(fm_sparkline_group_patch_t) == (sizeof(void*) == 4 ? 440 : 456),
                  "fm_sparkline_group_patch_t ABI layout changed");
+  fm_status_t (*get_shape_effective_style)(const fm_workbook_t*, size_t, uint32_t, int32_t*,
+                                           fm_shape_effective_style_info_t*) = fm_sheet_get_shape_effective_style;
   fm_status_t (*add_shape)(fm_workbook_t*, size_t, const fm_shape_spec_t*, uint32_t*) = fm_sheet_add_shape;
   fm_status_t (*add_slicer)(fm_workbook_t*, size_t, size_t, size_t, size_t, const fm_slicer_spec_t*, uint32_t*) =
       fm_sheet_add_slicer;
@@ -591,6 +613,7 @@ int main(void) {
   (void)table_at;
   (void)update_table;
   (void)table_patch;
+  (void)get_shape_effective_style;
   (void)add_shape;
   (void)add_slicer;
   (void)update_drawing;

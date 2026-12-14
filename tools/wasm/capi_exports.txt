@@ -641,6 +641,7 @@ fm_sheet_set_chart_source
 
 # -- Drawing shapes, table slicers and sparkline groups ---------------------------
 fm_sheet_get_shape
+fm_sheet_get_shape_effective_style
 fm_sheet_add_shape
 fm_sheet_update_shape
 fm_sheet_update_picture

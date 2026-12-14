@@ -32,6 +32,8 @@ using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
+using formulon::c_api::parts::drawing_color_from_c;
+using formulon::c_api::parts::drawing_color_to_c;
 using formulon::c_api::parts::drawing_patch_from_c;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::fresh_arena;
@@ -140,6 +142,99 @@ fm_status_t check_patch(const fm_shape_patch_t& p) {
   return 0;
 }
 
+// One enum-valued text key of a patch: SET is checked against `[0, max]` and states the key, CLEAR states it unset.
+template <typename E>
+fm_status_t text_enum_key(fm_patch_op_t op, std::int32_t value, std::int32_t max, const char* name, std::uint32_t bit,
+                          std::uint32_t& fields, std::optional<E>& out) {
+  if (!patch_op_ok(op)) {
+    return patch_op_refusal(op, name);
+  }
+  if (op == FM_PATCH_OP_CLEAR) {
+    fields |= bit;
+    out = std::nullopt;
+  } else if (patch_op_is_set(op)) {
+    if (auto rc = check_enum_domain(value, 0, max, name); rc != 0) {
+      return rc;
+    }
+    fields |= bit;
+    out = static_cast<E>(value);
+  }
+  return 0;
+}
+
+// One numeric text key of a patch; the engine checks the range of a SET value.
+fm_status_t text_number_key(fm_patch_op_t op, double value, const char* name, std::uint32_t bit, std::uint32_t& fields,
+                            std::optional<double>& out) {
+  if (!patch_op_ok(op)) {
+    return patch_op_refusal(op, name);
+  }
+  if (op == FM_PATCH_OP_CLEAR) {
+    fields |= bit;
+    out = std::nullopt;
+  } else if (patch_op_is_set(op)) {
+    fields |= bit;
+    out = value;
+  }
+  return 0;
+}
+
+// The eight text keys of a patch as the model's `text_props` and field bits.
+fm_status_t text_keys_of(const fm_shape_patch_t& p, formulon::ShapeSpec& spec) {
+  namespace field = formulon::shape_field;
+  formulon::ShapeTextProps& props = spec.text_props;
+  if (auto rc = text_enum_key(p.text_anchor_op, p.text_anchor, FM_SHAPE_TEXT_ANCHOR_DISTRIBUTED, "text_anchor",
+                              field::kTextAnchor, spec.fields, props.anchor);
+      rc != 0) {
+    return rc;
+  }
+  if (auto rc = text_enum_key(p.text_align_op, p.text_align, FM_SHAPE_TEXT_ALIGN_THAI_DISTRIBUTED, "text_align",
+                              field::kTextAlign, spec.fields, props.align);
+      rc != 0) {
+    return rc;
+  }
+  if (auto rc = text_number_key(p.text_inset_left_pt_op, p.text_inset_left_pt, "text_inset_left_pt",
+                                field::kTextInsetLeft, spec.fields, props.inset_left_pt);
+      rc != 0) {
+    return rc;
+  }
+  if (auto rc = text_number_key(p.text_inset_top_pt_op, p.text_inset_top_pt, "text_inset_top_pt", field::kTextInsetTop,
+                                spec.fields, props.inset_top_pt);
+      rc != 0) {
+    return rc;
+  }
+  if (auto rc = text_number_key(p.text_inset_right_pt_op, p.text_inset_right_pt, "text_inset_right_pt",
+                                field::kTextInsetRight, spec.fields, props.inset_right_pt);
+      rc != 0) {
+    return rc;
+  }
+  if (auto rc = text_number_key(p.text_inset_bottom_pt_op, p.text_inset_bottom_pt, "text_inset_bottom_pt",
+                                field::kTextInsetBottom, spec.fields, props.inset_bottom_pt);
+      rc != 0) {
+    return rc;
+  }
+  if (auto rc = text_number_key(p.font_size_pt_op, p.font_size_pt, "font_size_pt", field::kFontSize, spec.fields,
+                                props.font_size_pt);
+      rc != 0) {
+    return rc;
+  }
+  if (!patch_op_ok(p.font_color_op)) {
+    return patch_op_refusal(p.font_color_op, "font_color");
+  }
+  if (p.font_color_op == FM_PATCH_OP_CLEAR) {
+    spec.fields |= field::kFontColor;
+    props.font_color = std::nullopt;
+  } else if (patch_op_is_set(p.font_color_op)) {
+    PatchReader r;
+    formulon::DrawingColor color = drawing_color_from_c(r, p.font_color, "font_color");
+    if (r.status() != 0) {
+      return r.status();
+    }
+    spec.fields |= field::kFontColor;
+    props.font_color = std::move(color);
+  }
+  return 0;
+}
+
 // Converts `p` to the model spec's shape fields; a non-zero return is the status to report.
 fm_status_t to_spec(const fm_shape_patch_t& p, formulon::ShapeSpec& spec) {
   namespace field = formulon::shape_field;
@@ -169,6 +264,9 @@ fm_status_t to_spec(const fm_shape_patch_t& p, formulon::ShapeSpec& spec) {
     }
     spec.fields |= field::kTextVert;
     spec.text_vert = static_cast<formulon::ShapeTextVert>(p.text_vert);
+  }
+  if (auto rc = text_keys_of(p, spec); rc != 0) {
+    return rc;
   }
   if (patch_op_is_set(p.preset_geometry_op)) {
     spec.fields |= field::kPrst;
@@ -337,6 +435,20 @@ extern "C" fm_status_t fm_sheet_get_shape(const fm_workbook_t* wb, size_t sheet_
     out->adjust_values_count = static_cast<uint32_t>(adjust.size());
     out->adjust_values = fresh_arena(wb, &fm_workbook_t::shape_adjust_scratch).adopt(std::move(adjust));
     out->text_vert = info.text_vert ? static_cast<int32_t>(*info.text_vert) : FM_SHAPE_TEXT_VERT_ABSENT;
+    const formulon::ShapeTextProps& props = info.text_props;
+    out->text_anchor = props.anchor ? static_cast<int32_t>(*props.anchor) : FM_SHAPE_TEXT_ANCHOR_ABSENT;
+    out->text_align = props.align ? static_cast<int32_t>(*props.align) : FM_SHAPE_TEXT_ALIGN_ABSENT;
+    out->has_text_inset_left_pt = props.inset_left_pt ? 1 : 0;
+    out->text_inset_left_pt = props.inset_left_pt.value_or(0.0);
+    out->has_text_inset_top_pt = props.inset_top_pt ? 1 : 0;
+    out->text_inset_top_pt = props.inset_top_pt.value_or(0.0);
+    out->has_text_inset_right_pt = props.inset_right_pt ? 1 : 0;
+    out->text_inset_right_pt = props.inset_right_pt.value_or(0.0);
+    out->has_text_inset_bottom_pt = props.inset_bottom_pt ? 1 : 0;
+    out->text_inset_bottom_pt = props.inset_bottom_pt.value_or(0.0);
+    out->has_font_size_pt = props.font_size_pt ? 1 : 0;
+    out->font_size_pt = props.font_size_pt.value_or(0.0);
+    out->font_color = drawing_color_to_c(props.font_color, sink);
     *out_present = 1;
     break;
   }
@@ -422,6 +534,36 @@ extern "C" fm_status_t fm_sheet_add_shape(fm_workbook_t* wb, size_t sheet_index,
   if (spec->has_text_vert != 0) {
     fields.text_vert_op = FM_PATCH_OP_SET;
     fields.text_vert = spec->text_vert;
+  }
+  const struct {
+    std::int32_t has;
+    const char* has_name;
+    fm_patch_op_t* op;
+  } text_flags[] = {{spec->has_text_anchor, "has_text_anchor", &fields.text_anchor_op},
+                    {spec->has_text_align, "has_text_align", &fields.text_align_op},
+                    {spec->has_text_inset_left_pt, "has_text_inset_left_pt", &fields.text_inset_left_pt_op},
+                    {spec->has_text_inset_top_pt, "has_text_inset_top_pt", &fields.text_inset_top_pt_op},
+                    {spec->has_text_inset_right_pt, "has_text_inset_right_pt", &fields.text_inset_right_pt_op},
+                    {spec->has_text_inset_bottom_pt, "has_text_inset_bottom_pt", &fields.text_inset_bottom_pt_op},
+                    {spec->has_font_size_pt, "has_font_size_pt", &fields.font_size_pt_op}};
+  for (const auto& flag : text_flags) {
+    if (auto rc = check_flag(flag.has, flag.has_name); rc != 0) {
+      return rc;
+    }
+    if (flag.has != 0) {
+      *flag.op = FM_PATCH_OP_SET;
+    }
+  }
+  fields.text_anchor = spec->text_anchor;
+  fields.text_align = spec->text_align;
+  fields.text_inset_left_pt = spec->text_inset_left_pt;
+  fields.text_inset_top_pt = spec->text_inset_top_pt;
+  fields.text_inset_right_pt = spec->text_inset_right_pt;
+  fields.text_inset_bottom_pt = spec->text_inset_bottom_pt;
+  fields.font_size_pt = spec->font_size_pt;
+  if (spec->font_color.base.kind != FM_COLOR_KIND_NONE || spec->font_color.transform_count != 0U) {
+    fields.font_color_op = FM_PATCH_OP_SET;
+    fields.font_color = spec->font_color;
   }
   if (auto rc = check_adjust_array(spec->adjust_values, spec->adjust_values_count); rc != 0) {
     return rc;

@@ -16358,6 +16358,28 @@ typedef enum {
   FM_SHAPE_TEXT_VERT_MONGOLIAN_VERT = 6,
 } fm_shape_text_vert_t;
 
+/** @brief Vertical position of a shape's text in its frame (`a:bodyPr/@anchor`, `ST_TextAnchoringType`). */
+typedef enum {
+  FM_SHAPE_TEXT_ANCHOR_ABSENT = -1,
+  FM_SHAPE_TEXT_ANCHOR_TOP = 0,
+  FM_SHAPE_TEXT_ANCHOR_CENTER = 1,
+  FM_SHAPE_TEXT_ANCHOR_BOTTOM = 2,
+  FM_SHAPE_TEXT_ANCHOR_JUSTIFY = 3,
+  FM_SHAPE_TEXT_ANCHOR_DISTRIBUTED = 4,
+} fm_shape_text_anchor_t;
+
+/** @brief Horizontal alignment of a shape's paragraphs (`a:pPr/@algn`, `ST_TextAlignType`). */
+typedef enum {
+  FM_SHAPE_TEXT_ALIGN_ABSENT = -1,
+  FM_SHAPE_TEXT_ALIGN_LEFT = 0,
+  FM_SHAPE_TEXT_ALIGN_CENTER = 1,
+  FM_SHAPE_TEXT_ALIGN_RIGHT = 2,
+  FM_SHAPE_TEXT_ALIGN_JUSTIFY = 3,
+  FM_SHAPE_TEXT_ALIGN_DISTRIBUTED = 4,
+  FM_SHAPE_TEXT_ALIGN_JUSTIFY_LOW = 5,
+  FM_SHAPE_TEXT_ALIGN_THAI_DISTRIBUTED = 6,
+} fm_shape_text_align_t;
+
 /**
  * @brief One adjust value of a preset geometry (`a:avLst/a:gd` with `fmla="val <value>"`), in the preset's raw
  *        DrawingML units.
@@ -16440,6 +16462,39 @@ typedef struct {
   /** The text direction, an `fm_shape_text_vert_t`; `FM_SHAPE_TEXT_VERT_ABSENT` when the shape states none (or one
    *  the record cannot hold), which Excel draws horizontal. */
   int32_t text_vert;
+  /** The vertical position of the text, an `fm_shape_text_anchor_t`; `FM_SHAPE_TEXT_ANCHOR_ABSENT` when the body
+   *  states none, a connector or group, or an unknown token, which Excel draws at the top. */
+  int32_t text_anchor;
+  /** The alignment of the first paragraph, an `fm_shape_text_align_t`; `FM_SHAPE_TEXT_ALIGN_ABSENT` when it states
+   *  none, a connector or group, or an unknown token, which Excel draws left. */
+  int32_t text_align;
+  /** 1 when `text_inset_left_pt` is set; 0 when the body states no left inset (Excel draws 7.2 points). */
+  int32_t has_text_inset_left_pt;
+  /** The left inset of the text in points; meaningful when `has_text_inset_left_pt` is set. */
+  double text_inset_left_pt;
+  /** 1 when `text_inset_top_pt` is set; 0 when the body states no top inset (Excel draws 3.6 points). */
+  int32_t has_text_inset_top_pt;
+  /** The top inset of the text in points; meaningful when `has_text_inset_top_pt` is set. */
+  double text_inset_top_pt;
+  /** 1 when `text_inset_right_pt` is set; 0 when the body states no right inset (Excel draws 7.2 points). */
+  int32_t has_text_inset_right_pt;
+  /** The right inset of the text in points; meaningful when `has_text_inset_right_pt` is set. */
+  double text_inset_right_pt;
+  /** 1 when `text_inset_bottom_pt` is set; 0 when the body states no bottom inset (Excel draws 3.6 points). */
+  int32_t has_text_inset_bottom_pt;
+  /** The bottom inset of the text in points; meaningful when `has_text_inset_bottom_pt` is set. */
+  double text_inset_bottom_pt;
+  /** 1 when `font_size_pt` is set; 0 when the text states no size (Excel draws 11 points). */
+  int32_t has_font_size_pt;
+  /** The character size in points, read from the first run's `sz` or, when the first paragraph has no run, from its
+   *  paragraph mark; meaningful when `has_font_size_pt` is set. The effective size is
+   *  `fm_sheet_get_shape_effective_style`'s. */
+  double font_size_pt;
+  /** The character colour, read from the first run's solid fill or, when the first paragraph has no run, from its
+   *  paragraph mark; base kind NONE when the text states none or fills with something other than a solid colour. The
+   *  effective colour is `fm_sheet_get_shape_effective_style`'s. The `transforms` live as long as the strings of this
+   *  record. */
+  fm_drawing_color_t font_color;
 } fm_shape_info_t;
 
 /**
@@ -16450,8 +16505,8 @@ typedef struct {
  */
 typedef struct {
   uint32_t struct_size;
-  /** Name, description, visibility and anchor of the new shape; the default is a two-cell anchor and the name
-   *  `Shape <id>`. */
+  /** Name, description, visibility and anchor of the new shape; the default is a two-cell anchor and, for a text box
+   *  or connector, the name Excel gives it (the locale's word and the object id less one), else `Shape <id>`. */
   fm_drawing_placement_spec_t placement;
   /** The shape's own fill; all zero draws the shape style's. `other` set is `FM_STATUS_INVALID_ARGUMENT` (2). */
   fm_chart_fill_t fill;
@@ -16485,6 +16540,43 @@ typedef struct {
   /** The text direction to write, an `fm_shape_text_vert_t` other than `ABSENT`; meaningful when `has_text_vert` is
    *  set. */
   int32_t text_vert;
+  /** 1 to write `text_anchor`; 0 leaves the vertical position unstated. A shape only. */
+  int32_t has_text_anchor;
+  /** The vertical position to write, an `fm_shape_text_anchor_t` other than `ABSENT`; meaningful when
+   *  `has_text_anchor` is set. A value outside the enumeration is `FM_STATUS_INVALID_ARGUMENT` (2). */
+  int32_t text_anchor;
+  /** 1 to write `text_align`; 0 leaves the alignment unstated. A shape only. */
+  int32_t has_text_align;
+  /** The alignment to write on every paragraph, an `fm_shape_text_align_t` other than `ABSENT`; meaningful when
+   *  `has_text_align` is set. A value outside the enumeration is `FM_STATUS_INVALID_ARGUMENT` (2). */
+  int32_t text_align;
+  /** 1 to write `text_inset_left_pt`; 0 leaves the left inset unstated (7.2 points). A shape only. */
+  int32_t has_text_inset_left_pt;
+  /** The left inset in points, any finite value whose rounding to EMU fits an int32 (negative allowed); meaningful
+   *  when `has_text_inset_left_pt` is set. Anything else is `FM_STATUS_INVALID_ARGUMENT` (2). */
+  double text_inset_left_pt;
+  /** 1 to write `text_inset_top_pt`; 0 leaves the top inset unstated (3.6 points). A shape only. */
+  int32_t has_text_inset_top_pt;
+  /** The top inset in points, as `text_inset_left_pt`; meaningful when `has_text_inset_top_pt` is set. */
+  double text_inset_top_pt;
+  /** 1 to write `text_inset_right_pt`; 0 leaves the right inset unstated (7.2 points). A shape only. */
+  int32_t has_text_inset_right_pt;
+  /** The right inset in points, as `text_inset_left_pt`; meaningful when `has_text_inset_right_pt` is set. */
+  double text_inset_right_pt;
+  /** 1 to write `text_inset_bottom_pt`; 0 leaves the bottom inset unstated (3.6 points). A shape only. */
+  int32_t has_text_inset_bottom_pt;
+  /** The bottom inset in points, as `text_inset_left_pt`; meaningful when `has_text_inset_bottom_pt` is set. */
+  double text_inset_bottom_pt;
+  /** 1 to write `font_size_pt`; 0 leaves the character size unstated (11 points). A shape only. */
+  int32_t has_font_size_pt;
+  /** The character size in points, written to every run and to the paragraph marks that exist, to a hundredth of a
+   *  point; 1 to 4000 and finite, else `FM_STATUS_INVALID_ARGUMENT` (2). Meaningful when `has_font_size_pt` is set. */
+  double font_size_pt;
+  /** The character colour written to every run and to the paragraph marks that exist; base kind NONE leaves it
+   *  unstated. The base is Rgb or Theme (0 to 11); an Indexed or Auto base, or a transform that is not valid, is
+   *  `FM_STATUS_INVALID_ARGUMENT` (2), and more than 64 transforms `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005). A shape
+   *  only. */
+  fm_drawing_color_t font_color;
 } fm_shape_spec_t;
 
 /**
@@ -16495,9 +16587,11 @@ typedef struct {
  *        description and visibility are the `common` half of
  *        `fm_sheet_update_shape`.
  *
- * Apart from `fill`, `line` and `text_vert`, no field can be cleared. A flip patched to the state it already has
+ * Apart from `fill`, `line`, `text_vert` and the eight text keys (`text_anchor`, `text_align`, the four insets,
+ * `font_size_pt` and `font_color`), no field can be cleared. A flip patched to the state it already has
  * writes nothing; patched to false it removes the attribute. A flip or rotation patched on a connector unglues both
- * of its ends.
+ * of its ends. A text key is written to every paragraph or run (`text_align` to every paragraph; `font_size_pt` and
+ * `font_color` to every run); a patch equal to what `fm_shape_info_t` reads for the key writes nothing.
  */
 typedef struct {
   uint32_t struct_size;
@@ -16544,6 +16638,44 @@ typedef struct {
   fm_patch_op_t text_vert_op;
   /** The text direction to set, an `fm_shape_text_vert_t` other than `ABSENT`. */
   int32_t text_vert;
+  /** Patch operation for `text_anchor`: leave it unchanged, set it, or clear (remove) it. */
+  fm_patch_op_t text_anchor_op;
+  /** The vertical position to set, an `fm_shape_text_anchor_t` other than `ABSENT`; a value outside the enumeration is
+   *  `FM_STATUS_INVALID_ARGUMENT` (2). */
+  int32_t text_anchor;
+  /** Patch operation for `text_align`: leave it unchanged, set it, or clear (remove) it. */
+  fm_patch_op_t text_align_op;
+  /** The alignment to set on every paragraph, an `fm_shape_text_align_t` other than `ABSENT`; a value outside the
+   *  enumeration is `FM_STATUS_INVALID_ARGUMENT` (2). */
+  int32_t text_align;
+  /** Patch operation for `text_inset_left_pt`: leave it unchanged, set it, or clear (remove) it. */
+  fm_patch_op_t text_inset_left_pt_op;
+  /** The left inset to set in points, any finite value whose rounding to EMU fits an int32 (negative allowed); anything
+   *  else is `FM_STATUS_INVALID_ARGUMENT` (2). */
+  double text_inset_left_pt;
+  /** Patch operation for `text_inset_top_pt`: leave it unchanged, set it, or clear (remove) it. */
+  fm_patch_op_t text_inset_top_pt_op;
+  /** The top inset to set in points, as `text_inset_left_pt`. */
+  double text_inset_top_pt;
+  /** Patch operation for `text_inset_right_pt`: leave it unchanged, set it, or clear (remove) it. */
+  fm_patch_op_t text_inset_right_pt_op;
+  /** The right inset to set in points, as `text_inset_left_pt`. */
+  double text_inset_right_pt;
+  /** Patch operation for `text_inset_bottom_pt`: leave it unchanged, set it, or clear (remove) it. */
+  fm_patch_op_t text_inset_bottom_pt_op;
+  /** The bottom inset to set in points, as `text_inset_left_pt`. */
+  double text_inset_bottom_pt;
+  /** Patch operation for `font_size_pt`: leave it unchanged, set it, or clear (remove) it. */
+  fm_patch_op_t font_size_pt_op;
+  /** The character size to set in points, written to every run and to the paragraph marks that exist, to a hundredth
+   *  of a point; 1 to 4000 and finite, else `FM_STATUS_INVALID_ARGUMENT` (2). */
+  double font_size_pt;
+  /** Patch operation for `font_color`: leave it unchanged, set it, or clear (remove) it. */
+  fm_patch_op_t font_color_op;
+  /** The character colour to set on every run and on the paragraph marks that exist. The base is Rgb or Theme (0 to
+   *  11); an Indexed, Auto or None base, or a transform that is not valid, is `FM_STATUS_INVALID_ARGUMENT` (2), and
+   *  more than 64 transforms `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005). */
+  fm_drawing_color_t font_color;
 } fm_shape_patch_t;
 
 /**
@@ -16566,6 +16698,58 @@ FM_API fm_status_t fm_sheet_get_shape(const fm_workbook_t* wb, size_t sheet_inde
                                       int32_t* out_present, fm_shape_info_t* out);
 
 /**
+ * @brief What a shape draws with its style references and the workbook's theme resolved: the paint of its fill and
+ *        outline, its font scheme, and the colour and size of its text. The record
+ *        `fm_sheet_get_shape_effective_style` reads.
+ *
+ * Unlike `fm_shape_info_t`, no member reads as unstated: a shape with no fill element of its own reads the fill its
+ * style references, and text that states no colour or size reads the style's colour (black without a style) and 11
+ * points.
+ */
+typedef struct {
+  uint32_t struct_size;
+  /** The fill the shape draws: `none` set for no fill, `other` set for a gradient, pattern, picture or group fill (the
+   *  other members are then zero), else a solid colour with its rendered value. Never all zero. */
+  fm_chart_fill_t fill;
+  /** The outline the shape draws: `none` set for no line, `other` set for a gradient or pattern line, else a solid
+   *  colour with its rendered value; the width (0.75 points when neither the shape nor its style states one), dash and
+   *  ends are set unless `none` is set. */
+  fm_chart_line_t line;
+  /** The font scheme the shape's style references, an `fm_font_scheme_t`; `FM_FONT_SCHEME_NONE` when the shape has no
+   *  style font. */
+  int32_t font_scheme;
+  /** The colour of the text: the first run's solid colour, or the paragraph mark's when the first paragraph has no run,
+   *  else the style's font colour, else black. The base kind is never NONE. The `transforms` live as long as the
+   *  strings of this record. */
+  fm_drawing_color_t font_color;
+  /** The character size in points: the first run's, or the paragraph mark's when the first paragraph has no run, else
+   *  11. */
+  double font_size_pt;
+} fm_shape_effective_style_info_t;
+
+/**
+ * @brief Reads what the shape or connector whose frame id is `object_id` draws, its style references resolved against
+ *        the workbook's theme (see `fm_shape_effective_style_info_t`). `*out_present` is `1` and `*out` filled when
+ *        there is one, else `0` and `*out` zeroed (still `FM_STATUS_OK` (0)).
+ *
+ * A missing object, a picture, chart or slicer, and a group read as not present. A theme without a format scheme
+ * resolves against Excel's default scheme. Serves a worksheet and a chartsheet; a dialogsheet, macrosheet or other
+ * sheet is refused. An `.xlsb` drawing the reader could not lift is read all the same.
+ *
+ * Lifetime: transient. The `transforms` of every colour in `*out` are read-scratch-backed views; the next successful
+ * scratch-backed read on the same handle may invalidate them.
+ *
+ * @return `FM_STATUS_OK` (0) on success;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if any pointer argument is `NULL`;
+ *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when the sheet is not a worksheet or a chartsheet, or `out->struct_size` is
+ *         below the first layout of `fm_shape_effective_style_info_t`;
+ *         `FM_STATUS_IO_DRAWING_UNPARSEABLE` (5024) when the drawing part does not parse.
+ */
+FM_API fm_status_t fm_sheet_get_shape_effective_style(const fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
+                                                      int32_t* out_present, fm_shape_effective_style_info_t* out);
+
+/**
  * @brief Appends a shape on top of the sheet's drawing from `spec` (see
  *        `fm_shape_spec_t` for the defaults) and returns its id.
  *
@@ -16573,6 +16757,12 @@ FM_API fm_status_t fm_sheet_get_shape(const fm_workbook_t* wb, size_t sheet_inde
  * `straightConnector1`, `bentConnector*`, `curvedConnector*`) inserts a
  * connector, which holds no text. A sheet without a drawing gets one; existing
  * drawing content is kept.
+ *
+ * The shape carries what Excel writes for an inserted one: style references (accent fill and outline and light text
+ * for a closed preset, outline only and dark text for `arc` and the bracket and brace presets, the accent outline for
+ * a connector, a plain style for a text box), even when `fill` or `line` is stated, and a text body with an empty
+ * paragraph (none on a connector). A text box also carries a white fill and a grey outline, and reads `text_vert`
+ * `FM_SHAPE_TEXT_VERT_HORZ`.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `spec` or `out_object_id` is `NULL`;
@@ -16584,7 +16774,8 @@ FM_API fm_status_t fm_sheet_get_shape(const fm_workbook_t* wb, size_t sheet_inde
  *         where the anchor needs one, a cell outside the sheet, a two-cell `to` before `from`,
  *         `other` set on `fill` or `line`, an Indexed or Auto colour, a colour given with
  *         `none`, a transparency without a solid colour, a line width, dash or line end out of
- *         range, text with control characters, a `text_vert` on a connector or group, or an
+ *         range, text with control characters, a `text_vert` or text key (`text_anchor`, `text_align`, an inset,
+ *         `font_size_pt`, `font_color`) on a connector or group, a text key whose value breaks its rule, or an
  *         adjust value with a bad or repeated name, a name the preset does not define, or on an object
  *         without preset geometry;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when a string is not valid UTF-8;
@@ -16611,11 +16802,12 @@ FM_API fm_status_t fm_sheet_add_shape(fm_workbook_t* wb, size_t sheet_index, con
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
  *         `FM_STATUS_NOT_FOUND` (6) when no object of the sheet's drawing holds that id;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when the id belongs to a picture, chart or
- *         slicer, an op is outside 0..2, a field other than a `fill` / `line` member, `text_vert` or
+ *         slicer, an op is outside 0..2, a field other than a `fill` / `line` member, `text_vert`, a text key or
  *         `common`'s `description` is `CLEAR`, `flip_h` or `flip_v` is `SET` to a value other than 0 or 1,
  *         `rotation_deg` is `SET` to a value that is not finite or does not fit, `SET` carries a `NULL` string, a `SET`
- *         value fails a rule of `fm_sheet_add_shape`, `text`, `text_box` or `text_vert` is `SET` on a
- *         connector or group, `preset_geometry` is `SET` on a group, or `common` fails a
+ *         value fails a rule of `fm_sheet_add_shape`, `text`, `text_box`, `text_vert` or a text key is patched on a
+ *         connector or group to a value other than the one `fm_sheet_get_shape` reads (an equal patch writes nothing),
+ *         `preset_geometry` is `SET` on a group, or `common` fails a
  *         rule of `fm_sheet_update_drawing`;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when a `SET` string is not valid UTF-8;
  *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) for more than 64 adjust values or colour
