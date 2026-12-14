@@ -1298,6 +1298,7 @@ SHEET_FORMAT_DEFAULTS = Struct(
         ("zero_height", I32),
         ("effective_default_column_width_chars", F64),
         ("effective_default_row_height_pt", F64),
+        ("effective_visible_row_height_pt", F64),
     ],
 )
 

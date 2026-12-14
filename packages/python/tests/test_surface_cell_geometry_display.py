@@ -139,6 +139,18 @@ class GeometryTests(unittest.TestCase):
             d = wb.sheet(0).get_format_defaults()
             self.assertEqual(d.effective_default_column_width_chars, 12.5)
             self.assertEqual(d.effective_default_row_height_pt, 20.25)
+            self.assertEqual(d.effective_visible_row_height_pt, 20.25)
+            # Setting the height alone marks it as chosen.
+            self.assertTrue(d.custom_height)
+            wb.sheet(0).update_format_defaults(default_row_height_pt=None, zero_height=True)
+            d = wb.sheet(0).get_format_defaults()
+            self.assertFalse(d.custom_height)
+            # Hidden by default: the layout baseline is 0, a shown row takes 15.
+            self.assertEqual(d.effective_default_row_height_pt, 0.0)
+            self.assertEqual(d.effective_visible_row_height_pt, 15.0)
+            wb.sheet(0).update_format_defaults(default_row_height_pt=18.0, custom_height=False)
+            # A stated flag wins.
+            self.assertFalse(wb.sheet(0).get_format_defaults().custom_height)
 
     def test_row_height_override_and_clear(self) -> None:
         with Workbook.create_default() as wb:

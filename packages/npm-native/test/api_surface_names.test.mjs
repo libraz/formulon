@@ -848,7 +848,11 @@ describe('unit-suffixed fields', () => {
         [defaults.defaultColumnWidthChars, defaults.baseColumnWidthChars, defaults.defaultRowHeightPt],
         [12, 9, 18],
       );
-      hasKeys(defaults, ['effectiveDefaultColumnWidthChars', 'effectiveDefaultRowHeightPt']);
+      hasKeys(defaults, [
+        'effectiveDefaultColumnWidthChars',
+        'effectiveDefaultRowHeightPt',
+        'effectiveVisibleRowHeightPt',
+      ]);
       lacksKeys(defaults, [
         'defaultColWidth',
         'defaultColWidthChars',

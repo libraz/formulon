@@ -744,7 +744,9 @@ extern "C" fm_status_t fm_sheet_get_format_defaults(const fm_workbook_t* wb, siz
   const formulon::ColumnWidthModel display = formulon::resolve_column_width_model(
       wb->workbook(), wb->workbook().excel_profile(), formulon::GeometryMode::kDisplay);
   out->effective_default_column_width_chars = formulon::default_column_width_chars(sheet, display);
-  out->effective_default_row_height_pt = defaults.zero_height ? 0.0 : formulon::default_row_height_pt(sheet, display);
+  const double row_height_pt = formulon::default_row_height_pt(sheet, display);
+  out->effective_default_row_height_pt = defaults.zero_height ? 0.0 : row_height_pt;
+  out->effective_visible_row_height_pt = row_height_pt;
   return 0;
 }
 
@@ -760,6 +762,8 @@ static fm_status_t apply_update_format_defaults(fm_workbook_t* wb, size_t sheet_
     const bool set = patch->default_row_height_pt_op == FM_PATCH_OP_SET;
     target.default_row_height = set ? patch->default_row_height_pt : 0.0;
     target.has_default_row_height = set;
+    // Excel keeps a default row height the user chose as customHeight; a stated custom_height below wins.
+    target.custom_height = set;
   }
   if (patch->base_column_width_chars_op == FM_PATCH_OP_SET) {
     target.base_col_width = patch->base_column_width_chars;

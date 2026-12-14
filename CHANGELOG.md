@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### BREAKING
+
+- C: `fm_sheet_format_defaults_t` grew to carry the field below, so callers
+  compiled against the earlier header rebuild.
+
+### Added
+
+- `SheetFormatDefaults.effectiveVisibleRowHeightPt` (Python
+  `effective_visible_row_height_pt`, C `effective_visible_row_height_pt`): the
+  height a row with no height of its own takes when it is shown. It equals
+  `effectiveDefaultRowHeightPt` unless the sheet hides rows by default
+  (`zeroHeight`).
+
+### Changed
+
+- Setting `defaultRowHeightPt` (`default_row_height_pt`) without `customHeight`
+  (`custom_height`) also sets `customHeight`, and clearing it clears
+  `customHeight`; a stated `customHeight` wins.
+
+### Fixed
+
+- On Mac profiles a stated default row height without `customHeight` gives way
+  to the Normal font's row height on screen, as Excel does. This is the value
+  of `effectiveDefaultRowHeightPt` (`effective_default_row_height_pt`) and of
+  `getRowHeightPt` (`get_row_height_pt`, `fm_sheet_get_row_height_pt`) for rows
+  without their own height; print layout keeps the stated height.
+
 ## [0.20.0] - 2026-12-13
 
 0.20 lets a program register its own functions for use in formulas, in C,

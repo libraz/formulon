@@ -557,6 +557,37 @@ TEST(FormulonCApiDefinedNameAttrs, SetReadBackAndRoundTrip) {
 // Sheet format defaults: customHeight / zeroHeight
 // ---------------------------------------------------------------------------
 
+// A default row height set on its own is saved with customHeight, and a stated one without it is saved as stated.
+TEST(FormulonCApiFormatDefaultFlags, StatedDefaultRowHeightAndFlagsSurviveTheRoundTrip) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_sheet_format_defaults_patch_t set = FM_STRUCT_INIT(fm_sheet_format_defaults_patch_t);
+  set.default_row_height_pt_op = FM_PATCH_OP_SET;
+  set.default_row_height_pt = 12.75;
+  ASSERT_EQ(fm_sheet_update_format_defaults(wb.handle, 0, &set), 0);
+  WorkbookGuard reloaded;
+  std::string xml;
+  RoundTrip(wb, &reloaded, &xml);
+  EXPECT_TRUE(Has(xml, "defaultRowHeight=\"12.75\"")) << xml;
+  EXPECT_TRUE(Has(xml, "customHeight=\"1\"")) << xml;
+  fm_sheet_format_defaults_t back = FM_STRUCT_INIT(fm_sheet_format_defaults_t);
+  ASSERT_EQ(fm_sheet_get_format_defaults(reloaded.handle, 0, &back), 0);
+  EXPECT_EQ(back.default_row_height_pt, 12.75);
+  EXPECT_EQ(back.custom_height, 1);
+
+  fm_sheet_format_defaults_patch_t plain = FM_STRUCT_INIT(fm_sheet_format_defaults_patch_t);
+  plain.custom_height_op = FM_PATCH_OP_SET;
+  plain.custom_height = 0;
+  ASSERT_EQ(fm_sheet_update_format_defaults(reloaded.handle, 0, &plain), 0);
+  WorkbookGuard again;
+  RoundTrip(reloaded, &again, &xml);
+  EXPECT_TRUE(Has(xml, "defaultRowHeight=\"12.75\"")) << xml;
+  EXPECT_FALSE(Has(xml, "customHeight=\"1\"")) << xml;
+  ASSERT_EQ(fm_sheet_get_format_defaults(again.handle, 0, &back), 0);
+  EXPECT_EQ(back.default_row_height_pt, 12.75);
+  EXPECT_EQ(back.custom_height, 0);
+}
+
 TEST(FormulonCApiFormatDefaultFlags, CustomHeightAndZeroHeightRoundTrip) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
@@ -595,6 +626,7 @@ TEST(FormulonCApiFormatDefaultFlags, CustomHeightAndZeroHeightRoundTrip) {
   ASSERT_EQ(fm_sheet_get_format_defaults(again.handle, 0, &back), 0);
   EXPECT_EQ(back.zero_height, 1);
   EXPECT_EQ(back.effective_default_row_height_pt, 0.0);
+  EXPECT_EQ(back.effective_visible_row_height_pt, 18.0);
   EXPECT_EQ(back.custom_height, 1);
   fm_sheet_format_defaults_patch_t cleared = FM_STRUCT_INIT(fm_sheet_format_defaults_patch_t);
   cleared.custom_height_op = FM_PATCH_OP_SET;

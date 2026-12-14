@@ -2128,13 +2128,16 @@ export interface SheetFormatDefaultsInput {
    *  none (on update, `null` clears it). */
   readonly defaultColumnWidthChars: number | null;
   /** The stored default row height in points, 0 to 409.6; `null` when the sheet stores none (on update, `null` clears
-   *  it). Excel reads an `.xlsb` default above 409.5 as 409.5. */
+   *  it). Excel reads an `.xlsb` default above 409.5 as 409.5. An update that sets it without `customHeight` also sets
+   *  `customHeight` to `true`, and one that clears it sets `customHeight` to `false`, as Excel stores a default row
+   *  height the user chose. */
   readonly defaultRowHeightPt: number | null;
   /** The base column width in characters, a whole number from 0 to 255, from which Excel derives the default column
    *  width when none is stored; the OOXML default is 8. */
   readonly baseColumnWidthChars: number;
   /** `true` when `defaultRowHeightPt` is an explicit override that stays as written, rather than a cached figure Excel
-   *  recomputes from the Normal font; an omitted key on update keeps the stored flag. */
+   *  recomputes from the Normal font; an omitted key on update keeps the stored flag, unless the same update sets or
+   *  clears `defaultRowHeightPt`. */
   readonly customHeight: boolean;
   /** `true` when rows are hidden by default unless they say otherwise; an omitted key on update keeps the stored flag. */
   readonly zeroHeight: boolean;
@@ -2157,8 +2160,12 @@ export interface SheetFormatDefaults extends SheetFormatDefaultsInput {
    *  Read-only. */
   readonly effectiveDefaultColumnWidthChars: number;
   /** Points the sheet lays rows out with on screen: the stated default row height when set, else the Normal font's row
-   *  height on the profile's host (Windows Calibri 11: 15); 0 when the sheet hides rows by default. Read-only. */
+   *  height on the profile's host (Windows Calibri 11: 15). On a Mac profile a stated height without `customHeight`
+   *  gives way to the Normal font's when that font is measured. 0 when the sheet hides rows by default. Read-only. */
   readonly effectiveDefaultRowHeightPt: number;
+  /** Points a row with no height of its own takes when it is shown: the figure `effectiveDefaultRowHeightPt` reads on
+   *  a sheet that does not hide rows by default, whatever `zeroHeight` says. Read-only. */
+  readonly effectiveVisibleRowHeightPt: number;
 }
 
 /** One populated cell, as `Sheet.listCells` and `Sheet.getCellsInRange` return it: its coordinates, its

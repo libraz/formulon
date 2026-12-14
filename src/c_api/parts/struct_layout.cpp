@@ -370,7 +370,7 @@ static_assert(offsetof(fm_date_group_item_t, minute) == 5U);
 static_assert(offsetof(fm_date_group_item_t, second) == 6U);
 static_assert(offsetof(fm_date_group_item_t, grouping) == 8U);
 
-static_assert(sizeof(fm_sheet_format_defaults_t) == 64U);
+static_assert(sizeof(fm_sheet_format_defaults_t) == 72U);
 static_assert(offsetof(fm_sheet_format_defaults_t, default_column_width_chars) == 8U);
 static_assert(offsetof(fm_sheet_format_defaults_t, default_row_height_pt) == 16U);
 static_assert(offsetof(fm_sheet_format_defaults_t, base_column_width_chars) == 24U);
@@ -380,6 +380,7 @@ static_assert(offsetof(fm_sheet_format_defaults_t, custom_height) == 40U);
 static_assert(offsetof(fm_sheet_format_defaults_t, zero_height) == 44U);
 static_assert(offsetof(fm_sheet_format_defaults_t, effective_default_column_width_chars) == 48U);
 static_assert(offsetof(fm_sheet_format_defaults_t, effective_default_row_height_pt) == 56U);
+static_assert(offsetof(fm_sheet_format_defaults_t, effective_visible_row_height_pt) == 64U);
 static_assert(sizeof(fm_sheet_format_defaults_patch_t) == 64U);
 static_assert(offsetof(fm_sheet_format_defaults_patch_t, default_column_width_chars_op) == 4U);
 static_assert(offsetof(fm_sheet_format_defaults_patch_t, default_column_width_chars) == 8U);

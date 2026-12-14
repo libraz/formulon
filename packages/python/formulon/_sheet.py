@@ -4394,6 +4394,7 @@ class Sheet(_NoCopy):
                 zero_height=bool(d["zero_height"]),
                 effective_default_column_width_chars=d["effective_default_column_width_chars"],
                 effective_default_row_height_pt=d["effective_default_row_height_pt"],
+                effective_visible_row_height_pt=d["effective_visible_row_height_pt"],
             )
 
     def update_format_defaults(
@@ -4415,6 +4416,9 @@ class Sheet(_NoCopy):
         reads an ``.xlsb`` default above 409.5 as 409.5) and ``base_column_width_chars`` a whole number
         from 0 to 255. A sheet loaded from a file Excel itself refuses can read a width or base above
         255; this method refuses such a value.
+
+        Setting ``default_row_height_pt`` without ``custom_height`` also sets ``custom_height`` to ``True``, and
+        clearing it sets ``custom_height`` to ``False``; a stated ``custom_height`` wins.
 
         In automatic calculation mode, this edit can calculate before returning.
 

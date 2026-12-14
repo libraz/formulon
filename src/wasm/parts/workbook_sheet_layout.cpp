@@ -795,6 +795,7 @@ emscripten::val JsWorkbook::getSheetFormatDefaults(uint32_t sheet) const {
   o.set("zeroHeight", d.zero_height != 0);
   o.set("effectiveDefaultColumnWidthChars", d.effective_default_column_width_chars);
   o.set("effectiveDefaultRowHeightPt", d.effective_default_row_height_pt);
+  o.set("effectiveVisibleRowHeightPt", d.effective_visible_row_height_pt);
   return o;
 }
 

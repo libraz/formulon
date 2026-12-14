@@ -1703,6 +1703,7 @@ TEST(FormulonCApiSheetLayout, EffectiveFormatDefaultsFollowTheStatedValues) {
   wb.handle->workbook().sheet(0).mutable_format_defaults().zero_height = true;
   ASSERT_EQ(fm_sheet_get_format_defaults(wb.handle, 0, &d), 0);
   EXPECT_DOUBLE_EQ(d.effective_default_row_height_pt, 0.0);
+  EXPECT_DOUBLE_EQ(d.effective_visible_row_height_pt, 15.0);  // The row a shown row takes, whatever zeroHeight says.
   wb.handle->workbook().sheet(0).mutable_format_defaults().zero_height = false;
 
   fm_sheet_format_defaults_patch_t next = FM_STRUCT_INIT(fm_sheet_format_defaults_patch_t);
@@ -1714,6 +1715,7 @@ TEST(FormulonCApiSheetLayout, EffectiveFormatDefaultsFollowTheStatedValues) {
   ASSERT_EQ(fm_sheet_get_format_defaults(wb.handle, 0, &d), 0);
   EXPECT_DOUBLE_EQ(d.effective_default_column_width_chars, 12.5);
   EXPECT_DOUBLE_EQ(d.effective_default_row_height_pt, 20.25);
+  EXPECT_DOUBLE_EQ(d.effective_visible_row_height_pt, 20.25);
 
   next.default_column_width_chars_op = FM_PATCH_OP_CLEAR;
   next.default_row_height_pt_op = FM_PATCH_OP_CLEAR;
@@ -1733,6 +1735,52 @@ TEST(FormulonCApiSheetLayout, EffectiveDefaultRowHeightFollowsTheProfileNormalFo
   ASSERT_EQ(fm_sheet_get_format_defaults(wb.handle, 0, &d), 0);
   EXPECT_EQ(d.has_default_row_height_pt, 0);
   EXPECT_DOUBLE_EQ(d.effective_default_row_height_pt, 18.75);  // 游ゴシック 11 on Windows.
+  EXPECT_DOUBLE_EQ(d.effective_visible_row_height_pt, 18.75);
+}
+
+TEST(FormulonCApiSheetLayout, SettingTheDefaultRowHeightSetsCustomHeightAndClearingResetsIt) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_sheet_format_defaults_t d = FM_STRUCT_INIT(fm_sheet_format_defaults_t);
+  ASSERT_EQ(fm_sheet_get_format_defaults(wb.handle, 0, &d), 0);
+  EXPECT_EQ(d.custom_height, 0);
+
+  fm_sheet_format_defaults_patch_t set = FM_STRUCT_INIT(fm_sheet_format_defaults_patch_t);
+  set.default_row_height_pt_op = FM_PATCH_OP_SET;
+  set.default_row_height_pt = 20.25;
+  ASSERT_EQ(fm_sheet_update_format_defaults(wb.handle, 0, &set), 0);
+  ASSERT_EQ(fm_sheet_get_format_defaults(wb.handle, 0, &d), 0);
+  EXPECT_EQ(d.custom_height, 1);
+
+  fm_sheet_format_defaults_patch_t clear = FM_STRUCT_INIT(fm_sheet_format_defaults_patch_t);
+  clear.default_row_height_pt_op = FM_PATCH_OP_CLEAR;
+  ASSERT_EQ(fm_sheet_update_format_defaults(wb.handle, 0, &clear), 0);
+  ASSERT_EQ(fm_sheet_get_format_defaults(wb.handle, 0, &d), 0);
+  EXPECT_EQ(d.has_default_row_height_pt, 0);
+  EXPECT_EQ(d.custom_height, 0);
+}
+
+TEST(FormulonCApiSheetLayout, AStatedCustomHeightWinsOverTheDefaultRowHeightRule) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_sheet_format_defaults_patch_t set = FM_STRUCT_INIT(fm_sheet_format_defaults_patch_t);
+  set.default_row_height_pt_op = FM_PATCH_OP_SET;
+  set.default_row_height_pt = 20.25;
+  set.custom_height_op = FM_PATCH_OP_SET;
+  set.custom_height = 0;
+  ASSERT_EQ(fm_sheet_update_format_defaults(wb.handle, 0, &set), 0);
+  fm_sheet_format_defaults_t d = FM_STRUCT_INIT(fm_sheet_format_defaults_t);
+  ASSERT_EQ(fm_sheet_get_format_defaults(wb.handle, 0, &d), 0);
+  EXPECT_EQ(d.has_default_row_height_pt, 1);
+  EXPECT_EQ(d.custom_height, 0);
+
+  // A patch that leaves the height alone keeps the flag as it is.
+  fm_sheet_format_defaults_patch_t flag = FM_STRUCT_INIT(fm_sheet_format_defaults_patch_t);
+  flag.zero_height_op = FM_PATCH_OP_SET;
+  flag.zero_height = 1;
+  ASSERT_EQ(fm_sheet_update_format_defaults(wb.handle, 0, &flag), 0);
+  ASSERT_EQ(fm_sheet_get_format_defaults(wb.handle, 0, &d), 0);
+  EXPECT_EQ(d.custom_height, 0);
 }
 
 TEST(FormulonCApiSheetLayout, FormatDefaultsRoundTripThroughSave) {

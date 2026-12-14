@@ -931,7 +931,8 @@ export function updateMembers(): void {
   const defaults = sheet.getFormatDefaults();
   const width: number = defaults.effectiveDefaultColumnWidthChars;
   const height: number = defaults.effectiveDefaultRowHeightPt;
-  void [stated, left, leftStated, zoom, split, width, height];
+  const visibleHeight: number = defaults.effectiveVisibleRowHeightPt;
+  void [stated, left, leftStated, zoom, split, width, height, visibleHeight];
   // @ts-expect-error renamed to `updatePageSetup`
   sheet.setPageSetup({ scalePct: 80 });
   // @ts-expect-error the scale is a percentage, `scalePct`

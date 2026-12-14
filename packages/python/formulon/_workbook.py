@@ -4867,7 +4867,9 @@ class SheetFormatDefaults:
 
     #: The stored default column width in characters, column padding included; ``None`` when the sheet stores none.
     default_column_width_chars: Optional[float] = None
-    #: The stored default row height in points; ``None`` when the sheet stores none.
+    #: The stored default row height in points; ``None`` when the sheet stores none. An update that sets it without
+    #: ``custom_height`` also sets ``custom_height`` to ``True``, and one that clears it sets ``custom_height`` to
+    #: ``False``, as Excel stores a default row height the user chose.
     default_row_height_pt: Optional[float] = None
     #: The base column width in characters, from which Excel derives the default column width when none is stored;
     #: always present, the OOXML default is 8.
@@ -4879,10 +4881,15 @@ class SheetFormatDefaults:
     #: Read-only.
     effective_default_column_width_chars: float = 0.0
     #: Points the sheet lays rows out with on screen: the stated default row height when set, else the Normal font's row
-    #: height on the profile's host (Windows Calibri 11: 15); 0 when the sheet hides rows by default. Read-only.
+    #: height on the profile's host (Windows Calibri 11: 15). On a Mac profile a stated height without ``custom_height``
+    #: gives way to the Normal font's when that font is measured. 0 when the sheet hides rows by default. Read-only.
     effective_default_row_height_pt: float = 0.0
+    #: Points a row with no height of its own takes when it is shown: the figure ``effective_default_row_height_pt``
+    #: reads on a sheet that does not hide rows by default, whatever ``zero_height`` says. Read-only.
+    effective_visible_row_height_pt: float = 0.0
     #: ``True`` when ``default_row_height_pt`` is an explicit override that stays as written, rather than a cached
-    #: figure Excel recomputes from the Normal font; ``None`` keeps the stored flag when setting.
+    #: figure Excel recomputes from the Normal font; ``None`` keeps the stored flag when setting, unless the same
+    #: update sets or clears ``default_row_height_pt``.
     custom_height: Optional[bool] = None
     #: ``True`` when rows are hidden by default unless they say otherwise; ``None`` keeps the stored flag when setting.
     zero_height: Optional[bool] = None

@@ -1574,7 +1574,7 @@ entries:
     js: SheetFormatDefaultsPatch
     surfaces: [c, wasm, native]
     clearable: [default_column_width_chars, default_row_height_pt]
-    read_only_keys: [effective_default_column_width_chars, effective_default_row_height_pt]
+    read_only_keys: [effective_default_column_width_chars, effective_default_row_height_pt, effective_visible_row_height_pt]
   enum.geometry_mode:
     kind: enum
     c: fm_geometry_mode_t
@@ -17096,6 +17096,13 @@ entries:
     surfaces: [c, wasm, native, py]
     closes: R42.unit.suffix
     was: { js: effectiveDefaultRowHeight, py: effective_default_row_height }
+  field.sheet_format_defaults_effective_visible_row_height_pt:
+    kind: field
+    record: record.sheet_format_defaults
+    js: effectiveVisibleRowHeightPt
+    py: effective_visible_row_height_pt
+    surfaces: [c, wasm, native, py]
+    closes: R42.unit.suffix
   field.sheet_view_zoom_pct:
     kind: field
     record: record.sheet_view

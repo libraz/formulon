@@ -62,6 +62,15 @@ export function registerCellGeometryDisplay(Module, test) {
       d = wb.getFormatDefaults(0);
       assert.equal(d.effectiveDefaultColumnWidthChars, 12.5);
       assert.equal(d.effectiveDefaultRowHeightPt, 20.25);
+      assert.equal(d.effectiveVisibleRowHeightPt, 20.25);
+      assert.equal(d.customHeight, true); // Setting the height alone marks it as chosen.
+      wb.updateFormatDefaults(0, { defaultRowHeightPt: null, zeroHeight: true });
+      d = wb.getFormatDefaults(0);
+      assert.equal(d.customHeight, false);
+      assert.equal(d.effectiveDefaultRowHeightPt, 0); // Hidden by default.
+      assert.equal(d.effectiveVisibleRowHeightPt, 15); // What a shown row takes.
+      wb.updateFormatDefaults(0, { defaultRowHeightPt: 18, customHeight: false });
+      assert.equal(wb.getFormatDefaults(0).customHeight, false); // A stated flag wins.
     });
   });
 

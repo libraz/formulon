@@ -138,7 +138,7 @@ int main(void) {
                  "fm_styles_batch_spec_t.num_fmt_ids offset changed");
   // Records the geometry, display and pagination-detail entry points write
   // through caller pointers. All but the width model are target-independent.
-  _Static_assert(sizeof(fm_sheet_format_defaults_t) == 64, "fm_sheet_format_defaults_t ABI layout changed");
+  _Static_assert(sizeof(fm_sheet_format_defaults_t) == 72, "fm_sheet_format_defaults_t ABI layout changed");
   _Static_assert(sizeof(fm_sheet_format_defaults_patch_t) == 64, "fm_sheet_format_defaults_patch_t ABI layout changed");
   fm_status_t (*update_format_defaults)(fm_workbook_t*, size_t, const fm_sheet_format_defaults_patch_t*) =
       fm_sheet_update_format_defaults;

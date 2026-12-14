@@ -177,7 +177,11 @@ READ_ONLY_KEYS = {
     "Sheet.set_row_break": ("col", "row"),
     "Sheet.update_cell_format": ("source",),
     "Sheet.update_cf_rule": ("id", "type"),
-    "Sheet.update_format_defaults": ("effective_default_column_width_chars", "effective_default_row_height_pt"),
+    "Sheet.update_format_defaults": (
+        "effective_default_column_width_chars",
+        "effective_default_row_height_pt",
+        "effective_visible_row_height_pt",
+    ),
     "Sheet.update_header_footer": (
         "align_with_margins_stated",
         "different_first_stated",

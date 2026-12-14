@@ -12892,8 +12892,12 @@ typedef struct {
    *  Read-only. */
   double effective_default_column_width_chars;
   /** Points the sheet lays rows out with on screen: the stated default row height when set, else the Normal font's row
-   *  height on the profile's host (Windows Calibri 11: 15); 0 when the sheet hides rows by default. Read-only. */
+   *  height on the profile's host (Windows Calibri 11: 15). On a Mac profile a stated height without `custom_height`
+   *  gives way to the Normal font's when that font is measured. 0 when the sheet hides rows by default. Read-only. */
   double effective_default_row_height_pt;
+  /** Points a row with no height of its own takes when it is shown: the figure `effective_default_row_height_pt` reads
+   *  on a sheet that does not hide rows by default, whatever `zero_height` says. Read-only. */
+  double effective_visible_row_height_pt;
 } fm_sheet_format_defaults_t;
 
 /**
@@ -12923,7 +12927,9 @@ typedef struct {
   double default_column_width_chars;
   /** Operation on `default_row_height_pt`: keep leaves it, set writes it, clear removes it. */
   fm_patch_op_t default_row_height_pt_op;
-  /** The default row height in points to set, 0 to 409.6; Excel reads an `.xlsb` default above 409.5 as 409.5. */
+  /** The default row height in points to set, 0 to 409.6; Excel reads an `.xlsb` default above 409.5 as 409.5. A set
+   *  without `custom_height` in the same patch also sets `custom_height` to 1, and a clear sets it to 0, as Excel
+   * stores a default row height the user chose. */
   double default_row_height_pt;
   /** Operation on `base_column_width_chars`: keep leaves it, set writes it; it cannot be cleared. */
   fm_patch_op_t base_column_width_chars_op;
@@ -12931,7 +12937,8 @@ typedef struct {
   double base_column_width_chars;
   /** Operation on `custom_height`: keep leaves it, set writes it; it cannot be cleared. */
   fm_patch_op_t custom_height_op;
-  /** Non-zero marks the default row height as an explicit override. */
+  /** Non-zero marks the default row height as an explicit override; stated alongside a set or clear of
+   *  `default_row_height_pt`, it wins over the value that operation would give. */
   int32_t custom_height;
   /** Operation on `zero_height`: keep leaves it, set writes it; it cannot be cleared. */
   fm_patch_op_t zero_height_op;

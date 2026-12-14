@@ -112,6 +112,15 @@ test('getSheetFormatDefaults reports the effective default width and height', as
   d = wb.sheet(0).getFormatDefaults();
   assert.equal(d.effectiveDefaultColumnWidthChars, 12.5);
   assert.equal(d.effectiveDefaultRowHeightPt, 20.25);
+  assert.equal(d.effectiveVisibleRowHeightPt, 20.25);
+  assert.equal(d.customHeight, true); // Setting the height alone marks it as chosen.
+  wb.sheet(0).updateFormatDefaults({ defaultRowHeightPt: null, zeroHeight: true });
+  d = wb.sheet(0).getFormatDefaults();
+  assert.equal(d.customHeight, false);
+  assert.equal(d.effectiveDefaultRowHeightPt, 0); // Hidden by default.
+  assert.equal(d.effectiveVisibleRowHeightPt, 15); // What a shown row takes.
+  wb.sheet(0).updateFormatDefaults({ defaultRowHeightPt: 18, customHeight: false });
+  assert.equal(wb.sheet(0).getFormatDefaults().customHeight, false); // A stated flag wins.
 });
 
 test('sheet format defaults round-trip', async () => {

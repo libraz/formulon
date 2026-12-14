@@ -377,6 +377,7 @@ class UpdateMergeTests(SurfaceTestCase):
             self.assertAlmostEqual(defaults.default_row_height_pt, 20.0)
             self.assertGreater(defaults.effective_default_column_width_chars, 0.0)
             self.assertGreater(defaults.effective_default_row_height_pt, 0.0)
+            self.assertGreater(defaults.effective_visible_row_height_pt, 0.0)
 
     def test_update_format_defaults_none_clears_the_stored_value(self) -> None:
         with Workbook.create_default() as wb:
@@ -851,6 +852,7 @@ class UnitSuffixTests(SurfaceTestCase):
                 "effective_default_column_width_chars",
                 "default_row_height_pt",
                 "effective_default_row_height_pt",
+                "effective_visible_row_height_pt",
             ),
             (
                 "default_col_width",

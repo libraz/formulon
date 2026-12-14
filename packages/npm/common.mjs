@@ -2229,6 +2229,7 @@ const PATCH_KEYS = Object.freeze({
       'defaultRowHeightPt',
       'effectiveDefaultColumnWidthChars',
       'effectiveDefaultRowHeightPt',
+      'effectiveVisibleRowHeightPt',
       'zeroHeight',
     ],
   ],
@@ -3451,7 +3452,11 @@ const READ_ONLY_KEYS = Object.freeze({
   'Sheet.setRowBreak': ['col', 'row'],
   'Sheet.updateCellFormat': ['source'],
   'Sheet.updateCfRule': ['id', 'type'],
-  'Sheet.updateFormatDefaults': ['effectiveDefaultColumnWidthChars', 'effectiveDefaultRowHeightPt'],
+  'Sheet.updateFormatDefaults': [
+    'effectiveDefaultColumnWidthChars',
+    'effectiveDefaultRowHeightPt',
+    'effectiveVisibleRowHeightPt',
+  ],
   'Sheet.updateHeaderFooter': [
     'alignWithMarginsStated',
     'differentFirstStated',

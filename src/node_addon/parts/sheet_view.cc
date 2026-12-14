@@ -522,6 +522,7 @@ Napi::Value Workbook::GetSheetFormatDefaults(const Napi::CallbackInfo& info) {
   out.Set("zeroHeight", Napi::Boolean::New(env, d.zero_height != 0));
   out.Set("effectiveDefaultColumnWidthChars", Napi::Number::New(env, d.effective_default_column_width_chars));
   out.Set("effectiveDefaultRowHeightPt", Napi::Number::New(env, d.effective_default_row_height_pt));
+  out.Set("effectiveVisibleRowHeightPt", Napi::Number::New(env, d.effective_visible_row_height_pt));
   return out;
 }
 

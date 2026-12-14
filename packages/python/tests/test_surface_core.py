@@ -93,7 +93,7 @@ class StructLayoutTests(unittest.TestCase):
         "PAGE_MARGINS": 96,
         "PRINT_OPTIONS": 36,
         "HEADER_FOOTER": 60,
-        "SHEET_FORMAT_DEFAULTS": 64,
+        "SHEET_FORMAT_DEFAULTS": 72,
         "RECT_PT": 40,
         "WIDTH_MODEL": 48,
         "PAPER_INFO": 32,

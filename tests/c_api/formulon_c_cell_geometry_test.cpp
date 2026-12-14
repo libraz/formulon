@@ -14,17 +14,20 @@
 #include <vector>
 
 #include "c_api/formulon_c.h"
+#include "c_api/parts/common.h"
 #include "formulon_c_count_of.h"
 #include "formulon_c_record_arg.h"
 #include "gtest/gtest.h"
 #include "utils/error.h"
+#include "workbook.h"
 
 namespace {
 
 static_assert(sizeof(fm_rect_pt_info_t) == 40U);
-static_assert(sizeof(fm_sheet_format_defaults_t) == 64U);
+static_assert(sizeof(fm_sheet_format_defaults_t) == 72U);
 static_assert(offsetof(fm_sheet_format_defaults_t, custom_height) == 40U);
 static_assert(offsetof(fm_sheet_format_defaults_t, zero_height) == 44U);
+static_assert(offsetof(fm_sheet_format_defaults_t, effective_visible_row_height_pt) == 64U);
 static_assert(sizeof(fm_page_layout_info_t) == 56U);
 static_assert(offsetof(fm_page_layout_info_t, origin_x_pt) == 24U);
 static_assert(sizeof(fm_print_titles_t) == 28U);
@@ -359,6 +362,40 @@ TEST(FormulonCApiCellGeometry, UndeclaredDefaultRowFollowsTheJapaneseProfileFont
   clear.default_row_height_pt_op = FM_PATCH_OP_CLEAR;
   ASSERT_EQ(fm_sheet_update_format_defaults(wb.handle, 0, &clear), 0);
   ExpectUndeclaredRowGeometry(wb.handle, 18.75);  // 游ゴシック 11 on Windows.
+}
+
+// A Mac profile with a measured Normal font (Calibri 10: 14 pt) replaces a stated default row height that is not
+// custom, on every read of the default; a custom one stays as stated.
+void ExpectMacStatedDefaultRow(bool custom_height, double want_pt) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_EQ(fm_workbook_set_profile_id(wb.handle, "mac-365-en_US"), 0);
+  formulon::FontRecord& normal = wb.handle->workbook().mutable_styles().fonts[0];
+  normal.name = "Calibri";
+  normal.size = 10.0;
+  fm_sheet_format_defaults_patch_t stated = FM_STRUCT_INIT(fm_sheet_format_defaults_patch_t);
+  stated.default_row_height_pt_op = FM_PATCH_OP_SET;
+  stated.default_row_height_pt = 12.75;
+  stated.custom_height_op = FM_PATCH_OP_SET;
+  stated.custom_height = custom_height ? 1 : 0;
+  ASSERT_EQ(fm_sheet_update_format_defaults(wb.handle, 0, &stated), 0);
+  fm_sheet_format_defaults_t d = FM_STRUCT_INIT(fm_sheet_format_defaults_t);
+  ASSERT_EQ(fm_sheet_get_format_defaults(wb.handle, 0, &d), 0);
+  EXPECT_DOUBLE_EQ(d.default_row_height_pt, 12.75);
+  EXPECT_EQ(d.custom_height, custom_height ? 1 : 0);
+  EXPECT_DOUBLE_EQ(d.effective_default_row_height_pt, want_pt);
+  EXPECT_DOUBLE_EQ(d.effective_visible_row_height_pt, want_pt);
+  double height = 0.0;
+  ASSERT_EQ(fm_sheet_get_row_height_pt(wb.handle, 0, 5U, &height), 0);
+  EXPECT_DOUBLE_EQ(height, want_pt);
+}
+
+TEST(FormulonCApiCellGeometry, MacStatedDefaultRowGivesWayToTheNormalFontWithoutCustomHeight) {
+  ExpectMacStatedDefaultRow(false, 14.0);
+}
+
+TEST(FormulonCApiCellGeometry, MacStatedDefaultRowStaysWithCustomHeight) {
+  ExpectMacStatedDefaultRow(true, 12.75);
 }
 
 /* -------------------------------------------------------------------------- */
