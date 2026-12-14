@@ -165,13 +165,41 @@ std::string build_default_theme_xml() {
   }
   xml += "</a:fontScheme><a:fmtScheme name=\"Office\">";
   const std::string fill = "<a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill>";
-  const auto list = [&xml](const char* tag, const std::string& item) {
-    xml += std::string("<a:") + tag + ">" + item + item + item + "</a:" + tag + ">";
+  const auto grad = [](const std::string& stops) {
+    return "<a:gradFill rotWithShape=\"1\"><a:gsLst>" + stops +
+           "</a:gsLst><a:lin ang=\"5400000\" scaled=\"0\"/></a:gradFill>";
   };
-  list("fillStyleLst", fill);
-  list("lnStyleLst", "<a:ln w=\"6350\">" + fill + "</a:ln>");
-  list("effectStyleLst", "<a:effectStyle><a:effectLst/></a:effectStyle>");
-  list("bgFillStyleLst", fill);
+  const auto stop = [](const char* pos, const char* mods) {
+    return std::string("<a:gs pos=\"") + pos + "\"><a:schemeClr val=\"phClr\">" + mods + "</a:schemeClr></a:gs>";
+  };
+  const auto line = [&fill](const char* width) {
+    return std::string("<a:ln w=\"") + width + "\" cap=\"flat\" cmpd=\"sng\" algn=\"ctr\">" + fill +
+           "<a:prstDash val=\"solid\"/><a:miter lim=\"800000\"/></a:ln>";
+  };
+  const std::string no_effect = "<a:effectStyle><a:effectLst/></a:effectStyle>";
+  xml += "<a:fillStyleLst>" + fill +
+         grad(stop("0", "<a:lumMod val=\"110000\"/><a:satMod val=\"105000\"/><a:tint val=\"67000\"/>") +
+              stop("50000", "<a:lumMod val=\"105000\"/><a:satMod val=\"103000\"/><a:tint val=\"73000\"/>") +
+              stop("100000", "<a:lumMod val=\"105000\"/><a:satMod val=\"109000\"/><a:tint val=\"81000\"/>")) +
+         grad(stop("0", "<a:satMod val=\"103000\"/><a:lumMod val=\"102000\"/><a:tint val=\"94000\"/>") +
+              stop("50000", "<a:satMod val=\"110000\"/><a:lumMod val=\"100000\"/><a:shade val=\"100000\"/>") +
+              stop("100000", "<a:lumMod val=\"99000\"/><a:satMod val=\"120000\"/><a:shade val=\"78000\"/>")) +
+         "</a:fillStyleLst>";
+  xml += "<a:lnStyleLst>" + line("12700") + line("19050") + line("25400") + "</a:lnStyleLst>";
+  xml += "<a:effectStyleLst>" + no_effect + no_effect +
+         "<a:effectStyle><a:effectLst><a:outerShdw blurRad=\"57150\" dist=\"19050\" dir=\"5400000\" algn=\"ctr\" "
+         "rotWithShape=\"0\"><a:srgbClr val=\"000000\"><a:alpha val=\"63000\"/></a:srgbClr></a:outerShdw></a:effectLst>"
+         "</a:effectStyle></a:effectStyleLst>";
+  xml +=
+      "<a:bgFillStyleLst>" + fill +
+      "<a:solidFill><a:schemeClr val=\"phClr\"><a:tint val=\"95000\"/>"
+      "<a:satMod val=\"170000\"/></a:schemeClr></a:solidFill>" +
+      grad(stop("0",
+                "<a:tint val=\"93000\"/><a:satMod val=\"150000\"/><a:shade val=\"98000\"/><a:lumMod val=\"102000\"/>") +
+           stop("50000",
+                "<a:tint val=\"98000\"/><a:satMod val=\"130000\"/><a:shade val=\"90000\"/><a:lumMod val=\"103000\"/>") +
+           stop("100000", "<a:shade val=\"63000\"/><a:satMod val=\"120000\"/>")) +
+      "</a:bgFillStyleLst>";
   xml += "</a:fmtScheme></a:themeElements></a:theme>";
   return xml;
 }

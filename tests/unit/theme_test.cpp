@@ -8,7 +8,9 @@
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
+#include "io/theme_part.h"
 #include "passthrough_part.h"
+#include "pugixml.hpp"
 #include "support/roundtrip_symmetry.h"
 #include "workbook.h"
 
@@ -452,6 +454,69 @@ TEST(Theme, PassthroughPartSortedDuplicatesAndMovesPreserveStableOrder) {
   ASSERT_TRUE(static_cast<bool>(assigned.add_passthrough_part(PassthroughPart("xl/e.bin", "last", {6}))));
   EXPECT_EQ(PartPaths(assigned),
             (std::vector<std::string>{"xl/a.bin", "xl/b.bin", "xl/c.bin", "xl/d.bin", "xl/e.bin"}));
+}
+
+/// True when both nodes have the same name, attributes, text and children, recursively.
+bool SameSubtree(const pugi::xml_node& a, const pugi::xml_node& b) {
+  if (std::string(a.name()) != b.name()) {
+    return false;
+  }
+  pugi::xml_attribute aa = a.first_attribute();
+  pugi::xml_attribute ba = b.first_attribute();
+  for (; aa && ba; aa = aa.next_attribute(), ba = ba.next_attribute()) {
+    if (std::string(aa.name()) != ba.name() || std::string(aa.value()) != ba.value()) {
+      return false;
+    }
+  }
+  if (aa || ba) {
+    return false;
+  }
+  pugi::xml_node ac = a.first_child();
+  pugi::xml_node bc = b.first_child();
+  while (ac || bc) {
+    const auto skip = [](pugi::xml_node n) {
+      while (n && n.type() == pugi::node_pcdata &&
+             std::string(n.value()).find_first_not_of(" \t\r\n") == std::string::npos) {
+        n = n.next_sibling();
+      }
+      return n;
+    };
+    ac = skip(ac);
+    bc = skip(bc);
+    if (!ac || !bc) {
+      return !ac && !bc;
+    }
+    if (ac.type() != bc.type()) {
+      return false;
+    }
+    if (ac.type() == pugi::node_pcdata) {
+      if (std::string(ac.value()) != bc.value()) {
+        return false;
+      }
+    } else if (!SameSubtree(ac, bc)) {
+      return false;
+    }
+    ac = ac.next_sibling();
+    bc = bc.next_sibling();
+  }
+  return true;
+}
+
+TEST(Theme, DefaultFormatSchemeMatchesExcel) {
+  const std::vector<std::uint8_t> bytes =
+      test::read_file_bytes(std::string(FORMULON_FIXTURES_DIR) + "/excel/shapes/default_theme_ja.xml");
+  ASSERT_FALSE(bytes.empty());
+  pugi::xml_document excel;
+  ASSERT_TRUE(excel.load_buffer(bytes.data(), bytes.size()));
+  pugi::xml_document built;
+  const std::string xml = io::build_default_theme_xml();
+  ASSERT_TRUE(built.load_buffer(xml.data(), xml.size()));
+
+  const pugi::xml_node want = excel.child("a:theme").child("a:themeElements").child("a:fmtScheme");
+  const pugi::xml_node got = built.child("a:theme").child("a:themeElements").child("a:fmtScheme");
+  ASSERT_TRUE(want);
+  ASSERT_TRUE(got);
+  EXPECT_TRUE(SameSubtree(got, want));
 }
 
 }  // namespace
