@@ -4593,6 +4593,30 @@ export const ShapeTextVert: Readonly<{
 /** Union of the {@link ShapeTextVert} ordinals. */
 export type ShapeTextVert = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
+/** The vertical position of a shape's text in its frame (`a:bodyPr/@anchor`). */
+export const ShapeTextAnchor: Readonly<{
+  Top: 0;
+  Center: 1;
+  Bottom: 2;
+  Justify: 3;
+  Distributed: 4;
+}>;
+/** Union of the {@link ShapeTextAnchor} ordinals. */
+export type ShapeTextAnchor = 0 | 1 | 2 | 3 | 4;
+
+/** The horizontal alignment of a shape's paragraphs (`a:pPr/@algn`). */
+export const ShapeTextAlign: Readonly<{
+  Left: 0;
+  Center: 1;
+  Right: 2;
+  Justify: 3;
+  Distributed: 4;
+  JustifyLow: 5;
+  ThaiDistributed: 6;
+}>;
+/** Union of the {@link ShapeTextAlign} ordinals. */
+export type ShapeTextAlign = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+
 /** The anchor element type of a drawing object. `Default` is input only: the operation's default kind (`OneCell`
  *  for a picture, `TwoCell` for a chart, shape or slicer; an update keeps the object's kind). A read never
  *  returns it. */
@@ -5614,6 +5638,49 @@ export interface ShapeProperties {
   readonly adjustValues: Readonly<Record<string, number>>;
   /** The text direction; `null` when the shape states none, which Excel draws horizontal. */
   readonly textVert: ShapeTextVert | null;
+  /** The vertical position of the text; `null` when the body states none (Excel draws it at the top), for a
+   *  connector or group, and for a token the enum does not hold. */
+  readonly textAnchor: ShapeTextAnchor | null;
+  /** The alignment of the first paragraph; `null` when it states none (Excel draws left), for a connector or group,
+   *  and for a token the enum does not hold. */
+  readonly textAlign: ShapeTextAlign | null;
+  /** The left inset of the text in points; `null` when the body states none (Excel draws 7.2). */
+  readonly textInsetLeftPt: number | null;
+  /** The top inset of the text in points; `null` when the body states none (Excel draws 3.6). */
+  readonly textInsetTopPt: number | null;
+  /** The right inset of the text in points; `null` when the body states none (Excel draws 7.2). */
+  readonly textInsetRightPt: number | null;
+  /** The bottom inset of the text in points; `null` when the body states none (Excel draws 3.6). */
+  readonly textInsetBottomPt: number | null;
+  /** The character size in points, read from the first run or, when the first paragraph has no run, from its
+   *  paragraph mark; `null` when the text states none (Excel draws 11). The size drawn is
+   *  {@link ShapeEffectiveStyle.fontSizePt}. */
+  readonly fontSizePt: number | null;
+  /** The character colour, read from the first run's solid fill or, when the first paragraph has no run, from its
+   *  paragraph mark; `null` when the text states none or fills with something other than a solid colour. The colour
+   *  drawn is {@link ShapeEffectiveStyle.fontColor}. */
+  readonly fontColor: DrawingColor | null;
+}
+
+/** Return type of `Shape.getEffectiveStyle()`: what a shape draws, with its style references resolved against the
+ *  workbook's current theme (a theme without a format scheme resolves against Excel's default one). Unlike
+ *  {@link ShapeProperties}, no member reads as unstated. */
+export interface ShapeEffectiveStyle {
+  /** The fill drawn: `none: true` for no fill, `other: true` for a gradient, pattern, picture or group fill, else a
+   *  solid colour with its rendered value. Never `null`. */
+  readonly fill: ChartFill;
+  /** The outline drawn, as `fill` is; its width (0.75 points when neither the shape nor its style states one), dash
+   *  and ends are set unless `none` is `true`, in which case `widthPt` is `null`. Never `null`. */
+  readonly line: ChartLine;
+  /** The font scheme the shape's style references; `FontScheme.None` when it has no style font. */
+  readonly fontScheme: FontScheme;
+  /** The colour of the text: the first run's solid colour, or the paragraph mark's when the first paragraph has no
+   *  run, else the style's font colour, else black. Never `null`; its `resolved` is `null` only for a transform the
+   *  engine does not model. */
+  readonly fontColor: DrawingColor;
+  /** The character size in points: the first run's, or the paragraph mark's when the first paragraph has no run,
+   *  else 11. */
+  readonly fontSizePt: number;
 }
 
 /** One glued end of a connector (`a:stCxn` / `a:endCxn`). */
@@ -5625,8 +5692,17 @@ export interface ShapeConnection {
 }
 
 /** Argument of `Sheet.addShape`: the {@link DrawingPlacementInput} keys (its anchor needs a non-zero size or a
- *  `to*` box; `name` defaults to `Shape <id>`) and the shape fields; a key left out is not applied. `fill` / `line`
- *  take the chart paint patches ({@link ChartFillPatch}, {@link ChartLinePatch}). */
+ *  `to*` box; `name` defaults to the locale's word and the object id less one for a text box or connector, else
+ *  `Shape <id>`) and the shape fields; a key left out is not applied. `fill` / `line` take the chart paint patches
+ *  ({@link ChartFillPatch}, {@link ChartLinePatch}).
+ *
+ *  The shape carries what Excel writes for an inserted one: style references (accent fill and outline and light
+ *  text for a closed preset, outline only and dark text for `arc` and the bracket and brace presets, the accent
+ *  outline for a connector, a plain style for a text box), even when `fill` or `line` is given, and a text body with
+ *  an empty paragraph (none on a connector). A text box also carries a white fill and a grey outline, and reads
+ *  `textVert` as `ShapeTextVert.Horz`. A shape that states no `fill` / `line` draws its style's; pass
+ *  `fill: { none: true }` / `line: { none: true }` to draw nothing. {@link Shape.getEffectiveStyle} reads what is
+ *  drawn. */
 export interface ShapeInput extends DrawingPlacementInput {
   /** Name of the preset geometry; omitted is rect, `''` is `StatusCode.InvalidArgument` (api-conventions §5 rule 30), and a line or
    *  connector geometry makes a connector. */
@@ -5654,16 +5730,45 @@ export interface ShapeInput extends DrawingPlacementInput {
    *  adjust guides), or a guide on a shape without preset geometry, fails with
    *  `StatusCode.InvalidArgument`; more than 64 guides fails with `StatusCode.SecurityResourceLimit`. */
   adjustValues?: Record<string, number>;
-  /** The text direction; omitted states none, `null` is a `TypeError`, and a connector or group fails with
+  /** The text direction; omitted and `null` state none, and a connector or group fails with
    *  `StatusCode.InvalidArgument`. */
-  textVert?: ShapeTextVert;
+  textVert?: ShapeTextVert | null;
+  /** The vertical position of the text; omitted and `null` state none (drawn at the top). A value outside
+   *  {@link ShapeTextAnchor} fails with `StatusCode.InvalidArgument`; a connector or group fails the same way. */
+  textAnchor?: ShapeTextAnchor | null;
+  /** The alignment, written to every paragraph; omitted and `null` state none (drawn left). A value outside
+   *  {@link ShapeTextAlign} fails with `StatusCode.InvalidArgument`; a connector or group fails the same way. */
+  textAlign?: ShapeTextAlign | null;
+  /** The left inset of the text in points, any finite value (negative allowed) whose rounding to EMU fits an int32,
+   *  else `StatusCode.InvalidArgument`; omitted and `null` state none (drawn 7.2). A connector or group fails with
+   *  `StatusCode.InvalidArgument`. */
+  textInsetLeftPt?: number | null;
+  /** The top inset of the text in points, as `textInsetLeftPt`; omitted and `null` state none (drawn 3.6). */
+  textInsetTopPt?: number | null;
+  /** The right inset of the text in points, as `textInsetLeftPt`; omitted and `null` state none (drawn 7.2). */
+  textInsetRightPt?: number | null;
+  /** The bottom inset of the text in points, as `textInsetLeftPt`; omitted and `null` state none (drawn 3.6). */
+  textInsetBottomPt?: number | null;
+  /** The character size in points, written to every run and to the paragraph marks that exist, to a hundredth of a
+   *  point; 1 to 4000 and finite, else `StatusCode.InvalidArgument`. Omitted and `null` state none (drawn 11). A
+   *  connector or group fails with `StatusCode.InvalidArgument`. */
+  fontSizePt?: number | null;
+  /** The character colour, written to every run and to the paragraph marks that exist: a colour string, a
+   *  {@link Color} or a {@link DrawingColorInput} with optional transforms; a {@link DrawingColor} read from a
+   *  shape passes as is. Indexed and automatic colours fail with `StatusCode.InvalidArgument`. Omitted and `null` state none (drawn as the style's colour). A connector or
+   *  group fails with `StatusCode.InvalidArgument`. */
+  fontColor?: ColorInput | DrawingColorInput | null;
 }
 
 /** The shape-specific keys of `Shape.update`: those of {@link ShapeInput} except the placement keys, each optional. A
- *  key left out is unchanged and no key other than `fill` / `line` / `textVert` accepts `null`. `fill` / `line` merge
- *  as a chart series' do. `Shape.update` also takes the {@link DrawingPatch} keys. `objectId` and `kind` of a {@link
- *  ShapeProperties} are ignored (`startConnection` and `endConnection` included); any other unknown key fails with a
- *  `TypeError`. */
+ *  key left out is unchanged and no key other than `fill` / `line` / `textVert` and the eight text keys (`textAnchor`,
+ *  `textAlign`, the four `textInset*Pt`, `fontSizePt`, `fontColor`) accepts `null`. `fill` / `line` merge as a chart
+ *  series' do. A text key is written to every paragraph or run (`textAlign` to every paragraph; `fontSizePt` and
+ *  `fontColor` to every run), and a key equal to what {@link ShapeProperties} reads for it writes nothing, so
+ *  `shape.update(shape.getProperties())` leaves any shape unchanged; a connector or group refuses a text key that
+ *  differs from what it reads (`null`) with `StatusCode.InvalidArgument`. `Shape.update` also takes the
+ *  {@link DrawingPatch} keys. `objectId` and `kind` of a {@link ShapeProperties} are ignored (`startConnection` and
+ *  `endConnection` included); any other unknown key fails with a `TypeError`. */
 export interface ShapePatch {
   /** The new preset geometry name. */
   presetGeometry?: string;
@@ -5694,6 +5799,28 @@ export interface ShapePatch {
   adjustValues?: Record<string, number | null>;
   /** The new text direction; `null` removes it. Applies to a shape only. */
   textVert?: ShapeTextVert | null;
+  /** The new vertical position of the text; `null` removes it (drawn at the top). A value outside
+   *  {@link ShapeTextAnchor} fails with `StatusCode.InvalidArgument`. */
+  textAnchor?: ShapeTextAnchor | null;
+  /** The new alignment, written to every paragraph; `null` removes it (drawn left). A value outside
+   *  {@link ShapeTextAlign} fails with `StatusCode.InvalidArgument`. */
+  textAlign?: ShapeTextAlign | null;
+  /** The new left inset of the text in points, any finite value (negative allowed) whose rounding to EMU fits an
+   *  int32, else `StatusCode.InvalidArgument`; `null` removes it (drawn 7.2). */
+  textInsetLeftPt?: number | null;
+  /** The new top inset of the text in points, as `textInsetLeftPt`; `null` removes it (drawn 3.6). */
+  textInsetTopPt?: number | null;
+  /** The new right inset of the text in points, as `textInsetLeftPt`; `null` removes it (drawn 7.2). */
+  textInsetRightPt?: number | null;
+  /** The new bottom inset of the text in points, as `textInsetLeftPt`; `null` removes it (drawn 3.6). */
+  textInsetBottomPt?: number | null;
+  /** The new character size in points, written to every run and to the paragraph marks that exist, to a hundredth of
+   *  a point; 1 to 4000 and finite, else `StatusCode.InvalidArgument`. `null` removes it (drawn 11). */
+  fontSizePt?: number | null;
+  /** The new character colour, written to every run and to the paragraph marks that exist: a colour string, a
+   *  {@link Color} or a {@link DrawingColorInput} with optional transforms; a {@link DrawingColor} read from a
+   *  shape passes as is. Indexed and automatic colours fail with `StatusCode.InvalidArgument`. `null` removes it (drawn as the style's colour). */
+  fontColor?: ColorInput | DrawingColorInput | null;
 }
 
 /** Return type of `Slicer.getProperties()`: the slicer-specific fields of a table slicer of a worksheet. Its anchor,
@@ -10377,6 +10504,9 @@ export interface Chart extends Drawing {
 export interface Shape extends Drawing {
   /** Reads the shape's geometry, text and paint. */
   getProperties(): ShapeProperties;
+  /** Reads what the shape draws: its fill, outline, font and text colour and size, with its style references resolved
+   *  against the workbook's current theme. `null` for a group, or when the object no longer exists. */
+  getEffectiveStyle(): ShapeEffectiveStyle | null;
   /** Applies the fields `patch` names: the {@link ShapePatch} keys and the {@link DrawingPatch} keys (name,
    *  description, hidden, anchor). Every key is checked before anything changes, so a rejected patch leaves the
    *  shape as it was; every other part of its XML is kept. */
@@ -10594,6 +10724,10 @@ export interface Formulon {
   DrawingObjectKind: typeof DrawingObjectKind;
   /** The `ShapeTextVert` enum. */
   ShapeTextVert: typeof ShapeTextVert;
+  /** The `ShapeTextAnchor` enum. */
+  ShapeTextAnchor: typeof ShapeTextAnchor;
+  /** The `ShapeTextAlign` enum. */
+  ShapeTextAlign: typeof ShapeTextAlign;
   /** The `AnchorKind` enum. */
   AnchorKind: typeof AnchorKind;
   /** The `AnchorEditAs` enum. */

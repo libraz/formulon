@@ -38,6 +38,16 @@ emscripten::val connection_to_val(int32_t has, const fm_shape_connection_t& conn
   return o;
 }
 
+/// The `DrawingColor` of `color`, `null` when it states none.
+emscripten::val drawing_color_val(const fm_drawing_color_t& color) {
+  return color.base.kind == FM_COLOR_KIND_NONE ? emscripten::val::null() : drawing_color_to_val(color);
+}
+
+/// `value` when `has` is set, else `null`.
+emscripten::val optional_number(int32_t has, double value) {
+  return has != 0 ? emscripten::val(value) : emscripten::val::null();
+}
+
 emscripten::val shape_to_val(const fm_shape_info_t& s) {
   emscripten::val o = emscripten::val::object();
   o.set("objectId", s.object_id);
@@ -58,6 +68,16 @@ emscripten::val shape_to_val(const fm_shape_info_t& s) {
   }
   o.set("adjustValues", adjust);
   o.set("textVert", s.text_vert == FM_SHAPE_TEXT_VERT_ABSENT ? emscripten::val::null() : emscripten::val(s.text_vert));
+  o.set("textAnchor",
+        s.text_anchor == FM_SHAPE_TEXT_ANCHOR_ABSENT ? emscripten::val::null() : emscripten::val(s.text_anchor));
+  o.set("textAlign",
+        s.text_align == FM_SHAPE_TEXT_ALIGN_ABSENT ? emscripten::val::null() : emscripten::val(s.text_align));
+  o.set("textInsetLeftPt", optional_number(s.has_text_inset_left_pt, s.text_inset_left_pt));
+  o.set("textInsetTopPt", optional_number(s.has_text_inset_top_pt, s.text_inset_top_pt));
+  o.set("textInsetRightPt", optional_number(s.has_text_inset_right_pt, s.text_inset_right_pt));
+  o.set("textInsetBottomPt", optional_number(s.has_text_inset_bottom_pt, s.text_inset_bottom_pt));
+  o.set("fontSizePt", optional_number(s.has_font_size_pt, s.font_size_pt));
+  o.set("fontColor", drawing_color_val(s.font_color));
   return o;
 }
 
@@ -111,18 +131,78 @@ void for_each_adjust(JsNarrowNumericReader& reader, const emscripten::val& owner
   }
 }
 
-/// Reads the optional `owner.textVert` into `*has` / `*value`; `null` is a type error.
+/// Reads the optional `owner.textVert` into `*has` / `*value`; `null` is as omitted.
 void pull_text_vert(JsNarrowNumericReader& reader, const emscripten::val& owner, int32_t* has, int32_t* value) {
   const emscripten::val v = reader.value(owner, "textVert", "spec.textVert");
-  if (!reader.ok() || v.isUndefined()) {
-    return;
-  }
-  if (v.isNull()) {
-    reader.fail_null("spec.textVert");
+  if (!reader.ok() || !js_value_present(v)) {
     return;
   }
   *has = 1;
   *value = reader.i32_value(v, 0, "spec.textVert");
+}
+
+/// Reads the optional `owner[key]` as a `has` flag and an enum or number; `null` is as omitted.
+template <class T, class Read>
+void pull_text_key(JsNarrowNumericReader& reader, const emscripten::val& owner, const char* key, int32_t* has, T* value,
+                   Read read) {
+  const std::string path = std::string("spec.") + key;
+  const emscripten::val v = reader.value(owner, key, path.c_str());
+  if (!reader.ok() || !js_value_present(v)) {
+    return;
+  }
+  *has = 1;
+  *value = read(v, path.c_str());
+}
+
+/// Reads the eight text keys of a shape spec; `fontColor` is a `DrawingColorInput`, `null` as omitted.
+void pull_text_props_spec(JsNarrowNumericReader& reader, const emscripten::val& spec, fm_shape_spec_t* s,
+                          ChartPatchArena& arena) {
+  const auto i32 = [&](const emscripten::val& v, const char* path) { return reader.i32_value(v, 0, path); };
+  const auto num = [&](const emscripten::val& v, const char* path) { return reader.number_value(v, 0.0, path); };
+  pull_text_key(reader, spec, "textAnchor", &s->has_text_anchor, &s->text_anchor, i32);
+  pull_text_key(reader, spec, "textAlign", &s->has_text_align, &s->text_align, i32);
+  pull_text_key(reader, spec, "textInsetLeftPt", &s->has_text_inset_left_pt, &s->text_inset_left_pt, num);
+  pull_text_key(reader, spec, "textInsetTopPt", &s->has_text_inset_top_pt, &s->text_inset_top_pt, num);
+  pull_text_key(reader, spec, "textInsetRightPt", &s->has_text_inset_right_pt, &s->text_inset_right_pt, num);
+  pull_text_key(reader, spec, "textInsetBottomPt", &s->has_text_inset_bottom_pt, &s->text_inset_bottom_pt, num);
+  pull_text_key(reader, spec, "fontSizePt", &s->has_font_size_pt, &s->font_size_pt, num);
+  const emscripten::val color = reader.value(spec, "fontColor", "spec.fontColor");
+  if (reader.ok() && js_value_present(color)) {
+    s->font_color = read_drawing_color(reader, arena, color, "spec.fontColor");
+  }
+}
+
+/// Reads the eight text keys of a shape patch: omitted keeps, `null` clears, a value sets.
+void pull_text_props_patch(JsNarrowNumericReader& reader, const emscripten::val& patch, fm_shape_patch_t* s,
+                           ChartPatchArena& arena) {
+  const auto field = [](const char* key) { return std::string("patch.") + key; };
+  const auto i32 = [&](const char* key, fm_patch_op_t* op, int32_t* value) {
+    const std::string path = field(key);
+    js_patch_value(reader, patch, key, path.c_str(), true, op, value,
+                   [&](const emscripten::val& v) { return reader.i32_value(v, 0, path.c_str()); });
+  };
+  const auto num = [&](const char* key, fm_patch_op_t* op, double* value) {
+    const std::string path = field(key);
+    js_patch_value(reader, patch, key, path.c_str(), true, op, value,
+                   [&](const emscripten::val& v) { return reader.number_value(v, 0.0, path.c_str()); });
+  };
+  i32("textAnchor", &s->text_anchor_op, &s->text_anchor);
+  i32("textAlign", &s->text_align_op, &s->text_align);
+  num("textInsetLeftPt", &s->text_inset_left_pt_op, &s->text_inset_left_pt);
+  num("textInsetTopPt", &s->text_inset_top_pt_op, &s->text_inset_top_pt);
+  num("textInsetRightPt", &s->text_inset_right_pt_op, &s->text_inset_right_pt);
+  num("textInsetBottomPt", &s->text_inset_bottom_pt_op, &s->text_inset_bottom_pt);
+  num("fontSizePt", &s->font_size_pt_op, &s->font_size_pt);
+  const emscripten::val color = reader.value(patch, "fontColor", "patch.fontColor");
+  if (!reader.ok() || color.isUndefined()) {
+    return;
+  }
+  if (color.isNull()) {
+    s->font_color_op = FM_PATCH_OP_CLEAR;
+    return;
+  }
+  s->font_color = read_drawing_color(reader, arena, color, "patch.fontColor");
+  s->font_color_op = FM_PATCH_OP_SET;
 }
 
 /// Reads the shape fields `patch` carries; an omitted field is `KEEP`. `fill` / `line` take the chart paint
@@ -160,6 +240,7 @@ fm_shape_patch_t pull_shape_patch(JsNarrowNumericReader& reader, const emscripte
   }
   js_patch_value(reader, patch, "textVert", "patch.textVert", true, &s.text_vert_op, &s.text_vert,
                  [&](const emscripten::val& v) { return reader.i32_value(v, 0, "patch.textVert"); });
+  pull_text_props_patch(reader, patch, &s, store.arena);
   return s;
 }
 
@@ -189,6 +270,7 @@ fm_shape_spec_t pull_shape_spec(JsNarrowNumericReader& reader, const emscripten:
     s.adjust_values_count = static_cast<uint32_t>(store.adjust.size());
   }
   pull_text_vert(reader, spec, &s.has_text_vert, &s.text_vert);
+  pull_text_props_spec(reader, spec, &s, store.arena);
   return s;
 }
 
@@ -372,6 +454,23 @@ emscripten::val JsWorkbook::getShape(uint32_t sheet, uint32_t objectId) const {
   const fm_status_t rc =
       handle_ != nullptr ? fm_sheet_get_shape(handle_, sheet, objectId, &present, &s) : kBindingInvalidHandle;
   return optional_or_null(rc, present, rc == 0 && present != 0 ? shape_to_val(s) : emscripten::val::null());
+}
+
+emscripten::val JsWorkbook::getShapeEffectiveStyle(uint32_t sheet, uint32_t objectId) const {
+  fm_shape_effective_style_info_t s = FM_STRUCT_INIT(fm_shape_effective_style_info_t);
+  int32_t present = 0;
+  const fm_status_t rc = handle_ != nullptr ? fm_sheet_get_shape_effective_style(handle_, sheet, objectId, &present, &s)
+                                            : kBindingInvalidHandle;
+  emscripten::val o = emscripten::val::null();
+  if (rc == 0 && present != 0) {
+    o = emscripten::val::object();
+    o.set("fill", chart_fill_to_val(s.fill));
+    o.set("line", chart_line_to_val(s.line));
+    o.set("fontScheme", s.font_scheme);
+    o.set("fontColor", drawing_color_val(s.font_color));
+    o.set("fontSizePt", s.font_size_pt);
+  }
+  return optional_or_null(rc, present, o);
 }
 
 double JsWorkbook::getSparklineGroupCount(uint32_t sheet) const {

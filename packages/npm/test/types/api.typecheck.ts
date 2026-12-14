@@ -11,6 +11,8 @@ import createFormulon, {
   ChartLineDash,
   ChartLineEndSize,
   ChartLineEndType,
+  ShapeTextAlign,
+  ShapeTextAnchor,
   ShapeTextVert,
   ChartTickLabelPosition,
   ComparisonOperator,
@@ -52,6 +54,7 @@ import createFormulon, {
   type Color,
   type DrawingColor,
   type ShapeConnection,
+  type ShapeEffectiveStyle,
   type ColumnBreak,
   type ConditionalFormat,
   type ConditionalFormatInput,
@@ -2025,6 +2028,64 @@ export function drawingColorsLineEndsAndShapeFields(): void {
   // @ts-expect-error the text direction has no Absent member
   void ShapeTextVert.Absent;
   void [transformName, resolvedPct, head, area, start, guides, vert];
+}
+
+export function shapeTextPropertiesAndEffectiveStyle(): void {
+  const anchor: ShapeTextAnchor | null = shapeProps.textAnchor;
+  const align: ShapeTextAlign | null = shapeProps.textAlign;
+  const left: number | null = shapeProps.textInsetLeftPt;
+  const top: number | null = shapeProps.textInsetTopPt;
+  const right: number | null = shapeProps.textInsetRightPt;
+  const bottom: number | null = shapeProps.textInsetBottomPt;
+  const size: number | null = shapeProps.fontSizePt;
+  const fontColor: DrawingColor | null = shapeProps.fontColor;
+  sheet.addShape({
+    anchor: { widthEmu: 9525, heightEmu: 9525 },
+    textVert: null,
+    textAnchor: ShapeTextAnchor.Center,
+    textAlign: ShapeTextAlign.ThaiDistributed,
+    textInsetLeftPt: 1,
+    textInsetTopPt: 2,
+    textInsetRightPt: 3,
+    textInsetBottomPt: 4,
+    fontSizePt: 14,
+    fontColor: { base: '#FF0000', transforms: [{ name: 'lumMod', value: 50000 }] },
+  });
+  shape.update({
+    textAnchor: null,
+    textAlign: ShapeTextAlign.JustifyLow,
+    textInsetLeftPt: null,
+    textInsetTopPt: null,
+    textInsetRightPt: null,
+    textInsetBottomPt: null,
+    fontSizePt: null,
+    fontColor: null,
+  });
+  sheet.addShape({ anchor: { widthEmu: 9525, heightEmu: 9525 }, fontColor: '#FF0000' });
+  shape.update({ fontColor: '#FF0000' });
+  // A colour read from a shape is accepted back where the input expects one.
+  if (fontColor !== null) {
+    shape.update({ fontColor });
+    sheet.addShape({ anchor: { widthEmu: 9525, heightEmu: 9525 }, fontColor });
+  }
+  const effective: ShapeEffectiveStyle | null = shape.getEffectiveStyle();
+  const effectiveFill: ChartFill | undefined = effective?.fill;
+  const effectiveLine: ChartLine | undefined = effective?.line;
+  const effectiveScheme: FontScheme | undefined = effective?.fontScheme;
+  const effectiveColor: DrawingColor | undefined = effective?.fontColor;
+  const effectiveSize: number | undefined = effective?.fontSizePt;
+  // @ts-expect-error the effective style is null for an object that is not a shape
+  const notNull: ShapeEffectiveStyle = shape.getEffectiveStyle();
+  // @ts-expect-error the text anchor has no Absent member
+  void ShapeTextAnchor.Absent;
+  // @ts-expect-error the text alignment has no Absent member
+  void ShapeTextAlign.Absent;
+  // @ts-expect-error a text anchor is not a string
+  shape.update({ textAnchor: 'ctr' });
+  // @ts-expect-error a font size is a number
+  shape.update({ fontSizePt: '14' });
+  void [anchor, align, left, top, right, bottom, size, effectiveFill, effectiveLine, effectiveScheme, effectiveColor];
+  void [effectiveSize, notNull];
 }
 
 export function drawingPaintAndUnits(): void {

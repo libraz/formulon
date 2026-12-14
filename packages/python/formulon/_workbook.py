@@ -367,7 +367,10 @@ __all__ = [
     "SaveDiagnostics",
     "ShapeInput",
     "ShapeConnection",
+    "ShapeEffectiveStyle",
     "ShapeProperties",
+    "ShapeTextAlign",
+    "ShapeTextAnchor",
     "ShapeTextVert",
     "SheetComment",
     "SheetFormatDefaults",
@@ -2921,6 +2924,48 @@ class ShapeProperties:
     adjust_values: Mapping[str, int]
     #: The text direction; ``None`` when the shape states none, which Excel draws horizontal.
     text_vert: Optional[ShapeTextVert]
+    #: The vertical position of the text; ``None`` when the body states none (or the object is a connector or group),
+    #: which Excel draws at the top.
+    text_anchor: Optional[ShapeTextAnchor]
+    #: The alignment of the first paragraph; ``None`` when it states none (or the object is a connector or group),
+    #: which Excel draws left.
+    text_align: Optional[ShapeTextAlign]
+    #: The left inset of the text in points; ``None`` when the body states none (Excel draws 7.2).
+    text_inset_left_pt: Optional[float]
+    #: The top inset of the text in points; ``None`` when the body states none (Excel draws 3.6).
+    text_inset_top_pt: Optional[float]
+    #: The right inset of the text in points; ``None`` when the body states none (Excel draws 7.2).
+    text_inset_right_pt: Optional[float]
+    #: The bottom inset of the text in points; ``None`` when the body states none (Excel draws 3.6).
+    text_inset_bottom_pt: Optional[float]
+    #: The character size in points, read from the first run or, when the first paragraph has no run, from its
+    #: paragraph mark; ``None`` when the text states none (Excel draws 11). :meth:`Shape.get_effective_style` reports
+    #: the size that is drawn.
+    font_size_pt: Optional[float]
+    #: The character colour, read from the first run's solid fill or, when the first paragraph has no run, from its
+    #: paragraph mark; ``None`` when the text states none or fills with something other than a solid colour.
+    #: :meth:`Shape.get_effective_style` reports the colour that is drawn.
+    font_color: Optional[DrawingColor]
+
+
+@dataclass(frozen=True)
+class ShapeEffectiveStyle:
+    """What a shape or connector draws: its own paint and text properties with the style the shape names resolved
+    against the workbook's theme; none of its members is ``None``.
+    """
+
+    #: The fill drawn: a solid colour with the colour Excel renders, ``none`` for no fill, or ``other``.
+    fill: ChartFill
+    #: The outline drawn; ``width_pt`` is ``None`` when ``none`` is set.
+    line: ChartLine
+    #: The theme font the style names; ``FontScheme.NONE`` when the shape has no style font.
+    font_scheme: FontScheme
+    #: The character colour drawn: the first run's, or the paragraph mark's when the first paragraph has no run, else
+    #: the style's, else black.
+    font_color: DrawingColor
+    #: The character size drawn in points: the first run's, or the paragraph mark's when the first paragraph has no
+    #: run, else 11.
+    font_size_pt: float
 
 
 @dataclass
@@ -2975,6 +3020,25 @@ class ShapeInput(DrawingPlacementInput):
     adjust_values: Optional[Mapping[str, int]] = None
     #: The text direction; ``None`` states none. A shape only.
     text_vert: Optional[ShapeTextVert] = None
+    #: The vertical position of the text; ``None`` states none. A shape only.
+    text_anchor: Optional[ShapeTextAnchor] = None
+    #: The alignment written on every paragraph; ``None`` states none. A shape only.
+    text_align: Optional[ShapeTextAlign] = None
+    #: The left inset of the text in points, finite and within int32 EMU (negative allowed); ``None`` states none. A
+    #: shape only.
+    text_inset_left_pt: Optional[float] = None
+    #: The top inset of the text in points, as ``text_inset_left_pt``; ``None`` states none. A shape only.
+    text_inset_top_pt: Optional[float] = None
+    #: The right inset of the text in points, as ``text_inset_left_pt``; ``None`` states none. A shape only.
+    text_inset_right_pt: Optional[float] = None
+    #: The bottom inset of the text in points, as ``text_inset_left_pt``; ``None`` states none. A shape only.
+    text_inset_bottom_pt: Optional[float] = None
+    #: The character size in points written on every run, 1 to 4000 and finite, kept to a hundredth; ``None`` states
+    #: none. A shape only.
+    font_size_pt: Optional[float] = None
+    #: The character colour written on every run, an RGB or theme colour with up to 64 transforms; a
+    #: :class:`DrawingColor` read back is accepted. ``None`` states none. A shape only.
+    font_color: Optional[Union[ColorInput, DrawingColorInput, DrawingColor]] = None
 
 
 @dataclass(frozen=True)
@@ -3409,6 +3473,28 @@ class ShapeTextVert(IntEnum):
     WORD_ART_VERT = 4
     WORD_ART_VERT_RTL = 5
     MONGOLIAN_VERT = 6
+
+
+class ShapeTextAnchor(IntEnum):
+    """Vertical position of a shape's text in its frame; a shape that states none draws ``TOP``."""
+
+    TOP = 0
+    CENTER = 1
+    BOTTOM = 2
+    JUSTIFY = 3
+    DISTRIBUTED = 4
+
+
+class ShapeTextAlign(IntEnum):
+    """Horizontal alignment of a shape's paragraphs; a paragraph that states none draws ``LEFT``."""
+
+    LEFT = 0
+    CENTER = 1
+    RIGHT = 2
+    JUSTIFY = 3
+    DISTRIBUTED = 4
+    JUSTIFY_LOW = 5
+    THAI_DISTRIBUTED = 6
 
 
 class ChartMarkerSymbol(IntEnum):
@@ -7894,6 +7980,17 @@ def _adjust_array(scope: _ArgScope, adjust_values: object, *, patch: bool) -> Di
     return {"adjust_values": array, "adjust_values_count": len(adjust_values)}
 
 
+# The shape text keys by value type: enumerations, and numbers in points.
+_SHAPE_TEXT_ENUM_KEYS = ("text_anchor", "text_align")
+_SHAPE_TEXT_NUMBER_KEYS = (
+    "text_inset_left_pt",
+    "text_inset_top_pt",
+    "text_inset_right_pt",
+    "text_inset_bottom_pt",
+    "font_size_pt",
+)
+
+
 def _pack_shape_spec(scope: _ArgScope, spec: ShapeInput) -> int:
     """Build an ``fm_shape_spec_t`` from a :class:`ShapeInput`; a ``None`` field is left at its zero default."""
     if not isinstance(spec, ShapeInput):
@@ -7919,6 +8016,18 @@ def _pack_shape_spec(scope: _ArgScope, spec: ShapeInput) -> int:
     if spec.text_vert is not None:
         values["has_text_vert"] = 1
         values["text_vert"] = _sint(spec.text_vert, "text_vert")
+    for name in _SHAPE_TEXT_ENUM_KEYS:
+        value = getattr(spec, name)
+        if value is not None:
+            values["has_" + name] = 1
+            values[name] = _sint(value, name)
+    for name in _SHAPE_TEXT_NUMBER_KEYS:
+        value = getattr(spec, name)
+        if value is not None:
+            values["has_" + name] = 1
+            values[name] = _finite(value, name)
+    if spec.font_color is not None:
+        values["font_color"] = _drawing_color_fields(spec.font_color, "font_color", scope)
     S.SHAPE_SPEC.pack(LIB, ptr, values)
     return ptr
 
@@ -7935,10 +8044,19 @@ def _pack_shape_patch(
     flip_v=None,
     adjust_values=None,
     text_vert=None,
+    text_anchor=None,
+    text_align=None,
+    text_inset_left_pt=None,
+    text_inset_top_pt=None,
+    text_inset_right_pt=None,
+    text_inset_bottom_pt=None,
+    font_size_pt=None,
+    font_color=None,
     clear: Sequence[str] = (),
 ) -> int:
     """Build an ``fm_shape_patch_t``; a ``None`` argument is a field left ``KEEP``, a name in ``clear``
-    (``"fill"``, ``"line"`` or ``"text_vert"``) removes the shape's own paint or text direction.
+    (``"fill"``, ``"line"``, ``"text_vert"`` or one of the other text keys) removes the shape's own paint or text
+    property.
 
     ``fill`` / ``line`` are a :class:`ChartFill` / :class:`ChartLine` or a patch mapping (see
     :func:`_shape_paint_patch`); ``rotation_deg`` is in degrees.
@@ -7971,6 +8089,27 @@ def _pack_shape_patch(
     elif text_vert is not None:
         values["text_vert_op"] = _PATCH_SET
         values["text_vert"] = _sint(text_vert, "text_vert")
+    text_keys = {
+        "text_anchor": text_anchor,
+        "text_align": text_align,
+        "text_inset_left_pt": text_inset_left_pt,
+        "text_inset_top_pt": text_inset_top_pt,
+        "text_inset_right_pt": text_inset_right_pt,
+        "text_inset_bottom_pt": text_inset_bottom_pt,
+        "font_size_pt": font_size_pt,
+        "font_color": font_color,
+    }
+    for name, value in text_keys.items():
+        if name in clear:
+            values[name + "_op"] = _PATCH_CLEAR
+        elif value is not None:
+            values[name + "_op"] = _PATCH_SET
+            if name == "font_color":
+                values["font_color"] = _drawing_color_fields(value, "font_color", scope)
+            elif name in _SHAPE_TEXT_ENUM_KEYS:
+                values[name] = _sint(value, name)
+            else:
+                values[name] = _finite(value, name)
     S.SHAPE_PATCH.pack(LIB, ptr, values)
     return ptr
 
@@ -9167,6 +9306,24 @@ def _shape_from(d: Dict[str, Any]) -> ShapeProperties:
         end_connection=_read_connection(d["end_connection"]) if d["has_end_connection"] else None,
         adjust_values=_read_adjust_values(d["adjust_values"], d["adjust_values_count"]),
         text_vert=None if d["text_vert"] < 0 else _enum(ShapeTextVert, d["text_vert"]),
+        text_anchor=_enum_or_none(ShapeTextAnchor, d["text_anchor"]),
+        text_align=_enum_or_none(ShapeTextAlign, d["text_align"]),
+        text_inset_left_pt=d["text_inset_left_pt"] if d["has_text_inset_left_pt"] else None,
+        text_inset_top_pt=d["text_inset_top_pt"] if d["has_text_inset_top_pt"] else None,
+        text_inset_right_pt=d["text_inset_right_pt"] if d["has_text_inset_right_pt"] else None,
+        text_inset_bottom_pt=d["text_inset_bottom_pt"] if d["has_text_inset_bottom_pt"] else None,
+        font_size_pt=d["font_size_pt"] if d["has_font_size_pt"] else None,
+        font_color=_read_drawing_color(d["font_color"]),
+    )
+
+
+def _shape_effective_style_from(d: Dict[str, Any]) -> ShapeEffectiveStyle:
+    return ShapeEffectiveStyle(
+        fill=_read_chart_fill(d["fill"]),
+        line=_read_chart_line(d["line"]),
+        font_scheme=_enum(FontScheme, d["font_scheme"]),
+        font_color=cast(DrawingColor, _read_drawing_color(d["font_color"])),
+        font_size_pt=d["font_size_pt"],
     )
 
 

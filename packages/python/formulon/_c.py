@@ -817,6 +817,7 @@ _STATUS_RETURNING_EXPORT_NAMES = (
     "fm_sheet_set_selection",
     "fm_sheet_set_sheet_pr_xml",
     "fm_sheet_get_shape",
+    "fm_sheet_get_shape_effective_style",
     "fm_sheet_get_slicer",
     "fm_sheet_snapshot_drawing",
     "fm_sheet_snapshot_range_xfs",

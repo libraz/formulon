@@ -99,12 +99,24 @@ fm_shape_spec_t PullShapeSpec(CheckedSpecReader& reader, const Napi::Object& spe
   });
   s.adjust_values = store.adjusts.empty() ? nullptr : store.adjusts.data();
   s.adjust_values_count = static_cast<uint32_t>(store.adjusts.size());
-  if (reader.Get(spec, "textVert").IsNull()) {
-    reader.FailNull("textVert");
-  }
-  bool has_text_vert = false;
-  s.text_vert = reader.I32(spec, "textVert", 0, &has_text_vert);
-  s.has_text_vert = has_text_vert ? 1 : 0;
+  bool present = false;
+  s.text_vert = reader.I32(spec, "textVert", 0, &present);
+  s.has_text_vert = present ? 1 : 0;
+  s.text_anchor = reader.I32(spec, "textAnchor", 0, &present);
+  s.has_text_anchor = present ? 1 : 0;
+  s.text_align = reader.I32(spec, "textAlign", 0, &present);
+  s.has_text_align = present ? 1 : 0;
+  s.text_inset_left_pt = reader.Double(spec, "textInsetLeftPt", 0.0, &present);
+  s.has_text_inset_left_pt = present ? 1 : 0;
+  s.text_inset_top_pt = reader.Double(spec, "textInsetTopPt", 0.0, &present);
+  s.has_text_inset_top_pt = present ? 1 : 0;
+  s.text_inset_right_pt = reader.Double(spec, "textInsetRightPt", 0.0, &present);
+  s.has_text_inset_right_pt = present ? 1 : 0;
+  s.text_inset_bottom_pt = reader.Double(spec, "textInsetBottomPt", 0.0, &present);
+  s.has_text_inset_bottom_pt = present ? 1 : 0;
+  s.font_size_pt = reader.Double(spec, "fontSizePt", 0.0, &present);
+  s.has_font_size_pt = present ? 1 : 0;
+  s.font_color = ReadDrawingColor(reader, reader.Get(spec, "fontColor"), "fontColor");
   return s;
 }
 
@@ -126,6 +138,18 @@ fm_shape_patch_t PullShapePatch(CheckedSpecReader& reader, const Napi::Object& s
   s.adjust_values = store.adjust_patches.empty() ? nullptr : store.adjust_patches.data();
   s.adjust_values_count = static_cast<uint32_t>(store.adjust_patches.size());
   s.text_vert_op = PatchNullableI32(reader, spec, "textVert", &s.text_vert);
+  s.text_anchor_op = PatchNullableI32(reader, spec, "textAnchor", &s.text_anchor);
+  s.text_align_op = PatchNullableI32(reader, spec, "textAlign", &s.text_align);
+  s.text_inset_left_pt_op = PatchNullableDouble(reader, spec, "textInsetLeftPt", &s.text_inset_left_pt);
+  s.text_inset_top_pt_op = PatchNullableDouble(reader, spec, "textInsetTopPt", &s.text_inset_top_pt);
+  s.text_inset_right_pt_op = PatchNullableDouble(reader, spec, "textInsetRightPt", &s.text_inset_right_pt);
+  s.text_inset_bottom_pt_op = PatchNullableDouble(reader, spec, "textInsetBottomPt", &s.text_inset_bottom_pt);
+  s.font_size_pt_op = PatchNullableDouble(reader, spec, "fontSizePt", &s.font_size_pt);
+  const Field font_color = Probe(reader, spec, "fontColor", true);
+  s.font_color_op = font_color.op;
+  if (font_color.op == FM_PATCH_OP_SET) {
+    s.font_color = ReadDrawingColor(reader, font_color.value, "fontColor");
+  }
   return s;
 }
 
@@ -220,6 +244,14 @@ Napi::Object ShapeToJs(Napi::Env env, const fm_shape_info_t& s) {
   }
   item.Set("adjustValues", adjust_values);
   item.Set("textVert", s.text_vert == FM_SHAPE_TEXT_VERT_ABSENT ? env.Null() : JsNumber(env, s.text_vert));
+  item.Set("textAnchor", s.text_anchor == FM_SHAPE_TEXT_ANCHOR_ABSENT ? env.Null() : JsNumber(env, s.text_anchor));
+  item.Set("textAlign", s.text_align == FM_SHAPE_TEXT_ALIGN_ABSENT ? env.Null() : JsNumber(env, s.text_align));
+  item.Set("textInsetLeftPt", JsNumberOrNull(env, s.has_text_inset_left_pt, s.text_inset_left_pt));
+  item.Set("textInsetTopPt", JsNumberOrNull(env, s.has_text_inset_top_pt, s.text_inset_top_pt));
+  item.Set("textInsetRightPt", JsNumberOrNull(env, s.has_text_inset_right_pt, s.text_inset_right_pt));
+  item.Set("textInsetBottomPt", JsNumberOrNull(env, s.has_text_inset_bottom_pt, s.text_inset_bottom_pt));
+  item.Set("fontSizePt", JsNumberOrNull(env, s.has_font_size_pt, s.font_size_pt));
+  item.Set("fontColor", DrawingColorOrNull(env, s.font_color));
   return item;
 }
 
@@ -234,6 +266,26 @@ Napi::Value Workbook::GetShape(const Napi::CallbackInfo& info) {
   int32_t present = 0;
   const fm_status_t rc = fm_sheet_get_shape(handle_, ArgU32(info, 0), ArgU32(info, 1), &present, &s);
   return OptionalOrNull(env, rc, present, rc == 0 && present != 0 ? Napi::Value(ShapeToJs(env, s)) : env.Null());
+}
+
+Napi::Value Workbook::GetShapeEffectiveStyle(const Napi::CallbackInfo& info) {
+  Napi::Env env = info.Env();
+  if (handle_ == nullptr) {
+    return ThrowInvalidHandle(env);
+  }
+  fm_shape_effective_style_info_t s = FM_STRUCT_INIT(fm_shape_effective_style_info_t);
+  int32_t present = 0;
+  const fm_status_t rc = fm_sheet_get_shape_effective_style(handle_, ArgU32(info, 0), ArgU32(info, 1), &present, &s);
+  if (rc != 0 || present == 0) {
+    return OptionalOrNull(env, rc, present, env.Null());
+  }
+  Napi::Object item = Napi::Object::New(env);
+  item.Set("fill", FillOrNull(env, s.fill));
+  item.Set("line", LineOrNull(env, s.line));
+  item.Set("fontScheme", JsNumber(env, s.font_scheme));
+  item.Set("fontColor", DrawingColorOrNull(env, s.font_color));
+  item.Set("fontSizePt", JsNumber(env, s.font_size_pt));
+  return item;
 }
 
 Napi::Value Workbook::InsertShape(const Napi::CallbackInfo& info) {

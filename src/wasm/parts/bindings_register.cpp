@@ -204,6 +204,7 @@ EMSCRIPTEN_BINDINGS(formulon) {
       .function("updateShape", &JsWorkbook::updateShape)
       .function("updatePicture", &JsWorkbook::updatePicture)
       .function("getShape", &JsWorkbook::getShape)
+      .function("getShapeEffectiveStyle", &JsWorkbook::getShapeEffectiveStyle)
       .function("getSlicer", &JsWorkbook::getSlicer)
       .function("addSlicer", &JsWorkbook::addSlicer)
       .function("updateSlicer", &JsWorkbook::updateSlicer)

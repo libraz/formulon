@@ -374,7 +374,15 @@
   "ShapePatch": {
     "clearable": [
       "fill",
+      "font_color",
+      "font_size_pt",
       "line",
+      "text_align",
+      "text_anchor",
+      "text_inset_bottom_pt",
+      "text_inset_left_pt",
+      "text_inset_right_pt",
+      "text_inset_top_pt",
       "text_vert"
     ],
     "non_clearable": [

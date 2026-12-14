@@ -1940,6 +1940,13 @@ class SetterSymmetryTest(BindingRuleTestBase):
         self.assertFalse(_same_type("Record<string, string | null>", read))
         self.assertFalse(_same_type("number", read))
 
+    def test_r18_a_drawing_colour_field_takes_a_colour_input(self) -> None:
+        from tools.dev.binding_drift.api_conventions_arguments import _same_type
+
+        self.assertTrue(_same_type("ColorInput | DrawingColorInput | null", "DrawingColor | null"))
+        self.assertFalse(_same_type("ColorInput", "DrawingColor"))
+        self.assertFalse(_same_type("ColorInput | DrawingColorInput", "Color"))
+
     def test_r18_js_a_setter_taking_a_patch_is_a_merge(self) -> None:
         merging = self.RECORDS + _wb(
             "  getIterative(): IterativeSettings;\n  setIterative(patch: IterativeSettingsPatch): void;\n"

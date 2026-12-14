@@ -56,9 +56,14 @@ from ._workbook import (
     ChartSourceInput,
     ChartTickLabelPosition,
     ChartTitle,
+    ColorInput,
     DrawingAnchorInput,
+    DrawingColor,
+    DrawingColorInput,
     DrawingObjectKind,
     ImageFormat,
+    ShapeTextAlign,
+    ShapeTextAnchor,
     ShapeTextVert,
     SheetRect,
     SlicerCrossFilter,
@@ -83,6 +88,7 @@ from ._workbook import (
     _read_chart,
     _read_chart_data,
     _resolve_chart_axis,
+    _shape_effective_style_from,
     _title_fields,
 )
 
@@ -92,6 +98,7 @@ if TYPE_CHECKING:
         ChartProperties,
         DrawingProperties,
         PictureProperties,
+        ShapeEffectiveStyle,
         ShapeProperties,
         SlicerProperties,
     )
@@ -120,11 +127,31 @@ _SHAPE_UPDATE_NAMES = (
     "flip_v",
     "adjust_values",
     "text_vert",
+    "text_anchor",
+    "text_align",
+    "text_inset_left_pt",
+    "text_inset_top_pt",
+    "text_inset_right_pt",
+    "text_inset_bottom_pt",
+    "font_size_pt",
+    "font_color",
 )
 # The picture keys beside the common ones.
 _PICTURE_UPDATE_NAMES = ("rotation_deg", "flip_h", "flip_v")
-# The shape keys whose ``None`` clears the field: the paint to the style's, the text direction to none.
-_CLEARABLE_SHAPE_NAMES = ("fill", "line", "text_vert")
+# The shape keys whose ``None`` clears the field: the paint to the style's, a text property to none.
+_CLEARABLE_SHAPE_NAMES = (
+    "fill",
+    "line",
+    "text_vert",
+    "text_anchor",
+    "text_align",
+    "text_inset_left_pt",
+    "text_inset_top_pt",
+    "text_inset_right_pt",
+    "text_inset_bottom_pt",
+    "font_size_pt",
+    "font_color",
+)
 _SLICER_UPDATE_NAMES = ("caption", "style_name", "column_count", "row_height_pt", "sort_order", "cross_filter")
 _SHAPE_KINDS = frozenset({DrawingObjectKind.SHAPE, DrawingObjectKind.CONNECTOR, DrawingObjectKind.GROUP})
 
@@ -1056,6 +1083,23 @@ class Shape(_Snapshotable):
             raise _removed()
         return cast("ShapeProperties", found)
 
+    def get_effective_style(self) -> Optional[ShapeEffectiveStyle]:
+        """Return what the shape draws: its paint and text properties with its style resolved against the theme.
+
+        Returns ``None`` when the object is not a shape or connector (a group, picture, chart or slicer) or no
+        longer exists.
+        """
+        _, sheet, object_id = self._at()
+        return cast(
+            "Optional[ShapeEffectiveStyle]",
+            self._sheet._workbook._lookup(
+                LIB.fm_sheet_get_shape_effective_style,
+                (sheet, object_id),
+                S.SHAPE_EFFECTIVE_STYLE,
+                _shape_effective_style_from,
+            ),
+        )
+
     def update(
         self,
         *,
@@ -1073,6 +1117,14 @@ class Shape(_Snapshotable):
         flip_v: Union[bool, Unchanged] = UNCHANGED,
         adjust_values: Union[Mapping[str, Optional[int]], Unchanged] = UNCHANGED,
         text_vert: Union[ShapeTextVert, None, Unchanged] = UNCHANGED,
+        text_anchor: Union[ShapeTextAnchor, None, Unchanged] = UNCHANGED,
+        text_align: Union[ShapeTextAlign, None, Unchanged] = UNCHANGED,
+        text_inset_left_pt: Union[float, None, Unchanged] = UNCHANGED,
+        text_inset_top_pt: Union[float, None, Unchanged] = UNCHANGED,
+        text_inset_right_pt: Union[float, None, Unchanged] = UNCHANGED,
+        text_inset_bottom_pt: Union[float, None, Unchanged] = UNCHANGED,
+        font_size_pt: Union[float, None, Unchanged] = UNCHANGED,
+        font_color: Union[ColorInput, DrawingColorInput, DrawingColor, None, Unchanged] = UNCHANGED,
     ) -> None:
         """Apply the arguments that are given to the shape; the rest of its XML is kept.
 
@@ -1087,11 +1139,18 @@ class Shape(_Snapshotable):
         ``adjust_values`` merges by guide name after a ``preset_geometry`` change, which drops every guide: a
         value sets the guide, ``None`` removes it so the preset's default applies, and a guide no entry names
         is kept; a name the shape's preset does not define is an ``InvalidArgumentError``. ``text_vert`` is the
-        text direction and ``None`` removes it. Every argument is checked before
-        anything changes, and the call changes everything or nothing.
+        text direction and ``None`` removes it. The other text keys are the vertical position of the text
+        (``text_anchor``), the alignment of every paragraph (``text_align``), the four insets in points (finite and
+        within int32 EMU, negative allowed), and the character size (``font_size_pt``, 1 to 4000, kept to a hundredth) and colour (``font_color``) of every
+        run; ``None`` removes the property, and a value equal to what :meth:`get_properties` reads writes nothing.
+        On a connector or group a text key whose value differs from what :meth:`get_properties` reads is an
+        ``InvalidArgumentError``.
+        Every argument is checked before anything changes, and the call changes everything or nothing.
 
         Raises:
-          TypeError: when an argument other than ``description`` is ``None`` or has the wrong type.
+          TypeError: when ``name``, ``hidden``, ``anchor``, ``preset_geometry``, ``text``, ``text_box``,
+            ``rotation_deg``, ``flip_h``, ``flip_v`` or ``adjust_values`` is ``None``, or an argument has the
+            wrong type; ``None`` clears ``description``, ``fill``, ``line``, ``text_vert`` and the other text keys.
         """
         arguments = dict(locals())
         clear = [key for key in _CLEARABLE_SHAPE_NAMES if arguments[key] is None]

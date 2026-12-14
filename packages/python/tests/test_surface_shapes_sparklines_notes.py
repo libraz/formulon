@@ -20,13 +20,17 @@ from formulon import (
     Comment,
     DrawingAnchorInput,
     DrawingObjectKind,
+    FontScheme,
     FormulonError,
     InvalidArgumentError,
     NotFoundError,
     SecurityError,
     Shape,
+    ShapeEffectiveStyle,
     ShapeInput,
     ShapeProperties,
+    ShapeTextAlign,
+    ShapeTextAnchor,
     ShapeTextVert,
     SheetRect,
     Sparkline,
@@ -309,6 +313,217 @@ class ShapeAdjustAndTextDirectionTests(unittest.TestCase):
             connector.update(flip_h=True, rotation_deg=90.0)
             props = connector.get_properties()
             self.assertEqual((props.flip_h, props.rotation_deg, props.start_connection), (True, 90.0, None))
+
+
+_TEXT_KEYS = (
+    "text_anchor",
+    "text_align",
+    "text_inset_left_pt",
+    "text_inset_top_pt",
+    "text_inset_right_pt",
+    "text_inset_bottom_pt",
+    "font_size_pt",
+    "font_color",
+)
+
+
+def _plain(**overrides):
+    """A rectangle with a body but no text, so it reads the defaults a new shape is given."""
+    fields = dict(anchor=DrawingAnchorInput(kind=AnchorKind.TWO_CELL, from_row=1, from_col=1, to_row=5, to_col=4))
+    fields.update(overrides)
+    return fields
+
+
+class ShapeTextKeyTests(unittest.TestCase):
+    def test_enum_values(self) -> None:
+        self.assertEqual([m.value for m in ShapeTextAnchor], list(range(5)))
+        self.assertEqual([m.value for m in ShapeTextAlign], list(range(7)))
+        self.assertEqual(ShapeTextAlign.THAI_DISTRIBUTED.value, 6)
+
+    def test_a_new_shape_reads_the_default_body(self) -> None:
+        with Workbook.create_default() as wb:
+            props = wb.sheet(0).add_shape(ShapeInput(**_plain())).get_properties()
+            self.assertEqual((props.text_anchor, props.text_align), (ShapeTextAnchor.TOP, ShapeTextAlign.LEFT))
+            self.assertEqual(props.font_size_pt, 11.0)
+            self.assertIsNone(props.font_color)
+            for name in _TEXT_KEYS[2:6]:
+                self.assertIsNone(getattr(props, name), name)
+            box = wb.sheet(0).add_shape(ShapeInput(**_plain(text_box=True))).get_properties()
+            self.assertEqual(
+                (box.text_vert, box.text_anchor, box.text_align), (ShapeTextVert.HORZ, ShapeTextAnchor.TOP, None)
+            )
+
+    def test_insert_states_every_key(self) -> None:
+        with Workbook.create_default() as wb:
+            shape = wb.sheet(0).add_shape(
+                ShapeInput(
+                    **_plain(
+                        text="Text",
+                        text_anchor=ShapeTextAnchor.CENTER,
+                        text_align=ShapeTextAlign.RIGHT,
+                        text_inset_left_pt=1.5,
+                        text_inset_top_pt=2.5,
+                        text_inset_right_pt=3.5,
+                        text_inset_bottom_pt=4.5,
+                        font_size_pt=14,
+                        font_color="#112233",
+                    )
+                )
+            )
+
+            def check(handle) -> None:
+                props = handle.get_properties()
+                self.assertEqual((props.text_anchor, props.text_align), (ShapeTextAnchor.CENTER, ShapeTextAlign.RIGHT))
+                self.assertEqual(
+                    (props.text_inset_left_pt, props.text_inset_top_pt, props.text_inset_right_pt),
+                    (1.5, 2.5, 3.5),
+                )
+                self.assertEqual((props.text_inset_bottom_pt, props.font_size_pt), (4.5, 14.0))
+                self.assertEqual(props.font_color.base, Color(ColorKind.RGB, argb=0xFF112233))
+
+            check(shape)
+            with Workbook.load(wb.save()) as loaded:
+                check(loaded.sheet(0).shape(shape.object_id))
+            # The colour read back is accepted as an input.
+            again = wb.sheet(0).add_shape(
+                ShapeInput(**_plain(text="Text", font_color=shape.get_properties().font_color))
+            )
+            self.assertEqual(again.get_properties().font_color.base, Color(ColorKind.RGB, argb=0xFF112233))
+
+    def test_update_sets_each_key_and_none_clears_it(self) -> None:
+        with Workbook.create_default() as wb:
+            shape = wb.sheet(0).add_shape(ShapeInput(**_plain(text="Text")))
+            sets = {
+                "text_anchor": (ShapeTextAnchor.BOTTOM, ShapeTextAnchor.BOTTOM),
+                "text_align": (ShapeTextAlign.CENTER, ShapeTextAlign.CENTER),
+                "text_inset_left_pt": (5.0, 5.0),
+                "text_inset_top_pt": (0.1, 0.1),
+                "text_inset_right_pt": (-1, -1.0),
+                "text_inset_bottom_pt": (0, 0.0),
+                "font_size_pt": (10.557, 10.56),
+                "font_color": ("#FF0000", Color(ColorKind.RGB, argb=0xFFFF0000)),
+            }
+            for name, (value, want) in sets.items():
+                with self.subTest(key=name):
+                    shape.update(**{name: value})
+                    got = getattr(shape.get_properties(), name)
+                    self.assertEqual(got.base if name == "font_color" else got, want)
+                    shape.update(**{name: None})
+                    self.assertIsNone(getattr(shape.get_properties(), name))
+
+    def test_a_key_left_out_keeps_the_others(self) -> None:
+        with Workbook.create_default() as wb:
+            shape = wb.sheet(0).add_shape(ShapeInput(**_plain(text="Text", font_size_pt=20)))
+            shape.update(text_anchor=ShapeTextAnchor.JUSTIFY)
+            props = shape.get_properties()
+            self.assertEqual(
+                (props.text_anchor, props.text_align, props.font_size_pt),
+                (ShapeTextAnchor.JUSTIFY, ShapeTextAlign.LEFT, 20.0),
+            )
+
+    def test_values_are_checked(self) -> None:
+        with Workbook.create_default() as wb:
+            shape = wb.sheet(0).add_shape(ShapeInput(**_plain(text="Text")))
+            before = shape.get_properties()
+            for bad in (5, -1):
+                with self.assertRaises(InvalidArgumentError):
+                    shape.update(text_anchor=bad)
+            with self.assertRaises(InvalidArgumentError):
+                shape.update(text_align=7)
+            for bad in (0, 0.996, 4000.004, float("nan"), float("inf")):
+                with self.assertRaises(InvalidArgumentError):
+                    shape.update(font_size_pt=bad)
+            with self.assertRaises(InvalidArgumentError):
+                shape.update(text_inset_left_pt=float("nan"))
+            with self.assertRaises(InvalidArgumentError):
+                shape.update(text_inset_left_pt=1e12)
+            for bad in (1.5, True, "1"):
+                with self.assertRaises(TypeError):
+                    shape.update(text_anchor=bad)  # type: ignore[arg-type]
+            with self.assertRaises(TypeError):
+                shape.update(font_size_pt="9")  # type: ignore[arg-type]
+            with self.assertRaises(TypeError):
+                shape.update(text_inset_top_pt=True)  # type: ignore[arg-type]
+            with self.assertRaises(InvalidArgumentError):
+                wb.sheet(0).add_shape(ShapeInput(**_plain(font_size_pt=0)))
+            self.assertEqual(shape.get_properties(), before)
+
+    def test_reading_back_what_was_read_changes_nothing(self) -> None:
+        keys = ("text", "text_box", "text_vert") + _TEXT_KEYS
+        with Workbook.create_default() as wb:
+            handles = {
+                "shape": wb.sheet(0).add_shape(ShapeInput(**_plain(text="Text", text_anchor=ShapeTextAnchor.CENTER))),
+                "text box": wb.sheet(0).add_shape(ShapeInput(**_plain(text_box=True))),
+                "connector": wb.sheet(0).add_shape(ShapeInput(**_plain(preset_geometry="straightConnector1"))),
+            }
+            for label, handle in handles.items():
+                with self.subTest(kind=label):
+                    before = handle.get_properties()
+                    handle.update(**{key: getattr(before, key) for key in keys})
+                    self.assertEqual(handle.get_properties(), before)
+            self.assertEqual(handles["connector"].get_properties().text_anchor, None)
+
+    def test_text_vert_none_on_insert_states_none(self) -> None:
+        with Workbook.create_default() as wb:
+            shape = wb.sheet(0).add_shape(ShapeInput(**_plain(text_vert=None)))
+            self.assertIsNone(shape.get_properties().text_vert)
+
+    def test_a_connector_refuses_a_differing_text_key(self) -> None:
+        with Workbook.create_default() as wb:
+            connector = wb.sheet(0).add_shape(ShapeInput(**_plain(preset_geometry="line")))
+            before = connector.get_properties()
+            with self.assertRaises(InvalidArgumentError):
+                connector.update(text_anchor=ShapeTextAnchor.CENTER)
+            with self.assertRaises(InvalidArgumentError):
+                connector.update(font_size_pt=14)
+            with self.assertRaises(InvalidArgumentError):
+                wb.sheet(0).add_shape(ShapeInput(**_plain(preset_geometry="line", text_align=ShapeTextAlign.RIGHT)))
+            self.assertEqual(connector.get_properties(), before)
+
+    def test_effective_style_of_a_default_rectangle(self) -> None:
+        with Workbook.create_default() as wb:
+            shape = wb.sheet(0).add_shape(ShapeInput(**_plain()))
+            style = shape.get_effective_style()
+            self.assertIsInstance(style, ShapeEffectiveStyle)
+            self.assertEqual(
+                (style.fill.none, style.fill.other, style.fill.color.resolved.argb), (False, False, 0xFF156082)
+            )
+            self.assertEqual(
+                (style.line.none, style.line.color.resolved.argb, style.line.width_pt), (False, 0xFF042433, 1.5)
+            )
+            self.assertEqual(
+                (style.font_scheme, style.font_color.resolved.argb, style.font_size_pt),
+                (FontScheme.MINOR, 0xFFFFFFFF, 11.0),
+            )
+            # The paint a shape states of its own replaces the style's.
+            own = wb.sheet(0).add_shape(
+                ShapeInput(**_plain(fill=ChartFill(color="#FF0000"), line=ChartLine(none=True)))
+            )
+            drawn = own.get_effective_style()
+            self.assertEqual(
+                (drawn.fill.color.resolved.argb, drawn.line.none, drawn.line.width_pt), (0xFFFF0000, True, None)
+            )
+
+    def test_effective_style_of_a_text_box_and_a_connector(self) -> None:
+        with Workbook.create_default() as wb:
+            box = wb.sheet(0).add_shape(ShapeInput(**_plain(text_box=True))).get_effective_style()
+            self.assertEqual(
+                (box.fill.color.resolved.argb, box.line.color.resolved.argb, box.line.width_pt),
+                (0xFFFFFFFF, 0xFFBCBCBC, 0.75),
+            )
+            connector = (
+                wb.sheet(0).add_shape(ShapeInput(**_plain(preset_geometry="straightConnector1"))).get_effective_style()
+            )
+            self.assertEqual(
+                (connector.fill.none, connector.line.color.resolved.argb, connector.line.width_pt),
+                (True, 0xFF156082, 1.5),
+            )
+
+    def test_effective_style_of_a_removed_shape_is_none(self) -> None:
+        with Workbook.create_default() as wb:
+            shape = wb.sheet(0).add_shape(ShapeInput(**_plain()))
+            wb.sheet(0).remove_drawing(shape.object_id)
+            self.assertIsNone(shape.get_effective_style())
 
 
 class SparklineGroupTests(unittest.TestCase):

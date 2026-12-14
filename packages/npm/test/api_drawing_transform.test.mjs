@@ -276,9 +276,9 @@ describe('shape adjust values, text direction and connections', () => {
     });
   });
 
-  it('textVert on add is a TypeError for null and InvalidArgument out of range or on a connector', () => {
+  it('textVert on add states none for null and is InvalidArgument out of range or on a connector', () => {
     withSheet((ws) => {
-      expectTypeError(() => ws.addShape({ anchor: box, textVert: null }));
+      assert.equal(ws.addShape({ anchor: box, textVert: null }).getProperties().textVert, null);
       expectCode(() => ws.addShape({ anchor: box, textVert: 7 }), f.StatusCode.InvalidArgument);
       const line = { anchor: box, presetGeometry: 'straightConnector1' };
       expectCode(() => ws.addShape({ ...line, textVert: f.ShapeTextVert.Vert }), f.StatusCode.InvalidArgument);
@@ -313,6 +313,226 @@ describe('shape adjust values, text direction and connections', () => {
         assert.equal(props.endConnection, null);
         object.update({ startConnection: null, endConnection: { objectId: 1, siteIndex: 0 } });
       }
+    });
+  });
+});
+
+const TEXT_KEYS = [
+  'textAnchor',
+  'textAlign',
+  'textInsetLeftPt',
+  'textInsetTopPt',
+  'textInsetRightPt',
+  'textInsetBottomPt',
+  'fontSizePt',
+  'fontColor',
+];
+const RED_TEXT = { base: { kind: f.ColorKind.Rgb, argb: 0xffff0000, theme: 0, tint: 0, indexed: 0 } };
+const textKeys = (props) => Object.fromEntries(TEXT_KEYS.map((key) => [key, props[key]]));
+const argbOf = (color) => color.resolved.argb >>> 0;
+
+describe('shape text properties', () => {
+  it('a default shape reads the body Excel writes, a text box no alignment and a connector nothing', () => {
+    withSheet((ws) => {
+      const shape = textKeys(ws.addShape({ anchor: box }).getProperties());
+      assert.equal(shape.textAnchor, f.ShapeTextAnchor.Top);
+      assert.equal(shape.textAlign, f.ShapeTextAlign.Left);
+      assert.equal(shape.fontSizePt, 11);
+      assert.equal(shape.fontColor, null);
+      for (const key of ['textInsetLeftPt', 'textInsetTopPt', 'textInsetRightPt', 'textInsetBottomPt']) {
+        assert.equal(shape[key], null, key);
+      }
+
+      const textBox = ws.addShape({ anchor: box, textBox: true }).getProperties();
+      assert.equal(textBox.textVert, f.ShapeTextVert.Horz);
+      assert.equal(textBox.textAlign, null);
+
+      const connector = ws.addShape({ anchor: box, presetGeometry: 'straightConnector1' }).getProperties();
+      assert.deepEqual(textKeys(connector), Object.fromEntries(TEXT_KEYS.map((key) => [key, null])));
+    });
+  });
+
+  it('every key is stated on add, read back, replaced on update and cleared by null', () => {
+    withSheet((ws) => {
+      const shape = ws.addShape({
+        anchor: box,
+        textAnchor: f.ShapeTextAnchor.Center,
+        textAlign: f.ShapeTextAlign.Right,
+        textInsetLeftPt: 1.5,
+        textInsetTopPt: 2.5,
+        textInsetRightPt: 3.5,
+        textInsetBottomPt: 4.5,
+        fontSizePt: 14,
+        fontColor: RED_TEXT,
+      });
+      let props = shape.getProperties();
+      assert.equal(props.textAnchor, f.ShapeTextAnchor.Center);
+      assert.equal(props.textAlign, f.ShapeTextAlign.Right);
+      assert.deepEqual(
+        [props.textInsetLeftPt, props.textInsetTopPt, props.textInsetRightPt, props.textInsetBottomPt],
+        [1.5, 2.5, 3.5, 4.5],
+      );
+      assert.equal(props.fontSizePt, 14);
+      assert.equal(props.fontColor.base.argb >>> 0, 0xffff0000);
+      assert.equal(argbOf(props.fontColor), 0xffff0000);
+
+      shape.update({
+        textAnchor: f.ShapeTextAnchor.Bottom,
+        textAlign: f.ShapeTextAlign.JustifyLow,
+        textInsetLeftPt: -1,
+        fontSizePt: 10.557,
+      });
+      props = shape.getProperties();
+      assert.equal(props.textAnchor, f.ShapeTextAnchor.Bottom);
+      assert.equal(props.textAlign, f.ShapeTextAlign.JustifyLow);
+      assert.equal(props.textInsetLeftPt, -1);
+      assert.equal(props.textInsetTopPt, 2.5);
+      assert.equal(props.fontSizePt, 10.56);
+
+      for (const key of TEXT_KEYS) {
+        shape.update({ [key]: null });
+        assert.equal(shape.getProperties()[key], null, key);
+      }
+    });
+  });
+
+  it('a colour string or a Color is a font colour as the base form is', () => {
+    withSheet((ws) => {
+      const wrapped = ws.addShape({ anchor: box, fontColor: RED_TEXT }).getProperties().fontColor;
+      const added = ws.addShape({ anchor: box, fontColor: '#FF0000' });
+      assert.deepEqual(added.getProperties().fontColor, wrapped);
+      const patched = ws.addShape({ anchor: box });
+      patched.update({ fontColor: '#FF0000' });
+      assert.deepEqual(patched.getProperties().fontColor, wrapped);
+      patched.update({ fontColor: null });
+      patched.update({ fontColor: RED_TEXT.base });
+      assert.deepEqual(patched.getProperties().fontColor, wrapped);
+      expectTypeError(() => ws.addShape({ anchor: box, fontColor: 5 }));
+      expectTypeError(() => patched.update({ fontColor: 'red' }));
+    });
+  });
+
+  it('the keys survive a save and reload in both formats', () => {
+    withSheet((ws, wb) => {
+      const shape = ws.addShape({
+        anchor: box,
+        textAnchor: f.ShapeTextAnchor.Distributed,
+        textAlign: f.ShapeTextAlign.Distributed,
+        textInsetBottomPt: 6,
+        fontSizePt: 18,
+        fontColor: RED_TEXT,
+      });
+      const want = textKeys(shape.getProperties());
+      for (const format of formats()) {
+        const loaded = f.Workbook.load(wb.save(format));
+        try {
+          const got = textKeys(loaded.sheet(0).shape(shape.objectId).getProperties());
+          assert.equal(got.textAnchor, want.textAnchor, `format ${format}`);
+          assert.equal(got.textAlign, want.textAlign, `format ${format}`);
+          assert.equal(got.textInsetBottomPt, 6, `format ${format}`);
+          assert.equal(got.fontSizePt, 18, `format ${format}`);
+          assert.equal(got.fontColor.base.argb >>> 0, 0xffff0000, `format ${format}`);
+        } finally {
+          loaded.dispose();
+        }
+      }
+    });
+  });
+
+  it('updating a shape with its own properties changes nothing', () => {
+    withSheet((ws) => {
+      const shapes = [
+        ws.addShape({ anchor: box, text: 'Hello' }),
+        ws.addShape({ anchor: box, textBox: true, text: 'Box', textAlign: f.ShapeTextAlign.Center }),
+        ws.addShape({ anchor: box, presetGeometry: 'straightConnector1' }),
+      ];
+      for (const shape of shapes) {
+        const before = shape.getProperties();
+        shape.update(before);
+        assert.deepEqual(shape.getProperties(), before);
+      }
+    });
+  });
+
+  it('a connector refuses a text key that differs from what it reads and takes the null it reads', () => {
+    withSheet((ws) => {
+      const connector = ws.addShape({ anchor: box, presetGeometry: 'straightConnector1' });
+      for (const patch of [
+        { textAnchor: f.ShapeTextAnchor.Center },
+        { textAlign: f.ShapeTextAlign.Right },
+        { textInsetLeftPt: 1 },
+        { fontSizePt: 14 },
+        { fontColor: RED_TEXT },
+      ]) {
+        expectCode(() => connector.update(patch), f.StatusCode.InvalidArgument);
+      }
+      connector.update({ textAnchor: null, fontColor: null });
+      assert.deepEqual(textKeys(connector.getProperties()), Object.fromEntries(TEXT_KEYS.map((key) => [key, null])));
+    });
+  });
+
+  it('an enum out of its range is InvalidArgument and a number of the wrong type is a TypeError', () => {
+    withSheet((ws) => {
+      const shape = ws.addShape({ anchor: box });
+      expectCode(() => shape.update({ textAnchor: 5 }), f.StatusCode.InvalidArgument);
+      expectCode(() => shape.update({ textAlign: 7 }), f.StatusCode.InvalidArgument);
+      expectCode(() => shape.update({ fontSizePt: 0 }), f.StatusCode.InvalidArgument);
+      expectCode(() => shape.update({ fontSizePt: 4000.004 }), f.StatusCode.InvalidArgument);
+      expectCode(() => shape.update({ textInsetTopPt: Number.NaN }), f.StatusCode.InvalidArgument);
+      expectTypeError(() => shape.update({ textAnchor: '1' }));
+      expectTypeError(() => shape.update({ fontSizePt: true }));
+      assert.equal(shape.getProperties().textAnchor, f.ShapeTextAnchor.Top);
+    });
+  });
+});
+
+describe('shape effective style', () => {
+  it('a default shape draws the accent fill and line with the light minor font', () => {
+    withSheet((ws) => {
+      const style = ws.addShape({ anchor: box }).getEffectiveStyle();
+      assert.equal(style.fill.none, false);
+      assert.equal(style.fill.other, false);
+      assert.equal(argbOf(style.fill.color), 0xff156082);
+      assert.equal(style.line.none, false);
+      assert.equal(argbOf(style.line.color), 0xff042433);
+      assert.equal(style.line.widthPt, 1.5);
+      assert.equal(style.fontScheme, f.FontScheme.Minor);
+      assert.equal(argbOf(style.fontColor), 0xffffffff);
+      assert.equal(style.fontSizePt, 11);
+    });
+  });
+
+  it('a text box is white with a grey 0.75 pt line and a connector has no fill', () => {
+    withSheet((ws) => {
+      const textBox = ws.addShape({ anchor: box, textBox: true }).getEffectiveStyle();
+      assert.equal(argbOf(textBox.fill.color), 0xffffffff);
+      assert.equal(argbOf(textBox.line.color), 0xffbcbcbc);
+      assert.equal(textBox.line.widthPt, 0.75);
+
+      const connector = ws.addShape({ anchor: box, presetGeometry: 'straightConnector1' }).getEffectiveStyle();
+      assert.equal(connector.fill.none, true);
+      assert.equal(connector.line.none, false);
+      assert.equal(argbOf(connector.line.color), 0xff156082);
+      assert.equal(connector.line.widthPt, 1.5);
+    });
+  });
+
+  it('an explicit paint overrides the style', () => {
+    withSheet((ws) => {
+      const shape = ws.addShape({ anchor: box, fill: { color: '#FF0000' }, line: { none: true } });
+      const style = shape.getEffectiveStyle();
+      assert.equal(argbOf(style.fill.color), 0xffff0000);
+      assert.equal(style.line.none, true);
+      assert.equal(style.line.widthPt, null);
+    });
+  });
+
+  it('the stated font size and colour win over the style', () => {
+    withSheet((ws) => {
+      const shape = ws.addShape({ anchor: box, text: 'Hi', fontSizePt: 20, fontColor: RED_TEXT });
+      const style = shape.getEffectiveStyle();
+      assert.equal(style.fontSizePt, 20);
+      assert.equal(argbOf(style.fontColor), 0xffff0000);
     });
   });
 });

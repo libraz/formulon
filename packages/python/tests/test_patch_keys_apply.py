@@ -12,6 +12,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 import formulon
 from formulon import (
+    AnchorKind,
     BlanksAs,
     BorderStyle,
     ChartAxisCrosses,
@@ -31,6 +32,7 @@ from formulon import (
     ChartTickLabelPosition,
     Color,
     ColorKind,
+    DrawingAnchorInput,
     FillPattern,
     FontFamily,
     FontScheme,
@@ -39,6 +41,9 @@ from formulon import (
     GradientStop,
     HorizontalAlign,
     ReadingOrder,
+    ShapeInput,
+    ShapeTextAlign,
+    ShapeTextAnchor,
     UnderlineStyle,
     VerticalAlign,
     Workbook,
@@ -521,6 +526,27 @@ TABLE_COLUMN = PatchType(
 )
 
 
+SHAPE = PatchType(
+    make=lambda ws, wb: ws.add_shape(
+        ShapeInput(
+            anchor=DrawingAnchorInput(kind=AnchorKind.TWO_CELL, from_row=1, from_col=1, to_row=5, to_col=4), text="Text"
+        )
+    ),
+    update=lambda shape, **patch: shape.update(**patch),
+    read=lambda shape: shape.get_properties(),
+    cases={
+        "text_anchor": Case(ShapeTextAnchor.CENTER, clear=True),
+        "text_align": Case(ShapeTextAlign.RIGHT, clear=True),
+        "text_inset_left_pt": Case(10, want=10.0, clear=True),
+        "text_inset_top_pt": Case(11, want=11.0, clear=True),
+        "text_inset_right_pt": Case(12, want=12.0, clear=True),
+        "text_inset_bottom_pt": Case(13, want=13.0, clear=True),
+        "font_size_pt": Case(14, want=14.0, clear=True),
+        "font_color": Case(_rgb(0xFFFF0000), get=lambda r: _paint_argb(r.font_color), want=0xFFFF0000, clear=True),
+    },
+)
+
+
 TYPES: Dict[str, PatchType] = {
     "ChartFillPatch": CHART_FILL,
     "ChartLinePatch": CHART_LINE,
@@ -539,6 +565,7 @@ TYPES: Dict[str, PatchType] = {
     "AlignmentPatch": ALIGNMENT,
     "CellProtectionPatch": PROTECTION,
     "TableColumnPatch": TABLE_COLUMN,
+    "ShapePatch": SHAPE,
 }
 
 #: Keys with no public readback, by type; each value is the reason.

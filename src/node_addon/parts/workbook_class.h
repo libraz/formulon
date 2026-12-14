@@ -642,6 +642,7 @@ class Workbook : public Napi::ObjectWrap<Workbook> {
   Napi::Value UpdateShape(const Napi::CallbackInfo& info);
   Napi::Value UpdatePicture(const Napi::CallbackInfo& info);
   Napi::Value GetShape(const Napi::CallbackInfo& info);
+  Napi::Value GetShapeEffectiveStyle(const Napi::CallbackInfo& info);
   Napi::Value GetSlicer(const Napi::CallbackInfo& info);
   Napi::Value AddSlicer(const Napi::CallbackInfo& info);
   Napi::Value UpdateSlicer(const Napi::CallbackInfo& info);

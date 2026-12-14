@@ -150,6 +150,8 @@ export {
   PivotSortOrder,
   ReadingOrder,
   RefMode,
+  ShapeTextAlign,
+  ShapeTextAnchor,
   ShapeTextVert,
   SheetKind,
   SheetViewMode,

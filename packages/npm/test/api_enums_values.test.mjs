@@ -199,6 +199,18 @@ describe('enum tables list their members at the exact ordinals', () => {
       MongolianVert: 6,
     });
     assert.equal(f.ShapeTextVert.Absent, undefined);
+    assertTable('ShapeTextAnchor', { Top: 0, Center: 1, Bottom: 2, Justify: 3, Distributed: 4 });
+    assertTable('ShapeTextAlign', {
+      Left: 0,
+      Center: 1,
+      Right: 2,
+      Justify: 3,
+      Distributed: 4,
+      JustifyLow: 5,
+      ThaiDistributed: 6,
+    });
+    assert.equal(f.ShapeTextAnchor.Absent, undefined);
+    assert.equal(f.ShapeTextAlign.Absent, undefined);
   });
 
   it('PivotSortOrder starts at Manual and SlicerSortOrder at Ascending', () => {

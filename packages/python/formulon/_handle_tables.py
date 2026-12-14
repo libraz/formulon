@@ -103,6 +103,7 @@ HANDLE_FORWARDERS = {
     "PivotCache.set_record_value": None,
     "PivotCache.set_worksheet_source": None,
     "PivotCache.update_options": "update_pivot_cache_options",
+    "Shape.get_effective_style": "get_shape_effective_style",
     "Shape.get_properties": "get_shape",
     "Shape.set_z_order": "set_drawing_z_order",
     "Shape.snapshot": "snapshot_drawing",

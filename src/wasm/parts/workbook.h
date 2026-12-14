@@ -597,6 +597,7 @@ class JsWorkbook {
   void updateShape(uint32_t sheet, uint32_t objectId, emscripten::val spec);
   void updatePicture(uint32_t sheet, uint32_t objectId, emscripten::val spec);
   emscripten::val getShape(uint32_t sheet, uint32_t objectId) const;
+  emscripten::val getShapeEffectiveStyle(uint32_t sheet, uint32_t objectId) const;
 
   emscripten::val getSlicer(uint32_t sheet, uint32_t objectId) const;
   uint32_t addSlicer(uint32_t sheet, uint32_t tableSheet, uint32_t table, uint32_t column, emscripten::val spec);
@@ -986,6 +987,15 @@ struct ChartPatchArena : std::deque<std::string> {
   std::deque<std::vector<fm_chart_literal_info_t>> literals;
   std::deque<std::vector<fm_color_transform_t>> transforms;
 };
+
+/// Reads a `DrawingColorInput` (`{ base, transforms? }`, or a bare `Color`) named `field`; the `resolved*` keys of a
+/// read-back are not read. A non-object is a type error, and errors report `field`, `field.base` and
+/// `field.transforms[]`.
+fm_drawing_color_t read_drawing_color(JsNarrowNumericReader& r, ChartPatchArena& arena, const emscripten::val& v,
+                                      const char* field);
+
+/// A `DrawingColor`: the base, the transforms in document order and the rendered colour and transparency.
+emscripten::val drawing_color_to_val(const fm_drawing_color_t& color);
 
 /// The `ChartFill` / `ChartLine` record of a shape's or chart element's paint, `null` when it states no element of
 /// its own (the all-zero record).

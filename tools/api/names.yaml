@@ -97,6 +97,8 @@ enum_families:
   reading_direction: [enum.reading_order, enum.cf_data_bar_direction]
   chart_line_end: [enum.chart_line_end_type, enum.chart_line_end_size]
   host_argument_kind: [enum.host_param_kind, enum.host_arg_kind]
+  # text-body placement of a shape: direction, vertical position, paragraph alignment
+  shape_text: [enum.shape_text_vert, enum.shape_text_anchor, enum.shape_text_align]
 enum_distinct:
   - { enums: [enum.cell_shift, enum.chart_axis_position], reason: "share Left / Right: the direction cells shift vs where a chart axis sits" }
   - { enums: [enum.cell_shift, enum.chart_label_position], reason: "share Left / Right: the direction cells shift vs where a data label sits" }
@@ -127,6 +129,18 @@ enum_distinct:
   - { enums: [enum.pivot_filter_value_kind, enum.underline_style], reason: "share None / Double: filter operand kind vs font underline; values follow the OOXML vocabulary order" }
   - { enums: [enum.chart_tick_label_position, enum.shape_paint], reason: "share Absent / None: tick-label placement vs shape fill paint; Absent is the not-set value both carry" }
   - { enums: [enum.fill_pattern, enum.shape_paint], reason: "share None / Solid: cell fill pattern vs shape fill paint; values follow the OOXML vocabulary order" }
+  - { enums: [enum.shape_text_anchor, enum.vertical_align], reason: "share Top / Center / Bottom / Justify / Distributed: the vertical position of a shape's text vs cell vertical alignment; the cell enum starts at General and carries no Absent" }
+  - { enums: [enum.shape_text_align, enum.horizontal_align], reason: "share Left / Center / Right / Justify / Distributed: paragraph alignment in a shape vs cell horizontal alignment; the cell enum starts at General and carries Fill / CenterContinuous" }
+  - { enums: [enum.cell_shift, enum.shape_text_align], reason: "share Left / Right: the direction cells shift vs paragraph alignment in a shape's text" }
+  - { enums: [enum.chart_axis_position, enum.shape_text_align], reason: "share Left / Right: axis side vs paragraph alignment in a shape's text" }
+  - { enums: [enum.chart_label_position, enum.shape_text_align], reason: "share Left / Center / Right: data-label placement vs paragraph alignment in a shape's text" }
+  - { enums: [enum.chart_legend_position, enum.shape_text_align], reason: "share Left / Right: legend placement vs paragraph alignment in a shape's text" }
+  - { enums: [enum.phonetic_alignment, enum.shape_text_align], reason: "share Left / Center / Distributed: furigana alignment vs paragraph alignment in a shape's text" }
+  - { enums: [enum.shape_text_align, enum.vertical_align], reason: "share Center / Justify / Distributed: paragraph alignment in a shape's text vs cell vertical alignment" }
+  - { enums: [enum.chart_axis_position, enum.shape_text_anchor], reason: "share Top / Bottom: axis side vs the vertical position of a shape's text" }
+  - { enums: [enum.chart_legend_position, enum.shape_text_anchor], reason: "share Top / Bottom: legend placement vs the vertical position of a shape's text" }
+  - { enums: [enum.horizontal_align, enum.shape_text_anchor], reason: "share Center / Justify / Distributed: cell horizontal alignment vs the vertical position of a shape's text" }
+  - { enums: [enum.phonetic_alignment, enum.shape_text_anchor], reason: "share Center / Distributed: furigana alignment vs the vertical position of a shape's text" }
   - { enums: [enum.cf_match_kind, enum.cf_rule_type], reason: "share ColorScale / DataBar / IconSet: kind of a matched rule's result vs kind of the rule" }
   - { enums: [enum.chart_label_position, enum.phonetic_alignment], reason: "share Left / Center: data-label placement vs furigana alignment; values follow the OOXML vocabulary order" }
   - { enums: [enum.horizontal_align, enum.phonetic_alignment], reason: "share Left / Center / Distributed: cell horizontal alignment vs furigana alignment; values follow the OOXML vocabulary order" }
@@ -2368,6 +2382,120 @@ entries:
     js: MongolianVert
     py: MONGOLIAN_VERT
     surfaces: [c, wasm, native, py]
+  enum.shape_text_anchor:
+    kind: enum
+    c: fm_shape_text_anchor_t
+    js: ShapeTextAnchor
+    py: ShapeTextAnchor
+    surfaces: [c, wasm, native, py]
+  constant.fm_shape_text_anchor_absent:
+    kind: constant
+    c: FM_SHAPE_TEXT_ANCHOR_ABSENT
+    enum: enum.shape_text_anchor
+    surfaces: [c]
+  constant.fm_shape_text_anchor_top:
+    kind: constant
+    c: FM_SHAPE_TEXT_ANCHOR_TOP
+    enum: enum.shape_text_anchor
+    js: Top
+    py: TOP
+    surfaces: [c, wasm, native, py]
+  constant.fm_shape_text_anchor_center:
+    kind: constant
+    c: FM_SHAPE_TEXT_ANCHOR_CENTER
+    enum: enum.shape_text_anchor
+    js: Center
+    py: CENTER
+    surfaces: [c, wasm, native, py]
+  constant.fm_shape_text_anchor_bottom:
+    kind: constant
+    c: FM_SHAPE_TEXT_ANCHOR_BOTTOM
+    enum: enum.shape_text_anchor
+    js: Bottom
+    py: BOTTOM
+    surfaces: [c, wasm, native, py]
+  constant.fm_shape_text_anchor_justify:
+    kind: constant
+    c: FM_SHAPE_TEXT_ANCHOR_JUSTIFY
+    enum: enum.shape_text_anchor
+    js: Justify
+    py: JUSTIFY
+    surfaces: [c, wasm, native, py]
+  constant.fm_shape_text_anchor_distributed:
+    kind: constant
+    c: FM_SHAPE_TEXT_ANCHOR_DISTRIBUTED
+    enum: enum.shape_text_anchor
+    js: Distributed
+    py: DISTRIBUTED
+    surfaces: [c, wasm, native, py]
+  enum.shape_text_align:
+    kind: enum
+    c: fm_shape_text_align_t
+    js: ShapeTextAlign
+    py: ShapeTextAlign
+    surfaces: [c, wasm, native, py]
+  constant.fm_shape_text_align_absent:
+    kind: constant
+    c: FM_SHAPE_TEXT_ALIGN_ABSENT
+    enum: enum.shape_text_align
+    surfaces: [c]
+  constant.fm_shape_text_align_left:
+    kind: constant
+    c: FM_SHAPE_TEXT_ALIGN_LEFT
+    enum: enum.shape_text_align
+    js: Left
+    py: LEFT
+    surfaces: [c, wasm, native, py]
+  constant.fm_shape_text_align_center:
+    kind: constant
+    c: FM_SHAPE_TEXT_ALIGN_CENTER
+    enum: enum.shape_text_align
+    js: Center
+    py: CENTER
+    surfaces: [c, wasm, native, py]
+  constant.fm_shape_text_align_right:
+    kind: constant
+    c: FM_SHAPE_TEXT_ALIGN_RIGHT
+    enum: enum.shape_text_align
+    js: Right
+    py: RIGHT
+    surfaces: [c, wasm, native, py]
+  constant.fm_shape_text_align_justify:
+    kind: constant
+    c: FM_SHAPE_TEXT_ALIGN_JUSTIFY
+    enum: enum.shape_text_align
+    js: Justify
+    py: JUSTIFY
+    surfaces: [c, wasm, native, py]
+  constant.fm_shape_text_align_distributed:
+    kind: constant
+    c: FM_SHAPE_TEXT_ALIGN_DISTRIBUTED
+    enum: enum.shape_text_align
+    js: Distributed
+    py: DISTRIBUTED
+    surfaces: [c, wasm, native, py]
+  constant.fm_shape_text_align_justify_low:
+    kind: constant
+    c: FM_SHAPE_TEXT_ALIGN_JUSTIFY_LOW
+    enum: enum.shape_text_align
+    js: JustifyLow
+    py: JUSTIFY_LOW
+    surfaces: [c, wasm, native, py]
+  constant.fm_shape_text_align_thai_distributed:
+    kind: constant
+    c: FM_SHAPE_TEXT_ALIGN_THAI_DISTRIBUTED
+    enum: enum.shape_text_align
+    js: ThaiDistributed
+    py: THAI_DISTRIBUTED
+    surfaces: [c, wasm, native, py]
+  record.shape_effective_style:
+    kind: record
+    role: result
+    c: fm_shape_effective_style_info_t
+    js: ShapeEffectiveStyle
+    py: ShapeEffectiveStyle
+    color: resolved
+    surfaces: [c, wasm, native, py]
   enum.slicer_sort:
     kind: enum
     c: fm_slicer_sort_order_t
@@ -4395,7 +4523,7 @@ entries:
     c: fm_shape_patch_t
     js: ShapePatch
     surfaces: [c, wasm, native]
-    clearable: [fill, line, text_vert]
+    clearable: [fill, line, text_vert, text_anchor, text_align, text_inset_left_pt, text_inset_top_pt, text_inset_right_pt, text_inset_bottom_pt, font_size_pt, font_color]
     read_only_keys: [object_id, kind, start_connection, end_connection]
   record.picture_patch:
     kind: record
@@ -10417,7 +10545,7 @@ entries:
     c: fm_sheet_add_shape
     js: addShape
     py: add_shape
-    params: { text_box: bool, fill_kind: "enum:shape_paint", line_kind: "enum:shape_paint" }
+    params: { text_box: bool }
     surfaces: [c, wasm, native, py]
     was: { c: fm_sheet_insert_shape, js: insertShape, py: insert_shape }
     add_returns: handle
@@ -11155,6 +11283,18 @@ entries:
     surfaces: [c, wasm, native, py]
     missing: null
     handle: { class: Shape, supplies: [sheet, object_id] }
+  shape_effective_style.get:
+    kind: op
+    scope: sheet
+    sheet_kinds: worksheet_or_chartsheet
+    noun: shape_effective_style
+    c: fm_sheet_get_shape_effective_style
+    js: getShapeEffectiveStyle
+    py: get_shape_effective_style
+    color: resolved
+    surfaces: [c, wasm, native, py]
+    missing: null
+    handle: { class: Shape, js: getEffectiveStyle, py: get_effective_style, supplies: [sheet, object_id] }
   slicer.get:
     kind: op
     scope: sheet

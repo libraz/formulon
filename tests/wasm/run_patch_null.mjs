@@ -16,6 +16,17 @@ const SPARKLINE_COLORS = [
   'colorLow',
 ];
 
+const SHAPE_TEXT_KEYS = [
+  'textAnchor',
+  'textAlign',
+  'textInsetLeftPt',
+  'textInsetTopPt',
+  'textInsetRightPt',
+  'textInsetBottomPt',
+  'fontSizePt',
+  'fontColor',
+];
+
 const FAMILIES = {
   'Sheet.updateView': {
     keys: [
@@ -79,9 +90,10 @@ const FAMILIES = {
       'rotationDeg',
       'flipH',
       'flipV',
+      ...SHAPE_TEXT_KEYS,
     ],
     // `description` takes `null` on every drawing object.
-    clearable: ['description', 'fill', 'line'],
+    clearable: ['description', 'fill', 'line', ...SHAPE_TEXT_KEYS],
     setup: (wb) => wb.addShape(0, { presetGeometry: 'rect', anchor: { fromRow: 1, fromCol: 1, toRow: 4, toCol: 4 } }),
     apply: (wb, patch, id) => wb.updateShape(0, id, patch),
   },

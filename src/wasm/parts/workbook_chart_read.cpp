@@ -231,7 +231,8 @@ constexpr RdField kInfoRd[] = {
     RD_END,
 };
 
-/// A `DrawingColor`: the base, the transforms in document order and the rendered colour and transparency.
+}  // namespace
+
 val drawing_color_to_val(const fm_drawing_color_t& color) {
   val o = val::object();
   o.set("base", js_color_spec(color.base));
@@ -256,6 +257,8 @@ val drawing_color_to_val(const fm_drawing_color_t& color) {
         color.has_resolved_transparency_pct != 0 ? val(color.resolved_transparency_pct) : val::null());
   return o;
 }
+
+namespace {
 
 val fields_to_val(const void* base, const RdField* f) {
   val o = val::object();

@@ -212,7 +212,8 @@ fm_chart_line_end_t read_line_end(JsNarrowNumericReader& r, const val& v, const 
   return end;
 }
 
-/// A `DrawingColorInput`: a `Color`, or `{ base, transforms? }`. The `resolved*` keys of a read-back are not read.
+}  // namespace
+
 fm_drawing_color_t read_drawing_color(JsNarrowNumericReader& r, Arena& arena, const val& v, const char* field) {
   fm_drawing_color_t out{};
   if (!r.require_object(v, field)) {
@@ -257,6 +258,8 @@ fm_drawing_color_t read_drawing_color(JsNarrowNumericReader& r, Arena& arena, co
   out.transform_count = static_cast<uint32_t>(arena.transforms.back().size());
   return out;
 }
+
+namespace {
 
 /// A series input: reference text (an empty one is refused), or the read-back shape `{ kind, formula, literal }`.
 fm_chart_data_source_spec_t read_source(JsNarrowNumericReader& r, Arena& arena, const val& v, const char* field) {

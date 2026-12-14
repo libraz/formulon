@@ -338,11 +338,11 @@ void Workbook::RecordCurrentRawCallStatus(fm_status_t rc) noexcept {
     if (context != nullptr) {
       const std::size_t context_length = std::char_traits<char>::length(context);
       constexpr std::size_t marker_length = sizeof(kAppliedMarker) - 1;
-      const bool marker_matches = context_length >= marker_length &&
-                                  std::char_traits<char>::compare(context + context_length - marker_length,
-                                                                  kAppliedMarker, marker_length) == 0;
-      applied = marker_matches &&
-                (context_length == marker_length || context[context_length - marker_length - 1] == ' ');
+      const bool marker_matches =
+          context_length >= marker_length &&
+          std::char_traits<char>::compare(context + context_length - marker_length, kAppliedMarker, marker_length) == 0;
+      applied =
+          marker_matches && (context_length == marker_length || context[context_length - marker_length - 1] == ' ');
     }
   }
   active_raw_call_->applied_ = applied;
@@ -597,6 +597,7 @@ Napi::Function Workbook::GetClass(Napi::Env env) {
           GuardedInstanceMethod<&Workbook::UpdateShape, 0x3ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x4ULL>("updateShape"),
           GuardedInstanceMethod<&Workbook::UpdatePicture, 0x3ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x4ULL>("updatePicture"),
           GuardedInstanceMethod<&Workbook::GetShape, 0x3ULL>("getShape"),
+          GuardedInstanceMethod<&Workbook::GetShapeEffectiveStyle, 0x3ULL>("getShapeEffectiveStyle"),
           GuardedInstanceMethod<&Workbook::GetSlicer, 0x3ULL>("getSlicer"),
           GuardedInstanceMethod<&Workbook::AddSlicer, 0xFULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x10ULL>("addSlicer"),
           GuardedInstanceMethod<&Workbook::UpdateSlicer, 0x3ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x4ULL>("updateSlicer"),

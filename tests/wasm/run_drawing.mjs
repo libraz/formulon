@@ -1,6 +1,17 @@
 import assert from 'node:assert/strict';
 import { deflateSync } from 'node:zlib';
-import { AnchorEditAs, AnchorKind, DrawingObjectKind, ImageFormat, StatusCode } from '../../packages/npm/common.mjs';
+import {
+  AnchorEditAs,
+  AnchorKind,
+  ColorKind,
+  DrawingObjectKind,
+  FontScheme,
+  ImageFormat,
+  ShapeTextAlign,
+  ShapeTextAnchor,
+  ShapeTextVert,
+  StatusCode,
+} from '../../packages/npm/common.mjs';
 import { expectFailure, readZipEntryText, zipNames, zipStore } from './smoke_support.mjs';
 
 const EMU_PER_PX = 9525;
@@ -282,6 +293,204 @@ export function registerDrawing(Module, test) {
 
       wb.removeDrawingObject(0, id);
       assert.equal(wb.getShape(0, id), null);
+    });
+  });
+
+  const BOX = { anchor: { fromRow: 1, fromCol: 1, toRow: 4, toCol: 4 }, presetGeometry: 'rect' };
+  const TEXT_KEYS = [
+    'textAnchor',
+    'textAlign',
+    'textInsetLeftPt',
+    'textInsetTopPt',
+    'textInsetRightPt',
+    'textInsetBottomPt',
+    'fontSizePt',
+    'fontColor',
+  ];
+  const drawingXml = (wb) => {
+    const saved = wb.save();
+    return readZipEntryText(
+      saved,
+      zipNames(saved).find((name) => name.startsWith('xl/drawings/drawing')),
+    );
+  };
+
+  test('a shape inserted without text keys reads the default body and no stated size or colour of its own', () => {
+    withWorkbook(Module, (wb) => {
+      const shape = wb.getShape(0, wb.addShape(0, { ...BOX, textVert: null }));
+      assert.equal(shape.textVert, null);
+      assert.equal(shape.textAnchor, ShapeTextAnchor.Top);
+      assert.equal(shape.textAlign, ShapeTextAlign.Left);
+      assert.equal(shape.textInsetLeftPt, null);
+      assert.equal(shape.textInsetTopPt, null);
+      assert.equal(shape.textInsetRightPt, null);
+      assert.equal(shape.textInsetBottomPt, null);
+      assert.equal(shape.fontSizePt, 11);
+      assert.equal(shape.fontColor, null);
+
+      const box = wb.getShape(0, wb.addShape(0, { ...BOX, textBox: true }));
+      assert.equal(box.textVert, ShapeTextVert.Horz);
+      assert.equal(box.textAlign, null);
+    });
+  });
+
+  test('the text keys set on insert and update read back, and null clears each', () => {
+    withWorkbook(Module, (wb) => {
+      const id = wb.addShape(0, {
+        ...BOX,
+        text: 'Text',
+        textAnchor: ShapeTextAnchor.Center,
+        textAlign: ShapeTextAlign.Right,
+        textInsetLeftPt: 1.5,
+        textInsetTopPt: 2.5,
+        textInsetRightPt: 3.5,
+        textInsetBottomPt: 4.5,
+        fontSizePt: 14,
+        fontColor: { base: { kind: ColorKind.Rgb, argb: 0xff112233 } },
+      });
+      const added = wb.getShape(0, id);
+      assert.equal(added.textAnchor, ShapeTextAnchor.Center);
+      assert.equal(added.textAlign, ShapeTextAlign.Right);
+      assert.deepEqual(
+        [added.textInsetLeftPt, added.textInsetTopPt, added.textInsetRightPt, added.textInsetBottomPt],
+        [1.5, 2.5, 3.5, 4.5],
+      );
+      assert.equal(added.fontSizePt, 14);
+      assert.equal(added.fontColor.base.argb & 0xffffff, 0x112233);
+
+      wb.updateShape(0, id, {
+        textAnchor: ShapeTextAnchor.Bottom,
+        textAlign: ShapeTextAlign.Center,
+        textInsetLeftPt: 5,
+        textInsetTopPt: 6,
+        textInsetRightPt: 7,
+        textInsetBottomPt: -1,
+        fontSizePt: 20,
+        fontColor: { base: { kind: ColorKind.Theme, theme: 4 } },
+      });
+      const set = wb.getShape(0, id);
+      assert.equal(set.textAnchor, ShapeTextAnchor.Bottom);
+      assert.equal(set.textAlign, ShapeTextAlign.Center);
+      assert.deepEqual(
+        [set.textInsetLeftPt, set.textInsetTopPt, set.textInsetRightPt, set.textInsetBottomPt],
+        [5, 6, 7, -1],
+      );
+      assert.equal(set.fontSizePt, 20);
+      assert.equal(set.fontColor.base.kind, ColorKind.Theme);
+      assert.equal(set.fontColor.base.theme, 4);
+
+      // A bare `Color` reads back as the `{ base }` form does.
+      const red = { kind: ColorKind.Rgb, argb: 0xffff0000 };
+      wb.updateShape(0, id, { fontColor: { base: red } });
+      const wrapped = wb.getShape(0, id).fontColor;
+      wb.updateShape(0, id, { fontColor: null });
+      wb.updateShape(0, id, { fontColor: red });
+      assert.deepEqual(wb.getShape(0, id).fontColor, wrapped);
+      const bareId = wb.addShape(0, { ...BOX, fontColor: red });
+      assert.deepEqual(wb.getShape(0, bareId).fontColor, wrapped);
+
+      // An omitted key keeps; each key clears on its own.
+      wb.updateShape(0, id, { textAnchor: null });
+      const kept = wb.getShape(0, id);
+      assert.equal(kept.textAnchor, null);
+      assert.equal(kept.textAlign, ShapeTextAlign.Center);
+      assert.equal(kept.fontSizePt, 20);
+
+      wb.updateShape(0, id, Object.fromEntries(TEXT_KEYS.map((key) => [key, null])));
+      const cleared = wb.getShape(0, id);
+      for (const key of TEXT_KEYS) assert.equal(cleared[key], null, key);
+    });
+  });
+
+  test('text keys outside their domain are refused and write nothing', () => {
+    withWorkbook(Module, (wb) => {
+      const id = wb.addShape(0, { ...BOX, text: 'Text' });
+      const before = drawingXml(wb);
+      const bad = [
+        { textAnchor: 5 },
+        { textAnchor: -1 },
+        { textAlign: 7 },
+        { fontSizePt: 0 },
+        { fontSizePt: 4000.004 },
+        { fontSizePt: Number.NaN },
+        { textInsetTopPt: Number.NaN },
+        { textInsetLeftPt: Number.POSITIVE_INFINITY },
+        { fontColor: { base: { kind: ColorKind.Indexed, indexed: 3 } } },
+        { fontColor: { base: { kind: ColorKind.Theme, theme: 12 } } },
+      ];
+      for (const patch of bad) {
+        expectFailure(() => wb.updateShape(0, id, patch), StatusCode.InvalidArgument);
+        expectFailure(() => wb.addShape(0, { ...BOX, ...patch }), StatusCode.InvalidArgument);
+      }
+      assert.throws(() => wb.updateShape(0, id, { textAnchor: 'top' }), TypeError);
+      // The raw layer takes a `Color` bare, as a chart fill colour does; a colour string is the facade's.
+      for (const value of ['#112233', 5]) {
+        assert.throws(
+          () => wb.updateShape(0, id, { fontColor: value }),
+          (e) => e instanceof TypeError && e.message.includes('patch.fontColor') && !e.message.includes('fill'),
+        );
+        assert.throws(
+          () => wb.addShape(0, { ...BOX, fontColor: value }),
+          (e) => e instanceof TypeError && e.message.includes('spec.fontColor') && !e.message.includes('fill'),
+        );
+      }
+      assert.throws(
+        () => wb.addShape(0, { ...BOX, fontColor: { base: '#112233' } }),
+        (e) => e instanceof TypeError && e.message.includes('spec.fontColor.base') && !e.message.includes('fill'),
+      );
+      assert.equal(drawingXml(wb), before);
+    });
+  });
+
+  test('updating a shape with its own read writes nothing, for a shape, a text box and a connector', () => {
+    withWorkbook(Module, (wb) => {
+      const ids = [
+        wb.addShape(0, { ...BOX, text: 'Text', textAnchor: ShapeTextAnchor.Center, fontSizePt: 14 }),
+        wb.addShape(0, { ...BOX, textBox: true, text: 'Box' }),
+        wb.addShape(0, { ...BOX, presetGeometry: 'straightConnector1' }),
+      ];
+      for (const id of ids) {
+        const before = drawingXml(wb);
+        const { objectId, kind, presetGeometry, startConnection, endConnection, adjustValues, ...own } = wb.getShape(
+          0,
+          id,
+        );
+        wb.updateShape(0, id, { ...own, adjustValues });
+        assert.equal(drawingXml(wb), before);
+      }
+    });
+  });
+
+  test('a connector refuses a text key that differs from what it reads', () => {
+    withWorkbook(Module, (wb) => {
+      const id = wb.addShape(0, { ...BOX, presetGeometry: 'straightConnector1' });
+      const connector = wb.getShape(0, id);
+      for (const key of TEXT_KEYS) assert.equal(connector[key], null, key);
+      const before = drawingXml(wb);
+      expectFailure(() => wb.updateShape(0, id, { textAnchor: ShapeTextAnchor.Center }), StatusCode.InvalidArgument);
+      expectFailure(() => wb.updateShape(0, id, { fontSizePt: 14 }), StatusCode.InvalidArgument);
+      wb.updateShape(0, id, { textAnchor: null, fontColor: null });
+      assert.equal(drawingXml(wb), before);
+    });
+  });
+
+  test('getShapeEffectiveStyle resolves the paint and font of a default rectangle against the theme', () => {
+    withWorkbook(Module, (wb) => {
+      const style = wb.getShapeEffectiveStyle(0, wb.addShape(0, BOX));
+      assert.equal(style.fill.none, false);
+      assert.equal(style.fill.color.resolved.argb >>> 0, 0xff156082);
+      assert.equal(style.line.none, false);
+      assert.equal(style.line.color.resolved.argb >>> 0, 0xff042433);
+      assert.equal(style.line.widthPt, 1.5);
+      assert.equal(style.fontScheme, FontScheme.Minor);
+      assert.equal(style.fontColor.resolved.argb >>> 0, 0xffffffff);
+      assert.equal(style.fontSizePt, 11);
+
+      const connector = wb.getShapeEffectiveStyle(0, wb.addShape(0, { ...BOX, presetGeometry: 'straightConnector1' }));
+      assert.equal(connector.fill.none, true);
+      assert.equal(connector.line.color.resolved.argb >>> 0, 0xff156082);
+
+      assert.equal(wb.getShapeEffectiveStyle(0, 9999), null);
     });
   });
 
