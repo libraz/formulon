@@ -41,34 +41,43 @@ constexpr NewSheetMargins kPtBrMargins = {
     PageMargins{0.511811024, 0.511811024, 0.78740157499999996, 0.78740157499999996, 0.31496062000000002,
                 0.31496062000000002}};
 
-// @size-budget: 3 KB
+// @size-budget: 5 KB
 // Indexed by `ExcelLocale`; values from Mac Excel 365 16.113 new workbooks (column words and totals labels
 // 16.114). Windows profiles reuse the rows; their totals
 // labels are estimates from the Mac measurement.
 constexpr NewWorkbookDefaults kDefaults[] = {
-    {"游ゴシック", 128, 6, false, 20, "Sheet1", &kDefaultMargins, "グラフ", "図", "テーブル", "列", "集計"},  // ja_JP
-    {"Aptos Narrow", 0, 0, false, 16, "Sheet1", &kDefaultMargins, "Chart", "Picture", "Table", "Column",
-     "Total"},  // en_US
-    {"Aptos Narrow", 0, 0, false, 16, "Tabelle1", &kDeMargins, "Diagramm", "Grafik", "Tabelle", "Spalte",
-     "Ergebnis"},  // de_DE
-    {"Aptos Narrow", 0, 0, false, 16, "Feuil1", &kDefaultMargins, "Graphique", "Image", "Tableau", "Colonne",
-     "Total"},                                                                                               // fr_FR
-    {"等线", 134, 9, true, 16, "Sheet1", &kDefaultMargins, "图表", "图片", "表", "列", "汇总"},              // zh_CN
-    {"맑은 고딕", 129, 8, true, 18, "Sheet1", &kDefaultMargins, "차트", "그림", "표", "열", "요약"},         // ko_KR
-    {"Tahoma", 222, 0, false, 15, "Sheet1", &kDefaultMargins, "แผนภูมิ", "รูปภาพ", "Table", "คอลัมน์", "ผลรวม"},  // th_TH
-    {"Aptos Narrow", 0, 0, false, 16, "Hoja1", &kDefaultMargins, "Gráfico", "Imagen", "Tabla", "Columna",
-     "Total"},  // es_ES
-    {"Aptos Narrow", 0, 0, false, 16, "Hoja1", &kDefaultMargins, "Gráfico", "Imagen", "Tabla", "Columna",
-     "Total"},  // es_MX
-    {"Aptos Narrow", 0, 0, false, 16, "Planilha1", &kPtBrMargins, "Gráfico", "Imagem", "Tabela", "Coluna",
-     "Total"},  // pt_BR
-    {"Aptos Narrow", 204, 0, false, 16, "Лист1", &kDefaultMargins, "Диаграмма", "Рисунок", "Таблица", "Столбец",
-     "Итог"},                                                                                           // ru_RU
-    {"新細明體", 136, 9, true, 15, "工作表1", &kDefaultMargins, "圖表", "圖片", "表格", "欄", "合計"},  // zh_TW
+    {"游ゴシック", 128, 6, false, 20, "Sheet1", &kDefaultMargins, "グラフ", "図", "テーブル", "列", "集計",
+     "テキスト ボックス", "直線コネクタ", "直線矢印コネクタ", "カギ線コネクタ", "曲線コネクタ"},  // ja_JP
+    {"Aptos Narrow", 0, 0, false, 16, "Sheet1", &kDefaultMargins, "Chart", "Picture", "Table", "Column", "Total",
+     "TextBox", "Straight Connector", "Straight Arrow Connector", "Elbow Connector", "Curved Connector"},  // en_US
+    {"Aptos Narrow", 0, 0, false, 16, "Tabelle1", &kDeMargins, "Diagramm", "Grafik", "Tabelle", "Spalte", "Ergebnis",
+     "Textfeld", "Gerader Verbinder", "Gerader pfeilförmiger Verbinder", "Winkelförmiger Verbinder",
+     "Gekrümmter Verbinder"},  // de_DE
+    {"Aptos Narrow", 0, 0, false, 16, "Feuil1", &kDefaultMargins, "Graphique", "Image", "Tableau", "Colonne", "Total",
+     "ZoneTexte", "Lien droit", "Connecteur droit avec flèche", "Connecteur en angle", "Lien en arc"},  // fr_FR
+    {"等线", 134, 9, true, 16, "Sheet1", &kDefaultMargins, "图表", "图片", "表", "列", "汇总", "文本框", "直线连接线",
+     "直线箭头连接符", "肘形连接符", "曲线连接线"},  // zh_CN
+    {"맑은 고딕", 129, 8, true, 18, "Sheet1", &kDefaultMargins, "차트", "그림", "표", "열", "요약", "TextBox",
+     "직선 연결선", "직선 화살표 연결선", "꺾인 연결선", "곡선 연결선"},  // ko_KR
+    {"Tahoma", 222, 0, false, 15, "Sheet1", &kDefaultMargins, "แผนภูมิ", "รูปภาพ", "Table", "คอลัมน์", "ผลรวม", "กล่องข้อความ",
+     "ตัวเชื่อมต่อแบบตรง", "ลูกศรเชื่อมต่อแบบตรง", "ตัวเชื่อมต่อหักมุม", "ตัวเชื่อมต่อแบบโค้ง"},  // th_TH
+    {"Aptos Narrow", 0, 0, false, 16, "Hoja1", &kDefaultMargins, "Gráfico", "Imagen", "Tabla", "Columna", "Total",
+     "CuadroTexto", "Conector recto", "Conector recto de flecha", "Conector angular", "Conector curvado"},  // es_ES
+    {"Aptos Narrow", 0, 0, false, 16, "Hoja1", &kDefaultMargins, "Gráfico", "Imagen", "Tabla", "Columna", "Total",
+     "CuadroTexto", "Conector recto", "Conector recto de flecha", "Conector angular", "Conector curvado"},  // es_MX
+    {"Aptos Narrow", 0, 0, false, 16, "Planilha1", &kPtBrMargins, "Gráfico", "Imagem", "Tabela", "Coluna", "Total",
+     "TextBox", "Conector Reto", "Conector de Seta Reta", "Conector Angulado", "Conector em Curva"},  // pt_BR
+    {"Aptos Narrow", 204, 0, false, 16, "Лист1", &kDefaultMargins, "Диаграмма", "Рисунок", "Таблица", "Столбец", "Итог",
+     "Надпись", "Прямая соединительная линия", "Прямая соединительная линия со стрелкой",
+     "Соединительная линия уступом", "Кривая соединительная линия"},  // ru_RU
+    {"新細明體", 136, 9, true, 15, "工作表1", &kDefaultMargins, "圖表", "圖片", "表格", "欄", "合計", "文字方塊",
+     "直線連接器", "直線單箭頭接點", "肘形接點", "曲線連接器"},  // zh_TW
     {"Aptos Narrow", 0, 0, false, 16, "Foglio1", &kDefaultMargins, "Grafico", "Immagine", "Tabella", "Colonna",
-     "Totale"},  // it_IT
-    {"Aptos Narrow", 0, 0, false, 16, "Blad1", &kDefaultMargins, "Grafiek", "Afbeelding", "Tabel", "Kolom",
-     "Totaal"},  // nl_NL
+     "Totale", "CasellaDiTesto", "Connettore dritto", "Connettore dritto a freccia", "Connettore a gomito",
+     "Connettore curvo"},  // it_IT
+    {"Aptos Narrow", 0, 0, false, 16, "Blad1", &kDefaultMargins, "Grafiek", "Afbeelding", "Tabel", "Kolom", "Totaal",
+     "Tekstvak", "Rechte verbindingslijn", "Rechte verbindingslijn met pijl", "Gebogen verbindingslijn",
+     "Gekromde verbindingslijn"},  // nl_NL
 };
 static_assert(sizeof(kDefaults) / sizeof(kDefaults[0]) == static_cast<std::size_t>(ExcelLocale::kNlNL) + 1U,
               "one row per ExcelLocale");

@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "drawing/drawing_edit.h"
+#include "drawing/shape_default_names.h"
 #include "gtest/gtest.h"
 #include "io/ooxml/part_dom.h"
 #include "io/ooxml_reader.h"
@@ -225,6 +226,67 @@ TEST(DrawingNames, SetDrawingNameRenamesAndRejectsBadInput) {
   ASSERT_FALSE(static_cast<bool>(missing));
   EXPECT_EQ(missing.error().code, FormulonErrorCode::kNotFound);
   EXPECT_EQ(book.Items(0), (Items{{id, "Revenue"}}));
+}
+
+struct ShapeWords {
+  ExcelLocale locale;
+  const char* text_box;
+  const char* straight;
+  const char* straight_arrow;
+  const char* elbow;
+  const char* curved;
+};
+
+TEST(DrawingNames, TextBoxesAndConnectorsTakeTheLocaleWord) {
+  constexpr ShapeWords kWords[] = {
+      {ExcelLocale::kJaJP, "テキスト ボックス", "直線コネクタ", "直線矢印コネクタ", "カギ線コネクタ", "曲線コネクタ"},
+      {ExcelLocale::kEnUS, "TextBox", "Straight Connector", "Straight Arrow Connector", "Elbow Connector",
+       "Curved Connector"},
+      {ExcelLocale::kDeDE, "Textfeld", "Gerader Verbinder", "Gerader pfeilförmiger Verbinder",
+       "Winkelförmiger Verbinder", "Gekrümmter Verbinder"},
+      {ExcelLocale::kFrFR, "ZoneTexte", "Lien droit", "Connecteur droit avec flèche", "Connecteur en angle",
+       "Lien en arc"},
+      {ExcelLocale::kZhCN, "文本框", "直线连接线", "直线箭头连接符", "肘形连接符", "曲线连接线"},
+      {ExcelLocale::kKoKR, "TextBox", "직선 연결선", "직선 화살표 연결선", "꺾인 연결선", "곡선 연결선"},
+      {ExcelLocale::kThTH, "กล่องข้อความ", "ตัวเชื่อมต่อแบบตรง", "ลูกศรเชื่อมต่อแบบตรง", "ตัวเชื่อมต่อหักมุม", "ตัวเชื่อมต่อแบบโค้ง"},
+      {ExcelLocale::kEsES, "CuadroTexto", "Conector recto", "Conector recto de flecha", "Conector angular",
+       "Conector curvado"},
+      {ExcelLocale::kEsMX, "CuadroTexto", "Conector recto", "Conector recto de flecha", "Conector angular",
+       "Conector curvado"},
+      {ExcelLocale::kPtBR, "TextBox", "Conector Reto", "Conector de Seta Reta", "Conector Angulado",
+       "Conector em Curva"},
+      {ExcelLocale::kRuRU, "Надпись", "Прямая соединительная линия", "Прямая соединительная линия со стрелкой",
+       "Соединительная линия уступом", "Кривая соединительная линия"},
+      {ExcelLocale::kZhTW, "文字方塊", "直線連接器", "直線單箭頭接點", "肘形接點", "曲線連接器"},
+      {ExcelLocale::kItIT, "CasellaDiTesto", "Connettore dritto", "Connettore dritto a freccia", "Connettore a gomito",
+       "Connettore curvo"},
+      {ExcelLocale::kNlNL, "Tekstvak", "Rechte verbindingslijn", "Rechte verbindingslijn met pijl",
+       "Gebogen verbindingslijn", "Gekromde verbindingslijn"},
+  };
+  for (const ShapeWords& words : kWords) {
+    SCOPED_TRACE(static_cast<int>(words.locale));
+    const Workbook wb = Workbook::create_for_profile(ExcelProfile{ExcelHost::kMac365, words.locale});
+    EXPECT_EQ(default_shape_name(wb, "rect", false, true, 5U), std::string(words.text_box) + " 4");
+    EXPECT_EQ(default_shape_name(wb, "line", true, false, 5U), std::string(words.straight) + " 4");
+    EXPECT_EQ(default_shape_name(wb, "straightConnector1", true, false, 5U), std::string(words.straight_arrow) + " 4");
+    EXPECT_EQ(default_shape_name(wb, "bentConnector3", true, false, 5U), std::string(words.elbow) + " 4");
+    EXPECT_EQ(default_shape_name(wb, "curvedConnector3", true, false, 5U), std::string(words.curved) + " 4");
+  }
+
+  const Workbook wb = Workbook::create_for_profile(win_365_en_us_profile());
+  EXPECT_EQ(default_shape_name(wb, "bentConnector2", true, false, 9U), "Elbow Connector 8");
+  EXPECT_EQ(default_shape_name(wb, "bentConnector5", true, false, 9U), "Elbow Connector 8");
+  EXPECT_EQ(default_shape_name(wb, "curvedConnector4", true, false, 9U), "Curved Connector 8");
+  EXPECT_EQ(default_shape_name(wb, "rect", false, false, 7U), "Shape 7");
+  EXPECT_EQ(default_shape_name(wb, "bentConnector3", false, false, 7U), "Shape 7");
+  EXPECT_EQ(default_shape_name(wb, "arc", true, false, 7U), "Shape 7");
+
+  EXPECT_EQ(renumbered_default_shape_name(wb, "rect", false, true, "TextBox 3", 8U), "TextBox 7");
+  EXPECT_FALSE(renumbered_default_shape_name(wb, "rect", false, true, "TextBox", 8U).has_value());
+  EXPECT_FALSE(renumbered_default_shape_name(wb, "rect", false, true, "TextBox 3a", 8U).has_value());
+  EXPECT_FALSE(renumbered_default_shape_name(wb, "rect", false, false, "Shape 3", 8U).has_value());
+  EXPECT_FALSE(renumbered_default_shape_name(wb, "line", true, false, "TextBox 3", 8U).has_value());
+  EXPECT_FALSE(renumbered_default_shape_name(wb, "rect", false, true, "テキスト ボックス 3", 8U).has_value());
 }
 
 }  // namespace

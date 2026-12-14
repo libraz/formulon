@@ -1,4 +1,6 @@
 #include <algorithm>
+#include <optional>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -7,6 +9,7 @@
 #include "drawing/drawing_edit.h"
 #include "drawing/drawing_edit_internal.h"
 #include "drawing/image_header.h"
+#include "drawing/shape_default_names.h"
 #include "io/ooxml/package_validator.h"
 #include "io/ooxml/part_dom.h"
 #include "io/ooxml/part_graph.h"
@@ -594,11 +597,19 @@ Expected<std::uint32_t, Error> restore_drawing(Workbook& wb, std::size_t sheet, 
     std::vector<std::pair<std::uint32_t, std::uint32_t>> moved;
     for (pugi::xml_node cnvpr : captured_ids) {
       ASSIGN_OR_RETURN(const std::uint32_t next, allocate_drawing_id(wb.sheet(sheet), doc));
-      const DrawingObjectKind kind = content_kind(cnvpr.parent().parent());
+      const pugi::xml_node content = cnvpr.parent().parent();
+      const DrawingObjectKind kind = content_kind(content);
       moved.emplace_back(cnvpr.attribute("id").as_uint(), next);
       cnvpr.attribute("id").set_value(next);
       drop_creation_id(cnvpr);
-      if (is_default_drawing_name(wb, kind, cnvpr.attribute("name").value())) {
+      if (kind == DrawingObjectKind::kShape || kind == DrawingObjectKind::kConnector) {
+        const std::string_view prst = child_local(child_local(content, "spPr"), "prstGeom").attribute("prst").value();
+        const bool text_box = child_local(cnvpr.parent(), "cNvSpPr").attribute("txBox").as_bool();
+        if (const std::optional<std::string> name = renumbered_default_shape_name(
+                wb, prst, kind == DrawingObjectKind::kConnector, text_box, cnvpr.attribute("name").value(), next)) {
+          io::set_attr(cnvpr, "name", *name);
+        }
+      } else if (is_default_drawing_name(wb, kind, cnvpr.attribute("name").value())) {
         io::set_attr(cnvpr, "name", default_drawing_name(wb, kind, next));
       }
     }

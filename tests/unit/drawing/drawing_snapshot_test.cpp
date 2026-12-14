@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cstdint>
+#include <cstdio>
 #include <string>
 #include <utility>
 #include <vector>
@@ -1021,6 +1022,51 @@ TEST(DrawingSnapshot, CapturesWhatAPartsOwnRelsReach) {
   EXPECT_EQ(Find(wb, 2).media_path, "xl/media/image1.png");
   ASSERT_NE(Part(wb, "xl/media/_rels/image1.png.rels"), nullptr);
   EXPECT_EQ(Part(wb, "xl/media/thumb1.png")->bytes, thumb);
+}
+
+std::string NameOf(const Workbook& wb, std::size_t sheet, std::uint32_t id) {
+  for (const DrawingObject& obj : List(wb, sheet)) {
+    if (obj.object_id == id) {
+      return obj.name;
+    }
+  }
+  return "<missing>";
+}
+
+TEST(DrawingSnapshot, PastedDefaultNamedShapesAreRenumbered) {
+  const std::string path = std::string(FORMULON_FIXTURES_DIR) + "/excel/shapes/paste_names.xlsx";
+  FILE* file = std::fopen(path.c_str(), "rb");
+  ASSERT_NE(file, nullptr) << path;
+  Bytes bytes;
+  for (int c = std::fgetc(file); c != EOF; c = std::fgetc(file)) {
+    bytes.push_back(static_cast<std::uint8_t>(c));
+  }
+  std::fclose(file);
+  io::ReadOptions options;
+  options.profile = mac_365_ja_jp_profile();
+  auto read = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()}, options);
+  ASSERT_TRUE(static_cast<bool>(read));
+  Workbook wb = std::move(read.value().workbook);
+
+  ASSERT_EQ(NameOf(wb, 0, 2), "テキスト ボックス 1");
+  ASSERT_EQ(NameOf(wb, 0, 3), "直線矢印コネクタ 2");
+
+  // Onto another sheet and onto the same one: the word stays, the number follows the new id.
+  for (const std::size_t target : {std::size_t{1}, std::size_t{0}}) {
+    SCOPED_TRACE(target);
+    const std::uint32_t box = Restore(wb, target, Snapshot(wb, 2), kDrawingRestoreNewId).value();
+    const std::uint32_t arrow = Restore(wb, target, Snapshot(wb, 3), kDrawingRestoreNewId).value();
+    EXPECT_EQ(NameOf(wb, target, box), "テキスト ボックス " + std::to_string(box - 1U));
+    EXPECT_EQ(NameOf(wb, target, arrow), "直線矢印コネクタ " + std::to_string(arrow - 1U));
+  }
+
+  // The English word is also a default name; an explicit name is kept.
+  ASSERT_TRUE(static_cast<bool>(set_drawing_name(wb, 0, 4, "TextBox 9")));
+  ASSERT_TRUE(static_cast<bool>(set_drawing_name(wb, 0, 6, "Title")));
+  const std::uint32_t english = Restore(wb, 0, Snapshot(wb, 4), kDrawingRestoreNewId).value();
+  const std::uint32_t explicit_name = Restore(wb, 0, Snapshot(wb, 6), kDrawingRestoreNewId).value();
+  EXPECT_EQ(NameOf(wb, 0, english), "テキスト ボックス " + std::to_string(english - 1U));
+  EXPECT_EQ(NameOf(wb, 0, explicit_name), "Title");
 }
 
 }  // namespace
