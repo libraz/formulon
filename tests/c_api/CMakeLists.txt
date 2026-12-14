@@ -117,6 +117,7 @@ set(FORMULON_C_API_TEST_SOURCES
   formulon_c_save_test.cpp
   formulon_c_shape_geometry_test.cpp
   formulon_c_shapes_sparklines_test.cpp
+  formulon_c_shape_effective_style_test.cpp
   formulon_c_data_table_test.cpp
   formulon_c_slicers_test.cpp
   formulon_c_trace_test.cpp

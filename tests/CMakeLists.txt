@@ -610,6 +610,9 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/drawing/drawing_edit_kinds_test.cpp
   unit/drawing/drawing_names_test.cpp
   unit/drawing/drawing_snapshot_test.cpp
+  unit/drawing/shape_insert_defaults_test.cpp
+  unit/drawing/shape_text_body_test.cpp
+  unit/drawing/shape_effective_style_test.cpp
   unit/chart/chart_model_test.cpp
   unit/chart/chart_xml_test.cpp
   unit/chart/chart_ref_test.cpp

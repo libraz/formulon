@@ -404,6 +404,9 @@ set(FORMULON_CORE_SOURCES
   src/drawing/drawing_patch.cpp
   src/drawing/drawing_snapshot.cpp
   src/drawing/shape_edit.cpp
+  src/drawing/shape_text_body.cpp
+  src/drawing/shape_effective_style.cpp
+  src/drawing/shape_default_names.cpp
   src/drawing/slicer_edit.cpp
   src/chart/chart_xml.cpp
   src/chart/chart_xml_cx.cpp
@@ -646,6 +649,7 @@ src/eval/aggregate_lazy.cpp
   src/c_api/parts/print_settings.cpp
   src/c_api/parts/protection.cpp
   src/c_api/parts/shapes.cpp
+  src/c_api/parts/shape_effective_style.cpp
   src/c_api/parts/data_tables.cpp
   src/c_api/parts/slicers.cpp
   src/c_api/parts/sparklines.cpp
