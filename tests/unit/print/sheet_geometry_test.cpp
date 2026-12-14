@@ -248,6 +248,63 @@ TEST(SheetGeometry, UndeclaredDisplayRowHeightFollowsTheMacHost) {
   EXPECT_DOUBLE_EQ(default_row_height_pt(sheet, print), kStandardRowPt);
 }
 
+// A sheet stating `defaultRowHeight` 12.75 with the given `customHeight`, the
+// Normal font set to `font` / `size`, under `profile`.
+Workbook StatedDefaultWorkbook(ExcelProfile profile, const char* font, double size, bool custom_height) {
+  Workbook wb = Workbook::create();
+  wb.set_excel_profile(profile);
+  SetNormalFont(&wb, font, size);
+  SheetFormatDefaults& defaults = wb.sheet(0).mutable_format_defaults();
+  defaults.has_default_row_height = true;
+  defaults.default_row_height = 12.75;
+  defaults.custom_height = custom_height;
+  return wb;
+}
+
+double StatedDefault(const Workbook& wb, GeometryMode mode) {
+  return default_row_height_pt(wb.sheet(0), resolve_column_width_model(wb, wb.excel_profile(), mode));
+}
+
+TEST(SheetGeometry, MacReplacesAStatedDefaultWithoutCustomHeight) {
+  const Workbook wb = StatedDefaultWorkbook(mac_365_ja_jp_profile(), "Calibri", 10.0, false);
+  EXPECT_DOUBLE_EQ(StatedDefault(wb, GeometryMode::kDisplay), 14.0);
+}
+
+TEST(SheetGeometry, MacKeepsAStatedDefaultWithCustomHeight) {
+  const Workbook wb = StatedDefaultWorkbook(mac_365_ja_jp_profile(), "Calibri", 10.0, true);
+  EXPECT_DOUBLE_EQ(StatedDefault(wb, GeometryMode::kDisplay), 12.75);
+}
+
+TEST(SheetGeometry, WindowsKeepsAStatedDefaultWithoutCustomHeight) {
+  const Workbook wb = StatedDefaultWorkbook(win_365_en_us_profile(), "Calibri", 10.0, false);
+  EXPECT_DOUBLE_EQ(StatedDefault(wb, GeometryMode::kDisplay), 12.75);
+}
+
+TEST(SheetGeometry, MacKeepsAStatedDefaultWhenTheNormalFontIsUntabulated) {
+  const Workbook wb = StatedDefaultWorkbook(mac_365_ja_jp_profile(), "Garamond", 10.0, false);
+  EXPECT_DOUBLE_EQ(StatedDefault(wb, GeometryMode::kDisplay), 12.75);
+}
+
+TEST(SheetGeometry, MacKeepsAStatedDefaultInPrintMode) {
+  const Workbook wb = StatedDefaultWorkbook(mac_365_ja_jp_profile(), "Calibri", 10.0, false);
+  EXPECT_DOUBLE_EQ(StatedDefault(wb, GeometryMode::kPrint), 12.75);
+}
+
+TEST(SheetGeometry, MacRowWithoutHeightFollowsTheReplacedDefault) {
+  const Workbook wb = StatedDefaultWorkbook(mac_365_ja_jp_profile(), "Calibri", 10.0, false);
+  const ColumnWidthModel display = resolve_column_width_model(wb, wb.excel_profile(), GeometryMode::kDisplay);
+  const ColumnWidthModel print = resolve_column_width_model(wb, wb.excel_profile(), GeometryMode::kPrint);
+  EXPECT_DOUBLE_EQ(effective_row_height_pt(wb.sheet(0), 3, display), 14.0);
+  EXPECT_DOUBLE_EQ(effective_row_height_pt(wb.sheet(0), 3, print), 12.75);
+}
+
+TEST(SheetGeometry, MacUnstatedDefaultIsTheNormalFontRow) {
+  Workbook wb = Workbook::create();
+  wb.set_excel_profile(mac_365_ja_jp_profile());
+  SetNormalFont(&wb, "Calibri", 10.0);
+  EXPECT_DOUBLE_EQ(StatedDefault(wb, GeometryMode::kDisplay), 14.0);
+}
+
 TEST(SheetGeometry, DeclaredRowHeightWinsInBothModes) {
   Workbook wb = Workbook::create();
   Sheet& sheet = wb.sheet(0);

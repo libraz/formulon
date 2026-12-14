@@ -66,6 +66,10 @@ struct ColumnWidthModel {
   bool calibrated = true;
   /// Row height, in points, of a sheet without `<sheetFormatPr defaultRowHeight>`.
   double row_height_pt = 0.0;
+  /// True when `row_height_pt` supersedes a stated `defaultRowHeight` that
+  /// lacks `customHeight`: a Mac display model whose Normal font has a
+  /// measured row height.
+  bool replaces_stated_row_height = false;
   ExcelHost host = ExcelHost::kWin365;  ///< Host whose table the model uses.
   const char* platform = "win";         ///< `"win"` or `"mac"`, spelling of `host`.
 };
@@ -106,8 +110,9 @@ double column_display_chars(double chars, const ColumnWidthModel& model);
 /// no default row height (no `<sheetFormatPr>`) derives it from base 10.
 double default_column_width_chars(const Sheet& sheet, const ColumnWidthModel& model);
 
-/// The sheet's default row height in points: `defaultRowHeight`, else the
-/// model's `row_height_pt`.
+/// The sheet's default row height in points: the model's `row_height_pt` when
+/// no `defaultRowHeight` is stated, or when the stated one lacks `customHeight`
+/// and the model `replaces_stated_row_height`; else `defaultRowHeight`.
 double default_row_height_pt(const Sheet& sheet, const ColumnWidthModel& model);
 
 }  // namespace formulon

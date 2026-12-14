@@ -1364,6 +1364,7 @@ TEST(DrawingAnchorUpdate, SheetOffsetFollowsLineSizes) {
 TEST(DrawingAnchorUpdate, MacProfileOffsetsUseWholePointColumns) {
   Workbook wb = ThreePlacements();
   wb.set_excel_profile(mac_365_en_us_profile());
+  wb.sheet(0).mutable_format_defaults().custom_height = true;
   constexpr std::int64_t kColumnEmu = 53 * 12700;
   EXPECT_EQ(sheet_offset_emu(wb, 0, false, 1), kColumnEmu);
   EXPECT_EQ(sheet_offset_emu(wb, 0, false, 4), 4 * kColumnEmu);

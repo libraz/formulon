@@ -113,6 +113,8 @@ ColumnWidthModel resolve_column_width_model(const StylesTable& styles, const The
   model.host = metrics.host;
   const bool print = mode == GeometryMode::kPrint;
   model.row_height_pt = print ? ooxml_defaults::kStandardRowHeightPt : metrics.row_height_pt;
+  model.replaces_stated_row_height =
+      metrics.host == ExcelHost::kMac365 && metrics.row_height_calibrated && mode == GeometryMode::kDisplay;
   if (metrics.host == ExcelHost::kMac365) {
     // A pixel is a point on Mac, and Mac Excel paginates with the screen layout.
     model.points_per_char = metrics.mdw_pt;
@@ -209,7 +211,10 @@ double default_column_width_chars(const Sheet& sheet, const ColumnWidthModel& mo
 
 double default_row_height_pt(const Sheet& sheet, const ColumnWidthModel& model) {
   const SheetFormatDefaults& defaults = sheet.format_defaults();
-  return defaults.has_default_row_height ? defaults.default_row_height : model.row_height_pt;
+  if (!defaults.has_default_row_height || (!defaults.custom_height && model.replaces_stated_row_height)) {
+    return model.row_height_pt;
+  }
+  return defaults.default_row_height;
 }
 
 }  // namespace formulon
