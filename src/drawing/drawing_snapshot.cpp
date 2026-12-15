@@ -605,8 +605,8 @@ Expected<std::uint32_t, Error> restore_drawing(Workbook& wb, std::size_t sheet, 
       if (kind == DrawingObjectKind::kShape || kind == DrawingObjectKind::kConnector) {
         const std::string_view prst = child_local(child_local(content, "spPr"), "prstGeom").attribute("prst").value();
         const bool text_box = child_local(cnvpr.parent(), "cNvSpPr").attribute("txBox").as_bool();
-        if (const std::optional<std::string> name = renumbered_default_shape_name(
-                wb, prst, kind == DrawingObjectKind::kConnector, text_box, cnvpr.attribute("name").value(), next)) {
+        if (const std::optional<std::string> name =
+                renumbered_default_shape_name(wb, prst, text_box, cnvpr.attribute("name").value(), next)) {
           io::set_attr(cnvpr, "name", *name);
         }
       } else if (is_default_drawing_name(wb, kind, cnvpr.attribute("name").value())) {

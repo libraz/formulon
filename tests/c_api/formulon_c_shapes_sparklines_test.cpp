@@ -249,7 +249,7 @@ TEST(FormulonCApiShapes, PlacementDescriptionAndHiddenReachTheShape) {
   const fm_drawing_object_info_t made = ObjectById(wb.handle, plain_id);
   EXPECT_EQ(made.anchor.kind, FM_ANCHOR_KIND_TWO_CELL);
   EXPECT_EQ(made.hidden, 0);
-  EXPECT_EQ(std::string(made.name), "Shape " + std::to_string(plain_id));
+  EXPECT_EQ(std::string(made.name), "Rectangle " + std::to_string(plain_id - 1U));
   const fm_shape_info_t shape = ShapeById(wb.handle, plain_id);
   EXPECT_STREQ(shape.preset_geometry, "rect");
   // All-zero paint records: the shape draws its style's fill and outline.

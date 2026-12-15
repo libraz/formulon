@@ -492,7 +492,7 @@ TEST(FormulonCApiUsability, ShapeAddedFromASpecTakesTheDefaultsItLeavesOut) {
   EXPECT_EQ(shape.line.has_width_pt, 0);
   EXPECT_EQ(shape.line.none, 0);
   const fm_drawing_object_info_t object = ReadDrawing(wb.handle, id);
-  EXPECT_EQ(std::string(object.name), "Shape " + std::to_string(id));
+  EXPECT_EQ(std::string(object.name), "Rectangle " + std::to_string(id - 1U));
   EXPECT_EQ(object.anchor.kind, FM_ANCHOR_KIND_TWO_CELL);
   EXPECT_EQ(object.anchor.edit_as, FM_ANCHOR_EDIT_AS_TWO_CELL);
   EXPECT_EQ(object.hidden, 0);

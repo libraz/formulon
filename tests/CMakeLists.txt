@@ -922,6 +922,13 @@ add_test(
   COMMAND ${FORMULON_TEST_PYTHON} ${CMAKE_SOURCE_DIR}/tools/codegen/gen_error_display_names.py --check
   WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
 )
+# The shape default-name table (src/drawing/shape_default_name_table.inc) is the
+# output of gen_shape_default_names.py over tools/locale/data/shape_default_names.json.
+add_test(
+  NAME ShapeDefaultNamesCodegenDrift
+  COMMAND ${FORMULON_TEST_PYTHON} ${CMAKE_SOURCE_DIR}/tools/codegen/gen_shape_default_names.py --check
+  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+)
 # Unit tests of the drift checks themselves, so a check that stops
 # detecting anything fails here instead of reporting "no drift".
 add_test(

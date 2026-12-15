@@ -697,7 +697,7 @@ constexpr InsertStyle kTextBoxStyle = {
 
 /// The open-path presets Excel inserts with the outline style of a connector rather than the filled one.
 constexpr std::string_view kOpenPathPresets[] = {"arc",        "leftBracket", "rightBracket", "leftBrace",
-                                                 "rightBrace", "bracketPair", "bracePair"};
+                                                 "rightBrace", "bracketPair", "bracePair",    "lineInv"};
 
 void append_style_ref(pugi::xml_node style, const std::string& ap, const char* tag, const StyleRef& ref) {
   pugi::xml_node node = style.append_child((ap + tag).c_str());
@@ -810,8 +810,7 @@ Expected<std::uint32_t, Error> insert_shape(Workbook& wb, std::size_t sheet, con
   pugi::xml_node cnvpr = nv.append_child((xp + "cNvPr").c_str());
   cnvpr.append_attribute("id").set_value(id);
   cnvpr.append_attribute("name").set_value(
-      ((spec.fields & shape_field::kName) != 0U ? spec.name : default_shape_name(wb, prst, connector, text_box, id))
-          .c_str());
+      ((spec.fields & shape_field::kName) != 0U ? spec.name : default_shape_name(wb, prst, text_box, id)).c_str());
   pugi::xml_node cnv = nv.append_child((xp + (connector ? "cNvCxnSpPr" : "cNvSpPr")).c_str());
   if (text_box) {
     cnv.append_attribute("txBox").set_value("1");

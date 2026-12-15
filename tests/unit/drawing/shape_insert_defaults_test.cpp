@@ -369,12 +369,13 @@ TEST(ShapeInsertDefaults, DefaultNamesFollowTheProfileWord) {
     const char* straight;
     const char* elbow;
     const char* curved;
+    const char* oval;
   };
   const Case cases[] = {
       {mac_365_ja_jp_profile(), "connector_names_ja.xlsx", "テキスト ボックス", "直線矢印コネクタ", "直線コネクタ",
-       "カギ線コネクタ", "曲線コネクタ"},
+       "カギ線コネクタ", "曲線コネクタ", "円/楕円"},
       {mac_365_en_us_profile(), "connector_names_en.xlsx", "TextBox", "Straight Arrow Connector", "Straight Connector",
-       "Elbow Connector", "Curved Connector"},
+       "Elbow Connector", "Curved Connector", "Oval"},
   };
   for (const Case& c : cases) {
     SCOPED_TRACE(c.fixture);
@@ -404,12 +405,42 @@ TEST(ShapeInsertDefaults, DefaultNamesFollowTheProfileWord) {
     auto [curved, curved_name] = named(OneCellShape("curvedConnector5"));
     EXPECT_EQ(curved_name, numbered(c.curved, curved));
     auto [shape, shape_name] = named(OneCellShape("ellipse"));
-    EXPECT_EQ(shape_name, "Shape " + std::to_string(shape));
+    EXPECT_EQ(shape_name, numbered(c.oval, shape));
+    auto [other, other_name] = named(OneCellShape("chartX"));
+    EXPECT_EQ(other_name, "Shape " + std::to_string(other));
     ShapeSpec explicit_name = OneCellShape("rect", true);
     explicit_name.fields |= shape_field::kName;
     explicit_name.name = "Notes";
     EXPECT_EQ(named(explicit_name).second, "Notes");
   }
+}
+
+// `lineInv` is inserted with the outline-only style of an open path, and keeps the `Shape <id>` name.
+TEST(ShapeInsertDefaults, LineInvTakesTheOutlineStyle) {
+  const Workbook excel = ReadFixture("insert_defaults_open.xlsx", mac_365_ja_jp_profile());
+  pugi::xml_document want_doc;
+  LoadDrawing(excel, want_doc);
+  const pugi::xml_node arc = FirstWithPreset(want_doc.document_element(), "arc", false);
+  ASSERT_TRUE(arc);
+
+  Workbook wb = Workbook::create_for_profile(mac_365_en_us_profile());
+  const std::uint32_t id = Insert(wb, OneCellShape("lineInv"));
+  pugi::xml_document doc;
+  LoadDrawing(wb, doc);
+  const pugi::xml_node got = ObjectWithId(doc.document_element(), id);
+  ASSERT_TRUE(got);
+  const pugi::xml_node style = child_local(got, "style");
+  EXPECT_EQ(std::string(child_local(style, "lnRef").attribute("idx").value()), "2");
+  EXPECT_EQ(std::string(child_local(child_local(style, "lnRef"), "schemeClr").attribute("val").value()), "accent1");
+  EXPECT_FALSE(child_local(child_local(child_local(style, "lnRef"), "schemeClr"), "shade"));
+  EXPECT_EQ(std::string(child_local(style, "fillRef").attribute("idx").value()), "0");
+  EXPECT_EQ(std::string(child_local(style, "effectRef").attribute("idx").value()), "1");
+  EXPECT_EQ(std::string(child_local(style, "fontRef").attribute("idx").value()), "minor");
+  EXPECT_EQ(std::string(child_local(child_local(style, "fontRef"), "schemeClr").attribute("val").value()), "tx1");
+  EXPECT_EQ(Diff(style, child_local(arc, "style")), "");
+  ASSERT_TRUE(child_local(got, "txBody"));
+  EXPECT_EQ(Diff(child_local(got, "txBody"), child_local(arc, "txBody")), "");
+  EXPECT_EQ(ShapeWithId(wb, id).object.name, "Shape " + std::to_string(id));
 }
 
 // ---------------------------------------------------------------------------

@@ -48,16 +48,12 @@ struct NewWorkbookDefaults {
   std::uint8_t mac_row_height;  ///< Mac `defaultRowHeight`, points.
   const char* sheet_name;
   const NewSheetMargins* margins;
-  const char* chart_word;                     ///< Default chart name word ("Chart 1").
-  const char* picture_word;                   ///< Default picture name word.
-  const char* table_word;                     ///< Default table name word.
-  const char* column_word;                    ///< Default table column name word ("Column1").
-  const char* totals_label;                   ///< Table totals row label a never-shown totals row starts with.
-  const char* text_box_word;                  ///< Default text box name word ("TextBox 1").
-  const char* straight_connector_word;        ///< Default straight connector name word.
-  const char* straight_arrow_connector_word;  ///< Default straight arrow connector name word.
-  const char* elbow_connector_word;           ///< Default elbow connector name word.
-  const char* curved_connector_word;          ///< Default curved connector name word.
+  const char* chart_word;     ///< Default chart name word ("Chart 1").
+  const char* picture_word;   ///< Default picture name word.
+  const char* table_word;     ///< Default table name word.
+  const char* column_word;    ///< Default table column name word ("Column1").
+  const char* totals_label;   ///< Table totals row label a never-shown totals row starts with.
+  const char* text_box_word;  ///< Default text box name word ("TextBox 1").
 };
 
 /// The table row for `locale`.

@@ -1,13 +1,18 @@
+#include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "drawing/drawing_edit.h"
 #include "drawing/shape_default_names.h"
+#include "drawing/shape_edit.h"
 #include "gtest/gtest.h"
 #include "io/ooxml/part_dom.h"
+#include "io/ooxml/preset_geometry.h"
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
 #include "passthrough_part.h"
@@ -231,62 +236,239 @@ TEST(DrawingNames, SetDrawingNameRenamesAndRejectsBadInput) {
 struct ShapeWords {
   ExcelLocale locale;
   const char* text_box;
-  const char* straight;
-  const char* straight_arrow;
-  const char* elbow;
-  const char* curved;
 };
 
-TEST(DrawingNames, TextBoxesAndConnectorsTakeTheLocaleWord) {
+TEST(DrawingNames, TextBoxesTakeTheLocaleWord) {
   constexpr ShapeWords kWords[] = {
-      {ExcelLocale::kJaJP, "テキスト ボックス", "直線コネクタ", "直線矢印コネクタ", "カギ線コネクタ", "曲線コネクタ"},
-      {ExcelLocale::kEnUS, "TextBox", "Straight Connector", "Straight Arrow Connector", "Elbow Connector",
-       "Curved Connector"},
-      {ExcelLocale::kDeDE, "Textfeld", "Gerader Verbinder", "Gerader pfeilförmiger Verbinder",
-       "Winkelförmiger Verbinder", "Gekrümmter Verbinder"},
-      {ExcelLocale::kFrFR, "ZoneTexte", "Lien droit", "Connecteur droit avec flèche", "Connecteur en angle",
-       "Lien en arc"},
-      {ExcelLocale::kZhCN, "文本框", "直线连接线", "直线箭头连接符", "肘形连接符", "曲线连接线"},
-      {ExcelLocale::kKoKR, "TextBox", "직선 연결선", "직선 화살표 연결선", "꺾인 연결선", "곡선 연결선"},
-      {ExcelLocale::kThTH, "กล่องข้อความ", "ตัวเชื่อมต่อแบบตรง", "ลูกศรเชื่อมต่อแบบตรง", "ตัวเชื่อมต่อหักมุม", "ตัวเชื่อมต่อแบบโค้ง"},
-      {ExcelLocale::kEsES, "CuadroTexto", "Conector recto", "Conector recto de flecha", "Conector angular",
-       "Conector curvado"},
-      {ExcelLocale::kEsMX, "CuadroTexto", "Conector recto", "Conector recto de flecha", "Conector angular",
-       "Conector curvado"},
-      {ExcelLocale::kPtBR, "TextBox", "Conector Reto", "Conector de Seta Reta", "Conector Angulado",
-       "Conector em Curva"},
-      {ExcelLocale::kRuRU, "Надпись", "Прямая соединительная линия", "Прямая соединительная линия со стрелкой",
-       "Соединительная линия уступом", "Кривая соединительная линия"},
-      {ExcelLocale::kZhTW, "文字方塊", "直線連接器", "直線單箭頭接點", "肘形接點", "曲線連接器"},
-      {ExcelLocale::kItIT, "CasellaDiTesto", "Connettore dritto", "Connettore dritto a freccia", "Connettore a gomito",
-       "Connettore curvo"},
-      {ExcelLocale::kNlNL, "Tekstvak", "Rechte verbindingslijn", "Rechte verbindingslijn met pijl",
-       "Gebogen verbindingslijn", "Gekromde verbindingslijn"},
+      {ExcelLocale::kJaJP, "テキスト ボックス"},
+      {ExcelLocale::kEnUS, "TextBox"},
+      {ExcelLocale::kDeDE, "Textfeld"},
+      {ExcelLocale::kFrFR, "ZoneTexte"},
+      {ExcelLocale::kZhCN, "文本框"},
+      {ExcelLocale::kKoKR, "TextBox"},
+      {ExcelLocale::kThTH, "กล่องข้อความ"},
+      {ExcelLocale::kEsES, "CuadroTexto"},
+      {ExcelLocale::kEsMX, "CuadroTexto"},
+      {ExcelLocale::kPtBR, "TextBox"},
+      {ExcelLocale::kRuRU, "Надпись"},
+      {ExcelLocale::kZhTW, "文字方塊"},
+      {ExcelLocale::kItIT, "CasellaDiTesto"},
+      {ExcelLocale::kNlNL, "Tekstvak"},
   };
   for (const ShapeWords& words : kWords) {
     SCOPED_TRACE(static_cast<int>(words.locale));
     const Workbook wb = Workbook::create_for_profile(ExcelProfile{ExcelHost::kMac365, words.locale});
-    EXPECT_EQ(default_shape_name(wb, "rect", false, true, 5U), std::string(words.text_box) + " 4");
-    EXPECT_EQ(default_shape_name(wb, "line", true, false, 5U), std::string(words.straight) + " 4");
-    EXPECT_EQ(default_shape_name(wb, "straightConnector1", true, false, 5U), std::string(words.straight_arrow) + " 4");
-    EXPECT_EQ(default_shape_name(wb, "bentConnector3", true, false, 5U), std::string(words.elbow) + " 4");
-    EXPECT_EQ(default_shape_name(wb, "curvedConnector3", true, false, 5U), std::string(words.curved) + " 4");
+    EXPECT_EQ(default_shape_name(wb, "rect", true, 5U), std::string(words.text_box) + " 4");
   }
 
   const Workbook wb = Workbook::create_for_profile(win_365_en_us_profile());
-  EXPECT_EQ(default_shape_name(wb, "bentConnector2", true, false, 9U), "Elbow Connector 8");
-  EXPECT_EQ(default_shape_name(wb, "bentConnector5", true, false, 9U), "Elbow Connector 8");
-  EXPECT_EQ(default_shape_name(wb, "curvedConnector4", true, false, 9U), "Curved Connector 8");
-  EXPECT_EQ(default_shape_name(wb, "rect", false, false, 7U), "Shape 7");
-  EXPECT_EQ(default_shape_name(wb, "bentConnector3", false, false, 7U), "Shape 7");
-  EXPECT_EQ(default_shape_name(wb, "arc", true, false, 7U), "Shape 7");
+  EXPECT_EQ(renumbered_default_shape_name(wb, "rect", true, "TextBox 3", 8U), "TextBox 7");
+  EXPECT_FALSE(renumbered_default_shape_name(wb, "rect", true, "TextBox", 8U).has_value());
+  EXPECT_FALSE(renumbered_default_shape_name(wb, "rect", true, "TextBox 3a", 8U).has_value());
+  EXPECT_FALSE(renumbered_default_shape_name(wb, "rect", true, "テキスト ボックス 3", 8U).has_value());
+}
 
-  EXPECT_EQ(renumbered_default_shape_name(wb, "rect", false, true, "TextBox 3", 8U), "TextBox 7");
-  EXPECT_FALSE(renumbered_default_shape_name(wb, "rect", false, true, "TextBox", 8U).has_value());
-  EXPECT_FALSE(renumbered_default_shape_name(wb, "rect", false, true, "TextBox 3a", 8U).has_value());
-  EXPECT_FALSE(renumbered_default_shape_name(wb, "rect", false, false, "Shape 3", 8U).has_value());
-  EXPECT_FALSE(renumbered_default_shape_name(wb, "line", true, false, "TextBox 3", 8U).has_value());
-  EXPECT_FALSE(renumbered_default_shape_name(wb, "rect", false, true, "テキスト ボックス 3", 8U).has_value());
+Bytes ReadFile(const std::string& path) {
+  Bytes bytes;
+  if (FILE* file = std::fopen(path.c_str(), "rb")) {
+    for (int c = std::fgetc(file); c != EOF; c = std::fgetc(file)) {
+      bytes.push_back(static_cast<std::uint8_t>(c));
+    }
+    std::fclose(file);
+  }
+  return bytes;
+}
+
+// Every shape Excel inserted from its gallery is named with the word of its preset and the object id less one.
+TEST(DrawingNames, MeasuredRibbonNamesMatch) {
+  struct Case {
+    const char* fixture;
+    ExcelLocale locale;
+  };
+  for (const Case& c :
+       {Case{"ribbon_names_ja.xlsx", ExcelLocale::kJaJP}, Case{"ribbon_names_en.xlsx", ExcelLocale::kEnUS},
+        Case{"ribbon_names_de.xlsx", ExcelLocale::kDeDE}}) {
+    SCOPED_TRACE(c.fixture);
+    const Bytes bytes = ReadFile(std::string(FORMULON_FIXTURES_DIR) + "/excel/shapes/" + c.fixture);
+    io::ReadOptions options;
+    options.profile = ExcelProfile{ExcelHost::kMac365, c.locale};
+    auto read = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()}, options);
+    ASSERT_TRUE(static_cast<bool>(read));
+    const Workbook& wb = read.value().workbook;
+    auto shapes = list_shapes(wb, 0);
+    ASSERT_TRUE(static_cast<bool>(shapes));
+    EXPECT_EQ(shapes.value().size(), 156U);
+    for (const ShapeInfo& shape : shapes.value()) {
+      SCOPED_TRACE(shape.prst + " " + std::to_string(shape.object.object_id));
+      EXPECT_EQ(shape.object.name, default_shape_name(wb, shape.prst, false, shape.object.object_id));
+    }
+  }
+}
+
+// Every locale has a word for each of the gallery's presets, and its own word for a preset known by locale.
+TEST(DrawingNames, EveryLocaleHasItsOwnWords) {
+  struct Rect {
+    ExcelLocale locale;
+    const char* word;
+  };
+  constexpr Rect kRect[] = {
+      {ExcelLocale::kJaJP, "正方形/長方形"}, {ExcelLocale::kEnUS, "Rectangle"},     {ExcelLocale::kDeDE, "Rechteck"},
+      {ExcelLocale::kFrFR, "Rectangle"},     {ExcelLocale::kZhCN, "矩形"},          {ExcelLocale::kKoKR, "직사각형"},
+      {ExcelLocale::kThTH, "สี่เหลี่ยมผืนผ้า"},    {ExcelLocale::kEsES, "Rectángulo"},    {ExcelLocale::kEsMX, "Rectángulo"},
+      {ExcelLocale::kPtBR, "Retângulo"},     {ExcelLocale::kRuRU, "Прямоугольник"}, {ExcelLocale::kZhTW, "矩形"},
+      {ExcelLocale::kItIT, "Rettangolo"},    {ExcelLocale::kNlNL, "Rechthoek"},
+  };
+  for (const Rect& row : kRect) {
+    SCOPED_TRACE(static_cast<int>(row.locale));
+    const Workbook wb = Workbook::create_for_profile(ExcelProfile{ExcelHost::kMac365, row.locale});
+    EXPECT_EQ(default_shape_name(wb, "rect", false, 5U), std::string(row.word) + " 4");
+
+    std::size_t with_word = 0;
+    for (std::size_t i = 0; i < preset_geometry::preset_count(); ++i) {
+      const std::string name = default_shape_name(wb, preset_geometry::name_at(i), false, 5U);
+      if (name.rfind("Shape ", 0) != 0U) {
+        ++with_word;
+        EXPECT_GT(name.size(), std::string(" 4").size()) << preset_geometry::name_at(i);
+      }
+    }
+    // 151 gallery presets, plus the six connector variants that take their base preset's word.
+    EXPECT_EQ(with_word, 157U);
+  }
+
+  const Workbook fr = Workbook::create_for_profile(ExcelProfile{ExcelHost::kMac365, ExcelLocale::kFrFR});
+  EXPECT_EQ(default_shape_name(fr, "roundRect", false, 3U), "Rectangle\xC2\xA0: coins arrondis 2");
+  const Workbook en = Workbook::create_for_profile(win_365_en_us_profile());
+  EXPECT_EQ(default_shape_name(en, "noSmoking", false, 3U), "\"No\" Symbol 2");
+}
+
+// A preset the gallery does not offer keeps `Shape <id>`.
+TEST(DrawingNames, PresetsOutsideTheGalleryKeepShapeId) {
+  for (ExcelLocale locale : {ExcelLocale::kJaJP, ExcelLocale::kEnUS, ExcelLocale::kDeDE}) {
+    SCOPED_TRACE(static_cast<int>(locale));
+    const Workbook wb = Workbook::create_for_profile(ExcelProfile{ExcelHost::kMac365, locale});
+    for (const char* prst :
+         {"lineInv", "chartX", "chartPlus", "funnel", "actionButtonHome", "bentConnector9", "", "nope"}) {
+      SCOPED_TRACE(prst);
+      EXPECT_EQ(default_shape_name(wb, prst, false, 7U), "Shape 7");
+    }
+  }
+}
+
+// A connector takes the word of the gallery's connector, and the variants of a segment count share one word.
+TEST(DrawingNames, ConnectorsTakeTheGalleryWord) {
+  const Workbook de = Workbook::create_for_profile(ExcelProfile{ExcelHost::kMac365, ExcelLocale::kDeDE});
+  EXPECT_EQ(default_shape_name(de, "line", false, 5U), "Gerade Verbindung 4");
+  EXPECT_EQ(default_shape_name(de, "straightConnector1", false, 5U), "Gerade Verbindung mit Pfeil 4");
+  EXPECT_EQ(default_shape_name(de, "bentConnector3", false, 5U), "Gewinkelte Verbindung 4");
+  EXPECT_EQ(default_shape_name(de, "curvedConnector3", false, 5U), "Gekrümmte Verbindung 4");
+
+  const Workbook en = Workbook::create_for_profile(win_365_en_us_profile());
+  for (const char* prst : {"bentConnector2", "bentConnector4", "bentConnector5"}) {
+    EXPECT_EQ(default_shape_name(en, prst, false, 9U), "Elbow Connector 8") << prst;
+  }
+  for (const char* prst : {"curvedConnector2", "curvedConnector4", "curvedConnector5"}) {
+    EXPECT_EQ(default_shape_name(en, prst, false, 9U), "Curved Connector 8") << prst;
+  }
+  EXPECT_EQ(default_shape_name(en, "bentConnector9", false, 9U), "Shape 9");
+  EXPECT_EQ(default_shape_name(en, "curvedConnector9", false, 9U), "Shape 9");
+}
+
+// A shape whose name is still its default takes the default name of its new id; any other name stays.
+TEST(DrawingNames, RenumbersAutoshapeDefaultNames) {
+  const Workbook en = Workbook::create_for_profile(win_365_en_us_profile());
+  EXPECT_EQ(renumbered_default_shape_name(en, "rect", false, "Rectangle 3", 8U), "Rectangle 7");
+  EXPECT_EQ(renumbered_default_shape_name(en, "line", false, "Straight Connector 3", 8U), "Straight Connector 7");
+  EXPECT_FALSE(renumbered_default_shape_name(en, "rect", false, "Shape 3", 8U).has_value());
+  EXPECT_FALSE(renumbered_default_shape_name(en, "rect", false, "Rectangle", 8U).has_value());
+  EXPECT_FALSE(renumbered_default_shape_name(en, "rect", false, "Rectangle 3a", 8U).has_value());
+  EXPECT_FALSE(renumbered_default_shape_name(en, "rect", false, "Notes", 8U).has_value());
+  EXPECT_FALSE(renumbered_default_shape_name(en, "ellipse", false, "Rectangle 3", 8U).has_value());
+  // A word that ends in a number is told from the number after it by the shape's own word.
+  EXPECT_EQ(renumbered_default_shape_name(en, "accentCallout1", false,
+                                          default_shape_name(en, "accentCallout1", false, 6U), 9U),
+            default_shape_name(en, "accentCallout1", false, 9U));
+
+  // The workbook's locale word and the en_US word both count.
+  const Workbook ja = Workbook::create_for_profile(mac_365_ja_jp_profile());
+  EXPECT_EQ(renumbered_default_shape_name(ja, "rect", false, "Rectangle 3", 8U), "正方形/長方形 7");
+  EXPECT_EQ(renumbered_default_shape_name(ja, "rect", false, "正方形/長方形 3", 8U), "正方形/長方形 7");
+
+  // Through a paste: a default name follows the new id, an explicit name does not.
+  Book book(Workbook::create_for_profile(win_365_en_us_profile()));
+  ShapeSpec spec;
+  spec.fields = shape_field::kAnchor | shape_field::kPrst;
+  spec.prst = "rect";
+  spec.anchor_kind = AnchorKind::kOneCell;
+  spec.from = AnchorPoint{1, 1, 0, 0};
+  spec.cx = 914400;
+  spec.cy = 457200;
+  auto plain = insert_shape(book.wb(), 0, spec);
+  ASSERT_TRUE(static_cast<bool>(plain));
+  spec.fields |= shape_field::kName;
+  spec.name = "Notes";
+  auto named = insert_shape(book.wb(), 0, spec);
+  ASSERT_TRUE(static_cast<bool>(named));
+  spec.name = "Shape 3";
+  auto numbered = insert_shape(book.wb(), 0, spec);
+  ASSERT_TRUE(static_cast<bool>(numbered));
+  const std::uint32_t copy_plain = book.Paste(0, plain.value(), 0);
+  const std::uint32_t copy_named = book.Paste(0, named.value(), 0);
+  const std::uint32_t copy_numbered = book.Paste(0, numbered.value(), 0);
+  const Items items = book.Items(0);
+  ASSERT_EQ(items.size(), 6U);
+  EXPECT_EQ(items[0], (Item{plain.value(), "Rectangle " + std::to_string(plain.value() - 1U)}));
+  EXPECT_EQ(items[3], (Item{copy_plain, "Rectangle " + std::to_string(copy_plain - 1U)}));
+  EXPECT_EQ(items[4], (Item{copy_named, "Notes"}));
+  EXPECT_EQ(items[5], (Item{copy_numbered, "Shape 3"}));
+}
+
+// The table rows follow the preset table's order: the presets without a word are exactly the ones listed.
+TEST(DrawingNames, TableRowsRoundTripPresetNames) {
+  const Workbook en = Workbook::create_for_profile(win_365_en_us_profile());
+  const std::set<std::string> without_word = {"actionButtonBackPrevious",
+                                              "actionButtonBeginning",
+                                              "actionButtonBlank",
+                                              "actionButtonDocument",
+                                              "actionButtonEnd",
+                                              "actionButtonForwardNext",
+                                              "actionButtonHelp",
+                                              "actionButtonHome",
+                                              "actionButtonInformation",
+                                              "actionButtonMovie",
+                                              "actionButtonReturn",
+                                              "actionButtonSound",
+                                              "chartPlus",
+                                              "chartStar",
+                                              "chartX",
+                                              "cornerTabs",
+                                              "flowChartOfflineStorage",
+                                              "funnel",
+                                              "gear6",
+                                              "gear9",
+                                              "leftCircularArrow",
+                                              "leftRightCircularArrow",
+                                              "leftRightRibbon",
+                                              "lineInv",
+                                              "nonIsoscelesTrapezoid",
+                                              "pieWedge",
+                                              "plaqueTabs",
+                                              "squareTabs",
+                                              "swooshArrow",
+                                              "upDownArrowCallout"};
+  std::set<std::string> seen;
+  for (std::size_t i = 0; i < preset_geometry::preset_count(); ++i) {
+    const std::string prst(preset_geometry::name_at(i));
+    EXPECT_EQ(preset_geometry::index_of(prst), i);
+    const std::string name = default_shape_name(en, prst, false, 2U);
+    const bool word = name.rfind("Shape ", 0) != 0U;
+    if (!word) {
+      seen.insert(prst);
+      EXPECT_EQ(name, "Shape 2");
+    } else {
+      EXPECT_GT(name.size(), std::string(" 1").size()) << prst;
+    }
+  }
+  EXPECT_EQ(seen, without_word);
 }
 
 }  // namespace
