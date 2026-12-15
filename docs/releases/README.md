@@ -3,13 +3,14 @@
 Each release has a page on GitHub; the index below links to them. From 0.19.0
 a release also has its notes in this directory (`v<version>.md`), which become
 the text of that page. The list of changes lives in
-[`CHANGELOG.md`](../../CHANGELOG.md), and releases up to 0.18.0 are in the
+[`CHANGELOG.md`](../../CHANGELOG.md), and releases up to 0.19.0 are in the
 [changelog archive](changelog-archive.md).
 A minor release with breaking changes also has an upgrade guide, `upgrading-<major>.<minor>.md` in this directory; a patch release has none.
 
 ## Available Versions
 
-- [v0.20.0](https://github.com/libraz/formulon/releases/tag/v0.20.0) — Latest release (2026-12-13) — host-registered functions in C, JavaScript and Python with synchronous, asynchronous and streaming results, circular references that hold their previous values with iteration off and calculate after each edit in automatic mode, the profile's Normal-font row height for sheets that declare none, and Windows external-link targets saved as Excel writes them; see the [release notes](v0.20.0.md) and the [upgrade guide](upgrading-0.20.md)
+- [v0.21.0](https://github.com/libraz/formulon/releases/tag/v0.21.0) — Latest release (2026-12-15) — inserted shapes with the style, default text body and per-locale name Excel gives them, shape text-frame properties and the effective style getter in every binding, and Mac row heights that follow the Normal font; see the [release notes](v0.21.0.md) and the [upgrade guide](upgrading-0.21.md)
+- [v0.20.0](https://github.com/libraz/formulon/releases/tag/v0.20.0) — 2026-12-13 — host-registered functions in C, JavaScript and Python with synchronous, asynchronous and streaming results, circular references that hold their previous values with iteration off and calculate after each edit in automatic mode, the profile's Normal-font row height for sheets that declare none, and Windows external-link targets saved as Excel writes them; see the [release notes](v0.20.0.md) and the [upgrade guide](upgrading-0.20.md)
 - [v0.19.0](https://github.com/libraz/formulon/releases/tag/v0.19.0) — 2026-11-23 — one naming convention and error model across C, WebAssembly, the native addon, Python and the CLI, chartsheets, in-cell pictures, PivotTable refresh and grouping, Insert and Delete Cells, worksheet copy, and calculation, formula entry and file conversion closer to Excel; see the [release notes](v0.19.0.md) and the [upgrade guide](upgrading-0.19.md)
 - [v0.18.0](https://github.com/libraz/formulon/releases/tag/v0.18.0) — 2026-10-26 — outline collapse, split panes, gradient fills, custom icon sets, table styles and totals, defined-name attributes and `<calcPr>` options across every binding, Excel's nesting limits, locale-aware sheet-name quoting in `ADDRESS` / `CELL`, Excel-matching `TEXT` grouping, `ROUNDUP`, `IMSUM`, `GROUPBY` / `PIVOTBY` sort orders and CF Cell Value comparisons, and argument validation shared by the C ABI and every binding.
 - [v0.17.0](https://github.com/libraz/formulon/releases/tag/v0.17.0) — 2026-10-21 — the active sheet, per-cell phonetic flags, pivot definition read-back and sheet-view scroll origin, split panes and per-pane selections across every binding, XLSB frozen panes that open in Excel, and column widths in Excel's stored-width unit with pixel-snapped geometry.
