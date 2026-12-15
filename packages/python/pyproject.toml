@@ -29,9 +29,9 @@ authors = [{ name = "libraz" }]
 requires-python = ">=3.10"
 dependencies = [
   # wasmtime is itself a per-platform binary wheel; pip resolves the
-  # right build at install time. Pin the major to keep the runtime
-  # API stable across formulon point releases.
-  "wasmtime>=49,<50",
+  # right build at install time. The range is the majors the test
+  # suite passes on; the cap keeps an untested runtime API out.
+  "wasmtime>=49,<52",
 ]
 keywords = ["excel", "spreadsheet", "formula", "xlsx", "xlsb", "calculation", "excel-formulas", "formula-engine", "recalculation", "headless", "wasm"]
 classifiers = [
