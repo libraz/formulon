@@ -5692,9 +5692,9 @@ export interface ShapeConnection {
 }
 
 /** Argument of `Sheet.addShape`: the {@link DrawingPlacementInput} keys (its anchor needs a non-zero size or a
- *  `to*` box; `name` defaults to the locale's word and the object id less one for a text box or connector, else
- *  `Shape <id>`) and the shape fields; a key left out is not applied. `fill` / `line` take the chart paint patches
- *  ({@link ChartFillPatch}, {@link ChartLinePatch}).
+ *  `to*` box; `name` defaults to the locale's word and the object id less one for a text box or a preset of Excel's
+ *  shape gallery (connectors included), else `Shape <id>`) and the shape fields; a key left out is not applied.
+ *  `fill` / `line` take the chart paint patches ({@link ChartFillPatch}, {@link ChartLinePatch}).
  *
  *  The shape carries what Excel writes for an inserted one: style references (accent fill and outline and light
  *  text for a closed preset, outline only and dark text for `arc` and the bracket and brace presets, the accent

@@ -2989,7 +2989,9 @@ class DrawingPlacementInput:
 class ShapeInput(DrawingPlacementInput):
     """A shape :meth:`Sheet.add_shape` appends; a ``None`` field is not applied.
 
-    ``name`` defaults to ``Shape <id>``. The anchor is two-cell by default; an absolute anchor is not added.
+    ``name`` defaults to the name Excel gives the shape (the locale's word and the object id less one) for a text box
+    or a preset of Excel's shape gallery (connectors included), else ``Shape <id>``. The anchor is two-cell by default;
+    an absolute anchor is not added.
     """
 
     #: Name of the preset geometry; ``None`` is rect, ``""`` is an ``InvalidArgumentError`` (api-conventions §5 rule

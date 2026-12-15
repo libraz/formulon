@@ -16506,7 +16506,8 @@ typedef struct {
 typedef struct {
   uint32_t struct_size;
   /** Name, description, visibility and anchor of the new shape; the default is a two-cell anchor and, for a text box
-   *  or connector, the name Excel gives it (the locale's word and the object id less one), else `Shape <id>`. */
+   *  or a preset of Excel's shape gallery (connectors included), the name Excel gives it (the locale's word and the
+   *  object id less one), else `Shape <id>`. */
   fm_drawing_placement_spec_t placement;
   /** The shape's own fill; all zero draws the shape style's. `other` set is `FM_STATUS_INVALID_ARGUMENT` (2). */
   fm_chart_fill_t fill;
