@@ -1,4 +1,4 @@
-# Released C ABI surface, as shipped in v0.20.0.
+# Released C ABI surface, as shipped in v0.21.0.
 #
 # This is the compatibility commitment a third-party C/C++ consumer built
 # against: every entry point below existed in the released header and in the
@@ -256,6 +256,7 @@ fm_status_t fm_sheet_get_row_layout_at(const fm_workbook_t*, size_t, size_t, fm_
 fm_status_t fm_sheet_get_row_layout_count(const fm_workbook_t*, size_t, size_t*)
 fm_status_t fm_sheet_get_selection(const fm_workbook_t*, size_t, uint32_t*, uint32_t*, fm_cell_rect_t*, size_t, size_t*)
 fm_status_t fm_sheet_get_shape(const fm_workbook_t*, size_t, uint32_t, int32_t*, fm_shape_info_t*)
+fm_status_t fm_sheet_get_shape_effective_style(const fm_workbook_t*, size_t, uint32_t, int32_t*, fm_shape_effective_style_info_t*)
 fm_status_t fm_sheet_get_sheet_pr_xml(const fm_workbook_t*, size_t, const char**)
 fm_status_t fm_sheet_get_sheet_protection(const fm_workbook_t*, size_t, int32_t*, fm_sheet_protection_t*)
 fm_status_t fm_sheet_get_show_phonetic_cells(const fm_workbook_t*, size_t, const fm_cell_rect_t*, fm_cell_address_t*, size_t, size_t*)
