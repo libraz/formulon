@@ -19,8 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   light text; open presets (arcs, brackets, braces) and connectors get the
   line-only style. A shape inserted with only a fill or only a line now also
   has the other from its style; pass `fill: { none: true }` or
-  `line: { none: true }` to draw nothing. Text boxes and connectors are named
-  with the locale word and a number; autoshapes stay `Shape <id>`.
+  `line: { none: true }` to draw nothing. Text boxes, connectors and the shapes
+  of Excel's gallery are named with the locale's word and the object id less
+  one, so on the default profile an inserted rectangle is `Rectangle 1` where
+  it was `Shape 2`; any other preset stays `Shape <id>`.
 
 ### Added
 
@@ -52,8 +54,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Pasting or duplicating a text box or connector that still has its default
-  name renumbers the name as Excel does.
+- Pasting or duplicating a shape that still has its default name renumbers the
+  name as Excel does.
 - The default theme carries the format scheme Excel writes.
 - On Mac profiles a stated default row height without `customHeight` gives way
   to the Normal font's row height on screen, as Excel does. This is the value
