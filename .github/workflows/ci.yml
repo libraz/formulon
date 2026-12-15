@@ -62,7 +62,7 @@ jobs:
       # (.mjs / .d.ts) via `npx`, so uv and Node must be on PATH alongside
       # clang-format.
       - name: Set up uv (ruff)
-        uses: astral-sh/setup-uv@v10.2.0
+        uses: astral-sh/setup-uv@v10.4.2
 
       # Pinned to the local clang-format major: releases rewrap code
       # differently, so the runner image's apt package drifts the gate.

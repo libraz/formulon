@@ -160,7 +160,7 @@ jobs:
             build-essential cmake ninja-build
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@v10.2.0
+        uses: astral-sh/setup-uv@v10.4.2
 
       - name: Install the package's test dependency group
         # packages/python/.venv on the job's Python; `make python-test` runs the tests on it.
