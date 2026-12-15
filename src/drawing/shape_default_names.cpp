@@ -15,6 +15,7 @@ namespace {
 /// Row value of a preset without a word in the table.
 constexpr std::uint8_t kNoRow = 255U;
 
+// @size-budget: 45 KB
 #include "drawing/shape_default_name_table.inc"
 
 // `bentConnector3` / `curvedConnector3` stand for their other variants in the table.
