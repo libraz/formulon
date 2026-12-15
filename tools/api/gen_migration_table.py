@@ -273,8 +273,8 @@ class Cycle(NamedTuple):
     """What decides whether a removal is this cycle's (see ``render``)."""
 
     current: Set[str]  # the tree's identifiers
-    earlier: Optional[Set[str]]  # the identifiers of the release before the previous one, when known
-    listed: Set[str]  # the former names the previous release's migration table lists
+    earlier: Optional[Set[str]]  # the identifiers every release before the previous one shipped, when known
+    listed: Set[str]  # the former names the earlier guides' migration tables list
 
 
 def _this_cycle(row: Row, released: Set[str], cycle: Optional[Cycle]) -> bool:
@@ -298,11 +298,11 @@ def render(data: dict, released: Optional[Set[str]] = None, cycle: Optional[Cycl
 
     * a rename: not every identifier of its new name (the first code span after)
       is in ``released``, so the rename had not shipped yet;
-    * a removal or fold, with ``cycle``: the previous release's table does not
-      list the former name, and either some identifier of the former name left
-      the tree, or the release before the previous one shipped it too (a name
+    * a removal or fold, with ``cycle``: no earlier guide's table lists the
+      former name, and either some identifier of the former name left the
+      tree, or every release before the previous one shipped it too (a name
       kept as the spelling of something else is not evidence it was removed
-      earlier) or is unknown.
+      earlier) or none is known.
     """
     table = rows(data)
     if released is not None:
@@ -332,15 +332,18 @@ def _version(text: str) -> Tuple[int, ...]:
 def _cycle(changelog: str, guide: Path) -> Cycle:
     prev = previous_release(changelog)
     older = [p.stem for p in RELEASED_DIR.glob("*.txt") if _version(p.stem) < _version(prev)]
-    earlier = max(older, key=_version) if older else None
-    major, minor, _ = prev.split(".")
-    previous = RELEASES_DIR / f"upgrading-{major}.{minor}.md"
     listed: Set[str] = set()
-    text = previous.read_text(encoding="utf-8") if previous.is_file() and previous != guide else ""
-    span = _region(text)
-    if span is not None:
-        listed = {line.split(" | ")[0][2:] for line in text[span[0] : span[1]].splitlines() if line.startswith("| `")}
-    return Cycle(current_names(), released_names(earlier) if earlier else None, listed)
+    for earlier_guide in sorted(RELEASES_DIR.glob("upgrading-*.md")):
+        if earlier_guide == guide:
+            continue
+        text = earlier_guide.read_text(encoding="utf-8")
+        span = _region(text)
+        if span is not None:
+            listed |= {
+                line.split(" | ")[0][2:] for line in text[span[0] : span[1]].splitlines() if line.startswith("| `")
+            }
+    earlier = set.intersection(*(released_names(v) for v in older)) if older else None
+    return Cycle(current_names(), earlier, listed)
 
 
 def main(argv: Optional[List[str]] = None) -> int:
