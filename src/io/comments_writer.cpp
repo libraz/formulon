@@ -26,6 +26,7 @@
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
 #include "sheet.h"
+#include "utils/strings.h"
 
 namespace formulon::io {
 std::string write_comments(const std::vector<CellComment>& comments, const std::vector<std::string>& known_authors) {
@@ -214,7 +215,7 @@ std::uint64_t ShapeNumber(std::string_view xml) {
   }
   constexpr std::uint64_t kMax = std::numeric_limits<std::uint64_t>::max();
   std::uint64_t number = 0;
-  for (std::size_t i = at + kIdPrefix.size(); i < xml.size() && xml[i] >= '0' && xml[i] <= '9'; ++i) {
+  for (std::size_t i = at + kIdPrefix.size(); i < xml.size() && strings::is_ascii_digit(xml[i]); ++i) {
     const std::uint64_t digit = static_cast<std::uint64_t>(xml[i] - '0');
     number = number > (kMax - digit) / 10U ? kMax : number * 10U + digit;
   }

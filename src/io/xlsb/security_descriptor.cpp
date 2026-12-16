@@ -85,10 +85,6 @@ bool IsLower(char c) {
   return c >= 'a' && c <= 'z';
 }
 
-char ToUpper(char c) {
-  return IsLower(c) ? static_cast<char>(c - 'a' + 'A') : c;
-}
-
 /// Whether `t` holds `s` at `i`.
 bool At(std::string_view t, std::size_t i, std::string_view s) {
   return i <= t.size() && t.size() - i >= s.size() && t.substr(i, s.size()) == s;
@@ -152,10 +148,10 @@ SddlEncode ParseSid(std::string_view t, std::size_t& i, std::vector<std::uint8_t
   if (At(t, i, "S-")) {
     return ParseSidLiteral(t, i, sid);
   }
-  if (i + 2U > t.size() || !(IsUpper(t[i]) || IsLower(t[i])) || !(IsUpper(t[i + 1U]) || IsLower(t[i + 1U]))) {
+  if (i + 2U > t.size() || !strings::is_ascii_alpha(t[i]) || !strings::is_ascii_alpha(t[i + 1U])) {
     return SddlEncode::kUnsupported;
   }
-  const char upper[2] = {ToUpper(t[i]), ToUpper(t[i + 1U])};
+  const char upper[2] = {strings::ascii_to_upper(t[i]), strings::ascii_to_upper(t[i + 1U])};
   const std::string_view name(upper, 2U);
   i += 2U;
   for (const SidAlias& alias : kSidAliases) {
@@ -368,8 +364,7 @@ SddlEncode encode_security_descriptor(std::string_view sddl, std::vector<std::ui
   // Text with no upper-case letter is written without a descriptor when its upper-case
   // spelling encodes.
   if (!t.empty() && std::none_of(t.begin(), t.end(), IsUpper) && std::any_of(t.begin(), t.end(), IsLower)) {
-    std::string upper(t);
-    std::transform(upper.begin(), upper.end(), upper.begin(), ToUpper);
+    const std::string upper = strings::to_ascii_upper(t);
     std::vector<std::uint8_t> ignored;
     return encode_security_descriptor(upper, ignored) == SddlEncode::kEncoded ? SddlEncode::kMalformed
                                                                               : SddlEncode::kUnsupported;

@@ -34,6 +34,7 @@
 #include "utils/number_text.h"
 #include "utils/resource_budget.h"
 #include "utils/status_macros.h"
+#include "utils/strings.h"
 #include "value.h"
 
 namespace formulon {
@@ -221,8 +222,8 @@ std::optional<double> IsoSerial(const std::string& iso, bool date1904) {
 // names are PtgSxName operands indexing the PNames list.
 
 bool IsNameByte(unsigned char c) {
-  return c >= 0x80U || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' ||
-         c == '.';
+  const char ch = static_cast<char>(c);
+  return c >= 0x80U || strings::is_ascii_alpha(ch) || strings::is_ascii_digit(ch) || c == '_' || c == '.';
 }
 
 bool IsPlainItem(std::string_view text) {

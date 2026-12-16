@@ -61,7 +61,7 @@ class LinkUse {
     for (std::size_t at = text.find('['); at != std::string_view::npos && !done(); at = text.find('[', at + 1U)) {
       std::size_t end = at + 1U;
       std::uint32_t n = 0;
-      while (end < text.size() && end - at - 1U < kMaxIndexDigits && text[end] >= '0' && text[end] <= '9') {
+      while (end < text.size() && end - at - 1U < kMaxIndexDigits && strings::is_ascii_digit(text[end])) {
         n = n * 10U + static_cast<std::uint32_t>(text[end] - '0');
         ++end;
       }
