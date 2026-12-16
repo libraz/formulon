@@ -51,11 +51,8 @@ using complex_detail::parse_complex_value;
 using complex_detail::text_complex;
 
 Value im_unary_number(double (*op)(Complex), const Value* args) {
-  auto z = parse_complex_value(args[0]);
-  if (!z) {
-    return Value::error(z.error());
-  }
-  return builtins_detail::to_finite_value(op(z.value()));
+  ASSIGN_OR_RETURN_WITH(auto z, parse_complex_value(args[0]), Value::error);
+  return builtins_detail::to_finite_value(op(z));
 }
 
 // ---------------------------------------------------------------------------
@@ -133,11 +130,8 @@ bool reconcile_suffix(Complex a, Complex b, char* out) {
 }
 
 Value Complex_fn(const Value* args, std::uint32_t arity, Arena& arena) {
-  auto real_imaginary = builtins_detail::read_number_pair(args, 0, 1);
-  if (!real_imaginary) {
-    return Value::error(real_imaginary.error());
-  }
-  const auto& pair = real_imaginary.value();
+  ASSIGN_OR_RETURN_WITH(auto real_imaginary, builtins_detail::read_number_pair(args, 0, 1), Value::error);
+  const auto& pair = real_imaginary;
   char suffix = 'i';
   if (arity >= 3) {
     // Suffix argument: must be Text "i" or "j"; Blank defaults to "i"; an
@@ -179,21 +173,15 @@ Value ImAginary(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 }
 
 Value ImConjugate(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
-  auto z = parse_complex_value(args[0]);
-  if (!z) {
-    return Value::error(z.error());
-  }
-  Complex r = z.value();
+  ASSIGN_OR_RETURN_WITH(auto z, parse_complex_value(args[0]), Value::error);
+  Complex r = z;
   r.im = -r.im;
   return text_complex(r, arena);
 }
 
 Value ImArgument(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto z = parse_complex_value(args[0]);
-  if (!z) {
-    return Value::error(z.error());
-  }
-  const Complex c = z.value();
+  ASSIGN_OR_RETURN_WITH(auto z, parse_complex_value(args[0]), Value::error);
+  const Complex c = z;
   if (c.re == 0.0 && c.im == 0.0) {
     return Value::error(ErrorCode::Div0);
   }
@@ -214,21 +202,15 @@ Value fold_complex(const Value* args, std::uint32_t arity, Arena& arena, bool pr
     const Value blank = Value::blank();
     return fold_complex(&blank, 1U, arena, product);
   }
-  auto first = parse_complex_value(args[0]);
-  if (!first) {
-    return Value::error(first.error());
-  }
-  Complex acc = first.value();
+  ASSIGN_OR_RETURN_WITH(auto first, parse_complex_value(args[0]), Value::error);
+  Complex acc = first;
   for (std::uint32_t i = 1; i < arity; ++i) {
-    auto nxt = parse_complex_value(args[i]);
-    if (!nxt) {
-      return Value::error(nxt.error());
-    }
+    ASSIGN_OR_RETURN_WITH(auto nxt, parse_complex_value(args[i]), Value::error);
     char suffix = acc.suffix;
-    if (!reconcile_suffix(acc, nxt.value(), &suffix)) {
+    if (!reconcile_suffix(acc, nxt, &suffix)) {
       return Value::error(ErrorCode::Value);
     }
-    const Complex n = nxt.value();
+    const Complex n = nxt;
     if (product) {
       acc = Complex{acc.re * n.re - acc.im * n.im, acc.re * n.im + acc.im * n.re, suffix};
       if (std::isinf(acc.re) || std::isinf(acc.im) || std::isnan(acc.re) || std::isnan(acc.im)) {
@@ -258,12 +240,9 @@ Expected<std::pair<Complex, Complex>, ErrorCode> parse_complex_pair(const Value*
 
 Value ImSub(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
   char suffix;
-  auto ab = parse_complex_pair(args, &suffix);
-  if (!ab) {
-    return Value::error(ab.error());
-  }
-  const Complex& a = ab.value().first;
-  const Complex& b = ab.value().second;
+  ASSIGN_OR_RETURN_WITH(auto ab, parse_complex_pair(args, &suffix), Value::error);
+  const Complex& a = ab.first;
+  const Complex& b = ab.second;
   return text_complex(Complex{a.re - b.re, a.im - b.im, suffix}, arena);
 }
 
@@ -274,13 +253,10 @@ Value ImProduct(const Value* args, std::uint32_t arity, Arena& arena) {
 // IMDIV: Smith's scaled division, scaled by the larger part of the divisor.
 Value ImDiv(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
   char suffix;
-  auto ab = parse_complex_pair(args, &suffix);
-  if (!ab) {
-    return Value::error(ab.error());
-  }
-  const Complex a = ab.value().first;
-  const double c = ab.value().second.re;
-  const double d = ab.value().second.im;
+  ASSIGN_OR_RETURN_WITH(auto ab, parse_complex_pair(args, &suffix), Value::error);
+  const Complex a = ab.first;
+  const double c = ab.second.re;
+  const double d = ab.second.im;
   if (c == 0.0 && d == 0.0) {
     return Value::error(ErrorCode::Num);
   }
@@ -304,16 +280,10 @@ Value ImDiv(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
 // (including an underflowed square sum) is 0 for a positive exponent and
 // #NUM! otherwise.
 Value ImPower(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
-  auto z = parse_complex_value(args[0]);
-  if (!z) {
-    return Value::error(z.error());
-  }
-  auto n = coerce_to_number(args[1]);
-  if (!n) {
-    return Value::error(n.error());
-  }
-  const Complex c = z.value();
-  const double exponent = n.value();
+  ASSIGN_OR_RETURN_WITH(auto z, parse_complex_value(args[0]), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto n, coerce_to_number(args[1]), Value::error);
+  const Complex c = z;
+  const double exponent = n;
   if (c.re == 0.0 && c.im == 0.0) {
     if (exponent <= 0.0) {
       return Value::error(ErrorCode::Num);
@@ -347,11 +317,8 @@ Value ImPower(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
 // IMEXP: a pure-real argument that overflows is #NUM!; with an imaginary part
 // the exponential clamps at the largest double. sin / cos are capped.
 Value ImExp(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
-  auto z = parse_complex_value(args[0]);
-  if (!z) {
-    return Value::error(z.error());
-  }
-  const Complex c = z.value();
+  ASSIGN_OR_RETURN_WITH(auto z, parse_complex_value(args[0]), Value::error);
+  const Complex c = z;
   if (c.im == 0.0) {
     return text_complex(Complex{elementary::exp(c.re), 0.0, c.suffix}, arena);
   }
@@ -370,11 +337,8 @@ Value ImExp(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
 // with flushed squares (#NUM! when the sum overflows or underflows to zero);
 // a pure part uses `log` of that part directly. z == 0 is #NUM!.
 [[gnu::noinline]] Value im_log_base(double inv_ln_base, const Value* args, Arena& arena) {
-  auto z = parse_complex_value(args[0]);
-  if (!z) {
-    return Value::error(z.error());
-  }
-  const Complex c = z.value();
+  ASSIGN_OR_RETURN_WITH(auto z, parse_complex_value(args[0]), Value::error);
+  const Complex c = z;
   if (c.re == 0.0 && c.im == 0.0) {
     return Value::error(ErrorCode::Num);
   }
@@ -406,11 +370,8 @@ Value ImLog2(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
 
 // IMSQRT: the naive magnitude sqrt(a*a + b*b) (no pure-part shortcut), then the polar form.
 Value ImSqrt(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
-  auto z = parse_complex_value(args[0]);
-  if (!z) {
-    return Value::error(z.error());
-  }
-  const Complex c = z.value();
+  ASSIGN_OR_RETURN_WITH(auto z, parse_complex_value(args[0]), Value::error);
+  const Complex c = z;
   if (c.re == 0.0 && c.im == 0.0) {
     return text_complex(Complex{0.0, 0.0, c.suffix}, arena);
   }

@@ -229,9 +229,7 @@ constexpr double kDateDayMax = 32767.0;
 /// `DATE(2026, 13, 1) = 2027-01-01` fall out naturally.
 Value Date_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, bool date1904) {
   double ymd_args[3];
-  if (auto read = read_truncated_triple(args, ymd_args); !read) {
-    return Value::error(read.error());
-  }
+  RETURN_IF_ERROR_WITH(read_truncated_triple(args, ymd_args), Value::error);
   double y = ymd_args[0];
   const double m = ymd_args[1];
   const double d = ymd_args[2];
@@ -295,9 +293,7 @@ constexpr double kTimeComponentMax = 32767.0;
 /// `TIME(-1, 0, 0)`) yields `#NUM!` per Excel.
 Value Time_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
   double hms[3];
-  if (auto read = read_truncated_triple(args, hms); !read) {
-    return Value::error(read.error());
-  }
+  RETURN_IF_ERROR_WITH(read_truncated_triple(args, hms), Value::error);
   const double hours = hms[0];
   const double minutes = hms[1];
   const double seconds = hms[2];
@@ -394,16 +390,10 @@ int week_start_sun0(int return_type) noexcept {
 /// three original encodings (1, 2, 3) and the 2010+ additions (11..17),
 /// which simply rotate the week start. Anything else is `#NUM!`.
 Value Weekday_(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
-  auto in = read_date_and_return_type(args, arity, date1904);
-  if (!in) {
-    return Value::error(in.error());
-  }
-  auto rounded = round_date_arg_to_second(in.value().serial, date1904);
-  if (!rounded) {
-    return Value::error(rounded.error());
-  }
-  const CoercedDateArg& serial = rounded.value();
-  const int return_type = in.value().return_type;
+  ASSIGN_OR_RETURN_WITH(auto in, read_date_and_return_type(args, arity, date1904), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto rounded, round_date_arg_to_second(in.serial, date1904), Value::error);
+  const CoercedDateArg& serial = rounded;
+  const int return_type = in.return_type;
   const int sun0 = date_time::weekday_sun0(normal_date_serial(serial, date1904));  // 0..6, Sun=0
   if (return_type == 3) {
     return Value::number(static_cast<double>(monday_zero_from_sun0(sun0)));  // Mon=0..Sun=6
@@ -494,16 +484,13 @@ double legacy_eomonth_result(const ShiftedMonth& shifted) noexcept {
 /// EDATE(start, months). Returns the serial of the same day-of-month shifted
 /// by `months` calendar months; day is clamped to the new month's length.
 Value Edate_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, bool date1904) {
-  auto shifted = shift_months(args, date1904);
-  if (!shifted) {
-    return Value::error(shifted.error());
-  }
-  const double serial = serial_from_month_fields(shifted.value().y, shifted.value().m, shifted.value().d, date1904);
+  ASSIGN_OR_RETURN_WITH(auto shifted, shift_months(args, date1904), Value::error);
+  const double serial = serial_from_month_fields(shifted.y, shifted.m, shifted.d, date1904);
   if (!is_valid_generated_date_serial(serial, date1904)) {
     return Value::error(ErrorCode::Num);
   }
-  if (shifted.value().direct_date_text && date1904) {
-    return Value::number(legacy_edate_result(shifted.value()));
+  if (shifted.direct_date_text && date1904) {
+    return Value::number(legacy_edate_result(shifted));
   }
   return Value::number(serial);
 }
@@ -516,21 +503,17 @@ Value Eomonth_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, boo
   if (args[0].is_boolean() || args[1].is_boolean()) {
     return Value::error(ErrorCode::Value);
   }
-  auto shifted = shift_months(args, date1904);
-  if (!shifted) {
-    return Value::error(shifted.error());
-  }
+  ASSIGN_OR_RETURN_WITH(auto shifted, shift_months(args, date1904), Value::error);
   // The target month itself must lie inside the calendar.
-  if (shifted.value().y < (date1904 ? 1904 : 1900)) {
+  if (shifted.y < (date1904 ? 1904 : 1900)) {
     return Value::error(ErrorCode::Num);
   }
-  const double serial =
-      date_time::serial_from_ymd(shifted.value().y, shifted.value().m, shifted.value().eom_d, date1904);
+  const double serial = date_time::serial_from_ymd(shifted.y, shifted.m, shifted.eom_d, date1904);
   if (!is_valid_generated_date_serial(serial, date1904)) {
     return Value::error(ErrorCode::Num);
   }
-  if (shifted.value().direct_date_text && date1904) {
-    return Value::number(legacy_eomonth_result(shifted.value()));
+  if (shifted.direct_date_text && date1904) {
+    return Value::number(legacy_eomonth_result(shifted));
   }
   return Value::number(serial);
 }
@@ -586,12 +569,9 @@ long long completed_months(int y1, unsigned m1, unsigned d1, int y2, unsigned m2
 /// its week start, divide by 7" formulation but avoids two extra
 /// conversions through serial space.
 Value Weeknum_(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
-  auto in = read_date_and_return_type(args, arity, date1904);
-  if (!in) {
-    return Value::error(in.error());
-  }
-  const CoercedDateArg& serial = in.value().serial;
-  const int return_type = in.value().return_type;
+  ASSIGN_OR_RETURN_WITH(auto in, read_date_and_return_type(args, arity, date1904), Value::error);
+  const CoercedDateArg& serial = in.serial;
+  const int return_type = in.return_type;
   if (return_type == 21) {
     // ISO 8601.
     return Value::number(static_cast<double>(iso_week_number(std::floor(normal_date_serial(serial, date1904)))));
@@ -612,11 +592,8 @@ Value Weeknum_(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool da
 
 /// ISOWEEKNUM(serial). Returns 1..53 per ISO 8601.
 Value Isoweeknum_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, bool date1904) {
-  auto serial = coerce_bounded_date_arg(args[0], date1904);
-  if (!serial) {
-    return Value::error(serial.error());
-  }
-  return Value::number(static_cast<double>(iso_week_number(std::floor(normal_date_serial(serial.value(), date1904)))));
+  ASSIGN_OR_RETURN_WITH(auto serial, coerce_bounded_date_arg(args[0], date1904), Value::error);
+  return Value::number(static_cast<double>(iso_week_number(std::floor(normal_date_serial(serial, date1904)))));
 }
 
 // ---------------------------------------------------------------------------
@@ -647,17 +624,12 @@ YearfracEndpoint make_yearfrac_endpoint(const CoercedDateArg& arg, bool date1904
 /// fraction of a year between two dates under one of five day-count
 /// conventions. Invalid basis codes yield `#NUM!`.
 Value Yearfrac_(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
-  auto dates = coerce_bounded_date_pair(args, date1904);
-  if (!dates) {
-    return Value::error(dates.error());
-  }
-  const CoercedDateArg& start = dates.value().first;
-  const CoercedDateArg& end = dates.value().second;
-  auto basis_arg = read_optional_truncated_int_arg(args, arity, 2, 0, /*snap=*/false);
-  if (!basis_arg) {
-    return Value::error(basis_arg.error());
-  }
-  const int basis = basis_arg.value();
+  ASSIGN_OR_RETURN_WITH(auto dates, coerce_bounded_date_pair(args, date1904), Value::error);
+  const CoercedDateArg& start = dates.first;
+  const CoercedDateArg& end = dates.second;
+  ASSIGN_OR_RETURN_WITH(auto basis_arg, read_optional_truncated_int_arg(args, arity, 2, 0, /*snap=*/false),
+                        Value::error);
+  const int basis = basis_arg;
   YearfracEndpoint start_endpoint = make_yearfrac_endpoint(start, date1904);
   YearfracEndpoint end_endpoint = make_yearfrac_endpoint(end, date1904);
   if (start_endpoint.serial > end_endpoint.serial) {
@@ -711,16 +683,10 @@ long long datedif_md_days(const date_time::YMD& a, const date_time::YMD& b) noex
 ///
 /// `end < start` yields `#NUM!`; an unknown unit also yields `#NUM!`.
 Value Datedif_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, bool date1904) {
-  auto dates = coerce_bounded_date_pair(args, date1904);
-  if (!dates) {
-    return Value::error(dates.error());
-  }
-  const CoercedDateArg& start = dates.value().first;
-  const CoercedDateArg& end = dates.value().second;
-  auto unit = coerce_to_text(args[2]);
-  if (!unit) {
-    return Value::error(unit.error());
-  }
+  ASSIGN_OR_RETURN_WITH(auto dates, coerce_bounded_date_pair(args, date1904), Value::error);
+  const CoercedDateArg& start = dates.first;
+  const CoercedDateArg& end = dates.second;
+  ASSIGN_OR_RETURN_WITH(auto unit, coerce_to_text(args[2]), Value::error);
   const double s = std::floor(normal_date_serial(start, date1904));
   const double e = std::floor(normal_date_serial(end, date1904));
   if (e < s) {
@@ -728,7 +694,7 @@ Value Datedif_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, boo
   }
   const date_time::YMD a = date_time::ymd_from_serial(s, /*date1904=*/false);
   const date_time::YMD b = date_time::ymd_from_serial(e, /*date1904=*/false);
-  const std::string& u = unit.value();
+  const std::string& u = unit;
   if (strings::case_insensitive_eq(u, "D")) {
     return Value::number(e - s);
   }
@@ -774,12 +740,9 @@ Value Days_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, bool d
       return args[i];
     }
   }
-  auto dates = coerce_bounded_date_pair(args, date1904);
-  if (!dates) {
-    return Value::error(dates.error());
-  }
-  const CoercedDateArg& end = dates.value().first;
-  const CoercedDateArg& start = dates.value().second;
+  ASSIGN_OR_RETURN_WITH(auto dates, coerce_bounded_date_pair(args, date1904), Value::error);
+  const CoercedDateArg& end = dates.first;
+  const CoercedDateArg& start = dates.second;
   const double diff = std::floor(normal_date_serial(end, date1904)) - std::floor(normal_date_serial(start, date1904));
   return Value::number(diff);
 }
@@ -799,17 +762,11 @@ Value Days_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, bool d
 ///
 /// European adjustments: any day of 31 is capped at 30 on both sides.
 Value Days360_(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
-  auto dates = coerce_bounded_date_pair(args, date1904);
-  if (!dates) {
-    return Value::error(dates.error());
-  }
-  const CoercedDateArg& start_n = dates.value().first;
-  const CoercedDateArg& end_n = dates.value().second;
-  auto european_e = builtins_detail::read_optional_bool(args, arity, 2, false);
-  if (!european_e) {
-    return Value::error(european_e.error());
-  }
-  const bool european = european_e.value();
+  ASSIGN_OR_RETURN_WITH(auto dates, coerce_bounded_date_pair(args, date1904), Value::error);
+  const CoercedDateArg& start_n = dates.first;
+  const CoercedDateArg& end_n = dates.second;
+  ASSIGN_OR_RETURN_WITH(auto european_e, builtins_detail::read_optional_bool(args, arity, 2, false), Value::error);
+  const bool european = european_e;
   // The date component is taken after rounding to the nearest second, and serial 0 reads as 1900-01-00.
   const double start_f = std::floor(round_to_second(normal_date_serial(start_n, date1904)));
   const double end_f = std::floor(round_to_second(normal_date_serial(end_n, date1904)));
@@ -934,16 +891,13 @@ Expected<date_parse::DateTimeText, ErrorCode> parse_date_time_arg(const Value& a
 /// `DATEVALUE(46023)` are `#VALUE!`. A year-less date_text uses `now`'s year.
 Value Datevalue_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, bool date1904,
                  const date_time::CivilTime& now) {
-  auto parsed = parse_date_time_arg(args[0], now.date.y);
-  if (!parsed) {
-    return Value::error(parsed.error());
-  }
-  const double day = std::floor(parsed.value().value);
+  ASSIGN_OR_RETURN_WITH(auto parsed, parse_date_time_arg(args[0], now.date.y), Value::error);
+  const double day = std::floor(parsed.value);
   // The recogniser yields a 1900-system serial. Under the 1904 date system
   // the same calendar date has a serial 1462 days smaller, so round-trip
   // through the calendar fields with the workbook's epoch. A date before
   // 1904-01-01 is unrepresentable in the 1904 system and surfaces `#VALUE!`.
-  if (!date1904 || !parsed.value().has_date) {
+  if (!date1904 || !parsed.has_date) {
     return Value::number(day);
   }
   const date_time::YMD ymd = date_time::ymd_from_serial(day, /*date1904=*/false);
@@ -967,11 +921,8 @@ Value DatevalueHostClock_(const Value* args, std::uint32_t arity, Arena& arena, 
 /// `TIMEVALUE("25:00")` is `1.0416666666666667 - 1`. TIMEVALUE is eager, so a
 /// year-less date_text reads the evaluation clock's year.
 Value Timevalue_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto parsed = parse_date_time_arg(args[0], current_eval_now().date.y);
-  if (!parsed) {
-    return Value::error(parsed.error());
-  }
-  const double value = parsed.value().value;
+  ASSIGN_OR_RETURN_WITH(auto parsed, parse_date_time_arg(args[0], current_eval_now().date.y), Value::error);
+  const double value = parsed.value;
   return Value::number(value - std::floor(value));
 }
 

@@ -122,20 +122,14 @@ Expected<bool, ErrorCode> truncated_is_even(const Value& v) {
 
 // ISEVEN(value) - truncated integer of value is even. Errors propagate.
 Value IsEven(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto even = truncated_is_even(args[0]);
-  if (!even) {
-    return Value::error(even.error());
-  }
-  return Value::boolean(even.value());
+  ASSIGN_OR_RETURN_WITH(auto even, truncated_is_even(args[0]), Value::error);
+  return Value::boolean(even);
 }
 
 // ISODD(value) - truncated integer of value is odd. Errors propagate.
 Value IsOdd(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto even = truncated_is_even(args[0]);
-  if (!even) {
-    return Value::error(even.error());
-  }
-  return Value::boolean(!even.value());
+  ASSIGN_OR_RETURN_WITH(auto even, truncated_is_even(args[0]), Value::error);
+  return Value::boolean(!even);
 }
 
 // --- ISNONTEXT(value) --------------------------------------------------

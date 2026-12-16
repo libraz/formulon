@@ -120,12 +120,9 @@ Expected<BesselArgs, ErrorCode> read_bessel_args(const Value* args) {
 //   * 2-arg: erf(upper) - erf(lower).
 // NaN result -> #NUM!.
 Value Erf(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
-  auto a = coerce_real_arg(args[0]);
-  if (!a) {
-    return Value::error(a.error());
-  }
+  ASSIGN_OR_RETURN_WITH(auto a, coerce_real_arg(args[0]), Value::error);
   if (arity == 1) {
-    const double r = stats::erf_excel(a.value());
+    const double r = stats::erf_excel(a);
     if (std::isnan(r)) {
       return Value::error(ErrorCode::Num);
     }
@@ -134,12 +131,9 @@ Value Erf(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
   // 2-arg: treat args[0] as lower, args[1] as upper. Excel's documented
   // shape is `ERF(lower, [upper])` with the result being erf(upper) -
   // erf(lower).
-  auto b = coerce_real_arg(args[1]);
-  if (!b) {
-    return Value::error(b.error());
-  }
-  const double lower = a.value();
-  const double upper = b.value();
+  ASSIGN_OR_RETURN_WITH(auto b, coerce_real_arg(args[1]), Value::error);
+  const double lower = a;
+  const double upper = b;
   const double r = stats::erf_excel(upper) - stats::erf_excel(lower);
   if (std::isnan(r)) {
     return Value::error(ErrorCode::Num);
@@ -156,11 +150,8 @@ Value ErfPrecise(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
 
 // ERFC(x) = 1 - erf(x), evaluated as the direct tail beyond |x| > 0.5.
 Value Erfc(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto a = coerce_real_arg(args[0]);
-  if (!a) {
-    return Value::error(a.error());
-  }
-  const double r = stats::erfc_excel(a.value());
+  ASSIGN_OR_RETURN_WITH(auto a, coerce_real_arg(args[0]), Value::error);
+  const double r = stats::erfc_excel(a);
   if (std::isnan(r)) {
     return Value::error(ErrorCode::Num);
   }
@@ -520,11 +511,8 @@ double bessk(int n, double x) {
 
 /// BESSELJ(x, n) = J_n(x), defined on all real x, via the NR2 6.5 `bessj`.
 Value BesselJ(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto in = read_bessel_args(args);
-  if (!in) {
-    return Value::error(in.error());
-  }
-  const double r = bessj(in.value().n, in.value().x);
+  ASSIGN_OR_RETURN_WITH(auto in, read_bessel_args(args), Value::error);
+  const double r = bessj(in.n, in.x);
   if (std::isnan(r)) {
     return Value::error(ErrorCode::Num);
   }
@@ -535,15 +523,12 @@ Value BesselJ(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 /// Computed via the NR2 6.5 polynomial / asymptotic split; libm `::yn`
 /// drifts from Mac by up to 1e-5 relative on small x and is not used.
 Value BesselY(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto in = read_bessel_args(args);
-  if (!in) {
-    return Value::error(in.error());
-  }
-  const double xv = in.value().x;
+  ASSIGN_OR_RETURN_WITH(auto in, read_bessel_args(args), Value::error);
+  const double xv = in.x;
   if (xv <= 0.0 || std::isnan(xv)) {
     return Value::error(ErrorCode::Num);
   }
-  const double r = bessy(in.value().n, xv);
+  const double r = bessy(in.n, xv);
   return to_finite_value(r);
 }
 
@@ -552,15 +537,12 @@ Value BesselY(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 /// for n >= 2. The earlier power-series implementation accumulated 1e-5
 /// relative error past x ~= 30 and is replaced.
 Value BesselI(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto in = read_bessel_args(args);
-  if (!in) {
-    return Value::error(in.error());
-  }
-  const double xv = in.value().x;
+  ASSIGN_OR_RETURN_WITH(auto in, read_bessel_args(args), Value::error);
+  const double xv = in.x;
   if (std::isnan(xv) || std::isinf(xv)) {
     return Value::error(ErrorCode::Num);
   }
-  const double r = bessi(in.value().n, xv);
+  const double r = bessi(in.n, xv);
   return to_finite_value(r);
 }
 
@@ -568,15 +550,12 @@ Value BesselI(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 /// Computed via NR2 6.6 polynomial / asymptotic K_0 / K_1 plus the forward
 /// recurrence for n >= 2.
 Value BesselK(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto in = read_bessel_args(args);
-  if (!in) {
-    return Value::error(in.error());
-  }
-  const double xv = in.value().x;
+  ASSIGN_OR_RETURN_WITH(auto in, read_bessel_args(args), Value::error);
+  const double xv = in.x;
   if (xv <= 0.0 || std::isnan(xv)) {
     return Value::error(ErrorCode::Num);
   }
-  const double r = bessk(in.value().n, xv);
+  const double r = bessk(in.n, xv);
   return to_finite_value(r);
 }
 

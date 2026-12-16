@@ -206,11 +206,8 @@ Expected<std::int64_t, ErrorCode> decode_source_arg(const Value& arg, const Base
 // Encodes `value` in `dst`; `places` is the validated optional `places`
 // argument, or `kNoPlaces` when absent.
 Value encode_with_places(std::int64_t value, int places, Arena& arena, const BaseSpec& dst) {
-  auto out = encode_base_string(value, dst, places);
-  if (!out) {
-    return Value::error(out.error());
-  }
-  return Value::text(arena.intern(out.value()));
+  ASSIGN_OR_RETURN_WITH(auto out, encode_base_string(value, dst, places), Value::error);
+  return Value::text(arena.intern(out));
 }
 
 // Dispatches a *2* conversion. Decodes the input from `src` and encodes the
@@ -223,11 +220,8 @@ Value convert_bases(const Value* args, std::uint32_t arity, Arena& arena, const 
   if (!places) {
     return Value::error(places.error());
   }
-  auto decoded = decode_source_arg(args[0], src);
-  if (!decoded) {
-    return Value::error(decoded.error());
-  }
-  const std::int64_t value = decoded.value();
+  ASSIGN_OR_RETURN_WITH(auto decoded, decode_source_arg(args[0], src), Value::error);
+  const std::int64_t value = decoded;
   if (value < dst.min_signed || value > dst.max_signed) {
     return Value::error(ErrorCode::Num);
   }
@@ -256,11 +250,8 @@ Value convert_from_dec(const Value* args, std::uint32_t arity, Arena& arena, con
 
 // Dispatches a * -> DEC conversion. Returns the signed integer as a Number.
 Value convert_to_dec(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, const BaseSpec& src) {
-  auto decoded = decode_source_arg(args[0], src);
-  if (!decoded) {
-    return Value::error(decoded.error());
-  }
-  return Value::number(static_cast<double>(decoded.value()));
+  ASSIGN_OR_RETURN_WITH(auto decoded, decode_source_arg(args[0], src), Value::error);
+  return Value::number(static_cast<double>(decoded));
 }
 
 // ---------------------------------------------------------------------------
@@ -345,15 +336,9 @@ Expected<int, ErrorCode> coerce_shift(const Value& v) {
 using BitwiseOp = std::uint64_t (*)(std::uint64_t, std::uint64_t);
 
 Value apply_bitwise_op(const Value* args, BitwiseOp op) {
-  auto a = coerce_48_bit_unsigned(args[0]);
-  if (!a) {
-    return Value::error(a.error());
-  }
-  auto b = coerce_48_bit_unsigned(args[1]);
-  if (!b) {
-    return Value::error(b.error());
-  }
-  return Value::number(static_cast<double>(op(a.value(), b.value())));
+  ASSIGN_OR_RETURN_WITH(auto a, coerce_48_bit_unsigned(args[0]), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto b, coerce_48_bit_unsigned(args[1]), Value::error);
+  return Value::number(static_cast<double>(op(a, b)));
 }
 
 Value BitAnd(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
@@ -395,20 +380,11 @@ Expected<std::uint64_t, ErrorCode> apply_bit_shift(std::uint64_t n, int shift_le
 }
 
 Value apply_bit_shift_args(const Value* args, bool left) {
-  auto n = coerce_48_bit_unsigned(args[0]);
-  if (!n) {
-    return Value::error(n.error());
-  }
-  auto shift = coerce_shift(args[1]);
-  if (!shift) {
-    return Value::error(shift.error());
-  }
+  ASSIGN_OR_RETURN_WITH(auto n, coerce_48_bit_unsigned(args[0]), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto shift, coerce_shift(args[1]), Value::error);
 
-  auto result = apply_bit_shift(n.value(), left ? shift.value() : -shift.value());
-  if (!result) {
-    return Value::error(result.error());
-  }
-  return Value::number(static_cast<double>(result.value()));
+  ASSIGN_OR_RETURN_WITH(auto result, apply_bit_shift(n, left ? shift : -shift), Value::error);
+  return Value::number(static_cast<double>(result));
 }
 
 Value BitLShift(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
@@ -428,17 +404,11 @@ Value compare_with_optional_step(const Value* args, std::uint32_t arity, bool gr
   // DELTA / GESTEP reject a direct Bool with #VALUE! rather than coercing it to 0 / 1.
   double step = 0.0;
   if (arity >= 2) {
-    auto sv = builtins_detail::coerce_to_number_no_bool(args[1]);
-    if (!sv) {
-      return Value::error(sv.error());
-    }
-    step = sv.value();
+    ASSIGN_OR_RETURN_WITH(auto sv, builtins_detail::coerce_to_number_no_bool(args[1]), Value::error);
+    step = sv;
   }
-  auto a = builtins_detail::coerce_to_number_no_bool(args[0]);
-  if (!a) {
-    return Value::error(a.error());
-  }
-  return Value::number((greater_equal ? a.value() >= step : a.value() == step) ? 1.0 : 0.0);
+  ASSIGN_OR_RETURN_WITH(auto a, builtins_detail::coerce_to_number_no_bool(args[0]), Value::error);
+  return Value::number((greater_equal ? a >= step : a == step) ? 1.0 : 0.0);
 }
 
 Value Delta(const Value* args, std::uint32_t arity, Arena& /*arena*/) {

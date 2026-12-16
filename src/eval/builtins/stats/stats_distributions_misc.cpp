@@ -64,11 +64,8 @@ static Expected<NumberTriple, ErrorCode> read_confidence_args(const Value* args)
 // inputs are rejected outright). Domain: alpha in (0, 1), stdev > 0,
 // size >= 1; any violation surfaces `#NUM!`.
 Value ConfidenceNorm(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto input = read_confidence_args(args);
-  if (!input) {
-    return Value::error(input.error());
-  }
-  const auto [alpha, sd, n] = input.value();
+  ASSIGN_OR_RETURN_WITH(auto input, read_confidence_args(args), Value::error);
+  const auto [alpha, sd, n] = input;
   return to_finite_value(stats::confidence_norm_excel(alpha, sd, n));
 }
 
@@ -77,11 +74,8 @@ Value ConfidenceNorm(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*
 // Domain matches CONFIDENCE.NORM plus `size >= 2` (df = size - 1 must be
 // >= 1). `size == 1` surfaces `#DIV/0!` per Excel because df collapses to 0.
 Value ConfidenceT(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto input = read_confidence_args(args);
-  if (!input) {
-    return Value::error(input.error());
-  }
-  const auto [alpha, sd, n] = input.value();
+  ASSIGN_OR_RETURN_WITH(auto input, read_confidence_args(args), Value::error);
+  const auto [alpha, sd, n] = input;
   if (n == 1.0) {
     return Value::error(ErrorCode::Div0);
   }
@@ -97,13 +91,10 @@ Value ConfidenceT(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) 
 // floors toward -inf. Domain: trials >= 0, prob in (0, 1), alpha in (0, 1) --
 // Excel rejects both endpoints of either probability with #NUM!.
 Value BinomInv(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto input = read_number_triple(args, 0, 1, 2);
-  if (!input) {
-    return Value::error(input.error());
-  }
-  const double n = std::floor(input.value().first);
-  const double p = input.value().second;
-  const double alpha = input.value().third;
+  ASSIGN_OR_RETURN_WITH(auto input, read_number_triple(args, 0, 1, 2), Value::error);
+  const double n = std::floor(input.first);
+  const double p = input.second;
+  const double alpha = input.third;
   if (n < 0.0 || p <= 0.0 || p >= 1.0 || alpha <= 0.0 || alpha >= 1.0) {
     return Value::error(ErrorCode::Num);
   }
@@ -117,11 +108,8 @@ Value BinomInv(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 // FISHER(x) - Fisher transformation: 0.5 * ln((1 + x) / (1 - x)).
 // Domain: |x| < 1; |x| >= 1 surfaces `#NUM!` (the transformation diverges).
 Value Fisher(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto x_arg = read_required_number(args, 0);
-  if (!x_arg) {
-    return Value::error(x_arg.error());
-  }
-  const double x = x_arg.value();
+  ASSIGN_OR_RETURN_WITH(auto x_arg, read_required_number(args, 0), Value::error);
+  const double x = x_arg;
   if (!(x > -1.0 && x < 1.0)) {
     return Value::error(ErrorCode::Num);
   }
@@ -131,11 +119,8 @@ Value Fisher(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 // FISHERINV(y) - inverse Fisher: (exp(2y) - 1) / (exp(2y) + 1). Defined for
 // all finite y; once exp(2y) overflows the result saturates to 1.
 Value FisherInv(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto y_arg = read_required_number(args, 0);
-  if (!y_arg) {
-    return Value::error(y_arg.error());
-  }
-  const double y = y_arg.value();
+  ASSIGN_OR_RETURN_WITH(auto y_arg, read_required_number(args, 0), Value::error);
+  const double y = y_arg;
   const double e2y = elementary::exp(2.0 * y);
   if (std::isinf(e2y)) {
     return Value::number(1.0);
@@ -151,11 +136,8 @@ Value FisherInv(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 // `NORM.S.DIST(x, TRUE) - 0.5`, except that below 1e-15 the cancellation is
 // avoided with `erf(x * -sqrt(1/2)) * -0.5`. Defined for all finite x.
 Value Gauss(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto x_arg = read_required_number(args, 0);
-  if (!x_arg) {
-    return Value::error(x_arg.error());
-  }
-  const double x = x_arg.value();
+  ASSIGN_OR_RETURN_WITH(auto x_arg, read_required_number(args, 0), Value::error);
+  const double x = x_arg;
   const double r = std::fabs(x) > 1e-15
                        ? stats::normal_cdf(x) - 0.5
                        : flush_subnormal(stats::erf_excel(flush_subnormal(x * -stats::kInvSqrt2)) * -0.5);
@@ -165,11 +147,8 @@ Value Gauss(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 // PHI(x) - standard-normal PDF. Defined for
 // all finite x. Extreme |x| underflows to 0 without triggering `#NUM!`.
 Value Phi(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto x_arg = read_required_number(args, 0);
-  if (!x_arg) {
-    return Value::error(x_arg.error());
-  }
-  const double x = x_arg.value();
+  ASSIGN_OR_RETURN_WITH(auto x_arg, read_required_number(args, 0), Value::error);
+  const double x = x_arg;
   return to_finite_value(normal_pdf_excel(x, 0.0, 1.0));
 }
 
@@ -183,17 +162,14 @@ Value Phi(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 // p == 1 (which collapse the distribution) surface #NUM!. The CDF is one
 // incomplete-beta evaluation.
 Value NegBinomDist(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto input = read_triple_cumulative(args);
-  if (!input) {
-    return Value::error(input.error());
-  }
-  const double f = std::floor(input.value().first);
-  const double s = std::floor(input.value().second);
-  const double p = input.value().third;
+  ASSIGN_OR_RETURN_WITH(auto input, read_triple_cumulative(args), Value::error);
+  const double f = std::floor(input.first);
+  const double s = std::floor(input.second);
+  const double p = input.third;
   if (f < 0.0 || s < 1.0 || p <= 0.0 || p >= 1.0) {
     return Value::error(ErrorCode::Num);
   }
-  const double r = input.value().cumulative ? stats::negbinom_cdf_excel(f, s, p) : stats::negbinom_pmf_excel(f, s, p);
+  const double r = input.cumulative ? stats::negbinom_cdf_excel(f, s, p) : stats::negbinom_pmf_excel(f, s, p);
   return to_finite_value(r);
 }
 
@@ -217,18 +193,12 @@ Value NegBinomDistLegacy(const Value* args, std::uint32_t /*arity*/, Arena& aren
 // `#NUM!`. Evaluated by `stats::binom_range_excel` (the point mass, a CDF, or
 // a difference of two incomplete betas).
 Value BinomDistRange(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
-  auto input = read_number_triple(args, 0, 1, 2);
-  if (!input) {
-    return Value::error(input.error());
-  }
-  const double n = std::floor(input.value().first);
-  const double p = input.value().second;
-  const double s1 = std::floor(input.value().third);
-  auto s2_arg = builtins_detail::read_optional_number(args, arity, 3, s1);
-  if (!s2_arg) {
-    return Value::error(s2_arg.error());
-  }
-  const double s2 = std::floor(s2_arg.value());
+  ASSIGN_OR_RETURN_WITH(auto input, read_number_triple(args, 0, 1, 2), Value::error);
+  const double n = std::floor(input.first);
+  const double p = input.second;
+  const double s1 = std::floor(input.third);
+  ASSIGN_OR_RETURN_WITH(auto s2_arg, builtins_detail::read_optional_number(args, arity, 3, s1), Value::error);
+  const double s2 = std::floor(s2_arg);
   if (n < 0.0 || p < 0.0 || p > 1.0 || s1 < 0.0 || s1 > n || s2 < s1 || s2 > n) {
     return Value::error(ErrorCode::Num);
   }

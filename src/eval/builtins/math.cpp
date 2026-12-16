@@ -32,21 +32,15 @@ using builtins_detail::to_finite_value;
 
 // ABS(value) - absolute value. Coerces the single argument to a number.
 Value Abs(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto coerced = coerce_to_number(args[0]);
-  if (!coerced) {
-    return Value::error(coerced.error());
-  }
-  return Value::number(std::fabs(coerced.value()));
+  ASSIGN_OR_RETURN_WITH(auto coerced, coerce_to_number(args[0]), Value::error);
+  return Value::number(std::fabs(coerced));
 }
 
 // SIGN(value) - returns -1, 0, or +1 depending on the sign of the input.
 // `SIGN(-0.0)` returns 0 (the +/- distinction on zero is not preserved).
 Value Sign(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto coerced = coerce_to_number(args[0]);
-  if (!coerced) {
-    return Value::error(coerced.error());
-  }
-  const double x = coerced.value();
+  ASSIGN_OR_RETURN_WITH(auto coerced, coerce_to_number(args[0]), Value::error);
+  const double x = coerced;
   if (tests_as_zero(x)) {
     return Value::number(0.0);
   }
@@ -58,11 +52,8 @@ Value Sign(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 // `std::trunc` (the latter would round toward zero and break the negative
 // case).
 Value Int_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto coerced = coerce_to_number(args[0]);
-  if (!coerced) {
-    return Value::error(coerced.error());
-  }
-  return Value::number(std::floor(coerced.value()));
+  ASSIGN_OR_RETURN_WITH(auto coerced, coerce_to_number(args[0]), Value::error);
+  return Value::number(std::floor(coerced));
 }
 
 // Helper: read the optional `digits` argument of TRUNC / ROUND-family.
@@ -98,11 +89,8 @@ Value round_to_digits(const Value* args, std::uint32_t arity, RoundFn round, boo
   if (!value) {
     return Value::error(value.error());
   }
-  auto digits = read_digits(args, arity, 1, snap_digits);
-  if (!digits) {
-    return Value::error(digits.error());
-  }
-  const int d = digits.value();
+  ASSIGN_OR_RETURN_WITH(auto digits, read_digits(args, arity, 1, snap_digits), Value::error);
+  const int d = digits;
   if (d >= 308) {
     return Value::number(value.value());
   }
@@ -121,11 +109,8 @@ Value Trunc(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 
 // SQRT(value) - square root. Negative input -> `#NUM!`.
 Value Sqrt(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto coerced = coerce_to_number(args[0]);
-  if (!coerced) {
-    return Value::error(coerced.error());
-  }
-  const double x = coerced.value();
+  ASSIGN_OR_RETURN_WITH(auto coerced, coerce_to_number(args[0]), Value::error);
+  const double x = coerced;
   if (x < 0.0) {
     return Value::error(ErrorCode::Num);
   }
@@ -141,11 +126,8 @@ Value Sqrt(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 constexpr double kModMaxQuotient = 1125900000000.0;
 
 Value Mod(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto operands = builtins_detail::read_number_pair(args, 0, 1);
-  if (!operands) {
-    return Value::error(operands.error());
-  }
-  const auto& pair = operands.value();
+  ASSIGN_OR_RETURN_WITH(auto operands, builtins_detail::read_number_pair(args, 0, 1), Value::error);
+  const auto& pair = operands;
   // A subnormal divisor counts as zero, and a subnormal remainder is #NUM!.
   if (std::fabs(pair.second) < DBL_MIN) {
     return Value::error(ErrorCode::Div0);
@@ -170,16 +152,10 @@ Value Mod(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 // so the two paths cannot diverge on edge cases (negative-base with a
 // fractional exponent, overflow, `0^0`, etc.).
 Value Power(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto operands = builtins_detail::read_number_pair(args, 0, 1);
-  if (!operands) {
-    return Value::error(operands.error());
-  }
-  const auto& pair = operands.value();
-  auto r = apply_pow(pair.first, pair.second);
-  if (!r) {
-    return Value::error(r.error());
-  }
-  return Value::number(r.value());
+  ASSIGN_OR_RETURN_WITH(auto operands, builtins_detail::read_number_pair(args, 0, 1), Value::error);
+  const auto& pair = operands;
+  ASSIGN_OR_RETURN_WITH(auto r, apply_pow(pair.first, pair.second), Value::error);
+  return Value::number(r);
 }
 
 // --- Rounding -----------------------------------------------------------
@@ -240,11 +216,8 @@ inline double signum(double x) {
 // (`FLOOR(7.1, 0.1)` is 7.1, not 7).
 Value legacy_significance_round(const Value* args, bool ceiling) {
   const auto round = ceiling ? +[](double q) { return std::ceil(q); } : +[](double q) { return std::floor(q); };
-  auto operands = builtins_detail::read_number_pair(args, 0, 1);
-  if (!operands) {
-    return Value::error(operands.error());
-  }
-  const auto& pair = operands.value();
+  ASSIGN_OR_RETURN_WITH(auto operands, builtins_detail::read_number_pair(args, 0, 1), Value::error);
+  const auto& pair = operands;
   const double n = pair.first;
   const double s = pair.second;
   if (n == 0.0) {
@@ -308,11 +281,8 @@ Value MRound(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
   // Excel 365 rejects direct Bool arguments to MROUND with #VALUE!
   // (mirrors the strict-Bool rejection in BIN2*/OCT2*/HEX2*). Number
   // and Text arguments still coerce normally.
-  auto pair = builtins_detail::read_number_pair_no_bool(args, 0, 1);
-  if (!pair) {
-    return Value::error(pair.error());
-  }
-  const auto [n, m] = pair.value();
+  ASSIGN_OR_RETURN_WITH(auto pair, builtins_detail::read_number_pair_no_bool(args, 0, 1), Value::error);
+  const auto [n, m] = pair;
   if (m == 0.0) {
     return Value::number(0.0);
   }
@@ -355,16 +325,10 @@ Value math_mode_rounding(const Value* args, std::uint32_t arity, bool ceiling) {
   if (!number) {
     return Value::error(number.error());
   }
-  auto sig = builtins_detail::read_optional_number(args, arity, 1, 1.0);
-  if (!sig) {
-    return Value::error(sig.error());
-  }
-  const double significance = sig.value();
-  auto flip = builtins_detail::read_optional_number(args, arity, 2, 0.0);
-  if (!flip) {
-    return Value::error(flip.error());
-  }
-  const bool flip_negative = flip.value() != 0.0;
+  ASSIGN_OR_RETURN_WITH(auto sig, builtins_detail::read_optional_number(args, arity, 1, 1.0), Value::error);
+  const double significance = sig;
+  ASSIGN_OR_RETURN_WITH(auto flip, builtins_detail::read_optional_number(args, arity, 2, 0.0), Value::error);
+  const bool flip_negative = flip != 0.0;
   const double n = number.value();
   if (n == 0.0) {
     return Value::number(0.0);
@@ -396,11 +360,8 @@ Value FloorMath(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 // Shared body of EVEN / ODD: rounds away from zero to the nearest integer,
 // then steps one further away when that integer has the wrong parity.
 Value round_away_to_parity(const Value* args, bool want_odd) {
-  auto coerced = coerce_to_number(args[0]);
-  if (!coerced) {
-    return Value::error(coerced.error());
-  }
-  const double x = coerced.value();
+  ASSIGN_OR_RETURN_WITH(auto coerced, coerce_to_number(args[0]), Value::error);
+  const double x = coerced;
   if (x == 0.0) {
     return Value::number(want_odd ? 1.0 : 0.0);
   }
@@ -432,14 +393,11 @@ Value Odd(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 Value Quotient(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
   // Excel's QUOTIENT rejects boolean operands (#VALUE!) even though MOD and
   // arithmetic operators accept them. Verified against Mac Excel 365.
-  auto pair = builtins_detail::read_number_pair_no_bool(args, 0, 1);
-  if (!pair) {
-    return Value::error(pair.error());
-  }
-  if (pair.value().second == 0.0) {
+  ASSIGN_OR_RETURN_WITH(auto pair, builtins_detail::read_number_pair_no_bool(args, 0, 1), Value::error);
+  if (pair.second == 0.0) {
     return Value::error(ErrorCode::Div0);
   }
-  const double r = std::trunc(pair.value().first / pair.value().second);
+  const double r = std::trunc(pair.first / pair.second);
   return to_finite_value(r);
 }
 

@@ -87,31 +87,19 @@ void append_r1c1_axis(std::string& out, const LocaleFacts& facts, char axis, int
 // non-identifier bytes) when present and non-empty.
 Value Address(const Value* args, std::uint32_t arity, Arena& arena) {
   // Row and col parameters are required.
-  auto row_exp = read_snapped_coordinate(args[0], Sheet::kMaxRows);
-  if (!row_exp) {
-    return Value::error(row_exp.error());
-  }
-  auto col_exp = read_snapped_coordinate(args[1], Sheet::kMaxCols);
-  if (!col_exp) {
-    return Value::error(col_exp.error());
-  }
-  const int row = row_exp.value();
-  const int col = col_exp.value();
+  ASSIGN_OR_RETURN_WITH(auto row_exp, read_snapped_coordinate(args[0], Sheet::kMaxRows), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto col_exp, read_snapped_coordinate(args[1], Sheet::kMaxCols), Value::error);
+  const int row = row_exp;
+  const int col = col_exp;
 
-  auto abs_exp = read_optional_int(args, arity, 2, 1);
-  if (!abs_exp) {
-    return Value::error(abs_exp.error());
-  }
-  const int abs_num = abs_exp.value();
+  ASSIGN_OR_RETURN_WITH(auto abs_exp, read_optional_int(args, arity, 2, 1), Value::error);
+  const int abs_num = abs_exp;
   if (abs_num < 1 || abs_num > 4) {
     return Value::error(ErrorCode::Value);
   }
 
-  auto bool_exp = read_optional_bool(args, arity, 3, true);
-  if (!bool_exp) {
-    return Value::error(bool_exp.error());
-  }
-  const bool a1_style = bool_exp.value();
+  ASSIGN_OR_RETURN_WITH(auto bool_exp, read_optional_bool(args, arity, 3, true), Value::error);
+  const bool a1_style = bool_exp;
 
   // sheet_text is optional. When the argument is supplied at all (even
   // as empty text), Excel emits the trailing `!` separator — so
@@ -122,11 +110,8 @@ Value Address(const Value* args, std::uint32_t arity, Arena& arena) {
   std::string sheet_text;
   bool has_sheet = false;
   if (arity >= 5) {
-    auto text_exp = coerce_to_text(args[4]);
-    if (!text_exp) {
-      return Value::error(text_exp.error());
-    }
-    sheet_text = std::move(text_exp.value());
+    ASSIGN_OR_RETURN_WITH(auto text_exp, coerce_to_text(args[4]), Value::error);
+    sheet_text = std::move(text_exp);
     has_sheet = true;
   }
 

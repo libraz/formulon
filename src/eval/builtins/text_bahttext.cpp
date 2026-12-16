@@ -40,6 +40,7 @@
 #include "eval/function_registry.h"
 #include "eval/text_format/rounding.h"
 #include "utils/arena.h"
+#include "utils/status_macros.h"
 #include "value.h"
 
 namespace formulon {
@@ -268,11 +269,8 @@ std::string format_bahttext(double n) {
 constexpr double kBahttextLimit = 1e17;
 
 Value Bahttext(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
-  auto coerced = coerce_to_number(args[0]);
-  if (!coerced) {
-    return Value::error(coerced.error());
-  }
-  const double n = coerced.value();
+  ASSIGN_OR_RETURN_WITH(auto coerced, coerce_to_number(args[0]), Value::error);
+  const double n = coerced;
   if (!std::isfinite(n)) {
     return Value::error(ErrorCode::Value);
   }

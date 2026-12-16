@@ -14,6 +14,7 @@
 #include "eval/eval_profile_scope.h"
 #include "excel_locale.h"
 #include "utils/arena.h"
+#include "utils/status_macros.h"
 #include "utils/text_ops.h"
 #include "utils/utf8_length.h"
 #include "value.h"
@@ -237,12 +238,9 @@ namespace text_detail {
 // LENB(text) - returns the active profile's byte-oriented length. Non-DBCS
 // profiles use Excel's UTF-16 code-unit count for the *B family.
 Value Lenb(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto text = coerce_to_text(args[0]);
-  if (!text) {
-    return Value::error(text.error());
-  }
-  const double length = uses_dbcs_profile() ? static_cast<double>(dbcs_bytes_in(text.value(), dbcs_codepage()))
-                                            : static_cast<double>(utf16_units_in(text.value()));
+  ASSIGN_OR_RETURN_WITH(auto text, coerce_to_text(args[0]), Value::error);
+  const double length = uses_dbcs_profile() ? static_cast<double>(dbcs_bytes_in(text, dbcs_codepage()))
+                                            : static_cast<double>(utf16_units_in(text));
   return Value::number(length);
 }
 
@@ -323,13 +321,10 @@ Value Midb(const Value* args, std::uint32_t arity, Arena& arena) {
     return MidUtf16(args, arity, arena);
   }
   const DbcsCodepage codepage = dbcs_codepage();
-  auto parsed = read_text_window_args(args, arity, /*snap_start=*/false);
-  if (!parsed) {
-    return Value::error(parsed.error());
-  }
-  const std::string& src = parsed.value().text;
-  const int start = parsed.value().start;
-  const int length = parsed.value().count;
+  ASSIGN_OR_RETURN_WITH(auto parsed, read_text_window_args(args, arity, /*snap_start=*/false), Value::error);
+  const std::string& src = parsed.text;
+  const int start = parsed.start;
+  const int length = parsed.count;
   if (length == 0) {
     return Value::text({});
   }
@@ -372,14 +367,11 @@ Value ReplaceB_(const Value* args, std::uint32_t arity, Arena& arena) {
     return ReplaceUtf16(args, arity, arena);
   }
   const DbcsCodepage codepage = dbcs_codepage();
-  auto parsed = read_text_window_args(args, arity, /*snap_start=*/true);
-  if (!parsed) {
-    return Value::error(parsed.error());
-  }
-  const std::string& src = parsed.value().text;
-  const std::string& new_text = parsed.value().new_text;
-  const auto start_byte = static_cast<std::uint64_t>(parsed.value().start);  // 1-based
-  const auto budget = static_cast<std::uint64_t>(parsed.value().count);      // bytes to remove
+  ASSIGN_OR_RETURN_WITH(auto parsed, read_text_window_args(args, arity, /*snap_start=*/true), Value::error);
+  const std::string& src = parsed.text;
+  const std::string& new_text = parsed.new_text;
+  const auto start_byte = static_cast<std::uint64_t>(parsed.start);  // 1-based
+  const auto budget = static_cast<std::uint64_t>(parsed.count);      // bytes to remove
 
   std::string prefix;
   std::string suffix;

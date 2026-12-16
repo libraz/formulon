@@ -243,10 +243,7 @@ Value text_before_after(const Value* args, std::uint32_t arity, Arena& arena, bo
   if (!delimiter) {
     return Value::error(delimiter.error());
   }
-  auto opts = read_tba_opts(args, arity);
-  if (!opts) {
-    return Value::error(opts.error());
-  }
+  ASSIGN_OR_RETURN_WITH(auto opts, read_tba_opts(args, arity), Value::error);
   // Domain error: delimiter longer than text is a #VALUE! — but ONLY when
   // the caller passed any optional argument. The 2-arg minimum form
   // (`TEXTBEFORE(text, delim)`) treats an impossible delimiter as a
@@ -262,14 +259,14 @@ Value text_before_after(const Value* args, std::uint32_t arity, Arena& arena, bo
     return Value::error(ErrorCode::Value);
   }
   bool arg_err = false;
-  const TextMatchResult hit = find_text_instance(text.value(), delimiter.value(), opts.value().instance_num,
-                                                 opts.value().match_mode, opts.value().match_end, &arg_err);
+  const TextMatchResult hit =
+      find_text_instance(text.value(), delimiter.value(), opts.instance_num, opts.match_mode, opts.match_end, &arg_err);
   if (arg_err) {
     return Value::error(ErrorCode::Value);
   }
   if (!hit.found) {
-    if (opts.value().has_if_not_found) {
-      return opts.value().if_not_found;
+    if (opts.has_if_not_found) {
+      return opts.if_not_found;
     }
     return Value::error(ErrorCode::NA);
   }

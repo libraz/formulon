@@ -12,6 +12,7 @@
 #include "utils/arena.h"
 #include "utils/elementary_math.h"
 #include "utils/expected.h"
+#include "utils/status_macros.h"
 #include "value.h"
 
 namespace formulon {
@@ -56,20 +57,14 @@ Expected<double, ErrorCode> dollar_scale_from_denom(double denom_raw) {
 Value dollar_fractional_quote(const Value* args, bool to_decimal) {
   // Excel-quirk: DOLLARDE / DOLLARFR reject a direct Bool argument with
   // `#VALUE!` rather than coercing it to 0/1, as Excel 365 does.
-  auto input = builtins_detail::read_number_pair_no_bool(args, 0, 1);
-  if (!input) {
-    return Value::error(input.error());
-  }
-  auto scale = dollar_scale_from_denom(input.value().second);
-  if (!scale) {
-    return Value::error(scale.error());
-  }
-  const double price = input.value().first;
-  const double denom = std::trunc(input.value().second);
+  ASSIGN_OR_RETURN_WITH(auto input, builtins_detail::read_number_pair_no_bool(args, 0, 1), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto scale, dollar_scale_from_denom(input.second), Value::error);
+  const double price = input.first;
+  const double denom = std::trunc(input.second);
   const double integer_part = std::trunc(price);
   const double fractional_part = price - integer_part;
-  const double result = to_decimal ? integer_part + fractional_part * scale.value() / denom
-                                   : integer_part + fractional_part * denom / scale.value();
+  const double result =
+      to_decimal ? integer_part + fractional_part * scale / denom : integer_part + fractional_part * denom / scale;
   return to_finite_value(result);
 }
 
@@ -77,12 +72,9 @@ Value compound_rate_conversion(const Value* args, bool nominal_to_effective) {
   // Excel-quirk: EFFECT / NOMINAL reject a direct Bool argument with
   // `#VALUE!` rather than coercing it to 0/1. Without this guard the
   // non-positive rate branch below would report `#NUM!` instead.
-  auto input = builtins_detail::read_number_pair_no_bool(args, 0, 1);
-  if (!input) {
-    return Value::error(input.error());
-  }
-  const double rate = input.value().first;
-  const double npery = std::trunc(input.value().second);
+  ASSIGN_OR_RETURN_WITH(auto input, builtins_detail::read_number_pair_no_bool(args, 0, 1), Value::error);
+  const double rate = input.first;
+  const double npery = std::trunc(input.second);
   if (rate <= 0.0 || npery < 1.0) {
     return Value::error(ErrorCode::Num);
   }
@@ -172,17 +164,11 @@ Value Nominal(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 // An empty schedule (no rates at all) is guarded by the registry's
 // min_arity=2, so here we always process at least one rate.
 Value FvSchedule(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
-  auto principal_e = read_required_number(args, 0);
-  if (!principal_e) {
-    return Value::error(principal_e.error());
-  }
-  double result = principal_e.value();
+  ASSIGN_OR_RETURN_WITH(auto principal_e, read_required_number(args, 0), Value::error);
+  double result = principal_e;
   for (std::uint32_t i = 1; i < arity; ++i) {
-    auto rate = coerce_to_number(args[i]);
-    if (!rate) {
-      return Value::error(rate.error());
-    }
-    result *= 1.0 + rate.value();
+    ASSIGN_OR_RETURN_WITH(auto rate, coerce_to_number(args[i]), Value::error);
+    result *= 1.0 + rate;
     if (std::isnan(result) || std::isinf(result)) {
       return Value::error(ErrorCode::Num);
     }
@@ -200,11 +186,8 @@ Value FvSchedule(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 // Domain per Microsoft docs:
 //   - rate <= 0, pv <= 0, fv <= 0  ->  #NUM!
 Value PDuration(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto input = read_number_triple(args, 0, 1, 2);
-  if (!input) {
-    return Value::error(input.error());
-  }
-  const auto [rate, pv, fv] = input.value();
+  ASSIGN_OR_RETURN_WITH(auto input, read_number_triple(args, 0, 1, 2), Value::error);
+  const auto [rate, pv, fv] = input;
   if (rate <= 0.0 || pv <= 0.0 || fv <= 0.0) {
     return Value::error(ErrorCode::Num);
   }
@@ -222,11 +205,8 @@ Value PDuration(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 // Domain per Microsoft docs:
 //   - nper <= 0, pv <= 0, fv <= 0  ->  #NUM!
 Value Rri(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto input = read_number_triple(args, 0, 1, 2);
-  if (!input) {
-    return Value::error(input.error());
-  }
-  const auto [nper, pv, fv] = input.value();
+  ASSIGN_OR_RETURN_WITH(auto input, read_number_triple(args, 0, 1, 2), Value::error);
+  const auto [nper, pv, fv] = input;
   if (nper <= 0.0 || pv <= 0.0 || fv < 0.0) {
     return Value::error(ErrorCode::Num);
   }
@@ -250,9 +230,7 @@ Value Rri(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 // raw algebraic result).
 Value IsPmt(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
   double v[4];
-  if (auto read = read_required_numbers(args, "nnnn", v); !read) {
-    return Value::error(read.error());
-  }
+  RETURN_IF_ERROR_WITH(read_required_numbers(args, "nnnn", v), Value::error);
   const double rate = v[0];
   const double per = v[1];
   const double nper = v[2];

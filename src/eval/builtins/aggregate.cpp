@@ -103,34 +103,25 @@ Expected<std::string, ErrorCode> join_texts(const Value* args, std::uint32_t ari
 }
 
 Value Concat(const Value* args, std::uint32_t arity, Arena& arena) {
-  auto joined = join_texts(args, arity);
-  if (!joined) {
-    return Value::error(joined.error());
-  }
-  if (utf16_units_in(joined.value()) > kExcelTextCapUnits) {
+  ASSIGN_OR_RETURN_WITH(auto joined, join_texts(args, arity), Value::error);
+  if (utf16_units_in(joined) > kExcelTextCapUnits) {
     note_error_origin(CellErrorDetail{ErrorCode::Calc, CellErrorDetail::Shape::kIftab, 9U, 606U});
     return Value::error(ErrorCode::Calc);
   }
-  return Value::text(arena.intern(joined.value()));
+  return Value::text(arena.intern(joined));
 }
 
 Value Concatenate(const Value* args, std::uint32_t arity, Arena& arena) {
-  auto joined = join_texts(args, arity);
-  if (!joined) {
-    return Value::error(joined.error());
-  }
-  return Value::text(arena.intern(clip_to_text_cap(joined.value())));
+  ASSIGN_OR_RETURN_WITH(auto joined, join_texts(args, arity), Value::error);
+  return Value::text(arena.intern(clip_to_text_cap(joined)));
 }
 
 // LEN(text) --------------------------------------------------------------
 // Length counts UTF-16 units, or code points under a Mac profile (see
 // `eval/eval_profile_scope.h`). The argument is coerced to text first.
 Value Len(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto coerced = coerce_to_text(args[0]);
-  if (!coerced) {
-    return Value::error(coerced.error());
-  }
-  return Value::number(static_cast<double>(text_index_length(coerced.value(), current_text_index_unit())));
+  ASSIGN_OR_RETURN_WITH(auto coerced, coerce_to_text(args[0]), Value::error);
+  return Value::number(static_cast<double>(text_index_length(coerced, current_text_index_unit())));
 }
 
 // --- Aggregates ---------------------------------------------------------
@@ -234,11 +225,8 @@ Value Product(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 Value SumSq(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
   double total = 0.0;
   for (std::uint32_t i = 0; i < arity; ++i) {
-    auto coerced = coerce_to_number(args[i]);
-    if (!coerced) {
-      return Value::error(coerced.error());
-    }
-    const double x = coerced.value();
+    ASSIGN_OR_RETURN_WITH(auto coerced, coerce_to_number(args[i]), Value::error);
+    const double x = coerced;
     total += flush_subnormal(x * x);
   }
   return to_finite_value(total);

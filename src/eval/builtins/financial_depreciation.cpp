@@ -147,11 +147,8 @@ double ddb_charge(double cost, double salvage, double life, double period, doubl
 // accepted (including `salvage > cost`, which produces a negative
 // charge).
 Value Sln(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto parsed = read_depreciation_args3(args);
-  if (!parsed) {
-    return Value::error(parsed.error());
-  }
-  const auto [cost, salvage, life] = parsed.value();
+  ASSIGN_OR_RETURN_WITH(auto parsed, read_depreciation_args3(args), Value::error);
+  const auto [cost, salvage, life] = parsed;
   if (life == 0.0) {
     return Value::error(ErrorCode::Div0);
   }
@@ -173,11 +170,8 @@ Value Sln(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 // fractional `period` values like 0.1 (the formula is a simple linear
 // schedule so fractional periods evaluate naturally).
 Value Syd(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto parsed = read_depreciation_args4(args);
-  if (!parsed) {
-    return Value::error(parsed.error());
-  }
-  const auto [cost, salvage, life, period] = parsed.value();
+  ASSIGN_OR_RETURN_WITH(auto parsed, read_depreciation_args4(args), Value::error);
+  const auto [cost, salvage, life, period] = parsed;
   if (life <= 0.0 || period <= 0.0 || period > life) {
     return Value::error(ErrorCode::Num);
   }
@@ -193,16 +187,10 @@ Value Syd(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 // Domain: cost < 0, salvage < 0, life <= 0, period <= 0, period > life or
 // factor <= 0 is #NUM!.
 Value Ddb(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
-  auto parsed = read_depreciation_args4(args);
-  if (!parsed) {
-    return Value::error(parsed.error());
-  }
-  auto factor_e = read_optional_number(args, arity, 4, 2.0);
-  if (!factor_e) {
-    return Value::error(factor_e.error());
-  }
-  const auto [cost, salvage, life, period] = parsed.value();
-  const double factor = factor_e.value();
+  ASSIGN_OR_RETURN_WITH(auto parsed, read_depreciation_args4(args), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto factor_e, read_optional_number(args, arity, 4, 2.0), Value::error);
+  const auto [cost, salvage, life, period] = parsed;
+  const double factor = factor_e;
   if (cost < 0.0 || salvage < 0.0 || life <= 0.0 || period <= 0.0 || period > life || factor <= 0.0) {
     return Value::error(ErrorCode::Num);
   }
@@ -233,18 +221,12 @@ Value Ddb(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 //   - month_int < 1 or month_int > 12                ->  #NUM!
 //   - cost == 0 gives a zero charge.
 Value Db(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
-  auto parsed = read_depreciation_args4(args);
-  if (!parsed) {
-    return Value::error(parsed.error());
-  }
-  auto month_e = read_optional_number(args, arity, 4, 12.0);
-  if (!month_e) {
-    return Value::error(month_e.error());
-  }
-  const auto [cost, salvage, life, period] = parsed.value();
+  ASSIGN_OR_RETURN_WITH(auto parsed, read_depreciation_args4(args), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto month_e, read_optional_number(args, arity, 4, 12.0), Value::error);
+  const auto [cost, salvage, life, period] = parsed;
   // Excel 365 Mac floors `month` before every downstream use (domain
   // checks, first-period proration, and the partial-last-year factor).
-  const double month_int = std::floor(month_e.value());
+  const double month_int = std::floor(month_e);
   if (cost < 0.0 || salvage < 0.0 || life <= 0.0 || period <= 0.0 || month_int < 1.0 || month_int > 12.0) {
     return Value::error(ErrorCode::Num);
   }
@@ -313,11 +295,8 @@ Value Db(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 //   - end_period  > life                   ->  #NUM!
 //   - factor  <=  0                        ->  #NUM!
 Value Vdb(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
-  auto parsed = read_vdb_args(args, arity);
-  if (!parsed) {
-    return Value::error(parsed.error());
-  }
-  const VdbArgs& in = parsed.value();
+  ASSIGN_OR_RETURN_WITH(auto parsed, read_vdb_args(args, arity), Value::error);
+  const VdbArgs& in = parsed;
   const double cost = in.cost;
   const double salvage = in.salvage;
   const double life_arg = in.life;
@@ -433,16 +412,13 @@ double amordegrc_first_period_fraction(double purchased, double first_period, in
 }
 
 Value Amordegrc(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
-  auto parsed = read_amor_args(args, arity, /*salvage_may_equal_cost=*/true);
-  if (!parsed) {
-    return Value::error(parsed.error());
-  }
-  const double cost = parsed.value().cost;
-  const double salvage = parsed.value().salvage;
-  const double rate = parsed.value().rate;
-  const int basis = parsed.value().basis;
-  const double purchased = std::trunc(parsed.value().date_purchased);
-  const double first_period = std::trunc(parsed.value().first_period);
+  ASSIGN_OR_RETURN_WITH(auto parsed, read_amor_args(args, arity, /*salvage_may_equal_cost=*/true), Value::error);
+  const double cost = parsed.cost;
+  const double salvage = parsed.salvage;
+  const double rate = parsed.rate;
+  const int basis = parsed.basis;
+  const double purchased = std::trunc(parsed.date_purchased);
+  const double first_period = std::trunc(parsed.first_period);
   double life = std::ceil(1.0 / rate);
   if (life < 3.0) {
     return Value::error(ErrorCode::Num);
@@ -450,7 +426,7 @@ Value Amordegrc(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool d
   if (cost == salvage) {
     return Value::number(0.0);
   }
-  const double period = std::floor(parsed.value().period);
+  const double period = std::floor(parsed.period);
   if (period > life) {
     return Value::number(0.0);
   }
@@ -502,16 +478,13 @@ Value Amordegrc(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool d
 // Domain: same as AMORDEGRC minus the life-bucket rejection (AMORLINC
 // is valid for every positive rate); basis 2 and first_period < date_purchased are #NUM!.
 Value Amorlinc(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
-  auto parsed = read_amor_args(args, arity, /*salvage_may_equal_cost=*/false);
-  if (!parsed) {
-    return Value::error(parsed.error());
-  }
-  const double cost = parsed.value().cost;
-  const double salvage = parsed.value().salvage;
-  const double rate = parsed.value().rate;
-  const int basis = parsed.value().basis;
-  const double purchased = std::trunc(parsed.value().date_purchased);
-  const double first_period = std::trunc(parsed.value().first_period);
+  ASSIGN_OR_RETURN_WITH(auto parsed, read_amor_args(args, arity, /*salvage_may_equal_cost=*/false), Value::error);
+  const double cost = parsed.cost;
+  const double salvage = parsed.salvage;
+  const double rate = parsed.rate;
+  const int basis = parsed.basis;
+  const double purchased = std::trunc(parsed.date_purchased);
+  const double first_period = std::trunc(parsed.first_period);
 
   const date_time::YMD dp = date_time::ymd_from_serial(purchased, date1904);
   // Actual-day bases clip a February 29 to the 28th on both ends.
@@ -531,7 +504,7 @@ Value Amorlinc(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool da
     first = cost * rate;
   }
   first = std::min(first, cost - salvage);
-  const double period = std::trunc(parsed.value().period);
+  const double period = std::trunc(parsed.period);
   if (period == 0.0) {
     return to_finite_value(first);
   }

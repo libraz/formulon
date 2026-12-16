@@ -164,11 +164,8 @@ Expected<std::pair<std::int64_t, std::int64_t>, ErrorCode> cum_period_bounds(dou
 // values are positive. Non-finite intermediate or final values surface as
 // `#NUM!`.
 Value Pv(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
-  auto input = read_tvm_args(args, arity, 0.0);
-  if (!input) {
-    return Value::error(input.error());
-  }
-  const auto [r, n, p, f, t] = input.value();
+  ASSIGN_OR_RETURN_WITH(auto input, read_tvm_args(args, arity, 0.0), Value::error);
+  const auto [r, n, p, f, t] = input;
   if (r == -1.0) {
     // (1+r)^n is 0 for n>0 (yields division by 0 inside the closed form)
     // or infinite for n<=0; Excel collapses both to #DIV/0!.
@@ -196,11 +193,8 @@ Value Pv(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 //   rate != 0  ->  f  = (1 + rate)^nper
 //                  FV = -(pv * f + pmt * (1 + rate*type) * ((f - 1) / rate))
 Value Fv(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
-  auto input = read_tvm_args(args, arity, 0.0);
-  if (!input) {
-    return Value::error(input.error());
-  }
-  const auto [r, n, p, v, t] = input.value();
+  ASSIGN_OR_RETURN_WITH(auto input, read_tvm_args(args, arity, 0.0), Value::error);
+  const auto [r, n, p, v, t] = input;
   if (r == -1.0) {
     // (1+r)^n is 0 for n>0 (zero payment discount factor) or infinite for
     // n<=0; Excel collapses both to #DIV/0!.
@@ -222,11 +216,8 @@ Value Fv(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 //
 // See `pmt_scalar`; nper == 0 surfaces as `#NUM!`.
 Value Pmt(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
-  auto input = read_tvm_args(args, arity, 0.0);
-  if (!input) {
-    return Value::error(input.error());
-  }
-  const auto [r, n, v, f, t] = input.value();
+  ASSIGN_OR_RETURN_WITH(auto input, read_tvm_args(args, arity, 0.0), Value::error);
+  const auto [r, n, v, f, t] = input;
   if (r <= -1.0) {
     // Mac Excel 365 rejects rate <= -1 for PMT outright with #NUM!, even
     // when the closed form would evaluate to a finite value (e.g. rate=-3
@@ -255,11 +246,8 @@ Value Pmt(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 // not `#NUM!`. The oracle confirmed this. We therefore return whatever
 // the log formula yields as long as the input domain is valid.
 Value Nper(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
-  auto input = read_tvm_args(args, arity, 0.0);
-  if (!input) {
-    return Value::error(input.error());
-  }
-  const auto [r, p, v, f, t] = input.value();
+  ASSIGN_OR_RETURN_WITH(auto input, read_tvm_args(args, arity, 0.0), Value::error);
+  const auto [r, p, v, f, t] = input;
   if (r == 0.0) {
     if (p == 0.0) {
       return Value::error(ErrorCode::Num);
@@ -301,11 +289,8 @@ Value Nper(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 // becomes 1.0 / 0.0 and a direct blank becomes 0.0 — matching Excel.
 Value Npv(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
   // arity guaranteed >= 2 by min_arity in register_financial_builtins.
-  auto rate_e = read_required_number(args, 0);
-  if (!rate_e) {
-    return Value::error(rate_e.error());
-  }
-  const double rate = rate_e.value();
+  ASSIGN_OR_RETURN_WITH(auto rate_e, read_required_number(args, 0), Value::error);
+  const double rate = rate_e;
   const double discount = 1.0 + rate;
   CheckedArith math;
   double total = 0.0;
@@ -400,16 +385,13 @@ class RateResidual {
 };
 
 Value Rate(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
-  auto input = read_rate_args(args, arity);
-  if (!input) {
-    return Value::error(input.error());
-  }
-  const double guess = input.value().guess;
+  ASSIGN_OR_RETURN_WITH(auto input, read_rate_args(args, arity), Value::error);
+  const double guess = input.guess;
   const double base = 1.0 + guess;
   if (std::isnan(base) || std::isinf(base) || !(base > rate_secant::kTiny)) {
     return Value::error(ErrorCode::Value);
   }
-  RateResidual residual(input.value().nper, input.value().pmt, input.value().pv, input.value().fv, input.value().type);
+  RateResidual residual(input.nper, input.pmt, input.pv, input.fv, input.type);
   const rate_secant::Result found = rate_secant::search(residual, guess);
   if (residual.failed() || !found.converged || !((found.x - found.tolerance) > -1.0)) {
     return Value::error(ErrorCode::Num);
@@ -423,12 +405,8 @@ Value Rate(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 // schedule. `per` is 1-based and must fall within `[1, nper]`; otherwise
 // `#NUM!`. See `ipmt_scalar` above for the formula details.
 Value Ipmt(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
-  auto input = read_payment_args(args, arity);
-  if (!input) {
-    return Value::error(input.error());
-  }
-  const double result = ipmt_scalar(input.value().rate, input.value().per, input.value().nper, input.value().pv,
-                                    input.value().fv, input.value().type);
+  ASSIGN_OR_RETURN_WITH(auto input, read_payment_args(args, arity), Value::error);
+  const double result = ipmt_scalar(input.rate, input.per, input.nper, input.pv, input.fv, input.type);
   return to_finite_value(result);
 }
 
@@ -437,11 +415,8 @@ Value Ipmt(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 // Principal portion of the period-`per` payment; see `ppmt_scalar`. PPMT
 // shares IPMT's `per` domain.
 Value Ppmt(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
-  auto input = read_payment_args(args, arity);
-  if (!input) {
-    return Value::error(input.error());
-  }
-  const auto& in = input.value();
+  ASSIGN_OR_RETURN_WITH(auto input, read_payment_args(args, arity), Value::error);
+  const auto& in = input;
   return to_finite_value(ppmt_scalar(in.rate, in.per, in.nper, in.pv, in.fv, in.type));
 }
 
@@ -468,27 +443,21 @@ double cum_payment_closed(double rate, double nper, double pv, double start, dou
 // Shared body of CUMIPMT / CUMPRINC: validates the common domain and totals
 // either the interest or the principal portion over [start, end] in closed form.
 Value cum_payment_sum(const Value* args, bool principal) {
-  auto input = read_cum_payment_args(args);
-  if (!input) {
-    return Value::error(input.error());
-  }
-  const double rate = input.value().rate;
-  const double nper = input.value().nper;
-  const double pv = input.value().pv;
+  ASSIGN_OR_RETURN_WITH(auto input, read_cum_payment_args(args), Value::error);
+  const double rate = input.rate;
+  const double nper = input.nper;
+  const double pv = input.pv;
   if (rate <= 0.0 || nper <= 0.0 || pv <= 0.0) {
     return Value::error(ErrorCode::Num);
   }
-  auto bounds = cum_period_bounds(input.value().start, input.value().end, nper);
-  if (!bounds) {
-    return Value::error(bounds.error());
-  }
-  const std::int64_t start_i = bounds.value().first;
-  const std::int64_t end_i = bounds.value().second;
+  ASSIGN_OR_RETURN_WITH(auto bounds, cum_period_bounds(input.start, input.end, nper), Value::error);
+  const std::int64_t start_i = bounds.first;
+  const std::int64_t end_i = bounds.second;
   if (static_cast<double>(end_i - start_i) + 1.0 > financial_detail::kMaxDepreciationPeriods) {
     return Value::error(ErrorCode::Num);
   }
   return to_finite_value(cum_payment_closed(rate, nper, pv, static_cast<double>(start_i), static_cast<double>(end_i),
-                                            input.value().type, principal));
+                                            input.type, principal));
 }
 
 // --- CUMIPMT(rate, nper, pv, start, end, type) --------------------------

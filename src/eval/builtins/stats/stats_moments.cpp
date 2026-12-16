@@ -24,6 +24,7 @@
 #include "eval/stats/flushed_ops.h"
 #include "utils/arena.h"
 #include "utils/elementary_math.h"
+#include "utils/status_macros.h"
 #include "utils/subnormal_flush.h"
 #include "value.h"
 
@@ -53,11 +54,8 @@ Expected<std::vector<double>, ErrorCode> collect_nonempty_direct_stats(const Val
 // neither overflow nor underflow; the root is exp(log(m * 2^rem) * (1/n)) times
 // 2^q, with q = trunc(E / n) and rem = E - q * n.
 Value GeoMean(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
-  auto collected = collect_nonempty_direct_stats(args, arity);
-  if (!collected) {
-    return Value::error(collected.error());
-  }
-  const std::vector<double>& xs = collected.value();
+  ASSIGN_OR_RETURN_WITH(auto collected, collect_nonempty_direct_stats(args, arity), Value::error);
+  const std::vector<double>& xs = collected;
   double mantissa = 1.0;
   long long exponent = 0;
   for (double x : xs) {
@@ -82,11 +80,8 @@ Value GeoMean(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 // positive; any value <= 0 yields `#NUM!`. `1 / (sum(1/x_i) / n)`, the sum in
 // argument order.
 Value HarMean(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
-  auto collected = collect_nonempty_direct_stats(args, arity);
-  if (!collected) {
-    return Value::error(collected.error());
-  }
-  const std::vector<double>& xs = collected.value();
+  ASSIGN_OR_RETURN_WITH(auto collected, collect_nonempty_direct_stats(args, arity), Value::error);
+  const std::vector<double>& xs = collected;
   double inv_sum = 0.0;
   for (double x : xs) {
     if (x <= 0.0) {
@@ -103,11 +98,8 @@ Value HarMean(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 // `sum((x_i - mean)^2)`. Empty numeric slice yields 0 per Excel (the
 // empty sum is zero; there is no division involved).
 Value DevSq(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
-  auto collected = collect_direct_stats(args, arity);
-  if (!collected) {
-    return Value::error(collected.error());
-  }
-  const std::vector<double>& xs = collected.value();
+  ASSIGN_OR_RETURN_WITH(auto collected, collect_direct_stats(args, arity), Value::error);
+  const std::vector<double>& xs = collected;
   if (xs.empty()) {
     return Value::number(0.0);
   }
@@ -118,11 +110,8 @@ Value DevSq(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 // AVEDEV(value, ...) - mean absolute deviation from the mean,
 // `sum(|x_i - mean|) / n`. Empty numeric slice yields `#NUM!`.
 Value AveDev(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
-  auto collected = collect_nonempty_direct_stats(args, arity);
-  if (!collected) {
-    return Value::error(collected.error());
-  }
-  const std::vector<double>& xs = collected.value();
+  ASSIGN_OR_RETURN_WITH(auto collected, collect_nonempty_direct_stats(args, arity), Value::error);
+  const std::vector<double>& xs = collected;
   const double mean = mean_of(xs);
   double abs_sum = 0.0;
   for (double x : xs) {
@@ -147,12 +136,9 @@ static double cubed_z_sum(const CenteredScaled& stat) {
 // sample stdev. Requires at least 3 distinct non-zero deviations; fewer
 // than 3 numeric inputs or zero sample variance yields `#DIV/0!`.
 Value Skew(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
-  auto stat = centered_and_scaled(args, arity, 3u, 1.0);
-  if (!stat) {
-    return Value::error(stat.error());
-  }
-  const double cubed_sum = cubed_z_sum(stat.value());
-  const double n = stat.value().n;
+  ASSIGN_OR_RETURN_WITH(auto stat, centered_and_scaled(args, arity, 3u, 1.0), Value::error);
+  const double cubed_sum = cubed_z_sum(stat);
+  const double n = stat.n;
   const double coeff = n / ((n - 1.0) * (n - 2.0));
   return to_finite_value(coeff * cubed_sum);
 }
@@ -163,11 +149,8 @@ Value Skew(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 // matching Excel, fewer than 3 numeric inputs also yields `#DIV/0!` so
 // callers never see a degenerate near-symmetric zero.
 Value SkewP(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
-  auto stat = centered_and_scaled(args, arity, 3u, 0.0);
-  if (!stat) {
-    return Value::error(stat.error());
-  }
-  return to_finite_value(cubed_z_sum(stat.value()) / stat.value().n);
+  ASSIGN_OR_RETURN_WITH(auto stat, centered_and_scaled(args, arity, 3u, 0.0), Value::error);
+  return to_finite_value(cubed_z_sum(stat) / stat.n);
 }
 
 // KURT(value, ...) - excess kurtosis (Fisher's definition),
@@ -176,14 +159,11 @@ Value SkewP(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 // Requires at least 4 numeric inputs (the cubic denominator collapses
 // otherwise) and non-zero sample variance; both failures yield `#DIV/0!`.
 Value Kurt(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
-  auto stat = centered_and_scaled(args, arity, 4u, 1.0);
-  if (!stat) {
-    return Value::error(stat.error());
-  }
-  const double n = stat.value().n;
+  ASSIGN_OR_RETURN_WITH(auto stat, centered_and_scaled(args, arity, 4u, 1.0), Value::error);
+  const double n = stat.n;
   double quartic_sum = 0.0;
-  for (double x : stat.value().xs) {
-    const double q = (x - stat.value().mean) / stat.value().scale;
+  for (double x : stat.xs) {
+    const double q = (x - stat.mean) / stat.scale;
     quartic_sum += (q * q) * (q * q);
   }
   const double coeff_a = (n * (n + 1.0)) / (((n - 1.0) * (n - 2.0)) * (n - 3.0));
@@ -195,15 +175,12 @@ Value Kurt(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 // Scalar-only: `accepts_ranges` stays false so the dispatcher coerces each
 // argument directly. `standard_dev <= 0` yields `#NUM!`.
 Value Standardize(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto input = read_number_triple(args, 0, 1, 2);
-  if (!input) {
-    return Value::error(input.error());
-  }
-  const double sd = input.value().third;
+  ASSIGN_OR_RETURN_WITH(auto input, read_number_triple(args, 0, 1, 2), Value::error);
+  const double sd = input.third;
   if (sd <= 0.0) {
     return Value::error(ErrorCode::Num);
   }
-  return to_finite_value((input.value().first - input.value().second) / sd);
+  return to_finite_value((input.first - input.second) / sd);
 }
 
 }  // namespace stats_detail

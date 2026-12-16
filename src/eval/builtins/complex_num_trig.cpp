@@ -14,6 +14,7 @@
 #include "eval/function_registry.h"
 #include "utils/arena.h"
 #include "utils/elementary_math.h"
+#include "utils/status_macros.h"
 #include "value.h"
 
 namespace formulon {
@@ -83,11 +84,8 @@ constexpr bool beyond_exp_overflow(double v) noexcept {
 // (2 f1(x)) / 2cosh(y), (s 2 f2(x)) / -2sinh(y) is used, and past |y| ~ 709
 // the result is 0.
 Value im_csc_sec(const Value* args, Arena& arena, bool sec) {
-  auto z = parse_complex_value(args[0]);
-  if (!z) {
-    return Value::error(z.error());
-  }
-  const Complex c = z.value();
+  ASSIGN_OR_RETURN_WITH(auto z, parse_complex_value(args[0]), Value::error);
+  const Complex c = z;
   // Far from the real axis the result is 0 before any sin / cos is taken.
   if (beyond_exp_overflow(c.im)) {
     return text_complex(Complex{0.0, 0.0, c.suffix}, arena);
@@ -147,11 +145,8 @@ double bounded_exp(double y) noexcept {
 
 // IMSIN (sin x cosh y + i cos x sinh y) and IMCOS (cos x cosh y - i sin x sinh y).
 Value im_sin_cos(const Value* args, Arena& arena, bool cos) {
-  auto z = parse_complex_value(args[0]);
-  if (!z) {
-    return Value::error(z.error());
-  }
-  const Complex c = z.value();
+  ASSIGN_OR_RETURN_WITH(auto z, parse_complex_value(args[0]), Value::error);
+  const Complex c = z;
   if (!builtins_detail::trig_argument_in_range(c.re)) {
     return Value::error(ErrorCode::Num);
   }
@@ -175,11 +170,8 @@ Value im_sin_cos(const Value* args, Arena& arena, bool cos) {
 //
 // A real argument is tan x or 1 / tan x; |y| past ~354 saturates to +-i.
 Value im_tan_cot(const Value* args, Arena& arena, bool cot) {
-  auto z = parse_complex_value(args[0]);
-  if (!z) {
-    return Value::error(z.error());
-  }
-  const Complex c = z.value();
+  ASSIGN_OR_RETURN_WITH(auto z, parse_complex_value(args[0]), Value::error);
+  const Complex c = z;
   if (c.im == 0.0) {
     if (!builtins_detail::trig_argument_in_range(c.re)) {
       return Value::error(ErrorCode::Num);
@@ -210,11 +202,8 @@ Value im_tan_cot(const Value* args, Arena& arena, bool cot) {
 // cosh x cos y + i sinh x sin y. Past |x| ~ 709 the products are formed
 // through logarithms; a negative factor there is #NUM!.
 Value im_sinh_cosh(const Value* args, Arena& arena, bool cosh) {
-  auto z = parse_complex_value(args[0]);
-  if (!z) {
-    return Value::error(z.error());
-  }
-  const Complex c = z.value();
+  ASSIGN_OR_RETURN_WITH(auto z, parse_complex_value(args[0]), Value::error);
+  const Complex c = z;
   if (!builtins_detail::trig_argument_in_range(c.im)) {
     return Value::error(ErrorCode::Num);
   }
@@ -257,11 +246,8 @@ Value im_sinh_cosh(const Value* args, Arena& arena, bool cosh) {
 // For 354.5 < |x| <= 709 the quotient form is used, with the sinh helper
 // applied to x un-negated (so IMCSCH there carries the opposite sign).
 Value im_csch_sech(const Value* args, Arena& arena, bool sech) {
-  auto z = parse_complex_value(args[0]);
-  if (!z) {
-    return Value::error(z.error());
-  }
-  const Complex c = z.value();
+  ASSIGN_OR_RETURN_WITH(auto z, parse_complex_value(args[0]), Value::error);
+  const Complex c = z;
   if (c.im != 0.0 && beyond_exp_overflow(c.re)) {
     return text_complex(Complex{0.0, 0.0, c.suffix}, arena);
   }

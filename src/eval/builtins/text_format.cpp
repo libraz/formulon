@@ -84,11 +84,8 @@ Value text_builtin_impl(const Value* args, std::uint32_t /*arity*/, Arena& arena
     return Value::error(ErrorCode::Value);
   }
 
-  auto fmt = coerce_to_text(args[1]);
-  if (!fmt) {
-    return Value::error(fmt.error());
-  }
-  const std::string& format_text = fmt.value();
+  ASSIGN_OR_RETURN_WITH(auto fmt, coerce_to_text(args[1]), Value::error);
+  const std::string& format_text = fmt;
 
   // Booleans use the text-section path. That preserves their visible TRUE /
   // FALSE spelling while still applying a text placeholder and validating
@@ -203,21 +200,12 @@ std::string build_decimal_body(int decimals, bool no_commas) {
 }
 
 Value Fixed_(const Value* args, std::uint32_t arity, Arena& arena) {
-  auto num = coerce_to_number(args[0]);
-  if (!num) {
-    return Value::error(num.error());
-  }
-  auto decimals_e = read_optional_fixed_decimals(args, arity, 1, 2);
-  if (!decimals_e) {
-    return Value::error(decimals_e.error());
-  }
-  const int decimals = decimals_e.value();
-  auto no_commas_e = builtins_detail::read_optional_bool(args, arity, 2, false);
-  if (!no_commas_e) {
-    return Value::error(no_commas_e.error());
-  }
-  const bool no_commas = no_commas_e.value();
-  const double value = ::formulon::text_format::round_display_decimal(num.value(), decimals);
+  ASSIGN_OR_RETURN_WITH(auto num, coerce_to_number(args[0]), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto decimals_e, read_optional_fixed_decimals(args, arity, 1, 2), Value::error);
+  const int decimals = decimals_e;
+  ASSIGN_OR_RETURN_WITH(auto no_commas_e, builtins_detail::read_optional_bool(args, arity, 2, false), Value::error);
+  const bool no_commas = no_commas_e;
+  const double value = ::formulon::text_format::round_display_decimal(num, decimals);
   const std::string fmt = build_decimal_body(decimals, no_commas);
   return apply_text_number_format(value, fmt, arena);
 }
@@ -250,22 +238,19 @@ Currency locale_usdollar_style() {
 }
 
 Value format_currency(const Value* args, std::uint32_t arity, Arena& arena, const Currency& currency) {
-  auto num = coerce_to_number(args[0]);
-  if (!num) {
-    return Value::error(num.error());
-  }
+  ASSIGN_OR_RETURN_WITH(auto num, coerce_to_number(args[0]), Value::error);
   auto decimals_e = read_optional_fixed_decimals(args, arity, 1, static_cast<int>(currency.default_decimals));
   if (!decimals_e) {
     return Value::error(decimals_e.error());
   }
   const int decimals = decimals_e.value();
-  const double value = ::formulon::text_format::round_display_decimal(num.value(), decimals);
+  const double value = ::formulon::text_format::round_display_decimal(num, decimals);
   const std::string body = build_decimal_body(decimals, /*no_commas=*/false);
   // A number that display-rounds to zero keeps its sign, one rounded left of
   // the decimal point first does not: USDOLLAR(-0.4,0) is `($0)` but
   // USDOLLAR(-4,-1) is `$0`. So the section is picked here, and the chosen
   // one formats the magnitude.
-  const bool negative = decimals < 0 ? value < 0.0 : num.value() < 0.0;
+  const bool negative = decimals < 0 ? value < 0.0 : num < 0.0;
   std::string fmt;
   fmt.reserve(body.size() + currency.symbol.size() + 6u);
   const bool parens = negative && currency.negative_parens;
@@ -382,35 +367,26 @@ Value NumberValue_(const Value* args, std::uint32_t arity, Arena& /*arena*/, int
   if (args[0].is_boolean()) {
     return Value::error(ErrorCode::Value);
   }
-  auto text = coerce_to_text(args[0]);
-  if (!text) {
-    return Value::error(text.error());
-  }
+  ASSIGN_OR_RETURN_WITH(auto text, coerce_to_text(args[0]), Value::error);
   const LocaleFacts& facts = locale_facts(current_eval_profile());
   std::uint32_t decimal_unit = static_cast<unsigned char>(facts.decimal_separator);
   std::uint32_t group_unit = static_cast<unsigned char>(facts.group_separator);
   if (arity >= 2) {
-    auto unit = separator_unit(args[1]);
-    if (!unit) {
-      return Value::error(unit.error());
-    }
+    ASSIGN_OR_RETURN_WITH(auto unit, separator_unit(args[1]), Value::error);
     // A lone decimal naming the locale's group makes the group the locale's
     // decimal, so `NUMBERVALUE("1.5", ",")` still has a group to drop.
-    if (arity == 2 && unit.value() == group_unit) {
+    if (arity == 2 && unit == group_unit) {
       group_unit = static_cast<unsigned char>(facts.decimal_separator);
     }
-    decimal_unit = unit.value();
+    decimal_unit = unit;
   }
   if (arity >= 3) {
-    auto unit = separator_unit(args[2]);
-    if (!unit) {
-      return Value::error(unit.error());
-    }
-    group_unit = unit.value();
+    ASSIGN_OR_RETURN_WITH(auto unit, separator_unit(args[2]), Value::error);
+    group_unit = unit;
   }
   std::string prepared;
   int percent_count = 0;
-  if (!numbervalue_prepass(text.value(), decimal_unit, group_unit, &prepared, &percent_count)) {
+  if (!numbervalue_prepass(text, decimal_unit, group_unit, &prepared, &percent_count)) {
     return Value::error(ErrorCode::Value);
   }
   double result = 0.0;
@@ -480,15 +456,12 @@ Expected<bool, ErrorCode> read_text_format_arg(const Value* args, std::uint32_t 
 // `#DIV/0!`, not the text "#DIV/0!").
 Value ValueToText_(const Value* args, std::uint32_t arity, Arena& arena) {
   // The format is read before the value.
-  auto format = read_text_format_arg(args, arity);
-  if (!format) {
-    return Value::error(format.error());
-  }
+  ASSIGN_OR_RETURN_WITH(auto format, read_text_format_arg(args, arity), Value::error);
   const Value& v = args[0];
   if (v.is_error()) {
     return v;
   }
-  const bool strict = format.value();
+  const bool strict = format;
   if (strict && v.is_text()) {
     const std::string_view src = v.as_text();
     std::string out;
@@ -537,11 +510,8 @@ Value parse_arraytotext_format(const parser::AstNode& call, Arena& arena, const 
     return Value::blank();
   }
   const Value fmt = eval_node(call.as_call_arg(1), arena, registry, ctx);
-  auto decoded = decode_text_format(fmt);
-  if (!decoded) {
-    return Value::error(decoded.error());
-  }
-  *strict = decoded.value();
+  ASSIGN_OR_RETURN_WITH(auto decoded, decode_text_format(fmt), Value::error);
+  *strict = decoded;
   return Value::blank();
 }
 
@@ -602,11 +572,8 @@ Value arraytotext_from_array_literal(const parser::AstNode& literal, bool strict
 // preserve row/column shape long enough to emit Excel's concise list or
 // strict array-literal representation.
 Value ArrayToText_(const Value* args, std::uint32_t arity, Arena& arena) {
-  auto format = read_text_format_arg(args, arity);
-  if (!format) {
-    return Value::error(format.error());
-  }
-  const bool strict = format.value();
+  ASSIGN_OR_RETURN_WITH(auto format, read_text_format_arg(args, arity), Value::error);
+  const bool strict = format;
   if (args[0].is_array()) {
     return arraytotext_from_array(*args[0].as_array(), strict, arena);
   }

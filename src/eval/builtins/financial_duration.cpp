@@ -116,27 +116,18 @@ Value Duration(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool da
 // frequency arguments because `compute_macaulay` does not surface them; the
 // argument coercions are idempotent.
 Value MDuration(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
-  auto d = compute_macaulay(args, arity, date1904);
-  if (!d) {
-    return Value::error(d.error());
-  }
+  ASSIGN_OR_RETURN_WITH(auto d, compute_macaulay(args, arity, date1904), Value::error);
   // yld and frequency are guaranteed to be valid here — `compute_macaulay`
   // succeeded, so it already validated them. We only need their numeric
   // values to form the modifier.
-  auto yld_e = read_required_number(args, 3);
-  if (!yld_e) {
-    return Value::error(yld_e.error());
-  }
-  auto freq_e = read_required_number(args, 4);
-  if (!freq_e) {
-    return Value::error(freq_e.error());
-  }
-  const double freq_d = std::trunc(freq_e.value());
-  const double modifier = 1.0 + yld_e.value() / freq_d;
+  ASSIGN_OR_RETURN_WITH(auto yld_e, read_required_number(args, 3), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto freq_e, read_required_number(args, 4), Value::error);
+  const double freq_d = std::trunc(freq_e);
+  const double modifier = 1.0 + yld_e / freq_d;
   if (modifier == 0.0) {
     return Value::error(ErrorCode::Num);
   }
-  return to_finite_value(d.value() / modifier);
+  return to_finite_value(d / modifier);
 }
 
 }  // namespace financial_detail

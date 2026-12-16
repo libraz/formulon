@@ -133,12 +133,9 @@ Expected<UIntPair, ErrorCode> read_selection_pair(const Value* args) {
 // to a near integer, then truncates toward zero. Negative raw n or n > 170
 // yields #NUM!.
 Value Fact(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto x = read_required_number(args, 0);
-  if (!x) {
-    return Value::error(x.error());
-  }
+  ASSIGN_OR_RETURN_WITH(auto x, read_required_number(args, 0), Value::error);
   std::uint64_t n = 0;
-  if (x.value() < 0.0 || !try_truncate_nonneg(snap_near_integer(x.value()), 170u, &n)) {
+  if (x < 0.0 || !try_truncate_nonneg(snap_near_integer(x), 170u, &n)) {
     return Value::error(ErrorCode::Num);
   }
   return Value::number(factorial_lookup(static_cast<std::uint32_t>(n)));
@@ -148,11 +145,8 @@ Value Fact(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 // Excel convention, `FACTDOUBLE(0) = 1` and `FACTDOUBLE(-1) = 1`; every
 // other negative value yields #NUM!. Overflow to +Inf yields #NUM!.
 Value FactDouble(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto x = read_required_number(args, 0);
-  if (!x) {
-    return Value::error(x.error());
-  }
-  const double t = std::trunc(x.value());
+  ASSIGN_OR_RETURN_WITH(auto x, read_required_number(args, 0), Value::error);
+  const double t = std::trunc(x);
   if (t < -1.0) {
     return Value::error(ErrorCode::Num);
   }
@@ -205,12 +199,9 @@ inline double combin_pairwise(std::uint64_t n, std::uint64_t k) {
 // COMBIN(n, k) - n choose k. Fractional inputs truncated toward zero.
 // Negative n, negative k, or k > n yields #NUM!. Overflow yields #NUM!.
 Value Combin(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto pair = read_selection_pair(args);
-  if (!pair) {
-    return Value::error(pair.error());
-  }
-  const std::uint64_t n = pair.value().first;
-  const std::uint64_t k = pair.value().second;
+  ASSIGN_OR_RETURN_WITH(auto pair, read_selection_pair(args), Value::error);
+  const std::uint64_t n = pair.first;
+  const std::uint64_t k = pair.second;
   return to_finite_value(combin_pairwise(n, k));
 }
 
@@ -218,12 +209,9 @@ Value Combin(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 // COMBIN (after the k <= n check — which does NOT apply to COMBINA;
 // COMBINA allows k > n since order-with-repetition has no such cap).
 Value CombinA(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto pair = read_nonneg_uint_pair(args);
-  if (!pair) {
-    return Value::error(pair.error());
-  }
-  const std::uint64_t n = pair.value().first;
-  const std::uint64_t k = pair.value().second;
+  ASSIGN_OR_RETURN_WITH(auto pair, read_nonneg_uint_pair(args), Value::error);
+  const std::uint64_t n = pair.first;
+  const std::uint64_t k = pair.second;
   // Excel quirk: `COMBINA(0, 0) = 1`; `COMBINA(0, k>0)` is #NUM!.
   if (n == 0 && k == 0) {
     return Value::number(1.0);
@@ -243,12 +231,9 @@ Value CombinA(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 // non-negative integer; `k > n` yields `#NUM!`, as does overflow.
 // Edge cases: `PERMUT(n, 0) = 1` for any n >= 0.
 Value Permut(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto pair = read_selection_pair(args);
-  if (!pair) {
-    return Value::error(pair.error());
-  }
-  const std::uint64_t n = pair.value().first;
-  const std::uint64_t k = pair.value().second;
+  ASSIGN_OR_RETURN_WITH(auto pair, read_selection_pair(args), Value::error);
+  const std::uint64_t n = pair.first;
+  const std::uint64_t k = pair.second;
   // Ascending running product (n-k+1) * ... * n; bail out as soon as it
   // overflows to infinity.
   double result = 1.0;
@@ -266,12 +251,9 @@ Value Permut(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 // integer. `PERMUTATIONA(0, 0) = 1` by Excel convention; `PERMUTATIONA(0, k>0)
 // = 0`. Overflow yields `#NUM!`.
 Value PermutationA(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto pair = read_nonneg_uint_pair(args);
-  if (!pair) {
-    return Value::error(pair.error());
-  }
-  const std::uint64_t n = pair.value().first;
-  const std::uint64_t k = pair.value().second;
+  ASSIGN_OR_RETURN_WITH(auto pair, read_nonneg_uint_pair(args), Value::error);
+  const std::uint64_t n = pair.first;
+  const std::uint64_t k = pair.second;
   if (n == 0 && k == 0) {
     return Value::number(1.0);
   }
@@ -303,11 +285,8 @@ Value Multinomial(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
     if (args[i].is_boolean()) {
       return Value::error(ErrorCode::Value);
     }
-    auto k_e = read_nonneg_uint_arg(args, i, kMaxSum);
-    if (!k_e) {
-      return Value::error(k_e.error());
-    }
-    total += k_e.value();
+    ASSIGN_OR_RETURN_WITH(auto k_e, read_nonneg_uint_arg(args, i, kMaxSum), Value::error);
+    total += k_e;
     if (total > kMaxSum) {
       return Value::error(ErrorCode::Num);
     }
@@ -322,11 +301,8 @@ Value Multinomial(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
       log_sum = (-elementary::log10(static_cast<double>(k))) + log_sum;
     }
   }
-  auto result = apply_pow(10.0, log_sum);
-  if (!result) {
-    return Value::error(result.error());
-  }
-  return Value::number(result.value());
+  ASSIGN_OR_RETURN_WITH(auto result, apply_pow(10.0, log_sum), Value::error);
+  return Value::number(result);
 }
 
 // ---------------------------------------------------------------------------
@@ -350,11 +326,8 @@ Expected<std::uint64_t, ErrorCode> read_gcd_lcm_arg(const Value& v) {
 Value Gcd(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
   std::uint64_t g = 0;
   for (std::uint32_t i = 0; i < arity; ++i) {
-    auto arg = read_gcd_lcm_arg(args[i]);
-    if (!arg) {
-      return Value::error(arg.error());
-    }
-    const std::uint64_t k = arg.value();
+    ASSIGN_OR_RETURN_WITH(auto arg, read_gcd_lcm_arg(args[i]), Value::error);
+    const std::uint64_t k = arg;
     g = std::gcd(g, k);
   }
   return Value::number(static_cast<double>(g));
@@ -366,11 +339,8 @@ Value Lcm(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
   std::uint64_t l = 1;
   bool any_zero = false;
   for (std::uint32_t i = 0; i < arity; ++i) {
-    auto arg = read_gcd_lcm_arg(args[i]);
-    if (!arg) {
-      return Value::error(arg.error());
-    }
-    const std::uint64_t k = arg.value();
+    ASSIGN_OR_RETURN_WITH(auto arg, read_gcd_lcm_arg(args[i]), Value::error);
+    const std::uint64_t k = arg;
     if (k == 0) {
       any_zero = true;
       continue;
@@ -428,12 +398,9 @@ inline int roman_char_value(char c) {
 // Optional leading '-' produces a negative result. Empty / whitespace-only
 // input yields 0. Any non-Roman / non-whitespace character yields #VALUE!.
 Value Arabic(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto text = coerce_to_text(args[0]);
-  if (!text) {
-    return Value::error(text.error());
-  }
+  ASSIGN_OR_RETURN_WITH(auto text, coerce_to_text(args[0]), Value::error);
   // Excel is tolerant of surrounding padding.
-  const std::string_view s = strings::trim_blanks(text.value());
+  const std::string_view s = strings::trim_blanks(text);
   std::size_t lo = 0;
   const std::size_t hi = s.size();
   if (lo == hi) {
@@ -527,10 +494,7 @@ inline std::string roman_render(int n, int form) {
 // Fractional input truncates toward zero. Excel's documented output for 0
 // is the empty string.
 Value Roman(const Value* args, std::uint32_t arity, Arena& arena) {
-  auto n_v = coerce_to_number(args[0]);
-  if (!n_v) {
-    return Value::error(n_v.error());
-  }
+  ASSIGN_OR_RETURN_WITH(auto n_v, coerce_to_number(args[0]), Value::error);
   int form = 0;
   if (arity >= 2) {
     // TRUE / FALSE map to the two ends of the scale (Classic / Most simplified),
@@ -538,18 +502,15 @@ Value Roman(const Value* args, std::uint32_t arity, Arena& arena) {
     if (args[1].is_boolean()) {
       form = args[1].as_boolean() ? 0 : 4;
     } else {
-      auto f_v = coerce_to_number(args[1]);
-      if (!f_v) {
-        return Value::error(f_v.error());
-      }
-      const double f = std::trunc(f_v.value());
+      ASSIGN_OR_RETURN_WITH(auto f_v, coerce_to_number(args[1]), Value::error);
+      const double f = std::trunc(f_v);
       if (f < 0.0 || f > 4.0) {
         return Value::error(ErrorCode::Value);
       }
       form = static_cast<int>(f);
     }
   }
-  const double t = std::trunc(n_v.value());
+  const double t = std::trunc(n_v);
   if (t < 0.0 || t > 3999.0) {
     return Value::error(ErrorCode::Value);
   }
@@ -580,18 +541,12 @@ constexpr double kMaxBaseNumber = static_cast<double>(kTwoPow53 - 1);
 // larger or negative num yields #NUM!. radix out of range -> #NUM!. min_len
 // must be in 0..255; out-of-range -> #NUM!.
 Value Base(const Value* args, std::uint32_t arity, Arena& arena) {
-  auto num_radix = builtins_detail::read_number_pair(args, 0, 1);
-  if (!num_radix) {
-    return Value::error(num_radix.error());
-  }
-  const auto& pair = num_radix.value();
+  ASSIGN_OR_RETURN_WITH(auto num_radix, builtins_detail::read_number_pair(args, 0, 1), Value::error);
+  const auto& pair = num_radix;
   int min_len = 0;
   if (arity >= 3) {
-    auto len_v = coerce_to_number(args[2]);
-    if (!len_v) {
-      return Value::error(len_v.error());
-    }
-    const double lf = std::trunc(len_v.value());
+    ASSIGN_OR_RETURN_WITH(auto len_v, coerce_to_number(args[2]), Value::error);
+    const double lf = std::trunc(len_v);
     if (lf < 0.0 || lf > kMaxBaseMinLength) {
       return Value::error(ErrorCode::Num);
     }
@@ -625,11 +580,8 @@ Value Decimal(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
   if (!text) {
     return Value::error(text.error());
   }
-  auto radix_v = coerce_to_number(args[1]);
-  if (!radix_v) {
-    return Value::error(radix_v.error());
-  }
-  const double rf = std::trunc(radix_v.value());
+  ASSIGN_OR_RETURN_WITH(auto radix_v, coerce_to_number(args[1]), Value::error);
+  const double rf = std::trunc(radix_v);
   if (rf < kMinRadix || rf > kMaxRadix) {
     return Value::error(ErrorCode::Num);
   }
@@ -686,16 +638,10 @@ Value Decimal(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 // `up = true`  -> ceil (toward +infinity).
 // `up = false` -> floor (toward -infinity).
 inline Value precise_rounding(const Value* args, std::uint32_t arity, bool up) {
-  auto num_v = coerce_to_number(args[0]);
-  if (!num_v) {
-    return Value::error(num_v.error());
-  }
-  auto s_v = builtins_detail::read_optional_number(args, arity, 1, 1.0);
-  if (!s_v) {
-    return Value::error(s_v.error());
-  }
-  const double sig = s_v.value();
-  const double n = num_v.value();
+  ASSIGN_OR_RETURN_WITH(auto num_v, coerce_to_number(args[0]), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto s_v, builtins_detail::read_optional_number(args, arity, 1, 1.0), Value::error);
+  const double sig = s_v;
+  const double n = num_v;
   if (sig == 0.0) {
     return Value::number(0.0);
   }
@@ -726,14 +672,11 @@ Value IsoCeiling(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 
 // SQRTPI(num) - sqrt(num * PI). Negative num -> #NUM!.
 Value SqrtPi(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto x = read_required_number(args, 0);
-  if (!x) {
-    return Value::error(x.error());
-  }
-  if (x.value() < 0.0) {
+  ASSIGN_OR_RETURN_WITH(auto x, read_required_number(args, 0), Value::error);
+  if (x < 0.0) {
     return Value::error(ErrorCode::Num);
   }
-  return to_finite_value(std::sqrt(x.value() * kPi));
+  return to_finite_value(std::sqrt(x * kPi));
 }
 
 }  // namespace

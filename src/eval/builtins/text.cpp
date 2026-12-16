@@ -136,20 +136,14 @@ using text_detail::read_text_and_count;
 
 // LEFT(text, [n]) - first `n` code points on every Compatibility Version. Default n=1. n<0 -> `#VALUE!`.
 Value Left(const Value* args, std::uint32_t arity, Arena& arena) {
-  auto in = read_text_and_count(args, arity);
-  if (!in) {
-    return Value::error(in.error());
-  }
-  return text_detail::left_in(in.value().text, in.value().count, TextIndexUnit::kCodePoints, arena);
+  ASSIGN_OR_RETURN_WITH(auto in, read_text_and_count(args, arity), Value::error);
+  return text_detail::left_in(in.text, in.count, TextIndexUnit::kCodePoints, arena);
 }
 
 // RIGHT(text, [n]) - last `n` code points on every Compatibility Version. Default n=1. n<0 -> `#VALUE!`.
 Value Right(const Value* args, std::uint32_t arity, Arena& arena) {
-  auto in = read_text_and_count(args, arity);
-  if (!in) {
-    return Value::error(in.error());
-  }
-  return text_detail::right_in(in.value().text, in.value().count, TextIndexUnit::kCodePoints, arena);
+  ASSIGN_OR_RETURN_WITH(auto in, read_text_and_count(args, arity), Value::error);
+  return text_detail::right_in(in.text, in.count, TextIndexUnit::kCodePoints, arena);
 }
 
 // REPT(text, n) - repeat. n<0 -> `#VALUE!`. Excel caps the result length at
@@ -159,18 +153,15 @@ Value Rept(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
   if (!text) {
     return Value::error(text.error());
   }
-  auto count = coerce_to_truncated_int(args[1]);
-  if (!count) {
-    return Value::error(count.error());
-  }
-  if (count.value() < 0) {
+  ASSIGN_OR_RETURN_WITH(auto count, coerce_to_truncated_int(args[1]), Value::error);
+  if (count < 0) {
     return Value::error(ErrorCode::Value);
   }
-  if (count.value() == 0 || text.value().empty()) {
+  if (count == 0 || text.value().empty()) {
     return Value::text({});
   }
   const auto unit_len = static_cast<std::uint64_t>(utf16_units_in(text.value()));
-  const auto reps = static_cast<std::uint64_t>(count.value());
+  const auto reps = static_cast<std::uint64_t>(count);
   if (unit_len > 0 && reps > kExcelTextCapUnits / unit_len) {
     return Value::error(ErrorCode::Value);
   }
@@ -196,26 +187,17 @@ Value Substitute(const Value* args, std::uint32_t arity, Arena& arena) {
   if (!text) {
     return Value::error(text.error());
   }
-  auto old_text = coerce_to_text(args[1]);
-  if (!old_text) {
-    return Value::error(old_text.error());
-  }
-  auto new_text = coerce_to_text(args[2]);
-  if (!new_text) {
-    return Value::error(new_text.error());
-  }
+  ASSIGN_OR_RETURN_WITH(auto old_text, coerce_to_text(args[1]), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto new_text, coerce_to_text(args[2]), Value::error);
   bool nth_only = false;
   int instance = 0;
   if (arity >= 4) {
-    auto parsed = read_snapped_int_arg(args[3], 1.0);
-    if (!parsed) {
-      return Value::error(parsed.error());
-    }
+    ASSIGN_OR_RETURN_WITH(auto parsed, read_snapped_int_arg(args[3], 1.0), Value::error);
     nth_only = true;
-    instance = parsed.value();
+    instance = parsed;
   }
   const std::string& haystack = text.value();
-  const std::string& needle = old_text.value();
+  const std::string& needle = old_text;
   if (needle.empty()) {
     return Value::text(arena.intern(haystack));
   }
@@ -246,7 +228,7 @@ Value Substitute(const Value* args, std::uint32_t arity, Arena& arena) {
     }
     ++hits;
     if (!nth_only || hits == instance) {
-      if (!append_capped(new_text.value())) {
+      if (!append_capped(new_text)) {
         return Value::error(ErrorCode::Value);
       }
     } else {
@@ -292,15 +274,9 @@ Value Exact(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
   if (args[0].is_picture() || args[1].is_picture()) {
     return Value::error(ErrorCode::Calc);
   }
-  auto a = coerce_to_text(args[0]);
-  if (!a) {
-    return Value::error(a.error());
-  }
-  auto b = coerce_to_text(args[1]);
-  if (!b) {
-    return Value::error(b.error());
-  }
-  return Value::boolean(a.value() == b.value());
+  ASSIGN_OR_RETURN_WITH(auto a, coerce_to_text(args[0]), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto b, coerce_to_text(args[1]), Value::error);
+  return Value::boolean(a == b);
 }
 
 // --- Text manipulation, second batch ------------------------------------
@@ -319,11 +295,8 @@ Value Exact(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 // `number`. Truncates the input to an integer. Out-of-range and surrogate
 // codepoints surface `#VALUE!`. Result is encoded as UTF-8 bytes.
 Value Unichar(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
-  auto parsed = coerce_to_truncated_int(args[0]);
-  if (!parsed) {
-    return Value::error(parsed.error());
-  }
-  const int n = parsed.value();
+  ASSIGN_OR_RETURN_WITH(auto parsed, coerce_to_truncated_int(args[0]), Value::error);
+  const int n = parsed;
   if (n < 1 || n > 0x10FFFF) {
     return Value::error(ErrorCode::Value);
   }
@@ -340,11 +313,8 @@ Value Unichar(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
 // codepoint, not a UTF-16 code unit: supplementary-plane characters return
 // values above 0xFFFF (e.g. `UNICODE("😀")` = 128512, not the high surrogate).
 Value Unicode_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto codepoint = read_first_codepoint(args[0]);
-  if (!codepoint) {
-    return Value::error(codepoint.error());
-  }
-  return Value::number(static_cast<double>(codepoint.value()));
+  ASSIGN_OR_RETURN_WITH(auto codepoint, read_first_codepoint(args[0]), Value::error);
+  return Value::number(static_cast<double>(codepoint));
 }
 
 // CLEAN(text) - strips ASCII control characters (0x00..0x1F) from `text`.
@@ -395,11 +365,11 @@ Value Clean(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
 Value Char_(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
   const ExcelProfile profile = current_eval_profile();
   const LocaleFacts& facts = locale_facts(profile);
-  auto parsed = facts.char_snaps_near_integer ? read_snapped_int_arg(args[0], 0.0) : coerce_to_truncated_int(args[0]);
-  if (!parsed) {
-    return Value::error(parsed.error());
-  }
-  const int n = parsed.value();
+  ASSIGN_OR_RETURN_WITH(
+      auto parsed,
+      facts.char_snaps_near_integer ? read_snapped_int_arg(args[0], 0.0) : coerce_to_truncated_int(args[0]),
+      Value::error);
+  const int n = parsed;
   if (n < 1) {
     return Value::error(ErrorCode::Value);
   }
@@ -461,11 +431,8 @@ constexpr int kCodeFallback = 95;
 Value Code_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
   const ExcelProfile profile = current_eval_profile();
   const LocaleFacts& facts = locale_facts(profile);
-  auto codepoint = read_first_codepoint(args[0]);
-  if (!codepoint) {
-    return Value::error(codepoint.error());
-  }
-  const std::uint32_t cp = codepoint.value();
+  ASSIGN_OR_RETURN_WITH(auto codepoint, read_first_codepoint(args[0]), Value::error);
+  const std::uint32_t cp = codepoint;
   if (facts.dbcs_codepage == DbcsCodepage::kNone) {
     const int encoded = sbcs_encode_codepoint(sbcs_codepage(profile), cp);
     return Value::number(static_cast<double>(encoded < 0 ? kCodeFallback : encoded));
@@ -516,11 +483,8 @@ Value Hyperlink(const Value* args, std::uint32_t arity, Arena& arena) {
     // Number, Bool, Text, Error: pass through unchanged.
     return friendly;
   }
-  auto link = coerce_to_text(args[0]);
-  if (!link) {
-    return Value::error(link.error());
-  }
-  return Value::text(arena.intern(link.value()));
+  ASSIGN_OR_RETURN_WITH(auto link, coerce_to_text(args[0]), Value::error);
+  return Value::text(arena.intern(link));
 }
 
 }  // namespace
@@ -531,13 +495,10 @@ namespace text_detail {
 // returns `""` when `start_num` is past the end. `start_num<1` or
 // `num_chars<0` -> `#VALUE!`.
 static Value mid_in(const Value* args, std::uint32_t arity, Arena& arena, TextIndexUnit unit) {
-  auto parsed = read_text_window_args(args, arity, /*snap_start=*/false);
-  if (!parsed) {
-    return Value::error(parsed.error());
-  }
-  const std::string& text = parsed.value().text;
-  const int start = parsed.value().start;
-  const int length = parsed.value().count;
+  ASSIGN_OR_RETURN_WITH(auto parsed, read_text_window_args(args, arity, /*snap_start=*/false), Value::error);
+  const std::string& text = parsed.text;
+  const int start = parsed.start;
+  const int length = parsed.count;
   const std::uint32_t total = text_index_length(text, unit);
   const auto start_unit = static_cast<std::uint32_t>(start - 1);
   if (start_unit >= total) {
@@ -555,14 +516,11 @@ static Value mid_in(const Value* args, std::uint32_t arity, Arena& arena, TextIn
 // append (the suffix is empty). `start_num < 1` or `num_chars < 0` surface
 // `#VALUE!`. The result is capped at Excel's 32,767-unit text limit.
 static Value replace_in(const Value* args, std::uint32_t arity, Arena& arena, TextIndexUnit unit) {
-  auto parsed = read_text_window_args(args, arity, /*snap_start=*/true);
-  if (!parsed) {
-    return Value::error(parsed.error());
-  }
-  const std::string& old_text = parsed.value().text;
-  const int start = parsed.value().start;
-  const int num_chars = parsed.value().count;
-  const std::string& new_text = parsed.value().new_text;
+  ASSIGN_OR_RETURN_WITH(auto parsed, read_text_window_args(args, arity, /*snap_start=*/true), Value::error);
+  const std::string& old_text = parsed.text;
+  const int start = parsed.start;
+  const int num_chars = parsed.count;
+  const std::string& new_text = parsed.new_text;
   const std::uint32_t total = text_index_length(old_text, unit);
   auto start_unit = static_cast<std::uint32_t>(start - 1);
   if (start_unit > total) {

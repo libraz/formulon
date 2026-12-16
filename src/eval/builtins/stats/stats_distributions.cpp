@@ -60,38 +60,26 @@ static Value NormDistCompute(double x, double mean, double sd, bool cumulative) 
 // NORM.DIST(x, mean, sd, cumulative) - normal distribution PDF or CDF.
 // `sd <= 0` yields `#NUM!`; all other finite inputs are accepted.
 Value NormDist(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto input = read_triple_cumulative(args);
-  if (!input) {
-    return Value::error(input.error());
-  }
-  if (input.value().third <= 0.0) {
+  ASSIGN_OR_RETURN_WITH(auto input, read_triple_cumulative(args), Value::error);
+  if (input.third <= 0.0) {
     return Value::error(ErrorCode::Num);
   }
-  return NormDistCompute(input.value().first, input.value().second, input.value().third, input.value().cumulative);
+  return NormDistCompute(input.first, input.second, input.third, input.cumulative);
 }
 
 // NORM.S.DIST(z, cumulative) - thin wrapper over NORM.DIST with
 // mean = 0 and sd = 1. Does not need the sd-domain check since 1 > 0.
 Value NormSDist(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto z = read_required_number(args, 0);
-  if (!z) {
-    return Value::error(z.error());
-  }
-  auto cum = coerce_to_bool(args[1]);
-  if (!cum) {
-    return Value::error(cum.error());
-  }
-  return NormDistCompute(z.value(), 0.0, 1.0, cum.value());
+  ASSIGN_OR_RETURN_WITH(auto z, read_required_number(args, 0), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto cum, coerce_to_bool(args[1]), Value::error);
+  return NormDistCompute(z, 0.0, 1.0, cum);
 }
 
 // NORM.INV(p, mean, sd) - inverse normal CDF. Excel rejects `p <= 0`,
 // `p >= 1`, and `sd <= 0` with `#NUM!`.
 Value NormInv(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto input = read_number_triple(args, 0, 1, 2);
-  if (!input) {
-    return Value::error(input.error());
-  }
-  const auto [p, mean, sd] = input.value();
+  ASSIGN_OR_RETURN_WITH(auto input, read_number_triple(args, 0, 1, 2), Value::error);
+  const auto [p, mean, sd] = input;
   if (p <= 0.0 || p >= 1.0 || sd <= 0.0) {
     return Value::error(ErrorCode::Num);
   }
@@ -102,14 +90,11 @@ Value NormInv(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 // NORM.S.INV(p) - inverse standard-normal CDF. Equivalent to
 // NORM.INV(p, 0, 1); same domain checks apply.
 Value NormSInv(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto p = read_required_number(args, 0);
-  if (!p) {
-    return Value::error(p.error());
-  }
-  if (p.value() <= 0.0 || p.value() >= 1.0) {
+  ASSIGN_OR_RETURN_WITH(auto p, read_required_number(args, 0), Value::error);
+  if (p <= 0.0 || p >= 1.0) {
     return Value::error(ErrorCode::Num);
   }
-  return to_finite_value(InverseStandardNormal(p.value()));
+  return to_finite_value(InverseStandardNormal(p));
 }
 
 // PMF of Binomial(n, p) at k: `stats::dbinom_raw`, with the boundary
@@ -131,18 +116,15 @@ double BinomPmf(double k, double n, double prob) {
 // domain check). Any negative count, `number_s > trials`, or probability
 // outside [0, 1] yields `#NUM!`. The CDF is one incomplete-beta evaluation.
 Value BinomDist(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto input = read_triple_cumulative(args);
-  if (!input) {
-    return Value::error(input.error());
-  }
-  const double k = std::floor(input.value().first);
-  const double n = std::floor(input.value().second);
-  const double p = input.value().third;
+  ASSIGN_OR_RETURN_WITH(auto input, read_triple_cumulative(args), Value::error);
+  const double k = std::floor(input.first);
+  const double n = std::floor(input.second);
+  const double p = input.third;
   if (k < 0.0 || n < 0.0 || k > n || p < 0.0 || p > 1.0) {
     return Value::error(ErrorCode::Num);
   }
   double r;
-  if (input.value().cumulative) {
+  if (input.cumulative) {
     r = stats::binom_cdf_excel(k, n, p);
   } else {
     r = BinomPmf(k, n, p);
@@ -162,12 +144,9 @@ double PoissonCdf(double k, double mean) noexcept {
 // PMF(k) = 0 for k > 0, CDF(k) = 1 for k >= 0. Matches Mac Excel 365.
 // The CDF is one incomplete-gamma evaluation, so the cost never tracks `x`.
 Value PoissonDist(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto input = read_pair_cumulative(args);
-  if (!input) {
-    return Value::error(input.error());
-  }
-  const double x = std::floor(input.value().first);
-  const double mean = input.value().second;
+  ASSIGN_OR_RETURN_WITH(auto input, read_pair_cumulative(args), Value::error);
+  const double x = std::floor(input.first);
+  const double mean = input.second;
   if (x < 0.0 || mean < 0.0) {
     return Value::error(ErrorCode::Num);
   }
@@ -175,12 +154,12 @@ Value PoissonDist(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) 
     // Degenerate distribution: all mass at k = 0. CDF is 1 at any x >= 0;
     // PMF is 1 at k == 0 and 0 elsewhere. Handled explicitly so the density
     // never sees log(0).
-    if (input.value().cumulative) {
+    if (input.cumulative) {
       return Value::number(1.0);
     }
     return Value::number(x == 0.0 ? 1.0 : 0.0);
   }
-  const double r = input.value().cumulative ? PoissonCdf(x, mean) : stats::dpois_raw(mean, x);
+  const double r = input.cumulative ? PoissonCdf(x, mean) : stats::dpois_raw(mean, x);
   return to_finite_value(r);
 }
 
@@ -207,17 +186,14 @@ static Expected<NumberPair, ErrorCode> read_floored_df_pair(const Value* args) {
 // 1e10, and negative `x` with `#NUM!`. The PDF singularity at `x == 0`
 // with `df == 1` also surfaces `#NUM!`.
 Value ChisqDist(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto input = read_pair_cumulative(args);
-  if (!input) {
-    return Value::error(input.error());
-  }
-  const double x = input.value().first;
-  const double df = std::floor(input.value().second);
+  ASSIGN_OR_RETURN_WITH(auto input, read_pair_cumulative(args), Value::error);
+  const double x = input.first;
+  const double df = std::floor(input.second);
   if (x < 0.0 || stats::df_out_of_range(df)) {
     return Value::error(ErrorCode::Num);
   }
   double r;
-  if (input.value().cumulative) {
+  if (input.cumulative) {
     r = stats::gamma_ratio_excel(0.5 * df, flush_subnormal(x * 0.5), false);
   } else {
     // PDF with Excel-observed boundary handling at `x == 0`:
@@ -241,12 +217,9 @@ Value ChisqDist(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 // (Excel 365 does accept non-integer `df` and floors it before the domain
 // check; the CHISQ.INV family uses the same convention.)
 Value ChisqDistRt(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto input = read_floored_df_pair(args);
-  if (!input) {
-    return Value::error(input.error());
-  }
-  const double x = input.value().first;
-  const double df = input.value().second;
+  ASSIGN_OR_RETURN_WITH(auto input, read_floored_df_pair(args), Value::error);
+  const double x = input.first;
+  const double df = input.second;
   if (x < 0.0) {
     return Value::error(ErrorCode::Num);
   }
@@ -257,12 +230,9 @@ Value ChisqDistRt(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) 
 // CHISQ.INV(p, df) - inverse of the left-tailed chi-squared CDF. `p` must
 // lie in `[0, 1)`; `p == 1` and `p` outside the unit interval yield `#NUM!`.
 Value ChisqInv(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto input = read_floored_df_pair(args);
-  if (!input) {
-    return Value::error(input.error());
-  }
-  const double p = input.value().first;
-  const double df = input.value().second;
+  ASSIGN_OR_RETURN_WITH(auto input, read_floored_df_pair(args), Value::error);
+  const double p = input.first;
+  const double df = input.second;
   if (p < 0.0 || p >= 1.0) {
     return Value::error(ErrorCode::Num);
   }
@@ -277,12 +247,9 @@ Value ChisqInv(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 // surfaces `#NUM!`. Equivalent to `CHISQ.INV(1 - p, df)` modulo the
 // closed/open endpoint conventions above.
 Value ChisqInvRt(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto input = read_floored_df_pair(args);
-  if (!input) {
-    return Value::error(input.error());
-  }
-  const double p = input.value().first;
-  const double df = input.value().second;
+  ASSIGN_OR_RETURN_WITH(auto input, read_floored_df_pair(args), Value::error);
+  const double p = input.first;
+  const double df = input.second;
   if (p <= 0.0 || p > 1.0) {
     return Value::error(ErrorCode::Num);
   }
@@ -296,12 +263,9 @@ Value ChisqInvRt(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 // `x < 0` or `lambda <= 0` yields `#NUM!`. With z = -lambda*x, PDF: exp(z) * lambda;
 // CDF: 0 - expm1(z).
 Value ExponDist(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto input = read_pair_cumulative(args);
-  if (!input) {
-    return Value::error(input.error());
-  }
-  const double x = input.value().first;
-  const double lambda = input.value().second;
+  ASSIGN_OR_RETURN_WITH(auto input, read_pair_cumulative(args), Value::error);
+  const double x = input.first;
+  const double lambda = input.second;
   if (x < 0.0 || lambda <= 0.0) {
     return Value::error(ErrorCode::Num);
   }
@@ -310,7 +274,7 @@ Value ExponDist(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
     return Value::error(ErrorCode::Num);
   }
   const double z = -flush_subnormal(lambda * x);
-  const double r = input.value().cumulative ? 0.0 - excel_expm1(z) : flush_subnormal(elementary::exp(z) * lambda);
+  const double r = input.cumulative ? 0.0 - excel_expm1(z) : flush_subnormal(elementary::exp(z) * lambda);
   return to_finite_value(r);
 }
 
@@ -328,32 +292,25 @@ Value ExponDist(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 // distribution is symmetric around 0). The PDF uses lgamma to avoid
 // overflow at large df.
 Value TDist(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto input = read_pair_cumulative(args);
-  if (!input) {
-    return Value::error(input.error());
-  }
-  const double x = input.value().first;
-  const double df = std::floor(input.value().second);
-  if (df == 0.0 && !input.value().cumulative) {
+  ASSIGN_OR_RETURN_WITH(auto input, read_pair_cumulative(args), Value::error);
+  const double x = input.first;
+  const double df = std::floor(input.second);
+  if (df == 0.0 && !input.cumulative) {
     return Value::error(ErrorCode::Div0);
   }
   if (stats::df_out_of_range(df)) {
     return Value::error(ErrorCode::Num);
   }
-  return to_finite_value(input.value().cumulative ? stats::t_dist_tail_excel(x, df, false)
-                                                  : stats::t_dist_pdf_excel(x, df));
+  return to_finite_value(input.cumulative ? stats::t_dist_tail_excel(x, df, false) : stats::t_dist_pdf_excel(x, df));
 }
 
 // T.DIST.2T(x, deg_freedom) - two-tailed Student's t probability. Excel
 // enforces `x >= 0` here (the function is defined as the probability that
 // |T| exceeds x in absolute value); negative x yields `#NUM!`.
 Value TDist2T(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto input = read_floored_df_pair(args);
-  if (!input) {
-    return Value::error(input.error());
-  }
-  const double x = input.value().first;
-  const double df = input.value().second;
+  ASSIGN_OR_RETURN_WITH(auto input, read_floored_df_pair(args), Value::error);
+  const double x = input.first;
+  const double df = input.second;
   if (x < 0.0) {
     return Value::error(ErrorCode::Num);
   }
@@ -363,23 +320,17 @@ Value TDist2T(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 // T.DIST.RT(x, deg_freedom) - right-tailed Student's t CDF, `1 - CDF(x)`.
 // `x` is unrestricted; `df` must satisfy the same domain as T.DIST.
 Value TDistRt(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto input = read_floored_df_pair(args);
-  if (!input) {
-    return Value::error(input.error());
-  }
-  return to_finite_value(stats::t_dist_tail_excel(input.value().first, input.value().second, true));
+  ASSIGN_OR_RETURN_WITH(auto input, read_floored_df_pair(args), Value::error);
+  return to_finite_value(stats::t_dist_tail_excel(input.first, input.second, true));
 }
 
 // T.INV(probability, deg_freedom) - inverse of Student's t CDF.
 // `p` must lie in the open unit interval; the median is returned exactly
 // at `p == 0.5`. `df` floors toward -inf and must satisfy `df >= 1`.
 Value TInv(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto input = read_floored_df_pair(args);
-  if (!input) {
-    return Value::error(input.error());
-  }
-  const double p = input.value().first;
-  const double df = input.value().second;
+  ASSIGN_OR_RETURN_WITH(auto input, read_floored_df_pair(args), Value::error);
+  const double p = input.first;
+  const double df = input.second;
   if (p <= 0.0 || p >= 1.0) {
     return Value::error(ErrorCode::Num);
   }
@@ -397,12 +348,9 @@ Value TInv(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 // tail probability is formed directly (`p/2`, or `1 - p/2` for p > 1), never
 // as `1 - p/2` before inverting.
 Value TInv2T(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto input = read_floored_df_pair(args);
-  if (!input) {
-    return Value::error(input.error());
-  }
-  const double p = input.value().first;
-  const double df = input.value().second;
+  ASSIGN_OR_RETURN_WITH(auto input, read_floored_df_pair(args), Value::error);
+  const double p = input.first;
+  const double df = input.second;
   if (p <= 0.0 || p >= 2.0) {
     return Value::error(ErrorCode::Num);
   }
@@ -417,18 +365,15 @@ Value TInv2T(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 // yields `#NUM!`. At `x == 0` the PDF is divergent for `d1 == 1` (Excel
 // surfaces `#NUM!`), equals 1 for `d1 == 2`, and 0 for `d1 > 2`.
 Value FDist(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto input = read_triple_cumulative(args);
-  if (!input) {
-    return Value::error(input.error());
-  }
-  const double x = input.value().first;
-  const double d1 = std::floor(input.value().second);
-  const double d2 = std::floor(input.value().third);
+  ASSIGN_OR_RETURN_WITH(auto input, read_triple_cumulative(args), Value::error);
+  const double x = input.first;
+  const double d1 = std::floor(input.second);
+  const double d2 = std::floor(input.third);
   if (x < 0.0 || stats::df_out_of_range(d1) || stats::df_out_of_range(d2)) {
     return Value::error(ErrorCode::Num);
   }
   double r;
-  if (input.value().cumulative) {
+  if (input.cumulative) {
     r = stats::f_dist_cdf_excel(x, d1, d2, false);
   } else {
     if (x == 0.0) {
@@ -458,13 +403,10 @@ static Expected<NumberTriple, ErrorCode> read_floored_f_triple(const Value* args
 // F.DIST.RT(x, d1, d2) - right-tailed Snedecor's F CDF, `1 - CDF(x)`.
 // Same domain as F.DIST; always `x >= 0`.
 Value FDistRt(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto input = read_floored_f_triple(args);
-  if (!input) {
-    return Value::error(input.error());
-  }
-  const double x = input.value().first;
-  const double d1 = input.value().second;
-  const double d2 = input.value().third;
+  ASSIGN_OR_RETURN_WITH(auto input, read_floored_f_triple(args), Value::error);
+  const double x = input.first;
+  const double d1 = input.second;
+  const double d2 = input.third;
   if (x < 0.0) {
     return Value::error(ErrorCode::Num);
   }
@@ -478,13 +420,10 @@ Value FDistRt(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 // at its right edge. `p == 1` (no finite quantile) and `p` outside
 // `[0, 1)` surface `#NUM!`.
 Value FInv(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto input = read_floored_f_triple(args);
-  if (!input) {
-    return Value::error(input.error());
-  }
-  const double p = input.value().first;
-  const double d1 = input.value().second;
-  const double d2 = input.value().third;
+  ASSIGN_OR_RETURN_WITH(auto input, read_floored_f_triple(args), Value::error);
+  const double p = input.first;
+  const double d1 = input.second;
+  const double d2 = input.third;
   if (p < 0.0 || p >= 1.0) {
     return Value::error(ErrorCode::Num);
   }
@@ -499,13 +438,10 @@ Value FInv(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 // (Excel accepts `p == 1` and returns 0 for the right-tail variant,
 // symmetric to CHISQ.INV.RT).
 Value FInvRt(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto input = read_floored_f_triple(args);
-  if (!input) {
-    return Value::error(input.error());
-  }
-  const double p = input.value().first;
-  const double d1 = input.value().second;
-  const double d2 = input.value().third;
+  ASSIGN_OR_RETURN_WITH(auto input, read_floored_f_triple(args), Value::error);
+  const double p = input.first;
+  const double d1 = input.second;
+  const double d2 = input.third;
   if (p <= 0.0 || p > 1.0) {
     return Value::error(ErrorCode::Num);
   }
@@ -536,19 +472,11 @@ Value NormSDistLegacy(const Value* args, std::uint32_t /*arity*/, Arena& arena) 
 // (truncated toward zero). tails=1 maps to T.DIST.RT, tails=2 maps to
 // T.DIST.2T. Any other tails value surfaces #NUM!.
 Value TDistLegacy(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
-  auto x_arg = read_required_number(args, 0);
-  if (!x_arg) {
-    return Value::error(x_arg.error());
-  }
-  if (auto df_arg = read_required_number(args, 1); !df_arg) {
-    return Value::error(df_arg.error());
-  }
-  auto tails_arg = read_required_number(args, 2);
-  if (!tails_arg) {
-    return Value::error(tails_arg.error());
-  }
-  const double x = x_arg.value();
-  const double tails = std::trunc(tails_arg.value());
+  ASSIGN_OR_RETURN_WITH(auto x_arg, read_required_number(args, 0), Value::error);
+  RETURN_IF_ERROR_WITH(read_required_number(args, 1), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto tails_arg, read_required_number(args, 2), Value::error);
+  const double x = x_arg;
+  const double tails = std::trunc(tails_arg);
   if (x < 0.0) {
     return Value::error(ErrorCode::Num);
   }

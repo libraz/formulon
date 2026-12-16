@@ -27,6 +27,7 @@
 #include "eval/coerce.h"
 #include "numeric_aggregate_kernels.h"
 #include "utils/arena.h"
+#include "utils/status_macros.h"
 #include "value.h"
 
 namespace formulon {
@@ -50,12 +51,9 @@ static bool has_omitted_slot(const Value* args, std::uint32_t arity) {
 // AGGREGATE function 12 shares, so the two spellings of this aggregate
 // cannot drift apart.
 Value Median(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
-  auto collected = collect_direct_stats(args, arity);
-  if (!collected) {
-    return Value::error(collected.error());
-  }
+  ASSIGN_OR_RETURN_WITH(auto collected, collect_direct_stats(args, arity), Value::error);
   return numeric_aggregate_kernels::value_from_kernel_result(
-      numeric_aggregate_kernels::run_median(std::move(collected.value())));
+      numeric_aggregate_kernels::run_median(std::move(collected)));
 }
 
 // MODE / MODE.SNGL(value, ...) - most-frequent numeric value. Ties resolve
@@ -127,21 +125,13 @@ Value ModeMult(const Value* args, std::uint32_t arity, Arena& arena) {
 // reaching this impl.
 static Value large_small(const Value* args, std::uint32_t arity, bool want_large) {
   const std::uint32_t data_count = arity - 1u;
-  auto k_raw = coerce_to_number(args[arity - 1u]);
-  if (!k_raw) {
-    return Value::error(k_raw.error());
-  }
-  auto xs_e = collect_direct_scalar_coerced(args, data_count);
-  if (!xs_e) {
-    return Value::error(xs_e.error());
-  }
-  std::vector<double>& xs = xs_e.value();
-  const auto idx = builtins_detail::kth_ascending_position(k_raw.value(), xs.size(), want_large);
-  if (!idx) {
-    return Value::error(idx.error());
-  }
-  numeric_aggregate_kernels::select_kth_preserving_sort_bits(xs, idx.value() - 1u);
-  return Value::number(xs[idx.value() - 1u]);
+  ASSIGN_OR_RETURN_WITH(auto k_raw, coerce_to_number(args[arity - 1u]), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto xs_e, collect_direct_scalar_coerced(args, data_count), Value::error);
+  std::vector<double>& xs = xs_e;
+  ASSIGN_OR_RETURN_WITH(const auto idx, builtins_detail::kth_ascending_position(k_raw, xs.size(), want_large),
+                        Value::error);
+  numeric_aggregate_kernels::select_kth_preserving_sort_bits(xs, idx - 1u);
+  return Value::number(xs[idx - 1u]);
 }
 
 Value Large(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
@@ -179,19 +169,13 @@ static Value percentile_of_sorted(const std::vector<double>& xs, double k, bool 
 // the inclusive form requires it in [0, 1], the exclusive form leaves the
 // range check to the interpolation.
 static Value percentile_by_trailing_k(const Value* args, std::uint32_t arity, bool exclusive) {
-  auto xs = sorted_data(args, arity - 1u);
-  if (!xs) {
-    return Value::error(xs.error());
-  }
-  auto k_raw = coerce_to_number(args[arity - 1u]);
-  if (!k_raw) {
-    return Value::error(k_raw.error());
-  }
-  const double k = k_raw.value();
+  ASSIGN_OR_RETURN_WITH(auto xs, sorted_data(args, arity - 1u), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto k_raw, coerce_to_number(args[arity - 1u]), Value::error);
+  const double k = k_raw;
   if (!exclusive && (k < 0.0 || k > 1.0)) {
     return Value::error(ErrorCode::Num);
   }
-  return percentile_of_sorted(xs.value(), k, exclusive);
+  return percentile_of_sorted(xs, k, exclusive);
 }
 
 // PERCENTILE.INC(array, k) / PERCENTILE(array, k) - linear-interpolation
@@ -216,20 +200,14 @@ Value PercentileExc(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 // Shared body of QUARTILE.INC / QUARTILE.EXC: `quart` must lie in [lo, hi)
 // and is truncated toward zero before becoming the rank `quart / 4`.
 static Value quartile_of_data(const Value* args, std::uint32_t arity, double lo, double hi, bool exclusive) {
-  auto xs = sorted_data(args, arity - 1u);
-  if (!xs) {
-    return Value::error(xs.error());
-  }
-  auto q_raw = coerce_to_number(args[arity - 1u]);
-  if (!q_raw) {
-    return Value::error(q_raw.error());
-  }
-  const double q_in = q_raw.value();
+  ASSIGN_OR_RETURN_WITH(auto xs, sorted_data(args, arity - 1u), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto q_raw, coerce_to_number(args[arity - 1u]), Value::error);
+  const double q_in = q_raw;
   if (q_in < lo || q_in >= hi) {
     return Value::error(ErrorCode::Num);
   }
   const double q = std::trunc(q_in);
-  return percentile_of_sorted(xs.value(), q / 4.0, exclusive);
+  return percentile_of_sorted(xs, q / 4.0, exclusive);
 }
 
 // QUARTILE.INC(array, quart) / QUARTILE(array, quart) - quartile by
@@ -255,11 +233,8 @@ Value QuartileExc(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 // slice yields `#NUM!`.
 Value TrimMean(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
   const std::uint32_t data_count = arity - 1u;
-  auto p_raw = coerce_to_number(args[arity - 1u]);
-  if (!p_raw) {
-    return Value::error(p_raw.error());
-  }
-  const double percent = p_raw.value();
+  ASSIGN_OR_RETURN_WITH(auto p_raw, coerce_to_number(args[arity - 1u]), Value::error);
+  const double percent = p_raw;
   if (percent < 0.0 || percent >= 1.0) {
     return Value::error(ErrorCode::Num);
   }

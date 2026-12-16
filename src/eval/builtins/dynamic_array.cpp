@@ -33,6 +33,7 @@
 #include "sheet.h"
 #include "utils/arena.h"
 #include "utils/expected.h"
+#include "utils/status_macros.h"
 #include "value.h"
 
 namespace formulon {
@@ -187,12 +188,9 @@ Value RandArray(const Value* args, std::uint32_t arity, Arena& arena) {
 /// `Value::number(1.0)`. Both the buffer and the `ArrayValue` header live
 /// in `arena`, matching the SEQUENCE / RANDARRAY contract.
 Value MUnit(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
-  auto n_c = coerce_to_number(args[0]);
-  if (!n_c) {
-    return Value::error(n_c.error());
-  }
+  ASSIGN_OR_RETURN_WITH(auto n_c, coerce_to_number(args[0]), Value::error);
   // Truncate-toward-zero: MUNIT(3.7) yields a 3x3 matrix (matches Excel).
-  const double n_t = std::trunc(n_c.value());
+  const double n_t = std::trunc(n_c);
   if (!(n_t > 0.0)) {
     return Value::error(ErrorCode::Value);
   }

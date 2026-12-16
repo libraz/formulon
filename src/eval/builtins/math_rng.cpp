@@ -18,6 +18,7 @@
 #include "eval/function_registry.h"
 #include "eval/rng.h"
 #include "utils/arena.h"
+#include "utils/status_macros.h"
 #include "value.h"
 
 namespace formulon {
@@ -40,11 +41,8 @@ Value Rand_(const Value* /*args*/, std::uint32_t /*arity*/, Arena& /*arena*/) {
 /// Mersenne Twister.
 Value RandBetween_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
   // `top` is read before `bottom`.
-  auto bounds = builtins_detail::read_number_pair(args, 1, 0);
-  if (!bounds) {
-    return Value::error(bounds.error());
-  }
-  const auto& pair = bounds.value();
+  ASSIGN_OR_RETURN_WITH(auto bounds, builtins_detail::read_number_pair(args, 1, 0), Value::error);
+  const auto& pair = bounds;
   const double lo_d = std::ceil(pair.second);
   const double hi_d = std::floor(pair.first);
   if (!std::isfinite(lo_d) || !std::isfinite(hi_d)) {

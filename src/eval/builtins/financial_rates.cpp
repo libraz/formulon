@@ -100,11 +100,8 @@ Expected<TBillArgs, ErrorCode> read_tbill_args(const Value* args, bool date1904)
 //   - pr <= 0 or redemption <= 0  ->  #NUM!
 //   - basis not in {0, 1, 2, 3, 4}  ->  #NUM!
 Value Disc(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
-  auto parsed = read_security_rate_span(args, arity, date1904);
-  if (!parsed) {
-    return Value::error(parsed.error());
-  }
-  const auto [pr, redemption, span] = parsed.value();
+  ASSIGN_OR_RETURN_WITH(auto parsed, read_security_rate_span(args, arity, date1904), Value::error);
+  const auto [pr, redemption, span] = parsed;
   if (span.days <= 0.0) {
     return Value::error(ErrorCode::Num);
   }
@@ -123,11 +120,8 @@ Value Disc(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date19
 //   - investment <= 0 or redemption <= 0  ->  #NUM!
 //   - basis not in {0, 1, 2, 3, 4}  ->  #NUM!
 Value Intrate(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
-  auto parsed = read_security_rate_span(args, arity, date1904);
-  if (!parsed) {
-    return Value::error(parsed.error());
-  }
-  const auto [investment, redemption, span] = parsed.value();
+  ASSIGN_OR_RETURN_WITH(auto parsed, read_security_rate_span(args, arity, date1904), Value::error);
+  const auto [investment, redemption, span] = parsed;
   if (span.days <= 0.0) {
     return Value::error(ErrorCode::Num);
   }
@@ -147,11 +141,8 @@ Value Intrate(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool dat
 //   - basis not in {0, 1, 2, 3, 4}  ->  #NUM!
 //   - (discount * DSM) / B >= 1  ->  #NUM!
 Value Received(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
-  auto parsed = read_security_rate_span(args, arity, date1904);
-  if (!parsed) {
-    return Value::error(parsed.error());
-  }
-  const auto [investment, disc_rate, span] = parsed.value();
+  ASSIGN_OR_RETURN_WITH(auto parsed, read_security_rate_span(args, arity, date1904), Value::error);
+  const auto [investment, disc_rate, span] = parsed;
   const double x = (disc_rate * span.days) / span.year;
   if (!(x < 1.0)) {
     // The discount consumes the whole face value (result would be infinite or negative).
@@ -177,11 +168,8 @@ Value Received(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool da
 //   - discount <= 0                 ->  #NUM!
 //   - result <= 0 (discount * DSM/360 >= 1)  ->  #NUM!
 Value TBillPrice(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, bool date1904) {
-  auto parsed = read_tbill_args(args, date1904);
-  if (!parsed) {
-    return Value::error(parsed.error());
-  }
-  const auto [discount, dsm] = parsed.value();
+  ASSIGN_OR_RETURN_WITH(auto parsed, read_tbill_args(args, date1904), Value::error);
+  const auto [discount, dsm] = parsed;
   const double result = 100.0 * (1.0 - discount * dsm / kTBillYear);
   if (result <= 0.0) {
     return Value::error(ErrorCode::Num);
@@ -202,11 +190,8 @@ Value TBillPrice(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, b
 //     (same anniversary rule as TBILLPRICE).
 //   - pr <= 0                      ->  #NUM!
 Value TBillYield(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, bool date1904) {
-  auto parsed = read_tbill_args(args, date1904);
-  if (!parsed) {
-    return Value::error(parsed.error());
-  }
-  const auto [pr, dsm] = parsed.value();
+  ASSIGN_OR_RETURN_WITH(auto parsed, read_tbill_args(args, date1904), Value::error);
+  const auto [pr, dsm] = parsed;
   const double result = ((100.0 - pr) / pr) * (kTBillYear / dsm);
   return to_finite_value(result);
 }
@@ -236,11 +221,8 @@ Value TBillYield(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, b
 //     (same anniversary rule as TBILLPRICE / TBILLYIELD).
 //   - discount <= 0                ->  #NUM!
 Value TBillEq(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, bool date1904) {
-  auto parsed = read_tbill_args(args, date1904);
-  if (!parsed) {
-    return Value::error(parsed.error());
-  }
-  const auto [discount, dsm] = parsed.value();
+  ASSIGN_OR_RETURN_WITH(auto parsed, read_tbill_args(args, date1904), Value::error);
+  const auto [discount, dsm] = parsed;
   if (dsm <= kHalfYearDays) {
     const double denom = kTBillYear - discount * dsm;
     if (denom == 0.0) {

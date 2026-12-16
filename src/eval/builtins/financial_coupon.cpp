@@ -67,22 +67,16 @@ Expected<CouponDates, ErrorCode> resolve_coupon(const Value* args, std::uint32_t
 // Excel serial of the previous coupon date on or before settlement; 0 when
 // that date precedes the date system's first day.
 Value CoupPcd(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
-  auto ctx = resolve_coupon(args, arity, date1904);
-  if (!ctx) {
-    return Value::error(ctx.error());
-  }
-  return to_finite_value(ctx.value().pcd);
+  ASSIGN_OR_RETURN_WITH(auto ctx, resolve_coupon(args, arity, date1904), Value::error);
+  return to_finite_value(ctx.pcd);
 }
 
 // --- COUPNCD(settlement, maturity, frequency, [basis=0]) ---------------
 //
 // Excel serial of the next coupon date strictly after settlement.
 Value CoupNcd(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
-  auto ctx = resolve_coupon(args, arity, date1904);
-  if (!ctx) {
-    return Value::error(ctx.error());
-  }
-  return to_finite_value(ctx.value().ncd);
+  ASSIGN_OR_RETURN_WITH(auto ctx, resolve_coupon(args, arity, date1904), Value::error);
+  return to_finite_value(ctx.ncd);
 }
 
 // --- COUPNUM(settlement, maturity, frequency, [basis=0]) ---------------
@@ -92,14 +86,11 @@ Value CoupNcd(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool dat
 // its backward walk, so the builtin just returns that counter; with
 // the PCD before the date system's first day there is no count (#NUM!).
 Value CoupNum(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
-  auto ctx = resolve_coupon(args, arity, date1904);
-  if (!ctx) {
-    return Value::error(ctx.error());
-  }
-  if (!ctx.value().pcd_in_calendar) {
+  ASSIGN_OR_RETURN_WITH(auto ctx, resolve_coupon(args, arity, date1904), Value::error);
+  if (!ctx.pcd_in_calendar) {
     return Value::error(ErrorCode::Num);
   }
-  return to_finite_value(static_cast<double>(ctx.value().coupons_remaining));
+  return to_finite_value(static_cast<double>(ctx.coupons_remaining));
 }
 
 // --- COUPDAYBS(settlement, maturity, frequency, [basis=0]) -------------
@@ -107,22 +98,16 @@ Value CoupNum(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool dat
 // Basis-adjusted days from the start of the current coupon period
 // (PCD) to settlement.
 Value CoupDayBs(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
-  auto ctx = resolve_coupon(args, arity, date1904);
-  if (!ctx) {
-    return Value::error(ctx.error());
-  }
-  return to_finite_value(ctx.value().days_bs);
+  ASSIGN_OR_RETURN_WITH(auto ctx, resolve_coupon(args, arity, date1904), Value::error);
+  return to_finite_value(ctx.days_bs);
 }
 
 // --- COUPDAYSNC(settlement, maturity, frequency, [basis=0]) ------------
 //
 // Basis-adjusted days from settlement to the next coupon date (NCD).
 Value CoupDaysNc(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
-  auto ctx = resolve_coupon(args, arity, date1904);
-  if (!ctx) {
-    return Value::error(ctx.error());
-  }
-  return to_finite_value(ctx.value().days_nc);
+  ASSIGN_OR_RETURN_WITH(auto ctx, resolve_coupon(args, arity, date1904), Value::error);
+  return to_finite_value(ctx.days_nc);
 }
 
 // --- COUPDAYS(settlement, maturity, frequency, [basis=0]) --------------
@@ -132,11 +117,8 @@ Value CoupDaysNc(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool 
 // `360 / freq` or `365 / freq`; for basis 1 (actual/actual) it is the
 // raw NCD - PCD gap in days (an integer).
 Value CoupDays(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
-  auto ctx = resolve_coupon(args, arity, date1904);
-  if (!ctx) {
-    return Value::error(ctx.error());
-  }
-  return to_finite_value(ctx.value().period_days);
+  ASSIGN_OR_RETURN_WITH(auto ctx, resolve_coupon(args, arity, date1904), Value::error);
+  return to_finite_value(ctx.period_days);
 }
 
 }  // namespace financial_detail

@@ -97,29 +97,20 @@ Expected<TripleCumulative, ErrorCode> read_scaled_cumulative_triple(const Value*
 // Jacobian 1 / (B - A). #NUM! on: alpha <= 0, beta <= 0, A >= B,
 // x < A, x > B.
 Value BetaDist(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
-  auto parsed = read_triple_cumulative(args);
-  if (!parsed) {
-    return Value::error(parsed.error());
-  }
-  auto a_e = read_optional_number(args, arity, 4, 0.0);
-  if (!a_e) {
-    return Value::error(a_e.error());
-  }
-  auto b_e = read_optional_number(args, arity, 5, 1.0);
-  if (!b_e) {
-    return Value::error(b_e.error());
-  }
-  const double x = parsed.value().first;
-  const double alpha = parsed.value().second;
-  const double beta_shape = parsed.value().third;
-  const double a = a_e.value();
-  const double b = b_e.value();
+  ASSIGN_OR_RETURN_WITH(auto parsed, read_triple_cumulative(args), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto a_e, read_optional_number(args, arity, 4, 0.0), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto b_e, read_optional_number(args, arity, 5, 1.0), Value::error);
+  const double x = parsed.first;
+  const double alpha = parsed.second;
+  const double beta_shape = parsed.third;
+  const double a = a_e;
+  const double b = b_e;
   if (alpha <= 0.0 || beta_shape <= 0.0 || a >= b || x < a || x > b) {
     return Value::error(ErrorCode::Num);
   }
   const double span = b - a;
   const double y = (x - a) / span;
-  if (parsed.value().cumulative) {
+  if (parsed.cumulative) {
     // CDF boundaries: the regularized incomplete beta already returns 0
     // at y == 0 and 1 at y == 1 exactly, so no special-case is needed.
     return to_finite_value(stats::beta_dist_cdf_excel(x, alpha, beta_shape, a, b));
@@ -155,23 +146,14 @@ Value BetaDist(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 // for y in (0, 1), then rescales via x = A + y * (B - A). #NUM! on
 // p <= 0, p >= 1, alpha <= 0, beta <= 0, A >= B.
 Value BetaInv(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
-  auto parsed = builtins_detail::read_number_triple(args, 0, 1, 2);
-  if (!parsed) {
-    return Value::error(parsed.error());
-  }
-  auto a_e = read_optional_number(args, arity, 3, 0.0);
-  if (!a_e) {
-    return Value::error(a_e.error());
-  }
-  auto b_e = read_optional_number(args, arity, 4, 1.0);
-  if (!b_e) {
-    return Value::error(b_e.error());
-  }
-  const double p = parsed.value().first;
-  const double alpha = parsed.value().second;
-  const double beta_shape = parsed.value().third;
-  const double a = a_e.value();
-  const double b = b_e.value();
+  ASSIGN_OR_RETURN_WITH(auto parsed, builtins_detail::read_number_triple(args, 0, 1, 2), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto a_e, read_optional_number(args, arity, 3, 0.0), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto b_e, read_optional_number(args, arity, 4, 1.0), Value::error);
+  const double p = parsed.first;
+  const double alpha = parsed.second;
+  const double beta_shape = parsed.third;
+  const double a = a_e;
+  const double b = b_e;
   if (p <= 0.0 || p >= 1.0 || alpha <= 0.0 || beta_shape <= 0.0 || a >= b) {
     return Value::error(ErrorCode::Num);
   }
@@ -314,22 +296,16 @@ double gamma_kernel(double x) noexcept {
 
 // GAMMA(x) - the gamma function; poles (non-positive integers) and overflow are #NUM!.
 Value Gamma(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto x_e = read_required_number(args, 0);
-  if (!x_e) {
-    return Value::error(x_e.error());
-  }
-  return to_finite_value(gamma_kernel(x_e.value()));
+  ASSIGN_OR_RETURN_WITH(auto x_e, read_required_number(args, 0), Value::error);
+  return to_finite_value(gamma_kernel(x_e));
 }
 
 // GAMMALN(x) / GAMMALN.PRECISE(x) - ln Γ(x). Both share this impl; the
 // .PRECISE variant is Excel 2010+'s canonical spelling but behaves
 // identically to the legacy name.
 Value Gammaln(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto x_e = read_required_number(args, 0);
-  if (!x_e) {
-    return Value::error(x_e.error());
-  }
-  const double x = x_e.value();
+  ASSIGN_OR_RETURN_WITH(auto x_e, read_required_number(args, 0), Value::error);
+  const double x = x_e;
   if (x <= 0.0) {
     return Value::error(ErrorCode::Num);
   }
@@ -342,18 +318,15 @@ Value Gammaln(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 //   alpha > 1: 0
 // The CDF at x == 0 is 0 by definition.
 Value GammaDist(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto parsed = read_scaled_cumulative_triple(args);
-  if (!parsed) {
-    return Value::error(parsed.error());
-  }
-  const double x = parsed.value().first;
-  const double alpha = parsed.value().second;
-  const double beta_scale = parsed.value().third;
+  ASSIGN_OR_RETURN_WITH(auto parsed, read_scaled_cumulative_triple(args), Value::error);
+  const double x = parsed.first;
+  const double alpha = parsed.second;
+  const double beta_scale = parsed.third;
   // An overflowing x / beta is #NUM! for the cdf and the density alike.
   if (std::isinf(x / beta_scale)) {
     return Value::error(ErrorCode::Num);
   }
-  if (parsed.value().cumulative) {
+  if (parsed.cumulative) {
     return to_finite_value(stats::gamma_ratio_excel(alpha, flush_subnormal(x / beta_scale), false));
   }
   if (x == 0.0) {
@@ -368,11 +341,8 @@ Value GammaDist(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 // GAMMA.INV(p, alpha, beta) - inverse of GAMMA.DIST's CDF, `beta` times the
 // unit-scale gamma quantile (`stats::gamma_inv_excel`).
 Value GammaInv(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto parsed = builtins_detail::read_number_triple(args, 0, 1, 2);
-  if (!parsed) {
-    return Value::error(parsed.error());
-  }
-  const auto [p, alpha, beta_scale] = parsed.value();
+  ASSIGN_OR_RETURN_WITH(auto parsed, builtins_detail::read_number_triple(args, 0, 1, 2), Value::error);
+  const auto [p, alpha, beta_scale] = parsed;
   if (p < 0.0 || p >= 1.0 || alpha <= 0.0 || beta_scale <= 0.0) {
     return Value::error(ErrorCode::Num);
   }
@@ -396,19 +366,16 @@ Value GammaInv(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 //   PDF: ((alpha / beta^alpha) * x^(alpha-1)) * exp(-(x/beta)^alpha)
 // #NUM! on x < 0, alpha <= 0, beta <= 0; the density at x == 0 is 0.
 Value WeibullDist(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto parsed = read_scaled_cumulative_triple(args);
-  if (!parsed) {
-    return Value::error(parsed.error());
-  }
-  const double x = parsed.value().first;
-  const double alpha = parsed.value().second;
-  const double beta_scale = parsed.value().third;
+  ASSIGN_OR_RETURN_WITH(auto parsed, read_scaled_cumulative_triple(args), Value::error);
+  const double x = parsed.first;
+  const double alpha = parsed.second;
+  const double beta_scale = parsed.third;
   const double scaled_power = elementary::exp(elementary::log(x / beta_scale) * alpha);
   // An overflowing (x / beta)^alpha is #NUM! for the cdf and the density alike.
   if (!std::isfinite(scaled_power)) {
     return Value::error(ErrorCode::Num);
   }
-  if (parsed.value().cumulative) {
+  if (parsed.cumulative) {
     return to_finite_value(0.0 - excel_expm1(-scaled_power));
   }
   // At x == 0 the x^(alpha-1) factor is 0 for every alpha, so the density there is 0.
@@ -449,18 +416,15 @@ double lognormal_pdf(double x, double mean, double sd) noexcept {
 //   PDF: see `lognormal_pdf`
 // #NUM! on x <= 0, sd <= 0.
 Value LognormDist(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto parsed = read_triple_cumulative(args);
-  if (!parsed) {
-    return Value::error(parsed.error());
-  }
-  const double x = parsed.value().first;
-  const double mean = parsed.value().second;
-  const double sd = parsed.value().third;
+  ASSIGN_OR_RETURN_WITH(auto parsed, read_triple_cumulative(args), Value::error);
+  const double x = parsed.first;
+  const double mean = parsed.second;
+  const double sd = parsed.third;
   if (x <= 0.0 || sd <= 0.0) {
     return Value::error(ErrorCode::Num);
   }
   const double z = (elementary::log(x) - mean) / sd;
-  if (parsed.value().cumulative) {
+  if (parsed.cumulative) {
     return to_finite_value(stats::normal_cdf(z));
   }
   return to_finite_value(lognormal_pdf(x, mean, sd));
@@ -470,11 +434,8 @@ Value LognormDist(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) 
 //   exp(mean + sd * stats_detail::InverseStandardNormal(p))
 // #NUM! on p <= 0, p >= 1, sd <= 0.
 Value LognormInv(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto parsed = builtins_detail::read_number_triple(args, 0, 1, 2);
-  if (!parsed) {
-    return Value::error(parsed.error());
-  }
-  const auto [p, mean, sd] = parsed.value();
+  ASSIGN_OR_RETURN_WITH(auto parsed, builtins_detail::read_number_triple(args, 0, 1, 2), Value::error);
+  const auto [p, mean, sd] = parsed;
   if (p <= 0.0 || p >= 1.0 || sd <= 0.0) {
     return Value::error(ErrorCode::Num);
   }
@@ -506,16 +467,10 @@ constexpr double kMaxCount = 2147483647.0;
 Value HypgeomDist(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
   double counts[4];
   for (std::uint32_t i = 0; i < 4U; ++i) {
-    auto count_e = read_required_number(args, i);
-    if (!count_e) {
-      return Value::error(count_e.error());
-    }
-    counts[i] = count_e.value();
+    ASSIGN_OR_RETURN_WITH(auto count_e, read_required_number(args, i), Value::error);
+    counts[i] = count_e;
   }
-  auto cum_e = coerce_to_bool(args[4]);
-  if (!cum_e) {
-    return Value::error(cum_e.error());
-  }
+  ASSIGN_OR_RETURN_WITH(auto cum_e, coerce_to_bool(args[4]), Value::error);
   const double k = std::floor(counts[0]);
   const double n = std::floor(counts[1]);
   const double big_k = std::floor(counts[2]);
@@ -535,7 +490,7 @@ Value HypgeomDist(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) 
   // k > min(n, K) and k < n + K - N (when that's positive).
   const double k_min = std::max(0.0, n + big_k - big_n);
   const double k_max = std::min(n, big_k);
-  if (cum_e.value()) {
+  if (cum_e) {
     // CDF is 0 below the support and 1 at / above k_max.
     if (k < k_min) {
       return to_finite_value(0.0);

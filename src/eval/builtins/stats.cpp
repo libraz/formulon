@@ -172,11 +172,8 @@ double InverseStandardNormal(double p) {
 // "logical values and text representations of numbers that you type
 // directly into the list of arguments are counted".
 static Value var_or_stdev_dispatch(const Value* args, std::uint32_t arity, bool sample, bool square_root) {
-  auto collected = collect_direct_stats(args, arity);
-  if (!collected) {
-    return Value::error(collected.error());
-  }
-  return variance_or_stdev(collected.value(), sample, square_root);
+  ASSIGN_OR_RETURN_WITH(auto collected, collect_direct_stats(args, arity), Value::error);
+  return variance_or_stdev(collected, sample, square_root);
 }
 
 // VAR.S(value, ...) / VAR(value, ...) - sample variance with divisor n - 1.
@@ -214,21 +211,14 @@ static Value StdevP(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 // ---------------------------------------------------------------------------
 
 static Value AverageA(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
-  auto collected = collect_direct_stats(args, arity);
-  if (!collected) {
-    return Value::error(collected.error());
-  }
-  return numeric_aggregate_kernels::value_from_kernel_result(numeric_aggregate_kernels::run_average(collected.value()));
+  ASSIGN_OR_RETURN_WITH(auto collected, collect_direct_stats(args, arity), Value::error);
+  return numeric_aggregate_kernels::value_from_kernel_result(numeric_aggregate_kernels::run_average(collected));
 }
 
 static Value extreme_a(const Value* args, std::uint32_t arity, bool want_max) {
-  auto collected = collect_direct_stats(args, arity);
-  if (!collected) {
-    return Value::error(collected.error());
-  }
-  return numeric_aggregate_kernels::value_from_kernel_result(
-      want_max ? numeric_aggregate_kernels::run_max(collected.value())
-               : numeric_aggregate_kernels::run_min(collected.value()));
+  ASSIGN_OR_RETURN_WITH(auto collected, collect_direct_stats(args, arity), Value::error);
+  return numeric_aggregate_kernels::value_from_kernel_result(want_max ? numeric_aggregate_kernels::run_max(collected)
+                                                                      : numeric_aggregate_kernels::run_min(collected));
 }
 
 static Value MaxA(const Value* args, std::uint32_t arity, Arena& /*arena*/) {

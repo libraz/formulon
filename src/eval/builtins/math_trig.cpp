@@ -23,6 +23,7 @@
 #include "eval/x87_arith.h"
 #include "utils/arena.h"
 #include "utils/elementary_math.h"
+#include "utils/status_macros.h"
 #include "value.h"
 
 namespace formulon {
@@ -42,44 +43,32 @@ using DoubleFn = double (*)(double);
 using DomainPredicate = bool (*)(double);
 
 [[gnu::noinline]] inline Value apply_unary_math(DoubleFn fn, const Value* args) {
-  auto x = coerce_to_number(args[0]);
-  if (!x) {
-    return Value::error(x.error());
-  }
-  return to_finite_value(fn(x.value()));
+  ASSIGN_OR_RETURN_WITH(auto x, coerce_to_number(args[0]), Value::error);
+  return to_finite_value(fn(x));
 }
 
 // sin / cos / tan: the argument must lie below 2^27 in magnitude.
 [[gnu::noinline]] inline Value apply_trig_math(DoubleFn fn, const Value* args) {
-  auto x = coerce_to_number(args[0]);
-  if (!x) {
-    return Value::error(x.error());
-  }
-  if (!builtins_detail::trig_argument_in_range(x.value())) {
+  ASSIGN_OR_RETURN_WITH(auto x, coerce_to_number(args[0]), Value::error);
+  if (!builtins_detail::trig_argument_in_range(x)) {
     return Value::error(ErrorCode::Num);
   }
-  return to_finite_value(fn(x.value()));
+  return to_finite_value(fn(x));
 }
 
 [[gnu::noinline]] inline Value apply_guarded_unary_math(DoubleFn fn, DomainPredicate domain, const Value* args) {
-  auto x = coerce_to_number(args[0]);
-  if (!x) {
-    return Value::error(x.error());
-  }
-  if (!domain(x.value())) {
+  ASSIGN_OR_RETURN_WITH(auto x, coerce_to_number(args[0]), Value::error);
+  if (!domain(x)) {
     return Value::error(ErrorCode::Num);
   }
-  return to_finite_value(fn(x.value()));
+  return to_finite_value(fn(x));
 }
 
 // Coerces the single argument and hands it to a kernel that produces the
 // final `Value` itself (for functions with extra guards or special results).
 [[gnu::noinline]] inline Value apply_unary_value(const Value* args, Value (*kernel)(double)) {
-  auto x = coerce_to_number(args[0]);
-  if (!x) {
-    return Value::error(x.error());
-  }
-  return kernel(x.value());
+  ASSIGN_OR_RETURN_WITH(auto x, coerce_to_number(args[0]), Value::error);
+  return kernel(x);
 }
 
 bool positive_domain(double x) {
@@ -132,29 +121,23 @@ Value Ln(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 //                            surfaces this distinct error code rather than
 //                            `#NUM!`)
 Value Log(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
-  auto x = coerce_to_number(args[0]);
-  if (!x) {
-    return Value::error(x.error());
-  }
-  if (x.value() <= 0.0) {
+  ASSIGN_OR_RETURN_WITH(auto x, coerce_to_number(args[0]), Value::error);
+  if (x <= 0.0) {
     return Value::error(ErrorCode::Num);
   }
-  auto parsed = builtins_detail::read_optional_number(args, arity, 1, 10.0);
-  if (!parsed) {
-    return Value::error(parsed.error());
-  }
-  const double base = parsed.value();
+  ASSIGN_OR_RETURN_WITH(auto parsed, builtins_detail::read_optional_number(args, arity, 1, 10.0), Value::error);
+  const double base = parsed;
   if (base <= 0.0) {
     return Value::error(ErrorCode::Num);
   }
   if (arity < 2) {
-    return to_finite_value(elementary::log10(x.value()));
+    return to_finite_value(elementary::log10(x));
   }
   const double denom = elementary::log(base);
   if (denom == 0.0) {
     return Value::error(ErrorCode::Div0);
   }
-  const double r = elementary::log(x.value()) / denom;
+  const double r = elementary::log(x) / denom;
   return to_finite_value(r);
 }
 
@@ -247,12 +230,9 @@ Value Atan(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 // x == 0. When BOTH x and y are zero, Excel returns `#DIV/0!`.
 // Result in (-pi, pi] radians.
 Value Atan2(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  auto coordinates = builtins_detail::read_number_pair(args, 0, 1);
-  if (!coordinates) {
-    return Value::error(coordinates.error());
-  }
-  const double x = coordinates.value().first;
-  const double y = coordinates.value().second;
+  ASSIGN_OR_RETURN_WITH(auto coordinates, builtins_detail::read_number_pair(args, 0, 1), Value::error);
+  const double x = coordinates.first;
+  const double y = coordinates.second;
   if (x == 0.0 && y == 0.0) {
     return Value::error(ErrorCode::Div0);
   }

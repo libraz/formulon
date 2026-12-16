@@ -38,6 +38,7 @@
 #include "eval/coerce.h"
 #include "eval/function_registry.h"
 #include "utils/arena.h"
+#include "utils/status_macros.h"
 #include "utils/strings.h"
 #include "value.h"
 
@@ -475,18 +476,12 @@ Value Convert(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
   if (!number) {
     return Value::error(number.error());
   }
-  auto from_text = coerce_to_text(args[1]);
-  if (!from_text) {
-    return Value::error(from_text.error());
-  }
-  auto to_text = coerce_to_text(args[2]);
-  if (!to_text) {
-    return Value::error(to_text.error());
-  }
+  ASSIGN_OR_RETURN_WITH(auto from_text, coerce_to_text(args[1]), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto to_text, coerce_to_text(args[2]), Value::error);
 
   Resolved from;
   Resolved to;
-  if (!resolve_unit(from_text.value(), false, &from) || !resolve_unit(to_text.value(), false, &to)) {
+  if (!resolve_unit(from_text, false, &from) || !resolve_unit(to_text, false, &to)) {
     return Value::error(ErrorCode::NA);
   }
   if (from.unit->category != to.unit->category) {
@@ -494,10 +489,10 @@ Value Convert(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
     const Category a = from.unit->category;
     const Category b = to.unit->category;
     bool resolved = false;
-    if (a == Category::kDistance && b == Category::kEnergy && from_text.value() == "pc") {
-      resolved = resolve_unit(from_text.value(), true, &from);
-    } else if (b == Category::kDistance && a == Category::kEnergy && to_text.value() == "pc") {
-      resolved = resolve_unit(to_text.value(), true, &to);
+    if (a == Category::kDistance && b == Category::kEnergy && from_text == "pc") {
+      resolved = resolve_unit(from_text, true, &from);
+    } else if (b == Category::kDistance && a == Category::kEnergy && to_text == "pc") {
+      resolved = resolve_unit(to_text, true, &to);
     }
     if (!resolved) {
       return Value::error(ErrorCode::NA);

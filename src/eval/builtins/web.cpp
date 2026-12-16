@@ -34,6 +34,7 @@
 #include "pugixml.hpp"
 #include "utils/arena.h"
 #include "utils/double_parse.h"
+#include "utils/status_macros.h"
 #include "utils/strings.h"
 #include "value.h"
 
@@ -201,17 +202,11 @@ Value node_value(const pugi::xpath_node& n, Arena& arena) {
 }
 
 Value FilterXml(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
-  auto xml_text = coerce_to_text(args[0]);
-  if (!xml_text) {
-    return Value::error(xml_text.error());
-  }
-  auto xpath_text = coerce_to_text(args[1]);
-  if (!xpath_text) {
-    return Value::error(xpath_text.error());
-  }
+  ASSIGN_OR_RETURN_WITH(auto xml_text, coerce_to_text(args[0]), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto xpath_text, coerce_to_text(args[1]), Value::error);
 
   pugi::xml_document doc;
-  const std::string& xml = xml_text.value();
+  const std::string& xml = xml_text;
   if (xml.size() >= 3U && static_cast<unsigned char>(xml[0]) == 0xEF && static_cast<unsigned char>(xml[1]) == 0xBB &&
       static_cast<unsigned char>(xml[2]) == 0xBF) {
     return Value::error(ErrorCode::Value);
@@ -243,7 +238,7 @@ Value FilterXml(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
   // effect the constructor records a compile error on `query.result()`
   // rather than throwing. Both rejections and a valid expression that
   // matches nothing surface the same #VALUE!.
-  const std::string& xpath = xpath_text.value();
+  const std::string& xpath = xpath_text;
   pugi::xpath_query query(xpath.c_str(), nullptr);
   if (!query.result()) {
     return Value::error(ErrorCode::Value);
