@@ -215,7 +215,11 @@ DepGraph::DependencyDelta DepGraph::replace_dependencies(DependencySource source
     delta.removed.push_back(edge);
   }
 
-  for (const Edge& edge : wanted) {
+  // `desired` order, first occurrence only, so adjacency order never follows the hash.
+  for (const Edge& edge : desired) {
+    if (wanted.erase(edge) == 0U) {
+      continue;
+    }
     if (!has_dependency_source(edge.first, edge.second, source)) {
       delta.added.push_back(edge);
       add_dependency_source(edge.first, edge.second, source);

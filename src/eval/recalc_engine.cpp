@@ -663,6 +663,7 @@ Expected<void, Error> RecalcEngine::evaluate_dirty_components_locked(
       standalone_dirty.push_back(c);
     }
   });
+  sort_cell_ids(standalone_dirty);
   for (CellNodeId c : standalone_dirty) {
     unresolved_cycle_cells_.erase(c);
     capture_lent_prior_locked(pass.workbook, c);

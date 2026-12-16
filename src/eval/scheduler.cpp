@@ -694,6 +694,7 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
         standalone_dirty.push_back(c);
       }
     });
+    sort_cell_ids(standalone_dirty);
     if (!standalone_dirty.empty()) {
       Arena& arena = *arenas[0U];
       const std::size_t sheet_count = wb.sheet_count();

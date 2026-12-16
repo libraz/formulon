@@ -250,8 +250,15 @@ std::vector<CellNodeId> RecalcEngine::reconcile_dynamic_reads_locked(
       }
     }
   }
-  for (const auto& [reader, desired] : desired_by_reader) {
-    graph_.replace_dynamic_dependencies(reader, desired);
+  // Readers in id order: each one appends to its targets' dependent lists.
+  std::vector<CellNodeId> readers;
+  readers.reserve(desired_by_reader.size());
+  for (const auto& entry : desired_by_reader) {
+    readers.push_back(entry.first);
+  }
+  sort_cell_ids(readers);
+  for (const CellNodeId reader : readers) {
+    graph_.replace_dynamic_dependencies(reader, desired_by_reader[reader]);
   }
   sort_cell_ids(stale);
   return stale;
