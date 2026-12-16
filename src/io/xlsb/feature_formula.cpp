@@ -89,21 +89,18 @@ MergeRange sqref_base(const std::vector<MergeRange>& ranges) {
 Expected<std::string, Error> read_feature_formula(ByteSpan& cursor, std::uint32_t base_row, std::uint32_t base_col,
                                                   const FeatureFormulaReadContext& ctx) {
   ASSIGN_OR_RETURN(const std::uint32_t cce, read_u32(cursor));
-  if (cce > cursor.size) {
+  ByteSpan rgce_span;
+  if (!take_span(cursor, cce, &rgce_span)) {
     return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "feature formula rgce truncated",
                       "context=xlsb_feature_formula");
   }
-  std::vector<std::uint8_t> rgce(cursor.data, cursor.data + cce);
-  cursor.data += cce;
-  cursor.size -= cce;
+  std::vector<std::uint8_t> rgce(rgce_span.data, rgce_span.data + rgce_span.size);
   ASSIGN_OR_RETURN(const std::uint32_t cb, read_u32(cursor));
-  if (cb > cursor.size) {
+  ByteSpan rgcb;
+  if (!take_span(cursor, cb, &rgcb)) {
     return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "feature formula rgcb truncated",
                       "context=xlsb_feature_formula");
   }
-  const ByteSpan rgcb{cursor.data, cb};
-  cursor.data += cb;
-  cursor.size -= cb;
   if (rgce.empty()) {
     return std::string();
   }

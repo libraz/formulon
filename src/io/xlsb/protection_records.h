@@ -86,6 +86,16 @@ std::string base64_encode(const std::uint8_t* data, std::size_t size);
 /// padded base64.
 bool base64_decode(const std::string& text, std::vector<std::uint8_t>& out);
 
+/// Reads a u32-counted byte blob of at most 1024 bytes into `out`. Returns
+/// false for a short buffer or an oversized blob.
+bool read_blob(ByteSpan& p, std::vector<std::uint8_t>& out);
+
+/// Appends `blob` as a u32 byte count followed by the bytes.
+void emit_blob(std::vector<std::uint8_t>& dst, const std::vector<std::uint8_t>& blob);
+
+/// A 16-bit legacy password hash as four uppercase zero-padded hex digits.
+std::string legacy_hex(std::uint16_t pwd);
+
 // Range protection, as Excel 365 (macOS) writes it:
 //   * BrtRangeProtection (536): protPwd u16, UncheckedSqRfX (i32 count, then
 //     four-u32 ranges), RangeProtectionTitleSDRel (XLWideString title, u32

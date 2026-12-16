@@ -13,6 +13,7 @@
 #include "io/ooxml_defs.h"
 #include "io/passthrough_part_index.h"
 #include "io/xlsb/brt_color.h"
+#include "io/xlsb/frt_records.h"
 #include "io/xlsb/print_records.h"
 #include "io/xlsb/protection_records.h"
 #include "io/xlsb/record.h"
@@ -33,8 +34,6 @@ namespace io {
 namespace xlsb {
 namespace {
 
-constexpr std::uint16_t kBrtBeginSheet = 129;
-constexpr std::uint16_t kBrtEndSheet = 130;
 constexpr std::uint16_t kBrtBeginCsViews = 139;
 constexpr std::uint16_t kBrtEndCsViews = 140;
 constexpr std::uint16_t kBrtBeginCsView = 141;
@@ -43,9 +42,6 @@ constexpr std::uint16_t kBrtCsProp = 651;
 constexpr std::uint16_t kBrtCsProtection = 669;
 constexpr std::uint16_t kBrtCsProtectionIso = 679;
 constexpr std::uint16_t kBrtCsPageSetup = 652;
-constexpr std::uint16_t kBrtFrtBegin = 37;
-constexpr std::uint16_t kBrtFrtEnd = 38;
-constexpr std::uint16_t kBrtRevisionUid = 3072;
 
 // BrtCsProp as Excel writes it for a chartsheet with no tab colour or code name.
 constexpr std::uint8_t kDefaultCsProp[] = {0x01, 0x00, 0x00, 0x40, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
@@ -353,22 +349,15 @@ std::optional<IsoHash> parse_protection_iso(ByteSpan iso) {
   auto spin = read_u32(p);
   auto iso_content = read_u32(p);
   auto iso_objects = read_u32(p);
-  auto hash_size = read_u32(p);
-  if (!spin || !iso_content || !iso_objects || !hash_size || hash_size.value() > p.size) {
+  ByteSpan hash;
+  ByteSpan salt;
+  if (!spin || !iso_content || !iso_objects || !take_counted_span(p, &hash) || !take_counted_span(p, &salt)) {
     return std::nullopt;
   }
   IsoHash out;
   out.spin_count = spin.value();
-  out.hash = base64_encode(p.data, hash_size.value());
-  p.data += hash_size.value();
-  p.size -= hash_size.value();
-  auto salt_size = read_u32(p);
-  if (!salt_size || salt_size.value() > p.size) {
-    return std::nullopt;
-  }
-  out.salt = base64_encode(p.data, salt_size.value());
-  p.data += salt_size.value();
-  p.size -= salt_size.value();
+  out.hash = base64_encode(hash.data, hash.size);
+  out.salt = base64_encode(salt.data, salt.size);
   auto algorithm = read_xlwidestring(p);
   if (!algorithm || p.size != 0U) {
     return std::nullopt;
@@ -379,11 +368,7 @@ std::optional<IsoHash> parse_protection_iso(ByteSpan iso) {
 
 // A legacy password hash as the four hex digits `<sheetProtection password>` holds.
 std::string legacy_password_text(std::uint16_t password) {
-  std::string text;
-  for (int shift = 12; shift >= 0; shift -= 4) {
-    text.push_back(strings::hex_digit_upper((password >> shift) & 0x0FU));
-  }
-  return text;
+  return legacy_hex(password);
 }
 
 // `<sheetProtection>` of BrtCsProtection and an optional BrtCsProtectionIso; empty when unprotected, nullopt for
@@ -484,10 +469,8 @@ bool emit_cs_protection(std::vector<std::uint8_t>& dst, const ChartsheetProtecti
     emit_u32(payload, protection.spin_count);
     emit_u32(payload, content);
     emit_u32(payload, objects);
-    emit_u32(payload, static_cast<std::uint32_t>(hash.size()));
-    payload.insert(payload.end(), hash.begin(), hash.end());
-    emit_u32(payload, static_cast<std::uint32_t>(salt.size()));
-    payload.insert(payload.end(), salt.begin(), salt.end());
+    emit_blob(payload, hash);
+    emit_blob(payload, salt);
     emit_xlwidestring(payload, algorithm);
     emit_record(dst, kBrtCsProtectionIso, payload);
   }
@@ -1191,7 +1174,8 @@ std::vector<std::uint8_t> chartsheet_records_with_settings(ByteSpan part, const 
     }
     for (std::size_t i = 0; i < frames.size() && !placed; ++i) {
       const int rank = settings_rank(frames[i].type);
-      if ((rank != 0 && rank > group.rank) || frames[i].type == kBrtEndSheet) {
+      if ((rank != 0 && rank > group.rank) ||
+          frames[i].type == static_cast<std::uint16_t>(XlsbRecordType::BrtEndSheet)) {
         at = i;
         placed = true;
       }
@@ -1297,14 +1281,14 @@ Expected<ChartsheetXml, Error> chartsheet_xml_from_records(ByteSpan part) {
     ASSIGN_OR_RETURN(const XlsbRecord rec, read_record(cursor));
     const ByteSpan payload = rec.payload;
     switch (rec.type) {
-      case kBrtBeginSheet:
-      case kBrtEndSheet:
+      case static_cast<std::uint16_t>(XlsbRecordType::BrtBeginSheet):
+      case static_cast<std::uint16_t>(XlsbRecordType::BrtEndSheet):
       case kBrtBeginCsViews:
       case kBrtEndCsViews:
       case kBrtEndCsView:
-      case kBrtFrtBegin:
-      case kBrtFrtEnd:
-      case kBrtRevisionUid:
+      case kAcBegin:
+      case kAcEnd:
+      case kUid:
         break;
       case kBrtCsProp:
         if (std::optional<std::string> xml = sheet_pr_xml(payload)) {
@@ -1411,7 +1395,7 @@ Expected<ChartsheetBin, Error> chartsheet_records_from_xml(std::string_view xml,
   ChartsheetBin out;
   std::vector<std::uint8_t>& dst = out.bytes;
   const std::vector<std::uint8_t> none;
-  emit_record(dst, kBrtBeginSheet, none);
+  emit_record(dst, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginSheet), none);
 
   std::optional<std::vector<std::uint8_t>> prop = cs_prop_record(child_local(root, "sheetPr"), theme);
   if (!prop) {
@@ -1500,7 +1484,7 @@ Expected<ChartsheetBin, Error> chartsheet_records_from_xml(std::string_view xml,
       ++out.unconverted;
     }
   }
-  emit_record(dst, kBrtEndSheet, none);
+  emit_record(dst, static_cast<std::uint16_t>(XlsbRecordType::BrtEndSheet), none);
   return out;
 }
 

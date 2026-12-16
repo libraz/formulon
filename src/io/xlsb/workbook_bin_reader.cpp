@@ -524,7 +524,8 @@ Expected<void, Error> RegisterDefinedNames(const std::vector<std::uint8_t>& body
     p.data += name_bytes;
     p.size -= name_bytes;
     ASSIGN_OR_RETURN(const std::uint32_t cce, read_u32(p));
-    if (cce > p.size) {
+    ByteSpan rgce;
+    if (!take_span(p, cce, &rgce)) {
       return make_error(FormulonErrorCode::kIoXlsbRecordTruncated,
                         "workbook.bin: BrtName formula rgce length exceeds payload", kReadXlsbContext);
     }
@@ -533,21 +534,16 @@ Expected<void, Error> RegisterDefinedNames(const std::vector<std::uint8_t>& body
       // PtgName can index it; it is not a defined name to install on Workbook.
       continue;
     }
-    ByteSpan rgce{p.data, cce};
-    p.data += cce;
-    p.size -= cce;
     // `cb` + `rgcb` ([MS-XLSB] §2.4.649's `CellParsedFormula`): the
     // array-constant / mem-area extra data for this formula's own Ptg
     // tokens. Must be skipped correctly (not just assumed absent) to
     // land on the trailing comment string below.
     ASSIGN_OR_RETURN(const std::uint32_t cb, read_u32(p));
-    if (cb > p.size) {
+    ByteSpan rgcb;
+    if (!take_span(p, cb, &rgcb)) {
       return make_error(FormulonErrorCode::kIoXlsbRecordTruncated,
                         "workbook.bin: BrtName formula rgcb length exceeds payload", kReadXlsbContext);
     }
-    ByteSpan rgcb{p.data, cb};
-    p.data += cb;
-    p.size -= cb;
     Arena arena(kDefaultArenaChunkBytes, kMaxLoadArenaBytes);
     auto ast_or = decode_ptgs(rgce, rgcb, arena, sheet_names, name_table, sheet_ranges, external_books,
                               /*host_itab=*/-1, std::nullopt, nullptr, &wb.tables());

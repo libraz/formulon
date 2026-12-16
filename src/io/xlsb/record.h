@@ -238,6 +238,30 @@ Expected<std::uint16_t, Error> read_u16(ByteSpan& cursor);
 /// Reads a little-endian 32-bit unsigned integer; advances `cursor`.
 Expected<std::uint32_t, Error> read_u32(ByteSpan& cursor);
 
+/// Takes the next `n` bytes of `cursor` into `*out` and advances past them.
+/// Returns false, leaving `cursor` untouched, when fewer than `n` remain.
+inline bool take_span(ByteSpan& cursor, std::size_t n, ByteSpan* out) {
+  if (n > cursor.size) {
+    return false;
+  }
+  *out = ByteSpan{cursor.data, n};
+  cursor.data += n;
+  cursor.size -= n;
+  return true;
+}
+
+/// Takes a u32 count and that many bytes into `*out`. Returns false, leaving
+/// `cursor` untouched, when the count or the bytes are missing.
+inline bool take_counted_span(ByteSpan& cursor, ByteSpan* out) {
+  ByteSpan probe = cursor;
+  auto n = read_u32(probe);
+  if (!n || !take_span(probe, n.value(), out)) {
+    return false;
+  }
+  cursor = probe;
+  return true;
+}
+
 /// Reads an `RfX` rectangle (rwFirst, rwLast, colFirst, colLast as u32);
 /// advances `cursor`. The bounds are not validated.
 Expected<MergeRange, Error> read_rfx(ByteSpan& cursor);

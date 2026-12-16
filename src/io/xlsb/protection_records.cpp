@@ -67,23 +67,6 @@ void EmitFlags(std::vector<std::uint8_t>& dst, const SheetProtection& p) {
   }
 }
 
-bool ReadBlob(ByteSpan& p, std::vector<std::uint8_t>& out) {
-  auto n = read_u32(p);
-  if (!n || n.value() > kMaxBlobBytes || n.value() > p.size) {
-    return false;
-  }
-  out.assign(p.data, p.data + n.value());
-  p.data += n.value();
-  p.size -= n.value();
-  return true;
-}
-
-std::string LegacyHex(std::uint16_t pwd) {
-  char buf[5];
-  format_hex(buf, sizeof(buf), pwd, 4, true);
-  return buf;
-}
-
 bool ParseLegacyHex(const std::string& text, std::uint16_t& out) {
   if (text.empty() || text.size() > 4U) {
     return false;
@@ -112,6 +95,26 @@ int Base64Value(char c) {
 }
 
 }  // namespace
+
+bool read_blob(ByteSpan& p, std::vector<std::uint8_t>& out) {
+  ByteSpan blob;
+  if (!take_counted_span(p, &blob) || blob.size > kMaxBlobBytes) {
+    return false;
+  }
+  out.assign(blob.data, blob.data + blob.size);
+  return true;
+}
+
+void emit_blob(std::vector<std::uint8_t>& dst, const std::vector<std::uint8_t>& blob) {
+  emit_u32(dst, static_cast<std::uint32_t>(blob.size()));
+  dst.insert(dst.end(), blob.begin(), blob.end());
+}
+
+std::string legacy_hex(std::uint16_t pwd) {
+  char buf[5];
+  format_hex(buf, sizeof(buf), pwd, 4, true);
+  return buf;
+}
 
 std::string base64_encode(const std::uint8_t* data, std::size_t size) {
   std::string out;
@@ -179,7 +182,7 @@ bool decode_sheet_protection(ByteSpan payload, SheetProtection& out) {
     return true;
   }
   ApplyFlags(flags, out);
-  out.legacy_password = pwd.value() != 0U ? LegacyHex(pwd.value()) : std::string();
+  out.legacy_password = pwd.value() != 0U ? legacy_hex(pwd.value()) : std::string();
   return true;
 }
 
@@ -189,7 +192,7 @@ bool decode_sheet_protection_iso(ByteSpan payload, SheetProtection& out) {
   std::array<bool, kFlagCount> flags{};
   std::vector<std::uint8_t> hash;
   std::vector<std::uint8_t> salt;
-  if (!spin || !ReadFlags(p, flags) || !ReadBlob(p, hash) || !ReadBlob(p, salt)) {
+  if (!spin || !ReadFlags(p, flags) || !read_blob(p, hash) || !read_blob(p, salt)) {
     return false;
   }
   auto algorithm = read_xlwidestring(p);
@@ -226,10 +229,8 @@ Expected<void, Error> emit_sheet_protection(std::vector<std::uint8_t>& dst, cons
     }
     emit_u32(payload, protection.spin_count);
     EmitFlags(payload, protection);
-    emit_u32(payload, static_cast<std::uint32_t>(hash.size()));
-    payload.insert(payload.end(), hash.begin(), hash.end());
-    emit_u32(payload, static_cast<std::uint32_t>(salt.size()));
-    payload.insert(payload.end(), salt.begin(), salt.end());
+    emit_blob(payload, hash);
+    emit_blob(payload, salt);
     emit_xlwidestring(payload, protection.algorithm_name);
     emit_record(dst, kBrtSheetProtectionIso, payload);
     payload.clear();
@@ -246,7 +247,7 @@ namespace {
 bool ReadIsoPassword(ByteSpan& p, std::string& algorithm, std::string& hash, std::string& salt) {
   std::vector<std::uint8_t> hash_bytes;
   std::vector<std::uint8_t> salt_bytes;
-  if (!ReadBlob(p, hash_bytes) || !ReadBlob(p, salt_bytes)) {
+  if (!read_blob(p, hash_bytes) || !read_blob(p, salt_bytes)) {
     return false;
   }
   auto name = read_xlnullablewidestring(p);
@@ -269,10 +270,8 @@ bool EncodeIsoPassword(std::vector<std::uint8_t>& dst, const std::string& algori
                              hash.size() > kMaxBlobBytes || salt.size() > kMaxBlobBytes)) {
     return false;
   }
-  emit_u32(dst, static_cast<std::uint32_t>(hash.size()));
-  dst.insert(dst.end(), hash.begin(), hash.end());
-  emit_u32(dst, static_cast<std::uint32_t>(salt.size()));
-  dst.insert(dst.end(), salt.begin(), salt.end());
+  emit_blob(dst, hash);
+  emit_blob(dst, salt);
   emit_xlnullablewidestring(dst, algorithm.empty() ? std::nullopt : std::make_optional<std::string_view>(algorithm));
   return true;
 }
@@ -298,10 +297,10 @@ bool decode_book_protection(ByteSpan payload, ByteSpan iso, std::string& xml) {
   out.lock_windows = (f & kLockWindows) != 0U;
   out.lock_revision = (f & kLockRevision) != 0U;
   if (book_pwd.value() != 0U) {
-    out.workbook_password = LegacyHex(book_pwd.value());
+    out.workbook_password = legacy_hex(book_pwd.value());
   }
   if (rev_pwd.value() != 0U) {
-    out.revisions_password = LegacyHex(rev_pwd.value());
+    out.revisions_password = legacy_hex(rev_pwd.value());
   }
   if (iso.size != 0U) {
     ByteSpan q = iso;
@@ -404,12 +403,9 @@ bool ReadTitle(ByteSpan& p, std::string& title, ByteSpan& descriptor) {
   auto name = read_xlwidestring(p);
   auto sd_size = read_u32(p);
   if (!name || name.value().empty() || utf16_units_in(name.value()) > kMaxProtectedRangeNameUnits || !sd_size ||
-      sd_size.value() > p.size) {
+      !take_span(p, sd_size.value(), &descriptor)) {
     return false;
   }
-  descriptor = ByteSpan{p.data, sd_size.value()};
-  p.data += descriptor.size;
-  p.size -= descriptor.size;
   title = std::move(name).value();
   return true;
 }
@@ -471,7 +467,7 @@ RangeProtectionRead DecodeRangeProtection14(ByteSpan payload, ProtectedRange& ou
     return RangeProtectionRead::kSecurityDescriptor;
   }
   if (pwd.value() != 0U) {
-    range.password = LegacyHex(pwd.value());
+    range.password = legacy_hex(pwd.value());
   }
   range.name = std::move(title);
   range.sqref = format_sqref_text(ranges);
@@ -552,7 +548,7 @@ RangeProtectionRead decode_range_protection(ByteSpan payload, ByteSpan iso, Prot
     std::vector<std::uint8_t> hash;
     std::vector<std::uint8_t> salt;
     if (pwd.value() != 0U || !spin || !ReadRangeAndTitle(q, iso_ranges, iso_title, iso_descriptor) ||
-        iso_ranges != ranges || iso_title != title || !ReadBlob(q, hash) || hash.empty() || !ReadBlob(q, salt)) {
+        iso_ranges != ranges || iso_title != title || !read_blob(q, hash) || hash.empty() || !read_blob(q, salt)) {
       return RangeProtectionRead::kUndecodable;
     }
     auto algorithm = read_xlnullablewidestring(q);
@@ -568,7 +564,7 @@ RangeProtectionRead decode_range_protection(ByteSpan payload, ByteSpan iso, Prot
     range.salt_value = base64_encode(salt.data(), salt.size());
     range.algorithm_name = std::move(algorithm).value();
   } else if (pwd.value() != 0U) {
-    range.password = LegacyHex(pwd.value());
+    range.password = legacy_hex(pwd.value());
   }
   if (!ReadDescriptor(descriptor, range.security_descriptor)) {
     return RangeProtectionRead::kSecurityDescriptor;
@@ -599,10 +595,8 @@ Expected<void, Error> emit_range_protections(std::vector<std::uint8_t>& dst, con
       }
       emit_u32(payload, range.spin_count);
       EmitRangeAndTitle(payload, rfx, range.name, fields.descriptor);
-      emit_u32(payload, static_cast<std::uint32_t>(hash.size()));
-      payload.insert(payload.end(), hash.begin(), hash.end());
-      emit_u32(payload, static_cast<std::uint32_t>(salt.size()));
-      payload.insert(payload.end(), salt.begin(), salt.end());
+      emit_blob(payload, hash);
+      emit_blob(payload, salt);
       emit_xlnullablewidestring(
           payload, range.algorithm_name.empty() ? std::nullopt : std::optional<std::string_view>(range.algorithm_name));
       emit_record(dst, kBrtRangeProtectionIso, payload);

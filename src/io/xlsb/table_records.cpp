@@ -391,17 +391,15 @@ Expected<std::string, Error> DecodeListFormula(const std::vector<std::uint8_t>& 
                                                const std::vector<TableMetadata>* tables) {
   ByteSpan cursor{bytes.data(), bytes.size()};
   ASSIGN_OR_RETURN(const std::uint32_t cce, read_u32(cursor));
-  if (cce == 0U || cce > cursor.size) {
+  ByteSpan rgce;
+  if (cce == 0U || !take_span(cursor, cce, &rgce)) {
     return Corrupt("xlsb table formula rgce is empty or truncated");
   }
-  const ByteSpan rgce{cursor.data, cce};
-  cursor.data += cce;
-  cursor.size -= cce;
   ASSIGN_OR_RETURN(const std::uint32_t cb, read_u32(cursor));
-  if (cb > cursor.size) {
+  ByteSpan rgcb;
+  if (!take_span(cursor, cb, &rgcb)) {
     return Corrupt("xlsb table formula rgcb is truncated");
   }
-  const ByteSpan rgcb{cursor.data, cb};
   Arena arena(kDefaultArenaChunkBytes, kMaxLoadArenaBytes);
   ASSIGN_OR_RETURN(parser::AstNode * ast,
                    decode_ptgs(rgce, rgcb, arena, ctx.sheet_names, ctx.name_table, ctx.sheet_ranges, ctx.external_books,

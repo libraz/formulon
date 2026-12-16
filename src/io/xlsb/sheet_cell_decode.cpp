@@ -183,13 +183,10 @@ Expected<void, Error> CommitCell(Workbook& wb, std::size_t sheet_index, SheetDec
 /// when at least four bytes remain); `what` names the record in error text.
 Expected<void, Error> ReadCellParsedFormula(ByteSpan& p, const char* what, ByteSpan* rgce, ByteSpan* rgcb) {
   ASSIGN_OR_RETURN(const std::uint32_t cce, read_u32(p));
-  if (cce > p.size) {
+  if (!take_span(p, cce, rgce)) {
     return make_error(FormulonErrorCode::kIoXlsbRecordTruncated,
                       std::string("xlsb ") + what + " rgce length exceeds payload", kReadXlsbContext);
   }
-  *rgce = ByteSpan{p.data, cce};
-  p.data += cce;
-  p.size -= cce;
   *rgcb = ByteSpan{};
   if (p.size >= 4) {
     ASSIGN_OR_RETURN(const std::uint32_t cb, read_u32(p));
