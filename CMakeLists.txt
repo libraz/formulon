@@ -617,6 +617,7 @@ src/eval/aggregate_lazy.cpp
   src/eval/phonetic_lazy.cpp
   src/eval/lookups/classic.cpp
   src/eval/lookups/common.cpp
+  src/eval/lookups/choose.cpp
   src/eval/lookups/index.cpp
   src/eval/lookups/xlookup.cpp
   src/c_api/parts/auto_filter.cpp

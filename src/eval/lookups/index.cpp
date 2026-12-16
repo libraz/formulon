@@ -1,8 +1,7 @@
 //
-// Implementation of the classic lookup-family lazy impls that select by
-// position (`CHOOSE`, `INDEX`). See `lookups/classic.h` for the
-// dispatch-table contract and `eval/lazy_impls.h` for the shared
-// vocabulary.
+// INDEX: the classic lookup-family lazy impl that selects by position (CHOOSE
+// is in `lookups/choose.cpp`). See `lookups/classic.h` for the dispatch-table
+// contract and `eval/lazy_impls.h` for the shared vocabulary.
 
 #include <algorithm>
 #include <cmath>
@@ -24,13 +23,13 @@
 #include "eval/lazy_impls.h"
 #include "eval/lookups/classic.h"
 #include "eval/lookups/common.h"
+#include "eval/lookups/selector.h"
 #include "eval/name_env_resolve.h"
 #include "eval/omitted_arg.h"
 #include "eval/range_args.h"
 #include "eval/range_resolvers.h"
 #include "eval/reference/deref.h"
 #include "eval/reference/ref_value.h"
-#include "eval/special_forms_lazy.h"
 #include "eval/tree_walker/broadcast.h"
 #include "parser/ast.h"
 #include "utils/arena.h"
@@ -40,6 +39,18 @@
 namespace formulon {
 namespace eval {
 namespace {
+
+using lookup_selector::decode_index_cell;
+using lookup_selector::decode_row_col;
+using lookup_selector::decode_selector;
+using lookup_selector::decoded_selector_at;
+using lookup_selector::DecodedIndex;
+using lookup_selector::IndexAxisState;
+using lookup_selector::IndexSnap;
+using lookup_selector::make_selector_view;
+using lookup_selector::selector_cols;
+using lookup_selector::selector_rows;
+using lookup_selector::SelectorView;
 
 // Materialises the whole `col`-th column (0-based) of a row-major `cells`
 // rectangle (`rows` x `cols`) as a vertical `rows` x 1 `Value::Array`. Used
@@ -84,120 +95,6 @@ Value index_whole_row(const std::vector<Value>& cells, std::uint32_t cols, std::
     buffer[c] = cells[(static_cast<std::size_t>(row) * cols) + c];
   }
   return Value::array(out);
-}
-
-// A selector is either a scalar or an already materialised value array. The
-// lazy lookup implementations keep these two cases separate so that a
-// scalar INDEX / CHOOSE call retains its historical short-circuit and result
-// shape, while an array selector can use the same row-major broadcast rules
-// as the dynamic-array dispatcher without re-evaluating its AST. A scalar is
-// a 1x1 view onto `value`, which must outlive the view.
-using SelectorView = ArrayView;
-
-SelectorView make_selector_view(const Value& value) {
-  if (!value.is_array()) {
-    return SelectorView{1U, 1U, &value};
-  }
-  const ArrayValue* array = value.as_array();
-  return SelectorView{array->rows, array->cols, array->cells};
-}
-
-// Returns the value supplied by a selector at an output coordinate. A
-// non-1 selector axis shorter than the output rectangle is a lane-local
-// #N/A, rather than a global shape error. `missing` distinguishes that
-// synthetic #N/A from an actual error cell, which keeps the precedence logic
-// in the INDEX compositor explicit.
-Value selector_at(const SelectorView& selector, std::uint32_t row, std::uint32_t col, bool* missing) {
-  const Value* cell = broadcast_cell(selector, row, col);
-  *missing = cell == nullptr;
-  return cell != nullptr ? *cell : Value::error(ErrorCode::NA);
-}
-
-std::uint32_t selector_rows(const SelectorView& row, const SelectorView& col) {
-  return std::max(row.rows, col.rows);
-}
-
-std::uint32_t selector_cols(const SelectorView& row, const SelectorView& col) {
-  return std::max(row.cols, col.cols);
-}
-
-enum class IndexAxisState : std::uint8_t { kValid, kError };
-
-// INDEX snaps a selector within `kNearIntegerSnap` of an integer before
-// truncating; CHOOSE truncates its index directly, array or scalar.
-enum class IndexSnap : std::uint8_t { kNearInteger, kNone };
-
-struct DecodedIndex {
-  IndexAxisState state = IndexAxisState::kValid;
-  std::uint32_t index = 0U;
-  ErrorCode error = ErrorCode::Value;
-};
-
-DecodedIndex decode_index_cell(const Value& value, IndexSnap snap) {
-  if (value.is_error()) {
-    return DecodedIndex{IndexAxisState::kError, 0U, value.as_error()};
-  }
-  auto number = coerce_to_number(value);
-  if (!number) {
-    return DecodedIndex{IndexAxisState::kError, 0U, number.error()};
-  }
-  const double original = number.value();
-  // The lower bound applies after the snap and the truncation toward zero,
-  // so anything in (-1, 1) selects the whole spanned dimension.
-  const double raw = truncate_index(snap == IndexSnap::kNearInteger ? snap_near_integer(original) : original);
-  if (raw < 0.0) {
-    return DecodedIndex{IndexAxisState::kError, 0U, ErrorCode::Value};
-  }
-  // Avoid an implementation-defined narrowing conversion for a gigantic
-  // finite selector. All admitted source dimensions are far below this
-  // bound, so the eventual result is the ordinary INDEX #REF! domain error.
-  if (raw > static_cast<double>(std::numeric_limits<std::uint32_t>::max())) {
-    return DecodedIndex{IndexAxisState::kError, 0U, ErrorCode::Ref};
-  }
-  return DecodedIndex{IndexAxisState::kValid, static_cast<std::uint32_t>(raw), ErrorCode::Value};
-}
-
-// Decodes scalar `row_num` / `col_num` selectors; `col` stays 0 when
-// `col_num` was not given. Returns false with the first selector error.
-bool decode_row_col(const Value& row_val, const Value& col_val, bool col_explicit, DecodedIndex* row, DecodedIndex* col,
-                    ErrorCode* out_err) {
-  *row = decode_index_cell(row_val, IndexSnap::kNearInteger);
-  if (row->state == IndexAxisState::kError) {
-    *out_err = row->error;
-    return false;
-  }
-  *col = DecodedIndex{IndexAxisState::kValid, 0U, ErrorCode::Value};
-  if (col_explicit) {
-    *col = decode_index_cell(col_val, IndexSnap::kNearInteger);
-    if (col->state == IndexAxisState::kError) {
-      *out_err = col->error;
-      return false;
-    }
-  }
-  return true;
-}
-
-std::vector<DecodedIndex> decode_selector(const SelectorView& selector, IndexSnap snap) {
-  const std::size_t count = static_cast<std::size_t>(selector.rows) * selector.cols;
-  std::vector<DecodedIndex> decoded;
-  decoded.reserve(count);
-  for (std::size_t i = 0; i < count; ++i) {
-    decoded.push_back(decode_index_cell(selector.cells[i], snap));
-  }
-  return decoded;
-}
-
-// The decoded counterpart of `selector_at`: `decoded` runs parallel to the
-// selector's cells, so the supplying cell's offset indexes it.
-const DecodedIndex& decoded_selector_at(const SelectorView& selector, const std::vector<DecodedIndex>& decoded,
-                                        std::uint32_t row, std::uint32_t col, bool* missing) {
-  const Value* cell = broadcast_cell(selector, row, col);
-  *missing = cell == nullptr;
-  if (cell == nullptr) {
-    static const DecodedIndex kMissing{IndexAxisState::kError, 0U, ErrorCode::NA};
-    return kMissing;
-  }
-  return decoded[static_cast<std::size_t>(cell - selector.cells)];
 }
 
 enum class IndexTileKind : std::uint8_t { kScalar, kRow, kColumn, kWhole };
@@ -765,107 +662,6 @@ Expected<const parser::AstNode*, ErrorCode> select_index_area(const parser::AstN
   return areas.size() == 1U ? &call.as_call_arg(0) : areas[area_idx - 1U];
 }
 
-}  // namespace
-
-// Array-index CHOOSE compositor. The index has already been evaluated by the
-// caller; every branch is evaluated exactly once, left-to-right, and selected
-// cells are composed into one value array.
-Value eval_choose_array_index_lazy(const parser::AstNode& call, const Value& index_value, Arena& arena,
-                                   const FunctionRegistry& registry, const EvalContext& ctx) {
-  const std::uint32_t arity = call.as_call_arity();
-  if (arity < 2) {
-    return Value::error(ErrorCode::Value);
-  }
-  if (!index_value.is_array()) {
-    return Value::error(ErrorCode::Value);
-  }
-
-  const SelectorView index_selector = make_selector_view(index_value);
-
-  // Array-index CHOOSE evaluates every branch once, left-to-right, then
-  // selects cached scalar/array cells lane-by-lane. This is deliberately a
-  // separate path from scalar CHOOSE: only the scalar form may skip
-  // unselected branches.
-  std::vector<Value> branches;
-  branches.reserve(arity - 1U);
-  for (std::uint32_t i = 1U; i < arity; ++i) {
-    branches.push_back(eval_selected_arm(call.as_call_arg(i), arena, registry, ctx));
-  }
-
-  std::uint32_t out_rows = index_selector.rows;
-  std::uint32_t out_cols = index_selector.cols;
-  std::vector<SelectorView> branch_views;
-  branch_views.reserve(branches.size());
-  for (const Value& branch : branches) {
-    branch_views.push_back(make_selector_view(branch));
-    out_rows = std::max(out_rows, branch_views.back().rows);
-    out_cols = std::max(out_cols, branch_views.back().cols);
-  }
-
-  Value* output_cells = nullptr;
-  ArrayValue* output = allocate_derived_array_value(out_rows, out_cols, arena, output_cells);
-  if (output == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-
-  const std::vector<DecodedIndex> decoded_indices = decode_selector(index_selector, IndexSnap::kNone);
-  for (std::uint32_t r = 0; r < out_rows; ++r) {
-    for (std::uint32_t c = 0; c < out_cols; ++c) {
-      const std::size_t output_index = static_cast<std::size_t>(r) * out_cols + c;
-      bool index_missing = false;
-      const DecodedIndex& decoded = decoded_selector_at(index_selector, decoded_indices, r, c, &index_missing);
-      if (index_missing) {
-        output_cells[output_index] = Value::error(ErrorCode::NA);
-        continue;
-      }
-      if (decoded.state == IndexAxisState::kError) {
-        output_cells[output_index] = Value::error(decoded.error);
-        continue;
-      }
-      if (decoded.index < 1U || decoded.index > branches.size()) {
-        output_cells[output_index] = Value::error(ErrorCode::Value);
-        continue;
-      }
-
-      const SelectorView& branch = branch_views[decoded.index - 1U];
-      bool branch_missing = false;
-      const Value selected = selector_at(branch, r, c, &branch_missing);
-      if (branch_missing) {
-        output_cells[output_index] = Value::error(ErrorCode::NA);
-      } else {
-        // The compositor, rather than scalar CHOOSE, owns this value-array
-        // boundary. Promote reference blanks only after the selected cell
-        // has been chosen so an unselected branch's cells cannot leak into
-        // the output.
-        output_cells[output_index] = promote_array_result_cell(selected);
-      }
-    }
-  }
-  return Value::array(output);
-}
-
-// CHOOSE(index_num, value1, value2, ...)
-//
-// Evaluates `index_num`, truncates to int, and returns only the corresponding
-// argument subtree (`CHOOSE(2, a, b, c)` returns `b` and never touches `a`
-// or `c`). Out-of-range indices yield `#VALUE!`; a numeric coercion failure
-// on `index_num` also yields `#VALUE!`. Errors in `index_num` propagate.
-// Errors in the chosen value also propagate; unselected arguments are never
-// evaluated for the scalar-index path.
-Value eval_choose_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
-                       const EvalContext& ctx) {
-  const SelectedBranch picked = select_choose_branch(call, arena, registry, ctx);
-  switch (picked.kind) {
-    case SelectedBranch::Kind::kArgument:
-      return eval_selected_arm_ref(call.as_call_arg(picked.arg), arena, registry, ctx);
-    case SelectedBranch::Kind::kArraySubject:
-      return eval_choose_array_index_lazy(call, picked.value, arena, registry, ctx);
-    case SelectedBranch::Kind::kResult:
-      break;
-  }
-  return picked.value;
-}
-
 // INDEX(array, row_num, [column_num])
 //
 // Returns a cell — or a whole row / column — from `array` by 1-based
@@ -886,7 +682,6 @@ Value eval_choose_lazy(const parser::AstNode& call, Arena& arena, const Function
 //     `INDEX(row_vector, 0)` -> the whole row `row` as a horizontal array.
 //   * `INDEX(array, 0, 0)` -> the whole array.
 // A 1x1 source collapses any zero index to its sole cell.
-namespace {
 
 // INDEX over a grid of references. A row and a column pick one element, the
 // element itself; a zero index keeps that whole row or column as a grid slice.
