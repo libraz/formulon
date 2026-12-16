@@ -40,11 +40,6 @@ constexpr bool spans_all_cols(std::uint32_t col_first, std::uint32_t col_last) n
   return col_first == 0U && col_last == kLastCol;
 }
 
-/// Excel's column-letter ceiling. The largest valid Excel column is XFD
-/// (3 letters); references with 4 or more leading letters are rejected.
-// @limit: excel
-constexpr std::size_t kMaxColumnLetters = 3U;
-
 /// Longest row digit run (`1048576`).
 // @limit: excel
 inline constexpr std::size_t kMaxRowDigits = 7U;

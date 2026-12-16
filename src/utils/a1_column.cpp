@@ -7,7 +7,7 @@ bool append_column_letters(std::string& out, std::uint32_t column) {
     return false;
   }
 
-  char reverse[3];
+  char reverse[kMaxColumnLetters];
   std::uint32_t count = 0;
   std::uint32_t value = column + 1U;
   do {
