@@ -28,11 +28,6 @@ Error Corrupt(const char* message) {
   return make_error(FormulonErrorCode::kIoXlsbRecordCorrupt, message, "context=xlsb_pivot_area");
 }
 
-std::uint32_t Load24(const std::uint8_t* p) {
-  return static_cast<std::uint32_t>(p[0]) | (static_cast<std::uint32_t>(p[1]) << 8) |
-         (static_cast<std::uint32_t>(p[2]) << 16);
-}
-
 void Emit24(std::vector<std::uint8_t>& dst, std::uint32_t v) {
   emit_u8(dst, static_cast<std::uint8_t>(v));
   emit_u8(dst, static_cast<std::uint8_t>(v >> 8));
@@ -47,7 +42,7 @@ Expected<PivotAreaFilter, Error> DecodeFilter(const std::vector<RawRecord>& reco
   PivotAreaFilter filter;
   filter.field = load_u32(begin->payload.data());
   const std::uint32_t count = load_u32(begin->payload.data() + 4);
-  filter.flags = Load24(begin->payload.data() + 8);
+  filter.flags = load_u24(begin->payload.data() + 8);
   while (pivot_records::at(records, *pos, pivot_records::kBeginPRFItem)) {
     const RawRecord& item = records[(*pos)++];
     if (item.payload.size() != kCountSize) {
@@ -73,7 +68,7 @@ Expected<PivotArea, Error> decode_pivot_area(const std::vector<RawRecord>& recor
   PivotArea area;
   area.field = load_u32(rule->payload.data());
   area.type = rule->payload[4];
-  area.flags = Load24(rule->payload.data() + 5);
+  area.flags = load_u24(rule->payload.data() + 5);
   if (pivot_records::at(records, *pos, pivot_records::kBeginPRFilters)) {
     const RawRecord& list = records[(*pos)++];
     if (list.payload.size() != kCountSize) {

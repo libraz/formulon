@@ -115,9 +115,7 @@ Expected<CellHeaderInfo, Error> ReadCellHeader(ByteSpan& cursor) {
     return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "xlsb cell header truncated (style/phonetic)",
                       kReadXlsbContext);
   }
-  const std::uint32_t xf_index = static_cast<std::uint32_t>(cursor.data[0]) |
-                                 (static_cast<std::uint32_t>(cursor.data[1]) << 8) |
-                                 (static_cast<std::uint32_t>(cursor.data[2]) << 16);
+  const std::uint32_t xf_index = load_u24(cursor.data);
   const bool show_phonetic = (cursor.data[3] & 0x01U) != 0U;
   cursor.data += 4;
   cursor.size -= 4;

@@ -651,7 +651,7 @@ Expected<RecordDisposition, Error> DispatchSheetRecord(const XlsbRecord& rec, Xl
       if (p.size < 2) {
         return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "xlsb formula flags truncated", kReadXlsbContext);
       }
-      const auto grbit = static_cast<std::uint16_t>(p.data[0] | (p.data[1] << 8U));
+      const std::uint16_t grbit = load_u16(p.data);
       p.data += 2;
       p.size -= 2;
       if ((grbit & kFmlaAlwaysCalc) != 0U) {
