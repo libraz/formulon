@@ -35,6 +35,7 @@
 #include "table.h"
 #include "theme.h"
 #include "unknown_relationship.h"
+#include "utils/arena.h"
 #include "utils/date_time.h"
 #include "utils/error.h"
 #include "utils/expected.h"
@@ -85,6 +86,15 @@ struct ExternalBookIndexer;
 namespace detail {
 struct PivotReportPlan;
 }  // namespace detail
+
+/// Formula text prepared for storage in a cell (`Workbook::prepare_formula`):
+/// the stored spelling and its parse, which `arena` owns. Move-only.
+struct PreparedFormula {
+  std::string text;
+  Arena arena;
+  /// Root of `text` without its `=`; null when it does not parse.
+  const parser::AstNode* root = nullptr;
+};
 
 /// A picture placed in a cell: the image file as stored (PNG or JPEG), its
 /// alt text when it has one, and the format and pixel size read from the bytes.
@@ -524,6 +534,13 @@ class Workbook {
   /// the whole block.
   Expected<void, Error> set_cell_formula(std::size_t sheet_index, std::uint32_t row, std::uint32_t col,
                                          std::string formula, FormulaSource source = FormulaSource::kEntered);
+  /// `set_cell_formula` of a formula `prepare_formula` already prepared.
+  Expected<void, Error> set_cell_formula(std::size_t sheet_index, std::uint32_t row, std::uint32_t col,
+                                         PreparedFormula formula);
+
+  /// `formula` in the spelling a cell stores (`source` as `set_cell_formula`), parsed once: `reuse`'s parse
+  /// (`eval::enter_cell_formula`) is taken over when its text has the same body, else the text is parsed.
+  PreparedFormula prepare_formula(std::string formula, FormulaSource source, PreparedFormula* reuse = nullptr) const;
 
   /// The legacy array formula (CSE block) that `(row, col)` belongs to.
   struct ArrayFormulaInfo {
@@ -806,6 +823,10 @@ class Workbook {
   /// Classifies whether writing a formula can close a circular reference.
   EditClosure formula_write_closure(std::size_t sheet, std::uint32_t first_row, std::uint32_t first_col,
                                     std::uint32_t last_row, std::uint32_t last_col, std::string_view formula) const;
+  /// `formula_write_closure` of an entered formula `prepare_formula` already prepared.
+  EditClosure formula_write_closure(std::size_t sheet, std::uint32_t first_row, std::uint32_t first_col,
+                                    std::uint32_t last_row, std::uint32_t last_col,
+                                    const PreparedFormula& formula) const;
   /// Settles pending cells when required and records the dirty-mark count before applying the edit.
   Expected<void, Error> begin_counted_edit(const eval::FunctionRegistry& registry, EditSettle settle);
   /// Computes the passes due after applying an edit, or settles pending cells after a partial edit failure.
@@ -2597,6 +2618,8 @@ class Workbook {
   std::string prepare_cell_formula(std::string formula, FormulaSource source) const;
   void put_cell_formula_locked(std::size_t sheet_index, std::uint32_t row, std::uint32_t col, std::string formula,
                                FormulaSource source, std::uint32_t block_rows, std::uint32_t block_cols);
+  void put_cell_formula_locked(std::size_t sheet_index, std::uint32_t row, std::uint32_t col, PreparedFormula formula,
+                               std::uint32_t block_rows, std::uint32_t block_cols);
   // `write_table_totals_cell` for a caller already holding the engine mutex.
   Expected<void, Error> write_table_totals_cell_locked(std::size_t index, std::size_t column);
   // `insert_cells` (`is_delete` false) or `delete_cells` for a caller already
@@ -2621,6 +2644,8 @@ class Workbook {
   // `block_cols` stores the cell as the anchor of a legacy array block.
   void put_cell_formula(std::size_t sheet_index, std::uint32_t row, std::uint32_t col, std::string formula,
                         FormulaSource source, std::uint32_t block_rows, std::uint32_t block_cols);
+  void put_cell_formula(std::size_t sheet_index, std::uint32_t row, std::uint32_t col, PreparedFormula formula,
+                        std::uint32_t block_rows, std::uint32_t block_cols);
   /// Flushes cancellations and, when the dirty set is empty, sweeps unused calls.
   void finish_host_recalc();
   /// Snapshots posted results before a public recalculation pass.

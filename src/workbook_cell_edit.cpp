@@ -305,6 +305,13 @@ Expected<void, Error> Workbook::set_cell_formula(std::size_t sheet_index, std::u
   return Expected<void, Error>::Ok();
 }
 
+Expected<void, Error> Workbook::set_cell_formula(std::size_t sheet_index, std::uint32_t row, std::uint32_t col,
+                                                 PreparedFormula formula) {
+  RETURN_IF_ERROR(check_cell_writable(sheets_, sheet_index, row, col));
+  put_cell_formula(sheet_index, row, col, std::move(formula), 0U, 0U);
+  return Expected<void, Error>::Ok();
+}
+
 void Workbook::put_cell_formula(std::size_t sheet_index, std::uint32_t row, std::uint32_t col, std::string formula,
                                 FormulaSource source, std::uint32_t block_rows, std::uint32_t block_cols) {
   // The compound mutation runs under a single hold of the engine mutex so a
@@ -312,6 +319,12 @@ void Workbook::put_cell_formula(std::size_t sheet_index, std::uint32_t row, std:
   // comment in `put_cell_value` for the full rationale.
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
   put_cell_formula_locked(sheet_index, row, col, std::move(formula), source, block_rows, block_cols);
+}
+
+void Workbook::put_cell_formula(std::size_t sheet_index, std::uint32_t row, std::uint32_t col, PreparedFormula formula,
+                                std::uint32_t block_rows, std::uint32_t block_cols) {
+  std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
+  put_cell_formula_locked(sheet_index, row, col, std::move(formula), block_rows, block_cols);
 }
 
 std::string Workbook::prepare_cell_formula(std::string formula, FormulaSource source) const {
@@ -324,21 +337,39 @@ std::string Workbook::prepare_cell_formula(std::string formula, FormulaSource so
   return formula;
 }
 
+PreparedFormula Workbook::prepare_formula(std::string formula, FormulaSource source, PreparedFormula* reuse) const {
+  PreparedFormula prepared;
+  prepared.text = prepare_cell_formula(std::move(formula), source);
+  const std::string_view body = strip_formula_prefix(prepared.text);
+  if (reuse != nullptr && reuse->root != nullptr && strip_formula_prefix(reuse->text) == body) {
+    prepared.arena = std::move(reuse->arena);
+    prepared.root = reuse->root;
+    reuse->root = nullptr;
+  } else {
+    prepared.root = parse_indexable_formula(body, prepared.arena);
+  }
+  return prepared;
+}
+
 EditClosure Workbook::formula_write_closure(std::size_t sheet, std::uint32_t first_row, std::uint32_t first_col,
                                             std::uint32_t last_row, std::uint32_t last_col,
                                             std::string_view formula) const {
   if (eval::detail::in_engine_reentry_scope() || sheet >= sheets_.size()) {
     return EditClosure::kCannot;
   }
-  const std::string text = prepare_cell_formula(std::string(formula), FormulaSource::kEntered);
-  Arena arena;
-  const parser::AstNode* root = parse_indexable_formula(strip_formula_prefix(text), arena);
-  if (root == nullptr) {
+  return formula_write_closure(sheet, first_row, first_col, last_row, last_col,
+                               prepare_formula(std::string(formula), FormulaSource::kEntered));
+}
+
+EditClosure Workbook::formula_write_closure(std::size_t sheet, std::uint32_t first_row, std::uint32_t first_col,
+                                            std::uint32_t last_row, std::uint32_t last_col,
+                                            const PreparedFormula& formula) const {
+  if (eval::detail::in_engine_reentry_scope() || sheet >= sheets_.size() || formula.root == nullptr) {
     return EditClosure::kCannot;
   }
   // External link bookkeeping leaves the AST and local dependencies unchanged.
   const eval::CellNodeId anchor = make_node(sheet, first_row, first_col);
-  const auto deps = eval::extract_deps(*root, anchor, *this);
+  const auto deps = eval::extract_deps(*formula.root, anchor, *this);
   return engine_->write_closes_cycle(*this, anchor.sheet_id, first_row, first_col, last_row, last_col, deps)
              ? EditClosure::kMay
              : EditClosure::kCannot;
@@ -347,16 +378,14 @@ EditClosure Workbook::formula_write_closure(std::size_t sheet, std::uint32_t fir
 void Workbook::put_cell_formula_locked(std::size_t sheet_index, std::uint32_t row, std::uint32_t col,
                                        std::string formula, FormulaSource source, std::uint32_t block_rows,
                                        std::uint32_t block_cols) {
-  formula = prepare_cell_formula(std::move(formula), source);
+  put_cell_formula_locked(sheet_index, row, col, prepare_formula(std::move(formula), source), block_rows, block_cols);
+}
+
+void Workbook::put_cell_formula_locked(std::size_t sheet_index, std::uint32_t row, std::uint32_t col,
+                                       PreparedFormula formula, std::uint32_t block_rows, std::uint32_t block_cols) {
   const eval::CellNodeId node = make_node(sheet_index, row, col);
-
-  // Parse the formula in a throwaway arena to extract its dependency list.
-  // Strip a leading '=' so the parser sees a bare expression (the tokenizer
-  // accepts both shapes, but the dep extractor walks the AST regardless).
-  const std::string_view src = strip_formula_prefix(formula);
-
-  Arena tmp_arena;
-  parser::AstNode* root = parse_indexable_formula(src, tmp_arena);
+  const parser::AstNode* root = formula.root;
+  const std::string_view src = strip_formula_prefix(formula.text);
   const bool may_name_external_book = MayNameExternalBook(src) || src.find('!') != std::string_view::npos;
 
   {
@@ -369,7 +398,7 @@ void Workbook::put_cell_formula_locked(std::size_t sheet_index, std::uint32_t ro
     // Persist the formula text on the sheet first so a later `recalc()`
     // reads what the user actually typed. This also resets `cached_value`
     // to blank.
-    sheets_[sheet_index].set_cell_formula(row, col, std::move(formula));
+    sheets_[sheet_index].set_cell_formula(row, col, std::move(formula.text));
     // Marked as Excel 365 marks a typed formula; a reader replaces this with
     // the file's own mark.
     sheets_[sheet_index].set_cell_dynamic_array(
