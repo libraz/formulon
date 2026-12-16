@@ -20,6 +20,7 @@
 #include "io/zip_reader.h"
 #include "miniz.h"
 #include "sheet.h"
+#include "support/prefixed_xml.h"
 #include "support/roundtrip_symmetry.h"
 #include "value.h"
 #include "workbook.h"
@@ -149,52 +150,6 @@ std::vector<std::uint8_t> WriteParts(const Parts& parts) {
   return out;
 }
 
-bool IsNameStart(char c) {
-  return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_';
-}
-
-bool IsNameChar(char c) {
-  return IsNameStart(c) || (c >= '0' && c <= '9') || c == '.' || c == '-';
-}
-
-/// Every unprefixed element moves into a prefixed default namespace: `x:`, or
-/// `p:` when `x` is taken. Empty when the part has no single default
-/// declaration to move.
-std::string PrefixDefault(const std::string& xml) {
-  constexpr std::string_view kDefault = " xmlns=\"";
-  const std::size_t decl = xml.find(kDefault);
-  if (decl == std::string::npos || xml.find(kDefault, decl + 1U) != std::string::npos) {
-    return {};
-  }
-  const std::string prefix = xml.find("xmlns:x=") == std::string::npos ? "x" : "p";
-  std::string out;
-  for (std::size_t i = 0; i < xml.size(); ++i) {
-    out.push_back(xml[i]);
-    if (xml[i] != '<') {
-      continue;
-    }
-    std::size_t name = i + 1U;
-    if (name < xml.size() && xml[name] == '/') {
-      out.push_back('/');
-      ++name;
-    }
-    std::size_t end = name;
-    if (end < xml.size() && IsNameStart(xml[end])) {
-      while (end < xml.size() && IsNameChar(xml[end])) {
-        ++end;
-      }
-    }
-    if (end > name && end < xml.size() &&
-        (xml[end] == ' ' || xml[end] == '/' || xml[end] == '>' || xml[end] == '\n' || xml[end] == '\r' ||
-         xml[end] == '\t')) {
-      out.append(prefix).push_back(':');
-    }
-    i = name - 1U;
-  }
-  ReplaceAll(out, " xmlns=\"", " xmlns:" + prefix + "=\"");
-  return out;
-}
-
 /// The theme's `a:` elements move into the default namespace.
 std::string UnprefixDrawing(const std::string& xml) {
   if (xml.find(" xmlns=\"") != std::string::npos) {
@@ -239,6 +194,7 @@ std::vector<PrefixedCase> PrefixedCases() {
       {"P17_pivot_table", c, {"xl/pivotTables/pivotTable1.xml"}},
       {"P18_external_link", "cf_dv_external_link/x14_cf_real_path_link.xlsx", {"xl/externalLinks/externalLink1.xml"}},
       {"P19_theme", a, {"xl/theme/theme1.xml"}},
+      {"P20_macrosheet", "macrosheet_reference/reference_into_macro_sheet.xlsm", {"xl/macrosheets/sheet1.xml"}},
       {"Call", a, {}},
   };
 }
@@ -278,7 +234,8 @@ TEST_P(PrefixedPart, LoadsAsItsControlDoes) {
     if (!listed) {
       continue;
     }
-    const std::string variant = name == "xl/theme/theme1.xml" ? UnprefixDrawing(bytes) : PrefixDefault(bytes);
+    const std::string variant =
+        name == "xl/theme/theme1.xml" ? UnprefixDrawing(bytes) : test::prefix_default_namespace(bytes);
     if (c.parts.empty() && variant.empty()) {
       continue;
     }

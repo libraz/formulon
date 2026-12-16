@@ -104,7 +104,7 @@ void PinOpaqueSheetStrings(const Workbook& workbook, const Sheet& sheet, SharedS
   const PassthroughPart* part = ooxml::find_passthrough_part(workbook, sheet.opaque_ooxml_part_path());
   pugi::xml_document doc;
   if (part == nullptr || !strings::ends_with(part->path, ".xml") ||
-      !doc.load_buffer(part->bytes.data(), part->bytes.size())) {
+      !load_xml_part(doc, part->bytes, "shared_strings_writer", part->path, kNsSpreadsheetMl)) {
     return;
   }
   for (const pugi::xml_node row : doc.document_element().child("sheetData").children("row")) {
