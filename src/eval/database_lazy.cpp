@@ -431,13 +431,19 @@ double sum_of(const std::vector<double>& nums) {
   return sum;
 }
 
-Value reduce_sum(const std::vector<Value>& vals) {
+// The matched numbers handed to `reduce`, or the first matched error.
+template <typename Reduce>
+Value with_numbers(const std::vector<Value>& vals, Reduce reduce) {
   std::vector<double> nums;
   Value err = Value::blank();
   if (!matching_numbers(vals, &nums, &err)) {
     return err;
   }
-  return to_finite_value(sum_of(nums));
+  return reduce(nums);
+}
+
+Value reduce_sum(const std::vector<Value>& vals) {
+  return with_numbers(vals, [](const std::vector<double>& nums) { return to_finite_value(sum_of(nums)); });
 }
 
 // DCOUNT counts the numbers and skips everything else, errors included.
@@ -463,52 +469,43 @@ Value reduce_counta(const std::vector<Value>& vals) {
 }
 
 Value reduce_average(const std::vector<Value>& vals) {
-  std::vector<double> nums;
-  Value err = Value::blank();
-  if (!matching_numbers(vals, &nums, &err)) {
-    return err;
-  }
-  if (nums.empty()) {
-    return Value::error(ErrorCode::Div0);
-  }
-  return to_finite_value(sum_of(nums) / static_cast<double>(nums.size()));
+  return with_numbers(vals, [](const std::vector<double>& nums) {
+    if (nums.empty()) {
+      return Value::error(ErrorCode::Div0);
+    }
+    return to_finite_value(sum_of(nums) / static_cast<double>(nums.size()));
+  });
 }
 
 // DMAX and DMIN differ only in which way the comparison runs; an empty
 // match set is 0 for both, as it is for the range-aware MAX / MIN.
 template <bool kWantMax>
 Value reduce_extremum(const std::vector<Value>& vals) {
-  std::vector<double> nums;
-  Value err = Value::blank();
-  if (!matching_numbers(vals, &nums, &err)) {
-    return err;
-  }
-  if (nums.empty()) {
-    return Value::number(0.0);
-  }
-  double best = nums[0];
-  for (std::size_t i = 1; i < nums.size(); ++i) {
-    if (kWantMax ? (nums[i] > best) : (nums[i] < best)) {
-      best = nums[i];
+  return with_numbers(vals, [](const std::vector<double>& nums) {
+    if (nums.empty()) {
+      return Value::number(0.0);
     }
-  }
-  return to_finite_value(best);
+    double best = nums[0];
+    for (std::size_t i = 1; i < nums.size(); ++i) {
+      if (kWantMax ? (nums[i] > best) : (nums[i] < best)) {
+        best = nums[i];
+      }
+    }
+    return to_finite_value(best);
+  });
 }
 
 Value reduce_product(const std::vector<Value>& vals) {
-  std::vector<double> nums;
-  Value err = Value::blank();
-  if (!matching_numbers(vals, &nums, &err)) {
-    return err;
-  }
-  if (nums.empty()) {
-    return Value::number(0.0);
-  }
-  double prod = 1.0;
-  for (double x : nums) {
-    prod *= x;
-  }
-  return to_finite_value(prod);
+  return with_numbers(vals, [](const std::vector<double>& nums) {
+    if (nums.empty()) {
+      return Value::number(0.0);
+    }
+    double prod = 1.0;
+    for (double x : nums) {
+      prod *= x;
+    }
+    return to_finite_value(prod);
+  });
 }
 
 // Variance driver shared by DVAR / DVARP / DSTDEV / DSTDEVP. `kSample`
@@ -516,23 +513,20 @@ Value reduce_product(const std::vector<Value>& vals) {
 // otherwise the population one (divisor `n`, needs `n >= 1`).
 template <bool kSample, bool kStddev>
 Value reduce_variance(const std::vector<Value>& vals) {
-  std::vector<double> nums;
-  Value err = Value::blank();
-  if (!matching_numbers(vals, &nums, &err)) {
-    return err;
-  }
-  if (nums.size() < (kSample ? 2U : 1U)) {
-    return Value::error(ErrorCode::Div0);
-  }
-  const double var = numeric_aggregate_kernels::dispersion_variance(nums, kSample);
-  if (!kStddev) {
-    return to_finite_value(var);
-  }
-  if (var < 0.0) {
-    // Numerical noise guard; mathematically variance is non-negative.
-    return Value::error(ErrorCode::Num);
-  }
-  return to_finite_value(std::sqrt(var));
+  return with_numbers(vals, [](const std::vector<double>& nums) {
+    if (nums.size() < (kSample ? 2U : 1U)) {
+      return Value::error(ErrorCode::Div0);
+    }
+    const double var = numeric_aggregate_kernels::dispersion_variance(nums, kSample);
+    if (!kStddev) {
+      return to_finite_value(var);
+    }
+    if (var < 0.0) {
+      // Numerical noise guard; mathematically variance is non-negative.
+      return Value::error(ErrorCode::Num);
+    }
+    return to_finite_value(std::sqrt(var));
+  });
 }
 
 Value reduce_get(const std::vector<Value>& vals) {
