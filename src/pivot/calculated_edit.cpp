@@ -25,6 +25,7 @@
 #include "pivot/value_order.h"
 #include "utils/error.h"
 #include "utils/expected.h"
+#include "utils/formula_text.h"
 #include "utils/status_macros.h"
 #include "value.h"
 
@@ -74,7 +75,7 @@ Expected<std::vector<FormulaRef>, Error> compile_refs(PivotFormulaHost& host, co
                                                       std::optional<std::size_t> item_field, std::string_view formula,
                                                       std::string* canonical = nullptr) {
   std::vector<FormulaRef> refs;
-  RETURN_IF_ERROR(host.compile(without_equals(formula), FormulaScope{&cache, item_field}, &refs, canonical));
+  RETURN_IF_ERROR(host.compile(strip_formula_prefix(formula), FormulaScope{&cache, item_field}, &refs, canonical));
   return refs;
 }
 
@@ -224,7 +225,7 @@ Expected<std::size_t, Error> add_calculated_field(PivotCache& cache, const std::
   field.name = std::string(name);
   field.num_fmt_id = 0U;
   field.is_database_field = false;
-  field.formula = std::string(without_equals(formula));
+  field.formula = std::string(strip_formula_prefix(formula));
   // A calculated field leaves the records what the source gave them, so a refreshed cache stays refreshed.
   const bool from_source = cache.records_from_source();
   cache.mutable_fields().push_back(std::move(field));
@@ -254,7 +255,7 @@ Expected<void, Error> set_calculated_field_formula(PivotCache& cache, std::size_
                                                    PivotFormulaHost& host) {
   RETURN_IF_ERROR(check_set_calculated_field_formula(cache, field_index, formula, host));
   const bool from_source = cache.records_from_source();
-  cache.mutable_fields()[field_index].formula = std::string(without_equals(formula));
+  cache.mutable_fields()[field_index].formula = std::string(strip_formula_prefix(formula));
   if (from_source) {
     cache.mark_records_from_source();
   }

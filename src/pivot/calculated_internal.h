@@ -13,13 +13,6 @@
 
 namespace formulon::pivot::detail {
 
-inline std::string_view without_equals(std::string_view formula) {
-  if (!formula.empty() && formula.front() == '=') {
-    formula.remove_prefix(1);
-  }
-  return formula;
-}
-
 /// The shared item a `<calculatedItem>` entry defines: the first item its area
 /// selects on its own field.
 inline std::optional<std::uint32_t> entry_item(const PivotCalculatedItem& entry) {

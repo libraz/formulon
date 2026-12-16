@@ -235,7 +235,7 @@ namespace {
 
 /// `text` with an `@` inserted at each node `io::xlsb::legacy_intersections` names.
 std::string InsertLegacyIntersections(std::string text, const io::xlsb::NameShapes& name_shapes) {
-  const std::size_t body_at = !text.empty() && text.front() == '=' ? 1U : 0U;
+  const std::size_t body_at = formula_prefix_len(text);
   Arena arena;
   const parser::AstNode* root = parser::parse_strict(std::string_view(text).substr(body_at), arena);
   if (root == nullptr) {

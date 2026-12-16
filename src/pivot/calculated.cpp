@@ -27,6 +27,7 @@
 #include "pivot/value_order.h"
 #include "utils/error.h"
 #include "utils/expected.h"
+#include "utils/formula_text.h"
 #include "value.h"
 
 namespace formulon::pivot {
@@ -184,8 +185,9 @@ CalculatedPlan::CalculatedPlan(const PivotTable& table, const PivotCache& cache,
     for (const PivotCalculatedItem& entry : cache.calculated_items()) {
       Compiled compiled;
       if (entry.cache_field_index < cache.fields().size()) {
-        Expected<std::uint32_t, Error> id = host_->compile(
-            without_equals(entry.formula), FormulaScope{&cache, entry.cache_field_index}, &compiled.refs, nullptr);
+        Expected<std::uint32_t, Error> id =
+            host_->compile(strip_formula_prefix(entry.formula), FormulaScope{&cache, entry.cache_field_index},
+                           &compiled.refs, nullptr);
         if (id) {
           compiled.ok = true;
           compiled.id = id.value();
@@ -207,7 +209,7 @@ void CalculatedPlan::compile_field(std::size_t field_index, std::vector<std::uin
   }
   state[field_index] = 1U;
   Compiled compiled;
-  Expected<std::uint32_t, Error> id = host_->compile(without_equals(*cache_->fields()[field_index].formula),
+  Expected<std::uint32_t, Error> id = host_->compile(strip_formula_prefix(*cache_->fields()[field_index].formula),
                                                      FormulaScope{cache_, std::nullopt}, &compiled.refs, nullptr);
   if (id) {
     compiled.ok = true;
