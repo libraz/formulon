@@ -369,9 +369,9 @@ Value eval_frequency_lazy(const parser::AstNode& call, Arena& arena, const Funct
   // A scalar data_array reads as a one-element array; a scalar bins_array is
   // refused with #N/A once the data cells are known to hold no error.
   const auto resolve = [&](const parser::AstNode& arg) -> Expected<RangeResult, ErrorCode> {
-    auto r = resolve_range_arg(arg, arena, registry, ctx);
+    auto r = resolve_range_arg_na(arg, arena, registry, ctx);
     if (!r) {
-      return r.error() == ErrorCode::Value ? ErrorCode::NA : r.error();
+      return r.error();
     }
     return std::move(r.value());
   };

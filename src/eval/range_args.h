@@ -104,12 +104,13 @@ bool expand_ref3d_cells(const parser::AstNode& node, Arena& arena, const Functio
 /// correct error vocabulary here because `resolve_range_arg` is invoked
 /// during formula evaluation; engine-level `Error` codes (zip-bomb,
 /// arena exhaustion, …) cannot originate here.
-///
-/// This is the only public surface; the previous `bool + out_param`
-/// transitional overload was deleted once the lazy-family fan-out
-/// finished migrating.
 Expected<RangeResult, ErrorCode> resolve_range_arg(const parser::AstNode& arg_node, Arena& arena,
                                                    const FunctionRegistry& registry, const EvalContext& ctx);
+
+/// `resolve_range_arg` for the families where an argument naming no
+/// rectangle is `#N/A`: its `#VALUE!` becomes `#N/A`, other errors pass through.
+Expected<RangeResult, ErrorCode> resolve_range_arg_na(const parser::AstNode& arg_node, Arena& arena,
+                                                      const FunctionRegistry& registry, const EvalContext& ctx);
 
 /// `resolve_range_arg` flattened row-major into `*out_cells`. On failure
 /// writes the Excel error into `*out_err` and returns false.

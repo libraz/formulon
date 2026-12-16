@@ -536,6 +536,15 @@ Expected<RangeResult, ErrorCode> resolve_range_arg(const parser::AstNode& arg_no
   return result;
 }
 
+Expected<RangeResult, ErrorCode> resolve_range_arg_na(const parser::AstNode& arg_node, Arena& arena,
+                                                      const FunctionRegistry& registry, const EvalContext& ctx) {
+  auto resolved = resolve_range_arg(arg_node, arena, registry, ctx);
+  if (!resolved && resolved.error() == ErrorCode::Value) {
+    return ErrorCode::NA;
+  }
+  return resolved;
+}
+
 bool resolve_flat_cells(const parser::AstNode& arg_node, Arena& arena, const FunctionRegistry& registry,
                         const EvalContext& ctx, std::vector<Value>* out_cells, Value* out_err) {
   auto resolved = resolve_range_arg(arg_node, arena, registry, ctx);

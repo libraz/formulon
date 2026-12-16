@@ -58,18 +58,15 @@ std::variant<Value, NumericPairs> collect_paired_samples(const parser::AstNode& 
 // `true` on success; `false` if `*out_err` was written.
 bool collect_single_array_numeric(const parser::AstNode& arg_node, Arena& arena, const FunctionRegistry& registry,
                                   const EvalContext& ctx, std::vector<double>* out, Value* out_err) {
-  auto resolved = resolve_range_arg(arg_node, arena, registry, ctx);
+  auto resolved = resolve_range_arg_na(arg_node, arena, registry, ctx);
   if (!resolved) {
-    // An argument that names no rectangle is #N/A in this family; `#REF!` and a propagated error pass through.
-    *out_err = Value::error(resolved.error() == ErrorCode::Value ? ErrorCode::NA : resolved.error());
+    *out_err = Value::error(resolved.error());
     return false;
   }
   RangeResult r = std::move(resolved.value());
-  for (const Value& v : r.cells) {
-    if (v.is_error()) {
-      *out_err = v;
-      return false;
-    }
+  if (const Value* e = first_error(r.cells)) {
+    *out_err = *e;
+    return false;
   }
   out->clear();
   out->reserve(r.cells.size());
@@ -192,14 +189,14 @@ Value eval_chisq_test_lazy(const parser::AstNode& call, Arena& arena, const Func
   }
   // Resolved without the scalar rejection so an error argument propagates
   // before the shape check.
-  auto actual_resolved = resolve_range_arg(call.as_call_arg(0), arena, registry, ctx);
+  auto actual_resolved = resolve_range_arg_na(call.as_call_arg(0), arena, registry, ctx);
   if (!actual_resolved) {
-    return Value::error(actual_resolved.error() == ErrorCode::Value ? ErrorCode::NA : actual_resolved.error());
+    return Value::error(actual_resolved.error());
   }
   RangeResult actual = std::move(actual_resolved.value());
-  auto expected_resolved = resolve_range_arg(call.as_call_arg(1), arena, registry, ctx);
+  auto expected_resolved = resolve_range_arg_na(call.as_call_arg(1), arena, registry, ctx);
   if (!expected_resolved) {
-    return Value::error(expected_resolved.error() == ErrorCode::Value ? ErrorCode::NA : expected_resolved.error());
+    return Value::error(expected_resolved.error());
   }
   RangeResult expected = std::move(expected_resolved.value());
   // Errors propagate, left-to-right (actual first).

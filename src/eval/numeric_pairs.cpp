@@ -17,14 +17,14 @@ std::variant<Value, NumericPairs> collect_numeric_pairs(const parser::AstNode& f
                                                         bool allow_transpose) {
   // Resolved without the scalar rejection so an error argument propagates
   // before any shape check, as Excel does.
-  auto first_resolved = resolve_range_arg(first_arg, arena, registry, ctx);
+  auto first_resolved = resolve_range_arg_na(first_arg, arena, registry, ctx);
   if (!first_resolved) {
-    return Value{Value::error(first_resolved.error() == ErrorCode::Value ? ErrorCode::NA : first_resolved.error())};
+    return Value{Value::error(first_resolved.error())};
   }
   RangeResult first_arr = std::move(first_resolved.value());
-  auto second_resolved = resolve_range_arg(second_arg, arena, registry, ctx);
+  auto second_resolved = resolve_range_arg_na(second_arg, arena, registry, ctx);
   if (!second_resolved) {
-    return Value{Value::error(second_resolved.error() == ErrorCode::Value ? ErrorCode::NA : second_resolved.error())};
+    return Value{Value::error(second_resolved.error())};
   }
   RangeResult second_arr = std::move(second_resolved.value());
 
