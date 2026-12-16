@@ -169,10 +169,12 @@ const LambdaValue* resolve_callable_value(const Value& v, std::uint32_t call_ari
 /// node lets range-aware consumers inside the lambda body see the binding as
 /// a range-shaped expression — the seam `BYROW` / `BYCOL` need so `SUM(r)`
 /// flattens a row slice instead of receiving an opaque `Value::Array`. Pass
-/// `nullptr` for scalar-only bindings.
+/// `nullptr` for scalar-only bindings. A non-null `result_is_ref` receives whether the body denoted a
+/// reference before its value was read.
 Value invoke_lambda_values_with_ast(const LambdaValue* lv, std::uint32_t arity, const Value* args,
                                     const parser::AstNode* const* ast_args, Arena& arena,
-                                    const FunctionRegistry& registry, const EvalContext& ctx);
+                                    const FunctionRegistry& registry, const EvalContext& ctx,
+                                    bool* result_is_ref = nullptr);
 
 /// Builds a synthetic `ArrayLiteral` AST whose cells are `Literal` nodes
 /// carrying `arr`'s values, so a slice passed through

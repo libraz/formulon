@@ -294,13 +294,15 @@ Value byrow_or_bycol(const parser::AstNode& call, bool by_row, Arena& arena, con
       return Value::error(ErrorCode::Num);
     }
     const parser::AstNode* ast_args[1] = {slice_ast};
-    const Value res = invoke_lambda_values_with_ast(lv, 1U, &slice, ast_args, arena, registry, ctx);
+    bool res_is_ref = false;
+    const Value res = invoke_lambda_values_with_ast(lv, 1U, &slice, ast_args, arena, registry, ctx, &res_is_ref);
     // Each row / column is reduced independently, so an error lands in that
     // slice's output cell only. Short-circuiting the whole call would hide
     // the other slices' results, which Excel still spills. A 1x1 Array is
-    // anchor-unwrapped; a multi-cell Array or lambda has no slot (#CALC!).
+    // anchor-unwrapped; a multi-cell Array or lambda has no slot (#CALC!):
+    // subType 2 for a multi-cell reference, 1 for a multi-cell array.
     if (!store_scalar_result(res, &out_cells[i])) {
-      note_calc_sub_type(2U);
+      note_calc_sub_type(res_is_ref || res.is_lambda() ? 2U : 1U);
       return Value::error(ErrorCode::Calc);
     }
   }

@@ -192,6 +192,20 @@ TEST(ErrorDetail, ByRowWithoutCallableIsCalcSubTypeOne) {
   ExpectDetail(wb, 4U, kC, ErrorCode::Calc, Shape::kSubType, 3U);
 }
 
+TEST(ErrorDetail, ByRowMultiCellResultSubTypeFollowsItsOrigin) {
+  Workbook wb = Book();
+  Set(wb, 0U, kC, "=BYROW(H1:I2,LAMBDA(r,r))");
+  Set(wb, 2U, kC, "=BYROW(H1:I2,LAMBDA(r,OFFSET(r,0,0)))");
+  Set(wb, 4U, kC, "=BYROW(H1:I2,LAMBDA(r,r+0))");
+  Set(wb, 6U, kC, "=BYCOL({1,2;3,4},LAMBDA(c,c))");
+  Recalc(wb);
+  // A multi-cell reference is subType 2, a multi-cell array subType 1.
+  ExpectDetail(wb, 0U, kC, ErrorCode::Calc, Shape::kSubType, 2U);
+  ExpectDetail(wb, 2U, kC, ErrorCode::Calc, Shape::kSubType, 2U);
+  ExpectDetail(wb, 4U, kC, ErrorCode::Calc, Shape::kSubType, 1U);
+  ExpectDetail(wb, 6U, kC, ErrorCode::Calc, Shape::kSubType, 1U);
+}
+
 TEST(ErrorDetail, CommittedSpillAnchorKeepsItsElementsOrigin) {
   Workbook wb = Book();
   // Every element is an empty FILTER; the spill commits and its anchor holds the first.

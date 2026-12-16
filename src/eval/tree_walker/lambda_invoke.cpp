@@ -18,6 +18,7 @@
 #include "eval/lazy_impls.h"
 #include "eval/name_env.h"
 #include "eval/omitted_arg.h"
+#include "eval/reference/deref.h"
 #include "eval/tree_walker/depth_guard.h"
 #include "eval/tree_walker/dispatch.h"
 #include "eval/tree_walker_lazy_table.h"
@@ -167,9 +168,28 @@ EvalContext lambda_body_context(const LambdaValue* lv, const NameEnv& env, const
   return body_ctx;
 }
 
+// `eval_node` of `body`, noting in `*is_ref` whether it denoted a reference before the read. Out of line so
+// its locals stay off the frame of a recursive lambda's every level.
+[[gnu::noinline]] Value eval_body_noting_ref(const parser::AstNode& body, Arena& arena,
+                                             const FunctionRegistry& registry, const EvalContext& ctx, bool* is_ref) {
+  const Value v = eval_node_ref(body, arena, registry, ctx);
+  *is_ref = v.is_ref();
+  if (!v.is_ref()) {
+    return v;
+  }
+  // The walker's read of an escaping reference: a 3-D span is #VALUE!, any other is dereferenced.
+  if (v.ref_form() == RefForm::kSpan3D) {
+    return Value::error(ErrorCode::Value);
+  }
+  Shaped read = deref_shaped(v, arena, registry, ctx, ReadCount::kCounted);
+  read.value = contain_escape(read.value);
+  return densify(read, arena);
+}
+
 Value invoke_lambda_values_impl(const LambdaValue* lv, std::uint32_t arity, const Value* args,
                                 const parser::AstNode* const* ast_args, const parser::AstNode* const* syntax_args,
-                                Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx) {
+                                Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
+                                bool* result_is_ref) {
   // An argument that comes with a reference AST binds as that reference.
   std::vector<Value> bound;
   if (ast_args != nullptr) {
@@ -185,7 +205,11 @@ Value invoke_lambda_values_impl(const LambdaValue* lv, std::uint32_t arity, cons
   if (const std::optional<ErrorCode> err = bind_lambda_params(lv, arity, args, syntax_args, arena, &env)) {
     return Value::error(*err);
   }
-  return eval_node(*lv->body, arena, registry, lambda_body_context(lv, env, ctx));
+  const EvalContext body_ctx = lambda_body_context(lv, env, ctx);
+  if (result_is_ref != nullptr) {
+    return eval_body_noting_ref(*lv->body, arena, registry, body_ctx, result_is_ref);
+  }
+  return eval_node(*lv->body, arena, registry, body_ctx);
 }
 
 }  // namespace
@@ -197,12 +221,13 @@ Value invoke_lambda_values(const LambdaValue* lv, std::uint32_t arity, const Val
 
 Value invoke_lambda_values_with_ast(const LambdaValue* lv, std::uint32_t arity, const Value* args,
                                     const parser::AstNode* const* ast_args, Arena& arena,
-                                    const FunctionRegistry& registry, const EvalContext& ctx) {
+                                    const FunctionRegistry& registry, const EvalContext& ctx, bool* result_is_ref) {
   const LambdaCall call(lv, arity, arity != 0U && args == nullptr, arena, ctx);
   if (call.error()) {
     return Value::error(*call.error());
   }
-  return invoke_lambda_values_impl(call.lambda(), arity, args, ast_args, /*syntax_args=*/nullptr, arena, registry, ctx);
+  return invoke_lambda_values_impl(call.lambda(), arity, args, ast_args, /*syntax_args=*/nullptr, arena, registry, ctx,
+                                   result_is_ref);
 }
 
 const parser::AstNode* array_literal_ast(const ArrayValue* arr, Arena& arena) {
