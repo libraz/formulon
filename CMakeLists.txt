@@ -348,6 +348,7 @@ set(FORMULON_CORE_SOURCES
   src/cf/scale_evaluator.cpp
   src/cf/validation_eval.cpp
   src/parser/tokenizer.cpp
+  src/parser/tokenizer_scan.cpp
   src/parser/ast.cpp
   src/parser/reference.cpp
   src/parser/ast_dump.cpp
