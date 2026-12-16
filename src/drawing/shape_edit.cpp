@@ -763,14 +763,9 @@ Expected<std::uint32_t, Error> insert_shape(Workbook& wb, std::size_t sheet, con
   const bool text_box = !connector && (spec.fields & shape_field::kTextBox) != 0U && spec.text_box;
   const bool fresh = path.empty();
   pugi::xml_document doc;
+  RETURN_IF_ERROR(drawing_edit::prepare_drawing(wb, path, doc));
   if (fresh) {
-    path = "xl/drawings/drawing1.xml";
-    for (std::uint32_t n = 2; io::ooxml::find_passthrough_part(wb, path) != nullptr; ++n) {
-      path = "xl/drawings/drawing" + std::to_string(n) + ".xml";
-    }
-    doc.append_child("xdr:wsDr").append_attribute("xmlns:xdr").set_value(kNsXdr);
-  } else {
-    RETURN_IF_ERROR(load_drawing_part(wb, path, doc));
+    doc.document_element().append_attribute("xmlns:xdr").set_value(kNsXdr);
   }
   pugi::xml_node root = doc.document_element();
   const std::string xp = xdr_prefix(root);
