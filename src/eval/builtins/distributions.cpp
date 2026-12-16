@@ -36,7 +36,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <limits>
 
 #include "eval/builtins/numeric_helpers.h"
 #include "eval/builtins/registration_helpers.h"
@@ -226,7 +225,7 @@ double integer_power(double base, std::uint64_t e) noexcept {
 
 // Gamma function. NaN marks the #NUM! domain (poles and overflow).
 double gamma_kernel(double x) noexcept {
-  const double nan = std::numeric_limits<double>::quiet_NaN();
+  const double nan = stats::kNaN;
   if (x > 171.6243769563027) {
     return nan;
   }

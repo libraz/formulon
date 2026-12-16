@@ -22,6 +22,7 @@
 #include "eval/scalar_args.h"
 #include "eval/value_identity.h"
 #include "parser/ast.h"
+#include "sheet.h"
 #include "utils/arena.h"
 #include "utils/error.h"
 #include "value.h"
@@ -44,7 +45,7 @@ Value passed_grid(const parser::AstNode& node) {
 // value or error element is itself, a reference sorts by its sheet (later
 // sheets first), then by its top row.
 const ArrayValue* grid_sort_keys(const Value& grid, Arena& arena) {
-  constexpr double kRowSpan = 2097152.0;  // above every row number
+  constexpr double kRowSpan = 2.0 * Sheet::kMaxRows;  // above every row number
   const RefView view = grid.as_ref();
   Value* cells = nullptr;
   ArrayValue* out = allocate_array_value(view.rows, view.cols, arena, cells);

@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 #include "eval/array_context.h"
@@ -87,7 +88,8 @@ Value materialise_stacked_arrays(const std::vector<const ArrayValue*>& arrays, b
       out_cols_sz = std::max(out_cols_sz, static_cast<std::size_t>(a->cols));
     }
   }
-  if (out_rows_sz > static_cast<std::size_t>(0xFFFFFFFFU) || out_cols_sz > static_cast<std::size_t>(0xFFFFFFFFU)) {
+  constexpr std::size_t kMaxExtent = std::numeric_limits<std::uint32_t>::max();
+  if (out_rows_sz > kMaxExtent || out_cols_sz > kMaxExtent) {
     return Value::error(ErrorCode::Num);
   }
 

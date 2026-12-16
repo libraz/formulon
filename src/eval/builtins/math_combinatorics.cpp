@@ -338,7 +338,7 @@ Value Multinomial(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 Expected<std::uint64_t, ErrorCode> read_gcd_lcm_arg(const Value& v) {
   ASSIGN_OR_RETURN(auto coerced, builtins_detail::coerce_to_number_no_bool(v));
   std::uint64_t k = 0;
-  if (!try_truncate_nonneg(coerced, static_cast<std::uint64_t>(1) << 53u, &k)) {
+  if (!try_truncate_nonneg(coerced, kTwoPow53, &k)) {
     return ErrorCode::Num;
   }
   return k;
@@ -379,8 +379,7 @@ Value Lcm(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
     // Safe multiplication: l / g * k, with overflow check.
     const std::uint64_t lhs = l / g;
     // Overflow if `lhs * k` exceeds 2^53 (the double-precision integer limit).
-    const std::uint64_t kLimit = static_cast<std::uint64_t>(1) << 53u;
-    if (k != 0 && lhs > kLimit / k) {
+    if (k != 0 && lhs > kTwoPow53 / k) {
       return Value::error(ErrorCode::Num);
     }
     l = lhs * k;
