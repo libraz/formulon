@@ -94,8 +94,7 @@ emscripten::val JsWorkbook::getCellStyle(const std::string& name) const {
 }
 
 void JsWorkbook::setCellStyle(emscripten::val record) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Workbook.setCellStyle");
@@ -138,8 +137,7 @@ emscripten::val JsWorkbook::getTableStyle(const std::string& name) const {
 }
 
 void JsWorkbook::setTableStyle(emscripten::val style) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Workbook.setTableStyle");
@@ -205,8 +203,7 @@ emscripten::val JsWorkbook::getTableStyleDefaults() const {
 }
 
 void JsWorkbook::setTableStyleDefaults(emscripten::val defaults) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Workbook.updateTableStyleDefaults");

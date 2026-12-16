@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "c_api/binding_message.h"
 #include "c_api/formulon_c.h"
 #include "wasm/parts/embind_common.h"
 #include "wasm/parts/workbook.h"
@@ -187,7 +188,7 @@ fm_chart_line_end_t read_line_end(JsNarrowNumericReader& r, const val& v, const 
   if (!r.require_object(v, field)) {
     return end;
   }
-  const std::string type_path = std::string(field) + ".type";
+  const std::string type_path = binding::field_path(field, "type");
   const val type = r.value(v, "type", type_path.c_str());
   if (!r.ok()) {
     return end;
@@ -197,13 +198,13 @@ fm_chart_line_end_t read_line_end(JsNarrowNumericReader& r, const val& v, const 
     return end;
   }
   end.type = r.i32_value(type, 0, type_path.c_str());
-  const std::string width_path = std::string(field) + ".width";
+  const std::string width_path = binding::field_path(field, "width");
   const val width = r.value(v, "width", width_path.c_str());
   if (r.ok() && js_value_present(width)) {
     end.has_width = 1;
     end.width = r.i32_value(width, 0, width_path.c_str());
   }
-  const std::string length_path = std::string(field) + ".length";
+  const std::string length_path = binding::field_path(field, "length");
   const val length = r.value(v, "length", length_path.c_str());
   if (r.ok() && js_value_present(length)) {
     end.has_length = 1;
@@ -219,7 +220,7 @@ fm_drawing_color_t read_drawing_color(JsNarrowNumericReader& r, Arena& arena, co
   if (!r.require_object(v, field)) {
     return out;
   }
-  const std::string base_path = std::string(field) + ".base";
+  const std::string base_path = binding::field_path(field, "base");
   const val base = r.value(v, "base", base_path.c_str());
   if (!r.ok()) {
     return out;
@@ -229,7 +230,7 @@ fm_drawing_color_t read_drawing_color(JsNarrowNumericReader& r, Arena& arena, co
     return out;
   }
   out.base = js_pull_color_spec_value(base, base_path.c_str(), &r);
-  const std::string list_path = std::string(field) + ".transforms";
+  const std::string list_path = binding::field_path(field, "transforms");
   const val list = r.value(v, "transforms", list_path.c_str());
   if (!r.ok() || !js_value_present(list) || !r.require_array(list, list_path.c_str())) {
     return out;
@@ -243,9 +244,9 @@ fm_drawing_color_t read_drawing_color(JsNarrowNumericReader& r, Arena& arena, co
       break;
     }
     fm_color_transform_t t{};
-    arena.push_back(r.required_string(item, "name", (item_path + ".name").c_str()));
+    arena.push_back(r.required_string(item, "name", binding::field_path(item_path, "name").c_str()));
     t.name = arena.back().c_str();
-    const std::string value_path = item_path + ".value";
+    const std::string value_path = binding::field_path(item_path, "value");
     const val value = r.value(item, "value", value_path.c_str());
     if (r.ok() && js_value_present(value)) {
       t.has_value = 1;
@@ -324,7 +325,7 @@ void clear_unset(void* base, const WrField* f);
 void read_patch(JsNarrowNumericReader& r, Arena& arena, const val& owner, void* base, const WrField* f,
                 const std::string& path) {
   for (; f->key != nullptr && r.ok(); ++f) {
-    const std::string label = path + "." + f->key;
+    const std::string label = binding::field_path(path, f->key);
     const char* const field = label.c_str();
     const val v = r.value(owner, f->key, field);
     if (!r.ok() || v.isUndefined()) {
@@ -552,8 +553,7 @@ fm_chart_line_t pull_chart_line(JsNarrowNumericReader& reader, Arena& arena, con
 // ---- Creation and edits ---------------------------------------------
 
 uint32_t JsWorkbook::insertChart(uint32_t sheet, val options) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return 0U;
   }
   if (!js_is_object_type(options)) {
@@ -601,8 +601,7 @@ uint32_t JsWorkbook::insertChart(uint32_t sheet, val options) {
 }
 
 void JsWorkbook::setChartType(uint32_t sheet, uint32_t objectId, uint32_t plot, int32_t type, val options) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Chart.setType");
@@ -619,8 +618,7 @@ void JsWorkbook::setChartType(uint32_t sheet, uint32_t objectId, uint32_t plot, 
 }
 
 void JsWorkbook::setChartTitle(uint32_t sheet, uint32_t objectId, val title) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Chart.setTitle");
@@ -637,8 +635,7 @@ void JsWorkbook::setChartTitle(uint32_t sheet, uint32_t objectId, val title) {
 }
 
 void JsWorkbook::setChartLegend(uint32_t sheet, uint32_t objectId, val legend) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   // `null` removes the legend.
@@ -663,8 +660,7 @@ void JsWorkbook::setChartLegend(uint32_t sheet, uint32_t objectId, val legend) {
 }
 
 void JsWorkbook::updateChartLegend(uint32_t sheet, uint32_t objectId, val patch) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Chart.updateLegend");
@@ -697,8 +693,7 @@ void JsWorkbook::updateChartLegend(uint32_t sheet, uint32_t objectId, val patch)
 }
 
 void JsWorkbook::setChartAxis(uint32_t sheet, uint32_t objectId, uint32_t axisId, val patch) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Chart.updateAxis");
@@ -711,8 +706,7 @@ void JsWorkbook::setChartAxis(uint32_t sheet, uint32_t objectId, uint32_t axisId
 }
 
 void JsWorkbook::setChartDisplay(uint32_t sheet, uint32_t objectId, val patch) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Chart.updateDisplay");
@@ -725,8 +719,7 @@ void JsWorkbook::setChartDisplay(uint32_t sheet, uint32_t objectId, val patch) {
 }
 
 void JsWorkbook::setChartSeries(uint32_t sheet, uint32_t objectId, uint32_t plot, uint32_t seriesId, val patch) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Chart.updateSeries");
@@ -740,8 +733,7 @@ void JsWorkbook::setChartSeries(uint32_t sheet, uint32_t objectId, uint32_t plot
 
 void JsWorkbook::updateChartPoint(uint32_t sheet, uint32_t objectId, uint32_t plot, uint32_t seriesId,
                                   uint32_t pointIndex, val patch) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Chart.updatePoint");
@@ -755,8 +747,7 @@ void JsWorkbook::updateChartPoint(uint32_t sheet, uint32_t objectId, uint32_t pl
 
 void JsWorkbook::setChartPoint(uint32_t sheet, uint32_t objectId, uint32_t plot, uint32_t seriesId, uint32_t pointIndex,
                                val point) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Chart.setPoint");
@@ -772,8 +763,7 @@ void JsWorkbook::setChartPoint(uint32_t sheet, uint32_t objectId, uint32_t plot,
 }
 
 void JsWorkbook::setChartPlot(uint32_t sheet, uint32_t objectId, uint32_t plot, val patch) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Chart.updatePlot");
@@ -786,8 +776,7 @@ void JsWorkbook::setChartPlot(uint32_t sheet, uint32_t objectId, uint32_t plot, 
 }
 
 void JsWorkbook::setChartFilter(uint32_t sheet, uint32_t objectId, val hiddenSeries, val hiddenCategories) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Chart.setFilter");
@@ -801,8 +790,7 @@ void JsWorkbook::setChartFilter(uint32_t sheet, uint32_t objectId, val hiddenSer
 }
 
 uint32_t JsWorkbook::addChartSeries(uint32_t sheet, uint32_t objectId, uint32_t plot, val patch) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return 0U;
   }
   JsNarrowNumericReader reader("Chart.addSeries");
@@ -825,8 +813,7 @@ void JsWorkbook::removeChartSeries(uint32_t sheet, uint32_t objectId, uint32_t p
 
 void JsWorkbook::setChartSource(uint32_t sheet, uint32_t objectId, const std::string& source, int32_t direction,
                                 val headerRow, val headerColumn) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Chart.setSource");

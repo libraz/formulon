@@ -14,9 +14,11 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <string>
 #include <vector>
 
+#include "c_api/binding_message.h"
 #include "c_api/formulon_c.h"
 #include "wasm/parts/embind_common.h"
 #include "wasm/parts/workbook.h"
@@ -111,8 +113,7 @@ void set_filter_operand(emscripten::val& o, const char* key, int32_t kind, int32
 
 uint32_t JsWorkbook::pivotCreate(uint32_t sheet, const std::string& name, uint32_t cacheId, uint32_t anchorRow,
                                  uint32_t anchorCol) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return 0U;
   }
   fm_pivot_spec_t spec = FM_STRUCT_INIT(fm_pivot_spec_t);
@@ -138,8 +139,7 @@ void JsWorkbook::pivotSetName(uint32_t sheet, uint32_t pivotIndex, const std::st
 }
 
 void JsWorkbook::pivotSetAnchor(uint32_t sheet, uint32_t pivotIndex, emscripten::val cell) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Pivot.setAnchor");
@@ -152,8 +152,7 @@ void JsWorkbook::pivotSetAnchor(uint32_t sheet, uint32_t pivotIndex, emscripten:
 }
 
 void JsWorkbook::pivotSetGrandTotals(uint32_t sheet, uint32_t pivotIndex, bool rowsEnabled, bool colsEnabled) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   fm_pivot_grand_totals_patch_t patch = FM_STRUCT_INIT(fm_pivot_grand_totals_patch_t);
@@ -165,8 +164,7 @@ void JsWorkbook::pivotSetGrandTotals(uint32_t sheet, uint32_t pivotIndex, bool r
 }
 
 void JsWorkbook::pivotUpdateStyleOptions(uint32_t sheet, uint32_t pivotIndex, emscripten::val patch) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Pivot.updateStyleOptions");
@@ -204,8 +202,7 @@ void JsWorkbook::pivotSetLayout(uint32_t sheet, uint32_t pivotIndex, uint32_t la
 }
 
 uint32_t JsWorkbook::pivotCacheId(uint32_t sheet, uint32_t pivotIndex) const {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return 0U;
   }
   uint32_t out = 0;
@@ -227,8 +224,7 @@ std::string JsWorkbook::pivotName(uint32_t sheet, uint32_t pivotIndex) const {
 }
 
 emscripten::val JsWorkbook::getPivotIndex(uint32_t sheet, const std::string& name) const {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return emscripten::val::undefined();
   }
   std::size_t index = 0;
@@ -316,7 +312,7 @@ emscripten::val JsWorkbook::pivotFieldAt(uint32_t sheet, uint32_t pivotIndex, ui
   o.set("showAll", info.show_all != 0);
   o.set("showDetail", info.show_detail != 0);
   emscripten::val fns = emscripten::val::array();
-  for (std::uint32_t agg = 0; agg < 32U; ++agg) {
+  for (std::uint32_t agg = 0; agg < std::numeric_limits<std::uint32_t>::digits; ++agg) {
     if ((info.subtotal_functions & (1U << agg)) != 0U) {
       fns.call<void>("push", agg);
     }
@@ -356,8 +352,7 @@ emscripten::val JsWorkbook::pivotFieldItemAt(uint32_t sheet, uint32_t pivotIndex
 }
 
 void JsWorkbook::pivotFieldUpdate(uint32_t sheet, uint32_t pivotIndex, uint32_t fieldIndex, emscripten::val patch) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Pivot.updateField");
@@ -386,8 +381,7 @@ void JsWorkbook::pivotFieldUpdate(uint32_t sheet, uint32_t pivotIndex, uint32_t 
 
 void JsWorkbook::pivotFieldItemUpdate(uint32_t sheet, uint32_t pivotIndex, uint32_t fieldIndex, uint32_t itemIndex,
                                       emscripten::val patch) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Pivot.updateFieldItem");
@@ -407,8 +401,7 @@ void JsWorkbook::pivotFieldClear(uint32_t sheet, uint32_t pivotIndex) {
 }
 
 void JsWorkbook::pivotFieldSetAxis(uint32_t sheet, uint32_t pivotIndex, uint32_t fieldIndex, int32_t axis) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   fm_status_t rc =
@@ -454,8 +447,7 @@ emscripten::val JsWorkbook::pivotGetOptions(uint32_t sheet, uint32_t pivotIndex)
 }
 
 void JsWorkbook::pivotSetOptions(uint32_t sheet, uint32_t pivotIndex, emscripten::val options) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   if (!js_value_present(options)) {
@@ -564,8 +556,7 @@ uint32_t JsWorkbook::pivotShowDetails(uint32_t sheet, uint32_t pivotIndex, uint3
 
 uint32_t JsWorkbook::pivotFieldAddItem(uint32_t sheet, uint32_t pivotIndex, uint32_t fieldIndex, emscripten::val item,
                                        bool visible) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return 0U;
   }
   // `item` is a new item's name, or `{ cacheIndex }` for the cache's shared item at that position.
@@ -600,8 +591,7 @@ void JsWorkbook::pivotFieldClearItems(uint32_t sheet, uint32_t pivotIndex, uint3
 
 void JsWorkbook::pivotFieldSetSubtotalFns(uint32_t sheet, uint32_t pivotIndex, uint32_t fieldIndex,
                                           emscripten::val aggregations) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Pivot.setFieldSubtotalFunctions");
@@ -625,8 +615,7 @@ void JsWorkbook::pivotFieldSetSubtotalFns(uint32_t sheet, uint32_t pivotIndex, u
 void JsWorkbook::pivotFieldSetDateGroup(uint32_t sheet, uint32_t pivotIndex, uint32_t fieldIndex, uint32_t periods,
                                         uint32_t calendar, uint32_t intervalDays, bool autoStart, double start,
                                         bool autoEnd, double end) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   fm_pivot_date_group_t group = FM_STRUCT_INIT(fm_pivot_date_group_t);
@@ -642,8 +631,7 @@ void JsWorkbook::pivotFieldSetDateGroup(uint32_t sheet, uint32_t pivotIndex, uin
 
 void JsWorkbook::pivotFieldRemoveDateGroup(uint32_t sheet, uint32_t pivotIndex, uint32_t fieldIndex,
                                            emscripten::val group) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   if (!group.isNull()) {
@@ -655,8 +643,7 @@ void JsWorkbook::pivotFieldRemoveDateGroup(uint32_t sheet, uint32_t pivotIndex, 
 
 void JsWorkbook::pivotFieldSetNumericGroup(uint32_t sheet, uint32_t pivotIndex, uint32_t fieldIndex, double interval,
                                            bool autoStart, double start, bool autoEnd, double end) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   fm_pivot_numeric_group_t group = FM_STRUCT_INIT(fm_pivot_numeric_group_t);
@@ -670,8 +657,7 @@ void JsWorkbook::pivotFieldSetNumericGroup(uint32_t sheet, uint32_t pivotIndex, 
 
 void JsWorkbook::pivotFieldRemoveNumericGroup(uint32_t sheet, uint32_t pivotIndex, uint32_t fieldIndex,
                                               emscripten::val group) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   if (!group.isNull()) {
@@ -733,13 +719,12 @@ using PivotFieldOrderFn = fm_status_t (*)(fm_workbook_t*, size_t, size_t, const 
 
 void set_pivot_field_order(fm_workbook_t* wb, uint32_t sheet, uint32_t pivotIndex, const emscripten::val& indices,
                            PivotFieldOrderFn fn, const char* label) {
-  if (wb == nullptr) {
-    record_invalid_handle();
+  if (!live(wb)) {
     return;
   }
   JsNarrowNumericReader reader(label);
   if (!reader.is_array(indices, "indices")) {
-    record_type_error((std::string(label) + " fields must be an array").c_str());
+    record_type_error(binding::argument_message(label, "fields", "must be an array").c_str());
     return;
   }
   const uint32_t length = reader.length(indices, "indices");
@@ -790,8 +775,7 @@ using PivotFieldOrderGetter = fm_status_t (*)(const fm_workbook_t*, size_t, size
 emscripten::val get_pivot_field_order(const fm_workbook_t* wb, uint32_t sheet, uint32_t pivotIndex,
                                       PivotFieldOrderGetter fn) {
   emscripten::val indices = emscripten::val::array();
-  if (wb == nullptr) {
-    record_invalid_handle();
+  if (!live(wb)) {
     return emscripten::val::undefined();
   }
   std::size_t count = 0;
@@ -831,8 +815,7 @@ double JsWorkbook::pivotDataFieldCount(uint32_t sheet, uint32_t pivotIndex) cons
 }
 
 uint32_t JsWorkbook::pivotDataFieldAdd(uint32_t sheet, uint32_t pivotIndex, emscripten::val spec) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return 0U;
   }
   fm_pivot_data_field_t c_spec = FM_STRUCT_INIT(fm_pivot_data_field_t);
@@ -874,8 +857,7 @@ void JsWorkbook::pivotDataFieldClear(uint32_t sheet, uint32_t pivotIndex) {
 }
 
 void JsWorkbook::pivotDataFieldSet(uint32_t sheet, uint32_t pivotIndex, uint32_t dataFieldIndex, emscripten::val spec) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   fm_pivot_data_field_t c_spec = FM_STRUCT_INIT(fm_pivot_data_field_t);
@@ -897,8 +879,7 @@ double JsWorkbook::pivotFilterCount(uint32_t sheet, uint32_t pivotIndex) const {
 }
 
 uint32_t JsWorkbook::pivotFilterAdd(uint32_t sheet, uint32_t pivotIndex, emscripten::val spec) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return 0U;
   }
   JsNarrowNumericReader reader("Pivot.addFilter");

@@ -597,8 +597,7 @@ void destroy_workbook_without_host_cancels(fm_workbook_t* workbook) {
 
 val JsWorkbook::addHostFunction(val input, val weak_holder) {
   auto registration = std::make_unique<HostRegistration>(handle_, std::move(weak_holder));
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return val::undefined();
   }
   JsNarrowNumericReader reader("Workbook.addHostFunction");
@@ -689,8 +688,7 @@ val JsWorkbook::addHostFunction(val input, val weak_holder) {
 }
 
 void JsWorkbook::removeHostFunction(val name) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   if (!name.isString()) {
@@ -709,8 +707,7 @@ void JsWorkbook::clearHostFunctions() {
 }
 
 val JsWorkbook::getHostFunction(val name) const {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return val::undefined();
   }
   if (!name.isString()) {
@@ -731,8 +728,7 @@ val JsWorkbook::getHostFunction(val name) const {
 }
 
 val JsWorkbook::listHostFunctions() const {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return val::undefined();
   }
   std::size_t count = 0;
@@ -751,8 +747,7 @@ val JsWorkbook::listHostFunctions() const {
 }
 
 void JsWorkbook::postHostResult(double token, val value, val isFinal) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   constexpr const char* operation = "Workbook.postHostResult";
@@ -798,8 +793,7 @@ void JsWorkbook::postHostResult(double token, val value, val isFinal) {
 }
 
 void JsWorkbook::postHostFailure(double token, val message) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   const auto token_id = static_cast<std::uint64_t>(token);
@@ -821,8 +815,7 @@ void JsWorkbook::postHostFailure(double token, val message) {
 }
 
 bool JsWorkbook::hasPendingHostCalls() const {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return false;
   }
   std::int32_t pending = 0;

@@ -31,8 +31,7 @@ void JsWorkbook::setBool(uint32_t sheet, uint32_t row, uint32_t col, bool value)
 }
 
 void JsWorkbook::setError(uint32_t sheet, uint32_t row, uint32_t col, emscripten::val errorCode) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   // An omitted `errorCode` silently writing `#NULL!` (error code 0) would
@@ -57,8 +56,7 @@ void JsWorkbook::setCellPhonetic(uint32_t sheet, uint32_t row, uint32_t col, con
 }
 
 void JsWorkbook::setCellPhoneticRuns(uint32_t sheet, uint32_t row, uint32_t col, emscripten::val runs) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Sheet.setCellPhoneticRuns");
@@ -98,8 +96,7 @@ void JsWorkbook::setCellPhoneticRuns(uint32_t sheet, uint32_t row, uint32_t col,
 }
 
 void JsWorkbook::setCellPhoneticProperties(uint32_t sheet, uint32_t row, uint32_t col, emscripten::val properties) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   // `null` resets the cell to the unstated triple; `stated` is read-only and ignored.
@@ -294,8 +291,7 @@ emscripten::val JsWorkbook::listDefinedNames() const {
 }
 
 double JsWorkbook::tableCount(uint32_t sheet) const {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return 0.0;
   }
   std::size_t count = 0;
@@ -322,8 +318,7 @@ emscripten::val JsWorkbook::resolveTableRuntimeId(uint32_t id) const {
 }
 
 emscripten::val JsWorkbook::getTableColumnIndex(uint32_t sheet, uint32_t tableIndex, const std::string& name) const {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return emscripten::val::undefined();
   }
   std::size_t index = 0;
@@ -405,8 +400,7 @@ emscripten::val JsWorkbook::getTableStyleOptions(uint32_t sheet, uint32_t idx) c
 }
 
 void JsWorkbook::updateTableStyleOptions(uint32_t sheet, uint32_t idx, emscripten::val patch) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Table.updateStyleOptions");
@@ -426,8 +420,7 @@ void JsWorkbook::updateTableStyleOptions(uint32_t sheet, uint32_t idx, emscripte
 }
 
 uint32_t JsWorkbook::createTable(uint32_t sheet, emscripten::val spec) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return 0U;
   }
   JsNarrowNumericReader reader("Sheet.addTable");
@@ -522,8 +515,7 @@ bool pull_table_column_patches(JsNarrowNumericReader& reader, const emscripten::
 }  // namespace
 
 void JsWorkbook::updateTable(uint32_t sheet, uint32_t idx, emscripten::val spec) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
 
@@ -717,11 +709,11 @@ bool js_optional_index(const emscripten::val& v, double dflt, double max, double
 bool read_paging_options(const char* op, const emscripten::val& cursor, const emscripten::val& limit,
                          double* cursor_value, double* limit_value) {
   if (!js_optional_index(cursor, 0.0, kMaxSafeInteger, cursor_value)) {
-    record_range_error((std::string(op) + " options.cursor must be an integer").c_str());
+    record_range_error(binding::argument_message(op, "options.cursor", "must be an integer").c_str());
     return false;
   }
   if (!js_optional_index(limit, 0.0, kMaxU32, limit_value)) {
-    record_range_error((std::string(op) + " options.limit must be an integer").c_str());
+    record_range_error(binding::argument_message(op, "options.limit", "must be an integer").c_str());
     return false;
   }
   return true;
@@ -776,8 +768,7 @@ emscripten::val JsWorkbook::getFormulaR1C1(uint32_t sheet, uint32_t row, uint32_
 
 emscripten::val JsWorkbook::getCellsInRange(uint32_t sheet, emscripten::val range, emscripten::val cursor,
                                             emscripten::val limit) const {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return emscripten::val::undefined();
   }
   double cursor_value = 0.0;
@@ -799,8 +790,7 @@ emscripten::val JsWorkbook::getCellsInRange(uint32_t sheet, emscripten::val rang
 }
 
 emscripten::val JsWorkbook::listInvalidCells(uint32_t sheet, emscripten::val cursor, emscripten::val limit) const {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return emscripten::val::undefined();
   }
   double cursor_value = 0.0;
@@ -817,8 +807,7 @@ emscripten::val JsWorkbook::listInvalidCells(uint32_t sheet, emscripten::val cur
 }
 
 emscripten::val JsWorkbook::validateValue(uint32_t sheet, uint32_t row, uint32_t col, emscripten::val value) const {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return emscripten::val::undefined();
   }
   std::string text;
@@ -848,8 +837,7 @@ emscripten::val JsWorkbook::getDisplayText(uint32_t sheet, uint32_t row, uint32_
 }
 
 emscripten::val JsWorkbook::formatValue(emscripten::val value, const std::string& formatCode) const {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return emscripten::val::undefined();
   }
   std::string text;

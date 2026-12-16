@@ -15,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "c_api/binding_message.h"
 #include "c_api/formulon_c.h"
 #include "wasm/parts/embind_common.h"
 #include "wasm/parts/workbook.h"
@@ -95,6 +96,18 @@ void record_progress_callback_threw() {
 }
 
 }  // namespace
+
+bool live(const fm_workbook_t* handle) {
+  if (handle != nullptr) {
+    return true;
+  }
+  record_invalid_handle();
+  return false;
+}
+
+bool JsWorkbook::live() const {
+  return parts::live(handle_);
+}
 
 JsWorkbook::~JsWorkbook() {
   const bool host_callback = host_function_callback_active();
@@ -221,8 +234,7 @@ int32_t save_format(const emscripten::val& format) {
 }  // namespace
 
 emscripten::val JsWorkbook::save(emscripten::val format) const {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return emscripten::val::undefined();
   }
   uint8_t* out = nullptr;
@@ -233,8 +245,7 @@ emscripten::val JsWorkbook::save(emscripten::val format) const {
 
 JsSaveDiagnostics JsWorkbook::saveWithDiagnostics(emscripten::val format) const {
   JsSaveDiagnostics r;
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return r;
   }
   uint8_t* out = nullptr;
@@ -255,8 +266,7 @@ JsSaveDiagnostics JsWorkbook::saveWithDiagnostics(emscripten::val format) const 
 
 JsReadDiagnostics JsWorkbook::readDiagnostics() const {
   JsReadDiagnostics r;
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return r;
   }
   fm_read_diagnostics_info_t d = FM_STRUCT_INIT(fm_read_diagnostics_info_t);
@@ -274,8 +284,7 @@ JsReadDiagnostics JsWorkbook::readDiagnostics() const {
 // ---- Sheet management ----------------------------------------------------
 
 uint32_t JsWorkbook::addSheet(emscripten::val name, uint32_t insertBefore) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return 0U;
   }
   JsNarrowNumericReader reader("Workbook.addSheet");
@@ -296,8 +305,7 @@ void JsWorkbook::moveSheet(uint32_t fromIndex, uint32_t insertBefore) {
 }
 
 uint32_t JsWorkbook::copySheet(uint32_t sourceIndex, uint32_t insertBefore, emscripten::val newName) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return 0U;
   }
   std::string name;
@@ -313,8 +321,7 @@ uint32_t JsWorkbook::copySheet(uint32_t sourceIndex, uint32_t insertBefore, emsc
 }
 
 uint32_t JsWorkbook::activeSheet() const {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return 0U;
   }
   std::size_t out = 0;
@@ -378,8 +385,7 @@ bool read_defined_name_input(const emscripten::val& input, JsNarrowNumericReader
 }  // namespace
 
 void JsWorkbook::setDefinedName(emscripten::val input) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Workbook.setDefinedName");
@@ -391,8 +397,7 @@ void JsWorkbook::setDefinedName(emscripten::val input) {
 }
 
 emscripten::val JsWorkbook::resolveDefinedNameKey(emscripten::val input) const {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return emscripten::val::undefined();
   }
   JsNarrowNumericReader reader("Workbook.resolveDefinedNameKey");
@@ -414,8 +419,7 @@ emscripten::val JsWorkbook::resolveDefinedNameKey(emscripten::val input) const {
 // ---- Row / column edits --------------------------------------------------
 
 void JsWorkbook::invoke_row_col_edit(RowColEditFn fn, uint32_t sheet, uint32_t first, uint32_t last) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   succeeded(fn(handle_, sheet, first, last));
@@ -443,8 +447,7 @@ namespace {
 // `edit`, the insert or delete half of the cell-shift API.
 void edit_cells(fm_workbook_t* wb, uint32_t sheet, const emscripten::val& range, int32_t shift, const char* operation,
                 fm_status_t (*edit)(fm_workbook_t*, std::size_t, const fm_cell_rect_t*, int32_t)) {
-  if (wb == nullptr) {
-    record_invalid_handle();
+  if (!live(wb)) {
     return;
   }
   JsNarrowNumericReader reader(operation);
@@ -482,8 +485,7 @@ std::string JsWorkbook::sheetName(uint32_t idx) const {
 // ---- Recalc / calc mode --------------------------------------------------
 
 void JsWorkbook::recalc() {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   progress_callback_threw_ = false;
@@ -501,8 +503,7 @@ void JsWorkbook::recalc() {
 }
 
 void JsWorkbook::recalcFull() {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   progress_callback_threw_ = false;
@@ -530,21 +531,22 @@ bool read_recalc_thread_count(const emscripten::val& threadCount, const std::str
   // or non-finite number a RangeError, a negative integer an InvalidArgument;
   // the 0..8 limit is the C ABI's.
   if (!threadCount.isNumber()) {
-    record_type_error((method + " threadCount must be a number").c_str());
+    record_type_error(binding::argument_message(method, "threadCount", "must be a number").c_str());
     return false;
   }
   const double requested = threadCount.as<double>();
   if (!js_is_integer(threadCount)) {
-    record_range_error((method + " threadCount must be an integer").c_str());
+    record_range_error(binding::argument_message(method, "threadCount", "must be an integer").c_str());
     return false;
   }
   if (requested < 0.0) {
-    record_binding_failure(FM_STATUS_INVALID_ARGUMENT, (method + " threadCount must not be negative").c_str(),
+    record_binding_failure(FM_STATUS_INVALID_ARGUMENT,
+                           binding::argument_message(method, "threadCount", "must not be negative").c_str(),
                            ("threadCount=" + std::to_string(static_cast<long long>(requested))).c_str());
     return false;
   }
   if (requested > kMaxU32) {
-    record_range_error((method + " threadCount is too large").c_str());
+    record_range_error(binding::argument_message(method, "threadCount", "is too large").c_str());
     return false;
   }
   *out = static_cast<uint32_t>(requested);
@@ -555,8 +557,7 @@ bool read_recalc_thread_count(const emscripten::val& threadCount, const std::str
 
 JsParallelRecalcStats JsWorkbook::recalcParallel(emscripten::val threadCount) {
   JsParallelRecalcStats r;
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return r;
   }
 
@@ -595,8 +596,7 @@ JsParallelRecalcStats JsWorkbook::recalcParallel(emscripten::val threadCount) {
 
 JsParallelRecalcStats JsWorkbook::recalcFullParallel(emscripten::val threadCount) {
   JsParallelRecalcStats r;
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return r;
   }
 
@@ -640,8 +640,7 @@ bool JsWorkbook::hasDirtyCells() const {
 }
 
 void JsWorkbook::setIterative(emscripten::val patch) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   // Every field is non-nullable: an omitted or `undefined` key keeps the stored value.
@@ -650,39 +649,9 @@ void JsWorkbook::setIterative(emscripten::val patch) {
     return;
   }
   fm_iterative_settings_patch_t p = FM_STRUCT_INIT(fm_iterative_settings_patch_t);
-  const emscripten::val enabled = reader.value(patch, "enabled", "enabled");
-  if (reader.ok() && !enabled.isUndefined()) {
-    if (enabled.isNull()) {
-      reader.fail_null("enabled");
-    } else {
-      p.enabled = reader.boolean_value(enabled, false, "enabled") ? 1 : 0;
-      p.enabled_op = FM_PATCH_OP_SET;
-    }
-  }
-  const emscripten::val cap = reader.value(patch, "maxIterations", "maxIterations");
-  if (reader.ok() && !cap.isUndefined()) {
-    if (cap.isNull()) {
-      reader.fail_null("maxIterations");
-    } else {
-      const uint32_t requested = reader.u32_value(cap, 0U, "maxIterations");
-      if (reader.ok()) {
-        p.max_iterations_op = FM_PATCH_OP_SET;
-        p.max_iterations = requested;
-      }
-    }
-  }
-  const emscripten::val change = reader.value(patch, "maxChange", "maxChange");
-  if (reader.ok() && !change.isUndefined()) {
-    if (change.isNull()) {
-      reader.fail_null("maxChange");
-    } else {
-      const double requested = reader.number_value(change, 0.0, "maxChange");
-      if (reader.ok()) {
-        p.max_change_op = FM_PATCH_OP_SET;
-        p.max_change = requested;
-      }
-    }
-  }
+  js_patch_flag(reader, patch, "enabled", "enabled", &p.enabled_op, &p.enabled);
+  js_patch_u32(reader, patch, "maxIterations", "maxIterations", false, &p.max_iterations_op, &p.max_iterations);
+  js_patch_number(reader, patch, "maxChange", "maxChange", false, &p.max_change_op, &p.max_change);
   if (!reader.ok()) {
     return;
   }
@@ -793,8 +762,7 @@ emscripten::val JsWorkbook::pinnedNow() const {
 
 void JsWorkbook::setPinnedNow(uint32_t year, uint32_t month, uint32_t day, uint32_t hour, uint32_t minute,
                               uint32_t second) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   // Each field is widened rather than range-checked here: the C layer owns
@@ -811,8 +779,7 @@ void JsWorkbook::releasePinnedNow(emscripten::val now) {
     record_type_error("Workbook.setPinnedNow time must be a date or null");
     return;
   }
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   succeeded(fm_workbook_set_pinned_now(handle_, nullptr));
@@ -854,8 +821,7 @@ emscripten::val JsWorkbook::getLocation() const {
 
 // `null` unsets the location; `undefined`, a non-object or a record without `fileName` is a TypeError.
 void JsWorkbook::setLocation(emscripten::val input) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   if (input.isNull()) {
@@ -878,8 +844,7 @@ void JsWorkbook::setLocation(emscripten::val input) {
 }
 
 double JsWorkbook::partialRecalc(uint32_t sheet, emscripten::val viewport) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return 0.0;
   }
   JsNarrowNumericReader reader("Sheet.recalcViewport");

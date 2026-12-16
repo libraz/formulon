@@ -7,9 +7,11 @@
 
 #include <cstdint>
 #include <deque>
+#include <iterator>
 #include <string>
 #include <vector>
 
+#include "c_api/binding_message.h"
 #include "c_api/formulon_c.h"
 #include "wasm/parts/embind_common.h"
 #include "wasm/parts/workbook.h"
@@ -47,7 +49,7 @@ emscripten::val shape_to_val(const fm_shape_info_t& s) {
   emscripten::val o = emscripten::val::object();
   o.set("objectId", s.object_id);
   o.set("kind", s.kind);
-  o.set("presetGeometry", cstr_or_null(s.preset_geometry));
+  js_set_cstr_or_null(o, "presetGeometry", s.preset_geometry);
   js_set_cstr_fields(o, {{"text", s.text}});
   o.set("textBox", s.text_box != 0);
   o.set("fill", chart_fill_to_val(s.fill));
@@ -116,7 +118,7 @@ void for_each_adjust(JsNarrowNumericReader& reader, const emscripten::val& owner
   const uint32_t count = reader.length(keys, field);
   for (uint32_t i = 0; i < count && reader.ok(); ++i) {
     names.push_back(reader.string_value(reader.array_element(keys, i, field), field));
-    const std::string path = std::string(field) + "." + names.back();
+    const std::string path = binding::field_path(field, names.back());
     const emscripten::val value = reader.value(map, names.back().c_str(), path.c_str());
     if (reader.ok() && !value.isUndefined()) {
       each(names.back().c_str(), value, path.c_str());
@@ -138,7 +140,7 @@ void pull_text_vert(JsNarrowNumericReader& reader, const emscripten::val& owner,
 template <class T, class Read>
 void pull_text_key(JsNarrowNumericReader& reader, const emscripten::val& owner, const char* key, int32_t* has, T* value,
                    Read read) {
-  const std::string path = std::string("spec.") + key;
+  const std::string path = binding::field_path("spec", key);
   const emscripten::val v = reader.value(owner, key, path.c_str());
   if (!reader.ok() || !js_value_present(v)) {
     return;
@@ -168,16 +170,14 @@ void pull_text_props_spec(JsNarrowNumericReader& reader, const emscripten::val& 
 /// Reads the eight text keys of a shape patch: omitted keeps, `null` clears, a value sets.
 void pull_text_props_patch(JsNarrowNumericReader& reader, const emscripten::val& patch, fm_shape_patch_t* s,
                            ChartPatchArena& arena) {
-  const auto field = [](const char* key) { return std::string("patch.") + key; };
+  const auto field = [](const char* key) { return binding::field_path("patch", key); };
   const auto i32 = [&](const char* key, fm_patch_op_t* op, int32_t* value) {
     const std::string path = field(key);
-    js_patch_value(reader, patch, key, path.c_str(), true, op, value,
-                   [&](const emscripten::val& v) { return reader.i32_value(v, 0, path.c_str()); });
+    js_patch_int(reader, patch, key, path.c_str(), true, op, value);
   };
   const auto num = [&](const char* key, fm_patch_op_t* op, double* value) {
     const std::string path = field(key);
-    js_patch_value(reader, patch, key, path.c_str(), true, op, value,
-                   [&](const emscripten::val& v) { return reader.number_value(v, 0.0, path.c_str()); });
+    js_patch_number(reader, patch, key, path.c_str(), true, op, value);
   };
   i32("textAnchor", &s->text_anchor_op, &s->text_anchor);
   i32("textAlign", &s->text_align_op, &s->text_align);
@@ -205,16 +205,12 @@ fm_shape_patch_t pull_shape_patch(JsNarrowNumericReader& reader, const emscripte
   js_patch_string(reader, patch, "presetGeometry", "patch.presetGeometry", false, store.preset_geometry,
                   &s.preset_geometry_op, &s.preset_geometry);
   js_patch_string(reader, patch, "text", "patch.text", false, store.text, &s.text_op, &s.text);
-  js_patch_value(reader, patch, "textBox", "patch.textBox", false, &s.text_box_op, &s.text_box,
-                 [&](const emscripten::val& v) { return reader.boolean_value(v, false) ? 1 : 0; });
+  js_patch_flag(reader, patch, "textBox", "patch.textBox", &s.text_box_op, &s.text_box);
   pull_chart_fill_patch(reader, store.arena, patch, "patch", &s.fill);
   pull_chart_line_patch(reader, store.arena, patch, "patch", &s.line);
-  js_patch_value(reader, patch, "rotationDeg", "patch.rotationDeg", false, &s.rotation_deg_op, &s.rotation_deg,
-                 [&](const emscripten::val& v) { return reader.number_value(v, 0.0, "patch.rotationDeg"); });
-  js_patch_value(reader, patch, "flipH", "patch.flipH", false, &s.flip_h_op, &s.flip_h,
-                 [&](const emscripten::val& v) { return reader.boolean_value(v, false, "patch.flipH") ? 1 : 0; });
-  js_patch_value(reader, patch, "flipV", "patch.flipV", false, &s.flip_v_op, &s.flip_v,
-                 [&](const emscripten::val& v) { return reader.boolean_value(v, false, "patch.flipV") ? 1 : 0; });
+  js_patch_number(reader, patch, "rotationDeg", "patch.rotationDeg", false, &s.rotation_deg_op, &s.rotation_deg);
+  js_patch_flag(reader, patch, "flipH", "patch.flipH", &s.flip_h_op, &s.flip_h);
+  js_patch_flag(reader, patch, "flipV", "patch.flipV", &s.flip_v_op, &s.flip_v);
   for_each_adjust(reader, patch, "patch.adjustValues", store.arena,
                   [&](const char* name, const emscripten::val& v, const char* path) {
                     fm_shape_adjust_patch_t entry{};
@@ -231,8 +227,7 @@ fm_shape_patch_t pull_shape_patch(JsNarrowNumericReader& reader, const emscripte
     s.adjust_values = store.adjust_patch.data();
     s.adjust_values_count = static_cast<uint32_t>(store.adjust_patch.size());
   }
-  js_patch_value(reader, patch, "textVert", "patch.textVert", true, &s.text_vert_op, &s.text_vert,
-                 [&](const emscripten::val& v) { return reader.i32_value(v, 0, "patch.textVert"); });
+  js_patch_int(reader, patch, "textVert", "patch.textVert", true, &s.text_vert_op, &s.text_vert);
   pull_text_props_patch(reader, patch, &s, store.arena);
   return s;
 }
@@ -276,7 +271,7 @@ fm_color_t* group_color(fm_sparkline_group_t& g, std::size_t i) {
 emscripten::val sparkline_group_to_val(fm_sparkline_group_t g, emscripten::val sparklines) {
   emscripten::val o = emscripten::val::object();
   js_set_cstr_fields(o, {{"id", g.id}});
-  for (std::size_t i = 0; i < 8U; ++i) {
+  for (std::size_t i = 0; i < std::size(kSparklineColorKeys); ++i) {
     o.set(kSparklineColorKeys[i], js_color_spec_or_null(*group_color(g, i)));
   }
   o.set("type", g.type);
@@ -304,7 +299,7 @@ emscripten::val sparkline_group_to_val(fm_sparkline_group_t g, emscripten::val s
 /// Reads a group spec; absent keys take the defaults of a new line group.
 fm_sparkline_group_t pull_group(JsNarrowNumericReader& reader, const emscripten::val& spec, std::string& ref_store) {
   fm_sparkline_group_t g = FM_STRUCT_INIT(fm_sparkline_group_t);
-  for (std::size_t i = 0; i < 8U; ++i) {
+  for (std::size_t i = 0; i < std::size(kSparklineColorKeys); ++i) {
     *group_color(g, i) = js_pull_color_spec(spec, kSparklineColorKeys[i], &reader);
   }
   g.type = reader.i32(spec, "type", FM_SPARKLINE_TYPE_LINE, "spec.type");
@@ -384,8 +379,7 @@ fm_status_t sparkline_group_item(const fm_workbook_t* handle, size_t sheet, size
 }  // namespace
 
 uint32_t JsWorkbook::insertShape(uint32_t sheet, emscripten::val spec) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return 0U;
   }
   JsNarrowNumericReader reader("Sheet.addShape");
@@ -403,8 +397,7 @@ uint32_t JsWorkbook::insertShape(uint32_t sheet, emscripten::val spec) {
 }
 
 void JsWorkbook::updateShape(uint32_t sheet, uint32_t objectId, emscripten::val spec) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Shape.update");
@@ -419,8 +412,7 @@ void JsWorkbook::updateShape(uint32_t sheet, uint32_t objectId, emscripten::val 
 }
 
 void JsWorkbook::updatePicture(uint32_t sheet, uint32_t objectId, emscripten::val spec) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Picture.update");
@@ -428,13 +420,10 @@ void JsWorkbook::updatePicture(uint32_t sheet, uint32_t objectId, emscripten::va
   const emscripten::val options = js_object_or_empty(spec);
   const fm_drawing_patch_t common = pull_drawing_patch(reader, options, "patch", store.name, store.description);
   fm_picture_patch_t picture = FM_STRUCT_INIT(fm_picture_patch_t);
-  js_patch_value(reader, options, "rotationDeg", "patch.rotationDeg", false, &picture.rotation_deg_op,
-                 &picture.rotation_deg,
-                 [&](const emscripten::val& v) { return reader.number_value(v, 0.0, "patch.rotationDeg"); });
-  js_patch_value(reader, options, "flipH", "patch.flipH", false, &picture.flip_h_op, &picture.flip_h,
-                 [&](const emscripten::val& v) { return reader.boolean_value(v, false, "patch.flipH") ? 1 : 0; });
-  js_patch_value(reader, options, "flipV", "patch.flipV", false, &picture.flip_v_op, &picture.flip_v,
-                 [&](const emscripten::val& v) { return reader.boolean_value(v, false, "patch.flipV") ? 1 : 0; });
+  js_patch_number(reader, options, "rotationDeg", "patch.rotationDeg", false, &picture.rotation_deg_op,
+                  &picture.rotation_deg);
+  js_patch_flag(reader, options, "flipH", "patch.flipH", &picture.flip_h_op, &picture.flip_h);
+  js_patch_flag(reader, options, "flipV", "patch.flipV", &picture.flip_v_op, &picture.flip_v);
   if (!reader.ok()) {
     return;
   }
@@ -471,8 +460,7 @@ double JsWorkbook::getSparklineGroupCount(uint32_t sheet) const {
 }
 
 emscripten::val JsWorkbook::getSparklineGroup(uint32_t sheet, emscripten::val sparklineGroup) const {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return emscripten::val::undefined();
   }
   size_t index = 0;
@@ -516,8 +504,7 @@ emscripten::val JsWorkbook::getSparklineGroup(uint32_t sheet, emscripten::val sp
 }
 
 emscripten::val JsWorkbook::addSparklineGroup(uint32_t sheet, emscripten::val spec) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return emscripten::val::undefined();
   }
   JsNarrowNumericReader reader("Sheet.addSparklineGroup");
@@ -542,8 +529,7 @@ emscripten::val JsWorkbook::addSparklineGroup(uint32_t sheet, emscripten::val sp
 }
 
 void JsWorkbook::updateSparklineGroup(uint32_t sheet, const std::string& groupId, emscripten::val spec) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Sheet.updateSparklineGroup");
@@ -555,25 +541,22 @@ void JsWorkbook::updateSparklineGroup(uint32_t sheet, const std::string& groupId
                                       &p.color_first_op,  &p.color_last_op,     &p.color_high_op, &p.color_low_op};
   fm_color_t* const colors[] = {&p.color_series, &p.color_negative, &p.color_axis, &p.color_markers,
                                 &p.color_first,  &p.color_last,     &p.color_high, &p.color_low};
-  for (std::size_t i = 0; i < 8U; ++i) {
-    const std::string field = std::string("patch.") + kSparklineColorKeys[i];
+  for (std::size_t i = 0; i < std::size(kSparklineColorKeys); ++i) {
+    const std::string field = binding::field_path("patch", kSparklineColorKeys[i]);
     js_patch_value(reader, spec, kSparklineColorKeys[i], field.c_str(), true, color_ops[i], colors[i],
                    [&](const emscripten::val& v) { return js_pull_color_spec_value(v, field.c_str(), &reader); });
   }
   const auto num = [&](const char* key, bool nullable, fm_patch_op_t* op, double* value) {
-    const std::string field = std::string("patch.") + key;
-    js_patch_value(reader, spec, key, field.c_str(), nullable, op, value,
-                   [&](const emscripten::val& v) { return reader.number_value(v, 0.0, field.c_str()); });
+    const std::string field = binding::field_path("patch", key);
+    js_patch_number(reader, spec, key, field.c_str(), nullable, op, value);
   };
   const auto i32 = [&](const char* key, fm_patch_op_t* op, int32_t* value) {
-    const std::string field = std::string("patch.") + key;
-    js_patch_value(reader, spec, key, field.c_str(), false, op, value,
-                   [&](const emscripten::val& v) { return reader.i32_value(v, 0, field.c_str()); });
+    const std::string field = binding::field_path("patch", key);
+    js_patch_int(reader, spec, key, field.c_str(), false, op, value);
   };
   const auto flag = [&](const char* key, fm_patch_op_t* op, int32_t* value) {
-    const std::string field = std::string("patch.") + key;
-    js_patch_value(reader, spec, key, field.c_str(), false, op, value,
-                   [&](const emscripten::val& v) { return reader.boolean_value(v, false) ? 1 : 0; });
+    const std::string field = binding::field_path("patch", key);
+    js_patch_flag(reader, spec, key, field.c_str(), op, value);
   };
   num("manualMin", true, &p.manual_min_op, &p.manual_min);
   num("manualMax", true, &p.manual_max_op, &p.manual_max);

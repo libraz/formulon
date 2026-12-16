@@ -72,7 +72,7 @@ fm_status_t drawing_object_item(const fm_workbook_t* handle, size_t sheet, size_
 /// `heightEmu`); an absent key is zero, so an absent `kind` is the operation's default. `path` names `anchor`.
 fm_drawing_anchor_t pull_drawing_anchor(JsNarrowNumericReader& reader, const emscripten::val& anchor,
                                         const std::string& path) {
-  const auto label = [&](const char* key) { return path + "." + key; };
+  const auto label = [&](const char* key) { return binding::field_path(path, key); };
   fm_drawing_anchor_t out{};
   out.kind = reader.i32(anchor, "kind", FM_ANCHOR_KIND_DEFAULT, label("kind").c_str());
   out.edit_as = reader.i32(anchor, "editAs", FM_ANCHOR_EDIT_AS_DEFAULT, label("editAs").c_str());
@@ -107,19 +107,19 @@ fm_drawing_placement_spec_t pull_drawing_placement(JsNarrowNumericReader& reader
   const std::string path(param);
   const emscripten::val options = js_object_or_empty(input);
   fm_drawing_placement_spec_t placement = FM_STRUCT_INIT(fm_drawing_placement_spec_t);
-  placement.name = reader.optional_string(options, "name", name_store, (path + ".name").c_str());
-  placement.description =
-      reader.optional_string(options, "description", description_store, (path + ".description").c_str());
-  placement.hidden = js_tristate(reader, options, "hidden", (path + ".hidden").c_str());
-  const emscripten::val anchor = reader.value(options, "anchor", (path + ".anchor").c_str());
-  placement.anchor = pull_drawing_anchor(reader, js_object_or_empty(anchor), path + ".anchor");
+  placement.name = reader.optional_string(options, "name", name_store, binding::field_path(path, "name").c_str());
+  placement.description = reader.optional_string(options, "description", description_store,
+                                                 binding::field_path(path, "description").c_str());
+  placement.hidden = js_tristate(reader, options, "hidden", binding::field_path(path, "hidden").c_str());
+  const emscripten::val anchor = reader.value(options, "anchor", binding::field_path(path, "anchor").c_str());
+  placement.anchor = pull_drawing_anchor(reader, js_object_or_empty(anchor), binding::field_path(path, "anchor"));
   return placement;
 }
 
 fm_drawing_patch_t pull_drawing_patch(JsNarrowNumericReader& reader, const emscripten::val& patch, const char* param,
                                       std::string& name_store, std::string& description_store) {
   const std::string path(param);
-  const auto label = [&](const char* key) { return path + "." + key; };
+  const auto label = [&](const char* key) { return binding::field_path(path, key); };
   fm_drawing_patch_t p = FM_STRUCT_INIT(fm_drawing_patch_t);
   js_patch_string(reader, patch, "name", label("name").c_str(), false, name_store, &p.name_op, &p.name);
   js_patch_string(reader, patch, "description", label("description").c_str(), true, description_store,
@@ -133,7 +133,7 @@ fm_drawing_patch_t pull_drawing_patch(JsNarrowNumericReader& reader, const emscr
   fm_drawing_anchor_patch_t& a = p.anchor;
   // No anchor field can be cleared: `null` is a type error, like any other flag.
   const auto field = [&](const char* key, fm_patch_op_t* op, auto* value, auto read) {
-    const std::string name = label("anchor") + "." + key;
+    const std::string name = binding::field_path(label("anchor"), key);
     const emscripten::val v = reader.value(anchor, key, name.c_str());
     if (js_patch_key(reader, v, name.c_str(), false) == JsPatchKey::kSet) {
       *op = FM_PATCH_OP_SET;
@@ -259,8 +259,7 @@ void JsWorkbook::setPictureValue(uint32_t sheet, uint32_t row, uint32_t col, uin
 }
 
 void JsWorkbook::setCellPicture(uint32_t sheet, uint32_t row, uint32_t col, emscripten::val picture) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   if (picture.isNull()) {
@@ -289,8 +288,7 @@ void JsWorkbook::setCellPicture(uint32_t sheet, uint32_t row, uint32_t col, emsc
 }
 
 uint32_t JsWorkbook::insertImage(uint32_t sheet, emscripten::val bytes, emscripten::val input) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return 0U;
   }
   std::string name_store;
@@ -316,8 +314,7 @@ void JsWorkbook::removeDrawing(uint32_t sheet, uint32_t objectId) {
 }
 
 void JsWorkbook::updateDrawing(uint32_t sheet, uint32_t objectId, emscripten::val patch) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Drawing.update");
@@ -337,8 +334,7 @@ void JsWorkbook::setDrawingZOrder(uint32_t sheet, uint32_t objectId, uint32_t zO
 }
 
 emscripten::val JsWorkbook::snapshotDrawing(uint32_t sheet, uint32_t objectId) const {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return emscripten::val::undefined();
   }
   uint8_t* data = nullptr;
@@ -348,8 +344,7 @@ emscripten::val JsWorkbook::snapshotDrawing(uint32_t sheet, uint32_t objectId) c
 }
 
 uint32_t JsWorkbook::restoreDrawing(uint32_t sheet, emscripten::val bytes, emscripten::val opts) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return 0U;
   }
   JsNarrowNumericReader reader("Sheet.restoreDrawing");

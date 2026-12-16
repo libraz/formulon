@@ -55,6 +55,8 @@ class JsWorkbook {
 
   /// True once `dispose` has released the native handle.
   bool disposed() const { return handle_ == nullptr; }
+  /// True while the native handle is held; otherwise records the disposed-workbook failure and returns false.
+  bool live() const;
   /// Releases the native handle and keeps the wrapper; idempotent. Every later
   /// call fails with `kBindingInvalidHandle`.
   void dispose();
@@ -878,6 +880,9 @@ class JsWorkbook {
 };
 
 // ---- Free helpers ------------------------------------------------------
+
+/// True while `handle` is held; otherwise records the disposed-workbook failure and returns false.
+bool live(const fm_workbook_t* handle);
 
 /// Whether a host callback owns the workbook call on this thread.
 bool host_function_callback_active();

@@ -93,8 +93,7 @@ bool read_notation_options(const emscripten::val& options, const char* call, JsN
 
 emscripten::val JsWorkbook::parseReference(const std::string& text, emscripten::val options) const {
   using emscripten::val;
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return val::undefined();
   }
   JsNotationOptions notation;
@@ -115,8 +114,7 @@ emscripten::val JsWorkbook::parseReference(const std::string& text, emscripten::
 
 std::string JsWorkbook::formatReference(emscripten::val range, emscripten::val options) const {
   using emscripten::val;
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return std::string();
   }
   val opts = val::undefined();
@@ -144,8 +142,7 @@ std::string JsWorkbook::formatReference(emscripten::val range, emscripten::val o
 }
 
 emscripten::val JsWorkbook::getSheetIndex(const std::string& name) const {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return emscripten::val::undefined();
   }
   std::size_t index = 0;

@@ -78,8 +78,7 @@ void JsWorkbook::rebind_progress_callback() {
 }
 
 void JsWorkbook::setIterativeProgress(emscripten::val cb) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   if (cb.isNull() || cb.isUndefined()) {

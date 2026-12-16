@@ -42,8 +42,7 @@ emscripten::val input_to_val(int32_t has, uint32_t row, uint32_t col, int32_t de
 }  // namespace
 
 emscripten::val JsWorkbook::addDataTable(uint32_t sheet, emscripten::val spec) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return emscripten::val::undefined();
   }
   JsNarrowNumericReader reader("Sheet.addDataTable");

@@ -42,8 +42,7 @@ std::string map_profile_text(ProfileTextMapFn fn, const std::string& text, const
 // value-objects, and frees the C-owned handle.
 
 emscripten::val JsWorkbook::trace_to_val(TraceFn fn, uint32_t sheet, uint32_t row, uint32_t col, uint32_t depth) const {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return emscripten::val::undefined();
   }
   fm_cell_nodes_t* nodes = nullptr;
@@ -265,8 +264,7 @@ emscripten::val JsWorkbook::getArrayFormula(uint32_t sheet, uint32_t row, uint32
 }
 
 void JsWorkbook::setArrayFormula(uint32_t sheet, emscripten::val range, const std::string& formula) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Sheet.setArrayFormula");
@@ -324,10 +322,7 @@ emscripten::val convert_serial_to_civil(double serial, bool date1904) {
 
 emscripten::val collation_classes(emscripten::val values, int32_t strength, const std::string& profile_id) {
   JsNarrowNumericReader reader("Formulon.getCollationClasses");
-  if (!reader.is_array(values, "values")) {
-    if (reader.ok()) {
-      record_type_error("Formulon.getCollationClasses values must be an array");
-    }
+  if (!reader.require_array(values, "values")) {
     return emscripten::val::undefined();
   }
   const uint32_t n = reader.length(values, "values");

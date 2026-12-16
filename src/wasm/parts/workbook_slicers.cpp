@@ -71,8 +71,7 @@ fm_slicer_spec_t pull_slicer_spec(JsNarrowNumericReader& reader, const emscripte
 
 uint32_t JsWorkbook::addSlicer(uint32_t sheet, uint32_t tableSheet, uint32_t table, uint32_t column,
                                emscripten::val spec) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return 0U;
   }
   JsNarrowNumericReader reader("Sheet.addSlicer");
@@ -97,8 +96,7 @@ emscripten::val JsWorkbook::getSlicer(uint32_t sheet, uint32_t objectId) const {
 }
 
 void JsWorkbook::updateSlicer(uint32_t sheet, uint32_t objectId, emscripten::val spec) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Slicer.update");

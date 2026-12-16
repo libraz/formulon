@@ -80,8 +80,7 @@ emscripten::val cfvo_to_js(const fm_cfvo_t& cfvo) {
 
 emscripten::val JsWorkbook::evaluateCfRange(uint32_t sheet, emscripten::val range, emscripten::val options) const {
   emscripten::val cells = emscripten::val::array();
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return emscripten::val::undefined();
   }
   JsNarrowNumericReader reader("Sheet.evaluateCfRange");
@@ -161,8 +160,8 @@ emscripten::val cf_rule_to_val(const fm_cf_rule_t& rule) {
   js_set_cstr_or_null(item, "formula2", rule.formula2);
   js_set_present_or_null(item, "operator", rule.has_op, static_cast<uint32_t>(rule.op));
   js_set_present_or_null(item, "rank", rule.has_rank, rule.rank);
-  item.set("percent", rule.has_rank != 0 ? emscripten::val(rule.percent != 0) : null);
-  item.set("bottom", rule.has_rank != 0 ? emscripten::val(rule.bottom != 0) : null);
+  js_set_present_or_null(item, "percent", rule.has_rank, rule.percent != 0);
+  js_set_present_or_null(item, "bottom", rule.has_rank, rule.bottom != 0);
   // The average flags belong to the AboveAverage rule type only.
   const bool above_average_rule = rule.type == FM_CF_RULE_TYPE_ABOVE_AVERAGE;
   item.set("aboveAverage", above_average_rule ? emscripten::val(rule.above_average != 0) : null);
@@ -194,16 +193,13 @@ emscripten::val cf_rule_to_val(const fm_cf_rule_t& rule) {
     data_bar.set("minLengthPct", static_cast<uint32_t>(rule.data_bar_min_length_pct));
     data_bar.set("maxLengthPct", static_cast<uint32_t>(rule.data_bar_max_length_pct));
     // The six `x14` keys read `null` when the rule does not override the model default.
-    data_bar.set("gradient", rule.has_data_bar_gradient != 0 ? emscripten::val(rule.data_bar_gradient != 0) : null);
+    js_set_present_or_null(data_bar, "gradient", rule.has_data_bar_gradient, rule.data_bar_gradient != 0);
     js_set_present_or_null(data_bar, "axisPosition", rule.has_data_bar_axis_position,
                            static_cast<uint32_t>(rule.data_bar_axis_position));
-    const auto color_or_null = [&null](const fm_color_t& color) {
-      return color.kind != FM_COLOR_KIND_NONE ? js_color_spec(color) : null;
-    };
-    data_bar.set("negativeFill", color_or_null(rule.data_bar_negative_fill));
-    data_bar.set("border", color_or_null(rule.data_bar_border));
-    data_bar.set("negativeBorder", color_or_null(rule.data_bar_negative_border));
-    data_bar.set("axisColor", color_or_null(rule.data_bar_axis_color));
+    data_bar.set("negativeFill", js_color_spec_or_null(rule.data_bar_negative_fill));
+    data_bar.set("border", js_color_spec_or_null(rule.data_bar_border));
+    data_bar.set("negativeBorder", js_color_spec_or_null(rule.data_bar_negative_border));
+    data_bar.set("axisColor", js_color_spec_or_null(rule.data_bar_axis_color));
     data_bar.set("direction", static_cast<uint32_t>(rule.data_bar_direction));
     item.set("dataBar", data_bar);
   } else {
@@ -291,8 +287,7 @@ double JsWorkbook::getCfRuleCount(uint32_t sheet) const {
 }
 
 emscripten::val JsWorkbook::getCfRule(uint32_t sheet, emscripten::val cfRule) const {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return emscripten::val::undefined();
   }
   fm_cf_rule_t rule = FM_STRUCT_INIT(fm_cf_rule_t);
@@ -317,8 +312,7 @@ emscripten::val JsWorkbook::getCfRule(uint32_t sheet, emscripten::val cfRule) co
 }
 
 emscripten::val JsWorkbook::addConditionalFormat(uint32_t sheet, emscripten::val v) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return emscripten::val::undefined();
   }
   // Pull every JS field into local storage; the C ABI receives
@@ -477,8 +471,7 @@ emscripten::val JsWorkbook::addConditionalFormat(uint32_t sheet, emscripten::val
 }
 
 void JsWorkbook::updateCfRule(uint32_t sheet, emscripten::val cfRule, emscripten::val patch) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Sheet.updateCfRule");
@@ -642,8 +635,7 @@ void JsWorkbook::updateCfRule(uint32_t sheet, emscripten::val cfRule, emscripten
 }
 
 void JsWorkbook::removeConditionalFormatAt(uint32_t sheet, emscripten::val cfRule) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Sheet.removeCfRule");
@@ -656,8 +648,7 @@ void JsWorkbook::removeConditionalFormatAt(uint32_t sheet, emscripten::val cfRul
 }
 
 void JsWorkbook::setCfRulePriority(uint32_t sheet, emscripten::val cfRule, emscripten::val priority) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Sheet.setCfRulePriority");

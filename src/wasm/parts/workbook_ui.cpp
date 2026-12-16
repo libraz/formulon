@@ -26,8 +26,7 @@ namespace {
 // Reads `range` and hands it to `edit`, the remove half of the merge API.
 void edit_merge(fm_workbook_t* wb, uint32_t sheet, const emscripten::val& range, const char* operation,
                 fm_status_t (*edit)(fm_workbook_t*, std::size_t, const fm_cell_rect_t*)) {
-  if (wb == nullptr) {
-    record_invalid_handle();
+  if (!live(wb)) {
     return;
   }
   JsNarrowNumericReader reader(operation);
@@ -41,8 +40,7 @@ void edit_merge(fm_workbook_t* wb, uint32_t sheet, const emscripten::val& range,
 }  // namespace
 
 emscripten::val JsWorkbook::addMerge(uint32_t sheet, emscripten::val range) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return emscripten::val::undefined();
   }
   JsNarrowNumericReader reader("Sheet.addMerge");
@@ -81,8 +79,7 @@ using SheetListItemFn = fm_status_t (*)(const fm_workbook_t*, uint32_t, std::siz
 emscripten::val sheet_list(const fm_workbook_t* wb, uint32_t sheet,
                            fm_status_t (*count_fn)(const fm_workbook_t*, std::size_t, std::size_t*),
                            SheetListItemFn item_fn) {
-  if (wb == nullptr) {
-    record_invalid_handle();
+  if (!live(wb)) {
     return emscripten::val::undefined();
   }
   std::size_t count = 0;
@@ -134,8 +131,7 @@ emscripten::val JsWorkbook::getCircularReferences(uint32_t sheet) const {
 }
 
 emscripten::val JsWorkbook::getMergesInRange(uint32_t sheet, emscripten::val range) const {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return emscripten::val::undefined();
   }
   JsNarrowNumericReader reader("Sheet.getMergesInRange");
@@ -199,8 +195,7 @@ emscripten::val JsWorkbook::getComments(uint32_t sheet) const {
 }
 
 void JsWorkbook::setComment(uint32_t sheet, uint32_t row, uint32_t col, emscripten::val comment) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   if (comment.isNull()) {
@@ -265,8 +260,7 @@ emscripten::val JsWorkbook::getWorkbookProtection() const {
 }
 
 void JsWorkbook::setWorkbookProtection(emscripten::val protection) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   if (protection.isNull()) {
@@ -325,8 +319,7 @@ double JsWorkbook::getProtectedRangeCount(uint32_t sheet) const {
 }
 
 emscripten::val JsWorkbook::getProtectedRange(uint32_t sheet, emscripten::val protectedRange) const {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return emscripten::val::undefined();
   }
   fm_protected_range_t r = FM_STRUCT_INIT(fm_protected_range_t);
@@ -376,8 +369,7 @@ bool pull_protected_range(const emscripten::val& range, const char* operation, s
 }  // namespace
 
 emscripten::val JsWorkbook::addProtectedRange(uint32_t sheet, emscripten::val range) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return emscripten::val::undefined();
   }
   std::string text[6];
@@ -394,8 +386,7 @@ emscripten::val JsWorkbook::addProtectedRange(uint32_t sheet, emscripten::val ra
 }
 
 void JsWorkbook::updateProtectedRange(uint32_t sheet, const std::string& name, emscripten::val range) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Sheet.updateProtectedRange");
@@ -458,8 +449,7 @@ bool read_hyperlink(JsNarrowNumericReader& reader, const emscripten::val& link, 
 }  // namespace
 
 void JsWorkbook::setHyperlink(uint32_t sheet, emscripten::val link) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Sheet.setHyperlink");
@@ -475,8 +465,7 @@ void JsWorkbook::setHyperlink(uint32_t sheet, emscripten::val link) {
 }
 
 void JsWorkbook::insertHyperlinkAt(uint32_t sheet, uint32_t index, emscripten::val link) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Sheet.insertHyperlinkAt");
@@ -569,8 +558,7 @@ double JsWorkbook::getValidationCount(uint32_t sheet) const {
 }
 
 emscripten::val JsWorkbook::getValidation(uint32_t sheet, emscripten::val validation) const {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return emscripten::val::undefined();
   }
   fm_data_validation_t v = FM_STRUCT_INIT(fm_data_validation_t);
@@ -595,8 +583,7 @@ emscripten::val JsWorkbook::getValidation(uint32_t sheet, emscripten::val valida
 }
 
 emscripten::val JsWorkbook::addValidation(uint32_t sheet, emscripten::val v) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return emscripten::val::undefined();
   }
   // Pull every JS field into local storage first; the C ABI receives
@@ -654,8 +641,7 @@ emscripten::val JsWorkbook::addValidation(uint32_t sheet, emscripten::val v) {
 }
 
 void JsWorkbook::updateValidation(uint32_t sheet, const std::string& validationId, emscripten::val patch) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Sheet.updateValidation");
@@ -815,8 +801,7 @@ emscripten::val JsWorkbook::getThreadedComments(uint32_t sheet) const {
 }
 
 emscripten::val JsWorkbook::addThreadedComment(uint32_t sheet, emscripten::val comment) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return emscripten::val::undefined();
   }
   JsNarrowNumericReader reader("Sheet.addThreadedComment");
@@ -863,8 +848,7 @@ emscripten::val JsWorkbook::addThreadedComment(uint32_t sheet, emscripten::val c
 }
 
 void JsWorkbook::editThreadedComment(uint32_t sheet, const std::string& id, emscripten::val patch) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Sheet.updateThreadedComment");
@@ -899,8 +883,7 @@ emscripten::val JsWorkbook::getPersons() const {
 }
 
 emscripten::val JsWorkbook::addPerson(emscripten::val person) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return emscripten::val::undefined();
   }
   JsNarrowNumericReader reader("Workbook.addPerson");

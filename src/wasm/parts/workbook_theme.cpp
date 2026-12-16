@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -72,7 +73,7 @@ emscripten::val JsWorkbook::getThemeColors() const {
     return emscripten::val::undefined();
   }
   emscripten::val list = emscripten::val::array();
-  for (uint32_t i = 0; i < 12U; ++i) {
+  for (uint32_t i = 0; i < std::size(colors.argb); ++i) {
     list.set(i, colors.argb[i]);
   }
   emscripten::val o = emscripten::val::object();
@@ -95,8 +96,7 @@ emscripten::val JsWorkbook::getThemeFonts() const {
 }
 
 void JsWorkbook::setThemeColors(emscripten::val colors) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   fm_theme_colors_t tc = FM_STRUCT_INIT(fm_theme_colors_t);
@@ -120,8 +120,7 @@ void JsWorkbook::setThemeColors(emscripten::val colors) {
 }
 
 void JsWorkbook::setThemeFonts(emscripten::val fonts) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Workbook.setThemeFonts");
@@ -150,8 +149,7 @@ void JsWorkbook::resetTheme() {
 }
 
 void JsWorkbook::applyTheme(emscripten::val bytes) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   std::vector<uint8_t> data;
@@ -164,8 +162,7 @@ void JsWorkbook::applyTheme(emscripten::val bytes) {
 }
 
 emscripten::val JsWorkbook::saveTheme() const {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return emscripten::val::undefined();
   }
   uint8_t* out = nullptr;
@@ -175,8 +172,7 @@ emscripten::val JsWorkbook::saveTheme() const {
 }
 
 emscripten::val JsWorkbook::resolveColor(emscripten::val spec, int32_t context) const {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return emscripten::val::undefined();
   }
   emscripten::val holder = emscripten::val::object();
@@ -209,9 +205,9 @@ emscripten::val JsWorkbook::getEffectiveStyle(uint32_t sheet, uint32_t row, uint
   o.set("fontColor", js_resolved_color(e.font_argb, e.font_resolution));
   o.set("fillForeground", js_resolved_color(e.fill_foreground_argb, e.fill_foreground_resolution));
   o.set("fillBackground", js_resolved_color(e.fill_background_argb, e.fill_background_resolution));
-  static const char* const kSides[5] = {"left", "right", "top", "bottom", "diagonal"};
+  static const char* const kSides[] = {"left", "right", "top", "bottom", "diagonal"};
   emscripten::val borders = emscripten::val::object();
-  for (int i = 0; i < 5; ++i) {
+  for (std::size_t i = 0; i < std::size(kSides); ++i) {
     borders.set(kSides[i], js_resolved_color(e.border_argb[i], e.border_resolution[i]));
   }
   o.set("borders", borders);

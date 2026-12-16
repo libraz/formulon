@@ -123,7 +123,7 @@ emscripten::val filter_column_to_val(const fm_filter_column_t& c) {
   for (uint32_t i = 0; i < c.condition_count; ++i) {
     emscripten::val condition = emscripten::val::object();
     condition.set("operator", c.conditions[i].op);
-    condition.set("value", std::string(c.conditions[i].value != nullptr ? c.conditions[i].value : ""));
+    js_set_cstr(condition, "value", c.conditions[i].value);
     conditions.set(i, condition);
   }
   o.set("conditions", conditions);
@@ -391,8 +391,7 @@ emscripten::val get_auto_filter(const fm_workbook_t* wb, const AutoFilterOps& op
 
 void set_auto_filter(fm_workbook_t* wb, const AutoFilterOps& ops, uint32_t sheet, uint32_t table,
                      const emscripten::val& filter) {
-  if (wb == nullptr) {
-    record_invalid_handle();
+  if (!live(wb)) {
     return;
   }
   // `null` removes the filter.
@@ -487,8 +486,7 @@ void run_auto_filter(fm_workbook_t* wb, fm_status_t (*fn)(fm_workbook_t*, size_t
 
 emscripten::val evaluate_auto_filter(const fm_workbook_t* wb, const AutoFilterOps& ops, uint32_t sheet,
                                      uint32_t table) {
-  if (wb == nullptr) {
-    record_invalid_handle();
+  if (!live(wb)) {
     return emscripten::val::undefined();
   }
   size_t len = 0;

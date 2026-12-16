@@ -95,8 +95,7 @@ emscripten::val JsWorkbook::pivotCacheGetWorksheetSourceRange(uint32_t cacheId) 
 }
 
 void JsWorkbook::pivotCacheSetWorksheetSource(uint32_t cacheId, emscripten::val source) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   std::string ref;
@@ -146,8 +145,7 @@ std::string JsWorkbook::pivotCacheFieldName(uint32_t cacheId, uint32_t fieldInde
 }
 
 emscripten::val JsWorkbook::getPivotCacheFieldIndex(uint32_t cacheId, const std::string& name) const {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return emscripten::val::undefined();
   }
   std::size_t index = 0;
@@ -208,8 +206,7 @@ emscripten::val JsWorkbook::pivotCacheFieldSharedItemValue(uint32_t cacheId, uin
 
 double JsWorkbook::pivotCacheFieldAddSharedItemNumber(uint32_t cacheId, uint32_t fieldIndex, double value) {
   std::size_t index = 0;
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return 0.0;
   }
   return count_or_zero(
@@ -218,8 +215,7 @@ double JsWorkbook::pivotCacheFieldAddSharedItemNumber(uint32_t cacheId, uint32_t
 
 double JsWorkbook::pivotCacheFieldAddSharedItemDate(uint32_t cacheId, uint32_t fieldIndex, double serial) {
   std::size_t index = 0;
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return 0.0;
   }
   return count_or_zero(fm_workbook_add_pivot_cache_field_shared_item_date(handle_, cacheId, fieldIndex, serial, &index),
@@ -238,8 +234,7 @@ bool JsWorkbook::pivotCacheFieldSharedItemIsDate(uint32_t cacheId, uint32_t fiel
 
 double JsWorkbook::pivotCacheFieldAddSharedItemText(uint32_t cacheId, uint32_t fieldIndex, const std::string& utf8) {
   std::size_t index = 0;
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return 0.0;
   }
   return count_or_zero(
@@ -248,8 +243,7 @@ double JsWorkbook::pivotCacheFieldAddSharedItemText(uint32_t cacheId, uint32_t f
 
 double JsWorkbook::pivotCacheFieldAddSharedItemBool(uint32_t cacheId, uint32_t fieldIndex, bool value) {
   std::size_t index = 0;
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return 0.0;
   }
   return count_or_zero(
@@ -258,8 +252,7 @@ double JsWorkbook::pivotCacheFieldAddSharedItemBool(uint32_t cacheId, uint32_t f
 
 double JsWorkbook::pivotCacheFieldAddSharedItemBlank(uint32_t cacheId, uint32_t fieldIndex) {
   std::size_t index = 0;
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return 0.0;
   }
   return count_or_zero(fm_workbook_add_pivot_cache_field_shared_item_blank(handle_, cacheId, fieldIndex, &index),
@@ -268,8 +261,7 @@ double JsWorkbook::pivotCacheFieldAddSharedItemBlank(uint32_t cacheId, uint32_t 
 
 double JsWorkbook::pivotCacheFieldAddSharedItemError(uint32_t cacheId, uint32_t fieldIndex, int32_t errorCode) {
   std::size_t index = 0;
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return 0.0;
   }
   return count_or_zero(fm_workbook_add_pivot_cache_field_shared_item_error(
@@ -303,8 +295,7 @@ void JsWorkbook::pivotCacheRecordClear(uint32_t cacheId) {
 }
 
 emscripten::val JsWorkbook::pivotCacheRecordValue(uint32_t cacheId, uint32_t recordIndex, uint32_t fieldIndex) const {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return emscripten::val::undefined();
   }
   fm_value_t v{};
@@ -374,8 +365,7 @@ emscripten::val JsWorkbook::pivotCacheGetOptions(uint32_t cacheId) const {
 }
 
 void JsWorkbook::pivotCacheSetOptions(uint32_t cacheId, emscripten::val options) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   if (!js_value_present(options)) {
