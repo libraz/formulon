@@ -175,6 +175,7 @@ if(FM_WASM_VARIANT STREQUAL "embind")
     DEPENDS
       "${_FM_WASM_POSITIONAL_GUARD_SCRIPT}"
       "${CMAKE_CURRENT_SOURCE_DIR}/src/node_addon/parts/workbook_class.cc"
+      "${CMAKE_CURRENT_SOURCE_DIR}/src/node_addon/parts/workbook_class.h"
       "${CMAKE_CURRENT_SOURCE_DIR}/src/wasm/parts/bindings_register.cpp"
       "${CMAKE_CURRENT_SOURCE_DIR}/src/node_addon/generated/facade_scope.inc"
       "${CMAKE_CURRENT_SOURCE_DIR}/src/c_api/generated/binding_param_names.inc"
