@@ -45,6 +45,7 @@
 #include "utils/arena.h"
 #include "utils/error.h"
 #include "utils/expected.h"
+#include "utils/status_macros.h"
 #include "utils/text_ops.h"
 #include "value.h"
 #include "workbook.h"
@@ -329,12 +330,9 @@ Value eval_formulatext_lazy(const parser::AstNode& call, Arena& arena, const Fun
   if (call.as_call_arity() != 1U) {
     return Value::error(ErrorCode::Value);
   }
-  auto target = resolve_reference_rect(call.as_call_arg(0), arena, registry, ctx);
-  if (!target) {
-    return Value::error(target.error());
-  }
-  const Sheet& sheet = *target.value().sheet;
-  return map_reference_rect(target.value(), arena, [&](std::uint32_t row, std::uint32_t col) {
+  ASSIGN_OR_RETURN_WITH(auto target, resolve_reference_rect(call.as_call_arg(0), arena, registry, ctx), Value::error);
+  const Sheet& sheet = *target.sheet;
+  return map_reference_rect(target, arena, [&](std::uint32_t row, std::uint32_t col) {
     return formula_text_at(sheet, row, col, arena, ctx);
   });
 }
@@ -585,14 +583,11 @@ namespace {
 Value code_of(const Value& arg, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx) {
   const ExcelProfile profile = ctx.excel_profile();
   if (profile.host == ExcelHost::kWin365 && sbcs_codepage(profile) == SbcsCodepage::kCp932) {
-    auto text = coerce_to_text(arg);
-    if (!text) {
-      return Value::error(text.error());
-    }
-    if (text.value().empty()) {
+    ASSIGN_OR_RETURN_WITH(auto text, coerce_to_text(arg), Value::error);
+    if (text.empty()) {
       return Value::error(ErrorCode::Value);
     }
-    const Utf8DecodeResult decoded = decode_first_utf8_codepoint(text.value());
+    const Utf8DecodeResult decoded = decode_first_utf8_codepoint(text);
     if (!decoded.valid) {
       return Value::error(ErrorCode::Value);
     }
@@ -614,16 +609,13 @@ Value code_of(const Value& arg, Arena& arena, const FunctionRegistry& registry, 
 Value lenb_of(const Value& arg, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx) {
   const ExcelProfile profile = ctx.excel_profile();
   if (profile.host == ExcelHost::kWin365 && locale_facts(profile).dbcs_codepage != DbcsCodepage::kNone) {
-    auto text = coerce_to_text(arg);
-    if (!text) {
-      return Value::error(text.error());
-    }
+    ASSIGN_OR_RETURN_WITH(auto text, coerce_to_text(arg), Value::error);
     const DbcsCodepage dbcs_codepage = locale_facts(profile).dbcs_codepage;
     std::uint64_t bytes = 0;
     std::size_t i = 0;
-    while (i < text.value().size()) {
+    while (i < text.size()) {
       std::size_t step = 0;
-      const std::uint32_t cp = decode_utf8_step(text.value(), i, &step);
+      const std::uint32_t cp = decode_utf8_step(text, i, &step);
       if (step == 0U) {
         break;
       }

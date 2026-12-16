@@ -18,6 +18,7 @@
 #include "parser/ast.h"
 #include "utils/arena.h"
 #include "utils/error.h"
+#include "utils/status_macros.h"
 #include "utils/text_ops.h"
 #include "utils/utf8_length.h"
 #include "value.h"
@@ -256,11 +257,8 @@ Value eval_textjoin_lazy(const parser::AstNode& call, Arena& arena, const Functi
     if (ignore_v.is_error()) {
       return ignore_v;
     }
-    auto ignore_c = coerce_to_bool(ignore_v);
-    if (!ignore_c) {
-      return Value::error(ignore_c.error());
-    }
-    ignore_empty = ignore_c.value();
+    ASSIGN_OR_RETURN_WITH(auto ignore_c, coerce_to_bool(ignore_v), Value::error);
+    ignore_empty = ignore_c;
   }
   if (delim_cell_error.is_error()) {
     return delim_cell_error;

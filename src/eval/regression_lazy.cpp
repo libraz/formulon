@@ -37,6 +37,7 @@
 #include "utils/arena.h"
 #include "utils/error.h"
 #include "utils/index_sort.h"
+#include "utils/status_macros.h"
 #include "utils/subnormal_flush.h"
 #include "value.h"
 
@@ -375,16 +376,10 @@ Value eval_frequency_lazy(const parser::AstNode& call, Arena& arena, const Funct
     }
     return std::move(r.value());
   };
-  auto data_resolved = resolve(call.as_call_arg(0));
-  if (!data_resolved) {
-    return Value::error(data_resolved.error());
-  }
-  RangeResult data_arr = std::move(data_resolved.value());
-  auto bins_resolved = resolve(call.as_call_arg(1));
-  if (!bins_resolved) {
-    return Value::error(bins_resolved.error());
-  }
-  RangeResult bins_arr = std::move(bins_resolved.value());
+  ASSIGN_OR_RETURN_WITH(auto data_resolved, resolve(call.as_call_arg(0)), Value::error);
+  RangeResult data_arr = std::move(data_resolved);
+  ASSIGN_OR_RETURN_WITH(auto bins_resolved, resolve(call.as_call_arg(1)), Value::error);
+  RangeResult bins_arr = std::move(bins_resolved);
 
   // Error propagation: data_array errors propagate verbatim (leftmost
   // wins, row-major scan). bins_array errors are silently skipped — Mac

@@ -34,6 +34,7 @@
 #include "utils/arena.h"
 #include "utils/cancellation_snap.h"
 #include "utils/error.h"
+#include "utils/status_macros.h"
 #include "value.h"
 
 namespace formulon {
@@ -189,16 +190,12 @@ Value eval_chisq_test_lazy(const parser::AstNode& call, Arena& arena, const Func
   }
   // Resolved without the scalar rejection so an error argument propagates
   // before the shape check.
-  auto actual_resolved = resolve_range_arg_na(call.as_call_arg(0), arena, registry, ctx);
-  if (!actual_resolved) {
-    return Value::error(actual_resolved.error());
-  }
-  RangeResult actual = std::move(actual_resolved.value());
-  auto expected_resolved = resolve_range_arg_na(call.as_call_arg(1), arena, registry, ctx);
-  if (!expected_resolved) {
-    return Value::error(expected_resolved.error());
-  }
-  RangeResult expected = std::move(expected_resolved.value());
+  ASSIGN_OR_RETURN_WITH(auto actual_resolved, resolve_range_arg_na(call.as_call_arg(0), arena, registry, ctx),
+                        Value::error);
+  RangeResult actual = std::move(actual_resolved);
+  ASSIGN_OR_RETURN_WITH(auto expected_resolved, resolve_range_arg_na(call.as_call_arg(1), arena, registry, ctx),
+                        Value::error);
+  RangeResult expected = std::move(expected_resolved);
   // Errors propagate, left-to-right (actual first).
   if (const Value* error_cell = first_error(actual.cells)) {
     return *error_cell;

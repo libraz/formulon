@@ -30,6 +30,7 @@
 #include "utils/arena.h"
 #include "utils/date_time.h"
 #include "utils/error.h"
+#include "utils/status_macros.h"
 #include "value.h"
 
 namespace formulon {
@@ -290,17 +291,11 @@ Value invalid_weekend_for_errors(const Value& weekend, bool add_days, Arena& are
 
 // `a[0]` is the start, `a[1]` the day count or end date and, for the .INTL forms, `a[2]` the weekend.
 Value workday_cell(const WorkdayCall& c, const Value* a, std::uint32_t n) {
-  auto first_n = coerce_to_number(a[0]);
-  if (!first_n) {
-    return Value::error(first_n.error());
-  }
-  auto second_n = coerce_to_number(a[1]);
-  if (!second_n) {
-    return Value::error(second_n.error());
-  }
+  ASSIGN_OR_RETURN_WITH(auto first_n, coerce_to_number(a[0]), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto second_n, coerce_to_number(a[1]), Value::error);
   // WORKDAY truncates a fractional start before the range check.
-  const double start = c.add_days ? std::trunc(first_n.value()) : first_n.value();
-  const double second = second_n.value();
+  const double start = c.add_days ? std::trunc(first_n) : first_n;
+  const double second = second_n;
   if (!is_valid_workday_serial(start, c.date1904) ||
       !(c.add_days ? is_valid_workday_count(second, c.date1904) : is_valid_workday_serial(second, c.date1904))) {
     return Value::error(ErrorCode::Num);

@@ -40,6 +40,7 @@
 #include "parser/reference.h"
 #include "utils/arena.h"
 #include "utils/error.h"
+#include "utils/status_macros.h"
 #include "utils/strings.h"
 #include "utils/subnormal_flush.h"
 #include "value.h"
@@ -669,11 +670,8 @@ Value eval_sumproduct_lazy(const parser::AstNode& call, Arena& arena, const Func
     } else if (k == parser::NodeKind::Ref || k == parser::NodeKind::RangeOp || k == parser::NodeKind::Call) {
       // A Call (OFFSET / CHOOSE / IF after LET passthrough) is expanded the
       // same way as a literal `RangeOp` argument, keeping its row/col shape.
-      auto resolved = resolve_range_arg(arg_node, arena, registry, ctx);
-      if (!resolved) {
-        return Value::error(resolved.error());
-      }
-      auto& rr = resolved.value();
+      ASSIGN_OR_RETURN_WITH(auto resolved, resolve_range_arg(arg_node, arena, registry, ctx), Value::error);
+      auto& rr = resolved;
       a.rows = rr.rows;
       a.cols = rr.cols;
       a.cells = std::move(rr.cells);
@@ -813,11 +811,8 @@ Value eval_transpose_lazy(const parser::AstNode& call, Arena& arena, const Funct
   // `=TRANSPOSE({1,#N/A;2,3})` as an array containing #N/A at the
   // corresponding transposed position.
   if (arg.kind() == parser::NodeKind::ArrayLiteral) {
-    auto resolved = resolve_range_arg(arg, arena, registry, ctx);
-    if (!resolved) {
-      return Value::error(resolved.error());
-    }
-    const RangeResult& values = resolved.value();
+    ASSIGN_OR_RETURN_WITH(auto resolved, resolve_range_arg(arg, arena, registry, ctx), Value::error);
+    const RangeResult& values = resolved;
     const std::uint32_t in_rows = values.rows;
     const std::uint32_t in_cols = values.cols;
     const std::uint32_t out_rows = in_cols;

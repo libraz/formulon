@@ -646,13 +646,11 @@ Value eval_countifs_lazy(const parser::AstNode& call, Arena& arena, const Functi
   // Resolve the first criteria range to fix the expected shape.
   std::vector<std::vector<Value>> criteria_cells;
   std::vector<Value> criteria;
-  auto first_resolved = resolve_conditional_range(call.as_call_arg(0), arena, registry, ctx);
-  if (!first_resolved) {
-    return Value::error(first_resolved.error());
-  }
-  const CriteriaShape expected = CriteriaShape::of(first_resolved.value());
-  const double tail = unpopulated_tail(first_resolved.value());
-  std::vector<Value> first_cells = std::move(first_resolved.value().range.cells);
+  ASSIGN_OR_RETURN_WITH(auto first_resolved, resolve_conditional_range(call.as_call_arg(0), arena, registry, ctx),
+                        Value::error);
+  const CriteriaShape expected = CriteriaShape::of(first_resolved);
+  const double tail = unpopulated_tail(first_resolved);
+  std::vector<Value> first_cells = std::move(first_resolved.range.cells);
   const std::size_t expected_size = expected.size;
   // Error criterion is NOT propagated; it filters error cells (see
   // `parse_criterion` ValueKind::Error).

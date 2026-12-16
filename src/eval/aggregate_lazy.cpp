@@ -563,12 +563,10 @@ Value run_counta(const std::vector<Value>& cells) {
 // LARGE / SMALL share the standalone functions' k rule
 // (`builtins_detail::kth_ascending_position`).
 Value run_large_small(std::vector<double> xs, double k_raw, bool want_large) {
-  const auto idx = builtins_detail::kth_ascending_position(k_raw, xs.size(), want_large);
-  if (!idx) {
-    return Value::error(idx.error());
-  }
-  numeric_aggregate_kernels::select_kth_preserving_sort_bits(xs, idx.value() - 1U);
-  return to_finite_value(xs[idx.value() - 1U]);
+  ASSIGN_OR_RETURN_WITH(const auto idx, builtins_detail::kth_ascending_position(k_raw, xs.size(), want_large),
+                        Value::error);
+  numeric_aggregate_kernels::select_kth_preserving_sort_bits(xs, idx - 1U);
+  return to_finite_value(xs[idx - 1U]);
 }
 
 // PERCENTILE.INC / PERCENTILE.EXC. Domain / position-formula logic lives in
@@ -688,21 +686,15 @@ Value eval_aggregate_lazy(const parser::AstNode& call, Arena& arena, const Funct
   }
 
   Value err = Value::blank();
-  auto fn_raw_or = read_scalar(call.as_call_arg(0), arena, registry, ctx);
-  if (!fn_raw_or) {
-    return Value::error(fn_raw_or.error());
-  }
-  const double code_d = std::trunc(fn_raw_or.value());
+  ASSIGN_OR_RETURN_WITH(auto fn_raw_or, read_scalar(call.as_call_arg(0), arena, registry, ctx), Value::error);
+  const double code_d = std::trunc(fn_raw_or);
   if (code_d < static_cast<double>(kFnMin) || code_d > static_cast<double>(kFnMax)) {
     return Value::error(ErrorCode::Value);
   }
   const int code = static_cast<int>(code_d);
 
-  auto opts_raw_or = read_scalar(call.as_call_arg(1), arena, registry, ctx);
-  if (!opts_raw_or) {
-    return Value::error(opts_raw_or.error());
-  }
-  const double options_d = std::trunc(opts_raw_or.value());
+  ASSIGN_OR_RETURN_WITH(auto opts_raw_or, read_scalar(call.as_call_arg(1), arena, registry, ctx), Value::error);
+  const double options_d = std::trunc(opts_raw_or);
   if (options_d < 0.0 || options_d > 7.0) {
     return Value::error(ErrorCode::Value);
   }
@@ -742,11 +734,8 @@ Value eval_aggregate_lazy(const parser::AstNode& call, Arena& arena, const Funct
     std::vector<double> xs = to_numbers(cells);
     // The runners sort their copy; the last (or only) evaluation hands `xs` over.
     const auto at_k = [&](const Value& k_value, bool last) -> Value {
-      auto k_raw_or = scalar_number(k_value);
-      if (!k_raw_or) {
-        return Value::error(k_raw_or.error());
-      }
-      const double k_raw = k_raw_or.value();
+      ASSIGN_OR_RETURN_WITH(auto k_raw_or, scalar_number(k_value), Value::error);
+      const double k_raw = k_raw_or;
       const auto data = [&]() -> std::vector<double> {
         if (last) {
           return std::move(xs);
@@ -875,13 +864,12 @@ Value eval_countblank_lazy(const parser::AstNode& call, Arena& arena, const Func
         return ref;
       }
       if (ref.is_ref() && ref.as_ref().form == RefForm::kArea) {
-        auto read = deref_cells(ref, /*allow_span3d=*/false, arena, registry, ctx, ReadCount::kCounted);
-        if (!read) {
-          return Value::error(read.error());
-        }
+        ASSIGN_OR_RETURN_WITH(auto read,
+                              deref_cells(ref, /*allow_span3d=*/false, arena, registry, ctx, ReadCount::kCounted),
+                              Value::error);
         const RefArea& area = ref.as_ref().areas[0];
         double occupied = 0.0;
-        for (const Value& cell : read.value().cells) {
+        for (const Value& cell : read.cells) {
           if (!is_empty(cell)) {
             occupied += 1.0;
           }
@@ -896,11 +884,8 @@ Value eval_countblank_lazy(const parser::AstNode& call, Arena& arena, const Func
       continue;
     }
     if (k == parser::NodeKind::Ref || is_range_shaped_ast(node)) {
-      auto resolved = resolve_range_arg(node, arena, registry, ctx);
-      if (!resolved) {
-        return Value::error(resolved.error());
-      }
-      const std::vector<Value>& cells = resolved.value().cells;
+      ASSIGN_OR_RETURN_WITH(auto resolved, resolve_range_arg(node, arena, registry, ctx), Value::error);
+      const std::vector<Value>& cells = resolved.cells;
       std::uint32_t declared_rows = 0;
       std::uint32_t declared_cols = 0;
       double declared = static_cast<double>(cells.size());

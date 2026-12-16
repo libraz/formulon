@@ -18,6 +18,7 @@
 #include "parser/ast.h"
 #include "utils/arena.h"
 #include "utils/error.h"
+#include "utils/status_macros.h"
 #include "value.h"
 
 namespace formulon {
@@ -89,11 +90,8 @@ Value eval_node_as_array(const parser::AstNode& node, Arena& arena, const Functi
   // ArrayLiteral keeps its per-cell errors instead of short-circuiting.
   if (k == parser::NodeKind::Ref || k == parser::NodeKind::RangeOp || is_range_producing_call(target) ||
       k == parser::NodeKind::ArrayLiteral) {
-    auto resolved = resolve_range_arg(target, arena, registry, ctx);
-    if (!resolved) {
-      return Value::error(resolved.error());
-    }
-    auto& rr = resolved.value();
+    ASSIGN_OR_RETURN_WITH(auto resolved, resolve_range_arg(target, arena, registry, ctx), Value::error);
+    auto& rr = resolved;
     return array_value_or_num_error(make_array_value(arena, rr.rows, rr.cols, rr.cells));
   }
 

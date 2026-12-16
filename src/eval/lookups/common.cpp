@@ -136,11 +136,10 @@ Value read_table_cell(const ReferenceTable& table, std::uint32_t row, std::uint3
                       const FunctionRegistry& registry, const EvalContext& ctx) {
   const std::uint32_t sheet_row = table.declared.row_first + row;
   const std::uint32_t sheet_col = table.declared.col_first + col;
-  auto cell = read_table_block(table, sheet_row, sheet_row, sheet_col, sheet_col, arena, registry, ctx);
-  if (!cell) {
-    return Value::error(cell.error());
-  }
-  return cell.value().front();
+  ASSIGN_OR_RETURN_WITH(auto cell,
+                        read_table_block(table, sheet_row, sheet_row, sheet_col, sheet_col, arena, registry, ctx),
+                        Value::error);
+  return cell.front();
 }
 
 std::string lookup_wildcard_key(std::string_view text, ExcelProfile profile) {

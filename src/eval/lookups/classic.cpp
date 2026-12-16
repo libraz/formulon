@@ -27,6 +27,7 @@
 #include "eval/range_args.h"
 #include "parser/ast.h"
 #include "utils/arena.h"
+#include "utils/status_macros.h"
 #include "value.h"
 
 namespace formulon {
@@ -282,14 +283,11 @@ Value eval_table_lookup_lazy(const parser::AstNode& call, Arena& arena, const Fu
     if (candidate.is_error()) {
       return candidate;
     }
-    auto index_num = coerce_to_number(candidate);
-    if (!index_num) {
-      return Value::error(index_num.error());
-    }
-    if (truncate_index(index_num.value()) < 1.0 && snap_near_integer(index_num.value()) < 1.0) {
+    ASSIGN_OR_RETURN_WITH(auto index_num, coerce_to_number(candidate), Value::error);
+    if (truncate_index(index_num) < 1.0 && snap_near_integer(index_num) < 1.0) {
       return Value::error(ErrorCode::Value);
     }
-    const double index_raw = truncate_index(snap_near_integer(index_num.value()));
+    const double index_raw = truncate_index(snap_near_integer(index_num));
     if (index_raw > static_cast<double>(result_extent)) {
       return Value::error(ErrorCode::Ref);
     }

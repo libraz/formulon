@@ -34,6 +34,7 @@
 #include "parser/ast.h"
 #include "utils/arena.h"
 #include "utils/expected.h"
+#include "utils/status_macros.h"
 #include "value.h"
 
 namespace formulon {
@@ -295,11 +296,10 @@ class IndexSource {
  private:
   Value block_array(std::uint32_t row_first, std::uint32_t row_last, std::uint32_t col_first, std::uint32_t col_last,
                     Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx) const {
-    auto block = read_table_block(*table_, row_first, row_last, col_first, col_last, arena, registry, ctx);
-    if (!block) {
-      return Value::error(block.error());
-    }
-    return index_whole_array(block.value(), row_last - row_first + 1U, col_last - col_first + 1U, arena);
+    ASSIGN_OR_RETURN_WITH(auto block,
+                          read_table_block(*table_, row_first, row_last, col_first, col_last, arena, registry, ctx),
+                          Value::error);
+    return index_whole_array(block, row_last - row_first + 1U, col_last - col_first + 1U, arena);
   }
 
   const ReferenceTable* table_ = nullptr;
@@ -704,11 +704,8 @@ Value index_grid(const parser::AstNode& call, const Value& grid, Arena& arena, c
     if (indices[i].is_error()) {
       return indices[i];
     }
-    const auto n = coerce_to_number(indices[i]);
-    if (!n) {
-      return Value::error(n.error());
-    }
-    picked[i] = std::trunc(n.value());
+    ASSIGN_OR_RETURN_WITH(const auto n, coerce_to_number(indices[i]), Value::error);
+    picked[i] = std::trunc(n);
     if (picked[i] < 0.0) {
       return Value::error(ErrorCode::Value);
     }
@@ -745,11 +742,8 @@ Value index_grid(const parser::AstNode& call, const Value& grid, Arena& arena, c
 Value index_in_area(const parser::AstNode& call, const Value* area_num, Arena& arena, const FunctionRegistry& registry,
                     const EvalContext& ctx) {
   const std::uint32_t arity = call.as_call_arity();
-  const auto area = select_index_area(call, area_num, arena, registry, ctx);
-  if (!area) {
-    return Value::error(area.error());
-  }
-  const parser::AstNode& source_node = *area.value();
+  ASSIGN_OR_RETURN_WITH(const auto area, select_index_area(call, area_num, arena, registry, ctx), Value::error);
+  const parser::AstNode& source_node = *area;
   // A source that evaluates to a `Ref` is picked as a reference; its cells are read only for array indices.
   const Value source_ref =
       evaluates_to_reference(source_node) ? eval_node_ref(source_node, arena, registry, ctx) : Value::blank();
@@ -834,30 +828,26 @@ Value index_in_area(const parser::AstNode& call, const Value* area_num, Arena& a
   if (!decode_row_col(row_val, col_val, col_explicit, &row, &col, &decode_error)) {
     return Value::error(decode_error);
   }
-  const auto pick = index_pick(rows, cols, row.index, col.index, col_explicit, by_reference && by_reference.value());
-  if (!pick) {
-    return Value::error(pick.error());
-  }
+  ASSIGN_OR_RETURN_WITH(
+      const auto pick, index_pick(rows, cols, row.index, col.index, col_explicit, by_reference && by_reference.value()),
+      Value::error);
   if (picks_reference) {
-    return picked_reference(source_ref, pick.value(), arena);
+    return picked_reference(source_ref, pick, arena);
   }
-  if (pick.value().kind != IndexPickKind::kCell) {
-    const auto walked = walk_reference_table(&table, ctx);
-    if (!walked) {
-      return Value::error(walked.error());
-    }
+  if (pick.kind != IndexPickKind::kCell) {
+    RETURN_IF_ERROR_WITH(walk_reference_table(&table, ctx), Value::error);
   }
-  switch (pick.value().kind) {
+  switch (pick.kind) {
     case IndexPickKind::kRow:
-      return source->row(pick.value().row, arena, registry, ctx);
+      return source->row(pick.row, arena, registry, ctx);
     case IndexPickKind::kColumn:
-      return source->column(pick.value().col, arena, registry, ctx);
+      return source->column(pick.col, arena, registry, ctx);
     case IndexPickKind::kWhole:
       return source->whole(arena, registry, ctx);
     case IndexPickKind::kCell:
       break;
   }
-  const Value cell = source->cell(pick.value().row, pick.value().col, arena, registry, ctx);
+  const Value cell = source->cell(pick.row, pick.col, arena, registry, ctx);
   // A row number alone over a multi-row column array (not a reference) picks a 1x1 array.
   if (!col_explicit && cols == 1U && rows > 1U && !(by_reference && by_reference.value())) {
     ArrayValue* one = array_from_values(1U, 1U, &cell, 1U, arena);

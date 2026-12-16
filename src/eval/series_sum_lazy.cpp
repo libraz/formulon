@@ -20,6 +20,7 @@
 #include "parser/ast.h"
 #include "utils/arena.h"
 #include "utils/error.h"
+#include "utils/status_macros.h"
 #include "utils/subnormal_flush.h"
 #include "value.h"
 
@@ -113,11 +114,8 @@ Value eval_series_sum_lazy(const parser::AstNode& call, Arena& arena, const Func
   // below. This is the same direct-scalar / range-cell split IRR applies
   // to its cash flows.
   if (direct_scalar) {
-    auto coerced = coerce_to_number(coefficients.front());
-    if (!coerced) {
-      return Value::error(coerced.error());
-    }
-    coefficients.front() = Value::number(coerced.value());
+    ASSIGN_OR_RETURN_WITH(auto coerced, coerce_to_number(coefficients.front()), Value::error);
+    coefficients.front() = Value::number(coerced);
   }
 
   // x, n and m lift element by element.
@@ -148,11 +146,8 @@ Value eval_series_sum_lazy(const parser::AstNode& call, Arena& arena, const Func
       }
       double term_value = 0.0;
       if (!(x < 0.0 && (power < 0.0 ? std::ceil(power) : std::floor(power)) != power)) {
-        auto term = apply_pow(x, power);
-        if (!term) {
-          return Value::error(term.error());
-        }
-        term_value = term.value();
+        ASSIGN_OR_RETURN_WITH(auto term, apply_pow(x, power), Value::error);
+        term_value = term;
       }
       total += flush_subnormal(v.as_number() * term_value);
     }

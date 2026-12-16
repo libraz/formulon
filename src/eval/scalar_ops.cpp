@@ -25,6 +25,7 @@
 #include "parser/ast.h"
 #include "utils/arena.h"
 #include "utils/expected.h"  // FM_CHECK
+#include "utils/status_macros.h"
 #include "utils/subnormal_flush.h"
 #include "value.h"
 
@@ -203,11 +204,8 @@ Value apply_unary(parser::UnaryOp op, const Value& operand) {
   if (op == parser::UnaryOp::Plus) {
     return operand;
   }
-  auto coerced = coerce_to_number(operand);
-  if (!coerced) {
-    return Value::error(coerced.error());
-  }
-  const double x = coerced.value();
+  ASSIGN_OR_RETURN_WITH(auto coerced, coerce_to_number(operand), Value::error);
+  const double x = coerced;
   // `UnaryOp::Plus` is intentionally absent from this switch — the
   // identity short-circuit above handles it before any coercion. If a
   // future Plus variant ever needed numeric handling, it would have to
@@ -246,11 +244,8 @@ Value apply_arithmetic(parser::BinOp op, double lhs, double rhs) {
     case parser::BinOp::Pow: {
       // Delegates to the shared `apply_pow` helper so the `^` operator and
       // the `POWER()` builtin cannot drift apart on edge cases.
-      auto r = apply_pow(lhs, rhs);
-      if (!r) {
-        return Value::error(r.error());
-      }
-      return Value::number(r.value());
+      ASSIGN_OR_RETURN_WITH(auto r, apply_pow(lhs, rhs), Value::error);
+      return Value::number(r);
     }
     default:
       // Caller guarantees op is arithmetic.
@@ -260,18 +255,12 @@ Value apply_arithmetic(parser::BinOp op, double lhs, double rhs) {
 }
 
 Value apply_concat(const Value& lhs, const Value& rhs, Arena& arena) {
-  auto lhs_text = coerce_to_text(lhs);
-  if (!lhs_text) {
-    return Value::error(lhs_text.error());
-  }
-  auto rhs_text = coerce_to_text(rhs);
-  if (!rhs_text) {
-    return Value::error(rhs_text.error());
-  }
+  ASSIGN_OR_RETURN_WITH(auto lhs_text, coerce_to_text(lhs), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto rhs_text, coerce_to_text(rhs), Value::error);
   std::string joined;
-  joined.reserve(lhs_text.value().size() + rhs_text.value().size());
-  joined.append(lhs_text.value());
-  joined.append(rhs_text.value());
+  joined.reserve(lhs_text.size() + rhs_text.size());
+  joined.append(lhs_text);
+  joined.append(rhs_text);
   // Empty input is fine: Arena::intern returns an empty view that is still
   // a valid Text payload.
   return Value::text(arena.intern(clip_to_text_cap(joined)));

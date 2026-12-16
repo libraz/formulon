@@ -43,6 +43,7 @@
 #include "utils/arena.h"
 #include "utils/elementary_math.h"
 #include "utils/error.h"
+#include "utils/status_macros.h"
 #include "value.h"
 
 namespace formulon {
@@ -83,11 +84,8 @@ std::variant<Value, std::vector<double>> collect_rank_array(const parser::AstNod
 std::variant<Value, std::vector<double>> collect_percentrank_array(const parser::AstNode& arg_node, Arena& arena,
                                                                    const FunctionRegistry& registry,
                                                                    const EvalContext& ctx, Value* cell_error) {
-  auto resolved = resolve_range_arg(arg_node, arena, registry, ctx);
-  if (!resolved) {
-    return Value::error(resolved.error());
-  }
-  const RangeResult& range = resolved.value();
+  ASSIGN_OR_RETURN_WITH(auto resolved, resolve_range_arg(arg_node, arena, registry, ctx), Value::error);
+  const RangeResult& range = resolved;
   if (const Value* error_cell = first_error(range.cells)) {
     if (range.from_scalar || arg_node.kind() == parser::NodeKind::ArrayLiteral) {
       return *error_cell;
@@ -99,11 +97,8 @@ std::variant<Value, std::vector<double>> collect_percentrank_array(const parser:
   nums.reserve(range.cells.size());
   for (const Value& v : range.cells) {
     if (range.from_scalar) {
-      const auto n = coerce_to_number(v);
-      if (!n) {
-        return Value::error(n.error());
-      }
-      nums.push_back(n.value());
+      ASSIGN_OR_RETURN_WITH(const auto n, coerce_to_number(v), Value::error);
+      nums.push_back(n);
     } else if (v.is_number()) {
       nums.push_back(v.as_number());
     }
@@ -287,28 +282,22 @@ Value percentrank_cell(const std::vector<double>& sorted, const Value& x_v, cons
   if (x_v.is_error()) {
     return x_v;
   }
-  const auto x_or = coerce_to_number(x_v);
-  if (!x_or) {
-    return Value::error(x_or.error());
-  }
+  ASSIGN_OR_RETURN_WITH(const auto x_or, coerce_to_number(x_v), Value::error);
   if (sig_v.is_error()) {
     return sig_v;
   }
-  const auto sig_or = coerce_to_number(sig_v);
-  if (!sig_or) {
-    return Value::error(sig_or.error());
-  }
+  ASSIGN_OR_RETURN_WITH(const auto sig_or, coerce_to_number(sig_v), Value::error);
   if (cell_error.is_error()) {
     return cell_error;
   }
   // Significance truncates toward zero and must be at least 1.
-  const double sig_d = std::trunc(sig_or.value());
+  const double sig_d = std::trunc(sig_or);
   // Exclusive 2^63: `static_cast<double>(INT64_MAX)` rounds up to it and would admit it.
   if (!(sig_d >= 1.0) || sig_d >= 0x1p63) {
     return Value::error(ErrorCode::Num);
   }
   const auto significance = static_cast<std::int64_t>(sig_d);
-  const double x = x_or.value();
+  const double x = x_or;
   const std::size_t n = sorted.size();
   // Excel returns #N/A for an empty array.
   if (n == 0U) {

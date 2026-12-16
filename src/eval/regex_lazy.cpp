@@ -54,6 +54,7 @@
 #include "eval/scalar_args.h"
 #include "parser/ast.h"
 #include "utils/arena.h"
+#include "utils/status_macros.h"
 #include "utils/utf8_length.h"
 #include "value.h"
 
@@ -382,11 +383,8 @@ Value broadcast_over_text(const ArrayValue* in, Arena& arena, PerCell&& per_cell
         if (cell.is_error()) {
           return cell;
         }
-        auto t = coerce_to_text(cell);
-        if (!t) {
-          return Value::error(t.error());
-        }
-        const std::string subject = std::move(t.value());
+        ASSIGN_OR_RETURN_WITH(auto t, coerce_to_text(cell), Value::error);
+        const std::string subject = std::move(t);
         return per_cell(std::string_view(subject));
       },
       arena);

@@ -41,6 +41,7 @@
 #include "utils/a1_ref.h"
 #include "utils/arena.h"
 #include "utils/error.h"
+#include "utils/status_macros.h"
 #include "utils/strings.h"
 #include "value.h"
 #include "workbook.h"
@@ -487,14 +488,11 @@ Value eval_cell_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
   if (info_v.is_error()) {
     return info_v;
   }
-  auto info_text = coerce_to_text(info_v);
-  if (!info_text) {
-    return Value::error(info_text.error());
-  }
-  if (info_text.value().empty()) {
+  ASSIGN_OR_RETURN_WITH(auto info_text, coerce_to_text(info_v), Value::error);
+  if (info_text.empty()) {
     return Value::error(ErrorCode::Value);
   }
-  const CellKeyInfo* const key_info = find_cell_key(info_text.value());
+  const CellKeyInfo* const key_info = find_cell_key(info_text);
   const CellKey key = key_info != nullptr ? key_info->key : CellKey::kUnknown;
 
   // Reference-dependent protection query: reads the referenced cell's xf

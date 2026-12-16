@@ -494,11 +494,8 @@ Value matched_slice(const Value& ref, bool horizontal, std::uint32_t offset, Are
 /// returns the first cell of its matched return slice.
 Value eval_xlookup_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                         const EvalContext& ctx) {
-  auto planned = plan_xlookup(call, arena, registry, ctx);
-  if (!planned) {
-    return Value::error(planned.error());
-  }
-  const XlookupPlan& plan = planned.value();
+  ASSIGN_OR_RETURN_WITH(auto planned, plan_xlookup(call, arena, registry, ctx), Value::error);
+  const XlookupPlan& plan = planned;
   const Value& lookup = plan.lookup;
   const std::uint32_t r_cols = plan.r_cols;
   const bool horizontal_lookup = plan.horizontal_lookup;
@@ -618,13 +615,10 @@ Value eval_xmatch_lazy(const parser::AstNode& call, Arena& arena, const Function
     return lookup;
   }
 
-  auto resolved = resolve_range_arg(call.as_call_arg(1), arena, registry, ctx);
-  if (!resolved) {
-    return Value::error(resolved.error());
-  }
-  const std::uint32_t rows = resolved.value().rows;
-  const std::uint32_t cols = resolved.value().cols;
-  std::vector<Value> cells = std::move(resolved.value().cells);
+  ASSIGN_OR_RETURN_WITH(auto resolved, resolve_range_arg(call.as_call_arg(1), arena, registry, ctx), Value::error);
+  const std::uint32_t rows = resolved.rows;
+  const std::uint32_t cols = resolved.cols;
+  std::vector<Value> cells = std::move(resolved.cells);
   if (!dynamic_array::is_declared_vector(call.as_call_arg(1), ctx, rows, cols)) {
     return Value::error(ErrorCode::Value);
   }

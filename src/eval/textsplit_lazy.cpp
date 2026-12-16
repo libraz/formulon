@@ -17,6 +17,7 @@
 #include "parser/ast.h"
 #include "utils/arena.h"
 #include "utils/error.h"
+#include "utils/status_macros.h"
 #include "utils/strings.h"
 #include "value.h"
 
@@ -197,11 +198,8 @@ Value eval_textsplit_lazy(const parser::AstNode& call, Arena& arena, const Funct
   if (text_v.is_error()) {
     return text_v;
   }
-  auto text_c = coerce_to_text(text_v);
-  if (!text_c) {
-    return Value::error(text_c.error());
-  }
-  const std::string text = std::move(text_c.value());
+  ASSIGN_OR_RETURN_WITH(auto text_c, coerce_to_text(text_v), Value::error);
+  const std::string text = std::move(text_c);
 
   // An omitted delimiter is absent; an empty element in a given one, or
   // both delimiters absent, is #VALUE! once both have been read.
