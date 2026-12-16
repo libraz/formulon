@@ -239,18 +239,6 @@ void DecodeTextRunInto(std::string_view src, TextRunKind kind, std::string* out)
 /// references are not whitespace-normalized.
 void DecodeAttributeInto(std::string_view src, std::string* out);
 
-/// True when `src` contains at least one `&` character — i.e. the byte
-/// span needs entity decoding before it can be exposed to callers as
-/// canonical text. Cheap O(N) scan; used as a fast-path gate before the
-/// (relatively expensive) full decoder kicks in.
-bool ContainsEntities(std::string_view src) noexcept {
-  return src.find('&') != std::string_view::npos;
-}
-
-bool ContainsAttributeWhitespace(std::string_view src) noexcept {
-  return src.find_first_of("\t\n\r") != std::string_view::npos;
-}
-
 /// Reads attribute "key=\"value\"" pairs out of `raw_attrs`. Quotes may
 /// be `"` or `'`. Stops on first malformed input and returns the
 /// captured pair count so far (callers tolerate partial sets — the
@@ -343,7 +331,8 @@ std::string_view AttrOfRaw(const TagHeader& header, std::string_view name) noexc
 /// SAX path symmetric with the text-node path (`<v>` / `<t>`) which has
 /// always run through the same XML conversion helpers as text nodes.
 std::string_view DecodeAttr(std::string_view raw, std::string* scratch) {
-  if (!ContainsEntities(raw) && !ContainsAttributeWhitespace(raw)) {
+  // An entity reference or a literal TAB/LF/CR is the only reason to decode.
+  if (raw.find_first_of("&\t\n\r") == std::string_view::npos) {
     return raw;
   }
   DecodeAttributeInto(raw, scratch);
@@ -1016,19 +1005,23 @@ bool ScanCell(const char* begin, const char* end, const char** p, const TagHeade
       // exposing the record. A shared-formula follower is self-closing with
       // no body, but its `si` still has to reach the consumer so the group
       // master can be shifted into place.
+      static constexpr std::string_view kFormulaAttrNames[] = {"t",    "si",  "ref",  "ca",   "r1", "r2",
+                                                               "dt2D", "dtr", "del1", "del2", "aca"};
+      std::string_view f_attrs[std::size(kFormulaAttrNames)];
+      AttrsOfRaw(child, kFormulaAttrNames, f_attrs);
       record->has_formula = true;
-      record->f_t = AttrOfDecoded(child, "t", &scratch->f_attr_t);
-      record->f_si = AttrOfDecoded(child, "si", &scratch->f_attr_si);
-      record->f_ref = AttrOfDecoded(child, "ref", &scratch->f_attr_ref);
-      record->f_ca = AttrOfDecoded(child, "ca", &scratch->f_attr_dt[6]);
+      record->f_t = DecodeAttr(f_attrs[0], &scratch->f_attr_t);
+      record->f_si = DecodeAttr(f_attrs[1], &scratch->f_attr_si);
+      record->f_ref = DecodeAttr(f_attrs[2], &scratch->f_attr_ref);
+      record->f_ca = DecodeAttr(f_attrs[3], &scratch->f_attr_dt[6]);
       if (record->f_t == "dataTable") {
-        record->f_r1 = AttrOfDecoded(child, "r1", &scratch->f_attr_dt[0]);
-        record->f_r2 = AttrOfDecoded(child, "r2", &scratch->f_attr_dt[1]);
-        record->f_dt2d = AttrOfDecoded(child, "dt2D", &scratch->f_attr_dt[2]);
-        record->f_dtr = AttrOfDecoded(child, "dtr", &scratch->f_attr_dt[3]);
-        record->f_del1 = AttrOfDecoded(child, "del1", &scratch->f_attr_dt[4]);
-        record->f_del2 = AttrOfDecoded(child, "del2", &scratch->f_attr_dt[5]);
-        record->f_aca = AttrOfDecoded(child, "aca", &scratch->f_attr_dt[7]);
+        record->f_r1 = DecodeAttr(f_attrs[4], &scratch->f_attr_dt[0]);
+        record->f_r2 = DecodeAttr(f_attrs[5], &scratch->f_attr_dt[1]);
+        record->f_dt2d = DecodeAttr(f_attrs[6], &scratch->f_attr_dt[2]);
+        record->f_dtr = DecodeAttr(f_attrs[7], &scratch->f_attr_dt[3]);
+        record->f_del1 = DecodeAttr(f_attrs[8], &scratch->f_attr_dt[4]);
+        record->f_del2 = DecodeAttr(f_attrs[9], &scratch->f_attr_dt[5]);
+        record->f_aca = DecodeAttr(f_attrs[10], &scratch->f_attr_dt[7]);
       }
       if (child.self_closing) {
         continue;
@@ -1084,8 +1077,12 @@ bool ScanRow(const char* begin, const char* end, const char** p, const TagHeader
   // Decode r= (1-based) through the shared strict lexer, so a malformed
   // row number reads here exactly as it does on the DOM path: 0, meaning
   // "no usable row number", which the consumer skips.
+  static constexpr std::string_view kRowAttrNames[] = {
+      "r", "ht", "hidden", "customHeight", "outlineLevel", "customFormat", "s", "ph", "collapsed"};
+  std::string_view row_attrs[std::size(kRowAttrNames)];
+  AttrsOfRaw(row_header, kRowAttrNames, row_attrs);
   std::uint32_t row_1based = 0;
-  const std::string_view r_attr = AttrOfDecoded(row_header, "r", &scratch->row_attr_r);
+  const std::string_view r_attr = DecodeAttr(row_attrs[0], &scratch->row_attr_r);
   if (!parse_xsd_nonneg_int(r_attr, &row_1based)) {
     row_1based = 0;
   }
@@ -1097,14 +1094,14 @@ bool ScanRow(const char* begin, const char* end, const char** p, const TagHeader
     // once during the callback.
     RowRecord rec;
     rec.row_1based = row_1based;
-    rec.ht = AttrOfDecoded(row_header, "ht", &scratch->row_attr_ht);
-    rec.hidden = AttrOfDecoded(row_header, "hidden", &scratch->row_attr_hidden);
-    rec.custom_height = AttrOfDecoded(row_header, "customHeight", &scratch->row_attr_custom_height);
-    rec.outline_level = AttrOfDecoded(row_header, "outlineLevel", &scratch->row_attr_outline_level);
-    rec.custom_format = AttrOfDecoded(row_header, "customFormat", &scratch->row_attr_custom_format);
-    rec.style = AttrOfDecoded(row_header, "s", &scratch->row_attr_style);
-    rec.ph = AttrOfDecoded(row_header, "ph", &scratch->row_attr_ph);
-    rec.collapsed = AttrOfDecoded(row_header, "collapsed", &scratch->row_attr_collapsed);
+    rec.ht = DecodeAttr(row_attrs[1], &scratch->row_attr_ht);
+    rec.hidden = DecodeAttr(row_attrs[2], &scratch->row_attr_hidden);
+    rec.custom_height = DecodeAttr(row_attrs[3], &scratch->row_attr_custom_height);
+    rec.outline_level = DecodeAttr(row_attrs[4], &scratch->row_attr_outline_level);
+    rec.custom_format = DecodeAttr(row_attrs[5], &scratch->row_attr_custom_format);
+    rec.style = DecodeAttr(row_attrs[6], &scratch->row_attr_style);
+    rec.ph = DecodeAttr(row_attrs[7], &scratch->row_attr_ph);
+    rec.collapsed = DecodeAttr(row_attrs[8], &scratch->row_attr_collapsed);
     auto rs = cb.on_row_start(cb.user_data, rec);
     if (!rs) {
       *err = std::move(rs.error());

@@ -861,6 +861,24 @@ TEST(SaxXmlReader, RowSemanticAttributesDecodeIndependently) {
   EXPECT_EQ(cap.rows[0].outline_level, "2");
 }
 
+TEST(SaxXmlReader, FormulaAttributesDecodeInAnyOrder) {
+  const std::string xml =
+      "<worksheet><sheetData>"
+      "<row r=\"1\"><c r=\"A1\"><f ref=\"A1:&#65;2\" si=\"&#55;\" t=\"shar&#101;d\" si=\"9\">B1</f><v>1</v></c>"
+      "<c r=\"A2\"><f si=\"7\" t=\"shared\"/><v>2</v></c></row>"
+      "</sheetData></worksheet>";
+  Capture cap;
+  ASSERT_TRUE(static_cast<bool>(scan_sheet_data(SpanOf(xml), MakeCallbacks(&cap))));
+  ASSERT_EQ(cap.cells.size(), 2U);
+  EXPECT_EQ(cap.cells[0].f_t, "shared");
+  EXPECT_EQ(cap.cells[0].f_si, "7");
+  EXPECT_EQ(cap.cells[0].f_ref, "A1:A2");
+  EXPECT_EQ(cap.cells[0].formula, "B1");
+  EXPECT_EQ(cap.cells[1].f_t, "shared");
+  EXPECT_EQ(cap.cells[1].f_si, "7");
+  EXPECT_EQ(cap.cells[1].f_ref, "");
+}
+
 TEST(SaxXmlReader, MixedFormulaAndLiteralCellsInOneRow) {
   const std::string xml =
       "<worksheet><sheetData>"
