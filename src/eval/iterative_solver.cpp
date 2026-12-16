@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <functional>
 #include <limits>
+#include <numeric>
 #include <queue>
 #include <string_view>
 #include <unordered_map>
@@ -119,6 +120,39 @@ double abs_delta(const ConvergenceSnapshot& prev, const ConvergenceSnapshot& cur
       return std::numeric_limits<double>::infinity();
   }
   return std::numeric_limits<double>::infinity();
+}
+
+// Kahn's topological order over `successors`, breaking ties by the lowest
+// `position`; `pending` holds each node's unmet predecessor count and is
+// consumed. Nodes flagged in `skipped` (when given) are left out.
+std::vector<std::size_t> order_by_position(const std::vector<std::vector<std::size_t>>& successors,
+                                           std::vector<std::size_t>& pending, const std::vector<std::size_t>& position,
+                                           const std::vector<bool>* skipped) {
+  const auto later = [&](std::size_t a, std::size_t b) { return position[a] > position[b]; };
+  std::priority_queue<std::size_t, std::vector<std::size_t>, decltype(later)> ready(later);
+  std::size_t kept = 0U;
+  for (std::size_t node = 0; node < successors.size(); ++node) {
+    if (skipped != nullptr && (*skipped)[node]) {
+      continue;
+    }
+    ++kept;
+    if (pending[node] == 0U) {
+      ready.push(node);
+    }
+  }
+  std::vector<std::size_t> order;
+  order.reserve(kept);
+  while (!ready.empty()) {
+    const std::size_t node = ready.top();
+    ready.pop();
+    order.push_back(node);
+    for (const std::size_t next : successors[node]) {
+      if (--pending[next] == 0U) {
+        ready.push(next);
+      }
+    }
+  }
+  return order;
 }
 
 }  // namespace
@@ -349,24 +383,10 @@ void fuse_cyclic_components(std::vector<std::vector<CellNodeId>>* components, co
       }
     }
   }
-  const auto later = [&](std::size_t a, std::size_t b) { return position[a] > position[b]; };
-  std::priority_queue<std::size_t, std::vector<std::size_t>, decltype(later)> ready(later);
-  for (std::size_t i = 0; i < merged.size(); ++i) {
-    if (pending[i] == 0U) {
-      ready.push(i);
-    }
-  }
   std::vector<std::vector<CellNodeId>> ordered;
   ordered.reserve(merged.size());
-  while (!ready.empty()) {
-    const std::size_t i = ready.top();
-    ready.pop();
+  for (const std::size_t i : order_by_position(successors, pending, position, nullptr)) {
     ordered.push_back(std::move(merged[i]));
-    for (const std::size_t next : successors[i]) {
-      if (--pending[next] == 0U) {
-        ready.push(next);
-      }
-    }
   }
   comps = std::move(ordered);
 }
@@ -499,32 +519,7 @@ std::vector<std::size_t> order_non_members(const SettleOutcome& outcome) {
     }
   }
 
-  const auto later = [&](std::size_t left, std::size_t right) { return position[left] > position[right]; };
-  std::priority_queue<std::size_t, std::vector<std::size_t>, decltype(later)> ready(later);
-  std::size_t non_member_count = 0U;
-  for (std::size_t node = 0; node < count; ++node) {
-    if (is_member[node]) {
-      continue;
-    }
-    ++non_member_count;
-    if (pending[node] == 0U) {
-      ready.push(node);
-    }
-  }
-
-  std::vector<std::size_t> order;
-  order.reserve(non_member_count);
-  while (!ready.empty()) {
-    const std::size_t node = ready.top();
-    ready.pop();
-    order.push_back(node);
-    for (const std::size_t reader : readers[node]) {
-      if (--pending[reader] == 0U) {
-        ready.push(reader);
-      }
-    }
-  }
-  return order;
+  return order_by_position(readers, pending, position, &is_member);
 }
 
 SettleOutcome settle_cycle_by_reads(
@@ -535,9 +530,7 @@ SettleOutcome settle_cycle_by_reads(
   // still changes its read order at the pass limit remains unresolved.
   constexpr int kMaxPasses = 4;
   std::vector<std::size_t> order(count);
-  for (std::size_t i = 0; i < count; ++i) {
-    order[i] = i;
-  }
+  std::iota(order.begin(), order.end(), std::size_t{0});
   std::vector<std::vector<std::size_t>> reads(count);
   std::vector<std::vector<ObservedReadRegion>> regions(count);
   std::vector<std::size_t> position(count);
@@ -619,9 +612,7 @@ SettleOutcome settle_cycle_by_reads(
     }
   }
   std::vector<std::size_t> members(count);
-  for (std::size_t i = 0; i < count; ++i) {
-    members[i] = i;
-  }
+  std::iota(members.begin(), members.end(), std::size_t{0});
   return finish(false, std::move(members));
 }
 
