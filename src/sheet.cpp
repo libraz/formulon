@@ -385,11 +385,12 @@ void Sheet::set_cell_array_block(std::uint32_t row, std::uint32_t col, std::uint
   }
 }
 
-void Sheet::set_cell_formula_text(std::uint32_t row, std::uint32_t col, std::string formula) {
+void Sheet::set_cell_formula_text(std::uint32_t row, std::uint32_t col, std::string formula,
+                                  std::unique_ptr<FormulaTree> tree) {
   const std::lock_guard<std::mutex> guard(*spill_mutex_);
   if (Cell* cell = find_formula_cell(rows_, row, col); cell != nullptr && !formula.empty()) {
     cell->formula_text = std::move(formula);
-    cell->tree.reset();
+    cell->tree = std::move(tree);
   }
 }
 

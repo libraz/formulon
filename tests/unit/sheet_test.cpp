@@ -706,6 +706,28 @@ TEST(SheetFormulaTree, KeptTreeIsReadAndChargedUntilTheTextChanges) {
   EXPECT_EQ(ledger->load(), 0U);
 }
 
+TEST(SheetFormulaTree, TextRewriteInstallsTheTreeItIsGivenAndKeepsTheCachedValue) {
+  const auto ledger = std::make_shared<std::atomic<std::size_t>>(0U);
+  Sheet sheet("Sheet1");
+  const parser::AstNode* root = nullptr;
+  sheet.set_cell_formula(1U, 0U, "=A1+1", KeepChainTree(ledger, &root));
+  sheet.set_cell_cached_value(1U, 0U, Value::number(7.0));
+  const std::size_t one = ledger->load();
+
+  const parser::AstNode* rewritten = nullptr;
+  sheet.set_cell_formula_text(1U, 0U, "=A1+1", KeepChainTree(ledger, &rewritten));
+  EXPECT_EQ(ReadTreeRoot(sheet, 1U, 0U), rewritten);
+  EXPECT_EQ(ledger->load(), one);
+  const Cell* cell = sheet.cell_at(1U, 0U);
+  ASSERT_NE(cell, nullptr);
+  EXPECT_EQ(cell->cached_value.as_number(), 7.0);
+
+  // A cell without a formula takes no text, and the tree it was handed is released.
+  sheet.set_cell_formula_text(2U, 0U, "=A1+1", KeepChainTree(ledger, &rewritten));
+  EXPECT_EQ(sheet.cell_at(2U, 0U), nullptr);
+  EXPECT_EQ(ledger->load(), one);
+}
+
 TEST(SheetFormulaTree, TreePastTheBudgetIsNotKept) {
   const auto ledger = std::make_shared<std::atomic<std::size_t>>(0U);
   const parser::AstNode* root = nullptr;

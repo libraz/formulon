@@ -424,8 +424,10 @@ class Sheet {
   /// Replaces the text of the formula at `(row, col)` with an equivalent
   /// spelling or a reference-shift rewrite, keeping its cached value and
   /// marks until the next recalculation. No-op for a cell that holds no
-  /// formula. Drops the cell's parsed tree.
-  void set_cell_formula_text(std::uint32_t row, std::uint32_t col, std::string formula);
+  /// formula. `tree`, when given, must be the parse of `formula` and is kept
+  /// as in `set_cell_formula`; without one the cell keeps none.
+  void set_cell_formula_text(std::uint32_t row, std::uint32_t col, std::string formula,
+                             std::unique_ptr<FormulaTree> tree = nullptr);
 
   /// Updates only the cached `Value` of an existing cell at `(row, col)`.
   ///
