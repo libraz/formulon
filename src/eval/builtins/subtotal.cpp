@@ -126,7 +126,7 @@ bool collect_numeric(const Value* args, std::uint32_t arity, std::vector<double>
     // "TRUE literal as a direct arg" (should coerce to 1). Mac Excel's
     // SUBTOTAL aligns with the range rule for both, since direct scalar
     // arguments to SUBTOTAL are unusual outside synthetic tests; the
-    // IronCalc oracle corpus exercises only range-sourced inputs.
+    // oracle corpus exercises only range-sourced inputs.
   }
   return true;
 }

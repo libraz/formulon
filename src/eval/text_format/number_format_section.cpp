@@ -540,8 +540,8 @@ void classify(Section& section, std::string_view fmt) noexcept {
   }
 
   // Excel rejects formats that mix date tokens with number-digit tokens in
-  // the same section (e.g. `mm###`). Mac Excel 365 and IronCalc both
-  // surface `#VALUE!` here. Reuse the `has_invalid_bracket` channel so
+  // the same section (e.g. `mm###`). Mac Excel 365 surfaces
+  // `#VALUE!` here. Reuse the `has_invalid_bracket` channel so
   // `apply_format` already converts the section to the value-error path.
   if (section.is_date && (int_zero + int_opt + int_pad + frac_zero + frac_opt + frac_pad) > 0) {
     section.has_invalid_bracket = true;

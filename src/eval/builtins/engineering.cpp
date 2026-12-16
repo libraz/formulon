@@ -173,7 +173,7 @@ Expected<std::string, ErrorCode> input_digit_string(const Value& v) {
     case ValueKind::Blank:
       // A blank cell reference coerces to 0 in numeric context, so Excel
       // treats BIN2OCT(blank) as BIN2OCT(0) -> "0" (likewise for the other
-      // *2* conversions). Reproduced by IronCalc on calc_tests/Decimal I32.
+      // *2* conversions).
       return std::string("0");
     case ValueKind::Error:
       return v.as_error();

@@ -231,8 +231,7 @@ Value Pmt(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
     // Mac Excel 365 rejects rate <= -1 for PMT outright with #NUM!, even
     // when the closed form would evaluate to a finite value (e.g. rate=-3
     // with integer nper). This differs from FV/PV which do compute at
-    // rate < -1 when nper is an integer (verified via IronCalc xlsx
-    // oracle).
+    // rate < -1 when nper is an integer.
     return Value::error(ErrorCode::Num);
   }
   return to_finite_value(pmt_scalar(r, n, v, f, t));

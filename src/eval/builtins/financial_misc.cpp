@@ -55,8 +55,7 @@ Expected<double, ErrorCode> dollar_scale_from_denom(double denom_raw) {
 
 Value dollar_fractional_quote(const Value* args, bool to_decimal) {
   // Excel-quirk: DOLLARDE / DOLLARFR reject a direct Bool argument with
-  // `#VALUE!` rather than coercing it to 0/1. Matches Excel 365 /
-  // IronCalc oracle.
+  // `#VALUE!` rather than coercing it to 0/1, as Excel 365 does.
   auto input = builtins_detail::read_number_pair_no_bool(args, 0, 1);
   if (!input) {
     return Value::error(input.error());

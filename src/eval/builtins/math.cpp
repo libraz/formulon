@@ -435,7 +435,7 @@ Value Odd(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 // finite-check and surface `#NUM!`.
 Value Quotient(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
   // Excel's QUOTIENT rejects boolean operands (#VALUE!) even though MOD and
-  // arithmetic operators accept them. Verified against Mac Excel 365 / IronCalc.
+  // arithmetic operators accept them. Verified against Mac Excel 365.
   auto pair = builtins_detail::read_number_pair_no_bool(args, 0, 1);
   if (!pair) {
     return Value::error(pair.error());

@@ -150,8 +150,7 @@ std::size_t trimmed_fraction_length(std::string_view s) {
 
 // Excel's `General` format code produces an ~11-character-wide numeric
 // display: fixed-point when the value fits, scientific notation otherwise.
-// This matches Mac Excel 365 / ja-JP for TEXT() calls and is the rendering
-// chosen for the IronCalc oracle goldens. See the Microsoft reference on
+// This matches Mac Excel 365 / ja-JP for TEXT() calls. See the Microsoft reference on
 // "General" number formatting:
 // https://support.microsoft.com/en-us/office/number-format-codes-5026bbd6-...
 //
