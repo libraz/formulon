@@ -884,6 +884,18 @@ class JsWorkbook {
 /// True while `handle` is held; otherwise records the disposed-workbook failure and returns false.
 bool live(const fm_workbook_t* handle);
 
+/// Getter of a sheet-scoped raw XML part.
+using XmlGetter = fm_status_t (*)(const fm_workbook_t*, size_t, const char**);
+
+/// Setter of a sheet-scoped raw XML part; NULL removes it.
+using XmlSetter = fm_status_t (*)(fm_workbook_t*, size_t, const char*);
+
+/// The XML string `getter` yields for `sheet`, `null` when absent, `undefined` after recording a failure.
+emscripten::val xml_result(const fm_workbook_t* handle, uint32_t sheet, XmlGetter getter);
+
+/// Applies `xml` (a string, or `null` to remove) through `setter`; any other type records `label` as a type error.
+void xml_set(fm_workbook_t* handle, uint32_t sheet, const emscripten::val& xml, XmlSetter setter, const char* label);
+
 /// Whether a host callback owns the workbook call on this thread.
 bool host_function_callback_active();
 
@@ -933,7 +945,7 @@ bool read_notation_options(const emscripten::val& options, const char* call, JsN
 /// `options` as the C record `fm_reference_notation_spec_t`.
 inline fm_reference_notation_spec_t notation_spec(const JsNotationOptions& options) {
   fm_reference_notation_spec_t spec = FM_STRUCT_INIT(fm_reference_notation_spec_t);
-  spec.r1c1 = options.r1c1 ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+  spec.r1c1 = js_tristate_of(options.r1c1);
   spec.has_base = options.has_base ? 1 : 0;
   spec.base_row = options.base_row;
   spec.base_col = options.base_col;

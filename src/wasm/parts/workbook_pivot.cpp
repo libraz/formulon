@@ -72,7 +72,7 @@ FilterOperand pull_filter_operand(JsNarrowNumericReader& reader, const emscripte
   }
   if (value.isNumber()) {
     const double number = value.as<double>();
-    if (integral && number >= -2147483648.0 && number <= kMaxI32 && std::floor(number) == number) {
+    if (integral && number >= kMinI32 && number <= kMaxI32 && std::floor(number) == number) {
       out.kind = FM_PIVOT_FILTER_OPERAND_KIND_INT;
       out.as_int = static_cast<int32_t>(number);
     } else {
@@ -622,9 +622,9 @@ void JsWorkbook::pivotFieldSetDateGroup(uint32_t sheet, uint32_t pivotIndex, uin
   group.periods = periods;
   group.calendar = static_cast<std::int32_t>(calendar);
   group.interval_days = intervalDays;
-  group.auto_start = autoStart ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+  group.auto_start = js_tristate_of(autoStart);
   group.start = start;
-  group.auto_end = autoEnd ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+  group.auto_end = js_tristate_of(autoEnd);
   group.end = end;
   succeeded(fm_sheet_set_pivot_field_date_group(handle_, sheet, pivotIndex, fieldIndex, &group));
 }
@@ -647,9 +647,9 @@ void JsWorkbook::pivotFieldSetNumericGroup(uint32_t sheet, uint32_t pivotIndex, 
     return;
   }
   fm_pivot_numeric_group_t group = FM_STRUCT_INIT(fm_pivot_numeric_group_t);
-  group.auto_start = autoStart ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+  group.auto_start = js_tristate_of(autoStart);
   group.start = start;
-  group.auto_end = autoEnd ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+  group.auto_end = js_tristate_of(autoEnd);
   group.end = end;
   group.interval = interval;
   succeeded(fm_sheet_set_pivot_field_numeric_group(handle_, sheet, pivotIndex, fieldIndex, &group));

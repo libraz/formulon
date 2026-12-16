@@ -510,13 +510,6 @@ val copy_doubles(const double* data, size_t n) {
   return out;
 }
 
-val range_to_val(const fm_sheet_rect_t& r) {
-  val o = val::object();
-  o.set("sheet", val(r.sheet_index));
-  o.set("rect", cell_rect_to_val(r.rect));
-  return o;
-}
-
 val data_series_to_val(const fm_chart_data_t* data, size_t index, fm_status_t& rc) {
   fm_chart_data_series_info_t s = FM_STRUCT_INIT(fm_chart_data_series_info_t);
   fm_chart_data_points_info_t pts = FM_STRUCT_INIT(fm_chart_data_points_info_t);
@@ -529,7 +522,7 @@ val data_series_to_val(const fm_chart_data_t* data, size_t index, fm_status_t& r
   o.set("seriesId", val(s.series_id));
   o.set("name", js_cstr_nullable(s.name));
   o.set("numberFormat", val(string_from_cstr(s.number_format)));
-  o.set("xNumberFormat", cstr_or_null(s.x_number_format));
+  js_set_cstr_or_null(o, "xNumberFormat", s.x_number_format);
   o.set("filtered", val(s.filtered != 0));
   o.set("values", copy_doubles(pts.values, pts.count));
   o.set("states", bytes_to_val(pts.states, pts.count));
@@ -543,7 +536,7 @@ val data_series_to_val(const fm_chart_data_t* data, size_t index, fm_status_t& r
       if (!step(rc, fm_chart_data_get_range_at(data, index, role, i, &r))) {
         break;
       }
-      push(list, range_to_val(r));
+      push(list, sheet_rect_to_val(r.sheet_index, r.rect));
     }
     ranges.set(kRoleKeys[role], list);
   }
@@ -592,7 +585,7 @@ val chart_data_to_val(const fm_chart_data_t* data, fm_status_t& rc) {
   categories.set("labels", labels);
   categories.set("levels", levels);
   categories.set("values", numeric ? copy_doubles(numbers.data(), numbers.size()) : val::null());
-  categories.set("numberFormat", cstr_or_null(info.category_number_format));
+  js_set_cstr_or_null(categories, "numberFormat", info.category_number_format);
   categories.set("generated", val(info.categories_generated != 0));
   o.set("categories", categories);
 
@@ -680,8 +673,7 @@ val JsWorkbook::getChartProperties(uint32_t sheet, uint32_t objectId) const {
 }
 
 val JsWorkbook::getChartData(uint32_t sheet, uint32_t objectId) const {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return val::undefined();
   }
   fm_chart_data_t* raw = nullptr;
@@ -691,8 +683,7 @@ val JsWorkbook::getChartData(uint32_t sheet, uint32_t objectId) const {
 }
 
 val JsWorkbook::previewChartData(uint32_t sheet, uint32_t objectId, val overrides) const {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return val::undefined();
   }
   JsNarrowNumericReader reader("Chart.getPreview");

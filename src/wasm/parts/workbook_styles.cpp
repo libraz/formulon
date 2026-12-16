@@ -442,11 +442,9 @@ emscripten::val js_cell_xf_result(fm_status_t rc, const fm_cell_xf_t& xf) {
 emscripten::val JsWorkbook::getCellXfIndex(uint32_t sheet, uint32_t row, uint32_t col) const {
   int32_t present = 0;
   uint32_t xf = 0;
-  if (!succeeded(handle_ != nullptr ? fm_sheet_get_cell_xf_index(handle_, sheet, row, col, &present, &xf)
-                                    : kBindingInvalidHandle)) {
-    return emscripten::val::undefined();
-  }
-  return present != 0 ? emscripten::val(xf) : emscripten::val::null();
+  const fm_status_t rc =
+      handle_ != nullptr ? fm_sheet_get_cell_xf_index(handle_, sheet, row, col, &present, &xf) : kBindingInvalidHandle;
+  return optional_or_null(rc, present, [&] { return emscripten::val(xf); });
 }
 
 void JsWorkbook::setCellXfIndex(uint32_t sheet, uint32_t row, uint32_t col, uint32_t xf_index) {
@@ -459,8 +457,7 @@ void JsWorkbook::clearCellXfIndex(uint32_t sheet, uint32_t row, uint32_t col) {
 }
 
 void JsWorkbook::setRangeXfIndex(uint32_t sheet, emscripten::val range, uint32_t xf_index) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Sheet.setRangeXfIndex");
@@ -513,7 +510,7 @@ emscripten::val JsWorkbook::getNumFmt(uint32_t num_fmt_id) const {
   const char* s = nullptr;
   const fm_status_t rc =
       handle_ != nullptr ? fm_workbook_get_number_format(handle_, num_fmt_id, &present, &s) : kBindingInvalidHandle;
-  return optional_or_null(rc, present, rc == 0 && present != 0 ? js_cstr_nullable(s) : emscripten::val::null());
+  return optional_or_null(rc, present, [&] { return js_cstr_nullable(s); });
 }
 
 namespace {
@@ -538,11 +535,7 @@ fm_status_t number_format_item(const fm_workbook_t* handle, size_t, size_t index
 }  // namespace
 
 emscripten::val JsWorkbook::listNumberFormats() const {
-  emscripten::val arr = emscripten::val::array();
-  if (!succeeded(js_collect_list(handle_, 0U, &count_number_formats, &number_format_item, arr))) {
-    return emscripten::val::undefined();
-  }
-  return arr;
+  return js_list_or_undefined(handle_, 0U, &count_number_formats, &number_format_item);
 }
 
 emscripten::val JsWorkbook::getDxf(uint32_t dxf_index) const {
@@ -580,8 +573,7 @@ fm_status_t add_indexed(Fn fn, fm_workbook_t* handle, const Record* record, std:
 
 template <typename Pull, typename Add>
 uint32_t JsWorkbook::add_style_record(const char* op, const emscripten::val& record, Pull&& pull, Add&& add) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return 0U;
   }
   JsNarrowNumericReader reader(op);
@@ -598,8 +590,7 @@ uint32_t JsWorkbook::add_style_record(const char* op, const emscripten::val& rec
 
 template <typename Pull, typename Apply>
 void JsWorkbook::set_style_record(const char* op, const emscripten::val& record, Pull&& pull, Apply&& apply) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader(op);
@@ -925,8 +916,7 @@ void format_alignment(PatchReader& reader, const emscripten::val& alignment, fm_
 }  // namespace
 
 void JsWorkbook::updateCellFormat(uint32_t sheet, emscripten::val range, emscripten::val patch) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Sheet.updateCellFormat");

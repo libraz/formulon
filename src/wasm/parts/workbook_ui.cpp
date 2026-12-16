@@ -327,7 +327,7 @@ emscripten::val JsWorkbook::getProtectedRange(uint32_t sheet, emscripten::val pr
     const std::string name = protectedRange.as<std::string>();
     int32_t present = 0;
     const fm_status_t rc = fm_sheet_get_protected_range(handle_, sheet, name.c_str(), &present, &r);
-    return optional_or_null(rc, present, rc == 0 && present != 0 ? protected_range_to_val(r) : emscripten::val::null());
+    return optional_or_null(rc, present, [&] { return protected_range_to_val(r); });
   }
   JsNarrowNumericReader reader("Sheet.getProtectedRange");
   if (!protectedRange.isNumber()) {
@@ -523,7 +523,7 @@ emscripten::val JsWorkbook::getHyperlink(uint32_t sheet, uint32_t row, uint32_t 
   int32_t present = 0;
   const fm_status_t rc =
       handle_ != nullptr ? fm_sheet_get_hyperlink(handle_, sheet, row, col, &present, &h) : kBindingInvalidHandle;
-  return optional_or_null(rc, present, rc == 0 && present != 0 ? hyperlink_to_val(h) : emscripten::val::null());
+  return optional_or_null(rc, present, [&] { return hyperlink_to_val(h); });
 }
 
 // ---- Data validations --------------------------------------------------
@@ -566,7 +566,7 @@ emscripten::val JsWorkbook::getValidation(uint32_t sheet, emscripten::val valida
     const std::string id = validation.as<std::string>();
     int32_t present = 0;
     const fm_status_t rc = fm_sheet_get_validation(handle_, sheet, id.c_str(), &present, &v);
-    return optional_or_null(rc, present, rc == 0 && present != 0 ? validation_to_val(v) : emscripten::val::null());
+    return optional_or_null(rc, present, [&] { return validation_to_val(v); });
   }
   JsNarrowNumericReader reader("Sheet.getValidation");
   if (!validation.isNumber()) {
@@ -660,7 +660,7 @@ void JsWorkbook::updateValidation(uint32_t sheet, const std::string& validationI
     const emscripten::val v = reader.value(patch, key, field);
     if (js_patch_key(reader, v, field, false) == JsPatchKey::kSet) {
       *op = FM_PATCH_OP_SET;
-      *value = reader.boolean_value(v, false) ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+      *value = js_tristate_of(reader.boolean_value(v, false));
     }
   };
   js_patch_u8(reader, patch, "type", "type", &p.type_op, &p.type);
@@ -792,12 +792,7 @@ fm_status_t person_item(const fm_workbook_t* handle, size_t, size_t index, emscr
 }  // namespace
 
 emscripten::val JsWorkbook::getThreadedComments(uint32_t sheet) const {
-  emscripten::val comments = emscripten::val::array();
-  if (!succeeded(
-          js_collect_list(handle_, sheet, &fm_sheet_get_threaded_comment_count, &threaded_comment_item, comments))) {
-    return emscripten::val::undefined();
-  }
-  return comments;
+  return js_list_or_undefined(handle_, sheet, &fm_sheet_get_threaded_comment_count, &threaded_comment_item);
 }
 
 emscripten::val JsWorkbook::addThreadedComment(uint32_t sheet, emscripten::val comment) {
@@ -875,11 +870,7 @@ void JsWorkbook::removeThreadedComment(uint32_t sheet, const std::string& id) {
 }
 
 emscripten::val JsWorkbook::getPersons() const {
-  emscripten::val persons = emscripten::val::array();
-  if (!succeeded(js_collect_list(handle_, 0U, &person_count, &person_item, persons))) {
-    return emscripten::val::undefined();
-  }
-  return persons;
+  return js_list_or_undefined(handle_, 0U, &person_count, &person_item);
 }
 
 emscripten::val JsWorkbook::addPerson(emscripten::val person) {
@@ -918,7 +909,7 @@ emscripten::val JsWorkbook::getPerson(const std::string& id) const {
   int32_t present = 0;
   const fm_status_t rc =
       handle_ != nullptr ? fm_workbook_get_person(handle_, id.c_str(), &present, &p) : kBindingInvalidHandle;
-  return optional_or_null(rc, present, rc == 0 && present != 0 ? person_to_val(p) : emscripten::val::null());
+  return optional_or_null(rc, present, [&] { return person_to_val(p); });
 }
 
 emscripten::val JsWorkbook::getThreadedComment(uint32_t sheet, const std::string& id) const {
@@ -926,7 +917,7 @@ emscripten::val JsWorkbook::getThreadedComment(uint32_t sheet, const std::string
   int32_t present = 0;
   const fm_status_t rc = handle_ != nullptr ? fm_sheet_get_threaded_comment(handle_, sheet, id.c_str(), &present, &c)
                                             : kBindingInvalidHandle;
-  return optional_or_null(rc, present, rc == 0 && present != 0 ? threaded_comment_to_val(c) : emscripten::val::null());
+  return optional_or_null(rc, present, [&] { return threaded_comment_to_val(c); });
 }
 
 }  // namespace parts

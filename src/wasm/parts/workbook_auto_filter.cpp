@@ -22,29 +22,12 @@ namespace parts {
 // ---- AutoFilter --------------------------------------------------------
 
 emscripten::val JsWorkbook::getSheetAutoFilterXml(uint32_t sheet) const {
-  const char* xml = nullptr;
-  if (!succeeded(handle_ != nullptr ? fm_sheet_get_auto_filter_xml(handle_, sheet, &xml) : kBindingInvalidHandle)) {
-    return emscripten::val::undefined();
-  }
-  return cstr_or_null(xml);
+  return xml_result(handle_, sheet, &fm_sheet_get_auto_filter_xml);
 }
 
 // `null` removes the AutoFilter (NULL at the C setter); "" is refused there.
 void JsWorkbook::setSheetAutoFilterXml(uint32_t sheet, const emscripten::val& xml) {
-  if (handle_ == nullptr) {
-    succeeded(kBindingInvalidHandle);
-    return;
-  }
-  if (xml.isNull()) {
-    succeeded(fm_sheet_set_auto_filter_xml(handle_, sheet, nullptr));
-    return;
-  }
-  if (!xml.isString()) {
-    record_type_error("Sheet.setAutoFilterXml xml must be a string or null");
-    return;
-  }
-  const std::string text = xml.as<std::string>();
-  succeeded(fm_sheet_set_auto_filter_xml(handle_, sheet, text.c_str()));
+  xml_set(handle_, sheet, xml, &fm_sheet_set_auto_filter_xml, "Sheet.setAutoFilterXml xml must be a string or null");
 }
 
 // ---- Typed AutoFilter --------------------------------------------------
@@ -386,7 +369,7 @@ emscripten::val get_auto_filter(const fm_workbook_t* wb, const AutoFilterOps& op
   fm_auto_filter_t f = FM_STRUCT_INIT(fm_auto_filter_t);
   int32_t present = 0;
   const fm_status_t rc = wb != nullptr ? ops.get(wb, sheet, table, &present, &f) : kBindingInvalidHandle;
-  return optional_or_null(rc, present, rc == 0 && present != 0 ? auto_filter_to_val(f) : emscripten::val::null());
+  return optional_or_null(rc, present, [&] { return auto_filter_to_val(f); });
 }
 
 void set_auto_filter(fm_workbook_t* wb, const AutoFilterOps& ops, uint32_t sheet, uint32_t table,

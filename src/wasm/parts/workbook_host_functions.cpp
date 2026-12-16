@@ -294,11 +294,8 @@ fm_status_t read_reference(fm_host_call_t* call, std::size_t arg_index, val& out
     if (status != FM_STATUS_OK) {
       return status;
     }
-    val range = val::object();
-    range.set("sheet", area.range.sheet_index);
-    range.set("rect", cell_rect_to_val(area.range.rect));
     val item = val::object();
-    item.set("range", range);
+    item.set("range", sheet_rect_to_val(area.range.sheet_index, area.range.rect));
     js_set_cstr(item, "sheetName", area.sheet_name);
     item.set("values", values);
     areas.set(static_cast<std::uint32_t>(i), item);
@@ -610,8 +607,7 @@ val JsWorkbook::addHostFunction(val input, val weak_holder) {
   spec.name = name.c_str();
   spec.description = reader.optional_string(input, "description", description, "input.description");
   spec.repeating_count = reader.u32(input, "repeatingCount", 0U, "input.repeatingCount");
-  spec.recalc_always =
-      reader.boolean(input, "recalcAlways", false, "input.recalcAlways") ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+  spec.recalc_always = js_tristate_of(reader.boolean(input, "recalcAlways", false, "input.recalcAlways"));
   const val mode = reader.value(input, "mode", "input.mode");
   if (!js_value_present(mode)) {
     reader.fail_required("input.mode");
@@ -721,10 +717,8 @@ val JsWorkbook::getHostFunction(val name) const {
   }
   auto info = FM_STRUCT_INIT(fm_host_function_info_t);
   std::int32_t present = 0;
-  if (!succeeded(fm_workbook_get_host_function(handle_, text.c_str(), &present, &info))) {
-    return val::undefined();
-  }
-  return present != 0 ? host_function_to_val(info) : val::null();
+  const fm_status_t rc = fm_workbook_get_host_function(handle_, text.c_str(), &present, &info);
+  return optional_or_null(rc, present, [&] { return host_function_to_val(info); });
 }
 
 val JsWorkbook::listHostFunctions() const {

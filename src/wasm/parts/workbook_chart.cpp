@@ -447,7 +447,7 @@ int32_t header_mode(JsNarrowNumericReader& r, const val& v, const char* field) {
   if (!js_value_present(v)) {
     return FM_TRISTATE_DEFAULT;
   }
-  return r.boolean_value(v, false) ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+  return js_tristate_of(r.boolean_value(v, false));
 }
 
 const uint32_t* data_or_null(const std::vector<uint32_t>& v) {

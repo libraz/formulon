@@ -87,7 +87,7 @@ int32_t pull_flip(JsNarrowNumericReader& reader, const emscripten::val& owner, c
     reader.fail_null(field);
     return FM_TRISTATE_DEFAULT;
   }
-  return reader.boolean_value(value, false, field) ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+  return js_tristate_of(reader.boolean_value(value, false, field));
 }
 
 struct ShapeText {
@@ -435,7 +435,7 @@ emscripten::val JsWorkbook::getShape(uint32_t sheet, uint32_t objectId) const {
   int32_t present = 0;
   const fm_status_t rc =
       handle_ != nullptr ? fm_sheet_get_shape(handle_, sheet, objectId, &present, &s) : kBindingInvalidHandle;
-  return optional_or_null(rc, present, rc == 0 && present != 0 ? shape_to_val(s) : emscripten::val::null());
+  return optional_or_null(rc, present, [&] { return shape_to_val(s); });
 }
 
 emscripten::val JsWorkbook::getShapeEffectiveStyle(uint32_t sheet, uint32_t objectId) const {

@@ -30,11 +30,6 @@ namespace formulon {
 namespace wasm {
 namespace parts {
 
-namespace {
-
-using XmlGetter = fm_status_t (*)(const fm_workbook_t*, size_t, const char**);
-using XmlSetter = fm_status_t (*)(fm_workbook_t*, size_t, const char*);
-
 emscripten::val xml_result(const fm_workbook_t* handle, uint32_t sheet, XmlGetter getter) {
   const char* xml = nullptr;
   if (!succeeded(handle != nullptr ? getter(handle, sheet, &xml) : kBindingInvalidHandle)) {
@@ -46,8 +41,7 @@ emscripten::val xml_result(const fm_workbook_t* handle, uint32_t sheet, XmlGette
 // `null` reaches the C setter as NULL (remove the element); anything but a
 // string or `null` is a type error.
 void xml_set(fm_workbook_t* handle, uint32_t sheet, const emscripten::val& xml, XmlSetter setter, const char* label) {
-  if (handle == nullptr) {
-    succeeded(kBindingInvalidHandle);
+  if (!live(handle)) {
     return;
   }
   if (xml.isNull()) {
@@ -62,9 +56,10 @@ void xml_set(fm_workbook_t* handle, uint32_t sheet, const emscripten::val& xml, 
   succeeded(setter(handle, sheet, text.c_str()));
 }
 
+namespace {
+
 emscripten::val breaks_array(const fm_workbook_t* handle, uint32_t sheet, bool rows) {
-  if (handle == nullptr) {
-    record_invalid_handle();
+  if (!live(handle)) {
     return emscripten::val::undefined();
   }
   size_t count = 0;
@@ -167,8 +162,7 @@ emscripten::val JsWorkbook::getSheetTabColor(uint32_t sheet) const {
 
 // `null` clears the tab colour; an object is read as an `fm_color_t`.
 void JsWorkbook::setSheetTabColor(uint32_t sheet, emscripten::val color) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   if (color.isNull()) {
@@ -186,8 +180,7 @@ void JsWorkbook::setSheetTabColor(uint32_t sheet, emscripten::val color) {
 // ---- Print area / titles -----------------------------------------------
 
 emscripten::val JsWorkbook::getSheetPrintArea(uint32_t sheet) const {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return emscripten::val::undefined();
   }
   size_t count = 0;
@@ -203,8 +196,7 @@ emscripten::val JsWorkbook::getSheetPrintArea(uint32_t sheet) const {
 }
 
 void JsWorkbook::setSheetPrintArea(uint32_t sheet, emscripten::val ranges) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Sheet.setPrintArea");
@@ -224,8 +216,7 @@ emscripten::val JsWorkbook::getSheetPrintTitles(uint32_t sheet) const {
 }
 
 void JsWorkbook::setSheetPrintTitles(uint32_t sheet, emscripten::val titles) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   if (!js_value_present(titles)) {
@@ -260,8 +251,7 @@ void JsWorkbook::setSheetPrintTitles(uint32_t sheet, emscripten::val titles) {
 // `null` removes the break; a record `{ first?, last?, manual? }` upserts it. Both span ends omitted (or 0)
 // cover the whole sheet, and `manual` defaults to true.
 void JsWorkbook::setSheetRowBreak(uint32_t sheet, uint32_t row, emscripten::val input) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   if (input.isNull()) {
@@ -272,7 +262,7 @@ void JsWorkbook::setSheetRowBreak(uint32_t sheet, uint32_t row, emscripten::val 
   fm_row_break_t brk = FM_STRUCT_INIT(fm_row_break_t);
   brk.first = reader.u32(input, "first", 0U, "first");
   brk.last = reader.u32(input, "last", 0U, "last");
-  brk.manual = reader.boolean(input, "manual", true, "manual") ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+  brk.manual = js_tristate_of(reader.boolean(input, "manual", true, "manual"));
   if (!reader.ok()) {
     return;
   }
@@ -280,8 +270,7 @@ void JsWorkbook::setSheetRowBreak(uint32_t sheet, uint32_t row, emscripten::val 
 }
 
 void JsWorkbook::setSheetColBreak(uint32_t sheet, uint32_t col, emscripten::val input) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   if (input.isNull()) {
@@ -292,7 +281,7 @@ void JsWorkbook::setSheetColBreak(uint32_t sheet, uint32_t col, emscripten::val 
   fm_column_break_t brk = FM_STRUCT_INIT(fm_column_break_t);
   brk.first = reader.u32(input, "first", 0U, "first");
   brk.last = reader.u32(input, "last", 0U, "last");
-  brk.manual = reader.boolean(input, "manual", true, "manual") ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+  brk.manual = js_tristate_of(reader.boolean(input, "manual", true, "manual"));
   if (!reader.ok()) {
     return;
   }
@@ -314,8 +303,7 @@ emscripten::val JsWorkbook::getSheetColBreaks(uint32_t sheet) const {
 // ---- Typed patch setters ------------------------------------------------
 
 void JsWorkbook::setSheetPageSetup(uint32_t sheet, emscripten::val setup) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Sheet.updatePageSetup");
@@ -333,8 +321,7 @@ void JsWorkbook::setSheetPageSetup(uint32_t sheet, emscripten::val setup) {
 }
 
 void JsWorkbook::setSheetPageMargins(uint32_t sheet, emscripten::val margins) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Sheet.updatePageMargins");
@@ -352,8 +339,7 @@ void JsWorkbook::setSheetPageMargins(uint32_t sheet, emscripten::val margins) {
 }
 
 void JsWorkbook::setSheetPrintOptions(uint32_t sheet, emscripten::val options) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Sheet.updatePrintOptions");
@@ -371,8 +357,7 @@ void JsWorkbook::setSheetPrintOptions(uint32_t sheet, emscripten::val options) {
 }
 
 void JsWorkbook::setSheetHeaderFooter(uint32_t sheet, emscripten::val headerFooter) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   // The six section strings must outlive the call, so their storage is declared here.

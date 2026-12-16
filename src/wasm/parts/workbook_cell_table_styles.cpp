@@ -78,11 +78,7 @@ fm_status_t table_style_item(const fm_workbook_t* handle, size_t, size_t index, 
 }  // namespace
 
 emscripten::val JsWorkbook::listCellStyles() const {
-  emscripten::val arr = emscripten::val::array();
-  if (!succeeded(js_collect_list(handle_, 0U, &count_cell_styles, &cell_style_item, arr))) {
-    return emscripten::val::undefined();
-  }
-  return arr;
+  return js_list_or_undefined(handle_, 0U, &count_cell_styles, &cell_style_item);
 }
 
 emscripten::val JsWorkbook::getCellStyle(const std::string& name) const {
@@ -90,7 +86,7 @@ emscripten::val JsWorkbook::getCellStyle(const std::string& name) const {
   int32_t present = 0;
   const fm_status_t rc =
       handle_ != nullptr ? fm_workbook_get_cell_style(handle_, name.c_str(), &present, &cs) : kBindingInvalidHandle;
-  return optional_or_null(rc, present, rc == 0 && present != 0 ? cell_style_to_val(cs) : emscripten::val::null());
+  return optional_or_null(rc, present, [&] { return cell_style_to_val(cs); });
 }
 
 void JsWorkbook::setCellStyle(emscripten::val record) {
@@ -121,11 +117,7 @@ void JsWorkbook::removeCellStyle(const std::string& name) {
 }
 
 emscripten::val JsWorkbook::listTableStyles() const {
-  emscripten::val arr = emscripten::val::array();
-  if (!succeeded(js_collect_list(handle_, 0U, &count_table_styles, &table_style_item, arr))) {
-    return emscripten::val::undefined();
-  }
-  return arr;
+  return js_list_or_undefined(handle_, 0U, &count_table_styles, &table_style_item);
 }
 
 emscripten::val JsWorkbook::getTableStyle(const std::string& name) const {
@@ -133,7 +125,7 @@ emscripten::val JsWorkbook::getTableStyle(const std::string& name) const {
   int32_t present = 0;
   const fm_status_t rc =
       handle_ != nullptr ? fm_workbook_get_table_style(handle_, name.c_str(), &present, &style) : kBindingInvalidHandle;
-  return optional_or_null(rc, present, rc == 0 && present != 0 ? table_style_to_val(style) : emscripten::val::null());
+  return optional_or_null(rc, present, [&] { return table_style_to_val(style); });
 }
 
 void JsWorkbook::setTableStyle(emscripten::val style) {

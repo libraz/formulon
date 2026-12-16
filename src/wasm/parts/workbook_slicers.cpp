@@ -92,7 +92,7 @@ emscripten::val JsWorkbook::getSlicer(uint32_t sheet, uint32_t objectId) const {
   int32_t present = 0;
   const fm_status_t rc =
       handle_ != nullptr ? fm_sheet_get_slicer(handle_, sheet, objectId, &present, &s) : kBindingInvalidHandle;
-  return optional_or_null(rc, present, rc == 0 && present != 0 ? slicer_to_val(s) : emscripten::val::null());
+  return optional_or_null(rc, present, [&] { return slicer_to_val(s); });
 }
 
 void JsWorkbook::updateSlicer(uint32_t sheet, uint32_t objectId, emscripten::val spec) {

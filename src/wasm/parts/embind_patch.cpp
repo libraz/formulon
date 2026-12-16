@@ -185,7 +185,7 @@ int32_t js_tristate(JsNarrowNumericReader& reader, const emscripten::val& owner,
   if (!reader.ok() || !js_value_present(value)) {
     return FM_TRISTATE_DEFAULT;
   }
-  return reader.boolean_value(value, false) ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+  return js_tristate_of(reader.boolean_value(value, false));
 }
 
 }  // namespace parts

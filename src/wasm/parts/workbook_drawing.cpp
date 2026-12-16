@@ -171,11 +171,7 @@ emscripten::val probe_image(emscripten::val bytes) {
 }
 
 emscripten::val JsWorkbook::listDrawingObjects(uint32_t sheet) const {
-  emscripten::val arr = emscripten::val::array();
-  if (!succeeded(js_collect_list(handle_, sheet, &fm_sheet_get_drawing_object_count, &drawing_object_item, arr))) {
-    return emscripten::val::undefined();
-  }
-  return arr;
+  return js_list_or_undefined(handle_, sheet, &fm_sheet_get_drawing_object_count, &drawing_object_item);
 }
 
 emscripten::val JsWorkbook::getDrawingObject(uint32_t sheet, uint32_t objectId) const {
@@ -183,7 +179,7 @@ emscripten::val JsWorkbook::getDrawingObject(uint32_t sheet, uint32_t objectId) 
   int32_t present = 0;
   const fm_status_t rc =
       handle_ != nullptr ? fm_sheet_get_drawing_object(handle_, sheet, objectId, &present, &d) : kBindingInvalidHandle;
-  return optional_or_null(rc, present, rc == 0 && present != 0 ? drawing_object_to_val(d) : emscripten::val::null());
+  return optional_or_null(rc, present, [&] { return drawing_object_to_val(d); });
 }
 
 emscripten::val JsWorkbook::getImage(uint32_t sheet, uint32_t objectId) const {

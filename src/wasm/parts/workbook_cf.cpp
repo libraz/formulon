@@ -28,7 +28,7 @@ fm_cfvo_t js_pull_cfvo(emscripten::val v, formulon::c_api::BorrowedStringArena* 
                        JsNarrowNumericReader& reader) {
   fm_cfvo_t out{};
   out.type = reader.u8(v, "type", 0U, "cfvo.type");
-  out.gte = reader.boolean(v, "gte", true, "cfvo.gte") ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+  out.gte = js_tristate_of(reader.boolean(v, "gte", true, "cfvo.gte"));
   const emscripten::val value = reader.value(v, "value", "cfvo.value");
   if (js_value_present(value)) {
     out.value = strings->emplace(reader.string_value(value, "cfvo.value"));
@@ -91,7 +91,7 @@ emscripten::val JsWorkbook::evaluateCfRange(uint32_t sheet, emscripten::val rang
   if (js_value_present(options) && reader.require_object(options, "options")) {
     const emscripten::val rules = reader.value(options, "timePeriodRules", "options.timePeriodRules");
     if (js_value_present(rules)) {
-      spec.time_period_rules = reader.boolean_value(rules, true) ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+      spec.time_period_rules = js_tristate_of(reader.boolean_value(rules, true));
     }
     const emscripten::val today = reader.value(options, "todaySerial", "options.todaySerial");
     if (js_value_present(today)) {
@@ -295,7 +295,7 @@ emscripten::val JsWorkbook::getCfRule(uint32_t sheet, emscripten::val cfRule) co
     const std::string id = cfRule.as<std::string>();
     int32_t present = 0;
     const fm_status_t rc = fm_sheet_get_cf_rule(handle_, sheet, id.c_str(), &present, &rule);
-    return optional_or_null(rc, present, rc == 0 && present != 0 ? cf_rule_to_val(rule) : emscripten::val::null());
+    return optional_or_null(rc, present, [&] { return cf_rule_to_val(rule); });
   }
   JsNarrowNumericReader reader("Sheet.getCfRule");
   if (!cfRule.isNumber()) {

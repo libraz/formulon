@@ -38,6 +38,7 @@
 
 #include "c_api/binding_status.h"
 #include "c_api/formulon_c.h"
+#include "utils/a1_ref.h"
 
 namespace formulon {
 namespace wasm {
@@ -57,6 +58,10 @@ constexpr double kMaxU32 = 4294967295.0;
 /// Largest `int32_t`, as the double bound handed to the numeric readers.
 // @limit: format
 constexpr double kMaxI32 = 2147483647.0;
+
+/// Smallest `int32_t`, as the double bound handed to the numeric readers.
+// @limit: format
+constexpr double kMinI32 = -2147483648.0;
 
 // ---- Value-object mirrors -----------------------------------------------
 //
@@ -171,6 +176,12 @@ T failed(fm_status_t rc) {
 /// `present`, `null` when it is 0 and absent, and `undefined` after
 /// recording the failure otherwise.
 emscripten::val optional_or_null(fm_status_t rc, int32_t present, emscripten::val item);
+
+/// As above, building the item through `build()` only when `rc` is 0 and the key was `present`.
+template <class Build>
+emscripten::val optional_or_null(fm_status_t rc, int32_t present, Build build) {
+  return optional_or_null(rc, present, rc == 0 && present != 0 ? build() : emscripten::val::null());
+}
 
 /// Returns true when a JS value is neither `undefined` nor `null`.
 bool js_value_present(const emscripten::val& value);
@@ -336,6 +347,11 @@ void js_patch_value(JsNarrowNumericReader& reader, const emscripten::val& owner,
 /// `FM_TRISTATE_DEFAULT`, `true` / `false` are `FM_TRISTATE_TRUE` / `FM_TRISTATE_FALSE`.
 int32_t js_tristate(JsNarrowNumericReader& reader, const emscripten::val& owner, const char* key, const char* field);
 
+/// `FM_TRISTATE_TRUE` for `b`, otherwise `FM_TRISTATE_FALSE`.
+inline int32_t js_tristate_of(bool b) {
+  return b ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+}
+
 /// Count getter of a count-then-`at` collection scoped to a sheet.
 using JsListCount = fm_status_t (*)(const fm_workbook_t*, size_t, size_t*);
 
@@ -347,6 +363,9 @@ using JsListItem = fm_status_t (*)(const fm_workbook_t*, size_t, size_t, emscrip
 /// `kBindingInvalidHandle` for a NULL `handle`.
 fm_status_t js_collect_list(const fm_workbook_t* handle, size_t sheet, JsListCount count, JsListItem item,
                             emscripten::val& list);
+
+/// `js_collect_list` into a fresh JS array; `undefined` after recording the failure.
+emscripten::val js_list_or_undefined(const fm_workbook_t* handle, size_t sheet, JsListCount count, JsListItem item);
 
 /// Reads the element count of a count-then-`at` collection scoped to
 /// `sheet`, recording a failure (`kBindingInvalidHandle` for a NULL
@@ -418,11 +437,14 @@ emscripten::val translate_cf_match(const fm_cf_match_info_t& m);
 /// Builds a `CellRect` `{firstRow, firstCol, lastRow, lastCol}` JS object.
 emscripten::val cell_rect_to_val(const fm_cell_rect_t& m);
 
+/// Builds a `{ sheet, rect }` JS object.
+emscripten::val sheet_rect_to_val(uint32_t sheet, const fm_cell_rect_t& rect);
+
 /// Builds a spill `{anchor, blocked, cause, rect}` JS object.
 emscripten::val spill_info_to_val(const fm_spill_info_t& info);
 
 /// The whole grid, for a list read whose range was omitted.
-constexpr fm_cell_rect_t kWholeSheetRect{0U, 0U, 1048575U, 16383U};
+constexpr fm_cell_rect_t kWholeSheetRect{0U, 0U, a1::kLastRow, a1::kLastCol};
 
 /// Builds a `PrintTitles` `{ rows, columns }` object, each axis a
 /// `{ first, last }` span or `null`; `null` when neither axis repeats.

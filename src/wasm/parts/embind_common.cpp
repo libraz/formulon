@@ -498,7 +498,7 @@ uint32_t JsNarrowNumericReader::required_u32(const emscripten::val& owner, const
 }
 
 int32_t JsNarrowNumericReader::i32_value(const emscripten::val& value, int32_t dflt, const char* field) {
-  return static_cast<int32_t>(integer_value(value, dflt, field, -2147483648.0, kMaxI32));
+  return static_cast<int32_t>(integer_value(value, dflt, field, kMinI32, kMaxI32));
 }
 
 int64_t JsNarrowNumericReader::i64(const emscripten::val& owner, const char* key, int64_t dflt, const char* field) {

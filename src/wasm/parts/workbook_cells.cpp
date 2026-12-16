@@ -138,11 +138,9 @@ emscripten::val JsWorkbook::getValue(uint32_t sheet, uint32_t row, uint32_t col)
 emscripten::val JsWorkbook::getCellPhonetic(uint32_t sheet, uint32_t row, uint32_t col) const {
   const char* text = nullptr;
   int32_t present = 0;
-  if (!succeeded(handle_ != nullptr ? fm_sheet_get_cell_phonetic(handle_, sheet, row, col, &present, &text)
-                                    : kBindingInvalidHandle)) {
-    return emscripten::val::undefined();
-  }
-  return present != 0 ? cstr_or_null(text) : emscripten::val::null();
+  const fm_status_t rc = handle_ != nullptr ? fm_sheet_get_cell_phonetic(handle_, sheet, row, col, &present, &text)
+                                            : kBindingInvalidHandle;
+  return optional_or_null(rc, present, [&] { return cstr_or_null(text); });
 }
 
 double JsWorkbook::getCellPhoneticRunCount(uint32_t sheet, uint32_t row, uint32_t col) const {
@@ -232,7 +230,7 @@ emscripten::val JsWorkbook::getLambdaText(uint32_t sheet, uint32_t row, uint32_t
   const char* text = nullptr;
   const fm_status_t rc =
       handle_ != nullptr ? fm_sheet_get_lambda_text(handle_, sheet, row, col, &present, &text) : kBindingInvalidHandle;
-  return optional_or_null(rc, present, rc == 0 && present != 0 ? js_cstr_nullable(text) : emscripten::val::null());
+  return optional_or_null(rc, present, [&] { return js_cstr_nullable(text); });
 }
 
 // ---- Iteration / metadata accessors -------------------------------------
@@ -283,11 +281,7 @@ fm_status_t passthrough_item(const fm_workbook_t* handle, size_t, size_t index, 
 }  // namespace
 
 emscripten::val JsWorkbook::listDefinedNames() const {
-  emscripten::val arr = emscripten::val::array();
-  if (!succeeded(js_collect_list(handle_, 0U, &count_defined_names, &defined_name_item, arr))) {
-    return emscripten::val::undefined();
-  }
-  return arr;
+  return js_list_or_undefined(handle_, 0U, &count_defined_names, &defined_name_item);
 }
 
 double JsWorkbook::tableCount(uint32_t sheet) const {
@@ -370,10 +364,7 @@ emscripten::val JsWorkbook::tableAt(uint32_t sheet, uint32_t idx) const {
   }
   emscripten::val o = emscripten::val::object();
   js_set_cstr(o, "name", info.name);
-  emscripten::val range = emscripten::val::object();
-  range.set("sheet", sheet);
-  range.set("rect", cell_rect_to_val(info.range));
-  o.set("range", range);
+  o.set("range", sheet_rect_to_val(sheet, info.range));
   o.set("headerRow", info.header_row_count != 0);
   o.set("totalsRow", info.totals_row_count != 0);
   o.set("columns", columns);
@@ -577,9 +568,7 @@ emscripten::val JsWorkbook::getDefinedName(const std::string& name, int32_t loca
                              ? fm_workbook_get_defined_name(handle_, name.c_str(), localSheetId, &present, &d)
                              : kBindingInvalidHandle;
   return optional_or_null(rc, present,
-                          rc == 0 && present != 0
-                              ? defined_name_to_val(d.name, d.formula, localSheetId, d.comment, d.hidden)
-                              : emscripten::val::null());
+                          [&] { return defined_name_to_val(d.name, d.formula, localSheetId, d.comment, d.hidden); });
 }
 
 void JsWorkbook::removeDefinedName(const std::string& name, int32_t localSheetId) {
@@ -594,11 +583,7 @@ bool JsWorkbook::hasPassthrough(const std::string& path) const {
 }
 
 emscripten::val JsWorkbook::listPassthroughs() const {
-  emscripten::val arr = emscripten::val::array();
-  if (!succeeded(js_collect_list(handle_, 0U, &count_passthroughs, &passthrough_item, arr))) {
-    return emscripten::val::undefined();
-  }
-  return arr;
+  return js_list_or_undefined(handle_, 0U, &count_passthroughs, &passthrough_item);
 }
 
 emscripten::val JsWorkbook::pivotLayout(uint32_t sheet, uint32_t pivotIndex) const {

@@ -39,11 +39,7 @@ fm_status_t pivot_cache_item(const fm_workbook_t* handle, size_t, size_t index, 
 }  // namespace
 
 emscripten::val JsWorkbook::listPivotCaches() const {
-  emscripten::val arr = emscripten::val::array();
-  if (!succeeded(js_collect_list(handle_, 0U, &count_pivot_caches, &pivot_cache_item, arr))) {
-    return emscripten::val::undefined();
-  }
-  return arr;
+  return js_list_or_undefined(handle_, 0U, &count_pivot_caches, &pivot_cache_item);
 }
 
 uint32_t JsWorkbook::pivotCacheCreate(uint32_t requestedId) {
@@ -88,10 +84,7 @@ emscripten::val JsWorkbook::pivotCacheGetWorksheetSourceRange(uint32_t cacheId) 
   if (present == 0) {
     return emscripten::val::null();
   }
-  emscripten::val o = emscripten::val::object();
-  o.set("sheet", emscripten::val(range.sheet_index));
-  o.set("rect", cell_rect_to_val(range.rect));
-  return o;
+  return sheet_rect_to_val(range.sheet_index, range.rect);
 }
 
 void JsWorkbook::pivotCacheSetWorksheetSource(uint32_t cacheId, emscripten::val source) {
@@ -411,12 +404,10 @@ void JsWorkbook::pivotCacheCalculatedFieldRemove(uint32_t cacheId, uint32_t fiel
 emscripten::val JsWorkbook::pivotCacheFieldFormula(uint32_t cacheId, uint32_t fieldIndex) const {
   const char* formula = nullptr;
   int32_t present = 0;
-  if (!succeeded(handle_ != nullptr
-                     ? fm_workbook_get_pivot_cache_field_formula(handle_, cacheId, fieldIndex, &present, &formula)
-                     : kBindingInvalidHandle)) {
-    return emscripten::val::undefined();
-  }
-  return present != 0 ? cstr_or_null(formula) : emscripten::val::null();
+  const fm_status_t rc =
+      handle_ != nullptr ? fm_workbook_get_pivot_cache_field_formula(handle_, cacheId, fieldIndex, &present, &formula)
+                         : kBindingInvalidHandle;
+  return optional_or_null(rc, present, [&] { return cstr_or_null(formula); });
 }
 
 uint32_t JsWorkbook::pivotCacheCalculatedItemAdd(uint32_t cacheId, uint32_t fieldIndex, const std::string& name,

@@ -19,16 +19,6 @@ namespace parts {
 
 namespace {
 
-// Builds an enumeration array; `undefined` after recording the failure.
-emscripten::val entry_list(const fm_workbook_t* handle, uint32_t sheet, JsListCount count_getter,
-                           JsListItem item_getter) {
-  emscripten::val list = emscripten::val::array();
-  if (!succeeded(js_collect_list(handle, sheet, count_getter, item_getter, list))) {
-    return emscripten::val::undefined();
-  }
-  return list;
-}
-
 fm_status_t column_entry(const fm_workbook_t* handle, size_t sheet, size_t index, emscripten::val* out) {
   fm_column_layout_info_t entry = FM_STRUCT_INIT(fm_column_layout_info_t);
   if (const fm_status_t rc = fm_sheet_get_column_layout_at(handle, sheet, index, &entry); rc != 0) {
@@ -339,8 +329,7 @@ emscripten::val JsWorkbook::getChartsheetProtection(uint32_t sheet) const {
 // `null` removes nothing on an unprotected chartsheet and is refused on a protected one; a record protects it with
 // every omitted key at Excel's dialog default.
 void JsWorkbook::setChartsheetProtection(uint32_t sheet, emscripten::val input) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   if (input.isNull()) {
@@ -369,8 +358,7 @@ void JsWorkbook::setChartsheetProtection(uint32_t sheet, emscripten::val input) 
 
 // `null` unprotects the sheet; a record protects it with every omitted key at Excel's dialog default.
 void JsWorkbook::setSheetProtection(uint32_t sheet, emscripten::val input) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   if (input.isNull()) {
@@ -405,8 +393,7 @@ void JsWorkbook::setSheetProtection(uint32_t sheet, emscripten::val input) {
 
 // Only the keys the patch gives change; `null` clears a string or `spinCount`, and an `allow*` flag takes no `null`.
 void JsWorkbook::updateSheetProtection(uint32_t sheet, emscripten::val patch) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Sheet.updateSheetProtection");
@@ -436,8 +423,7 @@ void JsWorkbook::updateSheetProtection(uint32_t sheet, emscripten::val patch) {
 }
 
 void JsWorkbook::updateSheetView(uint32_t sheet, emscripten::val patch) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Sheet.updateView");
@@ -489,8 +475,7 @@ emscripten::val JsWorkbook::getSheetSelection(uint32_t sheet) const {
 }
 
 void JsWorkbook::setSheetSelection(uint32_t sheet, emscripten::val selection) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Sheet.setSelection");
@@ -515,7 +500,7 @@ void JsWorkbook::setSheetSelection(uint32_t sheet, emscripten::val selection) {
 // ---- Column layout overrides --------------------------------------------
 
 emscripten::val JsWorkbook::getSheetColumns(uint32_t sheet) const {
-  return entry_list(handle_, sheet, &fm_sheet_get_column_layout_count, &column_entry);
+  return js_list_or_undefined(handle_, sheet, &fm_sheet_get_column_layout_count, &column_entry);
 }
 
 void JsWorkbook::setColumnWidth(uint32_t sheet, uint32_t first, uint32_t last, double width) {
@@ -549,7 +534,7 @@ void JsWorkbook::clearColumnStyle(uint32_t sheet, uint32_t first, uint32_t last)
 // ---- Row layout overrides ----------------------------------------------
 
 emscripten::val JsWorkbook::getSheetRowOverrides(uint32_t sheet) const {
-  return entry_list(handle_, sheet, &fm_sheet_get_row_layout_count, &row_entry);
+  return js_list_or_undefined(handle_, sheet, &fm_sheet_get_row_layout_count, &row_entry);
 }
 
 void JsWorkbook::setRowHeight(uint32_t sheet, uint32_t first, uint32_t last, double height) {
@@ -609,8 +594,7 @@ emscripten::val range_style_bases_result(fm_workbook_t* handle, uint32_t sheet, 
 }  // namespace
 
 emscripten::val JsWorkbook::rangeStyleBases(uint32_t sheet, emscripten::val range) const {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return emscripten::val::undefined();
   }
   JsNarrowNumericReader reader("Sheet.getRangeXfBases");
@@ -622,8 +606,7 @@ emscripten::val JsWorkbook::rangeStyleBases(uint32_t sheet, emscripten::val rang
 }
 
 emscripten::val JsWorkbook::listCellXfIndices(uint32_t sheet, emscripten::val range) const {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return emscripten::val::undefined();
   }
   JsNarrowNumericReader reader("Sheet.listCellXfIndices");
@@ -653,8 +636,7 @@ emscripten::val JsWorkbook::listCellXfIndices(uint32_t sheet, emscripten::val ra
 }
 
 emscripten::val JsWorkbook::listShowPhoneticCells(uint32_t sheet, emscripten::val range) const {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return emscripten::val::undefined();
   }
   JsNarrowNumericReader reader("Sheet.listShowPhoneticCells");
@@ -684,8 +666,7 @@ emscripten::val JsWorkbook::listShowPhoneticCells(uint32_t sheet, emscripten::va
 
 emscripten::val JsWorkbook::rangeStyleBasesExcluding(uint32_t sheet, emscripten::val range,
                                                      emscripten::val excludedRows, emscripten::val excludedCols) const {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return emscripten::val::undefined();
   }
   JsNarrowNumericReader reader("Sheet.getRangeXfBasesExcluding");
@@ -715,8 +696,7 @@ emscripten::val JsWorkbook::rangeStyleBasesExcluding(uint32_t sheet, emscripten:
 
 void JsWorkbook::remapRangeStyle(uint32_t sheet, emscripten::val range, emscripten::val fromXfs,
                                  emscripten::val toXfs) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Sheet.remapRangeXfs");
@@ -745,8 +725,7 @@ void JsWorkbook::remapRangeStyle(uint32_t sheet, emscripten::val range, emscript
 }
 
 emscripten::val JsWorkbook::snapshotRangeStyle(uint32_t sheet, emscripten::val range) const {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return emscripten::val::undefined();
   }
   JsNarrowNumericReader reader("Sheet.snapshotRangeXfs");
@@ -761,8 +740,7 @@ emscripten::val JsWorkbook::snapshotRangeStyle(uint32_t sheet, emscripten::val r
 }
 
 void JsWorkbook::restoreRangeStyle(uint32_t sheet, emscripten::val bytes) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   std::vector<uint8_t> data;
@@ -800,8 +778,7 @@ emscripten::val JsWorkbook::getSheetFormatDefaults(uint32_t sheet) const {
 }
 
 void JsWorkbook::setSheetFormatDefaults(uint32_t sheet, emscripten::val defaults) {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return;
   }
   // An omitted key keeps the stored value, `null` clears a nullable one.
@@ -825,8 +802,7 @@ void JsWorkbook::setSheetFormatDefaults(uint32_t sheet, emscripten::val defaults
 }
 
 emscripten::val JsWorkbook::getCellRectPt(uint32_t sheet, emscripten::val range, int32_t mode) const {
-  if (handle_ == nullptr) {
-    record_invalid_handle();
+  if (!live()) {
     return emscripten::val::undefined();
   }
   JsNarrowNumericReader reader("Sheet.getCellRectPt");

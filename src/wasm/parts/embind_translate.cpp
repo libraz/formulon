@@ -34,6 +34,14 @@ fm_status_t js_collect_list(const fm_workbook_t* handle, size_t sheet, JsListCou
   return rc;
 }
 
+emscripten::val js_list_or_undefined(const fm_workbook_t* handle, size_t sheet, JsListCount count, JsListItem item) {
+  emscripten::val list = emscripten::val::array();
+  if (!succeeded(js_collect_list(handle, sheet, count, item, list))) {
+    return emscripten::val::undefined();
+  }
+  return list;
+}
+
 double js_count(const fm_workbook_t* handle, size_t sheet, JsListCount count) {
   size_t n = 0;
   if (!succeeded(handle != nullptr ? count(handle, sheet, &n) : kBindingInvalidHandle)) {
@@ -114,8 +122,7 @@ emscripten::val translate_cf_match(const fm_cf_match_info_t& m) {
       bar.set("axisPositionPct", m.bar_axis_position_pct);
       bar.set("isNegative", m.bar_is_negative != 0);
       bar.set("fill", js_color_spec(m.bar_fill));
-      bar.set("border",
-              m.bar_border.kind != FM_COLOR_KIND_NONE ? js_color_spec(m.bar_border) : emscripten::val::null());
+      bar.set("border", js_color_spec_or_null(m.bar_border));
       bar.set("gradient", m.bar_gradient != 0);
       bar.set("direction", static_cast<int32_t>(m.bar_direction));
       out.set("bar", bar);
@@ -259,6 +266,13 @@ emscripten::val js_color_spec(const fm_color_t& spec) {
 
 emscripten::val js_color_spec_or_null(const fm_color_t& spec) {
   return spec.kind != FM_COLOR_KIND_NONE ? js_color_spec(spec) : emscripten::val::null();
+}
+
+emscripten::val sheet_rect_to_val(uint32_t sheet, const fm_cell_rect_t& rect) {
+  emscripten::val o = emscripten::val::object();
+  o.set("sheet", sheet);
+  o.set("rect", cell_rect_to_val(rect));
+  return o;
 }
 
 emscripten::val js_border_side(const fm_border_side_t& s) {
