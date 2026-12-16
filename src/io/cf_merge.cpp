@@ -442,8 +442,8 @@ void NormalizePieces(Sheet& sheet) {
       continue;
     }
     cf::join_tiling_ranges(block.sqref);
-    std::stable_sort(block.sqref.begin(), block.sqref.end(),
-                     [](const cf::CFCellRange& a, const cf::CFCellRange& b) { return a.first.row < b.first.row; });
+    sort_by_index(block.sqref,
+                  [](const cf::CFCellRange& a, const cf::CFCellRange& b) { return a.first.row < b.first.row; });
   }
 }
 
