@@ -70,7 +70,8 @@ export interface Sheet {
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
    *  (`StatusCode.GraphRecalcReentrant`). */
   move(insertBefore: SheetRef | null): void;
-  /** Stores a numeric literal. NaN and infinity are rejected with `StatusCode.InvalidArgument`.
+  /** Stores a numeric literal. NaN and infinity are rejected with `StatusCode.InvalidArgument`. A subnormal
+   *  (nonzero, with a magnitude below 2.2250738585072014e-308) is stored as 0, as Excel does.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
@@ -161,7 +162,8 @@ export interface Sheet {
   /** `setFormula` at the A1 address `a1`. */
   setFormula(a1: string, formula: string): void;
   /** Stores `value` through the setter its type selects: a `number` through `setNumber` (`-0` included; NaN and
-   *  infinity fail with `StatusCode.InvalidArgument`), a `string` that starts with `=` through `setFormula`
+   *  infinity fail with `StatusCode.InvalidArgument`; a subnormal is stored as 0), a `string` that starts
+   *  with `=` through `setFormula`
    *  (`'='` alone is a syntax error; `+`, `-`, `@` and the full-width `＝` do not start a formula), any other
    *  `string` through `setText`, a `boolean` through `setBool`, `null` through `setBlank` and an
    *  {@link ExcelError} through `setError`. An {@link ExcelPicture} or a `PictureValue` places the picture it names
@@ -191,7 +193,7 @@ export interface Sheet {
    *  and a violation writes nothing. A cell the engine refuses (inside an array formula or a data table) or a
    *  formula that does not parse throws with the cells before it already written, its `context` naming the
    *  cell (`row=` / `col=`). An empty `values` or empty rows write nothing. `getTypedValues` reads a block back
-   *  so that it stores unchanged.
+   *  so that it stores unchanged, except that a subnormal number is stored as 0.
    *
    *  A nonempty batch requires a worksheet. In an automatic mode, the batch writes in manual mode and
    *  restores the original mode, which can calculate the workbook if it has circular-reference state.

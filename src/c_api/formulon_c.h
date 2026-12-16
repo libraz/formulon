@@ -1453,6 +1453,8 @@ FM_API fm_status_t fm_sheet_delete_cells(fm_workbook_t* wb, size_t sheet_index, 
  * NaN or infinity is rejected rather than silently accepted and later
  * downgraded, so `ISNUMBER`, arithmetic on the cell, and a save/reload
  * round trip never disagree about whether it is a number or an error.
+ * A subnormal `value` (nonzero, with a magnitude below `DBL_MIN`) is stored
+ * as 0, as Excel does.
  *
  * A table's header cell takes the number in General format (`2024`) as text instead: the column is renamed
  * to it (`fm_sheet_rename_table_column`), and the cell holds the final
@@ -1527,7 +1529,8 @@ FM_API fm_status_t fm_sheet_set_text(fm_workbook_t* wb, size_t sheet_index, uint
  * the content and keeps the cell's own non-default format, or an explicit
  * default where it overrides a row or column format). `FM_VALUE_KIND_PICTURE` places the picture
  * `value->u.picture_id` names, replacing a formula and refused as a value write is (array-formula block, data
- * table, protected sheet). A value read with `fm_sheet_get_value` can be written back unchanged.
+ * table, protected sheet). A value read with `fm_sheet_get_value` can be written back unchanged, except that a
+ * subnormal number is stored as 0, as Excel does.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *

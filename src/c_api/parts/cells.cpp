@@ -35,6 +35,7 @@
 #include "utils/error.h"
 #include "utils/formula_text.h"
 #include "utils/status_macros.h"
+#include "utils/subnormal_flush.h"
 #include "value.h"
 #include "workbook.h"
 
@@ -214,6 +215,8 @@ fm_status_t validate_set_blank(uint32_t row, uint32_t col) {
 }
 
 fm_status_t apply_set_number(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col, double value) {
+  // Excel stores an entered subnormal as 0.
+  value = formulon::flush_subnormal(value);
   if (const auto header = table_header_cell(wb->workbook(), sheet_index, row, col)) {
     std::string text;
     formulon::format_double(text, value);

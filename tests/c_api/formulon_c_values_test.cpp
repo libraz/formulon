@@ -5,7 +5,9 @@
 // `formulon_c.h`.
 
 #include <atomic>
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <limits>
 #include <string>
@@ -105,6 +107,33 @@ TEST(FormulonCApi, SetNumberRejectsNaNAndInfinity) {
 
   // A finite value still succeeds.
   EXPECT_EQ(fm_sheet_set_number(wb.handle, 0, 0, 0, 1.5), 0);
+}
+TEST(FormulonCApi, SetNumberStoresASubnormalAsZero) {
+  // Excel stores an entered subnormal as 0; the smallest normal magnitude is kept.
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 0, 0, 1e-308), 0);
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 1, 0, -1e-310), 0);
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 2, 0, 2.5e-308), 0);
+  fm_value_t subnormal{};
+  subnormal.kind = FM_VALUE_KIND_NUMBER;
+  subnormal.u.number = 5e-309;
+  ASSERT_EQ(fm_sheet_set_value(wb.handle, 0, 3, 0, &subnormal), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 4, 0, "=5E-309"), 0);
+  ASSERT_EQ(fm_workbook_recalc(wb.handle), 0);
+
+  const auto number_at = [&](std::uint32_t row) {
+    fm_value_t v{};
+    EXPECT_EQ(fm_sheet_get_value(wb.handle, 0, row, 0, &v), 0);
+    EXPECT_EQ(v.kind, FM_VALUE_KIND_NUMBER);
+    return v.u.number;
+  };
+  for (const std::uint32_t row : {0U, 1U, 3U, 4U}) {
+    const double stored = number_at(row);
+    EXPECT_EQ(stored, 0.0) << "row " << row;
+    EXPECT_FALSE(std::signbit(stored)) << "row " << row;
+  }
+  EXPECT_EQ(number_at(2), 2.5e-308);
 }
 TEST(FormulonCApi, ParallelRecalcMatchesSerialOnWideIndependentDag) {
   WorkbookGuard serial;

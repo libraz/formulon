@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Subnormal numbers.** `fm_sheet_set_number` and `fm_sheet_set_value`, and
+  the setters over them (`setNumber`, `setValue`, `setValues`; `set_number`,
+  `set_value`, `set_values`), store a subnormal number as 0, as Excel does.
+
 ## [0.21.0] - 2026-12-15
 
 0.21 makes an inserted shape the shape Excel inserts: it carries the style,

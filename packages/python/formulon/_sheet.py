@@ -1764,7 +1764,8 @@ class Sheet(_NoCopy):
     def set_number(self, *args: Any, **kwargs: Any) -> None:
         """Store the number ``value`` at ``(row, col)``.
 
-        ``row`` and ``col`` are 0-based.
+        ``row`` and ``col`` are 0-based. A subnormal ``value`` (nonzero, with a
+        magnitude below ``sys.float_info.min``) is stored as 0, as Excel does.
 
         In automatic calculation mode, this edit can calculate before returning.
 
@@ -1978,8 +1979,9 @@ class Sheet(_NoCopy):
 
         ``None`` clears the cell (:meth:`set_blank`); a ``bool`` is a boolean
         (:meth:`set_bool`); any other real number or a ``Decimal`` is a
-        number (:meth:`set_number`); a ``str`` starting with ``=`` is a
-        formula (:meth:`set_formula`; ``"="`` alone is a syntax error, and
+        number (:meth:`set_number`; a subnormal is stored as 0); a ``str``
+        starting with ``=`` is a formula (:meth:`set_formula`; ``"="``
+        alone is a syntax error, and
         ``+``, ``-``, ``@`` or the full-width ``＝`` do not start one); any
         other ``str`` is text (:meth:`set_text`); an :class:`ExcelError` is a
         cell error (:meth:`set_error`); an :class:`ExcelPicture` places that
@@ -2615,7 +2617,7 @@ class Sheet(_NoCopy):
         or a data table, say) or a formula does not parse, the cells before it
         stay written and the error's ``context`` names the cell (``row=`` /
         ``col=``). :meth:`get_typed_values` reads a block back so that it
-        stores unchanged.
+        stores unchanged, except that a subnormal number is stored as 0.
 
         A nonempty batch requires a worksheet. In an automatic mode, the
         batch writes in manual mode and restores the original mode, which can
