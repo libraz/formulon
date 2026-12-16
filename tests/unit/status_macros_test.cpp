@@ -77,5 +77,50 @@ TEST(StatusMacrosTest, AssignOrReturnWorksInSameScopeWithMultipleUses) {
   EXPECT_EQ(21, r.value());
 }
 
+// A return type built from the error by a factory, as `_WITH` callers have.
+struct Wrapped {
+  bool failed = false;
+  int value = 0;
+  FormulonErrorCode code = FormulonErrorCode::kOk;
+};
+
+Wrapped WrapError(Error error) {
+  return Wrapped{true, 0, error.code};
+}
+
+Wrapped DoubleOrWrap(bool ok) {
+  ASSIGN_OR_RETURN_WITH(int n, FetchInt(ok), WrapError);
+  return Wrapped{false, n * 2, FormulonErrorCode::kOk};
+}
+
+Wrapped ValidateOrWrap(bool ok) {
+  RETURN_IF_ERROR_WITH(Validate(ok), WrapError);
+  return Wrapped{false, 1, FormulonErrorCode::kOk};
+}
+
+TEST(StatusMacrosTest, AssignOrReturnWithBindsValue) {
+  const Wrapped r = DoubleOrWrap(true);
+  EXPECT_FALSE(r.failed);
+  EXPECT_EQ(14, r.value);
+}
+
+TEST(StatusMacrosTest, AssignOrReturnWithWrapsError) {
+  const Wrapped r = DoubleOrWrap(false);
+  EXPECT_TRUE(r.failed);
+  EXPECT_EQ(FormulonErrorCode::kInvalidArgument, r.code);
+}
+
+TEST(StatusMacrosTest, ReturnIfErrorWithFallsThroughOnOk) {
+  const Wrapped r = ValidateOrWrap(true);
+  EXPECT_FALSE(r.failed);
+  EXPECT_EQ(1, r.value);
+}
+
+TEST(StatusMacrosTest, ReturnIfErrorWithWrapsError) {
+  const Wrapped r = ValidateOrWrap(false);
+  EXPECT_TRUE(r.failed);
+  EXPECT_EQ(FormulonErrorCode::kPreconditionFailed, r.code);
+}
+
 }  // namespace
 }  // namespace formulon
