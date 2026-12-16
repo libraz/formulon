@@ -107,35 +107,13 @@ bool is_label_role(PivotCellRole role) {
          role == PivotCellRole::BlankRow;
 }
 
-// A `numFmtId` held as decimal text; nothing for any other text.
-std::optional<std::uint16_t> parse_num_fmt_id(const std::string& text) {
-  if (text.empty() || text.size() > 5U) {
-    return std::nullopt;
-  }
-  std::uint32_t id = 0;
-  for (const char c : text) {
-    if (c < '0' || c > '9') {
-      return std::nullopt;
-    }
-    id = id * 10U + static_cast<std::uint32_t>(c - '0');
-  }
-  return id > kMaxNumFmtId ? std::nullopt : std::optional<std::uint16_t>(static_cast<std::uint16_t>(id));
-}
-
-// The number format a numeric item of the field named `field_name` is shown
-// in: the pivot field's, else its cache field's. Nothing for General.
+// The number format a numeric item of the field named `field_name` is shown in.
 std::optional<std::uint16_t> item_num_fmt_id(const pivot::PivotTable& table, const pivot::PivotCache& cache,
                                              const std::string& field_name) {
   for (std::size_t i = 0; i < table.fields().size(); ++i) {
-    if (pivot::pivot_field_display_name(table.fields()[i]) != field_name) {
-      continue;
+    if (pivot::pivot_field_display_name(table.fields()[i]) == field_name) {
+      return pivot::item_num_fmt_id(table, cache, i);
     }
-    std::optional<std::uint16_t> id = parse_num_fmt_id(table.fields()[i].number_format);
-    if (!id.has_value() && table.fields()[i].number_format.empty() && i < cache.fields().size() &&
-        cache.fields()[i].num_fmt_id.has_value() && *cache.fields()[i].num_fmt_id <= kMaxNumFmtId) {
-      id = static_cast<std::uint16_t>(*cache.fields()[i].num_fmt_id);
-    }
-    return id.has_value() && *id != 0U ? id : std::nullopt;
   }
   return std::nullopt;
 }
@@ -226,7 +204,7 @@ std::vector<ProjectedCell> project_cells(const pivot::PivotTable& table, const p
           const auto it = column_format.find(cell.col);
           code = it != column_format.end() ? &it->second : code;
         }
-        f.num_fmt = parse_num_fmt_id(*code).value_or(0U);
+        f.num_fmt = pivot::parse_num_fmt_id(*code).value_or(0U);
         break;
       }
       default:

@@ -9,6 +9,11 @@
 #ifndef FORMULON_PIVOT_PIVOT_EVALUATOR_H_
 #define FORMULON_PIVOT_PIVOT_EVALUATOR_H_
 
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string_view>
+
 #include "pivot/filter_engine.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_layout.h"
@@ -39,6 +44,16 @@ namespace formulon::pivot {
 Expected<PivotResult, Error> evaluate(const PivotTable& table, const PivotCache& cache,
                                       const PivotLayoutOptions& options = PivotLayoutOptions{},
                                       const PivotFilterEnv& env = PivotFilterEnv{});
+
+/// A `numFmtId` held as decimal text (`PivotField::number_format`,
+/// `PivotDataField::number_format`). Nothing for empty, non-digit or
+/// out-of-range text.
+std::optional<std::uint16_t> parse_num_fmt_id(std::string_view text);
+
+/// The number format a numeric item of field `field_index` is shown in: the
+/// pivot field's id when its text parses, else the cache field's. Nothing for
+/// General (`0`) and when neither carries an id.
+std::optional<std::uint16_t> item_num_fmt_id(const PivotTable& table, const PivotCache& cache, std::size_t field_index);
 
 }  // namespace formulon::pivot
 

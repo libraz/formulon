@@ -800,6 +800,24 @@ TEST(PivotEvaluator, ExplicitGeneralPivotFieldFormatWinsOverTheCacheField) {
   EXPECT_TRUE(r_or.value().rows[0].number_format.empty());
 }
 
+TEST(PivotEvaluator, UnparsablePivotFieldFormatFallsBackToTheCacheField) {
+  PivotCache cache = build_two_field_cache();
+  push_record(cache, date_time::serial_from_ymd(2024, 1U, 15U), 100.0);
+  cache.mutable_fields()[0].num_fmt_id = 14U;
+  PivotTable table = build_date_table();
+  PivotLayoutOptions options;
+  options.profile = mac_365_ja_jp_profile();
+
+  for (const char* text : {"abc", "70000", "000000"}) {
+    table.mutable_fields()[0].number_format = text;
+    auto r_or = evaluate(table, cache, options);
+    ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+    ASSERT_EQ(r_or.value().rows.size(), 1U) << text;
+    EXPECT_EQ(r_or.value().rows[0].label, "2024/1/15") << text;
+    EXPECT_EQ(r_or.value().rows[0].number_format, "yyyy/m/d") << text;
+  }
+}
+
 TEST(PivotEvaluator, PercentOfBaseItemMatchesByCollationAndFallsBackToItsLabel) {
   // The bound shared item differs from the records' text only in case.
   PivotCache cache = build_basic_cache();

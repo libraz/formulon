@@ -376,6 +376,31 @@ TEST(PivotShowDetails, ColumnsTakeTheCacheFieldNumberFormat) {
   EXPECT_EQ(details.cell_at(1U, kRegion)->xf_index, 0U);
 }
 
+// The report cell of a number item takes the same format its label is rendered in.
+TEST(PivotShowDetails, NumberItemCellTakesTheFormatOfItsLabel) {
+  for (const char* text : {"", "abc", "70000"}) {
+    PivotCache cache = SourceCache();
+    cache.mutable_fields()[3].num_fmt_id = 14U;
+    auto table = RowsPivot({3U});
+    // The report finds an item's field by name.
+    for (std::size_t f = 0; f < table->fields().size(); ++f) {
+      table->mutable_fields()[f].source_name = cache.fields()[f].name;
+    }
+    table->mutable_fields()[3].number_format = text;
+    Workbook wb = PivotBook(std::move(table), std::move(cache));
+    ASSERT_TRUE(static_cast<bool>(wb.project_pivot(kPivotSheet, 0U, ReportPlacement::kBlock))) << text;
+    const Cell* item = nullptr;
+    for (std::uint32_t r = 0; r < 16U && item == nullptr; ++r) {
+      const Cell* cell = wb.sheet(kPivotSheet).cell_at(r, 0U);
+      if (cell != nullptr && cell->cached_value.is_number() && cell->cached_value.as_number() == 1.0) {
+        item = cell;
+      }
+    }
+    ASSERT_NE(item, nullptr) << text;
+    EXPECT_EQ(wb.styles().cell_xfs[item->xf_index].num_fmt_id, 14U) << text;
+  }
+}
+
 TEST(PivotShowDetails, RejectsCellsThatAreNotValueCells) {
   Workbook wb = PivotBook(RowsPivot({kRegion, kProduct}));
   const CellAt label = FindCell(wb, PivotCellKind::RowLabel);

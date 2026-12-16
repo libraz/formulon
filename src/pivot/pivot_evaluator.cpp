@@ -153,35 +153,19 @@ void resolve_page_selections(const PivotTable& table, const PivotCache& cache, c
 }
 
 /// Code of the number format a numeric item of field `field_index` is labelled
-/// with: the pivot field's `numFmtId` when present (`0` is General), else the
-/// cache field's, resolved against `styles` when given (custom record first)
-/// and otherwise as a built-in format shown in `profile`'s locale. Empty for
-/// General and for an id neither resolves.
+/// with (`item_num_fmt_id`), resolved against `styles` when given (custom
+/// record first) and otherwise as a built-in format shown in `profile`'s
+/// locale. Empty for General and for an id neither resolves.
 std::string item_number_format(const PivotTable& table, const PivotCache& cache, std::size_t field_index,
                                ExcelProfile profile, const StylesTable* styles) {
-  std::optional<std::uint32_t> id;
-  if (field_index < table.fields().size() && !table.fields()[field_index].number_format.empty()) {
-    std::uint32_t parsed = 0;
-    for (const char c : table.fields()[field_index].number_format) {
-      if (c < '0' || c > '9' || parsed > kMaxNumFmtId) {
-        id.reset();
-        break;
-      }
-      parsed = parsed * 10U + static_cast<std::uint32_t>(c - '0');
-      id = parsed;
-    }
-  }
-  if (!id.has_value() && field_index < cache.fields().size()) {
-    id = cache.fields()[field_index].num_fmt_id;
-  }
-  if (!id.has_value() || *id == 0U || *id > kMaxNumFmtId) {
+  const std::optional<std::uint16_t> id = item_num_fmt_id(table, cache, field_index);
+  if (!id.has_value()) {
     return {};
   }
-  const auto id16 = static_cast<std::uint16_t>(*id);
   if (styles != nullptr) {
-    return std::string(effective_num_fmt(*styles, id16, profile).value_or(std::string_view{}));
+    return std::string(effective_num_fmt(*styles, *id, profile).value_or(std::string_view{}));
   }
-  return std::string(localized_builtin_num_fmt(id16, profile));
+  return std::string(localized_builtin_num_fmt(*id, profile));
 }
 
 /// One subtotal spec per selected custom function of the field at `depth` in
@@ -939,6 +923,35 @@ Expected<PivotResult, Error> evaluate(const PivotTable& table, const PivotCache&
     extended->mutable_data_fields().push_back(std::move(sum));
   }
   return evaluate_table(*extended, table, cache, options, env, plan);
+}
+
+std::optional<std::uint16_t> parse_num_fmt_id(std::string_view text) {
+  if (text.empty() || text.size() > 5U) {
+    return std::nullopt;
+  }
+  std::uint32_t id = 0;
+  for (const char c : text) {
+    if (c < '0' || c > '9') {
+      return std::nullopt;
+    }
+    id = id * 10U + static_cast<std::uint32_t>(c - '0');
+  }
+  return id > kMaxNumFmtId ? std::nullopt : std::optional<std::uint16_t>(static_cast<std::uint16_t>(id));
+}
+
+std::optional<std::uint16_t> item_num_fmt_id(const PivotTable& table, const PivotCache& cache,
+                                             std::size_t field_index) {
+  std::optional<std::uint16_t> id;
+  if (field_index < table.fields().size()) {
+    id = parse_num_fmt_id(table.fields()[field_index].number_format);
+  }
+  if (!id.has_value() && field_index < cache.fields().size()) {
+    const std::optional<std::uint32_t>& cached = cache.fields()[field_index].num_fmt_id;
+    if (cached.has_value() && *cached <= kMaxNumFmtId) {
+      id = static_cast<std::uint16_t>(*cached);
+    }
+  }
+  return id.has_value() && *id != 0U ? id : std::nullopt;
 }
 
 }  // namespace formulon::pivot
