@@ -41,14 +41,14 @@ Expected<CouponDates, ErrorCode> resolve_coupon(const Value* args, std::uint32_t
   if (auto read = read_required_numbers(args, "dd", dates); !read) {
     return std::move(read.error());
   }
-  ASSIGN_OR_RETURN(auto f_e, read_coupon_frequency(args, 2));
-  ASSIGN_OR_RETURN(auto b_e, read_day_count_basis(args, arity, 3));
-
+  // Settlement on or after maturity outranks a frequency or basis error.
   const double s = dates[0];
   const double m = dates[1];
   if (s >= m) {
     return ErrorCode::Num;
   }
+  ASSIGN_OR_RETURN(auto f_e, read_coupon_frequency(args, 2));
+  ASSIGN_OR_RETURN(auto b_e, read_day_count_basis(args, arity, 3));
 
   const int frequency = f_e;
   const int basis = b_e;

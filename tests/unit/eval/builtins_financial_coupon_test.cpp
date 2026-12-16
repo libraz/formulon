@@ -455,6 +455,24 @@ TEST(BuiltinsCouponAnalysisToolPak, DiscOmittedRequiredIsNA) {
   EXPECT_EQ(v.as_error(), ErrorCode::NA);
 }
 
+// Settlement on or after maturity is #NUM! ahead of a frequency or basis
+// error; with the dates in order, those errors answer.
+TEST(BuiltinsCouponAnalysisToolPak, SettlementOrderOutranksFrequencyAndBasis) {
+  const auto error_of = [](const char* formula) {
+    const Value v = EvalSource(formula);
+    return v.is_error() ? v.as_error() : ErrorCode::Null;
+  };
+  EXPECT_EQ(error_of("=COUPDAYBS(2,1,1/0)"), ErrorCode::Num);
+  EXPECT_EQ(error_of("=COUPDAYBS(1,1,\"x\")"), ErrorCode::Num);
+  EXPECT_EQ(error_of("=COUPDAYBS(1,1,2,\"x\")"), ErrorCode::Num);
+  EXPECT_EQ(error_of("=COUPNUM(1,1,1+\"a\")"), ErrorCode::Num);
+  EXPECT_EQ(error_of("=COUPPCD(1,1,2,1/0)"), ErrorCode::Num);
+  EXPECT_EQ(error_of("=COUPDAYBS(1,2,1+\"a\")"), ErrorCode::Value);
+  EXPECT_EQ(error_of("=COUPDAYBS(1,2,1/0,9)"), ErrorCode::Div0);
+  EXPECT_EQ(error_of("=COUPDAYBS(1,2,3,1+\"a\")"), ErrorCode::Num);
+  EXPECT_EQ(error_of("=COUPDAYBS(1,\"x\",1/0)"), ErrorCode::Value);
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon
