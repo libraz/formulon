@@ -286,39 +286,40 @@ fm_status_t dump_metadata(const fm_workbook_t* wb, bool json, std::ostream& out)
   snapshot << "[tables]\n";
   doc += "],\"tables\":[";
   bool first_table = true;
-  for (std::size_t sheet_index = 0; sheet_index < n_sheets; ++sheet_index) {
-    // Only a worksheet holds tables.
-    std::int32_t kind = FM_SHEET_KIND_WORKSHEET;
-    if (auto rc = fm_sheet_get_kind(wb, sheet_index, &kind); rc != 0) {
-      return rc;
-    }
-    if (kind != FM_SHEET_KIND_WORKSHEET) {
-      continue;
-    }
-    std::size_t n_tables = 0;
-    if (auto rc = fm_sheet_get_table_count(wb, sheet_index, &n_tables); rc != 0) {
-      return rc;
-    }
-    for (std::size_t i = 0; i < n_tables; ++i) {
-      fm_table_info_t info = FM_STRUCT_INIT(fm_table_info_t);
-      if (auto rc = fm_sheet_get_table_at(wb, sheet_index, i, &info); rc != 0) {
-        return rc;
-      }
-      const char* name = info.name;
-      const fm_cell_rect_t rect = info.range;
-      // The ref as the table part stores it: a single cell is one address.
-      std::string ref = format_a1(rect.first_row, rect.first_col);
-      if (rect.first_row != rect.last_row || rect.first_col != rect.last_col) {
-        ref += ':' + format_a1(rect.last_row, rect.last_col);
-      }
-      if (json) {
-        doc += (first_table ? "" : ",") + std::string("{\"name\":") + render_json_string(view_or_empty(name)) +
-               ",\"sheet\":" + std::to_string(sheet_index) + ",\"ref\":" + render_json_string(ref) + "}";
-      } else {
-        snapshot << escape_c_string(name) << ' ' << sheet_index << ' ' << escape_single_line(ref) << '\n';
-      }
-      first_table = false;
-    }
+  const fm_status_t tables_rc =
+      for_each_sheet(wb, [&](std::size_t sheet_index, const char* /*sheet_name*/, std::int32_t kind) -> fm_status_t {
+        // Only a worksheet holds tables.
+        if (kind != FM_SHEET_KIND_WORKSHEET) {
+          return 0;
+        }
+        std::size_t n_tables = 0;
+        if (auto rc = fm_sheet_get_table_count(wb, sheet_index, &n_tables); rc != 0) {
+          return rc;
+        }
+        for (std::size_t i = 0; i < n_tables; ++i) {
+          fm_table_info_t info = FM_STRUCT_INIT(fm_table_info_t);
+          if (auto rc = fm_sheet_get_table_at(wb, sheet_index, i, &info); rc != 0) {
+            return rc;
+          }
+          const char* name = info.name;
+          const fm_cell_rect_t rect = info.range;
+          // The ref as the table part stores it: a single cell is one address.
+          std::string ref = format_a1(rect.first_row, rect.first_col);
+          if (rect.first_row != rect.last_row || rect.first_col != rect.last_col) {
+            ref += ':' + format_a1(rect.last_row, rect.last_col);
+          }
+          if (json) {
+            doc += (first_table ? "" : ",") + std::string("{\"name\":") + render_json_string(view_or_empty(name)) +
+                   ",\"sheet\":" + std::to_string(sheet_index) + ",\"ref\":" + render_json_string(ref) + "}";
+          } else {
+            snapshot << escape_c_string(name) << ' ' << sheet_index << ' ' << escape_single_line(ref) << '\n';
+          }
+          first_table = false;
+        }
+        return 0;
+      });
+  if (tables_rc != 0) {
+    return tables_rc;
   }
   snapshot << "[passthroughParts]\n";
   doc += "],\"passthroughParts\":[";
@@ -364,62 +365,48 @@ int run_dump(const ArgList& args, std::ostream& out, std::ostream& err) {
   bool want_json = false;
   std::optional<std::string> sheet_spec;
   std::optional<std::string> range_spec;
-  std::string input_path;
-  bool input_seen = false;
-  bool options_ended = false;
+  std::optional<std::string> input_path;
   SharedOptions shared;
-  int exit_code = 0;
 
-  for (std::size_t i = 0; i < args.size(); ++i) {
-    const std::string_view a = args[i];
-    switch (handle_common_option(args, i, options_ended, shared, print_dump_usage, "dump", out, err, exit_code)) {
-      case CommonOption::kConsumed:
-        continue;
-      case CommonOption::kExit:
-        return exit_code;
-      case CommonOption::kNotCommon:
-        break;
-    }
-    if (!options_ended && a == "--json") {
-      want_json = true;
-      continue;
-    }
-    if (!options_ended && a == "--view") {
-      if (i + 1 >= args.size()) {
-        err << "formulon: dump: --view requires formulas, values, sheets or metadata\n";
-        return kExitUsage;
-      }
-      const DumpView* view = nullptr;
-      for (const DumpView& candidate : kDumpViews) {
-        if (args[i + 1] == candidate.name) {
-          view = &candidate;
+  const std::optional<int> early_exit = parse_arguments(
+      args, shared, print_dump_usage, "dump", out, err, [&](std::string_view a, std::size_t& i, bool options_ended) {
+        if (!options_ended && a == "--json") {
+          want_json = true;
+          return true;
         }
-      }
-      if (view == nullptr) {
-        err << "formulon: dump: --view must be formulas, values, sheets or metadata, not '" << args[i + 1] << "'\n";
-        return kExitUsage;
-      }
-      mode = view->mode;
-      ++i;
-      continue;
-    }
-    if (!options_ended && (a == "--sheet" || a == "--range")) {
-      if (i + 1 >= args.size()) {
-        err << "formulon: dump: " << a << " requires a value\n";
-        return kExitUsage;
-      }
-      (a == "--sheet" ? sheet_spec : range_spec).emplace(args[i + 1]);
-      ++i;
-      continue;
-    }
-    if (!accept_positional(a, options_ended, input_seen, "dump", "input path", err, /*allow_dash=*/true)) {
-      return kExitUsage;
-    }
-    input_path.assign(a);
-    input_seen = true;
+        if (!options_ended && a == "--view") {
+          const auto value = take_option_value(args, i, "dump", a, "formulas, values, sheets or metadata", err);
+          if (!value.has_value()) {
+            return false;
+          }
+          const DumpView* view = nullptr;
+          for (const DumpView& candidate : kDumpViews) {
+            if (*value == candidate.name) {
+              view = &candidate;
+            }
+          }
+          if (view == nullptr) {
+            err << "formulon: dump: --view must be formulas, values, sheets or metadata, not '" << *value << "'\n";
+            return false;
+          }
+          mode = view->mode;
+          return true;
+        }
+        if (!options_ended && (a == "--sheet" || a == "--range")) {
+          const auto value = take_option_value(args, i, "dump", a, "a value", err);
+          if (!value.has_value()) {
+            return false;
+          }
+          (a == "--sheet" ? sheet_spec : range_spec).emplace(*value);
+          return true;
+        }
+        return take_positional(input_path, a, options_ended, "dump", "input path", err, /*allow_dash=*/true);
+      });
+  if (early_exit.has_value()) {
+    return *early_exit;
   }
 
-  if (!input_seen) {
+  if (!input_path.has_value()) {
     return missing_positional("dump", "input path", print_dump_usage, err);
   }
 
@@ -429,10 +416,10 @@ int run_dump(const ArgList& args, std::ostream& out, std::ostream& err) {
   }
 
   WorkbookGuard wb;
-  if (auto rc = load_workbook_file(input_path, shared, wb, err, "dump"); rc != 0) {
+  if (auto rc = load_workbook_file(*input_path, shared, wb, err, "dump"); rc != 0) {
     return rc;
   }
-  if (auto rc = use_manual_calculation(wb.handle, err, "dump"); rc != 0) {
+  if (auto rc = set_calc_mode(wb.handle, FM_CALC_MODE_MANUAL, err, "dump"); rc != 0) {
     return rc;
   }
 

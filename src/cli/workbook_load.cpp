@@ -48,8 +48,8 @@ fm_status_t load_workbook_file(const std::string& path, const SharedOptions& sha
   return 0;
 }
 
-fm_status_t use_manual_calculation(fm_workbook_t* wb, std::ostream& err, std::string_view subcommand) {
-  if (auto rc = fm_workbook_set_calc_mode(wb, FM_CALC_MODE_MANUAL); rc != 0) {
+fm_status_t set_calc_mode(fm_workbook_t* wb, fm_calc_mode_t mode, std::ostream& err, std::string_view subcommand) {
+  if (auto rc = fm_workbook_set_calc_mode(wb, mode); rc != 0) {
     return fail_with_last_error(err, subcommand, rc);
   }
   return 0;

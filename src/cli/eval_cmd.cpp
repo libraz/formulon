@@ -73,7 +73,7 @@ int render_eval_result(const fm_value_array_t* result, bool want_json, std::ostr
   uint32_t rows = 0;
   uint32_t cols = 0;
   if (auto rc = fm_value_array_get_dimensions(result, &rows, &cols); rc != 0) {
-    return fail_with_last_error(err, "eval", kExitFailure);
+    return fail_with_last_error(err, "eval", rc);
   }
   // The JSON document is assembled before anything is written so a failure
   // leaves `out` untouched.
@@ -155,61 +155,47 @@ int run_eval(const ArgList& args, std::ostream& out, std::ostream& err) {
   // one value; holding the count in a plain `long` invites keying the
   // report off its magnitude, which reports nothing for an explicit 1.
   std::optional<long> repeat;
-  std::string_view formula;
-  bool formula_seen = false;
-  bool options_ended = false;
+  std::optional<std::string> formula;
   SharedOptions shared;
-  int exit_code = 0;
 
-  for (std::size_t i = 0; i < args.size(); ++i) {
-    const std::string_view a = args[i];
-    switch (handle_common_option(args, i, options_ended, shared, print_eval_usage, "eval", out, err, exit_code)) {
-      case CommonOption::kConsumed:
-        continue;
-      case CommonOption::kExit:
-        return exit_code;
-      case CommonOption::kNotCommon:
-        break;
-    }
-    if (!options_ended && a == "--json") {
-      want_json = true;
-      continue;
-    }
-    if (!options_ended && a == "--local") {
-      local = true;
-      continue;
-    }
-    if (!options_ended && (a == "--in" || a == "--sheet")) {
-      if (i + 1 >= args.size()) {
-        err << "formulon: eval: " << a << " requires a value\n";
-        return kExitUsage;
-      }
-      (a == "--in" ? workbook_path : sheet_spec).emplace(args[i + 1]);
-      ++i;
-      continue;
-    }
-    if (!options_ended && a == "--repeat") {
-      if (i + 1 >= args.size()) {
-        err << "formulon: eval: --repeat requires a positive integer\n";
-        return kExitUsage;
-      }
-      const long n = parse_repeat(args[i + 1]);
-      if (n < 0) {
-        err << "formulon: eval: --repeat must be a positive integer, not '" << args[i + 1] << "'\n";
-        return kExitUsage;
-      }
-      repeat = n;
-      ++i;
-      continue;
-    }
-    if (!accept_positional(a, options_ended, formula_seen, "eval", "formula", err, /*allow_dash=*/true)) {
-      return kExitUsage;
-    }
-    formula = a;
-    formula_seen = true;
+  const std::optional<int> early_exit = parse_arguments(
+      args, shared, print_eval_usage, "eval", out, err, [&](std::string_view a, std::size_t& i, bool options_ended) {
+        if (!options_ended && a == "--json") {
+          want_json = true;
+          return true;
+        }
+        if (!options_ended && a == "--local") {
+          local = true;
+          return true;
+        }
+        if (!options_ended && (a == "--in" || a == "--sheet")) {
+          const auto value = take_option_value(args, i, "eval", a, "a value", err);
+          if (!value.has_value()) {
+            return false;
+          }
+          (a == "--in" ? workbook_path : sheet_spec).emplace(*value);
+          return true;
+        }
+        if (!options_ended && a == "--repeat") {
+          const auto value = take_option_value(args, i, "eval", a, "a positive integer", err);
+          if (!value.has_value()) {
+            return false;
+          }
+          const long n = parse_repeat(*value);
+          if (n < 0) {
+            err << "formulon: eval: --repeat must be a positive integer, not '" << *value << "'\n";
+            return false;
+          }
+          repeat = n;
+          return true;
+        }
+        return take_positional(formula, a, options_ended, "eval", "formula", err, /*allow_dash=*/true);
+      });
+  if (early_exit.has_value()) {
+    return *early_exit;
   }
 
-  if (!formula_seen) {
+  if (!formula.has_value()) {
     return missing_positional("eval", "formula", print_eval_usage, err);
   }
 
@@ -217,7 +203,7 @@ int run_eval(const ArgList& args, std::ostream& out, std::ostream& err) {
     err << "formulon: eval: --sheet requires --in\n";
     return kExitUsage;
   }
-  std::string formula_str(formula);
+  std::string formula_str = *formula;
   if (formula == kStdioPath) {
     if (workbook_path == kStdioPath) {
       err << "formulon: eval: the formula and --in cannot both read stdin\n";
@@ -234,8 +220,8 @@ int run_eval(const ArgList& args, std::ostream& out, std::ostream& err) {
     if (auto rc = load_workbook_file(*workbook_path, shared, wb, err, "eval"); rc != 0) {
       return rc;
     }
-    if (auto rc = fm_workbook_set_calc_mode(wb.handle, FM_CALC_MODE_AUTO); rc != 0) {
-      return fail_with_last_error(err, "eval", rc);
+    if (auto rc = set_calc_mode(wb.handle, FM_CALC_MODE_AUTO, err, "eval"); rc != 0) {
+      return rc;
     }
     if (sheet_spec.has_value()) {
       if (auto rc = resolve_sheet(wb.handle, *sheet_spec, &sheet_index, err, "eval"); rc != 0) {
@@ -246,20 +232,20 @@ int run_eval(const ArgList& args, std::ostream& out, std::ostream& err) {
     }
   } else {
     if (auto rc = fm_workbook_create_empty(&wb.handle); rc != 0) {
-      return fail_with_last_error(err, "eval", kExitFailure);
+      return fail_with_last_error(err, "eval", rc);
     }
     if (auto rc = apply_shared_options(wb.handle, shared); rc != 0) {
-      return fail_with_last_error(err, "eval", kExitFailure);
+      return fail_with_last_error(err, "eval", rc);
     }
     if (auto rc = fm_workbook_add_sheet(wb.handle, "Sheet1", 0, &sheet_index); rc != 0) {
-      return fail_with_last_error(err, "eval", kExitFailure);
+      return fail_with_last_error(err, "eval", rc);
     }
   }
   if (local) {
     const char* profile_id = nullptr;
     const char* canonical = nullptr;
     if (auto rc = fm_workbook_get_profile_id(wb.handle, &profile_id); rc != 0) {
-      return fail_with_last_error(err, "eval", kExitFailure);
+      return fail_with_last_error(err, "eval", rc);
     }
     if (auto rc = fm_canonicalize_formula(formula_str.c_str(), profile_id, nullptr, &canonical); rc != 0) {
       return report_eval_failure(err);

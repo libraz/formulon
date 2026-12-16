@@ -237,6 +237,19 @@ inline bool split_option_values(const ArgList& raw, std::string_view subcommand,
   return true;
 }
 
+/// Returns the value following the option at `index` and advances `index` over it. When the option is the last
+/// argument, writes `formulon: <subcommand>: <flag> requires <what>` to `err` and returns nullopt; the caller
+/// returns `kExitUsage`.
+inline std::optional<std::string_view> take_option_value(const ArgList& args, std::size_t& index,
+                                                         std::string_view subcommand, std::string_view flag,
+                                                         std::string_view what, std::ostream& err) {
+  if (index + 1 >= args.size()) {
+    err << "formulon: " << subcommand << ": " << flag << " requires " << what << "\n";
+    return std::nullopt;
+  }
+  return args[++index];
+}
+
 /// Outcome of `handle_common_option`.
 enum class CommonOption {
   kNotCommon,  ///< The argument is not a shared option; the handler keeps parsing it.
@@ -272,12 +285,13 @@ inline CommonOption handle_common_option(const ArgList& args, std::size_t& index
     return CommonOption::kExit;
   }
   if (arg == "--profile") {
-    if (index + 1 >= args.size()) {
-      err << "formulon: " << subcommand << ": --profile requires a value\n";
+    const std::optional<std::string_view> taken =
+        take_option_value(args, index, subcommand, "--profile", "a value", err);
+    if (!taken.has_value()) {
       exit_code = kExitUsage;
       return CommonOption::kExit;
     }
-    const std::string_view value = args[index + 1];
+    const std::string_view value = *taken;
     ExcelProfile parsed{};
     if (!parse_excel_profile_id(value, &parsed)) {
       err << "formulon: " << subcommand << ": invalid Excel profile id '" << value << "'\n"
@@ -288,7 +302,6 @@ inline CommonOption handle_common_option(const ArgList& args, std::size_t& index
       return CommonOption::kExit;
     }
     shared.profile_id = value;
-    ++index;
     return CommonOption::kConsumed;
   }
   if (arg == "--now") {
@@ -324,12 +337,49 @@ inline bool accept_positional(std::string_view arg, bool options_ended, bool alr
   return true;
 }
 
+/// `accept_positional`, then stores `arg` in `slot`. Returns false after writing the diagnostic.
+inline bool take_positional(std::optional<std::string>& slot, std::string_view arg, bool options_ended,
+                            std::string_view subcommand, std::string_view noun, std::ostream& err,
+                            bool allow_dash = false) {
+  if (!accept_positional(arg, options_ended, slot.has_value(), subcommand, noun, err, allow_dash)) {
+    return false;
+  }
+  slot.emplace(arg);
+  return true;
+}
+
 /// Reports the missing positional operand, prints the usage text, and returns `kExitUsage`.
 inline int missing_positional(std::string_view subcommand, std::string_view noun, void (*print_usage_fn)(std::ostream&),
                               std::ostream& err) {
   err << "formulon: " << subcommand << ": missing " << noun << "\n";
   print_usage_fn(err);
   return kExitUsage;
+}
+
+/// Walks `args`, handling the shared options through `handle_common_option` and passing every other argument to
+/// `handle(arg, index, options_ended)`. The callback consumes the argument (advancing `index` over a value it takes)
+/// and returns false after writing a usage diagnostic. Returns the exit code that ends the invocation early, or
+/// nullopt when every argument was parsed.
+template <typename ArgHandler>
+std::optional<int> parse_arguments(const ArgList& args, SharedOptions& shared, void (*print_usage_fn)(std::ostream&),
+                                   std::string_view subcommand, std::ostream& out, std::ostream& err,
+                                   ArgHandler&& handle) {
+  bool options_ended = false;
+  int exit_code = 0;
+  for (std::size_t i = 0; i < args.size(); ++i) {
+    switch (handle_common_option(args, i, options_ended, shared, print_usage_fn, subcommand, out, err, exit_code)) {
+      case CommonOption::kConsumed:
+        continue;
+      case CommonOption::kExit:
+        return exit_code;
+      case CommonOption::kNotCommon:
+        break;
+    }
+    if (!handle(args[i], i, options_ended)) {
+      return kExitUsage;
+    }
+  }
+  return std::nullopt;
 }
 
 /// `eval` handler: evaluate a single formula on a fresh empty workbook.

@@ -20,9 +20,9 @@ namespace formulon::cli {
 fm_status_t load_workbook_file(const std::string& path, const SharedOptions& shared, WorkbookGuard& wb,
                                std::ostream& err, std::string_view subcommand, bool report_loss = true);
 
-/// Switches a loaded workbook to manual calculation so that reading it shows
-/// the file's stored values. Failures are written to `err` under `subcommand`.
-fm_status_t use_manual_calculation(fm_workbook_t* wb, std::ostream& err, std::string_view subcommand);
+/// Sets the calculation mode of a loaded workbook; manual shows the file's stored values on read. Failures are
+/// written to `err` under `subcommand`.
+fm_status_t set_calc_mode(fm_workbook_t* wb, fm_calc_mode_t mode, std::ostream& err, std::string_view subcommand);
 
 /// Resolves `spec`, a sheet name or a 0-based sheet index (a name wins over an
 /// index), to `*out`. An unknown sheet is written to `err` and returns

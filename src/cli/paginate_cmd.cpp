@@ -33,52 +33,39 @@ void print_paginate_usage(std::ostream& out) {
 }  // namespace
 
 int run_paginate(const ArgList& args, std::ostream& out, std::ostream& err) {
-  std::string input_path;
+  std::optional<std::string> input_path;
   std::optional<std::string> sheet_spec;
-  bool input_seen = false;
-  bool options_ended = false;
   bool want_json = false;
   SharedOptions shared;
-  int exit_code = 0;
-  for (std::size_t i = 0; i < args.size(); ++i) {
-    const std::string_view arg = args[i];
-    switch (
-        handle_common_option(args, i, options_ended, shared, print_paginate_usage, "paginate", out, err, exit_code)) {
-      case CommonOption::kConsumed:
-        continue;
-      case CommonOption::kExit:
-        return exit_code;
-      case CommonOption::kNotCommon:
-        break;
-    }
-    if (!options_ended && arg == "--json") {
-      want_json = true;
-      continue;
-    }
-    if (!options_ended && arg == "--sheet") {
-      if (i + 1 == args.size()) {
-        err << "formulon: paginate: --sheet requires a sheet name or index\n";
-        return kExitUsage;
-      }
-      sheet_spec.emplace(args[i + 1]);
-      ++i;
-      continue;
-    }
-    if (!accept_positional(arg, options_ended, input_seen, "paginate", "input path", err, /*allow_dash=*/true)) {
-      return kExitUsage;
-    }
-    input_path.assign(arg);
-    input_seen = true;
+  const std::optional<int> early_exit = parse_arguments(
+      args, shared, print_paginate_usage, "paginate", out, err,
+      [&](std::string_view arg, std::size_t& i, bool options_ended) {
+        if (!options_ended && arg == "--json") {
+          want_json = true;
+          return true;
+        }
+        if (!options_ended && arg == "--sheet") {
+          const auto value = take_option_value(args, i, "paginate", arg, "a sheet name or index", err);
+          if (!value.has_value()) {
+            return false;
+          }
+          sheet_spec.emplace(*value);
+          return true;
+        }
+        return take_positional(input_path, arg, options_ended, "paginate", "input path", err, /*allow_dash=*/true);
+      });
+  if (early_exit.has_value()) {
+    return *early_exit;
   }
-  if (!input_seen) {
+  if (!input_path.has_value()) {
     return missing_positional("paginate", "input path", print_paginate_usage, err);
   }
 
   WorkbookGuard workbook;
-  if (const auto status = load_workbook_file(input_path, shared, workbook, err, "paginate"); status != 0) {
+  if (const auto status = load_workbook_file(*input_path, shared, workbook, err, "paginate"); status != 0) {
     return status;
   }
-  if (auto rc = use_manual_calculation(workbook.handle, err, "paginate"); rc != 0) {
+  if (auto rc = set_calc_mode(workbook.handle, FM_CALC_MODE_MANUAL, err, "paginate"); rc != 0) {
     return rc;
   }
   std::size_t sheet_index = 0;
@@ -100,20 +87,9 @@ int run_paginate(const ArgList& args, std::ostream& out, std::ostream& err) {
   if (const auto status = fm_workbook_get_sheet_name(workbook.handle, sheet_index, &sheet_name); status != 0) {
     return fail_with_last_error(err, "paginate", status);
   }
-  std::size_t print_area_count = 0;
-  if (const auto status = fm_pagination_get_print_area_count(pagination.handle, &print_area_count); status != 0) {
-    return fail_with_last_error(err, "paginate", status);
-  }
-  std::vector<std::string> print_areas;
-  for (std::size_t i = 0; i < print_area_count; ++i) {
-    fm_cell_rect_t range{};
-    if (const auto status = fm_pagination_get_print_area_at(pagination.handle, i, &range); status != 0) {
-      return fail_with_last_error(err, "paginate", status);
-    }
-    print_areas.push_back(format_range_a1(range));
-  }
-  const auto collect_breaks = [&](std::vector<std::string>& positions, auto record, auto position, auto count_fn,
-                                  auto at_fn) -> int {
+  // Collects `count_fn` / `at_fn` records of one kind as the strings `format` makes of them.
+  const auto collect = [&](std::vector<std::string>& items, auto record, auto format, auto count_fn,
+                           auto at_fn) -> int {
     std::size_t count = 0;
     if (const auto status = count_fn(pagination.handle, &count); status != 0) {
       return fail_with_last_error(err, "paginate", status);
@@ -123,25 +99,33 @@ int run_paginate(const ArgList& args, std::ostream& out, std::ostream& err) {
       if (const auto status = at_fn(pagination.handle, i, &entry); status != 0) {
         return fail_with_last_error(err, "paginate", status);
       }
-      positions.push_back(std::to_string(position(entry)));
+      items.push_back(format(entry));
     }
     return 0;
   };
+  const auto rect_text = [](const fm_cell_rect_t& rect) { return format_range_a1(rect); };
+  std::vector<std::string> print_areas;
   std::vector<std::string> row_breaks;
   std::vector<std::string> column_breaks;
-  if (const auto rc = collect_breaks(
-          row_breaks, FM_STRUCT_INIT(fm_row_break_t), [](const fm_row_break_t& b) { return b.row; },
+  std::vector<std::string> pages;
+  if (const auto rc = collect(print_areas, fm_cell_rect_t{}, rect_text, fm_pagination_get_print_area_count,
+                              fm_pagination_get_print_area_at);
+      rc != 0) {
+    return rc;
+  }
+  if (const auto rc = collect(
+          row_breaks, FM_STRUCT_INIT(fm_row_break_t), [](const fm_row_break_t& b) { return std::to_string(b.row); },
           fm_pagination_get_row_break_count, fm_pagination_get_row_break_at);
       rc != 0) {
     return rc;
   }
-  if (const auto rc = collect_breaks(
-          column_breaks, FM_STRUCT_INIT(fm_column_break_t), [](const fm_column_break_t& b) { return b.col; },
-          fm_pagination_get_column_break_count, fm_pagination_get_column_break_at);
+  if (const auto rc = collect(
+          column_breaks, FM_STRUCT_INIT(fm_column_break_t),
+          [](const fm_column_break_t& b) { return std::to_string(b.col); }, fm_pagination_get_column_break_count,
+          fm_pagination_get_column_break_at);
       rc != 0) {
     return rc;
   }
-  std::vector<std::string> pages;
   for (std::size_t i = 0; i < page_count; ++i) {
     fm_page_layout_info_t page = FM_STRUCT_INIT(fm_page_layout_info_t);
     if (const auto status = fm_pagination_get_page_at(pagination.handle, i, &page); status != 0) {

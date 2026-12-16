@@ -104,7 +104,7 @@ std::optional<fm_workbook_format_t> format_from_extension(const std::string& pat
 }  // namespace
 
 int run_recalc(const ArgList& args, std::ostream& out, std::ostream& err) {
-  std::string input_path;
+  std::optional<std::string> input_path;
   std::string output_path;
   bool iterative = false;
   bool quiet = false;
@@ -112,82 +112,69 @@ int run_recalc(const ArgList& args, std::ostream& out, std::ostream& err) {
   bool parallel = false;
   std::uint32_t thread_count = 0U;
   std::optional<fm_workbook_format_t> format_option;
-  bool input_seen = false;
   bool output_seen = false;
-  bool options_ended = false;
   SharedOptions shared;
-  int exit_code = 0;
 
-  for (std::size_t i = 0; i < args.size(); ++i) {
-    const std::string_view a = args[i];
-    switch (handle_common_option(args, i, options_ended, shared, print_recalc_usage, "recalc", out, err, exit_code)) {
-      case CommonOption::kConsumed:
-        continue;
-      case CommonOption::kExit:
-        return exit_code;
-      case CommonOption::kNotCommon:
-        break;
-    }
-    if (!options_ended && a == "--iterative") {
-      iterative = true;
-      continue;
-    }
-    if (!options_ended && a == "--json") {
-      want_json = true;
-      continue;
-    }
-    if (!options_ended && a == "--quiet") {
-      quiet = true;
-      continue;
-    }
-    if (!options_ended && a == "--threads") {
-      if (i + 1 >= args.size()) {
-        err << "formulon: recalc: --threads requires an integer from 0 to " << kMaxRecalcThreads << "\n";
-        return kExitUsage;
-      }
-      if (!parse_thread_count(args[i + 1], &thread_count)) {
-        err << "formulon: recalc: --threads must be an integer from 0 to " << kMaxRecalcThreads << ", not '"
-            << args[i + 1] << "'\n";
-        return kExitUsage;
-      }
-      parallel = true;
-      ++i;
-      continue;
-    }
-    if (!options_ended && a == "--format") {
-      if (i + 1 >= args.size()) {
-        err << "formulon: recalc: --format requires xlsx or xlsb\n";
-        return kExitUsage;
-      }
-      if (args[i + 1] == "xlsx") {
-        format_option = FM_WORKBOOK_FORMAT_XLSX;
-      } else if (args[i + 1] == "xlsb") {
-        format_option = FM_WORKBOOK_FORMAT_XLSB;
-      } else {
-        err << "formulon: recalc: --format must be xlsx or xlsb, not '" << args[i + 1] << "'\n";
-        return kExitUsage;
-      }
-      ++i;
-      continue;
-    }
-    if (!options_ended && (a == "-o" || a == "--output")) {
-      if (i + 1 >= args.size()) {
-        err << "formulon: recalc: " << a << " requires a path argument\n";
-        return kExitUsage;
-      }
-      output_path.assign(args[i + 1]);
-      output_seen = true;
-      ++i;
-      continue;
-    }
-    if (!accept_positional(a, options_ended, input_seen, "recalc", "input path", err, /*allow_dash=*/true)) {
-      return kExitUsage;
-    }
-    input_path.assign(a);
-    input_seen = true;
+  const std::optional<int> early_exit = parse_arguments(
+      args, shared, print_recalc_usage, "recalc", out, err,
+      [&](std::string_view a, std::size_t& i, bool options_ended) {
+        if (!options_ended && a == "--iterative") {
+          iterative = true;
+          return true;
+        }
+        if (!options_ended && a == "--json") {
+          want_json = true;
+          return true;
+        }
+        if (!options_ended && a == "--quiet") {
+          quiet = true;
+          return true;
+        }
+        if (!options_ended && a == "--threads") {
+          const auto value =
+              take_option_value(args, i, "recalc", a, "an integer from 0 to " + std::to_string(kMaxRecalcThreads), err);
+          if (!value.has_value()) {
+            return false;
+          }
+          if (!parse_thread_count(*value, &thread_count)) {
+            err << "formulon: recalc: --threads must be an integer from 0 to " << kMaxRecalcThreads << ", not '"
+                << *value << "'\n";
+            return false;
+          }
+          parallel = true;
+          return true;
+        }
+        if (!options_ended && a == "--format") {
+          const auto value = take_option_value(args, i, "recalc", a, "xlsx or xlsb", err);
+          if (!value.has_value()) {
+            return false;
+          }
+          if (*value == "xlsx") {
+            format_option = FM_WORKBOOK_FORMAT_XLSX;
+          } else if (*value == "xlsb") {
+            format_option = FM_WORKBOOK_FORMAT_XLSB;
+          } else {
+            err << "formulon: recalc: --format must be xlsx or xlsb, not '" << *value << "'\n";
+            return false;
+          }
+          return true;
+        }
+        if (!options_ended && (a == "-o" || a == "--output")) {
+          const auto value = take_option_value(args, i, "recalc", a, "a path argument", err);
+          if (!value.has_value()) {
+            return false;
+          }
+          output_path.assign(*value);
+          output_seen = true;
+          return true;
+        }
+        return take_positional(input_path, a, options_ended, "recalc", "input path", err, /*allow_dash=*/true);
+      });
+  if (early_exit.has_value()) {
+    return *early_exit;
   }
 
-  if (!input_seen) {
+  if (!input_path.has_value()) {
     return missing_positional("recalc", "input path", print_recalc_usage, err);
   }
   // "Never supplied" and "supplied as an empty string" are different
@@ -229,7 +216,7 @@ int run_recalc(const ArgList& args, std::ostream& out, std::ostream& err) {
   const fm_workbook_format_t format = format_option.value_or(implied.value_or(FM_WORKBOOK_FORMAT_XLSX));
 
   WorkbookGuard wb;
-  if (auto rc = load_workbook_file(input_path, shared, wb, err, "recalc", /*report_loss=*/!want_json); rc != 0) {
+  if (auto rc = load_workbook_file(*input_path, shared, wb, err, "recalc", /*report_loss=*/!want_json); rc != 0) {
     return rc;
   }
   std::vector<LossCounter> warnings;
