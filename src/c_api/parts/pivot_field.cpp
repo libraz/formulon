@@ -31,6 +31,7 @@ using formulon::c_api::parts::check_finite;
 using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_limit;
+using formulon::c_api::parts::check_patch_op;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_utf8;
@@ -42,8 +43,6 @@ using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::mark_cache_pivots_pending;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
-using formulon::c_api::parts::patch_op_ok;
-using formulon::c_api::parts::patch_op_ok_without_clear;
 using formulon::c_api::parts::pivot_axis_from_fm;
 using formulon::c_api::parts::pivot_axis_to_fm;
 using formulon::c_api::parts::pivot_calendar_from_fm;
@@ -409,13 +408,8 @@ class FieldPatchReader {
   fm_status_t status() const { return rc_; }
 
   bool accepts(fm_patch_op_t op, bool clearable, const char* name) {
-    if (rc_ == 0 && !patch_op_ok(op)) {
-      rc_ = invalid_argument((std::string(name) + "_op is not a patch op").c_str(),
-                             std::string(name) + "_op=" + std::to_string(op));
-    }
-    if (rc_ == 0 && !clearable && !patch_op_ok_without_clear(op)) {
-      rc_ = invalid_argument((std::string(name) + " must not be null").c_str(),
-                             std::string(name) + "_op=" + std::to_string(op));
+    if (rc_ == 0) {
+      rc_ = check_patch_op(op, name, clearable);
     }
     return rc_ == 0 && op != FM_PATCH_OP_KEEP;
   }

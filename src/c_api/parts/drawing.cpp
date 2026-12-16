@@ -40,6 +40,7 @@ using formulon::c_api::parts::check_cell_coord;
 using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_index;
+using formulon::c_api::parts::check_patch_op;
 using formulon::c_api::parts::check_placement_name;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
@@ -49,6 +50,7 @@ using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::copy_owned_bytes;
 using formulon::c_api::parts::drawing_patch_from_c;
 using formulon::c_api::parts::edit_as_from_c;
+using formulon::c_api::parts::empty_field;
 using formulon::c_api::parts::ensure_calculated;
 using formulon::c_api::parts::fill_drawing_anchor;
 using formulon::c_api::parts::finish_counted_edit;
@@ -58,7 +60,6 @@ using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::patch_op_is_set;
-using formulon::c_api::parts::patch_op_ok;
 using formulon::c_api::parts::patch_op_ok_without_clear;
 using formulon::c_api::parts::patch_op_refusal;
 using formulon::c_api::parts::plan_add_anchor;
@@ -221,7 +222,7 @@ fm_status_t plan_add_anchor(const Workbook& wb, std::size_t sheet, const fm_draw
 
 fm_status_t check_placement_name(const fm_drawing_placement_spec_t& placement) {
   if (placement.name != nullptr && placement.name[0] == '\0') {
-    return invalid_argument("placement.name must not be empty", "field=placement.name");
+    return empty_field("placement.name");
   }
   return 0;
 }
@@ -297,9 +298,8 @@ fm_status_t drawing_patch_from_c(const fm_drawing_patch_t& patch, formulon::Draw
       return patch_op_refusal(op, op == patch.name_op ? "name" : "hidden");
     }
   }
-  if (!patch_op_ok(patch.description_op)) {
-    return invalid_argument("description_op is not a patch op",
-                            "description_op=" + std::to_string(patch.description_op));
+  if (auto rc = check_patch_op(patch.description_op, "description", true); rc != 0) {
+    return rc;
   }
   if (patch_op_is_set(patch.name_op) && (patch.name == nullptr || patch.name[0] == '\0')) {
     return invalid_argument("name must not be empty", "name=");
@@ -356,7 +356,7 @@ extern "C" fm_status_t fm_sheet_get_drawing_object_count(const fm_workbook_t* wb
                                                          size_t* out_count) {
   clear_last_error();
   if (out_count == nullptr) {
-    return set_binding_error(formulon::FormulonErrorCode::kBindingNullPointer, "out_count must not be NULL");
+    return null_argument("out_count");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
@@ -370,7 +370,7 @@ extern "C" fm_status_t fm_sheet_get_drawing_object_at(const fm_workbook_t* wb, s
                                                       fm_drawing_object_info_t* out) {
   clear_last_error();
   if (out == nullptr) {
-    return set_binding_error(formulon::FormulonErrorCode::kBindingNullPointer, "out must not be NULL");
+    return null_argument("out");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
@@ -400,7 +400,7 @@ extern "C" fm_status_t fm_sheet_get_drawing_object(const fm_workbook_t* wb, size
                                                    int32_t* out_present, fm_drawing_object_info_t* out) {
   clear_last_error();
   if (out_present == nullptr || out == nullptr) {
-    return set_binding_error(formulon::FormulonErrorCode::kBindingNullPointer, "out_present and out must not be NULL");
+    return null_argument("out_present and out");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
@@ -425,8 +425,7 @@ extern "C" fm_status_t fm_sheet_get_picture(const fm_workbook_t* wb, size_t shee
                                             fm_image_info_t* out_info) {
   clear_last_error();
   if (out_present == nullptr || out_bytes == nullptr || out_len == nullptr || out_info == nullptr) {
-    return set_binding_error(formulon::FormulonErrorCode::kBindingNullPointer,
-                             "out_present, out_bytes, out_len and out_info must not be NULL");
+    return null_argument("out_present, out_bytes, out_len and out_info");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
@@ -559,8 +558,7 @@ extern "C" fm_status_t fm_sheet_get_cell_picture(const fm_workbook_t* wb, size_t
                                                  uint32_t col, int32_t* out_present, fm_cell_picture_t* out) {
   clear_last_error();
   if (wb == nullptr || out_present == nullptr || out == nullptr) {
-    return set_binding_error(formulon::FormulonErrorCode::kBindingNullPointer,
-                             "wb, out_present and out must not be NULL");
+    return null_argument("wb, out_present and out");
   }
   *out_present = 0;
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
@@ -586,8 +584,7 @@ extern "C" fm_status_t fm_workbook_get_cell_picture(const fm_workbook_t* wb, uin
                                                     fm_cell_picture_t* out) {
   clear_last_error();
   if (wb == nullptr || out_present == nullptr || out == nullptr) {
-    return set_binding_error(formulon::FormulonErrorCode::kBindingNullPointer,
-                             "wb, out_present and out must not be NULL");
+    return null_argument("wb, out_present and out");
   }
   *out_present = 0;
   if (auto rc = begin_record(out); rc != 0) {

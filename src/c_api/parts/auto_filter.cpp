@@ -807,7 +807,7 @@ extern "C" fm_status_t fm_sheet_set_auto_filter_xml(fm_workbook_t* wb, size_t sh
     return rc;
   }
   // NULL removes the AutoFilter; an empty string is not one element.
-  const std::string fragment(xml != nullptr ? xml : "");
+  const std::string fragment = text_or_empty(xml);
   if (xml != nullptr) {
     if (auto rc = check_utf8(fragment, "element=autoFilter"); rc != 0) {
       return rc;

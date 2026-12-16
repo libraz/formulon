@@ -40,11 +40,13 @@ using formulon::c_api::parts::parse_runtime_id;
 using formulon::c_api::parts::patch_op_ok;
 using formulon::c_api::parts::patch_op_ok_without_clear;
 using formulon::c_api::parts::patch_op_refusal;
+using formulon::c_api::parts::publish_scratch;
 using formulon::c_api::parts::reset_record;
 using formulon::c_api::parts::set_last_error;
 using formulon::c_api::parts::SheetUse;
 using formulon::c_api::parts::sparkline_empty_cells_from_c;
 using formulon::c_api::parts::store_cstr;
+using formulon::c_api::parts::store_cstr_or_null;
 using formulon::c_api::parts::text_or_empty;
 using formulon::c_api::parts::TextStore;
 using formulon::c_api::parts::to_c;
@@ -363,7 +365,7 @@ extern "C" fm_status_t fm_sheet_get_sparkline_group_at(const fm_workbook_t* wb, 
   out->has_manual_max = g.has_manual_max ? 1 : 0;
   out->date_axis = g.date_axis ? 1 : 0;
   out->empty_cells_as = to_c(g.empty_cells_as);
-  out->date_axis_ref = g.date_axis_ref.empty() ? nullptr : store_cstr(store, with_formula_prefix(g.date_axis_ref));
+  out->date_axis_ref = store_cstr_or_null(store, with_formula_prefix(g.date_axis_ref));
   out->sparkline_count = static_cast<std::uint32_t>(g.items.size());
   return 0;
 }
@@ -442,7 +444,7 @@ extern "C" fm_status_t fm_sheet_add_sparkline_group(fm_workbook_t* wb, size_t sh
   io::SparklineGroup model = group_from_c(*group);
   model.items = items_from_c(items, count);
   ASSIGN_OR_RETURN_WITH(auto id, io::add_sheet_sparkline_group(wb->workbook(), sheet_index, model), set_last_error);
-  *out_group_id = store_cstr(fresh_read_scratch(wb), format_runtime_id(id));
+  *out_group_id = publish_scratch(wb, format_runtime_id(id));
   return 0;
 }
 

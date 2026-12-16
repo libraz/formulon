@@ -31,6 +31,7 @@
 using formulon::effective_num_fmt;
 using formulon::c_api::parts::add_num_fmt_code;
 using formulon::c_api::parts::border_key;
+using formulon::c_api::parts::check_cell_xf_index;
 using formulon::c_api::parts::check_finite_non_negative;
 using formulon::c_api::parts::check_font_enums;
 using formulon::c_api::parts::check_font_size_pt;
@@ -50,6 +51,7 @@ using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::num_fmt_id_known;
+using formulon::c_api::parts::precondition_failed;
 using formulon::c_api::parts::set_binding_error;
 using formulon::c_api::parts::text_or_empty;
 using formulon::c_api::parts::validate;
@@ -558,10 +560,10 @@ extern "C" fm_status_t fm_workbook_set_cell_xf(fm_workbook_t* wb, uint32_t xf_in
   if (wb == nullptr || record == nullptr) {
     return null_argument();
   }
-  formulon::StylesTable& styles = wb->workbook().mutable_styles();
-  if (auto rc = check_index(xf_index, styles.cell_xfs.size(), "xf_index"); rc != 0) {
+  if (auto rc = check_cell_xf_index(wb, xf_index); rc != 0) {
     return rc;
   }
+  formulon::StylesTable& styles = wb->workbook().mutable_styles();
   if (fm_status_t rc = validate_xf_alignment(*record); rc != 0) {
     return rc;
   }
@@ -815,8 +817,8 @@ extern "C" fm_status_t fm_workbook_add_batch(fm_workbook_t* wb, const fm_styles_
       continue;
     }
     if (next_num_fmt_id >= std::numeric_limits<std::uint16_t>::max()) {
-      return set_binding_error(formulon::FormulonErrorCode::kPreconditionFailed, "custom numFmtId space exhausted",
-                               "max_num_fmt_id=" + std::to_string(std::numeric_limits<std::uint16_t>::max()));
+      return precondition_failed("custom numFmtId space exhausted",
+                                 "max_num_fmt_id=" + std::to_string(std::numeric_limits<std::uint16_t>::max()));
     }
     const std::uint32_t candidate_num_fmt_id = next_num_fmt_id + 1U;
     num_fmts.emplace(code, static_cast<std::uint16_t>(candidate_num_fmt_id));

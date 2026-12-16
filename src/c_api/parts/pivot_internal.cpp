@@ -155,7 +155,7 @@ bool pivot_spill_info(const formulon::pivot::PivotTable& table, fm_spill_info_t*
   }
   // A report read from a file and not laid out since covers its location.
   const formulon::MergeRange drawn = formulon::detail::pivot_occupied_extent(table);
-  out->rect = fm_cell_rect_t{drawn.first_row, drawn.first_col, drawn.last_row, drawn.last_col};
+  out->rect = to_cell_rect(drawn);
   out->blocked = 0;
   out->cause = FM_SPILL_CAUSE_ABSENT;
   return true;

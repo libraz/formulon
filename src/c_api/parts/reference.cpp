@@ -32,12 +32,10 @@ using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::format_rect_a1;
 using formulon::c_api::parts::formula_parse_failed;
-using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::publish_scratch;
 using formulon::c_api::parts::reset_record;
-using formulon::c_api::parts::store_cstr;
 
 extern "C" fm_status_t fm_workbook_parse_reference(const fm_workbook_t* wb, const char* text,
                                                    const fm_reference_notation_spec_t* spec,
@@ -103,7 +101,7 @@ extern "C" fm_status_t fm_workbook_parse_reference(const fm_workbook_t* wb, cons
                              std::max(parsed.col, col2)};
   if (!parsed.sheet.empty()) {
     // The parser's view points at thread-local scratch the next parse reuses.
-    out->sheet_name = store_cstr(fresh_read_scratch(wb), parsed.sheet);
+    out->sheet_name = publish_scratch(wb, std::string(parsed.sheet));
   }
   return 0;
 }

@@ -34,8 +34,8 @@ using formulon::c_api::parts::check_profile_id;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
+using formulon::c_api::parts::empty_field;
 using formulon::c_api::parts::formula_parse_failed;
-using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::null_argument;
 
 namespace {
@@ -176,7 +176,7 @@ fm_status_t convert_defined_name(const char* name, const char* profile_id, bool 
     return rc;
   }
   if (*name == '\0') {
-    return invalid_argument("name must not be empty", "field=name");
+    return empty_field("name");
   }
   thread_local std::string buffer;
   buffer = localize ? formulon::eval::displayed_defined_name(profile.locale, name)

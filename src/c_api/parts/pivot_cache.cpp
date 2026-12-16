@@ -68,6 +68,7 @@ using formulon::c_api::parts::not_found;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::patch_op_ok;
 using formulon::c_api::parts::patch_op_ok_without_clear;
+using formulon::c_api::parts::precondition_failed;
 using formulon::c_api::parts::publish_scratch;
 using formulon::c_api::parts::resolve_cache;
 using formulon::c_api::parts::resolve_cache_mut;
@@ -76,6 +77,7 @@ using formulon::c_api::parts::set_last_error;
 using formulon::c_api::parts::store_cstr;
 using formulon::c_api::parts::store_cstr_or_null;
 using formulon::c_api::parts::text_or_empty;
+using formulon::c_api::parts::to_cell_rect;
 using formulon::c_api::parts::value_to_fm;
 using formulon::c_api::parts::with_formula_prefix;
 
@@ -223,9 +225,8 @@ extern "C" fm_status_t fm_workbook_remove_pivot_cache(fm_workbook_t* wb, std::ui
     const formulon::Sheet& sheet = book.sheet(s);
     for (const auto& pt : sheet.pivot_tables()) {
       if (pt != nullptr && pt->pivot_cache_id() == cache_id) {
-        return set_binding_error(formulon::FormulonErrorCode::kPreconditionFailed,
-                                 "cache still referenced by a pivot table",
-                                 "cache_id=" + std::to_string(cache_id) + " sheet_index=" + std::to_string(s));
+        return precondition_failed("cache still referenced by a pivot table",
+                                   "cache_id=" + std::to_string(cache_id) + " sheet_index=" + std::to_string(s));
       }
     }
   }
@@ -288,9 +289,7 @@ extern "C" fm_status_t fm_workbook_get_pivot_cache_worksheet_source_range(const 
     *out = fm_sheet_rect_t{};
     return 0;
   }
-  const formulon::MergeRange& r = resolved.value().rect;
-  *out = fm_sheet_rect_t{static_cast<std::uint32_t>(resolved.value().sheet),
-                         fm_cell_rect_t{r.first_row, r.first_col, r.last_row, r.last_col}};
+  *out = fm_sheet_rect_t{static_cast<std::uint32_t>(resolved.value().sheet), to_cell_rect(resolved.value().rect)};
   *out_present = 1;
   return 0;
 }

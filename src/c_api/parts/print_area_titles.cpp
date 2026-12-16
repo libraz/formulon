@@ -34,7 +34,9 @@ using formulon::c_api::parts::check_row_span;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::finish_counted_edit;
+using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::null_argument;
+using formulon::c_api::parts::reset_record;
 using formulon::c_api::parts::set_last_error;
 using formulon::c_api::parts::SheetUse;
 
@@ -59,9 +61,8 @@ std::string sheet_qualifier(std::string_view sheet_name) {
 /* -------------------------------------------------------------------------- */
 
 static fm_status_t apply_print_name(fm_workbook_t* wb, size_t sheet_index, std::string_view name, std::string formula) {
-  auto result = wb->workbook().set_defined_name_scoped(std::string(name), std::move(formula),
-                                                       static_cast<std::int32_t>(sheet_index));
-  return result ? 0 : set_last_error(result.error());
+  return finish_status(wb->workbook().set_defined_name_scoped(std::string(name), std::move(formula),
+                                                              static_cast<std::int32_t>(sheet_index)));
 }
 
 extern "C" fm_status_t fm_sheet_set_print_area(fm_workbook_t* wb, size_t sheet_index, const fm_cell_rect_t* ranges,
@@ -184,18 +185,15 @@ extern "C" fm_status_t fm_sheet_get_print_titles(const fm_workbook_t* wb, size_t
   if (auto rc = check_record_size(*out); rc != 0) {
     return rc;
   }
-  const std::uint32_t struct_size = out->struct_size;
   // A chartsheet has no print titles.
   if (wb->workbook().sheet(sheet_index).kind() != formulon::SheetKind::kWorksheet) {
-    *out = fm_print_titles_t{};
-    out->struct_size = struct_size;
+    reset_record(out);
     return 0;
   }
   ASSIGN_OR_RETURN_WITH(auto titles,
                         formulon::print::resolve_print_titles(wb->workbook(), static_cast<std::uint32_t>(sheet_index)),
                         set_last_error);
-  *out = fm_print_titles_t{};
-  out->struct_size = struct_size;
+  reset_record(out);
   if (titles.repeat_rows.has_value()) {
     out->has_rows = 1;
     out->first_row = titles.repeat_rows->first;

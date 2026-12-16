@@ -153,11 +153,10 @@ extern "C" fm_status_t fm_workbook_get_cell_xf_at(const fm_workbook_t* wb, uint3
   if (wb == nullptr || out == nullptr) {
     return null_argument();
   }
-  const formulon::StylesTable& styles = wb->workbook().styles();
-  if (auto rc = check_index(xf_index, styles.cell_xfs.size(), "xf_index"); rc != 0) {
+  if (auto rc = check_cell_xf_index(wb, xf_index); rc != 0) {
     return rc;
   }
-  cell_xf_to_c(styles.cell_xfs[xf_index], out);
+  cell_xf_to_c(wb->workbook().styles().cell_xfs[xf_index], out);
   return 0;
 }
 

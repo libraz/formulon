@@ -36,7 +36,6 @@ using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::patch_op_ok_without_clear;
-using formulon::c_api::parts::reset_record;
 using formulon::c_api::parts::set_binding_error;
 using formulon::c_api::parts::set_last_error;
 using formulon::c_api::parts::SheetUse;
@@ -306,11 +305,10 @@ extern "C" fm_status_t fm_workbook_get_iterative(const fm_workbook_t* wb, fm_ite
   if (wb == nullptr || out == nullptr) {
     return null_argument();
   }
-  if (auto rc = check_record_size(*out); rc != 0) {
+  if (auto rc = begin_record(out); rc != 0) {
     return rc;
   }
   const formulon::IterativeOptions& opts = wb->workbook().iterative_options();
-  reset_record(out);
   out->enabled = opts.enabled ? 1 : 0;
   out->max_iterations = opts.max_iterations;
   out->max_change = opts.max_change;

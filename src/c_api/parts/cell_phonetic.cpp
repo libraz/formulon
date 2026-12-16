@@ -19,6 +19,7 @@
 #include "workbook.h"
 
 using formulon::c_api::parts::begin_counted_edit;
+using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::check_cell_coord;
 using formulon::c_api::parts::check_cell_text_length;
 using formulon::c_api::parts::check_enum_domain;
@@ -36,7 +37,6 @@ using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::publish_scratch;
-using formulon::c_api::parts::reset_record;
 using formulon::c_api::parts::set_last_error;
 using formulon::c_api::parts::SheetUse;
 using formulon::c_api::parts::utf16_units_to_code_points;
@@ -402,14 +402,13 @@ extern "C" fm_status_t fm_sheet_get_cell_phonetic_properties(const fm_workbook_t
   if (auto rc = lookup_phonetic_cell(wb, sheet_index, row, col, out, "out", &cell); rc != 0) {
     return rc;
   }
-  if (auto rc = check_record_size(*out); rc != 0) {
+  if (auto rc = begin_record(out); rc != 0) {
     return rc;
   }
   // An absent cell reports the defaults rather than failing, matching the
   // run-count reader: "no annotation" and "no cell" are the same answer to
   // a host walking a range.
   const formulon::PhoneticProperties props = cell == nullptr ? formulon::PhoneticProperties{} : cell->phonetic_props;
-  reset_record(out);
   out->font_index = props.font_id;
   out->type = props.type;
   out->alignment = props.alignment;

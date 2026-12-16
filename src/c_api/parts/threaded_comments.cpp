@@ -29,7 +29,9 @@ using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::code_points_to_utf16_units;
+using formulon::c_api::parts::empty_field;
 using formulon::c_api::parts::finish_status;
+using formulon::c_api::parts::fresh_arena;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::not_found;
@@ -37,7 +39,6 @@ using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::patch_op_ok_without_clear;
 using formulon::c_api::parts::reset_record;
-using formulon::c_api::parts::set_binding_error;
 using formulon::c_api::parts::set_last_error;
 using formulon::c_api::parts::SheetUse;
 using formulon::c_api::parts::store_cstr;
@@ -97,7 +98,7 @@ void mentions_to_utf16(std::string_view text, std::vector<formulon::Mention>* me
 fm_workbook_t* reset_scratch(const fm_workbook_t* wb) {
   fm_workbook_t* scratch = const_cast<fm_workbook_t*>(wb);
   fresh_read_scratch(wb);
-  scratch->mention_scratch.clear();
+  fresh_arena(wb, &fm_workbook_t::mention_scratch);
   return scratch;
 }
 
@@ -107,7 +108,7 @@ extern "C" fm_status_t fm_sheet_get_threaded_comment_count(const fm_workbook_t* 
                                                            size_t* out_count) {
   clear_last_error();
   if (out_count == nullptr) {
-    return set_binding_error(formulon::FormulonErrorCode::kBindingNullPointer, "out_count must not be NULL");
+    return null_argument("out_count");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
@@ -120,7 +121,7 @@ extern "C" fm_status_t fm_sheet_get_threaded_comment_at(const fm_workbook_t* wb,
                                                         fm_threaded_comment_t* out) {
   clear_last_error();
   if (out == nullptr) {
-    return set_binding_error(formulon::FormulonErrorCode::kBindingNullPointer, "out must not be NULL");
+    return null_argument("out");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
@@ -185,8 +186,7 @@ extern "C" fm_status_t fm_sheet_add_threaded_comment(fm_workbook_t* wb, size_t s
                                                      const fm_threaded_comment_t* comment, const char** out_id) {
   clear_last_error();
   if (comment == nullptr || out_id == nullptr) {
-    return set_binding_error(formulon::FormulonErrorCode::kBindingNullPointer,
-                             comment == nullptr ? "comment must not be NULL" : "out_id must not be NULL");
+    return null_argument(comment == nullptr ? "comment" : "out_id");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
@@ -205,13 +205,13 @@ extern "C" fm_status_t fm_sheet_add_threaded_comment(fm_workbook_t* wb, size_t s
   }
   // NULL opens a thread; an empty parent id names nothing.
   if (comment->parent_id != nullptr && comment->parent_id[0] == '\0') {
-    return invalid_argument("parent_id must not be empty", "field=parent_id");
+    return empty_field("parent_id");
   }
   if (comment->id != nullptr && comment->id[0] == '\0') {
-    return invalid_argument("id must not be empty", "field=id");
+    return empty_field("id");
   }
   if (comment->created != nullptr && comment->created[0] == '\0') {
-    return invalid_argument("created must not be empty", "field=created");
+    return empty_field("created");
   }
   formulon::ThreadedComment model;
   if (auto rc = mentions_from_fm(comment->mentions, comment->mentions_count,
@@ -245,10 +245,10 @@ extern "C" fm_status_t fm_sheet_update_threaded_comment(fm_workbook_t* wb, size_
                                                         int32_t offset_unit, const fm_threaded_comment_patch_t* patch) {
   clear_last_error();
   if (id == nullptr) {
-    return set_binding_error(formulon::FormulonErrorCode::kBindingNullPointer, "id must not be NULL");
+    return null_argument("id");
   }
   if (patch == nullptr) {
-    return set_binding_error(formulon::FormulonErrorCode::kBindingNullPointer, "patch must not be NULL");
+    return null_argument("patch");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
@@ -326,7 +326,7 @@ extern "C" fm_status_t fm_sheet_update_threaded_comment(fm_workbook_t* wb, size_
 extern "C" fm_status_t fm_sheet_remove_threaded_comment(fm_workbook_t* wb, size_t sheet_index, const char* id) {
   clear_last_error();
   if (id == nullptr) {
-    return set_binding_error(formulon::FormulonErrorCode::kBindingNullPointer, "id must not be NULL");
+    return null_argument("id");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
@@ -408,10 +408,10 @@ extern "C" fm_status_t fm_workbook_add_person(fm_workbook_t* wb, const fm_person
     return rc;
   }
   if (person->id != nullptr && person->id[0] == '\0') {
-    return invalid_argument("id must not be empty", "field=id");
+    return empty_field("id");
   }
   if (person->provider_id != nullptr && person->provider_id[0] == '\0') {
-    return invalid_argument("provider_id must not be empty", "field=provider_id");
+    return empty_field("provider_id");
   }
   formulon::Person model;
   model.id = text_or_empty(person->id);

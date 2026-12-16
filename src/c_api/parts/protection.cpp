@@ -24,6 +24,7 @@
 #include "utils/utf8_length.h"
 #include "workbook.h"
 
+using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::c_str_or_null;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_record_size;
@@ -39,6 +40,7 @@ using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::patch_op_ok;
 using formulon::c_api::parts::patch_op_ok_without_clear;
 using formulon::c_api::parts::publish_rects;
+using formulon::c_api::parts::publish_scratch;
 using formulon::c_api::parts::reset_record;
 using formulon::c_api::parts::set_binding_error;
 using formulon::c_api::parts::SheetUse;
@@ -46,6 +48,7 @@ using formulon::c_api::parts::store_cstr;
 using formulon::c_api::parts::store_cstr_or_null;
 using formulon::c_api::parts::text_or_empty;
 using formulon::c_api::parts::TextStore;
+using formulon::c_api::parts::to_merge_range;
 
 namespace {
 
@@ -55,8 +58,7 @@ formulon::ProtectedRange ToModel(const fm_protected_range_t& range) {
   std::vector<formulon::MergeRange> ranges;
   ranges.reserve(range.range_count);
   for (std::size_t i = 0; i < range.range_count; ++i) {
-    const fm_cell_rect_t& r = range.ranges[i];
-    ranges.push_back({r.first_row, r.first_col, r.last_row, r.last_col});
+    ranges.push_back(to_merge_range(range.ranges[i]));
   }
   out.sqref = formulon::io::format_sqref_text(ranges);
   out.password = text_or_empty(range.legacy_password_hash);
@@ -349,7 +351,7 @@ extern "C" fm_status_t fm_sheet_add_protected_range(fm_workbook_t* wb, size_t sh
   ranges.push_back(std::move(added));
   formulon::io::write_protected_ranges(raw, ranges);
   if (out_name != nullptr) {
-    *out_name = store_cstr(fresh_read_scratch(wb), ranges.back().name);
+    *out_name = publish_scratch(wb, ranges.back().name);
   }
   return 0;
 }
@@ -562,11 +564,10 @@ extern "C" fm_status_t fm_sheet_get_sheet_protection(const fm_workbook_t* wb, st
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  if (auto rc = check_record_size(*out); rc != 0) {
+  if (auto rc = begin_record(out); rc != 0) {
     return rc;
   }
   const SheetProtection& p = wb->workbook().sheet(sheet_index).protection();
-  reset_record(out);
   if (!p.enabled) {
     *out_present = 0;
     return 0;

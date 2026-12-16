@@ -30,6 +30,7 @@ using formulon::kMaxColumnWidthChars;
 using formulon::kMaxOutlineLevel;
 using formulon::overlay_column_span;
 using formulon::c_api::parts::begin_counted_edit;
+using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::check_cell_xf_index;
 using formulon::c_api::parts::check_column_span;
 using formulon::c_api::parts::check_finite_non_negative;
@@ -719,11 +720,10 @@ extern "C" fm_status_t fm_sheet_get_format_defaults(const fm_workbook_t* wb, siz
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  if (auto rc = check_record_size(*out); rc != 0) {
+  if (auto rc = begin_record(out); rc != 0) {
     return rc;
   }
   const formulon::SheetFormatDefaults& defaults = wb->workbook().sheet(sheet_index).format_defaults();
-  reset_record(out);
   out->default_column_width_chars = defaults.default_col_width;
   out->default_row_height_pt = defaults.default_row_height;
   out->base_column_width_chars = defaults.base_col_width;

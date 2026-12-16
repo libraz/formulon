@@ -44,6 +44,7 @@ using formulon::c_api::parts::check_sheet_rect;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::display_formula_text;
+using formulon::c_api::parts::empty_field;
 using formulon::c_api::parts::finish_counted_edit;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::fresh_read_scratch;
@@ -680,7 +681,7 @@ extern "C" fm_status_t fm_sheet_add_table(fm_workbook_t* wb, size_t sheet_index,
     return null_argument("name");
   }
   if (spec->name[0] == '\0') {
-    return invalid_argument("name must not be empty", "field=name");
+    return empty_field("name");
   }
   const fm_cell_rect_t& rect = spec->range;
   std::string ref;

@@ -282,11 +282,10 @@ extern "C" fm_status_t fm_workbook_get_table_style_defaults(const fm_workbook_t*
   if (wb == nullptr || out == nullptr) {
     return null_argument();
   }
-  if (auto rc = check_record_size(*out); rc != 0) {
+  if (auto rc = begin_record(out); rc != 0) {
     return rc;
   }
   const formulon::TableStylesSection& section = wb->workbook().styles().table_styles;
-  reset_record(out);
   out->table_style_name = c_str_or_null(section.default_table_style);
   out->pivot_style_name = c_str_or_null(section.default_pivot_style);
   return 0;

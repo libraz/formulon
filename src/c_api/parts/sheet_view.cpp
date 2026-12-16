@@ -42,6 +42,7 @@ using formulon::c_api::parts::refuse_opaque_change;
 using formulon::c_api::parts::set_last_error;
 using formulon::c_api::parts::SheetUse;
 using formulon::c_api::parts::store_cstr_or_null;
+using formulon::c_api::parts::to_merge_range;
 
 namespace {
 
@@ -538,7 +539,7 @@ extern "C" fm_status_t fm_sheet_set_selection(fm_workbook_t* wb, size_t sheet_in
         r.first_col > r.last_col) {
       return invalid_argument(("ranges[" + std::to_string(i) + "] is outside the grid or inverted").c_str());
     }
-    selected.push_back({r.first_row, r.first_col, r.last_row, r.last_col});
+    selected.push_back(to_merge_range(r));
   }
   formulon::SheetView& view = wb->workbook().sheet(sheet_index).mutable_view();
   formulon::SheetSelection replacement{std::string(formulon::SheetView::pane_key(view.effective_active_pane())),

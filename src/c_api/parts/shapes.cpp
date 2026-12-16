@@ -37,6 +37,7 @@ using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::drawing_color_from_c;
 using formulon::c_api::parts::drawing_color_to_c;
 using formulon::c_api::parts::drawing_patch_from_c;
+using formulon::c_api::parts::empty_field;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::fresh_arena;
 using formulon::c_api::parts::fresh_read_scratch;
@@ -465,7 +466,7 @@ extern "C" fm_status_t fm_sheet_add_shape(fm_workbook_t* wb, size_t sheet_index,
     return rc;
   }
   if (spec->preset_geometry != nullptr && spec->preset_geometry[0] == '\0') {
-    return invalid_argument("preset_geometry must not be empty", "field=preset_geometry");
+    return empty_field("preset_geometry");
   }
   if (auto rc = check_enum_domain(placement.hidden, FM_TRISTATE_DEFAULT, FM_TRISTATE_TRUE, "placement.hidden");
       rc != 0) {
