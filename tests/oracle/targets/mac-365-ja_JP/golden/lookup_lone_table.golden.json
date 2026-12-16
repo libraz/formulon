@@ -1,0 +1,7388 @@
+{
+  "suite": "lookup_lone_table",
+  "description": "VLOOKUP / HLOOKUP over a lone value or one-cell error table_array: the index, range_lookup and lookup value checks ahead of the #N/A.\n",
+  "environment": {
+    "excel_version": "16.115.2",
+    "excel_locale": "ja-JP",
+    "date1904": false,
+    "iterative": false,
+    "generated_at": "2026-12-16T22:24:39Z"
+  },
+  "tolerance": {
+    "abs": 0.0,
+    "rel": 0.0
+  },
+  "cases": [
+    {
+      "id": "lu_000",
+      "formula": "=VLOOKUP(1,1,1/0)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lu_001",
+      "formula": "=VLOOKUP(1,1,\"2\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lu_002",
+      "formula": "=VLOOKUP(1,1,TRUE)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lu_003",
+      "formula": "=VLOOKUP(1,1,-1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lu_004",
+      "formula": "=VLOOKUP(1,1,\"a\",D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lu_005",
+      "formula": "=VLOOKUP(1,1,\"a\",\"zz\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lu_006",
+      "formula": "=VLOOKUP(1,1,1/0,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lu_007",
+      "formula": "=VLOOKUP(1,1,1/0,\"zz\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lu_008",
+      "formula": "=VLOOKUP(1,1,D1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lu_009",
+      "formula": "=VLOOKUP(1,1,D4)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lu_010",
+      "formula": "=VLOOKUP(1,1,D5)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lu_011",
+      "formula": "=VLOOKUP(1,1,A1:A2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lu_012",
+      "formula": "=VLOOKUP(1,1,{1,2})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lu_013",
+      "formula": "=VLOOKUP(1,1,1,A1:A2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#N/A"
+          },
+          {
+            "kind": "error",
+            "code": "#N/A"
+          }
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "lu_014",
+      "formula": "=VLOOKUP(1,1,1,{1,0})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#N/A"
+          },
+          {
+            "kind": "error",
+            "code": "#N/A"
+          }
+        ],
+        "shape": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "id": "lu_015",
+      "formula": "=VLOOKUP(1,TRUE,1/0)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lu_016",
+      "formula": "=VLOOKUP(1,TRUE,\"2\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lu_017",
+      "formula": "=VLOOKUP(1,TRUE,TRUE)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lu_018",
+      "formula": "=VLOOKUP(1,TRUE,-1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lu_019",
+      "formula": "=VLOOKUP(1,TRUE,\"a\",D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lu_020",
+      "formula": "=VLOOKUP(1,TRUE,\"a\",\"zz\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lu_021",
+      "formula": "=VLOOKUP(1,TRUE,1/0,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lu_022",
+      "formula": "=VLOOKUP(1,TRUE,1/0,\"zz\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lu_023",
+      "formula": "=VLOOKUP(1,TRUE,D1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lu_024",
+      "formula": "=VLOOKUP(1,TRUE,D4)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lu_025",
+      "formula": "=VLOOKUP(1,TRUE,D5)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lu_026",
+      "formula": "=VLOOKUP(1,TRUE,A1:A2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lu_027",
+      "formula": "=VLOOKUP(1,TRUE,{1,2})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lu_028",
+      "formula": "=VLOOKUP(1,TRUE,1,A1:A2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#N/A"
+          },
+          {
+            "kind": "error",
+            "code": "#N/A"
+          }
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "lu_029",
+      "formula": "=VLOOKUP(1,TRUE,1,{1,0})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#N/A"
+          },
+          {
+            "kind": "error",
+            "code": "#N/A"
+          }
+        ],
+        "shape": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "id": "lu_030",
+      "formula": "=VLOOKUP(1,\"1\",1/0)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lu_031",
+      "formula": "=VLOOKUP(1,\"1\",\"2\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lu_032",
+      "formula": "=VLOOKUP(1,\"1\",TRUE)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lu_033",
+      "formula": "=VLOOKUP(1,\"1\",-1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lu_034",
+      "formula": "=VLOOKUP(1,\"1\",\"a\",D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lu_035",
+      "formula": "=VLOOKUP(1,\"1\",\"a\",\"zz\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lu_036",
+      "formula": "=VLOOKUP(1,\"1\",1/0,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lu_037",
+      "formula": "=VLOOKUP(1,\"1\",1/0,\"zz\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lu_038",
+      "formula": "=VLOOKUP(1,\"1\",D1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lu_039",
+      "formula": "=VLOOKUP(1,\"1\",D4)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lu_040",
+      "formula": "=VLOOKUP(1,\"1\",D5)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lu_041",
+      "formula": "=VLOOKUP(1,\"1\",A1:A2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lu_042",
+      "formula": "=VLOOKUP(1,\"1\",{1,2})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lu_043",
+      "formula": "=VLOOKUP(1,\"1\",1,A1:A2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#N/A"
+          },
+          {
+            "kind": "error",
+            "code": "#N/A"
+          }
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "lu_044",
+      "formula": "=VLOOKUP(1,\"1\",1,{1,0})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#N/A"
+          },
+          {
+            "kind": "error",
+            "code": "#N/A"
+          }
+        ],
+        "shape": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "id": "lu_045",
+      "formula": "=VLOOKUP(1,\"TRUE\",1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lu_046",
+      "formula": "=VLOOKUP(1,\"TRUE\",\"a\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lu_047",
+      "formula": "=VLOOKUP(1,\"TRUE\",1/0)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lu_048",
+      "formula": "=VLOOKUP(1,\"TRUE\",1,\"zz\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lu_049",
+      "formula": "=VLOOKUP(1,\"1E2\",1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lu_050",
+      "formula": "=VLOOKUP(1,\"1E2\",\"a\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lu_051",
+      "formula": "=VLOOKUP(1,\"1E2\",1/0)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lu_052",
+      "formula": "=VLOOKUP(1,\"1E2\",1,\"zz\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lu_053",
+      "formula": "=VLOOKUP(1,\"1/2\",1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lu_054",
+      "formula": "=VLOOKUP(1,\"1/2\",\"a\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lu_055",
+      "formula": "=VLOOKUP(1,\"1/2\",1/0)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lu_056",
+      "formula": "=VLOOKUP(1,\"1/2\",1,\"zz\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lu_057",
+      "formula": "=VLOOKUP(1,\" 1\",1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lu_058",
+      "formula": "=VLOOKUP(1,\" 1\",\"a\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lu_059",
+      "formula": "=VLOOKUP(1,\" 1\",1/0)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lu_060",
+      "formula": "=VLOOKUP(1,\" 1\",1,\"zz\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lu_061",
+      "formula": "=VLOOKUP(1,\"1\"&\"\",1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lu_062",
+      "formula": "=VLOOKUP(1,\"1\"&\"\",\"a\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lu_063",
+      "formula": "=VLOOKUP(1,\"1\"&\"\",1/0)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lu_064",
+      "formula": "=VLOOKUP(1,\"1\"&\"\",1,\"zz\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lu_065",
+      "formula": "=VLOOKUP(1,D4&\"\",1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lu_066",
+      "formula": "=VLOOKUP(1,D4&\"\",\"a\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lu_067",
+      "formula": "=VLOOKUP(1,D4&\"\",1/0)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lu_068",
+      "formula": "=VLOOKUP(1,D4&\"\",1,\"zz\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lu_069",
+      "formula": "=VLOOKUP({1,2},1,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#N/A"
+          },
+          {
+            "kind": "error",
+            "code": "#N/A"
+          }
+        ],
+        "shape": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "id": "lu_070",
+      "formula": "=VLOOKUP({1,2},\"x\",1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          }
+        ],
+        "shape": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "id": "lu_071",
+      "formula": "=VLOOKUP({1,2},NA(),1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#N/A"
+          },
+          {
+            "kind": "error",
+            "code": "#N/A"
+          }
+        ],
+        "shape": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "id": "lu_072",
+      "formula": "=HLOOKUP(1,\"1\",1/0)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lu_073",
+      "formula": "=HLOOKUP(1,TRUE,1/0)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lt_198",
+      "formula": "=VLOOKUP(1,D2,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_199",
+      "formula": "=VLOOKUP(1,D2,5)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_200",
+      "formula": "=VLOOKUP(1,D2,0)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_201",
+      "formula": "=VLOOKUP(1,D2,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_202",
+      "formula": "=VLOOKUP(1,D2,\"a\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lt_203",
+      "formula": "=VLOOKUP(1,D2,NA())",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_204",
+      "formula": "=VLOOKUP(1,D2,1,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lt_205",
+      "formula": "=VLOOKUP(1,D2,1,\"zz\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lt_206",
+      "formula": "=VLOOKUP(1,D2,1,FALSE)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_207",
+      "formula": "=VLOOKUP(1,D2,5,FALSE)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_208",
+      "formula": "=VLOOKUP(1,D2,D3,D1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lt_209",
+      "formula": "=VLOOKUP(9,D2,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_210",
+      "formula": "=VLOOKUP(9,D2,5)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_211",
+      "formula": "=VLOOKUP(9,D2,0)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_212",
+      "formula": "=VLOOKUP(9,D2,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_213",
+      "formula": "=VLOOKUP(9,D2,\"a\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lt_214",
+      "formula": "=VLOOKUP(9,D2,NA())",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_215",
+      "formula": "=VLOOKUP(9,D2,1,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lt_216",
+      "formula": "=VLOOKUP(9,D2,1,\"zz\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lt_217",
+      "formula": "=VLOOKUP(9,D2,1,FALSE)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_218",
+      "formula": "=VLOOKUP(9,D2,5,FALSE)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_219",
+      "formula": "=VLOOKUP(9,D2,D3,D1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lt_220",
+      "formula": "=HLOOKUP(TRUE,TRUE,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_221",
+      "formula": "=HLOOKUP(TRUE,TRUE,5)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_222",
+      "formula": "=HLOOKUP(TRUE,TRUE,0)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_223",
+      "formula": "=HLOOKUP(TRUE,TRUE,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_224",
+      "formula": "=HLOOKUP(TRUE,TRUE,\"a\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lt_225",
+      "formula": "=HLOOKUP(TRUE,TRUE,NA())",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_226",
+      "formula": "=HLOOKUP(TRUE,TRUE,1,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lt_227",
+      "formula": "=HLOOKUP(TRUE,TRUE,1,\"zz\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lt_228",
+      "formula": "=HLOOKUP(TRUE,TRUE,1,FALSE)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_229",
+      "formula": "=HLOOKUP(FALSE,FALSE,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_230",
+      "formula": "=HLOOKUP(FALSE,FALSE,5)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_231",
+      "formula": "=HLOOKUP(FALSE,FALSE,0)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_232",
+      "formula": "=HLOOKUP(FALSE,FALSE,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_233",
+      "formula": "=HLOOKUP(FALSE,FALSE,\"a\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lt_234",
+      "formula": "=HLOOKUP(FALSE,FALSE,NA())",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_235",
+      "formula": "=HLOOKUP(FALSE,FALSE,1,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lt_236",
+      "formula": "=HLOOKUP(FALSE,FALSE,1,\"zz\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lt_237",
+      "formula": "=HLOOKUP(FALSE,FALSE,1,FALSE)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_238",
+      "formula": "=HLOOKUP(\"x\",\"x\",1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lt_239",
+      "formula": "=HLOOKUP(\"x\",\"x\",5)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lt_240",
+      "formula": "=HLOOKUP(\"x\",\"x\",0)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lt_241",
+      "formula": "=HLOOKUP(\"x\",\"x\",D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lt_242",
+      "formula": "=HLOOKUP(\"x\",\"x\",\"a\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lt_243",
+      "formula": "=HLOOKUP(\"x\",\"x\",NA())",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lt_244",
+      "formula": "=HLOOKUP(\"x\",\"x\",1,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lt_245",
+      "formula": "=HLOOKUP(\"x\",\"x\",1,\"zz\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lt_246",
+      "formula": "=HLOOKUP(\"x\",\"x\",1,FALSE)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lt_247",
+      "formula": "=HLOOKUP(\"\",\"\",1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lt_248",
+      "formula": "=HLOOKUP(\"\",\"\",5)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lt_249",
+      "formula": "=HLOOKUP(\"\",\"\",0)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lt_250",
+      "formula": "=HLOOKUP(\"\",\"\",D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lt_251",
+      "formula": "=HLOOKUP(\"\",\"\",\"a\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lt_252",
+      "formula": "=HLOOKUP(\"\",\"\",NA())",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lt_253",
+      "formula": "=HLOOKUP(\"\",\"\",1,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lt_254",
+      "formula": "=HLOOKUP(\"\",\"\",1,\"zz\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lt_255",
+      "formula": "=HLOOKUP(\"\",\"\",1,FALSE)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lt_256",
+      "formula": "=HLOOKUP(1,NA(),1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_257",
+      "formula": "=HLOOKUP(1,NA(),5)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_258",
+      "formula": "=HLOOKUP(1,NA(),0)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_259",
+      "formula": "=HLOOKUP(1,NA(),D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_260",
+      "formula": "=HLOOKUP(1,NA(),\"a\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_261",
+      "formula": "=HLOOKUP(1,NA(),NA())",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_262",
+      "formula": "=HLOOKUP(1,NA(),1,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_263",
+      "formula": "=HLOOKUP(1,NA(),1,\"zz\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_264",
+      "formula": "=HLOOKUP(1,NA(),1,FALSE)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_265",
+      "formula": "=HLOOKUP(1,1/0,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lt_266",
+      "formula": "=HLOOKUP(1,1/0,5)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lt_267",
+      "formula": "=HLOOKUP(1,1/0,0)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lt_268",
+      "formula": "=HLOOKUP(1,1/0,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lt_269",
+      "formula": "=HLOOKUP(1,1/0,\"a\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lt_270",
+      "formula": "=HLOOKUP(1,1/0,NA())",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lt_271",
+      "formula": "=HLOOKUP(1,1/0,1,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lt_272",
+      "formula": "=HLOOKUP(1,1/0,1,\"zz\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lt_273",
+      "formula": "=HLOOKUP(1,1/0,1,FALSE)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lt_274",
+      "formula": "=HLOOKUP(1,1+0,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_275",
+      "formula": "=HLOOKUP(1,1+0,5)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_276",
+      "formula": "=HLOOKUP(1,1+0,0)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_277",
+      "formula": "=HLOOKUP(1,1+0,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_278",
+      "formula": "=HLOOKUP(1,1+0,\"a\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lt_279",
+      "formula": "=HLOOKUP(1,1+0,NA())",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_280",
+      "formula": "=HLOOKUP(1,1+0,1,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lt_281",
+      "formula": "=HLOOKUP(1,1+0,1,\"zz\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lt_282",
+      "formula": "=HLOOKUP(1,1+0,1,FALSE)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_283",
+      "formula": "=HLOOKUP(1,--TRUE,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_284",
+      "formula": "=HLOOKUP(1,--TRUE,5)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_285",
+      "formula": "=HLOOKUP(1,--TRUE,0)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_286",
+      "formula": "=HLOOKUP(1,--TRUE,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_287",
+      "formula": "=HLOOKUP(1,--TRUE,\"a\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lt_288",
+      "formula": "=HLOOKUP(1,--TRUE,NA())",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_289",
+      "formula": "=HLOOKUP(1,--TRUE,1,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lt_290",
+      "formula": "=HLOOKUP(1,--TRUE,1,\"zz\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lt_291",
+      "formula": "=HLOOKUP(1,--TRUE,1,FALSE)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_292",
+      "formula": "=HLOOKUP(\"1\",\"1\",1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_293",
+      "formula": "=HLOOKUP(\"1\",\"1\",5)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_294",
+      "formula": "=HLOOKUP(\"1\",\"1\",0)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_295",
+      "formula": "=HLOOKUP(\"1\",\"1\",D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_296",
+      "formula": "=HLOOKUP(\"1\",\"1\",\"a\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lt_297",
+      "formula": "=HLOOKUP(\"1\",\"1\",NA())",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_298",
+      "formula": "=HLOOKUP(\"1\",\"1\",1,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lt_299",
+      "formula": "=HLOOKUP(\"1\",\"1\",1,\"zz\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lt_300",
+      "formula": "=HLOOKUP(\"1\",\"1\",1,FALSE)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_301",
+      "formula": "=HLOOKUP(1,D2,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_302",
+      "formula": "=HLOOKUP(1,D2,5)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_303",
+      "formula": "=HLOOKUP(1,D2,0)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_304",
+      "formula": "=HLOOKUP(1,D2,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_305",
+      "formula": "=HLOOKUP(1,D2,\"a\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lt_306",
+      "formula": "=HLOOKUP(1,D2,NA())",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lt_307",
+      "formula": "=HLOOKUP(1,D2,1,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lt_308",
+      "formula": "=HLOOKUP(1,D2,1,\"zz\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lt_309",
+      "formula": "=HLOOKUP(1,D2,1,FALSE)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "D5": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    }
+  ]
+}

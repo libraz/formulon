@@ -1,0 +1,1437 @@
+{
+  "suite": "error_args_vlookup",
+  "description": "VLOOKUP / HLOOKUP failure ranking of error arguments against the table and index checks.\n",
+  "environment": {
+    "excel_version": "16.115.2",
+    "excel_locale": "ja-JP",
+    "date1904": false,
+    "iterative": false,
+    "generated_at": "2026-12-16T21:04:32Z"
+  },
+  "tolerance": {
+    "abs": 0.0,
+    "rel": 0.0
+  },
+  "cases": [
+    {
+      "id": "vlk_00",
+      "formula": "=VLOOKUP(1,A1:A3,D1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#REF!"
+      }
+    },
+    {
+      "id": "vlk_01",
+      "formula": "=VLOOKUP(9,A1:A3,D1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#REF!"
+      }
+    },
+    {
+      "id": "vlk_02",
+      "formula": "=VLOOKUP(1,A1:A3,5)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#REF!"
+      }
+    },
+    {
+      "id": "vlk_03",
+      "formula": "=VLOOKUP(9,A1:A3,5)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#REF!"
+      }
+    },
+    {
+      "id": "vlk_04",
+      "formula": "=VLOOKUP(1,1,5)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "vlk_05",
+      "formula": "=VLOOKUP(1,A1:A3,1,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "vlk_06",
+      "formula": "=VLOOKUP(1,1,1,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "vlk_07",
+      "formula": "=VLOOKUP(D3,A1:A3,D2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "vlk_08",
+      "formula": "=VLOOKUP(1,1,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "vlk_09",
+      "formula": "=VLOOKUP(1,1,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "vlk_10",
+      "formula": "=VLOOKUP(2,1,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "vlk_11",
+      "formula": "=VLOOKUP(1,A1,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#REF!"
+      }
+    },
+    {
+      "id": "vlk_12",
+      "formula": "=VLOOKUP(1,{1},D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#REF!"
+      }
+    },
+    {
+      "id": "vlk_13",
+      "formula": "=VLOOKUP(1,1,0)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "vlk_14",
+      "formula": "=VLOOKUP(1,A1:A3,0)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "vlk_15",
+      "formula": "=HLOOKUP(1,1,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "vlk_16",
+      "formula": "=HLOOKUP(1,A1:A3,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#REF!"
+      }
+    },
+    {
+      "id": "vlk_17",
+      "formula": "=HLOOKUP(1,1,1,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "vlk_18",
+      "formula": "=VLOOKUP(1,\"x\",D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "vlk_19",
+      "formula": "=VLOOKUP(9,A1:A3,0)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    }
+  ]
+}

@@ -1,0 +1,757 @@
+suite: lookup_lone_table
+description: >
+  VLOOKUP / HLOOKUP over a lone value or one-cell error table_array: the index, range_lookup and lookup value checks ahead of the #N/A.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - id: lu_000
+    setup: &grid
+      A1: 1.0
+      A2: 2.0
+      D1: "=1+\"a\""
+      D2: "=NA()"
+      D3: "=1/0"
+      D4: "x"
+      D5: True
+    formula: "=VLOOKUP(1,1,1/0)"
+    formula_cell: E10
+  - id: lu_001
+    setup: *grid
+    formula: "=VLOOKUP(1,1,\"2\")"
+    formula_cell: E10
+  - id: lu_002
+    setup: *grid
+    formula: "=VLOOKUP(1,1,TRUE)"
+    formula_cell: E10
+  - id: lu_003
+    setup: *grid
+    formula: "=VLOOKUP(1,1,-1)"
+    formula_cell: E10
+  - id: lu_004
+    setup: *grid
+    formula: "=VLOOKUP(1,1,\"a\",D3)"
+    formula_cell: E10
+  - id: lu_005
+    setup: *grid
+    formula: "=VLOOKUP(1,1,\"a\",\"zz\")"
+    formula_cell: E10
+  - id: lu_006
+    setup: *grid
+    formula: "=VLOOKUP(1,1,1/0,D3)"
+    formula_cell: E10
+  - id: lu_007
+    setup: *grid
+    formula: "=VLOOKUP(1,1,1/0,\"zz\")"
+    formula_cell: E10
+  - id: lu_008
+    setup: *grid
+    formula: "=VLOOKUP(1,1,D1)"
+    formula_cell: E10
+  - id: lu_009
+    setup: *grid
+    formula: "=VLOOKUP(1,1,D4)"
+    formula_cell: E10
+  - id: lu_010
+    setup: *grid
+    formula: "=VLOOKUP(1,1,D5)"
+    formula_cell: E10
+  - id: lu_011
+    setup: *grid
+    formula: "=VLOOKUP(1,1,A1:A2)"
+    formula_cell: E10
+  - id: lu_012
+    setup: *grid
+    formula: "=VLOOKUP(1,1,{1,2})"
+    formula_cell: E10
+  - id: lu_013
+    setup: *grid
+    formula: "=VLOOKUP(1,1,1,A1:A2)"
+    formula_cell: E10
+  - id: lu_014
+    setup: *grid
+    formula: "=VLOOKUP(1,1,1,{1,0})"
+    formula_cell: E10
+  - id: lu_015
+    setup: *grid
+    formula: "=VLOOKUP(1,TRUE,1/0)"
+    formula_cell: E10
+  - id: lu_016
+    setup: *grid
+    formula: "=VLOOKUP(1,TRUE,\"2\")"
+    formula_cell: E10
+  - id: lu_017
+    setup: *grid
+    formula: "=VLOOKUP(1,TRUE,TRUE)"
+    formula_cell: E10
+  - id: lu_018
+    setup: *grid
+    formula: "=VLOOKUP(1,TRUE,-1)"
+    formula_cell: E10
+  - id: lu_019
+    setup: *grid
+    formula: "=VLOOKUP(1,TRUE,\"a\",D3)"
+    formula_cell: E10
+  - id: lu_020
+    setup: *grid
+    formula: "=VLOOKUP(1,TRUE,\"a\",\"zz\")"
+    formula_cell: E10
+  - id: lu_021
+    setup: *grid
+    formula: "=VLOOKUP(1,TRUE,1/0,D3)"
+    formula_cell: E10
+  - id: lu_022
+    setup: *grid
+    formula: "=VLOOKUP(1,TRUE,1/0,\"zz\")"
+    formula_cell: E10
+  - id: lu_023
+    setup: *grid
+    formula: "=VLOOKUP(1,TRUE,D1)"
+    formula_cell: E10
+  - id: lu_024
+    setup: *grid
+    formula: "=VLOOKUP(1,TRUE,D4)"
+    formula_cell: E10
+  - id: lu_025
+    setup: *grid
+    formula: "=VLOOKUP(1,TRUE,D5)"
+    formula_cell: E10
+  - id: lu_026
+    setup: *grid
+    formula: "=VLOOKUP(1,TRUE,A1:A2)"
+    formula_cell: E10
+  - id: lu_027
+    setup: *grid
+    formula: "=VLOOKUP(1,TRUE,{1,2})"
+    formula_cell: E10
+  - id: lu_028
+    setup: *grid
+    formula: "=VLOOKUP(1,TRUE,1,A1:A2)"
+    formula_cell: E10
+  - id: lu_029
+    setup: *grid
+    formula: "=VLOOKUP(1,TRUE,1,{1,0})"
+    formula_cell: E10
+  - id: lu_030
+    setup: *grid
+    formula: "=VLOOKUP(1,\"1\",1/0)"
+    formula_cell: E10
+  - id: lu_031
+    setup: *grid
+    formula: "=VLOOKUP(1,\"1\",\"2\")"
+    formula_cell: E10
+  - id: lu_032
+    setup: *grid
+    formula: "=VLOOKUP(1,\"1\",TRUE)"
+    formula_cell: E10
+  - id: lu_033
+    setup: *grid
+    formula: "=VLOOKUP(1,\"1\",-1)"
+    formula_cell: E10
+  - id: lu_034
+    setup: *grid
+    formula: "=VLOOKUP(1,\"1\",\"a\",D3)"
+    formula_cell: E10
+  - id: lu_035
+    setup: *grid
+    formula: "=VLOOKUP(1,\"1\",\"a\",\"zz\")"
+    formula_cell: E10
+  - id: lu_036
+    setup: *grid
+    formula: "=VLOOKUP(1,\"1\",1/0,D3)"
+    formula_cell: E10
+  - id: lu_037
+    setup: *grid
+    formula: "=VLOOKUP(1,\"1\",1/0,\"zz\")"
+    formula_cell: E10
+  - id: lu_038
+    setup: *grid
+    formula: "=VLOOKUP(1,\"1\",D1)"
+    formula_cell: E10
+  - id: lu_039
+    setup: *grid
+    formula: "=VLOOKUP(1,\"1\",D4)"
+    formula_cell: E10
+  - id: lu_040
+    setup: *grid
+    formula: "=VLOOKUP(1,\"1\",D5)"
+    formula_cell: E10
+  - id: lu_041
+    setup: *grid
+    formula: "=VLOOKUP(1,\"1\",A1:A2)"
+    formula_cell: E10
+  - id: lu_042
+    setup: *grid
+    formula: "=VLOOKUP(1,\"1\",{1,2})"
+    formula_cell: E10
+  - id: lu_043
+    setup: *grid
+    formula: "=VLOOKUP(1,\"1\",1,A1:A2)"
+    formula_cell: E10
+  - id: lu_044
+    setup: *grid
+    formula: "=VLOOKUP(1,\"1\",1,{1,0})"
+    formula_cell: E10
+  - id: lu_045
+    setup: *grid
+    formula: "=VLOOKUP(1,\"TRUE\",1)"
+    formula_cell: E10
+  - id: lu_046
+    setup: *grid
+    formula: "=VLOOKUP(1,\"TRUE\",\"a\")"
+    formula_cell: E10
+  - id: lu_047
+    setup: *grid
+    formula: "=VLOOKUP(1,\"TRUE\",1/0)"
+    formula_cell: E10
+  - id: lu_048
+    setup: *grid
+    formula: "=VLOOKUP(1,\"TRUE\",1,\"zz\")"
+    formula_cell: E10
+  - id: lu_049
+    setup: *grid
+    formula: "=VLOOKUP(1,\"1E2\",1)"
+    formula_cell: E10
+  - id: lu_050
+    setup: *grid
+    formula: "=VLOOKUP(1,\"1E2\",\"a\")"
+    formula_cell: E10
+  - id: lu_051
+    setup: *grid
+    formula: "=VLOOKUP(1,\"1E2\",1/0)"
+    formula_cell: E10
+  - id: lu_052
+    setup: *grid
+    formula: "=VLOOKUP(1,\"1E2\",1,\"zz\")"
+    formula_cell: E10
+  - id: lu_053
+    setup: *grid
+    formula: "=VLOOKUP(1,\"1/2\",1)"
+    formula_cell: E10
+  - id: lu_054
+    setup: *grid
+    formula: "=VLOOKUP(1,\"1/2\",\"a\")"
+    formula_cell: E10
+  - id: lu_055
+    setup: *grid
+    formula: "=VLOOKUP(1,\"1/2\",1/0)"
+    formula_cell: E10
+  - id: lu_056
+    setup: *grid
+    formula: "=VLOOKUP(1,\"1/2\",1,\"zz\")"
+    formula_cell: E10
+  - id: lu_057
+    setup: *grid
+    formula: "=VLOOKUP(1,\" 1\",1)"
+    formula_cell: E10
+  - id: lu_058
+    setup: *grid
+    formula: "=VLOOKUP(1,\" 1\",\"a\")"
+    formula_cell: E10
+  - id: lu_059
+    setup: *grid
+    formula: "=VLOOKUP(1,\" 1\",1/0)"
+    formula_cell: E10
+  - id: lu_060
+    setup: *grid
+    formula: "=VLOOKUP(1,\" 1\",1,\"zz\")"
+    formula_cell: E10
+  - id: lu_061
+    setup: *grid
+    formula: "=VLOOKUP(1,\"1\"&\"\",1)"
+    formula_cell: E10
+  - id: lu_062
+    setup: *grid
+    formula: "=VLOOKUP(1,\"1\"&\"\",\"a\")"
+    formula_cell: E10
+  - id: lu_063
+    setup: *grid
+    formula: "=VLOOKUP(1,\"1\"&\"\",1/0)"
+    formula_cell: E10
+  - id: lu_064
+    setup: *grid
+    formula: "=VLOOKUP(1,\"1\"&\"\",1,\"zz\")"
+    formula_cell: E10
+  - id: lu_065
+    setup: *grid
+    formula: "=VLOOKUP(1,D4&\"\",1)"
+    formula_cell: E10
+  - id: lu_066
+    setup: *grid
+    formula: "=VLOOKUP(1,D4&\"\",\"a\")"
+    formula_cell: E10
+  - id: lu_067
+    setup: *grid
+    formula: "=VLOOKUP(1,D4&\"\",1/0)"
+    formula_cell: E10
+  - id: lu_068
+    setup: *grid
+    formula: "=VLOOKUP(1,D4&\"\",1,\"zz\")"
+    formula_cell: E10
+  - id: lu_069
+    setup: *grid
+    formula: "=VLOOKUP({1,2},1,1)"
+    formula_cell: E10
+  - id: lu_070
+    setup: *grid
+    formula: "=VLOOKUP({1,2},\"x\",1)"
+    formula_cell: E10
+  - id: lu_071
+    setup: *grid
+    formula: "=VLOOKUP({1,2},NA(),1)"
+    formula_cell: E10
+  - id: lu_072
+    setup: *grid
+    formula: "=HLOOKUP(1,\"1\",1/0)"
+    formula_cell: E10
+  - id: lu_073
+    setup: *grid
+    formula: "=HLOOKUP(1,TRUE,1/0)"
+    formula_cell: E10
+  - id: lt_198
+    setup: *grid
+    formula: "=VLOOKUP(1,D2,1)"
+    formula_cell: E10
+  - id: lt_199
+    setup: *grid
+    formula: "=VLOOKUP(1,D2,5)"
+    formula_cell: E10
+  - id: lt_200
+    setup: *grid
+    formula: "=VLOOKUP(1,D2,0)"
+    formula_cell: E10
+  - id: lt_201
+    setup: *grid
+    formula: "=VLOOKUP(1,D2,D3)"
+    formula_cell: E10
+  - id: lt_202
+    setup: *grid
+    formula: "=VLOOKUP(1,D2,\"a\")"
+    formula_cell: E10
+  - id: lt_203
+    setup: *grid
+    formula: "=VLOOKUP(1,D2,NA())"
+    formula_cell: E10
+  - id: lt_204
+    setup: *grid
+    formula: "=VLOOKUP(1,D2,1,D3)"
+    formula_cell: E10
+  - id: lt_205
+    setup: *grid
+    formula: "=VLOOKUP(1,D2,1,\"zz\")"
+    formula_cell: E10
+  - id: lt_206
+    setup: *grid
+    formula: "=VLOOKUP(1,D2,1,FALSE)"
+    formula_cell: E10
+  - id: lt_207
+    setup: *grid
+    formula: "=VLOOKUP(1,D2,5,FALSE)"
+    formula_cell: E10
+  - id: lt_208
+    setup: *grid
+    formula: "=VLOOKUP(1,D2,D3,D1)"
+    formula_cell: E10
+  - id: lt_209
+    setup: *grid
+    formula: "=VLOOKUP(9,D2,1)"
+    formula_cell: E10
+  - id: lt_210
+    setup: *grid
+    formula: "=VLOOKUP(9,D2,5)"
+    formula_cell: E10
+  - id: lt_211
+    setup: *grid
+    formula: "=VLOOKUP(9,D2,0)"
+    formula_cell: E10
+  - id: lt_212
+    setup: *grid
+    formula: "=VLOOKUP(9,D2,D3)"
+    formula_cell: E10
+  - id: lt_213
+    setup: *grid
+    formula: "=VLOOKUP(9,D2,\"a\")"
+    formula_cell: E10
+  - id: lt_214
+    setup: *grid
+    formula: "=VLOOKUP(9,D2,NA())"
+    formula_cell: E10
+  - id: lt_215
+    setup: *grid
+    formula: "=VLOOKUP(9,D2,1,D3)"
+    formula_cell: E10
+  - id: lt_216
+    setup: *grid
+    formula: "=VLOOKUP(9,D2,1,\"zz\")"
+    formula_cell: E10
+  - id: lt_217
+    setup: *grid
+    formula: "=VLOOKUP(9,D2,1,FALSE)"
+    formula_cell: E10
+  - id: lt_218
+    setup: *grid
+    formula: "=VLOOKUP(9,D2,5,FALSE)"
+    formula_cell: E10
+  - id: lt_219
+    setup: *grid
+    formula: "=VLOOKUP(9,D2,D3,D1)"
+    formula_cell: E10
+  - id: lt_220
+    setup: *grid
+    formula: "=HLOOKUP(TRUE,TRUE,1)"
+    formula_cell: E10
+  - id: lt_221
+    setup: *grid
+    formula: "=HLOOKUP(TRUE,TRUE,5)"
+    formula_cell: E10
+  - id: lt_222
+    setup: *grid
+    formula: "=HLOOKUP(TRUE,TRUE,0)"
+    formula_cell: E10
+  - id: lt_223
+    setup: *grid
+    formula: "=HLOOKUP(TRUE,TRUE,D3)"
+    formula_cell: E10
+  - id: lt_224
+    setup: *grid
+    formula: "=HLOOKUP(TRUE,TRUE,\"a\")"
+    formula_cell: E10
+  - id: lt_225
+    setup: *grid
+    formula: "=HLOOKUP(TRUE,TRUE,NA())"
+    formula_cell: E10
+  - id: lt_226
+    setup: *grid
+    formula: "=HLOOKUP(TRUE,TRUE,1,D3)"
+    formula_cell: E10
+  - id: lt_227
+    setup: *grid
+    formula: "=HLOOKUP(TRUE,TRUE,1,\"zz\")"
+    formula_cell: E10
+  - id: lt_228
+    setup: *grid
+    formula: "=HLOOKUP(TRUE,TRUE,1,FALSE)"
+    formula_cell: E10
+  - id: lt_229
+    setup: *grid
+    formula: "=HLOOKUP(FALSE,FALSE,1)"
+    formula_cell: E10
+  - id: lt_230
+    setup: *grid
+    formula: "=HLOOKUP(FALSE,FALSE,5)"
+    formula_cell: E10
+  - id: lt_231
+    setup: *grid
+    formula: "=HLOOKUP(FALSE,FALSE,0)"
+    formula_cell: E10
+  - id: lt_232
+    setup: *grid
+    formula: "=HLOOKUP(FALSE,FALSE,D3)"
+    formula_cell: E10
+  - id: lt_233
+    setup: *grid
+    formula: "=HLOOKUP(FALSE,FALSE,\"a\")"
+    formula_cell: E10
+  - id: lt_234
+    setup: *grid
+    formula: "=HLOOKUP(FALSE,FALSE,NA())"
+    formula_cell: E10
+  - id: lt_235
+    setup: *grid
+    formula: "=HLOOKUP(FALSE,FALSE,1,D3)"
+    formula_cell: E10
+  - id: lt_236
+    setup: *grid
+    formula: "=HLOOKUP(FALSE,FALSE,1,\"zz\")"
+    formula_cell: E10
+  - id: lt_237
+    setup: *grid
+    formula: "=HLOOKUP(FALSE,FALSE,1,FALSE)"
+    formula_cell: E10
+  - id: lt_238
+    setup: *grid
+    formula: "=HLOOKUP(\"x\",\"x\",1)"
+    formula_cell: E10
+  - id: lt_239
+    setup: *grid
+    formula: "=HLOOKUP(\"x\",\"x\",5)"
+    formula_cell: E10
+  - id: lt_240
+    setup: *grid
+    formula: "=HLOOKUP(\"x\",\"x\",0)"
+    formula_cell: E10
+  - id: lt_241
+    setup: *grid
+    formula: "=HLOOKUP(\"x\",\"x\",D3)"
+    formula_cell: E10
+  - id: lt_242
+    setup: *grid
+    formula: "=HLOOKUP(\"x\",\"x\",\"a\")"
+    formula_cell: E10
+  - id: lt_243
+    setup: *grid
+    formula: "=HLOOKUP(\"x\",\"x\",NA())"
+    formula_cell: E10
+  - id: lt_244
+    setup: *grid
+    formula: "=HLOOKUP(\"x\",\"x\",1,D3)"
+    formula_cell: E10
+  - id: lt_245
+    setup: *grid
+    formula: "=HLOOKUP(\"x\",\"x\",1,\"zz\")"
+    formula_cell: E10
+  - id: lt_246
+    setup: *grid
+    formula: "=HLOOKUP(\"x\",\"x\",1,FALSE)"
+    formula_cell: E10
+  - id: lt_247
+    setup: *grid
+    formula: "=HLOOKUP(\"\",\"\",1)"
+    formula_cell: E10
+  - id: lt_248
+    setup: *grid
+    formula: "=HLOOKUP(\"\",\"\",5)"
+    formula_cell: E10
+  - id: lt_249
+    setup: *grid
+    formula: "=HLOOKUP(\"\",\"\",0)"
+    formula_cell: E10
+  - id: lt_250
+    setup: *grid
+    formula: "=HLOOKUP(\"\",\"\",D3)"
+    formula_cell: E10
+  - id: lt_251
+    setup: *grid
+    formula: "=HLOOKUP(\"\",\"\",\"a\")"
+    formula_cell: E10
+  - id: lt_252
+    setup: *grid
+    formula: "=HLOOKUP(\"\",\"\",NA())"
+    formula_cell: E10
+  - id: lt_253
+    setup: *grid
+    formula: "=HLOOKUP(\"\",\"\",1,D3)"
+    formula_cell: E10
+  - id: lt_254
+    setup: *grid
+    formula: "=HLOOKUP(\"\",\"\",1,\"zz\")"
+    formula_cell: E10
+  - id: lt_255
+    setup: *grid
+    formula: "=HLOOKUP(\"\",\"\",1,FALSE)"
+    formula_cell: E10
+  - id: lt_256
+    setup: *grid
+    formula: "=HLOOKUP(1,NA(),1)"
+    formula_cell: E10
+  - id: lt_257
+    setup: *grid
+    formula: "=HLOOKUP(1,NA(),5)"
+    formula_cell: E10
+  - id: lt_258
+    setup: *grid
+    formula: "=HLOOKUP(1,NA(),0)"
+    formula_cell: E10
+  - id: lt_259
+    setup: *grid
+    formula: "=HLOOKUP(1,NA(),D3)"
+    formula_cell: E10
+  - id: lt_260
+    setup: *grid
+    formula: "=HLOOKUP(1,NA(),\"a\")"
+    formula_cell: E10
+  - id: lt_261
+    setup: *grid
+    formula: "=HLOOKUP(1,NA(),NA())"
+    formula_cell: E10
+  - id: lt_262
+    setup: *grid
+    formula: "=HLOOKUP(1,NA(),1,D3)"
+    formula_cell: E10
+  - id: lt_263
+    setup: *grid
+    formula: "=HLOOKUP(1,NA(),1,\"zz\")"
+    formula_cell: E10
+  - id: lt_264
+    setup: *grid
+    formula: "=HLOOKUP(1,NA(),1,FALSE)"
+    formula_cell: E10
+  - id: lt_265
+    setup: *grid
+    formula: "=HLOOKUP(1,1/0,1)"
+    formula_cell: E10
+  - id: lt_266
+    setup: *grid
+    formula: "=HLOOKUP(1,1/0,5)"
+    formula_cell: E10
+  - id: lt_267
+    setup: *grid
+    formula: "=HLOOKUP(1,1/0,0)"
+    formula_cell: E10
+  - id: lt_268
+    setup: *grid
+    formula: "=HLOOKUP(1,1/0,D3)"
+    formula_cell: E10
+  - id: lt_269
+    setup: *grid
+    formula: "=HLOOKUP(1,1/0,\"a\")"
+    formula_cell: E10
+  - id: lt_270
+    setup: *grid
+    formula: "=HLOOKUP(1,1/0,NA())"
+    formula_cell: E10
+  - id: lt_271
+    setup: *grid
+    formula: "=HLOOKUP(1,1/0,1,D3)"
+    formula_cell: E10
+  - id: lt_272
+    setup: *grid
+    formula: "=HLOOKUP(1,1/0,1,\"zz\")"
+    formula_cell: E10
+  - id: lt_273
+    setup: *grid
+    formula: "=HLOOKUP(1,1/0,1,FALSE)"
+    formula_cell: E10
+  - id: lt_274
+    setup: *grid
+    formula: "=HLOOKUP(1,1+0,1)"
+    formula_cell: E10
+  - id: lt_275
+    setup: *grid
+    formula: "=HLOOKUP(1,1+0,5)"
+    formula_cell: E10
+  - id: lt_276
+    setup: *grid
+    formula: "=HLOOKUP(1,1+0,0)"
+    formula_cell: E10
+  - id: lt_277
+    setup: *grid
+    formula: "=HLOOKUP(1,1+0,D3)"
+    formula_cell: E10
+  - id: lt_278
+    setup: *grid
+    formula: "=HLOOKUP(1,1+0,\"a\")"
+    formula_cell: E10
+  - id: lt_279
+    setup: *grid
+    formula: "=HLOOKUP(1,1+0,NA())"
+    formula_cell: E10
+  - id: lt_280
+    setup: *grid
+    formula: "=HLOOKUP(1,1+0,1,D3)"
+    formula_cell: E10
+  - id: lt_281
+    setup: *grid
+    formula: "=HLOOKUP(1,1+0,1,\"zz\")"
+    formula_cell: E10
+  - id: lt_282
+    setup: *grid
+    formula: "=HLOOKUP(1,1+0,1,FALSE)"
+    formula_cell: E10
+  - id: lt_283
+    setup: *grid
+    formula: "=HLOOKUP(1,--TRUE,1)"
+    formula_cell: E10
+  - id: lt_284
+    setup: *grid
+    formula: "=HLOOKUP(1,--TRUE,5)"
+    formula_cell: E10
+  - id: lt_285
+    setup: *grid
+    formula: "=HLOOKUP(1,--TRUE,0)"
+    formula_cell: E10
+  - id: lt_286
+    setup: *grid
+    formula: "=HLOOKUP(1,--TRUE,D3)"
+    formula_cell: E10
+  - id: lt_287
+    setup: *grid
+    formula: "=HLOOKUP(1,--TRUE,\"a\")"
+    formula_cell: E10
+  - id: lt_288
+    setup: *grid
+    formula: "=HLOOKUP(1,--TRUE,NA())"
+    formula_cell: E10
+  - id: lt_289
+    setup: *grid
+    formula: "=HLOOKUP(1,--TRUE,1,D3)"
+    formula_cell: E10
+  - id: lt_290
+    setup: *grid
+    formula: "=HLOOKUP(1,--TRUE,1,\"zz\")"
+    formula_cell: E10
+  - id: lt_291
+    setup: *grid
+    formula: "=HLOOKUP(1,--TRUE,1,FALSE)"
+    formula_cell: E10
+  - id: lt_292
+    setup: *grid
+    formula: "=HLOOKUP(\"1\",\"1\",1)"
+    formula_cell: E10
+  - id: lt_293
+    setup: *grid
+    formula: "=HLOOKUP(\"1\",\"1\",5)"
+    formula_cell: E10
+  - id: lt_294
+    setup: *grid
+    formula: "=HLOOKUP(\"1\",\"1\",0)"
+    formula_cell: E10
+  - id: lt_295
+    setup: *grid
+    formula: "=HLOOKUP(\"1\",\"1\",D3)"
+    formula_cell: E10
+  - id: lt_296
+    setup: *grid
+    formula: "=HLOOKUP(\"1\",\"1\",\"a\")"
+    formula_cell: E10
+  - id: lt_297
+    setup: *grid
+    formula: "=HLOOKUP(\"1\",\"1\",NA())"
+    formula_cell: E10
+  - id: lt_298
+    setup: *grid
+    formula: "=HLOOKUP(\"1\",\"1\",1,D3)"
+    formula_cell: E10
+  - id: lt_299
+    setup: *grid
+    formula: "=HLOOKUP(\"1\",\"1\",1,\"zz\")"
+    formula_cell: E10
+  - id: lt_300
+    setup: *grid
+    formula: "=HLOOKUP(\"1\",\"1\",1,FALSE)"
+    formula_cell: E10
+  - id: lt_301
+    setup: *grid
+    formula: "=HLOOKUP(1,D2,1)"
+    formula_cell: E10
+  - id: lt_302
+    setup: *grid
+    formula: "=HLOOKUP(1,D2,5)"
+    formula_cell: E10
+  - id: lt_303
+    setup: *grid
+    formula: "=HLOOKUP(1,D2,0)"
+    formula_cell: E10
+  - id: lt_304
+    setup: *grid
+    formula: "=HLOOKUP(1,D2,D3)"
+    formula_cell: E10
+  - id: lt_305
+    setup: *grid
+    formula: "=HLOOKUP(1,D2,\"a\")"
+    formula_cell: E10
+  - id: lt_306
+    setup: *grid
+    formula: "=HLOOKUP(1,D2,NA())"
+    formula_cell: E10
+  - id: lt_307
+    setup: *grid
+    formula: "=HLOOKUP(1,D2,1,D3)"
+    formula_cell: E10
+  - id: lt_308
+    setup: *grid
+    formula: "=HLOOKUP(1,D2,1,\"zz\")"
+    formula_cell: E10
+  - id: lt_309
+    setup: *grid
+    formula: "=HLOOKUP(1,D2,1,FALSE)"
+    formula_cell: E10

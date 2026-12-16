@@ -67,37 +67,28 @@ std::size_t scan_exact_typed(const Value& lookup_value, std::size_t count, CellA
 // (HLOOKUP).
 enum class LookupAxis : std::uint8_t { Column, Row };
 
-// Resolve VLOOKUP / HLOOKUP's `table_array` argument with scalar fallback.
-// A numeric or bool literal (e.g. `HLOOKUP(M, 3, 1)` or `HLOOKUP(M, TRUE, 1)`)
-// is wrapped into a 1x1 table so the subsequent scan produces `#N/A` on
-// mismatch rather than the `#VALUE!` that a strict range-only resolver
-// returns. Text scalars remain `#VALUE!` per Excel (`HLOOKUP(M,"Nothing",1)`
-// -> `#VALUE!`), and errors from the node evaluation propagate unchanged.
-//
-// The Text-vs-Number/Bool distinction is enforced AFTER `resolve_range_arg`
-// returns: that helper's generic-scalar fallback wraps any scalar (including
-// Text) into a 1x1 table, but Excel rejects a non-numeric/non-bool scalar
-// table_array with `#VALUE!`. We re-inspect the resolved 1x1 cell when the
-// caller AST is not range-shaped (Ref / RangeOp / SpillRef / OFFSET / CHOOSE /
-// INDIRECT / IF) — those shapes legitimately produce a 1x1 Text cell and must
-// not be downgraded to `#VALUE!`.
+// Resolve VLOOKUP / HLOOKUP's `table_array` argument. A lone value (neither
+// a reference, an array nor a reference-shaped call) sets `*out_lone`: it is
+// read as a number, so non-numeric text is `#VALUE!`, and the caller answers
+// `#N/A` without scanning. An error from the node evaluation propagates.
 bool resolve_table_array(const parser::AstNode& arg_node, Arena& arena, const FunctionRegistry& registry,
                          const EvalContext& ctx, std::vector<Value>* out_cells, ErrorCode* out_err_code,
-                         std::uint32_t* out_rows, std::uint32_t* out_cols) {
+                         std::uint32_t* out_rows, std::uint32_t* out_cols, bool* out_lone) {
+  const bool value_shaped = arg_node.kind() != parser::NodeKind::Ref && !is_range_shaped_ast(arg_node);
+  *out_lone = false;
   auto resolved = resolve_range_arg(arg_node, arena, registry, ctx);
   if (resolved) {
     auto& rr = resolved.value();
     *out_rows = rr.rows;
     *out_cols = rr.cols;
     *out_cells = std::move(rr.cells);
-    // Reject scalar Text table_array: `=HLOOKUP(M,"Nothing",1)` -> `#VALUE!`.
-    // A 1x1 Text cell that came from a real Ref / RangeOp / SpillRef or a
-    // reference-producing call (OFFSET/CHOOSE/INDIRECT/IF) is allowed because
-    // those nodes legitimately produce range-shaped values.
-    if (*out_rows == 1U && *out_cols == 1U && !out_cells->empty() && out_cells->front().kind() == ValueKind::Text &&
-        arg_node.kind() != parser::NodeKind::Ref && !is_range_shaped_ast(arg_node)) {
-      *out_err_code = ErrorCode::Value;
-      return false;
+    if (value_shaped && *out_rows == 1U && *out_cols == 1U && !out_cells->empty()) {
+      const Value& only = out_cells->front();
+      if (only.is_text() && (!rr.from_scalar || !coerce_to_number(only))) {
+        *out_err_code = ErrorCode::Value;
+        return false;
+      }
+      *out_lone = rr.from_scalar;
     }
     return true;
   }
@@ -118,6 +109,7 @@ bool resolve_table_array(const parser::AstNode& arg_node, Arena& arena, const Fu
   out_cells->push_back(scalar);
   *out_rows = 1U;
   *out_cols = 1U;
+  *out_lone = value_shaped;
   return true;
 }
 
@@ -226,6 +218,40 @@ Value fail_lookup(const Value& lookup, Arena& arena, const Value& err) {
   return err;
 }
 
+// A lone-value table, or a one-cell table holding an error, holds nothing to
+// scan, so the call is `#N/A` once its other arguments pass. A reference or
+// array index is not read; any other index fails as a number would. The
+// range_lookup flag is read as usual, and an array flag lifts the call.
+Value lone_table_lookup(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
+                        const EvalContext& ctx, const Value& lookup) {
+  const parser::AstNode& index_node = call.as_call_arg(2);
+  if (index_node.kind() != parser::NodeKind::Ref) {
+    const Value index_val = eval_node(index_node, arena, registry, ctx);
+    if (!index_val.is_array()) {
+      auto index_num = coerce_to_number(index_val);
+      if (!index_num) {
+        return fail_lookup(lookup, arena, Value::error(index_num.error()));
+      }
+    }
+  }
+  // The error a range_lookup value fails with, else #N/A.
+  const auto flag_result = [](const Value& flag) -> Value {
+    auto as_bool = coerce_to_bool(flag);
+    return Value::error(as_bool ? ErrorCode::NA : as_bool.error());
+  };
+  if (call.as_call_arity() == 4U) {
+    const Value rl_val = eval_node(call.as_call_arg(3), arena, registry, ctx);
+    if (rl_val.is_array() && !lookup.is_array()) {
+      return map_query_lanes(rl_val, arena, flag_result);
+    }
+    const Value flag = flag_result(rl_val);
+    if (flag.as_error() != ErrorCode::NA) {
+      return fail_lookup(lookup, arena, flag);
+    }
+  }
+  return fail_lookup(lookup, arena, Value::error(ErrorCode::NA));
+}
+
 Value eval_table_lookup_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                              const EvalContext& ctx, LookupAxis axis) {
   const std::uint32_t arity = call.as_call_arity();
@@ -247,6 +273,7 @@ Value eval_table_lookup_lazy(const parser::AstNode& call, Arena& arena, const Fu
   ReferenceTable table;
   const auto by_reference = resolve_reference_table(call.as_call_arg(1), ctx, &table);
   bool table_ok = false;
+  bool lone_table = false;
   if (!by_reference) {
     range_err = by_reference.error();
   } else if (by_reference.value()) {
@@ -254,10 +281,14 @@ Value eval_table_lookup_lazy(const parser::AstNode& call, Arena& arena, const Fu
     cols = table.declared.cols();
     table_ok = true;
   } else {
-    table_ok = resolve_table_array(call.as_call_arg(1), arena, registry, ctx, &cells, &range_err, &rows, &cols);
+    table_ok =
+        resolve_table_array(call.as_call_arg(1), arena, registry, ctx, &cells, &range_err, &rows, &cols, &lone_table);
   }
   if (!table_ok) {
     return fail_lookup(lookup, arena, Value::error(range_err));
+  }
+  if (lone_table) {
+    return lone_table_lookup(call, arena, registry, ctx, lookup);
   }
   if (rows == 0U || cols == 0U) {
     return fail_lookup(lookup, arena, Value::error(ErrorCode::Ref));
@@ -268,7 +299,7 @@ Value eval_table_lookup_lazy(const parser::AstNode& call, Arena& arena, const Fu
   if (rows == 1U && cols == 1U) {
     const Value only = read_by_reference ? read_table_cell(table, 0U, 0U, arena, registry, ctx) : cells.front();
     if (only.is_error()) {
-      return fail_lookup(lookup, arena, Value::error(ErrorCode::NA));
+      return lone_table_lookup(call, arena, registry, ctx, lookup);
     }
   }
 

@@ -584,6 +584,47 @@ TEST(BuiltinsVlookup, IndexSnapsNearIntegerUp) {
   EXPECT_EQ(EvalError("=VLOOKUP(1,A1:C1,3.9999999,FALSE)", wb), ErrorCode::Ref);
 }
 
+// A lone value table is #N/A once the index and range_lookup pass: a
+// reference or array index is not read, text must read as a number.
+TEST(BuiltinsVlookup, LoneValueTableIsNotAvailable) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).set_cell_value(0, 0, Value::number(1.0));
+  wb.sheet(0).set_cell_value(1, 0, Value::number(2.0));
+  wb.sheet(0).set_cell_value(3, 0, Value::text("x"));
+  wb.sheet(0).set_cell_value(2, 3, Value::error(ErrorCode::Div0));
+  EXPECT_EQ(EvalError("=VLOOKUP(1,1,1)", wb), ErrorCode::NA);
+  EXPECT_EQ(EvalError("=VLOOKUP(1,1,5)", wb), ErrorCode::NA);
+  EXPECT_EQ(EvalError("=VLOOKUP(1,1,0)", wb), ErrorCode::NA);
+  EXPECT_EQ(EvalError("=HLOOKUP(1,TRUE,D3)", wb), ErrorCode::NA);
+  EXPECT_EQ(EvalError("=VLOOKUP(1,TRUE,A4)", wb), ErrorCode::NA);
+  EXPECT_EQ(EvalError("=VLOOKUP(1,\"1\",A1:A2)", wb), ErrorCode::NA);
+  EXPECT_EQ(EvalError("=VLOOKUP(1,\" 1\",1)", wb), ErrorCode::NA);
+  EXPECT_EQ(EvalError("=VLOOKUP(1,1,\"a\")", wb), ErrorCode::Value);
+  EXPECT_EQ(EvalError("=VLOOKUP(1,1,1/0,\"zz\")", wb), ErrorCode::Div0);
+  EXPECT_EQ(EvalError("=VLOOKUP(1,1,1,D3)", wb), ErrorCode::Div0);
+  EXPECT_EQ(EvalError("=VLOOKUP(1,1,1,\"zz\")", wb), ErrorCode::Value);
+  EXPECT_EQ(EvalError("=VLOOKUP(1,\"x\",1)", wb), ErrorCode::Value);
+  EXPECT_EQ(EvalError("=VLOOKUP(1,\"TRUE\",1/0)", wb), ErrorCode::Value);
+  EXPECT_EQ(EvalError("=VLOOKUP(1,1/0,\"a\")", wb), ErrorCode::Div0);
+  // A one-cell table holding an error checks the same arguments first.
+  EXPECT_EQ(EvalError("=HLOOKUP(1,D3,\"a\")", wb), ErrorCode::Value);
+  EXPECT_EQ(EvalError("=VLOOKUP(1,D3,1,\"zz\")", wb), ErrorCode::Value);
+  EXPECT_EQ(EvalError("=VLOOKUP(1,D3,A4)", wb), ErrorCode::NA);
+}
+
+TEST(BuiltinsVlookup, LoneValueTableLiftsOverAnArrayFlag) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).set_cell_value(0, 0, Value::number(1.0));
+  wb.sheet(0).set_cell_value(1, 0, Value::number(2.0));
+  for (const char* formula : {"=VLOOKUP(1,1,1,A1:A2)", "=VLOOKUP(1,\"1\",1,{1;0})", "=VLOOKUP({1;2},TRUE,1)"}) {
+    const Value v = EvalSourceIn(formula, wb, wb.sheet(0));
+    ExpectArrayShape(v, 2U, 1U);
+    for (std::uint32_t i = 0; i < 2U; ++i) {
+      EXPECT_TRUE(v.as_array_cells()[i].is_error() && v.as_array_cells()[i].as_error() == ErrorCode::NA) << formula;
+    }
+  }
+}
+
 TEST(BuiltinsDatabase, FieldSnapsNearIntegerUp) {
   Workbook wb = Workbook::create();
   Sheet& sh = wb.sheet(0);

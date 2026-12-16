@@ -1,0 +1,101 @@
+suite: error_args_vlookup
+description: >
+  VLOOKUP / HLOOKUP failure ranking of error arguments against the table and index checks.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - id: vlk_00
+    setup: &grid
+      A1: 1.0
+      A2: 2.0
+      A3: 3.0
+      B1: 4.0
+      B2: 5.0
+      B3: 6.0
+      D1: "=1+\"a\""
+      D2: "=NA()"
+      D3: "=1/0"
+      F1: 1.0
+      F2: "=NA()"
+      F3: 3.0
+      G1: 45000.0
+      G2: 45031.0
+      G3: 45062.0
+    formula: "=VLOOKUP(1,A1:A3,D1)"
+    formula_cell: E10
+  - id: vlk_01
+    setup: *grid
+    formula: "=VLOOKUP(9,A1:A3,D1)"
+    formula_cell: E10
+  - id: vlk_02
+    setup: *grid
+    formula: "=VLOOKUP(1,A1:A3,5)"
+    formula_cell: E10
+  - id: vlk_03
+    setup: *grid
+    formula: "=VLOOKUP(9,A1:A3,5)"
+    formula_cell: E10
+  - id: vlk_04
+    setup: *grid
+    formula: "=VLOOKUP(1,1,5)"
+    formula_cell: E10
+  - id: vlk_05
+    setup: *grid
+    formula: "=VLOOKUP(1,A1:A3,1,D3)"
+    formula_cell: E10
+  - id: vlk_06
+    setup: *grid
+    formula: "=VLOOKUP(1,1,1,D3)"
+    formula_cell: E10
+  - id: vlk_07
+    setup: *grid
+    formula: "=VLOOKUP(D3,A1:A3,D2)"
+    formula_cell: E10
+  - id: vlk_08
+    setup: *grid
+    formula: "=VLOOKUP(1,1,1)"
+    formula_cell: E10
+  - id: vlk_09
+    setup: *grid
+    formula: "=VLOOKUP(1,1,D3)"
+    formula_cell: E10
+  - id: vlk_10
+    setup: *grid
+    formula: "=VLOOKUP(2,1,D3)"
+    formula_cell: E10
+  - id: vlk_11
+    setup: *grid
+    formula: "=VLOOKUP(1,A1,D3)"
+    formula_cell: E10
+  - id: vlk_12
+    setup: *grid
+    formula: "=VLOOKUP(1,{1},D3)"
+    formula_cell: E10
+  - id: vlk_13
+    setup: *grid
+    formula: "=VLOOKUP(1,1,0)"
+    formula_cell: E10
+  - id: vlk_14
+    setup: *grid
+    formula: "=VLOOKUP(1,A1:A3,0)"
+    formula_cell: E10
+  - id: vlk_15
+    setup: *grid
+    formula: "=HLOOKUP(1,1,D3)"
+    formula_cell: E10
+  - id: vlk_16
+    setup: *grid
+    formula: "=HLOOKUP(1,A1:A3,D3)"
+    formula_cell: E10
+  - id: vlk_17
+    setup: *grid
+    formula: "=HLOOKUP(1,1,1,D3)"
+    formula_cell: E10
+  - id: vlk_18
+    setup: *grid
+    formula: "=VLOOKUP(1,\"x\",D3)"
+    formula_cell: E10
+  - id: vlk_19
+    setup: *grid
+    formula: "=VLOOKUP(9,A1:A3,0)"
+    formula_cell: E10
