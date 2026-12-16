@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "io/cell_parser.h"
+#include "io/ooxml_defs.h"
 #include "io/pivot_attr_names.h"
 #include "io/pivot_sort_scope.h"
 #include "io/xml_utils.h"
@@ -896,7 +897,7 @@ void ReadUnmodelledChildren(const pugi::xml_node& root, pivot::PivotTable& table
 
 Expected<pivot::PivotTable, Error> read_pivot_table_definition(const std::vector<std::uint8_t>& definition_bytes) {
   pugi::xml_document doc;
-  RETURN_IF_ERROR(load_xml_buffer(doc, definition_bytes, "pivot_table_reader", "pivotTable*.xml"));
+  RETURN_IF_ERROR(load_xml_part(doc, definition_bytes, "pivot_table_reader", "pivotTable*.xml", kNsSpreadsheetMl));
   pugi::xml_node root = doc.child("pivotTableDefinition");
   if (!root) {
     return make_error(FormulonErrorCode::kIoContentTypeInvalid, "pivotTable*.xml: missing <pivotTableDefinition> root",

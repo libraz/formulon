@@ -15,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "io/ooxml_defs.h"
 #include "io/pivot_attr_names.h"
 #include "io/pivot_built_defaults.h"
 #include "io/xml_utils.h"
@@ -257,7 +258,8 @@ pivot::PivotCalculatedItem ReadCalculatedItem(const pugi::xml_node& node) {
 Expected<pivot::PivotCache, Error> read_pivot_cache_definition(const std::vector<std::uint8_t>& definition_bytes,
                                                                bool date1904) {
   pugi::xml_document doc;
-  RETURN_IF_ERROR(load_xml_buffer(doc, definition_bytes, "pivot_cache_reader", "pivotCacheDefinition*.xml"));
+  RETURN_IF_ERROR(
+      load_xml_part(doc, definition_bytes, "pivot_cache_reader", "pivotCacheDefinition*.xml", kNsSpreadsheetMl));
   pugi::xml_node root = doc.child("pivotCacheDefinition");
   if (!root) {
     return make_error(FormulonErrorCode::kIoContentTypeInvalid,
@@ -408,7 +410,8 @@ Expected<void, Error> read_pivot_cache_records(std::vector<std::uint8_t> records
   // `doc` is a body local and `records_bytes` a parameter, so the buffer
   // the DOM aliases is destroyed after the DOM that points into it.
   pugi::xml_document doc;
-  RETURN_IF_ERROR(load_xml_buffer_inplace(doc, records_bytes, "pivot_cache_reader", "pivotCacheRecords*.xml"));
+  RETURN_IF_ERROR(
+      load_xml_part_inplace(doc, records_bytes, "pivot_cache_reader", "pivotCacheRecords*.xml", kNsSpreadsheetMl));
   pugi::xml_node root = doc.child("pivotCacheRecords");
   if (!root) {
     return make_error(FormulonErrorCode::kIoContentTypeInvalid,
