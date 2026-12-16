@@ -807,14 +807,16 @@ class RecalcEngine {
   void capture_lent_prior_locked(const Workbook& workbook, CellNodeId cell);
 
   /// Evaluates every component of `sccs` (reverse-topological order) that has
-  /// a dirty member, restricted to `closure` when non-null. Singletons go
-  /// through `evaluate_formula_cell_locked`, cycles through
+  /// a dirty member, restricted to `closure` when non-null. `condensed` is the
+  /// dirty node set `sccs` was condensed from. Singletons go through
+  /// `evaluate_formula_cell_locked`, cycles through
   /// `evaluate_cyclic_component_locked` with `iterative_oom_message`. Dirty
-  /// cells (inside `closure`, when non-null) no component covered are then
-  /// evaluated individually.
-  Expected<void, Error> evaluate_dirty_components_locked(const SerialEvalPass& pass, const ComponentList& sccs,
-                                                         const std::unordered_set<CellNodeId, CellNodeIdHash>* closure,
-                                                         const char* iterative_oom_message);
+  /// cells (inside `closure`, when non-null) no walked component covered are
+  /// then evaluated individually.
+  Expected<void, Error> evaluate_dirty_components_locked(
+      const SerialEvalPass& pass, const ComponentList& sccs,
+      const std::unordered_set<CellNodeId, CellNodeIdHash>& condensed,
+      const std::unordered_set<CellNodeId, CellNodeIdHash>* closure, const char* iterative_oom_message);
 
   /// Ends one wave of a full recalc: reconciles spill dependencies, queues the
   /// dependency and release retries, and enforces the wave budget. Returns true

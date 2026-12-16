@@ -453,7 +453,8 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
       const RecalcEngine::SerialEvalPass eval_pass{
           wb,          registry, dynamic, release_callback, &release_queue, wave_stats, kArenaExhaustedParallel,
           *arenas[0U], observed};
-      RETURN_IF_ERROR(engine.evaluate_dirty_components_locked(eval_pass, dirty_sccs, nullptr, kArenaExhaustedParallel));
+      RETURN_IF_ERROR(engine.evaluate_dirty_components_locked(eval_pass, dirty_sccs, dirty_nodes, nullptr,
+                                                              kArenaExhaustedParallel));
       cells_evaluated += wave_stats.cells_evaluated;
       sccs_processed += dirty_sccs.size();
       ++serial_fallback_steps;

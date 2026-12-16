@@ -84,6 +84,27 @@ TEST(RecalcEngine, SimpleLinearChainEvaluatesInOrder) {
   EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
 }
 
+TEST(RecalcEngine, EveryDirtyFormulaIsEvaluatedOnceWithOrWithoutEdges) {
+  // C1 has no graph edges; A2:A3 chain off A1. Full and partial recalc each evaluate every formula exactly once.
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 0U, Value::number(1.0))));  // A1
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 1U, 0U, "=A1+1")));           // A2
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 2U, 0U, "=A2+1")));           // A3
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 2U, "=1+1")));            // C1
+  auto full = wb.recalc(default_registry());
+  ASSERT_TRUE(static_cast<bool>(full));
+  EXPECT_EQ(full.value().cells_evaluated, 3U);
+  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 2U, 0U).as_number(), 3.0);
+
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 0U, Value::number(5.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 2U, "=2+2")));
+  const auto partial = wb.partial_recalc(default_registry(), SheetCellRange{0U, 0U, 2U, 0U, 2U});
+  ASSERT_TRUE(static_cast<bool>(partial)) << partial.error().message;
+  EXPECT_EQ(partial.value().cells_evaluated, 3U);
+  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 2U, 0U).as_number(), 7.0);
+  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 4.0);
+}
+
 TEST(RecalcEngine, UpstreamLiteralChangePropagates) {
   Workbook wb = Workbook::create();
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 0U, Value::number(1.0))));

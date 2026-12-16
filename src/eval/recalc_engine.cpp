@@ -621,11 +621,12 @@ void RecalcEngine::seed_dirty_locked(std::uint32_t* volatile_cells) {
 
 Expected<void, Error> RecalcEngine::evaluate_dirty_components_locked(
     const SerialEvalPass& pass, const ComponentList& sccs,
+    const std::unordered_set<CellNodeId, CellNodeIdHash>& condensed,
     const std::unordered_set<CellNodeId, CellNodeIdHash>* closure, const char* iterative_oom_message) {
-  // Tracks which dirty cells the component walk evaluated, so the sweep below can pick up dirty cells with no graph
-  // edges.
-  std::unordered_set<CellNodeId, CellNodeIdHash> visited;
-  visited.reserve(closure != nullptr ? closure->size() : dirty_.size());
+  // Every dirty mark of a recalc lands at the wave boundary, after this walk.
+  [[maybe_unused]] const std::size_t dirty_before = dirty_.size();
+  // Members of skipped components: the walk evaluates every other cell of `condensed`.
+  std::vector<CellNodeId> skipped;
   for (const ComponentCells component : sccs) {
     // Skip components with no dirty member (inside the closure, when restricted): their cells are up to date or are
     // left dirty for a later pass.
@@ -633,29 +634,32 @@ Expected<void, Error> RecalcEngine::evaluate_dirty_components_locked(
       return dirty_.contains(c) && (closure == nullptr || closure->count(c) != 0U);
     });
     if (!any_dirty) {
+      skipped.insert(skipped.end(), component.begin(), component.end());
       continue;
     }
     note_component_cycle_state_locked(component, {}, {});
 
+    // A cycle the walk reaches is always surfaced as a cycle.
     if (is_cyclic_component(component, graph_)) {
-      // A cycle the walk reaches is always surfaced as a cycle. Members are recorded as visited on every resolution
-      // path so the standalone-dirty sweep does not re-touch them.
-      for (CellNodeId c : component) {
-        visited.insert(c);
-      }
       RETURN_IF_ERROR(evaluate_cyclic_component_locked(pass, component, iterative_oom_message));
       continue;
     }
-
-    const CellNodeId only = component.front();
-    visited.insert(only);
-    RETURN_IF_ERROR(evaluate_formula_cell_locked(pass, only));
+    RETURN_IF_ERROR(evaluate_formula_cell_locked(pass, component.front()));
   }
+  assert(dirty_.size() == dirty_before);
 
-  // Defensive pickup of dirty cells (inside the closure, when restricted) that no component covered.
+  // `condensed` is drawn from the dirty set, so with nothing skipped and no closure, equal sizes mean equal sets.
+  if (closure == nullptr && skipped.empty() && dirty_.size() == condensed.size()) {
+    return Expected<void, Error>::Ok();
+  }
+  // Defensive pickup of dirty cells (inside the closure, when restricted) that no walked component covered.
+  sort_cell_ids(skipped);
+  const auto walked = [&](CellNodeId c) {
+    return condensed.count(c) != 0U && !std::binary_search(skipped.begin(), skipped.end(), c, CellNodeIdOrder{});
+  };
   std::vector<CellNodeId> standalone_dirty;
   dirty_.for_each([&](CellNodeId c) {
-    if ((closure == nullptr || closure->count(c) != 0U) && visited.count(c) == 0U) {
+    if ((closure == nullptr || closure->count(c) != 0U) && !walked(c)) {
       standalone_dirty.push_back(c);
     }
   });
@@ -1385,12 +1389,7 @@ recalc_next_wave:
   stats.observed_cells += observed.size();
 
   // ---- Phase 4: evaluate every dirty SCC. ----
-  // Also track which dirty cells have been visited via the SCC walk, so a
-  // final sweep can pick up dirty cells with no graph edges (e.g. a
-  // standalone `=NOW()` that reads nothing). Tarjan only emits nodes that
-  // appear in the forward / reverse adjacency maps; isolated formula
-  // cells are absent from both.
-  RETURN_IF_ERROR(evaluate_dirty_components_locked(eval_pass, sccs, nullptr, kArenaExhaustedIterative));
+  RETURN_IF_ERROR(evaluate_dirty_components_locked(eval_pass, sccs, dirty_nodes, nullptr, kArenaExhaustedIterative));
 
   ASSIGN_OR_RETURN(const bool another_wave,
                    finish_wave_locked(workbook, dynamic, wave_budget, release_queue,
