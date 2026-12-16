@@ -67,9 +67,11 @@ DeclaredRect ref_area_rect(const RefArea& area) noexcept {
                       /*whole_axis=*/area.whole_col != 0U || area.whole_row != 0U};
 }
 
-Value derived_area_ref(const RefArea& area, const DeclaredRect& rect, Arena& arena) {
+Value derived_area_ref(const Value& source, const DeclaredRect& rect, Arena& arena) {
+  const RefArea& area = source.as_ref().areas[0];
   const RefArea derived = make_ref_area(rect, area.sheet_first, area.sheet_last, RefOrigin::kDerived);
-  return make_ref(arena, RefForm::kArea, 0, &derived, 1);
+  const Value ref = make_ref(arena, RefForm::kArea, 0, &derived, 1);
+  return source.ref_is_dynamic() ? ref.with_ref_dynamic() : ref;
 }
 
 bool ref_sheet_name(const EvalContext& ctx, std::uint16_t index, std::string_view* name) {

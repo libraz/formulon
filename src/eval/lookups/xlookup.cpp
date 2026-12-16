@@ -454,7 +454,8 @@ MatchOutcome match_query(const std::vector<Value>& cells, const Value& query, XM
   return {MatchOutcomeKind::Hit, offset, Value::blank()};
 }
 
-// The row (vertical lookup) or column (horizontal lookup) `offset` of the one-area reference `ref`.
+// The row (vertical lookup) or column (horizontal lookup) `offset` of the one-area reference `ref`, keeping its
+// dynamic mark.
 Value matched_slice(const Value& ref, bool horizontal, std::uint32_t offset, Arena& arena) {
   const RefArea& a = ref.as_ref().areas[0];
   DeclaredRect rect = ref_area_rect(a);
@@ -463,7 +464,7 @@ Value matched_slice(const Value& ref, bool horizontal, std::uint32_t offset, Are
   } else {
     rect.row_first = rect.row_last = a.row_first + offset;
   }
-  return derived_area_ref(a, rect, arena);
+  return derived_area_ref(ref, rect, arena);
 }
 
 }  // namespace

@@ -380,6 +380,64 @@ TEST(DynamicReferenceRecalc, PartialRecalcReadsATargetOutsideTheStaticClosure) {
   ExpectNumberAt(wb, {0U, kC}, 18.0, "C1 in viewport");
 }
 
+// A reference a lookup derives from OFFSET's result is read where the formula
+// uses its cells, so a cell only that slice names recalcs its readers.
+TEST(DynamicReferenceRecalc, ReferencesDerivedFromOffsetRecalcTheirReaders) {
+  Workbook wb = Workbook::create();
+  Number(wb, {0U, kA}, 10.0);
+  Number(wb, {1U, kA}, 20.0);
+  Number(wb, {2U, kA}, 30.0);
+  Number(wb, {0U, kD}, 1.0);
+  Number(wb, {1U, kD}, 2.0);
+  Number(wb, {2U, kD}, 3.0);
+  Formula(wb, {0U, kB}, "=SUM(XLOOKUP(2,D1:D3,OFFSET(A1,0,0,3,1)))");
+  Formula(wb, {1U, kB}, "=SUM(INDEX(OFFSET(A1,0,0,3,1),2))");
+  Formula(wb, {2U, kB}, "=SUM(TAKE(DROP(OFFSET(A1,0,0,3,1),1),1))");
+  Recalc(wb);
+  ExpectNumberAt(wb, {0U, kB}, 20.0, "XLOOKUP over OFFSET");
+  ExpectNumberAt(wb, {1U, kB}, 20.0, "INDEX over OFFSET");
+  ExpectNumberAt(wb, {2U, kB}, 20.0, "TAKE / DROP over OFFSET");
+  Number(wb, {1U, kA}, 25.0);
+  Recalc(wb);
+  ExpectNumberAt(wb, {0U, kB}, 25.0, "XLOOKUP over OFFSET");
+  ExpectNumberAt(wb, {1U, kB}, 25.0, "INDEX over OFFSET");
+  ExpectNumberAt(wb, {2U, kB}, 25.0, "TAKE / DROP over OFFSET");
+}
+
+// After OFFSET's target moves past the static precedents, a cell only the
+// derived slice of the new target names still recalcs its readers, in a
+// viewport-bounded recalc and in a full one.
+TEST(DynamicReferenceRecalc, ReferencesDerivedFromAMovedOffsetRecalcTheirReaders) {
+  Workbook wb = Workbook::create();
+  for (std::uint32_t r = 0; r < 6U; ++r) {
+    Number(wb, {r, kA}, 10.0 * (r + 1U));
+  }
+  Number(wb, {0U, kD}, 1.0);
+  Number(wb, {1U, kD}, 2.0);
+  Number(wb, {2U, kD}, 3.0);
+  Number(wb, {0U, kE}, 0.0);
+  Formula(wb, {0U, kB}, "=SUM(XLOOKUP(2,D1:D3,OFFSET(A1,E1,0,3,1)))");
+  Formula(wb, {1U, kB}, "=SUM(INDEX(OFFSET(A1,E1,0,3,1),2))");
+  Formula(wb, {2U, kB}, "=SUM(TAKE(DROP(OFFSET(A1,E1,0,3,1),1),1))");
+  Recalc(wb);
+  Number(wb, {0U, kE}, 3.0);
+  Recalc(wb);
+  ExpectNumberAt(wb, {0U, kB}, 50.0, "XLOOKUP over moved OFFSET");
+  ExpectNumberAt(wb, {1U, kB}, 50.0, "INDEX over moved OFFSET");
+  ExpectNumberAt(wb, {2U, kB}, 50.0, "TAKE / DROP over moved OFFSET");
+  Number(wb, {4U, kA}, 55.0);
+  auto stats = wb.partial_recalc(eval::default_registry(), eval::SheetCellRange{0U, 0U, 2U, kB, kB});
+  ASSERT_TRUE(static_cast<bool>(stats)) << stats.error().message;
+  ExpectNumberAt(wb, {0U, kB}, 55.0, "XLOOKUP, viewport recalc");
+  ExpectNumberAt(wb, {1U, kB}, 55.0, "INDEX, viewport recalc");
+  ExpectNumberAt(wb, {2U, kB}, 55.0, "TAKE / DROP, viewport recalc");
+  Number(wb, {4U, kA}, 56.0);
+  Recalc(wb);
+  ExpectNumberAt(wb, {0U, kB}, 56.0, "XLOOKUP, full recalc");
+  ExpectNumberAt(wb, {1U, kB}, 56.0, "INDEX, full recalc");
+  ExpectNumberAt(wb, {2U, kB}, 56.0, "TAKE / DROP, full recalc");
+}
+
 TEST(DynamicReferenceRecalc, OffsetChainSettlesInOneRecalc) {
   Workbook wb = Workbook::create();
   Number(wb, {0U, kA}, 1.0);

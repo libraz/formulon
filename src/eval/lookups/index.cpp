@@ -434,8 +434,7 @@ Value picked_reference(const Value& source, const IndexPick& pick, Arena& arena)
   if (pick.kind == IndexPickKind::kCell || pick.kind == IndexPickKind::kColumn) {
     rect.col_first = rect.col_last = a.col_first + pick.col;
   }
-  const Value ref = derived_area_ref(a, rect, arena);
-  return source.ref_is_dynamic() ? ref.with_ref_dynamic() : ref;
+  return derived_area_ref(source, rect, arena);
 }
 
 // Resolves a scalar (row_idx, col_idx) pair against a `rows` x `cols` source.

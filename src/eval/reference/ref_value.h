@@ -31,8 +31,9 @@ RefArea make_ref_area(const DeclaredRect& rect, std::uint16_t sheet_first, std::
 /// The rectangle `area` covers; `whole_axis` when it spans a whole row or column.
 DeclaredRect ref_area_rect(const RefArea& area) noexcept;
 
-/// A derived `kArea` reference over `rect` on the sheets of `area`.
-Value derived_area_ref(const RefArea& area, const DeclaredRect& rect, Arena& arena);
+/// A derived `kArea` reference over `rect` on the sheets of the one-area
+/// reference `source`, keeping its dynamic mark.
+Value derived_area_ref(const Value& source, const DeclaredRect& rect, Arena& arena);
 
 /// The name of sheet `index` (`RefArea::kHomeSheet` gives the empty name,
 /// read as the formula's own sheet); false when the workbook has no such sheet.
