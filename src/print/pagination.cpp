@@ -294,9 +294,9 @@ struct TitleExtent {
 };
 
 /// Sums the repeated title rows and columns in model points. `row_heights`
-/// and `col_widths` cover `union_box`; titles outside it are measured anew.
+/// and `col_widths_pt` cover `union_box`; titles outside it are measured anew.
 TitleExtent MeasureTitles(const Sheet& sheet, const PrintTitles& titles, const CellRange& union_box,
-                          const std::vector<double>& row_heights, const std::vector<double>& col_widths,
+                          const std::vector<double>& row_heights, const std::vector<double>& col_widths_pt,
                           const ColumnWidthModel& column_geometry, double default_row_h) {
   TitleExtent extent;
   if (titles.repeat_rows.has_value()) {
@@ -318,8 +318,7 @@ TitleExtent MeasureTitles(const Sheet& sheet, const PrintTitles& titles, const C
     const auto [first, last] = *titles.repeat_cols;
     if (first >= union_box.first_col && last <= union_box.last_col) {
       for (std::uint32_t col = first; col <= last; ++col) {
-        extent.width +=
-            column_chars_to_points(col_widths[static_cast<std::size_t>(col - union_box.first_col)], column_geometry);
+        extent.width += col_widths_pt[static_cast<std::size_t>(col - union_box.first_col)];
       }
     } else {
       const std::vector<double> title_column_widths = column_widths_chars(sheet, first, last, column_geometry);
@@ -346,6 +345,75 @@ std::vector<PageSpan> PagesOfAxis(const AxisInput& axis, const std::vector<std::
     spans.push_back(span);
   }
   return spans;
+}
+
+/// The axis input for tracks [`first`, `last`] of one area. `model_pt` holds
+/// the model size of every union-box track from `box_first` on; each reaches
+/// the page multiplied by `scale`.
+AxisInput ScaledAxis(const std::vector<double>& model_pt, std::uint32_t box_first, std::uint32_t first,
+                     std::uint32_t last, double scale, const std::vector<std::uint32_t>* manual_ids, double limit_pt) {
+  // Every effective area lies inside the union box.
+  assert(first >= box_first && static_cast<std::size_t>(last - box_first) < model_pt.size());
+  AxisInput axis;
+  axis.first = first;
+  axis.track_sizes.reserve(last - first + 1U);
+  for (std::uint32_t track = first; track <= last; ++track) {
+    axis.track_sizes.push_back(model_pt[static_cast<std::size_t>(track - box_first)] * scale);
+  }
+  axis.manual_ids = manual_ids;
+  axis.limit_pt = limit_pt;
+  return axis;
+}
+
+/// Reports the repeated print-title rows and columns on `result`.
+void ReportPrintTitles(const PrintTitles& titles, PaginationResult* result) {
+  if (titles.repeat_rows.has_value()) {
+    result->print_titles.has_rows = true;
+    result->print_titles.first_row = titles.repeat_rows->first;
+    result->print_titles.last_row = titles.repeat_rows->second;
+  }
+  if (titles.repeat_cols.has_value()) {
+    result->print_titles.has_cols = true;
+    result->print_titles.first_col = titles.repeat_cols->first;
+    result->print_titles.last_col = titles.repeat_cols->second;
+  }
+}
+
+/// Appends the pages of one print area, every row span against every column
+/// span, with `page_order` deciding which axis runs fastest. Titles take
+/// `title_height_pt` / `title_width_pt` of page space ahead of every page
+/// that does not already contain them.
+void AppendAreaPages(std::uint32_t area_index, const std::vector<PageSpan>& row_spans,
+                     const std::vector<PageSpan>& col_spans, const PrintTitles& titles, double title_height_pt,
+                     double title_width_pt, PaginationResult* result) {
+  const auto append = [&](const PageSpan& rows, const PageSpan& cols) {
+    PageLayout page;
+    page.area_index = area_index;
+    page.first_row = rows.first;
+    page.last_row = rows.last;
+    page.first_col = cols.first;
+    page.last_col = cols.last;
+    const bool rows_offset = titles.repeat_rows.has_value() && rows.first > titles.repeat_rows->second;
+    const bool cols_offset = titles.repeat_cols.has_value() && cols.first > titles.repeat_cols->second;
+    page.origin_x_pt = result->printable.x + (cols_offset ? title_width_pt : 0.0);
+    page.origin_y_pt = result->printable.y + (rows_offset ? title_height_pt : 0.0);
+    page.width_pt = cols.extent_pt;
+    page.height_pt = rows.extent_pt;
+    result->pages.push_back(page);
+  };
+  if (result->page_order == PageOrder::kOverThenDown) {
+    for (const PageSpan& rows : row_spans) {
+      for (const PageSpan& cols : col_spans) {
+        append(rows, cols);
+      }
+    }
+  } else {
+    for (const PageSpan& cols : col_spans) {
+      for (const PageSpan& rows : row_spans) {
+        append(rows, cols);
+      }
+    }
+  }
 }
 
 /// Sorts and de-duplicates `manual`, then merges it into `automatic`, sorted.
@@ -402,26 +470,19 @@ Expected<PaginationResult, Error> paginate(const Workbook& wb, std::uint32_t she
   const std::vector<CellRange>& effective_areas = effective.areas;
   const std::vector<std::uint32_t>& area_indices = effective.indices;
 
-  // Build the resolved track geometry once for the union extent. The old
-  // per-track effective_row_height_pt / effective_column_width_chars calls each re-scanned every
-  // layout override, turning a 50k-row pagination into O(rows * overrides).
-  // An override that carries only outline / hidden metadata has no `ht`, so
-  // it must retain the sheet default height rather than becoming a 0pt row.
+  // Resolve the track geometry once for the union extent, so the walk does
+  // not re-scan the layout overrides per track. An override that carries
+  // only outline / hidden metadata has no `ht`, so it must retain the sheet
+  // default height rather than becoming a 0pt row.
   const CellRange union_box = BoundingBox(effective_areas);
   const double default_row_h = default_row_height_pt(sheet, column_geometry);
   const std::vector<double> row_heights =
       row_heights_pt(sheet, union_box.first_row, union_box.last_row, column_geometry);
-  const std::vector<double> col_widths =
+  std::vector<double> col_widths_pt =
       column_widths_chars(sheet, union_box.first_col, union_box.last_col, column_geometry);
-  // Every queried track lies inside an effective area, hence inside `union_box`.
-  const auto row_height = [&](std::uint32_t row) {
-    assert(row >= union_box.first_row && row <= union_box.last_row);
-    return row_heights[static_cast<std::size_t>(row - union_box.first_row)];
-  };
-  const auto col_width = [&](std::uint32_t col) {
-    assert(col >= union_box.first_col && col <= union_box.last_col);
-    return col_widths[static_cast<std::size_t>(col - union_box.first_col)];
-  };
+  for (double& width : col_widths_pt) {
+    width = column_chars_to_points(width, column_geometry);
+  }
 
   // 2. Printable body area is determined once from the page setup.
   PrintableArea body = page_body;
@@ -433,7 +494,7 @@ Expected<PaginationResult, Error> paginate(const Workbook& wb, std::uint32_t she
   ASSIGN_OR_RETURN(auto titles_or, resolve_print_titles(wb, sheet_index));
   const PrintTitles& titles = titles_or;
   const TitleExtent title_extent =
-      MeasureTitles(sheet, titles, union_box, row_heights, col_widths, column_geometry, default_row_h);
+      MeasureTitles(sheet, titles, union_box, row_heights, col_widths_pt, column_geometry, default_row_h);
   const double title_height = title_extent.height;
   const double title_width = title_extent.width;
 
@@ -443,8 +504,8 @@ Expected<PaginationResult, Error> paginate(const Workbook& wb, std::uint32_t she
   // Repeated titles are part of what gets scaled onto the page, so a
   // fit factor has to accommodate them alongside the data.
   double union_total_width = 0.0;
-  for (double width : col_widths) {
-    union_total_width += column_chars_to_points(width, column_geometry);
+  for (double width : col_widths_pt) {
+    union_total_width += width;
   }
   double union_total_height = 0.0;
   for (double height : row_heights) {
@@ -461,18 +522,11 @@ Expected<PaginationResult, Error> paginate(const Workbook& wb, std::uint32_t she
   // band and push data onto later pages -- at scale=50 a five-row title
   // block would claim the page space of ten.
   result.scale = scale;
-  if (titles.repeat_rows.has_value()) {
-    result.print_titles.has_rows = true;
-    result.print_titles.first_row = titles.repeat_rows->first;
-    result.print_titles.last_row = titles.repeat_rows->second;
-  }
-  if (titles.repeat_cols.has_value()) {
-    result.print_titles.has_cols = true;
-    result.print_titles.first_col = titles.repeat_cols->first;
-    result.print_titles.last_col = titles.repeat_cols->second;
-  }
-  body.height_pt = std::max(0.0, body.height_pt - title_height * scale);
-  body.width_pt = std::max(0.0, body.width_pt - title_width * scale);
+  ReportPrintTitles(titles, &result);
+  const double title_height_pt = title_height * scale;
+  const double title_width_pt = title_width * scale;
+  body.height_pt = std::max(0.0, body.height_pt - title_height_pt);
+  body.width_pt = std::max(0.0, body.width_pt - title_width_pt);
 
   // 4. Paginate each rectangle independently and aggregate the breaks.
   // Excel's `HPageBreaks` / `VPageBreaks` collections report the union
@@ -488,39 +542,21 @@ Expected<PaginationResult, Error> paginate(const Workbook& wb, std::uint32_t she
   // that again. A 32-bit accumulator would wrap and report a count that is
   // simply wrong, with no diagnostic.
   std::uint64_t total_pages = 0;
-  for (const CellRange& rect : effective_areas) {
+  for (std::size_t area = 0; area < effective_areas.size(); ++area) {
+    const CellRange& rect = effective_areas[area];
     // Row axis: automatic overflow breaks plus manual row breaks within the
     // area's rows, counted per area.
-    std::vector<double> row_points;
-    row_points.reserve(rect.last_row - rect.first_row + 1);
-    for (std::uint32_t row = rect.first_row; row <= rect.last_row; ++row) {
-      row_points.push_back(row_height(row) * scale);
-    }
-    AxisInput row_axis;
-    row_axis.first = rect.first_row;
-    row_axis.track_sizes = std::move(row_points);
-    row_axis.manual_ids = &manual_row_ids;
-    row_axis.limit_pt = body.height_pt;
+    const AxisInput row_axis = ScaledAxis(row_heights, union_box.first_row, rect.first_row, rect.last_row, scale,
+                                          &manual_row_ids, body.height_pt);
     std::vector<std::uint32_t> row_starts;
     const std::uint32_t row_pages = WalkAxis(row_axis, &all_h, &manual_h, &row_starts);
 
-    // Column axis: symmetric per-area walk through the same axis walker,
-    // against the body width exactly as the row axis walks the body height.
-    // A wide print area wraps onto further page-columns; it is not clipped
-    // at the right margin. Using the same per-area walker as the row axis
-    // also makes multi-area column pagination symmetric with multi-area row
-    // pagination: each area's breaks are counted within that area rather
-    // than de-duplicated across areas.
-    std::vector<double> col_points;
-    col_points.reserve(rect.last_col - rect.first_col + 1);
-    for (std::uint32_t col = rect.first_col; col <= rect.last_col; ++col) {
-      col_points.push_back(column_chars_to_points(col_width(col), column_geometry) * scale);
-    }
-    AxisInput col_axis;
-    col_axis.first = rect.first_col;
-    col_axis.track_sizes = std::move(col_points);
-    col_axis.manual_ids = &manual_col_ids;
-    col_axis.limit_pt = body.width_pt;
+    // Column axis: the same per-area walk against the body width. A wide
+    // print area wraps onto further page-columns rather than being clipped at
+    // the right margin, and each area's breaks are counted within that area
+    // rather than de-duplicated across areas.
+    const AxisInput col_axis = ScaledAxis(col_widths_pt, union_box.first_col, rect.first_col, rect.last_col, scale,
+                                          &manual_col_ids, body.width_pt);
     std::vector<std::uint32_t> col_starts;
     const std::uint32_t col_pages = WalkAxis(col_axis, &all_v, &manual_v, &col_starts);
 
@@ -531,40 +567,9 @@ Expected<PaginationResult, Error> paginate(const Workbook& wb, std::uint32_t she
     }
 
     // Pages of this area: the walk's page starts bound each page's track
-    // range. Print areas follow one another; within one, `page_order`
-    // decides which axis runs fastest.
-    const std::vector<PageSpan> row_spans = PagesOfAxis(row_axis, row_starts, rect.last_row);
-    const std::vector<PageSpan> col_spans = PagesOfAxis(col_axis, col_starts, rect.last_col);
-    const auto emit_page = [&](const PageSpan& rows, const PageSpan& cols) {
-      PageLayout page;
-      page.area_index = area_indices[static_cast<std::size_t>(&rect - effective_areas.data())];
-      page.first_row = rows.first;
-      page.last_row = rows.last;
-      page.first_col = cols.first;
-      page.last_col = cols.last;
-      // Titles are reprinted ahead of every page that does not already
-      // contain them.
-      const bool rows_offset = titles.repeat_rows.has_value() && rows.first > titles.repeat_rows->second;
-      const bool cols_offset = titles.repeat_cols.has_value() && cols.first > titles.repeat_cols->second;
-      page.origin_x_pt = result.printable.x + (cols_offset ? title_width * scale : 0.0);
-      page.origin_y_pt = result.printable.y + (rows_offset ? title_height * scale : 0.0);
-      page.width_pt = cols.extent_pt;
-      page.height_pt = rows.extent_pt;
-      result.pages.push_back(page);
-    };
-    if (result.page_order == PageOrder::kOverThenDown) {
-      for (const PageSpan& rows : row_spans) {
-        for (const PageSpan& cols : col_spans) {
-          emit_page(rows, cols);
-        }
-      }
-    } else {
-      for (const PageSpan& cols : col_spans) {
-        for (const PageSpan& rows : row_spans) {
-          emit_page(rows, cols);
-        }
-      }
-    }
+    // range. Print areas follow one another.
+    AppendAreaPages(area_indices[area], PagesOfAxis(row_axis, row_starts, rect.last_row),
+                    PagesOfAxis(col_axis, col_starts, rect.last_col), titles, title_height_pt, title_width_pt, &result);
   }
 
   // 5. Sort the aggregated break positions. Excel's COM collections are
