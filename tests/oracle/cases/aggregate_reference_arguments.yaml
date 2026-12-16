@@ -707,12 +707,12 @@ cases:
 - id: median_even_0
   formula: '=IFERROR(MEDIAN(A1:B1),"#"&ERROR.TYPE(MEDIAN(A1:B1)))'
   setup:
-    A1: -1e+308
-    B1: 1e+308
+    A1: -1.0e+308
+    B1: 1.0e+308
 - id: median_even_1
   formula: '=IFERROR(MEDIAN(A1:B1),"#"&ERROR.TYPE(MEDIAN(A1:B1)))'
   setup:
-    A1: 1e+308
+    A1: 1.0e+308
     B1: 1.5e+308
 - id: median_even_2
   formula: '=IFERROR(MEDIAN(A1:B1),"#"&ERROR.TYPE(MEDIAN(A1:B1)))'
@@ -727,8 +727,8 @@ cases:
 - id: median_even_4
   formula: '=IFERROR(MEDIAN(A1:B1),"#"&ERROR.TYPE(MEDIAN(A1:B1)))'
   setup:
-    A1: 9e+307
-    B1: -9e+307
+    A1: 9.0e+307
+    B1: -9.0e+307
 - id: median_even_5
   formula: '=IFERROR(MEDIAN(A1:B1),"#"&ERROR.TYPE(MEDIAN(A1:B1)))'
   setup:
@@ -742,32 +742,32 @@ cases:
 - id: median_even_7
   formula: '=IFERROR(MEDIAN(A1:B1),"#"&ERROR.TYPE(MEDIAN(A1:B1)))'
   setup:
-    A1: 1e-320
-    B1: 2e-320
+    A1: '=2.30000000000100E-308-2.3E-308'
+    B1: '=2.30000000000200E-308-2.3E-308'
 - id: median_even_8
   formula: '=IFERROR(MEDIAN(A1:B1),"#"&ERROR.TYPE(MEDIAN(A1:B1)))'
   setup:
     A1: 2.5e-308
-    B1: 3e-308
+    B1: 3.0e-308
 - id: median_even_9
   formula: '=IFERROR(MEDIAN(A1:B1),"#"&ERROR.TYPE(MEDIAN(A1:B1)))'
   setup:
-    A1: -3e-308
-    B1: 5e-308
+    A1: -3.0e-308
+    B1: 5.0e-308
 - id: median_even_10
   formula: '=IFERROR(MEDIAN(A1:B1),"#"&ERROR.TYPE(MEDIAN(A1:B1)))'
   setup:
-    A1: -3e-308
-    B1: -5e-308
+    A1: -3.0e-308
+    B1: -5.0e-308
 - id: median_even_11
   formula: '=IFERROR(MEDIAN(A1:B1),"#"&ERROR.TYPE(MEDIAN(A1:B1)))'
   setup:
-    A1: 1e-320
-    B1: 3e-320
+    A1: '=2.30000000000100E-308-2.3E-308'
+    B1: '=2.30000000000300E-308-2.3E-308'
 - id: median_even_12
   formula: '=IFERROR(MEDIAN(A1:B1),"#"&ERROR.TYPE(MEDIAN(A1:B1)))'
   setup:
-    A1: 3e-320
+    A1: '=2.30000000000300E-308-2.3E-308'
 - id: median_even_13
   formula: '=IFERROR(MEDIAN(A1:B1),"#"&ERROR.TYPE(MEDIAN(A1:B1)))'
   setup:
