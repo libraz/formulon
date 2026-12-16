@@ -27,6 +27,22 @@ namespace {
 /// GROUPBY `field_relationship` values.
 enum FieldRelationship : int { kHierarchy, kFlatTable };
 
+// An output row: the first `key_count` key cells of `repr_row`, then the
+// aggregates of `rows` per value column; every other cell is a placeholder.
+std::vector<Value> aggregated_row(const ArrayValue& row_fields, std::uint32_t repr_row, std::uint32_t key_count,
+                                  const ArrayValue& values, const std::vector<std::uint32_t>& rows,
+                                  const Aggregator& agg, Arena& arena, const FunctionRegistry& registry,
+                                  const EvalContext& ctx) {
+  const std::uint32_t key_cols = row_fields.cols;
+  std::vector<Value> row(key_cols + values.cols, placeholder_cell());
+  for (std::uint32_t c = 0; c < key_count; ++c) {
+    row[c] = row_fields.cells[static_cast<std::size_t>(repr_row) * key_cols + c];
+  }
+  const std::vector<Value> cells = aggregate_value_columns(values, values.cols, rows, agg, arena, registry, ctx);
+  std::copy(cells.begin(), cells.end(), row.begin() + static_cast<std::ptrdiff_t>(key_cols));
+  return row;
+}
+
 }  // namespace
 
 Value eval_groupby_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
@@ -137,18 +153,8 @@ Value eval_groupby_lazy(const parser::AstNode& call, Arena& arena, const Functio
   std::vector<std::vector<Value>> agg_rows;
   agg_rows.reserve(group_repr.size());
   for (std::size_t g = 0; g < group_repr.size(); ++g) {
-    std::vector<Value> row(out_cols, placeholder_cell());
-    // Key columns: copy the representative's key cells verbatim.
-    const std::uint32_t repr_row = group_repr[g];
-    for (std::uint32_t c = 0; c < key_cols; ++c) {
-      row[c] = row_fields->cells[static_cast<std::size_t>(repr_row) * key_cols + c];
-    }
-    // Value columns: invoke the aggregator per column with the group's
-    // slice. Errors land in the cell; they do NOT short-circuit the result.
-    const std::vector<Value> cells =
-        aggregate_value_columns(*values, val_cols, group_rows[g], agg, arena, registry, ctx);
-    std::copy(cells.begin(), cells.end(), row.begin() + static_cast<std::ptrdiff_t>(key_cols));
-    agg_rows.push_back(std::move(row));
+    agg_rows.push_back(
+        aggregated_row(*row_fields, group_repr[g], key_cols, *values, group_rows[g], agg, arena, registry, ctx));
   }
 
   // -- Sort ---------------------------------------------------------------
@@ -174,10 +180,8 @@ Value eval_groupby_lazy(const parser::AstNode& call, Arena& arena, const Functio
   std::vector<Value> grand_total_row;
   bool emit_grand_total = (total_depth != 0);
   if (emit_grand_total) {
-    grand_total_row.assign(out_cols, placeholder_cell());
+    grand_total_row = aggregated_row(*row_fields, 0U, 0U, *values, all_rows, agg, arena, registry, ctx);
     grand_total_row[0] = Value::text(arena.intern(total_label(ctx, emit_subtotals)));
-    const std::vector<Value> totals = aggregate_value_columns(*values, val_cols, all_rows, agg, arena, registry, ctx);
-    std::copy(totals.begin(), totals.end(), grand_total_row.begin() + static_cast<std::ptrdiff_t>(key_cols));
   }
   const AxisHierarchy hierarchy = build_axis_hierarchy(*row_fields, group_repr, group_rows, emit_subtotals);
   const std::vector<AxisEntity> slots = plan_axis_slots(hierarchy, order, total_depth);
@@ -211,15 +215,9 @@ Value eval_groupby_lazy(const parser::AstNode& call, Arena& arena, const Functio
       out_rows.push_back(std::move(agg_rows[slot.index]));
       continue;
     }
-    std::vector<Value> row(out_cols, placeholder_cell());
-    const std::uint32_t repr_row = axis_entity_repr_row(hierarchy, group_repr, slot);
-    for (std::uint32_t c = 0; c < slot.level; ++c) {
-      row[c] = row_fields->cells[static_cast<std::size_t>(repr_row) * key_cols + c];
-    }
-    const std::vector<Value> totals = aggregate_value_columns(
-        *values, val_cols, axis_entity_rows(hierarchy, group_rows, all_rows, slot), agg, arena, registry, ctx);
-    std::copy(totals.begin(), totals.end(), row.begin() + static_cast<std::ptrdiff_t>(key_cols));
-    out_rows.push_back(std::move(row));
+    out_rows.push_back(aggregated_row(*row_fields, axis_entity_repr_row(hierarchy, group_repr, slot), slot.level,
+                                      *values, axis_entity_rows(hierarchy, group_rows, all_rows, slot), agg, arena,
+                                      registry, ctx));
   }
 
   // Grand total at bottom (positive total_depth).
