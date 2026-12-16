@@ -94,7 +94,7 @@ bool parse_weekend_arg(const Value& arg_val, bool reject_all_weekend, std::uint8
     //            5 Wed+Thu, 6 Thu+Fri, 7 Fri+Sat
     //   single: 11 Sun only, 12 Mon only, 13 Tue only, 14 Wed only,
     //           15 Thu only, 16 Fri only, 17 Sat only
-    static constexpr std::uint8_t kPaired[8] = {0U, 0x60U, 0x41U, 0x03U, 0x06U, 0x0CU, 0x18U, 0x30U};
+    static constexpr std::uint8_t kPaired[8] = {0U, kSatSunWeekendMask, 0x41U, 0x03U, 0x06U, 0x0CU, 0x18U, 0x30U};
     static constexpr std::uint8_t kSingle[8] = {0U, 0x40U, 0x01U, 0x02U, 0x04U, 0x08U, 0x10U, 0x20U};
     if (trunc >= 1.0 && trunc <= 7.0) {
       const int n = static_cast<int>(trunc);
@@ -348,7 +348,7 @@ Value eval_workdays_driver(const parser::AstNode& call, Arena& arena, const Func
     }
   }
   std::uint32_t lifted = 2U;
-  if (intl && arity >= 3U && !is_omitted_arg(call.as_call_arg(2))) {
+  if (intl && call_arg_supplied(call, 2U)) {
     args[2] = invalid_weekend_for_errors(eval_node(call.as_call_arg(2), arena, registry, ctx), add_days, arena);
     lifted = 3U;
   }

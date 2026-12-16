@@ -216,7 +216,7 @@ Value eval_textsplit_lazy(const parser::AstNode& call, Arena& arena, const Funct
     }
   }
 
-  const bool has_row = arity >= 3U && !is_omitted_arg(call.as_call_arg(2));
+  const bool has_row = call_arg_supplied(call, 2U);
   std::vector<std::string> row_delims;
   if (has_row) {
     row_delims = extract_delimiters(call.as_call_arg(2), arena, registry, ctx, &err, &has_empty);

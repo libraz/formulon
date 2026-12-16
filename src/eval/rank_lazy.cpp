@@ -370,9 +370,8 @@ Value percentrank_impl(const parser::AstNode& call, Arena& arena, const Function
   std::sort(sorted.begin(), sorted.end());
   const Value x_v = eval_node(call.as_call_arg(1), arena, registry, ctx);
   // An omitted significance is 3; a blank reference coerces to 0.
-  const Value sig_v = arity == 3U && !is_omitted_arg(call.as_call_arg(2))
-                          ? eval_node(call.as_call_arg(2), arena, registry, ctx)
-                          : Value::number(3.0);
+  const Value sig_v =
+      call_arg_supplied(call, 2U) ? eval_node(call.as_call_arg(2), arena, registry, ctx) : Value::number(3.0);
   if (!x_v.is_array() && !sig_v.is_array()) {
     return percentrank_cell(sorted, x_v, sig_v, exclusive, cell_error);
   }
