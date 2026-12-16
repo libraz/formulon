@@ -66,6 +66,31 @@ class SheetKindGuardTest(unittest.TestCase):
         self.assertEqual(run(text), [])
         self.assertEqual(len(run(text.replace("SheetUse::kWorksheet)", "SheetUse::kChartsheet)"))), 1)
 
+    def test_cell_and_area_checks_count_as_the_guard(self) -> None:
+        tail = "; rc != 0) {\n    return rc;\n  }\n"
+        cell = "  if (auto rc = check_sheet_cell(wb, sheet_index, SheetUse::%s, row, col)" + tail
+        area = "  if (auto rc = check_sheet_area(wb, sheet_index, SheetUse::%s, *rect)" + tail
+        text = (
+            source()
+            .replace(GUARD % "kWorksheet", cell % "kWorksheet")
+            .replace(GUARD % "kWorksheetOrChartsheet", area % "kWorksheetOrChartsheet")
+        )
+        self.assertIn("check_sheet_cell(wb", text)
+        self.assertIn("check_sheet_area(wb", text)
+        self.assertEqual(run(text), [])
+        self.assertEqual(len(run(text.replace("SheetUse::kWorksheet,", "SheetUse::kChartsheet,"))), 1)
+
+    def test_variable_kind_is_not_a_guard(self) -> None:
+        for form in (
+            "check_sheet_use(wb, sheet_index, use)",
+            "check_sheet_cell(wb, sheet_index, use, row, col)",
+            "check_sheet_area(wb, sheet_index, use, *rect)",
+        ):
+            variable = "  if (auto rc = %s; rc != 0) {\n    return rc;\n  }\n" % form
+            problems = run(source().replace(GUARD % "kWorksheet", variable))
+            self.assertEqual(len(problems), 1, form)
+            self.assertIn("fm_sheet_get_value", problems[0])
+
     def test_missing_guard_fails(self) -> None:
         problems = run(source(value_use=""))
         self.assertEqual(len(problems), 1)

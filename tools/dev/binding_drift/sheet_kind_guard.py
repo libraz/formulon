@@ -2,8 +2,10 @@
 
 `tools/api/names.yaml` gives every `scope: sheet` op with a C function a `sheet_kinds` value: `all` (no guard),
 `worksheet_or_chartsheet`, `worksheet` or `chartsheet`. The body of the function under src/c_api/parts and
-src/c_api/generated must call `check_sheet(wb, sheet_index, SheetUse::<kind>)` or `check_sheet_use(...)` with the matching
-enumerator, and an `all` function must not call either, so a hand-written entry cannot drift from its ledger value without running it.
+src/c_api/generated must call `check_sheet(wb, sheet_index, SheetUse::<kind>)`, `check_sheet_use(...)`, or the
+combined `check_sheet_cell(...)` / `check_sheet_area(...)` with the matching enumerator literal (a variable kind is
+not a guard), and an `all` function must not call any of them, so a hand-written entry cannot drift from its ledger
+value without running it.
 """
 
 from __future__ import annotations
@@ -22,7 +24,7 @@ _USE_ENUMERATORS = {
     "worksheet_or_chartsheet": "kWorksheetOrChartsheet",
     "chartsheet": "kChartsheet",
 }
-_USE_CALL = re.compile(r"\bcheck_sheet(?:_use)?\(\s*wb\s*,\s*sheet_index\s*,\s*SheetUse::(\w+)\s*\)")
+_USE_CALL = re.compile(r"\bcheck_sheet(?:_use|_cell|_area)?\(\s*wb\s*,\s*sheet_index\s*,\s*SheetUse::(\w+)\s*[,)]")
 
 
 def function_bodies(c_api_dir: Path = _C_API_DIR) -> Dict[str, str]:
