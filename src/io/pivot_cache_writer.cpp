@@ -284,9 +284,7 @@ void AppendFieldGroup(std::string& out, const pivot::FieldGroup& group, const pi
     }
     out.append("/>");
   } else if (group.kind == pivot::GroupKind::Discrete) {
-    out.append("<discretePr");
-    append_xml_attr_uint(out, "count", group.discrete_map.size());
-    out.push_back('>');
+    append_xml_open_counted(out, "<discretePr", group.discrete_map.size());
     for (const std::uint32_t x : group.discrete_map) {
       out.append("<x");
       append_xml_attr_uint(out, "v", x);
@@ -295,9 +293,7 @@ void AppendFieldGroup(std::string& out, const pivot::FieldGroup& group, const pi
     out.append("</discretePr>");
   }
   if (!group.group_items.empty()) {
-    out.append("<groupItems");
-    append_xml_attr_uint(out, "count", group.group_items.size());
-    out.push_back('>');
+    append_xml_open_counted(out, "<groupItems", group.group_items.size());
     for (std::size_t i = 0; i < group.group_items.size(); ++i) {
       AppendInlineTypedValue(out, group.group_items[i], FlagAt(group.group_item_is_date, i), date1904);
     }
@@ -311,9 +307,7 @@ void AppendCalculatedItems(std::string& out, const std::vector<pivot::PivotCalcu
   if (items.empty()) {
     return;
   }
-  out.append("<calculatedItems");
-  append_xml_attr_uint(out, "count", items.size());
-  out.push_back('>');
+  append_xml_open_counted(out, "<calculatedItems", items.size());
   for (const pivot::PivotCalculatedItem& item : items) {
     out.append("<calculatedItem");
     if (item.has_field_attr) {
@@ -343,9 +337,7 @@ void AppendCalculatedItems(std::string& out, const std::vector<pivot::PivotCalcu
       } else {
         out.push_back('>');
         if (!area.references.empty()) {
-          out.append("<references");
-          append_xml_attr_uint(out, "count", area.references.size());
-          out.push_back('>');
+          append_xml_open_counted(out, "<references", area.references.size());
           for (const pivot::PivotAreaReference& ref : area.references) {
             out.append("<reference");
             if (ref.field.has_value()) {
@@ -548,9 +540,7 @@ std::string write_pivot_cache_definition(const pivot::PivotCache& cache, const P
     out.append("/>");
   }
 
-  out.append("<cacheFields");
-  append_xml_attr_uint(out, "count", cache.fields().size());
-  out.append(">");
+  append_xml_open_counted(out, "<cacheFields", cache.fields().size());
 
   std::size_t field_index = 0;
   for (const pivot::PivotCacheField& field : cache.fields()) {
@@ -593,8 +583,7 @@ std::string write_pivot_cache_definition(const pivot::PivotCache& cache, const P
     } else if (derived != nullptr) {
       out.append("<sharedItems");
       AppendSharedItemsHints(out, derived->hints);
-      append_xml_attr_uint(out, "count", derived->items.size());
-      out.append(">");
+      append_xml_open_counted(out, "", derived->items.size());
       for (std::size_t i = 0; i < derived->items.size(); ++i) {
         AppendInlineTypedValue(out, derived->items[i], FlagAt(derived->item_is_date, i), date1904);
       }
@@ -629,8 +618,7 @@ std::string write_pivot_cache_definition(const pivot::PivotCache& cache, const P
         AppendSharedItemsHints(
             out, pivot::derive_shared_items_hints(field.shared_items, field.shared_item_is_date, date1904));
       }
-      append_xml_attr_uint(out, "count", field.shared_items.size());
-      out.append(">");
+      append_xml_open_counted(out, "", field.shared_items.size());
       for (std::size_t i = 0; i < field.shared_items.size(); ++i) {
         AppendSharedItem(out, field.shared_items[i], FlagAt(field.shared_item_is_date, i),
                          FlagAt(field.shared_item_is_missing, i), FlagAt(field.shared_item_is_calculated, i), date1904);
@@ -674,8 +662,7 @@ std::string write_pivot_cache_records(const pivot::PivotCache& cache, const Pivo
   out.append(kXmlDecl);
   out.append("<pivotCacheRecords");
   append_xml_attr(out, "xmlns", kNsSpreadsheetMl);
-  append_xml_attr_uint(out, "count", cache.records().size());
-  out.append(">");
+  append_xml_open_counted(out, "", cache.records().size());
 
   std::size_t record_ordinal = 0;
   for (const pivot::PivotCacheRecord& record : cache.records()) {

@@ -84,9 +84,7 @@ std::string BuildMergeCellsBlock(const Sheet& sheet) {
   }
   std::string out;
   out.reserve(64 + sheet.merges().size() * 32);
-  out.append("<mergeCells");
-  append_xml_attr_uint(out, "count", sheet.merges().size());
-  out.append(">");
+  append_xml_open_counted(out, "<mergeCells", sheet.merges().size());
   for (const MergeRange& m : sheet.merges()) {
     out.append("<mergeCell ref=\"");
     AppendRangeRef(out, m);
@@ -624,9 +622,8 @@ std::string BuildWorksheetXml(
   }
   flush_raw_before("tableParts");
   if (!sheet_tables.empty()) {
-    out.append("  <tableParts");
-    append_xml_attr_uint(out, "count", sheet_tables.size());
-    out.append(">\n");
+    append_xml_open_counted(out, "  <tableParts", sheet_tables.size());
+    out.push_back('\n');
     for (std::size_t i = 0; i < sheet_tables.size(); ++i) {
       out.append("    <tablePart r:id=\"");
       // `table_rids` is index-aligned with `sheet_tables`: it names the

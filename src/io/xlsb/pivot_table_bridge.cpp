@@ -188,8 +188,7 @@ Expected<void, Error> ReadAutoSortScope(const RawRecords& block, std::string& ou
   }
   // Excel's one sorted-by-value scope carries outline="0" fieldPosition="0" with no bit for either.
   out.append(" outline=\"0\" fieldPosition=\"0\"><references");
-  append_xml_attr_uint(out, "count", area.filters->size());
-  out.push_back('>');
+  append_xml_open_counted(out, "", area.filters->size());
   for (const pivot_area::PivotAreaFilter& ref : *area.filters) {
     if ((ref.flags & kAreaFilterAlways) == 0U ||
         (ref.flags & ~(kAreaFilterAlways | pivot_area::kFilterSelected)) != 0U) {
@@ -376,9 +375,7 @@ std::string LineItemsXml(const SxLineItems& block, std::string_view tag) {
     return std::string();
   }
   std::string out("<");
-  out.append(tag);
-  append_xml_attr_uint(out, "count", block.items.size());
-  out.push_back('>');
+  append_xml_open_counted(out, tag, block.items.size());
   for (const SxLineItem& line : block.items) {
     out.append("<i");
     if (line.t != 0U) {

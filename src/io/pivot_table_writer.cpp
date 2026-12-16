@@ -199,9 +199,7 @@ void AppendFieldOrder(std::string& out, std::string_view tag, const std::vector<
                       std::optional<std::size_t> values_position) {
   const std::size_t total = order.size() + (values_position.has_value() ? 1U : 0U);
   out.push_back('<');
-  out.append(tag);
-  append_xml_attr_uint(out, "count", total);
-  out.push_back('>');
+  append_xml_open_counted(out, tag, total);
   std::size_t real_idx = 0;
   for (std::size_t i = 0; i < total; ++i) {
     out.append("<field x=\"");
@@ -332,9 +330,7 @@ void AppendTableArea(std::string& out, const pivot::PivotTableArea& area) {
     return;
   }
   out.push_back('>');
-  out.append("<references");
-  append_xml_attr_uint(out, "count", static_cast<std::uint32_t>(area.references.size()));
-  out.push_back('>');
+  append_xml_open_counted(out, "<references", area.references.size());
   for (const pivot::PivotTableAreaReference& ref : area.references) {
     out.append("<reference");
     if (ref.field) {
@@ -354,9 +350,7 @@ void AppendTableArea(std::string& out, const pivot::PivotTableArea& area) {
 }
 
 void AppendFormats(std::string& out, const std::vector<pivot::PivotFormat>& formats) {
-  out.append("<formats");
-  append_xml_attr_uint(out, "count", static_cast<std::uint32_t>(formats.size()));
-  out.push_back('>');
+  append_xml_open_counted(out, "<formats", formats.size());
   for (const pivot::PivotFormat& format : formats) {
     out.append("<format");
     if (format.action != pivot::PivotFormatAction::Formatting) {
@@ -373,9 +367,7 @@ void AppendFormats(std::string& out, const std::vector<pivot::PivotFormat>& form
 }
 
 void AppendChartFormats(std::string& out, const std::vector<pivot::PivotChartFormat>& formats) {
-  out.append("<chartFormats");
-  append_xml_attr_uint(out, "count", static_cast<std::uint32_t>(formats.size()));
-  out.push_back('>');
+  append_xml_open_counted(out, "<chartFormats", formats.size());
   for (const pivot::PivotChartFormat& format : formats) {
     out.append("<chartFormat");
     append_xml_attr_uint(out, "chart", format.chart);

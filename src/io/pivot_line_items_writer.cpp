@@ -102,9 +102,7 @@ bool AppendLines(std::string& out, std::string_view tag, const std::vector<pivot
                  const pivot::PivotTable& table, const pivot::PivotCache& cache, const PivotCacheWritePlan* plan,
                  std::vector<std::optional<PositionMap>>& positions) {
   out.push_back('<');
-  out.append(tag);
-  append_xml_attr_uint(out, "count", lines.size());
-  out.push_back('>');
+  append_xml_open_counted(out, tag, lines.size());
   for (const pivot::PivotLine& line : lines) {
     out.append("<i");
     if (const std::string_view token = LineTypeToken(line.type); !token.empty()) {

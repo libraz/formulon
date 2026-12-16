@@ -170,9 +170,8 @@ void AppendNumFmts(std::string& out, const StylesTable& table) {
   if (emit_count == 0) {
     return;
   }
-  out.append("  <numFmts");
-  append_xml_attr_uint(out, "count", emit_count);
-  out.append(">\n");
+  append_xml_open_counted(out, "  <numFmts", emit_count);
+  out.push_back('\n');
   for (const NumFmtRecord& n : table.num_fmts) {
     if (!is_declared_num_fmt_id(n.id)) {
       continue;
@@ -208,9 +207,8 @@ StyleTableCounts EmittedCounts(const StylesTable& table) {
 // at least one entry (the default), so the count is never 0.
 void AppendRecordListOpen(std::string& out, std::string_view tag, std::size_t record_count) {
   out.append("  <");
-  out.append(tag);
-  append_xml_attr_uint(out, "count", record_count == 0U ? std::size_t{1} : record_count);
-  out.append(">\n");
+  append_xml_open_counted(out, tag, record_count == 0U ? std::size_t{1} : record_count);
+  out.push_back('\n');
 }
 
 /// Font children in schema order. An empty `f.name` emits `default_name` (omitted when that is empty).
@@ -383,10 +381,9 @@ void AppendCellStyleXfs(std::string& out, const StylesTable& table, const CellSt
     out.append("  </cellStyleXfs>\n");
     return;
   }
-  out.append("  <cellStyleXfs");
-  append_xml_attr_uint(out, "count",
-                       style_plan != nullptr ? style_plan->style_xf_order().size() : table.cell_style_xfs.size());
-  out.append(">\n");
+  append_xml_open_counted(out, "  <cellStyleXfs",
+                          style_plan != nullptr ? style_plan->style_xf_order().size() : table.cell_style_xfs.size());
+  out.push_back('\n');
   const StyleTableCounts bounds = EmittedCounts(table);
   if (style_plan != nullptr) {
     for (const std::uint32_t x : style_plan->style_xf_order()) {
@@ -407,9 +404,8 @@ void AppendCellXfs(std::string& out, const StylesTable& table, const CellStyleSa
   } else if (style_plan != nullptr) {
     count = style_plan->cell_xf_order().size();
   }
-  out.append("  <cellXfs");
-  append_xml_attr_uint(out, "count", count);
-  out.append(">\n");
+  append_xml_open_counted(out, "  <cellXfs", count);
+  out.push_back('\n');
   if (table.cell_xfs.empty()) {
     out.append("    <xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/>\n");
   } else {
@@ -452,9 +448,8 @@ void AppendCellStyle(std::string& out, const CellStyleRecord& cs, std::uint32_t 
 
 void AppendCellStyles(std::string& out, const StylesTable& table, const CellStyleSavePlan* style_plan) {
   if (style_plan != nullptr) {
-    out.append("  <cellStyles");
-    append_xml_attr_uint(out, "count", style_plan->cell_styles().size());
-    out.append(">\n");
+    append_xml_open_counted(out, "  <cellStyles", style_plan->cell_styles().size());
+    out.push_back('\n');
     for (const CellStyleRecord& cs : style_plan->cell_styles()) {
       AppendCellStyle(out, cs, cs.xf_id);
     }
@@ -478,9 +473,8 @@ void AppendCellStyles(std::string& out, const StylesTable& table, const CellStyl
     return;
   }
   const std::size_t extra = synthesize_normal && !has_normal ? 1U : 0U;
-  out.append("  <cellStyles");
-  append_xml_attr_uint(out, "count", table.cell_styles.size() + extra);
-  out.append(">\n");
+  append_xml_open_counted(out, "  <cellStyles", table.cell_styles.size() + extra);
+  out.push_back('\n');
   const std::size_t style_xf_count = table.cell_style_xfs.empty() ? 1U : table.cell_style_xfs.size();
   for (const CellStyleRecord& cs : table.cell_styles) {
     AppendCellStyle(out, cs, cs.xf_id < style_xf_count ? cs.xf_id : 0U);
@@ -693,9 +687,8 @@ void AppendDxfs(std::string& out, const StylesTable& table, const DxfSavePlan* d
   if (count == 0U) {
     return;
   }
-  out.append("  <dxfs");
-  append_xml_attr_uint(out, "count", count);
-  out.append(">\n");
+  append_xml_open_counted(out, "  <dxfs", count);
+  out.push_back('\n');
   for (std::size_t i = 0; i < count; ++i) {
     out.append("    <dxf>");
     AppendDxfBody(out, table.dxfs[dxf_plan != nullptr ? dxf_plan->order()[i] : i]);
