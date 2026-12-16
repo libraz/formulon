@@ -2,8 +2,8 @@
 // Per-kind scanners of the Excel formula tokenizer: whitespace, quoted
 // strings and sheet names, numbers, error literals, identifiers / cell
 // references / booleans, sheet and external-book qualifiers, and the
-// comparison and colon operators. The dispatch loop, cursor primitives and
-// static classifiers live in `tokenizer.cpp`.
+// comparison and colon operators. The dispatch loop and static classifiers
+// live in `tokenizer.cpp`, the per-codepoint cursor in `tokenizer_cursor.h`.
 //
 
 #include <cstddef>
@@ -15,6 +15,7 @@
 #include "parser/formula_prefix.h"
 #include "parser/parser_detail.h"
 #include "parser/tokenizer.h"
+#include "parser/tokenizer_cursor.h"
 #include "utils/double_parse.h"
 #include "utils/strings.h"
 

@@ -112,7 +112,7 @@ class Tokenizer {
   // Decodes the next UTF-8 codepoint at byte offset `i` into `source_`.
   // Returns `{valid=false, byte_len=1}` for malformed bytes so the caller
   // can record an error and advance by one byte.
-  CodepointInfo peek_codepoint(std::size_t i) const noexcept;
+  inline CodepointInfo peek_codepoint(std::size_t i) const noexcept;
 
   // Byte offset at which `source_` reaches `max_formula_length_utf16` code
   // units counting from `start`, or `source_.size()` when the whole input
@@ -123,13 +123,13 @@ class Tokenizer {
 
   // Advances `byte_pos_` / UTF-16 offset / line / column bookkeeping by one
   // codepoint starting at `byte_pos_`.
-  void advance_one();
+  inline void advance_one();
 
   // Advances codepoint by codepoint until `byte_pos_` reaches `end`.
-  void advance_to(std::size_t end);
+  inline void advance_to(std::size_t end);
 
   // Snapshots the current position as the `start` of a new token.
-  void mark_start() noexcept;
+  inline void mark_start() noexcept;
 
   // Builds a TextRange covering [start_*, current]. `lexeme_from` is the
   // byte offset at which the token began.
