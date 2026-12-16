@@ -60,7 +60,7 @@ std::string RelsTargetContext(std::string_view base_dir, std::string_view target
 
 /// Parses `[Content_Types].xml` into `doc` and returns its `<Types>` root.
 Expected<pugi::xml_node, Error> LoadTypesRoot(pugi::xml_document& doc, const std::vector<std::uint8_t>& ct_bytes) {
-  RETURN_IF_ERROR(load_xml_buffer(doc, ct_bytes, "ooxml_reader", "[Content_Types].xml"));
+  RETURN_IF_ERROR(load_xml_part(doc, ct_bytes, "ooxml_reader", "[Content_Types].xml", kNsContentTypes));
   pugi::xml_node root = doc.child("Types");
   if (!root) {
     return make_error(FormulonErrorCode::kIoContentTypeInvalid, "[Content_Types].xml: missing <Types> root",

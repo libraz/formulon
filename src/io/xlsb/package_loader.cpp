@@ -55,7 +55,7 @@ std::string NormalisePartName(std::string_view raw) {
 
 Expected<ContentTypesView, Error> LoadContentTypes(const std::vector<std::uint8_t>& ct_bytes) {
   pugi::xml_document doc;
-  RETURN_IF_ERROR(load_xml_buffer(doc, ct_bytes, "xlsb_reader", "[Content_Types].xml"));
+  RETURN_IF_ERROR(load_xml_part(doc, ct_bytes, "xlsb_reader", "[Content_Types].xml", kNsContentTypes));
   pugi::xml_node root = doc.child("Types");
   if (!root) {
     return make_error(FormulonErrorCode::kIoContentTypeInvalid, "[Content_Types].xml: missing <Types> root",
