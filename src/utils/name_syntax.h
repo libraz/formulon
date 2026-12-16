@@ -28,6 +28,10 @@ bool is_valid_table_name(std::string_view name);
 /// True when `name` is a valid defined name.
 bool is_valid_defined_name(std::string_view name);
 
+/// True when `name` reads as a cell by the rule names are refused by: an A1
+/// cell inside the grid or an R1C1 opening, after the full-width fold.
+bool names_cell_reference(std::string_view name);
+
 /// True when `name` is, or opens with, an R1C1 reference spelled with the
 /// given row and column letters (a locale's R1C1 tokens), by the rule that
 /// refuses `R` / `C` names. Full-width ASCII folds first.

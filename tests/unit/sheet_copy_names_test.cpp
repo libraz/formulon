@@ -144,15 +144,33 @@ TEST(SheetCopyNames, TableR1C1AndCollision) {
   EXPECT_EQ(Table("R", 4), "R_6");
   EXPECT_EQ(Table("C", 4), "C_6");
   EXPECT_EQ(Table("RC", 4), "RC_6");
-  EXPECT_EQ(Table("r1c", 4), "r1c_6");  // R1C1 only, not an A1 cell
 }
 
-TEST(SheetCopyNames, TableA1Bounds) {
+TEST(SheetCopyNames, TableShortNamesTakeTheUnderscore) {
   EXPECT_EQ(Table("XFD", 0), "XFD_2");
-  EXPECT_EQ(Table("XFE", 0), "XFE2");          // column beyond XFD
-  EXPECT_EQ(Table("A10485", 75), "A1048577");  // row beyond 1048576
-  EXPECT_EQ(Table("A10485", 74), "A10485_76");
-  EXPECT_EQ(Table("ABCD", 0), "ABCD2");  // four letters
+  EXPECT_EQ(Table("XFE", 1), "XFE_3");  // no cell, still three units
+  EXPECT_EQ(Table("A1x", 1), "A1x_3");
+  EXPECT_EQ(Table("A1x", 8), "A1x_10");
+  EXPECT_EQ(Table("X1_", 1), "X1__3");
+  EXPECT_EQ(Table("A0", 1), "A0_3");
+  EXPECT_EQ(Table("\xEF\xBC\xA1", 1), "\xEF\xBC\xA1_3");  // full-width A
+  EXPECT_EQ(Table("\xEF\xBD\x98\xEF\xBD\x86\xEF\xBD\x84", 1),
+            "\xEF\xBD\x98\xEF\xBD\x86\xEF\xBD\x84_3");  // full-width xfd
+  EXPECT_EQ(Table("ABCD", 0), "ABCD2");
+  EXPECT_EQ(Table("A1xx", 1), "A1xx3");
+  EXPECT_EQ(Table("Tblx", 8), "Tblx10");
+  EXPECT_EQ(Table("A123x", 1), "A123x3");
+}
+
+TEST(SheetCopyNames, TableCellShapedCandidateAdvancesPastTheGrid) {
+  // The candidate reads as a cell with a zero-padded row, so N runs until the row leaves the grid.
+  EXPECT_EQ(Table("A000", 1), "A0001048577");
+  EXPECT_EQ(Table("AB00", 1), "AB001048577");
+  EXPECT_EQ(Table("XFD0", 1), "XFD01048577");
+  EXPECT_EQ(Table("A0000000", 1), "A00000001048577");
+  EXPECT_EQ(Table("A000", 1, {"A0001048577"}), "A0001048578");
+  // A source no workbook can hold reads as a cell at every N; the skip still ends.
+  EXPECT_EQ(Table("R1xy", 1), "R1xy1048577");
 }
 
 TEST(SheetCopyNames, TableCollisionAdvances) {

@@ -1,13 +1,20 @@
 #include "sheet_copy_names.h"
 
+#include <cstdint>
+
 #include "sheet_name.h"
 #include "utils/a1_ref.h"
+#include "utils/name_syntax.h"
 #include "utils/strings.h"
 #include "utils/text_ops.h"
 #include "utils/utf8_length.h"
 
 namespace formulon {
 namespace {
+
+// Longest table name whose copy separates its number with an underscore.
+// @limit: excel
+constexpr std::uint32_t kShortTableNameUnits = 3U;
 
 /// Strips a trailing " (<digits>)" and returns the base, or the whole name
 /// when nothing would remain or the suffix is absent.
@@ -25,61 +32,6 @@ std::string_view strip_copy_suffix(std::string_view name) {
   }
   const std::size_t base_len = pos - 2;
   return base_len == 0 ? name : name.substr(0, base_len);
-}
-
-/// Whole-string A1 reference: 1-3 letters up to XFD, 1-7 digits up to 1048576.
-bool is_a1_ref(std::string_view s) {
-  std::size_t i = 0;
-  std::uint32_t col = 0;
-  while (i < s.size() && strings::is_ascii_alpha(s[i])) {
-    col = col * 26 + static_cast<std::uint32_t>(strings::ascii_to_upper(s[i]) - 'A' + 1);
-    ++i;
-    if (i > a1::kMaxColumnLetters) {
-      return false;
-    }
-  }
-  if (i == 0) {
-    return false;
-  }
-  const std::size_t digits = s.size() - i;
-  if (digits == 0 || digits > 7) {
-    return false;
-  }
-  std::uint32_t row = 0;
-  for (; i < s.size(); ++i) {
-    if (!strings::is_ascii_digit(s[i])) {
-      return false;
-    }
-    row = row * 10 + static_cast<std::uint32_t>(s[i] - '0');
-  }
-  return col <= a1::kMaxCols && row >= 1 && row <= a1::kMaxRows;
-}
-
-/// Whole-string R1C1 reference: R\d*C\d*, R\d+ or C\d+ (case-insensitive).
-bool is_r1c1_ref(std::string_view s) {
-  if (s.empty()) {
-    return false;
-  }
-  std::size_t i = 1;
-  const char first = strings::ascii_to_upper(s[0]);
-  if (first != 'R' && first != 'C') {
-    return false;
-  }
-  std::size_t d1 = i;
-  while (i < s.size() && strings::is_ascii_digit(s[i])) {
-    ++i;
-  }
-  if (i == s.size()) {
-    return i > d1;  // R\d+ or C\d+
-  }
-  if (first != 'R' || strings::ascii_to_upper(s[i]) != 'C') {
-    return false;
-  }
-  ++i;
-  while (i < s.size() && strings::is_ascii_digit(s[i])) {
-    ++i;
-  }
-  return i == s.size();
 }
 
 }  // namespace
@@ -118,14 +70,19 @@ std::string copy_sheet_default_name(std::string_view source_name, const std::vec
 
 std::string copy_table_name(std::string_view source_table_name, std::size_t tables_in_workbook,
                             bool (*name_taken)(void* ctx, std::string_view candidate), void* ctx) {
+  // A source name of at most three units always takes the underscore.
+  const bool separated = utf16_units_in(source_table_name) <= kShortTableNameUnits;
   for (std::size_t n = tables_in_workbook + 2;; ++n) {
-    const std::string digits = std::to_string(n);
     std::string candidate(source_table_name);
-    candidate += digits;
-    if (is_a1_ref(candidate) || is_r1c1_ref(candidate)) {
-      candidate.assign(source_table_name);
+    if (separated) {
       candidate += '_';
-      candidate += digits;
+    }
+    candidate += std::to_string(n);
+    if (names_cell_reference(candidate) && n <= a1::kMaxRows) {
+      // A valid source reads as a cell only with a zero-padded row, which is N itself:
+      // the first N past the grid is the first that does not.
+      n = a1::kMaxRows;
+      continue;
     }
     if (!name_taken(ctx, candidate)) {
       return candidate;

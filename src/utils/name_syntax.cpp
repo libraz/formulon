@@ -81,6 +81,13 @@ bool OpensWithR1C1(std::string_view name, char row, char col) {
   return i == name.size();
 }
 
+/// True when the folded `name` is an in-grid A1 cell or opens with an R1C1 reference.
+bool NamesCell(const std::string& folded) {
+  std::uint32_t row = 0;
+  std::uint32_t col = 0;
+  return a1::parse_a1_ref(folded, &row, &col) || OpensWithR1C1(folded, 'R', 'C');
+}
+
 }  // namespace
 
 bool is_valid_table_name(std::string_view name) {
@@ -93,10 +100,11 @@ bool is_valid_table_name(std::string_view name) {
       return false;
     }
   }
-  std::uint32_t row = 0;
-  std::uint32_t col = 0;
-  return folded != "TRUE" && folded != "FALSE" && !a1::parse_a1_ref(folded, &row, &col) &&
-         !OpensWithR1C1(folded, 'R', 'C');
+  return folded != "TRUE" && folded != "FALSE" && !NamesCell(folded);
+}
+
+bool names_cell_reference(std::string_view name) {
+  return NamesCell(FoldName(name));
 }
 
 bool opens_with_r1c1(std::string_view name, char row_letter, char col_letter) {

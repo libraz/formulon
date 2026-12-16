@@ -25,8 +25,9 @@ std::string copy_sheet_default_name(std::string_view source_name, const std::vec
 /// Returns the name of the copy of a table named `source_table_name`.
 ///
 /// The candidate is the source name followed by N, where N starts at
-/// `tables_in_workbook + 2`; an underscore separates them only when the
-/// candidate would read as an A1 or R1C1 cell reference. While
+/// `tables_in_workbook + 2`; an underscore separates them when the source
+/// name is at most three UTF-16 units. A candidate that reads as a cell
+/// (`names_cell_reference`) moves N past the last grid row; while
 /// `name_taken(ctx, candidate)` holds, N advances by one. `name_taken` owns the
 /// case-insensitive comparison against table and defined names. A function
 /// pointer plus context rather than `std::function`, which would cost binary
