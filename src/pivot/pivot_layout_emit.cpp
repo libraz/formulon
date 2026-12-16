@@ -574,41 +574,147 @@ void emit_header_block(const LayoutPlan& plan, PivotCells& cells) {
   }
 }
 
+namespace {
+
+// What a body row shows in one label column.
+struct BodyLabel {
+  std::string text;
+  // The level whose item `text` shows as is, for its number format.
+  std::optional<std::size_t> bare_level;
+  PivotCellRole role = PivotCellRole::SubtotalLabel;
+};
+
+// Label of row entry `r_entry` in label column `depth`. `shared` counts the
+// leading levels the row shares with the previous tabular leaf row.
+BodyLabel body_row_label(const LayoutPlan& plan, std::size_t r_entry, std::size_t depth, std::size_t shared) {
+  const AxisEntry& entry = plan.row_entries[r_entry];
+  const std::vector<std::string>& labels = entry.labels;
+  const bool subtotal = entry.kind == EntryKind::Subtotal;
+  const std::size_t last_depth = labels.empty() ? 0 : labels.size() - 1;
+  BodyLabel out;
+  if (plan.multi_col_layout) {
+    const PivotField* field = axis_level_field(plan.row_shape, depth);
+    const bool fill_down = field != nullptr && field->fill_down_labels && depth < last_depth;
+    if (subtotal || entry.kind == EntryKind::Group || plan.outline) {
+      // Subtotal and group rows, and every outline row, label only
+      // their own level and the fill-down levels above it. A subtotal
+      // takes the localized wording unless it doubles as the group's
+      // heading row.
+      if (depth == last_depth && depth < labels.size()) {
+        out.text = labels[depth];
+        if (subtotal && !entry.heads_group) {
+          out.text = entry_subtotal_label(plan, entry, out.text);
+        } else {
+          out.bare_level = depth;
+        }
+      } else if (fill_down) {
+        out.text = labels[depth];
+        out.bare_level = depth;
+      }
+    } else if (depth < labels.size()) {
+      // Tabular leaf rows repeat the path but blank a parent whose
+      // whole path matches the previous leaf row's; the leaf-most level
+      // always shows.
+      if (fill_down || depth + 1 == labels.size() || depth >= shared) {
+        out.text = labels[depth];
+        out.bare_level = depth;
+      }
+    }
+  } else if (plan.compact) {
+    // Compact form shows each row's own level in the single label
+    // column; a subtotal heading its group is the bare group label.
+    if (subtotal && !entry.subtotal_label.empty()) {
+      out.text = entry.subtotal_label;
+    } else if (subtotal && !entry.heads_group && !labels.empty()) {
+      out.text = entry_subtotal_label(plan, entry, labels.back());
+    } else if (!labels.empty()) {
+      out.text = labels.back();
+      out.bare_level = last_depth;
+    } else if (r_entry == 0 && plan.grid_without_rows) {
+      // Under `gridDropZones` the single data row reads the locale's total word.
+      out.text = total_word(plan);
+      out.role = PivotCellRole::FieldHeader;
+    } else if (plan.row_levels == 0 && plan.col_depth > 0 && r_entry == 0) {
+      // No-row-fields pivot: the data field's name heads the single
+      // data row.
+      out.text = data_field_name(plan.table, 0);
+      out.role = PivotCellRole::FieldHeader;
+    }
+  } else if (depth < labels.size()) {
+    out.text = labels[depth];
+    if (subtotal && depth == last_depth && !entry.heads_group) {
+      out.text = entry_subtotal_label(plan, entry, out.text);
+    } else {
+      out.bare_level = depth;
+    }
+  }
+  if (out.bare_level.has_value()) {
+    out.role = plan.row_shape.values_at == *out.bare_level ? PivotCellRole::DataRowLabel : PivotCellRole::RowItem;
+  }
+  return out;
+}
+
+// Kind of the body cell at (`entry`, `col_entry`): a row subtotal wins over a column subtotal.
+PivotCellKind body_cell_kind(const AxisEntry& entry, const AxisEntry& col_entry) {
+  if (entry.kind == EntryKind::Subtotal) {
+    return PivotCellKind::RowSubtotal;
+  }
+  return col_entry.kind == EntryKind::Subtotal ? PivotCellKind::ColSubtotal : PivotCellKind::Data;
+}
+
+// Value of the body cell at (`entry`, `col_entry`) for data field `df`, or
+// null when the evaluator has no slot for it.
+const Value* body_cell_value(const PivotResult& result, const AxisEntry& entry, const AxisEntry& col_entry,
+                             std::size_t df) {
+  if (entry.kind == EntryKind::Subtotal) {
+    const RowSubtotal& row_subtotal = result.row_subtotals[entry.subtotal_index];
+    if (col_entry.kind == EntryKind::Subtotal && col_entry.subtotal_index < row_subtotal.col_subtotal_values.size() &&
+        df < row_subtotal.col_subtotal_values[col_entry.subtotal_index].size()) {
+      return &row_subtotal.col_subtotal_values[col_entry.subtotal_index][df];
+    }
+    if (col_entry.kind == EntryKind::Leaf && col_entry.leaf_index < row_subtotal.col_values.size() &&
+        df < row_subtotal.col_values[col_entry.leaf_index].size()) {
+      return &row_subtotal.col_values[col_entry.leaf_index][df];
+    }
+    return df < row_subtotal.values.size() ? &row_subtotal.values[df] : nullptr;
+  }
+  if (col_entry.kind == EntryKind::Subtotal) {
+    const ColSubtotal& col_subtotal = result.col_subtotals[col_entry.subtotal_index];
+    if (entry.leaf_index < col_subtotal.values.size() && df < col_subtotal.values[entry.leaf_index].size()) {
+      return &col_subtotal.values[entry.leaf_index][df];
+    }
+    return nullptr;
+  }
+  return &result.values[entry.leaf_index][col_entry.leaf_index][df];
+}
+
+}  // namespace
+
 // Row labels and data cells. Tabular tracks the previous leaf row's label
 // so a parent path shared with the leaf row above is blanked, unless the
 // parent's field fills its label down.
 void emit_body_rows(const LayoutPlan& plan, PivotCells& cells) {
-  const PivotTable& table = plan.table;
-  const PivotResult& result = plan.result;
   const std::vector<AxisEntry>& row_entries = plan.row_entries;
   const std::vector<AxisEntry>& col_entries = plan.col_entries;
-  const std::uint32_t left = plan.left;
-  const std::uint32_t data_top = plan.data_top;
-  const std::uint32_t data_left = plan.data_left;
   const std::size_t row_header_cols = plan.row_header_cols;
-  const bool multi_col_layout = plan.multi_col_layout;
-  const bool outline = plan.outline;
-  const bool compact = plan.compact;
-  const bool tabular = plan.tabular;
   std::vector<std::string> prev_row_labels(row_header_cols);
   std::vector<bool> prev_row_labels_filled(row_header_cols, false);
   for (std::size_t r_entry = 0; r_entry < row_entries.size(); ++r_entry) {
     const AxisEntry& entry = row_entries[r_entry];
-    const std::uint32_t row = data_top + static_cast<std::uint32_t>(r_entry);
+    const std::uint32_t row = plan.data_top + static_cast<std::uint32_t>(r_entry);
     if (entry.kind == EntryKind::Blank) {
       // Compact form writes the label cell of a blank row; the other layouts leave it out.
       for (std::size_t c = 0; c < row_header_cols; ++c) {
-        append_cell(cells, row, left + static_cast<std::uint32_t>(c), Value::blank(), PivotCellKind::Blank,
-                    compact ? PivotCellRole::BlankRow : PivotCellRole::None, 0);
-        if (compact) {
+        append_cell(cells, row, plan.left + static_cast<std::uint32_t>(c), Value::blank(), PivotCellKind::Blank,
+                    plan.compact ? PivotCellRole::BlankRow : PivotCellRole::None, 0);
+        if (plan.compact) {
           set_compact_indent(plan, cells, 0);
         }
       }
-      append_empty_value_cells(cells, row, data_left, col_entries.size());
+      append_empty_value_cells(cells, row, plan.data_left, col_entries.size());
       continue;
     }
     const std::vector<std::string>& labels = entry.labels;
-    const bool subtotal = entry.kind == EntryKind::Subtotal;
     const std::size_t last_depth = labels.empty() ? 0 : labels.size() - 1;
     // Leading levels this row shares with the previous leaf row; a level
     // under a changed outer item starts a new block and shows its label.
@@ -617,129 +723,45 @@ void emit_body_rows(const LayoutPlan& plan, PivotCells& cells) {
            prev_row_labels[shared] == labels[shared]) {
       ++shared;
     }
+    const PivotCellKind label_kind =
+        entry.kind == EntryKind::Subtotal ? PivotCellKind::RowSubtotal : PivotCellKind::RowLabel;
     for (std::size_t depth = 0; depth < row_header_cols; ++depth) {
-      std::string label;
-      // The level whose item `label` shows as is, for its number format.
-      std::optional<std::size_t> bare_level;
-      PivotCellRole role = PivotCellRole::SubtotalLabel;
-      if (multi_col_layout) {
-        const PivotField* field = axis_level_field(plan.row_shape, depth);
-        const bool fill_down = field != nullptr && field->fill_down_labels && depth < last_depth;
-        if (subtotal || entry.kind == EntryKind::Group || outline) {
-          // Subtotal and group rows, and every outline row, label only
-          // their own level and the fill-down levels above it. A subtotal
-          // takes the localized wording unless it doubles as the group's
-          // heading row.
-          if (depth == last_depth && depth < labels.size()) {
-            label = labels[depth];
-            if (subtotal && !entry.heads_group) {
-              label = entry_subtotal_label(plan, entry, label);
-            } else {
-              bare_level = depth;
-            }
-          } else if (fill_down) {
-            label = labels[depth];
-            bare_level = depth;
-          }
-        } else if (depth < labels.size()) {
-          // Tabular leaf rows repeat the path but blank a parent whose
-          // whole path matches the previous leaf row's; the leaf-most level
-          // always shows.
-          const std::string& candidate = labels[depth];
-          if (fill_down || depth + 1 == labels.size() || depth >= shared) {
-            label = candidate;
-            bare_level = depth;
-          }
-        }
-      } else if (compact) {
-        // Compact form shows each row's own level in the single label
-        // column; a subtotal heading its group is the bare group label.
-        if (subtotal && !entry.subtotal_label.empty()) {
-          label = entry.subtotal_label;
-        } else if (subtotal && !entry.heads_group && !labels.empty()) {
-          label = entry_subtotal_label(plan, entry, labels.back());
-        } else if (!labels.empty()) {
-          label = labels.back();
-          bare_level = last_depth;
-        } else if (r_entry == 0 && plan.grid_without_rows) {
-          // Under `gridDropZones` the single data row reads the locale's total word.
-          label = total_word(plan);
-          role = PivotCellRole::FieldHeader;
-        } else if (plan.row_levels == 0 && plan.col_depth > 0 && r_entry == 0) {
-          // No-row-fields pivot: the data field's name heads the single
-          // data row.
-          label = data_field_name(table, 0);
-          role = PivotCellRole::FieldHeader;
-        }
-      } else if (depth < labels.size()) {
-        label = labels[depth];
-        if (subtotal && depth == last_depth && !entry.heads_group) {
-          label = entry_subtotal_label(plan, entry, label);
-        } else {
-          bare_level = depth;
-        }
-      }
-      const PivotCellKind kind = subtotal ? PivotCellKind::RowSubtotal : PivotCellKind::RowLabel;
+      const BodyLabel label = body_row_label(plan, r_entry, depth, shared);
       // Compact folds every level into one column, so the cell reports the
       // row's hierarchy level rather than its physical column.
-      const std::size_t level = compact ? last_depth : depth;
-      if (bare_level.has_value()) {
-        role = plan.row_shape.values_at == *bare_level ? PivotCellRole::DataRowLabel : PivotCellRole::RowItem;
-      }
-      if (label.empty()) {
-        append_cell(cells, row, left + static_cast<std::uint32_t>(depth), Value::blank(), kind, PivotCellRole::None,
-                    static_cast<std::uint32_t>(level), row_level_name(plan, level));
+      const std::size_t level = plan.compact ? last_depth : depth;
+      const std::uint32_t col = plan.left + static_cast<std::uint32_t>(depth);
+      if (label.text.empty()) {
+        append_cell(cells, row, col, Value::blank(), label_kind, PivotCellRole::None, static_cast<std::uint32_t>(level),
+                    row_level_name(plan, level));
       } else {
-        append_cell(cells, row, left + static_cast<std::uint32_t>(depth), text_value(cells, label), kind, role,
+        append_cell(cells, row, col, text_value(cells, label.text), label_kind, label.role,
                     static_cast<std::uint32_t>(level), row_level_name(plan, level),
-                    bare_level.has_value() ? label_format(entry, *bare_level) : std::string());
-        if (bare_level.has_value()) {
-          cells.cells.back().item_value = label_item_value(entry, *bare_level);
-          cells.cells.back().collapsed = label_collapsed(entry, *bare_level);
+                    label.bare_level.has_value() ? label_format(entry, *label.bare_level) : std::string());
+        if (label.bare_level.has_value()) {
+          cells.cells.back().item_value = label_item_value(entry, *label.bare_level);
+          cells.cells.back().collapsed = label_collapsed(entry, *label.bare_level);
         }
-        if (compact && role != PivotCellRole::FieldHeader) {
+        if (plan.compact && label.role != PivotCellRole::FieldHeader) {
           set_compact_indent(plan, cells, level);
         }
       }
-      if (tabular && entry.kind == EntryKind::Leaf && depth < labels.size()) {
+      if (plan.tabular && entry.kind == EntryKind::Leaf && depth < labels.size()) {
         prev_row_labels[depth] = labels[depth];
         prev_row_labels_filled[depth] = true;
       }
     }
     if (entry.kind == EntryKind::Group || plan.valueless) {
       // A heading row without its subtotal, or a report without data fields, spans the data area as blanks.
-      append_empty_value_cells(cells, row, data_left, col_entries.size());
+      append_empty_value_cells(cells, row, plan.data_left, col_entries.size());
       continue;
     }
     for (std::size_t c_entry = 0; c_entry < col_entries.size(); ++c_entry) {
       const AxisEntry& col_entry = col_entries[c_entry];
       const std::size_t df = cell_data_field(entry, col_entry);
-      const std::uint32_t col = data_left + static_cast<std::uint32_t>(c_entry);
-      const Value* value = nullptr;
-      PivotCellKind kind = PivotCellKind::Data;
-      if (subtotal) {
-        const RowSubtotal& row_subtotal = result.row_subtotals[entry.subtotal_index];
-        kind = PivotCellKind::RowSubtotal;
-        if (col_entry.kind == EntryKind::Subtotal &&
-            col_entry.subtotal_index < row_subtotal.col_subtotal_values.size() &&
-            df < row_subtotal.col_subtotal_values[col_entry.subtotal_index].size()) {
-          value = &row_subtotal.col_subtotal_values[col_entry.subtotal_index][df];
-        } else if (col_entry.kind == EntryKind::Leaf && col_entry.leaf_index < row_subtotal.col_values.size() &&
-                   df < row_subtotal.col_values[col_entry.leaf_index].size()) {
-          value = &row_subtotal.col_values[col_entry.leaf_index][df];
-        } else if (df < row_subtotal.values.size()) {
-          value = &row_subtotal.values[df];
-        }
-      } else if (col_entry.kind == EntryKind::Subtotal) {
-        const ColSubtotal& col_subtotal = result.col_subtotals[col_entry.subtotal_index];
-        kind = PivotCellKind::ColSubtotal;
-        if (entry.leaf_index < col_subtotal.values.size() && df < col_subtotal.values[entry.leaf_index].size()) {
-          value = &col_subtotal.values[entry.leaf_index][df];
-        }
-      } else {
-        value = &result.values[entry.leaf_index][col_entry.leaf_index][df];
-      }
-      append_value_cell(cells, row, col, value != nullptr ? *value : Value::blank(), kind, table, df);
+      const Value* value = body_cell_value(plan.result, entry, col_entry, df);
+      append_value_cell(cells, row, plan.data_left + static_cast<std::uint32_t>(c_entry),
+                        value != nullptr ? *value : Value::blank(), body_cell_kind(entry, col_entry), plan.table, df);
     }
   }
 }
@@ -808,24 +830,88 @@ void emit_row_totals_strip(const LayoutPlan& plan, PivotCells& cells) {
   }
 }
 
-// Column totals: the strip at the bottom.
-void emit_col_totals_strip(const LayoutPlan& plan, PivotCells& cells) {
+namespace {
+
+// The bottom strip's value under column `col_entry` for data field `df`.
+Value col_total_value(const LayoutPlan& plan, const AxisEntry& col_entry, std::size_t df) {
   const PivotTable& table = plan.table;
   const PivotResult& result = plan.result;
-  const std::vector<AxisEntry>& row_entries = plan.row_entries;
+  const bool col_subtotal = col_entry.kind == EntryKind::Subtotal;
+  // Prefer the evaluator's re-aggregated totals: summing per-row
+  // aggregates is wrong for Average, Max, Min, StdDev and Var.
+  if (plan.col_depth == 0 && !col_subtotal && df < result.grand_totals.size() && !result.grand_totals[df].is_blank()) {
+    return result.grand_totals[df];
+  }
+  if (!col_subtotal && col_entry.leaf_index < result.col_leaf_totals.size() &&
+      df < result.col_leaf_totals[col_entry.leaf_index].size() &&
+      !result.col_leaf_totals[col_entry.leaf_index][df].is_blank()) {
+    return result.col_leaf_totals[col_entry.leaf_index][df];
+  }
+  const ColSubtotal* subtotal = col_subtotal ? &result.col_subtotals[col_entry.subtotal_index] : nullptr;
+  if (total_is_derived(table, df)) {
+    return subtotal != nullptr && df < subtotal->total.size() ? subtotal->total[df] : Value::blank();
+  }
+  // Grand-total row x subtotal column: non-Sum takes the evaluator's 2-D combination.
+  if (subtotal != nullptr && df < table.data_fields().size()) {
+    const Aggregation aggregation =
+        subtotal->aggregation.has_value() ? *subtotal->aggregation : table.data_fields()[df].aggregation;
+    if ((aggregation != Aggregation::Sum || result.sum_totals_as_state) && df < subtotal->total.size() &&
+        !subtotal->total[df].is_blank()) {
+      return subtotal->total[df];
+    }
+  }
+  StripTotal strip;
+  for (std::size_t r_leaf = 0; r_leaf < plan.row_leaf_count; ++r_leaf) {
+    const Value* value = nullptr;
+    if (subtotal != nullptr) {
+      if (r_leaf < subtotal->values.size() && df < subtotal->values[r_leaf].size()) {
+        value = &subtotal->values[r_leaf][df];
+      }
+    } else {
+      value = &result.values[r_leaf][col_entry.leaf_index][df];
+    }
+    if (value == nullptr) {
+      continue;
+    }
+    if (!strip.add(*value)) {
+      break;
+    }
+  }
+  return strip.value();
+}
+
+// The corner where the bottom strip meets the right strip, for data field `df`.
+Value grand_total_corner_value(const LayoutPlan& plan, std::size_t df) {
+  const PivotResult& result = plan.result;
+  if (df < result.grand_totals.size() && !result.grand_totals[df].is_blank()) {
+    return result.grand_totals[df];
+  }
+  if (df == 0 && !result.grand_total.is_blank()) {
+    return result.grand_total;
+  }
+  if (total_is_derived(plan.table, df)) {
+    return Value::blank();
+  }
+  StripTotal strip;
+  bool open = true;
+  for (std::size_t r_leaf = 0; open && r_leaf < plan.row_leaf_count; ++r_leaf) {
+    for (std::size_t c_leaf = 0; open && c_leaf < plan.col_leaf_count; ++c_leaf) {
+      open = strip.add(result.values[r_leaf][c_leaf][df]);
+    }
+  }
+  return strip.value();
+}
+
+}  // namespace
+
+// Column totals: the strip at the bottom.
+void emit_col_totals_strip(const LayoutPlan& plan, PivotCells& cells) {
   const std::vector<AxisEntry>& col_entries = plan.col_entries;
-  const std::size_t row_leaf_count = plan.row_leaf_count;
-  const std::size_t col_leaf_count = plan.col_leaf_count;
-  const std::uint32_t left = plan.left;
-  const std::uint32_t data_top = plan.data_top;
-  const std::uint32_t data_left = plan.data_left;
-  const std::uint32_t total_left = plan.total_left;
-  const std::size_t row_header_cols = plan.row_header_cols;
-  const std::size_t total_strip_cols = plan.total_strip_cols;
   for (std::size_t b = 0; b < plan.total_strip_rows; ++b) {
     const std::optional<std::size_t> row_df = plan.values_on_rows ? std::optional<std::size_t>(b) : std::nullopt;
-    const std::uint32_t total_row = data_top + static_cast<std::uint32_t>(row_entries.size() + b);
-    append_cell(cells, total_row, left, text_value(cells, row_df ? data_total_label(plan, b) : plan.grand_total_label),
+    const std::uint32_t total_row = plan.data_top + static_cast<std::uint32_t>(plan.row_entries.size() + b);
+    append_cell(cells, total_row, plan.left,
+                text_value(cells, row_df ? data_total_label(plan, b) : plan.grand_total_label),
                 PivotCellKind::GrandTotal, PivotCellRole::GrandTotalLabel, 0);
     if (plan.compact) {
       set_compact_indent(plan, cells, 0);
@@ -833,92 +919,27 @@ void emit_col_totals_strip(const LayoutPlan& plan, PivotCells& cells) {
     // Tabular / Outline leave the remaining row-label columns blank so the
     // rendered grid is rectangular.
     if (plan.multi_col_layout) {
-      for (std::size_t d = 1; d < row_header_cols; ++d) {
-        append_cell(cells, total_row, left + static_cast<std::uint32_t>(d), Value::blank(), PivotCellKind::GrandTotal,
-                    PivotCellRole::None, static_cast<std::uint32_t>(d));
+      for (std::size_t d = 1; d < plan.row_header_cols; ++d) {
+        append_cell(cells, total_row, plan.left + static_cast<std::uint32_t>(d), Value::blank(),
+                    PivotCellKind::GrandTotal, PivotCellRole::None, static_cast<std::uint32_t>(d));
       }
     }
     if (plan.valueless) {
-      append_empty_value_cells(cells, total_row, data_left, col_entries.size() + total_strip_cols);
+      append_empty_value_cells(cells, total_row, plan.data_left, col_entries.size() + plan.total_strip_cols);
       continue;
     }
     for (std::size_t c_entry = 0; c_entry < col_entries.size(); ++c_entry) {
       const AxisEntry& col_entry = col_entries[c_entry];
       const std::size_t df = row_df.value_or(col_entry.data_field.value_or(0));
-      const std::uint32_t col = data_left + static_cast<std::uint32_t>(c_entry);
-      const bool col_subtotal = col_entry.kind == EntryKind::Subtotal;
-      // Prefer the evaluator's re-aggregated totals: summing per-row
-      // aggregates is wrong for Average, Max, Min, StdDev and Var.
-      if (plan.col_depth == 0 && !col_subtotal && df < result.grand_totals.size() &&
-          !result.grand_totals[df].is_blank()) {
-        append_value_cell(cells, total_row, col, result.grand_totals[df], PivotCellKind::GrandTotal, table, df);
-        continue;
-      }
-      if (!col_subtotal && col_entry.leaf_index < result.col_leaf_totals.size() &&
-          df < result.col_leaf_totals[col_entry.leaf_index].size() &&
-          !result.col_leaf_totals[col_entry.leaf_index][df].is_blank()) {
-        append_value_cell(cells, total_row, col, result.col_leaf_totals[col_entry.leaf_index][df],
-                          PivotCellKind::GrandTotal, table, df);
-        continue;
-      }
-      const PivotCellKind kind = col_subtotal ? PivotCellKind::ColSubtotal : PivotCellKind::GrandTotal;
-      if (total_is_derived(table, df)) {
-        const ColSubtotal* subtotal = col_subtotal ? &result.col_subtotals[col_entry.subtotal_index] : nullptr;
-        append_value_cell(cells, total_row, col,
-                          subtotal != nullptr && df < subtotal->total.size() ? subtotal->total[df] : Value::blank(),
-                          kind, table, df);
-        continue;
-      }
-      // Grand-total row x subtotal column: non-Sum takes the evaluator's 2-D combination.
-      if (col_subtotal && df < table.data_fields().size()) {
-        const ColSubtotal& subtotal = result.col_subtotals[col_entry.subtotal_index];
-        const Aggregation aggregation =
-            subtotal.aggregation.has_value() ? *subtotal.aggregation : table.data_fields()[df].aggregation;
-        if ((aggregation != Aggregation::Sum || result.sum_totals_as_state) && df < subtotal.total.size() &&
-            !subtotal.total[df].is_blank()) {
-          append_value_cell(cells, total_row, col, subtotal.total[df], kind, table, df);
-          continue;
-        }
-      }
-      StripTotal strip;
-      for (std::size_t r_leaf = 0; r_leaf < row_leaf_count; ++r_leaf) {
-        const Value* value = nullptr;
-        if (col_subtotal) {
-          const ColSubtotal& subtotal = result.col_subtotals[col_entry.subtotal_index];
-          if (r_leaf < subtotal.values.size() && df < subtotal.values[r_leaf].size()) {
-            value = &subtotal.values[r_leaf][df];
-          }
-        } else {
-          value = &result.values[r_leaf][col_entry.leaf_index][df];
-        }
-        if (value == nullptr) {
-          continue;
-        }
-        if (!strip.add(*value)) {
-          break;
-        }
-      }
-      append_value_cell(cells, total_row, col, strip.value(), kind, table, df);
+      const PivotCellKind kind =
+          col_entry.kind == EntryKind::Subtotal ? PivotCellKind::ColSubtotal : PivotCellKind::GrandTotal;
+      append_value_cell(cells, total_row, plan.data_left + static_cast<std::uint32_t>(c_entry),
+                        col_total_value(plan, col_entry, df), kind, plan.table, df);
     }
-    for (std::size_t s = 0; s < total_strip_cols; ++s) {
+    for (std::size_t s = 0; s < plan.total_strip_cols; ++s) {
       const std::size_t df = row_df.value_or(plan.values_on_cols ? s : 0);
-      Value v = Value::blank();
-      if (df < result.grand_totals.size() && !result.grand_totals[df].is_blank()) {
-        v = result.grand_totals[df];
-      } else if (df == 0 && !result.grand_total.is_blank()) {
-        v = result.grand_total;
-      } else if (!total_is_derived(table, df)) {
-        StripTotal strip;
-        bool open = true;
-        for (std::size_t r_leaf = 0; open && r_leaf < row_leaf_count; ++r_leaf) {
-          for (std::size_t c_leaf = 0; open && c_leaf < col_leaf_count; ++c_leaf) {
-            open = strip.add(result.values[r_leaf][c_leaf][df]);
-          }
-        }
-        v = strip.value();
-      }
-      append_value_cell(cells, total_row, total_left + static_cast<std::uint32_t>(s), v, PivotCellKind::GrandTotal,
-                        table, df);
+      append_value_cell(cells, total_row, plan.total_left + static_cast<std::uint32_t>(s),
+                        grand_total_corner_value(plan, df), PivotCellKind::GrandTotal, plan.table, df);
     }
   }
 }
