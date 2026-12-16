@@ -1,0 +1,57 @@
+suite: error_args_lambda_helpers
+description: >
+  What BYROW, BYCOL and MAP answer for a missing or non-callable LAMBDA argument and an error array, read over one grid: numbers in A1:B3, error formulas in D1:D3.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - id: lamb_00
+    setup: &grid
+      A1: 1.0
+      A2: 2.0
+      A3: 3.0
+      B1: 4.0
+      B2: 5.0
+      B3: 6.0
+      D1: "=1+\"a\""
+      D2: "=NA()"
+      D3: "=1/0"
+      F1: 1.0
+      F2: "=NA()"
+      F3: 3.0
+      G1: 45000.0
+      G2: 45031.0
+      G3: 45062.0
+    formula: "=BYROW(1)"
+    formula_cell: E10
+  - id: lamb_01
+    setup: *grid
+    formula: "=BYROW(A1:A3)"
+    formula_cell: E10
+  - id: lamb_02
+    setup: *grid
+    formula: "=BYROW(D1)"
+    formula_cell: E10
+  - id: lamb_03
+    setup: *grid
+    formula: "=BYCOL(D2)"
+    formula_cell: E10
+  - id: lamb_04
+    setup: *grid
+    formula: "=BYROW(A1:A3,1)"
+    formula_cell: E10
+  - id: lamb_05
+    setup: *grid
+    formula: "=BYROW(A1:A3,D3)"
+    formula_cell: E10
+  - id: lamb_06
+    setup: *grid
+    formula: "=BYROW(D3,LAMBDA(r,1))"
+    formula_cell: E10
+  - id: lamb_14
+    setup: *grid
+    formula: "=BYCOL(1)"
+    formula_cell: E10
+  - id: lamb_16
+    setup: *grid
+    formula: "=MAP(D3,LAMBDA(x,1))"
+    formula_cell: E10

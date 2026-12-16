@@ -180,6 +180,18 @@ TEST(ErrorDetail, NestedArraysAndUncalledLambdaHaveTheirSubTypes) {
   ExpectDetail(wb, 8U, kC, ErrorCode::Calc, Shape::kSubType, 24U);
 }
 
+TEST(ErrorDetail, ByRowWithoutCallableIsCalcSubTypeOne) {
+  Workbook wb = Book();
+  Set(wb, 0U, kC, "=BYROW(H1:H2)");
+  Set(wb, 2U, kC, "=BYCOL(1)");
+  Set(wb, 4U, kC, "=BYROW(FILTER(H1:H2,H1:H2>99),LAMBDA(r,1))");
+  Recalc(wb);
+  ExpectDetail(wb, 0U, kC, ErrorCode::Calc, Shape::kSubType, 1U);
+  ExpectDetail(wb, 2U, kC, ErrorCode::Calc, Shape::kSubType, 1U);
+  // An empty FILTER source answers with FILTER's own #CALC!.
+  ExpectDetail(wb, 4U, kC, ErrorCode::Calc, Shape::kSubType, 3U);
+}
+
 TEST(ErrorDetail, CommittedSpillAnchorKeepsItsElementsOrigin) {
   Workbook wb = Book();
   // Every element is an empty FILTER; the spill commits and its anchor holds the first.

@@ -226,6 +226,11 @@ bool count_from_value(const Value& v, std::uint32_t max_value, std::uint32_t* ou
 // eta-reduced lambda Excel reads it as.
 Value byrow_or_bycol(const parser::AstNode& call, bool by_row, Arena& arena, const FunctionRegistry& registry,
                      const EvalContext& ctx) {
+  // Without a callable there is nothing to apply: #CALC!, ahead of any error in the array.
+  if (call.as_call_arity() == 1U) {
+    note_calc_sub_type(1U);
+    return Value::error(ErrorCode::Calc);
+  }
   if (call.as_call_arity() != 2U) {
     return Value::error(ErrorCode::Value);
   }

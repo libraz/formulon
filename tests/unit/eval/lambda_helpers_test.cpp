@@ -187,6 +187,14 @@ TEST(LambdaHelpersByRow, NonLambdaSecondArgYieldsValueError) {
   EXPECT_EQ(v.as_error(), ErrorCode::Value);
 }
 
+TEST(LambdaHelpersByRow, MissingCallableIsCalc) {
+  for (const char* src : {"=BYROW({1,2;3,4})", "=BYROW(1)", "=BYCOL(1)"}) {
+    const Value v = EvalSrc(src);
+    ASSERT_TRUE(v.is_error()) << src;
+    EXPECT_EQ(v.as_error(), ErrorCode::Calc) << src;
+  }
+}
+
 TEST(LambdaHelpersByRow, ByrowSingleColumnInputUnwrapsTo1x1) {
   // 3x1 input, lambda body `row*10` broadcasts over the 1x1 row slice and
   // produces a 1x1 Array per iteration. Mac Excel anchor-unwraps that to a

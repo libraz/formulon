@@ -337,6 +337,12 @@ TEST(RichValueErrorWriter, CLambda) {
   ExpectWriterGolden(Golden("c_lambda", {"Sheet1!C1", "Sheet1!E1"}, {}));
 }
 
+// BYROW / BYCOL without a callable is #CALC! subType 1; over an empty FILTER source, FILTER's subType 3.
+// C7 (a multi-cell array returned from the callable) shares C1's rich value in Excel's file.
+TEST(RichValueErrorWriter, CByrowCallable) {
+  ExpectWriterGolden(Golden("c_byrow_callable", {"Sheet1!C1", "Sheet1!C3", "Sheet1!C5"}, {"Sheet1!C7"}));
+}
+
 TEST(RichValueErrorWriter, PlainValue) {
   ExpectWriterGolden(Golden("plain_value", {"Sheet1!C1", "Sheet1!E1", "Sheet1!C2"}, {}));
 }
