@@ -700,6 +700,13 @@ class Workbook : public Napi::ObjectWrap<Workbook> {
 
   using InstanceMethod = Napi::Value (Workbook::*)(const Napi::CallbackInfo&);
   static bool IsHostFunctionCallback() { return in_host_function_callback_; }
+  /// Whether the workbook handle has been released.
+  bool IsDisposed() const noexcept { return handle_ == nullptr; }
+  /// The methods that run on a disposed workbook; every other method is refused with `BindingInvalidHandle` before
+  /// its arguments are read.
+  static bool WorksDisposed(InstanceMethod method) {
+    return method == &Workbook::Dispose || method == &Workbook::MemoryUsage;
+  }
   static bool IsAllowedHostFunctionCallbackMethod(InstanceMethod method) {
     return method == &Workbook::HasPendingHostCalls || method == &Workbook::PostHostResult ||
            method == &Workbook::PostHostFailure;

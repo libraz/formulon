@@ -218,6 +218,10 @@ napi_value GuardedInstanceMethodCallback(napi_env raw_env, napi_callback_info ra
         !Workbook::IsAllowedHostFunctionCallbackMethod(static_cast<Workbook::InstanceMethod>(method))) {
       return ThrowReentrant(info.Env(), Workbook::kHostFunctionReentryMessage);
     }
+    if (instance != nullptr && instance->IsDisposed() &&
+        !Workbook::WorksDisposed(static_cast<Workbook::InstanceMethod>(method))) {
+      return ThrowInvalidHandle(info.Env());
+    }
     if (!ValidatePositionalArgs(info, *data)) {
       return info.Env().Undefined();
     }
