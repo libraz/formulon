@@ -34,6 +34,7 @@
 #include "value.h"
 #include "workbook_internal.h"
 
+using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::c_str_or_null;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_keeps_visible_sheet;
@@ -54,7 +55,6 @@ using formulon::c_api::parts::not_found;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::precondition_failed;
 using formulon::c_api::parts::publish_scratch;
-using formulon::c_api::parts::reset_record;
 using formulon::c_api::parts::saturate_index;
 using formulon::c_api::parts::set_last_error;
 using formulon::c_api::parts::SheetUse;
@@ -217,10 +217,9 @@ fm_status_t begin_save(const fm_workbook_t* wb, std::int32_t format, uint8_t** o
     *out_len = 0;
   }
   if (out_diagnostics != nullptr) {
-    if (auto rc = check_record_size(*out_diagnostics); rc != 0) {
+    if (auto rc = begin_record(out_diagnostics); rc != 0) {
       return rc;
     }
-    reset_record(out_diagnostics);
   }
   if (wb == nullptr || !wb->wb.has_value() || out_bytes == nullptr || out_len == nullptr ||
       out_diagnostics == nullptr) {
@@ -395,11 +394,10 @@ extern "C" fm_status_t fm_workbook_get_diagnostics(const fm_workbook_t* wb,
   if (out_diagnostics == nullptr) {
     return null_argument();
   }
-  if (auto rc = check_record_size(*out_diagnostics); rc != 0) {
+  if (auto rc = begin_record(out_diagnostics); rc != 0) {
     return rc;
   }
   const std::uint32_t struct_size = out_diagnostics->struct_size;
-  reset_record(out_diagnostics);
   if (wb == nullptr) {
     return null_argument();
   }
@@ -929,11 +927,10 @@ extern "C" fm_status_t fm_workbook_get_defined_name(const fm_workbook_t* wb, con
   if (auto rc = check_utf8({name}); rc != 0) {
     return rc;
   }
-  if (auto rc = check_record_size(*out); rc != 0) {
+  if (auto rc = begin_record(out); rc != 0) {
     return rc;
   }
   *out_present = 0;
-  reset_record(out);
   if (auto rc = check_local_sheet_id(wb, local_sheet_id); rc != 0) {
     return rc;
   }

@@ -49,14 +49,13 @@
 #include "utils/error.h"
 #include "utils/index_sort.h"
 
+using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_profile_id;
-using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::not_found;
 using formulon::c_api::parts::null_argument;
-using formulon::c_api::parts::reset_record;
 
 namespace {
 
@@ -122,11 +121,10 @@ extern "C" fm_status_t fm_get_function_metadata(const char* name, int32_t* out_p
   if (name == nullptr || out_present == nullptr || out == nullptr) {
     return null_argument();
   }
-  if (auto rc = check_record_size(*out); rc != 0) {
+  if (auto rc = begin_record(out); rc != 0) {
     return rc;
   }
   *out_present = 0;
-  reset_record(out);
   if (auto rc = check_utf8({name}); rc != 0) {
     return rc;
   }

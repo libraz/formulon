@@ -178,7 +178,7 @@ fm_status_t validate(const fm_cf_rule_t& rule) {
   for (const auto& [value, field] : {std::pair<const char*, const char*>{rule.formula1, "formula1"},
                                      std::pair<const char*, const char*>{rule.formula2, "formula2"}}) {
     if (value != nullptr && value[0] == '\0') {
-      return invalid_argument((std::string(field) + " must not be empty").c_str(), std::string("field=") + field);
+      return empty_field(field);
     }
   }
   // The id reaches the file as `<x14:cfRule id="...">` and `<x14:id>`,

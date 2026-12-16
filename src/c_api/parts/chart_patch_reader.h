@@ -405,6 +405,17 @@ inline formulon::ChartLinePatch read_line(PatchReader& r, const fm_chart_line_pa
   return out;
 }
 
+// Storage behind the borrowed colour views of one read: the handle's read scratch and colour-transform arena.
+struct ScratchSink {
+  TextStore& store;
+  formulon::c_api::BorrowedArrayArena<fm_color_transform_t>& transform_arena;
+
+  const char* text(const std::string& s) { return store_cstr(store, s); }
+  const fm_color_transform_t* transforms(const formulon::DrawingColor&, std::vector<fm_color_transform_t>&& view) {
+    return transform_arena.adopt(std::move(view));
+  }
+};
+
 }  // namespace parts
 }  // namespace c_api
 }  // namespace formulon

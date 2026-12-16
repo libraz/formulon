@@ -23,6 +23,7 @@
 #include "utils/strings.h"
 #include "workbook.h"
 
+using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::check_cell_coord;
 using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_keeps_visible_sheet;
@@ -31,22 +32,17 @@ using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_sheet_index;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
+using formulon::c_api::parts::empty_field;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::patch_op_ok_without_clear;
 using formulon::c_api::parts::refuse_opaque_change;
-using formulon::c_api::parts::reset_record;
 using formulon::c_api::parts::set_last_error;
 using formulon::c_api::parts::SheetUse;
 using formulon::c_api::parts::store_cstr_or_null;
 
 namespace {
-
-// `<sheetView zoomScale>` is a percentage Excel accepts only inside this band.
-constexpr std::uint32_t kMinZoomPercent = 10U;
-// @limit: excel
-constexpr std::uint32_t kMaxZoomPercent = 400U;
 
 // `<sheetView view>` text of an `fm_sheet_view_mode_t`; the normal view is
 // the absent attribute.
@@ -207,10 +203,11 @@ extern "C" fm_status_t fm_sheet_update_view(fm_workbook_t* wb, size_t sheet_inde
       return invalid_argument("op is not a patch op", "op=" + std::to_string(flag.op));
     }
   }
-  if (patch->zoom_pct_op == FM_PATCH_OP_SET &&
-      (patch->zoom_pct < kMinZoomPercent || patch->zoom_pct > kMaxZoomPercent)) {
+  constexpr std::uint32_t kMinZoom = formulon::SheetView::kMinZoomScale;
+  constexpr std::uint32_t kMaxZoom = formulon::SheetView::kMaxZoomScale;
+  if (patch->zoom_pct_op == FM_PATCH_OP_SET && (patch->zoom_pct < kMinZoom || patch->zoom_pct > kMaxZoom)) {
     return invalid_argument(
-        ("zoom_pct must be in " + std::to_string(kMinZoomPercent) + ".." + std::to_string(kMaxZoomPercent)).c_str(),
+        ("zoom_pct must be in " + std::to_string(kMinZoom) + ".." + std::to_string(kMaxZoom)).c_str(),
         "zoom_pct=" + std::to_string(patch->zoom_pct));
   }
   if (patch->view_mode_op == FM_PATCH_OP_SET) {
@@ -384,10 +381,9 @@ extern "C" fm_status_t fm_sheet_get_chartsheet_protection(const fm_workbook_t* w
   if (auto rc = check_sheet_index(wb, sheet_index); rc != 0) {
     return rc;
   }
-  if (auto rc = check_record_size(*out); rc != 0) {
+  if (auto rc = begin_record(out); rc != 0) {
     return rc;
   }
-  reset_record(out);
   *out_present = 0;
   const formulon::Sheet& sheet = wb->workbook().sheet(sheet_index);
   if (sheet.kind() != formulon::SheetKind::kChartsheet) {
@@ -431,7 +427,7 @@ extern "C" fm_status_t fm_sheet_set_chartsheet_protection(fm_workbook_t* wb, siz
                                                          {in->legacy_password_hash, "legacy_password_hash"}};
     for (const auto& [value, field] : texts) {
       if (value != nullptr && value[0] == '\0') {
-        return invalid_argument((std::string(field) + " must not be empty").c_str(), std::string("field=") + field);
+        return empty_field(field);
       }
     }
     if (auto rc = check_utf8({in->algorithm_name, in->hash_value, in->salt_value, in->legacy_password_hash}); rc != 0) {

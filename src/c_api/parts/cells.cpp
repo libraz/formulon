@@ -38,6 +38,7 @@
 #include "workbook.h"
 
 using formulon::c_api::parts::array_member;
+using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::cell_rect_from_extent;
 using formulon::c_api::parts::check_cell_coord;
 using formulon::c_api::parts::check_cell_text_length;
@@ -823,10 +824,9 @@ extern "C" fm_status_t fm_sheet_get_array_formula(const fm_workbook_t* wb, std::
   if (auto rc = check_cell_coord(row, col); rc != 0) {
     return rc;
   }
-  if (auto rc = check_record_size(*out); rc != 0) {
+  if (auto rc = begin_record(out); rc != 0) {
     return rc;
   }
-  reset_record(out);
   *out_present = 0;
   const std::optional<formulon::Workbook::ArrayFormulaInfo> info =
       wb->workbook().array_formula_at(sheet_index, row, col);

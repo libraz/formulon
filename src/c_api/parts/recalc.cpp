@@ -22,6 +22,7 @@
 #include "workbook.h"
 
 using formulon::c_api::parts::begin_counted_edit;
+using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::check_finite_non_negative;
 using formulon::c_api::parts::check_profile_id;
 using formulon::c_api::parts::check_record_size;
@@ -201,10 +202,9 @@ fm_status_t recalc_parallel_entry(fm_workbook_t* wb, uint32_t thread_count, fm_p
                                   bool full) {
   clear_last_error();
   if (out_stats != nullptr) {
-    if (auto rc = check_record_size(*out_stats); rc != 0) {
+    if (auto rc = begin_record(out_stats); rc != 0) {
       return rc;
     }
-    reset_record(out_stats);
   }
   if (wb == nullptr) {
     return null_argument("wb");
@@ -605,10 +605,9 @@ extern "C" fm_status_t fm_workbook_get_location(const fm_workbook_t* wb, std::in
   if (wb == nullptr || out_present == nullptr || out == nullptr) {
     return null_argument();
   }
-  if (auto rc = check_record_size(*out); rc != 0) {
+  if (auto rc = begin_record(out); rc != 0) {
     return rc;
   }
-  reset_record(out);
   const std::optional<formulon::WorkbookLocation>& location = wb->workbook().location();
   *out_present = location ? 1 : 0;
   if (!location) {

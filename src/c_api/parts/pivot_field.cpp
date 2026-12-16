@@ -58,7 +58,7 @@ using formulon::c_api::parts::resolve_pivot_mut;
 using formulon::c_api::parts::set_last_error;
 using formulon::c_api::parts::set_values_position;
 using formulon::c_api::parts::SheetUse;
-using formulon::c_api::parts::store_cstr;
+using formulon::c_api::parts::store_cstr_or_null;
 using formulon::c_api::parts::text_or_null;
 
 namespace {
@@ -1048,7 +1048,7 @@ extern "C" fm_status_t fm_sheet_get_pivot_field_at(const fm_workbook_t* wb, std:
   fm_pivot_field_info_t result{};
   result.struct_size = out->struct_size;
   result.source_name = field->source_name.c_str();
-  result.custom_name = text_or_null(field->custom_name.c_str());
+  result.custom_name = c_str_or_null(field->custom_name);
   const auto axis = pivot_axis_to_fm(field->axis);
   result.axis = axis.has_value() ? static_cast<std::int32_t>(*axis) : FM_PIVOT_AXIS_ABSENT;
   result.subtotal_top = field->subtotal_top ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
@@ -1059,7 +1059,7 @@ extern "C" fm_status_t fm_sheet_get_pivot_field_at(const fm_workbook_t* wb, std:
   result.sort_order = field->sort.manual      ? FM_PIVOT_SORT_ORDER_MANUAL
                       : field->sort.ascending ? FM_PIVOT_SORT_ORDER_ASCENDING
                                               : FM_PIVOT_SORT_ORDER_DESCENDING;
-  result.sort_by_field = text_or_null(field->sort.by_field.c_str());
+  result.sort_by_field = c_str_or_null(field->sort.by_field);
   if (result.has_cache_field_index != 0) {
     const std::size_t base = formulon::pivot::group_base_index(*cache, field_index);
     if (base != field_index) {
@@ -1128,7 +1128,7 @@ extern "C" fm_status_t fm_sheet_get_pivot_field_item_at(const fm_workbook_t* wb,
                                 : item.name;
   fm_pivot_item_info_t result{};
   result.struct_size = out->struct_size;
-  result.name = label.empty() ? nullptr : store_cstr(fresh_read_scratch(wb), label);
+  result.name = store_cstr_or_null(fresh_read_scratch(wb), label);
   result.has_cache_index = item.has_cache_index ? 1 : 0;
   result.cache_index = item.has_cache_index ? item.cache_index : 0U;
   result.visible = item.visible ? 1 : 0;

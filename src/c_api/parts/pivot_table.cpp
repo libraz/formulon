@@ -33,6 +33,8 @@
 #include "utils/utf8_length.h"
 #include "workbook.h"
 
+using formulon::c_api::parts::begin_record;
+using formulon::c_api::parts::c_str_or_null;
 using formulon::c_api::parts::check_cell_coord;
 using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_flag;
@@ -81,7 +83,7 @@ namespace {
 
 // Largest `indent` and `pageWrap` the options dialog accepts.
 // @limit: excel
-constexpr std::uint32_t kMaxIndent = 126U;
+constexpr std::uint32_t kMaxPivotIndent = 126U;
 // @limit: excel
 constexpr std::uint32_t kMaxPageWrap = 255U;
 
@@ -287,11 +289,7 @@ fm_status_t apply_update_pivot_options(fm_workbook_t* wb, std::size_t sheet_inde
 }
 
 fm_status_t apply_project_pivot(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index) {
-  if (auto projected = project_pivot(wb->workbook(), sheet_index, pivot_index, formulon::ReportPlacement::kBlock);
-      !projected) {
-    return set_last_error(projected.error());
-  }
-  return 0;
+  return finish_status(project_pivot(wb->workbook(), sheet_index, pivot_index, formulon::ReportPlacement::kBlock));
 }
 
 fm_status_t apply_add_pivot(fm_workbook_t* wb, std::size_t sheet_index, const fm_pivot_spec_t& spec,
@@ -1195,10 +1193,9 @@ extern "C" fm_status_t fm_sheet_get_pivot_grand_totals(const fm_workbook_t* wb, 
   if (auto rc = resolve_pivot_checked(wb, {out}, sheet_index, pivot_index, &table); rc != 0) {
     return rc;
   }
-  if (auto rc = check_record_size(*out); rc != 0) {
+  if (auto rc = begin_record(out); rc != 0) {
     return rc;
   }
-  reset_record(out);
   out->rows = table->grand_totals_rows() ? 1 : 0;
   out->columns = table->grand_totals_cols() ? 1 : 0;
   return 0;
@@ -1225,7 +1222,7 @@ extern "C" fm_status_t fm_sheet_get_pivot_style_options(const fm_workbook_t* wb,
   result.struct_size = out->struct_size;
   *out_present = 0;
   if (const auto& info = table->style_info(); info.has_value()) {
-    result.style_name = text_or_null(info->name.c_str());
+    result.style_name = c_str_or_null(info->name);
     *out_present = 1;
     result.show_row_headers = info->show_row_headers ? 1 : 0;
     result.show_column_headers = info->show_col_headers ? 1 : 0;
@@ -1450,14 +1447,16 @@ extern "C" fm_status_t fm_sheet_update_pivot_options(fm_workbook_t* wb, std::siz
         return rc;
       }
       if (text.capped && formulon::utf16_units_in(text.value) > kMaxPivotNameUnits) {
-        return invalid_argument((std::string(text.field) + " must be at most 255 UTF-16 units").c_str());
+        return invalid_argument(
+            (std::string(text.field) + " must be at most " + std::to_string(kMaxPivotNameUnits) + " UTF-16 units")
+                .c_str());
       }
     }
     changes = changes || text.op != FM_PATCH_OP_KEEP;
   }
   for (const auto& [op, value, current, max, field] :
        {std::tuple<fm_patch_op_t, std::uint32_t, std::uint32_t, std::uint32_t, const char*>{
-            o.indent_op, o.indent, table->indent(), kMaxIndent, "indent"},
+            o.indent_op, o.indent, table->indent(), kMaxPivotIndent, "indent"},
         {o.page_wrap_op, o.page_wrap, table->page_wrap(), kMaxPageWrap, "page_wrap"}}) {
     if (auto rc = check_patch_op(op, field, false); rc != 0) {
       return rc;

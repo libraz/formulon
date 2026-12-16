@@ -20,6 +20,7 @@
 #include "utils/error.h"
 #include "workbook.h"
 
+using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::c_str_or_null;
 using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_index;
@@ -163,11 +164,10 @@ extern "C" fm_status_t fm_workbook_get_table_style(const fm_workbook_t* wb, cons
   if (auto rc = check_utf8({name}); rc != 0) {
     return rc;
   }
-  if (auto rc = check_record_size(*out); rc != 0) {
+  if (auto rc = begin_record(out); rc != 0) {
     return rc;
   }
   *out_present = 0;
-  reset_record(out);
   const formulon::TableStylesSection& section = wb->workbook().styles().table_styles;
   const std::size_t index = find_style(section, name);
   if (index >= section.styles.size()) {

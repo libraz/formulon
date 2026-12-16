@@ -63,6 +63,7 @@ using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::ordinal_of;
 using formulon::c_api::parts::patch_op_ok;
 using formulon::c_api::parts::patch_op_ok_without_clear;
+using formulon::c_api::parts::reset_record;
 using formulon::c_api::parts::SheetUse;
 using formulon::c_api::parts::text_or_empty;
 using formulon::c_api::parts::to_c;
@@ -201,9 +202,7 @@ void fill_rule(const formulon::Workbook& wb, const formulon::cf::ConditionalForm
                BorrowedArrayArena<fm_cell_rect_t>& range_arena, BorrowedArrayArena<fm_cfvo_t>& cfvo_arena,
                BorrowedArrayArena<fm_color_t>& color_arena, BorrowedArrayArena<fm_cf_icon_t>& icon_arena,
                fm_cf_rule_t* out) {
-  const std::uint32_t struct_size = out->struct_size;
-  *out = fm_cf_rule_t{};
-  out->struct_size = struct_size;
+  reset_record(out);
   out->id = text_arena.emplace(rule.id);
   out->type = static_cast<std::int32_t>(rule.type);
   out->priority = rule.priority;
@@ -592,9 +591,7 @@ extern "C" fm_status_t fm_sheet_get_cf_rule(const fm_workbook_t* wb, std::size_t
   std::size_t r = 0;
   if (resolve_rule_id(blocks, sheet_index, id, &b, &r) != 0) {
     clear_last_error();
-    const std::uint32_t struct_size = out->struct_size;
-    *out = fm_cf_rule_t{};
-    out->struct_size = struct_size;
+    reset_record(out);
     *out_present = 0;
     return 0;
   }

@@ -13,6 +13,7 @@
 #include "workbook.h"
 
 using formulon::c_api::parts::begin_counted_edit;
+using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::check_cell_coord;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
@@ -21,7 +22,6 @@ using formulon::c_api::parts::finish_counted_edit;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::not_found;
 using formulon::c_api::parts::null_argument;
-using formulon::c_api::parts::reset_record;
 using formulon::c_api::parts::set_last_error;
 using formulon::c_api::parts::SheetUse;
 using formulon::c_api::parts::to_cell_rect;
@@ -94,11 +94,10 @@ extern "C" fm_status_t fm_sheet_get_data_table(const fm_workbook_t* wb, size_t s
   if (auto rc = check_cell_coord(row, col); rc != 0) {
     return rc;
   }
-  if (auto rc = check_record_size(*out); rc != 0) {
+  if (auto rc = begin_record(out); rc != 0) {
     return rc;
   }
   *out_present = 0;
-  reset_record(out);
   const formulon::DataTable* table = wb->workbook().data_table_at(sheet_index, row, col);
   if (table == nullptr) {
     return 0;
@@ -121,11 +120,7 @@ extern "C" fm_status_t fm_sheet_get_data_table(const fm_workbook_t* wb, size_t s
 }
 
 static fm_status_t apply_remove_data_table(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col) {
-  auto removed = wb->workbook().remove_data_table(sheet_index, row, col);
-  if (!removed) {
-    return set_last_error(removed.error());
-  }
-  return 0;
+  return finish_status(wb->workbook().remove_data_table(sheet_index, row, col));
 }
 
 extern "C" fm_status_t fm_sheet_remove_data_table(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col) {
@@ -151,9 +146,5 @@ extern "C" fm_status_t fm_workbook_recalc_data_tables(fm_workbook_t* wb) {
   if (wb == nullptr) {
     return null_argument("wb");
   }
-  auto r = wb->workbook().recalc_data_tables(formulon::eval::default_registry());
-  if (!r) {
-    return set_last_error(r.error());
-  }
-  return 0;
+  return finish_status(wb->workbook().recalc_data_tables(formulon::eval::default_registry()));
 }

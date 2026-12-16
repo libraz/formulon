@@ -20,6 +20,7 @@
 #include "workbook.h"
 
 using formulon::c_api::parts::begin_counted_edit;
+using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::c_str_or_null;
 using formulon::c_api::parts::check_cell_coord;
 using formulon::c_api::parts::check_index;
@@ -474,11 +475,10 @@ extern "C" fm_status_t fm_sheet_get_comment(const fm_workbook_t* wb, std::size_t
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  if (auto rc = check_record_size(*out); rc != 0) {
+  if (auto rc = begin_record(out); rc != 0) {
     return rc;
   }
   *out_present = 0;
-  reset_record(out);
   if (auto rc = check_sheet_index(wb, sheet_index); rc != 0) {
     return rc;
   }

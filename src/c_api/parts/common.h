@@ -51,7 +51,7 @@ using TextStore = std::deque<std::string>;
 const char* store_cstr(TextStore& store, std::string_view text);
 
 // `store_cstr` of `text`, or NULL when it is empty (an absent optional string).
-const char* store_cstr_or_null(TextStore& store, const std::string& text);
+const char* store_cstr_or_null(TextStore& store, std::string_view text);
 
 // Allocates an owned copy of `bytes` for a C-ABI out parameter. The caller
 // remains responsible for validating the out pointers before calling this;
@@ -95,6 +95,10 @@ fm_status_t null_argument(const char* what);
 // kInvalidArgument binding error "<field> must not be NULL" (context
 // "<field>=NULL"): a record or patch field that is required is NULL.
 fm_status_t null_field(const std::string& field);
+
+// kInvalidArgument binding error "<field> must not be empty" (context
+// "field=<field>"): a required string field is the empty string.
+fm_status_t empty_field(const char* field);
 
 // kInvalidArgument binding error with the sentence `what`, carrying `context`.
 fm_status_t invalid_argument(const char* what, std::string context = std::string());
@@ -610,9 +614,6 @@ inline std::uint32_t saturate_index(std::size_t index) {
 
 // `check_sheet_index` followed by `check_row_index`.
 fm_status_t check_sheet_row(const fm_workbook_t* wb, std::size_t sheet_index, std::uint32_t row);
-
-// Rejects an `anchor_kind` / `edit_as` ordinal outside the drawing anchor enums.
-fm_status_t check_anchor_enums(std::int64_t anchor_kind, std::int64_t edit_as);
 
 // `check_index` of `xf_index` against the workbook's cell-XF table. Every
 // setter storing a cell, row or column `xf_index` runs it before writing.

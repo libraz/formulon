@@ -23,6 +23,7 @@
 
 using formulon::c_api::parts::AnchorPlan;
 using formulon::c_api::parts::apply_placement_extras;
+using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::chart_fill_to_c;
 using formulon::c_api::parts::chart_line_to_c;
 using formulon::c_api::parts::check_enum_domain;
@@ -49,9 +50,9 @@ using formulon::c_api::parts::PatchReader;
 using formulon::c_api::parts::plan_add_anchor;
 using formulon::c_api::parts::read_fill;
 using formulon::c_api::parts::read_line;
-using formulon::c_api::parts::reset_record;
 using formulon::c_api::parts::rotation_deg_from_units;
 using formulon::c_api::parts::rotation_units_from_deg;
+using formulon::c_api::parts::ScratchSink;
 using formulon::c_api::parts::set_binding_error;
 using formulon::c_api::parts::set_last_error;
 using formulon::c_api::parts::SheetUse;
@@ -60,17 +61,6 @@ using formulon::c_api::parts::store_cstr_or_null;
 using formulon::c_api::parts::TextStore;
 
 namespace {
-
-// Storage behind a shape read's borrowed views: the read scratch's lifetime.
-struct ScratchSink {
-  TextStore& store;
-  formulon::c_api::BorrowedArrayArena<fm_color_transform_t>& transform_arena;
-
-  const char* text(const std::string& s) { return store_cstr(store, s); }
-  const fm_color_transform_t* transforms(const formulon::DrawingColor&, std::vector<fm_color_transform_t>&& view) {
-    return transform_arena.adopt(std::move(view));
-  }
-};
 
 // Rejects an adjust-value array that is NULL with entries or longer than the engine takes.
 fm_status_t check_adjust_array(const void* items, std::uint32_t count) {
@@ -393,11 +383,10 @@ extern "C" fm_status_t fm_sheet_get_shape(const fm_workbook_t* wb, size_t sheet_
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
   }
-  if (auto rc = check_record_size(*out); rc != 0) {
+  if (auto rc = begin_record(out); rc != 0) {
     return rc;
   }
   *out_present = 0;
-  reset_record(out);
   auto shapes = formulon::list_shapes(wb->workbook(), sheet_index);
   if (!shapes) {
     return set_last_error(shapes.error());

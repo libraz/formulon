@@ -19,6 +19,7 @@
 #include "utils/strings.h"
 #include "workbook.h"
 
+using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_index;
@@ -166,11 +167,10 @@ extern "C" fm_status_t fm_sheet_get_threaded_comment(const fm_workbook_t* wb, si
   if (auto rc = check_utf8({id}); rc != 0) {
     return rc;
   }
-  if (auto rc = check_record_size(*out); rc != 0) {
+  if (auto rc = begin_record(out); rc != 0) {
     return rc;
   }
   *out_present = 0;
-  reset_record(out);
   const auto& list = wb->workbook().sheet(sheet_index).threaded_comments();
   const std::size_t idx = formulon::find_threaded_comment(list, id);
   if (idx == list.size()) {
@@ -382,11 +382,10 @@ extern "C" fm_status_t fm_workbook_get_person(const fm_workbook_t* wb, const cha
   if (auto rc = check_utf8({id}); rc != 0) {
     return rc;
   }
-  if (auto rc = check_record_size(*out); rc != 0) {
+  if (auto rc = begin_record(out); rc != 0) {
     return rc;
   }
   *out_present = 0;
-  reset_record(out);
   const auto& persons = wb->workbook().persons();
   for (std::size_t i = 0; i < persons.size(); ++i) {
     if (formulon::strings::case_insensitive_eq(persons[i].id, id)) {

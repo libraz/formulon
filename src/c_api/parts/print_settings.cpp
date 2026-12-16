@@ -51,6 +51,7 @@
 #include "utils/strings.h"
 #include "workbook.h"
 
+using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
@@ -954,10 +955,9 @@ extern "C" fm_status_t fm_sheet_get_print_options(const fm_workbook_t* wb, size_
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  if (auto rc = check_record_size(*out); rc != 0) {
+  if (auto rc = begin_record(out); rc != 0) {
     return rc;
   }
-  reset_record(out);
   pugi::xml_document doc;
   if (!load_fragment(doc, wb->workbook().sheet(sheet_index).print_settings().print_options_xml)) {
     return 0;
@@ -986,10 +986,9 @@ extern "C" fm_status_t fm_sheet_get_header_footer(const fm_workbook_t* wb, size_
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
   }
-  if (auto rc = check_record_size(*out); rc != 0) {
+  if (auto rc = begin_record(out); rc != 0) {
     return rc;
   }
-  reset_record(out);
   // CT_HeaderFooter defaults: scaleWithDoc and alignWithMargins are true.
   out->scale_with_doc = 1;
   out->align_with_margins = 1;

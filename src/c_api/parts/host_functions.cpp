@@ -22,12 +22,14 @@
 #include "workbook.h"
 
 using formulon::c_api::parts::begin_counted_edit;
+using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
+using formulon::c_api::parts::empty_field;
 using formulon::c_api::parts::finish_counted_edit;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::invalid_argument;
@@ -201,7 +203,7 @@ fm_status_t check_nonempty_text(const char* text, const char* field) {
     return rc;
   }
   if (text[0] == '\0') {
-    return invalid_argument((std::string(field) + " must not be empty").c_str(), std::string("field=") + field);
+    return empty_field(field);
   }
   return 0;
 }
@@ -661,11 +663,10 @@ extern "C" fm_status_t fm_host_call_get_caller(const fm_host_call_t* call, int32
   if (out_present == nullptr || out == nullptr) {
     return null_argument();
   }
-  if (auto rc = check_record_size(*out); rc != 0) {
+  if (auto rc = begin_record(out); rc != 0) {
     return rc;
   }
   *out_present = 0;
-  reset_record(out);
   if (!active->caller().has_value()) {
     return 0;
   }

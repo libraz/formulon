@@ -34,6 +34,7 @@
 using formulon::c_api::parts::anchor_kind_from_c;
 using formulon::c_api::parts::AnchorPlan;
 using formulon::c_api::parts::begin_counted_edit;
+using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::check_cell_coord;
 using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_flag;
@@ -412,11 +413,10 @@ extern "C" fm_status_t fm_sheet_get_drawing_object(const fm_workbook_t* wb, size
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
   }
-  if (auto rc = check_record_size(*out); rc != 0) {
+  if (auto rc = begin_record(out); rc != 0) {
     return rc;
   }
   *out_present = 0;
-  reset_record(out);
   auto objects = formulon::list_drawing_objects(wb->workbook(), sheet_index);
   if (!objects) {
     return set_last_error(objects.error());
@@ -486,11 +486,10 @@ extern "C" fm_status_t fm_sheet_get_picture_info(const fm_workbook_t* wb, size_t
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
   }
-  if (auto rc = check_record_size(*out); rc != 0) {
+  if (auto rc = begin_record(out); rc != 0) {
     return rc;
   }
   *out_present = 0;
-  reset_record(out);
   auto transform = formulon::get_picture_transform(wb->workbook(), sheet_index, object_id);
   if (!transform) {
     return set_last_error(transform.error());
@@ -586,10 +585,9 @@ extern "C" fm_status_t fm_sheet_get_cell_picture(const fm_workbook_t* wb, size_t
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  if (auto rc = check_record_size(*out); rc != 0) {
+  if (auto rc = begin_record(out); rc != 0) {
     return rc;
   }
-  reset_record(out);
   if (auto rc = check_cell_coord(row, col); rc != 0) {
     return rc;
   }
@@ -611,10 +609,9 @@ extern "C" fm_status_t fm_workbook_get_cell_picture(const fm_workbook_t* wb, uin
                              "wb, out_present and out must not be NULL");
   }
   *out_present = 0;
-  if (auto rc = check_record_size(*out); rc != 0) {
+  if (auto rc = begin_record(out); rc != 0) {
     return rc;
   }
-  reset_record(out);
   std::optional<formulon::CellPicture> found = wb->workbook().picture_by_id(picture_id);
   if (found) {
     fill_cell_picture(wb, std::move(*found), out_present, out);

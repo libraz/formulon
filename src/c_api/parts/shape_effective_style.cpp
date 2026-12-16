@@ -17,33 +17,21 @@
 #include "utils/error.h"
 #include "workbook.h"
 
+using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::chart_fill_to_c;
 using formulon::c_api::parts::chart_line_to_c;
-using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::drawing_color_to_c;
 using formulon::c_api::parts::fresh_arena;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::null_argument;
-using formulon::c_api::parts::reset_record;
+using formulon::c_api::parts::ScratchSink;
 using formulon::c_api::parts::set_last_error;
 using formulon::c_api::parts::SheetUse;
-using formulon::c_api::parts::store_cstr;
 using formulon::c_api::parts::TextStore;
 
 namespace {
-
-// Storage behind the colour views of one read: the handle's read scratch and colour-transform arena.
-struct ScratchSink {
-  TextStore& store;
-  formulon::c_api::BorrowedArrayArena<fm_color_transform_t>& transform_arena;
-
-  const char* text(const std::string& s) { return store_cstr(store, s); }
-  const fm_color_transform_t* transforms(const formulon::DrawingColor&, std::vector<fm_color_transform_t>&& view) {
-    return transform_arena.adopt(std::move(view));
-  }
-};
 
 // The engine's font-scheme ordinal (0 none, 1 major, 2 minor) as an `fm_font_scheme_t`.
 std::int32_t font_scheme_to_c(std::uint8_t scheme) {
@@ -69,11 +57,10 @@ extern "C" fm_status_t fm_sheet_get_shape_effective_style(const fm_workbook_t* w
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
   }
-  if (auto rc = check_record_size(*out); rc != 0) {
+  if (auto rc = begin_record(out); rc != 0) {
     return rc;
   }
   *out_present = 0;
-  reset_record(out);
   auto style = formulon::shape_effective_style(wb->workbook(), sheet_index, object_id);
   if (!style) {
     return set_last_error(style.error());

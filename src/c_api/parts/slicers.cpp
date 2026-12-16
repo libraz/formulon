@@ -23,6 +23,7 @@
 
 using formulon::c_api::parts::AnchorPlan;
 using formulon::c_api::parts::apply_placement_extras;
+using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_placement_name;
 using formulon::c_api::parts::check_record_size;
@@ -40,12 +41,12 @@ using formulon::c_api::parts::patch_op_ok;
 using formulon::c_api::parts::patch_op_ok_without_clear;
 using formulon::c_api::parts::patch_op_refusal;
 using formulon::c_api::parts::plan_add_anchor;
-using formulon::c_api::parts::reset_record;
 using formulon::c_api::parts::resolve_sheet_table;
 using formulon::c_api::parts::set_last_error;
 using formulon::c_api::parts::SheetUse;
 using formulon::c_api::parts::slicer_sort_order_from_c;
 using formulon::c_api::parts::store_cstr;
+using formulon::c_api::parts::store_cstr_or_null;
 using formulon::c_api::parts::TextStore;
 using formulon::c_api::parts::to_c;
 
@@ -162,11 +163,10 @@ extern "C" fm_status_t fm_sheet_get_slicer(const fm_workbook_t* wb, size_t sheet
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
   }
-  if (auto rc = check_record_size(*out); rc != 0) {
+  if (auto rc = begin_record(out); rc != 0) {
     return rc;
   }
   *out_present = 0;
-  reset_record(out);
   size_t index = 0;
   bool found = false;
   if (auto rc = find_slicer(wb, sheet_index, object_id, &index, &found); rc != 0 || !found) {
@@ -187,7 +187,7 @@ extern "C" fm_status_t fm_sheet_get_slicer(const fm_workbook_t* wb, size_t sheet
   out->cache_name = store_cstr(store, info.cache_name);
   out->table_name = store_cstr(store, info.table_name);
   out->column_name = store_cstr(store, info.column_name);
-  out->style_name = info.style.empty() ? nullptr : store_cstr(store, info.style);
+  out->style_name = store_cstr_or_null(store, info.style);
   *out_present = 1;
   return 0;
 }

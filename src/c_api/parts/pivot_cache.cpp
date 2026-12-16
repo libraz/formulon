@@ -50,6 +50,7 @@ using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::display_formula_text;
+using formulon::c_api::parts::empty_field;
 using formulon::c_api::parts::find_cache;
 using formulon::c_api::parts::finish_counted_edit;
 using formulon::c_api::parts::finish_status;
@@ -73,6 +74,7 @@ using formulon::c_api::parts::resolve_cache_mut;
 using formulon::c_api::parts::set_binding_error;
 using formulon::c_api::parts::set_last_error;
 using formulon::c_api::parts::store_cstr;
+using formulon::c_api::parts::store_cstr_or_null;
 using formulon::c_api::parts::text_or_empty;
 using formulon::c_api::parts::value_to_fm;
 using formulon::c_api::parts::with_formula_prefix;
@@ -316,8 +318,7 @@ extern "C" fm_status_t fm_workbook_set_pivot_cache_worksheet_source(fm_workbook_
     } attributes[] = {{source->ref, "ref"}, {source->sheet, "sheet"}, {source->name, "name"}};
     for (const auto& attribute : attributes) {
       if (attribute.text != nullptr && attribute.text[0] == '\0') {
-        return invalid_argument((std::string(attribute.field) + " must not be empty").c_str(),
-                                std::string("field=") + attribute.field);
+        return empty_field(attribute.field);
       }
     }
   }
@@ -1616,7 +1617,7 @@ extern "C" fm_status_t fm_workbook_get_pivot_cache_calculated_item_at(const fm_w
   fm_pivot_calculated_item_info_t result{};
   result.struct_size = out->struct_size;
   result.field_index = entry.cache_field_index;
-  result.name = name.empty() ? nullptr : store_cstr(store, name);
+  result.name = store_cstr_or_null(store, name);
   result.formula = store_cstr(store, with_formula_prefix(entry.formula));
   result.scoped = entry.has_area && scoped ? 1 : 0;
   *out = result;

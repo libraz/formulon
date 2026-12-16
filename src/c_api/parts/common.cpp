@@ -105,7 +105,7 @@ const char* store_cstr(TextStore& store, std::string_view text) {
   return store.back().c_str();
 }
 
-const char* store_cstr_or_null(TextStore& store, const std::string& text) {
+const char* store_cstr_or_null(TextStore& store, std::string_view text) {
   return text.empty() ? nullptr : store_cstr(store, text);
 }
 
@@ -796,6 +796,10 @@ fm_status_t null_field(const std::string& field) {
                            field + "=NULL");
 }
 
+fm_status_t empty_field(const char* field) {
+  return invalid_argument((std::string(field) + " must not be empty").c_str(), std::string("field=") + field);
+}
+
 fm_status_t invalid_argument(const char* what, std::string context) {
   return set_binding_error(formulon::FormulonErrorCode::kInvalidArgument, what, std::move(context));
 }
@@ -829,13 +833,6 @@ fm_status_t check_sheet_row(const fm_workbook_t* wb, std::size_t sheet_index, st
     return rc;
   }
   return check_row_index(row);
-}
-
-fm_status_t check_anchor_enums(std::int64_t anchor_kind, std::int64_t edit_as) {
-  if (auto rc = check_enum_domain(anchor_kind, 0, FM_ANCHOR_KIND_ABSOLUTE, "anchor_kind"); rc != 0) {
-    return rc;
-  }
-  return check_enum_domain(edit_as, 0, FM_ANCHOR_EDIT_AS_ABSOLUTE, "edit_as");
 }
 
 namespace {
@@ -875,7 +872,7 @@ fm_status_t check_cell_text_length(std::string_view text, const char* field) {
   if (units <= kCap) {
     return 0;
   }
-  return invalid_argument((std::string(field) + " must be at most 32767 UTF-16 units").c_str(),
+  return invalid_argument((std::string(field) + " must be at most " + std::to_string(kCap) + " UTF-16 units").c_str(),
                           std::string(field) + "_units=" + std::to_string(units));
 }
 

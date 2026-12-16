@@ -42,7 +42,7 @@ using formulon::c_api::parts::resolve_pivot;
 using formulon::c_api::parts::set_binding_error;
 using formulon::c_api::parts::set_last_error;
 using formulon::c_api::parts::SheetUse;
-using formulon::c_api::parts::store_cstr;
+using formulon::c_api::parts::store_cstr_or_null;
 using formulon::c_api::parts::TextStore;
 using formulon::c_api::parts::value_to_fm;
 
@@ -151,7 +151,7 @@ extern "C" fm_status_t fm_sheet_get_pivot_layout(const fm_workbook_t* wb, std::s
     value_to_fm(src.value, handle->text_store, &dst.value);
     dst.kind = pivot_cell_kind_to_fm(src.kind);
     dst.depth = src.depth;
-    dst.field_name = src.field_name.empty() ? nullptr : store_cstr(handle->text_store, src.field_name);
+    dst.field_name = store_cstr_or_null(handle->text_store, src.field_name);
     // Value cells carry their data field's numFmtId text; label cells already carry a format code.
     const bool value_cell = src.role == formulon::pivot::PivotCellRole::DataValue ||
                             src.role == formulon::pivot::PivotCellRole::SubtotalValue ||
@@ -160,7 +160,7 @@ extern "C" fm_status_t fm_sheet_get_pivot_layout(const fm_workbook_t* wb, std::s
     const std::string_view number_format =
         value_cell ? (value_code != nullptr ? std::string_view(value_code) : std::string_view())
                    : std::string_view(src.number_format);
-    dst.number_format = number_format.empty() ? nullptr : store_cstr(handle->text_store, number_format);
+    dst.number_format = store_cstr_or_null(handle->text_store, number_format);
     dst.expansion = !src.collapsed.has_value() ? FM_PIVOT_CELL_EXPANSION_ABSENT
                     : *src.collapsed           ? FM_PIVOT_CELL_EXPANSION_COLLAPSED
                                                : FM_PIVOT_CELL_EXPANSION_EXPANDED;
