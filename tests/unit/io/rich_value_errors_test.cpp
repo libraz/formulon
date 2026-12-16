@@ -987,8 +987,8 @@ bool ShowsAs(const Value& v, std::string_view shown) {
   return false;
 }
 
-// A review listing, not a gate: run with --gtest_also_run_disabled_tests.
-TEST(RichValueErrorIftabSweep, DISABLED_ListsShownValueMismatches) {
+// Every swept formula shows the value Excel showed; a mismatch is listed.
+TEST(RichValueErrorIftabSweep, ShownValuesMatchExcel) {
   // The sweep was captured on Mac Excel ja-JP, so functions absent on Mac evaluate as they did there.
   ExcelProfile profile;
   ASSERT_TRUE(parse_excel_profile_id("mac-365-ja_JP", &profile));
@@ -1022,7 +1022,7 @@ TEST(RichValueErrorIftabSweep, DISABLED_ListsShownValueMismatches) {
     }
     EXPECT_TRUE(static_cast<bool>(wb.set_cell_value(0, r, 4U, Value::blank())));
   }
-  std::cout << "iftab sweep mismatches: " << mismatches << " of " << std::size(kIftabSweepRows) << "\n";
+  EXPECT_EQ(mismatches, 0U) << "of " << std::size(kIftabSweepRows);
 }
 
 }  // namespace
