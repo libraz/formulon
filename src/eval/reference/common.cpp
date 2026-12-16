@@ -53,6 +53,12 @@ bool apply_offset(std::uint32_t base, int offset, std::uint32_t max, std::uint32
   return true;
 }
 
+// Sets `*first` / `*count` to the span between the coordinates `a` and `b`.
+void axis_span(std::uint32_t a, std::uint32_t b, std::uint32_t* first, std::uint32_t* count) {
+  *first = std::min(a, b);
+  *count = std::max(a, b) - *first + 1U;
+}
+
 }  // namespace
 
 bool resolve_indirect_reference(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
@@ -183,38 +189,24 @@ bool resolve_offset_base(const parser::AstNode& raw_arg, Arena& arena, const Fun
     // Multi-column (`A:C`) / multi-row (`1:3`) whole references: the
     // parser produces a RangeOp over two whole-column / whole-row Refs.
     // The bounded axis (columns for `A:C`, rows for `1:3`) is the pair's
-    // min/max; the open axis spans the full grid, mirroring the
-    // single-Ref branch above.
-    if (lhs.is_full_col || rhs.is_full_col) {
-      if (!lhs.is_full_col || !rhs.is_full_col) {
-        *out_err = ErrorCode::Ref;
-        return false;
-      }
+    // span; the open axis spans the full grid, mirroring the single-Ref
+    // branch above. A whole axis on one side only is `#REF!`.
+    if (lhs.is_full_col != rhs.is_full_col || (!lhs.is_full_col && lhs.is_full_row != rhs.is_full_row)) {
+      *out_err = ErrorCode::Ref;
+      return false;
+    }
+    if (lhs.is_full_col) {
       out->row = 0U;
       out->rows = Sheet::kMaxRows;
-      out->col = std::min(lhs.col, rhs.col);
-      out->cols = std::max(lhs.col, rhs.col) - out->col + 1U;
-      return true;
+    } else {
+      axis_span(lhs.row, rhs.row, &out->row, &out->rows);
     }
-    if (lhs.is_full_row || rhs.is_full_row) {
-      if (!lhs.is_full_row || !rhs.is_full_row) {
-        *out_err = ErrorCode::Ref;
-        return false;
-      }
+    if (lhs.is_full_row && !lhs.is_full_col) {
       out->col = 0U;
       out->cols = Sheet::kMaxCols;
-      out->row = std::min(lhs.row, rhs.row);
-      out->rows = std::max(lhs.row, rhs.row) - out->row + 1U;
-      return true;
+    } else {
+      axis_span(lhs.col, rhs.col, &out->col, &out->cols);
     }
-    const std::uint32_t r_lo = std::min(lhs.row, rhs.row);
-    const std::uint32_t r_hi = std::max(lhs.row, rhs.row);
-    const std::uint32_t c_lo = std::min(lhs.col, rhs.col);
-    const std::uint32_t c_hi = std::max(lhs.col, rhs.col);
-    out->row = r_lo;
-    out->col = c_lo;
-    out->rows = r_hi - r_lo + 1U;
-    out->cols = c_hi - c_lo + 1U;
     return true;
   }
   if (is_reference_producer(arg)) {
