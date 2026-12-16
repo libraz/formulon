@@ -218,11 +218,6 @@ int sort_lane_compare_keyed(const Value& key_a, const std::string* text_key_a, c
                     : cmp_value_keyed(key_a, key_b, text_key_a, text_key_b);
 }
 
-bool sort_lane_less_keyed(const Value& key_a, const std::string* text_key_a, const Value& key_b,
-                          const std::string* text_key_b, bool descending) {
-  return sort_lane_compare_keyed(key_a, text_key_a, key_b, text_key_b, descending) < 0;
-}
-
 SortKey make_sort_key(const Value* cells, std::size_t stride, std::uint32_t lanes, bool descending) {
   SortKey key{cells, stride, descending, {}};
   key.text_keys.reserve(lanes);

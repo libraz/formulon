@@ -664,7 +664,7 @@ TEST(BuiltinsSortCollation, FirstOfPairFollowsExcelOrder) {
 
 // Lane order with the text collated directly rather than from a precomputed key.
 bool sort_lane_less(const Value& a, const Value& b, bool descending) {
-  return dynamic_array::sort_lane_less_keyed(a, nullptr, b, nullptr, descending);
+  return dynamic_array::sort_lane_compare_keyed(a, nullptr, b, nullptr, descending) < 0;
 }
 
 bool sort_cell_less_asc(const Value& a, const Value& b) {
@@ -682,8 +682,8 @@ TEST(BuiltinsSortCollation, KeyedAndDirectComparatorsAgree) {
       const std::string ka = dynamic_array::sort_text_key(a);
       const std::string kb = dynamic_array::sort_text_key(b);
       for (const bool desc : {false, true}) {
-        EXPECT_EQ(sort_lane_less(a, b, desc), dynamic_array::sort_lane_less_keyed(a, &ka, b, &kb, desc));
-        EXPECT_EQ(sort_lane_less(b, a, desc), dynamic_array::sort_lane_less_keyed(b, &kb, a, &ka, desc));
+        EXPECT_EQ(sort_lane_less(a, b, desc), dynamic_array::sort_lane_compare_keyed(a, &ka, b, &kb, desc) < 0);
+        EXPECT_EQ(sort_lane_less(b, a, desc), dynamic_array::sort_lane_compare_keyed(b, &kb, a, &ka, desc) < 0);
       }
       EXPECT_EQ(sort_cell_less_asc(b, a), p.sort_first_is_b);
     }

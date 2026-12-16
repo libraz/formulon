@@ -8,7 +8,7 @@
 // no single helper is duplicated across the split.
 //
 // The cell-comparison helpers below (`unique_lane_key`,
-// `sort_lane_less_keyed`, `collation_classes`) own Excel's cross-kind order for
+// `sort_lane_compare_keyed`, `collation_classes`) own Excel's cross-kind order for
 // this surface: kinds never merge, and Text goes through the profile's
 // dynamic-array collation (`eval/collation.h`).
 
@@ -100,7 +100,7 @@ bool unique_lane_key(const ArrayValue& arr, std::uint32_t lane, bool by_col, std
 bool is_declared_vector(const parser::AstNode& node, const EvalContext& ctx, std::uint32_t rows, std::uint32_t cols);
 
 /// Collation key of a text cell (empty for any other kind); compute once per
-/// cell and pass to `sort_lane_less_keyed`.
+/// cell and pass to `sort_lane_compare_keyed`.
 std::string sort_text_key(const Value& v);
 
 /// Three-way ascending order of two cells: `Number < Text < Bool < Error <
@@ -109,18 +109,14 @@ std::string sort_text_key(const Value& v);
 /// Cells of a kind with no in-kind order compare equal.
 int cmp_value_keyed(const Value& a, const Value& b, const std::string* key_a, const std::string* key_b);
 
-/// Lane-level less for SORT / SORTBY with precomputed `sort_text_key`
-/// results; a null key falls back to collating the text directly. Blank keys
-/// sink to the end regardless of `descending`; otherwise cells order
-/// ascending (or mirrored) as `Number < Text < Bool < Error < Blank`, text by
-/// the current profile's dynamic-array collation, `FALSE < TRUE`, errors by
-/// code. The caller's `std::stable_sort` relies on this being a strict weak
-/// ordering.
-bool sort_lane_less_keyed(const Value& key_a, const std::string* text_key_a, const Value& key_b,
-                          const std::string* text_key_b, bool descending);
-
-/// Three-way form of `sort_lane_less_keyed`: negative when `key_a` sorts
-/// first, positive when `key_b` does, zero when they tie.
+/// Three-way lane order for SORT / SORTBY with precomputed `sort_text_key`
+/// results: negative when `key_a` sorts first, positive when `key_b` does,
+/// zero when they tie. A null key falls back to collating the text directly.
+/// Blank keys sink to the end regardless of `descending`; otherwise cells
+/// order ascending (or mirrored) as `Number < Text < Bool < Error < Blank`,
+/// text by the current profile's dynamic-array collation, `FALSE < TRUE`,
+/// errors by code. The caller's stable sort relies on `< 0` being a strict
+/// weak ordering.
 int sort_lane_compare_keyed(const Value& key_a, const std::string* text_key_a, const Value& key_b,
                             const std::string* text_key_b, bool descending);
 
