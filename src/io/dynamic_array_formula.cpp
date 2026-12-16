@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <memory>
 #include <string_view>
 #include <utility>
 
@@ -68,14 +69,20 @@ std::string_view NameOf(const parser::AstNode& node) {
   }
 }
 
+// Index in `wb.defined_names()` of the name `node` refers to from sheet
+// `sheet_index`; `wb.defined_names().size()` when undefined.
+std::size_t FindReferencedName(const Workbook& wb, std::size_t sheet_index, const parser::AstNode& node) {
+  const std::string_view qualifier =
+      node.kind() == parser::NodeKind::NameRef ? node.as_name_sheet() : std::string_view();
+  const auto scope = static_cast<std::int32_t>(qualifier.empty() ? sheet_index : wb.sheet_index_by_name(qualifier));
+  return FindDefinedName(wb.defined_names(), NameOf(node), scope);
+}
+
 // The shape `shapes` (in `wb.defined_names()` order) holds for the name `node`
 // refers to from sheet `sheet_index`.
 xlsb::NameShape LookupNameShape(const Workbook& wb, std::size_t sheet_index, const std::vector<xlsb::NameShape>& shapes,
                                 const parser::AstNode& node) {
-  const std::string_view qualifier =
-      node.kind() == parser::NodeKind::NameRef ? node.as_name_sheet() : std::string_view();
-  const auto scope = static_cast<std::int32_t>(qualifier.empty() ? sheet_index : wb.sheet_index_by_name(qualifier));
-  const std::size_t found = FindDefinedName(wb.defined_names(), NameOf(node), scope);
+  const std::size_t found = FindReferencedName(wb, sheet_index, node);
   return found < shapes.size() ? shapes[found] : xlsb::NameShape{};
 }
 
@@ -165,56 +172,106 @@ void apply_loaded_dynamic_array_marks(Sheet& sheet, const std::unordered_set<std
   }
 }
 
-std::vector<xlsb::NameShape> defined_name_shapes(const Workbook& wb) {
-  const std::vector<DefinedName>& names = wb.defined_names();
-  const xlsb::HostFunctionRecalc host = workbook_host_recalc(wb);
-  std::vector<xlsb::NameShape> shapes(names.size());
-  // fCalcExp and constant recalculation follow the names a formula refers
-  // to, so they resolve in dependency order; a name reached again while it
-  // is being resolved counts as clear. Its own shape is set before its
-  // references are walked, so a name in a cycle reads it.
-  enum class State : std::uint8_t { kPending, kResolving, kDone };
-  std::vector<State> state(names.size(), State::kPending);
-  std::function<void(std::size_t)> resolve = [&](std::size_t i) {
-    if (state[i] != State::kPending) {
+namespace {
+
+// Resolves defined-name shapes on demand. fCalcExp and constant recalculation
+// follow the names a formula refers to, so they resolve in dependency order;
+// a name reached again while it is being resolved counts as clear, and its
+// own shape is set before its references are walked, so a name in a cycle
+// reads it. Only a cycle makes a shape depend on resolution order, which
+// `cyclic` records.
+class NameShapeResolver {
+ public:
+  explicit NameShapeResolver(const Workbook& wb)
+      : names_(wb.defined_names()),
+        host_(workbook_host_recalc(wb)),
+        shapes_(names_.size()),
+        state_(names_.size(), State::kPending) {}
+
+  void resolve(std::size_t i) {
+    if (state_[i] != State::kPending) {
       return;
     }
-    state[i] = State::kResolving;
-    std::string_view formula = names[i].formula;
-    formula = strip_formula_prefix(formula);
-    const xlsb::NameShapes referenced = [&](const parser::AstNode& node) {
-      const std::size_t found = FindDefinedName(names, NameOf(node), names[i].local_sheet_id);
-      if (found >= names.size()) {
+    state_[i] = State::kResolving;
+    const xlsb::NameShapes referenced = [this, i](const parser::AstNode& node) {
+      const std::size_t found = FindDefinedName(names_, NameOf(node), names_[i].local_sheet_id);
+      if (found >= names_.size()) {
         return xlsb::NameShape{};
       }
       resolve(found);
-      xlsb::NameShape shape = shapes[found];
-      if (state[found] != State::kDone) {
+      xlsb::NameShape shape = shapes_[found];
+      if (state_[found] != State::kDone) {
+        cyclic_ = true;
         shape.calc_exp = shape.always_calculates = shape.calls_registered_host = false;
       }
       return shape;
     };
     Arena arena;
-    const parser::AstNode* body = parser::parse_strict(formula, arena, parser::name_body_options());
-    shapes[i] = NameFormulaShape(body);
-    shapes[i].defined = true;
+    const parser::AstNode* body =
+        parser::parse_strict(strip_formula_prefix(names_[i].formula), arena, parser::name_body_options());
+    shapes_[i] = NameFormulaShape(body);
+    shapes_[i].defined = true;
     if (body != nullptr) {
-      shapes[i].calc_exp = xlsb::name_sets_calc_exp(*body, referenced);
-      const xlsb::FormulaRecalcFlags recalc = xlsb::formula_recalc_flags(*body, referenced, host);
-      shapes[i].always_calculates = recalc.always_calculates;
-      shapes[i].calls_registered_host = recalc.calls_registered_host;
+      shapes_[i].calc_exp = xlsb::name_sets_calc_exp(*body, referenced);
+      const xlsb::FormulaRecalcFlags recalc = xlsb::formula_recalc_flags(*body, referenced, host_);
+      shapes_[i].always_calculates = recalc.always_calculates;
+      shapes_[i].calls_registered_host = recalc.calls_registered_host;
     }
-    state[i] = State::kDone;
-  };
-  for (std::size_t i = 0; i < names.size(); ++i) {
-    resolve(i);
+    state_[i] = State::kDone;
   }
-  return shapes;
+
+  void resolve_all() {
+    for (std::size_t i = 0; i < names_.size(); ++i) {
+      resolve(i);
+    }
+  }
+
+  bool cyclic() const noexcept { return cyclic_; }
+  const std::vector<xlsb::NameShape>& shapes() const noexcept { return shapes_; }
+  std::vector<xlsb::NameShape> take_shapes() noexcept { return std::move(shapes_); }
+
+ private:
+  enum class State : std::uint8_t { kPending, kResolving, kDone };
+
+  const std::vector<DefinedName>& names_;
+  xlsb::HostFunctionRecalc host_;
+  std::vector<xlsb::NameShape> shapes_;
+  std::vector<State> state_;
+  bool cyclic_ = false;
+};
+
+}  // namespace
+
+std::vector<xlsb::NameShape> defined_name_shapes(const Workbook& wb) {
+  NameShapeResolver resolver(wb);
+  resolver.resolve_all();
+  return resolver.take_shapes();
 }
 
 xlsb::NameShapes name_shapes(const Workbook& wb, std::size_t sheet_index) {
-  return [&wb, sheet_index, shapes = defined_name_shapes(wb)](const parser::AstNode& node) {
-    return LookupNameShape(wb, sheet_index, shapes, node);
+  // A formula entry reads only the names it references, so resolve those
+  // lazily. A cycle met on the way makes shapes order-dependent: fall back to
+  // the whole set in index order, as `defined_name_shapes` resolves it.
+  struct Lazy {
+    std::unique_ptr<NameShapeResolver> resolver;
+    bool complete = false;
+  };
+  auto lazy = std::make_shared<Lazy>();
+  lazy->resolver = std::make_unique<NameShapeResolver>(wb);
+  return [&wb, sheet_index, lazy](const parser::AstNode& node) {
+    const std::size_t found = FindReferencedName(wb, sheet_index, node);
+    if (found >= wb.defined_names().size()) {
+      return xlsb::NameShape{};
+    }
+    if (!lazy->complete) {
+      lazy->resolver->resolve(found);
+      if (lazy->resolver->cyclic()) {
+        lazy->resolver = std::make_unique<NameShapeResolver>(wb);
+        lazy->resolver->resolve_all();
+        lazy->complete = true;
+      }
+    }
+    return lazy->resolver->shapes()[found];
   };
 }
 

@@ -420,6 +420,54 @@ TEST(XlsbPtgClassFixture, DefinedNameCalcExpMatchesExcel) {
   }
 }
 
+void ExpectSameShape(const NameShape& lazy, const NameShape& full, const std::string& what) {
+  EXPECT_EQ(lazy.scalar, full.scalar) << what;
+  EXPECT_EQ(lazy.rows, full.rows) << what;
+  EXPECT_EQ(lazy.cols, full.cols) << what;
+  EXPECT_EQ(lazy.positive_int, full.positive_int) << what;
+  EXPECT_EQ(lazy.calc_exp, full.calc_exp) << what;
+  EXPECT_EQ(lazy.defined, full.defined) << what;
+  EXPECT_EQ(lazy.always_calculates, full.always_calculates) << what;
+  EXPECT_EQ(lazy.calls_registered_host, full.calls_registered_host) << what;
+}
+
+// Each name looked up first, so the entry-time resolver starts there.
+void ExpectLazyShapesMatchSaveShapes(const Workbook& wb, const std::string& label) {
+  const std::vector<NameShape> full = defined_name_shapes(wb);
+  for (std::size_t i = 0; i < full.size(); ++i) {
+    const DefinedName& name = wb.defined_names()[i];
+    const std::size_t sheet = name.local_sheet_id >= 0 ? static_cast<std::size_t>(name.local_sheet_id) : 0U;
+    Arena arena;
+    const parser::AstNode* node = parser::parse_strict(name.name, arena, parser::name_body_options());
+    ASSERT_NE(node, nullptr) << label << ": " << name.name;
+    if (node->kind() != parser::NodeKind::NameRef) {
+      continue;
+    }
+    ExpectSameShape(name_shapes(wb, sheet)(*node), full[i], label + ": " + name.name);
+  }
+}
+
+// The entry-time lookup resolves names lazily; it must give every name the
+// shape the save-time pass gives it, cycles included.
+TEST(XlsbPtgClassFixture, EntryNameShapesMatchSaveShapes) {
+  for (const char* file : {"xlsb_calc_exp_builtins.xlsb", "xlsb_calc_exp_nesting.xlsb", "xlsb_calc_exp_references.xlsb",
+                           "xlsb_calc_exp_localized.xlsb", "xlsb_ptg_class.xlsb"}) {
+    const Workbook wb = LoadFixture(ReadFixture(file));
+    ExpectLazyShapesMatchSaveShapes(wb, file);
+  }
+  Workbook wb = Workbook::create();
+  for (const auto& [name, formula] : std::vector<std::pair<const char*, const char*>>{{"cyc_a", "=cyc_b+NOW()"},
+                                                                                      {"cyc_b", "=cyc_a"},
+                                                                                      {"chain", "=cyc_b"},
+                                                                                      {"self", "=self+RAND()"},
+                                                                                      {"plain", "=Sheet1!$A$1:$B$3"},
+                                                                                      {"vol", "=NOW()"},
+                                                                                      {"via", "=vol"}}) {
+    ASSERT_TRUE(wb.set_defined_name(name, formula).has_value()) << name;
+  }
+  ExpectLazyShapesMatchSaveShapes(wb, "synthetic");
+}
+
 }  // namespace
 }  // namespace xlsb
 }  // namespace io
