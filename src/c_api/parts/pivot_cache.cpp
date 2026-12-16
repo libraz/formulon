@@ -67,8 +67,6 @@ using formulon::c_api::parts::kMaxPivotNameUnits;
 using formulon::c_api::parts::mark_cache_pivots_pending;
 using formulon::c_api::parts::not_found;
 using formulon::c_api::parts::null_argument;
-using formulon::c_api::parts::patch_op_ok;
-using formulon::c_api::parts::patch_op_ok_without_clear;
 using formulon::c_api::parts::precondition_failed;
 using formulon::c_api::parts::publish_scratch;
 using formulon::c_api::parts::resolve_cache;

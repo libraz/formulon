@@ -648,7 +648,7 @@ extern "C" fm_status_t fm_sheet_recalc_viewport(fm_workbook_t* wb, size_t sheet_
   }
   // `SheetCellRange::sheet_id` is 16-bit; refuse an index it cannot hold
   // rather than recalculating a different sheet.
-  if (sheet_index > 0xFFFFU) {
+  if (sheet_index > std::numeric_limits<decltype(formulon::eval::SheetCellRange::sheet_id)>::max()) {
     return invalid_argument(("sheet_index " + std::to_string(sheet_index) + " is out of range (maximum 65535)").c_str(),
                             "sheet_index=" + std::to_string(sheet_index));
   }
