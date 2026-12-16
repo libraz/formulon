@@ -63,6 +63,16 @@ void emit_read_warning(std::ostream& err, std::string_view subcommand, const cha
   err << '\n';
 }
 
+// Writes the most recent `fm_*` diagnostic, with its context when present, as one line.
+void emit_last_error(std::ostream& err, std::string_view subcommand) {
+  err << "formulon: " << subcommand << ": " << fm_get_last_error_message();
+  const char* ctx = fm_get_last_error_context();
+  if (ctx != nullptr && ctx[0] != '\0') {
+    err << " (" << ctx << ')';
+  }
+  err << '\n';
+}
+
 }  // namespace
 
 fm_status_t emit_read_diagnostics(const fm_workbook_t* wb, std::ostream& err, std::string_view subcommand) {
@@ -108,15 +118,6 @@ std::vector<LossCounter> write_loss_counters(const fm_save_diagnostics_info_t& d
       {"dropped_relationship_count", d.dropped_relationship_count},
       {"renumbered_part_count", d.renumbered_part_count},
   });
-}
-
-void emit_last_error(std::ostream& err, std::string_view subcommand) {
-  err << "formulon: " << subcommand << ": " << fm_get_last_error_message();
-  const char* ctx = fm_get_last_error_context();
-  if (ctx != nullptr && ctx[0] != '\0') {
-    err << " (" << ctx << ')';
-  }
-  err << '\n';
 }
 
 int fail_with_last_error(std::ostream& err, std::string_view subcommand, int exit_code) {

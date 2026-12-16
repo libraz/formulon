@@ -53,10 +53,7 @@ std::vector<LossCounter> read_loss_counters(const fm_read_diagnostics_info_t& d)
 std::vector<LossCounter> write_loss_counters(const fm_save_diagnostics_info_t& d);
 
 /// Writes the most recent `fm_*` diagnostic (message and, when present, its
-/// context) to `err` as one line, prefixed with `subcommand`.
-void emit_last_error(std::ostream& err, std::string_view subcommand);
-
-/// `emit_last_error`, then returns `exit_code`.
+/// context) to `err` as one line prefixed with `subcommand`, then returns `exit_code`.
 int fail_with_last_error(std::ostream& err, std::string_view subcommand, int exit_code);
 
 }  // namespace cli
