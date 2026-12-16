@@ -448,6 +448,170 @@ Expected<void, Error> write_parts(Workbook& wb, const std::vector<PlannedPart>& 
   return Expected<void, Error>::Ok();
 }
 
+// Loads the captured XML into `fragment` and returns its one restorable object, or a null node when the capture
+// holds anything else.
+pugi::xml_node load_snapshot_object(const DrawingSnapshot& snap, pugi::xml_document& fragment) {
+  std::size_t elements = 0;
+  if (io::load_xml_buffer(fragment, std::vector<std::uint8_t>(snap.xml.begin(), snap.xml.end()), "drawing",
+                          "snapshot")) {
+    for (pugi::xml_node child = fragment.first_child(); child; child = child.next_sibling()) {
+      elements += child.type() == pugi::node_element ? 1U : 0U;
+    }
+  }
+  pugi::xml_node object;
+  for (const pugi::xml_node& anchor : drawing_anchors(fragment, false)) {
+    if (elements == 1 && !object && is_snapshot_kind(read_drawing_object(anchor, {}).kind)) {
+      object = anchor;
+    }
+  }
+  return object;
+}
+
+// The bytes a restore adds to the package: every captured relationship and part.
+std::size_t snapshot_added_bytes(const DrawingSnapshot& snap) {
+  std::size_t added_bytes = 0;
+  for (const SnapshotRel& rel : snap.rels) {
+    added_bytes += rel.bytes.size();
+  }
+  for (const SnapshotPart& part : snap.parts) {
+    added_bytes += part.bytes.size();
+  }
+  return added_bytes;
+}
+
+// Gives every captured object (`captured_ids`) a fresh id on sheet `sheet`, renaming default names to match and
+// keeping connectors inside the capture joined; returns the new id of the captured object itself.
+Expected<std::uint32_t, Error> renumber_captured(Workbook& wb, std::size_t sheet, const pugi::xml_document& doc,
+                                                 const pugi::xml_document& fragment,
+                                                 const std::vector<pugi::xml_node>& captured_ids) {
+  std::vector<std::pair<std::uint32_t, std::uint32_t>> moved;
+  for (pugi::xml_node cnvpr : captured_ids) {
+    ASSIGN_OR_RETURN(const std::uint32_t next, allocate_drawing_id(wb.sheet(sheet), doc));
+    const pugi::xml_node content = cnvpr.parent().parent();
+    const DrawingObjectKind kind = content_kind(content);
+    moved.emplace_back(cnvpr.attribute("id").as_uint(), next);
+    cnvpr.attribute("id").set_value(next);
+    drop_creation_id(cnvpr);
+    if (kind == DrawingObjectKind::kShape || kind == DrawingObjectKind::kConnector) {
+      const std::string_view prst = child_local(child_local(content, "spPr"), "prstGeom").attribute("prst").value();
+      const bool text_box = child_local(cnvpr.parent(), "cNvSpPr").attribute("txBox").as_bool();
+      if (const std::optional<std::string> name =
+              renumbered_default_shape_name(wb, prst, text_box, cnvpr.attribute("name").value(), next)) {
+        io::set_attr(cnvpr, "name", *name);
+      }
+    } else if (is_default_drawing_name(wb, kind, cnvpr.attribute("name").value())) {
+      io::set_attr(cnvpr, "name", default_drawing_name(wb, kind, next));
+    }
+  }
+  // A connector inside the capture stays joined to the shapes it joined.
+  for_each_element(fragment, [&moved](const pugi::xml_node& node) {
+    const std::string_view name = local_name(node);
+    if (name != "stCxn" && name != "endCxn") {
+      return;
+    }
+    for (const auto& [from, to] : moved) {
+      if (node.attribute("id").as_uint() == from) {
+        node.attribute("id").set_value(to);
+        break;
+      }
+    }
+  });
+  return moved.front().second;
+}
+
+// True when an object of `root` outside `replaced` already holds one of the captured ids.
+bool captured_id_clashes(const pugi::xml_node& root, const pugi::xml_node& replaced,
+                         const std::vector<pugi::xml_node>& captured_ids) {
+  bool clash = false;
+  for_each_cnvpr(root, [&](const pugi::xml_node& node) {
+    if (clash || (replaced && is_within(node, replaced))) {
+      return;
+    }
+    const std::uint32_t held = node.attribute("id").as_uint();
+    clash = std::any_of(captured_ids.begin(), captured_ids.end(),
+                        [held](const pugi::xml_node& c) { return c.attribute("id").as_uint() == held; });
+  });
+  return clash;
+}
+
+// The package target of each captured relationship, against the drawing directory `dir`.
+Expected<std::vector<std::string>, Error> resolve_snapshot_targets(const DrawingSnapshot& snap,
+                                                                   const std::vector<PlannedPart>& plan,
+                                                                   const std::string& dir) {
+  std::vector<std::string> resolved(snap.rels.size());
+  for (std::size_t i = 0; i < snap.rels.size(); ++i) {
+    const SnapshotRel& rel = snap.rels[i];
+    if (rel.external || rel.has_part) {
+      resolved[i] = rel.external ? rel.target : plan[plan_index(plan, rel.part_path)].path;
+      continue;
+    }
+    auto target = io::ooxml::resolve_relative_path(dir, rel.target);
+    if (!target) {
+      return invalid("bytes holds a target that does not resolve");
+    }
+    resolved[i] = std::move(target.value());
+  }
+  return resolved;
+}
+
+// Maps each captured relationship to an equal one of the drawing or a new one appended to `rels_doc`, filling
+// `renamed` with (captured id, drawing id); true when `rels_doc` changed.
+bool merge_snapshot_rels(const DrawingSnapshot& snap, const std::vector<std::string>& resolved, const std::string& dir,
+                         std::vector<io::ooxml::DrawingRel>& rels, pugi::xml_document& rels_doc,
+                         std::vector<std::pair<std::string, std::string>>& renamed) {
+  bool rels_changed = false;
+  for (std::size_t i = 0; i < snap.rels.size(); ++i) {
+    const SnapshotRel& rel = snap.rels[i];
+    const std::string& target = resolved[i];
+    const auto same = std::find_if(rels.begin(), rels.end(), [&](const io::ooxml::DrawingRel& entry) {
+      return entry.type == rel.type && entry.external == rel.external && entry.target == target;
+    });
+    std::string rid;
+    if (same != rels.end()) {
+      rid = same->id;
+    } else {
+      rid = next_rel_id(rels);
+      append_rel(rels_doc, rid, rel.type, rel.external ? target : relative_target(dir, target), rel.external);
+      rels.push_back(io::ooxml::DrawingRel{rid, rel.type, target, rel.external});
+      rels_changed = true;
+    }
+    renamed.emplace_back(rel.id, rid);
+  }
+  return rels_changed;
+}
+
+// Rewrites every prefixed attribute of `element` and its descendants that names a captured relationship id.
+void rename_rel_ids(const pugi::xml_node& element, const std::vector<std::pair<std::string, std::string>>& renamed) {
+  const auto rename = [&renamed](const pugi::xml_node& node) {
+    for (pugi::xml_attribute attr = node.first_attribute(); attr; attr = attr.next_attribute()) {
+      const std::string_view name = attr.name();
+      if (name.find(':') == std::string_view::npos || strings::starts_with(name, "xmlns:")) {
+        continue;
+      }
+      for (const auto& entry : renamed) {
+        if (entry.first == attr.value()) {
+          attr.set_value(entry.second.c_str());
+          break;
+        }
+      }
+    }
+  };
+  rename(element);
+  for_each_element(element, rename);
+}
+
+// Drops the namespace declarations of `inserted` that `root` already makes with the same value.
+void drop_redundant_xmlns(pugi::xml_node inserted, const pugi::xml_node& root) {
+  for (pugi::xml_attribute attr = inserted.first_attribute(); attr;) {
+    const pugi::xml_attribute next = attr.next_attribute();
+    const pugi::xml_attribute in_root = root.attribute(attr.name());
+    if (strings::starts_with(attr.name(), "xmlns") && in_root && std::string_view(in_root.value()) == attr.value()) {
+      inserted.remove_attribute(attr);
+    }
+    attr = next;
+  }
+}
+
 }  // namespace
 
 Expected<std::vector<std::uint8_t>, Error> snapshot_drawing(const Workbook& wb, std::size_t sheet,
@@ -548,34 +712,14 @@ Expected<std::uint32_t, Error> restore_drawing(Workbook& wb, std::size_t sheet, 
   ASSIGN_OR_RETURN(DrawingSnapshot snap, decode_snapshot(bytes, len));
   ASSIGN_OR_RETURN(std::vector<PlannedPart> plan, plan_parts(snap));
   pugi::xml_document fragment;
-  std::size_t elements = 0;
-  if (io::load_xml_buffer(fragment, std::vector<std::uint8_t>(snap.xml.begin(), snap.xml.end()), "drawing",
-                          "snapshot")) {
-    for (pugi::xml_node child = fragment.first_child(); child; child = child.next_sibling()) {
-      elements += child.type() == pugi::node_element ? 1U : 0U;
-    }
-  }
+  const pugi::xml_node object = load_snapshot_object(snap, fragment);
   const pugi::xml_node element = fragment.document_element();
-  pugi::xml_node object;
-  for (const pugi::xml_node& anchor : drawing_anchors(fragment, false)) {
-    if (elements == 1 && !object && is_snapshot_kind(read_drawing_object(anchor, {}).kind)) {
-      object = anchor;
-    }
-  }
   if (!object) {
     return invalid("bytes holds no picture, chart, shape, connector or group");
   }
   std::uint32_t id = read_drawing_object(object, {}).object_id;
   const bool new_id = (flags & kDrawingRestoreNewId) != 0;
-
-  std::size_t added_bytes = 0;
-  for (const SnapshotRel& rel : snap.rels) {
-    added_bytes += rel.bytes.size();
-  }
-  for (const SnapshotPart& part : snap.parts) {
-    added_bytes += part.bytes.size();
-  }
-  RETURN_IF_ERROR(check_package_growth(wb, snap.rels.size() + snap.parts.size(), added_bytes));
+  RETURN_IF_ERROR(check_package_growth(wb, snap.rels.size() + snap.parts.size(), snapshot_added_bytes(snap)));
 
   const bool fresh = path.empty();
   pugi::xml_document doc;
@@ -587,60 +731,15 @@ Expected<std::uint32_t, Error> restore_drawing(Workbook& wb, std::size_t sheet, 
 
   // Every object id the capture holds: the object's own, then a group's children.
   std::vector<pugi::xml_node> captured_ids;
-  for_each_element(fragment, [&captured_ids](const pugi::xml_node& node) {
-    if (local_name(node) == "cNvPr") {
-      captured_ids.push_back(node);
-    }
-  });
+  for_each_cnvpr(fragment, [&captured_ids](const pugi::xml_node& node) { captured_ids.push_back(node); });
   pugi::xml_node replaced;
   if (new_id) {
-    std::vector<std::pair<std::uint32_t, std::uint32_t>> moved;
-    for (pugi::xml_node cnvpr : captured_ids) {
-      ASSIGN_OR_RETURN(const std::uint32_t next, allocate_drawing_id(wb.sheet(sheet), doc));
-      const pugi::xml_node content = cnvpr.parent().parent();
-      const DrawingObjectKind kind = content_kind(content);
-      moved.emplace_back(cnvpr.attribute("id").as_uint(), next);
-      cnvpr.attribute("id").set_value(next);
-      drop_creation_id(cnvpr);
-      if (kind == DrawingObjectKind::kShape || kind == DrawingObjectKind::kConnector) {
-        const std::string_view prst = child_local(child_local(content, "spPr"), "prstGeom").attribute("prst").value();
-        const bool text_box = child_local(cnvpr.parent(), "cNvSpPr").attribute("txBox").as_bool();
-        if (const std::optional<std::string> name =
-                renumbered_default_shape_name(wb, prst, text_box, cnvpr.attribute("name").value(), next)) {
-          io::set_attr(cnvpr, "name", *name);
-        }
-      } else if (is_default_drawing_name(wb, kind, cnvpr.attribute("name").value())) {
-        io::set_attr(cnvpr, "name", default_drawing_name(wb, kind, next));
-      }
-    }
-    // A connector inside the capture stays joined to the shapes it joined.
-    for_each_element(fragment, [&moved](const pugi::xml_node& node) {
-      const std::string_view name = local_name(node);
-      if (name != "stCxn" && name != "endCxn") {
-        return;
-      }
-      for (const auto& [from, to] : moved) {
-        if (node.attribute("id").as_uint() == from) {
-          node.attribute("id").set_value(to);
-          break;
-        }
-      }
-    });
-    id = moved.front().second;
+    ASSIGN_OR_RETURN(id, renumber_captured(wb, sheet, doc, fragment, captured_ids));
   } else {
     if (const pugi::xml_node same = find_drawing_object(root, id, is_snapshot_kind)) {
       replaced = top_of(root, same);
     }
-    bool clash = false;
-    for_each_element(root, [&](const pugi::xml_node& node) {
-      if (clash || local_name(node) != "cNvPr" || (replaced && is_within(node, replaced))) {
-        return;
-      }
-      const std::uint32_t held = node.attribute("id").as_uint();
-      clash = std::any_of(captured_ids.begin(), captured_ids.end(),
-                          [held](const pugi::xml_node& c) { return c.attribute("id").as_uint() == held; });
-    });
-    if (clash) {
+    if (captured_id_clashes(root, replaced, captured_ids)) {
       return invalid("An id of the snapshot belongs to another object");
     }
   }
@@ -652,72 +751,21 @@ Expected<std::uint32_t, Error> restore_drawing(Workbook& wb, std::size_t sheet, 
   }
   place_parts(wb, plan, owned, new_id);
   const std::string dir = io::ooxml::dir_of(path);
-  std::vector<std::string> resolved(snap.rels.size());
-  for (std::size_t i = 0; i < snap.rels.size(); ++i) {
-    const SnapshotRel& rel = snap.rels[i];
-    if (rel.external || rel.has_part) {
-      resolved[i] = rel.external ? rel.target : plan[plan_index(plan, rel.part_path)].path;
-      continue;
-    }
-    auto target = io::ooxml::resolve_relative_path(dir, rel.target);
-    if (!target) {
-      return invalid("bytes holds a target that does not resolve");
-    }
-    resolved[i] = std::move(target.value());
-  }
+  ASSIGN_OR_RETURN(const std::vector<std::string> resolved, resolve_snapshot_targets(snap, plan, dir));
 
   const std::string rels_path = io::ooxml::rels_path_for_part(path);
   pugi::xml_document rels_doc;
   RETURN_IF_ERROR(load_rels_doc(wb, rels_path, rels_doc));
   std::vector<std::string> orphans;
   RETURN_IF_ERROR(write_parts(wb, plan, orphans, snap.has_part_graph));
-  bool rels_changed = false;
   std::vector<std::pair<std::string, std::string>> renamed;
-  for (std::size_t i = 0; i < snap.rels.size(); ++i) {
-    const SnapshotRel& rel = snap.rels[i];
-    const std::string& target = resolved[i];
-    const auto same = std::find_if(rels.begin(), rels.end(), [&](const io::ooxml::DrawingRel& entry) {
-      return entry.type == rel.type && entry.external == rel.external && entry.target == target;
-    });
-    std::string rid;
-    if (same != rels.end()) {
-      rid = same->id;
-    } else {
-      rid = next_rel_id(rels);
-      append_rel(rels_doc, rid, rel.type, rel.external ? target : relative_target(dir, target), rel.external);
-      rels.push_back(io::ooxml::DrawingRel{rid, rel.type, target, rel.external});
-      rels_changed = true;
-    }
-    renamed.emplace_back(rel.id, rid);
-  }
-  const auto rename = [&renamed](const pugi::xml_node& node) {
-    for (pugi::xml_attribute attr = node.first_attribute(); attr; attr = attr.next_attribute()) {
-      const std::string_view name = attr.name();
-      if (name.find(':') == std::string_view::npos || strings::starts_with(name, "xmlns:")) {
-        continue;
-      }
-      for (const auto& entry : renamed) {
-        if (entry.first == attr.value()) {
-          attr.set_value(entry.second.c_str());
-          break;
-        }
-      }
-    }
-  };
-  rename(element);
-  for_each_element(element, rename);
+  const bool rels_changed = merge_snapshot_rels(snap, resolved, dir, rels, rels_doc, renamed);
+  rename_rel_ids(element, renamed);
 
   const pugi::xml_node before = new_id ? pugi::xml_node() : insertion_point(root, replaced, snap.index);
-  pugi::xml_node inserted = before ? root.insert_copy_before(element, before) : root.append_copy(element);
+  const pugi::xml_node inserted = before ? root.insert_copy_before(element, before) : root.append_copy(element);
   // Declarations the root already makes are dropped from the restored element.
-  for (pugi::xml_attribute attr = inserted.first_attribute(); attr;) {
-    const pugi::xml_attribute next = attr.next_attribute();
-    const pugi::xml_attribute in_root = root.attribute(attr.name());
-    if (strings::starts_with(attr.name(), "xmlns") && in_root && std::string_view(in_root.value()) == attr.value()) {
-      inserted.remove_attribute(attr);
-    }
-    attr = next;
-  }
+  drop_redundant_xmlns(inserted, root);
 
   RETURN_IF_ERROR(add_empty_part(wb, path, chart_ns::kCtDrawing));
   if (rels_changed) {

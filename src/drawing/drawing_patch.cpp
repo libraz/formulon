@@ -157,8 +157,8 @@ Expected<void, Error> apply_merged_anchor(Workbook& wb, std::size_t sheet, std::
 // Every `cNvPr` of `top` carrying `object_id`: both branches of an `mc:AlternateContent`.
 std::vector<pugi::xml_node> object_cnvprs(const pugi::xml_node& top, std::uint32_t object_id) {
   std::vector<pugi::xml_node> out;
-  for_each_element(top, [&](const pugi::xml_node& node) {
-    if (local_name(node) == "cNvPr" && node.attribute("id").as_uint() == object_id) {
+  for_each_cnvpr(top, [&](const pugi::xml_node& node) {
+    if (node.attribute("id").as_uint() == object_id) {
       out.push_back(node);
     }
   });

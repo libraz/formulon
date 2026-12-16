@@ -60,11 +60,7 @@ Expected<std::string, Error> load_object_drawing(const Workbook& wb, std::size_t
 
 Expected<std::uint32_t, Error> allocate_drawing_id(Sheet& sheet, const pugi::xml_document& doc) {
   std::vector<std::uint32_t> used;
-  for_each_element(doc, [&used](const pugi::xml_node& node) {
-    if (local_name(node) == "cNvPr") {
-      used.push_back(node.attribute("id").as_uint());
-    }
-  });
+  for_each_cnvpr(doc, [&used](const pugi::xml_node& node) { used.push_back(node.attribute("id").as_uint()); });
   std::uint32_t id = std::max(sheet.next_drawing_id(), 2U);
   while (id != std::numeric_limits<std::uint32_t>::max() && std::find(used.begin(), used.end(), id) != used.end()) {
     ++id;
@@ -192,18 +188,12 @@ Expected<void, Error> drop_objects(Workbook& wb, std::size_t sheet, const std::s
   ASSIGN_OR_RETURN(std::vector<io::ooxml::DrawingRel> rels, load_part_rels(wb, path));
   std::vector<std::uint32_t> gone;
   for (const pugi::xml_node& top : tops) {
-    for_each_element(top, [&gone](const pugi::xml_node& node) {
-      if (local_name(node) == "cNvPr") {
-        gone.push_back(node.attribute("id").as_uint());
-      }
-    });
+    for_each_cnvpr(top, [&gone](const pugi::xml_node& node) { gone.push_back(node.attribute("id").as_uint()); });
     top.parent().remove_child(top);
   }
   // A connector glued to a removed object loses that end, as in Excel; an id still present (a restored copy) keeps it.
-  for_each_element(doc.document_element(), [&gone](const pugi::xml_node& node) {
-    if (local_name(node) == "cNvPr") {
-      gone.erase(std::remove(gone.begin(), gone.end(), node.attribute("id").as_uint()), gone.end());
-    }
+  for_each_cnvpr(doc.document_element(), [&gone](const pugi::xml_node& node) {
+    gone.erase(std::remove(gone.begin(), gone.end(), node.attribute("id").as_uint()), gone.end());
   });
   std::vector<pugi::xml_node> dangling;
   for_each_element(doc.document_element(), [&gone, &dangling](const pugi::xml_node& node) {

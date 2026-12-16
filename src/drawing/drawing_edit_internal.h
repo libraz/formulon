@@ -78,6 +78,16 @@ void for_each_element(const pugi::xml_node& node, const Fn& fn) {
   });
 }
 
+// Calls `fn` on every `cNvPr` element below `node`, in document order.
+template <typename Fn>
+void for_each_cnvpr(const pugi::xml_node& node, const Fn& fn) {
+  for_each_element(node, [&fn](const pugi::xml_node& child) {
+    if (local_name(child) == "cNvPr") {
+      fn(child);
+    }
+  });
+}
+
 inline constexpr const char* kNoObject = "object_id does not name a picture or chart";
 inline constexpr const char* kNotAbsolute = "anchor.kind may be absolute only on an object whose anchor is absolute";
 inline constexpr const char* kAbsoluteCells = "anchor.from_row and anchor.from_col must be 0 on an absolute anchor";
