@@ -285,12 +285,8 @@ fm_status_t dump_metadata(const fm_workbook_t* wb, bool json, std::ostream& out)
   }
   snapshot << "[tables]\n";
   doc += "],\"tables\":[";
-  std::size_t n_sheets_for_tables = 0;
-  if (auto rc = fm_workbook_get_sheet_count(wb, &n_sheets_for_tables); rc != 0) {
-    return rc;
-  }
   bool first_table = true;
-  for (std::size_t sheet_index = 0; sheet_index < n_sheets_for_tables; ++sheet_index) {
+  for (std::size_t sheet_index = 0; sheet_index < n_sheets; ++sheet_index) {
     // Only a worksheet holds tables.
     std::int32_t kind = FM_SHEET_KIND_WORKSHEET;
     if (auto rc = fm_sheet_get_kind(wb, sheet_index, &kind); rc != 0) {
