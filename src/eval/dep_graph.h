@@ -27,9 +27,11 @@
 #ifndef FORMULON_EVAL_DEP_GRAPH_H_
 #define FORMULON_EVAL_DEP_GRAPH_H_
 
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
+#include <type_traits>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -99,6 +101,48 @@ struct CellRelocation {
     return node.sheet_id != sheet_id || apply(context, node.row, node.col);
   }
 };
+
+/// Moves every key of `keys`, an unordered set or map keyed by `CellNodeId`, that `relocation` relocates, and
+/// erases every key it removes. Moving keys are all detached before any lands, so a key may take another's old
+/// slot. Returns whether any key changed.
+template <typename Keyed>
+bool relocate_keys(Keyed& keys, const CellRelocation& relocation) {
+  constexpr bool kIsSet = std::is_same<typename Keyed::key_type, typename Keyed::value_type>::value;
+  const auto key_of = [](const typename Keyed::value_type& value) -> CellNodeId {
+    if constexpr (kIsSet) {
+      return value;
+    } else {
+      return value.first;
+    }
+  };
+  bool changed = false;
+  std::vector<typename Keyed::node_type> moved;
+  for (auto it = keys.begin(); it != keys.end();) {
+    CellNodeId to = key_of(*it);
+    if (!relocation.relocate(to)) {
+      it = keys.erase(it);
+      changed = true;
+      continue;
+    }
+    if (to == key_of(*it)) {
+      ++it;
+      continue;
+    }
+    typename Keyed::node_type node = keys.extract(it++);
+    if constexpr (kIsSet) {
+      node.value() = to;
+    } else {
+      node.key() = to;
+    }
+    moved.push_back(std::move(node));
+  }
+  for (typename Keyed::node_type& node : moved) {
+    const bool inserted = keys.insert(std::move(node)).inserted;
+    assert(inserted && "a relocation must be injective on the keys it keeps");
+    (void)inserted;
+  }
+  return changed || !moved.empty();
+}
 
 /// Hash for `CellNodeId` suitable for `std::unordered_map` /
 /// `std::unordered_set`. Column-major packing: distinct for every sheet cell,
@@ -295,6 +339,12 @@ class DepGraph {
   /// adjacency order. Dynamic-reference provenance on an edge touching a moved node is dropped, since its reader
   /// relearns it when it next runs. Cells the relocation removes must have no edges left.
   void rekey_cells(const CellRelocation& relocation);
+
+  /// Cells with an edge that `relocation` removes, in no particular order.
+  std::vector<CellNodeId> cells_removed_by(const CellRelocation& relocation) const;
+
+  /// Drops the dynamic-reference provenance of every edge, as `clear_dynamic_dependencies_of` does per reader.
+  void clear_all_dynamic_dependencies();
 
   /// Removes `node` from the graph entirely.
   ///

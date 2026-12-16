@@ -53,6 +53,13 @@ class SpillProducerIndex {
 
   void clear() noexcept { by_sheet_.clear(); }
 
+  /// Moves the producers `relocation` relocates and drops those it removes.
+  void rekey(const CellRelocation& relocation) {
+    if (has_sheet(relocation.sheet_id)) {
+      (void)relocate_keys(by_sheet_[relocation.sheet_id], relocation);
+    }
+  }
+
   /// True when at least one producer was ever recorded at or past `sheet_id`'s slot.
   bool has_sheet(std::size_t sheet_id) const noexcept { return sheet_id < by_sheet_.size(); }
 

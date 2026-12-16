@@ -445,6 +445,7 @@ set(FORMULON_CORE_SOURCES
   src/eval/recalc_dynamic_reads.cpp
   src/eval/recalc_engine.cpp
   src/eval/recalc_engine_partial.cpp
+  src/eval/recalc_engine_rekey.cpp
   src/eval/recalc_engine_spill.cpp
   src/eval/cell_evaluator.cpp
   src/eval/error_origin.cpp

@@ -1,0 +1,271 @@
+//
+// Structural-edit re-key: applies a row/column edit's cell rule to the engine's cell-keyed state in place, so a
+// formula whose dependencies move with it keeps its registration instead of being extracted again.
+//
+// The caller unregisters the formulas the edit removes and names the formulas that must register again (their
+// dependency shape changed). Everything else moves by `shift_cell`: graph nodes and edges, range owners, the
+// cell-keyed sets. A range rectangle on the edited sheet either stays outside the moving region, translates
+// with it, or keeps its extent while cells move inside it (a whole-axis rectangle, or one crossing a band
+// edit's band); the last kind has its formula-cell edges rebuilt once the sheet has moved.
+
+#include <algorithm>
+#include <cassert>
+#include <cstdint>
+#include <mutex>
+#include <string>
+#include <unordered_set>
+#include <utility>
+#include <vector>
+
+#include "eval/dep_graph.h"
+#include "eval/recalc_engine.h"
+#include "sheet.h"
+#include "sheet_metadata.h"
+#include "utils/a1_ref.h"
+#include "workbook.h"
+
+namespace formulon::eval {
+namespace {
+
+bool apply_structural_edit(const void* context, std::uint32_t& row, std::uint32_t& col) noexcept {
+  return shift_cell(*static_cast<const StructuralEdit*>(context), row, col);
+}
+
+enum class RangeFate : std::uint8_t { kUntouched, kTranslated, kKept };
+
+// How a rectangle on the edited sheet meets the edit. Rectangles the edit reshapes (a straddling insert, a
+// clamp, a band-delete shrink, a far end pushed off the grid) belong only to formulas that register again, so
+// none reaches here.
+RangeFate classify_range(const CellRangeDependency& range, const StructuralEdit& edit, CellRangeDependency* moved) {
+  const bool row_axis = edit.row_axis;
+  const std::uint32_t axial_first = row_axis ? range.row_first : range.col_first;
+  const std::uint32_t axial_last = row_axis ? range.row_last : range.col_last;
+  const std::uint32_t perp_first = row_axis ? range.col_first : range.row_first;
+  const std::uint32_t perp_last = row_axis ? range.col_last : range.row_last;
+  if (axial_last < edit.index ||
+      (edit.band.has_value() && (perp_last < edit.band->first || perp_first > edit.band->last))) {
+    return RangeFate::kUntouched;
+  }
+  const bool whole_axis = axial_first == 0U && axial_last == a1::axis_extent(row_axis) - 1U;
+  const bool inside_band = !edit.band.has_value() || (edit.band->first <= perp_first && perp_last <= edit.band->last);
+  if (whole_axis || !inside_band) {
+    return RangeFate::kKept;
+  }
+  assert(axial_first >= edit.index && "a rectangle straddling the edit belongs to formulas that register again");
+  *moved = range;
+  const bool first_kept = shift_cell(edit, moved->row_first, moved->col_first);
+  const bool last_kept = shift_cell(edit, moved->row_last, moved->col_last);
+  assert(first_kept && last_kept && "a rectangle the edit cuts belongs to formulas that register again");
+  (void)first_kept;
+  (void)last_kept;
+  return RangeFate::kTranslated;
+}
+
+std::string cell_text(CellNodeId cell) {
+  return std::to_string(cell.sheet_id) + ':' + std::to_string(cell.row) + ':' + std::to_string(cell.col);
+}
+
+std::string range_text(const CellRangeDependency& range) {
+  return std::to_string(range.sheet_id) + ':' + std::to_string(range.row_first) + ':' +
+         std::to_string(range.col_first) + ':' + std::to_string(range.row_last) + ':' + std::to_string(range.col_last);
+}
+
+}  // namespace
+
+std::vector<CellNodeId> RecalcEngine::rekey_for_structural_edit(std::uint16_t sheet_id, const StructuralEdit& edit,
+                                                                const std::vector<CellNodeId>& reregister,
+                                                                const std::vector<CellNodeId>& rewritten) {
+  std::lock_guard<std::mutex> guard(mutex_);
+  return rekey_for_structural_edit_locked(sheet_id, edit, reregister, rewritten);
+}
+
+void RecalcEngine::finish_structural_edit(const Workbook& workbook) {
+  std::lock_guard<std::mutex> guard(mutex_);
+  finish_structural_edit_locked(workbook);
+}
+
+std::string RecalcEngine::structural_digest_for_testing() const {
+  std::lock_guard<std::mutex> guard(mutex_);
+  const auto node_text = [this](CellNodeId node) {
+    return is_range_node(node) ? "range " + range_text(range_dependencies_.range_of(node.row)) : cell_text(node);
+  };
+  std::vector<std::string> lines;
+  std::unordered_set<CellNodeId, CellNodeIdHash> nodes;
+  graph_.collect_nodes(&nodes);
+  for (const CellNodeId node : nodes) {
+    for (const CellNodeId dependency : graph_.dependencies_of_ref(node)) {
+      std::string line = "edge " + node_text(node) + " -> " + node_text(dependency);
+      if (graph_.has_dependency_source(node, dependency, DepGraph::DependencySource::kAuthored)) {
+        line += " authored";
+      }
+      if (graph_.has_dependency_source(node, dependency, DepGraph::DependencySource::kSpillFootprint)) {
+        line += " footprint";
+      }
+      if (graph_.has_dependency_source(node, dependency, DepGraph::DependencySource::kDynamicReference)) {
+        line += " learned";
+      }
+      lines.push_back(std::move(line));
+    }
+  }
+  range_dependencies_.for_each_distinct_range(
+      [&lines](std::uint32_t range_id, const CellRangeDependency& range, const std::vector<CellNodeId>& owners) {
+        (void)range_id;
+        std::vector<CellNodeId> sorted = owners;
+        sort_cell_ids(sorted);
+        std::string line = "rect " + range_text(range) + " owners";
+        for (const CellNodeId owner : sorted) {
+          line += ' ' + cell_text(owner);
+        }
+        lines.push_back(std::move(line));
+      });
+  for (std::uint16_t sheet = 0; sheet < kRangeNodeSheetId; ++sheet) {
+    if (!referenced_cells_.references_sheet(sheet)) {
+      continue;
+    }
+    referenced_cells_.for_each_in(sheet, 0U, 0U, a1::kMaxRows - 1U, a1::kMaxCols - 1U,
+                                  [&lines, sheet](std::uint32_t row, std::uint32_t col) {
+                                    lines.push_back("referenced " + cell_text(CellNodeId{sheet, row, col}));
+                                  });
+  }
+  volatiles_.for_each([&](CellNodeId cell) {
+    lines.push_back("volatile " + cell_text(cell) +
+                    (volatiles_.contains_dynamic_reference(cell) ? " dynamic" : " value"));
+  });
+  for (std::size_t sheet = 0; potential_spill_producers_.has_sheet(sheet); ++sheet) {
+    for (const auto& [cell, potential] : potential_spill_producers_.on_sheet(sheet)) {
+      lines.push_back("spill " + cell_text(cell) + ' ' + std::to_string(static_cast<int>(potential)));
+    }
+  }
+  for (const CellNodeId cell : external_name_callers_) {
+    lines.push_back("external " + cell_text(cell));
+  }
+  for (const CellNodeId cell : host_thread_affine_cells_) {
+    lines.push_back("affine " + cell_text(cell));
+  }
+  for (const RegisteredThreeDSpan& entry : three_d_span_dependencies_) {
+    lines.push_back("span " + cell_text(entry.owner) + ' ' + std::to_string(entry.span.sheet_first) + ':' +
+                    std::to_string(entry.span.sheet_last));
+  }
+  std::sort(lines.begin(), lines.end());
+  std::string digest;
+  for (const std::string& line : lines) {
+    digest += line;
+    digest += '\n';
+  }
+  return digest;
+}
+
+std::vector<CellNodeId> RecalcEngine::LockedMutator::rekey_for_structural_edit(
+    std::uint16_t sheet_id, const StructuralEdit& edit, const std::vector<CellNodeId>& reregister,
+    const std::vector<CellNodeId>& rewritten) const {
+  return engine_.rekey_for_structural_edit_locked(sheet_id, edit, reregister, rewritten);
+}
+
+void RecalcEngine::LockedMutator::finish_structural_edit(const Workbook& workbook) const {
+  engine_.finish_structural_edit_locked(workbook);
+}
+
+void RecalcEngine::LockedMutator::drop_learned_dependencies() const {
+  engine_.graph_.clear_all_dynamic_dependencies();
+}
+
+std::vector<CellNodeId> RecalcEngine::rekey_for_structural_edit_locked(std::uint16_t sheet_id,
+                                                                       const StructuralEdit& edit,
+                                                                       const std::vector<CellNodeId>& reregister,
+                                                                       const std::vector<CellNodeId>& rewritten) {
+  const CellRelocation relocation{sheet_id, &apply_structural_edit, &edit};
+  graph_.begin_revision_batch();
+  graph_.advance_revision();
+
+  // Formulas that register again start from nothing, so no reshaped rectangle or #REF! target survives here.
+  for (const CellNodeId cell : reregister) {
+    forget_referenced_cells_locked(cell);
+    graph_.clear_dependencies_of(cell);
+    drop_cell_registrations_locked(cell);
+  }
+  for (const CellNodeId cell : rewritten) {
+    graph_.clear_dynamic_dependencies_of(cell);
+  }
+  // A removed cell wakes its readers and range watchers, as an unregistration does.
+  for (const CellNodeId cell : graph_.cells_removed_by(relocation)) {
+    for (const CellNodeId dependent : graph_.dependents_of_ref(cell)) {
+      dirty_.mark(dependent);
+    }
+    mark_range_dependents_dirty_locked(cell);
+    graph_.remove_node(cell);
+  }
+
+  std::vector<std::pair<std::uint32_t, CellRangeDependency>> moves;
+  range_dependencies_.for_each_distinct_range(
+      [&](std::uint32_t range_id, const CellRangeDependency& range, const std::vector<CellNodeId>& owners) {
+        (void)owners;
+        if (range.sheet_id != sheet_id) {
+          return;
+        }
+        CellRangeDependency moved;
+        switch (classify_range(range, edit, &moved)) {
+          case RangeFate::kUntouched:
+            break;
+          case RangeFate::kTranslated:
+            moves.emplace_back(range_id, moved);
+            break;
+          case RangeFate::kKept:
+            rekeyed_ranges_.push_back(range_id);
+            break;
+        }
+      });
+  range_dependencies_.move_ranges(moves);
+  range_dependencies_.rekey_owners(relocation);
+  graph_.rekey_cells(relocation);
+
+  referenced_cells_.rekey(relocation);
+  move_and_compact(three_d_span_dependencies_,
+                   [&relocation](RegisteredThreeDSpan& entry) { return relocation.relocate(entry.owner); });
+  (void)relocate_keys(three_d_span_owners_, relocation);
+  potential_spill_producers_.rekey(relocation);
+  volatiles_.rekey(relocation);
+  (void)relocate_keys(external_name_callers_, relocation);
+  (void)relocate_keys(host_thread_affine_cells_, relocation);
+  (void)relocate_keys(closure_candidates_, relocation);
+  (void)relocate_keys(unresolved_cycle_cells_, relocation);
+  (void)relocate_keys(cycle_readers_, relocation);
+  dirty_.rekey(relocation);
+  graph_.end_revision_batch();
+
+  std::vector<CellNodeId> registered_again;
+  registered_again.reserve(reregister.size());
+  for (CellNodeId cell : reregister) {
+    if (relocation.relocate(cell)) {
+      registered_again.push_back(cell);
+    }
+  }
+  sort_unique_cell_ids(registered_again);
+  return registered_again;
+}
+
+void RecalcEngine::finish_structural_edit_locked(const Workbook& workbook) {
+  graph_.begin_revision_batch();
+  for (const std::uint32_t range_id : rekeyed_ranges_) {
+    // An id released by a re-registration may since have been reused; its new owner built its edges.
+    const std::vector<CellNodeId>& owners = range_dependencies_.owners_of(range_id);
+    if (owners.empty()) {
+      continue;
+    }
+    const CellRangeDependency range = range_dependencies_.range_of(range_id);
+    const CellNodeId node = range_node(range_id);
+    graph_.clear_dependencies_of(node);
+    for (const CellAddress cell :
+         workbook.sheet(range.sheet_id)
+             .formula_cells_in(range.row_first, range.col_first, range.row_last, range.col_last)) {
+      graph_.add_dependency(node, CellNodeId{range.sheet_id, cell.row, cell.col});
+    }
+    // A cell moved into the rectangle can close a cycle through it that no registration reports.
+    for (const CellNodeId owner : owners) {
+      note_closure_candidate_locked(owner);
+    }
+  }
+  rekeyed_ranges_.clear();
+  graph_.end_revision_batch();
+}
+
+}  // namespace formulon::eval

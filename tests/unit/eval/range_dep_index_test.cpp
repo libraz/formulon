@@ -181,29 +181,5 @@ TEST(RangeDepIndex, RekeyOwnersMovesOwnersOntoVacatedKeys) {
   EXPECT_EQ(index.distinct_range_count(), 1U);
 }
 
-TEST(RangeDepIndex, EraseRangeFreesItsKeyBeforeAMoveLandsThere) {
-  RangeDepIndex index;
-  const CellNodeId reader_p = Make(0, 0, 5);
-  const CellNodeId reader_q = Make(0, 1, 5);
-  // A delete of rows 9..11 clamps P to 10..29999 while Q translates onto the same extent.
-  const CellRangeDependency p_old{1U, 10U, 29999U, 0U, 0U};
-  const CellRangeDependency q_old{1U, 13U, 30002U, 0U, 0U};
-  const CellRangeDependency other{1U, 40000U, 40001U, 0U, 0U};
-  const auto p = index.add(reader_p, p_old);
-  const auto q = index.add(reader_q, q_old);
-  index.add(reader_p, other);
-
-  index.erase_range(p.range_id);
-  index.move_ranges({{q.range_id, p_old}});
-
-  EXPECT_EQ(index.distinct_range_count(), 2U);
-  EXPECT_EQ(RangesAt(index, Make(1, 20000, 0)), std::vector<std::uint32_t>{q.range_id});
-  EXPECT_EQ(OwnersAt(index, Make(1, 20000, 0)), std::vector<CellNodeId>{reader_q});
-  EXPECT_EQ(OwnersAt(index, Make(1, 40000, 0)), std::vector<CellNodeId>{reader_p});
-  EXPECT_EQ(index.erase_owner(reader_p).size(), 1U);
-  EXPECT_EQ(index.erase_owner(reader_q).size(), 1U);
-  EXPECT_TRUE(index.empty());
-}
-
 }  // namespace
 }  // namespace formulon::eval

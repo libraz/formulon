@@ -606,6 +606,36 @@ void DepGraph::rekey_cells(const CellRelocation& relocation) {
   end_revision_batch();
 }
 
+std::vector<CellNodeId> DepGraph::cells_removed_by(const CellRelocation& relocation) const {
+  std::unordered_set<CellNodeId, CellNodeIdHash> removed;
+  const auto note = [&](CellNodeId node) {
+    CellNodeId to = node;
+    if (!relocation.relocate(to)) {
+      removed.insert(node);
+    }
+  };
+  for (const auto& entry : forward_) {
+    note(entry.first);
+  }
+  for (const auto& entry : reverse_) {
+    note(entry.first);
+  }
+  return std::vector<CellNodeId>(removed.begin(), removed.end());
+}
+
+void DepGraph::clear_all_dynamic_dependencies() {
+  std::vector<CellNodeId> readers;
+  readers.reserve(dynamic_by_dependent_.size());
+  for (const auto& entry : dynamic_by_dependent_) {
+    readers.push_back(entry.first);
+  }
+  begin_revision_batch();
+  for (const CellNodeId reader : readers) {
+    clear_dynamic_dependencies_of(reader);
+  }
+  end_revision_batch();
+}
+
 std::vector<CellNodeId> DepGraph::dependents_of(CellNodeId node) const {
   return dependents_of_ref(node);
 }

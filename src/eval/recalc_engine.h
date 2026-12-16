@@ -62,6 +62,7 @@
 #include "eval/spill_producer_index.h"
 #include "eval/volatile_tracker.h"
 #include "parser/ast.h"
+#include "sheet_metadata.h"
 #include "utils/error.h"
 #include "utils/expected.h"
 
@@ -263,6 +264,19 @@ class RecalcEngine {
     /// itself (`ExtractedDeps::calls_external_name`), in row-major order per
     /// sheet. Host function registration re-registers and dirties them.
     std::vector<CellNodeId> external_name_callers() const;
+    /// Applies a row/column edit on `sheet_id` to the engine's cell-keyed state in place, before the physical
+    /// move. The caller has already unregistered every formula the edit removes. `reregister` (old keys) are
+    /// the formulas whose dependencies do not move by the cell rule; their registrations are dropped here.
+    /// `rewritten` (old keys) are the formulas whose text the edit rewrote; their learned edges are dropped.
+    /// Returns the new keys of `reregister` in `CellNodeIdOrder`, for the caller to register after the move.
+    std::vector<CellNodeId> rekey_for_structural_edit(std::uint16_t sheet_id, const StructuralEdit& edit,
+                                                      const std::vector<CellNodeId>& reregister,
+                                                      const std::vector<CellNodeId>& rewritten) const;
+    /// After the physical move and the caller's registrations: rebuilds the formula-cell edges of every kept
+    /// rectangle the edit moved cells inside.
+    void finish_structural_edit(const Workbook& workbook) const;
+    /// Drops every learned (dynamic-reference) edge.
+    void drop_learned_dependencies() const;
     /// Returns the registered authored dependencies of `cell`.
     ExtractedDeps registered_static_dependencies(CellNodeId cell) const;
 
@@ -284,6 +298,18 @@ class RecalcEngine {
   /// Drops every edge owned by `cell` and removes it from the volatile
   /// tracker. Safe to call on a cell that was never registered (no-op).
   void unregister_formula(CellNodeId cell);
+
+  /// Locking forms of `LockedMutator::rekey_for_structural_edit` / `finish_structural_edit`.
+  std::vector<CellNodeId> rekey_for_structural_edit(std::uint16_t sheet_id, const StructuralEdit& edit,
+                                                    const std::vector<CellNodeId>& reregister,
+                                                    const std::vector<CellNodeId>& rewritten);
+  void finish_structural_edit(const Workbook& workbook);
+
+  /// One sorted line per registered fact: authored and footprint edges (a range node named by its rectangle),
+  /// rectangles with their owners, referenced cells, volatiles, spill producers, external-name and
+  /// thread-affine callers and 3-D span owners. Two engines that registered the same formulas at the same
+  /// cells agree on it, whatever order or history built them.
+  std::string structural_digest_for_testing() const;
 
   /// Drops only the outgoing dep-graph edges of `cell` (the cells it
   /// reads) and removes it from the volatile tracker. Incoming edges —
@@ -619,6 +645,12 @@ class RecalcEngine {
   // through friend access after taking `mutex_` itself.
   void register_formula_locked(CellNodeId cell, const parser::AstNode& ast, const Workbook& workbook);
   void unregister_formula_locked(CellNodeId cell);
+  std::vector<CellNodeId> rekey_for_structural_edit_locked(std::uint16_t sheet_id, const StructuralEdit& edit,
+                                                           const std::vector<CellNodeId>& reregister,
+                                                           const std::vector<CellNodeId>& rewritten);
+  void finish_structural_edit_locked(const Workbook& workbook);
+  /// Records `cell` for the next closure search, or gives up on candidates past the cap.
+  void note_closure_candidate_locked(CellNodeId cell);
   void clear_cell_dependencies_locked(CellNodeId cell, bool registered_formula_removed);
   void mark_dirty_locked(CellNodeId cell);
   void mark_range_dependents_dirty_locked(CellNodeId cell);
@@ -865,6 +897,8 @@ class RecalcEngine {
     void add(CellNodeId cell);
     void remove(CellNodeId cell);
     void clear() noexcept { by_sheet_.clear(); }
+    /// Moves the counts of the cells `relocation` relocates; it must remove none that is still referenced.
+    void rekey(const CellRelocation& relocation);
     bool empty() const noexcept;
     bool references_sheet(std::uint16_t sheet_id) const noexcept {
       return sheet_id < by_sheet_.size() && !by_sheet_[sheet_id].empty();
@@ -933,6 +967,8 @@ class RecalcEngine {
   static constexpr std::size_t kMaxClosureCandidates = 1024U;
   std::unordered_set<CellNodeId, CellNodeIdHash> closure_candidates_;
   bool closure_overflow_ = false;
+  // Kept rectangles a structural edit moved cells inside, rebuilt by `finish_structural_edit`.
+  std::vector<std::uint32_t> rekeyed_ranges_;
   mutable std::uint64_t closure_visits_ = 0U;
   std::uint64_t dirty_mark_count_ = 0U;
   std::uint32_t injected_calc_failures_ = 0U;

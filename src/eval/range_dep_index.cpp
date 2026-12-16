@@ -4,7 +4,6 @@
 
 #include "eval/range_dep_index.h"
 
-#include <algorithm>
 #include <cassert>
 #include <cstdint>
 #include <utility>
@@ -151,20 +150,6 @@ std::vector<std::uint32_t> RangeDepIndex::erase_owner(CellNodeId owner) {
   }
   ranges_by_owner_.erase(it);
   return released;
-}
-
-void RangeDepIndex::erase_range(std::uint32_t range_id) {
-  for (const CellNodeId owner : ranges_[range_id].owners) {
-    const auto it = ranges_by_owner_.find(owner);
-    assert(it != ranges_by_owner_.end());
-    std::vector<OwnedRange>& owned = it->second;
-    owned.erase(std::find_if(owned.begin(), owned.end(),
-                             [range_id](const OwnedRange& slot) { return slot.range_id == range_id; }));
-    if (owned.empty()) {
-      ranges_by_owner_.erase(it);
-    }
-  }
-  release_range(range_id);
 }
 
 void RangeDepIndex::move_ranges(const std::vector<std::pair<std::uint32_t, CellRangeDependency>>& moves) {

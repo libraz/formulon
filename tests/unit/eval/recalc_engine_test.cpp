@@ -2284,5 +2284,140 @@ TEST(RecalcEngine, FrozenCycleMembersSitOutALaterWave) {
   EXPECT_DOUBLE_EQ(c1.as_number(), 5.0);
 }
 
+// One formula per (sheet, row, col) cell, entered in order.
+struct FormulaAt {
+  std::size_t sheet;
+  std::uint32_t row;
+  std::uint32_t col;
+  const char* text;
+};
+
+Workbook WorkbookWith(const std::vector<FormulaAt>& formulas) {
+  Workbook wb = Workbook::create();
+  wb.add_sheet("Sheet2");
+  for (const FormulaAt& formula : formulas) {
+    EXPECT_TRUE(static_cast<bool>(wb.set_cell_formula(formula.sheet, formula.row, formula.col, formula.text)))
+        << formula.text;
+  }
+  return wb;
+}
+
+// Registers each cell of `after` into `before`'s engine, as a structural edit's caller does once the sheet has
+// moved, then finishes the edit against `after`.
+void RegisterAgainAndFinish(Workbook& before, const Workbook& after, const std::vector<CellNodeId>& cells) {
+  for (const CellNodeId cell : cells) {
+    const Cell* formula = after.sheet(cell.sheet_id).cell_at(cell.row, cell.col);
+    ASSERT_NE(formula, nullptr);
+    ASSERT_NE(formula->tree, nullptr);
+    before.recalc_engine().register_formula(cell, formula->tree->root(), after);
+  }
+  before.recalc_engine().finish_structural_edit(after);
+}
+
+TEST(StructuralRekey, InsertRowsMovesFormulasInPlace) {
+  Workbook before = WorkbookWith({{0U, 4U, 1U, "=A5+A1"},
+                                  {0U, 19U, 2U, "=SUM(A10:A12)"},
+                                  {0U, 0U, 3U, "=SUM(A:A)"},
+                                  {0U, 7U, 4U, "=RAND()+B5"},
+                                  {0U, 5U, 0U, "=1+1"},
+                                  {1U, 0U, 0U, "=Sheet1!B5*2"}});
+  Workbook after = WorkbookWith({{0U, 6U, 1U, "=A7+A1"},
+                                 {0U, 21U, 2U, "=SUM(A12:A14)"},
+                                 {0U, 0U, 3U, "=SUM(A:A)"},
+                                 {0U, 9U, 4U, "=RAND()+B7"},
+                                 {0U, 7U, 0U, "=1+1"},
+                                 {1U, 0U, 0U, "=Sheet1!B7*2"}});
+  StructuralEdit edit;
+  edit.index = 3U;
+  edit.count = 2U;
+  edit.row_axis = true;
+
+  EXPECT_TRUE(before.recalc_engine().rekey_for_structural_edit(0U, edit, {}, {CellNodeId{1U, 0U, 0U}}).empty());
+  RegisterAgainAndFinish(before, after, {});
+  EXPECT_EQ(before.recalc_engine().structural_digest_for_testing(),
+            after.recalc_engine().structural_digest_for_testing());
+}
+
+TEST(StructuralRekey, DeleteRowsRegistersAgainTheFormulasThatLostAReference) {
+  Workbook before = WorkbookWith({{0U, 1U, 1U, "=7*1"},
+                                  {0U, 9U, 1U, "=A3"},
+                                  {0U, 19U, 2U, "=A15*2"},
+                                  {0U, 0U, 3U, "=SUM(A5:A8)"},
+                                  {0U, 0U, 4U, "=B2+1"}});
+  Workbook after = WorkbookWith(
+      {{0U, 7U, 1U, "=#REF!"}, {0U, 17U, 2U, "=A13*2"}, {0U, 0U, 3U, "=SUM(A3:A6)"}, {0U, 0U, 4U, "=#REF!+1"}});
+  StructuralEdit edit;
+  edit.index = 1U;
+  edit.count = 2U;
+  edit.is_delete = true;
+  edit.row_axis = true;
+
+  before.recalc_engine().unregister_formula(CellNodeId{0U, 1U, 1U});
+  const std::vector<CellNodeId> again = before.recalc_engine().rekey_for_structural_edit(
+      0U, edit, {CellNodeId{0U, 9U, 1U}, CellNodeId{0U, 0U, 4U}}, {CellNodeId{0U, 0U, 3U}});
+  EXPECT_EQ(again, (std::vector<CellNodeId>{CellNodeId{0U, 0U, 4U}, CellNodeId{0U, 7U, 1U}}));
+  RegisterAgainAndFinish(before, after, again);
+  EXPECT_EQ(before.recalc_engine().structural_digest_for_testing(),
+            after.recalc_engine().structural_digest_for_testing());
+}
+
+TEST(StructuralRekey, BandDeleteRegistersAgainAReaderOfASmallCrossingRectangle) {
+  // C32 moves to C29, inside E1's rectangle, which keeps its extent because it crosses the band. The rectangle
+  // is small enough to be stored as per-cell edges, which the cell rule would move, so E1 registers again.
+  Workbook before = WorkbookWith({{0U, 0U, 4U, "=SUM(A5:C30)"}, {0U, 31U, 2U, "=E1"}});
+  Workbook after = WorkbookWith({{0U, 0U, 4U, "=SUM(A5:C30)"}, {0U, 28U, 2U, "=E1"}});
+  StructuralEdit edit;
+  edit.index = 9U;
+  edit.count = 3U;
+  edit.is_delete = true;
+  edit.row_axis = true;
+  edit.band = Band{1U, 3U};
+
+  const std::vector<CellNodeId> again =
+      before.recalc_engine().rekey_for_structural_edit(0U, edit, {CellNodeId{0U, 0U, 4U}}, {});
+  RegisterAgainAndFinish(before, after, again);
+  EXPECT_EQ(before.recalc_engine().structural_digest_for_testing(),
+            after.recalc_engine().structural_digest_for_testing());
+  std::uint64_t visited = 0U;
+  EXPECT_TRUE(before.recalc_engine().dep_graph().has_cycle(&visited));
+}
+
+TEST(StructuralRekey, BandDeleteRebuildsAWholeRowRectangleACellMovesInto) {
+  // Whole rows 5:30 cross the band and keep their extent; they are compact, so the rectangle stays and finish
+  // rebuilds its formula-cell edges, which now include C29 and close a cycle through E1.
+  Workbook before = WorkbookWith({{1U, 0U, 4U, "=SUM(Sheet1!5:30)"}, {0U, 31U, 2U, "=Sheet2!E1"}});
+  Workbook after = WorkbookWith({{1U, 0U, 4U, "=SUM(Sheet1!5:30)"}, {0U, 28U, 2U, "=Sheet2!E1"}});
+  StructuralEdit edit;
+  edit.index = 9U;
+  edit.count = 3U;
+  edit.is_delete = true;
+  edit.row_axis = true;
+  edit.band = Band{1U, 3U};
+
+  EXPECT_TRUE(before.recalc_engine().rekey_for_structural_edit(0U, edit, {}, {}).empty());
+  RegisterAgainAndFinish(before, after, {});
+  EXPECT_EQ(before.recalc_engine().structural_digest_for_testing(),
+            after.recalc_engine().structural_digest_for_testing());
+  std::uint64_t visited = 0U;
+  EXPECT_TRUE(before.recalc_engine().dep_graph().has_cycle(&visited));
+}
+
+TEST(StructuralRekey, TranslatedRectanglesMayTakeEachOthersOldExtent) {
+  Workbook before = WorkbookWith({{0U, 0U, 2U, "=SUM(A13:A20)"}, {0U, 1U, 2U, "=SUM(A10:A17)"}});
+  Workbook after = WorkbookWith({{0U, 0U, 2U, "=SUM(A10:A17)"}, {0U, 1U, 2U, "=SUM(A7:A14)"}});
+  StructuralEdit edit;
+  edit.index = 3U;
+  edit.count = 3U;
+  edit.is_delete = true;
+  edit.row_axis = true;
+
+  EXPECT_TRUE(before.recalc_engine()
+                  .rekey_for_structural_edit(0U, edit, {}, {CellNodeId{0U, 0U, 2U}, CellNodeId{0U, 1U, 2U}})
+                  .empty());
+  RegisterAgainAndFinish(before, after, {});
+  EXPECT_EQ(before.recalc_engine().structural_digest_for_testing(),
+            after.recalc_engine().structural_digest_for_testing());
+}
+
 }  // namespace
 }  // namespace formulon::eval

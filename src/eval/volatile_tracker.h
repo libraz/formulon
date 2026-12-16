@@ -74,6 +74,9 @@ class VolatileTracker {
   /// Removes `cell` from the volatile set. No-op when absent.
   void unregister_cell(CellNodeId cell) { cells_.erase(cell); }
 
+  /// Moves the cells `relocation` relocates and drops those it removes.
+  void rekey(const CellRelocation& relocation) { (void)relocate_keys(cells_, relocation); }
+
   /// Whether `cell` is currently registered as volatile, in either class.
   bool contains(CellNodeId cell) const { return cells_.find(cell) != cells_.end(); }
 

@@ -506,6 +506,34 @@ void RecalcEngine::ReferencedCellIndex::remove(CellNodeId cell) {
   }
 }
 
+void RecalcEngine::ReferencedCellIndex::rekey(const CellRelocation& relocation) {
+  if (relocation.sheet_id >= by_sheet_.size()) {
+    return;
+  }
+  std::map<std::uint64_t, std::uint32_t>& cells = by_sheet_[relocation.sheet_id];
+  std::vector<std::pair<std::uint64_t, std::uint32_t>> moved;
+  for (auto it = cells.begin(); it != cells.end();) {
+    CellNodeId cell{relocation.sheet_id, static_cast<std::uint32_t>(it->first >> 32U),
+                    static_cast<std::uint32_t>(it->first & 0xFFFFFFFFULL)};
+    const bool kept = relocation.relocate(cell);
+    assert(kept && "a removed cell keeps no authored reader");
+    const std::uint64_t to = key(cell.row, cell.col);
+    if (!kept || to != it->first) {
+      if (kept) {
+        moved.emplace_back(to, it->second);
+      }
+      it = cells.erase(it);
+      continue;
+    }
+    ++it;
+  }
+  for (const auto& [to, count] : moved) {
+    const bool inserted = cells.emplace(to, count).second;
+    assert(inserted);
+    (void)inserted;
+  }
+}
+
 bool RecalcEngine::ReferencedCellIndex::empty() const noexcept {
   return std::all_of(by_sheet_.begin(), by_sheet_.end(), [](const auto& cells) { return cells.empty(); });
 }
@@ -902,14 +930,19 @@ void RecalcEngine::register_formula_locked(CellNodeId cell, const parser::AstNod
     host_thread_affine_cells_.insert(cell);
   }
   potential_spill_producers_.update(cell, spill_potential(ast));
-  if (!closure_overflow_) {
-    closure_candidates_.insert(cell);
-    if (closure_candidates_.size() > kMaxClosureCandidates) {
-      closure_candidates_.clear();
-      closure_overflow_ = true;
-    }
-  }
+  note_closure_candidate_locked(cell);
   graph_.end_revision_batch();
+}
+
+void RecalcEngine::note_closure_candidate_locked(CellNodeId cell) {
+  if (closure_overflow_) {
+    return;
+  }
+  closure_candidates_.insert(cell);
+  if (closure_candidates_.size() > kMaxClosureCandidates) {
+    closure_candidates_.clear();
+    closure_overflow_ = true;
+  }
 }
 
 void RecalcEngine::unregister_formula(CellNodeId cell) {

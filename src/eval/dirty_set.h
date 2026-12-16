@@ -48,6 +48,14 @@ class DirtySet {
     }
   }
 
+  /// Moves the marks `relocation` relocates and drops those it removes. A mark leaving its old key counts as
+  /// leaving the set, so the generation advances.
+  void rekey(const CellRelocation& relocation) {
+    if (relocate_keys(cells_, relocation)) {
+      ++generation_;
+    }
+  }
+
   /// Empties the set.
   void clear() noexcept {
     cells_.clear();
