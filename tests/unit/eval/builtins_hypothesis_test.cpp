@@ -392,6 +392,31 @@ TEST(HypothesisZTest, SubnormalGivenSigmaIsNum) {
   EXPECT_EQ(v.as_error(), ErrorCode::Num);
 }
 
+TEST(HypothesisZTest, SubnormalSigmaAboveZeroTestGivesHalf) {
+  // 1e-308 passes the zero test (>= 2^-1026); dividing by it yields z = 0.
+  const Value v = EvalSource("=Z.TEST({1E-307,2E-307,3E-307}, 1.5E-307, 3.25E-308-2.25E-308)");
+  ASSERT_TRUE(v.is_number());
+  EXPECT_EQ(v.as_number(), 0.5);
+}
+
+TEST(HypothesisZTest, SubnormalNumeratorProductFlushes) {
+  const Value v = EvalSource("=Z.TEST({3E-308,3E-308,3E-308}, 2.5E-308, 1E-300)");
+  ASSERT_TRUE(v.is_number());
+  EXPECT_EQ(v.as_number(), 0.5);
+}
+
+TEST(HypothesisZTest, TextSigmaIsCheckedBeforeNoData) {
+  const Value v = EvalSource("=Z.TEST({\"a\",\"b\"}, 1, \"s\")");
+  ASSERT_TRUE(v.is_error());
+  EXPECT_EQ(v.as_error(), ErrorCode::Value);
+}
+
+TEST(HypothesisZTest, SingleSampleWithSigmaIsDiv0) {
+  const Value v = EvalSource("=Z.TEST({1}, 1, 1)");
+  ASSERT_TRUE(v.is_error());
+  EXPECT_EQ(v.as_error(), ErrorCode::Div0);
+}
+
 TEST(HypothesisZTest, TinyNormalSpreadStillComputes) {
   // Squares of 1e-150 stay normal, so the statistic is computed (x equals the mean).
   const Value v = EvalSource("=Z.TEST({0,1E-150,2E-150}, 1E-150)");

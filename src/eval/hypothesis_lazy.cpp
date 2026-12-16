@@ -14,6 +14,7 @@
 
 #include "eval/hypothesis_lazy.h"
 
+#include <cfloat>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -274,16 +275,7 @@ Value eval_z_test_lazy(const parser::AstNode& call, Arena& arena, const Function
   if (!collect_single_array_numeric(call.as_call_arg(0), arena, registry, ctx, &samples, &err)) {
     return err;
   }
-  if (samples.empty()) {
-    return Value::error(ErrorCode::NA);
-  }
-  FinalStepSnapSum total;
-  for (double v : samples) {
-    total.add(v);
-  }
-  const double n = static_cast<double>(samples.size());
-  const double mean = total.result() / n;
-
+  // A given sigma is type-checked before the no-data #N/A, as `x` is.
   double sigma = 0.0;
   if (arity == 3U) {
     const Value sigma_v = eval_node(call.as_call_arg(2), arena, registry, ctx);
@@ -293,17 +285,30 @@ Value eval_z_test_lazy(const parser::AstNode& call, Arena& arena, const Function
     if (!sigma_v.is_number()) {
       return Value::error(ErrorCode::Value);
     }
-    // A subnormal sigma counts as zero.
-    sigma = flush_subnormal(sigma_v.as_number());
-    if (sigma <= 0.0) {
+    sigma = sigma_v.as_number();
+  }
+  if (samples.empty()) {
+    return Value::error(ErrorCode::NA);
+  }
+  // A single sample is #DIV/0! even with sigma given.
+  if (samples.size() < 2U) {
+    return Value::error(ErrorCode::Div0);
+  }
+  FinalStepSnapSum total;
+  for (double v : samples) {
+    total.add(v);
+  }
+  const double n = static_cast<double>(samples.size());
+  const double mean = total.result() / n;
+
+  if (arity == 3U) {
+    // Excel's one-sided zero test, not a flush: a subnormal above 2^-1026 passes.
+    if (sigma < 0.0 || tests_as_zero(sigma)) {
       return Value::error(ErrorCode::Num);
     }
   } else {
-    // Sample SD (two-pass) needs n >= 2; a zero SD is #DIV/0!. Squares and the
-    // quotient flush subnormals, as Excel's `*` and `/` do.
-    if (samples.size() < 2U) {
-      return Value::error(ErrorCode::Div0);
-    }
+    // Sample SD (two-pass); a zero SD is #DIV/0!. Squares and the quotient
+    // flush subnormals, as Excel's `*` and `/` do.
     double ss = 0.0;
     for (double v : samples) {
       ss += flush_subnormal((v - mean) * (v - mean));
@@ -314,8 +319,10 @@ Value eval_z_test_lazy(const parser::AstNode& call, Arena& arena, const Function
     }
   }
 
+  // The product flushes; a subnormal sigma that passed the zero test divides to 0.
+  const double scaled = flush_subnormal(std::sqrt(n) * (mean - x));
+  const double z = std::fabs(sigma) < DBL_MIN ? 0.0 : flush_subnormal(scaled / sigma);
   // Upper-tail area of the standard normal at z.
-  const double z = (std::sqrt(n) * (mean - x)) / sigma;
   const double p = stats::erfc_excel(z * stats::kInvSqrt2) * 0.5;
   return to_finite_value(p);
 }
