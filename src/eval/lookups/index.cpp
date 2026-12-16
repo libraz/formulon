@@ -738,6 +738,77 @@ Value index_grid(const parser::AstNode& call, const Value& grid, Arena& arena, c
                     c == 0U ? view.cols : 1U, arena);
 }
 
+// Where INDEX reads a non-grid source: a deferred reference table, cells, or
+// the error it fails with. `source` may point at `table`, so it stays put.
+struct ResolvedIndexSource {
+  ReferenceTable table;
+  bool by_reference = false;
+  ErrorCode error = ErrorCode::Value;
+  std::optional<IndexSource> source;
+};
+
+// Resolves `source_node` into `*out`. A single-cell pick reads one cell by its
+// declared position, so the whole-axis extent walk waits until a selection
+// spans a line or more; a picked reference needs no source at all.
+void resolve_index_source(const parser::AstNode& source_node, const Value& source_ref, bool picks_reference,
+                          Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
+                          ResolvedIndexSource* out) {
+  const bool evaluated_source = source_node.kind() == parser::NodeKind::Call ||
+                                source_node.kind() == parser::NodeKind::NameRef ||
+                                source_node.kind() == parser::NodeKind::Literal;
+  if (picks_reference && evaluated_source) {
+    out->by_reference = true;
+    return;
+  }
+  if (evaluated_source && evaluates_to_reference(source_node)) {
+    // The call answered a value or an error, read as the source's cells.
+    if (source_ref.is_error()) {
+      out->error = source_ref.as_error();
+    } else {
+      out->source.emplace(value_cells(source_ref), value_rows(source_ref), value_cols(source_ref));
+    }
+    return;
+  }
+  const Expected<bool, ErrorCode> by_reference =
+      resolve_reference_table(source_node, ctx, &out->table, TableWalk::kDeferred);
+  if (!by_reference) {
+    out->error = by_reference.error();
+    return;
+  }
+  out->by_reference = by_reference.value();
+  if (out->by_reference) {
+    out->source.emplace(out->table);
+    return;
+  }
+  auto resolved = resolve_range_arg(source_node, arena, registry, ctx);
+  if (resolved) {
+    out->source.emplace(std::move(resolved.value().cells), resolved.value().rows, resolved.value().cols);
+  } else {
+    out->error = resolved.error();
+  }
+}
+
+// Reads every cell of a resolved source for an array row or column selector;
+// false with `out->error` set when it cannot be read.
+bool load_for_array_selector(const Value& source_ref, bool picks_reference, Arena& arena,
+                             const FunctionRegistry& registry, const EvalContext& ctx, ResolvedIndexSource* out) {
+  if (picks_reference && !out->source.has_value()) {
+    auto cells = deref_cells(source_ref, /*allow_span3d=*/false, arena, registry, ctx, ReadCount::kCounted);
+    if (!cells) {
+      out->error = cells.error();
+      return false;
+    }
+    out->source.emplace(std::move(cells.value().cells), cells.value().rows, cells.value().cols);
+  } else {
+    const auto walked = walk_reference_table(&out->table, ctx);
+    if (!walked) {
+      out->error = walked.error();
+      return false;
+    }
+  }
+  return out->source->load(arena, registry, ctx, &out->error);
+}
+
 // INDEX with its `area_num` already evaluated (null when omitted).
 Value index_in_area(const parser::AstNode& call, const Value* area_num, Arena& arena, const FunctionRegistry& registry,
                     const EvalContext& ctx) {
@@ -751,39 +822,12 @@ Value index_in_area(const parser::AstNode& call, const Value* area_num, Arena& a
     return index_grid(call, source_ref, arena, registry, ctx);
   }
   const bool picks_reference = is_one_area_ref(source_ref);
-  // A single-cell pick reads one cell by its declared position, so the
-  // whole-axis extent walk waits until a selection spans a line or more.
-  ReferenceTable table;
-  Expected<bool, ErrorCode> by_reference = false;
-  ErrorCode source_error = ErrorCode::Value;
-  std::optional<IndexSource> source;
-  const bool evaluated_source = source_node.kind() == parser::NodeKind::Call ||
-                                source_node.kind() == parser::NodeKind::NameRef ||
-                                source_node.kind() == parser::NodeKind::Literal;
-  if (picks_reference && evaluated_source) {
-    by_reference = true;
-  } else if (evaluated_source && evaluates_to_reference(source_node)) {
-    // The call answered a value or an error, read as the source's cells.
-    if (source_ref.is_error()) {
-      source_error = source_ref.as_error();
-    } else {
-      source.emplace(value_cells(source_ref), value_rows(source_ref), value_cols(source_ref));
-    }
-  } else {
-    by_reference = resolve_reference_table(source_node, ctx, &table, TableWalk::kDeferred);
-    if (!by_reference) {
-      source_error = by_reference.error();
-    } else if (by_reference.value()) {
-      source.emplace(table);
-    } else {
-      auto resolved = resolve_range_arg(source_node, arena, registry, ctx);
-      if (resolved) {
-        source.emplace(std::move(resolved.value().cells), resolved.value().rows, resolved.value().cols);
-      } else {
-        source_error = resolved.error();
-      }
-    }
-  }
+  ResolvedIndexSource resolved_source;
+  resolve_index_source(source_node, source_ref, picks_reference, arena, registry, ctx, &resolved_source);
+  ReferenceTable& table = resolved_source.table;
+  const bool by_reference = resolved_source.by_reference;
+  ErrorCode& source_error = resolved_source.error;
+  std::optional<IndexSource>& source = resolved_source.source;
   const std::uint32_t rows = picks_reference ? area_rows(source_ref) : source.has_value() ? source->rows() : 0U;
   const std::uint32_t cols = picks_reference ? area_cols(source_ref) : source.has_value() ? source->cols() : 0U;
   bool source_ok = picks_reference || source.has_value();
@@ -796,24 +840,8 @@ Value index_in_area(const parser::AstNode& call, const Value* area_num, Arena& a
     col_val = eval_node(call.as_call_arg(2), arena, registry, ctx);
   }
   if (row_val.is_array() || col_val.is_array()) {
-    if (picks_reference && !source.has_value()) {
-      auto cells = deref_cells(source_ref, /*allow_span3d=*/false, arena, registry, ctx, ReadCount::kCounted);
-      if (cells) {
-        source.emplace(std::move(cells.value().cells), cells.value().rows, cells.value().cols);
-      } else {
-        source_error = cells.error();
-        source_ok = false;
-      }
-    } else if (source_ok) {
-      const auto walked = walk_reference_table(&table, ctx);
-      if (!walked) {
-        source_error = walked.error();
-        source_ok = false;
-      }
-    }
-    if (source_ok && !source->load(arena, registry, ctx, &source_error)) {
-      source_ok = false;
-    }
+    source_ok =
+        source_ok && load_for_array_selector(source_ref, picks_reference, arena, registry, ctx, &resolved_source);
     const IndexSource no_source(std::vector<Value>{}, 0U, 0U);
     return eval_index_array_selector(source_ok ? *source : no_source, source_ok && rows != 0U && cols != 0U,
                                      source_error, row_val, col_explicit ? &col_val : nullptr, col_explicit, arena);
@@ -828,9 +856,8 @@ Value index_in_area(const parser::AstNode& call, const Value* area_num, Arena& a
   if (!decode_row_col(row_val, col_val, col_explicit, &row, &col, &decode_error)) {
     return Value::error(decode_error);
   }
-  ASSIGN_OR_RETURN_WITH(
-      const auto pick, index_pick(rows, cols, row.index, col.index, col_explicit, by_reference && by_reference.value()),
-      Value::error);
+  ASSIGN_OR_RETURN_WITH(const auto pick, index_pick(rows, cols, row.index, col.index, col_explicit, by_reference),
+                        Value::error);
   if (picks_reference) {
     return picked_reference(source_ref, pick, arena);
   }
@@ -849,7 +876,7 @@ Value index_in_area(const parser::AstNode& call, const Value* area_num, Arena& a
   }
   const Value cell = source->cell(pick.row, pick.col, arena, registry, ctx);
   // A row number alone over a multi-row column array (not a reference) picks a 1x1 array.
-  if (!col_explicit && cols == 1U && rows > 1U && !(by_reference && by_reference.value())) {
+  if (!col_explicit && cols == 1U && rows > 1U && !by_reference) {
     ArrayValue* one = array_from_values(1U, 1U, &cell, 1U, arena);
     if (one == nullptr) {
       return Value::error(ErrorCode::Num);
