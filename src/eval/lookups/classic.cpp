@@ -261,11 +261,11 @@ Value eval_table_lookup_lazy(const parser::AstNode& call, Arena& arena, const Fu
   if (rows == 0U || cols == 0U) {
     return fail_lookup(lookup, arena, Value::error(ErrorCode::Ref));
   }
+  const bool read_by_reference = by_reference.value();
 
   // A one-cell table holding an error is no table at all.
   if (rows == 1U && cols == 1U) {
-    const Value only =
-        (by_reference && by_reference.value()) ? read_table_cell(table, 0U, 0U, arena, registry, ctx) : cells.front();
+    const Value only = read_by_reference ? read_table_cell(table, 0U, 0U, arena, registry, ctx) : cells.front();
     if (only.is_error()) {
       return fail_lookup(lookup, arena, Value::error(ErrorCode::NA));
     }
@@ -321,7 +321,6 @@ Value eval_table_lookup_lazy(const parser::AstNode& call, Arena& arena, const Fu
 
   // A reference table is scanned along its walked extent -- the same cells
   // a full expansion would scan -- and only the scanned line is read.
-  const bool read_by_reference = by_reference && by_reference.value();
   const std::vector<Value>* scan_cells = &cells;
   std::uint32_t scan_rows = rows;
   std::uint32_t scan_cols = cols;
