@@ -4,6 +4,7 @@
 #include "eval/dep_graph.h"
 
 #include <algorithm>
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
@@ -53,6 +54,68 @@ constexpr std::uint8_t all_source_bits() noexcept {
 }
 
 constexpr std::uint8_t kAllSourceBits = all_source_bits();
+
+// Numbers a graph walk's nodes 0..size()-1 in insertion order, so per-node walk state lives in flat vectors.
+// Open addressing over a table fixed at construction: one allocation, no per-node node or bucket.
+class DenseNodeIndex {
+ public:
+  static constexpr std::uint32_t kAbsent = UINT32_MAX;
+
+  explicit DenseNodeIndex(std::size_t max_nodes) {
+    unsigned bits = 4U;
+    while ((std::size_t{1} << bits) < max_nodes * 2U) {
+      ++bits;
+    }
+    shift_ = 64U - bits;
+    mask_ = (std::size_t{1} << bits) - 1U;
+    slots_.assign(mask_ + 1U, Slot{CellNodeId{}, kAbsent});
+    nodes_.reserve(max_nodes);
+  }
+
+  /// The id of `node`, numbering it next when new. At most `max_nodes` distinct nodes.
+  std::uint32_t intern(CellNodeId node) {
+    Slot& slot = slots_[probe(node)];
+    if (slot.id == kAbsent) {
+      assert(nodes_.size() < nodes_.capacity());
+      slot = Slot{node, static_cast<std::uint32_t>(nodes_.size())};
+      nodes_.push_back(node);
+    }
+    return slot.id;
+  }
+
+  /// The id of `node`, or `kAbsent`.
+  std::uint32_t find(CellNodeId node) const { return slots_[probe(node)].id; }
+
+  CellNodeId node(std::uint32_t id) const { return nodes_[id]; }
+  std::size_t size() const noexcept { return nodes_.size(); }
+
+ private:
+  struct Slot {
+    CellNodeId key;
+    std::uint32_t id;
+  };
+  static constexpr unsigned kBlockBits = 4U;
+  static constexpr std::size_t kBlockMask = (std::size_t{1} << kBlockBits) - 1U;
+
+  std::size_t probe(CellNodeId node) const {
+    // Sixteen vertically adjacent cells share a block, so a chain's next lookup stays in cache; blocks are
+    // scattered by Fibonacci hashing, which keeps a wide row from clustering under the mask.
+    const std::uint64_t block = static_cast<std::uint64_t>(node.row >> kBlockBits) |
+                                (static_cast<std::uint64_t>(node.col) << 16U) |
+                                (static_cast<std::uint64_t>(node.sheet_id) << 30U);
+    std::size_t slot =
+        (static_cast<std::size_t>((block * 0x9E3779B97F4A7C15ULL) >> shift_) & ~kBlockMask) | (node.row & kBlockMask);
+    while (slots_[slot].id != kAbsent && slots_[slot].key != node) {
+      slot = (slot + 1U) & mask_;
+    }
+    return slot;
+  }
+
+  std::vector<Slot> slots_;
+  std::vector<CellNodeId> nodes_;
+  unsigned shift_ = 0U;
+  std::size_t mask_ = 0U;
+};
 
 }  // namespace
 
@@ -529,35 +592,45 @@ bool DepGraph::has_cycle(std::uint64_t* visited) const {
   // still on the path closes a cycle. Every node with an edge is reached from
   // a `forward_` key, since empty adjacency buckets are erased.
   enum : std::uint8_t { kOnPath = 1U, kDone = 2U };
-  std::unordered_map<CellNodeId, std::uint8_t, CellNodeIdHash> colour;
+  DenseNodeIndex index(forward_.size() + reverse_.size());
+  std::vector<std::uint8_t> colour;
   colour.reserve(forward_.size() + reverse_.size());
+  // Interns `node`; whether it was unseen before this call.
+  const auto reach = [&](CellNodeId node, std::uint32_t* id) {
+    *id = index.intern(node);
+    if (*id == colour.size()) {
+      colour.push_back(kOnPath);
+      return true;
+    }
+    return false;
+  };
   struct Frame {
     const std::vector<CellNodeId>* adjacency;
     std::size_t next;
-    std::uint8_t* colour;
+    std::uint32_t id;
   };
   std::vector<Frame> frames;
   bool cyclic = false;
   for (const auto& root : forward_) {
-    const auto inserted = colour.emplace(root.first, kOnPath);
-    if (!inserted.second) {
+    std::uint32_t root_id = 0U;
+    if (!reach(root.first, &root_id)) {
       continue;
     }
-    frames.push_back(Frame{&root.second, 0U, &inserted.first->second});
+    frames.push_back(Frame{&root.second, 0U, root_id});
     while (!frames.empty()) {
       Frame& top = frames.back();
       if (top.next == top.adjacency->size()) {
-        *top.colour = kDone;
+        colour[top.id] = kDone;
         frames.pop_back();
         continue;
       }
       const CellNodeId next = (*top.adjacency)[top.next++];
-      const auto seen = colour.emplace(next, kOnPath);
-      if (!seen.second) {
-        cyclic = cyclic || seen.first->second == kOnPath;
+      std::uint32_t next_id = 0U;
+      if (!reach(next, &next_id)) {
+        cyclic = cyclic || colour[next_id] == kOnPath;
         continue;
       }
-      frames.push_back(Frame{&dependencies_of_ref(next), 0U, &seen.first->second});
+      frames.push_back(Frame{&dependencies_of_ref(next), 0U, next_id});
     }
   }
   *visited += static_cast<std::uint64_t>(colour.size());
@@ -581,18 +654,30 @@ ComponentList DepGraph::tarjan_scc_subset(const std::unordered_set<CellNodeId, C
   // use a `Frame` stack that records the "neighbor iterator position" so
   // we can resume after a recursive descent without using the C++ stack.
 
-  TarjanVisits visits;
-  visits.reserve(nodes.size());
+  // Every subset node is numbered up front, so one probe per edge answers both
+  // "in the subset" and "already visited".
+  DenseNodeIndex index(nodes.size());
+  for (const CellNodeId node : nodes) {
+    index.intern(node);
+  }
+  constexpr std::uint32_t kUnvisited = UINT32_MAX;
+  struct Visit {
+    std::uint32_t index = kUnvisited;
+    std::uint32_t lowlink = 0U;
+    std::uint32_t component = 0U;
+    bool on_stack = false;
+    const std::vector<CellNodeId>* adjacency = nullptr;
+  };
+  std::vector<Visit> visits(index.size());
 
-  // Tarjan's S, with each member's visit record so a pop needs no lookup.
-  std::vector<std::pair<CellNodeId, TarjanVisit*>> dfs_component_stack;
+  // Tarjan's S, by dense id.
+  std::vector<std::uint32_t> dfs_component_stack;
   dfs_component_stack.reserve(nodes.size());
 
-  // Frame for the explicit stack: the node's visit record, its dependency
-  // list and the next position in it.
+  // Frame for the explicit stack: the node's dense id and the next position
+  // in its dependency list.
   struct Frame {
-    TarjanVisit* visit;
-    const std::vector<CellNodeId>* adjacency;
+    std::uint32_t id;
     std::size_t neighbor_idx;
   };
   std::vector<Frame> frames;
@@ -602,35 +687,38 @@ ComponentList DepGraph::tarjan_scc_subset(const std::unordered_set<CellNodeId, C
   sccs.reserve(nodes.size(), nodes.size());
   std::vector<ComponentEdge> component_edges;
   std::vector<CellNodeId> component;
-  std::vector<const TarjanVisit*> closing;
-  std::int64_t next_index = 0;
-  // Element addresses of an unordered_map survive rehashing.
-  const auto discover = [&](CellNodeId node) {
-    const std::vector<CellNodeId>* adjacency = &dependencies_of_ref(node);
-    TarjanVisit* visit = &visits.emplace(node, TarjanVisit{next_index, next_index, 0U, true, adjacency}).first->second;
+  std::vector<std::uint32_t> closing;
+  std::uint32_t next_index = 0U;
+  const auto discover = [&](std::uint32_t id) {
+    Visit& visit = visits[id];
+    visit = Visit{next_index, next_index, 0U, true, &dependencies_of_ref(index.node(id))};
     ++next_index;
-    dfs_component_stack.emplace_back(node, visit);
-    frames.push_back(Frame{visit, adjacency, 0U});
+    dfs_component_stack.push_back(id);
+    frames.push_back(Frame{id, 0U});
   };
 
-  for (CellNodeId root : nodes) {
-    if (visits.count(root) != 0U) {
+  for (std::uint32_t root = 0U; root < index.size(); ++root) {
+    if (visits[root].index != kUnvisited) {
       continue;
     }
     discover(root);
 
     while (!frames.empty()) {
       Frame& top = frames.back();
-      if (top.neighbor_idx < top.adjacency->size()) {
-        const CellNodeId neighbor = (*top.adjacency)[top.neighbor_idx++];
-        const auto seen = visits.find(neighbor);
-        if (seen != visits.end()) {
+      Visit& top_visit = visits[top.id];
+      if (top.neighbor_idx < top_visit.adjacency->size()) {
+        const std::uint32_t neighbor = index.find((*top_visit.adjacency)[top.neighbor_idx++]);
+        if (neighbor == DenseNodeIndex::kAbsent) {
+          continue;
+        }
+        const Visit& seen = visits[neighbor];
+        if (seen.index != kUnvisited) {
           // Back edge into an ancestor still on the component stack tightens
           // the lowlink; an edge into a closed SCC is ignored.
-          if (seen->second.on_stack && seen->second.index < top.visit->lowlink) {
-            top.visit->lowlink = seen->second.index;
+          if (seen.on_stack && seen.index < top_visit.lowlink) {
+            top_visit.lowlink = seen.index;
           }
-        } else if (nodes.count(neighbor) != 0U) {
+        } else {
           // Tree edge: descend. `top` is not used past this push.
           discover(neighbor);
         }
@@ -638,32 +726,32 @@ ComponentList DepGraph::tarjan_scc_subset(const std::unordered_set<CellNodeId, C
         // All neighbors processed: maybe close the SCC rooted at this
         // node, then pop the frame and propagate the lowlink to the
         // parent.
-        TarjanVisit* finished = top.visit;
+        const std::uint32_t finished = top.id;
+        const Visit& finished_visit = top_visit;
         frames.pop_back();
 
-        if (finished->lowlink == finished->index) {
+        if (finished_visit.lowlink == finished_visit.index) {
           // Root of an SCC — pop everything down to `finished`.
-          const std::size_t component_index = sccs.size();
+          const auto component_index = static_cast<std::uint32_t>(sccs.size());
           component.clear();
           closing.clear();
           while (true) {
-            const std::pair<CellNodeId, TarjanVisit*> popped = dfs_component_stack.back();
+            const std::uint32_t popped = dfs_component_stack.back();
             dfs_component_stack.pop_back();
-            popped.second->on_stack = false;
-            popped.second->component = component_index;
-            component.push_back(popped.first);
-            closing.push_back(popped.second);
-            if (popped.second == finished) {
+            visits[popped].on_stack = false;
+            visits[popped].component = component_index;
+            component.push_back(index.node(popped));
+            closing.push_back(popped);
+            if (popped == finished) {
               break;
             }
           }
           // Every subset dependency of a closing member is already visited and, unless in this component, closed.
-          for (const TarjanVisit* member : closing) {
-            for (const CellNodeId dependency : *member->adjacency) {
-              const auto it = visits.find(dependency);
-              if (it != visits.end() && it->second.component != component_index) {
-                component_edges.emplace_back(static_cast<std::uint32_t>(it->second.component),
-                                             static_cast<std::uint32_t>(component_index));
+          for (const std::uint32_t member : closing) {
+            for (const CellNodeId dependency : *visits[member].adjacency) {
+              const std::uint32_t dep = index.find(dependency);
+              if (dep != DenseNodeIndex::kAbsent && visits[dep].component != component_index) {
+                component_edges.emplace_back(visits[dep].component, component_index);
               }
             }
           }
@@ -679,8 +767,8 @@ ComponentList DepGraph::tarjan_scc_subset(const std::unordered_set<CellNodeId, C
           sccs.push_back(component);
         }
 
-        if (!frames.empty() && finished->lowlink < frames.back().visit->lowlink) {
-          frames.back().visit->lowlink = finished->lowlink;
+        if (!frames.empty() && finished_visit.lowlink < visits[frames.back().id].lowlink) {
+          visits[frames.back().id].lowlink = finished_visit.lowlink;
         }
       }
     }

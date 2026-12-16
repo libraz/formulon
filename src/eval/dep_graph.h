@@ -358,17 +358,6 @@ class DepGraph {
   /// Updates the per-source counters and indexes for a provenance bit cleared from `edge`.
   void note_source_removed(const Edge& edge, DependencySource source);
 
-  /// Per-node Tarjan state; `component` indexes the closed SCC holding it
-  /// and `adjacency` is the node's dependency list.
-  struct TarjanVisit {
-    std::int64_t index;
-    std::int64_t lowlink;
-    std::size_t component;
-    bool on_stack;
-    const std::vector<CellNodeId>* adjacency;
-  };
-  using TarjanVisits = std::unordered_map<CellNodeId, TarjanVisit, CellNodeIdHash>;
-
   /// A condensation edge: component `first` is read by component `second`.
   using ComponentEdge = std::pair<std::uint32_t, std::uint32_t>;
 
