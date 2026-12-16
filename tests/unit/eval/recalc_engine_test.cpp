@@ -1958,6 +1958,25 @@ TEST(EditClosure, ResolveClosureCandidatesFindsOneNewCandidate) {
   EXPECT_TRUE(wb.recalc_engine().resolve_closure_candidates(wb));
 }
 
+// A batch of candidates forming a long chain is checked in linear visits, and a cycle registered after the chain
+// members have been cleared is still found.
+TEST(EditClosure, ResolveClosureCandidatesSkipsClearedChain) {
+  constexpr std::uint32_t kChain = 400U;
+  for (const bool cyclic : {false, true}) {
+    SCOPED_TRACE(cyclic ? "cyclic" : "acyclic");
+    Workbook wb = Workbook::create();
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 0U, Value::number(1.0))));
+    for (std::uint32_t row = 1U; row < kChain; ++row) {
+      ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, row, 0U, "=A" + std::to_string(row) + "+1")));
+    }
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 500U, 0U, "=A502+A" + std::to_string(kChain))));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 501U, 0U, cyclic ? "=A501" : "=A400")));
+    const std::uint64_t before = wb.edit_calc_counters().closure_visits;
+    EXPECT_EQ(wb.recalc_engine().resolve_closure_candidates(wb), cyclic);
+    EXPECT_LE(wb.edit_calc_counters().closure_visits - before, 8U * kChain);
+  }
+}
+
 constexpr std::uint64_t kOverflowFormulas = 1025U;
 
 // Registers more acyclic graph nodes on the first sheet than the candidate set holds.

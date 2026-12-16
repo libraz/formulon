@@ -650,11 +650,14 @@ class RecalcEngine {
   /// Checks the graph for a cycle while `mutex_` is held.
   bool has_graph_cycle_locked(bool count_visits = false) const;
 
-  /// Checks one formula's registered graph path for a cycle while locked.
-  bool candidate_closes_cycle_locked(CellNodeId candidate) const;
+  /// Checks one formula's registered graph path for a cycle while locked; `cleared` holds nodes already shown to lie
+  /// on no cycle, which the search does not walk through.
+  bool candidate_closes_cycle_locked(CellNodeId candidate,
+                                     const std::unordered_set<CellNodeId, CellNodeIdHash>& cleared) const;
 
-  /// Alternates dependent and precedent walks until they meet or one is exhausted.
-  bool closure_search_locked(const std::vector<CellNodeId>& targets, const std::vector<CellNodeId>& dependencies) const;
+  /// Alternates dependent and precedent walks until they meet or one is exhausted, never entering `cleared` nodes.
+  bool closure_search_locked(const std::vector<CellNodeId>& targets, const std::vector<CellNodeId>& dependencies,
+                             const std::unordered_set<CellNodeId, CellNodeIdHash>* cleared = nullptr) const;
 
   /// Returns the static dependency vectors currently registered for `cell`.
   ExtractedDeps registered_static_dependencies_locked(CellNodeId cell) const;

@@ -350,10 +350,13 @@ bool RecalcEngine::resolve_closure_candidates_locked() {
   if (overflow) {
     return has_graph_cycle_locked(/*count_visits=*/true);
   }
+  // A candidate whose search finds no cycle lies on none, so later searches skip it.
+  std::unordered_set<CellNodeId, CellNodeIdHash> cleared;
   for (const CellNodeId candidate : candidates) {
-    if (candidate_closes_cycle_locked(candidate)) {
+    if (candidate_closes_cycle_locked(candidate, cleared)) {
       return true;
     }
+    cleared.insert(candidate);
   }
   return false;
 }
@@ -372,13 +375,19 @@ bool RecalcEngine::has_graph_cycle_locked(bool count_visits) const {
   return false;
 }
 
-bool RecalcEngine::candidate_closes_cycle_locked(CellNodeId candidate) const {
-  const std::vector<CellNodeId> dependencies = graph_.dependencies_of(candidate);
-  return closure_search_locked(std::vector<CellNodeId>{candidate}, dependencies);
+bool RecalcEngine::candidate_closes_cycle_locked(CellNodeId candidate,
+                                                 const std::unordered_set<CellNodeId, CellNodeIdHash>& cleared) const {
+  std::vector<CellNodeId> dependencies = graph_.dependencies_of(candidate);
+  dependencies.erase(std::remove_if(dependencies.begin(), dependencies.end(),
+                                    [&cleared](CellNodeId cell) { return cleared.count(cell) != 0U; }),
+                     dependencies.end());
+  return closure_search_locked(std::vector<CellNodeId>{candidate}, dependencies, &cleared);
 }
 
 bool RecalcEngine::closure_search_locked(const std::vector<CellNodeId>& targets,
-                                         const std::vector<CellNodeId>& dependencies) const {
+                                         const std::vector<CellNodeId>& dependencies,
+                                         const std::unordered_set<CellNodeId, CellNodeIdHash>* cleared) const {
+  const auto walkable = [cleared](CellNodeId cell) { return cleared == nullptr || cleared->count(cell) == 0U; };
   std::unordered_set<CellNodeId, CellNodeIdHash> target_seen(targets.begin(), targets.end());
   std::unordered_set<CellNodeId, CellNodeIdHash> dependency_seen(dependencies.begin(), dependencies.end());
   if (std::any_of(target_seen.begin(), target_seen.end(),
@@ -404,7 +413,7 @@ bool RecalcEngine::closure_search_locked(const std::vector<CellNodeId>& targets,
         continue;
       }
       const CellNodeId dependent = dependents[target_neighbor++];
-      if (target_seen.insert(dependent).second) {
+      if (walkable(dependent) && target_seen.insert(dependent).second) {
         return dependent;
       }
     }
@@ -419,7 +428,7 @@ bool RecalcEngine::closure_search_locked(const std::vector<CellNodeId>& targets,
         continue;
       }
       const CellNodeId precedent = precedents[dependency_neighbor++];
-      if (dependency_seen.insert(precedent).second) {
+      if (walkable(precedent) && dependency_seen.insert(precedent).second) {
         return precedent;
       }
     }
