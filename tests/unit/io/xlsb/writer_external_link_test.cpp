@@ -706,8 +706,6 @@ struct OrderCase {
   std::vector<Entered> entries;
   std::vector<std::uint16_t> sup_books;
   std::vector<Xti> xtis;
-  /// False when the order a reload gives is not measured, so a save-load-save is not compared.
-  bool reload_compared = true;
 };
 
 /// Two local sheets; links are created by entry, so the first-entered book is link 1.
@@ -753,8 +751,7 @@ std::vector<OrderCase> OrderCases() {
       {"cell_before_name_shares_one_sequence",
        {{"", s2a}, {"N", "='[S1.xlsx]A'!$A$1"}},
        {kSupBookSrc, kSupBookSrc},
-       {{0U, 0, 0}, {1U, 0, 0}},
-       false},
+       {{0U, 0, 0}, {1U, 0, 0}}},
       {"name_before_cells",
        {{"N", "='[S2.xlsx]A'!$A$1"}, {"", s2a}, {"", s1a}},
        {kSupBookSrc, kSupBookSrc},
@@ -785,9 +782,6 @@ TEST_P(XlsbWriterXtiOrder, SupportingBooksAndXtisFollowFirstUse) {
 
 TEST_P(XlsbWriterXtiOrder, SaveLoadSaveKeepsTheSequence) {
   const OrderCase& c = GetParam();
-  if (!c.reload_compared) {
-    GTEST_SKIP() << "the reload order of this sequence is not measured";
-  }
   const std::vector<std::uint8_t> first = Save(EnterInOrder(c.entries));
   const std::vector<Rec> again = ExternalsBlock(Save(Load(first)));
   EXPECT_EQ(SupBookTypes(again), c.sup_books);
