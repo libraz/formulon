@@ -42,6 +42,7 @@ namespace {
 
 namespace cd = collation_detail;
 using detail::halfwidth_voiced;
+using detail::is_halfwidth_voicing_mark;
 using detail::is_hiragana_letter;
 using detail::is_katakana_letter;
 using detail::kana_vowel;
@@ -519,7 +520,7 @@ std::int32_t win_word_weight(std::uint32_t cp) noexcept {
 
 // Compare-only width weight: -1 for narrow forms, 1 for wide, enclosed and super/subscript forms.
 std::int32_t win_width(std::uint32_t cp) noexcept {
-  if (cp == 0xFF9Eu || cp == 0xFF9Fu) {
+  if (is_halfwidth_voicing_mark(cp)) {
     return 0;
   }
   if ((cp >= 0xFF61u && cp <= 0xFFDCu) || (cp >= 0xFFE8u && cp <= 0xFFEEu)) {
@@ -642,7 +643,7 @@ void append_elements(const LocaleData& L, std::uint32_t cp, bool expand, std::ve
     out.push_back(Weight{kBase, L.number_form_p + i, 0, 0, 0});
     return;
   }
-  if (cp == 0xFF9Eu || cp == 0xFF9Fu) {
+  if (is_halfwidth_voicing_mark(cp)) {
     append_elements(L, cp - 0xFF9Eu + 0x309Bu, expand, out, depth + 1);  // the full-width voicing marks
     return;
   }
@@ -813,7 +814,7 @@ void tokenize(const LocaleData& L, std::string_view s, CollationStrength strengt
     std::size_t n = 0;
     const std::uint32_t cp = decode_utf8_step(s, i, &n);
     i += n;
-    if (strength != CollationStrength::kClassicExact && (cp == 0xFF9Eu || cp == 0xFF9Fu) && !toks.empty()) {
+    if (strength != CollationStrength::kClassicExact && is_halfwidth_voicing_mark(cp) && !toks.empty()) {
       Token& prev = toks.back();
       if (prev.c_from == 0 && is_halfwidth_katakana(prev.cp)) {
         if (const std::uint32_t v = halfwidth_voiced(prev.cp, cp); v != 0) {

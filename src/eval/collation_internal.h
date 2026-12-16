@@ -21,6 +21,11 @@ std::uint32_t kana_vowel(std::uint32_t cp) noexcept;
 /// form and a voiced sound mark, or 0 when that does not compose.
 std::uint32_t voiced_form(std::uint32_t cp) noexcept;
 
+/// U+FF9E or U+FF9F, the half-width voiced and semi-voiced sound marks.
+inline bool is_halfwidth_voicing_mark(std::uint32_t cp) noexcept {
+  return cp == 0xFF9Eu || cp == 0xFF9Fu;
+}
+
 /// Half-width kana followed by U+FF9E or U+FF9F composed into one full-width kana, or 0.
 std::uint32_t halfwidth_voiced(std::uint32_t half, std::uint32_t mark) noexcept;
 
