@@ -136,10 +136,20 @@ Value read_table_cell(const ReferenceTable& table, std::uint32_t row, std::uint3
                       const FunctionRegistry& registry, const EvalContext& ctx) {
   const std::uint32_t sheet_row = table.declared.row_first + row;
   const std::uint32_t sheet_col = table.declared.col_first + col;
-  ASSIGN_OR_RETURN_WITH(auto cell,
-                        read_table_block(table, sheet_row, sheet_row, sheet_col, sheet_col, arena, registry, ctx),
-                        Value::error);
-  return cell.front();
+  if (table.external_book != nullptr) {
+    return read_external_cell(*table.external_book, table.external_sheet, sheet_row, sheet_col, arena);
+  }
+  // The one-cell read `expand_range` makes: the merged sheet qualifier, and a
+  // blank marked as a copied grid cell.
+  ASSIGN_OR_RETURN_WITH(const std::string_view sheet,
+                        merge_sheet_qualifiers(table.lhs.sheet, table.rhs.sheet, ctx.workbook()), Value::error);
+  parser::Reference cell = table.lhs;
+  cell.sheet = sheet;
+  cell.is_full_col = cell.is_full_row = false;
+  cell.row = sheet_row;
+  cell.col = sheet_col;
+  const Value value = ctx.resolve_ref(cell, arena, registry);
+  return value.is_blank() ? Value::blank(BlankGridProjection::kReferenceGridZero) : value;
 }
 
 std::string lookup_wildcard_key(std::string_view text, ExcelProfile profile) {
