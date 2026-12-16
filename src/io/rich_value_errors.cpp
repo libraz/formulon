@@ -549,6 +549,12 @@ RichErrorTable BuildTable(const Workbook& wb, const std::vector<std::vector<bool
   return table;
 }
 
+// Excel reads a whitespace-only `<v>` as absent unless it carries xml:space="preserve",
+// so text with whitespace at either edge is written with it, as `<t>` is.
+bool EdgedBySpace(std::string_view text) {
+  return !text.empty() && (is_xml_space(text.front()) || is_xml_space(text.back()));
+}
+
 }  // namespace
 
 bool operator==(const RichError& a, const RichError& b) noexcept {
@@ -628,7 +634,7 @@ std::string serialize_rdrichvalue(const RichErrorTable& table) {
     out.push_back('>');
     if (i < table.opaque_of.size() && table.opaque_of[i] != 0U) {
       for (const OpaqueRichValueKey& key : table.opaque[table.opaque_of[i] - 1U].keys) {
-        out.append("<v>");
+        out.append(EdgedBySpace(key.value) ? "<v xml:space=\"preserve\">" : "<v>");
         AppendXmlRawTextEscaped(out, key.value);
         out.append("</v>");
       }

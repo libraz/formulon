@@ -979,6 +979,185 @@ TEST(SheetRichValue, PictureWriteClearsOpaqueAndValueErrorKeeps) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Whitespace in a rich value's string key: Excel drops XML whitespace at both
+// edges of a `<v>` without xml:space="preserve", so a whitespace-only one is
+// absent; NBSP and U+3000 are not XML whitespace and stay.
+// ---------------------------------------------------------------------------
+
+/// cell_pictures' rich-value parts; the third value's third key is its `Text`.
+struct PictureRichParts {
+  std::vector<std::uint8_t> metadata;
+  std::vector<std::uint8_t> values;
+  std::vector<std::uint8_t> structures;
+  std::vector<std::uint8_t> rel;
+  std::vector<std::uint8_t> rel_rels;
+
+  RichValuePackage package() const {
+    RichValuePackage p;
+    p.metadata = &metadata;
+    p.values = &values;
+    p.structures = &structures;
+    p.rel = &rel;
+    p.rel_rels = &rel_rels;
+    p.rel_registered = true;
+    return p;
+  }
+};
+
+std::vector<std::uint8_t> Bytes(std::string_view text) {
+  return std::vector<std::uint8_t>(text.begin(), text.end());
+}
+
+PictureRichParts PictureParts() {
+  const std::vector<std::uint8_t> excel = ReadPicture("cell_pictures");
+  PictureRichParts parts;
+  parts.metadata = Bytes(Part(excel, kMetadataPart).value_or(""));
+  parts.values = Bytes(Part(excel, kValuesPart).value_or(""));
+  parts.structures = Bytes(Part(excel, kStructuresPart).value_or(""));
+  parts.rel = Bytes(Part(excel, kRelPart).value_or(""));
+  parts.rel_rels = Bytes(Part(excel, kRelRelsPart).value_or(""));
+  return parts;
+}
+
+constexpr std::string_view kPictureTextV = "<v>Blue circle on a blue field</v>";
+
+/// cell_pictures' rdrichvalue part with the picture's `Text` element replaced by `v`.
+std::string ValuesWithText(std::string_view v) {
+  std::string values = Part(ReadPicture("cell_pictures"), kValuesPart).value_or("");
+  const std::size_t at = values.find(kPictureTextV);
+  EXPECT_NE(at, std::string::npos);
+  if (at != std::string::npos) {
+    values.replace(at, kPictureTextV.size(), v);
+  }
+  return values;
+}
+
+TEST(RichValuePreserve, ABareStringKeyLosesEdgeWhitespace) {
+  const struct {
+    std::string_view v;
+    std::string_view text;
+  } cases[] = {
+      {"<v>x</v>", "x"},
+      {"<v> </v>", ""},
+      {"<v>  </v>", ""},
+      {"<v>\t</v>", ""},
+      {"<v>  Picture</v>", "Picture"},
+      {"<v>Picture </v>", "Picture"},
+      {"<v>Picture\t</v>", "Picture"},
+      {"<v>Picture\n</v>", "Picture"},
+      {"<v>Picture&#13;</v>", "Picture"},
+      {"<v>Pic  ture</v>", "Pic  ture"},
+      {"<v>\xC2\xA0Picture\xE3\x80\x80</v>", "\xC2\xA0Picture\xE3\x80\x80"},
+      {"<v xml:space=\"preserve\"> </v>", " "},
+      {"<v xml:space=\"preserve\">\t</v>", "\t"},
+      {"<v xml:space=\"preserve\"> x </v>", " x "},
+      {"<v xml:space=\"preserve\">Picture </v>", "Picture "},
+      {"<v xml:space=\"preserve\">  Picture</v>", "  Picture"},
+  };
+  for (const auto& c : cases) {
+    SCOPED_TRACE(std::string(c.v));
+    PictureRichParts parts = PictureParts();
+    parts.values = Bytes(ValuesWithText(c.v));
+    const RichValueRead read = read_rich_value_parts(parts.package());
+    ASSERT_TRUE(read.fallback_reason.empty()) << read.fallback_reason;
+    ASSERT_EQ(read.set.opaque.size(), 3U);
+    ASSERT_TRUE(read.set.opaque[2].has_value());
+    ASSERT_EQ(read.set.opaque[2]->keys.size(), 3U);
+    EXPECT_EQ(read.set.opaque[2]->keys[2].value, c.text);
+  }
+}
+
+TEST(RichValuePreserve, AValueElementTakesNoAttributeButPreserve) {
+  for (const std::string_view v :
+       {"<v xml:space=\"default\"> </v>", "<v xml:space=\"preserve\" t=\"s\">x</v>", "<v t=\"s\">x</v>"}) {
+    SCOPED_TRACE(std::string(v));
+    PictureRichParts parts = PictureParts();
+    parts.values = Bytes(ValuesWithText(v));
+    EXPECT_EQ(read_rich_value_parts(parts.package()).fallback_reason, kRichFallbackValueShape);
+  }
+}
+
+TEST(RichValuePreserve, APreservedValueNoLongerSendsTheBookToFallback) {
+  const std::vector<std::uint8_t> excel = ReadPicture("cell_pictures");
+  for (const std::string_view v : {"<v xml:space=\"preserve\"> </v>", "<v>\t</v>", "<v> </v>"}) {
+    SCOPED_TRACE(std::string(v));
+    const Workbook wb = Load(Repack(excel, {{std::string(kValuesPart), ValuesWithText(v)}}));
+    EXPECT_EQ(rich_value_fallback_reason(wb), "");
+    EXPECT_FALSE(wb.sheet(0).has_rich_values());
+    for (const char* cell : {"E2", "E4", "E6", "E8"}) {
+      EXPECT_TRUE(HoldsPicture(wb, cell)) << cell;
+    }
+    if (v != "<v xml:space=\"preserve\"> </v>") {
+      const PictureEntry* e8 = PictureAt(wb, "E8");
+      ASSERT_NE(e8, nullptr);
+      EXPECT_FALSE(e8->alt.has_value());
+    }
+  }
+}
+
+/// A table listing `set`'s opaque values, each under its own structure, with `_rvRel:` targets numbered in first-use
+/// order.
+RichErrorTable OpaqueTable(const RichValueSet& set) {
+  RichErrorTable table;
+  for (const std::optional<OpaqueRichValue>& value : set.opaque) {
+    EXPECT_TRUE(value.has_value());
+    if (!value.has_value()) {
+      continue;
+    }
+    OpaqueRichValue copy = *value;
+    for (OpaqueRichValueKey& key : copy.keys) {
+      if (key.rel_target.empty()) {
+        continue;
+      }
+      const std::pair<std::string, std::string> rel(key.rel_target, key.rel_type);
+      const auto it = std::find(table.rels.begin(), table.rels.end(), rel);
+      key.value = std::to_string(it - table.rels.begin());
+      if (it == table.rels.end()) {
+        table.rels.push_back(rel);
+      }
+    }
+    const auto index = static_cast<std::uint32_t>(table.opaque.size());
+    table.values.emplace_back();
+    table.structure_of.push_back(index);
+    table.structures.emplace_back();
+    table.opaque_of.push_back(index + 1U);
+    table.structure_opaque.push_back(index + 1U);
+    table.opaque.push_back(std::move(copy));
+  }
+  return table;
+}
+
+TEST(RichValuePreserve, AStringKeyEdgedByWhitespaceRoundTrips) {
+  const RichValueRead base = read_rich_value_parts(PictureParts().package());
+  ASSERT_TRUE(base.fallback_reason.empty()) << base.fallback_reason;
+  const struct {
+    std::string_view text;
+    bool preserve;
+  } cases[] = {
+      {"x", false},  {"a b", false}, {" ", true},
+      {"  ", true},  {"\t", true},   {" x", true},
+      {"x\n", true}, {"", false},    {"\xC2\xA0x\xE3\x80\x80", false},
+  };
+  for (const auto& c : cases) {
+    SCOPED_TRACE("[" + std::string(c.text) + "]");
+    RichErrorTable table = OpaqueTable(base.set);
+    ASSERT_EQ(table.opaque.size(), 3U);
+    table.opaque[2].keys[2].value = std::string(c.text);
+    const std::string values = serialize_rdrichvalue(table);
+    EXPECT_EQ(values.find("xml:space=\"preserve\"") != std::string::npos, c.preserve);
+
+    PictureRichParts parts = PictureParts();
+    parts.values = Bytes(values);
+    parts.structures = Bytes(serialize_rdrichvaluestructure(table));
+    const RichValueRead read = read_rich_value_parts(parts.package());
+    ASSERT_TRUE(read.fallback_reason.empty()) << read.fallback_reason;
+    ASSERT_EQ(read.set.opaque.size(), 3U);
+    ASSERT_TRUE(read.set.opaque[2].has_value());
+    EXPECT_EQ(read.set.opaque[2]->keys[2].value, c.text);
+  }
+}
+
 }  // namespace
 }  // namespace io
 }  // namespace formulon

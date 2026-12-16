@@ -61,6 +61,26 @@ bool OnlyAttributes(const pugi::xml_node& node, std::initializer_list<std::strin
   return true;
 }
 
+// The text of a value's `<v>`, which may carry only xml:space="preserve"; nullopt for any other
+// attribute. Excel drops XML whitespace (not NBSP or U+3000) at both edges of a `<v>` that is not preserved.
+std::optional<std::string> ValueText(const pugi::xml_node& v) {
+  bool preserve = false;
+  for (pugi::xml_attribute attr = v.first_attribute(); attr; attr = attr.next_attribute()) {
+    if (preserve || std::string_view(attr.name()) != "xml:space" || std::string_view(attr.value()) != "preserve") {
+      return std::nullopt;
+    }
+    preserve = true;
+  }
+  std::string_view text = v.text().get();
+  while (!preserve && !text.empty() && is_xml_space(text.front())) {
+    text.remove_prefix(1);
+  }
+  while (!preserve && !text.empty() && is_xml_space(text.back())) {
+    text.remove_suffix(1);
+  }
+  return std::string(text);
+}
+
 // Key types whose values are self-contained text: decimal (absent or `d`),
 // integer, boolean, error, string, and a supporting-property bag index.
 bool CarriedKeyType(const OpaqueRichValueKey& key) {
@@ -163,16 +183,12 @@ std::string_view LoadRels(const RichValuePackage& p, std::vector<RelEntry>* out)
 std::string_view ReadValues(const RichValuePackage& p, RichValueSet* set) {
   pugi::xml_document values_doc;
   pugi::xml_document structures_doc;
-  // A whitespace-only string value is the sole child of its `<v>`, so it is kept.
-  if (!values_doc.load_buffer(p.values->data(), p.values->size(), pugi::parse_default | pugi::parse_ws_pcdata_single,
-                              pugi::encoding_utf8) ||
-      !structures_doc.load_buffer(p.structures->data(), p.structures->size(), pugi::parse_default,
-                                  pugi::encoding_utf8)) {
-    return kRichFallbackValueParts;
-  }
-  const pugi::xml_node values_root = child_local(values_doc, "rvData");
-  const pugi::xml_node structures_root = child_local(structures_doc, "rvStructures");
-  if (!values_root || !structures_root) {
+  pugi::xml_node values_root;
+  pugi::xml_node structures_root;
+  if (!load_xml_part_root(values_doc, *p.values, "rich_values", "rdrichvalue.xml", "rvData", &values_root) ||
+      !load_xml_part_root(structures_doc, *p.structures, "rich_values", "rdrichvaluestructure.xml", "rvStructures",
+                          &structures_root) ||
+      !values_root || !structures_root) {
     return kRichFallbackValueParts;
   }
   std::vector<StructureDecl> structures;
@@ -210,13 +226,16 @@ std::string_view ReadValues(const RichValuePackage& p, RichValueSet* set) {
     value.keys = structures[s].keys;
     std::size_t k = 0;
     for (pugi::xml_node v : rv.children()) {
-      if (v.type() != pugi::node_element || local_name(v) != "v" || v.first_attribute() || has_element_child(v) ||
-          k >= value.keys.size()) {
+      if (v.type() != pugi::node_element || local_name(v) != "v" || has_element_child(v) || k >= value.keys.size()) {
+        return kRichFallbackValueShape;
+      }
+      std::optional<std::string> text = ValueText(v);
+      if (!text.has_value()) {
         return kRichFallbackValueShape;
       }
       OpaqueRichValueKey& key = value.keys[k++];
       if (!is_rich_value_rel_key(key.name)) {
-        key.value = v.text().get();
+        key.value = std::move(*text);
         continue;
       }
       if (!rels.has_value()) {
@@ -226,7 +245,7 @@ std::string_view ReadValues(const RichValuePackage& p, RichValueSet* set) {
         }
       }
       std::uint32_t rel = 0;
-      if (!parse_xsd_nonneg_int(v.text().get(), &rel) || rel >= rels->size()) {
+      if (!parse_xsd_nonneg_int(*text, &rel) || rel >= rels->size()) {
         return kRichFallbackRelPart;
       }
       if ((*rels)[rel].external) {
