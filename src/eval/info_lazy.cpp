@@ -125,8 +125,7 @@ Value eval_first_cell_coercion(const parser::AstNode& call, Arena& arena, const 
   const parser::AstNode& target = call.as_call_arg(0);
   const parser::NodeKind kind = target.kind();
   if (kind == parser::NodeKind::Ref || kind == parser::NodeKind::RangeOp || kind == parser::NodeKind::IntersectOp ||
-      is_evaluated_reference(target) ||
-      (kind == parser::NodeKind::Call && is_reference_call_name(target.as_call_name()))) {
+      is_reference_producer(target)) {
     std::string_view sheet;
     RefArea area{};
     ErrorCode err = ErrorCode::Value;
@@ -179,9 +178,8 @@ Expected<ReferenceRect, ErrorCode> resolve_reference_rect(const parser::AstNode&
     sheet_name = ref.sheet;
     rect.top = rect.bottom = ref.row;
     rect.left = rect.right = ref.col;
-  } else if ((node.kind() == parser::NodeKind::Call && is_reference_call_name(node.as_call_name())) ||
-             node.kind() == parser::NodeKind::RangeOp || node.kind() == parser::NodeKind::Ref ||
-             is_evaluated_reference(node)) {
+  } else if (node.kind() == parser::NodeKind::RangeOp || node.kind() == parser::NodeKind::Ref ||
+             is_reference_producer(node)) {
     RefArea area{};
     ErrorCode err = ErrorCode::Value;
     if (!eval_reference_area(node, arena, registry, ctx, &sheet_name, &area, &err)) {
@@ -299,8 +297,7 @@ Value eval_isformula_lazy(const parser::AstNode& call, Arena& arena, const Funct
   // Static references and calls that preserve a reference shape share the
   // range resolver used by ROWS/COLUMNS and CELL. This retains OFFSET and
   // CHOOSE coordinates instead of flattening their target to a Value.
-  if (arg.kind() == parser::NodeKind::Ref || arg.kind() == parser::NodeKind::RangeOp || is_evaluated_reference(arg) ||
-      (arg.kind() == parser::NodeKind::Call && is_reference_call_name(arg.as_call_name()))) {
+  if (arg.kind() == parser::NodeKind::Ref || arg.kind() == parser::NodeKind::RangeOp || is_reference_producer(arg)) {
     auto target = resolve_reference_rect(arg, arena, registry, ctx);
     if (target) {
       const Sheet& sheet = *target.value().sheet;

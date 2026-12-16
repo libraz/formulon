@@ -78,6 +78,11 @@ bool is_reference_call_name(std::string_view name) noexcept {
   return entry != nullptr && entry->ref_result != RefResult::kNone && entry->ref_result != RefResult::kProjected;
 }
 
+bool is_reference_producer(const parser::AstNode& node) {
+  return (node.kind() == parser::NodeKind::Call && is_reference_call_name(node.as_call_name())) ||
+         is_evaluated_reference(node);
+}
+
 bool is_reference_carrying_arg(std::string_view call_name, std::uint32_t arg_index, std::uint32_t arity) noexcept {
   const LazyEntry* entry = find_lazy_entry(strip_future_prefix(call_name));
   if (entry == nullptr || arg_index >= arity) {
@@ -120,8 +125,7 @@ bool eval_reference_area(const parser::AstNode& node, Arena& arena, const Functi
   }
   *out_area = area;
   if (ref.ref_is_dynamic()) {
-    ctx.note_dynamic_read(*out_sheet, DeclaredRect{area.row_first, area.row_last, area.col_first, area.col_last,
-                                                   /*whole_axis=*/area.whole_col != 0U || area.whole_row != 0U});
+    ctx.note_dynamic_read(*out_sheet, ref_area_rect(area));
   }
   return true;
 }

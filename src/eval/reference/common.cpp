@@ -217,7 +217,7 @@ bool resolve_offset_base(const parser::AstNode& raw_arg, Arena& arena, const Fun
     out->cols = c_hi - c_lo + 1U;
     return true;
   }
-  if (is_evaluated_reference(arg) || (k == parser::NodeKind::Call && is_reference_call_name(arg.as_call_name()))) {
+  if (is_reference_producer(arg)) {
     // A table reference, a name bound to a reference, a LET, lambda call or `@` returning one, or a
     // reference-returning call: its one area is the base. Only its position is used, so it is no read of its cells.
     RefArea area{};
