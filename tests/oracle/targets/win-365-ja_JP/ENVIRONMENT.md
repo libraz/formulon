@@ -10,3 +10,12 @@ version-driven divergences early.
 - **date1904**: `False`
 - **iterative**: `False`
 - **generated_at**: `2026-10-25T22:45:18Z`
+
+## Awaiting a Windows recapture
+
+`aggregate_reference_arguments.golden.json` still records the earlier setups of
+these cases, captured when their exponent values were written as text cells;
+the case file now writes them as numbers:
+`median_even_0`, `median_even_1`, `median_even_4`, `median_even_7`,
+`median_even_8`, `median_even_9`, `median_even_10`, `median_even_11`,
+`median_even_12`.
