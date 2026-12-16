@@ -336,36 +336,46 @@ std::vector<std::string> refreshed_field_names(const std::vector<std::string>& h
   return names;
 }
 
-Expected<RefreshPlan, Error> build_refreshed_cache(const PivotCache& old, const RefreshSource& source,
-                                                   const RefreshContext& context) {
-  const std::vector<PivotCacheField>& old_fields = old.fields();
-  const std::size_t old_count = old_fields.size();
-  std::vector<std::string> names = refreshed_field_names(source.headers, context.blank_header_word);
-  const std::uint32_t columns = source.columns;
+namespace {
 
+bool is_source_field(const PivotCacheField& field) {
+  return field.is_database_field && !field.formula.has_value();
+}
+
+// Old fields matched to the new columns, then the derived fields that stay, numbered after the columns.
+struct FieldMapping {
+  IndexMap field_map;
+  std::vector<std::optional<std::size_t>> column_source;
+  std::vector<std::size_t> derived_source;
+  std::uint32_t next = 0;
+};
+
+FieldMapping map_refreshed_fields(const std::vector<PivotCacheField>& old_fields, const std::vector<std::string>& names,
+                                  const RefreshSource& source) {
+  const std::size_t old_count = old_fields.size();
+  const std::uint32_t columns = source.columns;
+  FieldMapping mapping;
+  IndexMap& field_map = mapping.field_map;
   // Old database fields meet the new columns by name.
-  const auto is_source_field = [&](std::size_t i) {
-    return old_fields[i].is_database_field && !old_fields[i].formula.has_value();
-  };
   std::unordered_map<std::string, std::size_t> old_by_name;
   for (std::size_t i = 0; i < old_count; ++i) {
-    if (is_source_field(i)) {
+    if (is_source_field(old_fields[i])) {
       old_by_name.emplace(header_key(old_fields[i].name), i);
     }
   }
-  IndexMap field_map(old_count);
-  std::vector<std::optional<std::size_t>> column_source(columns);
+  field_map.resize(old_count);
+  mapping.column_source.resize(columns);
   for (std::uint32_t c = 0; c < columns; ++c) {
     const auto it = old_by_name.find(header_key(names[c]));
     if (it != old_by_name.end() && !field_map[it->second].has_value()) {
       field_map[it->second] = c;
-      column_source[c] = it->second;
+      mapping.column_source[c] = it->second;
     }
   }
   // Calculated fields stay; a group field stays while its base does.
   std::vector<bool> keep(old_count, false);
   for (std::size_t i = 0; i < old_count; ++i) {
-    keep[i] = is_source_field(i) ? field_map[i].has_value() : old_fields[i].formula.has_value();
+    keep[i] = is_source_field(old_fields[i]) ? field_map[i].has_value() : old_fields[i].formula.has_value();
   }
   // A source column holding anything but dates (blanks aside) no longer carries a date group.
   const auto column_holds_only_dates = [&](std::uint32_t c) {
@@ -382,8 +392,8 @@ Expected<RefreshPlan, Error> build_refreshed_cache(const PivotCache& old, const 
     grew = false;
     for (std::size_t i = 0; i < old_count; ++i) {
       const std::optional<FieldGroup>& group = old_fields[i].field_group;
-      if (!keep[i] && !is_source_field(i) && group.has_value() && group->base.has_value() && *group->base < old_count &&
-          *group->base != i && keep[*group->base] &&
+      if (!keep[i] && !is_source_field(old_fields[i]) && group.has_value() && group->base.has_value() &&
+          *group->base < old_count && *group->base != i && keep[*group->base] &&
           !(is_date_range(*group) && field_map[*group->base].has_value() &&
             !column_holds_only_dates(static_cast<std::uint32_t>(*field_map[*group->base])))) {
         keep[i] = true;
@@ -391,16 +401,20 @@ Expected<RefreshPlan, Error> build_refreshed_cache(const PivotCache& old, const 
       }
     }
   }
-  std::vector<std::size_t> derived_source;
-  std::uint32_t next = columns;
+  mapping.next = columns;
   for (std::size_t i = 0; i < old_count; ++i) {
-    if (!is_source_field(i) && keep[i]) {
-      field_map[i] = next++;
-      derived_source.push_back(i);
+    if (!is_source_field(old_fields[i]) && keep[i]) {
+      field_map[i] = mapping.next++;
+      mapping.derived_source.push_back(i);
     }
   }
+  return mapping;
+}
 
-  // Shared items stay on axis fields, discrete and numeric group bases and fields with calculated items.
+// Shared items stay on axis fields, discrete and numeric group bases and fields with calculated items.
+std::vector<bool> fields_keeping_shared_items(const std::vector<PivotCacheField>& old_fields,
+                                              const RefreshContext& context) {
+  const std::size_t old_count = old_fields.size();
   std::vector<bool> shared(old_count, false);
   for (std::size_t i = 0; i < old_count; ++i) {
     shared[i] = shared[i] || flag_at(context.axis_fields, i) || any_set(old_fields[i].shared_item_is_calculated);
@@ -411,149 +425,119 @@ Expected<RefreshPlan, Error> build_refreshed_cache(const PivotCache& old, const 
       shared[*group->base] = true;
     }
   }
-  const bool purge_missing = old.missing_items_limit().has_value() && *old.missing_items_limit() == 0U;
+  return shared;
+}
 
-  RefreshPlan plan;
-  PivotCache& cache = plan.cache;
-  cache.copy_definition_from(old);
-  std::vector<PivotCacheField>& fields = cache.mutable_fields();
-  fields.resize(next);
-  plan.remap.fields = field_map;
-  plan.remap.items.resize(old_count);
+// One source column's values, its date flags, and the values the hints read (a picture as its caption text).
+struct ColumnInput {
+  const std::vector<Value>& values;
+  const std::vector<bool>& dates;
+  const std::vector<Value>& hint_values;
+};
+
+// A column without shared items stores its values inline; inline text still folds to the first spelling of its item.
+void fill_inline_column(PivotCache& cache, std::uint32_t c, const ColumnInput& column) {
   std::vector<PivotCacheRecord>& records = cache.mutable_records();
-  records.resize(source.rows);
-  for (PivotCacheRecord& record : records) {
-    record.cells.assign(columns, Value::blank());
-    record.cell_is_index.assign(columns, false);
-    record.cell_is_date.assign(columns, false);
+  std::unordered_map<std::string, Value> first_text;
+  for (std::size_t r = 0; r < records.size(); ++r) {
+    const Value& inline_value = column.hint_values[r];
+    if (inline_value.is_text()) {
+      const auto first = first_text.emplace(item_key(inline_value, false), Value::blank());
+      if (first.second) {
+        first.first->second = owned(cache, inline_value);
+      }
+      records[r].cells[c] = first.first->second;
+    } else {
+      records[r].cells[c] = owned(cache, inline_value);
+    }
+    records[r].cell_is_date[c] = column.dates[r];
   }
+}
 
-  std::vector<std::vector<Value>> column_values(columns);
-  std::vector<std::vector<bool>> column_dates(columns);
-  for (std::uint32_t c = 0; c < columns; ++c) {
-    std::vector<Value>& values = column_values[c];
-    std::vector<bool>& dates = column_dates[c];
-    values.reserve(source.rows);
-    for (std::size_t r = 0; r < source.rows; ++r) {
-      const std::size_t at = r * columns + c;
-      const Value v = at < source.cells.size() ? source.cells[at] : Value::blank();
-      values.push_back(v);
-      dates.push_back(v.is_number() && flag_at(source.cell_is_date, at));
-    }
-
-    PivotCacheField& field = fields[c];
-    field.name = names[c];
-    field.num_fmt_id = c < source.num_fmt_ids.size() ? source.num_fmt_ids[c] : 0U;
-    // A picture counts as its caption text in the hints.
-    std::vector<Value> hint_values = values;
-    for (Value& v : hint_values) {
-      if (v.is_picture()) {
-        v = Value::text(context.picture_word);
+// A column keeping shared items indexes them from its records, then appends the old items the values no longer
+// hold, unless the cache purges missing items; `items` maps the old items into the new list.
+void fill_shared_column(PivotCache& cache, std::uint32_t c, const ColumnInput& column, const PivotCacheField& previous,
+                        bool keeps_missing, const RefreshContext& context, IndexMap& items) {
+  PivotCacheField& field = cache.mutable_fields()[c];
+  std::vector<PivotCacheRecord>& records = cache.mutable_records();
+  const std::vector<Value>& values = column.values;
+  const std::vector<bool>& dates = column.dates;
+  std::unordered_map<std::string, std::uint32_t> index_of;
+  std::vector<std::size_t> source_pictures;
+  for (std::size_t r = 0; r < records.size(); ++r) {
+    const auto inserted =
+        index_of.emplace(item_key(values[r], dates[r]), static_cast<std::uint32_t>(field.shared_items.size()));
+    if (inserted.second) {
+      append_item(field, values[r].is_picture() ? Value::blank() : owned(cache, values[r]), dates[r], false, false);
+      if (values[r].is_picture()) {
+        set_item_picture(field, inserted.first->second, values[r]);
+        source_pictures.push_back(inserted.first->second);
       }
     }
-    field.shared_items_hints = derive_shared_items_hints(hint_values, dates, context.date1904);
-    apply_mixed_date_slots(hint_values, dates, context.date1904, field.shared_items_hints);
-    const std::optional<std::size_t> from = column_source[c];
-    if (from.has_value()) {
-      const PivotCacheField& previous = old_fields[*from];
-      field.extra_attrs = previous.extra_attrs;
-      field.trailing_children_xml = previous.trailing_children_xml;
-      field.field_group = previous.field_group;
-    }
-    if (!from.has_value() || !shared[*from]) {
-      // Inline text still folds to the first spelling of its item.
-      std::unordered_map<std::string, Value> first_text;
-      for (std::size_t r = 0; r < source.rows; ++r) {
-        const Value& inline_value = hint_values[r];
-        if (inline_value.is_text()) {
-          const auto first = first_text.emplace(item_key(inline_value, false), Value::blank());
-          if (first.second) {
-            first.first->second = owned(cache, inline_value);
-          }
-          records[r].cells[c] = first.first->second;
-        } else {
-          records[r].cells[c] = owned(cache, inline_value);
-        }
-        records[r].cell_is_date[c] = dates[r];
-      }
-      if (from.has_value() && !old_fields[*from].shared_items.empty()) {
-        plan.remap.items[*from].assign(old_fields[*from].shared_items.size(), std::nullopt);
-      }
-      continue;
-    }
-
-    std::unordered_map<std::string, std::uint32_t> index_of;
-    std::vector<std::size_t> source_pictures;
-    for (std::size_t r = 0; r < source.rows; ++r) {
-      const auto inserted =
-          index_of.emplace(item_key(values[r], dates[r]), static_cast<std::uint32_t>(field.shared_items.size()));
-      if (inserted.second) {
-        append_item(field, values[r].is_picture() ? Value::blank() : owned(cache, values[r]), dates[r], false, false);
-        if (values[r].is_picture()) {
-          set_item_picture(field, inserted.first->second, values[r]);
-          source_pictures.push_back(inserted.first->second);
-        }
-      }
-      records[r].cells[c] = Value::number(static_cast<double>(inserted.first->second));
-      records[r].cell_is_index[c] = true;
-    }
-    field.items_follow_values = true;
-    const PivotCacheField& previous = old_fields[*from];
-    const bool keeps_missing = !purge_missing || any_set(previous.shared_item_is_calculated);
-    IndexMap& items = plan.remap.items[*from];
-    items.assign(previous.shared_items.size(), std::nullopt);
-    bool keeps_blank = false;
-    for (const bool calculated : {false, true}) {
-      for (std::size_t k = 0; k < previous.shared_items.size(); ++k) {
-        if (flag_at(previous.shared_item_is_calculated, k) != calculated) {
-          continue;
-        }
-        const Value& value = previous.shared_items[k];
-        const bool is_date = flag_at(previous.shared_item_is_date, k);
-        const auto present = calculated ? index_of.end() : index_of.find(shared_item_key(previous, k));
-        if (present != index_of.end()) {
-          items[k] = present->second;
-        } else if (calculated || keeps_missing) {
-          items[k] = static_cast<std::uint32_t>(field.shared_items.size());
-          append_item(field, owned(cache, value), is_date, !calculated, calculated);
-          if (k < previous.shared_item_picture.size() && previous.shared_item_picture[k].is_picture()) {
-            set_item_picture(field, items[k].value(), previous.shared_item_picture[k]);
-          }
-          keeps_blank = keeps_blank || (!calculated && value.is_blank());
-        }
-      }
-    }
-    caption_picture_items(cache, field, source_pictures, context.picture_word);
-    // A kept unused blank item counts in the hints as a blank value does: Excel writes containsBlank for it.
-    if (keeps_blank && !field.shared_items_hints.contains_blank) {
-      std::vector<Value> with_blank = hint_values;
-      std::vector<bool> with_blank_dates = dates;
-      with_blank.push_back(Value::blank());
-      with_blank_dates.push_back(false);
-      field.shared_items_hints = derive_shared_items_hints(with_blank, with_blank_dates, context.date1904);
-      apply_mixed_date_slots(with_blank, with_blank_dates, context.date1904, field.shared_items_hints);
-    }
+    records[r].cells[c] = Value::number(static_cast<double>(inserted.first->second));
+    records[r].cell_is_index[c] = true;
   }
-
-  for (const std::size_t i : derived_source) {
-    const PivotCacheField& previous = old_fields[i];
-    PivotCacheField& field = fields[*field_map[i]];
-    field.name = previous.name;
-    field.num_fmt_id = previous.num_fmt_id;
-    field.formula = previous.formula;
-    field.is_database_field = false;
-    field.shared_items_hints = previous.shared_items_hints;
-    field.extra_attrs = previous.extra_attrs;
-    field.trailing_children_xml = previous.trailing_children_xml;
-    field.field_group = previous.field_group;
+  field.items_follow_values = true;
+  items.assign(previous.shared_items.size(), std::nullopt);
+  bool keeps_blank = false;
+  for (const bool calculated : {false, true}) {
     for (std::size_t k = 0; k < previous.shared_items.size(); ++k) {
-      append_item(field, owned(cache, previous.shared_items[k]), flag_at(previous.shared_item_is_date, k),
-                  flag_at(previous.shared_item_is_missing, k), flag_at(previous.shared_item_is_calculated, k));
+      if (flag_at(previous.shared_item_is_calculated, k) != calculated) {
+        continue;
+      }
+      const Value& value = previous.shared_items[k];
+      const bool is_date = flag_at(previous.shared_item_is_date, k);
+      const auto present = calculated ? index_of.end() : index_of.find(shared_item_key(previous, k));
+      if (present != index_of.end()) {
+        items[k] = present->second;
+      } else if (calculated || keeps_missing) {
+        items[k] = static_cast<std::uint32_t>(field.shared_items.size());
+        append_item(field, owned(cache, value), is_date, !calculated, calculated);
+        if (k < previous.shared_item_picture.size() && previous.shared_item_picture[k].is_picture()) {
+          set_item_picture(field, items[k].value(), previous.shared_item_picture[k]);
+        }
+        keeps_blank = keeps_blank || (!calculated && value.is_blank());
+      }
     }
   }
+  caption_picture_items(cache, field, source_pictures, context.picture_word);
+  // A kept unused blank item counts in the hints as a blank value does: Excel writes containsBlank for it.
+  if (keeps_blank && !field.shared_items_hints.contains_blank) {
+    std::vector<Value> with_blank = column.hint_values;
+    std::vector<bool> with_blank_dates = dates;
+    with_blank.push_back(Value::blank());
+    with_blank_dates.push_back(false);
+    field.shared_items_hints = derive_shared_items_hints(with_blank, with_blank_dates, context.date1904);
+    apply_mixed_date_slots(with_blank, with_blank_dates, context.date1904, field.shared_items_hints);
+  }
+}
 
-  // Groups: links follow the field map, text moves into the new cache, and
-  // bounds and maps follow the base's current values.
+// A kept calculated or group field carries its definition and items over unchanged.
+void copy_derived_field(PivotCache& cache, PivotCacheField& field, const PivotCacheField& previous) {
+  field.name = previous.name;
+  field.num_fmt_id = previous.num_fmt_id;
+  field.formula = previous.formula;
+  field.is_database_field = false;
+  field.shared_items_hints = previous.shared_items_hints;
+  field.extra_attrs = previous.extra_attrs;
+  field.trailing_children_xml = previous.trailing_children_xml;
+  field.field_group = previous.field_group;
+  for (std::size_t k = 0; k < previous.shared_items.size(); ++k) {
+    append_item(field, owned(cache, previous.shared_items[k]), flag_at(previous.shared_item_is_date, k),
+                flag_at(previous.shared_item_is_missing, k), flag_at(previous.shared_item_is_calculated, k));
+  }
+}
+
+// Groups: links follow the field map, text moves into the new cache, and
+// bounds and maps follow the base's current values.
+Expected<void, Error> refresh_groups(RefreshPlan& plan, const IndexMap& field_map, std::uint32_t columns,
+                                     const std::vector<std::vector<Value>>& column_values,
+                                     const std::vector<std::vector<bool>>& column_dates,
+                                     const RefreshContext& context) {
+  PivotCache& cache = plan.cache;
+  std::vector<PivotCacheField>& fields = cache.mutable_fields();
+  const std::size_t old_count = field_map.size();
+  const std::size_t next = fields.size();
   std::vector<std::size_t> old_of(next, old_count);
   for (std::size_t i = 0; i < old_count; ++i) {
     if (field_map[i].has_value()) {
@@ -594,7 +578,12 @@ Expected<RefreshPlan, Error> build_refreshed_cache(const PivotCache& old, const 
       }
     }
   }
+  return Expected<void, Error>::Ok();
+}
 
+// Calculated items follow their field, and their area references follow the field and item maps.
+void remap_calculated_items(const PivotCache& old, RefreshPlan& plan) {
+  const IndexMap& field_map = plan.remap.fields;
   for (const PivotCalculatedItem& entry : old.calculated_items()) {
     const std::optional<std::uint32_t> field = mapped(field_map, entry.cache_field_index);
     if (!field.has_value()) {
@@ -623,10 +612,89 @@ Expected<RefreshPlan, Error> build_refreshed_cache(const PivotCache& old, const 
       references.push_back(std::move(reference));
     }
     moved.area.references = std::move(references);
-    cache.mutable_calculated_items().push_back(std::move(moved));
+    plan.cache.mutable_calculated_items().push_back(std::move(moved));
+  }
+}
+
+}  // namespace
+
+Expected<RefreshPlan, Error> build_refreshed_cache(const PivotCache& old, const RefreshSource& source,
+                                                   const RefreshContext& context) {
+  const std::vector<PivotCacheField>& old_fields = old.fields();
+  const std::size_t old_count = old_fields.size();
+  const std::vector<std::string> names = refreshed_field_names(source.headers, context.blank_header_word);
+  const std::uint32_t columns = source.columns;
+  const FieldMapping mapping = map_refreshed_fields(old_fields, names, source);
+  const std::vector<bool> shared = fields_keeping_shared_items(old_fields, context);
+  const bool purge_missing = old.missing_items_limit().has_value() && *old.missing_items_limit() == 0U;
+
+  RefreshPlan plan;
+  PivotCache& cache = plan.cache;
+  cache.copy_definition_from(old);
+  std::vector<PivotCacheField>& fields = cache.mutable_fields();
+  fields.resize(mapping.next);
+  plan.remap.fields = mapping.field_map;
+  plan.remap.items.resize(old_count);
+  std::vector<PivotCacheRecord>& records = cache.mutable_records();
+  records.resize(source.rows);
+  for (PivotCacheRecord& record : records) {
+    record.cells.assign(columns, Value::blank());
+    record.cell_is_index.assign(columns, false);
+    record.cell_is_date.assign(columns, false);
   }
 
-  plan.remap.names.reserve(next);
+  std::vector<std::vector<Value>> column_values(columns);
+  std::vector<std::vector<bool>> column_dates(columns);
+  for (std::uint32_t c = 0; c < columns; ++c) {
+    std::vector<Value>& values = column_values[c];
+    std::vector<bool>& dates = column_dates[c];
+    values.reserve(source.rows);
+    for (std::size_t r = 0; r < source.rows; ++r) {
+      const std::size_t at = r * columns + c;
+      const Value v = at < source.cells.size() ? source.cells[at] : Value::blank();
+      values.push_back(v);
+      dates.push_back(v.is_number() && flag_at(source.cell_is_date, at));
+    }
+
+    PivotCacheField& field = fields[c];
+    field.name = names[c];
+    field.num_fmt_id = c < source.num_fmt_ids.size() ? source.num_fmt_ids[c] : 0U;
+    // A picture counts as its caption text in the hints.
+    std::vector<Value> hint_values = values;
+    for (Value& v : hint_values) {
+      if (v.is_picture()) {
+        v = Value::text(context.picture_word);
+      }
+    }
+    field.shared_items_hints = derive_shared_items_hints(hint_values, dates, context.date1904);
+    apply_mixed_date_slots(hint_values, dates, context.date1904, field.shared_items_hints);
+    const std::optional<std::size_t> from = mapping.column_source[c];
+    if (from.has_value()) {
+      const PivotCacheField& previous = old_fields[*from];
+      field.extra_attrs = previous.extra_attrs;
+      field.trailing_children_xml = previous.trailing_children_xml;
+      field.field_group = previous.field_group;
+    }
+    const ColumnInput column{values, dates, hint_values};
+    if (!from.has_value() || !shared[*from]) {
+      fill_inline_column(cache, c, column);
+      if (from.has_value() && !old_fields[*from].shared_items.empty()) {
+        plan.remap.items[*from].assign(old_fields[*from].shared_items.size(), std::nullopt);
+      }
+      continue;
+    }
+    const PivotCacheField& previous = old_fields[*from];
+    const bool keeps_missing = !purge_missing || any_set(previous.shared_item_is_calculated);
+    fill_shared_column(cache, c, column, previous, keeps_missing, context, plan.remap.items[*from]);
+  }
+
+  for (const std::size_t i : mapping.derived_source) {
+    copy_derived_field(cache, fields[*mapping.field_map[i]], old_fields[i]);
+  }
+  RETURN_IF_ERROR(refresh_groups(plan, mapping.field_map, columns, column_values, column_dates, context));
+  remap_calculated_items(old, plan);
+
+  plan.remap.names.reserve(mapping.next);
   for (const PivotCacheField& field : fields) {
     plan.remap.names.push_back(field.name);
   }
