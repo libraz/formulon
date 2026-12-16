@@ -427,16 +427,14 @@ struct IndexPick {
 // The part of the one-area reference `source` a scalar pick names, keeping its sheet and its dynamic mark.
 Value picked_reference(const Value& source, const IndexPick& pick, Arena& arena) {
   const RefArea& a = source.as_ref().areas[0];
-  DeclaredRect rect{a.row_first, a.row_last, a.col_first, a.col_last,
-                    /*whole_axis=*/a.whole_col != 0U || a.whole_row != 0U};
+  DeclaredRect rect = ref_area_rect(a);
   if (pick.kind == IndexPickKind::kCell || pick.kind == IndexPickKind::kRow) {
     rect.row_first = rect.row_last = a.row_first + pick.row;
   }
   if (pick.kind == IndexPickKind::kCell || pick.kind == IndexPickKind::kColumn) {
     rect.col_first = rect.col_last = a.col_first + pick.col;
   }
-  const RefArea picked = make_ref_area(rect, a.sheet_first, a.sheet_last, RefOrigin::kDerived);
-  const Value ref = make_ref(arena, RefForm::kArea, 0, &picked, 1);
+  const Value ref = derived_area_ref(a, rect, arena);
   return source.ref_is_dynamic() ? ref.with_ref_dynamic() : ref;
 }
 

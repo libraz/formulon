@@ -62,6 +62,16 @@ RefArea make_ref_area(const DeclaredRect& rect, std::uint16_t sheet_first, std::
   return a;
 }
 
+DeclaredRect ref_area_rect(const RefArea& area) noexcept {
+  return DeclaredRect{area.row_first, area.row_last, area.col_first, area.col_last,
+                      /*whole_axis=*/area.whole_col != 0U || area.whole_row != 0U};
+}
+
+Value derived_area_ref(const RefArea& area, const DeclaredRect& rect, Arena& arena) {
+  const RefArea derived = make_ref_area(rect, area.sheet_first, area.sheet_last, RefOrigin::kDerived);
+  return make_ref(arena, RefForm::kArea, 0, &derived, 1);
+}
+
 bool ref_sheet_name(const EvalContext& ctx, std::uint16_t index, std::string_view* name) {
   if (index == RefArea::kHomeSheet) {
     *name = {};

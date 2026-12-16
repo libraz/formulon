@@ -28,6 +28,12 @@ class EvalContext;
 RefArea make_ref_area(const DeclaredRect& rect, std::uint16_t sheet_first, std::uint16_t sheet_last,
                       RefOrigin origin) noexcept;
 
+/// The rectangle `area` covers; `whole_axis` when it spans a whole row or column.
+DeclaredRect ref_area_rect(const RefArea& area) noexcept;
+
+/// A derived `kArea` reference over `rect` on the sheets of `area`.
+Value derived_area_ref(const RefArea& area, const DeclaredRect& rect, Arena& arena);
+
 /// The name of sheet `index` (`RefArea::kHomeSheet` gives the empty name,
 /// read as the formula's own sheet); false when the workbook has no such sheet.
 bool ref_sheet_name(const EvalContext& ctx, std::uint16_t index, std::string_view* name);

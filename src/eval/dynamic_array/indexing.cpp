@@ -208,8 +208,7 @@ bool slice_reference(const Value& source, const SliceCounts& counts, bool take, 
   }
   const DeclaredRect rect{a.row_first + row_lo, a.row_first + row_hi - 1U, a.col_first + col_lo,
                           a.col_first + col_hi - 1U, /*whole_axis=*/a.whole_col != 0U || a.whole_row != 0U};
-  const RefArea kept = make_ref_area(rect, a.sheet_first, a.sheet_last, RefOrigin::kDerived);
-  const Value ref = make_ref(arena, RefForm::kArea, 0, &kept, 1);
+  const Value ref = derived_area_ref(a, rect, arena);
   *out = source.ref_is_dynamic() ? ref.with_ref_dynamic() : ref;
   return true;
 }

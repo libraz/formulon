@@ -457,15 +457,13 @@ MatchOutcome match_query(const std::vector<Value>& cells, const Value& query, XM
 // The row (vertical lookup) or column (horizontal lookup) `offset` of the one-area reference `ref`.
 Value matched_slice(const Value& ref, bool horizontal, std::uint32_t offset, Arena& arena) {
   const RefArea& a = ref.as_ref().areas[0];
-  DeclaredRect rect{a.row_first, a.row_last, a.col_first, a.col_last,
-                    /*whole_axis=*/a.whole_col != 0U || a.whole_row != 0U};
+  DeclaredRect rect = ref_area_rect(a);
   if (horizontal) {
     rect.col_first = rect.col_last = a.col_first + offset;
   } else {
     rect.row_first = rect.row_last = a.row_first + offset;
   }
-  const RefArea slice = make_ref_area(rect, a.sheet_first, a.sheet_last, RefOrigin::kDerived);
-  return make_ref(arena, RefForm::kArea, 0, &slice, 1);
+  return derived_area_ref(a, rect, arena);
 }
 
 }  // namespace

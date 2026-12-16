@@ -46,16 +46,6 @@ const ExternalBook* external_book_of(const EvalContext& ctx, std::uint16_t book)
   return link.kind == ExternalLinkRecord::Kind::kExternalBook ? &link.book : nullptr;
 }
 
-DeclaredRect rect_of(const RefArea& a) noexcept {
-  DeclaredRect r;
-  r.row_first = a.row_first;
-  r.row_last = a.row_last;
-  r.col_first = a.col_first;
-  r.col_last = a.col_last;
-  r.whole_axis = a.whole_col != 0U || a.whole_row != 0U;
-  return r;
-}
-
 // A rectangle of more than one line that runs to the grid's last row (or last column) from inside the grid,
 // short of a whole axis (`A2:A1048576`): it reads as a whole axis does, its populated head followed by blanks.
 bool reaches_grid_edge(const RefArea& a, TailAxis* axis) noexcept {
@@ -91,7 +81,7 @@ Value external_cell(const ExternalBook& book, std::uint32_t sheet, std::uint32_t
 // The rectangle a read of `a` walks in the cache of `book`: a whole axis is
 // clipped to the cached extent, or to its first line when nothing is cached.
 DeclaredRect external_walked(const ExternalBook& book, std::uint32_t sheet, const RefArea& a) {
-  const DeclaredRect declared = rect_of(a);
+  const DeclaredRect declared = ref_area_rect(a);
   DeclaredRect walked = declared;
   if (!declared.whole_axis) {
     return walked;
@@ -154,7 +144,7 @@ class Reader {
     parser::Reference lo{};
     parser::Reference hi{};
     corner_refs(a, name, &lo, &hi);
-    note(a.sheet_first, rect_of(a));
+    note(a.sheet_first, ref_area_rect(a));
     if (lo.is_full_col || lo.is_full_row) {
       return read_whole_axis(lo, hi, arena_, registry_, ctx_);
     }
@@ -179,7 +169,7 @@ class Reader {
     if (!walked.has_value()) {
       return std::optional<DeclaredRect>{};
     }
-    DeclaredRect head = rect_of(a);
+    DeclaredRect head = ref_area_rect(a);
     std::uint32_t& last = axis == TailAxis::kRows ? head.row_last : head.col_last;
     const std::uint32_t first = axis == TailAxis::kRows ? head.row_first : head.col_first;
     last = axis == TailAxis::kRows ? walked->row_last : walked->col_last;
@@ -216,7 +206,7 @@ class Reader {
     for (std::size_t i = 0; i < cells.size(); ++i) {
       stored[i] = cells[i];
     }
-    const DeclaredRect declared = rect_of(a);
+    const DeclaredRect declared = ref_area_rect(a);
     return make_reference_tail(arena_, declared.rows(), declared.cols(), head_len, axis, stored);
   }
 
@@ -334,7 +324,7 @@ class Reader {
         return false;
       }
       if (!head.value().has_value()) {
-        note(sheet, rect_of(a));
+        note(sheet, ref_area_rect(a));
         if (rows != nullptr) {
           *rows = axis == TailAxis::kRows ? 0U : a.row_last - a.row_first + 1U;
         }
@@ -351,7 +341,7 @@ class Reader {
       *err = expanded.error();
       return false;
     }
-    note(sheet, rect_of(a));
+    note(sheet, ref_area_rect(a));
     out->insert(out->end(), expanded.value().begin(), expanded.value().end());
     return true;
   }
@@ -406,7 +396,7 @@ class Reader {
       return Shaped{Value::error(ErrorCode::Num), nullptr};
     }
     std::copy(cells.begin(), cells.end(), head);
-    const DeclaredRect declared = rect_of(a);
+    const DeclaredRect declared = ref_area_rect(a);
     const bool by_rows = declared.rows() == Sheet::kMaxRows;
     return make_reference_tail(arena_, declared.rows(), declared.cols(), by_rows ? rows : cols,
                                by_rows ? TailAxis::kRows : TailAxis::kCols, head);
