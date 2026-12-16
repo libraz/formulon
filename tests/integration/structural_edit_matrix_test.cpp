@@ -37,6 +37,9 @@
 #include "cf/cf_types.h"
 #include "defined_name.h"
 #include "eval/function_registry.h"
+#include "eval/host_call.h"
+#include "eval/host_functions.h"
+#include "eval/host_tokens.h"
 #include "eval/recalc_engine.h"
 #include "eval/scheduler.h"
 #include "gtest/gtest.h"
@@ -745,6 +748,72 @@ TEST(StructuralEditMatrix, ShiftCellFollowsTheEditRule) {
   EXPECT_EQ(shifted(band_delete, 8U, 3U), (std::vector<std::uint32_t>{1U, 6U, 3U}));
   EXPECT_EQ(shifted(band_delete, 8U, 4U), (std::vector<std::uint32_t>{1U, 8U, 4U}));
   EXPECT_EQ(shifted(band_delete, 5U, 2U), (std::vector<std::uint32_t>{0U, 5U, 2U}));
+}
+
+// An edit that moves a defined name re-indexes the whole book: every formula,
+// moved or not and on any sheet, is evaluated by the next recalc.
+TEST(StructuralEditMatrix, NameShiftingEditEvaluatesEveryFormulaNext) {
+  Workbook wb = Workbook::create();
+  const std::size_t other = wb.add_sheet("Sheet2");
+  for (std::uint32_t row = 0; row < 6U; ++row) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, row, 0, Value::number(row + 1.0))));
+  }
+  wb.set_defined_names({DefinedName{"Rate", "Sheet1!$A$5", -1, false, ""}});
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 0, 1, "=A1*2")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 0, 2, "=Rate")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 5, 1, "=Rate+A6")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(other, 0, 0, "=1+1")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+
+  ASSERT_TRUE(static_cast<bool>(wb.insert_rows(0, 2, 1)));
+  auto stats = wb.recalc(eval::default_registry());
+  ASSERT_TRUE(static_cast<bool>(stats));
+  EXPECT_EQ(stats.value().cells_evaluated, 4U);
+  EXPECT_EQ(wb.sheet(0).cell_at(0, 2)->cached_value.as_number(), 5.0);
+  EXPECT_EQ(wb.sheet(0).cell_at(6, 1)->formula_text, "=Rate+A7");
+  EXPECT_EQ(wb.sheet(0).cell_at(6, 1)->cached_value.as_number(), 11.0);
+
+  ASSERT_TRUE(static_cast<bool>(wb.delete_rows(0, 2, 1)));
+  stats = wb.recalc(eval::default_registry());
+  ASSERT_TRUE(static_cast<bool>(stats));
+  EXPECT_EQ(stats.value().cells_evaluated, 4U);
+  EXPECT_EQ(wb.sheet(0).cell_at(5, 1)->formula_text, "=Rate+A6");
+  EXPECT_EQ(wb.sheet(0).cell_at(5, 1)->cached_value.as_number(), 11.0);
+  EXPECT_EQ(wb.sheet(0).cell_at(0, 1)->cached_value.as_number(), 2.0);
+}
+
+eval::HostCallOutcome StartStreamToken(eval::HostCall& call, void* user_data) {
+  const auto token = call.create_token();
+  if (!token) {
+    return eval::HostCallOutcome::kFailed;
+  }
+  *static_cast<std::uint64_t*>(user_data) = token.value();
+  return eval::HostCallOutcome::kOk;
+}
+
+void CancelStreamToken(std::uint64_t, void*) {}
+
+// A host subscription moves with its cell when the edit also moves a defined name.
+TEST(StructuralEditMatrix, NameShiftingEditCarriesHostTouches) {
+  Workbook wb = Workbook::create();
+  std::uint64_t token = 0U;
+  eval::HostFunctionSpec spec;
+  spec.name = "TOUCHFN";
+  spec.mode = eval::HostFunctionMode::kStream;
+  spec.callback = &StartStreamToken;
+  spec.user_data = &token;
+  spec.on_cancel = &CancelStreamToken;
+  ASSERT_TRUE(static_cast<bool>(wb.add_host_function(std::move(spec))));
+  wb.set_defined_names({DefinedName{"Rate", "Sheet1!$A$5", -1, false, ""}});
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 5, 1, "=TOUCHFN()")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  const eval::CellNodeId before{0U, 5U, 1U};
+  const std::vector<std::uint64_t> touches = wb.host_tokens().capture_touches(before);
+  ASSERT_EQ(touches, std::vector<std::uint64_t>{token});
+
+  ASSERT_TRUE(static_cast<bool>(wb.insert_rows(0, 2, 1)));
+  EXPECT_TRUE(wb.host_tokens().capture_touches(before).empty());
+  EXPECT_EQ(wb.host_tokens().capture_touches(eval::CellNodeId{0U, 6U, 1U}), touches);
 }
 
 TEST(StructuralEditMatrix, DeleteRowsShrinksTheAutoFilterRef) {

@@ -145,10 +145,13 @@ std::vector<TableLoss> table_losses(const std::vector<TableMetadata>& tables, st
 // `apply_row_col_edit_operation` takes, so the eventual
 // `Sheet::insert_rows` / `delete_rows` does not race against a
 // concurrent `recalc_parallel`.
+//
+// `graph_rebuilt` says a full re-index follows the edit; then only the text
+// and the host subscriptions move here, and the graph is left to the rebuild.
 void rewrite_formulas_for_row_col_edit(std::vector<Sheet>& sheets, const eval::RecalcEngine::LockedMutator& mutator,
                                        const Workbook& workbook, std::string_view target_sheet,
                                        const StructuralEdit& edit, const std::vector<TableLoss>& table_losses,
-                                       const sheet_names::NameList* table_list) {
+                                       const sheet_names::NameList* table_list, bool graph_rebuilt) {
   struct FormulaUpdate {
     Sheet* sheet = nullptr;
     eval::CellNodeId old_node;
@@ -236,7 +239,11 @@ void rewrite_formulas_for_row_col_edit(std::vector<Sheet>& sheets, const eval::R
   // Phase 1: no old graph key may survive a coordinate transition.
   for (const FormulaUpdate& update : updates) {
     if (update.dropped || update.old_node != update.new_node) {
-      mutator.unregister_formula(update.old_node);
+      if (graph_rebuilt) {
+        workbook.host_tokens().release_cell(update.old_node);
+      } else {
+        mutator.unregister_formula(update.old_node);
+      }
     }
   }
   // Carried subscriptions land only after every old key is released, so a reused key never loses them.
@@ -265,11 +272,16 @@ void rewrite_formulas_for_row_col_edit(std::vector<Sheet>& sheets, const eval::R
       root = prepared.root;
       std::unique_ptr<FormulaTree> tree = keep_formula_tree(prepared, ledger);
       update.sheet->set_cell_formula_text(row, col, std::move(prepared.text), std::move(tree));
+    } else if (graph_rebuilt) {
+      continue;
     } else if (current->tree != nullptr) {
       root = &current->tree->root();
     } else {
       parser_arena.reset();
       root = parse_stored_formula(current->formula_text, parser_arena);
+    }
+    if (graph_rebuilt) {
+      continue;
     }
     const Cell* formula_cell = update.sheet->cell_at(row, col);
     if (formula_cell == nullptr || formula_cell->formula_text.empty()) {
@@ -955,7 +967,9 @@ struct PreEditSnapshot {
     table_refs_before.push_back(table.ref);
   }
   snapshot.placeholders = collect_placeholder_tables(wb, sheet_index, edit);
-  rewrite_formulas_for_row_col_edit(sheets, mutator, wb, target_sheet_name, edit, losses, &table_list);
+  // A changed name already forces the full re-index in `finish_row_col_edit`, which registers and dirties every
+  // formula, so the per-formula graph work would be discarded.
+  rewrite_formulas_for_row_col_edit(sheets, mutator, wb, target_sheet_name, edit, losses, &table_list, names_changed);
   // Metadata formulas follow the same per-sheet policy as cell formulas: a
   // qualified reference to the edited sheet shifts no matter which sheet owns
   // the rule, while an unqualified one is in scope only on the edited sheet.
