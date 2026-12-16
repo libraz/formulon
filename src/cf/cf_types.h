@@ -287,6 +287,10 @@ struct ColorScaleSpec {
   std::vector<Color> colors;
 };
 
+/// Excel's default `minLength` / `maxLength` of a data bar, as 0-100 percent.
+inline constexpr std::uint8_t kDefaultDataBarMinLengthPct = 10;
+inline constexpr std::uint8_t kDefaultDataBarMaxLengthPct = 90;
+
 /// `<dataBar>` sub-element of a `cfRule`.
 struct DataBarSpec {
   CfValueObject min{};
@@ -301,8 +305,8 @@ struct DataBarSpec {
   bool gradient = true;
   bool show_value = true;
   /// `minLength` / `maxLength` from OOXML, expressed as 0-100 percent.
-  std::uint8_t min_length_pct = 10;
-  std::uint8_t max_length_pct = 90;
+  std::uint8_t min_length_pct = kDefaultDataBarMinLengthPct;
+  std::uint8_t max_length_pct = kDefaultDataBarMaxLengthPct;
 };
 
 /// One `<x14:cfIcon>`: the icon drawn for one level of a custom icon set.

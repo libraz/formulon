@@ -15,6 +15,7 @@
 
 #include "c_api/borrowed_arena.h"
 #include "c_api/formulon_c.h"
+#include "cf/cf_types.h"
 #include "utils/strings.h"
 #include "wasm/parts/embind_common.h"
 #include "wasm/parts/workbook.h"
@@ -398,8 +399,10 @@ emscripten::val JsWorkbook::addConditionalFormat(uint32_t sheet, emscripten::val
     rule.data_bar_max = js_pull_cfvo(reader.value(data_bar, "max", "dataBar.max"), &cfvo_strings, reader);
     rule.data_bar_fill = js_pull_color_spec(data_bar, "fill", &reader);
     rule.data_bar_show_value = reader.boolean(data_bar, "showValue", true, "dataBar.showValue") ? 1 : 0;
-    rule.data_bar_min_length_pct = reader.u8(data_bar, "minLengthPct", 10U, "dataBar.minLengthPct");
-    rule.data_bar_max_length_pct = reader.u8(data_bar, "maxLengthPct", 90U, "dataBar.maxLengthPct");
+    rule.data_bar_min_length_pct =
+        reader.u8(data_bar, "minLengthPct", cf::kDefaultDataBarMinLengthPct, "dataBar.minLengthPct");
+    rule.data_bar_max_length_pct =
+        reader.u8(data_bar, "maxLengthPct", cf::kDefaultDataBarMaxLengthPct, "dataBar.maxLengthPct");
     // `x14` extension payload. An omitted key leaves the corresponding
     // `has_*` flag clear, which the C ABI reads as "keep the model
     // default" (gradient on, automatic axis, negative fill equal to the

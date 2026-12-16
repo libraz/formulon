@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "c_api/borrowed_arena.h"
+#include "cf/cf_types.h"
 #include "node_addon/parts/workbook_class.h"
 
 namespace formulon_node {
@@ -418,8 +419,8 @@ Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
       rule.data_bar_fill = ReadColorSpec(reader, fill, "fill");
     }
     rule.data_bar_show_value = reader.Flag(db, "showValue", true);
-    rule.data_bar_min_length_pct = reader.U8(db, "minLengthPct", 10U);
-    rule.data_bar_max_length_pct = reader.U8(db, "maxLengthPct", 90U);
+    rule.data_bar_min_length_pct = reader.U8(db, "minLengthPct", formulon::cf::kDefaultDataBarMinLengthPct);
+    rule.data_bar_max_length_pct = reader.U8(db, "maxLengthPct", formulon::cf::kDefaultDataBarMaxLengthPct);
     // `x14` extension payload. An omitted key leaves the `has_*` flag
     // clear, which the C ABI reads as "keep the model default" (gradient
     // on, automatic axis, negative fill equal to the positive fill, no

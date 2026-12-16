@@ -38,9 +38,6 @@ namespace {
 // Record ids inside a block.
 constexpr std::uint16_t kCfRuleExt = 1146;
 
-constexpr std::uint8_t kLegacyMinLength = 10;
-constexpr std::uint8_t kLegacyMaxLength = 90;
-
 // BrtBeginCFRule flag bits; every other bit was zero in every sample.
 constexpr std::uint16_t kFlagStopIfTrue = 0x02;
 constexpr std::uint16_t kFlagAbove = 0x04;
@@ -569,8 +566,8 @@ Expected<void, Error> EmitRule(std::vector<std::uint8_t>& dst, const cf::CFRule&
     const cf::DataBarSpec& bar = *rule.data_bar;
     // A linked bar's lengths live in its x14 record; Excel leaves the
     // legacy ones at the pre-2010 10/90.
-    const std::vector<std::uint8_t> head = {linked ? kLegacyMinLength : bar.min_length_pct,
-                                            linked ? kLegacyMaxLength : bar.max_length_pct,
+    const std::vector<std::uint8_t> head = {linked ? cf::kDefaultDataBarMinLengthPct : bar.min_length_pct,
+                                            linked ? cf::kDefaultDataBarMaxLengthPct : bar.max_length_pct,
                                             static_cast<std::uint8_t>(bar.show_value ? 1U : 0U)};
     emit_record(dst, kBrtBeginDataBar, head);
     for (const cf::CfValueObject* v : {&bar.min, &bar.max}) {
