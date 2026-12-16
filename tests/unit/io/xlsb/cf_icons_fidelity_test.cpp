@@ -607,6 +607,16 @@ TEST(XlsbRule14Kind, HeadThatDoesNotEndAtTheGuidTailHasNoId) {
   EXPECT_EQ(detail::ReadRule14Kind(ByteSpan{head.data(), head.size()}).id, "");
 }
 
+// cce + cb of the first formula overrun the head; their sum must not wrap into a short skip.
+TEST(XlsbRule14Kind, FormulaSizesPastTheHeadReadAsNoRule) {
+  std::vector<std::uint8_t> head = Rule14Head(2U, 1U, {{0x1EU, 0x03U, 0x00U}}, "ab", 0x10U, 1U);
+  // Header, count, then the formula's flags, cce and cb.
+  std::fill(head.begin() + 12, head.begin() + 20, std::uint8_t{0xFFU});
+  const detail::Rule14Kind kind = detail::ReadRule14Kind(ByteSpan{head.data(), head.size()});
+  EXPECT_FALSE(kind.type.has_value());
+  EXPECT_EQ(kind.id, "");
+}
+
 }  // namespace
 }  // namespace xlsb
 }  // namespace io

@@ -1318,26 +1318,8 @@ namespace detail {
 
 Rule14Kind ReadRule14Kind(ByteSpan head) {
   Rule14Kind kind;
-  auto header = read_u32(head);
-  if (!header || (header.value() != 0U && header.value() != kFrtHeaderFormulas)) {
+  if (!skip_frt_formula_header(head)) {
     return kind;
-  }
-  if (header.value() == kFrtHeaderFormulas) {
-    auto count = read_u32(head);
-    if (!count) {
-      return kind;
-    }
-    for (std::uint32_t i = 0; i < count.value(); ++i) {
-      if (head.size < 12U) {
-        return kind;
-      }
-      const std::size_t size = 12U + static_cast<std::size_t>(load_u32(head.data + 4)) + load_u32(head.data + 8);
-      if (head.size < size) {
-        return kind;
-      }
-      head.data += size;
-      head.size -= size;
-    }
   }
   auto itype = read_u32(head);
   auto tmpl = read_u32(head);
