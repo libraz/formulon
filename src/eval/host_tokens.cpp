@@ -34,6 +34,20 @@ namespace formulon {
 namespace eval {
 namespace {
 
+// Blocks on `cv` until `ready()` holds. Single-threaded WASM has no other
+// thread to wait for, so there the condition must already hold.
+template <typename Ready>
+void wait_until(std::condition_variable& cv, std::unique_lock<std::mutex>& lock, const Ready& ready) {
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+  (void)cv;
+  (void)lock;
+  (void)ready;
+  assert(ready());
+#else
+  cv.wait(lock, ready);
+#endif
+}
+
 // Largest token id a JavaScript number holds exactly.
 // @limit: engine
 constexpr std::uint64_t kMaxPublicToken = (1ULL << 53U) - 1U;
@@ -753,11 +767,7 @@ void HostTokenStore::set_listener(ResultListener listener, void* user_data) {
   }
 
   if (!g_in_host_result_listener) {
-#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
-    assert(!impl_->older_in_flight_locked(target_id));
-#else
-    impl_->listeners_drained.wait(lock, [this, target_id] { return !impl_->older_in_flight_locked(target_id); });
-#endif
+    wait_until(impl_->listeners_drained, lock, [this, target_id] { return !impl_->older_in_flight_locked(target_id); });
   }
 
   Impl::ListenerGeneration** link = &impl_->listeners;
@@ -1108,12 +1118,7 @@ void HostTokenStore::close() {
     if (impl_->close_observer != nullptr) {
       impl_->close_observer->store(true, std::memory_order_release);
     }
-#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
-    // Single-threaded WASM cannot have an admitted post on another thread.
-    assert(impl_->posts_in_flight == 0U);
-#else
-    impl_->posts_drained.wait(lock, [this] { return impl_->posts_in_flight == 0U; });
-#endif
+    wait_until(impl_->posts_drained, lock, [this] { return impl_->posts_in_flight == 0U; });
   }
 
   Impl::ListenerGeneration* old = nullptr;
@@ -1125,12 +1130,8 @@ void HostTokenStore::close() {
       generation->current = false;
     }
     // Every generation's id is below next_listener_id, so this covers all of them.
-#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
-    // Single-threaded WASM cannot have a listener running on another thread.
-    assert(!impl_->older_in_flight_locked(impl_->next_listener_id));
-#else
-    impl_->listeners_drained.wait(lock, [this] { return !impl_->older_in_flight_locked(impl_->next_listener_id); });
-#endif
+    wait_until(impl_->listeners_drained, lock,
+               [this] { return !impl_->older_in_flight_locked(impl_->next_listener_id); });
     old = impl_->listeners;
     impl_->listeners = nullptr;
   }
@@ -1138,13 +1139,8 @@ void HostTokenStore::close() {
   flush();
   {
     std::unique_lock<std::mutex> lock(impl_->tokens_mutex);
-#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
-    assert(impl_->cancel_callbacks_in_flight == 0U);
-    assert(impl_->flushers_in_flight == 0U);
-#else
-    impl_->cancels_drained.wait(
-        lock, [this] { return impl_->cancel_callbacks_in_flight == 0U && impl_->flushers_in_flight == 0U; });
-#endif
+    wait_until(impl_->cancels_drained, lock,
+               [this] { return impl_->cancel_callbacks_in_flight == 0U && impl_->flushers_in_flight == 0U; });
     impl_->closed = true;
   }
 }
