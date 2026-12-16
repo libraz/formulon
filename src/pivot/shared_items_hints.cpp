@@ -33,10 +33,6 @@ void set_hint(bool& flag, bool& has, bool value) {
   has = true;
 }
 
-bool flag_at(const std::vector<bool>& flags, std::size_t i) {
-  return i < flags.size() && flags[i];
-}
-
 bool is_date_value(const std::vector<Value>& values, const std::vector<bool>& is_date, std::size_t i, bool date1904) {
   return values[i].is_number() && flag_at(is_date, i) && is_valid_date_serial(values[i].as_number(), date1904);
 }

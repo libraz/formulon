@@ -36,10 +36,6 @@ std::optional<std::uint32_t> mapped(const IndexMap& map, std::size_t index) {
   return index < map.size() ? map[index] : std::nullopt;
 }
 
-bool flag_at(const std::vector<bool>& flags, std::size_t i) {
-  return i < flags.size() && flags[i];
-}
-
 // Sets or clears the `name="1"` passthrough attribute.
 void set_flag_attr(std::vector<std::pair<std::string, std::string>>& attrs, std::string_view name, bool on) {
   attrs.erase(std::remove_if(attrs.begin(), attrs.end(), [name](const auto& attr) { return attr.first == name; }),

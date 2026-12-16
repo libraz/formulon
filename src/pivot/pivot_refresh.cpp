@@ -42,10 +42,6 @@ namespace {
 
 using IndexMap = std::vector<std::optional<std::uint32_t>>;
 
-bool flag_at(const std::vector<bool>& flags, std::size_t i) {
-  return i < flags.size() && flags[i];
-}
-
 bool any_set(const std::vector<bool>& flags) {
   return std::find(flags.begin(), flags.end(), true) != flags.end();
 }

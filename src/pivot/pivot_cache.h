@@ -162,6 +162,11 @@ struct PivotCalculatedItem {
   std::string extra_children_xml;
 };
 
+/// `flags[i]`, false past the end: a per-item flag vector may be shorter than its item list.
+inline bool flag_at(const std::vector<bool>& flags, std::size_t i) {
+  return i < flags.size() && flags[i];
+}
+
 /// One column of the pivot cache.
 ///
 /// `shared_items` enumerates the distinct values for a discrete (string /

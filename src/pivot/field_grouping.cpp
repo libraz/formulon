@@ -325,10 +325,6 @@ using detail::group_run;
 using detail::GroupRun;
 using detail::resolve_date_group_bounds;
 
-bool flag_at(const std::vector<bool>& flags, std::size_t i) {
-  return i < flags.size() && flags[i];
-}
-
 // The calendar periods of a date group, finest first.
 constexpr GroupBy kDatePeriods[] = {GroupBy::Seconds, GroupBy::Minutes,  GroupBy::Hours, GroupBy::Days,
                                     GroupBy::Months,  GroupBy::Quarters, GroupBy::Years};
