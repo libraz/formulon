@@ -302,11 +302,7 @@ Value UsDollar_(const Value* args, std::uint32_t arity, Arena& arena) {
 // documented DATEVALUE rule (which VALUE's date-parse fallback shares). `0`
 // disables that form, matching the pre-existing year-required behaviour.
 bool text_to_number(std::string_view raw, int current_year, double* out) {
-  int percent_count = 0;
-  const std::string normalized = normalize_locale_numeric(raw, &percent_count);
-  const LocaleFacts& facts = locale_facts(current_eval_profile());
-  if (!numeric_text_too_long(raw) && percent_count >= 0 &&
-      parse_numeric(normalized, facts.decimal_separator, facts.group_separator, percent_count, out)) {
+  if (parse_excel_number(raw, out)) {
     return true;
   }
   date_parse::DateTimeText parsed{};
