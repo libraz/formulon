@@ -20,6 +20,7 @@
 #include "sheet.h"
 #include "sheet_layout_edit.h"
 #include "style_resolve.h"
+#include "utils/a1_ref.h"
 #include "utils/index_sort.h"
 
 namespace formulon {
@@ -48,36 +49,19 @@ bool ShiftCoord(std::uint32_t& value, std::uint32_t count, std::uint32_t index, 
 // insert / delete rule encoded in `count` and `is_delete`. Entries whose
 // anchor falls inside the deleted interval, or whose insert would push it
 // past `bound`, are removed. `field` names the axis coordinate, so one
-// instantiation per anchor type serves both axes. Under a `band`, an entry
-// whose `perp` coordinate lies outside it stays.
+// instantiation per anchor type serves both axes.
 template <typename Anchor>
 void ShiftAnchored(std::vector<Anchor>& items, std::uint32_t Anchor::*field, std::uint32_t index, std::uint32_t count,
-                   bool is_delete, std::uint32_t bound, const std::optional<Band>& band = std::nullopt,
-                   std::uint32_t Anchor::*perp = nullptr) {
-  std::size_t kept = 0;
-  for (Anchor& item : items) {
-    const bool outside =
-        item.*field < index || (band.has_value() && (item.*perp < band->first || item.*perp > band->last));
-    if (outside || ShiftCoord(item.*field, count, index, is_delete, bound)) {
-      if (kept != static_cast<std::size_t>(&item - items.data())) {
-        items[kept] = std::move(item);
-      }
-      ++kept;
-    }
-  }
-  items.erase(items.begin() + static_cast<std::ptrdiff_t>(kept), items.end());
+                   bool is_delete, std::uint32_t bound) {
+  move_and_compact(items, [&](Anchor& item) {
+    return item.*field < index || ShiftCoord(item.*field, count, index, is_delete, bound);
+  });
 }
 
 // A note or threaded comment moves with its cell.
 template <typename Anchor>
 void ShiftCellAnchored(std::vector<Anchor>& items, const StructuralEdit& edit) {
-  if (edit.row_axis) {
-    ShiftAnchored(items, &Anchor::row, edit.index, edit.count, edit.is_delete, Sheet::kMaxRows, edit.band,
-                  &Anchor::col);
-  } else {
-    ShiftAnchored(items, &Anchor::col, edit.index, edit.count, edit.is_delete, Sheet::kMaxCols, edit.band,
-                  &Anchor::row);
-  }
+  move_and_compact(items, [&edit](Anchor& item) { return shift_cell(edit, item.row, item.col); });
 }
 
 // Rectangular merge / validation range shifter along one axis.
@@ -544,6 +528,15 @@ MergeRange pivot_location(const pivot::PivotTable& pivot) noexcept {
   const std::uint32_t cols = pivot.span_cols() == 0U ? 1U : pivot.span_cols();
   return MergeRange{pivot.anchor_row(), pivot.anchor_col(), pivot.anchor_row() + rows - 1U,
                     pivot.anchor_col() + cols - 1U};
+}
+
+bool shift_cell(const StructuralEdit& edit, std::uint32_t& row, std::uint32_t& col) noexcept {
+  std::uint32_t& along = edit.row_axis ? row : col;
+  const std::uint32_t across = edit.row_axis ? col : row;
+  if (along < edit.index || (edit.band.has_value() && (across < edit.band->first || across > edit.band->last))) {
+    return true;
+  }
+  return ShiftCoord(along, edit.count, edit.index, edit.is_delete, a1::axis_extent(edit.row_axis));
 }
 
 BandFit band_fit(const MergeRange& rect, const StructuralEdit& edit) noexcept {

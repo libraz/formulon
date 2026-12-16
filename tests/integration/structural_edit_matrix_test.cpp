@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -45,6 +46,7 @@
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_table.h"
 #include "sheet.h"
+#include "sheet_metadata.h"
 #include "table.h"
 #include "utils/a1_ref.h"
 #include "value.h"
@@ -719,6 +721,30 @@ TEST(StructuralEditMatrix, DeleteColsMovesEveryColumnAnchoredStructure) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, kAnchorRow, moved, Value::number(1.0))));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   EXPECT_EQ(wb.sheet(0).cell_at(0, 0)->cached_value.as_number(), 21.0);
+}
+
+// One cell through an edit: before the index it stays, inside a delete or
+// pushed off the grid it goes (unchanged), outside a band it stays.
+TEST(StructuralEditMatrix, ShiftCellFollowsTheEditRule) {
+  const auto shifted = [](const StructuralEdit& edit, std::uint32_t row, std::uint32_t col) {
+    const bool kept = shift_cell(edit, row, col);
+    return std::vector<std::uint32_t>{kept ? 1U : 0U, row, col};
+  };
+  const StructuralEdit insert_rows{4U, 2U, false, true, std::nullopt};
+  EXPECT_EQ(shifted(insert_rows, 3U, 7U), (std::vector<std::uint32_t>{1U, 3U, 7U}));
+  EXPECT_EQ(shifted(insert_rows, 4U, 7U), (std::vector<std::uint32_t>{1U, 6U, 7U}));
+  EXPECT_EQ(shifted(insert_rows, a1::kMaxRows - 2U, 7U), (std::vector<std::uint32_t>{0U, a1::kMaxRows - 2U, 7U}));
+  EXPECT_EQ(shifted(insert_rows, a1::kMaxRows - 3U, 7U), (std::vector<std::uint32_t>{1U, a1::kMaxRows - 1U, 7U}));
+  const StructuralEdit delete_cols{4U, 2U, true, false, std::nullopt};
+  EXPECT_EQ(shifted(delete_cols, 9U, 3U), (std::vector<std::uint32_t>{1U, 9U, 3U}));
+  EXPECT_EQ(shifted(delete_cols, 9U, 4U), (std::vector<std::uint32_t>{0U, 9U, 4U}));
+  EXPECT_EQ(shifted(delete_cols, 9U, 5U), (std::vector<std::uint32_t>{0U, 9U, 5U}));
+  EXPECT_EQ(shifted(delete_cols, 9U, 6U), (std::vector<std::uint32_t>{1U, 9U, 4U}));
+  const StructuralEdit band_delete{4U, 2U, true, true, Band{2U, 3U}};
+  EXPECT_EQ(shifted(band_delete, 8U, 1U), (std::vector<std::uint32_t>{1U, 8U, 1U}));
+  EXPECT_EQ(shifted(band_delete, 8U, 3U), (std::vector<std::uint32_t>{1U, 6U, 3U}));
+  EXPECT_EQ(shifted(band_delete, 8U, 4U), (std::vector<std::uint32_t>{1U, 8U, 4U}));
+  EXPECT_EQ(shifted(band_delete, 5U, 2U), (std::vector<std::uint32_t>{0U, 5U, 2U}));
 }
 
 TEST(StructuralEditMatrix, DeleteRowsShrinksTheAutoFilterRef) {

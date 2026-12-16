@@ -46,7 +46,6 @@
 #include "sheet_passthrough.h"
 #include "styles.h"
 #include "table.h"
-#include "utils/a1_ref.h"
 #include "utils/arena.h"
 #include "utils/error.h"
 #include "utils/expected.h"
@@ -62,50 +61,6 @@
 namespace formulon {
 
 namespace {
-
-// Computes the post-edit coordinates of a cell on the edited sheet.
-// `kept == false` means the cell is dropped by the upcoming cell-store move
-// (deletion fully covers the cell) or pushed past the sheet bound by an
-// insert. A cell outside a band edit's band stays where it is.
-struct ShiftedCell {
-  bool kept = true;
-  std::uint32_t new_row = 0;
-  std::uint32_t new_col = 0;
-};
-
-ShiftedCell shift_cell_coords_for_row_col_edit(const StructuralEdit& edit, std::uint32_t row, std::uint32_t col) {
-  ShiftedCell r;
-  r.new_row = row;
-  r.new_col = col;
-  std::uint32_t& target = edit.row_axis ? r.new_row : r.new_col;
-  const std::uint32_t across = edit.row_axis ? col : row;
-  if (edit.band.has_value() && (across < edit.band->first || across > edit.band->last)) {
-    return r;
-  }
-  const std::uint32_t coord = target;
-  const std::uint32_t bound = a1::axis_extent(edit.row_axis);
-  const std::uint32_t index = edit.index;
-  const std::uint32_t count = edit.count;
-
-  if (!edit.is_delete) {
-    if (coord >= index) {
-      const std::uint64_t shifted = static_cast<std::uint64_t>(coord) + count;
-      if (shifted >= bound) {
-        r.kept = false;
-      } else {
-        target = static_cast<std::uint32_t>(shifted);
-      }
-    }
-    return r;
-  }
-
-  if (coord >= index + count) {
-    target = coord - count;
-  } else if (coord >= index) {
-    r.kept = false;
-  }
-  return r;
-}
 
 // The reference transform of `edit` on `target_sheet`, confined to its band
 // when it has one.
@@ -230,16 +185,7 @@ void rewrite_formulas_for_row_col_edit(std::vector<Sheet>& sheets, const eval::R
         // failure would leave the dependency graph keyed at the old address.
         std::uint32_t new_row = row;
         std::uint32_t new_col = static_cast<std::uint32_t>(col);
-        bool dropped = false;
-        if (local_means_target) {
-          const ShiftedCell sr = shift_cell_coords_for_row_col_edit(edit, row, static_cast<std::uint32_t>(col));
-          if (!sr.kept) {
-            dropped = true;
-          } else {
-            new_row = sr.new_row;
-            new_col = sr.new_col;
-          }
-        }
+        const bool dropped = local_means_target && !shift_cell(edit, new_row, new_col);
         const bool cell_moves = (new_row != row) || (new_col != static_cast<std::uint32_t>(col));
 
         const std::string_view body = strip_formula_prefix(cell.formula_text);
@@ -355,13 +301,8 @@ void reregister_three_d_span_owners_after_row_col_edit(const std::vector<eval::C
   Arena parser_arena;
   for (const eval::CellNodeId owner : owners) {
     eval::CellNodeId mapped = owner;
-    if (owner.sheet_id == edited_sheet_index) {
-      const ShiftedCell shift = shift_cell_coords_for_row_col_edit(edit, owner.row, owner.col);
-      if (!shift.kept) {
-        continue;
-      }
-      mapped.row = shift.new_row;
-      mapped.col = shift.new_col;
+    if (owner.sheet_id == edited_sheet_index && !shift_cell(edit, mapped.row, mapped.col)) {
+      continue;
     }
     if (mapped.sheet_id >= sheets.size()) {
       continue;
@@ -381,32 +322,20 @@ void reregister_three_d_span_owners_after_row_col_edit(const std::vector<eval::C
 
 std::vector<BlockedSpillFootprint> remap_blocked_spill_footprints(const std::vector<BlockedSpillFootprint>& footprints,
                                                                   const StructuralEdit& edit) {
-  std::vector<BlockedSpillFootprint> mapped;
-  mapped.reserve(footprints.size());
-  for (const BlockedSpillFootprint& original : footprints) {
-    const ShiftedCell shift = shift_cell_coords_for_row_col_edit(edit, original.anchor_row, original.anchor_col);
-    if (!shift.kept) {
-      continue;
-    }
-    BlockedSpillFootprint next = original;
-    next.anchor_row = shift.new_row;
-    next.anchor_col = shift.new_col;
-    mapped.push_back(next);
-  }
+  std::vector<BlockedSpillFootprint> mapped = footprints;
+  move_and_compact(mapped, [&edit](BlockedSpillFootprint& footprint) {
+    return shift_cell(edit, footprint.anchor_row, footprint.anchor_col);
+  });
   return mapped;
 }
 
 // The error details of `details` at their cells' coordinates after `edit`; a deleted cell's detail is dropped.
 std::vector<std::pair<CellAddress, CellErrorDetail>> remap_error_details(
     const std::vector<std::pair<CellAddress, CellErrorDetail>>& details, const StructuralEdit& edit) {
-  std::vector<std::pair<CellAddress, CellErrorDetail>> mapped;
-  mapped.reserve(details.size());
-  for (const auto& [address, error_detail] : details) {
-    const ShiftedCell shift = shift_cell_coords_for_row_col_edit(edit, address.row, address.col);
-    if (shift.kept) {
-      mapped.emplace_back(CellAddress{shift.new_row, shift.new_col}, error_detail);
-    }
-  }
+  std::vector<std::pair<CellAddress, CellErrorDetail>> mapped = details;
+  move_and_compact(mapped, [&edit](std::pair<CellAddress, CellErrorDetail>& detail) {
+    return shift_cell(edit, detail.first.row, detail.first.col);
+  });
   return mapped;
 }
 
@@ -569,6 +498,12 @@ bool EditMarksSourceEdited(const Workbook& wb, const std::vector<Sheet>& sheets,
   return edit.is_delete ? edit.index <= last && edit.end() > first : edit.index > first && edit.index <= last;
 }
 
+// The retained VML drawing part `rel` points at, or null when `rel` is not an internal VML drawing link.
+const PassthroughPart* vml_drawing_part(const Workbook& wb, const UnknownRelationship& rel) {
+  return rel.type == io::kRelVmlDrawing && !rel.target_external ? io::ooxml::find_passthrough_part(wb, rel.target)
+                                                                : nullptr;
+}
+
 // Removes what sheet `sheet_index` keeps of the form controls and OLE objects
 // whose drawing anchors a delete removed (`shape_ids`): their worksheet
 // entries or `.xlsb` records, their VML shapes, and the relationships and
@@ -613,9 +548,7 @@ void remove_cell_objects(Workbook& wb, std::size_t sheet_index, const std::vecto
   }
   std::vector<UnknownRelationship> rels = sheet.unknown_relationships();
   for (auto it = rels.begin(); it != rels.end();) {
-    const PassthroughPart* part = it->type == io::kRelVmlDrawing && !it->target_external
-                                      ? io::ooxml::find_passthrough_part(wb, it->target)
-                                      : nullptr;
+    const PassthroughPart* part = vml_drawing_part(wb, *it);
     if (part == nullptr) {
       ++it;
       continue;
@@ -710,9 +643,7 @@ void remap_vml_shape_anchors(Workbook& wb, Sheet& target, const StructuralEdit& 
     }
   } else {
     for (const UnknownRelationship& rel : target.unknown_relationships()) {
-      const PassthroughPart* part = rel.type == io::kRelVmlDrawing && !rel.target_external
-                                        ? io::ooxml::find_passthrough_part(wb, rel.target)
-                                        : nullptr;
+      const PassthroughPart* part = vml_drawing_part(wb, rel);
       if (part == nullptr) {
         continue;
       }
@@ -832,15 +763,16 @@ void redirty_committed_spill_anchors(const eval::RecalcEngine::LockedMutator& mu
                                      std::size_t sheet_index, const StructuralEdit& edit,
                                      const std::vector<SpillFootprint>& committed_before) {
   for (const SpillFootprint& footprint : committed_before) {
-    const ShiftedCell shift = shift_cell_coords_for_row_col_edit(edit, footprint.anchor_row, footprint.anchor_col);
-    if (!shift.kept) {
+    std::uint32_t row = footprint.anchor_row;
+    std::uint32_t col = footprint.anchor_col;
+    if (!shift_cell(edit, row, col)) {
       continue;
     }
-    const Cell* cell = target.cell_at(shift.new_row, shift.new_col);
+    const Cell* cell = target.cell_at(row, col);
     if (cell == nullptr || cell->formula_text.empty()) {
       continue;
     }
-    mutator.mark_dirty(make_node(sheet_index, shift.new_row, shift.new_col));
+    mutator.mark_dirty(make_node(sheet_index, row, col));
   }
 }
 
@@ -1044,23 +976,9 @@ struct PreEditSnapshot {
   apply_physical_move(wb, target, defined_names, sheet_index, edit, names_changed);
   finish_row_col_edit(wb, sheets, mutator, defined_names, sheet_index, edit, names_changed, local_rewrite, snapshot);
   const auto shift_cycle_anchors = [&](auto& entries) {
-    auto kept = entries.begin();
-    for (auto current = entries.begin(); current != entries.end(); ++current) {
-      auto& cell = current->cell;
-      if (cell.sheet_id == sheet_index) {
-        const ShiftedCell shift = shift_cell_coords_for_row_col_edit(edit, cell.row, cell.col);
-        if (!shift.kept) {
-          continue;
-        }
-        cell.row = shift.new_row;
-        cell.col = shift.new_col;
-      }
-      if (kept != current) {
-        *kept = std::move(*current);
-      }
-      ++kept;
-    }
-    entries.erase(kept, entries.end());
+    move_and_compact(entries, [&](auto& entry) {
+      return entry.cell.sheet_id != sheet_index || shift_cell(edit, entry.cell.row, entry.cell.col);
+    });
   };
   shift_cycle_anchors(cycle_state.cells);
   shift_cycle_anchors(cycle_state.blocks);

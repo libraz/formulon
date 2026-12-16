@@ -5,6 +5,7 @@
 #define FORMULON_SHEET_METADATA_H_
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -115,6 +116,28 @@ enum class BandFit : std::uint8_t {
 
 /// Classifies `rect` against `edit`, which must carry a band.
 BandFit band_fit(const MergeRange& rect, const StructuralEdit& edit) noexcept;
+
+/// Moves the cell at (`row`, `col`) through `edit`: a coordinate at or past
+/// the edit's index moves by `count`, and one outside a band edit's band
+/// stays. Returns false, leaving both unchanged, when a delete takes the cell
+/// or an insert pushes it off the grid.
+bool shift_cell(const StructuralEdit& edit, std::uint32_t& row, std::uint32_t& col) noexcept;
+
+/// Keeps the entries of `items` for which `move`, which shifts one in place
+/// (as `shift_cell` does), returns true, in their order.
+template <typename Item, typename Move>
+void move_and_compact(std::vector<Item>& items, Move move) {
+  std::size_t kept = 0;
+  for (Item& item : items) {
+    if (move(item)) {
+      if (kept != static_cast<std::size_t>(&item - items.data())) {
+        items[kept] = std::move(item);
+      }
+      ++kept;
+    }
+  }
+  items.erase(items.begin() + static_cast<std::ptrdiff_t>(kept), items.end());
+}
 
 /// The order a band edit leaves an sqref's pieces in, by the kind of its holder.
 /// Under `kValueRule` and `kValidation` the ranges the edit leaves alone or
