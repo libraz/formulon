@@ -2,11 +2,11 @@
   "suite": "dynamic_array_reshape",
   "description": "dynamic_array_reshape family — TAKE, DROP, EXPAND, TOCOL, TOROW, WRAPCOLS, WRAPROWS, HSTACK, VSTACK, CHOOSECOLS, CHOOSEROWS, TRIMRANGE. Spill outputs and scalar errors are captured live by the array-aware oracle harness.",
   "environment": {
-    "excel_version": "16.115",
+    "excel_version": "16.115.2",
     "excel_locale": "ja-JP",
     "date1904": false,
     "iterative": false,
-    "generated_at": "2026-11-20T03:53:35Z"
+    "generated_at": "2026-12-16T23:32:38Z"
   },
   "tolerance": {
     "abs": 0.0,
@@ -2132,7 +2132,7 @@
     },
     {
       "id": "trimref_all_blank",
-      "formula": "=ROWS(A1:.A10)",
+      "formula": "=ROWS(B1:.B10)",
       "setup": {},
       "expect": {
         "kind": "error",
@@ -2141,13 +2141,13 @@
     },
     {
       "id": "trimref_interior_gap",
-      "formula": "=ROWS(A1:.A10)",
+      "formula": "=ROWS(C1:.C10)",
       "setup": {
-        "A1": {
+        "C1": {
           "kind": "number",
           "value": 1.0
         },
-        "A5": {
+        "C5": {
           "kind": "number",
           "value": 2.0
         }
@@ -2195,18 +2195,18 @@
     },
     {
       "id": "trimref_whole_row_outside",
-      "formula": "=COLUMNS(1:.1)",
+      "formula": "=COLUMNS(2:.2)",
       "setup": {
-        "A1": {
+        "A2": {
           "kind": "number",
           "value": 1.0
         },
-        "C1": {
+        "C2": {
           "kind": "number",
           "value": 2.0
         }
       },
-      "formula_cell": "Z2",
+      "formula_cell": "Z1",
       "expect": {
         "kind": "number",
         "value": 3.0
@@ -2232,13 +2232,13 @@
     },
     {
       "id": "trimref_formula_empty_text",
-      "formula": "=ROWS(A1:.A10)",
+      "formula": "=ROWS(D1:.D10)",
       "setup": {
-        "A1": {
+        "D1": {
           "kind": "number",
           "value": 1.0
         },
-        "A2": {
+        "D2": {
           "kind": "formula",
           "formula": "=\"\""
         }
@@ -2261,6 +2261,317 @@
           "value": 2.0
         }
       },
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "trimref_both_columns",
+      "formula": "=COLUMNS(A1.:.E1)",
+      "setup": {
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "D1": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "trimref_both_two_dimensional",
+      "formula": "=ROWS(B2.:.F8)&\"x\"&COLUMNS(B2.:.F8)",
+      "setup": {
+        "C3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "D5": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "3x2"
+      }
+    },
+    {
+      "id": "trimref_both_all_blank",
+      "formula": "=ROWS(B1.:.B10)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#REF!"
+      }
+    },
+    {
+      "id": "trimref_both_interior_gap",
+      "formula": "=ROWS(C1.:.C10)",
+      "setup": {
+        "C2": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C6": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 5.0
+      }
+    },
+    {
+      "id": "trimref_both_empty_text",
+      "formula": "=ROWS(D1.:.D10)",
+      "setup": {
+        "D1": {
+          "kind": "formula",
+          "formula": "=\"\""
+        },
+        "D3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 3.0
+      }
+    },
+    {
+      "id": "trimref_both_sheet_qualified",
+      "formula": "=ROWS(Sheet2!A1.:.A10)",
+      "setup": {
+        "Sheet2!A2": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "Sheet2!A3": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "trimref_leading_columns",
+      "formula": "=COLUMNS(A1.:E1)",
+      "setup": {
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "D1": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 3.0
+      }
+    },
+    {
+      "id": "trimref_leading_two_dimensional",
+      "formula": "=ROWS(B2.:E6)&\"x\"&COLUMNS(B2.:E6)",
+      "setup": {
+        "C3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "D4": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "4x3"
+      }
+    },
+    {
+      "id": "trimref_leading_all_blank",
+      "formula": "=ROWS(B1.:B10)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#REF!"
+      }
+    },
+    {
+      "id": "trimref_leading_empty_text",
+      "formula": "=ROWS(D1.:D10)",
+      "setup": {
+        "D1": {
+          "kind": "formula",
+          "formula": "=\"\""
+        },
+        "D2": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 10.0
+      }
+    },
+    {
+      "id": "trimref_leading_sheet_qualified",
+      "formula": "=ROWS(Sheet2!A1.:A10)",
+      "setup": {
+        "Sheet2!A2": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "Sheet2!A3": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 9.0
+      }
+    },
+    {
+      "id": "trimref_bare_spill",
+      "formula": "=A1:.A10",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "trimref_absolute_operands",
+      "formula": "=ROWS($A$1:.$A$10)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 3.0
+      }
+    },
+    {
+      "id": "trimref_name_operand",
+      "formula": "=ROWS(trimstart:.A10)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        }
+      },
+      "names": {
+        "trimstart": "=Sheet1!$A$1"
+      },
+      "skipped": "driver skip: _FormulaRetentionError: Excel silently rejected formula for case 'trimref_name_operand' result: formula='=ROWS(trimstart:.A10)'; formula2/formula readback was empty"
+    },
+    {
+      "id": "trimref_offset_operand",
+      "formula": "=ROWS(OFFSET(A1,0,0):.A10)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        }
+      },
+      "skipped": "driver skip: _FormulaRetentionError: Excel silently rejected formula for case 'trimref_offset_operand' result: formula='=ROWS(OFFSET(A1,0,0):.A10)'; formula2/formula readback was empty"
+    },
+    {
+      "id": "trimref_whole_row_leading",
+      "formula": "=COLUMNS(1.:1)",
+      "setup": {
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "formula_cell": "Z2",
+      "expect": {
+        "kind": "number",
+        "value": 16383.0
+      }
+    },
+    {
+      "id": "trimref_whole_row_both",
+      "formula": "=COLUMNS(1.:.1)",
+      "setup": {
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "formula_cell": "Z2",
       "expect": {
         "kind": "number",
         "value": 2.0

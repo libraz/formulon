@@ -977,6 +977,49 @@ groups:
       - name: "literal array -> Excel-format text"
         probe_regex: 'ARRAYTOTEXT\(\{'
         expected: impl
+      - name: "strict mode doubles an embedded quote"
+        probe: 'ARRAYTOTEXT({"a""b","c"},1)'
+        expected: impl
+      - name: "strict 2-D uses ; between rows"
+        probe: 'ARRAYTOTEXT({1,2;3,4},1)'
+        expected: impl
+      - name: "concise 2-D flattens with comma-space only"
+        probe: 'ARRAYTOTEXT({"a",1,TRUE;"b",2,FALSE})'
+        expected: impl
+      - name: "strict range with a blank and a bool"
+        probe: 'ARRAYTOTEXT(A1:A4,1)'
+        expected: impl
+      - name: "an error cell in a range renders inline"
+        probe: 'ARRAYTOTEXT(A1:C1,1)'
+        expected: impl
+      - name: "format out of range -> #VALUE!"
+        probe: 'ARRAYTOTEXT("hi",2)'
+        expected: impl
+
+  - function: "ECMA.CEILING"
+    aspect: "rounding away from zero with a signed step"
+    behaviors:
+      - name: "negative number, positive significance -> -4"
+        probe: 'ECMA.CEILING(-4.3,2)'
+        expected: impl
+      - name: "negative number, negative significance -> -6"
+        probe: 'ECMA.CEILING(-4.3,-2)'
+        expected: impl
+      - name: "positive number, negative significance -> #NUM!"
+        probe: 'ECMA.CEILING(4.3,-2)'
+        expected: impl
+      - name: "zero significance -> 0"
+        probe: 'ECMA.CEILING(4.3,0)'
+        expected: impl
+      - name: "non-integer significance -> 5"
+        probe: 'ECMA.CEILING(4.3,2.5)'
+        expected: impl
+      - name: "numeric text coerces -> 6"
+        probe: 'ECMA.CEILING("4.3",2)'
+        expected: impl
+      - name: "large magnitude -> 1.2E+307"
+        probe: 'ECMA.CEILING(1E+307'
+        expected: impl
 
   - function: "FILTERXML"
     aspect: "XPath query against XML text"
@@ -2139,6 +2182,105 @@ groups:
         expected: impl
       - name: "all-blank input -> #REF!"
         probe: '=TRIMRANGE(A1:A3)'
+        expected: impl
+
+  # Trim-reference operator _TRO_TRAILING (cases in tests/oracle/cases/dynamic_array_reshape.yaml,
+  # trimref_*). Each probe pins one case by its operand address.
+  - function: "_TRO_TRAILING"
+    aspect: "trim the trailing blank edge of a reference"
+    behaviors:
+      - name: "rows: A1:A3 filled in A1:.A10 -> 3"
+        probe_regex: 'ROWS\(A1:\.A10\)'
+        expected: impl
+      - name: "SUM over the trimmed reference"
+        probe_regex: 'SUM\(A1:\.A10\)'
+        expected: impl
+      - name: "columns direction"
+        probe_regex: 'COLUMNS\(A1:\.E1\)'
+        expected: impl
+      - name: "2-D trim shrinks rows and columns"
+        probe_regex: 'ROWS\(A1:\.C10\)&"x"&COLUMNS\(A1:\.C10\)'
+        expected: impl
+      - name: "all-blank reference -> #REF!"
+        probe_regex: 'ROWS\(B1:\.B10\)'
+        expected: impl
+      - name: "interior blank run is kept"
+        probe_regex: 'ROWS\(C1:\.C10\)'
+        expected: impl
+      - name: "a formula returning empty text is not blank"
+        probe_regex: 'ROWS\(D1:\.D10\)'
+        expected: impl
+      - name: "sheet-qualified trailing trim"
+        probe_regex: 'Sheet2!A1:\.A10'
+        expected: impl
+      - name: "whole column A:.A"
+        probe_regex: 'ROWS\(A:\.A\)'
+        expected: impl
+      - name: "whole row 1:.1, the formula's own cell counts inside the row"
+        probe_regex: 'COLUMNS\(1:\.1\)'
+        expected: impl
+      - name: "whole row 2:.2 with the formula outside the row"
+        probe_regex: 'COLUMNS\(2:\.2\)'
+        expected: impl
+
+  # Trim-reference operator _TRO_ALL (cases in tests/oracle/cases/dynamic_array_reshape.yaml,
+  # trimref_*). Each probe pins one case by its operand address.
+  - function: "_TRO_ALL"
+    aspect: "trim both blank edges of a reference"
+    behaviors:
+      - name: "rows: A2:A3 filled in A1.:.A10 -> 2"
+        probe_regex: 'ROWS\(A1\.:\.A10\)'
+        expected: impl
+      - name: "SUM over the trimmed reference"
+        probe_regex: 'SUM\(A1\.:\.A10\)'
+        expected: impl
+      - name: "columns direction trims both ends"
+        probe_regex: 'COLUMNS\(A1\.:\.E1\)'
+        expected: impl
+      - name: "2-D trim shrinks rows and columns"
+        probe_regex: 'ROWS\(B2\.:\.F8\)&"x"&COLUMNS\(B2\.:\.F8\)'
+        expected: impl
+      - name: "all-blank reference -> #REF!"
+        probe_regex: 'ROWS\(B1\.:\.B10\)'
+        expected: impl
+      - name: "interior blank run is kept"
+        probe_regex: 'ROWS\(C1\.:\.C10\)'
+        expected: impl
+      - name: "a formula returning empty text is not blank"
+        probe_regex: 'ROWS\(D1\.:\.D10\)'
+        expected: impl
+      - name: "sheet-qualified both trim"
+        probe_regex: 'Sheet2!A1\.:\.A10'
+        expected: impl
+      - name: "whole column A.:.A trims both ends"
+        probe_regex: '\(A\.:\.A\)'
+        expected: impl
+
+  # Trim-reference operator _TRO_LEADING (cases in tests/oracle/cases/dynamic_array_reshape.yaml,
+  # trimref_*). Each probe pins one case by its operand address.
+  - function: "_TRO_LEADING"
+    aspect: "trim the leading blank edge of a reference"
+    behaviors:
+      - name: "rows: A2:A3 filled in A1.:A10 -> 9, trailing blanks kept"
+        probe_regex: 'ROWS\(A1\.:A10\)'
+        expected: impl
+      - name: "columns direction trims the leading edge"
+        probe_regex: 'COLUMNS\(A1\.:E1\)'
+        expected: impl
+      - name: "2-D trims the leading rows and columns"
+        probe_regex: 'ROWS\(B2\.:E6\)&"x"&COLUMNS\(B2\.:E6\)'
+        expected: impl
+      - name: "all-blank reference -> #REF!"
+        probe_regex: 'ROWS\(B1\.:B10\)'
+        expected: impl
+      - name: "a formula returning empty text is not blank"
+        probe_regex: 'ROWS\(D1\.:D10\)'
+        expected: impl
+      - name: "sheet-qualified leading trim"
+        probe_regex: 'Sheet2!A1\.:A10'
+        expected: impl
+      - name: "whole column A.:A trims the leading edge only"
+        probe_regex: '\(A\.:A\)'
         expected: impl
   # -------------------------------------------------------------------------
   # Core arithmetic / numeric scalar functions covered by

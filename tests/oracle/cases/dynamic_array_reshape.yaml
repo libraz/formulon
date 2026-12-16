@@ -477,11 +477,11 @@ cases:
     formula: '=ROWS(A1:.C10)&"x"&COLUMNS(A1:.C10)'
   - id: trimref_all_blank
     description: "A trim reference over blanks only -> #REF!"
-    formula: '=ROWS(A1:.A10)'
+    formula: '=ROWS(B1:.B10)'
   - id: trimref_interior_gap
-    description: "An interior blank is kept: A1 and A5 filled -> 5"
-    setup: { A1: 1, A5: 2 }
-    formula: '=ROWS(A1:.A10)'
+    description: "An interior blank is kept: C1 and C5 filled -> 5"
+    setup: { C1: 1, C5: 2 }
+    formula: '=ROWS(C1:.C10)'
   - id: trimref_both_sum
     description: "SUM over A1.:.A10 with A2:A3 filled"
     setup: { A2: 1, A3: 2 }
@@ -491,22 +491,93 @@ cases:
     setup: { A1: 1, C1: 2 }
     formula: '=COLUMNS(1:.1)'
   - id: trimref_whole_row_outside
-    description: "COLUMNS of 1:.1 with A1 and C1 filled, the formula outside row 1 -> 3"
-    setup: { A1: 1, C1: 2 }
-    formula_cell: Z2
-    formula: '=COLUMNS(1:.1)'
+    description: "COLUMNS of 2:.2 with A2 and C2 filled, the formula outside row 2 -> 3"
+    setup: { A2: 1, C2: 2 }
+    formula_cell: Z1
+    formula: '=COLUMNS(2:.2)'
   - id: trimref_whole_columns_two
     description: "ROWS of A:.B with A1 and B4 filled -> 4"
     setup: { A1: 1, B4: 2 }
     formula: '=ROWS(A:.B)'
   - id: trimref_formula_empty_text
     description: "A formula returning \"\" is not blank"
-    setup: { A1: 1, A2: '=""' }
-    formula: '=ROWS(A1:.A10)'
+    setup: { D1: 1, D2: '=""' }
+    formula: '=ROWS(D1:.D10)'
   - id: trimref_sheet_qualified
     description: "A sheet-qualified trim reference"
     setup: { Sheet2!A1: 1, Sheet2!A2: 2 }
     formula: '=ROWS(Sheet2!A1:.A10)'
+  - id: trimref_both_columns
+    description: "COLUMNS of A1.:.E1 with C1:D1 filled -> 2"
+    setup: { C1: 1, D1: 2 }
+    formula: '=COLUMNS(A1.:.E1)'
+  - id: trimref_both_two_dimensional
+    description: "B2.:.F8 with C3 and D5 filled trims all four edges -> 3x2"
+    setup: { C3: 1, D5: 2 }
+    formula: '=ROWS(B2.:.F8)&"x"&COLUMNS(B2.:.F8)'
+  - id: trimref_both_all_blank
+    description: "A both-trim reference over blanks only -> #REF!"
+    formula: '=ROWS(B1.:.B10)'
+  - id: trimref_both_interior_gap
+    description: "C2 and C6 filled; the blank run between them is kept -> 5"
+    setup: { C2: 1, C6: 2 }
+    formula: '=ROWS(C1.:.C10)'
+  - id: trimref_both_empty_text
+    description: "D1 holds a formula returning \"\"; it is not blank -> 3 (D1:D3)"
+    setup: { D1: '=""', D3: 1 }
+    formula: '=ROWS(D1.:.D10)'
+  - id: trimref_both_sheet_qualified
+    description: "A sheet-qualified both-trim, Sheet2!A2:A3 filled -> 2"
+    setup: { Sheet2!A2: 1, Sheet2!A3: 2 }
+    formula: '=ROWS(Sheet2!A1.:.A10)'
+  - id: trimref_leading_columns
+    description: "COLUMNS of A1.:E1 with C1:D1 filled -> 3 (C..E, trailing blank kept)"
+    setup: { C1: 1, D1: 2 }
+    formula: '=COLUMNS(A1.:E1)'
+  - id: trimref_leading_two_dimensional
+    description: "B2.:E6 with C3 and D4 filled trims leading rows and columns -> 4x3"
+    setup: { C3: 1, D4: 2 }
+    formula: '=ROWS(B2.:E6)&"x"&COLUMNS(B2.:E6)'
+  - id: trimref_leading_all_blank
+    description: "A leading-trim reference over blanks only -> #REF!"
+    formula: '=ROWS(B1.:B10)'
+  - id: trimref_leading_empty_text
+    description: "D1 holds a formula returning \"\"; it is not blank, so nothing is trimmed -> 10"
+    setup: { D1: '=""', D2: 1 }
+    formula: '=ROWS(D1.:D10)'
+  - id: trimref_leading_sheet_qualified
+    description: "A sheet-qualified leading trim, Sheet2!A2:A3 filled -> 9"
+    setup: { Sheet2!A2: 1, Sheet2!A3: 2 }
+    formula: '=ROWS(Sheet2!A1.:A10)'
+  # Entry forms: a bare spill, absolute operands, name and OFFSET operands,
+  # and the leading / both whole-row operators.
+  - id: trimref_bare_spill
+    description: "A bare trailing-trim reference spills the trimmed cells"
+    setup: { A1: 1, A2: 2, A3: 3 }
+    formula: '=A1:.A10'
+  - id: trimref_absolute_operands
+    description: "Absolute operands trim the same way -> 3"
+    setup: { A1: 1, A2: 2, A3: 3 }
+    formula: '=ROWS($A$1:.$A$10)'
+  - id: trimref_name_operand
+    description: "A defined name as the left operand of a trailing trim"
+    setup: { A1: 1, A2: 2, A3: 3 }
+    names: { trimstart: "=Sheet1!$A$1" }
+    formula: '=ROWS(trimstart:.A10)'
+  - id: trimref_offset_operand
+    description: "An OFFSET result as the left operand of a trailing trim"
+    setup: { A1: 1, A2: 2, A3: 3 }
+    formula: '=ROWS(OFFSET(A1,0,0):.A10)'
+  - id: trimref_whole_row_leading
+    description: "COLUMNS of 1.:1 with B1 and C1 filled, the formula outside row 1"
+    setup: { B1: 1, C1: 2 }
+    formula_cell: Z2
+    formula: '=COLUMNS(1.:1)'
+  - id: trimref_whole_row_both
+    description: "COLUMNS of 1.:.1 with B1 and C1 filled, the formula outside row 1 -> 2"
+    setup: { B1: 1, C1: 2 }
+    formula_cell: Z2
+    formula: '=COLUMNS(1.:.1)'
 
   # -- Edge cases ---------------------------------------------------------
   - id: choosecols_arr1

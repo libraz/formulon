@@ -3,17 +3,18 @@ description: >
   ARRAYTOTEXT(array, [format]) serialises an array (or scalar) to text in
   one of two modes:
 
-    * format=0 (concise, default) — element-by-element rendering separated
-      by a comma+space inter-column delimiter and a semicolon+space
-      inter-row delimiter (en_US/ja-JP). Text passes through unquoted;
-      numbers/booleans/blanks render the same as VALUETOTEXT concise.
+    * format=0 (concise, default) — element-by-element rendering in row
+      order, every element separated by comma+space; a 2-D array is
+      flattened with no row delimiter (en_US/ja-JP). Text passes through
+      unquoted; numbers/booleans/blanks render the same as VALUETOTEXT
+      concise.
     * format=1 (strict) — wraps the whole result in `{...}` braces. Text
       elements are wrapped in double-quotes with embedded `"` doubled to
       `""`. Numbers render bare. The element separators match the array
       literal grammar: `,` inter-column and `;` inter-row.
 
-  Errors propagate from any element (Excel returns the first error
-  encountered as the function's result, NOT a per-cell error spill).
+  An error element does not propagate: it renders inline as its error
+  text (`1, #N/A, 3`, strict `{1,#N/A,3}`).
 
   Probes are organised by axis:
 
@@ -23,17 +24,14 @@ description: >
     * Strict-mode quoting — embedded quotes, separators, whitespace,
       Unicode. Sensitive to per-host Excel build quirks.
     * Array shape — 1xN row, Nx1 column, MxN block, sequences from
-      SEQUENCE / SORT. Until Formulon's spill pipeline materialises these
-      as multi-cell arrays the eager dispatcher reduces the input to its
-      first element, so these cases will diverge until that work lands;
-      capturing Excel's actual output is the whole point of the suite.
+      SEQUENCE / SORT.
     * Format-arg coercion — bool/text format args, out-of-range values
       that should surface #VALUE!.
     * Error propagation — both arguments.
 
   Locale note: ja-JP Excel keeps `,` and `;` as the inter-column /
   inter-row separators in strict mode (the array-literal grammar is
-  invariant). Concise mode also uses `,` and `;`; this differs from
+  invariant). Concise mode uses `, ` only; this differs from
   decimal-comma locales (de-DE, fr-FR) where `\\` and `;` show up. Those
   variants belong to the win-365-de_DE / -fr_FR targets.
 tolerance: { abs: 0, rel: 0 }
