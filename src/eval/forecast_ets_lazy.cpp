@@ -221,69 +221,55 @@ bool prepare(const parser::AstNode& values_node, const parser::AstNode& timeline
   return true;
 }
 
-// Reads an integer option that must lie in [lo, hi]; anything else is `#NUM!`.
-bool read_aggregation(const parser::AstNode* node, Arena& arena, const FunctionRegistry& registry,
-                      const EvalContext& ctx, AggregationMode* out, Value* out_err) {
-  std::int64_t v = 1;
-  if (!read_option(node, arena, registry, ctx, 1, 1, 7, &v, out_err)) {
-    return false;
-  }
-  *out = static_cast<AggregationMode>(v);
-  return true;
-}
-
-bool read_data_completion(const parser::AstNode* node, Arena& arena, const FunctionRegistry& registry,
-                          const EvalContext& ctx, int* out, Value* out_err) {
-  std::int64_t v = 1;
-  if (!read_option(node, arena, registry, ctx, 1, 0, 1, &v, out_err)) {
-    return false;
-  }
-  *out = static_cast<int>(v);
-  return true;
-}
-
-// Reads the optional [seasonality] argument: 0 (none), 1 (detect, default) or
-// 2..kMaxSeasonalityArg.
-bool read_seasonality(const parser::AstNode* node, Arena& arena, const FunctionRegistry& registry,
-                      const EvalContext& ctx, std::int64_t* out, Value* out_err) {
-  return read_option(node, arena, registry, ctx, 1, 0, kMaxSeasonalityArg, out, out_err);
-}
-
 // The argument at `index`, or nullptr when the call omits it.
 const parser::AstNode* optional_arg(const parser::AstNode& call, std::uint32_t arity, std::uint32_t index) {
   return arity > index ? &call.as_call_arg(index) : nullptr;
 }
 
+// Reads the optional [data_completion] (0..1) and [aggregation] arguments at
+// `first` and `first + 1` into `*opts`; both default to 1.
+bool read_completion_and_aggregation(const parser::AstNode& call, std::uint32_t arity, std::uint32_t first,
+                                     Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
+                                     ForecastOptions* opts, Value* out_err) {
+  std::int64_t completion = 1;
+  if (!read_option(optional_arg(call, arity, first), arena, registry, ctx, 1, 0, 1, &completion, out_err)) {
+    return false;
+  }
+  std::int64_t aggregation = 1;
+  if (!read_option(optional_arg(call, arity, first + 1U), arena, registry, ctx, 1,
+                   static_cast<std::int64_t>(AggregationMode::kAverage),
+                   static_cast<std::int64_t>(AggregationMode::kSum), &aggregation, out_err)) {
+    return false;
+  }
+  opts->data_completion = static_cast<int>(completion);
+  opts->aggregation = static_cast<AggregationMode>(aggregation);
+  return true;
+}
+
+// Reads [seasonality] (0 none, 1 detect, default, or 2..kMaxSeasonalityArg),
+// [data_completion] and [aggregation] from `first_optional` on.
 bool read_forecast_options(const parser::AstNode& call, std::uint32_t arity, std::uint32_t first_optional, Arena& arena,
                            const FunctionRegistry& registry, const EvalContext& ctx, ForecastOptions* out,
                            Value* out_err) {
   ForecastOptions opts;
-  if (!read_seasonality(optional_arg(call, arity, first_optional), arena, registry, ctx, &opts.seasonality, out_err)) {
+  if (!read_option(optional_arg(call, arity, first_optional), arena, registry, ctx, 1, 0, kMaxSeasonalityArg,
+                   &opts.seasonality, out_err)) {
     return false;
   }
-  if (!read_data_completion(optional_arg(call, arity, first_optional + 1U), arena, registry, ctx, &opts.data_completion,
-                            out_err)) {
-    return false;
-  }
-  if (!read_aggregation(optional_arg(call, arity, first_optional + 2U), arena, registry, ctx, &opts.aggregation,
-                        out_err)) {
+  if (!read_completion_and_aggregation(call, arity, first_optional + 1U, arena, registry, ctx, &opts, out_err)) {
     return false;
   }
   *out = opts;
   return true;
 }
 
+// Reads [data_completion] and [aggregation] from `first_optional` on, with
+// seasonality detected.
 bool read_seasonality_options(const parser::AstNode& call, std::uint32_t arity, std::uint32_t first_optional,
                               Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
                               ForecastOptions* out, Value* out_err) {
   ForecastOptions opts;
-  opts.seasonality = 1;
-  if (!read_data_completion(optional_arg(call, arity, first_optional), arena, registry, ctx, &opts.data_completion,
-                            out_err)) {
-    return false;
-  }
-  if (!read_aggregation(optional_arg(call, arity, first_optional + 1U), arena, registry, ctx, &opts.aggregation,
-                        out_err)) {
+  if (!read_completion_and_aggregation(call, arity, first_optional, arena, registry, ctx, &opts, out_err)) {
     return false;
   }
   *out = opts;
