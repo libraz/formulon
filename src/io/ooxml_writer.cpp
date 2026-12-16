@@ -291,18 +291,12 @@ std::string BuildTableXml(const TableMetadata& t, std::uint32_t numeric_id, cons
   return out;
 }
 
-/// Finds the 1-based `<cellMetadata>/<bk>` index a saved dynamic-array
-/// spill anchor's `<c cm="N">` must name to link it to a retained
-/// `xl/metadata.xml` passthrough part's XLDAPR entry.
-///
-/// Mirrors `xlsb::find_dynamic_array_cell_meta_index`'s binary scan, in
-/// XML form: locates the 1-based ordinal of `<metadataType
-/// name="XLDAPR">` within `<metadataTypes>`, then the first
-/// `<cellMetadata>/<bk>` whose `<rc t="...">` names that ordinal. Returns
-/// 0 (no `cm=` is emitted) when the part is absent, malformed, or carries
-/// no XLDAPR type at all -- an unresolved index must never let a spill
-/// anchor point at metadata Excel resolves to something unrelated (rich
-/// data, linked data types, ...).
+/// The 1-based `<cellMetadata>/<bk>` index a saved dynamic-array spill
+/// anchor's `<c cm="N">` names to link it to a retained `xl/metadata.xml`'s
+/// XLDAPR entry, resolved through the metadata model. 0 (no `cm=` is
+/// emitted) when the part is absent, refused by the model, or has no XLDAPR
+/// entry: an unresolved index must never point a spill anchor at metadata
+/// Excel resolves to something unrelated.
 std::uint32_t FindDynamicArrayCellMetadataIndex(const std::vector<PassthroughPart>& passthrough_parts) {
   for (const PassthroughPart& part : passthrough_parts) {
     if (part.path == kMetadataPartPath) {

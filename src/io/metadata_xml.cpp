@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "io/ooxml/part_dom.h"
@@ -53,9 +54,23 @@ std::optional<MetadataModel> ParseMetadataXmlModel(const std::vector<std::uint8_
   }
   MetadataModel model;
   for (pugi::xml_node type : child_local(root, "metadataTypes").children()) {
-    if (!add_metadata_type(model, type.attribute("name").value())) {
+    const std::string_view name = type.attribute("name").value();
+    if (name == kDynamicArrayMetadataType || name == kRichValueMetadataType) {
+      if (!add_metadata_type(model, name)) {
+        return refuse(kRichFallbackMetadataType);
+      }
+      continue;
+    }
+    if (local_name(type) != "metadataType" || name.empty()) {
       return refuse(kRichFallbackMetadataType);
     }
+    OpaqueMetadataType opaque{++model.type_count, std::string(name), {}};
+    for (pugi::xml_attribute attr = type.first_attribute(); attr; attr = attr.next_attribute()) {
+      if (std::string_view(attr.name()) != "name") {
+        opaque.attributes.emplace_back(attr.name(), attr.value());
+      }
+    }
+    model.opaque_types.push_back(std::move(opaque));
   }
   for (pugi::xml_node child : root.children()) {
     if (child.type() != pugi::node_element) {
@@ -159,6 +174,9 @@ bool add_metadata_type(MetadataModel& model, std::string_view name) {
 
 RichValueMetadata resolve_metadata(const MetadataModel& model) {
   RichValueMetadata out;
+  if (!model.opaque_types.empty()) {
+    return out;
+  }
   for (const MetadataEntry& e : model.cell_entries) {
     if (model.dynamic_type == 0U || e.type != model.dynamic_type || e.id != 0U) {
       return RichValueMetadata{};
@@ -174,6 +192,22 @@ RichValueMetadata resolve_metadata(const MetadataModel& model) {
   return out;
 }
 
+std::uint32_t dynamic_array_cell_entry(const MetadataModel& model) {
+  if (model.dynamic_type == 0U) {
+    return 0U;
+  }
+  for (std::size_t i = 0; i < model.cell_entries.size(); ++i) {
+    if (model.cell_entries[i].type == model.dynamic_type) {
+      return static_cast<std::uint32_t>(i + 1U);
+    }
+  }
+  return 0U;
+}
+
+bool operator==(const OpaqueMetadataType& a, const OpaqueMetadataType& b) noexcept {
+  return a.ordinal == b.ordinal && a.name == b.name && a.attributes == b.attributes;
+}
+
 bool operator==(const MetadataEntry& a, const MetadataEntry& b) noexcept {
   return a.type == b.type && a.id == b.id;
 }
@@ -181,7 +215,7 @@ bool operator==(const MetadataEntry& a, const MetadataEntry& b) noexcept {
 bool operator==(const MetadataModel& a, const MetadataModel& b) noexcept {
   return a.type_count == b.type_count && a.dynamic_type == b.dynamic_type && a.rich_type == b.rich_type &&
          a.dynamic_blocks == b.dynamic_blocks && a.rich_blocks == b.rich_blocks && a.cell_entries == b.cell_entries &&
-         a.value_entries == b.value_entries;
+         a.value_entries == b.value_entries && a.opaque_types == b.opaque_types;
 }
 
 std::string build_metadata_xml(bool dynamic_arrays, std::size_t rich_values, bool rich_first) {
@@ -200,7 +234,18 @@ std::string serialize_metadata_xml(const MetadataModel& model) {
   }
   out.push_back('>');
   append_xml_open_counted(out, "<metadataTypes", model.type_count);
+  auto opaque = model.opaque_types.begin();
   for (std::uint32_t t = 1; t <= model.type_count; ++t) {
+    if (opaque != model.opaque_types.end() && opaque->ordinal == t) {
+      out.append("<metadataType");
+      append_xml_attr(out, "name", opaque->name);
+      for (const auto& [name, value] : opaque->attributes) {
+        append_xml_attr(out, name, value);
+      }
+      out.append("/>");
+      ++opaque;
+      continue;
+    }
     const bool dynamic = t == model.dynamic_type;
     out.append("<metadataType name=\"")
         .append(dynamic ? kDynamicArrayMetadataType : kRichValueMetadataType)
@@ -270,7 +315,7 @@ RichValueMetadata parse_metadata_xml(const std::vector<std::uint8_t>& metadata_x
   }
   out = resolve_metadata(*model);
   if (!out.consumable) {
-    out.fallback_reason = kRichFallbackMetadataBlock;
+    out.fallback_reason = model->opaque_types.empty() ? kRichFallbackMetadataBlock : kRichFallbackMetadataType;
   }
   return out;
 }
@@ -305,33 +350,8 @@ std::optional<std::size_t> metadata_xml_value_entry_count(const std::vector<std:
 }
 
 std::uint32_t xldapr_cell_metadata_index(const std::vector<std::uint8_t>& metadata_xml) {
-  pugi::xml_document doc;
-  if (!load_xml_buffer(doc, metadata_xml, "metadata_xml", "xl/metadata.xml")) {
-    return 0U;
-  }
-  const pugi::xml_node root = doc.child("metadata");
-  std::uint32_t xldapr_ordinal = 0U;
-  std::uint32_t type_ordinal = 0U;
-  for (pugi::xml_node type = root.child("metadataTypes").child("metadataType"); type;
-       type = type.next_sibling("metadataType")) {
-    ++type_ordinal;
-    if (xldapr_ordinal == 0U && std::string_view(type.attribute("name").value()) == kDynamicArrayMetadataType) {
-      xldapr_ordinal = type_ordinal;
-    }
-  }
-  if (xldapr_ordinal == 0U) {
-    return 0U;
-  }
-  std::uint32_t bk_index = 0U;
-  for (pugi::xml_node bk = root.child("cellMetadata").child("bk"); bk; bk = bk.next_sibling("bk")) {
-    ++bk_index;
-    for (pugi::xml_node rc = bk.child("rc"); rc; rc = rc.next_sibling("rc")) {
-      if (rc.attribute("t").as_uint(0U) == xldapr_ordinal) {
-        return bk_index;
-      }
-    }
-  }
-  return 0U;
+  const std::optional<MetadataModel> model = parse_metadata_xml_model(metadata_xml);
+  return model.has_value() ? dynamic_array_cell_entry(*model) : 0U;
 }
 
 }  // namespace io

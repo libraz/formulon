@@ -11,6 +11,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace formulon {
@@ -44,6 +45,15 @@ struct MetadataEntry {
   std::uint32_t id = 0;
 };
 
+/// A metadata type other than XLDAPR and XLRICHVALUE (XLMDX, say), kept so the
+/// ordinals after it resolve and a save writes it back.
+struct OpaqueMetadataType {
+  std::uint32_t ordinal = 0;  ///< 1-based, among every type
+  std::string name;
+  /// The `<metadataType>` attributes after `name`, in source order.
+  std::vector<std::pair<std::string, std::string>> attributes;
+};
+
 /// The metadata part as rich errors use it, in either format: both
 /// `xl/metadata.xml` and `xl/metadata.bin` are built from and parsed into it.
 struct MetadataModel {
@@ -54,6 +64,7 @@ struct MetadataModel {
   std::vector<std::uint32_t> rich_blocks;  ///< per XLRICHVALUE block, its rich value index
   std::vector<MetadataEntry> cell_entries;
   std::vector<MetadataEntry> value_entries;
+  std::vector<OpaqueMetadataType> opaque_types;  ///< by ordinal
 };
 
 /// The part Excel writes: XLDAPR with its block and one cell entry when
@@ -64,17 +75,22 @@ MetadataModel metadata_model(bool dynamic_arrays, std::size_t rich_values, bool 
 /// Declares type `name` at the next ordinal; false for an unknown or repeated name.
 bool add_metadata_type(MetadataModel& model, std::string_view name);
 
-/// Consumable when every cell entry names XLDAPR id 0 and every value entry
-/// an XLRICHVALUE block; `vm_rv` follows the value entries.
+/// Consumable when the part declares no opaque type, every cell entry names
+/// XLDAPR id 0 and every value entry an XLRICHVALUE block; `vm_rv` follows the
+/// value entries.
 RichValueMetadata resolve_metadata(const MetadataModel& model);
 
+/// The 1-based cell-metadata entry naming XLDAPR, which a dynamic-array cell's
+/// `cm=` holds; 0 when there is none.
+std::uint32_t dynamic_array_cell_entry(const MetadataModel& model);
+
+bool operator==(const OpaqueMetadataType& a, const OpaqueMetadataType& b) noexcept;
 bool operator==(const MetadataEntry& a, const MetadataEntry& b) noexcept;
 bool operator==(const MetadataModel& a, const MetadataModel& b) noexcept;
 
-/// `xl/metadata.xml` as a model, or nullopt when it holds an element, type or
-/// block the model does not carry. Attributes the model has no field for are
-/// ignored, so a part is reproduced only when `serialize_metadata_xml` of the
-/// result equals its bytes.
+/// `xl/metadata.xml` as a model, or nullopt when it holds an element or block
+/// the model does not carry; a type other than XLDAPR and XLRICHVALUE is kept opaque. Attributes the model has no field
+/// for are ignored, so a part is reproduced only when `serialize_metadata_xml` of the result equals its bytes.
 std::optional<MetadataModel> parse_metadata_xml_model(const std::vector<std::uint8_t>& metadata_xml);
 
 /// `xl/metadata.xml` for `model`, in the layout Excel writes.
@@ -85,9 +101,8 @@ std::string serialize_metadata_xml(const MetadataModel& model);
 /// has more than one, or its `count` is absent or differs.
 std::optional<std::size_t> metadata_xml_value_entry_count(const std::vector<std::uint8_t>& metadata_xml);
 
-/// The 1-based `<cellMetadata>/<bk>` index of `xl/metadata.xml`'s XLDAPR
-/// (dynamic-array) entry, which a dynamic-array cell's `cm=` names; 0 when
-/// the part is malformed or has none.
+/// `dynamic_array_cell_entry` of `xl/metadata.xml`'s model; 0 when the model
+/// refuses the part.
 std::uint32_t xldapr_cell_metadata_index(const std::vector<std::uint8_t>& metadata_xml);
 
 }  // namespace io

@@ -1,18 +1,21 @@
 // The metadata part as a model in both formats: Excel's `xl/metadata.xml` and
 // `xl/metadata.bin` of one book parse to the same model, each serialises back
 // to the other format's bytes and to its own, an attribute or flag the model
-// does not carry stops a part reproducing, and the value-entry count survives
-// a part the model refuses.
+// does not carry stops a part reproducing, a type other than XLDAPR and
+// XLRICHVALUE is kept opaque at its ordinal, and the value-entry count
+// survives a part the model refuses.
 
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
 #include "io/metadata_xml.h"
+#include "io/rich_values.h"
 #include "io/xlsb/metadata_bin.h"
 #include "io/zip_reader.h"
 #include "support/roundtrip_symmetry.h"
@@ -154,16 +157,62 @@ TEST(MetadataModelCodec, AnUnmodelledFlagStopsTheBinReproducing) {
   EXPECT_NE(xlsb::serialize_metadata_bin(*model), changed);
 }
 
-TEST(MetadataModelCodec, AnUnknownTypeIsRefusedButItsValueEntriesCount) {
+TEST(MetadataModelCodec, AnUnknownTypeIsKeptOpaqueButNotConsumed) {
   for (const Pair& pair : kPairs) {
     SCOPED_TRACE(pair.name);
     const std::vector<std::uint8_t> changed =
         Replace(MetadataXml(pair), Bytes("<metadataTypes count=\"1\">"),
                 Bytes("<metadataTypes count=\"2\"><metadataType name=\"XLFUTURE\" minSupportedVersion=\"120000\"/>"));
-    EXPECT_FALSE(parse_metadata_xml_model(changed).has_value());
-    EXPECT_FALSE(parse_metadata_xml(changed).consumable);
+    const std::optional<MetadataModel> model = parse_metadata_xml_model(changed);
+    ASSERT_TRUE(model.has_value());
+    ASSERT_EQ(model->opaque_types.size(), 1U);
+    EXPECT_EQ(model->opaque_types[0].ordinal, 1U);
+    EXPECT_EQ(model->opaque_types[0].name, "XLFUTURE");
+    EXPECT_EQ(model->opaque_types[0].attributes,
+              (std::vector<std::pair<std::string, std::string>>{{"minSupportedVersion", "120000"}}));
+    EXPECT_EQ(model->rich_type, 2U);
+    EXPECT_EQ(serialize_metadata_xml(*model), Text(changed));
+    const RichValueMetadata resolved = parse_metadata_xml(changed);
+    EXPECT_FALSE(resolved.consumable);
+    EXPECT_EQ(resolved.fallback_reason, kRichFallbackMetadataType);
     EXPECT_EQ(metadata_xml_value_entry_count(changed), std::optional<std::size_t>(pair.value_entries));
   }
+}
+
+// A dynamic-array cell's `cm=` resolves through the model's ordinals, past a type the model keeps opaque.
+TEST(MetadataModelCodec, TheDynamicArrayCellEntryResolvesPastAnOpaqueType) {
+  const std::vector<std::uint8_t> xlmdx =
+      test::read_file_bytes(std::string(FORMULON_FIXTURES_DIR) + "/excel/xlsb_parity/globals/metadata_types_src.xlsx");
+  ZipReader zip;
+  ASSERT_TRUE(static_cast<bool>(zip.open(test::span_of(xlmdx))));
+  auto part = zip.read_entry("xl/metadata.xml");
+  ASSERT_TRUE(static_cast<bool>(part));
+  const std::optional<MetadataModel> model = parse_metadata_xml_model(part.value());
+  ASSERT_TRUE(model.has_value());
+  EXPECT_EQ(model->dynamic_type, 1U);
+  ASSERT_EQ(model->opaque_types.size(), 1U);
+  EXPECT_EQ(model->opaque_types[0].ordinal, 2U);
+  EXPECT_EQ(model->opaque_types[0].name, "XLMDX");
+  EXPECT_EQ(dynamic_array_cell_entry(*model), 1U);
+  EXPECT_EQ(xldapr_cell_metadata_index(part.value()), 1U);
+
+  const std::string head =
+      "<metadata xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" "
+      "xmlns:xda=\"http://schemas.microsoft.com/office/spreadsheetml/2017/dynamicarray\">"
+      "<metadataTypes count=\"2\"><metadataType name=\"XLMDX\" minSupportedVersion=\"120000\"/>"
+      "<metadataType name=\"XLDAPR\" minSupportedVersion=\"120000\" cellMeta=\"1\"/></metadataTypes>"
+      "<futureMetadata name=\"XLDAPR\" count=\"1\"><bk><extLst><ext uri=\"{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}\">"
+      "<xda:dynamicArrayProperties fDynamic=\"1\" fCollapsed=\"0\"/></ext></extLst></bk></futureMetadata>";
+  EXPECT_EQ(xldapr_cell_metadata_index(Bytes(head + "<cellMetadata count=\"2\"><bk><rc t=\"1\" v=\"0\"/></bk>"
+                                                    "<bk><rc t=\"2\" v=\"0\"/></bk></cellMetadata></metadata>")),
+            2U);
+  EXPECT_EQ(xldapr_cell_metadata_index(
+                Bytes(head + "<cellMetadata count=\"1\"><bk><rc t=\"1\" v=\"0\"/></bk></cellMetadata></metadata>")),
+            0U);
+  // A malformed entry is refused by the model, so no entry is named.
+  EXPECT_EQ(xldapr_cell_metadata_index(
+                Bytes(head + "<cellMetadata count=\"1\"><bk><rc t=\"2\"/></bk></cellMetadata></metadata>")),
+            0U);
 }
 
 TEST(MetadataModelCodec, AnotherSetWordIsRefusedButItsValueEntriesCount) {
