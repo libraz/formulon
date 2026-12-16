@@ -305,6 +305,59 @@ void append_dbnum_general(std::string& out, const DbnumStyle* style, bool keep_s
 
 }  // namespace
 
+// Rounds `scaled` to a scientific mantissa of `frac_digits` fractional places
+// whose exponent, written to `*exponent`, is a multiple of the integer
+// placeholder group; false when shifting the exponent overflows.
+bool format_scientific_digits(const Section& section, double scaled, int frac_digits, bool* negative,
+                              std::string* int_digits, std::string* frac_digits_str, int* exponent, bool* subnormal) {
+  // Engineering groups span all integer placeholders; required `0`/`?` still set minimum padding.
+  // A grouped mantissa spans at least four digits (`0,0E+00` -> 1,235E+00, locale_tokens.text_sci_comma).
+  const int placeholder_group =
+      std::max(1, section.integer_zero_digits + section.integer_opt_digits + section.integer_pad_digits);
+  const int integer_group = section.thousands_separator ? std::max(placeholder_group, 4) : placeholder_group;
+  double mantissa = scaled;
+  // A subnormal renders as a zero mantissa whose exponent is a raw -1 floored to the integer group
+  // (`0.00E-01`, `0.000E-04` for four integer placeholders), keeping its sign.
+  *subnormal = mantissa != 0.0 && flush_subnormal(mantissa) == 0.0;
+  if (*subnormal) {
+    *exponent = -integer_group;
+    mantissa = 0.0;
+  } else if (mantissa != 0.0) {
+    const int raw_exponent = decimal_exponent15(std::fabs(mantissa));
+    // Floor division keeps values in (-1, 0) in the preceding group.
+    int quotient = raw_exponent / integer_group;
+    if (raw_exponent < 0 && raw_exponent % integer_group != 0) {
+      --quotient;
+    }
+    *exponent = quotient * integer_group;
+    mantissa = shift_decimal_exponent(scaled, *exponent);
+    if (!std::isfinite(mantissa)) {
+      return false;
+    }
+  }
+  format_fixed_digits(mantissa, frac_digits, negative, int_digits, frac_digits_str);
+
+  // Rounding can carry into a new group (99.999 -> 100.00); renormalize and format again.
+  if (mantissa != 0.0 && static_cast<int>(int_digits->size()) > integer_group) {
+    *exponent += integer_group;
+    mantissa = shift_decimal_exponent(scaled, *exponent);
+    if (!std::isfinite(mantissa)) {
+      return false;
+    }
+    format_fixed_digits(mantissa, frac_digits, negative, int_digits, frac_digits_str);
+  }
+  // A zero mantissa fills every `0` / `#` integer placeholder with 0 (`##0.0E+0` -> 000.0E+0), and a grouped
+  // one keeps the four-digit floor (`0,00E+00` -> 0,000E+00).
+  if (*subnormal) {
+    *negative = scaled < 0.0;
+  }
+  if (mantissa == 0.0) {
+    const int fill = std::max(1, section.integer_zero_digits + section.integer_opt_digits);
+    int_digits->assign(static_cast<std::size_t>(section.thousands_separator ? std::max(fill, 4) : fill), '0');
+  }
+  return true;
+}
+
 // Render one numeric section through the walk-tokens pipeline.
 //
 // Steps:
@@ -338,50 +391,9 @@ FormatStatus render_numeric(const Section& section, std::string_view fmt, double
   int exponent = 0;
   bool subnormal = false;
   if (section.has_scientific) {
-    // Engineering groups span all integer placeholders; required `0`/`?` still set minimum padding.
-    // A grouped mantissa spans at least four digits (`0,0E+00` -> 1,235E+00, locale_tokens.text_sci_comma).
-    const int placeholder_group =
-        std::max(1, section.integer_zero_digits + section.integer_opt_digits + section.integer_pad_digits);
-    const int integer_group = section.thousands_separator ? std::max(placeholder_group, 4) : placeholder_group;
-    double mantissa = scaled;
-    // A subnormal renders as a zero mantissa whose exponent is a raw -1 floored to the integer group
-    // (`0.00E-01`, `0.000E-04` for four integer placeholders), keeping its sign.
-    subnormal = mantissa != 0.0 && flush_subnormal(mantissa) == 0.0;
-    if (subnormal) {
-      exponent = -integer_group;
-      mantissa = 0.0;
-    } else if (mantissa != 0.0) {
-      const int raw_exponent = decimal_exponent15(std::fabs(mantissa));
-      // Floor division keeps values in (-1, 0) in the preceding group.
-      int quotient = raw_exponent / integer_group;
-      if (raw_exponent < 0 && raw_exponent % integer_group != 0) {
-        --quotient;
-      }
-      exponent = quotient * integer_group;
-      mantissa = shift_decimal_exponent(scaled, exponent);
-      if (!std::isfinite(mantissa)) {
-        return FormatStatus::kOverflow;
-      }
-    }
-    format_fixed_digits(mantissa, frac_digits, &negative, &int_digits, &frac_digits_str);
-
-    // Rounding can carry into a new group (99.999 -> 100.00); renormalize and format again.
-    if (mantissa != 0.0 && static_cast<int>(int_digits.size()) > integer_group) {
-      exponent += integer_group;
-      mantissa = shift_decimal_exponent(scaled, exponent);
-      if (!std::isfinite(mantissa)) {
-        return FormatStatus::kOverflow;
-      }
-      format_fixed_digits(mantissa, frac_digits, &negative, &int_digits, &frac_digits_str);
-    }
-    // A zero mantissa fills every `0` / `#` integer placeholder with 0 (`##0.0E+0` -> 000.0E+0), and a grouped
-    // one keeps the four-digit floor (`0,00E+00` -> 0,000E+00).
-    if (subnormal) {
-      negative = scaled < 0.0;
-    }
-    if (mantissa == 0.0) {
-      const int fill = std::max(1, section.integer_zero_digits + section.integer_opt_digits);
-      int_digits.assign(static_cast<std::size_t>(section.thousands_separator ? std::max(fill, 4) : fill), '0');
+    if (!format_scientific_digits(section, scaled, frac_digits, &negative, &int_digits, &frac_digits_str, &exponent,
+                                  &subnormal)) {
+      return FormatStatus::kOverflow;
     }
   } else {
     format_fixed_digits(scaled, frac_digits, &negative, &int_digits, &frac_digits_str);
@@ -415,34 +427,16 @@ FormatStatus render_numeric(const Section& section, std::string_view fmt, double
   const std::size_t last_nonzero = frac_digits_str.find_last_not_of('0');
   const std::size_t frac_zero_tail = last_nonzero == std::string::npos ? 0 : last_nonzero + 1;
 
-  // Locate the decimal point and scientific marker inside the token stream so
-  // we can partition the digit tokens into integer / fraction / exponent
-  // stacks. This mirrors the classifier, but we need the positions again at
-  // walk time to drive the interleaving.
-  int point_index = -1;
-  int scientific_index = -1;
-  for (std::size_t i = 0; i < section.tokens.size(); ++i) {
-    if (point_index < 0 && section.tokens[i].kind == Tok::Point) {
-      point_index = static_cast<int>(i);
-    }
-    if (scientific_index < 0 && (section.tokens[i].kind == Tok::SciPlus || section.tokens[i].kind == Tok::SciMinus)) {
-      scientific_index = static_cast<int>(i);
-    }
-  }
-  // Gather integer digit token positions (in token order). We distribute the
-  // pure `int_digits` characters across these positions right-to-left, so
-  // format strings like `"00-00-00-00"` place literals between digit groups.
-  std::vector<std::size_t> int_digit_positions;
-  int_digit_positions.reserve(section.tokens.size());
-  for (std::size_t i = 0; i < section.tokens.size(); ++i) {
-    if (point_index >= 0 && static_cast<int>(i) >= point_index) {
+  // Integer digit tokens are the placeholders before the first decimal point
+  // or exponent marker. `int_digits` is distributed across them right-to-left,
+  // so formats like `"00-00-00-00"` place literals between digit groups.
+  std::size_t n_int_tokens = 0;
+  for (const Token& tk : section.tokens) {
+    if (tk.kind == Tok::Point || tk.kind == Tok::SciPlus || tk.kind == Tok::SciMinus) {
       break;
     }
-    if (scientific_index >= 0 && static_cast<int>(i) >= scientific_index) {
-      break;
-    }
-    if (is_digit_placeholder(section.tokens[i].kind)) {
-      int_digit_positions.push_back(i);
+    if (is_digit_placeholder(tk.kind)) {
+      ++n_int_tokens;
     }
   }
 
@@ -450,26 +444,19 @@ FormatStatus render_numeric(const Section& section, std::string_view fmt, double
   // independently of the mantissa's integer/fraction streams. Keep the same
   // right-aligned slot behavior as the common numeric walker so literals,
   // DBNum substitution, and `_X` spaces remain in their original positions.
-  std::vector<std::size_t> exponent_digit_positions;
   std::vector<std::string> exponent_slot_text;
-  std::string exponent_digits;
   if (section.has_scientific) {
-    const int abs_exponent = exponent < 0 ? -exponent : exponent;
-    exponent_digits = std::to_string(abs_exponent);
+    std::size_t n_exponent_tokens = 0;
     bool after_marker = false;
-    for (std::size_t i = 0; i < section.tokens.size(); ++i) {
-      const Tok kind = section.tokens[i].kind;
-      if (kind == Tok::SciPlus || kind == Tok::SciMinus) {
+    for (const Token& tk : section.tokens) {
+      if (tk.kind == Tok::SciPlus || tk.kind == Tok::SciMinus) {
         after_marker = true;
-        continue;
-      }
-      if (after_marker && is_digit_placeholder(kind)) {
-        exponent_digit_positions.push_back(i);
+      } else if (after_marker && is_digit_placeholder(tk.kind)) {
+        ++n_exponent_tokens;
       }
     }
-    exponent_slot_text = distribute_digits(exponent_digits, exponent_digit_positions.size());
+    exponent_slot_text = distribute_digits(std::to_string(exponent < 0 ? -exponent : exponent), n_exponent_tokens);
   }
-  const std::size_t n_int_tokens = int_digit_positions.size();
   const std::size_t n_int_digits = int_digits.size();
 
   // `int_slot_text[i]` is the plain-digit substring (no thousands commas)
