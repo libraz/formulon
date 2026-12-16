@@ -144,19 +144,20 @@ constexpr std::size_t kMaxMeaningfulFractionDigits = 15;
 // with the pivot date-grouping path.
 using EraInfo = formulon::japanese_era::EraInfo;
 
-}  // namespace
+// A serial split into its day and the second within it. Only the time
+// portion's sub-second fraction is scaled: scaling the complete serial by
+// 10^15 would overflow before elapsed-hour/minute/second formatting sees
+// the value.
+struct DateParts {
+  long long day_floor = 0;
+  // The second of the day rounded at the section's fractional precision; it
+  // reaches a whole day when the rounding carries.
+  long long rounded_seconds_in_day = 0;
+  std::uint64_t fraction_ticks = 0;
+  std::size_t meaningful_fraction_digits = 0;
+};
 
-FormatStatus render_date(const Section& section, std::string_view fmt, double serial, std::string& out, bool date1904) {
-  const double max_serial = max_display_serial(date1904);
-  if (!std::isfinite(serial) || serial < 0.0 || serial >= max_serial + 1.0) {
-    // Excel rejects out-of-range serials from TEXT.
-    return FormatStatus::kOverflow;
-  }
-
-  // Decompose the time portion into an integral second and a sub-second
-  // fraction. Only the fraction is scaled: scaling the complete serial by
-  // 10^15 would overflow before elapsed-hour/minute/second formatting sees
-  // the value.
+DateParts split_serial(const Section& section, double serial) {
   const double day_floor_f = std::floor(serial);
   const long long day_floor = static_cast<long long>(day_floor_f);
   const double frac_day = serial - day_floor_f;
@@ -177,6 +178,114 @@ FormatStatus render_date(const Section& section, std::string_view fmt, double se
     ++rounded_seconds_in_day;
     fraction_ticks = 0;
   }
+  return DateParts{day_floor, rounded_seconds_in_day, fraction_ticks, meaningful_fraction_digits};
+}
+
+// The calendar facts of one rendered date shared by its field writers.
+struct DateRenderCtx {
+  std::string& out;
+  const DbnumStyle* dbnum;
+  const FormatTag& tag;
+  const ::formulon::date_time::YMD& ymd;
+  const EraInfo& era;
+  bool era_on;
+  int era_year;
+  int calendar_year;
+  int b_year;
+  // Set once an era name is written; `-x-gannen` keys on it.
+  bool era_name_written = false;
+};
+
+void append_year(const DateRenderCtx& ctx, Tok kind) {
+  // The Japanese calendar writes the two-digit era year for both widths;
+  // the Taiwan calendar writes the full year for both.
+  if (ctx.tag.calendar == kCalendarJapanese) {
+    append_dbnum_date_field(ctx.out, ctx.dbnum, static_cast<unsigned>(ctx.era_year), 2U);
+    return;
+  }
+  if (kind == Tok::DateY2 && ctx.tag.calendar != kCalendarTaiwan) {
+    const unsigned y2 = static_cast<unsigned>(((ctx.calendar_year % 100) + 100) % 100);
+    append_dbnum_date_field(ctx.out, ctx.dbnum, y2, 2U);
+    return;
+  }
+  char buf[16];
+  const int n = format_signed(buf, sizeof(buf), ctx.calendar_year, 4);
+  if (n > 0) {
+    append_chars_dbnum(ctx.out, ctx.dbnum, std::string_view(buf, static_cast<std::size_t>(n)));
+  }
+}
+
+void append_era_name(DateRenderCtx& ctx, Tok kind) {
+  if (ctx.era_on) {
+    ctx.out.append(kind == Tok::EraG ? ctx.era.roman : kind == Tok::EraGG ? ctx.era.kanji1 : ctx.era.kanji2);
+    ctx.era_name_written = true;
+  }
+}
+
+void append_buddhist_year_2(const DateRenderCtx& ctx) {
+  const auto b2 = static_cast<unsigned>((ctx.b_year % 100 + 100) % 100);
+  append_pad2_dbnum(ctx.out, b2, ctx.dbnum);
+  // Under a `[DBNumN]` style the two digits are written twice (locale_tokens.dbnum_date_fields).
+  if (dbnum_writes_numerals(ctx.dbnum)) {
+    append_pad2_dbnum(ctx.out, b2, ctx.dbnum);
+  }
+}
+
+void append_era_year(const DateRenderCtx& ctx, Tok kind) {
+  if (!ctx.era_on) {
+    append_int_dbnum(ctx.out, static_cast<long long>(ctx.ymd.y), ctx.dbnum);
+    return;
+  }
+  // `-x-gannen` writes the first era year as 元 after an era name (locale_tokens.lcid_gannen).
+  if (ctx.tag.gannen && ctx.era_name_written && ctx.era_year == 1 && ctx.dbnum == nullptr) {
+    ctx.out.append(kGannen);
+    return;
+  }
+  const std::size_t width = kind == Tok::EraE ? 1U : 2U;
+  if (ctx.era_year >= 0 && (width == 1U || ctx.era_year < 100)) {
+    append_dbnum_date_field(ctx.out, ctx.dbnum, static_cast<unsigned>(ctx.era_year), width);
+  } else {
+    append_int_dbnum(ctx.out, static_cast<long long>(ctx.era_year), ctx.dbnum);
+  }
+}
+
+// Renders fractional seconds at the requested precision.
+void append_fraction_seconds(std::string& out, const DbnumStyle* dbnum, char decimal_separator, std::size_t digits,
+                             const DateParts& parts) {
+  if (digits > 0) {
+    out.push_back(decimal_separator);
+    const std::string fraction = std::to_string(parts.fraction_ticks);
+    append_zero_pad_dbnum(out, dbnum, fraction.size(), parts.meaningful_fraction_digits);
+    append_chars_dbnum(out, dbnum, fraction);
+    for (std::size_t k = parts.meaningful_fraction_digits; k < digits; ++k) {
+      append_digit_dbnum(out, dbnum, '0');
+    }
+  }
+}
+
+void append_date_literal(std::string& out, const Section& section, std::string_view fmt, std::size_t i) {
+  const Token& tk = section.tokens[i];
+  // A kept full-width colon after a date field writes `:` (locale_tokens.text_fullwidth_time_colon).
+  if (!tk.protected_literal && i > 0 && is_date_tok(section.tokens[i - 1].kind) &&
+      fmt.substr(tk.lit_begin, tk.lit_end - tk.lit_begin) == kFullwidthColon) {
+    out.push_back(':');
+  } else if (tk.lit_end > tk.lit_begin) {
+    out.append(fmt.data() + tk.lit_begin, tk.lit_end - tk.lit_begin);
+  }
+}
+
+}  // namespace
+
+FormatStatus render_date(const Section& section, std::string_view fmt, double serial, std::string& out, bool date1904) {
+  const double max_serial = max_display_serial(date1904);
+  if (!std::isfinite(serial) || serial < 0.0 || serial >= max_serial + 1.0) {
+    // Excel rejects out-of-range serials from TEXT.
+    return FormatStatus::kOverflow;
+  }
+
+  const DateParts parts = split_serial(section, serial);
+  const long long day_floor = parts.day_floor;
+  const long long rounded_seconds_in_day = parts.rounded_seconds_in_day;
 
   // Calendar and ordinary time tokens share the rounded day. A carry beyond
   // 9999-12-31 is a date overflow even when the source serial itself still
@@ -209,7 +318,7 @@ FormatStatus render_date(const Section& section, std::string_view fmt, double se
   }
   // `b` is the Buddhist year unless a tag other than the Thai calendar is present.
   const int b_year = tag.calendar == kCalendarThai || !tag.present ? ymd.y + kBuddhistEraOffset : ymd.y;
-  bool era_name_written = false;
+  DateRenderCtx ctx{out, section.digit_style, tag, ymd, era, era_on, era_year, calendar_year, b_year};
 
   // Elapsed fields use the same rounded second as ordinary h/m/s fields.
   // `day_floor` is only a few million in the supported date range, so this
@@ -242,25 +351,9 @@ FormatStatus render_date(const Section& section, std::string_view fmt, double se
     const Token& tk = section.tokens[i];
     switch (tk.kind) {
       case Tok::DateY2:
-      case Tok::DateY4: {
-        // The Japanese calendar writes the two-digit era year for both widths;
-        // the Taiwan calendar writes the full year for both.
-        if (tag.calendar == kCalendarJapanese) {
-          append_dbnum_date_field(out, dbnum, static_cast<unsigned>(era_year), 2U);
-          break;
-        }
-        if (tk.kind == Tok::DateY2 && tag.calendar != kCalendarTaiwan) {
-          const unsigned y2 = static_cast<unsigned>(((calendar_year % 100) + 100) % 100);
-          append_dbnum_date_field(out, dbnum, y2, 2U);
-          break;
-        }
-        char buf[16];
-        const int n = format_signed(buf, sizeof(buf), calendar_year, 4);
-        if (n > 0) {
-          append_chars_dbnum(out, dbnum, std::string_view(buf, static_cast<std::size_t>(n)));
-        }
+      case Tok::DateY4:
+        append_year(ctx, tk.kind);
         break;
-      }
       case Tok::DateM:
         append_dbnum_date_field(out, dbnum, ymd.m, 1U);
         break;
@@ -302,44 +395,20 @@ FormatStatus render_date(const Section& section, std::string_view fmt, double se
       case Tok::EraG:
       case Tok::EraGG:
       case Tok::EraGGG:
-        if (era_on) {
-          out.append(tk.kind == Tok::EraG ? era.roman : tk.kind == Tok::EraGG ? era.kanji1 : era.kanji2);
-          era_name_written = true;
-        }
+        append_era_name(ctx, tk.kind);
         break;
-      case Tok::DateB2: {
-        const auto b2 = static_cast<unsigned>((b_year % 100 + 100) % 100);
-        append_pad2_dbnum(out, b2, dbnum);
-        // Under a `[DBNumN]` style the two digits are written twice (locale_tokens.dbnum_date_fields).
-        if (dbnum_writes_numerals(dbnum)) {
-          append_pad2_dbnum(out, b2, dbnum);
-        }
+      case Tok::DateB2:
+        append_buddhist_year_2(ctx);
         break;
-      }
       case Tok::DateBlank:
         break;
       case Tok::DateB4:
         append_int_dbnum(out, static_cast<long long>(b_year), dbnum);
         break;
       case Tok::EraE:
-      case Tok::EraEE: {
-        if (!era_on) {
-          append_int_dbnum(out, static_cast<long long>(ymd.y), dbnum);
-          break;
-        }
-        // `-x-gannen` writes the first era year as 元 after an era name (locale_tokens.lcid_gannen).
-        if (tag.gannen && era_name_written && era_year == 1 && dbnum == nullptr) {
-          out.append(kGannen);
-          break;
-        }
-        const std::size_t width = tk.kind == Tok::EraE ? 1U : 2U;
-        if (era_year >= 0 && (width == 1U || era_year < 100)) {
-          append_dbnum_date_field(out, dbnum, static_cast<unsigned>(era_year), width);
-        } else {
-          append_int_dbnum(out, static_cast<long long>(era_year), dbnum);
-        }
+      case Tok::EraEE:
+        append_era_year(ctx, tk.kind);
         break;
-      }
       case Tok::DateH:
         append_dbnum_date_field(out, dbnum, hour_for_render, 1U);
         break;
@@ -385,28 +454,11 @@ FormatStatus render_date(const Section& section, std::string_view fmt, double se
       case Tok::AmPmChinese:
         out.append(pm ? "下午" : "上午");
         break;
-      case Tok::FracSecDigits: {
-        // Render fractional seconds at the requested precision.
-        const std::size_t digits = tk.width;
-        if (digits > 0) {
-          out.push_back(facts.decimal_separator);
-          const std::string fraction = std::to_string(fraction_ticks);
-          append_zero_pad_dbnum(out, dbnum, fraction.size(), meaningful_fraction_digits);
-          append_chars_dbnum(out, dbnum, fraction);
-          for (std::size_t k = meaningful_fraction_digits; k < digits; ++k) {
-            append_digit_dbnum(out, dbnum, '0');
-          }
-        }
+      case Tok::FracSecDigits:
+        append_fraction_seconds(out, dbnum, facts.decimal_separator, tk.width, parts);
         break;
-      }
       case Tok::Literal:
-        // A kept full-width colon after a date field writes `:` (locale_tokens.text_fullwidth_time_colon).
-        if (!tk.protected_literal && i > 0 && is_date_tok(section.tokens[i - 1].kind) &&
-            fmt.substr(tk.lit_begin, tk.lit_end - tk.lit_begin) == kFullwidthColon) {
-          out.push_back(':');
-        } else if (tk.lit_end > tk.lit_begin) {
-          out.append(fmt.data() + tk.lit_begin, tk.lit_end - tk.lit_begin);
-        }
+        append_date_literal(out, section, fmt, i);
         break;
       case Tok::Space:
         // `_X` underscore-skip: emit a single space placeholder.
