@@ -229,7 +229,7 @@ int main(void) {
   _Static_assert(sizeof(((fm_shape_patch_t*)0)->line) == sizeof(fm_chart_line_patch_t),
                  "fm_shape_patch_t.line is a chart line patch");
   _Static_assert(FM_DRAWING_RESTORE_NEW_ID == 1u, "FM_DRAWING_RESTORE_NEW_ID changed");
-  _Static_assert(sizeof(fm_shape_info_t) == 472, "fm_shape_info_t ABI layout changed");
+  _Static_assert(sizeof(fm_shape_info_t) == (sizeof(void*) == 4 ? 456 : 472), "fm_shape_info_t ABI layout changed");
   _Static_assert(sizeof(fm_shape_spec_t) == (sizeof(void*) == 4 ? 520 : 552), "fm_shape_spec_t ABI layout changed");
   _Static_assert(sizeof(fm_shape_effective_style_info_t) == 312, "fm_shape_effective_style_info_t ABI layout changed");
   // The text colour of a shape, read and written, is a drawing colour; the effective style embeds the paint pair.
