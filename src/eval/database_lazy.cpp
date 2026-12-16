@@ -37,6 +37,7 @@
 #include "utils/arena.h"
 #include "utils/error.h"
 #include "utils/strings.h"
+#include "utils/subnormal_flush.h"
 #include "value.h"
 
 namespace formulon {
@@ -473,7 +474,8 @@ Value reduce_average(const std::vector<Value>& vals) {
     if (nums.empty()) {
       return Value::error(ErrorCode::Div0);
     }
-    return to_finite_value(sum_of(nums) / static_cast<double>(nums.size()));
+    // Unlike AVERAGE the sum keeps its residue, but the quotient flushes a subnormal.
+    return to_finite_value(flush_subnormal(sum_of(nums) / static_cast<double>(nums.size())));
   });
 }
 
@@ -500,11 +502,8 @@ Value reduce_product(const std::vector<Value>& vals) {
     if (nums.empty()) {
       return Value::number(0.0);
     }
-    double prod = 1.0;
-    for (double x : nums) {
-      prod *= x;
-    }
-    return to_finite_value(prod);
+    const Expected<double, ErrorCode> prod = numeric_aggregate_kernels::run_product(nums);
+    return prod.has_value() ? Value::number(prod.value()) : Value::error(prod.error());
   });
 }
 

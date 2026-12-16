@@ -431,6 +431,49 @@ TEST(BuiltinsDatabase, DAverageHappyPath) {
   EXPECT_DOUBLE_EQ(v.as_number(), 150.0);
 }
 
+// Database `v` in A1:A3 with criteria `v` / `<>x` in F1:F2, so every record matches.
+Workbook MakeNumberColumnWorkbook(double a2, double a3) {
+  Workbook wb = Workbook::create();
+  auto& s = wb.sheet(0);
+  s.set_cell_value(0, 0, Value::text("v"));
+  s.set_cell_value(1, 0, Value::number(a2));
+  s.set_cell_value(2, 0, Value::number(a3));
+  s.set_cell_value(0, 5, Value::text("v"));
+  s.set_cell_value(1, 5, Value::text("<>x"));
+  return wb;
+}
+
+constexpr double kSubnormal = 5e-309;
+
+TEST(BuiltinsDatabase, DAverageKeepsSumResidue) {
+  // Unlike AVERAGE, the sum is not snapped: 1 + (-0.99999999999999911) leaves 8.88e-16.
+  Workbook wb = MakeNumberColumnWorkbook(1.0, -0.99999999999999911);
+  const Value v = EvalIn("=DAVERAGE(A1:A3,1,F1:F2)", wb, wb.sheet(0));
+  ASSERT_TRUE(v.is_number());
+  EXPECT_EQ(v.as_number(), (1.0 + -0.99999999999999911) / 2.0);
+}
+
+TEST(BuiltinsDatabase, DAverageFlushesSubnormalQuotient) {
+  Workbook wb = MakeNumberColumnWorkbook(kSubnormal, kSubnormal);
+  const Value v = EvalIn("=DAVERAGE(A1:A3,1,F1:F2)", wb, wb.sheet(0));
+  ASSERT_TRUE(v.is_number());
+  EXPECT_EQ(v.as_number(), 0.0);
+}
+
+TEST(BuiltinsDatabase, DProductFlushesSubnormalStep) {
+  Workbook wb = MakeNumberColumnWorkbook(kSubnormal, 1.0);
+  const Value v = EvalIn("=DPRODUCT(A1:A3,1,F1:F2)", wb, wb.sheet(0));
+  ASSERT_TRUE(v.is_number());
+  EXPECT_EQ(v.as_number(), 0.0);
+}
+
+TEST(BuiltinsDatabase, DProductFlushesSubnormalProduct) {
+  Workbook wb = MakeNumberColumnWorkbook(1E-160, 1E-150);
+  const Value v = EvalIn("=DPRODUCT(A1:A3,1,F1:F2)", wb, wb.sheet(0));
+  ASSERT_TRUE(v.is_number());
+  EXPECT_EQ(v.as_number(), 0.0);
+}
+
 TEST(BuiltinsDatabase, DAverageEmptyMatchIsDiv0) {
   Workbook wb = MakeFruitWorkbook();
   SetSingleFruitCriterion(wb, "Mango");
