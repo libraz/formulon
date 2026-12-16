@@ -18,6 +18,7 @@
 #include "c_api/parts/struct_v1_sizes.h"
 #include "eval/host_call.h"
 #include "utils/error.h"
+#include "utils/status_macros.h"
 #include "value.h"
 #include "workbook.h"
 
@@ -257,12 +258,9 @@ fm_status_t finish_post(const formulon::Expected<void, formulon::Error>& result)
 
 fm_status_t apply_add_host_function(formulon::Workbook& book, formulon::eval::HostFunctionSpec engine_spec,
                                     std::unique_ptr<Registration>& registration, const char** out_name) {
-  auto added = book.add_host_function(std::move(engine_spec));
-  if (!added) {
-    return set_last_error(added.error());
-  }
+  ASSIGN_OR_RETURN_WITH(auto added, book.add_host_function(std::move(engine_spec)), set_last_error);
   // The registered entry owns the strings returned by the metadata getters.
-  const formulon::eval::HostFunctionEntry* entry = book.find_host_function(added.value());
+  const formulon::eval::HostFunctionEntry* entry = book.find_host_function(added);
   for (std::size_t i = 0; i < entry->spec.params.size(); ++i) {
     const formulon::eval::HostParamSpec& param = entry->spec.params[i];
     registration->params[i] =
@@ -270,7 +268,7 @@ fm_status_t apply_add_host_function(formulon::Workbook& book, formulon::eval::Ho
                         static_cast<std::int32_t>(param.kind), param.optional ? 1 : 0};
   }
   registration.release();
-  *out_name = added.value().data();
+  *out_name = added.data();
   return 0;
 }
 
@@ -368,9 +366,7 @@ extern "C" fm_status_t fm_workbook_add_host_function(fm_workbook_t* wb, const fm
   engine_spec.free_user_data = &release_registration;
 
   formulon::Workbook& book = wb->workbook();
-  if (auto checked = book.check_add_host_function(engine_spec); !checked) {
-    return set_last_error(checked.error());
-  }
+  RETURN_IF_ERROR_WITH(book.check_add_host_function(engine_spec), set_last_error);
   if (fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
     return gate;
   }
@@ -390,9 +386,7 @@ extern "C" fm_status_t fm_workbook_remove_host_function(fm_workbook_t* wb, const
     return rc;
   }
   formulon::Workbook& book = wb->workbook();
-  if (auto checked = book.check_remove_host_function(name); !checked) {
-    return set_last_error(checked.error());
-  }
+  RETURN_IF_ERROR_WITH(book.check_remove_host_function(name), set_last_error);
   if (fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
     return gate;
   }
@@ -406,9 +400,7 @@ extern "C" fm_status_t fm_workbook_clear_host_functions(fm_workbook_t* wb) {
     return null_argument("wb");
   }
   formulon::Workbook& book = wb->workbook();
-  if (auto checked = book.check_clear_host_functions(); !checked) {
-    return set_last_error(checked.error());
-  }
+  RETURN_IF_ERROR_WITH(book.check_clear_host_functions(), set_last_error);
   const auto settle =
       book.host_function_count() == 0U ? formulon::EditSettle::kNever : formulon::EditSettle::kWhenCounting;
   if (fm_status_t gate = begin_counted_edit(wb, settle); gate != 0) {
@@ -686,9 +678,7 @@ extern "C" fm_status_t fm_host_call_set_result_value(fm_host_call_t* call, const
   if (value == nullptr) {
     return null_argument("value");
   }
-  if (auto shape = active->check_result_shape(1U, 1U); !shape) {
-    return set_last_error(shape.error());
-  }
+  RETURN_IF_ERROR_WITH(active->check_result_shape(1U, 1U), set_last_error);
   formulon::Value converted = formulon::Value::blank();
   if (auto rc = convert_value(*value, &converted); rc != 0) {
     return rc;
@@ -708,9 +698,7 @@ extern "C" fm_status_t fm_host_call_set_result_array(fm_host_call_t* call, uint3
     return null_argument("values");
   }
   // Bounds `count` before the copy.
-  if (auto shape = active->check_result_shape(rows, columns); !shape) {
-    return set_last_error(shape.error());
-  }
+  RETURN_IF_ERROR_WITH(active->check_result_shape(rows, columns), set_last_error);
   ResultScratch converted(nullptr, &std::free);
   if (auto rc = convert_result_elements(values, count, &converted); rc != 0) {
     return rc;
@@ -743,11 +731,8 @@ extern "C" fm_status_t fm_host_call_create_token(fm_host_call_t* call, uint64_t*
   if (out_token == nullptr) {
     return null_argument("out_token");
   }
-  auto token = active->create_token();
-  if (!token) {
-    return set_last_error(token.error());
-  }
-  *out_token = token.value();
+  ASSIGN_OR_RETURN_WITH(auto token, active->create_token(), set_last_error);
+  *out_token = token;
   return FM_STATUS_OK;
 }
 
@@ -787,9 +772,7 @@ extern "C" fm_status_t fm_workbook_post_host_result_array(fm_workbook_t* wb, uin
   if (auto rc = check_flag(is_final, "is_final"); rc != 0) {
     return rc;
   }
-  if (auto shape = formulon::eval::check_host_result_shape(rows, columns); !shape) {
-    return set_last_error(shape.error());
-  }
+  RETURN_IF_ERROR_WITH(formulon::eval::check_host_result_shape(rows, columns), set_last_error);
   // The shape check bounds the allocation, including on wasm32.
   ResultScratch scratch(nullptr, &std::free);
   if (auto rc = convert_result_elements(values, count, &scratch); rc != 0) {

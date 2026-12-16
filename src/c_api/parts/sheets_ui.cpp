@@ -17,6 +17,7 @@
 #include "sheet.h"
 #include "threaded_comment.h"
 #include "utils/error.h"
+#include "utils/status_macros.h"
 #include "workbook.h"
 
 using formulon::c_api::parts::begin_counted_edit;
@@ -214,11 +215,9 @@ extern "C" fm_status_t fm_sheet_remove_hyperlink(fm_workbook_t* wb, std::size_t 
   if (auto rc = check_sheet_rect(*range); rc != 0) {
     return rc;
   }
-  auto removed = wb->workbook().remove_hyperlinks_intersecting(sheet_index, to_merge_range(*range));
-  if (!removed) {
-    return set_last_error(removed.error());
-  }
-  if (removed.value() == 0U) {
+  ASSIGN_OR_RETURN_WITH(
+      auto removed, wb->workbook().remove_hyperlinks_intersecting(sheet_index, to_merge_range(*range)), set_last_error);
+  if (removed == 0U) {
     return not_found("no hyperlink intersects that range");
   }
   return 0;
@@ -821,11 +820,8 @@ extern "C" fm_status_t fm_sheet_add_validation(fm_workbook_t* wb, std::size_t sh
       *formula_slots[i] = ingest_entered_formula(wb, *formula_slots[i]);
     }
   }
-  auto added = wb->workbook().add_validation(sheet_index, std::move(out));
-  if (!added) {
-    return set_last_error(added.error());
-  }
-  *out_validation_id = publish_scratch(wb, formulon::c_api::parts::format_runtime_id(added.value()));
+  ASSIGN_OR_RETURN_WITH(auto added, wb->workbook().add_validation(sheet_index, std::move(out)), set_last_error);
+  *out_validation_id = publish_scratch(wb, formulon::c_api::parts::format_runtime_id(added));
   return 0;
 }
 

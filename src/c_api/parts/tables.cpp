@@ -27,6 +27,7 @@
 #include "table.h"
 #include "utils/error.h"
 #include "utils/formula_text.h"
+#include "utils/status_macros.h"
 #include "value.h"
 #include "workbook.h"
 
@@ -406,12 +407,12 @@ fm_status_t plan_column_patches(const fm_workbook_t* wb, std::size_t index, cons
       return rc;
     }
     if (entry.calculated_formula_op == FM_PATCH_OP_SET) {
-      auto mark = book.check_table_calculated_formula(table.sheet_index, index, i, calculated, span_first, span_last);
-      if (!mark) {
-        return set_last_error(mark.error());
-      }
+      ASSIGN_OR_RETURN_WITH(
+          auto mark,
+          book.check_table_calculated_formula(table.sheet_index, index, i, calculated, span_first, span_last),
+          set_last_error);
       plan.calculated_formula = std::move(calculated);
-      plan.calculated_mark = std::move(mark.value());
+      plan.calculated_mark = std::move(mark);
     }
     plans->push_back(std::move(plan));
   }
@@ -799,28 +800,22 @@ fm_status_t prepare_table_update(fm_workbook_t* wb, std::size_t index, const fm_
   formulon::TableShape shape{*current_rect, table.header_row, table.totals_row};
   std::vector<formulon::PendingShift> pending;
   if (header_toggle) {
-    auto shift = book.check_table_header_row(index, header_shown, shape, pending);
-    if (!shift) {
-      return set_last_error(shift.error());
-    }
+    ASSIGN_OR_RETURN_WITH(auto shift, book.check_table_header_row(index, header_shown, shape, pending), set_last_error);
     if (!header_shown) {
       shape.rect.first_row += 1U;
-    } else if (shift.value().has_value()) {
+    } else if (shift.has_value()) {
       shape.rect.last_row += 1U;
-      pending.push_back(*shift.value());
+      pending.push_back(*shift);
     } else {
       shape.rect.first_row -= 1U;
     }
     shape.header_row = header_shown;
   }
   if (totals_toggle) {
-    auto shift = book.check_table_totals_row(index, totals_shown, shape, pending);
-    if (!shift) {
-      return set_last_error(shift.error());
-    }
+    ASSIGN_OR_RETURN_WITH(auto shift, book.check_table_totals_row(index, totals_shown, shape, pending), set_last_error);
     shape.rect.last_row = totals_shown ? shape.rect.last_row + 1U : shape.rect.last_row - 1U;
-    if (shift.value().has_value()) {
-      pending.push_back(*shift.value());
+    if (shift.has_value()) {
+      pending.push_back(*shift);
     }
     shape.totals_row = totals_shown;
   }
@@ -1204,11 +1199,8 @@ extern "C" fm_status_t fm_sheet_rename_table(fm_workbook_t* wb, size_t sheet_ind
 
 static fm_status_t apply_rename_table_column(formulon::Workbook& book, fm_workbook_t* wb, std::size_t index,
                                              size_t column_index, const char* name, const char** out_name) {
-  auto renamed = book.rename_table_column(index, column_index, name);
-  if (!renamed) {
-    return set_last_error(renamed.error());
-  }
-  *out_name = publish_scratch(wb, std::move(renamed.value()));
+  ASSIGN_OR_RETURN_WITH(auto renamed, book.rename_table_column(index, column_index, name), set_last_error);
+  *out_name = publish_scratch(wb, std::move(renamed));
   return 0;
 }
 

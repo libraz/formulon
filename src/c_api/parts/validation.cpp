@@ -16,6 +16,7 @@
 #include "cf/validation_eval.h"
 #include "sheet.h"
 #include "utils/error.h"
+#include "utils/status_macros.h"
 #include "value.h"
 #include "workbook.h"
 
@@ -71,18 +72,15 @@ extern "C" fm_status_t fm_sheet_validate_value(const fm_workbook_t* wb, size_t s
     return rc;
   }
   const formulon::Workbook& book = wb->workbook();
-  auto outcome = formulon::validate_value(book, book.sheet(sheet_index), row, col, value);
-  if (!outcome) {
-    return set_last_error(outcome.error());
-  }
+  ASSIGN_OR_RETURN_WITH(auto outcome, formulon::validate_value(book, book.sheet(sheet_index), row, col, value),
+                        set_last_error);
   reset_record(out);
-  out->has_rule = outcome.value().has_rule ? 1 : 0;
-  out->valid = outcome.value().valid ? 1 : 0;
-  out->error_style = outcome.value().error_style;
-  if (outcome.value().has_rule) {
+  out->has_rule = outcome.has_rule ? 1 : 0;
+  out->valid = outcome.valid ? 1 : 0;
+  out->error_style = outcome.error_style;
+  if (outcome.has_rule) {
     out->rule_id = formulon::c_api::parts::publish_scratch(
-        wb,
-        formulon::c_api::parts::format_runtime_id(book.validation_runtime_id(sheet_index, outcome.value().rule_index)));
+        wb, formulon::c_api::parts::format_runtime_id(book.validation_runtime_id(sheet_index, outcome.rule_index)));
   }
   return 0;
 }
@@ -142,11 +140,10 @@ extern "C" fm_status_t fm_sheet_get_invalid_cells(const fm_workbook_t* wb, size_
         },
         &chunk);
     for (const Candidate& candidate : chunk) {
-      auto outcome = formulon::validate_value(book, sheet, candidate.row, candidate.col, candidate.value);
-      if (!outcome) {
-        return set_last_error(outcome.error());
-      }
-      if (!outcome.value().has_rule || outcome.value().valid) {
+      ASSIGN_OR_RETURN_WITH(auto outcome,
+                            formulon::validate_value(book, sheet, candidate.row, candidate.col, candidate.value),
+                            set_last_error);
+      if (!outcome.has_rule || outcome.valid) {
         continue;
       }
       const std::uint64_t position =

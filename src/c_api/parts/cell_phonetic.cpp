@@ -15,6 +15,7 @@
 #include "cell.h"
 #include "phonetic.h"
 #include "sheet.h"
+#include "utils/status_macros.h"
 #include "workbook.h"
 
 using formulon::c_api::parts::begin_counted_edit;
@@ -307,14 +308,11 @@ extern "C" fm_status_t fm_sheet_get_show_phonetic_cells(const fm_workbook_t* wb,
     return rc;
   }
   const formulon::StyleRect rect{range->first_row, range->first_col, range->last_row, range->last_col};
-  auto cells = wb->workbook().show_phonetic_cells(sheet_index, rect);
-  if (!cells) {
-    return set_last_error(cells.error());
-  }
-  const size_t total = cells.value().size();
+  ASSIGN_OR_RETURN_WITH(auto cells, wb->workbook().show_phonetic_cells(sheet_index, rect), set_last_error);
+  const size_t total = cells.size();
   *out_count = total;
   for (size_t i = 0; i < std::min(capacity, total); ++i) {
-    out[i] = {cells.value()[i].row, cells.value()[i].col};
+    out[i] = {cells[i].row, cells[i].col};
   }
   return 0;
 }

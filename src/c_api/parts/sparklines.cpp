@@ -17,6 +17,7 @@
 #include "io/sparkline_groups.h"
 #include "utils/error.h"
 #include "utils/formula_text.h"
+#include "utils/status_macros.h"
 #include "workbook.h"
 
 using formulon::c_api::parts::begin_record;
@@ -294,10 +295,7 @@ fm_status_t edit_ext_lst(fm_workbook_t* wb, size_t sheet_index, Edit edit) {
     return rc;
   }
   std::string xml = sheet->ext_lst_xml();
-  auto edited = edit(xml);
-  if (!edited) {
-    return set_last_error(edited.error());
-  }
+  RETURN_IF_ERROR_WITH(edit(xml), set_last_error);
   sheet->set_ext_lst_xml(std::move(xml));
   return 0;
 }
@@ -443,11 +441,8 @@ extern "C" fm_status_t fm_sheet_add_sparkline_group(fm_workbook_t* wb, size_t sh
   }
   io::SparklineGroup model = group_from_c(*group);
   model.items = items_from_c(items, count);
-  auto id = io::add_sheet_sparkline_group(wb->workbook(), sheet_index, model);
-  if (!id) {
-    return set_last_error(id.error());
-  }
-  *out_group_id = store_cstr(fresh_read_scratch(wb), format_runtime_id(id.value()));
+  ASSIGN_OR_RETURN_WITH(auto id, io::add_sheet_sparkline_group(wb->workbook(), sheet_index, model), set_last_error);
+  *out_group_id = store_cstr(fresh_read_scratch(wb), format_runtime_id(id));
   return 0;
 }
 

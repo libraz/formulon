@@ -18,6 +18,7 @@
 #include "style_resolve.h"
 #include "styles.h"
 #include "utils/error.h"
+#include "utils/status_macros.h"
 #include "workbook.h"
 
 using formulon::c_api::parts::begin_counted_edit;
@@ -309,11 +310,8 @@ extern "C" fm_status_t fm_workbook_save_theme(const fm_workbook_t* wb, uint8_t**
   if (wb == nullptr || out_bytes == nullptr || out_len == nullptr) {
     return null_argument();
   }
-  auto result = wb->workbook().save_theme();
-  if (!result) {
-    return set_last_error(result.error());
-  }
-  copy_owned_bytes(result.value(), out_bytes, out_len);
+  ASSIGN_OR_RETURN_WITH(auto result, wb->workbook().save_theme(), set_last_error);
+  copy_owned_bytes(result, out_bytes, out_len);
   return 0;
 }
 

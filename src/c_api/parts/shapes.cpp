@@ -19,6 +19,7 @@
 #include "drawing/shape_edit.h"
 #include "utils/error.h"
 #include "utils/resource_budget.h"
+#include "utils/status_macros.h"
 #include "workbook.h"
 
 using formulon::c_api::parts::AnchorPlan;
@@ -387,11 +388,8 @@ extern "C" fm_status_t fm_sheet_get_shape(const fm_workbook_t* wb, size_t sheet_
     return rc;
   }
   *out_present = 0;
-  auto shapes = formulon::list_shapes(wb->workbook(), sheet_index);
-  if (!shapes) {
-    return set_last_error(shapes.error());
-  }
-  for (const formulon::ShapeInfo& info : shapes.value()) {
+  ASSIGN_OR_RETURN_WITH(auto shapes, formulon::list_shapes(wb->workbook(), sheet_index), set_last_error);
+  for (const formulon::ShapeInfo& info : shapes) {
     if (info.object.object_id != object_id) {
       continue;
     }
@@ -583,14 +581,11 @@ extern "C" fm_status_t fm_sheet_add_shape(fm_workbook_t* wb, size_t sheet_index,
     model.fields |= field::kHidden;
     model.hidden = true;
   }
-  auto id = formulon::insert_shape(wb->workbook(), sheet_index, model);
-  if (!id) {
-    return set_last_error(id.error());
-  }
-  *out_object_id = id.value();
+  ASSIGN_OR_RETURN_WITH(auto id, formulon::insert_shape(wb->workbook(), sheet_index, model), set_last_error);
+  *out_object_id = id;
   fm_drawing_placement_spec_t description_only{};
   description_only.description = placement.description;
-  return apply_placement_extras(wb->workbook(), sheet_index, id.value(), description_only, true);
+  return apply_placement_extras(wb->workbook(), sheet_index, id, description_only, true);
 }
 
 extern "C" fm_status_t fm_sheet_update_shape(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,

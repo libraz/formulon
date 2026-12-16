@@ -15,6 +15,7 @@
 #include "c_api/parts/common.h"
 #include "c_api/parts/struct_v1_sizes.h"
 #include "utils/error.h"
+#include "utils/status_macros.h"
 #include "workbook.h"
 
 using formulon::c_api::parts::begin_record;
@@ -61,14 +62,12 @@ extern "C" fm_status_t fm_sheet_get_shape_effective_style(const fm_workbook_t* w
     return rc;
   }
   *out_present = 0;
-  auto style = formulon::shape_effective_style(wb->workbook(), sheet_index, object_id);
+  ASSIGN_OR_RETURN_WITH(auto style, formulon::shape_effective_style(wb->workbook(), sheet_index, object_id),
+                        set_last_error);
   if (!style) {
-    return set_last_error(style.error());
-  }
-  if (!style.value()) {
     return 0;
   }
-  const formulon::ShapeEffectiveStyle& s = *style.value();
+  const formulon::ShapeEffectiveStyle& s = *style;
   TextStore& store = fresh_read_scratch(wb);
   ScratchSink sink{store, fresh_arena(wb, &fm_workbook_t::color_transform_scratch)};
   out->fill = chart_fill_to_c(s.fill, sink);

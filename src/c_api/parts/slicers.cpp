@@ -19,6 +19,7 @@
 #include "drawing/slicer_edit.h"
 #include "utils/error.h"
 #include "utils/number_text.h"
+#include "utils/status_macros.h"
 #include "workbook.h"
 
 using formulon::c_api::parts::AnchorPlan;
@@ -125,11 +126,8 @@ fm_status_t to_spec(const fm_slicer_patch_t& p, bool add, formulon::SlicerSpec& 
 // Finds the position of the slicer whose frame id is `object_id` in `list_slicers`. A non-zero
 // return is the status to report; `*found` is false when no slicer carries the id.
 fm_status_t find_slicer(const fm_workbook_t* wb, size_t sheet_index, uint32_t object_id, size_t* index, bool* found) {
-  auto slicers = formulon::list_slicers(wb->workbook(), sheet_index);
-  if (!slicers) {
-    return set_last_error(slicers.error());
-  }
-  const std::vector<formulon::SlicerInfo>& list = slicers.value();
+  ASSIGN_OR_RETURN_WITH(const std::vector<formulon::SlicerInfo> list,
+                        formulon::list_slicers(wb->workbook(), sheet_index), set_last_error);
   *found = false;
   for (size_t i = 0; object_id != 0U && i < list.size(); ++i) {
     if (list[i].object.object_id == object_id) {
@@ -144,12 +142,10 @@ fm_status_t find_slicer(const fm_workbook_t* wb, size_t sheet_index, uint32_t ob
 fm_status_t apply_add_slicer(fm_workbook_t* wb, size_t sheet_index, size_t table_index, size_t column_index,
                              const formulon::SlicerSpec& model, const fm_drawing_placement_spec_t& placement,
                              uint32_t* out_object_id) {
-  auto id = formulon::add_slicer(wb->workbook(), sheet_index, table_index, column_index, model);
-  if (!id) {
-    return set_last_error(id.error());
-  }
-  *out_object_id = id.value();
-  return apply_placement_extras(wb->workbook(), sheet_index, id.value(), placement, true);
+  ASSIGN_OR_RETURN_WITH(auto id, formulon::add_slicer(wb->workbook(), sheet_index, table_index, column_index, model),
+                        set_last_error);
+  *out_object_id = id;
+  return apply_placement_extras(wb->workbook(), sheet_index, id, placement, true);
 }
 
 }  // namespace
@@ -172,11 +168,8 @@ extern "C" fm_status_t fm_sheet_get_slicer(const fm_workbook_t* wb, size_t sheet
   if (auto rc = find_slicer(wb, sheet_index, object_id, &index, &found); rc != 0 || !found) {
     return rc;
   }
-  auto slicers = formulon::list_slicers(wb->workbook(), sheet_index);
-  if (!slicers) {
-    return set_last_error(slicers.error());
-  }
-  const formulon::SlicerInfo& info = slicers.value()[index];
+  ASSIGN_OR_RETURN_WITH(auto slicers, formulon::list_slicers(wb->workbook(), sheet_index), set_last_error);
+  const formulon::SlicerInfo& info = slicers[index];
   TextStore& store = fresh_read_scratch(wb);
   out->object_id = info.object.object_id;
   out->column_count = info.column_count;

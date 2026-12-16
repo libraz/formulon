@@ -23,6 +23,7 @@
 #include "pivot/pivot_table.h"
 #include "utils/error.h"
 #include "utils/expected.h"
+#include "utils/status_macros.h"
 
 using formulon::c_api::parts::c_str_or_null;
 using formulon::c_api::parts::check_enum_domain;
@@ -855,12 +856,10 @@ extern "C" fm_status_t fm_sheet_set_pivot_field_date_group(fm_workbook_t* wb, st
     return rc;
   }
   if (group == nullptr) {
-    const auto grouped = wb->workbook().check_clear_date_group(sheet_index, pivot_index, field_index);
-    if (!grouped) {
-      return set_last_error(grouped.error());
-    }
+    ASSIGN_OR_RETURN_WITH(const auto grouped,
+                          wb->workbook().check_clear_date_group(sheet_index, pivot_index, field_index), set_last_error);
     // Clearing an ungrouped field changes nothing, so it settles nothing.
-    const auto settle = grouped.value() ? formulon::EditSettle::kWhenCounting : formulon::EditSettle::kNever;
+    const auto settle = grouped ? formulon::EditSettle::kWhenCounting : formulon::EditSettle::kNever;
     if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, settle); gate != 0) {
       return gate;
     }
@@ -910,12 +909,11 @@ extern "C" fm_status_t fm_sheet_set_pivot_field_numeric_group(fm_workbook_t* wb,
     return rc;
   }
   if (group == nullptr) {
-    const auto grouped = wb->workbook().check_clear_numeric_group(sheet_index, pivot_index, field_index);
-    if (!grouped) {
-      return set_last_error(grouped.error());
-    }
+    ASSIGN_OR_RETURN_WITH(const auto grouped,
+                          wb->workbook().check_clear_numeric_group(sheet_index, pivot_index, field_index),
+                          set_last_error);
     // Clearing an ungrouped field changes nothing, so it settles nothing.
-    const auto settle = grouped.value() ? formulon::EditSettle::kWhenCounting : formulon::EditSettle::kNever;
+    const auto settle = grouped ? formulon::EditSettle::kWhenCounting : formulon::EditSettle::kNever;
     if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, settle); gate != 0) {
       return gate;
     }

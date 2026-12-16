@@ -16,6 +16,7 @@
 #include "sheet.h"
 #include "threaded_comment.h"
 #include "utils/error.h"
+#include "utils/status_macros.h"
 #include "utils/strings.h"
 #include "workbook.h"
 
@@ -235,11 +236,8 @@ extern "C" fm_status_t fm_sheet_add_threaded_comment(fm_workbook_t* wb, size_t s
   model.text = text_or_empty(comment->text);
   model.parent_id = text_or_empty(comment->parent_id);
   model.done = comment->done != 0;
-  auto added = wb->workbook().add_threaded_comment(sheet_index, std::move(model));
-  if (!added) {
-    return set_last_error(added.error());
-  }
-  *out_id = formulon::c_api::parts::publish_scratch(wb, std::move(added.value()));
+  ASSIGN_OR_RETURN_WITH(auto added, wb->workbook().add_threaded_comment(sheet_index, std::move(model)), set_last_error);
+  *out_id = formulon::c_api::parts::publish_scratch(wb, std::move(added));
   return 0;
 }
 
@@ -420,10 +418,7 @@ extern "C" fm_status_t fm_workbook_add_person(fm_workbook_t* wb, const fm_person
   model.display_name = text_or_empty(person->display_name);
   model.user_id = text_or_empty(person->user_id);
   model.provider_id = text_or_empty(person->provider_id);
-  auto added = wb->workbook().add_person(std::move(model));
-  if (!added) {
-    return set_last_error(added.error());
-  }
+  RETURN_IF_ERROR_WITH(wb->workbook().add_person(std::move(model)), set_last_error);
   *out_person_id = formulon::c_api::parts::publish_scratch(wb, std::string(wb->workbook().persons().back().id));
   return 0;
 }

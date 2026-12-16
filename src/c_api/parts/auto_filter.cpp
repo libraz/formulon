@@ -23,6 +23,7 @@
 #include "pivot/pivot_source.h"
 #include "sheet.h"
 #include "utils/error.h"
+#include "utils/status_macros.h"
 #include "workbook.h"
 
 using formulon::c_api::parts::begin_counted_edit;
@@ -561,11 +562,8 @@ fm_status_t evaluate_body(const fm_workbook_t* wb, const Target& target, uint8_t
     return rc;
   }
   const formulon::Workbook& book = wb->workbook();
-  auto matches = formulon::evaluate_auto_filter(book, book.sheet(target.sheet), *target.filter);
-  if (!matches) {
-    return set_last_error(matches.error());
-  }
-  const std::vector<bool>& flags = matches.value();
+  ASSIGN_OR_RETURN_WITH(const std::vector<bool> flags,
+                        formulon::evaluate_auto_filter(book, book.sheet(target.sheet), *target.filter), set_last_error);
   const std::size_t written = std::min(capacity, flags.size());
   for (std::size_t i = 0; i < written; ++i) {
     out[i] = flags[i] ? 1U : 0U;
@@ -796,9 +794,7 @@ extern "C" fm_status_t fm_sheet_get_auto_filter_xml(const fm_workbook_t* wb, siz
 static fm_status_t apply_set_auto_filter_xml(fm_workbook_t* wb, size_t sheet_index, const std::string& fragment) {
   // Routed through the workbook so `_FilterDatabase` and SUBTOTAL/AGGREGATE
   // dirty state follow the change.
-  if (auto result = wb->workbook().set_sheet_auto_filter_xml(sheet_index, fragment); !result) {
-    return set_last_error(result.error());
-  }
+  RETURN_IF_ERROR_WITH(wb->workbook().set_sheet_auto_filter_xml(sheet_index, fragment), set_last_error);
   if (const formulon::AutoFilter* filter = wb->workbook().sheet(sheet_index).auto_filter(); filter != nullptr) {
     formulon::pivot::mark_sources_edited(wb->workbook(), sheet_index, filter->range);
   }

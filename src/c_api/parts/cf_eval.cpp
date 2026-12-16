@@ -32,6 +32,7 @@
 #include "utils/date_time.h"
 #include "utils/error.h"
 #include "utils/resource_budget.h"
+#include "utils/status_macros.h"
 #include "value.h"
 #include "workbook.h"
 
@@ -187,13 +188,12 @@ extern "C" fm_status_t fm_sheet_evaluate_cf_range(const fm_workbook_t* wb, size_
   cf_range.first = formulon::CellAddress{first_row, first_col};
   cf_range.last = formulon::CellAddress{last_row, last_col};
 
-  auto matches = formulon::cf::evaluate_cf_for_range(wb->workbook().sheet(sheet_index), cf_range, host);
-  if (!matches) {
-    return set_last_error(matches.error());
-  }
+  ASSIGN_OR_RETURN_WITH(auto matches,
+                        formulon::cf::evaluate_cf_for_range(wb->workbook().sheet(sheet_index), cf_range, host),
+                        set_last_error);
 
   auto handle = std::unique_ptr<fm_cf_results_t>(new fm_cf_results_t{});
-  handle->matches = matches.take();
+  handle->matches = std::move(matches);
   *out = handle.release();
   return 0;
 }

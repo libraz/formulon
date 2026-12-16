@@ -19,6 +19,7 @@
 #include "utils/date_time.h"
 #include "utils/error.h"
 #include "utils/resource_budget.h"
+#include "utils/status_macros.h"
 #include "workbook.h"
 
 using formulon::c_api::parts::begin_counted_edit;
@@ -72,10 +73,7 @@ extern "C" fm_status_t fm_workbook_recalc(fm_workbook_t* wb) {
   if (wb == nullptr) {
     return null_argument("wb");
   }
-  auto r = wb->workbook().recalc(formulon::eval::default_registry());
-  if (!r) {
-    return set_last_error(r.error());
-  }
+  RETURN_IF_ERROR_WITH(wb->workbook().recalc(formulon::eval::default_registry()), set_last_error);
   return 0;
 }
 
@@ -84,10 +82,7 @@ extern "C" fm_status_t fm_workbook_recalc_full(fm_workbook_t* wb) {
   if (wb == nullptr) {
     return null_argument("wb");
   }
-  auto r = wb->workbook().recalc_full(formulon::eval::default_registry());
-  if (!r) {
-    return set_last_error(r.error());
-  }
+  RETURN_IF_ERROR_WITH(wb->workbook().recalc_full(formulon::eval::default_registry()), set_last_error);
   return 0;
 }
 
@@ -218,14 +213,12 @@ fm_status_t recalc_parallel_entry(fm_workbook_t* wb, uint32_t thread_count, fm_p
   formulon::eval::SchedulerConfig config;
   config.num_threads = thread_count;
   formulon::eval::SchedulerStats stats;
-  auto result = full ? wb->workbook().recalc_full_parallel(formulon::eval::default_registry(), config, &stats)
-                     : wb->workbook().recalc_parallel(formulon::eval::default_registry(), config, &stats);
-  if (!result) {
-    // `stats` is intentionally not copied on failure. The public contract
-    // promises an all-zero output for every failed entry, including an
-    // evaluator / spill-scheduler failure after partial internal work.
-    return set_last_error(result.error());
-  }
+  // `stats` is intentionally not copied on failure. The public contract
+  // promises an all-zero output for every failed entry, including an
+  // evaluator / spill-scheduler failure after partial internal work.
+  RETURN_IF_ERROR_WITH(full ? wb->workbook().recalc_full_parallel(formulon::eval::default_registry(), config, &stats)
+                            : wb->workbook().recalc_parallel(formulon::eval::default_registry(), config, &stats),
+                       set_last_error);
   if (out_stats != nullptr) {
     out_stats->cells_evaluated = stats.cells_evaluated;
     out_stats->sccs_processed = stats.sccs_processed;
@@ -640,9 +633,7 @@ extern "C" fm_status_t fm_workbook_set_location(fm_workbook_t* wb, const fm_work
   // Nothing is marked dirty: the values that read the location (CELL,
   // FORMULATEXT) are volatile and refresh at the next recalculation, and a save
   // writes the values as computed, as Excel's Save As does.
-  if (auto result = wb->workbook().set_location(std::move(next)); !result) {
-    return set_last_error(result.error());
-  }
+  RETURN_IF_ERROR_WITH(wb->workbook().set_location(std::move(next)), set_last_error);
   return 0;
 }
 
@@ -674,12 +665,10 @@ extern "C" fm_status_t fm_sheet_recalc_viewport(fm_workbook_t* wb, size_t sheet_
   range.last_row = viewport->last_row;
   range.first_col = viewport->first_col;
   range.last_col = viewport->last_col;
-  auto r = wb->workbook().partial_recalc(formulon::eval::default_registry(), range);
-  if (!r) {
-    return set_last_error(r.error());
-  }
+  ASSIGN_OR_RETURN_WITH(auto r, wb->workbook().partial_recalc(formulon::eval::default_registry(), range),
+                        set_last_error);
   if (out_recomputed_count != nullptr) {
-    *out_recomputed_count = r.value().cells_evaluated;
+    *out_recomputed_count = r.cells_evaluated;
   }
   return 0;
 }

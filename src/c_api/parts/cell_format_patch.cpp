@@ -18,6 +18,7 @@
 #include "io/theme_part.h"
 #include "style_region.h"
 #include "styles.h"
+#include "utils/status_macros.h"
 #include "workbook.h"
 
 using formulon::c_api::parts::add_num_fmt_code;
@@ -543,13 +544,8 @@ extern "C" fm_status_t fm_sheet_update_cell_format(fm_workbook_t* wb, size_t she
   }
 
   const formulon::StyleRect rect{range->first_row, range->first_col, range->last_row, range->last_col};
-  if (auto area = formulon::check_styled_range_area(rect); !area) {
-    return set_last_error(area.error());
-  }
-  auto bases = wb->workbook().range_style_bases(sheet_index, rect);
-  if (!bases) {
-    return set_last_error(bases.error());
-  }
+  RETURN_IF_ERROR_WITH(formulon::check_styled_range_area(rect), set_last_error);
+  ASSIGN_OR_RETURN_WITH(auto bases, wb->workbook().range_style_bases(sheet_index, rect), set_last_error);
 
   // The number format is the one step that can still fail; the tables below only grow.
   std::uint32_t num_fmt_id = 0;
@@ -567,8 +563,8 @@ extern "C" fm_status_t fm_sheet_update_cell_format(fm_workbook_t* wb, size_t she
   const formulon::FontRecord normal = styles.fonts[0];
   const formulon::ExcelLocale locale = wb->workbook().excel_profile().locale;
   std::vector<formulon::XfRemap> map;
-  map.reserve(bases.value().size());
-  for (const std::uint32_t base : bases.value()) {
+  map.reserve(bases.size());
+  for (const std::uint32_t base : bases) {
     formulon::CellXf xf = record_or_default(styles.cell_xfs, base);
     if (number_format) {
       xf.apply_number_format = true;

@@ -30,6 +30,7 @@
 #include "sheet.h"
 #include "sheet_name.h"
 #include "utils/error.h"
+#include "utils/status_macros.h"
 #include "utils/utf8_length.h"
 #include "workbook.h"
 
@@ -133,9 +134,7 @@ fm_status_t apply_rename_pivot(fm_workbook_t* wb, std::size_t sheet_index, std::
     return rc;
   }
   PivotEdit edit(wb->workbook(), sheet_index, pivot_index, *table);
-  if (auto renamed = wb->workbook().rename_pivot(sheet_index, pivot_index, utf8_name); !renamed) {
-    return set_last_error(renamed.error());
-  }
+  RETURN_IF_ERROR_WITH(wb->workbook().rename_pivot(sheet_index, pivot_index, utf8_name), set_last_error);
   return edit.commit();
 }
 
@@ -304,12 +303,9 @@ fm_status_t apply_add_pivot(fm_workbook_t* wb, std::size_t sheet_index, const fm
   table->set_style_info(new_pivot_style(wb->workbook()));
   table->apply_new_pivot_defaults();
   // The model rejects a taken or empty name and creates one field per cache field.
-  auto added = wb->workbook().add_pivot(sheet_index, std::move(table));
-  if (!added) {
-    return set_last_error(added.error());
-  }
+  ASSIGN_OR_RETURN_WITH(auto added, wb->workbook().add_pivot(sheet_index, std::move(table)), set_last_error);
   formulon::Sheet& sheet = wb->workbook().sheet(sheet_index);
-  const std::size_t pivot_index = added.value();
+  const std::size_t pivot_index = added;
   // A report that cannot be placed is not created.
   if (auto projected = project_pivot(wb->workbook(), sheet_index, pivot_index, formulon::ReportPlacement::kRefuse);
       !projected) {
@@ -320,9 +316,7 @@ fm_status_t apply_add_pivot(fm_workbook_t* wb, std::size_t sheet_index, const fm
   // A pivot is removed when the workbook's default style excludes PivotTables.
   if (auto rc = formulon::c_api::parts::check_default_style_kind(wb->workbook(), formulon::StyleKind::kPivot);
       rc != 0) {
-    if (auto cleared = wb->workbook().clear_pivot_projection(sheet_index, pivot_index); !cleared) {
-      return set_last_error(cleared.error());
-    }
+    RETURN_IF_ERROR_WITH(wb->workbook().clear_pivot_projection(sheet_index, pivot_index), set_last_error);
     auto& pivots = sheet.mutable_pivot_tables();
     pivots.erase(pivots.begin() + static_cast<std::ptrdiff_t>(pivot_index));
     return rc;
@@ -333,9 +327,7 @@ fm_status_t apply_add_pivot(fm_workbook_t* wb, std::size_t sheet_index, const fm
 }
 
 fm_status_t apply_remove_pivot(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index) {
-  if (auto removed = wb->workbook().remove_pivot(sheet_index, pivot_index); !removed) {
-    return set_last_error(removed.error());
-  }
+  RETURN_IF_ERROR_WITH(wb->workbook().remove_pivot(sheet_index, pivot_index), set_last_error);
   wb->workbook().mark_all_formulas_dirty();
   return 0;
 }
@@ -347,11 +339,9 @@ fm_status_t apply_set_pivot_anchor(fm_workbook_t* wb, std::size_t sheet_index, s
 
 fm_status_t apply_show_pivot_details(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
                                      std::uint32_t row, std::uint32_t col, std::size_t* out_sheet_index) {
-  auto created = wb->workbook().show_pivot_details(sheet_index, pivot_index, row, col);
-  if (!created) {
-    return set_last_error(created.error());
-  }
-  *out_sheet_index = created.value();
+  ASSIGN_OR_RETURN_WITH(auto created, wb->workbook().show_pivot_details(sheet_index, pivot_index, row, col),
+                        set_last_error);
+  *out_sheet_index = created;
   return 0;
 }
 
@@ -913,16 +903,13 @@ fm_status_t fill_data_field(const formulon::Workbook& workbook, const formulon::
   out->aggregation = pivot_agg_from_fm(static_cast<fm_pivot_aggregation_t>(spec.aggregation));
   const formulon::pivot::PivotCache* cache = find_cache(workbook, table.pivot_cache_id());
   if (cache != nullptr) {
-    if (auto checked = formulon::pivot::check_aggregation_with_calculated_items(*cache, out->aggregation); !checked) {
-      return set_last_error(checked.error());
-    }
+    RETURN_IF_ERROR_WITH(formulon::pivot::check_aggregation_with_calculated_items(*cache, out->aggregation),
+                         set_last_error);
   }
   if (spec.name != nullptr) {
-    if (auto checked = formulon::pivot::check_data_field_name(workbook, table, spec.name,
-                                                              exclude.value_or(table.data_fields().size()));
-        !checked) {
-      return set_last_error(checked.error());
-    }
+    RETURN_IF_ERROR_WITH(formulon::pivot::check_data_field_name(workbook, table, spec.name,
+                                                                exclude.value_or(table.data_fields().size())),
+                         set_last_error);
     out->name = spec.name;
   } else {
     out->name =

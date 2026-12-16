@@ -17,6 +17,7 @@
 #include "print/page_setup.h"
 #include "sheet_layout.h"
 #include "utils/error.h"
+#include "utils/status_macros.h"
 
 using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::check_index;
@@ -46,12 +47,11 @@ extern "C" fm_status_t fm_sheet_paginate(const fm_workbook_t* wb, size_t sheet_i
   if (auto rc = ensure_calculated(wb); rc != 0) {
     return rc;
   }
-  auto paginated = formulon::print::paginate(wb->workbook(), static_cast<std::uint32_t>(sheet_index));
-  if (!paginated) {
-    return set_last_error(paginated.error());
-  }
+  ASSIGN_OR_RETURN_WITH(auto paginated,
+                        formulon::print::paginate(wb->workbook(), static_cast<std::uint32_t>(sheet_index)),
+                        set_last_error);
   auto handle = std::unique_ptr<fm_pagination_t>(new fm_pagination_t{});
-  handle->result = std::move(paginated.value());
+  handle->result = std::move(paginated);
   const auto& print = wb->workbook().sheet(sheet_index).print_settings();
   handle->declared_row_breaks = print.manual_row_breaks;
   handle->declared_col_breaks = print.manual_col_breaks;

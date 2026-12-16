@@ -24,6 +24,7 @@
 #include "eval/function_registry.h"
 #include "utils/error.h"
 #include "utils/expected.h"
+#include "utils/status_macros.h"
 #include "workbook.h"
 
 using formulon::c_api::parts::AnchorPlan;
@@ -280,18 +281,13 @@ extern "C" fm_status_t fm_sheet_add_chart(fm_workbook_t* wb, size_t sheet_index,
     if (ref_title->ref_formula.empty()) {
       return formulon::c_api::parts::invalid_argument("title.formula must not be empty", "title.formula=");
     }
-    auto resolved = formulon::resolve_chart_source(wb->workbook(), sheet_index, ref_title->ref_formula,
-                                                   formulon::eval::default_registry());
-    if (!resolved) {
-      return set_last_error(resolved.error());
-    }
+    RETURN_IF_ERROR_WITH(formulon::resolve_chart_source(wb->workbook(), sheet_index, ref_title->ref_formula,
+                                                        formulon::eval::default_registry()),
+                         set_last_error);
   }
-  auto kind = insert_kind_of(opts->type, opts->bar_direction);
-  if (!kind) {
-    return set_last_error(kind.error());
-  }
+  ASSIGN_OR_RETURN_WITH(auto kind, insert_kind_of(opts->type, opts->bar_direction), set_last_error);
   formulon::ChartInsertOptions model;
-  model.kind = kind.value();
+  model.kind = kind;
   model.grouping = static_cast<formulon::ChartGrouping>(opts->grouping);
   model.source = opts->source;
   model.direction = static_cast<formulon::ChartSeriesDirection>(opts->direction);
@@ -320,19 +316,15 @@ extern "C" fm_status_t fm_sheet_add_chart(fm_workbook_t* wb, size_t sheet_index,
   model.placement.height_emu = plan.cy;
   model.name = text_or_empty(opts->placement.name);
   model.descr = text_or_empty(opts->placement.description);
-  auto id = formulon::insert_chart(wb->workbook(), sheet_index, model);
-  if (!id) {
-    return set_last_error(id.error());
-  }
-  *out_object_id = id.value();
+  ASSIGN_OR_RETURN_WITH(auto id, formulon::insert_chart(wb->workbook(), sheet_index, model), set_last_error);
+  *out_object_id = id;
   if (ref_title) {
-    if (auto rc = finish_status(formulon::set_chart_title(wb->workbook(), sheet_index, id.value(), *ref_title));
-        rc != 0) {
-      static_cast<void>(formulon::remove_drawing(wb->workbook(), sheet_index, id.value()));
+    if (auto rc = finish_status(formulon::set_chart_title(wb->workbook(), sheet_index, id, *ref_title)); rc != 0) {
+      static_cast<void>(formulon::remove_drawing(wb->workbook(), sheet_index, id));
       return rc;
     }
   }
-  return apply_placement_extras(wb->workbook(), sheet_index, id.value(), opts->placement, false);
+  return apply_placement_extras(wb->workbook(), sheet_index, id, opts->placement, false);
 }
 
 extern "C" fm_status_t fm_sheet_set_chart_type(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
@@ -351,11 +343,8 @@ extern "C" fm_status_t fm_sheet_set_chart_type(fm_workbook_t* wb, size_t sheet_i
   if (r.status() != 0) {
     return r.status();
   }
-  auto kind = insert_kind_of(type, bar_direction);
-  if (!kind) {
-    return set_last_error(kind.error());
-  }
-  return finish_status(formulon::set_chart_type(wb->workbook(), sheet_index, object_id, plot_index, kind.value(),
+  ASSIGN_OR_RETURN_WITH(auto kind, insert_kind_of(type, bar_direction), set_last_error);
+  return finish_status(formulon::set_chart_type(wb->workbook(), sheet_index, object_id, plot_index, kind,
                                                 static_cast<formulon::ChartGrouping>(grouping)));
 }
 
@@ -447,11 +436,8 @@ extern "C" fm_status_t fm_sheet_update_chart_legend(fm_workbook_t* wb, size_t sh
   }
   // A KEEP field keeps the legend's value, or takes Excel's default on a chart without a legend.
   if (!position || !overlay) {
-    auto chart = formulon::get_chart(wb->workbook(), sheet_index, object_id);
-    if (!chart) {
-      return set_last_error(chart.error());
-    }
-    const formulon::ChartLegend& current = chart.value().legend;
+    ASSIGN_OR_RETURN_WITH(auto chart, formulon::get_chart(wb->workbook(), sheet_index, object_id), set_last_error);
+    const formulon::ChartLegend& current = chart.legend;
     model.position = current.present ? current.position : formulon::ChartLegendPosition::kRight;
     model.overlay = current.present && current.overlay;
   }
@@ -670,11 +656,9 @@ extern "C" fm_status_t fm_sheet_add_chart_series(fm_workbook_t* wb, size_t sheet
     return r.status();
   }
   ingest_series_refs(wb, model);
-  auto idx = formulon::add_chart_series(wb->workbook(), sheet_index, object_id, plot_index, model);
-  if (!idx) {
-    return set_last_error(idx.error());
-  }
-  *out_series_id = idx.value();
+  ASSIGN_OR_RETURN_WITH(auto idx, formulon::add_chart_series(wb->workbook(), sheet_index, object_id, plot_index, model),
+                        set_last_error);
+  *out_series_id = idx;
   return 0;
 }
 

@@ -34,6 +34,7 @@
 #include "utils/double_format.h"
 #include "utils/error.h"
 #include "utils/formula_text.h"
+#include "utils/status_macros.h"
 #include "value.h"
 #include "workbook.h"
 
@@ -85,15 +86,9 @@ template <typename Write>
 fm_status_t enter_cell(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col, Write&& write) {
   formulon::Workbook& book = wb->workbook();
   const formulon::EffectiveXf inherited = formulon::select_effective_xf(book.sheet(sheet_index), row, col);
-  auto r = write(book);
-  if (!r) {
-    return set_last_error(r.error());
-  }
+  RETURN_IF_ERROR_WITH(write(book), set_last_error);
   if (inherited.source == formulon::StyleSource::kRow || inherited.source == formulon::StyleSource::kColumn) {
-    auto styled = book.set_cell_xf_index(sheet_index, row, col, inherited.xf_index);
-    if (!styled) {
-      return set_last_error(styled.error());
-    }
+    RETURN_IF_ERROR_WITH(book.set_cell_xf_index(sheet_index, row, col, inherited.xf_index), set_last_error);
   }
   return 0;
 }

@@ -10,6 +10,7 @@
 #include "c_api/parts/struct_v1_sizes.h"
 #include "eval/function_registry.h"
 #include "utils/error.h"
+#include "utils/status_macros.h"
 #include "workbook.h"
 
 using formulon::c_api::parts::begin_counted_edit;
@@ -41,10 +42,7 @@ formulon::DataTableInput input_of(int32_t has, uint32_t row, uint32_t col) {
 static fm_status_t apply_add_data_table(fm_workbook_t* wb, size_t sheet_index, const formulon::MergeRange& ref,
                                         formulon::DataTableInput row_input, formulon::DataTableInput col_input,
                                         fm_cell_address_t* out_cell) {
-  auto added = wb->workbook().add_data_table(sheet_index, ref, row_input, col_input);
-  if (!added) {
-    return set_last_error(added.error());
-  }
+  RETURN_IF_ERROR_WITH(wb->workbook().add_data_table(sheet_index, ref, row_input, col_input), set_last_error);
   if (out_cell != nullptr) {
     // The engine stores the range normalised; report its top-left cell.
     const formulon::DataTable* table = wb->workbook().data_table_at(sheet_index, ref.first_row, ref.first_col);

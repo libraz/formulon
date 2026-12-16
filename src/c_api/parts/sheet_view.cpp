@@ -20,6 +20,7 @@
 #include "sheet.h"
 #include "utils/a1_ref.h"
 #include "utils/error.h"
+#include "utils/status_macros.h"
 #include "utils/strings.h"
 #include "workbook.h"
 
@@ -361,13 +362,10 @@ extern "C" fm_status_t fm_sheet_get_chartsheet_chart(const fm_workbook_t* wb, si
   if (wb->workbook().sheet(sheet_index).kind() != formulon::SheetKind::kChartsheet) {
     return 0;
   }
-  auto parts = formulon::list_chart_parts(wb->workbook(), sheet_index);
-  if (!parts) {
-    return set_last_error(parts.error());
-  }
-  if (!parts.value().empty()) {
+  ASSIGN_OR_RETURN_WITH(auto parts, formulon::list_chart_parts(wb->workbook(), sheet_index), set_last_error);
+  if (!parts.empty()) {
     *out_present = 1;
-    *out_object_id = parts.value().front().object_id;
+    *out_object_id = parts.front().object_id;
   }
   return 0;
 }

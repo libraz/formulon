@@ -27,6 +27,7 @@
 #include "chart/chart_model.h"
 #include "drawing/drawing_xml.h"
 #include "utils/error.h"
+#include "utils/status_macros.h"
 #include "workbook.h"
 
 using formulon::c_api::parts::begin_record;
@@ -587,11 +588,8 @@ namespace {
 // Sets `*present` to whether the sheet's drawing has a chart frame `object_id`; a non-zero return is the
 // drawing's own status when it does not parse.
 fm_status_t find_chart(const fm_workbook_t* wb, size_t sheet_index, std::uint32_t object_id, bool* present) {
-  auto parts = formulon::list_chart_parts(wb->workbook(), sheet_index);
-  if (!parts) {
-    return set_last_error(parts.error());
-  }
-  const std::vector<formulon::ChartPartRef>& list = parts.value();
+  ASSIGN_OR_RETURN_WITH(const std::vector<formulon::ChartPartRef> list,
+                        formulon::list_chart_parts(wb->workbook(), sheet_index), set_last_error);
   *present = std::any_of(list.begin(), list.end(),
                          [object_id](const formulon::ChartPartRef& p) { return p.object_id == object_id; });
   return 0;
@@ -619,11 +617,8 @@ extern "C" fm_status_t fm_sheet_get_chart_data(const fm_workbook_t* wb, size_t s
   if (auto rc = ensure_calculated(wb); rc != 0) {
     return rc;
   }
-  auto data = formulon::get_chart_data(wb->workbook(), sheet_index, object_id);
-  if (!data) {
-    return set_last_error(data.error());
-  }
-  *out = make_data_handle(std::move(data.value())).release();
+  ASSIGN_OR_RETURN_WITH(auto data, formulon::get_chart_data(wb->workbook(), sheet_index, object_id), set_last_error);
+  *out = make_data_handle(std::move(data)).release();
   *out_present = 1;
   return 0;
 }
@@ -674,11 +669,9 @@ extern "C" fm_status_t fm_sheet_get_chart_preview(const fm_workbook_t* wb, size_
   if (auto rc = ensure_calculated(wb); rc != 0) {
     return rc;
   }
-  auto data = formulon::preview_chart_data(wb->workbook(), sheet_index, object_id, model);
-  if (!data) {
-    return set_last_error(data.error());
-  }
-  *out = make_data_handle(std::move(data.value())).release();
+  ASSIGN_OR_RETURN_WITH(auto data, formulon::preview_chart_data(wb->workbook(), sheet_index, object_id, model),
+                        set_last_error);
+  *out = make_data_handle(std::move(data)).release();
   *out_present = 1;
   return 0;
 }

@@ -28,6 +28,7 @@
 #include "pivot/pivot_table.h"
 #include "sheet.h"
 #include "utils/error.h"
+#include "utils/status_macros.h"
 #include "workbook.h"
 
 using formulon::c_api::parts::cell_rect_from_extent;
@@ -117,14 +118,13 @@ extern "C" fm_status_t fm_sheet_get_pivot_layout(const fm_workbook_t* wb, std::s
     }
     // Calculated fields and items are evaluated through the formula host.
     formulon::eval::PivotFormulaEvaluator formulas;
-    auto eval_or = formulon::pivot::evaluate(
-        *table, *cache, layout_options,
-        formulon::pivot::PivotFilterEnv{wb->workbook().pinned_now(), wb->workbook().date1904(),
-                                        &wb->workbook().styles(), &formulas});
-    if (!eval_or) {
-      return set_last_error(eval_or.error());
-    }
-    table->set_last_result(std::move(eval_or.value()));
+    ASSIGN_OR_RETURN_WITH(auto evaluated,
+                          formulon::pivot::evaluate(
+                              *table, *cache, layout_options,
+                              formulon::pivot::PivotFilterEnv{wb->workbook().pinned_now(), wb->workbook().date1904(),
+                                                              &wb->workbook().styles(), &formulas}),
+                          set_last_error);
+    table->set_last_result(std::move(evaluated));
     result = table->last_result();
   }
   if (!result) {
@@ -132,13 +132,10 @@ extern "C" fm_status_t fm_sheet_get_pivot_layout(const fm_workbook_t* wb, std::s
                              "pivot result cache was invalidated during layout projection");
   }
 
-  auto layout_or = formulon::pivot::layout(*table, *result, layout_options);
-  if (!layout_or) {
-    return set_last_error(layout_or.error());
-  }
+  ASSIGN_OR_RETURN_WITH(const formulon::pivot::PivotCells projected,
+                        formulon::pivot::layout(*table, *result, layout_options), set_last_error);
 
   auto handle = std::unique_ptr<fm_pivot_report_t>(new fm_pivot_report_t{});
-  const formulon::pivot::PivotCells& projected = layout_or.value();
   handle->top = projected.top;
   handle->left = projected.left;
   handle->rows = projected.rows;

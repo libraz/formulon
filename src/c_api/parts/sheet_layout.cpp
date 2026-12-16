@@ -22,6 +22,7 @@
 #include "style_region.h"
 #include "utils/error.h"
 #include "utils/number_text.h"
+#include "utils/status_macros.h"
 #include "workbook.h"
 
 using formulon::drop_stateless_columns;
@@ -567,12 +568,10 @@ fm_status_t range_style_bases_into(const fm_workbook_t* wb, size_t sheet_index, 
   for (size_t i = 0; i < excluded_count; ++i) {
     skipped[i] = {excluded[i].row, excluded[i].col};
   }
-  auto bases = wb->workbook().range_style_bases(sheet_index, rect, std::move(skipped));
-  if (!bases) {
-    return set_last_error(bases.error());
-  }
-  *out_count = bases.value().size();
-  std::copy_n(bases.value().begin(), std::min(capacity, bases.value().size()), out);
+  ASSIGN_OR_RETURN_WITH(auto bases, wb->workbook().range_style_bases(sheet_index, rect, std::move(skipped)),
+                        set_last_error);
+  *out_count = bases.size();
+  std::copy_n(bases.begin(), std::min(capacity, bases.size()), out);
   return 0;
 }
 
@@ -620,18 +619,13 @@ extern "C" fm_status_t fm_sheet_get_cell_xf_indices(const fm_workbook_t* wb, siz
   if (auto rc = resolve_style_rect(wb, sheet_index, range, &rect); rc != 0) {
     return rc;
   }
-  auto total = wb->workbook().count_cell_xf_indices(sheet_index, rect);
-  if (!total) {
-    return set_last_error(total.error());
-  }
-  *out_count = total.value();
+  ASSIGN_OR_RETURN_WITH(auto total, wb->workbook().count_cell_xf_indices(sheet_index, rect), set_last_error);
+  *out_count = total;
   // Sized by what the caller asked for, never by the rect's area.
-  std::vector<formulon::StyleCellXf> cells(std::min(capacity, total.value()));
-  auto written = wb->workbook().copy_cell_xf_indices(sheet_index, rect, cells.data(), cells.size());
-  if (!written) {
-    return set_last_error(written.error());
-  }
-  for (size_t i = 0; i < written.value(); ++i) {
+  std::vector<formulon::StyleCellXf> cells(std::min(capacity, total));
+  ASSIGN_OR_RETURN_WITH(
+      auto written, wb->workbook().copy_cell_xf_indices(sheet_index, rect, cells.data(), cells.size()), set_last_error);
+  for (size_t i = 0; i < written; ++i) {
     out[i] = {cells[i].row, cells[i].col, cells[i].xf};
   }
   return 0;
@@ -682,11 +676,8 @@ extern "C" fm_status_t fm_sheet_snapshot_range_xfs(const fm_workbook_t* wb, size
   if (auto rc = resolve_style_rect(wb, sheet_index, range, &rect); rc != 0) {
     return rc;
   }
-  auto bytes = wb->workbook().snapshot_range_style(sheet_index, rect);
-  if (!bytes) {
-    return set_last_error(bytes.error());
-  }
-  copy_owned_bytes(bytes.value(), out_bytes, out_len);
+  ASSIGN_OR_RETURN_WITH(auto bytes, wb->workbook().snapshot_range_style(sheet_index, rect), set_last_error);
+  copy_owned_bytes(bytes, out_bytes, out_len);
   return 0;
 }
 

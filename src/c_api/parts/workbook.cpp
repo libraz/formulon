@@ -31,6 +31,7 @@
 #include "passthrough_part.h"
 #include "sheet.h"
 #include "utils/error.h"
+#include "utils/status_macros.h"
 #include "value.h"
 #include "workbook_internal.h"
 
@@ -94,11 +95,10 @@ fm_status_t check_cell_edit(const fm_workbook_t* wb, std::size_t sheet_index, co
 fm_status_t apply_add_sheet(fm_workbook_t* wb, const char* utf8_name, std::size_t insert_before, std::size_t count,
                             std::size_t* out_index) {
   formulon::Workbook& book = wb->workbook();
-  auto result = book.add_sheet_entered(utf8_name != nullptr ? std::string(utf8_name) : book.next_default_sheet_name(),
-                                       insert_before);
-  if (!result) {
-    return set_last_error(result.error());
-  }
+  RETURN_IF_ERROR_WITH(
+      book.add_sheet_entered(utf8_name != nullptr ? std::string(utf8_name) : book.next_default_sheet_name(),
+                             insert_before),
+      set_last_error);
   if (insert_before < count) {
     wb->clear_cell_enumeration_cache();
   }
@@ -107,10 +107,9 @@ fm_status_t apply_add_sheet(fm_workbook_t* wb, const char* utf8_name, std::size_
 }
 
 fm_status_t apply_move_sheet(fm_workbook_t* wb, std::size_t from_index, std::size_t to_index) {
-  auto result = wb->workbook().move_sheet(static_cast<std::uint32_t>(from_index), static_cast<std::uint32_t>(to_index));
-  if (!result) {
-    return set_last_error(result.error());
-  }
+  RETURN_IF_ERROR_WITH(
+      wb->workbook().move_sheet(static_cast<std::uint32_t>(from_index), static_cast<std::uint32_t>(to_index)),
+      set_last_error);
   // The enumeration cache is keyed by sheet index. Moving sheets can put a
   // different Sheet at a cached index with the same cell revision.
   wb->clear_cell_enumeration_cache();
@@ -119,22 +118,17 @@ fm_status_t apply_move_sheet(fm_workbook_t* wb, std::size_t from_index, std::siz
 
 fm_status_t apply_copy_sheet(fm_workbook_t* wb, std::size_t source_index, std::size_t insert_before,
                              std::optional<std::string> name, std::size_t* out_index) {
-  auto result = wb->workbook().copy_sheet(source_index, insert_before, std::move(name));
-  if (!result) {
-    return set_last_error(result.error());
-  }
+  ASSIGN_OR_RETURN_WITH(auto result, wb->workbook().copy_sheet(source_index, insert_before, std::move(name)),
+                        set_last_error);
   // The enumeration cache is keyed by sheet index; inserting a sheet shifts
   // every later index.
   wb->clear_cell_enumeration_cache();
-  *out_index = result.value();
+  *out_index = result;
   return 0;
 }
 
 fm_status_t apply_remove_sheet(fm_workbook_t* wb, std::size_t index) {
-  auto result = wb->workbook().remove_sheet(saturate_index(index));
-  if (!result) {
-    return set_last_error(result.error());
-  }
+  RETURN_IF_ERROR_WITH(wb->workbook().remove_sheet(saturate_index(index)), set_last_error);
   // Removing a sheet shifts later sheet indices, so invalidate the
   // index-keyed coordinate cache even though the remaining Sheet objects
   // themselves were not mutated.
@@ -240,10 +234,7 @@ fm_status_t begin_save(const fm_workbook_t* wb, std::int32_t format, uint8_t** o
 fm_status_t commit_for_save(fm_workbook_t* wb) {
   formulon::Workbook& book = wb->workbook();
   if (book.calc_mode() == formulon::CalcMode::kManual && book.calc_options().calc_on_save && book.has_dirty_cells()) {
-    auto r = book.recalc(formulon::eval::default_registry(), formulon::CyclePass::kSkip);
-    if (!r) {
-      return set_last_error(r.error());
-    }
+    RETURN_IF_ERROR_WITH(book.recalc(formulon::eval::default_registry(), formulon::CyclePass::kSkip), set_last_error);
   }
   formulon::c_api::parts::project_pending_pivots(book);
   return 0;
@@ -255,19 +246,13 @@ fm_status_t write_workbook(const fm_workbook_t* wb, std::int32_t format, uint8_t
   std::vector<std::uint8_t> bytes;
   fm_save_diagnostics_info_t diagnostics = FM_STRUCT_INIT(fm_save_diagnostics_info_t);
   if (format == FM_WORKBOOK_FORMAT_XLSX) {
-    auto result = formulon::io::write_ooxml_with_result(wb->workbook());
-    if (!result) {
-      return set_last_error(result.error());
-    }
-    formulon::io::OoxmlWriteResult write_result = std::move(result.value());
+    ASSIGN_OR_RETURN_WITH(auto result, formulon::io::write_ooxml_with_result(wb->workbook()), set_last_error);
+    formulon::io::OoxmlWriteResult write_result = std::move(result);
     bytes = std::move(write_result.bytes);
     diagnostics = to_c_save_diagnostics(write_result.diagnostics);
   } else {
-    auto result = formulon::io::xlsb::write_xlsb_with_result(wb->workbook());
-    if (!result) {
-      return set_last_error(result.error());
-    }
-    formulon::io::xlsb::XlsbWriteResult write_result = std::move(result.value());
+    ASSIGN_OR_RETURN_WITH(auto result, formulon::io::xlsb::write_xlsb_with_result(wb->workbook()), set_last_error);
+    formulon::io::xlsb::XlsbWriteResult write_result = std::move(result);
     bytes = std::move(write_result.bytes);
     diagnostics = to_c_save_diagnostics(write_result.diagnostics);
   }
@@ -361,28 +346,22 @@ extern "C" fm_status_t fm_workbook_load(const uint8_t* bytes, size_t len, const 
   // encryption / corruption diagnostics.
   auto handle = std::unique_ptr<fm_workbook_t>(new fm_workbook_t{});
   if (formulon::io::detect_workbook_format(span) == formulon::WorkbookFormat::Xlsb) {
-    auto result = formulon::io::xlsb::read_xlsb(span, options);
-    if (!result) {
-      return set_last_error(result.error());
-    }
-    formulon::io::xlsb::XlsbReadResult read_result = std::move(result.value());
+    ASSIGN_OR_RETURN_WITH(auto result, formulon::io::xlsb::read_xlsb(span, options), set_last_error);
+    formulon::io::xlsb::XlsbReadResult read_result = std::move(result);
     handle->read_diagnostics.undecoded_formula_count = read_result.undecoded_formula_count;
     handle->read_diagnostics.undecoded_defined_name_count = read_result.undecoded_defined_name_count;
     handle->read_diagnostics.undecoded_part_count = read_result.dropped_part_count;
     handle->read_diagnostics.skipped_feature_count = read_result.skipped_feature_count;
     handle->wb.emplace(std::move(read_result.workbook));
   } else {
-    auto result = formulon::io::read_ooxml(span, options);
-    if (!result) {
-      return set_last_error(result.error());
-    }
+    ASSIGN_OR_RETURN_WITH(auto result, formulon::io::read_ooxml(span, options), set_last_error);
     // The workbook now owns the text-storage deque that backs every
     // Text-cell `string_view` as well as the passthrough payload, so
     // moving it out takes everything the handle needs; the read result's
     // remaining audit counter is discarded.
-    handle->read_diagnostics.skipped_feature_count = result.value().diagnostics.skipped_feature_count;
-    handle->read_diagnostics.unknown_content_type_count = result.value().diagnostics.unknown_content_type_count;
-    handle->wb.emplace(std::move(result.value().workbook));
+    handle->read_diagnostics.skipped_feature_count = result.diagnostics.skipped_feature_count;
+    handle->read_diagnostics.unknown_content_type_count = result.diagnostics.unknown_content_type_count;
+    handle->wb.emplace(std::move(result.workbook));
   }
   *out = handle.release();
   return 0;
@@ -744,13 +723,12 @@ extern "C" fm_status_t fm_workbook_resolve_defined_name_key(const fm_workbook_t*
   if (auto rc = check_defined_name_input(wb, input, &stored); rc != 0) {
     return rc;
   }
-  auto key =
-      wb->workbook().resolve_defined_name_key(std::string(input->name), std::move(stored), input->local_sheet_id);
-  if (!key) {
-    return set_last_error(key.error());
-  }
-  *out_name = publish_scratch(wb, std::move(key.value().name));
-  *out_local_sheet_id = key.value().local_sheet_id;
+  ASSIGN_OR_RETURN_WITH(
+      auto key,
+      wb->workbook().resolve_defined_name_key(std::string(input->name), std::move(stored), input->local_sheet_id),
+      set_last_error);
+  *out_name = publish_scratch(wb, std::move(key.name));
+  *out_local_sheet_id = key.local_sheet_id;
   return 0;
 }
 

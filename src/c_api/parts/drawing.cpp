@@ -29,6 +29,7 @@
 #include "passthrough_part.h"
 #include "utils/error.h"
 #include "utils/number_text.h"
+#include "utils/status_macros.h"
 #include "workbook.h"
 
 using formulon::c_api::parts::anchor_kind_from_c;
@@ -346,11 +347,8 @@ extern "C" fm_status_t fm_get_image_info(const uint8_t* bytes, size_t len, fm_im
   if (auto rc = check_record_size(*out); rc != 0) {
     return rc;
   }
-  auto info = formulon::probe_image(bytes, len);
-  if (!info) {
-    return set_last_error(info.error());
-  }
-  fill_image_info(info.value(), out);
+  ASSIGN_OR_RETURN_WITH(auto info, formulon::probe_image(bytes, len), set_last_error);
+  fill_image_info(info, out);
   return 0;
 }
 
@@ -363,11 +361,8 @@ extern "C" fm_status_t fm_sheet_get_drawing_object_count(const fm_workbook_t* wb
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
   }
-  auto objects = formulon::list_drawing_objects(wb->workbook(), sheet_index);
-  if (!objects) {
-    return set_last_error(objects.error());
-  }
-  *out_count = objects.value().size();
+  ASSIGN_OR_RETURN_WITH(auto objects, formulon::list_drawing_objects(wb->workbook(), sheet_index), set_last_error);
+  *out_count = objects.size();
   return 0;
 }
 
@@ -383,11 +378,8 @@ extern "C" fm_status_t fm_sheet_get_drawing_object_at(const fm_workbook_t* wb, s
   if (auto rc = check_record_size(*out); rc != 0) {
     return rc;
   }
-  auto objects = formulon::list_drawing_objects(wb->workbook(), sheet_index);
-  if (!objects) {
-    return set_last_error(objects.error());
-  }
-  const std::vector<formulon::DrawingObject>& list = objects.value();
+  ASSIGN_OR_RETURN_WITH(const std::vector<formulon::DrawingObject> list,
+                        formulon::list_drawing_objects(wb->workbook(), sheet_index), set_last_error);
   if (auto rc = check_index(idx, list.size(), "index"); rc != 0) {
     return rc;
   }
@@ -417,11 +409,8 @@ extern "C" fm_status_t fm_sheet_get_drawing_object(const fm_workbook_t* wb, size
     return rc;
   }
   *out_present = 0;
-  auto objects = formulon::list_drawing_objects(wb->workbook(), sheet_index);
-  if (!objects) {
-    return set_last_error(objects.error());
-  }
-  const std::vector<formulon::DrawingObject>& list = objects.value();
+  ASSIGN_OR_RETURN_WITH(const std::vector<formulon::DrawingObject> list,
+                        formulon::list_drawing_objects(wb->workbook(), sheet_index), set_last_error);
   for (size_t i = 0; i < list.size(); ++i) {
     if (list[i].object_id == object_id) {
       *out_present = 1;
@@ -452,11 +441,8 @@ extern "C" fm_status_t fm_sheet_get_picture(const fm_workbook_t* wb, size_t shee
   if (auto rc = check_sheet_index(wb, sheet_index); rc != 0) {
     return rc;
   }
-  auto objects = formulon::list_drawing_objects(wb->workbook(), sheet_index);
-  if (!objects) {
-    return set_last_error(objects.error());
-  }
-  for (const formulon::DrawingObject& obj : objects.value()) {
+  ASSIGN_OR_RETURN_WITH(auto objects, formulon::list_drawing_objects(wb->workbook(), sheet_index), set_last_error);
+  for (const formulon::DrawingObject& obj : objects) {
     if (obj.object_id != object_id || obj.kind != formulon::DrawingObjectKind::kPicture) {
       continue;
     }
@@ -464,13 +450,10 @@ extern "C" fm_status_t fm_sheet_get_picture(const fm_workbook_t* wb, size_t shee
     if (media == nullptr) {
       break;
     }
-    auto info = formulon::probe_image(media->bytes.data(), media->bytes.size());
-    if (!info) {
-      return set_last_error(info.error());
-    }
+    ASSIGN_OR_RETURN_WITH(auto info, formulon::probe_image(media->bytes.data(), media->bytes.size()), set_last_error);
     *out_bytes = media->bytes.data();
     *out_len = media->bytes.size();
-    fill_image_info(info.value(), out_info);
+    fill_image_info(info, out_info);
     *out_present = 1;
     return 0;
   }
@@ -490,15 +473,13 @@ extern "C" fm_status_t fm_sheet_get_picture_info(const fm_workbook_t* wb, size_t
     return rc;
   }
   *out_present = 0;
-  auto transform = formulon::get_picture_transform(wb->workbook(), sheet_index, object_id);
-  if (!transform) {
-    return set_last_error(transform.error());
-  }
-  if (transform.value()) {
+  ASSIGN_OR_RETURN_WITH(auto transform, formulon::get_picture_transform(wb->workbook(), sheet_index, object_id),
+                        set_last_error);
+  if (transform) {
     out->object_id = object_id;
-    out->rotation_deg = formulon::c_api::parts::rotation_deg_from_units(transform.value()->rotation);
-    out->flip_h = transform.value()->flip_h ? 1 : 0;
-    out->flip_v = transform.value()->flip_v ? 1 : 0;
+    out->rotation_deg = formulon::c_api::parts::rotation_deg_from_units(transform->rotation);
+    out->flip_h = transform->flip_h ? 1 : 0;
+    out->flip_v = transform->flip_v ? 1 : 0;
     *out_present = 1;
   }
   return 0;
@@ -660,11 +641,9 @@ extern "C" fm_status_t fm_sheet_set_cell_picture(fm_workbook_t* wb, size_t sheet
     if (auto rc = check_utf8({picture->alt_text}); rc != 0) {
       return rc;
     }
-    if (auto checked = wb->workbook().check_set_cell_picture(sheet_index, row, col, picture->bytes,
-                                                             static_cast<std::size_t>(picture->len));
-        !checked) {
-      return set_last_error(checked.error());
-    }
+    RETURN_IF_ERROR_WITH(wb->workbook().check_set_cell_picture(sheet_index, row, col, picture->bytes,
+                                                               static_cast<std::size_t>(picture->len)),
+                         set_last_error);
   }
   if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
     return gate;
@@ -711,12 +690,10 @@ extern "C" fm_status_t fm_sheet_add_picture(fm_workbook_t* wb, size_t sheet_inde
   model.col_off = plan.from.col_off;
   model.width_emu = plan.cx;
   model.height_emu = plan.cy;
-  auto id = formulon::insert_image(wb->workbook(), sheet_index, bytes, len, model);
-  if (!id) {
-    return set_last_error(id.error());
-  }
-  *out_object_id = id.value();
-  return formulon::c_api::parts::apply_placement_extras(wb->workbook(), sheet_index, id.value(), *opts, false);
+  ASSIGN_OR_RETURN_WITH(auto id, formulon::insert_image(wb->workbook(), sheet_index, bytes, len, model),
+                        set_last_error);
+  *out_object_id = id;
+  return formulon::c_api::parts::apply_placement_extras(wb->workbook(), sheet_index, id, *opts, false);
 }
 
 extern "C" fm_status_t fm_sheet_remove_drawing(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id) {
@@ -778,11 +755,8 @@ extern "C" fm_status_t fm_sheet_snapshot_drawing(const fm_workbook_t* wb, size_t
   if (auto rc = check_sheet_index(wb, sheet_index); rc != 0) {
     return rc;
   }
-  auto snapshot = formulon::snapshot_drawing(wb->workbook(), sheet_index, object_id);
-  if (!snapshot) {
-    return set_last_error(snapshot.error());
-  }
-  const std::vector<std::uint8_t>& bytes = snapshot.value();
+  ASSIGN_OR_RETURN_WITH(const std::vector<std::uint8_t> bytes,
+                        formulon::snapshot_drawing(wb->workbook(), sheet_index, object_id), set_last_error);
   copy_owned_bytes(bytes, out_bytes, out_len);
   return 0;
 }
@@ -796,10 +770,8 @@ extern "C" fm_status_t fm_sheet_restore_drawing(fm_workbook_t* wb, size_t sheet_
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  auto id = formulon::restore_drawing(wb->workbook(), sheet_index, bytes, len, flags);
-  if (!id) {
-    return set_last_error(id.error());
-  }
-  *out_object_id = id.value();
+  ASSIGN_OR_RETURN_WITH(auto id, formulon::restore_drawing(wb->workbook(), sheet_index, bytes, len, flags),
+                        set_last_error);
+  *out_object_id = id;
   return 0;
 }

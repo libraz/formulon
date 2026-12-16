@@ -24,6 +24,7 @@
 #include "sheet.h"
 #include "utils/a1_column.h"
 #include "utils/error.h"
+#include "utils/status_macros.h"
 #include "workbook.h"
 
 using formulon::c_api::parts::begin_counted_edit;
@@ -110,11 +111,9 @@ extern "C" fm_status_t fm_sheet_get_print_area(const fm_workbook_t* wb, size_t s
     *out_count = 0U;
     return 0;
   }
-  auto areas = formulon::print::resolve_print_area(wb->workbook(), static_cast<std::uint32_t>(sheet_index));
-  if (!areas) {
-    return set_last_error(areas.error());
-  }
-  const std::vector<formulon::print::CellRange>& ranges = areas.value();
+  ASSIGN_OR_RETURN_WITH(const std::vector<formulon::print::CellRange> ranges,
+                        formulon::print::resolve_print_area(wb->workbook(), static_cast<std::uint32_t>(sheet_index)),
+                        set_last_error);
   const std::size_t written = ranges.size() < capacity ? ranges.size() : capacity;
   for (std::size_t i = 0; i < written; ++i) {
     out[i] = fm_cell_rect_t{ranges[i].first_row, ranges[i].first_col, ranges[i].last_row, ranges[i].last_col};
@@ -192,21 +191,20 @@ extern "C" fm_status_t fm_sheet_get_print_titles(const fm_workbook_t* wb, size_t
     out->struct_size = struct_size;
     return 0;
   }
-  auto titles = formulon::print::resolve_print_titles(wb->workbook(), static_cast<std::uint32_t>(sheet_index));
-  if (!titles) {
-    return set_last_error(titles.error());
-  }
+  ASSIGN_OR_RETURN_WITH(auto titles,
+                        formulon::print::resolve_print_titles(wb->workbook(), static_cast<std::uint32_t>(sheet_index)),
+                        set_last_error);
   *out = fm_print_titles_t{};
   out->struct_size = struct_size;
-  if (titles.value().repeat_rows.has_value()) {
+  if (titles.repeat_rows.has_value()) {
     out->has_rows = 1;
-    out->first_row = titles.value().repeat_rows->first;
-    out->last_row = titles.value().repeat_rows->second;
+    out->first_row = titles.repeat_rows->first;
+    out->last_row = titles.repeat_rows->second;
   }
-  if (titles.value().repeat_cols.has_value()) {
+  if (titles.repeat_cols.has_value()) {
     out->has_columns = 1;
-    out->first_col = titles.value().repeat_cols->first;
-    out->last_col = titles.value().repeat_cols->second;
+    out->first_col = titles.repeat_cols->first;
+    out->last_col = titles.repeat_cols->second;
   }
   return 0;
 }
