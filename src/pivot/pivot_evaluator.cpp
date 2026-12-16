@@ -163,7 +163,7 @@ std::string item_number_format(const PivotTable& table, const PivotCache& cache,
   if (field_index < table.fields().size() && !table.fields()[field_index].number_format.empty()) {
     std::uint32_t parsed = 0;
     for (const char c : table.fields()[field_index].number_format) {
-      if (c < '0' || c > '9' || parsed > 0xFFFFU) {
+      if (c < '0' || c > '9' || parsed > kMaxNumFmtId) {
         id.reset();
         break;
       }
@@ -174,7 +174,7 @@ std::string item_number_format(const PivotTable& table, const PivotCache& cache,
   if (!id.has_value() && field_index < cache.fields().size()) {
     id = cache.fields()[field_index].num_fmt_id;
   }
-  if (!id.has_value() || *id == 0U || *id > 0xFFFFU) {
+  if (!id.has_value() || *id == 0U || *id > kMaxNumFmtId) {
     return {};
   }
   const auto id16 = static_cast<std::uint16_t>(*id);

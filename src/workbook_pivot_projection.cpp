@@ -119,7 +119,7 @@ std::optional<std::uint16_t> parse_num_fmt_id(const std::string& text) {
     }
     id = id * 10U + static_cast<std::uint32_t>(c - '0');
   }
-  return id > 0xFFFFU ? std::nullopt : std::optional<std::uint16_t>(static_cast<std::uint16_t>(id));
+  return id > kMaxNumFmtId ? std::nullopt : std::optional<std::uint16_t>(static_cast<std::uint16_t>(id));
 }
 
 // The number format a numeric item of the field named `field_name` is shown
@@ -132,7 +132,7 @@ std::optional<std::uint16_t> item_num_fmt_id(const pivot::PivotTable& table, con
     }
     std::optional<std::uint16_t> id = parse_num_fmt_id(table.fields()[i].number_format);
     if (!id.has_value() && table.fields()[i].number_format.empty() && i < cache.fields().size() &&
-        cache.fields()[i].num_fmt_id.has_value() && *cache.fields()[i].num_fmt_id <= 0xFFFFU) {
+        cache.fields()[i].num_fmt_id.has_value() && *cache.fields()[i].num_fmt_id <= kMaxNumFmtId) {
       id = static_cast<std::uint16_t>(*cache.fields()[i].num_fmt_id);
     }
     return id.has_value() && *id != 0U ? id : std::nullopt;

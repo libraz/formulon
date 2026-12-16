@@ -195,6 +195,10 @@ struct NumFmtRecord {
   std::uint32_t format_string_index = 0;
 };
 
+/// Largest number-format id an `<xf>` can carry: the id is stored in 16 bits.
+// @limit: format
+inline constexpr std::uint32_t kMaxNumFmtId = 0xFFFFU;
+
 /// One `<xf>` entry inside `<cellXfs>`. Indexes into the parallel
 /// `fonts` / `fills` / `borders` vectors (`0` for the default record).
 /// `num_fmt_id` references either a built-in (`0..163`) or a custom

@@ -248,7 +248,7 @@ Expected<std::size_t, Error> Workbook::show_pivot_details(std::size_t sheet, std
     const auto out_col = static_cast<std::uint32_t>(c);
     (void)set_cell_text(appended, 0U, out_col, field.name);
     std::optional<std::uint32_t> xf;
-    if (field.num_fmt_id.value_or(0U) != 0U && *field.num_fmt_id <= 0xFFFFU) {
+    if (field.num_fmt_id.value_or(0U) != 0U && *field.num_fmt_id <= kMaxNumFmtId) {
       CellXf format = styles_.cell_xfs.empty() ? CellXf{} : styles_.cell_xfs.front();
       format.num_fmt_id = static_cast<std::uint16_t>(*field.num_fmt_id);
       format.apply_number_format = true;
