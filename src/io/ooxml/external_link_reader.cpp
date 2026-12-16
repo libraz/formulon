@@ -200,8 +200,13 @@ Expected<ExternalLinkLoadResult, Error> load_external_links(const ZipReader& zip
       ASSIGN_OR_RETURN(auto body_or, zip.read_entry(rec.part_path));
       const std::vector<std::uint8_t>& body_bytes = body_or;
       pugi::xml_document body_doc;
+      const bool respell = declares_respelled_namespace(
+          {reinterpret_cast<const char*>(body_bytes.data()), body_bytes.size()}, kNsSpreadsheetMl);
       pugi::xml_parse_result body_parse =
           body_doc.load_buffer(body_bytes.data(), body_bytes.size(), pugi::parse_default, pugi::encoding_utf8);
+      if (body_parse && respell) {
+        canonicalize_namespace_prefixes(body_doc, kNsSpreadsheetMl);
+      }
       if (body_parse) {
         pugi::xml_node link_root = body_doc.child("externalLink");
         if (link_root) {
