@@ -33,11 +33,6 @@ bool is_dynamic_array_formula(const Cell& cell);
 /// True when any formula cell of `wb` is stored as a dynamic-array formula.
 bool has_dynamic_array_formula(const Workbook& wb);
 
-/// The 1-based `<cellMetadata>/<bk>` index of `xl/metadata.xml`'s XLDAPR
-/// (dynamic-array) entry, which a dynamic-array cell's `cm=` names; 0 when
-/// the part is malformed or has none.
-std::uint32_t xldapr_cell_metadata_index(const std::vector<std::uint8_t>& metadata_xml);
-
 /// Key of `(row, col)` in the set `apply_loaded_dynamic_array_marks` takes.
 inline std::uint64_t dynamic_array_cell_key(std::uint32_t row, std::uint32_t col) {
   return (static_cast<std::uint64_t>(row) << 32) | col;

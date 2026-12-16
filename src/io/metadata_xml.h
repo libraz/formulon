@@ -85,6 +85,11 @@ std::string serialize_metadata_xml(const MetadataModel& model);
 /// has more than one, or its `count` is absent or differs.
 std::optional<std::size_t> metadata_xml_value_entry_count(const std::vector<std::uint8_t>& metadata_xml);
 
+/// The 1-based `<cellMetadata>/<bk>` index of `xl/metadata.xml`'s XLDAPR
+/// (dynamic-array) entry, which a dynamic-array cell's `cm=` names; 0 when
+/// the part is malformed or has none.
+std::uint32_t xldapr_cell_metadata_index(const std::vector<std::uint8_t>& metadata_xml);
+
 }  // namespace io
 }  // namespace formulon
 

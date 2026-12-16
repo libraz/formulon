@@ -39,7 +39,6 @@
 #include "io/cf_reader.h"
 #include "io/comments_reader.h"
 #include "io/defined_names_internal.h"
-#include "io/dynamic_array_formula.h"
 #include "io/external_link_use.h"
 #include "io/metadata_xml.h"
 #include "io/ooxml/external_link_reader.h"
