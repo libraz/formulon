@@ -49,6 +49,10 @@ using formulon::c_api::parts::find_or_append_record;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::font_key;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::kLastReadingOrder;
+using formulon::c_api::parts::kMaxIndent;
+using formulon::c_api::parts::kMaxTextRotation;
+using formulon::c_api::parts::kVerticalTextRotation;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::num_fmt_id_known;
@@ -222,20 +226,21 @@ fm_status_t validate_xf_alignment(const fm_cell_xf_t& record) {
   // are ignored, including malformed alignment enum ordinals. The accepted
   // ordinals are the canonical writer mapping for the corresponding XML
   // string enums (general..distributed and top..distributed).
-  if (record.has_horizontal != 0 && (record.horizontal < 0 || record.horizontal > 7)) {
+  if (record.has_horizontal != 0 && (record.horizontal < 0 || record.horizontal > FM_HORIZONTAL_ALIGN_DISTRIBUTED)) {
     return invalid_argument("horizontal must be in 0..7", "horizontal=" + std::to_string(record.horizontal));
   }
-  if (record.has_vertical != 0 && (record.vertical < 0 || record.vertical > 4)) {
+  if (record.has_vertical != 0 && (record.vertical < 0 || record.vertical > FM_VERTICAL_ALIGN_DISTRIBUTED)) {
     return invalid_argument("vertical must be in 0..4", "vertical=" + std::to_string(record.vertical));
   }
-  if (record.has_text_rotation != 0 && record.text_rotation > 180U && record.text_rotation != 255U) {
+  if (record.has_text_rotation != 0 && record.text_rotation > kMaxTextRotation &&
+      record.text_rotation != kVerticalTextRotation) {
     return invalid_argument("text_rotation must be in 0..180 or 255",
                             "text_rotation=" + std::to_string(record.text_rotation));
   }
-  if (record.has_indent != 0 && record.indent > 255U) {
+  if (record.has_indent != 0 && record.indent > kMaxIndent) {
     return invalid_argument("indent must be in 0..255", "indent=" + std::to_string(record.indent));
   }
-  if (record.has_reading_order != 0 && (record.reading_order < 0 || record.reading_order > 2)) {
+  if (record.has_reading_order != 0 && (record.reading_order < 0 || record.reading_order > kLastReadingOrder)) {
     return invalid_argument("reading_order must be in 0..2", "reading_order=" + std::to_string(record.reading_order));
   }
   return 0;

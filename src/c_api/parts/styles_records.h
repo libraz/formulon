@@ -1,6 +1,6 @@
 //
-// Style-record helpers shared by the C-ABI parts that write the font, fill and border tables
-// (`styles_mutate.cpp`, `cell_format_patch.cpp`).
+// Style-record helpers and alignment limits shared by the C-ABI parts that write the font, fill and border
+// tables and cell alignment (`styles_mutate.cpp`, `cell_format_patch.cpp`).
 
 #ifndef FORMULON_C_API_PARTS_STYLES_RECORDS_H_
 #define FORMULON_C_API_PARTS_STYLES_RECORDS_H_
@@ -17,6 +17,16 @@
 namespace formulon {
 namespace c_api {
 namespace parts {
+
+// Alignment bounds of a cell xf record.
+// The xlsb cell format stores the indent level in one byte.
+// @limit: format
+constexpr std::uint32_t kMaxIndent = 255U;
+// Rotation degrees run 0..180 in both file formats; 255 is the vertical-text marker.
+// @limit: format
+constexpr std::uint32_t kMaxTextRotation = 180U;
+constexpr std::uint32_t kVerticalTextRotation = 255U;
+constexpr std::int32_t kLastReadingOrder = FM_READING_ORDER_RIGHT_TO_LEFT;
 
 // Dedup identity of a font / fill / border record: the XML fragment the styles writer emits for it.
 std::string font_key(const formulon::FontRecord& value);

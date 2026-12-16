@@ -39,6 +39,10 @@ using formulon::c_api::parts::find_or_append_record;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::font_key;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::kLastReadingOrder;
+using formulon::c_api::parts::kMaxIndent;
+using formulon::c_api::parts::kMaxTextRotation;
+using formulon::c_api::parts::kVerticalTextRotation;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::patch_op_is_set;
@@ -51,14 +55,6 @@ namespace {
 // A font charset is one byte in both file formats.
 // @limit: format
 constexpr std::int64_t kMaxCharset = 255;
-// The xlsb cell format stores the indent level in one byte.
-// @limit: format
-constexpr std::uint32_t kMaxIndent = 255U;
-// Rotation degrees run 0..180 in both file formats; 255 is the vertical-text marker.
-// @limit: format
-constexpr std::uint32_t kMaxTextRotation = 180U;
-constexpr std::uint32_t kVerticalTextRotation = 255U;
-constexpr std::int32_t kLastReadingOrder = FM_READING_ORDER_RIGHT_TO_LEFT;
 
 bool states(fm_patch_op_t op) noexcept {
   return op != FM_PATCH_OP_KEEP;
