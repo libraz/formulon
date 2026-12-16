@@ -226,7 +226,7 @@ RichValueConsumption ConsumeRichValueParts(const ZipReader& zip, RichValueSet* s
     out.consumed = commit_rich_value_read(read, source.parts, set, consumed_parts, unknown_rels);
   }
   if (!out.consumed) {
-    out.verbatim_value_entries = metadata_bin_value_entry_count(metadata);
+    out.verbatim_value_entries = parse_metadata_bin(metadata).value_entries;
   }
   return out;
 }
@@ -1148,8 +1148,7 @@ Expected<XlsbReadResult, Error> read_xlsb(ByteSpan bytes, const ReadOptions& opt
   if (zip.has_entry(kMetadataBinPath)) {
     auto metadata_or = zip.read_entry(kMetadataBinPath);
     if (metadata_or) {
-      dynamic_array_ifmd =
-          find_dynamic_array_cell_meta_index(ByteSpan{metadata_or.value().data(), metadata_or.value().size()});
+      dynamic_array_ifmd = xldapr_cell_metadata_index(ByteSpan{metadata_or.value().data(), metadata_or.value().size()});
     }
   }
 

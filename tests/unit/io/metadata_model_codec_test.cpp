@@ -2,8 +2,9 @@
 // `xl/metadata.bin` of one book parse to the same model, each serialises back
 // to the other format's bytes and to its own, an attribute or flag the model
 // does not carry stops a part reproducing, a type other than XLDAPR and
-// XLRICHVALUE is kept opaque at its ordinal, and the value-entry count
-// survives a part the model refuses.
+// XLRICHVALUE is kept opaque at its ordinal, a section the model does not
+// carry is noted rather than refused, and the value-entry count survives a
+// part the model does not consume.
 
 #include <cstddef>
 #include <cstdint>
@@ -175,7 +176,7 @@ TEST(MetadataModelCodec, AnUnknownTypeIsKeptOpaqueButNotConsumed) {
     const RichValueMetadata resolved = parse_metadata_xml(changed);
     EXPECT_FALSE(resolved.consumable);
     EXPECT_EQ(resolved.fallback_reason, kRichFallbackMetadataType);
-    EXPECT_EQ(metadata_xml_value_entry_count(changed), std::optional<std::size_t>(pair.value_entries));
+    EXPECT_EQ(resolved.value_entries, std::optional<std::size_t>(pair.value_entries));
   }
 }
 
@@ -215,53 +216,112 @@ TEST(MetadataModelCodec, TheDynamicArrayCellEntryResolvesPastAnOpaqueType) {
             0U);
 }
 
-TEST(MetadataModelCodec, AnotherSetWordIsRefusedButItsValueEntriesCount) {
+TEST(MetadataModelCodec, SectionsTheModelDoesNotCarryAreNotedNotRefused) {
+  const std::string part =
+      "<metadata xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" "
+      "xmlns:xda=\"http://schemas.microsoft.com/office/spreadsheetml/2017/dynamicarray\">"
+      "<metadataTypes count=\"2\"><metadataType name=\"XLMDX\" minSupportedVersion=\"120000\"/>"
+      "<metadataType name=\"XLDAPR\" minSupportedVersion=\"120000\" cellMeta=\"1\"/></metadataTypes>"
+      "<metadataStrings count=\"1\"><s v=\"[Dim].[All]\"/></metadataStrings>"
+      "<mdxMetadata count=\"1\"><mdx n=\"0\" f=\"m\"><t c=\"1\"><n x=\"0\"/></t></mdx></mdxMetadata>"
+      "<futureMetadata name=\"XLDAPR\" count=\"1\"><bk><extLst><ext uri=\"{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}\">"
+      "<xda:dynamicArrayProperties fDynamic=\"1\" fCollapsed=\"0\"/></ext></extLst></bk></futureMetadata>"
+      "<cellMetadata count=\"2\"><bk><rc t=\"1\" v=\"0\"/></bk><bk><rc t=\"2\" v=\"0\"/></bk></cellMetadata>"
+      "<valueMetadata count=\"2\"><bk><rc t=\"1\" v=\"0\"/></bk><bk><rc t=\"1\" v=\"1\"/></bk></valueMetadata>"
+      "</metadata>";
+  const std::optional<MetadataModel> model = parse_metadata_xml_model(Bytes(part));
+  ASSERT_TRUE(model.has_value());
+  EXPECT_EQ(model->unmodelled, kRichFallbackMetadataBlock);
+  EXPECT_EQ(dynamic_array_cell_entry(*model), 2U);
+  const RichValueMetadata metadata = parse_metadata_xml(Bytes(part));
+  EXPECT_FALSE(metadata.consumable);
+  EXPECT_EQ(metadata.fallback_reason, kRichFallbackMetadataType);
+  EXPECT_EQ(metadata.value_entries, std::optional<std::size_t>(2U));
+
+  // Without the opaque type the section itself is the reason.
+  const std::string strings_only =
+      "<metadata xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
+      "<metadataStrings count=\"1\"><s v=\"x\"/></metadataStrings></metadata>";
+  EXPECT_EQ(parse_metadata_xml(Bytes(strings_only)).fallback_reason, kRichFallbackMetadataBlock);
+  // A section whose count disagrees with its children is malformed.
+  const std::string miscounted =
+      "<metadata xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
+      "<metadataStrings count=\"2\"><s v=\"x\"/></metadataStrings></metadata>";
+  EXPECT_FALSE(parse_metadata_xml_model(Bytes(miscounted)).has_value());
+}
+
+TEST(MetadataModelCodec, AnEntryNamingSeveralTypesKeepsItsDynamicArrayPair) {
+  const std::string part =
+      "<metadata xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" "
+      "xmlns:xda=\"http://schemas.microsoft.com/office/spreadsheetml/2017/dynamicarray\">"
+      "<metadataTypes count=\"2\"><metadataType name=\"XLMDX\" minSupportedVersion=\"120000\"/>"
+      "<metadataType name=\"XLDAPR\" minSupportedVersion=\"120000\" cellMeta=\"1\"/></metadataTypes>"
+      "<cellMetadata count=\"1\"><bk><rc t=\"1\" v=\"0\"/><rc t=\"2\" v=\"0\"/></bk></cellMetadata></metadata>";
+  const std::optional<MetadataModel> model = parse_metadata_xml_model(Bytes(part));
+  ASSERT_TRUE(model.has_value());
+  EXPECT_EQ(model->unmodelled, kRichFallbackMetadataBlock);
+  EXPECT_EQ(xldapr_cell_metadata_index(Bytes(part)), 1U);
+}
+
+std::optional<std::size_t> XmlValueEntries(const std::vector<std::uint8_t>& part) {
+  return parse_metadata_xml(part).value_entries;
+}
+
+std::optional<std::size_t> BinValueEntries(const std::vector<std::uint8_t>& part) {
+  return xlsb::parse_metadata_bin(test::span_of(part)).value_entries;
+}
+
+TEST(MetadataModelCodec, AnotherSetWordIsNotConsumedButItsValueEntriesCount) {
   for (const Pair& pair : kPairs) {
     SCOPED_TRACE(pair.name);
     // The first rich-value block: record 5003 (`8B 27`), an 8-byte payload, then the set word 0.
     const std::vector<std::uint8_t> changed =
         Replace(MetadataBin(pair), {0x8B, 0x27, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00},
                 {0x8B, 0x27, 0x08, 0x01, 0x00, 0x00, 0x00, 0x00});
-    EXPECT_FALSE(xlsb::parse_metadata_bin_model(test::span_of(changed)).has_value());
-    EXPECT_EQ(xlsb::metadata_bin_value_entry_count(test::span_of(changed)),
-              std::optional<std::size_t>(pair.value_entries));
+    const std::optional<MetadataModel> model = xlsb::parse_metadata_bin_model(test::span_of(changed));
+    ASSERT_TRUE(model.has_value());
+    EXPECT_EQ(model->unmodelled, kRichFallbackMetadataBlock);
+    EXPECT_FALSE(xlsb::parse_metadata_bin(test::span_of(changed)).consumable);
+    EXPECT_EQ(BinValueEntries(changed), std::optional<std::size_t>(pair.value_entries));
   }
 }
 
 TEST(MetadataModelCodec, ExcelPartsCountTheirValueEntries) {
   for (const Pair& pair : kPairs) {
     SCOPED_TRACE(pair.name);
-    const std::vector<std::uint8_t> bin = MetadataBin(pair);
-    EXPECT_EQ(metadata_xml_value_entry_count(MetadataXml(pair)), std::optional<std::size_t>(pair.value_entries));
-    EXPECT_EQ(xlsb::metadata_bin_value_entry_count(test::span_of(bin)), std::optional<std::size_t>(pair.value_entries));
+    EXPECT_EQ(XmlValueEntries(MetadataXml(pair)), std::optional<std::size_t>(pair.value_entries));
+    EXPECT_EQ(BinValueEntries(MetadataBin(pair)), std::optional<std::size_t>(pair.value_entries));
   }
 }
 
 TEST(MetadataModelCodec, APartWithoutValueEntriesCountsZero) {
-  EXPECT_EQ(metadata_xml_value_entry_count(Bytes(build_metadata_xml(true, 0U))), std::optional<std::size_t>(0U));
-  const std::vector<std::uint8_t> bin = xlsb::build_metadata_bin(true, 0U);
-  EXPECT_EQ(xlsb::metadata_bin_value_entry_count(test::span_of(bin)), std::optional<std::size_t>(0U));
+  EXPECT_EQ(XmlValueEntries(Bytes(build_metadata_xml(true, 0U))), std::optional<std::size_t>(0U));
+  EXPECT_EQ(BinValueEntries(xlsb::build_metadata_bin(true, 0U)), std::optional<std::size_t>(0U));
+  // No type at all: the part still parses, and it names no dynamic-array entry, so no cm is written.
+  EXPECT_EQ(BinValueEntries(xlsb::build_metadata_bin(false, 0U)), std::optional<std::size_t>(0U));
+  EXPECT_EQ(xlsb::xldapr_cell_metadata_index(test::span_of(xlsb::build_metadata_bin(false, 0U))), 0U);
+  EXPECT_EQ(xldapr_cell_metadata_index(Bytes(build_metadata_xml(false, 0U))), 0U);
 }
 
-TEST(MetadataModelCodec, UnreadablePartsCannotBeCounted) {
-  EXPECT_FALSE(metadata_xml_value_entry_count(Bytes("<metadata")).has_value());
+TEST(MetadataModelCodec, MalformedPartsCannotBeCounted) {
+  EXPECT_FALSE(XmlValueEntries(Bytes("<metadata")).has_value());
   const std::string two_lists =
       "<metadata xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
       "<valueMetadata count=\"1\"><bk><rc t=\"1\" v=\"0\"/></bk></valueMetadata>"
       "<valueMetadata count=\"1\"><bk><rc t=\"1\" v=\"0\"/></bk></valueMetadata></metadata>";
-  EXPECT_FALSE(metadata_xml_value_entry_count(Bytes(two_lists)).has_value());
+  EXPECT_FALSE(XmlValueEntries(Bytes(two_lists)).has_value());
   const std::vector<std::uint8_t> miscounted =
       Replace(MetadataXml(kPairs[3]), Bytes("<valueMetadata count=\"3\">"), Bytes("<valueMetadata count=\"4\">"));
-  EXPECT_FALSE(metadata_xml_value_entry_count(miscounted).has_value());
+  EXPECT_FALSE(XmlValueEntries(miscounted).has_value());
   // seven_items: BrtBeginEsfmd (`D1 02`, 8 bytes) declaring 3 value entries, list 0.
   const std::vector<std::uint8_t> bin_miscounted =
       Replace(MetadataBin(kPairs[3]), {0xD1, 0x02, 0x08, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
               {0xD1, 0x02, 0x08, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00});
-  EXPECT_FALSE(xlsb::metadata_bin_value_entry_count(test::span_of(bin_miscounted)).has_value());
+  EXPECT_FALSE(BinValueEntries(bin_miscounted).has_value());
 
   std::vector<std::uint8_t> cut = MetadataBin(kPairs[0]);
   cut.resize(cut.size() - 3U);
-  EXPECT_FALSE(xlsb::metadata_bin_value_entry_count(test::span_of(cut)).has_value());
+  EXPECT_FALSE(BinValueEntries(cut).has_value());
 }
 
 }  // namespace

@@ -394,6 +394,41 @@ TEST(VerbatimRichVm, AnUnconvertiblePartNoCellNamesIsDroppedAndCounted) {
   }
 }
 
+// A metadata part holding sections the model does not carry, per source format: MDX metadata and
+// its strings in XML, records of sections without a modelled layout in binary.
+std::vector<std::uint8_t> WithUncarriedSections(const char* name, Format format) {
+  const std::vector<std::uint8_t> excel = ReadPair(name, format);
+  if (format == Format::kXlsx) {
+    return Repack(excel, {{"xl/metadata.xml",
+                           ReplaceOnce(*Part(excel, "xl/metadata.xml"), "</metadataTypes>",
+                                       "</metadataTypes><metadataStrings count=\"1\"><s v=\"[Dim].[All]\"/>"
+                                       "</metadataStrings><mdxMetadata count=\"1\"><mdx n=\"0\" f=\"m\"><t c=\"1\">"
+                                       "<n x=\"0\"/></t></mdx></mdxMetadata>")}});
+  }
+  // After BrtEndEsmdtinfo: record 4000 with a four-byte payload, then record 4001, empty.
+  return Repack(excel, {{"xl/metadata.bin", ReplaceOnce(*Part(excel, "xl/metadata.bin"), std::string("\xD0\x02\x00", 3),
+                                                        std::string("\xD0\x02\x00\xA0\x1F\x04"
+                                                                    "abcd\xA1\x1F\x00",
+                                                                    13))}});
+}
+
+TEST(VerbatimRichVm, SectionsTheModelDoesNotCarryKeepEveryVm) {
+  const Pair& pair = Pairs()[1];  // two_pictures
+  for (const Format format : kFormats) {
+    SCOPED_TRACE(Extension(format));
+    const std::vector<std::uint8_t> source = WithUncarriedSections(pair.name, format);
+    const std::optional<MetadataModel> model = MetadataOf(source, format);
+    ASSERT_TRUE(model.has_value());
+    EXPECT_FALSE(model->unmodelled.empty());
+    const Workbook wb = Load(source, format);
+    EXPECT_EQ(VerbatimVms(wb), pair.vms);
+    const Saved saved = Save(wb, format);
+    ASSERT_FALSE(saved.bytes.empty());
+    EXPECT_EQ(Part(saved.bytes, MetadataPath(format)), Part(source, MetadataPath(format)));
+    EXPECT_EQ(VerbatimVms(Load(saved.bytes, format)), pair.vms);
+  }
+}
+
 TEST(VerbatimRichVm, ARichErrorSavedPlainIsCountedOnce) {
   const Pair& pair = Pairs()[0];  // one_picture
   for (const Format format : kFormats) {

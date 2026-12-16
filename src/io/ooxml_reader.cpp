@@ -715,7 +715,7 @@ static RichValueConsumption ConsumeRichValueParts(ZipReader& zip, const Workbook
     out.consumed = commit_rich_value_read(read, source.parts, set, consumed_parts, unknown_rels);
   }
   if (!out.consumed && source.package.metadata != nullptr) {
-    out.verbatim_value_entries = metadata_xml_value_entry_count(*source.package.metadata);
+    out.verbatim_value_entries = parse_metadata_xml(*source.package.metadata).value_entries;
   }
   return out;
 }

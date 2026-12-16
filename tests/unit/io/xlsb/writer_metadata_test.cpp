@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -12,6 +13,7 @@
 #include "eval/recalc_engine.h"
 #include "gtest/gtest.h"
 #include "io/metadata_xml.h"
+#include "io/rich_values.h"
 #include "io/xlsb/metadata_bin.h"
 #include "io/xlsb/reader.h"
 #include "io/xlsb/record.h"
@@ -248,7 +250,7 @@ namespace {
 
 // Builds a metadata part declaring `type_names` in order, followed by one
 // cell-metadata entry per name (entry N names type N). Mirrors the record
-// framing Excel writes, so the writer's finder sees a realistic part.
+// framing Excel writes, so the model reads a realistic part.
 std::vector<std::uint8_t> BuildMetadataPart(const std::vector<std::string>& type_names) {
   constexpr std::uint16_t kBrtBeginMetadata = 332;
   constexpr std::uint16_t kBrtEndMetadata = 333;
@@ -358,17 +360,17 @@ SheetMetaScan WriteAndScanFirstSheet(const Workbook& wb) {
 
 TEST(XlsbMetadataBin, FindsDynamicArrayEntryBehindOtherTypes) {
   const std::vector<std::uint8_t> part = BuildMetadataPart({"XLRICHVALUE", "XLDAPR", "XLMDX"});
-  EXPECT_EQ(find_dynamic_array_cell_meta_index(SpanOf(part)), 2U);
+  EXPECT_EQ(xldapr_cell_metadata_index(SpanOf(part)), 2U);
 }
 
 TEST(XlsbMetadataBin, ReportsZeroWhenNoDynamicArrayTypeIsDeclared) {
   const std::vector<std::uint8_t> part = BuildMetadataPart({"XLRICHVALUE", "XLMDX"});
-  EXPECT_EQ(find_dynamic_array_cell_meta_index(SpanOf(part)), 0U);
+  EXPECT_EQ(xldapr_cell_metadata_index(SpanOf(part)), 0U);
 }
 
 TEST(XlsbMetadataBin, GeneratedPartResolvesToIndexOne) {
   const std::vector<std::uint8_t> part = build_metadata_bin(true, 0U);
-  EXPECT_EQ(find_dynamic_array_cell_meta_index(SpanOf(part)), 1U);
+  EXPECT_EQ(xldapr_cell_metadata_index(SpanOf(part)), 1U);
 }
 
 TEST(XlsbMetadataBin, ParsesTheValueMetadataItBuilds) {
@@ -381,11 +383,11 @@ TEST(XlsbMetadataBin, ParsesTheValueMetadataItBuilds) {
     for (std::size_t i = 0; i < rich_values; ++i) {
       EXPECT_EQ(parsed.vm_rv[i], i);
     }
-    EXPECT_EQ(find_dynamic_array_cell_meta_index(SpanOf(part)), dynamic_arrays ? 1U : 0U);
+    EXPECT_EQ(xldapr_cell_metadata_index(SpanOf(part)), dynamic_arrays ? 1U : 0U);
   }
 }
 
-TEST(XlsbMetadataBin, ParsingRefusesWhatExcelDoesNotWrite) {
+TEST(XlsbMetadataBin, ParsingDoesNotConsumeWhatExcelDoesNotWrite) {
   // A type Excel pairs with other metadata, and a cell list naming two entries.
   EXPECT_FALSE(parse_metadata_bin(SpanOf(BuildMetadataPart({"XLMDX"}))).consumable);
   EXPECT_FALSE(parse_metadata_bin(SpanOf(BuildMetadataPart({"XLRICHVALUE", "XLDAPR"}))).consumable);
@@ -409,20 +411,20 @@ TEST(XlsbMetadataBin, ParsingReportsNothingForEveryTruncation) {
 
 TEST(XlsbMetadataBin, ReportsZeroForEveryTruncationOfAValidPart) {
   const std::vector<std::uint8_t> part = BuildMetadataPart({"XLRICHVALUE", "XLDAPR"});
-  ASSERT_EQ(find_dynamic_array_cell_meta_index(SpanOf(part)), 2U);
+  ASSERT_EQ(xldapr_cell_metadata_index(SpanOf(part)), 2U);
   // Every strict prefix is either unreadable or missing the entry it would
   // have to name. None may produce an index.
   for (std::size_t length = 0; length < part.size(); ++length) {
     const ByteSpan prefix{part.data(), length};
-    EXPECT_EQ(find_dynamic_array_cell_meta_index(prefix), 0U) << "prefix length " << length;
+    EXPECT_EQ(xldapr_cell_metadata_index(prefix), 0U) << "prefix length " << length;
   }
 }
 
 TEST(XlsbMetadataBin, ReportsZeroForMalformedBytes) {
-  EXPECT_EQ(find_dynamic_array_cell_meta_index(ByteSpan{}), 0U);
+  EXPECT_EQ(xldapr_cell_metadata_index(ByteSpan{}), 0U);
   // A record header promising more payload than the buffer holds.
   const std::vector<std::uint8_t> overrun = {0x4C, 0x02, 0x7F, 0x01, 0x02};
-  EXPECT_EQ(find_dynamic_array_cell_meta_index(SpanOf(overrun)), 0U);
+  EXPECT_EQ(xldapr_cell_metadata_index(SpanOf(overrun)), 0U);
   // A type table whose entry payload ends before its name.
   std::vector<std::uint8_t> short_name;
   std::vector<std::uint8_t> payload;
@@ -432,7 +434,82 @@ TEST(XlsbMetadataBin, ReportsZeroForMalformedBytes) {
   emit_u32(payload, 0U);
   emit_record(short_name, 335U, payload);
   emit_record(short_name, 336U, ByteSpan{});
-  EXPECT_EQ(find_dynamic_array_cell_meta_index(SpanOf(short_name)), 0U);
+  EXPECT_EQ(xldapr_cell_metadata_index(SpanOf(short_name)), 0U);
+}
+
+TEST(XlsbMetadataBin, AnOpaqueTypeKeepsItsWordsAndReproduces) {
+  const std::vector<std::uint8_t> part = BuildMetadataPart({"XLMDX", "XLDAPR"});
+  const std::optional<MetadataModel> model = parse_metadata_bin_model(SpanOf(part));
+  ASSERT_TRUE(model.has_value());
+  ASSERT_EQ(model->opaque_types.size(), 1U);
+  EXPECT_EQ(model->opaque_types[0].ordinal, 1U);
+  EXPECT_EQ(model->opaque_types[0].name, "XLMDX");
+  EXPECT_EQ(model->opaque_types[0].flags, 0xD86AC0B0U);
+  EXPECT_EQ(model->opaque_types[0].min_supported_version, 0x0001D4C0U);
+  EXPECT_TRUE(model->unmodelled.empty());
+  EXPECT_EQ(serialize_metadata_bin(*model), part);
+  EXPECT_FALSE(parse_metadata_bin(SpanOf(part)).consumable);
+}
+
+TEST(XlsbMetadataBin, ASectionTheModelDoesNotCarryIsNotedNotRefused) {
+  // Records of a section the model has no layout for (MDX metadata, metadata strings), after the type table.
+  std::vector<std::uint8_t> part = BuildMetadataPart({"XLMDX", "XLDAPR"});
+  std::vector<std::uint8_t> foreign;
+  const std::vector<std::uint8_t> word = {1U, 2U, 3U, 4U};
+  emit_record(foreign, 4000U, SpanOf(word));
+  emit_record(foreign, 4001U, ByteSpan{});
+  const std::vector<std::uint8_t> end_types = {0xD0, 0x02, 0x00};  // BrtEndEsmdtinfo
+  const auto at = std::search(part.begin(), part.end(), end_types.begin(), end_types.end());
+  ASSERT_NE(at, part.end());
+  part.insert(at + 3, foreign.begin(), foreign.end());
+  const std::optional<MetadataModel> model = parse_metadata_bin_model(SpanOf(part));
+  ASSERT_TRUE(model.has_value());
+  EXPECT_EQ(model->unmodelled, kRichFallbackMetadataBlock);
+  EXPECT_EQ(xldapr_cell_metadata_index(SpanOf(part)), 2U);
+  EXPECT_EQ(parse_metadata_bin(SpanOf(part)).value_entries, std::optional<std::size_t>(0U));
+  EXPECT_NE(serialize_metadata_bin(*model), part);
+  // A record that belongs inside a section, found between them, is malformed.
+  std::vector<std::uint8_t> stray = BuildMetadataPart({"XLDAPR"});
+  std::vector<std::uint8_t> entry;
+  const std::vector<std::uint8_t> pair = {1U, 0U, 0U, 0U, 1U, 0U, 0U, 0U, 0U, 0U, 0U, 0U};
+  emit_record(entry, 51U, SpanOf(pair));  // BrtMdb
+  const auto stray_at = std::search(stray.begin(), stray.end(), end_types.begin(), end_types.end());
+  ASSERT_NE(stray_at, stray.end());
+  stray.insert(stray_at + 3, entry.begin(), entry.end());
+  EXPECT_FALSE(parse_metadata_bin_model(SpanOf(stray)).has_value());
+}
+
+TEST(XlsbMetadataBin, AnEntryNamingSeveralTypesKeepsItsDynamicArrayPair) {
+  constexpr std::uint16_t kBrtMdb = 51;
+  std::vector<std::uint8_t> part = BuildMetadataPart({"XLMDX", "XLDAPR"});
+  // The second entry's single (XLDAPR, 0) pair becomes (XLMDX, 0), (XLDAPR, 0).
+  std::vector<std::uint8_t> single;
+  std::vector<std::uint8_t> payload;
+  emit_u32(payload, 1U);
+  emit_u32(payload, 2U);
+  emit_u32(payload, 0U);
+  emit_record(single, kBrtMdb, payload);
+  std::vector<std::uint8_t> both;
+  payload.clear();
+  emit_u32(payload, 2U);
+  emit_u32(payload, 1U);
+  emit_u32(payload, 0U);
+  emit_u32(payload, 2U);
+  emit_u32(payload, 0U);
+  emit_record(both, kBrtMdb, payload);
+  const auto at = std::search(part.begin(), part.end(), single.begin(), single.end());
+  ASSERT_NE(at, part.end());
+  const std::size_t offset = static_cast<std::size_t>(at - part.begin());
+  part.erase(at, at + static_cast<std::ptrdiff_t>(single.size()));
+  part.insert(part.begin() + static_cast<std::ptrdiff_t>(offset), both.begin(), both.end());
+  const std::optional<MetadataModel> model = parse_metadata_bin_model(SpanOf(part));
+  ASSERT_TRUE(model.has_value());
+  EXPECT_EQ(model->unmodelled, kRichFallbackMetadataBlock);
+  EXPECT_EQ(xldapr_cell_metadata_index(SpanOf(part)), 2U);
+  // A pair count longer than the entry is malformed: the payload follows a two-byte record header.
+  std::vector<std::uint8_t> short_entry = part;
+  short_entry[offset + 2U] = 3U;
+  EXPECT_FALSE(parse_metadata_bin_model(SpanOf(short_entry)).has_value());
 }
 
 TEST(XlsbWriter, SpillAnchorNamesTheRetainedPartsDynamicArrayEntry) {
@@ -473,7 +550,7 @@ TEST(XlsbWriter, RetainedMetadataPartShipsVerbatimAndIsNotRegenerated) {
   ASSERT_TRUE(static_cast<bool>(sheet_or));
   const SheetMetaScan scan = ScanSheetForCellMeta(sheet_or.value());
   ASSERT_EQ(scan.cell_meta_indices.size(), 1U);
-  EXPECT_EQ(scan.cell_meta_indices[0], find_dynamic_array_cell_meta_index(SpanOf(shipped_or.value())));
+  EXPECT_EQ(scan.cell_meta_indices[0], xldapr_cell_metadata_index(SpanOf(shipped_or.value())));
 }
 
 // A blocked spill anchor, the rich error Excel saves it as, and the cell

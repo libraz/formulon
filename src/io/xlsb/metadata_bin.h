@@ -14,8 +14,7 @@
 // the XLDAPR entry dynamic-array anchors name and the XLRICHVALUE blocks rich
 // errors name, used when the source package brought no metadata part of its
 // own. Otherwise a retained passthrough `xl/metadata.bin` ships verbatim, and
-// the index has to be recovered from its bytes with
-// `find_dynamic_array_cell_meta_index`.
+// the index is resolved through its model with `xldapr_cell_metadata_index`.
 //
 // Design references:
 //   * [MS-XLSB] 2.1.7.32 (Metadata part), 2.4.x (BrtMdtinfo / BrtMdb)
@@ -45,17 +44,15 @@ std::vector<std::uint8_t> build_metadata_bin(bool dynamic_arrays, std::size_t ri
 /// The metadata stream for `model`, in the record sequence Excel writes.
 std::vector<std::uint8_t> serialize_metadata_bin(const MetadataModel& model);
 
-/// The metadata stream as a model, or nullopt when a record is not one Excel
-/// writes for the XLDAPR (standard block only) and XLRICHVALUE types. Flag
-/// words and FRT versions are not modelled, so a stream is reproduced only
-/// when `serialize_metadata_bin` of the result equals its bytes.
+/// The metadata stream as a model, or nullopt when its structure is malformed:
+/// a record cut short, a section out of order or not closed, a repeated entry
+/// list, an entry count or pair count that disagrees, or a rich-value entry
+/// naming no block. A type other than XLDAPR and XLRICHVALUE is kept opaque
+/// with its two words; any other section or block shape is noted in
+/// `unmodelled`. The flag words of the two known types and FRT versions are not
+/// modelled, so a stream is reproduced only when `serialize_metadata_bin` of
+/// the result equals its bytes.
 std::optional<MetadataModel> parse_metadata_bin_model(ByteSpan bytes);
-
-/// The number of `BrtMdb` entries in the value-metadata list of a stream whose
-/// framing is complete, whatever types it declares; nullopt when the framing
-/// is broken, the stream opens more than one value list, or the list holds
-/// other than the count its head declares.
-std::optional<std::size_t> metadata_bin_value_entry_count(ByteSpan bytes);
 
 /// What `xl/metadata.bin` says about rich values, as `parse_metadata_xml`
 /// reports for `xl/metadata.xml`: consumable only when every record is one
@@ -64,15 +61,10 @@ std::optional<std::size_t> metadata_bin_value_entry_count(ByteSpan bytes);
 /// non-zero belongs to another set, which is not consumable.
 RichValueMetadata parse_metadata_bin(ByteSpan bytes);
 
-/// Returns the 1-based index of the cell-metadata entry carrying the
-/// dynamic-array (XLDAPR) type — the value a `BrtCellMeta` record's `ifmd`
-/// field must hold to name it — or 0 when no such entry can be identified.
-///
-/// A passthrough metadata part is untrusted input, so truncation, malformed
-/// framing and an absent XLDAPR type all report 0 rather than a guess. Every
-/// read is bounds-checked. The caller's response to 0 is to emit no
-/// `BrtCellMeta` record at all, which is safe for any part.
-std::uint32_t find_dynamic_array_cell_meta_index(ByteSpan bytes);
+/// `dynamic_array_cell_entry` of the stream's model, the `ifmd` a dynamic-array
+/// cell's `BrtCellMeta` holds; 0 when the model refuses the stream, which the
+/// writer answers by emitting no `BrtCellMeta` at all.
+std::uint32_t xldapr_cell_metadata_index(ByteSpan bytes);
 
 }  // namespace xlsb
 }  // namespace io

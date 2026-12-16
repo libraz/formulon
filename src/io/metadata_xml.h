@@ -22,7 +22,7 @@ namespace io {
 /// XLRICHVALUE before XLDAPR.
 std::string build_metadata_xml(bool dynamic_arrays, std::size_t rich_values, bool rich_first = false);
 
-/// What `xl/metadata.xml` says about rich values.
+/// What the metadata part says about rich values.
 struct RichValueMetadata {
   /// Its types are XLDAPR (the standard block only) and XLRICHVALUE, and
   /// every block resolves.
@@ -31,6 +31,8 @@ struct RichValueMetadata {
   std::vector<std::uint32_t> vm_rv;
   /// Why the part is not consumable, when `parse_metadata_xml` can name it.
   std::string_view fallback_reason;
+  /// The value-metadata entries, consumable or not; nullopt when the part is malformed.
+  std::optional<std::size_t> value_entries;
 };
 
 RichValueMetadata parse_metadata_xml(const std::vector<std::uint8_t>& metadata_xml);
@@ -52,6 +54,8 @@ struct OpaqueMetadataType {
   std::string name;
   /// The `<metadataType>` attributes after `name`, in source order.
   std::vector<std::pair<std::string, std::string>> attributes;
+  std::uint32_t flags = 0;                  ///< `BrtMdtinfo`'s flag word
+  std::uint32_t min_supported_version = 0;  ///< `BrtMdtinfo`'s second word
 };
 
 /// The metadata part as rich errors use it, in either format: both
@@ -65,6 +69,11 @@ struct MetadataModel {
   std::vector<MetadataEntry> cell_entries;
   std::vector<MetadataEntry> value_entries;
   std::vector<OpaqueMetadataType> opaque_types;  ///< by ordinal
+  /// The fallback reason for a section, block or entry shape the model does not
+  /// carry (MDX metadata, metadata strings, another future-metadata type, a
+  /// multi-pair entry); empty when it carries the whole part. Such a part is
+  /// never consumable, and serialising its model does not reproduce it.
+  std::string_view unmodelled;
 };
 
 /// The part Excel writes: XLDAPR with its block and one cell entry when
@@ -75,9 +84,9 @@ MetadataModel metadata_model(bool dynamic_arrays, std::size_t rich_values, bool 
 /// Declares type `name` at the next ordinal; false for an unknown or repeated name.
 bool add_metadata_type(MetadataModel& model, std::string_view name);
 
-/// Consumable when the part declares no opaque type, every cell entry names
-/// XLDAPR id 0 and every value entry an XLRICHVALUE block; `vm_rv` follows the
-/// value entries.
+/// Consumable when the part declares no opaque type, holds nothing unmodelled,
+/// every cell entry names XLDAPR id 0 and every value entry an XLRICHVALUE
+/// block; `vm_rv` follows the value entries, which are counted either way.
 RichValueMetadata resolve_metadata(const MetadataModel& model);
 
 /// The 1-based cell-metadata entry naming XLDAPR, which a dynamic-array cell's
@@ -88,18 +97,16 @@ bool operator==(const OpaqueMetadataType& a, const OpaqueMetadataType& b) noexce
 bool operator==(const MetadataEntry& a, const MetadataEntry& b) noexcept;
 bool operator==(const MetadataModel& a, const MetadataModel& b) noexcept;
 
-/// `xl/metadata.xml` as a model, or nullopt when it holds an element or block
-/// the model does not carry; a type other than XLDAPR and XLRICHVALUE is kept opaque. Attributes the model has no field
-/// for are ignored, so a part is reproduced only when `serialize_metadata_xml` of the result equals its bytes.
+/// `xl/metadata.xml` as a model, or nullopt when its structure is malformed: a
+/// count that disagrees, a repeated entry list, an entry without its type and
+/// id, or a rich-value entry naming no block. A type other than XLDAPR and
+/// XLRICHVALUE is kept opaque and any other section is noted in `unmodelled`.
+/// Attributes the model has no field for are ignored, so a part is reproduced
+/// only when `serialize_metadata_xml` of the result equals its bytes.
 std::optional<MetadataModel> parse_metadata_xml_model(const std::vector<std::uint8_t>& metadata_xml);
 
 /// `xl/metadata.xml` for `model`, in the layout Excel writes.
 std::string serialize_metadata_xml(const MetadataModel& model);
-
-/// The number of `<bk>` entries under `<valueMetadata>`, whatever else the
-/// part holds; 0 without that element, nullopt when the part does not parse,
-/// has more than one, or its `count` is absent or differs.
-std::optional<std::size_t> metadata_xml_value_entry_count(const std::vector<std::uint8_t>& metadata_xml);
 
 /// `dynamic_array_cell_entry` of `xl/metadata.xml`'s model; 0 when the model
 /// refuses the part.

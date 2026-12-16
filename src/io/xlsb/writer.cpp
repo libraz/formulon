@@ -216,7 +216,7 @@ MetadataPlan BuildMetadataPlan(const Workbook& wb, const std::vector<std::vector
     assert(plan.rich.values.empty());
     plan.converted = converted;
     plan.generate_part = true;
-    plan.ifmd = find_dynamic_array_cell_meta_index(ByteSpan{converted->data(), converted->size()});
+    plan.ifmd = xldapr_cell_metadata_index(ByteSpan{converted->data(), converted->size()});
     return plan;
   }
   if (retained == nullptr) {
@@ -231,7 +231,7 @@ MetadataPlan BuildMetadataPlan(const Workbook& wb, const std::vector<std::vector
     // A retained part carries its own numbering, and its first entry is not
     // necessarily the dynamic-array one — it may hold rich-value or
     // cube-function metadata instead, or no dynamic-array type at all.
-    plan.ifmd = find_dynamic_array_cell_meta_index(ByteSpan{retained->bytes.data(), retained->bytes.size()});
+    plan.ifmd = xldapr_cell_metadata_index(ByteSpan{retained->bytes.data(), retained->bytes.size()});
   }
   return plan;
 }
