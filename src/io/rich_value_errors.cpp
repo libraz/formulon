@@ -269,16 +269,6 @@ bool AnyRichErrorSource(const Workbook& wb, bool with_opaque) {
   return false;
 }
 
-// Loads part `part` into `doc` and finds its `root` element by local name; false when it does not parse.
-bool LoadPart(pugi::xml_document& doc, const std::vector<std::uint8_t>& bytes, const char* part, const char* root,
-              pugi::xml_node* out) {
-  if (!load_xml_buffer(doc, bytes, "rich_value_errors", part)) {
-    return false;
-  }
-  *out = child_local(doc, root);
-  return true;
-}
-
 // ---------------------------------------------------------------------------
 // Reading
 // ---------------------------------------------------------------------------
@@ -721,8 +711,9 @@ std::vector<std::optional<RichError>> parse_rich_errors(const std::vector<std::u
   pugi::xml_document structures_doc;
   pugi::xml_node values_root;
   pugi::xml_node structures_root;
-  if (!LoadPart(values_doc, rdrichvalue, "rdrichvalue.xml", "rvData", &values_root) ||
-      !LoadPart(structures_doc, rdrichvaluestructure, "rdrichvaluestructure.xml", "rvStructures", &structures_root)) {
+  if (!load_xml_part_root(values_doc, rdrichvalue, "rich_value_errors", "rdrichvalue.xml", "rvData", &values_root) ||
+      !load_xml_part_root(structures_doc, rdrichvaluestructure, "rich_value_errors", "rdrichvaluestructure.xml",
+                          "rvStructures", &structures_root)) {
     return {};
   }
   // Per structure: its kind and its keys in document order, or no kind when foreign.

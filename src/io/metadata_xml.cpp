@@ -24,16 +24,6 @@ constexpr std::string_view kTypeAttrs =
     " minSupportedVersion=\"120000\" copy=\"1\" pasteAll=\"1\" pasteValues=\"1\" merge=\"1\" splitFirst=\"1\" "
     "rowColShift=\"1\" clearFormats=\"1\" clearComments=\"1\" assign=\"1\" coerce=\"1\"";
 
-// Loads part `part` into `doc` and finds its `root` element by local name; false when it does not parse.
-bool LoadPart(pugi::xml_document& doc, const std::vector<std::uint8_t>& bytes, const char* part, const char* root,
-              pugi::xml_node* out) {
-  if (!load_xml_buffer(doc, bytes, "metadata_xml", part)) {
-    return false;
-  }
-  *out = child_local(doc, root);
-  return true;
-}
-
 // The XLDAPR block Excel writes for every dynamic-array formula.
 bool StandardDynamicArrayBlock(const pugi::xml_node& bk) {
   pugi::xml_node props;
@@ -58,7 +48,7 @@ std::optional<MetadataModel> ParseMetadataXmlModel(const std::vector<std::uint8_
   };
   pugi::xml_document doc;
   pugi::xml_node root;
-  if (!LoadPart(doc, metadata_xml, "metadata.xml", "metadata", &root)) {
+  if (!load_xml_part_root(doc, metadata_xml, "metadata_xml", "metadata.xml", "metadata", &root)) {
     return refuse(kRichFallbackMetadataBlock);
   }
   MetadataModel model;
@@ -288,7 +278,7 @@ RichValueMetadata parse_metadata_xml(const std::vector<std::uint8_t>& metadata_x
 std::optional<std::size_t> metadata_xml_value_entry_count(const std::vector<std::uint8_t>& metadata_xml) {
   pugi::xml_document doc;
   pugi::xml_node root;
-  if (!LoadPart(doc, metadata_xml, "metadata.xml", "metadata", &root)) {
+  if (!load_xml_part_root(doc, metadata_xml, "metadata_xml", "metadata.xml", "metadata", &root)) {
     return std::nullopt;
   }
   std::size_t count = 0;

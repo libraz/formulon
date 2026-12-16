@@ -564,6 +564,15 @@ Expected<void, Error> load_xml_buffer_inplace(pugi::xml_document& doc, std::vect
   return PartParseResult(parse, reader_module, part_name);
 }
 
+bool load_xml_part_root(pugi::xml_document& doc, const std::vector<std::uint8_t>& bytes, std::string_view reader_module,
+                        std::string_view part_name, std::string_view root_local_name, pugi::xml_node* root) {
+  if (!load_xml_buffer(doc, bytes, reader_module, part_name)) {
+    return false;
+  }
+  *root = child_local(doc, root_local_name);
+  return true;
+}
+
 std::uint32_t parse_rgb_hex(std::string_view hex, std::uint32_t fallback) noexcept {
   if (hex.size() != 6 && hex.size() != 8) {
     return fallback;
