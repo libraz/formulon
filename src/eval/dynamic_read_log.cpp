@@ -3,6 +3,7 @@
 
 #include "eval/dynamic_read_log.h"
 
+#include <cassert>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -61,7 +62,8 @@ void DynamicReadLog::record_trampoline(void* user_data, std::string_view sheet, 
 }
 
 void DynamicReadLog::note_commit(CellNodeId cell, std::uint64_t ordinal) {
-  commits_[cell] = static_cast<std::size_t>(ordinal);
+  assert(!commits_indexed_);
+  commit_log_.emplace_back(cell, ordinal);
   if (full_capture_) {
     committed_in_recalc_.insert(cell);
   }
@@ -272,12 +274,21 @@ void DynamicReadLog::restore_prior_touches(Workbook& workbook, const std::vector
 void DynamicReadLog::clear_wave() {
   readers_.clear();
   reads_.clear();
+  commit_log_.clear();
   commits_.clear();
+  commits_indexed_ = false;
   iterative_members_.clear();
   active_ = false;
 }
 
 std::optional<std::uint64_t> DynamicReadLog::commit_ordinal(CellNodeId cell) const {
+  if (!commits_indexed_) {
+    commits_.reserve(commit_log_.size());
+    for (const auto& [committed, ordinal] : commit_log_) {
+      commits_[committed] = static_cast<std::size_t>(ordinal);
+    }
+    commits_indexed_ = true;
+  }
   const auto pos = commits_.find(cell);
   if (pos == commits_.end()) {
     return std::nullopt;

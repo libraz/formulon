@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -15,11 +16,13 @@
 
 #include "calc_settings.h"
 #include "cell.h"
+#include "eval/dynamic_read_log.h"
 #include "eval/function_registry.h"
 #include "eval/host_call.h"
 #include "eval/host_functions.h"
 #include "eval/recalc_engine.h"
 #include "eval/scheduler.h"
+#include "eval/volatile_tracker.h"
 #include "gtest/gtest.h"
 #include "sheet.h"
 #include "value.h"
@@ -921,6 +924,30 @@ TEST(ReadCircularity, IterativeCalcStillSolvesTheComponent) {
   Formula(wb, {0U, kA}, "=IF(FALSE,A1,5)");
   Recalc(wb);
   ExpectNumberAt(wb, {0U, kA}, 5.0, "IF(FALSE,A1,5)");
+}
+
+// A wave's commit ordinals are indexed only when first asked for; a cell
+// committed twice reports its later ordinal, an uncommitted one none, and a
+// cleared wave forgets them all.
+TEST(DynamicReadLogCommits, LaterCommitOfACellWinsAndAClearedWaveForgetsIt) {
+  Workbook wb = Workbook::create();
+  const eval::RecalcEngine& engine = wb.recalc_engine();
+  eval::VolatileTracker volatiles;
+  eval::DynamicReadLog log(wb, volatiles, engine.dep_graph());
+  const eval::CellNodeId a1{0U, 0U, kA};
+  const eval::CellNodeId b1{0U, 0U, kB};
+  log.note_commit(a1, 3U);
+  log.note_commit(b1, 4U);
+  log.note_commit(a1, 7U);
+  EXPECT_EQ(log.commit_ordinal(a1), std::optional<std::uint64_t>{7U});
+  EXPECT_EQ(log.commit_ordinal(b1), std::optional<std::uint64_t>{4U});
+  EXPECT_FALSE(log.commit_ordinal(eval::CellNodeId{0U, 1U, kA}).has_value());
+
+  log.clear_wave();
+  EXPECT_FALSE(log.commit_ordinal(a1).has_value());
+  log.clear_wave();
+  log.note_commit(b1, 9U);
+  EXPECT_EQ(log.commit_ordinal(b1), std::optional<std::uint64_t>{9U});
 }
 
 }  // namespace

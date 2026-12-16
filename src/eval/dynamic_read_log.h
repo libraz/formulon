@@ -28,6 +28,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "eval/declared_rect.h"
@@ -94,6 +95,8 @@ class DynamicReadLog {
   static void record_trampoline(void* user_data, std::string_view sheet, const DeclaredRect& rect);
 
   /// Notes that `cell` was committed at `ordinal`; the latest one wins.
+  /// Every commit of a wave precedes its first `commit_ordinal` call.
+  /// Called from the recalc thread only: pooled workers carry no log.
   void note_commit(CellNodeId cell, std::uint64_t ordinal);
 
   /// Tags `cell` as a member of cyclic component `component` that the
@@ -166,7 +169,11 @@ class DynamicReadLog {
   const DepGraph& graph_;
   CellIndex readers_;
   std::vector<DynamicRead> reads_;
-  CellIndex commits_;
+  // The wave's commits in order; `commits_` indexes them on the first
+  // `commit_ordinal` call, which only a wave with dynamic reads makes.
+  std::vector<std::pair<CellNodeId, std::uint64_t>> commit_log_;
+  mutable CellIndex commits_;
+  mutable bool commits_indexed_ = false;
   CellIndex iterative_members_;
   std::unordered_set<CellNodeId, CellNodeIdHash> committed_in_recalc_;
   Arena prior_arena_;
