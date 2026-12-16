@@ -14,7 +14,6 @@
 #include "io/ooxml_defs.h"
 #include "io/rich_values.h"
 #include "io/xml_utils.h"
-#include "io/xsd_int.h"
 #include "pugixml.hpp"
 
 namespace formulon {
@@ -41,11 +40,6 @@ bool LoadPart(pugi::xml_document& doc, const std::vector<std::uint8_t>& bytes, c
   }
   *out = child_local(doc, root);
   return true;
-}
-
-bool UintAttr(const pugi::xml_node& node, const char* name, std::uint32_t* out) {
-  const pugi::xml_attribute attr = node.attribute(name);
-  return attr && parse_xsd_nonneg_int(attr.value(), out);
 }
 
 // The XLDAPR block Excel writes for every dynamic-array formula.
@@ -106,8 +100,8 @@ std::optional<MetadataModel> ParseMetadataXmlModel(const std::vector<std::uint8_
       for (pugi::xml_node bk : child.children()) {
         pugi::xml_node ext = child_local(child_local(bk, "extLst"), "ext");
         const pugi::xml_node rvb = child_local(ext, "rvb");
-        std::uint32_t i = 0;
-        if (!UintAttr(rvb, "i", &i)) {
+        const std::optional<std::uint32_t> i = parse_xml_u32_attr_strict(rvb.attribute("i"));
+        if (!i) {
           return refuse(kRichFallbackMetadataBlock);
         }
         for (pugi::xml_attribute attr = rvb.first_attribute(); attr; attr = attr.next_attribute()) {
@@ -116,16 +110,18 @@ std::optional<MetadataModel> ParseMetadataXmlModel(const std::vector<std::uint8_
             return refuse(kRichFallbackRvbAttribute);
           }
         }
-        model.rich_blocks.push_back(i);
+        model.rich_blocks.push_back(*i);
       }
     } else if (element == "cellMetadata" || element == "valueMetadata") {
       const bool cell = element == "cellMetadata";
       for (pugi::xml_node bk : child.children()) {
         const pugi::xml_node rc = child_local(bk, "rc");
-        MetadataEntry entry;
-        if (!UintAttr(rc, "t", &entry.type) || !UintAttr(rc, "v", &entry.id) || rc.next_sibling()) {
+        const std::optional<std::uint32_t> type = parse_xml_u32_attr_strict(rc.attribute("t"));
+        const std::optional<std::uint32_t> id = parse_xml_u32_attr_strict(rc.attribute("v"));
+        if (!type || !id || rc.next_sibling()) {
           return refuse(kRichFallbackMetadataBlock);
         }
+        const MetadataEntry entry{*type, *id};
         // A value entry names a block declared before it.
         if (!cell && entry.id >= model.rich_blocks.size()) {
           return refuse(kRichFallbackMetadataBlock);
@@ -318,8 +314,8 @@ std::optional<std::size_t> metadata_xml_value_entry_count(const std::vector<std:
         ++count;
       }
     }
-    std::uint32_t declared = 0;
-    if (!UintAttr(child, "count", &declared) || declared != count) {
+    const std::optional<std::uint32_t> declared = parse_xml_u32_attr_strict(child.attribute("count"));
+    if (!declared || *declared != count) {
       return std::nullopt;
     }
   }

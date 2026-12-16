@@ -291,11 +291,6 @@ bool LoadPart(pugi::xml_document& doc, const std::vector<std::uint8_t>& bytes, c
 // Reading
 // ---------------------------------------------------------------------------
 
-bool UintAttr(const pugi::xml_node& node, const char* name, std::uint32_t* out) {
-  const pugi::xml_attribute attr = node.attribute(name);
-  return attr && parse_xsd_nonneg_int(attr.value(), out);
-}
-
 // Accepts `v` only when its key set and values are measured.
 bool Measured(const RichError& v) {
   switch (v.kind) {
@@ -757,9 +752,10 @@ std::vector<std::optional<RichError>> parse_rich_errors(const std::vector<std::u
   }
   std::vector<std::optional<RichError>> out;
   for (pugi::xml_node rv : values_root.children()) {
-    std::uint32_t s = 0;
+    const std::optional<std::uint32_t> index = parse_xml_u32_attr_strict(rv.attribute("s"));
+    const std::uint32_t s = index.value_or(0U);
     std::optional<RichError> parsed;
-    if (UintAttr(rv, "s", &s) && s < structures.size() && structures[s].kind.has_value()) {
+    if (index && s < structures.size() && structures[s].kind.has_value()) {
       RichError v;
       v.kind = *structures[s].kind;
       std::size_t i = 0;
