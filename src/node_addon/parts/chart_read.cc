@@ -35,16 +35,8 @@ bool Step(fm_status_t& rc, fm_status_t next) {
   return rc == 0;
 }
 
-Napi::Value OptionalNumber(Napi::Env env, int32_t has, double v) {
-  return has != 0 ? JsNumber(env, v) : env.Null();
-}
-
-Napi::Value StringOrNull(Napi::Env env, const char* s) {
-  return s != nullptr ? JsString(env, s) : env.Null();
-}
-
 Napi::Value TriToJs(Napi::Env env, int32_t tri) {
-  return tri == FM_TRISTATE_DEFAULT ? env.Null() : Napi::Boolean::New(env, tri == FM_TRISTATE_TRUE);
+  return tri == FM_TRISTATE_DEFAULT ? env.Null() : JsBool(env, tri == FM_TRISTATE_TRUE);
 }
 
 // A title of kind NONE is no title.
@@ -111,7 +103,7 @@ Napi::Value FillOrNull(Napi::Env env, const fm_chart_fill_t& f) {
   }
   Napi::Object o = Napi::Object::New(env);
   o.Set("color", DrawingColorOrNull(env, f.color));
-  o.Set("transparencyPct", OptionalNumber(env, f.has_transparency_pct, f.transparency_pct));
+  o.Set("transparencyPct", JsNumberOrNull(env, f.has_transparency_pct, f.transparency_pct));
   o.Set("none", JsBool(env, f.none));
   o.Set("other", JsBool(env, f.other));
   return o;
@@ -125,9 +117,9 @@ Napi::Value LineOrNull(Napi::Env env, const fm_chart_line_t& l) {
   }
   Napi::Object o = Napi::Object::New(env);
   o.Set("color", DrawingColorOrNull(env, l.color));
-  o.Set("transparencyPct", OptionalNumber(env, l.has_transparency_pct, l.transparency_pct));
-  o.Set("widthPt", OptionalNumber(env, l.has_width_pt, l.width_pt));
-  o.Set("dash", OptionalNumber(env, l.has_dash, l.dash));
+  o.Set("transparencyPct", JsNumberOrNull(env, l.has_transparency_pct, l.transparency_pct));
+  o.Set("widthPt", JsNumberOrNull(env, l.has_width_pt, l.width_pt));
+  o.Set("dash", JsNumberOrNull(env, l.has_dash, l.dash));
   o.Set("none", JsBool(env, l.none));
   o.Set("other", JsBool(env, l.other));
   o.Set("headEnd", LineEndOrNull(env, l.has_head_end, l.head_end));
@@ -142,7 +134,7 @@ namespace {
 Napi::Object MarkerToJs(Napi::Env env, const fm_chart_marker_t& m) {
   Napi::Object o = Napi::Object::New(env);
   o.Set("symbol", JsNumber(env, m.symbol));
-  o.Set("sizePt", OptionalNumber(env, m.has_size_pt, m.size_pt));
+  o.Set("sizePt", JsNumberOrNull(env, m.has_size_pt, m.size_pt));
   o.Set("fill", FillOrNull(env, m.fill));
   o.Set("line", LineOrNull(env, m.line));
   return o;
@@ -155,12 +147,12 @@ Napi::Object LabelsToJs(Napi::Env env, const fm_chart_labels_t& l) {
   o.Set("showSeries", JsBool(env, l.show_series));
   o.Set("showPercent", JsBool(env, l.show_percent));
   o.Set("showLegendKey", JsBool(env, l.show_legend_key));
-  o.Set("separator", StringOrNull(env, l.separator));
-  o.Set("position", OptionalNumber(env, l.has_position, l.position));
-  o.Set("numberFormat", StringOrNull(env, l.number_format));
+  o.Set("separator", JsStringOrNullIfNull(env, l.separator));
+  o.Set("position", JsNumberOrNull(env, l.has_position, l.position));
+  o.Set("numberFormat", JsStringOrNullIfNull(env, l.number_format));
   o.Set("sourceLinked", JsBool(env, l.source_linked));
   o.Set("fontColor", ColorSpecOrNull(env, l.font_color));
-  o.Set("fontSizePt", OptionalNumber(env, l.has_font_size_pt, l.font_size_pt));
+  o.Set("fontSizePt", JsNumberOrNull(env, l.has_font_size_pt, l.font_size_pt));
   o.Set("deleted", JsBool(env, l.deleted));
   return o;
 }
@@ -230,12 +222,12 @@ Napi::Object PlotToJs(Napi::Env env, const fm_chart_t* chart, size_t index, fm_s
                               ? env.Null()
                               : Napi::Value(JsNumber(env, p.extended_layout)));
   o.Set("barDirection", p.bar_direction == FM_CHART_BAR_DIRECTION_ABSENT ? env.Null() : JsNumber(env, p.bar_direction));
-  o.Set("grouping", OptionalNumber(env, p.has_grouping, p.grouping));
-  o.Set("varyColors", Napi::Boolean::New(env, p.vary_colors == FM_TRISTATE_TRUE));
-  o.Set("gapWidthPct", OptionalNumber(env, p.has_gap_width_pct, p.gap_width_pct));
-  o.Set("overlapPct", OptionalNumber(env, p.has_overlap_pct, p.overlap_pct));
-  o.Set("holeSizePct", OptionalNumber(env, p.has_hole_size_pct, p.hole_size_pct));
-  o.Set("firstSliceAngleDeg", OptionalNumber(env, p.has_first_slice_angle_deg, p.first_slice_angle_deg));
+  o.Set("grouping", JsNumberOrNull(env, p.has_grouping, p.grouping));
+  o.Set("varyColors", JsBool(env, p.vary_colors == FM_TRISTATE_TRUE));
+  o.Set("gapWidthPct", JsNumberOrNull(env, p.has_gap_width_pct, p.gap_width_pct));
+  o.Set("overlapPct", JsNumberOrNull(env, p.has_overlap_pct, p.overlap_pct));
+  o.Set("holeSizePct", JsNumberOrNull(env, p.has_hole_size_pct, p.hole_size_pct));
+  o.Set("firstSliceAngleDeg", JsNumberOrNull(env, p.has_first_slice_angle_deg, p.first_slice_angle_deg));
   Napi::Array axis_ids = Napi::Array::New(env);
   for (size_t i = 0; i < p.axis_id_count && rc == 0; ++i) {
     uint32_t id = 0;
@@ -260,14 +252,14 @@ Napi::Object AxisToJs(Napi::Env env, const fm_chart_axis_info_t& a) {
   o.Set("visible", JsBool(env, a.visible));
   o.Set("crossAxis", JsNumber(env, a.cross_axis));
   o.Set("crosses", JsIndexOrNull(env, a.crosses));
-  o.Set("crossesAt", OptionalNumber(env, a.has_crosses_at, a.crosses_at));
-  o.Set("min", OptionalNumber(env, a.has_min, a.min));
-  o.Set("max", OptionalNumber(env, a.has_max, a.max));
-  o.Set("majorUnit", OptionalNumber(env, a.has_major_unit, a.major_unit));
-  o.Set("minorUnit", OptionalNumber(env, a.has_minor_unit, a.minor_unit));
-  o.Set("logBase", OptionalNumber(env, a.has_log_base, a.log_base));
+  o.Set("crossesAt", JsNumberOrNull(env, a.has_crosses_at, a.crosses_at));
+  o.Set("min", JsNumberOrNull(env, a.has_min, a.min));
+  o.Set("max", JsNumberOrNull(env, a.has_max, a.max));
+  o.Set("majorUnit", JsNumberOrNull(env, a.has_major_unit, a.major_unit));
+  o.Set("minorUnit", JsNumberOrNull(env, a.has_minor_unit, a.minor_unit));
+  o.Set("logBase", JsNumberOrNull(env, a.has_log_base, a.log_base));
   o.Set("reversed", JsBool(env, a.reversed));
-  o.Set("numberFormat", StringOrNull(env, a.number_format));
+  o.Set("numberFormat", JsStringOrNullIfNull(env, a.number_format));
   o.Set("sourceLinked", JsBool(env, a.source_linked));
   o.Set("title", TitleToJs(env, a.title));
   o.Set("majorGridlines", JsBool(env, a.major_gridlines));
@@ -317,7 +309,7 @@ Napi::Object ChartToJs(Napi::Env env, const fm_chart_t* chart, fm_status_t& rc) 
   o.Set("plotVisibleOnly", TriToJs(env, info.plot_visible_only));
   o.Set("naAsBlank", TriToJs(env, info.na_as_blank));
   o.Set("date1904", JsBool(env, info.date1904));
-  o.Set("style", OptionalNumber(env, info.has_style, info.style));
+  o.Set("style", JsNumberOrNull(env, info.has_style, info.style));
   o.Set("chartArea", AreaPaintToJs(env, info.chart_area));
   o.Set("plotArea", AreaPaintToJs(env, info.plot_area));
 
@@ -401,7 +393,7 @@ Napi::Object DataSeriesToJs(Napi::Env env, const fm_chart_data_t* data, size_t i
   }
   o.Set("plotIndex", JsNumber(env, static_cast<double>(s.plot_index)));
   o.Set("seriesId", JsNumber(env, s.series_id));
-  o.Set("name", StringOrNull(env, s.name));
+  o.Set("name", JsStringOrNullIfNull(env, s.name));
   o.Set("numberFormat", JsString(env, s.number_format));
   o.Set("xNumberFormat", JsStringOrNull(env, s.x_number_format));
   o.Set("filtered", JsBool(env, s.filtered));
@@ -474,7 +466,7 @@ Napi::Object ChartDataToJs(Napi::Env env, const fm_chart_data_t* data, fm_status
     series.Set(static_cast<uint32_t>(i), DataSeriesToJs(env, data, i, rc));
   }
   o.Set("series", series);
-  o.Set("titleText", StringOrNull(env, info.title_text));
+  o.Set("titleText", JsStringOrNullIfNull(env, info.title_text));
 
   Napi::Array axis_titles = Napi::Array::New(env);
   for (size_t i = 0; i < info.axis_title_count && rc == 0; ++i) {

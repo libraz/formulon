@@ -372,7 +372,7 @@ Napi::Value EvaluateAutoFilterImpl(const Napi::CallbackInfo& info, const fm_work
   }
   Napi::Array match = Napi::Array::New(env, flags.size());
   for (size_t i = 0; i < flags.size(); ++i) {
-    match.Set(static_cast<uint32_t>(i), Napi::Boolean::New(env, flags[i] != 0));
+    match.Set(static_cast<uint32_t>(i), JsBool(env, flags[i]));
   }
   Napi::Object out = Napi::Object::New(env);
   out.Set("firstRow", JsNumber(env, first));

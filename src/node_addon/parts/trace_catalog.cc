@@ -170,7 +170,7 @@ Napi::Value Workbook::GetExternalLink(const Napi::CallbackInfo& info) {
   item.Set("relId", JsString(env, rec.rel_id));
   item.Set("partPath", JsString(env, rec.part_path));
   item.Set("target", JsStringOrNull(env, rec.target));
-  item.Set("targetExternal", Napi::Boolean::New(env, rec.target_external != 0));
+  item.Set("targetExternal", JsBool(env, rec.target_external));
   item.Set("kind", Napi::Number::New(env, rec.kind));
   return item;
 }
@@ -257,7 +257,7 @@ fm_status_t CollectLocaleErrorNames(Napi::Env env, const std::string& profile_id
     Napi::Object item = Napi::Object::New(env);
     item.Set("canonical", JsString(env, canonical));
     item.Set("localized", JsString(env, localized));
-    item.Set("measured", Napi::Boolean::New(env, measured != 0));
+    item.Set("measured", JsBool(env, measured));
     list.Set(static_cast<uint32_t>(i), item);
   }
   return rc;
@@ -284,11 +284,11 @@ Napi::Value LocaleFacts(const Napi::CallbackInfo& info) {
   facts.Set("falseName", str(f.false_name));
   facts.Set("dateOrder", Napi::Number::New(env, static_cast<int32_t>(f.date_order)));
   facts.Set("currencySymbol", str(f.currency_symbol));
-  facts.Set("currencySuffix", Napi::Boolean::New(env, f.currency_suffix != 0));
-  facts.Set("currencySpace", Napi::Boolean::New(env, f.currency_space != 0));
+  facts.Set("currencySuffix", JsBool(env, f.currency_suffix));
+  facts.Set("currencySpace", JsBool(env, f.currency_space));
   facts.Set("currencyDefaultDecimals", Napi::Number::New(env, f.currency_default_decimals));
-  facts.Set("measured", Napi::Boolean::New(env, f.measured != 0));
-  facts.Set("collationMeasured", Napi::Boolean::New(env, f.collation_measured != 0));
+  facts.Set("measured", JsBool(env, f.measured));
+  facts.Set("collationMeasured", JsBool(env, f.collation_measured));
   Napi::Array errors = Napi::Array::New(env);
   rc = CollectLocaleErrorNames(env, profile_id, errors);
   facts.Set("errorNames", errors);

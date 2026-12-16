@@ -28,15 +28,6 @@ Napi::Object ParallelRecalcStatsToJs(Napi::Env env, const fm_parallel_recalc_sta
   return stats_obj;
 }
 
-// The saved bytes, or the save's failure; the buffer is released either way.
-Napi::Value SavedBytesOrThrow(Napi::Env env, fm_status_t rc, uint8_t* buf, std::size_t len) {
-  if (rc != 0) {
-    fm_buffer_destroy(buf);
-    return ThrowStatus(env, rc);
-  }
-  return TakeSavedBytes(env, buf, len);
-}
-
 // The `WorkbookFormat` ordinal at `info[0]`, `Xlsx` when omitted. The guard admits any uint32; an ordinal past
 // the enum, one beyond the int32 range included, reaches the C call as an invalid one.
 int32_t FormatArg(const Napi::CallbackInfo& info) {
@@ -436,7 +427,7 @@ Napi::Value Workbook::GetIterative(const Napi::CallbackInfo& info) {
     return ThrowStatus(env, rc);
   }
   Napi::Object out = Napi::Object::New(env);
-  out.Set("enabled", Napi::Boolean::New(env, settings.enabled != 0));
+  out.Set("enabled", JsBool(env, settings.enabled));
   out.Set("maxIterations", Napi::Number::New(env, settings.max_iterations));
   out.Set("maxChange", Napi::Number::New(env, settings.max_change));
   return out;

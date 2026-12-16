@@ -157,7 +157,7 @@ Napi::Object DefinedNameToJs(Napi::Env env, const fm_defined_name_t& d) {
   item.Set("formula", JsString(env, d.formula));
   item.Set("scope", JsIndexOrNull(env, d.local_sheet_id));
   item.Set("comment", JsStringOrNull(env, d.comment));
-  item.Set("hidden", Napi::Boolean::New(env, d.hidden != 0));
+  item.Set("hidden", JsBool(env, d.hidden));
   return item;
 }
 
@@ -318,8 +318,7 @@ Napi::Value Workbook::TableAt(const Napi::CallbackInfo& info) {
           Napi::Object c = Napi::Object::New(env);
           c.Set("name", JsString(env, columns[i].name));
           c.Set("totalsRowFunction", JsNumber(env, columns[i].totals_row_function));
-          c.Set("totalsRowLabel",
-                columns[i].totals_row_label != nullptr ? JsString(env, columns[i].totals_row_label) : env.Null());
+          c.Set("totalsRowLabel", JsStringOrNullIfNull(env, columns[i].totals_row_label));
           c.Set("totalsRowFormula", has_totals_formula[i] ? Napi::String::New(env, totals_formulas[i]) : env.Null());
           c.Set("calculatedFormula",
                 has_calculated_formula[i] ? Napi::String::New(env, calculated_formulas[i]) : env.Null());
@@ -588,7 +587,7 @@ Napi::Value Workbook::HasPassthrough(const Napi::CallbackInfo& info) {
   const std::string path = ArgString(info, 0);
   int32_t present = 0;
   const fm_status_t rc = fm_workbook_has_passthrough(handle_, path.c_str(), &present);
-  return ValueOrThrow(env, rc, Napi::Boolean::New(env, present != 0));
+  return ValueOrThrow(env, rc, JsBool(env, present));
 }
 
 Napi::Value Workbook::PivotLayout(const Napi::CallbackInfo& info) {

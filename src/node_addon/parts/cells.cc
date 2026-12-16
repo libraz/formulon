@@ -232,7 +232,7 @@ Napi::Value Workbook::GetCellPhoneticProperties(const Napi::CallbackInfo& info) 
   out.Set("fontIndex", Napi::Number::New(env, record.font_index));
   out.Set("type", Napi::Number::New(env, record.type));
   out.Set("alignment", Napi::Number::New(env, record.alignment));
-  out.Set("stated", Napi::Boolean::New(env, record.stated != 0));
+  out.Set("stated", JsBool(env, record.stated));
   return out;
 }
 
@@ -301,7 +301,7 @@ Napi::Value Workbook::EvaluateConditionalFormula(const Napi::CallbackInfo& info)
   fm_value_t v{};
   fm_status_t rc = fm_sheet_evaluate_cf_formula(handle_, address.sheet, address.row, address.col, anchor_row,
                                                 anchor_col, formula.c_str(), &v);
-  return ValueOrThrow(env, rc, Napi::Boolean::New(env, v.u.boolean != 0));
+  return ValueOrThrow(env, rc, JsBool(env, v.u.boolean));
 }
 
 Napi::Value Workbook::GetLambdaText(const Napi::CallbackInfo& info) {
@@ -379,7 +379,7 @@ Napi::Value CellsPageResult(Napi::Env env, fm_cell_range_t* page, fm_status_t rc
     Napi::Object cell = Napi::Object::New(env);
     cell.Set("row", Napi::Number::New(env, row));
     cell.Set("col", Napi::Number::New(env, col));
-    cell.Set("formula", formula != nullptr ? static_cast<Napi::Value>(Napi::String::New(env, formula)) : env.Null());
+    cell.Set("formula", JsStringOrNullIfNull(env, formula));
     cell.Set("value", ValueToJs(env, value));
     cells.Set(static_cast<uint32_t>(i), cell);
   }
@@ -447,7 +447,7 @@ Napi::Value Workbook::ValidateValue(const Napi::CallbackInfo& info) {
     return ThrowStatus(env, rc);
   }
   Napi::Object out = Napi::Object::New(env);
-  out.Set("valid", Napi::Boolean::New(env, outcome.valid != 0));
+  out.Set("valid", JsBool(env, outcome.valid));
   out.Set("ruleId", outcome.has_rule != 0 ? Napi::Value(JsString(env, outcome.rule_id)) : env.Null());
   out.Set("errorStyle", JsNumberOrNull(env, outcome.has_rule, static_cast<uint32_t>(outcome.error_style)));
   return out;

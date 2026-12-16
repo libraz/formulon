@@ -22,10 +22,10 @@ Napi::Object CellStyleToJs(Napi::Env env, const fm_cell_style_t& cs) {
   Napi::Object out = Napi::Object::New(env);
   out.Set("name", JsString(env, cs.name));
   out.Set("styleXfIndex", Napi::Number::New(env, cs.style_xf_index));
-  out.Set("builtinId", cs.has_builtin_id != 0 ? Napi::Value(Napi::Number::New(env, cs.builtin_id)) : env.Null());
+  out.Set("builtinId", JsNumberOrNull(env, cs.has_builtin_id, cs.builtin_id));
   out.Set("outlineLevel", Napi::Number::New(env, cs.outline_level));
-  out.Set("hidden", Napi::Boolean::New(env, cs.hidden != 0));
-  out.Set("customBuiltin", Napi::Boolean::New(env, cs.custom_builtin != 0));
+  out.Set("hidden", JsBool(env, cs.hidden));
+  out.Set("customBuiltin", JsBool(env, cs.custom_builtin));
   return out;
 }
 
@@ -41,7 +41,7 @@ Napi::Object TableStyleToJs(Napi::Env env, const fm_table_style_t& style) {
     Napi::Object e = Napi::Object::New(env);
     e.Set("type", Napi::Number::New(env, element.type));
     e.Set("size", Napi::Number::New(env, element.size));
-    e.Set("dxfIndex", element.has_dxf_index != 0 ? Napi::Value(Napi::Number::New(env, element.dxf_index)) : env.Null());
+    e.Set("dxfIndex", JsNumberOrNull(env, element.has_dxf_index, element.dxf_index));
     elements.Set(i, e);
   }
   out.Set("elements", elements);

@@ -260,22 +260,22 @@ bool ReadHostFunctionCarrier(Napi::Env env, const Napi::Value& input, std::int32
 Napi::Object HostFunctionInfoToJs(Napi::Env env, const fm_host_function_info_t& record) {
   Napi::Object out = Napi::Object::New(env);
   out.Set("name", JsString(env, record.name));
-  out.Set("description", record.description == nullptr ? env.Null() : JsString(env, record.description));
+  out.Set("description", JsStringOrNullIfNull(env, record.description));
   Napi::Array params = Napi::Array::New(env, record.params_count);
   for (std::uint32_t index = 0; index < record.params_count; ++index) {
     const fm_host_param_t& param = record.params[index];
     Napi::Object item = Napi::Object::New(env);
     item.Set("name", JsString(env, param.name));
-    item.Set("description", param.description == nullptr ? env.Null() : JsString(env, param.description));
+    item.Set("description", JsStringOrNullIfNull(env, param.description));
     item.Set("kind", Napi::Number::New(env, param.kind));
-    item.Set("optional", Napi::Boolean::New(env, param.optional != 0));
+    item.Set("optional", JsBool(env, param.optional));
     params.Set(index, item);
   }
   out.Set("params", params);
   out.Set("repeatingCount", Napi::Number::New(env, record.repeating_count));
   out.Set("minArity", Napi::Number::New(env, record.min_arity));
   out.Set("maxArity", Napi::Number::New(env, record.max_arity));
-  out.Set("recalcAlways", Napi::Boolean::New(env, record.recalc_always != 0));
+  out.Set("recalcAlways", JsBool(env, record.recalc_always));
   out.Set("mode", Napi::Number::New(env, record.mode));
   return out;
 }
@@ -891,7 +891,7 @@ Napi::Value Workbook::HasPendingHostCalls(const Napi::CallbackInfo& info) {
   }
   std::int32_t pending = 0;
   const fm_status_t rc = fm_workbook_has_pending_host_calls(handle_, &pending);
-  return ValueOrThrow(env, rc, Napi::Boolean::New(env, pending != 0));
+  return ValueOrThrow(env, rc, JsBool(env, pending));
 }
 
 Napi::Value Workbook::ThrowDeferredHostCallbackStatus(Napi::Env env, const DeferredHostCallbackStatus& status) {
@@ -967,7 +967,7 @@ fm_status_t Workbook::HostFunctionTrampoline(fm_host_call_t* call, void* user_da
     return rc;
   }
   Napi::Object call_object = Napi::Object::New(env);
-  call_object.Set("date1904", Napi::Boolean::New(env, date1904 != 0));
+  call_object.Set("date1904", JsBool(env, date1904));
   if (caller_present != 0) {
     Napi::Object caller = Napi::Object::New(env);
     caller.Set("sheetIndex", Napi::Number::New(env, caller_info.sheet_index));

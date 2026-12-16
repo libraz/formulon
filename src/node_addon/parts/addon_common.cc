@@ -739,6 +739,14 @@ Napi::Value ThrowStatus(Napi::Env env, fm_status_t rc) {
   return ThrowFormulonError(env, rc, message, context, parse_error);
 }
 
+Napi::Value SavedBytesOrThrow(Napi::Env env, fm_status_t rc, uint8_t* bytes, std::size_t len) {
+  if (rc != 0) {
+    fm_buffer_destroy(bytes);
+    return ThrowStatus(env, rc);
+  }
+  return TakeSavedBytes(env, bytes, len);
+}
+
 Napi::Value ThrowBindingStatus(Napi::Env env, fm_status_t code, const std::string& message) {
   if (env.IsExceptionPending()) {
     return env.Undefined();
@@ -784,7 +792,7 @@ Napi::Value ValueToJs(Napi::Env env, const fm_value_t& v) {
       o.Set("number", Napi::Number::New(env, v.u.number));
       break;
     case FM_VALUE_KIND_BOOL:
-      o.Set("boolean", Napi::Boolean::New(env, v.u.boolean != 0));
+      o.Set("boolean", JsBool(env, v.u.boolean));
       break;
     case FM_VALUE_KIND_TEXT:
       o.Set("text", JsString(env, v.u.text));
@@ -916,7 +924,7 @@ Napi::Object TranslateCfMatch(Napi::Env env, const fm_cf_match_info_t& m) {
   // Each kind carries only its own fields.
   switch (m.kind) {
     case FM_CF_MATCH_KIND_DIFFERENTIAL_FORMAT:
-      o.Set("dxfIndex", m.has_dxf_index != 0 ? Napi::Value(Napi::Number::New(env, m.dxf_index)) : env.Null());
+      o.Set("dxfIndex", JsNumberOrNull(env, m.has_dxf_index, m.dxf_index));
       break;
     case FM_CF_MATCH_KIND_COLOR_SCALE:
       o.Set("color", ColorSpecToJs(env, m.color));
@@ -925,11 +933,11 @@ Napi::Object TranslateCfMatch(Napi::Env env, const fm_cf_match_info_t& m) {
       Napi::Object bar = Napi::Object::New(env);
       bar.Set("lengthPct", Napi::Number::New(env, m.bar_length_pct));
       bar.Set("axisPositionPct", Napi::Number::New(env, m.bar_axis_position_pct));
-      bar.Set("isNegative", Napi::Boolean::New(env, m.bar_is_negative != 0));
+      bar.Set("isNegative", JsBool(env, m.bar_is_negative));
       bar.Set("fill", ColorSpecToJs(env, m.bar_fill));
       bar.Set("border",
               m.bar_border.kind != FM_COLOR_KIND_NONE ? Napi::Value(ColorSpecToJs(env, m.bar_border)) : env.Null());
-      bar.Set("gradient", Napi::Boolean::New(env, m.bar_gradient != 0));
+      bar.Set("gradient", JsBool(env, m.bar_gradient));
       bar.Set("direction", Napi::Number::New(env, static_cast<int32_t>(m.bar_direction)));
       o.Set("bar", bar);
       break;
@@ -976,7 +984,7 @@ Napi::Object SpillInfoToJs(Napi::Env env, const fm_spill_info_t& spill) {
   anchor.Set("row", Napi::Number::New(env, spill.anchor.row));
   anchor.Set("col", Napi::Number::New(env, spill.anchor.col));
   out.Set("anchor", anchor);
-  out.Set("blocked", Napi::Boolean::New(env, spill.blocked != 0));
+  out.Set("blocked", JsBool(env, spill.blocked));
   out.Set("cause",
           spill.cause != FM_SPILL_CAUSE_ABSENT ? Napi::Value(Napi::Number::New(env, spill.cause)) : env.Null());
   out.Set("rect", RangeToJs(env, spill.rect));
@@ -1003,6 +1011,10 @@ Napi::Value JsStringOrNull(Napi::Env env, const char* s) {
   return s != nullptr && s[0] != '\0' ? Napi::Value(Napi::String::New(env, s)) : env.Null();
 }
 
+Napi::Value JsStringOrNullIfNull(Napi::Env env, const char* s) {
+  return s != nullptr ? JsString(env, s) : env.Null();
+}
+
 Napi::Value JsIndexOrNull(Napi::Env env, int32_t v) {
   return v >= 0 ? Napi::Value(Napi::Number::New(env, v)) : env.Null();
 }
@@ -1012,7 +1024,7 @@ Napi::Value JsNumberOrNull(Napi::Env env, int32_t present, double v) {
 }
 
 Napi::Value JsBoolOrNull(Napi::Env env, int32_t present, int32_t v) {
-  return present != 0 ? Napi::Value(Napi::Boolean::New(env, v != 0)) : env.Null();
+  return present != 0 ? JsBool(env, v) : env.Null();
 }
 
 Napi::Value PrintTitlesToJs(Napi::Env env, const fm_print_titles_t& titles) {

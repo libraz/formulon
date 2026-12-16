@@ -134,12 +134,12 @@ Napi::Object AlignmentXmlToJs(Napi::Env env, const std::string& xml) {
   Napi::Object out = Napi::Object::New(env);
   out.Set("horizontal", Napi::Number::New(env, XmlEnumOrdinal(xml, "horizontal", kHorizontalAlignNames, 0U)));
   out.Set("vertical", Napi::Number::New(env, XmlEnumOrdinal(xml, "vertical", kVerticalAlignNames, 2U)));
-  out.Set("wrapText", Napi::Boolean::New(env, XmlFlag(xml, "wrapText", false)));
-  out.Set("shrinkToFit", Napi::Boolean::New(env, XmlFlag(xml, "shrinkToFit", false)));
+  out.Set("wrapText", JsBool(env, XmlFlag(xml, "wrapText", false)));
+  out.Set("shrinkToFit", JsBool(env, XmlFlag(xml, "shrinkToFit", false)));
   out.Set("indent", Napi::Number::New(env, XmlNumber(xml, "indent", 0.0)));
   out.Set("textRotation", Napi::Number::New(env, XmlNumber(xml, "textRotation", 0.0)));
   out.Set("readingOrder", Napi::Number::New(env, XmlNumber(xml, "readingOrder", 0.0)));
-  out.Set("justifyLastLine", Napi::Boolean::New(env, XmlFlag(xml, "justifyLastLine", false)));
+  out.Set("justifyLastLine", JsBool(env, XmlFlag(xml, "justifyLastLine", false)));
   out.Set("relativeIndent", Napi::Number::New(env, XmlNumber(xml, "relativeIndent", 0.0)));
   return out;
 }
@@ -147,8 +147,8 @@ Napi::Object AlignmentXmlToJs(Napi::Env env, const std::string& xml) {
 /// The `CellProtection` record of a serialized `<protection/>`.
 Napi::Object ProtectionXmlToJs(Napi::Env env, const std::string& xml) {
   Napi::Object out = Napi::Object::New(env);
-  out.Set("locked", Napi::Boolean::New(env, XmlFlag(xml, "locked", true)));
-  out.Set("hidden", Napi::Boolean::New(env, XmlFlag(xml, "hidden", false)));
+  out.Set("locked", JsBool(env, XmlFlag(xml, "locked", true)));
+  out.Set("hidden", JsBool(env, XmlFlag(xml, "hidden", false)));
   return out;
 }
 
@@ -300,8 +300,8 @@ Napi::Object BorderRecordToJs(Napi::Env env, const fm_border_t& b) {
   out.Set("top", BorderSideToJs(env, b.top));
   out.Set("bottom", BorderSideToJs(env, b.bottom));
   out.Set("diagonal", BorderSideToJs(env, b.diagonal));
-  out.Set("diagonalUp", Napi::Boolean::New(env, b.diagonal_up != 0));
-  out.Set("diagonalDown", Napi::Boolean::New(env, b.diagonal_down != 0));
+  out.Set("diagonalUp", JsBool(env, b.diagonal_up));
+  out.Set("diagonalDown", JsBool(env, b.diagonal_down));
   return out;
 }
 
@@ -343,13 +343,13 @@ Napi::Object CellXfToJs(Napi::Env env, const fm_cell_xf_t& xf) {
   out.Set("vertical", JsNumberOrNull(env, xf.has_vertical, static_cast<uint32_t>(xf.vertical)));
   out.Set("wrapText", JsBoolOrNull(env, xf.has_wrap_text, xf.wrap_text));
   out.Set("justifyLastLine", JsBoolOrNull(env, xf.has_justify_last_line, xf.justify_last_line));
-  out.Set("applyNumberFormat", Napi::Boolean::New(env, xf.apply_number_format != 0));
-  out.Set("applyFont", Napi::Boolean::New(env, xf.apply_font != 0));
-  out.Set("applyFill", Napi::Boolean::New(env, xf.apply_fill != 0));
-  out.Set("applyBorder", Napi::Boolean::New(env, xf.apply_border != 0));
-  out.Set("applyAlignment", Napi::Boolean::New(env, xf.apply_alignment != 0));
-  out.Set("applyProtection", Napi::Boolean::New(env, xf.apply_protection != 0));
-  out.Set("quotePrefix", Napi::Boolean::New(env, xf.quote_prefix != 0));
+  out.Set("applyNumberFormat", JsBool(env, xf.apply_number_format));
+  out.Set("applyFont", JsBool(env, xf.apply_font));
+  out.Set("applyFill", JsBool(env, xf.apply_fill));
+  out.Set("applyBorder", JsBool(env, xf.apply_border));
+  out.Set("applyAlignment", JsBool(env, xf.apply_alignment));
+  out.Set("applyProtection", JsBool(env, xf.apply_protection));
+  out.Set("quotePrefix", JsBool(env, xf.quote_prefix));
   // Without a `<protection>` child both read `null`: the model default
   // (locked, not hidden) applies.
   out.Set("locked", JsBoolOrNull(env, xf.has_protection, xf.locked));

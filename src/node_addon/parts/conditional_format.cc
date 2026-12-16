@@ -27,8 +27,8 @@ fm_cfvo_t PullCfvo(CheckedSpecReader& reader, const Napi::Object& spec, formulon
 Napi::Object CfvoToJs(Napi::Env env, const fm_cfvo_t& cfvo) {
   Napi::Object out = Napi::Object::New(env);
   out.Set("type", Napi::Number::New(env, static_cast<uint32_t>(cfvo.type)));
-  out.Set("gte", Napi::Boolean::New(env, cfvo.gte != FM_TRISTATE_FALSE));
-  out.Set("value", cfvo.value != nullptr ? Napi::Value(Napi::String::New(env, cfvo.value)) : env.Null());
+  out.Set("gte", JsBool(env, cfvo.gte != FM_TRISTATE_FALSE));
+  out.Set("value", JsStringOrNullIfNull(env, cfvo.value));
   return out;
 }
 
@@ -112,7 +112,7 @@ Napi::Object CfRuleToJs(Napi::Env env, const fm_cf_rule_t& rule) {
   item.Set("id", JsString(env, rule.id));
   item.Set("type", Napi::Number::New(env, static_cast<uint32_t>(rule.type)));
   item.Set("priority", Napi::Number::New(env, rule.priority));
-  item.Set("stopIfTrue", Napi::Boolean::New(env, rule.stop_if_true != 0));
+  item.Set("stopIfTrue", JsBool(env, rule.stop_if_true));
   Napi::Array ranges = Napi::Array::New(env, rule.range_count);
   for (size_t r = 0; r < rule.range_count; ++r) {
     ranges.Set(static_cast<uint32_t>(r), RangeToJs(env, rule.ranges[r]));
@@ -131,7 +131,7 @@ Napi::Object CfRuleToJs(Napi::Env env, const fm_cf_rule_t& rule) {
   item.Set("equalAverage", JsBoolOrNull(env, above_average_rule ? 1 : 0, rule.equal_average));
   item.Set("stdDev", JsNumberOrNull(env, above_average_rule ? rule.has_std_dev : 0, rule.std_dev));
   // An empty text is a value (an empty operand); only a NULL pointer reads as absent.
-  item.Set("text", rule.text != nullptr ? Napi::Value(Napi::String::New(env, rule.text)) : env.Null());
+  item.Set("text", JsStringOrNullIfNull(env, rule.text));
   item.Set("timePeriod", JsNumberOrNull(env, rule.has_time_period, static_cast<uint32_t>(rule.time_period)));
   item.Set("colorScale", env.Null());
   if (rule.color_scale_count > 0 && rule.color_scale_thresholds != nullptr && rule.color_scale_colors != nullptr) {
@@ -152,7 +152,7 @@ Napi::Object CfRuleToJs(Napi::Env env, const fm_cf_rule_t& rule) {
     data_bar.Set("min", CfvoToJs(env, rule.data_bar_min));
     data_bar.Set("max", CfvoToJs(env, rule.data_bar_max));
     data_bar.Set("fill", ColorSpecToJs(env, rule.data_bar_fill));
-    data_bar.Set("showValue", Napi::Boolean::New(env, rule.data_bar_show_value != 0));
+    data_bar.Set("showValue", JsBool(env, rule.data_bar_show_value));
     data_bar.Set("minLengthPct", Napi::Number::New(env, static_cast<uint32_t>(rule.data_bar_min_length_pct)));
     data_bar.Set("maxLengthPct", Napi::Number::New(env, static_cast<uint32_t>(rule.data_bar_max_length_pct)));
     // The `x14` extension keys read `null` when the rule keeps the model default.
@@ -178,9 +178,9 @@ Napi::Object CfRuleToJs(Napi::Env env, const fm_cf_rule_t& rule) {
       thresholds.Set(j, CfvoToJs(env, rule.icon_set_thresholds[j]));
     }
     icon_set.Set("thresholds", thresholds);
-    icon_set.Set("reverse", Napi::Boolean::New(env, rule.icon_set_reverse != 0));
-    icon_set.Set("showValue", Napi::Boolean::New(env, rule.icon_set_show_value != 0));
-    icon_set.Set("percent", Napi::Boolean::New(env, rule.icon_set_percent != 0));
+    icon_set.Set("reverse", JsBool(env, rule.icon_set_reverse));
+    icon_set.Set("showValue", JsBool(env, rule.icon_set_show_value));
+    icon_set.Set("percent", JsBool(env, rule.icon_set_percent));
     icon_set.Set("floor", rule.has_icon_set_floor != 0 ? Napi::Value(CfvoToJs(env, rule.icon_set_floor)) : env.Null());
     icon_set.Set("icons", env.Null());
     if (rule.icon_set_icon_count != 0U) {

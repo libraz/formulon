@@ -81,15 +81,6 @@ Napi::Object DrawingObjectToJs(Napi::Env env, const fm_drawing_object_info_t& o)
   return item;
 }
 
-// The snapshot bytes, or the snapshot's failure; the buffer is released either way.
-Napi::Value SnapshotBytesOrThrow(Napi::Env env, fm_status_t rc, uint8_t* bytes, std::size_t len) {
-  if (rc != 0) {
-    fm_buffer_destroy(bytes);
-    return ThrowStatus(env, rc);
-  }
-  return TakeSavedBytes(env, bytes, len);
-}
-
 }  // namespace
 
 namespace detail {
@@ -182,8 +173,8 @@ Napi::Value Workbook::GetImage(const Napi::CallbackInfo& info) {
     return OptionalOrNull(env, transform_rc, transform_present, env.Null());
   }
   image.Set("rotationDeg", JsNumber(env, transform.rotation_deg));
-  image.Set("flipH", Napi::Boolean::New(env, transform.flip_h != 0));
-  image.Set("flipV", Napi::Boolean::New(env, transform.flip_v != 0));
+  image.Set("flipH", JsBool(env, transform.flip_h));
+  image.Set("flipV", JsBool(env, transform.flip_v));
   return OptionalOrNull(env, rc, present, image);
 }
 
@@ -332,7 +323,7 @@ Napi::Value Workbook::SnapshotDrawing(const Napi::CallbackInfo& info) {
   uint8_t* bytes = nullptr;
   size_t len = 0;
   const fm_status_t rc = fm_sheet_snapshot_drawing(handle_, ArgU32(info, 0), ArgU32(info, 1), &bytes, &len);
-  return SnapshotBytesOrThrow(env, rc, bytes, len);
+  return SavedBytesOrThrow(env, rc, bytes, len);
 }
 
 Napi::Value Workbook::RestoreDrawing(const Napi::CallbackInfo& info) {

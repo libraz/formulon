@@ -29,10 +29,6 @@ PivotFieldArgs ReadPivotField(const Napi::CallbackInfo& info) {
           static_cast<std::size_t>(Workbook::ArgU32(info, 2))};
 }
 
-Napi::Value OptionsFlag(Napi::Env env, int32_t v) {
-  return Napi::Boolean::New(env, v != 0);
-}
-
 }  // namespace
 
 Napi::Value Workbook::PivotCreate(const Napi::CallbackInfo& info) {
@@ -201,8 +197,8 @@ Napi::Value Workbook::PivotGetGrandTotals(const Napi::CallbackInfo& info) {
     return ThrowStatus(env, rc);
   }
   Napi::Object out = Napi::Object::New(env);
-  out.Set("rows", Napi::Boolean::New(env, totals.rows != 0));
-  out.Set("columns", Napi::Boolean::New(env, totals.columns != 0));
+  out.Set("rows", JsBool(env, totals.rows));
+  out.Set("columns", JsBool(env, totals.columns));
   return out;
 }
 
@@ -253,11 +249,11 @@ Napi::Value Workbook::PivotGetStyleOptions(const Napi::CallbackInfo& info) {
   }
   Napi::Object out = Napi::Object::New(env);
   out.Set("styleName", JsStringOrNull(env, style.style_name));
-  out.Set("showRowHeaders", Napi::Boolean::New(env, style.show_row_headers != 0));
-  out.Set("showColumnHeaders", Napi::Boolean::New(env, style.show_column_headers != 0));
-  out.Set("showRowStripes", Napi::Boolean::New(env, style.show_row_stripes != 0));
-  out.Set("showColumnStripes", Napi::Boolean::New(env, style.show_column_stripes != 0));
-  out.Set("showLastColumn", Napi::Boolean::New(env, style.show_last_column != 0));
+  out.Set("showRowHeaders", JsBool(env, style.show_row_headers));
+  out.Set("showColumnHeaders", JsBool(env, style.show_column_headers));
+  out.Set("showRowStripes", JsBool(env, style.show_row_stripes));
+  out.Set("showColumnStripes", JsBool(env, style.show_column_stripes));
+  out.Set("showLastColumn", JsBool(env, style.show_last_column));
   return out;
 }
 
@@ -292,17 +288,17 @@ Napi::Value Workbook::PivotFieldAt(const Napi::CallbackInfo& info) {
   out.Set("sourceName", JsString(env, field.source_name));
   out.Set("customName", JsStringOrNull(env, field.custom_name));
   out.Set("axis", field.axis == FM_PIVOT_AXIS_ABSENT ? env.Null() : Napi::Value(Napi::Number::New(env, field.axis)));
-  out.Set("subtotalTop", Napi::Boolean::New(env, field.subtotal_top == FM_TRISTATE_TRUE));
+  out.Set("subtotalTop", JsBool(env, field.subtotal_top == FM_TRISTATE_TRUE));
   out.Set("numberFormat", JsStringOrNull(env, field.number_format));
   out.Set("cacheFieldIndex", JsNumberOrNull(env, field.has_cache_field_index, field.cache_field_index));
   out.Set("sortOrder", Napi::Number::New(env, field.sort_order));
   out.Set("sortByField", JsStringOrNull(env, field.sort_by_field));
   out.Set("groupBaseIndex", JsNumberOrNull(env, field.has_group_base_index, field.group_base_index));
-  out.Set("defaultSubtotal", Napi::Boolean::New(env, field.default_subtotal != 0));
-  out.Set("insertBlankRow", Napi::Boolean::New(env, field.insert_blank_row != 0));
-  out.Set("fillDownLabels", Napi::Boolean::New(env, field.fill_down_labels != 0));
-  out.Set("showAll", Napi::Boolean::New(env, field.show_all != 0));
-  out.Set("showDetail", Napi::Boolean::New(env, field.show_detail != 0));
+  out.Set("defaultSubtotal", JsBool(env, field.default_subtotal));
+  out.Set("insertBlankRow", JsBool(env, field.insert_blank_row));
+  out.Set("fillDownLabels", JsBool(env, field.fill_down_labels));
+  out.Set("showAll", JsBool(env, field.show_all));
+  out.Set("showDetail", JsBool(env, field.show_detail));
   Napi::Array fns = Napi::Array::New(env);
   for (std::uint32_t agg = 0; agg < 32U; ++agg) {
     if ((field.subtotal_functions & (1U << agg)) != 0U) {
@@ -336,9 +332,9 @@ Napi::Value Workbook::PivotFieldItemAt(const Napi::CallbackInfo& info) {
   Napi::Object out = Napi::Object::New(env);
   out.Set("name", JsStringOrNull(env, item.name));
   out.Set("cacheIndex", JsNumberOrNull(env, item.has_cache_index, item.cache_index));
-  out.Set("visible", Napi::Boolean::New(env, item.visible != 0));
-  out.Set("caption", item.caption != nullptr ? Napi::Value(Napi::String::New(env, item.caption)) : env.Null());
-  out.Set("showDetail", Napi::Boolean::New(env, item.show_detail != 0));
+  out.Set("visible", JsBool(env, item.visible));
+  out.Set("caption", JsStringOrNullIfNull(env, item.caption));
+  out.Set("showDetail", JsBool(env, item.show_detail));
   return out;
 }
 
@@ -463,32 +459,32 @@ Napi::Value Workbook::PivotGetOptions(const Napi::CallbackInfo& info) {
     return ThrowStatus(env, rc);
   }
   Napi::Object out = Napi::Object::New(env);
-  out.Set("showError", OptionsFlag(env, o.show_error));
+  out.Set("showError", JsBool(env, o.show_error));
   out.Set("errorCaption", JsStringOrNull(env, o.error_caption));
-  out.Set("showMissing", OptionsFlag(env, o.show_missing));
+  out.Set("showMissing", JsBool(env, o.show_missing));
   out.Set("missingCaption", JsStringOrNull(env, o.missing_caption));
-  out.Set("showHeaders", OptionsFlag(env, o.show_headers));
-  out.Set("showDrill", OptionsFlag(env, o.show_drill));
-  out.Set("showDataTips", OptionsFlag(env, o.show_data_tips));
-  out.Set("gridDropZones", OptionsFlag(env, o.grid_drop_zones));
-  out.Set("showEmptyRow", OptionsFlag(env, o.show_empty_row));
-  out.Set("showEmptyColumn", OptionsFlag(env, o.show_empty_column));
-  out.Set("showDataDropDown", OptionsFlag(env, o.show_data_drop_down));
-  out.Set("printDrill", OptionsFlag(env, o.print_drill));
-  out.Set("fieldPrintTitles", OptionsFlag(env, o.field_print_titles));
-  out.Set("itemPrintTitles", OptionsFlag(env, o.item_print_titles));
-  out.Set("mergeItem", OptionsFlag(env, o.merge_item));
+  out.Set("showHeaders", JsBool(env, o.show_headers));
+  out.Set("showDrill", JsBool(env, o.show_drill));
+  out.Set("showDataTips", JsBool(env, o.show_data_tips));
+  out.Set("gridDropZones", JsBool(env, o.grid_drop_zones));
+  out.Set("showEmptyRow", JsBool(env, o.show_empty_row));
+  out.Set("showEmptyColumn", JsBool(env, o.show_empty_column));
+  out.Set("showDataDropDown", JsBool(env, o.show_data_drop_down));
+  out.Set("printDrill", JsBool(env, o.print_drill));
+  out.Set("fieldPrintTitles", JsBool(env, o.field_print_titles));
+  out.Set("itemPrintTitles", JsBool(env, o.item_print_titles));
+  out.Set("mergeItem", JsBool(env, o.merge_item));
   out.Set("indent", Napi::Number::New(env, o.indent));
-  out.Set("pageOverThenDown", OptionsFlag(env, o.page_over_then_down));
+  out.Set("pageOverThenDown", JsBool(env, o.page_over_then_down));
   out.Set("pageWrap", Napi::Number::New(env, o.page_wrap));
-  out.Set("multipleFieldFilters", OptionsFlag(env, o.multiple_field_filters));
-  out.Set("preserveFormatting", OptionsFlag(env, o.preserve_formatting));
-  out.Set("customListSort", OptionsFlag(env, o.custom_list_sort));
+  out.Set("multipleFieldFilters", JsBool(env, o.multiple_field_filters));
+  out.Set("preserveFormatting", JsBool(env, o.preserve_formatting));
+  out.Set("customListSort", JsBool(env, o.custom_list_sort));
   out.Set("altText", JsStringOrNull(env, o.alt_text));
   out.Set("altTextSummary", JsStringOrNull(env, o.alt_text_summary));
   out.Set("grandTotalCaption", JsStringOrNull(env, o.grand_total_caption));
-  out.Set("autoFormatting", OptionsFlag(env, o.auto_formatting));
-  out.Set("enableDrill", OptionsFlag(env, o.enable_drill));
+  out.Set("autoFormatting", JsBool(env, o.auto_formatting));
+  out.Set("enableDrill", JsBool(env, o.enable_drill));
   return out;
 }
 
@@ -576,7 +572,7 @@ Napi::Value Workbook::PivotProjectionPending(const Napi::CallbackInfo& info) {
   int32_t pending = 0;
   const fm_status_t rc = fm_sheet_is_pivot_projection_pending(handle_, static_cast<std::size_t>(ArgU32(info, 0)),
                                                               static_cast<std::size_t>(ArgU32(info, 1)), &pending);
-  return ValueOrThrow(env, rc, Napi::Boolean::New(env, pending != 0));
+  return ValueOrThrow(env, rc, JsBool(env, pending));
 }
 
 Napi::Value Workbook::GetPivotSpill(const Napi::CallbackInfo& info) {
@@ -710,8 +706,8 @@ Napi::Value Workbook::PivotFieldGetDateGroup(const Napi::CallbackInfo& info) {
   out.Set("intervalDays", Napi::Number::New(env, group.interval_days));
   out.Set("start", Napi::Number::New(env, group.start));
   out.Set("end", Napi::Number::New(env, group.end));
-  out.Set("autoStart", Napi::Boolean::New(env, group.auto_start == FM_TRISTATE_TRUE));
-  out.Set("autoEnd", Napi::Boolean::New(env, group.auto_end == FM_TRISTATE_TRUE));
+  out.Set("autoStart", JsBool(env, group.auto_start == FM_TRISTATE_TRUE));
+  out.Set("autoEnd", JsBool(env, group.auto_end == FM_TRISTATE_TRUE));
   return out;
 }
 
@@ -735,8 +731,8 @@ Napi::Value Workbook::PivotFieldGetNumericGroup(const Napi::CallbackInfo& info) 
   out.Set("interval", Napi::Number::New(env, group.interval));
   out.Set("start", Napi::Number::New(env, group.start));
   out.Set("end", Napi::Number::New(env, group.end));
-  out.Set("autoStart", Napi::Boolean::New(env, group.auto_start == FM_TRISTATE_TRUE));
-  out.Set("autoEnd", Napi::Boolean::New(env, group.auto_end == FM_TRISTATE_TRUE));
+  out.Set("autoStart", JsBool(env, group.auto_start == FM_TRISTATE_TRUE));
+  out.Set("autoEnd", JsBool(env, group.auto_end == FM_TRISTATE_TRUE));
   return out;
 }
 

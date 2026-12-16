@@ -86,6 +86,9 @@ AddonData& GetAddonData(Napi::Env env);
 /// Without an injected error class it throws a `TypeError` instead.
 Napi::Value ThrowStatus(Napi::Env env, fm_status_t rc);
 
+/// The engine-owned buffer as a `Uint8Array`, or the failure of `rc`; the buffer is released either way.
+Napi::Value SavedBytesOrThrow(Napi::Env env, fm_status_t rc, uint8_t* bytes, std::size_t len);
+
 /// Throws a `FormulonError` carrying `code` and `message` for a failure the
 /// binding detects before any C-ABI call; returns `env.Undefined()`.
 Napi::Value ThrowBindingStatus(Napi::Env env, fm_status_t code, const std::string& message);
@@ -216,6 +219,9 @@ Napi::Value JsTristate(Napi::Env env, int32_t v);
 /// spells an absent string attribute as "".
 Napi::Value JsStringOrNull(Napi::Env env, const char* s);
 
+/// JS string from a C string, or `null` when it is NULL; an empty string stays "".
+Napi::Value JsStringOrNullIfNull(Napi::Env env, const char* s);
+
 /// JS number `v`, or `null` when it is negative: the C ABI's sentinel for an
 /// absent index or member.
 Napi::Value JsIndexOrNull(Napi::Env env, int32_t v);
@@ -277,7 +283,7 @@ void ThrowIntegerRefusal(Napi::Env env, const std::string& call, const std::stri
 
 /// Per-call reader for nested binding object fields. Its failures are
 /// prefixed with the label of the innermost `ScopedReaderLabel`, if any.
-/// It owns the pending-error It owns the pending-error
+/// It owns the pending-error
 /// bit for one binding invocation, so nested parsers stop touching JS objects
 /// as soon as a getter or checked conversion fails.
 class CheckedSpecReader final {

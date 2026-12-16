@@ -518,8 +518,8 @@ Napi::Value Workbook::GetSheetFormatDefaults(const Napi::CallbackInfo& info) {
           JsNumberOrNull(env, d.has_default_column_width_chars, d.default_column_width_chars));
   out.Set("defaultRowHeightPt", JsNumberOrNull(env, d.has_default_row_height_pt, d.default_row_height_pt));
   out.Set("baseColumnWidthChars", Napi::Number::New(env, d.base_column_width_chars));
-  out.Set("customHeight", Napi::Boolean::New(env, d.custom_height != 0));
-  out.Set("zeroHeight", Napi::Boolean::New(env, d.zero_height != 0));
+  out.Set("customHeight", JsBool(env, d.custom_height));
+  out.Set("zeroHeight", JsBool(env, d.zero_height));
   out.Set("effectiveDefaultColumnWidthChars", Napi::Number::New(env, d.effective_default_column_width_chars));
   out.Set("effectiveDefaultRowHeightPt", Napi::Number::New(env, d.effective_default_row_height_pt));
   out.Set("effectiveVisibleRowHeightPt", Napi::Number::New(env, d.effective_visible_row_height_pt));
@@ -607,7 +607,7 @@ Napi::Value Workbook::GetWidthModel(const Napi::CallbackInfo& info) {
   out.Set("pointsPerChar", Napi::Number::New(env, model.points_per_char));
   out.Set("paddingPt", Napi::Number::New(env, model.padding_pt));
   out.Set("normalFontSizePt", Napi::Number::New(env, model.normal_font_size_pt));
-  out.Set("calibrated", Napi::Boolean::New(env, model.calibrated != 0));
+  out.Set("calibrated", JsBool(env, model.calibrated));
   out.Set("normalFontName", JsString(env, model.normal_font_name));
   out.Set("platform", Napi::Number::New(env, model.platform));
   return out;
@@ -847,12 +847,7 @@ Napi::Value Workbook::SnapshotRangeStyle(const Napi::CallbackInfo& info) {
   size_t len = 0;
   const fm_status_t rc =
       fm_sheet_snapshot_range_xfs(handle_, static_cast<std::size_t>(ArgU32(info, 0)), &rect, &bytes, &len);
-  if (rc != 0) {
-    const Napi::Value failure = ThrowStatus(env, rc);
-    fm_buffer_destroy(bytes);
-    return failure;
-  }
-  return TakeSavedBytes(env, bytes, len);
+  return SavedBytesOrThrow(env, rc, bytes, len);
 }
 
 Napi::Value Workbook::RestoreRangeStyle(const Napi::CallbackInfo& info) {

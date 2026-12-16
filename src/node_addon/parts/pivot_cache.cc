@@ -187,14 +187,14 @@ Napi::Value Workbook::PivotCacheFieldTypes(const Napi::CallbackInfo& info) {
     return ThrowStatus(env, rc);
   }
   Napi::Object out = Napi::Object::New(env);
-  out.Set("containsNumber", Napi::Boolean::New(env, t.contains_number != 0));
-  out.Set("containsInteger", Napi::Boolean::New(env, t.contains_integer != 0));
-  out.Set("containsString", Napi::Boolean::New(env, t.contains_string != 0));
-  out.Set("containsBlank", Napi::Boolean::New(env, t.contains_blank != 0));
-  out.Set("containsDate", Napi::Boolean::New(env, t.contains_date != 0));
-  out.Set("containsMixedTypes", Napi::Boolean::New(env, t.contains_mixed_types != 0));
-  out.Set("containsSemiMixedTypes", Napi::Boolean::New(env, t.contains_semi_mixed_types != 0));
-  out.Set("containsNonDate", Napi::Boolean::New(env, t.contains_non_date != 0));
+  out.Set("containsNumber", JsBool(env, t.contains_number));
+  out.Set("containsInteger", JsBool(env, t.contains_integer));
+  out.Set("containsString", JsBool(env, t.contains_string));
+  out.Set("containsBlank", JsBool(env, t.contains_blank));
+  out.Set("containsDate", JsBool(env, t.contains_date));
+  out.Set("containsMixedTypes", JsBool(env, t.contains_mixed_types));
+  out.Set("containsSemiMixedTypes", JsBool(env, t.contains_semi_mixed_types));
+  out.Set("containsNonDate", JsBool(env, t.contains_non_date));
   return out;
 }
 
@@ -243,7 +243,7 @@ Napi::Value Workbook::PivotCacheFieldSharedItemIsDate(const Napi::CallbackInfo& 
   const fm_status_t rc = fm_workbook_is_pivot_cache_field_shared_item_date(
       handle_, ArgU32(info, 0), static_cast<std::size_t>(ArgU32(info, 1)), static_cast<std::size_t>(ArgU32(info, 2)),
       &is_date);
-  return ValueOrThrow(env, rc, Napi::Boolean::New(env, is_date != 0));
+  return ValueOrThrow(env, rc, JsBool(env, is_date));
 }
 
 Napi::Value Workbook::PivotCacheFieldAddSharedItemText(const Napi::CallbackInfo& info) {
@@ -321,7 +321,7 @@ Napi::Value Workbook::PivotCacheRecordGetValue(const Napi::CallbackInfo& info) {
   int32_t is_date = 0;
   rc = fm_workbook_is_pivot_cache_record_value_date(handle_, record.cache_id, record.record_index, record.field_index,
                                                     &is_date);
-  out.Set("isDate", Napi::Boolean::New(env, is_date != 0));
+  out.Set("isDate", JsBool(env, is_date));
   return ValueOrThrow(env, rc, out);
 }
 
@@ -378,9 +378,9 @@ Napi::Value Workbook::PivotCacheGetOptions(const Napi::CallbackInfo& info) {
     return ThrowStatus(env, rc);
   }
   Napi::Object out = Napi::Object::New(env);
-  out.Set("saveData", Napi::Boolean::New(env, o.save_data != 0));
+  out.Set("saveData", JsBool(env, o.save_data));
   out.Set("missingItemsLimit", JsNumberOrNull(env, o.has_missing_items_limit, o.missing_items_limit));
-  out.Set("refreshOnLoad", Napi::Boolean::New(env, o.refresh_on_load != 0));
+  out.Set("refreshOnLoad", JsBool(env, o.refresh_on_load));
   return out;
 }
 
@@ -469,7 +469,7 @@ Napi::Value Workbook::PivotCacheCalculatedItemAt(const Napi::CallbackInfo& info)
   out.Set("fieldIndex", Napi::Number::New(env, item.field_index));
   out.Set("name", JsString(env, item.name));
   out.Set("formula", JsString(env, item.formula));
-  out.Set("scoped", Napi::Boolean::New(env, item.scoped != 0));
+  out.Set("scoped", JsBool(env, item.scoped));
   return out;
 }
 

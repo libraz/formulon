@@ -294,7 +294,7 @@ Napi::Value Workbook::BreaksArray(const Napi::CallbackInfo& info, bool rows) {
       item.Set("row", Napi::Number::New(env, brk.row));
       item.Set("first", Napi::Number::New(env, brk.first));
       item.Set("last", Napi::Number::New(env, brk.last));
-      item.Set("manual", Napi::Boolean::New(env, brk.manual == FM_TRISTATE_TRUE));
+      item.Set("manual", JsBool(env, brk.manual == FM_TRISTATE_TRUE));
     } else {
       fm_column_break_t brk = FM_STRUCT_INIT(fm_column_break_t);
       if (const fm_status_t rc = fm_sheet_get_column_break_at(handle_, sheet, i, &brk); rc != 0) {
@@ -303,7 +303,7 @@ Napi::Value Workbook::BreaksArray(const Napi::CallbackInfo& info, bool rows) {
       item.Set("col", Napi::Number::New(env, brk.col));
       item.Set("first", Napi::Number::New(env, brk.first));
       item.Set("last", Napi::Number::New(env, brk.last));
-      item.Set("manual", Napi::Boolean::New(env, brk.manual == FM_TRISTATE_TRUE));
+      item.Set("manual", JsBool(env, brk.manual == FM_TRISTATE_TRUE));
     }
     items.Set(i, item);
   }
@@ -404,12 +404,12 @@ Napi::Value Workbook::GetSheetPageSetup(const Napi::CallbackInfo& info) {
   result.Set("scalePct", Napi::Number::New(env, setup.scale_pct));
   result.Set("fitToWidth", Napi::Number::New(env, setup.fit_to_width));
   result.Set("fitToHeight", Napi::Number::New(env, setup.fit_to_height));
-  result.Set("fitToPage", Napi::Boolean::New(env, setup.fit_to_page != 0));
-  result.Set("paperSizeStated", Napi::Boolean::New(env, setup.has_paper_size != 0));
-  result.Set("scalePctStated", Napi::Boolean::New(env, setup.has_scale_pct != 0));
-  result.Set("fitToWidthStated", Napi::Boolean::New(env, setup.has_fit_to_width != 0));
-  result.Set("fitToHeightStated", Napi::Boolean::New(env, setup.has_fit_to_height != 0));
-  result.Set("fitToPageStated", Napi::Boolean::New(env, setup.has_fit_to_page != 0));
+  result.Set("fitToPage", JsBool(env, setup.fit_to_page));
+  result.Set("paperSizeStated", JsBool(env, setup.has_paper_size));
+  result.Set("scalePctStated", JsBool(env, setup.has_scale_pct));
+  result.Set("fitToWidthStated", JsBool(env, setup.has_fit_to_width));
+  result.Set("fitToHeightStated", JsBool(env, setup.has_fit_to_height));
+  result.Set("fitToPageStated", JsBool(env, setup.has_fit_to_page));
   return result;
 }
 
@@ -430,12 +430,12 @@ Napi::Value Workbook::GetSheetPageMargins(const Napi::CallbackInfo& info) {
   result.Set("bottomIn", Napi::Number::New(env, margins.bottom_in));
   result.Set("headerIn", Napi::Number::New(env, margins.header_in));
   result.Set("footerIn", Napi::Number::New(env, margins.footer_in));
-  result.Set("leftInStated", Napi::Boolean::New(env, margins.has_left_in != 0));
-  result.Set("rightInStated", Napi::Boolean::New(env, margins.has_right_in != 0));
-  result.Set("topInStated", Napi::Boolean::New(env, margins.has_top_in != 0));
-  result.Set("bottomInStated", Napi::Boolean::New(env, margins.has_bottom_in != 0));
-  result.Set("headerInStated", Napi::Boolean::New(env, margins.has_header_in != 0));
-  result.Set("footerInStated", Napi::Boolean::New(env, margins.has_footer_in != 0));
+  result.Set("leftInStated", JsBool(env, margins.has_left_in));
+  result.Set("rightInStated", JsBool(env, margins.has_right_in));
+  result.Set("topInStated", JsBool(env, margins.has_top_in));
+  result.Set("bottomInStated", JsBool(env, margins.has_bottom_in));
+  result.Set("headerInStated", JsBool(env, margins.has_header_in));
+  result.Set("footerInStated", JsBool(env, margins.has_footer_in));
   return result;
 }
 
@@ -491,8 +491,8 @@ void SetPaginationDetail(Napi::Env env, Napi::Object result, const fm_pagination
   Napi::Object paper_js = Napi::Object::New(env);
   paper_js.Set("widthPt", Napi::Number::New(env, paper.width_pt));
   paper_js.Set("heightPt", Napi::Number::New(env, paper.height_pt));
-  paper_js.Set("landscape", Napi::Boolean::New(env, paper.landscape != 0));
-  paper_js.Set("known", Napi::Boolean::New(env, paper.known != 0));
+  paper_js.Set("landscape", JsBool(env, paper.landscape));
+  paper_js.Set("known", JsBool(env, paper.known));
   Napi::Object margins_js = Napi::Object::New(env);
   margins_js.Set("leftIn", Napi::Number::New(env, margins.left_in));
   margins_js.Set("rightIn", Napi::Number::New(env, margins.right_in));
@@ -546,7 +546,7 @@ Napi::Value Workbook::Paginate(const Napi::CallbackInfo& info) {
     item.Set("row", Napi::Number::New(env, brk.row));
     item.Set("first", Napi::Number::New(env, brk.first));
     item.Set("last", Napi::Number::New(env, brk.last));
-    item.Set("manual", Napi::Boolean::New(env, brk.manual == FM_TRISTATE_TRUE));
+    item.Set("manual", JsBool(env, brk.manual == FM_TRISTATE_TRUE));
     row_breaks.Set(row_breaks.Length(), item);
   }
   for (std::size_t i = 0; i < PaginationCount(pagination, &fm_pagination_get_column_break_count); ++i) {
@@ -558,7 +558,7 @@ Napi::Value Workbook::Paginate(const Napi::CallbackInfo& info) {
     item.Set("col", Napi::Number::New(env, brk.col));
     item.Set("first", Napi::Number::New(env, brk.first));
     item.Set("last", Napi::Number::New(env, brk.last));
-    item.Set("manual", Napi::Boolean::New(env, brk.manual == FM_TRISTATE_TRUE));
+    item.Set("manual", JsBool(env, brk.manual == FM_TRISTATE_TRUE));
     column_breaks.Set(column_breaks.Length(), item);
   }
   result.Set("printArea", print_area);
@@ -582,14 +582,14 @@ Napi::Value Workbook::GetSheetPrintOptions(const Napi::CallbackInfo& info) {
     return ThrowStatus(env, rc);
   }
   Napi::Object result = Napi::Object::New(env);
-  result.Set("gridLines", Napi::Boolean::New(env, options.grid_lines != 0));
-  result.Set("headings", Napi::Boolean::New(env, options.headings != 0));
-  result.Set("horizontalCentered", Napi::Boolean::New(env, options.horizontal_centered != 0));
-  result.Set("verticalCentered", Napi::Boolean::New(env, options.vertical_centered != 0));
-  result.Set("gridLinesStated", Napi::Boolean::New(env, options.has_grid_lines != 0));
-  result.Set("headingsStated", Napi::Boolean::New(env, options.has_headings != 0));
-  result.Set("horizontalCenteredStated", Napi::Boolean::New(env, options.has_horizontal_centered != 0));
-  result.Set("verticalCenteredStated", Napi::Boolean::New(env, options.has_vertical_centered != 0));
+  result.Set("gridLines", JsBool(env, options.grid_lines));
+  result.Set("headings", JsBool(env, options.headings));
+  result.Set("horizontalCentered", JsBool(env, options.horizontal_centered));
+  result.Set("verticalCentered", JsBool(env, options.vertical_centered));
+  result.Set("gridLinesStated", JsBool(env, options.has_grid_lines));
+  result.Set("headingsStated", JsBool(env, options.has_headings));
+  result.Set("horizontalCenteredStated", JsBool(env, options.has_horizontal_centered));
+  result.Set("verticalCenteredStated", JsBool(env, options.has_vertical_centered));
   return result;
 }
 
@@ -610,14 +610,14 @@ Napi::Value Workbook::GetSheetHeaderFooter(const Napi::CallbackInfo& info) {
   result.Set("evenFooter", JsStringOrNull(env, hf.even_footer));
   result.Set("firstHeader", JsStringOrNull(env, hf.first_header));
   result.Set("firstFooter", JsStringOrNull(env, hf.first_footer));
-  result.Set("differentOddEven", Napi::Boolean::New(env, hf.different_odd_even != 0));
-  result.Set("differentFirst", Napi::Boolean::New(env, hf.different_first != 0));
-  result.Set("scaleWithDoc", Napi::Boolean::New(env, hf.scale_with_doc != 0));
-  result.Set("alignWithMargins", Napi::Boolean::New(env, hf.align_with_margins != 0));
-  result.Set("differentOddEvenStated", Napi::Boolean::New(env, hf.has_different_odd_even != 0));
-  result.Set("differentFirstStated", Napi::Boolean::New(env, hf.has_different_first != 0));
-  result.Set("scaleWithDocStated", Napi::Boolean::New(env, hf.has_scale_with_doc != 0));
-  result.Set("alignWithMarginsStated", Napi::Boolean::New(env, hf.has_align_with_margins != 0));
+  result.Set("differentOddEven", JsBool(env, hf.different_odd_even));
+  result.Set("differentFirst", JsBool(env, hf.different_first));
+  result.Set("scaleWithDoc", JsBool(env, hf.scale_with_doc));
+  result.Set("alignWithMargins", JsBool(env, hf.align_with_margins));
+  result.Set("differentOddEvenStated", JsBool(env, hf.has_different_odd_even));
+  result.Set("differentFirstStated", JsBool(env, hf.has_different_first));
+  result.Set("scaleWithDocStated", JsBool(env, hf.has_scale_with_doc));
+  result.Set("alignWithMarginsStated", JsBool(env, hf.has_align_with_margins));
   return result;
 }
 

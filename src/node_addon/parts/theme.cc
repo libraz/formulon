@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <string>
 #include <utility>
 #include <vector>
@@ -9,6 +10,11 @@
 #include "node_addon/parts/workbook_class.h"
 
 namespace formulon_node {
+
+namespace {
+/// Number of scheme colours in `fm_theme_colors_t::argb`.
+constexpr uint32_t kThemeColorCount = std::size(fm_theme_colors_t{}.argb);
+}  // namespace
 
 // ---- Theme, colour resolution, effective style ----------------------
 
@@ -23,8 +29,8 @@ Napi::Value Workbook::GetThemeColors(const Napi::CallbackInfo& info) {
   if (rc != 0) {
     return ThrowStatus(env, rc);
   }
-  Napi::Array arr = Napi::Array::New(env, 12);
-  for (uint32_t i = 0; i < 12; ++i) {
+  Napi::Array arr = Napi::Array::New(env, kThemeColorCount);
+  for (uint32_t i = 0; i < kThemeColorCount; ++i) {
     arr.Set(i, Napi::Number::New(env, colors.argb[i]));
   }
   Napi::Object out = Napi::Object::New(env);
@@ -57,14 +63,14 @@ Napi::Value Workbook::SetThemeColors(const Napi::CallbackInfo& info) {
     return ThrowInvalidHandle(env);
   }
   Napi::Array arr;
-  if (!ArrayArg(info, 0, &arr) || arr.Length() != 12) {
+  if (!ArrayArg(info, 0, &arr) || arr.Length() != kThemeColorCount) {
     ThrowArgumentTypeError(env, "colors", "must be an array of 12 colors");
     return env.Undefined();
   }
   // Each scheme colour is a `Color` record; only its `argb` is stored.
   CheckedSpecReader reader(env);
   fm_theme_colors_t colors = FM_STRUCT_INIT(fm_theme_colors_t);
-  for (uint32_t i = 0; i < 12 && reader.ok(); ++i) {
+  for (uint32_t i = 0; i < kThemeColorCount && reader.ok(); ++i) {
     Napi::Value element;
     if (reader.ArrayElement(arr, i, &element)) {
       colors.argb[i] = ReadColorSpec(reader, element, "colors[]").argb;
@@ -194,11 +200,7 @@ Napi::Value Workbook::SaveTheme(const Napi::CallbackInfo& info) {
   uint8_t* buf = nullptr;
   std::size_t len = 0;
   const fm_status_t rc = fm_workbook_save_theme(handle_, &buf, &len);
-  if (rc != 0) {
-    fm_buffer_destroy(buf);
-    return ThrowStatus(env, rc);
-  }
-  return TakeSavedBytes(env, buf, len);
+  return SavedBytesOrThrow(env, rc, buf, len);
 }
 
 Napi::Value Workbook::ResolveColor(const Napi::CallbackInfo& info) {
@@ -260,8 +262,8 @@ Napi::Value Workbook::GetEffectiveStyle(const Napi::CallbackInfo& info) {
   out.Set("fillBackground", colorOf(es.fill_background_argb, es.fill_background_resolution));
   out.Set("borders", borders);
   Napi::Object protection = Napi::Object::New(env);
-  protection.Set("locked", Napi::Boolean::New(env, es.locked != 0));
-  protection.Set("hidden", Napi::Boolean::New(env, es.hidden != 0));
+  protection.Set("locked", JsBool(env, es.locked));
+  protection.Set("hidden", JsBool(env, es.hidden));
   out.Set("protection", protection);
   out.Set("numberFormat", JsString(env, es.number_format));
   return out;

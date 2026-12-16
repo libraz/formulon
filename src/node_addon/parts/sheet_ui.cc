@@ -206,7 +206,7 @@ Napi::Value Workbook::GetCommentVisible(const Napi::CallbackInfo& info) {
   int32_t visible = 0;
   const fm_status_t rc =
       fm_sheet_get_comment_visible(handle_, ArgU32(info, 0), ArgU32(info, 1), ArgU32(info, 2), &present, &visible);
-  return OptionalOrNull(env, rc, present, Napi::Boolean::New(env, visible != 0));
+  return OptionalOrNull(env, rc, present, JsBool(env, visible));
 }
 
 Napi::Value Workbook::SetCommentVisible(const Napi::CallbackInfo& info) {
@@ -738,9 +738,9 @@ Napi::Object ThreadedCommentToJs(Napi::Env env, const fm_threaded_comment_t& c) 
   item.Set("row", JsNumber(env, c.row));
   item.Set("col", JsNumber(env, c.col));
   item.Set("personId", JsString(env, c.person_id));
-  item.Set("created", c.created != nullptr ? JsString(env, c.created) : env.Null());
+  item.Set("created", JsStringOrNullIfNull(env, c.created));
   item.Set("text", JsString(env, c.text));
-  item.Set("parentId", c.parent_id != nullptr ? JsString(env, c.parent_id) : env.Null());
+  item.Set("parentId", JsStringOrNullIfNull(env, c.parent_id));
   item.Set("done", JsBool(env, c.done));
   Napi::Array mentions = Napi::Array::New(env, c.mentions_count);
   for (uint32_t m = 0; m < c.mentions_count; ++m) {
