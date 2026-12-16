@@ -5,7 +5,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <vector>
 
 #include "eval/array_alloc.h"
 #include "eval/eval_context.h"
@@ -23,8 +22,7 @@
 namespace formulon {
 namespace eval {
 
-using lookup_selector::decode_selector;
-using lookup_selector::decoded_selector_at;
+using lookup_selector::decode_index_cell;
 using lookup_selector::DecodedIndex;
 using lookup_selector::IndexAxisState;
 using lookup_selector::IndexSnap;
@@ -51,38 +49,41 @@ Value eval_choose_array_index_lazy(const parser::AstNode& call, const Value& ind
   // selects cached scalar/array cells lane-by-lane. This is deliberately a
   // separate path from scalar CHOOSE: only the scalar form may skip
   // unselected branches.
-  std::vector<Value> branches;
-  branches.reserve(arity - 1U);
-  for (std::uint32_t i = 1U; i < arity; ++i) {
-    branches.push_back(eval_selected_arm(call.as_call_arg(i), arena, registry, ctx));
+  // Branches and their views live in the arena: a scalar branch's view points
+  // at its Value, so the storage must not move.
+  const std::uint32_t branch_count = arity - 1U;
+  Value* branches = arena.create_array<Value>(branch_count);
+  SelectorView* branch_views = arena.create_array<SelectorView>(branch_count);
+  if (branches == nullptr || branch_views == nullptr) {
+    return Value::error(ErrorCode::Num);
+  }
+  for (std::uint32_t i = 0; i < branch_count; ++i) {
+    branches[i] = eval_selected_arm(call.as_call_arg(i + 1U), arena, registry, ctx);
   }
 
   std::uint32_t out_rows = index_selector.rows;
   std::uint32_t out_cols = index_selector.cols;
-  std::vector<SelectorView> branch_views;
-  branch_views.reserve(branches.size());
-  for (const Value& branch : branches) {
-    branch_views.push_back(make_selector_view(branch));
-    out_rows = std::max(out_rows, branch_views.back().rows);
-    out_cols = std::max(out_cols, branch_views.back().cols);
+  for (std::uint32_t i = 0; i < branch_count; ++i) {
+    branch_views[i] = make_selector_view(branches[i]);
+    out_rows = std::max(out_rows, branch_views[i].rows);
+    out_cols = std::max(out_cols, branch_views[i].cols);
   }
 
   return build_derived_array_value(out_rows, out_cols, arena, [&](Value* output_cells) {
-    const std::vector<DecodedIndex> decoded_indices = decode_selector(index_selector, IndexSnap::kNone);
     for (std::uint32_t r = 0; r < out_rows; ++r) {
       for (std::uint32_t c = 0; c < out_cols; ++c) {
         const std::size_t output_index = static_cast<std::size_t>(r) * out_cols + c;
-        bool index_missing = false;
-        const DecodedIndex& decoded = decoded_selector_at(index_selector, decoded_indices, r, c, &index_missing);
-        if (index_missing) {
+        const Value* index_cell = broadcast_cell(index_selector, r, c);
+        if (index_cell == nullptr) {
           output_cells[output_index] = Value::error(ErrorCode::NA);
           continue;
         }
+        const DecodedIndex decoded = decode_index_cell(*index_cell, IndexSnap::kNone);
         if (decoded.state == IndexAxisState::kError) {
           output_cells[output_index] = Value::error(decoded.error);
           continue;
         }
-        if (decoded.index < 1U || decoded.index > branches.size()) {
+        if (decoded.index < 1U || decoded.index > branch_count) {
           output_cells[output_index] = Value::error(ErrorCode::Value);
           continue;
         }

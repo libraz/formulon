@@ -179,6 +179,30 @@ TEST(BuiltinsChoose, ArrayIndexSelectedBranchErrorIsLaneLocal) {
   EXPECT_EQ(v.as_array_cells()[1].as_error(), ErrorCode::Div0);
 }
 
+TEST(BuiltinsChoose, ArrayIndexDecodesEachLane) {
+  // Text, error, fractional and zero index cells each decide their own lane.
+  const Value v = EvalSource("=CHOOSE({1,\"2\",#N/A,2.9,0},10,{20,21,22,23,24})");
+  ExpectArrayShape(v, 1U, 5U);
+  const Value* cells = v.as_array_cells();
+  EXPECT_DOUBLE_EQ(cells[0].as_number(), 10.0);
+  EXPECT_DOUBLE_EQ(cells[1].as_number(), 21.0);
+  ASSERT_TRUE(cells[2].is_error());
+  EXPECT_EQ(cells[2].as_error(), ErrorCode::NA);
+  EXPECT_DOUBLE_EQ(cells[3].as_number(), 23.0);
+  ASSERT_TRUE(cells[4].is_error());
+  EXPECT_EQ(cells[4].as_error(), ErrorCode::Value);
+}
+
+TEST(BuiltinsChoose, ArrayIndexShorterThanBranchIsLaneLocalNa) {
+  const Value v = EvalSource("=CHOOSE({1,2},{5,6,7},8)");
+  ExpectArrayShape(v, 1U, 3U);
+  const Value* cells = v.as_array_cells();
+  EXPECT_DOUBLE_EQ(cells[0].as_number(), 5.0);
+  EXPECT_DOUBLE_EQ(cells[1].as_number(), 8.0);
+  ASSERT_TRUE(cells[2].is_error());
+  EXPECT_EQ(cells[2].as_error(), ErrorCode::NA);
+}
+
 TEST(BuiltinsChoose, ArraySelectorReferenceBlankCountsInCountA) {
   Workbook wb = Workbook::create();
   wb.sheet(0).set_cell_value(0, 0, Value::number(2.0));
