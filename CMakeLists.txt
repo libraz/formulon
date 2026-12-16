@@ -350,6 +350,8 @@ set(FORMULON_CORE_SOURCES
   src/parser/tokenizer.cpp
   src/parser/tokenizer_scan.cpp
   src/parser/ast.cpp
+  src/parser/ast_factory.cpp
+  src/parser/ast_query.cpp
   src/parser/reference.cpp
   src/parser/ast_dump.cpp
   src/parser/ast_format.cpp
