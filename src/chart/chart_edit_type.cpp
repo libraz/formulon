@@ -448,6 +448,169 @@ void place_axis(const Chart& c, xml_node ax) {
   put_val(ax, "c:axPos", kAxisOrder, horizontal ? (far ? "t" : "b") : (far ? "r" : "l"));
 }
 
+namespace {
+
+bool is_ring_kind(int kind) {
+  return kind == static_cast<int>(ChartInsertKind::kPie) || kind == static_cast<int>(ChartInsertKind::kDoughnut);
+}
+
+// Carries series `from` of a plot of kind `old` onto the template's series `to` of kind `k`: its index, order,
+// name, references and extensions, then its formatting as Excel carries it through the change.
+void carry_series(const xml_node& from, xml_node to, int old, int k, const Palette& palette, const xml_node& tplot) {
+  const bool scatter = k == static_cast<int>(ChartInsertKind::kScatter);
+  const bool old_ring = is_ring_kind(old);
+  const bool new_ring = is_ring_kind(k);
+  put_val(to, "c:idx", kSerOrder, std::to_string(val_u(from, "idx")));
+  put_val(to, "c:order", kSerOrder, std::to_string(val_u(from, "order")));
+  for (const char* role : kRoles) {
+    drop(to, role);
+  }
+  drop(to, "extLst");
+  if (const xml_node tx = child_local(from, "tx")) {
+    copy_at(to, tx, kSerOrder);
+  }
+  const xml_node cat = category_input(from);
+  const xml_node val = value_input(from);
+  if (cat) {
+    copy_at(to, cat, kSerOrder, scatter ? "c:xVal" : "c:cat");
+  }
+  copy_at(to, val, kSerOrder, scatter ? "c:yVal" : "c:val");
+  if (const xml_node ext = child_local(from, "extLst")) {
+    copy_at(to, ext, kSerOrder);
+  }
+  if (k == static_cast<int>(ChartInsertKind::kLine) && old == static_cast<int>(ChartInsertKind::kArea)) {
+    put_val(to, "c:smooth", kSerOrder, "1");
+  }
+  if (!palette.styled && !(old_ring && new_ring)) {
+    carry_unstyled(from, to, family_of(k), is_bar(tplot));
+    return;
+  }
+  // As Excel changes type: the series fill carries only between bar and area types; every other change
+  // re-derives the series colour.
+  if (family_of(old) == Family::kFill && family_of(k) == Family::kFill) {
+    carry_series_fill(from, to);
+  }
+  if (!old_ring) {
+    carry_series_line(from, to, old, k);
+  }
+  // As Excel changes type: line formatting follows the colours between series and points; pie and doughnut swap
+  // points as-is.
+  if (old_ring && new_ring) {
+    drop(to, "dPt");
+    for (const xml_node& d : children_local(from, "dPt")) {
+      copy_at(to, d, kSerOrder);
+    }
+  } else if (old_ring) {
+    if (family_of(k) == Family::kFill) {
+      replace_ln(child_local(to, "spPr"), child_local(child_local(child_local(from, "dPt"), "spPr"), "ln"));
+    }
+    convert_points(from, to, Family::kNone, family_of(k), is_bar(tplot));
+  } else if (new_ring) {
+    ring_outline(from, to, family_of(old), palette);
+  } else {
+    convert_points(from, to, family_of(old), family_of(k), is_bar(tplot));
+  }
+}
+
+// Keeps the plot's own axes, converting each between category and value kinds where the template's differs.
+// Returns their ids.
+std::vector<std::uint32_t> convert_axes_in_place(const Chart& c, const std::vector<xml_node>& old_axes,
+                                                 const std::vector<xml_node>& new_axes,
+                                                 const std::vector<xml_node>& sers, bool bar,
+                                                 ChartGrouping old_grouping, ChartGrouping grouping) {
+  std::vector<std::uint32_t> new_ids;
+  const std::string format = sers.empty() ? std::string("General") : category_format(sers[0]);
+  // A value axis over dates becomes a date axis, as Excel judges the category data.
+  const char* time_unit = chart_is_date_format(format) ? base_time_unit(sers[0]) : nullptr;
+  for (std::size_t i = 0; i < old_axes.size(); ++i) {
+    if ((local_name(old_axes[i]) == "valAx") != (local_name(new_axes[i]) == "valAx")) {
+      convert_axis(old_axes[i], new_axes[i], bar, format, time_unit);
+    } else {
+      // A linked value-axis format follows the grouping, as Excel re-derives it: 0% for percent-stacked.
+      xml_node fmt = child_local(old_axes[i], "numFmt");
+      if (local_name(old_axes[i]) == "valAx" && fmt && flag_attr(fmt, "sourceLinked") &&
+          (old_grouping == ChartGrouping::kPercentStacked) != (grouping == ChartGrouping::kPercentStacked)) {
+        io::set_attr(fmt, "formatCode", child_local(new_axes[i], "numFmt").attribute("formatCode").value());
+      }
+    }
+    // As Excel changes type: a category axis loses its label and mark intervals.
+    drop(old_axes[i], "tickLblSkip");
+    drop(old_axes[i], "tickMarkSkip");
+    put_val(old_axes[i], "c:axPos", kAxisOrder, child_local(new_axes[i], "axPos").attribute("val").value());
+    if (const xml_node between = child_local(new_axes[i], "crossBetween")) {
+      put_val(old_axes[i], "c:crossBetween", kAxisOrder, between.attribute("val").value());
+    }
+    new_ids.push_back(val_u(old_axes[i], "axId"));
+  }
+  for (const xml_node& a : old_axes) {
+    place_axis(c, a);
+  }
+  return new_ids;
+}
+
+// Replaces the plot's axes with copies of the template's under ids no other axis uses. Returns the new ids.
+std::vector<std::uint32_t> replace_axes(xml_node area, const std::vector<xml_node>& old_axes,
+                                        const std::vector<xml_node>& new_axes, bool old_ring, bool scatter,
+                                        bool horizontal, bool styled) {
+  std::vector<std::uint32_t> new_ids;
+  for (const xml_node& a : old_axes) {
+    area.remove_child(a);
+  }
+  std::set<std::uint32_t> used;
+  for (xml_node n = area.first_child(); n; n = n.next_sibling()) {
+    if (child_local(n, "axId") && !is_plot(n)) {
+      used.insert(val_u(n, "axId"));
+    }
+  }
+  for (const xml_node& a : new_axes) {
+    std::uint32_t id = val_u(a, "axId");
+    while (used.count(id) != 0) {
+      ++id;
+    }
+    used.insert(id);
+    new_ids.push_back(id);
+  }
+  xml_node before;
+  for (xml_node n = area.first_child(); n && !before; n = n.next_sibling()) {
+    const std::string_view name = local_name(n);
+    before = name == "dTable" || name == "spPr" || name == "extLst" ? n : xml_node();
+  }
+  // As Excel changes type from pie or doughnut: new axes take outside ticks and the default crossing, a bar
+  // plot lists its value axis first, a scatter plot's axes have no outline and its horizontal axis no gridlines
+  // or number format, and a chart without style parts leaves them unformatted.
+  std::vector<xml_node> made(new_axes.size());
+  for (std::size_t n = 0; n < new_axes.size(); ++n) {
+    const std::size_t i = old_ring && horizontal ? new_axes.size() - 1 - n : n;
+    xml_node a = before ? area.insert_copy_before(new_axes[i], before) : area.append_copy(new_axes[i]);
+    put_val(a, "c:axId", kAxisOrder, std::to_string(new_ids[i]));
+    put_val(a, "c:crossAx", kAxisOrder, std::to_string(new_ids[1 - i]));
+    made[i] = a;
+  }
+  for (std::size_t i = 0; old_ring && i < made.size(); ++i) {
+    xml_node a = made[i];
+    put_val(a, "c:majorTickMark", kAxisOrder, "out");
+    drop(a, "crosses");
+    if (scatter) {
+      if (i == 0) {
+        drop(a, "majorGridlines");
+        drop(a, "numFmt");
+      }
+      if (xml_node sp = child_local(a, "spPr")) {
+        pugi::xml_document frag;
+        replace_ln(sp, fragment(frag, "<a:ln><a:noFill/></a:ln>"));
+      }
+    }
+    if (!styled) {
+      drop(a, "spPr");
+      drop(a, "txPr");
+      drop(child_local(a, "majorGridlines"), "spPr");
+    }
+  }
+  return new_ids;
+}
+
+}  // namespace
+
 Expected<void, Error> patch_type(const Workbook& wb, Chart& c, std::size_t plot_index, ChartInsertKind kind,
                                  ChartGrouping grouping) {
   const int k = static_cast<int>(kind);
@@ -460,11 +623,8 @@ Expected<void, Error> patch_type(const Workbook& wb, Chart& c, std::size_t plot_
     return unsupported("Only column, bar, line, area, pie, doughnut and scatter plots change type");
   }
   const bool scatter = kind == ChartInsertKind::kScatter;
-  const auto ring = [](int x) {
-    return x == static_cast<int>(ChartInsertKind::kPie) || x == static_cast<int>(ChartInsertKind::kDoughnut);
-  };
-  const bool old_ring = ring(old);
-  const bool new_ring = ring(k);
+  const bool old_ring = is_ring_kind(old);
+  const bool new_ring = is_ring_kind(k);
   if (c.pivot() && (scatter || old == static_cast<int>(ChartInsertKind::kScatter))) {
     return unsupported("A pivot chart cannot be a scatter chart");
   }
@@ -505,58 +665,7 @@ Expected<void, Error> patch_type(const Workbook& wb, Chart& c, std::size_t plot_
   xml_node tplot = template_plot(t);
   const std::vector<xml_node> fresh = children_local(tplot, "ser");
   for (std::size_t i = 0; i < sers.size() && i < fresh.size(); ++i) {
-    xml_node to = fresh[i];
-    const xml_node from = sers[i];
-    put_val(to, "c:idx", kSerOrder, std::to_string(val_u(from, "idx")));
-    put_val(to, "c:order", kSerOrder, std::to_string(val_u(from, "order")));
-    for (const char* role : kRoles) {
-      drop(to, role);
-    }
-    drop(to, "extLst");
-    if (const xml_node tx = child_local(from, "tx")) {
-      copy_at(to, tx, kSerOrder);
-    }
-    const xml_node cat = category_input(from);
-    const xml_node val = value_input(from);
-    if (cat) {
-      copy_at(to, cat, kSerOrder, scatter ? "c:xVal" : "c:cat");
-    }
-    copy_at(to, val, kSerOrder, scatter ? "c:yVal" : "c:val");
-    if (const xml_node ext = child_local(from, "extLst")) {
-      copy_at(to, ext, kSerOrder);
-    }
-    if (k == static_cast<int>(ChartInsertKind::kLine) && old == static_cast<int>(ChartInsertKind::kArea)) {
-      put_val(to, "c:smooth", kSerOrder, "1");
-    }
-    if (!palette.styled && !(old_ring && new_ring)) {
-      carry_unstyled(from, to, family_of(k), is_bar(tplot));
-      continue;
-    }
-    // As Excel changes type: the series fill carries only between bar and area types; every other change
-    // re-derives the series colour.
-    if (family_of(old) == Family::kFill && family_of(k) == Family::kFill) {
-      carry_series_fill(from, to);
-    }
-    if (!old_ring) {
-      carry_series_line(from, to, old, k);
-    }
-    // As Excel changes type: line formatting follows the colours between series and points; pie and doughnut swap
-    // points as-is.
-    if (old_ring && new_ring) {
-      drop(to, "dPt");
-      for (const xml_node& d : children_local(from, "dPt")) {
-        copy_at(to, d, kSerOrder);
-      }
-    } else if (old_ring) {
-      if (family_of(k) == Family::kFill) {
-        replace_ln(child_local(to, "spPr"), child_local(child_local(child_local(from, "dPt"), "spPr"), "ln"));
-      }
-      convert_points(from, to, Family::kNone, family_of(k), is_bar(tplot));
-    } else if (new_ring) {
-      ring_outline(from, to, family_of(old), palette);
-    } else {
-      convert_points(from, to, family_of(old), family_of(k), is_bar(tplot));
-    }
+    carry_series(sers[i], fresh[i], old, k, palette, tplot);
   }
 
   // Axes: kept, converted in place between category and value kinds, else replaced by the template's.
@@ -573,90 +682,11 @@ Expected<void, Error> patch_type(const Workbook& wb, Chart& c, std::size_t plot_
     same = name == "catAx" || name == "valAx" || name == "dateAx";
   }
   xml_node area = c.area();
-  std::vector<std::uint32_t> new_ids;
-  if (same) {
-    const std::string format = sers.empty() ? std::string("General") : category_format(sers[0]);
-    // A value axis over dates becomes a date axis, as Excel judges the category data.
-    const char* time_unit = chart_is_date_format(format) ? base_time_unit(sers[0]) : nullptr;
-    for (std::size_t i = 0; i < old_axes.size(); ++i) {
-      if ((local_name(old_axes[i]) == "valAx") != (local_name(new_axes[i]) == "valAx")) {
-        convert_axis(old_axes[i], new_axes[i], is_bar(tplot), format, time_unit);
-      } else {
-        // A linked value-axis format follows the grouping, as Excel re-derives it: 0% for percent-stacked.
-        xml_node fmt = child_local(old_axes[i], "numFmt");
-        if (local_name(old_axes[i]) == "valAx" && fmt && flag_attr(fmt, "sourceLinked") &&
-            (grouping_of(plot) == ChartGrouping::kPercentStacked) != (grouping == ChartGrouping::kPercentStacked)) {
-          io::set_attr(fmt, "formatCode", child_local(new_axes[i], "numFmt").attribute("formatCode").value());
-        }
-      }
-      // As Excel changes type: a category axis loses its label and mark intervals.
-      drop(old_axes[i], "tickLblSkip");
-      drop(old_axes[i], "tickMarkSkip");
-      put_val(old_axes[i], "c:axPos", kAxisOrder, child_local(new_axes[i], "axPos").attribute("val").value());
-      if (const xml_node between = child_local(new_axes[i], "crossBetween")) {
-        put_val(old_axes[i], "c:crossBetween", kAxisOrder, between.attribute("val").value());
-      }
-      new_ids.push_back(val_u(old_axes[i], "axId"));
-    }
-    for (const xml_node& a : old_axes) {
-      place_axis(c, a);
-    }
-  } else {
-    for (const xml_node& a : old_axes) {
-      area.remove_child(a);
-    }
-    std::set<std::uint32_t> used;
-    for (xml_node n = area.first_child(); n; n = n.next_sibling()) {
-      if (child_local(n, "axId") && !is_plot(n)) {
-        used.insert(val_u(n, "axId"));
-      }
-    }
-    for (const xml_node& a : new_axes) {
-      std::uint32_t id = val_u(a, "axId");
-      while (used.count(id) != 0) {
-        ++id;
-      }
-      used.insert(id);
-      new_ids.push_back(id);
-    }
-    xml_node before;
-    for (xml_node n = area.first_child(); n && !before; n = n.next_sibling()) {
-      const std::string_view name = local_name(n);
-      before = name == "dTable" || name == "spPr" || name == "extLst" ? n : xml_node();
-    }
-    // As Excel changes type from pie or doughnut: new axes take outside ticks and the default crossing, a bar
-    // plot lists its value axis first, a scatter plot's axes have no outline and its horizontal axis no gridlines
-    // or number format, and a chart without style parts leaves them unformatted.
-    const bool horizontal = std::string_view(child_local(tplot, "barDir").attribute("val").value()) == "bar";
-    std::vector<xml_node> made(new_axes.size());
-    for (std::size_t n = 0; n < new_axes.size(); ++n) {
-      const std::size_t i = old_ring && horizontal ? new_axes.size() - 1 - n : n;
-      xml_node a = before ? area.insert_copy_before(new_axes[i], before) : area.append_copy(new_axes[i]);
-      put_val(a, "c:axId", kAxisOrder, std::to_string(new_ids[i]));
-      put_val(a, "c:crossAx", kAxisOrder, std::to_string(new_ids[1 - i]));
-      made[i] = a;
-    }
-    for (std::size_t i = 0; old_ring && i < made.size(); ++i) {
-      xml_node a = made[i];
-      put_val(a, "c:majorTickMark", kAxisOrder, "out");
-      drop(a, "crosses");
-      if (scatter) {
-        if (i == 0) {
-          drop(a, "majorGridlines");
-          drop(a, "numFmt");
-        }
-        if (xml_node sp = child_local(a, "spPr")) {
-          pugi::xml_document frag;
-          replace_ln(sp, fragment(frag, "<a:ln><a:noFill/></a:ln>"));
-        }
-      }
-      if (!palette.styled) {
-        drop(a, "spPr");
-        drop(a, "txPr");
-        drop(child_local(a, "majorGridlines"), "spPr");
-      }
-    }
-  }
+  const std::vector<std::uint32_t> new_ids =
+      same ? convert_axes_in_place(c, old_axes, new_axes, sers, is_bar(tplot), grouping_of(plot), grouping)
+           : replace_axes(area, old_axes, new_axes, old_ring, scatter,
+                          std::string_view(child_local(tplot, "barDir").attribute("val").value()) == "bar",
+                          palette.styled);
   const std::vector<xml_node> axis_refs = children_local(tplot, "axId");
   for (std::size_t i = 0; i < axis_refs.size() && i < new_ids.size(); ++i) {
     io::set_attr(axis_refs[i], "val", std::to_string(new_ids[i]));
