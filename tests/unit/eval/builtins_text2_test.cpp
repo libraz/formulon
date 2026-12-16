@@ -283,6 +283,32 @@ TEST(BuiltinsText2TextJoin, RangeDelimiterOfBlankCellsIsEmptyString) {
   EXPECT_EQ(v.as_text(), "123");
 }
 
+TEST(BuiltinsText2TextJoin, MixedKindRangeCyclesDelimitersAcrossIgnoreEmpty) {
+  // Text cells, coerced number / bool cells and a blank all take their turn in
+  // the delimiter cycle; ignore_empty decides whether the blank takes one.
+  Workbook wb = Workbook::create();
+  wb.sheet(0).set_cell_value(0, 0, Value::text("a"));
+  wb.sheet(0).set_cell_value(1, 0, Value::number(1.5));
+  wb.sheet(0).set_cell_value(2, 0, Value::boolean(true));
+  wb.sheet(0).set_cell_value(4, 0, Value::text("b"));
+  const Value keep = EvalSourceIn("=TEXTJOIN({\"-\",\"+\"}, FALSE, A1:A5, 2, \"\", \"c\")", wb, wb.sheet(0));
+  ASSERT_TRUE(keep.is_text());
+  EXPECT_EQ(keep.as_text(), "a-1.5+TRUE-+b-2+-c");
+  const Value skip = EvalSourceIn("=TEXTJOIN({\"-\",\"+\"}, TRUE, A1:A5, 2, \"\", \"c\")", wb, wb.sheet(0));
+  ASSERT_TRUE(skip.is_text());
+  EXPECT_EQ(skip.as_text(), "a-1.5+TRUE-b+2-c");
+}
+
+TEST(BuiltinsText2TextJoin, RepeatedArgumentsKeepTheirOwnText) {
+  // Every piece keeps its own text when the same cells feed several arguments.
+  Workbook wb = Workbook::create();
+  wb.sheet(0).set_cell_value(0, 0, Value::text("x"));
+  wb.sheet(0).set_cell_value(1, 0, Value::number(7.0));
+  const Value v = EvalSourceIn("=TEXTJOIN(\",\", FALSE, A1:A2, A2:A1, {1,\"q\";TRUE,\"\"})", wb, wb.sheet(0));
+  ASSERT_TRUE(v.is_text());
+  EXPECT_EQ(v.as_text(), "x,7,x,7,1,q,TRUE,");
+}
+
 // ---------------------------------------------------------------------------
 // UNICHAR
 // ---------------------------------------------------------------------------

@@ -67,31 +67,43 @@ class RunningUtf16Units {
   std::uint64_t committed_units_ = 0;
 };
 
-// Flattened text argument cells: `texts` holds every cell's text, and each run
-// covers `count` consecutive texts repeated `repeat` times over.
+// Flattened text argument cells: `texts` views every cell's text, and each run
+// covers `count` consecutive texts repeated `repeat` times over. A text cell is
+// viewed in place; any other cell's text projection is interned in `arena`.
 struct TextRuns {
   struct Run {
     std::size_t first;
     std::size_t count;
     std::uint64_t repeat;
   };
-  std::vector<std::string> texts;
+  Arena& arena;
+  std::vector<std::string_view> texts;
   std::vector<Run> runs;
 
-  void add_single(std::string text, std::uint64_t repeat) {
-    texts.push_back(std::move(text));
-    runs.push_back(Run{texts.size() - 1U, 1U, repeat});
+  bool push_text(const Value& v, Value* out_err) {
+    if (v.is_text()) {
+      texts.push_back(v.as_text());
+      return true;
+    }
+    auto t = coerce_to_text(v);
+    if (!t) {
+      *out_err = Value::error(t.error());
+      return false;
+    }
+    texts.push_back(arena.intern(t.value()));
+    return true;
   }
+
+  // Makes the last pushed text a run of its own, repeated `repeat` times.
+  void close_single(std::uint64_t repeat) { runs.push_back(Run{texts.size() - 1U, 1U, repeat}); }
 };
 
 // Appends `v`'s text projection as a single cell.
 bool push_cell(const Value& v, TextRuns* out, Value* out_err) {
-  auto t = coerce_to_text(v);
-  if (!t) {
-    *out_err = Value::error(t.error());
+  if (!out->push_text(v, out_err)) {
     return false;
   }
-  out->add_single(std::move(t.value()), 1U);
+  out->close_single(1U);
   return true;
 }
 
@@ -108,12 +120,9 @@ bool flatten_tail_array(const TailArray& ta, TextRuns* out, Value* out_err) {
     }
     const std::size_t first = out->texts.size();
     for (std::uint32_t c = 0; c < ta.cols; ++c) {
-      auto t = coerce_to_text(ta.tail[c]);
-      if (!t) {
-        *out_err = Value::error(t.error());
+      if (!out->push_text(ta.tail[c], out_err)) {
         return false;
       }
-      out->texts.push_back(std::move(t.value()));
     }
     const std::uint64_t repeat = ta.rows - ta.head;
     if (repeat > 0U) {
@@ -130,12 +139,10 @@ bool flatten_tail_array(const TailArray& ta, TextRuns* out, Value* out_err) {
       }
     }
     if (ta.cols > ta.head) {
-      auto t = coerce_to_text(ta.tail[r]);
-      if (!t) {
-        *out_err = Value::error(t.error());
+      if (!out->push_text(ta.tail[r], out_err)) {
         return false;
       }
-      out->add_single(std::move(t.value()), ta.cols - ta.head);
+      out->close_single(ta.cols - ta.head);
     }
   }
   return true;
@@ -202,7 +209,8 @@ bool flatten_text_arg(const parser::AstNode& node, Arena& arena, const FunctionR
   if (static_reference_shape(node, ctx, &rows, &cols)) {
     const std::uint64_t declared = static_cast<std::uint64_t>(rows) * cols;
     if (declared > n) {
-      out->add_single(std::string(), declared - n);
+      out->texts.emplace_back();
+      out->close_single(declared - n);
     }
   }
   return true;
@@ -266,7 +274,7 @@ Value eval_textjoin_lazy(const parser::AstNode& call, Arena& arena, const Functi
 
   // text1, [text2], ... (args 2..N): each may be scalar, range, or array;
   // flatten every argument's cells, in call order, into one run list.
-  TextRuns pieces;
+  TextRuns pieces{arena, {}, {}};
   for (std::uint32_t i = 2; i < arity; ++i) {
     Value err = Value::blank();
     if (!flatten_text_arg(call.as_call_arg(i), arena, registry, ctx, &pieces, &err)) {
@@ -296,7 +304,7 @@ Value eval_textjoin_lazy(const parser::AstNode& call, Arena& arena, const Functi
     }
     for (std::uint64_t k = 0; k < piece.repeat; ++k) {
       for (std::size_t t = piece.first; t < piece.first + piece.count; ++t) {
-        const std::string& text = pieces.texts[t];
+        const std::string_view text = pieces.texts[t];
         if (ignore_empty && text.empty()) {
           continue;
         }
