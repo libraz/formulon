@@ -12,17 +12,21 @@
 #include <vector>
 
 #include "cell.h"
+#include "eval/builtin_names.h"
 #include "eval/formula_entry.h"
 #include "eval/function_registry.h"
 #include "eval/recalc_engine.h"
 #include "gtest/gtest.h"
+#include "parser/ast_format.h"
 #include "parser/parse_status.h"
 #include "passthrough_part.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
 #include "sheet.h"
+#include "utils/arena.h"
 #include "utils/date_time.h"
+#include "utils/formula_text.h"
 #include "value.h"
 
 namespace formulon {
@@ -119,6 +123,25 @@ TEST(WorkbookTest, PreparedFormulaArenaStartsFromTheTextSize) {
       wb.prepare_formula("=\"" + std::string(60, 'x') + "\"", Workbook::FormulaSource::kEntered);
   ASSERT_NE(prepared.root, nullptr);
   EXPECT_EQ(prepared.arena.bytes_allocated(), first_chunk_for(prepared.text.size()));
+}
+
+// An entered formula's cell keeps the parse its entry made: the same tree a
+// fresh parse of the stored text gives, charged to the workbook's ledger.
+TEST(WorkbookTest, EnteredFormulaCellKeepsItsParse) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(wb.set_cell_formula(0, 1U, 1U, "=A1*2+SUM($A1:$E1)").has_value());
+  Sheet::CellRead read;
+  wb.sheet(0).read_formula_cell(1U, 1U, read);
+  ASSERT_NE(read.tree_root(), nullptr);
+  Arena arena;
+  const parser::AstNode* fresh =
+      eval::parse_formula_entry(strip_formula_prefix(wb.sheet(0).cell_at(1U, 1U)->formula_text), arena);
+  ASSERT_NE(fresh, nullptr);
+  EXPECT_EQ(parser::format_formula(*read.tree_root()), parser::format_formula(*fresh));
+  EXPECT_GT(wb.kept_tree_ledger()->load(), 0U);
+
+  ASSERT_TRUE(wb.set_cell_value(0, 1U, 1U, Value::number(3.0)).has_value());
+  EXPECT_EQ(wb.kept_tree_ledger()->load(), 0U);
 }
 
 TEST(WorkbookTest, SheetCountReturnsOne) {
