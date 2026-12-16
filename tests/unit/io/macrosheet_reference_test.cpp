@@ -19,6 +19,7 @@
 #include "io/xlsb/reader.h"
 #include "io/xlsb/writer.h"
 #include "sheet.h"
+#include "support/prefixed_xml.h"
 #include "support/roundtrip_symmetry.h"
 #include "value.h"
 #include "workbook.h"
@@ -118,6 +119,26 @@ TEST(MacroSheetReference, MacroSheetCellsKeepTheirCachedValuesAndHoldNoFormula) 
     ASSERT_NE(cell, nullptr) << "row " << row;
     EXPECT_TRUE(cell->formula_text.empty()) << "row " << row;
   }
+}
+
+// Excel reads a part by namespace, so a macro sheet whose SpreadsheetML elements carry a prefix loads the same
+// cached values.
+TEST(MacroSheetReference, APrefixedMacroSheetReadsTheSameCachedValues) {
+  const std::vector<std::uint8_t> input = FixtureBytes();
+  std::string part;
+  ASSERT_TRUE(test::extract_part(io::ByteSpan{input.data(), input.size()}, "xl/macrosheets/sheet1.xml", &part));
+  const std::string prefixed = test::prefix_default_namespace(part);
+  ASSERT_FALSE(prefixed.empty());
+  const std::vector<std::uint8_t> variant =
+      test::replace_part(io::ByteSpan{input.data(), input.size()}, "xl/macrosheets/sheet1.xml", prefixed);
+  auto loaded = io::read_ooxml(test::span_of(variant));
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  const Sheet& macro = loaded.value().workbook.sheet(1);
+  EXPECT_EQ(macro.resolve_cell_value(0U, 0U), Value::number(5.0));
+  EXPECT_EQ(macro.resolve_cell_value(1U, 0U), Value::text("txt"));
+  EXPECT_EQ(macro.resolve_cell_value(2U, 0U), Value::error(ErrorCode::NA));
+  EXPECT_EQ(macro.resolve_cell_value(5U, 0U), Value::number(10.0));
+  EXPECT_EQ(macro.resolve_cell_value(2U, 1U), Value::number(3.0));
 }
 
 // The macro sheet part is written back byte for byte.

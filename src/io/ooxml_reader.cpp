@@ -758,7 +758,7 @@ static Expected<void, Error> ReadOpaqueSheet(ZipReader& zip, Workbook& wb, std::
     // The part stays unconsumed; only its cached cell values are read.
     ASSIGN_OR_RETURN(auto macro_bytes, zip.read_entry(sheet_path));
     pugi::xml_document macro_doc;
-    RETURN_IF_ERROR(load_xml_buffer_inplace(macro_doc, macro_bytes, "ooxml_reader", "macrosheet*.xml"));
+    RETURN_IF_ERROR(load_xml_part_inplace(macro_doc, macro_bytes, "ooxml_reader", "macrosheet*.xml", kNsSpreadsheetMl));
     sheet_ctx.cached_values_only = true;
     RETURN_IF_ERROR(read_sheet_data(macro_doc, i, wb, sheet_ctx, result_text_storage, &diagnostics));
   }
