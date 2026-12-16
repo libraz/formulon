@@ -21,6 +21,7 @@
 #include "eval/builtins/engineering.h"
 
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <string>
@@ -100,30 +101,34 @@ Expected<std::int64_t, ErrorCode> decode_digit_string(std::string_view s, const 
   return value;
 }
 
+// An absent `places` argument; a supplied one is 1..10.
+constexpr int kNoPlaces = 0;
+
+// Left-pads `digits` with '0' to `width`; a longer string is left as is.
+void pad_zeros(std::string* digits, std::size_t width) {
+  if (digits->size() < width) {
+    digits->insert(digits->begin(), width - digits->size(), '0');
+  }
+}
+
 // Renders a signed value as a string in the destination base. Negative
 // values always produce a full 10-digit two's complement string; `places`
 // is ignored for negatives (Excel does not pad the negative form).
 // Positive values are rendered at minimum width and then left-padded with
-// '0' to `places`. If the minimum-width representation exceeds `places`,
-// yields #NUM!.
-Expected<std::string, ErrorCode> encode_base_string(std::int64_t value, const BaseSpec& spec, const int* places_opt) {
+// '0' to `places` (`kNoPlaces` = minimum width). If the minimum-width
+// representation exceeds `places`, yields #NUM!.
+Expected<std::string, ErrorCode> encode_base_string(std::int64_t value, const BaseSpec& spec, int places) {
   if (value < 0) {
-    const std::int64_t two_c_form = value + spec.two_c;
-    std::string digits = builtins_detail::to_radix_digits(static_cast<std::uint64_t>(two_c_form), spec.radix);
-    if (digits.size() < static_cast<std::size_t>(spec.max_digits)) {
-      digits.insert(digits.begin(), static_cast<std::size_t>(spec.max_digits) - digits.size(), '0');
-    }
+    std::string digits = builtins_detail::to_radix_digits(static_cast<std::uint64_t>(value + spec.two_c), spec.radix);
+    pad_zeros(&digits, static_cast<std::size_t>(spec.max_digits));
     return digits;
   }
   std::string digits = builtins_detail::to_radix_digits(static_cast<std::uint64_t>(value), spec.radix);
-  if (places_opt != nullptr) {
-    const int places = *places_opt;
-    if (static_cast<int>(digits.size()) > places) {
+  if (places != kNoPlaces) {
+    if (digits.size() > static_cast<std::size_t>(places)) {
       return ErrorCode::Num;
     }
-    if (static_cast<int>(digits.size()) < places) {
-      digits.insert(digits.begin(), static_cast<std::size_t>(places) - digits.size(), '0');
-    }
+    pad_zeros(&digits, static_cast<std::size_t>(places));
   }
   return digits;
 }
@@ -135,6 +140,14 @@ Expected<std::string, ErrorCode> encode_base_string(std::int64_t value, const Ba
 Expected<int, ErrorCode> coerce_places(const Value& v) {
   ASSIGN_OR_RETURN(auto t, coerce_truncated_in_range(v, 1.0, 10.0, /*reject_bool=*/true));
   return static_cast<int>(t);
+}
+
+// The optional `places` argument at `args[1]`; `kNoPlaces` when absent.
+Expected<int, ErrorCode> read_places(const Value* args, std::uint32_t arity) {
+  if (arity < 2) {
+    return kNoPlaces;
+  }
+  return coerce_places(args[1]);
 }
 
 // Extracts the input digit string for *2* source-side parsing. For Text,
@@ -190,10 +203,10 @@ Expected<std::int64_t, ErrorCode> decode_source_arg(const Value& arg, const Base
   return decode_digit_string(s, src);
 }
 
-// Encodes `value` in `dst`; `places_ptr` is the validated optional `places`
-// argument, or null when absent.
-Value encode_with_places(std::int64_t value, const int* places_ptr, Arena& arena, const BaseSpec& dst) {
-  auto out = encode_base_string(value, dst, places_ptr);
+// Encodes `value` in `dst`; `places` is the validated optional `places`
+// argument, or `kNoPlaces` when absent.
+Value encode_with_places(std::int64_t value, int places, Arena& arena, const BaseSpec& dst) {
+  auto out = encode_base_string(value, dst, places);
   if (!out) {
     return Value::error(out.error());
   }
@@ -206,15 +219,9 @@ Value encode_with_places(std::int64_t value, const int* places_ptr, Arena& arena
 // surface #NUM!, matching Excel's behaviour for e.g. HEX2BIN("200").
 Value convert_bases(const Value* args, std::uint32_t arity, Arena& arena, const BaseSpec& src, const BaseSpec& dst) {
   // `places` is validated before the number is read.
-  int places = 0;
-  const int* places_ptr = nullptr;
-  if (arity >= 2) {
-    auto p = coerce_places(args[1]);
-    if (!p) {
-      return Value::error(p.error());
-    }
-    places = p.value();
-    places_ptr = &places;
+  const Expected<int, ErrorCode> places = read_places(args, arity);
+  if (!places) {
+    return Value::error(places.error());
   }
   auto decoded = decode_source_arg(args[0], src);
   if (!decoded) {
@@ -224,22 +231,16 @@ Value convert_bases(const Value* args, std::uint32_t arity, Arena& arena, const 
   if (value < dst.min_signed || value > dst.max_signed) {
     return Value::error(ErrorCode::Num);
   }
-  return encode_with_places(value, places_ptr, arena, dst);
+  return encode_with_places(value, places.value(), arena, dst);
 }
 
 // Dispatches a DEC -> * conversion. Takes a numeric input (truncated toward
 // zero), range-checks against `dst`, and encodes.
 Value convert_from_dec(const Value* args, std::uint32_t arity, Arena& arena, const BaseSpec& dst) {
   // `places` is validated before the number is read.
-  int places = 0;
-  const int* places_ptr = nullptr;
-  if (arity >= 2) {
-    auto p = coerce_places(args[1]);
-    if (!p) {
-      return Value::error(p.error());
-    }
-    places = p.value();
-    places_ptr = &places;
+  const Expected<int, ErrorCode> places = read_places(args, arity);
+  if (!places) {
+    return Value::error(places.error());
   }
   // Excel-quirk: DEC2BIN / DEC2OCT / DEC2HEX reject a direct Bool argument
   // with `#VALUE!` rather than coercing TRUE/FALSE to 1/0. Matches EFFECT /
@@ -250,7 +251,7 @@ Value convert_from_dec(const Value* args, std::uint32_t arity, Arena& arena, con
   if (!t) {
     return Value::error(t.error());
   }
-  return encode_with_places(static_cast<std::int64_t>(t.value()), places_ptr, arena, dst);
+  return encode_with_places(static_cast<std::int64_t>(t.value()), places.value(), arena, dst);
 }
 
 // Dispatches a * -> DEC conversion. Returns the signed integer as a Number.
