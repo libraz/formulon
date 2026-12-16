@@ -1,0 +1,109 @@
+suite: error_args_forecast_ets_order
+description: >
+  FORECAST.ETS family: failure ranking of error arguments against the series length and option checks.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - id: ets_00
+    setup: &grid
+      A1: 1.0
+      A2: 2.0
+      A3: 3.0
+      B1: 4.0
+      B2: 5.0
+      B3: 6.0
+      D1: "=1+\"a\""
+      D2: "=NA()"
+      D3: "=1/0"
+      F1: 1.0
+      F2: "=NA()"
+      F3: 3.0
+      G1: 45000.0
+      G2: 45031.0
+      G3: 45062.0
+    formula: "=FORECAST.ETS(1,1,1)"
+    formula_cell: E10
+  - id: ets_01
+    setup: *grid
+    formula: "=FORECAST.ETS(1,D1,A1:A3)"
+    formula_cell: E10
+  - id: ets_02
+    setup: *grid
+    formula: "=FORECAST.ETS(1,A1:A3,D1)"
+    formula_cell: E10
+  - id: ets_03
+    setup: *grid
+    formula: "=FORECAST.ETS(4,F1:F3,A1:A3)"
+    formula_cell: E10
+  - id: ets_04
+    setup: *grid
+    formula: "=FORECAST.ETS(4,A1:A3,F1:F3)"
+    formula_cell: E10
+  - id: ets_05
+    setup: *grid
+    formula: "=FORECAST.ETS(1,D2,1)"
+    formula_cell: E10
+  - id: ets_06
+    setup: *grid
+    formula: "=FORECAST.ETS(D1,D2,1)"
+    formula_cell: E10
+  - id: ets_07
+    setup: *grid
+    formula: "=FORECAST.ETS(1,1,1,D1)"
+    formula_cell: E10
+  - id: ets_08
+    setup: *grid
+    formula: "=FORECAST.ETS(4,A1:A3,B1:B3,D1)"
+    formula_cell: E10
+  - id: ets_09
+    setup: *grid
+    formula: "=FORECAST.ETS(4,A1:A3,B1:B3)"
+    formula_cell: E10
+  - id: ets_10
+    setup: *grid
+    formula: "=FORECAST.ETS(4,A1:A2,B1:B3)"
+    formula_cell: E10
+  - id: ets_11
+    setup: *grid
+    formula: "=FORECAST.ETS(4,A1:A2,B1:B3,D1)"
+    formula_cell: E10
+  - id: ets_12
+    setup: *grid
+    formula: "=FORECAST.ETS(D1,A1:A2,B1:B3)"
+    formula_cell: E10
+  - id: ets_13
+    setup: *grid
+    formula: "=FORECAST.ETS.SEASONALITY(1,1)"
+    formula_cell: E10
+  - id: ets_14
+    setup: *grid
+    formula: "=FORECAST.ETS.SEASONALITY(A1:A3,D1)"
+    formula_cell: E10
+  - id: ets_15
+    setup: *grid
+    formula: "=FORECAST.ETS.STAT(1,1,1)"
+    formula_cell: E10
+  - id: ets_16
+    setup: *grid
+    formula: "=FORECAST.ETS.STAT(A1:A3,B1:B3,D1)"
+    formula_cell: E10
+  - id: ets_17
+    setup: *grid
+    formula: "=FORECAST.ETS.STAT(D1,B1:B3,1)"
+    formula_cell: E10
+  - id: ets_18
+    setup: *grid
+    formula: "=FORECAST.ETS.CONFINT(1,1,1,D1)"
+    formula_cell: E10
+  - id: ets_19
+    setup: *grid
+    formula: "=FORECAST.ETS(1,\"x\",1)"
+    formula_cell: E10
+  - id: ets_20
+    setup: *grid
+    formula: "=FORECAST.ETS(4,{1,2,3},{1,2,3})"
+    formula_cell: E10
+  - id: ets_21
+    setup: *grid
+    formula: "=FORECAST.ETS(4,A1:A3,{1;2;3})"
+    formula_cell: E10

@@ -1,0 +1,1579 @@
+{
+  "suite": "error_args_forecast_ets_order",
+  "description": "FORECAST.ETS family: failure ranking of error arguments against the series length and option checks.\n",
+  "environment": {
+    "excel_version": "16.115.2",
+    "excel_locale": "ja-JP",
+    "date1904": false,
+    "iterative": false,
+    "generated_at": "2026-12-16T21:04:32Z"
+  },
+  "tolerance": {
+    "abs": 0.0,
+    "rel": 0.0
+  },
+  "cases": [
+    {
+      "id": "ets_00",
+      "formula": "=FORECAST.ETS(1,1,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "ets_01",
+      "formula": "=FORECAST.ETS(1,D1,A1:A3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "ets_02",
+      "formula": "=FORECAST.ETS(1,A1:A3,D1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "ets_03",
+      "formula": "=FORECAST.ETS(4,F1:F3,A1:A3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "ets_04",
+      "formula": "=FORECAST.ETS(4,A1:A3,F1:F3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "ets_05",
+      "formula": "=FORECAST.ETS(1,D2,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "ets_06",
+      "formula": "=FORECAST.ETS(D1,D2,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "ets_07",
+      "formula": "=FORECAST.ETS(1,1,1,D1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "ets_08",
+      "formula": "=FORECAST.ETS(4,A1:A3,B1:B3,D1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "ets_09",
+      "formula": "=FORECAST.ETS(4,A1:A3,B1:B3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "ets_10",
+      "formula": "=FORECAST.ETS(4,A1:A2,B1:B3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "ets_11",
+      "formula": "=FORECAST.ETS(4,A1:A2,B1:B3,D1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "ets_12",
+      "formula": "=FORECAST.ETS(D1,A1:A2,B1:B3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "ets_13",
+      "formula": "=FORECAST.ETS.SEASONALITY(1,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "ets_14",
+      "formula": "=FORECAST.ETS.SEASONALITY(A1:A3,D1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "ets_15",
+      "formula": "=FORECAST.ETS.STAT(1,1,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "ets_16",
+      "formula": "=FORECAST.ETS.STAT(A1:A3,B1:B3,D1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "ets_17",
+      "formula": "=FORECAST.ETS.STAT(D1,B1:B3,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "ets_18",
+      "formula": "=FORECAST.ETS.CONFINT(1,1,1,D1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "ets_19",
+      "formula": "=FORECAST.ETS(1,\"x\",1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "ets_20",
+      "formula": "=FORECAST.ETS(4,{1,2,3},{1,2,3})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "number",
+        "value": 4.0
+      }
+    },
+    {
+      "id": "ets_21",
+      "formula": "=FORECAST.ETS(4,A1:A3,{1;2;3})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "number",
+        "value": 4.0
+      }
+    }
+  ]
+}
