@@ -208,6 +208,12 @@ AnchorPoint read_anchor_point(const pugi::xml_node& marker);
 /// Overwrites the four children of an `xdr:from` / `xdr:to` marker.
 void write_anchor_point(const pugi::xml_node& marker, const AnchorPoint& point);
 
+/// The local element name of an anchor of `kind`.
+const char* anchor_tag(AnchorKind kind);
+
+/// Sets a two-cell anchor's `editAs`; `kTwoCell` is written as the absent attribute.
+void write_edit_as(pugi::xml_node anchor, EditAs edit_as);
+
 }  // namespace formulon
 
 #endif  // FORMULON_DRAWING_DRAWING_XML_H_

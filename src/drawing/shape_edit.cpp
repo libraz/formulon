@@ -253,10 +253,7 @@ void zero_marker_parts(pugi::xml_node marker, const std::string& xp) {
 // Turns `anchor` into an empty anchor of `kind`: its tag, `editAs` and position children change.
 void convert_anchor(pugi::xml_node anchor, AnchorKind kind) {
   const std::string xp = xdr_prefix(anchor);
-  anchor.set_name((xp + (kind == AnchorKind::kOneCell   ? "oneCellAnchor"
-                         : kind == AnchorKind::kTwoCell ? "twoCellAnchor"
-                                                        : "absoluteAnchor"))
-                      .c_str());
+  anchor.set_name((xp + anchor_tag(kind)).c_str());
   anchor.remove_attribute("editAs");
   for (const char* name : {"pos", "from", "to", "ext"}) {
     anchor.remove_child(child_local(anchor, name));
@@ -282,7 +279,7 @@ std::pair<std::int64_t, std::int64_t> anchor_origin(const Workbook& wb, std::siz
     return {obj.from.col_off, obj.from.row_off};
   }
   const Geometry geo(wb, wb.sheet(sheet));
-  return {geo.offset(false, obj.from.col) + obj.from.col_off, geo.offset(true, obj.from.row) + obj.from.row_off};
+  return {geo.point_offset(false, obj.from), geo.point_offset(true, obj.from)};
 }
 
 // Writes the anchor fields of `spec` into the existing `anchor` and the matching `a:xfrm`, converting the
@@ -319,15 +316,9 @@ Expected<void, Error> place(const Workbook& wb, std::size_t sheet, pugi::xml_nod
   }
   if (two_cell) {
     write_anchor_point(child_local(anchor, "to"), spec.to);
-    cx = geo->offset(false, spec.to.col) + spec.to.col_off - off_x;
-    cy = geo->offset(true, spec.to.row) + spec.to.row_off - off_y;
-    pugi::xml_attribute edit_as = anchor.attribute("editAs");
-    if (spec.edit_as == EditAs::kTwoCell) {
-      anchor.remove_attribute(edit_as);
-    } else {
-      (edit_as ? edit_as : anchor.append_attribute("editAs"))
-          .set_value(spec.edit_as == EditAs::kOneCell ? "oneCell" : "absolute");
-    }
+    cx = geo->point_offset(false, spec.to) - off_x;
+    cy = geo->point_offset(true, spec.to) - off_y;
+    write_edit_as(anchor, spec.edit_as);
   } else {
     pugi::xml_node ext = child_local(anchor, "ext");
     io::set_attr(ext, "cx", cx);
@@ -786,10 +777,7 @@ Expected<std::uint32_t, Error> insert_shape(Workbook& wb, std::size_t sheet, con
   const std::string ap = a_prefix(root);
   ASSIGN_OR_RETURN(const std::uint32_t id, drawing_edit::allocate_drawing_id(wb.sheet(sheet), doc));
 
-  const char* anchor_tag = spec.anchor_kind == AnchorKind::kOneCell   ? "oneCellAnchor"
-                           : spec.anchor_kind == AnchorKind::kTwoCell ? "twoCellAnchor"
-                                                                      : "absoluteAnchor";
-  pugi::xml_node anchor = root.append_child((xp + anchor_tag).c_str());
+  pugi::xml_node anchor = root.append_child((xp + anchor_tag(spec.anchor_kind)).c_str());
   if (spec.anchor_kind == AnchorKind::kAbsolute) {
     anchor.append_child((xp + "pos").c_str());
   } else {
@@ -857,12 +845,8 @@ namespace {
 // `store` is set; with it unset the call is the full check of the edit.
 Expected<void, Error> edit_shape(Workbook& wb, std::size_t sheet, std::uint32_t object_id, const ShapeSpec& spec,
                                  bool store) {
-  ASSIGN_OR_RETURN(std::string path, editable_drawing_path(wb, sheet));
   pugi::xml_document doc;
-  if (path.empty()) {
-    return drawing_edit::not_found(kNoShape);
-  }
-  RETURN_IF_ERROR(load_drawing_part(wb, path, doc));
+  ASSIGN_OR_RETURN(std::string path, drawing_edit::load_object_drawing(wb, sheet, doc, kNoShape));
   pugi::xml_node anchor = find_shape(doc.document_element(), object_id);
   if (!anchor) {
     return drawing_edit::refuse_object(doc.document_element(), object_id, kNoShape);
@@ -918,12 +902,8 @@ Expected<void, Error> update_shape(Workbook& wb, std::size_t sheet, std::uint32_
 }
 
 Expected<void, Error> remove_shape(Workbook& wb, std::size_t sheet, std::uint32_t object_id) {
-  ASSIGN_OR_RETURN(std::string path, editable_drawing_path(wb, sheet));
   pugi::xml_document doc;
-  if (path.empty()) {
-    return drawing_edit::not_found(kNoShape);
-  }
-  RETURN_IF_ERROR(load_drawing_part(wb, path, doc));
+  ASSIGN_OR_RETURN(std::string path, drawing_edit::load_object_drawing(wb, sheet, doc, kNoShape));
   pugi::xml_node root = doc.document_element();
   pugi::xml_node target = find_shape(root, object_id);
   if (!target) {

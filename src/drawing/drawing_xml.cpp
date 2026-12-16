@@ -450,4 +450,19 @@ void write_anchor_point(const pugi::xml_node& marker, const AnchorPoint& point) 
   child_local(marker, "rowOff").text().set(static_cast<long long>(point.row_off));
 }
 
+const char* anchor_tag(AnchorKind kind) {
+  return kind == AnchorKind::kOneCell   ? "oneCellAnchor"
+         : kind == AnchorKind::kTwoCell ? "twoCellAnchor"
+                                        : "absoluteAnchor";
+}
+
+void write_edit_as(pugi::xml_node anchor, EditAs edit_as) {
+  if (edit_as == EditAs::kTwoCell) {
+    anchor.remove_attribute("editAs");
+    return;
+  }
+  pugi::xml_attribute attr = anchor.attribute("editAs");
+  (attr ? attr : anchor.append_attribute("editAs")).set_value(edit_as == EditAs::kOneCell ? "oneCell" : "absolute");
+}
+
 }  // namespace formulon

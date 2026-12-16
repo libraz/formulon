@@ -41,8 +41,6 @@ constexpr const char* kRelImage = "http://schemas.openxmlformats.org/officeDocum
 constexpr const char* kEmptyRels =
     "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"/>";
 
-constexpr std::int64_t kEmuPerPixel = 9525;
-
 }  // namespace
 
 Error refuse_object(const pugi::xml_node& root, std::uint32_t object_id, const char* message) {
@@ -50,10 +48,11 @@ Error refuse_object(const pugi::xml_node& root, std::uint32_t object_id, const c
   return find_drawing_object(root, object_id, +any_kind) ? invalid(message) : not_found(message);
 }
 
-Expected<std::string, Error> load_object_drawing(const Workbook& wb, std::size_t sheet, pugi::xml_document& doc) {
+Expected<std::string, Error> load_object_drawing(const Workbook& wb, std::size_t sheet, pugi::xml_document& doc,
+                                                 const char* missing) {
   ASSIGN_OR_RETURN(std::string path, editable_drawing_path(wb, sheet));
   if (path.empty()) {
-    return not_found(kNoObject);
+    return not_found(missing);
   }
   RETURN_IF_ERROR(load_drawing_part(wb, path, doc));
   return path;
@@ -359,13 +358,7 @@ void place_anchor(pugi::xml_node anchor, const Placement& p) {
   // An absent `editAs` means twoCell, so a converted anchor starts there.
   const EditAs edit_as = current.anchor_kind == AnchorKind::kTwoCell ? current.edit_as : EditAs::kTwoCell;
   if (two && p.edit_as != edit_as) {
-    if (p.edit_as == EditAs::kTwoCell) {
-      anchor.remove_attribute("editAs");
-    } else {
-      pugi::xml_attribute attr = anchor.attribute("editAs");
-      (attr ? attr : anchor.append_attribute("editAs"))
-          .set_value(p.edit_as == EditAs::kOneCell ? "oneCell" : "absolute");
-    }
+    write_edit_as(anchor, p.edit_as);
   }
   if (p.kind == AnchorKind::kAbsolute) {
     // Only an absolute anchor stays absolute: its `xdr:pos` and `xdr:ext` are already there.
@@ -456,8 +449,8 @@ Expected<InsertBox, Error> insert_box(const Workbook& wb, std::size_t sheet, con
   if (!geo.advance(true, box.to.row, box.to.row_off, cy) || !geo.advance(false, box.to.col, box.to.col_off, cx)) {
     return invalid("anchor.width_emu and anchor.height_emu must keep the object within the sheet");
   }
-  box.off_x = geo.offset(false, box.from.col) + box.from.col_off;
-  box.off_y = geo.offset(true, box.from.row) + box.from.row_off;
+  box.off_x = geo.point_offset(false, box.from);
+  box.off_y = geo.point_offset(true, box.from);
   return box;
 }
 
@@ -699,10 +692,7 @@ std::vector<std::pair<std::uint32_t, std::int64_t>> slicer_frame_extents(const W
   for (const pugi::xml_node& anchor : drawing_anchors(doc.document_element(), true)) {
     const DrawingObject obj = read_drawing_object(anchor, {});
     if (obj.anchor_kind == AnchorKind::kTwoCell && obj.edit_as == EditAs::kOneCell && is_slicer_frame(anchor)) {
-      const auto at = [&](const AnchorPoint& p) {
-        return geo.offset(row_axis, row_axis ? p.row : p.col) + (row_axis ? p.row_off : p.col_off);
-      };
-      extents.emplace_back(obj.object_id, at(obj.to) - at(obj.from));
+      extents.emplace_back(obj.object_id, geo.point_offset(row_axis, obj.to) - geo.point_offset(row_axis, obj.from));
     }
   }
   return extents;
@@ -808,12 +798,8 @@ Expected<void, Error> set_drawing_name(Workbook& wb, std::size_t sheet, std::uin
 
 Expected<void, Error> set_drawing_anchor(Workbook& wb, std::size_t sheet, std::uint32_t object_id,
                                          const DrawingAnchor& anchor) {
-  ASSIGN_OR_RETURN(std::string path, editable_drawing_path(wb, sheet));
   pugi::xml_document doc;
-  if (path.empty()) {
-    return not_found(kNoObject);
-  }
-  RETURN_IF_ERROR(load_drawing_part(wb, path, doc));
+  ASSIGN_OR_RETURN(std::string path, load_object_drawing(wb, sheet, doc));
   const pugi::xml_node root = doc.document_element();
   const pugi::xml_node target = find_drawing_object(root, object_id, is_editable);
   if (!target) {
@@ -862,8 +848,8 @@ Expected<void, Error> set_drawing_anchor(Workbook& wb, std::size_t sheet, std::u
     return invalid("anchor.width_emu and anchor.height_emu must keep the object within the sheet");
   }
   // `a:off` is the unrotated rectangle sharing the box's centre.
-  p.off_x = geo.offset(false, p.from.col) + p.from.col_off + (p.box_w - p.cx) / 2;
-  p.off_y = geo.offset(true, p.from.row) + p.from.row_off + (p.box_h - p.cy) / 2;
+  p.off_x = geo.point_offset(false, p.from) + (p.box_w - p.cx) / 2;
+  p.off_y = geo.point_offset(true, p.from) + (p.box_h - p.cy) / 2;
   const std::vector<GluedEnd> glued = glued_ends(root);
   const pugi::xml_node top = top_of(root, target);
   for (const pugi::xml_node& other : drawing_anchors(root, true)) {

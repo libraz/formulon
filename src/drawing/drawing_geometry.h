@@ -14,6 +14,7 @@
 namespace formulon {
 
 inline constexpr std::int64_t kEmuPerPoint = 12700;
+inline constexpr std::int64_t kEmuPerPixel = 9525;
 
 // Cell extents in EMU under the profile's display geometry: rows without a
 // declared default take the Normal font's row height. Column widths are
@@ -41,6 +42,11 @@ class Geometry {
       pt += column_pt(col);
     }
     return std::llround(pt * kEmuPerPoint);
+  }
+
+  // EMU from the sheet origin to marker `p` along the axis.
+  std::int64_t point_offset(bool row_axis, const AnchorPoint& p) const {
+    return offset(row_axis, row_axis ? p.row : p.col) + (row_axis ? p.row_off : p.col_off);
   }
 
   // EMU from marker `from` to marker `to` along the axis, summed line by line

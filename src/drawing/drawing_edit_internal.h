@@ -92,8 +92,9 @@ inline constexpr const char* kNoOrderable =
 Error refuse_object(const pugi::xml_node& root, std::uint32_t object_id, const char* message);
 
 // Loads sheet `sheet`'s editable drawing into `doc` and returns its path; a
-// sheet with no drawing holds no object (`kNotFound`).
-Expected<std::string, Error> load_object_drawing(const Workbook& wb, std::size_t sheet, pugi::xml_document& doc);
+// sheet with no drawing holds no object (`kNotFound` with `missing`).
+Expected<std::string, Error> load_object_drawing(const Workbook& wb, std::size_t sheet, pugi::xml_document& doc,
+                                                 const char* missing = kNoObject);
 
 // The id for a new object on `sheet`: the first id not used by a `cNvPr` in
 // `doc` at or above the sheet's drawing counter, which then moves past it.

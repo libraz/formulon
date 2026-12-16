@@ -258,15 +258,12 @@ void apply_anchor(const Workbook& wb, std::size_t sheet, pugi::xml_node anchor, 
     return;
   }
   const Geometry geo(wb, wb.sheet(sheet));
-  const auto pos = [&](bool rows, const AnchorPoint& p) {
-    return geo.offset(rows, rows ? p.row : p.col) + (rows ? p.row_off : p.col_off);
-  };
-  const std::int64_t x = pos(false, s.from);
-  const std::int64_t y = pos(true, s.from);
+  const std::int64_t x = geo.point_offset(false, s.from);
+  const std::int64_t y = geo.point_offset(true, s.from);
   io::set_attr(off, "x", std::to_string(x));
   io::set_attr(off, "y", std::to_string(y));
-  io::set_attr(ext, "cx", std::to_string(pos(false, s.to) - x));
-  io::set_attr(ext, "cy", std::to_string(pos(true, s.to) - y));
+  io::set_attr(ext, "cx", std::to_string(geo.point_offset(false, s.to) - x));
+  io::set_attr(ext, "cy", std::to_string(geo.point_offset(true, s.to) - y));
 }
 
 bool has_control(const std::string& text) {
