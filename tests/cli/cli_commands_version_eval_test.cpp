@@ -410,7 +410,14 @@ TEST(FormulonCli, EvalRepeatWriteFailureSkipsTimingOutput) {
 TEST(FormulonCli, EvalRepeatOverflowExits64) {
   CliRun r = run_cli({"eval", "--repeat", "999999999999999999999999999999", "=1"});
   EXPECT_EQ(r.exit_code, 64);
-  EXPECT_NE(r.stderr_text.find("positive integer"), std::string::npos);
+  EXPECT_NE(r.stderr_text.find("--repeat must be a positive integer, not '999999999999999999999999999999'"),
+            std::string::npos);
+}
+
+TEST(FormulonCli, EvalRepeatMissingValueExits64) {
+  CliRun r = run_cli({"eval", "--repeat"});
+  EXPECT_EQ(r.exit_code, 64);
+  EXPECT_NE(r.stderr_text.find("--repeat requires a positive integer"), std::string::npos);
 }
 
 TEST(FormulonCli, EvalRepeatHighCountStillCorrect) {

@@ -448,7 +448,8 @@ int run_dump(const ArgList& args, std::ostream& out, std::ostream& err) {
     fm_parsed_reference_info_t ref = FM_STRUCT_INIT(fm_parsed_reference_info_t);
     const fm_status_t parsed = fm_workbook_parse_reference(wb.handle, range_spec->c_str(), nullptr, &ref);
     if (parsed != 0 || ref.sheet_name != nullptr) {
-      err << "formulon: dump: --range requires an A1 range without a sheet name, such as A1:B2\n";
+      err << "formulon: dump: --range must be an A1 range without a sheet name, such as A1:B2, not '" << *range_spec
+          << "'\n";
       return kExitUsage;
     }
     scope.range = ref.rect;

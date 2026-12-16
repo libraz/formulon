@@ -58,15 +58,9 @@ void print_eval_usage(std::ostream& out) {
   print_shared_options(out);
 }
 
-// Parses `--repeat` argument from `args[idx]`. Returns the parsed
-// count, or `-1` on parse failure (which the caller turns into a usage
-// error). `idx` is advanced past the value on success.
-long parse_repeat(const ArgList& args, std::size_t& idx) {
-  if (idx >= args.size()) {
-    return -1;
-  }
-  const std::string_view text = args[idx];
-  ++idx;
+// Parses a `--repeat` count. Returns it, or `-1` when `text` is not a
+// positive integer.
+long parse_repeat(std::string_view text) {
   // Zero / negative counts would skip the `recalc` entirely.
   long n = 0;
   if (!parse_unsigned<long>(text, &n) || n <= 0) {
@@ -195,21 +189,17 @@ int run_eval(const ArgList& args, std::ostream& out, std::ostream& err) {
       continue;
     }
     if (!options_ended && a == "--repeat") {
-      // `--repeat N` consumes one extra argument. `parse_repeat`
-      // increments the index it receives once so it points at the next
-      // unconsumed argument; we leave the outer loop's own `++i` to
-      // step past `--repeat` itself, which is why we pass `i + 1` and
-      // copy the result back rather than &i directly.
-      std::size_t value_index = i + 1;
-      const long n = parse_repeat(args, value_index);
-      if (n < 0) {
+      if (i + 1 >= args.size()) {
         err << "formulon: eval: --repeat requires a positive integer\n";
         return kExitUsage;
       }
+      const long n = parse_repeat(args[i + 1]);
+      if (n < 0) {
+        err << "formulon: eval: --repeat must be a positive integer, not '" << args[i + 1] << "'\n";
+        return kExitUsage;
+      }
       repeat = n;
-      // Skip the value: the outer `++i` handles `--repeat`, and we
-      // bump `i` once more here for the value.
-      i = value_index - 1;
+      ++i;
       continue;
     }
     if (!accept_positional(a, options_ended, formula_seen, "eval", "formula", err, /*allow_dash=*/true)) {

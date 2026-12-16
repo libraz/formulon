@@ -156,6 +156,7 @@ TEST(FormulonCli, RecalcThreadsRejectsInvalidValuesBeforeWriting) {
     const CliRun result = run_cli({"recalc", "--threads", value, input, "-o", output});
     EXPECT_EQ(result.exit_code, 64) << value << " stderr=" << result.stderr_text;
     EXPECT_NE(result.stderr_text.find("--threads"), std::string::npos);
+    EXPECT_NE(result.stderr_text.find(std::string(", not '") + value + "'"), std::string::npos) << value;
     std::ifstream absent(output, std::ios::binary);
     EXPECT_FALSE(absent.good()) << "invalid value wrote output: " << value;
   }

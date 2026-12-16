@@ -146,7 +146,8 @@ int run_recalc(const ArgList& args, std::ostream& out, std::ostream& err) {
         return kExitUsage;
       }
       if (!parse_thread_count(args[i + 1], &thread_count)) {
-        err << "formulon: recalc: --threads must be an integer from 0 to " << kMaxRecalcThreads << "\n";
+        err << "formulon: recalc: --threads must be an integer from 0 to " << kMaxRecalcThreads << ", not '"
+            << args[i + 1] << "'\n";
         return kExitUsage;
       }
       parallel = true;

@@ -363,7 +363,11 @@ TEST(FormulonCli, DumpRangeAndSheetRejectBadUseAsUsageErrors) {
   PathGuard guard(in);
   ASSERT_TRUE(write_fixture_workbook(in));
   EXPECT_EQ(run_cli({"dump", "--range", "not a range", in}).exit_code, 64);
-  EXPECT_EQ(run_cli({"dump", "--range", "Sheet1!A1:B2", in}).exit_code, 64);
+  const CliRun qualified = run_cli({"dump", "--range", "Sheet1!A1:B2", in});
+  EXPECT_EQ(qualified.exit_code, 64);
+  EXPECT_NE(qualified.stderr_text.find("--range must be an A1 range without a sheet name, such as A1:B2, not "
+                                       "'Sheet1!A1:B2'"),
+            std::string::npos);
   EXPECT_EQ(run_cli({"dump", "--view", "sheets", "--range", "A1:B2", in}).exit_code, 64);
   EXPECT_EQ(run_cli({"dump", "--view", "metadata", "--sheet", "0", in}).exit_code, 64);
   EXPECT_EQ(run_cli({"dump", "--range"}).exit_code, 64);
