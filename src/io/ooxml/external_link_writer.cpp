@@ -357,12 +357,7 @@ bool HiddenBuiltinIsBare(const void* ctx, std::string_view name) {
   if (scope.host < 0 || !strings::case_insensitive_starts_with(name, parser::kNamePrefix)) {
     return false;
   }
-  for (const DefinedName& entry : *scope.names) {
-    if (entry.local_sheet_id == scope.host && sheet_names::equal(entry.name, name)) {
-      return true;
-    }
-  }
-  return false;
+  return sheet_names::valid_utf8(name) && scope.names->index().has_narrow(name, NameScope::only(scope.host));
 }
 
 }  // namespace

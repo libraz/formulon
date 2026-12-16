@@ -6,10 +6,10 @@
 #include <string_view>
 #include <utility>
 
+#include "defined_name_table.h"
 #include "io/xml_utils.h"
 #include "parser/parser.h"
 #include "pugixml.hpp"
-#include "sheet_name.h"
 #include "utils/arena.h"
 #include "utils/formula_text.h"
 
@@ -70,12 +70,12 @@ std::string_view NameOf(const parser::AstNode& node) {
 }
 
 // Index in `wb.defined_names()` of the name `node` refers to from sheet
-// `sheet_index`; `wb.defined_names().size()` when undefined.
+// `sheet_index`; `DefinedNameIndex::kNotFound` when undefined.
 std::size_t FindReferencedName(const Workbook& wb, std::size_t sheet_index, const parser::AstNode& node) {
   const std::string_view qualifier =
       node.kind() == parser::NodeKind::NameRef ? node.as_name_sheet() : std::string_view();
   const auto scope = static_cast<std::int32_t>(qualifier.empty() ? sheet_index : wb.sheet_index_by_name(qualifier));
-  return FindDefinedName(wb.defined_names(), NameOf(node), scope);
+  return wb.defined_name_table().index().resolve_local_then_book(NameOf(node), scope);
 }
 
 // The shape `shapes` (in `wb.defined_names()` order) holds for the name `node`
@@ -87,20 +87,6 @@ xlsb::NameShape LookupNameShape(const Workbook& wb, std::size_t sheet_index, con
 }
 
 }  // namespace
-
-std::size_t FindDefinedName(const std::vector<DefinedName>& names, std::string_view name, std::int32_t scope) {
-  const auto resolve_in = [&](bool local) {
-    return sheet_names::resolve_by(names.size(), [&](std::size_t i, sheet_names::Fold fold) {
-      const bool in_scope = local ? names[i].local_sheet_id == scope : names[i].local_sheet_id < 0;
-      return in_scope && sheet_names::same(names[i].name, name, fold);
-    });
-  };
-  std::size_t found = scope >= 0 ? resolve_in(true) : sheet_names::kNotFound;
-  if (found == sheet_names::kNotFound) {
-    found = resolve_in(false);
-  }
-  return found == sheet_names::kNotFound ? names.size() : found;
-}
 
 bool is_dynamic_array_formula(const Cell& cell) {
   return cell.dynamic_array && !cell.formula_text.empty();
@@ -183,7 +169,8 @@ namespace {
 class NameShapeResolver {
  public:
   explicit NameShapeResolver(const Workbook& wb)
-      : names_(wb.defined_names()),
+      : table_(wb.defined_name_table()),
+        names_(table_.entries()),
         host_(workbook_host_recalc(wb)),
         shapes_(names_.size()),
         state_(names_.size(), State::kPending) {}
@@ -194,7 +181,7 @@ class NameShapeResolver {
     }
     state_[i] = State::kResolving;
     const xlsb::NameShapes referenced = [this, i](const parser::AstNode& node) {
-      const std::size_t found = FindDefinedName(names_, NameOf(node), names_[i].local_sheet_id);
+      const std::size_t found = table_.index().resolve_local_then_book(NameOf(node), names_[i].local_sheet_id);
       if (found >= names_.size()) {
         return xlsb::NameShape{};
       }
@@ -233,6 +220,7 @@ class NameShapeResolver {
  private:
   enum class State : std::uint8_t { kPending, kResolving, kDone };
 
+  const DefinedNameTable& table_;
   const std::vector<DefinedName>& names_;
   xlsb::HostFunctionRecalc host_;
   std::vector<xlsb::NameShape> shapes_;

@@ -17,7 +17,7 @@
 #include <string_view>
 #include <vector>
 
-#include "defined_name.h"
+#include "defined_name_table.h"
 #include "parser/ast_format.h"
 
 namespace formulon {
@@ -72,7 +72,7 @@ bool NeedsStorageSpelling(const parser::AstNode& root, std::string_view storage)
 /// The host a formula is written for, when a built-in name of the workbook
 /// can be hidden from it by a same-name local name.
 struct HiddenBuiltinScope {
-  const std::vector<DefinedName>* names;
+  const DefinedNameTable* names;
   /// The 0-based sheet the formula sits on or is local to; negative for none.
   std::int32_t host;
 };

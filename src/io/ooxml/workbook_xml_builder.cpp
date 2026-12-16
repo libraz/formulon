@@ -24,6 +24,7 @@
 #include "calc_settings.h"
 #include "default_content_type.h"
 #include "defined_name.h"
+#include "defined_name_table.h"
 #include "io/abs_path.h"
 #include "io/dynamic_array_formula.h"
 #include "io/future_functions.h"
@@ -336,8 +337,9 @@ std::string SynchronizedWorkbookPr(const Workbook& wb) {
   return raw_xml(root);
 }
 
-void AppendDefinedNamesBlock(std::string& out, const std::vector<DefinedName>& names,
+void AppendDefinedNamesBlock(std::string& out, const DefinedNameTable& table,
                              const parser::ExternalBookIndexer& indexer, WriteDiagnostics* diagnostics) {
+  const std::vector<DefinedName>& names = table.entries();
   bool opened = false;
   for (const DefinedName& n : names) {
     // An .xlsx without a macro sheet cannot hold a macro name: Excel refuses one on open and leaves one out on save.
@@ -379,14 +381,15 @@ void AppendDefinedNamesBlock(std::string& out, const std::vector<DefinedName>& n
     bool storage_emitted = false;
     if (formula_root != nullptr && formula_parser.errors().empty()) {
       // A name resolves among `n`'s own scope's names, then the workbook-scope ones.
-      const xlsb::NameShapes defined = [&names, &n](const parser::AstNode& node) {
+      const xlsb::NameShapes defined = [&table, &n](const parser::AstNode& node) {
         xlsb::NameShape shape;
-        shape.defined = node.kind() == parser::NodeKind::NameRef &&
-                        FindDefinedName(names, node.as_name(), n.local_sheet_id) != names.size();
+        shape.defined =
+            node.kind() == parser::NodeKind::NameRef &&
+            table.index().resolve_local_then_book(node.as_name(), n.local_sheet_id) != DefinedNameIndex::kNotFound;
         return shape;
       };
       const std::vector<const parser::AstNode*> function_values = xlsb::function_value_refs(*formula_root, defined);
-      const HiddenBuiltinScope hidden_scope{&names, n.local_sheet_id};
+      const HiddenBuiltinScope hidden_scope{&table, n.local_sheet_id};
       const parser::ExternalBookIndexer name_indexer = WithBareHiddenBuiltins(indexer, hidden_scope);
       const std::string storage = parser::format_formula_storage(
           *formula_root, &storage_call_name, /*omitted_at=*/nullptr, &name_indexer, &function_values);
@@ -748,7 +751,7 @@ std::string BuildWorkbookXml(const Workbook& wb, const EmissionPlan& plan, Write
   // <definedNames> sits between <sheets> and <calcPr>/end-of-workbook
   // per OOXML schema (cf. ECMA-376 sheet ordering).
   const parser::ExternalBookIndexer indexer = plan.external_link_ordinals.indexer();
-  AppendDefinedNamesBlock(out, wb.defined_names(), indexer, diagnostics);
+  AppendDefinedNamesBlock(out, wb.defined_name_table(), indexer, diagnostics);
   flush_raw_before("calcPr");
   // <calcPr> persists Excel's workbook-level calculation policy
   // (`calcMode` + iterative trio). Emit only when at least one

@@ -405,7 +405,7 @@ Expected<OoxmlWriteResult, Error> write_ooxml_with_result(const Workbook& wb) {
     // worksheet body's `r:id` references and the rels file this writer
     // emits always agree on which id names which relationship.
     const SheetRelsResult& rels_result = plan.sheet_rels[i];
-    const HiddenBuiltinScope hidden_scope{&wb.defined_names(), static_cast<std::int32_t>(i)};
+    const HiddenBuiltinScope hidden_scope{&wb.defined_name_table(), static_cast<std::int32_t>(i)};
     const parser::ExternalBookIndexer sheet_indexer = WithBareHiddenBuiltins(external_book_indexer, hidden_scope);
     std::string sheet_xml = BuildWorksheetXml(
         wb.sheet(i), workbook_host_recalc(wb), sheet_tables, rels_result.table_rids, rels_result.hyperlink_rids,
