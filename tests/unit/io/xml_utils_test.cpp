@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "io/ooxml_defs.h"
 #include "pugixml.hpp"
 
 namespace formulon::io {
@@ -177,6 +178,170 @@ TEST(XmlUtilsNamespaces, FindsDefaultAndNearestPrefixedBindings) {
   EXPECT_EQ(find_namespace_binding(doc.child("root"), ""), "urn:default");
   EXPECT_EQ(find_namespace_binding(doc.child("root"), "p"), "urn:root");
   EXPECT_TRUE(find_namespace_binding(inner, "missing").empty());
+}
+
+TEST(XmlUtilsNamespaces, CanonicalPrefixTableIsOneToOne) {
+  for (const CanonicalPrefix& a : kCanonicalPrefixes) {
+    std::string_view prefix;
+    ASSERT_TRUE(find_canonical_prefix(a.uri, kNsSpreadsheetMl, &prefix)) << a.uri;
+    EXPECT_EQ(prefix, a.prefix);
+    EXPECT_TRUE(is_canonical_prefix(a.prefix));
+    EXPECT_FALSE(a.prefix.empty());
+    for (const CanonicalPrefix& b : kCanonicalPrefixes) {
+      if (&a != &b) {
+        EXPECT_NE(a.uri, b.uri);
+        EXPECT_NE(a.prefix, b.prefix);
+      }
+    }
+  }
+  std::string_view prefix = "unchanged";
+  ASSERT_TRUE(find_canonical_prefix(kNsSpreadsheetMl, kNsSpreadsheetMl, &prefix));
+  EXPECT_TRUE(prefix.empty());
+  EXPECT_FALSE(find_canonical_prefix(kNsSpreadsheetMl, "", &prefix));
+  EXPECT_FALSE(find_canonical_prefix("urn:other", kNsSpreadsheetMl, &prefix));
+  EXPECT_FALSE(is_canonical_prefix(""));
+  EXPECT_FALSE(is_canonical_prefix("x"));
+}
+
+std::string Canonical(const char* xml, std::string_view default_uri = kNsSpreadsheetMl) {
+  pugi::xml_document doc = Load(xml);
+  canonicalize_namespace_prefixes(doc, default_uri);
+  return raw_xml(doc.document_element());
+}
+
+constexpr const char* kMain = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+
+TEST(XmlUtilsNamespaces, ACanonicalPartIsLeftAsWritten) {
+  const char* xml =
+      R"(<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" )"
+      R"(xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="urn:other">)"
+      R"(<sheetData/><p:any r:id="rId1" a="1"/><drawing r:id="rId2"/></worksheet>)";
+  EXPECT_EQ(Canonical(xml), xml);
+}
+
+TEST(XmlUtilsNamespaces, PrefixesFollowTheNamespaceNotTheSpelling) {
+  EXPECT_EQ(Canonical(R"(<x:worksheet xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main" )"
+                      R"(xmlns:rel="http://schemas.openxmlformats.org/officeDocument/2006/relationships">)"
+                      R"(<x:sheetData><x:row r="1"/></x:sheetData><x:drawing rel:id="rId2"/></x:worksheet>)"),
+            std::string(R"(<worksheet xmlns=")") + kMain +
+                R"(" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">)"
+                R"(<sheetData><row r="1"/></sheetData><drawing r:id="rId2"/></worksheet>)");
+}
+
+TEST(XmlUtilsNamespaces, ANestedDeclarationOfAKnownNamespaceIsRespelled) {
+  // Excel declares x14 / xm on the ext element; here they arrive as q / zz.
+  EXPECT_EQ(Canonical(R"(<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><extLst>)"
+                      R"(<ext uri="{78C0D931-6437-407d-A8EE-F0AAD7539E65}" )"
+                      R"(xmlns:q="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main">)"
+                      R"(<q:conditionalFormattings><q:conditionalFormatting )"
+                      R"(xmlns:zz="http://schemas.microsoft.com/office/excel/2006/main">)"
+                      R"(<zz:sqref>A1</zz:sqref></q:conditionalFormatting></q:conditionalFormattings>)"
+                      R"(</ext></extLst></worksheet>)"),
+            std::string(R"(<worksheet xmlns=")") + kMain +
+                R"("><extLst><ext uri="{78C0D931-6437-407d-A8EE-F0AAD7539E65}" )"
+                R"(xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main">)"
+                R"(<x14:conditionalFormattings><x14:conditionalFormatting )"
+                R"(xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main">)"
+                R"(<xm:sqref>A1</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>)"
+                R"(</ext></extLst></worksheet>)");
+}
+
+TEST(XmlUtilsNamespaces, ACanonicalPrefixBoundElsewhereIsEscaped) {
+  // `r` names another namespace, and the default is not the part's.
+  EXPECT_EQ(Canonical(R"(<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" )"
+                      R"(xmlns:r="urn:other"><sheets><sheet r:id="rId1"/></sheets>)"
+                      R"(<foo xmlns="urn:foreign"><sheets/></foo></workbook>)"),
+            std::string(R"(<workbook xmlns=")") + kMain +
+                R"(" xmlns:_r="urn:other"><sheets><sheet _r:id="rId1"/></sheets>)"
+                R"(<_:foo xmlns:_="urn:foreign"><_:sheets/></_:foo></workbook>)");
+}
+
+TEST(XmlUtilsNamespaces, AnEscapedSubtreeCapturedRawStaysWellFormed) {
+  pugi::xml_document doc =
+      Load(R"(<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><extLst>)"
+           R"(<ext uri="{X}" xmlns:x14="urn:not-x14" xmlns:r="urn:not-r"><x14:list r:id="a"><x14:item/></x14:list>)"
+           R"(<data xmlns="urn:foreign"><item/></data></ext></extLst></worksheet>)");
+  canonicalize_namespace_prefixes(doc, kNsSpreadsheetMl);
+  const std::string captured = raw_xml(doc.document_element().child("extLst").child("ext"));
+  EXPECT_EQ(captured, R"(<ext uri="{X}" xmlns:_x14="urn:not-x14" xmlns:_r="urn:not-r">)"
+                      R"(<_x14:list _r:id="a"><_x14:item/></_x14:list>)"
+                      R"(<_:data xmlns:_="urn:foreign"><_:item/></_:data></ext>)");
+
+  // Re-parsed on its own, every name still resolves to the namespace it had.
+  pugi::xml_document again = Load(captured.c_str());
+  const pugi::xml_node ext = again.child("ext");
+  const pugi::xml_node item = ext.child("_x14:list").child("_x14:item");
+  ASSERT_TRUE(item);
+  EXPECT_EQ(find_namespace_binding(item, "_x14"), "urn:not-x14");
+  EXPECT_EQ(find_namespace_binding(ext.child("_x14:list"), "_r"), "urn:not-r");
+  EXPECT_EQ(find_namespace_binding(ext.child("_:data").child("_:item"), "_"), "urn:foreign");
+}
+
+TEST(XmlUtilsNamespaces, DetectionSeesEveryDeclarationItWouldRespell) {
+  const std::string main = kMain;
+  // Excel's spelling, declarations on the root and nested, is not respelled.
+  EXPECT_FALSE(declares_respelled_namespace(
+      R"(<worksheet xmlns=")" + main +
+          R"(" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><extLst><ext )"
+          R"(xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" uri="{X}"/></extLst>)"
+          R"(<p:any xmlns:p="urn:other"/><t>xmlns:x="nothing"</t></worksheet>)",
+      kNsSpreadsheetMl));
+  EXPECT_FALSE(declares_respelled_namespace("<worksheet><sheetData/></worksheet>", kNsSpreadsheetMl));
+  // A known namespace under another prefix, on the root or nested.
+  EXPECT_TRUE(declares_respelled_namespace(R"(<x:worksheet xmlns:x=")" + main + R"("/>)", kNsSpreadsheetMl));
+  EXPECT_TRUE(declares_respelled_namespace(
+      R"(<worksheet xmlns=")" + main +
+          R"("><extLst><ext xmlns:q = 'http://schemas.microsoft.com/office/spreadsheetml/2009/9/main'/></extLst></worksheet>)",
+      kNsSpreadsheetMl));
+  // A canonical spelling bound elsewhere, and a foreign default.
+  EXPECT_TRUE(declares_respelled_namespace(R"(<workbook xmlns:r="urn:other"/>)", kNsSpreadsheetMl));
+  EXPECT_TRUE(declares_respelled_namespace(R"(<a><b xmlns="urn:foreign"/></a>)", kNsSpreadsheetMl));
+  EXPECT_FALSE(declares_respelled_namespace(R"(<a><b xmlns="urn:foreign"/></a>)", ""));
+  // A reference may spell a listed URI; the parsed value decides, so it counts.
+  EXPECT_TRUE(declares_respelled_namespace(R"(<a xmlns:p="urn:a&amp;b"/>)", kNsSpreadsheetMl));
+}
+
+TEST(XmlUtilsNamespaces, APartLoadsInTheCanonicalSpelling) {
+  const std::string text = std::string(R"(<x:worksheet xmlns:x=")") + kMain + R"("><x:sheetData/></x:worksheet>)";
+  std::vector<std::uint8_t> bytes(text.begin(), text.end());
+  pugi::xml_document doc;
+  ASSERT_TRUE(static_cast<bool>(load_xml_part(doc, bytes, "test", "sheet1.xml", kNsSpreadsheetMl)));
+  EXPECT_TRUE(doc.child("worksheet").child("sheetData"));
+  pugi::xml_document inplace;
+  ASSERT_TRUE(static_cast<bool>(load_xml_part_inplace(inplace, bytes, "test", "sheet1.xml", kNsSpreadsheetMl)));
+  EXPECT_TRUE(inplace.child("worksheet").child("sheetData"));
+}
+
+TEST(XmlUtilsNamespaces, APartWithoutADefaultSpellsEveryNamespaceWithItsPrefix) {
+  const char* theme_default = R"(<theme xmlns="urn:drawing"><themeElements/></theme>)";
+  EXPECT_EQ(Canonical(theme_default, ""), theme_default);
+  EXPECT_EQ(Canonical(R"(<p:theme xmlns:p="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"/>)", ""),
+            R"(<x14:theme xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"/>)");
+}
+
+TEST(XmlUtilsNamespaces, UndeclaredNamesAreLeftAsWritten) {
+  const char* bare = R"(<worksheet><sheetData/><x14:id/><q:any/></worksheet>)";
+  EXPECT_EQ(Canonical(bare), bare);
+  // Undeclared under a respelled scope too.
+  EXPECT_EQ(Canonical(R"(<x:worksheet xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main">)"
+                      R"(<q:any/><plain a:b="1"/></x:worksheet>)"),
+            std::string(R"(<worksheet xmlns=")") + kMain + R"("><q:any/><plain a:b="1"/></worksheet>)");
+}
+
+TEST(XmlUtilsNamespaces, ASecondDeclarationOfOneNamespaceCollapses) {
+  EXPECT_EQ(
+      Canonical(R"(<a:worksheet xmlns:a="http://schemas.openxmlformats.org/spreadsheetml/2006/main" )"
+                R"(xmlns:b="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><b:sheetData/></a:worksheet>)"),
+      std::string(R"(<worksheet xmlns=")") + kMain + R"("><sheetData/></worksheet>)");
+}
+
+TEST(XmlUtilsNamespaces, ARedeclarationEndsWithItsElement) {
+  // `x` is main inside the first child only; the sibling's `x` is undeclared again.
+  EXPECT_EQ(Canonical(R"(<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">)"
+                      R"(<x:sheetData xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main">)"
+                      R"(<x:row/></x:sheetData><x:cols/></worksheet>)"),
+            std::string(R"(<worksheet xmlns=")") + kMain + R"("><sheetData xmlns=")" + kMain +
+                R"("><row/></sheetData><x:cols/></worksheet>)");
 }
 
 // ---------------------------------------------------------------------------

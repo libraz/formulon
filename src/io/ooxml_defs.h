@@ -53,6 +53,55 @@ inline constexpr std::string_view kNsXxl21 = "http://schemas.microsoft.com/offic
 inline constexpr std::string_view kNsDynamicArray =
     "http://schemas.microsoft.com/office/spreadsheetml/2017/dynamicarray";
 inline constexpr std::string_view kNsRichData = "http://schemas.microsoft.com/office/spreadsheetml/2017/richdata";
+inline constexpr std::string_view kNsXr3 = "http://schemas.microsoft.com/office/spreadsheetml/2016/revision3";
+
+/// A namespace and the prefix Excel writes it under. A part is read in this
+/// spelling whatever prefixes its producer chose: the DOM is rewritten by
+/// `canonicalize_namespace_prefixes`, the sheet scanner maps as it tokenises.
+struct CanonicalPrefix {
+  std::string_view uri;
+  std::string_view prefix;
+};
+
+/// The namespaces readers name by prefix. A part's own default namespace is
+/// given by its reader rather than listed, since it varies by part.
+inline constexpr CanonicalPrefix kCanonicalPrefixes[] = {
+    {kNsOfficeRelationships, "r"},
+    {kNsMarkupCompat, "mc"},
+    {kNsX14, "x14"},
+    {kNsExcelMain, "xm"},
+    {kNsXr, "xr"},
+    {kNsXr2, "xr2"},
+    {kNsXr3, "xr3"},
+    {kNsXxl21, "xxl21"},
+};
+
+/// True when `default_uri` is non-empty and `uri` equals it, or `uri` is
+/// listed in `kCanonicalPrefixes`; `*prefix` is then the spelling it is read
+/// under (empty for the default namespace).
+constexpr bool find_canonical_prefix(std::string_view uri, std::string_view default_uri, std::string_view* prefix) {
+  if (!default_uri.empty() && uri == default_uri) {
+    *prefix = {};
+    return true;
+  }
+  for (const CanonicalPrefix& entry : kCanonicalPrefixes) {
+    if (entry.uri == uri) {
+      *prefix = entry.prefix;
+      return true;
+    }
+  }
+  return false;
+}
+
+/// True when `prefix` is the canonical spelling of a listed namespace.
+constexpr bool is_canonical_prefix(std::string_view prefix) {
+  for (const CanonicalPrefix& entry : kCanonicalPrefixes) {
+    if (entry.prefix == prefix) {
+      return true;
+    }
+  }
+  return false;
+}
 
 // Relationship type URIs used by Excel-produced packages. The values
 // are the canonical ECMA-376 strings; comparison is case-sensitive and

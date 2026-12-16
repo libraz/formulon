@@ -17,6 +17,7 @@
 #include <utility>
 #include <vector>
 
+#include "io/ooxml_defs.h"
 #include "io/phonetic_pr.h"
 #include "io/xml_escape.h"
 #include "io/xsd_int.h"
@@ -24,6 +25,7 @@
 #include "utils/error.h"
 #include "utils/expected.h"
 #include "utils/number_text.h"
+#include "utils/status_macros.h"
 #include "utils/strings.h"
 
 namespace formulon {
@@ -230,6 +232,199 @@ std::string_view find_namespace_binding(const pugi::xml_node& node, std::string_
     }
   }
   return {};
+}
+
+namespace {
+
+/// One in-scope `xmlns` declaration and the prefix it is respelled to.
+struct PrefixBinding {
+  std::string prefix;  ///< As declared; empty for the default namespace.
+  std::string target;  ///< The canonical spelling.
+  std::uint32_t depth = 0;
+};
+
+/// The declared prefix of `name` when it is an `xmlns` declaration.
+bool DeclaredPrefix(const char* name, std::string_view* prefix) {
+  if (name[0] != 'x' || std::strncmp(name, "xmlns", 5U) != 0 || (name[5] != '\0' && name[5] != ':')) {
+    return false;
+  }
+  *prefix = name[5] == '\0' ? std::string_view{} : std::string_view(name + 6);
+  return true;
+}
+
+/// True when declaring `prefix` for `uri` already uses the canonical spelling.
+bool DeclarationIsCanonical(std::string_view prefix, std::string_view uri, std::string_view default_uri) {
+  std::string_view canonical;
+  if (uri.empty()) {
+    return true;  // `xmlns=""` undeclares; nothing to map.
+  }
+  if (find_canonical_prefix(uri, default_uri, &canonical)) {
+    return canonical == prefix;
+  }
+  return prefix.empty() ? default_uri.empty() : !is_canonical_prefix(prefix);
+}
+
+std::string TargetPrefix(std::string_view prefix, std::string_view uri, std::string_view default_uri) {
+  std::string_view canonical;
+  if (DeclarationIsCanonical(prefix, uri, default_uri)) {
+    return std::string(prefix);
+  }
+  if (find_canonical_prefix(uri, default_uri, &canonical)) {
+    return std::string(canonical);
+  }
+  return "_" + std::string(prefix);  // an unlisted namespace on a canonical spelling
+}
+
+/// The innermost binding of `prefix`; null when it is undeclared.
+const PrefixBinding* ResolvePrefix(const std::vector<PrefixBinding>& scope, std::string_view prefix) {
+  for (auto it = scope.rbegin(); it != scope.rend(); ++it) {
+    if (it->prefix == prefix) {
+      return &*it;
+    }
+  }
+  return nullptr;
+}
+
+/// Respells `qname` into `*out` when its prefix is bound to a different
+/// canonical spelling; false when it stays as written.
+bool CanonicalName(const std::vector<PrefixBinding>& scope, std::string_view qname, std::string* out) {
+  const std::string_view prefix = qname_prefix(qname);
+  const PrefixBinding* binding = ResolvePrefix(scope, prefix);
+  if (binding == nullptr || binding->target == binding->prefix) {
+    return false;
+  }
+  out->assign(binding->target);
+  if (!binding->target.empty()) {
+    out->push_back(':');
+  }
+  out->append(prefix.empty() ? qname : qname.substr(prefix.size() + 1U));
+  return true;
+}
+
+}  // namespace
+
+bool declares_respelled_namespace(std::string_view xml, std::string_view default_uri) {
+  constexpr std::string_view kXmlns = "xmlns";
+  for (std::size_t at = xml.find(kXmlns); at != std::string_view::npos; at = xml.find(kXmlns, at + kXmlns.size())) {
+    if (at == 0U || !is_xml_space(xml[at - 1U])) {
+      continue;  // not an attribute name
+    }
+    std::size_t i = at + kXmlns.size();
+    std::string_view prefix;
+    if (i < xml.size() && xml[i] == ':') {
+      const std::size_t begin = ++i;
+      while (i < xml.size() && !is_xml_space(xml[i]) && xml[i] != '=' && xml[i] != '>' && xml[i] != '/') {
+        ++i;
+      }
+      prefix = xml.substr(begin, i - begin);
+    }
+    while (i < xml.size() && is_xml_space(xml[i])) {
+      ++i;
+    }
+    if (i >= xml.size() || xml[i] != '=') {
+      continue;  // `xmlnsFoo` or text
+    }
+    ++i;
+    while (i < xml.size() && is_xml_space(xml[i])) {
+      ++i;
+    }
+    if (i >= xml.size() || (xml[i] != '"' && xml[i] != '\'')) {
+      continue;
+    }
+    const std::size_t close = xml.find(xml[i], i + 1U);
+    if (close == std::string_view::npos) {
+      return true;  // let the parse report it
+    }
+    const std::string_view uri = xml.substr(i + 1U, close - i - 1U);
+    // A reference may spell a listed URI; only the parsed value can tell.
+    if (uri.find('&') != std::string_view::npos || !DeclarationIsCanonical(prefix, uri, default_uri)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void canonicalize_namespace_prefixes(pugi::xml_document& doc, std::string_view default_uri) {
+  std::vector<PrefixBinding> scope;
+  std::size_t respelled = 0;  // in-scope bindings whose target differs
+  std::string name;
+  std::uint32_t depth = 0;
+  pugi::xml_node node = doc.first_child();
+  while (node) {
+    if (node.type() == pugi::node_element) {
+      while (!scope.empty() && scope.back().depth >= depth) {
+        respelled -= scope.back().target != scope.back().prefix ? 1U : 0U;
+        scope.pop_back();
+      }
+      bool declares_respelled = false;
+      for (pugi::xml_attribute attr = node.first_attribute(); attr; attr = attr.next_attribute()) {
+        std::string_view prefix;
+        if (DeclaredPrefix(attr.name(), &prefix)) {
+          PrefixBinding binding{std::string(prefix), TargetPrefix(prefix, attr.value(), default_uri), depth};
+          if (binding.target != binding.prefix) {
+            ++respelled;
+            declares_respelled = true;
+          }
+          scope.push_back(std::move(binding));
+        }
+      }
+      if (declares_respelled) {
+        // Declarations first, in the order they were pushed; a second one
+        // landing on the same spelling names the same namespace and goes.
+        std::size_t index = scope.size();
+        for (pugi::xml_attribute attr = node.last_attribute(); attr; attr = attr.previous_attribute()) {
+          std::string_view prefix;
+          if (DeclaredPrefix(attr.name(), &prefix)) {
+            const PrefixBinding& binding = scope[--index];
+            if (binding.target != binding.prefix) {
+              name.assign(binding.target.empty() ? "xmlns" : "xmlns:");
+              name.append(binding.target);
+              attr.set_name(name.c_str());
+            }
+          }
+        }
+        for (pugi::xml_attribute attr = node.first_attribute(); attr; attr = attr.next_attribute()) {
+          std::string_view prefix;
+          if (!DeclaredPrefix(attr.name(), &prefix)) {
+            continue;
+          }
+          for (pugi::xml_attribute later = attr.next_attribute(); later;) {
+            const pugi::xml_attribute after = later.next_attribute();
+            if (std::strcmp(later.name(), attr.name()) == 0) {
+              node.remove_attribute(later);
+            }
+            later = after;
+          }
+        }
+      }
+      if (respelled != 0U) {
+        if (CanonicalName(scope, node.name(), &name)) {
+          node.set_name(name.c_str());
+        }
+        for (pugi::xml_attribute attr = node.first_attribute(); attr; attr = attr.next_attribute()) {
+          std::string_view prefix;
+          const std::string_view attr_name = attr.name();
+          // An unprefixed attribute is in no namespace, whatever the default.
+          if (!DeclaredPrefix(attr.name(), &prefix) && !qname_prefix(attr_name).empty() &&
+              CanonicalName(scope, attr_name, &name)) {
+            attr.set_name(name.c_str());
+          }
+        }
+      }
+      if (pugi::xml_node child = node.first_child()) {
+        node = child;
+        ++depth;
+        continue;
+      }
+    }
+    while (node && !node.next_sibling()) {
+      node = node.parent();
+      --depth;
+    }
+    if (node) {
+      node = node.next_sibling();
+    }
+  }
 }
 
 void capture_unknown_attrs(const pugi::xml_node& node, std::initializer_list<std::string_view> known,
@@ -562,6 +757,31 @@ Expected<void, Error> load_xml_buffer_inplace(pugi::xml_document& doc, std::vect
   const pugi::xml_parse_result parse =
       doc.load_buffer_inplace(bytes.data(), bytes.size(), kPartParseFlags, pugi::encoding_utf8);
   return PartParseResult(parse, reader_module, part_name);
+}
+
+Expected<void, Error> load_xml_part(pugi::xml_document& doc, const std::vector<std::uint8_t>& bytes,
+                                    std::string_view reader_module, std::string_view part_name,
+                                    std::string_view default_uri) {
+  const bool respell =
+      declares_respelled_namespace({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, default_uri);
+  RETURN_IF_ERROR(load_xml_buffer(doc, bytes, reader_module, part_name));
+  if (respell) {
+    canonicalize_namespace_prefixes(doc, default_uri);
+  }
+  return Expected<void, Error>::Ok();
+}
+
+Expected<void, Error> load_xml_part_inplace(pugi::xml_document& doc, std::vector<std::uint8_t>& bytes,
+                                            std::string_view reader_module, std::string_view part_name,
+                                            std::string_view default_uri) {
+  // Scanned before the parse rewrites the buffer.
+  const bool respell =
+      declares_respelled_namespace({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, default_uri);
+  RETURN_IF_ERROR(load_xml_buffer_inplace(doc, bytes, reader_module, part_name));
+  if (respell) {
+    canonicalize_namespace_prefixes(doc, default_uri);
+  }
+  return Expected<void, Error>::Ok();
 }
 
 bool load_xml_part_root(pugi::xml_document& doc, const std::vector<std::uint8_t>& bytes, std::string_view reader_module,

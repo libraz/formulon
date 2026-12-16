@@ -131,6 +131,29 @@ void append_xml_attr_number(std::string& out, std::string_view name, double valu
 /// the owning XML document.
 std::string_view find_namespace_binding(const pugi::xml_node& node, std::string_view prefix);
 
+/// Respells every element and attribute name of `doc` under the prefix its
+/// namespace has in `kCanonicalPrefixes` (`ooxml_defs.h`), with `default_uri`
+/// unprefixed (empty: the part has no default namespace), so a reader matches
+/// exact names whatever prefixes the producer chose. Declarations are
+/// respelled with the names, wherever they sit. A prefix bound to an unlisted
+/// URI keeps its spelling unless it collides with a canonical one, which is
+/// escaped with a leading `_` (`_` alone for an unlisted default namespace).
+/// Undeclared prefixes, and unprefixed names with no default declaration in
+/// scope, are left as written. Only names under a declaration that differs
+/// from its canonical spelling are touched, so a canonical part costs one
+/// attribute scan per element.
+///
+/// Only this DOM changes; a part carried verbatim keeps its source bytes.
+/// A subtree a reader serialises out of it (an `extLst` captured raw) comes
+/// out in the canonical spelling, which is also how Excel re-saves it.
+void canonicalize_namespace_prefixes(pugi::xml_document& doc, std::string_view default_uri);
+
+/// True when the part text `xml` holds a namespace declaration, at any depth,
+/// that `canonicalize_namespace_prefixes` would respell; a byte scan for
+/// `xmlns`, so a part in Excel's own spelling is never walked. It errs only
+/// towards true (text that merely looks like a declaration).
+bool declares_respelled_namespace(std::string_view xml, std::string_view default_uri);
+
 using formulon::append_xml_number;
 
 /// Parses a non-negative decimal integer attribute body. Missing, empty,
@@ -374,6 +397,19 @@ Expected<void, Error> load_xml_buffer(pugi::xml_document& doc, const std::vector
 /// passthrough verbatim).
 Expected<void, Error> load_xml_buffer_inplace(pugi::xml_document& doc, std::vector<std::uint8_t>& bytes,
                                               std::string_view reader_module, std::string_view part_name);
+
+/// `load_xml_buffer` for a package part a reader walks: the DOM is then
+/// respelled by `canonicalize_namespace_prefixes` with `default_uri` as the
+/// part's default namespace, when `declares_respelled_namespace` finds a
+/// declaration to respell.
+Expected<void, Error> load_xml_part(pugi::xml_document& doc, const std::vector<std::uint8_t>& bytes,
+                                    std::string_view reader_module, std::string_view part_name,
+                                    std::string_view default_uri);
+
+/// `load_xml_part` parsing in place, under `load_xml_buffer_inplace`'s contract.
+Expected<void, Error> load_xml_part_inplace(pugi::xml_document& doc, std::vector<std::uint8_t>& bytes,
+                                            std::string_view reader_module, std::string_view part_name,
+                                            std::string_view default_uri);
 
 /// `load_xml_buffer`, then `*root` = the first element of `doc` whose local
 /// name is `root_local_name`, a null node when there is none; false when the
