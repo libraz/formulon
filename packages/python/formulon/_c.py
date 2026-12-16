@@ -168,6 +168,13 @@ def _require_bool(value: Any, path: str) -> bool:
     return value
 
 
+def _require_optional_bool(value: Any, path: str) -> Optional[bool]:
+    """Return ``value`` when it is ``None`` or a ``bool``; anything else is a ``TypeError``."""
+    if value is not None and not isinstance(value, bool):
+        raise TypeError(_argument_message(path, "must be a boolean or None"))
+    return value
+
+
 def _require_number(value: Any, path: str, *, finite: bool = True) -> float:
     """Return ``value`` as a ``float`` when it is a real number.
 

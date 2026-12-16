@@ -1529,7 +1529,7 @@ class PackedIntegerGuardTests(unittest.TestCase):
 
     def test_data_bar_length_percentages(self) -> None:
         with Workbook.create_default() as wb:
-            for bad, exception in ((1.5, TypeError), (256, ValueError), (-1, ValueError)):
+            for bad, exception in ((1.5, TypeError), (2**32, ValueError), (-1, ValueError)):
                 with self.subTest(min_length_pct=bad):
                     rule = CfDataBarRuleInput(
                         ranges=[CellRect(0, 0, 2, 0)],

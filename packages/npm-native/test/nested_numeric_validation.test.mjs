@@ -75,7 +75,12 @@ test('nested conditional-format integers reject narrowing before addConditionalF
   const wb = mod.Workbook.createDefault();
   try {
     assert.equal(wb.sheet(0).listCfRules().length, 0);
-    assert.throws(() => wb.sheet(0).addCfRule(dataBarRule({ minLengthPct: 256 })), RangeError);
+    assert.throws(() => wb.sheet(0).addCfRule(dataBarRule({ minLengthPct: 2 ** 32 })), RangeError);
+    assert.equal(wb.sheet(0).listCfRules().length, 0);
+    assert.throws(
+      () => wb.sheet(0).addCfRule(dataBarRule({ minLengthPct: 256 })),
+      (e) => e.name === 'FormulonError' && e.code === mod.StatusCode.InvalidArgument,
+    );
     assert.equal(wb.sheet(0).listCfRules().length, 0);
 
     for (const value of [Number.NaN, Number.POSITIVE_INFINITY, 1.5]) {

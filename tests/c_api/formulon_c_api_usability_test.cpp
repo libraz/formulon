@@ -97,6 +97,7 @@ fm_chart_spec_t ChartOptions() {
   fm_chart_spec_t opts = FM_STRUCT_INIT(fm_chart_spec_t);
   opts.type = FM_CHART_PLOT_TYPE_BAR;
   opts.source = "Sheet1!$A$1:$B$3";
+  opts.has_legend = 1;
   opts.legend = FM_CHART_LEGEND_POSITION_RIGHT;
   opts.placement = PictureOptions();
   opts.placement.anchor.kind = FM_ANCHOR_KIND_TWO_CELL;
@@ -653,6 +654,7 @@ TEST(FormulonCApiUsability, LegendPatchOfHiddenEntriesKeepsThePositionAndOverlay
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   FillChartSource(wb.handle);
   fm_chart_spec_t opts = ChartOptions();
+  opts.has_legend = 1;
   opts.legend = FM_CHART_LEGEND_POSITION_TOP;
   std::uint32_t chart = 0;
   ASSERT_EQ(fm_sheet_add_chart(wb.handle, 0, &opts, &chart), 0) << fm_get_last_error_message();

@@ -518,8 +518,11 @@ Napi::Value Workbook::InsertChart(const Napi::CallbackInfo& info) {
   opts.header_column = reader.Tristate(spec, "headerColumn");
   // An omitted legend is Excel's default bottom legend; `null` is none.
   const Napi::Value legend = reader.Get(spec, "legend");
-  opts.legend =
-      legend.IsNull() ? FM_CHART_LEGEND_POSITION_ABSENT : reader.I32(legend, "legend", FM_CHART_LEGEND_POSITION_BOTTOM);
+  if (!legend.IsUndefined()) {
+    opts.has_legend = 1;
+    opts.legend = legend.IsNull() ? FM_CHART_LEGEND_POSITION_ABSENT
+                                  : reader.I32(legend, "legend", FM_CHART_LEGEND_POSITION_BOTTOM);
+  }
   // The placement keys sit at the top level, beside the chart keys.
   opts.placement = PullPlacement(reader, spec);
   if (!reader.ok()) {

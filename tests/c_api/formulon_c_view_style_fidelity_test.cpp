@@ -384,8 +384,8 @@ fm_cf_rule_t IconRule(const fm_cell_rect_t* sqref, fm_cfvo_t* thresholds, const 
   thresholds[1].gte = FM_TRISTATE_TRUE;
   rule.icon_set_thresholds = thresholds;
   rule.icon_set_threshold_count = 2;
-  rule.icon_set_show_value = 1;
-  rule.icon_set_percent = 1;
+  rule.icon_set_show_value = FM_TRISTATE_TRUE;
+  rule.icon_set_percent = FM_TRISTATE_TRUE;
   rule.icon_set_icons = icons;
   rule.icon_set_icon_count = icon_count;
   return rule;

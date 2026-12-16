@@ -127,9 +127,7 @@ TEST(FormulonCApiCfMutate, DataBarExtensionFieldsSurviveSaveAndLoad) {
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   fm_cell_rect_t sqref{0, 0, 9, 0};
   fm_cf_rule_t rule = MakeDataBarRule(&sqref);
-  rule.has_data_bar_gradient = 1;
-  rule.data_bar_gradient = 0;
-  rule.has_data_bar_axis_position = 1;
+  rule.data_bar_gradient = FM_TRISTATE_FALSE;
   rule.data_bar_axis_position = 1;  // middle
   rule.data_bar_negative_fill = CfRgb(255, 0, 0, 255);
   rule.data_bar_border = CfRgb(1, 2, 3, 255);
@@ -146,7 +144,7 @@ TEST(FormulonCApiCfMutate, DataBarExtensionFieldsSurviveSaveAndLoad) {
 
   fm_cf_rule_t back = FM_STRUCT_INIT(fm_cf_rule_t);
   ASSERT_EQ(fm_sheet_get_cf_rule_at(reloaded.handle, 0, 0, &back), 0) << fm_get_last_error_message();
-  EXPECT_EQ(back.data_bar_gradient, 0);
+  EXPECT_EQ(back.data_bar_gradient, FM_TRISTATE_FALSE);
   EXPECT_EQ(back.data_bar_axis_position, 1U);
   EXPECT_EQ(CfR(back.data_bar_negative_fill), 255U);
   EXPECT_EQ(CfG(back.data_bar_negative_fill), 0U);
@@ -178,8 +176,8 @@ TEST(FormulonCApiCfMutate, IconSetFloorSurvivesSaveAndLoad) {
   thresholds[1].gte = FM_TRISTATE_TRUE;
   rule.icon_set_thresholds = thresholds;
   rule.icon_set_threshold_count = 2;
-  rule.icon_set_show_value = 1;
-  rule.icon_set_percent = 1;
+  rule.icon_set_show_value = FM_TRISTATE_TRUE;
+  rule.icon_set_percent = FM_TRISTATE_TRUE;
   rule.has_icon_set_floor = 1;
   rule.icon_set_floor.type = 0;  // Number
   rule.icon_set_floor.value = "5";

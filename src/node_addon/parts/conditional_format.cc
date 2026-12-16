@@ -125,7 +125,7 @@ Napi::Object CfRuleToJs(Napi::Env env, const fm_cf_rule_t& rule) {
   item.Set("bottom", JsBoolOrNull(env, rule.has_rank, rule.bottom));
   // The average flags are meaningful only for the AboveAverage rule type.
   const bool above_average_rule = rule.type == FM_CF_RULE_TYPE_ABOVE_AVERAGE;
-  item.Set("aboveAverage", JsBoolOrNull(env, above_average_rule ? 1 : 0, rule.above_average));
+  item.Set("aboveAverage", above_average_rule ? JsTristate(env, rule.above_average) : env.Null());
   item.Set("equalAverage", JsBoolOrNull(env, above_average_rule ? 1 : 0, rule.equal_average));
   item.Set("stdDev", JsNumberOrNull(env, above_average_rule ? rule.has_std_dev : 0, rule.std_dev));
   // An empty text is a value (an empty operand); only a NULL pointer reads as absent.
@@ -150,13 +150,12 @@ Napi::Object CfRuleToJs(Napi::Env env, const fm_cf_rule_t& rule) {
     data_bar.Set("min", CfvoToJs(env, rule.data_bar_min));
     data_bar.Set("max", CfvoToJs(env, rule.data_bar_max));
     data_bar.Set("fill", ColorSpecToJs(env, rule.data_bar_fill));
-    data_bar.Set("showValue", JsBool(env, rule.data_bar_show_value));
+    data_bar.Set("showValue", JsTristate(env, rule.data_bar_show_value));
     data_bar.Set("minLengthPct", Napi::Number::New(env, static_cast<uint32_t>(rule.data_bar_min_length_pct)));
     data_bar.Set("maxLengthPct", Napi::Number::New(env, static_cast<uint32_t>(rule.data_bar_max_length_pct)));
     // The `x14` extension keys read `null` when the rule keeps the model default.
-    data_bar.Set("gradient", JsBoolOrNull(env, rule.has_data_bar_gradient, rule.data_bar_gradient));
-    data_bar.Set("axisPosition", JsNumberOrNull(env, rule.has_data_bar_axis_position,
-                                                static_cast<uint32_t>(rule.data_bar_axis_position)));
+    data_bar.Set("gradient", JsTristate(env, rule.data_bar_gradient));
+    data_bar.Set("axisPosition", Napi::Number::New(env, static_cast<uint32_t>(rule.data_bar_axis_position)));
     data_bar.Set("negativeFill", ColorSpecOrNull(env, rule.data_bar_negative_fill));
     data_bar.Set("border", ColorSpecOrNull(env, rule.data_bar_border));
     data_bar.Set("negativeBorder", ColorSpecOrNull(env, rule.data_bar_negative_border));
@@ -174,8 +173,8 @@ Napi::Object CfRuleToJs(Napi::Env env, const fm_cf_rule_t& rule) {
     }
     icon_set.Set("thresholds", thresholds);
     icon_set.Set("reverse", JsBool(env, rule.icon_set_reverse));
-    icon_set.Set("showValue", JsBool(env, rule.icon_set_show_value));
-    icon_set.Set("percent", JsBool(env, rule.icon_set_percent));
+    icon_set.Set("showValue", JsTristate(env, rule.icon_set_show_value));
+    icon_set.Set("percent", JsTristate(env, rule.icon_set_percent));
     icon_set.Set("floor", rule.has_icon_set_floor != 0 ? Napi::Value(CfvoToJs(env, rule.icon_set_floor)) : env.Null());
     icon_set.Set("icons", env.Null());
     if (rule.icon_set_icon_count != 0U) {
@@ -341,7 +340,7 @@ Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
   }
   rule.percent = reader.Flag(v, "percent", false);
   rule.bottom = reader.Flag(v, "bottom", false);
-  rule.above_average = reader.Flag(v, "aboveAverage", true);
+  rule.above_average = reader.Tristate(v, "aboveAverage");
   rule.equal_average = reader.Flag(v, "equalAverage", false);
   bool std_dev_present = false;
   rule.std_dev = reader.Double(v, "stdDev", 0.0, &std_dev_present);
@@ -412,24 +411,15 @@ Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
     if (reader.Object(db, "fill", &fill)) {
       rule.data_bar_fill = ReadColorSpec(reader, fill, "fill");
     }
-    rule.data_bar_show_value = reader.Flag(db, "showValue", true);
-    rule.data_bar_min_length_pct = reader.U8(db, "minLengthPct", formulon::cf::kDefaultDataBarMinLengthPct);
-    rule.data_bar_max_length_pct = reader.U8(db, "maxLengthPct", formulon::cf::kDefaultDataBarMaxLengthPct);
-    // `x14` extension payload. An omitted key leaves the `has_*` flag
-    // clear, which the C ABI reads as "keep the model default" (gradient
-    // on, automatic axis, negative fill equal to the positive fill, no
-    // border, black axis).
-    bool gradient_present = false;
-    const bool gradient = reader.Bool(db, "gradient", true, &gradient_present);
-    if (gradient_present) {
-      rule.has_data_bar_gradient = 1;
-      rule.data_bar_gradient = gradient ? 1 : 0;
-    }
-    bool axis_position_present = false;
-    rule.data_bar_axis_position = reader.I32(db, "axisPosition", 0, &axis_position_present);
-    if (axis_position_present) {
-      rule.has_data_bar_axis_position = 1;
-    }
+    rule.data_bar_show_value = reader.Tristate(db, "showValue");
+    bool min_length_present = false;
+    rule.data_bar_min_length_pct = reader.U32(db, "minLengthPct", 0U, &min_length_present);
+    rule.has_data_bar_min_length_pct = min_length_present ? 1 : 0;
+    bool max_length_present = false;
+    rule.data_bar_max_length_pct = reader.U32(db, "maxLengthPct", 0U, &max_length_present);
+    rule.has_data_bar_max_length_pct = max_length_present ? 1 : 0;
+    rule.data_bar_gradient = reader.Tristate(db, "gradient");
+    rule.data_bar_axis_position = reader.I32(db, "axisPosition", 0);
     Napi::Object negative_fill;
     if (reader.Object(db, "negativeFill", &negative_fill)) {
       rule.data_bar_negative_fill = ReadColorSpec(reader, negative_fill, "negativeFill");
@@ -474,8 +464,8 @@ Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
     rule.icon_set_thresholds = icon_set_thresholds.empty() ? nullptr : icon_set_thresholds.data();
     rule.icon_set_threshold_count = static_cast<uint32_t>(icon_set_thresholds.size());
     rule.icon_set_reverse = reader.Flag(is, "reverse", false);
-    rule.icon_set_show_value = reader.Flag(is, "showValue", true);
-    rule.icon_set_percent = reader.Flag(is, "percent", true);
+    rule.icon_set_show_value = reader.Tristate(is, "showValue");
+    rule.icon_set_percent = reader.Tristate(is, "percent");
     // An omitted floor keeps Excel's default, `percent 0`.
     Napi::Object floor;
     if (reader.Object(is, "floor", &floor)) {
@@ -575,6 +565,14 @@ Napi::Value Workbook::UpdateCfRule(const Napi::CallbackInfo& info) {
     return PatchBool(reader, owner, key, out);
   };
 
+  const auto u32_or_default = [&](const Napi::Object& owner, const char* key, uint32_t* out, uint32_t default_value) {
+    if (reader.Get(owner, key).IsNull()) {
+      *out = default_value;
+      return FM_PATCH_OP_SET;
+    }
+    return PatchU32(reader, owner, key, out);
+  };
+
   patch.priority_op = PatchI32(reader, in, "priority", &patch.priority);
   patch.stop_if_true_op = PatchBool(reader, in, "stopIfTrue", &patch.stop_if_true);
   patch.dxf_index_op = PatchNullableU32(reader, in, "dxfIndex", &patch.dxf_index);
@@ -612,9 +610,11 @@ Napi::Value Workbook::UpdateCfRule(const Napi::CallbackInfo& info) {
     patch.data_bar_min_op = cfvo_one(data_bar, "min", &patch.data_bar_min, false);
     patch.data_bar_max_op = cfvo_one(data_bar, "max", &patch.data_bar_max, false);
     patch.data_bar_fill_op = color_one(data_bar, "fill", &patch.data_bar_fill, false);
-    patch.data_bar_show_value_op = PatchBool(reader, data_bar, "showValue", &patch.data_bar_show_value);
-    patch.data_bar_min_length_pct_op = PatchU32(reader, data_bar, "minLengthPct", &patch.data_bar_min_length_pct);
-    patch.data_bar_max_length_pct_op = PatchU32(reader, data_bar, "maxLengthPct", &patch.data_bar_max_length_pct);
+    patch.data_bar_show_value_op = flag_or_default(data_bar, "showValue", &patch.data_bar_show_value, 1);
+    patch.data_bar_min_length_pct_op = u32_or_default(data_bar, "minLengthPct", &patch.data_bar_min_length_pct,
+                                                      formulon::cf::kDefaultDataBarMinLengthPct);
+    patch.data_bar_max_length_pct_op = u32_or_default(data_bar, "maxLengthPct", &patch.data_bar_max_length_pct,
+                                                      formulon::cf::kDefaultDataBarMaxLengthPct);
     patch.data_bar_gradient_op = flag_or_default(data_bar, "gradient", &patch.data_bar_gradient, 1);
     if (reader.Get(data_bar, "axisPosition").IsNull()) {
       patch.data_bar_axis_position_op = FM_PATCH_OP_SET;
@@ -633,8 +633,8 @@ Napi::Value Workbook::UpdateCfRule(const Napi::CallbackInfo& info) {
     patch.icon_set_op = PatchI32(reader, icon_set, "name", &patch.icon_set);
     patch.icon_set_thresholds_op = cfvo_list(icon_set, "thresholds", &icon_set_thresholds);
     patch.icon_set_reverse_op = PatchBool(reader, icon_set, "reverse", &patch.icon_set_reverse);
-    patch.icon_set_show_value_op = PatchBool(reader, icon_set, "showValue", &patch.icon_set_show_value);
-    patch.icon_set_percent_op = PatchBool(reader, icon_set, "percent", &patch.icon_set_percent);
+    patch.icon_set_show_value_op = flag_or_default(icon_set, "showValue", &patch.icon_set_show_value, 1);
+    patch.icon_set_percent_op = flag_or_default(icon_set, "percent", &patch.icon_set_percent, 1);
     patch.icon_set_floor_op = cfvo_one(icon_set, "floor", &patch.icon_set_floor, true);
     const Napi::Value icons = reader.Get(icon_set, "icons");
     const PatchKey icons_state = ClassifyPatchKey(reader, icons, "icons", false);

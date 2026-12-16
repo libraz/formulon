@@ -126,6 +126,19 @@ class ChartEnumTests(unittest.TestCase):
 
 
 class ChartReadTests(unittest.TestCase):
+    def test_insert_legend_default_none_and_stated(self) -> None:
+        default_wb, default_oid = _chart()
+        with default_wb:
+            legend = default_wb.sheet(0).chart(default_oid).get_properties().legend
+            self.assertEqual(legend.position, ChartLegendPosition.BOTTOM)
+        none_wb, none_oid = _chart(legend=None)
+        with none_wb:
+            self.assertIsNone(none_wb.sheet(0).chart(none_oid).get_properties().legend)
+        right_wb, right_oid = _chart(legend=ChartLegendPosition.RIGHT)
+        with right_wb:
+            legend = right_wb.sheet(0).chart(right_oid).get_properties().legend
+            self.assertEqual(legend.position, ChartLegendPosition.RIGHT)
+
     def test_insert_and_typed_read(self) -> None:
         wb, oid = _chart(legend=ChartLegendPosition.RIGHT, name="Sales", description="by quarter")
         with wb:

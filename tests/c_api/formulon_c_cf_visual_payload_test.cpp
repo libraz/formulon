@@ -44,15 +44,27 @@ TEST(FormulonCApiCfMutate, ZeroInitializedDataBarExtensionKeepsTheModelDefaults)
   EXPECT_EQ(spec.axis_color.a, 255U);
 }
 
+// A caller built against an earlier, shorter fm_cf_rule_t is refused rather
+// than read past its record, and no rule is added.
+TEST(FormulonCApiCfMutate, ARuleShorterThanTheCurrentRecordIsRefused) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_cell_rect_t sqref{0, 0, 9, 0};
+  fm_cf_rule_t rule = MakeDataBarRule(&sqref);
+  rule.struct_size = static_cast<uint32_t>(sizeof(fm_cf_rule_t) - 1);
+  const char* rule_id = nullptr;
+  EXPECT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &rule, &rule_id), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(rule_id, nullptr);
+  EXPECT_TRUE(wb.handle->workbook().sheet(0).conditional_formats().empty());
+}
+
 TEST(FormulonCApiCfMutate, DataBarExtensionFieldsReachTheModelWhenEngaged) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   fm_cell_rect_t sqref{0, 0, 9, 0};
   fm_cf_rule_t rule = MakeDataBarRule(&sqref);
-  rule.has_data_bar_gradient = 1;
-  rule.data_bar_gradient = 0;  // solid, not gradient
-  rule.has_data_bar_axis_position = 1;
-  rule.data_bar_axis_position = 1;  // middle
+  rule.data_bar_gradient = FM_TRISTATE_FALSE;  // solid, not gradient
+  rule.data_bar_axis_position = 1;             // middle
   rule.data_bar_negative_fill = CfRgb(255, 0, 0, 255);
   rule.data_bar_border = CfRgb(1, 2, 3, 255);
   rule.data_bar_negative_border = CfRgb(4, 5, 6, 255);
@@ -87,9 +99,7 @@ TEST(FormulonCApiCfMutate, DataBarRuleSurvivesGetAtFedBackIntoAddRule) {
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   fm_cell_rect_t sqref{0, 0, 9, 0};
   fm_cf_rule_t seed = MakeDataBarRule(&sqref);
-  seed.has_data_bar_gradient = 1;
-  seed.data_bar_gradient = 0;
-  seed.has_data_bar_axis_position = 1;
+  seed.data_bar_gradient = FM_TRISTATE_FALSE;
   seed.data_bar_axis_position = 1;  // middle
   seed.data_bar_negative_fill = CfRgb(200, 30, 40, 255);
   seed.data_bar_border = CfRgb(11, 22, 33, 255);
@@ -100,9 +110,7 @@ TEST(FormulonCApiCfMutate, DataBarRuleSurvivesGetAtFedBackIntoAddRule) {
   // Read it back, change one unrelated field, and write it out again.
   fm_cf_rule_t round_trip = FM_STRUCT_INIT(fm_cf_rule_t);
   ASSERT_EQ(fm_sheet_get_cf_rule_at(wb.handle, 0, 0, &round_trip), 0);
-  EXPECT_EQ(round_trip.has_data_bar_gradient, 1);
-  EXPECT_EQ(round_trip.data_bar_gradient, 0);
-  EXPECT_EQ(round_trip.has_data_bar_axis_position, 1);
+  EXPECT_EQ(round_trip.data_bar_gradient, FM_TRISTATE_FALSE);
   EXPECT_EQ(round_trip.data_bar_axis_position, 1U);
   EXPECT_NE(round_trip.data_bar_negative_fill.kind, FM_COLOR_KIND_NONE);
   EXPECT_EQ(CfR(round_trip.data_bar_negative_fill), 200U);
@@ -203,24 +211,18 @@ TEST(FormulonCApiCfMutate, DataBarRejectsInvertedLengthsAndUnknownAxisPosition) 
   fm_cell_rect_t sqref{0, 0, 9, 0};
 
   fm_cf_rule_t inverted = MakeDataBarRule(&sqref);
+  inverted.has_data_bar_min_length_pct = 1;
   inverted.data_bar_min_length_pct = 90;
+  inverted.has_data_bar_max_length_pct = 1;
   inverted.data_bar_max_length_pct = 10;
   const char* rule_id = nullptr;
   EXPECT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &inverted, &rule_id),
             static_cast<fm_status_t>(formulon::FormulonErrorCode::kInvalidArgument));
 
   fm_cf_rule_t bad_axis = MakeDataBarRule(&sqref);
-  bad_axis.has_data_bar_axis_position = 1;
   bad_axis.data_bar_axis_position = 3;  // one past `none`
   EXPECT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &bad_axis, &rule_id),
             static_cast<fm_status_t>(formulon::FormulonErrorCode::kInvalidArgument));
-
-  // An unengaged out-of-domain axis ordinal is ignored, not rejected: the
-  // flag is what makes the value meaningful.
-  fm_cf_rule_t stale_axis = MakeDataBarRule(&sqref);
-  stale_axis.data_bar_axis_position = 3;
-  ASSERT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &stale_axis, &rule_id), 0) << fm_get_last_error_message();
-  EXPECT_EQ(OnlyDataBarSpec(wb.handle).axis_position, formulon::cf::DataBarAxisPosition::Automatic);
 }
 
 TEST(FormulonCApiCfMutate, ThresholdStringsStayLiveWhileLaterPayloadsArePulled) {
@@ -408,4 +410,242 @@ TEST(FormulonCApiCfMutate, AViewReadAfterTheNextGetSeesTheReleasedMarker) {
   const char* readded_id = nullptr;
   EXPECT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &held, &readded_id), FM_STATUS_INVALID_ARGUMENT);
 #endif
+}
+
+namespace {
+
+fm_cf_rule_t ReadRuleAt(const fm_workbook_t* handle, std::size_t sheet, std::size_t index) {
+  fm_cf_rule_t out = FM_STRUCT_INIT(fm_cf_rule_t);
+  EXPECT_EQ(fm_sheet_get_cf_rule_at(handle, sheet, index, &out), 0) << fm_get_last_error_message();
+  return out;
+}
+
+// A payload that states nothing beyond what the rule type requires.
+fm_cf_rule_t ZeroAboveAverage(const fm_cell_rect_t* sqref) {
+  fm_cf_rule_t rule = FM_STRUCT_INIT(fm_cf_rule_t);
+  rule.type = FM_CF_RULE_TYPE_ABOVE_AVERAGE;
+  rule.ranges = sqref;
+  rule.range_count = 1;
+  return rule;
+}
+
+fm_cf_rule_t ZeroDataBar(const fm_cell_rect_t* sqref) {
+  fm_cf_rule_t rule = FM_STRUCT_INIT(fm_cf_rule_t);
+  rule.type = FM_CF_RULE_TYPE_DATA_BAR;
+  rule.ranges = sqref;
+  rule.range_count = 1;
+  rule.has_data_bar = 1;
+  rule.data_bar_min.type = 3;  // Min
+  rule.data_bar_max.type = 4;  // Max
+  rule.data_bar_fill = CfRgb(99, 142, 198, 255);
+  return rule;
+}
+
+fm_cf_rule_t ZeroIconSet(const fm_cell_rect_t* sqref, fm_cfvo_t* thresholds) {
+  fm_cf_rule_t rule = FM_STRUCT_INIT(fm_cf_rule_t);
+  rule.type = FM_CF_RULE_TYPE_ICON_SET;
+  rule.ranges = sqref;
+  rule.range_count = 1;
+  rule.has_icon_set = 1;
+  rule.icon_set = 0;  // Three_Arrows
+  thresholds[0].type = 1;
+  thresholds[0].value = "33";
+  thresholds[1].type = 1;
+  thresholds[1].value = "67";
+  rule.icon_set_thresholds = thresholds;
+  rule.icon_set_threshold_count = 2;
+  return rule;
+}
+
+}  // namespace
+
+TEST(FormulonCApiCfMutate, ZeroAboveAverageRuleMatchesValuesAboveTheAverage) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_cell_rect_t sqref{0, 0, 9, 0};
+  const fm_cf_rule_t rule = ZeroAboveAverage(&sqref);
+  const char* rule_id = nullptr;
+  ASSERT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &rule, &rule_id), 0) << fm_get_last_error_message();
+  EXPECT_TRUE(wb.handle->workbook().sheet(0).conditional_formats()[0].rules[0].above_average);
+  EXPECT_EQ(ReadRuleAt(wb.handle, 0, 0).above_average, FM_TRISTATE_TRUE);
+}
+
+TEST(FormulonCApiCfMutate, ZeroDataBarRuleReadsExcelDefaults) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_cell_rect_t sqref{0, 0, 9, 0};
+  const fm_cf_rule_t rule = ZeroDataBar(&sqref);
+  const char* rule_id = nullptr;
+  ASSERT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &rule, &rule_id), 0) << fm_get_last_error_message();
+  const fm_cf_rule_t out = ReadRuleAt(wb.handle, 0, 0);
+  EXPECT_EQ(out.data_bar_show_value, FM_TRISTATE_TRUE);
+  EXPECT_EQ(out.has_data_bar_min_length_pct, 1);
+  EXPECT_EQ(out.data_bar_min_length_pct, 10U);
+  EXPECT_EQ(out.has_data_bar_max_length_pct, 1);
+  EXPECT_EQ(out.data_bar_max_length_pct, 90U);
+  EXPECT_EQ(out.data_bar_gradient, FM_TRISTATE_TRUE);
+  EXPECT_EQ(out.data_bar_axis_position, FM_CF_DATA_BAR_AXIS_POSITION_AUTOMATIC);
+}
+
+TEST(FormulonCApiCfMutate, ZeroIconSetRuleReadsTrueTristates) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_cell_rect_t sqref{0, 0, 9, 0};
+  fm_cfvo_t thresholds[2]{};
+  const fm_cf_rule_t rule = ZeroIconSet(&sqref, thresholds);
+  const char* rule_id = nullptr;
+  ASSERT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &rule, &rule_id), 0) << fm_get_last_error_message();
+  const fm_cf_rule_t out = ReadRuleAt(wb.handle, 0, 0);
+  EXPECT_EQ(out.icon_set_show_value, FM_TRISTATE_TRUE);
+  EXPECT_EQ(out.icon_set_percent, FM_TRISTATE_TRUE);
+}
+
+TEST(FormulonCApiCfMutate, FalseTristatesReadFalse) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_cell_rect_t sqref{0, 0, 9, 0};
+  const char* rule_id = nullptr;
+
+  fm_cf_rule_t above = ZeroAboveAverage(&sqref);
+  above.above_average = FM_TRISTATE_FALSE;
+  ASSERT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &above, &rule_id), 0) << fm_get_last_error_message();
+  EXPECT_FALSE(wb.handle->workbook().sheet(0).conditional_formats()[0].rules[0].above_average);
+  EXPECT_EQ(ReadRuleAt(wb.handle, 0, 0).above_average, FM_TRISTATE_FALSE);
+
+  fm_cf_rule_t bar = ZeroDataBar(&sqref);
+  bar.data_bar_show_value = FM_TRISTATE_FALSE;
+  bar.data_bar_gradient = FM_TRISTATE_FALSE;
+  ASSERT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &bar, &rule_id), 0) << fm_get_last_error_message();
+  const fm_cf_rule_t bar_out = ReadRuleAt(wb.handle, 0, 1);
+  EXPECT_EQ(bar_out.data_bar_show_value, FM_TRISTATE_FALSE);
+  EXPECT_EQ(bar_out.data_bar_gradient, FM_TRISTATE_FALSE);
+
+  fm_cfvo_t thresholds[2]{};
+  fm_cf_rule_t icons = ZeroIconSet(&sqref, thresholds);
+  icons.icon_set_show_value = FM_TRISTATE_FALSE;
+  icons.icon_set_percent = FM_TRISTATE_FALSE;
+  ASSERT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &icons, &rule_id), 0) << fm_get_last_error_message();
+  const fm_cf_rule_t icons_out = ReadRuleAt(wb.handle, 0, 2);
+  EXPECT_EQ(icons_out.icon_set_show_value, FM_TRISTATE_FALSE);
+  EXPECT_EQ(icons_out.icon_set_percent, FM_TRISTATE_FALSE);
+}
+
+TEST(FormulonCApiCfMutate, TristatesOutsideTheEnumerationAreRefused) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_cell_rect_t sqref{0, 0, 9, 0};
+  fm_cfvo_t thresholds[2]{};
+  const char* rule_id = nullptr;
+  for (const int32_t bad : {3, -1}) {
+    fm_cf_rule_t above = ZeroAboveAverage(&sqref);
+    above.above_average = bad;
+    EXPECT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &above, &rule_id), FM_STATUS_INVALID_ARGUMENT);
+
+    fm_cf_rule_t show = ZeroDataBar(&sqref);
+    show.data_bar_show_value = bad;
+    EXPECT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &show, &rule_id), FM_STATUS_INVALID_ARGUMENT);
+
+    fm_cf_rule_t gradient = ZeroDataBar(&sqref);
+    gradient.data_bar_gradient = bad;
+    EXPECT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &gradient, &rule_id), FM_STATUS_INVALID_ARGUMENT);
+
+    fm_cf_rule_t icon_show = ZeroIconSet(&sqref, thresholds);
+    icon_show.icon_set_show_value = bad;
+    EXPECT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &icon_show, &rule_id), FM_STATUS_INVALID_ARGUMENT);
+
+    fm_cf_rule_t icon_percent = ZeroIconSet(&sqref, thresholds);
+    icon_percent.icon_set_percent = bad;
+    EXPECT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &icon_percent, &rule_id), FM_STATUS_INVALID_ARGUMENT);
+  }
+  size_t count = 99U;
+  ASSERT_EQ(fm_sheet_get_cf_rule_count(wb.handle, 0, &count), 0);
+  EXPECT_EQ(count, 0U);
+}
+
+TEST(FormulonCApiCfMutate, DataBarLengthsFollowTheirFlags) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_cell_rect_t sqref{0, 0, 9, 0};
+  const char* rule_id = nullptr;
+
+  fm_cf_rule_t too_long = ZeroDataBar(&sqref);
+  too_long.has_data_bar_min_length_pct = 1;
+  too_long.data_bar_min_length_pct = 101;
+  EXPECT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &too_long, &rule_id), FM_STATUS_INVALID_ARGUMENT);
+
+  // The unstated maximum is 90, so a stated minimum of 95 inverts the bar.
+  fm_cf_rule_t inverted = ZeroDataBar(&sqref);
+  inverted.has_data_bar_min_length_pct = 1;
+  inverted.data_bar_min_length_pct = 95;
+  EXPECT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &inverted, &rule_id), FM_STATUS_INVALID_ARGUMENT);
+
+  // A value behind a zero flag is ignored.
+  fm_cf_rule_t ignored = ZeroDataBar(&sqref);
+  ignored.data_bar_min_length_pct = 200;
+  ASSERT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &ignored, &rule_id), 0) << fm_get_last_error_message();
+  const fm_cf_rule_t out = ReadRuleAt(wb.handle, 0, 0);
+  EXPECT_EQ(out.has_data_bar_min_length_pct, 1);
+  EXPECT_EQ(out.data_bar_min_length_pct, 10U);
+}
+
+TEST(FormulonCApiCfMutate, ReadRecordsAddBackOnAnotherSheetFieldEqual) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  size_t second = 0;
+  ASSERT_EQ(fm_workbook_add_sheet(wb.handle, "Second", 1, &second), 0) << fm_get_last_error_message();
+  fm_cell_rect_t sqref{0, 0, 9, 0};
+  fm_cfvo_t thresholds[2]{};
+  const char* rule_id = nullptr;
+
+  fm_cf_rule_t above = ZeroAboveAverage(&sqref);
+  above.above_average = FM_TRISTATE_FALSE;
+  fm_cf_rule_t bar = ZeroDataBar(&sqref);
+  bar.data_bar_show_value = FM_TRISTATE_FALSE;
+  bar.data_bar_gradient = FM_TRISTATE_FALSE;
+  bar.has_data_bar_min_length_pct = 1;
+  bar.data_bar_min_length_pct = 20;
+  bar.data_bar_axis_position = FM_CF_DATA_BAR_AXIS_POSITION_MIDDLE;
+  fm_cf_rule_t icons = ZeroIconSet(&sqref, thresholds);
+  icons.icon_set_percent = FM_TRISTATE_FALSE;
+  for (const fm_cf_rule_t* seed : {&above, &bar, &icons}) {
+    ASSERT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, seed, &rule_id), 0) << fm_get_last_error_message();
+  }
+
+  for (std::size_t i = 0; i < 3U; ++i) {
+    const fm_cf_rule_t first = ReadRuleAt(wb.handle, 0, i);
+    ASSERT_EQ(fm_sheet_add_cf_rule(wb.handle, second, &first, &rule_id), 0) << fm_get_last_error_message();
+    const fm_cf_rule_t again = ReadRuleAt(wb.handle, second, i);
+    EXPECT_EQ(again.above_average, first.above_average);
+    EXPECT_EQ(again.data_bar_show_value, first.data_bar_show_value);
+    EXPECT_EQ(again.has_data_bar_min_length_pct, first.has_data_bar_min_length_pct);
+    EXPECT_EQ(again.data_bar_min_length_pct, first.data_bar_min_length_pct);
+    EXPECT_EQ(again.has_data_bar_max_length_pct, first.has_data_bar_max_length_pct);
+    EXPECT_EQ(again.data_bar_max_length_pct, first.data_bar_max_length_pct);
+    EXPECT_EQ(again.data_bar_gradient, first.data_bar_gradient);
+    EXPECT_EQ(again.data_bar_axis_position, first.data_bar_axis_position);
+    EXPECT_EQ(again.icon_set_show_value, first.icon_set_show_value);
+    EXPECT_EQ(again.icon_set_percent, first.icon_set_percent);
+    EXPECT_EQ(again.has_icon_set_floor, first.has_icon_set_floor);
+  }
+}
+
+TEST(FormulonCApiCfMutate, UpdateSetsTristateAndLengthFields) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_cell_rect_t sqref{0, 0, 9, 0};
+  const fm_cf_rule_t bar = ZeroDataBar(&sqref);
+  const char* rule_id = nullptr;
+  ASSERT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &bar, &rule_id), 0) << fm_get_last_error_message();
+  const std::string id = rule_id;
+
+  fm_cf_rule_patch_t patch = FM_STRUCT_INIT(fm_cf_rule_patch_t);
+  patch.data_bar_show_value_op = FM_PATCH_OP_SET;
+  patch.data_bar_show_value = 0;
+  patch.data_bar_min_length_pct_op = FM_PATCH_OP_SET;
+  patch.data_bar_min_length_pct = 20;
+  ASSERT_EQ(fm_sheet_update_cf_rule(wb.handle, 0, id.c_str(), &patch), 0) << fm_get_last_error_message();
+  const fm_cf_rule_t out = ReadRuleAt(wb.handle, 0, 0);
+  EXPECT_EQ(out.data_bar_show_value, FM_TRISTATE_FALSE);
+  EXPECT_EQ(out.has_data_bar_min_length_pct, 1);
+  EXPECT_EQ(out.data_bar_min_length_pct, 20U);
 }

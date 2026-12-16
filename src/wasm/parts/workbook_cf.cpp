@@ -165,7 +165,7 @@ emscripten::val cf_rule_to_val(const fm_cf_rule_t& rule) {
   js_set_present_or_null(item, "bottom", rule.has_rank, rule.bottom != 0);
   // The average flags belong to the AboveAverage rule type only.
   const bool above_average_rule = rule.type == FM_CF_RULE_TYPE_ABOVE_AVERAGE;
-  item.set("aboveAverage", above_average_rule ? emscripten::val(rule.above_average != 0) : null);
+  item.set("aboveAverage", above_average_rule ? emscripten::val(rule.above_average == FM_TRISTATE_TRUE) : null);
   item.set("equalAverage", above_average_rule ? emscripten::val(rule.equal_average != 0) : null);
   js_set_present_or_null(item, "stdDev", above_average_rule ? rule.has_std_dev : 0, rule.std_dev);
   // An empty text is a value (an empty operand); only a NULL pointer reads as absent.
@@ -190,13 +190,11 @@ emscripten::val cf_rule_to_val(const fm_cf_rule_t& rule) {
     data_bar.set("min", cfvo_to_js(rule.data_bar_min));
     data_bar.set("max", cfvo_to_js(rule.data_bar_max));
     data_bar.set("fill", js_color_spec(rule.data_bar_fill));
-    data_bar.set("showValue", rule.data_bar_show_value != 0);
+    data_bar.set("showValue", rule.data_bar_show_value == FM_TRISTATE_TRUE);
     data_bar.set("minLengthPct", static_cast<uint32_t>(rule.data_bar_min_length_pct));
     data_bar.set("maxLengthPct", static_cast<uint32_t>(rule.data_bar_max_length_pct));
-    // The six `x14` keys read `null` when the rule does not override the model default.
-    js_set_present_or_null(data_bar, "gradient", rule.has_data_bar_gradient, rule.data_bar_gradient != 0);
-    js_set_present_or_null(data_bar, "axisPosition", rule.has_data_bar_axis_position,
-                           static_cast<uint32_t>(rule.data_bar_axis_position));
+    data_bar.set("gradient", rule.data_bar_gradient == FM_TRISTATE_TRUE);
+    data_bar.set("axisPosition", static_cast<uint32_t>(rule.data_bar_axis_position));
     data_bar.set("negativeFill", js_color_spec_or_null(rule.data_bar_negative_fill));
     data_bar.set("border", js_color_spec_or_null(rule.data_bar_border));
     data_bar.set("negativeBorder", js_color_spec_or_null(rule.data_bar_negative_border));
@@ -215,8 +213,8 @@ emscripten::val cf_rule_to_val(const fm_cf_rule_t& rule) {
     }
     icon_set.set("thresholds", thresholds);
     icon_set.set("reverse", rule.icon_set_reverse != 0);
-    icon_set.set("showValue", rule.icon_set_show_value != 0);
-    icon_set.set("percent", rule.icon_set_percent != 0);
+    icon_set.set("showValue", rule.icon_set_show_value == FM_TRISTATE_TRUE);
+    icon_set.set("percent", rule.icon_set_percent == FM_TRISTATE_TRUE);
     icon_set.set("floor", rule.has_icon_set_floor != 0 ? cfvo_to_js(rule.icon_set_floor) : null);
     if (rule.icon_set_icon_count != 0U) {
       emscripten::val icons = emscripten::val::array();
@@ -364,7 +362,7 @@ emscripten::val JsWorkbook::addConditionalFormat(uint32_t sheet, emscripten::val
   }
   rule.percent = reader.boolean(v, "percent", false, "rule.percent") ? 1 : 0;
   rule.bottom = reader.boolean(v, "bottom", false, "rule.bottom") ? 1 : 0;
-  rule.above_average = reader.boolean(v, "aboveAverage", true, "rule.aboveAverage") ? 1 : 0;
+  rule.above_average = js_tristate(reader, v, "aboveAverage", "rule.aboveAverage");
   rule.equal_average = reader.boolean(v, "equalAverage", false, "rule.equalAverage") ? 1 : 0;
   const emscripten::val std_dev = reader.value(v, "stdDev", "rule.stdDev");
   if (js_value_present(std_dev)) {
@@ -398,23 +396,20 @@ emscripten::val JsWorkbook::addConditionalFormat(uint32_t sheet, emscripten::val
     rule.data_bar_min = js_pull_cfvo(reader.value(data_bar, "min", "dataBar.min"), &cfvo_strings, reader);
     rule.data_bar_max = js_pull_cfvo(reader.value(data_bar, "max", "dataBar.max"), &cfvo_strings, reader);
     rule.data_bar_fill = js_pull_color_spec(data_bar, "fill", &reader);
-    rule.data_bar_show_value = reader.boolean(data_bar, "showValue", true, "dataBar.showValue") ? 1 : 0;
-    rule.data_bar_min_length_pct =
-        reader.u8(data_bar, "minLengthPct", cf::kDefaultDataBarMinLengthPct, "dataBar.minLengthPct");
-    rule.data_bar_max_length_pct =
-        reader.u8(data_bar, "maxLengthPct", cf::kDefaultDataBarMaxLengthPct, "dataBar.maxLengthPct");
-    // `x14` extension payload. An omitted key leaves the corresponding
-    // `has_*` flag clear, which the C ABI reads as "keep the model
-    // default" (gradient on, automatic axis, negative fill equal to the
-    // positive fill, no border, black axis).
-    const emscripten::val gradient = reader.value(data_bar, "gradient", "dataBar.gradient");
-    if (js_value_present(gradient)) {
-      rule.has_data_bar_gradient = 1;
-      rule.data_bar_gradient = reader.boolean_value(gradient, true) ? 1 : 0;
+    rule.data_bar_show_value = js_tristate(reader, data_bar, "showValue", "dataBar.showValue");
+    const emscripten::val min_length = reader.value(data_bar, "minLengthPct", "dataBar.minLengthPct");
+    if (js_value_present(min_length)) {
+      rule.has_data_bar_min_length_pct = 1;
+      rule.data_bar_min_length_pct = reader.u32_value(min_length, 0U, "dataBar.minLengthPct");
     }
+    const emscripten::val max_length = reader.value(data_bar, "maxLengthPct", "dataBar.maxLengthPct");
+    if (js_value_present(max_length)) {
+      rule.has_data_bar_max_length_pct = 1;
+      rule.data_bar_max_length_pct = reader.u32_value(max_length, 0U, "dataBar.maxLengthPct");
+    }
+    rule.data_bar_gradient = js_tristate(reader, data_bar, "gradient", "dataBar.gradient");
     const emscripten::val axis_position = reader.value(data_bar, "axisPosition", "dataBar.axisPosition");
     if (js_value_present(axis_position)) {
-      rule.has_data_bar_axis_position = 1;
       rule.data_bar_axis_position = reader.u8_value(axis_position, 0U, "dataBar.axisPosition");
     }
     const emscripten::val negative_fill = reader.value(data_bar, "negativeFill", "dataBar.negativeFill");
@@ -447,8 +442,8 @@ emscripten::val JsWorkbook::addConditionalFormat(uint32_t sheet, emscripten::val
     rule.icon_set_thresholds = icon_set_thresholds.empty() ? nullptr : icon_set_thresholds.data();
     rule.icon_set_threshold_count = static_cast<uint32_t>(icon_set_thresholds.size());
     rule.icon_set_reverse = reader.boolean(icon_set, "reverse", false, "iconSet.reverse") ? 1 : 0;
-    rule.icon_set_show_value = reader.boolean(icon_set, "showValue", true, "iconSet.showValue") ? 1 : 0;
-    rule.icon_set_percent = reader.boolean(icon_set, "percent", true, "iconSet.percent") ? 1 : 0;
+    rule.icon_set_show_value = js_tristate(reader, icon_set, "showValue", "iconSet.showValue");
+    rule.icon_set_percent = js_tristate(reader, icon_set, "percent", "iconSet.percent");
     // An omitted floor keeps Excel's default, `percent 0`.
     const emscripten::val floor = reader.value(icon_set, "floor", "iconSet.floor");
     if (js_value_present(floor)) {
@@ -488,12 +483,25 @@ void JsWorkbook::updateCfRule(uint32_t sheet, emscripten::val cfRule, emscripten
   std::string text[3];
   fm_cf_rule_patch_t p = FM_STRUCT_INIT(fm_cf_rule_patch_t);
 
-  const auto u8_pct = [&](const emscripten::val& owner, const char* key, const char* field, fm_patch_op_t* op,
-                          uint32_t* value) {
-    const emscripten::val v = reader.value(owner, key, field);
-    if (js_patch_key(reader, v, field, false) == JsPatchKey::kSet) {
+  // `null` is "not specified": the patch sets the default the add path applies.
+  const auto flag_or_default = [&](const emscripten::val& owner, const char* key, const char* field, fm_patch_op_t* op,
+                                   int32_t* value) {
+    if (reader.value(owner, key, field).isNull()) {
       *op = FM_PATCH_OP_SET;
-      *value = reader.u8_value(v, 0U, field);
+      *value = 1;
+    } else {
+      js_patch_flag(reader, owner, key, field, op, value);
+    }
+  };
+  const auto u32_pct = [&](const emscripten::val& owner, const char* key, const char* field, fm_patch_op_t* op,
+                           uint32_t* value, uint32_t dflt) {
+    const emscripten::val v = reader.value(owner, key, field);
+    if (v.isNull()) {
+      *op = FM_PATCH_OP_SET;
+      *value = dflt;
+    } else if (js_patch_key(reader, v, field, false) == JsPatchKey::kSet) {
+      *op = FM_PATCH_OP_SET;
+      *value = reader.u32_value(v, 0U, field);
     }
   };
   const auto cfvo = [&](const emscripten::val& owner, const char* key, const char* field, fm_patch_op_t* op,
@@ -579,18 +587,12 @@ void JsWorkbook::updateCfRule(uint32_t sheet, emscripten::val cfRule, emscripten
     cfvo(data_bar, "min", "dataBar.min", &p.data_bar_min_op, &p.data_bar_min);
     cfvo(data_bar, "max", "dataBar.max", &p.data_bar_max_op, &p.data_bar_max);
     color(data_bar, "fill", "dataBar.fill", &p.data_bar_fill_op, &p.data_bar_fill, false);
-    js_patch_flag(reader, data_bar, "showValue", "dataBar.showValue", &p.data_bar_show_value_op,
-                  &p.data_bar_show_value);
-    u8_pct(data_bar, "minLengthPct", "dataBar.minLengthPct", &p.data_bar_min_length_pct_op, &p.data_bar_min_length_pct);
-    u8_pct(data_bar, "maxLengthPct", "dataBar.maxLengthPct", &p.data_bar_max_length_pct_op, &p.data_bar_max_length_pct);
-    // `null` on these three is "not specified": the patch sets the default the add path applies.
-    const emscripten::val gradient = reader.value(data_bar, "gradient", "dataBar.gradient");
-    if (gradient.isNull()) {
-      p.data_bar_gradient_op = FM_PATCH_OP_SET;
-      p.data_bar_gradient = 1;
-    } else {
-      js_patch_flag(reader, data_bar, "gradient", "dataBar.gradient", &p.data_bar_gradient_op, &p.data_bar_gradient);
-    }
+    flag_or_default(data_bar, "showValue", "dataBar.showValue", &p.data_bar_show_value_op, &p.data_bar_show_value);
+    u32_pct(data_bar, "minLengthPct", "dataBar.minLengthPct", &p.data_bar_min_length_pct_op, &p.data_bar_min_length_pct,
+            cf::kDefaultDataBarMinLengthPct);
+    u32_pct(data_bar, "maxLengthPct", "dataBar.maxLengthPct", &p.data_bar_max_length_pct_op, &p.data_bar_max_length_pct,
+            cf::kDefaultDataBarMaxLengthPct);
+    flag_or_default(data_bar, "gradient", "dataBar.gradient", &p.data_bar_gradient_op, &p.data_bar_gradient);
     if (reader.value(data_bar, "axisPosition", "dataBar.axisPosition").isNull()) {
       p.data_bar_axis_position_op = FM_PATCH_OP_SET;
       p.data_bar_axis_position = FM_CF_DATA_BAR_AXIS_POSITION_AUTOMATIC;
@@ -612,9 +614,8 @@ void JsWorkbook::updateCfRule(uint32_t sheet, emscripten::val cfRule, emscripten
     cfvo_list(icon_set, "thresholds", "iconSet.thresholds", &p.icon_set_thresholds_op, icon_set_thresholds,
               &p.icon_set_thresholds, &p.icon_set_thresholds_count);
     js_patch_flag(reader, icon_set, "reverse", "iconSet.reverse", &p.icon_set_reverse_op, &p.icon_set_reverse);
-    js_patch_flag(reader, icon_set, "showValue", "iconSet.showValue", &p.icon_set_show_value_op,
-                  &p.icon_set_show_value);
-    js_patch_flag(reader, icon_set, "percent", "iconSet.percent", &p.icon_set_percent_op, &p.icon_set_percent);
+    flag_or_default(icon_set, "showValue", "iconSet.showValue", &p.icon_set_show_value_op, &p.icon_set_show_value);
+    flag_or_default(icon_set, "percent", "iconSet.percent", &p.icon_set_percent_op, &p.icon_set_percent);
     if (reader.value(icon_set, "floor", "iconSet.floor").isNull()) {
       p.icon_set_floor_op = FM_PATCH_OP_SET;
       p.icon_set_floor = fm_cfvo_t{FM_CF_VALUE_OBJECT_TYPE_PERCENT, FM_TRISTATE_TRUE, nullptr};

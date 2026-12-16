@@ -151,6 +151,21 @@ test('insertChart creates a two-cell chart that getChart and getChartData read b
   }
 });
 
+test('insertChart legend: omitted is Bottom, null is none, a position is kept', async () => {
+  const mod = await getModule();
+  const wb = newBook(mod);
+  try {
+    const omitted = insert(wb, mod, { legend: undefined });
+    assert.equal(chartOf(wb, omitted).legend.position, mod.ChartLegendPosition.Bottom);
+    const none = insert(wb, mod, { legend: null });
+    assert.equal(chartOf(wb, none).legend, null);
+    const right = insert(wb, mod, { legend: mod.ChartLegendPosition.Right });
+    assert.equal(chartOf(wb, right).legend.position, mod.ChartLegendPosition.Right);
+  } finally {
+    wb.dispose();
+  }
+});
+
 test('insertChart covers the creation kinds and omitted options', async () => {
   const mod = await getModule();
   const wb = newBook(mod);

@@ -62,6 +62,7 @@ static_assert(sizeof(fm_chart_axis_title_text_info_t) == (kWasm32 ? 12U : 16U),
               "fm_chart_axis_title_text_info_t ABI layout changed");
 static_assert(sizeof(fm_chart_unresolved_info_t) == 16U, "fm_chart_unresolved_info_t ABI layout changed");
 static_assert(sizeof(fm_chart_spec_t) == (kWasm32 ? 144U : 176U), "fm_chart_spec_t ABI layout changed");
+static_assert(offsetof(fm_chart_spec_t, legend) == (kWasm32 ? 52U : 68U), "fm_chart_spec_t legend offset changed");
 static_assert(sizeof(fm_chart_fill_patch_t) == 88U, "fm_chart_fill_patch_t ABI layout changed");
 static_assert(sizeof(fm_chart_line_patch_t) == 160U, "fm_chart_line_patch_t ABI layout changed");
 static_assert(sizeof(fm_chart_marker_patch_t) == 272U, "fm_chart_marker_patch_t ABI layout changed");
@@ -134,6 +135,7 @@ fm_chart_spec_t Options(InsertKind kind, const char* source) {
   o.type = kind.type;
   o.bar_direction = kind.bar_direction;
   o.source = source;
+  o.has_legend = 1;
   o.legend = FM_CHART_LEGEND_POSITION_RIGHT;
   o.placement = FM_STRUCT_INIT(fm_drawing_placement_spec_t);
   o.placement.anchor.kind = FM_ANCHOR_KIND_TWO_CELL;
@@ -373,6 +375,7 @@ TEST(FormulonCApiChart, AbsentElementsReadAsMinusOne) {
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   FillGrid(wb.handle);
   fm_chart_spec_t o = Options(kLine, "Sheet1!$A$1:$D$5");
+  o.has_legend = 1;
   o.legend = FM_CHART_LEGEND_POSITION_ABSENT;
   uint32_t id = 0;
   ASSERT_EQ(fm_sheet_add_chart(wb.handle, 0, &o, &id), 0) << fm_get_last_error_message();
@@ -383,6 +386,55 @@ TEST(FormulonCApiChart, AbsentElementsReadAsMinusOne) {
   ASSERT_EQ(fm_chart_get_plot_at(chart.handle, 0, &plot), 0);
   EXPECT_EQ(plot.type, FM_CHART_PLOT_TYPE_LINE);
   EXPECT_EQ(plot.bar_direction, -1);
+}
+
+TEST(FormulonCApiChart, InsertLegendFollowsHasLegend) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  FillGrid(wb.handle);
+  const auto legend_after_insert = [&](int32_t has_legend, int32_t legend) {
+    fm_chart_spec_t o = Options(kLine, "Sheet1!$A$1:$D$5");
+    o.has_legend = has_legend;
+    o.legend = legend;
+    uint32_t id = 0;
+    EXPECT_EQ(fm_sheet_add_chart(wb.handle, 0, &o, &id), 0) << fm_get_last_error_message();
+    ChartGuard chart;
+    Open(wb.handle, id, &chart);
+    return Info(chart).legend_position;
+  };
+  // A zero flag gives Excel's insert default whatever `legend` holds.
+  EXPECT_EQ(legend_after_insert(0, FM_CHART_LEGEND_POSITION_RIGHT), FM_CHART_LEGEND_POSITION_BOTTOM);
+  EXPECT_EQ(legend_after_insert(0, 99), FM_CHART_LEGEND_POSITION_BOTTOM);
+  EXPECT_EQ(legend_after_insert(1, FM_CHART_LEGEND_POSITION_RIGHT), FM_CHART_LEGEND_POSITION_RIGHT);
+  EXPECT_EQ(legend_after_insert(1, FM_CHART_LEGEND_POSITION_ABSENT), FM_CHART_LEGEND_POSITION_ABSENT);
+
+  fm_chart_spec_t zero = Options(kLine, "Sheet1!$A$1:$D$5");
+  zero.has_legend = 0;
+  zero.legend = 0;
+  uint32_t id = 0;
+  ASSERT_EQ(fm_sheet_add_chart(wb.handle, 0, &zero, &id), 0) << fm_get_last_error_message();
+  ChartGuard chart;
+  Open(wb.handle, id, &chart);
+  EXPECT_EQ(Info(chart).legend_position, FM_CHART_LEGEND_POSITION_BOTTOM);
+
+  fm_chart_spec_t bad = Options(kLine, "Sheet1!$A$1:$D$5");
+  bad.has_legend = 2;
+  EXPECT_EQ(fm_sheet_add_chart(wb.handle, 0, &bad, &id), kInvalidArgument);
+}
+
+// A caller built against an earlier, shorter fm_chart_spec_t is refused
+// rather than read past its record, and no chart is inserted.
+TEST(FormulonCApiChart, ASpecShorterThanTheCurrentRecordIsRefused) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  FillGrid(wb.handle);
+  fm_chart_spec_t o = Options(kLine, "Sheet1!$A$1:$D$5");
+  o.struct_size = static_cast<uint32_t>(sizeof(fm_chart_spec_t) - 1);
+  uint32_t id = 0;
+  EXPECT_EQ(fm_sheet_add_chart(wb.handle, 0, &o, &id), kInvalidArgument);
+  size_t count = 99;
+  ASSERT_EQ(fm_sheet_get_drawing_object_count(wb.handle, 0, &count), 0);
+  EXPECT_EQ(count, 0U);
 }
 
 TEST(FormulonCApiChart, InsertAndReadThroughAccessors) {
@@ -1377,6 +1429,7 @@ TEST(FormulonCApiChart, InsertRejectsBadOptions) {
   o.type = 99;
   EXPECT_EQ(fm_sheet_add_chart(wb.handle, 0, &o, &id), kInvalidArgument);
   o = Options(kColumn, "Sheet1!$A$1:$D$5");
+  o.has_legend = 1;
   o.legend = 6;
   EXPECT_EQ(fm_sheet_add_chart(wb.handle, 0, &o, &id), kInvalidArgument);
   o = Options(kColumn, "Sheet1!$A$1:$D$5");

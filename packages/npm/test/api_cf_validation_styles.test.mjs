@@ -460,6 +460,91 @@ describe('updateCfRule changes the named keys of one rule', () => {
   });
 });
 
+describe('a rule payload key left at its default reads the default', () => {
+  const ranges = 'A1:A5';
+  const dataBar = { min: { type: f.CfValueObjectType.Min }, max: { type: f.CfValueObjectType.Max }, fill: '#0000FF' };
+  const iconSet = {
+    name: 2,
+    thresholds: [
+      { type: f.CfValueObjectType.Percent, value: '33' },
+      { type: f.CfValueObjectType.Percent, value: '67' },
+    ],
+  };
+
+  it('an omitted or null data-bar showValue and length reads true, 10 and 90', () => {
+    for (const extra of [{}, { showValue: null, minLengthPct: null, maxLengthPct: null }]) {
+      withSheet((ws) => {
+        ws.addCfRule({ type: CfRuleType.DataBar, ranges, dataBar: { ...dataBar, ...extra } });
+        const bar = ws.listCfRules()[0].dataBar;
+        assert.equal(bar.showValue, true);
+        assert.equal(bar.minLengthPct, 10);
+        assert.equal(bar.maxLengthPct, 90);
+      });
+    }
+  });
+
+  it('gradient and axisPosition always hold a value', () => {
+    withSheet((ws) => {
+      ws.addCfRule({ type: CfRuleType.DataBar, ranges, dataBar });
+      const bar = ws.listCfRules()[0].dataBar;
+      assert.equal(bar.gradient, true);
+      assert.equal(bar.axisPosition, 0);
+    });
+  });
+
+  it('an omitted or null icon-set showValue and percent read true', () => {
+    for (const extra of [{}, { showValue: null, percent: null }]) {
+      withSheet((ws) => {
+        ws.addCfRule({ type: CfRuleType.IconSet, ranges, iconSet: { ...iconSet, ...extra } });
+        const icons = ws.listCfRules()[0].iconSet;
+        assert.equal(icons.showValue, true);
+        assert.equal(icons.percent, true);
+      });
+    }
+  });
+
+  it('an omitted or null aboveAverage reads true, and false reads false', () => {
+    withSheet((ws) => {
+      ws.addCfRule({ type: CfRuleType.AboveAverage, ranges });
+      ws.addCfRule({ type: CfRuleType.AboveAverage, ranges, aboveAverage: null });
+      ws.addCfRule({ type: CfRuleType.AboveAverage, ranges, aboveAverage: false });
+      assert.deepEqual(
+        ws.listCfRules().map((rule) => rule.aboveAverage),
+        [true, true, false],
+      );
+    });
+  });
+
+  it('null on updateCfRule resets the key to its default', () => {
+    withSheet((ws) => {
+      ws.addCfRule({
+        type: CfRuleType.DataBar,
+        ranges,
+        dataBar: { ...dataBar, showValue: false, minLengthPct: 20, maxLengthPct: 80, gradient: false },
+      });
+      ws.updateCfRule(0, { dataBar: { showValue: null, minLengthPct: null, maxLengthPct: null, gradient: null } });
+      const bar = ws.listCfRules()[0].dataBar;
+      assert.equal(bar.showValue, true);
+      assert.equal(bar.minLengthPct, 10);
+      assert.equal(bar.maxLengthPct, 90);
+      assert.equal(bar.gradient, true);
+    });
+  });
+
+  it('a stated length reads back and a record passes back as it is', () => {
+    withSheet((ws) => {
+      ws.addCfRule({ type: CfRuleType.DataBar, ranges, dataBar: { ...dataBar, minLengthPct: 20 } });
+      const record = ws.listCfRules()[0];
+      assert.equal(record.dataBar.minLengthPct, 20);
+      // The record carries its id, so it goes back into another workbook.
+      withSheet((other) => {
+        other.addCfRule(record);
+        assert.deepEqual(other.listCfRules()[0], record);
+      });
+    });
+  });
+});
+
 describe('the ooxml style tables overwrite a record in place', () => {
   it('setFill takes the record getFill returns, changed', () => {
     withSheet((_ws, wb) => {

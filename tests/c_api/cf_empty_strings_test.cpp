@@ -222,8 +222,10 @@ TEST(CfEmptyStrings, ThresholdValueEmptyIsRefused) {
   bar.data_bar_max.type = FM_CF_VALUE_OBJECT_TYPE_NUMBER;
   bar.data_bar_max.value = "";
   bar.data_bar_fill = colors[0];
-  bar.data_bar_show_value = 1;
+  bar.data_bar_show_value = FM_TRISTATE_TRUE;
+  bar.has_data_bar_min_length_pct = 1;
   bar.data_bar_min_length_pct = 10;
+  bar.has_data_bar_max_length_pct = 1;
   bar.data_bar_max_length_pct = 90;
   EXPECT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &bar, &id), kInvalidArgument);
   EXPECT_EQ(RuleCount(wb), 1U);

@@ -105,19 +105,30 @@ fm_status_t validate(const fm_cf_rule_t& rule) {
       return rc;
     }
   }
+  if (auto rc = check_enum_domain(rule.above_average, FM_TRISTATE_DEFAULT, FM_TRISTATE_TRUE, "above_average");
+      rc != 0) {
+    return rc;
+  }
   if (rule.has_data_bar != 0) {
+    if (auto rc =
+            check_enum_domain(rule.data_bar_show_value, FM_TRISTATE_DEFAULT, FM_TRISTATE_TRUE, "data_bar_show_value");
+        rc != 0) {
+      return rc;
+    }
+    if (auto rc = check_enum_domain(rule.data_bar_gradient, FM_TRISTATE_DEFAULT, FM_TRISTATE_TRUE, "data_bar_gradient");
+        rc != 0) {
+      return rc;
+    }
     if (auto rc = check_cfvos(&rule.data_bar_min, 1U, "data_bar_min"); rc != 0) {
       return rc;
     }
     if (auto rc = check_cfvos(&rule.data_bar_max, 1U, "data_bar_max"); rc != 0) {
       return rc;
     }
-    if (rule.has_data_bar_axis_position != 0) {
-      if (auto rc = check_enum_domain(rule.data_bar_axis_position, 0, FM_CF_DATA_BAR_AXIS_POSITION_NONE,
-                                      "data_bar_axis_position");
-          rc != 0) {
-        return rc;
-      }
+    if (auto rc = check_enum_domain(rule.data_bar_axis_position, 0, FM_CF_DATA_BAR_AXIS_POSITION_NONE,
+                                    "data_bar_axis_position");
+        rc != 0) {
+      return rc;
     }
     if (auto rc =
             check_enum_domain(rule.data_bar_direction, 0, FM_CF_DATA_BAR_DIRECTION_RIGHT_TO_LEFT, "data_bar_direction");
@@ -136,6 +147,15 @@ fm_status_t validate(const fm_cf_rule_t& rule) {
     }
   }
   if (rule.has_icon_set != 0) {
+    if (auto rc =
+            check_enum_domain(rule.icon_set_show_value, FM_TRISTATE_DEFAULT, FM_TRISTATE_TRUE, "icon_set_show_value");
+        rc != 0) {
+      return rc;
+    }
+    if (auto rc = check_enum_domain(rule.icon_set_percent, FM_TRISTATE_DEFAULT, FM_TRISTATE_TRUE, "icon_set_percent");
+        rc != 0) {
+      return rc;
+    }
     if (auto rc =
             check_enum_domain(rule.icon_set, 0, static_cast<std::int64_t>(cf::IconSetName::Five_Quarters), "icon_set");
         rc != 0) {

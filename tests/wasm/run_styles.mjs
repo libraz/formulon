@@ -676,8 +676,8 @@ export function registerStyles(Module, test) {
       const invalid = [
         ['dataBar.fill.argb=2^32', { dataBar: { fill: rgb(0x100000000) } }],
         ['dataBar.fill.kind=256', { dataBar: { fill: { ...rgb(0), kind: 256 } } }],
-        ['dataBar.minLengthPct=256', { dataBar: { minLengthPct: 256 } }],
-        ['dataBar.maxLengthPct=256', { dataBar: { maxLengthPct: 256 } }],
+        ['dataBar.minLengthPct=2^32', { dataBar: { minLengthPct: 0x100000000 } }],
+        ['dataBar.maxLengthPct=2^32', { dataBar: { maxLengthPct: 0x100000000 } }],
         ['cfvo.type=256', { dataBar: { min: { type: 256 } } }],
       ];
       for (const [label, override] of invalid) {

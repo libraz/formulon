@@ -45,6 +45,7 @@ from ._c import (
     _past_count,
     _require_bool,
     _require_number,
+    _require_optional_bool,
     _sint,
     _uint,
     _without_unstated,
@@ -98,6 +99,7 @@ from ._workbook import (
     CfMatch,
     CfRuleId,
     CfRuleRef,
+    CfRuleType,
     CfValueObject,
     CfValueObjectType,
     ChartInput,
@@ -7215,14 +7217,11 @@ class Sheet(_NoCopy):
                 self._decode_cfvo(ptr + offsets["data_bar_min"][1]),
                 self._decode_cfvo(ptr + offsets["data_bar_max"][1]),
                 _decode_color(ptr + offsets["data_bar_fill"][1]),
-                bool(d["data_bar_show_value"]),
+                S.tristate_flag(d["data_bar_show_value"]),
                 d["data_bar_min_length_pct"],
                 d["data_bar_max_length_pct"],
-                # x14 extension. Each field is decoded only when the C
-                # ABI reports its `has_*` flag, so `None` keeps its
-                # "no override" meaning on the way back in.
-                bool(d["data_bar_gradient"]) if d["has_data_bar_gradient"] else None,
-                _enum(CfDataBarAxisPosition, d["data_bar_axis_position"]) if d["has_data_bar_axis_position"] else None,
+                S.tristate_flag(d["data_bar_gradient"]),
+                _enum(CfDataBarAxisPosition, d["data_bar_axis_position"]),
                 _decode_optional_color(ptr + offsets["data_bar_negative_fill"][1]),
                 _decode_optional_color(ptr + offsets["data_bar_border"][1]),
                 _decode_optional_color(ptr + offsets["data_bar_negative_border"][1]),
@@ -7238,8 +7237,8 @@ class Sheet(_NoCopy):
                     for i in range(d["icon_set_threshold_count"])
                 ],
                 bool(d["icon_set_reverse"]),
-                bool(d["icon_set_show_value"]),
-                bool(d["icon_set_percent"]),
+                S.tristate_flag(d["icon_set_show_value"]),
+                S.tristate_flag(d["icon_set_percent"]),
                 self._decode_cfvo(ptr + offsets["icon_set_floor"][1]) if d["has_icon_set_floor"] else None,
                 [
                     CfIcon(
@@ -7260,10 +7259,10 @@ class Sheet(_NoCopy):
             formula2=LIB.read_optional_cstr(d["formula2"]),
             operator=d["op"] if d["has_op"] else None,
             rank=d["rank"] if d["has_rank"] else None,
-            percent=bool(d["percent"]),
-            bottom=bool(d["bottom"]),
-            above_average=bool(d["above_average"]),
-            equal_average=bool(d["equal_average"]),
+            percent=bool(d["percent"]) if d["has_rank"] else None,
+            bottom=bool(d["bottom"]) if d["has_rank"] else None,
+            above_average=S.tristate_flag(d["above_average"]) if d["type"] == CfRuleType.ABOVE_AVERAGE else None,
+            equal_average=bool(d["equal_average"]) if d["type"] == CfRuleType.ABOVE_AVERAGE else None,
             std_dev=d["std_dev"] if d["has_std_dev"] else None,
             text=LIB.read_optional_cstr(d["text"]),
             time_period=d["time_period"] if d["has_time_period"] else None,
@@ -7301,6 +7300,13 @@ class Sheet(_NoCopy):
         color_scale = getattr(rule, "color_scale", None)
         data_bar = getattr(rule, "data_bar", None)
         icon_set = getattr(rule, "icon_set", None)
+        bar_show = bar_gradient = icon_show = icon_percent = None
+        if data_bar is not None:
+            bar_show = _require_optional_bool(data_bar.show_value, "data_bar.show_value")
+            bar_gradient = _require_optional_bool(data_bar.gradient, "data_bar.gradient")
+        if icon_set is not None:
+            icon_show = _require_optional_bool(icon_set.show_value, "icon_set.show_value")
+            icon_percent = _require_optional_bool(icon_set.percent, "icon_set.percent")
         h = self._workbook._require()
         with _ArgScope() as scope:
             ptr = scope.struct(S.CF_RULE)
@@ -7310,22 +7316,30 @@ class Sheet(_NoCopy):
                 ptr,
                 {
                     "type": _uint(rule.type, "type", 8),
+                    "has_op": 1 if operator is not None else 0,
                     "op": _uint(0 if operator is None else operator, "operator", 8),
+                    "has_time_period": 1 if time_period is not None else 0,
                     "time_period": _uint(0 if time_period is None else time_period, "time_period", 8),
                     "priority": _sint(rule.priority, "priority"),
                     "stop_if_true": int(_require_bool(rule.stop_if_true, "rule.stop_if_true")),
                     "has_dxf_index": 1 if dxf_index is not None else 0,
                     "dxf_index": _uint(0 if dxf_index is None else dxf_index, "dxf_index", role="position"),
-                    "has_op": 1 if operator is not None else 0,
                     "has_rank": 1 if rank is not None else 0,
                     "rank": _sint(0 if rank is None else rank, "rank"),
-                    "percent": int(_require_bool(getattr(rule, "percent", False), "rule.percent")),
-                    "bottom": int(_require_bool(getattr(rule, "bottom", False), "rule.bottom")),
-                    "above_average": int(_require_bool(getattr(rule, "above_average", False), "rule.above_average")),
-                    "equal_average": int(_require_bool(getattr(rule, "equal_average", False), "rule.equal_average")),
+                    "percent": 1 if _require_optional_bool(getattr(rule, "percent", None), "rule.percent") else 0,
+                    "bottom": 1 if _require_optional_bool(getattr(rule, "bottom", None), "rule.bottom") else 0,
+                    "above_average": _tristate_default(
+                        _require_optional_bool(getattr(rule, "above_average", None), "rule.above_average")
+                    ),
+                    "equal_average": (
+                        1 if _require_optional_bool(getattr(rule, "equal_average", None), "rule.equal_average") else 0
+                    ),
                     "has_std_dev": 1 if std_dev is not None else 0,
                     "std_dev": 0.0 if std_dev is None else _require_number(std_dev, "rule.std_dev", finite=False),
-                    "has_time_period": 1 if time_period is not None else 0,
+                    "data_bar_show_value": _tristate_default(bar_show),
+                    "data_bar_gradient": _tristate_default(bar_gradient),
+                    "icon_set_show_value": _tristate_default(icon_show),
+                    "icon_set_percent": _tristate_default(icon_percent),
                 },
             )
             ranges_ptr = _pack_cell_rect_array(ranges, scope)
@@ -7354,28 +7368,14 @@ class Sheet(_NoCopy):
                 self._write_cfvo(ptr + ro["data_bar_max"][1], data_bar.max, scope)
                 _pack_color(ptr + ro["data_bar_fill"][1], data_bar.fill, "data_bar.fill")
                 LIB.write_bytes(ptr + ro["has_data_bar"][1], struct.pack("<i", 1))
-                LIB.write_bytes(
-                    ptr + ro["data_bar_show_value"][1],
-                    struct.pack("<i", int(_require_bool(data_bar.show_value, "data_bar.show_value"))),
-                )
-                LIB.write_bytes(
-                    ptr + ro["data_bar_min_length_pct"][1],
-                    struct.pack("<B", _uint(data_bar.min_length_pct, "min_length_pct", 8)),
-                )
-                LIB.write_bytes(
-                    ptr + ro["data_bar_max_length_pct"][1],
-                    struct.pack("<B", _uint(data_bar.max_length_pct, "max_length_pct", 8)),
-                )
-                # x14 extension. A `None` leaves the field zero, which the C ABI
-                # reads as "keep the model default".
-                if data_bar.gradient is not None:
-                    LIB.write_bytes(ptr + ro["has_data_bar_gradient"][1], struct.pack("<i", 1))
-                    LIB.write_bytes(
-                        ptr + ro["data_bar_gradient"][1],
-                        struct.pack("<i", int(_require_bool(data_bar.gradient, "data_bar.gradient"))),
-                    )
+                for key, given_pct in (("min", data_bar.min_length_pct), ("max", data_bar.max_length_pct)):
+                    if given_pct is not None:
+                        LIB.write_bytes(ptr + ro[f"has_data_bar_{key}_length_pct"][1], struct.pack("<i", 1))
+                        LIB.write_bytes(
+                            ptr + ro[f"data_bar_{key}_length_pct"][1],
+                            struct.pack("<I", _uint(given_pct, f"{key}_length_pct")),
+                        )
                 if data_bar.axis_position is not None:
-                    LIB.write_bytes(ptr + ro["has_data_bar_axis_position"][1], struct.pack("<i", 1))
                     LIB.write_bytes(
                         ptr + ro["data_bar_axis_position"][1],
                         struct.pack("<i", _sint(data_bar.axis_position, "axis_position")),
@@ -7403,14 +7403,6 @@ class Sheet(_NoCopy):
                 LIB.write_bytes(
                     ptr + ro["icon_set_reverse"][1],
                     struct.pack("<i", int(_require_bool(icon_set.reverse, "icon_set.reverse"))),
-                )
-                LIB.write_bytes(
-                    ptr + ro["icon_set_show_value"][1],
-                    struct.pack("<i", int(_require_bool(icon_set.show_value, "icon_set.show_value"))),
-                )
-                LIB.write_bytes(
-                    ptr + ro["icon_set_percent"][1],
-                    struct.pack("<i", int(_require_bool(icon_set.percent, "icon_set.percent"))),
                 )
                 if icon_set.floor is not None:
                     LIB.write_bytes(ptr + ro["has_icon_set_floor"][1], struct.pack("<i", 1))
@@ -7623,6 +7615,9 @@ class Sheet(_NoCopy):
                 for key in ("negative_fill", "border", "negative_border", "axis_color"):
                     _pack_optional_color(ptr + po[f"data_bar_{key}"][1], getattr(payload, key), f"data_bar.{key}")
                 gradient = True if payload.gradient is None else payload.gradient
+                show_value = _require_optional_bool(payload.show_value, "data_bar.show_value")
+                min_pct = 10 if payload.min_length_pct is None else payload.min_length_pct
+                max_pct = 90 if payload.max_length_pct is None else payload.max_length_pct
                 axis_position = (
                     CfDataBarAxisPosition.AUTOMATIC if payload.axis_position is None else payload.axis_position
                 )
@@ -7643,15 +7638,19 @@ class Sheet(_NoCopy):
                 ):
                     values[f"data_bar_{key}_op"] = _PATCH_SET
                 values.update(
-                    data_bar_show_value=int(_require_bool(payload.show_value, "data_bar.show_value")),
-                    data_bar_min_length_pct=_uint(payload.min_length_pct, "min_length_pct", 8),
-                    data_bar_max_length_pct=_uint(payload.max_length_pct, "max_length_pct", 8),
+                    data_bar_show_value=int(True if show_value is None else show_value),
+                    data_bar_min_length_pct=_uint(min_pct, "min_length_pct"),
+                    data_bar_max_length_pct=_uint(max_pct, "max_length_pct"),
                     data_bar_gradient=int(_require_bool(gradient, "data_bar.gradient")),
                     data_bar_axis_position=_sint(axis_position, "axis_position"),
                     data_bar_direction=_sint(payload.direction, "direction"),
                 )
             if "icon_set" in given:
                 payload = given["icon_set"]
+                show_value = _require_optional_bool(payload.show_value, "icon_set.show_value")
+                percent = _require_optional_bool(payload.percent, "icon_set.percent")
+                show_value = True if show_value is None else show_value
+                percent = True if percent is None else percent
                 count = len(payload.thresholds)
                 thresholds = scope.alloc(count * S.CFVO.size)
                 for i, value in enumerate(payload.thresholds):
@@ -7677,8 +7676,8 @@ class Sheet(_NoCopy):
                     icon_set_thresholds=thresholds,
                     icon_set_thresholds_count=count,
                     icon_set_reverse=int(_require_bool(payload.reverse, "icon_set.reverse")),
-                    icon_set_show_value=int(_require_bool(payload.show_value, "icon_set.show_value")),
-                    icon_set_percent=int(_require_bool(payload.percent, "icon_set.percent")),
+                    icon_set_show_value=int(show_value),
+                    icon_set_percent=int(percent),
                     icon_set_icons=icons_ptr,
                     icon_set_icons_count=len(icons),
                 )

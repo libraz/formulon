@@ -1175,7 +1175,7 @@ entries:
     was: { c: fm_cfvo_t }
   record.cf_rule:
     kind: record
-    role: result
+    role: both
     c: fm_cf_rule_t
     surfaces: [c]
     was: { c: fm_cf_rule_t }
@@ -18063,17 +18063,17 @@ entries:
   field.cf_rule_has_data_bar_gradient:
     kind: field
     record: record.cf_rule
-    c: has_data_bar_gradient
     surfaces: [c]
     closes: R8.c
-    was: { c: data_bar_gradient_engaged }
+    was: { c: has_data_bar_gradient }
+    drop: { c: has_data_bar_gradient, closes: R8.c, note: "data_bar_gradient is an fm_tristate_t; DEFAULT is a gradient fill" }
   field.cf_rule_has_data_bar_axis_position:
     kind: field
     record: record.cf_rule
-    c: has_data_bar_axis_position
     surfaces: [c]
     closes: R8.c
-    was: { c: data_bar_axis_position_engaged }
+    was: { c: has_data_bar_axis_position }
+    drop: { c: has_data_bar_axis_position, closes: R8.c, note: "data_bar_axis_position is read directly; 0 is automatic" }
   field.cf_rule_has_data_bar_negative_fill:
     kind: field
     record: record.cf_rule

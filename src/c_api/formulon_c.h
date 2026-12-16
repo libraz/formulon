@@ -201,8 +201,15 @@
  * `FM_VERSION_PATCH` give the library version at compile time, and
  * `FM_VERSION_NUMBER` packs them into one integer;
  * `fm_get_version()` and `fm_get_version_number()` return it at run time;
- * `FM_CHECK_VERSION()` compares the two. From 1.0 on, no function is removed
- * or changed in meaning; otherwise new data arrives through new functions.
+ * `FM_CHECK_VERSION()` compares the two. Before 1.0 any minor release may
+ * change a record's layout, so the shared library's soname carries the minor
+ * version (`libformulon.so.<major>.<minor>`, `libformulon.<major>.<minor>.dylib`)
+ * and the loader refuses a program built against another minor. A program that
+ * loads the library by an unversioned path or builds Formulon in checks
+ * `FM_CHECK_VERSION()` before its first call; `struct_size` refuses only a
+ * record smaller than this library's layout. From 1.0 on, no function is
+ * removed or changed in meaning; otherwise new data arrives through new
+ * functions.
  *
  * Records and value types: a struct whose first member is
  * `uint32_t struct_size` is a record. From 1.0 on, a record may gain fields
@@ -7481,13 +7488,14 @@ typedef struct {
  *   - `DuplicateValues` / `UniqueValues` (16-17): no extra payload.
  *   - `ColorScale` (2): `color_scale_thresholds` +
  *     `color_scale_colors` with matching counts of 2 or 3.
- *   - `DataBar` (3): `data_bar_min`, `data_bar_max`,
- *     `data_bar_fill`, optional display flags, and the `x14` extension
- *     block at the end of this struct (axis, gradient, negative and
- *     border colours), each governed by its own `has_*` flag.
- *   - `IconSet` (4): `icon_set` plus N-1
- *     `icon_set_thresholds`, and the `icon_set_floor` at the end of this
- *     struct.
+ *   - `DataBar` (3): the `data_bar_*` fields.
+ *   - `IconSet` (4): `icon_set` plus N-1 `icon_set_thresholds`, and the other `icon_set_*` fields.
+ *
+ * A zero `FM_STRUCT_INIT(fm_cf_rule_t)` asks for Excel's defaults: an `fm_tristate_t` field's `DEFAULT` is true, a
+ * `has_<field>` of 0 leaves its field at the default its doc names, and an enum's 0 is its default. A read returns
+ * `FM_TRISTATE_TRUE` or `FM_TRISTATE_FALSE`, never `DEFAULT`, and sets `has_data_bar_min_length_pct`,
+ * `has_data_bar_max_length_pct` and `has_icon_set_floor` on a payload that carries them, so the record feeds back into
+ * `fm_sheet_add_cf_rule` unchanged.
  *
  * String fields use C-string convention: `NULL` means "absent",
  * non-`NULL` is a NUL-terminated view. On the input path
@@ -7512,8 +7520,12 @@ typedef struct {
   const char* id;
   /** The kind of rule, an `fm_cf_rule_type_t`; selects which of the other fields apply. */
   int32_t type;
+  /** 1 when `op` is set; 0 means the rule has no comparison operator. */
+  int32_t has_op;
   /** The comparison operator of a cell-is rule, an `fm_comparison_operator_t`; read only when `has_op` is 1. */
   int32_t op;
+  /** 1 when `time_period` is set; 0 means the rule has no date period. */
+  int32_t has_time_period;
   /** The date period of a time-period rule, an `fm_date_period_t`; read only when `has_time_period` is 1. */
   int32_t time_period;
   /** The workbook-global priority of the rule; a smaller number ranks higher. Not required to be unique; equal
@@ -7544,8 +7556,6 @@ typedef struct {
   const char* formula1;
   /** The second formula, for the between and not-between operators; `NULL` otherwise; `""` is refused on input. */
   const char* formula2;
-  /** 1 when `op` is set; 0 means the rule has no comparison operator. */
-  int32_t has_op;
 
   /* Top10 payload */
   /** 1 when `rank` is set; 0 means the rule has no rank. */
@@ -7559,8 +7569,9 @@ typedef struct {
   int32_t bottom;
 
   /* AboveAverage payload */
-  /** 1 for values above the average, 0 for values below it; defaults to 1. */
-  int32_t above_average;
+  /** An `fm_tristate_t`: `DEFAULT` or `TRUE` matches values above the average, `FALSE` values below it; a read
+   *  returns `TRUE` or `FALSE`. */
+  int32_t above_average; /* fm_tristate_t */
   /** 1 when values equal to the average also match; 0 otherwise. */
   int32_t equal_average;
   /** 1 when `std_dev` is set; 0 means a plain comparison with the average. */
@@ -7574,10 +7585,6 @@ typedef struct {
    *  rule 30). */
   const char* text;
 
-  /* TimePeriod */
-  /** 1 when `time_period` is set; 0 means the rule has no date period. */
-  int32_t has_time_period;
-
   /* ColorScale payload. Counts must match and be 2 or 3 on input. */
   /** The two or three thresholds of a colour-scale rule, from lowest to highest; `color_scale_count` entries. A
    *  threshold of type `AUTO_MIN` or `AUTO_MAX` is `FM_STATUS_INVALID_ARGUMENT`. */
@@ -7587,7 +7594,9 @@ typedef struct {
   /** The number of entries in `color_scale_thresholds` and in `color_scale_colors`, 2 or 3. */
   uint32_t color_scale_count;
 
-  /* DataBar payload. */
+  /* DataBar payload: the legacy `<dataBar>` attributes and the `x14` extension. A colour reads
+   * `FM_COLOR_KIND_NONE` when absent; on input NONE means "not specified": the negative fill reuses the positive
+   * fill, and there is no border, no negative border and a black axis colour. */
   /** 1 when the data-bar fields are set; 0 means the rule has no data-bar payload. */
   int32_t has_data_bar;
   /** The threshold at which the data bar is shortest. */
@@ -7596,14 +7605,36 @@ typedef struct {
   fm_cfvo_t data_bar_max;
   /** The fill colour of the data bar. */
   fm_color_t data_bar_fill;
-  /** 1 (the default) shows the cell value beside the data bar; 0 hides it. */
-  int32_t data_bar_show_value;
-  /** The shortest data-bar length as a percentage of the cell width; defaults to 10. */
-  uint8_t data_bar_min_length_pct;
-  /** The longest data-bar length as a percentage of the cell width; defaults to 90. */
-  uint8_t data_bar_max_length_pct;
-  /** Padding; always 0. */
-  uint8_t _pad1[2];
+  /** An `fm_tristate_t`: `DEFAULT` or `TRUE` shows the cell value beside the data bar, `FALSE` hides it; a read
+   *  returns `TRUE` or `FALSE`. */
+  int32_t data_bar_show_value; /* fm_tristate_t */
+  /** 1 when `data_bar_min_length_pct` is set; 0 means the rule states none, which means 10. A read sets it to 1. */
+  int32_t has_data_bar_min_length_pct;
+  /** The shortest data-bar length as a percentage of the cell width, 0 to 100; read only when
+   *  `has_data_bar_min_length_pct` is 1. */
+  uint32_t data_bar_min_length_pct;
+  /** 1 when `data_bar_max_length_pct` is set; 0 means the rule states none, which means 90. A read sets it to 1. */
+  int32_t has_data_bar_max_length_pct;
+  /** The longest data-bar length as a percentage of the cell width, 0 to 100; read only when
+   *  `has_data_bar_max_length_pct` is 1. */
+  uint32_t data_bar_max_length_pct;
+  /** An `fm_tristate_t`: `DEFAULT` or `TRUE` fills the data bar with a gradient, `FALSE` with a solid colour; a read
+   *  returns `TRUE` or `FALSE`. */
+  int32_t data_bar_gradient; /* fm_tristate_t */
+  /** Where the axis between negative and positive bars sits, an `fm_cf_data_bar_axis_position_t`; 0 is automatic,
+   *  the default. */
+  int32_t data_bar_axis_position;
+  /** The fill colour of negative bars; kind `NONE` reuses the positive fill. */
+  fm_color_t data_bar_negative_fill;
+  /** The border colour of positive bars; kind `NONE` draws no border. */
+  fm_color_t data_bar_border;
+  /** The border colour of negative bars; kind `NONE` draws no negative border. */
+  fm_color_t data_bar_negative_border;
+  /** The colour of the axis line; kind `NONE` draws a black axis. */
+  fm_color_t data_bar_axis_color;
+  /** The edge the data bar grows from, an `fm_cf_data_bar_direction_t`; 0 follows the sheet's reading direction, the
+   *  default. */
+  int32_t data_bar_direction;
 
   /* IconSet payload. */
   /** 1 when the icon-set fields are set; 0 means the rule has no icon-set payload. */
@@ -7616,77 +7647,21 @@ typedef struct {
   uint32_t icon_set_threshold_count;
   /** 1 draws the icons in reverse order; 0 otherwise. */
   int32_t icon_set_reverse;
-  /** 1 (the default) shows the cell value beside the icon; 0 hides it. */
-  int32_t icon_set_show_value;
-  /* `percent` attribute on `<iconSet>`, carried round-trip only: it is read,
-   * exposed and re-emitted verbatim, and is never consulted during
-   * evaluation. Each `fm_cfvo_t` names its own `type`, and that type is the
-   * authoritative interpretation of the threshold, so setting this field
-   * changes the saved XML but not the icon bucketing. To change the
-   * interpretation, change the `fm_cfvo_t::type` values instead. */
-  /** Round-trip only: preserved across load and save but never consulted during evaluation. Defaults to 1. */
-  int32_t icon_set_percent;
-
-  /* DataBar extension payload.
-   *
-   * The legacy `<dataBar>` element carries only min/max/fill/lengths; the
-   * axis, gradient and negative colours live in the `x14` extension. They
-   * are appended here rather than beside the other `data_bar_*` fields so
-   * every field above keeps the offset it already had, and a consumer that
-   * reads only the older prefix stays correct.
-   *
-   * The gradient and axis-position fields carry a `has_*` flag that
-   * distinguishes "caller did not specify" from an explicit value. Each of
-   * the four colours reads `FM_COLOR_KIND_NONE` when absent; on input NONE
-   * means "not specified": the negative fill reuses the positive fill, and
-   * there is no border, no negative border and a black axis colour. A
-   * zero-initialized `fm_cf_rule_t` therefore gives gradient on, automatic
-   * axis and those colour defaults.
-   *
-   * `fm_sheet_get_cf_rule_at` engages both flags and fills every colour that
-   * is set, so feeding its output into `fm_sheet_add_cf_rule` on another sheet
-   * reproduces the rule exactly; on the same sheet the `id` is cleared first
-   * (the sheet refuses its held id with `FM_STATUS_ALREADY_EXISTS`). */
-  /** 1 when `data_bar_gradient` is set; 0 means the rule states none, which means a gradient fill. */
-  int32_t has_data_bar_gradient;
-  /** 1 fills the data bar with a gradient, 0 with a solid colour; read only when `has_data_bar_gradient` is 1. */
-  int32_t data_bar_gradient;
-  /** 1 when `data_bar_axis_position` is set; 0 means the rule states none, which means automatic. */
-  int32_t has_data_bar_axis_position;
-  /** Where the axis between negative and positive bars sits, an `fm_cf_data_bar_axis_position_t`; read only when
-   *  `has_data_bar_axis_position` is 1. */
-  int32_t data_bar_axis_position;
-  /** The fill colour of negative bars; kind `NONE` reuses the positive fill. */
-  fm_color_t data_bar_negative_fill;
-  /** The border colour of positive bars; kind `NONE` draws no border. */
-  fm_color_t data_bar_border;
-  /** The border colour of negative bars; kind `NONE` draws no negative border. */
-  fm_color_t data_bar_negative_border;
-  /** The colour of the axis line; kind `NONE` draws a black axis. */
-  fm_color_t data_bar_axis_color;
-
-  /* Appended after the extension block for the same reason: every earlier
-   * field keeps its offset.
-   *
-   * `icon_set_floor` is the icon set's first threshold, the lower bound of
-   * the lowest icon's bucket: a cell below it gets no icon at all. When
-   * `has_icon_set_floor` is 0 the floor is Excel's default, `percent 0`,
-   * which every value clears. `fm_sheet_get_cf_rule_at` always engages it.
-   *
-   * `data_bar_direction` is the edge the bar grows from. */
+  /** An `fm_tristate_t`: `DEFAULT` or `TRUE` shows the cell value beside the icon, `FALSE` hides it; a read returns
+   *  `TRUE` or `FALSE`. */
+  int32_t icon_set_show_value; /* fm_tristate_t */
+  /** Round-trip only, an `fm_tristate_t`: preserved across load and save but never consulted during evaluation, since
+   *  each threshold's `fm_cfvo_t::type` decides how it is read. `DEFAULT` or `TRUE` is on, `FALSE` off; a read returns
+   *  `TRUE` or `FALSE`. */
+  int32_t icon_set_percent; /* fm_tristate_t */
   /** 1 when `icon_set_floor` is set; 0 means the rule states none, which means Excel's default, a percent threshold of
-   *  0. */
+   *  0. A read sets it to 1. */
   int32_t has_icon_set_floor;
   /** The lower bound of the lowest icon's bucket; a cell below it gets no icon. Read only when `has_icon_set_floor` is
    *  1. */
   fm_cfvo_t icon_set_floor;
-  /** The edge the data bar grows from, an `fm_cf_data_bar_direction_t`. */
-  int32_t data_bar_direction;
-
-  /* Custom icons of the icon set (x14 `cfIcon`), appended for the same
-   * reason: one entry per icon of the set, or none when the set draws its
-   * own icons. `icon_set_icons` may be NULL only with a zero count. On
-   * output it points into `fm_sheet_get_cf_rule_at`'s handle-owned storage. */
+  /* One entry per icon of the set, or none when the set draws its own icons. `icon_set_icons` may be NULL only with a
+   * zero count. On output it points into `fm_sheet_get_cf_rule_at`'s handle-owned storage. */
   /** For a custom icon set, the icon drawn for each level; `icon_set_icon_count` entries, `NULL` when the set draws its
    *  own icons. */
   const fm_cf_icon_t* icon_set_icons;
@@ -7783,10 +7758,9 @@ FM_API fm_status_t fm_sheet_get_cf_rule(const fm_workbook_t* wb, size_t sheet_in
  * the workbook on open, so the reference is validated here rather than at
  * save time.
  *
- * A `DataBar` payload is rejected when either length percentage exceeds
- * 100, when `data_bar_min_length_pct > data_bar_max_length_pct` (an
- * inverted bar Excel cannot render), or when a present
- * `data_bar_axis_position` is outside `0..2`. An `IconSet` payload is
+ * A `DataBar` payload is rejected when a stated length percentage exceeds 100, when the minimum length (stated, else
+ * 10) exceeds the maximum (stated, else 90), an inverted bar Excel cannot render, or when `data_bar_axis_position` is
+ * outside `0..2`. An `IconSet` payload is
  * rejected unless it carries exactly N-1 `icon_set_thresholds` for its
  * N-icon set (the floor is `icon_set_floor`, not a threshold).
  *
@@ -7814,7 +7788,9 @@ FM_API fm_status_t fm_sheet_get_cf_rule(const fm_workbook_t* wb, size_t sheet_in
  *           `last`) or reaches outside the grid (`row >= 1048576`,
  *           `col >= 16384`) and therefore has no A1 spelling, when
  *           `rule.id` is not a brace-wrapped GUID (`""` included), when `rule.formula1`,
- *           `rule.formula2` or a present `fm_cfvo_t.value` is `""`, when `rule.type`
+ *           `rule.formula2` or a present `fm_cfvo_t.value` is `""`, when `rule.above_average`,
+ *           `rule.data_bar_show_value`, `rule.data_bar_gradient`, `rule.icon_set_show_value` or
+ *           `rule.icon_set_percent` is outside `fm_tristate_t`, when `rule.type`
  *           / `rule.op` / `rule.time_period` / `rule.icon_set` /
  *           `rule.data_bar_axis_position` or any present `fm_cfvo_t`
  *           `type` names no declared enumerator, when `rule.dxf_index` is
@@ -7837,10 +7813,11 @@ FM_API fm_status_t fm_sheet_add_cf_rule(fm_workbook_t* wb, size_t sheet_index, c
  * "Active fields by `type`" list of `fm_cf_rule_t`) is refused. A `SET` value
  * follows the input rule of `fm_sheet_add_cf_rule`, and the merged rule must
  * pass its checks: the colour-scale thresholds and colours end with the same
- * count, 2 or 3. A setting the record flags with `has_<field>` is `SET` here
- * with an explicit value: `data_bar_gradient` `1`, `data_bar_axis_position`
- * automatic, an `FM_COLOR_KIND_NONE` colour and a `percent 0`
- * `icon_set_floor` restore the defaults `fm_sheet_add_cf_rule` applies.
+ * count, 2 or 3. A setting the record leaves at its default (a `DEFAULT` tristate or a `has_<field>` of 0) is `SET`
+ * here with the explicit value: `1` for `above_average`, `data_bar_show_value`, `data_bar_gradient`,
+ * `icon_set_show_value` and `icon_set_percent`; `10` / `90` for `data_bar_min_length_pct` /
+ * `data_bar_max_length_pct`; automatic `data_bar_axis_position`; an `FM_COLOR_KIND_NONE` colour; and a `percent 0`
+ * `icon_set_floor`.
  */
 typedef struct {
   uint32_t struct_size;
@@ -18397,8 +18374,10 @@ typedef struct {
    *  title with empty text is `FM_STATUS_INVALID_ARGUMENT` (2)). A `REF` title is resolved before the insert, so a bad
    *  reference fails with no chart added. */
   fm_chart_title_t title;
-  /** The legend position, an `fm_chart_legend_position_t`; 0 is the right (the OOXML default) while Excel's insert
-   *  default is the bottom, which the bindings pass for an omitted option. */
+  /** 1 when `legend` is stated; 0 gives Excel's insert default, a legend at the bottom. */
+  int32_t has_legend;
+  /** The legend position, an `fm_chart_legend_position_t`, read only when `has_legend` is 1;
+   *  `FM_CHART_LEGEND_POSITION_ABSENT` inserts the chart without a legend. */
   int32_t legend;
   /** The placement, name and description of the chart frame, read as for `fm_sheet_add_picture` (an empty name becomes
    *  `Chart <n>`, n being the object id minus one). A `DEFAULT` anchor kind is two-cell, as Excel inserts charts, and a
@@ -18737,7 +18716,8 @@ typedef struct {
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when `spec`, `spec->source` or
  *         `out_object_id` is `NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) for a bad enum value or placement (as
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) for a bad enum value, a `has_title` or `has_legend` other than 0 or 1, or a
+ *         bad placement (as
  *         `fm_sheet_add_picture`), a source that does not yield a series, or a
  *         title `fm_sheet_set_chart_title` refuses;
  *         `FM_STATUS_IO_CHART_INVALID_REFERENCE` (5026) when `source` does not resolve to

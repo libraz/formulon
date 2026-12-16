@@ -266,7 +266,9 @@ TEST(FormulonCApiCfMutate, AddRuleRejectsEnumOrdinalsPastTheirDomain) {
   unknown_direction.has_data_bar = 1;
   unknown_direction.data_bar_max.type = 4;  // Max
   unknown_direction.data_bar_min.type = 3;  // Min
+  unknown_direction.has_data_bar_min_length_pct = 1;
   unknown_direction.data_bar_min_length_pct = 10;
+  unknown_direction.has_data_bar_max_length_pct = 1;
   unknown_direction.data_bar_max_length_pct = 90;
   unknown_direction.data_bar_direction = static_cast<std::uint8_t>(formulon::cf::DataBarDirection::RightToLeft) + 1U;
   expect_rejected(unknown_direction, "data_bar_direction");

@@ -38,6 +38,7 @@ fm_chart_spec_t InsertOptions(int32_t type, int32_t bar_direction) {
   o.type = type;
   o.bar_direction = bar_direction;
   o.source = "Sheet1!$A$1:$D$5";
+  o.has_legend = 1;
   o.legend = FM_CHART_LEGEND_POSITION_RIGHT;
   o.placement = FM_STRUCT_INIT(fm_drawing_placement_spec_t);
   o.placement.anchor.kind = FM_ANCHOR_KIND_TWO_CELL;

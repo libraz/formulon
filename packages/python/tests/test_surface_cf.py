@@ -256,6 +256,103 @@ class ConditionalFormatTests(unittest.TestCase):
             self.assertEqual(got.axis_position, 0)
             self.assertEqual(got.negative_fill, _rgb(0, 0, 255))
 
+    def test_omitted_and_none_optionals_read_as_excel_defaults(self) -> None:
+        for given in ("omitted", "none"):
+            with self.subTest(given=given), Workbook.create_default() as wb:
+                ws = wb.sheet(0)
+                nones = {"show_value": None, "min_length_pct": None, "max_length_pct": None}
+                extra = {} if given == "omitted" else nones
+                ws.add_cf_rule(
+                    CfDataBarRuleInput(
+                        ranges="A1:A3",
+                        data_bar=CfDataBarInput(CfValueObject(3), CfValueObject(4), _rgb(0, 0, 255), **extra),
+                    )
+                )
+                icon_extra = {} if given == "omitted" else {"show_value": None, "percent": None}
+                ws.add_cf_rule(
+                    CfIconSetRuleInput(
+                        ranges="B1:B3",
+                        icon_set=CfIconSetInput(2, [CfValueObject(0, "7"), CfValueObject(0, "9")], **icon_extra),
+                    )
+                )
+                above = {} if given == "omitted" else {"above_average": None}
+                ws.add_cf_rule(CfAboveAverageRuleInput(ranges="C1:C3", **above))
+                bar, icons, avg = (r for r in ws.list_cf_rules())
+                self.assertEqual((bar.data_bar.show_value, bar.data_bar.min_length_pct), (True, 10))
+                self.assertEqual(bar.data_bar.max_length_pct, 90)
+                self.assertEqual((bar.data_bar.gradient, bar.data_bar.axis_position), (True, 0))
+                self.assertEqual((icons.icon_set.show_value, icons.icon_set.percent), (True, True))
+                self.assertIs(avg.above_average, True)
+
+    def test_false_optionals_read_false(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            ws.add_cf_rule(
+                CfDataBarRuleInput(
+                    ranges="A1:A3",
+                    data_bar=CfDataBarInput(
+                        CfValueObject(3), CfValueObject(4), _rgb(0, 0, 255), show_value=False, min_length_pct=20
+                    ),
+                )
+            )
+            ws.add_cf_rule(CfAboveAverageRuleInput(ranges="C1:C3", above_average=False))
+            bar, avg = ws.list_cf_rules()
+            self.assertEqual((bar.data_bar.show_value, bar.data_bar.min_length_pct), (False, 20))
+            self.assertIs(avg.above_average, False)
+
+    def test_update_data_bar_none_resets_to_defaults(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            ws.add_cf_rule(
+                CfDataBarRuleInput(
+                    ranges="A1:A3",
+                    data_bar=CfDataBarInput(
+                        CfValueObject(3), CfValueObject(4), _rgb(0, 0, 255), show_value=False, min_length_pct=20
+                    ),
+                )
+            )
+            ws.update_cf_rule(
+                0, data_bar=CfDataBarInput(CfValueObject(3), CfValueObject(4), _rgb(0, 0, 255), show_value=None)
+            )
+            got = ws.get_cf_rule(0).data_bar
+            self.assertEqual((got.show_value, got.min_length_pct, got.max_length_pct), (True, 10, 90))
+
+    def test_non_bool_optional_raises_type_error(self) -> None:
+        with Workbook.create_default() as wb:
+            with self.assertRaisesRegex(TypeError, "Sheet.add_cf_rule"):
+                bad_average = CfAboveAverageRuleInput(ranges="A1:A3", above_average=1)  # type: ignore[arg-type]
+                wb.sheet(0).add_cf_rule(bad_average)
+            with self.assertRaisesRegex(TypeError, "Sheet.add_cf_rule"):
+                wb.sheet(0).add_cf_rule(
+                    CfDataBarRuleInput(
+                        ranges="A1:A3",
+                        data_bar=CfDataBarInput(
+                            CfValueObject(3),
+                            CfValueObject(4),
+                            _rgb(0, 0, 255),
+                            show_value="no",  # type: ignore[arg-type]
+                        ),
+                    )
+                )
+            self.assertEqual(wb.sheet(0).list_cf_rules(), [])
+
+    def test_kind_specific_flags_read_none_for_other_kinds(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            ws.add_cf_rule(CfExpressionRuleInput(ranges="A1:A3", formula1="A1>1"))
+            ws.add_cf_rule(CfTop10RuleInput(ranges="B1:B3", rank=3))
+            ws.add_cf_rule(CfAboveAverageRuleInput(ranges="C1:C3"))
+            expr, top, avg = ws.list_cf_rules()
+            self.assertEqual((expr.percent, expr.bottom, expr.above_average, expr.equal_average), (None,) * 4)
+            self.assertEqual((top.percent, top.bottom), (False, False))
+            self.assertEqual((top.above_average, top.equal_average), (None, None))
+            self.assertEqual((avg.percent, avg.bottom, avg.above_average, avg.equal_average), (None, None, True, False))
+        # A read rule carries its id, so it feeds straight back into another workbook.
+        with Workbook.create_default() as other:
+            other.sheet(0).add_cf_rule(expr)
+            other.sheet(0).add_cf_rule(avg)
+            self.assertEqual(other.sheet(0).list_cf_rules(), [expr, avg])
+
     def test_update_ignores_none_for_arguments_the_rule_does_not_use(self) -> None:
         with Workbook.create_default() as wb:
             ws = wb.sheet(0)

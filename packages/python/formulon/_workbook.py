@@ -5307,7 +5307,7 @@ class CfDataBar:
     """``<dataBar>`` payload of a conditional-format rule as read.
 
     The fields after ``max_length_pct`` live in the ``x14`` extension rather than the legacy element;
-    ``None`` is a setting the rule does not state.
+    ``None`` marks a colour the rule does not state.
     """
 
     #: The threshold at which the bar is shortest.
@@ -5322,12 +5322,10 @@ class CfDataBar:
     min_length_pct: int = 10
     #: The longest bar length as a percentage of the cell width; defaults to 90.
     max_length_pct: int = 90
-    #: ``True`` fills the bar with a gradient, ``False`` with a solid colour; ``None`` when the rule does not state it,
-    #: which means a gradient.
-    gradient: Optional[bool] = None
-    #: Where the axis between negative and positive bars sits; ``None`` when the rule does not state it, which means
-    #: automatic.
-    axis_position: Optional[CfDataBarAxisPosition] = None
+    #: ``True`` (the default) fills the bar with a gradient, ``False`` with a solid colour.
+    gradient: bool = True
+    #: Where the axis between negative and positive bars sits; automatic by default.
+    axis_position: CfDataBarAxisPosition = CfDataBarAxisPosition.AUTOMATIC
     #: The fill colour of negative bars; ``None`` when the rule does not state it, which means the same as ``fill``.
     negative_fill: Optional[Color] = None
     #: The border colour of positive bars; ``None`` when the rule states none, which means no border.
@@ -5350,12 +5348,12 @@ class CfDataBarInput:
     max: CfValueObject
     #: The fill colour of the bar.
     fill: ColorInput
-    #: ``True`` (the default) shows the cell value beside the bar; ``False`` hides it.
-    show_value: bool = True
-    #: The shortest bar length as a percentage of the cell width; defaults to 10.
-    min_length_pct: int = 10
-    #: The longest bar length as a percentage of the cell width; defaults to 90.
-    max_length_pct: int = 90
+    #: ``True`` shows the cell value beside the bar, ``False`` hides it; omitted or ``None`` keeps the default, shown.
+    show_value: Optional[bool] = None
+    #: The shortest bar length as a percentage of the cell width, 0 to 100; omitted or ``None`` keeps the default, 10.
+    min_length_pct: Optional[int] = None
+    #: The longest bar length as a percentage of the cell width, 0 to 100; omitted or ``None`` keeps the default, 90.
+    max_length_pct: Optional[int] = None
     #: ``True`` fills the bar with a gradient, ``False`` with a solid colour; omitted or ``None`` keeps the default, a
     #: gradient.
     gradient: Optional[bool] = None
@@ -5410,11 +5408,11 @@ class CfIconSetInput:
     thresholds: List[CfValueObject]
     #: ``True`` draws the icons in reverse order; defaults to ``False``.
     reverse: bool = False
-    #: ``True`` (the default) shows the cell value beside the icon; ``False`` hides it.
-    show_value: bool = True
+    #: ``True`` shows the cell value beside the icon, ``False`` hides it; omitted or ``None`` keeps the default, shown.
+    show_value: Optional[bool] = None
     #: Round-trip only: preserved across load and save but never consulted during evaluation, since each threshold's own
-    #: type decides how it is read. Defaults to ``True``.
-    percent: bool = True
+    #: type decides how it is read. Omitted or ``None`` keeps the default, ``True``.
+    percent: Optional[bool] = None
     #: The lower bound of the lowest icon's bucket; a cell below it gets no icon. Omitted or ``None`` keeps Excel's
     #: default, a percent threshold of 0.
     floor: Optional[CfValueObject] = None
@@ -5470,13 +5468,13 @@ class ConditionalFormat:
     rank: Optional[int]
     #: ``True`` when ``rank`` is a percentage of the values rather than a count; ``None`` unless the rule is a
     #: top/bottom rule.
-    percent: bool
+    percent: Optional[bool]
     #: ``True`` when a top/bottom rule selects the lowest values; ``None`` unless the rule is a top/bottom rule.
-    bottom: bool
+    bottom: Optional[bool]
     #: ``True`` for values above the average, ``False`` for below; ``None`` unless the rule is an above-average rule.
-    above_average: bool
+    above_average: Optional[bool]
     #: ``True`` when values equal to the average also match; ``None`` unless the rule is an above-average rule.
-    equal_average: bool
+    equal_average: Optional[bool]
     #: The number of standard deviations from the average the rule requires; ``None`` for a plain comparison with the
     #: average, and unless the rule is an above-average rule.
     std_dev: Optional[float]
@@ -5599,8 +5597,9 @@ class CfTop10RuleInput(_CfFormatRuleInput):
 class CfAboveAverageRuleInput(_CfFormatRuleInput):
     """``ABOVE_AVERAGE``: values above (or with ``above_average=False``, below) the mean."""
 
-    #: ``True`` (the default) matches values above the average, ``False`` values below it.
-    above_average: bool = True
+    #: ``True`` matches values above the average, ``False`` values below it; omitted or ``None`` keeps the default,
+    #: above.
+    above_average: Optional[bool] = None
     #: ``True`` also matches values equal to the average; defaults to ``False``.
     equal_average: bool = False
     #: The number of standard deviations from the average a value must differ by; omitted compares with the average
@@ -9074,6 +9073,7 @@ def _encode_chart_insert(scope: _ArgScope, workbook: Workbook, sheet: int, inser
             "header_column": _sint(_header_mode(insert.header_column), "header_column"),
             "has_title": 0 if auto_title else 1,
             "title": {} if auto_title else title_fields,
+            "has_legend": 1,
             "legend": _sint(_nullable_enum(insert.legend, "legend"), "legend"),
             "placement": _placement_fields(scope, insert),
         },

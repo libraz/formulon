@@ -586,8 +586,11 @@ uint32_t JsWorkbook::insertChart(uint32_t sheet, val options) {
   }
   // An omitted legend is Excel's default bottom legend; `null` is none.
   const val legend = reader.value(options, "legend", "input.legend");
-  opts.legend = legend.isNull() ? FM_CHART_LEGEND_POSITION_ABSENT
-                                : reader.i32_value(legend, FM_CHART_LEGEND_POSITION_BOTTOM, "input.legend");
+  if (reader.ok() && !legend.isUndefined()) {
+    opts.has_legend = 1;
+    opts.legend = legend.isNull() ? FM_CHART_LEGEND_POSITION_ABSENT
+                                  : reader.i32_value(legend, FM_CHART_LEGEND_POSITION_BOTTOM, "input.legend");
+  }
   // The placement keys sit at the top level, beside the chart keys.
   opts.placement = pull_drawing_placement(reader, options, "input", name_store, descr_store);
   if (!reader.ok()) {

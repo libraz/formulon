@@ -84,12 +84,10 @@ export interface CfDataBar {
   readonly minLengthPct: number;
   /** The longest bar length as a percentage of the cell width; defaults to 90. */
   readonly maxLengthPct: number;
-  /** `true` fills the bar with a gradient, `false` with a solid colour; `null` when the rule does not state it, which
-   *  means a gradient. */
-  readonly gradient: boolean | null;
-  /** Where the axis between negative and positive bars sits; `null` when the rule does not state it, which means
-   *  automatic. */
-  readonly axisPosition: CfDataBarAxisPosition | null;
+  /** `true` fills the bar with a gradient, `false` with a solid colour. */
+  readonly gradient: boolean;
+  /** Where the axis between negative and positive bars sits. */
+  readonly axisPosition: CfDataBarAxisPosition;
   /** The fill colour of negative bars; `null` when the rule does not state it, which means the same as `fill`. */
   readonly negativeFill: Color | null;
   /** The border colour of positive bars; `null` when the rule states none, which means no border. */
@@ -204,12 +202,12 @@ export interface CfDataBarInput {
   max: CfValueObjectInput;
   /** The fill colour of the bar. */
   fill: ColorInput;
-  /** `true` (the default) shows the cell value beside the bar; `false` hides it. */
-  showValue?: boolean;
-  /** The shortest bar length as a percentage of the cell width; defaults to 10. */
-  minLengthPct?: number;
-  /** The longest bar length as a percentage of the cell width; defaults to 90. */
-  maxLengthPct?: number;
+  /** `true` shows the cell value beside the bar, `false` hides it; omitted or `null` keeps the default, `true`. */
+  showValue?: boolean | null;
+  /** The shortest bar length as a percentage of the cell width; omitted or `null` keeps the default, 10. */
+  minLengthPct?: number | null;
+  /** The longest bar length as a percentage of the cell width; omitted or `null` keeps the default, 90. */
+  maxLengthPct?: number | null;
   /** `true` fills the bar with a gradient, `false` with a solid colour; omitted or `null` keeps the default, a
    *  gradient. */
   gradient?: boolean | null;
@@ -238,11 +236,11 @@ export interface CfIconSetInput {
   thresholds: readonly CfValueObjectInput[];
   /** `true` draws the icons in reverse order; defaults to `false`. */
   reverse?: boolean;
-  /** `true` (the default) shows the cell value beside the icon; `false` hides it. */
-  showValue?: boolean;
+  /** `true` shows the cell value beside the icon, `false` hides it; omitted or `null` keeps the default, `true`. */
+  showValue?: boolean | null;
   /** Round-trip only: preserved across load and save but never consulted during evaluation, since each threshold's own
-   *  type decides how it is read. Defaults to `true`. */
-  percent?: boolean;
+   *  type decides how it is read. Omitted or `null` keeps the default, `true`. */
+  percent?: boolean | null;
   /** The lower bound of the lowest icon's bucket; a cell below it gets no icon. Omitted or `null` keeps Excel's
    *  default, a percent threshold of 0. */
   floor?: CfValueObjectInput | null;
@@ -292,8 +290,8 @@ export interface CfTop10RuleInput extends CfFormatRuleInputBase {
 export interface CfAboveAverageRuleInput extends CfFormatRuleInputBase {
   /** Discriminant: always the above-average rule kind. */
   type: typeof CfRuleType.AboveAverage;
-  /** `true` (the default) matches values above the average, `false` values below it. */
-  aboveAverage?: boolean;
+  /** `true` matches values above the average, `false` values below it; omitted or `null` is the default, above. */
+  aboveAverage?: boolean | null;
   /** `true` also matches values equal to the average; defaults to `false`. */
   equalAverage?: boolean;
   /** The number of standard deviations from the average a value must differ by; omitted compares with the average

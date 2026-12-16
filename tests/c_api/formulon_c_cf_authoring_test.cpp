@@ -343,8 +343,10 @@ TEST(FormulonCApiCfMutate, AddsVisualRuleTypesAndPreservesThroughSaveLoad) {
   db_rule.data_bar_max.type = 4;  // Max
   db_rule.data_bar_max.gte = FM_TRISTATE_TRUE;
   db_rule.data_bar_fill = CfRgb(99, 142, 198, 255);
-  db_rule.data_bar_show_value = 1;
+  db_rule.data_bar_show_value = FM_TRISTATE_TRUE;
+  db_rule.has_data_bar_min_length_pct = 1;
   db_rule.data_bar_min_length_pct = 10;
+  db_rule.has_data_bar_max_length_pct = 1;
   db_rule.data_bar_max_length_pct = 90;
   const char* data_bar_rule_id = nullptr;
   ASSERT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &db_rule, &data_bar_rule_id), 0);
@@ -366,8 +368,8 @@ TEST(FormulonCApiCfMutate, AddsVisualRuleTypesAndPreservesThroughSaveLoad) {
   icon_thresholds[1].gte = FM_TRISTATE_TRUE;
   icon_rule.icon_set_thresholds = icon_thresholds;
   icon_rule.icon_set_threshold_count = 2;
-  icon_rule.icon_set_show_value = 1;
-  icon_rule.icon_set_percent = 1;
+  icon_rule.icon_set_show_value = FM_TRISTATE_TRUE;
+  icon_rule.icon_set_percent = FM_TRISTATE_TRUE;
   const char* icon_rule_id = nullptr;
   ASSERT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &icon_rule, &icon_rule_id), 0);
   EXPECT_EQ(CfRuleIdAt(wb.handle, 0, 2), icon_rule_id);
@@ -967,7 +969,7 @@ TEST(FormulonCApiCfMutate, UpdateMergesDataBarSettingsAndChecksTheMergedBar) {
   fm_cf_rule_t out = ReadRule(wb, 0);
   EXPECT_EQ(CfR(out.data_bar_fill), 1U);
   EXPECT_EQ(CfB(out.data_bar_fill), 3U);
-  EXPECT_EQ(out.data_bar_gradient, 0);
+  EXPECT_EQ(out.data_bar_gradient, FM_TRISTATE_FALSE);
   EXPECT_EQ(out.data_bar_min_length_pct, 10U);
   EXPECT_EQ(out.data_bar_max_length_pct, 90U);
 

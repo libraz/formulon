@@ -137,8 +137,10 @@ template <typename MutateFn>
   rule.data_bar_max.type = 4;  // Max
   rule.data_bar_max.gte = FM_TRISTATE_TRUE;
   rule.data_bar_fill = CfRgb(99, 142, 198, 255);
-  rule.data_bar_show_value = 1;
+  rule.data_bar_show_value = FM_TRISTATE_TRUE;
+  rule.has_data_bar_min_length_pct = 1;
   rule.data_bar_min_length_pct = 10;
+  rule.has_data_bar_max_length_pct = 1;
   rule.data_bar_max_length_pct = 90;
   return rule;
 }

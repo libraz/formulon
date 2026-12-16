@@ -262,7 +262,10 @@ extern "C" fm_status_t fm_sheet_add_chart(fm_workbook_t* wb, size_t sheet_index,
   r.enum_ok(opts->direction, formulon::ChartSeriesDirection::kRows, "direction");
   r.enum_ok(opts->header_row, FM_TRISTATE_TRUE, "header_row");
   r.enum_ok(opts->header_column, FM_TRISTATE_TRUE, "header_column");
-  r.enum_ok(opts->legend, FM_CHART_LEGEND_POSITION_ABSENT, FM_CHART_LEGEND_POSITION_TOP, "legend");
+  r.enum_ok(opts->has_legend, 1, "has_legend");
+  if (opts->has_legend != 0) {
+    r.enum_ok(opts->legend, FM_CHART_LEGEND_POSITION_ABSENT, FM_CHART_LEGEND_POSITION_TOP, "legend");
+  }
   r.enum_ok(opts->has_title, 1, "has_title");
   if (opts->has_title != 0) {
     r.enum_ok(opts->title.kind, FM_CHART_TITLE_KIND_AUTO, "title.kind");
@@ -299,7 +302,9 @@ extern "C" fm_status_t fm_sheet_add_chart(fm_workbook_t* wb, size_t sheet_index,
   } else if (opts->has_title != 0 && opts->title.kind == FM_CHART_TITLE_KIND_TEXT) {
     model.title = std::string(opts->title.text);
   }
-  model.legend = chart_legend_position_from_c(opts->legend);
+  if (opts->has_legend != 0) {
+    model.legend = chart_legend_position_from_c(opts->legend);
+  }
   AnchorPlan plan;
   if (auto rc = plan_add_anchor(wb->workbook(), sheet_index, opts->placement.anchor, formulon::AnchorKind::kTwoCell,
                                 false, &plan);

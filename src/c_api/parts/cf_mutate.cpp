@@ -242,7 +242,7 @@ void fill_rule(const formulon::Workbook& wb, const formulon::cf::ConditionalForm
   }
   out->percent = rule.percent ? 1 : 0;
   out->bottom = rule.bottom ? 1 : 0;
-  out->above_average = rule.above_average ? 1 : 0;
+  out->above_average = rule.above_average ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
   out->equal_average = rule.equal_average ? 1 : 0;
   if (rule.std_dev.has_value()) {
     out->has_std_dev = 1;
@@ -274,16 +274,13 @@ void fill_rule(const formulon::Workbook& wb, const formulon::cf::ConditionalForm
     out->data_bar_min = from_cfvo(wb, spec.min, text_arena);
     out->data_bar_max = from_cfvo(wb, spec.max, text_arena);
     out->data_bar_fill = cf_color_to_c(spec.fill);
-    out->data_bar_show_value = spec.show_value ? 1 : 0;
+    out->data_bar_show_value = spec.show_value ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+    // Engage every flag so the record re-adds to the same spec.
+    out->has_data_bar_min_length_pct = 1;
     out->data_bar_min_length_pct = spec.min_length_pct;
+    out->has_data_bar_max_length_pct = 1;
     out->data_bar_max_length_pct = spec.max_length_pct;
-    // Engage every extension field unconditionally so this record, handed
-    // straight back to `fm_sheet_add_cf_rule`, rebuilds the same spec. The
-    // model has no "unset" state for gradient / axis / negative fill, so
-    // reporting them as engaged is what makes the round trip exact.
-    out->has_data_bar_gradient = 1;
-    out->data_bar_gradient = spec.gradient ? 1 : 0;
-    out->has_data_bar_axis_position = 1;
+    out->data_bar_gradient = spec.gradient ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
     out->data_bar_axis_position = to_c(spec.axis_position);
     out->data_bar_negative_fill = cf_color_to_c(spec.negative_fill);
     if (spec.border.has_value()) {
@@ -307,8 +304,8 @@ void fill_rule(const formulon::Workbook& wb, const formulon::cf::ConditionalForm
     out->icon_set_thresholds = cfvo_arena.adopt(std::move(thresholds));
     out->icon_set_threshold_count = static_cast<std::uint32_t>(spec.thresholds.size());
     out->icon_set_reverse = spec.reverse ? 1 : 0;
-    out->icon_set_show_value = spec.show_value ? 1 : 0;
-    out->icon_set_percent = spec.percent ? 1 : 0;
+    out->icon_set_show_value = spec.show_value ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+    out->icon_set_percent = spec.percent ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
     out->has_icon_set_floor = 1;
     out->icon_set_floor = from_cfvo(wb, spec.floor, text_arena);
     std::vector<fm_cf_icon_t> icons;
@@ -382,7 +379,7 @@ formulon::cf::CfValueObject to_cfvo(const fm_cfvo_t& src) {
 
 // The three payload copiers below check payload *shape* only - counts,
 // pointers, and the length ordering the bar geometry needs. Every enum
-// domain a payload carries (`fm_cfvo_t::type`, `icon_set`,
+// domain a payload carries (`fm_cfvo_t::type`, `icon_set`, the tristates,
 // `data_bar_axis_position`, `data_bar_direction`) is checked by
 // `validate(rule, ...)`, which
 // `fm_sheet_add_cf_rule` runs before it reaches here.
@@ -403,13 +400,19 @@ bool copy_color_scale_payload(const fm_cf_rule_t& rule, formulon::cf::CFRule* ou
 }
 
 bool copy_data_bar_payload(const fm_cf_rule_t& rule, formulon::cf::CFRule* out_rule) {
-  if (rule.has_data_bar == 0 || rule.data_bar_min_length_pct > 100 || rule.data_bar_max_length_pct > 100 ||
-      rule.data_bar_min_length_pct > rule.data_bar_max_length_pct) {
+  if (rule.has_data_bar == 0) {
     return false;
   }
-  // Start from the model defaults and override only what the caller
-  // engaged, so a zero-initialized record produces the same spec it did
-  // before the extension fields existed.
+  const std::uint32_t min_length = rule.has_data_bar_min_length_pct != 0
+                                       ? rule.data_bar_min_length_pct
+                                       : static_cast<std::uint32_t>(formulon::cf::kDefaultDataBarMinLengthPct);
+  const std::uint32_t max_length = rule.has_data_bar_max_length_pct != 0
+                                       ? rule.data_bar_max_length_pct
+                                       : static_cast<std::uint32_t>(formulon::cf::kDefaultDataBarMaxLengthPct);
+  if (min_length > 100U || max_length > 100U || min_length > max_length) {
+    return false;
+  }
+  // A zero record produces Excel's default bar.
   formulon::cf::DataBarSpec spec;
   spec.min = to_cfvo(rule.data_bar_min);
   spec.max = to_cfvo(rule.data_bar_max);
@@ -422,19 +425,15 @@ bool copy_data_bar_payload(const fm_cf_rule_t& rule, formulon::cf::CFRule* out_r
   if (rule.data_bar_negative_border.kind != FM_COLOR_KIND_NONE) {
     spec.negative_border = cf_color_from_c(rule.data_bar_negative_border);
   }
-  if (rule.has_data_bar_axis_position != 0) {
-    spec.axis_position = data_bar_axis_position_from_c(rule.data_bar_axis_position);
-  }
+  spec.axis_position = data_bar_axis_position_from_c(rule.data_bar_axis_position);
   if (rule.data_bar_axis_color.kind != FM_COLOR_KIND_NONE) {
     spec.axis_color = cf_color_from_c(rule.data_bar_axis_color);
   }
-  if (rule.has_data_bar_gradient != 0) {
-    spec.gradient = rule.data_bar_gradient != 0;
-  }
+  spec.gradient = rule.data_bar_gradient != FM_TRISTATE_FALSE;
   spec.direction = data_bar_direction_from_c(rule.data_bar_direction);
-  spec.show_value = rule.data_bar_show_value != 0;
-  spec.min_length_pct = rule.data_bar_min_length_pct;
-  spec.max_length_pct = rule.data_bar_max_length_pct;
+  spec.show_value = rule.data_bar_show_value != FM_TRISTATE_FALSE;
+  spec.min_length_pct = static_cast<std::uint8_t>(min_length);
+  spec.max_length_pct = static_cast<std::uint8_t>(max_length);
   out_rule->data_bar = spec;
   return true;
 }
@@ -453,8 +452,8 @@ bool copy_icon_set_payload(const fm_cf_rule_t& rule, formulon::cf::CFRule* out_r
     spec.thresholds.push_back(to_cfvo(rule.icon_set_thresholds[i]));
   }
   spec.reverse = rule.icon_set_reverse != 0;
-  spec.show_value = rule.icon_set_show_value != 0;
-  spec.percent = rule.icon_set_percent != 0;
+  spec.show_value = rule.icon_set_show_value != FM_TRISTATE_FALSE;
+  spec.percent = rule.icon_set_percent != FM_TRISTATE_FALSE;
   if (rule.has_icon_set_floor != 0) {
     spec.floor = to_cfvo(rule.icon_set_floor);
   }
@@ -712,7 +711,7 @@ fm_status_t build_rule(fm_workbook_t* wb, const fm_cf_rule_t& rule, const std::v
   }
   out_rule->percent = (rule.percent != 0);
   out_rule->bottom = (rule.bottom != 0);
-  out_rule->above_average = (rule.above_average != 0);
+  out_rule->above_average = rule.above_average != FM_TRISTATE_FALSE;
   out_rule->equal_average = (rule.equal_average != 0);
   if (rule.has_std_dev != 0) {
     out_rule->std_dev = rule.std_dev;
@@ -1020,7 +1019,7 @@ fm_status_t update_resolved(fm_workbook_t* wb, std::size_t sheet_index, std::siz
     merged.bottom = patch->bottom;
   }
   if (patch->above_average_op == FM_PATCH_OP_SET) {
-    merged.above_average = patch->above_average;
+    merged.above_average = patch->above_average != 0 ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
   }
   if (patch->equal_average_op == FM_PATCH_OP_SET) {
     merged.equal_average = patch->equal_average;
@@ -1056,20 +1055,20 @@ fm_status_t update_resolved(fm_workbook_t* wb, std::size_t sheet_index, std::siz
       merged.data_bar_fill = patch->data_bar_fill;
     }
     if (patch->data_bar_show_value_op == FM_PATCH_OP_SET) {
-      merged.data_bar_show_value = patch->data_bar_show_value;
+      merged.data_bar_show_value = patch->data_bar_show_value != 0 ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
     }
     if (patch->data_bar_min_length_pct_op == FM_PATCH_OP_SET) {
-      merged.data_bar_min_length_pct = static_cast<std::uint8_t>(patch->data_bar_min_length_pct);
+      merged.has_data_bar_min_length_pct = 1;
+      merged.data_bar_min_length_pct = patch->data_bar_min_length_pct;
     }
     if (patch->data_bar_max_length_pct_op == FM_PATCH_OP_SET) {
-      merged.data_bar_max_length_pct = static_cast<std::uint8_t>(patch->data_bar_max_length_pct);
+      merged.has_data_bar_max_length_pct = 1;
+      merged.data_bar_max_length_pct = patch->data_bar_max_length_pct;
     }
     if (patch->data_bar_gradient_op == FM_PATCH_OP_SET) {
-      merged.has_data_bar_gradient = 1;
-      merged.data_bar_gradient = patch->data_bar_gradient;
+      merged.data_bar_gradient = patch->data_bar_gradient != 0 ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
     }
     if (patch->data_bar_axis_position_op == FM_PATCH_OP_SET) {
-      merged.has_data_bar_axis_position = 1;
       merged.data_bar_axis_position = patch->data_bar_axis_position;
     }
     if (patch->data_bar_negative_fill_op == FM_PATCH_OP_SET) {
@@ -1101,10 +1100,10 @@ fm_status_t update_resolved(fm_workbook_t* wb, std::size_t sheet_index, std::siz
       merged.icon_set_reverse = patch->icon_set_reverse;
     }
     if (patch->icon_set_show_value_op == FM_PATCH_OP_SET) {
-      merged.icon_set_show_value = patch->icon_set_show_value;
+      merged.icon_set_show_value = patch->icon_set_show_value != 0 ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
     }
     if (patch->icon_set_percent_op == FM_PATCH_OP_SET) {
-      merged.icon_set_percent = patch->icon_set_percent;
+      merged.icon_set_percent = patch->icon_set_percent != 0 ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
     }
     if (patch->icon_set_floor_op == FM_PATCH_OP_SET) {
       merged.has_icon_set_floor = 1;

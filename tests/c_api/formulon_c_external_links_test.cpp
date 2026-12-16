@@ -481,6 +481,7 @@ TEST(FormulonCApiExternalLinks, FileNameChartSeriesStoreAndSpellTheName) {
   opts.type = FM_CHART_PLOT_TYPE_BAR;
   opts.bar_direction = FM_CHART_BAR_DIRECTION_COLUMN;
   opts.source = "Sheet1!$A$1:$B$5";
+  opts.has_legend = 1;
   opts.legend = FM_CHART_LEGEND_POSITION_RIGHT;
   opts.placement = FM_STRUCT_INIT(fm_drawing_placement_spec_t);
   opts.placement.anchor.kind = FM_ANCHOR_KIND_TWO_CELL;

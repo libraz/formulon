@@ -43,6 +43,21 @@ EXPECT_HAS_FLAG(fm_cf_rule_t, has_op);
 EXPECT_HAS_FLAG(fm_cf_rule_t, has_icon_set_floor);
 EXPECT_HAS_FLAG(fm_dxf_t, has_font);
 EXPECT_HAS_FLAG(fm_chart_spec_t, has_title);
+EXPECT_HAS_FLAG(fm_cf_rule_t, has_data_bar_min_length_pct);
+EXPECT_HAS_FLAG(fm_cf_rule_t, has_data_bar_max_length_pct);
+EXPECT_HAS_FLAG(fm_chart_spec_t, has_legend);
+
+// A flag sits directly before the field it announces.
+#define EXPECT_FLAG_BEFORE(T, field)                                               \
+  _Static_assert(offsetof(T, field) == offsetof(T, has_##field) + sizeof(int32_t), \
+                 #T "." #field " follows has_" #field)
+EXPECT_FLAG_BEFORE(fm_cf_rule_t, op);
+EXPECT_FLAG_BEFORE(fm_cf_rule_t, time_period);
+EXPECT_FLAG_BEFORE(fm_cf_rule_t, rank);
+EXPECT_FLAG_BEFORE(fm_cf_rule_t, data_bar_min_length_pct);
+EXPECT_FLAG_BEFORE(fm_cf_rule_t, data_bar_max_length_pct);
+EXPECT_FLAG_BEFORE(fm_chart_spec_t, legend);
+_Static_assert(sizeof(fm_cf_rule_t) == (sizeof(void*) == 4 ? 352 : 424), "fm_cf_rule_t ABI layout changed");
 EXPECT_FLAGGED_INDEX(fm_function_metadata_info_t, max_arity);
 EXPECT_FLAGGED_INDEX(fm_filter_column_t, dxf_index);
 EXPECT_FLAGGED_INDEX(fm_pivot_cache_options_t, missing_items_limit);
@@ -516,6 +531,8 @@ int main(void) {
   // A chart's insert title is the setter's record behind `has_title`.
   fm_chart_spec_t chart_spec = FM_STRUCT_INIT(fm_chart_spec_t);
   chart_spec.has_title = 1;
+  chart_spec.has_legend = 1;
+  chart_spec.legend = FM_CHART_LEGEND_POSITION_ABSENT;
   chart_spec.title.kind = FM_CHART_TITLE_KIND_NONE;
   cf_patch.dxf_index_op = FM_PATCH_OP_CLEAR;
   // A pivot filter names its field by index; subtotal functions are set as a
