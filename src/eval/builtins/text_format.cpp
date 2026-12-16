@@ -135,7 +135,6 @@ Value text_builtin_impl(const Value* args, std::uint32_t /*arity*/, Arena& arena
     return Value::text(number < 0.0 ? "-" : "");
   }
   std::string out;
-  out.reserve(32);
   const auto status = ::formulon::text_format::apply_format(number, format_text, out, date1904,
                                                             ::formulon::text_format::FormatDialect::kLocalized,
                                                             /*cap_decimals=*/true);

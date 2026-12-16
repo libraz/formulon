@@ -44,6 +44,9 @@ struct ParsedFormat {
   bool spelling_valid = true;
   std::vector<std::string_view> raw;
   std::vector<Section> sections;
+  // `valid_format` under the dialect it was parsed for, and `format_decimal_places` of `normalized`.
+  bool valid = false;
+  int decimal_places = 0;
 };
 
 void parse_format(std::string_view format, FormatDialect dialect, ParsedFormat& parsed) {
@@ -67,6 +70,9 @@ void parse_format(std::string_view format, FormatDialect dialect, ParsedFormat& 
   }
 }
 
+int format_decimal_places(std::string_view format);
+bool valid_format(const ParsedFormat& parsed, FormatDialect dialect) noexcept;
+
 // The parse of the last format this thread asked for, keyed on everything `parse_format` reads: the text, the dialect
 // and the evaluation profile. A TEXT() over a range repeats one format per cell. The handle keeps a parse alive
 // across a nested call that replaces the entry.
@@ -85,6 +91,8 @@ std::shared_ptr<const ParsedFormat> parse_format_cached(std::string_view format,
   }
   auto parsed = std::make_shared<ParsedFormat>();
   parse_format(format, dialect, *parsed);
+  parsed->valid = valid_format(*parsed, dialect);
+  parsed->decimal_places = format_decimal_places(parsed->normalized);
   entry.format.assign(format);
   entry.dialect = dialect;
   entry.profile = profile;
@@ -325,8 +333,7 @@ FormatStatus apply_format(double value, std::string_view format, std::string& ou
   }
   const std::shared_ptr<const ParsedFormat> held = parse_format_cached(format, dialect);
   const ParsedFormat& parsed = *held;
-  if (!valid_format(parsed, dialect) ||
-      (cap_decimals && format_decimal_places(parsed.normalized) > kMaxFormatDecimalPlaces)) {
+  if (!parsed.valid || (cap_decimals && parsed.decimal_places > kMaxFormatDecimalPlaces)) {
     return FormatStatus::kValueError;
   }
   const std::vector<std::string_view>& sections_raw = parsed.raw;
@@ -398,7 +405,7 @@ FormatStatus apply_text_format(std::string_view text, std::string_view format, s
   // original bytes through unchanged, Excel validates every section first.
   // This matters for text/bool TEXT values with a malformed numeric sibling
   // section (for example `@;[invalid]0`).
-  if (!valid_format(parsed, dialect)) {
+  if (!parsed.valid) {
     return FormatStatus::kValueError;
   }
   std::size_t chosen = 0;

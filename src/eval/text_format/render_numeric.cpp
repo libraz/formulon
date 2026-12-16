@@ -487,8 +487,8 @@ FormatStatus render_numeric(const Section& section, std::string_view fmt, double
     }
   }
 
-  // Now walk tokens and emit output.
-  std::string result;
+  // Now walk tokens and emit output; nothing after this point fails.
+  std::string& result = out;
   if (negative) {
     result.push_back('-');
   }
@@ -643,7 +643,6 @@ FormatStatus render_numeric(const Section& section, std::string_view fmt, double
         break;
     }
   }
-  out.append(result);
   return FormatStatus::kOk;
 }
 
