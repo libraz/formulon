@@ -2,11 +2,11 @@
   "suite": "entry_canonical",
   "description": "How Excel re-spells a formula on entry. Setup writes the formula into B1 exactly as typed (lower or mixed case, odd spacing, unnormalised numbers); the probe reads the stored spelling back through FORMULATEXT. Function names, references, sheet qualifiers, error literals and booleans are upper-cased or re-spelled; string literals, LET/LAMBDA parameter spellings (first occurrence wins), unknown function names (folded to lower case) and most whitespace are kept; number literals are re-rendered.\n",
   "environment": {
-    "excel_version": "16.114.4",
+    "excel_version": "16.115.2",
     "excel_locale": "it-IT",
     "date1904": false,
     "iterative": false,
-    "generated_at": "2026-11-10T01:10:06Z"
+    "generated_at": "2026-12-16T08:51:44Z"
   },
   "tolerance": {
     "abs": 0.0,
@@ -221,6 +221,104 @@
       "expect": {
         "kind": "text",
         "value": "=$A$2"
+      }
+    },
+    {
+      "id": "ref_row_digits_zero_padded",
+      "formula": "=FORMULATEXT(B1)",
+      "setup": {
+        "B1": {
+          "kind": "formula",
+          "formula": "=A00000001"
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "=A1"
+      }
+    },
+    {
+      "id": "ref_row_digits_zero_padded_absolute",
+      "formula": "=FORMULATEXT(B1)",
+      "setup": {
+        "B1": {
+          "kind": "formula",
+          "formula": "=$A$00000001"
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "=$A$1"
+      }
+    },
+    {
+      "id": "ref_row_digits_zero_padded_range",
+      "formula": "=FORMULATEXT(B1)",
+      "setup": {
+        "B1": {
+          "kind": "formula",
+          "formula": "=SUM(A00000001:C02)"
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "=SOMMA(A1:C2)"
+      }
+    },
+    {
+      "id": "ref_row_digits_past_grid_is_name",
+      "formula": "=FORMULATEXT(B1)",
+      "setup": {
+        "B1": {
+          "kind": "formula",
+          "formula": "=A001048577"
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "=A001048577"
+      }
+    },
+    {
+      "id": "ref_row_digits_zero_padded_mixed_range",
+      "formula": "=FORMULATEXT(B1)",
+      "setup": {
+        "B1": {
+          "kind": "formula",
+          "formula": "=SUM($A$0001:B002)"
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "=SOMMA($A$1:B2)"
+      }
+    },
+    {
+      "id": "ref_row_digits_r1c1_fallback_zero_padded",
+      "formula": "=FORMULATEXT(B1)",
+      "setup": {
+        "B1": {
+          "kind": "formula",
+          "formula": "=r0002c01"
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "=$A$2"
+      }
+    },
+    {
+      "id": "ref_row_digits_r1c1_fallback_zero_padded_relative",
+      "formula": "=FORMULATEXT(B1)",
+      "setup": {
+        "B1": {
+          "kind": "formula",
+          "formula": "=r[01]c[-01]"
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "=A2"
       }
     },
     {

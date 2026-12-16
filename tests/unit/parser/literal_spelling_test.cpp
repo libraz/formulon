@@ -553,6 +553,14 @@ TEST(SpellEnteredNames, UpperCasesBuiltinsReferencesErrorsAndBooleans) {
   EXPECT_EQ(SpellNames("=_xlfn.xlookup(1,{1},{2})"), "=XLOOKUP(1,{1},{2})");
 }
 
+TEST(SpellEnteredNames, DropsLeadingZerosFromCellRows) {
+  EXPECT_EQ(SpellNames("=a00000001"), "=A1");
+  EXPECT_EQ(SpellNames("=$a$0007+xfd01"), "=$A$7+XFD1");
+  EXPECT_EQ(SpellNames("=sum(a00000001:c02)"), "=SUM(A1:C2)");
+  EXPECT_EQ(SpellNames("=a10+a100"), "=A10+A100");
+  EXPECT_EQ(SpellNames("=\"a01\"&a001048577"), "=\"a01\"&a001048577");
+}
+
 TEST(SpellEnteredNames, KeepsStringsNamesStructuredRefsAndWhitespace) {
   EXPECT_EQ(SpellNames("=\"abc\"&indirect(\"a2\")"), "=\"abc\"&INDIRECT(\"a2\")");
   EXPECT_EQ(SpellNames("=myname+abc"), "=MyName+abc");

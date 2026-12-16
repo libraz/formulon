@@ -64,10 +64,6 @@ inline constexpr int kBpComparison = 10;
 // lets the operand absorb `:` / space so `@A1:B2` is `@(A1:B2)`.
 inline constexpr int kBpAtPrefix = 65;
 
-// Longest row digit run (`1048576`).
-// @limit: excel
-inline constexpr std::size_t kMaxRowDigits = a1::kMaxRowDigits;
-
 // UTF-8 spellings of U+3000 (ideographic space) and U+FEFF (byte-order mark).
 inline constexpr std::string_view kIdeographicSpace = "\xE3\x80\x80";
 inline constexpr std::string_view kUtf8Bom = "\xEF\xBB\xBF";
@@ -198,7 +194,7 @@ inline std::uint64_t DecodeDigitRunClamped(std::string_view digits, std::uint64_
 
 // Splits a whole run of the shape `$?letters$?digits` (1..kMaxColumnLetters
 // ASCII letters, any number of digits) into its letters and digits. False
-// when the run has another shape; the digit cap and grid bounds stay with the caller.
+// when the run has another shape; the grid bounds stay with the caller.
 inline bool SplitA1Run(std::string_view run, std::string_view* letters, std::string_view* digits, bool* col_abs,
                        bool* row_abs) noexcept {
   std::size_t i = 0;

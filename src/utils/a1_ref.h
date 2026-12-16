@@ -40,10 +40,6 @@ constexpr bool spans_all_cols(std::uint32_t col_first, std::uint32_t col_last) n
   return col_first == 0U && col_last == kLastCol;
 }
 
-/// Longest row digit run (`1048576`).
-// @limit: excel
-inline constexpr std::size_t kMaxRowDigits = 7U;
-
 /// Parses Excel column letters (A-Z, AA-XFD) starting at `text[*pos]` into
 /// a 1-based column index. Advances `*pos` past the consumed letters. On
 /// failure (no letter consumed, or 4+ letters i.e. past XFD) returns false

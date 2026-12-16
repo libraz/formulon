@@ -57,6 +57,27 @@ cases:
   - id: ref_r1c1_shaped_name_falls_back
     setup: { B1: "=r2c1" }
     formula: "=FORMULATEXT(B1)"
+  - id: ref_row_digits_zero_padded
+    setup: { B1: "=A00000001" }
+    formula: "=FORMULATEXT(B1)"
+  - id: ref_row_digits_zero_padded_absolute
+    setup: { B1: "=$A$00000001" }
+    formula: "=FORMULATEXT(B1)"
+  - id: ref_row_digits_zero_padded_range
+    setup: { B1: "=SUM(A00000001:C02)" }
+    formula: "=FORMULATEXT(B1)"
+  - id: ref_row_digits_past_grid_is_name
+    setup: { B1: "=A001048577" }
+    formula: "=FORMULATEXT(B1)"
+  - id: ref_row_digits_zero_padded_mixed_range
+    setup: { B1: "=SUM($A$0001:B002)" }
+    formula: "=FORMULATEXT(B1)"
+  - id: ref_row_digits_r1c1_fallback_zero_padded
+    setup: { B1: "=r0002c01" }
+    formula: "=FORMULATEXT(B1)"
+  - id: ref_row_digits_r1c1_fallback_zero_padded_relative
+    setup: { B1: "=r[01]c[-01]" }
+    formula: "=FORMULATEXT(B1)"
   # Sheet qualifiers
   - id: sheet_lower_unquoted
     setup: { "Sheet2!A1": 5, B1: "=sheet2!a1" }

@@ -138,6 +138,17 @@ TEST(NameSyntax, DefinedNamesRefuseBackslashAndOneCharacter) {
   }
 }
 
+// Mac Excel 365 Names.Add refuses a zero-padded spelling of an on-grid cell
+// and accepts one past the grid.
+TEST(NameSyntax, DefinedNamesRefuseZeroPaddedCells) {
+  for (const char* name : {"A01", "A0000001", "A00000001", "A000000001", "A01048576", "XFD01"}) {
+    EXPECT_FALSE(is_valid_defined_name(name)) << name;
+  }
+  for (const char* name : {"A01048577", "A0"}) {
+    EXPECT_TRUE(is_valid_defined_name(name)) << name;
+  }
+}
+
 TEST(NameSyntax, OpensWithR1C1TakesTheLocaleLetters) {
   EXPECT_TRUE(opens_with_r1c1("z", 'Z', 'S'));
   EXPECT_TRUE(opens_with_r1c1("S", 'Z', 'S'));

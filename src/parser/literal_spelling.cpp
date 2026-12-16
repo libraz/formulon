@@ -177,6 +177,18 @@ bool is_column_token(const Token& token) noexcept {
   return detail::DecodeColumnLetters(letters) != 0U;
 }
 
+// Stored spelling of an A1 cell reference: letters upper-cased and the row
+// written without leading zeros (`$a$007` -> `$A$7`).
+std::string spell_cell_ref(std::string_view ref) {
+  std::string out = strings::to_ascii_upper(ref);
+  std::size_t row = out.find_first_of("0123456789");
+  const std::size_t first_nonzero = out.find_first_not_of('0', row);
+  if (row != std::string::npos && first_nonzero != std::string::npos && first_nonzero > row) {
+    out.erase(row, first_nonzero - row);
+  }
+  return out;
+}
+
 // True when the column-shaped name at `i` is one end of a `:` whose other end
 // is column-shaped too (`c:c`, `$a:B`).
 bool is_column_endpoint(const std::vector<Token>& tokens, std::size_t i) noexcept {
@@ -703,7 +715,9 @@ std::string spell_entered_names(std::string_view entered, const EnteredNames& na
     }
     if (const Spelling* param = qualified ? nullptr : find_spelling(scope, token.lexeme)) {
       replace(token, param->text);
-    } else if (kind == TokenKind::CellRef || is_column_endpoint(tokens, i)) {
+    } else if (kind == TokenKind::CellRef) {
+      replace(token, spell_cell_ref(token.lexeme));
+    } else if (is_column_endpoint(tokens, i)) {
       replace(token, strings::to_ascii_upper(token.lexeme));
     } else {
       // A table before its `[...]`, else a defined name.

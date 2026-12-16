@@ -282,6 +282,18 @@ TEST(ParserAtoms, CellRefXfd1048576) {
   EXPECT_EQ(ParseToSexpr("=XFD1048576"), "(ref XFD1048576)");
 }
 
+// Mac Excel 365 enters any number of row digits as a cell while the row is
+// on the grid: `=A00000001` is A1, `=A001048577` a name (#NAME?).
+TEST(ParserAtoms, CellRefRowDigitsTakeLeadingZeros) {
+  EXPECT_EQ(ParseToSexpr("=A00000001"), "(ref A1)");
+  EXPECT_EQ(ParseToSexpr("=A0000000000000001"), "(ref A1)");
+  EXPECT_EQ(ParseToSexpr("=$A$00000001"), "(ref $A$1)");
+  EXPECT_EQ(ParseToSexpr("=XFD01"), "(ref XFD1)");
+  EXPECT_EQ(ParseToSexpr("=A01048576"), "(ref A1048576)");
+  EXPECT_EQ(ParseToSexpr("=A00000001:B02"), "(range (ref A1) (ref B2))");
+  EXPECT_EQ(ParseToSexpr("=A001048577"), "(name A001048577)");
+}
+
 TEST(ParserAtoms, SheetQualifiedRef) {
   EXPECT_EQ(ParseToSexpr("=Sheet1!A1"), "(ref Sheet1!A1)");
 }

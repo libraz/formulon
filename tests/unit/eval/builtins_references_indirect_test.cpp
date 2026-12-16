@@ -192,6 +192,28 @@ TEST(BuiltinsIndirect, R1C1RelativeResolvesAgainstTheFormulaCell) {
   EXPECT_DOUBLE_EQ(v.as_number(), 7.0);
 }
 
+// Mac Excel 365: reference text takes any number of row / offset digits while
+// the target stays on the grid.
+TEST(BuiltinsIndirect, ZeroPaddedDigitsResolveWhileOnTheGrid) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).set_cell_value(0, 0, Value::number(1.0));
+  wb.sheet(0).set_cell_value(2, 2, Value::number(7.0));
+  for (const char* src : {"=INDIRECT(\"A00000001\")", "=INDIRECT(\"$A$00000001\")", "=INDIRECT(\"A0000000000000001\")",
+                          "=INDIRECT(\"R00001C00001\",FALSE)"}) {
+    const Value v = EvalSourceIn(src, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_number()) << src << " " << v.debug_to_string();
+    EXPECT_DOUBLE_EQ(v.as_number(), 1.0) << src;
+  }
+  const Value rel = EvalAnchoredAt("=INDIRECT(\"R[0001]C[01]\",FALSE)", wb, 1, 1);
+  ASSERT_TRUE(rel.is_number()) << rel.debug_to_string();
+  EXPECT_DOUBLE_EQ(rel.as_number(), 7.0);
+  for (const char* src : {"=INDIRECT(\"A001048577\")", "=INDIRECT(\"R01048577C1\",FALSE)"}) {
+    const Value v = EvalSourceIn(src, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_error()) << src << " " << v.debug_to_string();
+    EXPECT_EQ(v.as_error(), ErrorCode::Ref) << src;
+  }
+}
+
 TEST(BuiltinsIndirect, R1C1BareAxesAreTheFormulaCellItself) {
   Workbook wb = Workbook::create();
   wb.sheet(0).set_cell_value(1, 1, Value::number(5.0));

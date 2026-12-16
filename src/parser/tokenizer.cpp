@@ -212,9 +212,6 @@ bool Tokenizer::looks_like_cellref(std::string_view run, bool* letters_only) noe
     *letters_only = true;
     return false;
   }
-  if (digits.size() > detail::kMaxRowDigits) {
-    return false;
-  }
   const std::uint64_t row = detail::DecodeDigitRunClamped(digits, a1::kMaxRows);
   return row != 0 && row <= a1::kMaxRows;
 }

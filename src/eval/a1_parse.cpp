@@ -14,7 +14,7 @@
 #include "excel_locale.h"
 #include "parser/parser_detail.h"
 #include "sheet.h"
-#include "utils/a1_ref.h"
+#include "utils/a1_column.h"
 #include "utils/strings.h"
 
 namespace formulon {
@@ -45,19 +45,19 @@ std::uint32_t parse_column_letters(std::string_view text, std::size_t* i) {
 }
 
 // Parses digits at `text[*i]` into a 1-based row index, advancing `*i`
-// past them. Returns 0 on no digits, too many digits, or row > kMaxRows.
+// past them. Returns 0 on no digits or a row outside 1..kMaxRows; leading
+// zeros are allowed, as Excel reads `A00000001` as A1.
 std::uint32_t parse_row_digits(std::string_view text, std::size_t* i) {
   std::uint64_t row = 0;
-  std::size_t digits_seen = 0;
+  const std::size_t begin = *i;
   while (*i < text.size() && strings::is_ascii_digit(text[*i])) {
     row = row * 10u + static_cast<std::uint32_t>(text[*i] - '0');
     ++(*i);
-    ++digits_seen;
-    if (digits_seen > a1::kMaxRowDigits || row > Sheet::kMaxRows) {
+    if (row > Sheet::kMaxRows) {
       return 0;
     }
   }
-  if (digits_seen == 0 || row == 0) {
+  if (*i == begin || row == 0) {
     return 0;
   }
   return static_cast<std::uint32_t>(row);

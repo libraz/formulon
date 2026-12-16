@@ -16,6 +16,9 @@ description: >
   from the cell holding the formula, and the harness places every case at a
   fixed anchor, so a golden would pin the anchor rather than the semantics.
   Those live in tests/unit/eval/builtins_references_test.cpp.
+
+  Under either grammar a row or column number may carry leading zeros
+  (`A00000001`, `R00001C00001`); only its value is bounded by the grid.
 tolerance: { abs: 0, rel: 0 }
 locale: ja-JP
 cases:
@@ -42,3 +45,19 @@ cases:
     setup:
       'C2': 42
     formula: '=INDIRECT(ADDRESS(2,3,1,FALSE), FALSE)'
+
+  - id: indirect_a1_zero_padded_row
+    description: '=INDIRECT("A00000001") with A1 = 42 -> 42'
+    setup:
+      'A1': 42
+    formula: '=INDIRECT("A00000001")'
+
+  - id: indirect_a1_zero_padded_row_past_grid_is_ref
+    description: '=INDIRECT("A001048577") -> #REF! (row 1048577 is off the grid)'
+    formula: '=INDIRECT("A001048577")'
+
+  - id: indirect_r1c1_zero_padded_axes
+    description: '=INDIRECT("R00001C00001", FALSE) with A1 = 42 -> 42'
+    setup:
+      'A1': 42
+    formula: '=INDIRECT("R00001C00001", FALSE)'

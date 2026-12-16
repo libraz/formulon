@@ -15,7 +15,6 @@ namespace parser {
 using detail::DecodeColumnLetters;
 using detail::DecodeDigitRunClamped;
 using detail::HasWorkbookExtension;
-using detail::kMaxRowDigits;
 using detail::SpanRange;
 
 // ---------------------------------------------------------------------------
@@ -23,13 +22,12 @@ using detail::SpanRange;
 // ---------------------------------------------------------------------------
 
 bool Parser::decode_cellref_lexeme(std::string_view lex, Reference* out) noexcept {
-  // Accepted shapes (validated by the tokenizer): `\$?[A-Za-z]{1,3}\$?[0-9]{1,7}`.
+  // Accepted shapes (validated by the tokenizer): `\$?[A-Za-z]{1,3}\$?[0-9]+`, row in grid.
   std::string_view letters;
   std::string_view digits;
   bool col_abs = false;
   bool row_abs = false;
-  if (!detail::SplitA1Run(lex, &letters, &digits, &col_abs, &row_abs) || digits.empty() ||
-      digits.size() > kMaxRowDigits) {
+  if (!detail::SplitA1Run(lex, &letters, &digits, &col_abs, &row_abs) || digits.empty()) {
     return false;
   }
   const std::uint32_t col_value = DecodeColumnLetters(letters);
