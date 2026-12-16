@@ -47,6 +47,11 @@ namespace formulon {
 namespace eval {
 namespace {
 
+// Excel's default rate guess for IRR and XIRR.
+constexpr double kDefaultRateGuess = 0.1;
+// XNPV and XIRR discount over 365-day years.
+constexpr double kDaysPerYear = 365.0;
+
 using builtins_detail::to_finite_value;
 
 // Collects the numeric cash flows from IRR's first argument. Every shape
@@ -165,7 +170,7 @@ class IrrResidual {
 // A start whose 1 + u is not a positive normal number is #VALUE!; running out
 // of restarts is #NUM!.
 Value irr_solve(const std::vector<double>& flows, double guess, bool guess_given) noexcept {
-  constexpr double kRestarts[] = {0.1, -0.09090909090909091, 2.0};
+  constexpr double kRestarts[] = {kDefaultRateGuess, -0.09090909090909091, 2.0};
   std::size_t restart = guess_given ? 0U : 1U;
   if (-1.0 - guess == 0.0) {
     return Value::error(ErrorCode::Value);
@@ -311,7 +316,7 @@ Value eval_irr_lazy(const parser::AstNode& call, Arena& arena, const FunctionReg
 
   // An omitted guess starts from 0.1 and skips the first restart.
   if (!call_arg_supplied(call, 1U)) {
-    return irr_solve(flows, 0.1, /*guess_given=*/false);
+    return irr_solve(flows, kDefaultRateGuess, /*guess_given=*/false);
   }
   return lift_rates(call, 1U, kNoDefault, /*analysis_toolpak=*/false, arena, registry, ctx,
                     [&](const double* rates) { return irr_solve(flows, rates[0], /*guess_given=*/true); });
@@ -468,7 +473,7 @@ bool collect_xpairs(XFinKind which, const parser::AstNode& values_arg, const par
       continue;  // XIRR: drop the pair.
     }
     // Non-numeric value cells: XIRR surfaces #VALUE!, XNPV surfaces
-    // #NUM! — matches Mac Excel 365 / IronCalc oracle observations.
+    // #NUM!, as Mac Excel 365 does.
     if (v.is_boolean() || v.is_text()) {
       *out_err = Value::error(which == XFinKind::Xirr ? ErrorCode::Value : ErrorCode::Num);
       return false;
@@ -539,7 +544,7 @@ double xnpv_sum(const std::vector<double>& values, const std::vector<double>& da
   const double anchor = dates.empty() ? 0.0 : dates[0];
   double total = 0.0;
   for (std::size_t i = 0; i < values.size(); ++i) {
-    const double t = (dates[i] - anchor) / 365.0;
+    const double t = (dates[i] - anchor) / kDaysPerYear;
     total = total + values[i] / elementary::exp(elementary::log(base) * t);
   }
   return total;
@@ -551,7 +556,7 @@ bool xirr_rest(const std::vector<double>& values, const std::vector<double>& dat
   const double base = x + 1.0;
   double total = 0.0;
   for (std::size_t i = 1; i < values.size(); ++i) {
-    const double p = elementary::pow(base, (dates[i] - dates[0]) / 365.0);
+    const double p = elementary::pow(base, (dates[i] - dates[0]) / kDaysPerYear);
     if (!std::isfinite(p) || p == 0.0) {
       return false;
     }
@@ -669,7 +674,7 @@ Value eval_xirr_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
   }
 
   // The guess defaults to 0.1 and lifts element by element.
-  constexpr double kDefaultGuess[1] = {0.1};
+  constexpr double kDefaultGuess[1] = {kDefaultRateGuess};
   return lift_rates(call, 2U, kDefaultGuess, /*analysis_toolpak=*/true, arena, registry, ctx, [&](const double* g) {
     const double guess = g[0];
     // A guess of -1 or below is outside the rate domain; a single flow has no
