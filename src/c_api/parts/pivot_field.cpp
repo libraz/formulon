@@ -25,6 +25,7 @@
 #include "utils/expected.h"
 #include "utils/status_macros.h"
 
+using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::c_str_or_null;
 using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_finite;
@@ -959,26 +960,23 @@ extern "C" fm_status_t fm_sheet_get_pivot_field_date_group(const fm_workbook_t* 
   if (auto rc = lookup_pivot_field(wb, sheet_index, pivot_index, field_index, &table, &field); rc != 0) {
     return rc;
   }
-  if (auto rc = check_record_size(*out); rc != 0) {
+  if (auto rc = begin_record(out); rc != 0) {
     return rc;
   }
-  fm_pivot_date_group_t result{};
-  result.struct_size = out->struct_size;
   *out_present = 0;
   const auto* cache = find_cache(wb->workbook(), table->pivot_cache_id());
   if (cache != nullptr) {
     if (const auto state = formulon::pivot::date_group_state(*cache, field_index, wb->workbook().date1904())) {
-      result.periods = state->periods;
-      result.calendar = static_cast<std::int32_t>(state->calendar);
-      result.interval_days = state->interval_days;
-      result.auto_start = state->auto_start ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
-      result.start = state->start;
-      result.auto_end = state->auto_end ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
-      result.end = state->end;
+      out->periods = state->periods;
+      out->calendar = static_cast<std::int32_t>(state->calendar);
+      out->interval_days = state->interval_days;
+      out->auto_start = state->auto_start ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+      out->start = state->start;
+      out->auto_end = state->auto_end ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+      out->end = state->end;
       *out_present = 1;
     }
   }
-  *out = result;
   return 0;
 }
 
@@ -998,24 +996,21 @@ extern "C" fm_status_t fm_sheet_get_pivot_field_numeric_group(const fm_workbook_
   if (auto rc = lookup_pivot_field(wb, sheet_index, pivot_index, field_index, &table, &field); rc != 0) {
     return rc;
   }
-  if (auto rc = check_record_size(*out); rc != 0) {
+  if (auto rc = begin_record(out); rc != 0) {
     return rc;
   }
-  fm_pivot_numeric_group_t result{};
-  result.struct_size = out->struct_size;
   *out_present = 0;
   const auto* cache = find_cache(wb->workbook(), table->pivot_cache_id());
   if (cache != nullptr) {
     if (const auto state = formulon::pivot::numeric_group_state(*cache, field_index)) {
-      result.auto_start = state->auto_start ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
-      result.start = state->start;
-      result.auto_end = state->auto_end ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
-      result.end = state->end;
-      result.interval = state->interval;
+      out->auto_start = state->auto_start ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+      out->start = state->start;
+      out->auto_end = state->auto_end ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+      out->end = state->end;
+      out->interval = state->interval;
       *out_present = 1;
     }
   }
-  *out = result;
   return 0;
 }
 
@@ -1034,42 +1029,39 @@ extern "C" fm_status_t fm_sheet_get_pivot_field_at(const fm_workbook_t* wb, std:
   if (auto rc = lookup_pivot_field(wb, sheet_index, pivot_index, field_index, &table, &field); rc != 0) {
     return rc;
   }
-  if (auto rc = check_record_size(*out); rc != 0) {
+  if (auto rc = begin_record(out); rc != 0) {
     return rc;
   }
-  fm_pivot_field_info_t result{};
-  result.struct_size = out->struct_size;
-  result.source_name = field->source_name.c_str();
-  result.custom_name = c_str_or_null(field->custom_name);
+  out->source_name = field->source_name.c_str();
+  out->custom_name = c_str_or_null(field->custom_name);
   const auto axis = pivot_axis_to_fm(field->axis);
-  result.axis = axis.has_value() ? static_cast<std::int32_t>(*axis) : FM_PIVOT_AXIS_ABSENT;
-  result.subtotal_top = field->subtotal_top ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
-  result.number_format = text_or_null(pivot_num_fmt_code(wb->workbook(), field->number_format));
+  out->axis = axis.has_value() ? static_cast<std::int32_t>(*axis) : FM_PIVOT_AXIS_ABSENT;
+  out->subtotal_top = field->subtotal_top ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+  out->number_format = text_or_null(pivot_num_fmt_code(wb->workbook(), field->number_format));
   const auto* cache = find_cache(wb->workbook(), table->pivot_cache_id());
-  result.has_cache_field_index = cache != nullptr && field_index < cache->fields().size() ? 1 : 0;
-  result.cache_field_index = result.has_cache_field_index != 0 ? static_cast<std::uint32_t>(field_index) : 0U;
-  result.sort_order = field->sort.manual      ? FM_PIVOT_SORT_ORDER_MANUAL
-                      : field->sort.ascending ? FM_PIVOT_SORT_ORDER_ASCENDING
-                                              : FM_PIVOT_SORT_ORDER_DESCENDING;
-  result.sort_by_field = c_str_or_null(field->sort.by_field);
-  if (result.has_cache_field_index != 0) {
+  out->has_cache_field_index = cache != nullptr && field_index < cache->fields().size() ? 1 : 0;
+  out->cache_field_index = out->has_cache_field_index != 0 ? static_cast<std::uint32_t>(field_index) : 0U;
+  out->sort_order = field->sort.manual      ? FM_PIVOT_SORT_ORDER_MANUAL
+                    : field->sort.ascending ? FM_PIVOT_SORT_ORDER_ASCENDING
+                                            : FM_PIVOT_SORT_ORDER_DESCENDING;
+  out->sort_by_field = c_str_or_null(field->sort.by_field);
+  if (out->has_cache_field_index != 0) {
     const std::size_t base = formulon::pivot::group_base_index(*cache, field_index);
     if (base != field_index) {
-      result.has_group_base_index = 1;
-      result.group_base_index = static_cast<std::uint32_t>(base);
+      out->has_group_base_index = 1;
+      out->group_base_index = static_cast<std::uint32_t>(base);
     }
   }
   // Custom functions replace the automatic subtotal, as the writer and the
   // layout treat them, so the flag reads the effective state.
-  result.default_subtotal = field->default_subtotal && field->subtotal_fns.empty() ? 1 : 0;
+  out->default_subtotal = field->default_subtotal && field->subtotal_fns.empty() ? 1 : 0;
   for (const formulon::pivot::SubtotalFn fn : field->subtotal_fns) {
-    result.subtotal_functions |= 1U << static_cast<unsigned>(fn);
+    out->subtotal_functions |= 1U << static_cast<unsigned>(fn);
   }
-  result.insert_blank_row = field->insert_blank_row ? 1 : 0;
-  result.fill_down_labels = field->fill_down_labels ? 1 : 0;
-  result.show_all = field->show_all ? 1 : 0;
-  result.show_detail = formulon::pivot::field_show_detail(*field) ? 1 : 0;
-  *out = result;
+  out->insert_blank_row = field->insert_blank_row ? 1 : 0;
+  out->fill_down_labels = field->fill_down_labels ? 1 : 0;
+  out->show_all = field->show_all ? 1 : 0;
+  out->show_detail = formulon::pivot::field_show_detail(*field) ? 1 : 0;
   return 0;
 }
 
@@ -1109,7 +1101,7 @@ extern "C" fm_status_t fm_sheet_get_pivot_field_item_at(const fm_workbook_t* wb,
   if (auto rc = check_index(item_index, field->items.size(), "item_index"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_record_size(*out); rc != 0) {
+  if (auto rc = begin_record(out); rc != 0) {
     return rc;
   }
   const formulon::pivot::PivotItem& item = field->items[item_index];
@@ -1118,14 +1110,11 @@ extern "C" fm_status_t fm_sheet_get_pivot_field_item_at(const fm_workbook_t* wb,
   const std::string label = cache != nullptr && field_index < cache->fields().size()
                                 ? formulon::pivot::pivot_item_label(*cache, field_index, item)
                                 : item.name;
-  fm_pivot_item_info_t result{};
-  result.struct_size = out->struct_size;
-  result.name = store_cstr_or_null(fresh_read_scratch(wb), label);
-  result.has_cache_index = item.has_cache_index ? 1 : 0;
-  result.cache_index = item.has_cache_index ? item.cache_index : 0U;
-  result.visible = item.visible ? 1 : 0;
-  result.caption = item.blank_caption ? "" : c_str_or_null(item.caption);
-  result.show_detail = item.show_detail ? 1 : 0;
-  *out = result;
+  out->name = store_cstr_or_null(fresh_read_scratch(wb), label);
+  out->has_cache_index = item.has_cache_index ? 1 : 0;
+  out->cache_index = item.has_cache_index ? item.cache_index : 0U;
+  out->visible = item.visible ? 1 : 0;
+  out->caption = item.blank_caption ? "" : c_str_or_null(item.caption);
+  out->show_detail = item.show_detail ? 1 : 0;
   return 0;
 }

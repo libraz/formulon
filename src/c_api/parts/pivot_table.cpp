@@ -1200,22 +1200,19 @@ extern "C" fm_status_t fm_sheet_get_pivot_style_options(const fm_workbook_t* wb,
   if (auto rc = resolve_pivot_checked(wb, {out_present, out}, sheet_index, pivot_index, &table); rc != 0) {
     return rc;
   }
-  if (auto rc = check_record_size(*out); rc != 0) {
+  if (auto rc = begin_record(out); rc != 0) {
     return rc;
   }
-  fm_pivot_style_options_t result{};
-  result.struct_size = out->struct_size;
   *out_present = 0;
   if (const auto& info = table->style_info(); info.has_value()) {
-    result.style_name = c_str_or_null(info->name);
+    out->style_name = c_str_or_null(info->name);
     *out_present = 1;
-    result.show_row_headers = info->show_row_headers ? 1 : 0;
-    result.show_column_headers = info->show_col_headers ? 1 : 0;
-    result.show_row_stripes = info->show_row_stripes ? 1 : 0;
-    result.show_column_stripes = info->show_col_stripes ? 1 : 0;
-    result.show_last_column = info->show_last_column ? 1 : 0;
+    out->show_row_headers = info->show_row_headers ? 1 : 0;
+    out->show_column_headers = info->show_col_headers ? 1 : 0;
+    out->show_row_stripes = info->show_row_stripes ? 1 : 0;
+    out->show_column_stripes = info->show_col_stripes ? 1 : 0;
+    out->show_last_column = info->show_last_column ? 1 : 0;
   }
-  *out = result;
   return 0;
 }
 
@@ -1236,22 +1233,19 @@ extern "C" fm_status_t fm_sheet_get_pivot_data_field_at(const fm_workbook_t* wb,
   if (auto rc = check_index(data_field_index, table->data_fields().size(), "data_field_index"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_record_size(*out); rc != 0) {
+  if (auto rc = begin_record(out); rc != 0) {
     return rc;
   }
   const formulon::pivot::PivotDataField& df = table->data_fields()[data_field_index];
-  fm_pivot_data_field_t result{};
-  result.struct_size = out->struct_size;
-  result.name = df.name.c_str();
-  result.field_index = df.field_index;
-  result.aggregation = static_cast<fm_pivot_aggregation_t>(df.aggregation);
-  result.number_format = text_or_null(pivot_num_fmt_code(wb->workbook(), df.number_format));
-  result.show_as = static_cast<fm_pivot_show_values_as_t>(df.show_as);
-  result.has_show_as_base_field = df.show_as_base_field.has_value() ? 1 : 0;
-  result.show_as_base_field = df.show_as_base_field.value_or(0U);
-  result.has_show_as_base_item = df.show_as_base_item.has_value() ? 1 : 0;
-  result.show_as_base_item = df.show_as_base_item.value_or(0U);
-  *out = result;
+  out->name = df.name.c_str();
+  out->field_index = df.field_index;
+  out->aggregation = static_cast<fm_pivot_aggregation_t>(df.aggregation);
+  out->number_format = text_or_null(pivot_num_fmt_code(wb->workbook(), df.number_format));
+  out->show_as = static_cast<fm_pivot_show_values_as_t>(df.show_as);
+  out->has_show_as_base_field = df.show_as_base_field.has_value() ? 1 : 0;
+  out->show_as_base_field = df.show_as_base_field.value_or(0U);
+  out->has_show_as_base_item = df.show_as_base_item.has_value() ? 1 : 0;
+  out->show_as_base_item = df.show_as_base_item.value_or(0U);
   return 0;
 }
 
@@ -1317,39 +1311,36 @@ extern "C" fm_status_t fm_sheet_get_pivot_options(const fm_workbook_t* wb, std::
   if (auto rc = resolve_pivot_checked(wb, {out}, sheet_index, pivot_index, &table); rc != 0) {
     return rc;
   }
-  if (auto rc = check_record_size(*out); rc != 0) {
+  if (auto rc = begin_record(out); rc != 0) {
     return rc;
   }
   formulon::c_api::parts::TextStore& store = fresh_read_scratch(wb);
-  fm_pivot_options_t result{};
-  result.struct_size = out->struct_size;
-  result.show_error = table->show_error() ? 1 : 0;
-  result.error_caption = option_text(store, table->error_caption());
-  result.show_missing = table->show_missing() ? 1 : 0;
-  result.missing_caption = option_text(store, table->missing_caption());
-  result.show_headers = table->show_headers() ? 1 : 0;
-  result.show_drill = table->show_drill() ? 1 : 0;
-  result.show_data_tips = table->show_data_tips() ? 1 : 0;
-  result.grid_drop_zones = table->grid_drop_zones() ? 1 : 0;
-  result.show_empty_row = table->show_empty_row() ? 1 : 0;
-  result.show_empty_column = table->show_empty_col() ? 1 : 0;
-  result.show_data_drop_down = table->show_data_drop_down() ? 1 : 0;
-  result.print_drill = table->print_drill() ? 1 : 0;
-  result.field_print_titles = table->field_print_titles() ? 1 : 0;
-  result.item_print_titles = table->item_print_titles() ? 1 : 0;
-  result.merge_item = table->merge_item() ? 1 : 0;
-  result.indent = table->indent();
-  result.page_over_then_down = table->page_over_then_down() ? 1 : 0;
-  result.page_wrap = table->page_wrap();
-  result.multiple_field_filters = table->multiple_field_filters() ? 1 : 0;
-  result.preserve_formatting = table->preserve_formatting() ? 1 : 0;
-  result.custom_list_sort = table->custom_list_sort() ? 1 : 0;
-  result.alt_text = store_cstr_or_null(store, table->alt_text());
-  result.alt_text_summary = store_cstr_or_null(store, table->alt_text_summary());
-  result.grand_total_caption = option_text(store, table->grand_total_caption());
-  result.auto_formatting = table->auto_formatting() ? 1 : 0;
-  result.enable_drill = table->enable_drill() ? 1 : 0;
-  *out = result;
+  out->show_error = table->show_error() ? 1 : 0;
+  out->error_caption = option_text(store, table->error_caption());
+  out->show_missing = table->show_missing() ? 1 : 0;
+  out->missing_caption = option_text(store, table->missing_caption());
+  out->show_headers = table->show_headers() ? 1 : 0;
+  out->show_drill = table->show_drill() ? 1 : 0;
+  out->show_data_tips = table->show_data_tips() ? 1 : 0;
+  out->grid_drop_zones = table->grid_drop_zones() ? 1 : 0;
+  out->show_empty_row = table->show_empty_row() ? 1 : 0;
+  out->show_empty_column = table->show_empty_col() ? 1 : 0;
+  out->show_data_drop_down = table->show_data_drop_down() ? 1 : 0;
+  out->print_drill = table->print_drill() ? 1 : 0;
+  out->field_print_titles = table->field_print_titles() ? 1 : 0;
+  out->item_print_titles = table->item_print_titles() ? 1 : 0;
+  out->merge_item = table->merge_item() ? 1 : 0;
+  out->indent = table->indent();
+  out->page_over_then_down = table->page_over_then_down() ? 1 : 0;
+  out->page_wrap = table->page_wrap();
+  out->multiple_field_filters = table->multiple_field_filters() ? 1 : 0;
+  out->preserve_formatting = table->preserve_formatting() ? 1 : 0;
+  out->custom_list_sort = table->custom_list_sort() ? 1 : 0;
+  out->alt_text = store_cstr_or_null(store, table->alt_text());
+  out->alt_text_summary = store_cstr_or_null(store, table->alt_text_summary());
+  out->grand_total_caption = option_text(store, table->grand_total_caption());
+  out->auto_formatting = table->auto_formatting() ? 1 : 0;
+  out->enable_drill = table->enable_drill() ? 1 : 0;
   return 0;
 }
 

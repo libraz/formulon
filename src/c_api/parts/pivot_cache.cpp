@@ -41,6 +41,7 @@
 #include "workbook.h"
 
 using formulon::c_api::parts::begin_counted_edit;
+using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::c_str_or_null;
 using formulon::c_api::parts::cache_tables;
 using formulon::c_api::parts::check_finite;
@@ -1204,16 +1205,13 @@ extern "C" fm_status_t fm_workbook_get_pivot_cache_options(const fm_workbook_t* 
   if (fm_status_t rc = resolve_cache(wb, cache_id, &cache); rc != 0) {
     return rc;
   }
-  if (auto rc = check_record_size(*out); rc != 0) {
+  if (auto rc = begin_record(out); rc != 0) {
     return rc;
   }
-  fm_pivot_cache_options_t result{};
-  result.struct_size = out->struct_size;
-  result.save_data = cache->save_data() ? 1 : 0;
-  result.has_missing_items_limit = cache->missing_items_limit().has_value() ? 1 : 0;
-  result.missing_items_limit = cache->missing_items_limit().value_or(0U);
-  result.refresh_on_load = cache->refresh_on_load() ? 1 : 0;
-  *out = result;
+  out->save_data = cache->save_data() ? 1 : 0;
+  out->has_missing_items_limit = cache->missing_items_limit().has_value() ? 1 : 0;
+  out->missing_items_limit = cache->missing_items_limit().value_or(0U);
+  out->refresh_on_load = cache->refresh_on_load() ? 1 : 0;
   return 0;
 }
 
