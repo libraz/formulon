@@ -140,7 +140,7 @@ std::string_view LoadRels(const RichValuePackage& p, std::vector<RelEntry>* out)
   }
   pugi::xml_document rel_doc;
   pugi::xml_document rels_doc;
-  if (!rel_doc.load_buffer(p.rel->data(), p.rel->size(), pugi::parse_default, pugi::encoding_utf8) ||
+  if (!load_xml_part(rel_doc, *p.rel, "rich_values", "richValueRel.xml", kNsRichValueRel) ||
       !rels_doc.load_buffer(p.rel_rels->data(), p.rel_rels->size(), pugi::parse_default, pugi::encoding_utf8) ||
       !ooxml::relationship_root(rels_doc)) {
     return kRichFallbackRelPart;
@@ -162,7 +162,7 @@ std::string_view LoadRels(const RichValuePackage& p, std::vector<RelEntry>* out)
     by_id[rel.attribute("Id").value()] = std::move(entry);
     return Expected<void, Error>::Ok();
   });
-  const pugi::xml_node root = child_local(rel_doc, "richValueRels");
+  const pugi::xml_node root = rel_doc.child("richValueRels");
   if (!visited || !resolved_all || !root) {
     return kRichFallbackRelPart;
   }
@@ -171,7 +171,7 @@ std::string_view LoadRels(const RichValuePackage& p, std::vector<RelEntry>* out)
       continue;
     }
     const auto it = by_id.find(ooxml::relationship_ref_id(rel));
-    if (local_name(rel) != "rel" || it == by_id.end()) {
+    if (std::string_view(rel.name()) != "rel" || it == by_id.end()) {
       return kRichFallbackRelPart;
     }
     out->push_back(it->second);

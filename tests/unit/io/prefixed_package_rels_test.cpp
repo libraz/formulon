@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <limits>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -272,6 +273,63 @@ std::string PrefixedCaseName(const ::testing::TestParamInfo<PrefixedCase>& info)
 }
 
 INSTANTIATE_TEST_SUITE_P(Parts, PrefixedPart, ::testing::ValuesIn(PrefixedCases()), PrefixedCaseName);
+
+/// `richValueRel.xml` with its relationships namespace bound to `q`, the ids
+/// crossed, and the original ids left under an `r` bound to a foreign namespace.
+std::string CrossedRelIds(const std::string& xml) {
+  constexpr std::string_view kId = "r:id=\"";
+  std::vector<std::string> ids;
+  for (std::size_t at = xml.find(kId); at != std::string::npos; at = xml.find(kId, at + 1U)) {
+    const std::size_t begin = at + kId.size();
+    ids.push_back(xml.substr(begin, xml.find('"', begin) - begin));
+  }
+  EXPECT_EQ(ids.size(), 2U);
+  if (ids.size() != 2U) {
+    return {};
+  }
+  return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
+         "<richValueRels xmlns=\"http://schemas.microsoft.com/office/spreadsheetml/2022/richvaluerel\" "
+         "xmlns:q=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:r=\"urn:decoy\">"
+         "<rel q:id=\"" +
+         ids[1] + "\" r:id=\"" + ids[0] + "\"/><rel q:id=\"" + ids[0] + "\" r:id=\"" + ids[1] + "\"/></richValueRels>";
+}
+
+/// Excel resolves a richValueRel id by namespace, whatever its prefix, and
+/// ignores an `r:id` in another namespace.
+TEST(PrefixedRichValueRel, IdsResolveByNamespaceInXlsxAndXlsb) {
+  const std::vector<std::uint8_t> fixture =
+      test::read_file_bytes(std::string(FORMULON_FIXTURES_DIR) + "/excel/cell_pictures/cell_pictures.xlsx");
+  ASSERT_FALSE(fixture.empty());
+  const Parts fixture_parts = ReadParts(fixture);
+  const std::string& first = fixture_parts.at("xl/media/image1.png");
+  const std::string& second = fixture_parts.at("xl/media/image2.png");
+  auto control = io::read_ooxml(test::span_of(fixture));
+  ASSERT_TRUE(static_cast<bool>(control)) << control.error().message;
+  auto xlsb = io::xlsb::write_xlsb(control.value().workbook);
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+
+  const auto crossed = [](const std::vector<std::uint8_t>& pkg) {
+    Parts parts = ReadParts(pkg);
+    std::string& rel = parts.at("xl/richData/richValueRel.xml");
+    rel = CrossedRelIds(rel);
+    EXPECT_FALSE(rel.empty());
+    return WriteParts(parts);
+  };
+  const auto picture = [](const Workbook& wb, std::uint32_t row) {
+    const std::optional<CellPicture> pic = wb.cell_picture(0, row, 4U);
+    return pic ? std::string(pic->bytes.begin(), pic->bytes.end()) : std::string();
+  };
+  const std::vector<std::uint8_t> xlsx_pkg = crossed(fixture);
+  auto from_xlsx = io::read_ooxml(test::span_of(xlsx_pkg));
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  const std::vector<std::uint8_t> xlsb_pkg = crossed(xlsb.value());
+  auto from_xlsb = io::xlsb::read_xlsb(test::span_of(xlsb_pkg));
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+  for (const Workbook* wb : {&from_xlsx.value().workbook, &from_xlsb.value().workbook}) {
+    EXPECT_EQ(picture(*wb, 1U), second);  // E2
+    EXPECT_EQ(picture(*wb, 7U), first);   // E8
+  }
+}
 
 }  // namespace
 }  // namespace formulon
