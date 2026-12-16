@@ -1044,14 +1044,43 @@ int ascii_compare(const LocaleData& L, std::string_view a, std::string_view b) n
 
 }  // namespace
 
-std::string collation_key(std::string_view s, ExcelProfile profile, CollationStrength strength) {
-  const LocaleData& L = locale_data(profile);
-  std::string out;
+namespace {
+
+// Replaces `out` with the key of `s`, reusing its capacity.
+void key_into(const LocaleData& L, std::string_view s, CollationStrength strength, std::string& out) {
+  out.clear();
   if (ascii_fast(L, s)) {
     ascii_key(L, s, strength, out);
   } else {
     table_key(L, s, strength, out);
   }
+}
+
+// Per-thread key buffers for the comparisons that key a string only to compare it.
+struct KeyScratch {
+  std::string a;
+  std::string b;
+};
+
+KeyScratch& key_scratch() {
+  static thread_local KeyScratch scratch;
+  return scratch;
+}
+
+// A buffer grown past this by one long text is released rather than kept for the thread's lifetime.
+constexpr std::size_t kMaxRetainedKeyBytes = 4096;
+
+void release_if_large(std::string& key) {
+  if (key.capacity() > kMaxRetainedKeyBytes) {
+    std::string().swap(key);
+  }
+}
+
+}  // namespace
+
+std::string collation_key(std::string_view s, ExcelProfile profile, CollationStrength strength) {
+  std::string out;
+  key_into(locale_data(profile), s, strength, out);
   return out;
 }
 
@@ -1060,22 +1089,32 @@ int collate(std::string_view a, std::string_view b, ExcelProfile profile, Collat
   if (ascii_fast(L, a) && ascii_fast(L, b)) {
     return ascii_compare(L, a, b);
   }
-  return collate_key_compare(collation_key(a, profile, strength), collation_key(b, profile, strength));
+  KeyScratch& scratch = key_scratch();
+  key_into(L, a, strength, scratch.a);
+  key_into(L, b, strength, scratch.b);
+  const int cmp = collate_key_compare(scratch.a, scratch.b);
+  release_if_large(scratch.a);
+  release_if_large(scratch.b);
+  return cmp;
 }
 
 CollateQuery::CollateQuery(std::string_view query, ExcelProfile profile, CollationStrength strength)
-    : query_(query), profile_(profile), strength_(strength), ascii_(ascii_fast(locale_data(profile), query)) {
-  if (!ascii_) {
-    key_ = collation_key(query_, profile, strength);
-  }
-}
+    : query_(query),
+      key_(collation_key(query, profile, strength)),
+      profile_(profile),
+      strength_(strength),
+      ascii_(ascii_fast(locale_data(profile), query)) {}
 
 int CollateQuery::compare(std::string_view cell) const {
-  if (ascii_ && ascii_fast(locale_data(profile_), cell)) {
-    return ascii_compare(locale_data(profile_), cell, query_);
+  const LocaleData& L = locale_data(profile_);
+  if (ascii_ && ascii_fast(L, cell)) {
+    return ascii_compare(L, cell, query_);
   }
-  return collate_key_compare(collation_key(cell, profile_, strength_),
-                             ascii_ ? collation_key(query_, profile_, strength_) : key_);
+  std::string& cell_key = key_scratch().a;
+  key_into(L, cell, strength_, cell_key);
+  const int cmp = collate_key_compare(cell_key, key_);
+  release_if_large(cell_key);
+  return cmp;
 }
 
 int collate_key_compare(std::string_view key_a, std::string_view key_b) noexcept {

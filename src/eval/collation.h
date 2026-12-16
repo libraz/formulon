@@ -47,7 +47,6 @@ class CollateQuery {
 
  private:
   std::string query_;
-  // Empty when the query takes the ASCII fast path, whose comparison needs no key.
   std::string key_;
   ExcelProfile profile_;
   CollationStrength strength_;
