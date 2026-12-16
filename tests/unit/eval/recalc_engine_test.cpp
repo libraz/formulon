@@ -2265,5 +2265,24 @@ TEST(EditClosure, RemovingScopedNameCanCloseCycles) {
   EXPECT_TRUE(wb.counts_edits());
 }
 
+TEST(RecalcEngine, FrozenCycleMembersSitOutALaterWave) {
+  // A1:B1 is a volatile cycle that never settles, so with iteration off its members are frozen for the rest of the
+  // pass. C1 reads D1 through INDIRECT before D1 commits, which forces a second wave; volatility seeds A1 again there,
+  // but frozen members are pruned from the wave. One engine pass, so the edit settle of Workbook::recalc is not
+  // counted.
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=B1+1+RAND()*0")));     // A1
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=A1")));                // B1
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 2U, "=INDIRECT(\"D1\")")));  // C1
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 3U, "=2+3")));               // D1
+  auto stats = wb.recalc_engine().recalc(wb, default_registry(), CyclePass::kSkip);
+  ASSERT_TRUE(static_cast<bool>(stats));
+  EXPECT_EQ(stats.value().cycle_cells, 2U);
+  EXPECT_EQ(stats.value().cells_evaluated, 3U) << "D1, then C1 before and after it learns the D1 edge";
+  const Value c1 = CellValue(wb, 0U, 0U, 2U);
+  ASSERT_TRUE(c1.is_number());
+  EXPECT_DOUBLE_EQ(c1.as_number(), 5.0);
+}
+
 }  // namespace
 }  // namespace formulon::eval
