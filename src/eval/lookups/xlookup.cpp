@@ -204,6 +204,15 @@ std::size_t xlookup_scan(const std::vector<Value>& cells, const Value& lookup_va
     // against each other we re-use `xlookup_cmp` on the pair directly.
     const bool smaller = match_mode == XMatchMode::Smaller;
     std::size_t best = SIZE_MAX;
+    // A text best is keyed once, when it is taken, rather than on every pair comparison.
+    std::optional<CollateQuery> best_key;
+    const auto take = [&](std::size_t i) {
+      best = i;
+      best_key.reset();
+      if (cells[i].is_text()) {
+        best_key.emplace(cells[i].as_text(), profile, CollationStrength::kDynamic);
+      }
+    };
     for (std::size_t k = 0; k < n; ++k) {
       const std::size_t i = idx_at(k);
       int cmp = 0;
@@ -217,13 +226,14 @@ std::size_t xlookup_scan(const std::vector<Value>& cells, const Value& lookup_va
         continue;  // on the wrong side of lookup, not a candidate
       }
       if (best == SIZE_MAX) {
-        best = i;
+        take(i);
         continue;
       }
       // A candidate nearer the lookup than the current best replaces it.
       int pair_cmp = 0;
-      if (xlookup_cmp(cells[i], cells[best], profile, &pair_cmp) && (smaller ? pair_cmp > 0 : pair_cmp < 0)) {
-        best = i;
+      if (xlookup_cmp(cells[i], cells[best], profile, &pair_cmp, best_key.has_value() ? &best_key.value() : nullptr) &&
+          (smaller ? pair_cmp > 0 : pair_cmp < 0)) {
+        take(i);
       }
     }
     return best;
