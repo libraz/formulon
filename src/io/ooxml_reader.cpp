@@ -954,7 +954,7 @@ static Expected<OoxmlReadResult, Error> ReadOoxmlWithThreshold(ByteSpan bytes, s
   const std::vector<std::uint8_t>& wb_bytes = wb_bytes_or;
 
   pugi::xml_document wb_doc;
-  RETURN_IF_ERROR(load_xml_buffer(wb_doc, wb_bytes, "ooxml_reader", "workbook.xml"));
+  RETURN_IF_ERROR(load_xml_part(wb_doc, wb_bytes, "ooxml_reader", "workbook.xml", kNsSpreadsheetMl));
   pugi::xml_node wb_root = wb_doc.child("workbook");
   if (!wb_root) {
     return make_error(FormulonErrorCode::kIoSheetCorrupt, "workbook.xml: missing <workbook> root",
