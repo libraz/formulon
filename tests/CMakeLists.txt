@@ -837,6 +837,13 @@ add_test(
   COMMAND ${FORMULON_TEST_PYTHON} ${CMAKE_SOURCE_DIR}/tools/api/gen_migration_table.py --check
   WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
 )
+# Every renamed record keeps its field set against HEAD; loading the whole
+# ledger also catches a rename entry the rewriter cannot apply.
+add_test(
+  NAME ApiRenamesCheckFields
+  COMMAND ${FORMULON_TEST_PYTHON} ${CMAKE_SOURCE_DIR}/tools/api/apply_renames.py --check-fields
+  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+)
 # The CHANGELOG and the upgrade guide name only current or previous-release
 # identifiers; the unit tests include the check over the repository's files.
 add_test(
@@ -962,6 +969,7 @@ set_tests_properties(
   ApiNamesValidate
   ApiFieldDocs
   ApiMigrationTableDrift
+  ApiRenamesCheckFields
   ApiChangelogIdentifiers
   FacadeTablesCodegenDrift
   FacadeTablesAdoptionTests

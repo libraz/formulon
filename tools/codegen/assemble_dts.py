@@ -68,7 +68,9 @@ def render_tree(root: Path = REPO_ROOT) -> Dict[str, str]:
 def render_revision(root: Path, rev: str) -> Optional[Dict[str, str]]:
     """Both outputs as commit ``rev``'s fragments assemble them, or None when it has none."""
     listing = subprocess.run(
-        ["git", "-C", str(root), "ls-tree", "--name-only", f"{rev}:{FRAGMENT_DIR}"], capture_output=True, text=True
+        ["git", "-C", str(root), "ls-tree", "--full-tree", "--name-only", f"{rev}:{FRAGMENT_DIR}"],
+        capture_output=True,
+        text=True,
     )
     if listing.returncode != 0:
         return None

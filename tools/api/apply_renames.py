@@ -69,8 +69,9 @@ EXCLUDED_FILES = frozenset(
         # The convention checker's own tests use former names as rule fixtures.
         "tools/dev/binding_drift_test.py",
         "tools/dev/binding_drift/api_conventions_adoption_test.py",
-        # The changelog's before/after prose names the former spellings on purpose.
+        # The changelog and its archive of released sections name the former spellings on purpose.
         "CHANGELOG.md",
+        "docs/releases/changelog-archive.md",
         # Prove with @ts-expect-error / synthetic fixtures that former names are rejected.
         "packages/npm/test/types/api.typecheck.ts",
         "tools/dev/binding_drift/api_conventions_consistency_test.py",

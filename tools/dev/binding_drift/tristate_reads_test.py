@@ -13,7 +13,7 @@ from tempfile import TemporaryDirectory
 from tools.dev.binding_drift.tristate_reads import check_tristate_reads, tristate_fields, unmarked_tristate_fields
 
 HEADER = """
-typedef struct fm_page_break_t { uint32_t row; int32_t manual; /* fm_tristate_t */ } fm_page_break_t;
+typedef struct fm_row_break_t { uint32_t row; int32_t manual; /* fm_tristate_t */ } fm_row_break_t;
 typedef struct fm_cfvo_t { int32_t gte; /* fm_tristate_t */ int32_t hidden; } fm_cfvo_t;
 typedef struct fm_other_t { int32_t hidden; /* fm_tristate_t */ } fm_other_t;
 """

@@ -5533,7 +5533,7 @@ entries:
     surfaces: [c]
     exception: "C-only index enumeration of written storage slots; bindings read the same cells as Sheet.listCells / getCellsInRange (content, paged) plus listCellXfIndices (formatted blanks)"
     was: { c: fm_workbook_cell_count, js: cellCount }
-    drop: { js: getCellCount, py: get_cell_count, closes: R25.count, note: { js: "use Sheet.listCells(range?): readonly RangeCell[] (stored cells with content, row-major); formatted blanks through SheetOoxml.listCellXfIndices; no index-addressed enumeration of storage slots; count is the length of the returned array" } }
+    drop: { js: cellCount, py: cell_count, closes: R25.count, note: { js: "use Sheet.listCells(range?): readonly RangeCell[] (stored cells with content, row-major); formatted blanks through SheetOoxml.listCellXfIndices; no index-addressed enumeration of storage slots; count is the length of the returned array" } }
   cell.get_at:
     kind: op
     scope: sheet
@@ -5544,7 +5544,7 @@ entries:
     surfaces: [c]
     exception: "C-only index enumeration of written storage slots; bindings read the same cells as Sheet.listCells / getCellsInRange (content, paged) plus listCellXfIndices (formatted blanks)"
     was: { c: fm_workbook_cell_at, js: cellAt }
-    drop: { js: getCellAt, py: get_cell_at, closes: R25.count, note: { js: "use Sheet.listCells(range?): readonly RangeCell[] (stored cells with content, row-major); formatted blanks through SheetOoxml.listCellXfIndices; no index-addressed enumeration of storage slots; count is the length of the returned array" } }
+    drop: { js: cellAt, py: cell_at, closes: R25.count, note: { js: "use Sheet.listCells(range?): readonly RangeCell[] (stored cells with content, row-major); formatted blanks through SheetOoxml.listCellXfIndices; no index-addressed enumeration of storage slots; count is the length of the returned array" } }
   formula.get:
     kind: op
     scope: sheet
