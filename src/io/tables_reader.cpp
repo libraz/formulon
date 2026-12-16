@@ -116,7 +116,7 @@ std::string CaptureExtraAttrs(const pugi::xml_node& node, bool root) {
 Expected<TableMetadata, Error> read_table(const std::vector<std::uint8_t>& table_bytes, std::size_t sheet_index,
                                           ReadDiagnostics* diagnostics) {
   pugi::xml_document doc;
-  RETURN_IF_ERROR(load_xml_buffer(doc, table_bytes, "tables_reader", "table*.xml"));
+  RETURN_IF_ERROR(load_xml_part(doc, table_bytes, "tables_reader", "table*.xml", kNsSpreadsheetMl));
   pugi::xml_node root = doc.child("table");
   if (!root) {
     return make_error(FormulonErrorCode::kIoContentTypeInvalid, "table*.xml: missing <table> root",
