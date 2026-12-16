@@ -87,6 +87,19 @@ struct CellNodeIdOrder {
   }
 };
 
+/// Relocation of one sheet's cells by a structural edit. `apply(context, row, col)` moves the coordinates in
+/// place and returns false when the edit removes the cell. It must be injective on the cells it keeps.
+struct CellRelocation {
+  std::uint16_t sheet_id = 0;
+  bool (*apply)(const void* context, std::uint32_t& row, std::uint32_t& col) noexcept = nullptr;
+  const void* context = nullptr;
+
+  /// Moves `node` in place; false when it is removed. Cells on other sheets and range nodes stay.
+  bool relocate(CellNodeId& node) const noexcept {
+    return node.sheet_id != sheet_id || apply(context, node.row, node.col);
+  }
+};
+
 /// Hash for `CellNodeId` suitable for `std::unordered_map` /
 /// `std::unordered_set`. Column-major packing: distinct for every sheet cell,
 /// and a run of rows down one column lands in consecutive buckets.
@@ -277,6 +290,11 @@ class DepGraph {
   /// `dependent` (i.e. who reads `dependent`) are left intact — call
   /// `remove_node` if the node itself is going away.
   void clear_dependencies_of(CellNodeId dependent);
+
+  /// Moves every cell node `relocation` relocates to its new key, keeping each edge's provenance and every
+  /// adjacency order. Dynamic-reference provenance on an edge touching a moved node is dropped, since its reader
+  /// relearns it when it next runs. Cells the relocation removes must have no edges left.
+  void rekey_cells(const CellRelocation& relocation);
 
   /// Removes `node` from the graph entirely.
   ///

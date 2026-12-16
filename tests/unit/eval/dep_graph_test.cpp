@@ -57,6 +57,24 @@ int SccIndexOf(const std::vector<std::vector<CellNodeId>>& sccs, CellNodeId id) 
   return -1;
 }
 
+// Row shift on one sheet: rows at or past `index` move by `delta`; with a negative delta the rows
+// `[index + delta, index)` are removed.
+struct RowShift {
+  std::uint32_t index;
+  std::int32_t delta;
+};
+
+bool ApplyRowShift(const void* context, std::uint32_t& row, std::uint32_t& /*col*/) noexcept {
+  const RowShift& shift = *static_cast<const RowShift*>(context);
+  if (shift.delta < 0 && row < shift.index && row >= shift.index - static_cast<std::uint32_t>(-shift.delta)) {
+    return false;
+  }
+  if (row >= shift.index) {
+    row = static_cast<std::uint32_t>(static_cast<std::int64_t>(row) + shift.delta);
+  }
+  return true;
+}
+
 TEST(DepGraph, EmptyGraph) {
   DepGraph g;
   EXPECT_TRUE(g.empty());
@@ -753,6 +771,81 @@ TEST(DepGraph, NodeIdEqualityAndHash) {
     }
   }
   EXPECT_EQ(hashes.size(), 300U * 300U);
+}
+
+TEST(DepGraph, RekeyCellsMovesEdgesAndKeepsStaticProvenance) {
+  DepGraph g;
+  const CellNodeId a1 = Make(0, 0, 0);
+  const CellNodeId a3 = Make(0, 2, 0);
+  const CellNodeId c5 = Make(0, 4, 2);
+  const CellNodeId other = Make(1, 0, 1);
+  const CellNodeId producer = Make(0, 9, 0);
+  const CellNodeId watcher = Make(0, 1, 3);
+  g.add_dependency(c5, a3);
+  g.add_dependency(c5, a1);
+  g.add_dependency(a3, a1);
+  g.add_dependency(other, a3);
+  g.add_dependency(c5, c5);
+  g.replace_dependencies(DepGraph::DependencySource::kSpillFootprint, {{watcher, producer}});
+  g.replace_dynamic_dependencies(other, {c5});
+  const std::size_t nodes = g.node_count();
+
+  const RowShift shift{2, 1};
+  g.rekey_cells(CellRelocation{0, &ApplyRowShift, &shift});
+
+  const CellNodeId a3_new = Make(0, 3, 0);
+  const CellNodeId c5_new = Make(0, 5, 2);
+  const CellNodeId producer_new = Make(0, 10, 0);
+  EXPECT_EQ(g.node_count(), nodes);
+  EXPECT_EQ(g.dependencies_of(c5_new), (std::vector<CellNodeId>{a3_new, a1, c5_new}));
+  EXPECT_EQ(Sorted(g.dependents_of(a1)), Sorted({a3_new, c5_new}));
+  EXPECT_EQ(Sorted(g.dependents_of(a3_new)), Sorted({c5_new, other}));
+  EXPECT_TRUE(g.dependencies_of(c5).empty());
+  EXPECT_TRUE(g.dependents_of(a3).empty());
+  EXPECT_EQ(g.dependencies_of(other), std::vector<CellNodeId>{a3_new});
+  EXPECT_FALSE(g.has_dynamic_dependencies(other));
+  EXPECT_TRUE(g.has_dependency_source(watcher, producer_new, DepGraph::DependencySource::kSpillFootprint));
+  EXPECT_EQ(g.source_edge_count(DepGraph::DependencySource::kSpillFootprint), 1U);
+  EXPECT_EQ(g.source_edge_count(DepGraph::DependencySource::kDynamicReference), 0U);
+  EXPECT_TRUE(g.has_dependency_source(c5_new, c5_new, DepGraph::DependencySource::kAuthored));
+}
+
+TEST(DepGraph, RekeyCellsMovesOntoAnotherMovedCellsOldKey) {
+  DepGraph g;
+  const CellNodeId b2 = Make(0, 1, 1);
+  const CellNodeId b3 = Make(0, 2, 1);
+  const CellNodeId b4 = Make(0, 3, 1);
+  g.add_dependency(b4, b3);
+  g.add_dependency(b3, b2);
+  const std::uint64_t revision = g.revision();
+
+  const RowShift shift{1, -1};
+  g.rekey_cells(CellRelocation{0, &ApplyRowShift, &shift});
+
+  const CellNodeId b1 = Make(0, 0, 1);
+  EXPECT_GT(g.revision(), revision);
+  EXPECT_EQ(g.node_count(), 3U);
+  EXPECT_EQ(g.dependencies_of(b3), std::vector<CellNodeId>{b2});
+  EXPECT_EQ(g.dependencies_of(b2), std::vector<CellNodeId>{b1});
+  EXPECT_TRUE(g.dependencies_of(b4).empty());
+  EXPECT_EQ(g.dependents_of(b1), std::vector<CellNodeId>{b2});
+  EXPECT_EQ(g.dependents_of(b2), std::vector<CellNodeId>{b3});
+  EXPECT_TRUE(g.dependents_of(b3).empty());
+  EXPECT_EQ(Lists(g.tarjan_scc_subset({b1, b2, b3})).size(), 3U);
+}
+
+TEST(DepGraph, RekeyCellsLeavesOtherSheetsAndUnmovedRowsAlone) {
+  DepGraph g;
+  const CellNodeId stay = Make(0, 0, 0);
+  const CellNodeId far = Make(2, 50, 0);
+  g.add_dependency(far, stay);
+  const std::uint64_t revision = g.revision();
+
+  const RowShift shift{10, 5};
+  g.rekey_cells(CellRelocation{0, &ApplyRowShift, &shift});
+
+  EXPECT_EQ(g.revision(), revision);
+  EXPECT_EQ(g.dependencies_of(far), std::vector<CellNodeId>{stay});
 }
 
 }  // namespace

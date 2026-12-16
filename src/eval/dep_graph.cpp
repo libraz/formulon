@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <initializer_list>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -478,6 +479,130 @@ void DepGraph::remove_node(CellNodeId node) {
   if (node_was_known && !is_range_node(node)) {
     --node_count_;
   }
+  end_revision_batch();
+}
+
+void DepGraph::rekey_cells(const CellRelocation& relocation) {
+  std::unordered_map<CellNodeId, CellNodeId, CellNodeIdHash> moved;
+  const auto note = [&](CellNodeId node) {
+    if (node.sheet_id != relocation.sheet_id) {
+      return;
+    }
+    CellNodeId to = node;
+    const bool kept = relocation.relocate(to);
+    assert(kept && "a removed cell must be detached before the re-key");
+    (void)kept;
+    if (to != node) {
+      moved.emplace(node, to);
+    }
+  };
+  for (const auto& entry : forward_) {
+    note(entry.first);
+  }
+  for (const auto& entry : reverse_) {
+    note(entry.first);
+  }
+  if (moved.empty()) {
+    return;
+  }
+  begin_revision_batch();
+
+  std::vector<Edge> learned;
+  for (const auto& entry : moved) {
+    if (const auto own = dynamic_by_dependent_.find(entry.first); own != dynamic_by_dependent_.end()) {
+      for (const CellNodeId dependency : own->second) {
+        learned.emplace_back(entry.first, dependency);
+      }
+    }
+    if (const auto readers = reverse_.find(entry.first); readers != reverse_.end()) {
+      for (const CellNodeId reader : readers->second) {
+        if (has_dependency_source(reader, entry.first, DependencySource::kDynamicReference)) {
+          learned.emplace_back(reader, entry.first);
+        }
+      }
+    }
+  }
+  for (const Edge& edge : learned) {
+    (void)remove_dependency_source(edge.first, edge.second, DependencySource::kDynamicReference);
+  }
+
+  const auto map = [&](CellNodeId node) {
+    const auto it = moved.find(node);
+    return it == moved.end() ? node : it->second;
+  };
+
+  // Detach the provenance of every edge with a moved endpoint; it is re-inserted under the new keys below.
+  std::vector<std::pair<Edge, std::uint8_t>> sources;
+  const auto take = [&](const Edge& edge) {
+    const auto it = edge_sources_.find(edge);
+    assert(it != edge_sources_.end());
+    assert((it->second & source_bit(DependencySource::kDynamicReference)) == 0U);
+    if ((it->second & source_bit(DependencySource::kSpillFootprint)) != 0U) {
+      spill_footprint_edges_.erase(edge);
+    }
+    sources.emplace_back(edge, it->second);
+    edge_sources_.erase(it);
+  };
+  std::unordered_set<CellNodeId, CellNodeIdHash> forward_keys;
+  std::unordered_set<CellNodeId, CellNodeIdHash> reverse_keys;
+  for (const auto& entry : moved) {
+    if (const auto deps = forward_.find(entry.first); deps != forward_.end()) {
+      forward_keys.insert(entry.first);
+      for (const CellNodeId dependency : deps->second) {
+        take(Edge{entry.first, dependency});
+        reverse_keys.insert(dependency);
+      }
+    }
+    if (const auto readers = reverse_.find(entry.first); readers != reverse_.end()) {
+      reverse_keys.insert(entry.first);
+      for (const CellNodeId reader : readers->second) {
+        forward_keys.insert(reader);
+        // An edge between two moved nodes was taken from its reader's side.
+        if (moved.count(reader) == 0U) {
+          take(Edge{reader, entry.first});
+        }
+      }
+    }
+  }
+  for (const auto& [edge, mask] : sources) {
+    const Edge to{map(edge.first), map(edge.second)};
+    const bool inserted = edge_sources_.emplace(to, mask).second;
+    assert(inserted);
+    (void)inserted;
+    if ((mask & source_bit(DependencySource::kSpillFootprint)) != 0U) {
+      spill_footprint_edges_.insert(to);
+    }
+  }
+
+  // Rewrite neighbour lists in place, which keeps their order, then move the buckets themselves.
+  for (const CellNodeId key : forward_keys) {
+    for (CellNodeId& dependency : forward_.find(key)->second) {
+      dependency = map(dependency);
+    }
+  }
+  for (const CellNodeId key : reverse_keys) {
+    for (CellNodeId& reader : reverse_.find(key)->second) {
+      reader = map(reader);
+    }
+  }
+  const auto move_buckets = [&](AdjacencyMap& adjacency) {
+    std::vector<AdjacencyMap::node_type> detached;
+    for (const auto& entry : moved) {
+      AdjacencyMap::node_type bucket = adjacency.extract(entry.first);
+      if (!bucket.empty()) {
+        bucket.key() = entry.second;
+        detached.push_back(std::move(bucket));
+      }
+    }
+    for (AdjacencyMap::node_type& bucket : detached) {
+      const bool inserted = adjacency.insert(std::move(bucket)).inserted;
+      assert(inserted);
+      (void)inserted;
+    }
+  };
+  move_buckets(forward_);
+  move_buckets(reverse_);
+  note_revision_change();
   end_revision_batch();
 }
 
