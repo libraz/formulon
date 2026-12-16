@@ -683,6 +683,17 @@ struct GridStart {
   double stored = 0.0;
 };
 
+// `node` when the nearest timeline group to it (searched from `j` down to
+// `floor_index`) lies beyond the tolerance, else that group's time. `*stored`
+// receives the group's time either way.
+double snap_to_group(const GridContext& g, const std::vector<double>& t, std::int64_t j, std::int64_t floor_index,
+                     double node, double* stored) {
+  double bestd = 0.0;
+  const std::int64_t at = nearest_group(t, j, floor_index, node, &bestd);
+  *stored = elem(t, at);
+  return bit_compare(bestd, g.tol) == 1 ? node : *stored;
+}
+
 // Last grid node: anchored on the run of regular steps that covers most of
 // the series.
 bool first_node(const GridContext& g, const std::vector<double>& t, std::vector<double>* y, GridStart* out,
@@ -779,11 +790,11 @@ bool first_node(const GridContext& g, const std::vector<double>& t, std::vector<
     return false;
   }
   const std::int64_t lastg = group_start(t, last);
-  bool has_stored = false;
   double stored = 0.0;
   double cur_t = 0.0;
   if (lastg == anchor) {
     cur_t = elem(t, last);
+    stored = cur_t;
   } else {
     if (g.tl->months >= 1) {
       std::int64_t unused = 0;
@@ -796,14 +807,7 @@ bool first_node(const GridContext& g, const std::vector<double>& t, std::vector<
       v = mul_flush(v, g.step);
       cur_t = v + elem(t, anchor);
     }
-    double bestd = 0.0;
-    const std::int64_t at = nearest_group(t, lastg, anchor, cur_t, &bestd);
-    if (bit_compare(bestd, g.tol) == 1) {
-      has_stored = true;
-      stored = elem(t, at);
-    } else {
-      cur_t = elem(t, at);
-    }
+    cur_t = snap_to_group(g, t, lastg, anchor, cur_t, &stored);
   }
   const double lower = cur_t - g.half;
   double value = 0.0;
@@ -814,7 +818,7 @@ bool first_node(const GridContext& g, const std::vector<double>& t, std::vector<
   out->node = cur_t;
   out->value = value;
   out->first = first;
-  out->stored = has_stored ? stored : cur_t;
+  out->stored = stored;
   return true;
 }
 
@@ -853,16 +857,8 @@ bool previous_node(const GridContext& g, const std::vector<double>& t, std::vect
       node = cur_t - v;
     }
   }
-  double bestd = 0.0;
-  const std::int64_t at = nearest_group(t, x22, 0, node, &bestd);
-  bool has_stored = false;
   double stored = 0.0;
-  if (bit_compare(bestd, g.tol) == 1) {
-    has_stored = true;
-    stored = elem(t, at);
-  } else {
-    node = elem(t, at);
-  }
+  node = snap_to_group(g, t, x22, 0, node, &stored);
   const double lower2 = node - g.half;
   double value = 0.0;
   std::int64_t first = 0;
@@ -873,7 +869,7 @@ bool previous_node(const GridContext& g, const std::vector<double>& t, std::vect
   out->steps = steps;
   out->value = value;
   out->first = first;
-  out->stored = has_stored ? stored : node;
+  out->stored = stored;
   return true;
 }
 
