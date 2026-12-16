@@ -30,6 +30,7 @@
 
 using formulon::effective_num_fmt;
 using formulon::c_api::parts::add_num_fmt_code;
+using formulon::c_api::parts::append_custom_num_fmt;
 using formulon::c_api::parts::border_key;
 using formulon::c_api::parts::check_cell_xf_index;
 using formulon::c_api::parts::check_finite_non_negative;
@@ -51,7 +52,6 @@ using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::num_fmt_id_known;
-using formulon::c_api::parts::precondition_failed;
 using formulon::c_api::parts::set_binding_error;
 using formulon::c_api::parts::text_or_empty;
 using formulon::c_api::parts::validate;
@@ -816,19 +816,12 @@ extern "C" fm_status_t fm_workbook_add_batch(fm_workbook_t* wb, const fm_styles_
       staged_num_fmt_ids[i] = existing->second;
       continue;
     }
-    if (next_num_fmt_id >= std::numeric_limits<std::uint16_t>::max()) {
-      return precondition_failed("custom numFmtId space exhausted",
-                                 "max_num_fmt_id=" + std::to_string(std::numeric_limits<std::uint16_t>::max()));
+    std::uint16_t appended_id = 0;
+    if (fm_status_t rc = append_custom_num_fmt(staged, code, next_num_fmt_id, &appended_id); rc != 0) {
+      return rc;
     }
-    const std::uint32_t candidate_num_fmt_id = next_num_fmt_id + 1U;
-    num_fmts.emplace(code, static_cast<std::uint16_t>(candidate_num_fmt_id));
-    ++next_num_fmt_id;
-    staged.num_fmt_strings.push_back(code);
-    formulon::NumFmtRecord record;
-    record.id = static_cast<std::uint16_t>(next_num_fmt_id);
-    record.format_string_index = static_cast<uint32_t>(staged.num_fmt_strings.size() - 1U);
-    staged.num_fmts.push_back(record);
-    staged_num_fmt_ids[i] = record.id;
+    num_fmts.emplace(code, appended_id);
+    staged_num_fmt_ids[i] = appended_id;
   }
   ensure_default_cell_xf(staged);
   std::unordered_map<std::string, uint32_t> xfs;

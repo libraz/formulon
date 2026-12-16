@@ -569,6 +569,22 @@ std::optional<std::uint16_t> builtin_num_fmt_id_for_code(const formulon::StylesT
   return std::nullopt;
 }
 
+fm_status_t append_custom_num_fmt(formulon::StylesTable& styles, const std::string& code, std::uint32_t& next_id,
+                                  std::uint16_t* out_id) {
+  if (next_id >= std::numeric_limits<std::uint16_t>::max()) {
+    return precondition_failed("custom numFmtId space exhausted",
+                               "max_num_fmt_id=" + std::to_string(std::numeric_limits<std::uint16_t>::max()));
+  }
+  ++next_id;
+  styles.num_fmt_strings.push_back(code);
+  formulon::NumFmtRecord rec;
+  rec.id = static_cast<std::uint16_t>(next_id);
+  rec.format_string_index = static_cast<std::uint32_t>(styles.num_fmt_strings.size() - 1);
+  styles.num_fmts.push_back(rec);
+  *out_id = rec.id;
+  return 0;
+}
+
 fm_status_t add_num_fmt_code(formulon::Workbook& wb, const std::string& code, std::uint32_t* out_id) {
   // Step 1: a built-in slot whose profile-rendered code is `code`. A custom
   // record may override the built-in.
@@ -598,18 +614,11 @@ fm_status_t add_num_fmt_code(formulon::Workbook& wb, const std::string& code, st
       next_id = n.id;
     }
   }
-  if (next_id >= std::numeric_limits<std::uint16_t>::max()) {
-    return set_binding_error(formulon::FormulonErrorCode::kPreconditionFailed, "custom numFmtId space exhausted",
-                             "max_num_fmt_id=" + std::to_string(std::numeric_limits<std::uint16_t>::max()));
+  std::uint16_t id = 0;
+  if (auto rc = append_custom_num_fmt(styles, code, next_id, &id); rc != 0) {
+    return rc;
   }
-  ++next_id;
-
-  styles.num_fmt_strings.push_back(code);
-  formulon::NumFmtRecord rec;
-  rec.id = static_cast<std::uint16_t>(next_id);
-  rec.format_string_index = static_cast<std::uint32_t>(styles.num_fmt_strings.size() - 1);
-  styles.num_fmts.push_back(rec);
-  *out_id = static_cast<std::uint16_t>(next_id);
+  *out_id = id;
   return 0;
 }
 

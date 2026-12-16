@@ -492,6 +492,12 @@ std::optional<std::uint16_t> builtin_num_fmt_id_for_code(const formulon::StylesT
 // appended custom id.
 fm_status_t add_num_fmt_code(formulon::Workbook& wb, const std::string& code, std::uint32_t* out_id);
 
+// Appends `code` to `styles` as a new custom number format whose id is `next_id + 1`, advancing `next_id` to it
+// and writing it to `*out_id`. `next_id` is the largest id in use (at least `kLastBuiltinNumFmtId`).
+// kPreconditionFailed, with `styles`, `next_id` and `*out_id` untouched, when the 16-bit id space is exhausted.
+fm_status_t append_custom_num_fmt(formulon::StylesTable& styles, const std::string& code, std::uint32_t& next_id,
+                                  std::uint16_t* out_id);
+
 // Converts a pivot `number_format` format code into the numFmtId text the
 // pivot model stores. NULL and `""` mean "no number format" and yield `""`;
 // anything else resolves as `add_num_fmt_code` does.
