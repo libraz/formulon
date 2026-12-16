@@ -220,17 +220,27 @@ void emit_fraction_digits(const Section& section, std::string_view fmt, std::str
   }
 }
 
-}  // namespace
+// The kind of the token at `index`.
+Tok kind_at(const Section& section, int index) {
+  return section.tokens[static_cast<std::size_t>(index)].kind;
+}
 
-FormatStatus render_fraction(const Section& section, std::string_view fmt, double value, std::string& out) {
-  // Sign: emit minus prefix on the rendered form for negative values, then
-  // operate on the absolute magnitude. Excel's fraction format does not
-  // honour `?`/`#` for sign placement -- the leading `-` is unconditional.
-  const bool negative = value < 0.0;
-  const double abs_v = std::fabs(value);
+// A group separator or a literal between integer placeholders splits nothing; the placeholders on both sides
+// all count.
+bool joins_integer(Tok kind) {
+  return kind == Tok::Comma || kind == Tok::Literal || kind == Tok::Space;
+}
 
-  const bool has_int_group = section.fraction_int_max_digits > 0;
+// The magnitude as a whole part plus `fraction_num / den`.
+struct FractionValue {
+  double integer_part = 0.0;
+  std::uint64_t fraction_num = 0;
+  std::uint64_t den = 1;
+};
 
+// False when a fraction rounding up to 1 carries the whole part past the
+// finite range.
+bool resolve_fraction_value(const Section& section, double abs_v, bool has_int_group, FractionValue* out) {
   // Split the magnitude before approximation. The bounded search only needs
   // the fractional part, while an improper numerator is assembled as
   // `whole * denominator + fraction_numerator` below using decimal strings.
@@ -257,69 +267,61 @@ FormatStatus render_fraction(const Section& section, std::string_view fmt, doubl
   if (has_int_group && fraction_num == den) {
     integer_part += 1.0;
     if (!std::isfinite(integer_part)) {
-      return FormatStatus::kOverflow;
+      return false;
     }
     fraction_num = 0;
     den = 1;
   }
-  const int int_end = section.fraction_int_end;
+  *out = FractionValue{integer_part, fraction_num, den};
+  return true;
+}
+
+// Where the integer group starts and how the fraction group shows.
+struct FractionLayout {
+  int int_begin = 0;
+  bool literal_numerator = false;
+  bool blank_fraction = false;
+  bool drop_fraction = false;
+};
+
+FractionLayout analyze_fraction_layout(const Section& section, bool has_int_group, std::uint64_t fraction_num) {
   const int num_begin = section.fraction_num_begin;
   const int num_end = section.fraction_num_end;
-  const int den_begin = section.fraction_den_begin;
   const int den_end = section.fraction_den_end;
-  const int slash_index = section.fraction_slash_index;
-  const auto kind_at = [&](int index) { return section.tokens[static_cast<std::size_t>(index)].kind; };
-  // A group separator or a literal between integer placeholders splits nothing; the placeholders on both sides
-  // all count.
   int int_begin = section.fraction_int_begin;
-  const auto joins_integer = [&](Tok kind) { return kind == Tok::Comma || kind == Tok::Literal || kind == Tok::Space; };
-  while (has_int_group && int_begin >= 2 && joins_integer(kind_at(int_begin - 1)) &&
-         is_digit_placeholder(kind_at(int_begin - 2))) {
+  while (has_int_group && int_begin >= 2 && joins_integer(kind_at(section, int_begin - 1)) &&
+         is_digit_placeholder(kind_at(section, int_begin - 2))) {
     int_begin -= 2;
-    while (int_begin > 0 && is_digit_placeholder(kind_at(int_begin - 1))) {
+    while (int_begin > 0 && is_digit_placeholder(kind_at(section, int_begin - 1))) {
       --int_begin;
     }
   }
-  const bool literal_numerator = kind_at(num_begin) == Tok::Literal;
+  const bool literal_numerator = kind_at(section, num_begin) == Tok::Literal;
   bool zero_placeholder_numerator = false;
   for (int k = num_begin; k < num_end; ++k) {
-    zero_placeholder_numerator = zero_placeholder_numerator || kind_at(k) == Tok::DigitZero;
+    zero_placeholder_numerator = zero_placeholder_numerator || kind_at(section, k) == Tok::DigitZero;
   }
   bool pad_placeholder = false;
   for (int k = has_int_group ? int_begin : num_begin; k < den_end; ++k) {
-    pad_placeholder = pad_placeholder || kind_at(k) == Tok::DigitPad;
+    pad_placeholder = pad_placeholder || kind_at(section, k) == Tok::DigitPad;
   }
   // A whole value hides its fraction: with a `0` numerator placeholder it still
   // reads `0/1`; with a `?` anywhere the group keeps its width in blanks; else
   // the group, separator included, is dropped.
   const bool whole_value = has_int_group && fraction_num == 0 && !zero_placeholder_numerator;
-  const bool blank_fraction = whole_value && pad_placeholder;
-  const bool drop_fraction = whole_value && !pad_placeholder;
-  char int_buf[400];
-  const int int_len = format_fixed(int_buf, sizeof(int_buf), integer_part, 0);
-  if (int_len < 0 || static_cast<std::size_t>(int_len) >= sizeof(int_buf)) {
-    return FormatStatus::kOverflow;
-  }
-  std::string int_digits(int_buf, int_len > 0 ? static_cast<std::size_t>(int_len) : 0U);
-  cap_integer_significant_digits(&int_digits);
-  const std::string numerator_digits =
-      has_int_group ? std::to_string(fraction_num) : add_decimal(multiply_decimal(int_digits, den), fraction_num);
-  const std::string denominator_digits = std::to_string(den);
+  return FractionLayout{int_begin, literal_numerator, whole_value && pad_placeholder, whole_value && !pad_placeholder};
+}
 
-  std::string result;
-  if (negative) {
-    result.push_back('-');
-  }
-
-  // Walk the section's token stream: literals before the integer group (or the
-  // numerator when there is none), the integer group, the literals up to the
-  // numerator, the numerator group, the slash, the denominator group, then the
-  // trailing literals.
-  const std::size_t n_tokens = section.tokens.size();
+// Writes a fraction section's tokens into `result`; `i` is the next token.
+struct FractionEmitter {
+  const Section& section;
+  std::string_view fmt;
+  std::string& result;
+  std::size_t i = 0;
 
   // Emits a single token verbatim (literals only; other tokens inside a
   // fraction section are skipped).
-  auto emit_token_verbatim = [&](std::size_t idx) {
+  void emit_token_verbatim(std::size_t idx) {
     const Token& tk = section.tokens[idx];
     if (tk.kind == Tok::Literal && tk.lit_end > tk.lit_begin) {
       result.append(fmt.data() + tk.lit_begin, tk.lit_end - tk.lit_begin);
@@ -328,79 +330,71 @@ FormatStatus render_fraction(const Section& section, std::string_view fmt, doubl
     } else if (tk.kind == Tok::Percent) {
       append_percent(result, fmt, tk);
     }
-  };
+  }
 
-  std::size_t i = 0;
-  // 1) Pre-integer / pre-numerator literals.
-  const int leading_stop = has_int_group ? int_begin : num_begin;
-  while (i < static_cast<std::size_t>(leading_stop)) {
-    emit_token_verbatim(i);
-    ++i;
-  }
-  // 2) Integer group.
-  if (has_int_group) {
-    // A zero integer under a visible fraction takes only the placeholders'
-    // padding (`0` -> '0', `?` -> blank, `#` -> nothing); a whole value shows
-    // its integer, zero included.
-    const bool fraction_visible = !blank_fraction && !drop_fraction;
-    const std::string_view shown_digits = integer_part == 0.0 && fraction_visible ? "" : std::string_view(int_digits);
-    emit_fraction_digits(section, fmt, shown_digits, int_begin, int_end, result);
-    i = static_cast<std::size_t>(int_end);
-    if (blank_fraction) {
-      for (; i < static_cast<std::size_t>(den_end); ++i) {
-        const Token& tk = section.tokens[i];
-        if (tk.kind == Tok::Literal) {
-          for (std::size_t k = tk.lit_begin; k < tk.lit_end; k += utf8_scalar_width(fmt, k)) {
-            result.push_back(' ');
-          }
-        } else {
-          result.push_back(' ');
-        }
-      }
-    } else if (drop_fraction) {
-      i = static_cast<std::size_t>(den_end);
-    } else {
-      // 3) Literals between the integer group and the numerator (typically a
-      // single space). An empty integer before an optional numerator digit
-      // takes no separator.
-      bool int_all_optional = true;
-      for (int k = int_begin; k < int_end; ++k) {
-        int_all_optional = int_all_optional && (kind_at(k) == Tok::DigitOpt || joins_integer(kind_at(k)));
-      }
-      const bool skip_separator = integer_part == 0.0 && int_all_optional && kind_at(num_begin) == Tok::DigitOpt;
-      while (i < static_cast<std::size_t>(num_begin)) {
-        if (!skip_separator) {
-          emit_token_verbatim(i);
-        }
-        ++i;
-      }
-    }
-  }
-  if (blank_fraction || drop_fraction) {
-    while (i < n_tokens) {
+  // Emits the tokens from `i` up to `stop` verbatim.
+  void emit_through(std::size_t stop) {
+    while (i < stop) {
       emit_token_verbatim(i);
       ++i;
     }
-    out.append(result);
-    return FormatStatus::kOk;
   }
-  // 4) Numerator group: literal digits print as written.
-  if (literal_numerator) {
-    for (int k = num_begin; k < num_end; ++k) {
-      emit_token_verbatim(static_cast<std::size_t>(k));
+};
+
+// The integer group, then a blanked fraction, the dropped one, or the
+// literals up to the numerator.
+void emit_integer_group(FractionEmitter& em, const FractionLayout& layout, double integer_part,
+                        std::string_view int_digits) {
+  const Section& section = em.section;
+  const std::string_view fmt = em.fmt;
+  std::string& result = em.result;
+  const int int_begin = layout.int_begin;
+  const int int_end = section.fraction_int_end;
+  const int num_begin = section.fraction_num_begin;
+  const int den_end = section.fraction_den_end;
+  // A zero integer under a visible fraction takes only the placeholders'
+  // padding (`0` -> '0', `?` -> blank, `#` -> nothing); a whole value shows
+  // its integer, zero included.
+  const bool fraction_visible = !layout.blank_fraction && !layout.drop_fraction;
+  const std::string_view shown_digits = integer_part == 0.0 && fraction_visible ? "" : int_digits;
+  emit_fraction_digits(section, fmt, shown_digits, int_begin, int_end, result);
+  em.i = static_cast<std::size_t>(int_end);
+  if (layout.blank_fraction) {
+    for (; em.i < static_cast<std::size_t>(den_end); ++em.i) {
+      const Token& tk = section.tokens[em.i];
+      if (tk.kind == Tok::Literal) {
+        for (std::size_t k = tk.lit_begin; k < tk.lit_end; k += utf8_scalar_width(fmt, k)) {
+          result.push_back(' ');
+        }
+      } else {
+        result.push_back(' ');
+      }
     }
+  } else if (layout.drop_fraction) {
+    em.i = static_cast<std::size_t>(den_end);
   } else {
-    emit_fraction_digits(section, fmt, numerator_digits, num_begin, num_end, result);
+    // 3) Literals between the integer group and the numerator (typically a
+    // single space). An empty integer before an optional numerator digit
+    // takes no separator.
+    bool int_all_optional = true;
+    for (int k = int_begin; k < int_end; ++k) {
+      int_all_optional =
+          int_all_optional && (kind_at(section, k) == Tok::DigitOpt || joins_integer(kind_at(section, k)));
+    }
+    const bool skip_separator = integer_part == 0.0 && int_all_optional && kind_at(section, num_begin) == Tok::DigitOpt;
+    while (em.i < static_cast<std::size_t>(num_begin)) {
+      if (!skip_separator) {
+        em.emit_token_verbatim(em.i);
+      }
+      ++em.i;
+    }
   }
-  i = static_cast<std::size_t>(num_end);
-  // 5) Literals up to the slash; the slash itself writes `/` even when spelled `／`.
-  while (i < static_cast<std::size_t>(slash_index)) {
-    emit_token_verbatim(i);
-    ++i;
-  }
-  result.push_back('/');
-  ++i;
-  // 6) Denominator group.
+}
+
+void emit_denominator(const Section& section, std::string_view fmt, const std::string& denominator_digits,
+                      std::string& result) {
+  const int den_begin = section.fraction_den_begin;
+  const int den_end = section.fraction_den_end;
   if (section.fraction_fixed_denominator) {
     // A zero-prefixed fixed denominator shows zeros for its significant width, then spaces (`/008` -> `0  `).
     const bool has_zero_prefix =
@@ -419,12 +413,77 @@ FormatStatus render_fraction(const Section& section, std::string_view fmt, doubl
         den_begin < den_end && section.tokens[static_cast<std::size_t>(den_begin)].kind != Tok::DigitZero;
     emit_fraction_digits(section, fmt, denominator_digits, den_begin, den_end, result, denominator_trailing_pad);
   }
-  i = static_cast<std::size_t>(den_end);
-  // 7) Trailing literals.
-  while (i < n_tokens) {
-    emit_token_verbatim(i);
-    ++i;
+}
+
+}  // namespace
+
+FormatStatus render_fraction(const Section& section, std::string_view fmt, double value, std::string& out) {
+  // Sign: emit minus prefix on the rendered form for negative values, then
+  // operate on the absolute magnitude. Excel's fraction format does not
+  // honour `?`/`#` for sign placement -- the leading `-` is unconditional.
+  const bool negative = value < 0.0;
+  const double abs_v = std::fabs(value);
+
+  const bool has_int_group = section.fraction_int_max_digits > 0;
+  FractionValue fv;
+  if (!resolve_fraction_value(section, abs_v, has_int_group, &fv)) {
+    return FormatStatus::kOverflow;
   }
+  const FractionLayout layout = analyze_fraction_layout(section, has_int_group, fv.fraction_num);
+  const int num_begin = section.fraction_num_begin;
+  const int num_end = section.fraction_num_end;
+  char int_buf[400];
+  const int int_len = format_fixed(int_buf, sizeof(int_buf), fv.integer_part, 0);
+  if (int_len < 0 || static_cast<std::size_t>(int_len) >= sizeof(int_buf)) {
+    return FormatStatus::kOverflow;
+  }
+  std::string int_digits(int_buf, int_len > 0 ? static_cast<std::size_t>(int_len) : 0U);
+  cap_integer_significant_digits(&int_digits);
+  const std::string numerator_digits = has_int_group
+                                           ? std::to_string(fv.fraction_num)
+                                           : add_decimal(multiply_decimal(int_digits, fv.den), fv.fraction_num);
+  const std::string denominator_digits = std::to_string(fv.den);
+
+  std::string result;
+  if (negative) {
+    result.push_back('-');
+  }
+
+  // Walk the section's token stream: literals before the integer group (or the
+  // numerator when there is none), the integer group, the literals up to the
+  // numerator, the numerator group, the slash, the denominator group, then the
+  // trailing literals.
+  const std::size_t n_tokens = section.tokens.size();
+  FractionEmitter em{section, fmt, result};
+  // 1) Pre-integer / pre-numerator literals.
+  em.emit_through(static_cast<std::size_t>(has_int_group ? layout.int_begin : num_begin));
+  // 2) Integer group.
+  if (has_int_group) {
+    emit_integer_group(em, layout, fv.integer_part, int_digits);
+  }
+  if (layout.blank_fraction || layout.drop_fraction) {
+    em.emit_through(n_tokens);
+    out.append(result);
+    return FormatStatus::kOk;
+  }
+  // 4) Numerator group: literal digits print as written.
+  if (layout.literal_numerator) {
+    for (int k = num_begin; k < num_end; ++k) {
+      em.emit_token_verbatim(static_cast<std::size_t>(k));
+    }
+  } else {
+    emit_fraction_digits(section, fmt, numerator_digits, num_begin, num_end, result);
+  }
+  em.i = static_cast<std::size_t>(num_end);
+  // 5) Literals up to the slash; the slash itself writes `/` even when spelled `／`.
+  em.emit_through(static_cast<std::size_t>(section.fraction_slash_index));
+  result.push_back('/');
+  ++em.i;
+  // 6) Denominator group.
+  emit_denominator(section, fmt, denominator_digits, result);
+  em.i = static_cast<std::size_t>(section.fraction_den_end);
+  // 7) Trailing literals.
+  em.emit_through(n_tokens);
 
   out.append(result);
   return FormatStatus::kOk;
