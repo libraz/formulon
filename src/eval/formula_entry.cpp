@@ -467,7 +467,7 @@ std::optional<ParseFailure> refused_entry_text(std::string_view formula, const W
   }
   PreparedFormula local;
   PreparedFormula& parsed = typed != nullptr ? *typed : local;
-  parsed.text = std::string(formula);
+  parsed = PreparedFormula(std::string(formula));
   parsed.root = parse_typed(parsed.text, parsed.arena);
   if (std::optional<ParseFailure> refused = refused_typed_table_reference(formula, parsed.root, book)) {
     return refused;
@@ -499,8 +499,8 @@ std::optional<ParseFailure> refused_anchor_array_call(std::string_view formula) 
 const AstNode* parse_entered_formula(std::string_view caller, std::string_view formula, PreparedFormula* parsed,
                                      ParseFailure* failure, EntryParse parse = &parse_formula_entry_with_diagnostics,
                                      PreparedFormula* typed = nullptr) {
-  std::string* stored = &parsed->text;
-  *stored = Workbook::normalize_formula_text(std::string(formula), Workbook::FormulaSource::kEntered);
+  *parsed = PreparedFormula(Workbook::normalize_formula_text(std::string(formula), Workbook::FormulaSource::kEntered));
+  const std::string* stored = &parsed->text;
   if (parser::has_refused_whitespace(formula, &is_builtin_function_name)) {
     *failure = whole_text_failure(ParseErrorCode::EntryRefusedWhitespace, caller);
     return nullptr;
