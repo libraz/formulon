@@ -123,7 +123,7 @@ TEST(LazyTableColumns, ShortCircuitFormsDeclareNoClass) {
   }
 }
 
-// The functions that read a reference or an array and refuse a lone value there, with the positions and the answer.
+// The functions that read a reference or an array and answer a lone value there, with the positions and the policy.
 TEST(LazyTableColumns, LoneValuePolicyRows) {
   struct Row {
     const char* name;
@@ -131,20 +131,14 @@ TEST(LazyTableColumns, LoneValuePolicyRows) {
     ScalarArg answer;
   };
   const Row rows[] = {
-      {"MATCH", ParamSet::kSecond, ScalarArg::kRejectNAOrTextValue},
-      {"IRR", ParamSet::kFirst, ScalarArg::kRejectNum},
-      {"MIRR", ParamSet::kFirst, ScalarArg::kRejectDiv0},
+      {"MATCH", ParamSet::kSecond, ScalarArg::kDeferNAOrTextValue},
       {"XIRR", ParamSet::kFirstAndSecond, ScalarArg::kRejectTextValue},
       {"XNPV", ParamSet::kAllButFirst, ScalarArg::kRejectTextValue},
       {"RANK", ParamSet::kSecond, ScalarArg::kRejectValue},
       {"RANK.EQ", ParamSet::kSecond, ScalarArg::kRejectValue},
       {"RANK.AVG", ParamSet::kSecond, ScalarArg::kRejectValue},
-      {"T.TEST", ParamSet::kFirstAndSecond, ScalarArg::kRejectNA},
-      {"TTEST", ParamSet::kFirstAndSecond, ScalarArg::kRejectNA},
-      {"F.TEST", ParamSet::kFirstAndSecond, ScalarArg::kRejectNA},
-      {"FTEST", ParamSet::kFirstAndSecond, ScalarArg::kRejectNA},
-      {"Z.TEST", ParamSet::kFirst, ScalarArg::kRejectNA},
-      {"ZTEST", ParamSet::kFirst, ScalarArg::kRejectNA},
+      {"Z.TEST", ParamSet::kFirst, ScalarArg::kRejectTextValue},
+      {"ZTEST", ParamSet::kFirst, ScalarArg::kRejectTextValue},
   };
   std::set<std::string> expected;
   for (const Row& row : rows) {

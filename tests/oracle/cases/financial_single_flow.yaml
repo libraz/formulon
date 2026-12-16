@@ -1,0 +1,14 @@
+suite: financial_single_flow
+description: A single cash flow in MIRR and IRR, as an array, a one-cell reference or a lone value, with the rate failures that answer first.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - { id: mirr_arr_neg, formula: "=MIRR({-5},0.1,0.1)" }
+  - { id: mirr_arr_pos, formula: "=MIRR({5},0.1,0.1)" }
+  - { id: mirr_ref_neg, setup: { A1: -5 }, formula: "=MIRR(A1,0.1,0.1)" }
+  - { id: mirr_ref_neg_text, setup: { A1: -5, A2: "x" }, formula: "=MIRR(A1:A2,0.1,0.1)" }
+  - { id: mirr_lone_neg, formula: "=MIRR(-5,0.1,0.1)" }
+  - { id: mirr_lone_neg_badrate, formula: "=MIRR(-5,\"x\",0.1)" }
+  - { id: mirr_arr_neg_lift, formula: "=INDEX(MIRR({-5},{0.1,0.2},0.1),2)" }
+  - { id: irr_arr_pos, formula: "=IRR({5})" }
+  - { id: irr_ref_neg, setup: { A1: -5 }, formula: "=IRR(A1)" }

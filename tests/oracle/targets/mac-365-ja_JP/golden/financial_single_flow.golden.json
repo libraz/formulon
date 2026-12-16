@@ -1,0 +1,117 @@
+{
+  "suite": "financial_single_flow",
+  "description": "A single cash flow in MIRR and IRR, as an array, a one-cell reference or a lone value, with the rate failures that answer first.",
+  "environment": {
+    "excel_version": "16.115.2",
+    "excel_locale": "ja-JP",
+    "date1904": false,
+    "iterative": false,
+    "generated_at": "2026-12-16T21:40:28Z"
+  },
+  "tolerance": {
+    "abs": 0.0,
+    "rel": 0.0
+  },
+  "cases": [
+    {
+      "id": "mirr_arr_neg",
+      "formula": "=MIRR({-5},0.1,0.1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "mirr_arr_pos",
+      "formula": "=MIRR({5},0.1,0.1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "mirr_ref_neg",
+      "formula": "=MIRR(A1,0.1,0.1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": -5.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "mirr_ref_neg_text",
+      "formula": "=MIRR(A1:A2,0.1,0.1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": -5.0
+        },
+        "A2": {
+          "kind": "text",
+          "value": "x"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "mirr_lone_neg",
+      "formula": "=MIRR(-5,0.1,0.1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "mirr_lone_neg_badrate",
+      "formula": "=MIRR(-5,\"x\",0.1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "mirr_arr_neg_lift",
+      "formula": "=INDEX(MIRR({-5},{0.1,0.2},0.1),2)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "irr_arr_pos",
+      "formula": "=IRR({5})",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "irr_ref_neg",
+      "formula": "=IRR(A1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": -5.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    }
+  ]
+}

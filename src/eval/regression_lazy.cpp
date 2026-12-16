@@ -98,8 +98,7 @@ std::variant<Value, NumericPairs> prepare_pairs(const parser::AstNode& call, Are
     return Value{Value::error(ErrorCode::Value)};
   }
   // Excel accepts a row-vs-column pairing here as long as the cell counts match.
-  return collect_numeric_pairs(call.as_call_arg(0), call.as_call_arg(1), arena, registry, ctx,
-                               /*allow_transpose=*/true);
+  return collect_numeric_pairs(call.as_call_arg(0), call.as_call_arg(1), arena, registry, ctx, PairRule::kRegression);
 }
 
 // Computes slope / intercept together since INTERCEPT is just
@@ -342,8 +341,8 @@ Value eval_forecast_linear_lazy(const parser::AstNode& call, Arena& arena, const
     }
   }
 
-  const auto prepared = collect_numeric_pairs(call.as_call_arg(1), call.as_call_arg(2), arena, registry, ctx,
-                                              /*allow_transpose=*/true);
+  const auto prepared =
+      collect_numeric_pairs(call.as_call_arg(1), call.as_call_arg(2), arena, registry, ctx, PairRule::kRegression);
   double slope = 0.0;
   double intercept = 0.0;
   Value err = Value::blank();

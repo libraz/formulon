@@ -158,8 +158,8 @@ Value literal_text_failure(const std::optional<ErrorOriginSnapshot>& origin) {
   return Value::error(ErrorCode::Value);
 }
 
-// The error a lone value (neither a reference nor an array) answers in a
-// parameter under `policy`, or nullopt when it is accepted.
+// The error a lone value (neither a reference nor an array) answers at once
+// in a parameter under `policy`, or nullopt when it is accepted or deferred.
 std::optional<ErrorCode> lone_value_error(ScalarArg policy, const Value& v) {
   if (v.is_ref() || v.is_array() || v.is_error()) {
     return std::nullopt;
@@ -178,9 +178,19 @@ std::optional<ErrorCode> lone_value_error(ScalarArg policy, const Value& v) {
     case ScalarArg::kRejectNAOrTextValue:
       return v.is_text() ? ErrorCode::Value : ErrorCode::NA;
     case ScalarArg::kRejectTextValue:
+    case ScalarArg::kDeferNAOrTextValue:
       return v.is_text() ? std::optional<ErrorCode>(ErrorCode::Value) : std::nullopt;
   }
   return std::nullopt;
+}
+
+// The error a lone value answers under a deferred `policy` once the impl, reading it as a 1x1 array, has
+// succeeded; nullopt when nothing is deferred.
+std::optional<ErrorCode> deferred_lone_value_error(ScalarArg policy, const Value& v) {
+  if (policy != ScalarArg::kDeferNAOrTextValue || v.is_ref() || v.is_array() || v.is_error() || v.is_text()) {
+    return std::nullopt;
+  }
+  return ErrorCode::NA;
 }
 
 // A node that names a reference where it is written, read by the impl itself.
@@ -374,7 +384,8 @@ Value map_reshaped(const Value& result, const ReshapeSource& source, Arena& aren
 
 // Evaluates the arguments of a lazy call that `entry` reads before its impl:
 // a lone value under the lone-value policy is replaced by the error the
-// policy answers; a grid in a classed position is read by its class, and one
+// policy answers, or, under a deferred policy, by a 1x1 array with the error
+// left in `*deferred` for after the impl; a grid in a classed position is read by its class, and one
 // in a `kPerRef` position, like an array in a lift position, lifts the call;
 // one in a `kReshape` position is given as an array of element indices, its
 // elements appended to `*reshape`. A constant, an omitted slot and a written
@@ -384,7 +395,7 @@ Value map_reshaped(const Value& result, const ReshapeSource& source, Arena& aren
 [[gnu::noinline]] const parser::AstNode* prepare_lazy_args(const parser::AstNode& call, const LazyEntry& entry,
                                                            Arena& arena, const FunctionRegistry& registry,
                                                            const EvalContext& ctx, ReshapeSource* reshape,
-                                                           Value* result) {
+                                                           std::optional<ErrorCode>* deferred, Value* result) {
   const std::uint32_t arity = call.as_call_arity();
   std::vector<const parser::AstNode*> args(arity);
   for (std::uint32_t i = 0; i < arity; ++i) {
@@ -458,6 +469,23 @@ Value map_reshaped(const Value& result, const ReshapeSource& source, Arena& aren
       continue;
     }
     const std::optional<ErrorCode> rejected = scalar ? lone_value_error(entry.scalar_error, v) : std::nullopt;
+    if (const std::optional<ErrorCode> later =
+            scalar && !rejected ? deferred_lone_value_error(entry.scalar_error, v) : std::nullopt) {
+      if (!deferred->has_value()) {
+        *deferred = later;
+      }
+      Value* cell = nullptr;
+      ArrayValue* one = allocate_derived_array_value(1U, 1U, arena, cell);
+      if (one == nullptr) {
+        *result = Value::error(ErrorCode::Num);
+        return nullptr;
+      }
+      *cell = v;
+      if (!replace(i, Value::array(one))) {
+        break;
+      }
+      continue;
+    }
     if (constant && !rejected) {
       continue;
     }
@@ -1061,6 +1089,24 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
   return result;
 }
 
+// `result` with every value that is not an error, element by element over an array, answering `code`.
+Value with_deferred_error(const Value& result, ErrorCode code, Arena& arena) {
+  if (!result.is_array()) {
+    return result.is_error() ? result : Value::error(code);
+  }
+  const ArrayValue* in = result.as_array();
+  Value* cells = nullptr;
+  ArrayValue* out = allocate_derived_array_value(in->rows, in->cols, arena, cells);
+  if (out == nullptr) {
+    return Value::error(ErrorCode::Num);
+  }
+  const std::size_t n = static_cast<std::size_t>(in->rows) * in->cols;
+  for (std::size_t i = 0; i < n; ++i) {
+    cells[i] = in->cells[i].is_error() ? in->cells[i] : Value::error(code);
+  }
+  return Value::array(out);
+}
+
 }  // namespace
 
 CallTarget resolve_call_target(const parser::AstNode& node, const FunctionRegistry& registry, const EvalContext& ctx) {
@@ -1085,11 +1131,12 @@ Value run_lazy_call(const parser::AstNode& node, const LazyEntry& entry, Arena& 
                     const EvalContext& ctx) {
   const parser::AstNode* call = &node;
   ReshapeSource reshape;
+  std::optional<ErrorCode> deferred;
   if (prepares_args(entry)) {
     Value prepared = Value::blank();
-    call = prepare_lazy_args(node, entry, arena, registry, ctx, &reshape, &prepared);
+    call = prepare_lazy_args(node, entry, arena, registry, ctx, &reshape, &deferred, &prepared);
     if (call == nullptr) {
-      return prepared;
+      return deferred.has_value() ? with_deferred_error(prepared, *deferred, arena) : prepared;
     }
   }
   // Lazy callees read their arguments as rectangles, so whole-axis
@@ -1099,7 +1146,8 @@ Value run_lazy_call(const parser::AstNode& node, const LazyEntry& entry, Arena& 
   WholeAxisScope scope;
   scope.call = call;
   const Value result = entry.impl(*call, arena, registry, ctx.with_whole_axis_scope(&scope));
-  return reshape.areas.empty() ? result : map_reshaped(result, reshape, arena);
+  const Value out = reshape.areas.empty() ? result : map_reshaped(result, reshape, arena);
+  return deferred.has_value() ? with_deferred_error(out, *deferred, arena) : out;
 }
 
 Shaped dispatch_call(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,

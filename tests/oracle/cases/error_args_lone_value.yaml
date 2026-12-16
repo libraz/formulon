@@ -1,0 +1,423 @@
+suite: error_args_lone_value
+description: >
+  Which failure answers when a function that reads a reference or an array (T.TEST, F.TEST, Z.TEST, IRR, MIRR,
+  XIRR, XNPV, MATCH, RANK) is given a lone value, an error cell or an invalid scalar argument, in every pairing.
+  Every case reads the same grid: numbers in A1:B3, error formulas in D1:D3, a list with #N/A in F1:F3, dates in G1:G3.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - id: ttest_00
+    setup: &grid
+      A1: 1.0
+      A2: 2.0
+      A3: 3.0
+      B1: 4.0
+      B2: 5.0
+      B3: 6.0
+      D1: "=1+\"a\""
+      D2: "=NA()"
+      D3: "=1/0"
+      F1: 1.0
+      F2: "=NA()"
+      F3: 3.0
+      G1: 45000.0
+      G2: 45031.0
+      G3: 45062.0
+    formula: "=T.TEST(1,A1:A3,1,1)"
+    formula_cell: E10
+  - id: ttest_01
+    setup: *grid
+    formula: "=T.TEST(1,D3,1,1)"
+    formula_cell: E10
+  - id: ttest_02
+    setup: *grid
+    formula: "=T.TEST(1,D1,1,1)"
+    formula_cell: E10
+  - id: ttest_03
+    setup: *grid
+    formula: "=T.TEST(D3,1,1,1)"
+    formula_cell: E10
+  - id: ttest_04
+    setup: *grid
+    formula: "=T.TEST(1,A1:A3,D3,1)"
+    formula_cell: E10
+  - id: ttest_05
+    setup: *grid
+    formula: "=T.TEST(1,A1:A3,3,1)"
+    formula_cell: E10
+  - id: ttest_06
+    setup: *grid
+    formula: "=T.TEST(1,A1:A3,1,5)"
+    formula_cell: E10
+  - id: ttest_07
+    setup: *grid
+    formula: "=T.TEST(1,A1:A3,\"x\",1)"
+    formula_cell: E10
+  - id: ttest_08
+    setup: *grid
+    formula: "=T.TEST(1,A1:A3,TRUE,1)"
+    formula_cell: E10
+  - id: ttest_09
+    setup: *grid
+    formula: "=T.TEST(D3,A1:A3,1,1)"
+    formula_cell: E10
+  - id: ttest_10
+    setup: *grid
+    formula: "=T.TEST(\"x\",A1:A3,1,1)"
+    formula_cell: E10
+  - id: ttest_11
+    setup: *grid
+    formula: "=T.TEST(1,2,1,1)"
+    formula_cell: E10
+  - id: ttest_12
+    setup: *grid
+    formula: "=T.TEST(1,A1:A3,1,2)"
+    formula_cell: E10
+  - id: ttest_13
+    setup: *grid
+    formula: "=T.TEST(A1:A3,1,1,3)"
+    formula_cell: E10
+  - id: ttest_14
+    setup: *grid
+    formula: "=T.TEST(1,D3,3,1)"
+    formula_cell: E10
+  - id: ttest_15
+    setup: *grid
+    formula: "=T.TEST(A1:A3,B1:B3,1,1)"
+    formula_cell: E10
+  - id: ftest_00
+    setup: *grid
+    formula: "=F.TEST(1,A1:A3)"
+    formula_cell: E10
+  - id: ftest_01
+    setup: *grid
+    formula: "=F.TEST(1,D3)"
+    formula_cell: E10
+  - id: ftest_02
+    setup: *grid
+    formula: "=F.TEST(D3,1)"
+    formula_cell: E10
+  - id: ftest_03
+    setup: *grid
+    formula: "=F.TEST(A1:A3,1)"
+    formula_cell: E10
+  - id: ftest_04
+    setup: *grid
+    formula: "=F.TEST(1,B1)"
+    formula_cell: E10
+  - id: ftest_05
+    setup: *grid
+    formula: "=F.TEST(A1:A3,B1)"
+    formula_cell: E10
+  - id: ftest_06
+    setup: *grid
+    formula: "=F.TEST(\"x\",A1:A3)"
+    formula_cell: E10
+  - id: ftest_07
+    setup: *grid
+    formula: "=FTEST(1,D3)"
+    formula_cell: E10
+  - id: ztest_00
+    setup: *grid
+    formula: "=Z.TEST(1,1)"
+    formula_cell: E10
+  - id: ztest_01
+    setup: *grid
+    formula: "=Z.TEST(1,D3)"
+    formula_cell: E10
+  - id: ztest_02
+    setup: *grid
+    formula: "=Z.TEST(1,1,D3)"
+    formula_cell: E10
+  - id: ztest_03
+    setup: *grid
+    formula: "=Z.TEST(1,1,-1)"
+    formula_cell: E10
+  - id: ztest_04
+    setup: *grid
+    formula: "=Z.TEST(1,1,\"x\")"
+    formula_cell: E10
+  - id: ztest_05
+    setup: *grid
+    formula: "=Z.TEST(1,\"x\")"
+    formula_cell: E10
+  - id: ztest_06
+    setup: *grid
+    formula: "=Z.TEST(A1,1)"
+    formula_cell: E10
+  - id: ztest_07
+    setup: *grid
+    formula: "=Z.TEST(1,1,1)"
+    formula_cell: E10
+  - id: ztest_08
+    setup: *grid
+    formula: "=Z.TEST(\"x\",1)"
+    formula_cell: E10
+  - id: ztest_09
+    setup: *grid
+    formula: "=Z.TEST(1,1,0)"
+    formula_cell: E10
+  - id: ztest_10
+    setup: *grid
+    formula: "=Z.TEST(A1,1,-1)"
+    formula_cell: E10
+  - id: ztest_11
+    setup: *grid
+    formula: "=Z.TEST(A1:A3,D3)"
+    formula_cell: E10
+  - id: irr_00
+    setup: *grid
+    formula: "=IRR(1)"
+    formula_cell: E10
+  - id: irr_01
+    setup: *grid
+    formula: "=IRR(1,D3)"
+    formula_cell: E10
+  - id: irr_02
+    setup: *grid
+    formula: "=IRR(1,D1)"
+    formula_cell: E10
+  - id: irr_03
+    setup: *grid
+    formula: "=IRR(1,\"x\")"
+    formula_cell: E10
+  - id: irr_04
+    setup: *grid
+    formula: "=IRR(1,-2)"
+    formula_cell: E10
+  - id: irr_05
+    setup: *grid
+    formula: "=IRR(A1:A3)"
+    formula_cell: E10
+  - id: irr_06
+    setup: *grid
+    formula: "=IRR(A1:A3,D3)"
+    formula_cell: E10
+  - id: irr_07
+    setup: *grid
+    formula: "=IRR(\"x\")"
+    formula_cell: E10
+  - id: irr_08
+    setup: *grid
+    formula: "=IRR(1,TRUE)"
+    formula_cell: E10
+  - id: mirr_00
+    setup: *grid
+    formula: "=MIRR(1,0.1,0.1)"
+    formula_cell: E10
+  - id: mirr_01
+    setup: *grid
+    formula: "=MIRR(1,D3,0.1)"
+    formula_cell: E10
+  - id: mirr_02
+    setup: *grid
+    formula: "=MIRR(1,0.1,D3)"
+    formula_cell: E10
+  - id: mirr_03
+    setup: *grid
+    formula: "=MIRR(1,\"x\",0.1)"
+    formula_cell: E10
+  - id: mirr_04
+    setup: *grid
+    formula: "=MIRR(A1:A3,0.1,0.1)"
+    formula_cell: E10
+  - id: mirr_05
+    setup: *grid
+    formula: "=MIRR(1,-1,0.1)"
+    formula_cell: E10
+  - id: mirr_06
+    setup: *grid
+    formula: "=MIRR(A1:A3,D3,0.1)"
+    formula_cell: E10
+  - id: mirr_07
+    setup: *grid
+    formula: "=MIRR(\"x\",0.1,0.1)"
+    formula_cell: E10
+  - id: mirr_08
+    setup: *grid
+    formula: "=MIRR(1,D1,D2)"
+    formula_cell: E10
+  - id: match_00
+    setup: *grid
+    formula: "=MATCH(1,1)"
+    formula_cell: E10
+  - id: match_01
+    setup: *grid
+    formula: "=MATCH(1,1,0)"
+    formula_cell: E10
+  - id: match_02
+    setup: *grid
+    formula: "=MATCH(1,1,1)"
+    formula_cell: E10
+  - id: match_03
+    setup: *grid
+    formula: "=MATCH(1,1,D3)"
+    formula_cell: E10
+  - id: match_04
+    setup: *grid
+    formula: "=MATCH(1,1,D2)"
+    formula_cell: E10
+  - id: match_05
+    setup: *grid
+    formula: "=MATCH(1,1,\"x\")"
+    formula_cell: E10
+  - id: match_06
+    setup: *grid
+    formula: "=MATCH(1,A1:A3,D3)"
+    formula_cell: E10
+  - id: match_07
+    setup: *grid
+    formula: "=MATCH(1,A1,D3)"
+    formula_cell: E10
+  - id: match_08
+    setup: *grid
+    formula: "=MATCH(D3,1)"
+    formula_cell: E10
+  - id: match_09
+    setup: *grid
+    formula: "=MATCH(1,\"x\")"
+    formula_cell: E10
+  - id: match_10
+    setup: *grid
+    formula: "=MATCH(1,\"x\",D3)"
+    formula_cell: E10
+  - id: match_11
+    setup: *grid
+    formula: "=MATCH(1,1,2)"
+    formula_cell: E10
+  - id: match_12
+    setup: *grid
+    formula: "=MATCH(9,A1:A3,D3)"
+    formula_cell: E10
+  - id: match_13
+    setup: *grid
+    formula: "=MATCH(1,{1},D3)"
+    formula_cell: E10
+  - id: match_14
+    setup: *grid
+    formula: "=MATCH(1,1,-1)"
+    formula_cell: E10
+  - id: match_15
+    setup: *grid
+    formula: "=MATCH(1,TRUE,D3)"
+    formula_cell: E10
+  - id: match_16
+    setup: *grid
+    formula: "=MATCH(D3,1,D2)"
+    formula_cell: E10
+  - id: match_17
+    setup: *grid
+    formula: "=MATCH(1,A1:A3,\"x\")"
+    formula_cell: E10
+  - id: match_18
+    setup: *grid
+    formula: "=XMATCH(1,1,D3)"
+    formula_cell: E10
+  - id: rank_00
+    setup: *grid
+    formula: "=RANK(1,1)"
+    formula_cell: E10
+  - id: rank_01
+    setup: *grid
+    formula: "=RANK(D3,1)"
+    formula_cell: E10
+  - id: rank_02
+    setup: *grid
+    formula: "=RANK(1,1,D3)"
+    formula_cell: E10
+  - id: rank_03
+    setup: *grid
+    formula: "=RANK(1,1,\"x\")"
+    formula_cell: E10
+  - id: rank_04
+    setup: *grid
+    formula: "=RANK(1,A1:A3,D3)"
+    formula_cell: E10
+  - id: rank_05
+    setup: *grid
+    formula: "=RANK(9,A1:A3)"
+    formula_cell: E10
+  - id: rank_06
+    setup: *grid
+    formula: "=RANK.AVG(1,1,D3)"
+    formula_cell: E10
+  - id: rank_07
+    setup: *grid
+    formula: "=RANK.EQ(1,1,D3)"
+    formula_cell: E10
+  - id: rank_08
+    setup: *grid
+    formula: "=RANK(9,1)"
+    formula_cell: E10
+  - id: rank_09
+    setup: *grid
+    formula: "=RANK(\"x\",1)"
+    formula_cell: E10
+  - id: rank_10
+    setup: *grid
+    formula: "=RANK(1,\"x\")"
+    formula_cell: E10
+  - id: xirr_00
+    setup: *grid
+    formula: "=XIRR(\"x\",G1:G3)"
+    formula_cell: E10
+  - id: xirr_01
+    setup: *grid
+    formula: "=XIRR(A1:A3,\"x\")"
+    formula_cell: E10
+  - id: xirr_02
+    setup: *grid
+    formula: "=XIRR(\"x\",G1:G3,D3)"
+    formula_cell: E10
+  - id: xirr_03
+    setup: *grid
+    formula: "=XIRR(1,2)"
+    formula_cell: E10
+  - id: xirr_04
+    setup: *grid
+    formula: "=XIRR(A1:A3,G1:G3,D3)"
+    formula_cell: E10
+  - id: xirr_05
+    setup: *grid
+    formula: "=XIRR(\"x\",D3)"
+    formula_cell: E10
+  - id: xirr_06
+    setup: *grid
+    formula: "=XIRR(D3,\"x\")"
+    formula_cell: E10
+  - id: xirr_07
+    setup: *grid
+    formula: "=XIRR(\"x\",G1:G3,-2)"
+    formula_cell: E10
+  - id: xirr_08
+    setup: *grid
+    formula: "=XIRR(A1:A3,G1:G3)"
+    formula_cell: E10
+  - id: xnpv_00
+    setup: *grid
+    formula: "=XNPV(0.1,\"x\",G1:G3)"
+    formula_cell: E10
+  - id: xnpv_01
+    setup: *grid
+    formula: "=XNPV(D3,\"x\",G1:G3)"
+    formula_cell: E10
+  - id: xnpv_02
+    setup: *grid
+    formula: "=XNPV(0.1,\"x\",D3)"
+    formula_cell: E10
+  - id: xnpv_03
+    setup: *grid
+    formula: "=XNPV(-1,\"x\",G1:G3)"
+    formula_cell: E10
+  - id: xnpv_04
+    setup: *grid
+    formula: "=XNPV(0.1,A1:A3,\"x\")"
+    formula_cell: E10
+  - id: xnpv_05
+    setup: *grid
+    formula: "=XNPV(0.1,D3,\"x\")"
+    formula_cell: E10
+  - id: xnpv_06
+    setup: *grid
+    formula: "=XNPV(0,A1:A3,G1:G3)"
+    formula_cell: E10

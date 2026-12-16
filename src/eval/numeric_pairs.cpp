@@ -14,7 +14,7 @@ namespace formulon::eval {
 std::variant<Value, NumericPairs> collect_numeric_pairs(const parser::AstNode& first_arg,
                                                         const parser::AstNode& second_arg, Arena& arena,
                                                         const FunctionRegistry& registry, const EvalContext& ctx,
-                                                        bool allow_transpose) {
+                                                        PairRule rule) {
   // Resolved without the scalar rejection so an error argument propagates
   // before any shape check, as Excel does.
   auto first_resolved = resolve_range_arg_na(first_arg, arena, registry, ctx);
@@ -42,11 +42,12 @@ std::variant<Value, NumericPairs> collect_numeric_pairs(const parser::AstNode& f
     }
   }
 
-  // Shape mismatch (and a scalar argument) is `#N/A` here, unlike SUMPRODUCT's `#VALUE!`.
-  const bool shape_ok = !first_arr.from_scalar && !second_arr.from_scalar &&
-                        (allow_transpose ? (static_cast<std::size_t>(first_arr.rows) * first_arr.cols ==
-                                            static_cast<std::size_t>(second_arr.rows) * second_arr.cols)
-                                         : (first_arr.rows == second_arr.rows && first_arr.cols == second_arr.cols));
+  // Shape mismatch (and a regression scalar argument) is `#N/A` here, unlike SUMPRODUCT's `#VALUE!`.
+  const bool transpose = rule == PairRule::kRegression;
+  const bool shape_ok = (!transpose || (!first_arr.from_scalar && !second_arr.from_scalar)) &&
+                        (transpose ? (static_cast<std::size_t>(first_arr.rows) * first_arr.cols ==
+                                      static_cast<std::size_t>(second_arr.rows) * second_arr.cols)
+                                   : (first_arr.rows == second_arr.rows && first_arr.cols == second_arr.cols));
   if (!shape_ok) {
     return Value{Value::error(ErrorCode::NA)};
   }

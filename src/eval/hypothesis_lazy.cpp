@@ -2,8 +2,8 @@
 // Implementation of the hypothesis-test / probability lazy impls: T.TEST
 // (TTEST), F.TEST (FTEST), CHISQ.TEST (CHITEST), Z.TEST (ZTEST), PROB.
 //
-// A lone value as an array argument is #N/A, answered by the lazy table's
-// lone-value policy before the impl runs. `collect_paired_samples` pairs two resolved
+// A lone value as an array argument is a one-cell sample; Z.TEST's lazy-table
+// policy refuses lone text first. `collect_paired_samples` pairs two resolved
 // arrays for the shape-matched paths (T.TEST type==1, CHISQ.TEST, PROB);
 // the independent-collection paths (T.TEST types 2 and 3, F.TEST, Z.TEST)
 // use `collect_single_array_numeric`, which does NOT shape-match and
@@ -51,7 +51,7 @@ using builtins_detail::to_finite_value;
 std::variant<Value, NumericPairs> collect_paired_samples(const parser::AstNode& a_arg, const parser::AstNode& b_arg,
                                                          Arena& arena, const FunctionRegistry& registry,
                                                          const EvalContext& ctx) {
-  return collect_numeric_pairs(a_arg, b_arg, arena, registry, ctx, /*allow_transpose=*/false);
+  return collect_numeric_pairs(a_arg, b_arg, arena, registry, ctx, PairRule::kHypothesis);
 }
 
 // Resolves a single array argument and returns the numeric cells
@@ -99,13 +99,9 @@ Value eval_t_test_lazy(const parser::AstNode& call, Arena& arena, const Function
     return Value::error(ErrorCode::Value);
   }
   // `tails` and `type` are read before the arrays, but a lone error in
-  // either array is reported ahead of their failure. A lone value, which the
-  // dispatcher has already answered with a literal, is checked after them.
+  // either array is reported ahead of their failure.
   const auto flag_failure = [&](const Value& failure) -> Value {
     for (std::uint32_t i = 0; i < 2U; ++i) {
-      if (call.as_call_arg(i).kind() == parser::NodeKind::Literal) {
-        continue;
-      }
       const Value a = eval_node_as_array(call.as_call_arg(i), arena, registry, ctx);
       if (a.is_error()) {
         return a;
@@ -116,13 +112,14 @@ Value eval_t_test_lazy(const parser::AstNode& call, Arena& arena, const Function
     }
     return failure;
   };
-  // Numeric text coerces (a cell holding "1" reads as 1); a Boolean is
-  // #VALUE!, and a blank cell reads as zero. Excel truncates (not rounds)
-  // `tails` and `type` toward zero before the domain check.
+  // Numeric text coerces (a cell holding "1" reads as 1); a written Boolean reads
+  // as 1 or 0, a referenced one is #VALUE!, and a blank cell reads as zero. Excel
+  // truncates (not rounds) `tails` and `type` toward zero before the domain check.
   double flags[2] = {0.0, 0.0};
   for (std::uint32_t i = 0; i < 2U; ++i) {
-    const Value v = eval_node(call.as_call_arg(2U + i), arena, registry, ctx);
-    if (v.is_boolean()) {
+    const parser::AstNode& flag = call.as_call_arg(2U + i);
+    const Value v = eval_node(flag, arena, registry, ctx);
+    if (v.is_boolean() && flag.kind() != parser::NodeKind::Literal) {
       return flag_failure(Value::error(ErrorCode::Value));
     }
     Value err = Value::blank();

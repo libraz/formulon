@@ -1227,7 +1227,7 @@ TEST_F(SelectedRefTest, LoneValuesAnswerTheirPolicy) {
   ExpectSame(Eval("=XNPV(0.1,A1+1,A1)"), Eval("=12"), "XNPV reads a computed value as one flow");
   ExpectError(Eval("=RANK(11,IF(TRUE,5))"), ErrorCode::Value, "RANK");
   ExpectError(Eval("=T.TEST(1,A1:A5,2,1)"), ErrorCode::NA, "T.TEST");
-  ExpectError(Eval("=Z.TEST(1,2)"), ErrorCode::NA, "Z.TEST");
+  ExpectError(Eval("=Z.TEST(1,2)"), ErrorCode::Div0, "Z.TEST reads a lone number as a one-element sample");
 }
 
 // ROWS / COLUMNS / ROW / COLUMN measure a reference-returning call as the reference it returns; a call that

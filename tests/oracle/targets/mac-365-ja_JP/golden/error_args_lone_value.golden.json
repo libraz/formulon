@@ -1,0 +1,7090 @@
+{
+  "suite": "error_args_lone_value",
+  "description": "Which failure answers when a function that reads a reference or an array (T.TEST, F.TEST, Z.TEST, IRR, MIRR, XIRR, XNPV, MATCH, RANK) is given a lone value, an error cell or an invalid scalar argument, in every pairing. Every case reads the same grid: numbers in A1:B3, error formulas in D1:D3, a list with #N/A in F1:F3, dates in G1:G3.\n",
+  "environment": {
+    "excel_version": "16.115.2",
+    "excel_locale": "ja-JP",
+    "date1904": false,
+    "iterative": false,
+    "generated_at": "2026-12-16T21:04:32Z"
+  },
+  "tolerance": {
+    "abs": 0.0,
+    "rel": 0.0
+  },
+  "cases": [
+    {
+      "id": "ttest_00",
+      "formula": "=T.TEST(1,A1:A3,1,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "ttest_01",
+      "formula": "=T.TEST(1,D3,1,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "ttest_02",
+      "formula": "=T.TEST(1,D1,1,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "ttest_03",
+      "formula": "=T.TEST(D3,1,1,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "ttest_04",
+      "formula": "=T.TEST(1,A1:A3,D3,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "ttest_05",
+      "formula": "=T.TEST(1,A1:A3,3,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "ttest_06",
+      "formula": "=T.TEST(1,A1:A3,1,5)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "ttest_07",
+      "formula": "=T.TEST(1,A1:A3,\"x\",1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "ttest_08",
+      "formula": "=T.TEST(1,A1:A3,TRUE,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "ttest_09",
+      "formula": "=T.TEST(D3,A1:A3,1,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "ttest_10",
+      "formula": "=T.TEST(\"x\",A1:A3,1,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "ttest_11",
+      "formula": "=T.TEST(1,2,1,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "ttest_12",
+      "formula": "=T.TEST(1,A1:A3,1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "ttest_13",
+      "formula": "=T.TEST(A1:A3,1,1,3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "ttest_14",
+      "formula": "=T.TEST(1,D3,3,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "ttest_15",
+      "formula": "=T.TEST(A1:A3,B1:B3,1,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "ftest_00",
+      "formula": "=F.TEST(1,A1:A3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "ftest_01",
+      "formula": "=F.TEST(1,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "ftest_02",
+      "formula": "=F.TEST(D3,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "ftest_03",
+      "formula": "=F.TEST(A1:A3,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "ftest_04",
+      "formula": "=F.TEST(1,B1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "ftest_05",
+      "formula": "=F.TEST(A1:A3,B1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "ftest_06",
+      "formula": "=F.TEST(\"x\",A1:A3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "ftest_07",
+      "formula": "=FTEST(1,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "ztest_00",
+      "formula": "=Z.TEST(1,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "ztest_01",
+      "formula": "=Z.TEST(1,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "ztest_02",
+      "formula": "=Z.TEST(1,1,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "ztest_03",
+      "formula": "=Z.TEST(1,1,-1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "ztest_04",
+      "formula": "=Z.TEST(1,1,\"x\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "ztest_05",
+      "formula": "=Z.TEST(1,\"x\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "ztest_06",
+      "formula": "=Z.TEST(A1,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "ztest_07",
+      "formula": "=Z.TEST(1,1,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "ztest_08",
+      "formula": "=Z.TEST(\"x\",1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "ztest_09",
+      "formula": "=Z.TEST(1,1,0)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "ztest_10",
+      "formula": "=Z.TEST(A1,1,-1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "ztest_11",
+      "formula": "=Z.TEST(A1:A3,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "irr_00",
+      "formula": "=IRR(1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "irr_01",
+      "formula": "=IRR(1,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "irr_02",
+      "formula": "=IRR(1,D1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "irr_03",
+      "formula": "=IRR(1,\"x\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "irr_04",
+      "formula": "=IRR(1,-2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "irr_05",
+      "formula": "=IRR(A1:A3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "irr_06",
+      "formula": "=IRR(A1:A3,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "irr_07",
+      "formula": "=IRR(\"x\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "irr_08",
+      "formula": "=IRR(1,TRUE)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "mirr_00",
+      "formula": "=MIRR(1,0.1,0.1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "mirr_01",
+      "formula": "=MIRR(1,D3,0.1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "mirr_02",
+      "formula": "=MIRR(1,0.1,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "mirr_03",
+      "formula": "=MIRR(1,\"x\",0.1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "mirr_04",
+      "formula": "=MIRR(A1:A3,0.1,0.1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "mirr_05",
+      "formula": "=MIRR(1,-1,0.1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "mirr_06",
+      "formula": "=MIRR(A1:A3,D3,0.1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "mirr_07",
+      "formula": "=MIRR(\"x\",0.1,0.1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "mirr_08",
+      "formula": "=MIRR(1,D1,D2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "match_00",
+      "formula": "=MATCH(1,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "match_01",
+      "formula": "=MATCH(1,1,0)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "match_02",
+      "formula": "=MATCH(1,1,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "match_03",
+      "formula": "=MATCH(1,1,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#REF!"
+      }
+    },
+    {
+      "id": "match_04",
+      "formula": "=MATCH(1,1,D2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#REF!"
+      }
+    },
+    {
+      "id": "match_05",
+      "formula": "=MATCH(1,1,\"x\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "match_06",
+      "formula": "=MATCH(1,A1:A3,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#REF!"
+      }
+    },
+    {
+      "id": "match_07",
+      "formula": "=MATCH(1,A1,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#REF!"
+      }
+    },
+    {
+      "id": "match_08",
+      "formula": "=MATCH(D3,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "match_09",
+      "formula": "=MATCH(1,\"x\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "match_10",
+      "formula": "=MATCH(1,\"x\",D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "match_11",
+      "formula": "=MATCH(1,1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "match_12",
+      "formula": "=MATCH(9,A1:A3,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#REF!"
+      }
+    },
+    {
+      "id": "match_13",
+      "formula": "=MATCH(1,{1},D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#REF!"
+      }
+    },
+    {
+      "id": "match_14",
+      "formula": "=MATCH(1,1,-1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "match_15",
+      "formula": "=MATCH(1,TRUE,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#REF!"
+      }
+    },
+    {
+      "id": "match_16",
+      "formula": "=MATCH(D3,1,D2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "match_17",
+      "formula": "=MATCH(1,A1:A3,\"x\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "match_18",
+      "formula": "=XMATCH(1,1,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "rank_00",
+      "formula": "=RANK(1,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "skipped": "driver skip: _FormulaRetentionError: Excel silently rejected formula for case 'rank_00' result: formula='=RANK(1,1)'; formula2/formula readback was empty"
+    },
+    {
+      "id": "rank_01",
+      "formula": "=RANK(D3,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "skipped": "driver skip: _FormulaRetentionError: Excel silently rejected formula for case 'rank_01' result: formula='=RANK(D3,1)'; formula2/formula readback was empty"
+    },
+    {
+      "id": "rank_02",
+      "formula": "=RANK(1,1,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "skipped": "driver skip: _FormulaRetentionError: Excel silently rejected formula for case 'rank_02' result: formula='=RANK(1,1,D3)'; formula2/formula readback was empty"
+    },
+    {
+      "id": "rank_03",
+      "formula": "=RANK(1,1,\"x\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "skipped": "driver skip: _FormulaRetentionError: Excel silently rejected formula for case 'rank_03' result: formula='=RANK(1,1,\"x\")'; formula2/formula readback was empty"
+    },
+    {
+      "id": "rank_04",
+      "formula": "=RANK(1,A1:A3,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "rank_05",
+      "formula": "=RANK(9,A1:A3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "rank_06",
+      "formula": "=RANK.AVG(1,1,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "skipped": "driver skip: _FormulaRetentionError: Excel silently rejected formula for case 'rank_06' result: formula='=RANK.AVG(1,1,D3)'; formula2/formula readback was empty"
+    },
+    {
+      "id": "rank_07",
+      "formula": "=RANK.EQ(1,1,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "skipped": "driver skip: _FormulaRetentionError: Excel silently rejected formula for case 'rank_07' result: formula='=RANK.EQ(1,1,D3)'; formula2/formula readback was empty"
+    },
+    {
+      "id": "rank_08",
+      "formula": "=RANK(9,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "skipped": "driver skip: _FormulaRetentionError: Excel silently rejected formula for case 'rank_08' result: formula='=RANK(9,1)'; formula2/formula readback was empty"
+    },
+    {
+      "id": "rank_09",
+      "formula": "=RANK(\"x\",1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "skipped": "driver skip: _FormulaRetentionError: Excel silently rejected formula for case 'rank_09' result: formula='=RANK(\"x\",1)'; formula2/formula readback was empty"
+    },
+    {
+      "id": "rank_10",
+      "formula": "=RANK(1,\"x\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "skipped": "driver skip: _FormulaRetentionError: Excel silently rejected formula for case 'rank_10' result: formula='=RANK(1,\"x\")'; formula2/formula readback was empty"
+    },
+    {
+      "id": "xirr_00",
+      "formula": "=XIRR(\"x\",G1:G3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "xirr_01",
+      "formula": "=XIRR(A1:A3,\"x\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "xirr_02",
+      "formula": "=XIRR(\"x\",G1:G3,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "xirr_03",
+      "formula": "=XIRR(1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "xirr_04",
+      "formula": "=XIRR(A1:A3,G1:G3,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "xirr_05",
+      "formula": "=XIRR(\"x\",D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "xirr_06",
+      "formula": "=XIRR(D3,\"x\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "xirr_07",
+      "formula": "=XIRR(\"x\",G1:G3,-2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "xirr_08",
+      "formula": "=XIRR(A1:A3,G1:G3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "xnpv_00",
+      "formula": "=XNPV(0.1,\"x\",G1:G3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "xnpv_01",
+      "formula": "=XNPV(D3,\"x\",G1:G3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "xnpv_02",
+      "formula": "=XNPV(0.1,\"x\",D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "xnpv_03",
+      "formula": "=XNPV(-1,\"x\",G1:G3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "xnpv_04",
+      "formula": "=XNPV(0.1,A1:A3,\"x\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "xnpv_05",
+      "formula": "=XNPV(0.1,D3,\"x\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "xnpv_06",
+      "formula": "=XNPV(0,A1:A3,G1:G3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "F3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "G2": {
+          "kind": "number",
+          "value": 45031.0
+        },
+        "G3": {
+          "kind": "number",
+          "value": 45062.0
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    }
+  ]
+}

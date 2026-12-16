@@ -57,8 +57,8 @@ using builtins_detail::to_finite_value;
 // Collects the numeric cash flows from IRR's first argument. Every shape
 // `resolve_range_arg` understands is accepted — `Ref` / `RangeOp` /
 // `SpillRef` / `ArrayLiteral` and dynamic-array producers such as
-// `SEQUENCE`. A lone value is #VALUE!, answered by the lazy table's
-// lone-value policy before the impl runs.
+// `SEQUENCE`. A lone value is a one-flow series (`IRR(5)` is #NUM!,
+// `MIRR(-5,0.1,0.1)` is #DIV/0!).
 //
 // The per-cell rule then splits on where the cells came from:
 //
@@ -165,6 +165,12 @@ class IrrResidual {
   CheckedArith math_;
 };
 
+// True when the secant search can start from `u`: 1 + u is a positive normal number.
+bool secant_start_ok(double u) noexcept {
+  const double base = 1.0 + u;
+  return !(std::isnan(base) || std::isinf(base) || !(base > rate_secant::kTiny));
+}
+
 // IRR from `guess`: the secant search in u, restarted from 0.1, -1/11 and 2
 // when it fails (the first restart is skipped when the guess is omitted).
 // A start whose 1 + u is not a positive normal number is #VALUE!; running out
@@ -178,8 +184,7 @@ Value irr_solve(const std::vector<double>& flows, double guess, bool guess_given
   double u = guess / (-1.0 - guess);
   IrrResidual residual(flows);
   while (true) {
-    const double base = 1.0 + u;
-    if (std::isnan(base) || std::isinf(base) || !(base > rate_secant::kTiny)) {
+    if (!secant_start_ok(u)) {
       return Value::error(ErrorCode::Value);
     }
     const rate_secant::Result found = rate_secant::search(residual, u);
@@ -308,18 +313,22 @@ Value eval_irr_lazy(const parser::AstNode& call, Arena& arena, const FunctionReg
   }
 
   // IRR requires at least one positive and one negative cash flow so the
-  // NPV(r) function has a root. Otherwise the iteration would either
-  // diverge or converge to a degenerate boundary (rate == -1).
-  if (!has_opposite_cash_flow_signs(flows)) {
-    return Value::error(ErrorCode::Num);
-  }
+  // NPV(r) function has a root; without one, a guess the search cannot start
+  // from is still #VALUE!, and any other is #NUM!.
+  const bool opposite = has_opposite_cash_flow_signs(flows);
 
   // An omitted guess starts from 0.1 and skips the first restart.
   if (!call_arg_supplied(call, 1U)) {
-    return irr_solve(flows, kDefaultRateGuess, /*guess_given=*/false);
+    return opposite ? irr_solve(flows, kDefaultRateGuess, /*guess_given=*/false) : Value::error(ErrorCode::Num);
   }
-  return lift_rates(call, 1U, kNoDefault, /*analysis_toolpak=*/false, arena, registry, ctx,
-                    [&](const double* rates) { return irr_solve(flows, rates[0], /*guess_given=*/true); });
+  return lift_rates(call, 1U, kNoDefault, /*analysis_toolpak=*/false, arena, registry, ctx, [&](const double* rates) {
+    if (!opposite) {
+      const double guess = rates[0];
+      return Value::error(-1.0 - guess == 0.0 || !secant_start_ok(guess / (-1.0 - guess)) ? ErrorCode::Value
+                                                                                          : ErrorCode::Num);
+    }
+    return irr_solve(flows, rates[0], /*guess_given=*/true);
+  });
 }
 
 Value eval_mirr_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
@@ -342,19 +351,17 @@ Value eval_mirr_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
                       [&](const double*) { return collect_err; });
   }
 
-  // All-positive schedules drive `npv_neg` to 0, so the closed-form
-  // division would divide by zero — Excel surfaces this as `#DIV/0!`,
-  // not `#NUM!` as for IRR. All-*negative* schedules, by contrast, are
-  // well-defined: `npv_pos == 0` makes `ratio == 0` and `pow(0, x) - 1`
-  // yields exactly -1.0 for any positive x. We therefore pre-check only
-  // the all-positive case and let the math carry for all-negative.
-  if (!scan_cash_flow_signs(flows).has_negative) {
-    return Value::error(ErrorCode::Div0);
-  }
+  // All-positive schedules drive `npv_neg` to 0, and a single flow makes the
+  // exponent 1/(n-1) divide by zero — Excel surfaces both as `#DIV/0!`,
+  // not `#NUM!` as for IRR, once both rates have coerced. All-*negative*
+  // schedules, by contrast, are well-defined: `npv_pos == 0` makes
+  // `ratio == 0` and `pow(0, x) - 1` yields exactly -1.0 for any positive x.
+  const bool solvable = flows.size() >= 2U && scan_cash_flow_signs(flows).has_negative;
 
   // The finance and reinvestment rates lift element by element.
-  return lift_rates(call, 1U, kNoDefaults, /*analysis_toolpak=*/false, arena, registry, ctx,
-                    [&](const double* rates) { return to_finite_value(mirr_closed_form(flows, rates[0], rates[1])); });
+  return lift_rates(call, 1U, kNoDefaults, /*analysis_toolpak=*/false, arena, registry, ctx, [&](const double* rates) {
+    return solvable ? to_finite_value(mirr_closed_form(flows, rates[0], rates[1])) : Value::error(ErrorCode::Div0);
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -390,8 +397,8 @@ Value eval_mirr_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
 namespace {
 
 // Which of the two functions is driving the (value, date) collection.
-// The per-cell rules diverge in Bool / Text / Blank handling and XNPV
-// additionally enforces a rate >= 0 check upstream.
+// The per-cell rules diverge in Bool / Text / Blank handling, and XNPV
+// additionally rejects a rate <= 0 once the schedule has read.
 enum class XFinKind { Xirr, Xnpv };
 
 // Collects filtered (value, date) pairs from the two parallel ranges
@@ -405,23 +412,9 @@ enum class XFinKind { Xirr, Xnpv };
 bool collect_xpairs(XFinKind which, const parser::AstNode& values_arg, const parser::AstNode& dates_arg, Arena& arena,
                     const FunctionRegistry& registry, const EvalContext& ctx, std::vector<double>* out_values,
                     std::vector<double>* out_dates, Value* out_err) {
-  auto values = resolve_range_arg(values_arg, arena, registry, ctx);
-  if (!values) {
-    *out_err = Value::error(values.error());
-    return false;
-  }
-  auto dates = resolve_range_arg(dates_arg, arena, registry, ctx);
-  if (!dates) {
-    *out_err = Value::error(dates.error());
-    return false;
-  }
-  const RangeResult value_range = std::move(values.value());
-  const RangeResult date_range = std::move(dates.value());
-  const std::vector<Value>& value_cells = value_range.cells;
-  const std::vector<Value>& date_cells = date_range.cells;
   // A lone value (a scalar or a one-cell reference) answers its error before
-  // the count check; an array's error element, computed or read from a range,
-  // only after it.
+  // the count check, the values before the dates; an array's error element,
+  // computed or read from a range, only after it.
   const auto lone_error = [&](const parser::AstNode& arg, const RangeResult& resolved) -> const Value* {
     if (resolved.cells.size() == 1U && resolved.cells.front().is_error() &&
         (resolved.from_scalar || resolve_binding_reference(arg, arena, registry, ctx) != nullptr)) {
@@ -429,12 +422,28 @@ bool collect_xpairs(XFinKind which, const parser::AstNode& values_arg, const par
     }
     return nullptr;
   };
-  for (const Value* error : {lone_error(values_arg, value_range), lone_error(dates_arg, date_range)}) {
-    if (error != nullptr) {
-      *out_err = *error;
-      return false;
-    }
+  auto values = resolve_range_arg(values_arg, arena, registry, ctx);
+  if (!values) {
+    *out_err = Value::error(values.error());
+    return false;
   }
+  const RangeResult value_range = std::move(values.value());
+  if (const Value* error = lone_error(values_arg, value_range)) {
+    *out_err = *error;
+    return false;
+  }
+  auto dates = resolve_range_arg(dates_arg, arena, registry, ctx);
+  if (!dates) {
+    *out_err = Value::error(dates.error());
+    return false;
+  }
+  const RangeResult date_range = std::move(dates.value());
+  if (const Value* error = lone_error(dates_arg, date_range)) {
+    *out_err = *error;
+    return false;
+  }
+  const std::vector<Value>& value_cells = value_range.cells;
+  const std::vector<Value>& date_cells = date_range.cells;
   // The two must hold the same number of cells (1x4 against 4x1 is fine).
   if (value_cells.size() != date_cells.size()) {
     *out_err = Value::error(ErrorCode::Num);
@@ -665,6 +674,14 @@ Value eval_xirr_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
   if (const Value omitted = first_omitted_arg_error(call, 0U, 2U); omitted.is_error()) {
     return omitted;
   }
+  // A guess error answers ahead of the schedule; its type and domain only after it. The guess defaults to 0.1
+  // and lifts element by element.
+  const bool guess_given = call_arg_supplied(call, 2U);
+  const Value guess_v =
+      guess_given ? eval_node(call.as_call_arg(2), arena, registry, ctx) : Value::number(kDefaultRateGuess);
+  if (guess_v.is_error()) {
+    return guess_v;
+  }
   std::vector<double> values;
   std::vector<double> dates;
   Value err = Value::blank();
@@ -673,10 +690,13 @@ Value eval_xirr_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
     return err;
   }
 
-  // The guess defaults to 0.1 and lifts element by element.
-  constexpr double kDefaultGuess[1] = {kDefaultRateGuess};
-  return lift_rates(call, 2U, kDefaultGuess, /*analysis_toolpak=*/true, arena, registry, ctx, [&](const double* g) {
-    const double guess = g[0];
+  return lift_over_array_args(&guess_v, 1U, arena, [&](const Value* args, std::uint32_t) {
+    double guess = 0.0;
+    Value guess_err = Value::blank();
+    if (!read_rate_value(arity > 2U ? call.as_call_arg(2) : call, args[0], /*analysis_toolpak=*/true, &guess,
+                         &guess_err)) {
+      return guess_err;
+    }
     // A guess of -1 or below is outside the rate domain; a single flow has no
     // rate to find, and the flows must include both signs.
     if (!(guess > -1.0)) {
@@ -715,11 +735,6 @@ Value eval_xnpv_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
     if (!read_rate_value(call.as_call_arg(0), args[0], /*analysis_toolpak=*/true, &rate, &err)) {
       return err;
     }
-    // Mac Excel 365 rejects rate <= 0 outright, though rate 0 would only
-    // collapse XNPV to sum(values).
-    if (rate <= 0.0) {
-      return Value::error(ErrorCode::Num);
-    }
     if (const Value omitted = first_omitted_arg_error(call, 1U, 3U); omitted.is_error()) {
       return omitted;
     }
@@ -728,6 +743,11 @@ Value eval_xnpv_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
     if (!collect_xpairs(XFinKind::Xnpv, call.as_call_arg(1), call.as_call_arg(2), arena, registry, ctx, &values, &dates,
                         &err)) {
       return err;
+    }
+    // Mac Excel 365 rejects rate <= 0 once the schedule has read, though rate
+    // 0 would only collapse XNPV to sum(values).
+    if (rate <= 0.0) {
+      return Value::error(ErrorCode::Num);
     }
     return to_finite_value(xnpv_sum(values, dates, rate));
   });

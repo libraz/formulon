@@ -108,7 +108,7 @@ Expected<RangeResult, ErrorCode> resolve_range_arg(const parser::AstNode& arg_no
                                                    const FunctionRegistry& registry, const EvalContext& ctx);
 
 /// `resolve_range_arg` for the families where an argument naming no
-/// rectangle is `#N/A`: its `#VALUE!` becomes `#N/A`, other errors pass through.
+/// rectangle is `#N/A`: its `#VALUE!` becomes `#N/A`, other errors and a substituted literal's pass through.
 Expected<RangeResult, ErrorCode> resolve_range_arg_na(const parser::AstNode& arg_node, Arena& arena,
                                                       const FunctionRegistry& registry, const EvalContext& ctx);
 

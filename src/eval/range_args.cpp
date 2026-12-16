@@ -538,7 +538,8 @@ Expected<RangeResult, ErrorCode> resolve_range_arg(const parser::AstNode& arg_no
 Expected<RangeResult, ErrorCode> resolve_range_arg_na(const parser::AstNode& arg_node, Arena& arena,
                                                       const FunctionRegistry& registry, const EvalContext& ctx) {
   auto resolved = resolve_range_arg(arg_node, arena, registry, ctx);
-  if (!resolved && resolved.error() == ErrorCode::Value) {
+  // A literal is a value substituted by the lazy table's lone-value policy, whose #VALUE! is the answer.
+  if (!resolved && resolved.error() == ErrorCode::Value && arg_node.kind() != parser::NodeKind::Literal) {
     return ErrorCode::NA;
   }
   return resolved;

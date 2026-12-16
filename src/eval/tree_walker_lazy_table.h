@@ -122,6 +122,7 @@ enum class ScalarArg : std::uint8_t {
   kRejectDiv0,           ///< #DIV/0!
   kRejectNAOrTextValue,  ///< #N/A, or #VALUE! for text
   kRejectTextValue,      ///< #VALUE! for text; any other lone value is read
+  kDeferNAOrTextValue,   ///< #VALUE! for text; else read as a 1x1 array, #N/A if the impl succeeds
 };
 
 /// `LazyEntry::min_arity` / `max_arity` value of an open argument list.

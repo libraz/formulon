@@ -211,8 +211,8 @@ constexpr LazyEntry kLazyDispatch[] = {
     reads_grid({"EOMONTH", &eval_datetime_lazy, LazyResultShape::kBroadcast, 2U, 2U}, ParamSet::kFirst,
                GridArg::kPerValue),
     reads_grid({"EXPAND", &eval_expand_lazy, LazyResultShape::kArray, 2U, 4U}, ParamSet::kFirst, GridArg::kReshape),
-    lone_value({"F.TEST", &eval_f_test_lazy, LazyResultShape::kReduce, 2U, 2U}, ParamSet::kFirstAndSecond,
-               ScalarArg::kRejectNA),
+    // T.TEST / F.TEST / Z.TEST read a lone value as a one-element sample (`F.TEST(1,A1:A3)` is #DIV/0!).
+    {"F.TEST", &eval_f_test_lazy, LazyResultShape::kReduce, 2U, 2U},
     reads_grid({"FILTER", &eval_filter_lazy, LazyResultShape::kArray, 2U, 3U}, ParamSet::kFirst, GridArg::kReshape),
     // FORECAST is the legacy spelling kept by Excel for back-compat;
     // its impl and arity are identical to FORECAST.LINEAR.
@@ -233,8 +233,7 @@ constexpr LazyEntry kLazyDispatch[] = {
              ParamSet::kFirst}),
     {"FREQUENCY", &eval_frequency_lazy, LazyResultShape::kArray, 2U, 2U},
     // FTEST is the pre-2010 legacy spelling of F.TEST; same impl.
-    lone_value({"FTEST", &eval_f_test_lazy, LazyResultShape::kReduce, 2U, 2U}, ParamSet::kFirstAndSecond,
-               ScalarArg::kRejectNA),
+    {"FTEST", &eval_f_test_lazy, LazyResultShape::kReduce, 2U, 2U},
     // GETPIVOTDATA recovers the (sheet, row, col) anchor of its second
     // argument from the un-evaluated Reference AST and reads the
     // freshest `PivotResult` off the bound Workbook on EvalContext;
@@ -260,9 +259,7 @@ constexpr LazyEntry kLazyDispatch[] = {
     // ISFORMULA / ISREF inspect the un-evaluated AST of their argument;
     // they cannot ride the eager path because it flattens references to
     // `Value` before the impl runs.
-    value_lifting(
-        lone_value({"IRR", &eval_irr_lazy, LazyResultShape::kScalar, 1U, 2U}, ParamSet::kFirst, ScalarArg::kRejectNum),
-        ParamSet::kSecond),
+    value_lifting({"IRR", &eval_irr_lazy, LazyResultShape::kScalar, 1U, 2U}, ParamSet::kSecond),
     per_ref(
         {"ISFORMULA", &eval_isformula_lazy, LazyResultShape::kBroadcast, 1U, 1U, RefResult::kNone, ParamSet::kFirst}),
     {"ISOMITTED", &eval_isomitted_lazy, LazyResultShape::kScalar, 1U, 1U},
@@ -276,7 +273,7 @@ constexpr LazyEntry kLazyDispatch[] = {
     reads_grid({"MAP", &eval_map_lazy, LazyResultShape::kArray, 2U, kLazyVariadic}, ParamSet::kAll,
                GridArg::kLambdaElement),
     lone_value({"MATCH", &eval_match_lazy, LazyResultShape::kArray, 2U, 3U}, ParamSet::kSecond,
-               ScalarArg::kRejectNAOrTextValue),
+               ScalarArg::kDeferNAOrTextValue),
     value_lifting(per_ref({"MAXIFS", &eval_maxifs_lazy, LazyResultShape::kReduce, 3U, kLazyVariadic, RefResult::kNone,
                            ParamSet::kFirstAndOdd}),
                   ParamSet::kEvenFromThird),
@@ -287,9 +284,7 @@ constexpr LazyEntry kLazyDispatch[] = {
                   ParamSet::kEvenFromThird),
     {"MINUTE", &eval_datetime_lazy, LazyResultShape::kBroadcast, 1U, 1U},
     {"MINVERSE", &eval_minverse_lazy, LazyResultShape::kArray, 1U, 1U},
-    value_lifting(lone_value({"MIRR", &eval_mirr_lazy, LazyResultShape::kScalar, 3U, 3U}, ParamSet::kFirst,
-                             ScalarArg::kRejectDiv0),
-                  ParamSet::kSecondAndThird),
+    value_lifting({"MIRR", &eval_mirr_lazy, LazyResultShape::kScalar, 3U, 3U}, ParamSet::kSecondAndThird),
     {"MMULT", &eval_mmult_lazy, LazyResultShape::kArray, 2U, 2U},
     {"MONTH", &eval_datetime_lazy, LazyResultShape::kBroadcast, 1U, 1U},
     reads_grid({"N", &eval_n_lazy, LazyResultShape::kBroadcast, 1U, 1U}, ParamSet::kFirst, GridArg::kPerRef),
@@ -381,8 +376,7 @@ constexpr LazyEntry kLazyDispatch[] = {
     {"SWITCH", &eval_switch_lazy, LazyResultShape::kBroadcast, 3U, kLazyVariadic, RefResult::kSwitchResult,
      ParamSet::kNone},
     reads_grid({"T", &eval_t_lazy, LazyResultShape::kBroadcast, 1U, 1U}, ParamSet::kFirst, GridArg::kPerRef),
-    lone_value({"T.TEST", &eval_t_test_lazy, LazyResultShape::kReduce, 4U, 4U}, ParamSet::kFirstAndSecond,
-               ScalarArg::kRejectNA),
+    {"T.TEST", &eval_t_test_lazy, LazyResultShape::kReduce, 4U, 4U},
     reads_grid({"TAKE", &eval_take_lazy, LazyResultShape::kArray, 2U, 3U, RefResult::kArg0, ParamSet::kNone},
                ParamSet::kFirst, GridArg::kReshape),
     {"TBILLEQ", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 3U, 3U},
@@ -399,8 +393,7 @@ constexpr LazyEntry kLazyDispatch[] = {
     {"TREND", &eval_trend_lazy, LazyResultShape::kArray, 1U, 4U},
     {"TRIMRANGE", &eval_trimrange_lazy, LazyResultShape::kArray, 1U, 3U, RefResult::kTrimmed, ParamSet::kNone},
     // TTEST is the pre-2010 legacy spelling of T.TEST; same impl.
-    lone_value({"TTEST", &eval_t_test_lazy, LazyResultShape::kReduce, 4U, 4U}, ParamSet::kFirstAndSecond,
-               ScalarArg::kRejectNA),
+    {"TTEST", &eval_t_test_lazy, LazyResultShape::kReduce, 4U, 4U},
     {"TYPE", &eval_type_lazy, LazyResultShape::kScalar, 1U, 1U},
     reads_grid({"UNIQUE", &eval_unique_lazy, LazyResultShape::kArray, 1U, 3U}, ParamSet::kFirst, GridArg::kKeepRef),
     {"VALUE", &eval_datetime_lazy, LazyResultShape::kBroadcast, 1U, 1U},
@@ -427,9 +420,11 @@ constexpr LazyEntry kLazyDispatch[] = {
     {"YIELD", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 6U, 7U},
     {"YIELDDISC", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 4U, 5U},
     {"YIELDMAT", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 5U, 6U},
-    lone_value({"Z.TEST", &eval_z_test_lazy, LazyResultShape::kReduce, 2U, 3U}, ParamSet::kFirst, ScalarArg::kRejectNA),
+    lone_value({"Z.TEST", &eval_z_test_lazy, LazyResultShape::kReduce, 2U, 3U}, ParamSet::kFirst,
+               ScalarArg::kRejectTextValue),
     // ZTEST is the pre-2010 legacy spelling of Z.TEST; same impl.
-    lone_value({"ZTEST", &eval_z_test_lazy, LazyResultShape::kReduce, 2U, 3U}, ParamSet::kFirst, ScalarArg::kRejectNA),
+    lone_value({"ZTEST", &eval_z_test_lazy, LazyResultShape::kReduce, 2U, 3U}, ParamSet::kFirst,
+               ScalarArg::kRejectTextValue),
 };
 
 constexpr std::size_t kLazyDispatchCount = sizeof(kLazyDispatch) / sizeof(kLazyDispatch[0]);
