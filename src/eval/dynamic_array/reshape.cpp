@@ -155,11 +155,16 @@ Value eval_expand_lazy(const parser::AstNode& call, Arena& arena, const Function
     return *lone;
   }
 
-  // Resolve the new row count. An omitted `rows` slot keeps the source
-  // height, matching Excel's optional-argument default.
+  // Both counts are read as numbers, their errors answered, before either is checked against the source.
+  // An omitted count keeps the source's extent on that axis.
   double rows_d = static_cast<double>(array->rows);
   if (!is_omitted_arg(call.as_call_arg(1)) &&
       !dynamic_array::eval_truncated_number_arg(call.as_call_arg(1), arena, registry, ctx, rows_d, err)) {
+    return err;
+  }
+  double cols_d = static_cast<double>(array->cols);
+  if (call_arg_supplied(call, 2U) &&
+      !dynamic_array::eval_truncated_number_arg(call.as_call_arg(2), arena, registry, ctx, cols_d, err)) {
     return err;
   }
   if (rows_d < static_cast<double>(array->rows)) {
@@ -168,24 +173,14 @@ Value eval_expand_lazy(const parser::AstNode& call, Arena& arena, const Function
   if (rows_d > static_cast<double>(Sheet::kMaxRows)) {
     return Value::error(ErrorCode::Num);
   }
-
-  // Resolve the new column count. Optional; defaults to the existing
-  // column count (no horizontal expansion).
-  std::uint32_t out_cols = array->cols;
-  if (call_arg_supplied(call, 2U)) {
-    double cols_d = 0.0;
-    if (!dynamic_array::eval_truncated_number_arg(call.as_call_arg(2), arena, registry, ctx, cols_d, err)) {
-      return err;
-    }
-    if (cols_d < static_cast<double>(array->cols)) {
-      return Value::error(ErrorCode::Value);
-    }
-    if (cols_d > static_cast<double>(Sheet::kMaxCols)) {
-      return Value::error(ErrorCode::Num);
-    }
-    out_cols = static_cast<std::uint32_t>(cols_d);
+  if (cols_d < static_cast<double>(array->cols)) {
+    return Value::error(ErrorCode::Value);
+  }
+  if (cols_d > static_cast<double>(Sheet::kMaxCols)) {
+    return Value::error(ErrorCode::Num);
   }
   const auto out_rows = static_cast<std::uint32_t>(rows_d);
+  const auto out_cols = static_cast<std::uint32_t>(cols_d);
 
   // Resolve the pad value. An absent `pad_with` defaults to #N/A. A present
   // empty slot evaluates to Blank, which remains Blank for nested consumers;

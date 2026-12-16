@@ -1,0 +1,85 @@
+suite: error_args_take_drop
+description: >
+  TAKE, DROP and EXPAND read both counts as numbers, answering their errors, before the empty-result #CALC! or the too-small #VALUE!.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - id: drop_00
+    setup: &grid
+      A1: 1.0
+      A2: 2.0
+      A3: 3.0
+      B1: 4.0
+      B2: 5.0
+      B3: 6.0
+      D1: "=1+\"a\""
+      D2: "=NA()"
+      D3: "=1/0"
+      F1: 1.0
+      F2: "=NA()"
+      F3: 3.0
+      G1: 45000.0
+      G2: 45031.0
+      G3: 45062.0
+    formula: "=DROP(1,1,D1)"
+    formula_cell: E10
+  - id: drop_01
+    setup: *grid
+    formula: "=DROP(1,1,D2)"
+    formula_cell: E10
+  - id: drop_02
+    setup: *grid
+    formula: "=DROP(1,1)"
+    formula_cell: E10
+  - id: drop_03
+    setup: *grid
+    formula: "=DROP(A1:A3,3)"
+    formula_cell: E10
+  - id: drop_04
+    setup: *grid
+    formula: "=DROP(A1:A3,3,D3)"
+    formula_cell: E10
+  - id: drop_05
+    setup: *grid
+    formula: "=DROP(A1:A3,1,D3)"
+    formula_cell: E10
+  - id: drop_06
+    setup: *grid
+    formula: "=DROP(1,D3)"
+    formula_cell: E10
+  - id: drop_07
+    setup: *grid
+    formula: "=TAKE(1,0,D3)"
+    formula_cell: E10
+  - id: drop_08
+    setup: *grid
+    formula: "=TAKE(A1:A3,0)"
+    formula_cell: E10
+  - id: drop_09
+    setup: *grid
+    formula: "=TAKE(A1:A3,0,D3)"
+    formula_cell: E10
+  - id: drop_10
+    setup: *grid
+    formula: "=DROP(A1:A3,3,\"x\")"
+    formula_cell: E10
+  - id: drop_11
+    setup: *grid
+    formula: "=DROP(1,1,1)"
+    formula_cell: E10
+  - id: drop_12
+    setup: *grid
+    formula: "=DROP(1,0,1)"
+    formula_cell: E10
+  - id: drop_13
+    setup: *grid
+    formula: "=DROP(D3,1)"
+    formula_cell: E10
+  - id: drop_14
+    setup: *grid
+    formula: "=EXPAND(1,0,D3)"
+    formula_cell: E10
+  - id: drop_15
+    setup: *grid
+    formula: "=TAKE(1,1,D3)"
+    formula_cell: E10
