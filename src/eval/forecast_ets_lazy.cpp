@@ -293,14 +293,10 @@ struct FittedSeries {
   std::size_t n = 0;
 };
 
-// Shared head of FORECAST.ETS and FORECAST.ETS.CONFINT: reads the options
-// from `first_optional`, prepares the series from args 1-2 and fits it.
-bool fit_series(const parser::AstNode& call, std::uint32_t arity, std::uint32_t first_optional, Arena& arena,
+// Shared tail of FORECAST.ETS and FORECAST.ETS.CONFINT: prepares the series
+// from args 1-2 under `opts` and fits it.
+bool fit_series(const parser::AstNode& call, const ForecastOptions& opts, Arena& arena,
                 const FunctionRegistry& registry, const EvalContext& ctx, FittedSeries* out, Value* out_err) {
-  ForecastOptions opts;
-  if (!read_forecast_options(call, arity, first_optional, arena, registry, ctx, &opts, out_err)) {
-    return false;
-  }
   Prepared pre;
   if (!prepare(call.as_call_arg(1), call.as_call_arg(2), arena, registry, ctx, opts, &pre, out_err)) {
     return false;
@@ -422,8 +418,10 @@ Value eval_forecast_ets_lazy(const parser::AstNode& call, Arena& arena, const Fu
     return err;
   }
 
+  ForecastOptions opts;
   FittedSeries fs;
-  const bool fitted = fit_series(call, arity, 3U, arena, registry, ctx, &fs, &err);
+  const bool fitted = read_forecast_options(call, arity, 3U, arena, registry, ctx, &opts, &err) &&
+                      fit_series(call, opts, arena, registry, ctx, &fs, &err);
   return at_each_target(target, fitted, err, fs, /*confidence=*/nullptr, arena);
 }
 
@@ -444,6 +442,10 @@ Value eval_forecast_ets_confint_lazy(const parser::AstNode& call, Arena& arena, 
   double confidence = kDefaultConfidence;
   bool head_ok =
       arity <= 3U || read_double_arg(call.as_call_arg(3), arena, registry, ctx, kDefaultConfidence, &confidence, &err);
+  // The options are read before the confidence range is judged: their
+  // errors outrank a confidence outside it.
+  ForecastOptions opts;
+  head_ok = head_ok && read_forecast_options(call, arity, 4U, arena, registry, ctx, &opts, &err);
   // Mac Excel 365 accepts confidence == 0 (degenerate CI, returns 0 since
   // z = InverseStandardNormal(0.5) = 0). The lower-bound rejection is
   // strict (< 0); upper bound stays inclusive on 1 because z diverges to
@@ -454,7 +456,7 @@ Value eval_forecast_ets_confint_lazy(const parser::AstNode& call, Arena& arena, 
   }
 
   FittedSeries fs;
-  head_ok = head_ok && fit_series(call, arity, 4U, arena, registry, ctx, &fs, &err);
+  head_ok = head_ok && fit_series(call, opts, arena, registry, ctx, &fs, &err);
   return at_each_target(target, head_ok, err, fs, &confidence, arena);
 }
 

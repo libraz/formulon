@@ -150,6 +150,11 @@ bool read_pairs(const std::vector<SeriesCell>& values, const std::vector<SeriesC
     *err = ErrorCode::NA;
     return false;
   }
+  // One pair is too short to forecast, whatever it holds.
+  if (values.size() <= 1U) {
+    *err = ErrorCode::Div0;
+    return false;
+  }
   const bool count_mode = agg == AggregationMode::kCount || agg == AggregationMode::kCountA;
   for (std::size_t i = 0; i < values.size(); ++i) {
     const SeriesCell& tc = times[i];

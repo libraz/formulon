@@ -1168,6 +1168,26 @@ TEST(ForecastEtsArrayTarget, TargetErrorWinsOverSeriesError) {
   EXPECT_EQ(conf.as_array()->cells[1].as_error(), ErrorCode::Value);
 }
 
+// A one-pair series is #DIV/0! whatever it holds; an option error outranks
+// a confidence outside its range.
+TEST(ForecastEts, OnePairIsDivZeroAndOptionErrorsOutrankConfidence) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).set_cell_value(1, 3, Value::error(ErrorCode::NA));
+  wb.sheet(0).set_cell_value(2, 3, Value::error(ErrorCode::Value));
+  const auto error_of = [&wb](const char* formula) {
+    const Value v = EvalSourceIn(formula, wb, wb.sheet(0));
+    return v.is_error() ? v.as_error() : ErrorCode::Null;
+  };
+  EXPECT_EQ(error_of("=FORECAST.ETS(1,D2,1)"), ErrorCode::Div0);
+  EXPECT_EQ(error_of("=FORECAST.ETS(1,1,D3)"), ErrorCode::Div0);
+  EXPECT_EQ(error_of("=FORECAST.ETS.SEASONALITY(D3,1)"), ErrorCode::Div0);
+  EXPECT_EQ(error_of("=FORECAST.ETS.STAT(D3,1,1)"), ErrorCode::Div0);
+  EXPECT_EQ(error_of("=FORECAST.ETS(1,1,1,D3)"), ErrorCode::Value);
+  EXPECT_EQ(error_of("=FORECAST.ETS(D3,D2,1)"), ErrorCode::Value);
+  EXPECT_EQ(error_of("=FORECAST.ETS.CONFINT(1,1,1,1,D3)"), ErrorCode::Value);
+  EXPECT_EQ(error_of("=FORECAST.ETS.CONFINT(1,1,1,1,1,1,D3)"), ErrorCode::Value);
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon
