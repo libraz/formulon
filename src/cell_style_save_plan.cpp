@@ -288,119 +288,146 @@ UsedCellXfs collect_used_cell_xfs(const Workbook& wb) {
   return out;
 }
 
-CellStyleSavePlan build_cell_style_save_plan(const StylesTable& styles, const UsedCellXfs& used, ExcelProfile profile) {
-  const ExcelLocale locale = profile.locale;
-  const bool synthesized_xf = styles.cell_style_xfs.empty();
-  const auto xf_count = static_cast<std::uint32_t>(synthesized_xf ? 1U : styles.cell_style_xfs.size());
-  // Out-of-range style xf ids read as 0, as the writers clamp them.
-  const auto effective_xf = [xf_count](std::uint32_t xf) { return xf < xf_count ? xf : 0U; };
+namespace {
 
-  // Records in cellStyles order, a synthesized Normal first when none is present.
+// Out-of-range style xf ids read as 0, as the writers clamp them.
+std::uint32_t clamp_style_xf(std::uint32_t xf, std::uint32_t xf_count) {
+  return xf < xf_count ? xf : 0U;
+}
+
+// The records to plan, in cellStyles order with a synthesized Normal first when none is present,
+// and each record's saved name.
+struct StyleRecords {
   std::vector<CellStyleRecord> records;
+  std::vector<std::string> saved_names;
   bool has_normal = false;
+};
+
+StyleRecords collect_style_records(const StylesTable& styles, ExcelLocale locale) {
+  StyleRecords out;
   for (const CellStyleRecord& record : styles.cell_styles) {
-    has_normal = has_normal || record.builtin_id == kNormalBuiltinId;
+    out.has_normal = out.has_normal || record.builtin_id == kNormalBuiltinId;
   }
-  if (!has_normal) {
+  if (!out.has_normal) {
     CellStyleRecord normal;
     normal.name = builtin_style_name(kNormalBuiltinId, 0U, locale);
     normal.builtin_id = kNormalBuiltinId;
-    records.push_back(std::move(normal));
+    out.records.push_back(std::move(normal));
   }
-  records.insert(records.end(), styles.cell_styles.begin(), styles.cell_styles.end());
-  const auto record_count = static_cast<std::uint32_t>(records.size());
-
-  std::vector<std::string> saved_names(record_count);
-  for (std::uint32_t r = 0; r < record_count; ++r) {
-    const CellStyleRecord& record = records[r];
-    saved_names[r] = is_builtin(record) ? builtin_style_name(record.builtin_id, record.i_level, locale) : record.name;
+  out.records.insert(out.records.end(), styles.cell_styles.begin(), styles.cell_styles.end());
+  out.saved_names.reserve(out.records.size());
+  for (const CellStyleRecord& record : out.records) {
+    out.saved_names.push_back(is_builtin(record) ? builtin_style_name(record.builtin_id, record.i_level, locale)
+                                                 : record.name);
   }
+  return out;
+}
 
-  // Step 1: merge groups, numbered by first appearance.
+struct MergeGroups {
   std::vector<Group> groups;
-  std::vector<std::uint32_t> group_of(record_count);
-  {
-    std::unordered_map<std::string, std::uint32_t> by_key;
-    for (std::uint32_t r = 0; r < record_count; ++r) {
-      std::string key = eval::collation_key(saved_names[r], profile, eval::CollationStrength::kCompare);
-      const auto inserted = by_key.emplace(std::move(key), static_cast<std::uint32_t>(groups.size()));
-      if (inserted.second) {
-        groups.emplace_back();
+  std::vector<std::uint32_t> group_of;  // per record
+  std::uint32_t normal_group = 0;
+};
+
+// Step 1: merge groups, numbered by first appearance; each group's representative and its style xf.
+MergeGroups group_records(const StyleRecords& in, ExcelProfile profile, std::uint32_t xf_count) {
+  const auto record_count = static_cast<std::uint32_t>(in.records.size());
+  MergeGroups out;
+  out.group_of.resize(record_count);
+  std::unordered_map<std::string, std::uint32_t> by_key;
+  for (std::uint32_t r = 0; r < record_count; ++r) {
+    std::string key = eval::collation_key(in.saved_names[r], profile, eval::CollationStrength::kCompare);
+    const auto inserted = by_key.emplace(std::move(key), static_cast<std::uint32_t>(out.groups.size()));
+    if (inserted.second) {
+      out.groups.emplace_back();
+    }
+    const std::uint32_t g = inserted.first->second;
+    out.group_of[r] = g;
+    Group& group = out.groups[g];
+    if (group.first == kNone) {
+      group.first = r;
+    }
+    group.last = r;
+    if (in.records[r].builtin_id == kNormalBuiltinId) {
+      if (group.normal_first == kNone) {
+        group.normal_first = r;
       }
-      const std::uint32_t g = inserted.first->second;
-      group_of[r] = g;
-      Group& group = groups[g];
-      if (group.first == kNone) {
-        group.first = r;
-      }
-      group.last = r;
-      if (records[r].builtin_id == kNormalBuiltinId) {
-        if (group.normal_first == kNone) {
-          group.normal_first = r;
-        }
-        group.normal_last = r;
-      }
+      group.normal_last = r;
     }
   }
-  const auto group_count = static_cast<std::uint32_t>(groups.size());
-  std::uint32_t normal_group = 0;
-  for (std::uint32_t g = 0; g < group_count; ++g) {
-    Group& group = groups[g];
+  for (std::uint32_t g = 0; g < out.groups.size(); ++g) {
+    Group& group = out.groups[g];
     // Normal represents any group it is in, with its own style xf.
     if (group.normal_first != kNone) {
-      normal_group = g;
+      out.normal_group = g;
       group.rep = group.normal_first;
-      group.rep_xf = effective_xf(records[group.normal_last].xf_id);
+      group.rep_xf = clamp_style_xf(in.records[group.normal_last].xf_id, xf_count);
     } else {
       group.rep = group.first;
-      group.rep_xf = effective_xf(records[group.last].xf_id);
+      group.rep_xf = clamp_style_xf(in.records[group.last].xf_id, xf_count);
     }
   }
+  return out;
+}
 
-  // Step 2: a style xf goes where the first record naming it goes; an orphan stays.
-  std::vector<std::uint32_t> dest(xf_count, kNone);
-  for (std::uint32_t r = 0; r < record_count; ++r) {
-    const std::uint32_t x = effective_xf(records[r].xf_id);
-    if (dest[x] == kNone) {
-      dest[x] = groups[group_of[r]].rep_xf;
+struct StyleXfRoutes {
+  std::vector<std::uint32_t> dest;  // per style xf: the style xf it folds into
+  std::vector<bool> orphan;         // per style xf: no record names it
+};
+
+// Step 2: a style xf goes where the first record naming it goes; an orphan stays.
+StyleXfRoutes route_style_xfs(const StyleRecords& in, const MergeGroups& merged, std::uint32_t xf_count) {
+  StyleXfRoutes out;
+  out.dest.assign(xf_count, kNone);
+  for (std::uint32_t r = 0; r < in.records.size(); ++r) {
+    const std::uint32_t x = clamp_style_xf(in.records[r].xf_id, xf_count);
+    if (out.dest[x] == kNone) {
+      out.dest[x] = merged.groups[merged.group_of[r]].rep_xf;
     }
   }
-  std::vector<bool> orphan(xf_count, false);
+  out.orphan.assign(xf_count, false);
   for (std::uint32_t x = 0; x < xf_count; ++x) {
-    if (dest[x] == kNone) {
-      dest[x] = x;
-      orphan[x] = true;
+    if (out.dest[x] == kNone) {
+      out.dest[x] = x;
+      out.orphan[x] = true;
     }
   }
+  return out;
+}
 
-  // Step 3: the destinations some used cell xf reaches.
+// Step 3: the destinations some used cell xf reaches.
+std::vector<bool> reached_style_xfs(const StylesTable& styles, const UsedCellXfs& used,
+                                    const std::vector<std::uint32_t>& dest, std::uint32_t xf_count) {
   std::vector<bool> reached(xf_count, false);
   for (std::size_t c = 0; c < styles.cell_xfs.size(); ++c) {
     if (used.all_used || (c < used.used.size() && used.used[c])) {
-      reached[dest[effective_xf(styles.cell_xfs[c].xf_id)]] = true;
+      reached[dest[clamp_style_xf(styles.cell_xfs[c].xf_id, xf_count)]] = true;
     }
   }
+  return reached;
+}
 
-  // Step 4: survivors by the representative's flags or use.
-  for (Group& group : groups) {
-    const CellStyleRecord& rep = records[group.rep];
-    group.survives = rep.builtin_id == kNormalBuiltinId || !is_builtin(rep) || rep.custom_builtin || rep.hidden ||
-                     used.all_used || reached[group.rep_xf];
-  }
+struct StyleXfOrder {
+  std::vector<std::uint32_t> order;      // saved position -> model style xf
+  std::vector<std::uint32_t> new_index;  // model style xf -> saved position, kNone when dropped
+};
 
-  // Step 5: Normal's xf, then the outline styles by (level, Row before Col), then model order.
-  CellStyleSavePlan plan;
-  plan.profile_ = profile;
-  std::vector<std::uint32_t> new_index(xf_count, kNone);
-  const auto emit = [&plan, &new_index](std::uint32_t x) {
-    if (new_index[x] == kNone) {
-      new_index[x] = static_cast<std::uint32_t>(plan.style_xf_order_.size());
-      plan.style_xf_order_.push_back(x);
+// Step 5: Normal's xf, then the outline styles by (level, Row before Col), then model order.
+StyleXfOrder order_style_xfs(const StyleRecords& in, const MergeGroups& merged, const StyleXfRoutes& routes,
+                             const std::vector<bool>& reached, std::uint32_t xf_count) {
+  const std::vector<Group>& groups = merged.groups;
+  const std::vector<CellStyleRecord>& records = in.records;
+  StyleXfOrder out;
+  out.new_index.assign(xf_count, kNone);
+  const auto emit = [&out](std::uint32_t x) {
+    if (out.new_index[x] == kNone) {
+      out.new_index[x] = static_cast<std::uint32_t>(out.order.size());
+      out.order.push_back(x);
     }
   };
-  emit(groups[normal_group].rep_xf);
+  emit(groups[merged.normal_group].rep_xf);
   std::vector<std::uint32_t> outlines;
-  for (std::uint32_t g = 0; g < group_count; ++g) {
+  for (std::uint32_t g = 0; g < groups.size(); ++g) {
     if (groups[g].survives && is_outline(records[groups[g].rep].builtin_id)) {
       outlines.push_back(g);
     }
@@ -425,47 +452,86 @@ CellStyleSavePlan build_cell_style_save_plan(const StylesTable& styles, const Us
     }
   }
   for (std::uint32_t x = 0; x < xf_count; ++x) {
-    if (kept_xf[x] || (orphan[x] && reached[x])) {
+    if (kept_xf[x] || (routes.orphan[x] && reached[x])) {
       emit(x);
     }
   }
-  plan.parent_of_.resize(xf_count);
-  std::vector<std::uint32_t> parent_index(xf_count);
-  for (std::uint32_t x = 0; x < xf_count; ++x) {
-    parent_index[x] = new_index[dest[x]];
-    plan.parent_of_[x] = parent_index[x] == kNone ? 0U : parent_index[x];
-  }
+  return out;
+}
 
-  // Step 6: survivors by saved name under the sort collation, ties in group order.
-  std::vector<std::uint32_t> survivors;
+struct SurvivorOrder {
+  std::vector<std::uint32_t> survivors;  // surviving groups, in group order
+  std::vector<std::uint32_t> by_name;    // positions into `survivors`, in saved order
+};
+
+// Step 6: survivors by saved name under the sort collation, ties in group order.
+SurvivorOrder order_survivors(const StyleRecords& in, const MergeGroups& merged, ExcelProfile profile) {
+  SurvivorOrder out;
   std::vector<std::string> sort_keys;
-  plan.planned_names_.reserve(group_count);
-  for (std::uint32_t g = 0; g < group_count; ++g) {
-    plan.planned_names_.push_back(saved_names[groups[g].rep]);
-    if (groups[g].survives) {
-      survivors.push_back(g);
-      sort_keys.push_back(eval::collation_key(saved_names[groups[g].rep], profile, eval::CollationStrength::kDynamic));
+  for (std::uint32_t g = 0; g < merged.groups.size(); ++g) {
+    if (merged.groups[g].survives) {
+      out.survivors.push_back(g);
+      sort_keys.push_back(
+          eval::collation_key(in.saved_names[merged.groups[g].rep], profile, eval::CollationStrength::kDynamic));
     }
   }
   const auto name_less = [&sort_keys](std::uint32_t lhs, std::uint32_t rhs) {
     return eval::collate_key_compare(sort_keys[lhs], sort_keys[rhs]) < 0;
   };
-  std::vector<std::uint32_t> name_order;
-  sorted_index_order(name_order, static_cast<std::uint32_t>(survivors.size()), make_index_less(name_less));
-  plan.cell_styles_.reserve(survivors.size());
-  for (const std::uint32_t i : name_order) {
-    const Group& group = groups[survivors[i]];
-    CellStyleRecord out = records[group.rep];
-    out.name = saved_names[group.rep];
-    out.xf_id = new_index[group.rep_xf];
+  sorted_index_order(out.by_name, static_cast<std::uint32_t>(out.survivors.size()), make_index_less(name_less));
+  return out;
+}
+
+}  // namespace
+
+CellStyleSavePlan build_cell_style_save_plan(const StylesTable& styles, const UsedCellXfs& used, ExcelProfile profile) {
+  const bool synthesized_xf = styles.cell_style_xfs.empty();
+  const auto xf_count = static_cast<std::uint32_t>(synthesized_xf ? 1U : styles.cell_style_xfs.size());
+  const StyleRecords in = collect_style_records(styles, profile.locale);
+  const auto record_count = static_cast<std::uint32_t>(in.records.size());
+
+  MergeGroups merged = group_records(in, profile, xf_count);
+  const auto group_count = static_cast<std::uint32_t>(merged.groups.size());
+  const StyleXfRoutes routes = route_style_xfs(in, merged, xf_count);
+  const std::vector<bool> reached = reached_style_xfs(styles, used, routes.dest, xf_count);
+
+  // Step 4: survivors by the representative's flags or use.
+  for (Group& group : merged.groups) {
+    const CellStyleRecord& rep = in.records[group.rep];
+    group.survives = rep.builtin_id == kNormalBuiltinId || !is_builtin(rep) || rep.custom_builtin || rep.hidden ||
+                     used.all_used || reached[group.rep_xf];
+  }
+
+  CellStyleSavePlan plan;
+  plan.profile_ = profile;
+  StyleXfOrder xf_order = order_style_xfs(in, merged, routes, reached, xf_count);
+  plan.style_xf_order_ = std::move(xf_order.order);
+  plan.parent_of_.resize(xf_count);
+  std::vector<std::uint32_t> parent_index(xf_count);
+  for (std::uint32_t x = 0; x < xf_count; ++x) {
+    parent_index[x] = xf_order.new_index[routes.dest[x]];
+    plan.parent_of_[x] = parent_index[x] == kNone ? 0U : parent_index[x];
+  }
+
+  const SurvivorOrder names = order_survivors(in, merged, profile);
+  plan.planned_names_.reserve(group_count);
+  for (const Group& group : merged.groups) {
+    plan.planned_names_.push_back(in.saved_names[group.rep]);
+  }
+  plan.cell_styles_.reserve(names.survivors.size());
+  for (const std::uint32_t i : names.by_name) {
+    const Group& group = merged.groups[names.survivors[i]];
+    CellStyleRecord out = in.records[group.rep];
+    out.name = in.saved_names[group.rep];
+    out.xf_id = xf_order.new_index[group.rep_xf];
     plan.cell_styles_.push_back(std::move(out));
   }
 
   // Step 9: identity when no record was synthesized, merged, dropped or renamed and both orders hold.
-  bool identity = has_normal && !synthesized_xf && group_count == record_count && survivors.size() == group_count &&
-                  plan.style_xf_order_.size() == xf_count;
-  for (std::uint32_t i = 0; identity && i < name_order.size(); ++i) {
-    identity = name_order[i] == i && saved_names[i] == records[i].name;
+  bool identity = in.has_normal && !synthesized_xf && group_count == record_count &&
+                  names.survivors.size() == group_count && plan.style_xf_order_.size() == xf_count;
+  for (std::uint32_t i = 0; identity && i < names.by_name.size(); ++i) {
+    identity = names.by_name[i] == i && in.saved_names[i] == in.records[i].name;
   }
   for (std::uint32_t x = 0; identity && x < xf_count; ++x) {
     identity = plan.style_xf_order_[x] == x;
