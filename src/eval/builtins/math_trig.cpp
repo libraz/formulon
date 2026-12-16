@@ -102,21 +102,24 @@ bool outside_closed_unit_domain(double x) {
   return x < -1.0 || x > 1.0;
 }
 
+// The host's exp and natural log: Windows Excel's x87 kernels, IEEE elsewhere.
+double hyp_exp(double x) {
+  return current_eval_profile().host == ExcelHost::kWin365 ? x87_exp(x) : elementary::exp(x);
+}
+
+double hyp_log(double x) {
+  return current_eval_profile().host == ExcelHost::kWin365 ? x87_ln(x) : elementary::log(x);
+}
+
 // EXP(x) - e raised to x. Overflow (e.g. EXP(1000)) produces +Inf, which is
 // caught by the finite-check and surfaces as `#NUM!`. EXP(0) == 1.
 Value Exp(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  if (current_eval_profile().host == ExcelHost::kWin365) {
-    return apply_unary_math(&x87_exp, args);
-  }
-  return apply_unary_math(&elementary::exp, args);
+  return apply_unary_math(&hyp_exp, args);
 }
 
 // LN(x) - natural logarithm. Excel rejects `x <= 0` with `#NUM!`.
 Value Ln(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  if (current_eval_profile().host == ExcelHost::kWin365) {
-    return apply_guarded_unary_math(&x87_ln, &positive_domain, args);
-  }
-  return apply_guarded_unary_math(&elementary::log, &positive_domain, args);
+  return apply_guarded_unary_math(&hyp_log, &positive_domain, args);
 }
 
 // LOG(x, [base]) - logarithm with an optional base. The one-argument form
@@ -273,13 +276,6 @@ Value Atan2(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 
 // Excel builds the hyperbolics from EXP; for |x| < 1 SINH and TANH use Kahan's
 // expm1 (exp(x) - 1 corrected by log(exp(x))) instead.
-double hyp_exp(double x) {
-  return current_eval_profile().host == ExcelHost::kWin365 ? x87_exp(x) : elementary::exp(x);
-}
-
-double hyp_log(double x) {
-  return current_eval_profile().host == ExcelHost::kWin365 ? x87_ln(x) : elementary::log(x);
-}
 
 double expm1_kahan(double x) {
   const double u = hyp_exp(x);
