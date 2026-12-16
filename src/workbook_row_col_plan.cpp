@@ -67,9 +67,7 @@ const char* insert_pushes_content_off(const Sheet& sheet, const StylesTable& sty
   // The strip that falls off the grid, as an inclusive rectangle.
   const MergeRange lost = edit.row_axis ? MergeRange{first_lost, across_first, bound - 1U, across_last}
                                         : MergeRange{across_first, first_lost, across_last, bound - 1U};
-  const auto in_lost = [&lost](std::uint32_t row, std::uint32_t col) {
-    return lost.first_row <= row && row <= lost.last_row && lost.first_col <= col && col <= lost.last_col;
-  };
+  const auto in_lost = [&lost](std::uint32_t row, std::uint32_t col) { return contains(lost, row, col); };
   bool formatted = false;
   for (const auto& [row, cells] : sheet.rows()) {
     if (row < lost.first_row || row > lost.last_row) {
@@ -339,13 +337,12 @@ Expected<StructuralEdit, Error> band_edit_of(const MergeRange& range, CellShift 
   if (!known) {
     return make_error(FormulonErrorCode::kInvalidArgument, "shift must be down, right, up or left");
   }
-  if (range.first_row > range.last_row || range.first_col > range.last_col || range.last_row >= Sheet::kMaxRows ||
-      range.last_col >= Sheet::kMaxCols) {
+  if (!well_formed(range) || range.last_row >= Sheet::kMaxRows || range.last_col >= Sheet::kMaxCols) {
     return make_error(FormulonErrorCode::kInvalidArgument, "range is outside the grid");
   }
   const bool vertical = shift == CellShift::kDown || shift == CellShift::kUp;
-  const bool whole_cols = range.first_row == 0U && range.last_row == Sheet::kMaxRows - 1U;
-  const bool whole_rows = range.first_col == 0U && range.last_col == Sheet::kMaxCols - 1U;
+  const bool whole_cols = a1::spans_all_rows(range.first_row, range.last_row);
+  const bool whole_rows = a1::spans_all_cols(range.first_col, range.last_col);
   if (vertical ? whole_cols : whole_rows) {
     return make_error(FormulonErrorCode::kInvalidArgument,
                       vertical ? "range covers whole columns, which cannot shift vertically"

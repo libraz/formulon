@@ -230,8 +230,7 @@ Expected<void, Error> Workbook::reset_hyperlink_ranges(std::size_t sheet_index, 
 
 Expected<std::size_t, Error> Workbook::remove_hyperlinks_intersecting(std::size_t sheet_index, MergeRange range) {
   RETURN_IF_ERROR(check_sheet_index(sheet_index, sheets_.size()));
-  if (!Sheet::rect_in_grid(range.first_row, range.first_col, range.last_row, range.last_col) ||
-      range.first_row > range.last_row || range.first_col > range.last_col) {
+  if (!Sheet::rect_in_grid(range.first_row, range.first_col, range.last_row, range.last_col) || !well_formed(range)) {
     return make_error(FormulonErrorCode::kInvalidArgument, "range is inverted or outside the grid");
   }
   Sheet& sheet = sheets_[sheet_index];

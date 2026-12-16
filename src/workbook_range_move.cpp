@@ -49,6 +49,7 @@
 #include "value.h"
 #include "workbook.h"
 #include "workbook_formula_index.h"
+#include "workbook_internal.h"
 #include "workbook_sheet_mutation.h"
 
 namespace formulon {
@@ -596,13 +597,8 @@ Expected<void, Error> CheckSheetObjects(const Workbook& wb, std::size_t sheet_in
     }
   }
   for (const CellAddress at : sheet.all_formula_cells()) {
-    const Cell* cell = sheet.cell_at(at.row, at.col);
-    if (cell == nullptr || cell->array_block_rows == 0U) {
-      continue;
-    }
-    const MergeRange block{at.row, at.col, at.row + cell->array_block_rows - 1U,
-                           at.col + static_cast<std::uint32_t>(cell->array_block_cols) - 1U};
-    if (Hits(block, m)) {
+    const std::optional<MergeRange> block = detail::array_block_rect(sheet, at);
+    if (block.has_value() && Hits(*block, m)) {
       return Touching(op, "an array formula");
     }
   }
@@ -718,8 +714,7 @@ Expected<std::vector<SourceCell>, Error> PlanRangeMove(const Workbook& wb, std::
                                                        const MergeRange& src, std::uint32_t dst_row,
                                                        std::uint32_t dst_col, Op op) {
   RETURN_IF_ERROR(check_sheet_index(sheet_index, wb.sheet_count()));
-  if (src.first_row > src.last_row || src.first_col > src.last_col || src.last_row >= Sheet::kMaxRows ||
-      src.last_col >= Sheet::kMaxCols) {
+  if (!well_formed(src) || src.last_row >= Sheet::kMaxRows || src.last_col >= Sheet::kMaxCols) {
     return make_error(FormulonErrorCode::kInvalidArgument, "range is outside the grid");
   }
   const std::uint64_t height = static_cast<std::uint64_t>(src.last_row) - src.first_row + 1U;
@@ -733,7 +728,7 @@ Expected<std::vector<SourceCell>, Error> PlanRangeMove(const Workbook& wb, std::
   if (op == Op::kCopy && dst_row != src.first_row && dst_col != src.first_col) {
     return Unsupported(op, "with both a row and a column offset");
   }
-  if ((src.first_col == 0U && src.last_col == kLastCol) || (src.first_row == 0U && src.last_row == kLastRow)) {
+  if (a1::spans_all_cols(src.first_col, src.last_col) || a1::spans_all_rows(src.first_row, src.last_row)) {
     return Unsupported(op, "whole rows or columns");
   }
   if (intersects(m.src, m.dst)) {

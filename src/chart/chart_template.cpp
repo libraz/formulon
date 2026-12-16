@@ -20,9 +20,10 @@
 #include "parser/reference.h"
 #include "sheet.h"
 #include "style_resolve.h"
-#include "utils/a1_column.h"
+#include "utils/a1_ref.h"
 #include "utils/index_sort.h"
 #include "utils/number_text.h"
+#include "utils/strings.h"
 #include "workbook.h"
 
 namespace formulon {
@@ -75,20 +76,14 @@ std::string sheet_prefix(const std::string& name) {
   return out;
 }
 
-void append_abs_cell(std::string& out, std::uint32_t row, std::uint32_t col) {
-  out += '$';
-  a1::append_column_letters(out, col);
-  out += '$';
-  out += std::to_string(row + 1U);
-}
-
 std::string rect_ref(const std::string& prefix, std::uint32_t r0, std::uint32_t c0, std::uint32_t r1,
                      std::uint32_t c1) {
+  // Coordinates come from sheet cells or parsed references, so they are in the grid.
   std::string out = prefix;
-  append_abs_cell(out, r0, c0);
+  a1::append_a1(out, r0, c0, /*absolute=*/true);
   if (r0 != r1 || c0 != c1) {
     out += ':';
-    append_abs_cell(out, r1, c1);
+    a1::append_a1(out, r1, c1, /*absolute=*/true);
   }
   return out;
 }
@@ -107,18 +102,6 @@ enum class Cls : std::uint8_t { kBlank, kText, kDate, kNumber, kOther };
 
 bool is_label(Cls c) {
   return c == Cls::kText || c == Cls::kDate;
-}
-
-bool ieq_prefix(std::string_view s, std::size_t pos, std::string_view word) {
-  if (s.size() - pos < word.size()) {
-    return false;
-  }
-  for (std::size_t i = 0; i < word.size(); ++i) {
-    if ((s[pos + i] | 0x20) != word[i]) {
-      return false;
-    }
-  }
-  return true;
 }
 
 /// Source rectangle on one sheet, read through a class lookup.
@@ -437,7 +420,7 @@ bool chart_is_date_format(std::string_view code) {
         return true;
       }
       i = end;
-    } else if (ieq_prefix(code, i, "general")) {
+    } else if (strings::case_insensitive_starts_with(code.substr(i), "general")) {
       i += 6;
     } else {
       const char k = static_cast<char>(c | 0x20);

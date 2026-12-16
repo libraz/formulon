@@ -51,9 +51,8 @@ constexpr std::uint8_t kOpGreaterThanOrEqual = 6;
 constexpr std::uint8_t kOpLessThanOrEqual = 7;
 
 bool contains(const DataValidation& dv, std::uint32_t row, std::uint32_t col) {
-  return std::any_of(dv.ranges.begin(), dv.ranges.end(), [&](const MergeRange& r) {
-    return row >= r.first_row && row <= r.last_row && col >= r.first_col && col <= r.last_col;
-  });
+  return std::any_of(dv.ranges.begin(), dv.ranges.end(),
+                     [&](const MergeRange& range) { return formulon::contains(range, row, col); });
 }
 
 // Top-left corner of the bounding box of the rule's sqref.

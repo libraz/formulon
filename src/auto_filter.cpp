@@ -43,7 +43,7 @@ std::optional<MergeRange> parse_a1_rectangle(std::string_view text) noexcept {
   } else if (!a1::parse_a1_ref(text.substr(colon + 1U), &rect.last_row, &rect.last_col)) {
     return std::nullopt;
   }
-  if (rect.first_row > rect.last_row || rect.first_col > rect.last_col) {
+  if (!well_formed(rect)) {
     return std::nullopt;
   }
   return rect;

@@ -147,8 +147,7 @@ using SpillAnchorQuery = std::vector<CellAddress> (Sheet::*)(std::uint32_t, std:
 void mark_spill_anchors_intersecting_merge(const eval::RecalcEngine::LockedMutator& mutator, std::size_t sheet_index,
                                            const std::vector<Sheet>& sheets, const MergeRange& merge,
                                            SpillAnchorQuery query) {
-  if (merge.first_row > merge.last_row || merge.first_col > merge.last_col ||
-      !Sheet::coord_in_grid(merge.first_row, merge.first_col) ||
+  if (!well_formed(merge) || !Sheet::coord_in_grid(merge.first_row, merge.first_col) ||
       !Sheet::coord_in_grid(merge.last_row, merge.last_col)) {
     return;
   }

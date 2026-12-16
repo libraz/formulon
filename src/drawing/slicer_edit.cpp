@@ -1,7 +1,6 @@
 #include "drawing/slicer_edit.h"
 
 #include <algorithm>
-#include <cctype>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -392,8 +391,7 @@ bool cache_in_use(const Workbook& wb, std::string_view name) {
 // (`sheet_names::write_collides`).
 std::string unique_name(const std::string& base, const char* sep, const std::vector<std::string>& taken) {
   const auto used = [&taken](const std::string& name) {
-    return std::any_of(taken.begin(), taken.end(),
-                       [&name](const std::string& existing) { return sheet_names::write_collides(existing, name); });
+    return sheet_names::write_collides(taken, name, sheet_names::kNotFound);
   };
   std::string name = base;
   for (std::uint32_t n = 1; used(name); ++n) {
@@ -484,7 +482,8 @@ Expected<SlicerAddCheck, Error> check_add_slicer(const Workbook& wb, std::size_t
   std::string cache_base = "Slicer_";
   for (const char c : col.name) {
     const auto byte = static_cast<unsigned char>(c);
-    cache_base.push_back(std::isalnum(byte) != 0 || c == '_' || c == '.' || byte >= 0x80U ? c : '_');
+    cache_base.push_back(
+        strings::is_ascii_alpha(c) || strings::is_ascii_digit(c) || c == '_' || c == '.' || byte >= 0x80U ? c : '_');
   }
   const std::string cache_name = unique_name(cache_base, "", cache_names);
   if (!is_valid_defined_name(cache_name)) {
