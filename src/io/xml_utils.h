@@ -131,6 +131,15 @@ void append_xml_attr_number(std::string& out, std::string_view name, double valu
 /// the owning XML document.
 std::string_view find_namespace_binding(const pugi::xml_node& node, std::string_view prefix);
 
+/// The prefix (with its colon, empty for the default namespace) binding `uri` at `node`; unset when no
+/// ancestor binds it.
+std::optional<std::string> bound_prefix(pugi::xml_node node, std::string_view uri);
+
+/// The prefix (with its colon) to spell an element of namespace `uri` at `node`: the bound one, else `house`
+/// (given without its colon) declared on the document element, or the first `house` + N (N = 1, 2, ...) no
+/// scope from `node` up to the document element binds yet.
+std::string prefix_for(pugi::xml_node node, std::string_view uri, std::string_view house);
+
 /// Respells every element and attribute name of `doc` under the prefix its
 /// namespace has in `kCanonicalPrefixes` (`ooxml_defs.h`), with `default_uri`
 /// unprefixed (empty: the part has no default namespace), so a reader matches

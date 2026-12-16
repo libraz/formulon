@@ -11,6 +11,7 @@
 #include "drawing/connector_route.h"
 #include "drawing/drawing_edit_internal.h"
 #include "drawing/drawing_geometry.h"
+#include "drawing/drawing_prefix.h"
 #include "drawing/image_header.h"
 #include "drawing/shape_edit.h"
 #include "drawing/slicer_edit.h"
@@ -223,10 +224,11 @@ Expected<void, Error> drop_objects(Workbook& wb, std::size_t sheet, const std::s
 
 namespace {
 
-std::string marker_xml(const char* tag, const AnchorPoint& p) {
-  return std::string("<xdr:") + tag + "><xdr:col>" + std::to_string(p.col) + "</xdr:col><xdr:colOff>" +
-         std::to_string(p.col_off) + "</xdr:colOff><xdr:row>" + std::to_string(p.row) + "</xdr:row><xdr:rowOff>" +
-         std::to_string(p.row_off) + "</xdr:rowOff></xdr:" + tag + ">";
+// `xp` is the prefix (colon included) the drawing binds to the SpreadsheetDrawing namespace.
+std::string marker_xml(const std::string& xp, const char* tag, const AnchorPoint& p) {
+  return "<" + xp + tag + "><" + xp + "col>" + std::to_string(p.col) + "</" + xp + "col><" + xp + "colOff>" +
+         std::to_string(p.col_off) + "</" + xp + "colOff><" + xp + "row>" + std::to_string(p.row) + "</" + xp +
+         "row><" + xp + "rowOff>" + std::to_string(p.row_off) + "</" + xp + "rowOff></" + xp + tag + ">";
 }
 
 }  // namespace
@@ -444,26 +446,29 @@ Expected<InsertBox, Error> insert_box(const Workbook& wb, std::size_t sheet, con
   return box;
 }
 
-std::string anchor_open_xml(const ImageInsertOptions& options, const InsertBox& box, std::int64_t cx, std::int64_t cy) {
+std::string anchor_open_xml(const std::string& xp, const ImageInsertOptions& options, const InsertBox& box,
+                            std::int64_t cx, std::int64_t cy) {
   if (options.anchor_kind == AnchorKind::kOneCell) {
-    return "<xdr:oneCellAnchor>" + marker_xml("from", box.from) + "<xdr:ext cx=\"" + std::to_string(cx) + "\" cy=\"" +
-           std::to_string(cy) + "\"/>";
+    return "<" + xp + "oneCellAnchor>" + marker_xml(xp, "from", box.from) + "<" + xp + "ext cx=\"" +
+           std::to_string(cx) + "\" cy=\"" + std::to_string(cy) + "\"/>";
   }
-  std::string xml = "<xdr:twoCellAnchor";
+  std::string xml = "<" + xp + "twoCellAnchor";
   xml += options.edit_as == EditAs::kOneCell    ? " editAs=\"oneCell\""
          : options.edit_as == EditAs::kAbsolute ? " editAs=\"absolute\""
                                                 : "";
-  return xml + ">" + marker_xml("from", box.from) + marker_xml("to", box.to);
+  return xml + ">" + marker_xml(xp, "from", box.from) + marker_xml(xp, "to", box.to);
 }
 
-const char* anchor_close_xml(const ImageInsertOptions& options) {
-  return options.anchor_kind == AnchorKind::kOneCell ? "<xdr:clientData/></xdr:oneCellAnchor>"
-                                                     : "<xdr:clientData/></xdr:twoCellAnchor>";
+std::string anchor_close_xml(const std::string& xp, const ImageInsertOptions& options) {
+  const char* anchor = options.anchor_kind == AnchorKind::kOneCell ? "oneCellAnchor" : "twoCellAnchor";
+  return "<" + xp + "clientData/></" + xp + anchor + ">";
 }
 
-std::string xfrm_xml(const char* tag, const InsertBox& box, std::int64_t cx, std::int64_t cy) {
-  return std::string("<") + tag + "><a:off x=\"" + std::to_string(box.off_x) + "\" y=\"" + std::to_string(box.off_y) +
-         "\"/><a:ext cx=\"" + std::to_string(cx) + "\" cy=\"" + std::to_string(cy) + "\"/></" + tag + ">";
+// `tag` is the element's qualified name, spelled with the part's own prefix; `ap` is its DrawingML prefix.
+std::string xfrm_xml(const std::string& tag, const std::string& ap, const InsertBox& box, std::int64_t cx,
+                     std::int64_t cy) {
+  return "<" + tag + "><" + ap + "off x=\"" + std::to_string(box.off_x) + "\" y=\"" + std::to_string(box.off_y) +
+         "\"/><" + ap + "ext cx=\"" + std::to_string(cx) + "\" cy=\"" + std::to_string(cy) + "\"/></" + tag + ">";
 }
 
 // Appends the single anchor element `xml` to `doc` and names its object.
@@ -478,8 +483,6 @@ Expected<void, Error> append_anchor(pugi::xml_document& doc, const std::string& 
   if (!added || added != root.last_child() || !anchor_cnvpr(added)) {
     return invalid("Anchor could not be built");
   }
-  io::ensure_attr(root, "xmlns:xdr", chart_ns::kNsXdr);
-  io::ensure_attr(root, "xmlns:a", chart_ns::kNsA);
   pugi::xml_node cnvpr = anchor_cnvpr(added);
   cnvpr.append_attribute("name").set_value(name.c_str());
   if (!descr.empty()) {
@@ -551,13 +554,15 @@ Expected<std::uint32_t, Error> insert_image(Workbook& wb, std::size_t sheet, con
   ASSIGN_OR_RETURN(const std::uint32_t id, allocate_drawing_id(wb.sheet(sheet), doc));
   const std::string rid = next_rel_id(rels);
   const std::string media_path = unused_part_path(wb, "xl/media/image", image_extension(info.format));
+  const std::string xp = drawing::xdr_prefix(doc.document_element());
+  const std::string ap = drawing::a_prefix(doc.document_element());
   const std::string xml =
-      anchor_open_xml(options, box, cx, cy) + "<xdr:pic><xdr:nvPicPr><xdr:cNvPr id=\"" + std::to_string(id) +
-      "\"/><xdr:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip "
-      "xmlns:r=\"" +
-      std::string(io::kNsOfficeRelationships) + "\" r:embed=\"" + rid +
-      "\"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr>" + xfrm_xml("a:xfrm", box, cx, cy) +
-      "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic>" + anchor_close_xml(options);
+      anchor_open_xml(xp, options, box, cx, cy) + "<" + xp + "pic><" + xp + "nvPicPr><" + xp + "cNvPr id=\"" +
+      std::to_string(id) + "\"/><" + xp + "cNvPicPr><" + ap + "picLocks noChangeAspect=\"1\"/></" + xp + "cNvPicPr></" +
+      xp + "nvPicPr><" + xp + "blipFill><" + ap + "blip xmlns:r=\"" + std::string(io::kNsOfficeRelationships) +
+      "\" r:embed=\"" + rid + "\"/><" + ap + "stretch><" + ap + "fillRect/></" + ap + "stretch></" + xp + "blipFill><" +
+      xp + "spPr>" + xfrm_xml(ap + "xfrm", ap, box, cx, cy) + "<" + ap + "prstGeom prst=\"rect\"><" + ap + "avLst/></" +
+      ap + "prstGeom></" + xp + "spPr></" + xp + "pic>" + anchor_close_xml(xp, options);
   RETURN_IF_ERROR(append_anchor(
       doc, xml, options.name.empty() ? default_drawing_name(wb, DrawingObjectKind::kPicture, id) : options.name,
       options.descr));
@@ -589,14 +594,17 @@ Expected<std::uint32_t, Error> insert_graphic_frame(Workbook& wb, std::size_t sh
   ASSIGN_OR_RETURN(std::vector<io::ooxml::DrawingRel> rels, load_part_rels(wb, path));
   ASSIGN_OR_RETURN(const std::uint32_t id, allocate_drawing_id(wb.sheet(sheet), doc));
   const std::string rid = next_rel_id(rels);
-  std::string data(graphic_data_xml);
+  const std::string xp = drawing::xdr_prefix(doc.document_element());
+  const std::string ap = drawing::a_prefix(doc.document_element());
+  std::string data = drawing::respell_elements(std::string(graphic_data_xml), "a", ap);
   for (std::size_t at = data.find("{rId}"); at != std::string::npos; at = data.find("{rId}", at + rid.size())) {
     data.replace(at, 5, rid);
   }
-  const std::string xml = anchor_open_xml(placement, box, cx, cy) +
-                          "<xdr:graphicFrame macro=\"\"><xdr:nvGraphicFramePr><xdr:cNvPr id=\"" + std::to_string(id) +
-                          "\"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>" + xfrm_xml("xdr:xfrm", box, cx, cy) +
-                          "<a:graphic>" + data + "</a:graphic></xdr:graphicFrame>" + anchor_close_xml(placement);
+  const std::string xml = anchor_open_xml(xp, placement, box, cx, cy) + "<" + xp + "graphicFrame macro=\"\"><" + xp +
+                          "nvGraphicFramePr><" + xp + "cNvPr id=\"" + std::to_string(id) + "\"/><" + xp +
+                          "cNvGraphicFramePr/></" + xp + "nvGraphicFramePr>" + xfrm_xml(xp + "xfrm", ap, box, cx, cy) +
+                          "<" + ap + "graphic>" + data + "</" + ap + "graphic></" + xp + "graphicFrame>" +
+                          anchor_close_xml(xp, placement);
   RETURN_IF_ERROR(append_anchor(
       doc, xml, placement.name.empty() ? default_drawing_name(wb, DrawingObjectKind::kChart, id) : placement.name,
       placement.descr));

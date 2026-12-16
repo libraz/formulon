@@ -1973,7 +1973,7 @@ TEST(ChartEdit, BareAutoTitleDeletedKeepsPieTitleless) {
   EXPECT_EQ(PartText(wb, c.path).find("<c:title>"), std::string::npos);
 }
 
-// A filtered group bound to a non-`c15` prefix still gets in-scope `c15:` children.
+// A filtered group whose part binds c15 under another prefix still gets c15 children, every prefix bound.
 TEST(ChartEdit, FilterUnderForeignC15PrefixKeepsC15Bound) {
   Workbook wb = GridBook();
   const std::uint32_t id = Insert(wb, K::kColumn);
@@ -1998,10 +1998,9 @@ TEST(ChartEdit, FilterUnderForeignC15PrefixKeepsC15Bound) {
   int c15_elements = 0;
   for (const pugi::xpath_node& hit : doc.select_nodes("//*")) {
     const pugi::xml_node node = hit.node();
-    if (std::string(node.name()).rfind("c15:", 0) == 0) {
-      ++c15_elements;
-      EXPECT_EQ(io::find_namespace_binding(node, "c15"), std::string_view(chart_ns::kNsC15)) << node.name();
-    }
+    const std::string_view prefix = io::qname_prefix(node.name());
+    EXPECT_TRUE(prefix.empty() || !io::find_namespace_binding(node, prefix).empty()) << node.name();
+    c15_elements += io::find_namespace_binding(node, prefix) == chart_ns::kNsC15 ? 1 : 0;
   }
   EXPECT_GT(c15_elements, 0);
   const ChartModel m = Must(get_chart(wb, 0, id));
@@ -2584,6 +2583,123 @@ TEST(ChartFillNoneOther, NoFillRoundTrip) {
   s = Must(get_chart(wb, col.sheet, col.id)).plots[0].series[0];
   EXPECT_FALSE(s.fill.none);
   EXPECT_EQ(Argb(s.fill.color), std::optional<std::uint32_t>(0xFF1F77B4U));
+}
+
+// ---------------------------------------------------------------------------
+// Inserted names follow the prefixes the part binds
+// ---------------------------------------------------------------------------
+
+void ReplaceAll(std::string& text, const std::string& from, const std::string& to) {
+  for (std::size_t at = text.find(from); at != std::string::npos; at = text.find(from, at + to.size())) {
+    text.replace(at, from.size(), to);
+  }
+}
+
+/// Rewrites the chart part: the chart namespace under `ch:` (unprefixed when `default_chart_ns`), and, unless
+/// the chart namespace is the default one, `c:` bound to a foreign URI; DrawingML moves from `a:` to `dm:`.
+void RespellChart(Workbook& wb, const std::string& path, bool default_chart_ns) {
+  std::string xml = PartText(wb, path);
+  const std::string chart_prefix = default_chart_ns ? "" : "ch:";
+  ReplaceAll(xml, "<c:", "<" + chart_prefix);
+  ReplaceAll(xml, "</c:", "</" + chart_prefix);
+  ReplaceAll(xml, "xmlns:c=", default_chart_ns ? "xmlns=" : "xmlns:ch=");
+  ReplaceAll(xml, "<a:", "<dm:");
+  ReplaceAll(xml, "</a:", "</dm:");
+  ReplaceAll(xml, "xmlns:a=", "xmlns:dm=");
+  if (!default_chart_ns) {
+    ReplaceAll(xml, "<ch:chartSpace ", "<ch:chartSpace xmlns:c=\"urn:foreign\" xmlns:a=\"urn:foreign-a\" ");
+  }
+  MustOk(wb.replace_passthrough_part(path, std::vector<std::uint8_t>(xml.begin(), xml.end())));
+}
+
+/// Edits that insert chart and DrawingML elements into series, title and plot properties.
+void EditChartInPlace(Workbook& wb, const Located& c) {
+  ChartSeriesPatch series;
+  series.fill.color = ChartPatchField<DrawingColor>::Set(Dc(RgbColor(0xFF1F77B4U)));
+  ChartLabelsPatch labels;
+  labels.show_val = true;
+  series.labels = ChartPatchField<ChartLabelsPatch>::Set(labels);
+  MustOk(set_chart_series(wb, c.sheet, c.id, 0, 0, series));
+  ChartTitle title;
+  title.kind = ChartTitleKind::kText;
+  title.text = "Sales";
+  MustOk(set_chart_title(wb, c.sheet, c.id, title));
+  MustOk(set_chart_display(wb, c.sheet, c.id, DisplayOf(ChartBlanksAs::kGap, Tri::kTrue)));
+  MustOk(set_chart_type(wb, c.sheet, c.id, 0, K::kLine, ChartGrouping::kStandard));
+}
+
+/// Every element under `node`, with the namespace its name resolves to.
+void CollectElements(const pugi::xml_node& node, std::vector<std::pair<std::string, std::string>>& out) {
+  for (pugi::xml_node child = node.first_child(); child; child = child.next_sibling()) {
+    if (child.type() != pugi::node_element) {
+      continue;
+    }
+    const std::string name = child.name();
+    const std::string_view uri = io::find_namespace_binding(child, io::qname_prefix(name));
+    out.emplace_back(name, std::string(uri));
+    CollectElements(child, out);
+  }
+}
+
+TEST(ChartEditNamespaces, InsertedNamesUseTheBoundPrefixesNotTheHouseOnes) {
+  Workbook wb = GridBook();
+  Insert(wb, K::kColumn);
+  const Located c = Find(wb);
+  RespellChart(wb, c.path, false);
+  EditChartInPlace(wb, c);
+
+  pugi::xml_document doc;
+  const std::string xml = PartText(wb, c.path);
+  ASSERT_TRUE(doc.load_string(xml.c_str()));
+  std::vector<std::pair<std::string, std::string>> elements;
+  CollectElements(doc, elements);
+  std::size_t chart_names = 0;
+  for (const auto& [name, uri] : elements) {
+    SCOPED_TRACE(name);
+    EXPECT_NE(uri, "urn:foreign");
+    EXPECT_NE(uri, "urn:foreign-a");
+    EXPECT_NE(io::qname_prefix(name), "c");
+    EXPECT_NE(io::qname_prefix(name), "a");
+    if (io::qname_prefix(name) == "ch") {
+      EXPECT_EQ(uri, chart_ns::kNsC);
+      ++chart_names;
+    }
+    if (io::qname_prefix(name) == "dm") {
+      EXPECT_EQ(uri, chart_ns::kNsA);
+    }
+  }
+  EXPECT_GT(chart_names, 0U);
+  for (const char* inserted : {"ch:dLbls", "ch:title", "ch:dispBlanksAs", "ch:lineChart"}) {
+    EXPECT_NE(xml.find(std::string("<") + inserted), std::string::npos) << inserted;
+  }
+  // The edit declared nothing: both house prefixes stay bound to their foreign URIs.
+  EXPECT_EQ(xml.find("xmlns:c1="), std::string::npos);
+  EXPECT_EQ(xml.find("xmlns:a1="), std::string::npos);
+}
+
+TEST(ChartEditNamespaces, ChartNamespaceAsTheDefaultNamespaceInsertsUnprefixedNames) {
+  Workbook wb = GridBook();
+  Insert(wb, K::kColumn);
+  const Located c = Find(wb);
+  RespellChart(wb, c.path, true);
+  EditChartInPlace(wb, c);
+
+  pugi::xml_document doc;
+  const std::string xml = PartText(wb, c.path);
+  ASSERT_TRUE(doc.load_string(xml.c_str()));
+  std::vector<std::pair<std::string, std::string>> elements;
+  CollectElements(doc, elements);
+  for (const auto& [name, uri] : elements) {
+    SCOPED_TRACE(name);
+    EXPECT_NE(io::qname_prefix(name), "c");
+    EXPECT_NE(io::qname_prefix(name), "a");
+    if (io::qname_prefix(name).empty()) {
+      EXPECT_EQ(uri, chart_ns::kNsC);
+    }
+  }
+  for (const char* inserted : {"<dLbls", "<title", "<dispBlanksAs", "<lineChart"}) {
+    EXPECT_NE(xml.find(inserted), std::string::npos) << inserted;
+  }
 }
 
 }  // namespace

@@ -8,6 +8,7 @@
 #include "io/xml_utils.h"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -275,6 +276,22 @@ TEST(XmlUtilsNamespaces, AnEscapedSubtreeCapturedRawStaysWellFormed) {
   EXPECT_EQ(find_namespace_binding(item, "_x14"), "urn:not-x14");
   EXPECT_EQ(find_namespace_binding(ext.child("_x14:list"), "_r"), "urn:not-r");
   EXPECT_EQ(find_namespace_binding(ext.child("_:data").child("_:item"), "_"), "urn:foreign");
+}
+
+TEST(XmlUtilsNamespaces, MarkupCompatibilityPrefixListsFollowTheirDeclarations) {
+  EXPECT_EQ(
+      Canonical(R"(<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" )"
+                R"(xmlns:m="http://schemas.openxmlformats.org/markup-compatibility/2006" )"
+                R"(xmlns:q="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" xmlns:x14="urn:not-x14" )"
+                R"(m:Ignorable="q x14 p" m:ProcessContent="q:list x14:*" xmlns:p="urn:other">)"
+                R"(<m:AlternateContent><m:Choice Requires="q"/><m:Fallback/></m:AlternateContent>)"
+                R"(<foo Requires="q"/></worksheet>)"),
+      std::string(R"(<worksheet xmlns=")") + kMain +
+          R"(" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" )"
+          R"(xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" xmlns:_x14="urn:not-x14" )"
+          R"(mc:Ignorable="x14 _x14 p" mc:ProcessContent="x14:list _x14:*" xmlns:p="urn:other">)"
+          R"(<mc:AlternateContent><mc:Choice Requires="x14"/><mc:Fallback/></mc:AlternateContent>)"
+          R"(<foo Requires="q"/></worksheet>)");
 }
 
 TEST(XmlUtilsNamespaces, DetectionSeesEveryDeclarationItWouldRespell) {
@@ -748,6 +765,48 @@ TEST(XmlUtilsNumber, ExcelSpelling) {
   EXPECT_EQ(Num(1E-300), "1E-300");
   EXPECT_EQ(Num(1.7976931348623157E+308), "1.7976931348623157E+308");
   EXPECT_EQ(Num(1E21), "1E+21");
+}
+
+TEST(XmlUtilsPrefix, BoundPrefixIsReturnedWithoutDeclaring) {
+  pugi::xml_document doc = Load(R"(<r xmlns:x="urn:a"><k/></r>)");
+  const pugi::xml_node leaf = doc.child("r").child("k");
+  EXPECT_EQ(prefix_for(leaf, "urn:a", "a"), "x:");
+  EXPECT_EQ(bound_prefix(leaf, "urn:a"), std::optional<std::string>("x:"));
+  EXPECT_EQ(bound_prefix(leaf, "urn:b"), std::nullopt);
+  EXPECT_FALSE(doc.child("r").attribute("xmlns:a"));
+}
+
+TEST(XmlUtilsPrefix, DefaultNamespaceYieldsEmptyPrefix) {
+  pugi::xml_document doc = Load(R"(<r xmlns="urn:a"><k/></r>)");
+  EXPECT_EQ(prefix_for(doc.child("r").child("k"), "urn:a", "a"), "");
+}
+
+TEST(XmlUtilsPrefix, UnboundNamespaceIsDeclaredOnTheRootUnderTheHousePrefix) {
+  pugi::xml_document doc = Load(R"(<r><k/></r>)");
+  EXPECT_EQ(prefix_for(doc.child("r").child("k"), "urn:a", "a"), "a:");
+  EXPECT_STREQ(doc.child("r").attribute("xmlns:a").value(), "urn:a");
+  EXPECT_EQ(prefix_for(doc.child("r").child("k"), "urn:a", "a"), "a:");
+}
+
+TEST(XmlUtilsPrefix, HousePrefixBoundElsewhereTakesTheNextFreeVariant) {
+  pugi::xml_document doc = Load(R"(<r xmlns:c="urn:foreign" xmlns:c1="urn:other"><k/></r>)");
+  EXPECT_EQ(prefix_for(doc.child("r").child("k"), "urn:c", "c"), "c2:");
+  EXPECT_STREQ(doc.child("r").attribute("xmlns:c2").value(), "urn:c");
+}
+
+TEST(XmlUtilsPrefix, HousePrefixShadowedBelowTheRootIsNotReused) {
+  pugi::xml_document doc = Load(R"(<r><k xmlns:c="urn:foreign"/></r>)");
+  EXPECT_EQ(prefix_for(doc.child("r").child("k"), "urn:c", "c"), "c1:");
+  EXPECT_STREQ(doc.child("r").attribute("xmlns:c1").value(), "urn:c");
+}
+
+TEST(XmlUtilsPrefix, APrefixReboundNearerTheNodeIsNotTheBinding) {
+  pugi::xml_document doc = Load(R"(<r xmlns:c="urn:c"><k xmlns:c="urn:foreign"><m/></k></r>)");
+  const pugi::xml_node leaf = doc.child("r").child("k").child("m");
+  EXPECT_EQ(bound_prefix(leaf, "urn:c"), std::nullopt);
+  EXPECT_EQ(bound_prefix(leaf, "urn:foreign"), std::optional<std::string>("c:"));
+  EXPECT_EQ(prefix_for(leaf, "urn:c", "c"), "c1:");
+  EXPECT_STREQ(doc.child("r").attribute("xmlns:c1").value(), "urn:c");
 }
 
 }  // namespace

@@ -234,6 +234,53 @@ std::string_view find_namespace_binding(const pugi::xml_node& node, std::string_
   return {};
 }
 
+std::optional<std::string> bound_prefix(pugi::xml_node node, std::string_view uri) {
+  // A declaration nearer `node` shadows the same name further up.
+  std::vector<std::string_view> shadowed;
+  for (pugi::xml_node n = node; n; n = n.parent()) {
+    const std::size_t outer = shadowed.size();
+    for (pugi::xml_attribute attr = n.first_attribute(); attr; attr = attr.next_attribute()) {
+      const std::string_view name = attr.name();
+      if (name != "xmlns" && !strings::starts_with(name, "xmlns:")) {
+        continue;
+      }
+      if (std::find(shadowed.begin(), shadowed.begin() + static_cast<std::ptrdiff_t>(outer), name) !=
+          shadowed.begin() + static_cast<std::ptrdiff_t>(outer)) {
+        continue;
+      }
+      if (attr.value() == uri) {
+        return name == "xmlns" ? std::string() : std::string(name.substr(6)) + ":";
+      }
+      shadowed.push_back(name);
+    }
+  }
+  return std::nullopt;
+}
+
+std::string prefix_for(pugi::xml_node node, std::string_view uri, std::string_view house) {
+  if (const auto bound = bound_prefix(node, uri)) {
+    return *bound;
+  }
+  pugi::xml_node top = node.root().first_child();
+  while (top && top.type() != pugi::node_element) {
+    top = top.next_sibling();
+  }
+  std::string prefix(house);
+  for (std::size_t n = 1; top; ++n) {
+    const std::string declaration = "xmlns:" + prefix;
+    bool taken = false;
+    for (pugi::xml_node scope = node; scope && !taken; scope = scope.parent()) {
+      taken = static_cast<bool>(scope.attribute(declaration.c_str()));
+    }
+    if (!taken) {
+      top.append_attribute(declaration.c_str()).set_value(std::string(uri).c_str());
+      break;
+    }
+    prefix = std::string(house) + std::to_string(n);
+  }
+  return prefix + ":";
+}
+
 namespace {
 
 /// One in-scope `xmlns` declaration and the prefix it is respelled to.
@@ -299,6 +346,51 @@ bool CanonicalName(const std::vector<PrefixBinding>& scope, std::string_view qna
   }
   out->append(prefix.empty() ? qname : qname.substr(prefix.size() + 1U));
   return true;
+}
+
+/// True when `attr` of `node` is a Markup Compatibility attribute whose value lists prefixes (`Requires` on
+/// `mc:Choice`, or an `mc:` processing attribute); names and declarations are already respelled.
+bool ListsPrefixes(const pugi::xml_node& node, std::string_view attr_name) {
+  const std::string_view prefix = qname_prefix(attr_name);
+  const std::string_view local = prefix.empty() ? attr_name : attr_name.substr(prefix.size() + 1U);
+  if (prefix.empty()) {
+    const std::string_view element = node.name();
+    const std::string_view element_prefix = qname_prefix(element);
+    return local == "Requires" &&
+           element.substr(element_prefix.empty() ? 0U : element_prefix.size() + 1U) == "Choice" &&
+           find_namespace_binding(node, element_prefix) == kNsMarkupCompat;
+  }
+  return (local == "Ignorable" || local == "MustUnderstand" || local == "ProcessContent" ||
+          local == "PreserveElements" || local == "PreserveAttributes") &&
+         find_namespace_binding(node, prefix) == kNsMarkupCompat;
+}
+
+/// Respells the prefix of every whitespace-separated token of `value` (`p` or `p:name`) bound to a different
+/// canonical spelling; false when nothing changes.
+bool CanonicalPrefixList(const std::vector<PrefixBinding>& scope, std::string_view value, std::string* out) {
+  out->clear();
+  bool changed = false;
+  std::size_t i = 0;
+  while (i < value.size()) {
+    if (is_xml_space(value[i])) {
+      out->push_back(value[i++]);
+      continue;
+    }
+    const std::size_t end = std::min(value.size(), value.find_first_of(" \t\r\n", i));
+    const std::string_view token = value.substr(i, end - i);
+    const std::size_t colon = token.find(':');
+    const std::string_view prefix = token.substr(0, colon);
+    const PrefixBinding* binding = prefix.empty() ? nullptr : ResolvePrefix(scope, prefix);
+    if (binding != nullptr && binding->target != binding->prefix && !binding->target.empty()) {
+      out->append(binding->target);
+      out->append(colon == std::string_view::npos ? std::string_view() : token.substr(colon));
+      changed = true;
+    } else {
+      out->append(token);
+    }
+    i = end;
+  }
+  return changed;
 }
 
 }  // namespace
@@ -408,6 +500,12 @@ void canonicalize_namespace_prefixes(pugi::xml_document& doc, std::string_view d
           if (!DeclaredPrefix(attr.name(), &prefix) && !qname_prefix(attr_name).empty() &&
               CanonicalName(scope, attr_name, &name)) {
             attr.set_name(name.c_str());
+          }
+        }
+        // Markup Compatibility lists name prefixes in their values; they follow the declarations.
+        for (pugi::xml_attribute attr = node.first_attribute(); attr; attr = attr.next_attribute()) {
+          if (ListsPrefixes(node, attr.name()) && CanonicalPrefixList(scope, attr.value(), &name)) {
+            attr.set_value(name.c_str());
           }
         }
       }

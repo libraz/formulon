@@ -10,6 +10,7 @@
 #include "drawing/drawing_edit.h"
 #include "drawing/drawing_edit_internal.h"
 #include "drawing/drawing_geometry.h"
+#include "drawing/drawing_prefix.h"
 #include "drawing/drawing_xml.h"
 #include "io/ooxml/part_dom.h"
 #include "io/ooxml/part_graph.h"
@@ -520,9 +521,11 @@ Expected<std::uint32_t, Error> add_slicer(Workbook& wb, std::size_t sheet, std::
   }
   ASSIGN_OR_RETURN(const std::uint32_t frame_id, drawing_edit::allocate_drawing_id(wb.sheet(sheet), drawing));
   pugi::xml_node drawing_root = drawing.document_element();
-  io::ensure_attr(drawing_root, "xmlns:xdr", chart_ns::kNsXdr);
-  io::ensure_attr(drawing_root, "xmlns:a", chart_ns::kNsA);
-  if (!drawing_root.append_buffer(kFrameXml, std::char_traits<char>::length(kFrameXml))) {
+  // The frame is spelled with the prefixes the drawing binds, declared on its root when unbound.
+  const std::string frame_xml =
+      drawing::respell_elements(drawing::respell_elements(kFrameXml, "xdr", drawing::xdr_prefix(drawing_root)), "a",
+                                drawing::a_prefix(drawing_root));
+  if (!drawing_root.append_buffer(frame_xml.data(), frame_xml.size())) {
     return invalid("Frame could not be built");
   }
   const pugi::xml_node frame = drawing_root.last_child();

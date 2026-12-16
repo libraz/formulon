@@ -118,7 +118,7 @@ bool same_tree(const xml_node& a, const xml_node& b) {
 /// Replaces the automatic outline `ln` of bar / area shape properties `sp` with line `src` less what the automatic
 /// line sets: its cap and join, its width, and its colour when that is the series' automatic one.
 void outline_from_line(xml_node sp, xml_node ln, const xml_node& src) {
-  xml_node out = sp.insert_copy_after(src, ln);
+  xml_node out = copy_after(sp, src, ln);
   sp.remove_child(ln);
   out.remove_attribute("cap");
   for (const char* join : {"round", "bevel", "miter"}) {
@@ -130,7 +130,7 @@ void outline_from_line(xml_node sp, xml_node ln, const xml_node& src) {
   const xml_node colour = child_local(out, "solidFill");
   const xml_node automatic = child_local(sp, "solidFill");
   if (colour && automatic && same_tree(colour, automatic)) {
-    out.insert_child_before("a:noFill", colour);
+    add_before(out, "a:noFill", colour);
     out.remove_child(colour);
   }
 }
@@ -139,7 +139,7 @@ void outline_from_line(xml_node sp, xml_node ln, const xml_node& src) {
 /// round cap and join and, when it states none, its width.
 void line_from_outline(xml_node ln, const xml_node& src) {
   xml_node sp = ln.parent();
-  xml_node out = sp.insert_copy_after(src, ln);
+  xml_node out = copy_after(sp, src, ln);
   sp.remove_child(ln);
   if (!out.attribute("w")) {
     out.prepend_attribute("w").set_value(std::string(kAutoLineWidth).c_str());
@@ -217,14 +217,14 @@ void ring_outline(const xml_node& from, xml_node to, Family before, const Palett
   }
   drop(to, "spPr");
   if (ln.first_attribute() || io::first_element_child(ln)) {
-    ensure(to, "c:spPr", kSerOrder).append_copy(ln);
+    copy_child(ensure(to, "c:spPr", kSerOrder), ln);
   }
   bool filled = false;
   for (const char* f : {"noFill", "solidFill", "gradFill", "pattFill"}) {
     filled = filled || child_local(ln, f);
   }
   if (!filled) {
-    ln.prepend_child("a:noFill");
+    add_first(ln, "a:noFill");
   }
   for (const xml_node& d : children_local(to, "dPt")) {
     replace_ln(child_local(d, "spPr"), ln);
@@ -244,28 +244,28 @@ void convert_points(const xml_node& from, xml_node to, Family old_family, Family
       if (const xml_node marker = child_local(to, "marker")) {
         copy_at(p, marker, kPointOrder);
       }
-      xml_node sp = p.append_child("c:spPr");
+      xml_node sp = add_child(p, "c:spPr");
       if (const xml_node ln = child_local(series_sp, "ln")) {
-        sp.append_copy(ln);
+        copy_child(sp, ln);
       }
-      sp.append_child("a:effectLst");
+      add_child(sp, "a:effectLst");
     } else if (old_family == Family::kFill) {
       if (const xml_node sp = child_local(d, "spPr")) {
         copy_at(p, sp, kPointOrder);
       }
     } else if (old_family != Family::kLine || child_local(d, "spPr")) {
       // A line point without shape properties of its own stays bare.
-      xml_node sp = p.append_child("c:spPr");
+      xml_node sp = add_child(p, "c:spPr");
       for (xml_node e = series_sp.first_child(); e; e = e.next_sibling()) {
         if (rank(kFills, local_name(e)) >= 0) {
-          sp.append_copy(e);
+          copy_child(sp, e);
         }
       }
       const xml_node own = child_local(child_local(d, "spPr"), "ln");
       if (const xml_node ln = own ? own : child_local(series_sp, "ln")) {
-        sp.append_copy(ln);
+        copy_child(sp, ln);
       }
-      sp.append_child("a:effectLst");
+      add_child(sp, "a:effectLst");
     }
     if (const xml_node ext = child_local(d, "extLst")) {
       copy_at(p, ext, kPointOrder);
@@ -280,7 +280,7 @@ void hide_scatter_line(xml_node sp, bool sized) {
   drop(sp, "ln");
   xml_node ln = ensure(sp, "a:ln", kShapeOrder);
   ln.append_attribute("w").set_value(sized ? "25400" : "38100");
-  ln.append_child("a:noFill");
+  add_child(ln, "a:noFill");
 }
 
 /// Carries `from`'s formatting to `to` as Excel changes type in a chart without style parts: the shape properties
@@ -581,7 +581,7 @@ std::vector<std::uint32_t> replace_axes(xml_node area, const std::vector<xml_nod
   std::vector<xml_node> made(new_axes.size());
   for (std::size_t n = 0; n < new_axes.size(); ++n) {
     const std::size_t i = old_ring && horizontal ? new_axes.size() - 1 - n : n;
-    xml_node a = before ? area.insert_copy_before(new_axes[i], before) : area.append_copy(new_axes[i]);
+    xml_node a = before ? copy_before(area, new_axes[i], before) : copy_child(area, new_axes[i]);
     put_val(a, "c:axId", kAxisOrder, std::to_string(new_ids[i]));
     put_val(a, "c:crossAx", kAxisOrder, std::to_string(new_ids[1 - i]));
     made[i] = a;
@@ -701,7 +701,7 @@ Expected<void, Error> patch_type(const Workbook& wb, Chart& c, std::size_t plot_
   if (old_ring && new_ring && child_local(plot, "firstSliceAng")) {
     put_val(tplot, "c:firstSliceAng", kPlotOrder, child_local(plot, "firstSliceAng").attribute("val").value());
   }
-  area.insert_copy_before(tplot, plot);
+  copy_before(area, tplot, plot);
   area.remove_child(plot);
   patch_series_filter(c, hidden);
   // As Excel changes type: a pie with no title that was not deleted takes the automatic title.

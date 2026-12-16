@@ -352,9 +352,8 @@ struct SlicerBook {
   std::uint32_t shape = 0;
 };
 
-SlicerBook MakeSlicerBook() {
-  SlicerBook book;
-  Workbook& wb = book.wb;
+// Table Sales over A1:B3 on sheet 0, columns Product and Amount.
+void AddSalesTable(Workbook& wb) {
   EXPECT_TRUE(static_cast<bool>(wb.set_cell_value(0, 0, 0, Value::text("Product"))));
   EXPECT_TRUE(static_cast<bool>(wb.set_cell_value(0, 0, 1, Value::text("Amount"))));
   EXPECT_TRUE(static_cast<bool>(wb.set_cell_value(0, 1, 0, Value::text("Widget"))));
@@ -370,6 +369,12 @@ SlicerBook MakeSlicerBook() {
     table.columns.push_back(std::move(column));
   }
   EXPECT_TRUE(static_cast<bool>(wb.add_table(std::move(table))));
+}
+
+SlicerBook MakeSlicerBook() {
+  SlicerBook book;
+  Workbook& wb = book.wb;
+  AddSalesTable(wb);
   const Bytes png = Png(40, 80);
   auto picture = insert_image(wb, 0, png.data(), png.size(), ImageInsertOptions{});
   EXPECT_TRUE(static_cast<bool>(picture));
@@ -434,6 +439,40 @@ TEST(DrawingEditKinds, SlicerZOrderMovesTheWholeFrame) {
   pugi::xml_document doc;
   ParseDrawing(reloaded, 0, doc);
   ExpectSlicerFrame(Tops(doc)[0], book.slicer);
+}
+
+TEST(DrawingEditKinds, SlicerFrameUsesThePrefixesTheDrawingBinds) {
+  Workbook wb = Workbook::create();
+  AddSalesTable(wb);
+  const std::string drawing =
+      "<d:wsDr xmlns:d=\"http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing\" "
+      "xmlns:g=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:xdr=\"urn:foreign-xdr\" "
+      "xmlns:a=\"urn:foreign-a\"></d:wsDr>";
+  ASSERT_TRUE(static_cast<bool>(wb.add_passthrough_part(PassthroughPart(kDrawingPath, kCtDrawing, ToBytes(drawing)))));
+  ASSERT_TRUE(static_cast<bool>(
+      wb.add_passthrough_part(PassthroughPart(kRelsPath, "", ToBytes(std::string(kRelsOpen) + "</Relationships>")))));
+  wb.sheet(0).set_drawing_rel_target(kDrawingPath);
+  SlicerSpec spec;
+  spec.fields = slicer_field::kAnchor;
+  spec.from = AnchorPoint{3, 4, 0, 0};
+  spec.to = AnchorPoint{13, 6, 0, 0};
+  auto frame = add_slicer(wb, 0, 0, 0, spec);
+  ASSERT_TRUE(static_cast<bool>(frame));
+
+  const PassthroughPart* part = Part(wb, kDrawingPath);
+  ASSERT_NE(part, nullptr);
+  const std::string xml(part->bytes.begin(), part->bytes.end());
+  EXPECT_EQ(xml.find("<xdr:"), std::string::npos) << xml;
+  EXPECT_EQ(xml.find("<a:"), std::string::npos) << xml;
+  EXPECT_NE(xml.find("<d:twoCellAnchor editAs=\"oneCell\"><d:from>"), std::string::npos) << xml;
+  EXPECT_NE(xml.find("<g:graphicData "), std::string::npos) << xml;
+  pugi::xml_document doc;
+  ParseDrawing(wb, 0, doc);
+  const std::vector<pugi::xml_node> tops = Tops(doc);
+  ASSERT_EQ(tops.size(), 1U);
+  ExpectSlicerFrame(tops[0], frame.value());
+  EXPECT_STREQ(doc.document_element().attribute("xmlns:xdr").value(), "urn:foreign-xdr");
+  EXPECT_STREQ(doc.document_element().attribute("xmlns:a").value(), "urn:foreign-a");
 }
 
 TEST(DrawingEditKinds, RemoveDrawingRemovesASlicerWithItsFrame) {

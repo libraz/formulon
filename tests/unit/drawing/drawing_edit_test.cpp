@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <limits>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "../small_stack.h"
@@ -14,6 +15,7 @@
 #include "io/ooxml_writer.h"
 #include "io/xlsb/reader.h"
 #include "io/xlsb/writer.h"
+#include "io/xml_utils.h"
 #include "passthrough_part.h"
 #include "pugixml.hpp"
 #include "sheet.h"
@@ -199,6 +201,70 @@ TEST(DrawingEdit, InsertUsesThePrefixBoundByTheRelationshipsRoot) {
   EXPECT_EQ(rels.value()[0].target, "xl/media/image1.png");
   const std::string xml(Part(wb, kRelsPath)->bytes.begin(), Part(wb, kRelsPath)->bytes.end());
   EXPECT_NE(xml.find("<p:Relationship"), std::string::npos);
+}
+
+// Every element name of the drawing part at `path`, with the namespace it resolves to.
+std::vector<std::pair<std::string, std::string>> ElementNamespaces(const Workbook& wb, const char* path) {
+  std::vector<std::pair<std::string, std::string>> out;
+  pugi::xml_document doc;
+  const PassthroughPart* part = Part(wb, path);
+  if (part == nullptr || !doc.load_buffer(part->bytes.data(), part->bytes.size())) {
+    ADD_FAILURE() << "drawing part does not parse";
+    return out;
+  }
+  std::vector<pugi::xml_node> todo{doc.document_element()};
+  while (!todo.empty()) {
+    const pugi::xml_node node = todo.back();
+    todo.pop_back();
+    const std::string name = node.name();
+    out.emplace_back(name, std::string(io::find_namespace_binding(node, io::qname_prefix(name))));
+    for (pugi::xml_node child = node.first_child(); child; child = child.next_sibling()) {
+      if (child.type() == pugi::node_element) {
+        todo.push_back(child);
+      }
+    }
+  }
+  return out;
+}
+
+TEST(DrawingEdit, InsertedNamesUseThePrefixesTheDrawingBinds) {
+  const std::string drawing =
+      "<d:wsDr xmlns:d=\"http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing\" "
+      "xmlns:g=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:xdr=\"urn:foreign-xdr\" "
+      "xmlns:a=\"urn:foreign-a\"></d:wsDr>";
+  Workbook wb = WithDrawing(drawing, std::string(kRelsOpen) + "</Relationships>", {});
+  const Bytes png = Png(10, 10);
+
+  ASSERT_TRUE(static_cast<bool>(insert_image(wb, 0, png.data(), png.size(), ImageInsertOptions{})));
+
+  const auto names = ElementNamespaces(wb, kDrawingPath);
+  ASSERT_GT(names.size(), 10U);
+  for (const auto& [name, uri] : names) {
+    SCOPED_TRACE(name);
+    EXPECT_NE(uri, "urn:foreign-xdr");
+    EXPECT_NE(uri, "urn:foreign-a");
+    EXPECT_TRUE(name.rfind("d:", 0) == 0 || name.rfind("g:", 0) == 0);
+  }
+  const std::string xml(Part(wb, kDrawingPath)->bytes.begin(), Part(wb, kDrawingPath)->bytes.end());
+  EXPECT_NE(xml.find("<d:pic>"), std::string::npos);
+  EXPECT_NE(xml.find("<g:blip "), std::string::npos);
+  EXPECT_EQ(xml.find("xmlns:xdr=\"http"), std::string::npos);
+}
+
+TEST(DrawingEdit, InsertedNamesAreUnprefixedUnderTheDefaultNamespace) {
+  const std::string drawing =
+      "<wsDr xmlns=\"http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing\" "
+      "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"></wsDr>";
+  Workbook wb = WithDrawing(drawing, std::string(kRelsOpen) + "</Relationships>", {});
+  const Bytes png = Png(10, 10);
+
+  ASSERT_TRUE(static_cast<bool>(insert_image(wb, 0, png.data(), png.size(), ImageInsertOptions{})));
+
+  const std::string xml(Part(wb, kDrawingPath)->bytes.begin(), Part(wb, kDrawingPath)->bytes.end());
+  EXPECT_NE(xml.find("<pic>"), std::string::npos);
+  EXPECT_NE(xml.find("<oneCellAnchor>"), std::string::npos) << xml;
+  EXPECT_NE(xml.find("<a:blip "), std::string::npos);
+  EXPECT_EQ(xml.find("<xdr:"), std::string::npos);
 }
 
 std::string Rect(std::uint32_t id) {

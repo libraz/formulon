@@ -153,15 +153,16 @@ TEST(StylesWriter, RetainsUnmodelledTopLevelStyleSections) {
   ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
 
   const std::string xml = write_styles(read_or.value());
-  EXPECT_NE(xml.find("xmlns:x14=\"urn:test:x14\""), std::string::npos);
-  EXPECT_NE(xml.find("mc:Ignorable=\"x14\""), std::string::npos);
+  // `x14` names another namespace here, so it is read escaped, Ignorable list included.
+  EXPECT_NE(xml.find("xmlns:_x14=\"urn:test:x14\""), std::string::npos) << xml;
+  EXPECT_NE(xml.find("mc:Ignorable=\"_x14\""), std::string::npos) << xml;
   EXPECT_NE(xml.find("<colors><indexedColors><rgbColor rgb=\"FF112233\"/></indexedColors></colors>"),
             std::string::npos);
   EXPECT_NE(xml.find("<tableStyles count=\"0\" defaultTableStyle=\"TableStyleMedium2\" "
                      "defaultPivotStyle=\"PivotStyleLight16\"/>"),
             std::string::npos);
   EXPECT_NE(xml.find("<futureStyles vendor=\"example\"><futureStyle id=\"7\"/></futureStyles>"), std::string::npos);
-  EXPECT_NE(xml.find("<extLst><ext uri=\"urn:test\"><x14:future/></ext></extLst>"), std::string::npos);
+  EXPECT_NE(xml.find("<extLst><ext uri=\"urn:test\"><_x14:future/></ext></extLst>"), std::string::npos) << xml;
 
   auto round_or = read_styles(std::vector<std::uint8_t>(xml.begin(), xml.end()));
   ASSERT_TRUE(static_cast<bool>(round_or)) << round_or.error().message;

@@ -365,7 +365,8 @@ TEST(OoxmlSheetFeaturesBatch, TableStyleInfoRoundTrips) {
       "</Relationships>\n";
   const std::string_view table_xml =
       "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
-      "<table xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:xr=\"urn:test:xr\" "
+      "<table xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" "
+      "xmlns:xr=\"http://schemas.microsoft.com/office/spreadsheetml/2014/revision\" "
       "id=\"1\" name=\"Sales\" displayName=\"Sales\" ref=\"A1:B2\" xr:uid=\"{T1}\">\n"
       "  <tableColumns count=\"2\">\n"
       "    <tableColumn id=\"1\" name=\"A\" dataDxfId=\"4\"/>\n"

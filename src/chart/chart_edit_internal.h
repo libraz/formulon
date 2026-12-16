@@ -142,12 +142,35 @@ int rank(Order order, std::string_view name);
 /// The child a new `name` element goes before under `order`; null appends.
 xml_node slot(const xml_node& parent, std::string_view name, Order order);
 
+/// The prefix (with its colon) that spells the house prefix `house` (`c`, `a` or `c15`) at `scope`: the one the part
+/// binds to that namespace; else, in a chart part, `c` / `a` declared on the document element; else `house` as is (a
+/// scratch fragment declares nothing and gets its names respelled when copied into the part).
+std::string prefix_at(xml_node scope, std::string_view house);
+
+/// `qname` with its house prefix spelled as `prefix_at` does at `scope`; other names are returned unchanged.
+std::string spell(xml_node scope, std::string_view qname);
+
+// Node creation: a house-prefixed `qname` ("c:spPr") is spelled with the prefix the part binds at `parent`.
+xml_node add_child(xml_node parent, const char* qname);
+xml_node add_first(xml_node parent, const char* qname);
+xml_node add_before(xml_node parent, const char* qname, const xml_node& before);
+xml_node add_after(xml_node parent, const char* qname, const xml_node& after);
+
+/// Renames `node` to `qname`, spelled at its parent.
+void retag(xml_node node, const char* qname);
+
+// Copies of `src` (possibly from another document) whose house-namespace names are respelled with the prefixes the
+// destination binds.
+xml_node copy_child(xml_node parent, const xml_node& src);
+xml_node copy_before(xml_node parent, const xml_node& src, const xml_node& before);
+xml_node copy_after(xml_node parent, const xml_node& src, const xml_node& after);
+
 inline xml_node ensure(xml_node parent, const char* qname, Order order) {
   if (const xml_node found = child_local(parent, local_name(qname))) {
     return found;
   }
   const xml_node before = slot(parent, local_name(qname), order);
-  return before ? parent.insert_child_before(qname, before) : parent.append_child(qname);
+  return before ? add_before(parent, qname, before) : add_child(parent, qname);
 }
 
 /// Copies `src` into `parent` at its schema position, renamed to `qname` when given.
@@ -284,12 +307,9 @@ inline xml_node ref_of(const xml_node& holder) {
   return n.size() > 3 && strings::ends_with(n, "Ref") ? ref : xml_node();
 }
 
-/// Declares `c15` on `node` unless it already resolves there to the c15 namespace.
-inline void bind_c15(xml_node node) {
-  if (io::find_namespace_binding(node, "c15") != kNsC15) {
-    node.append_attribute("xmlns:c15").set_value(kNsC15);
-  }
-}
+/// Declares the c15 namespace on `node` unless it is bound there already, under `c15` or else the first free
+/// `c15N`; returns the prefix (with its colon) the c15 names under `node` take.
+std::string bind_c15(xml_node node);
 
 /// The `c:ext` holding a ref's c15 children; `create` makes it the ref's first
 /// child and binds `c15` on it for the children the caller appends.

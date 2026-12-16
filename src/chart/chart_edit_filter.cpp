@@ -92,25 +92,25 @@ Expected<void, Error> put_literal(xml_node ser, const char* tag, std::vector<Cha
   drop(ser, local_name(tag));
   xml_node holder = ensure(ser, tag, kSerOrder);
   if (name) {
-    holder.append_child("c:v").text().set(text_of(points[0]).c_str());
+    add_child(holder, "c:v").text().set(text_of(points[0]).c_str());
     return ok();
   }
-  xml_node lit = holder.append_child(all_numbers ? "c:numLit" : "c:strLit");
+  xml_node lit = add_child(holder, all_numbers ? "c:numLit" : "c:strLit");
   if (all_numbers) {
-    lit.append_child("c:formatCode").text().set("General");
+    add_child(lit, "c:formatCode").text().set("General");
   }
   const std::uint64_t count = static_cast<std::uint64_t>(points.back().idx) + 1U;
-  lit.append_child("c:ptCount").append_attribute("val").set_value(std::to_string(count).c_str());
+  add_child(lit, "c:ptCount").append_attribute("val").set_value(std::to_string(count).c_str());
   for (const ChartValue& v : points) {
     if (v.kind == ChartValue::Kind::kBlank) {
       continue;
     }
-    xml_node pt = lit.append_child("c:pt");
+    xml_node pt = add_child(lit, "c:pt");
     pt.append_attribute("idx").set_value(std::to_string(v.idx).c_str());
     if (all_numbers && !v.format_code.empty()) {
       pt.append_attribute("formatCode").set_value(v.format_code.c_str());
     }
-    pt.append_child("c:v").text().set(text_of(v).c_str());
+    add_child(pt, "c:v").text().set(text_of(v).c_str());
   }
   return ok();
 }
@@ -123,7 +123,7 @@ void hide_ref(xml_node ref) {
   }
   const std::string text = f.child_value();
   ref.remove_child(f);
-  c15_ext(ref, true).append_child("c15:formulaRef").append_child("c15:sqref").text().set(text.c_str());
+  add_child(add_child(c15_ext(ref, true), "c15:formulaRef"), "c15:sqref").text().set(text.c_str());
 }
 
 void show_ref(xml_node ref) {
@@ -136,7 +136,7 @@ void show_ref(xml_node ref) {
   ext.remove_child(fr);
   prune_ext(ref);
   const xml_node list = child_local(ref, "extLst");
-  (list ? ref.insert_child_after("c:f", list) : ref.prepend_child("c:f")).text().set(text.c_str());
+  (list ? add_after(ref, "c:f", list) : add_first(ref, "c:f")).text().set(text.c_str());
 }
 
 void each_ref(const xml_node& ser, void (*fn)(xml_node)) {
@@ -186,14 +186,14 @@ void patch_series_filter(const Chart& c, const std::set<std::uint32_t>& hidden) 
       }
       xml_node group = filter_group(plot);
       if (!group) {
-        xml_node ext = ensure(plot, "c:extLst", kPlotOrder).append_child("c:ext");
+        xml_node ext = add_child(ensure(plot, "c:extLst", kPlotOrder), "c:ext");
         ext.append_attribute("uri").set_value(kUriC15);
-        ext.append_attribute("xmlns:c15").set_value(kNsC15);
-        group = ext.append_child(filtered_group_name(local_name(plot)).c_str());
+        bind_c15(ext);
+        group = add_child(ext, filtered_group_name(local_name(plot)).c_str());
       }
       bind_c15(group);
       xml_node moved = group.append_move(ser);
-      moved.set_name("c15:ser");
+      retag(moved, "c15:ser");
       each_ref(moved, hide_ref);
     }
     for (xml_node ser : children_local(filter_group(plot), "ser")) {
@@ -212,7 +212,7 @@ void patch_series_filter(const Chart& c, const std::set<std::uint32_t>& hidden) 
       if (!before) {
         before = slot(plot, "ser", kPlotOrder);
       }
-      (before ? plot.insert_move_before(ser, before) : plot.append_move(ser)).set_name("c:ser");
+      retag(before ? plot.insert_move_before(ser, before) : plot.append_move(ser), "c:ser");
     }
     drop_empty_group(plot);
   }
@@ -282,7 +282,7 @@ Expected<void, Error> patch_category_filter(const Workbook& wb, const Chart& c, 
         text.text().set((runs.size() > 1 ? "(" + joined + ")" : joined).c_str());
         if (!full) {
           ext = c15_ext(ref, true);
-          full = ext.prepend_child("c15:fullRef").append_child("c15:sqref");
+          full = add_child(add_first(ext, "c15:fullRef"), "c15:sqref");
           full.text().set(full_text.c_str());
         }
       }
@@ -383,7 +383,7 @@ std::string accent_sppr(const Palette& p, std::uint32_t i) {
 xml_node insert_point(xml_node ser, const xml_node& src, std::uint32_t idx) {
   for (const xml_node& d : children_local(ser, "dPt")) {
     if (val_u(d, "idx") > idx) {
-      return ser.insert_copy_before(src, d);
+      return copy_before(ser, src, d);
     }
   }
   return copy_at(ser, src, kSerOrder);
@@ -426,11 +426,11 @@ void vary_bar(xml_node plot, bool on, const Palette& palette) {
         const xml_node point =
             fragment(frag, data_point_xml(p, std::optional<std::string_view>("0"), accent_sppr(palette, p)));
         if (next_original < original_points.size()) {
-          ser.insert_copy_before(point, original_points[next_original]);
+          copy_before(ser, point, original_points[next_original]);
         } else if (later_schema_slot) {
-          ser.insert_copy_before(point, later_schema_slot);
+          copy_before(ser, point, later_schema_slot);
         } else {
-          ser.append_copy(point);
+          copy_child(ser, point);
         }
       }
       continue;
@@ -466,7 +466,7 @@ void patch_na_as_blank(xml_node chart, const ChartPatchField<bool>& field) {
       ext_list.remove_child(ext);
     }
     pugi::xml_document frag;
-    ensure(chart, "c:extLst", kChartOrder).append_copy(fragment(frag, chart_ns::data_display_ext_xml()));
+    copy_child(ensure(chart, "c:extLst", kChartOrder), fragment(frag, chart_ns::data_display_ext_xml()));
     return;
   }
   if (ext) {

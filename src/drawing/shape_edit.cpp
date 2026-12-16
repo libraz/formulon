@@ -55,8 +55,8 @@ bool is_fill(pugi::xml_node node) {
 }
 
 using drawing::a_prefix;
-using drawing::bound_prefix;
 using drawing::xdr_prefix;
+using io::bound_prefix;
 
 pugi::xml_node props_of(pugi::xml_node content) {
   return child_local(content, local_name(content) == "grpSp" ? "grpSpPr" : "spPr");

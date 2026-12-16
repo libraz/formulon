@@ -52,13 +52,132 @@ xml_node slot(const xml_node& parent, std::string_view name, Order order) {
   return {};
 }
 
-xml_node copy_at(xml_node parent, const xml_node& src, Order order, const char* qname) {
+namespace {
+
+const char* house_uri(std::string_view house) {
+  return house == "c" ? kNsC : house == "a" ? kNsA : house == "c15" ? kNsC15 : nullptr;
+}
+
+const char* house_of(std::string_view uri) {
+  return uri == kNsC ? "c" : uri == kNsA ? "a" : uri == kNsC15 ? "c15" : nullptr;
+}
+
+/// The prefix (with its colon) that spells `house` at `scope`; unset where nothing binds it and `scope` lies in a
+/// scratch fragment, which declares nothing.
+std::optional<std::string> resolved_prefix(xml_node scope, std::string_view house) {
+  const std::string_view uri = house_uri(house);
+  if (const auto bound = io::bound_prefix(scope, uri)) {
+    return bound;
+  }
+  if (uri == kNsC15 || !io::bound_prefix(scope, kNsC)) {
+    return std::nullopt;
+  }
+  return io::prefix_for(scope, uri, house);
+}
+
+/// Respells the house-namespace names of `copy`, a fresh copy of `src`, with the prefixes bound where it now sits.
+void adopt_names(xml_node copy, xml_node src) {
+  if (copy.type() == pugi::node_element) {
+    const std::string_view prefix = io::qname_prefix(copy.name());
+    std::string_view uri = io::find_namespace_binding(src, prefix);
+    if (uri.empty() && !prefix.empty()) {
+      const char* house = house_uri(prefix);
+      uri = house != nullptr ? house : std::string_view();
+    }
+    if (const char* house = house_of(uri)) {
+      const std::optional<std::string> want = resolved_prefix(copy, house);
+      if (want && *want != io::qname_prefix_colon(copy.name())) {
+        copy.set_name((*want + std::string(local_name(copy))).c_str());
+      }
+    }
+  }
+  xml_node s = src.first_child();
+  for (xml_node d = copy.first_child(); d && s; d = d.next_sibling(), s = s.next_sibling()) {
+    adopt_names(d, s);
+  }
+}
+
+}  // namespace
+
+std::string prefix_at(xml_node scope, std::string_view house) {
+  if (house_uri(house) == nullptr) {
+    return std::string(house) + ":";
+  }
+  return resolved_prefix(scope, house).value_or(std::string(house) + ":");
+}
+
+std::string spell(xml_node scope, std::string_view qname) {
+  const std::string_view prefix = io::qname_prefix(qname);
+  if (house_uri(prefix) == nullptr) {
+    return std::string(qname);
+  }
+  return prefix_at(scope, prefix) + std::string(qname.substr(prefix.size() + 1U));
+}
+
+xml_node add_child(xml_node parent, const char* qname) {
+  return parent.append_child(spell(parent, qname).c_str());
+}
+
+xml_node add_first(xml_node parent, const char* qname) {
+  return parent.prepend_child(spell(parent, qname).c_str());
+}
+
+xml_node add_before(xml_node parent, const char* qname, const xml_node& before) {
+  return parent.insert_child_before(spell(parent, qname).c_str(), before);
+}
+
+xml_node add_after(xml_node parent, const char* qname, const xml_node& after) {
+  return parent.insert_child_after(spell(parent, qname).c_str(), after);
+}
+
+void retag(xml_node node, const char* qname) {
+  node.set_name(spell(node.parent(), qname).c_str());
+}
+
+xml_node copy_child(xml_node parent, const xml_node& src) {
   xml_node node = parent.append_copy(src);
+  adopt_names(node, src);
+  return node;
+}
+
+xml_node copy_before(xml_node parent, const xml_node& src, const xml_node& before) {
+  xml_node node = parent.insert_copy_before(src, before);
+  adopt_names(node, src);
+  return node;
+}
+
+xml_node copy_after(xml_node parent, const xml_node& src, const xml_node& after) {
+  xml_node node = parent.insert_copy_after(src, after);
+  adopt_names(node, src);
+  return node;
+}
+
+xml_node copy_at(xml_node parent, const xml_node& src, Order order, const char* qname) {
+  xml_node node = copy_child(parent, src);
   if (qname != nullptr) {
-    node.set_name(qname);
+    retag(node, qname);
   }
   const xml_node before = slot(parent, local_name(node), order);
   return before ? parent.insert_move_before(node, before) : node;
+}
+
+std::string bind_c15(xml_node node) {
+  if (const auto bound = io::bound_prefix(node, kNsC15)) {
+    return *bound;
+  }
+  std::string prefix = "c15";
+  for (std::size_t n = 1;; ++n) {
+    const std::string declaration = "xmlns:" + prefix;
+    bool taken = false;
+    for (xml_node scope = node; scope && !taken; scope = scope.parent()) {
+      taken = static_cast<bool>(scope.attribute(declaration.c_str()));
+    }
+    if (!taken) {
+      node.append_attribute(declaration.c_str()).set_value(kNsC15);
+      return prefix + ":";
+    }
+    prefix = "c15" + std::to_string(n);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -104,12 +223,6 @@ Expected<void, Error> commit(Workbook& wb, Chart& c, bool refresh) {
   xml_node root = c.root();
   if (io::raw_xml(root) == c.before) {
     return ok();
-  }
-  if (!root.attribute("xmlns:c")) {
-    root.append_attribute("xmlns:c").set_value(kNsC);
-  }
-  if (!root.attribute("xmlns:a")) {
-    root.append_attribute("xmlns:a").set_value(kNsA);
   }
   if (refresh) {
     refresh_chart_caches(wb, c.host, c.doc);
@@ -184,9 +297,9 @@ xml_node c15_ext(xml_node ref, bool create) {
     return {};
   }
   if (!list) {
-    list = ref.prepend_child("c:extLst");
+    list = add_first(ref, "c:extLst");
   }
-  xml_node ext = list.prepend_child("c:ext");
+  xml_node ext = add_first(list, "c:ext");
   ext.append_attribute("uri").set_value(kUriC15);
   bind_c15(ext);
   return ext;

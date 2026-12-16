@@ -1702,7 +1702,8 @@ TEST(PivotTableWriter, X14FieldExtensionKeepsItsOtherContentAndTheOtherExtension
 }
 
 // An x14 field extension the reader keeps verbatim (here: a second element
-// beside `<pivotField>`) still follows the model's fillDownLabels.
+// beside `<pivotField>`, under another prefix that reads as `x14`) still
+// follows the model's fillDownLabels.
 TEST(PivotTableWriter, FillDownLabelsIsPatchedIntoAVerbatimX14FieldExtension) {
   std::string xml(kXmlDecl);
   xml.append("<pivotTableDefinition").append(kPivotNs).append(" name=\"P\" cacheId=\"1\">");
@@ -1718,7 +1719,7 @@ TEST(PivotTableWriter, FillDownLabelsIsPatchedIntoAVerbatimX14FieldExtension) {
 
   table.mutable_fields()[0].fill_down_labels = true;
   std::string written = write_pivot_table_definition(table);
-  EXPECT_NE(written.find("<y:pivotField ignore=\"1\" fillDownLabels=\"1\"/><y:other/></ext>"), std::string::npos)
+  EXPECT_NE(written.find("<x14:pivotField ignore=\"1\" fillDownLabels=\"1\"/><x14:other/></ext>"), std::string::npos)
       << written;
   auto again_or = read_pivot_table_definition(Bytes(written));
   ASSERT_TRUE(static_cast<bool>(again_or)) << again_or.error().message;
@@ -1726,7 +1727,7 @@ TEST(PivotTableWriter, FillDownLabelsIsPatchedIntoAVerbatimX14FieldExtension) {
 
   table.mutable_fields()[0].fill_down_labels = false;
   written = write_pivot_table_definition(table);
-  EXPECT_NE(written.find("<y:pivotField ignore=\"1\"/><y:other/></ext>"), std::string::npos) << written;
+  EXPECT_NE(written.find("<x14:pivotField ignore=\"1\"/><x14:other/></ext>"), std::string::npos) << written;
 }
 
 TEST(PivotTableWriter, ItemCaptionAndCollapseAreWrittenAsNAndSd) {

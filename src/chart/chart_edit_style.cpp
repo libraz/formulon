@@ -36,7 +36,7 @@ xml_node ensure_shape_properties(xml_node owner, Order order) {
   const bool fresh = !child_local(owner, "spPr");
   xml_node sp = ensure(owner, "c:spPr", order);
   if (fresh) {
-    sp.append_child("a:effectLst");
+    add_child(sp, "a:effectLst");
   }
   return sp;
 }
@@ -91,7 +91,7 @@ Expected<void, Error> apply_transparency(xml_node holder, const ChartPatchField<
     return bad_arg("transparency_pct must be 0..100");
   }
   xml_node alpha = child_local(clr, "alpha");
-  io::set_attr(alpha ? alpha : clr.append_child("a:alpha"), "val", alpha_val(transparency.value));
+  io::set_attr(alpha ? alpha : add_child(clr, "a:alpha"), "val", alpha_val(transparency.value));
   return ok();
 }
 
@@ -110,7 +110,8 @@ Expected<void, Error> apply_paint(xml_node holder, Order order, const ChartPatch
     if (!stored || !drawing_color::same_color(*stored, color.value)) {
       const std::string alpha = drawing_color::alpha_of(current);
       drop_fills(holder);
-      drawing_color::write_color(ensure(holder, "a:solidFill", order), "a:", color.value, alpha);
+      const xml_node fill = ensure(holder, "a:solidFill", order);
+      drawing_color::write_color(fill, prefix_at(fill, "a"), color.value, alpha);
     }
   }
   return apply_transparency(holder, transparency);
@@ -150,7 +151,8 @@ Expected<void, Error> apply_paint(xml_node holder, Order order, const ChartPatch
     if (!same) {
       const std::string alpha = own_alpha ? std::string() : drawing_color::alpha_of(current);
       drop_fills(holder);
-      drawing_color::write_drawing_color(ensure(holder, "a:solidFill", order), "a:", wanted, alpha);
+      const xml_node fill = ensure(holder, "a:solidFill", order);
+      drawing_color::write_drawing_color(fill, prefix_at(fill, "a"), wanted, alpha);
     }
   }
   return apply_transparency(holder, transparency);
@@ -280,7 +282,7 @@ constexpr ChartMarkerSymbol kAutoSymbols[] = {
 void append_series_color(xml_node fill, const Palette& p, std::uint32_t idx) {
   pugi::xml_document frag;
   if (const xml_node clr = fragment(frag, chart_cycle_color(p.colors.document_element(), idx))) {
-    fill.append_copy(clr);
+    copy_child(fill, clr);
   }
 }
 
@@ -415,8 +417,8 @@ Expected<void, Error> apply_labels(xml_node ser, bool pie, const std::string& la
       tx = copy_at(d, child_local(defaults, "txPr"), kLabelsOrder);
     }
     xml_node para = ensure(tx, "a:p", kTextOrder);
-    xml_node ppr = child_local(para, "pPr") ? child_local(para, "pPr") : para.prepend_child("a:pPr");
-    xml_node rpr = child_local(ppr, "defRPr") ? child_local(ppr, "defRPr") : ppr.append_child("a:defRPr");
+    xml_node ppr = child_local(para, "pPr") ? child_local(para, "pPr") : add_first(para, "a:pPr");
+    xml_node rpr = child_local(ppr, "defRPr") ? child_local(ppr, "defRPr") : add_child(ppr, "a:defRPr");
     if (p.font_size_pt.is_clear()) {
       rpr.remove_attribute("sz");
     } else if (p.font_size_pt.is_set()) {

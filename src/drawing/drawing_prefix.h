@@ -5,47 +5,36 @@
 #ifndef FORMULON_DRAWING_DRAWING_PREFIX_H_
 #define FORMULON_DRAWING_DRAWING_PREFIX_H_
 
-#include <optional>
 #include <string>
 #include <string_view>
 
 #include "chart/chart_ns.h"
+#include "io/xml_utils.h"
 #include "pugixml.hpp"
-#include "utils/strings.h"
 
 namespace formulon {
 namespace drawing {
 
-/// The prefix (with its colon, empty for the default namespace) binding `uri` at `node`; unset when no
-/// ancestor binds it.
-inline std::optional<std::string> bound_prefix(pugi::xml_node node, std::string_view uri) {
-  for (pugi::xml_node n = node; n; n = n.parent()) {
-    for (pugi::xml_attribute attr = n.first_attribute(); attr; attr = attr.next_attribute()) {
-      const std::string_view name = attr.name();
-      if (attr.value() == uri && (name == "xmlns" || strings::starts_with(name, "xmlns:"))) {
-        return name == "xmlns" ? std::string() : std::string(name.substr(6)) + ":";
-      }
-    }
-  }
-  return std::nullopt;
-}
-
 /// The `a:` prefix at `node`, declared on the drawing root when nothing binds it.
 inline std::string a_prefix(pugi::xml_node node) {
-  if (const auto bound = bound_prefix(node, chart_ns::kNsA)) {
-    return *bound;
-  }
-  pugi::xml_node top = node.root().first_child();
-  while (top && top.type() != pugi::node_element) {
-    top = top.next_sibling();
-  }
-  top.append_attribute("xmlns:a").set_value(chart_ns::kNsA);
-  return "a:";
+  return io::prefix_for(node, chart_ns::kNsA, "a");
 }
 
-/// The `xdr:` prefix at `node`; `xdr:` when nothing binds it.
+/// The `xdr:` prefix at `node`, declared on the drawing root when nothing binds it.
 inline std::string xdr_prefix(pugi::xml_node node) {
-  return bound_prefix(node, chart_ns::kNsXdr).value_or("xdr:");
+  return io::prefix_for(node, chart_ns::kNsXdr, "xdr");
+}
+
+/// `xml`, a template written with the house prefix `house` (no colon), with that prefix's element names respelled
+/// `prefix` (colon included, empty for the default namespace).
+inline std::string respell_elements(std::string xml, std::string_view house, const std::string& prefix) {
+  for (const std::string& from : {"<" + std::string(house) + ":", "</" + std::string(house) + ":"}) {
+    const std::string to = from.substr(0, from.size() - house.size() - 1U) + prefix;
+    for (std::size_t at = xml.find(from); at != std::string::npos; at = xml.find(from, at + to.size())) {
+      xml.replace(at, from.size(), to);
+    }
+  }
+  return xml;
 }
 
 }  // namespace drawing

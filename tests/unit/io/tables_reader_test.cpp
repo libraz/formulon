@@ -184,11 +184,12 @@ TEST(TablesReader, IgnorableOnlyPrefixBindingSurvivesSerialization) {
                                       "mc:Ignorable", "x");
 }
 
+// The alias reads as Excel's `mc` spelling, and the binding the Ignorable list names survives.
 TEST(TablesReader, AliasedIgnorableOnlyPrefixBindingSurvivesSerialization) {
   ExpectTableColumnNamespaceRoundTrip(
       "xmlns:x=\"urn:columns\"",
       "xmlns:m=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" m:Ignorable=\"x\"", "x", "urn:columns",
-      "m:Ignorable", "x", "m", "http://schemas.openxmlformats.org/markup-compatibility/2006");
+      "mc:Ignorable", "x", "mc", "http://schemas.openxmlformats.org/markup-compatibility/2006");
 }
 
 TEST(TablesReader, HeaderRowCountZeroDisablesHeader) {
