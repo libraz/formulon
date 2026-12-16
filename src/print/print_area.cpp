@@ -8,6 +8,7 @@
 
 #include "cell.h"
 #include "defined_name.h"
+#include "defined_name_table.h"
 #include "sheet.h"
 #include "utils/a1_ref.h"
 #include "utils/status_macros.h"
@@ -179,24 +180,12 @@ bool ParseRangeToken(std::string_view token, CellRange* out_range) {
   return true;
 }
 
-/// Locates a sheet-scoped built-in defined name.
-///
-/// Returns the matching `formula`, or `nullptr` when no defined name
-/// matches `name` for `sheet_index`. Names compare ASCII case-insensitively,
-/// as every other defined-name lookup does.
+/// The `formula` of the defined name `name` resolves to in the scope of
+/// `sheet_index` (`DefinedNameIndex::resolve`), or `nullptr`.
 const std::string* FindSheetScopedFormula(const Workbook& wb, std::uint32_t sheet_index, std::string_view name) {
-  for (const DefinedName& dn : wb.defined_names()) {
-    if (dn.local_sheet_id < 0) {
-      continue;
-    }
-    if (static_cast<std::uint32_t>(dn.local_sheet_id) != sheet_index) {
-      continue;
-    }
-    if (strings::case_insensitive_eq(dn.name, name)) {
-      return &dn.formula;
-    }
-  }
-  return nullptr;
+  const std::size_t found =
+      wb.defined_name_table().index().resolve(name, NameScope::only(static_cast<std::int32_t>(sheet_index)));
+  return found == DefinedNameIndex::kNotFound ? nullptr : &wb.defined_names()[found].formula;
 }
 
 /// Parses a whole-row or whole-column title span from one cleaned token.
