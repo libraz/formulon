@@ -289,6 +289,9 @@ set(FORMULON_CORE_SOURCES
   src/io/xlsb/metadata_bin.cpp
   src/io/xlsb/ptg.cpp
   src/io/xlsb/ptg_declarations.cpp
+  src/io/xlsb/ptg_encoder_calls.cpp
+  src/io/xlsb/ptg_encoder_names.cpp
+  src/io/xlsb/ptg_encoder_refs.cpp
   src/io/xlsb/ptg_formula_flags.cpp
   src/io/xlsb/ptg_list.cpp
   src/io/xlsb/ptg_operand_class.cpp
