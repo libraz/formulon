@@ -99,10 +99,18 @@ set_target_properties(bench_lookup_kernels PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests/bench"
 )
 
+# Structural-edit workload; same treatment as bench_bulk_ops.
+add_executable(bench_structural_edit bench_structural_edit.cpp)
+target_link_libraries(bench_structural_edit PRIVATE formulon_static)
+target_include_directories(bench_structural_edit PRIVATE ${CMAKE_SOURCE_DIR}/src)
+set_target_properties(bench_structural_edit PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests/bench"
+)
+
 # `bench_all` umbrella target — builds (and, if invoked as a build
 # target, depends on) every bench executable. Convenient for
 # `cmake --build build --target bench_all`.
-add_custom_target(bench_all DEPENDS ${_BENCH_NAMES} bench_bulk_ops bench_ast_footprint bench_lookup_kernels)
+add_custom_target(bench_all DEPENDS ${_BENCH_NAMES} bench_bulk_ops bench_ast_footprint bench_lookup_kernels bench_structural_edit)
 
 # Driver script: runs every bench with a JSON output path under
 # `${CMAKE_BINARY_DIR}/bench_results/<name>.json`. Used by both the
