@@ -285,13 +285,16 @@ std::string spell_entered_names_in(const Workbook& book, EnteredCallSpellings& c
                                    parser::SheetOrder{&entry_sheet_position, &book});
 }
 
+// `code` over `range`, with its default message.
+ParseFailure failure_at(ParseErrorCode code, parser::TextRange range) {
+  return ParseFailure{code, range, parser::default_message(code)};
+}
+
 // `code` over the whole of `text`.
 ParseFailure whole_text_failure(ParseErrorCode code, std::string_view text) {
-  ParseFailure failure;
-  failure.code = code;
-  failure.range.end = utf16_units_in(text);
-  failure.message = parser::default_message(code);
-  return failure;
+  parser::TextRange whole;
+  whole.end = utf16_units_in(text);
+  return failure_at(code, whole);
 }
 
 // UTF-16 code units of the text ahead of `body`, a suffix of `text`.
@@ -358,9 +361,7 @@ const AstNode* refuse_entry(const AstNode& root, std::string_view src, ParseFail
   } else {
     return &root;
   }
-  failure->code = code;
-  failure->range = call != nullptr ? call->range() : whole_text_failure(code, src).range;
-  failure->message = parser::default_message(code);
+  *failure = call != nullptr ? failure_at(code, call->range()) : whole_text_failure(code, src);
   return nullptr;
 }
 
@@ -393,21 +394,22 @@ ParseFailure place_failure(std::string_view caller, std::string_view parsed, boo
   return whole_text_failure(failure.code, caller);
 }
 
+// The entry parse of typed `formula`'s body, or nullptr when it does not parse.
+const AstNode* parse_typed(std::string_view formula, Arena& arena) {
+  ParseFailure ignored;
+  return parse_formula_entry_with_diagnostics(strip_formula_prefix(formula), arena, &ignored);
+}
+
 // The refusal of a leading byte-order mark or a second leading '=', which
 // precede any parse.
 std::optional<ParseFailure> refused_entry_prefix(std::string_view formula) {
-  ParseFailure failure;
   if (strings::starts_with(formula, "\xEF\xBB\xBF")) {
-    failure.code = ParseErrorCode::EntryBomNotSupported;
-    failure.range.end = 1;
-  } else if (strings::starts_with(formula, "==")) {
-    failure.code = ParseErrorCode::EntryDoubleEquals;
-    failure.range = parser::TextRange{1U, 2U, 1U, 2U};
-  } else {
-    return std::nullopt;
+    return failure_at(ParseErrorCode::EntryBomNotSupported, parser::TextRange{0U, 1U, 1U, 1U});
   }
-  failure.message = parser::default_message(failure.code);
-  return failure;
+  if (strings::starts_with(formula, "==")) {
+    return failure_at(ParseErrorCode::EntryDoubleEquals, parser::TextRange{1U, 2U, 1U, 2U});
+  }
+  return std::nullopt;
 }
 
 // The refusal of typed `formula` text, a table reference whose table name opens with an R1C1
@@ -429,12 +431,9 @@ std::optional<ParseFailure> refused_typed_table_reference(std::string_view formu
   if (ref == nullptr) {
     return std::nullopt;
   }
-  ParseFailure failure;
-  failure.code = ParseErrorCode::InvalidReference;
-  failure.range = ref->range();
-  failure.range.end = failure.range.start + utf16_units_in(ref->as_structured_ref_table());
-  failure.message = parser::default_message(failure.code);
-  return shift_parse_failure(failure, prefix_units(formula, body));
+  parser::TextRange table = ref->range();
+  table.end = table.start + utf16_units_in(ref->as_structured_ref_table());
+  return shift_parse_failure(failure_at(ParseErrorCode::InvalidReference, table), prefix_units(formula, body));
 }
 
 // The refusal of typed `formula` text naming a chartsheet of `book` as the
@@ -455,11 +454,7 @@ std::optional<ParseFailure> refused_chartsheet_reference(std::string_view formul
   if (ref == nullptr) {
     return std::nullopt;
   }
-  ParseFailure failure;
-  failure.code = ParseErrorCode::InvalidReference;
-  failure.range = ref->range();
-  failure.message = parser::default_message(failure.code);
-  return shift_parse_failure(failure, prefix_units(formula, body));
+  return shift_parse_failure(failure_at(ParseErrorCode::InvalidReference, ref->range()), prefix_units(formula, body));
 }
 
 // The first refusal of typed `formula` by prefix, typed table reference or
@@ -473,8 +468,7 @@ std::optional<ParseFailure> refused_entry_text(std::string_view formula, const W
   PreparedFormula local;
   PreparedFormula& parsed = typed != nullptr ? *typed : local;
   parsed.text = std::string(formula);
-  ParseFailure ignored;
-  parsed.root = parse_formula_entry_with_diagnostics(strip_formula_prefix(parsed.text), parsed.arena, &ignored);
+  parsed.root = parse_typed(parsed.text, parsed.arena);
   if (std::optional<ParseFailure> refused = refused_typed_table_reference(formula, parsed.root, book)) {
     return refused;
   }
@@ -489,17 +483,12 @@ std::optional<ParseFailure> refused_anchor_array_call(std::string_view formula) 
     return std::nullopt;
   }
   Arena arena;
-  ParseFailure ignored;
-  const AstNode* root = parse_formula_entry_with_diagnostics(strip_formula_prefix(formula), arena, &ignored);
+  const AstNode* root = parse_typed(formula, arena);
   const AstNode* call = root != nullptr ? find_anchor_array_call(*root) : nullptr;
   if (call == nullptr) {
     return std::nullopt;
   }
-  ParseFailure failure;
-  failure.code = ParseErrorCode::EntryAnchorArrayCall;
-  failure.range = call->range();
-  failure.message = parser::default_message(failure.code);
-  return failure;
+  return failure_at(ParseErrorCode::EntryAnchorArrayCall, call->range());
 }
 
 // AST of entered `formula`'s stored spelling, both written to `*parsed`, or

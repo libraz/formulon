@@ -508,19 +508,20 @@ std::size_t param_prefix_site(std::string_view body, const AstNode& node) {
   return from + at;
 }
 
-}  // namespace
-
-bool has_entered_cell_shaped_param(std::string_view text) {
+// True when `visit(begin, end)` holds for an identifier of `text` outside
+// quoted runs and brackets; identifiers are visited left to right.
+template <typename Visit>
+bool any_identifier(std::string_view text, Visit visit) {
   std::size_t i = 0;
   while (i < text.size()) {
     const char c = text[i];
     if (c == '"' || c == '\'') {
-      i = parser::quoted_run_end(text, i, text[i]);
+      i = parser::quoted_run_end(text, i, c);
     } else if (c == '[') {
       i = bracket_end(text, i);
     } else if (is_ident_start(c)) {
       const std::size_t end = ident_end(text, i);
-      if (has_param_prefix(text.substr(i, end - i))) {
+      if (visit(i, end)) {
         return true;
       }
       i = end;
@@ -529,6 +530,13 @@ bool has_entered_cell_shaped_param(std::string_view text) {
     }
   }
   return false;
+}
+
+}  // namespace
+
+bool has_entered_cell_shaped_param(std::string_view text) {
+  return any_identifier(
+      text, [&](std::size_t begin, std::size_t end) { return has_param_prefix(text.substr(begin, end - begin)); });
 }
 
 bool needs_r1c1_entry(const AstNode& root, std::string_view text, const Workbook& book) {
@@ -546,31 +554,14 @@ bool needs_r1c1_entry(const AstNode& root, std::string_view text, const Workbook
   if (found) {
     return true;
   }
-  std::size_t i = 0;
-  while (i < text.size()) {
-    const char c = text[i];
-    if (c == '"' || c == '\'') {
-      i = parser::quoted_run_end(text, i, text[i]);
-      continue;
+  return any_identifier(text, [&](std::size_t i, std::size_t /*end*/) {
+    if (!is_r1c1_letter(text[i], kInvariantLetters)) {
+      return false;
     }
-    if (c == '[') {
-      i = bracket_end(text, i);
-      continue;
-    }
-    if (!is_ident_start(c)) {
-      ++i;
-      continue;
-    }
-    if (is_r1c1_letter(c, kInvariantLetters)) {
-      const R1C1Endpoint ep = refs_internal::parse_r1c1_endpoint_axes(text, i, kInvariantLetters);
-      if (ep.bracketed && (ep.kind == R1C1EndpointKind::kMalformed || endpoint_stands(text, ep.end)) &&
-          !book.is_table_name(text.substr(i, text.find(kInvariantLetters.open, i) - i))) {
-        return true;
-      }
-    }
-    i = ident_end(text, i);
-  }
-  return false;
+    const R1C1Endpoint ep = refs_internal::parse_r1c1_endpoint_axes(text, i, kInvariantLetters);
+    return ep.bracketed && (ep.kind == R1C1EndpointKind::kMalformed || endpoint_stands(text, ep.end)) &&
+           !book.is_table_name(text.substr(i, text.find(kInvariantLetters.open, i) - i));
+  });
 }
 
 Expected<MappedFormulaText, parser::ParseFailure> rewrite_r1c1_text(std::string_view text,
