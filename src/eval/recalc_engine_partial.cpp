@@ -259,7 +259,7 @@ partial_recalc_next_wave:
   std::unordered_set<CellNodeId, CellNodeIdHash> dirty_closure;
   dirty_closure.reserve(propagation_queue.size());
   for_each_dirty_in_closure([&](CellNodeId c) { dirty_closure.insert(c); });
-  std::vector<std::vector<CellNodeId>> sccs = condense_dirty_locked(dynamic, workbook, dirty_closure, &observed);
+  ComponentList sccs = condense_dirty_locked(dynamic, workbook, dirty_closure, &observed);
   stats.observed_cells += observed.size();
   RETURN_IF_ERROR(evaluate_dirty_components_locked(pass, sccs, &closure, kArenaExhaustedPartial));
 

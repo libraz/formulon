@@ -65,7 +65,7 @@ std::vector<CellNodeId> RecalcEngine::DynamicReadPass::take_spill_retries(detail
   return released;
 }
 
-void RecalcEngine::DynamicReadPass::settle_sccs(std::vector<std::vector<CellNodeId>>& sccs,
+void RecalcEngine::DynamicReadPass::settle_sccs(ComponentList& sccs,
                                                 const std::unordered_set<CellNodeId, CellNodeIdHash>& nodes) {
   if (!first_wave_) {
     return;
@@ -231,12 +231,12 @@ void RecalcEngine::DynamicReadPass::mark_stale_dirty() {
   }
 }
 
-bool RecalcEngine::drop_dynamic_only_cycles_locked(const std::vector<std::vector<CellNodeId>>& sccs) {
+bool RecalcEngine::drop_dynamic_only_cycles_locked(const ComponentList& sccs) {
   if (!graph_.has_source_edges(DepGraph::DependencySource::kDynamicReference)) {
     return false;
   }
   bool dropped = false;
-  for (const std::vector<CellNodeId>& component : sccs) {
+  for (const ComponentCells component : sccs) {
     if (!is_cyclic_component(component, graph_) || !closes_through_dynamic_edge(component, graph_)) {
       continue;
     }

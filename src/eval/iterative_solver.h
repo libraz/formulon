@@ -161,7 +161,7 @@ IterativeOutcome run_iterative_solve_impl(const std::vector<CellNodeId>& scc, co
 /// are sorted by sheet, row and column. A cyclic component is fused only when
 /// no non-fused cell lies on a path from an already fused component to it;
 /// the rest stay separate.
-void fuse_cyclic_components(std::vector<std::vector<CellNodeId>>* components, const DepGraph& graph);
+void fuse_cyclic_components(ComponentList* components, const DepGraph& graph);
 
 /// Settles a statically cyclic component by what its formulas read. Evaluates
 /// and commits members `0 .. count-1` in an order where each follows every

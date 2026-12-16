@@ -697,7 +697,7 @@ class RecalcEngine {
   /// in `sccs` that closes through a dynamic-only edge, so a cycle learned
   /// in an earlier recalc is re-derived from what the formulas read now.
   /// Returns whether anything was forgotten.
-  bool drop_dynamic_only_cycles_locked(const std::vector<std::vector<CellNodeId>>& sccs);
+  bool drop_dynamic_only_cycles_locked(const ComponentList& sccs);
 
   /// Per-call state of OFFSET / INDIRECT read learning, shared by every
   /// recalc driver: the wave's read log, the readers whose learned edges
@@ -724,8 +724,7 @@ class RecalcEngine {
     /// a dynamic read restores, forgets learned cycles made of dynamic-only
     /// edges and re-derives `sccs` over `nodes` when it did. Every recalc
     /// driver calls it before evaluating.
-    void settle_sccs(std::vector<std::vector<CellNodeId>>& sccs,
-                     const std::unordered_set<CellNodeId, CellNodeIdHash>& nodes);
+    void settle_sccs(ComponentList& sccs, const std::unordered_set<CellNodeId, CellNodeIdHash>& nodes);
 
     /// Ends a wave: learns its reads and returns the stale readers (see
     /// `reconcile_dynamic_reads_locked`, which takes `closure`).
@@ -789,19 +788,18 @@ class RecalcEngine {
   /// Settles a cyclic component by its reads (iterative calc off) or runs
   /// the iterative solver (on). A solve that exhausts the arena fails with
   /// `iterative_oom_message`.
-  Expected<void, Error> evaluate_cyclic_component_locked(const SerialEvalPass& pass,
-                                                         const std::vector<CellNodeId>& component,
+  Expected<void, Error> evaluate_cyclic_component_locked(const SerialEvalPass& pass, ComponentCells component,
                                                          const char* iterative_oom_message);
 
   /// Condenses the dirty `nodes` into strongly connected components in
   /// reverse-topological order, settling dynamic-read cycles and fusing
   /// iterative components when iteration is enabled. The caller holds `mutex_`.
-  std::vector<std::vector<CellNodeId>> condense_dirty_locked(DynamicReadPass& dynamic, const Workbook& workbook,
-                                                             std::unordered_set<CellNodeId, CellNodeIdHash>& nodes,
-                                                             std::unordered_set<CellNodeId, CellNodeIdHash>* observed);
+  ComponentList condense_dirty_locked(DynamicReadPass& dynamic, const Workbook& workbook,
+                                      std::unordered_set<CellNodeId, CellNodeIdHash>& nodes,
+                                      std::unordered_set<CellNodeId, CellNodeIdHash>* observed);
 
   /// Whether an iteration-disabled wave needs the calling-thread evaluator.
-  bool cycle_state_needs_caller_locked(const std::vector<std::vector<CellNodeId>>& sccs) const;
+  bool cycle_state_needs_caller_locked(const ComponentList& sccs) const;
 
   /// Captures `cell` into the lent store before a recalc first evaluates it;
   /// a no-op outside a `LendCyclePriors` scope or with iteration on. Calling
@@ -814,8 +812,7 @@ class RecalcEngine {
   /// `evaluate_cyclic_component_locked` with `iterative_oom_message`. Dirty
   /// cells (inside `closure`, when non-null) no component covered are then
   /// evaluated individually.
-  Expected<void, Error> evaluate_dirty_components_locked(const SerialEvalPass& pass,
-                                                         const std::vector<std::vector<CellNodeId>>& sccs,
+  Expected<void, Error> evaluate_dirty_components_locked(const SerialEvalPass& pass, const ComponentList& sccs,
                                                          const std::unordered_set<CellNodeId, CellNodeIdHash>* closure,
                                                          const char* iterative_oom_message);
 
@@ -836,11 +833,9 @@ class RecalcEngine {
   bool cycle_hit_in_range_locked(std::uint16_t sheet_id, const DeclaredRect& rect) const;
 
   /// Includes the members of SCCs that close through a learned dynamic edge.
-  void add_dynamic_cycle_members_locked(const std::vector<CellNodeId>& component,
-                                        std::vector<CellNodeId>& members) const;
+  void add_dynamic_cycle_members_locked(ComponentCells component, std::vector<CellNodeId>& members) const;
   /// Replaces cycle state for `component` with its confirmed members and marked readers.
-  void note_component_cycle_state_locked(const std::vector<CellNodeId>& component,
-                                         const std::vector<CellNodeId>& members,
+  void note_component_cycle_state_locked(ComponentCells component, const std::vector<CellNodeId>& members,
                                          const std::vector<CellNodeId>& marked_readers);
 
   // Serialises every mutating access to `graph_`, `volatiles_`, `dirty_`,

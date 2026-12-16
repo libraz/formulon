@@ -32,9 +32,18 @@ std::vector<CellNodeId> Sorted(std::vector<CellNodeId> v) {
   return v;
 }
 
+// One vector per component of `list`, in order.
+std::vector<std::vector<CellNodeId>> Lists(const ComponentList& list) {
+  std::vector<std::vector<CellNodeId>> out;
+  for (const ComponentCells component : list) {
+    out.emplace_back(component.begin(), component.end());
+  }
+  return out;
+}
+
 // SCCs of the subgraph induced by `nodes`.
 std::vector<std::vector<CellNodeId>> Scc(const DepGraph& g, std::initializer_list<CellNodeId> nodes) {
-  return g.tarjan_scc_subset(std::unordered_set<CellNodeId, CellNodeIdHash>(nodes));
+  return Lists(g.tarjan_scc_subset(std::unordered_set<CellNodeId, CellNodeIdHash>(nodes)));
 }
 
 // Index of the SCC containing `id` in `sccs`, or -1.
@@ -83,9 +92,9 @@ TEST(DepGraph, ClassifiesCyclicComponents) {
   g.add_dependency(c, b);
 
   EXPECT_FALSE(is_cyclic_component({}, g));
-  EXPECT_TRUE(is_cyclic_component({a}, g));
-  EXPECT_FALSE(is_cyclic_component({b}, g));
-  EXPECT_TRUE(is_cyclic_component({b, c}, g));
+  EXPECT_TRUE(is_cyclic_component(std::vector<CellNodeId>{a}, g));
+  EXPECT_FALSE(is_cyclic_component(std::vector<CellNodeId>{b}, g));
+  EXPECT_TRUE(is_cyclic_component(std::vector<CellNodeId>{b, c}, g));
 }
 
 TEST(DepGraph, IdempotentAddDependency) {
@@ -519,7 +528,7 @@ TEST(DepGraph, TarjanSubsetUsesOnlySelectedDirtyClosure) {
   g.add_dependency(c, d);
 
   const std::unordered_set<CellNodeId, CellNodeIdHash> selected = {b, c};
-  const auto sccs = g.tarjan_scc_subset(selected);
+  const auto sccs = Lists(g.tarjan_scc_subset(selected));
   ASSERT_EQ(sccs.size(), 2U);
   EXPECT_EQ(SccIndexOf(sccs, a), -1);
   EXPECT_EQ(SccIndexOf(sccs, d), -1);
@@ -591,7 +600,7 @@ TEST(DepGraph, SelfEdgeFlagFollowsEveryEdgePath) {
   DepGraph g;
   const CellNodeId a = Make(0, 0, 0);
   const CellNodeId b = Make(0, 0, 1);
-  const auto cyclic = [&g](CellNodeId node) { return is_cyclic_component({node}, g); };
+  const auto cyclic = [&g](CellNodeId node) { return is_cyclic_component(std::vector<CellNodeId>{node}, g); };
   g.add_dependency(a, b);
   EXPECT_FALSE(g.has_self_edges());
   EXPECT_FALSE(cyclic(a));

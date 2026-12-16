@@ -698,14 +698,14 @@ TEST(RecalcEngine, FlattenedRangeCoveringItsOwnerIsASelfEdgeCycle) {
   const CellNodeId a2{0U, 1U, 0U};
   const std::vector<CellNodeId> dependencies = graph.dependencies_of(a2);
   ASSERT_NE(std::find(dependencies.begin(), dependencies.end(), a2), dependencies.end());
-  EXPECT_TRUE(is_cyclic_component({a2}, graph));
+  EXPECT_TRUE(is_cyclic_component(std::vector<CellNodeId>{a2}, graph));
   auto stats = wb.recalc(default_registry());
   ASSERT_TRUE(static_cast<bool>(stats));
   EXPECT_EQ(stats.value().cycle_cells, 1U);
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 1U, 0U, "=SUM(A1)")));
   EXPECT_FALSE(graph.has_self_edges());
-  EXPECT_FALSE(is_cyclic_component({a2}, graph));
+  EXPECT_FALSE(is_cyclic_component(std::vector<CellNodeId>{a2}, graph));
 }
 
 // N watchers of one rectangle over M formulas inside it cost N + M edges

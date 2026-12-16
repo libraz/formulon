@@ -91,7 +91,7 @@ struct ReadObservation {
 struct LayerWork {
   std::atomic<std::size_t> next_index{0U};
   const std::vector<std::size_t>* tasks = nullptr;
-  const std::vector<std::vector<CellNodeId>>* components = nullptr;
+  const ComponentList* components = nullptr;
   Workbook* wb = nullptr;
   const DepGraph* graph = nullptr;
   const FunctionRegistry* registry = nullptr;
@@ -108,10 +108,10 @@ struct LayerWork {
 
 /// Evaluates one dirty component and returns its stats contribution. Defined in
 /// `scheduler.cpp`; the worker loop calls it for every claimed task.
-SccOutcome process_scc(const std::vector<CellNodeId>& component, Workbook& wb, const DepGraph& graph,
-                       const FunctionRegistry& registry, const IterativeOptions& iter_opts, Arena& arena,
-                       IterativeProgressCb progress_cb, void* progress_user_data, std::mutex& write_mutex,
-                       SpillReleaseCallback release_callback, void* release_user_data, const ReadObservation& obs);
+SccOutcome process_scc(ComponentCells component, Workbook& wb, const DepGraph& graph, const FunctionRegistry& registry,
+                       const IterativeOptions& iter_opts, Arena& arena, IterativeProgressCb progress_cb,
+                       void* progress_user_data, std::mutex& write_mutex, SpillReleaseCallback release_callback,
+                       void* release_user_data, const ReadObservation& obs);
 
 // A worker pool shared by every parallel layer in one recalc pass. Building
 // and joining workers per layer dominated small DAGs, so workers wait at a

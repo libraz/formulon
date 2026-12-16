@@ -78,7 +78,7 @@ using detail::SpillWaveBudget;
 // Maps each cell in the dirty SCC list to its 0-based super-node id. SCC
 // indices are assigned in iteration order of `sccs_dirty`.
 struct SccIndex {
-  std::vector<std::vector<CellNodeId>> components;  // dense list of dirty SCCs
+  ComponentList components;  // dense list of dirty SCCs
   std::unordered_map<CellNodeId, std::size_t, CellNodeIdHash> cell_to_scc;
 };
 
@@ -277,10 +277,10 @@ CellEvalStatus evaluate_formula_cell(Workbook& wb, Sheet& sheet, CellNodeId cell
 
 namespace detail {
 
-SccOutcome process_scc(const std::vector<CellNodeId>& component, Workbook& wb, const DepGraph& graph,
-                       const FunctionRegistry& registry, const IterativeOptions& iter_opts, Arena& arena,
-                       IterativeProgressCb progress_cb, void* progress_user_data, std::mutex& write_mutex,
-                       SpillReleaseCallback release_callback, void* release_user_data, const ReadObservation& obs) {
+SccOutcome process_scc(ComponentCells component, Workbook& wb, const DepGraph& graph, const FunctionRegistry& registry,
+                       const IterativeOptions& iter_opts, Arena& arena, IterativeProgressCb progress_cb,
+                       void* progress_user_data, std::mutex& write_mutex, SpillReleaseCallback release_callback,
+                       void* release_user_data, const ReadObservation& obs) {
   SccOutcome out;
   const std::size_t sheet_count = wb.sheet_count();
 
@@ -445,7 +445,7 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
     dirty_nodes.reserve(engine.dirty_.size());
     engine.dirty_.for_each([&](CellNodeId c) { dirty_nodes.insert(c); });
     std::unordered_set<CellNodeId, CellNodeIdHash> observed;
-    std::vector<std::vector<CellNodeId>> dirty_sccs = engine.condense_dirty_locked(dynamic, wb, dirty_nodes, &observed);
+    ComponentList dirty_sccs = engine.condense_dirty_locked(dynamic, wb, dirty_nodes, &observed);
     scc_nodes_considered += dirty_nodes.size();
     caller_cycle_mode = caller_cycle_mode || engine.cycle_state_needs_caller_locked(dirty_sccs);
     if (caller_cycle_mode) {
@@ -481,7 +481,7 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
     const IterativeOptions iter_opts = engine.iterative_options();
     const IterativeProgressCb progress_cb = engine.progress_cb_;
     void* const progress_user_data = engine.progress_user_data_;
-    const auto merge_cycle_state = [&](const std::vector<CellNodeId>& component, const SccOutcome& outcome) {
+    const auto merge_cycle_state = [&](ComponentCells component, const SccOutcome& outcome) {
       if (is_cyclic_component(component, engine.graph_)) {
         auto members = outcome.cycle_members;
         engine.add_dynamic_cycle_members_locked(component, members);

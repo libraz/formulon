@@ -268,8 +268,8 @@ IterativeOutcome run_iterative_solve_impl(const std::vector<CellNodeId>& scc, co
   return out;
 }
 
-void fuse_cyclic_components(std::vector<std::vector<CellNodeId>>* components, const DepGraph& graph) {
-  std::vector<std::vector<CellNodeId>>& comps = *components;
+void fuse_cyclic_components(ComponentList* components, const DepGraph& graph) {
+  const ComponentList& comps = *components;
   std::vector<std::size_t> cyclic;
   for (std::size_t i = 0; i < comps.size(); ++i) {
     if (is_cyclic_component(comps[i], graph)) {
@@ -342,7 +342,8 @@ void fuse_cyclic_components(std::vector<std::vector<CellNodeId>>* components, co
   }
 
   // Rebuild in dependency order (Kahn, ties by original position).
-  std::vector<std::vector<CellNodeId>> merged;
+  ComponentList merged;
+  merged.reserve(comps.size(), comps.member_count());
   std::vector<std::size_t> position;
   std::vector<CellNodeId> fused_cells;
   std::size_t fused_position = comps.size();
@@ -356,12 +357,12 @@ void fuse_cyclic_components(std::vector<std::vector<CellNodeId>>* components, co
   for (std::size_t i = 0; i < comps.size(); ++i) {
     if (fused.count(i) != 0U) {
       if (i == fused_position) {
-        merged.push_back(std::move(fused_cells));
+        merged.push_back(fused_cells);
         position.push_back(i);
       }
       continue;
     }
-    merged.push_back(std::move(comps[i]));
+    merged.push_back(comps[i]);
     position.push_back(i);
   }
   std::unordered_map<CellNodeId, std::size_t, CellNodeIdHash> new_comp_of;
@@ -383,12 +384,12 @@ void fuse_cyclic_components(std::vector<std::vector<CellNodeId>>* components, co
       }
     }
   }
-  std::vector<std::vector<CellNodeId>> ordered;
-  ordered.reserve(merged.size());
+  ComponentList ordered;
+  ordered.reserve(merged.size(), merged.member_count());
   for (const std::size_t i : order_by_position(successors, pending, position, nullptr)) {
-    ordered.push_back(std::move(merged[i]));
+    ordered.push_back(merged[i]);
   }
-  comps = std::move(ordered);
+  *components = std::move(ordered);
 }
 
 std::vector<std::size_t> read_cycle_members(const std::vector<std::vector<std::size_t>>& reads) {

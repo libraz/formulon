@@ -29,6 +29,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -100,6 +101,79 @@ struct CellNodeIdHash {
                                  (static_cast<std::uint64_t>(node.sheet_id) << (kRowBits + kColBits));
     return static_cast<std::size_t>(packed ^ (packed >> 32U));
   }
+};
+
+/// Read-only view of one strongly connected component's members, in address
+/// order. Views into a `ComponentList` stay valid until the list changes.
+class ComponentCells {
+ public:
+  ComponentCells() noexcept = default;
+  ComponentCells(const CellNodeId* first, std::size_t size) noexcept : first_(first), size_(size) {}
+  ComponentCells(const std::vector<CellNodeId>& cells) noexcept  // NOLINT(google-explicit-constructor)
+      : first_(cells.data()), size_(cells.size()) {}
+
+  const CellNodeId* begin() const noexcept { return first_; }
+  const CellNodeId* end() const noexcept { return first_ + size_; }
+  std::size_t size() const noexcept { return size_; }
+  bool empty() const noexcept { return size_ == 0U; }
+  CellNodeId front() const noexcept { return *first_; }
+  CellNodeId operator[](std::size_t i) const noexcept { return first_[i]; }
+
+ private:
+  const CellNodeId* first_ = nullptr;
+  std::size_t size_ = 0U;
+};
+
+/// Components laid end to end in one array, in evaluation order.
+class ComponentList {
+ public:
+  class const_iterator {
+   public:
+    using iterator_category = std::input_iterator_tag;
+    using value_type = ComponentCells;
+    using difference_type = std::ptrdiff_t;
+    using pointer = void;
+    using reference = ComponentCells;
+
+    const_iterator(const ComponentList* list, std::size_t index) noexcept : list_(list), index_(index) {}
+    ComponentCells operator*() const noexcept { return (*list_)[index_]; }
+    const_iterator& operator++() noexcept {
+      ++index_;
+      return *this;
+    }
+    bool operator==(const const_iterator& other) const noexcept { return index_ == other.index_; }
+    bool operator!=(const const_iterator& other) const noexcept { return index_ != other.index_; }
+
+   private:
+    const ComponentList* list_;
+    std::size_t index_;
+  };
+
+  std::size_t size() const noexcept { return ends_.size(); }
+  bool empty() const noexcept { return ends_.empty(); }
+  /// Members across every component.
+  std::size_t member_count() const noexcept { return cells_.size(); }
+  ComponentCells operator[](std::size_t i) const noexcept {
+    const std::size_t first = i == 0U ? 0U : ends_[i - 1U];
+    return ComponentCells(cells_.data() + first, ends_[i] - first);
+  }
+  const_iterator begin() const noexcept { return const_iterator(this, 0U); }
+  const_iterator end() const noexcept { return const_iterator(this, ends_.size()); }
+
+  void reserve(std::size_t components, std::size_t cells) {
+    ends_.reserve(components);
+    cells_.reserve(cells);
+  }
+  /// Appends `component` as the last component.
+  void push_back(ComponentCells component) {
+    cells_.insert(cells_.end(), component.begin(), component.end());
+    ends_.push_back(cells_.size());
+  }
+
+ private:
+  std::vector<CellNodeId> cells_;
+  // One past the last member of each component.
+  std::vector<std::size_t> ends_;
 };
 
 /// Sparse directed graph of cell-to-cell dependencies.
@@ -247,8 +321,7 @@ class DepGraph {
   /// in address order inside a component. A multi-cell SCC is a cycle; a
   /// self-loop on `X` yields the singleton `{X}`, so callers flag self-loops
   /// through `dependencies_of(X)`. Complexity: O(V + E).
-  std::vector<std::vector<CellNodeId>> tarjan_scc_subset(
-      const std::unordered_set<CellNodeId, CellNodeIdHash>& nodes) const;
+  ComponentList tarjan_scc_subset(const std::unordered_set<CellNodeId, CellNodeIdHash>& nodes) const;
 
   /// Whether any directed cycle (a self-loop included) exists. Visits every
   /// node, adding their count to `*visited`; materialises no components.
@@ -302,8 +375,7 @@ class DepGraph {
   /// Reorders `sccs`, given in any topological order of the condensation,
   /// into its Kahn layers, each sorted by lowest member address. `edges`
   /// holds one entry per subset edge between two different components.
-  static std::vector<std::vector<CellNodeId>> canonical_component_order(std::vector<std::vector<CellNodeId>> sccs,
-                                                                        const std::vector<ComponentEdge>& edges);
+  static ComponentList canonical_component_order(const ComponentList& sccs, const std::vector<ComponentEdge>& edges);
 
   void add_dependency_source(CellNodeId dependent, CellNodeId dependency, DependencySource source);
   bool remove_dependency_source(CellNodeId dependent, CellNodeId dependency, DependencySource source);
@@ -378,18 +450,18 @@ void sort_unique_cell_ids(std::vector<CellNodeId>& cells);
 
 /// Returns whether an SCC is a real cycle: two or more nodes, or a
 /// singleton whose sole cell has a self-dependency.
-bool is_cyclic_component(const std::vector<CellNodeId>& component, const DepGraph& graph) noexcept;
+bool is_cyclic_component(ComponentCells component, const DepGraph& graph) noexcept;
 
 /// Returns whether a cyclic `component` closes through an edge that exists
 /// only because of a dynamic-reference read.
-bool closes_through_dynamic_edge(const std::vector<CellNodeId>& component, const DepGraph& graph);
+bool closes_through_dynamic_edge(ComponentCells component, const DepGraph& graph);
 
 /// Returns the cell members of an SCC, dropping virtual range nodes, which
 /// have nothing to evaluate.
-std::vector<CellNodeId> cells_of_component(const std::vector<CellNodeId>& component);
+std::vector<CellNodeId> cells_of_component(ComponentCells component);
 
 /// Returns the number of cell members of an SCC (`cells_of_component(component).size()`).
-std::size_t cell_count_of_component(const std::vector<CellNodeId>& component);
+std::size_t cell_count_of_component(ComponentCells component);
 
 }  // namespace formulon::eval
 
