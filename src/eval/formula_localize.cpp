@@ -726,17 +726,6 @@ RewriteRules stored_rules() {
   return rules;
 }
 
-// A parse failure over a body, moved past the `prefix` (the `=`) before it.
-parser::ParseFailure shift_past_prefix(parser::ParseFailure failure, std::string_view prefix) {
-  const std::uint32_t units = utf16_units_in(prefix);
-  failure.range.start += units;
-  failure.range.end += units;
-  if (failure.range.line == 1U) {
-    failure.range.column += units;
-  }
-  return failure;
-}
-
 // Parses `formula` once and collects its rewrites in source order: the
 // quoted spelling of every name that reads as a reference in `profile`'s R1C1
 // letters and, with `notation.r1c1`, the R1C1 spelling of every reference.
@@ -753,7 +742,7 @@ Expected<std::vector<ReferenceRewrite>, parser::ParseFailure> collect_rewrites(s
   parser::ParseFailure failure;
   const parser::AstNode* root = parse_formula_entry_with_diagnostics(body, arena, &failure);
   if (root == nullptr) {
-    return shift_past_prefix(failure, formula.substr(0, body_at));
+    return shift_parse_failure(failure, utf16_units_in(formula.substr(0, body_at)));
   }
   ReferenceCollector collector(formula, body_at, locale_facts(profile), notation);
   if (notation.r1c1) {
@@ -776,6 +765,15 @@ std::vector<ReferenceRewrite> quoted_names(std::string_view formula, ExcelProfil
 }
 
 }  // namespace
+
+parser::ParseFailure shift_parse_failure(parser::ParseFailure failure, std::uint32_t units) {
+  failure.range.start += units;
+  failure.range.end += units;
+  if (failure.range.line == 1U) {
+    failure.range.column += units;
+  }
+  return failure;
+}
 
 parser::TextRange formula_text_range(std::string_view text, std::size_t begin, std::size_t end) {
   parser::TextRange range;
@@ -965,7 +963,7 @@ Expected<MappedFormulaText, parser::ParseFailure> canonicalize_formula_text_r1c1
   const parser::AstNode* root = parse_formula_entry_with_diagnostics(body, arena, &failure);
   if (root == nullptr) {
     const std::string_view prefix = std::string_view(canonical.text).substr(0, canonical.text.size() - body.size());
-    failure = shift_past_prefix(failure, prefix);
+    failure = shift_parse_failure(failure, utf16_units_in(prefix));
     failure.range = canonical.source_range(formula, failure.range);
     return failure;
   }

@@ -151,6 +151,10 @@ void append_sheet_qualifier(std::string& out, std::string_view first, std::strin
 /// the line and column of `begin` counted as the tokenizer counts them.
 parser::TextRange formula_text_range(std::string_view text, std::size_t begin, std::size_t end);
 
+/// `failure` moved right by `units` UTF-16 code units of first-line text, as
+/// when the text it was parsed from follows a prefix of that length.
+parser::ParseFailure shift_parse_failure(parser::ParseFailure failure, std::uint32_t units);
+
 }  // namespace eval
 }  // namespace formulon
 

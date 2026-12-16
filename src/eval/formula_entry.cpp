@@ -294,16 +294,6 @@ ParseFailure whole_text_failure(ParseErrorCode code, std::string_view text) {
   return failure;
 }
 
-// `failure` moved right by `units` UTF-16 code units of first-line text.
-ParseFailure shifted(ParseFailure failure, std::uint32_t units) {
-  failure.range.start += units;
-  failure.range.end += units;
-  if (failure.range.line == 1U) {
-    failure.range.column += units;
-  }
-  return failure;
-}
-
 // UTF-16 code units of the text ahead of `body`, a suffix of `text`.
 std::uint32_t prefix_units(std::string_view text, std::string_view body) {
   return utf16_units_in(text.substr(0, text.size() - body.size()));
@@ -384,7 +374,7 @@ const AstNode* diagnose_entry(std::string_view src, Arena& arena, bool refusals,
 // when that yields the same code, else over all of `caller`.
 ParseFailure place_failure(std::string_view caller, std::string_view parsed, bool refusals, const ParseFailure& failure,
                            EntryParse parse = &parse_formula_entry_with_diagnostics) {
-  const ParseFailure at = shifted(failure, prefix_units(parsed, strip_formula_prefix(parsed)));
+  const ParseFailure at = shift_parse_failure(failure, prefix_units(parsed, strip_formula_prefix(parsed)));
   const std::size_t bytes = utf8_prefix_bytes(parsed, at.range.end);
   if (caller.substr(0, bytes) == parsed.substr(0, bytes)) {
     return at;
@@ -393,7 +383,7 @@ ParseFailure place_failure(std::string_view caller, std::string_view parsed, boo
   Arena arena;
   ParseFailure again;
   if (diagnose_entry(body, arena, refusals, &again, parse) == nullptr && again.code == failure.code) {
-    return shifted(again, prefix_units(caller, body));
+    return shift_parse_failure(again, prefix_units(caller, body));
   }
   return whole_text_failure(failure.code, caller);
 }
@@ -440,7 +430,7 @@ std::optional<ParseFailure> refused_typed_table_reference(std::string_view formu
   failure.range = ref->range();
   failure.range.end = failure.range.start + utf16_units_in(ref->as_structured_ref_table());
   failure.message = parser::default_message(failure.code);
-  return shifted(failure, prefix_units(formula, body));
+  return shift_parse_failure(failure, prefix_units(formula, body));
 }
 
 // The refusal of typed `formula` text naming a chartsheet of `book` as the
@@ -466,7 +456,7 @@ std::optional<ParseFailure> refused_chartsheet_reference(std::string_view formul
   failure.code = ParseErrorCode::InvalidReference;
   failure.range = ref->range();
   failure.message = parser::default_message(failure.code);
-  return shifted(failure, prefix_units(formula, body));
+  return shift_parse_failure(failure, prefix_units(formula, body));
 }
 
 // The first refusal of typed `formula` by prefix, typed table reference or
