@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <map>
 #include <string>
 #include <string_view>
@@ -13,8 +14,6 @@
 #include <vector>
 
 #include "eval/array_alloc.h"
-#include "eval/array_context.h"
-#include "eval/error_origin.h"
 #include "eval/eval_context.h"
 #include "eval/function_registry.h"
 #include "eval/groupby_pivotby/common.h"
@@ -65,40 +64,13 @@ struct PivotGroups {
 /// Reads and validates arguments 0..10; on failure `err` holds the result.
 bool parse_pivotby_args(const parser::AstNode& call, std::uint32_t arity, Arena& arena,
                         const FunctionRegistry& registry, const EvalContext& ctx, PivotArgs& a, Value& err) {
-  // -- arg 0: row_fields ----------------------------------------------------
-  a.row_fields = read_array_arg(call.as_call_arg(0), arena, registry, ctx, &err);
-  if (a.row_fields == nullptr) {
+  // -- args 0..2: row_fields, col_fields, values ----------------------------
+  const ArrayValue* fields[2] = {nullptr, nullptr};
+  if (!read_fields_and_values(call, 2U, arena, registry, ctx, fields, &a.values, &err)) {
     return false;
   }
-
-  // -- arg 1: col_fields ----------------------------------------------------
-  a.col_fields = read_array_arg(call.as_call_arg(1), arena, registry, ctx, &err);
-  if (a.col_fields == nullptr) {
-    return false;
-  }
-
-  // -- arg 2: values --------------------------------------------------------
-  a.values = read_array_arg(call.as_call_arg(2), arena, registry, ctx, &err);
-  if (a.values == nullptr) {
-    return false;
-  }
-  // A lone error in values is reported ahead of the other arguments.
-  if (const Value* lone = lone_error_cell(*a.values)) {
-    err = *lone;
-    return false;
-  }
-
-  // Row-count consistency across all three rectangles. Mac Excel surfaces
-  // `#VALUE!` when any pair has different row counts.
-  if (a.row_fields->rows != a.values->rows || a.col_fields->rows != a.values->rows) {
-    err = Value::error(ErrorCode::Value);
-    return false;
-  }
-  if (a.row_fields->rows == 0U || a.row_fields->cols == 0U || a.col_fields->cols == 0U || a.values->cols == 0U) {
-    note_unknown_error_origin();
-    err = Value::error(ErrorCode::Calc);
-    return false;
-  }
+  a.row_fields = fields[0];
+  a.col_fields = fields[1];
 
   // -- arg 3: aggregator ----------------------------------------------------
   if (!resolve_aggregator(call.as_call_arg(3), arena, registry, ctx, &a.agg_arg, &err)) {
@@ -167,7 +139,7 @@ bool parse_pivotby_args(const parser::AstNode& call, std::uint32_t arity, Arena&
   static constexpr int kRelativeToValues[] = {kColumnTotal, kRowTotal, kGrandTotal, kParentColumn, kParentRow};
   a.relative_to = kColumnTotal;
   if (!read_optional_int_in_set(call, 10, arity, kColumnTotal, arena, registry, ctx, kRelativeToValues,
-                                sizeof(kRelativeToValues) / sizeof(kRelativeToValues[0]), &a.relative_to, &err)) {
+                                std::size(kRelativeToValues), &a.relative_to, &err)) {
     return false;
   }
   return true;

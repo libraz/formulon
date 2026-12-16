@@ -176,6 +176,15 @@ bool bind_aggregator_totals(const ArrayValue& values, const std::vector<std::uin
 const ArrayValue* read_array_arg(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
                                  const EvalContext& ctx, Value* out_err);
 
+/// Reads the key-field arrays at arguments `0..field_count-1` into
+/// `out_fields` and the values array after them into `*out_values`. A lone
+/// error in values is reported ahead of the other arguments; a key field
+/// whose row count differs from the values' is `#VALUE!`, and an empty
+/// rectangle `#CALC!`. Returns false with the result in `*out_err`.
+bool read_fields_and_values(const parser::AstNode& call, std::uint32_t field_count, Arena& arena,
+                            const FunctionRegistry& registry, const EvalContext& ctx, const ArrayValue** out_fields,
+                            const ArrayValue** out_values, Value* out_err);
+
 /// Optional integer-in-set with a default; the optional position is at
 /// `arg_index` and the caller's `arity` is used to short-circuit missing args.
 bool read_optional_int_in_set(const parser::AstNode& call, std::uint32_t arg_index, std::uint32_t arity,
@@ -295,12 +304,14 @@ std::size_t find_or_add_group(const ArrayValue& keys, std::uint32_t row,
 const ArrayValue* build_group_slice(const ArrayValue& values, std::uint32_t value_col,
                                     const std::vector<std::uint32_t>& row_indices, Arena& arena);
 
-/// Invokes the resolved aggregator for one group's slice of value column
-/// `value_col` and returns whatever it produced. Errors are returned verbatim
-/// (the per-group error isolation seam). A multi-cell array return surfaces
-/// as `#CALC!`.
-Value invoke_aggregator_for_group(const Aggregator& agg, std::uint32_t value_col, const ArrayValue* slice, Arena& arena,
-                                  const FunctionRegistry& registry, const EvalContext& ctx);
+/// Invokes the resolved aggregator over the `row_indices` slice of value
+/// column `value_col` and returns whatever it produced. Errors are returned
+/// verbatim (the per-group error isolation seam). A multi-cell array return
+/// surfaces as `#CALC!`; a slice that cannot be built (no rows, allocation
+/// failure) as `#NUM!`.
+Value aggregate_group(const Aggregator& agg, const ArrayValue& values, std::uint32_t value_col,
+                      const std::vector<std::uint32_t>& row_indices, Arena& arena, const FunctionRegistry& registry,
+                      const EvalContext& ctx);
 
 /// Aggregates each value column over the given row indices; an empty row set
 /// yields `#CALC!` in every column.

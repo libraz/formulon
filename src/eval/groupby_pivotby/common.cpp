@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "eval/array_alloc.h"
+#include "eval/array_context.h"
 #include "eval/coerce.h"
 #include "eval/collation.h"
 #include "eval/dynamic_array/common.h"
@@ -317,6 +318,41 @@ const ArrayValue* read_array_arg(const parser::AstNode& node, Arena& arena, cons
   return resolve_array_value(node, arena, registry, ctx, &out, out_err) ? out : nullptr;
 }
 
+bool read_fields_and_values(const parser::AstNode& call, std::uint32_t field_count, Arena& arena,
+                            const FunctionRegistry& registry, const EvalContext& ctx, const ArrayValue** out_fields,
+                            const ArrayValue** out_values, Value* out_err) {
+  for (std::uint32_t i = 0; i < field_count; ++i) {
+    out_fields[i] = read_array_arg(call.as_call_arg(i), arena, registry, ctx, out_err);
+    if (out_fields[i] == nullptr) {
+      return false;
+    }
+  }
+  const ArrayValue* values = read_array_arg(call.as_call_arg(field_count), arena, registry, ctx, out_err);
+  if (values == nullptr) {
+    return false;
+  }
+  if (const Value* lone = lone_error_cell(*values)) {
+    *out_err = *lone;
+    return false;
+  }
+  // Mac Excel surfaces #VALUE! when the rectangles have different row counts.
+  bool empty = values->rows == 0U || values->cols == 0U;
+  for (std::uint32_t i = 0; i < field_count; ++i) {
+    if (out_fields[i]->rows != values->rows) {
+      *out_err = Value::error(ErrorCode::Value);
+      return false;
+    }
+    empty = empty || out_fields[i]->cols == 0U;
+  }
+  if (empty) {
+    note_unknown_error_origin();
+    *out_err = Value::error(ErrorCode::Calc);
+    return false;
+  }
+  *out_values = values;
+  return true;
+}
+
 namespace {
 
 // Reads a scalar integer argument truncated toward zero, then validates it is
@@ -466,10 +502,8 @@ std::vector<OuterSortLevel> build_outer_sort_levels(const ArrayValue& keys, cons
     std::vector<Value> outer_values;
     outer_values.reserve(outer_count);
     for (std::size_t outer = 0; outer < outer_count; ++outer) {
-      const ArrayValue* slice = build_group_slice(values, value_col, grouping.rows_of_outer[outer], arena);
-      outer_values.push_back(
-          slice != nullptr ? invoke_aggregator_for_group(*agg_of_outer[outer], value_col, slice, arena, registry, ctx)
-                           : Value::error(ErrorCode::Num));
+      outer_values.push_back(aggregate_group(*agg_of_outer[outer], values, value_col, grouping.rows_of_outer[outer],
+                                             arena, registry, ctx));
     }
     OuterSortLevel level;
     level.prefix_of_group = grouping.outer_of_group;
@@ -579,10 +613,7 @@ void order_axis_groups(const GroupSort& plan, const ArrayValue& keys, const std:
         value_keys.push_back(totals[g][totals_offset + v]);
         continue;
       }
-      const ArrayValue* slice = build_group_slice(values, v, members[g], arena);
-      value_keys.push_back((slice != nullptr)
-                               ? invoke_aggregator_for_group(*agg_of_group[g], v, slice, arena, registry, ctx)
-                               : Value::error(ErrorCode::Num));
+      value_keys.push_back(aggregate_group(*agg_of_group[g], values, v, members[g], arena, registry, ctx));
     }
   }
   order_groups(plan, keys, repr, is_error, value_keys, outer_levels, out_order);
@@ -740,8 +771,13 @@ const ArrayValue* build_group_slice(const ArrayValue& values, std::uint32_t valu
   return arr;
 }
 
-Value invoke_aggregator_for_group(const Aggregator& agg, std::uint32_t value_col, const ArrayValue* slice, Arena& arena,
-                                  const FunctionRegistry& registry, const EvalContext& ctx) {
+Value aggregate_group(const Aggregator& agg, const ArrayValue& values, std::uint32_t value_col,
+                      const std::vector<std::uint32_t>& row_indices, Arena& arena, const FunctionRegistry& registry,
+                      const EvalContext& ctx) {
+  const ArrayValue* slice = build_group_slice(values, value_col, row_indices, arena);
+  if (slice == nullptr) {
+    return Value::error(ErrorCode::Num);
+  }
   const ArrayValue* all = agg.arity == 2U ? agg.all_by_column[value_col] : nullptr;
   const parser::AstNode* slice_ast = array_literal_ast(slice, arena);
   const parser::AstNode* all_ast = all != nullptr ? agg.all_ast_by_column[value_col] : nullptr;
@@ -779,12 +815,7 @@ std::vector<Value> aggregate_value_columns(const ArrayValue& values, std::uint32
     return cells;
   }
   for (std::uint32_t v = 0; v < val_cols; ++v) {
-    const ArrayValue* slice = build_group_slice(values, v, row_indices, arena);
-    if (slice == nullptr) {
-      cells[v] = Value::error(ErrorCode::Num);
-      continue;
-    }
-    cells[v] = invoke_aggregator_for_group(agg, v, slice, arena, registry, ctx);
+    cells[v] = aggregate_group(agg, values, v, row_indices, arena, registry, ctx);
   }
   return cells;
 }

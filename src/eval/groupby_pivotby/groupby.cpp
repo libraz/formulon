@@ -4,13 +4,12 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <string>
 #include <unordered_map>
 #include <utility>
 #include <vector>
 
-#include "eval/array_context.h"
-#include "eval/error_origin.h"
 #include "eval/eval_context.h"
 #include "eval/function_registry.h"
 #include "eval/groupby_pivotby/common.h"
@@ -39,30 +38,11 @@ Value eval_groupby_lazy(const parser::AstNode& call, Arena& arena, const Functio
 
   Value err = Value::blank();
 
-  // -- arg 0: row_fields ----------------------------------------------------
-  const ArrayValue* row_fields = read_array_arg(call.as_call_arg(0), arena, registry, ctx, &err);
-  if (row_fields == nullptr) {
+  // -- args 0..1: row_fields, values ----------------------------------------
+  const ArrayValue* row_fields = nullptr;
+  const ArrayValue* values = nullptr;
+  if (!read_fields_and_values(call, 1U, arena, registry, ctx, &row_fields, &values, &err)) {
     return err;
-  }
-
-  // -- arg 1: values --------------------------------------------------------
-  const ArrayValue* values = read_array_arg(call.as_call_arg(1), arena, registry, ctx, &err);
-  if (values == nullptr) {
-    return err;
-  }
-  // A lone error in values is reported ahead of the other arguments.
-  if (const Value* lone = lone_error_cell(*values)) {
-    return *lone;
-  }
-
-  // Row-count consistency. Mac Excel surfaces #VALUE! when the two arrays
-  // have different row counts.
-  if (row_fields->rows != values->rows) {
-    return Value::error(ErrorCode::Value);
-  }
-  if (row_fields->rows == 0U || row_fields->cols == 0U || values->cols == 0U) {
-    note_unknown_error_origin();
-    return Value::error(ErrorCode::Calc);
   }
 
   // -- arg 2: aggregator ----------------------------------------------------
@@ -107,8 +87,7 @@ Value eval_groupby_lazy(const parser::AstNode& call, Arena& arena, const Functio
   static constexpr int kFieldRelationships[] = {kHierarchy, kFlatTable};
   int field_relationship = kHierarchy;
   if (!read_optional_int_in_set(call, 7, arity, 0, arena, registry, ctx, kFieldRelationships,
-                                sizeof(kFieldRelationships) / sizeof(kFieldRelationships[0]), &field_relationship,
-                                &err)) {
+                                std::size(kFieldRelationships), &field_relationship, &err)) {
     return err;
   }
   const bool flat_table = field_relationship == kFlatTable;
