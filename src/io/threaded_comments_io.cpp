@@ -146,7 +146,7 @@ std::uint32_t ModelOffset(std::string_view text, std::uint32_t offset) {
 
 Expected<std::vector<ThreadedComment>, Error> read_threaded_comments(const std::vector<std::uint8_t>& bytes) {
   pugi::xml_document doc;
-  RETURN_IF_ERROR(load_xml_buffer(doc, bytes, "threaded_comments_reader", "threadedComments part"));
+  RETURN_IF_ERROR(load_xml_part(doc, bytes, "threaded_comments_reader", "threadedComments part", kThreadedNs));
   const pugi::xml_node root = doc.child("ThreadedComments");
   if (!root) {
     return make_error(FormulonErrorCode::kIoSheetCorrupt, "threadedComments part: missing <ThreadedComments> root",
@@ -191,7 +191,7 @@ Expected<std::vector<ThreadedComment>, Error> read_threaded_comments(const std::
 
 Expected<std::vector<Person>, Error> read_persons(const std::vector<std::uint8_t>& bytes) {
   pugi::xml_document doc;
-  RETURN_IF_ERROR(load_xml_buffer(doc, bytes, "persons_reader", "persons part"));
+  RETURN_IF_ERROR(load_xml_part(doc, bytes, "persons_reader", "persons part", kThreadedNs));
   const pugi::xml_node root = doc.child("personList");
   if (!root) {
     return make_error(FormulonErrorCode::kIoSheetCorrupt, "persons part: missing <personList> root",

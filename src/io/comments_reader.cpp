@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "io/cell_parser.h"
+#include "io/ooxml_defs.h"
 #include "io/styles_reader.h"
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
@@ -32,7 +33,7 @@ Expected<std::vector<CellComment>, Error> read_comments(const std::vector<std::u
                                                         std::vector<std::string>* authors_out) {
   std::vector<CellComment> out;
   pugi::xml_document doc;
-  RETURN_IF_ERROR(load_xml_buffer(doc, bytes, "comments_reader", "comments part"));
+  RETURN_IF_ERROR(load_xml_part(doc, bytes, "comments_reader", "comments part", kNsSpreadsheetMl));
   pugi::xml_node root = doc.child("comments");
   if (!root) {
     return make_error(FormulonErrorCode::kIoSheetCorrupt, "comments part: missing <comments> root",
