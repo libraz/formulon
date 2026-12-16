@@ -259,8 +259,8 @@ cases:
     tolerance: { abs: 0, rel: 0 }
 
   # -- Z.TEST edge cases ---------------------------------------------------
-  - id: z_test_sigma_zero_is_div0
-    description: "Z.TEST with sigma=0 -> #DIV/0!"
+  - id: z_test_sigma_zero_is_num
+    description: "Z.TEST with sigma=0 -> #NUM!"
     setup: { A1: 3, A2: 6, A3: 7, A4: 8, A5: 6 }
     formula: "=Z.TEST(A1:A5, 4, 0)"
 
@@ -416,8 +416,8 @@ cases:
     formula: "=ZTEST(A1:A10, 0, 2)"
     tolerance: { abs: 0, rel: 0 }
 
-  - id: ztest_sigma_zero_is_div0
-    description: "ZTEST with sigma=0 -> #DIV/0!"
+  - id: ztest_sigma_zero_is_num
+    description: "ZTEST with sigma=0 -> #NUM!"
     setup: { A1: 3, A2: 6, A3: 7, A4: 8, A5: 6 }
     formula: "=ZTEST(A1:A5, 4, 0)"
 

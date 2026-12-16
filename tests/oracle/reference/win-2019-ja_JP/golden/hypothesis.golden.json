@@ -1690,7 +1690,7 @@
       }
     },
     {
-      "id": "z_test_sigma_zero_is_div0",
+      "id": "z_test_sigma_zero_is_num",
       "formula": "=Z.TEST(A1:A5, 4, 0)",
       "setup": {
         "A1": {
@@ -2685,7 +2685,7 @@
       }
     },
     {
-      "id": "ztest_sigma_zero_is_div0",
+      "id": "ztest_sigma_zero_is_num",
       "formula": "=ZTEST(A1:A5, 4, 0)",
       "setup": {
         "A1": {
