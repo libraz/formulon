@@ -30,6 +30,7 @@
 #include "tests/oracle/shown_precision.h"
 #include "utils/arena.h"
 #include "utils/error.h"
+#include "utils/subnormal_flush.h"
 #include "value.h"
 #include "workbook.h"
 
@@ -112,7 +113,8 @@ inline const char* apply_cell_value(const JsonValue& spec, Workbook& book, eval:
   if (kind == "number") {
     if (val_v == nullptr || !val_v->is_number())
       return "number missing 'value'";
-    sheet.set_cell_value(row, col, Value::number(val_v->as_number()));
+    // A written subnormal is stored as 0, as Excel and the set_number setters do.
+    sheet.set_cell_value(row, col, Value::number(flush_subnormal(val_v->as_number())));
     return nullptr;
   }
   if (kind == "bool") {
