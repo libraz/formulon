@@ -775,11 +775,11 @@ void JsWorkbook::setPinnedNow(uint32_t year, uint32_t month, uint32_t day, uint3
 }
 
 void JsWorkbook::releasePinnedNow(emscripten::val now) {
-  if (!now.isNull()) {
-    record_type_error("Workbook.setPinnedNow time must be a date or null");
+  if (!live()) {
     return;
   }
-  if (!live()) {
+  if (!now.isNull()) {
+    record_type_error("Workbook.setPinnedNow time must be a date or null");
     return;
   }
   succeeded(fm_workbook_set_pinned_now(handle_, nullptr));

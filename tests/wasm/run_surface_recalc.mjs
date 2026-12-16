@@ -387,4 +387,16 @@ export function registerSurfaceRecalc(Module, test, threadsBuild) {
       wb.delete();
     }
   });
+
+  test('a disposed workbook reports BindingInvalidHandle before any argument error', () => {
+    const wb = Module.Workbook.createDefault();
+    wb.dispose();
+    try {
+      expectFailure(() => wb.setPinnedNow(5), StatusCode.BindingInvalidHandle);
+      expectFailure(() => wb.addMerge(0, 'not a range'), StatusCode.BindingInvalidHandle);
+      expectFailure(() => wb.updatePivotOptions(0, 0, undefined), StatusCode.BindingInvalidHandle);
+    } finally {
+      wb.delete();
+    }
+  });
 }
