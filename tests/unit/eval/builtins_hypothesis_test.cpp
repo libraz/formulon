@@ -589,6 +589,20 @@ TEST(HypothesisProb, TextOnlyRangesAreDiv0) {
   EXPECT_EQ(v.as_error(), ErrorCode::Div0);
 }
 
+// Cell errors answer first, then the limits, then the shape and the
+// probability checks; a limit reads as a number.
+TEST(HypothesisProb, LimitsRankBetweenCellErrorsAndShape) {
+  ExpectHypErr("=PROB({1,2},{0.5},1+\"a\")", ErrorCode::Value);
+  ExpectHypErr("=PROB({1,2},{0.5,0.6},1+\"a\")", ErrorCode::Value);
+  ExpectHypErr("=PROB(1,2,1,1/0)", ErrorCode::Div0);
+  ExpectHypErr("=PROB(1,0.5,1,\"x\")", ErrorCode::Value);
+  ExpectHypErr("=PROB({1,2},{0.5},1,2)", ErrorCode::NA);
+  ExpectHypErr("=PROB(1,0.5,\"1\")", ErrorCode::Num);
+  ExpectHypErr("=PROB(1,0.5,TRUE)", ErrorCode::Num);
+  ExpectHypErr("=PROB(NA(),1,1+\"a\")", ErrorCode::NA);
+  ExpectHypErr("=PROB(\"x\",\"x\",1/0)", ErrorCode::Div0);
+}
+
 void ExpectZTestExact(const char* formula, double expected) {
   const Value v = EvalSource(formula);
   ASSERT_TRUE(v.is_number()) << formula;

@@ -1,0 +1,857 @@
+{
+  "suite": "prob_limit_order",
+  "description": "PROB: cell errors, then the limits, then the shape and probability checks.\n",
+  "environment": {
+    "excel_version": "16.115.2",
+    "excel_locale": "ja-JP",
+    "date1904": false,
+    "iterative": false,
+    "generated_at": "2026-12-16T23:09:18Z"
+  },
+  "tolerance": {
+    "abs": 0.0,
+    "rel": 0.0
+  },
+  "cases": [
+    {
+      "id": "pr_00",
+      "formula": "=PROB(D2,1,D1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "pr_01",
+      "formula": "=PROB(1,D2,D1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "pr_02",
+      "formula": "=PROB(D3,D2,D1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "pr_03",
+      "formula": "=PROB(A1:A2,{0.5},D2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "pr_04",
+      "formula": "=PROB(A1:A2,{0.5;0.5;0},D2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "pr_05",
+      "formula": "=PROB(1,2,D2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "pr_06",
+      "formula": "=PROB(1,-1,D2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "pr_07",
+      "formula": "=PROB(1,0.5,D2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "pr_08",
+      "formula": "=PROB(1,0.5,1,D2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "pr_09",
+      "formula": "=PROB(A1:A2,{0.5},1,D2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "pr_10",
+      "formula": "=PROB(1,2,1,D2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "pr_11",
+      "formula": "=PROB(D4,D4,D2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "pr_12",
+      "formula": "=PROB(D4,1,D2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "pr_13",
+      "formula": "=PROB(1,0.5,D4)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "pr_14",
+      "formula": "=PROB(1,0.5,\"x\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "pr_15",
+      "formula": "=PROB(A1:A2,{0.5},\"x\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "pr_16",
+      "formula": "=PROB(A1:A2,{0.5;0.5},D2,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "pr_17",
+      "formula": "=PROB(1,0.5,D2,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "pr_18",
+      "formula": "=PROB(A1:A2,{0.5},D2,D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "pr_19",
+      "formula": "=PROB(D2,{0.5},D1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "pr_20",
+      "formula": "=PROB(A1:A2,{0.5;0.5},1,\"x\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "pr_21",
+      "formula": "=PROB(1,0.5,1,\"x\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "pr_22",
+      "formula": "=PROB(1,0.5,\"1\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "pr_23",
+      "formula": "=PROB(1,0.5,TRUE)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=1+\"a\""
+        },
+        "D2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "D3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "D4": {
+          "kind": "text",
+          "value": "x"
+        }
+      },
+      "formula_cell": "E10",
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    }
+  ]
+}

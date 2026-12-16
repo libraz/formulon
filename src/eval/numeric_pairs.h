@@ -52,11 +52,12 @@ enum class PairRule {
 /// mismatch is `#N/A` either way.
 ///
 /// Returns the error `Value` to propagate on the left of the variant, or the
-/// collected pairs on the right.
+/// collected pairs on the right. `*shape_mismatch`, when given, is set when
+/// that error is the shape mismatch rather than a cell or argument error.
 std::variant<Value, NumericPairs> collect_numeric_pairs(const parser::AstNode& first_arg,
                                                         const parser::AstNode& second_arg, Arena& arena,
                                                         const FunctionRegistry& registry, const EvalContext& ctx,
-                                                        PairRule rule);
+                                                        PairRule rule, bool* shape_mismatch = nullptr);
 
 }  // namespace formulon::eval
 

@@ -1,0 +1,108 @@
+suite: prob_limit_order
+description: >
+  PROB: cell errors, then the limits, then the shape and probability checks.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - id: pr_00
+    setup: &grid
+      A1: 1.0
+      A2: 2.0
+      D1: "=1+\"a\""
+      D2: "=NA()"
+      D3: "=1/0"
+      D4: "x"
+    formula: "=PROB(D2,1,D1)"
+    formula_cell: E10
+  - id: pr_01
+    setup: *grid
+    formula: "=PROB(1,D2,D1)"
+    formula_cell: E10
+  - id: pr_02
+    setup: *grid
+    formula: "=PROB(D3,D2,D1)"
+    formula_cell: E10
+  - id: pr_03
+    setup: *grid
+    formula: "=PROB(A1:A2,{0.5},D2)"
+    formula_cell: E10
+  - id: pr_04
+    setup: *grid
+    formula: "=PROB(A1:A2,{0.5;0.5;0},D2)"
+    formula_cell: E10
+  - id: pr_05
+    setup: *grid
+    formula: "=PROB(1,2,D2)"
+    formula_cell: E10
+  - id: pr_06
+    setup: *grid
+    formula: "=PROB(1,-1,D2)"
+    formula_cell: E10
+  - id: pr_07
+    setup: *grid
+    formula: "=PROB(1,0.5,D2)"
+    formula_cell: E10
+  - id: pr_08
+    setup: *grid
+    formula: "=PROB(1,0.5,1,D2)"
+    formula_cell: E10
+  - id: pr_09
+    setup: *grid
+    formula: "=PROB(A1:A2,{0.5},1,D2)"
+    formula_cell: E10
+  - id: pr_10
+    setup: *grid
+    formula: "=PROB(1,2,1,D2)"
+    formula_cell: E10
+  - id: pr_11
+    setup: *grid
+    formula: "=PROB(D4,D4,D2)"
+    formula_cell: E10
+  - id: pr_12
+    setup: *grid
+    formula: "=PROB(D4,1,D2)"
+    formula_cell: E10
+  - id: pr_13
+    setup: *grid
+    formula: "=PROB(1,0.5,D4)"
+    formula_cell: E10
+  - id: pr_14
+    setup: *grid
+    formula: "=PROB(1,0.5,\"x\")"
+    formula_cell: E10
+  - id: pr_15
+    setup: *grid
+    formula: "=PROB(A1:A2,{0.5},\"x\")"
+    formula_cell: E10
+  - id: pr_16
+    setup: *grid
+    formula: "=PROB(A1:A2,{0.5;0.5},D2,D3)"
+    formula_cell: E10
+  - id: pr_17
+    setup: *grid
+    formula: "=PROB(1,0.5,D2,D3)"
+    formula_cell: E10
+  - id: pr_18
+    setup: *grid
+    formula: "=PROB(A1:A2,{0.5},D2,D3)"
+    formula_cell: E10
+  - id: pr_19
+    setup: *grid
+    formula: "=PROB(D2,{0.5},D1)"
+    formula_cell: E10
+  - id: pr_20
+    setup: *grid
+    formula: "=PROB(A1:A2,{0.5;0.5},1,\"x\")"
+    formula_cell: E10
+  - id: pr_21
+    setup: *grid
+    formula: "=PROB(1,0.5,1,\"x\")"
+    formula_cell: E10
+  - id: pr_22
+    setup: *grid
+    formula: "=PROB(1,0.5,\"1\")"
+    formula_cell: E10
+  - id: pr_23
+    setup: *grid
+    formula: "=PROB(1,0.5,TRUE)"
+    formula_cell: E10

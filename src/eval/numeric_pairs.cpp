@@ -14,7 +14,7 @@ namespace formulon::eval {
 std::variant<Value, NumericPairs> collect_numeric_pairs(const parser::AstNode& first_arg,
                                                         const parser::AstNode& second_arg, Arena& arena,
                                                         const FunctionRegistry& registry, const EvalContext& ctx,
-                                                        PairRule rule) {
+                                                        PairRule rule, bool* shape_mismatch) {
   // Resolved without the scalar rejection so an error argument propagates
   // before any shape check, as Excel does.
   auto first_resolved = resolve_range_arg_na(first_arg, arena, registry, ctx);
@@ -49,6 +49,9 @@ std::variant<Value, NumericPairs> collect_numeric_pairs(const parser::AstNode& f
                                       static_cast<std::size_t>(second_arr.rows) * second_arr.cols)
                                    : (first_arr.rows == second_arr.rows && first_arr.cols == second_arr.cols));
   if (!shape_ok) {
+    if (shape_mismatch != nullptr) {
+      *shape_mismatch = true;
+    }
     return Value{Value::error(ErrorCode::NA)};
   }
 

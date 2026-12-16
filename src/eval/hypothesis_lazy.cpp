@@ -23,6 +23,7 @@
 
 #include "eval/array_context.h"
 #include "eval/builtins/numeric_helpers.h"
+#include "eval/coerce.h"
 #include "eval/eval_context.h"
 #include "eval/lazy_impls.h"
 #include "eval/numeric_pairs.h"
@@ -50,8 +51,8 @@ using builtins_detail::to_finite_value;
 // tolerates is refused here.
 std::variant<Value, NumericPairs> collect_paired_samples(const parser::AstNode& a_arg, const parser::AstNode& b_arg,
                                                          Arena& arena, const FunctionRegistry& registry,
-                                                         const EvalContext& ctx) {
-  return collect_numeric_pairs(a_arg, b_arg, arena, registry, ctx, PairRule::kHypothesis);
+                                                         const EvalContext& ctx, bool* shape_mismatch = nullptr) {
+  return collect_numeric_pairs(a_arg, b_arg, arena, registry, ctx, PairRule::kHypothesis, shape_mismatch);
 }
 
 // Resolves a single array argument and returns the numeric cells
@@ -329,19 +330,17 @@ namespace {
 // PROB's tolerance on |sum(prob) - 1|.
 constexpr double kProbSumTolerance = 1e-5;
 
-// Reads a PROB limit: a number, or blank as 0; anything else is #VALUE!.
+// Reads a PROB limit as a number (blank 0, TRUE 1, numeric text); an error
+// propagates and other text is #VALUE!.
 bool read_limit(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
                 double* out, Value* out_err) {
   const Value v = eval_node(node, arena, registry, ctx);
-  if (v.is_error()) {
-    *out_err = v;
+  auto number = coerce_to_number(v);
+  if (!number) {
+    *out_err = Value::error(number.error());
     return false;
   }
-  if (!v.is_number() && !v.is_blank()) {
-    *out_err = Value::error(ErrorCode::Value);
-    return false;
-  }
-  *out = v.is_blank() ? 0.0 : v.as_number();
+  *out = number.value();
   return true;
 }
 
@@ -353,10 +352,22 @@ Value eval_prob_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
   if (arity < 3U || arity > 4U) {
     return Value::error(ErrorCode::Value);
   }
-  // Paired collection enforces shape match + shared error-scan order
-  // (x_range first, then prob_range).
-  auto prepared = collect_paired_samples(call.as_call_arg(0), call.as_call_arg(1), arena, registry, ctx);
-  if (std::holds_alternative<Value>(prepared)) {
+  // Cell errors (x_range first, then prob_range) answer first, then the
+  // limits, then the shape and probability checks.
+  bool shape_mismatch = false;
+  auto prepared =
+      collect_paired_samples(call.as_call_arg(0), call.as_call_arg(1), arena, registry, ctx, &shape_mismatch);
+  if (std::holds_alternative<Value>(prepared) && !shape_mismatch) {
+    return std::get<Value>(prepared);
+  }
+  double lower = 0.0;
+  double upper = 0.0;
+  Value limit_err = Value::blank();
+  if (!read_limit(call.as_call_arg(2), arena, registry, ctx, &lower, &limit_err) ||
+      (arity == 4U && !read_limit(call.as_call_arg(3), arena, registry, ctx, &upper, &limit_err))) {
+    return limit_err;
+  }
+  if (shape_mismatch) {
     return std::get<Value>(prepared);
   }
   const NumericPairs& pairs = std::get<NumericPairs>(prepared);
@@ -379,12 +390,6 @@ Value eval_prob_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
     return Value::error(ErrorCode::Num);
   }
 
-  double lower = 0.0;
-  Value limit_err = Value::blank();
-  if (!read_limit(call.as_call_arg(2), arena, registry, ctx, &lower, &limit_err)) {
-    return limit_err;
-  }
-
   if (arity == 3U) {
     // Upper omitted: degenerate single-point probability — sum of the
     // prob cells whose matched x equals the lower_limit exactly.
@@ -397,10 +402,6 @@ Value eval_prob_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
     return to_finite_value(total);
   }
 
-  double upper = 0.0;
-  if (!read_limit(call.as_call_arg(3), arena, registry, ctx, &upper, &limit_err)) {
-    return limit_err;
-  }
   if (upper < lower) {
     // Empty interval (lower_limit > upper_limit): Mac Excel treats this
     // as zero probability mass rather than a parameter error.
