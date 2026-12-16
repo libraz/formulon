@@ -73,6 +73,11 @@ inline std::uint32_t to_uint32(double v) noexcept {
   return static_cast<std::uint32_t>(v);
 }
 
+// `to_uint32` widened to a signed index.
+inline std::int64_t to_index(double v) noexcept {
+  return static_cast<std::int64_t>(to_uint32(v));
+}
+
 inline bool sign_bit_set(double v) noexcept {
   std::int64_t bits = 0;
   std::memcpy(&bits, &v, sizeof bits);

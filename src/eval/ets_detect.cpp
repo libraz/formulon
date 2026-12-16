@@ -35,7 +35,6 @@ namespace {
 // shape of the autocorrelation around its lag. An amplitude comparison
 // arbitrates when both stages report a short period.
 
-constexpr double kPi = 3.141592653589793;
 constexpr double kInt32Min = -2147483648.0;
 constexpr double kInt32Max = 2147483647.0;
 // Longest series considered by the detector.
@@ -68,6 +67,26 @@ constexpr double kMinRepeats = 2.5;
 // Negation that leaves values whose top 16 bits are zero unchanged.
 double flip_sign(double v) noexcept {
   return top_bits_zero(v) ? v : -v;
+}
+
+// `y` less the line `slope * x + intercept`, in the flushed operation order every detrending pass uses.
+double detrended(double x, double slope, double intercept, double y) noexcept {
+  double v = mul_flush(x, slope);
+  v = v + intercept;
+  v = flip_sign(v);
+  return v + y;
+}
+
+// Mean squared residual of ys[start, end) about `line` ({slope, intercept}), over `count` points.
+double mean_sq_residual(const std::vector<double>& xs, const std::vector<double>& ys, std::size_t start,
+                        std::size_t end, const std::pair<double, double>& line, double count) noexcept {
+  double m = 0.0;
+  for (std::size_t j = start; j < end; ++j) {
+    double v = detrended(xs[j], line.first, line.second, ys[j]);
+    v = mul_flush(v, v);
+    m = v + m;
+  }
+  return div_zero(m, count);
 }
 
 // Least-squares line over xs[start, end); returns {slope, intercept}.
@@ -238,15 +257,12 @@ Periodogram make_periodogram(const std::vector<double>& y) {
   const double slope = div_zero(sxy, den);
   std::vector<double> d(n);
   for (std::size_t i = 0; i < n; ++i) {
-    double v = mul_flush(centre(i), slope);
-    v = v + mean;
-    v = flip_sign(v);
-    d[i] = v + y[i];
+    d[i] = detrended(centre(i), slope, mean, y[i]);
   }
   const std::uint32_t taper = to_uint32(mul_flush(static_cast<double>(n), kTaperFraction));
   const double two_m = mul_flush(static_cast<double>(taper), 2.0);
   for (std::uint32_t i = 0; i < taper; ++i) {
-    double w = mul_flush(static_cast<double>(2U * i + 1U), kPi);
+    double w = mul_flush(static_cast<double>(2U * i + 1U), stats::kPi);
     w = div_zero(w, two_m);
     w = elementary::cos(w);
     w = flip_sign(w);
@@ -375,10 +391,7 @@ class Detector {
     double s = 0.0;
     double s2 = 0.0;
     for (std::size_t i = 0; i < n_; ++i) {
-      double v = mul_flush(static_cast<double>(i + 1U), line.first);
-      v = v + line.second;
-      v = flip_sign(v);
-      v = v + y_[i];
+      const double v = detrended(static_cast<double>(i + 1U), line.first, line.second, y_[i]);
       r[i] = v;
       s = v + s;
       s2 = mul_flush(v, v) + s2;
@@ -460,7 +473,7 @@ class Detector {
       if (bit_compare(p, std_.mean) != 1) {
         continue;
       }
-      const std::int64_t per = static_cast<std::int64_t>(to_uint32(round_away(div_zero(1.0, std_.freq[i]))));
+      const std::int64_t per = to_index(round_away(div_zero(1.0, std_.freq[i])));
       if (per < 4 || static_cast<std::int64_t>(n_) <= 2 * per) {
         continue;
       }
@@ -496,8 +509,8 @@ class Detector {
   LagRange lag_range(const Candidate& c) const {
     const double dn = static_cast<double>(n_);
     const double d = div_zero(dn, static_cast<double>(c.period));
-    const std::int64_t lo = static_cast<std::int64_t>(to_uint32(round_away(div_zero(dn, d + 1.0) - 1.0)));
-    const std::int64_t hi = static_cast<std::int64_t>(to_uint32(round_away(div_zero(dn, d - 1.0) + 1.0)));
+    const std::int64_t lo = to_index(round_away(div_zero(dn, d + 1.0) - 1.0));
+    const std::int64_t hi = to_index(round_away(div_zero(dn, d - 1.0) + 1.0));
     const std::int64_t lo2 = lo < 4 ? 3 : lo;
     std::int64_t hi2 = (hi < 3 && lo < 4) ? 5 : hi;
     if (hi2 > static_cast<std::int64_t>(n_)) {
@@ -553,15 +566,10 @@ class Detector {
     std::vector<double> ys(cnt);
     for (std::size_t i = 0; i < cnt; ++i) {
       const std::int64_t lag = r.lo + static_cast<std::int64_t>(i);
-      double v = mul_flush(static_cast<double>(lag), line.first);
-      v = v + line.second;
-      v = flip_sign(v);
-      v = v + acf_at(lag);
       xs[i] = static_cast<double>(lag);
-      ys[i] = v;
+      ys[i] = detrended(static_cast<double>(lag), line.first, line.second, acf_at(lag));
     }
-    const std::int64_t step =
-        static_cast<std::int64_t>(to_uint32(std::ceil(div_zero(static_cast<double>(span - 3), 100.0))));
+    const std::int64_t step = to_index(std::ceil(div_zero(static_cast<double>(span - 3), 100.0)));
     const std::int64_t last = span - 1;
     if (last < 3) {
       return false;
@@ -572,26 +580,8 @@ class Detector {
       const std::size_t si = static_cast<std::size_t>(i);
       const auto left = regress(xs, ys, 0, si + 1U);
       const auto right = regress(xs, ys, si, cnt);
-      double m1 = 0.0;
-      for (std::size_t j = 0; j <= si; ++j) {
-        double v = mul_flush(xs[j], left.first);
-        v = v + left.second;
-        v = flip_sign(v);
-        v = v + ys[j];
-        v = mul_flush(v, v);
-        m1 = v + m1;
-      }
-      m1 = div_zero(m1, static_cast<double>(i + 1));
-      double m2 = 0.0;
-      for (std::size_t j = si; j < cnt; ++j) {
-        double v = mul_flush(xs[j], right.first);
-        v = v + right.second;
-        v = flip_sign(v);
-        v = v + ys[j];
-        v = mul_flush(v, v);
-        m2 = v + m2;
-      }
-      m2 = div_zero(m2, static_cast<double>(cnt - si));
+      const double m1 = mean_sq_residual(xs, ys, 0, si + 1U, left, static_cast<double>(i + 1));
+      const double m2 = mean_sq_residual(xs, ys, si, cnt, right, static_cast<double>(cnt - si));
       const double total = m1 + m2;
       if (bit_compare(total, best) == -1) {
         found = sign_of(left.first) == 1 && sign_of(right.first) == -1;
@@ -618,7 +608,7 @@ class Detector {
     }
     std::int64_t x2 = bl;
     if (doubled) {
-      x2 = static_cast<std::int64_t>(to_uint32(std::floor(div_zero(static_cast<double>(bl), 2.0))));
+      x2 = to_index(std::floor(div_zero(static_cast<double>(bl), 2.0)));
     }
     if (static_cast<double>(x2) * kMinRepeats > static_cast<double>(n_)) {
       return false;
@@ -645,8 +635,7 @@ class Detector {
     const std::int64_t n = static_cast<std::int64_t>(n_);
     for (const Candidate& c : cands) {
       LagRange r = lag_range(c);
-      const std::int64_t half =
-          static_cast<std::int64_t>(to_uint32(std::floor(div_zero(static_cast<double>(r.period), 2.0))));
+      const std::int64_t half = to_index(std::floor(div_zero(static_cast<double>(r.period), 2.0)));
       if (half < r.hi) {
         r.lo = std::max(r.lo, half);
       }
@@ -746,7 +735,7 @@ class Detector {
       double sn = 0.0;
       std::size_t i = 0;
       for (std::size_t t = n_ - length; t < n_; ++t) {
-        double v = mul_flush(static_cast<double>(i), kPi);
+        double v = mul_flush(static_cast<double>(i), stats::kPi);
         v = mul_flush(v, 2.0);
         v = flip_sign(v);
         v = div_zero(v, period);

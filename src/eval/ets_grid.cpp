@@ -70,7 +70,7 @@ std::int64_t count_in(double low, double bw, const std::vector<std::int64_t>& co
     if (!top_bits_zero(q) && std::isfinite(q) && sign_bit_set(q)) {
       return -1;
     }
-    return static_cast<std::int64_t>(to_uint32(q));
+    return to_index(q);
   };
   const std::int64_t i0 = index(lo);
   const std::int64_t i1 = index(hi);
@@ -92,7 +92,7 @@ std::int64_t count_in(double low, double bw, const std::vector<std::int64_t>& co
 
 // Steps of about k years.
 void classify_multiyear(Timeline* tl, double lo, double hi) {
-  const std::int64_t k = static_cast<std::int64_t>(to_uint32(round_away(div_zero(lo, 365.0))));
+  const std::int64_t k = to_index(round_away(div_zero(lo, 365.0)));
   if (k < 2 || k > 100) {
     return;
   }
@@ -277,7 +277,7 @@ Binning make_binning(const StepStats& st) {
   const std::uint32_t nb = to_uint32(q);
   b.bw = div_zero(range, static_cast<double>(nb));
   const double q2 = div_zero(range, b.bw) + 1.5;
-  b.nbins = static_cast<std::int64_t>(to_uint32(q2));
+  b.nbins = to_index(q2);
   b.bw0 = b.bw;
   return b;
 }
@@ -300,7 +300,7 @@ void fill_histogram(Histogram* h, const std::vector<double>& t, std::int64_t nbi
     }
     double q = d - low;
     q = div_zero(q, bw);
-    std::int64_t b = static_cast<std::int64_t>(to_uint32(q));
+    std::int64_t b = to_index(q);
     if (b >= nbins) {
       b = nbins - 1;
     }
@@ -395,7 +395,7 @@ bool choose_bin(const Histogram& h, double low, double bw, Timeline* tl) {
       double v = mul_flush(static_cast<double>(w25), bw) + low;
       v = div_zero(v, 10.0);
       v = div_zero(v, bw);
-      const std::int64_t r = static_cast<std::int64_t>(to_uint32(v));
+      const std::int64_t r = to_index(v);
       w28 = std::max<std::int64_t>(w25 - r, 0);
       w27 = std::min<std::int64_t>(w25 + r, nbins - 1);
       wtotal = 0;
@@ -471,7 +471,7 @@ Refined refine_histogram(const StepStats& st, double bw, double bw0, double step
   if (bit_compare(r.high, st.max) == 1) {
     r.high = st.max;
   }
-  r.nbins = static_cast<std::int64_t>(to_uint32(div_zero(r.high - r.low, bw0) + 1.0));
+  r.nbins = to_index(div_zero(r.high - r.low, bw0) + 1.0);
   r.bw = bw0;
   r.capped = first && bit_compare(step, bw0) == 1;
   return r;
@@ -556,7 +556,7 @@ std::int64_t grid_capacity(std::int64_t n, double first, double last, double ste
   if (bit_compare(c, static_cast<double>(kMaxGridNodes)) == 1) {
     w8 = std::max<std::int64_t>(by_count, kMaxGridNodes);
   } else {
-    w8 = static_cast<std::int64_t>(to_uint32(c)) + 1;
+    w8 = to_index(c) + 1;
   }
   w8 += w8 > 54 ? w8 / 5 : 10;
   std::int64_t w9 = std::min(by_count, w8);
@@ -848,7 +848,7 @@ bool previous_node(const GridContext& g, const std::vector<double>& t, std::vect
     } else {
       double v = div_zero(cur_t - t_prev, g.step);
       v = round_away(v);
-      steps = static_cast<std::int64_t>(to_uint32(v));
+      steps = to_index(v);
       v = mul_flush(v, g.step);
       node = cur_t - v;
     }
