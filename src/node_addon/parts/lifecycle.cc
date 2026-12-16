@@ -62,9 +62,6 @@ bool ReadThreadCount(const Napi::CallbackInfo& info, const char* method, uint32_
 
 Napi::Value Workbook::CalcMode(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   std::int32_t mode = FM_CALC_MODE_AUTO;
   const fm_status_t rc = fm_workbook_get_calc_mode(handle_, &mode);
   return ValueOrThrow(env, rc, Napi::Number::New(env, mode));
@@ -72,9 +69,6 @@ Napi::Value Workbook::CalcMode(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SetCalcMode(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::int32_t mode = ArgI32(info, 0);
   const fm_status_t rc = fm_workbook_set_calc_mode(handle_, mode);
   return ValueOrThrow(env, rc, env.Undefined());
@@ -82,9 +76,6 @@ Napi::Value Workbook::SetCalcMode(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::CompatibilityVersion(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   std::int32_t version = FM_COMPATIBILITY_VERSION_2;
   const fm_status_t rc = fm_workbook_get_compatibility_version(handle_, &version);
   return ValueOrThrow(env, rc, Napi::Number::New(env, version));
@@ -92,9 +83,6 @@ Napi::Value Workbook::CompatibilityVersion(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SetCompatibilityVersion(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::int32_t version = ArgI32(info, 0);
   const fm_status_t rc = fm_workbook_set_compatibility_version(handle_, version);
   return ValueOrThrow(env, rc, env.Undefined());
@@ -104,9 +92,6 @@ namespace {
 
 /// Reads one boolean workbook flag.
 Napi::Value FlagResult(Napi::Env env, fm_workbook_t* handle, fm_status_t (*read)(const fm_workbook_t*, int32_t*)) {
-  if (handle == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   int32_t value = 0;
   const fm_status_t rc = read(handle, &value);
   return ValueOrThrow(env, rc, JsBool(env, value));
@@ -144,9 +129,6 @@ Napi::Value Workbook::SetCalcOnSave(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::RefMode(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   std::int32_t mode = FM_REF_MODE_A1;
   const fm_status_t rc = fm_workbook_get_ref_mode(handle_, &mode);
   return ValueOrThrow(env, rc, Napi::Number::New(env, mode));
@@ -172,9 +154,6 @@ Napi::Value Workbook::SetDate1904(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::PinnedNow(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   fm_civil_time_t now{};
   std::int32_t pinned = 0;
   const fm_status_t rc = fm_workbook_get_pinned_now(handle_, &pinned, &now);
@@ -192,9 +171,6 @@ Napi::Value Workbook::PinnedNow(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SetPinnedNow(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   // `null` releases the pin.
   if (info[0].IsNull()) {
     return ValueOrThrow(env, fm_workbook_set_pinned_now(handle_, nullptr), env.Undefined());
@@ -215,9 +191,6 @@ Napi::Value Workbook::SetPinnedNow(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::ProfileId(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const char* id = nullptr;
   const fm_status_t rc = fm_workbook_get_profile_id(handle_, &id);
   return ValueOrThrow(env, rc, JsString(env, id));
@@ -225,9 +198,6 @@ Napi::Value Workbook::ProfileId(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SetProfileId(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::string profile_id = ArgString(info, 0);
   const fm_status_t rc = fm_workbook_set_profile_id(handle_, profile_id.c_str());
   return ValueOrThrow(env, rc, env.Undefined());
@@ -235,9 +205,6 @@ Napi::Value Workbook::SetProfileId(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetLocation(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   int32_t present = 0;
   fm_workbook_location_t location = FM_STRUCT_INIT(fm_workbook_location_t);
   const fm_status_t rc = fm_workbook_get_location(handle_, &present, &location);
@@ -251,9 +218,6 @@ Napi::Value Workbook::GetLocation(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SetLocation(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   // `null` unsets the location; the guard has already refused `undefined`.
   if (info[0].IsNull()) {
     return ValueOrThrow(env, fm_workbook_set_location(handle_, nullptr), env.Undefined());
@@ -278,9 +242,6 @@ Napi::Value Workbook::SetLocation(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::RunRecalc(const Napi::CallbackInfo& info, fm_status_t (*recalc)(fm_workbook_t*)) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const fm_status_t rc = recalc(handle_);
   // Raise the failure before the memory query below clears the thread-local
   // diagnostics. An exception the progress callback raised stays pending,
@@ -298,9 +259,6 @@ Napi::Value Workbook::RunParallelRecalc(const Napi::CallbackInfo& info, const ch
                                         fm_status_t (*recalc)(fm_workbook_t*, uint32_t,
                                                               fm_parallel_recalc_stats_info_t*)) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   uint32_t thread_count = 0;
   if (!ReadThreadCount(info, method, thread_count)) {
     return env.Undefined();
@@ -333,9 +291,6 @@ Napi::Value Workbook::RecalcFullParallel(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::PartialRecalc(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t sheet = ArgU32(info, 0);
   fm_cell_rect_t vp{};
   CheckedSpecReader reader(env);
@@ -353,9 +308,6 @@ Napi::Value Workbook::HasDirtyCells(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SetIterative(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   // Every field is non-nullable: an omitted or `undefined` key keeps the
   // stored value, `null` and a non-integer cap are type errors.
   const Napi::Object patch = ArgObject(info, 0);
@@ -400,9 +352,6 @@ Napi::Value Workbook::SetIterative(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetIterative(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   fm_iterative_settings_info_t settings = FM_STRUCT_INIT(fm_iterative_settings_info_t);
   const fm_status_t rc = fm_workbook_get_iterative(handle_, &settings);
   if (rc != 0) {
@@ -417,9 +366,6 @@ Napi::Value Workbook::GetIterative(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SetIterativeProgress(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   // Passing null clears the callback. Anything else MUST be a JS function;
   // a rejected value leaves the installed callback in place.
   Napi::Function callback;
@@ -508,9 +454,6 @@ Napi::Value Workbook::MemoryUsage(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::Save(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   uint8_t* buf = nullptr;
   std::size_t len = 0;
   const fm_status_t rc = fm_workbook_save(handle_, FormatArg(info), &buf, &len);
@@ -519,9 +462,6 @@ Napi::Value Workbook::Save(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SaveWithDiagnostics(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const int32_t format = FormatArg(info);
   uint8_t* buf = nullptr;
   std::size_t len = 0;
@@ -543,9 +483,6 @@ Napi::Value Workbook::SaveWithDiagnostics(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::ReadDiagnostics(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   fm_read_diagnostics_info_t d = FM_STRUCT_INIT(fm_read_diagnostics_info_t);
   const fm_status_t rc = fm_workbook_get_diagnostics(handle_, &d);
   if (rc != 0) {

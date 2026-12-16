@@ -52,9 +52,6 @@ Napi::Object TableStyleToJs(Napi::Env env, const fm_table_style_t& style) {
 template <typename Record, typename Convert>
 Napi::Value StyleList(Napi::Env env, const fm_workbook_t* handle, fm_status_t (*count)(const fm_workbook_t*, size_t*),
                       fm_status_t (*at)(const fm_workbook_t*, size_t, Record*), Convert convert) {
-  if (handle == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   return ListOrThrow<Record>(
       env, [&](size_t* n) { return count(handle, n); }, [&](size_t i, Record* record) { return at(handle, i, record); },
       [&](const Record& record) { return convert(env, record); });
@@ -73,9 +70,6 @@ Napi::Value Workbook::CellStyleXfCount(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetCellStyle(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::string name = ArgString(info, 0);
   fm_cell_style_t cs{};
   int32_t present = 0;
@@ -85,9 +79,6 @@ Napi::Value Workbook::GetCellStyle(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetCellStyleXf(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const uint32_t index = ArgU32(info, 0);
   fm_cell_xf_t xf{};
   const fm_status_t rc = fm_workbook_get_cell_style_xf_at(handle_, index, &xf);
@@ -96,9 +87,6 @@ Napi::Value Workbook::GetCellStyleXf(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SetCellStyle(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   Napi::Object record = ArgObject(info, 0);
   CheckedSpecReader reader(env);
   std::string name;
@@ -120,9 +108,6 @@ Napi::Value Workbook::SetCellStyle(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::RemoveCellStyle(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::string name = ArgString(info, 0);
   return ValueOrThrow(env, fm_workbook_remove_cell_style(handle_, name.c_str()), env.Undefined());
 }
@@ -136,9 +121,6 @@ Napi::Value Workbook::ListTableStyles(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetTableStyle(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::string name = ArgString(info, 0);
   fm_table_style_t style = FM_STRUCT_INIT(fm_table_style_t);
   int32_t present = 0;
@@ -148,9 +130,6 @@ Napi::Value Workbook::GetTableStyle(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SetTableStyle(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const Napi::Object record = ArgObject(info, 0);
   CheckedSpecReader reader(env);
   std::string name;
@@ -190,18 +169,12 @@ Napi::Value Workbook::SetTableStyle(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::RemoveTableStyle(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::string name = ArgString(info, 0);
   return ValueOrThrow(env, fm_workbook_remove_table_style(handle_, name.c_str()), env.Undefined());
 }
 
 Napi::Value Workbook::GetTableStyleDefaults(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   fm_table_style_defaults_t defaults = FM_STRUCT_INIT(fm_table_style_defaults_t);
   const fm_status_t rc = fm_workbook_get_table_style_defaults(handle_, &defaults);
   if (rc != 0) {
@@ -215,9 +188,6 @@ Napi::Value Workbook::GetTableStyleDefaults(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SetTableStyleDefaults(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const Napi::Object defaults = ArgObject(info, 0);
   // An omitted name keeps the default; `null` removes it.
   CheckedSpecReader reader(env);

@@ -577,9 +577,6 @@ Napi::Object CellXfResultToJs(Napi::Env env, const fm_cell_xf_t& xf) {
 
 Napi::Value Workbook::GetCellXfIndex(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   int32_t present = 0;
   uint32_t xf = 0;
   const fm_status_t rc =
@@ -611,9 +608,6 @@ Napi::Value Workbook::SetRangeXfIndex(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::UpdateCellFormat(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   CheckedSpecReader reader(env);
   fm_cell_rect_t rect{};
   if (!ReadCellRectArg(reader, info, 1, &rect)) {
@@ -679,9 +673,6 @@ Napi::Value Workbook::GetBorder(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetNumFmt(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   int32_t present = 0;
   const char* s = nullptr;
   const fm_status_t rc = fm_workbook_get_number_format(handle_, ArgU32(info, 0), &present, &s);
@@ -690,9 +681,6 @@ Napi::Value Workbook::GetNumFmt(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::ListNumberFormats(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   return ListOrThrow<fm_number_format_info_t>(
       env, [&](std::size_t* n) { return fm_workbook_get_number_format_count(handle_, n); },
       [&](std::size_t i, fm_number_format_info_t* out) { return fm_workbook_get_number_format_at(handle_, i, out); },
@@ -706,9 +694,6 @@ Napi::Value Workbook::ListNumberFormats(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetDxf(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const uint32_t dxf_index = ArgU32(info, 0);
   fm_dxf_t d{};
   fm_status_t rc = fm_workbook_get_dxf_at(handle_, dxf_index, &d);
@@ -785,9 +770,6 @@ Napi::Value Workbook::AddBorder(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::AddNumFmt(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::string code = ArgString(info, 0);
   uint32_t id = 0;
   fm_status_t rc = fm_workbook_add_number_format(handle_, code.c_str(), &id);

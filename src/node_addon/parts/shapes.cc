@@ -258,9 +258,6 @@ Napi::Object ShapeToJs(Napi::Env env, const fm_shape_info_t& s) {
 
 Napi::Value Workbook::GetShape(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   fm_shape_info_t s = FM_STRUCT_INIT(fm_shape_info_t);
   int32_t present = 0;
   const fm_status_t rc = fm_sheet_get_shape(handle_, ArgU32(info, 0), ArgU32(info, 1), &present, &s);
@@ -269,9 +266,6 @@ Napi::Value Workbook::GetShape(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetShapeEffectiveStyle(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   fm_shape_effective_style_info_t s = FM_STRUCT_INIT(fm_shape_effective_style_info_t);
   int32_t present = 0;
   const fm_status_t rc = fm_sheet_get_shape_effective_style(handle_, ArgU32(info, 0), ArgU32(info, 1), &present, &s);
@@ -288,9 +282,6 @@ Napi::Value Workbook::GetShapeEffectiveStyle(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::InsertShape(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   CheckedSpecReader reader(env);
   ShapeText store;
   const fm_shape_spec_t shape = PullShapeSpec(reader, ArgObject(info, 1), store);
@@ -304,9 +295,6 @@ Napi::Value Workbook::InsertShape(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::UpdateShape(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   // One patch object carries both halves; the C call checks both before it writes either.
   CheckedSpecReader reader(env);
   const Napi::Object spec = ArgObject(info, 2);
@@ -322,9 +310,6 @@ Napi::Value Workbook::UpdateShape(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::UpdatePicture(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   CheckedSpecReader reader(env);
   const Napi::Object spec = ArgObject(info, 2);
   ShapeText store;
@@ -348,9 +333,6 @@ Napi::Value Workbook::GetSparklineGroupCount(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetSparklineGroup(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t sheet = ArgU32(info, 0);
   const Napi::Value key = info[1];
   std::size_t index = 0;
@@ -436,9 +418,6 @@ Napi::Value Workbook::GetSparklineGroup(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::AddSparklineGroup(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   CheckedSpecReader reader(env);
   const Napi::Object spec = ArgObject(info, 1);
   std::string ref_store;
@@ -506,9 +485,6 @@ fm_sparkline_group_patch_t PullGroupPatch(CheckedSpecReader& reader, const Napi:
 
 Napi::Value Workbook::UpdateSparklineGroup(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   CheckedSpecReader reader(env);
   const Napi::Object spec = ArgObject(info, 2);
   std::string ref_store;

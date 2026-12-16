@@ -51,9 +51,6 @@ Napi::Value Workbook::MoveSheet(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::CopySheet(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   std::string name;
   const bool has_name = !IsNullish(info[2]);
   if (has_name) {
@@ -83,9 +80,6 @@ Napi::Value Workbook::SetActiveSheet(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SheetName(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t idx = static_cast<std::size_t>(ArgU32(info, 0));
   const char* name = nullptr;
   fm_status_t rc = fm_workbook_get_sheet_name(handle_, idx, &name);
@@ -117,9 +111,6 @@ using CellShiftEditFn = fm_status_t (*)(fm_workbook_t*, std::size_t, const fm_ce
 // `(sheet, range, shift)`: the guard checks the sheet index and the `CellShift` ordinal's type.
 Napi::Value InvokeCellShiftEdit(const Napi::CallbackInfo& info, fm_workbook_t* const& handle, CellShiftEditFn fn) {
   Napi::Env env = info.Env();
-  if (handle == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   CheckedSpecReader reader(env);
   fm_cell_rect_t range{};
   if (!CellRectArg(reader, info, 1, &range)) {
@@ -161,9 +152,6 @@ Napi::Object DefinedNameToJs(Napi::Env env, const fm_defined_name_t& d) {
 
 Napi::Value Workbook::ListDefinedNames(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   return ListOrThrow<fm_defined_name_t>(
       env, [&](std::size_t* n) { return fm_workbook_get_defined_name_count(handle_, n); },
       [&](std::size_t i, fm_defined_name_t* d) { return fm_workbook_get_defined_name_at(handle_, i, d); },
@@ -172,9 +160,6 @@ Napi::Value Workbook::ListDefinedNames(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetDefinedName(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::string name = ArgString(info, 0);
   const int32_t local_sheet_id = ArgI32(info, 1);
   fm_defined_name_t found = FM_STRUCT_INIT(fm_defined_name_t);
@@ -205,9 +190,6 @@ Napi::Value Workbook::TableRuntimeId(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::ResolveTableRuntimeId(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   std::size_t sheet_index = 0;
   std::size_t table_index = 0;
   const fm_status_t rc = fm_workbook_resolve_table_runtime_id(handle_, ArgU32(info, 0), &sheet_index, &table_index);
@@ -222,9 +204,6 @@ Napi::Value Workbook::ResolveTableRuntimeId(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetTableColumnIndex(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t sheet = static_cast<std::size_t>(ArgU32(info, 0));
   const std::size_t table_index = static_cast<std::size_t>(ArgU32(info, 1));
   const std::string name = ArgString(info, 2);
@@ -236,9 +215,6 @@ Napi::Value Workbook::GetTableColumnIndex(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetTableIndex(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::string name = ArgString(info, 0);
   std::size_t sheet_index = 0;
   std::size_t table_index = 0;
@@ -309,9 +285,6 @@ Napi::Value Workbook::TableAt(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetTableStyleOptions(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   fm_table_style_options_t style = FM_STRUCT_INIT(fm_table_style_options_t);
   int32_t present = 0;
   const fm_status_t rc = fm_sheet_get_table_style_options(handle_, static_cast<std::size_t>(ArgU32(info, 0)),
@@ -329,9 +302,6 @@ Napi::Value Workbook::GetTableStyleOptions(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::CreateTable(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t sheet = static_cast<std::size_t>(ArgU32(info, 0));
   const Napi::Object spec = ArgObject(info, 1);
   CheckedSpecReader reader(env);
@@ -426,9 +396,6 @@ bool PullTableColumnPatches(CheckedSpecReader& reader, const Napi::Array& array,
 
 Napi::Value Workbook::UpdateTable(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t sheet = static_cast<std::size_t>(ArgU32(info, 0));
   const std::size_t idx = static_cast<std::size_t>(ArgU32(info, 1));
   const Napi::Object spec = ArgObject(info, 2);
@@ -465,9 +432,6 @@ Napi::Value Workbook::RenameTable(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::UpdateTableStyleOptions(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t sheet = static_cast<std::size_t>(ArgU32(info, 0));
   const std::size_t idx = static_cast<std::size_t>(ArgU32(info, 1));
   const Napi::Object spec = ArgObject(info, 2);
@@ -488,9 +452,6 @@ Napi::Value Workbook::UpdateTableStyleOptions(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::RemoveTable(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   return ValueOrThrow(env,
                       fm_sheet_remove_table(handle_, static_cast<std::size_t>(ArgU32(info, 0)),
                                             static_cast<std::size_t>(ArgU32(info, 1))),
@@ -499,9 +460,6 @@ Napi::Value Workbook::RemoveTable(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::RenameTableColumn(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t sheet = static_cast<std::size_t>(ArgU32(info, 0));
   const std::size_t idx = static_cast<std::size_t>(ArgU32(info, 1));
   const std::size_t column = static_cast<std::size_t>(ArgU32(info, 2));
@@ -513,9 +471,6 @@ Napi::Value Workbook::RenameTableColumn(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::InsertTableRows(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t sheet = static_cast<std::size_t>(ArgU32(info, 0));
   const std::size_t idx = static_cast<std::size_t>(ArgU32(info, 1));
   const uint32_t first = ArgU32(info, 2);
@@ -525,9 +480,6 @@ Napi::Value Workbook::InsertTableRows(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::InsertTableColumns(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t sheet = static_cast<std::size_t>(ArgU32(info, 0));
   const std::size_t idx = static_cast<std::size_t>(ArgU32(info, 1));
   const uint32_t first = ArgU32(info, 2);
@@ -537,9 +489,6 @@ Napi::Value Workbook::InsertTableColumns(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::ListPassthroughs(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   return ListOrThrow<const char*>(
       env, [&](size_t* n) { return fm_workbook_get_passthrough_count(handle_, n); },
       [&](size_t i, const char** path) { return fm_workbook_get_passthrough_at(handle_, i, path); },
@@ -548,9 +497,6 @@ Napi::Value Workbook::ListPassthroughs(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::HasPassthrough(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::string path = ArgString(info, 0);
   int32_t present = 0;
   const fm_status_t rc = fm_workbook_has_passthrough(handle_, path.c_str(), &present);
@@ -559,9 +505,6 @@ Napi::Value Workbook::HasPassthrough(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::PivotLayout(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
 
   const std::size_t sheet = static_cast<std::size_t>(ArgU32(info, 0));
   const std::size_t pivot_index = static_cast<std::size_t>(ArgU32(info, 1));
@@ -651,9 +594,6 @@ bool ReadDefinedNameInput(const Napi::CallbackInfo& info, CheckedSpecReader& rea
 
 Napi::Value Workbook::SetDefinedName(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   // Creates or wholly replaces the name.
   CheckedSpecReader reader(env);
   DefinedNameArgs args;
@@ -666,9 +606,6 @@ Napi::Value Workbook::SetDefinedName(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::ResolveDefinedNameKey(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   CheckedSpecReader reader(env);
   DefinedNameArgs args;
   if (!ReadDefinedNameInput(info, reader, &args)) {

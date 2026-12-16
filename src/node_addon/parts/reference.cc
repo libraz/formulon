@@ -52,9 +52,6 @@ bool NotationOptionsArg(const Napi::CallbackInfo& info, size_t idx, NotationOpti
 
 Napi::Value Workbook::ParseReference(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   NotationOptions notation;
   if (!NotationOptionsArg(info, 1, &notation)) {
     return env.Undefined();
@@ -74,9 +71,6 @@ Napi::Value Workbook::ParseReference(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::FormatReference(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   Napi::Object options;
   if (!OptionsArg(info, 1, &options)) {
     return env.Undefined();
@@ -108,9 +102,6 @@ Napi::Value Workbook::FormatReference(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetSheetIndex(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::string name = ArgString(info, 0);
   std::size_t index = 0;
   int32_t present = 0;

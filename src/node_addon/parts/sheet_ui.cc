@@ -31,9 +31,6 @@ Napi::Value SheetListResult(const Napi::CallbackInfo& info, const fm_workbook_t*
                             Napi::Object (*to_js)(Napi::Env, const T&)) {
   Napi::Env env = info.Env();
   Napi::Array arr = Napi::Array::New(env);
-  if (handle == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t sheet = Workbook::ArgU32(info, 0);
   std::size_t count = 0;
   fm_status_t rc = count_fn(handle, sheet, &count);
@@ -56,9 +53,6 @@ Napi::Value SheetListResult(const Napi::CallbackInfo& info, const fm_workbook_t*
 template <typename Edit>
 Napi::Value InvokeMergeEdit(const Napi::CallbackInfo& info, fm_workbook_t* const& handle, Edit edit) {
   Napi::Env env = info.Env();
-  if (handle == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   CheckedSpecReader reader(env);
   fm_cell_rect_t range{};
   if (!CellRectArg(reader, info, 1, &range)) {
@@ -104,9 +98,6 @@ Napi::Value Workbook::GetCircularReferences(const Napi::CallbackInfo& info) {
 Napi::Value Workbook::GetMergesInRange(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
   Napi::Array arr = Napi::Array::New(env);
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   CheckedSpecReader reader(env);
   fm_cell_rect_t range{};
   if (!CellRectArg(reader, info, 1, &range)) {
@@ -130,9 +121,6 @@ Napi::Value Workbook::GetMergesInRange(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetComment(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const uint32_t sheet = ArgU32(info, 0);
   const uint32_t row = ArgU32(info, 1);
   const uint32_t col = ArgU32(info, 2);
@@ -169,9 +157,6 @@ Napi::Value Workbook::GetComments(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SetComment(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   // `null` removes the note and does nothing when there is none; an omitted `author` is empty.
   CheckedSpecReader reader(env);
   Napi::Object in;
@@ -193,9 +178,6 @@ Napi::Value Workbook::SetComment(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetCommentVisible(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   int32_t present = 0;
   int32_t visible = 0;
   const fm_status_t rc =
@@ -217,9 +199,6 @@ Napi::Value Workbook::SetCommentVisible(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetWorkbookProtection(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   fm_workbook_protection_t p = FM_STRUCT_INIT(fm_workbook_protection_t);
   int32_t present = 0;
   const fm_status_t rc = fm_workbook_get_workbook_protection(handle_, &present, &p);
@@ -244,9 +223,6 @@ Napi::Value Workbook::GetWorkbookProtection(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SetWorkbookProtection(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   // `null` removes `<workbookProtection>`; a missing or `null` string is no stored value.
   CheckedSpecReader reader(env);
   Napi::Object in;
@@ -298,9 +274,6 @@ Napi::Object ProtectedRangeToJs(Napi::Env env, const fm_protected_range_t& r) {
 template <typename Edit>
 Napi::Value EditProtectedRange(fm_workbook_t* const& handle, const Napi::CallbackInfo& info, size_t idx, Edit edit) {
   Napi::Env env = info.Env();
-  if (handle == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   Napi::Object in = Workbook::ArgObject(info, idx);
   CheckedSpecReader reader(env);
   std::string name;
@@ -356,9 +329,6 @@ Napi::Value Workbook::AddProtectedRange(const Napi::CallbackInfo& info) {
 // Every member is optional: an omitted key keeps the stored value, and `null` clears `legacyPasswordHash`.
 Napi::Value Workbook::UpdateProtectedRange(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const Napi::Object in = ArgObject(info, 2);
   CheckedSpecReader reader(env);
   std::string text[6];
@@ -421,9 +391,6 @@ template <typename Call>
 Napi::Value InvokeHyperlinkWrite(const Napi::CallbackInfo& info, fm_workbook_t* const& handle, size_t link_arg,
                                  Call call) {
   Napi::Env env = info.Env();
-  if (handle == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   CheckedSpecReader reader(env);
   Napi::Object in;
   fm_hyperlink_t hl = FM_STRUCT_INIT(fm_hyperlink_t);
@@ -484,9 +451,6 @@ Napi::Value Workbook::GetHyperlinks(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetHyperlink(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   fm_hyperlink_t h = FM_STRUCT_INIT(fm_hyperlink_t);
   int32_t present = 0;
   const fm_status_t rc =
@@ -545,9 +509,6 @@ Napi::Value Workbook::GetValidation(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::AddValidation(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const uint32_t sheet = ArgU32(info, 0);
   Napi::Object v = ArgObject(info, 1);
   CheckedSpecReader reader(env);
@@ -616,9 +577,6 @@ Napi::Value Workbook::AddValidation(const Napi::CallbackInfo& info) {
 // Every member is optional: an omitted key keeps the stored value, and `null` clears a formula or a text.
 Napi::Value Workbook::UpdateValidation(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::string id = ArgString(info, 1);
   const Napi::Object in = ArgObject(info, 2);
   CheckedSpecReader reader(env);
@@ -742,9 +700,6 @@ Napi::Object PersonToJs(Napi::Env env, const fm_person_t& p) {
 
 Napi::Value Workbook::GetThreadedComments(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const uint32_t sheet = ArgU32(info, 0);
   return ListOrThrow<fm_threaded_comment_t>(
       env, [&](size_t* n) { return fm_sheet_get_threaded_comment_count(handle_, sheet, n); },
@@ -754,9 +709,6 @@ Napi::Value Workbook::GetThreadedComments(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::AddThreadedComment(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   CheckedSpecReader reader(env);
   const Napi::Object spec = ArgObject(info, 1);
   std::string id;
@@ -797,9 +749,6 @@ Napi::Value Workbook::AddThreadedComment(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::EditThreadedComment(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   CheckedSpecReader reader(env);
   const std::string id = ArgString(info, 1);
   const Napi::Object patch = ArgObject(info, 2);
@@ -826,9 +775,6 @@ Napi::Value Workbook::EditThreadedComment(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetThreadedComment(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::string id = ArgString(info, 1);
   fm_threaded_comment_t c = FM_STRUCT_INIT(fm_threaded_comment_t);
   int32_t present = 0;
@@ -845,9 +791,6 @@ Napi::Value Workbook::RemoveThreadedComment(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetPersons(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   return ListOrThrow<fm_person_t>(
       env, [&](size_t* n) { return fm_workbook_get_person_count(handle_, n); },
       [&](size_t i, fm_person_t* p) { return fm_workbook_get_person_at(handle_, i, p); },
@@ -856,9 +799,6 @@ Napi::Value Workbook::GetPersons(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetPerson(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::string id = ArgString(info, 0);
   fm_person_t p = FM_STRUCT_INIT(fm_person_t);
   int32_t present = 0;
@@ -868,9 +808,6 @@ Napi::Value Workbook::GetPerson(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::AddPerson(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   CheckedSpecReader reader(env);
   const Napi::Object spec = ArgObject(info, 0);
   std::string id;

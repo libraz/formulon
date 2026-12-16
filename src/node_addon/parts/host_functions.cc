@@ -667,9 +667,6 @@ bool ReadStringArgument(const Napi::CallbackInfo& info, std::size_t index, const
 
 Napi::Value Workbook::AddHostFunction(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
 
   std::string name;
   std::string description;
@@ -754,9 +751,6 @@ Napi::Value Workbook::AddHostFunction(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::RemoveHostFunction(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   std::string name;
   if (!ReadStringArgument(info, 0U, "name", &name)) {
     return env.Undefined();
@@ -766,17 +760,11 @@ Napi::Value Workbook::RemoveHostFunction(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::ClearHostFunctions(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   return ValueOrThrow(env, fm_workbook_clear_host_functions(handle_), env.Undefined());
 }
 
 Napi::Value Workbook::GetHostFunction(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   std::string name;
   if (!ReadStringArgument(info, 0U, "name", &name)) {
     return env.Undefined();
@@ -792,9 +780,6 @@ Napi::Value Workbook::GetHostFunction(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::ListHostFunctions(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const auto count = [handle = handle_](std::size_t* result) {
     const fm_status_t rc = fm_workbook_get_host_function_count(handle, result);
     return rc == FM_STATUS_OK && *result > std::numeric_limits<std::uint32_t>::max()
@@ -810,9 +795,6 @@ Napi::Value Workbook::ListHostFunctions(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::PostHostResult(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::uint64_t token = static_cast<std::uint64_t>(NumberValue(info[0], 0.0));
   const bool is_final = ArgBool(info, 2U);
   if (env.IsExceptionPending()) {
@@ -854,9 +836,6 @@ Napi::Value Workbook::PostHostResult(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::PostHostFailure(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::uint64_t token = static_cast<std::uint64_t>(NumberValue(info[0], 0.0));
   const Napi::Value message_value = info[1];
   if (message_value.IsUndefined() || (!message_value.IsNull() && !message_value.IsString())) {
@@ -878,9 +857,6 @@ Napi::Value Workbook::PostHostFailure(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::HasPendingHostCalls(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   std::int32_t pending = 0;
   const fm_status_t rc = fm_workbook_has_pending_host_calls(handle_, &pending);
   return ValueOrThrow(env, rc, JsBool(env, pending));

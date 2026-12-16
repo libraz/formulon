@@ -20,9 +20,6 @@ constexpr uint32_t kThemeColorCount = std::size(fm_theme_colors_t{}.argb);
 
 Napi::Value Workbook::GetThemeColors(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   fm_theme_colors_t colors = FM_STRUCT_INIT(fm_theme_colors_t);
   int32_t source = 0;
   const fm_status_t rc = fm_workbook_get_theme_colors(handle_, &colors, &source);
@@ -41,9 +38,6 @@ Napi::Value Workbook::GetThemeColors(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetThemeFonts(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   fm_theme_fonts_t fonts = FM_STRUCT_INIT(fm_theme_fonts_t);
   const fm_status_t rc = fm_workbook_get_theme_fonts(handle_, &fonts);
   if (rc != 0) {
@@ -59,9 +53,6 @@ Napi::Value Workbook::GetThemeFonts(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SetThemeColors(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   Napi::Array arr;
   if (!ArrayArg(info, 0, &arr) || arr.Length() != kThemeColorCount) {
     ThrowArgumentTypeError(env, "colors", "must be an array of 12 colors");
@@ -84,9 +75,6 @@ Napi::Value Workbook::SetThemeColors(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SetThemeFonts(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   Napi::Object record = ArgObject(info, 0);
   CheckedSpecReader reader(env);
   std::string major_latin;
@@ -110,9 +98,6 @@ Napi::Value Workbook::SetThemeFonts(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetThemeScriptFont(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const int32_t scheme = ArgI32(info, 0);
   const std::string script = ArgString(info, 1);
   const char* typeface = nullptr;
@@ -129,9 +114,6 @@ Napi::Value Workbook::GetThemeScriptFont(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::ListThemeScriptFonts(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const int32_t scheme = ArgI32(info, 0);
   std::size_t count = 0;
   fm_status_t rc = fm_workbook_get_theme_script_font_count(handle_, scheme, &count);
@@ -157,9 +139,6 @@ Napi::Value Workbook::ListThemeScriptFonts(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SetThemeScriptFont(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::string script = ArgString(info, 1);
   const std::string typeface = ArgString(info, 2);
   const fm_status_t rc = fm_workbook_set_theme_script_font(handle_, ArgI32(info, 0), script.c_str(), typeface.c_str());
@@ -168,17 +147,11 @@ Napi::Value Workbook::SetThemeScriptFont(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::ResetTheme(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   return ValueOrThrow(env, fm_workbook_reset_theme(handle_), env.Undefined());
 }
 
 Napi::Value Workbook::ApplyTheme(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   Napi::Uint8Array u8;
   if (!BytesArg(info, 0, &u8)) {
     ThrowArgumentTypeError(env, "bytes", "must be a Uint8Array");
@@ -193,9 +166,6 @@ Napi::Value Workbook::ApplyTheme(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SaveTheme(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   uint8_t* buf = nullptr;
   std::size_t len = 0;
   const fm_status_t rc = fm_workbook_save_theme(handle_, &buf, &len);
@@ -204,9 +174,6 @@ Napi::Value Workbook::SaveTheme(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::ResolveColor(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   CheckedSpecReader reader(env);
   fm_color_t spec{};
   if (info.Length() > 0 && info[0].IsObject()) {
@@ -231,9 +198,6 @@ Napi::Value Workbook::ResolveColor(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetEffectiveStyle(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   fm_effective_style_info_t es = FM_STRUCT_INIT(fm_effective_style_info_t);
   const fm_status_t rc = fm_sheet_get_effective_style(handle_, ArgU32(info, 0), ArgU32(info, 1), ArgU32(info, 2), &es);
   if (rc != 0) {

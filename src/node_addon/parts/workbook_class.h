@@ -765,13 +765,9 @@ class Workbook : public Napi::ObjectWrap<Workbook> {
   }
 
   /// Runs `call(handle_)` for a method returning nothing: throws the call's
-  /// failure, or the disposed-workbook failure when the wrapper no longer
-  /// owns a workbook.
+  /// failure. A disposed workbook never gets here; the dispatcher refuses it.
   template <typename Call>
   Napi::Value StatusCall(const Napi::CallbackInfo& info, Call&& call) {
-    if (handle_ == nullptr) {
-      return ThrowInvalidHandle(info.Env());
-    }
     Napi::Env env = info.Env();
     return CallResultOrThrow(env, call(handle_), env.Undefined());
   }
@@ -781,9 +777,6 @@ class Workbook : public Napi::ObjectWrap<Workbook> {
   template <typename Call>
   Napi::Value IndexCall(const Napi::CallbackInfo& info, Call&& call) {
     Napi::Env env = info.Env();
-    if (handle_ == nullptr) {
-      return ThrowInvalidHandle(env);
-    }
     std::size_t out = 0;
     const fm_status_t rc = call(handle_, &out);
     return CallResultOrThrow(env, rc, [&] { return Napi::Number::New(env, static_cast<double>(out)); });
@@ -793,9 +786,6 @@ class Workbook : public Napi::ObjectWrap<Workbook> {
   template <typename Call>
   Napi::Value U32IndexCall(const Napi::CallbackInfo& info, Call&& call) {
     Napi::Env env = info.Env();
-    if (handle_ == nullptr) {
-      return ThrowInvalidHandle(env);
-    }
     uint32_t out = 0;
     const fm_status_t rc = call(handle_, &out);
     return CallResultOrThrow(env, rc, [&] { return Napi::Number::New(env, out); });
@@ -816,9 +806,6 @@ class Workbook : public Napi::ObjectWrap<Workbook> {
   template <typename Pull, typename Apply>
   Napi::Value InvokeSheetSpec(const Napi::CallbackInfo& info, Pull&& pull, Apply&& apply) {
     Napi::Env env = info.Env();
-    if (handle_ == nullptr) {
-      return ThrowInvalidHandle(env);
-    }
     Napi::Object spec;
     if (!ObjectArg(info, 1, &spec)) {
       ThrowArgumentTypeError(env, "", "must be an object");
@@ -840,9 +827,6 @@ class Workbook : public Napi::ObjectWrap<Workbook> {
   template <typename Index = std::size_t, typename Pull, typename Add>
   Napi::Value AddStyleRecord(const Napi::CallbackInfo& info, Pull&& pull, Add&& add) {
     Napi::Env env = info.Env();
-    if (handle_ == nullptr) {
-      return ThrowInvalidHandle(env);
-    }
     const Napi::Object record = ArgObject(info, 0);
     CheckedSpecReader reader(env);
     pull(reader, record);
@@ -862,9 +846,6 @@ class Workbook : public Napi::ObjectWrap<Workbook> {
   template <typename Pull, typename Apply>
   Napi::Value SetStyleRecord(const Napi::CallbackInfo& info, size_t record_arg, Pull&& pull, Apply&& apply) {
     Napi::Env env = info.Env();
-    if (handle_ == nullptr) {
-      return ThrowInvalidHandle(env);
-    }
     const Napi::Object record = ArgObject(info, record_arg);
     CheckedSpecReader reader(env);
     pull(reader, record);
@@ -881,9 +862,6 @@ class Workbook : public Napi::ObjectWrap<Workbook> {
   template <typename Rec, typename Call, typename ToJs>
   Napi::Value RecordGetter(const Napi::CallbackInfo& info, Call&& call, ToJs&& to_js) {
     Napi::Env env = info.Env();
-    if (handle_ == nullptr) {
-      return ThrowInvalidHandle(env);
-    }
     Rec record{};
     const fm_status_t rc = call(handle_, &record);
     return CallResultOrThrow(env, rc, [&] { return to_js(env, record); });
@@ -894,9 +872,6 @@ class Workbook : public Napi::ObjectWrap<Workbook> {
   template <typename Call, typename Fill>
   Napi::Value StatusObject(const Napi::CallbackInfo& info, Call&& call, Fill&& fill) {
     Napi::Env env = info.Env();
-    if (handle_ == nullptr) {
-      return ThrowInvalidHandle(env);
-    }
     const fm_status_t rc = call(handle_);
     return CallResultOrThrow(env, rc, [&] {
       Napi::Object out = Napi::Object::New(env);
@@ -1007,9 +982,6 @@ Napi::Value SheetKeyedItemResult(const Napi::CallbackInfo& info, const fm_workbo
                                  fm_status_t (*get_fn)(const fm_workbook_t*, std::size_t, const char*, int32_t*, T*),
                                  Napi::Object (*to_js)(Napi::Env, const T&), const char* param) {
   Napi::Env env = info.Env();
-  if (handle == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const Napi::Value key = info[1];
   if (key.IsString()) {
     const std::string id = Workbook::ArgString(info, 1);

@@ -31,9 +31,6 @@ CacheRecordArgs ReadCacheRecord(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::ListPivotCaches(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   return ListOrThrow<uint32_t>(
       env, [&](size_t* n) { return fm_workbook_get_pivot_cache_count(handle_, n); },
       [&](size_t i, uint32_t* id) { return fm_workbook_get_pivot_cache_id_at(handle_, i, id); },
@@ -53,9 +50,6 @@ Napi::Value Workbook::PivotCacheRemove(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::PivotCacheGetWorksheetSource(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   int32_t present = 0;
   fm_pivot_worksheet_source_t source = FM_STRUCT_INIT(fm_pivot_worksheet_source_t);
   const fm_status_t rc = fm_workbook_get_pivot_cache_worksheet_source(handle_, ArgU32(info, 0), &present, &source);
@@ -70,9 +64,6 @@ Napi::Value Workbook::PivotCacheGetWorksheetSource(const Napi::CallbackInfo& inf
 
 Napi::Value Workbook::PivotCacheWorksheetSourceRange(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   int32_t present = 0;
   fm_sheet_rect_t range{};
   const fm_status_t rc = fm_workbook_get_pivot_cache_worksheet_source_range(handle_, ArgU32(info, 0), &present, &range);
@@ -81,9 +72,6 @@ Napi::Value Workbook::PivotCacheWorksheetSourceRange(const Napi::CallbackInfo& i
 
 Napi::Value Workbook::PivotCacheSetWorksheetSource(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const uint32_t cache_id = ArgU32(info, 0);
   // A null source removes the element.
   if (info[1].IsNull()) {
@@ -121,9 +109,6 @@ Napi::Value Workbook::PivotCacheFieldCount(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::PivotCacheFieldName(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const uint32_t cache_id = ArgU32(info, 0);
   const std::size_t field_index = static_cast<std::size_t>(ArgU32(info, 1));
   const char* name = nullptr;
@@ -133,9 +118,6 @@ Napi::Value Workbook::PivotCacheFieldName(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetPivotCacheFieldIndex(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const uint32_t cache_id = ArgU32(info, 0);
   const std::string name = ArgString(info, 1);
   std::size_t index = 0;
@@ -162,9 +144,6 @@ Napi::Value Workbook::PivotCacheRefresh(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::PivotCacheFieldTypes(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   fm_pivot_cache_field_types_info_t t = FM_STRUCT_INIT(fm_pivot_cache_field_types_info_t);
   const fm_status_t rc =
       fm_workbook_get_pivot_cache_field_types(handle_, ArgU32(info, 0), static_cast<std::size_t>(ArgU32(info, 1)), &t);
@@ -193,9 +172,6 @@ Napi::Value Workbook::PivotCacheFieldSharedItemCount(const Napi::CallbackInfo& i
 
 Napi::Value Workbook::PivotCacheFieldSharedItemValue(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const uint32_t cache_id = ArgU32(info, 0);
   const std::size_t field_index = static_cast<std::size_t>(ArgU32(info, 1));
   const std::size_t item_index = static_cast<std::size_t>(ArgU32(info, 2));
@@ -221,9 +197,6 @@ Napi::Value Workbook::PivotCacheFieldAddSharedItemDate(const Napi::CallbackInfo&
 
 Napi::Value Workbook::PivotCacheFieldSharedItemIsDate(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   int32_t is_date = 0;
   const fm_status_t rc = fm_workbook_is_pivot_cache_field_shared_item_date(
       handle_, ArgU32(info, 0), static_cast<std::size_t>(ArgU32(info, 1)), static_cast<std::size_t>(ArgU32(info, 2)),
@@ -290,9 +263,6 @@ Napi::Value Workbook::PivotCacheRecordClear(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::PivotCacheRecordGetValue(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const CacheRecordArgs record = ReadCacheRecord(info);
   fm_value_t value{};
   fm_status_t rc = fm_workbook_get_pivot_cache_record_value(handle_, record.cache_id, record.record_index,
@@ -354,9 +324,6 @@ Napi::Value Workbook::PivotCacheRecordSetError(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::PivotCacheGetOptions(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   fm_pivot_cache_options_t o = FM_STRUCT_INIT(fm_pivot_cache_options_t);
   const fm_status_t rc = fm_workbook_get_pivot_cache_options(handle_, ArgU32(info, 0), &o);
   if (rc != 0) {
@@ -372,9 +339,6 @@ Napi::Value Workbook::PivotCacheGetOptions(const Napi::CallbackInfo& info) {
 // Every member is optional; an omitted key keeps the cache's current value.
 Napi::Value Workbook::PivotCacheUpdateOptions(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const uint32_t cache_id = ArgU32(info, 0);
   const Napi::Object spec = ArgObject(info, 1);
   fm_pivot_cache_options_patch_t o = FM_STRUCT_INIT(fm_pivot_cache_options_patch_t);
@@ -414,9 +378,6 @@ Napi::Value Workbook::PivotCacheCalculatedFieldRemove(const Napi::CallbackInfo& 
 
 Napi::Value Workbook::PivotCacheFieldFormula(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   int32_t present = 0;
   const char* formula = nullptr;
   const fm_status_t rc = fm_workbook_get_pivot_cache_field_formula(
@@ -441,9 +402,6 @@ Napi::Value Workbook::PivotCacheCalculatedItemCount(const Napi::CallbackInfo& in
 
 Napi::Value Workbook::PivotCacheCalculatedItemAt(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   fm_pivot_calculated_item_info_t item = FM_STRUCT_INIT(fm_pivot_calculated_item_info_t);
   const fm_status_t rc = fm_workbook_get_pivot_cache_calculated_item_at(
       handle_, ArgU32(info, 0), static_cast<std::size_t>(ArgU32(info, 1)), &item);

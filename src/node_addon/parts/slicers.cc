@@ -63,9 +63,6 @@ Napi::Object SlicerToJs(Napi::Env env, const fm_slicer_info_t& s) {
 
 Napi::Value Workbook::GetSlicer(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   fm_slicer_info_t s = FM_STRUCT_INIT(fm_slicer_info_t);
   int32_t present = 0;
   const fm_status_t rc = fm_sheet_get_slicer(handle_, ArgU32(info, 0), ArgU32(info, 1), &present, &s);
@@ -74,9 +71,6 @@ Napi::Value Workbook::GetSlicer(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::AddSlicer(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   CheckedSpecReader reader(env);
   SlicerText store;
   const fm_slicer_spec_t slicer = PullSlicerSpec(reader, ArgObject(info, 4), store);
@@ -91,9 +85,6 @@ Napi::Value Workbook::AddSlicer(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::UpdateSlicer(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   // One patch object carries both halves; the C call checks both before it writes either.
   CheckedSpecReader reader(env);
   const Napi::Object spec = ArgObject(info, 2);

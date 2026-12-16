@@ -39,9 +39,6 @@ Napi::Object CfvoToJs(Napi::Env env, const fm_cfvo_t& cfvo) {
 
 Napi::Value Workbook::EvaluateCfRange(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const uint32_t sheet = ArgU32(info, 0);
   CheckedSpecReader reader(env);
   fm_cell_rect_t rect{};
@@ -264,9 +261,6 @@ Napi::Value Workbook::GetCfRule(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t sheet = static_cast<std::size_t>(ArgU32(info, 0));
   Napi::Object v = ArgObject(info, 1);
 
@@ -525,9 +519,6 @@ Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
 // `formula2`; on a setting a rule reads as `null` while it keeps the default, `null` sets that default.
 Napi::Value Workbook::UpdateCfRule(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const Napi::Object in = ArgObject(info, 2);
   CheckedSpecReader reader(env);
   CfRuleRef ref;
@@ -678,9 +669,6 @@ Napi::Value Workbook::UpdateCfRule(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::RemoveConditionalFormatAt(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   CheckedSpecReader reader(env);
   CfRuleRef ref;
   if (!ReadCfRuleRef(reader, info, 1, &ref)) {
@@ -693,9 +681,6 @@ Napi::Value Workbook::RemoveConditionalFormatAt(const Napi::CallbackInfo& info) 
 
 Napi::Value Workbook::SetCfRulePriority(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   CheckedSpecReader reader(env);
   CfRuleRef ref;
   if (!ReadCfRuleRef(reader, info, 1, &ref)) {
@@ -711,9 +696,6 @@ Napi::Value Workbook::SetCfRulePriority(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::ClearConditionalFormats(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t sheet = static_cast<std::size_t>(ArgU32(info, 0));
   return ValueOrThrow(env, fm_sheet_clear_cf_rules(handle_, sheet), env.Undefined());
 }

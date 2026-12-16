@@ -37,9 +37,6 @@ Napi::Value InputToJs(Napi::Env env, int32_t has, uint32_t row, uint32_t col, in
 // Returns the result range's top-left cell, the key `getDataTable` takes.
 Napi::Value Workbook::AddDataTable(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const Napi::Object spec = ArgObject(info, 1);
   CheckedSpecReader reader(env);
   fm_data_table_t table = FM_STRUCT_INIT(fm_data_table_t);
@@ -64,9 +61,6 @@ Napi::Value Workbook::AddDataTable(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetDataTable(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   int32_t present = 0;
   fm_data_table_t t = FM_STRUCT_INIT(fm_data_table_t);
   const fm_status_t rc =

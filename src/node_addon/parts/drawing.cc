@@ -121,9 +121,6 @@ Napi::Value ProbeImage(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::ListDrawingObjects(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const uint32_t sheet = ArgU32(info, 0);
   return ListOrThrow<fm_drawing_object_info_t>(
       env, [&](size_t* n) { return fm_sheet_get_drawing_object_count(handle_, sheet, n); },
@@ -133,9 +130,6 @@ Napi::Value Workbook::ListDrawingObjects(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetDrawingObject(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   fm_drawing_object_info_t o = FM_STRUCT_INIT(fm_drawing_object_info_t);
   int32_t present = 0;
   const fm_status_t rc = fm_sheet_get_drawing_object(handle_, ArgU32(info, 0), ArgU32(info, 1), &present, &o);
@@ -144,9 +138,6 @@ Napi::Value Workbook::GetDrawingObject(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetImage(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   int32_t present = 0;
   const uint8_t* bytes = nullptr;
   size_t len = 0;
@@ -190,9 +181,6 @@ Napi::Object CellPictureToJs(Napi::Env env, const fm_cell_picture_t& picture) {
 
 Napi::Value Workbook::GetCellPicture(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   int32_t present = 0;
   fm_cell_picture_t picture = FM_STRUCT_INIT(fm_cell_picture_t);
   const fm_status_t rc =
@@ -202,9 +190,6 @@ Napi::Value Workbook::GetCellPicture(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetCellPictureById(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   int32_t present = 0;
   fm_cell_picture_t picture = FM_STRUCT_INIT(fm_cell_picture_t);
   const fm_status_t rc = fm_workbook_get_cell_picture(handle_, ArgU32(info, 0), &present, &picture);
@@ -213,9 +198,6 @@ Napi::Value Workbook::GetCellPictureById(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SetPictureValue(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   fm_value_t value{};
   value.kind = FM_VALUE_KIND_PICTURE;
   value.u.picture_id = ArgU32(info, 3);
@@ -225,9 +207,6 @@ Napi::Value Workbook::SetPictureValue(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SetCellPicture(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   // `null` removes the picture and does nothing when there is none; an omitted `altText` is none.
   CheckedSpecReader reader(env);
   Napi::Object in;
@@ -259,9 +238,6 @@ Napi::Value Workbook::SetCellPicture(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::InsertImage(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   BytesWithOpts args;
   if (!ReadBytesWithOpts(info, args)) {
     return env.Undefined();
@@ -283,9 +259,6 @@ Napi::Value Workbook::RemoveDrawing(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::UpdateDrawing(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   CheckedSpecReader reader(env);
   std::string name;
   std::string description;
@@ -302,9 +275,6 @@ Napi::Value Workbook::SetDrawingZOrder(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SnapshotDrawing(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   uint8_t* bytes = nullptr;
   size_t len = 0;
   const fm_status_t rc = fm_sheet_snapshot_drawing(handle_, ArgU32(info, 0), ArgU32(info, 1), &bytes, &len);
@@ -313,9 +283,6 @@ Napi::Value Workbook::SnapshotDrawing(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::RestoreDrawing(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   BytesWithOpts args;
   if (!ReadBytesWithOpts(info, args)) {
     return env.Undefined();

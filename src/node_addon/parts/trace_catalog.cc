@@ -28,9 +28,6 @@ Napi::Value TraceToArray(const Napi::CallbackInfo& info, const fm_workbook_t* ha
   const uint32_t col = Workbook::ArgU32(info, 2);
   const uint32_t depth = Workbook::ArgU32(info, 3);
   Napi::Array arr = Napi::Array::New(env);
-  if (handle == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   fm_cell_nodes_t* nodes = nullptr;
   fm_status_t rc = fn(handle, sheet, row, col, depth, &nodes);
   if (rc != 0) {
@@ -100,9 +97,6 @@ Napi::Value Workbook::Dependents(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetSpill(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const uint32_t sheet = ArgU32(info, 0);
   const uint32_t row = ArgU32(info, 1);
   const uint32_t col = ArgU32(info, 2);
@@ -116,9 +110,6 @@ Napi::Value Workbook::GetSpill(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetArrayFormula(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   fm_array_formula_info_t array = FM_STRUCT_INIT(fm_array_formula_info_t);
   int32_t present = 0;
   const fm_status_t rc =
@@ -153,9 +144,6 @@ Napi::Value Workbook::GetExternalLinkCount(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetExternalLink(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   fm_external_link_info_t rec = FM_STRUCT_INIT(fm_external_link_info_t);
   const fm_status_t rc = fm_workbook_get_external_link_at(handle_, ArgU32(info, 0), &rec);
   if (rc != 0) {

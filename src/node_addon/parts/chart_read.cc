@@ -491,9 +491,6 @@ Napi::Object ChartDataToJs(Napi::Env env, const fm_chart_data_t* data, fm_status
 
 Napi::Value Workbook::GetChartProperties(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   int32_t present = 0;
   fm_chart_t* raw = nullptr;
   fm_status_t rc = fm_sheet_get_chart(handle_, ArgU32(info, 0), ArgU32(info, 1), &present, &raw);
@@ -518,9 +515,6 @@ static Napi::Value ReadOpenedChartData(Napi::Env env, fm_chart_data_t* raw, int3
 
 Napi::Value Workbook::GetChartData(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   int32_t present = 0;
   fm_chart_data_t* raw = nullptr;
   const fm_status_t rc = fm_sheet_get_chart_data(handle_, ArgU32(info, 0), ArgU32(info, 1), &present, &raw);
@@ -529,9 +523,6 @@ Napi::Value Workbook::GetChartData(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::PreviewChartData(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   Napi::Object spec;
   if (!PatchObjectArg(info, 2, &spec)) {
     return env.Undefined();

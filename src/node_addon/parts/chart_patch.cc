@@ -494,9 +494,6 @@ bool ReadIndexList(CheckedSpecReader& r, const Napi::CallbackInfo& info, size_t 
 
 Napi::Value Workbook::InsertChart(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   CheckedSpecReader reader(env);
   const Napi::Object spec = ArgObject(info, 1);
   std::string source;
@@ -535,9 +532,6 @@ Napi::Value Workbook::InsertChart(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SetChartType(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   // `options` is optional: `{ barDirection?, grouping? }`.
   int32_t bar_direction = FM_CHART_BAR_DIRECTION_COLUMN;
   int32_t grouping = FM_CHART_GROUPING_CLUSTERED;
@@ -561,9 +555,6 @@ Napi::Value Workbook::SetChartType(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SetChartTitle(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   // The registration guard requires `title`; a wrong type throws as the WASM
   // reader does.
   const Napi::Value arg = info[2];
@@ -587,9 +578,6 @@ Napi::Value Workbook::SetChartTitle(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SetChartLegend(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   // `null` removes the legend.
   if (info[2].IsNull()) {
     return ValueOrThrow(env, fm_sheet_set_chart_legend(handle_, ArgU32(info, 0), ArgU32(info, 1), nullptr),
@@ -616,9 +604,6 @@ Napi::Value Workbook::SetChartLegend(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::UpdateChartLegend(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   Napi::Object spec;
   if (!PatchObjectArg(info, 2, &spec)) {
     return env.Undefined();
@@ -646,9 +631,6 @@ Napi::Value Workbook::UpdateChartLegend(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SetChartAxis(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   Napi::Object spec;
   if (!PatchObjectArg(info, 3, &spec)) {
     return env.Undefined();
@@ -686,9 +668,6 @@ Napi::Value Workbook::SetChartAxis(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SetChartDisplay(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   Napi::Object spec;
   if (!PatchObjectArg(info, 2, &spec)) {
     return env.Undefined();
@@ -710,9 +689,6 @@ Napi::Value Workbook::SetChartDisplay(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SetChartSeries(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   Napi::Object spec;
   if (!PatchObjectArg(info, 4, &spec)) {
     return env.Undefined();
@@ -732,9 +708,6 @@ Napi::Value Workbook::SetChartSeries(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::UpdateChartPoint(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   Napi::Object spec;
   if (!PatchObjectArg(info, 5, &spec)) {
     return env.Undefined();
@@ -755,9 +728,6 @@ Napi::Value Workbook::UpdateChartPoint(const Napi::CallbackInfo& info) {
 // `null` clears every member, which removes the override.
 Napi::Value Workbook::SetChartPoint(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   fm_chart_point_patch_t patch = FM_STRUCT_INIT(fm_chart_point_patch_t);
   if (!info[5].IsNull()) {
     Napi::Object spec;
@@ -779,9 +749,6 @@ Napi::Value Workbook::SetChartPoint(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SetChartPlot(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   Napi::Object spec;
   if (!PatchObjectArg(info, 3, &spec)) {
     return env.Undefined();
@@ -803,9 +770,6 @@ Napi::Value Workbook::SetChartPlot(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SetChartFilter(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   CheckedSpecReader reader(env);
   std::vector<uint32_t> series;
   std::vector<uint32_t> categories;
@@ -822,9 +786,6 @@ Napi::Value Workbook::SetChartFilter(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::AddChartSeries(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   Napi::Object spec;
   if (!PatchObjectArg(info, 3, &spec)) {
     return env.Undefined();
@@ -844,9 +805,6 @@ Napi::Value Workbook::AddChartSeries(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::RemoveChartSeries(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   return ValueOrThrow(
       env, fm_sheet_remove_chart_series(handle_, ArgU32(info, 0), ArgU32(info, 1), ArgU32(info, 2), ArgU32(info, 3)),
       env.Undefined());
@@ -854,9 +812,6 @@ Napi::Value Workbook::RemoveChartSeries(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SetChartSource(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   CheckedSpecReader reader(env);
   const int32_t header_row = HeaderModeArg(reader, info, 4, "headerRow");
   const int32_t header_column = HeaderModeArg(reader, info, 5, "headerColumn");

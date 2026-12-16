@@ -55,9 +55,6 @@ Napi::Object ColumnBreakToJs(Napi::Env env, const fm_column_break_t& brk) {
 
 Napi::Value Workbook::SheetStringGetter(const Napi::CallbackInfo& info, SheetStringGetFn getter) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const char* text = nullptr;
   const fm_status_t rc = getter(handle_, ArgU32(info, 0), &text);
   return ValueOrThrow(env, rc, JsStringOrNull(env, text));
@@ -65,7 +62,7 @@ Napi::Value Workbook::SheetStringGetter(const Napi::CallbackInfo& info, SheetStr
 
 // `null` reaches the C setter as NULL (remove the element); anything but a string or `null` is a type error.
 Napi::Value Workbook::SheetStringSetter(const Napi::CallbackInfo& info, SheetStringSetFn setter) {
-  if (handle_ != nullptr && !info[1].IsNull() && !info[1].IsString()) {
+  if (!info[1].IsNull() && !info[1].IsString()) {
     ThrowPositionalTypeError(info.Env(), 1, "must be a string or null");
     return info.Env().Undefined();
   }
@@ -121,9 +118,6 @@ Napi::Value Workbook::SetSheetSheetPrXml(const Napi::CallbackInfo& info) {
 // `null` when the sheet has no `<tabColor>` (the C ABI reports kind None).
 Napi::Value Workbook::GetSheetTabColor(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   fm_color_t color{};
   const fm_status_t rc = fm_sheet_get_tab_color(handle_, ArgU32(info, 0), &color);
   return ValueOrThrow(env, rc, ColorSpecOrNull(env, color));
@@ -147,9 +141,6 @@ Napi::Value Workbook::SetSheetTabColor(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetSheetPrintArea(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   std::vector<fm_cell_rect_t> found;
   const uint32_t sheet = ArgU32(info, 0);
   const fm_status_t rc = FillCallerBuffer(found, [&](fm_cell_rect_t* out, size_t capacity, size_t* count) {
@@ -167,9 +158,6 @@ Napi::Value Workbook::GetSheetPrintArea(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SetSheetPrintArea(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   CheckedSpecReader reader(env);
   std::vector<fm_cell_rect_t> ranges;
   if (!ReadCellRects(reader, info[1], "ranges", &ranges)) {
@@ -181,9 +169,6 @@ Napi::Value Workbook::SetSheetPrintArea(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetSheetPrintTitles(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   fm_print_titles_t titles = FM_STRUCT_INIT(fm_print_titles_t);
   const fm_status_t rc = fm_sheet_get_print_titles(handle_, ArgU32(info, 0), &titles);
   if (rc != 0) {
@@ -194,9 +179,6 @@ Napi::Value Workbook::GetSheetPrintTitles(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SetSheetPrintTitles(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const uint32_t sheet = ArgU32(info, 0);
   // `null` removes both axes.
   if (info[1].IsNull()) {
@@ -229,9 +211,6 @@ Napi::Value Workbook::SetSheetPrintTitles(const Napi::CallbackInfo& info) {
 // `info[2]` is the break record, or `null` to remove the break at `info[1]`.
 Napi::Value Workbook::SetRowBreak(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t sheet = static_cast<std::size_t>(ArgU32(info, 0));
   const uint32_t row = ArgU32(info, 1);
   if (info[2].IsNull()) {
@@ -256,9 +235,6 @@ Napi::Value Workbook::SetRowBreak(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SetColumnBreak(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t sheet = static_cast<std::size_t>(ArgU32(info, 0));
   const uint32_t col = ArgU32(info, 1);
   if (info[2].IsNull()) {
@@ -283,18 +259,12 @@ Napi::Value Workbook::SetColumnBreak(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::ClearSheetBreaks(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   return ValueOrThrow(env, fm_sheet_clear_breaks(handle_, ArgU32(info, 0)), env.Undefined());
 }
 
 Napi::Value Workbook::BreaksArray(const Napi::CallbackInfo& info, bool rows) {
   Napi::Env env = info.Env();
   Napi::Array items = Napi::Array::New(env);
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const uint32_t sheet = ArgU32(info, 0);
   std::size_t count = 0;
   const fm_status_t count_rc = rows ? fm_sheet_get_row_break_count(handle_, sheet, &count)
@@ -400,9 +370,6 @@ Napi::Value Workbook::UpdateSheetHeaderFooter(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetSheetPageSetup(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   fm_page_setup_t setup = FM_STRUCT_INIT(fm_page_setup_t);
   const fm_status_t rc = fm_sheet_get_page_setup(handle_, ArgU32(info, 0), &setup);
   if (rc != 0) {
@@ -425,9 +392,6 @@ Napi::Value Workbook::GetSheetPageSetup(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetSheetPageMargins(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   fm_page_margins_t margins = FM_STRUCT_INIT(fm_page_margins_t);
   const fm_status_t rc = fm_sheet_get_page_margins(handle_, ArgU32(info, 0), &margins);
   if (rc != 0) {
@@ -523,9 +487,6 @@ void SetPaginationDetail(Napi::Env env, Napi::Object result, const fm_pagination
 
 Napi::Value Workbook::Paginate(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   if (info.Length() < 1 || !info[0].IsNumber()) {
     ThrowArgumentTypeError(env, "sheet", "must be a number");
     return env.Undefined();
@@ -573,9 +534,6 @@ Napi::Value Workbook::Paginate(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetSheetPrintOptions(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   fm_print_options_t options = FM_STRUCT_INIT(fm_print_options_t);
   const fm_status_t rc = fm_sheet_get_print_options(handle_, ArgU32(info, 0), &options);
   if (rc != 0) {
@@ -595,9 +553,6 @@ Napi::Value Workbook::GetSheetPrintOptions(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetSheetHeaderFooter(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   fm_header_footer_t hf = FM_STRUCT_INIT(fm_header_footer_t);
   const fm_status_t rc = fm_sheet_get_header_footer(handle_, ArgU32(info, 0), &hf);
   if (rc != 0) {

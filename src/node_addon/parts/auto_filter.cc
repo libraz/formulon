@@ -330,9 +330,6 @@ bool ReadAutoFilter(CheckedSpecReader& reader, const Napi::CallbackInfo& info, s
 // is (sheet, table, ...).
 Napi::Value GetAutoFilterImpl(const Napi::CallbackInfo& info, const fm_workbook_t* wb, bool table) {
   Napi::Env env = info.Env();
-  if (wb == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const size_t sheet = Workbook::ArgU32(info, 0);
   const size_t table_index = table ? Workbook::ArgU32(info, 1) : 0;
   fm_auto_filter_t af = FM_STRUCT_INIT(fm_auto_filter_t);
@@ -345,9 +342,6 @@ Napi::Value GetAutoFilterImpl(const Napi::CallbackInfo& info, const fm_workbook_
 
 Napi::Value EvaluateAutoFilterImpl(const Napi::CallbackInfo& info, const fm_workbook_t* wb, bool table) {
   Napi::Env env = info.Env();
-  if (wb == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const size_t sheet = Workbook::ArgU32(info, 0);
   const size_t table_index = table ? Workbook::ArgU32(info, 1) : 0;
   auto call = [&](uint8_t* buf, size_t cap, size_t* count, uint32_t* first) {
@@ -380,9 +374,6 @@ Napi::Value EvaluateAutoFilterImpl(const Napi::CallbackInfo& info, const fm_work
 Napi::Value SetAutoFilterImpl(const Napi::CallbackInfo& info, fm_workbook_t* const& handle, size_t filter_idx,
                               bool table) {
   Napi::Env env = info.Env();
-  if (handle == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const size_t sheet = Workbook::ArgU32(info, 0);
   const size_t table_index = table ? Workbook::ArgU32(info, 1) : 0;
   if (info[filter_idx].IsNull()) {

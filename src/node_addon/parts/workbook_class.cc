@@ -426,9 +426,6 @@ Napi::Object Workbook::ArgObject(const Napi::CallbackInfo& info, size_t idx) {
 
 Napi::Value Workbook::InvokeRowColEdit(const Napi::CallbackInfo& info, RowColEditFn fn) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t sheet = ArgU32(info, 0);
   const uint32_t first = ArgU32(info, 1);
   const uint32_t last = ArgU32(info, 2);

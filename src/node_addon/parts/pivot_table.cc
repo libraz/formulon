@@ -62,9 +62,6 @@ Napi::Value Workbook::PivotRename(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::PivotSetAnchor(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   // The anchor is one cell, `{ row, col }`.
   CheckedSpecReader reader(env);
   Napi::Object anchor;
@@ -98,9 +95,6 @@ Napi::Value Workbook::PivotUpdateGrandTotals(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::PivotUpdateStyleOptions(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t sheet = static_cast<std::size_t>(ArgU32(info, 0));
   const std::size_t pivot_index = static_cast<std::size_t>(ArgU32(info, 1));
   const Napi::Object style = ArgObject(info, 2);
@@ -122,9 +116,6 @@ Napi::Value Workbook::PivotUpdateStyleOptions(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::PivotGetLayout(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t sheet = static_cast<std::size_t>(ArgU32(info, 0));
   const std::size_t pivot_index = static_cast<std::size_t>(ArgU32(info, 1));
   std::int32_t layout = FM_PIVOT_REPORT_LAYOUT_COMPACT;
@@ -146,9 +137,6 @@ Napi::Value Workbook::PivotCacheId(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::PivotName(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t sheet = static_cast<std::size_t>(ArgU32(info, 0));
   const std::size_t pivot_index = static_cast<std::size_t>(ArgU32(info, 1));
   const char* name = nullptr;
@@ -158,9 +146,6 @@ Napi::Value Workbook::PivotName(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetPivotIndex(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t sheet = static_cast<std::size_t>(ArgU32(info, 0));
   const std::string name = ArgString(info, 1);
   std::size_t index = 0;
@@ -186,9 +171,6 @@ Napi::Value Workbook::ResolvePivotRuntimeId(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::PivotGetGrandTotals(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t sheet = static_cast<std::size_t>(ArgU32(info, 0));
   const std::size_t pivot_index = static_cast<std::size_t>(ArgU32(info, 1));
   fm_pivot_grand_totals_t totals = FM_STRUCT_INIT(fm_pivot_grand_totals_t);
@@ -208,9 +190,6 @@ using PivotFieldOrderGetter = fm_status_t (*)(const fm_workbook_t*, size_t, size
 
 Napi::Value GetPivotFieldOrder(const Napi::CallbackInfo& info, const fm_workbook_t* handle, PivotFieldOrderGetter fn) {
   Napi::Env env = info.Env();
-  if (handle == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t sheet = static_cast<std::size_t>(Workbook::ArgU32(info, 0));
   const std::size_t pivot_index = static_cast<std::size_t>(Workbook::ArgU32(info, 1));
   std::vector<uint32_t> data;
@@ -236,9 +215,6 @@ Napi::Value Workbook::PivotRowFieldOrder(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::PivotGetStyleOptions(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t sheet = static_cast<std::size_t>(ArgU32(info, 0));
   const std::size_t pivot_index = static_cast<std::size_t>(ArgU32(info, 1));
   fm_pivot_style_options_t style = FM_STRUCT_INIT(fm_pivot_style_options_t);
@@ -274,9 +250,6 @@ Napi::Value Workbook::PivotFieldCount(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::PivotFieldAt(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const PivotFieldArgs args = ReadPivotField(info);
   fm_pivot_field_info_t field = FM_STRUCT_INIT(fm_pivot_field_info_t);
   const fm_status_t rc = fm_sheet_get_pivot_field_at(handle_, args.sheet, args.pivot_index, args.field_index, &field);
@@ -317,9 +290,6 @@ Napi::Value Workbook::PivotFieldItemCount(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::PivotFieldItemAt(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const PivotFieldArgs args = ReadPivotField(info);
   const std::size_t item_index = static_cast<std::size_t>(ArgU32(info, 3));
   fm_pivot_item_info_t item = FM_STRUCT_INIT(fm_pivot_item_info_t);
@@ -348,9 +318,6 @@ Napi::Value Workbook::PivotFieldSetAxis(const Napi::CallbackInfo& info) {
 // `item` is a new item's name, or `{ cacheIndex }` to bring in the cache's shared item at that position.
 Napi::Value Workbook::PivotFieldAddItem(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const PivotFieldArgs field = ReadPivotField(info);
   const int32_t visible = ArgFlag(info, 4);
   if (env.IsExceptionPending()) {
@@ -385,9 +352,6 @@ Napi::Value Workbook::PivotFieldAddItem(const Napi::CallbackInfo& info) {
 // `numberFormat` and `sortByField`.
 Napi::Value Workbook::PivotUpdateField(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const PivotFieldArgs field = ReadPivotField(info);
   const Napi::Object spec = ArgObject(info, 3);
   CheckedSpecReader reader(env);
@@ -416,9 +380,6 @@ Napi::Value Workbook::PivotUpdateField(const Napi::CallbackInfo& info) {
 // Every member is optional: an omitted key keeps the stored value, and `null` clears `caption`.
 Napi::Value Workbook::PivotUpdateFieldItem(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const PivotFieldArgs field = ReadPivotField(info);
   const std::size_t item_index = static_cast<std::size_t>(ArgU32(info, 3));
   const Napi::Object spec = ArgObject(info, 4);
@@ -443,9 +404,6 @@ Napi::Value Workbook::PivotFieldClearItems(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::PivotGetOptions(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t sheet = static_cast<std::size_t>(ArgU32(info, 0));
   const std::size_t pivot_index = static_cast<std::size_t>(ArgU32(info, 1));
   fm_pivot_options_t o = FM_STRUCT_INIT(fm_pivot_options_t);
@@ -486,9 +444,6 @@ Napi::Value Workbook::PivotGetOptions(const Napi::CallbackInfo& info) {
 // Every member is optional: an omitted key keeps the pivot's current value, and `null` clears a caption.
 Napi::Value Workbook::PivotUpdateOptions(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t sheet = static_cast<std::size_t>(ArgU32(info, 0));
   const std::size_t pivot_index = static_cast<std::size_t>(ArgU32(info, 1));
   const Napi::Object spec = ArgObject(info, 2);
@@ -540,9 +495,6 @@ Napi::Value Workbook::PivotUpdateOptions(const Napi::CallbackInfo& info) {
 // `excludeDataField` is optional: omitted counts every data field's name as taken.
 Napi::Value Workbook::PivotDataFieldDefaultName(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t sheet = static_cast<std::size_t>(ArgU32(info, 0));
   const std::size_t pivot_index = static_cast<std::size_t>(ArgU32(info, 1));
   const std::size_t field_index = static_cast<std::size_t>(ArgU32(info, 2));
@@ -561,9 +513,6 @@ Napi::Value Workbook::PivotProject(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::PivotProjectionPending(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   int32_t pending = 0;
   const fm_status_t rc = fm_sheet_is_pivot_projection_pending(handle_, static_cast<std::size_t>(ArgU32(info, 0)),
                                                               static_cast<std::size_t>(ArgU32(info, 1)), &pending);
@@ -572,9 +521,6 @@ Napi::Value Workbook::PivotProjectionPending(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetPivotSpill(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   fm_spill_info_t spill = FM_STRUCT_INIT(fm_spill_info_t);
   int32_t present = 0;
   const fm_status_t rc = fm_sheet_get_pivot_spill(handle_, static_cast<std::size_t>(ArgU32(info, 0)),
@@ -592,9 +538,6 @@ Napi::Value Workbook::PivotShowDetails(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::PivotFieldSetSubtotalFunctions(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const PivotFieldArgs field = ReadPivotField(info);
   CheckedSpecReader reader(env);
   Napi::Array list;
@@ -619,9 +562,6 @@ Napi::Value Workbook::PivotFieldSetSubtotalFunctions(const Napi::CallbackInfo& i
 
 Napi::Value Workbook::PivotFieldSetDateGroup(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const PivotFieldArgs field = ReadPivotField(info);
   // A null grouping removes the field's date grouping.
   if (IsNullish(info[3])) {
@@ -649,9 +589,6 @@ Napi::Value Workbook::PivotFieldSetDateGroup(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::PivotFieldSetNumericGroup(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const PivotFieldArgs field = ReadPivotField(info);
   // A null grouping removes the field's numeric grouping.
   if (IsNullish(info[3])) {
@@ -678,9 +615,6 @@ Napi::Value Workbook::PivotFieldSetNumericGroup(const Napi::CallbackInfo& info) 
 
 Napi::Value Workbook::PivotFieldGetDateGroup(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const PivotFieldArgs field = ReadPivotField(info);
   fm_pivot_date_group_t group = FM_STRUCT_INIT(fm_pivot_date_group_t);
   int32_t present = 0;
@@ -701,9 +635,6 @@ Napi::Value Workbook::PivotFieldGetDateGroup(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::PivotFieldGetNumericGroup(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const PivotFieldArgs field = ReadPivotField(info);
   fm_pivot_numeric_group_t group = FM_STRUCT_INIT(fm_pivot_numeric_group_t);
   int32_t present = 0;
@@ -722,9 +653,6 @@ Napi::Value Workbook::PivotFieldGetNumericGroup(const Napi::CallbackInfo& info) 
 
 Napi::Value Workbook::InvokePivotFieldOrder(const Napi::CallbackInfo& info, PivotFieldOrderFn fn) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t sheet = static_cast<std::size_t>(ArgU32(info, 0));
   const std::size_t pivot_index = static_cast<std::size_t>(ArgU32(info, 1));
   Napi::Array array;
@@ -772,9 +700,6 @@ Napi::Value Workbook::PivotDataFieldCount(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::PivotDataFieldAdd(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t sheet = static_cast<std::size_t>(ArgU32(info, 0));
   const std::size_t pivot_index = static_cast<std::size_t>(ArgU32(info, 1));
   Napi::Object spec = ArgObject(info, 2);
@@ -793,9 +718,6 @@ Napi::Value Workbook::PivotDataFieldAdd(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::PivotDataFieldAt(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const PivotFieldArgs args = ReadPivotField(info);
   fm_pivot_data_field_t spec = FM_STRUCT_INIT(fm_pivot_data_field_t);
   const fm_status_t rc =
@@ -820,9 +742,6 @@ Napi::Value Workbook::PivotDataFieldClear(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::PivotDataFieldSet(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t sheet = static_cast<std::size_t>(ArgU32(info, 0));
   const std::size_t pivot_index = static_cast<std::size_t>(ArgU32(info, 1));
   const std::size_t data_field_index = static_cast<std::size_t>(ArgU32(info, 2));
@@ -903,9 +822,6 @@ FilterOperand ReadFilterOperand(CheckedSpecReader& reader, const Napi::Object& o
 
 Napi::Value Workbook::PivotFilterAt(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t sheet = static_cast<std::size_t>(ArgU32(info, 0));
   const std::size_t pivot_index = static_cast<std::size_t>(ArgU32(info, 1));
   const std::size_t filter_index = static_cast<std::size_t>(ArgU32(info, 2));
@@ -926,9 +842,6 @@ Napi::Value Workbook::PivotFilterAt(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::PivotFilterAdd(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t sheet = static_cast<std::size_t>(ArgU32(info, 0));
   const std::size_t pivot_index = static_cast<std::size_t>(ArgU32(info, 1));
   Napi::Object spec = ArgObject(info, 2);

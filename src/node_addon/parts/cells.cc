@@ -28,9 +28,6 @@ using CellTextFn = fm_status_t (*)(fm_workbook_t*, size_t, uint32_t, uint32_t, c
 
 Napi::Value InvokeCellText(const Napi::CallbackInfo& info, fm_workbook_t* handle, CellTextFn fn) {
   Napi::Env env = info.Env();
-  if (handle == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const CellAddressArgs address = ReadCellAddress(info);
   const std::string text = Workbook::ArgString(info, 3);
   fm_status_t rc = fn(handle, address.sheet, address.row, address.col, text.c_str());
@@ -58,9 +55,6 @@ Napi::Value Workbook::SetBool(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SetError(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   // The registration guard requires `errorCode`: a zero default would
   // silently write `#NULL!`.
   const CellAddressArgs address = ReadCellAddress(info);
@@ -80,9 +74,6 @@ Napi::Value Workbook::SetCellPhonetic(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SetCellPhoneticRuns(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const CellAddressArgs address = ReadCellAddress(info);
   Napi::Array runs;
   if (!ArrayArg(info, 3, &runs)) {
@@ -133,9 +124,6 @@ Napi::Value Workbook::SetCellPhoneticRuns(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SetCellPhoneticProperties(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   // `null` resets the cell to the unstated triple; `stated` is read-only and ignored.
   const CellAddressArgs address = ReadCellAddress(info);
   CheckedSpecReader reader(env);
@@ -169,9 +157,6 @@ Napi::Value Workbook::SetFormula(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetValue(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const CellAddressArgs address = ReadCellAddress(info);
   fm_value_t v{};
   fm_status_t rc = fm_sheet_get_value(handle_, address.sheet, address.row, address.col, &v);
@@ -180,9 +165,6 @@ Napi::Value Workbook::GetValue(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetCellPhonetic(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const CellAddressArgs address = ReadCellAddress(info);
   int32_t present = 0;
   const char* text = nullptr;
@@ -199,9 +181,6 @@ Napi::Value Workbook::GetCellPhoneticRunCount(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetCellPhoneticRun(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const CellAddressArgs address = ReadCellAddress(info);
   fm_phonetic_run_t run{};
   const fm_status_t rc =
@@ -218,9 +197,6 @@ Napi::Value Workbook::GetCellPhoneticRun(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetCellPhoneticProperties(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const CellAddressArgs address = ReadCellAddress(info);
   fm_phonetic_properties_t record = FM_STRUCT_INIT(fm_phonetic_properties_t);
   const fm_status_t rc =
@@ -238,9 +214,6 @@ Napi::Value Workbook::GetCellPhoneticProperties(const Napi::CallbackInfo& info) 
 
 Napi::Value Workbook::GetCellShowPhonetic(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const CellAddressArgs address = ReadCellAddress(info);
   int32_t show = 0;
   const fm_status_t rc = fm_sheet_get_cell_show_phonetic(handle_, address.sheet, address.row, address.col, &show);
@@ -249,9 +222,6 @@ Napi::Value Workbook::GetCellShowPhonetic(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::IsCellStale(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const CellAddressArgs address = ReadCellAddress(info);
   int32_t stale = 0;
   const fm_status_t rc = fm_sheet_is_cell_stale(handle_, address.sheet, address.row, address.col, &stale);
@@ -271,9 +241,6 @@ Napi::Value Workbook::SetCellShowPhonetic(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::EvaluateFormulaArray(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const CellAddressArgs address = ReadCellAddress(info);
   const std::string formula = ArgString(info, 3);
 
@@ -291,9 +258,6 @@ Napi::Value Workbook::EvaluateFormulaArray(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::EvaluateConditionalFormula(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const CellAddressArgs address = ReadCellAddress(info);
   const uint32_t anchor_row = ArgU32(info, 3);
   const uint32_t anchor_col = ArgU32(info, 4);
@@ -306,9 +270,6 @@ Napi::Value Workbook::EvaluateConditionalFormula(const Napi::CallbackInfo& info)
 
 Napi::Value Workbook::GetLambdaText(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const CellAddressArgs address = ReadCellAddress(info);
   int32_t present = 0;
   const char* text = nullptr;
@@ -325,9 +286,6 @@ using FormulaTextFn = fm_status_t (*)(const fm_workbook_t*, size_t, uint32_t, ui
 
 Napi::Value FormulaTextResult(const Napi::CallbackInfo& info, const fm_workbook_t* handle, FormulaTextFn fn) {
   Napi::Env env = info.Env();
-  if (handle == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const CellAddressArgs address = ReadCellAddress(info);
   const char* formula = nullptr;
   int32_t present = 0;
@@ -402,9 +360,6 @@ Napi::Value CellsPageResult(Napi::Env env, fm_cell_range_t* page, fm_status_t rc
 
 Napi::Value Workbook::GetCellsInRange(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   // The guard checked `cursor` as a safe integer and `limit` as uint32 when present.
   const uint64_t cursor = static_cast<uint64_t>(NumberArg(info, 2, 0.0));
   const uint32_t limit = ArgU32(info, 3);
@@ -420,9 +375,6 @@ Napi::Value Workbook::GetCellsInRange(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::ListInvalidCells(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const uint64_t cursor = static_cast<uint64_t>(NumberArg(info, 1, 0.0));
   const uint32_t limit = ArgU32(info, 2);
   fm_cell_range_t* page = nullptr;
@@ -432,9 +384,6 @@ Napi::Value Workbook::ListInvalidCells(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::ValidateValue(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   std::string text;
   fm_value_t value{};
   if (!JsToValue(env, info[3], &value, &text)) {
@@ -455,9 +404,6 @@ Napi::Value Workbook::ValidateValue(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetDisplayText(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const CellAddressArgs address = ReadCellAddress(info);
   const char* text = nullptr;
   int32_t display_status = 0;
@@ -468,9 +414,6 @@ Napi::Value Workbook::GetDisplayText(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::FormatValue(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   std::string text;
   fm_value_t value{};
   if (!JsToValue(env, info[0], &value, &text)) {

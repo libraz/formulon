@@ -27,9 +27,6 @@ Napi::Value SheetLayoutList(const Napi::CallbackInfo& info, const fm_workbook_t*
                             fm_status_t (*at_fn)(const fm_workbook_t*, size_t, size_t, Entry*),
                             Napi::Object (*to_js)(Napi::Env, const Entry&)) {
   Napi::Env env = info.Env();
-  if (handle == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t sheet = static_cast<std::size_t>(Workbook::ArgU32(info, 0));
   std::size_t count = 0;
   fm_status_t rc = count_fn(handle, sheet, &count);
@@ -78,9 +75,6 @@ using ColumnUnitFn = fm_status_t (*)(const fm_workbook_t*, size_t, double, int32
 
 Napi::Value ConvertColumnUnit(const Napi::CallbackInfo& info, const fm_workbook_t* handle, ColumnUnitFn fn) {
   Napi::Env env = info.Env();
-  if (handle == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   double out = 0.0;
   const fm_status_t rc = fn(handle, Workbook::ArgU32(info, 0), Workbook::ArgDouble(info, 2), ArgMode(info, 1), &out);
   return ValueOrThrow(env, rc, Napi::Number::New(env, out));
@@ -103,9 +97,6 @@ fm_status_t SetRangeFlag(const Napi::CallbackInfo& info, fm_workbook_t* wb,
 
 Napi::Value Workbook::GetSheetView(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t sheet = static_cast<std::size_t>(ArgU32(info, 0));
   fm_sheet_view_info_t v = FM_STRUCT_INIT(fm_sheet_view_info_t);
   fm_status_t rc = fm_sheet_get_view(handle_, sheet, &v);
@@ -136,9 +127,6 @@ Napi::Value Workbook::GetSheetView(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetVisibility(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   int32_t visibility = 0;
   const fm_status_t rc = fm_sheet_get_visibility(handle_, static_cast<std::size_t>(ArgU32(info, 0)), &visibility);
   return ValueOrThrow(env, rc, Napi::Number::New(env, visibility));
@@ -146,9 +134,6 @@ Napi::Value Workbook::GetVisibility(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetKind(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   int32_t kind = 0;
   const fm_status_t rc = fm_sheet_get_kind(handle_, static_cast<std::size_t>(ArgU32(info, 0)), &kind);
   return ValueOrThrow(env, rc, Napi::Number::New(env, kind));
@@ -156,9 +141,6 @@ Napi::Value Workbook::GetKind(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetChartsheetChart(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   int32_t present = 0;
   uint32_t object_id = 0;
   const fm_status_t rc =
@@ -168,9 +150,6 @@ Napi::Value Workbook::GetChartsheetChart(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetChartsheetProtection(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   int32_t present = 0;
   fm_chartsheet_protection_t p = FM_STRUCT_INIT(fm_chartsheet_protection_t);
   const fm_status_t rc =
@@ -190,9 +169,6 @@ Napi::Value Workbook::GetChartsheetProtection(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SetChartsheetProtection(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t sheet = static_cast<std::size_t>(ArgU32(info, 0));
   if (info[1].IsNull()) {
     return ValueOrThrow(env, fm_sheet_set_chartsheet_protection(handle_, sheet, nullptr), env.Undefined());
@@ -221,9 +197,6 @@ Napi::Value Workbook::SetVisibility(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetSheetProtection(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t sheet = static_cast<std::size_t>(ArgU32(info, 0));
   int32_t present = 0;
   fm_sheet_protection_t p = FM_STRUCT_INIT(fm_sheet_protection_t);
@@ -256,9 +229,6 @@ Napi::Value Workbook::GetSheetProtection(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SetSheetProtection(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t sheet = static_cast<std::size_t>(ArgU32(info, 0));
   // `null` unprotects the sheet.
   if (info[1].IsNull()) {
@@ -298,9 +268,6 @@ Napi::Value Workbook::SetSheetProtection(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::UpdateSheetProtection(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t sheet = static_cast<std::size_t>(ArgU32(info, 0));
   Napi::Object in = ArgObject(info, 1);
 
@@ -364,9 +331,6 @@ Napi::Value Workbook::UpdateSheetView(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetSheetSelection(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t sheet = static_cast<std::size_t>(ArgU32(info, 0));
   uint32_t row = 0;
   uint32_t col = 0;
@@ -394,9 +358,6 @@ Napi::Value Workbook::GetSheetSelection(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SetSheetSelection(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const std::size_t sheet = static_cast<std::size_t>(ArgU32(info, 0));
   const Napi::Object selection = ArgObject(info, 1);
   CheckedSpecReader reader(env);
@@ -481,9 +442,6 @@ Napi::Value Workbook::ClearColumnStyle(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetSheetFormatDefaults(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   fm_sheet_format_defaults_t d = FM_STRUCT_INIT(fm_sheet_format_defaults_t);
   const fm_status_t rc = fm_sheet_get_format_defaults(handle_, ArgU32(info, 0), &d);
   if (rc != 0) {
@@ -504,9 +462,6 @@ Napi::Value Workbook::GetSheetFormatDefaults(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::UpdateSheetFormatDefaults(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   // A patch: an omitted key keeps the stored value, `null` clears a nullable one.
   const Napi::Object spec = ArgObject(info, 1);
   CheckedSpecReader reader(env);
@@ -527,9 +482,6 @@ Napi::Value Workbook::UpdateSheetFormatDefaults(const Napi::CallbackInfo& info) 
 
 Napi::Value Workbook::GetCellRectPt(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const Napi::Object range = ArgObject(info, 1);
   CheckedSpecReader reader(env);
   fm_cell_rect_t cells{};
@@ -551,9 +503,6 @@ Napi::Value Workbook::GetCellRectPt(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetColumnWidthPt(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   double pt = 0.0;
   const fm_status_t rc = fm_sheet_get_column_width_pt(handle_, ArgU32(info, 0), ArgU32(info, 1), ArgMode(info, 2), &pt);
   return ValueOrThrow(env, rc, Napi::Number::New(env, pt));
@@ -561,9 +510,6 @@ Napi::Value Workbook::GetColumnWidthPt(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetRowHeightPt(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   double pt = 0.0;
   const fm_status_t rc = fm_sheet_get_row_height_pt(handle_, ArgU32(info, 0), ArgU32(info, 1), &pt);
   return ValueOrThrow(env, rc, Napi::Number::New(env, pt));
@@ -571,9 +517,6 @@ Napi::Value Workbook::GetRowHeightPt(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetWidthModel(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   fm_width_model_info_t model = FM_STRUCT_INIT(fm_width_model_info_t);
   const fm_status_t rc = fm_sheet_get_width_model(handle_, ArgU32(info, 0), ArgMode(info, 1), &model);
   if (rc != 0) {
@@ -661,9 +604,6 @@ void PullParallelU32(CheckedSpecReader& reader, const Napi::Array& first_arr, co
 
 Napi::Value Workbook::RangeStyleBases(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   CheckedSpecReader reader(env);
   fm_cell_rect_t rect{};
   if (!ReadCellRectArg(reader, info, 1, &rect)) {
@@ -674,9 +614,6 @@ Napi::Value Workbook::RangeStyleBases(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::ListCellXfIndices(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const uint32_t sheet = ArgU32(info, 0);
   fm_cell_rect_t rect = kWholeSheetRect;
   if (!IsNullish(info[1])) {
@@ -708,9 +645,6 @@ Napi::Value Workbook::ListCellXfIndices(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::ListShowPhoneticCells(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const uint32_t sheet = ArgU32(info, 0);
   fm_cell_rect_t rect = kWholeSheetRect;
   if (!IsNullish(info[1])) {
@@ -741,9 +675,6 @@ Napi::Value Workbook::ListShowPhoneticCells(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::RangeStyleBasesExcluding(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   const auto refused = [&env](const char* path, const char* constraint) {
     ThrowArgumentTypeError(env, path, constraint);
     return env.Undefined();
@@ -776,9 +707,6 @@ Napi::Value Workbook::RangeStyleBasesExcluding(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::RemapRangeStyle(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   Napi::Array from_arr;
   Napi::Array to_arr;
   if (!ArrayArg(info, 2, &from_arr) || !ArrayArg(info, 3, &to_arr)) {
@@ -811,9 +739,6 @@ Napi::Value Workbook::RemapRangeStyle(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SnapshotRangeStyle(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   CheckedSpecReader reader(env);
   fm_cell_rect_t rect{};
   if (!ReadCellRectArg(reader, info, 1, &rect)) {
@@ -828,9 +753,6 @@ Napi::Value Workbook::SnapshotRangeStyle(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::RestoreRangeStyle(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
   Napi::Uint8Array u8;
   if (!BytesArg(info, 1, &u8)) {
     ThrowArgumentTypeError(env, "bytes", "must be a Uint8Array");
