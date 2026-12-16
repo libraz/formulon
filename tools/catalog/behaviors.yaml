@@ -10508,30 +10508,28 @@ groups:
   # ENCODEURL singleton (cases under tests/oracle/cases/encodeurl.yaml).
   # RFC 3986 percent-encoding with uppercase hex; the unreserved set
   # (ALPHA / DIGIT / "-" / "." / "_" / "~") passes through, everything else
-  # is %HH-encoded over UTF-8 bytes. All perspectives are marked `diverged`
-  # because Mac Excel 365 ja-JP does not register ENCODEURL (#NAME? on every
-  # probe); see the seven skip-oracle entries in tests/divergence.yaml.
-  # Formulon implements the documented Microsoft 365 semantics (verified
-  # against the published reference) and unit tests cover the actual output.
+  # is %HH-encoded over UTF-8 bytes. Mac Excel 365 does not register
+  # ENCODEURL, and Mac profiles answer #NAME? as it does, so the Mac goldens
+  # match; unit tests cover the encoding under Windows profiles.
   # -------------------------------------------------------------------------
   - function: "ENCODEURL"
     aspect: "RFC 3986 percent-encoding"
     behaviors:
       - name: "ASCII space -> %20"
         probe: '=ENCODEURL("hello world")'
-        expected: diverged
+        expected: impl
       - name: "query-string reserved chars (?, =, &) percent-encoded"
         probe_regex: 'ENCODEURL\("[^"]*[?=&]'
-        expected: diverged
+        expected: impl
       - name: "RFC 3986 unreserved set (alnum + -_.~) passes through"
         probe_regex: 'ENCODEURL\("[A-Za-z0-9\-_.~]+"\)'
-        expected: diverged
+        expected: impl
       - name: "multibyte (UTF-8) input encoded byte-by-byte"
         probe_regex: 'ENCODEURL\("[^\x00-\x7f]'
-        expected: diverged
+        expected: impl
       - name: "percent self-encodes to %25"
         probe_regex: 'ENCODEURL\("[^"]*%'
-        expected: diverged
+        expected: impl
 
   # -------------------------------------------------------------------------
   # BIN2HEX (cases under tests/oracle/cases/engineering.yaml). Mirrors the
