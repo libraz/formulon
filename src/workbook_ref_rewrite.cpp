@@ -308,7 +308,7 @@ void rewrite_sheet_metadata_formulas(std::vector<Sheet>& sheets,
   }
 }
 
-bool rewrite_workbook_references(std::vector<Sheet>& sheets, std::vector<DefinedName>& defined_names,
+bool rewrite_workbook_references(std::vector<Sheet>& sheets, DefinedNameTable& defined_names,
                                  std::vector<TableMetadata>& tables,
                                  std::vector<std::unique_ptr<pivot::PivotCache>>& pivot_caches,
                                  const parser::RefTransform& transform,
@@ -343,10 +343,11 @@ bool rewrite_workbook_references(std::vector<Sheet>& sheets, std::vector<Defined
   return defined_names_changed;
 }
 
-bool rewrite_defined_names(std::vector<DefinedName>& names, const std::vector<const parser::RefTransform*>& per_sheet,
+bool rewrite_defined_names(DefinedNameTable& names, const std::vector<const parser::RefTransform*>& per_sheet,
                            const parser::RefTransform& unowned_transform) {
   bool any_changed = false;
-  for (DefinedName& entry : names) {
+  for (std::size_t i = 0; i < names.size(); ++i) {
+    const DefinedName& entry = names.entries()[i];
     const parser::RefTransform* transform = &unowned_transform;
     if (entry.local_sheet_id >= 0) {
       const std::size_t owner = static_cast<std::size_t>(entry.local_sheet_id);
@@ -354,7 +355,7 @@ bool rewrite_defined_names(std::vector<DefinedName>& names, const std::vector<co
         transform = per_sheet[owner];
       }
     }
-    any_changed |= rewrite_name_body_in_place(entry.formula, *transform);
+    any_changed |= rewrite_name_body_in_place(names.formula(i), *transform);
   }
   return any_changed;
 }

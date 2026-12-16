@@ -149,6 +149,7 @@ set(FORMULON_CORE_SOURCES
   src/row_cells.cpp
   src/sheet_copy_names.cpp
   src/sheet_name.cpp
+  src/defined_name_table.cpp
   src/sheet_row_col_edit.cpp
   src/sheet_spill.cpp
   src/sheet_name_casefold_data.cpp

@@ -17,6 +17,7 @@
 #include "auto_filter.h"
 #include "chart/chart_ref.h"
 #include "defined_name.h"
+#include "defined_name_table.h"
 #include "drawing/drawing_edit.h"
 #include "drawing/drawing_geometry.h"
 #include "drawing/slicer_edit.h"
@@ -725,7 +726,7 @@ void remap_vml_shape_anchors(Workbook& wb, Sheet& target, const StructuralEdit& 
 
 // Moves the cells and the line geometry of `target` through `edit`, with what hangs off them: extension ranges,
 // drawing anchors, form controls, OLE objects and slicers.
-void apply_physical_move(Workbook& wb, Sheet& target, std::vector<DefinedName>& defined_names, std::size_t sheet_index,
+void apply_physical_move(Workbook& wb, Sheet& target, DefinedNameTable& defined_names, std::size_t sheet_index,
                          const StructuralEdit& edit, bool& names_changed) {
   const std::uint32_t origin = edit.index;
   const std::uint32_t count = edit.count;
@@ -891,7 +892,7 @@ struct PreEditSnapshot {
 // graph and spill state that follow the edit.
 [[gnu::noinline]] void finish_row_col_edit(Workbook& wb, std::vector<Sheet>& sheets,
                                            const eval::RecalcEngine::LockedMutator& mutator,
-                                           std::vector<DefinedName>& defined_names, std::size_t sheet_index,
+                                           DefinedNameTable& defined_names, std::size_t sheet_index,
                                            const StructuralEdit& edit, bool names_changed,
                                            const TableLossTransform& local_rewrite, PreEditSnapshot& snapshot) {
   Sheet& target = sheets[sheet_index];
@@ -930,7 +931,7 @@ struct PreEditSnapshot {
     names_changed = true;
   }
   if (filters_after != filters_before) {
-    mark_row_visibility_dependents_dirty_locked(sheets, mutator, defined_names);
+    mark_row_visibility_dependents_dirty_locked(sheets, mutator, defined_names.entries());
   }
   reindex_after_row_col_edit(sheets, mutator, wb, sheet_index, names_changed, blocked_before_all, changed_tables);
   reregister_three_d_span_owners_after_row_col_edit(three_d_owners, sheets, mutator, wb, sheet_index, edit);
@@ -956,7 +957,7 @@ struct PreEditSnapshot {
 // and column geometry (drawing anchors included) stays.
 [[gnu::noinline]] Expected<void, Error> apply_row_col_edit_operation(Workbook& wb, std::vector<Sheet>& sheets,
                                                                      const eval::RecalcEngine::LockedMutator& mutator,
-                                                                     std::vector<DefinedName>& defined_names,
+                                                                     DefinedNameTable& defined_names,
                                                                      std::size_t sheet_index,
                                                                      const StructuralEdit& edit) {
   RETURN_IF_ERROR(detail::apply_row_col_edit(wb, sheet_index, edit));

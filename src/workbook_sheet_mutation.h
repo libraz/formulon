@@ -11,14 +11,15 @@
 #include <vector>
 
 #include "defined_name.h"
+#include "defined_name_table.h"
 #include "utils/error.h"
 #include "utils/expected.h"
 
 namespace formulon {
 
 Expected<void, Error> check_sheet_index(std::size_t sheet_index, std::size_t sheet_count);
-bool erase_filter_database_name(std::vector<DefinedName>& names, std::size_t sheet_index);
-bool erase_slicer_cache_names(std::vector<DefinedName>& names, const std::vector<std::string>& cache_names);
+bool erase_filter_database_name(DefinedNameTable& names, std::size_t sheet_index);
+bool erase_slicer_cache_names(DefinedNameTable& names, const std::vector<std::string>& cache_names);
 
 }  // namespace formulon
 

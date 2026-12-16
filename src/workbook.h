@@ -26,6 +26,7 @@
 #include "calc_settings.h"
 #include "default_content_type.h"
 #include "defined_name.h"
+#include "defined_name_table.h"
 #include "excel_profile.h"
 #include "external_link.h"
 #include "passthrough_part.h"
@@ -1079,7 +1080,9 @@ class Workbook {
 
   /// Read-only access to the workbook's defined-name list (in source
   /// declaration order).
-  const std::vector<DefinedName>& defined_names() const noexcept { return defined_names_; }
+  const std::vector<DefinedName>& defined_names() const noexcept { return defined_names_.entries(); }
+  /// The defined-name list with the index every lookup by spelling and scope goes through.
+  const DefinedNameTable& defined_name_table() const noexcept { return defined_names_; }
 
   /// Replaces the workbook's defined-name list and refreshes dependencies
   /// of formulas using changed definitions. Metadata-only changes preserve
@@ -2764,7 +2767,7 @@ class Workbook {
   std::unique_ptr<eval::HostTokenStore> host_tokens_;
   // Passive OOXML metadata; populated by the reader and consumed by
   // the writer for round-trip preservation. Empty by default.
-  std::vector<DefinedName> defined_names_;
+  DefinedNameTable defined_names_;
   std::vector<TableMetadata> tables_;
   // See `allocate_runtime_id()`.
   mutable std::uint32_t next_runtime_id_ = 1;

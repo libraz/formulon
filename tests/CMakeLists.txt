@@ -19,6 +19,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/strings_test.cpp
   unit/sheet_name_test.cpp
   unit/sheet_name_comparison_test.cpp
+  unit/defined_name_index_test.cpp
   unit/arena_test.cpp
   unit/value_test.cpp
   unit/value_array_test.cpp

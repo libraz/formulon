@@ -132,7 +132,7 @@ Expected<void, Error> Workbook::set_table_header_row_cells(std::size_t index, bo
     table.auto_filter_xml.reset();
   }
   const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
-  detail::finish_table_extent_change_locked(*this, sheets_, mutator, defined_names_, index);
+  detail::finish_table_extent_change_locked(*this, sheets_, mutator, defined_names_.entries(), index);
   return Expected<void, Error>::Ok();
 }
 

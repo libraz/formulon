@@ -7,9 +7,9 @@
 #include <cstdint>
 #include <optional>
 #include <string_view>
-#include <vector>
 
 #include "defined_name.h"
+#include "defined_name_table.h"
 #include "eval/array_context.h"
 #include "eval/builtin_names.h"
 #include "eval/declared_rect.h"
@@ -19,7 +19,6 @@
 #include "eval/structured_ref_project.h"
 #include "parser/ast.h"
 #include "sheet.h"
-#include "sheet_name.h"
 #include "utils/expected.h"
 #include "utils/formula_text.h"
 #include "value.h"
@@ -30,30 +29,19 @@ namespace eval {
 
 namespace {
 
-// The entry `name` resolves to (`sheet_names::resolve_by`) among the entries whose scope passes `in_scope`.
-template <typename InScope>
-const DefinedName* resolve_in_scope(const std::vector<DefinedName>& names, std::string_view name, InScope in_scope) {
-  const std::size_t index = sheet_names::resolve_by(names.size(), [&](std::size_t i, sheet_names::Fold fold) {
-    return in_scope(names[i].local_sheet_id) && sheet_names::same(names[i].name, name, fold);
-  });
-  return index == sheet_names::kNotFound ? nullptr : &names[index];
+// The entry at `index` of `workbook`'s names, or nullptr for `kNotFound`.
+const DefinedName* entry_at(const Workbook& workbook, std::size_t index) noexcept {
+  return index == DefinedNameIndex::kNotFound ? nullptr : &workbook.defined_names()[index];
 }
 
 }  // namespace
 
 const DefinedName* find_defined_name(const Workbook& workbook, std::uint16_t current_sheet_id,
                                      std::string_view name) noexcept {
-  const auto& names = workbook.defined_names();
-  // Compare in the wider type: `local_sheet_id` comes from the file and is
-  // not bounded by `sheet_count()`, so narrowing it to the 16-bit sheet id
-  // first would let a crafted scope (0x10000) match sheet 0.
-  const auto current = static_cast<std::int32_t>(current_sheet_id);
-  // A sheet-scoped definition for the current sheet takes priority over a workbook-scoped one.
-  if (const DefinedName* local = resolve_in_scope(names, name, [current](std::int32_t id) { return id == current; });
-      local != nullptr) {
-    return local;
-  }
-  return resolve_in_scope(names, name, [](std::int32_t id) { return id < 0; });
+  // A sheet-scoped definition for the current sheet takes priority over a workbook-scoped one. The scope compares in
+  // the wider type: `local_sheet_id` comes from the file, so a crafted 0x10000 must not match sheet 0.
+  return entry_at(workbook, workbook.defined_name_table().index().resolve_local_then_book(
+                                name, static_cast<std::int32_t>(current_sheet_id)));
 }
 
 const DefinedName* find_defined_name(const EvalContext& ctx, std::string_view name) noexcept {
@@ -70,25 +58,8 @@ const DefinedName* find_defined_name(const EvalContext& ctx, std::string_view na
 }
 
 const DefinedName* find_self_book_defined_name(const Workbook& workbook, std::string_view name) noexcept {
-  const auto& names = workbook.defined_names();
-  if (const DefinedName* book = resolve_in_scope(names, name, [](std::int32_t id) { return id < 0; });
-      book != nullptr) {
-    return book;
-  }
-  // Otherwise the lowest-indexed sheet whose local scope `name` resolves in.
-  const DefinedName* local_match = nullptr;
-  for (const auto& entry : names) {
-    if (entry.local_sheet_id < 0 || static_cast<std::size_t>(entry.local_sheet_id) >= workbook.sheet_count() ||
-        (local_match != nullptr && entry.local_sheet_id >= local_match->local_sheet_id)) {
-      continue;
-    }
-    const std::int32_t scope = entry.local_sheet_id;
-    if (const DefinedName* found = resolve_in_scope(names, name, [scope](std::int32_t id) { return id == scope; });
-        found != nullptr) {
-      local_match = found;
-    }
-  }
-  return local_match;
+  // Workbook scope, else the lowest-indexed sheet whose local scope `name` resolves in.
+  return entry_at(workbook, workbook.defined_name_table().index().resolve_self_book(name, workbook.sheet_count()));
 }
 
 const DefinedName* find_sheet_defined_name(const Workbook& workbook, std::string_view sheet,

@@ -17,6 +17,7 @@
 #include "chart/chart_template.h"
 #include "data_table.h"
 #include "defined_name.h"
+#include "defined_name_table.h"
 #include "eval/dep_graph.h"
 #include "eval/recalc_engine.h"
 #include "eval/text_format/display_text.h"
@@ -66,7 +67,7 @@ bool names_collide(const Existing& existing, std::string_view name, std::string_
 }
 
 bool name_in_use(const std::vector<TableMetadata>& tables, const std::vector<io::xlsb::XlsbRetainedTable>& retained,
-                 const std::vector<DefinedName>& defined_names, std::string_view name, std::string_view display_name,
+                 const DefinedNameTable& defined_names, std::string_view name, std::string_view display_name,
                  std::optional<std::size_t> self) {
   for (std::size_t i = 0; i < tables.size(); ++i) {
     if (i != self && names_collide(tables[i], name, display_name)) {
@@ -79,12 +80,8 @@ bool name_in_use(const std::vector<TableMetadata>& tables, const std::vector<io:
     }
   }
   // A defined name of any scope owns its name against tables.
-  for (const DefinedName& defined : defined_names) {
-    if (sheet_names::write_collides(defined.name, name) || sheet_names::write_collides(defined.name, display_name)) {
-      return true;
-    }
-  }
-  return false;
+  const DefinedNameIndex& index = defined_names.index();
+  return index.collides(name, NameScope::any()) || index.collides(display_name, NameScope::any());
 }
 
 Expected<void, Error> check_table_name_syntax(const Workbook& wb, std::string_view name, std::string_view display_name,
@@ -108,7 +105,7 @@ Expected<void, Error> check_table_name_syntax(const Workbook& wb, std::string_vi
 
 Expected<void, Error> check_table_name_available(const Workbook& wb, std::string_view name,
                                                  std::string_view display_name, std::optional<std::size_t> self) {
-  if (name_in_use(wb.tables(), io::xlsb::xlsb_retained_tables(wb), wb.defined_names(), name, display_name, self)) {
+  if (name_in_use(wb.tables(), io::xlsb::xlsb_retained_tables(wb), wb.defined_name_table(), name, display_name, self)) {
     return make_error(FormulonErrorCode::kAlreadyExists, "table name already exists",
                       "name=\"" + std::string(name) + "\"");
   }
@@ -398,7 +395,7 @@ Expected<void, Error> Workbook::resize_table(std::size_t index, const MergeRange
   tables_[index].ref.clear();
   append_a1_rectangle(tables_[index].ref, rect);
   const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
-  detail::finish_table_extent_change_locked(*this, sheets_, mutator, defined_names_, index);
+  detail::finish_table_extent_change_locked(*this, sheets_, mutator, defined_names_.entries(), index);
   return Expected<void, Error>::Ok();
 }
 

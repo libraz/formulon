@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "defined_name.h"
+#include "defined_name_table.h"
 #include "eval/recalc_engine.h"
 #include "formula_tree.h"
 #include "parser/ast_shift.h"
@@ -101,7 +102,7 @@ void rewrite_sheet_metadata_formulas(std::vector<Sheet>& sheets,
 // formula-bearing metadata holder, so string literals, unresolved names, and
 // external references do not accidentally participate in a sheet mutation.
 // Returns whether any defined name changed.
-bool rewrite_workbook_references(std::vector<Sheet>& sheets, std::vector<DefinedName>& defined_names,
+bool rewrite_workbook_references(std::vector<Sheet>& sheets, DefinedNameTable& defined_names,
                                  std::vector<TableMetadata>& tables,
                                  std::vector<std::unique_ptr<pivot::PivotCache>>& pivot_caches,
                                  const parser::RefTransform& transform,
@@ -132,7 +133,7 @@ void set_book_views_active_tab(std::string& book_views_xml, std::uint32_t index)
 /// Applies the transform associated with each name's owning sheet. Workbook
 /// scoped names and names whose owner is outside `per_sheet` use the explicit
 /// `unowned_transform` policy instead of borrowing a sheet slot.
-bool rewrite_defined_names(std::vector<DefinedName>& names, const std::vector<const parser::RefTransform*>& per_sheet,
+bool rewrite_defined_names(DefinedNameTable& names, const std::vector<const parser::RefTransform*>& per_sheet,
                            const parser::RefTransform& unowned_transform);
 
 // Moves the ranges inside `sheet`'s retained worksheet content -- the raw

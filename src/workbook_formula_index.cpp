@@ -485,10 +485,11 @@ void collect_local_name_refs(const parser::AstNode& node, const std::vector<Shee
 }  // namespace
 
 std::vector<std::string> referenced_local_names_of_removed_sheet(const std::vector<Sheet>& sheets,
-                                                                 const std::vector<DefinedName>& defined_names,
+                                                                 const DefinedNameTable& name_table,
                                                                  const std::vector<TableMetadata>& tables,
                                                                  std::size_t removed_index,
                                                                  const std::vector<std::string>& extra_formulas) {
+  const std::vector<DefinedName>& defined_names = name_table.entries();
   const std::int32_t removed_id = static_cast<std::int32_t>(removed_index);
   std::vector<std::string> locals;
   for (const DefinedName& entry : defined_names) {
@@ -551,7 +552,7 @@ std::vector<std::string> referenced_local_names_of_removed_sheet(const std::vect
   }
 
   // A promoted name keeps its body, so the locals that body reaches survive too.
-  const auto has_book_namesake = [&](std::string_view name) { return detail::has_book_namesake(defined_names, name); };
+  const auto has_book_namesake = [&](std::string_view name) { return detail::has_book_namesake(name_table, name); };
   for (std::size_t i = 0; i < referenced.size(); ++i) {
     const std::string name = referenced[i];
     if (has_book_namesake(name)) {

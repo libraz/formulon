@@ -27,7 +27,7 @@
 
 namespace formulon {
 namespace {
-using detail::find_defined_name;
+using detail::defined_name_index;
 using detail::kFilterDatabaseName;
 
 // Range check for a mutator addressing one table.
@@ -66,21 +66,23 @@ Expected<void, Error> Workbook::set_sheet_auto_filter(std::size_t sheet_index, A
   std::string formula = filter_database_formula(sheets_[sheet_index].name(), filter.range);
   sheets_[sheet_index].set_auto_filter(std::move(filter));
   const auto scope = static_cast<std::int32_t>(sheet_index);
-  const auto it = find_defined_name(defined_names_, kFilterDatabaseName, scope);
-  if (it != defined_names_.end()) {
-    it->formula = std::move(formula);
-    it->hidden = true;
-  } else {
+  const std::size_t index = defined_name_index(defined_names_, kFilterDatabaseName, scope);
+  defined_names_.edit([&](std::vector<DefinedName>& entries) {
+    if (index != entries.size()) {
+      entries[index].formula = std::move(formula);
+      entries[index].hidden = true;
+      return;
+    }
     DefinedName entry;
     entry.name = std::string(kFilterDatabaseName);
     entry.formula = std::move(formula);
     entry.local_sheet_id = scope;
     entry.hidden = true;
-    defined_names_.push_back(std::move(entry));
-  }
+    entries.push_back(std::move(entry));
+  });
   const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
   reindex_formulas_referencing_name(sheets_, mutator, *this, kFilterDatabaseName);
-  mark_row_visibility_dependents_dirty_locked(sheets_, mutator, defined_names_);
+  mark_row_visibility_dependents_dirty_locked(sheets_, mutator, defined_names_.entries());
   return Expected<void, Error>::Ok();
 }
 
@@ -92,7 +94,7 @@ Expected<void, Error> Workbook::remove_sheet_auto_filter(std::size_t sheet_index
   if (erase_filter_database_name(defined_names_, sheet_index)) {
     reindex_formulas_referencing_name(sheets_, mutator, *this, kFilterDatabaseName);
   }
-  mark_row_visibility_dependents_dirty_locked(sheets_, mutator, defined_names_);
+  mark_row_visibility_dependents_dirty_locked(sheets_, mutator, defined_names_.entries());
   return Expected<void, Error>::Ok();
 }
 
@@ -107,7 +109,7 @@ Expected<void, Error> Workbook::set_sheet_auto_filter_xml(std::size_t sheet_inde
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
   RETURN_IF_ERROR(check_sheet_index(sheet_index, sheets_.size()));
   sheets_[sheet_index].set_auto_filter(io::auto_filter_from_xml(xml));
-  mark_row_visibility_dependents_dirty_locked(sheets_, engine_->locked_mutator(), defined_names_);
+  mark_row_visibility_dependents_dirty_locked(sheets_, engine_->locked_mutator(), defined_names_.entries());
   return Expected<void, Error>::Ok();
 }
 
@@ -116,7 +118,7 @@ Expected<void, Error> Workbook::set_table_auto_filter(std::size_t table_index, A
   RETURN_IF_ERROR(check_table_index(table_index, tables_.size()));
   RETURN_IF_ERROR(validate_auto_filter(filter));
   tables_[table_index].auto_filter_xml.set(std::move(filter));
-  mark_row_visibility_dependents_dirty_locked(sheets_, engine_->locked_mutator(), defined_names_);
+  mark_row_visibility_dependents_dirty_locked(sheets_, engine_->locked_mutator(), defined_names_.entries());
   return Expected<void, Error>::Ok();
 }
 
@@ -124,7 +126,7 @@ Expected<void, Error> Workbook::remove_table_auto_filter(std::size_t table_index
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
   RETURN_IF_ERROR(check_table_index(table_index, tables_.size()));
   tables_[table_index].auto_filter_xml.reset();
-  mark_row_visibility_dependents_dirty_locked(sheets_, engine_->locked_mutator(), defined_names_);
+  mark_row_visibility_dependents_dirty_locked(sheets_, engine_->locked_mutator(), defined_names_.entries());
   return Expected<void, Error>::Ok();
 }
 

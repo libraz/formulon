@@ -270,7 +270,7 @@ Expected<std::optional<PendingShift>, Error> Workbook::check_table_totals_row(
   // References are read where the totals row sits now; a row a shift inserted has none.
   if (const std::optional<CellAddress> at =
           detail::cell_before_shifts(sheet_index, rect.last_row, rect.first_col, pending);
-      at.has_value() && totals_row_referenced(sheets_, tables_, defined_names_, index,
+      at.has_value() && totals_row_referenced(sheets_, tables_, defined_names_.entries(), index,
                                               MergeRange{at->row, rect.first_col, at->row, rect.last_col})) {
     return make_error(FormulonErrorCode::kPreconditionFailed, "a formula or name references the totals row",
                       "ref=" + table.ref);
@@ -345,7 +345,7 @@ Expected<void, Error> Workbook::set_table_totals_row(std::size_t index, bool sho
     table.totals_row_shown.reset();
   }
   const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
-  detail::finish_table_extent_change_locked(*this, sheets_, mutator, defined_names_, index);
+  detail::finish_table_extent_change_locked(*this, sheets_, mutator, defined_names_.entries(), index);
   if (!shown) {
     return Expected<void, Error>::Ok();
   }

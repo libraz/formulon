@@ -18,6 +18,7 @@
 
 #include "auto_filter.h"
 #include "defined_name.h"
+#include "defined_name_table.h"
 #include "eval/recalc_engine.h"
 #include "pivot/pivot_layout.h"
 #include "sheet.h"
@@ -135,27 +136,17 @@ inline bool MayNameExternalBook(std::string_view formula) noexcept {
 }
 
 /// Position of the defined name `name` resolves to (`sheet_names::resolve_by`) in scope
-/// `local_sheet_id` (-1 is workbook scope), or `names.size()`.
-inline std::size_t defined_name_index(const std::vector<DefinedName>& names, std::string_view name,
+/// `local_sheet_id` (`==`; -1 is workbook scope), or `names.size()`.
+inline std::size_t defined_name_index(const DefinedNameTable& names, std::string_view name,
                                       std::int32_t local_sheet_id) {
-  const std::size_t index = sheet_names::resolve_by(names.size(), [&](std::size_t i, sheet_names::Fold fold) {
-    return names[i].local_sheet_id == local_sheet_id && sheet_names::same(names[i].name, name, fold);
-  });
-  return index == sheet_names::kNotFound ? names.size() : index;
-}
-
-/// The defined name `name` resolves to in scope `local_sheet_id`, or `names.end()`.
-inline std::vector<DefinedName>::iterator find_defined_name(std::vector<DefinedName>& names, std::string_view name,
-                                                            std::int32_t local_sheet_id) {
-  return names.begin() + static_cast<std::ptrdiff_t>(defined_name_index(names, name, local_sheet_id));
+  const std::size_t index = names.index().resolve(name, NameScope::only(local_sheet_id));
+  return index == DefinedNameIndex::kNotFound ? names.size() : index;
 }
 
 /// Whether writing `name` into workbook scope collides with a workbook-scope
 /// name (`sheet_names::write_collides`).
-inline bool has_book_namesake(const std::vector<DefinedName>& names, std::string_view name) {
-  return std::any_of(names.begin(), names.end(), [name](const DefinedName& entry) {
-    return entry.local_sheet_id < 0 && sheet_names::write_collides(entry.name, name);
-  });
+inline bool has_book_namesake(const DefinedNameTable& names, std::string_view name) {
+  return names.index().collides(name, NameScope::book());
 }
 
 /// The table's A1 rectangle when it lives on `sheet_index`, else nullopt.

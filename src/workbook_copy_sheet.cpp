@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "defined_name.h"
+#include "defined_name_table.h"
 #include "drawing/drawing_clone.h"
 #include "drawing/slicer_edit.h"
 #include "eval/recalc_engine.h"
@@ -104,22 +105,20 @@ Expected<std::size_t, Error> Workbook::copy_sheet(std::size_t source, std::size_
   std::vector<TableMetadata> table_copies;
   std::vector<std::pair<std::string, std::string>> table_map;
   std::uint32_t next_id = 0;
-  struct NameScope {
+  struct TakenContext {
     const Workbook* workbook;
     const std::vector<TableMetadata>* table_copies;
   };
-  NameScope scope{this, &table_copies};
+  TakenContext scope{this, &table_copies};
   const auto name_taken = [](void* context, std::string_view candidate) {
-    const auto& [workbook, copies] = *static_cast<const NameScope*>(context);
+    const auto& [workbook, copies] = *static_cast<const TakenContext*>(context);
     const auto table_named = [candidate](const TableMetadata& table) {
       return sheet_names::write_collides(table.name, candidate) ||
              sheet_names::write_collides(table.display_name, candidate);
     };
     return std::any_of(workbook->tables_.begin(), workbook->tables_.end(), table_named) ||
            std::any_of(copies->begin(), copies->end(), table_named) ||
-           std::any_of(
-               workbook->defined_names_.begin(), workbook->defined_names_.end(),
-               [candidate](const DefinedName& entry) { return sheet_names::write_collides(entry.name, candidate); });
+           workbook->defined_names_.index().collides(candidate, NameScope::any());
   };
   for (const TableMetadata& table : tables_) {
     if (table.sheet_index != source) {
@@ -147,7 +146,7 @@ Expected<std::size_t, Error> Workbook::copy_sheet(std::size_t source, std::size_
   // Source-local names, then workbook names reaching the source that no local of the same name shadows.
   std::vector<DefinedName> name_copies;
   const auto source_id = static_cast<std::int32_t>(source);
-  for (const DefinedName& entry : defined_names_) {
+  for (const DefinedName& entry : defined_names_.entries()) {
     if (entry.local_sheet_id == source_id) {
       DefinedName copy = entry;
       copy.formula = rewritten_name_body(entry.formula, transform);
@@ -155,7 +154,7 @@ Expected<std::size_t, Error> Workbook::copy_sheet(std::size_t source, std::size_
       name_copies.push_back(std::move(copy));
     }
   }
-  for (const DefinedName& entry : defined_names_) {
+  for (const DefinedName& entry : defined_names_.entries()) {
     if (entry.local_sheet_id >= 0) {
       continue;
     }
@@ -163,11 +162,7 @@ Expected<std::size_t, Error> Workbook::copy_sheet(std::size_t source, std::size_
     if (!result.changed) {
       continue;
     }
-    const bool shadowed = sheet_names::resolve_by(defined_names_.size(), [&](std::size_t i, sheet_names::Fold fold) {
-                            return defined_names_[i].local_sheet_id == source_id &&
-                                   sheet_names::same(defined_names_[i].name, entry.name, fold);
-                          }) != sheet_names::kNotFound;
-    if (shadowed) {
+    if (defined_names_.index().resolve(entry.name, NameScope::only(source_id)) != DefinedNameIndex::kNotFound) {
       continue;
     }
     DefinedName copy = entry;
@@ -205,9 +200,11 @@ Expected<std::size_t, Error> Workbook::copy_sheet(std::size_t source, std::size_
   per_sheet[n] = &transform;
   rewrite_sheet_metadata_formulas(sheets_, per_sheet, tables_, pivot_caches_, {}, {}, {}, identity);
 
-  for (DefinedName& entry : name_copies) {
-    defined_names_.push_back(std::move(entry));
-  }
+  defined_names_.edit([&name_copies](std::vector<DefinedName>& entries) {
+    for (DefinedName& entry : name_copies) {
+      entries.push_back(std::move(entry));
+    }
+  });
 
   if (auto applied = apply_drawing_copy(*this, n, drawing_plan, transform); !applied) {
     (void)remove_sheet_locked(static_cast<std::uint32_t>(n));

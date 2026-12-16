@@ -91,7 +91,7 @@ Expected<void, Error> Workbook::insert_table_rows(std::size_t sheet_index, std::
     detail::fill_calculated_columns_locked(*this, sheets_[sheet_index], mutator, table, band_first,
                                            band_first + count - 1U, 0U, table.columns.size() - 1U);
   }
-  detail::finish_table_extent_change_locked(*this, sheets_, mutator, defined_names_, table_index);
+  detail::finish_table_extent_change_locked(*this, sheets_, mutator, defined_names_.entries(), table_index);
   return Expected<void, Error>::Ok();
 }
 
@@ -118,7 +118,7 @@ Expected<void, Error> Workbook::insert_table_columns(std::size_t sheet_index, st
     detail::add_table_columns_locked(table, first, count, grown, sheets_[sheet_index], sheet_index, mutator,
                                      new_workbook_defaults(excel_profile_.locale).column_word);
   }
-  detail::finish_table_extent_change_locked(*this, sheets_, mutator, defined_names_, table_index);
+  detail::finish_table_extent_change_locked(*this, sheets_, mutator, defined_names_.entries(), table_index);
   return Expected<void, Error>::Ok();
 }
 

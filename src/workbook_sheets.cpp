@@ -462,7 +462,7 @@ Expected<void, Error> Workbook::remove_sheet_locked(std::uint32_t index) {
   };
   std::vector<bool> promotes(defined_names_.size(), false);
   for (std::size_t i = 0; i < defined_names_.size(); ++i) {
-    const DefinedName& entry = defined_names_[i];
+    const DefinedName& entry = defined_names_.entries()[i];
     promotes[i] = entry.local_sheet_id == static_cast<std::int32_t>(index) && !has_book_namesake(entry.name) &&
                   std::any_of(rebound_names.begin(), rebound_names.end(),
                               [&entry](const std::string& name) { return collection_names::equal(name, entry.name); });
@@ -483,19 +483,21 @@ Expected<void, Error> Workbook::remove_sheet_locked(std::uint32_t index) {
   // The removed sheet's referenced names without a workbook-scoped namesake
   // become workbook-scoped in place; its other names disappear. Names scoped
   // to later sheets follow their owner as the sheet vector closes the gap.
-  std::vector<DefinedName> retained;
-  retained.reserve(defined_names_.size());
-  for (std::size_t i = 0; i < defined_names_.size(); ++i) {
-    DefinedName& entry = defined_names_[i];
-    if (promotes[i]) {
-      entry.local_sheet_id = -1;
-    } else if (entry.local_sheet_id == static_cast<std::int32_t>(index)) {
-      continue;
+  defined_names_.edit([&promotes, index](std::vector<DefinedName>& entries) {
+    std::vector<DefinedName> retained;
+    retained.reserve(entries.size());
+    for (std::size_t i = 0; i < entries.size(); ++i) {
+      DefinedName& entry = entries[i];
+      if (promotes[i]) {
+        entry.local_sheet_id = -1;
+      } else if (entry.local_sheet_id == static_cast<std::int32_t>(index)) {
+        continue;
+      }
+      entry.local_sheet_id = removed_index(entry.local_sheet_id, static_cast<std::int32_t>(index));
+      retained.push_back(std::move(entry));
     }
-    entry.local_sheet_id = removed_index(entry.local_sheet_id, static_cast<std::int32_t>(index));
-    retained.push_back(std::move(entry));
-  }
-  defined_names_ = std::move(retained);
+    entries = std::move(retained);
+  });
   remove_and_reindex_tables(tables_, index);
 
   // Parts owned by the removed sheet point past the end afterwards, so they read as stale.
@@ -582,11 +584,13 @@ void Workbook::move_sheet_locked(std::uint32_t from_index, std::uint32_t to_inde
   // so they need no update.
   const auto from_id = static_cast<std::int32_t>(from_index);
   const auto to_id = static_cast<std::int32_t>(to_index);
-  for (DefinedName& entry : defined_names_) {
-    if (entry.local_sheet_id >= 0) {
-      entry.local_sheet_id = moved_index(entry.local_sheet_id, from_id, to_id);
+  defined_names_.edit([from_id, to_id](std::vector<DefinedName>& entries) {
+    for (DefinedName& entry : entries) {
+      if (entry.local_sheet_id >= 0) {
+        entry.local_sheet_id = moved_index(entry.local_sheet_id, from_id, to_id);
+      }
     }
-  }
+  });
   move_table_sheet_indices(tables_, from_index, to_index);
 
   // The recalc engine's `CellNodeId.sheet_id` is the workbook-relative

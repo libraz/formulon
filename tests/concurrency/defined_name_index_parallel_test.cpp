@@ -1,0 +1,73 @@
+// Threads that resolve against a cold DefinedNameTable race only to build its
+// index: each gets the answer a serial lookup gives.
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "defined_name.h"
+#include "defined_name_table.h"
+#include "gtest/gtest.h"
+
+namespace formulon {
+namespace {
+
+constexpr std::size_t kThreads = 8;
+constexpr int kNames = 64;
+
+std::vector<std::string> QueryList() {
+  std::vector<std::string> queries;
+  for (int i = 0; i < kNames; ++i) {
+    queries.push_back("name" + std::to_string(i));
+    queries.push_back("NAME" + std::to_string(i));
+  }
+  queries.push_back("missing");
+  return queries;
+}
+
+void Fill(DefinedNameTable& table) {
+  table.edit([](std::vector<DefinedName>& names) {
+    for (int i = 0; i < kNames; ++i) {
+      names.emplace_back("Name" + std::to_string(i), "1", i % 3 == 0 ? -1 : i % 4, false, "");
+    }
+  });
+}
+
+std::vector<std::size_t> ResolveAll(const DefinedNameTable& table, const std::vector<std::string>& queries) {
+  std::vector<std::size_t> found;
+  for (const std::string& query : queries) {
+    for (std::int32_t scope = -1; scope < 4; ++scope) {
+      found.push_back(table.index().resolve_local_then_book(query, scope));
+    }
+  }
+  return found;
+}
+
+TEST(DefinedNameIndexParallel, ColdIndexBuildsOnceForRacingReaders) {
+  const std::vector<std::string> queries = QueryList();
+  DefinedNameTable serial;
+  Fill(serial);
+  const std::vector<std::size_t> expected = ResolveAll(serial, queries);
+
+  for (int round = 0; round < 4; ++round) {
+    DefinedNameTable table;
+    Fill(table);
+    std::vector<std::vector<std::size_t>> results(kThreads);
+    std::vector<std::thread> threads;
+    threads.reserve(kThreads);
+    for (std::size_t t = 0; t < kThreads; ++t) {
+      threads.emplace_back([&table, &queries, &results, t] { results[t] = ResolveAll(table, queries); });
+    }
+    for (std::thread& thread : threads) {
+      thread.join();
+    }
+    for (std::size_t t = 0; t < kThreads; ++t) {
+      EXPECT_EQ(results[t], expected) << "thread " << t << " round " << round;
+    }
+  }
+}
+
+}  // namespace
+}  // namespace formulon

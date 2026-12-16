@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "defined_name.h"
+#include "defined_name_table.h"
 #include "eval/formula_entry.h"
 #include "eval/formula_localize.h"
 #include "eval/recalc_engine.h"
@@ -42,7 +43,6 @@ namespace formulon {
 namespace {
 
 using detail::defined_name_index;
-using detail::find_defined_name;
 using detail::kFilterDatabaseName;
 
 /// `formula` without its leading '=', bound to `book_name`; refuses a bare '=' and a second '=' as entry does.
@@ -82,22 +82,27 @@ std::string_view sheet_kind_word(SheetKind kind) {
 
 /// Removes the `_FilterDatabase` name scoped to `sheet_index`. Returns true
 /// when one existed.
-bool erase_filter_database_name(std::vector<DefinedName>& names, std::size_t sheet_index) {
-  const auto it = find_defined_name(names, kFilterDatabaseName, static_cast<std::int32_t>(sheet_index));
-  if (it == names.end()) {
+bool erase_filter_database_name(DefinedNameTable& names, std::size_t sheet_index) {
+  const std::size_t index = defined_name_index(names, kFilterDatabaseName, static_cast<std::int32_t>(sheet_index));
+  if (index == names.size()) {
     return false;
   }
-  names.erase(it);
+  names.edit([index](std::vector<DefinedName>& entries) {
+    entries.erase(entries.begin() + static_cast<std::ptrdiff_t>(index));
+  });
   return true;
 }
 
 /// Removes the workbook-scoped names `cache_names` (slicer cache names)
 /// resolve to. Returns true when any was removed.
-bool erase_slicer_cache_names(std::vector<DefinedName>& names, const std::vector<std::string>& cache_names) {
+bool erase_slicer_cache_names(DefinedNameTable& names, const std::vector<std::string>& cache_names) {
   bool removed = false;
+  // One removal per cache name, in order: each removal changes what the next name resolves to, so this cannot batch.
   for (const std::string& cache_name : cache_names) {
-    if (const auto it = find_defined_name(names, cache_name, -1); it != names.end()) {
-      names.erase(it);
+    if (const std::size_t index = defined_name_index(names, cache_name, -1); index != names.size()) {
+      names.edit([index](std::vector<DefinedName>& entries) {
+        entries.erase(entries.begin() + static_cast<std::ptrdiff_t>(index));
+      });
       removed = true;
     }
   }
@@ -123,7 +128,7 @@ void Workbook::set_defined_names(std::vector<DefinedName> names) {
       }
       return grouped;
     };
-    const auto before = group(defined_names_);
+    const auto before = group(defined_names_.entries());
     const auto after = group(names);
     for (const auto& [name, definitions] : before) {
       const auto found = after.find(name);
@@ -140,11 +145,11 @@ void Workbook::set_defined_names(std::vector<DefinedName> names) {
   for (const DefinedName& entry : names) {
     bind_external_books_unlocked(std::string_view(entry.formula));
   }
-  defined_names_ = std::move(names);
+  defined_names_.edit([&names](std::vector<DefinedName>& entries) { entries = std::move(names); });
   if (changed.empty()) {
     return;
   }
-  const auto affected = close_affected_names(defined_names_, std::move(changed));
+  const auto affected = close_affected_names(defined_names_.entries(), std::move(changed));
   const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
   reindex_formulas_if(sheets_, mutator, *this,
                       [&](const parser::AstNode& root) { return references_any_name(root, affected); });
@@ -212,9 +217,6 @@ Expected<DefinedNameKey, Error> Workbook::resolve_defined_name_key_unlocked(std:
     return sheet_names::write_collides(table.name, key.name) ||
            sheet_names::write_collides(table.display_name, key.name);
   };
-  const auto scope_namesake = [&key](const DefinedName& entry) {
-    return entry.local_sheet_id == key.local_sheet_id && sheet_names::write_collides(entry.name, key.name);
-  };
   const std::vector<io::xlsb::XlsbRetainedTable> retained = io::xlsb::xlsb_retained_tables(*this);
   const LocaleFacts& locale = locale_facts(excel_profile_);
   if (!is_valid_defined_name(key.name) || opens_with_r1c1(key.name, locale.r1c1_row, locale.r1c1_col)) {
@@ -225,7 +227,7 @@ Expected<DefinedNameKey, Error> Workbook::resolve_defined_name_key_unlocked(std:
       std::any_of(retained.begin(), retained.end(), table_named)) {
     return make_error(FormulonErrorCode::kAlreadyExists, "name is taken by a table", "name=\"" + key.name + "\"");
   }
-  if (std::any_of(defined_names_.begin(), defined_names_.end(), scope_namesake)) {
+  if (defined_names_.index().collides(key.name, NameScope::only(key.local_sheet_id))) {
     return make_error(FormulonErrorCode::kAlreadyExists, "name is taken in this scope", "name=\"" + key.name + "\"");
   }
   return key;
@@ -256,19 +258,23 @@ Expected<void, Error> Workbook::set_defined_name_scoped(std::string name, std::s
   // An upsert: the name resolves within the requested scope only, and the
   // entry found takes the new spelling and formula and keeps its hidden flag,
   // comment and macro kind, as an Excel RefersTo edit does.
-  if (const auto it = find_defined_name(defined_names_, name, local_sheet_id); it != defined_names_.end()) {
+  if (const std::size_t index = defined_name_index(defined_names_, name, local_sheet_id);
+      index != defined_names_.size()) {
     // Formulas spelling the stored name are found through it; the new spelling resolves to the same entry.
-    std::string stored = it->name;
-    if (formula.empty()) {
-      defined_names_.erase(it);
-    } else {
+    std::string stored = defined_names_.entries()[index].name;
+    defined_names_.edit([&](std::vector<DefinedName>& entries) {
+      const auto it = entries.begin() + static_cast<std::ptrdiff_t>(index);
+      if (formula.empty()) {
+        entries.erase(it);
+        return;
+      }
       it->name = std::move(name);
       it->formula = std::move(formula);
       // Excel files a macro name whose formula is assigned under function category 14.
       if (it->macro_kind != NameMacroKind::kNone) {
         it->function_group = 14U;
       }
-    }
+    });
     // Retargeting or removing an existing name changes what every formula
     // that references it (directly or through another name that expands
     // to it) resolves to, so their dep-graph edges and cached values are
@@ -290,21 +296,22 @@ Expected<void, Error> Workbook::set_defined_name_scoped(std::string name, std::s
   entry.name = std::move(name);
   entry.formula = std::move(formula);
   entry.local_sheet_id = local_sheet_id;
-  defined_names_.push_back(std::move(entry));
+  defined_names_.edit([&entry](std::vector<DefinedName>& entries) { entries.push_back(std::move(entry)); });
   // Adding a name can make an already-calculated #NAME? formula resolvable.
   // Only a formula that actually mentions this name (or another name that
   // expands to it) could have produced that stale #NAME?, so scope the
   // re-register/dirty pass to that subset rather than every formula.
   const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
-  reindex_formulas_referencing_name(sheets_, mutator, *this, defined_names_.back().name);
+  reindex_formulas_referencing_name(sheets_, mutator, *this, defined_names_.entries().back().name);
   return Expected<void, Error>::Ok();
 }
 
 Expected<void, Error> Workbook::set_defined_name_hidden(std::string_view name, std::int32_t local_sheet_id,
                                                         bool hidden) {
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
-  if (const auto it = find_defined_name(defined_names_, name, local_sheet_id); it != defined_names_.end()) {
-    it->hidden = hidden;
+  if (const std::size_t index = defined_name_index(defined_names_, name, local_sheet_id);
+      index != defined_names_.size()) {
+    defined_names_.edit([index, hidden](std::vector<DefinedName>& entries) { entries[index].hidden = hidden; });
     return Expected<void, Error>::Ok();
   }
   return make_error(FormulonErrorCode::kInvalidArgument, "name matches no defined name",
@@ -314,8 +321,10 @@ Expected<void, Error> Workbook::set_defined_name_hidden(std::string_view name, s
 Expected<void, Error> Workbook::set_defined_name_comment(std::string_view name, std::int32_t local_sheet_id,
                                                          std::string comment) {
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
-  if (const auto it = find_defined_name(defined_names_, name, local_sheet_id); it != defined_names_.end()) {
-    it->comment = std::move(comment);
+  if (const std::size_t index = defined_name_index(defined_names_, name, local_sheet_id);
+      index != defined_names_.size()) {
+    defined_names_.edit(
+        [index, &comment](std::vector<DefinedName>& entries) { entries[index].comment = std::move(comment); });
     return Expected<void, Error>::Ok();
   }
   return make_error(FormulonErrorCode::kInvalidArgument, "name matches no defined name",

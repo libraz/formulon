@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "defined_name.h"
+#include "defined_name_table.h"
 #include "eval/dep_graph.h"
 #include "eval/recalc_engine.h"
 #include "formula_tree.h"
@@ -94,7 +95,7 @@ std::vector<std::string> close_affected_names(const std::vector<DefinedName>& de
 // references in the bodies of the ones promoted to workbook scope (no
 // workbook-scoped namesake). Must run before the removal rewrites any formula.
 std::vector<std::string> referenced_local_names_of_removed_sheet(const std::vector<Sheet>& sheets,
-                                                                 const std::vector<DefinedName>& defined_names,
+                                                                 const DefinedNameTable& name_table,
                                                                  const std::vector<TableMetadata>& tables,
                                                                  std::size_t removed_index,
                                                                  const std::vector<std::string>& extra_formulas);

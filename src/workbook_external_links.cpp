@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "defined_name.h"
+#include "defined_name_table.h"
 #include "eval/builtin_names.h"
 #include "external_link.h"
 #include "hyperlink_address.h"
@@ -802,14 +803,8 @@ bool IsBareTableName(const void* ctx, std::string_view name) {
     return false;
   }
   // A defined name visible here takes the spelling: the sheet's locals first, then workbook scope.
-  const std::vector<DefinedName>& names = scope.workbook->defined_names();
-  const auto resolves_in = [&](bool local) {
-    return sheet_names::resolve_by(names.size(), [&](std::size_t i, sheet_names::Fold fold) {
-             const bool visible = local ? names[i].local_sheet_id == scope.sheet : names[i].local_sheet_id < 0;
-             return visible && sheet_names::same(names[i].name, name, fold);
-           }) != sheet_names::kNotFound;
-  };
-  return !((scope.sheet >= 0 && resolves_in(true)) || resolves_in(false));
+  return scope.workbook->defined_name_table().index().resolve_local_then_book(name, scope.sheet) ==
+         DefinedNameIndex::kNotFound;
 }
 
 // The bare-table-name predicate for `scope`; none in a book without tables, where no name is a table, so text

@@ -414,7 +414,7 @@ std::size_t Workbook::approximate_memory_bytes() const noexcept {
     total += sizeof(PassthroughPart) + part.path.capacity() + part.content_type.capacity() + part.bytes.capacity();
   }
 
-  for (const DefinedName& name : defined_names_) {
+  for (const DefinedName& name : defined_names_.entries()) {
     total += sizeof(DefinedName) + name.name.capacity() + name.formula.capacity() + name.comment.capacity();
   }
 
@@ -893,7 +893,7 @@ void Workbook::set_iterative_progress(eval::IterativeProgressCb cb, void* user_d
 
 void Workbook::mark_row_visibility_dependents_dirty() {
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
-  mark_row_visibility_dependents_dirty_locked(sheets_, engine_->locked_mutator(), defined_names_);
+  mark_row_visibility_dependents_dirty_locked(sheets_, engine_->locked_mutator(), defined_names_.entries());
 }
 
 void Workbook::mark_all_formulas_dirty() {

@@ -15,6 +15,7 @@
 
 #include "auto_filter.h"
 #include "defined_name.h"
+#include "defined_name_table.h"
 #include "eval/a1_parse.h"
 #include "merge_range.h"
 #include "pivot/pivot_cache.h"
@@ -57,11 +58,9 @@ ParsedRange parse_range(std::string_view text) {
 }
 
 // The defined name `name` in scope `scope` (-1 is the workbook), or null.
-const DefinedName* find_name(const std::vector<DefinedName>& names, std::string_view name, std::int32_t scope) {
-  const std::size_t index = sheet_names::resolve_by(names.size(), [&](std::size_t i, sheet_names::Fold fold) {
-    return names[i].local_sheet_id == scope && sheet_names::same(names[i].name, name, fold);
-  });
-  return index == sheet_names::kNotFound ? nullptr : &names[index];
+const DefinedName* find_name(const Workbook& wb, std::string_view name, std::int32_t scope) {
+  const std::size_t index = wb.defined_name_table().index().resolve(name, NameScope::only(scope));
+  return index == DefinedNameIndex::kNotFound ? nullptr : &wb.defined_names()[index];
 }
 
 Expected<WorksheetSourceRange, Error> table_source(const TableMetadata& table) {
@@ -108,11 +107,11 @@ Expected<WorksheetSourceRange, Error> resolve_worksheet_source(const Workbook& w
     if (!source.sheet.empty()) {
       const std::size_t local = wb.sheet_index_by_name(source.sheet);
       if (local != Workbook::kNoSheet) {
-        name = find_name(wb.defined_names(), source.name, static_cast<std::int32_t>(local));
+        name = find_name(wb, source.name, static_cast<std::int32_t>(local));
       }
     }
     if (name == nullptr) {
-      name = find_name(wb.defined_names(), source.name, -1);
+      name = find_name(wb, source.name, -1);
     }
     if (name == nullptr) {
       return unresolved("The pivot cache source names no table or defined name");
