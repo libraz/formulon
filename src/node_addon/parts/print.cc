@@ -33,6 +33,24 @@ BreakSpan ReadBreakSpan(CheckedSpecReader& reader, const Napi::Object& spec) {
   return span;
 }
 
+Napi::Object RowBreakToJs(Napi::Env env, const fm_row_break_t& brk) {
+  Napi::Object item = Napi::Object::New(env);
+  item.Set("row", Napi::Number::New(env, brk.row));
+  item.Set("first", Napi::Number::New(env, brk.first));
+  item.Set("last", Napi::Number::New(env, brk.last));
+  item.Set("manual", JsTristate(env, brk.manual));
+  return item;
+}
+
+Napi::Object ColumnBreakToJs(Napi::Env env, const fm_column_break_t& brk) {
+  Napi::Object item = Napi::Object::New(env);
+  item.Set("col", Napi::Number::New(env, brk.col));
+  item.Set("first", Napi::Number::New(env, brk.first));
+  item.Set("last", Napi::Number::New(env, brk.last));
+  item.Set("manual", JsTristate(env, brk.manual));
+  return item;
+}
+
 }  // namespace
 
 Napi::Value Workbook::SheetStringGetter(const Napi::CallbackInfo& info, SheetStringGetFn getter) {
@@ -285,27 +303,19 @@ Napi::Value Workbook::BreaksArray(const Napi::CallbackInfo& info, bool rows) {
     return ThrowStatus(env, count_rc);
   }
   for (std::size_t i = 0; i < count; ++i) {
-    Napi::Object item = Napi::Object::New(env);
     if (rows) {
       fm_row_break_t brk = FM_STRUCT_INIT(fm_row_break_t);
       if (const fm_status_t rc = fm_sheet_get_row_break_at(handle_, sheet, i, &brk); rc != 0) {
         return ThrowStatus(env, rc);
       }
-      item.Set("row", Napi::Number::New(env, brk.row));
-      item.Set("first", Napi::Number::New(env, brk.first));
-      item.Set("last", Napi::Number::New(env, brk.last));
-      item.Set("manual", JsBool(env, brk.manual == FM_TRISTATE_TRUE));
+      items.Set(i, RowBreakToJs(env, brk));
     } else {
       fm_column_break_t brk = FM_STRUCT_INIT(fm_column_break_t);
       if (const fm_status_t rc = fm_sheet_get_column_break_at(handle_, sheet, i, &brk); rc != 0) {
         return ThrowStatus(env, rc);
       }
-      item.Set("col", Napi::Number::New(env, brk.col));
-      item.Set("first", Napi::Number::New(env, brk.first));
-      item.Set("last", Napi::Number::New(env, brk.last));
-      item.Set("manual", JsBool(env, brk.manual == FM_TRISTATE_TRUE));
+      items.Set(i, ColumnBreakToJs(env, brk));
     }
-    items.Set(i, item);
   }
   return items;
 }
@@ -542,24 +552,14 @@ Napi::Value Workbook::Paginate(const Napi::CallbackInfo& info) {
     if (fm_pagination_get_row_break_at(pagination, i, &brk) != 0) {
       continue;
     }
-    Napi::Object item = Napi::Object::New(env);
-    item.Set("row", Napi::Number::New(env, brk.row));
-    item.Set("first", Napi::Number::New(env, brk.first));
-    item.Set("last", Napi::Number::New(env, brk.last));
-    item.Set("manual", JsBool(env, brk.manual == FM_TRISTATE_TRUE));
-    row_breaks.Set(row_breaks.Length(), item);
+    row_breaks.Set(row_breaks.Length(), RowBreakToJs(env, brk));
   }
   for (std::size_t i = 0; i < PaginationCount(pagination, &fm_pagination_get_column_break_count); ++i) {
     fm_column_break_t brk = FM_STRUCT_INIT(fm_column_break_t);
     if (fm_pagination_get_column_break_at(pagination, i, &brk) != 0) {
       continue;
     }
-    Napi::Object item = Napi::Object::New(env);
-    item.Set("col", Napi::Number::New(env, brk.col));
-    item.Set("first", Napi::Number::New(env, brk.first));
-    item.Set("last", Napi::Number::New(env, brk.last));
-    item.Set("manual", JsBool(env, brk.manual == FM_TRISTATE_TRUE));
-    column_breaks.Set(column_breaks.Length(), item);
+    column_breaks.Set(column_breaks.Length(), ColumnBreakToJs(env, brk));
   }
   result.Set("printArea", print_area);
   result.Set("rowBreaks", row_breaks);

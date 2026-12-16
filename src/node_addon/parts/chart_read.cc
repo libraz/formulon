@@ -36,7 +36,7 @@ bool Step(fm_status_t& rc, fm_status_t next) {
 }
 
 Napi::Value TriToJs(Napi::Env env, int32_t tri) {
-  return tri == FM_TRISTATE_DEFAULT ? env.Null() : JsBool(env, tri == FM_TRISTATE_TRUE);
+  return tri == FM_TRISTATE_DEFAULT ? env.Null() : JsTristate(env, tri);
 }
 
 // A title of kind NONE is no title.
@@ -218,12 +218,10 @@ Napi::Object PlotToJs(Napi::Env env, const fm_chart_t* chart, size_t index, fm_s
     return o;
   }
   o.Set("type", JsNumber(env, p.type));
-  o.Set("extendedLayout", p.extended_layout == FM_CHART_EXTENDED_LAYOUT_ABSENT
-                              ? env.Null()
-                              : Napi::Value(JsNumber(env, p.extended_layout)));
-  o.Set("barDirection", p.bar_direction == FM_CHART_BAR_DIRECTION_ABSENT ? env.Null() : JsNumber(env, p.bar_direction));
+  o.Set("extendedLayout", JsNumberOrNull(env, p.extended_layout != FM_CHART_EXTENDED_LAYOUT_ABSENT, p.extended_layout));
+  o.Set("barDirection", JsNumberOrNull(env, p.bar_direction != FM_CHART_BAR_DIRECTION_ABSENT, p.bar_direction));
   o.Set("grouping", JsNumberOrNull(env, p.has_grouping, p.grouping));
-  o.Set("varyColors", JsBool(env, p.vary_colors == FM_TRISTATE_TRUE));
+  o.Set("varyColors", JsTristate(env, p.vary_colors));
   o.Set("gapWidthPct", JsNumberOrNull(env, p.has_gap_width_pct, p.gap_width_pct));
   o.Set("overlapPct", JsNumberOrNull(env, p.has_overlap_pct, p.overlap_pct));
   o.Set("holeSizePct", JsNumberOrNull(env, p.has_hole_size_pct, p.hole_size_pct));
@@ -371,13 +369,6 @@ Napi::Float64Array CopyDoubles(Napi::Env env, const double* src, size_t n) {
     out[i] = src[i];
   }
   return out;
-}
-
-Napi::Object SheetRangeToJs(Napi::Env env, const fm_sheet_rect_t& r) {
-  Napi::Object o = Napi::Object::New(env);
-  o.Set("sheet", JsNumber(env, static_cast<double>(r.sheet_index)));
-  o.Set("rect", RangeToJs(env, r.rect));
-  return o;
 }
 
 Napi::Object DataSeriesToJs(Napi::Env env, const fm_chart_data_t* data, size_t index, fm_status_t& rc) {
@@ -559,7 +550,7 @@ Napi::Value Workbook::PreviewChartData(const Napi::CallbackInfo& info) {
     }
     if (f.op == FM_PATCH_OP_SET) {
       op = FM_PATCH_OP_SET;
-      out = is_bool ? (reader.Bool(f.value, key, false) ? 1 : 0) : reader.I32(f.value, key, 0);
+      out = is_bool ? reader.Flag(f.value, key, false) : reader.I32(f.value, key, 0);
     }
   };
   set("direction", overrides.direction_op, overrides.direction, false);

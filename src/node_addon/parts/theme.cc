@@ -118,14 +118,13 @@ Napi::Value Workbook::GetThemeScriptFont(const Napi::CallbackInfo& info) {
   const char* typeface = nullptr;
   int32_t present = 0;
   const fm_status_t rc = fm_workbook_get_theme_script_font(handle_, scheme, script.c_str(), &present, &typeface);
-  if (rc != 0 || present == 0) {
-    return OptionalOrNull(env, rc, present, env.Null());
-  }
-  Napi::Object item = Napi::Object::New(env);
-  item.Set("scheme", Napi::Number::New(env, scheme));
-  item.Set("script", JsString(env, script.c_str()));
-  item.Set("typeface", JsString(env, typeface));
-  return OptionalOrNull(env, rc, present, item);
+  return OptionalOrNull(env, rc, present, [&]() -> Napi::Value {
+    Napi::Object item = Napi::Object::New(env);
+    item.Set("scheme", Napi::Number::New(env, scheme));
+    item.Set("script", JsString(env, script.c_str()));
+    item.Set("typeface", JsString(env, typeface));
+    return item;
+  });
 }
 
 Napi::Value Workbook::ListThemeScriptFonts(const Napi::CallbackInfo& info) {

@@ -48,7 +48,7 @@ bool ReadThreadCount(const Napi::CallbackInfo& info, const char* method, uint32_
     return false;
   }
   const double number = NumberValue(value, 0.0);
-  if (!std::isfinite(number) || std::trunc(number) != number || number < 0.0 || number > kUint32MaxNumber) {
+  if (!IsIntegerIn(value, 0.0, kUint32MaxNumber)) {
     ThrowIntegerRefusal(info.Env(), method, "threadCount", number, 0.0);
     return false;
   }
@@ -178,17 +178,16 @@ Napi::Value Workbook::PinnedNow(const Napi::CallbackInfo& info) {
   fm_civil_time_t now{};
   std::int32_t pinned = 0;
   const fm_status_t rc = fm_workbook_get_pinned_now(handle_, &pinned, &now);
-  if (rc != 0 || pinned == 0) {
-    return OptionalOrNull(env, rc, 0, env.Null());
-  }
-  Napi::Object civil = Napi::Object::New(env);
-  civil.Set("year", Napi::Number::New(env, now.year));
-  civil.Set("month", Napi::Number::New(env, now.month));
-  civil.Set("day", Napi::Number::New(env, now.day));
-  civil.Set("hour", Napi::Number::New(env, now.hour));
-  civil.Set("minute", Napi::Number::New(env, now.minute));
-  civil.Set("second", Napi::Number::New(env, now.second));
-  return civil;
+  return OptionalOrNull(env, rc, pinned, [&]() -> Napi::Value {
+    Napi::Object civil = Napi::Object::New(env);
+    civil.Set("year", Napi::Number::New(env, now.year));
+    civil.Set("month", Napi::Number::New(env, now.month));
+    civil.Set("day", Napi::Number::New(env, now.day));
+    civil.Set("hour", Napi::Number::New(env, now.hour));
+    civil.Set("minute", Napi::Number::New(env, now.minute));
+    civil.Set("second", Napi::Number::New(env, now.second));
+    return civil;
+  });
 }
 
 Napi::Value Workbook::SetPinnedNow(const Napi::CallbackInfo& info) {
@@ -206,22 +205,10 @@ Napi::Value Workbook::SetPinnedNow(const Napi::CallbackInfo& info) {
   std::int32_t* const fields[] = {&now.year, &now.month, &now.day, &now.hour, &now.minute, &now.second};
   static constexpr const char* kPinnedNowFields[] = {"year", "month", "day", "hour", "minute", "second"};
   for (std::size_t index = 0; index < 6; ++index) {
-    const Napi::Value value = info[index];
-    const std::string call = CurrentCallLabel();
     const std::string path = formulon::binding::field_path("time", kPinnedNowFields[index]);
-    if (!value.IsNumber()) {
-      Napi::TypeError::New(env, formulon::binding::argument_message(call, path, "must be a number"))
-          .ThrowAsJavaScriptException();
+    if (!ReadInt32Value(env, info[index], CurrentCallLabel(), path, fields[index])) {
       return env.Undefined();
     }
-    const double number = NumberValue(value, 0.0);
-    if (!std::isfinite(number) || std::trunc(number) != number ||
-        number < static_cast<double>(std::numeric_limits<std::int32_t>::min()) ||
-        number > static_cast<double>(std::numeric_limits<std::int32_t>::max())) {
-      ThrowIntegerRefusal(env, call, path, number, static_cast<double>(std::numeric_limits<std::int32_t>::min()));
-      return env.Undefined();
-    }
-    *fields[index] = static_cast<std::int32_t>(number);
   }
   return ValueOrThrow(env, fm_workbook_set_pinned_now(handle_, &now), env.Undefined());
 }
@@ -254,16 +241,12 @@ Napi::Value Workbook::GetLocation(const Napi::CallbackInfo& info) {
   int32_t present = 0;
   fm_workbook_location_t location = FM_STRUCT_INIT(fm_workbook_location_t);
   const fm_status_t rc = fm_workbook_get_location(handle_, &present, &location);
-  if (rc != 0) {
-    return ThrowStatus(env, rc);
-  }
-  if (present == 0) {
-    return env.Null();
-  }
-  Napi::Object out = Napi::Object::New(env);
-  out.Set("directory", JsStringOrNull(env, location.directory));
-  out.Set("fileName", JsStringOrNull(env, location.file_name));
-  return out;
+  return OptionalOrNull(env, rc, present, [&]() -> Napi::Value {
+    Napi::Object out = Napi::Object::New(env);
+    out.Set("directory", JsStringOrNull(env, location.directory));
+    out.Set("fileName", JsStringOrNull(env, location.file_name));
+    return out;
+  });
 }
 
 Napi::Value Workbook::SetLocation(const Napi::CallbackInfo& info) {
@@ -278,11 +261,10 @@ Napi::Value Workbook::SetLocation(const Napi::CallbackInfo& info) {
   CheckedSpecReader reader(env);
   Napi::Object in;
   const bool present = reader.Object(info[0], "", &in);
-  std::string directory;
   std::string file_name;
   fm_workbook_location_t location = FM_STRUCT_INIT(fm_workbook_location_t);
   if (present) {
-    location.directory = reader.String(in, "directory", &directory) ? directory.c_str() : nullptr;
+    location.directory = reader.OptionalCString(in, "directory");
     file_name = reader.RequiredString(in, "fileName");
     location.file_name = file_name.c_str();
   }
@@ -488,7 +470,7 @@ int32_t Workbook::IterativeProgressTrampoline(uint32_t iteration, double max_res
   if (env.IsExceptionPending()) {
     return 0;
   }
-  return (ret.IsUndefined() || ret.IsNull() || ret.ToBoolean().Value()) ? 1 : 0;
+  return (IsNullish(ret) || ret.ToBoolean().Value()) ? 1 : 0;
 }
 
 Napi::Value Workbook::Dispose(const Napi::CallbackInfo& info) {

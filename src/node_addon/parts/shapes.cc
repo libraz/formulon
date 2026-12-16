@@ -84,14 +84,13 @@ void PullAdjustValues(CheckedSpecReader& reader, const Napi::Object& owner, bool
 // omitted or `null` `fill` / `line` is the shape style's paint.
 fm_shape_spec_t PullShapeSpec(CheckedSpecReader& reader, const Napi::Object& spec, ShapeText& store) {
   fm_shape_spec_t s = FM_STRUCT_INIT(fm_shape_spec_t);
-  s.placement = PullPlacement(reader, spec, store.name, store.description);
+  s.placement = PullPlacement(reader, spec);
   s.fill = ReadFillSpec(reader, spec);
   s.line = ReadLineSpec(reader, spec);
   s.rotation_deg = reader.Double(spec, "rotationDeg", 0.0);
-  s.text_box = reader.Bool(spec, "textBox", false) ? 1 : 0;
-  s.preset_geometry =
-      reader.String(spec, "presetGeometry", &store.preset_geometry) ? store.preset_geometry.c_str() : nullptr;
-  s.text = reader.String(spec, "text", &store.text) ? store.text.c_str() : nullptr;
+  s.text_box = reader.Flag(spec, "textBox", false);
+  s.preset_geometry = reader.OptionalCString(spec, "presetGeometry");
+  s.text = reader.OptionalCString(spec, "text");
   s.flip_h = PullFlip(reader, spec, "flipH");
   s.flip_v = PullFlip(reader, spec, "flipV");
   PullAdjustValues(reader, spec, false, [&](const char* name, bool, int32_t value) {
@@ -160,15 +159,15 @@ fm_sparkline_group_t PullGroup(CheckedSpecReader& reader, const Napi::Object& sp
     *GroupColor(g, i) = PullColorSpec(reader, spec, kSparklineColorKeys[i]);
   }
   g.type = reader.I32(spec, "type", FM_SPARKLINE_TYPE_LINE);
-  g.markers = reader.Bool(spec, "markers", false) ? 1 : 0;
-  g.high = reader.Bool(spec, "high", false) ? 1 : 0;
-  g.low = reader.Bool(spec, "low", false) ? 1 : 0;
-  g.first = reader.Bool(spec, "first", false) ? 1 : 0;
-  g.last = reader.Bool(spec, "last", false) ? 1 : 0;
-  g.negative = reader.Bool(spec, "negative", false) ? 1 : 0;
-  g.display_x_axis = reader.Bool(spec, "displayXAxis", false) ? 1 : 0;
-  g.display_hidden = reader.Bool(spec, "displayHidden", false) ? 1 : 0;
-  g.right_to_left = reader.Bool(spec, "rightToLeft", false) ? 1 : 0;
+  g.markers = reader.Flag(spec, "markers", false);
+  g.high = reader.Flag(spec, "high", false);
+  g.low = reader.Flag(spec, "low", false);
+  g.first = reader.Flag(spec, "first", false);
+  g.last = reader.Flag(spec, "last", false);
+  g.negative = reader.Flag(spec, "negative", false);
+  g.display_x_axis = reader.Flag(spec, "displayXAxis", false);
+  g.display_hidden = reader.Flag(spec, "displayHidden", false);
+  g.right_to_left = reader.Flag(spec, "rightToLeft", false);
   g.min_axis_type = reader.I32(spec, "minAxisType", FM_SPARKLINE_AXIS_TYPE_INDIVIDUAL);
   g.max_axis_type = reader.I32(spec, "maxAxisType", FM_SPARKLINE_AXIS_TYPE_INDIVIDUAL);
   bool present = false;
@@ -176,7 +175,7 @@ fm_sparkline_group_t PullGroup(CheckedSpecReader& reader, const Napi::Object& sp
   g.has_manual_min = present ? 1 : 0;
   g.manual_max = reader.Double(spec, "manualMax", 0.0, &present);
   g.has_manual_max = present ? 1 : 0;
-  g.date_axis = reader.Bool(spec, "dateAxis", false) ? 1 : 0;
+  g.date_axis = reader.Flag(spec, "dateAxis", false);
   if (reader.String(spec, "dateAxisRef", &ref_store)) {
     g.date_axis_ref = ref_store.c_str();
   }
@@ -243,9 +242,9 @@ Napi::Object ShapeToJs(Napi::Env env, const fm_shape_info_t& s) {
     adjust_values.Set(s.adjust_values[i].name, JsNumber(env, s.adjust_values[i].value));
   }
   item.Set("adjustValues", adjust_values);
-  item.Set("textVert", s.text_vert == FM_SHAPE_TEXT_VERT_ABSENT ? env.Null() : JsNumber(env, s.text_vert));
-  item.Set("textAnchor", s.text_anchor == FM_SHAPE_TEXT_ANCHOR_ABSENT ? env.Null() : JsNumber(env, s.text_anchor));
-  item.Set("textAlign", s.text_align == FM_SHAPE_TEXT_ALIGN_ABSENT ? env.Null() : JsNumber(env, s.text_align));
+  item.Set("textVert", JsNumberOrNull(env, s.text_vert != FM_SHAPE_TEXT_VERT_ABSENT, s.text_vert));
+  item.Set("textAnchor", JsNumberOrNull(env, s.text_anchor != FM_SHAPE_TEXT_ANCHOR_ABSENT, s.text_anchor));
+  item.Set("textAlign", JsNumberOrNull(env, s.text_align != FM_SHAPE_TEXT_ALIGN_ABSENT, s.text_align));
   item.Set("textInsetLeftPt", JsNumberOrNull(env, s.has_text_inset_left_pt, s.text_inset_left_pt));
   item.Set("textInsetTopPt", JsNumberOrNull(env, s.has_text_inset_top_pt, s.text_inset_top_pt));
   item.Set("textInsetRightPt", JsNumberOrNull(env, s.has_text_inset_right_pt, s.text_inset_right_pt));
@@ -265,7 +264,7 @@ Napi::Value Workbook::GetShape(const Napi::CallbackInfo& info) {
   fm_shape_info_t s = FM_STRUCT_INIT(fm_shape_info_t);
   int32_t present = 0;
   const fm_status_t rc = fm_sheet_get_shape(handle_, ArgU32(info, 0), ArgU32(info, 1), &present, &s);
-  return OptionalOrNull(env, rc, present, rc == 0 && present != 0 ? Napi::Value(ShapeToJs(env, s)) : env.Null());
+  return OptionalOrNull(env, rc, present, [&] { return ShapeToJs(env, s); });
 }
 
 Napi::Value Workbook::GetShapeEffectiveStyle(const Napi::CallbackInfo& info) {
@@ -276,16 +275,15 @@ Napi::Value Workbook::GetShapeEffectiveStyle(const Napi::CallbackInfo& info) {
   fm_shape_effective_style_info_t s = FM_STRUCT_INIT(fm_shape_effective_style_info_t);
   int32_t present = 0;
   const fm_status_t rc = fm_sheet_get_shape_effective_style(handle_, ArgU32(info, 0), ArgU32(info, 1), &present, &s);
-  if (rc != 0 || present == 0) {
-    return OptionalOrNull(env, rc, present, env.Null());
-  }
-  Napi::Object item = Napi::Object::New(env);
-  item.Set("fill", FillOrNull(env, s.fill));
-  item.Set("line", LineOrNull(env, s.line));
-  item.Set("fontScheme", JsNumber(env, s.font_scheme));
-  item.Set("fontColor", DrawingColorOrNull(env, s.font_color));
-  item.Set("fontSizePt", JsNumber(env, s.font_size_pt));
-  return item;
+  return OptionalOrNull(env, rc, present, [&]() -> Napi::Value {
+    Napi::Object item = Napi::Object::New(env);
+    item.Set("fill", FillOrNull(env, s.fill));
+    item.Set("line", LineOrNull(env, s.line));
+    item.Set("fontScheme", JsNumber(env, s.font_scheme));
+    item.Set("fontColor", DrawingColorOrNull(env, s.font_color));
+    item.Set("fontSizePt", JsNumber(env, s.font_size_pt));
+    return item;
+  });
 }
 
 Napi::Value Workbook::InsertShape(const Napi::CallbackInfo& info) {
@@ -362,8 +360,9 @@ Napi::Value Workbook::GetSparklineGroup(const Napi::CallbackInfo& info) {
     fm_sparkline_group_t found = FM_STRUCT_INIT(fm_sparkline_group_t);
     int32_t present = 0;
     const fm_status_t found_rc = fm_sheet_get_sparkline_group(handle_, sheet, id.c_str(), &present, &found);
-    if (found_rc != 0 || present == 0) {
-      return OptionalOrNull(env, found_rc, present, env.Null());
+    Napi::Value settled;
+    if (OptionalSettled(env, found_rc, present, &settled)) {
+      return settled;
     }
     size_t count = 0;
     fm_status_t count_rc = fm_sheet_get_sparkline_group_count(handle_, sheet, &count);
@@ -494,8 +493,7 @@ fm_sparkline_group_patch_t PullGroupPatch(CheckedSpecReader& reader, const Napi:
   g.line_width_pt_op = PatchDouble(reader, spec, "lineWidthPt", &g.line_width_pt);
   g.empty_cells_as_op = PatchI32(reader, spec, "emptyCellsAs", &g.empty_cells_as);
   Napi::Array array;
-  if (ClassifyPatchKey(reader, reader.Get(spec, "sparklines"), "sparklines", false) == PatchKey::kSet &&
-      reader.Array(spec, "sparklines", &array)) {
+  if (PatchArray(reader, spec, "sparklines", &array)) {
     PullSparklines(reader, array, texts, items);
     g.items_op = FM_PATCH_OP_SET;
     g.items = items.empty() ? nullptr : items.data();

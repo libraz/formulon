@@ -74,11 +74,7 @@ Napi::Value Workbook::AddMerge(const Napi::CallbackInfo& info) {
   return InvokeMergeEdit(info, handle_, [&](fm_workbook_t* handle, uint32_t sheet, const fm_cell_rect_t& range) {
     fm_cell_rect_t stored{};
     const fm_status_t rc = fm_sheet_add_merge(handle, sheet, &range, &stored);
-    Workbook::RecordCurrentRawCallStatus(rc);
-    if (info.Env().IsExceptionPending()) {
-      return info.Env().Undefined();
-    }
-    return ValueOrThrow(info.Env(), rc, rc == 0 ? Napi::Value(RangeToJs(info.Env(), stored)) : info.Env().Undefined());
+    return CallResultOrThrow(info.Env(), rc, [&] { return RangeToJs(info.Env(), stored); });
   });
 }
 
@@ -143,13 +139,12 @@ Napi::Value Workbook::GetComment(const Napi::CallbackInfo& info) {
   int32_t present = 0;
   fm_comment_t c = FM_STRUCT_INIT(fm_comment_t);
   const fm_status_t rc = fm_sheet_get_comment(handle_, sheet, row, col, &present, &c);
-  if (rc != 0 || present == 0) {
-    return OptionalOrNull(env, rc, present, env.Null());
-  }
-  Napi::Object comment = Napi::Object::New(env);
-  comment.Set("author", JsStringOrNull(env, c.author));
-  comment.Set("text", JsString(env, c.text));
-  return OptionalOrNull(env, rc, present, comment);
+  return OptionalOrNull(env, rc, present, [&]() -> Napi::Value {
+    Napi::Object comment = Napi::Object::New(env);
+    comment.Set("author", JsStringOrNull(env, c.author));
+    comment.Set("text", JsString(env, c.text));
+    return comment;
+  });
 }
 
 namespace {
@@ -181,11 +176,10 @@ Napi::Value Workbook::SetComment(const Napi::CallbackInfo& info) {
   CheckedSpecReader reader(env);
   Napi::Object in;
   const bool present = reader.Object(info[3], "", &in);
-  std::string author;
   std::string text;
   fm_comment_t c = FM_STRUCT_INIT(fm_comment_t);
   if (present) {
-    c.author = reader.String(in, "author", &author) ? author.c_str() : nullptr;
+    c.author = reader.OptionalCString(in, "author");
     text = reader.RequiredString(in, "text");
     c.text = text.c_str();
   }
@@ -229,24 +223,23 @@ Napi::Value Workbook::GetWorkbookProtection(const Napi::CallbackInfo& info) {
   fm_workbook_protection_t p = FM_STRUCT_INIT(fm_workbook_protection_t);
   int32_t present = 0;
   const fm_status_t rc = fm_workbook_get_workbook_protection(handle_, &present, &p);
-  if (rc != 0 || present == 0) {
-    return OptionalOrNull(env, rc, present, env.Null());
-  }
-  Napi::Object o = Napi::Object::New(env);
-  o.Set("lockStructure", JsBool(env, p.lock_structure));
-  o.Set("lockWindows", JsBool(env, p.lock_windows));
-  o.Set("lockRevision", JsBool(env, p.lock_revision));
-  o.Set("workbookSpinCount", Napi::Number::New(env, p.workbook_spin_count));
-  o.Set("revisionsSpinCount", Napi::Number::New(env, p.revisions_spin_count));
-  o.Set("workbookLegacyPasswordHash", JsStringOrNull(env, p.workbook_legacy_password_hash));
-  o.Set("workbookAlgorithmName", JsStringOrNull(env, p.workbook_algorithm_name));
-  o.Set("workbookHashValue", JsStringOrNull(env, p.workbook_hash_value));
-  o.Set("workbookSaltValue", JsStringOrNull(env, p.workbook_salt_value));
-  o.Set("revisionsLegacyPasswordHash", JsStringOrNull(env, p.revisions_legacy_password_hash));
-  o.Set("revisionsAlgorithmName", JsStringOrNull(env, p.revisions_algorithm_name));
-  o.Set("revisionsHashValue", JsStringOrNull(env, p.revisions_hash_value));
-  o.Set("revisionsSaltValue", JsStringOrNull(env, p.revisions_salt_value));
-  return o;
+  return OptionalOrNull(env, rc, present, [&]() -> Napi::Value {
+    Napi::Object o = Napi::Object::New(env);
+    o.Set("lockStructure", JsBool(env, p.lock_structure));
+    o.Set("lockWindows", JsBool(env, p.lock_windows));
+    o.Set("lockRevision", JsBool(env, p.lock_revision));
+    o.Set("workbookSpinCount", Napi::Number::New(env, p.workbook_spin_count));
+    o.Set("revisionsSpinCount", Napi::Number::New(env, p.revisions_spin_count));
+    o.Set("workbookLegacyPasswordHash", JsStringOrNull(env, p.workbook_legacy_password_hash));
+    o.Set("workbookAlgorithmName", JsStringOrNull(env, p.workbook_algorithm_name));
+    o.Set("workbookHashValue", JsStringOrNull(env, p.workbook_hash_value));
+    o.Set("workbookSaltValue", JsStringOrNull(env, p.workbook_salt_value));
+    o.Set("revisionsLegacyPasswordHash", JsStringOrNull(env, p.revisions_legacy_password_hash));
+    o.Set("revisionsAlgorithmName", JsStringOrNull(env, p.revisions_algorithm_name));
+    o.Set("revisionsHashValue", JsStringOrNull(env, p.revisions_hash_value));
+    o.Set("revisionsSaltValue", JsStringOrNull(env, p.revisions_salt_value));
+    return o;
+  });
 }
 
 Napi::Value Workbook::SetWorkbookProtection(const Napi::CallbackInfo& info) {
@@ -261,24 +254,20 @@ Napi::Value Workbook::SetWorkbookProtection(const Napi::CallbackInfo& info) {
     return reader.ok() ? ValueOrThrow(env, fm_workbook_set_workbook_protection(handle_, nullptr), env.Undefined())
                        : env.Undefined();
   }
-  std::string text[8];
-  const auto optional = [&](const char* key, std::string* store) {
-    return reader.String(in, key, store) ? store->c_str() : nullptr;
-  };
   fm_workbook_protection_t p = FM_STRUCT_INIT(fm_workbook_protection_t);
-  p.lock_structure = reader.Bool(in, "lockStructure", false) ? 1 : 0;
-  p.lock_windows = reader.Bool(in, "lockWindows", false) ? 1 : 0;
-  p.lock_revision = reader.Bool(in, "lockRevision", false) ? 1 : 0;
+  p.lock_structure = reader.Flag(in, "lockStructure", false);
+  p.lock_windows = reader.Flag(in, "lockWindows", false);
+  p.lock_revision = reader.Flag(in, "lockRevision", false);
   p.workbook_spin_count = reader.U32(in, "workbookSpinCount", 0U);
   p.revisions_spin_count = reader.U32(in, "revisionsSpinCount", 0U);
-  p.workbook_legacy_password_hash = optional("workbookLegacyPasswordHash", &text[0]);
-  p.workbook_algorithm_name = optional("workbookAlgorithmName", &text[1]);
-  p.workbook_hash_value = optional("workbookHashValue", &text[2]);
-  p.workbook_salt_value = optional("workbookSaltValue", &text[3]);
-  p.revisions_legacy_password_hash = optional("revisionsLegacyPasswordHash", &text[4]);
-  p.revisions_algorithm_name = optional("revisionsAlgorithmName", &text[5]);
-  p.revisions_hash_value = optional("revisionsHashValue", &text[6]);
-  p.revisions_salt_value = optional("revisionsSaltValue", &text[7]);
+  p.workbook_legacy_password_hash = reader.OptionalCString(in, "workbookLegacyPasswordHash");
+  p.workbook_algorithm_name = reader.OptionalCString(in, "workbookAlgorithmName");
+  p.workbook_hash_value = reader.OptionalCString(in, "workbookHashValue");
+  p.workbook_salt_value = reader.OptionalCString(in, "workbookSaltValue");
+  p.revisions_legacy_password_hash = reader.OptionalCString(in, "revisionsLegacyPasswordHash");
+  p.revisions_algorithm_name = reader.OptionalCString(in, "revisionsAlgorithmName");
+  p.revisions_hash_value = reader.OptionalCString(in, "revisionsHashValue");
+  p.revisions_salt_value = reader.OptionalCString(in, "revisionsSaltValue");
   if (!reader.ok()) {
     return env.Undefined();
   }
@@ -314,28 +303,25 @@ Napi::Value EditProtectedRange(fm_workbook_t* const& handle, const Napi::Callbac
   }
   Napi::Object in = Workbook::ArgObject(info, idx);
   CheckedSpecReader reader(env);
-  std::string text[6];
-  (void)reader.String(in, "name", &text[0]);
+  std::string name;
+  (void)reader.String(in, "name", &name);
   std::vector<fm_cell_rect_t> ranges;
   Napi::Array ranges_array;
   if (reader.RequiredArray(in, "ranges", &ranges_array)) {
     (void)ReadCellRects(reader, ranges_array, "ranges", &ranges);
   }
   // An omitted or `null` string reaches C as `NULL`, which is absent; an empty one is refused there.
-  const auto optional = [&](const char* key, std::string* store) {
-    return reader.String(in, key, store) ? store->c_str() : nullptr;
-  };
-  const char* const legacy_password_hash = optional("legacyPasswordHash", &text[1]);
-  const char* const algorithm_name = optional("algorithmName", &text[2]);
-  const char* const hash_value = optional("hashValue", &text[3]);
-  const char* const salt_value = optional("saltValue", &text[4]);
-  const char* const security_descriptor = optional("securityDescriptor", &text[5]);
+  const char* const legacy_password_hash = reader.OptionalCString(in, "legacyPasswordHash");
+  const char* const algorithm_name = reader.OptionalCString(in, "algorithmName");
+  const char* const hash_value = reader.OptionalCString(in, "hashValue");
+  const char* const salt_value = reader.OptionalCString(in, "saltValue");
+  const char* const security_descriptor = reader.OptionalCString(in, "securityDescriptor");
   fm_protected_range_t r = FM_STRUCT_INIT(fm_protected_range_t);
   r.spin_count = reader.U32(in, "spinCount", 0U);
   if (!reader.ok()) {
     return env.Undefined();
   }
-  r.name = text[0].c_str();
+  r.name = name.c_str();
   r.ranges = ranges.data();
   r.range_count = static_cast<uint32_t>(ranges.size());
   r.legacy_password_hash = legacy_password_hash;
@@ -387,11 +373,7 @@ Napi::Value Workbook::UpdateProtectedRange(const Napi::CallbackInfo& info) {
   patch.salt_value_op = PatchString(reader, in, "saltValue", true, &text[4], &patch.salt_value);
   patch.security_descriptor_op =
       PatchString(reader, in, "securityDescriptor", true, &text[5], &patch.security_descriptor);
-  if (PatchRects(reader, in, "ranges", &ranges)) {
-    patch.ranges_op = FM_PATCH_OP_SET;
-    patch.ranges = ranges.data();
-    patch.range_count = static_cast<uint32_t>(ranges.size());
-  }
+  PatchRanges(reader, in, &ranges, &patch);
   if (!reader.ok()) {
     return env.Undefined();
   }
@@ -411,21 +393,18 @@ Napi::Value Workbook::RemoveProtectedRange(const Napi::CallbackInfo& info) {
 
 namespace {
 
-// Reads a `HyperlinkInput` into `hl`; `text` backs the borrowed string views. `range` is required: absent or `null`
+// Reads a `HyperlinkInput` into `hl`; `reader` backs the borrowed string views. `range` is required: absent or `null`
 // is a type error. Returns false once `reader` has recorded an error.
-bool ReadHyperlinkInput(CheckedSpecReader& reader, const Napi::Object& in, std::string (&text)[4], fm_hyperlink_t* hl) {
-  const auto optional = [&](const char* key, std::string* store) {
-    return reader.String(in, key, store) ? store->c_str() : nullptr;
-  };
-  hl->target = optional("target", &text[0]);
-  hl->location = optional("location", &text[1]);
-  hl->display = optional("display", &text[2]);
-  hl->tooltip = optional("tooltip", &text[3]);
+bool ReadHyperlinkInput(CheckedSpecReader& reader, const Napi::Object& in, fm_hyperlink_t* hl) {
+  hl->target = reader.OptionalCString(in, "target");
+  hl->location = reader.OptionalCString(in, "location");
+  hl->display = reader.OptionalCString(in, "display");
+  hl->tooltip = reader.OptionalCString(in, "tooltip");
   const Napi::Value value = reader.Get(in, "range");
   if (!reader.ok()) {
     return false;
   }
-  if (value.IsUndefined() || value.IsNull()) {
+  if (IsNullish(value)) {
     reader.FailRequired("range");
     return false;
   }
@@ -447,8 +426,6 @@ Napi::Value InvokeHyperlinkWrite(const Napi::CallbackInfo& info, fm_workbook_t* 
   }
   CheckedSpecReader reader(env);
   Napi::Object in;
-  // The std::string buffers keep the borrowed `const char*` views of `fm_hyperlink_t` alive across the C call.
-  std::string text[4];
   fm_hyperlink_t hl = FM_STRUCT_INIT(fm_hyperlink_t);
   if (!reader.Object(info[link_arg], "link", &in)) {
     if (reader.ok()) {
@@ -456,7 +433,7 @@ Napi::Value InvokeHyperlinkWrite(const Napi::CallbackInfo& info, fm_workbook_t* 
     }
     return env.Undefined();
   }
-  if (!ReadHyperlinkInput(reader, in, text, &hl)) {
+  if (!ReadHyperlinkInput(reader, in, &hl)) {
     return env.Undefined();
   }
   return call(handle, &hl);
@@ -514,7 +491,7 @@ Napi::Value Workbook::GetHyperlink(const Napi::CallbackInfo& info) {
   int32_t present = 0;
   const fm_status_t rc =
       fm_sheet_get_hyperlink(handle_, ArgU32(info, 0), ArgU32(info, 1), ArgU32(info, 2), &present, &h);
-  return OptionalOrNull(env, rc, present, rc == 0 && present != 0 ? Napi::Value(HyperlinkToJs(env, h)) : env.Null());
+  return OptionalOrNull(env, rc, present, [&] { return HyperlinkToJs(env, h); });
 }
 
 Napi::Value Workbook::RemoveHyperlinkAt(const Napi::CallbackInfo& info) {
@@ -648,18 +625,14 @@ Napi::Value Workbook::UpdateValidation(const Napi::CallbackInfo& info) {
   std::string text[6];
   std::vector<fm_cell_rect_t> ranges;
   fm_data_validation_patch_t patch = FM_STRUCT_INIT(fm_data_validation_patch_t);
-  if (PatchRects(reader, in, "ranges", &ranges)) {
-    patch.ranges_op = FM_PATCH_OP_SET;
-    patch.ranges = ranges.data();
-    patch.range_count = static_cast<uint32_t>(ranges.size());
-  }
+  PatchRanges(reader, in, &ranges, &patch);
   patch.type_op = PatchI32(reader, in, "type", &patch.type);
   patch.op_op = PatchI32(reader, in, "operator", &patch.op);
   patch.error_style_op = PatchI32(reader, in, "errorStyle", &patch.error_style);
   const auto tristate = [&](const char* key, int32_t* out) {
     int32_t flag = 0;
     const fm_patch_op_t op = PatchBool(reader, in, key, &flag);
-    *out = flag != 0 ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+    *out = TristateOf(flag != 0);
     return op;
   };
   patch.allow_blank_op = tristate("allowBlank", &patch.allow_blank);
@@ -769,16 +742,14 @@ Napi::Object PersonToJs(Napi::Env env, const fm_person_t& p) {
 
 Napi::Value Workbook::GetThreadedComments(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  Napi::Array arr = Napi::Array::New(env);
   if (handle_ == nullptr) {
     return ThrowInvalidHandle(env);
   }
   const uint32_t sheet = ArgU32(info, 0);
-  const fm_status_t rc = CollectList<fm_threaded_comment_t>(
-      arr, [&](size_t* n) { return fm_sheet_get_threaded_comment_count(handle_, sheet, n); },
+  return ListOrThrow<fm_threaded_comment_t>(
+      env, [&](size_t* n) { return fm_sheet_get_threaded_comment_count(handle_, sheet, n); },
       [&](size_t i, fm_threaded_comment_t* c) { return fm_sheet_get_threaded_comment_at(handle_, sheet, i, c); },
       [&](const fm_threaded_comment_t& c) { return ThreadedCommentToJs(env, c); });
-  return ValueOrThrow(env, rc, arr);
 }
 
 Napi::Value Workbook::AddThreadedComment(const Napi::CallbackInfo& info) {
@@ -812,7 +783,7 @@ Napi::Value Workbook::AddThreadedComment(const Napi::CallbackInfo& info) {
   c.created = has_created ? created.c_str() : nullptr;
   c.text = text.c_str();
   c.parent_id = has_parent ? parent_id.c_str() : nullptr;
-  c.done = reader.Bool(spec, "done", false) ? 1 : 0;
+  c.done = reader.Flag(spec, "done", false);
   c.mentions = mentions.empty() ? nullptr : mentions.data();
   c.mentions_count = static_cast<uint32_t>(mentions.size());
   if (!reader.ok()) {
@@ -862,8 +833,7 @@ Napi::Value Workbook::GetThreadedComment(const Napi::CallbackInfo& info) {
   fm_threaded_comment_t c = FM_STRUCT_INIT(fm_threaded_comment_t);
   int32_t present = 0;
   const fm_status_t rc = fm_sheet_get_threaded_comment(handle_, ArgU32(info, 0), id.c_str(), &present, &c);
-  return OptionalOrNull(env, rc, present,
-                        rc == 0 && present != 0 ? Napi::Value(ThreadedCommentToJs(env, c)) : env.Null());
+  return OptionalOrNull(env, rc, present, [&] { return ThreadedCommentToJs(env, c); });
 }
 
 Napi::Value Workbook::RemoveThreadedComment(const Napi::CallbackInfo& info) {
@@ -875,15 +845,13 @@ Napi::Value Workbook::RemoveThreadedComment(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::GetPersons(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  Napi::Array arr = Napi::Array::New(env);
   if (handle_ == nullptr) {
     return ThrowInvalidHandle(env);
   }
-  const fm_status_t rc = CollectList<fm_person_t>(
-      arr, [&](size_t* n) { return fm_workbook_get_person_count(handle_, n); },
+  return ListOrThrow<fm_person_t>(
+      env, [&](size_t* n) { return fm_workbook_get_person_count(handle_, n); },
       [&](size_t i, fm_person_t* p) { return fm_workbook_get_person_at(handle_, i, p); },
       [&](const fm_person_t& p) { return PersonToJs(env, p); });
-  return ValueOrThrow(env, rc, arr);
 }
 
 Napi::Value Workbook::GetPerson(const Napi::CallbackInfo& info) {
@@ -895,7 +863,7 @@ Napi::Value Workbook::GetPerson(const Napi::CallbackInfo& info) {
   fm_person_t p = FM_STRUCT_INIT(fm_person_t);
   int32_t present = 0;
   const fm_status_t rc = fm_workbook_get_person(handle_, id.c_str(), &present, &p);
-  return OptionalOrNull(env, rc, present, rc == 0 && present != 0 ? Napi::Value(PersonToJs(env, p)) : env.Null());
+  return OptionalOrNull(env, rc, present, [&] { return PersonToJs(env, p); });
 }
 
 Napi::Value Workbook::AddPerson(const Napi::CallbackInfo& info) {

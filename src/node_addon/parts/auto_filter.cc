@@ -15,13 +15,7 @@ namespace formulon_node {
 // ---- AutoFilter XML fragment ----------------------------------------
 
 Napi::Value Workbook::GetAutoFilterXml(const Napi::CallbackInfo& info) {
-  Napi::Env env = info.Env();
-  if (handle_ == nullptr) {
-    return ThrowInvalidHandle(env);
-  }
-  const char* xml = nullptr;
-  const fm_status_t rc = fm_sheet_get_auto_filter_xml(handle_, ArgU32(info, 0), &xml);
-  return ValueOrThrow(env, rc, JsStringOrNull(env, xml));
+  return SheetStringGetter(info, &fm_sheet_get_auto_filter_xml);
 }
 
 // `null` removes the AutoFilter (NULL at the C setter); "" is refused there.
@@ -148,10 +142,10 @@ struct AutoFilterInput {
 void ReadFilterColumn(CheckedSpecReader& reader, const Napi::Object& spec, AutoFilterInput& in, fm_filter_column_t& c) {
   c = fm_filter_column_t{};
   c.column_offset = reader.U32(spec, "columnOffset", 0U);
-  c.hidden_button = reader.Bool(spec, "hiddenButton", false) ? 1 : 0;
-  c.show_button = reader.Bool(spec, "showButton", true) ? 1 : 0;
+  c.hidden_button = reader.Flag(spec, "hiddenButton", false);
+  c.show_button = reader.Flag(spec, "showButton", true);
   c.kind = reader.I32(spec, "kind", 0);
-  c.filter_blank = reader.Bool(spec, "filterBlank", false) ? 1 : 0;
+  c.filter_blank = reader.Flag(spec, "filterBlank", false);
   in.value_ptrs.emplace_back();
   std::vector<const char*>& ptrs = in.value_ptrs.back();
   Napi::Array values;
@@ -200,7 +194,7 @@ void ReadFilterColumn(CheckedSpecReader& reader, const Napi::Object& spec, AutoF
   }
   c.date_groups = groups.empty() ? nullptr : groups.data();
   c.date_group_count = static_cast<uint32_t>(groups.size());
-  c.custom_and = reader.Bool(spec, "customAnd", false) ? 1 : 0;
+  c.custom_and = reader.Flag(spec, "customAnd", false);
   in.condition_lists.emplace_back();
   std::vector<fm_filter_condition_t>& conditions = in.condition_lists.back();
   Napi::Array condition_array;
@@ -227,8 +221,8 @@ void ReadFilterColumn(CheckedSpecReader& reader, const Napi::Object& spec, AutoF
   }
   c.conditions = conditions.empty() ? nullptr : conditions.data();
   c.condition_count = static_cast<uint32_t>(conditions.size());
-  c.top = reader.Bool(spec, "top", true) ? 1 : 0;
-  c.percent = reader.Bool(spec, "percent", false) ? 1 : 0;
+  c.top = reader.Flag(spec, "top", true);
+  c.percent = reader.Flag(spec, "percent", false);
   // A nullable member is absent when omitted or `null`.
   bool present = false;
   c.top_val = reader.Double(spec, "topValue", 0.0);
@@ -247,7 +241,7 @@ void ReadFilterColumn(CheckedSpecReader& reader, const Napi::Object& spec, AutoF
   c.max_val_iso = in.Keep(std::move(max_val_iso));
   c.dxf_index = reader.U32(spec, "dxfIndex", 0U, &present);
   c.has_dxf_index = present ? 1 : 0;
-  c.cell_color = reader.Bool(spec, "cellColor", false) ? 1 : 0;
+  c.cell_color = reader.Flag(spec, "cellColor", false);
   c.icon_set = reader.I32(spec, "iconSet", 0);
   c.icon_index = reader.I32(spec, "iconIndex", 0, &present);
   c.has_icon_index = present ? 1 : 0;
@@ -257,7 +251,7 @@ void ReadSortCondition(CheckedSpecReader& reader, const Napi::Object& spec, Auto
                        fm_sort_condition_t& c) {
   c = fm_sort_condition_t{};
   PullRange(reader, spec, "ref", &c.ref);
-  c.descending = reader.Bool(spec, "descending", false) ? 1 : 0;
+  c.descending = reader.Flag(spec, "descending", false);
   c.sort_by = reader.I32(spec, "sortBy", 0);
   std::string custom_list;
   reader.String(spec, "customList", &custom_list);
@@ -322,8 +316,8 @@ bool ReadAutoFilter(CheckedSpecReader& reader, const Napi::CallbackInfo& info, s
   f.has_sort = has_sort ? 1 : 0;
   if (has_sort) {
     PullRange(reader, sort, "ref", &f.sort_ref);
-    f.column_sort = reader.Bool(sort, "columnSort", false) ? 1 : 0;
-    f.case_sensitive = reader.Bool(sort, "caseSensitive", false) ? 1 : 0;
+    f.column_sort = reader.Flag(sort, "columnSort", false);
+    f.case_sensitive = reader.Flag(sort, "caseSensitive", false);
     f.sort_method = reader.I32(sort, "sortMethod", 0);
   }
   f.conditions = in.conditions.empty() ? nullptr : in.conditions.data();

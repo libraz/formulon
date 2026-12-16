@@ -175,21 +175,17 @@ Napi::Value Workbook::GetChartsheetProtection(const Napi::CallbackInfo& info) {
   fm_chartsheet_protection_t p = FM_STRUCT_INIT(fm_chartsheet_protection_t);
   const fm_status_t rc =
       fm_sheet_get_chartsheet_protection(handle_, static_cast<std::size_t>(ArgU32(info, 0)), &present, &p);
-  if (rc != 0) {
-    return ThrowStatus(env, rc);
-  }
-  if (present == 0) {
-    return env.Null();
-  }
-  Napi::Object pr = Napi::Object::New(env);
-  pr.Set("algorithmName", JsStringOrNull(env, p.algorithm_name));
-  pr.Set("hashValue", JsStringOrNull(env, p.hash_value));
-  pr.Set("saltValue", JsStringOrNull(env, p.salt_value));
-  pr.Set("spinCount", Napi::Number::New(env, p.spin_count));
-  pr.Set("legacyPasswordHash", JsStringOrNull(env, p.legacy_password_hash));
-  pr.Set("allowEditContent", JsBool(env, p.allow_edit_content));
-  pr.Set("allowEditObjects", JsBool(env, p.allow_edit_objects));
-  return pr;
+  return OptionalOrNull(env, rc, present, [&]() -> Napi::Value {
+    Napi::Object pr = Napi::Object::New(env);
+    pr.Set("algorithmName", JsStringOrNull(env, p.algorithm_name));
+    pr.Set("hashValue", JsStringOrNull(env, p.hash_value));
+    pr.Set("saltValue", JsStringOrNull(env, p.salt_value));
+    pr.Set("spinCount", Napi::Number::New(env, p.spin_count));
+    pr.Set("legacyPasswordHash", JsStringOrNull(env, p.legacy_password_hash));
+    pr.Set("allowEditContent", JsBool(env, p.allow_edit_content));
+    pr.Set("allowEditObjects", JsBool(env, p.allow_edit_objects));
+    return pr;
+  });
 }
 
 Napi::Value Workbook::SetChartsheetProtection(const Napi::CallbackInfo& info) {
@@ -203,23 +199,16 @@ Napi::Value Workbook::SetChartsheetProtection(const Napi::CallbackInfo& info) {
   }
   Napi::Object in = ArgObject(info, 1);
 
-  // A missing or `null` string is no stored value. The std::string buffers outlive the C ABI call, which borrows them.
+  // A missing or `null` string is no stored value. The reader keeps the strings alive through the C ABI call.
   CheckedSpecReader reader(env);
-  std::string algorithm_name;
-  std::string hash_value;
-  std::string salt_value;
-  std::string legacy_password_hash;
-  const auto text = [&](const char* key, std::string* store) {
-    return reader.String(in, key, store) ? store->c_str() : nullptr;
-  };
   fm_chartsheet_protection_t p = FM_STRUCT_INIT(fm_chartsheet_protection_t);
-  p.algorithm_name = text("algorithmName", &algorithm_name);
-  p.hash_value = text("hashValue", &hash_value);
-  p.salt_value = text("saltValue", &salt_value);
+  p.algorithm_name = reader.OptionalCString(in, "algorithmName");
+  p.hash_value = reader.OptionalCString(in, "hashValue");
+  p.salt_value = reader.OptionalCString(in, "saltValue");
   p.spin_count = reader.U32(in, "spinCount", 0U);
-  p.legacy_password_hash = text("legacyPasswordHash", &legacy_password_hash);
-  p.allow_edit_content = reader.Bool(in, "allowEditContent", false) ? 1 : 0;
-  p.allow_edit_objects = reader.Bool(in, "allowEditObjects", false) ? 1 : 0;
+  p.legacy_password_hash = reader.OptionalCString(in, "legacyPasswordHash");
+  p.allow_edit_content = reader.Flag(in, "allowEditContent", false);
+  p.allow_edit_objects = reader.Flag(in, "allowEditObjects", false);
   if (!reader.ok()) {
     return env.Undefined();
   }
@@ -239,34 +228,30 @@ Napi::Value Workbook::GetSheetProtection(const Napi::CallbackInfo& info) {
   int32_t present = 0;
   fm_sheet_protection_t p = FM_STRUCT_INIT(fm_sheet_protection_t);
   const fm_status_t rc = fm_sheet_get_sheet_protection(handle_, sheet, &present, &p);
-  if (rc != 0) {
-    return ThrowStatus(env, rc);
-  }
-  if (present == 0) {
-    return env.Null();
-  }
-  Napi::Object pr = Napi::Object::New(env);
-  pr.Set("algorithmName", JsStringOrNull(env, p.algorithm_name));
-  pr.Set("hashValue", JsStringOrNull(env, p.hash_value));
-  pr.Set("saltValue", JsStringOrNull(env, p.salt_value));
-  pr.Set("spinCount", Napi::Number::New(env, p.spin_count));
-  pr.Set("legacyPasswordHash", JsStringOrNull(env, p.legacy_password_hash));
-  pr.Set("allowEditObjects", JsBool(env, p.allow_edit_objects));
-  pr.Set("allowEditScenarios", JsBool(env, p.allow_edit_scenarios));
-  pr.Set("allowFormatCells", JsBool(env, p.allow_format_cells));
-  pr.Set("allowFormatColumns", JsBool(env, p.allow_format_columns));
-  pr.Set("allowFormatRows", JsBool(env, p.allow_format_rows));
-  pr.Set("allowInsertColumns", JsBool(env, p.allow_insert_columns));
-  pr.Set("allowInsertRows", JsBool(env, p.allow_insert_rows));
-  pr.Set("allowInsertHyperlinks", JsBool(env, p.allow_insert_hyperlinks));
-  pr.Set("allowDeleteColumns", JsBool(env, p.allow_delete_columns));
-  pr.Set("allowDeleteRows", JsBool(env, p.allow_delete_rows));
-  pr.Set("allowSelectLockedCells", JsTristate(env, p.allow_select_locked_cells));
-  pr.Set("allowSelectUnlockedCells", JsTristate(env, p.allow_select_unlocked_cells));
-  pr.Set("allowSort", JsBool(env, p.allow_sort));
-  pr.Set("allowAutoFilter", JsBool(env, p.allow_auto_filter));
-  pr.Set("allowPivotTables", JsBool(env, p.allow_pivot_tables));
-  return pr;
+  return OptionalOrNull(env, rc, present, [&]() -> Napi::Value {
+    Napi::Object pr = Napi::Object::New(env);
+    pr.Set("algorithmName", JsStringOrNull(env, p.algorithm_name));
+    pr.Set("hashValue", JsStringOrNull(env, p.hash_value));
+    pr.Set("saltValue", JsStringOrNull(env, p.salt_value));
+    pr.Set("spinCount", Napi::Number::New(env, p.spin_count));
+    pr.Set("legacyPasswordHash", JsStringOrNull(env, p.legacy_password_hash));
+    pr.Set("allowEditObjects", JsBool(env, p.allow_edit_objects));
+    pr.Set("allowEditScenarios", JsBool(env, p.allow_edit_scenarios));
+    pr.Set("allowFormatCells", JsBool(env, p.allow_format_cells));
+    pr.Set("allowFormatColumns", JsBool(env, p.allow_format_columns));
+    pr.Set("allowFormatRows", JsBool(env, p.allow_format_rows));
+    pr.Set("allowInsertColumns", JsBool(env, p.allow_insert_columns));
+    pr.Set("allowInsertRows", JsBool(env, p.allow_insert_rows));
+    pr.Set("allowInsertHyperlinks", JsBool(env, p.allow_insert_hyperlinks));
+    pr.Set("allowDeleteColumns", JsBool(env, p.allow_delete_columns));
+    pr.Set("allowDeleteRows", JsBool(env, p.allow_delete_rows));
+    pr.Set("allowSelectLockedCells", JsTristate(env, p.allow_select_locked_cells));
+    pr.Set("allowSelectUnlockedCells", JsTristate(env, p.allow_select_unlocked_cells));
+    pr.Set("allowSort", JsBool(env, p.allow_sort));
+    pr.Set("allowAutoFilter", JsBool(env, p.allow_auto_filter));
+    pr.Set("allowPivotTables", JsBool(env, p.allow_pivot_tables));
+    return pr;
+  });
 }
 
 Napi::Value Workbook::SetSheetProtection(const Napi::CallbackInfo& info) {
@@ -281,38 +266,29 @@ Napi::Value Workbook::SetSheetProtection(const Napi::CallbackInfo& info) {
   }
   Napi::Object in = ArgObject(info, 1);
 
-  // A missing or `null` string is no stored value. The std::string buffers
-  // outlive the C ABI call, which borrows them.
+  // A missing or `null` string is no stored value. The reader keeps the strings alive through the C ABI call.
   CheckedSpecReader reader(env);
-  std::string algorithm_name;
-  std::string hash_value;
-  std::string salt_value;
-  std::string legacy_password_hash;
-  const auto text = [&](const char* key, std::string* store) {
-    return reader.String(in, key, store) ? store->c_str() : nullptr;
-  };
-  const auto flag = [&](const char* key) { return reader.Bool(in, key, false) ? 1 : 0; };
   fm_sheet_protection_t p = FM_STRUCT_INIT(fm_sheet_protection_t);
-  p.algorithm_name = text("algorithmName", &algorithm_name);
-  p.hash_value = text("hashValue", &hash_value);
-  p.salt_value = text("saltValue", &salt_value);
+  p.algorithm_name = reader.OptionalCString(in, "algorithmName");
+  p.hash_value = reader.OptionalCString(in, "hashValue");
+  p.salt_value = reader.OptionalCString(in, "saltValue");
   p.spin_count = reader.U32(in, "spinCount", 0U);
-  p.legacy_password_hash = text("legacyPasswordHash", &legacy_password_hash);
-  p.allow_edit_objects = flag("allowEditObjects");
-  p.allow_edit_scenarios = flag("allowEditScenarios");
-  p.allow_format_cells = flag("allowFormatCells");
-  p.allow_format_columns = flag("allowFormatColumns");
-  p.allow_format_rows = flag("allowFormatRows");
-  p.allow_insert_columns = flag("allowInsertColumns");
-  p.allow_insert_rows = flag("allowInsertRows");
-  p.allow_insert_hyperlinks = flag("allowInsertHyperlinks");
-  p.allow_delete_columns = flag("allowDeleteColumns");
-  p.allow_delete_rows = flag("allowDeleteRows");
+  p.legacy_password_hash = reader.OptionalCString(in, "legacyPasswordHash");
+  p.allow_edit_objects = reader.Flag(in, "allowEditObjects", false);
+  p.allow_edit_scenarios = reader.Flag(in, "allowEditScenarios", false);
+  p.allow_format_cells = reader.Flag(in, "allowFormatCells", false);
+  p.allow_format_columns = reader.Flag(in, "allowFormatColumns", false);
+  p.allow_format_rows = reader.Flag(in, "allowFormatRows", false);
+  p.allow_insert_columns = reader.Flag(in, "allowInsertColumns", false);
+  p.allow_insert_rows = reader.Flag(in, "allowInsertRows", false);
+  p.allow_insert_hyperlinks = reader.Flag(in, "allowInsertHyperlinks", false);
+  p.allow_delete_columns = reader.Flag(in, "allowDeleteColumns", false);
+  p.allow_delete_rows = reader.Flag(in, "allowDeleteRows", false);
   p.allow_select_locked_cells = reader.Tristate(in, "allowSelectLockedCells");
   p.allow_select_unlocked_cells = reader.Tristate(in, "allowSelectUnlockedCells");
-  p.allow_sort = flag("allowSort");
-  p.allow_auto_filter = flag("allowAutoFilter");
-  p.allow_pivot_tables = flag("allowPivotTables");
+  p.allow_sort = reader.Flag(in, "allowSort", false);
+  p.allow_auto_filter = reader.Flag(in, "allowAutoFilter", false);
+  p.allow_pivot_tables = reader.Flag(in, "allowPivotTables", false);
   if (!reader.ok()) {
     return env.Undefined();
   }
@@ -703,7 +679,7 @@ Napi::Value Workbook::ListCellXfIndices(const Napi::CallbackInfo& info) {
   }
   const uint32_t sheet = ArgU32(info, 0);
   fm_cell_rect_t rect = kWholeSheetRect;
-  if (!info[1].IsUndefined() && !info[1].IsNull()) {
+  if (!IsNullish(info[1])) {
     CheckedSpecReader reader(env);
     if (!ReadCellRectArg(reader, info, 1, &rect)) {
       return env.Undefined();
@@ -737,7 +713,7 @@ Napi::Value Workbook::ListShowPhoneticCells(const Napi::CallbackInfo& info) {
   }
   const uint32_t sheet = ArgU32(info, 0);
   fm_cell_rect_t rect = kWholeSheetRect;
-  if (!info[1].IsUndefined() && !info[1].IsNull()) {
+  if (!IsNullish(info[1])) {
     CheckedSpecReader reader(env);
     if (!ReadCellRectArg(reader, info, 1, &rect)) {
       return env.Undefined();

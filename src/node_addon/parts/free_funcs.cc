@@ -107,21 +107,7 @@ void LogSinkTrampoline(const char* record, std::size_t len, void* /*user_data*/)
 
 // The first argument of the module function `call`, named `param`, required, an integer in int32 range.
 bool ReadInt32(const Napi::CallbackInfo& info, const char* call, const char* param, std::int32_t* out) {
-  const Napi::Value value = info[0];
-  if (!value.IsNumber()) {
-    Napi::TypeError::New(info.Env(), formulon::binding::argument_message(call, param, "must be a number"))
-        .ThrowAsJavaScriptException();
-    return false;
-  }
-  const double number = NumberValue(value, 0.0);
-  const double min_value = static_cast<double>(std::numeric_limits<std::int32_t>::min());
-  if (!std::isfinite(number) || std::trunc(number) != number || number < min_value ||
-      number > static_cast<double>(std::numeric_limits<std::int32_t>::max())) {
-    ThrowIntegerRefusal(info.Env(), call, param, number, min_value);
-    return false;
-  }
-  *out = static_cast<std::int32_t>(number);
-  return true;
+  return ReadInt32Value(info.Env(), info[0], call, param, out);
 }
 
 // The boolean at `info[1]` (the date system flag); anything but true / false is a TypeError.
@@ -232,7 +218,7 @@ Napi::Value SetLogMinLevel(const Napi::CallbackInfo& info) {
 
 Napi::Value SetLogSink(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  const bool clearing = info[0].IsNull() || info[0].IsUndefined();
+  const bool clearing = IsNullish(info[0]);
   Napi::Function sink;
   if (!clearing && !FunctionArg(info, 0, &sink)) {
     ThrowArgumentTypeError(env, "sink", "must be a function or null");

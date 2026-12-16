@@ -13,7 +13,7 @@ namespace formulon_node {
 
 bool OptionsArg(const Napi::CallbackInfo& info, size_t idx, Napi::Object* out) {
   const Napi::Env env = info.Env();
-  if (info.Length() <= idx || info[idx].IsUndefined() || info[idx].IsNull()) {
+  if (IsNullish(info[idx])) {
     *out = Napi::Object::New(env);
     return true;
   }

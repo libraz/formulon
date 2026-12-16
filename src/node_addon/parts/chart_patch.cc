@@ -21,19 +21,10 @@ Field Probe(CheckedSpecReader& reader, const Napi::Object& owner, const char* ke
     return f;
   }
   const Napi::Value v = reader.Get(owner, key);
-  if (!reader.ok() || v.IsUndefined()) {
-    return f;
+  f.op = static_cast<fm_patch_op_t>(ClassifyPatchKey(reader, v, key, nullable));
+  if (f.op == FM_PATCH_OP_SET) {
+    f.value = v;
   }
-  if (v.IsNull()) {
-    if (nullable) {
-      f.op = FM_PATCH_OP_CLEAR;
-    } else {
-      reader.FailNull(key);
-    }
-    return f;
-  }
-  f.op = FM_PATCH_OP_SET;
-  f.value = v;
   return f;
 }
 
@@ -45,10 +36,7 @@ bool PatchObjectArg(const Napi::CallbackInfo& info, size_t idx, Napi::Object* ou
     return true;
   }
   if (info[idx].IsArray() || !ObjectArg(info, idx, out)) {
-    const std::string call = CurrentCallLabel();
-    Napi::TypeError::New(info.Env(), formulon::binding::argument_message(
-                                         call, std::string(formulon::binding::record_param(call)), "must be an object"))
-        .ThrowAsJavaScriptException();
+    ThrowArgumentTypeError(info.Env(), "", "must be an object");
     return false;
   }
   return true;
@@ -96,7 +84,7 @@ void ReadDoubleOp(CheckedSpecReader& r, const Napi::Object& owner, const char* k
 
 void ReadBoolOp(CheckedSpecReader& r, const Napi::Object& owner, const char* key, bool nullable, fm_patch_op_t& op,
                 int32_t& out) {
-  ReadOp(r, owner, key, nullable, op, out, [&](const Napi::Value& v) { return r.Bool(v, key, false) ? 1 : 0; });
+  ReadOp(r, owner, key, nullable, op, out, [&](const Napi::Value& v) { return r.Flag(v, key, false); });
 }
 
 /// Keeps the std::string bytes and literal point lists behind the pointer fields of a patch alive.
@@ -269,7 +257,7 @@ fm_chart_line_end_t ReadLineEnd(CheckedSpecReader& r, const Napi::Value& value, 
 void ReadLineEndSpec(CheckedSpecReader& r, const Napi::Object& line, const char* key, int32_t& has,
                      fm_chart_line_end_t& out) {
   const Napi::Value v = r.Get(line, key);
-  if (!r.ok() || v.IsUndefined() || v.IsNull()) {
+  if (!r.ok() || IsNullish(v)) {
     return;
   }
   has = 1;
@@ -332,7 +320,7 @@ fm_chart_fill_t ReadFillSpec(CheckedSpecReader& r, const Napi::Object& owner) {
   out.color = ReadDrawingColor(r, r.Get(o, "color"), "color");
   out.transparency_pct = r.Double(o, "transparencyPct", 0.0, &present);
   out.has_transparency_pct = present ? 1 : 0;
-  out.none = r.Bool(o, "none", false) ? 1 : 0;
+  out.none = r.Flag(o, "none", false);
   return out;
 }
 
@@ -350,7 +338,7 @@ fm_chart_line_t ReadLineSpec(CheckedSpecReader& r, const Napi::Object& owner) {
   out.has_width_pt = present ? 1 : 0;
   out.dash = r.I32(o, "dash", 0, &present);
   out.has_dash = present ? 1 : 0;
-  out.none = r.Bool(o, "none", false) ? 1 : 0;
+  out.none = r.Flag(o, "none", false);
   ReadLineEndSpec(r, o, "headEnd", out.has_head_end, out.head_end);
   ReadLineEndSpec(r, o, "tailEnd", out.has_tail_end, out.tail_end);
   return out;
@@ -480,7 +468,7 @@ void ReadUint32List(CheckedSpecReader& r, const Napi::Value& value, const char* 
 /// Reads a `number[]` into `out`; absent reads as empty. False after throwing otherwise.
 bool ReadIndexList(CheckedSpecReader& r, const Napi::CallbackInfo& info, size_t idx, const char* key,
                    std::vector<uint32_t>* out) {
-  if (info.Length() <= idx || info[idx].IsUndefined() || info[idx].IsNull()) {
+  if (IsNullish(info[idx])) {
     return true;
   }
   Napi::Array list;
@@ -512,8 +500,6 @@ Napi::Value Workbook::InsertChart(const Napi::CallbackInfo& info) {
   CheckedSpecReader reader(env);
   const Napi::Object spec = ArgObject(info, 1);
   std::string source;
-  std::string name;
-  std::string description;
   Arena arena;
   reader.String(spec, "source", &source);
   fm_chart_spec_t opts = FM_STRUCT_INIT(fm_chart_spec_t);
@@ -538,7 +524,7 @@ Napi::Value Workbook::InsertChart(const Napi::CallbackInfo& info) {
   opts.legend =
       legend.IsNull() ? FM_CHART_LEGEND_POSITION_ABSENT : reader.I32(legend, "legend", FM_CHART_LEGEND_POSITION_BOTTOM);
   // The placement keys sit at the top level, beside the chart keys.
-  opts.placement = PullPlacement(reader, spec, name, description);
+  opts.placement = PullPlacement(reader, spec);
   if (!reader.ok()) {
     return env.Undefined();
   }
@@ -555,7 +541,7 @@ Napi::Value Workbook::SetChartType(const Napi::CallbackInfo& info) {
   // `options` is optional: `{ barDirection?, grouping? }`.
   int32_t bar_direction = FM_CHART_BAR_DIRECTION_COLUMN;
   int32_t grouping = FM_CHART_GROUPING_CLUSTERED;
-  if (info.Length() > 4 && !info[4].IsUndefined() && !info[4].IsNull()) {
+  if (!IsNullish(info[4])) {
     Napi::Object options;
     if (!PatchObjectArg(info, 4, &options)) {
       return env.Undefined();
@@ -618,7 +604,7 @@ Napi::Value Workbook::SetChartLegend(const Napi::CallbackInfo& info) {
   ReadUint32List(reader, reader.Get(spec, "hiddenEntries"), "hiddenEntries", &hidden);
   fm_chart_legend_t legend = FM_STRUCT_INIT(fm_chart_legend_t);
   legend.position = reader.I32(spec, "position", FM_CHART_LEGEND_POSITION_RIGHT);
-  legend.overlay = reader.Bool(spec, "overlay", false) ? 1 : 0;
+  legend.overlay = reader.Flag(spec, "overlay", false);
   legend.hidden_entries = hidden.empty() ? nullptr : hidden.data();
   legend.hidden_entries_count = static_cast<uint32_t>(hidden.size());
   if (!reader.ok()) {

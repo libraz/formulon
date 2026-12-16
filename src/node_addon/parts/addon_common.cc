@@ -97,6 +97,12 @@ std::string JoinPath(const std::string& parent, const std::string& segment) {
   return segment.front() == '[' ? parent + segment : formulon::binding::field_path(parent, segment);
 }
 
+// The refusal text for `path`: `<path> <constraint>` outside a call, else the call-labelled message.
+std::string LabelledMessage(const std::string& call, const std::string& path, const std::string& constraint) {
+  return call.empty() ? (path.empty() ? constraint : path + " " + constraint)
+                      : formulon::binding::argument_message(call, path, constraint);
+}
+
 bool EndsWithElementMark(const char* key) {
   const std::size_t length = std::strlen(key);
   return length >= 2 && std::strcmp(key + length - 2, "[]") == 0;
@@ -137,9 +143,7 @@ void CheckedSpecReader::ReportFailure(const char* key, const std::string& constr
   }
   const std::string call = CurrentCallLabel();
   const std::string path = formulon::binding::record_path(call, PathOf(key));
-  const std::string message = call.empty() ? (path.empty() ? constraint : path + " " + constraint)
-                                           : formulon::binding::argument_message(call, path, constraint);
-  ErrorType::New(env_, message).ThrowAsJavaScriptException();
+  ErrorType::New(env_, LabelledMessage(call, path, constraint)).ThrowAsJavaScriptException();
   failed_ = true;
 }
 
@@ -174,9 +178,7 @@ void ThrowArgumentTypeError(Napi::Env env, const std::string& path, const std::s
   }
   const std::string call = CurrentCallLabel();
   const std::string where = path.empty() ? std::string(formulon::binding::record_param(call)) : path;
-  Napi::TypeError::New(env, call.empty() ? (where.empty() ? constraint : where + " " + constraint)
-                                         : formulon::binding::argument_message(call, where, constraint))
-      .ThrowAsJavaScriptException();
+  Napi::TypeError::New(env, LabelledMessage(call, where, constraint)).ThrowAsJavaScriptException();
 }
 
 void ThrowIntegerRefusal(Napi::Env env, const std::string& call, const std::string& path, double number,
@@ -184,10 +186,7 @@ void ThrowIntegerRefusal(Napi::Env env, const std::string& call, const std::stri
   if (env.IsExceptionPending()) {
     return;
   }
-  const auto message = [&](const char* constraint) {
-    return call.empty() ? (path.empty() ? std::string(constraint) : path + " " + constraint)
-                        : formulon::binding::argument_message(call, path, constraint);
-  };
+  const auto message = [&](const char* constraint) { return LabelledMessage(call, path, constraint); };
   if (!std::isfinite(number) || std::trunc(number) != number) {
     Napi::RangeError::New(env, message("must be an integer")).ThrowAsJavaScriptException();
   } else if (number < 0.0 && min_value >= 0.0) {
@@ -225,6 +224,11 @@ const char* CheckedSpecReader::KeepString(std::string text) {
   return kept_strings_.back().c_str();
 }
 
+const char* CheckedSpecReader::OptionalCString(const Napi::Object& owner, const char* key) {
+  std::string text;
+  return String(owner, key, &text) ? KeepString(std::move(text)) : nullptr;
+}
+
 const fm_color_transform_t* CheckedSpecReader::KeepTransforms(std::vector<fm_color_transform_t> items) {
   kept_transforms_.push_back(std::move(items));
   return kept_transforms_.back().empty() ? nullptr : kept_transforms_.back().data();
@@ -255,7 +259,7 @@ bool CheckedSpecReader::ReadOptional(const Napi::Object& owner, const char* key,
 }
 
 bool CheckedSpecReader::Value(const Napi::Value& value, const char* key, Napi::Value* out) {
-  if (!ok() || value.IsUndefined() || value.IsNull()) {
+  if (!ok() || IsNullish(value)) {
     return false;
   }
   *out = value;
@@ -429,10 +433,10 @@ int32_t CheckedSpecReader::Tristate(const Napi::Object& owner, const char* key) 
 }
 
 int32_t CheckedSpecReader::Tristate(const Napi::Value& value, const char* key) {
-  if (value.IsUndefined() || value.IsNull()) {
+  if (IsNullish(value)) {
     return FM_TRISTATE_DEFAULT;
   }
-  return Bool(value, key, false) ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+  return TristateOf(Bool(value, key, false));
 }
 
 double CheckedSpecReader::Double(const Napi::Object& owner, const char* key, double dflt, bool* present) {
@@ -475,16 +479,8 @@ uint8_t CheckedSpecReader::U8(const Napi::Object& owner, const char* key, uint8_
   return ReadIntegral<uint8_t>(owner, key, dflt, present);
 }
 
-uint8_t CheckedSpecReader::U8(const Napi::Value& value, const char* key, uint8_t dflt) {
-  return ReadIntegral<uint8_t>(value, key, dflt);
-}
-
 uint16_t CheckedSpecReader::U16(const Napi::Object& owner, const char* key, uint16_t dflt, bool* present) {
   return ReadIntegral<uint16_t>(owner, key, dflt, present);
-}
-
-uint16_t CheckedSpecReader::U16(const Napi::Value& value, const char* key, uint16_t dflt) {
-  return ReadIntegral<uint16_t>(value, key, dflt);
 }
 
 uint32_t CheckedSpecReader::U32(const Napi::Object& owner, const char* key, uint32_t dflt, bool* present) {
@@ -707,7 +703,8 @@ bool ValueField(Napi::Env env, const Napi::Object& object, const char* key, Napi
   return !env.IsExceptionPending();
 }
 
-// True when `value` is an integral Number in [min_value, max_value].
+}  // namespace
+
 bool IsIntegerIn(const Napi::Value& value, double min_value, double max_value) {
   if (!value.IsNumber()) {
     return false;
@@ -715,8 +712,6 @@ bool IsIntegerIn(const Napi::Value& value, double min_value, double max_value) {
   const double number = value.As<Napi::Number>().DoubleValue();
   return std::isfinite(number) && std::trunc(number) == number && number >= min_value && number <= max_value;
 }
-
-}  // namespace
 
 AddonData& GetAddonData(Napi::Env env) {
   AddonData* data = env.GetInstanceData<AddonData>();
@@ -782,6 +777,53 @@ Napi::Value OptionalOrNull(Napi::Env env, fm_status_t rc, int32_t present, Napi:
     return ThrowStatus(env, rc);
   }
   return present != 0 ? item : env.Null();
+}
+
+bool OptionalSettled(Napi::Env env, fm_status_t rc, int32_t present, Napi::Value* out) {
+  Workbook::RecordCurrentRawCallStatus(rc);
+  if (rc != 0) {
+    *out = ThrowStatus(env, rc);
+    return true;
+  }
+  if (present == 0) {
+    *out = env.Null();
+    return true;
+  }
+  return false;
+}
+
+bool CallSettled(Napi::Env env, fm_status_t rc, Napi::Value* out) {
+  Workbook::RecordCurrentRawCallStatus(rc);
+  if (env.IsExceptionPending()) {
+    *out = env.Undefined();
+    return true;
+  }
+  if (rc != 0) {
+    *out = ThrowStatus(env, rc);
+    return true;
+  }
+  return false;
+}
+
+Napi::Value CallResultOrThrow(Napi::Env env, fm_status_t rc, Napi::Value value) {
+  Napi::Value settled;
+  return CallSettled(env, rc, &settled) ? settled : value;
+}
+
+bool ReadInt32Value(Napi::Env env, const Napi::Value& value, const std::string& call, const std::string& path,
+                    std::int32_t* out) {
+  if (!value.IsNumber()) {
+    Napi::TypeError::New(env, formulon::binding::argument_message(call, path, "must be a number"))
+        .ThrowAsJavaScriptException();
+    return false;
+  }
+  const double number = NumberValue(value, 0.0);
+  if (!IsIntegerIn(value, kInt32MinNumber, kInt32MaxNumber)) {
+    ThrowIntegerRefusal(env, call, path, number, kInt32MinNumber);
+    return false;
+  }
+  *out = static_cast<std::int32_t>(number);
+  return true;
 }
 
 Napi::Value ValueToJs(Napi::Env env, const fm_value_t& v) {
@@ -881,8 +923,7 @@ bool JsToValue(Napi::Env env, Napi::Value in, fm_value_t* out, std::string* text
       if (!ValueField(env, object, "errorCode", &field)) {
         return false;
       }
-      if (!IsIntegerIn(field, static_cast<double>(std::numeric_limits<int32_t>::min()),
-                       static_cast<double>(std::numeric_limits<int32_t>::max()))) {
+      if (!IsIntegerIn(field, kInt32MinNumber, kInt32MaxNumber)) {
         return RejectValue(env, "value.errorCode", "must be an ErrorCode");
       }
       out->u.error_code = static_cast<int32_t>(field.As<Napi::Number>().DoubleValue());
@@ -891,7 +932,7 @@ bool JsToValue(Napi::Env env, Napi::Value in, fm_value_t* out, std::string* text
       if (!ValueField(env, object, "pictureId", &field)) {
         return false;
       }
-      if (!IsIntegerIn(field, 0.0, static_cast<double>(std::numeric_limits<uint32_t>::max()))) {
+      if (!IsIntegerIn(field, 0.0, kUint32MaxNumber)) {
         return RejectValue(env, "value.pictureId", "must be a picture id");
       }
       out->u.picture_id = static_cast<uint32_t>(field.As<Napi::Number>().DoubleValue());
@@ -976,6 +1017,17 @@ Napi::Object RangeToJs(Napi::Env env, const fm_cell_rect_t& r) {
   item.Set("lastRow", Napi::Number::New(env, r.last_row));
   item.Set("lastCol", Napi::Number::New(env, r.last_col));
   return item;
+}
+
+Napi::Object SheetRangeToJs(Napi::Env env, std::size_t sheet, const fm_cell_rect_t& rect) {
+  Napi::Object o = Napi::Object::New(env);
+  o.Set("sheet", JsNumber(env, static_cast<double>(sheet)));
+  o.Set("rect", RangeToJs(env, rect));
+  return o;
+}
+
+Napi::Object SheetRangeToJs(Napi::Env env, const fm_sheet_rect_t& r) {
+  return SheetRangeToJs(env, r.sheet_index, r.rect);
 }
 
 Napi::Object SpillInfoToJs(Napi::Env env, const fm_spill_info_t& spill) {
@@ -1076,7 +1128,7 @@ fm_patch_op_t PatchField(CheckedSpecReader& reader, const Napi::Object& spec, co
 }  // namespace
 
 fm_patch_op_t PatchBool(CheckedSpecReader& reader, const Napi::Object& spec, const char* key, int32_t* out) {
-  return PatchField(reader, spec, key, false, [&](const Napi::Value& v) { *out = reader.Bool(v, key, false) ? 1 : 0; });
+  return PatchField(reader, spec, key, false, [&](const Napi::Value& v) { *out = reader.Flag(v, key, false); });
 }
 
 fm_patch_op_t PatchI32(CheckedSpecReader& reader, const Napi::Object& spec, const char* key, int32_t* out) {
@@ -1127,17 +1179,23 @@ bool PatchRects(CheckedSpecReader& reader, const Napi::Object& spec, const char*
   return ClassifyPatchKey(reader, value, key, false) == PatchKey::kSet && ReadCellRects(reader, value, key, out);
 }
 
-void BuildDataFieldSpec(CheckedSpecReader& reader, const Napi::Object& spec, fm_pivot_data_field_t& out,
-                        std::string& name_buf, std::string& nfmt_buf) {
+bool PatchObject(CheckedSpecReader& reader, const Napi::Object& spec, const char* key, Napi::Object* out) {
+  return ClassifyPatchKey(reader, reader.Get(spec, key), key, false) == PatchKey::kSet &&
+         reader.Object(spec, key, out);
+}
+
+bool PatchArray(CheckedSpecReader& reader, const Napi::Object& spec, const char* key, Napi::Array* out) {
+  return ClassifyPatchKey(reader, reader.Get(spec, key), key, false) == PatchKey::kSet && reader.Array(spec, key, out);
+}
+
+void BuildDataFieldSpec(CheckedSpecReader& reader, const Napi::Object& spec, fm_pivot_data_field_t& out) {
   // An omitted `name` passes NULL through rather than the coerced literal
   // string "undefined" `.ToString()` would otherwise produce, so the C ABI
   // derives the data field's name from the workbook profile.
-  const bool has_name = reader.String(spec, "name", &name_buf);
-  const bool has_nfmt = reader.String(spec, "numberFormat", &nfmt_buf);
-  out.name = has_name ? name_buf.c_str() : nullptr;
+  out.name = reader.OptionalCString(spec, "name");
+  out.number_format = reader.OptionalCString(spec, "numberFormat");
   out.field_index = reader.RequiredU32(spec, "fieldIndex");
   out.aggregation = static_cast<fm_pivot_aggregation_t>(reader.U32(spec, "aggregation", FM_PIVOT_AGGREGATION_SUM));
-  out.number_format = has_nfmt ? nfmt_buf.c_str() : nullptr;
   out.show_as = static_cast<fm_pivot_show_values_as_t>(reader.U32(spec, "showAs", 0U));
   bool base_field_present = false;
   out.show_as_base_field = reader.U32(spec, "showAsBaseField", 0U, &base_field_present);

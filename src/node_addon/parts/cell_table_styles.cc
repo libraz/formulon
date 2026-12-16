@@ -52,20 +52,12 @@ Napi::Object TableStyleToJs(Napi::Env env, const fm_table_style_t& style) {
 template <typename Record, typename Convert>
 Napi::Value StyleList(Napi::Env env, const fm_workbook_t* handle, fm_status_t (*count)(const fm_workbook_t*, size_t*),
                       fm_status_t (*at)(const fm_workbook_t*, size_t, Record*), Convert convert) {
-  Napi::Array arr = Napi::Array::New(env);
   if (handle == nullptr) {
     return ThrowInvalidHandle(env);
   }
-  size_t n = 0;
-  fm_status_t rc = count(handle, &n);
-  for (size_t i = 0; rc == 0 && i < n; ++i) {
-    Record record = InitOut<Record>();
-    rc = at(handle, i, &record);
-    if (rc == 0) {
-      arr.Set(static_cast<uint32_t>(i), convert(env, record));
-    }
-  }
-  return ValueOrThrow(env, rc, arr);
+  return ListOrThrow<Record>(
+      env, [&](size_t* n) { return count(handle, n); }, [&](size_t i, Record* record) { return at(handle, i, record); },
+      [&](const Record& record) { return convert(env, record); });
 }
 
 }  // namespace
@@ -88,7 +80,7 @@ Napi::Value Workbook::GetCellStyle(const Napi::CallbackInfo& info) {
   fm_cell_style_t cs{};
   int32_t present = 0;
   const fm_status_t rc = fm_workbook_get_cell_style(handle_, name.c_str(), &present, &cs);
-  return OptionalOrNull(env, rc, present, rc == 0 && present != 0 ? Napi::Value(CellStyleToJs(env, cs)) : env.Null());
+  return OptionalOrNull(env, rc, present, [&] { return CellStyleToJs(env, cs); });
 }
 
 Napi::Value Workbook::GetCellStyleXf(const Napi::CallbackInfo& info) {
@@ -118,8 +110,8 @@ Napi::Value Workbook::SetCellStyle(const Napi::CallbackInfo& info) {
   cs.builtin_id = reader.U32(record, "builtinId", 0U, &has_builtin_id);
   cs.has_builtin_id = has_builtin_id ? 1 : 0;
   cs.outline_level = reader.U32(record, "outlineLevel", 0U);
-  cs.hidden = reader.Bool(record, "hidden", false) ? 1 : 0;
-  cs.custom_builtin = reader.Bool(record, "customBuiltin", false) ? 1 : 0;
+  cs.hidden = reader.Flag(record, "hidden", false);
+  cs.custom_builtin = reader.Flag(record, "customBuiltin", false);
   if (!reader.ok()) {
     return env.Undefined();
   }
@@ -151,8 +143,7 @@ Napi::Value Workbook::GetTableStyle(const Napi::CallbackInfo& info) {
   fm_table_style_t style = FM_STRUCT_INIT(fm_table_style_t);
   int32_t present = 0;
   const fm_status_t rc = fm_workbook_get_table_style(handle_, name.c_str(), &present, &style);
-  return OptionalOrNull(env, rc, present,
-                        rc == 0 && present != 0 ? Napi::Value(TableStyleToJs(env, style)) : env.Null());
+  return OptionalOrNull(env, rc, present, [&] { return TableStyleToJs(env, style); });
 }
 
 Napi::Value Workbook::SetTableStyle(const Napi::CallbackInfo& info) {

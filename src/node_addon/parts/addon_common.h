@@ -50,6 +50,7 @@
 #include "c_api/binding_message.h"
 #include "c_api/binding_status.h"
 #include "c_api/formulon_c.h"
+#include "utils/a1_ref.h"
 
 namespace formulon_node {
 
@@ -110,6 +111,32 @@ Napi::Value ValueOrThrow(Napi::Env env, fm_status_t rc, Napi::Value ok_value);
 /// when the key was not `present`, else `item`.
 Napi::Value OptionalOrNull(Napi::Env env, fm_status_t rc, int32_t present, Napi::Value item);
 
+/// Records `rc` as the current raw call's status and settles a lookup that has nothing to build: true with `*out`
+/// the failure of `rc` (`undefined` when an exception is already pending), or `null` when the key was not `present`.
+bool OptionalSettled(Napi::Env env, fm_status_t rc, int32_t present, Napi::Value* out);
+
+/// `OptionalOrNull` that builds the item only once `rc` is 0 and the key is `present`.
+template <class Build, class = std::enable_if_t<std::is_invocable_v<Build>>>
+Napi::Value OptionalOrNull(Napi::Env env, fm_status_t rc, int32_t present, Build build) {
+  Napi::Value settled;
+  return OptionalSettled(env, rc, present, &settled) ? settled : Napi::Value(build());
+}
+
+/// Records `rc` as the current raw call's status and settles a call that has failed: true with `*out` the failure
+/// of `rc` (`undefined` when an exception is already pending).
+bool CallSettled(Napi::Env env, fm_status_t rc, Napi::Value* out);
+
+/// The result of a raw workbook call: `value` when `rc` is 0, else the failure of `rc`. Records `rc` first, and
+/// returns `undefined` when an exception is already pending.
+Napi::Value CallResultOrThrow(Napi::Env env, fm_status_t rc, Napi::Value value);
+
+/// `CallResultOrThrow` that builds the result only once `rc` is 0.
+template <class Build, class = std::enable_if_t<std::is_invocable_v<Build>>>
+Napi::Value CallResultOrThrow(Napi::Env env, fm_status_t rc, Build build) {
+  Napi::Value settled;
+  return CallSettled(env, rc, &settled) ? settled : Napi::Value(build());
+}
+
 /// Translates an `fm_value_t` into the JS `Value` union: `kind` plus only
 /// the field that kind carries (`number`, `boolean`, `text` or `errorCode`).
 Napi::Value ValueToJs(Napi::Env env, const fm_value_t& v);
@@ -163,6 +190,14 @@ fm_status_t CollectList(Napi::Array& items, CountFn count_fn, AtFn at_fn, ToJs t
   return rc;
 }
 
+/// An array of the elements listed by `CollectList`, or the failure of the status it stopped on.
+template <typename Item, typename CountFn, typename AtFn, typename ToJs>
+Napi::Value ListOrThrow(Napi::Env env, CountFn count_fn, AtFn at_fn, ToJs to_js) {
+  Napi::Array items = Napi::Array::New(env);
+  const fm_status_t rc = CollectList<Item>(items, count_fn, at_fn, to_js);
+  return ValueOrThrow(env, rc, items);
+}
+
 /// Fills `items` from a caller-buffer C getter `call(T* out, size_t capacity, size_t* out_count)`: a sizing call
 /// with capacity 0, then one call with a buffer of that size. Returns the first failing status.
 template <typename T, typename Call>
@@ -182,6 +217,22 @@ fm_status_t FillCallerBuffer(std::vector<T>& items, Call&& call) {
 
 /// The largest uint32 value as a JS Number, the upper bound of uint32 checks.
 constexpr double kUint32MaxNumber = static_cast<double>(std::numeric_limits<std::uint32_t>::max());
+/// The int32 bounds as JS Numbers, the bounds of int32 checks.
+constexpr double kInt32MinNumber = static_cast<double>(std::numeric_limits<std::int32_t>::min());
+constexpr double kInt32MaxNumber = static_cast<double>(std::numeric_limits<std::int32_t>::max());
+
+/// True when `value` is an integral Number in [min_value, max_value].
+bool IsIntegerIn(const Napi::Value& value, double min_value, double max_value);
+
+/// Reads `value` as an integer in int32 range for the parameter `path` of `call`: a non-number is a TypeError "must be
+/// a number", any other refusal is `ThrowIntegerRefusal`'s. False after throwing.
+bool ReadInt32Value(Napi::Env env, const Napi::Value& value, const std::string& call, const std::string& path,
+                    std::int32_t* out);
+
+/// True when `value` is `undefined` or `null`.
+inline bool IsNullish(const Napi::Value& value) {
+  return value.IsUndefined() || value.IsNull();
+}
 
 /// Translates an `fm_pivot_cell_info_t` into the JS shape.
 Napi::Object TranslatePivotCell(Napi::Env env, const fm_pivot_cell_info_t& cell);
@@ -198,11 +249,15 @@ Napi::Value ColorSpecOrNull(Napi::Env env, const fm_color_t& spec);
 /// Builds a `CellRect` `{ firstRow, firstCol, lastRow, lastCol }`.
 Napi::Object RangeToJs(Napi::Env env, const fm_cell_rect_t& r);
 
+/// Builds a `SheetRange` `{ sheet, rect }`.
+Napi::Object SheetRangeToJs(Napi::Env env, const fm_sheet_rect_t& r);
+Napi::Object SheetRangeToJs(Napi::Env env, std::size_t sheet, const fm_cell_rect_t& rect);
+
 /// Builds a spill `{ anchor, blocked, cause, rect }`.
 Napi::Object SpillInfoToJs(Napi::Env env, const fm_spill_info_t& spill);
 
 /// The whole grid, for a list read whose range was omitted.
-constexpr fm_cell_rect_t kWholeSheetRect{0U, 0U, 1048575U, 16383U};
+constexpr fm_cell_rect_t kWholeSheetRect{0U, 0U, formulon::a1::kLastRow, formulon::a1::kLastCol};
 
 /// JS string from a C string; NULL becomes "".
 Napi::Value JsString(Napi::Env env, const char* s);
@@ -231,6 +286,11 @@ Napi::Value JsNumberOrNull(Napi::Env env, int32_t present, double v);
 
 /// JS boolean `v != 0` when `present` is non-zero, else `null`.
 Napi::Value JsBoolOrNull(Napi::Env env, int32_t present, int32_t v);
+
+/// The boolean `v` as an `fm_tristate_t`: `FM_TRISTATE_TRUE` or `FM_TRISTATE_FALSE`.
+inline int32_t TristateOf(bool v) {
+  return v ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+}
 
 /// Builds a `PrintTitles` `{ rows, columns }` object, each axis a
 /// `{ first, last }` span or `null`; `null` when neither axis repeats.
@@ -306,15 +366,18 @@ class CheckedSpecReader final {
   bool Array(const Napi::Value& value, const char* key, Napi::Array* out);
   bool Bool(const Napi::Object& owner, const char* key, bool dflt, bool* present = nullptr);
   bool Bool(const Napi::Value& value, const char* key, bool dflt);
+  /// `Bool` as the C ABI's `int32_t` flag.
+  int32_t Flag(const Napi::Object& owner, const char* key, bool dflt, bool* present = nullptr) {
+    return Bool(owner, key, dflt, present) ? 1 : 0;
+  }
+  int32_t Flag(const Napi::Value& value, const char* key, bool dflt) { return Bool(value, key, dflt) ? 1 : 0; }
   /// A `boolean | null | undefined` field as an `fm_tristate_t`: absent and `null` are `FM_TRISTATE_DEFAULT`.
   int32_t Tristate(const Napi::Object& owner, const char* key);
   int32_t Tristate(const Napi::Value& value, const char* key);
   double Double(const Napi::Object& owner, const char* key, double dflt, bool* present = nullptr);
   double Double(const Napi::Value& value, const char* key, double dflt);
   uint8_t U8(const Napi::Object& owner, const char* key, uint8_t dflt, bool* present = nullptr);
-  uint8_t U8(const Napi::Value& value, const char* key, uint8_t dflt);
   uint16_t U16(const Napi::Object& owner, const char* key, uint16_t dflt, bool* present = nullptr);
-  uint16_t U16(const Napi::Value& value, const char* key, uint16_t dflt);
   uint32_t U32(const Napi::Object& owner, const char* key, uint32_t dflt, bool* present = nullptr);
   uint32_t U32(const Napi::Value& value, const char* key, uint32_t dflt);
   int32_t I32(const Napi::Object& owner, const char* key, int32_t dflt, bool* present = nullptr);
@@ -347,6 +410,8 @@ class CheckedSpecReader final {
   /// Keeps `text` / `items` alive as long as this reader, so a C record can point into them; the returned
   /// pointers stay valid across later calls.
   const char* KeepString(std::string text);
+  /// An optional string field kept alive as `KeepString` does: its text, or null when absent or `null`.
+  const char* OptionalCString(const Napi::Object& owner, const char* key);
   const fm_color_transform_t* KeepTransforms(std::vector<fm_color_transform_t> items);
 
  private:
@@ -414,6 +479,23 @@ fm_patch_op_t PatchString(CheckedSpecReader& reader, const Napi::Object& spec, c
 /// `null` is a TypeError) and every element reads.
 bool PatchRects(CheckedSpecReader& reader, const Napi::Object& spec, const char* key, std::vector<fm_cell_rect_t>* out);
 
+/// `PatchRects` for the `ranges` key of a patch record: a given array fills `ranges` and sets the record's
+/// `ranges_op` / `ranges` / `range_count`, which then point into `ranges`.
+template <typename Patch>
+void PatchRanges(CheckedSpecReader& reader, const Napi::Object& spec, std::vector<fm_cell_rect_t>* ranges,
+                 Patch* patch) {
+  if (PatchRects(reader, spec, "ranges", ranges)) {
+    patch->ranges_op = FM_PATCH_OP_SET;
+    patch->ranges = ranges->data();
+    patch->range_count = static_cast<uint32_t>(ranges->size());
+  }
+}
+
+/// Reads the object / array `spec[key]` of a patch into `*out`; true when the key is given (an absent key keeps,
+/// `null` is a TypeError) and it reads.
+bool PatchObject(CheckedSpecReader& reader, const Napi::Object& spec, const char* key, Napi::Object* out);
+bool PatchArray(CheckedSpecReader& reader, const Napi::Object& spec, const char* key, Napi::Array* out);
+
 /// Reads a `CellRect` `{ firstRow, firstCol, lastRow, lastCol }` object; every
 /// field is required.
 bool ReadCellRect(CheckedSpecReader& reader, const Napi::Object& range, fm_cell_rect_t* out);
@@ -461,11 +543,9 @@ bool FunctionArg(const Napi::CallbackInfo& info, size_t idx, Napi::Function* out
 /// `info[idx]` when it is a `Uint8Array` (not merely another typed array).
 bool BytesArg(const Napi::CallbackInfo& info, size_t idx, Napi::Uint8Array* out);
 
-/// Builds an `fm_pivot_data_field_t` from a JS spec object. The
-/// `name_buf` / `nfmt_buf` strings keep the borrowed `const char*`
-/// pointers alive for the caller.
-void BuildDataFieldSpec(CheckedSpecReader& reader, const Napi::Object& spec, fm_pivot_data_field_t& out,
-                        std::string& name_buf, std::string& nfmt_buf);
+/// Builds an `fm_pivot_data_field_t` from a JS spec object. `reader` keeps the
+/// borrowed `const char*` pointers alive for the caller.
+void BuildDataFieldSpec(CheckedSpecReader& reader, const Napi::Object& spec, fm_pivot_data_field_t& out);
 
 /// Reads the optional `options` object at `info[idx]` (absent or nullish reads as `{}`); false after throwing a
 /// TypeError for another type.
@@ -486,7 +566,7 @@ bool NotationOptionsArg(const Napi::CallbackInfo& info, size_t idx, NotationOpti
 /// `options` as the C record `fm_reference_notation_spec_t`.
 inline fm_reference_notation_spec_t NotationSpec(const NotationOptions& options) {
   fm_reference_notation_spec_t spec = FM_STRUCT_INIT(fm_reference_notation_spec_t);
-  spec.r1c1 = options.r1c1 ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+  spec.r1c1 = TristateOf(options.r1c1);
   spec.has_base = options.has_base ? 1 : 0;
   spec.base_row = options.base_row;
   spec.base_col = options.base_col;

@@ -109,10 +109,7 @@ Napi::Value Workbook::GetSpill(const Napi::CallbackInfo& info) {
   fm_spill_info_t spill = FM_STRUCT_INIT(fm_spill_info_t);
   int32_t present = 0;
   const fm_status_t rc = fm_sheet_get_spill(handle_, sheet, row, col, &present, &spill);
-  if (rc != 0 || present == 0) {
-    return OptionalOrNull(env, rc, 0, env.Null());
-  }
-  return SpillInfoToJs(env, spill);
+  return OptionalOrNull(env, rc, present, [&] { return SpillInfoToJs(env, spill); });
 }
 
 // ---- Legacy array (CSE) formulas ------------------------------------
@@ -126,13 +123,12 @@ Napi::Value Workbook::GetArrayFormula(const Napi::CallbackInfo& info) {
   int32_t present = 0;
   const fm_status_t rc =
       fm_sheet_get_array_formula(handle_, ArgU32(info, 0), ArgU32(info, 1), ArgU32(info, 2), &present, &array);
-  if (rc != 0 || present == 0) {
-    return OptionalOrNull(env, rc, 0, env.Null());
-  }
-  Napi::Object value = Napi::Object::New(env);
-  value.Set("rect", RangeToJs(env, array.rect));
-  value.Set("formula", Napi::String::New(env, array.formula));
-  return value;
+  return OptionalOrNull(env, rc, present, [&]() -> Napi::Value {
+    Napi::Object value = Napi::Object::New(env);
+    value.Set("rect", RangeToJs(env, array.rect));
+    value.Set("formula", Napi::String::New(env, array.formula));
+    return value;
+  });
 }
 
 Napi::Value Workbook::SetArrayFormula(const Napi::CallbackInfo& info) {
@@ -183,37 +179,32 @@ Napi::Value FunctionMetadata(const Napi::CallbackInfo& info) {
   int32_t present = 0;
   fm_function_metadata_info_t md = FM_STRUCT_INIT(fm_function_metadata_info_t);
   fm_status_t rc = fm_get_function_metadata(name.c_str(), &present, &md);
-  if (rc != 0 || present == 0) {
-    return OptionalOrNull(env, rc, present, env.Null());
-  }
-  Napi::Object out = Napi::Object::New(env);
-  out.Set("name", JsString(env, md.canonical_name));
-  out.Set("minArity", Napi::Number::New(env, md.min_arity));
-  out.Set("maxArity", JsNumberOrNull(env, md.has_max_arity, md.max_arity));
-  out.Set("availability", Napi::Number::New(env, static_cast<uint32_t>(md.availability)));
-  out.Set("signature", JsStringOrNull(env, md.signature_template));
-  out.Set("description", JsStringOrNull(env, md.description));
-  return OptionalOrNull(env, rc, present, out);
+  return OptionalOrNull(env, rc, present, [&]() -> Napi::Value {
+    Napi::Object out = Napi::Object::New(env);
+    out.Set("name", JsString(env, md.canonical_name));
+    out.Set("minArity", Napi::Number::New(env, md.min_arity));
+    out.Set("maxArity", JsNumberOrNull(env, md.has_max_arity, md.max_arity));
+    out.Set("availability", Napi::Number::New(env, static_cast<uint32_t>(md.availability)));
+    out.Set("signature", JsStringOrNull(env, md.signature_template));
+    out.Set("description", JsStringOrNull(env, md.description));
+    return out;
+  });
 }
 
 Napi::Value FunctionNames(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  Napi::Array arr = Napi::Array::New(env);
-  const fm_status_t rc = CollectList<const char*>(
-      arr, [](size_t* n) { return fm_get_function_count(n); },
+  return ListOrThrow<const char*>(
+      env, [](size_t* n) { return fm_get_function_count(n); },
       [](size_t i, const char** name) { return fm_get_function_name_at(i, name); },
       [&](const char* name) { return JsString(env, name); });
-  return ValueOrThrow(env, rc, arr);
 }
 
 Napi::Value ListProfileIds(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  Napi::Array arr = Napi::Array::New(env);
-  const fm_status_t rc = CollectList<const char*>(
-      arr, [](size_t* n) { return fm_get_profile_id_count(n); },
+  return ListOrThrow<const char*>(
+      env, [](size_t* n) { return fm_get_profile_id_count(n); },
       [](size_t i, const char** id) { return fm_get_profile_id_at(i, id); },
       [&](const char* id) { return JsString(env, id); });
-  return ValueOrThrow(env, rc, arr);
 }
 
 Napi::Value LocalizeFunctionName(const Napi::CallbackInfo& info) {

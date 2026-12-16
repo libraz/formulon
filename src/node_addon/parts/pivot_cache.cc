@@ -34,12 +34,10 @@ Napi::Value Workbook::ListPivotCaches(const Napi::CallbackInfo& info) {
   if (handle_ == nullptr) {
     return ThrowInvalidHandle(env);
   }
-  Napi::Array arr = Napi::Array::New(env);
-  const fm_status_t rc = CollectList<uint32_t>(
-      arr, [&](size_t* n) { return fm_workbook_get_pivot_cache_count(handle_, n); },
+  return ListOrThrow<uint32_t>(
+      env, [&](size_t* n) { return fm_workbook_get_pivot_cache_count(handle_, n); },
       [&](size_t i, uint32_t* id) { return fm_workbook_get_pivot_cache_id_at(handle_, i, id); },
       [&](uint32_t id) { return Napi::Number::New(env, id); });
-  return ValueOrThrow(env, rc, arr);
 }
 
 Napi::Value Workbook::PivotCacheCreate(const Napi::CallbackInfo& info) {
@@ -61,17 +59,13 @@ Napi::Value Workbook::PivotCacheGetWorksheetSource(const Napi::CallbackInfo& inf
   int32_t present = 0;
   fm_pivot_worksheet_source_t source = FM_STRUCT_INIT(fm_pivot_worksheet_source_t);
   const fm_status_t rc = fm_workbook_get_pivot_cache_worksheet_source(handle_, ArgU32(info, 0), &present, &source);
-  if (rc != 0) {
-    return ThrowStatus(env, rc);
-  }
-  if (present == 0) {
-    return env.Null();
-  }
-  Napi::Object out = Napi::Object::New(env);
-  out.Set("ref", JsStringOrNull(env, source.ref));
-  out.Set("sheet", JsStringOrNull(env, source.sheet));
-  out.Set("name", JsStringOrNull(env, source.name));
-  return out;
+  return OptionalOrNull(env, rc, present, [&]() -> Napi::Value {
+    Napi::Object out = Napi::Object::New(env);
+    out.Set("ref", JsStringOrNull(env, source.ref));
+    out.Set("sheet", JsStringOrNull(env, source.sheet));
+    out.Set("name", JsStringOrNull(env, source.name));
+    return out;
+  });
 }
 
 Napi::Value Workbook::PivotCacheWorksheetSourceRange(const Napi::CallbackInfo& info) {
@@ -82,16 +76,7 @@ Napi::Value Workbook::PivotCacheWorksheetSourceRange(const Napi::CallbackInfo& i
   int32_t present = 0;
   fm_sheet_rect_t range{};
   const fm_status_t rc = fm_workbook_get_pivot_cache_worksheet_source_range(handle_, ArgU32(info, 0), &present, &range);
-  if (rc != 0) {
-    return ThrowStatus(env, rc);
-  }
-  if (present == 0) {
-    return env.Null();
-  }
-  Napi::Object out = Napi::Object::New(env);
-  out.Set("sheet", JsNumber(env, static_cast<double>(range.sheet_index)));
-  out.Set("rect", RangeToJs(env, range.rect));
-  return out;
+  return OptionalOrNull(env, rc, present, [&] { return SheetRangeToJs(env, range); });
 }
 
 Napi::Value Workbook::PivotCacheSetWorksheetSource(const Napi::CallbackInfo& info) {
@@ -436,7 +421,7 @@ Napi::Value Workbook::PivotCacheFieldFormula(const Napi::CallbackInfo& info) {
   const char* formula = nullptr;
   const fm_status_t rc = fm_workbook_get_pivot_cache_field_formula(
       handle_, ArgU32(info, 0), static_cast<std::size_t>(ArgU32(info, 1)), &present, &formula);
-  return ValueOrThrow(env, rc, present != 0 ? JsString(env, formula) : env.Null());
+  return OptionalOrNull(env, rc, present, [&] { return JsString(env, formula); });
 }
 
 Napi::Value Workbook::PivotCacheCalculatedItemAdd(const Napi::CallbackInfo& info) {

@@ -40,16 +40,16 @@ Napi::Object FontRecordToJs(Napi::Env env, const fm_font_t& f) {
   return out;
 }
 
-/// Reads a font record out of a JS object. `name_storage` owns the font
-/// name for the duration of the C ABI call, which borrows the pointer. An
+/// Reads a font record out of a JS object. `reader` keeps the font name
+/// alive for the duration of the C ABI call, which borrows the pointer. An
 /// omitted or `null` element is absent from the record.
-void PullFontRecord(CheckedSpecReader& reader, const Napi::Object& record, std::string* name_storage, fm_font_t* out) {
+void PullFontRecord(CheckedSpecReader& reader, const Napi::Object& record, fm_font_t* out) {
   bool present = false;
   const auto flag = [&](const char* key, int32_t* has, int32_t* value) {
-    *value = reader.Bool(record, key, false, &present) ? 1 : 0;
+    *value = reader.Flag(record, key, false, &present);
     *has = present ? 1 : 0;
   };
-  out->name = reader.String(record, "name", name_storage) ? name_storage->c_str() : nullptr;
+  out->name = reader.OptionalCString(record, "name");
   out->size_pt = reader.Double(record, "sizePt", 0.0, &present);
   out->has_size_pt = present ? 1 : 0;
   flag("bold", &out->has_bold, &out->bold);
@@ -323,8 +323,8 @@ fm_border_t PullBorderRecord(CheckedSpecReader& reader, const Napi::Object& reco
   out.top = PullBorderSide(reader, record, "top");
   out.bottom = PullBorderSide(reader, record, "bottom");
   out.diagonal = PullBorderSide(reader, record, "diagonal");
-  out.diagonal_up = reader.Bool(record, "diagonalUp", false) ? 1 : 0;
-  out.diagonal_down = reader.Bool(record, "diagonalDown", false) ? 1 : 0;
+  out.diagonal_up = reader.Flag(record, "diagonalUp", false);
+  out.diagonal_down = reader.Flag(record, "diagonalDown", false);
   return out;
 }
 
@@ -377,8 +377,8 @@ void PullCellXf(CheckedSpecReader& reader, const Napi::Object& record, fm_cell_x
   bool justify_last_line_present = false;
   xf.horizontal = reader.I32(record, "horizontal", 0, &horizontal_align_present);
   xf.vertical = reader.I32(record, "vertical", 2, &vertical_align_present);
-  xf.wrap_text = reader.Bool(record, "wrapText", false, &wrap_text_present) ? 1 : 0;
-  xf.justify_last_line = reader.Bool(record, "justifyLastLine", false, &justify_last_line_present) ? 1 : 0;
+  xf.wrap_text = reader.Flag(record, "wrapText", false, &wrap_text_present);
+  xf.justify_last_line = reader.Flag(record, "justifyLastLine", false, &justify_last_line_present);
   xf.style_xf_index = reader.U32(record, "styleXfIndex", 0U);
   xf.has_horizontal = horizontal_align_present ? 1 : 0;
   xf.has_vertical = vertical_align_present ? 1 : 0;
@@ -392,7 +392,7 @@ void PullCellXf(CheckedSpecReader& reader, const Napi::Object& record, fm_cell_x
   xf.text_rotation = reader.U32(record, "textRotation", 0U, &text_rotation_present);
   xf.indent = reader.U32(record, "indent", 0U, &indent_present);
   xf.relative_indent = reader.I32(record, "relativeIndent", 0, &relative_indent_present);
-  xf.shrink_to_fit = reader.Bool(record, "shrinkToFit", false, &shrink_to_fit_present) ? 1 : 0;
+  xf.shrink_to_fit = reader.Flag(record, "shrinkToFit", false, &shrink_to_fit_present);
   xf.reading_order = reader.I32(record, "readingOrder", 0, &reading_order_present);
   xf.has_text_rotation = text_rotation_present ? 1 : 0;
   xf.has_indent = indent_present ? 1 : 0;
@@ -403,13 +403,13 @@ void PullCellXf(CheckedSpecReader& reader, const Napi::Object& record, fm_cell_x
                                       justify_last_line_present || text_rotation_present || indent_present ||
                                       relative_indent_present || shrink_to_fit_present || reading_order_present;
   xf.has_alignment = has_supplied_alignment ? 1 : 0;
-  xf.apply_number_format = reader.Bool(record, "applyNumberFormat", false) ? 1 : 0;
-  xf.apply_font = reader.Bool(record, "applyFont", false) ? 1 : 0;
-  xf.apply_fill = reader.Bool(record, "applyFill", false) ? 1 : 0;
-  xf.apply_border = reader.Bool(record, "applyBorder", false) ? 1 : 0;
-  xf.apply_alignment = reader.Bool(record, "applyAlignment", false) ? 1 : 0;
-  xf.apply_protection = reader.Bool(record, "applyProtection", false) ? 1 : 0;
-  xf.quote_prefix = reader.Bool(record, "quotePrefix", false) ? 1 : 0;
+  xf.apply_number_format = reader.Flag(record, "applyNumberFormat", false);
+  xf.apply_font = reader.Flag(record, "applyFont", false);
+  xf.apply_fill = reader.Flag(record, "applyFill", false);
+  xf.apply_border = reader.Flag(record, "applyBorder", false);
+  xf.apply_alignment = reader.Flag(record, "applyAlignment", false);
+  xf.apply_protection = reader.Flag(record, "applyProtection", false);
+  xf.quote_prefix = reader.Flag(record, "quotePrefix", false);
   bool locked_present = false;
   bool hidden_present = false;
   const bool locked_value = reader.Bool(record, "locked", true, &locked_present);
@@ -421,7 +421,6 @@ void PullCellXf(CheckedSpecReader& reader, const Napi::Object& record, fm_cell_x
 
 /// A differential-format record and the strings it borrows.
 struct DxfStorage {
-  std::string font_name;
   std::string number_format;
   std::string alignment_xml;
   std::string protection_xml;
@@ -434,7 +433,7 @@ void PullDxfRecord(CheckedSpecReader& reader, const Napi::Object& record, DxfSto
   Napi::Object font;
   if (reader.Object(record, "font", &font)) {
     dxf.has_font = 1;
-    PullFontRecord(reader, font, &storage->font_name, &dxf.font);
+    PullFontRecord(reader, font, &dxf.font);
   }
 
   Napi::Object fill;
@@ -484,7 +483,7 @@ fm_patch_op_t PatchNullableBool(CheckedSpecReader& reader, const Napi::Object& s
   const Napi::Value value = reader.Get(spec, key);
   const PatchKey state = ClassifyPatchKey(reader, value, key, true);
   if (state == PatchKey::kSet) {
-    *out = reader.Bool(value, key, false) ? 1 : 0;
+    *out = reader.Flag(value, key, false);
   }
   return static_cast<fm_patch_op_t>(state);
 }
@@ -686,7 +685,7 @@ Napi::Value Workbook::GetNumFmt(const Napi::CallbackInfo& info) {
   int32_t present = 0;
   const char* s = nullptr;
   const fm_status_t rc = fm_workbook_get_number_format(handle_, ArgU32(info, 0), &present, &s);
-  return OptionalOrNull(env, rc, present, rc == 0 && present != 0 ? Napi::Value(JsString(env, s)) : env.Null());
+  return OptionalOrNull(env, rc, present, [&] { return JsString(env, s); });
 }
 
 Napi::Value Workbook::ListNumberFormats(const Napi::CallbackInfo& info) {
@@ -694,9 +693,8 @@ Napi::Value Workbook::ListNumberFormats(const Napi::CallbackInfo& info) {
   if (handle_ == nullptr) {
     return ThrowInvalidHandle(env);
   }
-  Napi::Array items = Napi::Array::New(env);
-  const fm_status_t rc = CollectList<fm_number_format_info_t>(
-      items, [&](std::size_t* n) { return fm_workbook_get_number_format_count(handle_, n); },
+  return ListOrThrow<fm_number_format_info_t>(
+      env, [&](std::size_t* n) { return fm_workbook_get_number_format_count(handle_, n); },
       [&](std::size_t i, fm_number_format_info_t* out) { return fm_workbook_get_number_format_at(handle_, i, out); },
       [&](const fm_number_format_info_t& entry) {
         Napi::Object out = Napi::Object::New(env);
@@ -704,7 +702,6 @@ Napi::Value Workbook::ListNumberFormats(const Napi::CallbackInfo& info) {
         out.Set("numberFormat", JsString(env, entry.number_format));
         return out;
       });
-  return ValueOrThrow(env, rc, items);
 }
 
 Napi::Value Workbook::GetDxf(const Napi::CallbackInfo& info) {
@@ -733,28 +730,25 @@ Napi::Value Workbook::GetDxf(const Napi::CallbackInfo& info) {
 // ---- Style adders ---------------------------------------------------
 
 Napi::Value Workbook::AddFont(const Napi::CallbackInfo& info) {
-  std::string name;
   fm_font_t fr{};
   return AddStyleRecord<uint32_t>(
-      info, [&](CheckedSpecReader& reader, const Napi::Object& record) { PullFontRecord(reader, record, &name, &fr); },
+      info, [&](CheckedSpecReader& reader, const Napi::Object& record) { PullFontRecord(reader, record, &fr); },
       [&](fm_workbook_t* handle, uint32_t* idx) { return fm_workbook_add_font(handle, &fr, idx); });
 }
 
 Napi::Value Workbook::SetFont(const Napi::CallbackInfo& info) {
-  std::string name;
   fm_font_t fr{};
   return SetStyleRecord(
       info, 1,
-      [&](CheckedSpecReader& reader, const Napi::Object& record) { PullFontRecord(reader, record, &name, &fr); },
+      [&](CheckedSpecReader& reader, const Napi::Object& record) { PullFontRecord(reader, record, &fr); },
       [&](fm_workbook_t* handle) { return fm_workbook_set_font(handle, ArgU32(info, 0), &fr); });
 }
 
 Napi::Value Workbook::SetDefaultFont(const Napi::CallbackInfo& info) {
-  std::string name;
   fm_font_t fr{};
   return SetStyleRecord(
       info, 0,
-      [&](CheckedSpecReader& reader, const Napi::Object& record) { PullFontRecord(reader, record, &name, &fr); },
+      [&](CheckedSpecReader& reader, const Napi::Object& record) { PullFontRecord(reader, record, &fr); },
       [&](fm_workbook_t* handle) { return fm_workbook_set_default_font(handle, &fr); });
 }
 

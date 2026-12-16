@@ -244,17 +244,16 @@ Napi::Value Workbook::PivotGetStyleOptions(const Napi::CallbackInfo& info) {
   fm_pivot_style_options_t style = FM_STRUCT_INIT(fm_pivot_style_options_t);
   int32_t present = 0;
   const fm_status_t rc = fm_sheet_get_pivot_style_options(handle_, sheet, pivot_index, &present, &style);
-  if (rc != 0 || present == 0) {
-    return OptionalOrNull(env, rc, 0, env.Null());
-  }
-  Napi::Object out = Napi::Object::New(env);
-  out.Set("styleName", JsStringOrNull(env, style.style_name));
-  out.Set("showRowHeaders", JsBool(env, style.show_row_headers));
-  out.Set("showColumnHeaders", JsBool(env, style.show_column_headers));
-  out.Set("showRowStripes", JsBool(env, style.show_row_stripes));
-  out.Set("showColumnStripes", JsBool(env, style.show_column_stripes));
-  out.Set("showLastColumn", JsBool(env, style.show_last_column));
-  return out;
+  return OptionalOrNull(env, rc, present, [&]() -> Napi::Value {
+    Napi::Object out = Napi::Object::New(env);
+    out.Set("styleName", JsStringOrNull(env, style.style_name));
+    out.Set("showRowHeaders", JsBool(env, style.show_row_headers));
+    out.Set("showColumnHeaders", JsBool(env, style.show_column_headers));
+    out.Set("showRowStripes", JsBool(env, style.show_row_stripes));
+    out.Set("showColumnStripes", JsBool(env, style.show_column_stripes));
+    out.Set("showLastColumn", JsBool(env, style.show_last_column));
+    return out;
+  });
 }
 
 Napi::Value Workbook::PivotColFieldOrder(const Napi::CallbackInfo& info) {
@@ -287,8 +286,8 @@ Napi::Value Workbook::PivotFieldAt(const Napi::CallbackInfo& info) {
   Napi::Object out = Napi::Object::New(env);
   out.Set("sourceName", JsString(env, field.source_name));
   out.Set("customName", JsStringOrNull(env, field.custom_name));
-  out.Set("axis", field.axis == FM_PIVOT_AXIS_ABSENT ? env.Null() : Napi::Value(Napi::Number::New(env, field.axis)));
-  out.Set("subtotalTop", JsBool(env, field.subtotal_top == FM_TRISTATE_TRUE));
+  out.Set("axis", JsNumberOrNull(env, field.axis != FM_PIVOT_AXIS_ABSENT, field.axis));
+  out.Set("subtotalTop", JsTristate(env, field.subtotal_top));
   out.Set("numberFormat", JsStringOrNull(env, field.number_format));
   out.Set("cacheFieldIndex", JsNumberOrNull(env, field.has_cache_field_index, field.cache_field_index));
   out.Set("sortOrder", Napi::Number::New(env, field.sort_order));
@@ -379,11 +378,7 @@ Napi::Value Workbook::PivotFieldAddItem(const Napi::CallbackInfo& info) {
     rc = fm_sheet_add_pivot_field_item_by_cache_index(handle_, field.sheet, field.pivot_index, field.field_index,
                                                       cache_index, visible, &item_index);
   }
-  RecordCurrentRawCallStatus(rc);
-  if (env.IsExceptionPending()) {
-    return env.Undefined();
-  }
-  return ValueOrThrow(env, rc, JsNumber(env, static_cast<double>(item_index)));
+  return CallResultOrThrow(env, rc, [&] { return JsNumber(env, static_cast<double>(item_index)); });
 }
 
 // Every member is optional: an omitted key keeps the stored value, and `null` clears `customName`,
@@ -584,10 +579,7 @@ Napi::Value Workbook::GetPivotSpill(const Napi::CallbackInfo& info) {
   int32_t present = 0;
   const fm_status_t rc = fm_sheet_get_pivot_spill(handle_, static_cast<std::size_t>(ArgU32(info, 0)),
                                                   static_cast<std::size_t>(ArgU32(info, 1)), &present, &spill);
-  if (rc != 0 || present == 0) {
-    return OptionalOrNull(env, rc, 0, env.Null());
-  }
-  return SpillInfoToJs(env, spill);
+  return OptionalOrNull(env, rc, present, [&] { return SpillInfoToJs(env, spill); });
 }
 
 Napi::Value Workbook::PivotShowDetails(const Napi::CallbackInfo& info) {
@@ -632,7 +624,7 @@ Napi::Value Workbook::PivotFieldSetDateGroup(const Napi::CallbackInfo& info) {
   }
   const PivotFieldArgs field = ReadPivotField(info);
   // A null grouping removes the field's date grouping.
-  if (info[3].IsNull() || info[3].IsUndefined()) {
+  if (IsNullish(info[3])) {
     return ValueOrThrow(
         env, fm_sheet_set_pivot_field_date_group(handle_, field.sheet, field.pivot_index, field.field_index, nullptr),
         env.Undefined());
@@ -643,9 +635,9 @@ Napi::Value Workbook::PivotFieldSetDateGroup(const Napi::CallbackInfo& info) {
   group.periods = ArgU32(info, 3);
   group.calendar = ArgI32(info, 4);
   group.interval_days = reader.U32(info[5], "intervalDays", 1U);
-  group.auto_start = reader.Bool(info[6], "autoStart", true) ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+  group.auto_start = TristateOf(reader.Bool(info[6], "autoStart", true));
   group.start = reader.Double(info[7], "start", 0.0);
-  group.auto_end = reader.Bool(info[8], "autoEnd", true) ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+  group.auto_end = TristateOf(reader.Bool(info[8], "autoEnd", true));
   group.end = reader.Double(info[9], "end", 0.0);
   if (!reader.ok()) {
     return env.Undefined();
@@ -662,7 +654,7 @@ Napi::Value Workbook::PivotFieldSetNumericGroup(const Napi::CallbackInfo& info) 
   }
   const PivotFieldArgs field = ReadPivotField(info);
   // A null grouping removes the field's numeric grouping.
-  if (info[3].IsNull() || info[3].IsUndefined()) {
+  if (IsNullish(info[3])) {
     return ValueOrThrow(
         env,
         fm_sheet_set_pivot_field_numeric_group(handle_, field.sheet, field.pivot_index, field.field_index, nullptr),
@@ -672,9 +664,9 @@ Napi::Value Workbook::PivotFieldSetNumericGroup(const Napi::CallbackInfo& info) 
   CheckedSpecReader reader(env);
   fm_pivot_numeric_group_t group = FM_STRUCT_INIT(fm_pivot_numeric_group_t);
   group.interval = reader.Double(info[3], "interval", 0.0);
-  group.auto_start = reader.Bool(info[4], "autoStart", true) ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+  group.auto_start = TristateOf(reader.Bool(info[4], "autoStart", true));
   group.start = reader.Double(info[5], "start", 0.0);
-  group.auto_end = reader.Bool(info[6], "autoEnd", true) ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+  group.auto_end = TristateOf(reader.Bool(info[6], "autoEnd", true));
   group.end = reader.Double(info[7], "end", 0.0);
   if (!reader.ok()) {
     return env.Undefined();
@@ -694,21 +686,17 @@ Napi::Value Workbook::PivotFieldGetDateGroup(const Napi::CallbackInfo& info) {
   int32_t present = 0;
   const fm_status_t rc =
       fm_sheet_get_pivot_field_date_group(handle_, field.sheet, field.pivot_index, field.field_index, &present, &group);
-  if (rc != 0) {
-    return ThrowStatus(env, rc);
-  }
-  if (present == 0) {
-    return env.Null();
-  }
-  Napi::Object out = Napi::Object::New(env);
-  out.Set("periods", Napi::Number::New(env, group.periods));
-  out.Set("calendar", Napi::Number::New(env, group.calendar));
-  out.Set("intervalDays", Napi::Number::New(env, group.interval_days));
-  out.Set("start", Napi::Number::New(env, group.start));
-  out.Set("end", Napi::Number::New(env, group.end));
-  out.Set("autoStart", JsBool(env, group.auto_start == FM_TRISTATE_TRUE));
-  out.Set("autoEnd", JsBool(env, group.auto_end == FM_TRISTATE_TRUE));
-  return out;
+  return OptionalOrNull(env, rc, present, [&]() -> Napi::Value {
+    Napi::Object out = Napi::Object::New(env);
+    out.Set("periods", Napi::Number::New(env, group.periods));
+    out.Set("calendar", Napi::Number::New(env, group.calendar));
+    out.Set("intervalDays", Napi::Number::New(env, group.interval_days));
+    out.Set("start", Napi::Number::New(env, group.start));
+    out.Set("end", Napi::Number::New(env, group.end));
+    out.Set("autoStart", JsTristate(env, group.auto_start));
+    out.Set("autoEnd", JsTristate(env, group.auto_end));
+    return out;
+  });
 }
 
 Napi::Value Workbook::PivotFieldGetNumericGroup(const Napi::CallbackInfo& info) {
@@ -721,19 +709,15 @@ Napi::Value Workbook::PivotFieldGetNumericGroup(const Napi::CallbackInfo& info) 
   int32_t present = 0;
   const fm_status_t rc = fm_sheet_get_pivot_field_numeric_group(handle_, field.sheet, field.pivot_index,
                                                                 field.field_index, &present, &group);
-  if (rc != 0) {
-    return ThrowStatus(env, rc);
-  }
-  if (present == 0) {
-    return env.Null();
-  }
-  Napi::Object out = Napi::Object::New(env);
-  out.Set("interval", Napi::Number::New(env, group.interval));
-  out.Set("start", Napi::Number::New(env, group.start));
-  out.Set("end", Napi::Number::New(env, group.end));
-  out.Set("autoStart", JsBool(env, group.auto_start == FM_TRISTATE_TRUE));
-  out.Set("autoEnd", JsBool(env, group.auto_end == FM_TRISTATE_TRUE));
-  return out;
+  return OptionalOrNull(env, rc, present, [&]() -> Napi::Value {
+    Napi::Object out = Napi::Object::New(env);
+    out.Set("interval", Napi::Number::New(env, group.interval));
+    out.Set("start", Napi::Number::New(env, group.start));
+    out.Set("end", Napi::Number::New(env, group.end));
+    out.Set("autoStart", JsTristate(env, group.auto_start));
+    out.Set("autoEnd", JsTristate(env, group.auto_end));
+    return out;
+  });
 }
 
 Napi::Value Workbook::InvokePivotFieldOrder(const Napi::CallbackInfo& info, PivotFieldOrderFn fn) {
@@ -795,10 +779,8 @@ Napi::Value Workbook::PivotDataFieldAdd(const Napi::CallbackInfo& info) {
   const std::size_t pivot_index = static_cast<std::size_t>(ArgU32(info, 1));
   Napi::Object spec = ArgObject(info, 2);
   fm_pivot_data_field_t c_spec = FM_STRUCT_INIT(fm_pivot_data_field_t);
-  std::string name_buf;
-  std::string nfmt_buf;
   CheckedSpecReader reader(env);
-  BuildDataFieldSpec(reader, spec, c_spec, name_buf, nfmt_buf);
+  BuildDataFieldSpec(reader, spec, c_spec);
   if (!reader.ok()) {
     // A malformed field left a pending JS exception: stop before the C ABI
     // call commits a default value for it.
@@ -806,11 +788,7 @@ Napi::Value Workbook::PivotDataFieldAdd(const Napi::CallbackInfo& info) {
   }
   std::size_t out = 0;
   const fm_status_t rc = fm_sheet_add_pivot_data_field(handle_, sheet, pivot_index, &c_spec, &out);
-  RecordCurrentRawCallStatus(rc);
-  if (env.IsExceptionPending()) {
-    return env.Undefined();
-  }
-  return ValueOrThrow(env, rc, Napi::Number::New(env, static_cast<double>(out)));
+  return CallResultOrThrow(env, rc, [&] { return Napi::Number::New(env, static_cast<double>(out)); });
 }
 
 Napi::Value Workbook::PivotDataFieldAt(const Napi::CallbackInfo& info) {
@@ -850,10 +828,8 @@ Napi::Value Workbook::PivotDataFieldSet(const Napi::CallbackInfo& info) {
   const std::size_t data_field_index = static_cast<std::size_t>(ArgU32(info, 2));
   Napi::Object spec = ArgObject(info, 3);
   fm_pivot_data_field_t c_spec = FM_STRUCT_INIT(fm_pivot_data_field_t);
-  std::string name_buf;
-  std::string nfmt_buf;
   CheckedSpecReader reader(env);
-  BuildDataFieldSpec(reader, spec, c_spec, name_buf, nfmt_buf);
+  BuildDataFieldSpec(reader, spec, c_spec);
   if (!reader.ok()) {
     // See the matching guard in PivotDataFieldAdd.
     return env.Undefined();
@@ -899,7 +875,7 @@ struct FilterOperand {
 FilterOperand ReadFilterOperand(CheckedSpecReader& reader, const Napi::Object& owner, const char* key, bool integral) {
   FilterOperand out;
   const Napi::Value value = reader.Get(owner, key);
-  if (!reader.ok() || value.IsUndefined() || value.IsNull()) {
+  if (!reader.ok() || IsNullish(value)) {
     return out;
   }
   if (value.IsNumber()) {
@@ -907,7 +883,7 @@ FilterOperand ReadFilterOperand(CheckedSpecReader& reader, const Napi::Object& o
     if (!reader.ok()) {
       return out;
     }
-    if (integral && number >= -2147483648.0 && number <= 2147483647.0 && std::floor(number) == number) {
+    if (integral && number >= kInt32MinNumber && number <= kInt32MaxNumber && std::floor(number) == number) {
       out.kind = FM_PIVOT_FILTER_OPERAND_KIND_INT;
       out.as_int = static_cast<int32_t>(number);
     } else {
@@ -983,11 +959,7 @@ Napi::Value Workbook::PivotFilterAdd(const Napi::CallbackInfo& info) {
   }
   std::size_t out = 0;
   const fm_status_t rc = fm_sheet_add_pivot_filter(handle_, sheet, pivot_index, &c_spec, &out);
-  RecordCurrentRawCallStatus(rc);
-  if (env.IsExceptionPending()) {
-    return env.Undefined();
-  }
-  return ValueOrThrow(env, rc, Napi::Number::New(env, static_cast<double>(out)));
+  return CallResultOrThrow(env, rc, [&] { return Napi::Number::New(env, static_cast<double>(out)); });
 }
 
 Napi::Value Workbook::PivotFilterClear(const Napi::CallbackInfo& info) {

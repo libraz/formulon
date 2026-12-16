@@ -19,7 +19,7 @@ Napi::Value Workbook::AddSheet(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
   // A null name takes the next default sheet name.
   std::string name;
-  const bool has_name = !info[0].IsUndefined() && !info[0].IsNull();
+  const bool has_name = !IsNullish(info[0]);
   if (has_name) {
     if (!info[0].IsString()) {
       Napi::TypeError::New(env, "Workbook.addSheet name must be a string or null").ThrowAsJavaScriptException();
@@ -55,7 +55,7 @@ Napi::Value Workbook::CopySheet(const Napi::CallbackInfo& info) {
     return ThrowInvalidHandle(env);
   }
   std::string name;
-  const bool has_name = info.Length() > 2 && !info[2].IsUndefined() && !info[2].IsNull();
+  const bool has_name = !IsNullish(info[2]);
   if (has_name) {
     if (!info[2].IsString()) {
       Napi::TypeError::New(env, "Workbook.copySheet newName must be a string").ThrowAsJavaScriptException();
@@ -66,11 +66,7 @@ Napi::Value Workbook::CopySheet(const Napi::CallbackInfo& info) {
   std::size_t out = 0;
   const fm_status_t rc =
       fm_workbook_copy_sheet(handle_, ArgU32(info, 0), ArgU32(info, 1), has_name ? name.c_str() : nullptr, &out);
-  RecordCurrentRawCallStatus(rc);
-  if (env.IsExceptionPending()) {
-    return env.Undefined();
-  }
-  return ValueOrThrow(env, rc, Napi::Number::New(env, static_cast<uint32_t>(out)));
+  return CallResultOrThrow(env, rc, [&] { return Napi::Number::New(env, static_cast<uint32_t>(out)); });
 }
 
 // `Workbook::SheetCount` is now emitted by the binding codegen (see
@@ -165,20 +161,13 @@ Napi::Object DefinedNameToJs(Napi::Env env, const fm_defined_name_t& d) {
 
 Napi::Value Workbook::ListDefinedNames(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  Napi::Array arr = Napi::Array::New(env);
   if (handle_ == nullptr) {
     return ThrowInvalidHandle(env);
   }
-  std::size_t n = 0;
-  fm_status_t rc = fm_workbook_get_defined_name_count(handle_, &n);
-  for (std::size_t i = 0; rc == 0 && i < n; ++i) {
-    fm_defined_name_t d = FM_STRUCT_INIT(fm_defined_name_t);
-    rc = fm_workbook_get_defined_name_at(handle_, i, &d);
-    if (rc == 0) {
-      arr.Set(static_cast<uint32_t>(i), DefinedNameToJs(env, d));
-    }
-  }
-  return ValueOrThrow(env, rc, arr);
+  return ListOrThrow<fm_defined_name_t>(
+      env, [&](std::size_t* n) { return fm_workbook_get_defined_name_count(handle_, n); },
+      [&](std::size_t i, fm_defined_name_t* d) { return fm_workbook_get_defined_name_at(handle_, i, d); },
+      [&](const fm_defined_name_t& d) { return DefinedNameToJs(env, d); });
 }
 
 Napi::Value Workbook::GetDefinedName(const Napi::CallbackInfo& info) {
@@ -191,10 +180,7 @@ Napi::Value Workbook::GetDefinedName(const Napi::CallbackInfo& info) {
   fm_defined_name_t found = FM_STRUCT_INIT(fm_defined_name_t);
   int32_t present = 0;
   const fm_status_t rc = fm_workbook_get_defined_name(handle_, name.c_str(), local_sheet_id, &present, &found);
-  if (rc != 0 || present == 0) {
-    return OptionalOrNull(env, rc, present, env.Null());
-  }
-  return OptionalOrNull(env, rc, present, DefinedNameToJs(env, found));
+  return OptionalOrNull(env, rc, present, [&] { return DefinedNameToJs(env, found); });
 }
 
 Napi::Value Workbook::RemoveDefinedName(const Napi::CallbackInfo& info) {
@@ -258,16 +244,12 @@ Napi::Value Workbook::GetTableIndex(const Napi::CallbackInfo& info) {
   std::size_t table_index = 0;
   int32_t present = 0;
   const fm_status_t rc = fm_workbook_get_table_index(handle_, name.c_str(), &present, &sheet_index, &table_index);
-  if (rc != 0) {
-    return ThrowStatus(env, rc);
-  }
-  if (present == 0) {
-    return env.Null();
-  }
-  Napi::Object out = Napi::Object::New(env);
-  out.Set("sheet", JsNumber(env, static_cast<double>(sheet_index)));
-  out.Set("index", JsNumber(env, static_cast<double>(table_index)));
-  return out;
+  return OptionalOrNull(env, rc, present, [&]() -> Napi::Value {
+    Napi::Object out = Napi::Object::New(env);
+    out.Set("sheet", JsNumber(env, static_cast<double>(sheet_index)));
+    out.Set("index", JsNumber(env, static_cast<double>(table_index)));
+    return out;
+  });
 }
 
 Napi::Value Workbook::TableAt(const Napi::CallbackInfo& info) {
@@ -307,10 +289,7 @@ Napi::Value Workbook::TableAt(const Napi::CallbackInfo& info) {
       [&](Napi::Object& out) {
         Napi::Env env = info.Env();
         out.Set("name", JsString(env, table.name));
-        Napi::Object range = Napi::Object::New(env);
-        range.Set("sheet", Napi::Number::New(env, static_cast<double>(ArgU32(info, 0))));
-        range.Set("rect", RangeToJs(env, table.range));
-        out.Set("range", range);
+        out.Set("range", SheetRangeToJs(env, ArgU32(info, 0), table.range));
         out.Set("headerRow", JsBool(env, table.header_row_count != 0));
         out.Set("totalsRow", JsBool(env, table.totals_row_count != 0));
         Napi::Array list = Napi::Array::New(env, columns.size());
@@ -337,16 +316,15 @@ Napi::Value Workbook::GetTableStyleOptions(const Napi::CallbackInfo& info) {
   int32_t present = 0;
   const fm_status_t rc = fm_sheet_get_table_style_options(handle_, static_cast<std::size_t>(ArgU32(info, 0)),
                                                           static_cast<std::size_t>(ArgU32(info, 1)), &present, &style);
-  if (rc != 0 || present == 0) {
-    return OptionalOrNull(env, rc, 0, env.Null());
-  }
-  Napi::Object out = Napi::Object::New(env);
-  out.Set("styleName", JsStringOrNull(env, style.style_name));
-  out.Set("showFirstColumn", JsBool(env, style.show_first_column));
-  out.Set("showLastColumn", JsBool(env, style.show_last_column));
-  out.Set("showRowStripes", JsBool(env, style.show_row_stripes));
-  out.Set("showColumnStripes", JsBool(env, style.show_column_stripes));
-  return out;
+  return OptionalOrNull(env, rc, present, [&]() -> Napi::Value {
+    Napi::Object out = Napi::Object::New(env);
+    out.Set("styleName", JsStringOrNull(env, style.style_name));
+    out.Set("showFirstColumn", JsBool(env, style.show_first_column));
+    out.Set("showLastColumn", JsBool(env, style.show_last_column));
+    out.Set("showRowStripes", JsBool(env, style.show_row_stripes));
+    out.Set("showColumnStripes", JsBool(env, style.show_column_stripes));
+    return out;
+  });
 }
 
 Napi::Value Workbook::CreateTable(const Napi::CallbackInfo& info) {
@@ -408,11 +386,7 @@ Napi::Value Workbook::CreateTable(const Napi::CallbackInfo& info) {
   }
   std::size_t index = 0;
   const fm_status_t rc = fm_sheet_add_table(handle_, sheet, &table, &index);
-  RecordCurrentRawCallStatus(rc);
-  if (env.IsExceptionPending()) {
-    return env.Undefined();
-  }
-  return ValueOrThrow(env, rc, Napi::Number::New(env, static_cast<uint32_t>(index)));
+  return CallResultOrThrow(env, rc, [&] { return Napi::Number::New(env, static_cast<uint32_t>(index)); });
 }
 
 namespace {
@@ -461,8 +435,7 @@ Napi::Value Workbook::UpdateTable(const Napi::CallbackInfo& info) {
   CheckedSpecReader reader(env);
   fm_table_patch_t patch = FM_STRUCT_INIT(fm_table_patch_t);
   Napi::Object rect_object;
-  if (ClassifyPatchKey(reader, reader.Get(spec, "rect"), "rect", false) == PatchKey::kSet &&
-      reader.Object(spec, "rect", &rect_object) && ReadCellRect(reader, rect_object, &patch.range)) {
+  if (PatchObject(reader, spec, "rect", &rect_object) && ReadCellRect(reader, rect_object, &patch.range)) {
     patch.range_op = FM_PATCH_OP_SET;
   }
   patch.header_row_op = PatchBool(reader, spec, "headerRow", &patch.header_row);
@@ -470,8 +443,8 @@ Napi::Value Workbook::UpdateTable(const Napi::CallbackInfo& info) {
   std::vector<std::string> texts;
   std::vector<fm_table_column_patch_t> columns;
   Napi::Array columns_array;
-  if (ClassifyPatchKey(reader, reader.Get(spec, "columns"), "columns", false) == PatchKey::kSet &&
-      reader.Array(spec, "columns", &columns_array) && PullTableColumnPatches(reader, columns_array, texts, columns)) {
+  if (PatchArray(reader, spec, "columns", &columns_array) &&
+      PullTableColumnPatches(reader, columns_array, texts, columns)) {
     patch.columns_op = FM_PATCH_OP_SET;
     patch.columns = columns.empty() ? nullptr : columns.data();
     patch.columns_count = static_cast<uint32_t>(columns.size());
@@ -535,11 +508,7 @@ Napi::Value Workbook::RenameTableColumn(const Napi::CallbackInfo& info) {
   const std::string name = ArgString(info, 3);
   const char* final_name = nullptr;
   const fm_status_t rc = fm_sheet_rename_table_column(handle_, sheet, idx, column, name.c_str(), &final_name);
-  RecordCurrentRawCallStatus(rc);
-  if (env.IsExceptionPending()) {
-    return env.Undefined();
-  }
-  return ValueOrThrow(env, rc, JsString(env, final_name));
+  return CallResultOrThrow(env, rc, [&] { return JsString(env, final_name); });
 }
 
 Napi::Value Workbook::InsertTableRows(const Napi::CallbackInfo& info) {
@@ -568,15 +537,13 @@ Napi::Value Workbook::InsertTableColumns(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::ListPassthroughs(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  Napi::Array arr = Napi::Array::New(env);
   if (handle_ == nullptr) {
     return ThrowInvalidHandle(env);
   }
-  const fm_status_t rc = CollectList<const char*>(
-      arr, [&](size_t* n) { return fm_workbook_get_passthrough_count(handle_, n); },
+  return ListOrThrow<const char*>(
+      env, [&](size_t* n) { return fm_workbook_get_passthrough_count(handle_, n); },
       [&](size_t i, const char** path) { return fm_workbook_get_passthrough_at(handle_, i, path); },
       [&](const char* path) { return JsString(env, path); });
-  return ValueOrThrow(env, rc, arr);
 }
 
 Napi::Value Workbook::HasPassthrough(const Napi::CallbackInfo& info) {

@@ -54,17 +54,12 @@ Napi::Value Workbook::AddDataTable(const Napi::CallbackInfo& info) {
   }
   fm_cell_address_t cell{};
   const fm_status_t rc = fm_sheet_add_data_table(handle_, ArgU32(info, 0), &table, &cell);
-  RecordCurrentRawCallStatus(rc);
-  if (env.IsExceptionPending()) {
-    return env.Undefined();
-  }
-  if (rc != 0) {
-    return ThrowStatus(env, rc);
-  }
-  Napi::Object out = Napi::Object::New(env);
-  out.Set("row", JsNumber(env, cell.row));
-  out.Set("col", JsNumber(env, cell.col));
-  return out;
+  return CallResultOrThrow(env, rc, [&]() -> Napi::Value {
+    Napi::Object out = Napi::Object::New(env);
+    out.Set("row", JsNumber(env, cell.row));
+    out.Set("col", JsNumber(env, cell.col));
+    return out;
+  });
 }
 
 Napi::Value Workbook::GetDataTable(const Napi::CallbackInfo& info) {
@@ -76,17 +71,16 @@ Napi::Value Workbook::GetDataTable(const Napi::CallbackInfo& info) {
   fm_data_table_t t = FM_STRUCT_INIT(fm_data_table_t);
   const fm_status_t rc =
       fm_sheet_get_data_table(handle_, ArgU32(info, 0), ArgU32(info, 1), ArgU32(info, 2), &present, &t);
-  if (rc != 0 || present == 0) {
-    return OptionalOrNull(env, rc, present, env.Null());
-  }
-  Napi::Object table = Napi::Object::New(env);
-  table.Set("rect", RangeToJs(env, t.rect));
-  table.Set("twoDimensional", JsBool(env, t.two_dimensional));
-  table.Set("rowOriented", JsBool(env, t.row_oriented));
-  table.Set("rowInput", InputToJs(env, t.has_row_input, t.row_input_row, t.row_input_col, t.row_input_deleted));
-  table.Set("columnInput",
-            InputToJs(env, t.has_column_input, t.column_input_row, t.column_input_col, t.column_input_deleted));
-  return OptionalOrNull(env, rc, present, table);
+  return OptionalOrNull(env, rc, present, [&]() -> Napi::Value {
+    Napi::Object table = Napi::Object::New(env);
+    table.Set("rect", RangeToJs(env, t.rect));
+    table.Set("twoDimensional", JsBool(env, t.two_dimensional));
+    table.Set("rowOriented", JsBool(env, t.row_oriented));
+    table.Set("rowInput", InputToJs(env, t.has_row_input, t.row_input_row, t.row_input_col, t.row_input_deleted));
+    table.Set("columnInput",
+              InputToJs(env, t.has_column_input, t.column_input_row, t.column_input_col, t.column_input_deleted));
+    return table;
+  });
 }
 
 Napi::Value Workbook::RemoveDataTable(const Napi::CallbackInfo& info) {

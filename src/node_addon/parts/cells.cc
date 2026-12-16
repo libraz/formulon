@@ -187,7 +187,7 @@ Napi::Value Workbook::GetCellPhonetic(const Napi::CallbackInfo& info) {
   int32_t present = 0;
   const char* text = nullptr;
   fm_status_t rc = fm_sheet_get_cell_phonetic(handle_, address.sheet, address.row, address.col, &present, &text);
-  return ValueOrThrow(env, rc, present != 0 ? JsString(env, text) : env.Null());
+  return OptionalOrNull(env, rc, present, [&] { return JsString(env, text); });
 }
 
 Napi::Value Workbook::GetCellPhoneticRunCount(const Napi::CallbackInfo& info) {

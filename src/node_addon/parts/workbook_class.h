@@ -63,14 +63,13 @@ inline fm_drawing_anchor_patch_t PullDrawingAnchorPatch(CheckedSpecReader& reade
 }
 
 /// Reads a `DrawingPlacementInput` (`name`, `description`, `hidden`, nested `anchor`) out of `input`; an absent
-/// `input` is all defaults. The stores own the returned strings.
-inline fm_drawing_placement_spec_t PullPlacement(CheckedSpecReader& reader, const Napi::Value& input,
-                                                 std::string& name_store, std::string& description_store) {
+/// `input` is all defaults. `reader` owns the returned strings.
+inline fm_drawing_placement_spec_t PullPlacement(CheckedSpecReader& reader, const Napi::Value& input) {
   fm_drawing_placement_spec_t ins = FM_STRUCT_INIT(fm_drawing_placement_spec_t);
   // The placement keys sit at the top level of the caller's record, so they share its path.
   const Napi::Object options = input.IsObject() ? input.As<Napi::Object>() : Napi::Object::New(input.Env());
-  ins.name = reader.String(options, "name", &name_store) ? name_store.c_str() : nullptr;
-  ins.description = reader.String(options, "description", &description_store) ? description_store.c_str() : nullptr;
+  ins.name = reader.OptionalCString(options, "name");
+  ins.description = reader.OptionalCString(options, "description");
   ins.hidden = reader.Tristate(options, "hidden");
   Napi::Object anchor = Napi::Object::New(input.Env());
   (void)reader.Object(options, "anchor", &anchor);
@@ -767,12 +766,7 @@ class Workbook : public Napi::ObjectWrap<Workbook> {
       return ThrowInvalidHandle(info.Env());
     }
     Napi::Env env = info.Env();
-    const fm_status_t rc = call(handle_);
-    RecordCurrentRawCallStatus(rc);
-    if (env.IsExceptionPending()) {
-      return env.Undefined();
-    }
-    return ValueOrThrow(env, rc, env.Undefined());
+    return CallResultOrThrow(env, call(handle_), env.Undefined());
   }
 
   /// `StatusCall` for an add that returns the allocated index: `call(handle, out)`
@@ -785,11 +779,7 @@ class Workbook : public Napi::ObjectWrap<Workbook> {
     }
     std::size_t out = 0;
     const fm_status_t rc = call(handle_, &out);
-    RecordCurrentRawCallStatus(rc);
-    if (env.IsExceptionPending()) {
-      return env.Undefined();
-    }
-    return ValueOrThrow(env, rc, Napi::Number::New(env, static_cast<double>(out)));
+    return CallResultOrThrow(env, rc, [&] { return Napi::Number::New(env, static_cast<double>(out)); });
   }
 
   /// `IndexCall` for an add whose C function writes a `uint32_t` index.
@@ -801,11 +791,7 @@ class Workbook : public Napi::ObjectWrap<Workbook> {
     }
     uint32_t out = 0;
     const fm_status_t rc = call(handle_, &out);
-    RecordCurrentRawCallStatus(rc);
-    if (env.IsExceptionPending()) {
-      return env.Undefined();
-    }
-    return ValueOrThrow(env, rc, Napi::Number::New(env, out));
+    return CallResultOrThrow(env, rc, [&] { return Napi::Number::New(env, out); });
   }
 
   /// Entry returning nothing for a C function `(wb, lead, args...)`: `info[0]`
@@ -893,11 +879,7 @@ class Workbook : public Napi::ObjectWrap<Workbook> {
     }
     Rec record{};
     const fm_status_t rc = call(handle_, &record);
-    RecordCurrentRawCallStatus(rc);
-    if (env.IsExceptionPending()) {
-      return env.Undefined();
-    }
-    return rc == 0 ? Napi::Value(to_js(env, record)) : ThrowStatus(env, rc);
+    return CallResultOrThrow(env, rc, [&] { return to_js(env, record); });
   }
 
   /// Record result of a getter: `call(handle_)` fills the captured
@@ -909,16 +891,11 @@ class Workbook : public Napi::ObjectWrap<Workbook> {
       return ThrowInvalidHandle(env);
     }
     const fm_status_t rc = call(handle_);
-    RecordCurrentRawCallStatus(rc);
-    if (env.IsExceptionPending()) {
-      return env.Undefined();
-    }
-    if (rc != 0) {
-      return ThrowStatus(env, rc);
-    }
-    Napi::Object out = Napi::Object::New(env);
-    fill(out);
-    return out;
+    return CallResultOrThrow(env, rc, [&] {
+      Napi::Object out = Napi::Object::New(env);
+      fill(out);
+      return out;
+    });
   }
 
   using RowColEditFn = fm_status_t (*)(fm_workbook_t*, size_t, uint32_t, uint32_t);
@@ -1032,7 +1009,7 @@ Napi::Value SheetKeyedItemResult(const Napi::CallbackInfo& info, const fm_workbo
     T entry = InitOut<T>();
     int32_t present = 0;
     const fm_status_t rc = get_fn(handle, Workbook::ArgU32(info, 0), id.c_str(), &present, &entry);
-    return OptionalOrNull(env, rc, present, rc == 0 && present != 0 ? Napi::Value(to_js(env, entry)) : env.Null());
+    return OptionalOrNull(env, rc, present, [&] { return to_js(env, entry); });
   }
   CheckedSpecReader reader(env);
   if (!key.IsNumber()) {

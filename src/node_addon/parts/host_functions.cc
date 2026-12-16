@@ -19,8 +19,6 @@
 namespace formulon_node {
 namespace {
 
-constexpr std::uint32_t kSheetRowCount = kWholeSheetRect.last_row + 1U;
-constexpr std::uint32_t kSheetColumnCount = kWholeSheetRect.last_col + 1U;
 constexpr const char* kHostCallbackFailed = "host function callback failed";
 constexpr const char* kHostCallbackUnavailable = "host function callback is no longer available";
 
@@ -94,7 +92,7 @@ bool ReadNullableString(CheckedSpecReader& reader, const Napi::Object& owner, co
   if (!reader.ok()) {
     return false;
   }
-  if (value.IsNull() || value.IsUndefined()) {
+  if (IsNullish(value)) {
     return true;
   }
   if (!value.IsString()) {
@@ -138,7 +136,7 @@ bool ReadHostFunctionSpec(Napi::Env env, const Napi::Value& input, std::string* 
   if (!reader.ok()) {
     return false;
   }
-  if (params_value.IsUndefined() || params_value.IsNull()) {
+  if (IsNullish(params_value)) {
     reader.FailRequired("params");
     return false;
   }
@@ -207,7 +205,7 @@ bool ReadHostFunctionSpec(Napi::Env env, const Napi::Value& input, std::string* 
   if (!reader.ok()) {
     return false;
   }
-  if (recalc_value.IsUndefined() || recalc_value.IsNull()) {
+  if (IsNullish(recalc_value)) {
     *recalc_always = false;
   } else if (recalc_value.IsBoolean()) {
     *recalc_always = recalc_value.As<Napi::Boolean>().Value();
@@ -523,12 +521,8 @@ fm_status_t HostArgToJs(Napi::Env env, fm_host_call_t* call, std::size_t arg_ind
         if (rc != FM_STATUS_OK) {
           return rc;
         }
-        const fm_cell_rect_t& rect = area.range.rect;
-        Napi::Object range = Napi::Object::New(env);
-        range.Set("sheet", Napi::Number::New(env, area.range.sheet_index));
-        range.Set("rect", RangeToJs(env, rect));
         Napi::Object js_area = Napi::Object::New(env);
-        js_area.Set("range", range);
+        js_area.Set("range", SheetRangeToJs(env, area.range));
         js_area.Set("sheetName", JsString(env, area.sheet_name));
         js_area.Set("values", values);
         areas.Set(static_cast<std::uint32_t>(area_index), js_area);
@@ -606,7 +600,7 @@ fm_status_t ReadHostResult(Napi::Env env, Napi::Value result, const std::string&
       return type_error(constraint);
     }
   }
-  if (storage->rows > kSheetRowCount || storage->columns > kSheetColumnCount) {
+  if (storage->rows > formulon::a1::kMaxRows || storage->columns > formulon::a1::kMaxCols) {
     return refuse(formulon::binding::kHostResultExceedsGrid, FM_STATUS_INVALID_ARGUMENT);
   }
   const std::uint64_t count = static_cast<std::uint64_t>(storage->rows) * storage->columns;
@@ -728,7 +722,7 @@ Napi::Value Workbook::AddHostFunction(const Napi::CallbackInfo& info) {
   spec.params = params.empty() ? nullptr : params.data();
   spec.params_count = static_cast<std::uint32_t>(params.size());
   spec.repeating_count = repeating_count;
-  spec.recalc_always = recalc_always ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+  spec.recalc_always = TristateOf(recalc_always);
   spec.thread_safe = FM_TRISTATE_FALSE;
   spec.mode = mode;
   spec.callback = &Workbook::HostFunctionTrampoline;
@@ -801,7 +795,6 @@ Napi::Value Workbook::ListHostFunctions(const Napi::CallbackInfo& info) {
   if (handle_ == nullptr) {
     return ThrowInvalidHandle(env);
   }
-  Napi::Array out = Napi::Array::New(env);
   const auto count = [handle = handle_](std::size_t* result) {
     const fm_status_t rc = fm_workbook_get_host_function_count(handle, result);
     return rc == FM_STATUS_OK && *result > std::numeric_limits<std::uint32_t>::max()
@@ -811,9 +804,8 @@ Napi::Value Workbook::ListHostFunctions(const Napi::CallbackInfo& info) {
   const auto at = [handle = handle_](std::size_t index, fm_host_function_info_t* record) {
     return fm_workbook_get_host_function_at(handle, index, record);
   };
-  const fm_status_t rc = CollectList<fm_host_function_info_t>(
-      out, count, at, [env](const fm_host_function_info_t& record) { return HostFunctionInfoToJs(env, record); });
-  return ValueOrThrow(env, rc, out);
+  return ListOrThrow<fm_host_function_info_t>(
+      env, count, at, [env](const fm_host_function_info_t& record) { return HostFunctionInfoToJs(env, record); });
 }
 
 Napi::Value Workbook::PostHostResult(const Napi::CallbackInfo& info) {

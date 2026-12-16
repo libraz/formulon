@@ -81,9 +81,9 @@ std::string PublicMethodLabel(const void* data) {
     return method.handle->label;
   }
   if (method.sheet_scoped) {
-    return std::string("Sheet.") + method.name;
+    return formulon::binding::field_path("Sheet", method.name);
   }
-  return std::string(method.owner == nullptr ? "Formulon" : method.owner) + "." + method.name;
+  return formulon::binding::field_path(method.owner == nullptr ? "Formulon" : method.owner, method.name);
 }
 
 // One past the highest set bit of `mask`.
@@ -143,7 +143,7 @@ bool ValidatePositionalArgs(const Napi::CallbackInfo& info, const GuardedMethodD
       return RejectArgumentType(info, idx, "a number");
     }
     const double number = NumberValue(value, 0.0);
-    if (!std::isfinite(number) || std::trunc(number) != number || number < min_value || number > max_value) {
+    if (!IsIntegerIn(value, min_value, max_value)) {
       return RejectArgumentInteger(info, idx, number, min_value);
     }
     return true;
@@ -157,7 +157,7 @@ bool ValidatePositionalArgs(const Napi::CallbackInfo& info, const GuardedMethodD
     if (value.IsNull() && (spec.optional_null_mask & bit) == 0) {
       return RejectArgumentType(info, idx, "a number");
     }
-    return value.IsUndefined() || value.IsNull() || validate_integer(idx, 0.0, max_value);
+    return IsNullish(value) || validate_integer(idx, 0.0, max_value);
   };
 
   // Required positions are checked even past the supplied arguments, where
@@ -177,9 +177,7 @@ bool ValidatePositionalArgs(const Napi::CallbackInfo& info, const GuardedMethodD
     if ((spec.u32_mask & bit) != 0 && !validate_integer(idx, 0.0, kUint32MaxNumber)) {
       return false;
     }
-    if ((spec.i32_mask & bit) != 0 &&
-        !validate_integer(idx, static_cast<double>(std::numeric_limits<std::int32_t>::min()),
-                          static_cast<double>(std::numeric_limits<std::int32_t>::max()))) {
+    if ((spec.i32_mask & bit) != 0 && !validate_integer(idx, kInt32MinNumber, kInt32MaxNumber)) {
       return false;
     }
     if ((spec.u64_mask & bit) != 0 && !validate_integer(idx, 0.0, kMaxSafeInteger)) {

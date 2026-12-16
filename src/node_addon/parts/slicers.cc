@@ -21,13 +21,13 @@ struct SlicerText {
 // Reads a slicer to add: the common placement keys plus the slicer keys; an omitted key takes the default.
 fm_slicer_spec_t PullSlicerSpec(CheckedSpecReader& reader, const Napi::Object& spec, SlicerText& store) {
   fm_slicer_spec_t s = FM_STRUCT_INIT(fm_slicer_spec_t);
-  s.placement = PullPlacement(reader, spec, store.name, store.description);
+  s.placement = PullPlacement(reader, spec);
   s.column_count = reader.U32(spec, "columnCount", 0U);
   s.sort_order = reader.I32(spec, "sortOrder", FM_SLICER_SORT_ORDER_ASCENDING);
   s.cross_filter = reader.I32(spec, "crossFilter", FM_SLICER_CROSS_FILTER_SHOW_ITEMS_WITH_DATA_AT_TOP);
   s.row_height_pt = reader.Double(spec, "rowHeightPt", 0.0);
-  s.caption = reader.String(spec, "caption", &store.caption) ? store.caption.c_str() : nullptr;
-  s.style_name = reader.String(spec, "styleName", &store.style_name) ? store.style_name.c_str() : nullptr;
+  s.caption = reader.OptionalCString(spec, "caption");
+  s.style_name = reader.OptionalCString(spec, "styleName");
   return s;
 }
 
@@ -69,7 +69,7 @@ Napi::Value Workbook::GetSlicer(const Napi::CallbackInfo& info) {
   fm_slicer_info_t s = FM_STRUCT_INIT(fm_slicer_info_t);
   int32_t present = 0;
   const fm_status_t rc = fm_sheet_get_slicer(handle_, ArgU32(info, 0), ArgU32(info, 1), &present, &s);
-  return OptionalOrNull(env, rc, present, rc == 0 && present != 0 ? Napi::Value(SlicerToJs(env, s)) : env.Null());
+  return OptionalOrNull(env, rc, present, [&] { return SlicerToJs(env, s); });
 }
 
 Napi::Value Workbook::AddSlicer(const Napi::CallbackInfo& info) {
@@ -86,11 +86,7 @@ Napi::Value Workbook::AddSlicer(const Napi::CallbackInfo& info) {
   uint32_t object_id = 0;
   const fm_status_t rc = fm_sheet_add_slicer(handle_, ArgU32(info, 0), ArgU32(info, 1), ArgU32(info, 2),
                                              ArgU32(info, 3), &slicer, &object_id);
-  RecordCurrentRawCallStatus(rc);
-  if (env.IsExceptionPending()) {
-    return env.Undefined();
-  }
-  return ValueOrThrow(env, rc, JsNumber(env, object_id));
+  return CallResultOrThrow(env, rc, [&] { return JsNumber(env, object_id); });
 }
 
 Napi::Value Workbook::UpdateSlicer(const Napi::CallbackInfo& info) {

@@ -159,13 +159,10 @@ Napi::Object CfRuleToJs(Napi::Env env, const fm_cf_rule_t& rule) {
     data_bar.Set("gradient", JsBoolOrNull(env, rule.has_data_bar_gradient, rule.data_bar_gradient));
     data_bar.Set("axisPosition", JsNumberOrNull(env, rule.has_data_bar_axis_position,
                                                 static_cast<uint32_t>(rule.data_bar_axis_position)));
-    const auto color_or_null = [&env](const fm_color_t& color) {
-      return color.kind != FM_COLOR_KIND_NONE ? Napi::Value(ColorSpecToJs(env, color)) : env.Null();
-    };
-    data_bar.Set("negativeFill", color_or_null(rule.data_bar_negative_fill));
-    data_bar.Set("border", color_or_null(rule.data_bar_border));
-    data_bar.Set("negativeBorder", color_or_null(rule.data_bar_negative_border));
-    data_bar.Set("axisColor", color_or_null(rule.data_bar_axis_color));
+    data_bar.Set("negativeFill", ColorSpecOrNull(env, rule.data_bar_negative_fill));
+    data_bar.Set("border", ColorSpecOrNull(env, rule.data_bar_border));
+    data_bar.Set("negativeBorder", ColorSpecOrNull(env, rule.data_bar_negative_border));
+    data_bar.Set("axisColor", ColorSpecOrNull(env, rule.data_bar_axis_color));
     data_bar.Set("direction", Napi::Number::New(env, static_cast<uint32_t>(rule.data_bar_direction)));
     item.Set("dataBar", data_bar);
   }
@@ -327,7 +324,7 @@ Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
   rule.id = has_id ? id.c_str() : nullptr;
   rule.type = reader.I32(v, "type", 0);
   rule.priority = reader.I32(v, "priority", 0);
-  rule.stop_if_true = reader.Bool(v, "stopIfTrue", false) ? 1 : 0;
+  rule.stop_if_true = reader.Flag(v, "stopIfTrue", false);
   bool dxf_index_present = false;
   rule.dxf_index = reader.U32(v, "dxfIndex", 0U, &dxf_index_present);
   if (dxf_index_present) {
@@ -347,10 +344,10 @@ Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
   if (rank_present) {
     rule.has_rank = 1;
   }
-  rule.percent = reader.Bool(v, "percent", false) ? 1 : 0;
-  rule.bottom = reader.Bool(v, "bottom", false) ? 1 : 0;
-  rule.above_average = reader.Bool(v, "aboveAverage", true) ? 1 : 0;
-  rule.equal_average = reader.Bool(v, "equalAverage", false) ? 1 : 0;
+  rule.percent = reader.Flag(v, "percent", false);
+  rule.bottom = reader.Flag(v, "bottom", false);
+  rule.above_average = reader.Flag(v, "aboveAverage", true);
+  rule.equal_average = reader.Flag(v, "equalAverage", false);
   bool std_dev_present = false;
   rule.std_dev = reader.Double(v, "stdDev", 0.0, &std_dev_present);
   if (std_dev_present) {
@@ -420,7 +417,7 @@ Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
     if (reader.Object(db, "fill", &fill)) {
       rule.data_bar_fill = ReadColorSpec(reader, fill, "fill");
     }
-    rule.data_bar_show_value = reader.Bool(db, "showValue", true) ? 1 : 0;
+    rule.data_bar_show_value = reader.Flag(db, "showValue", true);
     rule.data_bar_min_length_pct = reader.U8(db, "minLengthPct", 10U);
     rule.data_bar_max_length_pct = reader.U8(db, "maxLengthPct", 90U);
     // `x14` extension payload. An omitted key leaves the `has_*` flag
@@ -481,9 +478,9 @@ Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
     }
     rule.icon_set_thresholds = icon_set_thresholds.empty() ? nullptr : icon_set_thresholds.data();
     rule.icon_set_threshold_count = static_cast<uint32_t>(icon_set_thresholds.size());
-    rule.icon_set_reverse = reader.Bool(is, "reverse", false) ? 1 : 0;
-    rule.icon_set_show_value = reader.Bool(is, "showValue", true) ? 1 : 0;
-    rule.icon_set_percent = reader.Bool(is, "percent", true) ? 1 : 0;
+    rule.icon_set_reverse = reader.Flag(is, "reverse", false);
+    rule.icon_set_show_value = reader.Flag(is, "showValue", true);
+    rule.icon_set_percent = reader.Flag(is, "percent", true);
     // An omitted floor keeps Excel's default, `percent 0`.
     Napi::Object floor;
     if (reader.Object(is, "floor", &floor)) {
@@ -589,11 +586,7 @@ Napi::Value Workbook::UpdateCfRule(const Napi::CallbackInfo& info) {
   patch.priority_op = PatchI32(reader, in, "priority", &patch.priority);
   patch.stop_if_true_op = PatchBool(reader, in, "stopIfTrue", &patch.stop_if_true);
   patch.dxf_index_op = PatchNullableU32(reader, in, "dxfIndex", &patch.dxf_index);
-  if (PatchRects(reader, in, "ranges", &ranges)) {
-    patch.ranges_op = FM_PATCH_OP_SET;
-    patch.ranges = ranges.data();
-    patch.range_count = static_cast<uint32_t>(ranges.size());
-  }
+  PatchRanges(reader, in, &ranges, &patch);
   patch.formula1_op = PatchString(reader, in, "formula1", true, &text[0], &patch.formula1);
   patch.formula2_op = PatchString(reader, in, "formula2", true, &text[1], &patch.formula2);
   patch.op_op = PatchI32(reader, in, "operator", &patch.op);

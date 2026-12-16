@@ -92,8 +92,7 @@ fm_drawing_patch_t PullDrawingPatch(CheckedSpecReader& reader, const Napi::Objec
   patch.description_op = PatchString(reader, spec, "description", true, &description_store, &patch.description);
   patch.hidden_op = PatchBool(reader, spec, "hidden", &patch.hidden);
   Napi::Object anchor;
-  if (ClassifyPatchKey(reader, reader.Get(spec, "anchor"), "anchor", false) == PatchKey::kSet &&
-      reader.Object(spec, "anchor", &anchor)) {
+  if (PatchObject(reader, spec, "anchor", &anchor)) {
     patch.anchor = PullDrawingAnchorPatch(reader, anchor);
   }
   return patch;
@@ -125,13 +124,11 @@ Napi::Value Workbook::ListDrawingObjects(const Napi::CallbackInfo& info) {
   if (handle_ == nullptr) {
     return ThrowInvalidHandle(env);
   }
-  Napi::Array arr = Napi::Array::New(env);
   const uint32_t sheet = ArgU32(info, 0);
-  const fm_status_t rc = CollectList<fm_drawing_object_info_t>(
-      arr, [&](size_t* n) { return fm_sheet_get_drawing_object_count(handle_, sheet, n); },
+  return ListOrThrow<fm_drawing_object_info_t>(
+      env, [&](size_t* n) { return fm_sheet_get_drawing_object_count(handle_, sheet, n); },
       [&](size_t i, fm_drawing_object_info_t* o) { return fm_sheet_get_drawing_object_at(handle_, sheet, i, o); },
       [&](const fm_drawing_object_info_t& o) { return DrawingObjectToJs(env, o); });
-  return ValueOrThrow(env, rc, arr);
 }
 
 Napi::Value Workbook::GetDrawingObject(const Napi::CallbackInfo& info) {
@@ -142,8 +139,7 @@ Napi::Value Workbook::GetDrawingObject(const Napi::CallbackInfo& info) {
   fm_drawing_object_info_t o = FM_STRUCT_INIT(fm_drawing_object_info_t);
   int32_t present = 0;
   const fm_status_t rc = fm_sheet_get_drawing_object(handle_, ArgU32(info, 0), ArgU32(info, 1), &present, &o);
-  return OptionalOrNull(env, rc, present,
-                        rc == 0 && present != 0 ? Napi::Value(DrawingObjectToJs(env, o)) : env.Null());
+  return OptionalOrNull(env, rc, present, [&] { return DrawingObjectToJs(env, o); });
 }
 
 Napi::Value Workbook::GetImage(const Napi::CallbackInfo& info) {
@@ -156,26 +152,24 @@ Napi::Value Workbook::GetImage(const Napi::CallbackInfo& info) {
   size_t len = 0;
   fm_image_info_t img = FM_STRUCT_INIT(fm_image_info_t);
   const fm_status_t rc = fm_sheet_get_picture(handle_, ArgU32(info, 0), ArgU32(info, 1), &present, &bytes, &len, &img);
-  if (rc != 0 || present == 0) {
-    return OptionalOrNull(env, rc, present, env.Null());
-  }
-  Napi::Object image = Napi::Object::New(env);
-  image.Set("format", JsNumber(env, img.format));
-  image.Set("widthPx", JsNumber(env, img.width_px));
-  image.Set("heightPx", JsNumber(env, img.height_px));
-  // The C pointer dies on the next mutation, so the bytes are copied out.
-  image.Set("bytes", CopyBytes(env, bytes, len));
-  fm_picture_info_t transform = FM_STRUCT_INIT(fm_picture_info_t);
-  int32_t transform_present = 0;
-  const fm_status_t transform_rc =
-      fm_sheet_get_picture_info(handle_, ArgU32(info, 0), ArgU32(info, 1), &transform_present, &transform);
-  if (transform_rc != 0 || transform_present == 0) {
-    return OptionalOrNull(env, transform_rc, transform_present, env.Null());
-  }
-  image.Set("rotationDeg", JsNumber(env, transform.rotation_deg));
-  image.Set("flipH", JsBool(env, transform.flip_h));
-  image.Set("flipV", JsBool(env, transform.flip_v));
-  return OptionalOrNull(env, rc, present, image);
+  return OptionalOrNull(env, rc, present, [&]() -> Napi::Value {
+    Napi::Object image = Napi::Object::New(env);
+    image.Set("format", JsNumber(env, img.format));
+    image.Set("widthPx", JsNumber(env, img.width_px));
+    image.Set("heightPx", JsNumber(env, img.height_px));
+    // The C pointer dies on the next mutation, so the bytes are copied out.
+    image.Set("bytes", CopyBytes(env, bytes, len));
+    fm_picture_info_t transform = FM_STRUCT_INIT(fm_picture_info_t);
+    int32_t transform_present = 0;
+    const fm_status_t transform_rc =
+        fm_sheet_get_picture_info(handle_, ArgU32(info, 0), ArgU32(info, 1), &transform_present, &transform);
+    return OptionalOrNull(env, transform_rc, transform_present, [&] {
+      image.Set("rotationDeg", JsNumber(env, transform.rotation_deg));
+      image.Set("flipH", JsBool(env, transform.flip_h));
+      image.Set("flipV", JsBool(env, transform.flip_v));
+      return image;
+    });
+  });
 }
 
 namespace {
@@ -203,10 +197,7 @@ Napi::Value Workbook::GetCellPicture(const Napi::CallbackInfo& info) {
   fm_cell_picture_t picture = FM_STRUCT_INIT(fm_cell_picture_t);
   const fm_status_t rc =
       fm_sheet_get_cell_picture(handle_, ArgU32(info, 0), ArgU32(info, 1), ArgU32(info, 2), &present, &picture);
-  if (rc != 0 || present == 0) {
-    return OptionalOrNull(env, rc, present, env.Null());
-  }
-  return OptionalOrNull(env, rc, present, CellPictureToJs(env, picture));
+  return OptionalOrNull(env, rc, present, [&] { return CellPictureToJs(env, picture); });
 }
 
 Napi::Value Workbook::GetCellPictureById(const Napi::CallbackInfo& info) {
@@ -217,10 +208,7 @@ Napi::Value Workbook::GetCellPictureById(const Napi::CallbackInfo& info) {
   int32_t present = 0;
   fm_cell_picture_t picture = FM_STRUCT_INIT(fm_cell_picture_t);
   const fm_status_t rc = fm_workbook_get_cell_picture(handle_, ArgU32(info, 0), &present, &picture);
-  if (rc != 0 || present == 0) {
-    return OptionalOrNull(env, rc, present, env.Null());
-  }
-  return OptionalOrNull(env, rc, present, CellPictureToJs(env, picture));
+  return OptionalOrNull(env, rc, present, [&] { return CellPictureToJs(env, picture); });
 }
 
 Napi::Value Workbook::SetPictureValue(const Napi::CallbackInfo& info) {
@@ -245,7 +233,6 @@ Napi::Value Workbook::SetCellPicture(const Napi::CallbackInfo& info) {
   Napi::Object in;
   const bool present = reader.Object(info[3], "", &in);
   fm_cell_picture_t picture = FM_STRUCT_INIT(fm_cell_picture_t);
-  std::string alt_text;
   if (present) {
     const Napi::Value bytes = reader.Get(in, "bytes");
     if (!reader.ok()) {
@@ -260,7 +247,7 @@ Napi::Value Workbook::SetCellPicture(const Napi::CallbackInfo& info) {
     static const uint8_t kEmptyInput = 0;
     picture.len = u8.ElementLength();
     picture.bytes = picture.len == 0 ? &kEmptyInput : u8.Data();
-    picture.alt_text = reader.String(in, "altText", &alt_text) ? alt_text.c_str() : nullptr;
+    picture.alt_text = reader.OptionalCString(in, "altText");
   }
   if (!reader.ok()) {
     return env.Undefined();
@@ -280,9 +267,7 @@ Napi::Value Workbook::InsertImage(const Napi::CallbackInfo& info) {
     return env.Undefined();
   }
   CheckedSpecReader reader(env);
-  std::string name;
-  std::string description;
-  const fm_drawing_placement_spec_t opts = PullPlacement(reader, args.spec, name, description);
+  const fm_drawing_placement_spec_t opts = PullPlacement(reader, args.spec);
   if (!reader.ok()) {
     return env.Undefined();
   }
