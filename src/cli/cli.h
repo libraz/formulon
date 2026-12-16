@@ -114,9 +114,7 @@ inline bool parse_pinned_now(std::string_view text, fm_civil_time_t* out) {
                             text[16] != ':' || !field(17, 2, &t.second))) {
     return false;
   }
-  if (t.year < 1900 || t.month < 1 || t.month > 12 || t.day < 1 ||
-      t.day > static_cast<std::int32_t>(date_time::days_in_month(t.year, static_cast<unsigned>(t.month))) ||
-      t.hour > 23 || t.minute > 59 || t.second > 59) {
+  if (!date_time::civil_time_valid(t.year, t.month, t.day, t.hour, t.minute, t.second)) {
     return false;
   }
   *out = t;

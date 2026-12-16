@@ -286,6 +286,12 @@ unsigned days_in_month(int y, unsigned m) noexcept {
   return kTable[m - 1u];
 }
 
+bool civil_time_valid(int year, int month, int day, int hour, int minute, int second) noexcept {
+  return year >= 1900 && year <= 9999 && month >= 1 && month <= 12 && day >= 1 &&
+         day <= static_cast<int>(days_in_month(year, static_cast<unsigned>(month))) && hour >= 0 && hour <= 23 &&
+         minute >= 0 && minute <= 59 && second >= 0 && second <= 59;
+}
+
 void shift_year_month(int& y, unsigned& m, std::int64_t delta_months) noexcept {
   // Split the delta before adding it to the year/month pair, making the negative remainder explicit.
   std::int64_t year_delta = delta_months / 12;

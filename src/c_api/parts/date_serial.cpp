@@ -19,16 +19,11 @@ constexpr double kGhostDaySerial = 60.0;
 
 bool in_civil_range(const fm_civil_time_t& c, bool date1904) {
   const bool ghost_day = !date1904 && c.year == 1900 && c.month == 2 && c.day == 29;
-  if (c.year < 1900 || c.year > 9999 || c.month < 1 || c.month > 12 || c.day < 1 || c.hour < 0 || c.hour > 23 ||
-      c.minute < 0 || c.minute > 59 || c.second < 0 || c.second > 59) {
-    return false;
-  }
   if (date1904 && c.year < 1904) {
     return false;
   }
-  const auto month_days =
-      static_cast<std::int32_t>(formulon::date_time::days_in_month(c.year, static_cast<unsigned>(c.month)));
-  return ghost_day || c.day <= month_days;
+  // The serial-60 ghost day is accepted; validate the rest of its fields as a real day.
+  return formulon::date_time::civil_time_valid(c.year, c.month, ghost_day ? 28 : c.day, c.hour, c.minute, c.second);
 }
 
 }  // namespace

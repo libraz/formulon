@@ -526,13 +526,7 @@ extern "C" fm_status_t fm_workbook_set_pinned_now(fm_workbook_t* wb, const fm_ci
     return null_argument();
   }
   if (now != nullptr) {
-    const bool in_range = now->year >= 1900 && now->year <= 9999 && now->month >= 1 && now->month <= 12 &&
-                          now->day >= 1 &&
-                          now->day <= static_cast<std::int32_t>(formulon::date_time::days_in_month(
-                                          now->year, static_cast<unsigned>(now->month))) &&
-                          now->hour >= 0 && now->hour <= 23 && now->minute >= 0 && now->minute <= 59 &&
-                          now->second >= 0 && now->second <= 59;
-    if (!in_range) {
+    if (!formulon::date_time::civil_time_valid(now->year, now->month, now->day, now->hour, now->minute, now->second)) {
       return invalid_argument("now must be a date and time between 1900-01-01 and 9999-12-31");
     }
   }

@@ -47,5 +47,45 @@ TEST(DateTimeNormalization, ExtremeYearsRoundTripWithoutIntermediateOverflow) {
   EXPECT_EQ(days_from_civil(0, std::numeric_limits<unsigned>::max(), 1), days_from_civil(357913941, 3, 1));
 }
 
+TEST(CivilTimeValid, AcceptsTheBoundsOfEveryField) {
+  EXPECT_TRUE(civil_time_valid(1900, 1, 1, 0, 0, 0));
+  EXPECT_TRUE(civil_time_valid(9999, 12, 31, 23, 59, 59));
+}
+
+TEST(CivilTimeValid, RejectsYearsOutsideTheEngineRange) {
+  EXPECT_FALSE(civil_time_valid(1899, 12, 31, 0, 0, 0));
+  EXPECT_FALSE(civil_time_valid(10000, 1, 1, 0, 0, 0));
+}
+
+TEST(CivilTimeValid, RejectsMonthsOutsideOneToTwelve) {
+  EXPECT_FALSE(civil_time_valid(2024, 0, 1, 0, 0, 0));
+  EXPECT_FALSE(civil_time_valid(2024, 13, 1, 0, 0, 0));
+  EXPECT_FALSE(civil_time_valid(2024, -1, 1, 0, 0, 0));
+}
+
+TEST(CivilTimeValid, RejectsDaysPastTheEndOfTheMonth) {
+  EXPECT_FALSE(civil_time_valid(2024, 1, 0, 0, 0, 0));
+  EXPECT_FALSE(civil_time_valid(2024, 1, 32, 0, 0, 0));
+  EXPECT_TRUE(civil_time_valid(2024, 4, 30, 0, 0, 0));
+  EXPECT_FALSE(civil_time_valid(2024, 4, 31, 0, 0, 0));
+}
+
+TEST(CivilTimeValid, FebruaryTwentyNinthFollowsTheLeapRule) {
+  EXPECT_TRUE(civil_time_valid(2024, 2, 29, 0, 0, 0));
+  EXPECT_FALSE(civil_time_valid(2023, 2, 29, 0, 0, 0));
+  EXPECT_FALSE(civil_time_valid(2024, 2, 30, 0, 0, 0));
+  EXPECT_TRUE(civil_time_valid(2000, 2, 29, 0, 0, 0));
+  EXPECT_FALSE(civil_time_valid(1900, 2, 29, 0, 0, 0));
+}
+
+TEST(CivilTimeValid, RejectsTimeFieldsOutsideTheirRange) {
+  EXPECT_FALSE(civil_time_valid(2024, 1, 1, 24, 0, 0));
+  EXPECT_FALSE(civil_time_valid(2024, 1, 1, -1, 0, 0));
+  EXPECT_FALSE(civil_time_valid(2024, 1, 1, 0, 60, 0));
+  EXPECT_FALSE(civil_time_valid(2024, 1, 1, 0, -1, 0));
+  EXPECT_FALSE(civil_time_valid(2024, 1, 1, 0, 0, 60));
+  EXPECT_FALSE(civil_time_valid(2024, 1, 1, 0, 0, -1));
+}
+
 }  // namespace
 }  // namespace formulon::date_time

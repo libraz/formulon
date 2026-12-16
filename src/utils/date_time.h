@@ -105,6 +105,11 @@ inline constexpr double first_calendar_serial(bool date1904) noexcept {
 /// mis-normalised month from clamping a date it should have rolled over.
 unsigned days_in_month(int y, unsigned m) noexcept;
 
+/// True when the fields name a real wall-clock second the engine's calendar can hold: year 1900..9999, a month,
+/// a day that exists in it (`days_in_month`), hour 0..23, minute 0..59 and second 0..59. The 1900-02-29
+/// serial-60 day is not a real date and is not accepted here.
+bool civil_time_valid(int year, int month, int day, int hour, int minute, int second) noexcept;
+
 /// Shifts a normalised year/month pair by `delta_months`.
 ///
 /// The month remainder is floor-normalised, so a negative shift from January
