@@ -372,13 +372,9 @@ Value math_mode_rounding(const Value* args, std::uint32_t arity, bool ceiling) {
   if (significance == 0.0) {
     return Value::number(0.0);
   }
-  const double abs_s = std::fabs(significance);
   // The 15-digit view of the quotient keeps `CEILING.MATH(7.1, 0.1)` at 7.1 (7.1 / 0.1 is 70.999...).
-  const double scaled = builtins_detail::significance_quotient(n / abs_s);
-  const bool use_ceil = (n > 0.0 || !flip_negative) ? ceiling : !ceiling;
-  const double rounded = use_ceil ? std::ceil(scaled) : std::floor(scaled);
-  const double r = rounded * abs_s;
-  return to_finite_value(r);
+  const bool up = (n > 0.0 || !flip_negative) ? ceiling : !ceiling;
+  return builtins_detail::round_to_significance(n, significance, up);
 }
 
 Value CeilingMath(const Value* args, std::uint32_t arity, Arena& /*arena*/) {

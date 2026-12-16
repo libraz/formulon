@@ -126,6 +126,16 @@ inline double significance_quotient(double quotient) noexcept {
   return excel_decimal_view(quotient, 15);
 }
 
+/// The multiple of |`significance`| (non-zero) next to `n` toward +infinity
+/// (`up`) or -infinity, stepped on the `significance_quotient` view; `#NUM!`
+/// when it is not finite.
+inline Value round_to_significance(double n, double significance, bool up) noexcept {
+  const double abs_s = std::fabs(significance);
+  const double scaled = significance_quotient(n / abs_s);
+  const double rounded = up ? std::ceil(scaled) : std::floor(scaled);
+  return to_finite_value(rounded * abs_s);
+}
+
 /// (a, b) pair returned by `read_number_pair`. Used by distribution
 /// builtins (chi-squared / F-dist / fisher / phi) and the financial
 /// TVM family for compact two-argument argument extraction.

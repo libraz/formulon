@@ -699,11 +699,7 @@ inline Value precise_rounding(const Value* args, std::uint32_t arity, bool up) {
   if (sig == 0.0) {
     return Value::number(0.0);
   }
-  const double abs_s = std::fabs(sig);
-  const double scaled = builtins_detail::significance_quotient(n / abs_s);
-  const double rounded = up ? std::ceil(scaled) : std::floor(scaled);
-  const double r = rounded * abs_s;
-  return to_finite_value(r);
+  return builtins_detail::round_to_significance(n, sig, up);
 }
 
 // CEILING.PRECISE(num, [sig]) - round up toward +infinity to the nearest
