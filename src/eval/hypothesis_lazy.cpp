@@ -35,6 +35,7 @@
 #include "utils/cancellation_snap.h"
 #include "utils/error.h"
 #include "utils/status_macros.h"
+#include "utils/subnormal_flush.h"
 #include "value.h"
 
 namespace formulon {
@@ -292,22 +293,24 @@ Value eval_z_test_lazy(const parser::AstNode& call, Arena& arena, const Function
     if (!sigma_v.is_number()) {
       return Value::error(ErrorCode::Value);
     }
-    sigma = sigma_v.as_number();
+    // A subnormal sigma counts as zero.
+    sigma = flush_subnormal(sigma_v.as_number());
     if (sigma <= 0.0) {
       return Value::error(ErrorCode::Num);
     }
   } else {
-    // Sample SD (two-pass) needs n >= 2; a zero SD is #NUM!.
+    // Sample SD (two-pass) needs n >= 2; a zero SD is #DIV/0!. Squares and the
+    // quotient flush subnormals, as Excel's `*` and `/` do.
     if (samples.size() < 2U) {
       return Value::error(ErrorCode::Div0);
     }
     double ss = 0.0;
     for (double v : samples) {
-      ss += (v - mean) * (v - mean);
+      ss += flush_subnormal((v - mean) * (v - mean));
     }
-    sigma = std::sqrt(ss / (n - 1.0));
+    sigma = std::sqrt(flush_subnormal(ss / (n - 1.0)));
     if (sigma == 0.0) {
-      return Value::error(ErrorCode::Num);
+      return Value::error(ErrorCode::Div0);
     }
   }
 

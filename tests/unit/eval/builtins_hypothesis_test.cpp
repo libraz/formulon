@@ -373,10 +373,30 @@ TEST(HypothesisZTest, ZeroSigmaIsNum) {
   EXPECT_EQ(v.as_error(), ErrorCode::Num);
 }
 
-TEST(HypothesisZTest, ConstantSampleNoSigmaIsNum) {
+TEST(HypothesisZTest, ConstantSampleNoSigmaIsDiv0) {
   const Value v = EvalSource("=Z.TEST({7,7,7,7}, 7)");
   ASSERT_TRUE(v.is_error());
+  EXPECT_EQ(v.as_error(), ErrorCode::Div0);
+}
+
+TEST(HypothesisZTest, SubnormalSquaresFlushToZeroSigma) {
+  // Each squared deviation is 1e-320, which flushes, so the sample SD is 0.
+  const Value v = EvalSource("=Z.TEST({0,1E-160,2E-160}, 1E-160)");
+  ASSERT_TRUE(v.is_error());
+  EXPECT_EQ(v.as_error(), ErrorCode::Div0);
+}
+
+TEST(HypothesisZTest, SubnormalGivenSigmaIsNum) {
+  const Value v = EvalSource("=Z.TEST({1,2,3}, 2, 3E-308-2.99E-308)");
+  ASSERT_TRUE(v.is_error());
   EXPECT_EQ(v.as_error(), ErrorCode::Num);
+}
+
+TEST(HypothesisZTest, TinyNormalSpreadStillComputes) {
+  // Squares of 1e-150 stay normal, so the statistic is computed (x equals the mean).
+  const Value v = EvalSource("=Z.TEST({0,1E-150,2E-150}, 1E-150)");
+  ASSERT_TRUE(v.is_number());
+  EXPECT_EQ(v.as_number(), 0.5);
 }
 
 TEST(HypothesisZTest, ArityWrong) {
@@ -567,7 +587,7 @@ TEST(HypothesisZTest, DegenerateSamples) {
   EXPECT_EQ(one.as_error(), ErrorCode::Div0);
   const Value flat = EvalSource("=Z.TEST({5,5,5},4)");
   ASSERT_TRUE(flat.is_error());
-  EXPECT_EQ(flat.as_error(), ErrorCode::Num);
+  EXPECT_EQ(flat.as_error(), ErrorCode::Div0);
 }
 
 TEST(HypothesisTTest, BlankTailsOrTypeCellIsZero) {
