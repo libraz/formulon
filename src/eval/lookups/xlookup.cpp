@@ -70,8 +70,10 @@ int error_order(ErrorCode code) {
 // Bool (FALSE < TRUE), Rank 3 = Error (ordered by ERROR.TYPE code), Rank 4 =
 // Blank, all blanks equal. Anything else (Array, Ref, Lambda) is incomparable
 // and the function returns `false` so callers can decide how to handle it. On
-// success writes the sign to `*out_cmp` and returns `true`.
-bool xlookup_cmp(const Value& cell, const Value& lookup, ExcelProfile profile, int* out_cmp) {
+// success writes the sign to `*out_cmp` and returns `true`. `text_lookup`, when
+// given, is `lookup`'s text keyed once for repeated compares.
+bool xlookup_cmp(const Value& cell, const Value& lookup, ExcelProfile profile, int* out_cmp,
+                 const CollateQuery* text_lookup = nullptr) {
   auto rank_of = [](const Value& v, int* rank) -> bool {
     if (v.is_number()) {
       *rank = 0;
@@ -106,7 +108,8 @@ bool xlookup_cmp(const Value& cell, const Value& lookup, ExcelProfile profile, i
   }
   // Same kind — compare values directly.
   if (cell_rank == 1) {
-    *out_cmp = collate(cell.as_text(), lookup.as_text(), profile, CollationStrength::kDynamic);
+    *out_cmp = text_lookup != nullptr ? text_lookup->compare(cell.as_text())
+                                      : collate(cell.as_text(), lookup.as_text(), profile, CollationStrength::kDynamic);
     return true;
   }
   if (cell_rank == 3) {
@@ -155,6 +158,12 @@ std::size_t xlookup_scan(const std::vector<Value>& cells, const Value& lookup_va
     return SIZE_MAX;
   }
   const bool wildcards = match_mode == XMatchMode::Wildcard;
+  // A text lookup keys its operand once for the whole scan; `*` and `?` are literal outside wildcard mode.
+  std::optional<CollateQuery> text_lookup;
+  if (lookup_value.is_text() && !wildcards) {
+    text_lookup.emplace(lookup_value.as_text(), profile, CollationStrength::kDynamic);
+  }
+  const CollateQuery* text_query = text_lookup.has_value() ? &text_lookup.value() : nullptr;
 
   // Linear paths (forward / reverse). For Exact / Wildcard we return on the
   // first hit; for Smaller / Larger we track the closest candidate across
@@ -169,18 +178,13 @@ std::size_t xlookup_scan(const std::vector<Value>& cells, const Value& lookup_va
       if (wildcards && lookup_value.is_text()) {
         prepared = prepare_text_query(lookup_value.as_text(), profile, CollationStrength::kDynamic);
       }
-      // An exact text lookup keys its operand once for the whole scan; `*` and `?` are literal here.
-      std::optional<CollateQuery> exact_text;
-      if (!prepared.has_value() && lookup_value.is_text()) {
-        exact_text.emplace(lookup_value.as_text(), profile, CollationStrength::kDynamic);
-      }
       for (std::size_t k = 0; k < n; ++k) {
         const std::size_t i = idx_at(k);
         bool hit = false;
         if (prepared.has_value()) {
           hit = prepared_text_query_matches(cells[i], prepared.value(), profile);
-        } else if (exact_text.has_value()) {
-          hit = cells[i].is_text() && exact_text->compare(cells[i].as_text()) == 0;
+        } else if (text_query != nullptr) {
+          hit = cells[i].is_text() && text_query->compare(cells[i].as_text()) == 0;
         } else {
           hit = xlookup_exact_eq(cells[i], lookup_value, profile);
         }
@@ -200,7 +204,7 @@ std::size_t xlookup_scan(const std::vector<Value>& cells, const Value& lookup_va
     for (std::size_t k = 0; k < n; ++k) {
       const std::size_t i = idx_at(k);
       int cmp = 0;
-      if (!xlookup_cmp(cells[i], lookup_value, profile, &cmp)) {
+      if (!xlookup_cmp(cells[i], lookup_value, profile, &cmp, text_query)) {
         continue;
       }
       if (cmp == 0) {
@@ -229,7 +233,7 @@ std::size_t xlookup_scan(const std::vector<Value>& cells, const Value& lookup_va
   const bool descending = search_mode == XSearchMode::BinaryDesc;
   const auto probe = [&](std::size_t i) -> int {
     int cmp = 0;
-    return xlookup_cmp(cells[i], lookup_value, profile, &cmp) ? cmp : 1;
+    return xlookup_cmp(cells[i], lookup_value, profile, &cmp, text_query) ? cmp : 1;
   };
   const SortedSearchResult r = sorted_search(n, descending, /*prefer_last=*/descending, probe);
   if (r.found != SIZE_MAX) {
