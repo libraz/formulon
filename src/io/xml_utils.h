@@ -103,6 +103,13 @@ inline void append_xml_attr_uint_if(std::string& out, std::string_view name, std
   }
 }
 
+/// Appends `open`, ` count="count"` and `>`: the end of a counted list's start tag.
+inline void append_xml_open_counted(std::string& out, std::string_view open, std::size_t count) {
+  out.append(open);
+  append_xml_attr_uint(out, "count", count);
+  out.push_back('>');
+}
+
 /// Packs the four channels into the `0xAARRGGBB` word colour models carry.
 inline constexpr std::uint32_t pack_argb(std::uint8_t a, std::uint8_t r, std::uint8_t g, std::uint8_t b) noexcept {
   return (static_cast<std::uint32_t>(a) << 24U) | (static_cast<std::uint32_t>(r) << 16U) |

@@ -26,12 +26,6 @@ constexpr std::string_view kTypeAttrs =
     " minSupportedVersion=\"120000\" copy=\"1\" pasteAll=\"1\" pasteValues=\"1\" merge=\"1\" splitFirst=\"1\" "
     "rowColShift=\"1\" clearFormats=\"1\" clearComments=\"1\" assign=\"1\" coerce=\"1\"";
 
-void AppendCount(std::string& out, std::string_view open, std::size_t count) {
-  out.append(open);
-  append_xml_attr_uint(out, "count", count);
-  out.push_back('>');
-}
-
 // Loads part `part` into `doc` and finds its `root` element by local name; false when it does not parse.
 bool LoadPart(pugi::xml_document& doc, const std::vector<std::uint8_t>& bytes, const char* part, const char* root,
               pugi::xml_node* out) {
@@ -217,7 +211,7 @@ std::string serialize_metadata_xml(const MetadataModel& model) {
     append_xml_ns_decl(out, "xda", kNsDynamicArray);
   }
   out.push_back('>');
-  AppendCount(out, "<metadataTypes", model.type_count);
+  append_xml_open_counted(out, "<metadataTypes", model.type_count);
   for (std::uint32_t t = 1; t <= model.type_count; ++t) {
     const bool dynamic = t == model.dynamic_type;
     out.append("<metadataType name=\"")
@@ -229,7 +223,7 @@ std::string serialize_metadata_xml(const MetadataModel& model) {
   out.append("</metadataTypes>");
   const auto append_dynamic = [&]() {
     if (model.dynamic_blocks != 0U) {
-      AppendCount(out, "<futureMetadata name=\"XLDAPR\"", model.dynamic_blocks);
+      append_xml_open_counted(out, "<futureMetadata name=\"XLDAPR\"", model.dynamic_blocks);
       for (std::size_t i = 0; i < model.dynamic_blocks; ++i) {
         out.append(
             "<bk><extLst><ext uri=\"{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}\">"
@@ -240,7 +234,7 @@ std::string serialize_metadata_xml(const MetadataModel& model) {
   };
   const auto append_rich = [&]() {
     if (!model.rich_blocks.empty()) {
-      AppendCount(out, "<futureMetadata name=\"XLRICHVALUE\"", model.rich_blocks.size());
+      append_xml_open_counted(out, "<futureMetadata name=\"XLRICHVALUE\"", model.rich_blocks.size());
       for (const std::uint32_t rv : model.rich_blocks) {
         out.append("<bk><extLst><ext uri=\"{3e2802c4-a4d2-4d8b-9148-e3be6c30e623}\"><xlrd:rvb");
         append_xml_attr_uint(out, "i", rv);
@@ -261,7 +255,7 @@ std::string serialize_metadata_xml(const MetadataModel& model) {
     if (entries.empty()) {
       return;
     }
-    AppendCount(out, open, entries.size());
+    append_xml_open_counted(out, open, entries.size());
     for (const MetadataEntry& e : entries) {
       out.append("<bk><rc");
       append_xml_attr_uint(out, "t", e.type);

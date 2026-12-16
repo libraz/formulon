@@ -271,12 +271,6 @@ bool AnyRichErrorSource(const Workbook& wb, bool with_opaque) {
   return false;
 }
 
-void AppendCount(std::string& out, std::string_view open, std::size_t count) {
-  out.append(open);
-  append_xml_attr_uint(out, "count", count);
-  out.push_back('>');
-}
-
 // Loads part `part` into `doc` and finds its `root` element by local name; false when it does not parse.
 bool LoadPart(pugi::xml_document& doc, const std::vector<std::uint8_t>& bytes, const char* part, const char* root,
               pugi::xml_node* out) {
@@ -638,7 +632,7 @@ std::string serialize_rdrichvalue(const RichErrorTable& table) {
   std::string out(kXmlDeclCrLf);
   out.append("<rvData");
   append_xml_ns_decl(out, "", kNsRichData);
-  AppendCount(out, "", table.values.size());
+  append_xml_open_counted(out, "", table.values.size());
   for (std::size_t i = 0; i < table.values.size(); ++i) {
     const RichError& v = table.values[i];
     out.append("<rv");
@@ -668,7 +662,7 @@ std::string serialize_rdrichvaluestructure(const RichErrorTable& table) {
   std::string out(kXmlDeclCrLf);
   out.append("<rvStructures");
   append_xml_ns_decl(out, "", kNsRichData);
-  AppendCount(out, "", table.structures.size());
+  append_xml_open_counted(out, "", table.structures.size());
   for (std::size_t i = 0; i < table.structures.size(); ++i) {
     const RichError::Kind kind = table.structures[i];
     if (i < table.structure_opaque.size() && table.structure_opaque[i] != 0U) {
