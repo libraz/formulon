@@ -192,6 +192,13 @@ Expected<std::size_t, Error> Workbook::copy_sheet(std::size_t source, std::size_
   for (FormulaCellUpdate& update : rewritten_formula_cells(sheets_[n], transform)) {
     sheets_[n].set_cell_formula(update.row, update.col, std::move(update.formula));
   }
+  // A cloned cell keeps no tree: each copy formula is parsed once here, and the reindex below reads that parse.
+  for (const CellAddress address : sheets_[n].all_formula_cells()) {
+    const Cell* cell = sheets_[n].cell_at(address.row, address.col);
+    if (cell != nullptr && cell->tree == nullptr) {
+      rewrite_cell_formula_text(sheets_[n], address.row, address.col, cell->formula_text, kept_tree_bytes_);
+    }
+  }
 
   const parser::IdentityTransform identity;
   std::vector<const parser::RefTransform*> per_sheet(sheets_.size(), &identity);

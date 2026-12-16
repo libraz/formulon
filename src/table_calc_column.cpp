@@ -156,7 +156,7 @@ std::optional<std::string> infer_calculated_column(const Sheet& sheet, const Tab
     return std::nullopt;
   }
   Arena last_arena;
-  const parser::AstNode* formula = parse_stored_formula(last_cell->formula_text, last_arena);
+  const parser::AstNode* formula = cell_formula_root(*last_cell, last_arena);
   if (formula == nullptr) {
     return std::nullopt;
   }
@@ -170,7 +170,7 @@ std::optional<std::string> infer_calculated_column(const Sheet& sheet, const Tab
     if (!holds_plain_formula(cell)) {
       continue;
     }
-    const parser::AstNode* root = parse_stored_formula(cell->formula_text, row_arena);
+    const parser::AstNode* root = cell_formula_root(*cell, row_arena);
     if (root == nullptr) {
       continue;
     }

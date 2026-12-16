@@ -16,6 +16,7 @@
 
 #include "defined_name.h"
 #include "eval/recalc_engine.h"
+#include "formula_tree.h"
 #include "parser/ast_shift.h"
 #include "pivot/pivot_cache.h"
 #include "sheet.h"
@@ -91,9 +92,10 @@ void rewrite_sheet_metadata_formulas(std::vector<Sheet>& sheets,
 // rather than a formula AST. For removal, `removed_sheet_name` leaves pivot
 // cache sources as written.
 //
-// Precondition: caller holds the engine mutex. Formula writes use
-// `Sheet::set_cell_formula` directly and never route through the public
-// Workbook setter (which would attempt to acquire this mutex again).
+// Precondition: caller holds the engine mutex. Formula writes go to the
+// `Sheet` directly (`rewrite_cell_formula_text`, keeping each rewritten
+// cell's parse against `ledger`) and never route through the public Workbook
+// setter (which would attempt to acquire this mutex again).
 //
 // Structural sheet mutations use this one path for cells and every
 // formula-bearing metadata holder, so string literals, unresolved names, and
@@ -103,9 +105,9 @@ bool rewrite_workbook_references(std::vector<Sheet>& sheets, std::vector<Defined
                                  std::vector<TableMetadata>& tables,
                                  std::vector<std::unique_ptr<pivot::PivotCache>>& pivot_caches,
                                  const parser::RefTransform& transform,
-                                 const eval::RecalcEngine::LockedMutator& mutator, std::string_view direct_sheet_old,
-                                 std::string_view direct_sheet_new, std::string_view removed_sheet_name,
-                                 FormulaRebind rebind = FormulaRebind::kRebind);
+                                 const eval::RecalcEngine::LockedMutator& mutator, const FormulaTree::Ledger& ledger,
+                                 std::string_view direct_sheet_old, std::string_view direct_sheet_new,
+                                 std::string_view removed_sheet_name, FormulaRebind rebind = FormulaRebind::kRebind);
 
 /// Remaps valid `<workbookView>` `activeTab` / `firstSheet` indices in the raw
 /// `<bookViews>` fragment. Each entry in `old_to_new` maps one pre-mutation

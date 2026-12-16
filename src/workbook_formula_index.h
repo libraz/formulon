@@ -12,6 +12,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -21,6 +22,7 @@
 #include "defined_name.h"
 #include "eval/dep_graph.h"
 #include "eval/recalc_engine.h"
+#include "formula_tree.h"
 #include "merge_range.h"
 #include "parser/ast.h"
 #include "sheet.h"
@@ -33,12 +35,25 @@
 namespace formulon {
 
 class Workbook;
+struct PreparedFormula;
 
 parser::AstNode* parse_indexable_formula(std::string_view body, Arena& arena);
 parser::AstNode* parse_stored_formula(std::string_view text, Arena& arena);
 // `parse_stored_formula` for a defined-name body, whose top-level comma is a union.
 parser::AstNode* parse_stored_name_body(std::string_view text, Arena& arena);
 eval::CellNodeId make_node(std::size_t sheet_index, std::uint32_t row, std::uint32_t col);
+
+/// The parse of `cell`'s formula: its kept tree, else `parse_stored_formula` into `arena`.
+const parser::AstNode* cell_formula_root(const Cell& cell, Arena& arena);
+/// Stored formula `text` (already in its stored spelling) with its parse.
+PreparedFormula prepare_stored_formula(std::string text);
+/// `formula`'s parse kept against `ledger` within `Workbook::kKeptTreeBudget`, or
+/// null; the arena moves only when the tree is kept, so `formula.root` stays valid.
+std::unique_ptr<FormulaTree> keep_formula_tree(PreparedFormula& formula, const FormulaTree::Ledger& ledger);
+/// Replaces the formula text at `(row, col)` (`Sheet::set_cell_formula_text`)
+/// together with its kept parse; past the budget the cell keeps the text alone.
+void rewrite_cell_formula_text(Sheet& sheet, std::uint32_t row, std::uint32_t col, std::string text,
+                               const FormulaTree::Ledger& ledger);
 
 /// The spill state of a cycle-state cell: its committed array, or the footprint of its refused spill.
 struct FrozenBlock {
@@ -112,7 +127,7 @@ void reindex_formulas_if(std::vector<Sheet>& sheets, const eval::RecalcEngine::L
         if (cell.formula_text.empty()) {
           continue;
         }
-        parser::AstNode* root = parse_stored_formula(cell.formula_text, parser_arena);
+        const parser::AstNode* root = cell_formula_root(cell, parser_arena);
         if (root == nullptr || !affected(*root)) {
           continue;
         }

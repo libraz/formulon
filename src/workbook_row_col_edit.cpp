@@ -248,7 +248,7 @@ void rewrite_formulas_for_row_col_edit(std::vector<Sheet>& sheets, const eval::R
         std::string rewritten;
         parser_arena.reset();
         if (!body.empty()) {
-          parser::AstNode* root = parse_indexable_formula(body, parser_arena);
+          const parser::AstNode* root = cell_formula_root(cell, parser_arena);
           if (root != nullptr) {
             const parser::AstNode* shifted = parser::shift_refs(*root, parser_arena, transform);
             ast_changed = (shifted != nullptr && shifted != root);
@@ -299,24 +299,35 @@ void rewrite_formulas_for_row_col_edit(std::vector<Sheet>& sheets, const eval::R
     }
   }
 
-  // Phase 2: apply formula text and create the post-edit graph. Re-parse the
-  // stored text because the first-pass AST arenas intentionally expired
-  // before phase 1; this keeps memory bounded for large workbooks.
+  // Phase 2: apply formula text and create the post-edit graph. A cell whose
+  // text stays keeps its tree; a rewritten one is parsed once, and that parse
+  // both registers and stays with the cell. The first-pass shifted trees
+  // expired before phase 1, which keeps memory bounded for large workbooks.
+  const FormulaTree::Ledger& ledger = workbook.kept_tree_ledger();
   for (FormulaUpdate& update : updates) {
     if (update.dropped) {
       continue;
     }
-    const Cell* current = update.sheet->cell_at(update.old_node.row, update.old_node.col);
+    const std::uint32_t row = update.old_node.row;
+    const std::uint32_t col = update.old_node.col;
+    const Cell* current = update.sheet->cell_at(row, col);
+    PreparedFormula prepared;
+    const parser::AstNode* root = nullptr;
     if (current->formula_text != update.formula) {
-      update.sheet->set_cell_formula_text(update.old_node.row, update.old_node.col, std::move(update.formula));
+      prepared = prepare_stored_formula(std::move(update.formula));
+      root = prepared.root;
+      std::unique_ptr<FormulaTree> tree = keep_formula_tree(prepared, ledger);
+      update.sheet->set_cell_formula_text(row, col, std::move(prepared.text), std::move(tree));
+    } else if (current->tree != nullptr) {
+      root = &current->tree->root();
+    } else {
+      parser_arena.reset();
+      root = parse_stored_formula(current->formula_text, parser_arena);
     }
-    const Cell* formula_cell = update.sheet->cell_at(update.old_node.row, update.old_node.col);
+    const Cell* formula_cell = update.sheet->cell_at(row, col);
     if (formula_cell == nullptr || formula_cell->formula_text.empty()) {
       continue;
     }
-    const std::string_view body = strip_formula_prefix(formula_cell->formula_text);
-    parser_arena.reset();
-    parser::AstNode* root = parse_indexable_formula(body, parser_arena);
     if (root == nullptr) {
       // The cell has moved, but its formula is opaque. Keep the text as-is
       // and wake the new coordinate without inventing dependency edges.
@@ -358,7 +369,7 @@ void reregister_three_d_span_owners_after_row_col_edit(const std::vector<eval::C
     if (formula_cell == nullptr || formula_cell->formula_text.empty()) {
       continue;
     }
-    parser::AstNode* root = parse_stored_formula(formula_cell->formula_text, parser_arena);
+    const parser::AstNode* root = cell_formula_root(*formula_cell, parser_arena);
     if (root == nullptr) {
       continue;
     }

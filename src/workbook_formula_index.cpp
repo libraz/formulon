@@ -6,9 +6,11 @@
 #include "workbook_formula_index.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -18,6 +20,7 @@
 #include <vector>
 
 #include "auto_filter.h"
+#include "cell.h"
 #include "cf/cf_types.h"
 #include "defined_name.h"
 #include "eval/array_context.h"
@@ -26,6 +29,7 @@
 #include "eval/host_tokens.h"
 #include "eval/recalc_engine.h"
 #include "eval/spill_committer.h"
+#include "formula_tree.h"
 #include "merge_range.h"
 #include "parser/ast.h"
 #include "sheet.h"
@@ -55,6 +59,33 @@ parser::AstNode* parse_stored_formula(std::string_view text, Arena& arena) {
   }
   arena.reset();
   return parse_indexable_formula(text, arena);
+}
+
+const parser::AstNode* cell_formula_root(const Cell& cell, Arena& arena) {
+  return cell.tree != nullptr ? &cell.tree->root() : parse_stored_formula(cell.formula_text, arena);
+}
+
+PreparedFormula prepare_stored_formula(std::string text) {
+  PreparedFormula prepared(std::move(text));
+  const std::string_view body = strip_formula_prefix(prepared.text);
+  prepared.root = body.empty() ? nullptr : parse_indexable_formula(body, prepared.arena);
+  return prepared;
+}
+
+std::unique_ptr<FormulaTree> keep_formula_tree(PreparedFormula& formula, const FormulaTree::Ledger& ledger) {
+  return FormulaTree::keep(std::move(formula.arena), formula.root, ledger, Workbook::kKeptTreeBudget);
+}
+
+void rewrite_cell_formula_text(Sheet& sheet, std::uint32_t row, std::uint32_t col, std::string text,
+                               const FormulaTree::Ledger& ledger) {
+  // A spent budget keeps no tree, so the parse would only be thrown away.
+  if (ledger == nullptr || ledger->load(std::memory_order_relaxed) >= Workbook::kKeptTreeBudget) {
+    sheet.set_cell_formula_text(row, col, std::move(text));
+    return;
+  }
+  PreparedFormula prepared = prepare_stored_formula(std::move(text));
+  std::unique_ptr<FormulaTree> tree = keep_formula_tree(prepared, ledger);
+  sheet.set_cell_formula_text(row, col, std::move(prepared.text), std::move(tree));
 }
 
 parser::AstNode* parse_stored_name_body(std::string_view text, Arena& arena) {
@@ -252,7 +283,7 @@ void reindex_all_formulas(std::vector<Sheet>& sheets, const eval::RecalcEngine::
           continue;
         }
         const eval::CellNodeId node = make_node(sheet_idx, row, static_cast<std::uint32_t>(col));
-        if (parser::AstNode* root = parse_stored_formula(cell.formula_text, parser_arena); root != nullptr) {
+        if (const parser::AstNode* root = cell_formula_root(cell, parser_arena); root != nullptr) {
           mutator.register_formula(node, *root, workbook);
         }
         // Every formula cell recomputes after a rearrangement, regardless
@@ -387,7 +418,7 @@ void reindex_formula_cells(std::vector<Sheet>& sheets, const eval::RecalcEngine:
     if (cell == nullptr || cell->formula_text.empty()) {
       continue;
     }
-    parser::AstNode* root = parse_stored_formula(cell->formula_text, parser_arena);
+    const parser::AstNode* root = cell_formula_root(*cell, parser_arena);
     sheet.clear_spill(node.row, node.col);
     if (root != nullptr) {
       mutator.register_formula(node, *root, workbook);
@@ -484,7 +515,7 @@ std::vector<std::string> referenced_local_names_of_removed_sheet(const std::vect
     const Sheet& sheet = sheets[sheet_idx];
     for (const auto& [row, cells] : sheet.rows()) {
       for (const auto& [col, cell] : cells) {
-        scan(cell.formula_text);
+        scan_root(cell_formula_root(cell, arena));
       }
     }
     for (const cf::ConditionalFormat& conditional_format : sheet.conditional_formats()) {
@@ -627,7 +658,7 @@ void mark_row_visibility_dependents_dirty_locked(const std::vector<Sheet>& sheet
           return !text_ascii || !ascii(name) || strings::case_insensitive_contains(text, name);
         };
         if (!affected && std::any_of(affected_names.begin(), affected_names.end(), spells_name)) {
-          const parser::AstNode* root = parse_stored_formula(cell.formula_text, parser_arena);
+          const parser::AstNode* root = cell_formula_root(cell, parser_arena);
           affected = root != nullptr && references_any_name(*root, affected_names);
         }
         if (affected) {
@@ -653,7 +684,7 @@ std::vector<eval::CellNodeId> unresolved_table_reference_formula_cells(const std
         if (cell.formula_text.empty()) {
           continue;
         }
-        parser::AstNode* root = parse_stored_formula(cell.formula_text, parser_arena);
+        const parser::AstNode* root = cell_formula_root(cell, parser_arena);
         if (root != nullptr && references_unresolved_table(*root, workbook, table_names)) {
           cells.push_back(make_node(sheet_idx, row, static_cast<std::uint32_t>(col)));
         }
@@ -690,7 +721,7 @@ void reindex_formulas_referencing_table(std::vector<Sheet>& sheets, const eval::
         if (cell.formula_text.empty()) {
           continue;
         }
-        parser::AstNode* root = parse_stored_formula(cell.formula_text, parser_arena);
+        const parser::AstNode* root = cell_formula_root(cell, parser_arena);
         if (root == nullptr || !references_any_table(*root, table_names)) {
           continue;
         }

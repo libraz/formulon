@@ -8,7 +8,6 @@
 #include <mutex>
 #include <optional>
 #include <string>
-#include <string_view>
 #include <utility>
 
 #include "auto_filter.h"
@@ -28,9 +27,8 @@ namespace formulon {
 
 namespace {
 
-/// Parsed and re-formatted `text`; empty when it does not parse.
-std::string canonical_formula(std::string_view text, Arena& arena) {
-  const parser::AstNode* root = parse_stored_formula(text, arena);
+/// `root` re-formatted; empty when the formula does not parse.
+std::string canonical_formula(const parser::AstNode* root) {
   return root == nullptr ? std::string() : parser::format_formula(*root);
 }
 
@@ -64,13 +62,13 @@ TotalsCellClass classify_totals_cell(const TableMetadata& table, std::size_t col
   }
   if (column < table.columns.size() && cell.array_block_rows == 0U) {
     Arena cell_arena;
-    const std::string actual = canonical_formula(cell.formula_text, cell_arena);
+    const std::string actual = canonical_formula(cell_formula_root(cell, cell_arena));
     if (!actual.empty()) {
       Arena expected_arena;
       for (const detail::TotalsFunction& entry : detail::kTotalsFunctions) {
         const std::string expected = Workbook::normalize_formula_text(
             detail::totals_subtotal_formula(table, column, entry.subtotal_code), Workbook::FormulaSource::kEntered);
-        if (canonical_formula(expected, expected_arena) == actual) {
+        if (canonical_formula(parse_stored_formula(expected, expected_arena)) == actual) {
           result.kind = TotalsCellClass::Kind::kFunction;
           result.text = std::string(entry.token);
           return result;

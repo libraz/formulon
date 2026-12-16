@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -142,6 +143,50 @@ TEST(WorkbookTest, EnteredFormulaCellKeepsItsParse) {
 
   ASSERT_TRUE(wb.set_cell_value(0, 1U, 1U, Value::number(3.0)).has_value());
   EXPECT_EQ(wb.kept_tree_ledger()->load(), 0U);
+}
+
+// The formula cell at (row, col) keeps a tree equal to a fresh parse of its stored text.
+void expect_cell_keeps_its_parse(Workbook& wb, std::size_t sheet, std::uint32_t row, std::uint32_t col) {
+  Sheet::CellRead read;
+  wb.sheet(sheet).read_formula_cell(row, col, read);
+  ASSERT_NE(read.tree_root(), nullptr);
+  Arena arena;
+  const parser::AstNode* fresh =
+      eval::parse_formula_entry(strip_formula_prefix(wb.sheet(sheet).cell_at(row, col)->formula_text), arena);
+  ASSERT_NE(fresh, nullptr);
+  EXPECT_EQ(parser::format_formula(*read.tree_root()), parser::format_formula(*fresh));
+}
+
+// A row insert rewrites a shifted reference and keeps the parse of the new text.
+TEST(WorkbookTest, RowInsertRewriteKeepsTheNewParse) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(wb.set_cell_formula(0, 1U, 1U, "=A1*2").has_value());
+  ASSERT_TRUE(wb.set_cell_formula(0, 1U, 2U, "=SUM(1,2)").has_value());
+  ASSERT_TRUE(wb.insert_rows(0, 0U, 1U).has_value());
+  EXPECT_EQ(wb.sheet(0).cell_at(2U, 1U)->formula_text, "=A2*2");
+  expect_cell_keeps_its_parse(wb, 0, 2U, 1U);
+  expect_cell_keeps_its_parse(wb, 0, 2U, 2U);
+}
+
+// A sheet rename respells the references to it and keeps the parse of the new text.
+TEST(WorkbookTest, SheetRenameRewriteKeepsTheNewParse) {
+  Workbook wb = Workbook::create();
+  wb.add_sheet("Data");
+  ASSERT_TRUE(wb.set_cell_formula(0, 0U, 0U, "=Data!A1+1").has_value());
+  ASSERT_TRUE(wb.rename_sheet(1U, "Other").has_value());
+  EXPECT_EQ(wb.sheet(0).cell_at(0U, 0U)->formula_text, "=Other!A1+1");
+  expect_cell_keeps_its_parse(wb, 0, 0U, 0U);
+}
+
+// Every formula cell of a copied sheet keeps a parse, rewritten or copied unchanged.
+TEST(WorkbookTest, CopiedSheetCellsKeepTheirParse) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(wb.set_cell_formula(0, 0U, 1U, "=A1*2").has_value());
+  ASSERT_TRUE(wb.set_cell_formula(0, 1U, 1U, "=Sheet1!A1+1").has_value());
+  const auto copied = wb.copy_sheet(0U, 1U, std::nullopt);
+  ASSERT_TRUE(copied.has_value());
+  expect_cell_keeps_its_parse(wb, copied.value(), 0U, 1U);
+  expect_cell_keeps_its_parse(wb, copied.value(), 1U, 1U);
 }
 
 TEST(WorkbookTest, SheetCountReturnsOne) {

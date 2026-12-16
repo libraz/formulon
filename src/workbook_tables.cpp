@@ -523,8 +523,8 @@ Expected<void, Error> Workbook::rename_table(std::size_t index, std::string name
   const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
   const TableRenameTransform transform(tables_, index, display_name);
   RETURN_IF_ERROR(chart_ref::rewrite_all(*this, transform));
-  rewrite_workbook_references(sheets_, defined_names_, tables_, pivot_caches_, transform, mutator, {}, {}, {},
-                              FormulaRebind::kRespell);
+  rewrite_workbook_references(sheets_, defined_names_, tables_, pivot_caches_, transform, mutator, kept_tree_bytes_, {},
+                              {}, {}, FormulaRebind::kRespell);
   for (std::unique_ptr<pivot::PivotCache>& cache : pivot_caches_) {
     if (cache == nullptr) {
       continue;
@@ -617,8 +617,8 @@ Expected<std::string, Error> Workbook::rename_table_column(std::size_t table, st
   const bool renamed = final_name != old_name;
   if (renamed) {
     const TableColumnRenameTransform transform(tables_, table, column, final_name);
-    const bool defined_names_changed =
-        rewrite_workbook_references(sheets_, defined_names_, tables_, pivot_caches_, transform, mutator, {}, {}, {});
+    const bool defined_names_changed = rewrite_workbook_references(sheets_, defined_names_, tables_, pivot_caches_,
+                                                                   transform, mutator, kept_tree_bytes_, {}, {}, {});
     RETURN_IF_ERROR(chart_ref::rewrite_all(*this, transform));
     tables_[table].columns[column].name = final_name;
     if (defined_names_changed) {

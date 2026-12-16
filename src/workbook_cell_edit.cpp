@@ -15,7 +15,6 @@
 #include "eval/dep_graph.h"
 #include "eval/recalc_engine.h"
 #include "eval/recalc_reentry.h"
-#include "formula_tree.h"
 #include "io/dynamic_array_formula.h"
 #include "io/future_functions.h"
 #include "io/xlsb/ptg_writer.h"
@@ -281,7 +280,7 @@ void Workbook::apply_legacy_implicit_intersections() {
       }
       std::string text = InsertLegacyIntersections(cell->formula_text, name_shapes);
       if (text != cell->formula_text) {
-        sheet.set_cell_formula_text(address.row, address.col, std::move(text));
+        rewrite_cell_formula_text(sheet, address.row, address.col, std::move(text), kept_tree_bytes_);
       }
     }
   }
@@ -399,9 +398,8 @@ void Workbook::put_cell_formula_locked(std::size_t sheet_index, std::uint32_t ro
     // reads what the user actually typed. This also resets `cached_value`
     // to blank. The cell keeps the parse within the tree budget; a kept
     // arena moves with its nodes in place, so `root` stays valid below.
-    sheets_[sheet_index].set_cell_formula(
-        row, col, std::move(formula.text),
-        FormulaTree::keep(std::move(formula.arena), root, kept_tree_bytes_, kKeptTreeBudget));
+    sheets_[sheet_index].set_cell_formula(row, col, std::move(formula.text),
+                                          keep_formula_tree(formula, kept_tree_bytes_));
     // Marked as Excel 365 marks a typed formula; a reader replaces this with
     // the file's own mark.
     sheets_[sheet_index].set_cell_dynamic_array(

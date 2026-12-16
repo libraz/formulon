@@ -911,7 +911,7 @@ void Workbook::respell_loaded_cell_formulas(ExcelLocale locale, const std::vecto
       }
       std::string text = eval::spell_loaded_cell_formula(*this, index, locale, folds, cell->formula_text);
       if (text != cell->formula_text) {
-        sheet.set_cell_formula_text(address.row, address.col, std::move(text));
+        rewrite_cell_formula_text(sheet, address.row, address.col, std::move(text), kept_tree_bytes_);
       }
     }
   }

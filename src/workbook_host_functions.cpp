@@ -58,7 +58,7 @@ void reregister_external_name_callers(const eval::RecalcEngine::LockedMutator& m
     if (formula_cell == nullptr || formula_cell->formula_text.empty()) {
       continue;
     }
-    parser::AstNode* root = parse_stored_formula(formula_cell->formula_text, parser_arena);
+    const parser::AstNode* root = cell_formula_root(*formula_cell, parser_arena);
     if (root == nullptr) {
       continue;
     }
