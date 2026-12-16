@@ -26,12 +26,6 @@ namespace formulon {
 
 namespace {
 
-// Shifts every entry in `items` whose anchor lies on or past `index` by the
-// insert / delete rule encoded in `count` and `is_delete`. Entries whose
-// anchor falls inside the deleted interval, or whose insert would push it
-// past `bound`, are removed. `field` names the axis coordinate, so one
-// instantiation per anchor type serves both axes. Under a `band`, an entry
-// whose `perp` coordinate lies outside it stays.
 // Applies the insert / delete rule to one anchor coordinate at or past the
 // edit index; false when the anchor is dropped.
 bool ShiftCoord(std::uint32_t& value, std::uint32_t count, std::uint32_t index, bool is_delete, std::uint32_t bound) {
@@ -50,6 +44,12 @@ bool ShiftCoord(std::uint32_t& value, std::uint32_t count, std::uint32_t index, 
   return true;
 }
 
+// Shifts every entry in `items` whose anchor lies on or past `index` by the
+// insert / delete rule encoded in `count` and `is_delete`. Entries whose
+// anchor falls inside the deleted interval, or whose insert would push it
+// past `bound`, are removed. `field` names the axis coordinate, so one
+// instantiation per anchor type serves both axes. Under a `band`, an entry
+// whose `perp` coordinate lies outside it stays.
 template <typename Anchor>
 void ShiftAnchored(std::vector<Anchor>& items, std::uint32_t Anchor::*field, std::uint32_t index, std::uint32_t count,
                    bool is_delete, std::uint32_t bound, const std::optional<Band>& band = std::nullopt,
@@ -636,10 +636,6 @@ void AppendDifference(const MergeRange& rect, const MergeRange& hole, std::vecto
   }
 }
 
-// Appends `rect` minus `hole` (which lies inside it), cut around `around`: the
-// rows above `around`, the parts left and right of it in its rows, the rows
-// below. Each part is split into column runs row by row, and consecutive rows
-// with the same runs make one piece.
 // Whether `ranges` cover every cell of line `line` (a row when `row_axis`,
 // else a column) from cross index `first` through `last`.
 bool CoversLine(const std::vector<MergeRange>& ranges, bool row_axis, std::uint32_t line, std::uint32_t first,
@@ -664,6 +660,10 @@ bool CoversLine(const std::vector<MergeRange>& ranges, bool row_axis, std::uint3
   return at > last;
 }
 
+// Appends `rect` minus `hole` (which lies inside it), cut around `around`: the
+// rows above `around`, the parts left and right of it in its rows, the rows
+// below. Each part is split into column runs row by row, and consecutive rows
+// with the same runs make one piece.
 void AppendDifferenceAround(const MergeRange& rect, const MergeRange& hole, const MergeRange& around,
                             std::vector<MergeRange>& out) {
   struct Run {
