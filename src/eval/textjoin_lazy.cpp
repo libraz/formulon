@@ -33,8 +33,6 @@ namespace {
 constexpr std::size_t kMaxUtf8SequenceBytes = 4u;
 
 // Running UTF-16 unit count for a buffer that is appended to repeatedly.
-// Moved here verbatim from the retired eager `TextJoin` impl in
-// `eval/builtins/text.cpp` — this is its only remaining caller.
 //
 // `utf16_units_in` walks the whole buffer, so calling it after every append
 // costs O(n^2) in the accumulated length. Summing the pieces' own counts

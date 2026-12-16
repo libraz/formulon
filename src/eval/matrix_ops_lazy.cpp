@@ -69,9 +69,8 @@ using builtins_detail::to_finite_value;
 /// Builds an arena-allocated `ArrayValue` from a flat row-major double
 /// buffer + shape. Returns `nullptr` on arena OOM.
 ArrayValue* make_double_array(const std::vector<double>& data, std::uint32_t rows, std::uint32_t cols, Arena& arena) {
-  // Same overflow-defensive guard as `coerce_matrix`: on 32-bit `size_t`
-  // an attacker-controlled `rows * cols >= 2^32` would wrap and request a
-  // truncated arena buffer. Bail to nullptr; callers map that to `#NUM!`.
+  // `allocate_derived_array_value` refuses a `rows * cols` that overflows or
+  // exceeds the derived-array cap with nullptr; callers map that to `#NUM!`.
   Value* buffer = nullptr;
   ArrayValue* arr = allocate_derived_array_value(rows, cols, arena, buffer);
   if (arr == nullptr) {
