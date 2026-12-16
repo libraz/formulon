@@ -46,10 +46,6 @@ struct TBillArgs {
   double dsm;
 };
 
-bool has_direct_bool_tbill_arg(const Value* args) {
-  return args[0].kind() == ValueKind::Bool || args[1].kind() == ValueKind::Bool || args[2].kind() == ValueKind::Bool;
-}
-
 Expected<double, ErrorCode> t_bill_dsm(double settlement, double maturity, bool date1904) {
   const double dsm = maturity - settlement;
   if (dsm <= 0.0) {
@@ -72,9 +68,7 @@ Expected<TBillArgs, ErrorCode> read_tbill_args(const Value* args, bool date1904)
   // maturity, or the numeric rate/price argument with `#VALUE!` rather
   // than coercing TRUE/FALSE to 1/0. See the DEC2BIN precedent in
   // `engineering.cpp::convert_from_dec`.
-  if (has_direct_bool_tbill_arg(args)) {
-    return ErrorCode::Value;
-  }
+  RETURN_IF_ERROR(builtins_detail::reject_bool_args(args, 3U));
   ASSIGN_OR_RETURN(auto settlement, read_financial_date(args, 0));
   ASSIGN_OR_RETURN(auto maturity, read_financial_date(args, 1));
   ASSIGN_OR_RETURN(auto value, read_required_number(args, 2));

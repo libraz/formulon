@@ -177,16 +177,9 @@ Expected<void, ErrorCode> read_truncated_triple(const Value* args, double* out) 
 
 Expected<int, ErrorCode> read_optional_truncated_int_arg(const Value* args, std::uint32_t arity, std::uint32_t index,
                                                          int default_value, bool snap) {
-  if (arity <= index) {
-    return default_value;
-  }
-  ASSIGN_OR_RETURN(auto n, coerce_to_number(args[index]));
-  const double truncated = snap ? std::trunc(snap_near_integer(n)) : std::trunc(n);
-  if (!std::isfinite(truncated) || truncated < static_cast<double>(std::numeric_limits<int>::lowest()) ||
-      truncated > static_cast<double>(std::numeric_limits<int>::max())) {
-    return ErrorCode::Num;
-  }
-  return static_cast<int>(truncated);
+  return builtins_detail::read_optional_bounded_int(
+      args, arity, index, default_value, snap, static_cast<double>(std::numeric_limits<int>::lowest()),
+      static_cast<double>(std::numeric_limits<int>::max()), ErrorCode::Num);
 }
 
 // Rounds an already range-checked date argument to the nearest second; a serial that rounds past the last
@@ -500,9 +493,7 @@ Value Edate_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, bool 
 Value Eomonth_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, bool date1904) {
   // Excel 365 rejects Boolean arguments to EOMONTH (unlike EDATE, which
   // coerces them). Guard both the start-date and month-offset arguments.
-  if (args[0].is_boolean() || args[1].is_boolean()) {
-    return Value::error(ErrorCode::Value);
-  }
+  RETURN_IF_ERROR_WITH(builtins_detail::reject_bool_args(args, 2U), Value::error);
   ASSIGN_OR_RETURN_WITH(auto shifted, shift_months(args, date1904), Value::error);
   // The target month itself must lie inside the calendar.
   if (shifted.y < (date1904 ? 1904 : 1900)) {

@@ -57,7 +57,7 @@ Expected<double, ErrorCode> dollar_scale_from_denom(double denom_raw) {
 Value dollar_fractional_quote(const Value* args, bool to_decimal) {
   // Excel-quirk: DOLLARDE / DOLLARFR reject a direct Bool argument with
   // `#VALUE!` rather than coercing it to 0/1, as Excel 365 does.
-  ASSIGN_OR_RETURN_WITH(auto input, builtins_detail::read_number_pair_no_bool(args, 0, 1), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto input, builtins_detail::read_number_pair_no_bool(args), Value::error);
   ASSIGN_OR_RETURN_WITH(auto scale, dollar_scale_from_denom(input.second), Value::error);
   const double price = input.first;
   const double denom = std::trunc(input.second);
@@ -72,7 +72,7 @@ Value compound_rate_conversion(const Value* args, bool nominal_to_effective) {
   // Excel-quirk: EFFECT / NOMINAL reject a direct Bool argument with
   // `#VALUE!` rather than coercing it to 0/1. Without this guard the
   // non-positive rate branch below would report `#NUM!` instead.
-  ASSIGN_OR_RETURN_WITH(auto input, builtins_detail::read_number_pair_no_bool(args, 0, 1), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto input, builtins_detail::read_number_pair_no_bool(args), Value::error);
   const double rate = input.first;
   const double npery = std::trunc(input.second);
   if (rate <= 0.0 || npery < 1.0) {

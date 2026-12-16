@@ -330,6 +330,24 @@ inline Expected<int, ErrorCode> read_optional_int(const Value* args, std::uint32
   return coerce_to_truncated_int(args[index]);
 }
 
+/// Reads an optional integer argument at `index`, `default_value` when
+/// `arity <= index`: coerced, snapped to a near integer when `snap`, and
+/// truncated toward zero; `error` when that is non-finite or outside
+/// `[lo, hi]`.
+inline Expected<int, ErrorCode> read_optional_bounded_int(const Value* args, std::uint32_t arity, std::uint32_t index,
+                                                          int default_value, bool snap, double lo, double hi,
+                                                          ErrorCode error) {
+  if (arity <= index) {
+    return default_value;
+  }
+  ASSIGN_OR_RETURN(auto n, coerce_to_number(args[index]));
+  const double truncated = snap ? std::trunc(snap_near_integer(n)) : std::trunc(n);
+  if (!std::isfinite(truncated) || truncated < lo || truncated > hi) {
+    return error;
+  }
+  return static_cast<int>(truncated);
+}
+
 /// Reads two required numeric arguments and returns them as a
 /// `NumberPair`. Propagates the left-most coercion / non-finite error.
 inline Expected<NumberPair, ErrorCode> read_number_pair(const Value* args, std::uint32_t first_index,
@@ -339,14 +357,22 @@ inline Expected<NumberPair, ErrorCode> read_number_pair(const Value* args, std::
   return NumberPair{first, second};
 }
 
-/// `read_number_pair` that rejects a direct Bool in either slot with `#VALUE!`
-/// before coercing anything.
-inline Expected<NumberPair, ErrorCode> read_number_pair_no_bool(const Value* args, std::uint32_t first_index,
-                                                                std::uint32_t second_index) {
-  if (args[first_index].kind() == ValueKind::Bool || args[second_index].kind() == ValueKind::Bool) {
-    return ErrorCode::Value;
+/// `#VALUE!` when any of the first `count` arguments is a direct Bool; a
+/// function refusing Bool checks this before coercing anything.
+inline Expected<void, ErrorCode> reject_bool_args(const Value* args, std::uint32_t count) {
+  for (std::uint32_t i = 0; i < count; ++i) {
+    if (args[i].is_boolean()) {
+      return Expected<void, ErrorCode>::Err(ErrorCode::Value);
+    }
   }
-  return read_number_pair(args, first_index, second_index);
+  return Expected<void, ErrorCode>::Ok();
+}
+
+/// `read_number_pair` over the first two arguments that rejects a direct Bool
+/// in either with `#VALUE!` before coercing anything.
+inline Expected<NumberPair, ErrorCode> read_number_pair_no_bool(const Value* args) {
+  RETURN_IF_ERROR(reject_bool_args(args, 2U));
+  return read_number_pair(args, 0, 1);
 }
 
 /// Reads three required numeric arguments and returns them as a

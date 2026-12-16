@@ -155,24 +155,11 @@ namespace {
 // decimals is done manually before formatting because `apply_format`'s
 // numeric walker does not support left-of-decimal-point rounding.
 
-Expected<int, ErrorCode> fixed_read_int(const Value& v) {
-  ASSIGN_OR_RETURN(auto d, coerce_to_number(v));
-  const double truncated = std::trunc(snap_near_integer(d));
-  constexpr double kLimit = static_cast<double>(::formulon::text_format::kMaxFormatDecimalPlaces);
-  if (truncated < -kLimit || truncated > kLimit) {
-    return ErrorCode::Value;
-  }
-  return static_cast<int>(truncated);
-}
-
 Expected<int, ErrorCode> read_optional_fixed_decimals(const Value* args, std::uint32_t arity, std::uint32_t index,
                                                       int default_value) {
-  int decimals = default_value;
-  if (arity >= index + 1u) {
-    ASSIGN_OR_RETURN(auto parsed, fixed_read_int(args[index]));
-    decimals = parsed;
-  }
-  return decimals;
+  constexpr double kLimit = static_cast<double>(::formulon::text_format::kMaxFormatDecimalPlaces);
+  return builtins_detail::read_optional_bounded_int(args, arity, index, default_value, /*snap=*/true, -kLimit, kLimit,
+                                                    ErrorCode::Value);
 }
 
 Value apply_text_number_format(double value, std::string_view format, Arena& arena) {

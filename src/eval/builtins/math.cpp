@@ -281,7 +281,7 @@ Value MRound(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
   // Excel 365 rejects direct Bool arguments to MROUND with #VALUE!
   // (mirrors the strict-Bool rejection in BIN2*/OCT2*/HEX2*). Number
   // and Text arguments still coerce normally.
-  ASSIGN_OR_RETURN_WITH(auto pair, builtins_detail::read_number_pair_no_bool(args, 0, 1), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto pair, builtins_detail::read_number_pair_no_bool(args), Value::error);
   const auto [n, m] = pair;
   if (m == 0.0) {
     return Value::number(0.0);
@@ -393,7 +393,7 @@ Value Odd(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 Value Quotient(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
   // Excel's QUOTIENT rejects boolean operands (#VALUE!) even though MOD and
   // arithmetic operators accept them. Verified against Mac Excel 365.
-  ASSIGN_OR_RETURN_WITH(auto pair, builtins_detail::read_number_pair_no_bool(args, 0, 1), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto pair, builtins_detail::read_number_pair_no_bool(args), Value::error);
   if (pair.second == 0.0) {
     return Value::error(ErrorCode::Div0);
   }

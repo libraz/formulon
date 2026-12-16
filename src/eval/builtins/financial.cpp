@@ -121,11 +121,7 @@ Expected<PaymentArgs, ErrorCode> read_payment_args(const Value* args, std::uint3
 }
 
 Expected<CumPaymentArgs, ErrorCode> read_cum_payment_args(const Value* args) {
-  for (std::uint32_t i = 0; i < 6; ++i) {
-    if (args[i].kind() == ValueKind::Bool) {
-      return ErrorCode::Value;
-    }
-  }
+  RETURN_IF_ERROR(builtins_detail::reject_bool_args(args, 6U));
   double v[6];
   if (auto read = read_required_numbers(args, "nnnnnn", v); !read) {
     return std::move(read.error());
