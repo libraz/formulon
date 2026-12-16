@@ -591,6 +591,70 @@ emscripten::val range_style_bases_result(fm_workbook_t* handle, uint32_t sheet, 
   return list;
 }
 
+void set_cell_fields(emscripten::val& item, const fm_cell_address_t& cell) {
+  item.set("row", cell.row);
+  item.set("col", cell.col);
+}
+
+void set_cell_fields(emscripten::val& item, const fm_xf_cell_t& cell) {
+  item.set("row", cell.row);
+  item.set("col", cell.col);
+  item.set("xfIndex", cell.xf_index);
+}
+
+/// Lists the cells a count-then-fill getter returns for `range` (the whole sheet when absent), one object each.
+template <class Cell>
+emscripten::val rect_cell_list(const fm_workbook_t* handle, uint32_t sheet, const emscripten::val& range,
+                               const char* operation,
+                               fm_status_t (*getter)(const fm_workbook_t*, size_t, const fm_cell_rect_t*, Cell*, size_t,
+                                                     size_t*)) {
+  JsNarrowNumericReader reader(operation);
+  const fm_cell_rect_t rect = js_value_present(range) ? js_pull_range(range, &reader) : kWholeSheetRect;
+  if (!reader.ok()) {
+    return emscripten::val::undefined();
+  }
+  size_t len = 0;
+  fm_status_t rc = getter(handle, sheet, &rect, nullptr, 0, &len);
+  std::vector<Cell> cells(len);
+  if (rc == 0 && len > 0) {
+    rc = getter(handle, sheet, &rect, cells.data(), cells.size(), &len);
+  }
+  if (!succeeded(rc)) {
+    return emscripten::val::undefined();
+  }
+  emscripten::val list = emscripten::val::array();
+  for (const Cell& cell : cells) {
+    emscripten::val item = emscripten::val::object();
+    set_cell_fields(item, cell);
+    list.call<void>("push", item);
+  }
+  return list;
+}
+
+/// Reads two same-length arrays of u32 under `operation`, handing each index's pair to `store` in order.
+template <class Store>
+bool read_u32_pairs(JsNarrowNumericReader& reader, const char* operation, const emscripten::val& first,
+                    const char* first_name, const emscripten::val& second, const char* second_name, Store store) {
+  const std::string both = std::string(operation) + " " + first_name + " and " + second_name;
+  if (!reader.is_array(first, first_name) || !reader.is_array(second, second_name)) {
+    record_type_error((both + " must be arrays of numbers").c_str());
+    return false;
+  }
+  const uint32_t len = reader.length(first, first_name);
+  if (reader.ok() && len != reader.length(second, second_name)) {
+    record_type_error((both + " must have the same length").c_str());
+    return false;
+  }
+  const std::string first_item = std::string(first_name) + "[]";
+  const std::string second_item = std::string(second_name) + "[]";
+  for (uint32_t i = 0; reader.ok() && i < len; ++i) {
+    const uint32_t a = reader.u32_value(reader.array_element(first, i, first_item.c_str()), 0U, first_item.c_str());
+    const uint32_t b = reader.u32_value(reader.array_element(second, i, second_item.c_str()), 0U, second_item.c_str());
+    store(a, b);
+  }
+  return reader.ok();
+}
+
 }  // namespace
 
 emscripten::val JsWorkbook::rangeStyleBases(uint32_t sheet, emscripten::val range) const {
@@ -609,59 +673,14 @@ emscripten::val JsWorkbook::listCellXfIndices(uint32_t sheet, emscripten::val ra
   if (!live()) {
     return emscripten::val::undefined();
   }
-  JsNarrowNumericReader reader("Sheet.listCellXfIndices");
-  const fm_cell_rect_t rect = js_value_present(range) ? js_pull_range(range, &reader) : kWholeSheetRect;
-  if (!reader.ok()) {
-    return emscripten::val::undefined();
-  }
-  const fm_cell_rect_t* where = &rect;
-  size_t len = 0;
-  fm_status_t rc = fm_sheet_get_cell_xf_indices(handle_, sheet, where, nullptr, 0, &len);
-  std::vector<fm_xf_cell_t> cells(len);
-  if (rc == 0 && len > 0) {
-    rc = fm_sheet_get_cell_xf_indices(handle_, sheet, where, cells.data(), cells.size(), &len);
-  }
-  if (!succeeded(rc)) {
-    return emscripten::val::undefined();
-  }
-  emscripten::val list = emscripten::val::array();
-  for (const fm_xf_cell_t& cell : cells) {
-    emscripten::val item = emscripten::val::object();
-    item.set("row", cell.row);
-    item.set("col", cell.col);
-    item.set("xfIndex", cell.xf_index);
-    list.call<void>("push", item);
-  }
-  return list;
+  return rect_cell_list(handle_, sheet, range, "Sheet.listCellXfIndices", fm_sheet_get_cell_xf_indices);
 }
 
 emscripten::val JsWorkbook::listShowPhoneticCells(uint32_t sheet, emscripten::val range) const {
   if (!live()) {
     return emscripten::val::undefined();
   }
-  JsNarrowNumericReader reader("Sheet.listShowPhoneticCells");
-  const fm_cell_rect_t rect = js_value_present(range) ? js_pull_range(range, &reader) : kWholeSheetRect;
-  if (!reader.ok()) {
-    return emscripten::val::undefined();
-  }
-  const fm_cell_rect_t* where = &rect;
-  size_t len = 0;
-  fm_status_t rc = fm_sheet_get_show_phonetic_cells(handle_, sheet, where, nullptr, 0, &len);
-  std::vector<fm_cell_address_t> cells(len);
-  if (rc == 0 && len > 0) {
-    rc = fm_sheet_get_show_phonetic_cells(handle_, sheet, where, cells.data(), cells.size(), &len);
-  }
-  if (!succeeded(rc)) {
-    return emscripten::val::undefined();
-  }
-  emscripten::val list = emscripten::val::array();
-  for (const fm_cell_address_t& cell : cells) {
-    emscripten::val item = emscripten::val::object();
-    item.set("row", cell.row);
-    item.set("col", cell.col);
-    list.call<void>("push", item);
-  }
-  return list;
+  return rect_cell_list(handle_, sheet, range, "Sheet.listShowPhoneticCells", fm_sheet_get_show_phonetic_cells);
 }
 
 emscripten::val JsWorkbook::rangeStyleBasesExcluding(uint32_t sheet, emscripten::val range,
@@ -674,21 +693,10 @@ emscripten::val JsWorkbook::rangeStyleBasesExcluding(uint32_t sheet, emscripten:
   if (!reader.ok()) {
     return emscripten::val::undefined();
   }
-  if (!reader.is_array(excludedRows, "excludedRows") || !reader.is_array(excludedCols, "excludedCols")) {
-    record_type_error("Sheet.getRangeXfBasesExcluding excludedRows and excludedCols must be arrays of numbers");
-    return emscripten::val::undefined();
-  }
-  const uint32_t count = reader.length(excludedRows, "excludedRows");
-  if (reader.ok() && count != reader.length(excludedCols, "excludedCols")) {
-    record_type_error("Sheet.getRangeXfBasesExcluding excludedRows and excludedCols must have the same length");
-    return emscripten::val::undefined();
-  }
-  std::vector<fm_cell_address_t> excluded(count);
-  for (uint32_t i = 0; reader.ok() && i < count; ++i) {
-    excluded[i].row = reader.u32_value(reader.array_element(excludedRows, i, "excludedRows[]"), 0U, "excludedRows[]");
-    excluded[i].col = reader.u32_value(reader.array_element(excludedCols, i, "excludedCols[]"), 0U, "excludedCols[]");
-  }
-  if (!reader.ok()) {
+  std::vector<fm_cell_address_t> excluded;
+  if (!read_u32_pairs(reader, "Sheet.getRangeXfBasesExcluding", excludedRows, "excludedRows", excludedCols,
+                      "excludedCols",
+                      [&excluded](uint32_t row, uint32_t col) { excluded.push_back(fm_cell_address_t{row, col}); })) {
     return emscripten::val::undefined();
   }
   return range_style_bases_result(handle_, sheet, rect, excluded);
@@ -704,21 +712,9 @@ void JsWorkbook::remapRangeStyle(uint32_t sheet, emscripten::val range, emscript
   if (!reader.ok()) {
     return;
   }
-  if (!reader.is_array(fromXfs, "fromXfs") || !reader.is_array(toXfs, "toXfs")) {
-    record_type_error("Sheet.remapRangeXfs fromXfs and toXfs must be arrays of numbers");
-    return;
-  }
-  const uint32_t count = reader.length(fromXfs, "fromXfs");
-  if (reader.ok() && count != reader.length(toXfs, "toXfs")) {
-    record_type_error("Sheet.remapRangeXfs fromXfs and toXfs must have the same length");
-    return;
-  }
-  std::vector<fm_xf_remap_t> pairs(count);
-  for (uint32_t i = 0; reader.ok() && i < count; ++i) {
-    pairs[i].from_xf = reader.u32_value(reader.array_element(fromXfs, i, "fromXfs[]"), 0U, "fromXfs[]");
-    pairs[i].to_xf = reader.u32_value(reader.array_element(toXfs, i, "toXfs[]"), 0U, "toXfs[]");
-  }
-  if (!reader.ok()) {
+  std::vector<fm_xf_remap_t> pairs;
+  if (!read_u32_pairs(reader, "Sheet.remapRangeXfs", fromXfs, "fromXfs", toXfs, "toXfs",
+                      [&pairs](uint32_t from, uint32_t to) { pairs.push_back(fm_xf_remap_t{from, to}); })) {
     return;
   }
   succeeded(fm_sheet_remap_range_xfs(handle_, sheet, &rect, pairs.data(), pairs.size()));
