@@ -62,10 +62,10 @@ std::optional<MetadataModel> ParseMetadataXmlModel(const std::vector<std::uint8_
     return std::nullopt;
   };
   pugi::xml_document doc;
-  pugi::xml_node root;
-  if (!load_xml_part_root(doc, metadata_xml, "metadata_xml", "metadata.xml", "metadata", &root)) {
+  if (!load_xml_part(doc, metadata_xml, "metadata_xml", "metadata.xml", kNsSpreadsheetMl)) {
     return refuse(kRichFallbackMetadataBlock);
   }
+  const pugi::xml_node root = doc.child("metadata");
   MetadataModel model;
   const auto unmodelled = [&model](std::string_view why) {
     if (model.unmodelled.empty()) {

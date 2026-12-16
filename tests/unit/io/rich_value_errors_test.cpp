@@ -739,6 +739,28 @@ TEST(RichValueErrorReader, AForeignRichValueKeepsEveryPartVerbatim) {
   EXPECT_FALSE(parsed[0].has_value());
 }
 
+TEST(RichValueErrorReader, ThePartsAreReadByNamespace) {
+  // A #SPILL! value with both parts' elements spelled `<pfx>name` under `decl`.
+  const auto parse = [](const std::string& pfx, const std::string& decl) {
+    const std::string values = "<" + pfx + "rvData " + decl + "><" + pfx + "rv s=\"0\"><" + pfx + "v>0</" + pfx +
+                               "v><" + pfx + "v>8</" + pfx + "v><" + pfx + "v>2</" + pfx + "v><" + pfx + "v>1</" + pfx +
+                               "v></" + pfx + "rv></" + pfx + "rvData>";
+    std::string keys;
+    for (const char* key : {"colOffset", "errorType", "rwOffset", "subType"}) {
+      keys += "<" + pfx + "k n=\"" + key + "\" t=\"i\"/>";
+    }
+    const std::string structures = "<" + pfx + "rvStructures " + decl + "><" + pfx + "s t=\"_error\">" + keys + "</" +
+                                   pfx + "s></" + pfx + "rvStructures>";
+    return parse_rich_errors(std::vector<std::uint8_t>(values.begin(), values.end()),
+                             std::vector<std::uint8_t>(structures.begin(), structures.end()));
+  };
+  const auto prefixed = parse("p:", "xmlns:p=\"http://schemas.microsoft.com/office/spreadsheetml/2017/richdata\"");
+  ASSERT_EQ(prefixed.size(), 1U);
+  EXPECT_TRUE(prefixed[0].has_value());
+  // The same elements in another namespace are not rich data.
+  EXPECT_TRUE(parse("", "xmlns=\"urn:foreign\"").empty());
+}
+
 TEST(RichValueErrorReader, UnmeasuredValuesAreForeign) {
   const auto parse = [](const char* rv, const char* keys) {
     const std::string values = std::string("<rvData><rv s=\"0\">") + rv + "</rv></rvData>";

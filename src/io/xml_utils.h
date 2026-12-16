@@ -420,12 +420,6 @@ Expected<void, Error> load_xml_part_inplace(pugi::xml_document& doc, std::vector
                                             std::string_view reader_module, std::string_view part_name,
                                             std::string_view default_uri);
 
-/// `load_xml_buffer`, then `*root` = the first element of `doc` whose local
-/// name is `root_local_name`, a null node when there is none; false when the
-/// part does not parse.
-bool load_xml_part_root(pugi::xml_document& doc, const std::vector<std::uint8_t>& bytes, std::string_view reader_module,
-                        std::string_view part_name, std::string_view root_local_name, pugi::xml_node* root);
-
 /// Parses an OOXML hex colour string into a packed `0xAARRGGBB` value.
 ///
 /// Accepts two forms, matching the OOXML lexicon Excel emits across

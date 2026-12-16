@@ -183,12 +183,13 @@ std::string_view LoadRels(const RichValuePackage& p, std::vector<RelEntry>* out)
 std::string_view ReadValues(const RichValuePackage& p, RichValueSet* set) {
   pugi::xml_document values_doc;
   pugi::xml_document structures_doc;
-  pugi::xml_node values_root;
-  pugi::xml_node structures_root;
-  if (!load_xml_part_root(values_doc, *p.values, "rich_values", "rdrichvalue.xml", "rvData", &values_root) ||
-      !load_xml_part_root(structures_doc, *p.structures, "rich_values", "rdrichvaluestructure.xml", "rvStructures",
-                          &structures_root) ||
-      !values_root || !structures_root) {
+  if (!load_xml_part(values_doc, *p.values, "rich_values", "rdrichvalue.xml", kNsRichData) ||
+      !load_xml_part(structures_doc, *p.structures, "rich_values", "rdrichvaluestructure.xml", kNsRichData)) {
+    return kRichFallbackValueParts;
+  }
+  const pugi::xml_node values_root = values_doc.child("rvData");
+  const pugi::xml_node structures_root = structures_doc.child("rvStructures");
+  if (!values_root || !structures_root) {
     return kRichFallbackValueParts;
   }
   std::vector<StructureDecl> structures;

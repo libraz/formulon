@@ -715,13 +715,13 @@ std::vector<std::optional<RichError>> parse_rich_errors(const std::vector<std::u
                                                         const std::vector<std::uint8_t>& rdrichvaluestructure) {
   pugi::xml_document values_doc;
   pugi::xml_document structures_doc;
-  pugi::xml_node values_root;
-  pugi::xml_node structures_root;
-  if (!load_xml_part_root(values_doc, rdrichvalue, "rich_value_errors", "rdrichvalue.xml", "rvData", &values_root) ||
-      !load_xml_part_root(structures_doc, rdrichvaluestructure, "rich_value_errors", "rdrichvaluestructure.xml",
-                          "rvStructures", &structures_root)) {
+  if (!load_xml_part(values_doc, rdrichvalue, "rich_value_errors", "rdrichvalue.xml", kNsRichData) ||
+      !load_xml_part(structures_doc, rdrichvaluestructure, "rich_value_errors", "rdrichvaluestructure.xml",
+                     kNsRichData)) {
     return {};
   }
+  const pugi::xml_node values_root = values_doc.child("rvData");
+  const pugi::xml_node structures_root = structures_doc.child("rvStructures");
   // Per structure: its kind and its keys in document order, or no kind when foreign.
   struct Structure {
     std::optional<RichError::Kind> kind;
