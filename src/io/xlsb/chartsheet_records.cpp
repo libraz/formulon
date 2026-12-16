@@ -50,7 +50,6 @@ constexpr std::uint16_t kCsViewTabSelected = 0x0001U;
 constexpr std::uint16_t kCsViewZoomToFit = 0x0002U;
 // BrtBeginCsView: flags (u16), zoom percent (u32), workbook view (u32).
 constexpr std::size_t kCsViewBytes = 10;
-constexpr std::uint32_t kDefaultZoom = 100;
 // BrtCsProtection: legacy password hash (u16), contents locked (u32), objects locked (u32).
 constexpr std::size_t kCsProtectionBytes = 10;
 // BrtCsProp: flags (u16), the tab colour (8 bytes), the code name (XLWideString).
@@ -596,9 +595,9 @@ std::optional<StartTag> first_start_tag(std::string_view xml, std::string_view e
   return std::nullopt;
 }
 
-// A stored zoom, or the default when it is outside the 10..400 a view can hold, as a worksheet view reads it.
+// A stored zoom, or the default when it is outside the band a view can hold, as a worksheet view reads it.
 std::uint32_t valid_zoom(std::uint32_t zoom) {
-  return zoom >= 10U && zoom <= 400U ? zoom : kDefaultZoom;
+  return zoom >= SheetView::kMinZoomScale && zoom <= SheetView::kMaxZoomScale ? zoom : SheetView::kDefaultZoomScale;
 }
 
 ChartsheetView view_of(const StartTag& tag) {
@@ -608,7 +607,7 @@ ChartsheetView view_of(const StartTag& tag) {
       std::size_t pos = 0;
       std::uint32_t value = 0;
       const bool whole = a1::parse_uint(attr.value, &pos, &value) && pos == attr.value.size();
-      view.zoom_scale = whole ? valid_zoom(value) : kDefaultZoom;
+      view.zoom_scale = whole ? valid_zoom(value) : SheetView::kDefaultZoomScale;
     } else if (attr.name == "zoomToFit") {
       view.zoom_to_fit = parse_xml_bool(attr.value);
     } else if (attr.name == "tabSelected") {
@@ -799,7 +798,7 @@ std::string chartsheet_xml_with_view(std::string_view xml, ChartsheetView view) 
   if (view.tab_selected) {
     lead.append(" tabSelected=\"1\"");
   }
-  if (view.zoom_scale != kDefaultZoom) {
+  if (view.zoom_scale != SheetView::kDefaultZoomScale) {
     append_xml_attr_uint(lead, "zoomScale", view.zoom_scale);
   }
   std::string out(xml.substr(0, tag->begin));
@@ -1310,7 +1309,7 @@ Expected<ChartsheetXml, Error> chartsheet_xml_from_records(ByteSpan part) {
         if ((flags & kCsViewTabSelected) != 0U) {
           views.append(" tabSelected=\"1\"");
         }
-        if (zoom != kDefaultZoom) {
+        if (zoom != SheetView::kDefaultZoomScale) {
           append_xml_attr_uint(views, "zoomScale", zoom);
         }
         append_xml_attr_uint(views, "workbookViewId", view);
@@ -1407,7 +1406,7 @@ Expected<ChartsheetBin, Error> chartsheet_records_from_xml(std::string_view xml,
   emit_record(dst, kBrtBeginCsViews, none);
   for (const pugi::xml_node view : children_local(child_local(root, "sheetViews"), "sheetView")) {
     std::uint16_t flags = 0;
-    std::uint32_t zoom = kDefaultZoom;
+    std::uint32_t zoom = SheetView::kDefaultZoomScale;
     std::uint32_t book_view = 0;
     for (const pugi::xml_attribute attr : view.attributes()) {
       const std::string_view name = attr.name();
@@ -1420,7 +1419,7 @@ Expected<ChartsheetBin, Error> chartsheet_records_from_xml(std::string_view xml,
           flags |= kCsViewZoomToFit;
         }
       } else if (name == "zoomScale") {
-        zoom = attr.as_uint(kDefaultZoom);
+        zoom = attr.as_uint(SheetView::kDefaultZoomScale);
       } else if (name == "workbookViewId") {
         book_view = attr.as_uint();
       } else {

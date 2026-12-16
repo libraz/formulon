@@ -62,19 +62,6 @@ void emit_selection(std::vector<std::uint8_t>& dst, const ResolvedSelection& sel
   emit_record(dst, static_cast<std::uint16_t>(XlsbRecordType::BrtSel), payload);
 }
 
-// BrtBeginWsView flag bits, fWnProt (bit 0) through fWhitespaceHidden (bit 10).
-constexpr std::uint16_t kWnProt = 0x0001U;
-constexpr std::uint16_t kDspFmla = 0x0002U;
-constexpr std::uint16_t kDspGrid = 0x0004U;
-constexpr std::uint16_t kDspRwCol = 0x0008U;
-constexpr std::uint16_t kDspZeros = 0x0010U;
-constexpr std::uint16_t kRightToLeft = 0x0020U;
-constexpr std::uint16_t kSelected = 0x0040U;
-constexpr std::uint16_t kDspRuler = 0x0080U;
-constexpr std::uint16_t kDspGuts = 0x0100U;
-constexpr std::uint16_t kDefaultHdr = 0x0200U;
-constexpr std::uint16_t kWhitespaceHidden = 0x0400U;
-
 // XLView: XLVNORMAL 0, XLVSHEETLAYOUTVIEW 1 (page break preview), XLVPAGELAYOUTVIEW 2.
 constexpr std::array<std::string_view, 3> kViewModes = {"", "pageBreakPreview", "pageLayout"};
 
@@ -92,7 +79,7 @@ std::uint32_t view_mode_index(std::string_view mode) {
 }
 
 std::uint16_t zoom_or_absent(std::uint32_t zoom) {
-  return static_cast<std::uint16_t>(zoom >= 10U && zoom <= 400U ? zoom : 0U);
+  return static_cast<std::uint16_t>(zoom >= SheetView::kMinZoomScale && zoom <= SheetView::kMaxZoomScale ? zoom : 0U);
 }
 
 /// Parses `extra_views_xml` into `doc`; false when the fragment does not parse.
@@ -278,21 +265,13 @@ Expected<bool, Error> decode_ws_view(const XlsbRecord& rec, SheetView& view, std
     view.top_left_cell = a1::encode_a1(top_row_or.value(), left_col_or.value());
   }
   const std::uint16_t flags = flags_or.value();
-  view.window_protection = (flags & kWnProt) != 0U;
-  view.show_formulas = (flags & kDspFmla) != 0U;
-  view.show_grid_lines = (flags & kDspGrid) != 0U;
-  view.show_row_col_headers = (flags & kDspRwCol) != 0U;
-  view.show_zeros = (flags & kDspZeros) != 0U;
-  view.right_to_left = (flags & kRightToLeft) != 0U;
-  view.tab_selected = (flags & kSelected) != 0U;
-  view.show_ruler = (flags & kDspRuler) != 0U;
-  view.show_outline_symbols = (flags & kDspGuts) != 0U;
-  view.default_grid_color = (flags & kDefaultHdr) != 0U;
-  view.show_white_space = (flags & kWhitespaceHidden) == 0U;
+  for (const SheetViewFlag& flag : kSheetViewFlags) {
+    view.*flag.member = ((flags & flag.xlsb_bit) != 0U) != flag.xlsb_bit_hides;
+  }
   view.color_id = color_or.value();
   const bool known_mode = mode_or.value() < kViewModes.size();
   view.view_mode = known_mode ? std::string(kViewModes[mode_or.value()]) : std::string();
-  if (zoom_or.value() >= 10U && zoom_or.value() <= 400U) {
+  if (zoom_or_absent(zoom_or.value()) != 0U) {
     view.zoom_scale = zoom_or.value();
   }
   // wScaleNormal, wScaleSLV and wScalePLV follow wScale when the record carries them.
@@ -315,22 +294,9 @@ Expected<void, Error> emit_ws_view(std::vector<std::uint8_t>& dst, const SheetVi
   const std::uint32_t mode = names_view_mode(view) ? view_mode_index(view.view_mode) : 0U;
   std::vector<std::uint8_t> payload;
   std::uint16_t flags = 0U;
-  const std::pair<bool, std::uint16_t> bits[] = {
-      {view.window_protection, kWnProt},
-      {view.show_formulas, kDspFmla},
-      {view.show_grid_lines, kDspGrid},
-      {view.show_row_col_headers, kDspRwCol},
-      {view.show_zeros, kDspZeros},
-      {view.right_to_left, kRightToLeft},
-      {view.tab_selected, kSelected},
-      {view.show_ruler, kDspRuler},
-      {view.show_outline_symbols, kDspGuts},
-      {view.default_grid_color, kDefaultHdr},
-      {!view.show_white_space, kWhitespaceHidden},
-  };
-  for (const auto& [on, bit] : bits) {
-    if (on) {
-      flags |= bit;
+  for (const SheetViewFlag& flag : kSheetViewFlags) {
+    if (view.*flag.member != flag.xlsb_bit_hides) {
+      flags |= flag.xlsb_bit;
     }
   }
   emit_u16(payload, flags);

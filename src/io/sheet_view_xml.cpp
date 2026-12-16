@@ -19,29 +19,22 @@ namespace io {
 void read_sheet_view_element(const pugi::xml_node& sheet_view, SheetView& view) {
   if (sheet_view.attribute("zoomScale")) {
     const std::int32_t raw = attr_i32(sheet_view, "zoomScale", 0);
-    if (raw >= 10 && raw <= 400) {
+    if (raw >= std::int32_t{SheetView::kMinZoomScale} && raw <= std::int32_t{SheetView::kMaxZoomScale}) {
       view.zoom_scale = static_cast<std::uint32_t>(raw);
     }
   }
-  // Display attributes. Three default to true in the schema, so absence
-  // means "shown"; the tri-state reader applies each attribute's real
-  // default rather than a blanket false.
-  view.show_grid_lines = read_xsd_bool(sheet_view, "showGridLines", true);
-  view.show_row_col_headers = read_xsd_bool(sheet_view, "showRowColHeaders", true);
-  view.show_zeros = read_xsd_bool(sheet_view, "showZeros", true);
-  view.right_to_left = read_xsd_bool(sheet_view, "rightToLeft", false);
-  view.tab_selected = read_xsd_bool(sheet_view, "tabSelected", false);
-  view.window_protection = read_xsd_bool(sheet_view, "windowProtection", false);
-  view.show_formulas = read_xsd_bool(sheet_view, "showFormulas", false);
-  view.show_ruler = read_xsd_bool(sheet_view, "showRuler", true);
-  view.show_outline_symbols = read_xsd_bool(sheet_view, "showOutlineSymbols", true);
-  view.default_grid_color = read_xsd_bool(sheet_view, "defaultGridColor", true);
-  view.show_white_space = read_xsd_bool(sheet_view, "showWhiteSpace", true);
+  // Display attributes: an absent one takes its own schema default, which is
+  // true for most of them, rather than a blanket false.
+  for (const SheetViewFlag& flag : kSheetViewFlags) {
+    view.*flag.member = read_xsd_bool(sheet_view, flag.attr, flag.default_value);
+  }
   view.color_id = attr_u32(sheet_view, "colorId", SheetView::kDefaultColorId);
-  // A scale outside 10..400 is not a usable zoom; 0 stands for absent.
+  // A scale outside the usable zoom band reads as 0, which stands for absent.
   const auto read_zoom = [&](const char* name) {
     const std::int32_t raw = attr_i32(sheet_view, name, 0);
-    return raw >= 10 && raw <= 400 ? static_cast<std::uint32_t>(raw) : 0U;
+    return raw >= std::int32_t{SheetView::kMinZoomScale} && raw <= std::int32_t{SheetView::kMaxZoomScale}
+               ? static_cast<std::uint32_t>(raw)
+               : 0U;
   };
   view.zoom_scale_normal = read_zoom("zoomScaleNormal");
   view.zoom_scale_sheet_layout_view = read_zoom("zoomScaleSheetLayoutView");
@@ -167,38 +160,10 @@ std::string build_sheet_view_element_xml(const SheetView& view, std::uint32_t wo
   // Display attributes precede workbookViewId in Excel's own emission
   // order. Emit each only when it differs from its schema default so a
   // near-default sheet stays compact.
-  if (view.window_protection) {
-    emit_xsd_bool_attr(out, "windowProtection", true);
-  }
-  if (view.show_formulas) {
-    emit_xsd_bool_attr(out, "showFormulas", true);
-  }
-  if (!view.show_grid_lines) {
-    emit_xsd_bool_attr(out, "showGridLines", false);
-  }
-  if (!view.show_row_col_headers) {
-    emit_xsd_bool_attr(out, "showRowColHeaders", false);
-  }
-  if (!view.show_zeros) {
-    emit_xsd_bool_attr(out, "showZeros", false);
-  }
-  if (view.right_to_left) {
-    emit_xsd_bool_attr(out, "rightToLeft", true);
-  }
-  if (view.tab_selected) {
-    emit_xsd_bool_attr(out, "tabSelected", true);
-  }
-  if (!view.show_ruler) {
-    emit_xsd_bool_attr(out, "showRuler", false);
-  }
-  if (!view.show_outline_symbols) {
-    emit_xsd_bool_attr(out, "showOutlineSymbols", false);
-  }
-  if (!view.default_grid_color) {
-    emit_xsd_bool_attr(out, "defaultGridColor", false);
-  }
-  if (!view.show_white_space) {
-    emit_xsd_bool_attr(out, "showWhiteSpace", false);
+  for (const SheetViewFlag& flag : kSheetViewFlags) {
+    if (view.*flag.member != flag.default_value) {
+      emit_xsd_bool_attr(out, flag.attr, view.*flag.member);
+    }
   }
   if (!view.view_mode.empty()) {
     append_xml_attr(out, "view", view.view_mode);

@@ -14,6 +14,33 @@
 namespace formulon {
 namespace io {
 
+/// One boolean `<sheetView>` attribute: its member, ECMA-376 §18.3.1.87
+/// schema default, and BrtBeginWsView flag bit (set when the member is
+/// false for `xlsb_bit_hides`, i.e. fWhitespaceHidden).
+struct SheetViewFlag {
+  const char* attr;
+  bool SheetView::*member;
+  bool default_value;
+  std::uint16_t xlsb_bit;
+  bool xlsb_bit_hides;
+};
+
+/// The boolean `<sheetView>` attributes in Excel's emission order, which is
+/// also BrtBeginWsView's bit order.
+inline constexpr SheetViewFlag kSheetViewFlags[] = {
+    {"windowProtection", &SheetView::window_protection, false, 0x0001U, false},
+    {"showFormulas", &SheetView::show_formulas, false, 0x0002U, false},
+    {"showGridLines", &SheetView::show_grid_lines, true, 0x0004U, false},
+    {"showRowColHeaders", &SheetView::show_row_col_headers, true, 0x0008U, false},
+    {"showZeros", &SheetView::show_zeros, true, 0x0010U, false},
+    {"rightToLeft", &SheetView::right_to_left, false, 0x0020U, false},
+    {"tabSelected", &SheetView::tab_selected, false, 0x0040U, false},
+    {"showRuler", &SheetView::show_ruler, true, 0x0080U, false},
+    {"showOutlineSymbols", &SheetView::show_outline_symbols, true, 0x0100U, false},
+    {"defaultGridColor", &SheetView::default_grid_color, true, 0x0200U, false},
+    {"showWhiteSpace", &SheetView::show_white_space, true, 0x0400U, true},
+};
+
 /// Folds a `<sheetView>` element's attributes, `<pane>`, `<selection>`s and
 /// raw `<extLst>` into `view`, an unknown `view` mode read as normal.
 /// Elements after it are not read.
