@@ -639,10 +639,10 @@ TEST(FormulonCApiCfMutate, UpdateSetsTristateAndLengthFields) {
   const std::string id = rule_id;
 
   fm_cf_rule_patch_t patch = FM_STRUCT_INIT(fm_cf_rule_patch_t);
-  patch.data_bar_show_value_op = FM_PATCH_OP_SET;
-  patch.data_bar_show_value = 0;
-  patch.data_bar_min_length_pct_op = FM_PATCH_OP_SET;
-  patch.data_bar_min_length_pct = 20;
+  patch.data_bar.show_value_op = FM_PATCH_OP_SET;
+  patch.data_bar.show_value = 0;
+  patch.data_bar.min_length_pct_op = FM_PATCH_OP_SET;
+  patch.data_bar.min_length_pct = 20;
   ASSERT_EQ(fm_sheet_update_cf_rule(wb.handle, 0, id.c_str(), &patch), 0) << fm_get_last_error_message();
   const fm_cf_rule_t out = ReadRuleAt(wb.handle, 0, 0);
   EXPECT_EQ(out.data_bar_show_value, FM_TRISTATE_FALSE);

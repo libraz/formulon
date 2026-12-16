@@ -470,6 +470,8 @@ fm_patch_op_t PatchColor(CheckedSpecReader& reader, const Napi::Object& spec, co
 fm_patch_op_t PatchNullableDouble(CheckedSpecReader& reader, const Napi::Object& spec, const char* key, double* out);
 /// `PatchI32` for a field `null` clears.
 fm_patch_op_t PatchNullableI32(CheckedSpecReader& reader, const Napi::Object& spec, const char* key, int32_t* out);
+/// `PatchBool` for a field `null` clears.
+fm_patch_op_t PatchNullableBool(CheckedSpecReader& reader, const Napi::Object& spec, const char* key, int32_t* out);
 /// `PatchU32` for a field `null` clears.
 fm_patch_op_t PatchNullableU32(CheckedSpecReader& reader, const Napi::Object& spec, const char* key, uint32_t* out);
 fm_patch_op_t PatchDouble(CheckedSpecReader& reader, const Napi::Object& spec, const char* key, double* out);

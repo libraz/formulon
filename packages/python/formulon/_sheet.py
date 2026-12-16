@@ -101,7 +101,6 @@ from ._workbook import (
     CfRuleRef,
     CfRuleType,
     CfValueObject,
-    CfValueObjectType,
     ChartInput,
     ChartsheetProtection,
     ChartsheetProtectionInput,
@@ -7373,12 +7372,12 @@ class Sheet(_NoCopy):
                         LIB.write_bytes(ptr + ro[f"has_data_bar_{key}_length_pct"][1], struct.pack("<i", 1))
                         LIB.write_bytes(
                             ptr + ro[f"data_bar_{key}_length_pct"][1],
-                            struct.pack("<I", _uint(given_pct, f"{key}_length_pct")),
+                            struct.pack("<I", _uint(given_pct, f"data_bar.{key}_length_pct")),
                         )
                 if data_bar.axis_position is not None:
                     LIB.write_bytes(
                         ptr + ro["data_bar_axis_position"][1],
-                        struct.pack("<i", _sint(data_bar.axis_position, "axis_position")),
+                        struct.pack("<i", _sint(data_bar.axis_position, "data_bar.axis_position")),
                     )
                 for field, color in (
                     ("negative_fill", data_bar.negative_fill),
@@ -7389,7 +7388,8 @@ class Sheet(_NoCopy):
                     if color is not None:
                         _pack_color(ptr + ro[f"data_bar_{field}"][1], color, f"data_bar.{field}")
                 LIB.write_bytes(
-                    ptr + ro["data_bar_direction"][1], struct.pack("<i", _sint(data_bar.direction, "direction"))
+                    ptr + ro["data_bar_direction"][1],
+                    struct.pack("<i", _sint(data_bar.direction, "data_bar.direction")),
                 )
             if icon_set is not None:
                 count = len(icon_set.thresholds)
@@ -7398,7 +7398,7 @@ class Sheet(_NoCopy):
                     self._write_cfvo(thresholds + i * S.CFVO.size, value, scope)
                 LIB.write_bytes(ptr + ro["icon_set_thresholds"][1], struct.pack("<I", thresholds))
                 LIB.write_bytes(ptr + ro["has_icon_set"][1], struct.pack("<i", 1))
-                LIB.write_bytes(ptr + ro["icon_set"][1], struct.pack("<i", _sint(icon_set.name, "icon_set")))
+                LIB.write_bytes(ptr + ro["icon_set"][1], struct.pack("<i", _sint(icon_set.name, "icon_set.name")))
                 LIB.write_bytes(ptr + ro["icon_set_threshold_count"][1], struct.pack("<I", count))
                 LIB.write_bytes(
                     ptr + ro["icon_set_reverse"][1],
@@ -7414,8 +7414,8 @@ class Sheet(_NoCopy):
                             LIB,
                             icons_ptr + i * S.CF_ICON.size,
                             {
-                                "icon_set": _sint(icon.icon_set, "icon_set"),
-                                "icon_index": _sint(icon.icon_index, "icon_index"),
+                                "icon_set": _sint(icon.icon_set, f"icon_set.icons[{i}].icon_set"),
+                                "icon_index": _sint(icon.icon_index, f"icon_set.icons[{i}].icon_index"),
                             },
                         )
                     LIB.write_bytes(ptr + ro["icon_set_icons"][1], struct.pack("<I", icons_ptr))
@@ -7599,88 +7599,104 @@ class Sheet(_NoCopy):
                     self._write_cfvo(thresholds + i * S.CFVO.size, value, scope)
                 for i, color in enumerate(payload.colors):
                     _pack_color(colors + i * S.COLOR_SPEC.size, color, f"color_scale.colors[{i}]")
-                values.update(
-                    color_scale_thresholds_op=_PATCH_SET,
-                    color_scale_thresholds=thresholds,
-                    color_scale_thresholds_count=count,
-                    color_scale_colors_op=_PATCH_SET,
-                    color_scale_colors=colors,
-                    color_scale_colors_count=count,
-                )
+                values["color_scale"] = {
+                    "thresholds_op": _PATCH_SET,
+                    "thresholds": thresholds,
+                    "thresholds_count": count,
+                    "colors_op": _PATCH_SET,
+                    "colors": colors,
+                    "colors_count": count,
+                }
             if "data_bar" in given:
                 payload = given["data_bar"]
-                self._write_cfvo(ptr + po["data_bar_min"][1], payload.min, scope)
-                self._write_cfvo(ptr + po["data_bar_max"][1], payload.max, scope)
-                _pack_color(ptr + po["data_bar_fill"][1], payload.fill, "data_bar.fill")
-                for key in ("negative_fill", "border", "negative_border", "axis_color"):
-                    _pack_optional_color(ptr + po[f"data_bar_{key}"][1], getattr(payload, key), f"data_bar.{key}")
-                gradient = True if payload.gradient is None else payload.gradient
+                bar_base = ptr + po["data_bar"][1]
+                bo = S.CF_DATA_BAR_PATCH.offsets
+                self._write_cfvo(bar_base + bo["min"][1], payload.min, scope)
+                self._write_cfvo(bar_base + bo["max"][1], payload.max, scope)
+                _pack_color(bar_base + bo["fill"][1], payload.fill, "data_bar.fill")
+                bar: Dict[str, object] = {"min_op": _PATCH_SET, "max_op": _PATCH_SET, "fill_op": _PATCH_SET}
                 show_value = _require_optional_bool(payload.show_value, "data_bar.show_value")
-                min_pct = 10 if payload.min_length_pct is None else payload.min_length_pct
-                max_pct = 90 if payload.max_length_pct is None else payload.max_length_pct
-                axis_position = (
-                    CfDataBarAxisPosition.AUTOMATIC if payload.axis_position is None else payload.axis_position
-                )
-                for key in (
-                    "min",
-                    "max",
-                    "fill",
-                    "show_value",
-                    "min_length_pct",
-                    "max_length_pct",
-                    "gradient",
-                    "axis_position",
-                    "negative_fill",
-                    "border",
-                    "negative_border",
-                    "axis_color",
-                    "direction",
+                gradient = _require_optional_bool(payload.gradient, "data_bar.gradient")
+                for key, value in (
+                    ("show_value", None if show_value is None else int(show_value)),
+                    (
+                        "min_length_pct",
+                        None
+                        if payload.min_length_pct is None
+                        else _uint(payload.min_length_pct, "data_bar.min_length_pct"),
+                    ),
+                    (
+                        "max_length_pct",
+                        None
+                        if payload.max_length_pct is None
+                        else _uint(payload.max_length_pct, "data_bar.max_length_pct"),
+                    ),
+                    ("gradient", None if gradient is None else int(gradient)),
+                    (
+                        "axis_position",
+                        None
+                        if payload.axis_position is None
+                        else _sint(payload.axis_position, "data_bar.axis_position"),
+                    ),
                 ):
-                    values[f"data_bar_{key}_op"] = _PATCH_SET
-                values.update(
-                    data_bar_show_value=int(True if show_value is None else show_value),
-                    data_bar_min_length_pct=_uint(min_pct, "min_length_pct"),
-                    data_bar_max_length_pct=_uint(max_pct, "max_length_pct"),
-                    data_bar_gradient=int(_require_bool(gradient, "data_bar.gradient")),
-                    data_bar_axis_position=_sint(axis_position, "axis_position"),
-                    data_bar_direction=_sint(payload.direction, "direction"),
-                )
+                    bar[f"{key}_op"] = _PATCH_CLEAR if value is None else _PATCH_SET
+                    if value is not None:
+                        bar[key] = value
+                for key in ("negative_fill", "border", "negative_border", "axis_color"):
+                    color = getattr(payload, key)
+                    if color is None:
+                        bar[f"{key}_op"] = _PATCH_CLEAR
+                    else:
+                        bar[f"{key}_op"] = _PATCH_SET
+                        _pack_color(bar_base + bo[key][1], color, f"data_bar.{key}")
+                bar["direction_op"] = _PATCH_SET
+                bar["direction"] = _sint(payload.direction, "data_bar.direction")
+                values["data_bar"] = bar
             if "icon_set" in given:
                 payload = given["icon_set"]
                 show_value = _require_optional_bool(payload.show_value, "icon_set.show_value")
                 percent = _require_optional_bool(payload.percent, "icon_set.percent")
-                show_value = True if show_value is None else show_value
-                percent = True if percent is None else percent
                 count = len(payload.thresholds)
                 thresholds = scope.alloc(count * S.CFVO.size)
                 for i, value in enumerate(payload.thresholds):
                     self._write_cfvo(thresholds + i * S.CFVO.size, value, scope)
-                floor = CfValueObject(CfValueObjectType.PERCENT, "0") if payload.floor is None else payload.floor
-                self._write_cfvo(ptr + po["icon_set_floor"][1], floor, scope)
-                icons = payload.icons or ()
-                icons_ptr = scope.alloc(len(icons) * S.CF_ICON.size) if icons else 0
-                for i, icon in enumerate(icons):
-                    S.CF_ICON.pack(
-                        LIB,
-                        icons_ptr + i * S.CF_ICON.size,
-                        {
-                            "icon_set": _sint(icon.icon_set, "icon_set"),
-                            "icon_index": _sint(icon.icon_index, "icon_index"),
-                        },
+                icon = {
+                    "name_op": _PATCH_SET,
+                    "name": _sint(payload.name, "icon_set.name"),
+                    "thresholds_op": _PATCH_SET,
+                    "thresholds": thresholds,
+                    "thresholds_count": count,
+                    "reverse_op": _PATCH_SET,
+                    "reverse": int(_require_bool(payload.reverse, "icon_set.reverse")),
+                    "show_value_op": _PATCH_CLEAR if show_value is None else _PATCH_SET,
+                    "percent_op": _PATCH_CLEAR if percent is None else _PATCH_SET,
+                }
+                if show_value is not None:
+                    icon["show_value"] = int(show_value)
+                if percent is not None:
+                    icon["percent"] = int(percent)
+                if payload.floor is None:
+                    icon["floor_op"] = _PATCH_CLEAR
+                else:
+                    icon["floor_op"] = _PATCH_SET
+                    self._write_cfvo(
+                        ptr + po["icon_set"][1] + S.CF_ICON_SET_PATCH.offsets["floor"][1], payload.floor, scope
                     )
-                values["icon_set_op"] = _PATCH_SET
-                for key in ("thresholds", "reverse", "show_value", "percent", "floor", "icons"):
-                    values[f"icon_set_{key}_op"] = _PATCH_SET
-                values.update(
-                    icon_set=_sint(payload.name, "icon_set"),
-                    icon_set_thresholds=thresholds,
-                    icon_set_thresholds_count=count,
-                    icon_set_reverse=int(_require_bool(payload.reverse, "icon_set.reverse")),
-                    icon_set_show_value=int(show_value),
-                    icon_set_percent=int(percent),
-                    icon_set_icons=icons_ptr,
-                    icon_set_icons_count=len(icons),
-                )
+                if payload.icons:
+                    icons_ptr = scope.alloc(len(payload.icons) * S.CF_ICON.size)
+                    for i, entry in enumerate(payload.icons):
+                        S.CF_ICON.pack(
+                            LIB,
+                            icons_ptr + i * S.CF_ICON.size,
+                            {
+                                "icon_set": _sint(entry.icon_set, f"icon_set.icons[{i}].icon_set"),
+                                "icon_index": _sint(entry.icon_index, f"icon_set.icons[{i}].icon_index"),
+                            },
+                        )
+                    icon.update(icons_op=_PATCH_SET, icons=icons_ptr, icons_count=len(payload.icons))
+                else:
+                    icon["icons_op"] = _PATCH_CLEAR
+                values["icon_set"] = icon
             raw = bytearray(LIB.read_bytes(ptr, S.CF_RULE_PATCH.size))
             S.CF_RULE_PATCH.pack_into(raw, 0, values)
             LIB.write_bytes(ptr, bytes(raw))

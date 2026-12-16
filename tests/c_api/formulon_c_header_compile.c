@@ -519,8 +519,14 @@ int main(void) {
   fm_status_t (*remove_validation)(fm_workbook_t*, size_t, const char*) = fm_sheet_remove_validation;
   fm_data_validation_patch_t validation_patch = FM_STRUCT_INIT(fm_data_validation_patch_t);
   validation_patch.formula1_op = FM_PATCH_OP_CLEAR;
-  _Static_assert(sizeof(fm_cf_rule_patch_t) == (sizeof(void*) == 4 ? 472 : 544),
+  _Static_assert(sizeof(fm_cf_rule_patch_t) == (sizeof(void*) == 4 ? 472 : 552),
                  "fm_cf_rule_patch_t ABI layout changed");
+  _Static_assert(sizeof(fm_cf_color_scale_patch_t) == (sizeof(void*) == 4 ? 24 : 40),
+                 "fm_cf_color_scale_patch_t ABI layout changed");
+  _Static_assert(sizeof(fm_cf_data_bar_patch_t) == (sizeof(void*) == 4 ? 240 : 256),
+                 "fm_cf_data_bar_patch_t ABI layout changed");
+  _Static_assert(sizeof(fm_cf_icon_set_patch_t) == (sizeof(void*) == 4 ? 72 : 96),
+                 "fm_cf_icon_set_patch_t ABI layout changed");
   // CF rules are keyed by id.
   fm_status_t (*get_cf_rule)(const fm_workbook_t*, size_t, const char*, int32_t*, fm_cf_rule_t*) = fm_sheet_get_cf_rule;
   fm_status_t (*add_cf_rule)(fm_workbook_t*, size_t, const fm_cf_rule_t*, const char**) = fm_sheet_add_cf_rule;
@@ -535,6 +541,7 @@ int main(void) {
   chart_spec.legend = FM_CHART_LEGEND_POSITION_ABSENT;
   chart_spec.title.kind = FM_CHART_TITLE_KIND_NONE;
   cf_patch.dxf_index_op = FM_PATCH_OP_CLEAR;
+  cf_patch.data_bar.show_value_op = FM_PATCH_OP_CLEAR;
   // A pivot filter names its field by index; subtotal functions are set as a
   // whole; cache records read back.
   _Static_assert(sizeof(fm_pivot_filter_t) == (sizeof(void*) == 4 ? 64 : 72), "fm_pivot_filter_t ABI layout changed");

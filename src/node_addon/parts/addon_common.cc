@@ -1152,6 +1152,10 @@ fm_patch_op_t PatchNullableDouble(CheckedSpecReader& reader, const Napi::Object&
   return PatchField(reader, spec, key, true, [&](const Napi::Value& v) { *out = reader.Double(v, key, 0.0); });
 }
 
+fm_patch_op_t PatchNullableBool(CheckedSpecReader& reader, const Napi::Object& spec, const char* key, int32_t* out) {
+  return PatchField(reader, spec, key, true, [&](const Napi::Value& v) { *out = reader.Flag(v, key, false); });
+}
+
 fm_patch_op_t PatchNullableI32(CheckedSpecReader& reader, const Napi::Object& spec, const char* key, int32_t* out) {
   return PatchField(reader, spec, key, true, [&](const Napi::Value& v) { *out = reader.I32(v, key, 0); });
 }

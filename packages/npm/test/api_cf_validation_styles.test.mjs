@@ -545,6 +545,115 @@ describe('a rule payload key left at its default reads the default', () => {
   });
 });
 
+describe('updateCfRule null restores the default of a clearable payload key', () => {
+  const ranges = 'A1:A5';
+  const { CfValueObjectType: Cfvo, IconSetName } = f;
+  const dataBar = { min: { type: Cfvo.Min }, max: { type: Cfvo.Max }, fill: '#0000FF' };
+  const thresholds = [
+    { type: Cfvo.Percent, value: '33' },
+    { type: Cfvo.Percent, value: '67' },
+  ];
+  const iconSet = { name: IconSetName.ThreeArrows, thresholds };
+  const customIcons = [
+    { iconSet: IconSetName.ThreeStars, iconIndex: 0 },
+    { iconSet: IconSetName.ThreeStars, iconIndex: 1 },
+    { iconSet: IconSetName.ThreeStars, iconIndex: 2 },
+  ];
+
+  /** Reads the payload of a rule added with defaults only, as the baseline a cleared key must match. */
+  const defaultsOf = (type, key, payload) =>
+    withSheet((ws) => {
+      ws.addCfRule({ type, ranges, [key]: payload });
+      return ws.listCfRules()[0][key];
+    });
+
+  it('null on each clearable data-bar key reads as a rule added without it', () => {
+    const baseline = defaultsOf(CfRuleType.DataBar, 'dataBar', dataBar);
+    const custom = {
+      showValue: false,
+      minLengthPct: 20,
+      maxLengthPct: 80,
+      gradient: false,
+      axisPosition: 1,
+      negativeFill: '#FF0000',
+      border: '#00FF00',
+      negativeBorder: '#FFFF00',
+      axisColor: '#808080',
+      direction: 2,
+    };
+    for (const key of Object.keys(custom)) {
+      withSheet((ws) => {
+        ws.addCfRule({ type: CfRuleType.DataBar, ranges, dataBar: { ...dataBar, ...custom } });
+        assert.notDeepEqual(ws.listCfRules()[0].dataBar[key], baseline[key], `${key} was set`);
+        ws.updateCfRule(0, { dataBar: { [key]: null } });
+        const bar = ws.listCfRules()[0].dataBar;
+        assert.deepEqual(bar[key], baseline[key], key);
+        for (const other of Object.keys(custom).filter((name) => name !== key)) {
+          assert.notDeepEqual(bar[other], baseline[other], `${other} kept beside ${key}`);
+        }
+      });
+    }
+  });
+
+  it('null on each clearable icon-set key reads as a rule added without it', () => {
+    const baseline = defaultsOf(CfRuleType.IconSet, 'iconSet', iconSet);
+    const custom = {
+      showValue: false,
+      percent: false,
+      floor: { type: Cfvo.Number, value: '5' },
+      icons: customIcons,
+    };
+    for (const key of Object.keys(custom)) {
+      withSheet((ws) => {
+        ws.addCfRule({ type: CfRuleType.IconSet, ranges, iconSet: { ...iconSet, ...custom } });
+        assert.notDeepEqual(ws.listCfRules()[0].iconSet[key], baseline[key], `${key} was set`);
+        ws.updateCfRule(0, { iconSet: { [key]: null } });
+        const icons = ws.listCfRules()[0].iconSet;
+        assert.deepEqual(icons[key], baseline[key], key);
+        for (const other of Object.keys(custom).filter((name) => name !== key)) {
+          assert.notDeepEqual(icons[other], baseline[other], `${other} kept beside ${key}`);
+        }
+      });
+    }
+  });
+
+  it('direction: null is accepted', () => {
+    withSheet((ws) => {
+      ws.addCfRule({ type: CfRuleType.DataBar, ranges, dataBar: { ...dataBar, direction: 2 } });
+      ws.updateCfRule(0, { dataBar: { direction: null } });
+      assert.equal(ws.listCfRules()[0].dataBar.direction, 0);
+    });
+  });
+
+  it('null on a key without a default is a TypeError', () => {
+    withSheet((ws) => {
+      ws.addCfRule({ type: CfRuleType.DataBar, ranges, dataBar });
+      for (const key of ['min', 'max', 'fill']) {
+        expectTypeError(() => ws.updateCfRule(0, { dataBar: { [key]: null } }));
+      }
+    });
+    withSheet((ws) => {
+      ws.addCfRule({ type: CfRuleType.IconSet, ranges, iconSet });
+      for (const key of ['name', 'thresholds', 'reverse']) {
+        expectTypeError(() => ws.updateCfRule(0, { iconSet: { [key]: null } }));
+      }
+    });
+    withSheet((ws) => {
+      ws.addCfRule({
+        type: CfRuleType.ColorScale,
+        ranges,
+        colorScale: {
+          thresholds: [{ type: Cfvo.Min }, { type: Cfvo.Max }],
+          colors: ['#FF0000', '#00FF00'],
+        },
+      });
+      for (const key of ['thresholds', 'colors']) {
+        expectTypeError(() => ws.updateCfRule(0, { colorScale: { [key]: null } }));
+      }
+    });
+  });
+});
+
 describe('the ooxml style tables overwrite a record in place', () => {
   it('setFill takes the record getFill returns, changed', () => {
     withSheet((_ws, wb) => {

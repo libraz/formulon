@@ -13,6 +13,7 @@ from formulon import (
     CfDataBarInput,
     CfDataBarRuleInput,
     CfExpressionRuleInput,
+    CfIcon,
     CfIconSetInput,
     CfIconSetRuleInput,
     CfTimePeriodRuleInput,
@@ -316,6 +317,63 @@ class ConditionalFormatTests(unittest.TestCase):
             )
             got = ws.get_cf_rule(0).data_bar
             self.assertEqual((got.show_value, got.min_length_pct, got.max_length_pct), (True, 10, 90))
+
+    def test_update_data_bar_none_restores_every_clearable_default(self) -> None:
+        non_default = CfDataBarInput(
+            CfValueObject(3),
+            CfValueObject(4),
+            _rgb(0, 0, 255),
+            show_value=False,
+            min_length_pct=20,
+            max_length_pct=80,
+            gradient=False,
+            negative_fill=_rgb(255, 0, 0),
+            border=_rgb(0, 255, 0),
+            negative_border=_rgb(0, 0, 0),
+            axis_color=_rgb(9, 9, 9),
+        )
+        plain = CfDataBarInput(
+            CfValueObject(3),
+            CfValueObject(4),
+            _rgb(0, 0, 255),
+            show_value=None,
+            min_length_pct=None,
+            max_length_pct=None,
+            gradient=None,
+            axis_position=None,
+        )
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            ws.add_cf_rule(CfDataBarRuleInput(ranges="A1:A3", data_bar=non_default))
+            ws.add_cf_rule(CfDataBarRuleInput(ranges="B1:B3", data_bar=plain))
+            ws.update_cf_rule(0, data_bar=plain)
+            restored, fresh = (rule.data_bar for rule in ws.list_cf_rules())
+            self.assertEqual(restored, fresh)
+            self.assertEqual(
+                (restored.show_value, restored.min_length_pct, restored.max_length_pct, restored.gradient),
+                (True, 10, 90, True),
+            )
+
+    def test_update_icon_set_none_restores_every_clearable_default(self) -> None:
+        thresholds = [CfValueObject(1, "33"), CfValueObject(1, "67")]
+        non_default = CfIconSetInput(
+            0,
+            thresholds,
+            show_value=False,
+            percent=False,
+            floor=CfValueObject(0, "5", gte=False),
+            icons=[CfIcon(0, 0), CfIcon(0, 1), CfIcon(0, 2)],
+        )
+        plain = CfIconSetInput(0, thresholds)
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            ws.add_cf_rule(CfIconSetRuleInput(ranges="A1:A3", icon_set=non_default))
+            ws.add_cf_rule(CfIconSetRuleInput(ranges="B1:B3", icon_set=plain))
+            ws.update_cf_rule(0, icon_set=plain)
+            restored, fresh = (rule.icon_set for rule in ws.list_cf_rules())
+            self.assertEqual(restored, fresh)
+            self.assertEqual((restored.show_value, restored.percent), (True, True))
+            self.assertFalse(restored.icons)
 
     def test_non_bool_optional_raises_type_error(self) -> None:
         with Workbook.create_default() as wb:

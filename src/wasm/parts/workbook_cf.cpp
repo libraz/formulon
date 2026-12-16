@@ -15,7 +15,6 @@
 
 #include "c_api/borrowed_arena.h"
 #include "c_api/formulon_c.h"
-#include "cf/cf_types.h"
 #include "utils/strings.h"
 #include "wasm/parts/embind_common.h"
 #include "wasm/parts/workbook.h"
@@ -483,48 +482,34 @@ void JsWorkbook::updateCfRule(uint32_t sheet, emscripten::val cfRule, emscripten
   std::string text[3];
   fm_cf_rule_patch_t p = FM_STRUCT_INIT(fm_cf_rule_patch_t);
 
-  // `null` is "not specified": the patch sets the default the add path applies.
-  const auto flag_or_default = [&](const emscripten::val& owner, const char* key, const char* field, fm_patch_op_t* op,
-                                   int32_t* value) {
-    if (reader.value(owner, key, field).isNull()) {
-      *op = FM_PATCH_OP_SET;
-      *value = 1;
-    } else {
-      js_patch_flag(reader, owner, key, field, op, value);
+  // `null` on a clearable key writes CLEAR, which the C layer resolves to the field's default.
+  const auto flag = [&](const emscripten::val& owner, const char* key, const char* field, bool nullable,
+                        fm_patch_op_t* op, int32_t* value) {
+    emscripten::val v;
+    if (js_patch_begin(reader, owner, key, field, nullable, op, &v)) {
+      *value = reader.boolean_value(v, false) ? 1 : 0;
     }
   };
-  const auto u32_pct = [&](const emscripten::val& owner, const char* key, const char* field, fm_patch_op_t* op,
-                           uint32_t* value, uint32_t dflt) {
-    const emscripten::val v = reader.value(owner, key, field);
-    if (v.isNull()) {
-      *op = FM_PATCH_OP_SET;
-      *value = dflt;
-    } else if (js_patch_key(reader, v, field, false) == JsPatchKey::kSet) {
-      *op = FM_PATCH_OP_SET;
-      *value = reader.u32_value(v, 0U, field);
+  const auto u8 = [&](const emscripten::val& owner, const char* key, const char* field, bool nullable,
+                      fm_patch_op_t* op, int32_t* value) {
+    emscripten::val v;
+    if (js_patch_begin(reader, owner, key, field, nullable, op, &v)) {
+      *value = static_cast<int32_t>(reader.u8_value(v, 0U, field));
     }
   };
-  const auto cfvo = [&](const emscripten::val& owner, const char* key, const char* field, fm_patch_op_t* op,
-                        fm_cfvo_t* value) {
-    const emscripten::val v = reader.value(owner, key, field);
-    if (js_patch_key(reader, v, field, false) == JsPatchKey::kSet) {
-      *op = FM_PATCH_OP_SET;
+  const auto cfvo = [&](const emscripten::val& owner, const char* key, const char* field, bool nullable,
+                        fm_patch_op_t* op, fm_cfvo_t* value) {
+    emscripten::val v;
+    if (js_patch_begin(reader, owner, key, field, nullable, op, &v)) {
       *value = js_pull_cfvo(v, &cfvo_strings, reader);
     }
   };
-  // `null` on an optional bar colour restores its default, which the C patch spells as a colour of kind none.
-  const auto color = [&](const emscripten::val& owner, const char* key, const char* field, fm_patch_op_t* op,
-                         fm_color_t* value, bool nullable) {
-    const emscripten::val v = reader.value(owner, key, field);
-    if (v.isUndefined()) {
-      return;
+  const auto color = [&](const emscripten::val& owner, const char* key, const char* field, bool nullable,
+                         fm_patch_op_t* op, fm_color_t* value) {
+    emscripten::val v;
+    if (js_patch_begin(reader, owner, key, field, nullable, op, &v)) {
+      *value = js_pull_color_spec_value(v, field, &reader);
     }
-    if (v.isNull() && !nullable) {
-      js_patch_key(reader, v, field, false);
-      return;
-    }
-    *op = FM_PATCH_OP_SET;
-    *value = js_pull_color_spec_value(v, field, &reader);
   };
   const auto cfvo_list = [&](const emscripten::val& owner, const char* key, const char* field, fm_patch_op_t* op,
                              std::vector<fm_cfvo_t>& store, const fm_cfvo_t** data, uint32_t* count) {
@@ -571,64 +556,53 @@ void JsWorkbook::updateCfRule(uint32_t sheet, emscripten::val cfRule, emscripten
 
   const emscripten::val color_scale = nested("colorScale", "colorScale");
   if (!color_scale.isUndefined()) {
-    cfvo_list(color_scale, "thresholds", "colorScale.thresholds", &p.color_scale_thresholds_op, color_scale_thresholds,
-              &p.color_scale_thresholds, &p.color_scale_thresholds_count);
+    fm_cf_color_scale_patch_t& cs = p.color_scale;
+    cfvo_list(color_scale, "thresholds", "colorScale.thresholds", &cs.thresholds_op, color_scale_thresholds,
+              &cs.thresholds, &cs.thresholds_count);
     const emscripten::val colors = reader.value(color_scale, "colors", "colorScale.colors");
     if (js_patch_key(reader, colors, "colorScale.colors", false) == JsPatchKey::kSet &&
         reader.is_array(colors, "colorScale.colors")) {
       pull_color_array(reader, colors, "colorScale.colors", "colorScale.colors[]", color_scale_colors);
-      p.color_scale_colors_op = FM_PATCH_OP_SET;
-      p.color_scale_colors = color_scale_colors.empty() ? nullptr : color_scale_colors.data();
-      p.color_scale_colors_count = static_cast<uint32_t>(color_scale_colors.size());
+      cs.colors_op = FM_PATCH_OP_SET;
+      cs.colors = color_scale_colors.empty() ? nullptr : color_scale_colors.data();
+      cs.colors_count = static_cast<uint32_t>(color_scale_colors.size());
     }
   }
   const emscripten::val data_bar = nested("dataBar", "dataBar");
   if (!data_bar.isUndefined()) {
-    cfvo(data_bar, "min", "dataBar.min", &p.data_bar_min_op, &p.data_bar_min);
-    cfvo(data_bar, "max", "dataBar.max", &p.data_bar_max_op, &p.data_bar_max);
-    color(data_bar, "fill", "dataBar.fill", &p.data_bar_fill_op, &p.data_bar_fill, false);
-    flag_or_default(data_bar, "showValue", "dataBar.showValue", &p.data_bar_show_value_op, &p.data_bar_show_value);
-    u32_pct(data_bar, "minLengthPct", "dataBar.minLengthPct", &p.data_bar_min_length_pct_op, &p.data_bar_min_length_pct,
-            cf::kDefaultDataBarMinLengthPct);
-    u32_pct(data_bar, "maxLengthPct", "dataBar.maxLengthPct", &p.data_bar_max_length_pct_op, &p.data_bar_max_length_pct,
-            cf::kDefaultDataBarMaxLengthPct);
-    flag_or_default(data_bar, "gradient", "dataBar.gradient", &p.data_bar_gradient_op, &p.data_bar_gradient);
-    if (reader.value(data_bar, "axisPosition", "dataBar.axisPosition").isNull()) {
-      p.data_bar_axis_position_op = FM_PATCH_OP_SET;
-      p.data_bar_axis_position = FM_CF_DATA_BAR_AXIS_POSITION_AUTOMATIC;
-    } else {
-      js_patch_u8(reader, data_bar, "axisPosition", "dataBar.axisPosition", &p.data_bar_axis_position_op,
-                  &p.data_bar_axis_position);
-    }
-    color(data_bar, "negativeFill", "dataBar.negativeFill", &p.data_bar_negative_fill_op, &p.data_bar_negative_fill,
-          true);
-    color(data_bar, "border", "dataBar.border", &p.data_bar_border_op, &p.data_bar_border, true);
-    color(data_bar, "negativeBorder", "dataBar.negativeBorder", &p.data_bar_negative_border_op,
-          &p.data_bar_negative_border, true);
-    color(data_bar, "axisColor", "dataBar.axisColor", &p.data_bar_axis_color_op, &p.data_bar_axis_color, true);
-    js_patch_u8(reader, data_bar, "direction", "dataBar.direction", &p.data_bar_direction_op, &p.data_bar_direction);
+    fm_cf_data_bar_patch_t& db = p.data_bar;
+    cfvo(data_bar, "min", "dataBar.min", false, &db.min_op, &db.min);
+    cfvo(data_bar, "max", "dataBar.max", false, &db.max_op, &db.max);
+    color(data_bar, "fill", "dataBar.fill", false, &db.fill_op, &db.fill);
+    flag(data_bar, "showValue", "dataBar.showValue", true, &db.show_value_op, &db.show_value);
+    js_patch_u32(reader, data_bar, "minLengthPct", "dataBar.minLengthPct", true, &db.min_length_pct_op,
+                 &db.min_length_pct);
+    js_patch_u32(reader, data_bar, "maxLengthPct", "dataBar.maxLengthPct", true, &db.max_length_pct_op,
+                 &db.max_length_pct);
+    flag(data_bar, "gradient", "dataBar.gradient", true, &db.gradient_op, &db.gradient);
+    u8(data_bar, "axisPosition", "dataBar.axisPosition", true, &db.axis_position_op, &db.axis_position);
+    color(data_bar, "negativeFill", "dataBar.negativeFill", true, &db.negative_fill_op, &db.negative_fill);
+    color(data_bar, "border", "dataBar.border", true, &db.border_op, &db.border);
+    color(data_bar, "negativeBorder", "dataBar.negativeBorder", true, &db.negative_border_op, &db.negative_border);
+    color(data_bar, "axisColor", "dataBar.axisColor", true, &db.axis_color_op, &db.axis_color);
+    u8(data_bar, "direction", "dataBar.direction", true, &db.direction_op, &db.direction);
   }
   const emscripten::val icon_set = nested("iconSet", "iconSet");
   if (!icon_set.isUndefined()) {
-    js_patch_u8(reader, icon_set, "name", "iconSet.name", &p.icon_set_op, &p.icon_set);
-    cfvo_list(icon_set, "thresholds", "iconSet.thresholds", &p.icon_set_thresholds_op, icon_set_thresholds,
-              &p.icon_set_thresholds, &p.icon_set_thresholds_count);
-    js_patch_flag(reader, icon_set, "reverse", "iconSet.reverse", &p.icon_set_reverse_op, &p.icon_set_reverse);
-    flag_or_default(icon_set, "showValue", "iconSet.showValue", &p.icon_set_show_value_op, &p.icon_set_show_value);
-    flag_or_default(icon_set, "percent", "iconSet.percent", &p.icon_set_percent_op, &p.icon_set_percent);
-    if (reader.value(icon_set, "floor", "iconSet.floor").isNull()) {
-      p.icon_set_floor_op = FM_PATCH_OP_SET;
-      p.icon_set_floor = fm_cfvo_t{FM_CF_VALUE_OBJECT_TYPE_PERCENT, FM_TRISTATE_TRUE, nullptr};
-    } else {
-      cfvo(icon_set, "floor", "iconSet.floor", &p.icon_set_floor_op, &p.icon_set_floor);
-    }
-    const emscripten::val icons = reader.value(icon_set, "icons", "iconSet.icons");
-    if (!icons.isNull() && js_patch_key(reader, icons, "iconSet.icons", false) == JsPatchKey::kSet &&
+    fm_cf_icon_set_patch_t& is = p.icon_set;
+    u8(icon_set, "name", "iconSet.name", false, &is.name_op, &is.name);
+    cfvo_list(icon_set, "thresholds", "iconSet.thresholds", &is.thresholds_op, icon_set_thresholds, &is.thresholds,
+              &is.thresholds_count);
+    flag(icon_set, "reverse", "iconSet.reverse", false, &is.reverse_op, &is.reverse);
+    flag(icon_set, "showValue", "iconSet.showValue", true, &is.show_value_op, &is.show_value);
+    flag(icon_set, "percent", "iconSet.percent", true, &is.percent_op, &is.percent);
+    cfvo(icon_set, "floor", "iconSet.floor", true, &is.floor_op, &is.floor);
+    emscripten::val icons;
+    if (js_patch_begin(reader, icon_set, "icons", "iconSet.icons", true, &is.icons_op, &icons) &&
         reader.is_array(icons, "iconSet.icons")) {
       pull_icon_array(reader, icons, icon_set_icons);
-      p.icon_set_icons_op = FM_PATCH_OP_SET;
-      p.icon_set_icons = icon_set_icons.empty() ? nullptr : icon_set_icons.data();
-      p.icon_set_icons_count = static_cast<uint32_t>(icon_set_icons.size());
+      is.icons = icon_set_icons.empty() ? nullptr : icon_set_icons.data();
+      is.icons_count = static_cast<uint32_t>(icon_set_icons.size());
     }
   }
   if (!reader.ok()) {

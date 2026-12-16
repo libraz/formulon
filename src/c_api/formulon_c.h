@@ -7805,19 +7805,154 @@ FM_API fm_status_t fm_sheet_add_cf_rule(fm_workbook_t* wb, size_t sheet_index, c
                                         const char** out_cf_rule_id);
 
 /**
+ * @brief Partial update of a colour-scale payload (`fm_cf_rule_patch_t::color_scale`), with the fields of
+ *        `fm_cf_rule_t`.
+ *
+ * Frozen value type: no `struct_size`. Each value has an `fm_patch_op_t` companion before it; `KEEP` leaves the field
+ * and `SET` replaces the whole array. Neither field can be cleared. A zero record changes nothing.
+ */
+typedef struct {
+  /** Operation on `thresholds`; it cannot be cleared. */
+  fm_patch_op_t thresholds_op;
+  /** The two or three thresholds to set; `thresholds_count` entries. */
+  const fm_cfvo_t* thresholds;
+  /** The number of entries in `thresholds`. */
+  uint32_t thresholds_count;
+  /** Operation on `colors`; it cannot be cleared. */
+  fm_patch_op_t colors_op;
+  /** The colour at each threshold to set; `colors_count` entries, the same count as `thresholds`. */
+  const fm_color_t* colors;
+  /** The number of entries in `colors`. */
+  uint32_t colors_count;
+} fm_cf_color_scale_patch_t;
+
+/**
+ * @brief Partial update of a data-bar payload (`fm_cf_rule_patch_t::data_bar`), with the `data_bar_*` fields of
+ *        `fm_cf_rule_t`.
+ *
+ * Frozen value type: no `struct_size`. Each value has an `fm_patch_op_t` companion before it; `KEEP` leaves the field,
+ * `SET` writes it, and `CLEAR` (allowed on `show_value`, `min_length_pct`, `max_length_pct`, `gradient`,
+ * `axis_position`, `negative_fill`, `border`, `negative_border`, `axis_color` and `direction`) restores its default.
+ * `min`, `max` and `fill` cannot be cleared. A zero record changes nothing.
+ */
+typedef struct {
+  /** Operation on `min`; it cannot be cleared. */
+  fm_patch_op_t min_op;
+  /** The threshold at which the data bar is shortest. */
+  fm_cfvo_t min;
+  /** Operation on `max`; it cannot be cleared. */
+  fm_patch_op_t max_op;
+  /** The threshold at which the data bar is longest. */
+  fm_cfvo_t max;
+  /** Operation on `fill`; it cannot be cleared. */
+  fm_patch_op_t fill_op;
+  /** The fill colour of the data bar. */
+  fm_color_t fill;
+  /** Operation on `show_value`; `CLEAR` shows the value. */
+  fm_patch_op_t show_value_op;
+  /** Non-zero shows the cell value beside the data bar; zero hides it. */
+  int32_t show_value;
+  /** Operation on `min_length_pct`; `CLEAR` restores 10. */
+  fm_patch_op_t min_length_pct_op;
+  /** The shortest data-bar length as a percentage of the cell width, 0 to 100. */
+  uint32_t min_length_pct;
+  /** Operation on `max_length_pct`; `CLEAR` restores 90. */
+  fm_patch_op_t max_length_pct_op;
+  /** The longest data-bar length as a percentage of the cell width, 0 to 100. */
+  uint32_t max_length_pct;
+  /** Operation on `gradient`; `CLEAR` restores the gradient fill. */
+  fm_patch_op_t gradient_op;
+  /** Non-zero fills the data bar with a gradient; zero with a solid colour. */
+  int32_t gradient;
+  /** Operation on `axis_position`; `CLEAR` restores automatic. */
+  fm_patch_op_t axis_position_op;
+  /** Where the axis between negative and positive bars sits, an `fm_cf_data_bar_axis_position_t`. */
+  int32_t axis_position;
+  /** Operation on `negative_fill`; `CLEAR` reuses the positive fill. */
+  fm_patch_op_t negative_fill_op;
+  /** The fill colour of negative bars. */
+  fm_color_t negative_fill;
+  /** Operation on `border`; `CLEAR` draws no border. */
+  fm_patch_op_t border_op;
+  /** The border colour of positive bars. */
+  fm_color_t border;
+  /** Operation on `negative_border`; `CLEAR` draws no negative border. */
+  fm_patch_op_t negative_border_op;
+  /** The border colour of negative bars. */
+  fm_color_t negative_border;
+  /** Operation on `axis_color`; `CLEAR` draws a black axis. */
+  fm_patch_op_t axis_color_op;
+  /** The colour of the axis line. */
+  fm_color_t axis_color;
+  /** Operation on `direction`; `CLEAR` follows the sheet's reading direction. */
+  fm_patch_op_t direction_op;
+  /** The edge the data bar grows from, an `fm_cf_data_bar_direction_t`. */
+  int32_t direction;
+} fm_cf_data_bar_patch_t;
+
+/**
+ * @brief Partial update of an icon-set payload (`fm_cf_rule_patch_t::icon_set`), with the `icon_set_*` fields of
+ *        `fm_cf_rule_t`.
+ *
+ * Frozen value type: no `struct_size`. Each value has an `fm_patch_op_t` companion before it; `KEEP` leaves the field,
+ * `SET` writes it (an array is replaced whole), and `CLEAR` (allowed on `show_value`, `percent`, `floor` and `icons`)
+ * restores its default. `name`, `thresholds` and `reverse` cannot be cleared. A zero record changes nothing.
+ */
+typedef struct {
+  /** Operation on `name`; it cannot be cleared. */
+  fm_patch_op_t name_op;
+  /** The icon set the rule draws from, an `fm_icon_set_name_t`. */
+  int32_t name;
+  /** Operation on `thresholds`; it cannot be cleared. */
+  fm_patch_op_t thresholds_op;
+  /** The thresholds between the icons, N-1 for an icon set of N icons; `thresholds_count` entries. */
+  const fm_cfvo_t* thresholds;
+  /** The number of entries in `thresholds`. */
+  uint32_t thresholds_count;
+  /** Operation on `reverse`; it cannot be cleared. */
+  fm_patch_op_t reverse_op;
+  /** Non-zero draws the icons in reverse order. */
+  int32_t reverse;
+  /** Operation on `show_value`; `CLEAR` shows the value. */
+  fm_patch_op_t show_value_op;
+  /** Non-zero shows the cell value beside the icon; zero hides it. */
+  int32_t show_value;
+  /** Operation on `percent`; `CLEAR` restores true. */
+  fm_patch_op_t percent_op;
+  /** Round-trip only: preserved across load and save but never consulted during evaluation. */
+  int32_t percent;
+  /** Operation on `floor`; `CLEAR` restores an inclusive percent threshold of 0. */
+  fm_patch_op_t floor_op;
+  /** The lower bound of the lowest icon's bucket. */
+  fm_cfvo_t floor;
+  /** Operation on `icons`; `CLEAR` restores the set's own icons. */
+  fm_patch_op_t icons_op;
+  /** For a custom icon set, the icon drawn for each level; `icons_count` entries. */
+  const fm_cf_icon_t* icons;
+  /** The number of entries in `icons`. */
+  uint32_t icons_count;
+} fm_cf_icon_set_patch_t;
+
+/**
  * @brief Partial update of one CF rule (`fm_sheet_update_cf_rule`),
  *        following the header's patch rules (Patches, above).
  *
- * The fields are those of `fm_cf_rule_t` except `id` and `type`: a rule
+ * The scalar fields are those of `fm_cf_rule_t` except `id` and `type`: a rule
  * keeps its type, and `SET` on a field its type does not use (the
- * "Active fields by `type`" list of `fm_cf_rule_t`) is refused. A `SET` value
- * follows the input rule of `fm_sheet_add_cf_rule`, and the merged rule must
- * pass its checks: the colour-scale thresholds and colours end with the same
- * count, 2 or 3. A setting the record leaves at its default (a `DEFAULT` tristate or a `has_<field>` of 0) is `SET`
- * here with the explicit value: `1` for `above_average`, `data_bar_show_value`, `data_bar_gradient`,
- * `icon_set_show_value` and `icon_set_percent`; `10` / `90` for `data_bar_min_length_pct` /
- * `data_bar_max_length_pct`; automatic `data_bar_axis_position`; an `FM_COLOR_KIND_NONE` colour; and a `percent 0`
- * `icon_set_floor`.
+ * "Active fields by `type`" list of `fm_cf_rule_t`) is refused. The visual
+ * payload is three nested sub-patches, one per rule type, each carrying its own
+ * operations; a zero sub-patch leaves the payload, and a non-`KEEP` operation
+ * in the sub-patch of another type is refused. A `SET` value follows the input
+ * rule of `fm_sheet_add_cf_rule`, and the merged rule must pass its checks: the
+ * colour-scale thresholds and colours end with the same count, 2 or 3.
+ *
+ * `CLEAR` on a clearable payload field restores the default the record states
+ * with a `DEFAULT` tristate, a `has_<field>` of 0 or an `FM_COLOR_KIND_NONE`
+ * colour: true for the tristates, 10 / 90 for the data-bar lengths, automatic
+ * axis position, no colour, the context direction, a `percent 0` inclusive
+ * icon-set floor and the set's own icons. The nested patch and the flat read
+ * record `fm_cf_rule_t` differ in shape, as `fm_cell_format_patch_t` and
+ * `fm_cell_xf_t` do: `data_bar.min` here is `data_bar_min` there.
  */
 typedef struct {
   uint32_t struct_size;
@@ -7887,119 +8022,12 @@ typedef struct {
   /** The date period of a time-period rule, an `fm_date_period_t`. */
   int32_t time_period;
 
-  /** How an update treats `color_scale_thresholds`: `KEEP` leaves it, `SET` replaces the whole array; `CLEAR` is
-   *  refused. */
-  fm_patch_op_t color_scale_thresholds_op;
-  /** The two or three thresholds of a colour-scale rule; `color_scale_thresholds_count` entries. */
-  const fm_cfvo_t* color_scale_thresholds;
-  /** The number of entries in `color_scale_thresholds`. */
-  uint32_t color_scale_thresholds_count;
-  /** How an update treats `color_scale_colors`: `KEEP` leaves it, `SET` replaces the whole array; `CLEAR` is refused.
-   */
-  fm_patch_op_t color_scale_colors_op;
-  /** The colour at each colour-scale threshold; `color_scale_colors_count` entries. */
-  const fm_color_t* color_scale_colors;
-  /** The number of entries in `color_scale_colors`. */
-  uint32_t color_scale_colors_count;
-
-  /** How an update treats `data_bar_min`: `KEEP` leaves it, `SET` writes the value beside it; `CLEAR` is refused. */
-  fm_patch_op_t data_bar_min_op;
-  /** The threshold at which the data bar is shortest. */
-  fm_cfvo_t data_bar_min;
-  /** How an update treats `data_bar_max`: `KEEP` leaves it, `SET` writes the value beside it; `CLEAR` is refused. */
-  fm_patch_op_t data_bar_max_op;
-  /** The threshold at which the data bar is longest. */
-  fm_cfvo_t data_bar_max;
-  /** How an update treats `data_bar_fill`: `KEEP` leaves it, `SET` writes the value beside it; `CLEAR` is refused. */
-  fm_patch_op_t data_bar_fill_op;
-  /** The fill colour of the data bar. */
-  fm_color_t data_bar_fill;
-  /** How an update treats `data_bar_show_value`: `KEEP` leaves it, `SET` writes the value beside it; `CLEAR` is
-   *  refused. */
-  fm_patch_op_t data_bar_show_value_op;
-  /** 1 shows the cell value beside the data bar; 0 hides it. */
-  int32_t data_bar_show_value;
-  /** How an update treats `data_bar_min_length_pct`: `KEEP` leaves it, `SET` writes the value beside it; `CLEAR` is
-   *  refused. */
-  fm_patch_op_t data_bar_min_length_pct_op;
-  /** The shortest data-bar length as a percentage of the cell width. */
-  uint32_t data_bar_min_length_pct;
-  /** How an update treats `data_bar_max_length_pct`: `KEEP` leaves it, `SET` writes the value beside it; `CLEAR` is
-   *  refused. */
-  fm_patch_op_t data_bar_max_length_pct_op;
-  /** The longest data-bar length as a percentage of the cell width. */
-  uint32_t data_bar_max_length_pct;
-  /** How an update treats `data_bar_gradient`: `KEEP` leaves it, `SET` writes the value beside it; `CLEAR` is refused.
-   */
-  fm_patch_op_t data_bar_gradient_op;
-  /** 1 fills the data bar with a gradient, 0 with a solid colour. */
-  int32_t data_bar_gradient;
-  /** How an update treats `data_bar_axis_position`: `KEEP` leaves it, `SET` writes the value beside it; `CLEAR` is
-   *  refused. */
-  fm_patch_op_t data_bar_axis_position_op;
-  /** Where the axis between negative and positive bars sits, an `fm_cf_data_bar_axis_position_t`. */
-  int32_t data_bar_axis_position;
-  /** How an update treats `data_bar_negative_fill`: `KEEP` leaves it, `SET` writes the value beside it; `CLEAR` is
-   *  refused. */
-  fm_patch_op_t data_bar_negative_fill_op;
-  /** The fill colour of negative bars; kind `NONE` reuses the positive fill. */
-  fm_color_t data_bar_negative_fill;
-  /** How an update treats `data_bar_border`: `KEEP` leaves it, `SET` writes the value beside it; `CLEAR` is refused. */
-  fm_patch_op_t data_bar_border_op;
-  /** The border colour of positive bars; kind `NONE` draws no border. */
-  fm_color_t data_bar_border;
-  /** How an update treats `data_bar_negative_border`: `KEEP` leaves it, `SET` writes the value beside it; `CLEAR` is
-   *  refused. */
-  fm_patch_op_t data_bar_negative_border_op;
-  /** The border colour of negative bars; kind `NONE` draws no negative border. */
-  fm_color_t data_bar_negative_border;
-  /** How an update treats `data_bar_axis_color`: `KEEP` leaves it, `SET` writes the value beside it; `CLEAR` is
-   *  refused. */
-  fm_patch_op_t data_bar_axis_color_op;
-  /** The colour of the axis line; kind `NONE` draws a black axis. */
-  fm_color_t data_bar_axis_color;
-  /** How an update treats `data_bar_direction`: `KEEP` leaves it, `SET` writes the value beside it; `CLEAR` is refused.
-   */
-  fm_patch_op_t data_bar_direction_op;
-  /** The edge the data bar grows from, an `fm_cf_data_bar_direction_t`. */
-  int32_t data_bar_direction;
-
-  /** How an update treats `icon_set`: `KEEP` leaves it, `SET` writes the value beside it; `CLEAR` is refused. */
-  fm_patch_op_t icon_set_op;
-  /** The icon set the rule draws from, an `fm_icon_set_name_t`. */
-  int32_t icon_set;
-  /** How an update treats `icon_set_thresholds`: `KEEP` leaves it, `SET` replaces the whole array; `CLEAR` is refused.
-   */
-  fm_patch_op_t icon_set_thresholds_op;
-  /** The thresholds between the icons, N-1 for an icon set of N icons; `icon_set_thresholds_count` entries. */
-  const fm_cfvo_t* icon_set_thresholds;
-  /** The number of entries in `icon_set_thresholds`. */
-  uint32_t icon_set_thresholds_count;
-  /** How an update treats `icon_set_reverse`: `KEEP` leaves it, `SET` writes the value beside it; `CLEAR` is refused.
-   */
-  fm_patch_op_t icon_set_reverse_op;
-  /** 1 draws the icons in reverse order; 0 otherwise. */
-  int32_t icon_set_reverse;
-  /** How an update treats `icon_set_show_value`: `KEEP` leaves it, `SET` writes the value beside it; `CLEAR` is
-   *  refused. */
-  fm_patch_op_t icon_set_show_value_op;
-  /** 1 shows the cell value beside the icon; 0 hides it. */
-  int32_t icon_set_show_value;
-  /** How an update treats `icon_set_percent`: `KEEP` leaves it, `SET` writes the value beside it; `CLEAR` is refused.
-   */
-  fm_patch_op_t icon_set_percent_op;
-  /** Round-trip only: preserved across load and save but never consulted during evaluation. */
-  int32_t icon_set_percent;
-  /** How an update treats `icon_set_floor`: `KEEP` leaves it, `SET` writes the value beside it; `CLEAR` is refused. */
-  fm_patch_op_t icon_set_floor_op;
-  /** The lower bound of the lowest icon's bucket; a percent threshold of 0 restores Excel's default. */
-  fm_cfvo_t icon_set_floor;
-  /** How an update treats `icon_set_icons`: `KEEP` leaves it, `SET` replaces the whole array; `CLEAR` is refused. */
-  fm_patch_op_t icon_set_icons_op;
-  /** For a custom icon set, the icon drawn for each level; `icon_set_icons_count` entries. */
-  const fm_cf_icon_t* icon_set_icons;
-  /** The number of entries in `icon_set_icons`. */
-  uint32_t icon_set_icons_count;
+  /** The update of the colour-scale payload. */
+  fm_cf_color_scale_patch_t color_scale;
+  /** The update of the data-bar payload. */
+  fm_cf_data_bar_patch_t data_bar;
+  /** The update of the icon-set payload. */
+  fm_cf_icon_set_patch_t icon_set;
 } fm_cf_rule_patch_t;
 
 /**

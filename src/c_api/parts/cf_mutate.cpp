@@ -856,6 +856,9 @@ fm_status_t update_resolved(fm_workbook_t* wb, std::size_t sheet_index, std::siz
   const bool data_bar = type == RuleType::DataBar;
   const bool icon_set = type == RuleType::IconSet;
   const bool cell_is = type == RuleType::CellIs;
+  const fm_cf_color_scale_patch_t& cs = patch->color_scale;
+  const fm_cf_data_bar_patch_t& db = patch->data_bar;
+  const fm_cf_icon_set_patch_t& is = patch->icon_set;
 
   const PatchField fields[] = {
       {patch->priority_op, "priority", true, false},
@@ -873,28 +876,28 @@ fm_status_t update_resolved(fm_workbook_t* wb, std::size_t sheet_index, std::siz
       {patch->std_dev_op, "std_dev", average, false},
       {patch->text_op, "text", is_text_type(type), false},
       {patch->time_period_op, "time_period", type == RuleType::TimePeriod, false},
-      {patch->color_scale_thresholds_op, "color_scale_thresholds", color_scale, false},
-      {patch->color_scale_colors_op, "color_scale_colors", color_scale, false},
-      {patch->data_bar_min_op, "data_bar_min", data_bar, false},
-      {patch->data_bar_max_op, "data_bar_max", data_bar, false},
-      {patch->data_bar_fill_op, "data_bar_fill", data_bar, false},
-      {patch->data_bar_show_value_op, "data_bar_show_value", data_bar, false},
-      {patch->data_bar_min_length_pct_op, "data_bar_min_length_pct", data_bar, false},
-      {patch->data_bar_max_length_pct_op, "data_bar_max_length_pct", data_bar, false},
-      {patch->data_bar_gradient_op, "data_bar_gradient", data_bar, false},
-      {patch->data_bar_axis_position_op, "data_bar_axis_position", data_bar, false},
-      {patch->data_bar_negative_fill_op, "data_bar_negative_fill", data_bar, false},
-      {patch->data_bar_border_op, "data_bar_border", data_bar, false},
-      {patch->data_bar_negative_border_op, "data_bar_negative_border", data_bar, false},
-      {patch->data_bar_axis_color_op, "data_bar_axis_color", data_bar, false},
-      {patch->data_bar_direction_op, "data_bar_direction", data_bar, false},
-      {patch->icon_set_op, "icon_set", icon_set, false},
-      {patch->icon_set_thresholds_op, "icon_set_thresholds", icon_set, false},
-      {patch->icon_set_reverse_op, "icon_set_reverse", icon_set, false},
-      {patch->icon_set_show_value_op, "icon_set_show_value", icon_set, false},
-      {patch->icon_set_percent_op, "icon_set_percent", icon_set, false},
-      {patch->icon_set_floor_op, "icon_set_floor", icon_set, false},
-      {patch->icon_set_icons_op, "icon_set_icons", icon_set, false},
+      {cs.thresholds_op, "color_scale.thresholds", color_scale, false},
+      {cs.colors_op, "color_scale.colors", color_scale, false},
+      {db.min_op, "data_bar.min", data_bar, false},
+      {db.max_op, "data_bar.max", data_bar, false},
+      {db.fill_op, "data_bar.fill", data_bar, false},
+      {db.show_value_op, "data_bar.show_value", data_bar, true},
+      {db.min_length_pct_op, "data_bar.min_length_pct", data_bar, true},
+      {db.max_length_pct_op, "data_bar.max_length_pct", data_bar, true},
+      {db.gradient_op, "data_bar.gradient", data_bar, true},
+      {db.axis_position_op, "data_bar.axis_position", data_bar, true},
+      {db.negative_fill_op, "data_bar.negative_fill", data_bar, true},
+      {db.border_op, "data_bar.border", data_bar, true},
+      {db.negative_border_op, "data_bar.negative_border", data_bar, true},
+      {db.axis_color_op, "data_bar.axis_color", data_bar, true},
+      {db.direction_op, "data_bar.direction", data_bar, true},
+      {is.name_op, "icon_set.name", icon_set, false},
+      {is.thresholds_op, "icon_set.thresholds", icon_set, false},
+      {is.reverse_op, "icon_set.reverse", icon_set, false},
+      {is.show_value_op, "icon_set.show_value", icon_set, true},
+      {is.percent_op, "icon_set.percent", icon_set, true},
+      {is.floor_op, "icon_set.floor", icon_set, true},
+      {is.icons_op, "icon_set.icons", icon_set, true},
   };
   for (const PatchField& f : fields) {
     if (!(f.clearable ? patch_op_ok(f.op) : patch_op_ok_without_clear(f.op))) {
@@ -918,43 +921,34 @@ fm_status_t update_resolved(fm_workbook_t* wb, std::size_t sheet_index, std::siz
   if (auto rc = check_set_array(patch->ranges_op, patch->ranges, patch->range_count, "ranges"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_set_array(patch->color_scale_thresholds_op, patch->color_scale_thresholds,
-                                patch->color_scale_thresholds_count, "color_scale_thresholds");
+  if (auto rc = check_set_array(cs.thresholds_op, cs.thresholds, cs.thresholds_count, "color_scale.thresholds");
       rc != 0) {
     return rc;
   }
-  if (auto rc = check_set_array(patch->color_scale_colors_op, patch->color_scale_colors,
-                                patch->color_scale_colors_count, "color_scale_colors");
-      rc != 0) {
+  if (auto rc = check_set_array(cs.colors_op, cs.colors, cs.colors_count, "color_scale.colors"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_set_array(patch->icon_set_thresholds_op, patch->icon_set_thresholds,
-                                patch->icon_set_thresholds_count, "icon_set_thresholds");
-      rc != 0) {
+  if (auto rc = check_set_array(is.thresholds_op, is.thresholds, is.thresholds_count, "icon_set.thresholds"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_set_array(patch->icon_set_icons_op, patch->icon_set_icons, patch->icon_set_icons_count,
-                                "icon_set_icons");
-      rc != 0) {
+  if (auto rc = check_set_array(is.icons_op, is.icons, is.icons_count, "icon_set.icons"); rc != 0) {
     return rc;
   }
-  if (patch->color_scale_thresholds_op == FM_PATCH_OP_SET || patch->color_scale_colors_op == FM_PATCH_OP_SET) {
+  if (cs.thresholds_op == FM_PATCH_OP_SET || cs.colors_op == FM_PATCH_OP_SET) {
     const std::size_t stored_thresholds = current.color_scale.has_value() ? current.color_scale->thresholds.size() : 0U;
     const std::size_t stored_colors = current.color_scale.has_value() ? current.color_scale->colors.size() : 0U;
-    const std::size_t thresholds =
-        patch->color_scale_thresholds_op == FM_PATCH_OP_SET ? patch->color_scale_thresholds_count : stored_thresholds;
-    const std::size_t colors =
-        patch->color_scale_colors_op == FM_PATCH_OP_SET ? patch->color_scale_colors_count : stored_colors;
+    const std::size_t thresholds = cs.thresholds_op == FM_PATCH_OP_SET ? cs.thresholds_count : stored_thresholds;
+    const std::size_t colors = cs.colors_op == FM_PATCH_OP_SET ? cs.colors_count : stored_colors;
     if (thresholds != colors) {
-      return invalid_argument("color_scale_thresholds and color_scale_colors must have the same count");
+      return invalid_argument("color_scale.thresholds and color_scale.colors must have the same count");
     }
   }
   if (data_bar) {
-    if (patch->data_bar_min_length_pct_op == FM_PATCH_OP_SET && patch->data_bar_min_length_pct > 100U) {
-      return invalid_argument("data_bar_min_length_pct must be in 0..100", "data_bar_min_length_pct=invalid");
+    if (db.min_length_pct_op == FM_PATCH_OP_SET && db.min_length_pct > 100U) {
+      return invalid_argument("data_bar.min_length_pct must be in 0..100", "data_bar.min_length_pct=invalid");
     }
-    if (patch->data_bar_max_length_pct_op == FM_PATCH_OP_SET && patch->data_bar_max_length_pct > 100U) {
-      return invalid_argument("data_bar_max_length_pct must be in 0..100", "data_bar_max_length_pct=invalid");
+    if (db.max_length_pct_op == FM_PATCH_OP_SET && db.max_length_pct > 100U) {
+      return invalid_argument("data_bar.max_length_pct must be in 0..100", "data_bar.max_length_pct=invalid");
     }
   }
 
@@ -1035,83 +1029,115 @@ fm_status_t update_resolved(fm_workbook_t* wb, std::size_t sheet_index, std::siz
     merged.has_time_period = 1;
     merged.time_period = patch->time_period;
   }
-  if (patch->color_scale_thresholds_op == FM_PATCH_OP_SET) {
-    merged.color_scale_thresholds = patch->color_scale_thresholds;
-    merged.color_scale_count = patch->color_scale_thresholds_count;
+  if (cs.thresholds_op == FM_PATCH_OP_SET) {
+    merged.color_scale_thresholds = cs.thresholds;
+    merged.color_scale_count = cs.thresholds_count;
   }
-  if (patch->color_scale_colors_op == FM_PATCH_OP_SET) {
-    merged.color_scale_colors = patch->color_scale_colors;
-    merged.color_scale_count = patch->color_scale_colors_count;
+  if (cs.colors_op == FM_PATCH_OP_SET) {
+    merged.color_scale_colors = cs.colors;
+    merged.color_scale_count = cs.colors_count;
   }
   if (data_bar) {
     merged.has_data_bar = 1;
-    if (patch->data_bar_min_op == FM_PATCH_OP_SET) {
-      merged.data_bar_min = patch->data_bar_min;
+    if (db.min_op == FM_PATCH_OP_SET) {
+      merged.data_bar_min = db.min;
     }
-    if (patch->data_bar_max_op == FM_PATCH_OP_SET) {
-      merged.data_bar_max = patch->data_bar_max;
+    if (db.max_op == FM_PATCH_OP_SET) {
+      merged.data_bar_max = db.max;
     }
-    if (patch->data_bar_fill_op == FM_PATCH_OP_SET) {
-      merged.data_bar_fill = patch->data_bar_fill;
+    if (db.fill_op == FM_PATCH_OP_SET) {
+      merged.data_bar_fill = db.fill;
     }
-    if (patch->data_bar_show_value_op == FM_PATCH_OP_SET) {
-      merged.data_bar_show_value = patch->data_bar_show_value != 0 ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+    if (db.show_value_op == FM_PATCH_OP_SET) {
+      merged.data_bar_show_value = db.show_value != 0 ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+    } else if (db.show_value_op == FM_PATCH_OP_CLEAR) {
+      merged.data_bar_show_value = FM_TRISTATE_TRUE;
     }
-    if (patch->data_bar_min_length_pct_op == FM_PATCH_OP_SET) {
+    if (db.min_length_pct_op == FM_PATCH_OP_SET) {
       merged.has_data_bar_min_length_pct = 1;
-      merged.data_bar_min_length_pct = patch->data_bar_min_length_pct;
+      merged.data_bar_min_length_pct = db.min_length_pct;
+    } else if (db.min_length_pct_op == FM_PATCH_OP_CLEAR) {
+      merged.has_data_bar_min_length_pct = 0;
+      merged.data_bar_min_length_pct = 0;
     }
-    if (patch->data_bar_max_length_pct_op == FM_PATCH_OP_SET) {
+    if (db.max_length_pct_op == FM_PATCH_OP_SET) {
       merged.has_data_bar_max_length_pct = 1;
-      merged.data_bar_max_length_pct = patch->data_bar_max_length_pct;
+      merged.data_bar_max_length_pct = db.max_length_pct;
+    } else if (db.max_length_pct_op == FM_PATCH_OP_CLEAR) {
+      merged.has_data_bar_max_length_pct = 0;
+      merged.data_bar_max_length_pct = 0;
     }
-    if (patch->data_bar_gradient_op == FM_PATCH_OP_SET) {
-      merged.data_bar_gradient = patch->data_bar_gradient != 0 ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+    if (db.gradient_op == FM_PATCH_OP_SET) {
+      merged.data_bar_gradient = db.gradient != 0 ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+    } else if (db.gradient_op == FM_PATCH_OP_CLEAR) {
+      merged.data_bar_gradient = FM_TRISTATE_TRUE;
     }
-    if (patch->data_bar_axis_position_op == FM_PATCH_OP_SET) {
-      merged.data_bar_axis_position = patch->data_bar_axis_position;
+    if (db.axis_position_op == FM_PATCH_OP_SET) {
+      merged.data_bar_axis_position = db.axis_position;
+    } else if (db.axis_position_op == FM_PATCH_OP_CLEAR) {
+      merged.data_bar_axis_position = FM_CF_DATA_BAR_AXIS_POSITION_AUTOMATIC;
     }
-    if (patch->data_bar_negative_fill_op == FM_PATCH_OP_SET) {
-      merged.data_bar_negative_fill = patch->data_bar_negative_fill;
+    if (db.negative_fill_op == FM_PATCH_OP_SET) {
+      merged.data_bar_negative_fill = db.negative_fill;
+    } else if (db.negative_fill_op == FM_PATCH_OP_CLEAR) {
+      merged.data_bar_negative_fill = fm_color_t{};
     }
-    if (patch->data_bar_border_op == FM_PATCH_OP_SET) {
-      merged.data_bar_border = patch->data_bar_border;
+    if (db.border_op == FM_PATCH_OP_SET) {
+      merged.data_bar_border = db.border;
+    } else if (db.border_op == FM_PATCH_OP_CLEAR) {
+      merged.data_bar_border = fm_color_t{};
     }
-    if (patch->data_bar_negative_border_op == FM_PATCH_OP_SET) {
-      merged.data_bar_negative_border = patch->data_bar_negative_border;
+    if (db.negative_border_op == FM_PATCH_OP_SET) {
+      merged.data_bar_negative_border = db.negative_border;
+    } else if (db.negative_border_op == FM_PATCH_OP_CLEAR) {
+      merged.data_bar_negative_border = fm_color_t{};
     }
-    if (patch->data_bar_axis_color_op == FM_PATCH_OP_SET) {
-      merged.data_bar_axis_color = patch->data_bar_axis_color;
+    if (db.axis_color_op == FM_PATCH_OP_SET) {
+      merged.data_bar_axis_color = db.axis_color;
+    } else if (db.axis_color_op == FM_PATCH_OP_CLEAR) {
+      merged.data_bar_axis_color = fm_color_t{};
     }
-    if (patch->data_bar_direction_op == FM_PATCH_OP_SET) {
-      merged.data_bar_direction = patch->data_bar_direction;
+    if (db.direction_op == FM_PATCH_OP_SET) {
+      merged.data_bar_direction = db.direction;
+    } else if (db.direction_op == FM_PATCH_OP_CLEAR) {
+      merged.data_bar_direction = FM_CF_DATA_BAR_DIRECTION_CONTEXT;
     }
   }
   if (icon_set) {
     merged.has_icon_set = 1;
-    if (patch->icon_set_op == FM_PATCH_OP_SET) {
-      merged.icon_set = patch->icon_set;
+    if (is.name_op == FM_PATCH_OP_SET) {
+      merged.icon_set = is.name;
     }
-    if (patch->icon_set_thresholds_op == FM_PATCH_OP_SET) {
-      merged.icon_set_thresholds = patch->icon_set_thresholds;
-      merged.icon_set_threshold_count = patch->icon_set_thresholds_count;
+    if (is.thresholds_op == FM_PATCH_OP_SET) {
+      merged.icon_set_thresholds = is.thresholds;
+      merged.icon_set_threshold_count = is.thresholds_count;
     }
-    if (patch->icon_set_reverse_op == FM_PATCH_OP_SET) {
-      merged.icon_set_reverse = patch->icon_set_reverse;
+    if (is.reverse_op == FM_PATCH_OP_SET) {
+      merged.icon_set_reverse = is.reverse;
     }
-    if (patch->icon_set_show_value_op == FM_PATCH_OP_SET) {
-      merged.icon_set_show_value = patch->icon_set_show_value != 0 ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+    if (is.show_value_op == FM_PATCH_OP_SET) {
+      merged.icon_set_show_value = is.show_value != 0 ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+    } else if (is.show_value_op == FM_PATCH_OP_CLEAR) {
+      merged.icon_set_show_value = FM_TRISTATE_TRUE;
     }
-    if (patch->icon_set_percent_op == FM_PATCH_OP_SET) {
-      merged.icon_set_percent = patch->icon_set_percent != 0 ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+    if (is.percent_op == FM_PATCH_OP_SET) {
+      merged.icon_set_percent = is.percent != 0 ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+    } else if (is.percent_op == FM_PATCH_OP_CLEAR) {
+      merged.icon_set_percent = FM_TRISTATE_TRUE;
     }
-    if (patch->icon_set_floor_op == FM_PATCH_OP_SET) {
+    if (is.floor_op == FM_PATCH_OP_SET) {
       merged.has_icon_set_floor = 1;
-      merged.icon_set_floor = patch->icon_set_floor;
+      merged.icon_set_floor = is.floor;
+    } else if (is.floor_op == FM_PATCH_OP_CLEAR) {
+      merged.has_icon_set_floor = 0;
+      merged.icon_set_floor = fm_cfvo_t{};
     }
-    if (patch->icon_set_icons_op == FM_PATCH_OP_SET) {
-      merged.icon_set_icons = patch->icon_set_icons;
-      merged.icon_set_icon_count = patch->icon_set_icons_count;
+    if (is.icons_op == FM_PATCH_OP_SET) {
+      merged.icon_set_icons = is.icons;
+      merged.icon_set_icon_count = is.icons_count;
+    } else if (is.icons_op == FM_PATCH_OP_CLEAR) {
+      merged.icon_set_icons = nullptr;
+      merged.icon_set_icon_count = 0;
     }
   }
 

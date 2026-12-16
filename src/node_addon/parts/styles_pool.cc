@@ -478,16 +478,6 @@ struct CellFormatPatchStore {
   fm_fill_t gradient{};
 };
 
-/// `PatchBool` for a key `null` clears.
-fm_patch_op_t PatchNullableBool(CheckedSpecReader& reader, const Napi::Object& spec, const char* key, int32_t* out) {
-  const Napi::Value value = reader.Get(spec, key);
-  const PatchKey state = ClassifyPatchKey(reader, value, key, true);
-  if (state == PatchKey::kSet) {
-    *out = reader.Flag(value, key, false);
-  }
-  return static_cast<fm_patch_op_t>(state);
-}
-
 void PullFontPatch(CheckedSpecReader& reader, const Napi::Object& spec, CellFormatPatchStore* store,
                    fm_font_patch_t* out) {
   out->name_op = PatchString(reader, spec, "name", true, &store->font_name, &out->name);

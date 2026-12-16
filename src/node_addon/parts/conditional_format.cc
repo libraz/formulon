@@ -8,7 +8,6 @@
 #include <vector>
 
 #include "c_api/borrowed_arena.h"
-#include "cf/cf_types.h"
 #include "node_addon/parts/workbook_class.h"
 
 namespace formulon_node {
@@ -506,7 +505,7 @@ Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
 }
 
 // Every member is optional: an omitted key keeps the stored value. `null` clears `dxfIndex`, `formula1` and
-// `formula2`; on a setting a rule reads as `null` while it keeps the default, `null` sets that default.
+// `formula2`, and on a data-bar or icon-set setting that has a default it restores that default.
 Napi::Value Workbook::UpdateCfRule(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
   const Napi::Object in = ArgObject(info, 2);
@@ -536,41 +535,14 @@ Napi::Value Workbook::UpdateCfRule(const Napi::CallbackInfo& info) {
     }
     return static_cast<fm_patch_op_t>(state);
   };
-  const auto cfvo_one = [&](const Napi::Object& owner, const char* key, fm_cfvo_t* out, bool null_sets_default) {
+  const auto cfvo_one = [&](const Napi::Object& owner, const char* key, fm_cfvo_t* out, bool nullable) {
     const Napi::Value value = reader.Get(owner, key);
-    if (null_sets_default && value.IsNull()) {
-      *out = fm_cfvo_t{FM_CF_VALUE_OBJECT_TYPE_PERCENT, 1, cfvo_strings.emplace("0")};
-      return FM_PATCH_OP_SET;
-    }
-    const PatchKey state = ClassifyPatchKey(reader, value, key, false);
+    const PatchKey state = ClassifyPatchKey(reader, value, key, nullable);
     Napi::Object object;
     if (state == PatchKey::kSet && reader.Object(value, key, &object)) {
       *out = PullCfvo(reader, object, &cfvo_strings);
     }
     return static_cast<fm_patch_op_t>(state);
-  };
-  const auto color_one = [&](const Napi::Object& owner, const char* key, fm_color_t* out, bool null_sets_none) {
-    if (null_sets_none && reader.Get(owner, key).IsNull()) {
-      *out = fm_color_t{};
-      return FM_PATCH_OP_SET;
-    }
-    return PatchColor(reader, owner, key, false, out);
-  };
-  // A flag read as `null` while it keeps its default: `null` sets `default_value`.
-  const auto flag_or_default = [&](const Napi::Object& owner, const char* key, int32_t* out, int32_t default_value) {
-    if (reader.Get(owner, key).IsNull()) {
-      *out = default_value;
-      return FM_PATCH_OP_SET;
-    }
-    return PatchBool(reader, owner, key, out);
-  };
-
-  const auto u32_or_default = [&](const Napi::Object& owner, const char* key, uint32_t* out, uint32_t default_value) {
-    if (reader.Get(owner, key).IsNull()) {
-      *out = default_value;
-      return FM_PATCH_OP_SET;
-    }
-    return PatchU32(reader, owner, key, out);
   };
 
   patch.priority_op = PatchI32(reader, in, "priority", &patch.priority);
@@ -591,10 +563,11 @@ Napi::Value Workbook::UpdateCfRule(const Napi::CallbackInfo& info) {
 
   Napi::Object color_scale;
   if (reader.Object(in, "colorScale", &color_scale)) {
-    patch.color_scale_thresholds_op = cfvo_list(color_scale, "thresholds", &color_scale_thresholds);
+    fm_cf_color_scale_patch_t& cs = patch.color_scale;
+    cs.thresholds_op = cfvo_list(color_scale, "thresholds", &color_scale_thresholds);
     const Napi::Value colors = reader.Get(color_scale, "colors");
     const PatchKey colors_state = ClassifyPatchKey(reader, colors, "colors", false);
-    patch.color_scale_colors_op = static_cast<fm_patch_op_t>(colors_state);
+    cs.colors_op = static_cast<fm_patch_op_t>(colors_state);
     Napi::Array colors_array;
     if (colors_state == PatchKey::kSet && reader.Array(colors, "colors", &colors_array)) {
       for (uint32_t i = 0; i < colors_array.Length() && reader.ok(); ++i) {
@@ -607,38 +580,33 @@ Napi::Value Workbook::UpdateCfRule(const Napi::CallbackInfo& info) {
   }
   Napi::Object data_bar;
   if (reader.Object(in, "dataBar", &data_bar)) {
-    patch.data_bar_min_op = cfvo_one(data_bar, "min", &patch.data_bar_min, false);
-    patch.data_bar_max_op = cfvo_one(data_bar, "max", &patch.data_bar_max, false);
-    patch.data_bar_fill_op = color_one(data_bar, "fill", &patch.data_bar_fill, false);
-    patch.data_bar_show_value_op = flag_or_default(data_bar, "showValue", &patch.data_bar_show_value, 1);
-    patch.data_bar_min_length_pct_op = u32_or_default(data_bar, "minLengthPct", &patch.data_bar_min_length_pct,
-                                                      formulon::cf::kDefaultDataBarMinLengthPct);
-    patch.data_bar_max_length_pct_op = u32_or_default(data_bar, "maxLengthPct", &patch.data_bar_max_length_pct,
-                                                      formulon::cf::kDefaultDataBarMaxLengthPct);
-    patch.data_bar_gradient_op = flag_or_default(data_bar, "gradient", &patch.data_bar_gradient, 1);
-    if (reader.Get(data_bar, "axisPosition").IsNull()) {
-      patch.data_bar_axis_position_op = FM_PATCH_OP_SET;
-      patch.data_bar_axis_position = FM_CF_DATA_BAR_AXIS_POSITION_AUTOMATIC;
-    } else {
-      patch.data_bar_axis_position_op = PatchI32(reader, data_bar, "axisPosition", &patch.data_bar_axis_position);
-    }
-    patch.data_bar_negative_fill_op = color_one(data_bar, "negativeFill", &patch.data_bar_negative_fill, true);
-    patch.data_bar_border_op = color_one(data_bar, "border", &patch.data_bar_border, true);
-    patch.data_bar_negative_border_op = color_one(data_bar, "negativeBorder", &patch.data_bar_negative_border, true);
-    patch.data_bar_axis_color_op = color_one(data_bar, "axisColor", &patch.data_bar_axis_color, true);
-    patch.data_bar_direction_op = PatchI32(reader, data_bar, "direction", &patch.data_bar_direction);
+    fm_cf_data_bar_patch_t& db = patch.data_bar;
+    db.min_op = cfvo_one(data_bar, "min", &db.min, false);
+    db.max_op = cfvo_one(data_bar, "max", &db.max, false);
+    db.fill_op = PatchColor(reader, data_bar, "fill", false, &db.fill);
+    db.show_value_op = PatchNullableBool(reader, data_bar, "showValue", &db.show_value);
+    db.min_length_pct_op = PatchNullableU32(reader, data_bar, "minLengthPct", &db.min_length_pct);
+    db.max_length_pct_op = PatchNullableU32(reader, data_bar, "maxLengthPct", &db.max_length_pct);
+    db.gradient_op = PatchNullableBool(reader, data_bar, "gradient", &db.gradient);
+    db.axis_position_op = PatchNullableI32(reader, data_bar, "axisPosition", &db.axis_position);
+    db.negative_fill_op = PatchColor(reader, data_bar, "negativeFill", true, &db.negative_fill);
+    db.border_op = PatchColor(reader, data_bar, "border", true, &db.border);
+    db.negative_border_op = PatchColor(reader, data_bar, "negativeBorder", true, &db.negative_border);
+    db.axis_color_op = PatchColor(reader, data_bar, "axisColor", true, &db.axis_color);
+    db.direction_op = PatchNullableI32(reader, data_bar, "direction", &db.direction);
   }
   Napi::Object icon_set;
   if (reader.Object(in, "iconSet", &icon_set)) {
-    patch.icon_set_op = PatchI32(reader, icon_set, "name", &patch.icon_set);
-    patch.icon_set_thresholds_op = cfvo_list(icon_set, "thresholds", &icon_set_thresholds);
-    patch.icon_set_reverse_op = PatchBool(reader, icon_set, "reverse", &patch.icon_set_reverse);
-    patch.icon_set_show_value_op = flag_or_default(icon_set, "showValue", &patch.icon_set_show_value, 1);
-    patch.icon_set_percent_op = flag_or_default(icon_set, "percent", &patch.icon_set_percent, 1);
-    patch.icon_set_floor_op = cfvo_one(icon_set, "floor", &patch.icon_set_floor, true);
+    fm_cf_icon_set_patch_t& is = patch.icon_set;
+    is.name_op = PatchI32(reader, icon_set, "name", &is.name);
+    is.thresholds_op = cfvo_list(icon_set, "thresholds", &icon_set_thresholds);
+    is.reverse_op = PatchBool(reader, icon_set, "reverse", &is.reverse);
+    is.show_value_op = PatchNullableBool(reader, icon_set, "showValue", &is.show_value);
+    is.percent_op = PatchNullableBool(reader, icon_set, "percent", &is.percent);
+    is.floor_op = cfvo_one(icon_set, "floor", &is.floor, true);
     const Napi::Value icons = reader.Get(icon_set, "icons");
-    const PatchKey icons_state = ClassifyPatchKey(reader, icons, "icons", false);
-    patch.icon_set_icons_op = static_cast<fm_patch_op_t>(icons_state);
+    const PatchKey icons_state = ClassifyPatchKey(reader, icons, "icons", true);
+    is.icons_op = static_cast<fm_patch_op_t>(icons_state);
     Napi::Array icons_array;
     if (icons_state == PatchKey::kSet && reader.Array(icons, "icons", &icons_array)) {
       for (uint32_t i = 0; i < icons_array.Length() && reader.ok(); ++i) {
@@ -654,14 +622,14 @@ Napi::Value Workbook::UpdateCfRule(const Napi::CallbackInfo& info) {
   if (!reader.ok()) {
     return env.Undefined();
   }
-  patch.color_scale_thresholds = color_scale_thresholds.empty() ? nullptr : color_scale_thresholds.data();
-  patch.color_scale_thresholds_count = static_cast<uint32_t>(color_scale_thresholds.size());
-  patch.color_scale_colors = color_scale_colors.empty() ? nullptr : color_scale_colors.data();
-  patch.color_scale_colors_count = static_cast<uint32_t>(color_scale_colors.size());
-  patch.icon_set_thresholds = icon_set_thresholds.empty() ? nullptr : icon_set_thresholds.data();
-  patch.icon_set_thresholds_count = static_cast<uint32_t>(icon_set_thresholds.size());
-  patch.icon_set_icons = icon_set_icons.empty() ? nullptr : icon_set_icons.data();
-  patch.icon_set_icons_count = static_cast<uint32_t>(icon_set_icons.size());
+  patch.color_scale.thresholds = color_scale_thresholds.empty() ? nullptr : color_scale_thresholds.data();
+  patch.color_scale.thresholds_count = static_cast<uint32_t>(color_scale_thresholds.size());
+  patch.color_scale.colors = color_scale_colors.empty() ? nullptr : color_scale_colors.data();
+  patch.color_scale.colors_count = static_cast<uint32_t>(color_scale_colors.size());
+  patch.icon_set.thresholds = icon_set_thresholds.empty() ? nullptr : icon_set_thresholds.data();
+  patch.icon_set.thresholds_count = static_cast<uint32_t>(icon_set_thresholds.size());
+  patch.icon_set.icons = icon_set_icons.empty() ? nullptr : icon_set_icons.data();
+  patch.icon_set.icons_count = static_cast<uint32_t>(icon_set_icons.size());
   const fm_status_t rc = ref.is_id ? fm_sheet_update_cf_rule(handle_, ArgU32(info, 0), ref.id.c_str(), &patch)
                                    : fm_sheet_update_cf_rule_at(handle_, ArgU32(info, 0), ref.index, &patch);
   return ValueOrThrow(env, rc, env.Undefined());

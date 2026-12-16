@@ -19737,6 +19737,21 @@ entries:
     surfaces: [c, wasm, native]
     exception: "the patch of the ConditionalFormat record; C keeps the cf_rule noun"
     read_only_keys: [id, type]
+  record.cf_color_scale_patch:
+    kind: record
+    role: patch
+    c: fm_cf_color_scale_patch_t
+    surfaces: [c]
+  record.cf_data_bar_patch:
+    kind: record
+    role: patch
+    c: fm_cf_data_bar_patch_t
+    surfaces: [c]
+  record.cf_icon_set_patch:
+    kind: record
+    role: patch
+    c: fm_cf_icon_set_patch_t
+    surfaces: [c]
   type.conditional_format_patch_fields:
     kind: typedef
     js: ConditionalFormatPatchFields
