@@ -297,7 +297,19 @@ struct BaseSpec {
   std::optional<std::uint32_t> item;
   std::optional<std::string> item_label;  // resolved label of a specific baseItem
   SiblingIndex siblings;                  // sibling groups of the base axis at the base depth
+  // Rank modes: sorted distinct numbers of each sibling group with the other axis fixed, at
+  // `group * other_lines + other_line`; filled by `build_rank_values` once the grid is.
+  std::vector<std::vector<double>> rank_values;
 };
+
+// Line of the axis that `base_cell` holds fixed.
+std::size_t other_line(const BaseSpec& s, std::size_t ri, std::size_t ci) {
+  return s.base.on_row ? ci : ri;
+}
+
+std::size_t other_line_count(const Grid& g, const BaseSpec& s) {
+  return s.base.on_row ? g.cols.lines.size() : g.rows.lines.size();
+}
 
 // Cell on the base axis at line `li`, other axis fixed at the current cell.
 Cell base_cell(const Grid& g, const BaseSpec& s, std::size_t ri, std::size_t ci, std::size_t li) {
@@ -327,6 +339,123 @@ Cell sum_base_cells(const Grid& g, const BaseSpec& s, std::size_t ri, std::size_
   return sum;
 }
 
+// Every cell of one sibling group, with the other axis fixed, ranks against the same values.
+void build_rank_values(const Grid& g, BaseSpec& s) {
+  const std::size_t others = other_line_count(g, s);
+  s.rank_values.assign(s.siblings.groups.size() * others, {});
+  for (std::size_t group = 0; group < s.siblings.groups.size(); ++group) {
+    for (std::size_t other = 0; other < others; ++other) {
+      std::vector<double>& distinct = s.rank_values[group * others + other];
+      for (const std::size_t li : s.siblings.groups[group]) {
+        const Cell x = s.base.on_row ? g.at(li, other) : g.at(other, li);
+        if (x.num() && !std::isnan(x.n)) {
+          distinct.push_back(x.n);
+        }
+      }
+      sort_by_index(distinct, [](double a, double b) { return a < b; });
+      distinct.erase(std::unique(distinct.begin(), distinct.end()), distinct.end());
+    }
+  }
+}
+
+// Running total, or percent of running total, of the current cell over its siblings up to `pos`.
+Cell running_total_cell(const Grid& g, const BaseSpec& s, std::size_t ri, std::size_t ci,
+                        const std::vector<std::size_t>& sib, std::size_t pos) {
+  Cell run = sum_base_cells(g, s, ri, ci, sib.begin(), sib.begin() + static_cast<std::ptrdiff_t>(pos) + 1);
+  if (run.blank()) {
+    run = make_num(0.0);
+  }
+  if (s.mode != ShowValuesAs::PercentOfRunningTotal || run.error()) {
+    return run;
+  }
+  // At the base level the total across the base field is the cell with that level collapsed;
+  // deeper rows divide by the sum over all their siblings. A total with no value is blank.
+  const Axis& ax = s.base.on_row ? g.rows : g.cols;
+  const Path& p = ax.lines[s.base.on_row ? ri : ci].path;
+  const std::size_t d = s.base.depth;
+  Cell total;
+  if (p.size() == d + 1) {
+    total = base_cell_by_path(g, s, ri, ci, Path(p.begin(), p.begin() + static_cast<std::ptrdiff_t>(d)));
+  } else {
+    total = sum_base_cells(g, s, ri, ci, sib.begin(), sib.end());
+  }
+  if (total.blank()) {
+    return Cell{};
+  }
+  if (total.error() || total.n == 0.0) {
+    return make_err(ErrorCode::Div0);
+  }
+  return make_num(run.n / total.n);
+}
+
+// Rank of `c` among its siblings in sibling group `group`; ties share a rank.
+Cell rank_cell(const Grid& g, const BaseSpec& s, std::size_t ri, std::size_t ci, const Cell& c, std::size_t group) {
+  if (!c.num()) {
+    return Cell{};
+  }
+  const std::vector<double>& distinct = s.rank_values[group * other_line_count(g, s) + other_line(s, ri, ci)];
+  std::size_t rank = 1;
+  if (!std::isnan(c.n)) {
+    rank += s.mode == ShowValuesAs::RankAscending
+                ? static_cast<std::size_t>(std::lower_bound(distinct.begin(), distinct.end(), c.n) - distinct.begin())
+                : static_cast<std::size_t>(distinct.end() - std::upper_bound(distinct.begin(), distinct.end(), c.n));
+  }
+  return make_num(static_cast<double>(rank));
+}
+
+// Difference / percent difference / percent of a base item.
+Cell base_item_cell(const Grid& g, const BaseSpec& s, std::size_t ri, std::size_t ci, const Cell& c,
+                    const std::vector<std::size_t>& sib, std::size_t pos) {
+  const Axis& ax = s.base.on_row ? g.rows : g.cols;
+  const std::size_t cur = s.base.on_row ? ri : ci;
+  std::optional<std::size_t> bq;
+  if (s.item == kShowAsBasePrev) {
+    bq = pos > 0 ? sib[pos - 1] : cur;
+  } else if (s.item == kShowAsBaseNext) {
+    bq = pos + 1 < sib.size() ? sib[pos + 1] : cur;
+  } else if (s.item_label.has_value()) {
+    for (const std::size_t li : sib) {
+      if (ax.lines[li].path[s.base.depth] == *s.item_label) {
+        bq = li;
+        break;
+      }
+    }
+  }
+  const Cell b = bq.has_value() ? base_cell(g, s, ri, ci, *bq) : Cell{};
+  const bool self = bq.has_value() && *bq == cur;
+  if (s.mode == ShowValuesAs::DifferenceFrom) {
+    if (self) {
+      return Cell{};
+    }
+    if (c.error()) {
+      return c;
+    }
+    if (b.error()) {
+      return b;
+    }
+    return make_num(zero_if_blank(c).n - zero_if_blank(b).n);
+  }
+  if (self && s.mode == ShowValuesAs::PercentDifferenceFrom) {
+    return Cell{};
+  }
+  if (c.error()) {
+    return c;
+  }
+  if (b.blank()) {
+    return Cell{};
+  }
+  if (c.blank()) {
+    return make_err(ErrorCode::Null);
+  }
+  if (b.error()) {
+    return Cell{};
+  }
+  if (b.n == 0.0) {
+    return make_err(ErrorCode::Div0);
+  }
+  return make_num(s.mode == ShowValuesAs::PercentDifferenceFrom ? (c.n - b.n) / b.n : c.n / b.n);
+}
+
 Cell base_mode_cell(const Grid& g, const BaseSpec& s, std::size_t ri, std::size_t ci) {
   const Axis& ax = s.base.on_row ? g.rows : g.cols;
   const std::size_t cur = s.base.on_row ? ri : ci;
@@ -349,111 +478,23 @@ Cell base_mode_cell(const Grid& g, const BaseSpec& s, std::size_t ri, std::size_
     }
     return c.error() ? c : make_num(zero_if_blank(c).n / pv.n);
   }
-  if (s.siblings.group_of[cur] == SiblingIndex::kNone) {
+  const std::size_t group = s.siblings.group_of[cur];
+  if (group == SiblingIndex::kNone) {
     return Cell{};
   }
-  const std::vector<std::size_t>& sib = s.siblings.groups[s.siblings.group_of[cur]];
+  const std::vector<std::size_t>& sib = s.siblings.groups[group];
   const std::size_t pos = s.siblings.pos_of[cur];
-
-  if (mode == ShowValuesAs::RunningTotalInRow || mode == ShowValuesAs::RunningTotalInCol ||
-      mode == ShowValuesAs::PercentOfRunningTotal) {
-    Cell run = sum_base_cells(g, s, ri, ci, sib.begin(), sib.begin() + static_cast<std::ptrdiff_t>(pos) + 1);
-    if (run.blank()) {
-      run = make_num(0.0);
-    }
-    if (mode != ShowValuesAs::PercentOfRunningTotal) {
-      return run;
-    }
-    if (run.error()) {
-      return run;
-    }
-    // At the base level the total across the base field is the cell with that level collapsed;
-    // deeper rows divide by the sum over all their siblings. A total with no value is blank.
-    Cell total;
-    if (p.size() == d + 1) {
-      total = base_cell_by_path(g, s, ri, ci, Path(p.begin(), p.begin() + static_cast<std::ptrdiff_t>(d)));
-    } else {
-      total = sum_base_cells(g, s, ri, ci, sib.begin(), sib.end());
-    }
-    if (total.blank()) {
-      return Cell{};
-    }
-    if (total.error() || total.n == 0.0) {
-      return make_err(ErrorCode::Div0);
-    }
-    return make_num(run.n / total.n);
+  switch (mode) {
+    case ShowValuesAs::RunningTotalInRow:
+    case ShowValuesAs::RunningTotalInCol:
+    case ShowValuesAs::PercentOfRunningTotal:
+      return running_total_cell(g, s, ri, ci, sib, pos);
+    case ShowValuesAs::RankAscending:
+    case ShowValuesAs::RankDescending:
+      return rank_cell(g, s, ri, ci, c, group);
+    default:
+      return base_item_cell(g, s, ri, ci, c, sib, pos);
   }
-
-  if (mode == ShowValuesAs::RankAscending || mode == ShowValuesAs::RankDescending) {
-    if (!c.num()) {
-      return Cell{};
-    }
-    // Ties share a rank: count the distinct values ahead of this one.
-    std::vector<double> distinct;
-    for (const std::size_t li : sib) {
-      const Cell x = base_cell(g, s, ri, ci, li);
-      if (x.num() && !std::isnan(x.n)) {
-        distinct.push_back(x.n);
-      }
-    }
-    sort_by_index(distinct, [](double a, double b) { return a < b; });
-    distinct.erase(std::unique(distinct.begin(), distinct.end()), distinct.end());
-    std::size_t rank = 1;
-    if (!std::isnan(c.n)) {
-      rank += mode == ShowValuesAs::RankAscending
-                  ? static_cast<std::size_t>(std::lower_bound(distinct.begin(), distinct.end(), c.n) - distinct.begin())
-                  : static_cast<std::size_t>(distinct.end() - std::upper_bound(distinct.begin(), distinct.end(), c.n));
-    }
-    return make_num(static_cast<double>(rank));
-  }
-
-  // Difference / percent difference / percent of a base item.
-  std::optional<std::size_t> bq;
-  if (s.item == kShowAsBasePrev) {
-    bq = pos > 0 ? sib[pos - 1] : cur;
-  } else if (s.item == kShowAsBaseNext) {
-    bq = pos + 1 < sib.size() ? sib[pos + 1] : cur;
-  } else if (s.item_label.has_value()) {
-    for (const std::size_t li : sib) {
-      if (ax.lines[li].path[d] == *s.item_label) {
-        bq = li;
-        break;
-      }
-    }
-  }
-  const Cell b = bq.has_value() ? base_cell(g, s, ri, ci, *bq) : Cell{};
-  const bool self = bq.has_value() && *bq == cur;
-  if (mode == ShowValuesAs::DifferenceFrom) {
-    if (self) {
-      return Cell{};
-    }
-    if (c.error()) {
-      return c;
-    }
-    if (b.error()) {
-      return b;
-    }
-    return make_num(zero_if_blank(c).n - zero_if_blank(b).n);
-  }
-  if (self && mode == ShowValuesAs::PercentDifferenceFrom) {
-    return Cell{};
-  }
-  if (c.error()) {
-    return c;
-  }
-  if (b.blank()) {
-    return Cell{};
-  }
-  if (c.blank()) {
-    return make_err(ErrorCode::Null);
-  }
-  if (b.error()) {
-    return Cell{};
-  }
-  if (b.n == 0.0) {
-    return make_err(ErrorCode::Div0);
-  }
-  return make_num(mode == ShowValuesAs::PercentDifferenceFrom ? (c.n - b.n) / b.n : c.n / b.n);
 }
 
 Cell parent_axis_cell(const Grid& g, ShowValuesAs mode, std::size_t ri, std::size_t ci) {
@@ -583,8 +624,9 @@ static void apply_transforms(const PivotTable& table, const PivotCache& cache, P
       if (!ref.has_value()) {
         continue;
       }
-      BaseSpec spec{mode, *ref, df.show_as_base_item, std::nullopt,
-                    build_sibling_index(ref->on_row ? rows : cols, ref->depth)};
+      BaseSpec spec{
+          mode, *ref, df.show_as_base_item, std::nullopt, build_sibling_index(ref->on_row ? rows : cols, ref->depth),
+          {}};
       if (!spec.item.has_value()) {
         spec.item = kShowAsBasePrev;
       }
@@ -616,6 +658,9 @@ static void apply_transforms(const PivotTable& table, const PivotCache& cache, P
           grid.n[ri][ci] = from_value(*v);
         }
       }
+    }
+    if (base.has_value() && (mode == ShowValuesAs::RankAscending || mode == ShowValuesAs::RankDescending)) {
+      build_rank_values(grid, *base);
     }
     for (std::size_t ri = 0; ri < rows.lines.size(); ++ri) {
       for (std::size_t ci = 0; ci < cols.lines.size(); ++ci) {
