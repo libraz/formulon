@@ -19,8 +19,10 @@
 #include "eval/collation.h"
 #include "eval/declared_rect.h"
 #include "eval/dynamic_array/common.h"
+#include "eval/error_origin.h"
 #include "eval/error_type_code.h"
 #include "eval/eval_context.h"
+#include "eval/eval_state.h"
 #include "eval/function_registry.h"
 #include "eval/lazy_impls.h"
 #include "eval/lookups/binary_search.h"
@@ -31,6 +33,7 @@
 #include "eval/regex_lazy.h"
 #include "parser/ast.h"
 #include "utils/arena.h"
+#include "utils/resource_budget.h"
 #include "utils/status_macros.h"
 #include "value.h"
 
@@ -317,7 +320,11 @@ std::optional<Value> parse_xmatch_modes(const parser::AstNode& call, std::uint32
 struct XlookupPlan {
   Value lookup = Value::blank();
   std::vector<Value> lookup_cells;
+  // A static same-workbook return_array is read cell by cell at its walked
+  // rectangle (`return_by_reference`); any other is held in `return_cells`.
   std::vector<Value> return_cells;
+  ReferenceTable return_table;
+  bool return_by_reference = false;
   std::uint32_t r_rows = 0U;
   std::uint32_t r_cols = 0U;
   bool horizontal_lookup = false;
@@ -326,6 +333,35 @@ struct XlookupPlan {
   XMatchMode match_mode = XMatchMode::Exact;
   XSearchMode search_mode = XSearchMode::FirstToLast;
 };
+
+// True with `*table` walked when `arg` is a static same-workbook reference
+// whose expansion is not empty; its cells are then those `expand_range`
+// yields, read one at a time. Spilled, 3-D, external and computed return
+// arrays, and an empty whole-axis expansion, answer false.
+Expected<bool, ErrorCode> walked_return_table(const parser::AstNode& arg, const EvalContext& ctx,
+                                              ReferenceTable* table) {
+  // A state judging a cycle by the cells a formula reads must see the whole
+  // return_array read, as a full expansion notes it.
+  if (ctx.state() != nullptr && ctx.state()->observing_reads()) {
+    return false;
+  }
+  ASSIGN_OR_RETURN(const bool by_reference, resolve_reference_table(arg, ctx, table, TableWalk::kDeferred));
+  if (!by_reference || table->external_book != nullptr) {
+    return false;
+  }
+  ASSIGN_OR_RETURN(const auto walked, ctx.walked_range_rect(table->lhs, table->rhs));
+  if (!walked.has_value()) {
+    return false;
+  }
+  // The ceiling `expand_range` refuses the whole rectangle with.
+  if (static_cast<std::uint64_t>(walked->rows()) * walked->cols() > kMaxRangeExpansionCells) {
+    note_unknown_error_origin();
+    return ErrorCode::Calc;
+  }
+  table->walked = *walked;
+  table->walk_pending = false;
+  return true;
+}
 
 Expected<XlookupPlan, ErrorCode> plan_xlookup(const parser::AstNode& call, Arena& arena,
                                               const FunctionRegistry& registry, const EvalContext& ctx) {
@@ -361,10 +397,16 @@ Expected<XlookupPlan, ErrorCode> plan_xlookup(const parser::AstNode& call, Arena
   //    row spills horizontally), a horizontal lookup (l_rows == 1) matches
   //    columns and may carry multiple rows (the matched column spills
   //    vertically). A 1x1 lookup defaults to the vertical convention.
-  ASSIGN_OR_RETURN(auto return_resolved, resolve_range_arg(call.as_call_arg(2), arena, registry, ctx));
-  plan.r_rows = return_resolved.rows;
-  plan.r_cols = return_resolved.cols;
-  plan.return_cells = std::move(return_resolved.cells);
+  ASSIGN_OR_RETURN(plan.return_by_reference, walked_return_table(call.as_call_arg(2), ctx, &plan.return_table));
+  if (plan.return_by_reference) {
+    plan.r_rows = plan.return_table.walked.rows();
+    plan.r_cols = plan.return_table.walked.cols();
+  } else {
+    ASSIGN_OR_RETURN(auto return_resolved, resolve_range_arg(call.as_call_arg(2), arena, registry, ctx));
+    plan.r_rows = return_resolved.rows;
+    plan.r_cols = return_resolved.cols;
+    plan.return_cells = std::move(return_resolved.cells);
+  }
   plan.horizontal_lookup = l_rows == 1U && l_cols != 1U;
   // The number of result lanes parallel to the lookup axis, and the width
   // of the slice returned per match.
@@ -499,7 +541,17 @@ Value eval_xlookup_lazy(const parser::AstNode& call, Arena& arena, const Functio
   const Value& lookup = plan.lookup;
   const std::uint32_t r_cols = plan.r_cols;
   const bool horizontal_lookup = plan.horizontal_lookup;
-  const std::vector<Value>& return_cells = plan.return_cells;
+  // The return_array cell at row-major `flat` index of its r_rows x r_cols extent.
+  const auto return_cell = [&](std::size_t flat) -> Value {
+    if (!plan.return_by_reference) {
+      return plan.return_cells[flat];
+    }
+    const ReferenceTable& table = plan.return_table;
+    const auto row = static_cast<std::uint32_t>(flat / r_cols);
+    const auto col = static_cast<std::uint32_t>(flat % r_cols);
+    return read_table_cell(table, table.walked.row_first - table.declared.row_first + row,
+                           table.walked.col_first - table.declared.col_first + col, arena, registry, ctx);
+  };
 
   const auto match_one = [&](const Value& query) {
     return match_query(plan.lookup_cells, query, plan.match_mode, plan.search_mode, ctx.excel_profile());
@@ -530,10 +582,7 @@ Value eval_xlookup_lazy(const parser::AstNode& call, Arena& arena, const Functio
     // For an array-valued lookup_value, XLOOKUP returns one scalar per query
     // lane. A vertical lookup selects the first column of the matched row;
     // a horizontal lookup selects the first row of the matched column.
-    if (horizontal_lookup) {
-      return return_cells[offset];
-    }
-    return return_cells[offset * r_cols];
+    return return_cell(horizontal_lookup ? offset : offset * r_cols);
   };
 
   if (lookup.is_array()) {
@@ -577,7 +626,7 @@ Value eval_xlookup_lazy(const parser::AstNode& call, Arena& arena, const Functio
   if (plan.slice_extent == 1U) {
     // Single-cell result. `off` indexes the match axis; with a 1-lane
     // return_array the flat index is `off` regardless of orientation.
-    return return_cells[off];
+    return return_cell(off);
   }
   // Gather the matched slice with one stride: column `off` is `r_rows` cells
   // `r_cols` apart (an r_rows x 1 array); row `off` is `r_cols` adjacent cells
@@ -592,7 +641,7 @@ Value eval_xlookup_lazy(const parser::AstNode& call, Arena& arena, const Functio
     return Value::error(ErrorCode::Num);
   }
   for (std::uint32_t i = 0; i < count; ++i) {
-    buffer[i] = return_cells[start + i * stride];
+    buffer[i] = return_cell(start + i * stride);
   }
   return Value::array(out);
 }

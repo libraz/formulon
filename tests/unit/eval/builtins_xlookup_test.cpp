@@ -9,11 +9,13 @@
 #include <string>
 #include <string_view>
 
+#include "cell.h"
 #include "eval/collation.h"
 #include "eval/eval_context.h"
 #include "eval/eval_profile_scope.h"
 #include "eval/eval_state.h"
 #include "eval/function_registry.h"
+#include "eval/recalc_engine.h"
 #include "eval/tree_walker.h"
 #include "excel_profile.h"
 #include "gtest/gtest.h"
@@ -1287,6 +1289,38 @@ TEST(BuiltinsXLookup, NextLargerResultCanBeAnErrorCell) {
   const Value v = EvalSource("=XLOOKUP(95,{#N/A,20,30,40,50,60,70,80},{#N/A,20,30,40,50,60,70,80},\"nf\",1,1)");
   ASSERT_TRUE(v.is_error()) << v.debug_to_string();
   EXPECT_EQ(v.as_error(), ErrorCode::NA);
+}
+
+// The return_array is read only at the hit, yet every one of its cells stays a
+// dependency: a change to a cell the lookup did not hit still recalcs it, and
+// a later hit there reads the new value.
+TEST(XlookupRecalc, NonHitReturnCellChangeRecalcsTheLookup) {
+  Workbook wb = Workbook::create();
+  const char* const keys[] = {"a", "b", "c"};
+  for (std::uint32_t r = 0; r < 3U; ++r) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, r, 0U, Value::text(keys[r]))));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, r, 1U, Value::number(r + 1.0))));
+  }
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 3U, "=XLOOKUP(\"b\",A1:A3,B1:B3)")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  const auto d1 = [&wb]() {
+    const Cell* cell = wb.sheet(0U).cell_at(0U, 3U);
+    return cell == nullptr ? Value::blank() : cell->cached_value;
+  };
+  ASSERT_TRUE(d1().is_number());
+  EXPECT_DOUBLE_EQ(d1().as_number(), 2.0);
+
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 2U, 1U, Value::number(30.0))));
+  const auto non_hit = wb.recalc(default_registry());
+  ASSERT_TRUE(static_cast<bool>(non_hit));
+  EXPECT_EQ(non_hit.value().cells_evaluated, 1U);
+  EXPECT_DOUBLE_EQ(d1().as_number(), 2.0);
+
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 1U, 0U, Value::text("x"))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 2U, 0U, Value::text("b"))));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  ASSERT_TRUE(d1().is_number());
+  EXPECT_DOUBLE_EQ(d1().as_number(), 30.0);
 }
 
 }  // namespace
