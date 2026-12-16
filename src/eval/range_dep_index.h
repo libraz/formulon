@@ -78,6 +78,19 @@ class RangeDepIndex {
   /// Safe on an owner that was never added.
   std::vector<std::uint32_t> erase_owner(CellNodeId owner);
 
+  /// Drops `range_id` from every owner that watches it and releases it for reuse.
+  void erase_range(std::uint32_t range_id);
+
+  /// Gives each listed rectangle a new extent under the same id. The new extents must be distinct from each
+  /// other and from every rectangle not listed.
+  void move_ranges(const std::vector<std::pair<std::uint32_t, CellRangeDependency>>& moves);
+
+  /// Moves every owner `relocation` relocates to its new key. Owners it removes must be erased first.
+  void rekey_owners(const CellRelocation& relocation);
+
+  /// The rectangle interned as `range_id`.
+  const CellRangeDependency& range_of(std::uint32_t range_id) const noexcept { return ranges_[range_id].range; }
+
   /// Empties the index.
   void clear() noexcept;
 
@@ -235,6 +248,9 @@ class RangeDepIndex {
   /// Returns the id of `range`, registering it when absent (`is_new`).
   AddResult intern_range(const CellRangeDependency& range);
   void release_range(std::uint32_t range_id);
+  /// Adds or removes `range_id` in the row-band buckets its rectangle spans.
+  void band_range(std::uint32_t range_id);
+  void unband_range(std::uint32_t range_id);
 
   std::vector<RangeEntry> ranges_;
   std::vector<std::uint32_t> free_range_ids_;

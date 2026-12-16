@@ -4,6 +4,7 @@
 
 #include "eval/range_dep_index.h"
 
+#include <algorithm>
 #include <cassert>
 #include <cstdint>
 #include <utility>
@@ -31,22 +32,27 @@ RangeDepIndex::AddResult RangeDepIndex::intern_range(const CellRangeDependency& 
     ranges_.push_back(std::move(entry));
   }
   range_ids_.emplace(range, range_id);
-  const std::uint32_t first_band = band_of(range.row_first);
-  const std::uint32_t last_band = band_of(range.row_last);
-  RangeEntry& entry = ranges_[range_id];
-  if (first_band <= last_band) {
-    entry.band_positions.reserve(static_cast<std::size_t>(last_band - first_band) + 1U);
-  }
-  for (std::uint32_t band = first_band; band <= last_band; ++band) {
-    std::vector<std::uint32_t>& ids = bands_[band_bucket_key(range.sheet_id, band)];
-    entry.band_positions.push_back(ids.size());
-    ids.push_back(range_id);
-  }
+  band_range(range_id);
   ++live_range_count_;
   return AddResult{range_id, true};
 }
 
-void RangeDepIndex::release_range(std::uint32_t range_id) {
+void RangeDepIndex::band_range(std::uint32_t range_id) {
+  RangeEntry& entry = ranges_[range_id];
+  const std::uint32_t first_band = band_of(entry.range.row_first);
+  const std::uint32_t last_band = band_of(entry.range.row_last);
+  entry.band_positions.clear();
+  if (first_band <= last_band) {
+    entry.band_positions.reserve(static_cast<std::size_t>(last_band - first_band) + 1U);
+  }
+  for (std::uint32_t band = first_band; band <= last_band; ++band) {
+    std::vector<std::uint32_t>& ids = bands_[band_bucket_key(entry.range.sheet_id, band)];
+    entry.band_positions.push_back(ids.size());
+    ids.push_back(range_id);
+  }
+}
+
+void RangeDepIndex::unband_range(std::uint32_t range_id) {
   RangeEntry& entry = ranges_[range_id];
   const std::uint32_t first_band = band_of(entry.range.row_first);
   const std::uint32_t last_band = band_of(entry.range.row_last);
@@ -76,6 +82,12 @@ void RangeDepIndex::release_range(std::uint32_t range_id) {
       bands_.erase(bucket);
     }
   }
+  entry.band_positions.clear();
+}
+
+void RangeDepIndex::release_range(std::uint32_t range_id) {
+  unband_range(range_id);
+  RangeEntry& entry = ranges_[range_id];
   range_ids_.erase(entry.range);
   entry = RangeEntry{};
   free_range_ids_.push_back(range_id);
@@ -139,6 +151,64 @@ std::vector<std::uint32_t> RangeDepIndex::erase_owner(CellNodeId owner) {
   }
   ranges_by_owner_.erase(it);
   return released;
+}
+
+void RangeDepIndex::erase_range(std::uint32_t range_id) {
+  for (const CellNodeId owner : ranges_[range_id].owners) {
+    const auto it = ranges_by_owner_.find(owner);
+    assert(it != ranges_by_owner_.end());
+    std::vector<OwnedRange>& owned = it->second;
+    owned.erase(std::find_if(owned.begin(), owned.end(),
+                             [range_id](const OwnedRange& slot) { return slot.range_id == range_id; }));
+    if (owned.empty()) {
+      ranges_by_owner_.erase(it);
+    }
+  }
+  release_range(range_id);
+}
+
+void RangeDepIndex::move_ranges(const std::vector<std::pair<std::uint32_t, CellRangeDependency>>& moves) {
+  // Every old key leaves before any new one lands, so a rectangle may move onto another's old extent.
+  for (const auto& move : moves) {
+    unband_range(move.first);
+    range_ids_.erase(ranges_[move.first].range);
+  }
+  for (const auto& move : moves) {
+    ranges_[move.first].range = move.second;
+    const bool inserted = range_ids_.emplace(move.second, move.first).second;
+    assert(inserted && "moved rectangles must stay distinct");
+    (void)inserted;
+    band_range(move.first);
+  }
+}
+
+void RangeDepIndex::rekey_owners(const CellRelocation& relocation) {
+  std::vector<std::pair<CellNodeId, CellNodeId>> moved;
+  for (const auto& entry : ranges_by_owner_) {
+    CellNodeId to = entry.first;
+    const bool kept = relocation.relocate(to);
+    assert(kept && "a removed owner must be erased before the re-key");
+    (void)kept;
+    if (to != entry.first) {
+      moved.emplace_back(entry.first, to);
+    }
+  }
+  using OwnerMap = std::unordered_map<CellNodeId, std::vector<OwnedRange>, CellNodeIdHash>;
+  std::vector<OwnerMap::node_type> detached;
+  detached.reserve(moved.size());
+  for (const auto& [from, to] : moved) {
+    OwnerMap::node_type owned = ranges_by_owner_.extract(from);
+    for (const OwnedRange& slot : owned.mapped()) {
+      ranges_[slot.range_id].owners[slot.owner_index] = to;
+    }
+    owned.key() = to;
+    detached.push_back(std::move(owned));
+  }
+  for (OwnerMap::node_type& owned : detached) {
+    const bool inserted = ranges_by_owner_.insert(std::move(owned)).inserted;
+    assert(inserted);
+    (void)inserted;
+  }
 }
 
 void RangeDepIndex::clear() noexcept {
