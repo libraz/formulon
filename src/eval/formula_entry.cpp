@@ -339,33 +339,38 @@ const AstNode* call_taking(const AstNode& node, const AstNode* arg) {
 // The grammar entry parses in: a cell formula's, or a defined-name body's.
 using EntryParse = AstNode* (*)(std::string_view, Arena&, ParseFailure*);
 
+// `root`, entry-parsed from `src`, or nullptr with `*failure` set when a refusal of `diagnose_entry` applies.
+const AstNode* refuse_entry(const AstNode& root, std::string_view src, ParseFailure* failure) {
+  ParseErrorCode code = ParseErrorCode::EntryReferenceRequired;
+  const AstNode* call = nullptr;
+  if (const AstNode* arg = find_non_reference_argument(root); arg != nullptr) {
+    call = call_taking(root, arg);
+  } else if ((call = find_wrong_arity_call(root)) != nullptr) {
+    code = ParseErrorCode::EntryWrongArity;
+  } else if ((call = find_refused_error_literal(root)) != nullptr) {
+    code = ParseErrorCode::LexerInvalidErrorLiteral;
+  } else if ((call = find_anchor_array_call(root)) != nullptr) {
+    code = ParseErrorCode::EntryAnchorArrayCall;
+  } else if ((call = find_non_reference_range_endpoint(root)) != nullptr) {
+    code = ParseErrorCode::InvalidRange;
+  } else if ((call = find_overlong_external_sheet(root)) != nullptr) {
+    code = ParseErrorCode::InvalidReference;
+  } else {
+    return &root;
+  }
+  failure->code = code;
+  failure->range = call != nullptr ? call->range() : whole_text_failure(code, src).range;
+  failure->message = parser::default_message(code);
+  return nullptr;
+}
+
 const AstNode* diagnose_entry(std::string_view src, Arena& arena, bool refusals, ParseFailure* failure,
                               EntryParse parse = &parse_formula_entry_with_diagnostics) {
   const AstNode* root = parse(src, arena, failure);
   if (root == nullptr || !refusals) {
     return root;
   }
-  ParseErrorCode code = ParseErrorCode::EntryReferenceRequired;
-  const AstNode* call = nullptr;
-  if (const AstNode* arg = find_non_reference_argument(*root); arg != nullptr) {
-    call = call_taking(*root, arg);
-  } else if ((call = find_wrong_arity_call(*root)) != nullptr) {
-    code = ParseErrorCode::EntryWrongArity;
-  } else if ((call = find_refused_error_literal(*root)) != nullptr) {
-    code = ParseErrorCode::LexerInvalidErrorLiteral;
-  } else if ((call = find_anchor_array_call(*root)) != nullptr) {
-    code = ParseErrorCode::EntryAnchorArrayCall;
-  } else if ((call = find_non_reference_range_endpoint(*root)) != nullptr) {
-    code = ParseErrorCode::InvalidRange;
-  } else if ((call = find_overlong_external_sheet(*root)) != nullptr) {
-    code = ParseErrorCode::InvalidReference;
-  } else {
-    return root;
-  }
-  failure->code = code;
-  failure->range = call != nullptr ? call->range() : whole_text_failure(code, src).range;
-  failure->message = parser::default_message(code);
-  return nullptr;
+  return refuse_entry(*root, src, failure);
 }
 
 // `failure`, from `diagnose_entry` on the body of `parsed` (the caller's
@@ -409,12 +414,11 @@ std::optional<ParseFailure> refused_entry_prefix(std::string_view formula) {
 // reference spelled in the profile locale of `book` and that names a table of `book`: Excel reads
 // the typed `F[` as a row reference. Run on the text as typed, before structured references are
 // bound, so a bare `[@Col]` has no such token and text naming no table falls through to R1C1.
-std::optional<ParseFailure> refused_typed_table_reference(std::string_view formula, const Workbook& book) {
+// `root` is the entry parse of the body, or nullptr when it does not parse.
+std::optional<ParseFailure> refused_typed_table_reference(std::string_view formula, const AstNode* root,
+                                                          const Workbook& book) {
   const LocaleFacts& locale = locale_facts(book.excel_profile());
   const std::string_view body = strip_formula_prefix(formula);
-  Arena arena;
-  ParseFailure ignored;
-  const AstNode* root = parse_formula_entry_with_diagnostics(body, arena, &ignored);
   const AstNode* ref = root != nullptr ? find_refused_table_reference(
                                              *root, locale.r1c1_row, locale.r1c1_col,
                                              [](const void* ctx, std::string_view name) {
@@ -434,12 +438,11 @@ std::optional<ParseFailure> refused_typed_table_reference(std::string_view formu
 }
 
 // The refusal of typed `formula` text naming a chartsheet of `book` as the
-// sheet of a cell reference: Excel stores no formula that reads one.
-std::optional<ParseFailure> refused_chartsheet_reference(std::string_view formula, const Workbook& book) {
+// sheet of a cell reference: Excel stores no formula that reads one. `root` as
+// `refused_typed_table_reference`.
+std::optional<ParseFailure> refused_chartsheet_reference(std::string_view formula, const AstNode* root,
+                                                         const Workbook& book) {
   const std::string_view body = strip_formula_prefix(formula);
-  Arena arena;
-  ParseFailure ignored;
-  const AstNode* root = parse_formula_entry_with_diagnostics(body, arena, &ignored);
   const AstNode* ref = root != nullptr
                            ? find_reference_to_sheet(
                                  *root,
@@ -460,15 +463,22 @@ std::optional<ParseFailure> refused_chartsheet_reference(std::string_view formul
 }
 
 // The first refusal of typed `formula` by prefix, typed table reference or
-// chartsheet reference, in that order.
-std::optional<ParseFailure> refused_entry_text(std::string_view formula, const Workbook& book) {
+// chartsheet reference, in that order. Past the prefix, the body's entry
+// parse goes to `*typed` (`formula` as its text) for a later stage to reuse.
+std::optional<ParseFailure> refused_entry_text(std::string_view formula, const Workbook& book,
+                                               PreparedFormula* typed = nullptr) {
   if (std::optional<ParseFailure> refused = refused_entry_prefix(formula)) {
     return refused;
   }
-  if (std::optional<ParseFailure> refused = refused_typed_table_reference(formula, book)) {
+  PreparedFormula local;
+  PreparedFormula& parsed = typed != nullptr ? *typed : local;
+  parsed.text = std::string(formula);
+  ParseFailure ignored;
+  parsed.root = parse_formula_entry_with_diagnostics(strip_formula_prefix(parsed.text), parsed.arena, &ignored);
+  if (std::optional<ParseFailure> refused = refused_typed_table_reference(formula, parsed.root, book)) {
     return refused;
   }
-  return refused_chartsheet_reference(formula, book);
+  return refused_chartsheet_reference(formula, parsed.root, book);
 }
 
 // The refusal of an `ANCHORARRAY` call in typed `formula`, in the coordinates
@@ -492,24 +502,35 @@ std::optional<ParseFailure> refused_anchor_array_call(std::string_view formula) 
   return failure;
 }
 
-// AST of entered `formula`'s stored spelling, written to `*stored`, or
+// AST of entered `formula`'s stored spelling, both written to `*parsed`, or
 // nullptr with `*failure` placed in `caller` (the text the caller passed,
 // which `formula` binds): whitespace Excel refuses, or a stored spelling
-// `diagnose_entry` refuses, or an `ANCHORARRAY` call as typed.
-const AstNode* parse_entered_formula(std::string_view caller, std::string_view formula, Arena& arena,
-                                     std::string* stored, ParseFailure* failure,
-                                     EntryParse parse = &parse_formula_entry_with_diagnostics) {
+// `diagnose_entry` refuses, or an `ANCHORARRAY` call as typed. A `typed`
+// parse of the same body bytes is taken over instead of parsing again.
+const AstNode* parse_entered_formula(std::string_view caller, std::string_view formula, PreparedFormula* parsed,
+                                     ParseFailure* failure, EntryParse parse = &parse_formula_entry_with_diagnostics,
+                                     PreparedFormula* typed = nullptr) {
+  std::string* stored = &parsed->text;
   *stored = Workbook::normalize_formula_text(std::string(formula), Workbook::FormulaSource::kEntered);
   if (parser::has_refused_whitespace(formula, &is_builtin_function_name)) {
     *failure = whole_text_failure(ParseErrorCode::EntryRefusedWhitespace, caller);
     return nullptr;
   }
-  if (const std::optional<ParseFailure> typed = refused_anchor_array_call(formula); typed.has_value()) {
-    *failure = place_failure(caller, formula, /*refusals=*/true, *typed, parse);
+  if (const std::optional<ParseFailure> anchor = refused_anchor_array_call(formula); anchor.has_value()) {
+    *failure = place_failure(caller, formula, /*refusals=*/true, *anchor, parse);
     return nullptr;
   }
   ParseFailure raw;
-  const AstNode* root = diagnose_entry(strip_formula_prefix(*stored), arena, /*refusals=*/true, &raw, parse);
+  const std::string_view body = strip_formula_prefix(*stored);
+  const AstNode* root = nullptr;
+  if (typed != nullptr && typed->root != nullptr && strip_formula_prefix(typed->text) == body) {
+    parsed->arena = std::move(typed->arena);
+    root = refuse_entry(*typed->root, body, &raw);
+    typed->root = nullptr;
+  } else {
+    root = diagnose_entry(body, parsed->arena, /*refusals=*/true, &raw, parse);
+  }
+  parsed->root = root;
   if (root == nullptr) {
     *failure = place_failure(caller, *stored, /*refusals=*/true, raw, parse);
   }
@@ -531,12 +552,11 @@ EntryResult enter_outside_cell(const Workbook& book, EnteredCallSpellings& calls
     *failure = whole_text_failure(ParseErrorCode::EntryParamShapedName, formula);
     return EntryResult::kRefused;
   }
-  std::string normalized;
-  Arena arena;
-  if (parse_entered_formula(formula, formula, arena, &normalized, failure, parse) == nullptr) {
+  PreparedFormula parsed;
+  if (parse_entered_formula(formula, formula, &parsed, failure, parse) == nullptr) {
     return EntryResult::kRefused;
   }
-  *stored = spell_entered_names_in(book, calls, Workbook::kNoSheet, normalized);
+  *stored = spell_entered_names_in(book, calls, Workbook::kNoSheet, parsed.text);
   return EntryResult::kStored;
 }
 
@@ -578,12 +598,13 @@ std::string_view EnteredCallSpellings::spelling(const Workbook& book, std::strin
 }
 
 EntryResult enter_cell_formula(const Workbook& book, EnteredCallSpellings& calls, std::size_t sheet, std::uint32_t row,
-                               std::uint32_t col, std::string_view formula, std::string* stored,
-                               ParseFailure* failure) {
+                               std::uint32_t col, std::string_view formula, std::string* stored, ParseFailure* failure,
+                               PreparedFormula* parsed) {
   if (!sheet_names::valid_utf8(formula)) {
     return EntryResult::kInvalidUtf8;
   }
-  if (const std::optional<ParseFailure> refused = refused_entry_text(formula, book)) {
+  PreparedFormula typed;
+  if (const std::optional<ParseFailure> refused = refused_entry_text(formula, book, &typed)) {
     *failure = *refused;
     return EntryResult::kRefused;
   }
@@ -592,14 +613,17 @@ EntryResult enter_cell_formula(const Workbook& book, EnteredCallSpellings& calls
     *failure = whole_text_failure(ParseErrorCode::EntryParamShapedName, formula);
     return EntryResult::kRefused;
   }
-  std::string normalized;
   ParseFailure a1_failure;
   bool a1_failed = false;
   {
-    Arena arena;
-    const AstNode* root = parse_entered_formula(formula, bound, arena, &normalized, &a1_failure);
+    PreparedFormula a1;
+    const AstNode* root =
+        parse_entered_formula(formula, bound, &a1, &a1_failure, &parse_formula_entry_with_diagnostics, &typed);
     if (root != nullptr && !needs_r1c1_entry(*root, bound, book)) {
       *stored = with_formula_prefix(spell_entered_names_in(book, calls, sheet, bound));
+      if (parsed != nullptr) {
+        *parsed = std::move(a1);
+      }
       return EntryResult::kStored;
     }
     a1_failed = root == nullptr;
@@ -607,10 +631,13 @@ EntryResult enter_cell_formula(const Workbook& book, EnteredCallSpellings& calls
   // Excel reads text that fails as A1 again as R1C1 relative to the cell.
   std::optional<std::string> translated = translate_r1c1_entry(bound, row, col);
   if (translated) {
-    Arena arena;
+    PreparedFormula r1c1;
     ParseFailure r1c1_failure;
-    if (parse_entered_formula(*translated, *translated, arena, &normalized, &r1c1_failure) != nullptr) {
+    if (parse_entered_formula(*translated, *translated, &r1c1, &r1c1_failure) != nullptr) {
       *stored = with_formula_prefix(spell_entered_names_in(book, calls, sheet, *translated));
+      if (parsed != nullptr) {
+        *parsed = std::move(r1c1);
+      }
       return EntryResult::kStored;
     }
   }

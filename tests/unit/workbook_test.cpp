@@ -7,13 +7,16 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 
 #include "cell.h"
+#include "eval/formula_entry.h"
 #include "eval/function_registry.h"
 #include "eval/recalc_engine.h"
 #include "gtest/gtest.h"
+#include "parser/parse_status.h"
 #include "passthrough_part.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_table.h"
@@ -41,6 +44,60 @@ TEST(WorkbookTest, FormulaEntryMarksDynamicArrayFormulas) {
   EXPECT_FALSE(wb.sheet(0).cell_at(1U, 0U)->dynamic_array);
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, 0U, 0U, Value::number(1.0))));
   EXPECT_FALSE(wb.sheet(0).cell_at(0U, 0U)->dynamic_array);
+}
+
+// An entered formula prepared from its entry parse stores and closes exactly as its stored text does.
+TEST(WorkbookTest, PreparedFormulaMatchesTheTextPath) {
+  Workbook text_wb = Workbook::create();
+  Workbook prepared_wb = Workbook::create();
+  for (Workbook* wb : {&text_wb, &prepared_wb}) {
+    ASSERT_TRUE(static_cast<bool>(wb->set_cell_formula(0, 0U, 2U, "=A2+1")));
+  }
+  eval::EnteredCallSpellings calls;
+  const char* const formulas[] = {"=SEQUENCE(2)", "=A1 + 1.50", "=c1", "=sum(A1:B2)", "=@A1:A3", "=R1C2+1"};
+  std::uint32_t row = 3U;
+  for (const char* formula : formulas) {
+    SCOPED_TRACE(formula);
+    std::string stored;
+    parser::ParseFailure failure;
+    PreparedFormula parsed;
+    ASSERT_EQ(eval::enter_cell_formula(prepared_wb, calls, 0, row, 0U, formula, &stored, &failure, &parsed),
+              eval::EntryResult::kStored);
+    ASSERT_NE(parsed.root, nullptr);
+    PreparedFormula prepared = prepared_wb.prepare_formula(stored, Workbook::FormulaSource::kEntered, &parsed);
+    EXPECT_EQ(prepared_wb.formula_write_closure(0U, 0U, 0U, 1U, 0U, prepared),
+              text_wb.formula_write_closure(0U, 0U, 0U, 1U, 0U, stored));
+    PreparedFormula moved = std::move(prepared);
+    ASSERT_TRUE(static_cast<bool>(text_wb.set_cell_formula(0, row, 0U, stored)));
+    ASSERT_TRUE(static_cast<bool>(prepared_wb.set_cell_formula(0, row, 0U, std::move(moved))));
+    const Cell* expected = text_wb.sheet(0).cell_at(row, 0U);
+    const Cell* actual = prepared_wb.sheet(0).cell_at(row, 0U);
+    ASSERT_NE(actual, nullptr);
+    EXPECT_EQ(actual->formula_text, expected->formula_text);
+    EXPECT_EQ(actual->dynamic_array, expected->dynamic_array);
+    row += 3U;
+  }
+  const eval::FunctionRegistry& registry = eval::default_registry();
+  ASSERT_TRUE(static_cast<bool>(text_wb.ensure_calculated(registry)));
+  ASSERT_TRUE(static_cast<bool>(prepared_wb.ensure_calculated(registry)));
+  for (std::uint32_t r = 3U; r < row; r += 3U) {
+    EXPECT_EQ(prepared_wb.sheet(0).cell_at(r, 0U)->cached_value, text_wb.sheet(0).cell_at(r, 0U)->cached_value) << r;
+  }
+}
+
+// Text typed in its stored spelling is parsed once: entry's parse is taken over.
+TEST(WorkbookTest, PreparedFormulaTakesOverACanonicalEntryParse) {
+  Workbook wb = Workbook::create();
+  eval::EnteredCallSpellings calls;
+  std::string stored;
+  parser::ParseFailure failure;
+  PreparedFormula parsed;
+  ASSERT_EQ(eval::enter_cell_formula(wb, calls, 0, 1U, 1U, "=A1*2+SUM($A1:$E1)", &stored, &failure, &parsed),
+            eval::EntryResult::kStored);
+  const parser::AstNode* entry_root = parsed.root;
+  const PreparedFormula prepared = wb.prepare_formula(stored, Workbook::FormulaSource::kEntered, &parsed);
+  EXPECT_EQ(prepared.root, entry_root);
+  EXPECT_EQ(parsed.root, nullptr);
 }
 
 TEST(WorkbookTest, SheetCountReturnsOne) {

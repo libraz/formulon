@@ -27,6 +27,7 @@ namespace formulon {
 
 class Arena;
 class Workbook;
+struct PreparedFormula;
 
 namespace parser {
 class AstNode;
@@ -56,10 +57,13 @@ enum class EntryResult : std::uint8_t { kStored, kRefused, kInvalidUtf8 };
 
 /// Entry of `formula` at (`sheet`, `row`, `col`) of `book`. On `kStored`,
 /// `*stored` is the text to store, with one leading '='; on `kRefused`,
-/// `*failure` locates the refusal in `formula`.
+/// `*failure` locates the refusal in `formula`. On `kStored` a non-null
+/// `parsed` receives the entry parse of the reading stored, its text the
+/// normalized form that parse read (`Workbook::prepare_formula` takes it over
+/// when its own text has the same body).
 EntryResult enter_cell_formula(const Workbook& book, EnteredCallSpellings& calls, std::size_t sheet, std::uint32_t row,
                                std::uint32_t col, std::string_view formula, std::string* stored,
-                               parser::ParseFailure* failure);
+                               parser::ParseFailure* failure, PreparedFormula* parsed = nullptr);
 
 /// Entry of non-empty `formula` stored outside a cell (no structured-reference
 /// binding or R1C1 fallback; defined names looked up workbook-wide). On
