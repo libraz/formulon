@@ -272,6 +272,9 @@ class DepGraph {
   /// Whether the graph has no recorded edges.
   bool empty() const noexcept { return forward_.empty() && reverse_.empty(); }
 
+  /// Whether any node depends on itself directly. O(1).
+  bool has_self_edges() const noexcept { return self_edge_count_ != 0U; }
+
  private:
   using AdjacencyMap = std::unordered_map<CellNodeId, std::vector<CellNodeId>, CellNodeIdHash>;
 
@@ -282,20 +285,25 @@ class DepGraph {
   /// Updates the per-source counters and indexes for a provenance bit cleared from `edge`.
   void note_source_removed(const Edge& edge, DependencySource source);
 
-  /// Per-node Tarjan state; `component` indexes the closed SCC holding it.
+  /// Per-node Tarjan state; `component` indexes the closed SCC holding it
+  /// and `adjacency` is the node's dependency list.
   struct TarjanVisit {
     std::int64_t index;
     std::int64_t lowlink;
     std::size_t component;
     bool on_stack;
+    const std::vector<CellNodeId>* adjacency;
   };
   using TarjanVisits = std::unordered_map<CellNodeId, TarjanVisit, CellNodeIdHash>;
 
+  /// A condensation edge: component `first` is read by component `second`.
+  using ComponentEdge = std::pair<std::uint32_t, std::uint32_t>;
+
   /// Reorders `sccs`, given in any topological order of the condensation,
-  /// into its Kahn layers, each sorted by lowest member address. `visits`
-  /// holds exactly the subset's nodes; edges leaving it are ignored.
-  std::vector<std::vector<CellNodeId>> canonical_component_order(std::vector<std::vector<CellNodeId>> sccs,
-                                                                 const TarjanVisits& visits) const;
+  /// into its Kahn layers, each sorted by lowest member address. `edges`
+  /// holds one entry per subset edge between two different components.
+  static std::vector<std::vector<CellNodeId>> canonical_component_order(std::vector<std::vector<CellNodeId>> sccs,
+                                                                        const std::vector<ComponentEdge>& edges);
 
   void add_dependency_source(CellNodeId dependent, CellNodeId dependency, DependencySource source);
   bool remove_dependency_source(CellNodeId dependent, CellNodeId dependency, DependencySource source);
@@ -350,6 +358,8 @@ class DepGraph {
   // O(1) for both source kinds; unlike spill ownership it does not need a
   // replacement iteration index.
   std::size_t authored_edge_count_ = 0U;
+  // Edges in `edge_sources_` whose two ends are the same node.
+  std::size_t self_edge_count_ = 0U;
   // Distinct-node counter kept in sync by `add_dependency` /
   // `clear_dependencies_of` / `remove_node`. Backs the `noexcept` /
   // O(1) `node_count()` accessor; without it, that accessor would

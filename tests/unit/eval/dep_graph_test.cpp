@@ -585,6 +585,48 @@ TEST(DepGraph, TarjanSelfLoopIsSingleton) {
   EXPECT_EQ(g.dependents_of(a), std::vector<CellNodeId>{a});
 }
 
+// The self-edge flag that lets a singleton skip its dependency lookup follows
+// every way an edge enters or leaves the edge set, whatever its sources.
+TEST(DepGraph, SelfEdgeFlagFollowsEveryEdgePath) {
+  DepGraph g;
+  const CellNodeId a = Make(0, 0, 0);
+  const CellNodeId b = Make(0, 0, 1);
+  const auto cyclic = [&g](CellNodeId node) { return is_cyclic_component({node}, g); };
+  g.add_dependency(a, b);
+  EXPECT_FALSE(g.has_self_edges());
+  EXPECT_FALSE(cyclic(a));
+
+  g.add_dependency(a, a);
+  EXPECT_TRUE(g.has_self_edges());
+  EXPECT_TRUE(cyclic(a));
+  EXPECT_FALSE(cyclic(b));
+  g.replace_dynamic_dependencies(a, {a});
+  g.clear_dynamic_dependencies_of(a);
+  EXPECT_TRUE(cyclic(a)) << "the authored source still holds the edge";
+  g.clear_dependencies_of(a);
+  EXPECT_FALSE(g.has_self_edges());
+  EXPECT_FALSE(cyclic(a));
+
+  g.replace_dynamic_dependencies(a, {a, b});
+  EXPECT_TRUE(cyclic(a));
+  g.replace_dynamic_dependencies(a, {b});
+  EXPECT_FALSE(g.has_self_edges());
+
+  // One edge counts once, however many times or through however many sources it is added.
+  g.add_dependency(b, b);
+  g.add_dependency(b, b);
+  g.replace_dynamic_dependencies(b, {b});
+  g.add_dependency(a, a);
+  g.clear_dependencies_of(a);
+  EXPECT_TRUE(g.has_self_edges()) << "b's self-edge is still there";
+  g.remove_node(b);
+  EXPECT_FALSE(g.has_self_edges());
+
+  g.add_dependency(a, a);
+  g.clear();
+  EXPECT_FALSE(g.has_self_edges());
+}
+
 TEST(DepGraph, TarjanSimpleCycleTwoNodes) {
   DepGraph g;
   CellNodeId a = Make(0, 0, 0);

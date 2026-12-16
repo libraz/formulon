@@ -69,6 +69,7 @@ void DepGraph::clear() noexcept {
   forward_.clear();
   reverse_.clear();
   edge_sources_.clear();
+  self_edge_count_ = 0U;
   spill_footprint_edges_.clear();
   dynamic_by_dependent_.clear();
   dynamic_edge_count_ = 0U;
@@ -136,6 +137,9 @@ void DepGraph::add_dependency_source(CellNodeId dependent, CellNodeId dependency
   const bool dependent_was_known = is_known(dependent);
   const bool dependency_was_known = is_known(dependency);
   edge_sources_.emplace(edge, bit);
+  if (dependent == dependency) {
+    ++self_edge_count_;
+  }
   note_source_added(edge, source);
   forward_[dependent].push_back(dependency);
   reverse_[dependency].push_back(dependent);
@@ -161,6 +165,9 @@ bool DepGraph::remove_dependency_source(CellNodeId dependent, CellNodeId depende
     return false;
   }
   edge_sources_.erase(existing);
+  if (dependent == dependency) {
+    --self_edge_count_;
+  }
 
   const bool dependent_was_known = is_known(dependent);
   const bool dependency_was_known = is_known(dependency);
@@ -346,6 +353,9 @@ void DepGraph::clear_outgoing_sources(CellNodeId dependent, const std::vector<Ce
     }
     edge_set_changed = true;
     edge_sources_.erase(edge);
+    if (dependent == dependency) {
+      --self_edge_count_;
+    }
 
     // Targets are distinct, so each reverse bucket is edited once; the source list is compacted below.
     erase_adjacent(reverse_, dependency, dependent);
@@ -447,6 +457,9 @@ void sort_unique_cell_ids(std::vector<CellNodeId>& cells) {
 bool is_cyclic_component(const std::vector<CellNodeId>& component, const DepGraph& graph) noexcept {
   if (component.size() != 1U) {
     return component.size() > 1U;
+  }
+  if (!graph.has_self_edges()) {
+    return false;
   }
   const CellNodeId only = component.front();
   const std::vector<CellNodeId>& dependencies = graph.dependencies_of_ref(only);
@@ -587,13 +600,16 @@ std::vector<std::vector<CellNodeId>> DepGraph::tarjan_scc_subset(
   frames.reserve(nodes.size());
 
   std::vector<std::vector<CellNodeId>> sccs;
+  std::vector<ComponentEdge> component_edges;
+  std::vector<const TarjanVisit*> closing;
   std::int64_t next_index = 0;
   // Element addresses of an unordered_map survive rehashing.
   const auto discover = [&](CellNodeId node) {
-    TarjanVisit* visit = &visits.emplace(node, TarjanVisit{next_index, next_index, 0U, true}).first->second;
+    const std::vector<CellNodeId>* adjacency = &dependencies_of_ref(node);
+    TarjanVisit* visit = &visits.emplace(node, TarjanVisit{next_index, next_index, 0U, true, adjacency}).first->second;
     ++next_index;
     dfs_component_stack.emplace_back(node, visit);
-    frames.push_back(Frame{visit, &dependencies_of_ref(node), 0U});
+    frames.push_back(Frame{visit, adjacency, 0U});
   };
 
   for (CellNodeId root : nodes) {
@@ -628,14 +644,26 @@ std::vector<std::vector<CellNodeId>> DepGraph::tarjan_scc_subset(
           // Root of an SCC — pop everything down to `finished`.
           const std::size_t component_index = sccs.size();
           std::vector<CellNodeId> component;
+          closing.clear();
           while (true) {
             const std::pair<CellNodeId, TarjanVisit*> popped = dfs_component_stack.back();
             dfs_component_stack.pop_back();
             popped.second->on_stack = false;
             popped.second->component = component_index;
             component.push_back(popped.first);
+            closing.push_back(popped.second);
             if (popped.second == finished) {
               break;
+            }
+          }
+          // Every subset dependency of a closing member is already visited and, unless in this component, closed.
+          for (const TarjanVisit* member : closing) {
+            for (const CellNodeId dependency : *member->adjacency) {
+              const auto it = visits.find(dependency);
+              if (it != visits.end() && it->second.component != component_index) {
+                component_edges.emplace_back(static_cast<std::uint32_t>(it->second.component),
+                                             static_cast<std::uint32_t>(component_index));
+              }
             }
           }
           // Pop order follows the DFS, which starts from whatever order the
@@ -662,23 +690,27 @@ std::vector<std::vector<CellNodeId>> DepGraph::tarjan_scc_subset(
   // The order decides which of two overlapping spill producers with no edge
   // between them commits first, so it is re-derived from the edge set and
   // the addresses alone.
-  return canonical_component_order(std::move(sccs), visits);
+  return canonical_component_order(std::move(sccs), component_edges);
 }
 
 std::vector<std::vector<CellNodeId>> DepGraph::canonical_component_order(std::vector<std::vector<CellNodeId>> sccs,
-                                                                         const TarjanVisits& visits) const {
+                                                                         const std::vector<ComponentEdge>& edges) {
   const std::size_t count = sccs.size();
-  std::vector<std::vector<std::size_t>> successors(count);
+  // Successor lists in one array: component c's readers are successors[first[c] .. first[c + 1]).
+  std::vector<std::size_t> first(count + 1U, 0U);
   std::vector<std::size_t> in_degree(count, 0U);
+  for (const ComponentEdge& edge : edges) {
+    ++first[edge.first + 1U];
+    ++in_degree[edge.second];
+  }
   for (std::size_t i = 0; i < count; ++i) {
-    for (const CellNodeId member : sccs[i]) {
-      for (const CellNodeId dependency : dependencies_of_ref(member)) {
-        const auto it = visits.find(dependency);
-        if (it != visits.end() && it->second.component != i) {
-          successors[it->second.component].push_back(i);
-          ++in_degree[i];
-        }
-      }
+    first[i + 1U] += first[i];
+  }
+  std::vector<std::uint32_t> successors(edges.size());
+  {
+    std::vector<std::size_t> fill(first.begin(), first.end() - 1);
+    for (const ComponentEdge& edge : edges) {
+      successors[fill[edge.first]++] = edge.second;
     }
   }
 
@@ -703,9 +735,10 @@ std::vector<std::vector<CellNodeId>> DepGraph::canonical_component_order(std::ve
     sort_index_order(frontier, make_index_less(earlier));
     next_frontier.clear();
     for (const std::uint32_t current : frontier) {
-      for (const std::size_t successor : successors[current]) {
+      for (std::size_t k = first[current]; k < first[current + 1U]; ++k) {
+        const std::uint32_t successor = successors[k];
         if (--in_degree[successor] == 0U) {
-          next_frontier.push_back(static_cast<std::uint32_t>(successor));
+          next_frontier.push_back(successor);
         }
       }
       ordered.push_back(std::move(sccs[current]));
