@@ -18,6 +18,7 @@
 #include "tests/oracle/workbook_builder_internal.h"
 #include "utils/a1_ref.h"
 #include "utils/status_macros.h"
+#include "utils/subnormal_flush.h"
 #include "value.h"
 
 namespace formulon {
@@ -41,8 +42,9 @@ namespace {
 /// producing a literal `Value` here -- a formula's result depends on the
 /// rest of the workbook, not just its own record.
 Expected<Value, Error> value_from_record(const JsonValue& rec, Workbook* workbook, const std::string& where) {
+  // A written subnormal is stored as 0, as Excel and the set_number setters do.
   if (rec.is_number()) {
-    return Value::number(rec.as_number());
+    return Value::number(flush_subnormal(rec.as_number()));
   }
   if (rec.is_bool()) {
     return Value::boolean(rec.as_bool());
@@ -69,7 +71,7 @@ Expected<Value, Error> value_from_record(const JsonValue& rec, Workbook* workboo
     if (val_v == nullptr || !val_v->is_number()) {
       return invalid(where + ": number cell missing numeric 'value'");
     }
-    return Value::number(val_v->as_number());
+    return Value::number(flush_subnormal(val_v->as_number()));
   }
   if (kind == "bool") {
     if (val_v == nullptr || !val_v->is_bool()) {
