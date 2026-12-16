@@ -625,6 +625,7 @@ Expected<void, Error> RecalcEngine::evaluate_dirty_components_locked(
   // Tracks which dirty cells the component walk evaluated, so the sweep below can pick up dirty cells with no graph
   // edges.
   std::unordered_set<CellNodeId, CellNodeIdHash> visited;
+  visited.reserve(closure != nullptr ? closure->size() : dirty_.size());
   for (const std::vector<CellNodeId>& component : sccs) {
     // Skip components with no dirty member (inside the closure, when restricted): their cells are up to date or are
     // left dirty for a later pass.
