@@ -105,14 +105,7 @@ std::vector<std::string_view> split_sections(std::string_view fmt) {
   for (std::size_t i = 0; i < fmt.size();) {
     const char c = fmt[i];
     if (c == '"') {
-      // Skip to closing quote.
-      ++i;
-      while (i < fmt.size() && fmt[i] != '"') {
-        ++i;
-      }
-      if (i < fmt.size()) {
-        ++i;
-      }
+      i = past_closer(fmt, i, '"');
       continue;
     }
     if (c == '\\' || (c == '!' && bang_escape)) {
@@ -130,12 +123,7 @@ std::vector<std::string_view> split_sections(std::string_view fmt) {
     }
     if (c == '[') {
       // Skip to matching `]` so e.g. `[赤]` does not interact with `;`.
-      while (i < fmt.size() && fmt[i] != ']') {
-        ++i;
-      }
-      if (i < fmt.size()) {
-        ++i;
-      }
+      i = past_closer(fmt, i, ']');
       continue;
     }
     if (c == ';') {

@@ -161,8 +161,7 @@ LocalizedFormat localize_format(std::string_view fmt, FormatDialect dialect, Exc
       blank_run_groups = false;
     }
     if (c == '"') {
-      const std::size_t close = s.find('"', i + 1);
-      const std::size_t end = close == std::string_view::npos ? s.size() : close + 1;
+      const std::size_t end = past_closer(s, i, '"');
       out.append(s.substr(i, end - i));
       i = end;
       continue;

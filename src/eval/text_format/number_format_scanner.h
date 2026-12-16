@@ -30,6 +30,13 @@ namespace number_format_detail {
 // the tokenizer, so literal token offsets remain stable for the whole parse.
 std::string normalize_fullwidth_format_syntax(std::string_view fmt, std::string_view literal_glyphs);
 
+// Returns the offset just past the first `closer` after the opener at `open`,
+// or `fmt.size()` when nothing closes it.
+inline std::size_t past_closer(std::string_view fmt, std::size_t open, char closer) noexcept {
+  const std::size_t close = fmt.find(closer, open + 1);
+  return close == std::string_view::npos ? fmt.size() : close + 1;
+}
+
 // Returns the byte width of the UTF-8 scalar beginning at `i`, or one byte for
 // malformed/truncated input. Callers use this for payload consumption so a
 // multibyte literal is never split into independent escape tokens.
