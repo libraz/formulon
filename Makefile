@@ -13,6 +13,7 @@ CLANG_TIDY ?= clang-tidy
 # Node.js binary. Overridable so CI can dodge emsdk's bundled non-executable
 # `node` shim (see release.yml's `make CMAKE=... NODE=...` pattern).
 NODE ?= node
+EMCC ?= emcc
 
 # Python formatter/linter. Two config scopes, resolved by ruff's
 # closest-config discovery:
@@ -338,6 +339,8 @@ test-wasm:
 	FORMULON_WASM_BUILD_DIR="$(WASM_THREADS_BUILD_DIR)" FORMULON_WASM_THREADS=1 $(NODE) tests/wasm/run.mjs
 	$(NODE) $(WASM_BUILD_DIR)/stack_probe.js
 	$(NODE) $(WASM_THREADS_BUILD_DIR)/stack_probe.js
+# The public C header must hold its layout asserts on wasm32 too.
+	$(EMCC) -std=c11 -fsyntax-only -Isrc tests/c_api/formulon_c_header_compile.c
 
 # -- Declaration files ----------------------------------------------------
 # `make dts` -> assemble src/wasm/formulon.d.ts and packages/npm-native/index.d.ts
