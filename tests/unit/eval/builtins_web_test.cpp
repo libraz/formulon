@@ -1,6 +1,6 @@
 //
 // Tests for the Web-category built-ins:
-//   * ENCODEURL   -- real impl (RFC 3986 percent-encoding, uppercase hex).
+//   * ENCODEURL   -- real impl (RFC 3986 percent-encoding, uppercase hex; #NAME? on Mac).
 //   * FILTERXML   -- real impl (pugixml + XPath 1.0).
 //   * WEBSERVICE  -- deterministic #VALUE! stub (#NAME? on Mac).
 //   * PY          -- deterministic #NAME? stub.
@@ -120,6 +120,14 @@ TEST(BuiltinsWebEncodeUrl, ArityMismatchSurfacesValue) {
   const Value v = EvalSource("=ENCODEURL(\"a\",\"b\")");
   ASSERT_TRUE(v.is_error());
   EXPECT_EQ(v.as_error(), ErrorCode::Value);
+}
+
+TEST(BuiltinsWebEncodeUrl, MacProfileReturnsName) {
+  for (const char* src : {"=ENCODEURL(\"a b\")", "=ENCODEURL(1/0)", "=ENCODEURL()"}) {
+    const Value v = EvalOnHost(ExcelHost::kMac365, src);
+    ASSERT_TRUE(v.is_error()) << src;
+    EXPECT_EQ(v.as_error(), ErrorCode::Name) << src;
+  }
 }
 
 // ---------------------------------------------------------------------------

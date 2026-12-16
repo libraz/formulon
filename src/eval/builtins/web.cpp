@@ -287,7 +287,7 @@ void register_web_builtins(FunctionRegistry& registry) {
   // network I/O and embeds no Python runtime, so WEBSERVICE is `#VALUE!` and
   // PY is `#NAME?` (Excel's offline-service surface).
   static constexpr builtins_detail::BuiltinRegistration functions[] = {
-      {"ENCODEURL", 1u, 1u, &EncodeUrl},
+      builtins_detail::absent_on_mac({"ENCODEURL", 1u, 1u, &EncodeUrl}),
       builtins_detail::absent_on_mac(builtins_detail::array_result({"FILTERXML", 2u, 2u, &FilterXml})),
       builtins_detail::absent_on_mac({"WEBSERVICE", 1u, 1u, &builtins_detail::fixed_error_stub<ErrorCode::Value>}),
       {"PY", 1u, 1u, &builtins_detail::fixed_error_stub<ErrorCode::Name>},
