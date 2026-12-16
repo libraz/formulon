@@ -138,24 +138,6 @@ static Value variance_or_stdev(const std::vector<double>& xs, bool sample, bool 
                                                                  : numeric_aggregate_kernels::run_variance(xs, sample));
 }
 
-Value percentile_inc_sorted(const std::vector<double>& xs, double k) {
-  // Delegates to the shared kernel; callers (`PercentileInc`, `QuartileInc`)
-  // have already guaranteed `xs` is non-empty and `k in [0, 1]`, so the
-  // kernel's domain guards are no-ops on this path. The kernel returns
-  // `Expected<double, ErrorCode>` so we lift through `finalize_expected`:
-  // `#NUM!` on failure or a non-finite interpolated blend.
-  return builtins_detail::finalize_expected(numeric_aggregate_kernels::percentile_sorted_inc(xs, k));
-}
-
-Value percentile_exc_sorted(const std::vector<double>& xs, double k) {
-  // Same delegation pattern as `percentile_inc_sorted`. The shared kernel
-  // enforces the exclusive-method boundary check `idx < 1 || idx >= n`
-  // (matching Mac Excel 365's `#NUM!` at the open-interval boundaries),
-  // so callers do not have to re-validate `k` against `1/(n+1)` or
-  // `n/(n+1)` themselves.
-  return builtins_detail::finalize_expected(numeric_aggregate_kernels::percentile_sorted_exc(xs, k));
-}
-
 ModeFrequencies build_mode_frequencies(const std::vector<double>& xs) {
   ModeFrequencies freq;
   std::vector<numeric_aggregate_kernels::ValueRun> runs = numeric_aggregate_kernels::group_equal_values(xs);

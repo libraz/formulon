@@ -11,8 +11,7 @@
 //
 // Registration lives in the sibling `stats.cpp` translation unit; the
 // shared helpers (`collect_numerics`, `collect_direct_scalar_coerced`,
-// `build_mode_frequencies`, `percentile_inc_sorted`, `percentile_exc_sorted`)
-// are declared in `stats/stats_helpers.h` so this TU can call them by
+// `build_mode_frequencies`) are declared in `stats/stats_helpers.h` so this TU can call them by
 // reference without owning their bodies.
 
 #include <algorithm>
@@ -165,12 +164,15 @@ static Expected<std::vector<double>, ErrorCode> sorted_data(const Value* args, s
   return xs;
 }
 
-// Interpolates percentile `k` of sorted data; an empty slice is `#NUM!`.
+// Interpolates percentile `k` of sorted data; an empty slice is `#NUM!`. The
+// exclusive kernel refuses a rank outside (1, n) with `#NUM!`; either kernel
+// gives `#NUM!` on a non-finite blend.
 static Value percentile_of_sorted(const std::vector<double>& xs, double k, bool exclusive) {
   if (xs.empty()) {
     return Value::error(ErrorCode::Num);
   }
-  return exclusive ? percentile_exc_sorted(xs, k) : percentile_inc_sorted(xs, k);
+  return builtins_detail::finalize_expected(exclusive ? numeric_aggregate_kernels::percentile_sorted_exc(xs, k)
+                                                      : numeric_aggregate_kernels::percentile_sorted_inc(xs, k));
 }
 
 // Shared body of PERCENTILE.INC / PERCENTILE.EXC: the trailing argument is `k`;

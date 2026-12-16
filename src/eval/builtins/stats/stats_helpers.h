@@ -149,20 +149,6 @@ struct ModeFrequencies {
 // groups by first occurrence.
 ModeFrequencies build_mode_frequencies(const std::vector<double>& xs);
 
-// PERCENTILE.INC / QUARTILE.INC kernel: linear interpolation across an
-// already-sorted slice. Callers must pre-sort `xs` and guarantee
-// `!xs.empty()` and `k in [0, 1]`. Returns `#NUM!` only on a non-finite
-// blend (`Inf - Inf`); the empty-input and out-of-range guards live at
-// the callsites.
-Value percentile_inc_sorted(const std::vector<double>& xs, double k);
-
-// PERCENTILE.EXC / QUARTILE.EXC kernel: exclusive interpolation across an
-// already-sorted slice. Callers must pre-sort `xs` and guarantee
-// `!xs.empty()`. The shared kernel applies the open-interval boundary
-// check (`pos < 1 || pos >= n`) and returns `#NUM!` at or beyond the
-// boundary, matching Mac Excel 365.
-Value percentile_exc_sorted(const std::vector<double>& xs, double k);
-
 // Inverse standard-normal CDF, `stats::normal_quantile`. Callers must
 // guarantee `0 < p < 1`; `p <= 0` or `p >= 1` should surface `#NUM!` before
 // calling in.
