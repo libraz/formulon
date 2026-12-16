@@ -48,8 +48,8 @@ struct SheetView {
   /// stored. Matches Excel's "100%" default.
   static constexpr std::uint32_t kDefaultZoomScale = 100U;
   /// The zoom percentages a view can hold; a stored scale outside them is not usable.
-  static constexpr std::uint32_t kMinZoomScale = 10U;
-  static constexpr std::uint32_t kMaxZoomScale = 400U;
+  static constexpr std::uint32_t kMinZoomScale = 10U;   // @limit: excel
+  static constexpr std::uint32_t kMaxZoomScale = 400U;  // @limit: excel
 
   std::uint32_t zoom_scale = kDefaultZoomScale;
   /// A chartsheet's `zoomToFit`: the chart is sized to the window. Always
