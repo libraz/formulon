@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "io/color_spec_xml.h"
+#include "io/ooxml_defs.h"
 #include "io/styles_vocab.h"
 #include "io/xml_utils.h"
 #include "io/xsd_bool.h"
@@ -712,7 +713,7 @@ void NormalizeStyleIndices(StylesTable& table) {
 
 Expected<StylesTable, Error> read_styles(const std::vector<std::uint8_t>& styles_bytes) {
   pugi::xml_document doc;
-  RETURN_IF_ERROR(load_xml_buffer(doc, styles_bytes, "styles_reader", "styles.xml"));
+  RETURN_IF_ERROR(load_xml_part(doc, styles_bytes, "styles_reader", "styles.xml", kNsSpreadsheetMl));
   pugi::xml_node root = doc.child("styleSheet");
   if (!root) {
     return make_error(FormulonErrorCode::kIoContentTypeInvalid, "styles.xml: missing <styleSheet> root",
