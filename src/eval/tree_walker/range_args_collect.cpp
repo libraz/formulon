@@ -212,7 +212,7 @@ RangeArgOutcome collect_range_arg(const FunctionDef& def, const parser::AstNode&
         target = wb->sheet_by_name(anchor_sheet);
       }
     }
-    if (target == nullptr || anchor_row >= Sheet::kMaxRows || anchor_col >= Sheet::kMaxCols) {
+    if (target == nullptr || !Sheet::coord_in_grid(anchor_row, anchor_col)) {
       return absorb_error_outcome(def, Value::error(spill_err), values, result);
     }
     // Copied out under the sheet lock, with Text payloads re-homed into

@@ -482,8 +482,7 @@ bool structured_ref_rect(const parser::AstNode& node, const WalkState& state, st
   if (rect.sheet_index >= kRangeNodeSheetId) {
     return false;
   }
-  if (rect.row_first >= Sheet::kMaxRows || rect.row_last >= Sheet::kMaxRows ||  //
-      rect.col_first >= Sheet::kMaxCols || rect.col_last >= Sheet::kMaxCols) {
+  if (!Sheet::coord_in_grid(rect.row_first, rect.col_first) || !Sheet::coord_in_grid(rect.row_last, rect.col_last)) {
     return false;
   }
   *out_sheet_id = static_cast<std::uint16_t>(rect.sheet_index);
@@ -826,7 +825,7 @@ void walk_spill_ref(const parser::AstNode& node, WalkState& state) {
     return;
   }
   const parser::Reference& ref = node.as_spill_ref();
-  if (ref.row >= Sheet::kMaxRows || ref.col >= Sheet::kMaxCols) {
+  if (!Sheet::coord_in_grid(ref.row, ref.col)) {
     return;
   }
   std::uint16_t sheet_id = state.current_sheet_id;

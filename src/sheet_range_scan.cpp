@@ -322,7 +322,7 @@ std::uint64_t Sheet::cells_in_range(std::uint32_t first_row, std::uint32_t first
 
 void Sheet::read_range(std::uint32_t first_row, std::uint32_t last_row, std::uint32_t first_col, std::uint32_t last_col,
                        Arena& text_arena, std::vector<Value>& out, std::vector<std::size_t>& formula_indices) const {
-  if (first_row > last_row || first_col > last_col || last_row >= kMaxRows || last_col >= kMaxCols) {
+  if (!rect_in_grid(first_row, first_col, last_row, last_col)) {
     return;
   }
   const std::lock_guard<std::mutex> guard(*spill_mutex_);

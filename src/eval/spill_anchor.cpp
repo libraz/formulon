@@ -40,7 +40,7 @@ ArrayValue* project_spill_at_anchor(std::string_view sheet, std::uint32_t row, s
       return nullptr;
     }
   }
-  if (row >= Sheet::kMaxRows || col >= Sheet::kMaxCols) {
+  if (!Sheet::coord_in_grid(row, col)) {
     *out_err = ErrorCode::Ref;
     return nullptr;
   }

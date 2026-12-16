@@ -534,7 +534,7 @@ bool Sheet::commit_spill(std::uint32_t anchor_row, std::uint32_t anchor_col, std
     assert(false && "commit_spill: cells.size() does not match rows*cols");
     return false;
   }
-  if (anchor_row >= kMaxRows || anchor_col >= kMaxCols) {
+  if (!coord_in_grid(anchor_row, anchor_col)) {
     assert(false && "commit_spill: anchor out of bounds");
     return false;
   }
