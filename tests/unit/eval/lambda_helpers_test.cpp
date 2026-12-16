@@ -195,6 +195,31 @@ TEST(LambdaHelpersByRow, MissingCallableIsCalc) {
   }
 }
 
+TEST(LambdaHelpersByRow, LambdaResultIsACalcElement) {
+  // A callable returning a LAMBDA fills that element with #CALC!; the other elements keep their values.
+  for (const char* src :
+       {"=BYROW({1;2},LAMBDA(r,IF(r=1,LAMBDA(x,x),5)))", "=MAP({1;2},LAMBDA(v,IF(v=1,LAMBDA(x,x),5)))",
+        "=MAKEARRAY(2,1,LAMBDA(r,c,IF(r=1,LAMBDA(x,x),5)))", "=SCAN(0,{1;2},LAMBDA(a,v,IF(v=1,LAMBDA(x,x),5)))"}) {
+    const Value v = EvalSrc(src);
+    ASSERT_TRUE(v.is_array()) << src << ": " << v.debug_to_string();
+    ASSERT_EQ(v.as_array_rows(), 2U) << src;
+    ASSERT_EQ(v.as_array_cols(), 1U) << src;
+    ASSERT_TRUE(v.as_array_cells()[0].is_error()) << src;
+    EXPECT_EQ(v.as_array_cells()[0].as_error(), ErrorCode::Calc) << src;
+    ASSERT_TRUE(v.as_array_cells()[1].is_number()) << src;
+    EXPECT_EQ(v.as_array_cells()[1].as_number(), 5.0) << src;
+  }
+}
+
+TEST(LambdaHelpersByRow, MultiCellArrayOutranksALambdaElement) {
+  for (const char* src :
+       {"=BYROW({1;2},LAMBDA(r,IF(r=1,LAMBDA(x,x),{1,2})))", "=BYROW({1;2},LAMBDA(r,IF(r=1,{1,2},LAMBDA(x,x))))"}) {
+    const Value v = EvalSrc(src);
+    ASSERT_TRUE(v.is_error()) << src;
+    EXPECT_EQ(v.as_error(), ErrorCode::Calc) << src;
+  }
+}
+
 TEST(LambdaHelpersByRow, ByrowSingleColumnInputUnwrapsTo1x1) {
   // 3x1 input, lambda body `row*10` broadcasts over the 1x1 row slice and
   // produces a 1x1 Array per iteration. Mac Excel anchor-unwraps that to a

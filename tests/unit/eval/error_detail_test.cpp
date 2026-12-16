@@ -206,6 +206,18 @@ TEST(ErrorDetail, ByRowMultiCellResultSubTypeFollowsItsOrigin) {
   ExpectDetail(wb, 6U, kC, ErrorCode::Calc, Shape::kSubType, 1U);
 }
 
+TEST(ErrorDetail, LambdaElementIsCalcSubTypeTwentyFour) {
+  Workbook wb = Book();
+  Set(wb, 0U, kC, "=BYROW({1;2},LAMBDA(r,IF(r=1,LAMBDA(x,x),5)))");
+  Set(wb, 4U, kC, "=REDUCE(0,{1;2},LAMBDA(a,v,LAMBDA(x,x)))");
+  Set(wb, 6U, kC, "=MAP({1;2},LAMBDA(v,IF(v=1,LAMBDA(x,x),{1,2})))");
+  Recalc(wb);
+  ExpectDetail(wb, 0U, kC, ErrorCode::Calc, Shape::kSubType, 24U);
+  ExpectDetail(wb, 4U, kC, ErrorCode::Calc, Shape::kSubType, 24U);
+  // A multi-cell array element fails the whole call, whichever element came first.
+  ExpectDetail(wb, 6U, kC, ErrorCode::Calc, Shape::kSubType, 1U);
+}
+
 TEST(ErrorDetail, CommittedSpillAnchorKeepsItsElementsOrigin) {
   Workbook wb = Book();
   // Every element is an empty FILTER; the spill commits and its anchor holds the first.

@@ -344,13 +344,23 @@ TEST(RichValueErrorWriter, CByrowCallable) {
 }
 
 // A callable returning a multi-cell reference is #CALC! subType 2, a multi-cell array subType 1.
-// C6 / C7 (a callable returning a LAMBDA) are left out, and with them their rich value.
+// C6 / C7 (a callable returning a LAMBDA) spill two rows into the formula below: #SPILL!.
 TEST(RichValueErrorWriter, CByrowMultiCell) {
-  WriterCase c = Golden("c_byrow_multi_cell",
-                        {"Sheet1!C1", "Sheet1!C2", "Sheet1!C3", "Sheet1!C4", "Sheet1!C5", "Sheet1!C8", "Sheet1!C9"},
-                        {"Sheet1!C6", "Sheet1!C7"});
-  c.compare_parts = false;
-  ExpectWriterGolden(c);
+  ExpectWriterGolden(Golden("c_byrow_multi_cell", {"Sheet1!C1", "Sheet1!C2", "Sheet1!C3", "Sheet1!C4", "Sheet1!C5",
+                                                   "Sheet1!C6", "Sheet1!C7", "Sheet1!C8", "Sheet1!C9"}));
+}
+
+// A callable returning a LAMBDA leaves a #CALC! subType 24 element; a multi-cell array element is subType 1
+// for the whole call. BYROW / BYCOL / MAP / SCAN here, MAKEARRAY / REDUCE below.
+TEST(RichValueErrorWriter, CLambdaElement) {
+  ExpectWriterGolden(Golden("c_lambda_element", {"Sheet1!E1", "Sheet1!E2", "Sheet1!G1", "Sheet1!G2", "Sheet1!I1",
+                                                 "Sheet1!I2", "Sheet1!K1", "Sheet1!M1", "Sheet1!E10", "Sheet1!F10",
+                                                 "Sheet1!I10", "Sheet1!I11", "Sheet1!M10", "Sheet1!M11"}));
+}
+
+TEST(RichValueErrorWriter, CLambdaElementFold) {
+  ExpectWriterGolden(Golden("c_lambda_element_fold", {"Sheet1!E1", "Sheet1!E2", "Sheet1!G1", "Sheet1!G2", "Sheet1!I1",
+                                                      "Sheet1!K1", "Sheet1!M1", "Sheet1!O1"}));
 }
 
 TEST(RichValueErrorWriter, PlainValue) {

@@ -62,16 +62,22 @@ Value unwrap_1x1_array(const Value& v) {
 }
 
 // Stores a lambda result into one output slot: an error lands verbatim, a 1x1
-// Array is anchor-unwrapped. False when the result is a multi-cell Array or a
-// lambda value, which has no single-cell slot; the caller surfaces #CALC!.
+// Array is anchor-unwrapped, and a lambda value is a #CALC! (subType 24) element.
+// False when the result is a multi-cell Array, which has no single-cell slot;
+// the caller surfaces #CALC! for the whole call.
 bool store_scalar_result(const Value& res, Value* slot) {
   if (res.is_error()) {
     *slot = res;
     return true;
   }
   const Value scalar_res = unwrap_1x1_array(res);
-  if (scalar_res.is_array() || scalar_res.is_lambda()) {
+  if (scalar_res.is_array()) {
     return false;
+  }
+  if (scalar_res.is_lambda()) {
+    note_calc_sub_type(24U);
+    *slot = Value::error(ErrorCode::Calc);
+    return true;
   }
   *slot = scalar_res;
   return true;
@@ -299,10 +305,10 @@ Value byrow_or_bycol(const parser::AstNode& call, bool by_row, Arena& arena, con
     // Each row / column is reduced independently, so an error lands in that
     // slice's output cell only. Short-circuiting the whole call would hide
     // the other slices' results, which Excel still spills. A 1x1 Array is
-    // anchor-unwrapped; a multi-cell Array or lambda has no slot (#CALC!):
+    // anchor-unwrapped; a multi-cell Array has no slot (#CALC!):
     // subType 2 for a multi-cell reference, 1 for a multi-cell array.
     if (!store_scalar_result(res, &out_cells[i])) {
-      note_calc_sub_type(res_is_ref || res.is_lambda() ? 2U : 1U);
+      note_calc_sub_type(res_is_ref ? 2U : 1U);
       return Value::error(ErrorCode::Calc);
     }
   }
