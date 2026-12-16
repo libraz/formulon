@@ -264,7 +264,7 @@ namespace {
 /// A series input: reference text (an empty one is refused), or the read-back shape `{ kind, formula, literal }`.
 fm_chart_data_source_spec_t read_source(JsNarrowNumericReader& r, Arena& arena, const val& v, const char* field) {
   fm_chart_data_source_spec_t spec{};
-  if (!v.typeOf().strictlyEquals(val("object"))) {
+  if (!js_is_object_type(v)) {
     arena.push_back(r.string_value(v, field));
     spec.kind = FM_CHART_SOURCE_KIND_REF;
     spec.formula = arena.back().c_str();
@@ -304,7 +304,7 @@ fm_chart_data_source_spec_t read_source(JsNarrowNumericReader& r, Arena& arena, 
 /// kind is left for the C ABI to reject.
 fm_chart_title_t read_title(JsNarrowNumericReader& r, Arena& arena, const val& v, const char* field) {
   fm_chart_title_t t{};
-  if (v.typeOf().strictlyEquals(val("object"))) {
+  if (js_is_object_type(v)) {
     t.kind = r.i32(v, "kind", -1, "kind");
     arena.push_back(r.string(v, "text", "text"));
     t.text = arena.back().c_str();
@@ -556,7 +556,7 @@ uint32_t JsWorkbook::insertChart(uint32_t sheet, val options) {
     record_invalid_handle();
     return 0U;
   }
-  if (!options.typeOf().strictlyEquals(val("object"))) {
+  if (!js_is_object_type(options)) {
     record_type_error("Sheet.addChart input must be an object");
     return 0U;
   }

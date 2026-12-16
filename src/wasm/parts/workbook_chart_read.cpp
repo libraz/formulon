@@ -241,7 +241,7 @@ val drawing_color_to_val(const fm_drawing_color_t& color) {
     const fm_color_transform_t& t = color.transforms[i];
     val item = val::object();
     item.set("name", val(string_from_cstr(t.name)));
-    item.set("value", t.has_value != 0 ? val(t.value) : val::null());
+    js_set_present_or_null(item, "value", t.has_value, t.value);
     push(transforms, item);
   }
   o.set("transforms", transforms);
@@ -253,8 +253,8 @@ val drawing_color_to_val(const fm_drawing_color_t& color) {
   } else {
     o.set("resolved", val::null());
   }
-  o.set("resolvedTransparencyPct",
-        color.has_resolved_transparency_pct != 0 ? val(color.resolved_transparency_pct) : val::null());
+  js_set_present_or_null(o, "resolvedTransparencyPct", color.has_resolved_transparency_pct,
+                         color.resolved_transparency_pct);
   return o;
 }
 
@@ -397,8 +397,8 @@ val plot_to_val(const fm_chart_t* chart, size_t index, fm_status_t& rc) {
     return val::object();
   }
   val o = fields_to_val(&p, kPlotRd);
-  o.set("extendedLayout", p.extended_layout != FM_CHART_EXTENDED_LAYOUT_ABSENT ? val(p.extended_layout) : val::null());
-  o.set("barDirection", p.bar_direction == FM_CHART_BAR_DIRECTION_ABSENT ? val::null() : val(p.bar_direction));
+  js_set_unless_absent(o, "extendedLayout", p.extended_layout, FM_CHART_EXTENDED_LAYOUT_ABSENT);
+  js_set_unless_absent(o, "barDirection", p.bar_direction, FM_CHART_BAR_DIRECTION_ABSENT);
   o.set("varyColors", val(p.vary_colors == FM_TRISTATE_TRUE));
   val axis_ids = val::array();
   for (size_t i = 0; i < p.axis_id_count; ++i) {
@@ -527,7 +527,7 @@ val data_series_to_val(const fm_chart_data_t* data, size_t index, fm_status_t& r
   val o = val::object();
   o.set("plotIndex", val(s.plot_index));
   o.set("seriesId", val(s.series_id));
-  o.set("name", s.name != nullptr ? val(std::string(s.name)) : val::null());
+  o.set("name", js_cstr_nullable(s.name));
   o.set("numberFormat", val(string_from_cstr(s.number_format)));
   o.set("xNumberFormat", cstr_or_null(s.x_number_format));
   o.set("filtered", val(s.filtered != 0));
@@ -601,7 +601,7 @@ val chart_data_to_val(const fm_chart_data_t* data, fm_status_t& rc) {
     push(series, data_series_to_val(data, i, rc));
   }
   o.set("series", series);
-  o.set("titleText", info.title_text != nullptr ? val(std::string(info.title_text)) : val::null());
+  o.set("titleText", js_cstr_nullable(info.title_text));
 
   val axis_titles = val::array();
   for (size_t i = 0; i < info.axis_title_count; ++i) {

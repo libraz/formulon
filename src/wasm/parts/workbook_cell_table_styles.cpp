@@ -41,7 +41,7 @@ emscripten::val table_style_to_val(const fm_table_style_t& style) {
     emscripten::val e = emscripten::val::object();
     e.set("type", element.type);
     e.set("size", element.size);
-    e.set("dxfIndex", element.has_dxf_index != 0 ? emscripten::val(element.dxf_index) : emscripten::val::null());
+    js_set_present_or_null(e, "dxfIndex", element.has_dxf_index, element.dxf_index);
     elements.call<void>("push", e);
   }
   o.set("elements", elements);

@@ -48,6 +48,14 @@ enum ArgumentErrorKind : int32_t {
   kArgumentErrorAccess = 2,
 };
 
+/// Largest `uint8_t`, as the double bound handed to the numeric readers.
+// @limit: format
+constexpr double kMaxU8 = 255.0;
+
+/// Largest `uint16_t`, as the double bound handed to the numeric readers.
+// @limit: format
+constexpr double kMaxU16 = 65535.0;
+
 }  // namespace
 
 // `success` reports whether the operation itself completed. A completed
@@ -184,6 +192,18 @@ EM_JS(int32_t, fm_wasm_copy_safe_bytes,
 // clang-format on
 
 EM_JS_DEPS(fm_wasm_safe_bytes, "$Emval");
+
+bool js_is_object_type(const emscripten::val& value) {
+  return value.typeOf().strictlyEquals(emscripten::val("object"));
+}
+
+bool js_is_integer(const emscripten::val& value) {
+  return emscripten::val::global("Number").call<bool>("isInteger", value);
+}
+
+bool js_is_function(const emscripten::val& value) {
+  return value.typeOf().strictlyEquals(emscripten::val("function"));
+}
 
 bool js_value_present(const emscripten::val& value) {
   return !value.isUndefined() && !value.isNull();
@@ -476,7 +496,7 @@ uint32_t JsNarrowNumericReader::required_u32(const emscripten::val& owner, const
 }
 
 int32_t JsNarrowNumericReader::i32_value(const emscripten::val& value, int32_t dflt, const char* field) {
-  return static_cast<int32_t>(integer_value(value, dflt, field, -2147483648.0, 2147483647.0));
+  return static_cast<int32_t>(integer_value(value, dflt, field, -2147483648.0, kMaxI32));
 }
 
 int64_t JsNarrowNumericReader::i64(const emscripten::val& owner, const char* key, int64_t dflt, const char* field) {
@@ -606,9 +626,7 @@ emscripten::val JsNarrowNumericReader::value(const emscripten::val& owner, const
     reject_type(field != nullptr ? field : key, "an object");
     return emscripten::val::undefined();
   }
-  const emscripten::val type = owner.typeOf();
-  const std::string type_name = type.as<std::string>();
-  if (type_name != "object" && type_name != "function") {
+  if (!js_is_object_type(owner) && !js_is_function(owner)) {
     reject_type(field != nullptr ? field : key, "an object");
     return emscripten::val::undefined();
   }
@@ -684,7 +702,7 @@ bool JsNarrowNumericReader::require_object(const emscripten::val& value, const c
   if (!ok()) {
     return false;
   }
-  if (js_value_present(value) && value.typeOf().strictlyEquals(emscripten::val("object"))) {
+  if (js_value_present(value) && js_is_object_type(value)) {
     return true;
   }
   reject_type(field, "an object");
@@ -785,7 +803,7 @@ emscripten::val translate_cf_match(const fm_cf_match_info_t& m) {
   out.set("priority", m.priority);
   switch (m.kind) {
     case FM_CF_MATCH_KIND_DIFFERENTIAL_FORMAT:
-      out.set("dxfIndex", m.has_dxf_index != 0 ? emscripten::val(m.dxf_index) : emscripten::val::null());
+      js_set_present_or_null(out, "dxfIndex", m.has_dxf_index, m.dxf_index);
       break;
     case FM_CF_MATCH_KIND_COLOR_SCALE:
       out.set("color", js_color_spec(m.color));
@@ -832,7 +850,7 @@ emscripten::val spill_info_to_val(const fm_spill_info_t& info) {
   anchor.set("col", info.anchor.col);
   item.set("anchor", anchor);
   item.set("blocked", info.blocked != 0);
-  item.set("cause", info.cause != FM_SPILL_CAUSE_ABSENT ? emscripten::val(info.cause) : emscripten::val::null());
+  js_set_unless_absent(item, "cause", info.cause, FM_SPILL_CAUSE_ABSENT);
   item.set("rect", cell_rect_to_val(info.rect));
   return item;
 }
@@ -854,8 +872,7 @@ emscripten::val pivot_cell_to_val(const fm_pivot_cell_info_t& cell) {
   item.set("depth", cell.depth);
   js_set_cstr_or_null(item, "fieldName", cell.field_name);
   js_set_cstr_or_null(item, "numberFormat", cell.number_format);
-  item.set("expansion", cell.expansion != FM_PIVOT_CELL_EXPANSION_ABSENT ? emscripten::val(cell.expansion)
-                                                                         : emscripten::val::null());
+  js_set_unless_absent(item, "expansion", cell.expansion, FM_PIVOT_CELL_EXPANSION_ABSENT);
   return item;
 }
 
@@ -1117,6 +1134,14 @@ emscripten::val print_titles_to_val(const fm_print_titles_t& titles) {
 
 emscripten::val cstr_or_null(const char* s) {
   return s != nullptr && s[0] != '\0' ? emscripten::val(std::string(s)) : emscripten::val::null();
+}
+
+void js_set_unless_absent(emscripten::val& o, const char* key, int32_t value, int32_t absent) {
+  o.set(key, value != absent ? emscripten::val(value) : emscripten::val::null());
+}
+
+emscripten::val js_cstr_nullable(const char* s) {
+  return s != nullptr ? emscripten::val(std::string(s)) : emscripten::val::null();
 }
 
 void js_set_cstr_or_null(emscripten::val& o, const char* key, const char* s) {

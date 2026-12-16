@@ -70,7 +70,7 @@ FilterOperand pull_filter_operand(JsNarrowNumericReader& reader, const emscripte
   }
   if (value.isNumber()) {
     const double number = value.as<double>();
-    if (integral && number >= -2147483648.0 && number <= 2147483647.0 && std::floor(number) == number) {
+    if (integral && number >= -2147483648.0 && number <= kMaxI32 && std::floor(number) == number) {
       out.kind = FM_PIVOT_FILTER_OPERAND_KIND_INT;
       out.as_int = static_cast<int32_t>(number);
     } else {
@@ -571,7 +571,7 @@ uint32_t JsWorkbook::pivotFieldAddItem(uint32_t sheet, uint32_t pivotIndex, uint
   // `item` is a new item's name, or `{ cacheIndex }` for the cache's shared item at that position.
   std::size_t out = 0;
   fm_status_t rc = 0;
-  if (item.typeOf().strictlyEquals(emscripten::val("object"))) {
+  if (js_is_object_type(item)) {
     JsNarrowNumericReader reader("Pivot.addFieldItem");
     const uint32_t cacheIndex = reader.required_u32(item, "cacheIndex", "item.cacheIndex");
     if (!reader.ok()) {

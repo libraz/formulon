@@ -55,8 +55,7 @@ emscripten::val reject(int32_t kind, const std::string& message) {
 
 bool options_object(const emscripten::val& options, const char* call, emscripten::val* out) {
   *out = js_object_or_empty(options);
-  if (out->typeOf().strictlyEquals(emscripten::val("object")) &&
-      !emscripten::val::global("Array").call<bool>("isArray", *out)) {
+  if (js_is_object_type(*out) && !emscripten::val::global("Array").call<bool>("isArray", *out)) {
     return true;
   }
   reject(kReferenceTypeError, binding::argument_message(call, "options", "must be an object"));
@@ -109,7 +108,7 @@ emscripten::val JsWorkbook::parseReference(const std::string& text, emscripten::
     return val::undefined();
   }
   val out = val::object();
-  out.set("sheetName", ref.sheet_name != nullptr ? val(std::string(ref.sheet_name)) : val::null());
+  out.set("sheetName", js_cstr_nullable(ref.sheet_name));
   out.set("rect", cell_rect_to_val(ref.rect));
   return out;
 }

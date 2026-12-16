@@ -50,17 +50,13 @@ using formulon::c_api::kBindingInvalidHandle;
 // @limit: format
 constexpr double kMaxSafeInteger = 9007199254740991.0;
 
-/// Largest `uint8_t`, as the double bound handed to the numeric readers.
-// @limit: format
-constexpr double kMaxU8 = 255.0;
-
-/// Largest `uint16_t`, as the double bound handed to the numeric readers.
-// @limit: format
-constexpr double kMaxU16 = 65535.0;
-
 /// Largest `uint32_t`, as the double bound handed to the numeric readers.
 // @limit: format
 constexpr double kMaxU32 = 4294967295.0;
+
+/// Largest `int32_t`, as the double bound handed to the numeric readers.
+// @limit: format
+constexpr double kMaxI32 = 2147483647.0;
 
 // ---- Value-object mirrors -----------------------------------------------
 //
@@ -178,6 +174,15 @@ emscripten::val optional_or_null(fm_status_t rc, int32_t present, emscripten::va
 
 /// Returns true when a JS value is neither `undefined` nor `null`.
 bool js_value_present(const emscripten::val& value);
+
+/// `typeof value === "object"` (so `null` and arrays count); never runs user code.
+bool js_is_object_type(const emscripten::val& value);
+
+/// `Number.isInteger(value)`.
+bool js_is_integer(const emscripten::val& value);
+
+/// `typeof value === "function"`; never runs user code.
+bool js_is_function(const emscripten::val& value);
 
 /// Returns `value`, or a fresh empty object when it is `undefined` or `null`.
 emscripten::val js_object_or_empty(const emscripten::val& value);
@@ -508,6 +513,9 @@ inline void js_set_cstr_fields(emscripten::val& o, const JsStrField (&fields)[N]
 /// an absent string attribute as "".
 emscripten::val cstr_or_null(const char* s);
 
+/// `s` as a JS string, `null` when `s` is NULL; an empty string stays "".
+emscripten::val js_cstr_nullable(const char* s);
+
 /// Sets `o[key]` to `cstr_or_null(s)`.
 void js_set_cstr_or_null(emscripten::val& o, const char* key, const char* s);
 
@@ -528,6 +536,9 @@ inline void js_set_present_or_null(emscripten::val& o, const char* key, int32_t 
     o.set(key, emscripten::val::null());
   }
 }
+
+/// Sets `o[key]` to `value`, or `null` when it equals the `absent` sentinel.
+void js_set_unless_absent(emscripten::val& o, const char* key, int32_t value, int32_t absent);
 
 /// Builds the JS mirror of a colour specification. Reads emit it
 /// unconditionally so a get / edit / add cycle passes the theme or

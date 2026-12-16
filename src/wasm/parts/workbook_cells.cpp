@@ -235,8 +235,7 @@ emscripten::val JsWorkbook::getLambdaText(uint32_t sheet, uint32_t row, uint32_t
   const char* text = nullptr;
   const fm_status_t rc =
       handle_ != nullptr ? fm_sheet_get_lambda_text(handle_, sheet, row, col, &present, &text) : kBindingInvalidHandle;
-  return optional_or_null(rc, present,
-                          rc == 0 && present != 0 ? emscripten::val(std::string(text)) : emscripten::val::null());
+  return optional_or_null(rc, present, rc == 0 && present != 0 ? js_cstr_nullable(text) : emscripten::val::null());
 }
 
 // ---- Iteration / metadata accessors -------------------------------------
@@ -689,8 +688,7 @@ namespace {
 
 emscripten::val formula_or_null(fm_status_t rc, int32_t present, const char* formula) {
   const bool has_formula = rc == 0 && present != 0 && formula != nullptr;
-  return optional_or_null(rc, has_formula ? 1 : 0,
-                          has_formula ? emscripten::val(std::string(formula)) : emscripten::val::null());
+  return optional_or_null(rc, has_formula ? 1 : 0, has_formula ? js_cstr_nullable(formula) : emscripten::val::null());
 }
 
 emscripten::val display_text_val(const char* text, int32_t display_status) {
@@ -707,13 +705,26 @@ bool js_optional_index(const emscripten::val& v, double dflt, double max, double
     *out = dflt;
     return true;
   }
-  const emscripten::val number = emscripten::val::global("Number");
-  if (!number.call<bool>("isInteger", v)) {
+  if (!js_is_integer(v)) {
     return false;
   }
   const double d = v.as<double>();
   *out = d;
   return d >= 0.0 && d <= max;
+}
+
+/// Reads the paging `cursor` / `limit` options; records a RangeError naming `op` and returns false on a bad one.
+bool read_paging_options(const char* op, const emscripten::val& cursor, const emscripten::val& limit,
+                         double* cursor_value, double* limit_value) {
+  if (!js_optional_index(cursor, 0.0, kMaxSafeInteger, cursor_value)) {
+    record_range_error((std::string(op) + " options.cursor must be an integer").c_str());
+    return false;
+  }
+  if (!js_optional_index(limit, 0.0, kMaxU32, limit_value)) {
+    record_range_error((std::string(op) + " options.limit must be an integer").c_str());
+    return false;
+  }
+  return true;
 }
 
 /// Builds the `{ cells, nextCursor }` record of a cell-range page and destroys the page.
@@ -734,7 +745,7 @@ emscripten::val cells_page_to_val(fm_cell_range_t* page) {
     emscripten::val cell = emscripten::val::object();
     cell.set("row", row);
     cell.set("col", col);
-    cell.set("formula", formula != nullptr ? emscripten::val(std::string(formula)) : emscripten::val::null());
+    cell.set("formula", js_cstr_nullable(formula));
     cell.set("value", value_to_val(v));
     cells.call<void>("push", cell);
   }
@@ -771,12 +782,7 @@ emscripten::val JsWorkbook::getCellsInRange(uint32_t sheet, emscripten::val rang
   }
   double cursor_value = 0.0;
   double limit_value = 0.0;
-  if (!js_optional_index(cursor, 0.0, kMaxSafeInteger, &cursor_value)) {
-    record_range_error("Sheet.getCellsInRange options.cursor must be an integer");
-    return emscripten::val::undefined();
-  }
-  if (!js_optional_index(limit, 0.0, kMaxU32, &limit_value)) {
-    record_range_error("Sheet.getCellsInRange options.limit must be an integer");
+  if (!read_paging_options("Sheet.getCellsInRange", cursor, limit, &cursor_value, &limit_value)) {
     return emscripten::val::undefined();
   }
   JsNarrowNumericReader reader("Sheet.getCellsInRange");
@@ -799,12 +805,7 @@ emscripten::val JsWorkbook::listInvalidCells(uint32_t sheet, emscripten::val cur
   }
   double cursor_value = 0.0;
   double limit_value = 0.0;
-  if (!js_optional_index(cursor, 0.0, kMaxSafeInteger, &cursor_value)) {
-    record_range_error("Sheet.getInvalidCells options.cursor must be an integer");
-    return emscripten::val::undefined();
-  }
-  if (!js_optional_index(limit, 0.0, kMaxU32, &limit_value)) {
-    record_range_error("Sheet.getInvalidCells options.limit must be an integer");
+  if (!read_paging_options("Sheet.getInvalidCells", cursor, limit, &cursor_value, &limit_value)) {
     return emscripten::val::undefined();
   }
   fm_cell_range_t* page = nullptr;

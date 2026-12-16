@@ -91,8 +91,8 @@ fm_drawing_anchor_t pull_drawing_anchor(JsNarrowNumericReader& reader, const ems
 
 /// True when `options` is absent or an object; an array is refused with a TypeError naming `call`.
 bool options_is_object(const emscripten::val& options, const char* call) {
-  if (!js_value_present(options) || (options.typeOf().strictlyEquals(emscripten::val("object")) &&
-                                     !emscripten::val::global("Array").call<bool>("isArray", options))) {
+  if (!js_value_present(options) ||
+      (js_is_object_type(options) && !emscripten::val::global("Array").call<bool>("isArray", options))) {
     return true;
   }
   record_type_error(binding::argument_message(call, "options", "must be an object").c_str());

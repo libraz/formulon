@@ -215,7 +215,7 @@ int32_t save_format(const emscripten::val& format) {
     return FM_WORKBOOK_FORMAT_XLSX;
   }
   const double value = format.as<double>();
-  return value >= 0.0 && value <= 2147483647.0 ? static_cast<int32_t>(value) : -1;
+  return value >= 0.0 && value <= kMaxI32 ? static_cast<int32_t>(value) : -1;
 }
 
 }  // namespace
@@ -357,7 +357,7 @@ bool read_defined_name_input(const emscripten::val& input, JsNarrowNumericReader
   int32_t local_sheet_id = FM_DEFINED_NAME_SCOPE_WORKBOOK;
   if (js_value_present(scope)) {
     const uint32_t sheet = reader.u32_value(scope, 0U, "scope");
-    if (reader.ok() && sheet > 2147483647U) {
+    if (reader.ok() && sheet > static_cast<uint32_t>(kMaxI32)) {
       reader.fail_range("scope", "[0, 2147483647]");
     }
     local_sheet_id = static_cast<int32_t>(sheet);
@@ -533,9 +533,8 @@ bool read_recalc_thread_count(const emscripten::val& threadCount, const std::str
     record_type_error((method + " threadCount must be a number").c_str());
     return false;
   }
-  const emscripten::val number = emscripten::val::global("Number");
   const double requested = threadCount.as<double>();
-  if (!number.call<bool>("isInteger", threadCount)) {
+  if (!js_is_integer(threadCount)) {
     record_range_error((method + " threadCount must be an integer").c_str());
     return false;
   }

@@ -513,8 +513,7 @@ emscripten::val JsWorkbook::getNumFmt(uint32_t num_fmt_id) const {
   const char* s = nullptr;
   const fm_status_t rc =
       handle_ != nullptr ? fm_workbook_get_number_format(handle_, num_fmt_id, &present, &s) : kBindingInvalidHandle;
-  return optional_or_null(rc, present,
-                          rc == 0 && present != 0 ? emscripten::val(std::string(s)) : emscripten::val::null());
+  return optional_or_null(rc, present, rc == 0 && present != 0 ? js_cstr_nullable(s) : emscripten::val::null());
 }
 
 namespace {
@@ -555,8 +554,7 @@ emscripten::val JsWorkbook::getDxf(uint32_t dxf_index) const {
   o.set("font", d.has_font != 0 ? js_font_record(d.font) : emscripten::val::null());
   o.set("fill", d.has_fill != 0 ? js_fill_record(d.fill) : emscripten::val::null());
   o.set("border", d.has_border != 0 ? js_border_record(d.border) : emscripten::val::null());
-  o.set("numberFormat",
-        d.number_format != nullptr ? emscripten::val(std::string(d.number_format)) : emscripten::val::null());
+  o.set("numberFormat", js_cstr_nullable(d.number_format));
   o.set("alignment", d.alignment_xml != nullptr && d.alignment_xml[0] != '\0' ? dxf_alignment_to_val(d.alignment_xml)
                                                                               : emscripten::val::null());
   o.set("protection", d.protection_xml != nullptr && d.protection_xml[0] != '\0'

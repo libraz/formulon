@@ -72,7 +72,7 @@ emscripten::val cfvo_to_js(const fm_cfvo_t& cfvo) {
   emscripten::val out = emscripten::val::object();
   out.set("type", static_cast<uint32_t>(cfvo.type));
   out.set("gte", cfvo.gte != FM_TRISTATE_FALSE);
-  out.set("value", cfvo.value != nullptr ? emscripten::val(std::string(cfvo.value)) : emscripten::val::null());
+  out.set("value", js_cstr_nullable(cfvo.value));
   return out;
 }
 
@@ -169,7 +169,7 @@ emscripten::val cf_rule_to_val(const fm_cf_rule_t& rule) {
   item.set("equalAverage", above_average_rule ? emscripten::val(rule.equal_average != 0) : null);
   js_set_present_or_null(item, "stdDev", above_average_rule ? rule.has_std_dev : 0, rule.std_dev);
   // An empty text is a value (an empty operand); only a NULL pointer reads as absent.
-  item.set("text", rule.text != nullptr ? emscripten::val(std::string(rule.text)) : null);
+  item.set("text", js_cstr_nullable(rule.text));
   js_set_present_or_null(item, "timePeriod", rule.has_time_period, static_cast<uint32_t>(rule.time_period));
   if (rule.color_scale_count > 0 && rule.color_scale_thresholds != nullptr && rule.color_scale_colors != nullptr) {
     emscripten::val color_scale = emscripten::val::object();

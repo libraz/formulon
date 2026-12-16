@@ -36,15 +36,6 @@ namespace formulon {
 namespace wasm {
 namespace parts {
 
-namespace {
-
-/// `typeof value === 'function'`, which never runs user code.
-bool is_js_function(const emscripten::val& value) {
-  return value.typeOf().as<std::string>() == "function";
-}
-
-}  // namespace
-
 // ---- Iterative-progress callback bridge --------------------------------
 //
 // The callback belongs to the wrapper, not to the module: the C ABI
@@ -97,7 +88,7 @@ void JsWorkbook::setIterativeProgress(emscripten::val cb) {
     return;
   }
   // Rejected at install, as on the Node surface; the installed callback stays.
-  if (!is_js_function(cb)) {
+  if (!js_is_function(cb)) {
     record_type_error("Workbook.setIterativeProgress callback must be a function or null");
     return;
   }
@@ -143,7 +134,7 @@ void set_log_sink(emscripten::val sink) {
     succeeded(fm_set_log_sink(nullptr, nullptr));
     return;
   }
-  if (!is_js_function(sink)) {
+  if (!js_is_function(sink)) {
     record_type_error("Formulon.setLogSink sink must be a function");
     return;
   }

@@ -43,11 +43,6 @@ emscripten::val drawing_color_val(const fm_drawing_color_t& color) {
   return color.base.kind == FM_COLOR_KIND_NONE ? emscripten::val::null() : drawing_color_to_val(color);
 }
 
-/// `value` when `has` is set, else `null`.
-emscripten::val optional_number(int32_t has, double value) {
-  return has != 0 ? emscripten::val(value) : emscripten::val::null();
-}
-
 emscripten::val shape_to_val(const fm_shape_info_t& s) {
   emscripten::val o = emscripten::val::object();
   o.set("objectId", s.object_id);
@@ -67,16 +62,14 @@ emscripten::val shape_to_val(const fm_shape_info_t& s) {
     adjust.set(s.adjust_values[i].name, s.adjust_values[i].value);
   }
   o.set("adjustValues", adjust);
-  o.set("textVert", s.text_vert == FM_SHAPE_TEXT_VERT_ABSENT ? emscripten::val::null() : emscripten::val(s.text_vert));
-  o.set("textAnchor",
-        s.text_anchor == FM_SHAPE_TEXT_ANCHOR_ABSENT ? emscripten::val::null() : emscripten::val(s.text_anchor));
-  o.set("textAlign",
-        s.text_align == FM_SHAPE_TEXT_ALIGN_ABSENT ? emscripten::val::null() : emscripten::val(s.text_align));
-  o.set("textInsetLeftPt", optional_number(s.has_text_inset_left_pt, s.text_inset_left_pt));
-  o.set("textInsetTopPt", optional_number(s.has_text_inset_top_pt, s.text_inset_top_pt));
-  o.set("textInsetRightPt", optional_number(s.has_text_inset_right_pt, s.text_inset_right_pt));
-  o.set("textInsetBottomPt", optional_number(s.has_text_inset_bottom_pt, s.text_inset_bottom_pt));
-  o.set("fontSizePt", optional_number(s.has_font_size_pt, s.font_size_pt));
+  js_set_unless_absent(o, "textVert", s.text_vert, FM_SHAPE_TEXT_VERT_ABSENT);
+  js_set_unless_absent(o, "textAnchor", s.text_anchor, FM_SHAPE_TEXT_ANCHOR_ABSENT);
+  js_set_unless_absent(o, "textAlign", s.text_align, FM_SHAPE_TEXT_ALIGN_ABSENT);
+  js_set_present_or_null(o, "textInsetLeftPt", s.has_text_inset_left_pt, s.text_inset_left_pt);
+  js_set_present_or_null(o, "textInsetTopPt", s.has_text_inset_top_pt, s.text_inset_top_pt);
+  js_set_present_or_null(o, "textInsetRightPt", s.has_text_inset_right_pt, s.text_inset_right_pt);
+  js_set_present_or_null(o, "textInsetBottomPt", s.has_text_inset_bottom_pt, s.text_inset_bottom_pt);
+  js_set_present_or_null(o, "fontSizePt", s.has_font_size_pt, s.font_size_pt);
   o.set("fontColor", drawing_color_val(s.font_color));
   return o;
 }
@@ -298,8 +291,8 @@ emscripten::val sparkline_group_to_val(fm_sparkline_group_t g, emscripten::val s
   o.set("rightToLeft", g.right_to_left != 0);
   o.set("minAxisType", g.min_axis_type);
   o.set("maxAxisType", g.max_axis_type);
-  o.set("manualMin", g.has_manual_min != 0 ? emscripten::val(g.manual_min) : emscripten::val::null());
-  o.set("manualMax", g.has_manual_max != 0 ? emscripten::val(g.manual_max) : emscripten::val::null());
+  js_set_present_or_null(o, "manualMin", g.has_manual_min, g.manual_min);
+  js_set_present_or_null(o, "manualMax", g.has_manual_max, g.manual_max);
   o.set("dateAxis", g.date_axis != 0);
   js_set_cstr_or_null(o, "dateAxisRef", g.date_axis_ref);
   o.set("lineWidthPt", g.line_width_pt);
