@@ -42,13 +42,14 @@ Modes:
 from __future__ import annotations
 
 import argparse
+import functools
 import os
 import re
 import subprocess
 import sys
 from collections import defaultdict
 from pathlib import Path
-from typing import Callable, Dict, Iterable, Iterator, List, NamedTuple, Optional, Sequence, Set, Tuple
+from typing import Callable, Dict, FrozenSet, Iterable, Iterator, List, NamedTuple, Optional, Sequence, Set, Tuple
 
 try:
     from tools.yaml_load import load_yaml
@@ -299,18 +300,37 @@ def _alternation(names: Iterable[str]) -> str:
     return "|".join(re.escape(n) for n in sorted(names, key=len, reverse=True))
 
 
+_WORD_RE = re.compile(r"\w+")
+
+
+def _words(text: str) -> FrozenSet[str]:
+    return frozenset(_WORD_RE.findall(text))
+
+
+@functools.lru_cache(maxsize=None)
+def _compile(pattern: str, names: Tuple[str, ...], flags: int) -> "re.Pattern[str]":
+    return re.compile(pattern.replace("NAME", f"(?P<name>{_alternation(names)})"), flags)
+
+
 class Form(NamedTuple):
-    """One textual form: a regex with group `name`, rewritten through `table`.
+    """One textual form: a pattern whose `NAME` matches a key of `table`, rewritten through it.
 
     Without `template` only the `name` group changes; with it the whole match
     becomes `template` formatted with the new name and the match's groups.
+    Every pattern bounds `NAME` by non-word characters, so a key can match only
+    where it is a whole word: the regex is compiled over the keys the text holds.
     """
 
-    regex: "re.Pattern[str]"
+    pattern: str
+    flags: int
     table: Dict[str, str]
+    keys: FrozenSet[str]
     template: Optional[str] = None
 
-    def apply(self, text: str) -> Tuple[str, int]:
+    def apply(self, text: str, words: Optional[FrozenSet[str]] = None) -> Tuple[str, int]:
+        present = self.keys & (words if words is not None else _words(text))
+        if not present:
+            return text, 0
         count = 0
 
         def repl(m: "re.Match[str]") -> str:
@@ -326,14 +346,17 @@ class Form(NamedTuple):
             whole = m.group(0)
             return whole[: start - base] + new + whole[end - base :]
 
-        return self.regex.sub(repl, text), count
+        regex = _compile(self.pattern, tuple(sorted(present)), self.flags)
+        return regex.sub(repl, text), count
 
 
 def _form(pattern: str, table: Dict[str, str], flags: int = 0, template: Optional[str] = None) -> Optional[Form]:
     if not table:
         return None
-    regex = re.compile(pattern.replace("NAME", f"(?P<name>{_alternation(table)})"), flags)
-    return Form(regex, table, template)
+    bad = [k for k in table if not _WORD_RE.fullmatch(k)]
+    if bad:
+        raise SystemExit(f"apply_renames: {bad[0]!r} is not a single word")
+    return Form(pattern, flags, table, frozenset(table), template)
 
 
 class Forms(NamedTuple):
@@ -434,10 +457,12 @@ Counts = Dict[str, int]
 
 
 def _run(forms: Sequence[Form], text: str, counts: Counts, label: str) -> str:
+    words = _words(text)
     for form in forms:
-        text, n = form.apply(text)
+        text, n = form.apply(text, words)
         if n:
             counts[label] = counts.get(label, 0) + n
+            words = _words(text)
     return text
 
 

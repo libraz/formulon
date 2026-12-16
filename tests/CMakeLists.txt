@@ -844,6 +844,13 @@ add_test(
   COMMAND ${FORMULON_TEST_PYTHON} ${CMAKE_SOURCE_DIR}/tools/api/apply_renames.py --check-fields
   WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
 )
+# No released former name survives anywhere in the tree.
+add_test(
+  NAME ApiRenamesCheck
+  COMMAND ${FORMULON_TEST_PYTHON} ${CMAKE_SOURCE_DIR}/tools/api/apply_renames.py --check
+  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+)
+set_tests_properties(ApiRenamesCheck PROPERTIES LABELS "SLOW")
 # The CHANGELOG and the upgrade guide name only current or previous-release
 # identifiers; the unit tests include the check over the repository's files.
 add_test(
