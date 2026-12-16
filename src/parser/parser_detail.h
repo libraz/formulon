@@ -75,9 +75,10 @@ inline bool IsPathSeparator(char c) noexcept {
   return kPathSeparators.find(c) != std::string_view::npos;
 }
 
-// Book index and `[index]!` spelling of the formula's own workbook in a stored
-// defined-name reference (`[0]!Name`).
+// Book index, `[index]` and `[index]!` spellings of the formula's own workbook
+// in a stored defined-name reference (`[0]!Name`).
 inline constexpr std::string_view kSelfBookIndex = "0";
+inline constexpr std::string_view kSelfBookBracket = "[0]";
 inline constexpr std::string_view kSelfBookQualifier = "[0]!";
 
 // Sentinel for a lexer error with no source byte position.
@@ -190,6 +191,36 @@ inline std::uint64_t DecodeDigitRunClamped(std::string_view digits, std::uint64_
     value = value * 10u + static_cast<std::uint32_t>(c - '0');
   }
   return value;
+}
+
+// Splits a whole run of the shape `$?letters$?digits` (1..kMaxColumnLetters
+// ASCII letters, any number of digits) into its letters and digits. False
+// when the run has another shape; the digit cap and grid bounds stay with the caller.
+inline bool SplitA1Run(std::string_view run, std::string_view* letters, std::string_view* digits, bool* col_abs,
+                       bool* row_abs) noexcept {
+  std::size_t i = 0;
+  *col_abs = i < run.size() && run[i] == '$';
+  i += *col_abs ? 1U : 0U;
+  const std::size_t letters_begin = i;
+  while (i < run.size() && strings::is_ascii_alpha(run[i])) {
+    ++i;
+  }
+  const std::size_t letters_len = i - letters_begin;
+  if (letters_len == 0 || letters_len > a1::kMaxColumnLetters) {
+    return false;
+  }
+  *row_abs = i < run.size() && run[i] == '$';
+  i += *row_abs ? 1U : 0U;
+  const std::size_t digits_begin = i;
+  while (i < run.size() && strings::is_ascii_digit(run[i])) {
+    ++i;
+  }
+  if (i != run.size()) {
+    return false;
+  }
+  *letters = run.substr(letters_begin, letters_len);
+  *digits = run.substr(digits_begin);
+  return true;
 }
 
 // Builds a TextRange that spans from `a.start` (using a's line/column) to

@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include "parser/ast_format.h"
@@ -40,12 +42,21 @@ struct TokenWalk {
   // Byte offset just past `token`.
   std::size_t end_of(const Token& token) const noexcept { return begin_of(token) + token.lexeme.size(); }
 
+  // Appends the source up to byte `from`, then `text`, and resumes copying at byte `to`.
+  void splice(std::size_t from, std::size_t to, std::string_view text);
+
+  // `out` with the rest of the source appended.
+  std::string finish();
+
   std::string_view source;
   Tokenizer tokenizer;
   const std::vector<Token>& tokens;
   std::size_t i = static_cast<std::size_t>(-1);
   int brackets = 0;
   int braces = 0;
+  // The respelt formula, filled by `splice` up to byte `copied` of the source.
+  std::string out;
+  std::size_t copied = 0;
 };
 
 [[gnu::noinline]] TokenWalk::TokenWalk(std::string_view formula)
@@ -66,6 +77,17 @@ struct TokenWalk {
     --braces;
   }
   return true;
+}
+
+[[gnu::noinline]] void TokenWalk::splice(std::size_t from, std::size_t to, std::string_view text) {
+  out.append(source.substr(copied, from - copied));
+  out.append(text);
+  copied = to;
+}
+
+[[gnu::noinline]] std::string TokenWalk::finish() {
+  out.append(source.substr(copied));
+  return std::move(out);
 }
 
 // True when a token of `kind` can end an operand, making a following sign
@@ -189,7 +211,7 @@ bool touches(const std::vector<Token>& tokens, std::size_t i, std::size_t j) noe
 
 // True when `token` is the `[0]` qualifier of this workbook, quoted or not.
 bool is_self_book_qualifier(const Token& token) noexcept {
-  return qualifier_text(token) == "[0]";
+  return qualifier_text(token) == detail::kSelfBookBracket;
 }
 
 // The unquoted sheet qualifying the name at `i` (after its `!`): empty for a
@@ -197,13 +219,13 @@ bool is_self_book_qualifier(const Token& token) noexcept {
 // this workbook's own book qualifier.
 std::string_view name_qualifier(const std::vector<Token>& tokens, std::size_t i) {
   if (i >= 2U && touches(tokens, i - 2, i - 1) && is_self_book_qualifier(tokens[i - 2])) {
-    return "[0]";
+    return detail::kSelfBookBracket;
   }
   // The unquoted `[0]` is three tokens: `[`, `0`, `]`.
   if (i >= 4U && tokens[i - 2].kind == TokenKind::RBracket && tokens[i - 3].kind == TokenKind::Number &&
-      tokens[i - 3].lexeme == "0" && tokens[i - 4].kind == TokenKind::LBracket && touches(tokens, i - 4, i - 3) &&
-      touches(tokens, i - 3, i - 2) && touches(tokens, i - 2, i - 1)) {
-    return "[0]";
+      tokens[i - 3].lexeme == detail::kSelfBookIndex && tokens[i - 4].kind == TokenKind::LBracket &&
+      touches(tokens, i - 4, i - 3) && touches(tokens, i - 3, i - 2) && touches(tokens, i - 2, i - 1)) {
+    return detail::kSelfBookBracket;
   }
   if (i < 2U || !may_name_sheet(tokens[i - 2].kind) || !touches(tokens, i - 2, i - 1)) {
     return {};
@@ -300,7 +322,7 @@ void append_link_qualifier(std::string_view book, std::string_view sheet, std::s
 // `name` without a typed `_xlfn.` / `_xlfn._xlws.` / `_xlws.` storage prefix.
 std::string_view without_storage_prefix(std::string_view name) noexcept {
   for (const std::string_view prefix : {kFnPrefix, kWsPrefix}) {
-    if (name.size() > prefix.size() && strings::case_insensitive_eq(name.substr(0, prefix.size()), prefix)) {
+    if (name.size() > prefix.size() && strings::case_insensitive_starts_with(name, prefix)) {
       name.remove_prefix(prefix.size());
     }
   }
@@ -337,10 +359,7 @@ struct OpenParen {
 std::string spell_number_literals(std::string_view formula) {
   TokenWalk walk(formula);
   const std::vector<Token>& tokens = walk.tokens;
-
-  std::string out;
-  out.reserve(formula.size());
-  std::size_t copied = 0;
+  walk.out.reserve(formula.size());
   while (walk.advance()) {
     const std::size_t i = walk.i;
     const Token& token = tokens[i];
@@ -357,12 +376,10 @@ std::string spell_number_literals(std::string_view formula) {
         value = -value;
       }
     }
-    out.append(formula.substr(copied, from - copied));
-    format_formula_number(out, value);
-    copied = walk.end_of(token);
+    walk.splice(from, walk.end_of(token), {});
+    format_formula_number(walk.out, value);
   }
-  out.append(formula.substr(copied));
-  return out;
+  return walk.finish();
 }
 
 std::string drop_unkept_whitespace(std::string_view formula) {
@@ -370,10 +387,7 @@ std::string drop_unkept_whitespace(std::string_view formula) {
   const std::vector<Token>& tokens = walk.tokens;
   // Adjacency is checked by byte offset, since a run the tokenizer only
   // records as an error has no token of its own.
-
-  std::string out;
-  out.reserve(formula.size());
-  std::size_t copied = 0;
+  walk.out.reserve(formula.size());
   while (walk.advance()) {
     const std::size_t i = walk.i;
     const Token& token = tokens[i];
@@ -386,22 +400,20 @@ std::string drop_unkept_whitespace(std::string_view formula) {
     const bool before_separator =
         (next.kind == TokenKind::Comma || next.kind == TokenKind::Colon) && walk.begin_of(next) == to;
     const bool after_colon = i > 0 && tokens[i - 1].kind == TokenKind::Colon && walk.end_of(tokens[i - 1]) == from;
-    out.append(formula.substr(copied, from - copied));
-    copied = to;
+    walk.splice(from, to, {});
     if (to != formula.size() && !before_separator && !after_colon && walk.braces == 0) {
       // Spaces directly before a line feed go.
       const std::string_view run = token.lexeme;
       for (std::size_t k = 0; k < run.size();) {
         const std::size_t end = run[k] == ' ' ? std::min(run.find_first_not_of(' ', k), run.size()) : k + 1U;
         if (run[k] != ' ' || end == run.size() || run[end] != '\n') {
-          out.append(run.substr(k, end - k));
+          walk.out.append(run.substr(k, end - k));
         }
         k = end;
       }
     }
   }
-  out.append(formula.substr(copied));
-  return out;
+  return walk.finish();
 }
 
 bool has_refused_whitespace(std::string_view formula, bool (*is_function_name)(std::string_view)) {
@@ -433,14 +445,9 @@ std::string spell_entered_formula(std::string_view formula) {
 std::string bind_unknown_qualifiers(std::string_view formula, const UnknownQualifiers& unknown) {
   TokenWalk walk(formula);
   const std::vector<Token>& tokens = walk.tokens;
-  std::string out;
-  out.reserve(formula.size() + 8U);
-  std::size_t copied = 0;
+  walk.out.reserve(formula.size() + 8U);
   const auto replace = [&](const Token& token, std::string_view text) {
-    const std::size_t at = walk.begin_of(token);
-    out.append(formula.substr(copied, at - copied));
-    out.append(text);
-    copied = at + token.lexeme.size();
+    walk.splice(walk.begin_of(token), walk.end_of(token), text);
   };
   // Books of the links this formula creates, so a later qualifier folding to one binds it too.
   std::vector<std::string> created;
@@ -525,8 +532,7 @@ std::string bind_unknown_qualifiers(std::string_view formula, const UnknownQuali
       replace(y, quoted_link(y.lexeme));
     }
   }
-  out.append(formula.substr(copied));
-  return out;
+  return walk.finish();
 }
 
 namespace {
@@ -551,14 +557,9 @@ std::string spell_entered_names(std::string_view entered, const EnteredNames& na
   const std::string_view formula = bound;
   TokenWalk walk(formula);
   const std::vector<Token>& tokens = walk.tokens;
-
-  std::string out;
-  out.reserve(formula.size());
-  std::size_t copied = 0;
+  walk.out.reserve(formula.size());
   const auto replace = [&](const Token& token, std::string_view text) {
-    out.append(formula.substr(copied, walk.begin_of(token) - copied));
-    out.append(text);
-    copied = walk.end_of(token);
+    walk.splice(walk.begin_of(token), walk.end_of(token), text);
   };
 
   std::vector<OpenParen> parens;
@@ -615,7 +616,7 @@ std::string spell_entered_names(std::string_view entered, const EnteredNames& na
                                   ? OwnName()
                                   : names.own(names.ctx, EnteredNameKind::kDefinedName, tokens[name].lexeme, sheet);
           if (own.workbook_scope) {
-            replace(token, "[0]");
+            replace(token, detail::kSelfBookBracket);
             replace(tokens[name], own.spelling);
             skip_to = name + 1;
             continue;
@@ -717,8 +718,7 @@ std::string spell_entered_names(std::string_view entered, const EnteredNames& na
       }
     }
   }
-  out.append(formula.substr(copied));
-  return out;
+  return walk.finish();
 }
 
 namespace {
@@ -761,13 +761,8 @@ std::string ordered_qualifier(std::string_view qualifier, const SheetOrder& orde
 std::string order_sheet_spans(std::string_view formula, const SheetOrder& order) {
   TokenWalk walk(formula);
   const std::vector<Token>& tokens = walk.tokens;
-  std::string out;
-  std::size_t copied = 0;
   const auto replace = [&](const Token& from, const Token& to, std::string_view text) {
-    const std::size_t begin = walk.begin_of(from);
-    out.append(formula.substr(copied, begin - copied));
-    out.append(text);
-    copied = walk.end_of(to);
+    walk.splice(walk.begin_of(from), walk.end_of(to), text);
   };
   while (walk.advance()) {
     const std::size_t i = walk.i;
@@ -799,17 +794,15 @@ std::string order_sheet_spans(std::string_view formula, const SheetOrder& order)
         replace(token, token, ordered);
         continue;
       }
-      std::string spelled("'");
-      append_quote_escaped(ordered, spelled);
-      spelled.append(1, '\'');
+      std::string spelled;
+      append_sheet_name_quoted_if(ordered, true, spelled);
       replace(token, token, spelled);
     }
   }
-  if (copied == 0) {
+  if (walk.copied == 0) {
     return std::string(formula);
   }
-  out.append(formula.substr(copied));
-  return out;
+  return walk.finish();
 }
 
 }  // namespace parser

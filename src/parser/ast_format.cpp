@@ -287,9 +287,8 @@ void AppendExternalQualifier(const AstNode& node, bool r1c1, const ExternalBookI
     const std::string full =
         indexer->book_path(indexer->book_path_ctx, node.as_external_ref_path(), node.as_external_ref_book());
     if (!full.empty()) {
-      out.push_back('\'');
-      append_quote_escaped(full, out);
-      out.append("'!");
+      append_sheet_name_quoted_if(full, true, out);
+      out.push_back('!');
       return;
     }
   }

@@ -24,40 +24,19 @@ using detail::SpanRange;
 
 bool Parser::decode_cellref_lexeme(std::string_view lex, Reference* out) noexcept {
   // Accepted shapes (validated by the tokenizer): `\$?[A-Za-z]{1,3}\$?[0-9]{1,7}`.
-  std::size_t i = 0;
+  std::string_view letters;
+  std::string_view digits;
   bool col_abs = false;
   bool row_abs = false;
-  if (i < lex.size() && lex[i] == '$') {
-    col_abs = true;
-    ++i;
-  }
-  const std::size_t letters_begin = i;
-  while (i < lex.size() && strings::is_ascii_alpha(lex[i])) {
-    ++i;
-  }
-  const std::size_t letters_len = i - letters_begin;
-  if (letters_len == 0 || letters_len > a1::kMaxColumnLetters) {
+  if (!detail::SplitA1Run(lex, &letters, &digits, &col_abs, &row_abs) || digits.empty() ||
+      digits.size() > kMaxRowDigits) {
     return false;
   }
-  if (i < lex.size() && lex[i] == '$') {
-    row_abs = true;
-    ++i;
-  }
-  const std::size_t digits_begin = i;
-  while (i < lex.size() && strings::is_ascii_digit(lex[i])) {
-    ++i;
-  }
-  const std::size_t digits_len = i - digits_begin;
-  if (digits_len == 0 || digits_len > kMaxRowDigits || i != lex.size()) {
-    return false;
-  }
-  // Decode column letters.
-  const std::uint32_t col_value = DecodeColumnLetters(lex.substr(letters_begin, letters_len));
+  const std::uint32_t col_value = DecodeColumnLetters(letters);
   if (col_value == 0) {
     return false;
   }
-  // Decode row digits.
-  const std::uint64_t row_value = DecodeDigitRunClamped(lex.substr(digits_begin, digits_len), a1::kMaxRows);
+  const std::uint64_t row_value = DecodeDigitRunClamped(digits, a1::kMaxRows);
   if (row_value == 0 || row_value > a1::kMaxRows) {
     return false;
   }
@@ -71,20 +50,14 @@ bool Parser::decode_cellref_lexeme(std::string_view lex, Reference* out) noexcep
 }
 
 std::uint32_t Parser::decode_column_letters(std::string_view lex, bool* col_abs) noexcept {
-  *col_abs = false;
-  std::size_t i = 0;
-  if (i < lex.size() && lex[i] == '$') {
-    *col_abs = true;
-    ++i;
-  }
-  const std::size_t letters_begin = i;
-  while (i < lex.size() && strings::is_ascii_alpha(lex[i])) {
-    ++i;
-  }
-  if (i != lex.size() || (i - letters_begin) == 0 || (i - letters_begin) > a1::kMaxColumnLetters) {
+  std::string_view letters;
+  std::string_view digits;
+  bool row_abs = false;
+  if (!detail::SplitA1Run(lex, &letters, &digits, col_abs, &row_abs) || !digits.empty() || row_abs) {
+    *col_abs = false;
     return 0;
   }
-  return DecodeColumnLetters(lex.substr(letters_begin, i - letters_begin));
+  return DecodeColumnLetters(letters);
 }
 
 bool Parser::decode_full_col_endpoint(const Token& tok, Reference* out) noexcept {
@@ -323,7 +296,7 @@ AstNode* Parser::parse_external_ref_tail(std::string_view path, std::string_view
   // `[0]` is the formula's own workbook, which Excel only writes in the
   // name form (`[0]!Name`, the storage spelling of `Book!Name`).
   if (book == detail::kSelfBookIndex && path.empty() && !sheet.empty()) {
-    record_error_with_token(ParseErrorCode::InvalidReference, start_range, "[0]");
+    record_error_with_token(ParseErrorCode::InvalidReference, start_range, detail::kSelfBookBracket);
     return nullptr;
   }
 

@@ -197,47 +197,31 @@ bool Tokenizer::match_error_literal(std::string_view run, ErrorCode* out, std::s
 
 bool Tokenizer::looks_like_cellref(std::string_view run, bool* letters_only) noexcept {
   *letters_only = false;
-  std::size_t i = 0;
-  if (i < run.size() && run[i] == '$') {
-    ++i;
-  }
-  const std::size_t letters_begin = i;
-  while (i < run.size() && strings::is_ascii_alpha(run[i])) {
-    ++i;
-  }
-  const std::size_t letters_len = i - letters_begin;
-  if (letters_len == 0 || letters_len > a1::kMaxColumnLetters) {
-    return false;
-  }
-  if (i < run.size() && run[i] == '$') {
-    ++i;
-  }
-  const std::size_t digits_begin = i;
-  while (i < run.size() && strings::is_ascii_digit(run[i])) {
-    ++i;
-  }
-  const std::size_t digits_len = i - digits_begin;
-  if (i != run.size()) {
+  std::string_view letters;
+  std::string_view digits;
+  bool col_abs = false;
+  bool row_abs = false;
+  if (!detail::SplitA1Run(run, &letters, &digits, &col_abs, &row_abs)) {
     return false;
   }
   // Check column limit.
-  if (detail::DecodeColumnLetters(run.substr(letters_begin, letters_len)) == 0) {
+  if (detail::DecodeColumnLetters(letters) == 0) {
     return false;
   }
-  if (digits_len == 0) {
+  if (digits.empty()) {
     // Letter-only with an optional leading `$`: treated as identifier-like.
     // The caller re-emits as Ident.
-    if (run[0] == '$' || run.back() == '$') {
+    if (col_abs || row_abs) {
       // `$A` or `A$` without digits is still malformed.
       return false;
     }
     *letters_only = true;
     return false;
   }
-  if (digits_len > detail::kMaxRowDigits) {
+  if (digits.size() > detail::kMaxRowDigits) {
     return false;
   }
-  const std::uint64_t row = detail::DecodeDigitRunClamped(run.substr(digits_begin, digits_len), a1::kMaxRows);
+  const std::uint64_t row = detail::DecodeDigitRunClamped(digits, a1::kMaxRows);
   return row != 0 && row <= a1::kMaxRows;
 }
 
