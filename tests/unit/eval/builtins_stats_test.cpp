@@ -1021,7 +1021,8 @@ TEST(BuiltinsMedian, EvenCountSpanOverflowIsNum) {
   EXPECT_EQ(same.as_number(), 9.99999999999999E307);
 }
 
-TEST(BuiltinsMedian, SubnormalElementsReadAsZeroAndHalfSpanFlushes) {
+TEST(BuiltinsMedian, SubnormalLiteralsParseToZeroAndHalfSpanFlushes) {
+  // A literal below DBL_MIN is 0 before MEDIAN sees it.
   const Value elements = EvalSource("=MEDIAN(1E-308,2E-308)");
   ASSERT_TRUE(elements.is_number());
   EXPECT_EQ(elements.as_number(), 0.0);

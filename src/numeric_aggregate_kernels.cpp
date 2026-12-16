@@ -262,9 +262,6 @@ Expected<double, ErrorCode> run_median(std::vector<double> xs) {
   if (xs.empty()) {
     return ErrorCode::Num;
   }
-  for (double& x : xs) {
-    x = flush_subnormal(x);  // a subnormal element reads as zero
-  }
   std::sort(xs.begin(), xs.end());
   const std::size_t n = xs.size();
   if ((n % 2U) == 1U) {

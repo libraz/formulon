@@ -182,4 +182,13 @@ TEST(NumericAggregateKernels, InsufficientOrNullGetterInputsRetainDiv0Errors) {
   EXPECT_EQ(run_stdev(null_getter, /*sample=*/true).error(), ErrorCode::Div0);
 }
 
+TEST(NumericAggregateKernels, MedianKeepsSubnormalElementsAndFlushesTheHalfSpan) {
+  constexpr double kUlp = 0x1p-1074;
+  // Measured: a single subnormal is returned as is; the even midpoint is
+  // low + flush((high - low) / 2), so a subnormal half span drops to low.
+  EXPECT_EQ(run_median({6072 * kUlp}).value(), 6072 * kUlp);
+  EXPECT_EQ(run_median({2024 * kUlp, 4048 * kUlp}).value(), 2024 * kUlp);
+  EXPECT_EQ(run_median({2024 * kUlp, 6072 * kUlp}).value(), 2024 * kUlp);
+}
+
 }  // namespace formulon::numeric_aggregate_kernels
