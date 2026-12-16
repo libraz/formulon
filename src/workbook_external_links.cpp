@@ -812,6 +812,13 @@ bool IsBareTableName(const void* ctx, std::string_view name) {
   return !((scope.sheet >= 0 && resolves_in(true)) || resolves_in(false));
 }
 
+// The bare-table-name predicate for `scope`; none in a book without tables, where no name is a table, so text
+// without a `[` binds unparsed.
+parser::BareTableNamePredicate bare_table_predicate(const EnteredNameScope& scope) {
+  return scope.workbook->tables().empty() ? parser::BareTableNamePredicate{}
+                                          : parser::BareTableNamePredicate{&IsBareTableName, &scope};
+}
+
 }  // namespace
 
 std::string Workbook::bind_entered_structured_refs(std::string_view text, std::size_t sheet, std::uint32_t row,
@@ -819,14 +826,14 @@ std::string Workbook::bind_entered_structured_refs(std::string_view text, std::s
   const std::optional<std::size_t> own = table_containing(sheet, row, col);
   const std::string_view own_table = own ? std::string_view(tables_[*own].display_name) : std::string_view();
   const EnteredNameScope scope{this, static_cast<std::int32_t>(sheet)};
-  return parser::bind_structured_refs(text, own_table, parser::BareTableNamePredicate{&IsBareTableName, &scope});
+  return parser::bind_structured_refs(text, own_table, bare_table_predicate(scope));
 }
 
 void Workbook::ingest_entered_formula(std::string& formula) {
   formula = normalize_formula_text(std::move(formula), FormulaSource::kEntered);
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
   const EnteredNameScope scope{this, -1};
-  formula = parser::bind_structured_refs(formula, {}, parser::BareTableNamePredicate{&IsBareTableName, &scope});
+  formula = parser::bind_structured_refs(formula, {}, bare_table_predicate(scope));
   if (!file_name().empty()) {
     formula = parser::bind_self_book_names(formula, file_name());
   }
