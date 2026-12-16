@@ -326,10 +326,11 @@ fm_status_t apply_set_value(fm_workbook_t* wb, size_t sheet_index, uint32_t row,
   }
 }
 
-fm_status_t apply_set_formula(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col, std::string bound) {
+fm_status_t apply_set_formula(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
+                              formulon::PreparedFormula formula) {
   if (auto rc = enter_cell(
           wb, sheet_index, row, col,
-          [&](formulon::Workbook& book) { return book.set_cell_formula(sheet_index, row, col, std::move(bound)); });
+          [&](formulon::Workbook& book) { return book.set_cell_formula(sheet_index, row, col, std::move(formula)); });
       rc != 0) {
     return rc;
   }
@@ -515,17 +516,22 @@ extern "C" fm_status_t fm_sheet_set_formula(fm_workbook_t* wb, size_t sheet_inde
     return rc;
   }
   std::string bound;
-  if (auto rc = check_entered_cell_formula(wb, sheet_index, row, col, formula,
-                                           "row=" + std::to_string(row) + " col=" + std::to_string(col), &bound);
+  formulon::PreparedFormula parsed;
+  if (auto rc =
+          check_entered_cell_formula(wb, sheet_index, row, col, formula,
+                                     "row=" + std::to_string(row) + " col=" + std::to_string(col), &bound, &parsed);
       rc != 0) {
     return rc;
   }
+  // One prepared form serves the closure check and the write; it depends only on the book's file name.
+  formulon::PreparedFormula prepared = wb->workbook_before_refresh_on_load().prepare_formula(
+      std::move(bound), formulon::Workbook::FormulaSource::kEntered, &parsed);
   const formulon::EditSettle settle =
-      formulon::c_api::parts::formula_edit_settle(wb, sheet_index, row, col, row, col, bound);
+      formulon::c_api::parts::formula_edit_settle(wb, sheet_index, row, col, row, col, prepared);
   if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, settle); gate != 0) {
     return gate;
   }
-  const fm_status_t applied = apply_set_formula(wb, sheet_index, row, col, std::move(bound));
+  const fm_status_t applied = apply_set_formula(wb, sheet_index, row, col, std::move(prepared));
   return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1U, false});
 }
 

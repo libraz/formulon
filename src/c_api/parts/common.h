@@ -79,6 +79,10 @@ fm_status_t finish_counted_edit(fm_workbook_t* wb, fm_status_t applied, formulon
 formulon::EditSettle formula_edit_settle(fm_workbook_t* wb, std::size_t sheet, std::uint32_t first_row,
                                          std::uint32_t first_col, std::uint32_t last_row, std::uint32_t last_col,
                                          std::string_view formula);
+// As above, for a formula `Workbook::prepare_formula` already prepared.
+formulon::EditSettle formula_edit_settle(fm_workbook_t* wb, std::size_t sheet, std::uint32_t first_row,
+                                         std::uint32_t first_col, std::uint32_t last_row, std::uint32_t last_col,
+                                         const formulon::PreparedFormula& formula);
 
 // Convenience wrapper for the very common "binding misuse" case (NULL
 // pointer argument, unknown handle, ...). `context` is appended verbatim;
@@ -208,9 +212,11 @@ bool parse_runtime_id(std::string_view text, std::uint32_t* out);
 // Typed `_xlpm.` before a cell-shaped name is refused everywhere. Returns 0,
 // or fails through `formula_parse_failed` with `context`. `*bound` receives the bound (or translated) text with one
 // leading '=', the spelling the readers store, not yet normalized, for
-// `Workbook::set_cell_formula`.
+// `Workbook::set_cell_formula`. A non-null `parsed` receives the entry parse
+// for `Workbook::prepare_formula` to reuse.
 fm_status_t check_entered_cell_formula(const fm_workbook_t* wb, std::size_t sheet, std::uint32_t row, std::uint32_t col,
-                                       std::string_view formula, std::string_view context, std::string* bound);
+                                       std::string_view formula, std::string_view context, std::string* bound,
+                                       formulon::PreparedFormula* parsed = nullptr);
 
 // AST of ad-hoc `formula`, bound to `bound`, owned by `arena`; nullptr with
 // `*rc` set by `formula_parse_failed` (position in `formula`) when it does

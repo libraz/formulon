@@ -265,9 +265,13 @@ fm_status_t finish_counted_edit(fm_workbook_t* wb, fm_status_t applied, formulon
   return set_last_error(error);
 }
 
-formulon::EditSettle formula_edit_settle(fm_workbook_t* wb, std::size_t sheet, std::uint32_t first_row,
+namespace {
+
+// `formula_edit_settle` with the formula left to `formula_write_closure`.
+template <typename Formula>
+formulon::EditSettle settle_formula_edit(fm_workbook_t* wb, std::size_t sheet, std::uint32_t first_row,
                                          std::uint32_t first_col, std::uint32_t last_row, std::uint32_t last_col,
-                                         std::string_view formula) {
+                                         const Formula& formula) {
   auto& book = wb->workbook_before_refresh_on_load();
   // Inside a recalc the edit is refused, so nothing may resolve closure state here.
   if (formulon::eval::detail::in_engine_reentry_scope() || book.calc_mode() == formulon::CalcMode::kManual ||
@@ -278,6 +282,20 @@ formulon::EditSettle formula_edit_settle(fm_workbook_t* wb, std::size_t sheet, s
                  formulon::EditClosure::kMay
              ? formulon::EditSettle::kBeforeClosing
              : formulon::EditSettle::kWhenCounting;
+}
+
+}  // namespace
+
+formulon::EditSettle formula_edit_settle(fm_workbook_t* wb, std::size_t sheet, std::uint32_t first_row,
+                                         std::uint32_t first_col, std::uint32_t last_row, std::uint32_t last_col,
+                                         std::string_view formula) {
+  return settle_formula_edit(wb, sheet, first_row, first_col, last_row, last_col, formula);
+}
+
+formulon::EditSettle formula_edit_settle(fm_workbook_t* wb, std::size_t sheet, std::uint32_t first_row,
+                                         std::uint32_t first_col, std::uint32_t last_row, std::uint32_t last_col,
+                                         const formulon::PreparedFormula& formula) {
+  return settle_formula_edit(wb, sheet, first_row, first_col, last_row, last_col, formula);
 }
 
 // These C enums carry the engine ordinals unchanged; pin the last member of each.
@@ -995,10 +1013,11 @@ bool parse_runtime_id(std::string_view text, std::uint32_t* out) {
 }
 
 fm_status_t check_entered_cell_formula(const fm_workbook_t* wb, std::size_t sheet, std::uint32_t row, std::uint32_t col,
-                                       std::string_view formula, std::string_view context, std::string* bound) {
+                                       std::string_view formula, std::string_view context, std::string* bound,
+                                       formulon::PreparedFormula* parsed) {
   formulon::parser::ParseFailure failure;
   const auto result = check_entry_spelling(wb, [&](const auto& book, auto& spellings) {
-    return formulon::eval::enter_cell_formula(book, spellings, sheet, row, col, formula, bound, &failure);
+    return formulon::eval::enter_cell_formula(book, spellings, sheet, row, col, formula, bound, &failure, parsed);
   });
   return entry_status(result, formula, failure, context);
 }
