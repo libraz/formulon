@@ -365,6 +365,7 @@ set(FORMULON_CORE_SOURCES
   src/parser/ast_shift.cpp
   src/parser/parse_error.cpp
   src/parser/parser.cpp
+  src/parser/parser_entry.cpp
   src/parser/parser_atoms.cpp
   src/parser/parser_reference.cpp
   src/parser/parser_let_lambda.cpp

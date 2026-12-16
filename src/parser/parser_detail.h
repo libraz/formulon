@@ -9,7 +9,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
+#include <vector>
 
+#include "parser/lexer_error.h"
+#include "parser/parse_error.h"
 #include "parser/token.h"
 #include "utils/a1_ref.h"
 #include "utils/strings.h"
@@ -236,6 +239,13 @@ inline TextRange SpanRange(TextRange a, TextRange b) noexcept {
 
 /// A literal node holding `v` and spanning `range`; null on allocation failure.
 AstNode* make_literal_at(Arena& arena, Value v, TextRange range);
+
+/// The parse-error code a lexer diagnostic is reported under.
+ParseErrorCode PromoteLexerCode(LexerErrorCode lc) noexcept;
+
+/// Drops layout whitespace from `raw` into `tokens`, keeping runs that can be an
+/// intersection operator, then reclassifies cell-shaped function names.
+void FilterWhitespaceTokens(const std::vector<Token>& raw, std::vector<Token>& tokens);
 
 }  // namespace detail
 }  // namespace parser
