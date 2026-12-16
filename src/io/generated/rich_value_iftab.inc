@@ -135,7 +135,7 @@ constexpr RichValueIftabRow kRichValueIftabRows[] = {
     {142U, 0x0007U, 0x0000U, 0U, 0U},  // SLN
     {143U, 0x000FU, 0x0000U, 0U, 0U},  // SYD
     {144U, 0x001FU, 0x0000U, 0U, 0U},  // DDB
-    {148U, 0x0002U, 0x0000U, 0U, 0U},  // INDIRECT
+    {148U, 0x0003U, 0x0000U, 0U, 0U},  // INDIRECT
     {165U, 0x0003U, 0x0000U, 0U, 0U},  // MMULT
     {167U, 0x003FU, 0x0000U, 0U, 0U},  // IPMT
     {168U, 0x003FU, 0x0000U, 0U, 0U},  // PPMT
@@ -154,7 +154,7 @@ constexpr RichValueIftabRow kRichValueIftabRows[] = {
     {216U, 0x0005U, 0x0000U, 0U, 0U},  // RANK
     {219U, 0x001FU, 0x0000U, 0U, 0U},  // ADDRESS
     {220U, 0x0007U, 0x0000U, 0U, 0U},  // DAYS360
-    {222U, 0x003FU, 0x0000U, 0U, 0U},  // VDB
+    {222U, 0x007FU, 0x0000U, 0U, 0U},  // VDB
     {228U, 0x003FU, 0x0000U, 6U, 1U},  // SUMPRODUCT
     {235U, 0x0000U, 0x0007U, 0U, 0U},  // DGET
     {247U, 0x001FU, 0x0000U, 0U, 0U},  // DB
@@ -215,6 +215,7 @@ constexpr RichValueIftabRow kRichValueIftabRows[] = {
     {350U, 0x000FU, 0x0000U, 0U, 0U},  // ISPMT
     {351U, 0x0007U, 0x0000U, 0U, 0U},  // DATEDIF
     {354U, 0x0003U, 0x0000U, 0U, 0U},  // ROMAN
+    {358U, 0x0014U, 0x0000U, 5U, 2U},  // GETPIVOTDATA
     {359U, 0x0003U, 0x0000U, 0U, 0U},  // HYPERLINK
     {412U, 0x0000U, 0x003FU, 6U, 1U},  // IMSUM
     {413U, 0x0000U, 0x003FU, 6U, 1U},  // IMPRODUCT
@@ -275,6 +276,7 @@ constexpr RichValueIftabRow kRichValueIftabRows[] = {
     {541U, 0x000FU, 0x0000U, 0U, 0U},  // T.TEST
     {542U, 0x0006U, 0x0000U, 0U, 0U},  // Z.TEST
     {546U, 0x0003U, 0x0000U, 0U, 0U},  // CEILING.PRECISE
+    {547U, 0x0003U, 0x0000U, 0U, 0U},  // FLOOR.PRECISE
     {562U, 0x0003U, 0x0000U, 0U, 0U},  // BITAND
     {563U, 0x0003U, 0x0000U, 0U, 0U},  // BITOR
     {564U, 0x0003U, 0x0000U, 0U, 0U},  // BITXOR
@@ -291,7 +293,11 @@ constexpr RichValueIftabRow kRichValueIftabRows[] = {
     {585U, 0x0007U, 0x0000U, 0U, 0U},  // NUMBERVALUE
     {591U, 0x0007U, 0x0000U, 0U, 0U},  // CEILING.MATH
     {592U, 0x0007U, 0x0000U, 0U, 0U},  // FLOOR.MATH
+    {598U, 0x0039U, 0x0000U, 0U, 0U},  // FORECAST.ETS
+    {599U, 0x0079U, 0x0000U, 0U, 0U},  // FORECAST.ETS.CONFINT
+    {600U, 0x000CU, 0x0000U, 0U, 0U},  // FORECAST.ETS.SEASONALITY
     {601U, 0x0007U, 0x0000U, 0U, 0U},  // FORECAST.LINEAR
+    {602U, 0x003CU, 0x0000U, 0U, 0U},  // FORECAST.ETS.STAT
     {605U, 0x0002U, 0x0000U, 6U, 1U},  // TEXTJOIN
     {615U, 0x000FU, 0x0000U, 0U, 0U},  // SORT
     {616U, 0x0007U, 0x0000U, 0U, 0U},  // UNIQUE
@@ -314,8 +320,8 @@ constexpr RichValueIftabRow kRichValueIftabRows[] = {
     {659U, 0x0007U, 0x0000U, 0U, 0U},  // EXPAND
     {660U, 0x0006U, 0x0000U, 0U, 0U},  // TAKE
     {661U, 0x0006U, 0x0000U, 0U, 0U},  // DROP
-    {666U, 0x003EU, 0x0000U, 0U, 0U},  // GROUPBY
-    {667U, 0x003CU, 0x0000U, 0U, 0U},  // PIVOTBY
+    {666U, 0x00FEU, 0x0000U, 0U, 0U},  // GROUPBY
+    {667U, 0x07FCU, 0x0000U, 0U, 0U},  // PIVOTBY
     {676U, 0x0007U, 0x0000U, 0U, 0U},  // REGEXTEST
     {677U, 0x001FU, 0x0000U, 0U, 0U},  // REGEXREPLACE
     {678U, 0x000FU, 0x0000U, 0U, 0U},  // REGEXEXTRACT
@@ -382,6 +388,11 @@ constexpr char kRichValueIftabNameText[] =
     "F.INV.RT\0"
     "F.TEST\0"
     "FLOOR.MATH\0"
+    "FLOOR.PRECISE\0"
+    "FORECAST.ETS\0"
+    "FORECAST.ETS.CONFINT\0"
+    "FORECAST.ETS.SEASONALITY\0"
+    "FORECAST.ETS.STAT\0"
     "FORECAST.LINEAR\0"
     "GAMMA\0"
     "GAMMA.DIST\0"
@@ -506,81 +517,86 @@ constexpr std::uint16_t kRichValueIftabNameOffsets[] = {
     417U,  // F.INV.RT
     426U,  // F.TEST
     433U,  // FLOOR.MATH
-    444U,  // FORECAST.LINEAR
-    460U,  // GAMMA
-    466U,  // GAMMA.DIST
-    477U,  // GAMMA.INV
-    487U,  // GAMMALN.PRECISE
-    503U,  // GAUSS
-    509U,  // GROUPBY
-    517U,  // HYPGEOM.DIST
-    530U,  // ISO.CEILING
-    542U,  // ISOWEEKNUM
-    553U,  // LOGNORM.DIST
-    566U,  // LOGNORM.INV
-    578U,  // MAKEARRAY
-    588U,  // MAP
-    592U,  // MAXIFS
-    599U,  // MINIFS
-    606U,  // MODE.MULT
-    616U,  // MODE.SNGL
-    626U,  // MUNIT
-    632U,  // NEGBINOM.DIST
-    646U,  // NETWORKDAYS.INTL
-    663U,  // NORM.DIST
-    673U,  // NORM.INV
-    682U,  // NORM.S.DIST
-    694U,  // NORM.S.INV
-    705U,  // NUMBERVALUE
-    717U,  // PDURATION
-    727U,  // PERCENTILE.EXC
-    742U,  // PERCENTILE.INC
-    757U,  // PERCENTRANK.EXC
-    773U,  // PERCENTRANK.INC
-    789U,  // PERMUTATIONA
-    802U,  // PHI
-    806U,  // PIVOTBY
-    814U,  // POISSON.DIST
-    827U,  // QUARTILE.EXC
-    840U,  // QUARTILE.INC
-    853U,  // RANK.AVG
-    862U,  // RANK.EQ
-    870U,  // REDUCE
-    877U,  // REGEXEXTRACT
-    890U,  // REGEXREPLACE
-    903U,  // REGEXTEST
-    913U,  // RRI
-    917U,  // SCAN
-    922U,  // SEC
-    926U,  // SECH
-    931U,  // SEQUENCE
-    940U,  // SORT
-    945U,  // SORTBY
-    952U,  // T.DIST
-    959U,  // T.DIST.2T
-    969U,  // T.DIST.RT
-    979U,  // T.INV
-    985U,  // T.INV.2T
-    994U,  // T.TEST
-    1001U,  // TAKE
-    1006U,  // TEXTAFTER
-    1016U,  // TEXTBEFORE
-    1027U,  // TEXTJOIN
-    1036U,  // TEXTSPLIT
-    1046U,  // TOCOL
-    1052U,  // TOROW
-    1058U,  // TRIMRANGE
-    1068U,  // UNICHAR
-    1076U,  // UNICODE
-    1084U,  // UNIQUE
-    1091U,  // VALUETOTEXT
-    1103U,  // WEIBULL.DIST
-    1116U,  // WORKDAY.INTL
-    1129U,  // WRAPCOLS
-    1138U,  // WRAPROWS
-    1147U,  // XLOOKUP
-    1155U,  // XMATCH
-    1162U,  // Z.TEST
+    444U,  // FLOOR.PRECISE
+    458U,  // FORECAST.ETS
+    471U,  // FORECAST.ETS.CONFINT
+    492U,  // FORECAST.ETS.SEASONALITY
+    517U,  // FORECAST.ETS.STAT
+    535U,  // FORECAST.LINEAR
+    551U,  // GAMMA
+    557U,  // GAMMA.DIST
+    568U,  // GAMMA.INV
+    578U,  // GAMMALN.PRECISE
+    594U,  // GAUSS
+    600U,  // GROUPBY
+    608U,  // HYPGEOM.DIST
+    621U,  // ISO.CEILING
+    633U,  // ISOWEEKNUM
+    644U,  // LOGNORM.DIST
+    657U,  // LOGNORM.INV
+    669U,  // MAKEARRAY
+    679U,  // MAP
+    683U,  // MAXIFS
+    690U,  // MINIFS
+    697U,  // MODE.MULT
+    707U,  // MODE.SNGL
+    717U,  // MUNIT
+    723U,  // NEGBINOM.DIST
+    737U,  // NETWORKDAYS.INTL
+    754U,  // NORM.DIST
+    764U,  // NORM.INV
+    773U,  // NORM.S.DIST
+    785U,  // NORM.S.INV
+    796U,  // NUMBERVALUE
+    808U,  // PDURATION
+    818U,  // PERCENTILE.EXC
+    833U,  // PERCENTILE.INC
+    848U,  // PERCENTRANK.EXC
+    864U,  // PERCENTRANK.INC
+    880U,  // PERMUTATIONA
+    893U,  // PHI
+    897U,  // PIVOTBY
+    905U,  // POISSON.DIST
+    918U,  // QUARTILE.EXC
+    931U,  // QUARTILE.INC
+    944U,  // RANK.AVG
+    953U,  // RANK.EQ
+    961U,  // REDUCE
+    968U,  // REGEXEXTRACT
+    981U,  // REGEXREPLACE
+    994U,  // REGEXTEST
+    1004U,  // RRI
+    1008U,  // SCAN
+    1013U,  // SEC
+    1017U,  // SECH
+    1022U,  // SEQUENCE
+    1031U,  // SORT
+    1036U,  // SORTBY
+    1043U,  // T.DIST
+    1050U,  // T.DIST.2T
+    1060U,  // T.DIST.RT
+    1070U,  // T.INV
+    1076U,  // T.INV.2T
+    1085U,  // T.TEST
+    1092U,  // TAKE
+    1097U,  // TEXTAFTER
+    1107U,  // TEXTBEFORE
+    1118U,  // TEXTJOIN
+    1127U,  // TEXTSPLIT
+    1137U,  // TOCOL
+    1143U,  // TOROW
+    1149U,  // TRIMRANGE
+    1159U,  // UNICHAR
+    1167U,  // UNICODE
+    1175U,  // UNIQUE
+    1182U,  // VALUETOTEXT
+    1194U,  // WEIBULL.DIST
+    1207U,  // WORKDAY.INTL
+    1220U,  // WRAPCOLS
+    1229U,  // WRAPROWS
+    1238U,  // XLOOKUP
+    1246U,  // XMATCH
+    1253U,  // Z.TEST
 };
 constexpr std::uint16_t kRichValueIftabNameIds[] = {
     548U,  // ACOT
@@ -631,6 +647,11 @@ constexpr std::uint16_t kRichValueIftabNameIds[] = {
     534U,  // F.INV.RT
     491U,  // F.TEST
     592U,  // FLOOR.MATH
+    547U,  // FLOOR.PRECISE
+    598U,  // FORECAST.ETS
+    599U,  // FORECAST.ETS.CONFINT
+    600U,  // FORECAST.ETS.SEASONALITY
+    602U,  // FORECAST.ETS.STAT
     601U,  // FORECAST.LINEAR
     575U,  // GAMMA
     495U,  // GAMMA.DIST

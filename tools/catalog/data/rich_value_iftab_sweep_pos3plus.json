@@ -509,31 +509,35 @@
  },
  {
   "fn": "FLOOR.PRECISE",
-  "ftab_or_internal_id": null,
+  "ftab_or_internal_id": 547,
   "argpos": 3,
   "result": "beyond-arity",
-  "note": "no entry form accepted at this position; no higher position accepted either"
+  "note": "no entry form accepted at this position; no higher position accepted either",
+  "id_source": "measured iftab"
  },
  {
   "fn": "FLOOR.PRECISE",
-  "ftab_or_internal_id": null,
+  "ftab_or_internal_id": 547,
   "argpos": 4,
   "result": "beyond-arity",
-  "note": "no entry form accepted at this position; no higher position accepted either"
+  "note": "no entry form accepted at this position; no higher position accepted either",
+  "id_source": "measured iftab"
  },
  {
   "fn": "FLOOR.PRECISE",
-  "ftab_or_internal_id": null,
+  "ftab_or_internal_id": 547,
   "argpos": 5,
   "result": "beyond-arity",
-  "note": "no entry form accepted at this position; no higher position accepted either"
+  "note": "no entry form accepted at this position; no higher position accepted either",
+  "id_source": "measured iftab"
  },
  {
   "fn": "FLOOR.PRECISE",
-  "ftab_or_internal_id": null,
+  "ftab_or_internal_id": 547,
   "argpos": 6,
   "result": "beyond-arity",
-  "note": "no entry form accepted at this position; no higher position accepted either"
+  "note": "no entry form accepted at this position; no higher position accepted either",
+  "id_source": "measured iftab"
  },
  {
   "fn": "GCD",
@@ -3081,199 +3085,281 @@
  },
  {
   "fn": "FORECAST.ETS",
-  "ftab_or_internal_id": null,
+  "ftab_or_internal_id": 598,
   "argpos": 3,
   "result": "plain-error",
   "iftab": null,
   "cm": false,
   "formula": "=FORECAST.ETS(1,1,C5)",
   "stored_formula": "=FORECAST.ETS(1,1,C5)",
-  "shown": "#NUM!",
+  "shown": "#DIV/0!",
   "rv": null,
-  "raw": "<c r=\"E1170\" t=\"e\"><f>_xlfn.FORECAST.ETS(1,1,C5)</f><v>#NUM!</v></c>"
+  "raw": "<c r=\"E1170\" t=\"e\"><f>_xlfn.FORECAST.ETS(1,1,C5)</f><v>#DIV/0!</v></c>",
+  "id_source": "measured iftab"
  },
  {
   "fn": "FORECAST.ETS",
-  "ftab_or_internal_id": null,
+  "ftab_or_internal_id": 598,
   "argpos": 4,
-  "result": "plain-error",
-  "iftab": null,
+  "result": "iftab",
+  "iftab": 598,
   "cm": false,
   "formula": "=FORECAST.ETS(1,1,1,C5)",
   "stored_formula": "=FORECAST.ETS(1,1,1,C5)",
-  "shown": "#NUM!",
-  "rv": null,
-  "raw": "<c r=\"E1190\" t=\"e\"><f>_xlfn.FORECAST.ETS(1,1,1,C5)</f><v>#NUM!</v></c>"
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "598",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E1190\" t=\"e\" vm=\"28\"><f>_xlfn.FORECAST.ETS(1,1,1,C5)</f><v>#VALUE!</v></c>",
+  "id_source": "measured iftab"
  },
  {
   "fn": "FORECAST.ETS",
-  "ftab_or_internal_id": null,
+  "ftab_or_internal_id": 598,
   "argpos": 5,
-  "result": "plain-error",
-  "iftab": null,
+  "result": "iftab",
+  "iftab": 598,
   "cm": false,
   "formula": "=FORECAST.ETS(1,1,1,1,C5)",
   "stored_formula": "=FORECAST.ETS(1,1,1,1,C5)",
-  "shown": "#NUM!",
-  "rv": null,
-  "raw": "<c r=\"E10\" t=\"e\"><f>_xlfn.FORECAST.ETS(1,1,1,1,C5)</f><v>#NUM!</v></c>"
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "598",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E10\" t=\"e\" vm=\"2\"><f>_xlfn.FORECAST.ETS(1,1,1,1,C5)</f><v>#VALUE!</v></c>",
+  "id_source": "measured iftab"
  },
  {
   "fn": "FORECAST.ETS",
-  "ftab_or_internal_id": null,
+  "ftab_or_internal_id": 598,
   "argpos": 6,
-  "result": "plain-error",
-  "iftab": null,
+  "result": "iftab",
+  "iftab": 598,
   "cm": false,
   "formula": "=FORECAST.ETS(1,1,1,1,1,C5)",
   "stored_formula": "=FORECAST.ETS(1,1,1,1,1,C5)",
-  "shown": "#NUM!",
-  "rv": null,
-  "raw": "<c r=\"E30\" t=\"e\"><f>_xlfn.FORECAST.ETS(1,1,1,1,1,C5)</f><v>#NUM!</v></c>"
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "598",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E30\" t=\"e\" vm=\"2\"><f>_xlfn.FORECAST.ETS(1,1,1,1,1,C5)</f><v>#VALUE!</v></c>",
+  "id_source": "measured iftab"
  },
  {
   "fn": "FORECAST.ETS.CONFINT",
-  "ftab_or_internal_id": null,
+  "ftab_or_internal_id": 599,
   "argpos": 3,
   "result": "plain-error",
   "iftab": null,
   "cm": false,
   "formula": "=FORECAST.ETS.CONFINT(1,1,C5)",
   "stored_formula": "=FORECAST.ETS.CONFINT(1,1,C5)",
-  "shown": "#NUM!",
+  "shown": "#DIV/0!",
   "rv": null,
-  "raw": "<c r=\"E50\" t=\"e\"><f>_xlfn.FORECAST.ETS.CONFINT(1,1,C5)</f><v>#NUM!</v></c>"
+  "raw": "<c r=\"E50\" t=\"e\"><f>_xlfn.FORECAST.ETS.CONFINT(1,1,C5)</f><v>#DIV/0!</v></c>",
+  "id_source": "measured iftab"
  },
  {
   "fn": "FORECAST.ETS.CONFINT",
-  "ftab_or_internal_id": null,
+  "ftab_or_internal_id": 599,
   "argpos": 4,
-  "result": "plain-error",
-  "iftab": null,
+  "result": "iftab",
+  "iftab": 599,
   "cm": false,
   "formula": "=FORECAST.ETS.CONFINT(1,1,1,C5)",
   "stored_formula": "=FORECAST.ETS.CONFINT(1,1,1,C5)",
-  "shown": "#NUM!",
-  "rv": null,
-  "raw": "<c r=\"E70\" t=\"e\"><f>_xlfn.FORECAST.ETS.CONFINT(1,1,1,C5)</f><v>#NUM!</v></c>"
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "599",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E70\" t=\"e\" vm=\"3\"><f>_xlfn.FORECAST.ETS.CONFINT(1,1,1,C5)</f><v>#VALUE!</v></c>",
+  "id_source": "measured iftab"
  },
  {
   "fn": "FORECAST.ETS.CONFINT",
-  "ftab_or_internal_id": null,
+  "ftab_or_internal_id": 599,
   "argpos": 5,
-  "result": "plain-error",
-  "iftab": null,
+  "result": "iftab",
+  "iftab": 599,
   "cm": false,
   "formula": "=FORECAST.ETS.CONFINT(1,1,1,1,C5)",
   "stored_formula": "=FORECAST.ETS.CONFINT(1,1,1,1,C5)",
-  "shown": "#NUM!",
-  "rv": null,
-  "raw": "<c r=\"E90\" t=\"e\"><f>_xlfn.FORECAST.ETS.CONFINT(1,1,1,1,C5)</f><v>#NUM!</v></c>"
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "599",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E90\" t=\"e\" vm=\"3\"><f>_xlfn.FORECAST.ETS.CONFINT(1,1,1,1,C5)</f><v>#VALUE!</v></c>",
+  "id_source": "measured iftab"
  },
  {
   "fn": "FORECAST.ETS.CONFINT",
-  "ftab_or_internal_id": null,
+  "ftab_or_internal_id": 599,
   "argpos": 6,
-  "result": "plain-error",
-  "iftab": null,
+  "result": "iftab",
+  "iftab": 599,
   "cm": false,
   "formula": "=FORECAST.ETS.CONFINT(1,1,1,1,1,C5)",
   "stored_formula": "=FORECAST.ETS.CONFINT(1,1,1,1,1,C5)",
-  "shown": "#NUM!",
-  "rv": null,
-  "raw": "<c r=\"E110\" t=\"e\"><f>_xlfn.FORECAST.ETS.CONFINT(1,1,1,1,1,C5)</f><v>#NUM!</v></c>"
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "599",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E110\" t=\"e\" vm=\"3\"><f>_xlfn.FORECAST.ETS.CONFINT(1,1,1,1,1,C5)</f><v>#VALUE!</v></c>",
+  "id_source": "measured iftab"
+ },
+ {
+  "fn": "FORECAST.ETS.CONFINT",
+  "ftab_or_internal_id": 599,
+  "argpos": 7,
+  "result": "iftab",
+  "iftab": 599,
+  "cm": false,
+  "formula": "=FORECAST.ETS.CONFINT(1,1,1,1,1,1,C5)",
+  "stored_formula": "=FORECAST.ETS.CONFINT(1,1,1,1,1,1,C5)",
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "599",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E10\" t=\"e\" vm=\"2\"><f>_xlfn.FORECAST.ETS.CONFINT(1,1,1,1,1,1,C5)</f><v>#VALUE!</v></c>",
+  "id_source": "measured iftab"
  },
  {
   "fn": "FORECAST.ETS.SEASONALITY",
-  "ftab_or_internal_id": null,
+  "ftab_or_internal_id": 600,
   "argpos": 3,
-  "result": "plain-error",
-  "iftab": null,
+  "result": "iftab",
+  "iftab": 600,
   "cm": false,
   "formula": "=FORECAST.ETS.SEASONALITY(1,1,C5)",
   "stored_formula": "=FORECAST.ETS.SEASONALITY(1,1,C5)",
-  "shown": "#NUM!",
-  "rv": null,
-  "raw": "<c r=\"E130\" t=\"e\"><f>_xlfn.FORECAST.ETS.SEASONALITY(1,1,C5)</f><v>#NUM!</v></c>"
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "600",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E130\" t=\"e\" vm=\"4\"><f>_xlfn.FORECAST.ETS.SEASONALITY(1,1,C5)</f><v>#VALUE!</v></c>",
+  "id_source": "measured iftab"
  },
  {
   "fn": "FORECAST.ETS.SEASONALITY",
-  "ftab_or_internal_id": null,
+  "ftab_or_internal_id": 600,
   "argpos": 4,
-  "result": "plain-error",
-  "iftab": null,
+  "result": "iftab",
+  "iftab": 600,
   "cm": false,
   "formula": "=FORECAST.ETS.SEASONALITY(1,1,1,C5)",
   "stored_formula": "=FORECAST.ETS.SEASONALITY(1,1,1,C5)",
-  "shown": "#NUM!",
-  "rv": null,
-  "raw": "<c r=\"E150\" t=\"e\"><f>_xlfn.FORECAST.ETS.SEASONALITY(1,1,1,C5)</f><v>#NUM!</v></c>"
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "600",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E150\" t=\"e\" vm=\"4\"><f>_xlfn.FORECAST.ETS.SEASONALITY(1,1,1,C5)</f><v>#VALUE!</v></c>",
+  "id_source": "measured iftab"
  },
  {
   "fn": "FORECAST.ETS.SEASONALITY",
-  "ftab_or_internal_id": null,
+  "ftab_or_internal_id": 600,
   "argpos": 5,
   "result": "beyond-arity",
-  "note": "no entry form accepted at this position; no higher position accepted either"
+  "note": "no entry form accepted at this position; no higher position accepted either",
+  "id_source": "measured iftab"
  },
  {
   "fn": "FORECAST.ETS.SEASONALITY",
-  "ftab_or_internal_id": null,
+  "ftab_or_internal_id": 600,
   "argpos": 6,
   "result": "beyond-arity",
-  "note": "no entry form accepted at this position; no higher position accepted either"
+  "note": "no entry form accepted at this position; no higher position accepted either",
+  "id_source": "measured iftab"
  },
  {
   "fn": "FORECAST.ETS.STAT",
-  "ftab_or_internal_id": null,
+  "ftab_or_internal_id": 602,
   "argpos": 3,
-  "result": "plain-error",
-  "iftab": null,
+  "result": "iftab",
+  "iftab": 602,
   "cm": false,
   "formula": "=FORECAST.ETS.STAT(1,1,C5)",
   "stored_formula": "=FORECAST.ETS.STAT(1,1,C5)",
-  "shown": "#NUM!",
-  "rv": null,
-  "raw": "<c r=\"E170\" t=\"e\"><f>_xlfn.FORECAST.ETS.STAT(1,1,C5)</f><v>#NUM!</v></c>"
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "602",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E170\" t=\"e\" vm=\"5\"><f>_xlfn.FORECAST.ETS.STAT(1,1,C5)</f><v>#VALUE!</v></c>",
+  "id_source": "measured iftab"
  },
  {
   "fn": "FORECAST.ETS.STAT",
-  "ftab_or_internal_id": null,
+  "ftab_or_internal_id": 602,
   "argpos": 4,
-  "result": "plain-error",
-  "iftab": null,
+  "result": "iftab",
+  "iftab": 602,
   "cm": false,
   "formula": "=FORECAST.ETS.STAT(1,1,1,C5)",
   "stored_formula": "=FORECAST.ETS.STAT(1,1,1,C5)",
-  "shown": "#NUM!",
-  "rv": null,
-  "raw": "<c r=\"E190\" t=\"e\"><f>_xlfn.FORECAST.ETS.STAT(1,1,1,C5)</f><v>#NUM!</v></c>"
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "602",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E190\" t=\"e\" vm=\"5\"><f>_xlfn.FORECAST.ETS.STAT(1,1,1,C5)</f><v>#VALUE!</v></c>",
+  "id_source": "measured iftab"
  },
  {
   "fn": "FORECAST.ETS.STAT",
-  "ftab_or_internal_id": null,
+  "ftab_or_internal_id": 602,
   "argpos": 5,
-  "result": "plain-error",
-  "iftab": null,
+  "result": "iftab",
+  "iftab": 602,
   "cm": false,
   "formula": "=FORECAST.ETS.STAT(1,1,1,1,C5)",
   "stored_formula": "=FORECAST.ETS.STAT(1,1,1,1,C5)",
-  "shown": "#NUM!",
-  "rv": null,
-  "raw": "<c r=\"E210\" t=\"e\"><f>_xlfn.FORECAST.ETS.STAT(1,1,1,1,C5)</f><v>#NUM!</v></c>"
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "602",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E210\" t=\"e\" vm=\"5\"><f>_xlfn.FORECAST.ETS.STAT(1,1,1,1,C5)</f><v>#VALUE!</v></c>",
+  "id_source": "measured iftab"
  },
  {
   "fn": "FORECAST.ETS.STAT",
-  "ftab_or_internal_id": null,
+  "ftab_or_internal_id": 602,
   "argpos": 6,
-  "result": "plain-error",
-  "iftab": null,
+  "result": "iftab",
+  "iftab": 602,
   "cm": false,
   "formula": "=FORECAST.ETS.STAT(1,1,1,1,1,C5)",
   "stored_formula": "=FORECAST.ETS.STAT(1,1,1,1,1,C5)",
-  "shown": "#NUM!",
-  "rv": null,
-  "raw": "<c r=\"E230\" t=\"e\"><f>_xlfn.FORECAST.ETS.STAT(1,1,1,1,1,C5)</f><v>#NUM!</v></c>"
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "602",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E230\" t=\"e\" vm=\"5\"><f>_xlfn.FORECAST.ETS.STAT(1,1,1,1,1,C5)</f><v>#VALUE!</v></c>",
+  "id_source": "measured iftab"
  },
  {
   "fn": "GAMMA",
@@ -3323,7 +3409,7 @@
    "iftab": "495",
    "propagated": "1"
   },
-  "raw": "<c r=\"E250\" t=\"e\" vm=\"2\"><f>_xlfn.GAMMA.DIST(1,1,C5,1)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E250\" t=\"e\" vm=\"6\"><f>_xlfn.GAMMA.DIST(1,1,C5,1)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "GAMMA.DIST",
@@ -3341,7 +3427,7 @@
    "iftab": "495",
    "propagated": "1"
   },
-  "raw": "<c r=\"E270\" t=\"e\" vm=\"2\"><f>_xlfn.GAMMA.DIST(1,1,1,C5)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E270\" t=\"e\" vm=\"6\"><f>_xlfn.GAMMA.DIST(1,1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "GAMMA.DIST",
@@ -3375,7 +3461,7 @@
    "iftab": "286",
    "propagated": "1"
   },
-  "raw": "<c r=\"E290\" t=\"e\" vm=\"3\"><f>GAMMADIST(1,1,C5,1)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E290\" t=\"e\" vm=\"7\"><f>GAMMADIST(1,1,C5,1)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "GAMMADIST",
@@ -3393,7 +3479,7 @@
    "iftab": "286",
    "propagated": "1"
   },
-  "raw": "<c r=\"E310\" t=\"e\" vm=\"3\"><f>GAMMADIST(1,1,1,C5)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E310\" t=\"e\" vm=\"7\"><f>GAMMADIST(1,1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "GAMMA.INV",
@@ -3411,7 +3497,7 @@
    "iftab": "496",
    "propagated": "1"
   },
-  "raw": "<c r=\"E330\" t=\"e\" vm=\"4\"><f>_xlfn.GAMMA.INV(1,1,C5)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E330\" t=\"e\" vm=\"8\"><f>_xlfn.GAMMA.INV(1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "GAMMA.INV",
@@ -3453,7 +3539,7 @@
    "iftab": "287",
    "propagated": "1"
   },
-  "raw": "<c r=\"E350\" t=\"e\" vm=\"5\"><f>GAMMAINV(1,1,C5)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E350\" t=\"e\" vm=\"9\"><f>GAMMAINV(1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "GAMMALN.PRECISE",
@@ -3534,7 +3620,7 @@
    "errorType": "2",
    "propagated": "1"
   },
-  "raw": "<c r=\"E370\" t=\"e\" vm=\"6\"><f>GEOMEAN(1,1,C5)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E370\" t=\"e\" vm=\"10\"><f>GEOMEAN(1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "GEOMEAN",
@@ -3551,7 +3637,7 @@
    "errorType": "2",
    "propagated": "1"
   },
-  "raw": "<c r=\"E390\" t=\"e\" vm=\"6\"><f>GEOMEAN(1,1,1,C5)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E390\" t=\"e\" vm=\"10\"><f>GEOMEAN(1,1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "GEOMEAN",
@@ -3568,7 +3654,7 @@
    "errorType": "2",
    "propagated": "1"
   },
-  "raw": "<c r=\"E410\" t=\"e\" vm=\"6\"><f>GEOMEAN(1,1,1,1,C5)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E410\" t=\"e\" vm=\"10\"><f>GEOMEAN(1,1,1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "GEOMEAN",
@@ -3585,7 +3671,7 @@
    "errorType": "2",
    "propagated": "1"
   },
-  "raw": "<c r=\"E430\" t=\"e\" vm=\"6\"><f>GEOMEAN(1,1,1,1,1,C5)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E430\" t=\"e\" vm=\"10\"><f>GEOMEAN(1,1,1,1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "HARMEAN",
@@ -3602,7 +3688,7 @@
    "errorType": "2",
    "propagated": "1"
   },
-  "raw": "<c r=\"E450\" t=\"e\" vm=\"6\"><f>HARMEAN(1,1,C5)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E450\" t=\"e\" vm=\"10\"><f>HARMEAN(1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "HARMEAN",
@@ -3619,7 +3705,7 @@
    "errorType": "2",
    "propagated": "1"
   },
-  "raw": "<c r=\"E470\" t=\"e\" vm=\"6\"><f>HARMEAN(1,1,1,C5)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E470\" t=\"e\" vm=\"10\"><f>HARMEAN(1,1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "HARMEAN",
@@ -3636,7 +3722,7 @@
    "errorType": "2",
    "propagated": "1"
   },
-  "raw": "<c r=\"E490\" t=\"e\" vm=\"6\"><f>HARMEAN(1,1,1,1,C5)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E490\" t=\"e\" vm=\"10\"><f>HARMEAN(1,1,1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "HARMEAN",
@@ -3653,7 +3739,7 @@
    "errorType": "2",
    "propagated": "1"
   },
-  "raw": "<c r=\"E510\" t=\"e\" vm=\"6\"><f>HARMEAN(1,1,1,1,1,C5)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E510\" t=\"e\" vm=\"10\"><f>HARMEAN(1,1,1,1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "GROWTH",
@@ -3727,7 +3813,7 @@
    "iftab": "535",
    "propagated": "1"
   },
-  "raw": "<c r=\"E610\" t=\"e\" vm=\"7\"><f>_xlfn.HYPGEOM.DIST(1,1,C5,1,1)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E610\" t=\"e\" vm=\"11\"><f>_xlfn.HYPGEOM.DIST(1,1,C5,1,1)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "HYPGEOM.DIST",
@@ -3745,7 +3831,7 @@
    "iftab": "535",
    "propagated": "1"
   },
-  "raw": "<c r=\"E630\" t=\"e\" vm=\"7\"><f>_xlfn.HYPGEOM.DIST(1,1,1,C5,1)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E630\" t=\"e\" vm=\"11\"><f>_xlfn.HYPGEOM.DIST(1,1,1,C5,1)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "HYPGEOM.DIST",
@@ -3763,7 +3849,7 @@
    "iftab": "535",
    "propagated": "1"
   },
-  "raw": "<c r=\"E650\" t=\"e\" vm=\"7\"><f>_xlfn.HYPGEOM.DIST(1,1,1,1,C5)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E650\" t=\"e\" vm=\"11\"><f>_xlfn.HYPGEOM.DIST(1,1,1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "HYPGEOM.DIST",
@@ -3789,7 +3875,7 @@
    "iftab": "289",
    "propagated": "1"
   },
-  "raw": "<c r=\"E670\" t=\"e\" vm=\"8\"><f>HYPGEOMDIST(1,1,C5,1)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E670\" t=\"e\" vm=\"12\"><f>HYPGEOMDIST(1,1,C5,1)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "HYPGEOMDIST",
@@ -3807,7 +3893,7 @@
    "iftab": "289",
    "propagated": "1"
   },
-  "raw": "<c r=\"E690\" t=\"e\" vm=\"8\"><f>HYPGEOMDIST(1,1,1,C5)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E690\" t=\"e\" vm=\"12\"><f>HYPGEOMDIST(1,1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "KURT",
@@ -3824,7 +3910,7 @@
    "errorType": "2",
    "propagated": "1"
   },
-  "raw": "<c r=\"E710\" t=\"e\" vm=\"6\"><f>KURT(1,1,C5)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E710\" t=\"e\" vm=\"10\"><f>KURT(1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "KURT",
@@ -3841,7 +3927,7 @@
    "errorType": "2",
    "propagated": "1"
   },
-  "raw": "<c r=\"E730\" t=\"e\" vm=\"6\"><f>KURT(1,1,1,C5)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E730\" t=\"e\" vm=\"10\"><f>KURT(1,1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "KURT",
@@ -3858,7 +3944,7 @@
    "errorType": "2",
    "propagated": "1"
   },
-  "raw": "<c r=\"E750\" t=\"e\" vm=\"6\"><f>KURT(1,1,1,1,C5)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E750\" t=\"e\" vm=\"10\"><f>KURT(1,1,1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "KURT",
@@ -3875,7 +3961,7 @@
    "errorType": "2",
    "propagated": "1"
   },
-  "raw": "<c r=\"E770\" t=\"e\" vm=\"6\"><f>KURT(1,1,1,1,1,C5)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E770\" t=\"e\" vm=\"10\"><f>KURT(1,1,1,1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "LINEST",
@@ -3949,7 +4035,7 @@
    "iftab": "536",
    "propagated": "1"
   },
-  "raw": "<c r=\"E870\" t=\"e\" vm=\"9\"><f>_xlfn.LOGNORM.DIST(1,1,C5,1)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E870\" t=\"e\" vm=\"13\"><f>_xlfn.LOGNORM.DIST(1,1,C5,1)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "LOGNORM.DIST",
@@ -3967,7 +4053,7 @@
    "iftab": "536",
    "propagated": "1"
   },
-  "raw": "<c r=\"E890\" t=\"e\" vm=\"9\"><f>_xlfn.LOGNORM.DIST(1,1,1,C5)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E890\" t=\"e\" vm=\"13\"><f>_xlfn.LOGNORM.DIST(1,1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "LOGNORM.DIST",
@@ -4001,7 +4087,7 @@
    "iftab": "537",
    "propagated": "1"
   },
-  "raw": "<c r=\"E910\" t=\"e\" vm=\"10\"><f>_xlfn.LOGNORM.INV(1,1,C5)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E910\" t=\"e\" vm=\"14\"><f>_xlfn.LOGNORM.INV(1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "LOGNORM.INV",
@@ -4043,7 +4129,7 @@
    "iftab": "290",
    "propagated": "1"
   },
-  "raw": "<c r=\"E930\" t=\"e\" vm=\"11\"><f>LOGNORMDIST(1,1,C5)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E930\" t=\"e\" vm=\"15\"><f>LOGNORMDIST(1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "LOGINV",
@@ -4061,7 +4147,7 @@
    "iftab": "291",
    "propagated": "1"
   },
-  "raw": "<c r=\"E950\" t=\"e\" vm=\"12\"><f>LOGINV(1,1,C5)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E950\" t=\"e\" vm=\"16\"><f>LOGINV(1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "MAX",
@@ -4078,7 +4164,7 @@
    "errorType": "2",
    "propagated": "1"
   },
-  "raw": "<c r=\"E970\" t=\"e\" vm=\"6\"><f>MAX(1,1,C5)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E970\" t=\"e\" vm=\"10\"><f>MAX(1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "MAX",
@@ -4095,7 +4181,7 @@
    "errorType": "2",
    "propagated": "1"
   },
-  "raw": "<c r=\"E990\" t=\"e\" vm=\"6\"><f>MAX(1,1,1,C5)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E990\" t=\"e\" vm=\"10\"><f>MAX(1,1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "MAX",
@@ -4112,7 +4198,7 @@
    "errorType": "2",
    "propagated": "1"
   },
-  "raw": "<c r=\"E1010\" t=\"e\" vm=\"6\"><f>MAX(1,1,1,1,C5)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E1010\" t=\"e\" vm=\"10\"><f>MAX(1,1,1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "MAX",
@@ -4129,7 +4215,7 @@
    "errorType": "2",
    "propagated": "1"
   },
-  "raw": "<c r=\"E1030\" t=\"e\" vm=\"6\"><f>MAX(1,1,1,1,1,C5)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E1030\" t=\"e\" vm=\"10\"><f>MAX(1,1,1,1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "MAXA",
@@ -4146,7 +4232,7 @@
    "errorType": "2",
    "propagated": "1"
   },
-  "raw": "<c r=\"E1050\" t=\"e\" vm=\"6\"><f>MAXA(1,1,C5)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E1050\" t=\"e\" vm=\"10\"><f>MAXA(1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "MAXA",
@@ -4163,7 +4249,7 @@
    "errorType": "2",
    "propagated": "1"
   },
-  "raw": "<c r=\"E1070\" t=\"e\" vm=\"6\"><f>MAXA(1,1,1,C5)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E1070\" t=\"e\" vm=\"10\"><f>MAXA(1,1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "MAXA",
@@ -4180,7 +4266,7 @@
    "errorType": "2",
    "propagated": "1"
   },
-  "raw": "<c r=\"E1090\" t=\"e\" vm=\"6\"><f>MAXA(1,1,1,1,C5)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E1090\" t=\"e\" vm=\"10\"><f>MAXA(1,1,1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "MAXA",
@@ -4197,7 +4283,7 @@
    "errorType": "2",
    "propagated": "1"
   },
-  "raw": "<c r=\"E1110\" t=\"e\" vm=\"6\"><f>MAXA(1,1,1,1,1,C5)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E1110\" t=\"e\" vm=\"10\"><f>MAXA(1,1,1,1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "MAXIFS",
@@ -4260,7 +4346,7 @@
    "errorType": "2",
    "propagated": "1"
   },
-  "raw": "<c r=\"E1190\" t=\"e\" vm=\"6\"><f>MEDIAN(1,1,C5)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E1190\" t=\"e\" vm=\"10\"><f>MEDIAN(1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "MEDIAN",
@@ -9427,14 +9513,18 @@
   "ftab_or_internal_id": 358,
   "argpos": 3,
   "id_source": "ftab",
-  "result": "plain-error",
-  "iftab": null,
+  "result": "iftab",
+  "iftab": 358,
   "cm": false,
   "formula": "=GETPIVOTDATA(1,1,C5)",
   "stored_formula": "=GETPIVOTDATA(1,1,C5)",
-  "shown": "#NUM!",
-  "rv": null,
-  "raw": "<c r=\"E910\" t=\"e\"><f>GETPIVOTDATA(1,1,C5)</f><v>#NUM!</v></c>"
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "358",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E910\" t=\"e\" vm=\"19\"><f>GETPIVOTDATA(1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "GETPIVOTDATA",
@@ -9446,23 +9536,27 @@
   "cm": false,
   "formula": "=GETPIVOTDATA(1,1,1,C5)",
   "stored_formula": "=GETPIVOTDATA(1,1,1,C5)",
-  "shown": "#NUM!",
+  "shown": "#REF!",
   "rv": null,
-  "raw": "<c r=\"E930\" t=\"e\"><f>GETPIVOTDATA(1,1,1,C5)</f><v>#NUM!</v></c>"
+  "raw": "<c r=\"E930\" t=\"e\"><f>GETPIVOTDATA(1,1,1,C5)</f><v>#REF!</v></c>"
  },
  {
   "fn": "GETPIVOTDATA",
   "ftab_or_internal_id": 358,
   "argpos": 5,
   "id_source": "ftab",
-  "result": "plain-error",
-  "iftab": null,
+  "result": "iftab",
+  "iftab": 358,
   "cm": false,
   "formula": "=GETPIVOTDATA(1,1,1,1,C5,1)",
   "stored_formula": "=GETPIVOTDATA(1,1,1,1,C5,1)",
-  "shown": "#NUM!",
-  "rv": null,
-  "raw": "<c r=\"E950\" t=\"e\"><f>GETPIVOTDATA(1,1,1,1,C5,1)</f><v>#NUM!</v></c>"
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "358",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E950\" t=\"e\" vm=\"19\"><f>GETPIVOTDATA(1,1,1,1,C5,1)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "GETPIVOTDATA",
@@ -9474,9 +9568,9 @@
   "cm": false,
   "formula": "=GETPIVOTDATA(1,1,1,1,1,C5)",
   "stored_formula": "=GETPIVOTDATA(1,1,1,1,1,C5)",
-  "shown": "#NUM!",
+  "shown": "#REF!",
   "rv": null,
-  "raw": "<c r=\"E970\" t=\"e\"><f>GETPIVOTDATA(1,1,1,1,1,C5)</f><v>#NUM!</v></c>"
+  "raw": "<c r=\"E970\" t=\"e\"><f>GETPIVOTDATA(1,1,1,1,1,C5)</f><v>#REF!</v></c>"
  },
  {
   "fn": "HLOOKUP",
@@ -9508,7 +9602,7 @@
    "iftab": "101",
    "propagated": "1"
   },
-  "raw": "<c r=\"E1010\" t=\"e\" vm=\"19\"><f>HLOOKUP(1,1,1,C5)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E1010\" t=\"e\" vm=\"20\"><f>HLOOKUP(1,1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "VLOOKUP",
@@ -9540,7 +9634,7 @@
    "iftab": "102",
    "propagated": "1"
   },
-  "raw": "<c r=\"E1050\" t=\"e\" vm=\"20\"><f>VLOOKUP(1,1,1,C5)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E1050\" t=\"e\" vm=\"21\"><f>VLOOKUP(1,1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "HSTACK",
@@ -10143,6 +10237,40 @@
   "raw": "<c r=\"E430\" t=\"e\" vm=\"2\"><f>ACCRINT(1,1,1,1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
+  "fn": "ACCRINT",
+  "ftab_or_internal_id": 469,
+  "argpos": 7,
+  "id_source": "ftab",
+  "result": "none",
+  "iftab": null,
+  "cm": false,
+  "formula": "=ACCRINT(1,1,1,1,1,1,C5)",
+  "stored_formula": "=ACCRINT(1,1,1,1,1,1,C5)",
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E150\" t=\"e\" vm=\"3\"><f>ACCRINT(1,1,1,1,1,1,C5)</f><v>#VALUE!</v></c>"
+ },
+ {
+  "fn": "ACCRINT",
+  "ftab_or_internal_id": 469,
+  "argpos": 8,
+  "id_source": "ftab",
+  "result": "none",
+  "iftab": null,
+  "cm": false,
+  "formula": "=ACCRINT(1,1,1,1,1,1,1,C5)",
+  "stored_formula": "=ACCRINT(1,1,1,1,1,1,1,C5)",
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E170\" t=\"e\" vm=\"3\"><f>ACCRINT(1,1,1,1,1,1,1,C5)</f><v>#VALUE!</v></c>"
+ },
+ {
   "fn": "ACCRINTM",
   "ftab_or_internal_id": 470,
   "argpos": 3,
@@ -10262,6 +10390,23 @@
   "raw": "<c r=\"E570\" t=\"e\" vm=\"2\"><f>AMORDEGRC(1,1,1,1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
+  "fn": "AMORDEGRC",
+  "ftab_or_internal_id": 466,
+  "argpos": 7,
+  "id_source": "ftab",
+  "result": "none",
+  "iftab": null,
+  "cm": false,
+  "formula": "=AMORDEGRC(1,1,1,1,1,1,C5)",
+  "stored_formula": "=AMORDEGRC(1,1,1,1,1,1,C5)",
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E190\" t=\"e\" vm=\"3\"><f>AMORDEGRC(1,1,1,1,1,1,C5)</f><v>#VALUE!</v></c>"
+ },
+ {
   "fn": "AMORLINC",
   "ftab_or_internal_id": 467,
   "argpos": 3,
@@ -10328,6 +10473,23 @@
    "propagated": "1"
   },
   "raw": "<c r=\"E650\" t=\"e\" vm=\"2\"><f>AMORLINC(1,1,1,1,1,C5)</f><v>#VALUE!</v></c>"
+ },
+ {
+  "fn": "AMORLINC",
+  "ftab_or_internal_id": 467,
+  "argpos": 7,
+  "id_source": "ftab",
+  "result": "none",
+  "iftab": null,
+  "cm": false,
+  "formula": "=AMORLINC(1,1,1,1,1,1,C5)",
+  "stored_formula": "=AMORLINC(1,1,1,1,1,1,C5)",
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E210\" t=\"e\" vm=\"3\"><f>AMORLINC(1,1,1,1,1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "COUPDAYBS",
@@ -10866,6 +11028,24 @@
    "propagated": "1"
   },
   "raw": "<c r=\"E110\" s=\"1\" t=\"e\" vm=\"3\"><f>VDB(1,1,1,1,1,C5)</f><v>#VALUE!</v></c>"
+ },
+ {
+  "fn": "VDB",
+  "ftab_or_internal_id": 222,
+  "argpos": 7,
+  "id_source": "ftab",
+  "result": "iftab",
+  "iftab": 222,
+  "cm": false,
+  "formula": "=VDB(1,1,1,1,1,1,C5)",
+  "stored_formula": "=VDB(1,1,1,1,1,1,C5)",
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "222",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E230\" s=\"1\" t=\"e\" vm=\"4\"><f>VDB(1,1,1,1,1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "DISC",
@@ -12159,6 +12339,23 @@
   "raw": "<c r=\"E350\" t=\"e\" vm=\"2\"><f>PRICE(1,1,1,1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
+  "fn": "PRICE",
+  "ftab_or_internal_id": 441,
+  "argpos": 7,
+  "id_source": "ftab",
+  "result": "none",
+  "iftab": null,
+  "cm": false,
+  "formula": "=PRICE(1,1,1,1,1,1,C5)",
+  "stored_formula": "=PRICE(1,1,1,1,1,1,C5)",
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E250\" t=\"e\" vm=\"3\"><f>PRICE(1,1,1,1,1,1,C5)</f><v>#VALUE!</v></c>"
+ },
+ {
   "fn": "PRICEDISC",
   "ftab_or_internal_id": 436,
   "argpos": 3,
@@ -12572,6 +12769,23 @@
    "propagated": "1"
   },
   "raw": "<c r=\"E830\" t=\"e\" vm=\"2\"><f>YIELD(1,1,1,1,1,C5)</f><v>#VALUE!</v></c>"
+ },
+ {
+  "fn": "YIELD",
+  "ftab_or_internal_id": 442,
+  "argpos": 7,
+  "id_source": "ftab",
+  "result": "none",
+  "iftab": null,
+  "cm": false,
+  "formula": "=YIELD(1,1,1,1,1,1,C5)",
+  "stored_formula": "=YIELD(1,1,1,1,1,1,C5)",
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E270\" t=\"e\" vm=\"3\"><f>YIELD(1,1,1,1,1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "YIELDDISC",
@@ -13707,6 +13921,42 @@
   "raw": "<c r=\"E450\" t=\"e\" cm=\"1\" vm=\"2\"><f t=\"array\" ref=\"E450\">_xlfn.GROUPBY(1,1,1,1,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
+  "fn": "GROUPBY",
+  "ftab_or_internal_id": 666,
+  "argpos": 7,
+  "id_source": "measured iftab",
+  "result": "iftab",
+  "iftab": 666,
+  "cm": true,
+  "formula": "=GROUPBY(1,1,1,1,1,1,C5)",
+  "stored_formula": "=GROUPBY(1,1,1,1,1,1,C5)",
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "666",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E530\" t=\"e\" cm=\"1\" vm=\"5\"><f t=\"array\" ref=\"E530\">_xlfn.GROUPBY(1,1,1,1,1,1,C5)</f><v>#VALUE!</v></c>"
+ },
+ {
+  "fn": "GROUPBY",
+  "ftab_or_internal_id": 666,
+  "argpos": 8,
+  "id_source": "measured iftab",
+  "result": "iftab",
+  "iftab": 666,
+  "cm": true,
+  "formula": "=GROUPBY(1,1,1,1,1,1,1,C5)",
+  "stored_formula": "=GROUPBY(1,1,1,1,1,1,1,C5)",
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "666",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E550\" t=\"e\" cm=\"1\" vm=\"5\"><f t=\"array\" ref=\"E550\">_xlfn.GROUPBY(1,1,1,1,1,1,1,C5)</f><v>#VALUE!</v></c>"
+ },
+ {
   "fn": "PIVOTBY",
   "ftab_or_internal_id": 667,
   "argpos": 3,
@@ -13779,6 +14029,96 @@
   "id_source": "measured iftab"
  },
  {
+  "fn": "PIVOTBY",
+  "ftab_or_internal_id": 667,
+  "argpos": 7,
+  "result": "iftab",
+  "iftab": 667,
+  "cm": true,
+  "formula": "=PIVOTBY(1,1,1,1,1,1,C5)",
+  "stored_formula": "=PIVOTBY(1,1,1,1,1,1,C5)",
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "667",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E570\" t=\"e\" cm=\"1\" vm=\"6\"><f t=\"array\" ref=\"E570\">_xlfn.PIVOTBY(1,1,1,1,1,1,C5)</f><v>#VALUE!</v></c>",
+  "id_source": "measured iftab"
+ },
+ {
+  "fn": "PIVOTBY",
+  "ftab_or_internal_id": 667,
+  "argpos": 8,
+  "result": "iftab",
+  "iftab": 667,
+  "cm": true,
+  "formula": "=PIVOTBY(1,1,1,1,1,1,1,C5)",
+  "stored_formula": "=PIVOTBY(1,1,1,1,1,1,1,C5)",
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "667",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E590\" t=\"e\" cm=\"1\" vm=\"6\"><f t=\"array\" ref=\"E590\">_xlfn.PIVOTBY(1,1,1,1,1,1,1,C5)</f><v>#VALUE!</v></c>",
+  "id_source": "measured iftab"
+ },
+ {
+  "fn": "PIVOTBY",
+  "ftab_or_internal_id": 667,
+  "argpos": 9,
+  "result": "iftab",
+  "iftab": 667,
+  "cm": true,
+  "formula": "=PIVOTBY(1,1,1,1,1,1,1,1,C5)",
+  "stored_formula": "=PIVOTBY(1,1,1,1,1,1,1,1,C5)",
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "667",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E610\" t=\"e\" cm=\"1\" vm=\"6\"><f t=\"array\" ref=\"E610\">_xlfn.PIVOTBY(1,1,1,1,1,1,1,1,C5)</f><v>#VALUE!</v></c>",
+  "id_source": "measured iftab"
+ },
+ {
+  "fn": "PIVOTBY",
+  "ftab_or_internal_id": 667,
+  "argpos": 10,
+  "result": "iftab",
+  "iftab": 667,
+  "cm": true,
+  "formula": "=PIVOTBY(1,1,1,1,1,1,1,1,1,C5)",
+  "stored_formula": "=PIVOTBY(1,1,1,1,1,1,1,1,1,C5)",
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "667",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E630\" t=\"e\" cm=\"1\" vm=\"6\"><f t=\"array\" ref=\"E630\">_xlfn.PIVOTBY(1,1,1,1,1,1,1,1,1,C5)</f><v>#VALUE!</v></c>",
+  "id_source": "measured iftab"
+ },
+ {
+  "fn": "PIVOTBY",
+  "ftab_or_internal_id": 667,
+  "argpos": 11,
+  "result": "iftab",
+  "iftab": 667,
+  "cm": true,
+  "formula": "=PIVOTBY(1,1,1,1,1,1,1,1,1,1,C5)",
+  "stored_formula": "=PIVOTBY(1,1,1,1,1,1,1,1,1,1,C5)",
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "667",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E650\" t=\"e\" cm=\"1\" vm=\"6\"><f t=\"array\" ref=\"E650\">_xlfn.PIVOTBY(1,1,1,1,1,1,1,1,1,1,C5)</f><v>#VALUE!</v></c>",
+  "id_source": "measured iftab"
+ },
+ {
   "fn": "PERCENTOF",
   "ftab_or_internal_id": null,
   "argpos": 3,
@@ -13820,7 +14160,7 @@
    "errorType": "2",
    "propagated": "1"
   },
-  "raw": "<c r=\"E550\" t=\"e\" vm=\"4\"><f>_xlfn.LET(_xlpm.x,C5,_xlpm.x)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E170\" t=\"e\" vm=\"2\"><f>_xlfn.LET(_xlpm.x,C5,_xlpm.x)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "LET",
@@ -13836,7 +14176,7 @@
    "errorType": "2",
    "propagated": "1"
   },
-  "raw": "<c r=\"E570\" t=\"e\" vm=\"4\"><f>_xlfn.LET(_xlpm.x,1,C5)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E190\" t=\"e\" vm=\"2\"><f>_xlfn.LET(_xlpm.x,1,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "LET",
@@ -13852,7 +14192,7 @@
    "errorType": "2",
    "propagated": "1"
   },
-  "raw": "<c r=\"E590\" t=\"e\" vm=\"4\"><f>_xlfn.LET(_xlpm.x,1,_xlpm.y,C5,_xlpm.y)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E210\" t=\"e\" vm=\"2\"><f>_xlfn.LET(_xlpm.x,1,_xlpm.y,C5,_xlpm.y)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "LET",
@@ -13868,7 +14208,7 @@
    "errorType": "2",
    "propagated": "1"
   },
-  "raw": "<c r=\"E610\" t=\"e\" vm=\"4\"><f>_xlfn.LET(_xlpm.x,1,_xlpm.y,2,C5)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E230\" t=\"e\" vm=\"2\"><f>_xlfn.LET(_xlpm.x,1,_xlpm.y,2,C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "LAMBDA",
@@ -13884,7 +14224,7 @@
    "errorType": "2",
    "propagated": "1"
   },
-  "raw": "<c r=\"E630\" t=\"e\" cm=\"1\" vm=\"4\"><f t=\"array\" ref=\"E630\">_xlfn.LAMBDA(_xlpm.x,C5)(1)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E250\" t=\"e\" cm=\"1\" vm=\"2\"><f t=\"array\" ref=\"E250\">_xlfn.LAMBDA(_xlpm.x,C5)(1)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "LAMBDA",
@@ -13900,7 +14240,7 @@
    "errorType": "2",
    "propagated": "1"
   },
-  "raw": "<c r=\"E650\" t=\"e\" cm=\"1\" vm=\"4\"><f t=\"array\" ref=\"E650\">_xlfn.LAMBDA(_xlpm.x,_xlpm.x)(C5)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E270\" t=\"e\" cm=\"1\" vm=\"2\"><f t=\"array\" ref=\"E270\">_xlfn.LAMBDA(_xlpm.x,_xlpm.x)(C5)</f><v>#VALUE!</v></c>"
  },
  {
   "fn": "LAMBDA",
@@ -13917,6 +14257,6 @@
    "propagated": "1",
    "ptg": "3"
   },
-  "raw": "<c r=\"E670\" t=\"e\" cm=\"1\" vm=\"5\"><f t=\"array\" ref=\"E670\">_xlfn.LAMBDA(_xlpm.x,_xlpm.x+0)(C5)</f><v>#VALUE!</v></c>"
+  "raw": "<c r=\"E290\" t=\"e\" cm=\"1\" vm=\"3\"><f t=\"array\" ref=\"E290\">_xlfn.LAMBDA(_xlpm.x,_xlpm.x+0)(C5)</f><v>#VALUE!</v></c>"
  }
 ]

@@ -24,6 +24,7 @@
 #include "defined_name.h"
 #include "eval/function_registry.h"
 #include "eval/recalc_engine.h"
+#include "excel_profile.h"
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
@@ -862,6 +863,35 @@ TEST(RichValueErrorIftab, APositionIsMeasuredOnItsOwn) {
   EXPECT_EQ(rich_error_of_detail(ThroughFunction("ABS", 0U))->kind, RichError::Kind::kPropagated);
 }
 
+TEST(RichValueErrorIftab, PositionsPastSixAndNamesTableIdsCarryTheirIds) {
+  struct Row {
+    const char* fn;
+    std::uint8_t argpos;
+    RichError::Kind kind;
+    std::uint32_t iftab;
+  };
+  const Row rows[] = {
+      {"GROUPBY", 7U, RichError::Kind::kPropagatedIftab, 666U},
+      {"PIVOTBY", 11U, RichError::Kind::kPropagatedIftab, 667U},
+      {"FORECAST.ETS.CONFINT", 7U, RichError::Kind::kPropagatedIftab, 599U},
+      {"VDB", 7U, RichError::Kind::kPropagatedIftab, 222U},
+      // Field-name arguments repeat in pairs from position 5, so 7 folds onto 5 and 8 onto the item at 6.
+      {"GETPIVOTDATA", 7U, RichError::Kind::kPropagatedIftab, 358U},
+      {"GETPIVOTDATA", 8U, RichError::Kind::kPropagated, 0U},
+      {"FLOOR.PRECISE", 1U, RichError::Kind::kPropagatedIftab, 547U},
+      {"INDIRECT", 1U, RichError::Kind::kPropagatedIftab, 148U},
+  };
+  for (const Row& row : rows) {
+    const std::optional<RichError> v = rich_error_of_detail(ThroughFunction(row.fn, row.argpos));
+    ASSERT_TRUE(v.has_value()) << row.fn << " " << int{row.argpos};
+    EXPECT_EQ(v->error_type, 2U) << row.fn << " " << int{row.argpos};
+    EXPECT_EQ(v->kind, row.kind) << row.fn << " " << int{row.argpos};
+    if (row.kind == RichError::Kind::kPropagatedIftab) {
+      EXPECT_EQ(v->iftab, row.iftab) << row.fn << " " << int{row.argpos};
+    }
+  }
+}
+
 TEST(RichValueErrorIftab, APlainPositionWritesNoRichValue) {
   EXPECT_FALSE(rich_error_of_detail(ThroughFunction("SUMIFS", 1U)).has_value());
   EXPECT_FALSE(rich_error_of_detail(ThroughFunction("MAXIFS", 1U)).has_value());
@@ -933,7 +963,11 @@ bool ShowsAs(const Value& v, std::string_view shown) {
 
 // A review listing, not a gate: run with --gtest_also_run_disabled_tests.
 TEST(RichValueErrorIftabSweep, DISABLED_ListsShownValueMismatches) {
+  // The sweep was captured on Mac Excel ja-JP, so functions absent on Mac evaluate as they did there.
+  ExcelProfile profile;
+  ASSERT_TRUE(parse_excel_profile_id("mac-365-ja_JP", &profile));
   Workbook wb = Workbook::create_empty();
+  wb.set_excel_profile(profile);
   wb.add_sheet("Sheet1");
   for (std::uint32_t r = 0; r < 3U; ++r) {
     ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, r, 51U, Value::number(r + 1.0))));
