@@ -47,7 +47,7 @@ MediaKey media_key_of(const std::uint8_t* data, std::size_t len) noexcept;
 /// larger digest.
 int compare_media_keys(MediaKey a, MediaKey b) noexcept;
 
-/// `alt` with trailing U+0020 removed; nullopt when that leaves it empty.
+/// `alt`, or nullopt when it is empty: Excel stores an empty alt and an absent one alike.
 std::optional<std::string_view> normalise_picture_alt(std::optional<std::string_view> alt) noexcept;
 
 class PictureTable {

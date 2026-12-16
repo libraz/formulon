@@ -6,7 +6,6 @@
 
 #include "utils/expected.h"
 #include "utils/fnv1a.h"
-#include "utils/strings.h"
 
 namespace formulon {
 namespace {
@@ -57,8 +56,7 @@ std::optional<std::string_view> normalise_picture_alt(std::optional<std::string_
   if (!alt.has_value()) {
     return std::nullopt;
   }
-  const std::string_view text = strings::rtrim_spaces(*alt);
-  return text.empty() ? std::nullopt : std::optional<std::string_view>(text);
+  return alt->empty() ? std::nullopt : alt;
 }
 
 std::uint32_t PictureTable::add_media_at(std::size_t order_position, MediaKey key, std::string media_path) {

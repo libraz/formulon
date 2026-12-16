@@ -1643,9 +1643,8 @@ class Workbook {
 
   /// Places the PNG or JPEG image `bytes[0..len)` in the cell as a write of a
   /// picture value with CalcOrigin 5 (the array-block and data-table refusals
-  /// and the spill and dependent handling of `set_cell_value` apply). Trailing
-  /// spaces of `alt_text` are removed, and an alt that is then empty is none,
-  /// as an absent one. Atomic.
+  /// and the spill and dependent handling of `set_cell_value` apply). `alt_text` is
+  /// stored as given; an empty alt is none, as an absent one. Atomic.
   ///
   /// `kBindingNullPointer` for NULL `bytes`; `kIoImageUnsupported` for empty
   /// data or any other format; `kSecurityResourceLimit` above 32 MiB;
@@ -1672,7 +1671,7 @@ class Workbook {
   Expected<void, Error> clear_cell_picture(std::size_t sheet, std::uint32_t row, std::uint32_t col);
 
   /// The picture of the media `bytes` stored at `media_path`, with `alt`
-  /// (trailing spaces removed; empty is none), added to the picture table
+  /// (empty is none), added to the picture table
   /// unless it holds one. Bytes equal to a ranked media's share its media id;
   /// a new media is ranked by byte order, reading the ranked media through
   /// `getter` over `getter_ctx` (by key where it returns none). Neither is kept

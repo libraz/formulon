@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 #include "c_api/formulon_c.h"
@@ -403,19 +404,22 @@ TEST_F(FormulonCCellPicture, SpillMemberPictureIsReported) {
   }
 }
 
-TEST_F(FormulonCCellPicture, AltTextTrailingSpacesAreTrimmedAndEmptyReadsAbsent) {
+TEST_F(FormulonCCellPicture, AltTextIsStoredAsGivenAndEmptyReadsAbsent) {
   ASSERT_EQ(Set(0, 0, Png(2, 2), "x  "), 0);
   ASSERT_EQ(Set(1, 0, Png(2, 2), "   "), 0);
-  std::int32_t present = 0;
-  fm_cell_picture_t out = FM_STRUCT_INIT(fm_cell_picture_t);
-  ASSERT_EQ(fm_sheet_get_cell_picture(wb(), 0, 0, 0, &present, &out), 0);
-  ASSERT_EQ(present, 1);
-  ASSERT_NE(out.alt_text, nullptr);
-  EXPECT_STREQ(out.alt_text, "x");
-  out = FM_STRUCT_INIT(fm_cell_picture_t);
-  ASSERT_EQ(fm_sheet_get_cell_picture(wb(), 0, 1, 0, &present, &out), 0);
-  ASSERT_EQ(present, 1);
-  EXPECT_EQ(out.alt_text, nullptr);
+  ASSERT_EQ(Set(2, 0, Png(2, 2), ""), 0);
+  for (const auto& [row, alt] : {std::pair<std::uint32_t, const char*>{0U, "x  "}, {1U, "   "}, {2U, nullptr}}) {
+    std::int32_t present = 0;
+    fm_cell_picture_t out = FM_STRUCT_INIT(fm_cell_picture_t);
+    ASSERT_EQ(fm_sheet_get_cell_picture(wb(), 0, row, 0, &present, &out), 0) << row;
+    ASSERT_EQ(present, 1) << row;
+    if (alt == nullptr) {
+      EXPECT_EQ(out.alt_text, nullptr) << row;
+    } else {
+      ASSERT_NE(out.alt_text, nullptr) << row;
+      EXPECT_STREQ(out.alt_text, alt) << row;
+    }
+  }
 }
 
 TEST_F(FormulonCCellPicture, APictureCellReadsAsAPictureValueWithAnId) {

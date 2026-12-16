@@ -92,6 +92,6 @@ export interface CellPicture extends ImageProperties {
 export interface CellPictureInput {
   /** The image file, PNG or JPEG; it is stored as given. */
   bytes: BytesInput;
-  /** The picture's alt text; omitted, `null` and `''` all mean none (api-conventions §5 rule 30); trailing spaces are removed, and an alt that is then empty is none. */
+  /** The picture's alt text, stored as given (spaces included); omitted, `null` and `''` all mean none (api-conventions §5 rule 30). */
   altText?: string | null;
 }

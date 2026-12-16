@@ -267,13 +267,21 @@ test('removing a picture leaves a formula cell and a spill member producing one'
   });
 });
 
-test('alt text loses trailing spaces and an alt left empty reads null', async () => {
+test('alt text is stored as given; only an empty alt reads null', async () => {
   await withWorkbook((wb) => {
     const ws = wb.sheet(0);
     ws.setCellPicture('A1', { bytes: png(2, 2), altText: 'x  ' });
     ws.setCellPicture('A2', { bytes: png(2, 2), altText: '   ' });
-    assert.equal(ws.getCellPicture('A1').altText, 'x');
-    assert.equal(ws.getCellPicture('A2').altText, null);
+    ws.setCellPicture('A3', { bytes: png(2, 2), altText: ' lead' });
+    ws.setCellPicture('A4', { bytes: png(2, 2), altText: '' });
+    ws.setCellPicture('A5', { bytes: png(2, 2), altText: null });
+    ws.setCellPicture('A6', { bytes: png(2, 2) });
+    assert.equal(ws.getCellPicture('A1').altText, 'x  ');
+    assert.equal(ws.getCellPicture('A2').altText, '   ');
+    assert.equal(ws.getCellPicture('A3').altText, ' lead');
+    for (const cell of ['A4', 'A5', 'A6']) {
+      assert.equal(ws.getCellPicture(cell).altText, null, cell);
+    }
   });
 });
 

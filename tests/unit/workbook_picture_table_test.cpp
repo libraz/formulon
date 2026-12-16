@@ -1,5 +1,5 @@
 // The workbook's picture table through `intern_picture` and the cell picture API: one media per
-// distinct bytes, byte-order placement of a new media, alt normalisation, and pictures read back
+// distinct bytes, byte-order placement of a new media, alt identity, and pictures read back
 // through recalc.
 
 #include <cstddef>
@@ -137,9 +137,8 @@ TEST(WorkbookPictureTable, DigestCollisionIsResolvedByBytes) {
   EXPECT_EQ(1U, wb.picture_table().media_rank(p.media_id));
 }
 
-// Pinned: trailing U+0020 is removed and an alt left empty is absent (P6, P7); case and leading
-// spaces are kept.
-TEST(WorkbookPictureTable, AltTrailingSpaceAndEmptyAreNormalised) {
+// An alt is kept as given, spaces and case included; only an empty alt is the same as none.
+TEST(WorkbookPictureTable, AltIsKeptAsGivenAndEmptyIsNone) {
   Workbook wb = Workbook::create();
   const Bytes png = Png(0x11);
   ASSERT_TRUE(static_cast<bool>(Place(wb, 0, 0, png, "Picture ")));
@@ -150,15 +149,16 @@ TEST(WorkbookPictureTable, AltTrailingSpaceAndEmptyAreNormalised) {
   ASSERT_TRUE(static_cast<bool>(Place(wb, 5, 0, png, "PICTURE")));
   ASSERT_TRUE(static_cast<bool>(Place(wb, 6, 0, png, " Picture")));
 
-  const std::optional<CellPicture> trimmed = wb.cell_picture(0, 0, 0);
-  ASSERT_TRUE(trimmed.has_value());
-  EXPECT_EQ(std::optional<std::string>("Picture"), trimmed->alt_text);
-  EXPECT_EQ(PictureAt(wb, 0, 0).picture_id, PictureAt(wb, 1, 0).picture_id);
+  const std::optional<CellPicture> spaced = wb.cell_picture(0, 0, 0);
+  ASSERT_TRUE(spaced.has_value());
+  EXPECT_EQ(std::optional<std::string>("Picture "), spaced->alt_text);
+  EXPECT_NE(PictureAt(wb, 0, 0).picture_id, PictureAt(wb, 1, 0).picture_id);
 
   ASSERT_TRUE(wb.cell_picture(0, 2, 0).has_value());
   EXPECT_FALSE(wb.cell_picture(0, 2, 0)->alt_text.has_value());
   EXPECT_EQ(PictureAt(wb, 2, 0).picture_id, PictureAt(wb, 4, 0).picture_id);
-  EXPECT_EQ(PictureAt(wb, 3, 0).picture_id, PictureAt(wb, 4, 0).picture_id);
+  EXPECT_EQ(std::optional<std::string>("   "), wb.cell_picture(0, 3, 0)->alt_text);
+  EXPECT_NE(PictureAt(wb, 3, 0).picture_id, PictureAt(wb, 4, 0).picture_id);
 
   EXPECT_NE(PictureAt(wb, 1, 0).picture_id, PictureAt(wb, 5, 0).picture_id);
   EXPECT_EQ(std::optional<std::string>(" Picture"), wb.cell_picture(0, 6, 0)->alt_text);

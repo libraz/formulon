@@ -706,6 +706,30 @@ TEST(CellPictureFormulaIo, XlsbOriginAndAltNormalisationSurviveAConversion) {
   }
 }
 
+// A placed picture's alt is saved as given: text with whitespace at an edge carries
+// xml:space="preserve", so it reads back unchanged from either format.
+TEST(CellPictureFormulaIo, PlacedAltWithEdgeWhitespaceSurvivesASave) {
+  const char* const alts[] = {"   ", "x  ", "  Picture", "\tTab\n", "Pic  ture"};
+  Workbook wb = Workbook::create();
+  for (std::uint32_t row = 0; row < 5U; ++row) {
+    const std::vector<std::uint8_t> png = Png(2, 2, static_cast<std::uint8_t>(0x20U + row));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_picture(0, row, 0, png.data(), png.size(), alts[row])));
+  }
+  const std::vector<std::uint8_t> xlsx = SaveXlsx(wb);
+  const std::string values = Part(xlsx, kValuesPart).value_or("");
+  EXPECT_NE(values.find("<v xml:space=\"preserve\">x  </v>"), std::string::npos) << values;
+  EXPECT_NE(values.find("<v>Pic  ture</v>"), std::string::npos) << values;
+  for (const bool binary : {false, true}) {
+    SCOPED_TRACE(binary ? "xlsb" : "xlsx");
+    const Workbook reloaded = binary ? LoadXlsb(SaveXlsb(wb)) : Load(xlsx);
+    for (std::uint32_t row = 0; row < 5U; ++row) {
+      const std::optional<CellPicture> picture = reloaded.cell_picture(0, row, 0);
+      ASSERT_TRUE(picture.has_value()) << row;
+      EXPECT_EQ(picture->alt_text, std::optional<std::string>(alts[row])) << row;
+    }
+  }
+}
+
 TEST(CellPictureFormulaIo, EqualBytesShareOneMediaPartAndMediaId) {
   Workbook wb = Workbook::create();
   const std::vector<std::uint8_t> png = Png(8, 8);

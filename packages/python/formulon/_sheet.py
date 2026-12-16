@@ -3545,8 +3545,8 @@ class Sheet(_NoCopy):
 
         A formula in the cell is replaced. PNG and JPEG are stored as given. Removing a picture from a cell that
         has none, or from a formula cell or spill member producing one, does nothing; removing one empties the
-        cell. A formula that reads the cell returns the picture (``ValueKind.PICTURE``). Trailing
-        spaces of ``alt_text`` are removed, and an alt that is then empty is none.
+        cell. A formula that reads the cell returns the picture (``ValueKind.PICTURE``). ``alt_text`` is
+        stored as given, spaces included.
 
         In automatic calculation mode, this edit can calculate before returning.
 

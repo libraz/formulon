@@ -211,17 +211,20 @@ class CellPictureTests(unittest.TestCase):
         self.assertIsNotNone(self.ws.get_cell_picture("B1"))
         self.assertIsNotNone(self.ws.get_cell_picture("D4"))
 
-    def test_alt_text_loses_trailing_spaces_and_an_alt_left_empty_reads_none(self) -> None:
-        self.ws.set_cell_picture("A1", CellPictureInput(png(2, 2), "x  "))
-        self.ws.set_cell_picture("A2", CellPictureInput(png(2, 2), "   "))
-        self.ws.set_cell_picture("A3", CellPictureInput(png(2, 2), ""))
-        first = self.ws.get_cell_picture("A1")
-        second = self.ws.get_cell_picture("A2")
-        third = self.ws.get_cell_picture("A3")
-        assert first is not None and second is not None and third is not None
-        self.assertEqual(first.alt_text, "x")
-        self.assertIsNone(second.alt_text)
-        self.assertIsNone(third.alt_text)
+    def test_alt_text_is_stored_as_given_and_only_an_empty_alt_reads_none(self) -> None:
+        cases = [
+            ("A1", "x  ", "x  "),
+            ("A2", "   ", "   "),
+            ("A3", " lead", " lead"),
+            ("A4", "", None),
+            ("A5", None, None),
+        ]
+        for cell, given, expected in cases:
+            self.ws.set_cell_picture(cell, CellPictureInput(png(2, 2), given))
+        for cell, _, expected in cases:
+            picture = self.ws.get_cell_picture(cell)
+            assert picture is not None
+            self.assertEqual(picture.alt_text, expected, cell)
 
     def test_empty_data_and_other_image_formats_are_refused_and_change_nothing(self) -> None:
         original = png(2, 2)

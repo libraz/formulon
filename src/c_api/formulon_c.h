@@ -15869,8 +15869,8 @@ typedef struct {
   const uint8_t* bytes;
   /** The length of `bytes` in bytes. */
   uint64_t len;
-  /** The picture's alt text as NUL-terminated UTF-8; `NULL` when it has none. On input `NULL` and `""` both mean none
-   *  (api-conventions §5 rule 30); trailing spaces are removed, and an alt that is then empty is none. */
+  /** The picture's alt text as NUL-terminated UTF-8; `NULL` when it has none. On input it is stored as given,
+   *  spaces included; `NULL` and `""` both mean none (api-conventions §5 rule 30). */
   const char* alt_text;
   /** The image's file format, an `fm_image_format_t`; read-only. */
   int32_t format;
