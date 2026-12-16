@@ -39,6 +39,9 @@ namespace io {
 /// future part writer share a single byte-for-byte source of truth.
 inline constexpr std::string_view kXmlDecl = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
 
+/// `kXmlDecl` ending in CRLF, as Excel writes the rich-value and metadata parts.
+inline constexpr std::string_view kXmlDeclCrLf = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n";
+
 /// Appends ` name="value"` to `out`, escaping `value` for XML attribute
 /// context. `name` is assumed to be a writer-controlled token in the
 /// `[A-Za-z][A-Za-z0-9_:-]*` range and is emitted verbatim. The leading

@@ -43,7 +43,6 @@ namespace formulon {
 namespace io {
 namespace {
 
-constexpr std::string_view kXmlDeclCrLf = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n";
 constexpr std::string_view kRichValueRelKeyPrefix = "_rvRel:";
 constexpr std::string_view kRichDataDir = "xl/richData";
 

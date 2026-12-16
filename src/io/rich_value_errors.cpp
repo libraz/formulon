@@ -59,8 +59,6 @@ constexpr std::uint32_t kSubPivot = 7U;
 constexpr std::uint32_t kSubCap = 9U;
 constexpr std::uint16_t kSyntheticIdBase = 0x8000U;
 
-constexpr std::string_view kXmlDeclCrLf = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n";
-
 // Keys of rdRichValueTypes.xml's key flags, space-separated in Excel's order.
 constexpr std::string_view kTypeFlagKeys =
     "_Self _DisplayString _Flags _Format _SubLabel _Attribution _Icon _Display _CanonicalPropertyNames "
