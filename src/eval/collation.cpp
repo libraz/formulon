@@ -1068,6 +1068,7 @@ KeyScratch& key_scratch() {
 }
 
 // A buffer grown past this by one long text is released rather than kept for the thread's lifetime.
+// @limit: internal
 constexpr std::size_t kMaxRetainedKeyBytes = 4096;
 
 void release_if_large(std::string& key) {
