@@ -284,7 +284,7 @@ bool resolve_range_arg_into(const parser::AstNode& raw_arg, Arena& arena, const 
         return false;
       }
     }
-    if (anchor_row >= Sheet::kMaxRows || anchor_col >= Sheet::kMaxCols) {
+    if (!Sheet::coord_in_grid(anchor_row, anchor_col)) {
       *out_err_code = ErrorCode::Ref;
       return false;
     }
@@ -473,8 +473,7 @@ bool expand_ref3d_cells(const parser::AstNode& node, Arena& arena, const Functio
       (full_col && (cell.col >= Sheet::kMaxCols || (is_range && cell_end.col >= Sheet::kMaxCols))) ||
       (full_row && (cell.row >= Sheet::kMaxRows || (is_range && cell_end.row >= Sheet::kMaxRows))) ||
       (!full_col && !full_row &&
-       (cell.row >= Sheet::kMaxRows || cell.col >= Sheet::kMaxCols ||
-        (is_range && (cell_end.row >= Sheet::kMaxRows || cell_end.col >= Sheet::kMaxCols))));
+       (!Sheet::coord_in_grid(cell.row, cell.col) || (is_range && !Sheet::coord_in_grid(cell_end.row, cell_end.col))));
   if (begin_idx != Workbook::kNoSheet && end_idx == Workbook::kNoSheet) {
     *out_err = ErrorCode::Name;
     return false;

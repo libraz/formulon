@@ -103,8 +103,7 @@ inline Expected<DeclaredRect, ErrorCode> declared_rect(const parser::Reference& 
     return DeclaredRect{std::min(lhs.row, rhs.row), std::max(lhs.row, rhs.row), 0U, Sheet::kMaxCols - 1U,
                         /*whole_axis=*/true};
   }
-  if (lhs.row >= Sheet::kMaxRows || rhs.row >= Sheet::kMaxRows || lhs.col >= Sheet::kMaxCols ||
-      rhs.col >= Sheet::kMaxCols) {
+  if (!Sheet::coord_in_grid(lhs.row, lhs.col) || !Sheet::coord_in_grid(rhs.row, rhs.col)) {
     return ErrorCode::Ref;
   }
   return DeclaredRect{std::min(lhs.row, rhs.row), std::max(lhs.row, rhs.row), std::min(lhs.col, rhs.col),

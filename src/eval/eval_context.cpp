@@ -126,7 +126,7 @@ const Sheet* resolve_ref_target(const Sheet* current_sheet, const Workbook* work
     *out_value = Value::error(ErrorCode::Value);
     return nullptr;
   }
-  if (ref.row >= Sheet::kMaxRows || ref.col >= Sheet::kMaxCols) {
+  if (!Sheet::coord_in_grid(ref.row, ref.col)) {
     *out_value = Value::error(ErrorCode::Ref);
     return nullptr;
   }
@@ -496,7 +496,7 @@ Expected<WalkedRange, ErrorCode> walk_range(const parser::Reference& lhs, const 
   }
   // A whole-axis walk reaches the overlay coordinate, blank proposals included, as positional consumers expect.
   if (overlay != nullptr && overlay->value != nullptr && overlay->sheet == walked.sheet &&
-      overlay->row < Sheet::kMaxRows && overlay->col < Sheet::kMaxCols) {
+      Sheet::coord_in_grid(overlay->row, overlay->col)) {
     const bool overlay_in_band = column_span ? (overlay->col >= rect.col_first && overlay->col <= rect.col_last)
                                              : (overlay->row >= rect.row_first && overlay->row <= rect.row_last);
     if (overlay_in_band) {
