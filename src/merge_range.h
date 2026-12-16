@@ -51,6 +51,11 @@ inline constexpr bool contains(const MergeRange& outer, const MergeRange& inner)
          inner.last_col <= outer.last_col;
 }
 
+/// True when the cell `(row, col)` lies inside `range`.
+inline constexpr bool contains(const MergeRange& range, std::uint32_t row, std::uint32_t col) noexcept {
+  return row >= range.first_row && row <= range.last_row && col >= range.first_col && col <= range.last_col;
+}
+
 }  // namespace formulon
 
 #endif  // FORMULON_MERGE_RANGE_H_

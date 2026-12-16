@@ -461,7 +461,7 @@ std::optional<std::size_t> Workbook::table_containing(std::size_t sheet_index, s
       continue;
     }
     const std::optional<MergeRange> rect = parse_a1_rectangle(tables_[i].ref);
-    if (rect && row >= rect->first_row && row <= rect->last_row && col >= rect->first_col && col <= rect->last_col) {
+    if (rect && contains(*rect, row, col)) {
       return i;
     }
   }

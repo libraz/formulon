@@ -91,8 +91,7 @@ struct CellScan {
 
 void note_cell(const Sheet::RangeCell& cell, void* ctx) {
   CellScan& scan = *static_cast<CellScan*>(ctx);
-  const bool owned = cell.row >= scan.own.first_row && cell.row <= scan.own.last_row &&
-                     cell.col >= scan.own.first_col && cell.col <= scan.own.last_col;
+  const bool owned = contains(scan.own, cell.row, cell.col);
   if (!scan.found.has_value() && !owned) {
     scan.found = CellAddress{cell.row, cell.col};
   }
@@ -209,8 +208,7 @@ SpillCause detail::report_blocker_cause(const Workbook& wb, std::size_t sheet_in
   }
   for (const MergeRange& merge : sheet.merges()) {
     const MergeRange m = normalized(merge);
-    if (!contains(own, m) && first->row >= m.first_row && first->row <= m.last_row && first->col >= m.first_col &&
-        first->col <= m.last_col) {
+    if (!contains(own, m) && contains(m, first->row, first->col)) {
       return SpillCause::kMerged;
     }
   }

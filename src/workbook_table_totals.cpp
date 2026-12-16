@@ -171,8 +171,7 @@ class TotalsRowProbe final : public parser::RefTransform {
     const std::uint32_t last_row = full_col ? Sheet::kMaxRows - 1U : std::max(lhs.row, rhs.row);
     const std::uint32_t first_col = full_row ? 0U : std::min(lhs.col, rhs.col);
     const std::uint32_t last_col = full_row ? Sheet::kMaxCols - 1U : std::max(lhs.col, rhs.col);
-    hit_ = hit_ || (first_row <= row_.last_row && row_.first_row <= last_row && first_col <= row_.last_col &&
-                    row_.first_col <= last_col);
+    hit_ = hit_ || intersects(row_, MergeRange{first_row, first_col, last_row, last_col});
   }
 
   MergeRange row_;

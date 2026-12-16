@@ -100,8 +100,7 @@ const char* insert_pushes_content_off(const Sheet& sheet, const StylesTable& sty
     return "a fill or border";
   }
   for (const MergeRange& merge : sheet.merges()) {
-    if (merge.first_row <= lost.last_row && lost.first_row <= merge.last_row && merge.first_col <= lost.last_col &&
-        lost.first_col <= merge.last_col) {
+    if (intersects(merge, lost)) {
       return "a merge";
     }
   }
@@ -222,9 +221,7 @@ Expected<void, Error> check_structure_edit(const Workbook& wb, std::size_t sheet
       const std::uint32_t last = edit.index + edit.count - 1U;
       const MergeRange selected = edit.row_axis ? MergeRange{edit.index, edit.band->first, last, edit.band->last}
                                                 : MergeRange{edit.band->first, edit.index, edit.band->last, last};
-      const bool within = location.first_row <= selected.first_row && selected.last_row <= location.last_row &&
-                          location.first_col <= selected.first_col && selected.last_col <= location.last_col;
-      if (within && !(edit.is_delete && selected == location)) {
+      if (contains(location, selected) && !(edit.is_delete && selected == location)) {
         return refuse(StructureEditCut::kSplits, "a PivotTable");
       }
     }

@@ -186,8 +186,8 @@ Expected<TableResult, Error> compute_table(Workbook& wb, std::size_t sheet_index
   result.cells.assign(static_cast<std::size_t>(rows) * cols, OwnedValue::error(ErrorCode::Ref));
 
   const Sheet& sheet = wb.sheet(sheet_index);
-  if ((needs_row_in && (!input_usable(sheet, row_in) || range_contains(ref, row_in.row, row_in.col))) ||
-      (needs_col_in && (!input_usable(sheet, col_in) || range_contains(ref, col_in.row, col_in.col)))) {
+  if ((needs_row_in && (!input_usable(sheet, row_in) || contains(ref, row_in.row, row_in.col))) ||
+      (needs_col_in && (!input_usable(sheet, col_in) || contains(ref, col_in.row, col_in.col)))) {
     return result;
   }
 
@@ -319,7 +319,7 @@ Expected<void, Error> Workbook::check_add_data_table(std::size_t sheet_index, co
     return std::move(charged.error());
   }
   for (const DataTableInput* input : {&row_input, &col_input}) {
-    if (input->present && range_contains(ref, input->row, input->col)) {
+    if (input->present && contains(ref, input->row, input->col)) {
       return make_error(FormulonErrorCode::kDataTableInvalid, "spec input cell lies inside rect");
     }
   }

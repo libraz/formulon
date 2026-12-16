@@ -123,7 +123,7 @@ bool takes_link_text(const Sheet& sheet, std::uint32_t row, std::uint32_t col) {
     return false;
   }
   for (const MergeRange& merge : sheet.merges()) {
-    if (merge.first_row <= row && row <= merge.last_row && merge.first_col <= col && col <= merge.last_col) {
+    if (contains(merge, row, col)) {
       return merge.first_row == row && merge.first_col == col;
     }
   }

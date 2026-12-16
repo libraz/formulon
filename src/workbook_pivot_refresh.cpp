@@ -52,10 +52,6 @@
 namespace formulon {
 namespace {
 
-bool inside(const MergeRange& range, std::uint32_t row, std::uint32_t col) {
-  return row >= range.first_row && row <= range.last_row && col >= range.first_col && col <= range.last_col;
-}
-
 // The source rectangle's header text, values, date marks and number formats.
 // A merged cell other than its top-left reads as blank.
 pivot::RefreshSource read_source(const Workbook& wb, const Sheet& sheet, const MergeRange& rect) {
@@ -70,7 +66,7 @@ pivot::RefreshSource read_source(const Workbook& wb, const Sheet& sheet, const M
   }
   const auto covered = [&merges](std::uint32_t row, std::uint32_t col) {
     for (const MergeRange& merge : merges) {
-      if (inside(merge, row, col) && (row != merge.first_row || col != merge.first_col)) {
+      if (contains(merge, row, col) && (row != merge.first_row || col != merge.first_col)) {
         return true;
       }
     }

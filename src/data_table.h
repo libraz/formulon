@@ -37,11 +37,6 @@ enum DataTableExplicitAttr : std::uint8_t {
   kDataTableExplicitAca = 1U << 5,
 };
 
-/// True when `(row, col)` lies inside `range`.
-inline bool range_contains(const MergeRange& range, std::uint32_t row, std::uint32_t col) noexcept {
-  return row >= range.first_row && row <= range.last_row && col >= range.first_col && col <= range.last_col;
-}
-
 /// A data table. `ref` is the result range; its top-left cell is the anchor.
 ///
 /// Where the substitution values and formulas sit relative to `ref`:
@@ -63,7 +58,7 @@ struct DataTable {
   std::uint8_t explicit_attrs = 0;  ///< `DataTableExplicitAttr` bits.
 
   /// True when `(row, col)` lies inside the result range.
-  bool contains(std::uint32_t row, std::uint32_t col) const noexcept { return range_contains(ref, row, col); }
+  bool contains(std::uint32_t row, std::uint32_t col) const noexcept { return formulon::contains(ref, row, col); }
 
   /// The input fed from the row above `ref`; absent for a column-input table.
   DataTableInput row_input() const noexcept { return two_dimensional || row_oriented ? r1 : DataTableInput{}; }
