@@ -19,6 +19,7 @@
 #include "utils/formula_text.h"
 #include "value.h"
 #include "workbook.h"
+#include "workbook_formula_index.h"
 
 namespace formulon {
 namespace {
@@ -83,6 +84,39 @@ TEST(LoadedFormulaTree, XlsbLoadKeepsOnlyTreesOfTheStoredText) {
   auto loaded = io::xlsb::read_xlsb(test::span_of(bytes.value()));
   ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
   EXPECT_GT(ExpectKeptTreesMatchText(loaded.value().workbook), 0U);
+}
+
+// A legacy formula (no dynamic-array mark) is respelled with `@` after the
+// load; the respelled cell keeps the tree of its new text.
+TEST(LoadedFormulaTree, LegacyIntersectionRewriteKeepsTheRewrittenTree) {
+  Workbook source = FormulaBook();
+  Sheet& sheet = source.sheet(0);
+  ASSERT_TRUE(static_cast<bool>(source.set_cell_formula(0U, 8U, 2U, "=A1:A3+1")));
+  sheet.set_cell_dynamic_array(8U, 2U, false);
+  auto bytes = source.save();
+  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+  auto loaded = io::read_ooxml(test::span_of(bytes.value()));
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  const Workbook& wb = loaded.value().workbook;
+  const Cell* cell = wb.sheet(0).cell_at(8U, 2U);
+  ASSERT_NE(cell, nullptr);
+  ASSERT_EQ(cell->formula_text, "=@A1:A3+1");
+  Sheet::CellRead read;
+  wb.sheet(0).read_formula_cell(8U, 2U, read);
+  EXPECT_NE(read.tree_root(), nullptr);
+  EXPECT_GT(ExpectKeptTreesMatchText(wb), 0U);
+}
+
+// A formula text rewrite installs the parse of the new text.
+TEST(LoadedFormulaTree, RewriteCellFormulaTextKeepsTheParseOfTheNewText) {
+  Workbook wb = FormulaBook();
+  Sheet& sheet = wb.sheet(0);
+  rewrite_cell_formula_text(sheet, 0U, 2U, "=SUM(A1:A3)+@A1:A2", wb.kept_tree_ledger());
+  ASSERT_EQ(sheet.cell_at(0U, 2U)->formula_text, "=SUM(A1:A3)+@A1:A2");
+  Sheet::CellRead read;
+  sheet.read_formula_cell(0U, 2U, read);
+  EXPECT_NE(read.tree_root(), nullptr);
+  EXPECT_GT(ExpectKeptTreesMatchText(wb), 0U);
 }
 
 }  // namespace
