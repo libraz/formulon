@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 
+#include "formula_tree.h"
 #include "phonetic.h"
 #include "value.h"
 
@@ -72,6 +73,10 @@ struct Cell {
   /// pointer is heap-stable so the `cached_value.as_text()` view does not
   /// dangle when the owning Cell is moved by the `Sheet` storage layer.
   std::unique_ptr<std::string> cached_text_owned;
+  /// The parsed `formula_text`, when the cell keeps one. Installed only with
+  /// the text it was parsed from, and dropped by every other text write, so
+  /// it never describes different bytes. Null for value cells.
+  std::unique_ptr<FormulaTree> tree;
   /// Kana annotation associated with a Text cell, populated from the OOXML
   /// `<rPh>` markers attached to the cell's source `<si>` (SST entry) or
   /// `<is>` (inline string). Empty when the cell carries no annotation.

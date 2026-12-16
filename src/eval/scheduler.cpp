@@ -241,7 +241,8 @@ CellEvalStatus evaluate_formula_cell(Workbook& wb, Sheet& sheet, CellNodeId cell
   // string literal returns a view into its own source text, and
   // `set_cell_cached_value` is what deep-copies those bytes into the cell.
   Cell staged;
-  if (!stage_formula_cell(sheet, cell.row, cell.col, staged)) {
+  const parser::AstNode* tree = nullptr;
+  if (!stage_formula_cell(sheet, cell.row, cell.col, staged, &tree)) {
     return CellEvalStatus::kSkipped;
   }
   arena.reset();
@@ -249,6 +250,7 @@ CellEvalStatus evaluate_formula_cell(Workbook& wb, Sheet& sheet, CellNodeId cell
   opts.spill_release_callback = release_callback;
   opts.spill_release_user_data = release_user_data;
   opts.cycle_hits = obs.cycle_hits;
+  opts.tree = tree;
   obs.observe(cell, opts, &sheet);
   const CellResult result = evaluate_cell_for_recalc(wb, sheet, staged, cell.row, cell.col, registry, arena, opts);
   if (obs.log != nullptr) {

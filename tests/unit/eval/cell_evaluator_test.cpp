@@ -8,10 +8,15 @@
 
 #include "eval/cell_evaluator.h"
 
+#include <atomic>
 #include <cstdint>
+#include <memory>
+#include <utility>
 
 #include "cell.h"
+#include "eval/builtin_names.h"
 #include "eval/function_registry.h"
+#include "formula_tree.h"
 #include "gtest/gtest.h"
 #include "sheet.h"
 #include "test_eval_helpers.h"
@@ -42,6 +47,29 @@ TEST(EvaluateCellForRecalc, BarePrefixIsStripped) {
   const Value v = evaluate_cell_for_recalc(wb, sheet, cell, /*row=*/0U, /*col=*/0U, default_registry(), arena).value;
   ASSERT_TRUE(v.is_number());
   EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+}
+
+TEST(EvaluateCellForRecalc, StagingHandsOverTheKeptTreeWhichIsEvaluatedInPlaceOfTheText) {
+  Workbook wb = MakeWorkbookWithSheet();
+  Sheet& sheet = wb.sheet(0U);
+  const auto ledger = std::make_shared<std::atomic<std::size_t>>(0U);
+  Arena kept_arena(256U);
+  const parser::AstNode* kept_root = parse_formula_entry("1+2", kept_arena);
+  sheet.set_cell_formula(0U, 0U, "=1+2", FormulaTree::keep(std::move(kept_arena), kept_root, ledger, SIZE_MAX));
+
+  Cell staged;
+  const parser::AstNode* tree = nullptr;
+  ASSERT_TRUE(stage_formula_cell(sheet, 0U, 0U, staged, &tree));
+  EXPECT_EQ(tree, kept_root);
+
+  // A tree that disagrees with the text shows which one is evaluated.
+  Arena other_arena(256U);
+  EvaluateCellOptions opts;
+  opts.tree = parse_formula_entry("5", other_arena);
+  Arena arena;
+  const Value v = evaluate_cell_for_recalc(wb, sheet, staged, 0U, 0U, default_registry(), arena, opts).value;
+  ASSERT_TRUE(v.is_number());
+  EXPECT_DOUBLE_EQ(v.as_number(), 5.0);
 }
 
 TEST(EvaluateCellForRecalc, ParseFailureSurfacesNameError) {

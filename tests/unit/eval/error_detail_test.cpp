@@ -460,6 +460,7 @@ struct CellLayoutMirror {
   std::string formula_text;
   Value cached_value = Value::blank();
   std::unique_ptr<std::string> cached_text_owned;
+  std::unique_ptr<FormulaTree> tree;
   std::vector<PhoneticRun> phonetic_runs;
   std::uint32_t xf_index = 0;
   PhoneticProperties phonetic_props;

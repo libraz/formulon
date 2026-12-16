@@ -61,11 +61,16 @@ struct EvaluateCellOptions {
   EvalState* read_observer = nullptr;
   /// Cycle state checked against this evaluation's value reads.
   const RecalcEngine* cycle_hits = nullptr;
+  /// The cell's kept parse of `formula_text` (`Cell::tree`), evaluated in
+  /// place of a fresh parse; null parses the text.
+  const parser::AstNode* tree = nullptr;
 };
 
 /// Copies the formula cell at `(row, col)` out of `sheet` into `staged`,
 /// ready to hand to `evaluate_cell_for_recalc`. Returns false when the
 /// coordinate holds no formula, in which case `staged` is left untouched.
+/// `*tree` receives the cell's kept parse, or null; it stays valid until the
+/// cell's formula is next written, which a recalc pass never does.
 ///
 /// Every recalc entry point stages rather than passing `Sheet::cell_at`'s
 /// raw `Cell*` straight through, for two independent reasons:
@@ -88,7 +93,8 @@ struct EvaluateCellOptions {
 /// literal in the formula surfaces in the returned `Value` as a view into
 /// this buffer. A caller looping over cells therefore declares `staged`
 /// outside the loop rather than per iteration.
-bool stage_formula_cell(const Sheet& sheet, std::uint32_t row, std::uint32_t col, Cell& staged);
+bool stage_formula_cell(const Sheet& sheet, std::uint32_t row, std::uint32_t col, Cell& staged,
+                        const parser::AstNode** tree);
 
 /// One formula cell's evaluation as the recalc driver commits it: the value,
 /// and the cell's rich error detail, or `clear` to drop an earlier one.

@@ -63,6 +63,7 @@ void clear_phonetics(Cell& slot) {
 /// previous value carried.
 void reset_to_literal(Cell& slot) {
   slot.formula_text.clear();
+  slot.tree.reset();
   slot.dynamic_array = false;
   slot.array_block_cols = 0U;
   slot.array_block_rows = 0U;
@@ -81,7 +82,7 @@ Cell* find_formula_cell(std::unordered_map<std::uint32_t, RowCells>& rows, std::
 
 /// Copies `src` into the fresh slot `dst`. A Text value viewing the cell's
 /// own buffer is re-pointed at the copy's buffer; any other view (a shared
-/// string) is kept as is.
+/// string) is kept as is. The copy keeps no parsed tree.
 void clone_cell(const Cell& src, Cell& dst) {
   dst.formula_text = src.formula_text;
   dst.cached_value = src.cached_value;
@@ -349,13 +350,15 @@ void Sheet::set_cell_text(std::uint32_t row, std::uint32_t col, std::string_view
   cell_enumeration_revision_.bump();
 }
 
-void Sheet::set_cell_formula(std::uint32_t row, std::uint32_t col, std::string formula) {
+void Sheet::set_cell_formula(std::uint32_t row, std::uint32_t col, std::string formula,
+                             std::unique_ptr<FormulaTree> tree) {
   assert(row < kMaxRows && col < kMaxCols);
 
   const std::lock_guard<std::mutex> guard(*spill_mutex_);
 
   Cell& slot = ensure_overwritten_cell_locked(row, col);
   slot.formula_text = std::move(formula);
+  slot.tree = slot.formula_text.empty() ? nullptr : std::move(tree);
   clear_phonetics(slot);
   slot.cached_value = Value::blank();
   slot.cached_text_owned.reset();
@@ -386,6 +389,7 @@ void Sheet::set_cell_formula_text(std::uint32_t row, std::uint32_t col, std::str
   const std::lock_guard<std::mutex> guard(*spill_mutex_);
   if (Cell* cell = find_formula_cell(rows_, row, col); cell != nullptr && !formula.empty()) {
     cell->formula_text = std::move(formula);
+    cell->tree.reset();
   }
 }
 
@@ -1161,6 +1165,7 @@ void Sheet::read_formula_cell(std::uint32_t row, std::uint32_t col, CellRead& ou
   out.is_text_ = false;
   out.dynamic_array_ = false;
   out.formula_text_.clear();
+  out.tree_root_ = nullptr;
   out.array_block_rows_ = 0U;
   out.array_block_cols_ = 0U;
   out.text_payload_.clear();
@@ -1181,6 +1186,7 @@ void Sheet::read_formula_cell(std::uint32_t row, std::uint32_t col, CellRead& ou
     // an ordinary cell or a spill anchor, and `commit_spill` keeps an
     // anchor's `cached_value` equal to its region's first cell.
     out.formula_text_ = cell->formula_text;
+    out.tree_root_ = cell->tree != nullptr ? &cell->tree->root() : nullptr;
     out.array_block_rows_ = cell->array_block_rows;
     out.array_block_cols_ = cell->array_block_cols;
     out.dynamic_array_ = cell->dynamic_array;

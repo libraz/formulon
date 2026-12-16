@@ -674,7 +674,8 @@ Expected<void, Error> RecalcEngine::evaluate_formula_cell_locked(const SerialEva
   }
   Sheet& sheet = pass.workbook.sheet(cell.sheet_id);
   Cell staged;
-  if (!stage_formula_cell(sheet, cell.row, cell.col, staged)) {
+  const parser::AstNode* tree = nullptr;
+  if (!stage_formula_cell(sheet, cell.row, cell.col, staged, &tree)) {
     // The dep graph may carry pure-input cells (read-only literals that
     // someone reads via `add_dependency`). They have nothing to evaluate.
     return Expected<void, Error>::Ok();
@@ -694,6 +695,7 @@ Expected<void, Error> RecalcEngine::evaluate_formula_cell_locked(const SerialEva
   EvaluateCellOptions opts;
   opts.spill_release_callback = pass.release_callback;
   opts.spill_release_user_data = pass.release_queue;
+  opts.tree = tree;
   if (pass.observed.count(cell) != 0U) {
     opts.cycle_hits = this;
   }

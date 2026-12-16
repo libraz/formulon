@@ -6,6 +6,7 @@
 
 #include "sheet.h"
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -14,6 +15,8 @@
 #include <vector>
 
 #include "cell.h"
+#include "eval/builtin_names.h"
+#include "formula_tree.h"
 #include "gtest/gtest.h"
 #include "pivot/pivot_table.h"
 #include "value.h"
@@ -669,6 +672,89 @@ TEST(RowCellsTest, EmptyRowHoldsNothing) {
   EXPECT_EQ(row.count_in(0U, 16384U), 0U);
   EXPECT_TRUE(row.entries_in(0U, 16384U).empty());
   EXPECT_TRUE(row.begin() == row.end());
+}
+
+// A parsed `=A1+1` kept against `ledger`; `root` receives its root.
+std::unique_ptr<FormulaTree> KeepChainTree(const FormulaTree::Ledger& ledger, const parser::AstNode** root,
+                                           std::size_t budget = SIZE_MAX) {
+  Arena arena(256U);
+  *root = eval::parse_formula_entry("A1+1", arena);
+  return FormulaTree::keep(std::move(arena), *root, ledger, budget);
+}
+
+const parser::AstNode* ReadTreeRoot(const Sheet& sheet, std::uint32_t row, std::uint32_t col) {
+  Sheet::CellRead read;
+  sheet.read_formula_cell(row, col, read);
+  return read.tree_root();
+}
+
+TEST(SheetFormulaTree, KeptTreeIsReadAndChargedUntilTheTextChanges) {
+  const auto ledger = std::make_shared<std::atomic<std::size_t>>(0U);
+  Sheet sheet("Sheet1");
+  const parser::AstNode* root = nullptr;
+  std::unique_ptr<FormulaTree> tree = KeepChainTree(ledger, &root);
+  ASSERT_NE(tree, nullptr);
+  const std::size_t bytes = tree->bytes();
+  EXPECT_GT(bytes, 0U);
+  EXPECT_EQ(ledger->load(), bytes);
+  sheet.set_cell_formula(1U, 0U, "=A1+1", std::move(tree));
+  EXPECT_EQ(ReadTreeRoot(sheet, 1U, 0U), root);
+  EXPECT_EQ(ledger->load(), bytes);
+
+  sheet.set_cell_formula_text(1U, 0U, "=A1 + 1");
+  EXPECT_EQ(ReadTreeRoot(sheet, 1U, 0U), nullptr);
+  EXPECT_EQ(ledger->load(), 0U);
+}
+
+TEST(SheetFormulaTree, TreePastTheBudgetIsNotKept) {
+  const auto ledger = std::make_shared<std::atomic<std::size_t>>(0U);
+  const parser::AstNode* root = nullptr;
+  std::unique_ptr<FormulaTree> first = KeepChainTree(ledger, &root);
+  ASSERT_NE(first, nullptr);
+  const std::size_t bytes = first->bytes();
+  EXPECT_EQ(KeepChainTree(ledger, &root, 2U * bytes - 1U), nullptr);
+  EXPECT_EQ(ledger->load(), bytes);
+  EXPECT_NE(KeepChainTree(ledger, &root, 2U * bytes), nullptr);
+  EXPECT_EQ(ledger->load(), bytes);
+  EXPECT_EQ(FormulaTree::keep(Arena(), root, nullptr, SIZE_MAX), nullptr);
+}
+
+TEST(SheetFormulaTree, EveryWayOfReplacingOrRemovingTheFormulaReleasesTheTree) {
+  const auto ledger = std::make_shared<std::atomic<std::size_t>>(0U);
+  const parser::AstNode* root = nullptr;
+  {
+    Sheet sheet("Sheet1");
+    const auto install = [&](std::uint32_t row) {
+      sheet.set_cell_formula(row, 0U, "=A1+1", KeepChainTree(ledger, &root));
+    };
+    install(1U);
+    sheet.set_cell_value(1U, 0U, Value::number(2.0));
+    EXPECT_EQ(ledger->load(), 0U);
+    install(1U);
+    sheet.set_cell_formula(1U, 0U, "=A1+1");
+    EXPECT_EQ(ReadTreeRoot(sheet, 1U, 0U), nullptr);
+    EXPECT_EQ(ledger->load(), 0U);
+    install(1U);
+    sheet.erase_cell(1U, 0U);
+    EXPECT_EQ(ledger->load(), 0U);
+    install(1U);
+    sheet.delete_rows(1U, 1U);
+    EXPECT_EQ(ledger->load(), 0U);
+
+    // A row insert moves the cell and its tree together; the copy keeps none.
+    install(1U);
+    const std::size_t one = ledger->load();
+    sheet.insert_rows(0U, 3U);
+    EXPECT_EQ(ReadTreeRoot(sheet, 4U, 0U), root);
+    EXPECT_EQ(ledger->load(), one);
+    {
+      const Sheet copy = sheet.clone_as("Sheet2");
+      EXPECT_EQ(ReadTreeRoot(copy, 4U, 0U), nullptr);
+    }
+    EXPECT_EQ(ledger->load(), one);
+  }
+  // Destroying the sheet releases what it still held.
+  EXPECT_EQ(ledger->load(), 0U);
 }
 
 }  // namespace

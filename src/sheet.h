@@ -258,6 +258,11 @@ class Sheet {
     /// The view is backed by this object and stays valid for its lifetime.
     std::string_view formula_text() const noexcept { return formula_text_; }
 
+    /// The cell's kept parse of `formula_text` (`Cell::tree`), or null. It
+    /// is owned by the sheet and lives until the cell's formula is next
+    /// written.
+    const parser::AstNode* tree_root() const noexcept { return tree_root_; }
+
     /// The legacy array formula block the cell anchors (`Cell::array_block_rows`
     /// / `array_block_cols`); zero rows when it anchors none.
     std::uint32_t array_block_rows() const noexcept { return array_block_rows_; }
@@ -280,6 +285,7 @@ class Sheet {
     std::uint32_t array_block_rows_ = 0;
     std::uint32_t array_block_cols_ = 0;
     std::string formula_text_;
+    const parser::AstNode* tree_root_ = nullptr;
     std::string text_payload_;
     Value value_ = Value::blank();
   };
@@ -399,7 +405,11 @@ class Sheet {
   ///
   /// Eagerly clears any spill region covering `(row, col)` as a phantom; see
   /// `set_cell_value` for the rationale.
-  void set_cell_formula(std::uint32_t row, std::uint32_t col, std::string formula);
+  ///
+  /// `tree`, when given, must be the parse of `formula` and is kept for
+  /// evaluation (see `FormulaTree`); without one the cell keeps none.
+  void set_cell_formula(std::uint32_t row, std::uint32_t col, std::string formula,
+                        std::unique_ptr<FormulaTree> tree = nullptr);
 
   /// Marks the formula at `(row, col)` as a dynamic-array formula (see
   /// `Cell::dynamic_array`). No-op for a cell that holds no formula.
@@ -414,7 +424,7 @@ class Sheet {
   /// Replaces the text of the formula at `(row, col)` with an equivalent
   /// spelling or a reference-shift rewrite, keeping its cached value and
   /// marks until the next recalculation. No-op for a cell that holds no
-  /// formula.
+  /// formula. Drops the cell's parsed tree.
   void set_cell_formula_text(std::uint32_t row, std::uint32_t col, std::string formula);
 
   /// Updates only the cached `Value` of an existing cell at `(row, col)`.

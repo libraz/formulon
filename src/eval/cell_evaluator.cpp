@@ -373,12 +373,14 @@ void commit_cell_result(Sheet& sheet, std::uint32_t row, std::uint32_t col, cons
   }
 }
 
-bool stage_formula_cell(const Sheet& sheet, std::uint32_t row, std::uint32_t col, Cell& staged) {
+bool stage_formula_cell(const Sheet& sheet, std::uint32_t row, std::uint32_t col, Cell& staged,
+                        const parser::AstNode** tree) {
   Sheet::CellRead read;
   sheet.read_formula_cell(row, col, read);
   if (!read.is_formula()) {
     return false;
   }
+  *tree = read.tree_root();
   staged.formula_text.assign(read.formula_text());
   staged.array_block_rows = read.array_block_rows();
   staged.array_block_cols = static_cast<std::uint16_t>(read.array_block_cols());
@@ -412,7 +414,7 @@ CellResult evaluate_cell_for_recalc(Workbook& workbook, Sheet& sheet, const Cell
   // helper keeps this strip in lockstep across every recalc entry.
   const std::string_view src = strip_formula_prefix(cell_data.formula_text);
 
-  parser::AstNode* root = parse_formula_entry(src, arena);
+  const parser::AstNode* root = opts.tree != nullptr ? opts.tree : parse_formula_entry(src, arena);
   if (root == nullptr) {
     // Hard parse failure, or a valid prefix followed by unparseable trailing
     // tokens. Either way we refuse to evaluate a recovered prefix as if it
@@ -486,7 +488,8 @@ Value CyclicComponentEvaluator::evaluate(CellNodeId cell, EvalState* observer) {
     return Value::error(ErrorCode::Ref);
   }
   Sheet& sheet = workbook_.sheet(cell.sheet_id);
-  if (!stage_formula_cell(sheet, cell.row, cell.col, staged_)) {
+  const parser::AstNode* tree = nullptr;
+  if (!stage_formula_cell(sheet, cell.row, cell.col, staged_, &tree)) {
     // No formula text: nothing to evaluate. Blank keeps a value for the
     // solver to compare against.
     return Value::blank();
@@ -499,6 +502,7 @@ Value CyclicComponentEvaluator::evaluate(CellNodeId cell, EvalState* observer) {
   opts.spill_release_callback = release_callback_;
   opts.spill_release_user_data = release_user_data_;
   opts.read_observer = observer;
+  opts.tree = tree;
   if (log_ != nullptr) {
     log_->observe(cell, ordinal_, opts, nullptr);
     log_->note_iterative_member(cell, ordinal_);
