@@ -693,9 +693,15 @@ TEST(DepGraph, NodeIdEqualityAndHash) {
   EXPECT_NE(a, c);
   CellNodeIdHash h;
   EXPECT_EQ(h(a), h(b));
-  // Hash inequality across different ids is not strictly required, but
-  // a sane mix should not collide on these tiny coordinates.
   EXPECT_NE(h(a), h(c));
+  // Every cell of a dense grid hashes distinctly.
+  std::unordered_set<std::size_t> hashes;
+  for (std::uint32_t row = 0; row < 300U; ++row) {
+    for (std::uint32_t col = 0; col < 300U; ++col) {
+      hashes.insert(h(Make(0, row, col)));
+    }
+  }
+  EXPECT_EQ(hashes.size(), 300U * 300U);
 }
 
 }  // namespace

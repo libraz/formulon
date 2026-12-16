@@ -87,25 +87,18 @@ struct CellNodeIdOrder {
 };
 
 /// Hash for `CellNodeId` suitable for `std::unordered_map` /
-/// `std::unordered_set`.
-///
-/// Mirrors the `CellAddressHash` mixing strategy: Excel's coordinate ranges
-/// (`row < 2^21`, `col < 2^14`, plus a small `sheet_id`) fit comfortably
-/// inside 64 bits, so a multiply-and-add mix is collision-free in the
-/// usable range. `noexcept` because the field accesses cannot throw.
+/// `std::unordered_set`. Column-major packing: distinct for every sheet cell,
+/// and a run of rows down one column lands in consecutive buckets.
+/// No caller may depend on the resulting iteration order.
 struct CellNodeIdHash {
-  // Mixing constants. `kSheetMix` is an odd 32-bit prime that decorrelates
-  // adjacent sheet ids; `kRowMix` matches the multiplier used by
-  // `CellAddressHash` so single-sheet workbooks hash exactly like the
-  // per-sheet hash for the same `(row, col)`.
-  static constexpr std::size_t kSheetMix = 1315423911U;
-  static constexpr std::size_t kRowMix = 31U;
+  static constexpr unsigned kRowBits = 20U;
+  static constexpr unsigned kColBits = 14U;
 
   std::size_t operator()(CellNodeId node) const noexcept {
-    auto mix = static_cast<std::size_t>(node.sheet_id);
-    mix = (mix * kSheetMix) + static_cast<std::size_t>(node.row);
-    mix = (mix * kRowMix) + static_cast<std::size_t>(node.col);
-    return mix;
+    const std::uint64_t packed = static_cast<std::uint64_t>(node.row) +
+                                 (static_cast<std::uint64_t>(node.col) << kRowBits) +
+                                 (static_cast<std::uint64_t>(node.sheet_id) << (kRowBits + kColBits));
+    return static_cast<std::size_t>(packed ^ (packed >> 32U));
   }
 };
 
