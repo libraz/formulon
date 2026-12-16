@@ -23,7 +23,6 @@ namespace io {
 namespace xlsb {
 namespace {
 
-constexpr std::size_t kUidBytes = 16;
 constexpr std::size_t kHeaderZeroBytes = 14;
 constexpr std::size_t kFrtHeaderBytes = 4;
 
@@ -243,10 +242,9 @@ bool IsUidWrapper(const std::vector<FramedRecord>& recs, std::size_t i) {
   if (i + 2U >= recs.size()) {
     return false;
   }
-  const ByteSpan begin = recs[i].payload;
-  return recs[i].type == kAcBegin && begin.size == kAcUidBeginPayload.size() &&
-         std::equal(kAcUidBeginPayload.begin(), kAcUidBeginPayload.end(), begin.data) && recs[i + 1U].type == kUid &&
-         recs[i + 1U].payload.size == kUidBytes && recs[i + 2U].type == kAcEnd && recs[i + 2U].payload.size == 0U;
+  return is_acuid_wrapper(XlsbRecord{recs[i].type, recs[i].payload},
+                          XlsbRecord{recs[i + 1U].type, recs[i + 1U].payload},
+                          XlsbRecord{recs[i + 2U].type, recs[i + 2U].payload});
 }
 
 /// One BrtDVal14 of a container: `first` is its uid wrapper, or `record`
@@ -364,10 +362,7 @@ std::optional<std::vector<DataValidation>> decode_dv_block(ByteSpan block, const
         return std::nullopt;
       }
       auto end = read_record(cursor);
-      if (r.payload.size != kAcUidBeginPayload.size() ||
-          !std::equal(kAcUidBeginPayload.begin(), kAcUidBeginPayload.end(), r.payload.data) ||
-          uid.value().type != kUid || uid.value().payload.size != kUidBytes || !end || end.value().type != kAcEnd ||
-          end.value().payload.size != 0U) {
+      if (!end || !is_acuid_wrapper(r, uid.value(), end.value())) {
         return std::nullopt;
       }
       continue;

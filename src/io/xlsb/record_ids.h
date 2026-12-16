@@ -133,6 +133,12 @@ inline constexpr std::uint16_t kBrtTableStyleElement = 512;
 inline constexpr std::uint16_t kTableStyleIsPivot = 0x0002;
 inline constexpr std::uint16_t kTableStyleIsTable = 0x0004;
 
+/// A workbook's cell style (BrtStyle).
+inline constexpr std::uint16_t kBrtStyle = 48;
+
+/// Future record naming the absolute and relative URL relationships of an external link.
+inline constexpr std::uint16_t kBrtAlternateUrls = 5108;
+
 // Page setup block.
 inline constexpr std::uint16_t kBrtMargins = 476;
 inline constexpr std::uint16_t kBrtPrintOptions = 477;

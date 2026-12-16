@@ -369,7 +369,6 @@ Expected<void, Error> DecodeFmt(ByteSpan payload, StylesTable& table) {
 }
 
 // BrtStyle record id and its flag bits (fBuiltIn, fHidden, fCustom).
-constexpr std::uint16_t kBrtStyle = 48;
 constexpr std::uint16_t kStyleBuiltin = 0x01U;
 constexpr std::uint16_t kStyleHidden = 0x02U;
 constexpr std::uint16_t kStyleCustom = 0x04U;

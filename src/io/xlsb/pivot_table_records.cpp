@@ -476,16 +476,6 @@ Expected<SxFrtBlock, Error> DecodeVersionInfo(Records& recs) {
   return block;
 }
 
-void EmitEmpty(std::vector<std::uint8_t>& dst, std::uint16_t type) {
-  emit_record(dst, type, ByteSpan{});
-}
-
-void EmitCount(std::vector<std::uint8_t>& dst, std::uint16_t type, std::size_t count) {
-  std::vector<std::uint8_t> payload;
-  emit_u32(payload, static_cast<std::uint32_t>(count));
-  emit_record(dst, type, payload);
-}
-
 void EmitView(std::vector<std::uint8_t>& dst, const SxView& view) {
   std::uint8_t flags6 = static_cast<std::uint8_t>(view.flags6 & ~kSxViewHasGrandCaption);
   if (view.grand_total_caption) {
@@ -526,25 +516,19 @@ void EmitLocation(std::vector<std::uint8_t>& dst, const SxLocation& loc) {
     emit_u32(p, v);
   }
   emit_record(dst, ids::kBeginSXLocation, p);
-  EmitEmpty(dst, ids::kEndSXLocation);
-}
-
-void EmitRaw(std::vector<std::uint8_t>& dst, const std::vector<ids::RawRecord>& block) {
-  for (const ids::RawRecord& rec : block) {
-    emit_record(dst, rec.type, rec.payload);
-  }
+  emit_empty_record(dst, ids::kEndSXLocation);
 }
 
 void EmitFrt14(std::vector<std::uint8_t>& dst, std::uint16_t type, const std::uint8_t* payload, std::size_t size) {
   emit_record(dst, kFrtBegin, ByteSpan{kFrt14.data(), kFrt14.size()});
   emit_record(dst, type, ByteSpan{payload, size});
-  EmitEmpty(dst, kFrtEnd);
+  emit_empty_record(dst, kFrtEnd);
 }
 
 void EmitArea(std::vector<std::uint8_t>& dst, const pivot_area::PivotArea& area) {
   std::vector<ids::RawRecord> block;
   pivot_area::encode_pivot_area(area, &block);
-  EmitRaw(dst, block);
+  emit_raw_records(dst, block);
 }
 
 void EmitField(std::vector<std::uint8_t>& dst, const SxField& field) {
@@ -565,7 +549,7 @@ void EmitField(std::vector<std::uint8_t>& dst, const SxField& field) {
   }
   emit_record(dst, ids::kBeginSXVD, p);
   if (field.items) {
-    EmitCount(dst, ids::kBeginSXVIs, field.items->size());
+    emit_count_record(dst, ids::kBeginSXVIs, field.items->size());
     for (const SxItem& item : *field.items) {
       std::uint16_t flags = static_cast<std::uint16_t>(item.flags & ~kSxItemHasCaption);
       if (item.caption) {
@@ -579,15 +563,15 @@ void EmitField(std::vector<std::uint8_t>& dst, const SxField& field) {
         emit_xlwidestring(p, *item.caption);
       }
       emit_record(dst, ids::kBeginSXVI, p);
-      EmitEmpty(dst, ids::kEndSXVI);
+      emit_empty_record(dst, ids::kEndSXVI);
     }
-    EmitEmpty(dst, ids::kEndSXVIs);
+    emit_empty_record(dst, ids::kEndSXVIs);
   }
   if (field.fill_down_labels) {
     EmitFrt14(dst, ids::kSXVD14, kFillDownLabels.data(), kFillDownLabels.size());
   }
-  EmitRaw(dst, field.auto_sort_scope);
-  EmitEmpty(dst, ids::kEndSXVD);
+  emit_raw_records(dst, field.auto_sort_scope);
+  emit_empty_record(dst, ids::kEndSXVD);
 }
 
 void EmitFieldOrder(std::vector<std::uint8_t>& dst, std::uint16_t begin, std::uint16_t end,
@@ -598,14 +582,14 @@ void EmitFieldOrder(std::vector<std::uint8_t>& dst, std::uint16_t begin, std::ui
     emit_u32(p, v);
   }
   emit_record(dst, begin, p);
-  EmitEmpty(dst, end);
+  emit_empty_record(dst, end);
 }
 
 void EmitFrt(std::vector<std::uint8_t>& dst, const SxFrtBlock& block, std::uint16_t begin, std::uint16_t end) {
   emit_record(dst, kFrtBegin, block.frt_payload);
   emit_record(dst, begin, block.payload);
-  EmitEmpty(dst, end);
-  EmitEmpty(dst, kFrtEnd);
+  emit_empty_record(dst, end);
+  emit_empty_record(dst, kFrtEnd);
 }
 
 }  // namespace
@@ -619,20 +603,19 @@ Expected<PivotTableDoc, Error> decode_pivot_table(ByteSpan part) {
   Records recs(std::move(framed));
   PivotTableDoc doc;
 
-  if (recs.peek(ids::kACBegin)) {
-    ASSIGN_OR_RETURN(const ByteSpan ac, recs.take(ids::kACBegin, "xlsb pivot table uid block expected"));
-    if (ac.size != kAcUidBeginPayload.size() ||
-        !std::equal(kAcUidBeginPayload.begin(), kAcUidBeginPayload.end(), ac.data)) {
+  if (recs.peek(kAcBegin)) {
+    ASSIGN_OR_RETURN(const ByteSpan ac, recs.take(kAcBegin, "xlsb pivot table uid block expected"));
+    if (!is_acuid_begin(ac)) {
       return Corrupt("xlsb pivot table uid block carries an uncharacterised header");
     }
-    ASSIGN_OR_RETURN(const ByteSpan uid, recs.take(ids::kUid, "xlsb pivot table uid expected"));
+    ASSIGN_OR_RETURN(const ByteSpan uid, recs.take(kUid, "xlsb pivot table uid expected"));
     if (uid.size != kUidSize) {
       return Corrupt("xlsb pivot table uid has an unexpected size");
     }
     std::array<std::uint8_t, kUidSize> bytes{};
     std::copy(uid.data, uid.data + kUidSize, bytes.begin());
     doc.uid = bytes;
-    RETURN_IF_ERROR(recs.take_end(ids::kACEnd, "xlsb pivot table uid block is not closed"));
+    RETURN_IF_ERROR(recs.take_end(kAcEnd, "xlsb pivot table uid block is not closed"));
   }
 
   ASSIGN_OR_RETURN(const ByteSpan view, recs.take(ids::kBeginSXView, "xlsb pivot table view expected"));
@@ -766,17 +749,15 @@ Expected<std::vector<std::uint8_t>, Error> encode_pivot_table(const PivotTableDo
   }
   std::vector<std::uint8_t> out;
   if (doc.uid) {
-    emit_record(out, ids::kACBegin, ByteSpan{kAcUidBeginPayload.data(), kAcUidBeginPayload.size()});
-    emit_record(out, ids::kUid, ByteSpan{doc.uid->data(), doc.uid->size()});
-    EmitEmpty(out, ids::kACEnd);
+    emit_acuid(out, kAcUidBeginPayload, *doc.uid);
   }
   EmitView(out, view);
   EmitLocation(out, doc.location);
-  EmitCount(out, ids::kBeginSXVDs, doc.fields.size());
+  emit_count_record(out, ids::kBeginSXVDs, doc.fields.size());
   for (const SxField& field : doc.fields) {
     EmitField(out, field);
   }
-  EmitEmpty(out, ids::kEndSXVDs);
+  emit_empty_record(out, ids::kEndSXVDs);
   if (doc.row_fields) {
     EmitFieldOrder(out, ids::kBeginISXVDRws, ids::kEndISXVDRws, *doc.row_fields);
   }
@@ -786,7 +767,7 @@ Expected<std::vector<std::uint8_t>, Error> encode_pivot_table(const PivotTableDo
   }
   encode_line_items(out, doc.col_items, SxLineItemAxis::kCols);
   if (doc.page_fields) {
-    EmitCount(out, ids::kBeginSXPIs, doc.page_fields->size());
+    emit_count_record(out, ids::kBeginSXPIs, doc.page_fields->size());
     std::vector<std::uint8_t> p;
     for (const SxPageField& page : *doc.page_fields) {
       p.clear();
@@ -795,13 +776,13 @@ Expected<std::vector<std::uint8_t>, Error> encode_pivot_table(const PivotTableDo
       emit_u32(p, page.hierarchy);
       emit_u8(p, 0);
       emit_record(out, ids::kBeginSXPI, p);
-      EmitEmpty(out, ids::kEndSXPI);
+      emit_empty_record(out, ids::kEndSXPI);
     }
-    EmitEmpty(out, ids::kEndSXPIs);
+    emit_empty_record(out, ids::kEndSXPIs);
   }
   std::vector<std::uint8_t> p;
   if (!doc.data_fields.empty()) {
-    EmitCount(out, ids::kBeginSXDIs, doc.data_fields.size());
+    emit_count_record(out, ids::kBeginSXDIs, doc.data_fields.size());
     for (const SxDataField& data : doc.data_fields) {
       p.clear();
       for (const std::uint32_t v :
@@ -819,24 +800,24 @@ Expected<std::vector<std::uint8_t>, Error> encode_pivot_table(const PivotTableDo
         emit_u8(x14, 0U);
         EmitFrt14(out, ids::kSXDI14, x14.data(), x14.size());
       }
-      EmitEmpty(out, ids::kEndSXDI);
+      emit_empty_record(out, ids::kEndSXDI);
     }
-    EmitEmpty(out, ids::kEndSXDIs);
+    emit_empty_record(out, ids::kEndSXDIs);
   }
   if (!doc.formats.empty()) {
-    EmitCount(out, ids::kBeginSXFormats, doc.formats.size());
+    emit_count_record(out, ids::kBeginSXFormats, doc.formats.size());
     for (const SxFormat& format : doc.formats) {
       p.clear();
       emit_u16(p, kFormatActionFormatting);
       emit_u32(p, format.dxf_id);
       emit_record(out, ids::kBeginSXFormat, p);
       EmitArea(out, format.area);
-      EmitEmpty(out, ids::kEndSXFormat);
+      emit_empty_record(out, ids::kEndSXFormat);
     }
-    EmitEmpty(out, ids::kEndSXFormats);
+    emit_empty_record(out, ids::kEndSXFormats);
   }
   if (!doc.chart_formats.empty()) {
-    EmitCount(out, ids::kBeginSXCrtFormats, doc.chart_formats.size());
+    emit_count_record(out, ids::kBeginSXCrtFormats, doc.chart_formats.size());
     for (const SxChartFormat& format : doc.chart_formats) {
       p.clear();
       emit_u32(p, 0U);
@@ -844,27 +825,27 @@ Expected<std::vector<std::uint8_t>, Error> encode_pivot_table(const PivotTableDo
       emit_u32(p, kChartFormatSeries);
       emit_record(out, ids::kBeginSXCrtFormat, p);
       EmitArea(out, format.area);
-      EmitEmpty(out, ids::kEndSXCrtFormat);
+      emit_empty_record(out, ids::kEndSXCrtFormat);
     }
-    EmitEmpty(out, ids::kEndSXCrtFormats);
+    emit_empty_record(out, ids::kEndSXCrtFormats);
   }
   p.clear();
   emit_u16(p, doc.style.flags);
   emit_xlnullablewidestring(p, doc.style.name ? std::optional<std::string_view>(*doc.style.name) : std::nullopt);
   emit_record(out, ids::kTableStyleClient, p);
-  EmitRaw(out, doc.filters);
+  emit_raw_records(out, doc.filters);
   if (doc.view14) {
     EmitFrt(out, *doc.view14, ids::kBeginSXView14, ids::kEndSXView14);
   }
   EmitFrt(out, doc.view16, ids::kBeginSXView16, ids::kEndSXView16);
   if (doc.version_info) {
     emit_record(out, kFrtBegin, doc.version_info->frt_payload);
-    EmitEmpty(out, ids::kBeginSXVersionInfo);
+    emit_empty_record(out, ids::kBeginSXVersionInfo);
     emit_record(out, ids::kVersionInfoFeature, doc.version_info->payload);
-    EmitEmpty(out, ids::kEndSXVersionInfo);
-    EmitEmpty(out, kFrtEnd);
+    emit_empty_record(out, ids::kEndSXVersionInfo);
+    emit_empty_record(out, kFrtEnd);
   }
-  EmitEmpty(out, ids::kEndSXView);
+  emit_empty_record(out, ids::kEndSXView);
   return out;
 }
 

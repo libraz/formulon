@@ -280,8 +280,7 @@ Expected<bool, Error> DecodeTailFeature(ByteSpan& cursor, const std::uint8_t* fr
     state.merges_seen = true;
     return true;
   }
-  if (rec.type == kAcBegin && rec.payload.size == kAcUidBeginPayload.size() &&
-      std::equal(kAcUidBeginPayload.begin(), kAcUidBeginPayload.end(), rec.payload.data)) {
+  if (rec.type == kAcBegin && is_acuid_begin(rec.payload)) {
     // The sheet's own wrapper is the one BrtEndSheet follows.
     ByteSpan after = cursor;
     auto uid = read_record(after);

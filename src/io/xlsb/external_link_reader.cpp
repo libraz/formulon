@@ -9,6 +9,7 @@
 #include "external_book.h"
 #include "io/xlsb/ptg.h"
 #include "io/xlsb/record.h"
+#include "io/xlsb/record_ids.h"
 #include "utils/a1_ref.h"
 #include "utils/error.h"
 #include "utils/status_macros.h"
@@ -26,9 +27,6 @@ namespace {
 /// 32-bit rows and a single `ixti`.
 constexpr std::size_t kExternRef3dBytes = 9U;
 constexpr std::size_t kExternArea3dBytes = 13U;
-
-/// Future record naming the absolute and relative URL relationships of the book.
-constexpr std::uint16_t kBrtAlternateUrls = 5108;
 
 Error CorruptError(const char* message) {
   return make_error(FormulonErrorCode::kIoXlsbCorrupt, message, "context=xlsb_external_link_reader");

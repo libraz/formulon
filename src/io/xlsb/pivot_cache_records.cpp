@@ -445,9 +445,8 @@ Expected<std::vector<std::uint8_t>, Error> encode_pivot_cache_records(
     return refuse_write("XLSB pivot cache holds more records than its count can name");
   }
   std::vector<std::uint8_t> out;
+  emit_count_record(out, pivot_records::kBeginPivotCacheRecords, doc.rows.size());
   std::vector<std::uint8_t> payload;
-  emit_u32(payload, static_cast<std::uint32_t>(doc.rows.size()));
-  emit_record(out, pivot_records::kBeginPivotCacheRecords, payload);
   for (const std::vector<RecordCell>& row : doc.rows) {
     if (row.size() != kinds.size()) {
       return refuse_write("XLSB pivot cache record does not hold one cell per database field");

@@ -243,6 +243,22 @@ void emit_record(std::vector<std::uint8_t>& dst, std::uint16_t type, const std::
   emit_record(dst, type, ByteSpan{payload.data(), payload.size()});
 }
 
+void emit_empty_record(std::vector<std::uint8_t>& dst, std::uint16_t type) {
+  emit_record(dst, type, ByteSpan{});
+}
+
+void emit_count_record(std::vector<std::uint8_t>& dst, std::uint16_t type, std::size_t count) {
+  std::vector<std::uint8_t> payload;
+  emit_u32(payload, static_cast<std::uint32_t>(count));
+  emit_record(dst, type, payload);
+}
+
+void emit_raw_records(std::vector<std::uint8_t>& dst, const std::vector<pivot_records::RawRecord>& recs) {
+  for (const pivot_records::RawRecord& rec : recs) {
+    emit_record(dst, rec.type, rec.payload);
+  }
+}
+
 void emit_acuid(std::vector<std::uint8_t>& dst, const std::array<std::uint8_t, 6>& begin_payload,
                 const std::array<std::uint8_t, 16>& guid) {
   emit_record(dst, kAcBegin, ByteSpan{begin_payload.data(), begin_payload.size()});

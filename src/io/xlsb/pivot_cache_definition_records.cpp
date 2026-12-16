@@ -572,16 +572,6 @@ void EmitDate(std::vector<std::uint8_t>& dst, const pcd::Date& date) {
   emit_u8(dst, date.second);
 }
 
-void EmitEnd(std::vector<std::uint8_t>& dst, std::uint16_t type) {
-  emit_record(dst, type, ByteSpan{});
-}
-
-void EmitRaw(std::vector<std::uint8_t>& dst, const std::vector<RawRecord>& recs) {
-  for (const RawRecord& rec : recs) {
-    emit_record(dst, rec.type, rec.payload);
-  }
-}
-
 void EmitItemAttributes(std::vector<std::uint8_t>& dst, std::uint8_t attributes) {
   emit_u8(dst, attributes);
   dst.insert(dst.end(), kItemAttributeBytes - 1U, 0U);
@@ -611,7 +601,7 @@ void EmitItemEntry(std::vector<std::uint8_t>& dst, const pcd::ItemEntry& entry) 
         break;
     }
     emit_record(dst, kBeginPCDIRun, p);
-    EmitEnd(dst, kEndPCDIRun);
+    emit_empty_record(dst, kEndPCDIRun);
     return;
   }
   const pcd::Item& item = entry.item;
@@ -675,11 +665,11 @@ void EmitField(std::vector<std::uint8_t>& dst, const pcd::Field& field) {
     for (const pcd::ItemEntry& entry : table.entries) {
       EmitItemEntry(dst, entry);
     }
-    EmitEnd(dst, kEndPCDFAtbl);
+    emit_empty_record(dst, kEndPCDFAtbl);
   }
-  EmitRaw(dst, field.grouping);
-  EmitRaw(dst, field.names);
-  EmitEnd(dst, kEndPCDField);
+  emit_raw_records(dst, field.grouping);
+  emit_raw_records(dst, field.names);
+  emit_empty_record(dst, kEndPCDField);
 }
 
 }  // namespace
@@ -695,7 +685,7 @@ Expected<pivot_cache_definition::Document, Error> decode_pivot_cache_definition(
 
   if (recs.at(kAcBegin)) {
     ASSIGN_OR_RETURN(const ByteSpan ac, recs.expect(kAcBegin));
-    if (!Equals(ac, kAcUidBeginPayload.data(), kAcUidBeginPayload.size())) {
+    if (!is_acuid_begin(ac)) {
       return Unmeasured("revision-uid wrapper version", kAcBegin);
     }
     ASSIGN_OR_RETURN(const ByteSpan uid, recs.expect(kUid));
@@ -764,9 +754,7 @@ std::vector<std::uint8_t> encode_pivot_cache_definition(const pivot_cache_defini
   std::vector<std::uint8_t> out;
   std::vector<std::uint8_t> p;
   if (doc.uid.has_value()) {
-    emit_record(out, kAcBegin, ByteSpan{kAcUidBeginPayload.data(), kAcUidBeginPayload.size()});
-    emit_record(out, kUid, ByteSpan{doc.uid->data(), doc.uid->size()});
-    EmitEnd(out, kAcEnd);
+    emit_acuid(out, kAcUidBeginPayload, *doc.uid);
   }
 
   emit_u8(p, doc.refreshed_version);
@@ -806,31 +794,29 @@ std::vector<std::uint8_t> encode_pivot_cache_definition(const pivot_cache_defini
     emit_rfx(p, doc.source.ref);
   }
   emit_record(out, kBeginPCDSRange, p);
-  EmitEnd(out, kEndPCDSRange);
-  EmitEnd(out, kEndPCDSource);
+  emit_empty_record(out, kEndPCDSRange);
+  emit_empty_record(out, kEndPCDSource);
 
-  p.clear();
-  emit_u32(p, static_cast<std::uint32_t>(doc.fields.size()));
-  emit_record(out, kBeginPCDFields, p);
+  emit_count_record(out, kBeginPCDFields, doc.fields.size());
   for (const pcd::Field& field : doc.fields) {
     EmitField(out, field);
   }
-  EmitEnd(out, kEndPCDFields);
+  emit_empty_record(out, kEndPCDFields);
 
-  EmitRaw(out, doc.calculated_items);
+  emit_raw_records(out, doc.calculated_items);
   if (doc.has_pcd14) {
     emit_record(out, kFrtBegin, ByteSpan{kPcd14FrtVersion, sizeof(kPcd14FrtVersion)});
     p.assign(kPcd14Bytes, 0U);
     emit_record(out, kBeginPCD14, p);
-    EmitEnd(out, kEndPCD14);
-    EmitEnd(out, kFrtEnd);
+    emit_empty_record(out, kEndPCD14);
+    emit_empty_record(out, kFrtEnd);
   }
   if (doc.rich.has_value()) {
     emit_record(out, kFrtBegin, ByteSpan{kVersionInfoFrtVersion.data(), kVersionInfoFrtVersion.size()});
-    EmitEnd(out, kBeginPCDVersionInfo);
+    emit_empty_record(out, kBeginPCDVersionInfo);
     emit_record(out, kVersionInfoFeature, ByteSpan{kRichDataFeature.data(), kRichDataFeature.size()});
-    EmitEnd(out, kEndPCDVersionInfo);
-    EmitEnd(out, kFrtEnd);
+    emit_empty_record(out, kEndPCDVersionInfo);
+    emit_empty_record(out, kFrtEnd);
     emit_record(out, kFrtBegin, ByteSpan{kRichInfoFrtVersion, sizeof(kRichInfoFrtVersion)});
     p.clear();
     emit_u32(p, 0U);
@@ -838,15 +824,15 @@ std::vector<std::uint8_t> encode_pivot_cache_definition(const pivot_cache_defini
     emit_u8(p, kRichInfoIgnoreInvalidCache);
     emit_xlwidestring(p, doc.rich->records_rel_id);
     emit_record(out, kPCDRichInfo, p);
-    EmitEnd(out, kFrtEnd);
+    emit_empty_record(out, kFrtEnd);
   }
   if (doc.data_source_clean.has_value()) {
     emit_record(out, kFrtBegin, ByteSpan{kDataSourceCleanFrtVersion, sizeof(kDataSourceCleanFrtVersion)});
     p.assign(1U, *doc.data_source_clean);
     emit_record(out, kDataSourceClean, p);
-    EmitEnd(out, kFrtEnd);
+    emit_empty_record(out, kFrtEnd);
   }
-  EmitEnd(out, kEndPivotCacheDef);
+  emit_empty_record(out, kEndPivotCacheDef);
   return out;
 }
 

@@ -102,9 +102,8 @@ void encode_line_items(std::vector<std::uint8_t>& dst, const SxLineItems& items,
   if (items.items.empty()) {
     return;
   }
+  emit_count_record(dst, BeginId(axis), items.items.size());
   std::vector<std::uint8_t> payload;
-  emit_u32(payload, static_cast<std::uint32_t>(items.items.size()));
-  emit_record(dst, BeginId(axis), payload);
   const std::vector<std::uint8_t> empty;
   for (const SxLineItem& item : items.items) {
     payload.clear();

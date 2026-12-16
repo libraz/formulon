@@ -17,11 +17,6 @@ namespace io {
 namespace xlsb {
 namespace pivot_records {
 
-// Shared wrappers.
-inline constexpr std::uint16_t kACBegin = 37;
-inline constexpr std::uint16_t kACEnd = 38;
-inline constexpr std::uint16_t kUid = 3072;
-
 // Pivot table part.
 inline constexpr std::uint16_t kBeginSXView = 280;
 inline constexpr std::uint16_t kEndSXView = 315;

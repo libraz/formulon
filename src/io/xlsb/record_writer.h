@@ -29,6 +29,7 @@
 #include <string_view>
 #include <vector>
 
+#include "io/xlsb/pivot_records_common.h"
 #include "io/zip_reader.h"
 #include "merge_range.h"
 #include "utils/error.h"
@@ -145,6 +146,15 @@ void emit_record(std::vector<std::uint8_t>& dst, std::uint16_t type, ByteSpan pa
 /// build their bodies into). Avoids forcing every caller to construct
 /// a `ByteSpan` at the call site.
 void emit_record(std::vector<std::uint8_t>& dst, std::uint16_t type, const std::vector<std::uint8_t>& payload);
+
+/// Appends a record of `type` with an empty payload.
+void emit_empty_record(std::vector<std::uint8_t>& dst, std::uint16_t type);
+
+/// Appends a record of `type` whose payload is the u32 `count`.
+void emit_count_record(std::vector<std::uint8_t>& dst, std::uint16_t type, std::size_t count);
+
+/// Appends each of `recs` as one record, unchanged.
+void emit_raw_records(std::vector<std::uint8_t>& dst, const std::vector<pivot_records::RawRecord>& recs);
 
 /// Appends BrtACBegin (`begin_payload`), BrtUid (`guid`) and BrtACEnd.
 void emit_acuid(std::vector<std::uint8_t>& dst, const std::array<std::uint8_t, 6>& begin_payload,

@@ -582,10 +582,9 @@ std::optional<std::string> decode_sheet_view(const std::vector<FramedRecord>& re
       // A revision-uid wrapper leads the filter's block, which is the last thing in the view.
       const std::size_t first = rec.type == kAcBegin ? i + 3U : i;
       if (!filter_xml.empty() || first + 1U >= records.size() ||
-          (first != i && !(rec.payload.size == kAcUidBeginPayload.size() &&
-                           std::equal(kAcUidBeginPayload.begin(), kAcUidBeginPayload.end(), rec.payload.data) &&
-                           records[i + 1U].type == kUid && records[i + 1U].payload.size == kGuidBytes &&
-                           records[i + 2U].type == kAcEnd && records[i + 2U].payload.size == 0U)) ||
+          (first != i && !is_acuid_wrapper(XlsbRecord{rec.type, rec.payload},
+                                           XlsbRecord{records[i + 1U].type, records[i + 1U].payload},
+                                           XlsbRecord{records[i + 2U].type, records[i + 2U].payload})) ||
           records[first].type != kBeginAFilter) {
         return std::nullopt;
       }

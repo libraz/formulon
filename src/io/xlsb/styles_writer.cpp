@@ -50,7 +50,6 @@ constexpr std::uint16_t kBrtBeginFmts = 615;
 constexpr std::uint16_t kBrtEndFmts = 616;
 constexpr std::uint16_t kBrtBeginStyles = 619;
 constexpr std::uint16_t kBrtEndStyles = 620;
-constexpr std::uint16_t kBrtStyle = 48;
 
 std::uint16_t ClampIndex(std::uint32_t value) {
   return static_cast<std::uint16_t>(std::min<std::uint32_t>(value, std::numeric_limits<std::uint16_t>::max()));
@@ -368,12 +367,6 @@ const std::vector<T>& Normalized(const std::vector<T>& entries, std::vector<T>& 
   return storage;
 }
 
-void EmitCount(std::vector<std::uint8_t>& out, std::uint16_t type, std::size_t count) {
-  std::vector<std::uint8_t> payload;
-  emit_u32(payload, static_cast<std::uint32_t>(count));
-  emit_record(out, type, payload);
-}
-
 void EmitStyle(std::vector<std::uint8_t>& out, const CellStyleRecord& style) {
   std::vector<std::uint8_t> payload;
   emit_u32(payload, style.xf_id);
@@ -491,7 +484,7 @@ std::vector<std::uint8_t> write_styles_bin(const StylesTable& table, const DxfSa
     if (is_declared_num_fmt_id(fmt.id) && fmt.format_string_index < table.num_fmt_strings.size())
       custom_formats.push_back(fmt);
   }
-  EmitCount(out, kBrtBeginFmts, custom_formats.size());
+  emit_count_record(out, kBrtBeginFmts, custom_formats.size());
   for (const NumFmtRecord& fmt : custom_formats) {
     std::vector<std::uint8_t> payload;
     emit_u16(payload, fmt.id);
@@ -504,7 +497,7 @@ std::vector<std::uint8_t> write_styles_bin(const StylesTable& table, const DxfSa
   const std::vector<FontRecord>& fonts =
       Normalized(font_plan != nullptr ? font_plan->fonts() : table.fonts, font_default);
   const std::size_t appended = appended_fonts != nullptr ? appended_fonts->size() : 0U;
-  EmitCount(out, kBrtBeginFonts, fonts.size() + appended);
+  emit_count_record(out, kBrtBeginFonts, fonts.size() + appended);
   for (const FontRecord& font : fonts)
     EmitFont(out, font);
   for (std::size_t i = 0; i < appended; ++i)
@@ -513,14 +506,14 @@ std::vector<std::uint8_t> write_styles_bin(const StylesTable& table, const DxfSa
 
   std::vector<FillRecord> fill_default;
   const std::vector<FillRecord>& fills = Normalized(table.fills, fill_default);
-  EmitCount(out, kBrtBeginFills, fills.size());
+  emit_count_record(out, kBrtBeginFills, fills.size());
   for (const FillRecord& fill : fills)
     EmitFill(out, fill);
   emit_record(out, kBrtEndFills, empty);
 
   std::vector<BorderRecord> border_default;
   const std::vector<BorderRecord>& borders = Normalized(table.borders, border_default);
-  EmitCount(out, kBrtBeginBorders, borders.size());
+  emit_count_record(out, kBrtBeginBorders, borders.size());
   for (const BorderRecord& border : borders)
     EmitBorder(out, border);
   emit_record(out, kBrtEndBorders, empty);
@@ -528,12 +521,12 @@ std::vector<std::uint8_t> write_styles_bin(const StylesTable& table, const DxfSa
   std::vector<CellXf> style_default;
   const std::vector<CellXf>& style_xfs = Normalized(table.cell_style_xfs, style_default);
   if (style_plan != nullptr) {
-    EmitCount(out, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginCellStyleXFs),
-              style_plan->style_xf_order().size());
+    emit_count_record(out, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginCellStyleXFs),
+                      style_plan->style_xf_order().size());
     for (const std::uint32_t x : style_plan->style_xf_order())
       EmitXf(out, style_xfs[x], std::nullopt, nullptr);
   } else {
-    EmitCount(out, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginCellStyleXFs), style_xfs.size());
+    emit_count_record(out, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginCellStyleXFs), style_xfs.size());
     for (const CellXf& xf : style_xfs)
       EmitXf(out, xf, std::nullopt, nullptr);
   }
@@ -542,13 +535,14 @@ std::vector<std::uint8_t> write_styles_bin(const StylesTable& table, const DxfSa
   std::vector<CellXf> cell_default;
   const std::vector<CellXf>& cell_xfs = Normalized(table.cell_xfs, cell_default);
   if (style_plan != nullptr && !table.cell_xfs.empty()) {
-    EmitCount(out, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginCellXFs), style_plan->cell_xf_order().size());
+    emit_count_record(out, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginCellXFs),
+                      style_plan->cell_xf_order().size());
     for (const std::uint32_t c : style_plan->cell_xf_order()) {
       const std::uint32_t parent = style_plan->cell_xf_parent(cell_xfs[c].xf_id);
       EmitXf(out, cell_xfs[c], parent, &style_xfs[style_plan->style_xf_order()[parent]]);
     }
   } else {
-    EmitCount(out, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginCellXFs), cell_xfs.size());
+    emit_count_record(out, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginCellXFs), cell_xfs.size());
     for (const CellXf& xf : cell_xfs) {
       const std::uint32_t parent = style_plan != nullptr ? style_plan->cell_xf_parent(xf.xf_id) : xf.xf_id;
       const std::uint32_t model_parent =
@@ -562,11 +556,11 @@ std::vector<std::uint8_t> write_styles_bin(const StylesTable& table, const DxfSa
   // book with no named styles gets a synthetic Normal on style-XF 0, which is
   // always present because it was normalised above.
   if (style_plan != nullptr) {
-    EmitCount(out, kBrtBeginStyles, style_plan->cell_styles().size());
+    emit_count_record(out, kBrtBeginStyles, style_plan->cell_styles().size());
     for (const CellStyleRecord& style : style_plan->cell_styles())
       EmitStyle(out, style);
   } else if (table.cell_styles.empty()) {
-    EmitCount(out, kBrtBeginStyles, 1U);
+    emit_count_record(out, kBrtBeginStyles, 1U);
     std::vector<std::uint8_t> payload;
     emit_u32(payload, 0U);
     emit_u16(payload, 0U);
@@ -575,7 +569,7 @@ std::vector<std::uint8_t> write_styles_bin(const StylesTable& table, const DxfSa
     emit_xlwidestring(payload, "Normal");
     emit_record(out, kBrtStyle, payload);
   } else {
-    EmitCount(out, kBrtBeginStyles, table.cell_styles.size());
+    emit_count_record(out, kBrtBeginStyles, table.cell_styles.size());
     for (const CellStyleRecord& style : table.cell_styles)
       EmitStyle(out, style);
   }
@@ -583,9 +577,7 @@ std::vector<std::uint8_t> write_styles_bin(const StylesTable& table, const DxfSa
   const DxfSavePlan identity = plan == nullptr ? identity_dxf_plan(table.dxfs.size()) : DxfSavePlan();
   const std::vector<std::uint32_t>& order = plan == nullptr ? identity.order() : plan->order();
   // Excel writes the dxf list even when it is empty.
-  std::vector<std::uint8_t> dxf_count;
-  emit_u32(dxf_count, static_cast<std::uint32_t>(order.size()));
-  emit_record(out, kBrtBeginDxfs, dxf_count);
+  emit_count_record(out, kBrtBeginDxfs, order.size());
   for (const std::uint32_t index : order) {
     EmitDxf(out, table.dxfs[index]);
   }

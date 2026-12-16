@@ -21,6 +21,7 @@
 #include "io/xlsb/frt_records.h"
 #include "io/xlsb/ptg.h"
 #include "io/xlsb/record.h"
+#include "io/xlsb/record_ids.h"
 #include "io/xlsb/record_writer.h"
 #include "io/xml_utils.h"
 #include "parser/external_book_spelling.h"
@@ -33,7 +34,6 @@ namespace {
 
 // Records of the part `XlsbRecordType` does not list, because the reader
 // skips them. Payloads below are the ones Excel 365 writes.
-constexpr std::uint16_t kBrtAlternateUrls = 5108;
 constexpr std::uint16_t kBrtExternNameBits = 586;
 
 constexpr std::uint8_t kAcVersionPayload[] = {0x01, 0x00, 0x06, 0x11, 0x00, 0x80};

@@ -519,9 +519,7 @@ Expected<void, Error> AppendFilterXml(ByteSpan& cursor, ByteSpan begin, std::siz
   const bool null_uid =
       uid.payload.size == kGuidBytes &&
       std::all_of(uid.payload.data, uid.payload.data + uid.payload.size, [](std::uint8_t b) { return b == 0U; });
-  if (ac.type != ids::kACBegin || ac.payload.size != kAcUidBeginPayload.size() ||
-      !std::equal(kAcUidBeginPayload.begin(), kAcUidBeginPayload.end(), ac.payload.data) || uid.type != ids::kUid ||
-      !null_uid || ac_end.type != ids::kACEnd || ac_end.payload.size != 0U) {
+  if (!is_acuid_wrapper(ac, uid, ac_end) || !null_uid) {
     return Unmeasured("filter uid block");
   }
   ASSIGN_OR_RETURN(const XlsbRecord afilter, read_record(cursor));
@@ -542,9 +540,7 @@ Expected<void, Error> AppendFilterXml(ByteSpan& cursor, ByteSpan begin, std::siz
 Expected<std::string, Error> FiltersXml(const RawRecords& block, std::size_t field_count,
                                         std::size_t data_field_count) {
   std::vector<std::uint8_t> bytes;
-  for (const ids::RawRecord& rec : block) {
-    emit_record(bytes, rec.type, rec.payload);
-  }
+  emit_raw_records(bytes, block);
   ByteSpan cursor{bytes.data(), bytes.size()};
   ASSIGN_OR_RETURN(const XlsbRecord begin, read_record(cursor));
   if (begin.type != ids::kBeginSXFilters) {

@@ -760,9 +760,9 @@ bool WriteFilter(const pugi::xml_node& node, RawRecords& out) {
   }
   out.push_back(ids::RawRecord{ids::kBeginSXFilter, std::move(p)});
   out.push_back(
-      ids::RawRecord{ids::kACBegin, std::vector<std::uint8_t>(kAcUidBeginPayload.begin(), kAcUidBeginPayload.end())});
-  out.push_back(ids::RawRecord{ids::kUid, std::vector<std::uint8_t>(kGuidBytes, 0U)});
-  out.push_back(ids::RawRecord{ids::kACEnd, {}});
+      ids::RawRecord{kAcBegin, std::vector<std::uint8_t>(kAcUidBeginPayload.begin(), kAcUidBeginPayload.end())});
+  out.push_back(ids::RawRecord{kUid, std::vector<std::uint8_t>(kGuidBytes, 0U)});
+  out.push_back(ids::RawRecord{kAcEnd, {}});
   if (!SplitRecords(afilter, out)) {
     return false;
   }

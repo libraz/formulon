@@ -9,6 +9,9 @@
 #include <array>
 #include <cstdint>
 
+#include "io/xlsb/record.h"
+#include "io/zip_reader.h"
+
 namespace formulon {
 namespace io {
 namespace xlsb {
@@ -60,6 +63,13 @@ inline constexpr std::uint16_t kUid = 3072;
 
 /// BrtACBegin payload of a revision-uid wrapper (BrtACBegin, BrtUid, BrtACEnd).
 inline constexpr std::array<std::uint8_t, 6> kAcUidBeginPayload = {0x01, 0x00, 0x00, 0x10, 0x00, 0x80};
+
+/// True when `payload` is the BrtACBegin payload of a revision-uid wrapper.
+bool is_acuid_begin(ByteSpan payload);
+
+/// True when the three records are a revision-uid wrapper: BrtACBegin, a 16-byte BrtUid, an empty BrtACEnd.
+bool is_acuid_wrapper(const XlsbRecord& begin, const XlsbRecord& uid, const XlsbRecord& end);
+
 /// BrtACBegin payload of a sparkline group's revision-uid wrapper.
 inline constexpr std::array<std::uint8_t, 6> kGroupUidBeginPayload = {0x01, 0x00, 0x02, 0x10, 0x00, 0x80};
 /// BrtACBegin payload of a note's revision-uid wrapper.

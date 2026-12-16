@@ -96,9 +96,7 @@ void ReleaseSheetTables(Sheet& sheet, const std::vector<std::string>& rel_ids) {
       if (i < block->begin || i > block->end) {
         append_record(kept, tail.after_hyperlinks, recs[i]);
       } else if (i == block->begin && !kept_ids.empty()) {
-        std::vector<std::uint8_t> payload;
-        emit_u32(payload, static_cast<std::uint32_t>(kept_ids.size()));
-        emit_record(kept, kBrtBeginTableParts, payload);
+        emit_count_record(kept, kBrtBeginTableParts, kept_ids.size());
         for (const std::string& id : kept_ids) {
           const std::vector<std::uint8_t> rec = ListPartRecord(id);
           kept.insert(kept.end(), rec.begin(), rec.end());
@@ -154,9 +152,7 @@ void splice_list_parts(std::vector<std::uint8_t>& after_hyperlinks, const std::v
     }
   }
   std::vector<std::uint8_t> block;
-  std::vector<std::uint8_t> payload;
-  emit_u32(payload, static_cast<std::uint32_t>(rel_ids.size()));
-  emit_record(block, kBrtBeginTableParts, payload);
+  emit_count_record(block, kBrtBeginTableParts, rel_ids.size());
   block.insert(block.end(), parts.begin(), parts.end());
   emit_record(block, kBrtEndTableParts, ByteSpan{});
   if (recs.empty()) {

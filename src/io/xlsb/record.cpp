@@ -4,12 +4,15 @@
 
 #include "io/xlsb/record.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <string>
 #include <vector>
 
+#include "io/xlsb/frt_records.h"
+#include "io/xlsb/guid_text.h"
 #include "utils/error.h"
 #include "utils/expected.h"
 #include "utils/status_macros.h"
@@ -261,6 +264,16 @@ bool contains_record_type(const std::vector<std::uint8_t>& buf, std::uint16_t ty
 void append_record(std::vector<std::uint8_t>& dst, const std::vector<std::uint8_t>& src, const FramedRecord& rec) {
   dst.insert(dst.end(), src.begin() + static_cast<std::ptrdiff_t>(rec.begin),
              src.begin() + static_cast<std::ptrdiff_t>(rec.end));
+}
+
+bool is_acuid_begin(ByteSpan payload) {
+  return payload.size == kAcUidBeginPayload.size() &&
+         std::equal(kAcUidBeginPayload.begin(), kAcUidBeginPayload.end(), payload.data);
+}
+
+bool is_acuid_wrapper(const XlsbRecord& begin, const XlsbRecord& uid, const XlsbRecord& end) {
+  return begin.type == kAcBegin && is_acuid_begin(begin.payload) && uid.type == kUid &&
+         uid.payload.size == kGuidBytes && end.type == kAcEnd && end.payload.size == 0U;
 }
 
 }  // namespace xlsb
