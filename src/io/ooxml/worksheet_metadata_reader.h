@@ -20,10 +20,12 @@ class Workbook;
 namespace io {
 namespace ooxml {
 
-/// Returns a copy of `sheet_xml` with the `<sheetData>` element's children
-/// removed, so the SAX path can parse the small non-cell metadata as a DOM.
-/// Returns the input unchanged when there is no non-empty `<sheetData>`.
-std::vector<std::uint8_t> build_worksheet_shell_bytes(const std::vector<std::uint8_t>& sheet_xml);
+/// Returns a copy of `sheet_xml` without the `<sheetData>` children at
+/// `[children_begin, children_end)`, as the SAX scanner reports them, so the
+/// SAX path can parse the small non-cell metadata as a DOM. An empty span
+/// returns the input unchanged.
+std::vector<std::uint8_t> build_worksheet_shell_bytes(const std::vector<std::uint8_t>& sheet_xml,
+                                                      std::size_t children_begin, std::size_t children_end);
 
 /// Reads every non-cell worksheet element (siblings of `<sheetData>`) from
 /// `doc` into sheet `i`. Shared between the DOM path (full document) and

@@ -667,6 +667,20 @@ Expected<void, Error> SaxOnCellTrampoline(void* user_data, const CellRecord& rec
                          st->diagnostics, st->cell_budget);
 }
 
+// Applies the zeroHeight `<sheetFormatPr>` states before the rows stream, which row visibility needs.
+Expected<void, Error> SaxOnSheetFormatTrampoline(void* user_data, std::string_view raw_attrs) {
+  auto* st = static_cast<SaxApplyState*>(user_data);
+  std::string tag("<sheetFormatPr");
+  tag.append(raw_attrs);
+  tag.append("/>");
+  pugi::xml_document fmt_doc;
+  if (fmt_doc.load_buffer(tag.data(), tag.size())) {
+    st->workbook->sheet(st->sheet_index).mutable_format_defaults().zero_height =
+        sheet_format_hides_rows(fmt_doc.document_element());
+  }
+  return Expected<void, Error>::Ok();
+}
+
 // Captures per-row overrides on the SAX path, mirroring the DOM
 // `ApplyRowOverrides`: a row contributes a `RowLayout` when it carries
 // `ht`, `hidden`, `outlineLevel`, or effective `customFormat=1` style
@@ -718,27 +732,10 @@ Expected<void, Error> SaxOnRowStartTrampoline(void* user_data, const RowRecord& 
 
 Expected<void, Error> read_sheet_data_sax(ByteSpan sheet_xml, std::size_t sheet_index, Workbook& workbook,
                                           SheetReadContext& ctx, std::deque<std::string>& text_storage,
-                                          ReadDiagnostics* diagnostics, std::uint64_t max_cell_bytes) {
+                                          ReadDiagnostics* diagnostics, std::uint64_t max_cell_bytes,
+                                          SheetDataSpan* sheet_data) {
   if (sheet_index >= workbook.sheet_count()) {
     return SheetIndexOutOfRange("read_sheet_data_sax", "sheet_reader_sax", sheet_index, workbook.sheet_count());
-  }
-  // `<sheetFormatPr>` precedes the rows; row visibility needs its zeroHeight before the scan.
-  {
-    const std::string_view text(reinterpret_cast<const char*>(sheet_xml.data), sheet_xml.size);
-    const std::size_t open = text.find("<sheetFormatPr");
-    const std::size_t close = open == std::string_view::npos ? open : text.find('>', open);
-    if (close != std::string_view::npos) {
-      std::string tag(text.substr(open, close - open));
-      if (!tag.empty() && tag.back() == '/') {
-        tag.pop_back();
-      }
-      tag.append("/>");
-      pugi::xml_document fmt_doc;
-      if (fmt_doc.load_buffer(tag.data(), tag.size())) {
-        workbook.sheet(sheet_index).mutable_format_defaults().zero_height =
-            sheet_format_hides_rows(fmt_doc.document_element());
-      }
-    }
   }
   SaxApplyState state{
       sheet_index, &workbook, &ctx, &text_storage, {}, diagnostics, ResourceBudget(max_cell_bytes, "sheet_load_bytes")};
@@ -746,7 +743,8 @@ Expected<void, Error> read_sheet_data_sax(ByteSpan sheet_xml, std::size_t sheet_
   cb.user_data = &state;
   cb.on_row_start = &SaxOnRowStartTrampoline;
   cb.on_cell = &SaxOnCellTrampoline;
-  auto scanned = scan_sheet_data(sheet_xml, cb);
+  cb.on_sheet_format = &SaxOnSheetFormatTrampoline;
+  auto scanned = scan_sheet_data(sheet_xml, cb, sheet_data);
   if (!scanned) {
     return std::move(scanned.error());
   }

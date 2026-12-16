@@ -36,6 +36,11 @@
 // reports the same single run pugixml would expose, with a CDATA run
 // end-of-line-normalized but never entity-decoded.
 //
+// Element names are matched by namespace: a part that spells SpreadsheetML
+// or another namespace under a non-canonical prefix is read as the DOM path
+// reads it after `canonicalize_namespace_prefixes`, decided by the same
+// prefix table. A part in Excel's own spelling never consults it.
+//
 // On a malformed stream the scanner returns `kIoXmlParse` with an
 // indicative offset / message; it never throws and never reads past the
 // supplied buffer. Only input pugixml itself rejects is reported that
@@ -173,6 +178,17 @@ struct SheetSaxCallbacks {
   /// Invoked once per `<c>` element. The record's text views are
   /// valid only for the duration of this callback.
   Expected<void, Error> (*on_cell)(void* user_data, const CellRecord& cell) = nullptr;
+  /// Invoked for a `<sheetFormatPr>` ahead of `<sheetData>`, with its raw
+  /// attribute text, so row visibility can follow its `zeroHeight`.
+  Expected<void, Error> (*on_sheet_format)(void* user_data, std::string_view raw_attrs) = nullptr;
+};
+
+/// Byte offsets of the first `<sheetData>`'s children: from just past its
+/// open tag to the `<` of its close tag. Both are zero when the sheet has
+/// no `<sheetData>` with children.
+struct SheetDataSpan {
+  std::size_t children_begin = 0;
+  std::size_t children_end = 0;
 };
 
 /// Streams the `<sheetData>` content of a worksheet XML buffer through
@@ -185,8 +201,9 @@ struct SheetSaxCallbacks {
 /// Returns `kIoXmlParse` when the input is malformed (unterminated tag,
 /// unbalanced `<c>` / `<row>`, oversized cell reference). The error
 /// payload's `context` field carries the byte offset where the failure
-/// was detected.
-Expected<void, Error> scan_sheet_data(ByteSpan xml, const SheetSaxCallbacks& callbacks);
+/// was detected. `sheet_data`, when given, receives the `<sheetData>` span.
+Expected<void, Error> scan_sheet_data(ByteSpan xml, const SheetSaxCallbacks& callbacks,
+                                      SheetDataSpan* sheet_data = nullptr);
 
 }  // namespace io
 }  // namespace formulon

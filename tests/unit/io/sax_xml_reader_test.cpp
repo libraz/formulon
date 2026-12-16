@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "io/ooxml_defs.h"
 #include "io/zip_reader.h"
 #include "phonetic.h"
 #include "utils/error.h"
@@ -896,6 +897,91 @@ TEST(SaxXmlReader, MixedFormulaAndLiteralCellsInOneRow) {
   EXPECT_EQ(cap.cells[1].value, "2");
   EXPECT_EQ(cap.cells[2].value, "x");
   EXPECT_TRUE(cap.cells[2].is_inline_string);
+}
+
+// ---------------------------------------------------------------------------
+// Namespaces: names are read by namespace, not by the prefix spelling them.
+// ---------------------------------------------------------------------------
+
+const std::string kMain(kNsSpreadsheetMl);
+
+TEST(SaxXmlReaderNamespaces, APrefixedSpreadsheetMlSheetStreamsItsCells) {
+  const std::string xml = "<x:worksheet xmlns:x=\"" + kMain +
+                          "\"><x:sheetData><x:row r=\"1\"><x:c r=\"A1\" t=\"inlineStr\"><x:is><x:r><x:t>hi</x:t>"
+                          "</x:r></x:is></x:c><x:c r=\"B1\"><x:f>1+1</x:f><x:v>2</x:v></x:c></x:row></x:sheetData>"
+                          "</x:worksheet>";
+  Capture cap;
+  ASSERT_TRUE(static_cast<bool>(scan_sheet_data(SpanOf(xml), MakeCallbacks(&cap))));
+  ASSERT_EQ(cap.cells.size(), 2U);
+  EXPECT_TRUE(cap.cells[0].is_inline_string);
+  EXPECT_EQ(cap.cells[0].value, "hi");
+  EXPECT_EQ(cap.cells[1].formula, "1+1");
+  EXPECT_EQ(cap.cells[1].value, "2");
+  EXPECT_EQ(cap.row_ends, (std::vector<std::uint32_t>{1U}));
+}
+
+TEST(SaxXmlReaderNamespaces, ANestedDeclarationOfSpreadsheetMlIsRead) {
+  const std::string xml = "<worksheet xmlns=\"" + kMain + "\"><sheetData><s:row xmlns:s=\"" + kMain +
+                          "\" r=\"1\"><s:c r=\"A1\"><s:v>5</s:v></s:c></s:row><row r=\"2\"><c r=\"A2\"><v>6</v>"
+                          "</c></row></sheetData></worksheet>";
+  Capture cap;
+  ASSERT_TRUE(static_cast<bool>(scan_sheet_data(SpanOf(xml), MakeCallbacks(&cap))));
+  ASSERT_EQ(cap.cells.size(), 2U);
+  EXPECT_EQ(cap.cells[0].value, "5");
+  EXPECT_EQ(cap.cells[1].value, "6");
+}
+
+TEST(SaxXmlReaderNamespaces, AnElementOfAnotherNamespaceIsSkippedWhateverItsLocalName) {
+  // `x14` is a canonical spelling, but here it is bound to an unlisted namespace;
+  // the second cell moves into another namespace through its default.
+  const std::string xml = "<worksheet xmlns=\"" + kMain +
+                          "\" xmlns:x14=\"urn:other\"><sheetData><row r=\"1\"><x14:c r=\"A1\"><x14:v>1</x14:v>"
+                          "</x14:c><c r=\"B1\" xmlns=\"urn:other\"><v>2</v></c><c r=\"C1\"><v>3</v></c></row>"
+                          "</sheetData></worksheet>";
+  Capture cap;
+  ASSERT_TRUE(static_cast<bool>(scan_sheet_data(SpanOf(xml), MakeCallbacks(&cap))));
+  ASSERT_EQ(cap.cells.size(), 1U);
+  EXPECT_EQ(cap.cells[0].col, 2U);
+  EXPECT_EQ(cap.cells[0].value, "3");
+}
+
+TEST(SaxXmlReaderNamespaces, ADeclarationEndsWithItsElement) {
+  // `s` reads as SpreadsheetML only inside the first row; the second row's `s:c` is unbound.
+  const std::string xml = "<worksheet xmlns=\"" + kMain + "\"><sheetData><row r=\"1\" xmlns:s=\"" + kMain +
+                          "\"><s:c r=\"A1\"><s:v>1</s:v></s:c></row><row r=\"2\"><s:c r=\"A2\"><s:v>2</s:v></s:c>"
+                          "</row></sheetData></worksheet>";
+  Capture cap;
+  ASSERT_TRUE(static_cast<bool>(scan_sheet_data(SpanOf(xml), MakeCallbacks(&cap))));
+  ASSERT_EQ(cap.cells.size(), 1U);
+  EXPECT_EQ(cap.cells[0].value, "1");
+}
+
+Expected<void, Error> CaptureSheetFormat(void* ud, std::string_view raw_attrs) {
+  static_cast<std::string*>(ud)->assign(raw_attrs);
+  return Expected<void, Error>::Ok();
+}
+
+TEST(SaxXmlReaderNamespaces, SheetFormatAndSheetDataSpanAreReportedUnderAPrefix) {
+  const std::string children = "<x:row r=\"1\"><x:c r=\"A1\"><x:v>1</x:v></x:c></x:row>";
+  const std::string xml = "<x:worksheet xmlns:x=\"" + kMain +
+                          "\"><x:sheetFormatPr defaultRowHeight=\"15\" zeroHeight=\"1\"/><x:sheetData>" + children +
+                          "</x:sheetData></x:worksheet>";
+  std::string format_attrs;
+  SheetSaxCallbacks cb;
+  cb.user_data = &format_attrs;
+  cb.on_sheet_format = &CaptureSheetFormat;
+  SheetDataSpan span;
+  ASSERT_TRUE(static_cast<bool>(scan_sheet_data(SpanOf(xml), cb, &span)));
+  EXPECT_EQ(format_attrs, " defaultRowHeight=\"15\" zeroHeight=\"1\"");
+  EXPECT_EQ(xml.substr(span.children_begin, span.children_end - span.children_begin), children);
+}
+
+TEST(SaxXmlReaderNamespaces, AnEmptySheetDataReportsNoSpan) {
+  const std::string xml = "<worksheet><sheetData/></worksheet>";
+  SheetDataSpan span{1U, 2U};
+  ASSERT_TRUE(static_cast<bool>(scan_sheet_data(SpanOf(xml), SheetSaxCallbacks{}, &span)));
+  EXPECT_EQ(span.children_begin, 0U);
+  EXPECT_EQ(span.children_end, 0U);
 }
 
 }  // namespace

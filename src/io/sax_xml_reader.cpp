@@ -40,6 +40,7 @@
 #include <utility>
 #include <vector>
 
+#include "io/ooxml_defs.h"
 #include "io/phonetic_pr.h"
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
@@ -50,6 +51,7 @@
 #include "utils/error.h"
 #include "utils/expected.h"
 #include "utils/formula_text.h"
+#include "utils/status_macros.h"
 #include "utils/strings.h"
 #include "utils/text_ops.h"
 
@@ -80,13 +82,56 @@ Error MakeXmlParseError(std::size_t /*offset*/, const char* /*what*/) {
 
 /// Outcome of scanning one element header (between `<` and the matching
 /// `>` or `/>`).
+struct NamespaceScope;
+
 struct TagHeader {
-  std::string_view name;       // local name, no namespace prefix stripped
-  std::string_view raw_attrs;  // raw bytes of the attribute region (post-name, pre-`>`/`/>`)
-  bool self_closing = false;   // true if the tag ended with `/>`
-  bool is_end_tag = false;     // true if this was a `</name>` close tag
-  std::size_t end_offset = 0;  // byte offset just past the closing `>` / `/>`
+  std::string_view name;               // the name matched against SpreadsheetML (see `EnterScope`)
+  std::string_view qname;              // the name as written
+  std::string_view raw_attrs;          // raw bytes of the attribute region (post-name, pre-`>`/`/>`)
+  bool self_closing = false;           // true if the tag ended with `/>`
+  bool is_end_tag = false;             // true if this was a `</name>` close tag
+  std::size_t lt_offset = 0;           // byte offset of the opening `<`
+  std::size_t end_offset = 0;          // byte offset just past the closing `>` / `/>`
+  const NamespaceScope* ns = nullptr;  // the bindings in force, for a part that respells a namespace
+  std::size_t scope_end = 0;           // bindings `ns` holds for this element and its children
 };
+
+/// Namespace bindings in force while the scanner walks a part that
+/// `declares_respelled_namespace` flags; a part in Excel's own spelling has
+/// none and never builds one. Each binding records whether its prefix reads
+/// as SpreadsheetML, decided by `find_canonical_prefix` -- the table the DOM
+/// respelling uses -- so both paths read every name alike.
+struct NamespaceScope {
+  struct Binding {
+    std::string_view prefix;  // empty for the default namespace
+    bool spreadsheet_ml = false;
+  };
+  std::vector<Binding> bindings;
+  std::string decoded_uri;
+};
+
+/// Whether a name under `prefix` reads as SpreadsheetML with `scope`'s first
+/// `end` bindings in force. An undeclared default does, as the DOM path keeps
+/// such a name as written; an undeclared prefix does not.
+bool ReadsAsSpreadsheetMl(const NamespaceScope& scope, std::size_t end, std::string_view prefix) {
+  for (std::size_t i = end; i-- > 0U;) {
+    if (scope.bindings[i].prefix == prefix) {
+      return scope.bindings[i].spreadsheet_ml;
+    }
+  }
+  return prefix.empty();
+}
+
+/// `qname` without its prefix when that prefix reads as SpreadsheetML in
+/// `header`'s scope; otherwise a name no SpreadsheetML element carries.
+std::string_view SpreadsheetMlName(const TagHeader& header, std::string_view qname) {
+  const std::size_t colon = qname.find(':');
+  const std::string_view prefix = colon == std::string_view::npos ? std::string_view{} : qname.substr(0, colon);
+  if (!ReadsAsSpreadsheetMl(*header.ns, header.scope_end, prefix)) {
+    return ":";
+  }
+  return colon == std::string_view::npos ? qname : qname.substr(colon + 1U);
+}
 
 /// Advances `*p` just past the first `len`-byte `terminator` at or after `*p`.
 /// Returns false, with `*p` near `end`, when none remains.
@@ -178,7 +223,9 @@ bool ParseTagHeader(const char* begin, const char* end, const char** p, TagHeade
     *err = MakeXmlParseError(base, "empty element name");
     return false;
   }
+  out->lt_offset = base - 1U;
   out->name = std::string_view(name_begin, static_cast<std::size_t>(*p - name_begin));
+  out->qname = out->name;
 
   // Attribute span (or whitespace-then-close) up to the closing > / />.
   // XML forbids only `<` and `&` inside an attribute value, so a literal
@@ -301,12 +348,27 @@ struct AttrIterator {
 /// into the input buffer and may carry XML entity references such as
 /// `&amp;` or `&#xNN;` verbatim — callers that need canonical text must
 /// route the result through `AttrOfDecoded` instead.
+/// Whether attribute `key` of `header` is `name`: as written or, in a part
+/// that respells a namespace, under a prefix that reads as SpreadsheetML.
+/// An unprefixed attribute is in no namespace and is always read as written.
+bool AttrNameIs(const TagHeader& header, std::string_view key, std::string_view name) noexcept {
+  if (key == name) {
+    return true;
+  }
+  if (header.ns == nullptr || key.size() <= name.size() + 1U) {
+    return false;
+  }
+  const std::size_t colon = key.size() - name.size() - 1U;
+  return key[colon] == ':' && key.substr(colon + 1U) == name && key.find(':') == colon &&
+         ReadsAsSpreadsheetMl(*header.ns, header.scope_end, key.substr(0, colon));
+}
+
 std::string_view AttrOfRaw(const TagHeader& header, std::string_view name) noexcept {
   AttrIterator it{header.raw_attrs};
   std::string_view k;
   std::string_view v;
   while (it.next(&k, &v)) {
-    if (k == name) {
+    if (AttrNameIs(header, k, name)) {
       return v;
     }
   }
@@ -343,6 +405,38 @@ std::string_view AttrOfDecoded(const TagHeader& header, std::string_view name, s
   return DecodeAttr(AttrOfRaw(header, name), scratch);
 }
 
+/// Puts `*header` in the scope of its parent, whose bindings end at
+/// `parent_end`: drops what an earlier sibling declared, pushes the
+/// element's own declarations and reads its name by namespace. A part in
+/// Excel's own spelling passes a null `scope` and keeps every name as written.
+void EnterScope(NamespaceScope* scope, std::size_t parent_end, TagHeader* header) {
+  if (scope == nullptr) {
+    return;
+  }
+  scope->bindings.resize(parent_end);
+  if (!header->is_end_tag) {
+    constexpr std::string_view kXmlns = "xmlns";
+    AttrIterator it{header->raw_attrs};
+    std::string_view key;
+    std::string_view value;
+    while (it.next(&key, &value)) {
+      if (key.substr(0, kXmlns.size()) != kXmlns || (key.size() > kXmlns.size() && key[kXmlns.size()] != ':')) {
+        continue;
+      }
+      const std::string_view prefix = key.size() > kXmlns.size() ? key.substr(kXmlns.size() + 1U) : std::string_view{};
+      const std::string_view uri = DecodeAttr(value, &scope->decoded_uri);
+      std::string_view canonical;
+      // `xmlns=""` returns unprefixed names to no namespace, which the DOM path reads as written.
+      const bool spreadsheet_ml =
+          uri.empty() ? prefix.empty() : find_canonical_prefix(uri, kNsSpreadsheetMl, &canonical) && canonical.empty();
+      scope->bindings.push_back({prefix, spreadsheet_ml});
+    }
+  }
+  header->ns = scope;
+  header->scope_end = scope->bindings.size();
+  header->name = SpreadsheetMlName(*header, header->qname);
+}
+
 /// `AttrOfRaw` for the `N` distinct `names` in one walk of the attributes; the
 /// first occurrence of a name wins and an absent one leaves `out[i]` empty.
 template <std::size_t N>
@@ -357,7 +451,7 @@ void AttrsOfRaw(const TagHeader& header, const std::string_view (&names)[N], std
   std::string_view v;
   while (it.next(&k, &v)) {
     for (std::size_t i = 0; i < count; ++i) {
-      if (!seen[i] && k == names[i]) {
+      if (!seen[i] && AttrNameIs(header, k, names[i])) {
         out[i] = v;
         seen[i] = true;
         break;
@@ -511,11 +605,11 @@ bool ScanTextContent(const char* begin, const char* end, const char** p, std::st
 /// the element's character data, a view into the source when it needs no
 /// processing and into `*decoded` otherwise. OOXML `_xHHHH_` decoding is
 /// semantic-slot-specific and happens after this function where needed.
-bool ReadElementText(const char* begin, const char* end, const char** p, std::string_view tag_name,
+bool ReadElementText(const char* begin, const char* end, const char** p, std::string_view tag_qname,
                      std::string* decoded, std::string_view* text, Error* err) {
   bool needs_processing = false;
   TextRunKind kind = TextRunKind::kPcdata;
-  if (!ScanTextContent(begin, end, p, tag_name, text, &needs_processing, &kind, err)) {
+  if (!ScanTextContent(begin, end, p, tag_qname, text, &needs_processing, &kind, err)) {
     return false;
   }
   if (needs_processing) {
@@ -762,16 +856,18 @@ bool ReadChildHeader(const char* begin, const char* end, const char** p, Error* 
   }
 }
 
-/// `ReadChildHeader` for a loop over `parent`'s children: sets `*closed` when
-/// the header is `parent`'s end tag, and fails on any other close tag.
-bool ReadChildOrClose(const char* begin, const char* end, const char** p, std::string_view parent, Error* err,
-                      TagHeader* child, bool* closed) {
+/// `ReadChildHeader` for a loop over `parent`'s children, in `parent`'s
+/// namespace scope: sets `*closed` when the header is `parent`'s end tag, and
+/// fails on any other close tag.
+bool ReadChildOrClose(const char* begin, const char* end, const char** p, const TagHeader& parent,
+                      NamespaceScope* scope, Error* err, TagHeader* child, bool* closed) {
   std::size_t lt_off = 0;
   if (!ReadChildHeader(begin, end, p, err, child, &lt_off)) {
     return false;
   }
+  EnterScope(scope, parent.scope_end, child);
   *closed = child->is_end_tag;
-  if (*closed && child->name != parent) {
+  if (*closed && child->name != parent.name) {
     *err = MakeXmlParseError(lt_off, "unexpected close tag inside parent");
     return false;
   }
@@ -793,6 +889,7 @@ bool ReadChildOrClose(const char* begin, const char* end, const char** p, std::s
 ///     their slots when an `_xHHHH_` escape is present, keeping the original
 ///     XML-decoded views valid until conversion is complete.
 struct CellScratch {
+  NamespaceScope* ns = nullptr;  // set for a part that respells a namespace
   std::string decoded_value;
   std::string inline_string;
   std::string inline_string_runs;
@@ -833,11 +930,11 @@ struct CellScratch {
   std::string row_attr_style;
 };
 
-/// Reads one `<t>` body and appends its decoded OOXML text.
-bool AppendInlineText(const char* begin, const char* end, const char** p, std::string* destination,
+/// Reads the body of the `<t>` whose header is `t` and appends its decoded OOXML text.
+bool AppendInlineText(const char* begin, const char* end, const char** p, const TagHeader& t, std::string* destination,
                       CellScratch* scratch, Error* err) {
   std::string_view text;
-  if (!ReadElementText(begin, end, p, "t", &scratch->inline_decoded_text, &text, err)) {
+  if (!ReadElementText(begin, end, p, t.qname, &scratch->inline_decoded_text, &text, err)) {
     return false;
   }
   // `_xHHHH_` is plain text, not an entity, so it is decoded here as on the DOM path.
@@ -849,19 +946,19 @@ bool SkipChildElement(const char* begin, const char* end, const char** p, const 
   return child.self_closing || SkipUntilClose(begin, end, p, err);
 }
 
-bool ScanInlineTextChildren(const char* begin, const char* end, const char** p, std::string_view parent,
+bool ScanInlineTextChildren(const char* begin, const char* end, const char** p, const TagHeader& parent,
                             std::string* destination, CellScratch* scratch, Error* err) {
   while (true) {
     TagHeader child;
     bool closed = false;
-    if (!ReadChildOrClose(begin, end, p, parent, err, &child, &closed)) {
+    if (!ReadChildOrClose(begin, end, p, parent, scratch->ns, err, &child, &closed)) {
       return false;
     }
     if (closed) {
       return true;
     }
     if (child.name == "t") {
-      if (!child.self_closing && !AppendInlineText(begin, end, p, destination, scratch, err)) {
+      if (!child.self_closing && !AppendInlineText(begin, end, p, child, destination, scratch, err)) {
         return false;
       }
     } else if (!SkipChildElement(begin, end, p, child, err)) {
@@ -877,7 +974,7 @@ bool ScanPhoneticRun(const char* begin, const char* end, const char** p, const T
   run.eb = AttrUintOrDecoded(header, "eb", 0U, &scratch->inline_decoded_attr);
   scratch->inline_string_phonetic.push_back(std::move(run));
   return header.self_closing ||
-         ScanInlineTextChildren(begin, end, p, "rPh", &scratch->inline_string_phonetic.back().text, scratch, err);
+         ScanInlineTextChildren(begin, end, p, header, &scratch->inline_string_phonetic.back().text, scratch, err);
 }
 
 void ReadPhoneticProperties(const TagHeader& header, CellScratch* scratch) {
@@ -895,7 +992,8 @@ void ReadPhoneticProperties(const TagHeader& header, CellScratch* scratch) {
 /// Unknown subtrees and nested non-`t` children are skipped whole.
 /// The opening `<is>` header has already been consumed; on entry
 /// `*p` points just past `>`.
-bool ScanInlineString(const char* begin, const char* end, const char** p, CellScratch* scratch, Error* err) {
+bool ScanInlineString(const char* begin, const char* end, const char** p, const TagHeader& is_header,
+                      CellScratch* scratch, Error* err) {
   scratch->inline_string.clear();
   scratch->inline_string_runs.clear();
   scratch->inline_string_phonetic.clear();
@@ -905,7 +1003,7 @@ bool ScanInlineString(const char* begin, const char* end, const char** p, CellSc
   while (*p < end) {
     TagHeader header;
     bool closed = false;
-    if (!ReadChildOrClose(begin, end, p, "is", err, &header, &closed)) {
+    if (!ReadChildOrClose(begin, end, p, is_header, scratch->ns, err, &header, &closed)) {
       return false;
     }
     if (closed) {
@@ -913,12 +1011,12 @@ bool ScanInlineString(const char* begin, const char* end, const char** p, CellSc
       return true;
     }
     if (header.name == "t") {
-      if (!header.self_closing && !AppendInlineText(begin, end, p, &scratch->inline_string, scratch, err)) {
+      if (!header.self_closing && !AppendInlineText(begin, end, p, header, &scratch->inline_string, scratch, err)) {
         return false;
       }
     } else if (header.name == "r") {
       if (!header.self_closing &&
-          !ScanInlineTextChildren(begin, end, p, "r", &scratch->inline_string_runs, scratch, err)) {
+          !ScanInlineTextChildren(begin, end, p, header, &scratch->inline_string_runs, scratch, err)) {
         return false;
       }
     } else if (header.name == "rPh") {
@@ -993,7 +1091,7 @@ bool ScanCell(const char* begin, const char* end, const char** p, const TagHeade
   while (*p < end) {
     TagHeader child;
     bool closed = false;
-    if (!ReadChildOrClose(begin, end, p, "c", err, &child, &closed)) {
+    if (!ReadChildOrClose(begin, end, p, cell_header, scratch->ns, err, &child, &closed)) {
       return false;
     }
     if (closed) {
@@ -1027,7 +1125,7 @@ bool ScanCell(const char* begin, const char* end, const char** p, const TagHeade
         continue;
       }
       std::string_view body;
-      if (!ReadElementText(begin, end, p, "f", &scratch->decoded_formula, &body, err)) {
+      if (!ReadElementText(begin, end, p, child.qname, &scratch->decoded_formula, &body, err)) {
         return false;
       }
       DecodeOoxmlTextIfPresent(&body, &scratch->ooxml_formula);
@@ -1038,7 +1136,7 @@ bool ScanCell(const char* begin, const char* end, const char** p, const TagHeade
       if (child.self_closing) {
         continue;
       }
-      if (!ReadElementText(begin, end, p, "v", &scratch->decoded_value, &record->value, err)) {
+      if (!ReadElementText(begin, end, p, child.qname, &scratch->decoded_value, &record->value, err)) {
         return false;
       }
       // Only `str` caches carry text escapes; other tokens must reach the lexer verbatim.
@@ -1052,7 +1150,7 @@ bool ScanCell(const char* begin, const char* end, const char** p, const TagHeade
         record->phonetic = nullptr;
         continue;
       }
-      if (!ScanInlineString(begin, end, p, scratch, err)) {
+      if (!ScanInlineString(begin, end, p, child, scratch, err)) {
         return false;
       }
       record->is_inline_string = true;
@@ -1125,7 +1223,7 @@ bool ScanRow(const char* begin, const char* end, const char** p, const TagHeader
   while (*p < end) {
     TagHeader child;
     bool closed = false;
-    if (!ReadChildOrClose(begin, end, p, "row", err, &child, &closed)) {
+    if (!ReadChildOrClose(begin, end, p, row_header, scratch->ns, err, &child, &closed)) {
       return false;
     }
     if (closed) {
@@ -1154,19 +1252,23 @@ bool ScanRow(const char* begin, const char* end, const char** p, const TagHeader
 
 /// Walks `<sheetData>` to completion, dispatching its `<row>` children
 /// through the row scanner. The opening `<sheetData>` header has just
-/// been parsed.
+/// been parsed. `span`, when not null, receives its children's offsets.
 bool ScanSheetData(const char* begin, const char* end, const char** p, const TagHeader& sd_header,
-                   const SheetSaxCallbacks& cb, CellScratch* scratch, Error* err) {
+                   const SheetSaxCallbacks& cb, CellScratch* scratch, SheetDataSpan* span, Error* err) {
   if (sd_header.self_closing) {
     return true;
   }
   while (*p < end) {
     TagHeader child;
     bool closed = false;
-    if (!ReadChildOrClose(begin, end, p, "sheetData", err, &child, &closed)) {
+    if (!ReadChildOrClose(begin, end, p, sd_header, scratch->ns, err, &child, &closed)) {
       return false;
     }
     if (closed) {
+      if (span != nullptr) {
+        span->children_begin = sd_header.end_offset;
+        span->children_end = child.lt_offset;
+      }
       return true;
     }
     if (child.name == "row") {
@@ -1183,7 +1285,10 @@ bool ScanSheetData(const char* begin, const char* end, const char** p, const Tag
 
 }  // namespace
 
-Expected<void, Error> scan_sheet_data(ByteSpan xml, const SheetSaxCallbacks& callbacks) {
+Expected<void, Error> scan_sheet_data(ByteSpan xml, const SheetSaxCallbacks& callbacks, SheetDataSpan* sheet_data) {
+  if (sheet_data != nullptr) {
+    *sheet_data = SheetDataSpan{};
+  }
   if (xml.data == nullptr || xml.size == 0) {
     return Expected<void, Error>::Ok();
   }
@@ -1192,6 +1297,10 @@ Expected<void, Error> scan_sheet_data(ByteSpan xml, const SheetSaxCallbacks& cal
   const char* p = begin;
 
   CellScratch scratch;
+  NamespaceScope scope;
+  if (declares_respelled_namespace(std::string_view(begin, xml.size), kNsSpreadsheetMl)) {
+    scratch.ns = &scope;
+  }
 
   // Walk the document until we find <sheetData>, descending into the
   // <worksheet> root rather than skipping it. Non-<sheetData> siblings
@@ -1204,6 +1313,8 @@ Expected<void, Error> scan_sheet_data(ByteSpan xml, const SheetSaxCallbacks& cal
   // no cells and reports `kIoSheetCorrupt`, so streaming the same bytes
   // must not quietly succeed with a full grid instead.
   bool descended_into_wrapper = false;
+  bool sheet_data_seen = false;
+  TagHeader root;
   while (p < end) {
     while (p < end && p[0] != '<') {
       ++p;
@@ -1225,6 +1336,7 @@ Expected<void, Error> scan_sheet_data(ByteSpan xml, const SheetSaxCallbacks& cal
     if (!ParseTagHeader(begin, end, &p, &header, &parse_err)) {
       return parse_err;
     }
+    EnterScope(scratch.ns, descended_into_wrapper ? root.scope_end : 0U, &header);
     if (header.is_end_tag) {
       // Close of the root element (e.g. </worksheet>): done.
       return Expected<void, Error>::Ok();
@@ -1235,16 +1347,21 @@ Expected<void, Error> scan_sheet_data(ByteSpan xml, const SheetSaxCallbacks& cal
         return make_error(FormulonErrorCode::kIoSheetCorrupt, "missing <worksheet> root", "context=sax_xml_reader");
       }
       descended_into_wrapper = true;
+      root = header;
       if (header.self_closing) {
         return Expected<void, Error>::Ok();  // <worksheet/>: no cells to stream
       }
       continue;  // walk into the root's children
     }
+    if (header.name == "sheetFormatPr" && !sheet_data_seen && callbacks.on_sheet_format != nullptr) {
+      RETURN_IF_ERROR(callbacks.on_sheet_format(callbacks.user_data, header.raw_attrs));
+    }
     if (header.name == "sheetData") {
       Error sub{};
-      if (!ScanSheetData(begin, end, &p, header, callbacks, &scratch, &sub)) {
+      if (!ScanSheetData(begin, end, &p, header, callbacks, &scratch, sheet_data_seen ? nullptr : sheet_data, &sub)) {
         return sub;
       }
+      sheet_data_seen = true;
       // Continue: there may be siblings (mergeCells, etc.) we just
       // skip past; eventually the root's close tag ends the scan.
       continue;

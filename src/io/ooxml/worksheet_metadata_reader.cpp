@@ -70,50 +70,21 @@ void CaptureUnconsumedWorksheetChildren(const pugi::xml_node& worksheet, Workshe
 
 }  // namespace
 
-/// Returns a copy of `sheet_xml` with the `<sheetData>` element's children
-/// removed (the open / close tags are kept as an empty element). This lets
+/// Returns a copy of `sheet_xml` with the bytes in `[children_begin,
+/// children_end)` -- the `<sheetData>` children the SAX scanner reported --
+/// removed, keeping the open and close tags as an empty element. This lets
 /// the SAX path parse the small non-cell worksheet metadata as a DOM
 /// without materialising the full cell tree the SAX scanner exists to
-/// avoid. Returns the input unchanged when there is no `<sheetData>` (or
-/// it is already empty / self-closing).
-std::vector<std::uint8_t> build_worksheet_shell_bytes(const std::vector<std::uint8_t>& sheet_xml) {
-  const std::string_view sv(reinterpret_cast<const char*>(sheet_xml.data()), sheet_xml.size());
-  constexpr std::string_view kOpen = "<sheetData";
-  constexpr std::string_view kClose = "</sheetData>";
-  // Locate the `<sheetData` open tag, requiring a real name boundary after
-  // it so `<sheetDataX>` (hypothetical) does not match.
-  std::size_t open = std::string_view::npos;
-  for (std::size_t from = 0;;) {
-    const std::size_t hit = sv.find(kOpen, from);
-    if (hit == std::string_view::npos) {
-      break;
-    }
-    const std::size_t after = hit + kOpen.size();
-    const char d = after < sv.size() ? sv[after] : '\0';
-    if (is_xml_space(d) || d == '>' || d == '/') {
-      open = hit;
-      break;
-    }
-    from = hit + 1;
-  }
-  if (open == std::string_view::npos) {
+/// avoid. An empty span returns the input unchanged.
+std::vector<std::uint8_t> build_worksheet_shell_bytes(const std::vector<std::uint8_t>& sheet_xml,
+                                                      std::size_t children_begin, std::size_t children_end) {
+  if (children_begin >= children_end || children_end > sheet_xml.size()) {
     return sheet_xml;
   }
-  const std::size_t gt = sv.find('>', open);
-  if (gt == std::string_view::npos || sv[gt - 1] == '/') {
-    // Malformed, or a self-closing `<sheetData/>` with no children.
-    return sheet_xml;
-  }
-  const std::size_t close = sv.find(kClose, gt + 1);
-  if (close == std::string_view::npos) {
-    return sheet_xml;
-  }
-  const std::size_t close_end = close + kClose.size();
   std::vector<std::uint8_t> out;
-  out.reserve((gt + 1) + kClose.size() + (sheet_xml.size() - close_end));
-  out.insert(out.end(), sheet_xml.begin(), sheet_xml.begin() + static_cast<std::ptrdiff_t>(gt + 1));
-  out.insert(out.end(), kClose.begin(), kClose.end());
-  out.insert(out.end(), sheet_xml.begin() + static_cast<std::ptrdiff_t>(close_end), sheet_xml.end());
+  out.reserve(sheet_xml.size() - (children_end - children_begin));
+  out.insert(out.end(), sheet_xml.begin(), sheet_xml.begin() + static_cast<std::ptrdiff_t>(children_begin));
+  out.insert(out.end(), sheet_xml.begin() + static_cast<std::ptrdiff_t>(children_end), sheet_xml.end());
   return out;
 }
 

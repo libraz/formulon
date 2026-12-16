@@ -32,6 +32,8 @@
 namespace formulon {
 namespace io {
 
+struct SheetDataSpan;
+
 /// Per-sheet reading context.
 ///
 /// Shared formulas (`<f t="shared" si="N">`) reference each other by `si`
@@ -220,10 +222,12 @@ constexpr std::size_t kSaxThresholdBytes = 256U * 1024U;
 /// count and the real-cell budget -- required for the two
 /// paths' "identical" contract above to hold on diagnostics and on
 /// rejection, not just on the workbook mutations of a load that succeeds.
+/// `sheet_data`, when given, receives the `<sheetData>` span the scan found.
 Expected<void, Error> read_sheet_data_sax(ByteSpan sheet_xml, std::size_t sheet_index, Workbook& workbook,
                                           SheetReadContext& ctx, std::deque<std::string>& text_storage,
                                           ReadDiagnostics* diagnostics = nullptr,
-                                          std::uint64_t max_cell_bytes = kMaxSheetLoadCellBytes);
+                                          std::uint64_t max_cell_bytes = kMaxSheetLoadCellBytes,
+                                          SheetDataSpan* sheet_data = nullptr);
 
 }  // namespace io
 }  // namespace formulon

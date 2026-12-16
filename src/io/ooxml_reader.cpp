@@ -57,6 +57,7 @@
 #include "io/pivot_table_reader.h"
 #include "io/rich_value_errors.h"
 #include "io/rich_values.h"
+#include "io/sax_xml_reader.h"
 #include "io/sheet_overlay_reader.h"
 #include "io/sheet_phonetic.h"
 #include "io/sheet_reader.h"
@@ -795,10 +796,12 @@ static Expected<void, Error> ReadWorksheetPart(
   // (defaults to `kSaxThresholdBytes`; tests inject a tiny value).
   constexpr bool kSaxEnabled = kSaxThresholdBytes != static_cast<std::size_t>(-1);
   bool sax_used = false;
+  SheetDataSpan sheet_data;
   if constexpr (kSaxEnabled) {
     if (sheet_bytes.size() >= sax_threshold) {
       ByteSpan sheet_span{sheet_bytes.data(), sheet_bytes.size()};
-      auto rs = read_sheet_data_sax(sheet_span, i, wb, sheet_ctx, result_text_storage, &diagnostics);
+      auto rs = read_sheet_data_sax(sheet_span, i, wb, sheet_ctx, result_text_storage, &diagnostics,
+                                    kMaxSheetLoadCellBytes, &sheet_data);
       if (!rs) {
         return std::move(rs.error());
       }
@@ -824,10 +827,11 @@ static Expected<void, Error> ReadWorksheetPart(
   std::vector<std::uint8_t> shell;
   pugi::xml_document sheet_doc;
   if (sax_used) {
-    shell = ooxml::build_worksheet_shell_bytes(sheet_bytes);
-    RETURN_IF_ERROR(load_xml_buffer_inplace(sheet_doc, shell, "ooxml_reader", "sheet*.xml (metadata shell)"));
+    shell = ooxml::build_worksheet_shell_bytes(sheet_bytes, sheet_data.children_begin, sheet_data.children_end);
+    RETURN_IF_ERROR(
+        load_xml_part_inplace(sheet_doc, shell, "ooxml_reader", "sheet*.xml (metadata shell)", kNsSpreadsheetMl));
   } else {
-    RETURN_IF_ERROR(load_xml_buffer_inplace(sheet_doc, sheet_bytes, "ooxml_reader", "sheet*.xml"));
+    RETURN_IF_ERROR(load_xml_part_inplace(sheet_doc, sheet_bytes, "ooxml_reader", "sheet*.xml", kNsSpreadsheetMl));
     auto rs = read_sheet_data(sheet_doc, i, wb, sheet_ctx, result_text_storage, &diagnostics);
     if (!rs) {
       return std::move(rs.error());
