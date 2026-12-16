@@ -11,7 +11,9 @@
 #ifndef FORMULON_IO_DYNAMIC_ARRAY_FORMULA_H_
 #define FORMULON_IO_DYNAMIC_ARRAY_FORMULA_H_
 
+#include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string_view>
 #include <unordered_set>
 #include <vector>
@@ -56,6 +58,21 @@ std::vector<xlsb::NameShape> defined_name_shapes(const Workbook& wb);
 /// formula: whether it is one cell or a constant, the rectangle it covers,
 /// and the positive integer it is.
 xlsb::NameShapes name_shapes(const Workbook& wb, std::size_t sheet_index);
+
+/// `name_shapes` for every sheet of one pass over `wb`: a shape does not depend
+/// on the sheet, so the sheets share the names resolved so far. `wb` and its
+/// names must not change while the pass or a function it returned lives.
+class NameShapePass {
+ public:
+  explicit NameShapePass(const Workbook& wb);
+  /// `name_shapes(wb, sheet_index)`.
+  xlsb::NameShapes for_sheet(std::size_t sheet_index) const;
+
+ private:
+  struct State;
+  const Workbook& wb_;
+  std::shared_ptr<State> state_;
+};
 
 /// As above over `shapes`, `defined_name_shapes(wb)` computed once per save;
 /// `shapes` must outlive the returned function.

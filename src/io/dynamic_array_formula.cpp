@@ -236,17 +236,19 @@ std::vector<xlsb::NameShape> defined_name_shapes(const Workbook& wb) {
   return resolver.take_shapes();
 }
 
-xlsb::NameShapes name_shapes(const Workbook& wb, std::size_t sheet_index) {
-  // A formula entry reads only the names it references, so resolve those
-  // lazily. A cycle met on the way makes shapes order-dependent: fall back to
-  // the whole set in index order, as `defined_name_shapes` resolves it.
-  struct Lazy {
-    std::unique_ptr<NameShapeResolver> resolver;
-    bool complete = false;
-  };
-  auto lazy = std::make_shared<Lazy>();
-  lazy->resolver = std::make_unique<NameShapeResolver>(wb);
-  return [&wb, sheet_index, lazy](const parser::AstNode& node) {
+// A formula reads only the names it references, so they resolve lazily. A
+// cycle met on the way makes shapes order-dependent: fall back to the whole set
+// in index order, as `defined_name_shapes` resolves it.
+struct NameShapePass::State {
+  explicit State(const Workbook& wb) : resolver(std::make_unique<NameShapeResolver>(wb)) {}
+  std::unique_ptr<NameShapeResolver> resolver;
+  bool complete = false;
+};
+
+NameShapePass::NameShapePass(const Workbook& wb) : wb_(wb), state_(std::make_shared<State>(wb)) {}
+
+xlsb::NameShapes NameShapePass::for_sheet(std::size_t sheet_index) const {
+  return [&wb = wb_, sheet_index, lazy = state_](const parser::AstNode& node) {
     const std::size_t found = FindReferencedName(wb, sheet_index, node);
     if (found >= wb.defined_names().size()) {
       return xlsb::NameShape{};
@@ -261,6 +263,10 @@ xlsb::NameShapes name_shapes(const Workbook& wb, std::size_t sheet_index) {
     }
     return lazy->resolver->shapes()[found];
   };
+}
+
+xlsb::NameShapes name_shapes(const Workbook& wb, std::size_t sheet_index) {
+  return NameShapePass(wb).for_sheet(sheet_index);
 }
 
 xlsb::NameShapes name_shapes(const Workbook& wb, std::size_t sheet_index, const std::vector<xlsb::NameShape>& shapes) {

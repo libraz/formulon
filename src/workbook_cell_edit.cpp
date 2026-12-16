@@ -268,8 +268,9 @@ std::string InsertLegacyIntersections(std::string text, const io::xlsb::NameShap
 
 void Workbook::apply_legacy_implicit_intersections() {
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
+  const io::NameShapePass shape_pass(*this);
   for (std::size_t sheet_index = 0; sheet_index < sheets_.size(); ++sheet_index) {
-    const io::xlsb::NameShapes name_shapes = io::name_shapes(*this, sheet_index);
+    const io::xlsb::NameShapes name_shapes = shape_pass.for_sheet(sheet_index);
     Sheet& sheet = sheets_[sheet_index];
     for (const CellAddress address : sheet.all_formula_cells()) {
       const Cell* cell = sheet.cell_at(address.row, address.col);
