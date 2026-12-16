@@ -165,7 +165,7 @@ void read_print_settings(const pugi::xml_node& root, SheetPrintSettings& print) 
 }
 
 ColorSpec read_tab_color(const pugi::xml_node& sheet_pr) {
-  const pugi::xml_node tab = sheet_pr.child("tabColor");
+  const pugi::xml_node tab = child_local(sheet_pr, "tabColor");
   ColorSpec color = read_color_spec(tab);
   if (color.kind == ColorSpec::Kind::kAuto && !tab.attribute("auto").as_bool(false)) {
     color = ColorSpec{};

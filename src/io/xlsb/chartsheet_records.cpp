@@ -844,7 +844,7 @@ std::vector<std::uint8_t> chartsheet_records_with_view(ByteSpan part, Chartsheet
 std::string chartsheet_xml_with_tab_color(std::string_view xml, const ColorSpec& color) {
   pugi::xml_document doc;
   if (!doc.load_buffer(xml.data(), xml.size()) || local_name(doc.document_element()) != "chartsheet" ||
-      same_tab_color(ooxml::read_tab_color(doc.document_element().child("sheetPr")), color)) {
+      same_tab_color(ooxml::read_tab_color(child_local(doc.document_element(), "sheetPr")), color)) {
     return std::string(xml);
   }
   const std::optional<StartTag> sheet_pr = first_start_tag(xml, "sheetPr");

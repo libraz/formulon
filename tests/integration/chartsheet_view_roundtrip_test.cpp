@@ -427,6 +427,11 @@ TEST(ChartsheetViewRoundtrip, XmlTabColorRewriteKeepsTheRestOfThePart) {
   // A part without `<sheetPr>` gains one, in its root's namespace prefix, as the root's first child.
   EXPECT_EQ(io::xlsb::chartsheet_xml_with_tab_color(bare, {}), bare);
   EXPECT_EQ(io::xlsb::chartsheet_xml_with_tab_color(bare, RgbColor(0xFFFF0000U)), red);
+  // A prefixed part already carrying the colour is returned byte for byte, in its own spelling.
+  const std::string spaced =
+      "<x:chartsheet a=\"1\"><x:sheetPr ><x:tabColor  rgb=\"FFFF0000\" /></x:sheetPr><x:sheetViews/>"
+      "</x:chartsheet>";
+  EXPECT_EQ(io::xlsb::chartsheet_xml_with_tab_color(spaced, RgbColor(0xFFFF0000U)), spaced);
 
   const std::string plain = "<chartsheet><sheetPr codeName=\"C\"/><sheetViews/></chartsheet>";
   ColorSpec tinted = ThemeColor(5U);
