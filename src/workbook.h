@@ -11,6 +11,7 @@
 #ifndef FORMULON_WORKBOOK_H_
 #define FORMULON_WORKBOOK_H_
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -87,9 +88,25 @@ namespace detail {
 struct PivotReportPlan;
 }  // namespace detail
 
+/// First arena chunk for the parse of a `text_size`-byte formula: 24x the text,
+/// clamped to 128..4096 and rounded up to 16. A tree runs 17-22x its text, so it
+/// lands in one chunk without the doubling waste of the default chunk.
+inline constexpr std::size_t first_chunk_for(std::size_t text_size) noexcept {
+  constexpr std::size_t kMin = 128U;
+  constexpr std::size_t kMax = kDefaultArenaChunkBytes;
+  const std::size_t want = text_size > kMax / 24U ? kMax : text_size * 24U;
+  const std::size_t clamped = want < kMin ? kMin : want;
+  return (clamped + 15U) & ~std::size_t{15U};
+}
+
 /// Formula text prepared for storage in a cell (`Workbook::prepare_formula`):
-/// the stored spelling and its parse, which `arena` owns. Move-only.
+/// the stored spelling and its parse, which `arena` owns. Move-only. Build one
+/// for a text with the text constructor, which sizes the arena's first chunk by
+/// `first_chunk_for`; no caller sizes it by hand.
 struct PreparedFormula {
+  PreparedFormula() = default;
+  explicit PreparedFormula(std::string formula) : text(std::move(formula)), arena(first_chunk_for(text.size())) {}
+
   std::string text;
   Arena arena;
   /// Root of `text` without its `=`; null when it does not parse.
@@ -236,6 +253,16 @@ class Workbook {
   /// and no real workbook approaches this number.
   // @limit: engine
   static constexpr std::size_t kMaxSheets = 0xFFFFU;
+  /// Bytes of parsed formula trees the cells may keep; past it a cell keeps only its text.
+  /// WASM: a quarter of the 2 GiB heap, leaving the rest to values and spills.
+#ifdef __EMSCRIPTEN__
+  static constexpr std::size_t kKeptTreeBudget = std::size_t{256} << 20U;  // @limit: internal
+#else
+  static constexpr std::size_t kKeptTreeBudget = SIZE_MAX;  // @limit: internal
+#endif
+
+  /// The ledger of `kKeptTreeBudget`: arena bytes of the formula trees the cells keep.
+  const std::shared_ptr<std::atomic<std::size_t>>& kept_tree_ledger() const noexcept { return kept_tree_bytes_; }
 
   /// `insert_before` value that appends a new sheet.
   static constexpr std::size_t kAppendSheet = static_cast<std::size_t>(-1);
@@ -2721,6 +2748,11 @@ class Workbook {
     HostMoveCheck(HostMoveCheck&& other) noexcept;
     HostMoveCheck& operator=(HostMoveCheck&& other) noexcept;
   } host_move_check_;
+
+  /// Arena bytes of the formula trees the cells keep, against `kKeptTreeBudget`.
+  /// Shared with every kept tree, so a tree that moves with `sheets_` keeps
+  /// settling against the ledger of the book it belongs to.
+  std::shared_ptr<std::atomic<std::size_t>> kept_tree_bytes_ = std::make_shared<std::atomic<std::size_t>>(0);
 
   std::vector<Sheet> sheets_;
   // Embedded recalc engine. PIMPL-via-unique_ptr so callers can include

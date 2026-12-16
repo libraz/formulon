@@ -338,8 +338,7 @@ std::string Workbook::prepare_cell_formula(std::string formula, FormulaSource so
 }
 
 PreparedFormula Workbook::prepare_formula(std::string formula, FormulaSource source, PreparedFormula* reuse) const {
-  PreparedFormula prepared;
-  prepared.text = prepare_cell_formula(std::move(formula), source);
+  PreparedFormula prepared(prepare_cell_formula(std::move(formula), source));
   const std::string_view body = strip_formula_prefix(prepared.text);
   if (reuse != nullptr && reuse->root != nullptr && strip_formula_prefix(reuse->text) == body) {
     prepared.arena = std::move(reuse->arena);

@@ -100,6 +100,27 @@ TEST(WorkbookTest, PreparedFormulaTakesOverACanonicalEntryParse) {
   EXPECT_EQ(parsed.root, nullptr);
 }
 
+// The first chunk follows the text: 24x, clamped to 128..4096, rounded up to 16.
+TEST(WorkbookTest, FormulaArenaFirstChunkFollowsTheText) {
+  EXPECT_EQ(first_chunk_for(0U), 128U);
+  EXPECT_EQ(first_chunk_for(5U), 128U);
+  EXPECT_EQ(first_chunk_for(7U), 176U);
+  EXPECT_EQ(first_chunk_for(10U), 240U);
+  EXPECT_EQ(first_chunk_for(170U), 4080U);
+  EXPECT_EQ(first_chunk_for(171U), 4096U);
+  EXPECT_EQ(first_chunk_for(std::size_t{1} << 40U), 4096U);
+}
+
+// A parse prepare_formula makes itself starts in a first chunk sized from the
+// text; a string literal's tree fits that chunk, so the arena holds only it.
+TEST(WorkbookTest, PreparedFormulaArenaStartsFromTheTextSize) {
+  Workbook wb = Workbook::create();
+  const PreparedFormula prepared =
+      wb.prepare_formula("=\"" + std::string(60, 'x') + "\"", Workbook::FormulaSource::kEntered);
+  ASSERT_NE(prepared.root, nullptr);
+  EXPECT_EQ(prepared.arena.bytes_allocated(), first_chunk_for(prepared.text.size()));
+}
+
 TEST(WorkbookTest, SheetCountReturnsOne) {
   Workbook wb = Workbook::create();
   EXPECT_EQ(wb.sheet_count(), static_cast<std::size_t>(1));
