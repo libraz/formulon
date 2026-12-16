@@ -96,20 +96,12 @@ Value Sequence(const Value* args, std::uint32_t arity, Arena& arena) {
   const std::uint32_t cols = params.cols;
   const double start = params.first;
   const double step = params.second;
-  Value* buffer = nullptr;
-  ArrayValue* arr = allocate_array_value(rows, cols, arena, buffer);
-  if (arr == nullptr) {
-    // Rejected shape or arena OOM -- preserve the spill pipeline's invariant
-    // that a function either returns an Array with valid storage or an
-    // error. #NUM! is the closest Excel-visible analogue for "result too
-    // large".
-    return Value::error(ErrorCode::Num);
-  }
-  const std::size_t n = static_cast<std::size_t>(rows) * static_cast<std::size_t>(cols);
-  for (std::size_t i = 0; i < n; ++i) {
-    buffer[i] = Value::number(start + static_cast<double>(i) * step);
-  }
-  return Value::array(arr);
+  return build_array_value(rows, cols, arena, [&](Value* buffer) {
+    const std::size_t n = static_cast<std::size_t>(rows) * static_cast<std::size_t>(cols);
+    for (std::size_t i = 0; i < n; ++i) {
+      buffer[i] = Value::number(start + static_cast<double>(i) * step);
+    }
+  });
 }
 
 /// RANDARRAY([rows], [cols], [min], [max], [whole_number]).
@@ -150,26 +142,21 @@ Value RandArray(const Value* args, std::uint32_t arity, Arena& arena) {
   const bool whole_number = params.whole_number;
   const auto n = static_cast<std::size_t>(rows) * static_cast<std::size_t>(cols);
 
-  Value* buffer = nullptr;
-  ArrayValue* arr = allocate_array_value(rows, cols, arena, buffer);
-  if (arr == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  std::mt19937_64& rng = thread_local_rng();
-  if (whole_number) {
-    for (std::size_t i = 0; i < n; ++i) {
-      buffer[i] = Value::number(sample_uniform_integer(min_v, max_v, rng));
+  return build_array_value(rows, cols, arena, [&](Value* buffer) {
+    std::mt19937_64& rng = thread_local_rng();
+    if (whole_number) {
+      for (std::size_t i = 0; i < n; ++i) {
+        buffer[i] = Value::number(sample_uniform_integer(min_v, max_v, rng));
+      }
+    } else {
+      // `std::uniform_real_distribution` matches Excel's documented
+      // half-open `[min, max)` for non-whole RANDARRAY. When `min == max`
+      // the distribution returns `min` deterministically.
+      for (std::size_t i = 0; i < n; ++i) {
+        buffer[i] = Value::number(sample_uniform_real(min_v, max_v, rng));
+      }
     }
-  } else {
-    // `std::uniform_real_distribution` matches Excel's documented
-    // half-open `[min, max)` for non-whole RANDARRAY. When `min == max`
-    // the distribution returns `min` deterministically.
-    for (std::size_t i = 0; i < n; ++i) {
-      buffer[i] = Value::number(sample_uniform_real(min_v, max_v, rng));
-    }
-  }
-
-  return Value::array(arr);
+  });
 }
 
 /// MUNIT(n). Returns the `n x n` identity matrix as an `ArrayValue`.
@@ -198,19 +185,15 @@ Value MUnit(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
     return Value::error(ErrorCode::Num);
   }
   const auto n = static_cast<std::uint32_t>(n_t);
-  Value* buffer = nullptr;
-  ArrayValue* arr = allocate_array_value(n, n, arena, buffer);
-  if (arr == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  const std::size_t total = static_cast<std::size_t>(n) * static_cast<std::size_t>(n);
-  for (std::size_t i = 0; i < total; ++i) {
-    buffer[i] = Value::number(0.0);
-  }
-  for (std::uint32_t i = 0; i < n; ++i) {
-    buffer[static_cast<std::size_t>(i) * n + i] = Value::number(1.0);
-  }
-  return Value::array(arr);
+  return build_array_value(n, n, arena, [&](Value* buffer) {
+    const std::size_t total = static_cast<std::size_t>(n) * static_cast<std::size_t>(n);
+    for (std::size_t i = 0; i < total; ++i) {
+      buffer[i] = Value::number(0.0);
+    }
+    for (std::uint32_t i = 0; i < n; ++i) {
+      buffer[static_cast<std::size_t>(i) * n + i] = Value::number(1.0);
+    }
+  });
 }
 
 }  // namespace

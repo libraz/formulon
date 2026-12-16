@@ -826,17 +826,13 @@ Value rows_to_array_value(const std::vector<std::vector<Value>>& rows, std::uint
     return Value::error(ErrorCode::Calc);
   }
   const std::uint32_t out_rows_n = static_cast<std::uint32_t>(rows.size());
-  Value* buffer = nullptr;
-  ArrayValue* arr = allocate_derived_array_value(out_rows_n, out_cols, arena, buffer);
-  if (arr == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  for (std::uint32_t r = 0; r < out_rows_n; ++r) {
-    for (std::uint32_t c = 0; c < out_cols; ++c) {
-      buffer[static_cast<std::size_t>(r) * out_cols + c] = rows[r][c];
+  return build_derived_array_value(out_rows_n, out_cols, arena, [&](Value* buffer) {
+    for (std::uint32_t r = 0; r < out_rows_n; ++r) {
+      for (std::uint32_t c = 0; c < out_cols; ++c) {
+        buffer[static_cast<std::size_t>(r) * out_cols + c] = rows[r][c];
+      }
     }
-  }
-  return Value::array(arr);
+  });
 }
 
 }  // namespace eval

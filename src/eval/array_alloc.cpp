@@ -46,6 +46,17 @@ ArrayValue* allocate_derived_array_value(std::uint32_t rows, std::uint32_t cols,
   return allocate_array_value(rows, cols, arena, out_buffer, kMaxDerivedArrayCells);
 }
 
+Value build_array_cells(std::uint32_t rows, std::uint32_t cols, Arena& arena, void (*fill)(Value* cells, void* ctx),
+                        void* ctx, std::uint64_t max_cells) {
+  Value* cells = nullptr;
+  ArrayValue* out = allocate_array_value(rows, cols, arena, cells, max_cells);
+  if (out == nullptr) {
+    return Value::error(ErrorCode::Num);
+  }
+  fill(cells, ctx);
+  return Value::array(out);
+}
+
 ArrayValue* array_from_values(std::uint32_t rows, std::uint32_t cols, const Value* values, std::size_t count,
                               Arena& arena) {
   Value* buffer = nullptr;

@@ -634,16 +634,12 @@ Value eval_xlookup_lazy(const parser::AstNode& call, Arena& arena, const Functio
   const std::uint32_t count = plan.slice_extent;
   const std::size_t start = horizontal_lookup ? off : off * r_cols;
   const std::size_t stride = horizontal_lookup ? r_cols : 1U;
-  Value* buffer = nullptr;
-  ArrayValue* out = horizontal_lookup ? allocate_derived_array_value(count, 1U, arena, buffer)
-                                      : allocate_derived_array_value(1U, count, arena, buffer);
-  if (out == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  for (std::uint32_t i = 0; i < count; ++i) {
-    buffer[i] = return_cell(start + i * stride);
-  }
-  return Value::array(out);
+  return build_derived_array_value(horizontal_lookup ? count : 1U, horizontal_lookup ? 1U : count, arena,
+                                   [&](Value* buffer) {
+                                     for (std::uint32_t i = 0; i < count; ++i) {
+                                       buffer[i] = return_cell(start + i * stride);
+                                     }
+                                   });
 }
 
 /// XMATCH(lookup_value, lookup_array, [match_mode], [search_mode])

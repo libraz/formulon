@@ -239,16 +239,12 @@ Value extract_mode1(const KernelResult& kr, std::string_view subject, Arena& are
     return Value::error(ErrorCode::NA);
   }
   const std::uint32_t n = static_cast<std::uint32_t>(kr.matches.size());
-  Value* cells = nullptr;
-  ArrayValue* out = allocate_derived_array_value(1U, n, arena, cells);
-  if (out == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  for (std::uint32_t i = 0; i < n; ++i) {
-    const MatchSpan& m = kr.matches[i];
-    cells[i] = text_from_span(subject, m.whole_start, m.whole_end, arena);
-  }
-  return Value::array(out);
+  return build_derived_array_value(1U, n, arena, [&](Value* cells) {
+    for (std::uint32_t i = 0; i < n; ++i) {
+      const MatchSpan& m = kr.matches[i];
+      cells[i] = text_from_span(subject, m.whole_start, m.whole_end, arena);
+    }
+  });
 }
 
 // mode 2: row array (1 x G) of capture groups from the FIRST match.
@@ -262,23 +258,19 @@ Value extract_mode2(const KernelResult& kr, std::string_view subject, Arena& are
   if (kr.capture_count == 0U) {
     return Value::error(ErrorCode::Value);
   }
-  Value* cells = nullptr;
-  ArrayValue* out = allocate_derived_array_value(1U, kr.capture_count, arena, cells);
-  if (out == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  const MatchSpan& m = kr.matches.front();
-  for (std::uint32_t g = 0; g < kr.capture_count; ++g) {
-    if (!m.participated[g]) {
-      // Non-participating group: Excel surfaces an empty string for
-      // optional groups that didn't capture (e.g. `(a)?b` matching
-      // "b").
-      cells[g] = Value::text(arena.intern(""));
-    } else {
-      cells[g] = text_from_span(subject, m.groups[g].first, m.groups[g].second, arena);
+  return build_derived_array_value(1U, kr.capture_count, arena, [&](Value* cells) {
+    const MatchSpan& m = kr.matches.front();
+    for (std::uint32_t g = 0; g < kr.capture_count; ++g) {
+      if (!m.participated[g]) {
+        // Non-participating group: Excel surfaces an empty string for
+        // optional groups that didn't capture (e.g. `(a)?b` matching
+        // "b").
+        cells[g] = Value::text(arena.intern(""));
+      } else {
+        cells[g] = text_from_span(subject, m.groups[g].first, m.groups[g].second, arena);
+      }
     }
-  }
-  return Value::array(out);
+  });
 }
 
 Value extract_dispatch(const KernelResult& kr, std::string_view subject, long long mode, Arena& arena) {

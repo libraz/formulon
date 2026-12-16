@@ -256,24 +256,20 @@ Value lift_criteria(const std::vector<Value>& criteria, Arena& arena, CriteriaAg
   for (std::size_t k = 0; k < criteria.size(); ++k) {
     views.push_back(as_array_view(criteria[k], &scalar_slots[k]));
   }
-  Value* cells = nullptr;
-  ArrayValue* out = allocate_derived_array_value(rows, cols, arena, cells);
-  if (out == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  for (std::uint32_t r = 0; r < rows; ++r) {
-    for (std::uint32_t c = 0; c < cols; ++c) {
-      Value& slot = cells[static_cast<std::size_t>(r) * cols + c];
-      ParsedCriteria parsed;
-      for (const ArrayView& view : views) {
-        const Value* element = broadcast_cell(view, r, c);
-        parsed.push_back(std::make_unique<ParsedCriterion>(
-            parse_criterion(element != nullptr ? *element : Value::error(ErrorCode::NA))));
+  return build_derived_array_value(rows, cols, arena, [&](Value* cells) {
+    for (std::uint32_t r = 0; r < rows; ++r) {
+      for (std::uint32_t c = 0; c < cols; ++c) {
+        Value& slot = cells[static_cast<std::size_t>(r) * cols + c];
+        ParsedCriteria parsed;
+        for (const ArrayView& view : views) {
+          const Value* element = broadcast_cell(view, r, c);
+          parsed.push_back(std::make_unique<ParsedCriterion>(
+              parse_criterion(element != nullptr ? *element : Value::error(ErrorCode::NA))));
+        }
+        slot = aggregate(parsed, context);
       }
-      slot = aggregate(parsed, context);
     }
-  }
-  return Value::array(out);
+  });
 }
 
 /// Tests whether position `i` in the parallel criteria-range arrays

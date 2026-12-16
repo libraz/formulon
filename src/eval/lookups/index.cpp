@@ -59,15 +59,11 @@ using lookup_selector::SelectorView;
 // `#NUM!` on arena exhaustion.
 Value index_whole_column(const std::vector<Value>& cells, std::uint32_t rows, std::uint32_t cols, std::uint32_t col,
                          Arena& arena) {
-  Value* buffer = nullptr;
-  ArrayValue* out = allocate_derived_array_value(rows, 1U, arena, buffer);
-  if (out == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  for (std::uint32_t r = 0; r < rows; ++r) {
-    buffer[r] = cells[(static_cast<std::size_t>(r) * cols) + col];
-  }
-  return Value::array(out);
+  return build_derived_array_value(rows, 1U, arena, [&](Value* buffer) {
+    for (std::uint32_t r = 0; r < rows; ++r) {
+      buffer[r] = cells[(static_cast<std::size_t>(r) * cols) + col];
+    }
+  });
 }
 
 // Materialises a whole row-major `cells` rectangle (`rows` x `cols`) as a
@@ -87,15 +83,11 @@ Value index_whole_array(const std::vector<Value>& cells, std::uint32_t rows, std
 // Used by `INDEX(array, row, 0)` which Excel 365 spills as a row. Returns
 // `#NUM!` on arena exhaustion.
 Value index_whole_row(const std::vector<Value>& cells, std::uint32_t cols, std::uint32_t row, Arena& arena) {
-  Value* buffer = nullptr;
-  ArrayValue* out = allocate_derived_array_value(1U, cols, arena, buffer);
-  if (out == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  for (std::uint32_t c = 0; c < cols; ++c) {
-    buffer[c] = cells[(static_cast<std::size_t>(row) * cols) + c];
-  }
-  return Value::array(out);
+  return build_derived_array_value(1U, cols, arena, [&](Value* buffer) {
+    for (std::uint32_t c = 0; c < cols; ++c) {
+      buffer[c] = cells[(static_cast<std::size_t>(row) * cols) + c];
+    }
+  });
 }
 
 enum class IndexTileKind : std::uint8_t { kScalar, kRow, kColumn, kWhole };
@@ -528,60 +520,56 @@ Value eval_index_array_selector(const IndexSource& source, bool source_ok, Error
     }
   }
 
-  Value* output_cells = nullptr;
-  ArrayValue* output = allocate_derived_array_value(out_rows, out_cols, arena, output_cells);
-  if (output == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-
-  for (std::uint32_t r = 0; r < out_rows; ++r) {
-    for (std::uint32_t c = 0; c < out_cols; ++c) {
-      Value result = Value::error(ErrorCode::NA);
-      bool row_missing = false;
-      const DecodedIndex& row = decoded_selector_at(row_selector, row_decoded, r, c, &row_missing);
-      if (row_missing) {
-        output_cells[static_cast<std::size_t>(r) * out_cols + c] = result;
-        continue;
-      }
-      if (row.state == IndexAxisState::kError) {
-        output_cells[static_cast<std::size_t>(r) * out_cols + c] = Value::error(row.error);
-        continue;
-      }
-
-      DecodedIndex col{IndexAxisState::kValid, 0U, ErrorCode::Value};
-      bool col_missing = false;
-      if (col_explicit) {
-        col = decoded_selector_at(col_selector, col_decoded, r, c, &col_missing);
-        if (col_missing) {
+  return build_derived_array_value(out_rows, out_cols, arena, [&](Value* output_cells) {
+    for (std::uint32_t r = 0; r < out_rows; ++r) {
+      for (std::uint32_t c = 0; c < out_cols; ++c) {
+        Value result = Value::error(ErrorCode::NA);
+        bool row_missing = false;
+        const DecodedIndex& row = decoded_selector_at(row_selector, row_decoded, r, c, &row_missing);
+        if (row_missing) {
           output_cells[static_cast<std::size_t>(r) * out_cols + c] = result;
           continue;
         }
-        if (col.state == IndexAxisState::kError) {
-          output_cells[static_cast<std::size_t>(r) * out_cols + c] = Value::error(col.error);
+        if (row.state == IndexAxisState::kError) {
+          output_cells[static_cast<std::size_t>(r) * out_cols + c] = Value::error(row.error);
           continue;
         }
-      }
 
-      // Source errors are global to INDEX, but an array selector still
-      // determines the output rectangle. Selector errors above retain their
-      // lane-local precedence over that source error.
-      if (!source_ok) {
-        output_cells[static_cast<std::size_t>(r) * out_cols + c] = Value::error(source_error);
-        continue;
+        DecodedIndex col{IndexAxisState::kValid, 0U, ErrorCode::Value};
+        bool col_missing = false;
+        if (col_explicit) {
+          col = decoded_selector_at(col_selector, col_decoded, r, c, &col_missing);
+          if (col_missing) {
+            output_cells[static_cast<std::size_t>(r) * out_cols + c] = result;
+            continue;
+          }
+          if (col.state == IndexAxisState::kError) {
+            output_cells[static_cast<std::size_t>(r) * out_cols + c] = Value::error(col.error);
+            continue;
+          }
+        }
+
+        // Source errors are global to INDEX, but an array selector still
+        // determines the output rectangle. Selector errors above retain their
+        // lane-local precedence over that source error.
+        if (!source_ok) {
+          output_cells[static_cast<std::size_t>(r) * out_cols + c] = Value::error(source_error);
+          continue;
+        }
+        if (!index_pick(source_rows, source_cols, row.index, col.index, col_explicit, /*reference=*/false)
+                 .has_value()) {
+          output_cells[static_cast<std::size_t>(r) * out_cols + c] = Value::error(ErrorCode::Ref);
+          continue;
+        }
+        const IndexTile tile = index_tile_for(source_rows, source_cols, source.span_rows(), source.span_cols(),
+                                              row.index, col.index, col_explicit);
+        result = index_tile_cell(
+            [&source](std::uint32_t row_at, std::uint32_t col_at) { return source.at(row_at, col_at); }, source_rows,
+            source.span_rows(), source.span_cols(), row.index, col.index, col_explicit, tile, r, c);
+        output_cells[static_cast<std::size_t>(r) * out_cols + c] = promote_array_result_cell(result);
       }
-      if (!index_pick(source_rows, source_cols, row.index, col.index, col_explicit, /*reference=*/false).has_value()) {
-        output_cells[static_cast<std::size_t>(r) * out_cols + c] = Value::error(ErrorCode::Ref);
-        continue;
-      }
-      const IndexTile tile = index_tile_for(source_rows, source_cols, source.span_rows(), source.span_cols(), row.index,
-                                            col.index, col_explicit);
-      result = index_tile_cell(
-          [&source](std::uint32_t row_at, std::uint32_t col_at) { return source.at(row_at, col_at); }, source_rows,
-          source.span_rows(), source.span_cols(), row.index, col.index, col_explicit, tile, r, c);
-      output_cells[static_cast<std::size_t>(r) * out_cols + c] = promote_array_result_cell(result);
     }
-  }
-  return Value::array(output);
+  });
 }
 
 // Appends the areas of a (possibly nested) parenthesised union to `out`, in
@@ -903,18 +891,14 @@ Value eval_index_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
   }
   // An array area_num lifts the call: each element picks from its area, and the picks are read as values.
   const ArrayValue* areas = area_num.as_array();
-  Value* cells = nullptr;
-  ArrayValue* out = allocate_derived_array_value(areas->rows, areas->cols, arena, cells);
-  if (out == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  const std::size_t n = static_cast<std::size_t>(areas->rows) * areas->cols;
-  for (std::size_t i = 0; i < n; ++i) {
-    const Value pick = index_in_area(call, &areas->cells[i], arena, registry, ctx);
-    const Value read = pick.is_ref() ? deref_shaped(pick, arena, registry, ctx, ReadCount::kCounted).value : pick;
-    cells[i] = read.is_array() ? read.as_array()->cells[0] : read;
-  }
-  return Value::array(out);
+  return build_derived_array_value(areas->rows, areas->cols, arena, [&](Value* cells) {
+    const std::size_t n = static_cast<std::size_t>(areas->rows) * areas->cols;
+    for (std::size_t i = 0; i < n; ++i) {
+      const Value pick = index_in_area(call, &areas->cells[i], arena, registry, ctx);
+      const Value read = pick.is_ref() ? deref_shaped(pick, arena, registry, ctx, ReadCount::kCounted).value : pick;
+      cells[i] = read.is_array() ? read.as_array()->cells[0] : read;
+    }
+  });
 }
 
 }  // namespace eval

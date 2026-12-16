@@ -30,19 +30,15 @@ Value MaterializeRect(const ExternalBook& book, std::uint32_t sheet, std::uint32
                       std::uint32_t col_first, std::uint32_t col_last, Arena& arena) {
   const std::uint32_t rows = row_last - row_first + 1U;
   const std::uint32_t cols = col_last - col_first + 1U;
-  Value* buffer = nullptr;
-  ArrayValue* arr = allocate_array_value(rows, cols, arena, buffer);
-  if (arr == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  std::size_t k = 0;
-  for (std::uint32_t r = row_first; r <= row_last; ++r) {
-    for (std::uint32_t c = col_first; c <= col_last; ++c) {
-      buffer[k] = adopt_text_into(arena, book.cached_cell(sheet, r, c));
-      ++k;
+  return build_array_value(rows, cols, arena, [&](Value* buffer) {
+    std::size_t k = 0;
+    for (std::uint32_t r = row_first; r <= row_last; ++r) {
+      for (std::uint32_t c = col_first; c <= col_last; ++c) {
+        buffer[k] = adopt_text_into(arena, book.cached_cell(sheet, r, c));
+        ++k;
+      }
     }
-  }
-  return Value::array(arr);
+  });
 }
 
 /// The rectangle `first`..`last` spans on `sheet`, a whole column or row

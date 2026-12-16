@@ -278,15 +278,11 @@ Value invalid_weekend_for_errors(const Value& weekend, bool add_days, Arena& are
   if (std::none_of(cells, cells + count, [](const Value& v) { return v.is_error(); })) {
     return weekend;
   }
-  Value* buf = nullptr;
-  ArrayValue* out = allocate_derived_array_value(weekend.as_array_rows(), weekend.as_array_cols(), arena, buf);
-  if (out == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  for (std::size_t i = 0; i < count; ++i) {
-    buf[i] = cells[i].is_error() ? invalid : cells[i];
-  }
-  return Value::array(out);
+  return build_derived_array_value(weekend.as_array_rows(), weekend.as_array_cols(), arena, [&](Value* buf) {
+    for (std::size_t i = 0; i < count; ++i) {
+      buf[i] = cells[i].is_error() ? invalid : cells[i];
+    }
+  });
 }
 
 // `a[0]` is the start, `a[1]` the day count or end date and, for the .INTL forms, `a[2]` the weekend.

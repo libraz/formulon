@@ -223,13 +223,9 @@ Value lift_over_array_args(const Value* args, std::uint32_t arity, Arena& arena,
     const bool masked = ends != nullptr && std::any_of(ends, ends + arity, [](const AreaEnds& e) { return e.active; });
     return masked ? Value::error(ErrorCode::Value) : cell(args, arity, state);
   }
-  Value* cells = nullptr;
-  ArrayValue* out = allocate_derived_array_value(rows, cols, arena, cells);
-  if (out == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  lift_positions(args, arity, ends, rows, cols, arena, cell, state, cells);
-  return Value::array(out);
+  return build_derived_array_value(rows, cols, arena, [&](Value* cells) {
+    lift_positions(args, arity, ends, rows, cols, arena, cell, state, cells);
+  });
 }
 
 }  // namespace eval

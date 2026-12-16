@@ -340,24 +340,19 @@ Value eval_textsplit_lazy(const parser::AstNode& call, Arena& arena, const Funct
   }
   const std::size_t out_rows = grid.size();
 
-  Value* buffer = nullptr;
-  ArrayValue* out = allocate_derived_array_value(static_cast<std::uint32_t>(out_rows),
-                                                 static_cast<std::uint32_t>(out_cols), arena, buffer);
-  if (out == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  for (std::size_t r = 0; r < out_rows; ++r) {
-    for (std::size_t c = 0; c < out_cols; ++c) {
-      const std::size_t dst = r * out_cols + c;
-      if (c < grid[r].size()) {
-        buffer[dst] = Value::text(arena.intern(grid[r][c]));
-      } else {
-        buffer[dst] = pad;
-      }
-    }
-  }
-
-  return Value::array(out);
+  return build_derived_array_value(static_cast<std::uint32_t>(out_rows), static_cast<std::uint32_t>(out_cols), arena,
+                                   [&](Value* buffer) {
+                                     for (std::size_t r = 0; r < out_rows; ++r) {
+                                       for (std::size_t c = 0; c < out_cols; ++c) {
+                                         const std::size_t dst = r * out_cols + c;
+                                         if (c < grid[r].size()) {
+                                           buffer[dst] = Value::text(arena.intern(grid[r][c]));
+                                         } else {
+                                           buffer[dst] = pad;
+                                         }
+                                       }
+                                     }
+                                   });
 }
 
 }  // namespace eval

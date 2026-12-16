@@ -97,6 +97,28 @@ ArrayValue* allocate_array_value(std::uint32_t rows, std::uint32_t cols, Arena& 
 /// `allocate_array_value` under `kMaxDerivedArrayCells`.
 ArrayValue* allocate_derived_array_value(std::uint32_t rows, std::uint32_t cols, Arena& arena, Value*& out_buffer);
 
+/// Allocates a `(rows, cols)` array under `max_cells`, lets `fill(cells, ctx)`
+/// write all `rows * cols` cells row-major, and returns it; `#NUM!` when the
+/// allocation is refused (`allocate_array_value`).
+Value build_array_cells(std::uint32_t rows, std::uint32_t cols, Arena& arena, void (*fill)(Value* cells, void* ctx),
+                        void* ctx, std::uint64_t max_cells);
+
+/// `build_array_cells` for a callable `fill(Value* cells)`; the allocation
+/// stays in the shared non-template helper.
+template <typename Fill>
+Value build_array_value(std::uint32_t rows, std::uint32_t cols, Arena& arena, const Fill& fill,
+                        std::uint64_t max_cells = kMaxDynamicArrayCells) {
+  return build_array_cells(
+      rows, cols, arena, [](Value* cells, void* ctx) { (*static_cast<const Fill*>(ctx))(cells); },
+      const_cast<void*>(static_cast<const void*>(&fill)), max_cells);
+}
+
+/// `build_array_value` under `kMaxDerivedArrayCells`.
+template <typename Fill>
+Value build_derived_array_value(std::uint32_t rows, std::uint32_t cols, Arena& arena, const Fill& fill) {
+  return build_array_value(rows, cols, arena, fill, kMaxDerivedArrayCells);
+}
+
 /// Allocates a `(rows, cols)` array under `kMaxDerivedArrayCells` and fills it
 /// row-major from the first `count` entries of `values`, padding the rest with
 /// Blank (a clamped range expansion can return fewer cells than its rectangle).

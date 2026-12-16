@@ -72,16 +72,14 @@ Value result_value(const HostCall& call, Arena& arena, bool lifted) {
   if (lifted) {
     return adopt_text_into(arena, cells.front());
   }
-  Value* buffer = nullptr;
-  const ArrayValue* array =
-      allocate_array_value(call.result_rows(), call.result_cols(), arena, buffer, kMaxHostResultElements);
-  if (array == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  for (std::size_t i = 0; i < cells.size(); ++i) {
-    buffer[i] = adopt_text_into(arena, cells[i]);
-  }
-  return Value::array(array);
+  return build_array_value(
+      call.result_rows(), call.result_cols(), arena,
+      [&](Value* buffer) {
+        for (std::size_t i = 0; i < cells.size(); ++i) {
+          buffer[i] = adopt_text_into(arena, cells[i]);
+        }
+      },
+      kMaxHostResultElements);
 }
 
 Value lifted_value(Value value) {
@@ -431,28 +429,23 @@ HostCallResult call_host_function_impl(const HostFunctionSpec& spec, const HostF
     out.value = Value::error(ErrorCode::Calc);
     return out;
   }
-  Value* buffer = nullptr;
-  const ArrayValue* array = allocate_derived_array_value(rows, cols, arena, buffer);
-  if (array == nullptr) {
-    out.value = Value::error(ErrorCode::Num);
-    return out;
-  }
-  for (std::uint32_t r = 0; r < rows; ++r) {
-    for (std::uint32_t c = 0; c < cols; ++c) {
-      Value& slot = buffer[static_cast<std::size_t>(r) * cols + c];
-      bool complete = true;
-      for (const LiftedArg& l : lifted) {
-        const Value* cell = broadcast_cell(l.view, r, c);
-        if (cell == nullptr) {
-          complete = false;
-          break;
+  out.value = build_derived_array_value(rows, cols, arena, [&](Value* buffer) {
+    for (std::uint32_t r = 0; r < rows; ++r) {
+      for (std::uint32_t c = 0; c < cols; ++c) {
+        Value& slot = buffer[static_cast<std::size_t>(r) * cols + c];
+        bool complete = true;
+        for (const LiftedArg& l : lifted) {
+          const Value* cell = broadcast_cell(l.view, r, c);
+          if (cell == nullptr) {
+            complete = false;
+            break;
+          }
+          args[l.index] = HostArg{HostArgKind::kValue, 1U, 1U, cell, nullptr, 0U};
         }
-        args[l.index] = HostArg{HostArgKind::kValue, 1U, 1U, cell, nullptr, 0U};
+        slot = complete ? invoke(invocation, /*lifted=*/true) : Value::error(ErrorCode::NA);
       }
-      slot = complete ? invoke(invocation, /*lifted=*/true) : Value::error(ErrorCode::NA);
     }
-  }
-  out.value = Value::array(array);
+  });
   return out;
 }
 

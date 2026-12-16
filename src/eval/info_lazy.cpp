@@ -208,17 +208,13 @@ Value map_reference_rect(const ReferenceRect& rect, Arena& arena, const At& at) 
   }
   const std::uint32_t rows = rect.bottom - rect.top + 1U;
   const std::uint32_t cols = rect.right - rect.left + 1U;
-  Value* cells = nullptr;
-  ArrayValue* out = allocate_derived_array_value(rows, cols, arena, cells);
-  if (out == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  for (std::uint32_t r = 0; r < rows; ++r) {
-    for (std::uint32_t c = 0; c < cols; ++c) {
-      cells[static_cast<std::size_t>(r) * cols + c] = at(rect.top + r, rect.left + c);
+  return build_derived_array_value(rows, cols, arena, [&](Value* cells) {
+    for (std::uint32_t r = 0; r < rows; ++r) {
+      for (std::uint32_t c = 0; c < cols; ++c) {
+        cells[static_cast<std::size_t>(r) * cols + c] = at(rect.top + r, rect.left + c);
+      }
     }
-  }
-  return Value::array(out);
+  });
 }
 
 // The cell holding the formula shown at `(row, col)`: the cell itself, or

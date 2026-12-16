@@ -417,14 +417,10 @@ Value eval_frequency_lazy(const parser::AstNode& call, Arena& arena, const Funct
     for (const Value& v : data_arr.cells) {
       total += v.is_number() ? 1U : 0U;
     }
-    Value* two = nullptr;
-    ArrayValue* arr2 = allocate_derived_array_value(2U, 1U, arena, two);
-    if (arr2 == nullptr) {
-      return Value::error(ErrorCode::Num);
-    }
-    two[0] = Value::number(0.0);
-    two[1] = Value::number(static_cast<double>(total));
-    return Value::array(arr2);
+    return build_derived_array_value(2U, 1U, arena, [&](Value* two) {
+      two[0] = Value::number(0.0);
+      two[1] = Value::number(static_cast<double>(total));
+    });
   }
 
   if (bins_arr.cells.empty()) {
@@ -454,15 +450,11 @@ Value eval_frequency_lazy(const parser::AstNode& call, Arena& arena, const Funct
   // Materialise as a column ArrayValue. With zero numeric bins, this is
   // a 1x1 array; otherwise (n_bins + 1) x 1.
   const std::uint32_t out_rows = static_cast<std::uint32_t>(n_bins + 1U);
-  Value* buffer = nullptr;
-  ArrayValue* arr = allocate_derived_array_value(out_rows, 1U, arena, buffer);
-  if (arr == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  for (std::uint32_t i = 0; i < out_rows; ++i) {
-    buffer[i] = Value::number(static_cast<double>(counts[i]));
-  }
-  return Value::array(arr);
+  return build_derived_array_value(out_rows, 1U, arena, [&](Value* buffer) {
+    for (std::uint32_t i = 0; i < out_rows; ++i) {
+      buffer[i] = Value::number(static_cast<double>(counts[i]));
+    }
+  });
 }
 
 }  // namespace eval

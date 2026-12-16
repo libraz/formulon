@@ -7,6 +7,7 @@
 #include <limits>
 #include <vector>
 
+#include "eval/array_alloc.h"
 #include "eval/array_context.h"
 #include "eval/builtin_names.h"
 #include "eval/dynamic_array/common.h"
@@ -95,26 +96,20 @@ Value materialise_stacked_arrays(const std::vector<const ArrayValue*>& arrays, b
 
   const auto out_rows = static_cast<std::uint32_t>(out_rows_sz);
   const auto out_cols = static_cast<std::uint32_t>(out_cols_sz);
-  Value* buffer = nullptr;
-  ArrayValue* out = allocate_derived_array_value(out_rows, out_cols, arena, buffer);
-  if (out == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-
-  const Value na = Value::error(ErrorCode::NA);
-  std::uint32_t row_off = 0;
-  std::uint32_t col_off = 0;
-  for (const ArrayValue* a : arrays) {
-    copy_padded_block(*a, buffer, out_cols, row_off, col_off, horizontal ? out_rows : a->rows,
-                      horizontal ? a->cols : out_cols, na);
-    if (horizontal) {
-      col_off += a->cols;
-    } else {
-      row_off += a->rows;
+  return build_derived_array_value(out_rows, out_cols, arena, [&](Value* buffer) {
+    const Value na = Value::error(ErrorCode::NA);
+    std::uint32_t row_off = 0;
+    std::uint32_t col_off = 0;
+    for (const ArrayValue* a : arrays) {
+      copy_padded_block(*a, buffer, out_cols, row_off, col_off, horizontal ? out_rows : a->rows,
+                        horizontal ? a->cols : out_cols, na);
+      if (horizontal) {
+        col_off += a->cols;
+      } else {
+        row_off += a->rows;
+      }
     }
-  }
-
-  return Value::array(out);
+  });
 }
 
 Value eval_stack(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
@@ -205,14 +200,9 @@ Value eval_expand_lazy(const parser::AstNode& call, Arena& arena, const Function
     return pad_err;
   }
 
-  Value* buffer = nullptr;
-  ArrayValue* out = dynamic_array::allocate_array_value(out_rows, out_cols, arena, buffer);
-  if (out == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  copy_padded_block(*array, buffer, out_cols, 0U, 0U, out_rows, out_cols, pad_cell);
-
-  return Value::array(out);
+  return build_array_value(out_rows, out_cols, arena, [&](Value* buffer) {
+    copy_padded_block(*array, buffer, out_cols, 0U, 0U, out_rows, out_cols, pad_cell);
+  });
 }
 
 }  // namespace eval

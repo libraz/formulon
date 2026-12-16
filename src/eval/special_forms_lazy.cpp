@@ -246,33 +246,29 @@ Value eval_if_array_cond_lazy(const parser::AstNode& call, const Value& cond, Ar
   widen_shape(tv, &out_rows, &out_cols);
   widen_shape(ev, &out_rows, &out_cols);
 
-  Value* buf = nullptr;
-  ArrayValue* out = allocate_derived_array_value(out_rows, out_cols, arena, buf);
-  if (out == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  std::size_t i = 0;
-  for (std::uint32_t r = 0; r < out_rows; ++r) {
-    for (std::uint32_t c = 0; c < out_cols; ++c, ++i) {
-      const Value* cc = broadcast_cell(cv, r, c);
-      if (cc == nullptr) {
-        buf[i] = Value::error(ErrorCode::NA);
-        continue;
+  return build_derived_array_value(out_rows, out_cols, arena, [&](Value* buf) {
+    std::size_t i = 0;
+    for (std::uint32_t r = 0; r < out_rows; ++r) {
+      for (std::uint32_t c = 0; c < out_cols; ++c, ++i) {
+        const Value* cc = broadcast_cell(cv, r, c);
+        if (cc == nullptr) {
+          buf[i] = Value::error(ErrorCode::NA);
+          continue;
+        }
+        if (cc->is_error()) {
+          buf[i] = *cc;
+          continue;
+        }
+        auto b = coerce_to_bool(*cc);
+        if (!b) {
+          buf[i] = Value::error(b.error());
+          continue;
+        }
+        const Value* pick = b.value() ? broadcast_cell(tv, r, c) : broadcast_cell(ev, r, c);
+        buf[i] = cell_or_na(pick);
       }
-      if (cc->is_error()) {
-        buf[i] = *cc;
-        continue;
-      }
-      auto b = coerce_to_bool(*cc);
-      if (!b) {
-        buf[i] = Value::error(b.error());
-        continue;
-      }
-      const Value* pick = b.value() ? broadcast_cell(tv, r, c) : broadcast_cell(ev, r, c);
-      buf[i] = cell_or_na(pick);
     }
-  }
-  return Value::array(out);
+  });
 }
 
 SelectedBranch select_if_branch(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
@@ -371,26 +367,22 @@ Value replace_array_errors(const parser::AstNode& call, const Value& primary, bo
   std::uint32_t out_rows = pv.rows;
   std::uint32_t out_cols = pv.cols;
   widen_shape(fv, &out_rows, &out_cols);
-  Value* buf = nullptr;
-  ArrayValue* out = allocate_derived_array_value(out_rows, out_cols, arena, buf);
-  if (out == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  std::size_t i = 0;
-  for (std::uint32_t r = 0; r < out_rows; ++r) {
-    for (std::uint32_t c = 0; c < out_cols; ++c, ++i) {
-      const Value* cell = broadcast_cell(pv, r, c);
-      if (cell == nullptr) {
-        buf[i] = Value::error(ErrorCode::NA);
-      } else if (!is_caught_error(*cell, na_only)) {
-        buf[i] = *cell;
-      } else {
-        const Value* pick = broadcast_cell(fv, r, c);
-        buf[i] = cell_or_na(pick);
+  return build_derived_array_value(out_rows, out_cols, arena, [&](Value* buf) {
+    std::size_t i = 0;
+    for (std::uint32_t r = 0; r < out_rows; ++r) {
+      for (std::uint32_t c = 0; c < out_cols; ++c, ++i) {
+        const Value* cell = broadcast_cell(pv, r, c);
+        if (cell == nullptr) {
+          buf[i] = Value::error(ErrorCode::NA);
+        } else if (!is_caught_error(*cell, na_only)) {
+          buf[i] = *cell;
+        } else {
+          const Value* pick = broadcast_cell(fv, r, c);
+          buf[i] = cell_or_na(pick);
+        }
       }
     }
-  }
-  return Value::array(out);
+  });
 }
 
 Value eval_error_handler_lazy(const parser::AstNode& call, bool na_only, Arena& arena, const FunctionRegistry& registry,
@@ -531,55 +523,51 @@ Value eval_ifs_array_cond(const parser::AstNode& call, std::uint32_t first, cons
   std::vector<Value> arm_slots;
   const std::vector<ArrayView> arms = view_arms(arm_values, &arm_slots, &out_rows, &out_cols);
 
-  Value* buf = nullptr;
-  ArrayValue* out = allocate_derived_array_value(out_rows, out_cols, arena, buf);
-  if (out == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  std::size_t i = 0;
-  for (std::uint32_t r = 0; r < out_rows; ++r) {
-    for (std::uint32_t c = 0; c < out_cols; ++c, ++i) {
-      Value picked = Value::error(ErrorCode::NA);
-      bool decided = false;
-      for (std::size_t arm = 0; arm + 1U < arm_count && !decided; arm += 2U) {
-        const Value* cond_cell = broadcast_cell(arms[arm], r, c);
-        if (cond_cell == nullptr) {
-          decided = true;
-          continue;
+  return build_derived_array_value(out_rows, out_cols, arena, [&](Value* buf) {
+    std::size_t i = 0;
+    for (std::uint32_t r = 0; r < out_rows; ++r) {
+      for (std::uint32_t c = 0; c < out_cols; ++c, ++i) {
+        Value picked = Value::error(ErrorCode::NA);
+        bool decided = false;
+        for (std::size_t arm = 0; arm + 1U < arm_count && !decided; arm += 2U) {
+          const Value* cond_cell = broadcast_cell(arms[arm], r, c);
+          if (cond_cell == nullptr) {
+            decided = true;
+            continue;
+          }
+          if (cond_cell->is_error()) {
+            picked = *cond_cell;
+            decided = true;
+            continue;
+          }
+          bool truth = false;
+          ErrorCode err = ErrorCode::Value;
+          const LogicalCoerce lc = logical_coerce_for_host(*cond_cell, ctx, &truth, &err);
+          if (lc == LogicalCoerce::Error) {
+            picked = Value::error(err);
+            decided = true;
+            continue;
+          }
+          if (lc == LogicalCoerce::HasValue && truth) {
+            const Value* value_cell = broadcast_cell(arms[arm + 1U], r, c);
+            picked = cell_or_na(value_cell);
+            decided = true;
+          }
         }
-        if (cond_cell->is_error()) {
-          picked = *cond_cell;
-          decided = true;
-          continue;
+        // A trailing unpaired condition has no value to return, so it cannot
+        // win the cell — but an error inside it still reaches that cell,
+        // matching the scalar path's evaluate-for-error-propagation rule.
+        // Otherwise an exhausted walk keeps the `#N/A` initialiser.
+        if (!decided && (arm_count % 2U) == 1U) {
+          const Value* trailing = broadcast_cell(arms[arm_count - 1U], r, c);
+          if (trailing != nullptr && trailing->is_error()) {
+            picked = *trailing;
+          }
         }
-        bool truth = false;
-        ErrorCode err = ErrorCode::Value;
-        const LogicalCoerce lc = logical_coerce_for_host(*cond_cell, ctx, &truth, &err);
-        if (lc == LogicalCoerce::Error) {
-          picked = Value::error(err);
-          decided = true;
-          continue;
-        }
-        if (lc == LogicalCoerce::HasValue && truth) {
-          const Value* value_cell = broadcast_cell(arms[arm + 1U], r, c);
-          picked = cell_or_na(value_cell);
-          decided = true;
-        }
+        buf[i] = picked;
       }
-      // A trailing unpaired condition has no value to return, so it cannot
-      // win the cell — but an error inside it still reaches that cell,
-      // matching the scalar path's evaluate-for-error-propagation rule.
-      // Otherwise an exhausted walk keeps the `#N/A` initialiser.
-      if (!decided && (arm_count % 2U) == 1U) {
-        const Value* trailing = broadcast_cell(arms[arm_count - 1U], r, c);
-        if (trailing != nullptr && trailing->is_error()) {
-          picked = *trailing;
-        }
-      }
-      buf[i] = picked;
     }
-  }
-  return Value::array(out);
+  });
 }
 
 // IFS(cond1, val1, ...) - Excel's multi-branch short-circuit: the first
@@ -722,56 +710,52 @@ Value eval_switch_array_subject(const parser::AstNode& call, const Value& subjec
   std::vector<Value> arm_slots;
   const std::vector<ArrayView> arms = view_arms(arm_values, &arm_slots, &out_rows, &out_cols);
 
-  Value* buf = nullptr;
-  ArrayValue* out = allocate_derived_array_value(out_rows, out_cols, arena, buf);
-  if (out == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  std::size_t i = 0;
-  for (std::uint32_t r = 0; r < out_rows; ++r) {
-    for (std::uint32_t c = 0; c < out_cols; ++c, ++i) {
-      const Value* subject_cell = broadcast_cell(sv, r, c);
-      if (subject_cell == nullptr) {
-        buf[i] = Value::error(ErrorCode::NA);
-        continue;
-      }
-      if (subject_cell->is_error()) {
-        buf[i] = *subject_cell;
-        continue;
-      }
-      Value picked = Value::error(ErrorCode::NA);
-      bool decided = false;
-      std::size_t arm = 0;
-      while (arm + 1U < arm_count) {
-        const Value* case_cell = broadcast_cell(arms[arm], r, c);
-        if (case_cell == nullptr) {
-          picked = Value::error(ErrorCode::NA);
-          decided = true;
-          break;
+  return build_derived_array_value(out_rows, out_cols, arena, [&](Value* buf) {
+    std::size_t i = 0;
+    for (std::uint32_t r = 0; r < out_rows; ++r) {
+      for (std::uint32_t c = 0; c < out_cols; ++c, ++i) {
+        const Value* subject_cell = broadcast_cell(sv, r, c);
+        if (subject_cell == nullptr) {
+          buf[i] = Value::error(ErrorCode::NA);
+          continue;
         }
-        if (case_cell->is_error()) {
-          picked = *case_cell;
-          decided = true;
-          break;
+        if (subject_cell->is_error()) {
+          buf[i] = *subject_cell;
+          continue;
         }
-        if (switch_equal(*subject_cell, *case_cell)) {
-          const Value* value_cell = broadcast_cell(arms[arm + 1U], r, c);
-          picked = cell_or_na(value_cell);
-          decided = true;
-          break;
+        Value picked = Value::error(ErrorCode::NA);
+        bool decided = false;
+        std::size_t arm = 0;
+        while (arm + 1U < arm_count) {
+          const Value* case_cell = broadcast_cell(arms[arm], r, c);
+          if (case_cell == nullptr) {
+            picked = Value::error(ErrorCode::NA);
+            decided = true;
+            break;
+          }
+          if (case_cell->is_error()) {
+            picked = *case_cell;
+            decided = true;
+            break;
+          }
+          if (switch_equal(*subject_cell, *case_cell)) {
+            const Value* value_cell = broadcast_cell(arms[arm + 1U], r, c);
+            picked = cell_or_na(value_cell);
+            decided = true;
+            break;
+          }
+          arm += 2U;
         }
-        arm += 2U;
+        // An odd number of arms leaves a trailing default; an even number
+        // leaves nothing, and the `#N/A` initialiser stands.
+        if (!decided && arm < arm_count) {
+          const Value* default_cell = broadcast_cell(arms[arm], r, c);
+          picked = cell_or_na(default_cell);
+        }
+        buf[i] = picked;
       }
-      // An odd number of arms leaves a trailing default; an even number
-      // leaves nothing, and the `#N/A` initialiser stands.
-      if (!decided && arm < arm_count) {
-        const Value* default_cell = broadcast_cell(arms[arm], r, c);
-        picked = cell_or_na(default_cell);
-      }
-      buf[i] = picked;
     }
-  }
-  return Value::array(out);
+  });
 }
 
 SelectedBranch select_switch_branch(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,

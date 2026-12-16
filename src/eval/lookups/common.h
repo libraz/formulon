@@ -115,16 +115,12 @@ Value map_query_lanes(const Value& lookup, Arena& arena, const PerLane& per_lane
   const std::uint32_t query_rows = lookup.as_array_rows();
   const std::uint32_t query_cols = lookup.as_array_cols();
   const Value* query_cells = lookup.as_array_cells();
-  Value* output_cells = nullptr;
-  ArrayValue* output = allocate_derived_array_value(query_rows, query_cols, arena, output_cells);
-  if (output == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  const std::size_t query_count = static_cast<std::size_t>(query_rows) * query_cols;
-  for (std::size_t i = 0; i < query_count; ++i) {
-    output_cells[i] = promote_array_result_cell(per_lane(query_cells[i]));
-  }
-  return Value::array(output);
+  return build_derived_array_value(query_rows, query_cols, arena, [&](Value* output_cells) {
+    const std::size_t query_count = static_cast<std::size_t>(query_rows) * query_cols;
+    for (std::size_t i = 0; i < query_count; ++i) {
+      output_cells[i] = promote_array_result_cell(per_lane(query_cells[i]));
+    }
+  });
 }
 
 // A table argument spelled as a static reference. The lookup family reads it

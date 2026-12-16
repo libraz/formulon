@@ -95,15 +95,11 @@ Value ModeMult(const Value* args, std::uint32_t arity, Arena& arena) {
     }
   }
   const auto rows = static_cast<std::uint32_t>(modes.size());
-  Value* buffer = nullptr;
-  ArrayValue* arr = allocate_derived_array_value(rows, 1u, arena, buffer);
-  if (arr == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  for (std::size_t i = 0; i < modes.size(); ++i) {
-    buffer[i] = Value::number(modes[i]);
-  }
-  return Value::array(arr);
+  return build_derived_array_value(rows, 1u, arena, [&](Value* buffer) {
+    for (std::size_t i = 0; i < modes.size(); ++i) {
+      buffer[i] = Value::number(modes[i]);
+    }
+  });
 }
 
 // Shared body of LARGE / SMALL. `LARGE(arr, k) == SMALL(arr, N + 1 - k)`

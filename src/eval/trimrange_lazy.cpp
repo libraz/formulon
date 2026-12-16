@@ -185,21 +185,16 @@ Value trim_array_value(const parser::AstNode& source, const parser::AstNode& cal
 
   const std::uint32_t kept_rows = row_end - row_start;
   const std::uint32_t kept_cols = col_end - col_start;
-  Value* buffer = nullptr;
-  ArrayValue* out = allocate_derived_array_value(kept_rows, kept_cols, arena, buffer);
-  if (out == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  const std::size_t in_cols = static_cast<std::size_t>(cols_in);
-  for (std::uint32_t r = 0; r < kept_rows; ++r) {
-    const std::size_t src_row_base = (static_cast<std::size_t>(row_start) + r) * in_cols;
-    const std::size_t dst_row_base = static_cast<std::size_t>(r) * static_cast<std::size_t>(kept_cols);
-    for (std::uint32_t c = 0; c < kept_cols; ++c) {
-      buffer[dst_row_base + c] = in->cells[src_row_base + col_start + c];
+  return build_derived_array_value(kept_rows, kept_cols, arena, [&](Value* buffer) {
+    const std::size_t in_cols = static_cast<std::size_t>(cols_in);
+    for (std::uint32_t r = 0; r < kept_rows; ++r) {
+      const std::size_t src_row_base = (static_cast<std::size_t>(row_start) + r) * in_cols;
+      const std::size_t dst_row_base = static_cast<std::size_t>(r) * static_cast<std::size_t>(kept_cols);
+      for (std::uint32_t c = 0; c < kept_cols; ++c) {
+        buffer[dst_row_base + c] = in->cells[src_row_base + col_start + c];
+      }
     }
-  }
-
-  return Value::array(out);
+  });
 }
 
 // Narrows the already-resolved rectangle in place to the populated extent

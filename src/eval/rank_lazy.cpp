@@ -370,18 +370,15 @@ Value percentrank_impl(const parser::AstNode& call, Arena& arena, const Function
   const ArrayView sv = as_array_view(sig_v, &sig_slot);
   const std::uint32_t rows = std::max(xv.rows, sv.rows);
   const std::uint32_t cols = std::max(xv.cols, sv.cols);
-  Value* cells = nullptr;
-  ArrayValue* out = allocate_derived_array_value(rows, cols, arena, cells);
-  if (out == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  for (std::uint32_t r = 0; r < rows; ++r) {
-    for (std::uint32_t c = 0; c < cols; ++c) {
-      cells[static_cast<std::size_t>(r) * cols + c] =
-          percentrank_cell(sorted, cell_or_na(xv, r, c), cell_or_na(sv, r, c), exclusive, cell_error);
+  const Value result = build_derived_array_value(rows, cols, arena, [&](Value* cells) {
+    for (std::uint32_t r = 0; r < rows; ++r) {
+      for (std::uint32_t c = 0; c < cols; ++c) {
+        cells[static_cast<std::size_t>(r) * cols + c] =
+            percentrank_cell(sorted, cell_or_na(xv, r, c), cell_or_na(sv, r, c), exclusive, cell_error);
+      }
     }
-  }
-  return rows == 1U && cols == 1U ? cells[0] : Value::array(out);
+  });
+  return rows == 1U && cols == 1U && result.is_array() ? result.as_array()->cells[0] : result;
 }
 
 }  // namespace

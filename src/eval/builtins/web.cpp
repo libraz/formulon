@@ -272,15 +272,11 @@ Value FilterXml(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
   if (static_cast<std::uint64_t>(n) > kMaxDerivedArrayCells) {
     return Value::error(ErrorCode::Num);
   }
-  Value* cells = nullptr;
-  ArrayValue* arr = allocate_derived_array_value(static_cast<std::uint32_t>(n), 1U, arena, cells);
-  if (arr == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  for (std::size_t i = 0; i < n; ++i) {
-    cells[i] = node_value(nodes[i], arena);
-  }
-  return Value::array(arr);
+  return build_derived_array_value(static_cast<std::uint32_t>(n), 1U, arena, [&](Value* cells) {
+    for (std::size_t i = 0; i < n; ++i) {
+      cells[i] = node_value(nodes[i], arena);
+    }
+  });
 }
 
 }  // namespace

@@ -67,46 +67,41 @@ Value eval_choose_array_index_lazy(const parser::AstNode& call, const Value& ind
     out_cols = std::max(out_cols, branch_views.back().cols);
   }
 
-  Value* output_cells = nullptr;
-  ArrayValue* output = allocate_derived_array_value(out_rows, out_cols, arena, output_cells);
-  if (output == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
+  return build_derived_array_value(out_rows, out_cols, arena, [&](Value* output_cells) {
+    const std::vector<DecodedIndex> decoded_indices = decode_selector(index_selector, IndexSnap::kNone);
+    for (std::uint32_t r = 0; r < out_rows; ++r) {
+      for (std::uint32_t c = 0; c < out_cols; ++c) {
+        const std::size_t output_index = static_cast<std::size_t>(r) * out_cols + c;
+        bool index_missing = false;
+        const DecodedIndex& decoded = decoded_selector_at(index_selector, decoded_indices, r, c, &index_missing);
+        if (index_missing) {
+          output_cells[output_index] = Value::error(ErrorCode::NA);
+          continue;
+        }
+        if (decoded.state == IndexAxisState::kError) {
+          output_cells[output_index] = Value::error(decoded.error);
+          continue;
+        }
+        if (decoded.index < 1U || decoded.index > branches.size()) {
+          output_cells[output_index] = Value::error(ErrorCode::Value);
+          continue;
+        }
 
-  const std::vector<DecodedIndex> decoded_indices = decode_selector(index_selector, IndexSnap::kNone);
-  for (std::uint32_t r = 0; r < out_rows; ++r) {
-    for (std::uint32_t c = 0; c < out_cols; ++c) {
-      const std::size_t output_index = static_cast<std::size_t>(r) * out_cols + c;
-      bool index_missing = false;
-      const DecodedIndex& decoded = decoded_selector_at(index_selector, decoded_indices, r, c, &index_missing);
-      if (index_missing) {
-        output_cells[output_index] = Value::error(ErrorCode::NA);
-        continue;
-      }
-      if (decoded.state == IndexAxisState::kError) {
-        output_cells[output_index] = Value::error(decoded.error);
-        continue;
-      }
-      if (decoded.index < 1U || decoded.index > branches.size()) {
-        output_cells[output_index] = Value::error(ErrorCode::Value);
-        continue;
-      }
-
-      const SelectorView& branch = branch_views[decoded.index - 1U];
-      bool branch_missing = false;
-      const Value selected = selector_at(branch, r, c, &branch_missing);
-      if (branch_missing) {
-        output_cells[output_index] = Value::error(ErrorCode::NA);
-      } else {
-        // The compositor, rather than scalar CHOOSE, owns this value-array
-        // boundary. Promote reference blanks only after the selected cell
-        // has been chosen so an unselected branch's cells cannot leak into
-        // the output.
-        output_cells[output_index] = promote_array_result_cell(selected);
+        const SelectorView& branch = branch_views[decoded.index - 1U];
+        bool branch_missing = false;
+        const Value selected = selector_at(branch, r, c, &branch_missing);
+        if (branch_missing) {
+          output_cells[output_index] = Value::error(ErrorCode::NA);
+        } else {
+          // The compositor, rather than scalar CHOOSE, owns this value-array
+          // boundary. Promote reference blanks only after the selected cell
+          // has been chosen so an unselected branch's cells cannot leak into
+          // the output.
+          output_cells[output_index] = promote_array_result_cell(selected);
+        }
       }
     }
-  }
-  return Value::array(output);
+  });
 }
 
 // CHOOSE(index_num, value1, value2, ...)
