@@ -28,6 +28,9 @@ emsdk/
 
 # Generated files
 *.log
+# TypeScript declarations assembled from src/wasm/dts/ by tools/codegen/assemble_dts.py
+/src/wasm/formulon.d.ts
+/packages/npm-native/index.d.ts
 *.out
 core
 core.*

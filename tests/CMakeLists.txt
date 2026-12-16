@@ -900,13 +900,16 @@ add_test(
   COMMAND ${FORMULON_TEST_PYTHON} ${CMAKE_SOURCE_DIR}/tools/codegen/gen_status_codes.py --check
   WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
 )
-# packages/npm-native/index.d.ts is the output of gen_native_dts.py over
-# src/wasm/formulon.d.ts and packages/npm-native/dts-delta.d.ts.
+# src/wasm/formulon.d.ts and packages/npm-native/index.d.ts are untracked:
+# assemble_dts.py writes them from src/wasm/dts/ and
+# packages/npm-native/dts-delta.d.ts. Every test reading them requires the
+# `dts` fixture (set below the last of them).
 add_test(
-  NAME NativeDtsCodegenDrift
-  COMMAND ${FORMULON_TEST_PYTHON} ${CMAKE_SOURCE_DIR}/tools/codegen/gen_native_dts.py --check
+  NAME DtsAssemble
+  COMMAND ${FORMULON_TEST_PYTHON} ${CMAKE_SOURCE_DIR}/tools/codegen/assemble_dts.py
   WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
 )
+set_tests_properties(DtsAssemble PROPERTIES FIXTURES_SETUP dts)
 # The Workbook / Sheet facade tables in packages/npm/common.mjs and
 # packages/python/formulon/_sheet.py, and the addon's sheet-scope name list,
 # are the output of gen_facade_tables.py over tools/api/names.yaml.
@@ -945,6 +948,26 @@ add_test(
   NAME BindingDriftConsistencyRuleTests
   COMMAND ${FORMULON_TEST_PYTHON} -m tools.dev.binding_drift.api_conventions_consistency_test
   WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+)
+# The tests reading the assembled declaration files.
+set_tests_properties(
+  binding_drift_dts_wasm
+  binding_drift_dts_node
+  binding_drift_dts_shared_shapes
+  binding_drift_pure_js_helpers
+  binding_drift_dts_enums
+  binding_drift_style_record_fields
+  binding_drift_readme_identifiers
+  binding_drift_api_conventions
+  ApiNamesValidate
+  ApiFieldDocs
+  ApiMigrationTableDrift
+  ApiChangelogIdentifiers
+  FacadeTablesCodegenDrift
+  FacadeTablesAdoptionTests
+  BindingDriftUnitTests
+  BindingDriftConsistencyRuleTests
+  PROPERTIES FIXTURES_REQUIRED dts
 )
 # Structural invariants enforced by "exactly one implementation exists":
 # the bounds-checked array-allocation seam (what keeps a wasm32

@@ -571,7 +571,7 @@ ENUM_LEDGER = {
 class ApplyRenamesMemberTest(unittest.TestCase):
     FILES = {
         "packages/npm/common.mjs": "const order = SortDirection.Asc;\nconst bare = Asc;\nx.Asc;\n",
-        "src/wasm/formulon.d.ts": "/** Defaults to `SortOrder.Asc`. */\nexport const Asc = 0;\n",
+        "src/wasm/dts/190-styles.d.ts": "/** Defaults to `SortOrder.Asc`. */\nexport const Asc = 0;\n",
         "docs/guide.md": "```js\nws.sort(SortDirection.Asc);\n```\n\n```python\nws.sort(SortOrder.ASC)\n```\n"
         "Prose SortOrder.ASC stays.\n",
         "packages/python/formulon/_sheet.py": "def f(order=SortOrder.ASC):\n    return ASC\n",
@@ -599,8 +599,8 @@ class ApplyRenamesMemberTest(unittest.TestCase):
         self.assertEqual(
             read["packages/npm/common.mjs"], "const order = SortOrder.Ascending;\nconst bare = Asc;\nx.Asc;\n"
         )
-        self.assertIn("`SortOrder.Ascending`", read["src/wasm/formulon.d.ts"])
-        self.assertIn("export const Asc = 0;", read["src/wasm/formulon.d.ts"])
+        self.assertIn("`SortOrder.Ascending`", read["src/wasm/dts/190-styles.d.ts"])
+        self.assertIn("export const Asc = 0;", read["src/wasm/dts/190-styles.d.ts"])
         self.assertIn("ws.sort(SortOrder.Ascending);", read["docs/guide.md"])
         self.assertIn("ws.sort(SortOrder.ASCENDING)", read["docs/guide.md"])
         self.assertIn("Prose SortOrder.ASC stays.", read["docs/guide.md"])

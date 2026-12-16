@@ -7,8 +7,9 @@ the two marker lines and never creates them. A missing marker is an error.
 
 * ``packages/npm/common.mjs``: ``ErrorDisplayName``, a frozen table keyed by
   ``ErrorCode`` members, so the region follows the ``ErrorCode`` table.
-* ``src/wasm/formulon.d.ts``: its ``Readonly<Record<ErrorCode, string>>``
-  declaration.
+* ``src/wasm/dts/060-errors-calc-locale.d.ts``: its
+  ``Readonly<Record<ErrorCode, string>>`` declaration, which ``assemble_dts.py``
+  carries into both packages' declarations.
 * ``packages/python/formulon/_workbook.py``: ``_ERROR_DISPLAY_NAMES``, a
   module-level dict keyed by ``ErrorCode`` member name.
 
@@ -28,9 +29,9 @@ from typing import Dict, List, Optional, Sequence, Tuple
 REPO_ROOT = Path(__file__).resolve().parents[2]
 VALUE_H = REPO_ROOT / "src/value.h"
 NPM_COMMON = REPO_ROOT / "packages/npm/common.mjs"
-WASM_DTS = REPO_ROOT / "src/wasm/formulon.d.ts"
+ERRORS_DTS = REPO_ROOT / "src/wasm/dts/060-errors-calc-locale.d.ts"
 PY_WORKBOOK = REPO_ROOT / "packages/python/formulon/_workbook.py"
-OUTPUTS = {NPM_COMMON: "js", WASM_DTS: "dts", PY_WORKBOOK: "py"}
+OUTPUTS = {NPM_COMMON: "js", ERRORS_DTS: "dts", PY_WORKBOOK: "py"}
 
 BEGIN = "<error-display-names:begin>"
 END = "<error-display-names:end>"

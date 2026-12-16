@@ -232,6 +232,8 @@ jobs:
           set -euo pipefail
           wheel=$(ls build-py/dist/formulon-*.whl | head -1)
           python -m pip install "${wheel}" --group packages/python/pyproject.toml:test
+          # The surface tests read the declarations assembled from src/wasm/dts/.
+          python tools/codegen/assemble_dts.py
           python -m unittest discover -v -s packages/python/tests
 
       - uses: actions/upload-artifact@v7

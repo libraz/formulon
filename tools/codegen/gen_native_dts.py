@@ -1,32 +1,19 @@
-#!/usr/bin/env python3
-"""Generate packages/npm-native/index.d.ts from the WASM declarations.
+"""Derive packages/npm-native/index.d.ts from the WASM declarations.
 
-Inputs:
+``assemble_dts.py`` calls ``generate`` with:
 
-* ``src/wasm/formulon.d.ts``: every declaration both npm packages share,
-  the ``createFormulon`` entry point included; only its file header comment
-  is WASM-specific and is replaced.
+* the assembled ``src/wasm/formulon.d.ts``: every declaration both npm
+  packages share, the ``createFormulon`` entry point included; only its file
+  header comment is WASM-specific and is replaced.
 * ``packages/npm-native/dts-delta.d.ts``: the members only the native package
   has, as a ``Workbook`` interface (or, when empty, the ``{}`` type alias a
   formatter rewrites it to) whose members are appended to the shared one.
-
-Modes:
-  (default)  rewrite index.d.ts
-  --check    exit 1 when index.d.ts differs from what would be generated
 """
 
 from __future__ import annotations
 
-import argparse
 import re
-import sys
-from pathlib import Path
 from typing import Tuple
-
-REPO_ROOT = Path(__file__).resolve().parents[2]
-WASM_DTS = REPO_ROOT / "src/wasm/formulon.d.ts"
-DELTA_DTS = REPO_ROOT / "packages/npm-native/dts-delta.d.ts"
-NODE_DTS = REPO_ROOT / "packages/npm-native/index.d.ts"
 
 HEADER = """// TypeScript declarations for @libraz/formulon-native, the N-API binding.
 //
@@ -92,28 +79,3 @@ def generate(wasm_text: str, delta_text: str) -> str:
     shared = shared.replace(example, "import createFormulon from '@libraz/formulon-native';")
 
     return HEADER + "\n" + shared.rstrip("\n") + "\n"
-
-
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true", help="exit 1 when index.d.ts is not what would be generated")
-    args = parser.parse_args()
-    try:
-        rendered = generate(WASM_DTS.read_text(encoding="utf-8"), DELTA_DTS.read_text(encoding="utf-8"))
-    except (OSError, GenError) as exc:
-        print(f"gen_native_dts: {exc}", file=sys.stderr)
-        return 1
-    current = NODE_DTS.read_text(encoding="utf-8") if NODE_DTS.exists() else None
-    if args.check:
-        if current != rendered:
-            print("gen_native_dts: packages/npm-native/index.d.ts is out of date; run tools/codegen/gen_native_dts.py")
-            return 1
-        return 0
-    if current != rendered:
-        NODE_DTS.write_text(rendered, encoding="utf-8")
-        print(f"generated {NODE_DTS.relative_to(REPO_ROOT)}")
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

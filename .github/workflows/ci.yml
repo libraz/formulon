@@ -91,8 +91,10 @@ jobs:
       # Source-only checks of the READMEs and the binding surface, plus the
       # unit tests of those checks. They need no build, so a documentation
       # or binding drift fails here in seconds instead of in the test job.
+      # The declaration files they read are assembled from src/wasm/dts/ first.
       - name: Drift checks
         run: |
+          python3 tools/codegen/assemble_dts.py
           uv run --no-project --with pyyaml python tools/dev/check_binding_drift.py
           uv run --no-project --with pyyaml python -m tools.dev.binding_drift_test
 
@@ -235,7 +237,7 @@ jobs:
         # only exists after `make npm-package` runs (it needs build-wasm/ to
         # exist first, hence this runs after the Build WASM step, not
         # before it). npm-check-dts then byte-compares it against the
-        # canonical src/wasm/formulon.d.ts, catching a staging bug rather
+        # assembled src/wasm/formulon.d.ts, catching a staging bug rather
         # than genuine environment drift (stage.mjs always re-copies fresh).
         run: |
           make CMAKE=/usr/bin/cmake npm-package

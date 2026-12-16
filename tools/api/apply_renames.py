@@ -78,6 +78,9 @@ EXCLUDED_FILES = frozenset(
         "packages/python/tests/test_api_adoption_records.py",
         "packages/python/tests/test_api_surface_names.py",
         "packages/npm/test/api_surface_names.test.mjs",
+        # Assembled from src/wasm/dts/ by tools/codegen/assemble_dts.py; the fragments are rewritten instead.
+        "src/wasm/formulon.d.ts",
+        "packages/npm-native/index.d.ts",
         "packages/npm-native/test/api_surface_names.test.mjs",
         "packages/python/tests/test_api_enums_values.py",
         "packages/npm/test/api_enums_values.test.mjs",
@@ -693,6 +696,19 @@ def cmd_check(roots: Sequence[Path], renames: Renames) -> int:
 # --- --check-fields ---------------------------------------------------------
 
 
+def _assembled_dts(root: Path) -> Tuple[Dict[str, str], Dict[str, str]]:
+    """Both packages' declarations as HEAD's fragments and the working tree's assemble them."""
+    sys.path.insert(0, str(REPO_ROOT / "tools" / "codegen"))
+    import assemble_dts  # type: ignore
+
+    after = assemble_dts.render_tree(root)
+    before = assemble_dts.render_revision(root, "HEAD")
+    if before is None:
+        # A HEAD from before the declarations were split tracks the assembled files themselves.
+        before = {rel: text for rel in after if (text := _git_show(root, rel)) is not None}
+    return before, after
+
+
 def _git_show(root: Path, rel: str) -> Optional[str]:
     proc = subprocess.run(["git", "-C", str(root), "show", f"HEAD:{rel}"], capture_output=True)
     if proc.returncode != 0:
@@ -772,11 +788,11 @@ def build_field_plan(data: dict, field: str) -> FieldPlan:
 
 def cmd_check_fields(root: Path, renames: Renames, data: dict) -> int:
     problems: List[str] = []
-    dts = ["src/wasm/formulon.d.ts", "packages/npm-native/index.d.ts"]
     js_plan, py_plan = build_field_plan(data, "js"), build_field_plan(data, "py")
-    for rel in dts:
-        before, after = _git_show(root, rel), read_text(root / rel)
-        if before is None or after is None:
+    dts_before, dts_after = _assembled_dts(root)
+    for rel, after in dts_after.items():
+        before = dts_before.get(rel)
+        if before is None:
             continue
         problems += _compare_fields(rel, _ts_record_fields(before), _ts_record_fields(after), renames.js_types, js_plan)
     pkg = root / PY_PACKAGE_DIR

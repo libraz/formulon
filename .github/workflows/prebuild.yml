@@ -210,7 +210,9 @@ jobs:
             echo "  staged $tag"
           done
           # Stage the source-only JS shim, shared module and types through the
-          # same rewrite used by normal node-package staging.
+          # same rewrite used by normal node-package staging. The types are
+          # assembled from src/wasm/dts/ first.
+          python3 tools/codegen/assemble_dts.py
           node packages/npm-native/scripts/stage.mjs \
             --source-only \
             --out-dir packages/npm-native/dist

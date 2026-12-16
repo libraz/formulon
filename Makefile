@@ -30,13 +30,13 @@ RUFF ?= uvx ruff
 # dirs live in ruff.toml.
 RUFF_TOOL_PATHS := tools tests
 
-# JS/TS formatter/linter for the .mjs scripts and hand-written .d.ts files.
+# JS/TS formatter/linter for the .mjs scripts and hand-written .d.ts fragments.
 # Config lives in biome.json at the repo root; the major is pinned to match
 # that config's schema. npx serves it from the npm cache after the first run.
 BIOME ?= npx --yes @biomejs/biome@2
 
 # Trees biome covers (biome.json's files.includes narrows these to the
-# editable .mjs / .d.ts files and excludes the staged dist/ copies).
+# editable .mjs / .d.ts files and excludes the assembled and staged copies).
 BIOME_PATHS := packages/npm packages/npm-native tests/wasm src/wasm
 
 # Build parallelism for every `cmake --build` recipe, bounded so a local run
@@ -53,7 +53,7 @@ CPP_GLOB := $(shell find $(SRC_DIRS) -type f \( -name '*.cpp' -o -name '*.h' \) 
 
 .PHONY: all build release build-type test test-slow test-all format format-check lint clean \
         wasm wasm-threads wasm-debug wasm-capi test-wasm test-python size-check \
-        npm-package npm-test npm-pack npm-check-dts npm-typecheck \
+        dts npm-package npm-test npm-pack npm-check-dts npm-typecheck \
         node-native node-package node-test surface-parity \
         python-package python-test python-wheel docs-snippets \
         parity-test \
@@ -108,10 +108,10 @@ test-all: build-type
 #   packages/python        -> ruff format + ruff check --fix
 #                             (config: packages/python/pyproject.toml)
 #   packages/npm           -> biome check --write over the .mjs scripts/tests
-#   packages/npm-native    -> biome check --write over .mjs + hand-written
-#                             index.d.ts
+#   packages/npm-native    -> biome check --write over .mjs + the hand-written
+#                             dts-delta.d.ts
 #   tests/wasm, src/wasm   -> biome check --write over run.mjs and the
-#                             canonical hand-written formulon.d.ts
+#                             hand-written declaration fragments src/wasm/dts/
 #                             (config: biome.json at the repo root)
 #   tools/, tests/**/*.py  -> ruff format + ruff check --fix over the
 #                             repo-tooling Python (oracle, catalog, ci,
@@ -339,9 +339,15 @@ test-wasm:
 	$(NODE) $(WASM_BUILD_DIR)/stack_probe.js
 	$(NODE) $(WASM_THREADS_BUILD_DIR)/stack_probe.js
 
+# -- Declaration files ----------------------------------------------------
+# `make dts` -> assemble src/wasm/formulon.d.ts and packages/npm-native/index.d.ts
+#               (both untracked) from the fragments under src/wasm/dts/.
+dts:
+	$(PYTHON) tools/codegen/assemble_dts.py
+
 # -- npm packaging targets ------------------------------------------------
 # `make npm-package` -> stage both embind builds, the entry shims and the
-#                       hand-written .d.ts into packages/npm/dist/.
+#                       assembled .d.ts into packages/npm/dist/.
 # `make npm-test`    -> run node:test smoke tests against the staged
 #                       package (catches staging mistakes that running
 #                       against build-wasm/ would mask).
@@ -353,7 +359,7 @@ NPM_PKG_DIR := packages/npm
 
 # The two embind builds run one after the other even under `make -j`: each
 # is a full parallel compile, and two at once oversubscribe the host.
-npm-package:
+npm-package: dts
 	@if ! command -v $(NODE) >/dev/null 2>&1; then \
 	  echo "npm-package: '$(NODE)' not found"; \
 	  exit 1; \
@@ -366,9 +372,9 @@ npm-package:
 	  --out-dir $(NPM_PKG_DIR)/dist
 
 # `make npm-check-dts` -> fail if the staged dist/formulon.d.ts has
-#                         drifted from the canonical src/wasm/formulon.d.ts.
+#                         drifted from the assembled src/wasm/formulon.d.ts.
 # Needs no WASM build, so it is cheap to run in CI and locally.
-npm-check-dts:
+npm-check-dts: dts
 	@if ! command -v $(NODE) >/dev/null 2>&1; then \
 	  echo "npm-check-dts: '$(NODE)' not found"; \
 	  exit 1; \
@@ -431,7 +437,7 @@ python-package: wasm-capi
 	$(PYTHON) $(PY_PKG_DIR)/scripts/stage.py \
 	  --build-dir $(WASM_CAPI_BUILD_DIR)
 
-python-test: python-package
+python-test: python-package dts
 	@if ! $(PY_TEST_PYTHON) -c "import wasmtime, yaml" >/dev/null 2>&1; then \
 	  echo "python-test: $(PY_TEST_PYTHON) lacks the test dependencies (wasmtime, PyYAML); install with:"; \
 	  echo "  (cd $(PY_PKG_DIR) && uv sync --group test)"; \
@@ -478,7 +484,7 @@ node-native:
 	$(CMAKE) -B $(NODE_NATIVE_BUILD_DIR) -DCMAKE_BUILD_TYPE=Release -DFM_BUILD_NODE_ADDON=ON
 	$(CMAKE) --build $(NODE_NATIVE_BUILD_DIR) --target formulon_node --parallel $(JOBS)
 
-node-package: node-native
+node-package: node-native dts
 	@if ! command -v $(NODE) >/dev/null 2>&1; then \
 	  echo "node-package: '$(NODE)' not found"; exit 1; \
 	fi
