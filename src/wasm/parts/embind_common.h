@@ -164,14 +164,6 @@ void record_range_error(const char* message);
 /// returns false.
 bool succeeded(fm_status_t rc);
 
-/// Records `rc` through `record_failure` and returns `T`'s default value,
-/// which the wrapper's throw keeps from reaching the caller.
-template <class T>
-T failed(fm_status_t rc) {
-  record_failure(rc);
-  return T{};
-}
-
 /// Result of a lookup by key: `item` when `rc` is 0 and the key was
 /// `present`, `null` when it is 0 and absent, and `undefined` after
 /// recording the failure otherwise.
