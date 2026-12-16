@@ -1,7 +1,6 @@
 // Workbook lifecycle bindings: calc policy, recalc & save, iterative-solver
 // registration, diagnostics, and the `disposed` property.
 
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -308,42 +307,13 @@ Napi::Value Workbook::HasDirtyCells(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SetIterative(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  // Every field is non-nullable: an omitted or `undefined` key keeps the
-  // stored value, `null` and a non-integer cap are type errors.
+  // Every field is non-nullable: an omitted or `undefined` key keeps the stored value.
   const Napi::Object patch = ArgObject(info, 0);
   CheckedSpecReader reader(env);
   fm_iterative_settings_patch_t p = FM_STRUCT_INIT(fm_iterative_settings_patch_t);
-  const Napi::Value enabled = reader.Get(patch, "enabled");
-  if (reader.ok() && !enabled.IsUndefined()) {
-    if (!enabled.IsBoolean()) {
-      reader.FailType("enabled", "a boolean");
-    } else {
-      p.enabled_op = FM_PATCH_OP_SET;
-      p.enabled = enabled.As<Napi::Boolean>().Value() ? 1 : 0;
-    }
-  }
-  const Napi::Value cap = reader.Get(patch, "maxIterations");
-  if (reader.ok() && !cap.IsUndefined()) {
-    const double requested = cap.IsNumber() ? cap.As<Napi::Number>().DoubleValue() : 0.0;
-    if (!cap.IsNumber()) {
-      reader.FailType("maxIterations", "a number");
-    } else if (!std::isfinite(requested) || std::trunc(requested) != requested || requested < 0.0 ||
-               requested > kUint32MaxNumber) {
-      reader.FailInteger("maxIterations", requested, 0.0);
-    } else {
-      p.max_iterations_op = FM_PATCH_OP_SET;
-      p.max_iterations = static_cast<uint32_t>(requested);
-    }
-  }
-  const Napi::Value change = reader.Get(patch, "maxChange");
-  if (reader.ok() && !change.IsUndefined()) {
-    if (!change.IsNumber()) {
-      reader.FailType("maxChange", "a number");
-    } else {
-      p.max_change_op = FM_PATCH_OP_SET;
-      p.max_change = change.As<Napi::Number>().DoubleValue();
-    }
-  }
+  p.enabled_op = PatchBool(reader, patch, "enabled", &p.enabled);
+  p.max_iterations_op = PatchU32(reader, patch, "maxIterations", &p.max_iterations);
+  p.max_change_op = PatchDouble(reader, patch, "maxChange", &p.max_change);
   if (!reader.ok()) {
     return env.Undefined();
   }
