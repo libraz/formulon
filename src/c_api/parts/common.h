@@ -621,6 +621,14 @@ inline std::uint32_t saturate_index(std::size_t index) {
 // `check_sheet_index` followed by `check_row_index`.
 fm_status_t check_sheet_row(const fm_workbook_t* wb, std::size_t sheet_index, std::uint32_t row);
 
+// `check_sheet` followed by `check_cell_coord`.
+fm_status_t check_sheet_cell(const fm_workbook_t* wb, std::size_t sheet_index, SheetUse use, std::uint32_t row,
+                             std::uint32_t col);
+
+// `check_sheet` followed by `check_sheet_rect`.
+fm_status_t check_sheet_area(const fm_workbook_t* wb, std::size_t sheet_index, SheetUse use,
+                             const fm_cell_rect_t& rect);
+
 // `check_index` of `xf_index` against the workbook's cell-XF table. Every
 // setter storing a cell, row or column `xf_index` runs it before writing.
 fm_status_t check_cell_xf_index(const fm_workbook_t* wb, std::size_t xf_index);

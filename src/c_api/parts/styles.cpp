@@ -26,12 +26,12 @@
 
 using formulon::effective_num_fmt;
 using formulon::c_api::parts::c_str_or_null;
-using formulon::c_api::parts::check_cell_coord;
 using formulon::c_api::parts::check_cell_xf_index;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
-using formulon::c_api::parts::check_sheet_rect;
+using formulon::c_api::parts::check_sheet_area;
+using formulon::c_api::parts::check_sheet_cell;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::finish_status;
@@ -47,10 +47,7 @@ extern "C" fm_status_t fm_sheet_get_cell_xf_index(const fm_workbook_t* wb, size_
   if (out_present == nullptr || out_xf_index == nullptr) {
     return null_argument();
   }
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_cell_coord(row, col); rc != 0) {
+  if (auto rc = check_sheet_cell(wb, sheet_index, SheetUse::kWorksheet, row, col); rc != 0) {
     return rc;
   }
   const std::optional<formulon::StyleSlot> slot = wb->workbook().sheet(sheet_index).cell_style_at(row, col);
@@ -91,10 +88,7 @@ extern "C" fm_status_t fm_sheet_set_range_xf_index(fm_workbook_t* wb, size_t she
   if (range == nullptr) {
     return null_argument("range");
   }
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_sheet_rect(*range); rc != 0) {
+  if (auto rc = check_sheet_area(wb, sheet_index, SheetUse::kWorksheet, *range); rc != 0) {
     return rc;
   }
   if (auto rc = check_cell_xf_index(wb, xf_index); rc != 0) {

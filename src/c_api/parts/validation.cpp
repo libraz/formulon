@@ -21,10 +21,10 @@
 #include "workbook.h"
 
 using formulon::c_api::parts::cell_range_page_size;
-using formulon::c_api::parts::check_cell_coord;
 using formulon::c_api::parts::check_cell_cursor;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
+using formulon::c_api::parts::check_sheet_cell;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::ensure_calculated;
 using formulon::c_api::parts::null_argument;
@@ -55,10 +55,7 @@ extern "C" fm_status_t fm_sheet_validate_value(const fm_workbook_t* wb, size_t s
   if (proposed == nullptr || out == nullptr) {
     return null_argument();
   }
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_cell_coord(row, col); rc != 0) {
+  if (auto rc = check_sheet_cell(wb, sheet_index, SheetUse::kWorksheet, row, col); rc != 0) {
     return rc;
   }
   if (auto rc = check_record_size(*out); rc != 0) {

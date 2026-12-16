@@ -43,6 +43,7 @@ using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_patch_op;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
+using formulon::c_api::parts::check_sheet_cell;
 using formulon::c_api::parts::check_sheet_index;
 using formulon::c_api::parts::check_sheet_rect;
 using formulon::c_api::parts::check_utf8;
@@ -445,11 +446,8 @@ extern "C" fm_status_t fm_sheet_set_pivot_anchor(fm_workbook_t* wb, std::size_t 
   if (wb == nullptr) {
     return null_argument();
   }
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
-    return rc;
-  }
   // Reject before `set_anchor` so downstream layout never starts outside the grid.
-  if (auto rc = check_cell_coord(anchor_row, anchor_col); rc != 0) {
+  if (auto rc = check_sheet_cell(wb, sheet_index, SheetUse::kWorksheet, anchor_row, anchor_col); rc != 0) {
     return rc;
   }
   formulon::pivot::PivotTable* table = nullptr;

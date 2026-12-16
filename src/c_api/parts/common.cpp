@@ -853,6 +853,22 @@ fm_status_t check_sheet_row(const fm_workbook_t* wb, std::size_t sheet_index, st
   return check_row_index(row);
 }
 
+fm_status_t check_sheet_cell(const fm_workbook_t* wb, std::size_t sheet_index, SheetUse use, std::uint32_t row,
+                             std::uint32_t col) {
+  if (auto rc = check_sheet(wb, sheet_index, use); rc != 0) {
+    return rc;
+  }
+  return check_cell_coord(row, col);
+}
+
+fm_status_t check_sheet_area(const fm_workbook_t* wb, std::size_t sheet_index, SheetUse use,
+                             const fm_cell_rect_t& rect) {
+  if (auto rc = check_sheet(wb, sheet_index, use); rc != 0) {
+    return rc;
+  }
+  return check_sheet_rect(rect);
+}
+
 namespace {
 
 fm_status_t utf8_error(std::string context) {

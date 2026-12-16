@@ -17,8 +17,7 @@ using formulon::c_api::parts::array_member;
 using formulon::c_api::parts::cell_range_page_size;
 using formulon::c_api::parts::check_cell_cursor;
 using formulon::c_api::parts::check_index;
-using formulon::c_api::parts::check_sheet;
-using formulon::c_api::parts::check_sheet_rect;
+using formulon::c_api::parts::check_sheet_area;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::ensure_calculated;
 using formulon::c_api::parts::null_argument;
@@ -35,10 +34,7 @@ extern "C" fm_status_t fm_sheet_get_cells_in_range(const fm_workbook_t* wb, size
   if (range == nullptr) {
     return null_argument("range");
   }
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_sheet_rect(*range); rc != 0) {
+  if (auto rc = check_sheet_area(wb, sheet_index, SheetUse::kWorksheetOrChartsheet, *range); rc != 0) {
     return rc;
   }
   if (auto rc = check_cell_cursor(cursor); rc != 0) {

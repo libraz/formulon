@@ -27,8 +27,9 @@ using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_limit;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
+using formulon::c_api::parts::check_sheet_area;
+using formulon::c_api::parts::check_sheet_cell;
 using formulon::c_api::parts::check_sheet_index;
-using formulon::c_api::parts::check_sheet_rect;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::code_points_to_utf16_units;
@@ -194,10 +195,7 @@ static fm_status_t apply_set_cell_phonetic_properties(fm_workbook_t* wb, size_t 
 extern "C" fm_status_t fm_sheet_set_cell_phonetic_properties(fm_workbook_t* wb, size_t sheet_index, uint32_t row,
                                                              uint32_t col, const fm_phonetic_properties_t* properties) {
   clear_last_error();
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_cell_coord(row, col); rc != 0) {
+  if (auto rc = check_sheet_cell(wb, sheet_index, SheetUse::kWorksheet, row, col); rc != 0) {
     return rc;
   }
   formulon::PhoneticProperties model;
@@ -242,10 +240,7 @@ extern "C" fm_status_t fm_sheet_set_cell_phonetic_properties(fm_workbook_t* wb, 
 extern "C" fm_status_t fm_sheet_set_cell_show_phonetic(fm_workbook_t* wb, size_t sheet_index, uint32_t row,
                                                        uint32_t col, int32_t show) {
   clear_last_error();
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_cell_coord(row, col); rc != 0) {
+  if (auto rc = check_sheet_cell(wb, sheet_index, SheetUse::kWorksheet, row, col); rc != 0) {
     return rc;
   }
   wb->workbook().sheet(sheet_index).set_cell_show_phonetic(row, col, show != 0);
@@ -301,10 +296,7 @@ extern "C" fm_status_t fm_sheet_get_show_phonetic_cells(const fm_workbook_t* wb,
   if (range == nullptr || out_count == nullptr || (out == nullptr && capacity > 0U)) {
     return null_argument();
   }
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_sheet_rect(*range); rc != 0) {
+  if (auto rc = check_sheet_area(wb, sheet_index, SheetUse::kWorksheetOrChartsheet, *range); rc != 0) {
     return rc;
   }
   const formulon::StyleRect rect{range->first_row, range->first_col, range->last_row, range->last_col};
