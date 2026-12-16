@@ -71,10 +71,38 @@ foreach(_bench IN LISTS _BENCH_NAMES)
   )
 endforeach()
 
+# C ABI bulk workload: a profiling and A/B tool, kept out of `_BENCH_NAMES`
+# so the regression gate and its baseline do not include it.
+add_executable(bench_bulk_ops bench_bulk_ops.cpp)
+target_link_libraries(bench_bulk_ops PRIVATE formulon_static)
+target_include_directories(bench_bulk_ops PRIVATE ${CMAKE_SOURCE_DIR}/src)
+set_target_properties(bench_bulk_ops PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests/bench"
+)
+
+# AST sizing tool for formula files; same treatment as bench_bulk_ops.
+add_executable(bench_ast_footprint bench_ast_footprint.cpp)
+target_link_libraries(bench_ast_footprint PRIVATE formulon_static)
+target_include_directories(bench_ast_footprint PRIVATE ${CMAKE_SOURCE_DIR}/src)
+set_target_properties(bench_ast_footprint PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests/bench"
+)
+
+# Lookup kernel micro-benchmarks; same treatment as bench_bulk_ops.
+add_executable(bench_lookup_kernels bench_lookup_kernels.cpp)
+target_link_libraries(bench_lookup_kernels PRIVATE formulon_static formulon::nanobench)
+target_include_directories(bench_lookup_kernels PRIVATE ${CMAKE_SOURCE_DIR}/src)
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU|AppleClang")
+  target_compile_options(bench_lookup_kernels PRIVATE -fexceptions -frtti -Wno-conversion -Wno-shadow)
+endif()
+set_target_properties(bench_lookup_kernels PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests/bench"
+)
+
 # `bench_all` umbrella target — builds (and, if invoked as a build
 # target, depends on) every bench executable. Convenient for
 # `cmake --build build --target bench_all`.
-add_custom_target(bench_all DEPENDS ${_BENCH_NAMES})
+add_custom_target(bench_all DEPENDS ${_BENCH_NAMES} bench_bulk_ops bench_ast_footprint bench_lookup_kernels)
 
 # Driver script: runs every bench with a JSON output path under
 # `${CMAKE_BINARY_DIR}/bench_results/<name>.json`. Used by both the
