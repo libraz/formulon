@@ -355,6 +355,19 @@ std::size_t token_start(std::string_view formula, const parser::Token& token) {
   return static_cast<std::size_t>(token.lexeme.data() - formula.data());
 }
 
+// True when `tokens[i]` starts where `tokens[i - 1]` ends; `i` is not 0.
+bool abuts_previous(std::string_view formula, const std::vector<parser::Token>& tokens, std::size_t i) {
+  return token_start(formula, tokens[i - 1U]) + tokens[i - 1U].lexeme.size() == token_start(formula, tokens[i]);
+}
+
+// Copies `formula[begin, end)` to `out` unchanged and records its span.
+void append_verbatim(std::string_view formula, std::size_t begin, std::size_t end, std::string& out,
+                     std::vector<FormulaSourceSpan>* spans) {
+  const std::size_t out_begin = out.size();
+  out.append(formula.substr(begin, end - begin));
+  record_span(spans, formula, begin, end, out, out_begin);
+}
+
 // True when `tokens[i]` exists, is one of the sheet-name kinds, and starts
 // where `tokens[i - 1]` ends.
 bool sheet_token_at(std::string_view formula, const std::vector<parser::Token>& tokens, std::size_t i,
@@ -365,13 +378,11 @@ bool sheet_token_at(std::string_view formula, const std::vector<parser::Token>& 
   const parser::TokenKind kind = tokens[i].kind;
   const bool sheet_kind = kind == parser::TokenKind::Ident || kind == parser::TokenKind::SheetName ||
                           (cell_shaped && kind == parser::TokenKind::CellRef);
-  return sheet_kind && (i == 0U || token_start(formula, tokens[i - 1U]) + tokens[i - 1U].lexeme.size() ==
-                                       token_start(formula, tokens[i]));
+  return sheet_kind && (i == 0U || abuts_previous(formula, tokens, i));
 }
 
 bool bang_at(std::string_view formula, const std::vector<parser::Token>& tokens, std::size_t i) {
-  return i < tokens.size() && tokens[i].kind == parser::TokenKind::Bang &&
-         token_start(formula, tokens[i - 1U]) + tokens[i - 1U].lexeme.size() == token_start(formula, tokens[i]);
+  return i < tokens.size() && tokens[i].kind == parser::TokenKind::Bang && abuts_previous(formula, tokens, i);
 }
 
 std::string_view sheet_text(const parser::Token& token) {
@@ -445,30 +456,26 @@ std::string rewrite_formula_text(std::string_view formula, ExcelProfile profile,
     if (token.kind == parser::TokenKind::Eof) {
       break;
     }
-    const auto start = static_cast<std::size_t>(token.lexeme.data() - formula.data());
+    const std::size_t start = token_start(formula, token);
     if (start < copied) {
       continue;
     }
     if (next_rewrite < rewrites.size() && rewrites[next_rewrite].begin <= start) {
       const ReferenceRewrite& rewrite = rewrites[next_rewrite++];
-      std::size_t out_begin = out.size();
-      out.append(formula.substr(copied, rewrite.begin - copied));
-      record_span(spans, formula, copied, rewrite.begin, out, out_begin);
-      out_begin = out.size();
+      append_verbatim(formula, copied, rewrite.begin, out, spans);
+      const std::size_t out_begin = out.size();
       out.append(rewrite.text);
       record_span(spans, formula, rewrite.begin, rewrite.end, out, out_begin);
       copied = rewrite.end;
       continue;
     }
-    std::size_t out_begin = out.size();
-    out.append(formula.substr(copied, start - copied));
-    record_span(spans, formula, copied, start, out, out_begin);
+    append_verbatim(formula, copied, start, out, spans);
 
     if (token.kind == parser::TokenKind::LBracket) {
       copied = rewrite_structured_group(formula, start, profile, to_locale, facts, out, spans);
       continue;
     }
-    out_begin = out.size();
+    const std::size_t out_begin = out.size();
     if (const std::size_t bang = append_qualifier_at(formula, tokens, i, rules.qualifiers, facts, out); bang != 0U) {
       copied = token_start(formula, tokens[bang]);
       record_span(spans, formula, start, copied, out, out_begin);
@@ -478,9 +485,7 @@ std::string rewrite_formula_text(std::string_view formula, ExcelProfile profile,
     rewrite_token(tokens, i, profile, rules, facts, braces, out);
     record_span(spans, formula, start, copied, out, out_begin);
   }
-  const std::size_t out_begin = out.size();
-  out.append(formula.substr(copied));
-  record_span(spans, formula, copied, formula.size(), out, out_begin);
+  append_verbatim(formula, copied, formula.size(), out, spans);
   return out;
 }
 
