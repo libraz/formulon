@@ -76,14 +76,6 @@ Expected<int, ErrorCode> read_snapped_int_arg(const Value& v, double min) {
   return truncate_saturated_int(snap_near_integer(d));
 }
 
-Expected<int, ErrorCode> read_optional_int_arg(const Value* args, std::uint32_t arity, std::uint32_t index,
-                                               int default_value) {
-  if (arity <= index) {
-    return default_value;
-  }
-  return coerce_to_truncated_int(args[index]);
-}
-
 Expected<int, ErrorCode> read_optional_snapped_int_arg(const Value* args, std::uint32_t arity, std::uint32_t index,
                                                        double min, int default_value) {
   if (arity <= index) {

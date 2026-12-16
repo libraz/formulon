@@ -47,12 +47,6 @@ struct TextAndCount {
 
 Expected<TextAndCount, ErrorCode> read_text_and_count(const Value* args, std::uint32_t arity);
 
-// Reads optional integer argument `args[index]`, returning `default_value`
-// when the caller omitted it. Used by LEFT/RIGHT/FIND/SEARCH and their DBCS
-// variants so the defaulting rule stays in one place.
-Expected<int, ErrorCode> read_optional_int_arg(const Value* args, std::uint32_t arity, std::uint32_t index,
-                                               int default_value);
-
 // Unit a search family counts positions in: `text_index_unit` positions for
 // FIND and SEARCH, UTF-16 units for FINDB and SEARCHB outside a DBCS profile,
 // DBCS bytes for FINDB and SEARCHB under one.

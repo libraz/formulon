@@ -47,15 +47,8 @@ Expected<int, ErrorCode> read_snapped_coordinate(const Value& v, std::uint32_t m
   return static_cast<int>(coordinate);
 }
 
-Expected<int, ErrorCode> read_optional_int(const Value* args, std::uint32_t arity, std::uint32_t index,
-                                           int default_value) {
-  if (arity <= index) {
-    return default_value;
-  }
-  return coerce_to_truncated_int(args[index]);
-}
-
 using builtins_detail::read_optional_bool;
+using builtins_detail::read_optional_int;
 
 // Appends `name` and the `!` separator. An empty sheet_text stays bare
 // (`!$A$1`); any other name is quoted by the A1 sheet-qualifier rule of the

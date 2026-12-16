@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "eval/builtins/numeric_helpers.h"
 #include "eval/builtins/text_detail.h"
 #include "eval/coerce.h"
 #include "utils/arena.h"
@@ -208,9 +209,9 @@ Expected<TextBeforeAfterOpts, ErrorCode> read_tba_opts(const Value* args, std::u
     // Saturated: find_text_instance treats an out-of-range instance as not found.
     opts.instance_num = truncate_saturated_int(std::floor(snap_near_integer(d)));
   }
-  ASSIGN_OR_RETURN(auto match_mode, text_detail::read_optional_int_arg(args, arity, 3u, 0));
+  ASSIGN_OR_RETURN(auto match_mode, builtins_detail::read_optional_int(args, arity, 3u, 0));
   opts.match_mode = match_mode;
-  ASSIGN_OR_RETURN(auto match_end, text_detail::read_optional_int_arg(args, arity, 4u, 0));
+  ASSIGN_OR_RETURN(auto match_end, builtins_detail::read_optional_int(args, arity, 4u, 0));
   opts.match_end = match_end;
   if (arity >= 6) {
     // if_not_found is a passthrough fallback value: an error value here is

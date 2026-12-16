@@ -310,6 +310,16 @@ inline Expected<bool, ErrorCode> read_optional_bool(const Value* args, std::uint
   return coerce_to_bool(args[index]);
 }
 
+/// Reads an optional trailing integer argument at position `index`
+/// (truncated toward zero), returning `default_value` when `arity <= index`.
+inline Expected<int, ErrorCode> read_optional_int(const Value* args, std::uint32_t arity, std::uint32_t index,
+                                                  int default_value) {
+  if (arity <= index) {
+    return default_value;
+  }
+  return coerce_to_truncated_int(args[index]);
+}
+
 /// Reads two required numeric arguments and returns them as a
 /// `NumberPair`. Propagates the left-most coercion / non-finite error.
 inline Expected<NumberPair, ErrorCode> read_number_pair(const Value* args, std::uint32_t first_index,
