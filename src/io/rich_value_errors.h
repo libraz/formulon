@@ -114,11 +114,6 @@ RichErrorTable build_rich_error_table(const Workbook& wb,
 RichErrorTable build_rich_value_table(const Workbook& wb,
                                       const std::vector<std::vector<bool>>* written_pivots = nullptr);
 
-/// `xl/metadata.xml` listing XLDAPR when `dynamic_arrays` and XLRICHVALUE
-/// with `rich_values` blocks when non-zero, as Excel writes it; `rich_first` puts
-/// XLRICHVALUE before XLDAPR.
-std::string build_metadata_xml(bool dynamic_arrays, std::size_t rich_values, bool rich_first = false);
-
 /// `xl/richData/rdrichvalue.xml` for `table`.
 std::string serialize_rdrichvalue(const RichErrorTable& table);
 
@@ -133,70 +128,6 @@ std::string rich_value_types_xml();
 /// part does not parse.
 std::vector<std::optional<RichError>> parse_rich_errors(const std::vector<std::uint8_t>& rdrichvalue,
                                                         const std::vector<std::uint8_t>& rdrichvaluestructure);
-
-/// What `xl/metadata.xml` says about rich values.
-struct RichValueMetadata {
-  /// Its types are XLDAPR (the standard block only) and XLRICHVALUE, and
-  /// every block resolves.
-  bool consumable = false;
-  /// Per `vm` - 1, the rich value index.
-  std::vector<std::uint32_t> vm_rv;
-  /// Why the part is not consumable, when `parse_metadata_xml` can name it.
-  std::string_view fallback_reason;
-};
-
-RichValueMetadata parse_metadata_xml(const std::vector<std::uint8_t>& metadata_xml);
-
-/// Names of the dynamic-array and rich-value metadata types.
-constexpr std::string_view kDynamicArrayMetadataType = "XLDAPR";
-constexpr std::string_view kRichValueMetadataType = "XLRICHVALUE";
-
-/// One cell- or value-metadata entry: a 1-based type ordinal and an id.
-struct MetadataEntry {
-  std::uint32_t type = 0;
-  std::uint32_t id = 0;
-};
-
-/// The metadata part as rich errors use it, in either format: both
-/// `xl/metadata.xml` and `xl/metadata.bin` are built from and parsed into it.
-struct MetadataModel {
-  std::uint32_t type_count = 0;
-  std::uint32_t dynamic_type = 0;          ///< 1-based ordinal of XLDAPR, 0 when absent
-  std::uint32_t rich_type = 0;             ///< 1-based ordinal of XLRICHVALUE, 0 when absent
-  std::size_t dynamic_blocks = 0;          ///< standard XLDAPR future-metadata blocks
-  std::vector<std::uint32_t> rich_blocks;  ///< per XLRICHVALUE block, its rich value index
-  std::vector<MetadataEntry> cell_entries;
-  std::vector<MetadataEntry> value_entries;
-};
-
-/// The part Excel writes: XLDAPR with its block and one cell entry when
-/// `dynamic_arrays`, then XLRICHVALUE with `rich_values` blocks and as many
-/// value entries, entry n naming block n; `rich_first` swaps the two types.
-MetadataModel metadata_model(bool dynamic_arrays, std::size_t rich_values, bool rich_first = false);
-
-/// Declares type `name` at the next ordinal; false for an unknown or repeated name.
-bool add_metadata_type(MetadataModel& model, std::string_view name);
-
-/// Consumable when every cell entry names XLDAPR id 0 and every value entry
-/// an XLRICHVALUE block; `vm_rv` follows the value entries.
-RichValueMetadata resolve_metadata(const MetadataModel& model);
-
-bool operator==(const MetadataEntry& a, const MetadataEntry& b) noexcept;
-bool operator==(const MetadataModel& a, const MetadataModel& b) noexcept;
-
-/// `xl/metadata.xml` as a model, or nullopt when it holds an element, type or
-/// block the model does not carry. Attributes the model has no field for are
-/// ignored, so a part is reproduced only when `serialize_metadata_xml` of the
-/// result equals its bytes.
-std::optional<MetadataModel> parse_metadata_xml_model(const std::vector<std::uint8_t>& metadata_xml);
-
-/// `xl/metadata.xml` for `model`, in the layout Excel writes.
-std::string serialize_metadata_xml(const MetadataModel& model);
-
-/// The number of `<bk>` entries under `<valueMetadata>`, whatever else the
-/// part holds; 0 without that element, nullopt when the part does not parse,
-/// has more than one, or its `count` is absent or differs.
-std::optional<std::size_t> metadata_xml_value_entry_count(const std::vector<std::uint8_t>& metadata_xml);
 
 /// A cell read with a `vm`.
 struct RichErrorCell {

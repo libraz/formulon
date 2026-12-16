@@ -18,6 +18,7 @@
 #include "eval/function_registry.h"
 #include "eval/recalc_engine.h"
 #include "gtest/gtest.h"
+#include "io/metadata_xml.h"
 #include "io/ooxml_defs.h"
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"

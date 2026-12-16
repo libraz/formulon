@@ -21,6 +21,7 @@
 #include "eval/recalc_engine.h"
 #include "gtest/gtest.h"
 #include "io/dynamic_array_formula.h"
+#include "io/metadata_xml.h"
 #include "io/ooxml_defs.h"
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"

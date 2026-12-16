@@ -28,7 +28,7 @@
 #include <optional>
 #include <vector>
 
-#include "io/rich_value_errors.h"
+#include "io/metadata_xml.h"
 #include "io/zip_reader.h"
 
 namespace formulon {

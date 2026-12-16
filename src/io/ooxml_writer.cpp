@@ -44,6 +44,7 @@
 #include "io/dxf_uses_xlsx.h"
 #include "io/dxf_xml_ids.h"
 #include "io/dynamic_array_formula.h"
+#include "io/metadata_xml.h"
 #include "io/ooxml/emission_plan.h"
 #include "io/ooxml/external_link_writer.h"
 #include "io/ooxml/package_validator.h"

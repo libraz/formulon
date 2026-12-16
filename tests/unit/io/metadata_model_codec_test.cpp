@@ -12,7 +12,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
-#include "io/rich_value_errors.h"
+#include "io/metadata_xml.h"
 #include "io/xlsb/metadata_bin.h"
 #include "io/zip_reader.h"
 #include "support/roundtrip_symmetry.h"

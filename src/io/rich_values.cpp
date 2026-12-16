@@ -19,6 +19,7 @@
 
 #include "cell.h"
 #include "io/dynamic_array_formula.h"
+#include "io/metadata_xml.h"
 #include "io/ooxml/package_validator.h"
 #include "io/ooxml/relationship_writer.h"
 #include "io/ooxml/relationship_xml.h"

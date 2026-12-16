@@ -28,6 +28,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "io/metadata_xml.h"
 #include "io/rich_value_errors.h"
 #include "passthrough_part.h"
 #include "sheet.h"
