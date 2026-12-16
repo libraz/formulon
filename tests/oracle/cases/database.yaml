@@ -2430,3 +2430,27 @@ cases:
   - id: average_cancellation_snapped_control
     setup: { A1: v, A2: 0.1, A3: 0.2, A4: -0.3 }
     formula: "=AVERAGE(A2:A4)"
+
+  # -- D-function accumulation next to SUM / AVERAGE / PRODUCT ---------------
+  - { id: dacc_dsum_p1p2m3, setup: {"A1": "v", "A2": 0.1, "A3": 0.2, "A4": -0.3, "F1": "v", "F2": "<>x"}, formula: "=DSUM(A1:A4,1,F1:F2)" }
+  - { id: dacc_sum_p1p2m3, setup: {"A1": "v", "A2": 0.1, "A3": 0.2, "A4": -0.3, "F1": "v", "F2": "<>x"}, formula: "=SUM(A2:A4)" }
+  - { id: dacc_davg_p1p2m3, setup: {"A1": "v", "A2": 0.1, "A3": 0.2, "A4": -0.3, "F1": "v", "F2": "<>x"}, formula: "=DAVERAGE(A1:A4,1,F1:F2)" }
+  - { id: dacc_avg_p1p2m3, setup: {"A1": "v", "A2": 0.1, "A3": 0.2, "A4": -0.3, "F1": "v", "F2": "<>x"}, formula: "=AVERAGE(A2:A4)" }
+  - { id: dacc_dsum_k50, setup: {"A1": "v", "A2": 1, "A3": -0.9999999999999991, "F1": "v", "F2": "<>x"}, formula: "=DSUM(A1:A3,1,F1:F2)" }
+  - { id: dacc_sum_k50, setup: {"A1": "v", "A2": 1, "A3": -0.9999999999999991, "F1": "v", "F2": "<>x"}, formula: "=SUM(A2:A3)" }
+  - { id: dacc_dsum_bigsmall, setup: {"A1": "v", "A2": 1.0E+16, "A3": 1, "A4": 1, "A5": -1.0E+16, "F1": "v", "F2": "<>x"}, formula: "=DSUM(A1:A5,1,F1:F2)" }
+  - { id: dacc_sum_bigsmall, setup: {"A1": "v", "A2": 1.0E+16, "A3": 1, "A4": 1, "A5": -1.0E+16, "F1": "v", "F2": "<>x"}, formula: "=SUM(A2:A5)" }
+  - { id: dacc_dsum_sub1, setup: {"A1": "v", "A2": "=3E-308-2.5E-308", "F1": "v", "F2": "<>x"}, formula: "=DSUM(A1:A2,1,F1:F2)" }
+  - { id: dacc_dsum_sub1_scaled, setup: {"A1": "v", "A2": "=3E-308-2.5E-308", "F1": "v", "F2": "<>x"}, formula: "=DSUM(A1:A2,1,F1:F2)*2^600*2^474" }
+  - { id: dacc_sum_sub1_scaled, setup: {"A1": "v", "A2": "=3E-308-2.5E-308", "F1": "v", "F2": "<>x"}, formula: "=SUM(A2)*2^600*2^474" }
+  - { id: dacc_cell_sub1_scaled, setup: {"A1": "v", "A2": "=3E-308-2.5E-308", "F1": "v", "F2": "<>x"}, formula: "=A2*2^600*2^474" }
+  - { id: dacc_davg_sub2_scaled, setup: {"A1": "v", "A2": "=3E-308-2.5E-308", "A3": "=3E-308-2.5E-308", "F1": "v", "F2": "<>x"}, formula: "=DAVERAGE(A1:A3,1,F1:F2)*2^600*2^474" }
+  - { id: dacc_avg_sub2_scaled, setup: {"A1": "v", "A2": "=3E-308-2.5E-308", "A3": "=3E-308-2.5E-308", "F1": "v", "F2": "<>x"}, formula: "=AVERAGE(A2:A3)*2^600*2^474" }
+  - { id: dacc_dprod_mid_sub, setup: {"A1": "v", "A2": 1.0E-160, "A3": 1.0E-150, "A4": 1.0E+10, "F1": "v", "F2": "<>x"}, formula: "=DPRODUCT(A1:A4,1,F1:F2)" }
+  - { id: dacc_prod_mid_sub, setup: {"A1": "v", "A2": 1.0E-160, "A3": 1.0E-150, "A4": 1.0E+10, "F1": "v", "F2": "<>x"}, formula: "=PRODUCT(A2:A4)" }
+  - { id: dacc_dprod_final_sub_scaled, setup: {"A1": "v", "A2": 1.0E-160, "A3": 1.0E-150, "F1": "v", "F2": "<>x"}, formula: "=DPRODUCT(A1:A3,1,F1:F2)*2^600*2^474" }
+  - { id: dacc_prod_final_sub_scaled, setup: {"A1": "v", "A2": 1.0E-160, "A3": 1.0E-150, "F1": "v", "F2": "<>x"}, formula: "=PRODUCT(A2:A3)*2^600*2^474" }
+  - { id: dacc_dprod_sub_times1_scaled, setup: {"A1": "v", "A2": "=3E-308-2.5E-308", "A3": 1, "F1": "v", "F2": "<>x"}, formula: "=DPRODUCT(A1:A3,1,F1:F2)*2^600*2^474" }
+  - { id: dacc_prod_sub_times1_scaled, setup: {"A1": "v", "A2": "=3E-308-2.5E-308", "A3": 1, "F1": "v", "F2": "<>x"}, formula: "=PRODUCT(A2:A3)*2^600*2^474" }
+  - { id: dacc_dvar_p1p2m3, setup: {"A1": "v", "A2": 0.1, "A3": 0.2, "A4": -0.3, "F1": "v", "F2": "<>x"}, formula: "=DVAR(A1:A4,1,F1:F2)" }
+  - { id: dacc_var_p1p2m3, setup: {"A1": "v", "A2": 0.1, "A3": 0.2, "A4": -0.3, "F1": "v", "F2": "<>x"}, formula: "=VAR(A2:A4)" }

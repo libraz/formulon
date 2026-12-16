@@ -2,11 +2,11 @@
   "suite": "sort_filter",
   "description": "Dynamic-array filter / dedupe / sort family — FILTER, UNIQUE, SORT, SORTBY (Excel 365). 24 perspectives (6 per function); spill outputs, scalar fallback, and scalar errors are captured live by the array-aware oracle harness.",
   "environment": {
-    "excel_version": "16.113.3",
+    "excel_version": "16.115.2",
     "excel_locale": "ja-JP",
     "date1904": false,
     "iterative": false,
-    "generated_at": "2026-10-08T04:37:32Z"
+    "generated_at": "2026-12-16T18:39:10Z"
   },
   "tolerance": {
     "abs": 0.0,
@@ -348,6 +348,186 @@
       "expect": {
         "kind": "error",
         "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "sort_errors_asc",
+      "formula": "=SORT({#N/A;#DIV/0!;#VALUE!;#REF!;#NAME?;#NUM!;#NULL!})",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#NULL!"
+          },
+          {
+            "kind": "error",
+            "code": "#DIV/0!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#REF!"
+          },
+          {
+            "kind": "error",
+            "code": "#NAME?"
+          },
+          {
+            "kind": "error",
+            "code": "#NUM!"
+          },
+          {
+            "kind": "error",
+            "code": "#N/A"
+          }
+        ],
+        "shape": [
+          7,
+          1
+        ]
+      }
+    },
+    {
+      "id": "sort_errors_desc",
+      "formula": "=SORT({#N/A;#DIV/0!;#VALUE!;#REF!;#NAME?;#NUM!;#NULL!},1,-1)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#N/A"
+          },
+          {
+            "kind": "error",
+            "code": "#NUM!"
+          },
+          {
+            "kind": "error",
+            "code": "#NAME?"
+          },
+          {
+            "kind": "error",
+            "code": "#REF!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#DIV/0!"
+          },
+          {
+            "kind": "error",
+            "code": "#NULL!"
+          }
+        ],
+        "shape": [
+          7,
+          1
+        ]
+      }
+    },
+    {
+      "id": "sort_kinds_mixed",
+      "formula": "=SORT({#N/A;TRUE;\"b\";2;#DIV/0!;\"a\";FALSE;1})",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          "a",
+          "b",
+          false,
+          true,
+          {
+            "kind": "error",
+            "code": "#DIV/0!"
+          },
+          {
+            "kind": "error",
+            "code": "#N/A"
+          }
+        ],
+        "shape": [
+          8,
+          1
+        ]
+      }
+    },
+    {
+      "id": "sort_calc_vs_classic",
+      "formula": "=SORT(A1:A3)",
+      "setup": {
+        "A1": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "A2": {
+          "kind": "formula",
+          "formula": "=FILTER({1},{0})"
+        },
+        "A3": {
+          "kind": "formula",
+          "formula": "=1/0"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#DIV/0!"
+          },
+          {
+            "kind": "error",
+            "code": "#N/A"
+          },
+          {
+            "kind": "error",
+            "code": "#CALC!"
+          }
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "sort_blank_desc",
+      "formula": "=SORT(A1:A3,1,-1)",
+      "setup": {
+        "A1": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "A2": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#N/A"
+          },
+          1.0,
+          0.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
       }
     }
   ]

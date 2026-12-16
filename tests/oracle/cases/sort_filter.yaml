@@ -114,3 +114,10 @@ cases:
   - id: sortby_invalid_order_value
     description: 'SORTBY({"A";"B"}, {1;2}, 99) -> #VALUE! (order must be +1 or -1)'
     formula: '=SORTBY({"A";"B"}, {1;2}, 99)'
+
+  # -- SORT error and kind ranking ------------------------------------------
+  - { id: sort_errors_asc, formula: "=SORT({#N/A;#DIV/0!;#VALUE!;#REF!;#NAME?;#NUM!;#NULL!})" }
+  - { id: sort_errors_desc, formula: "=SORT({#N/A;#DIV/0!;#VALUE!;#REF!;#NAME?;#NUM!;#NULL!},1,-1)" }
+  - { id: sort_kinds_mixed, formula: "=SORT({#N/A;TRUE;\"b\";2;#DIV/0!;\"a\";FALSE;1})" }
+  - { id: sort_calc_vs_classic, setup: {"A1": "=NA()", "A2": "=FILTER({1},{0})", "A3": "=1/0"}, formula: "=SORT(A1:A3)" }
+  - { id: sort_blank_desc, setup: {"A1": "=NA()", "A2": 1}, formula: "=SORT(A1:A3,1,-1)" }

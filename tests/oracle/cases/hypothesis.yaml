@@ -483,3 +483,67 @@ cases:
     description: "Excel 365: 0.317310507862914"
     formula: "=CHITEST({TRUE,2},{3,4})"
     tolerance: { abs: 0, rel: 0 }
+
+  # -- Z.TEST subnormal flushes, zero sigma and statistic order --------------
+  - { id: zp_sq_sample, formula: "=Z.TEST({0,1E-160,2E-160},1E-160)" }
+  - { id: zp_sq_given, formula: "=Z.TEST({0,1E-160,2E-160},1E-160,1E-160)" }
+  - { id: zp_sq_given_scaled_input, formula: "=Z.TEST({0,1E-150,2E-150},1E-150,1E-150)" }
+  - { id: zp_avg_snap, formula: "=AVERAGE({1E16,1,-1E16})" }
+  - { id: zp_mean_snap_ztest, formula: "=Z.TEST({1E16,1,-1E16},0,1)" }
+  - { id: zp_order_a, formula: "=Z.TEST({4.6,8.4,9.4},4.7,3.4)" }
+  - { id: zp_order_b, formula: "=Z.TEST({0.5,9,7.8},8.7,4)" }
+  - { id: zp_order_c, formula: "=Z.TEST({4.6,5.8,9},4.2,4.6)" }
+  - { id: zp_order_d, formula: "=Z.TEST({8.8,9.4,2.6},5.6,4.7)" }
+  - { id: z_test_x_equals_mean_sigma_given, setup: {"A1": 1, "A2": 2, "A3": 3, "A4": 4, "A5": 5}, formula: "=Z.TEST(A1:A5, 3, 1)" }
+  - { id: z_test_x_one_ulp_below_mean, setup: {"A1": 0.1, "A2": 0.2, "A3": 0.6, "B1": "=0.3-5.55111512312578E-17"}, formula: "=Z.TEST(A1:A3, B1, 1)" }
+  - { id: z_test_mean_cancel_sum_snap, setup: {"A1": 10000000000000000, "A2": 1, "A3": -10000000000000000}, formula: "=Z.TEST(A1:A3, 0, 1)" }
+  - { id: z_test_sample_sigma_cancel_in_sum, setup: {"A1": 10000000000000000, "A2": 1, "A3": -10000000000000000}, formula: "=Z.TEST(A1:A3, 0)" }
+  - { id: z_test_sigma_subnormal_given, setup: {"A1": 1, "A2": 2, "A3": 3, "B1": "=3E-308-2.99E-308"}, formula: "=Z.TEST(A1:A3, 2, B1)" }
+  - { id: z_test_sigma_subnormal_given_x_off, setup: {"A1": 1, "A2": 2, "A3": 3, "B1": "=3E-308-2.99E-308"}, formula: "=Z.TEST(A1:A3, 1.5, B1)" }
+  - { id: z_test_sigma_tiny_normal_given, setup: {"A1": 1, "A2": 2, "A3": 3}, formula: "=Z.TEST(A1:A3, 1.5, 1E-300)" }
+  - { id: z_test_sample_sigma_subnormal_spread, setup: {"A1": 0, "A2": "=3E-308-2.99E-308", "A3": "=3E-308-2.98E-308"}, formula: "=Z.TEST(A1:A3, 0)" }
+  - { id: z_test_sample_sigma_1e_160_spread, setup: {"A1": 0, "A2": 1.0E-160, "A3": 2.0E-160}, formula: "=Z.TEST(A1:A3, 1E-160)" }
+  - { id: z_test_sample_sigma_1e_160_spread_x_off, setup: {"A1": 0, "A2": 1.0E-160, "A3": 2.0E-160}, formula: "=Z.TEST(A1:A3, 5E-161)" }
+  - { id: z_test_sample_sigma_1e_150_spread, setup: {"A1": 0, "A2": 1.0E-150, "A3": 2.0E-150}, formula: "=Z.TEST(A1:A3, 5E-151)" }
+  - { id: z_test_tiny_spread_large_offset, setup: {"A1": 100000000.00000001, "A2": 100000000, "A3": 99999999.99999999}, formula: "=Z.TEST(A1:A3, 100000000)" }
+  - { id: z_test_tail_deep, formula: "=Z.TEST({0.5,0.5,0.5,0.5}, 0, 0.026)" }
+  - { id: z_test_tail_deep_scaled, formula: "=Z.TEST({0.5,0.5,0.5,0.5}, 0, 0.026)*2^600*2^474" }
+  - { id: z_test_tail_mid_deep, formula: "=Z.TEST({0.5,0.5,0.5,0.5}, 0, 0.03)" }
+  - { id: z_test_tail_near_one, setup: {"A1": 1, "A2": 2, "A3": 3}, formula: "=Z.TEST(A1:A3, 1000, 1)" }
+  - { id: z_test_tail_near_zero_moderate, setup: {"A1": 10, "A2": 10, "A3": 10, "A4": 10}, formula: "=Z.TEST(A1:A4, 1, 0.2)" }
+  - { id: ztest_huge_n_tiny_spread, formula: "=ZTEST(1+ROW(1:200)*1E-12, 1+1E-10)" }
+  - { id: ztest_alias_identical_on_cancellation, setup: {"A1": 10000000000000000, "A2": 1, "A3": -10000000000000000, "A4": 0.5}, formula: "=ZTEST(A1:A4, 0) - Z.TEST(A1:A4, 0)" }
+  - { id: z_test_sigma_zero_given, setup: {"A1": 1, "A2": 2, "A3": 3}, formula: "=Z.TEST(A1:A3, 2, 0)" }
+  - { id: z_test_sample_sigma_zero, setup: {"A1": 5, "A2": 5, "A3": 5}, formula: "=Z.TEST(A1:A3, 2)" }
+  - { id: ztest_sigma_negative_given, setup: {"A1": 1, "A2": 2, "A3": 3}, formula: "=ZTEST(A1:A3, 2, -1)" }
+  - { id: z_test_text_only_data_text_x, setup: { A1: "a", A2: "b", B1: "c" }, formula: "=Z.TEST(A1:A2, B1, 1)" }
+  - { id: z_test_text_only_data_number_x, setup: { A1: "a", A2: "b" }, formula: "=Z.TEST(A1:A2, 1, 1)" }
+  - { id: z_test_number_data_text_x, setup: { A1: 1, A2: 2, B1: "c" }, formula: "=Z.TEST(A1:A2, B1, 1)" }
+  - { id: z_test_text_only_data_error_x, setup: { A1: "a", A2: "b" }, formula: "=Z.TEST(A1:A2, 1/0, 1)" }
+  - { id: z_test_text_only_data_text_sigma, setup: { A1: "a", A2: "b" }, formula: "=Z.TEST(A1:A2, 1, \"s\")" }
+  - { id: z_test_single_value_sigma_given, setup: { A1: 1 }, formula: "=Z.TEST(A1, 1, 1)" }
+  - { id: z_test_single_value_sample_sigma, setup: { A1: 1 }, formula: "=Z.TEST(A1, 1)" }
+  - {id: z_test_stage_sigma_sub_1e308, formula: '=Z.TEST(A1:A3, 1.5E-307, B1)', setup: {A1: 1.0e-307, A2: 2.0e-307, A3: 3.0e-307, B1: =3.25E-308-2.25E-308}}
+  - {id: z_test_stage_sigma_sub_6e309, formula: '=Z.TEST(A1:A3, 1.5E-307, B1)', setup: {A1: 1.0e-307, A2: 2.0e-307, A3: 3.0e-307, B1: =2.9E-308-2.3E-308}}
+  - {id: z_test_stage_sigma_sub_5p6e309, formula: '=Z.TEST(A1:A3, 1.5E-307, B1)', setup: {A1: 1.0e-307, A2: 2.0e-307, A3: 3.0e-307, B1: =2.86E-308-2.3E-308}}
+  - {id: z_test_stage_sigma_sub_5p5e309, formula: '=Z.TEST(A1:A3, 1.5E-307, B1)', setup: {A1: 1.0e-307, A2: 2.0e-307, A3: 3.0e-307, B1: =2.85E-308-2.3E-308}}
+  - {id: z_test_stage_sigma_sub_1e309, formula: '=Z.TEST(A1:A3, 1.5E-307, B1)', setup: {A1: 1.0e-307, A2: 2.0e-307, A3: 3.0e-307, B1: =2.4E-308-2.3E-308}}
+  - {id: z_test_stage_sigma_sub_1e310, formula: '=Z.TEST(A1:A3, 1.5E-307, B1)', setup: {A1: 1.0e-307, A2: 2.0e-307, A3: 3.0e-307, B1: =2.31E-308-2.3E-308}}
+  - {id: z_test_stage_sigma_3e308_n3, formula: '=Z.TEST(A1:A3, 1.5E-307, 3E-308)', setup: {A1: 1.0e-307, A2: 2.0e-307, A3: 3.0e-307}}
+  - {id: z_test_stage_sigma_5e308_n3, formula: '=Z.TEST(A1:A3, 1.5E-307, 5E-308)', setup: {A1: 1.0e-307, A2: 2.0e-307, A3: 3.0e-307}}
+  - {id: z_test_stage_sigma_3e308_n4, formula: '=Z.TEST(A1:A4, 1.5E-307, 3E-308)', setup: {A1: 1.0e-307, A2: 2.0e-307, A3: 3.0e-307, A4: 2.0e-307}}
+  - {id: z_test_stage_sigma_3e308_n2, formula: '=Z.TEST(A1:A2, 1.0E-307, 3E-308)', setup: {A1: 1.0e-307, A2: 3.0e-307}}
+  - {id: z_test_stage_num_sub_sigma_normal, formula: '=Z.TEST(A1:A3, 2.5E-308, 1E-300)', setup: {A1: 3.0e-308, A2: 3.0e-308, A3: 3.0e-308}}
+  - {id: z_test_stage_num_sub_sigma_normal_n1, formula: '=Z.TEST(A1, 2.5E-308, 1E-300)', setup: {A1: 3.0e-308}}
+  - {id: z_test_stage_num_normal_control, formula: '=Z.TEST(A1:A3, 0, 1E-300)', setup: {A1: 3.0e-308, A2: 3.0e-308, A3: 3.0e-308}}
+  - {id: z_test_stage_num_sub_sqrtn_normal, formula: '=Z.TEST(A1:A9, 2.5E-308, 1E-300)', setup: {A1: 3.0e-308, A2: 3.0e-308, A3: 3.0e-308, A4: 3.0e-308, A5: 3.0e-308, A6: 3.0e-308, A7: 3.0e-308, A8: 3.0e-308, A9: 3.0e-308}}
+  - {id: z_test_stage_x_sub, formula: '=Z.TEST(A1:A3, B1, 1E-307)', setup: {A1: 1.0e-307, A2: 1.0e-307, A3: 1.0e-307, B1: =3.25E-308-2.25E-308}}
+  - {id: z_test_stage_data_sub, formula: '=Z.TEST(A1:A3, 0, 1E-307)', setup: {A1: =3.25E-308-2.25E-308, A2: 1.0e-307, A3: 1.0e-307}}
+  - {id: z_test_stage_re_case, formula: '=ZTEST(A1:A3, B1, B2)', setup: {A1: =4.25E-308-2.25E-308, A2: 3.0e-308, A3: 4.0e-308, B1: =3.25E-308-2.25E-308, B2: =3.25E-308-2.25E-308}}
+  - {id: z_test_stage_re_sigma1, formula: '=ZTEST(A1:A3, B1, 1)', setup: {A1: =4.25E-308-2.25E-308, A2: 3.0e-308, A3: 4.0e-308, B1: =3.25E-308-2.25E-308, B2: =3.25E-308-2.25E-308}}
+  - {id: z_test_stage_re_sigma_normal_small, formula: '=ZTEST(A1:A3, B1, 1E-307)', setup: {A1: =4.25E-308-2.25E-308, A2: 3.0e-308, A3: 4.0e-308, B1: =3.25E-308-2.25E-308, B2: =3.25E-308-2.25E-308}}
+  - {id: z_test_stage_re_x0, formula: '=ZTEST(A1:A3, 0, B2)', setup: {A1: =4.25E-308-2.25E-308, A2: 3.0e-308, A3: 4.0e-308, B1: =3.25E-308-2.25E-308, B2: =3.25E-308-2.25E-308}}
+  - {id: z_test_stage_sample_n1, formula: '=Z.TEST(A1, 0)', setup: {A1: 1.0}}
+  - {id: z_test_stage_given_zero_n1, formula: '=Z.TEST(A1, 0, 0)', setup: {A1: 1.0}}
+  - {id: z_test_stage_given_text_n1, formula: '=Z.TEST(A1, 0, "s")', setup: {A1: 1.0}}
+  - {id: z_test_stage_empty_given_zero, formula: '=Z.TEST(A1:A2, 0, 0)', setup: {A1: {kind: text, value: a}, A2: {kind: text, value: b}}}

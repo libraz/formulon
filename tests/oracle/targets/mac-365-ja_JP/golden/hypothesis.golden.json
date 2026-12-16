@@ -2,11 +2,11 @@
   "suite": "hypothesis",
   "description": "T.TEST / TTEST / F.TEST / FTEST / CHISQ.TEST / CHITEST / Z.TEST / ZTEST / PROB — Excel hypothesis-test / probability builtins",
   "environment": {
-    "excel_version": "16.115",
+    "excel_version": "16.115.2",
     "excel_locale": "ja-JP",
     "date1904": false,
     "iterative": false,
-    "generated_at": "2026-11-18T04:44:25Z"
+    "generated_at": "2026-12-16T19:20:15Z"
   },
   "tolerance": {
     "abs": 0.0,
@@ -3074,6 +3074,1249 @@
       "tolerance": {
         "abs": 0.0,
         "rel": 0.0
+      }
+    },
+    {
+      "id": "zp_sq_sample",
+      "formula": "=Z.TEST({0,1E-160,2E-160},1E-160)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "zp_sq_given",
+      "formula": "=Z.TEST({0,1E-160,2E-160},1E-160,1E-160)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.5
+      }
+    },
+    {
+      "id": "zp_sq_given_scaled_input",
+      "formula": "=Z.TEST({0,1E-150,2E-150},1E-150,1E-150)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.5
+      }
+    },
+    {
+      "id": "zp_avg_snap",
+      "formula": "=AVERAGE({1E16,1,-1E16})",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "zp_mean_snap_ztest",
+      "formula": "=Z.TEST({1E16,1,-1E16},0,1)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.5
+      }
+    },
+    {
+      "id": "zp_order_a",
+      "formula": "=Z.TEST({4.6,8.4,9.4},4.7,3.4)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0793564092581703
+      }
+    },
+    {
+      "id": "zp_order_b",
+      "formula": "=Z.TEST({0.5,9,7.8},8.7,4)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.8979880647627817
+      }
+    },
+    {
+      "id": "zp_order_c",
+      "formula": "=Z.TEST({4.6,5.8,9},4.2,4.6)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.1966981638094017
+      }
+    },
+    {
+      "id": "zp_order_d",
+      "formula": "=Z.TEST({8.8,9.4,2.6},5.6,4.7)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.31158524220172534
+      }
+    },
+    {
+      "id": "z_test_x_equals_mean_sigma_given",
+      "formula": "=Z.TEST(A1:A5, 3, 1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A4": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A5": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 0.5
+      }
+    },
+    {
+      "id": "z_test_x_one_ulp_below_mean",
+      "formula": "=Z.TEST(A1:A3, B1, 1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.1
+        },
+        "A2": {
+          "kind": "number",
+          "value": 0.2
+        },
+        "A3": {
+          "kind": "number",
+          "value": 0.6
+        },
+        "B1": {
+          "kind": "formula",
+          "formula": "=0.3-5.55111512312578E-17"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 0.49999999999999994
+      }
+    },
+    {
+      "id": "z_test_mean_cancel_sum_snap",
+      "formula": "=Z.TEST(A1:A3, 0, 1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1e+16
+        },
+        "A2": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": -1e+16
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 0.5
+      }
+    },
+    {
+      "id": "z_test_sample_sigma_cancel_in_sum",
+      "formula": "=Z.TEST(A1:A3, 0)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1e+16
+        },
+        "A2": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": -1e+16
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 0.5
+      }
+    },
+    {
+      "id": "z_test_sigma_subnormal_given",
+      "formula": "=Z.TEST(A1:A3, 2, B1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "formula",
+          "formula": "=3E-308-2.99E-308"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "z_test_sigma_subnormal_given_x_off",
+      "formula": "=Z.TEST(A1:A3, 1.5, B1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "formula",
+          "formula": "=3E-308-2.99E-308"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "z_test_sigma_tiny_normal_given",
+      "formula": "=Z.TEST(A1:A3, 1.5, 1E-300)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "z_test_sample_sigma_subnormal_spread",
+      "formula": "=Z.TEST(A1:A3, 0)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        },
+        "A2": {
+          "kind": "formula",
+          "formula": "=3E-308-2.99E-308"
+        },
+        "A3": {
+          "kind": "formula",
+          "formula": "=3E-308-2.98E-308"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "z_test_sample_sigma_1e_160_spread",
+      "formula": "=Z.TEST(A1:A3, 1E-160)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 1e-160
+        },
+        "A3": {
+          "kind": "number",
+          "value": 2e-160
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "z_test_sample_sigma_1e_160_spread_x_off",
+      "formula": "=Z.TEST(A1:A3, 5E-161)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 1e-160
+        },
+        "A3": {
+          "kind": "number",
+          "value": 2e-160
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "z_test_sample_sigma_1e_150_spread",
+      "formula": "=Z.TEST(A1:A3, 5E-151)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 1e-150
+        },
+        "A3": {
+          "kind": "number",
+          "value": 2e-150
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 0.1932381153856163
+      }
+    },
+    {
+      "id": "z_test_tiny_spread_large_offset",
+      "formula": "=Z.TEST(A1:A3, 100000000)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 100000000.00000001
+        },
+        "A2": {
+          "kind": "number",
+          "value": 100000000.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 99999999.99999999
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 0.5
+      }
+    },
+    {
+      "id": "z_test_tail_deep",
+      "formula": "=Z.TEST({0.5,0.5,0.5,0.5}, 0, 0.026)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "z_test_tail_deep_scaled",
+      "formula": "=Z.TEST({0.5,0.5,0.5,0.5}, 0, 0.026)*2^600*2^474",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "z_test_tail_mid_deep",
+      "formula": "=Z.TEST({0.5,0.5,0.5,0.5}, 0, 0.03)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 6.35227312020053e-244
+      }
+    },
+    {
+      "id": "z_test_tail_near_one",
+      "formula": "=Z.TEST(A1:A3, 1000, 1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "z_test_tail_near_zero_moderate",
+      "formula": "=Z.TEST(A1:A4, 1, 0.2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "A4": {
+          "kind": "number",
+          "value": 10.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "ztest_huge_n_tiny_spread",
+      "formula": "=ZTEST(1+ROW(1:200)*1E-12, 1+1E-10)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.45137811520219073
+      }
+    },
+    {
+      "id": "ztest_alias_identical_on_cancellation",
+      "formula": "=ZTEST(A1:A4, 0) - Z.TEST(A1:A4, 0)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1e+16
+        },
+        "A2": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": -1e+16
+        },
+        "A4": {
+          "kind": "number",
+          "value": 0.5
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "z_test_sigma_zero_given",
+      "formula": "=Z.TEST(A1:A3, 2, 0)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "z_test_sample_sigma_zero",
+      "formula": "=Z.TEST(A1:A3, 2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "ztest_sigma_negative_given",
+      "formula": "=ZTEST(A1:A3, 2, -1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "z_test_text_only_data_text_x",
+      "formula": "=Z.TEST(A1:A2, B1, 1)",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "a"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "b"
+        },
+        "B1": {
+          "kind": "text",
+          "value": "c"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "z_test_text_only_data_number_x",
+      "formula": "=Z.TEST(A1:A2, 1, 1)",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "a"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "b"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "z_test_number_data_text_x",
+      "formula": "=Z.TEST(A1:A2, B1, 1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B1": {
+          "kind": "text",
+          "value": "c"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "z_test_text_only_data_error_x",
+      "formula": "=Z.TEST(A1:A2, 1/0, 1)",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "a"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "b"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "z_test_text_only_data_text_sigma",
+      "formula": "=Z.TEST(A1:A2, 1, \"s\")",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "a"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "b"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "z_test_single_value_sigma_given",
+      "formula": "=Z.TEST(A1, 1, 1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "z_test_single_value_sample_sigma",
+      "formula": "=Z.TEST(A1, 1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "z_test_stage_sigma_sub_1e308",
+      "formula": "=Z.TEST(A1:A3, 1.5E-307, B1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1e-307
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2e-307
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3e-307
+        },
+        "B1": {
+          "kind": "formula",
+          "formula": "=3.25E-308-2.25E-308"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 0.5
+      }
+    },
+    {
+      "id": "z_test_stage_sigma_sub_6e309",
+      "formula": "=Z.TEST(A1:A3, 1.5E-307, B1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1e-307
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2e-307
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3e-307
+        },
+        "B1": {
+          "kind": "formula",
+          "formula": "=2.9E-308-2.3E-308"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 0.5
+      }
+    },
+    {
+      "id": "z_test_stage_sigma_sub_5p6e309",
+      "formula": "=Z.TEST(A1:A3, 1.5E-307, B1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1e-307
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2e-307
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3e-307
+        },
+        "B1": {
+          "kind": "formula",
+          "formula": "=2.86E-308-2.3E-308"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 0.5
+      }
+    },
+    {
+      "id": "z_test_stage_sigma_sub_5p5e309",
+      "formula": "=Z.TEST(A1:A3, 1.5E-307, B1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1e-307
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2e-307
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3e-307
+        },
+        "B1": {
+          "kind": "formula",
+          "formula": "=2.85E-308-2.3E-308"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 0.5
+      }
+    },
+    {
+      "id": "z_test_stage_sigma_sub_1e309",
+      "formula": "=Z.TEST(A1:A3, 1.5E-307, B1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1e-307
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2e-307
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3e-307
+        },
+        "B1": {
+          "kind": "formula",
+          "formula": "=2.4E-308-2.3E-308"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "z_test_stage_sigma_sub_1e310",
+      "formula": "=Z.TEST(A1:A3, 1.5E-307, B1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1e-307
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2e-307
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3e-307
+        },
+        "B1": {
+          "kind": "formula",
+          "formula": "=2.31E-308-2.3E-308"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "z_test_stage_sigma_3e308_n3",
+      "formula": "=Z.TEST(A1:A3, 1.5E-307, 3E-308)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1e-307
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2e-307
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3e-307
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 0.001946208561389321
+      }
+    },
+    {
+      "id": "z_test_stage_sigma_5e308_n3",
+      "formula": "=Z.TEST(A1:A3, 1.5E-307, 5E-308)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1e-307
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2e-307
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3e-307
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 0.041632258331775224
+      }
+    },
+    {
+      "id": "z_test_stage_sigma_3e308_n4",
+      "formula": "=Z.TEST(A1:A4, 1.5E-307, 3E-308)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1e-307
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2e-307
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3e-307
+        },
+        "A4": {
+          "kind": "number",
+          "value": 2e-307
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 0.00042906033319683925
+      }
+    },
+    {
+      "id": "z_test_stage_sigma_3e308_n2",
+      "formula": "=Z.TEST(A1:A2, 1.0E-307, 3E-308)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1e-307
+        },
+        "A2": {
+          "kind": "number",
+          "value": 3e-307
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.21423373648792e-06
+      }
+    },
+    {
+      "id": "z_test_stage_num_sub_sigma_normal",
+      "formula": "=Z.TEST(A1:A3, 2.5E-308, 1E-300)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3e-308
+        },
+        "A2": {
+          "kind": "number",
+          "value": 3e-308
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3e-308
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 0.5
+      }
+    },
+    {
+      "id": "z_test_stage_num_sub_sigma_normal_n1",
+      "formula": "=Z.TEST(A1, 2.5E-308, 1E-300)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3e-308
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "z_test_stage_num_normal_control",
+      "formula": "=Z.TEST(A1:A3, 0, 1E-300)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3e-308
+        },
+        "A2": {
+          "kind": "number",
+          "value": 3e-308
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3e-308
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 0.49999997927035106
+      }
+    },
+    {
+      "id": "z_test_stage_num_sub_sqrtn_normal",
+      "formula": "=Z.TEST(A1:A9, 2.5E-308, 1E-300)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3e-308
+        },
+        "A2": {
+          "kind": "number",
+          "value": 3e-308
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3e-308
+        },
+        "A4": {
+          "kind": "number",
+          "value": 3e-308
+        },
+        "A5": {
+          "kind": "number",
+          "value": 3e-308
+        },
+        "A6": {
+          "kind": "number",
+          "value": 3e-308
+        },
+        "A7": {
+          "kind": "number",
+          "value": 3e-308
+        },
+        "A8": {
+          "kind": "number",
+          "value": 3e-308
+        },
+        "A9": {
+          "kind": "number",
+          "value": 3e-308
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 0.5
+      }
+    },
+    {
+      "id": "z_test_stage_x_sub",
+      "formula": "=Z.TEST(A1:A3, B1, 1E-307)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1e-307
+        },
+        "A2": {
+          "kind": "number",
+          "value": 1e-307
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1e-307
+        },
+        "B1": {
+          "kind": "formula",
+          "formula": "=3.25E-308-2.25E-308"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 0.05951644922850395
+      }
+    },
+    {
+      "id": "z_test_stage_data_sub",
+      "formula": "=Z.TEST(A1:A3, 0, 1E-307)",
+      "setup": {
+        "A1": {
+          "kind": "formula",
+          "formula": "=3.25E-308-2.25E-308"
+        },
+        "A2": {
+          "kind": "number",
+          "value": 1e-307
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1e-307
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 0.11267284685083337
+      }
+    },
+    {
+      "id": "z_test_stage_re_case",
+      "formula": "=ZTEST(A1:A3, B1, B2)",
+      "setup": {
+        "A1": {
+          "kind": "formula",
+          "formula": "=4.25E-308-2.25E-308"
+        },
+        "A2": {
+          "kind": "number",
+          "value": 3e-308
+        },
+        "A3": {
+          "kind": "number",
+          "value": 4e-308
+        },
+        "B1": {
+          "kind": "formula",
+          "formula": "=3.25E-308-2.25E-308"
+        },
+        "B2": {
+          "kind": "formula",
+          "formula": "=3.25E-308-2.25E-308"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 0.5
+      }
+    },
+    {
+      "id": "z_test_stage_re_sigma1",
+      "formula": "=ZTEST(A1:A3, B1, 1)",
+      "setup": {
+        "A1": {
+          "kind": "formula",
+          "formula": "=4.25E-308-2.25E-308"
+        },
+        "A2": {
+          "kind": "number",
+          "value": 3e-308
+        },
+        "A3": {
+          "kind": "number",
+          "value": 4e-308
+        },
+        "B1": {
+          "kind": "formula",
+          "formula": "=3.25E-308-2.25E-308"
+        },
+        "B2": {
+          "kind": "formula",
+          "formula": "=3.25E-308-2.25E-308"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 0.5
+      }
+    },
+    {
+      "id": "z_test_stage_re_sigma_normal_small",
+      "formula": "=ZTEST(A1:A3, B1, 1E-307)",
+      "setup": {
+        "A1": {
+          "kind": "formula",
+          "formula": "=4.25E-308-2.25E-308"
+        },
+        "A2": {
+          "kind": "number",
+          "value": 3e-308
+        },
+        "A3": {
+          "kind": "number",
+          "value": 4e-308
+        },
+        "B1": {
+          "kind": "formula",
+          "formula": "=3.25E-308-2.25E-308"
+        },
+        "B2": {
+          "kind": "formula",
+          "formula": "=3.25E-308-2.25E-308"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 0.36451724476940195
+      }
+    },
+    {
+      "id": "z_test_stage_re_x0",
+      "formula": "=ZTEST(A1:A3, 0, B2)",
+      "setup": {
+        "A1": {
+          "kind": "formula",
+          "formula": "=4.25E-308-2.25E-308"
+        },
+        "A2": {
+          "kind": "number",
+          "value": 3e-308
+        },
+        "A3": {
+          "kind": "number",
+          "value": 4e-308
+        },
+        "B1": {
+          "kind": "formula",
+          "formula": "=3.25E-308-2.25E-308"
+        },
+        "B2": {
+          "kind": "formula",
+          "formula": "=3.25E-308-2.25E-308"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 0.5
+      }
+    },
+    {
+      "id": "z_test_stage_sample_n1",
+      "formula": "=Z.TEST(A1, 0)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "z_test_stage_given_zero_n1",
+      "formula": "=Z.TEST(A1, 0, 0)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "z_test_stage_given_text_n1",
+      "formula": "=Z.TEST(A1, 0, \"s\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "z_test_stage_empty_given_zero",
+      "formula": "=Z.TEST(A1:A2, 0, 0)",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "a"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "b"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
       }
     }
   ]
