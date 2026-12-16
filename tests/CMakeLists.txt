@@ -41,6 +41,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/sheet_spill_scale_test.cpp
   unit/sheet_cached_text_test.cpp
   unit/workbook_test.cpp
+  unit/workbook_kept_tree_test.cpp
   unit/workbook_auto_calc_test.cpp
   unit/workbook_tables_test.cpp
   unit/workbook_table_flow2b_test.cpp
