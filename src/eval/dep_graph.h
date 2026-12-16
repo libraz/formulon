@@ -250,6 +250,10 @@ class DepGraph {
   std::vector<std::vector<CellNodeId>> tarjan_scc_subset(
       const std::unordered_set<CellNodeId, CellNodeIdHash>& nodes) const;
 
+  /// Whether any directed cycle (a self-loop included) exists. Visits every
+  /// node, adding their count to `*visited`; materialises no components.
+  bool has_cycle(std::uint64_t* visited) const;
+
   /// Adds every node with an incoming or outgoing edge, including range nodes.
   void collect_nodes(std::unordered_set<CellNodeId, CellNodeIdHash>* out) const;
 
@@ -278,11 +282,20 @@ class DepGraph {
   /// Updates the per-source counters and indexes for a provenance bit cleared from `edge`.
   void note_source_removed(const Edge& edge, DependencySource source);
 
+  /// Per-node Tarjan state; `component` indexes the closed SCC holding it.
+  struct TarjanVisit {
+    std::int64_t index;
+    std::int64_t lowlink;
+    std::size_t component;
+    bool on_stack;
+  };
+  using TarjanVisits = std::unordered_map<CellNodeId, TarjanVisit, CellNodeIdHash>;
+
   /// Reorders `sccs`, given in any topological order of the condensation,
-  /// into its Kahn layers, each sorted by lowest member address. Edges
-  /// leaving `nodes` are ignored.
-  std::vector<std::vector<CellNodeId>> canonical_component_order(
-      std::vector<std::vector<CellNodeId>> sccs, const std::unordered_set<CellNodeId, CellNodeIdHash>& nodes) const;
+  /// into its Kahn layers, each sorted by lowest member address. `visits`
+  /// holds exactly the subset's nodes; edges leaving it are ignored.
+  std::vector<std::vector<CellNodeId>> canonical_component_order(std::vector<std::vector<CellNodeId>> sccs,
+                                                                 const TarjanVisits& visits) const;
 
   void add_dependency_source(CellNodeId dependent, CellNodeId dependency, DependencySource source);
   bool remove_dependency_source(CellNodeId dependent, CellNodeId dependency, DependencySource source);

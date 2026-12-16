@@ -511,6 +511,46 @@ void DepGraph::collect_nodes(std::unordered_set<CellNodeId, CellNodeIdHash>* out
   }
 }
 
+bool DepGraph::has_cycle(std::uint64_t* visited) const {
+  // Iterative three-colour DFS over the dependency edges; an edge into a node
+  // still on the path closes a cycle. Every node with an edge is reached from
+  // a `forward_` key, since empty adjacency buckets are erased.
+  enum : std::uint8_t { kOnPath = 1U, kDone = 2U };
+  std::unordered_map<CellNodeId, std::uint8_t, CellNodeIdHash> colour;
+  colour.reserve(forward_.size() + reverse_.size());
+  struct Frame {
+    const std::vector<CellNodeId>* adjacency;
+    std::size_t next;
+    std::uint8_t* colour;
+  };
+  std::vector<Frame> frames;
+  bool cyclic = false;
+  for (const auto& root : forward_) {
+    const auto inserted = colour.emplace(root.first, kOnPath);
+    if (!inserted.second) {
+      continue;
+    }
+    frames.push_back(Frame{&root.second, 0U, &inserted.first->second});
+    while (!frames.empty()) {
+      Frame& top = frames.back();
+      if (top.next == top.adjacency->size()) {
+        *top.colour = kDone;
+        frames.pop_back();
+        continue;
+      }
+      const CellNodeId next = (*top.adjacency)[top.next++];
+      const auto seen = colour.emplace(next, kOnPath);
+      if (!seen.second) {
+        cyclic = cyclic || seen.first->second == kOnPath;
+        continue;
+      }
+      frames.push_back(Frame{&dependencies_of_ref(next), 0U, &seen.first->second});
+    }
+  }
+  *visited += static_cast<std::uint64_t>(colour.size());
+  return cyclic;
+}
+
 std::vector<std::vector<CellNodeId>> DepGraph::tarjan_scc_subset(
     const std::unordered_set<CellNodeId, CellNodeIdHash>& nodes) const {
   // Iterative Tarjan to avoid blowing the WASM stack on deep dependency
@@ -529,20 +569,18 @@ std::vector<std::vector<CellNodeId>> DepGraph::tarjan_scc_subset(
   // use a `Frame` stack that records the "neighbor iterator position" so
   // we can resume after a recursive descent without using the C++ stack.
 
-  struct Visit {
-    std::int64_t index;
-    std::int64_t lowlink;
-    bool on_stack;
-  };
-  std::unordered_map<CellNodeId, Visit, CellNodeIdHash> visits;
+  TarjanVisits visits;
   visits.reserve(nodes.size());
 
-  std::vector<CellNodeId> dfs_component_stack;  // Tarjan's S
+  // Tarjan's S, with each member's visit record so a pop needs no lookup.
+  std::vector<std::pair<CellNodeId, TarjanVisit*>> dfs_component_stack;
   dfs_component_stack.reserve(nodes.size());
 
-  // Frame for the explicit stack: (node, index-into-its-forward-list).
+  // Frame for the explicit stack: the node's visit record, its dependency
+  // list and the next position in it.
   struct Frame {
-    CellNodeId node;
+    TarjanVisit* visit;
+    const std::vector<CellNodeId>* adjacency;
     std::size_t neighbor_idx;
   };
   std::vector<Frame> frames;
@@ -550,61 +588,53 @@ std::vector<std::vector<CellNodeId>> DepGraph::tarjan_scc_subset(
 
   std::vector<std::vector<CellNodeId>> sccs;
   std::int64_t next_index = 0;
+  // Element addresses of an unordered_map survive rehashing.
+  const auto discover = [&](CellNodeId node) {
+    TarjanVisit* visit = &visits.emplace(node, TarjanVisit{next_index, next_index, 0U, true}).first->second;
+    ++next_index;
+    dfs_component_stack.emplace_back(node, visit);
+    frames.push_back(Frame{visit, &dependencies_of_ref(node), 0U});
+  };
 
   for (CellNodeId root : nodes) {
     if (visits.count(root) != 0U) {
       continue;
     }
-
-    // Push the root frame.
-    visits[root] = Visit{next_index, next_index, true};
-    ++next_index;
-    dfs_component_stack.push_back(root);
-    frames.push_back(Frame{root, 0});
+    discover(root);
 
     while (!frames.empty()) {
       Frame& top = frames.back();
-      const std::vector<CellNodeId>& adj = dependencies_of_ref(top.node);
-      if (top.neighbor_idx < adj.size()) {
-        CellNodeId neighbor = adj[top.neighbor_idx++];
-        if (nodes.count(neighbor) == 0U) {
-          continue;
-        }
+      if (top.neighbor_idx < top.adjacency->size()) {
+        const CellNodeId neighbor = (*top.adjacency)[top.neighbor_idx++];
         const auto seen = visits.find(neighbor);
-        if (seen == visits.end()) {
-          // Tree edge: descend.
-          visits[neighbor] = Visit{next_index, next_index, true};
-          ++next_index;
-          dfs_component_stack.push_back(neighbor);
-          frames.push_back(Frame{neighbor, 0});
-        } else if (seen->second.on_stack) {
-          // Back edge into an ancestor that's still on the component
-          // stack: tighten the current node's lowlink.
-          std::int64_t& cur_low = visits[top.node].lowlink;
-          if (seen->second.index < cur_low) {
-            cur_low = seen->second.index;
+        if (seen != visits.end()) {
+          // Back edge into an ancestor still on the component stack tightens
+          // the lowlink; an edge into a closed SCC is ignored.
+          if (seen->second.on_stack && seen->second.index < top.visit->lowlink) {
+            top.visit->lowlink = seen->second.index;
           }
+        } else if (nodes.count(neighbor) != 0U) {
+          // Tree edge: descend. `top` is not used past this push.
+          discover(neighbor);
         }
-        // Cross / forward edges into a node that is no longer on the
-        // component stack: ignore (its SCC has already been closed).
       } else {
         // All neighbors processed: maybe close the SCC rooted at this
         // node, then pop the frame and propagate the lowlink to the
         // parent.
-        CellNodeId finished = top.node;
-        const std::int64_t finished_low = visits[finished].lowlink;
-        const std::int64_t finished_index = visits[finished].index;
+        TarjanVisit* finished = top.visit;
         frames.pop_back();
 
-        if (finished_low == finished_index) {
+        if (finished->lowlink == finished->index) {
           // Root of an SCC — pop everything down to `finished`.
+          const std::size_t component_index = sccs.size();
           std::vector<CellNodeId> component;
           while (true) {
-            CellNodeId popped = dfs_component_stack.back();
+            const std::pair<CellNodeId, TarjanVisit*> popped = dfs_component_stack.back();
             dfs_component_stack.pop_back();
-            visits[popped].on_stack = false;
-            component.push_back(popped);
-            if (popped == finished) {
+            popped.second->on_stack = false;
+            popped.second->component = component_index;
+            component.push_back(popped.first);
+            if (popped.second == finished) {
               break;
             }
           }
@@ -620,12 +650,8 @@ std::vector<std::vector<CellNodeId>> DepGraph::tarjan_scc_subset(
           sccs.push_back(std::move(component));
         }
 
-        if (!frames.empty()) {
-          CellNodeId parent = frames.back().node;
-          std::int64_t& parent_low = visits[parent].lowlink;
-          if (finished_low < parent_low) {
-            parent_low = finished_low;
-          }
+        if (!frames.empty() && finished->lowlink < frames.back().visit->lowlink) {
+          frames.back().visit->lowlink = finished->lowlink;
         }
       }
     }
@@ -636,30 +662,20 @@ std::vector<std::vector<CellNodeId>> DepGraph::tarjan_scc_subset(
   // The order decides which of two overlapping spill producers with no edge
   // between them commits first, so it is re-derived from the edge set and
   // the addresses alone.
-  return canonical_component_order(std::move(sccs), nodes);
+  return canonical_component_order(std::move(sccs), visits);
 }
 
-std::vector<std::vector<CellNodeId>> DepGraph::canonical_component_order(
-    std::vector<std::vector<CellNodeId>> sccs, const std::unordered_set<CellNodeId, CellNodeIdHash>& nodes) const {
+std::vector<std::vector<CellNodeId>> DepGraph::canonical_component_order(std::vector<std::vector<CellNodeId>> sccs,
+                                                                         const TarjanVisits& visits) const {
   const std::size_t count = sccs.size();
-  // Component index per member.
-  std::unordered_map<CellNodeId, std::size_t, CellNodeIdHash> component_of;
-  for (std::size_t i = 0; i < count; ++i) {
-    for (const CellNodeId member : sccs[i]) {
-      component_of.emplace(member, i);
-    }
-  }
   std::vector<std::vector<std::size_t>> successors(count);
   std::vector<std::size_t> in_degree(count, 0U);
   for (std::size_t i = 0; i < count; ++i) {
     for (const CellNodeId member : sccs[i]) {
       for (const CellNodeId dependency : dependencies_of_ref(member)) {
-        if (nodes.count(dependency) == 0U) {
-          continue;
-        }
-        const auto it = component_of.find(dependency);
-        if (it != component_of.end() && it->second != i) {
-          successors[it->second].push_back(i);
+        const auto it = visits.find(dependency);
+        if (it != visits.end() && it->second.component != i) {
+          successors[it->second.component].push_back(i);
           ++in_degree[i];
         }
       }

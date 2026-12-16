@@ -362,17 +362,12 @@ bool RecalcEngine::resolve_closure_candidates_locked() {
 }
 
 bool RecalcEngine::has_graph_cycle_locked(bool count_visits) const {
-  std::unordered_set<CellNodeId, CellNodeIdHash> nodes;
-  graph_.collect_nodes(&nodes);
+  std::uint64_t visited = 0U;
+  const bool cyclic = graph_.has_cycle(&visited);
   if (count_visits) {
-    closure_visits_ += static_cast<std::uint64_t>(nodes.size());
+    closure_visits_ += visited;
   }
-  for (const std::vector<CellNodeId>& component : graph_.tarjan_scc_subset(nodes)) {
-    if (is_cyclic_component(component, graph_)) {
-      return true;
-    }
-  }
-  return false;
+  return cyclic;
 }
 
 bool RecalcEngine::candidate_closes_cycle_locked(CellNodeId candidate,
