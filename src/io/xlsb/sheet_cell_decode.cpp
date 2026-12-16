@@ -68,17 +68,18 @@ namespace detail {
 /// model instead surfaces through that record's own disposition, so the
 /// loss is still reported — just not as a decode failure here.
 std::string DecodeFormulaText(ByteSpan ptg_bytes, ByteSpan rgcb, const std::vector<std::string>& sheet_names,
-                              const std::vector<XlsbName>& name_table, const std::vector<XlsbSheetRange>& sheet_ranges,
-                              const XlsbExternalBooks& external_books, std::size_t sheet_index, std::uint32_t row,
-                              std::uint32_t col, std::uint32_t* undecoded_formula_count,
-                              const std::vector<TableMetadata>* tables) {
+                              const std::vector<XlsbName>& name_table, const std::vector<std::size_t>& host_local_names,
+                              const std::vector<XlsbSheetRange>& sheet_ranges, const XlsbExternalBooks& external_books,
+                              std::size_t sheet_index, std::uint32_t row, std::uint32_t col,
+                              std::uint32_t* undecoded_formula_count, const std::vector<TableMetadata>* tables) {
   if (IsAnchorShellFormula(ptg_bytes)) {
     return {};
   }
   Arena arena(kDefaultArenaChunkBytes, kMaxLoadArenaBytes);
   parser::FormulaWhitespace whitespace;
   auto ast_or = decode_ptgs(ptg_bytes, rgcb, arena, sheet_names, name_table, sheet_ranges, external_books,
-                            static_cast<std::int32_t>(sheet_index), std::nullopt, &whitespace, tables);
+                            static_cast<std::int32_t>(sheet_index), std::nullopt, &whitespace, tables,
+                            /*sx_name=*/nullptr, &host_local_names);
   if (!ast_or) {
     StructuredLog("xlsb.formula.not_decoded")
         .field("sheet_index", static_cast<std::int64_t>(sheet_index))

@@ -382,6 +382,8 @@ struct SheetDecodeInputs {
   std::deque<std::string>& text_storage;
   const std::vector<std::string>& sheet_names;
   const std::vector<XlsbName>& name_table;
+  // `local_name_positions(name_table, sheet_index)`, shared by the sheet's formulas.
+  const std::vector<std::size_t>& host_local_names;
   const std::vector<XlsbSheetRange>& sheet_ranges;
   const XlsbExternalBooks& external_books;
   std::uint32_t* undecoded_formula_count;
@@ -664,9 +666,9 @@ Expected<RecordDisposition, Error> DispatchSheetRecord(const XlsbRecord& rec, Xl
       ByteSpan rgce;
       ByteSpan rgcb;
       RETURN_IF_ERROR(ReadCellParsedFormula(p, "formula", &rgce, &rgcb));
-      const std::string formula_text =
-          DecodeFormulaText(rgce, rgcb, in.sheet_names, in.name_table, in.sheet_ranges, in.external_books, sheet_index,
-                            state.current_row, col.col, in.undecoded_formula_count, &wb.tables());
+      const std::string formula_text = DecodeFormulaText(
+          rgce, rgcb, in.sheet_names, in.name_table, in.host_local_names, in.sheet_ranges, in.external_books,
+          sheet_index, state.current_row, col.col, in.undecoded_formula_count, &wb.tables());
       RETURN_IF_ERROR(ChargeLoad(state, sheet_index,
                                  sheet_load_write_bytes(wb.sheet(sheet_index), state.current_row, col.col, true),
                                  col.col));
@@ -748,9 +750,9 @@ Expected<RecordDisposition, Error> DispatchSheetRecord(const XlsbRecord& rec, Xl
       ByteSpan rgce;
       ByteSpan rgcb;
       RETURN_IF_ERROR(ReadCellParsedFormula(p, "BrtArrFmla", &rgce, &rgcb));
-      const std::string formula_text =
-          DecodeFormulaText(rgce, rgcb, in.sheet_names, in.name_table, in.sheet_ranges, in.external_books, sheet_index,
-                            rw_first, col_first, in.undecoded_formula_count, &wb.tables());
+      const std::string formula_text = DecodeFormulaText(rgce, rgcb, in.sheet_names, in.name_table, in.host_local_names,
+                                                         in.sheet_ranges, in.external_books, sheet_index, rw_first,
+                                                         col_first, in.undecoded_formula_count, &wb.tables());
       if (formula_text.empty()) {
         return RecordDisposition::kModelled;
       }
@@ -848,8 +850,11 @@ Expected<SheetDecodeState, Error> DecodeSheetBin(
     std::optional<std::size_t> verbatim_value_entries, std::uint64_t max_cell_bytes) {
   SheetDecodeState state(max_cell_bytes);
   const FeatureFormulaReadContext feature_ctx{sheet_names, name_table, sheet_ranges, external_books, sheet_index};
-  const SheetDecodeInputs inputs{sst_entries, sst_phonetic, sst_phonetic_props, text_storage,           sheet_names,
-                                 name_table,  sheet_ranges, external_books,     undecoded_formula_count};
+  const std::vector<std::size_t> host_local_names =
+      local_name_positions(name_table, static_cast<std::int32_t>(sheet_index));
+  const SheetDecodeInputs inputs{
+      sst_entries, sst_phonetic,     sst_phonetic_props, text_storage,   sheet_names,
+      name_table,  host_local_names, sheet_ranges,       external_books, undecoded_formula_count};
   ByteSpan cursor{body.data(), body.size()};
   while (cursor.size > 0) {
     const std::uint8_t* const framed = cursor.data;

@@ -317,11 +317,22 @@ struct IxtiTarget {
 
 }  // namespace
 
+std::vector<std::size_t> local_name_positions(const std::vector<XlsbName>& name_table, std::int32_t itab) {
+  std::vector<std::size_t> positions;
+  for (std::size_t i = 0; i < name_table.size(); ++i) {
+    if (name_table[i].itab == itab) {
+      positions.push_back(i);
+    }
+  }
+  return positions;
+}
+
 Expected<parser::AstNode*, Error> decode_ptgs(
     ByteSpan ptgs, ByteSpan rgcb, Arena& arena, const std::vector<std::string>& sheet_names,
     const std::vector<XlsbName>& name_table, const std::vector<XlsbSheetRange>& sheet_ranges,
     const XlsbExternalBooks& external_books, std::int32_t host_itab, std::optional<PtgBaseCell> base,
-    parser::FormulaWhitespace* whitespace, const std::vector<TableMetadata>* tables, const SxNameOperandHook& sx_name) {
+    parser::FormulaWhitespace* whitespace, const std::vector<TableMetadata>* tables, const SxNameOperandHook& sx_name,
+    const std::vector<std::size_t>* host_local_names) {
   std::vector<parser::AstNode*> stack;
   // Add-in PtgNameX operands awaiting their PtgFuncVar(255) callee; any left over refuses the formula.
   std::unordered_set<const parser::AstNode*> addin_name_refs;
@@ -513,22 +524,19 @@ Expected<parser::AstNode*, Error> decode_ptgs(
   };
 
   // Indices into `name_table` of the host sheet's local records, built on first use.
-  std::optional<std::vector<std::size_t>> host_local;
+  std::optional<std::vector<std::size_t>> built_host_local;
   // True when a local record of the host sheet answers to `name`, hiding the workbook-scope entry of that name.
   auto hidden_by_host_local = [&](std::string_view name) -> bool {
-    if (!host_local.has_value()) {
-      host_local.emplace();
-      for (std::size_t i = 0; i < name_table.size(); ++i) {
-        if (name_table[i].itab == host_itab) {
-          host_local->push_back(i);
-        }
-      }
+    if (host_local_names == nullptr) {
+      built_host_local.emplace(local_name_positions(name_table, host_itab));
+      host_local_names = &*built_host_local;
     }
-    if (host_local->empty()) {
+    const std::vector<std::size_t>& host_local = *host_local_names;
+    if (host_local.empty()) {
       return false;
     }
-    return sheet_names::resolve_by(host_local->size(), [&](std::size_t i, sheet_names::Fold fold) {
-             return sheet_names::same(name_table[(*host_local)[i]].name, name, fold);
+    return sheet_names::resolve_by(host_local.size(), [&](std::size_t i, sheet_names::Fold fold) {
+             return sheet_names::same(name_table[host_local[i]].name, name, fold);
            }) != sheet_names::kNotFound;
   };
 

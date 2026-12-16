@@ -197,6 +197,10 @@ using SxNameOperandHook = std::function<Expected<parser::AstNode*, Error>(std::u
 /// `sx_name`, when given, builds the operand a `PtgSxName` token stands for from
 /// its u32 name index; without it that token is `kIoXlsbUnsupportedPtg`.
 ///
+/// `host_local_names`, when given, is `local_name_positions(name_table,
+/// host_itab)`, built once by a caller decoding many formulas of one sheet;
+/// without it the decoder builds it on first need.
+///
 /// Errors:
 ///   * `kIoXlsbUnsupportedPtg` — a token outside the supported set
 ///     (PtgTbl, unsupported `PtgNameX`, PtgMemFunc materialisation/...), or a 3-D
@@ -211,7 +215,11 @@ Expected<parser::AstNode*, Error> decode_ptgs(
     const std::vector<XlsbName>& name_table, const std::vector<XlsbSheetRange>& sheet_ranges,
     const XlsbExternalBooks& external_books, std::int32_t host_itab = -1,
     std::optional<PtgBaseCell> base = std::nullopt, parser::FormulaWhitespace* whitespace = nullptr,
-    const std::vector<TableMetadata>* tables = nullptr, const SxNameOperandHook& sx_name = nullptr);
+    const std::vector<TableMetadata>* tables = nullptr, const SxNameOperandHook& sx_name = nullptr,
+    const std::vector<std::size_t>* host_local_names = nullptr);
+
+/// Positions in `name_table` of the entries local to sheet `itab`, in table order.
+std::vector<std::size_t> local_name_positions(const std::vector<XlsbName>& name_table, std::int32_t itab);
 
 }  // namespace xlsb
 }  // namespace io

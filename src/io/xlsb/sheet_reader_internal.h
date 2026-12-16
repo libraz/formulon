@@ -62,11 +62,12 @@ RecordDisposition ResolveUnmodelledRecord(SheetDecodeState& state, XlsbRecordTyp
                                           std::size_t size);
 
 /// Decodes a cell's `rgce` Ptg stream into formula text, or empty when it cannot.
+/// `host_local_names` is `local_name_positions(name_table, sheet_index)`.
 std::string DecodeFormulaText(ByteSpan ptg_bytes, ByteSpan rgcb, const std::vector<std::string>& sheet_names,
-                              const std::vector<XlsbName>& name_table, const std::vector<XlsbSheetRange>& sheet_ranges,
-                              const XlsbExternalBooks& external_books, std::size_t sheet_index, std::uint32_t row,
-                              std::uint32_t col, std::uint32_t* undecoded_formula_count,
-                              const std::vector<TableMetadata>* tables);
+                              const std::vector<XlsbName>& name_table, const std::vector<std::size_t>& host_local_names,
+                              const std::vector<XlsbSheetRange>& sheet_ranges, const XlsbExternalBooks& external_books,
+                              std::size_t sheet_index, std::uint32_t row, std::uint32_t col,
+                              std::uint32_t* undecoded_formula_count, const std::vector<TableMetadata>* tables);
 
 /// Column + style-table index decoded by `ReadCellHeader`.
 struct CellHeaderInfo {

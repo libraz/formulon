@@ -170,6 +170,12 @@ TEST(XlsbPtgCodec, WorkbookNameHiddenByAHostLocalNameDecodesSelfBookQualified) {
     auto decoded = decode_ptgs(ByteSpan{rgce.data(), rgce.size()}, {}, arena, sheets, c.names, {}, {}, c.host);
     ASSERT_TRUE(static_cast<bool>(decoded)) << (decoded ? "" : decoded.error().message);
     EXPECT_EQ(parser::format_formula(*decoded.value()), c.want) << "ilbl=" << int{c.ilbl} << " host=" << c.host;
+    // The host sheet's local names handed in by a sheet reader resolve the same way.
+    const std::vector<std::size_t> host_local = local_name_positions(c.names, c.host);
+    auto shared = decode_ptgs(ByteSpan{rgce.data(), rgce.size()}, {}, arena, sheets, c.names, {}, {}, c.host,
+                              std::nullopt, nullptr, nullptr, nullptr, &host_local);
+    ASSERT_TRUE(static_cast<bool>(shared)) << (shared ? "" : shared.error().message);
+    EXPECT_EQ(parser::format_formula(*shared.value()), c.want) << "ilbl=" << int{c.ilbl} << " host=" << c.host;
   }
 }
 TEST(XlsbPtgCodec, WorkbookNameHiddenByTheHostLocalNameEncodesPtgName) {
