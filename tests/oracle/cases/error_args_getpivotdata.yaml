@@ -1,0 +1,69 @@
+suite: error_args_getpivotdata
+description: >
+  GETPIVOTDATA answers an error in a field name ahead of the argument-shape #REF!; an error in an item or an error read from a cell as the data field does not propagate.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - id: gpd_00
+    setup: &grid
+      A1: 1.0
+      A2: 2.0
+      A3: 3.0
+      B1: 4.0
+      B2: 5.0
+      B3: 6.0
+      D1: "=1+\"a\""
+      D2: "=NA()"
+      D3: "=1/0"
+      F1: 1.0
+      F2: "=NA()"
+      F3: 3.0
+      G1: 45000.0
+      G2: 45031.0
+      G3: 45062.0
+    formula: "=GETPIVOTDATA(\"x\",A1,D3)"
+    formula_cell: E10
+  - id: gpd_01
+    setup: *grid
+    formula: "=GETPIVOTDATA(\"x\",A1,\"f\",D3)"
+    formula_cell: E10
+  - id: gpd_02
+    setup: *grid
+    formula: "=GETPIVOTDATA(D3,A1)"
+    formula_cell: E10
+  - id: gpd_03
+    setup: *grid
+    formula: "=GETPIVOTDATA(\"x\",D3)"
+    formula_cell: E10
+  - id: gpd_04
+    setup: *grid
+    formula: "=GETPIVOTDATA(\"x\",A1,\"f\",\"i\",D3)"
+    formula_cell: E10
+  - id: gpd_05
+    setup: *grid
+    formula: "=GETPIVOTDATA(\"x\",A1,\"f\",\"i\",\"g\",D3)"
+    formula_cell: E10
+  - id: gpd_06
+    setup: *grid
+    formula: "=GETPIVOTDATA(1,1,D1,D2)"
+    formula_cell: E10
+  - id: gpd_07
+    setup: *grid
+    formula: "=GETPIVOTDATA(1,1,\"f\",D3)"
+    formula_cell: E10
+  - id: gpd_08
+    setup: *grid
+    formula: "=GETPIVOTDATA(1,1,D2)"
+    formula_cell: E10
+  - id: gpd_09
+    setup: *grid
+    formula: "=GETPIVOTDATA(\"x\",A1,\"f\")"
+    formula_cell: E10
+  - id: gpd_10
+    setup: *grid
+    formula: "=GETPIVOTDATA(\"x\",\"y\")"
+    formula_cell: E10
+  - id: gpd_11
+    setup: *grid
+    formula: "=GETPIVOTDATA(\"x\",A1,1,D3)"
+    formula_cell: E10

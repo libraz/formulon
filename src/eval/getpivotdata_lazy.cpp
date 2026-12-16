@@ -265,8 +265,8 @@ Value eval_getpivotdata_lazy(const parser::AstNode& call, Arena& arena, const Fu
                              const EvalContext& ctx) {
   const std::uint32_t arity = call.as_call_arity();
   // Required: data_field + pivot_anchor. Optional: any number of
-  // (field, item) pairs; total count after the first 2 must be even.
-  if (arity < 2U || ((arity - 2U) % 2U) != 0U) {
+  // (field, item) pairs; an unpaired trailing field is #REF!, after the field errors below.
+  if (arity < 2U) {
     return Value::error(kPivotRefError);
   }
 
@@ -297,6 +297,17 @@ Value eval_getpivotdata_lazy(const parser::AstNode& call, Arena& arena, const Fu
     if (v.is_error()) {
       return v;
     }
+  }
+
+  // An error in a field name propagates ahead of the argument-shape #REF! and the pivot lookup;
+  // an error in an item does not.
+  for (std::uint32_t i = 2U; i < arity; i += 2U) {
+    const Value field = eval_node(call.as_call_arg(i), arena, registry, ctx);
+    if (field.is_error()) {
+      return field;
+    }
+  }
+  if (anchor == nullptr || ((arity - 2U) % 2U) != 0U) {
     return Value::error(kPivotRefError);
   }
 
@@ -309,14 +320,6 @@ Value eval_getpivotdata_lazy(const parser::AstNode& call, Arena& arena, const Fu
       return Value::error(kPivotRefError);
     }
     sheet_name = ctx.current_sheet()->name();
-  }
-
-  // An error in a field name propagates ahead of the pivot lookup.
-  for (std::uint32_t i = 2U; i < arity; i += 2U) {
-    const Value field = eval_node(call.as_call_arg(i), arena, registry, ctx);
-    if (field.is_error()) {
-      return field;
-    }
   }
 
   // 3. Locate the pivot table covering (sheet, row, col).

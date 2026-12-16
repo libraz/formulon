@@ -609,6 +609,28 @@ TEST(GetPivotDataLazy, FieldItemErrorPropagates) {
   EXPECT_EQ(v.as_error(), ErrorCode::Div0);
 }
 
+TEST(GetPivotDataLazy, FieldErrorPrecedesTheShapeRef) {
+  Workbook wb = BuildBasicWorkbook();
+  EvalState state;
+  const EvalContext ctx(wb, wb.sheet(0), state);
+  // A field's error answers ahead of an unpaired trailing field and of a non-reference anchor.
+  const Value unpaired = EvalWith("=GETPIVOTDATA(\"Sum of Amount\", A3, 1/0)", ctx);
+  ASSERT_TRUE(unpaired.is_error());
+  EXPECT_EQ(unpaired.as_error(), ErrorCode::Div0);
+  const Value value_anchor = EvalWith("=GETPIVOTDATA(1, 1, NA(), \"North\")", ctx);
+  ASSERT_TRUE(value_anchor.is_error());
+  EXPECT_EQ(value_anchor.as_error(), ErrorCode::NA);
+}
+
+TEST(GetPivotDataLazy, ItemErrorDoesNotPropagate) {
+  Workbook wb = BuildBasicWorkbook();
+  EvalState state;
+  const EvalContext ctx(wb, wb.sheet(0), state);
+  const Value v = EvalWith("=GETPIVOTDATA(1, 1, \"Region\", 1/0)", ctx);
+  ASSERT_TRUE(v.is_error());
+  EXPECT_EQ(v.as_error(), ErrorCode::Ref);
+}
+
 TEST(GetPivotDataLazy, NonRefAnchorWithErrorPropagates) {
   Workbook wb = BuildBasicWorkbook();
   EvalState state;

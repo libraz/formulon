@@ -117,6 +117,14 @@ entries:
     prefer: formulon
     first_noted: 2026-08-05
     last_verified_excel_version: "16.112.1"
+  - id: gpd_04
+    applies_to: [mac]
+    mode: skip-oracle
+    cause: excel-no-value
+    reason: "=GETPIVOTDATA(\"x\",A1,\"f\",\"i\",D3): Excel discards a five-argument GETPIVOTDATA at entry (it accepts three arguments or an even count), observed by entering it and reading the formula back empty. Formulon's entry check refuses the same count. The field and item error order it was written for is captured by the four- and six-argument cases of the suite."
+    prefer: formulon
+    first_noted: 2026-12-17
+    last_verified_excel_version: "16.115.2"
   - ids:
       - weeknum_invalid_type_is_num
       - weeknum_return_type_negative
