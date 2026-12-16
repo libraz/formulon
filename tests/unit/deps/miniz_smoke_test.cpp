@@ -90,4 +90,44 @@ TEST(MinizSmoke, InMemoryZipRoundTrip) {
   mz_free(archive_ptr);
 }
 
+// Bitwise CRC-32 reference the table-driven mz_crc32 must reproduce.
+std::uint32_t ReferenceCrc32(std::uint32_t crc, const unsigned char* p, std::size_t n) {
+  crc = ~crc;
+  for (std::size_t i = 0; i < n; ++i) {
+    crc ^= p[i];
+    for (int bit = 0; bit < 8; ++bit) {
+      crc = (crc >> 1) ^ (0xEDB88320U & (0U - (crc & 1U)));
+    }
+  }
+  return ~crc;
+}
+
+TEST(MinizSmoke, Crc32MatchesTheBitwiseReference) {
+  const unsigned char check[] = {'1', '2', '3', '4', '5', '6', '7', '8', '9'};
+  EXPECT_EQ(mz_crc32(MZ_CRC32_INIT, check, sizeof(check)), 0xCBF43926UL);
+  EXPECT_EQ(mz_crc32(MZ_CRC32_INIT, nullptr, 0), static_cast<mz_ulong>(MZ_CRC32_INIT));
+  EXPECT_EQ(mz_crc32(0x12345678UL, nullptr, 0), 0x12345678UL);
+
+  unsigned char buf[203];
+  std::uint32_t x = 0x9E3779B9U;
+  for (unsigned char& b : buf) {
+    x = x * 1664525U + 1013904223U;
+    b = static_cast<unsigned char>(x >> 24);
+  }
+  // Every start offset and length up to the buffer end, so each alignment and
+  // each tail length after the eight-byte steps is exercised.
+  for (std::size_t off = 0; off < 9; ++off) {
+    for (std::size_t len = 0; off + len <= sizeof(buf); ++len) {
+      ASSERT_EQ(mz_crc32(MZ_CRC32_INIT, buf + off, len), ReferenceCrc32(0, buf + off, len))
+          << "off=" << off << " len=" << len;
+    }
+  }
+  // Chained calls continue a running checksum.
+  for (std::size_t split = 0; split <= sizeof(buf); ++split) {
+    const mz_ulong head = mz_crc32(MZ_CRC32_INIT, buf, split);
+    ASSERT_EQ(mz_crc32(head, buf + split, sizeof(buf) - split), ReferenceCrc32(0, buf, sizeof(buf)))
+        << "split=" << split;
+  }
+}
+
 }  // namespace

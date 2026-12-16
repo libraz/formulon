@@ -52,6 +52,11 @@ endif()
 # path) linked into the WASM module.
 target_compile_definitions(${_FORMULON_MINIZ_TARGET} PRIVATE MINIZ_NO_STDIO)
 
+# miniz's own CRC-32 walks one byte per table lookup; archive reads and writes
+# checksum every part, so a slice-by-8 replacement is compiled into the target.
+target_compile_definitions(${_FORMULON_MINIZ_TARGET} PRIVATE USE_EXTERNAL_MZCRC)
+target_sources(${_FORMULON_MINIZ_TARGET} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../src/io/zip_crc32.cpp")
+
 # Built for size in WASM: -6 KB of code, zip read and write times within noise (measured 2026-11-22).
 if(EMSCRIPTEN)
   target_compile_options(${_FORMULON_MINIZ_TARGET} PRIVATE "$<$<NOT:$<CONFIG:Debug>>:-Oz>")
