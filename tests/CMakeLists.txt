@@ -1078,6 +1078,12 @@ add_test(
   COMMAND ${FORMULON_TEST_PYTHON} -m tools.oracle.coverage_gap_test
   WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
 )
+# Case setup values Excel would not store as written: YAML 1.1 exponent strings, subnormals.
+add_test(
+  NAME OracleCaseSchema
+  COMMAND ${FORMULON_TEST_PYTHON} -m tools.oracle.case_schema_test
+  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+)
 
 add_subdirectory(integration)
 add_subdirectory(concurrency)

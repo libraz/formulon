@@ -174,6 +174,30 @@ class Suite:
     cases: List[Case]
 
 
+# A float in exponent form that YAML 1.1 (PyYAML) leaves as a string: no dot, or an
+# unsigned exponent. As shorthand it would silently become a text cell.
+_YAML11_EXPONENT_STRING = re.compile(r"^[+-]?(\d+\.?\d*|\.\d+)[eE][+-]?\d+$")
+
+
+_DBL_MIN = sys.float_info.min
+
+
+def _refuse_written_subnormal(record: Dict[str, Any], *, where: str) -> None:
+    """Excel stores a subnormal written into a cell or loaded from a file as 0, and
+    a subnormal formula literal parses to 0; only arithmetic produces one. Literals
+    are cut to 15 significant digits first, so DBL_MIN itself cannot be written."""
+    if record.get("kind") != "number":
+        return
+    v = record.get("value")
+    if isinstance(v, float) and v != 0.0 and abs(v) < _DBL_MIN:
+        hi = f"{2.3e-308 + abs(v):.14E}"
+        form = f"={hi}-2.3E-308" if v > 0 else f"=2.3E-308-{hi}"
+        raise ValueError(
+            f"{where}: {v!r} is subnormal; Excel stores it as 0. Produce it as the difference of"
+            f" two normal literals of at most 15 significant digits, e.g. '{form}'"
+        )
+
+
 def _normalise_value(raw: Any, *, where: str) -> Dict[str, Any]:
     """Canonicalise a shorthand setup value or author-expect into {kind,...}.
 
@@ -199,6 +223,11 @@ def _normalise_value(raw: Any, *, where: str) -> Dict[str, Any]:
     if isinstance(raw, str):
         if raw.startswith("="):
             return {"kind": "formula", "formula": raw}
+        if _YAML11_EXPONENT_STRING.match(raw):
+            raise ValueError(
+                f"{where}: {raw!r} loads as text, not a number (YAML 1.1 needs a dot and a signed"
+                f" exponent, e.g. 1.0E-160); write {{kind: text, value: {raw!r}}} if text is intended"
+            )
         return {"kind": "text", "value": raw}
     if isinstance(raw, dict):
         if "kind" not in raw:
@@ -367,6 +396,7 @@ def load_suite(path: Path) -> Suite:
             if not isinstance(addr, str):
                 raise ValueError(f"{path}: case '{cid}' setup key must be a string A1 address")
             setup[addr] = _normalise_value(value, where=f"case '{cid}', setup[{addr}]")
+            _refuse_written_subnormal(setup[addr], where=f"{path}: case '{cid}', setup[{addr}]")
 
         merges = _normalise_merges(raw.get("merges"), where=f"case '{cid}'")
         names = _normalise_names(raw.get("names"), where=f"case '{cid}'")
