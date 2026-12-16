@@ -196,6 +196,22 @@ def _parse_node_registrations(source: Path) -> list[Registration]:
     return registrations
 
 
+def _parse_works_disposed(header: Path, node: list[Registration]) -> list[str]:
+    """JS names of the methods `Workbook::WorksDisposed` lets run on a disposed workbook."""
+    text = header.read_text(encoding="utf-8")
+    match = re.search(r"static bool WorksDisposed\(InstanceMethod method\) \{(.*?)\n  \}", text, re.S)
+    if match is None:
+        raise GuardGenerationError(f"{header}: cannot locate Workbook::WorksDisposed")
+    by_cpp = {registration.cpp_name: registration.js_name for registration in node}
+    names = re.findall(r"&Workbook::(\w+)", match.group(1))
+    if not names:
+        raise GuardGenerationError(f"{header}: Workbook::WorksDisposed names no method")
+    missing = [name for name in names if name not in by_cpp]
+    if missing:
+        raise GuardGenerationError(f"{header}: WorksDisposed names unregistered methods {missing}")
+    return sorted(by_cpp[name] for name in names)
+
+
 def _validate_masks(js_name: str, masks: tuple[int, ...], source: Path, offset: int) -> None:
     optional_null_index = MASK_NAMES.index("optionalNull")
     optional = masks[MASK_NAMES.index("optionalU32")] | masks[MASK_NAMES.index("optionalU64")]
@@ -333,6 +349,7 @@ def _build_metadata(
     static: set[str],
     handle: dict[str, list[object]] | None = None,
     names: dict[str, list[str]] | None = None,
+    works_disposed: list[str] | None = None,
 ) -> dict[str, object]:
     return {
         "nodeRegistrationCount": len(node),
@@ -341,6 +358,7 @@ def _build_metadata(
         "static": {name: dict(STATIC_FUNCTION_GUARDS[name]) for name in sorted(static)},
         "free": {name: dict(FREE_FUNCTION_GUARDS.get(name, {})) for name in sorted(free)},
         "wasmExcluded": sorted(NODE_ONLY_METHODS),
+        "worksDisposed": list(works_disposed or []),
     }
 
 
@@ -489,7 +507,22 @@ def _render(metadata: dict[str, object]) -> str:
     return receiver;
   }}
 
-  function makeCallableWrapper(call, original, spec, trackWorkbookCall, overloadLeaf = false) {{
+  // As the Node dispatcher: a disposed workbook is refused before its arguments are read, except by the methods
+  // `Workbook::WorksDisposed` names.
+  const worksDisposed = new Set(metadata.worksDisposed);
+
+  function receiverDisposed(receiver) {{
+    try {{
+      return receiver !== null && typeof receiver === 'object' && receiver.disposed === true;
+    }} catch (error) {{
+      // A deleted embind object: the native call reports it as before.
+      return false;
+    }}
+  }}
+
+  function makeCallableWrapper(
+    call, original, spec, trackWorkbookCall, overloadLeaf = false, refuseDisposed = false,
+  ) {{
     const wrapped = function (...args) {{
       const receiverKey = trackWorkbookCall ? receiverStateKey(this) : null;
       const receiverTracked = receiverKey !== null;
@@ -503,6 +536,9 @@ def _render(metadata: dict[str, object]) -> str:
         if (hostCallback && (trackWorkbookCall || call[0].startsWith('Workbook.')) &&
             (hostCallback !== true || !hostCallbackMembers.has(call[0]))) {{
           throw pendingError({{ kind: 3, code: 4005, context: '', message: hostCallbackMessage }});
+        }}
+        if (refuseDisposed && receiverDisposed(this)) {{
+          throw pendingError({{ kind: 3, code: 7000, context: '', message: 'the workbook is disposed' }});
         }}
         validateArguments(call, args, spec);
         const busy = module[progressCallbackKey];
@@ -545,7 +581,7 @@ def _render(metadata: dict[str, object]) -> str:
     return wrapped;
   }}
 
-  function guardOverloadTable(call, name, original, table, spec, trackWorkbookCall) {{
+  function guardOverloadTable(call, name, original, table, spec, trackWorkbookCall, refuseDisposed) {{
     if (!Array.isArray(table)) {{
       throw new TypeError('cannot guard non-array overload table ' + name);
     }}
@@ -562,7 +598,7 @@ def _render(metadata: dict[str, object]) -> str:
       // Leaf wrappers intentionally do not copy or inspect another
       // overloadTable. Current embind leaves are terminal functions; keeping
       // this non-recursive makes cycles fail closed at the dispatcher edge.
-      guarded[index] = makeCallableWrapper(call, entry, spec, trackWorkbookCall, true);
+      guarded[index] = makeCallableWrapper(call, entry, spec, trackWorkbookCall, true, refuseDisposed);
     }}
     return guarded;
   }}
@@ -574,14 +610,15 @@ def _render(metadata: dict[str, object]) -> str:
       throw new TypeError('cannot guard non-function binding ' + name);
     }}
     const original = descriptor.value;
-    const wrapped = makeCallableWrapper(call, original, spec, trackWorkbookCall);
+    const refuseDisposed = trackWorkbookCall && !worksDisposed.has(name);
+    const wrapped = makeCallableWrapper(call, original, spec, trackWorkbookCall, false, refuseDisposed);
     const overloadDescriptor = Object.getOwnPropertyDescriptor(original, 'overloadTable');
     if (overloadDescriptor) {{
       if (!Object.prototype.hasOwnProperty.call(overloadDescriptor, 'value')) {{
         throw new TypeError('cannot guard accessor overload table ' + name);
       }}
       const guardedTable =
-        guardOverloadTable(call, name, original, overloadDescriptor.value, spec, trackWorkbookCall);
+        guardOverloadTable(call, name, original, overloadDescriptor.value, spec, trackWorkbookCall, refuseDisposed);
       Object.defineProperty(wrapped, 'overloadTable', {{ ...overloadDescriptor, value: guardedTable }});
     }}
     Object.defineProperty(target, name, {{ ...descriptor, value: wrapped }});
@@ -738,7 +775,10 @@ def generate(node_source: Path, wasm_source: Path, output: Path) -> None:
     _check_surface(specs, wasm)
     free = _parse_free_functions(wasm_source)
     static = _parse_static_functions(wasm_source)
-    metadata = _build_metadata(node, specs, _sheet_methods(wasm), free, static, _handle_methods(wasm), _param_names())
+    works_disposed = _parse_works_disposed(node_source.parent / "workbook_class.h", node)
+    metadata = _build_metadata(
+        node, specs, _sheet_methods(wasm), free, static, _handle_methods(wasm), _param_names(), works_disposed
+    )
     rendered = _render(metadata)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(rendered, encoding="utf-8")
