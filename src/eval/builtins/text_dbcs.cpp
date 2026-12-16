@@ -152,24 +152,82 @@ bool read_byte_budget_args(const Value* args, std::uint32_t arity, std::string* 
   return true;
 }
 
-Value leftb_utf16(const Value* args, std::uint32_t arity, Arena& arena) {
+// LEFTB / RIGHTB outside a DBCS profile: `slice` over UTF-16 units.
+Value byte_budget_utf16(const Value* args, std::uint32_t arity, Arena& arena,
+                        Value (*slice)(const std::string&, int, TextIndexUnit, Arena&)) {
   std::string src;
   std::uint64_t budget = 0;
   Value early = Value::blank();
   if (!read_byte_budget_args(args, arity, &src, &budget, &early)) {
     return early;
   }
-  return text_detail::left_in(src, static_cast<int>(budget), TextIndexUnit::kUtf16Units, arena);
+  return slice(src, static_cast<int>(budget), TextIndexUnit::kUtf16Units, arena);
 }
 
-Value rightb_utf16(const Value* args, std::uint32_t arity, Arena& arena) {
-  std::string src;
-  std::uint64_t budget = 0;
-  Value early = Value::blank();
-  if (!read_byte_budget_args(args, arity, &src, &budget, &early)) {
-    return early;
+// The `budget`-byte window of `src` from 1-based DBCS byte `start_byte`. A
+// start inside a 2-byte character becomes a space consuming one byte; a
+// character straddling the last byte of the budget becomes a space and ends
+// the window. A start past the end of the text gives "".
+Value dbcs_byte_window(const std::string& src, std::uint64_t start_byte, std::uint64_t budget, DbcsCodepage codepage,
+                       Arena& arena) {
+  std::uint64_t cursor = 0;  // Bytes consumed so far (DBCS byte index).
+  std::size_t i = 0;
+  std::string out;
+  out.reserve(src.size());
+  std::uint64_t used = 0;
+  bool started = false;
+
+  while (i < src.size()) {
+    const text_detail::Utf8Step step = text_detail::next_utf8_step(src, i, codepage);
+    const auto cost = static_cast<std::uint64_t>(step.dbcs_bytes);
+    const std::uint64_t char_start = cursor + 1;   // 1-based byte position of this char.
+    const std::uint64_t char_end = cursor + cost;  // 1-based byte position of final byte.
+    if (!started) {
+      if (char_end < start_byte) {
+        // Entire character is before the window.
+        cursor += cost;
+        i += step.byte_len;
+        continue;
+      }
+      // This character either starts at `start_byte` or straddles it.
+      if (char_start == start_byte) {
+        started = true;
+        // Fall through to the "consume within budget" path below.
+      } else {
+        // Start falls strictly inside a multi-byte character. Emit a head
+        // space pad consuming 1 byte of budget, skip the remainder of this
+        // character, and continue.
+        out.push_back(' ');
+        used += 1;
+        cursor += cost;
+        i += step.byte_len;
+        started = true;
+        if (used == budget) {
+          return Value::text(arena.intern(out));
+        }
+        continue;
+      }
+    }
+    // Inside the window.
+    if (used + cost <= budget) {
+      out.append(src, i, step.byte_len);
+      used += cost;
+      cursor += cost;
+      i += step.byte_len;
+      if (used == budget) {
+        break;
+      }
+    } else {
+      if (straddles_last_byte(used, budget, cost)) {
+        out.push_back(' ');
+      }
+      break;
+    }
   }
-  return text_detail::right_in(src, static_cast<int>(budget), TextIndexUnit::kUtf16Units, arena);
+  if (!started) {
+    return Value::text({});
+  }
+  return Value::text(arena.intern(out));
 }
 
 }  // namespace
@@ -193,40 +251,15 @@ Value Lenb(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 // space in its place and stop.
 Value Leftb(const Value* args, std::uint32_t arity, Arena& arena) {
   if (!uses_dbcs_profile()) {
-    return leftb_utf16(args, arity, arena);
+    return byte_budget_utf16(args, arity, arena, &text_detail::left_in);
   }
-  const DbcsCodepage codepage = dbcs_codepage();
   std::string src;
   std::uint64_t budget = 0;
   Value early = Value::blank();
   if (!read_byte_budget_args(args, arity, &src, &budget, &early)) {
     return early;
   }
-  std::uint64_t used = 0;
-  std::string out;
-  out.reserve(src.size());
-  std::size_t i = 0;
-  while (i < src.size()) {
-    const Utf8Step step = next_utf8_step(src, i, codepage);
-    const auto cost = static_cast<std::uint64_t>(step.dbcs_bytes);
-    if (used + cost <= budget) {
-      out.append(src, i, step.byte_len);
-      used += cost;
-      i += step.byte_len;
-      if (used == budget) {
-        break;
-      }
-    } else {
-      // Character would overflow the budget. If we have exactly 1 byte
-      // remaining and the character is a multi-byte (cost >= 2) char, pad
-      // with a single ASCII space. Otherwise stop cleanly.
-      if (straddles_last_byte(used, budget, cost)) {
-        out.push_back(' ');
-      }
-      break;
-    }
-  }
-  return Value::text(arena.intern(out));
+  return dbcs_byte_window(src, 1U, budget, dbcs_codepage(), arena);
 }
 
 // RIGHTB(text, [num_bytes=1]) - mirror of LEFTB. Walk the byte stream once
@@ -235,7 +268,7 @@ Value Leftb(const Value* args, std::uint32_t arity, Arena& arena) {
 // straddle the window boundary on the left edge, emit an ASCII space.
 Value Rightb(const Value* args, std::uint32_t arity, Arena& arena) {
   if (!uses_dbcs_profile()) {
-    return rightb_utf16(args, arity, arena);
+    return byte_budget_utf16(args, arity, arena, &text_detail::right_in);
   }
   const DbcsCodepage codepage = dbcs_codepage();
   std::string src;
@@ -300,69 +333,7 @@ Value Midb(const Value* args, std::uint32_t arity, Arena& arena) {
   if (length == 0) {
     return Value::text({});
   }
-  const auto start_byte = static_cast<std::uint64_t>(start);  // 1-based
-  const auto budget = static_cast<std::uint64_t>(length);
-
-  // Walk characters and track byte cursor.
-  std::uint64_t cursor = 0;  // Bytes consumed so far (DBCS byte index).
-  std::size_t i = 0;
-  std::string out;
-  out.reserve(src.size());
-  std::uint64_t used = 0;
-  bool started = false;
-
-  while (i < src.size()) {
-    const Utf8Step step = next_utf8_step(src, i, codepage);
-    const auto cost = static_cast<std::uint64_t>(step.dbcs_bytes);
-    const std::uint64_t char_start = cursor + 1;   // 1-based byte position of this char.
-    const std::uint64_t char_end = cursor + cost;  // 1-based byte position of final byte.
-    if (!started) {
-      if (char_end < start_byte) {
-        // Entire character is before the window.
-        cursor += cost;
-        i += step.byte_len;
-        continue;
-      }
-      // This character either starts at `start_byte` or straddles it.
-      if (char_start == start_byte) {
-        started = true;
-        // Fall through to the "consume within budget" path below.
-      } else {
-        // Start falls strictly inside a multi-byte character. Emit a head
-        // space pad consuming 1 byte of budget, skip the remainder of this
-        // character, and continue.
-        out.push_back(' ');
-        used += 1;
-        cursor += cost;
-        i += step.byte_len;
-        started = true;
-        if (used == budget) {
-          return Value::text(arena.intern(out));
-        }
-        continue;
-      }
-    }
-    // Inside the window.
-    if (used + cost <= budget) {
-      out.append(src, i, step.byte_len);
-      used += cost;
-      cursor += cost;
-      i += step.byte_len;
-      if (used == budget) {
-        break;
-      }
-    } else {
-      if (straddles_last_byte(used, budget, cost)) {
-        out.push_back(' ');
-      }
-      break;
-    }
-  }
-  // If the start was past the end of the text we emit nothing.
-  if (!started) {
-    return Value::text({});
-  }
-  return Value::text(arena.intern(out));
+  return dbcs_byte_window(src, static_cast<std::uint64_t>(start), static_cast<std::uint64_t>(length), codepage, arena);
 }
 
 // Builds the per-character DBCS map for a UTF-8 byte sequence. Each entry
