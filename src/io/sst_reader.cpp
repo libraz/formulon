@@ -20,6 +20,7 @@
 #include <string_view>
 #include <vector>
 
+#include "io/ooxml_defs.h"
 #include "io/xml_utils.h"
 #include "phonetic.h"
 #include "pugixml.hpp"
@@ -35,7 +36,7 @@ Expected<SharedStringTable, Error> read_shared_strings(std::vector<std::uint8_t>
   // `doc` is a body local and `sst_bytes` a parameter, so the buffer the
   // DOM aliases is destroyed after the DOM that points into it.
   pugi::xml_document doc;
-  RETURN_IF_ERROR(load_xml_buffer_inplace(doc, sst_bytes, "sst_reader", "sharedStrings.xml"));
+  RETURN_IF_ERROR(load_xml_part_inplace(doc, sst_bytes, "sst_reader", "sharedStrings.xml", kNsSpreadsheetMl));
   pugi::xml_node root = doc.child("sst");
   if (!root) {
     return make_error(FormulonErrorCode::kIoXmlParse, "sharedStrings.xml: missing <sst> root",
