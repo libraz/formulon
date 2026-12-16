@@ -54,6 +54,9 @@ inline constexpr std::string_view kNsDynamicArray =
     "http://schemas.microsoft.com/office/spreadsheetml/2017/dynamicarray";
 inline constexpr std::string_view kNsRichData = "http://schemas.microsoft.com/office/spreadsheetml/2017/richdata";
 inline constexpr std::string_view kNsXr3 = "http://schemas.microsoft.com/office/spreadsheetml/2016/revision3";
+inline constexpr std::string_view kNsVml = "urn:schemas-microsoft-com:vml";
+inline constexpr std::string_view kNsVmlOffice = "urn:schemas-microsoft-com:office:office";
+inline constexpr std::string_view kNsVmlExcel = "urn:schemas-microsoft-com:office:excel";
 
 /// A namespace and the prefix Excel writes it under. A part is read in this
 /// spelling whatever prefixes its producer chose: the DOM is rewritten by

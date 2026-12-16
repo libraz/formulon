@@ -8,16 +8,35 @@
 #include <utility>
 
 #include "column_width.h"
+#include "io/comments_reader.h"
 #include "io/worksheet_child_refs.h"
 #include "utils/number_text.h"
 
 namespace formulon::io {
 namespace {
 
-constexpr std::string_view kShapeOpen = "<v:shape ";
-constexpr std::string_view kShapeClose = "</v:shape>";
-constexpr std::string_view kAnchorOpen = "<x:Anchor>";
-constexpr std::string_view kAnchorClose = "</x:Anchor>";
+/// The tags this file looks for, spelled with the prefixes the text declares (`v:` and `x:` in a cut shape).
+struct VmlTags {
+  explicit VmlTags(std::string_view text) {
+    const VmlPrefixes p = vml_prefixes(text);
+    shape_open = "<" + p.v + ":shape ";
+    shape_close = "</" + p.v + ":shape>";
+    anchor_open = "<" + p.x + ":Anchor>";
+    anchor_close = "</" + p.x + ":Anchor>";
+    client_data = "<" + p.x + ":ClientData";
+    move_with_cells = "<" + p.x + ":MoveWithCells";
+    size_with_cells = "<" + p.x + ":SizeWithCells";
+    rel_id = p.o + ":relid=\"";
+  }
+  std::string shape_open;
+  std::string shape_close;
+  std::string anchor_open;
+  std::string anchor_close;
+  std::string client_data;
+  std::string move_with_cells;
+  std::string size_with_cells;
+  std::string rel_id;
+};
 
 /// `x:Anchor` fields: left column, its offset, top row, its offset, right
 /// column, its offset, bottom row, its offset.
@@ -97,15 +116,15 @@ void SetStyleGeometry(std::string& tag, const AnchorFields& fields, const LineOf
 }
 
 // Moves one shape's anchor; returns false when the shape is left as it was.
-bool RemapShape(std::string& shape, const StructuralEdit& edit, const LineOffsetPt& offset_pt) {
-  const std::size_t data = shape.find("<x:ClientData");
+bool RemapShape(std::string& shape, const VmlTags& tags, const StructuralEdit& edit, const LineOffsetPt& offset_pt) {
+  const std::size_t data = shape.find(tags.client_data);
   if (data == std::string::npos || shape.find("ObjectType=\"Note\"", data) != std::string::npos ||
-      shape.find("<x:MoveWithCells", data) != std::string::npos) {
+      shape.find(tags.move_with_cells, data) != std::string::npos) {
     return false;
   }
-  const std::size_t open = shape.find(kAnchorOpen, data);
-  const std::size_t text_at = open == std::string::npos ? open : open + kAnchorOpen.size();
-  const std::size_t close = open == std::string::npos ? open : shape.find(kAnchorClose, text_at);
+  const std::size_t open = shape.find(tags.anchor_open, data);
+  const std::size_t text_at = open == std::string::npos ? open : open + tags.anchor_open.size();
+  const std::size_t close = open == std::string::npos ? open : shape.find(tags.anchor_close, text_at);
   AnchorFields fields{};
   if (close == std::string::npos || !ParseAnchor(std::string_view(shape).substr(text_at, close - text_at), fields)) {
     return false;
@@ -113,7 +132,7 @@ bool RemapShape(std::string& shape, const StructuralEdit& edit, const LineOffset
   const std::size_t axis = edit.row_axis ? 2U : 0U;
   AnchorLine from{static_cast<std::uint32_t>(fields[axis]), fields[axis + 1U]};
   AnchorLine to{static_cast<std::uint32_t>(fields[axis + 4U]), fields[axis + 5U]};
-  move_cell_anchor(from, to, shape.find("<x:SizeWithCells", data) == std::string::npos, edit);
+  move_cell_anchor(from, to, shape.find(tags.size_with_cells, data) == std::string::npos, edit);
   const AnchorFields before = fields;
   fields[axis] = from.line;
   fields[axis + 1U] = from.offset;
@@ -140,16 +159,16 @@ bool RemapShape(std::string& shape, const StructuralEdit& edit, const LineOffset
 
 std::vector<std::string> remove_vml_shapes(std::string& shapes, const std::vector<std::uint32_t>& shape_ids) {
   constexpr std::string_view kIdPrefix = "id=\"_x0000_s";
-  constexpr std::string_view kRelId = "o:relid=\"";
+  const VmlTags tags(shapes);
   std::vector<std::string> image_rel_ids;
   std::string out;
   std::size_t copied = 0;
-  for (std::size_t at = shapes.find(kShapeOpen); at != std::string::npos; at = shapes.find(kShapeOpen, at)) {
-    const std::size_t close = shapes.find(kShapeClose, at);
+  for (std::size_t at = shapes.find(tags.shape_open); at != std::string::npos; at = shapes.find(tags.shape_open, at)) {
+    const std::size_t close = shapes.find(tags.shape_close, at);
     if (close == std::string::npos) {
       break;
     }
-    const std::size_t end = close + kShapeClose.size();
+    const std::size_t end = close + tags.shape_close.size();
     const std::string_view shape = std::string_view(shapes).substr(at, end - at);
     const std::size_t id_at = shape.substr(0, shape.find('>')).find(kIdPrefix);
     std::uint32_t id = 0;
@@ -159,8 +178,8 @@ std::vector<std::string> remove_vml_shapes(std::string& shapes, const std::vecto
       at = end;
       continue;
     }
-    if (const std::size_t rel = shape.find(kRelId); rel != std::string_view::npos) {
-      const std::size_t value = rel + kRelId.size();
+    if (const std::size_t rel = shape.find(tags.rel_id); rel != std::string_view::npos) {
+      const std::size_t value = rel + tags.rel_id.size();
       image_rel_ids.emplace_back(shape.substr(value, shape.find('"', value) - value));
     }
     out.append(shapes, copied, at - copied);
@@ -179,25 +198,26 @@ std::vector<std::string> remove_vml_shapes(std::string& shapes, const std::vecto
 }
 
 bool vml_has_shapes(std::string_view shapes) {
-  return shapes.find(kShapeOpen) != std::string_view::npos;
+  return shapes.find(VmlTags(shapes).shape_open) != std::string_view::npos;
 }
 
 bool remap_vml_anchors(std::string& shapes, const StructuralEdit& edit, const LineOffsetPt& offset_pt) {
   if (edit.band.has_value() || edit.count == 0U) {
     return false;
   }
+  const VmlTags tags(shapes);
   bool changed = false;
   std::string out;
   out.reserve(shapes.size());
   std::size_t copied = 0;
-  for (std::size_t at = shapes.find(kShapeOpen); at != std::string::npos; at = shapes.find(kShapeOpen, at)) {
-    const std::size_t close = shapes.find(kShapeClose, at);
+  for (std::size_t at = shapes.find(tags.shape_open); at != std::string::npos; at = shapes.find(tags.shape_open, at)) {
+    const std::size_t close = shapes.find(tags.shape_close, at);
     if (close == std::string::npos) {
       break;
     }
-    const std::size_t end = close + kShapeClose.size();
+    const std::size_t end = close + tags.shape_close.size();
     std::string shape = shapes.substr(at, end - at);
-    if (RemapShape(shape, edit, offset_pt)) {
+    if (RemapShape(shape, tags, edit, offset_pt)) {
       out.append(shapes, copied, at - copied).append(shape);
       copied = end;
       changed = true;

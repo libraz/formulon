@@ -6,6 +6,7 @@
 
 #include "io/comments_reader.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -99,6 +100,163 @@ Expected<std::vector<CellComment>, Error> read_comments(const std::vector<std::u
 
 namespace {
 
+bool IsVmlSpace(char ch) {
+  return ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n';
+}
+
+/// Each `xmlns:<prefix>="<uri>"` of `vml` in text order.
+template <typename Fn>
+void ForEachPrefixDeclaration(std::string_view vml, Fn&& fn) {
+  constexpr std::string_view kDecl = "xmlns:";
+  for (std::size_t at = vml.find(kDecl); at != std::string_view::npos; at = vml.find(kDecl, at + 1U)) {
+    const std::size_t name_at = at + kDecl.size();
+    const std::size_t eq = vml.find('=', name_at);
+    if (eq == std::string_view::npos || eq + 1U >= vml.size()) {
+      return;
+    }
+    const char quote = vml[eq + 1U];
+    const std::size_t value_end = quote == '"' || quote == '\'' ? vml.find(quote, eq + 2U) : std::string_view::npos;
+    const std::string_view name = vml.substr(name_at, eq - name_at);
+    if (value_end == std::string_view::npos || name.empty() ||
+        name.find_first_of(" \t\r\n<>/") != std::string_view::npos) {
+      continue;
+    }
+    fn(name, vml.substr(eq + 2U, value_end - eq - 2U));
+  }
+}
+
+}  // namespace
+
+VmlPrefixes vml_prefixes(std::string_view vml) {
+  VmlPrefixes out;
+  bool seen_v = false;
+  bool seen_o = false;
+  bool seen_x = false;
+  ForEachPrefixDeclaration(vml, [&](std::string_view name, std::string_view uri) {
+    const auto take = [&](bool& seen, std::string& slot) {
+      if (!seen) {
+        seen = true;
+        slot = std::string(name);
+      }
+    };
+    if (uri == kNsVml) {
+      take(seen_v, out.v);
+    } else if (uri == kNsVmlOffice) {
+      take(seen_o, out.o);
+    } else if (uri == kNsVmlExcel) {
+      take(seen_x, out.x);
+    }
+  });
+  return out;
+}
+
+std::string canonical_vml_prefixes(std::string_view vml) {
+  // Source prefix -> canonical prefix, for every prefix that changes.
+  std::unordered_map<std::string, std::string> renames;
+  std::vector<std::string> declared;
+  ForEachPrefixDeclaration(vml, [&](std::string_view name, std::string_view uri) {
+    declared.emplace_back(name);
+    const std::string_view canonical = uri == kNsVml         ? std::string_view("v")
+                                       : uri == kNsVmlOffice ? std::string_view("o")
+                                       : uri == kNsVmlExcel  ? std::string_view("x")
+                                                             : std::string_view();
+    if (!canonical.empty() && name != canonical) {
+      renames.emplace(std::string(name), std::string(canonical));
+    } else if (canonical.empty() && (name == "v" || name == "o" || name == "x")) {
+      renames.emplace(std::string(name), std::string());
+    }
+  });
+  if (renames.empty()) {
+    return std::string(vml);
+  }
+  // A foreign namespace bound to `v`, `o` or `x` moves to the first free `<name>_`, `<name>__`, ...
+  for (auto& [from, to] : renames) {
+    if (!to.empty()) {
+      continue;
+    }
+    to = from + "_";
+    while (std::find(declared.begin(), declared.end(), to) != declared.end()) {
+      to.push_back('_');
+    }
+  }
+  std::string out;
+  out.reserve(vml.size());
+  // Appends an element, attribute or `xmlns:` declaration name with its prefix respelled.
+  const auto append_name = [&](std::string_view name) {
+    constexpr std::string_view kDecl = "xmlns:";
+    const bool decl = name.compare(0, kDecl.size(), kDecl) == 0;
+    const std::string_view body = decl ? name.substr(kDecl.size()) : name;
+    const std::size_t colon = decl ? body.size() : body.find(':');
+    const auto hit = colon == std::string_view::npos ? renames.end() : renames.find(std::string(body.substr(0, colon)));
+    if (hit == renames.end()) {
+      out.append(name);
+      return;
+    }
+    out.append(decl ? kDecl : std::string_view()).append(hit->second).append(body.substr(colon));
+  };
+  std::size_t at = 0;
+  while (at < vml.size()) {
+    const std::size_t lt = vml.find('<', at);
+    if (lt == std::string_view::npos) {
+      out.append(vml.substr(at));
+      break;
+    }
+    out.append(vml.substr(at, lt - at));
+    const std::string_view rest = vml.substr(lt);
+    // Comments, CDATA, declarations and processing instructions are copied as they are.
+    std::string_view skip_to;
+    if (rest.compare(0, 4, "<!--") == 0) {
+      skip_to = "-->";
+    } else if (rest.compare(0, 9, "<![CDATA[") == 0) {
+      skip_to = "]]>";
+    } else if (rest.size() > 1U && (rest[1] == '!' || rest[1] == '?')) {
+      skip_to = ">";
+    }
+    if (!skip_to.empty()) {
+      const std::size_t end = vml.find(skip_to, lt + 2U);
+      const std::size_t stop = end == std::string_view::npos ? vml.size() : end + skip_to.size();
+      out.append(vml.substr(lt, stop - lt));
+      at = stop;
+      continue;
+    }
+    // A tag: its name, then each attribute name outside quoted values.
+    std::size_t i = lt + 1U;
+    if (i < vml.size() && vml[i] == '/') {
+      ++i;
+    }
+    out.append(vml.substr(lt, i - lt));
+    std::size_t name_end = i;
+    while (name_end < vml.size() && !IsVmlSpace(vml[name_end]) && vml[name_end] != '>' && vml[name_end] != '/') {
+      ++name_end;
+    }
+    append_name(vml.substr(i, name_end - i));
+    i = name_end;
+    while (i < vml.size() && vml[i] != '>') {
+      const char ch = vml[i];
+      if (ch == '"' || ch == '\'') {
+        const std::size_t close = vml.find(ch, i + 1U);
+        const std::size_t stop = close == std::string_view::npos ? vml.size() : close + 1U;
+        out.append(vml.substr(i, stop - i));
+        i = stop;
+      } else if (IsVmlSpace(ch) || ch == '/' || ch == '=') {
+        out.push_back(ch);
+        ++i;
+      } else {
+        std::size_t end = i;
+        while (end < vml.size() && !IsVmlSpace(vml[end]) && vml[end] != '=' && vml[end] != '>' && vml[end] != '/') {
+          ++end;
+        }
+        append_name(vml.substr(i, end - i));
+        i = end;
+      }
+    }
+    at = i;
+  }
+  return out;
+}
+
+namespace {
+
 constexpr std::string_view kShapeOpen = "<v:shape ";
 constexpr std::string_view kShapeClose = "</v:shape>";
 
@@ -151,7 +309,9 @@ bool ParseInt(std::string_view text, std::int64_t& out) {
 
 }  // namespace
 
-void apply_vml_note_shapes(std::string_view vml, std::vector<CellComment>& comments) {
+void apply_vml_note_shapes(std::string_view source, std::vector<CellComment>& comments) {
+  const std::string canonical = canonical_vml_prefixes(source);
+  const std::string_view vml = canonical;
   // The first comment at a cell takes its shape.
   std::unordered_map<std::uint64_t, std::size_t> by_cell;
   by_cell.reserve(comments.size());
@@ -214,7 +374,9 @@ void apply_vml_note_shapes(std::string_view vml, std::vector<CellComment>& comme
   }
 }
 
-std::string vml_non_note_shapes(std::string_view vml) {
+std::string vml_non_note_shapes(std::string_view source) {
+  const std::string canonical = canonical_vml_prefixes(source);
+  const std::string_view vml = canonical;
   constexpr std::string_view kTypeOpen = "<v:shapetype";
   constexpr std::string_view kTypeClose = "</v:shapetype>";
   std::string out;

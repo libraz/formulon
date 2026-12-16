@@ -11,7 +11,9 @@
 #include "gtest/gtest.h"
 #include "io/comments_reader.h"
 #include "io/comments_writer.h"
+#include "io/vml_anchor_edit.h"
 #include "sheet.h"
+#include "sheet_metadata.h"
 #include "support/roundtrip_symmetry.h"
 
 #ifndef FORMULON_FIXTURES_DIR
@@ -257,6 +259,70 @@ TEST(CommentsRoundTrip, FormControlsSurviveARegeneratedDrawing) {
   EXPECT_NE(same_block.find("<o:idmap v:ext=\"edit\" data=\"1\"/>"), std::string::npos) << same_block;
   EXPECT_NE(same_block.find("<v:shape id=\"_x0000_s1025\""), std::string::npos) << same_block;
   EXPECT_EQ(same_block.find("_x0000_s1026"), same_block.rfind("_x0000_s1026")) << same_block;
+}
+
+constexpr char kRespelledDecls[] =
+    "<xml xmlns:vv=\"urn:schemas-microsoft-com:vml\" xmlns:oo=\"urn:schemas-microsoft-com:office:office\""
+    " xmlns:xx=\"urn:schemas-microsoft-com:office:excel\">";
+
+TEST(VmlPrefixes, RespelledPrefixesReadAsExcelsSpelling) {
+  const std::string source = std::string(kRespelledDecls) +
+                             "<vv:shape id=\"s\" style='margin-left:1pt;x:y' oo:spid=\"a:b\"><!-- vv:c -->"
+                             "<xx:ClientData ObjectType=\"Note\"><xx:Row>1</xx:Row></xx:ClientData></vv:shape></xml>";
+  EXPECT_EQ(canonical_vml_prefixes(source),
+            "<xml xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\""
+            " xmlns:x=\"urn:schemas-microsoft-com:office:excel\">"
+            "<v:shape id=\"s\" style='margin-left:1pt;x:y' o:spid=\"a:b\"><!-- vv:c -->"
+            "<x:ClientData ObjectType=\"Note\"><x:Row>1</x:Row></x:ClientData></v:shape></xml>");
+  const VmlPrefixes prefixes = vml_prefixes(source);
+  EXPECT_EQ(prefixes.v, "vv");
+  EXPECT_EQ(prefixes.o, "oo");
+  EXPECT_EQ(prefixes.x, "xx");
+
+  // A foreign namespace bound to `x` gives the name up; Excel's own spelling is copied unchanged.
+  EXPECT_EQ(
+      canonical_vml_prefixes("<xml xmlns:x=\"urn:foreign\" xmlns:e=\"urn:schemas-microsoft-com:office:excel\">"
+                             "<x:a/><e:Row>1</e:Row></xml>"),
+      "<xml xmlns:x_=\"urn:foreign\" xmlns:x=\"urn:schemas-microsoft-com:office:excel\"><x_:a/><x:Row>1</x:Row></xml>");
+  const std::string excel = "<xml xmlns:v=\"urn:schemas-microsoft-com:vml\"><v:shape id=\"s\"/></xml>";
+  EXPECT_EQ(canonical_vml_prefixes(excel), excel);
+}
+
+TEST(VmlPrefixes, NotesAndFormControlsReadFromARespelledDrawing) {
+  const std::string checkbox =
+      "<vv:shape id=\"_x0000_s1026\" type=\"#_x0000_t201\"><xx:ClientData ObjectType=\"Checkbox\">"
+      "<xx:Row>4</xx:Row><xx:Column>1</xx:Column></xx:ClientData></vv:shape>";
+  const std::string note =
+      "<vv:shape id=\"s\" style=\"visibility:visible\"><xx:ClientData ObjectType=\"Note\"><xx:Anchor>1, 15, 0, 2, 3, "
+      "15, 4, 4</xx:Anchor><xx:Row>0</xx:Row><xx:Column>0</xx:Column></xx:ClientData></vv:shape>";
+  const std::string source = std::string(kRespelledDecls) + note + checkbox + "</xml>";
+  std::vector<CellComment> comments(1);
+  apply_vml_note_shapes(source, comments);
+  EXPECT_TRUE(comments[0].visible);
+  EXPECT_TRUE(comments[0].has_box);
+  EXPECT_EQ(comments[0].vml_shape, NoteShape(0, 0, "visibility:visible"));
+  EXPECT_EQ(vml_non_note_shapes(source),
+            "<v:shape id=\"_x0000_s1026\" type=\"#_x0000_t201\"><x:ClientData ObjectType=\"Checkbox\">"
+            "<x:Row>4</x:Row><x:Column>1</x:Column></x:ClientData></v:shape>\n");
+}
+
+TEST(VmlPrefixes, ARetainedRespelledDrawingIsEditedInItsOwnSpelling) {
+  const std::string shape =
+      "<vv:shape id=\"_x0000_s1025\" style='margin-left:0pt;margin-top:0pt;width:10pt;height:10pt'>"
+      "<vv:imagedata oo:relid=\"rId3\"/><xx:ClientData ObjectType=\"Pict\"><xx:Anchor>0, 0, 3, 0, 1, 0, 5, "
+      "0</xx:Anchor>"
+      "</xx:ClientData></vv:shape>";
+  std::string vml = std::string(kRespelledDecls) + shape + "</xml>";
+  EXPECT_TRUE(vml_has_shapes(vml));
+  StructuralEdit edit;
+  edit.index = 0;
+  edit.count = 2;
+  edit.row_axis = true;
+  ASSERT_TRUE(remap_vml_anchors(vml, edit, [](bool, std::uint32_t line) { return line * 15.0; }));
+  EXPECT_NE(vml.find("<xx:Anchor>0, 0, 5, 0, 1, 0, 7, 0</xx:Anchor>"), std::string::npos) << vml;
+  EXPECT_EQ(vml.find("<x:"), std::string::npos) << vml;
+  EXPECT_EQ(remove_vml_shapes(vml, {1025U}), std::vector<std::string>{"rId3"});
+  EXPECT_FALSE(vml_has_shapes(vml));
 }
 
 const char kRunsFontsXlsx[] = FORMULON_FIXTURES_DIR "/excel/xlsb_parity/notes/runs_fonts.xlsx";

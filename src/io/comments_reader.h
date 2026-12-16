@@ -38,6 +38,22 @@ namespace formulon::io {
 Expected<std::vector<CellComment>, Error> read_comments(const std::vector<std::uint8_t>& bytes,
                                                         std::vector<std::string>* authors = nullptr);
 
+/// The prefixes (no colon) a VML drawing's text declares for the VML, Office
+/// and Excel namespaces; `v`, `o` and `x` for a namespace it does not declare,
+/// as in a shape cut from a drawing.
+struct VmlPrefixes {
+  std::string v = "v";
+  std::string o = "o";
+  std::string x = "x";
+};
+VmlPrefixes vml_prefixes(std::string_view vml);
+
+/// `vml` with its VML, Office and Excel prefixes respelled `v`, `o` and `x`
+/// in element and attribute names and declarations, as Excel writes them; a
+/// different namespace bound to one of those names takes a free name. Excel
+/// reads a drawing by namespace, whatever its prefixes.
+std::string canonical_vml_prefixes(std::string_view vml);
+
 /// Copies visibility, box geometry and the shape's element text from the note
 /// shapes of a comment VML drawing onto the `comments` anchored at the same cells. The drawing is
 /// scanned as text, since Excel's VML is not always well-formed XML.
