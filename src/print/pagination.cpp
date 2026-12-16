@@ -193,6 +193,180 @@ double ComputeScaleFactor(const PageSetup& setup, const PrintableArea& area, dou
   return std::max(kMinScaleFactor, std::min(1.0, factor));
 }
 
+/// Fills the page description that depends only on the page setup.
+void DescribePage(const SheetPrintSettings& settings, const PrintableArea& page_body, PaginationResult* result) {
+  const PageSetup& page_setup = settings.page_setup;
+  const PageMargins& page_margins = settings.page_margins;
+  const PaperDimensions paper = resolve_paper_dimensions(page_setup.paper_size);
+  result->paper.landscape = page_setup.orientation == Orientation::kLandscape;
+  result->paper.width_pt = result->paper.landscape ? paper.height_pt : paper.width_pt;
+  result->paper.height_pt = result->paper.landscape ? paper.width_pt : paper.height_pt;
+  result->paper.known = is_known_paper_size(page_setup.paper_size);
+  result->margins = MarginsPt{inches_to_points(page_margins.left),   inches_to_points(page_margins.right),
+                              inches_to_points(page_margins.top),    inches_to_points(page_margins.bottom),
+                              inches_to_points(page_margins.header), inches_to_points(page_margins.footer)};
+  result->printable = RectPt{result->margins.left, result->margins.top, page_body.width_pt, page_body.height_pt};
+  result->page_order = settings.page_setup.page_order;
+  result->scale = page_setup.fit_to_page ? 1.0 : FixedScaleFactor(page_setup);
+}
+
+/// The rectangles the page grid is walked over, each with the index into the
+/// reported print area it came from. Empty when there is nothing to print.
+struct EffectiveAreas {
+  std::vector<CellRange> areas;
+  std::vector<std::uint32_t> indices;
+};
+
+/// Resolves the rectangles to paginate: the declared print area, or the used
+/// range when none is declared.
+///
+/// Excel's `HPageBreaks` / `VPageBreaks` are populated against the
+/// *populated* region of the print area, not its full geometric span: a
+/// print area whose four corners are blank effectively paginates against
+/// the (possibly much smaller) populated bounding box.
+EffectiveAreas ResolveEffectiveAreas(const Sheet& sheet, const std::vector<CellRange>& print_area) {
+  CellRange used_box;
+  const bool has_used_range = ComputeUsedRange(sheet, &used_box);
+
+  EffectiveAreas effective;
+  if (print_area.empty()) {
+    // No explicit print area: fall back to the used range. An empty
+    // sheet with no print area produces no pages.
+    if (has_used_range) {
+      effective.areas.push_back(used_box);
+      effective.indices.push_back(0U);
+    }
+    return effective;
+  }
+  // An explicit print area paginates as declared. Intersecting it with
+  // the populated box used to look right on cases whose content reaches
+  // the area's corners, but `print_matrix.density_col_sparse_only_a`
+  // (content in column A only, print area A1:H30) shows Excel breaking
+  // at the same columns as the dense case: the declared geometry drives
+  // the page grid, not where the cells happen to be.
+  //
+  // An edge declared at the grid limit is the one exception. A
+  // whole-column (`$A:$A`) or whole-row (`$1:$1`) area names no
+  // geometry on that axis, and honouring it literally would size the
+  // track vectors below -- and the per-area walk that follows them --
+  // to all 1,048,576 rows / 16,384 columns. That is multiple megabytes
+  // of transient allocation on a routine print area, and
+  // `kMaxPaginationPages` cannot hold it back because that check runs
+  // after the walk it would have to prevent. Excel trims such an edge
+  // to the content, so clip it to the populated box; on a sheet with
+  // no populated cell there is nothing to trim to and the rectangle
+  // drops out entirely. A rectangle left empty by the clip (its
+  // declared start lies past the content) contributes no pages, and a
+  // sheet whose rectangles all drop out produces none.
+  for (std::size_t area_index = 0; area_index < print_area.size(); ++area_index) {
+    const CellRange& r = print_area[area_index];
+    CellRange clipped = r;
+    if (r.last_row >= a1::kLastRow) {
+      if (!has_used_range) {
+        continue;
+      }
+      clipped.last_row = used_box.last_row;
+    }
+    if (r.last_col >= a1::kLastCol) {
+      if (!has_used_range) {
+        continue;
+      }
+      clipped.last_col = used_box.last_col;
+    }
+    if (clipped.first_row > clipped.last_row || clipped.first_col > clipped.last_col) {
+      continue;
+    }
+    effective.areas.push_back(clipped);
+    effective.indices.push_back(static_cast<std::uint32_t>(area_index));
+  }
+  return effective;
+}
+
+/// Excel reserves a title band of at least 5 default rows when print-title
+/// rows are enabled: 1, 3 and 5 repeated rows over A1:D40 all break at
+/// row 39, which the raw title heights (15 / 45 / 75 pt) cannot produce.
+constexpr double kMinTitleReserveRows = 5.0;
+
+/// Model-space size of the repeated print titles.
+struct TitleExtent {
+  double height = 0.0;
+  double width = 0.0;
+};
+
+/// Sums the repeated title rows and columns in model points. `row_heights`
+/// and `col_widths` cover `union_box`; titles outside it are measured anew.
+TitleExtent MeasureTitles(const Sheet& sheet, const PrintTitles& titles, const CellRange& union_box,
+                          const std::vector<double>& row_heights, const std::vector<double>& col_widths,
+                          const ColumnWidthModel& column_geometry, double default_row_h) {
+  TitleExtent extent;
+  if (titles.repeat_rows.has_value()) {
+    const auto [first, last] = *titles.repeat_rows;
+    if (first >= union_box.first_row && last <= union_box.last_row) {
+      for (std::uint32_t row = first; row <= last; ++row) {
+        extent.height += row_heights[static_cast<std::size_t>(row - union_box.first_row)];
+      }
+    } else {
+      const std::vector<double> title_row_heights = row_heights_pt(sheet, first, last, column_geometry);
+      for (const double height : title_row_heights) {
+        extent.height += height;
+      }
+    }
+    // The floor is in model space like the row heights, so it applies before scaling.
+    extent.height = std::max(extent.height, kMinTitleReserveRows * default_row_h);
+  }
+  if (titles.repeat_cols.has_value()) {
+    const auto [first, last] = *titles.repeat_cols;
+    if (first >= union_box.first_col && last <= union_box.last_col) {
+      for (std::uint32_t col = first; col <= last; ++col) {
+        extent.width +=
+            column_chars_to_points(col_widths[static_cast<std::size_t>(col - union_box.first_col)], column_geometry);
+      }
+    } else {
+      const std::vector<double> title_column_widths = column_widths_chars(sheet, first, last, column_geometry);
+      for (const double width : title_column_widths) {
+        extent.width += column_chars_to_points(width, column_geometry);
+      }
+    }
+  }
+  return extent;
+}
+
+/// The track range and scaled extent of each page the walk started on one axis.
+std::vector<PageSpan> PagesOfAxis(const AxisInput& axis, const std::vector<std::uint32_t>& starts,
+                                  std::uint32_t area_last) {
+  std::vector<PageSpan> spans;
+  spans.reserve(starts.size());
+  for (std::size_t i = 0; i < starts.size(); ++i) {
+    PageSpan span;
+    span.first = starts[i];
+    span.last = i + 1 < starts.size() ? starts[i + 1] - 1U : area_last;
+    for (std::uint32_t track = span.first; track <= span.last; ++track) {
+      span.extent_pt += axis.track_sizes[track - axis.first];
+    }
+    spans.push_back(span);
+  }
+  return spans;
+}
+
+/// Sorts and de-duplicates `manual`, then merges it into `automatic`, sorted.
+void MergeManualBreaks(std::vector<std::uint32_t>* automatic, std::vector<std::uint32_t>* manual) {
+  sort_ascending(*manual);
+  manual->erase(std::unique(manual->begin(), manual->end()), manual->end());
+  automatic->insert(automatic->end(), manual->begin(), manual->end());
+  sort_ascending(*automatic);
+}
+
+/// Flags the manual entries of the merged list. A value that is also an
+/// automatic break of another area appears more than once; the first
+/// occurrence is the manual one.
+std::vector<bool> FlagManualBreaks(const std::vector<std::uint32_t>& all, const std::vector<std::uint32_t>& manual) {
+  std::vector<bool> flags(all.size(), false);
+  for (const std::uint32_t value : manual) {
+    flags[static_cast<std::size_t>(std::lower_bound(all.begin(), all.end(), value) - all.begin())] = true;
+  }
+  return flags;
+}
+
 }  // namespace
 
 Expected<PaginationResult, Error> paginate(const Workbook& wb, std::uint32_t sheet_index) {
@@ -218,89 +392,15 @@ Expected<PaginationResult, Error> paginate(const Workbook& wb, std::uint32_t she
   // Page description that depends only on the page setup, so it is reported
   // even for a sheet with nothing to print.
   const SheetPrintSettings& settings = sheet.print_settings();
-  const PageSetup& page_setup = settings.page_setup;
-  const PageMargins& page_margins = settings.page_margins;
-  const PrintableArea page_body = compute_printable_area(page_setup, page_margins);
-  {
-    const PaperDimensions paper = resolve_paper_dimensions(page_setup.paper_size);
-    result.paper.landscape = page_setup.orientation == Orientation::kLandscape;
-    result.paper.width_pt = result.paper.landscape ? paper.height_pt : paper.width_pt;
-    result.paper.height_pt = result.paper.landscape ? paper.width_pt : paper.height_pt;
-    result.paper.known = is_known_paper_size(page_setup.paper_size);
-    result.margins = MarginsPt{inches_to_points(page_margins.left),   inches_to_points(page_margins.right),
-                               inches_to_points(page_margins.top),    inches_to_points(page_margins.bottom),
-                               inches_to_points(page_margins.header), inches_to_points(page_margins.footer)};
-    result.printable = RectPt{result.margins.left, result.margins.top, page_body.width_pt, page_body.height_pt};
-    result.page_order = settings.page_setup.page_order;
-    result.scale = page_setup.fit_to_page ? 1.0 : FixedScaleFactor(page_setup);
-  }
+  const PrintableArea page_body = compute_printable_area(settings.page_setup, settings.page_margins);
+  DescribePage(settings, page_body, &result);
 
-  // Excel's `HPageBreaks` / `VPageBreaks` are populated against the
-  // *populated* region of the print area, not its full geometric span:
-  // a print area whose four corners are blank effectively paginates
-  // against the (possibly much smaller) populated bounding box. Compute
-  // the populated box once so each print-area rectangle can be
-  // intersected with it below.
-  CellRange used_box;
-  const bool has_used_range = ComputeUsedRange(sheet, &used_box);
-
-  std::vector<CellRange> effective_areas;
-  // Index into `result.print_area` each effective area came from.
-  std::vector<std::uint32_t> area_indices;
-  if (result.print_area.empty()) {
-    // No explicit print area: fall back to the used range. An empty
-    // sheet with no print area produces no pages.
-    if (!has_used_range) {
-      return result;
-    }
-    effective_areas.push_back(used_box);
-    area_indices.push_back(0U);
-  } else {
-    // An explicit print area paginates as declared. Intersecting it with
-    // the populated box used to look right on cases whose content reaches
-    // the area's corners, but `print_matrix.density_col_sparse_only_a`
-    // (content in column A only, print area A1:H30) shows Excel breaking
-    // at the same columns as the dense case: the declared geometry drives
-    // the page grid, not where the cells happen to be.
-    //
-    // An edge declared at the grid limit is the one exception. A
-    // whole-column (`$A:$A`) or whole-row (`$1:$1`) area names no
-    // geometry on that axis, and honouring it literally would size the
-    // track vectors below -- and the per-area walk that follows them --
-    // to all 1,048,576 rows / 16,384 columns. That is multiple megabytes
-    // of transient allocation on a routine print area, and
-    // `kMaxPaginationPages` cannot hold it back because that check runs
-    // after the walk it would have to prevent. Excel trims such an edge
-    // to the content, so clip it to the populated box; on a sheet with
-    // no populated cell there is nothing to trim to and the rectangle
-    // drops out entirely. A rectangle left empty by the clip (its
-    // declared start lies past the content) contributes no pages, and a
-    // sheet whose rectangles all drop out produces none.
-    for (std::size_t area_index = 0; area_index < result.print_area.size(); ++area_index) {
-      const CellRange& r = result.print_area[area_index];
-      CellRange clipped = r;
-      if (r.last_row >= a1::kLastRow) {
-        if (!has_used_range) {
-          continue;
-        }
-        clipped.last_row = used_box.last_row;
-      }
-      if (r.last_col >= a1::kLastCol) {
-        if (!has_used_range) {
-          continue;
-        }
-        clipped.last_col = used_box.last_col;
-      }
-      if (clipped.first_row > clipped.last_row || clipped.first_col > clipped.last_col) {
-        continue;
-      }
-      effective_areas.push_back(clipped);
-      area_indices.push_back(static_cast<std::uint32_t>(area_index));
-    }
-    if (effective_areas.empty()) {
-      return result;
-    }
+  const EffectiveAreas effective = ResolveEffectiveAreas(sheet, result.print_area);
+  if (effective.areas.empty()) {
+    return result;
   }
+  const std::vector<CellRange>& effective_areas = effective.areas;
+  const std::vector<std::uint32_t>& area_indices = effective.indices;
 
   // Build the resolved track geometry once for the union extent. The old
   // per-track effective_row_height_pt / effective_column_width_chars calls each re-scanned every
@@ -332,41 +432,10 @@ Expected<PaginationResult, Error> paginate(const Workbook& wb, std::uint32_t she
   // converted below, once the scale is known.
   ASSIGN_OR_RETURN(auto titles_or, resolve_print_titles(wb, sheet_index));
   const PrintTitles& titles = titles_or;
-  double title_height = 0.0;
-  if (titles.repeat_rows.has_value()) {
-    const auto [first, last] = *titles.repeat_rows;
-    if (first >= union_box.first_row && last <= union_box.last_row) {
-      for (std::uint32_t row = first; row <= last; ++row) {
-        title_height += row_heights[static_cast<std::size_t>(row - union_box.first_row)];
-      }
-    } else {
-      const std::vector<double> title_row_heights = row_heights_pt(sheet, first, last, column_geometry);
-      for (const double height : title_row_heights) {
-        title_height += height;
-      }
-    }
-    // Excel reserves a title band of at least 5 default rows when print-title
-    // rows are enabled: 1, 3 and 5 repeated rows over A1:D40 all break at
-    // row 39, which the raw title heights (15 / 45 / 75 pt) cannot produce.
-    // The floor is in model space like the row heights, so it applies before scaling.
-    constexpr double kMinTitleReserveRows = 5.0;
-    title_height = std::max(title_height, kMinTitleReserveRows * default_row_h);
-  }
-  double title_width = 0.0;
-  if (titles.repeat_cols.has_value()) {
-    const auto [first, last] = *titles.repeat_cols;
-    if (first >= union_box.first_col && last <= union_box.last_col) {
-      for (std::uint32_t col = first; col <= last; ++col) {
-        title_width +=
-            column_chars_to_points(col_widths[static_cast<std::size_t>(col - union_box.first_col)], column_geometry);
-      }
-    } else {
-      const std::vector<double> title_column_widths = column_widths_chars(sheet, first, last, column_geometry);
-      for (const double width : title_column_widths) {
-        title_width += column_chars_to_points(width, column_geometry);
-      }
-    }
-  }
+  const TitleExtent title_extent =
+      MeasureTitles(sheet, titles, union_box, row_heights, col_widths, column_geometry, default_row_h);
+  const double title_height = title_extent.height;
+  const double title_width = title_extent.width;
 
   // 3. The model scale factor is shared across every effective area:
   // Excel applies a single sheet-wide `<pageSetup scale>` / `fitToPage`
@@ -464,23 +533,8 @@ Expected<PaginationResult, Error> paginate(const Workbook& wb, std::uint32_t she
     // Pages of this area: the walk's page starts bound each page's track
     // range. Print areas follow one another; within one, `page_order`
     // decides which axis runs fastest.
-    const auto pages_of_axis = [](const AxisInput& axis, const std::vector<std::uint32_t>& starts,
-                                  std::uint32_t area_last) {
-      std::vector<PageSpan> spans;
-      spans.reserve(starts.size());
-      for (std::size_t i = 0; i < starts.size(); ++i) {
-        PageSpan span;
-        span.first = starts[i];
-        span.last = i + 1 < starts.size() ? starts[i + 1] - 1U : area_last;
-        for (std::uint32_t track = span.first; track <= span.last; ++track) {
-          span.extent_pt += axis.track_sizes[track - axis.first];
-        }
-        spans.push_back(span);
-      }
-      return spans;
-    };
-    const std::vector<PageSpan> row_spans = pages_of_axis(row_axis, row_starts, rect.last_row);
-    const std::vector<PageSpan> col_spans = pages_of_axis(col_axis, col_starts, rect.last_col);
+    const std::vector<PageSpan> row_spans = PagesOfAxis(row_axis, row_starts, rect.last_row);
+    const std::vector<PageSpan> col_spans = PagesOfAxis(col_axis, col_starts, rect.last_col);
     const auto emit_page = [&](const PageSpan& rows, const PageSpan& cols) {
       PageLayout page;
       page.area_index = area_indices[static_cast<std::size_t>(&rect - effective_areas.data())];
@@ -518,26 +572,10 @@ Expected<PaginationResult, Error> paginate(const Workbook& wb, std::uint32_t she
   // multi_area_row_stacked_col_break` (two stacked areas that each break
   // before column H) reports v=[3,7,7], one entry per area, so
   // de-duplicating here dropped a break Excel reports.
-  auto merge_manual = [](std::vector<std::uint32_t>* automatic, std::vector<std::uint32_t>* manual) {
-    sort_ascending(*manual);
-    manual->erase(std::unique(manual->begin(), manual->end()), manual->end());
-    automatic->insert(automatic->end(), manual->begin(), manual->end());
-    sort_ascending(*automatic);
-  };
-  merge_manual(&all_h, &manual_h);
-  merge_manual(&all_v, &manual_v);
-
-  // Flag the manual entries. A value that is also an automatic break of
-  // another area appears more than once; the first occurrence is the manual one.
-  const auto flag_manual = [](const std::vector<std::uint32_t>& all, const std::vector<std::uint32_t>& manual) {
-    std::vector<bool> flags(all.size(), false);
-    for (const std::uint32_t value : manual) {
-      flags[static_cast<std::size_t>(std::lower_bound(all.begin(), all.end(), value) - all.begin())] = true;
-    }
-    return flags;
-  };
-  result.h_break_manual = flag_manual(all_h, manual_h);
-  result.v_break_manual = flag_manual(all_v, manual_v);
+  MergeManualBreaks(&all_h, &manual_h);
+  MergeManualBreaks(&all_v, &manual_v);
+  result.h_break_manual = FlagManualBreaks(all_h, manual_h);
+  result.v_break_manual = FlagManualBreaks(all_v, manual_v);
 
   result.h_breaks = std::move(all_h);
   result.v_breaks = std::move(all_v);
