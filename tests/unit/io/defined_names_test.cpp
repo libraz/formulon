@@ -143,9 +143,7 @@ TEST(DefinedNamesReader, InvalidLocalSheetIdsFallBackToWorkbookScope) {
 }
 
 TEST(DefinedNamesReader, HiddenAttributeAcceptsBothLexicalForms) {
-  // Excel-style writers emit `hidden="1"`; pre-2003-style emit
-  // `hidden="true"`. Both must yield true; absent / "false" / "0"
-  // must yield false.
+  // `1` and `true` are hidden; `TRUE` is not an xsd:boolean literal, so it reads as absent, like "false" / "0".
   std::string xml(kXmlDecl);
   xml.append("<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">");
   xml.append("  <definedNames>");
@@ -166,7 +164,7 @@ TEST(DefinedNamesReader, HiddenAttributeAcceptsBothLexicalForms) {
   ASSERT_EQ(names_or.value().size(), 6U);
   EXPECT_TRUE(names_or.value()[0].hidden);
   EXPECT_TRUE(names_or.value()[1].hidden);
-  EXPECT_TRUE(names_or.value()[2].hidden);
+  EXPECT_FALSE(names_or.value()[2].hidden);
   EXPECT_FALSE(names_or.value()[3].hidden);
   EXPECT_FALSE(names_or.value()[4].hidden);
   EXPECT_FALSE(names_or.value()[5].hidden);
@@ -196,7 +194,7 @@ TEST(DefinedNamesReader, HiddenUsesXsdBooleanLexiconAndPreservesPayloads) {
 
   const std::vector<std::string> expected_names = {"one",        "true", "upperTrue", "zero",  "false",
                                                    "upperFalse", "yes",  "on",        "empty", "missing"};
-  const std::vector<bool> expected_hidden = {true, true, true, false, false, false, false, false, false, false};
+  const std::vector<bool> expected_hidden = {true, true, false, false, false, false, false, false, false, false};
   for (std::size_t i = 0; i < expected_names.size(); ++i) {
     EXPECT_EQ(names_or.value()[i].name, expected_names[i]);
     EXPECT_EQ(names_or.value()[i].formula, "SUM(A1, A2)");

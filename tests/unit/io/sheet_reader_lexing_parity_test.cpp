@@ -534,16 +534,16 @@ TEST(SheetReaderLexingParity, LeadingSpaceInRowNumberDropsTheOverride) {
 }
 
 TEST(SheetReaderLexingParity, UppercaseHiddenBooleanAgrees) {
-  // `hidden` is an XSD boolean, whose alphabetic forms are
-  // case-insensitive. The DOM path already accepted `TRUE`; the
-  // streaming path only matched the lowercase spelling.
-  const std::string xml = WrapSheet("<row r=\"3\" hidden=\"TRUE\"><c r=\"A3\"><v>1</v></c></row>");
+  // `hidden` reads exactly `1` / `true` / `0` / `false`; Excel takes `TRUE` as absent, so the row stays shown on
+  // both paths.
+  const std::string xml =
+      WrapSheet("<row r=\"3\" hidden=\"TRUE\" ht=\"20\" customHeight=\"1\"><c r=\"A3\"><v>1</v></c></row>");
   const LoadResult dom = LoadDom(xml);
   const LoadResult sax = LoadSax(xml);
   ASSERT_TRUE(dom.ok);
   EXPECT_TRUE(SameOutcome(dom, sax));
   ASSERT_EQ(dom.rows.size(), 1U);
-  EXPECT_TRUE(dom.rows[0].hidden);
+  EXPECT_FALSE(dom.rows[0].hidden);
 }
 
 TEST(SheetReaderLexingParity, NonFiniteRowHeightDropsTheHeightOnBothPaths) {
