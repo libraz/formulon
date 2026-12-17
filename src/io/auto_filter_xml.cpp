@@ -536,7 +536,10 @@ void append_value_filters(std::string& out, const ValueFilters& values, std::str
   out.push_back('<');
   out.append(prefix);
   out.append("filters");
-  write_attrs(out, kFiltersAttrs, {&values.blank, &values.calendar_type});
+  // Excel's saves drop blank and calendarType from the rich-data form.
+  if (prefix.empty()) {
+    write_attrs(out, kFiltersAttrs, {&values.blank, &values.calendar_type});
+  }
   if (values.values.empty() && values.date_groups.empty()) {
     out.append("/>");
     return;

@@ -474,12 +474,15 @@ TEST(XlsbParityAutoFilterRichDateGroups, AnotherShapeIsOutsideTheModel) {
   }
 }
 
-TEST(XlsbParityAutoFilterRichDateGroups, BlankOrCalendarBesideThemIsReportedUnwritten) {
+TEST(XlsbParityAutoFilterRichDateGroups, BlankOrCalendarBesideThemIsDroppedAsExcelSaves) {
   AutoFilter filter;
   filter.range = MergeRange{0, 0, 9, 0};
   FilterColumn col;
   col.kind = FilterKind::kValues;
   col.values.date_groups.push_back({2024, 1, 1, 0, 0, 0, DateTimeGrouping::kYear});
+  filter.columns = {col};
+  Bytes alone;
+  EXPECT_EQ(emit_auto_filter_block(alone, filter), 0U);
   for (int variant = 0; variant < 2; ++variant) {
     SCOPED_TRACE(variant);
     FilterColumn c = col;
@@ -487,10 +490,8 @@ TEST(XlsbParityAutoFilterRichDateGroups, BlankOrCalendarBesideThemIsReportedUnwr
     c.values.calendar_type = variant == 1 ? "japan" : "";
     filter.columns = {c};
     Bytes out;
-    EXPECT_EQ(emit_auto_filter_block(out, filter), 1U);
-    for (const auto& rec : AsRecords(out)) {
-      EXPECT_NE(rec.first, kBrtBeginFilterColumn);
-    }
+    EXPECT_EQ(emit_auto_filter_block(out, filter), 0U);
+    EXPECT_EQ(AsRecords(out), AsRecords(alone));
   }
 }
 

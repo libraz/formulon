@@ -1277,18 +1277,26 @@ TEST(XlsbTableFidelity, EveryFilterCriterionKindRoundTrips) {
     EXPECT_EQ(serialize_auto_filter(back.value()), serialize_auto_filter(model));
     EXPECT_EQ(cursor.size, 0U);
   }
-  // A blank beside rich-data date groups has no measured record form, so it is reported.
-  std::vector<std::uint8_t> written;
-  EXPECT_EQ(
-      emit_auto_filter_block(
-          written, auto_filter_from_xml(
-                       "<autoFilter ref=\"A1:F9\"><filterColumn colId=\"0\"><extLst>"
-                       "<ext uri=\"{1AD28BCE-077C-4C59-8B6E-1921CE8616D4}\" "
-                       "xmlns:xlrd2=\"http://schemas.microsoft.com/office/spreadsheetml/2017/richdata2\">"
-                       "<xlrd2:filterColumn><xlrd2:filters blank=\"1\"><xlrd2:dateGroupItem year=\"2024\" "
-                       "month=\"3\" dateTimeGrouping=\"month\"/></xlrd2:filters></xlrd2:filterColumn></ext></extLst>"
-                       "</filterColumn></autoFilter>")),
-      1U);
+  // A blank or calendar beside rich-data date groups is dropped by both saves, as Excel's are.
+  const std::string rich_head =
+      "<autoFilter ref=\"A1:F9\"><filterColumn colId=\"0\"><extLst>"
+      "<ext uri=\"{1AD28BCE-077C-4C59-8B6E-1921CE8616D4}\" "
+      "xmlns:xlrd2=\"http://schemas.microsoft.com/office/spreadsheetml/2017/richdata2\"><xlrd2:filterColumn>";
+  const std::string rich_tail =
+      "<xlrd2:dateGroupItem year=\"2024\" month=\"3\" dateTimeGrouping=\"month\"/></xlrd2:filters>"
+      "</xlrd2:filterColumn></ext></extLst></filterColumn></autoFilter>";
+  const AutoFilter alone = auto_filter_from_xml(rich_head + "<xlrd2:filters>" + rich_tail);
+  std::vector<std::uint8_t> expected;
+  EXPECT_EQ(emit_auto_filter_block(expected, alone), 0U);
+  for (const char* filters : {"<xlrd2:filters blank=\"1\">", "<xlrd2:filters calendarType=\"japan\">"}) {
+    SCOPED_TRACE(filters);
+    const AutoFilter beside = auto_filter_from_xml(rich_head + filters + rich_tail);
+    ASSERT_FALSE(beside.is_opaque());
+    std::vector<std::uint8_t> written;
+    EXPECT_EQ(emit_auto_filter_block(written, beside), 0U);
+    EXPECT_EQ(written, expected);
+    EXPECT_EQ(serialize_auto_filter(beside), serialize_auto_filter(alone));
+  }
 }
 
 TEST(XlsbTableFidelity, DateGroupRecordLoadsExactlyWhenItsStatedFieldsAreInRange) {

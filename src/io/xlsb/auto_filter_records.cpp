@@ -468,7 +468,8 @@ void EmitDateGroup(std::vector<std::uint8_t>& out, const DateGroupItem& item) {
   emit_record(out, kBrtAFilterDateGroupItem, payload);
 }
 
-/// Text values and date groups in the rich-data form, the column and filters blocks each in an FRT block.
+/// Text values and date groups in the rich-data form, the column and filters blocks each in an FRT block. A blank or
+/// calendar beside them is not written, as Excel's saves drop both.
 void EmitRichFilters(std::vector<std::uint8_t>& out, const ValueFilters& values) {
   std::vector<std::uint8_t> frt;
   emit_u32(frt, kRichFilterFrt);
@@ -520,12 +521,6 @@ ColumnFate FateOf(const FilterColumn& col) {
     case FilterKind::kColor:
       // Excel saves no column for a colour criterion without a format.
       return col.color.dxf_id ? ColumnFate::kWritten : ColumnFate::kDropped;
-    case FilterKind::kValues:
-      // The rich date-group form is written as Excel writes it with text values beside the groups; with a blank or
-      // calendar beside them it is not.
-      return !IsRichDateGroups(col.values) || (!col.values.blank && col.values.calendar_type.empty())
-                 ? ColumnFate::kWritten
-                 : ColumnFate::kDeferred;
     case FilterKind::kTop10:
       // Excel writes the threshold it computed from the data; the model has none until a save that applied it.
       return col.top10.filter_val ? ColumnFate::kWritten : ColumnFate::kDeferred;

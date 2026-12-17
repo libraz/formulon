@@ -231,7 +231,8 @@ class EveryKind {
   fm_auto_filter_t filter_ = FM_STRUCT_INIT(fm_auto_filter_t);
 };
 
-void ExpectEveryKind(const FilterCopy& got) {
+/// `saved`: read back after a save, which drops the blank beside the date groups as Excel's saves do.
+void ExpectEveryKind(const FilterCopy& got, bool saved) {
   EXPECT_EQ(got.record.range.first_row, 0U);
   EXPECT_EQ(got.record.range.last_row, 19U);
   EXPECT_EQ(got.record.range.last_col, 6U);
@@ -239,7 +240,7 @@ void ExpectEveryKind(const FilterCopy& got) {
 
   const ColumnCopy& values = got.columns[0];
   EXPECT_EQ(values.record.kind, 1);
-  EXPECT_EQ(values.record.filter_blank, 1);
+  EXPECT_EQ(values.record.filter_blank, saved ? 0 : 1);
   EXPECT_EQ(values.values, (std::vector<std::string>{"x", "10"}));
   ASSERT_EQ(values.date_groups.size(), 1U);
   EXPECT_EQ(values.date_groups[0].year, 2024);
@@ -322,7 +323,7 @@ TEST(FormulonCApiAutoFilter, EveryCriterionKindRoundTrips) {
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   const EveryKind every;
   ASSERT_EQ(fm_sheet_set_auto_filter(wb.handle, 0, &every.record()), 0) << fm_get_last_error_message();
-  ExpectEveryKind(GetSheetFilter(wb.handle));
+  ExpectEveryKind(GetSheetFilter(wb.handle), false);
   EXPECT_TRUE(HasDefinedName(wb.handle, "_xlnm._FilterDatabase"));
 
   fm_auto_filter_t raw = FM_STRUCT_INIT(fm_auto_filter_t);
@@ -338,7 +339,7 @@ TEST(FormulonCApiAutoFilter, EveryCriterionKindRoundTrips) {
 
   WorkbookGuard reloaded;
   SaveAndReload(wb.handle, &reloaded);
-  ExpectEveryKind(GetSheetFilter(reloaded.handle));
+  ExpectEveryKind(GetSheetFilter(reloaded.handle), true);
 
   ASSERT_EQ(fm_sheet_set_auto_filter(reloaded.handle, 0, nullptr), 0);
   fm_auto_filter_t out = FM_STRUCT_INIT(fm_auto_filter_t);
