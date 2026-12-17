@@ -2314,6 +2314,15 @@ void RegisterAgainAndFinish(Workbook& before, const Workbook& after, const std::
   before.recalc_engine().finish_structural_edit(after);
 }
 
+// Unregistering a formula removes its node and the readers' edges into it, so their reference counts go too.
+TEST(StructuralRekey, UnregisteringAReadFormulaDropsItsReadersReferences) {
+  Workbook wb = WorkbookWith({{0U, 1U, 1U, "=7*1"}, {0U, 0U, 4U, "=B2+1"}});
+  wb.recalc_engine().unregister_formula(CellNodeId{0U, 1U, 1U});
+  wb.recalc_engine().unregister_formula(CellNodeId{0U, 0U, 4U});
+  const std::string digest = wb.recalc_engine().structural_digest_for_testing();
+  EXPECT_EQ(digest.find("referenced 0:1:1"), std::string::npos) << digest;
+}
+
 TEST(StructuralRekey, InsertRowsMovesFormulasInPlace) {
   Workbook before = WorkbookWith({{0U, 4U, 1U, "=A5+A1"},
                                   {0U, 19U, 2U, "=SUM(A10:A12)"},

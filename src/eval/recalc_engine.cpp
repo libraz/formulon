@@ -968,6 +968,13 @@ void RecalcEngine::unregister_formula_locked(CellNodeId cell) {
   }
   mark_range_dependents_dirty_locked(cell);
   forget_referenced_cells_locked(cell);
+  // Removing the node also takes the readers' authored edges into it, and their counts with them.
+  for (const CellNodeId dependent : graph_.dependents_of_ref(cell)) {
+    if (!is_range_node(dependent) &&
+        graph_.has_dependency_source(dependent, cell, DepGraph::DependencySource::kAuthored)) {
+      referenced_cells_.remove(cell);
+    }
+  }
   graph_.remove_node(cell);
   drop_cell_registrations_locked(cell);
   // Only a removed node leaves the cycle sets; an edited cell keeps the last recalc's state until the next one.
