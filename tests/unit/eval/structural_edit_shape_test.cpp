@@ -2,7 +2,7 @@
 // feature are covered by the equivalence matrix in unit/eval/structural_rekey_test.cpp; these pin the hazards
 // one at a time.
 
-#include "structural_edit_shape.h"
+#include "eval/structural_edit_shape.h"
 
 #include <cstdint>
 #include <optional>
@@ -17,7 +17,7 @@
 #include "utils/band.h"
 #include "workbook.h"
 
-namespace formulon {
+namespace formulon::eval {
 namespace {
 
 // Rows 5..6 (zero-based 4..5) inserted or deleted across the whole of Sheet1.
@@ -107,4 +107,4 @@ TEST_F(StructuralEditShape, TableRectangles) {
 }
 
 }  // namespace
-}  // namespace formulon
+}  // namespace formulon::eval

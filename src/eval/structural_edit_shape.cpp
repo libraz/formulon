@@ -1,4 +1,4 @@
-#include "structural_edit_shape.h"
+#include "eval/structural_edit_shape.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -12,7 +12,7 @@
 #include "table.h"
 #include "workbook.h"
 
-namespace formulon {
+namespace formulon::eval {
 namespace {
 
 struct ShapeContext {
@@ -28,7 +28,7 @@ struct ShapeContext {
 std::optional<RectFate> pair_fate(const parser::Reference& lhs, const parser::Reference& rhs,
                                   const ShapeContext& context) {
   const Expected<std::string_view, ErrorCode> qualifier =
-      eval::merge_sheet_qualifiers(lhs.sheet, rhs.sheet, &context.workbook);
+      merge_sheet_qualifiers(lhs.sheet, rhs.sheet, &context.workbook);
   if (!qualifier) {
     return RectFate::kUntouched;
   }
@@ -44,7 +44,7 @@ std::optional<RectFate> pair_fate(const parser::Reference& lhs, const parser::Re
   if (sheet != context.edited_sheet) {
     return RectFate::kUntouched;
   }
-  const Expected<eval::DeclaredRect, ErrorCode> rect = eval::declared_rect(lhs, rhs);
+  const Expected<DeclaredRect, ErrorCode> rect = declared_rect(lhs, rhs);
   if (!rect) {
     return RectFate::kUntouched;
   }
@@ -79,7 +79,7 @@ bool pair_translates(const parser::Reference& lhs, const parser::Reference& rhs,
 bool touches_edit(const parser::AstNode& node, const ShapeContext& context) {
   const parser::Reference* lhs = nullptr;
   const parser::Reference* rhs = nullptr;
-  if (eval::declared_rect_endpoints(node, &lhs, &rhs)) {
+  if (declared_rect_endpoints(node, &lhs, &rhs)) {
     const std::optional<RectFate> fate = pair_fate(*lhs, *rhs, context);
     return !fate.has_value() || *fate != RectFate::kUntouched;
   }
@@ -94,7 +94,7 @@ bool touches_edit(const parser::AstNode& node, const ShapeContext& context) {
 bool translates(const parser::AstNode& node, const ShapeContext& context) {
   const parser::Reference* lhs = nullptr;
   const parser::Reference* rhs = nullptr;
-  if (eval::declared_rect_endpoints(node, &lhs, &rhs)) {
+  if (declared_rect_endpoints(node, &lhs, &rhs)) {
     return pair_translates(*lhs, *rhs, context);
   }
   switch (node.kind()) {
@@ -134,4 +134,4 @@ bool table_reshaped(const TableMetadata& table, std::size_t edited_sheet, const 
   return fate != RectFate::kUntouched && fate != RectFate::kTranslated;
 }
 
-}  // namespace formulon
+}  // namespace formulon::eval

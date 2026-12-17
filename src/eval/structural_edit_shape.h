@@ -3,8 +3,8 @@
 // references do not all move by that rule has to register again. Every test here may over-report (a lost
 // saving) but never under-report (a stale dependency).
 
-#ifndef FORMULON_STRUCTURAL_EDIT_SHAPE_H_
-#define FORMULON_STRUCTURAL_EDIT_SHAPE_H_
+#ifndef FORMULON_EVAL_STRUCTURAL_EDIT_SHAPE_H_
+#define FORMULON_EVAL_STRUCTURAL_EDIT_SHAPE_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -21,6 +21,8 @@ namespace parser {
 class AstNode;
 }  // namespace parser
 
+namespace eval {
+
 /// Whether every static reference in `root` moves by the cell rule when `edit` is applied to `edited_sheet`.
 /// `formula_sheet` resolves unqualified references; without one (a defined-name body) an unqualified reference
 /// counts as reshaped, because it resolves against each reader's own sheet. Defined names, structured
@@ -31,6 +33,7 @@ bool references_translate(const parser::AstNode& root, std::optional<std::uint16
 /// Whether `edit` on `edited_sheet` changes `table`'s rectangle other than by translating it.
 bool table_reshaped(const TableMetadata& table, std::size_t edited_sheet, const StructuralEdit& edit);
 
+}  // namespace eval
 }  // namespace formulon
 
-#endif  // FORMULON_STRUCTURAL_EDIT_SHAPE_H_
+#endif  // FORMULON_EVAL_STRUCTURAL_EDIT_SHAPE_H_

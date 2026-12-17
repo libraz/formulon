@@ -28,7 +28,6 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/picture_table_test.cpp
   unit/workbook_picture_table_test.cpp
   unit/sheet_test.cpp
-  unit/structural_edit_shape_test.cpp
   unit/row_cells_style_runs_test.cpp
   unit/sheet_clone_test.cpp
   unit/sheet_hyperlinks_test.cpp
@@ -378,6 +377,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/eval/partial_recalc_test.cpp
   unit/eval/recalc_engine_test.cpp
   unit/eval/structural_rekey_test.cpp
+  unit/eval/structural_edit_shape_test.cpp
   unit/eval/cell_evaluator_test.cpp
   unit/eval/error_detail_test.cpp
   unit/eval/display_text_test.cpp

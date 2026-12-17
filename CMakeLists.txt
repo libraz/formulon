@@ -176,7 +176,6 @@ set(FORMULON_CORE_SOURCES
   src/workbook_ref_rewrite.cpp
   src/workbook_data_table.cpp
   src/workbook_row_col_edit.cpp
-  src/structural_edit_shape.cpp
   src/workbook_row_col_plan.cpp
   src/workbook_range_move.cpp
   src/workbook_table_loss.cpp
@@ -436,6 +435,7 @@ set(FORMULON_CORE_SOURCES
   src/eval/dep_graph.cpp
   src/eval/dynamic_read_log.cpp
   src/eval/dep_extractor.cpp
+  src/eval/structural_edit_shape.cpp
   src/eval/defined_name_resolve.cpp
   src/eval/range_dep_index.cpp
   src/eval/reader_key_index.cpp

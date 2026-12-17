@@ -27,6 +27,7 @@
 #include "eval/dep_graph.h"
 #include "eval/host_tokens.h"
 #include "eval/recalc_engine.h"
+#include "eval/structural_edit_shape.h"
 #include "io/auto_filter_xml.h"
 #include "io/ooxml/package_validator.h"
 #include "io/ooxml/part_dom.h"
@@ -47,7 +48,6 @@
 #include "sheet_metadata.h"
 #include "sheet_name.h"
 #include "sheet_passthrough.h"
-#include "structural_edit_shape.h"
 #include "styles.h"
 #include "table.h"
 #include "utils/arena.h"
@@ -178,7 +178,7 @@ RowColFormulas collect_row_col_formulas(std::vector<Sheet>& sheets, const Workbo
         parser_arena.reset();
         if (!body.empty()) {
           if (const parser::AstNode* root = cell_formula_root(cell, parser_arena); root != nullptr) {
-            translates = dropped || references_translate(*root, old_node.sheet_id, target_index, edit, workbook);
+            translates = dropped || eval::references_translate(*root, old_node.sheet_id, target_index, edit, workbook);
             const parser::AstNode* shifted = parser::shift_refs(*root, parser_arena, transform);
             ast_changed = (shifted != nullptr && shifted != root);
             if (ast_changed) {
@@ -748,7 +748,7 @@ std::vector<eval::NameRefKey> reshaped_names(const Workbook& wb, const DefinedNa
   const DefinedNameTable::BodyReadScope reading(names);
   for (const DefinedName& entry : names.entries()) {
     const parser::AstNode* root = names.parsed_body(entry, &eval::parse_name_body);
-    if (root != nullptr && !references_translate(*root, std::nullopt, sheet_index, edit, wb)) {
+    if (root != nullptr && !eval::references_translate(*root, std::nullopt, sheet_index, edit, wb)) {
       keys.push_back(name_ref_key(entry));
     }
   }
@@ -1025,7 +1025,7 @@ struct PreEditSnapshot {
   for (const TableMetadata& table : wb.tables()) {
     table_refs_before.push_back(table.ref);
     snapshot.table_ids_before.push_back(table.id);
-    if (table_reshaped(table, sheet_index, edit)) {
+    if (eval::table_reshaped(table, sheet_index, edit)) {
       snapshot.reshaped_tables.push_back(eval::name_record_key(table.name));
     }
   }
