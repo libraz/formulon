@@ -18,13 +18,16 @@
 //
 // @size-budget: 17 KB
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -126,7 +129,13 @@ struct CellFormat {
   std::optional<std::uint16_t> num_fmt;
 
   bool empty() const { return !button && !horizontal.has_value() && !num_fmt.has_value(); }
+  bool operator==(const CellFormat& other) const {
+    return std::tie(button, horizontal, indent, num_fmt) ==
+           std::tie(other.button, other.horizontal, other.indent, other.num_fmt);
+  }
 };
+// `operator==` compares every field `to_xf` reads; a new field changes the size and must join it.
+static_assert(sizeof(CellFormat) == 12U, "CellFormat gained a field: add it to operator==");
 
 CellXf to_xf(const CellFormat& format) {
   CellXf xf;
@@ -436,7 +445,8 @@ Expected<void, Error> Workbook::project_planned_pivot_locked(std::size_t sheet_i
     erase_cells_in_locked(sheet_index, *new_extent);
   }
 
-  std::map<std::string, std::uint32_t> xf_by_key;
+  // The xf each distinct format interned to, so a format is converted and interned once per report.
+  std::vector<std::pair<CellFormat, std::uint32_t>> xf_by_format;
   for (const ProjectedCell& cell : projected) {
     if (cell.value.is_text()) {
       put_cell_text_locked(sheet_index, cell.row, cell.col, cell.value.as_text());
@@ -444,11 +454,12 @@ Expected<void, Error> Workbook::project_planned_pivot_locked(std::size_t sheet_i
       put_cell_value_locked(sheet_index, cell.row, cell.col, cell.value);
     }
     if (!cell.format.empty()) {
-      const CellXf xf = to_xf(cell.format);
-      std::string key = cell_xf_key(xf);
-      auto it = xf_by_key.find(key);
-      if (it == xf_by_key.end()) {
-        it = xf_by_key.emplace(std::move(key), intern_cell_xf(styles_, xf)).first;
+      auto it =
+          std::find_if(xf_by_format.begin(), xf_by_format.end(),
+                       [&](const std::pair<CellFormat, std::uint32_t>& entry) { return entry.first == cell.format; });
+      if (it == xf_by_format.end()) {
+        xf_by_format.emplace_back(cell.format, intern_cell_xf(styles_, to_xf(cell.format)));
+        it = std::prev(xf_by_format.end());
       }
       set_cell_xf_index_locked(sheet_index, cell.row, cell.col, it->second);
     }
