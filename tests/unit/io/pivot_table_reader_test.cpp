@@ -14,8 +14,6 @@
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
 #include "io/pivot_table_writer.h"
-#include "io/zip_reader.h"
-#include "miniz.h"
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
 #include "pivot_table_reader_test_helpers.h"
@@ -446,30 +444,6 @@ std::vector<std::uint8_t> PivotBlockedSample() {
   return test::read_file_bytes(std::string(FORMULON_FIXTURES_DIR) + "/excel/rich_errors/pivot_blocked.xlsx");
 }
 
-std::vector<std::uint8_t> ReplacePart(const std::vector<std::uint8_t>& package, const std::string& name,
-                                      const std::string& body) {
-  ZipReader zip;
-  EXPECT_TRUE(static_cast<bool>(zip.open(test::span_of(package))));
-  mz_zip_archive writer{};
-  EXPECT_TRUE(mz_zip_writer_init_heap(&writer, 0, 4096) != MZ_FALSE);
-  for (const std::string& entry : zip.list_entries()) {
-    auto part_or = zip.read_entry(entry);
-    EXPECT_TRUE(static_cast<bool>(part_or));
-    const std::vector<std::uint8_t> part =
-        entry == name ? std::vector<std::uint8_t>(body.begin(), body.end()) : part_or.value();
-    EXPECT_TRUE(mz_zip_writer_add_mem(&writer, entry.c_str(), part.data(), part.size(),
-                                      static_cast<mz_uint>(MZ_DEFAULT_COMPRESSION)) != MZ_FALSE);
-  }
-  void* archive = nullptr;
-  std::size_t archive_size = 0;
-  EXPECT_TRUE(mz_zip_writer_finalize_heap_archive(&writer, &archive, &archive_size) != MZ_FALSE);
-  std::vector<std::uint8_t> out(static_cast<std::uint8_t*>(archive),
-                                static_cast<std::uint8_t*>(archive) + archive_size);
-  mz_free(archive);
-  mz_zip_writer_end(&writer);
-  return out;
-}
-
 TEST(PivotTableReader, BlockedAnchorRestoresTheBlockedState) {
   auto loaded = read_ooxml(test::span_of(PivotBlockedSample()));
   ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
@@ -506,7 +480,8 @@ TEST(PivotTableReader, AOneCellReportWithoutARichErrorIsNotBlocked) {
   const std::size_t at = sheet_xml.find(anchor);
   ASSERT_NE(at, std::string::npos) << sheet_xml;
   sheet_xml.replace(at, anchor.size(), "<c r=\"A3\" s=\"1\"/>");
-  auto loaded = read_ooxml(test::span_of(ReplacePart(sample, "xl/worksheets/sheet1.xml", sheet_xml)));
+  auto loaded =
+      read_ooxml(test::span_of(test::replace_part(test::span_of(sample), "xl/worksheets/sheet1.xml", sheet_xml)));
   ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
   const Sheet* sheet = loaded.value().workbook.sheet_by_name("Sheet2");
   ASSERT_NE(sheet, nullptr);

@@ -22,7 +22,6 @@
 #include "io/xlsb/record.h"
 #include "io/xlsb/writer.h"
 #include "io/zip_reader.h"
-#include "miniz.h"
 #include "passthrough_part.h"
 #include "pugixml.hpp"
 #include "sheet.h"
@@ -108,40 +107,6 @@ std::vector<std::uint8_t> Png(std::uint32_t w, std::uint32_t h, std::uint8_t tag
   return out;
 }
 
-/// `package` with each part of `replaced` swapped for its new bytes.
-std::vector<std::uint8_t> Repack(const std::vector<std::uint8_t>& package,
-                                 const std::map<std::string, std::string>& replaced) {
-  ZipReader zip;
-  EXPECT_TRUE(static_cast<bool>(zip.open(test::span_of(package))));
-  mz_zip_archive writer{};
-  EXPECT_NE(mz_zip_writer_init_heap(&writer, 0, 4096), MZ_FALSE);
-  for (const std::string& name : zip.list_entries()) {
-    const auto it = replaced.find(name);
-    std::vector<std::uint8_t> bytes;
-    if (it != replaced.end()) {
-      bytes.assign(it->second.begin(), it->second.end());
-    } else {
-      auto read = zip.read_entry(name);
-      EXPECT_TRUE(static_cast<bool>(read)) << name;
-      if (read) {
-        bytes = std::move(read.value());
-      }
-    }
-    EXPECT_NE(mz_zip_writer_add_mem(&writer, name.c_str(), bytes.data(), bytes.size(),
-                                    static_cast<mz_uint>(MZ_DEFAULT_COMPRESSION)),
-              MZ_FALSE)
-        << name;
-  }
-  void* archive = nullptr;
-  std::size_t size = 0;
-  EXPECT_NE(mz_zip_writer_finalize_heap_archive(&writer, &archive, &size), MZ_FALSE);
-  std::vector<std::uint8_t> out(static_cast<const std::uint8_t*>(archive),
-                                static_cast<const std::uint8_t*>(archive) + size);
-  mz_free(archive);
-  mz_zip_writer_end(&writer);
-  return out;
-}
-
 /// `source` with the first `from` in `part` replaced by `to`.
 std::vector<std::uint8_t> EditPart(const std::vector<std::uint8_t>& source, std::string_view part,
                                    std::string_view from, std::string_view to) {
@@ -151,7 +116,7 @@ std::vector<std::uint8_t> EditPart(const std::vector<std::uint8_t>& source, std:
   if (at != std::string::npos) {
     text.replace(at, from.size(), to);
   }
-  return Repack(source, {{std::string(part), text}});
+  return test::replace_part(test::span_of(source), part, text);
 }
 
 Workbook Load(const std::vector<std::uint8_t>& bytes) {
@@ -462,7 +427,7 @@ TEST(CellPictureFormulaIo, PictureIntoAVerbatimRichValueSetIsRefused) {
   ASSERT_NE(at, std::string::npos);
   metadata.replace(at, types.size(),
                    "<metadataTypes count=\"2\"><metadataType name=\"XLFUTURE\" minSupportedVersion=\"120000\"/>");
-  const std::vector<std::uint8_t> package = Repack(excel, {{std::string(kMetadataPart), metadata}});
+  const std::vector<std::uint8_t> package = test::replace_part(test::span_of(excel), kMetadataPart, metadata);
 
   Workbook wb = Load(package);
   ExpectPictureRefused(wb);

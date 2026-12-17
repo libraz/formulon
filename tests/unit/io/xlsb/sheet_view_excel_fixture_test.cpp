@@ -15,7 +15,6 @@
 #include "io/xlsb/record.h"
 #include "io/xlsb/writer.h"
 #include "io/zip_reader.h"
-#include "miniz.h"
 #include "sheet.h"
 #include "support/ooxml_package_fixture.h"
 #include "support/roundtrip_symmetry.h"
@@ -75,31 +74,6 @@ void ExpectSameViews(const Twin& twin) {
       EXPECT_EQ(NormalisedSqref(got.selections[k]), NormalisedSqref(want.selections[k]));
     }
   }
-}
-
-// `package` with the part `name` replaced by `bytes`.
-std::vector<std::uint8_t> ReplacePart(const std::vector<std::uint8_t>& package, const std::string& name,
-                                      const std::vector<std::uint8_t>& bytes) {
-  io::ZipReader zip;
-  EXPECT_TRUE(static_cast<bool>(zip.open(test::span_of(package))));
-  mz_zip_archive writer{};
-  EXPECT_TRUE(mz_zip_writer_init_heap(&writer, 0, 4096) != MZ_FALSE);
-  for (std::size_t i = 0; i < zip.entry_count(); ++i) {
-    const std::string entry(zip.entry_name(i));
-    auto part_or = zip.read_entry(entry);
-    EXPECT_TRUE(static_cast<bool>(part_or));
-    const std::vector<std::uint8_t>& part = entry == name ? bytes : part_or.value();
-    EXPECT_TRUE(mz_zip_writer_add_mem(&writer, entry.c_str(), part.data(), part.size(),
-                                      static_cast<mz_uint>(MZ_DEFAULT_COMPRESSION)) != MZ_FALSE);
-  }
-  void* archive = nullptr;
-  std::size_t archive_size = 0;
-  EXPECT_TRUE(mz_zip_writer_finalize_heap_archive(&writer, &archive, &archive_size) != MZ_FALSE);
-  std::vector<std::uint8_t> out(static_cast<std::uint8_t*>(archive),
-                                static_cast<std::uint8_t*>(archive) + archive_size);
-  mz_free(archive);
-  mz_zip_writer_end(&writer);
-  return out;
 }
 
 // The (type, payload) records from BrtBeginWsView through BrtEndWsView.
@@ -249,8 +223,8 @@ TEST(XlsbSheetViewExcelFixture, ReadersDropThePhoneticFlagOfAFormulaCell) {
     }
   }
   ASSERT_TRUE(patched);
-  auto from_xlsb =
-      io::xlsb::read_xlsb(test::span_of(ReplacePart(written_or.value(), "xl/worksheets/sheet1.bin", part)));
+  auto from_xlsb = io::xlsb::read_xlsb(test::span_of(test::replace_part(
+      test::span_of(written_or.value()), "xl/worksheets/sheet1.bin", std::string(part.begin(), part.end()))));
   ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
   EXPECT_TRUE(from_xlsb.value().workbook.sheet(0).cell_at(0, 0)->show_phonetic);
   EXPECT_FALSE(from_xlsb.value().workbook.sheet(0).cell_at(0, 1)->show_phonetic);

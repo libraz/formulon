@@ -26,7 +26,6 @@
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
-#include "miniz.h"
 #include "parser/parser.h"
 #include "passthrough_part.h"
 #include "pugixml.hpp"
@@ -76,62 +75,18 @@ std::vector<std::uint8_t> FixtureBytes(const char* name) {
 
 std::vector<std::uint8_t> ReplaceZipPart(const std::vector<std::uint8_t>& package, std::string_view part_name,
                                          std::string_view from, std::string_view to) {
-  mz_zip_archive reader{};
-  if (mz_zip_reader_init_mem(&reader, package.data(), package.size(), 0) == MZ_FALSE) {
-    ADD_FAILURE() << "could not open fixture package";
+  std::string bytes;
+  if (!test::extract_part(test::span_of(package), part_name, &bytes)) {
+    ADD_FAILURE() << "fixture entry not found: " << part_name;
     return {};
   }
-  mz_zip_archive writer{};
-  if (mz_zip_writer_init_heap(&writer, 0, 4096) == MZ_FALSE) {
-    ADD_FAILURE() << "could not create edited fixture package";
-    mz_zip_reader_end(&reader);
+  const std::size_t at = bytes.find(from);
+  EXPECT_NE(at, std::string::npos) << "missing source text in " << part_name;
+  if (at == std::string::npos) {
     return {};
   }
-
-  bool replaced = false;
-  const mz_uint count = mz_zip_reader_get_num_files(&reader);
-  for (mz_uint i = 0; i < count; ++i) {
-    char name[256] = {};
-    if (mz_zip_reader_get_filename(&reader, i, name, sizeof(name)) == MZ_FALSE) {
-      ADD_FAILURE() << "could not read fixture entry name at index " << i;
-      continue;
-    }
-    std::size_t size = 0;
-    void* data = mz_zip_reader_extract_to_heap(&reader, i, &size, 0);
-    if (data == nullptr) {
-      ADD_FAILURE() << "could not extract fixture entry " << name;
-      continue;
-    }
-    std::string bytes(static_cast<const char*>(data), size);
-    mz_free(data);
-    if (part_name == name) {
-      const std::size_t at = bytes.find(from);
-      EXPECT_NE(at, std::string::npos) << "missing source text in " << name;
-      if (at != std::string::npos) {
-        bytes.replace(at, from.size(), to);
-        replaced = true;
-      }
-    }
-    EXPECT_NE(
-        mz_zip_writer_add_mem(&writer, name, bytes.data(), bytes.size(), static_cast<mz_uint>(MZ_DEFAULT_COMPRESSION)),
-        MZ_FALSE)
-        << "could not write fixture entry " << name;
-  }
-  EXPECT_TRUE(replaced) << "fixture entry not found: " << part_name;
-  mz_zip_reader_end(&reader);
-
-  void* archive = nullptr;
-  std::size_t archive_size = 0;
-  if (mz_zip_writer_finalize_heap_archive(&writer, &archive, &archive_size) == MZ_FALSE) {
-    ADD_FAILURE() << "could not finish edited fixture package";
-    mz_zip_writer_end(&writer);
-    return {};
-  }
-  mz_zip_writer_end(&writer);
-  std::vector<std::uint8_t> out(static_cast<const std::uint8_t*>(archive),
-                                static_cast<const std::uint8_t*>(archive) + archive_size);
-  mz_free(archive);
-  return out;
+  bytes.replace(at, from.size(), to);
+  return test::replace_part(test::span_of(package), part_name, bytes);
 }
 
 pugi::xml_node FindCachedCell(pugi::xml_document& doc, std::string_view ref) {

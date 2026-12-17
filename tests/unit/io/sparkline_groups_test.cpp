@@ -18,8 +18,8 @@
 #include "io/xlsb/reader.h"
 #include "io/xlsb/writer.h"
 #include "io/zip_reader.h"
-#include "miniz.h"
 #include "sheet.h"
+#include "support/roundtrip_symmetry.h"
 #include "workbook.h"
 
 #ifndef FORMULON_FIXTURES_DIR
@@ -41,37 +41,15 @@ void ReplaceFirst(std::string& text, std::string_view from, std::string_view to)
 /// A copy of `src` whose first sheet part has each `{from, to}` pair applied once.
 std::vector<std::uint8_t> RewriteSheet(const std::vector<std::uint8_t>& src,
                                        const std::vector<std::pair<std::string, std::string>>& edits) {
-  mz_zip_archive reader{};
-  EXPECT_NE(mz_zip_reader_init_mem(&reader, src.data(), src.size(), 0), MZ_FALSE);
-  mz_zip_archive writer{};
-  EXPECT_NE(mz_zip_writer_init_heap(&writer, 0, 4096), MZ_FALSE);
-  const mz_uint count = mz_zip_reader_get_num_files(&reader);
-  for (mz_uint i = 0; i < count; ++i) {
-    char name[256] = {};
-    mz_zip_reader_get_filename(&reader, i, name, sizeof(name));
-    std::size_t size = 0;
-    void* data = mz_zip_reader_extract_to_heap(&reader, i, &size, 0);
-    EXPECT_NE(data, nullptr) << name;
-    std::string bytes(static_cast<const char*>(data), size);
-    mz_free(data);
-    if (std::string_view(name) == kSheetPart) {
-      for (const auto& edit : edits) {
-        ReplaceFirst(bytes, edit.first, edit.second);
-      }
-    }
-    EXPECT_NE(
-        mz_zip_writer_add_mem(&writer, name, bytes.data(), bytes.size(), static_cast<mz_uint>(MZ_DEFAULT_COMPRESSION)),
-        MZ_FALSE);
+  std::string sheet;
+  if (!test::extract_part(test::span_of(src), kSheetPart, &sheet)) {
+    ADD_FAILURE() << "package has no " << kSheetPart;
+    return {};
   }
-  mz_zip_reader_end(&reader);
-  void* archive = nullptr;
-  std::size_t archive_size = 0;
-  EXPECT_NE(mz_zip_writer_finalize_heap_archive(&writer, &archive, &archive_size), MZ_FALSE);
-  mz_zip_writer_end(&writer);
-  std::vector<std::uint8_t> out(static_cast<const std::uint8_t*>(archive),
-                                static_cast<const std::uint8_t*>(archive) + archive_size);
-  mz_free(archive);
-  return out;
+  for (const auto& edit : edits) {
+    ReplaceFirst(sheet, edit.first, edit.second);
+  }
+  return test::replace_part(test::span_of(src), kSheetPart, sheet);
 }
 
 /// A saved book with one group per entry of `locations`, in order, each over its own row of column A:D.

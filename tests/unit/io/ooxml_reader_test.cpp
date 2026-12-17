@@ -24,6 +24,7 @@
 #include "io/zip_reader.h"
 #include "miniz.h"
 #include "sheet.h"
+#include "support/roundtrip_symmetry.h"
 #include "utils/error.h"
 #include "utils/structured_log.h"
 #include "value.h"
@@ -557,50 +558,6 @@ TEST(OoxmlReader, ResolveOfficeDocumentPathRejectsTraversalTarget) {
   }
 }
 
-/// Rebuilds a valid archive with one entry's payload replaced. Used to
-/// feed the reader worksheet markup the writer would never emit.
-std::vector<std::uint8_t> RebuildArchiveReplacing(const std::vector<std::uint8_t>& src, std::string_view entry,
-                                                  std::string_view contents) {
-  mz_zip_archive reader{};
-  EXPECT_NE(mz_zip_reader_init_mem(&reader, src.data(), src.size(), 0), MZ_FALSE);
-  const mz_uint count = mz_zip_reader_get_num_files(&reader);
-
-  mz_zip_archive writer{};
-  EXPECT_NE(mz_zip_writer_init_heap(&writer, 0, 4096), MZ_FALSE);
-
-  bool replaced = false;
-  for (mz_uint i = 0; i < count; ++i) {
-    char name_buf[256] = {};
-    const mz_uint name_len = mz_zip_reader_get_filename(&reader, i, name_buf, sizeof(name_buf));
-    EXPECT_GT(name_len, 0u);
-    if (std::string_view(name_buf) == entry) {
-      EXPECT_NE(mz_zip_writer_add_mem(&writer, name_buf, contents.data(), contents.size(),
-                                      static_cast<mz_uint>(MZ_DEFAULT_COMPRESSION)),
-                MZ_FALSE);
-      replaced = true;
-      continue;
-    }
-    std::size_t extracted_size = 0;
-    void* extracted = mz_zip_reader_extract_to_heap(&reader, i, &extracted_size, 0);
-    EXPECT_NE(extracted, nullptr);
-    EXPECT_NE(mz_zip_writer_add_mem(&writer, name_buf, extracted, extracted_size,
-                                    static_cast<mz_uint>(MZ_DEFAULT_COMPRESSION)),
-              MZ_FALSE);
-    mz_free(extracted);
-  }
-  mz_zip_reader_end(&reader);
-  EXPECT_TRUE(replaced) << entry;
-
-  void* archive_ptr = nullptr;
-  std::size_t archive_size = 0;
-  EXPECT_NE(mz_zip_writer_finalize_heap_archive(&writer, &archive_ptr, &archive_size), MZ_FALSE);
-  EXPECT_NE(mz_zip_writer_end(&writer), MZ_FALSE);
-  std::vector<std::uint8_t> out(static_cast<const std::uint8_t*>(archive_ptr),
-                                static_cast<const std::uint8_t*>(archive_ptr) + archive_size);
-  mz_free(archive_ptr);
-  return out;
-}
-
 // The iterative solver stops once the largest change across the cycle
 // falls below `iterateDelta`. `strtod` would turn these spellings into a
 // NaN or an infinity, and `max_delta < NaN` is false forever: the
@@ -621,7 +578,7 @@ TEST(OoxmlReader, IterateDeltaOutsideTheLexicalSpaceKeepsTheEngineDefault) {
                 "<sheets><sheet name=\"Sheet1\" sheetId=\"1\" r:id=\"rId1\"/></sheets>"
                 "</workbook>");
     const std::vector<std::uint8_t> mutated =
-        RebuildArchiveReplacing(SaveOrDie(Workbook::create()), "xl/workbook.xml", workbook_xml);
+        test::replace_part(SpanOf(SaveOrDie(Workbook::create())), "xl/workbook.xml", workbook_xml);
 
     auto loaded_or = read_ooxml(SpanOf(mutated));
     ASSERT_TRUE(static_cast<bool>(loaded_or)) << spelling << ": " << loaded_or.error().message;
@@ -643,7 +600,7 @@ TEST(OoxmlReader, WellFormedIterateDeltaIsHonoured) {
       "<sheets><sheet name=\"Sheet1\" sheetId=\"1\" r:id=\"rId1\"/></sheets>"
       "</workbook>";
   const std::vector<std::uint8_t> mutated =
-      RebuildArchiveReplacing(SaveOrDie(Workbook::create()), "xl/workbook.xml", kWorkbookXml);
+      test::replace_part(SpanOf(SaveOrDie(Workbook::create())), "xl/workbook.xml", kWorkbookXml);
 
   auto loaded_or = read_ooxml(SpanOf(mutated));
   ASSERT_TRUE(static_cast<bool>(loaded_or)) << loaded_or.error().message;
@@ -669,7 +626,7 @@ TEST(OoxmlReader, OversizedIterateCountIsClampedToExcelsLimit) {
                 "<sheets><sheet name=\"Sheet1\" sheetId=\"1\" r:id=\"rId1\"/></sheets>"
                 "</workbook>");
     const std::vector<std::uint8_t> mutated =
-        RebuildArchiveReplacing(SaveOrDie(Workbook::create()), "xl/workbook.xml", workbook_xml);
+        test::replace_part(SpanOf(SaveOrDie(Workbook::create())), "xl/workbook.xml", workbook_xml);
 
     auto loaded_or = read_ooxml(SpanOf(mutated));
     ASSERT_TRUE(static_cast<bool>(loaded_or)) << spelling << ": " << loaded_or.error().message;
@@ -689,7 +646,7 @@ TEST(OoxmlReader, IterateCountAtExcelsLimitIsUnchanged) {
       "<sheets><sheet name=\"Sheet1\" sheetId=\"1\" r:id=\"rId1\"/></sheets>"
       "</workbook>";
   const std::vector<std::uint8_t> mutated =
-      RebuildArchiveReplacing(SaveOrDie(Workbook::create()), "xl/workbook.xml", kWorkbookXml);
+      test::replace_part(SpanOf(SaveOrDie(Workbook::create())), "xl/workbook.xml", kWorkbookXml);
 
   auto loaded_or = read_ooxml(SpanOf(mutated));
   ASSERT_TRUE(static_cast<bool>(loaded_or)) << loaded_or.error().message;
@@ -722,7 +679,7 @@ TEST(OoxmlReader, SpinCountTakesPlainDigitsWithinUint32) {
             .append(c.spelling)
             .append("\" sheet=\"1\"/></worksheet>");
     const std::vector<std::uint8_t> mutated =
-        RebuildArchiveReplacing(SaveOrDie(Workbook::create()), "xl/worksheets/sheet1.xml", sheet_xml);
+        test::replace_part(SpanOf(SaveOrDie(Workbook::create())), "xl/worksheets/sheet1.xml", sheet_xml);
 
     auto loaded_or = read_ooxml(SpanOf(mutated));
     ASSERT_TRUE(static_cast<bool>(loaded_or)) << c.spelling << ": " << loaded_or.error().message;
@@ -753,7 +710,7 @@ TEST(OoxmlReader, FrozenSplitPaneSurvivesLoadAndSave) {
       "<sheetData><row r=\"1\"><c r=\"A1\"><v>42</v></c></row></sheetData>"
       "</worksheet>";
   const std::vector<std::uint8_t> mutated =
-      RebuildArchiveReplacing(SaveOrDie(Workbook::create()), "xl/worksheets/sheet1.xml", kSheetXml);
+      test::replace_part(SpanOf(SaveOrDie(Workbook::create())), "xl/worksheets/sheet1.xml", kSheetXml);
 
   auto loaded_or = read_ooxml(SpanOf(mutated));
   ASSERT_TRUE(static_cast<bool>(loaded_or)) << loaded_or.error().message;
@@ -787,7 +744,7 @@ constexpr std::string_view kMalformedOverlaysSheetXml =
 // disposition the CF reader has always applied to a malformed block.
 TEST(OoxmlReader, MalformedPresentationOverlaysDoNotFailTheLoad) {
   const std::vector<std::uint8_t> mutated =
-      RebuildArchiveReplacing(SaveOrDie(Workbook::create()), "xl/worksheets/sheet1.xml", kMalformedOverlaysSheetXml);
+      test::replace_part(SpanOf(SaveOrDie(Workbook::create())), "xl/worksheets/sheet1.xml", kMalformedOverlaysSheetXml);
 
   auto loaded_or = read_ooxml(SpanOf(mutated));
   ASSERT_TRUE(static_cast<bool>(loaded_or)) << loaded_or.error().message;
@@ -809,7 +766,7 @@ TEST(OoxmlReader, MalformedPresentationOverlaysDoNotFailTheLoad) {
 // means "reaches an embedder's sink", which is what this asserts.
 TEST(OoxmlReader, MalformedPresentationOverlaysAreDiagnosed) {
   const std::vector<std::uint8_t> mutated =
-      RebuildArchiveReplacing(SaveOrDie(Workbook::create()), "xl/worksheets/sheet1.xml", kMalformedOverlaysSheetXml);
+      test::replace_part(SpanOf(SaveOrDie(Workbook::create())), "xl/worksheets/sheet1.xml", kMalformedOverlaysSheetXml);
 
   StructuredLogCapture log;
   auto loaded_or = read_ooxml(SpanOf(mutated));
@@ -949,7 +906,7 @@ TEST(OoxmlReader, UnresolvableCfDxfIdIsDisengagedOnLoad) {
   const Workbook src = WorkbookWithOneUsedDxf();
   const std::vector<std::uint8_t> base = SaveOrDie(src);
   const std::vector<std::uint8_t> mutated =
-      RebuildArchiveReplacing(base, "xl/worksheets/sheet1.xml", kSheetWithUnresolvableDxfIds);
+      test::replace_part(SpanOf(base), "xl/worksheets/sheet1.xml", kSheetWithUnresolvableDxfIds);
 
   auto result_or = read_ooxml(SpanOf(mutated));
   ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
@@ -983,7 +940,7 @@ TEST(OoxmlReader, DisengagedCfDxfIdIsNotReEmitted) {
   // back out, so the defect does not survive a round trip through us.
   const Workbook src = WorkbookWithOneUsedDxf();
   const std::vector<std::uint8_t> mutated =
-      RebuildArchiveReplacing(SaveOrDie(src), "xl/worksheets/sheet1.xml", kSheetWithUnresolvableDxfIds);
+      test::replace_part(SpanOf(SaveOrDie(src)), "xl/worksheets/sheet1.xml", kSheetWithUnresolvableDxfIds);
 
   auto result_or = read_ooxml(SpanOf(mutated));
   ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;

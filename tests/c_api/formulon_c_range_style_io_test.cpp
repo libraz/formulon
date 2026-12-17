@@ -21,8 +21,8 @@
 #include "io/ooxml_reader.h"
 #include "io/xlsb/record.h"
 #include "io/zip_reader.h"
-#include "miniz.h"
 #include "sheet.h"
+#include "support/roundtrip_symmetry.h"
 #include "utils/a1_ref.h"
 #include "workbook.h"
 
@@ -86,30 +86,6 @@ Bytes Entry(const Bytes& package, const std::string& name) {
 std::string SheetXml(const Bytes& package) {
   const Bytes body = Entry(package, "xl/worksheets/sheet1.xml");
   return std::string(body.begin(), body.end());
-}
-
-// `package` with sheet1.xml replaced by `sheet_xml`.
-Bytes WithSheetXml(const Bytes& package, const std::string& sheet_xml) {
-  formulon::io::ZipReader input;
-  EXPECT_TRUE(static_cast<bool>(input.open(ByteSpan{package.data(), package.size()})));
-  mz_zip_archive writer{};
-  EXPECT_EQ(mz_zip_writer_init_heap(&writer, 0, 4096), MZ_TRUE);
-  for (const std::string& name : input.list_entries()) {
-    Bytes content = input.read_entry(name).value();
-    if (name == "xl/worksheets/sheet1.xml") {
-      content.assign(sheet_xml.begin(), sheet_xml.end());
-    }
-    EXPECT_EQ(mz_zip_writer_add_mem(&writer, name.c_str(), content.data(), content.size(),
-                                    static_cast<mz_uint>(MZ_DEFAULT_COMPRESSION)),
-              MZ_TRUE);
-  }
-  void* archive = nullptr;
-  std::size_t archive_size = 0;
-  EXPECT_EQ(mz_zip_writer_finalize_heap_archive(&writer, &archive, &archive_size), MZ_TRUE);
-  EXPECT_EQ(mz_zip_writer_end(&writer), MZ_TRUE);
-  Bytes result(static_cast<const std::uint8_t*>(archive), static_cast<const std::uint8_t*>(archive) + archive_size);
-  mz_free(archive);
-  return result;
 }
 
 // Every `<c ...>` opening tag of the sheet XML, in document order.
@@ -235,7 +211,8 @@ Bytes PackageWith(const std::string& cols, const std::string& sheet_data) {
       "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
       "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">" +
       cols + "<sheetData>" + sheet_data + "</sheetData></worksheet>";
-  return WithSheetXml(Save(base, FM_WORKBOOK_FORMAT_XLSX), xml);
+  const Bytes package = Save(base, FM_WORKBOOK_FORMAT_XLSX);
+  return formulon::test::replace_part(formulon::test::span_of(package), "xl/worksheets/sheet1.xml", xml);
 }
 
 }  // namespace

@@ -22,10 +22,10 @@
 #include "io/xlsb/record.h"
 #include "io/xlsb/writer.h"
 #include "io/zip_reader.h"
-#include "miniz.h"
 #include "sheet.h"
 #include "sheet_layout.h"
 #include "styles.h"
+#include "support/roundtrip_symmetry.h"
 #include "workbook.h"
 
 namespace formulon {
@@ -361,35 +361,20 @@ TEST(ChartsheetViewRoundtrip, TabColorCarriesAcrossContainers) {
 // The red twin's .xlsb with a code name "C" in its chartsheet's BrtCsProp, beside the tab colour.
 std::vector<std::uint8_t> RedXlsbWithCodeName() {
   const std::vector<std::uint8_t> source = ReadFixture(kRedTwin + std::string(".xlsb"));
-  io::ZipReader zip;
-  EXPECT_TRUE(static_cast<bool>(zip.open(SpanOf(source))));
-  mz_zip_archive writer{};
-  EXPECT_NE(mz_zip_writer_init_heap(&writer, 0, 4096), MZ_FALSE);
-  for (const std::string& path : zip.list_entries()) {
-    std::vector<std::uint8_t> bytes = zip.read_entry(path).value();
-    if (path == "xl/chartsheets/sheet1.bin") {
-      const std::vector<std::uint8_t> plain = {0x8B, 0x05, 0x0E, 0x01, 0x00, 0x05, 0xFF, 0x00, 0x00,
-                                               0xFF, 0x00, 0x00, 0xFF, 0x00, 0x00, 0x00, 0x00};
-      const std::vector<std::uint8_t> named = {0x8B, 0x05, 0x10, 0x01, 0x00, 0x05, 0xFF, 0x00, 0x00, 0xFF,
-                                               0x00, 0x00, 0xFF, 0x01, 0x00, 0x00, 0x00, 0x43, 0x00};
-      const auto at = std::search(bytes.begin(), bytes.end(), plain.begin(), plain.end());
-      EXPECT_NE(at, bytes.end());
-      const auto offset = at - bytes.begin();
-      bytes.erase(at, at + static_cast<std::ptrdiff_t>(plain.size()));
-      bytes.insert(bytes.begin() + offset, named.begin(), named.end());
-    }
-    EXPECT_NE(mz_zip_writer_add_mem(&writer, path.c_str(), bytes.data(), bytes.size(),
-                                    static_cast<mz_uint>(MZ_DEFAULT_COMPRESSION)),
-              MZ_FALSE);
-  }
-  void* archive = nullptr;
-  std::size_t size = 0;
-  EXPECT_NE(mz_zip_writer_finalize_heap_archive(&writer, &archive, &size), MZ_FALSE);
-  EXPECT_NE(mz_zip_writer_end(&writer), MZ_FALSE);
-  std::vector<std::uint8_t> out(static_cast<const std::uint8_t*>(archive),
-                                static_cast<const std::uint8_t*>(archive) + size);
-  mz_free(archive);
-  return out;
+  const std::string part = "xl/chartsheets/sheet1.bin";
+  std::string text;
+  EXPECT_TRUE(test::extract_part(SpanOf(source), part, &text));
+  std::vector<std::uint8_t> bytes(text.begin(), text.end());
+  const std::vector<std::uint8_t> plain = {0x8B, 0x05, 0x0E, 0x01, 0x00, 0x05, 0xFF, 0x00, 0x00,
+                                           0xFF, 0x00, 0x00, 0xFF, 0x00, 0x00, 0x00, 0x00};
+  const std::vector<std::uint8_t> named = {0x8B, 0x05, 0x10, 0x01, 0x00, 0x05, 0xFF, 0x00, 0x00, 0xFF,
+                                           0x00, 0x00, 0xFF, 0x01, 0x00, 0x00, 0x00, 0x43, 0x00};
+  const auto at = std::search(bytes.begin(), bytes.end(), plain.begin(), plain.end());
+  EXPECT_NE(at, bytes.end());
+  const auto offset = at - bytes.begin();
+  bytes.erase(at, at + static_cast<std::ptrdiff_t>(plain.size()));
+  bytes.insert(bytes.begin() + offset, named.begin(), named.end());
+  return test::replace_part(SpanOf(source), part, std::string(bytes.begin(), bytes.end()));
 }
 
 TEST(ChartsheetViewRoundtrip, XlsbTabColorBesideACodeNameIsReadAndRestated) {

@@ -67,6 +67,7 @@
 #include "passthrough_part.h"
 #include "pugixml.hpp"
 #include "sheet.h"
+#include "support/roundtrip_symmetry.h"
 #include "value.h"
 #include "workbook.h"
 
@@ -305,37 +306,15 @@ using PartEdit = std::function<std::string(std::string)>;
 /// The fixture `<stem>.xlsx` with each named entry rewritten by its edit.
 std::vector<std::uint8_t> EditedFixture(const std::string& stem, const std::map<std::string, PartEdit>& edits) {
   const std::vector<std::uint8_t> src = ReadFileBytes(std::string(FORMULON_FIXTURES_DIR) + "/excel/" + stem + ".xlsx");
-  mz_zip_archive reader{};
-  EXPECT_NE(mz_zip_reader_init_mem(&reader, src.data(), src.size(), 0), MZ_FALSE);
-  mz_zip_archive writer{};
-  EXPECT_NE(mz_zip_writer_init_heap(&writer, 0, 4096), MZ_FALSE);
-  const mz_uint count = mz_zip_reader_get_num_files(&reader);
-  for (mz_uint i = 0; i < count; ++i) {
-    char name[256] = {};
-    mz_zip_reader_get_filename(&reader, i, name, sizeof(name));
-    std::size_t size = 0;
-    void* data = mz_zip_reader_extract_to_heap(&reader, i, &size, 0);
-    EXPECT_NE(data, nullptr) << name;
-    std::string bytes(static_cast<const char*>(data), size);
-    mz_free(data);
-    if (const auto it = edits.find(name); it != edits.end()) {
-      const std::string edited = it->second(bytes);
-      EXPECT_NE(edited, bytes) << "edit did not apply to " << name;
-      bytes = edited;
-    }
-    EXPECT_NE(
-        mz_zip_writer_add_mem(&writer, name, bytes.data(), bytes.size(), static_cast<mz_uint>(MZ_DEFAULT_COMPRESSION)),
-        MZ_FALSE);
+  std::map<std::string, std::string> rewritten;
+  for (const auto& [name, edit] : edits) {
+    std::string bytes;
+    EXPECT_TRUE(test::extract_part(test::span_of(src), name, &bytes));
+    std::string edited = edit(bytes);
+    EXPECT_NE(edited, bytes) << "edit did not apply to " << name;
+    rewritten[name] = std::move(edited);
   }
-  mz_zip_reader_end(&reader);
-  void* archive = nullptr;
-  std::size_t archive_size = 0;
-  EXPECT_NE(mz_zip_writer_finalize_heap_archive(&writer, &archive, &archive_size), MZ_FALSE);
-  mz_zip_writer_end(&writer);
-  std::vector<std::uint8_t> out(static_cast<const std::uint8_t*>(archive),
-                                static_cast<const std::uint8_t*>(archive) + archive_size);
-  mz_free(archive);
-  return out;
+  return test::replace_parts(test::span_of(src), rewritten);
 }
 
 PartEdit Replace(std::string from, std::string to) {

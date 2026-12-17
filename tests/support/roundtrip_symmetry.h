@@ -35,6 +35,7 @@
 #include <fstream>
 #include <initializer_list>
 #include <iterator>
+#include <map>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -84,9 +85,10 @@ inline ::testing::AssertionResult extract_part(io::ByteSpan pkg, std::string_vie
   return ::testing::AssertionSuccess();
 }
 
-/// `pkg` with part `name` replaced by `content`, every other part copied as
-/// is; empty, with a gtest failure, when the package does not rezip.
-inline std::vector<std::uint8_t> replace_part(io::ByteSpan pkg, std::string_view name, std::string_view content) {
+/// `pkg` with each part named in `parts` replaced by its content, every other
+/// part copied as is in the original order; empty, with a gtest failure, when
+/// the package does not rezip. A name the package lacks is a gtest failure.
+inline std::vector<std::uint8_t> replace_parts(io::ByteSpan pkg, const std::map<std::string, std::string>& parts) {
   mz_zip_archive reader{};
   if (mz_zip_reader_init_mem(&reader, pkg.data, pkg.size, 0) == MZ_FALSE) {
     ADD_FAILURE() << "zip open failed";
@@ -95,11 +97,14 @@ inline std::vector<std::uint8_t> replace_part(io::ByteSpan pkg, std::string_view
   mz_zip_archive writer{};
   bool ok = mz_zip_writer_init_heap(&writer, 0, 4096) != MZ_FALSE;
   const mz_uint count = mz_zip_reader_get_num_files(&reader);
+  std::size_t found = 0;
   for (mz_uint i = 0; ok && i < count; ++i) {
     char entry[512];
     mz_zip_reader_get_filename(&reader, i, entry, sizeof(entry));
-    if (name == entry) {
-      ok = mz_zip_writer_add_mem(&writer, entry, content.data(), content.size(),
+    const auto replaced = parts.find(entry);
+    if (replaced != parts.end()) {
+      ++found;
+      ok = mz_zip_writer_add_mem(&writer, entry, replaced->second.data(), replaced->second.size(),
                                  static_cast<mz_uint>(MZ_DEFAULT_COMPRESSION)) != MZ_FALSE;
       continue;
     }
@@ -110,6 +115,7 @@ inline std::vector<std::uint8_t> replace_part(io::ByteSpan pkg, std::string_view
     mz_free(data);
   }
   mz_zip_reader_end(&reader);
+  EXPECT_EQ(found, parts.size()) << "a part to replace is not in the package";
   void* archive = nullptr;
   std::size_t archive_size = 0;
   ok = ok && mz_zip_writer_finalize_heap_archive(&writer, &archive, &archive_size) != MZ_FALSE;
@@ -123,6 +129,11 @@ inline std::vector<std::uint8_t> replace_part(io::ByteSpan pkg, std::string_view
                                 static_cast<const std::uint8_t*>(archive) + archive_size);
   mz_free(archive);
   return out;
+}
+
+/// `pkg` with part `name` replaced by `content`; see `replace_parts`.
+inline std::vector<std::uint8_t> replace_part(io::ByteSpan pkg, std::string_view name, std::string_view content) {
+  return replace_parts(pkg, {{std::string(name), std::string(content)}});
 }
 
 /// Runs one full package cycle: `pkg -> read_ooxml -> Workbook::save`, writing

@@ -28,7 +28,6 @@
 #include "io/xlsb/reader.h"
 #include "io/xlsb/writer.h"
 #include "io/zip_reader.h"
-#include "miniz.h"
 #include "pugixml.hpp"
 #include "sheet.h"
 #include "support/roundtrip_symmetry.h"
@@ -95,39 +94,8 @@ std::vector<std::string> Entries(const std::vector<std::uint8_t>& package) {
   return zip.list_entries();
 }
 
-/// `package` with each part of `replaced` swapped for its new bytes.
-std::vector<std::uint8_t> Repack(const std::vector<std::uint8_t>& package,
-                                 const std::map<std::string, std::vector<std::uint8_t>>& replaced) {
-  ZipReader zip;
-  EXPECT_TRUE(static_cast<bool>(zip.open(test::span_of(package))));
-  mz_zip_archive writer{};
-  EXPECT_NE(mz_zip_writer_init_heap(&writer, 0, 4096), MZ_FALSE);
-  for (const std::string& name : zip.list_entries()) {
-    const auto it = replaced.find(name);
-    std::vector<std::uint8_t> bytes;
-    if (it != replaced.end()) {
-      bytes = it->second;
-    } else if (auto read = zip.read_entry(name)) {
-      bytes = std::move(read.value());
-    }
-    EXPECT_NE(mz_zip_writer_add_mem(&writer, name.c_str(), bytes.data(), bytes.size(),
-                                    static_cast<mz_uint>(MZ_DEFAULT_COMPRESSION)),
-              MZ_FALSE)
-        << name;
-  }
-  void* archive = nullptr;
-  std::size_t size = 0;
-  EXPECT_NE(mz_zip_writer_finalize_heap_archive(&writer, &archive, &size), MZ_FALSE);
-  std::vector<std::uint8_t> out(static_cast<const std::uint8_t*>(archive),
-                                static_cast<const std::uint8_t*>(archive) + size);
-  mz_free(archive);
-  mz_zip_writer_end(&writer);
-  return out;
-}
-
 /// `bytes` with their one occurrence of `from` replaced by `to`.
-std::vector<std::uint8_t> ReplaceOnce(const std::vector<std::uint8_t>& bytes, const std::string& from,
-                                      const std::string& to) {
+std::string ReplaceOnce(const std::vector<std::uint8_t>& bytes, const std::string& from, const std::string& to) {
   std::string text(bytes.begin(), bytes.end());
   const std::size_t at = text.find(from);
   EXPECT_NE(at, std::string::npos);
@@ -135,7 +103,7 @@ std::vector<std::uint8_t> ReplaceOnce(const std::vector<std::uint8_t>& bytes, co
   if (at != std::string::npos) {
     text.replace(at, from.size(), to);
   }
-  return std::vector<std::uint8_t>(text.begin(), text.end());
+  return text;
 }
 
 Workbook Load(const std::vector<std::uint8_t>& bytes, Format format) {
@@ -341,15 +309,17 @@ TEST(VerbatimRichVm, ASameFormatSaveLeavesANewFormulaWithoutCellMetadata) {
 std::vector<std::uint8_t> Unconvertible(const char* name, Format format) {
   const std::vector<std::uint8_t> excel = ReadPair(name, format);
   if (format == Format::kXlsx) {
-    return Repack(excel,
-                  {{"xl/metadata.xml", ReplaceOnce(*Part(excel, "xl/metadata.xml"), "<metadataTypes count=\"1\">",
-                                                   "<metadataTypes count=\"2\"><metadataType name=\"XLFUTURE\" "
-                                                   "minSupportedVersion=\"120000\"/>")}});
+    return test::replace_parts(
+        test::span_of(excel),
+        {{"xl/metadata.xml", ReplaceOnce(*Part(excel, "xl/metadata.xml"), "<metadataTypes count=\"1\">",
+                                         "<metadataTypes count=\"2\"><metadataType name=\"XLFUTURE\" "
+                                         "minSupportedVersion=\"120000\"/>")}});
   }
   // The first rich-value block's set word, 0 in every Excel part.
-  return Repack(excel, {{"xl/metadata.bin", ReplaceOnce(*Part(excel, "xl/metadata.bin"),
-                                                        std::string("\x8B\x27\x08\x00\x00\x00\x00\x00", 8),
-                                                        std::string("\x8B\x27\x08\x01\x00\x00\x00\x00", 8))}});
+  return test::replace_parts(test::span_of(excel),
+                             {{"xl/metadata.bin", ReplaceOnce(*Part(excel, "xl/metadata.bin"),
+                                                              std::string("\x8B\x27\x08\x00\x00\x00\x00\x00", 8),
+                                                              std::string("\x8B\x27\x08\x01\x00\x00\x00\x00", 8))}});
 }
 
 TEST(VerbatimRichVm, AnUnconvertiblePartRefusesAFormatChangeAndKeepsItsOwnFormat) {
@@ -399,17 +369,20 @@ TEST(VerbatimRichVm, AnUnconvertiblePartNoCellNamesIsDroppedAndCounted) {
 std::vector<std::uint8_t> WithUncarriedSections(const char* name, Format format) {
   const std::vector<std::uint8_t> excel = ReadPair(name, format);
   if (format == Format::kXlsx) {
-    return Repack(excel, {{"xl/metadata.xml",
-                           ReplaceOnce(*Part(excel, "xl/metadata.xml"), "</metadataTypes>",
-                                       "</metadataTypes><metadataStrings count=\"1\"><s v=\"[Dim].[All]\"/>"
-                                       "</metadataStrings><mdxMetadata count=\"1\"><mdx n=\"0\" f=\"m\"><t c=\"1\">"
-                                       "<n x=\"0\"/></t></mdx></mdxMetadata>")}});
+    return test::replace_parts(
+        test::span_of(excel),
+        {{"xl/metadata.xml", ReplaceOnce(*Part(excel, "xl/metadata.xml"), "</metadataTypes>",
+                                         "</metadataTypes><metadataStrings count=\"1\"><s v=\"[Dim].[All]\"/>"
+                                         "</metadataStrings><mdxMetadata count=\"1\"><mdx n=\"0\" f=\"m\"><t c=\"1\">"
+                                         "<n x=\"0\"/></t></mdx></mdxMetadata>")}});
   }
   // After BrtEndEsmdtinfo: record 4000 with a four-byte payload, then record 4001, empty.
-  return Repack(excel, {{"xl/metadata.bin", ReplaceOnce(*Part(excel, "xl/metadata.bin"), std::string("\xD0\x02\x00", 3),
-                                                        std::string("\xD0\x02\x00\xA0\x1F\x04"
-                                                                    "abcd\xA1\x1F\x00",
-                                                                    13))}});
+  return test::replace_parts(
+      test::span_of(excel),
+      {{"xl/metadata.bin", ReplaceOnce(*Part(excel, "xl/metadata.bin"), std::string("\xD0\x02\x00", 3),
+                                       std::string("\xD0\x02\x00\xA0\x1F\x04"
+                                                   "abcd\xA1\x1F\x00",
+                                                   13))}});
 }
 
 TEST(VerbatimRichVm, SectionsTheModelDoesNotCarryKeepEveryVm) {

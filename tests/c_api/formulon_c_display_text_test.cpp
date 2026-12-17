@@ -14,7 +14,7 @@
 #include "formulon_c_record_arg.h"
 #include "gtest/gtest.h"
 #include "io/zip_reader.h"
-#include "miniz.h"
+#include "support/roundtrip_symmetry.h"
 #include "utils/error.h"
 #include "value.h"
 
@@ -66,34 +66,7 @@ void LoadPackage(const Bytes& bytes, WorkbookGuard* out) {
 /// Rewrites a package entry while preserving every unrelated OOXML part.
 /// This is the same fixture shape used by the effective-style C API tests.
 Bytes ReplaceEntries(const Bytes& package, const std::map<std::string, std::string>& replacements) {
-  formulon::io::ZipReader input;
-  EXPECT_TRUE(static_cast<bool>(input.open(formulon::io::ByteSpan{package.data(), package.size()})));
-  mz_zip_archive writer{};
-  EXPECT_EQ(mz_zip_writer_init_heap(&writer, 0, 4096), MZ_TRUE);
-  std::size_t replaced = 0;
-  for (const std::string& name : input.list_entries()) {
-    auto body = input.read_entry(name);
-    EXPECT_TRUE(static_cast<bool>(body)) << name;
-    if (!body) {
-      continue;
-    }
-    Bytes content = body.value();
-    if (auto it = replacements.find(name); it != replacements.end()) {
-      content.assign(it->second.begin(), it->second.end());
-      ++replaced;
-    }
-    EXPECT_EQ(mz_zip_writer_add_mem(&writer, name.c_str(), content.data(), content.size(),
-                                    static_cast<mz_uint>(MZ_DEFAULT_COMPRESSION)),
-              MZ_TRUE);
-  }
-  EXPECT_EQ(replaced, replacements.size());
-  void* archive = nullptr;
-  std::size_t archive_size = 0;
-  EXPECT_EQ(mz_zip_writer_finalize_heap_archive(&writer, &archive, &archive_size), MZ_TRUE);
-  EXPECT_EQ(mz_zip_writer_end(&writer), MZ_TRUE);
-  Bytes result(static_cast<const std::uint8_t*>(archive), static_cast<const std::uint8_t*>(archive) + archive_size);
-  mz_free(archive);
-  return result;
+  return formulon::test::replace_parts(formulon::test::span_of(package), replacements);
 }
 
 /// The replacement sheet's cached values are placeholders; compute the loaded book with fm_workbook_recalc_full.
