@@ -12,6 +12,7 @@
 
 #include "cf/cf_types.h"
 #include "io/sparkline_groups.h"
+#include "parser/ast.h"
 #include "sheet.h"
 #include "table.h"
 #include "utils/formula_text.h"
@@ -61,13 +62,14 @@ inline bool ValidationAddsOwnRange(const DataValidation& dv) {
   return dv.type != kListType || strip_formula_prefix(dv.formula1).substr(0, 1) != "\"";
 }
 
-/// Calls `visit(text, site)` with the text (no leading `=`) of every formula a
-/// sheet part carries, in the order Excel numbers ExternSheet entries: cell
+/// Calls `visit(text, site, tree)` with the text (no leading `=`) of every
+/// formula a sheet part carries, in the order Excel numbers ExternSheet entries: cell
 /// formulas in row-major order, then each conditional-format rule's formulas
 /// and thresholds, then data-validation formulas, then sparkline formulas.
 /// A `kOwnRange` visit (empty text) follows a rule or validation that adds the
-/// sheet's own range. The name and ExternSheet tables are both built over this
-/// one walk, so every formula the sheet writer encodes finds its entries.
+/// sheet's own range. `tree` is the cell's kept parse tree in a cell visit and
+/// null for every other visit. The name and ExternSheet tables are both built
+/// over this one walk, so every formula the sheet writer encodes finds its entries.
 template <typename Visit>
 void ForEachSheetFormula(const Sheet& sheet, Visit&& visit) {
   std::vector<std::uint32_t> rows;
@@ -82,13 +84,14 @@ void ForEachSheetFormula(const Sheet& sheet, Visit&& visit) {
       if (!body.empty()) {
         const bool legacy =
             !cell.dynamic_array && cell.array_block_rows == 0U && sheet.spill_region_at_anchor(row, col) == nullptr;
-        visit(body, legacy ? SheetFormulaSite::kLegacyCell : SheetFormulaSite::kCell);
+        const parser::AstNode* tree = cell.tree ? &cell.tree->root() : nullptr;
+        visit(body, legacy ? SheetFormulaSite::kLegacyCell : SheetFormulaSite::kCell, tree);
       }
     }
   }
   const auto visit_text = [&visit](const std::string& text, SheetFormulaSite site) {
     if (!text.empty()) {
-      visit(std::string_view(text), site);
+      visit(std::string_view(text), site, static_cast<const parser::AstNode*>(nullptr));
     }
   };
   const auto visit_cfvo = [&visit_text](const cf::CfValueObject& v) {
@@ -112,7 +115,7 @@ void ForEachSheetFormula(const Sheet& sheet, Visit&& visit) {
         std::for_each(rule.icon_set->thresholds.begin(), rule.icon_set->thresholds.end(), visit_cfvo);
       }
       if (RuleAddsOwnRange(rule)) {
-        visit(std::string_view(), SheetFormulaSite::kOwnRange);
+        visit(std::string_view(), SheetFormulaSite::kOwnRange, static_cast<const parser::AstNode*>(nullptr));
       }
     }
   }
@@ -120,7 +123,7 @@ void ForEachSheetFormula(const Sheet& sheet, Visit&& visit) {
     visit_text(dv.formula1, SheetFormulaSite::kRule);
     visit_text(dv.formula2, SheetFormulaSite::kRule);
     if (ValidationAddsOwnRange(dv)) {
-      visit(std::string_view(), SheetFormulaSite::kOwnRange);
+      visit(std::string_view(), SheetFormulaSite::kOwnRange, static_cast<const parser::AstNode*>(nullptr));
     }
   }
   for (const SparklineGroup& group : read_sparkline_groups(sheet.ext_lst_xml())) {

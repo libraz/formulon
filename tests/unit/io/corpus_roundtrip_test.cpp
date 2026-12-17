@@ -600,6 +600,54 @@ TEST_P(CorpusRoundtripShards, KeepsModelAndPassesValidators) {
   }
 }
 
+// A cell's kept parse tree and a fresh parse of its text must save to the same bytes.
+TEST_P(CorpusRoundtripShards, XlsbSaveIsIdenticalWithAndWithoutKeptTrees) {
+  const Shard& shard = GetParam();
+  for (const std::string& rel : shard.files) {
+    SCOPED_TRACE(rel);
+    std::vector<std::uint8_t> source;
+    Workbook wb = Workbook::create_empty();
+    Error error;
+    if (!ReadFile(CorpusRoot() / rel, source) || !LoadAny(source, fs::path(rel).extension() == ".xlsb", wb, error)) {
+      continue;
+    }
+    auto x = io::xlsb::write_xlsb(wb);
+    if (!x) {
+      continue;
+    }
+
+    struct Site {
+      std::size_t sheet;
+      std::uint32_t row;
+      std::uint32_t col;
+    };
+    std::vector<Site> sites;
+    bool any_tree = false;
+    for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
+      for (const auto& [row, cells] : wb.sheet(i).rows()) {
+        for (const auto& [col, cell] : cells) {
+          if (!cell.formula_text.empty()) {
+            sites.push_back(Site{i, row, col});
+            any_tree = any_tree || cell.tree != nullptr;
+          }
+        }
+      }
+    }
+    if (!sites.empty()) {
+      EXPECT_TRUE(any_tree) << "no formula cell kept a tree";
+    }
+    for (const Site& site : sites) {
+      const Cell* cell = wb.sheet(site.sheet).cell_at(site.row, site.col);
+      ASSERT_NE(cell, nullptr);
+      std::string text = cell->formula_text;
+      wb.sheet(site.sheet).set_cell_formula_text(site.row, site.col, std::move(text));
+    }
+    auto y = io::xlsb::write_xlsb(wb);
+    ASSERT_TRUE(static_cast<bool>(y)) << y.error().message;
+    EXPECT_TRUE(x.value() == y.value()) << "saved bytes differ once the kept trees are dropped";
+  }
+}
+
 INSTANTIATE_TEST_SUITE_P(CorpusRoundtrip, CorpusRoundtripShards, ::testing::ValuesIn(ComputeShards()),
                          [](const ::testing::TestParamInfo<Shard>& param_info) { return param_info.param.name; });
 

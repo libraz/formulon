@@ -136,13 +136,17 @@ void CollectNamesFromFormula(std::string_view formula, std::int32_t scope_sheet_
                              std::vector<std::string>& names, NameSet& seen, std::vector<std::string>& invisible,
                              NameSet& invisible_seen, std::vector<std::pair<std::string, std::string>>& qualified,
                              const NameShapes* legacy_shapes, parser::ParserOptions opts,
-                             std::vector<UserFunctionCandidate>& user_function_names) {
+                             std::vector<UserFunctionCandidate>& user_function_names,
+                             const parser::AstNode* tree = nullptr) {
   formula = strip_formula_prefix(formula);
   Arena arena;
-  parser::Parser p(formula, arena, opts);
-  parser::AstNode* root = p.parse();
-  if (root == nullptr || !p.errors().empty()) {
-    return;
+  const parser::AstNode* root = tree;
+  if (root == nullptr) {
+    parser::Parser p(formula, arena, opts);
+    root = p.parse();
+    if (root == nullptr || !p.errors().empty()) {
+      return;
+    }
   }
   // The visibility rule `name_shapes` applies when the cell is encoded.
   const NameShapes visible_names = [&](const parser::AstNode& node) {
@@ -232,7 +236,7 @@ void BuildOrderedNames(const Workbook& wb, const std::vector<NameShape>& shapes,
   }
   for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
     const NameShapes legacy_shapes = name_shapes(wb, i, shapes);
-    ForEachSheetFormula(wb.sheet(i), [&](std::string_view formula, SheetFormulaSite site) {
+    ForEachSheetFormula(wb.sheet(i), [&](std::string_view formula, SheetFormulaSite site, const parser::AstNode* tree) {
       if (site == SheetFormulaSite::kOwnRange) {
         return;
       }
@@ -241,7 +245,7 @@ void BuildOrderedNames(const Workbook& wb, const std::vector<NameShape>& shapes,
                                                                                    : user_function_names;
       CollectNamesFromFormula(
           formula, static_cast<std::int32_t>(i), defined_scopes, names, seen, invisible, invisible_seen, qualified,
-          site == SheetFormulaSite::kLegacyCell ? &legacy_shapes : nullptr, {}, formula_user_function_names);
+          site == SheetFormulaSite::kLegacyCell ? &legacy_shapes : nullptr, {}, formula_user_function_names, tree);
     });
   }
   ForEachTableFormula(wb, [&](std::string_view formula, std::size_t sheet_index) {
@@ -441,12 +445,16 @@ namespace {
 /// error when the formula is actually encoded.
 void CollectSheetRangesFromFormula(std::string_view formula, const std::vector<std::string>& sheet_names,
                                    SheetRangeTable& ranges, std::unordered_set<std::uint64_t>& seen,
-                                   std::int32_t own_itab = -1, parser::ParserOptions opts = {}) {
+                                   std::int32_t own_itab = -1, parser::ParserOptions opts = {},
+                                   const parser::AstNode* tree = nullptr) {
   Arena arena;
-  parser::Parser p(formula, arena, opts);
-  parser::AstNode* root = p.parse();
-  if (root == nullptr || !p.errors().empty()) {
-    return;
+  const parser::AstNode* root = tree;
+  if (root == nullptr) {
+    parser::Parser p(formula, arena, opts);
+    root = p.parse();
+    if (root == nullptr || !p.errors().empty()) {
+      return;
+    }
   }
   collect_ptg_sheet_ranges(*root, sheet_names, ranges, seen, own_itab);
 }
@@ -651,12 +659,12 @@ Expected<SheetRangeTable, Error> BuildSheetRangeTable(const Workbook& wb, const 
   }
   for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
     const auto itab = static_cast<std::int32_t>(i);
-    ForEachSheetFormula(wb.sheet(i), [&](std::string_view formula, SheetFormulaSite site) {
+    ForEachSheetFormula(wb.sheet(i), [&](std::string_view formula, SheetFormulaSite site, const parser::AstNode* tree) {
       if (site == SheetFormulaSite::kOwnRange) {
         collect_own_sheet_range(itab, collected, seen);
       } else {
         CollectSheetRangesFromFormula(formula, sheet_names, collected, seen,
-                                      site == SheetFormulaSite::kRule ? itab : -1);
+                                      site == SheetFormulaSite::kRule ? itab : -1, {}, tree);
       }
     });
   }

@@ -237,7 +237,7 @@ void ScanHolders(LinkUse& use, const Workbook& wb, std::uint32_t last, Purpose p
   const std::size_t active = wb.active_sheet();
   for (std::size_t step = 0; step < wb.sheet_count() && !use.done(); ++step) {
     const std::size_t i = step == 0U ? active : (step <= active ? step - 1U : step);
-    ForEachSheetFormula(wb.sheet(i), [&use](std::string_view text, SheetFormulaSite) {
+    ForEachSheetFormula(wb.sheet(i), [&use](std::string_view text, SheetFormulaSite, const parser::AstNode*) {
       if (!text.empty()) {
         use.scan_formula(text, /*verbatim=*/false);
       }
@@ -291,7 +291,8 @@ std::vector<std::uint32_t> table_reference_link_indices(const Workbook& wb) {
     }
   };
   for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
-    ForEachSheetFormula(wb.sheet(i), [&scan](std::string_view text, SheetFormulaSite) { scan(text); });
+    ForEachSheetFormula(wb.sheet(i),
+                        [&scan](std::string_view text, SheetFormulaSite, const parser::AstNode*) { scan(text); });
   }
   ForEachTableFormula(wb, [&scan](std::string_view text, std::size_t) { scan(text); });
   for (const DefinedName& name : wb.defined_names()) {

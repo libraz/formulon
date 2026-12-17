@@ -101,7 +101,7 @@ StoredScalar StoreScalar(const Value& v) {
   return out;
 }
 
-/// Parses `cell.formula_text` into an AST and encodes it as a Ptg
+/// Takes the cell's kept tree, or parses `cell.formula_text` into an AST and encodes it as a Ptg
 /// (`rgce`) byte stream. The formula text starts with `=`; the parser
 /// consumes the body after it. Returns the encoded bytes, or an Error
 /// when the formula cannot be parsed or lowered to the supported Ptg
@@ -115,11 +115,15 @@ Expected<EncodedFormula, Error> EncodeCellFormula(const Cell& cell, const std::v
                                                   std::int32_t host_itab) {
   const std::string_view body = strip_formula_prefix(cell.formula_text);
   Arena arena;
-  parser::Parser parser(body, arena);
-  parser::AstNode* root = parser.parse();
-  if (root == nullptr || !parser.errors().empty()) {
-    return make_error(FormulonErrorCode::kIoXlsbUnsupportedPtg, "xlsb writer: formula failed to parse for Ptg encoding",
-                      std::string("context=xlsb_cell_writer formula=") + cell.formula_text);
+  const parser::AstNode* root = cell.tree ? &cell.tree->root() : nullptr;
+  if (root == nullptr) {
+    parser::Parser parser(body, arena);
+    root = parser.parse();
+    if (root == nullptr || !parser.errors().empty()) {
+      return make_error(FormulonErrorCode::kIoXlsbUnsupportedPtg,
+                        "xlsb writer: formula failed to parse for Ptg encoding",
+                        std::string("context=xlsb_cell_writer formula=") + cell.formula_text);
+    }
   }
   // Cell formulas: a bare reference/range as the whole formula promotes.
   return encode_ptgs(*root, sheet_names, sheet_ranges, name_table, PtgRootClass::kValue, std::nullopt,
