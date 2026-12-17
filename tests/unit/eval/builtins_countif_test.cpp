@@ -76,13 +76,13 @@ TEST(BuiltinsCountIf, RangeWithNumericEqCriterion) {
   wb.sheet(0).set_cell_value(3, 0, Value::number(7.0));
   const Value v = EvalSourceIn("=COUNTIF(A1:A4, 5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsCountIf, ArrayLiteralUsesSharedRangeMaterialization) {
   const Value v = EvalSource("=COUNTIF({1,2;2,3},2)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsCountIf, RangeWithGtNumericCriterion) {
@@ -93,7 +93,7 @@ TEST(BuiltinsCountIf, RangeWithGtNumericCriterion) {
   wb.sheet(0).set_cell_value(3, 0, Value::number(10.0));
   const Value v = EvalSourceIn("=COUNTIF(A1:A4, \">5\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsCountIf, SumIfOverflowIsNum) {
@@ -127,7 +127,7 @@ TEST(BuiltinsCountIf, RangeWithLtEqNumericCriterion) {
   wb.sheet(0).set_cell_value(2, 0, Value::number(11.0));
   const Value v = EvalSourceIn("=COUNTIF(A1:A3, \"<=10\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsCountIf, IntersectedRangesKeepWholeOverlap) {
@@ -139,7 +139,7 @@ TEST(BuiltinsCountIf, IntersectedRangesKeepWholeOverlap) {
   sheet.set_cell_value(2, 1, Value::number(3.0));
   const Value v = EvalSourceIn("=COUNTIF(A1:C3 B1:B5, \">1\")", wb, sheet);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsCountIf, RangeWithNotEqNumericCriterion) {
@@ -150,7 +150,7 @@ TEST(BuiltinsCountIf, RangeWithNotEqNumericCriterion) {
   wb.sheet(0).set_cell_value(3, 0, Value::number(-1.0));
   const Value v = EvalSourceIn("=COUNTIF(A1:A4, \"<>0\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsCountIf, MacAndWinProfilesControlJapaneseTextFolding) {
@@ -160,7 +160,7 @@ TEST(BuiltinsCountIf, MacAndWinProfilesControlJapaneseTextFolding) {
 
   Value v = EvalSourceIn("=COUNTIF(A1:A2, \"あ\")", mac, mac.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 
   Workbook win = test::win_workbook();
   win.sheet(0).set_cell_value(0, 0, Value::text("あ"));
@@ -168,7 +168,7 @@ TEST(BuiltinsCountIf, MacAndWinProfilesControlJapaneseTextFolding) {
 
   v = EvalSourceIn("=COUNTIF(A1:A2, \"あ\")", win, win.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -183,7 +183,7 @@ TEST(BuiltinsCountIf, CaseInsensitiveTextEquality) {
   wb.sheet(0).set_cell_value(3, 0, Value::text("apple"));
   const Value v = EvalSourceIn("=COUNTIF(A1:A4, \"apple\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsCountIf, WildcardStarSuffix) {
@@ -194,7 +194,7 @@ TEST(BuiltinsCountIf, WildcardStarSuffix) {
   wb.sheet(0).set_cell_value(3, 0, Value::text("Ant"));
   const Value v = EvalSourceIn("=COUNTIF(A1:A4, \"A*\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsCountIf, WildcardQuestionInteriorMatch) {
@@ -205,7 +205,7 @@ TEST(BuiltinsCountIf, WildcardQuestionInteriorMatch) {
   wb.sheet(0).set_cell_value(3, 0, Value::text("breed"));
   const Value v = EvalSourceIn("=COUNTIF(A1:A4, \"?ed\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsCountIf, EmptyStringCriterionCountsBlanks) {
@@ -217,7 +217,7 @@ TEST(BuiltinsCountIf, EmptyStringCriterionCountsBlanks) {
   wb.sheet(0).set_cell_value(4, 0, Value::text("y"));
   const Value v = EvalSourceIn("=COUNTIF(A1:A5, \"\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsCountIf, NotEqEmptyCountsNonBlank) {
@@ -231,7 +231,7 @@ TEST(BuiltinsCountIf, NotEqEmptyCountsNonBlank) {
   // blank — it's a concrete Text value — so it IS counted.
   const Value v = EvalSourceIn("=COUNTIF(A1:A5, \"<>\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -246,7 +246,7 @@ TEST(BuiltinsCountIf, CrossSheetRange) {
   wb.sheet(1).set_cell_value(2, 0, Value::number(100.0));
   const Value v = EvalSourceIn("=COUNTIF(Sheet2!A1:A3, \">=10\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsCountIf, SingleCellRefTreatedAsOneCellRange) {
@@ -254,10 +254,10 @@ TEST(BuiltinsCountIf, SingleCellRefTreatedAsOneCellRange) {
   wb.sheet(0).set_cell_value(0, 0, Value::number(42.0));
   const Value yes = EvalSourceIn("=COUNTIF(A1, \">0\")", wb, wb.sheet(0));
   ASSERT_TRUE(yes.is_number());
-  EXPECT_DOUBLE_EQ(yes.as_number(), 1.0);
+  EXPECT_EQ(yes.as_number(), 1.0);
   const Value no = EvalSourceIn("=COUNTIF(A1, \"<0\")", wb, wb.sheet(0));
   ASSERT_TRUE(no.is_number());
-  EXPECT_DOUBLE_EQ(no.as_number(), 0.0);
+  EXPECT_EQ(no.as_number(), 0.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -271,10 +271,10 @@ TEST(BuiltinsCountIf, ScalarFirstArgIsTreatedAsOneCellRange) {
   // (faf447f) implements that contract.
   const Value match = EvalSource("=COUNTIF(1, \">0\")");
   ASSERT_TRUE(match.is_number());
-  EXPECT_DOUBLE_EQ(match.as_number(), 1.0);
+  EXPECT_EQ(match.as_number(), 1.0);
   const Value miss = EvalSource("=COUNTIF(1, \"<0\")");
   ASSERT_TRUE(miss.is_number());
-  EXPECT_DOUBLE_EQ(miss.as_number(), 0.0);
+  EXPECT_EQ(miss.as_number(), 0.0);
 }
 
 TEST(BuiltinsCountIf, CriterionIsErrorFiltersMatchingErrorCells) {
@@ -288,7 +288,7 @@ TEST(BuiltinsCountIf, CriterionIsErrorFiltersMatchingErrorCells) {
   wb.sheet(0).set_cell_formula(3, 0, "=NA()");
   const Value v = EvalSourceIn("=COUNTIF(A1:A4, #DIV/0!)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsCountIf, ErrorCellInRangeIsSkipped) {
@@ -298,7 +298,7 @@ TEST(BuiltinsCountIf, ErrorCellInRangeIsSkipped) {
   wb.sheet(0).set_cell_value(2, 0, Value::number(2.0));
   const Value v = EvalSourceIn("=COUNTIF(A1:A3, \">0\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsCountIf, Arity1IsValueError) {
@@ -325,7 +325,7 @@ TEST(BuiltinsSumIf, SumOverCriteriaRangeWithoutSumRange) {
   wb.sheet(0).set_cell_value(3, 0, Value::number(8.0));
   const Value v = EvalSourceIn("=SUMIF(A1:A4, \">5\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 14.0);
+  EXPECT_EQ(v.as_number(), 14.0);
 }
 
 TEST(BuiltinsSumIf, ExplicitSumRangeSameShape) {
@@ -342,7 +342,7 @@ TEST(BuiltinsSumIf, ExplicitSumRangeSameShape) {
   wb.sheet(0).set_cell_value(3, 1, Value::number(40.0));
   const Value v = EvalSourceIn("=SUMIF(A1:A4, \"high\", B1:B4)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 70.0);
+  EXPECT_EQ(v.as_number(), 70.0);
 }
 
 TEST(BuiltinsSumIf, SumRangeSmallerTakesCriteriaShape) {
@@ -356,7 +356,7 @@ TEST(BuiltinsSumIf, SumRangeSmallerTakesCriteriaShape) {
   // B3 left blank — only two of three matches have a numeric sum cell.
   const Value v = EvalSourceIn("=SUMIF(A1:A3, \"x\", B1:B2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 12.0);
+  EXPECT_EQ(v.as_number(), 12.0);
 }
 
 TEST(BuiltinsSumIf, NonNumericMatchingCellsAreExcluded) {
@@ -369,7 +369,7 @@ TEST(BuiltinsSumIf, NonNumericMatchingCellsAreExcluded) {
   wb.sheet(0).set_cell_value(2, 1, Value::boolean(true));  // skipped
   const Value v = EvalSourceIn("=SUMIF(A1:A3, \"x\", B1:B3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 10.0);
+  EXPECT_EQ(v.as_number(), 10.0);
 }
 
 TEST(BuiltinsSumIf, CrossSheetQualifiedRanges) {
@@ -383,7 +383,7 @@ TEST(BuiltinsSumIf, CrossSheetQualifiedRanges) {
   wb.sheet(1).set_cell_value(2, 1, Value::number(3.0));
   const Value v = EvalSourceIn("=SUMIF(Data!A1:A3, \">=10\", Data!B1:B3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 5.0);
+  EXPECT_EQ(v.as_number(), 5.0);
 }
 
 TEST(BuiltinsSumIf, NoMatchesReturnsZero) {
@@ -392,7 +392,7 @@ TEST(BuiltinsSumIf, NoMatchesReturnsZero) {
   wb.sheet(0).set_cell_value(1, 0, Value::number(2.0));
   const Value v = EvalSourceIn("=SUMIF(A1:A2, \">999\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsSumIf, ArityViolations) {
@@ -412,7 +412,7 @@ TEST(BuiltinsAverageIf, AverageOverMatchingNumerics) {
   wb.sheet(0).set_cell_value(3, 0, Value::number(30.0));
   const Value v = EvalSourceIn("=AVERAGEIF(A1:A4, \">=10\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 20.0);  // (10+20+30)/3
+  EXPECT_EQ(v.as_number(), 20.0);  // (10+20+30)/3
 }
 
 TEST(BuiltinsAverageIf, NoMatchesReturnsDiv0) {
@@ -437,7 +437,7 @@ TEST(BuiltinsAverageIf, TextOrBoolMatchesExcludedFromPool) {
   wb.sheet(0).set_cell_value(2, 1, Value::number(30.0));
   const Value v = EvalSourceIn("=AVERAGEIF(A1:A3, \"x\", B1:B3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 20.0);
+  EXPECT_EQ(v.as_number(), 20.0);
 }
 
 TEST(BuiltinsAverageIf, ExplicitAverageRange) {
@@ -450,7 +450,7 @@ TEST(BuiltinsAverageIf, ExplicitAverageRange) {
   wb.sheet(0).set_cell_value(2, 1, Value::number(8.0));
   const Value v = EvalSourceIn("=AVERAGEIF(A1:A3, \"cat\", B1:B3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 5.0);
+  EXPECT_EQ(v.as_number(), 5.0);
 }
 
 TEST(BuiltinsAverageIf, ArityViolations) {
@@ -476,7 +476,7 @@ TEST(BuiltinsCountIf, ReverseRowRangeNormalises) {
   // Reverse: A3:A1 — same rectangle as A1:A3.
   const Value v = EvalSourceIn("=COUNTIF(A3:A1, 5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsCountIf, ReverseColumnRangeNormalises) {
@@ -487,7 +487,7 @@ TEST(BuiltinsCountIf, ReverseColumnRangeNormalises) {
   // Reverse: C1:A1 — same rectangle as A1:C1.
   const Value v = EvalSourceIn("=COUNTIF(C1:A1, 5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsCountIf, ReverseDiagonalRangeNormalises) {
@@ -499,7 +499,7 @@ TEST(BuiltinsCountIf, ReverseDiagonalRangeNormalises) {
   // Bottom-right -> top-left ordering must yield the same 2x2 rectangle.
   const Value v = EvalSourceIn("=COUNTIF(B2:A1, 7)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 4.0);
+  EXPECT_EQ(v.as_number(), 4.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -532,7 +532,7 @@ TEST(BuiltinsCountIf, TextOrderingGreaterMatchesTextCellsOnly) {
   wb.sheet(0).set_cell_value(2, 0, Value::boolean(true));
   const Value v = EvalSourceIn("=COUNTIF(A1:A3, \">5x\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsCountIf, TextOrderingLessMatchesNoNumberCells) {
@@ -545,7 +545,7 @@ TEST(BuiltinsCountIf, TextOrderingLessMatchesNoNumberCells) {
   wb.sheet(0).set_cell_value(2, 0, Value::boolean(true));
   const Value v = EvalSourceIn("=COUNTIF(A1:A3, \"<5x\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsCountIf, NumericOrderingMatchesNumberCellsOnly) {
@@ -557,7 +557,7 @@ TEST(BuiltinsCountIf, NumericOrderingMatchesNumberCellsOnly) {
   wb.sheet(0).set_cell_value(2, 0, Value::boolean(true));
   const Value v = EvalSourceIn("=COUNTIF(A1:A3, \">5\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -576,7 +576,7 @@ TEST(BuiltinsCountIf, NumericEqMatchesNumberAndCoercibleText) {
   wb.sheet(0).set_cell_value(3, 0, Value::boolean(true));
   const Value v = EvalSourceIn("=COUNTIF(A1:A4, \"=23\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsCountIf, NumericNotEqMatchesEveryNonMatchingNumberAndAllNonNumbers) {
@@ -590,7 +590,7 @@ TEST(BuiltinsCountIf, NumericNotEqMatchesEveryNonMatchingNumberAndAllNonNumbers)
   wb.sheet(0).set_cell_value(3, 0, Value::boolean(true));
   const Value v = EvalSourceIn("=COUNTIF(A1:A4, \"<>23\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -604,10 +604,10 @@ TEST(BuiltinsCountIf, ThousandsGroupedNumericCriterion) {
   wb.sheet(0).set_cell_value(1, 0, Value::number(1001.0));
   const Value count = EvalSourceIn("=COUNTIF(A1:A2, \">1,000\")", wb, wb.sheet(0));
   ASSERT_TRUE(count.is_number());
-  EXPECT_DOUBLE_EQ(count.as_number(), 1.0);
+  EXPECT_EQ(count.as_number(), 1.0);
   const Value sum = EvalSourceIn("=SUMIF(A1:A2, \">1,000\")", wb, wb.sheet(0));
   ASSERT_TRUE(sum.is_number());
-  EXPECT_DOUBLE_EQ(sum.as_number(), 1001.0);
+  EXPECT_EQ(sum.as_number(), 1001.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -636,7 +636,7 @@ void ExpectLifted(std::string_view src, std::uint32_t rows, std::uint32_t cols, 
   for (const double w : want) {
     const Value& cell = v.as_array()->cells[i++];
     ASSERT_TRUE(cell.is_number()) << src << " [" << i - 1U << "] -> " << cell.debug_to_string();
-    EXPECT_DOUBLE_EQ(cell.as_number(), w) << src << " [" << i - 1U << "]";
+    EXPECT_EQ(cell.as_number(), w) << src << " [" << i - 1U << "]";
   }
 }
 
@@ -653,14 +653,14 @@ TEST(BuiltinsCountIfLift, OneElementArrayCriterion) {
   const Value v = EvalSourceIn("=COUNTIF(A1:A3,{2})", wb, wb.sheet(0));
   const Value& cell = v.is_array() ? v.as_array()->cells[0] : v;
   ASSERT_TRUE(cell.is_number()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(cell.as_number(), 2.0);
+  EXPECT_EQ(cell.as_number(), 2.0);
 }
 
 TEST(BuiltinsCountIfLift, ScalarCriterionStaysScalar) {
   const Workbook wb = LiftFixture();
   const Value v = EvalSourceIn("=COUNTIF(A1:A3,A2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 // ---------------------------------------------------------------------------

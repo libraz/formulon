@@ -663,7 +663,7 @@ TEST(RegexReplace, CaseRunPastTextCapIsValueError) {
 TEST(RegexReplace, CaseRunWithinTextCapSucceeds) {
   const Value v = EvalSource("=LEN(REGEXREPLACE(REPT(\"a\",100),\"^\",\"\\U$_\"))");
   ASSERT_TRUE(v.is_number()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_number(), 200.0);
+  EXPECT_EQ(v.as_number(), 200.0);
 }
 
 // A find-all scan retains one span slot per match plus one per capture

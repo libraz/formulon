@@ -232,7 +232,7 @@ TEST(TextTrim, SingleInteriorIdeographicSpaceIsKept) {
 
   const Value len = EvalWithProfile("=LEN(TRIM(\"\xE3\x81\x82\xE3\x80\x80\xE3\x81\x84\"))", mac_365_ja_jp_profile());
   ASSERT_TRUE(len.is_number());
-  EXPECT_DOUBLE_EQ(len.as_number(), 3.0);
+  EXPECT_EQ(len.as_number(), 3.0);
 }
 
 TEST(TextTrim, RepeatedInteriorIdeographicSpacesCollapseToOneIdeographic) {
