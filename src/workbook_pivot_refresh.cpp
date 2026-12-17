@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -23,6 +24,7 @@
 
 #include "eval/eval_profile_scope.h"
 #include "eval/pivot_formula.h"
+#include "eval/recalc_engine.h"
 #include "eval/text_format/display_text.h"
 #include "merge_range.h"
 #include "parser/token.h"
@@ -232,6 +234,7 @@ Expected<void, Error> Workbook::refresh_pivot_cache(std::uint32_t cache_id, cons
     std::size_t sheet = 0;
     std::size_t pivot = 0;
     std::unique_ptr<pivot::PivotTable> table;
+    detail::PivotReportPlan report;
   };
   std::vector<Planned> planned;
   for (std::size_t s = 0; s < sheets_.size(); ++s) {
@@ -242,7 +245,7 @@ Expected<void, Error> Workbook::refresh_pivot_cache(std::uint32_t cache_id, cons
         pivot::remap_table(*copy, plan.cache, plan.remap);
         pivot::discard_date_filters_on_non_date_fields(*copy, plan.cache);
         pivot::clear_derived_state(*copy);
-        planned.push_back(Planned{s, p, std::move(copy)});
+        planned.push_back(Planned{s, p, std::move(copy), detail::PivotReportPlan{}});
       }
     }
   }
@@ -252,26 +255,31 @@ Expected<void, Error> Workbook::refresh_pivot_cache(std::uint32_t cache_id, cons
   }
   const pivot::PivotLayoutOptions options = pivot::pivot_layout_options_for(excel_profile_);
   eval::PivotFormulaEvaluator formulas;
-  for (const Planned& entry : planned) {
+  // The plans are what projection would compute: nothing below changes a definition, the cache, the styles' number
+  // formats or the evaluation context before each report is projected.
+  for (Planned& entry : planned) {
     ASSIGN_OR_RETURN(auto result, pivot::evaluate(*entry.table, plan.cache, options,
                                                   pivot::PivotFilterEnv{pinned_now(), date1904_, &styles_, &formulas}));
-    auto cells = pivot::layout(*entry.table, result, options);
-    if (!cells) {
-      return std::move(cells.error());
-    }
+    entry.table->set_last_result(std::move(result));
+    ASSIGN_OR_RETURN(auto cells, pivot::layout(*entry.table, *entry.table->last_result(), options));
+    entry.report = detail::plan_from_layout(*entry.table, std::move(cells));
   }
 
   // Phase 2: swap the cache and the definitions in, then project every report. A report whose new range meets
   // another pivot's current range or any other occupant is blocked; which one blocks depends on position only.
   pivot_caches_[slot] = std::make_unique<pivot::PivotCache>(std::move(plan.cache));
   pivot_caches_[slot]->mark_records_from_source();
+  const bool reuse_plans = detail::cache_can_reevaluate(*pivot_caches_[slot]);
   for (Planned& entry : planned) {
     pivot::PivotTable& table = *sheets_[entry.sheet].mutable_pivot_tables()[entry.pivot];
     // The copy is a clone, whose runtime id is zero; the table stays the same pivot.
     const std::uint32_t runtime_id = table.runtime_id().value();
     table = std::move(*entry.table);
     table.runtime_id().assign(runtime_id);
-    pivot::clear_derived_state(table);
+    // The copy's derived state was cleared before it was planned; a reused plan keeps the result it published.
+    if (!reuse_plans) {
+      pivot::clear_derived_state(table);
+    }
   }
   // Creation order decides which of two colliding reports renders: the earlier-created one projects first.
   const auto earlier = [&](std::uint32_t a, std::uint32_t b) {
@@ -288,7 +296,14 @@ Expected<void, Error> Workbook::refresh_pivot_cache(std::uint32_t cache_id, cons
   for (const std::uint32_t index : order) {
     const Planned& entry = planned[index];
     pivot::PivotTable& table = *sheets_[entry.sheet].mutable_pivot_tables()[entry.pivot];
-    if (!project_pivot(entry.sheet, entry.pivot, ReportPlacement::kBlock)) {
+    const auto projected = [&]() -> Expected<void, Error> {
+      if (!reuse_plans) {
+        return project_pivot(entry.sheet, entry.pivot, ReportPlacement::kBlock);
+      }
+      std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
+      return project_planned_pivot_locked(entry.sheet, entry.pivot, ReportPlacement::kBlock, entry.report);
+    }();
+    if (!projected) {
       table.set_projection_pending(true);
     } else if (!table.blocked().has_value()) {
       pivot::drop_derived_location(table);

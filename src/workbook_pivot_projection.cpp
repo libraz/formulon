@@ -336,11 +336,8 @@ Expected<detail::PivotReportPlan, Error> detail::plan_pivot_report(const Workboo
     return make_error(FormulonErrorCode::kEvalPivotMissing, "pivot cache not found",
                       "cache_id=" + std::to_string(table.pivot_cache_id()));
   }
-  PivotReportPlan plan;
-  // A cache saved without its records cannot be re-evaluated; the cells read
-  // with the file are the report.
-  if (!cache->save_data() && cache->records().empty()) {
-    return plan;
+  if (!cache_can_reevaluate(*cache)) {
+    return PivotReportPlan{};
   }
   const eval::ScopedEvalProfile profile_scope(wb.excel_profile(), wb.text_index_unit());
   const pivot::PivotLayoutOptions options = pivot::pivot_layout_options_for(wb.excel_profile());
@@ -351,8 +348,18 @@ Expected<detail::PivotReportPlan, Error> detail::plan_pivot_report(const Workboo
   table.set_last_result(std::move(result_or));
   const std::shared_ptr<const pivot::PivotResult> result = table.last_result();
   ASSIGN_OR_RETURN(auto cells_or, pivot::layout(table, *result, options));
+  return plan_from_layout(table, std::move(cells_or));
+}
+
+bool detail::cache_can_reevaluate(const pivot::PivotCache& cache) {
+  // A cache saved without its records cannot be re-evaluated; the cells read with the file are the report.
+  return cache.save_data() || !cache.records().empty();
+}
+
+detail::PivotReportPlan detail::plan_from_layout(const pivot::PivotTable& table, pivot::PivotCells cells_in) {
+  PivotReportPlan plan;
   plan.evaluated = true;
-  plan.cells = std::move(cells_or);
+  plan.cells = std::move(cells_in);
   const pivot::PivotCells& cells = plan.cells;
   if (cells.rows > 0U && cells.cols > 0U) {
     const std::uint64_t last_row = static_cast<std::uint64_t>(cells.top) + cells.rows - 1U;
@@ -398,6 +405,12 @@ Expected<void, Error> Workbook::project_pivot_locked(std::size_t sheet_index, st
   if (!plan.evaluated) {
     return Expected<void, Error>::Ok();
   }
+  return project_planned_pivot_locked(sheet_index, pivot_index, placement, plan);
+}
+
+Expected<void, Error> Workbook::project_planned_pivot_locked(std::size_t sheet_index, std::size_t pivot_index,
+                                                             ReportPlacement placement,
+                                                             const detail::PivotReportPlan& plan) {
   pivot::PivotTable& table = *sheets_[sheet_index].mutable_pivot_tables()[pivot_index];
   const pivot::PivotCache* cache = find_pivot_cache(table.pivot_cache_id());
   const pivot::PivotCells& cells = plan.cells;

@@ -199,6 +199,12 @@ Expected<PivotReportPlan, Error> plan_pivot_report(Workbook& wb, std::size_t she
 /// `plan_pivot_report` for `table` as it stands, which need not be on a sheet yet (a moved copy).
 Expected<PivotReportPlan, Error> plan_pivot_report(const Workbook& wb, const pivot::PivotTable& table);
 
+/// False for a cache saved without records, whose report `plan_pivot_report` leaves unevaluated.
+bool cache_can_reevaluate(const pivot::PivotCache& cache);
+
+/// The plan for `cells`, laid out from `table`'s published result at its current anchor.
+PivotReportPlan plan_from_layout(const pivot::PivotTable& table, pivot::PivotCells cells);
+
 /// Something a pivot report cannot be drawn over.
 struct ReportOccupant {
   enum class Kind : std::uint8_t { kCell, kSpill, kMerge, kArray, kDataTable, kTable, kPivot };

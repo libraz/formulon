@@ -2734,6 +2734,9 @@ class Workbook {
   // `project_pivot` for a caller already holding the engine mutex.
   Expected<void, Error> project_pivot_locked(std::size_t sheet_index, std::size_t pivot_index,
                                              ReportPlacement placement);
+  // `project_pivot_locked` with `plan` already laid out for the pivot's current definition and cache.
+  Expected<void, Error> project_planned_pivot_locked(std::size_t sheet_index, std::size_t pivot_index,
+                                                     ReportPlacement placement, const detail::PivotReportPlan& plan);
   // `project_pivot`'s blocked state under `kBlock`: clears the report's cells and merges, leaves `#SPILL!` in the
   // anchor's existing format and records `plan`'s size relative to the anchor.
   void withhold_pivot_report_locked(std::size_t sheet_index, std::size_t pivot_index,
