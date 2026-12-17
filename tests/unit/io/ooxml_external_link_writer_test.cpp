@@ -384,6 +384,31 @@ TEST(OoxmlExternalLinkWriter, NonFiniteNumbersInLoadedBodyStayVerbatimUntilRegen
   EXPECT_EQ(error.as_error(), ErrorCode::Num);
 }
 
+// A cached numeric <v> reads as its longest decimal prefix with no host-locale
+// dependence: non-decimal spellings ("inf", "nan", hex) are not numbers.
+TEST(OoxmlExternalLinkWriter, CachedNumberReadsDecimalPrefixOnly) {
+  constexpr std::string_view kLinkPart = "xl/externalLinks/externalLink1.xml";
+  const std::vector<std::uint8_t> fixture = FixtureBytes("external_link_cell_kinds.xlsx");
+  ASSERT_FALSE(fixture.empty());
+  const struct {
+    const char* body;
+    double value;
+  } cases[] = {{"<v>inf</v>", 0.0},
+               {"<v>nan</v>", 0.0},
+               {"<v>0x1A</v>", 0.0},
+               {"<v>1.5abc</v>", 1.5},
+               {"<v>-1e999</v>", -std::numeric_limits<double>::infinity()}};
+  for (const auto& c : cases) {
+    const std::vector<std::uint8_t> patched = ReplaceZipPart(fixture, kLinkPart, "<v>42</v>", c.body);
+    ASSERT_FALSE(patched.empty()) << c.body;
+    Workbook wb = Load(patched);
+    ASSERT_EQ(wb.external_links().size(), 1U) << c.body;
+    const Value cached = wb.external_links()[0].book.cached_cell(1, 1, 1);
+    ASSERT_TRUE(cached.is_number()) << c.body;
+    EXPECT_EQ(cached.as_number(), c.value) << c.body;
+  }
+}
+
 TEST(OoxmlExternalLinkWriter, GeneratedBodyCarriesSheetsNamesAndCachedData) {
   const std::vector<std::uint8_t> pkg = Save(BookWithGeneratedLink());
   const std::string body = Part(pkg, "xl/externalLinks/externalLink1.xml");

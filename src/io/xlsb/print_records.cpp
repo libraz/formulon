@@ -80,12 +80,12 @@ void EmitMargins(std::vector<std::uint8_t>& dst, const std::string& xml) {
   const pugi::xml_node node = ParseRoot(doc, xml, "pageMargins");
   const PageMargins defaults;
   std::vector<std::uint8_t> payload;
-  emit_double(payload, node.attribute("left").as_double(defaults.left));
-  emit_double(payload, node.attribute("right").as_double(defaults.right));
-  emit_double(payload, node.attribute("top").as_double(defaults.top));
-  emit_double(payload, node.attribute("bottom").as_double(defaults.bottom));
-  emit_double(payload, node.attribute("header").as_double(defaults.header));
-  emit_double(payload, node.attribute("footer").as_double(defaults.footer));
+  emit_double(payload, attr_f64(node, "left", defaults.left));
+  emit_double(payload, attr_f64(node, "right", defaults.right));
+  emit_double(payload, attr_f64(node, "top", defaults.top));
+  emit_double(payload, attr_f64(node, "bottom", defaults.bottom));
+  emit_double(payload, attr_f64(node, "header", defaults.header));
+  emit_double(payload, attr_f64(node, "footer", defaults.footer));
   emit_record(dst, kBrtMargins, payload);
 }
 

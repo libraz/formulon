@@ -15,8 +15,10 @@
 #include <cstring>
 #include <limits>
 #include <string>
+#include <string_view>
 
 #include "double-conversion/double-conversion.h"
+#include "utils/double_parse.h"
 
 namespace formulon {
 namespace {
@@ -437,8 +439,9 @@ void append_xml_number(std::string& out, double value) {
   }
   // Fixed notation: 15 significant digits when they round-trip, else 17.
   char buf[48];
-  format_exponential(buf, sizeof(buf), mag, 14);
-  if (std::strtod(buf, nullptr) == mag) {
+  const int buf_len = format_exponential(buf, sizeof(buf), mag, 14);
+  double round_trip = 0.0;
+  if (parse_double_exact(std::string_view(buf, static_cast<std::size_t>(buf_len)), &round_trip) && round_trip == mag) {
     s = SplitSci(mag, 15);
   }
   if (s.exp10 < 0) {

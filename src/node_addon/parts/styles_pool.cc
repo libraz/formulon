@@ -3,13 +3,13 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <cstdlib>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "node_addon/parts/styles_internal.h"
 #include "node_addon/parts/workbook_class.h"
+#include "utils/double_parse.h"
 
 namespace formulon_node {
 
@@ -110,9 +110,8 @@ double XmlNumber(const std::string& xml, const char* name, double dflt) {
   if (!XmlAttribute(xml, name, &value) || value.empty()) {
     return dflt;
   }
-  char* end = nullptr;
-  const double number = std::strtod(value.c_str(), &end);
-  return end != value.c_str() ? number : dflt;
+  const formulon::ParsedDouble parsed = formulon::parse_double_prefix(value);
+  return parsed.consumed != 0 ? parsed.value : dflt;
 }
 
 template <std::size_t N>

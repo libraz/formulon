@@ -17,6 +17,7 @@
 #include "io/zip_reader.h"
 #include "pugixml.hpp"
 #include "utils/a1_ref.h"
+#include "utils/double_parse.h"
 #include "utils/formula_text.h"
 #include "utils/status_macros.h"
 #include "value.h"
@@ -161,7 +162,8 @@ void DecodeExternalBook(const pugi::xml_node& book_node, ExternalBook* out) {
           out_cell.value = Value::error(error_from_display_name(raw).value_or(ErrorCode::NA));
         } else {
           // No `t` (or an unrecognised one) is the numeric default.
-          out_cell.value = Value::number(cell.child("v").text().as_double());
+          // Longest decimal prefix, ±inf on overflow: pugi's strtod reading without the host locale.
+          out_cell.value = Value::number(parse_double_prefix(raw).value);
         }
         out->cells.emplace(ExternalBook::cell_key(sheet_id, cell_row, cell_col), std::move(out_cell));
       }
