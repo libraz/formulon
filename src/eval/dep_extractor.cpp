@@ -415,6 +415,8 @@ void expand_defined_name(const DefinedName& def, WalkState& state, bool invoked,
       if (aliased != nullptr) {
         bound = true;
         expand_defined_name(*aliased, state, /*invoked=*/true, args);
+      } else {
+        walk(root, state);
       }
     } else {
       walk(root, state);
@@ -676,14 +678,17 @@ bool cell_info_is_positional(const parser::AstNode& call) {
   return !cell_info_is_constant_value_read(call);
 }
 
-// True when a builtin call may read a cell no formula text names: OFFSET /
-// INDIRECT, and CELL with a computed info_type.
-bool reads_cells_at_run_time(const parser::AstNode& call) {
-  if (VolatileTracker::is_dynamic_reference_function(call.as_call_name())) {
+// True when builtin `name` may read a cell no formula text names: OFFSET / INDIRECT, and CELL
+// with a computed info_type. A null `call` is the function taken as a value, whose arguments
+// are unknown.
+bool reads_cells_at_run_time(std::string_view name, const parser::AstNode* call) {
+  if (VolatileTracker::is_dynamic_reference_function(name)) {
     return true;
   }
-  return strings::case_insensitive_eq(strip_future_prefix(call.as_call_name()), "CELL") && call.as_call_arity() == 2U &&
-         call.as_call_arg(0).kind() != parser::NodeKind::Literal;
+  if (!strings::case_insensitive_eq(strip_future_prefix(name), "CELL")) {
+    return false;
+  }
+  return call == nullptr || (call->as_call_arity() == 2U && call->as_call_arg(0).kind() != parser::NodeKind::Literal);
 }
 
 // Builtins that read only the position or shape of a reference argument,
@@ -898,6 +903,39 @@ void walk_ref3d(const parser::AstNode& node, WalkState& state) {
   }
 }
 
+// A call name the evaluator resolves to nothing of its own: no lazy entry,
+// special form or built-in of any profile. Only a host function can answer it.
+bool names_external_function(std::string_view call_name) {
+  const std::string_view name = strip_storage_prefix(call_name);
+  std::uint32_t min_arity = 0;
+  std::uint32_t max_arity = 0;
+  return default_registry().lookup(name) == nullptr && find_lazy_entry(name) == nullptr &&
+         !find_special_form_arity(name, &min_arity, &max_arity);
+}
+
+// Records a call that the host can answer.
+void note_external_call(std::string_view written, WalkState& state) {
+  state.calls_external_name = true;
+  if (const HostFunctionEntry* host = state.workbook->find_called_host_function(written); host != nullptr) {
+    state.host_recalc_always = state.host_recalc_always || host->spec.recalc_always;
+    state.host_thread_affine = state.host_thread_affine || !host->spec.thread_safe;
+  }
+}
+
+// Records what builtin or host function `name` makes the formula: volatile, a run-time cell
+// reader, a host call. `call` is the call node, or null for the function taken as a value.
+void note_builtin_flags(std::string_view name, const parser::AstNode* call, WalkState& state) {
+  if (VolatileTracker::is_volatile_function(name)) {
+    state.out->is_volatile = true;
+    if (reads_cells_at_run_time(name, call)) {
+      state.out->has_dynamic_reference = true;
+    }
+  }
+  if (names_external_function(name)) {
+    note_external_call(name, state);
+  }
+}
+
 void walk_name_ref(const parser::AstNode& node, WalkState& state) {
   // Lexical LET / LAMBDA bindings shadow workbook names. A binding's
   // initializer or argument was walked where it was bound, unless it is a
@@ -916,28 +954,16 @@ void walk_name_ref(const parser::AstNode& node, WalkState& state) {
   // and nested NameRefs all surface naturally.
   const DefinedName* def = find_name_ref_definition(node, state);
   if (def == nullptr) {
+    // An unqualified built-in or host name with no definition is that function as a value
+    // (`MAP(A1, INDIRECT)`), so the formula takes on what calling it would.
+    const std::string_view name = node.as_name();
+    if (node.kind() == parser::NodeKind::NameRef && node.as_name_sheet().empty() &&
+        (!names_external_function(name) || state.workbook->find_called_host_function(name) != nullptr)) {
+      note_builtin_flags(name, nullptr, state);
+    }
     return;
   }
   expand_defined_name(*def, state, /*invoked=*/false);
-}
-
-// A call name the evaluator resolves to nothing of its own: no lazy entry,
-// special form or built-in of any profile. Only a host function can answer it.
-bool names_external_function(std::string_view call_name) {
-  const std::string_view name = strip_storage_prefix(call_name);
-  std::uint32_t min_arity = 0;
-  std::uint32_t max_arity = 0;
-  return default_registry().lookup(name) == nullptr && find_lazy_entry(name) == nullptr &&
-         !find_special_form_arity(name, &min_arity, &max_arity);
-}
-
-// Records a call that the host can answer.
-void note_external_call(std::string_view written, WalkState& state) {
-  state.calls_external_name = true;
-  if (const HostFunctionEntry* host = state.workbook->find_called_host_function(written); host != nullptr) {
-    state.host_recalc_always = state.host_recalc_always || host->spec.recalc_always;
-    state.host_thread_affine = state.host_thread_affine || !host->spec.thread_safe;
-  }
 }
 
 void walk_call(const parser::AstNode& node, WalkState& state) {
@@ -997,14 +1023,8 @@ void walk_call(const parser::AstNode& node, WalkState& state) {
   // A lexical binding or a visible defined name shadows a built-in name;
   // in particular, a LET-bound `NOW` / `RAND` must not be marked
   // volatile merely because its spelling resembles a built-in.
-  if (builtin && VolatileTracker::is_volatile_function(node.as_call_name())) {
-    state.out->is_volatile = true;
-    if (reads_cells_at_run_time(node)) {
-      state.out->has_dynamic_reference = true;
-    }
-  }
-  if (builtin && names_external_function(node.as_call_name())) {
-    note_external_call(node.as_call_name(), state);
+  if (builtin) {
+    note_builtin_flags(node.as_call_name(), &node, state);
   }
   if (lexical != nullptr) {
     if (lexical_lambda != nullptr) {

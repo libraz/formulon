@@ -2538,5 +2538,54 @@ TEST(StructuralRekey, TranslatedRectanglesMayTakeEachOthersOldExtent) {
             after.recalc_engine().structural_digest_for_testing());
 }
 
+// ---------------------------------------------------------------------------
+// A built-in taken as a value reads what its call would: the cell is a dynamic
+// reader, so it follows the INDIRECT target and stays off the worker pool.
+// ---------------------------------------------------------------------------
+
+class BuiltinTakenAsValue : public ::testing::TestWithParam<bool> {};
+
+TEST_P(BuiltinTakenAsValue, FollowsTheTargetAndIsScheduledAsADynamicReader) {
+  const bool parallel = GetParam();
+  Workbook wb = Workbook::create();
+  wb.set_defined_names({DefinedName{"F", "=INDIRECT", -1, false, ""}});
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(0U, 0U, 0U, "B1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 1U, Value::number(5.0))));
+  const char* const formulas[] = {"=MAP(A1,INDIRECT)", "=LET(f,INDIRECT,f(A1))", "=F(A1)", "=C1+0", "=MAP(B1,SUM)"};
+  for (std::uint32_t i = 0; i < 5U; ++i) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 2U + i, formulas[i]))) << formulas[i];
+  }
+  const auto recalc = [&] {
+    if (!parallel) {
+      ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+      return;
+    }
+    SchedulerConfig cfg;
+    cfg.num_threads = 4U;
+    ASSERT_TRUE(static_cast<bool>(wb.recalc_parallel(default_registry(), cfg, nullptr)));
+  };
+  recalc();
+  for (std::uint32_t col = 2U; col <= 5U; ++col) {
+    EXPECT_EQ(CellValue(wb, 0U, 0U, col).as_number(), 5.0) << "col " << col;
+  }
+
+  const std::string digest = wb.recalc_engine().structural_digest_for_testing();
+  for (const char* line : {"volatile 0:0:2 dynamic", "volatile 0:0:3 dynamic", "volatile 0:0:4 dynamic"}) {
+    EXPECT_NE(digest.find(line), std::string::npos) << line << "\n" << digest;
+  }
+  EXPECT_EQ(digest.find("volatile 0:0:6"), std::string::npos) << digest;
+
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 1U, Value::number(7.0))));
+  recalc();
+  for (std::uint32_t col = 2U; col <= 6U; ++col) {
+    EXPECT_EQ(CellValue(wb, 0U, 0U, col).as_number(), 7.0) << "col " << col;
+  }
+}
+
+INSTANTIATE_TEST_SUITE_P(Drivers, BuiltinTakenAsValue, ::testing::Values(false, true),
+                         [](const ::testing::TestParamInfo<bool>& param_info) {
+                           return param_info.param ? "Parallel" : "Serial";
+                         });
+
 }  // namespace
 }  // namespace formulon::eval

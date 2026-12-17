@@ -344,5 +344,41 @@ TEST(DepExtractor, NameRecordKeyFoldsCase) {
   EXPECT_NE(name_record_key("Rate"), name_record_key("Rates"));
 }
 
+// A built-in taken as a value carries what calling it would, however it is spelled.
+TEST(DepExtractor, BuiltinTakenAsValueCarriesItsCallFlags) {
+  Workbook wb = Workbook::create();
+  wb.set_defined_names({
+      DefinedName{"F", "=INDIRECT", -1, false, ""},
+      DefinedName{"G", "=RANDBETWEEN", -1, false, ""},
+  });
+  struct Case {
+    const char* formula;
+    bool is_volatile;
+    bool dynamic;
+  };
+  const Case cases[] = {
+      {"MAP(A1,INDIRECT)", true, true},
+      {"MAP(A1,OFFSET)", true, true},
+      {"LET(f,INDIRECT,f(A1))", true, true},
+      {"F(A1)", true, true},
+      {"MAP(A1,CELL)", true, true},
+      {"MAP(D1,E1,RANDBETWEEN)", true, false},
+      {"MAKEARRAY(1,1,G)", true, false},
+      {"BYROW(A1:A2,NOW)", true, false},
+      {"MAP(A1,SUM)", false, false},
+      {"LET(INDIRECT,LAMBDA(x,x),MAP(A1,INDIRECT))", false, false},
+      {"MAP(A1,Sheet1!INDIRECT)", false, false},
+  };
+  for (const Case& c : cases) {
+    SCOPED_TRACE(c.formula);
+    Arena arena;
+    const parser::AstNode* root = ParseFormula(c.formula, arena);
+    ASSERT_NE(root, nullptr);
+    const ExtractedDeps deps = extract_deps(*root, CellNodeId{0U, 5U, 5U}, wb);
+    EXPECT_EQ(deps.is_volatile, c.is_volatile);
+    EXPECT_EQ(deps.has_dynamic_reference, c.dynamic);
+  }
+}
+
 }  // namespace
 }  // namespace formulon::eval
