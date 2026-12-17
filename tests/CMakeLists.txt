@@ -995,7 +995,8 @@ set_tests_properties(
 # the bounds-checked array-allocation seam (what keeps a wasm32
 # `rows * cols` from wrapping into a short buffer) and the raw-XML
 # retention helpers (what keeps a consumed part's unmodelled content from
-# vanishing on save), plus the include layering of src/. Static regex
+# vanishing on save), the include layering of src/, and the single owners
+# of elementary math and of decimal / integer text parsing. Static regex
 # analysis over src/.
 add_test(
   NAME SeamIntegrityArrayAlloc
@@ -1015,6 +1016,21 @@ add_test(
 add_test(
   NAME SeamIntegrityLimitOrigin
   COMMAND ${FORMULON_TEST_PYTHON} ${CMAKE_SOURCE_DIR}/tools/dev/check_source_seams.py limit-origin
+  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+)
+add_test(
+  NAME SeamIntegrityElementaryMath
+  COMMAND ${FORMULON_TEST_PYTHON} ${CMAKE_SOURCE_DIR}/tools/dev/check_source_seams.py elementary-math
+  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+)
+add_test(
+  NAME SeamIntegrityNumberParse
+  COMMAND ${FORMULON_TEST_PYTHON} ${CMAKE_SOURCE_DIR}/tools/dev/check_source_seams.py number-parse
+  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+)
+add_test(
+  NAME SeamIntegrityIntegerParse
+  COMMAND ${FORMULON_TEST_PYTHON} ${CMAKE_SOURCE_DIR}/tools/dev/check_source_seams.py integer-parse
   WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
 )
 add_test(
