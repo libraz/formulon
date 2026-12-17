@@ -100,11 +100,18 @@ std::uint32_t EncodeRkNumber(double value) {
 }
 
 /// Decodes one UTF-8 codepoint from `text[i..]` and advances `i` past
-/// the consumed bytes. Returns `0xFFFD` for ill-formed sequences,
-/// consuming exactly one byte so we make forward progress.
+/// the consumed bytes. A lone surrogate's 3-byte form yields the surrogate,
+/// stored as its UTF-16 unit as Excel stores it; any other ill-formed
+/// sequence yields `0xFFFD`, consuming exactly one byte.
 std::uint32_t DecodeUtf8(std::string_view text, std::size_t& i) {
   const Utf8DecodeResult decoded = decode_first_utf8_codepoint(text.substr(i));
   if (!decoded.valid) {
+    std::size_t step = 0;
+    const std::uint32_t cp = decode_utf8_step(text, i, &step);
+    if (step == 3U && cp >= 0xD800U && cp <= 0xDFFFU) {
+      i += step;
+      return cp;
+    }
     // One U+FFFD per ill-formed byte, then resynchronise at the next byte.
     ++i;
     return 0xFFFDU;

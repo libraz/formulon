@@ -29,11 +29,22 @@ bool IsOoxmlEscape(std::string_view in, std::size_t pos, std::uint16_t* code) {
   return true;
 }
 
-void AppendOoxmlEscape(std::string& out, unsigned char byte) {
-  out.append("_x00");
-  out.push_back(strings::hex_digit_upper(byte >> 4U));
-  out.push_back(strings::hex_digit_upper(byte));
+void AppendOoxmlEscape(std::string& out, std::uint16_t unit) {
+  out.append("_x");
+  for (int shift = 12; shift >= 0; shift -= 4) {
+    out.push_back(strings::hex_digit_upper(static_cast<unsigned>(unit >> shift)));
+  }
   out.push_back('_');
+}
+
+// The surrogate a 3-byte ED A0..BF form at `in[i]` carries, or 0 for any other bytes.
+std::uint32_t LoneSurrogateAt(std::string_view in, std::size_t i) {
+  if (static_cast<unsigned char>(in[i]) != 0xEDU) {
+    return 0U;
+  }
+  std::size_t step = 0;
+  const std::uint32_t cp = decode_utf8_step(in, i, &step);
+  return step == 3U && cp >= 0xD800U && cp <= 0xDFFFU ? cp : 0U;
 }
 
 enum class XmlEscapingMode { kElementText, kFormulaText, kAttribute, kRawText, kOoxmlNotationOnly };
@@ -46,7 +57,19 @@ void AppendXmlEscapedImpl(std::string& out, std::string_view in, XmlEscapingMode
     const unsigned char byte = static_cast<unsigned char>(raw);
     if (byte >= 0x80U) {
       const Utf8DecodeResult decoded = decode_first_utf8_codepoint(in.substr(i));
-      if (!decoded.valid) {
+      const std::uint32_t surrogate = decoded.valid || attribute ? 0U : LoneSurrogateAt(in, i);
+      if (surrogate != 0U) {
+        // A lone surrogate is spelt `_xHHHH_`, as Excel does; a high one
+        // followed by a low one is the character they pair into.
+        const std::uint32_t low = surrogate <= 0xDBFFU && i + 3U < in.size() ? LoneSurrogateAt(in, i + 3U) : 0U;
+        if (low >= 0xDC00U) {
+          append_utf8_scalar(out, 0x10000U + ((surrogate - 0xD800U) << 10U) + (low - 0xDC00U));
+          i += 5U;
+        } else {
+          AppendOoxmlEscape(out, static_cast<std::uint16_t>(surrogate));
+          i += 2U;
+        }
+      } else if (!decoded.valid) {
         // The XML declaration promises UTF-8. Replace an invalid source byte
         // rather than serialising a malformed OOXML part that no conforming
         // XML reader can reopen.
@@ -210,8 +233,8 @@ void AppendOoxmlTextUnescaped(std::string& out, std::string_view in) {
         continue;
       }
     }
-    // An unpaired surrogate has no UTF-8 form; the writer stores U+FFFD for it too.
-    out.append(encode_utf8_scalar(code >= 0xD800U && code <= 0xDFFFU ? 0xFFFDU : code));
+    // An unpaired surrogate is kept in its 3-byte form, as Excel keeps it in cell text.
+    append_utf8_codepoint(out, code);
   }
 }
 

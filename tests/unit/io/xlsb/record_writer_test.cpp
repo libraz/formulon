@@ -168,7 +168,9 @@ TEST(XlsbRecordWriter, XLWideStringSurrogatePair) {
   EXPECT_EQ(bytes.size(), 4U + 4U);
 }
 
-TEST(XlsbRecordWriter, MalformedUtf8UsesOneReplacementPerInvalidByte) {
+// A lone surrogate's 3-byte form is stored as its unit; any other ill-formed
+// byte becomes one U+FFFD.
+TEST(XlsbRecordWriter, MalformedUtf8KeepsLoneSurrogatesAndReplacesOtherBytes) {
   constexpr std::uint16_t kReplacement = 0xFFFD;
   const std::string replacement = "\xEF\xBF\xBD";
   struct MalformedCase {
@@ -187,14 +189,8 @@ TEST(XlsbRecordWriter, MalformedUtf8UsesOneReplacementPerInvalidByte) {
        std::string{"\xF0\x80\x80\x80", 4},
        {kReplacement, kReplacement, kReplacement, kReplacement},
        replacement + replacement + replacement + replacement},
-      {"high surrogate",
-       std::string{"\xED\xA0\x80", 3},
-       {kReplacement, kReplacement, kReplacement},
-       replacement + replacement + replacement},
-      {"low surrogate",
-       std::string{"\xED\xBF\xBF", 3},
-       {kReplacement, kReplacement, kReplacement},
-       replacement + replacement + replacement},
+      {"high surrogate", std::string{"\xED\xA0\x80", 3}, {0xD800}, std::string{"\xED\xA0\x80", 3}},
+      {"low surrogate", std::string{"\xED\xBF\xBF", 3}, {0xDFFF}, std::string{"\xED\xBF\xBF", 3}},
       {"above U+10FFFF",
        std::string{"\xF4\x90\x80\x80", 4},
        {kReplacement, kReplacement, kReplacement, kReplacement},

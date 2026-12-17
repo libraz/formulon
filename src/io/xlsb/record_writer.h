@@ -69,8 +69,8 @@ void emit_cell_parsed_formula(std::vector<std::uint8_t>& dst, const std::vector<
                               const std::vector<std::uint8_t>& rgcb);
 
 /// Appends the UTF-16LE code units of the UTF-8 `text` to `dst` (surrogate
-/// pairs above the BMP, U+FFFD per ill-formed byte) and returns the number of
-/// code units written.
+/// pairs above the BMP, a lone surrogate's 3-byte form as its unit, U+FFFD
+/// per other ill-formed byte) and returns the number of code units written.
 std::size_t emit_utf16_units(std::vector<std::uint8_t>& dst, std::string_view text);
 
 /// Appends an `XLWideString` ([MS-XLSB] §2.5.166) to `dst`:
@@ -78,7 +78,8 @@ std::size_t emit_utf16_units(std::vector<std::uint8_t>& dst, std::string_view te
 ///   * `cch` UTF-16LE code units of the input UTF-8 `text`.
 ///
 /// Surrogate pairs are emitted for code points outside the BMP. The
-/// input must be valid UTF-8; ill-formed sequences are surfaced as
+/// input must be valid UTF-8 apart from lone surrogates, which are
+/// stored as their unit; other ill-formed sequences are surfaced as
 /// U+FFFD, matching what we do for malformed bytes elsewhere in the
 /// engine. Empty input emits a 4-byte length prefix of zero followed
 /// by no UTF-16 code units.

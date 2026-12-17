@@ -369,13 +369,73 @@ TEST(XmlEscape, CapturedTableAttributeKeepsWhitespaceControls) {
   EXPECT_EQ(reread.value().root_extra_attrs, extras);
 }
 
-TEST(XmlEscape, OoxmlUnescapeReplacesUnpairedSurrogates) {
+TEST(XmlEscape, OoxmlUnescapeKeepsUnpairedSurrogates) {
   std::string out;
   AppendOoxmlTextUnescaped(out, "a_xD800_b_xDC00_c_xD83D__xDE00_");
   EXPECT_EQ(out,
-            "a\xEF\xBF\xBD"
-            "b\xEF\xBF\xBD"
+            "a\xED\xA0\x80"
+            "b\xED\xB0\x80"
             "c\xF0\x9F\x98\x80");
+}
+
+// A lone surrogate in element text is spelt `_xHHHH_` and reads back as
+// itself; a high one followed by a low one is written as their character.
+// An attribute has no `_x` decoding, so it still gets U+FFFD.
+TEST(XmlEscape, LoneSurrogateElementTextRoundTrips) {
+  const std::string text =
+      "a\xED\xA0\xBD"
+      "b\xED\xB8\x80"
+      "c";
+  std::string escaped;
+  AppendXmlEscaped(escaped, text);
+  EXPECT_EQ(escaped, "a_xD83D_b_xDE00_c");
+  std::string back;
+  AppendOoxmlTextUnescaped(back, escaped);
+  EXPECT_EQ(back, text);
+
+  std::string paired;
+  AppendXmlEscaped(paired, "\xED\xA0\xBD\xED\xB8\x80");
+  EXPECT_EQ(paired, "\xF0\x9F\x98\x80");
+
+  std::string attr;
+  AppendXmlAttrEscaped(attr, "\xED\xA0\xBD");
+  EXPECT_EQ(attr, "\xEF\xBF\xBD\xEF\xBF\xBD\xEF\xBF\xBD");
+}
+
+// Cell text carrying lone surrogates survives an xlsx (DOM and SAX reader)
+// and an xlsb save and load unchanged.
+TEST(XmlEscape, LoneSurrogateCellTextSurvivesSaveAndLoad) {
+  const std::string texts[] = {"\xED\xA0\xBD", "\xED\xB8\x80",
+                               "a\xED\xA0\xBD"
+                               "b",
+                               "\xED\xB8\x80\xED\xA0\xBD"};
+  Workbook wb = Workbook::create();
+  for (std::uint32_t r = 0; r < 4U; ++r) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(0U, r, 0U, texts[r])));
+  }
+  auto check = [&texts](const Workbook& loaded, const char* route) {
+    for (std::uint32_t r = 0; r < 4U; ++r) {
+      const Value v = loaded.sheet(0U).resolve_cell_value(r, 0U);
+      ASSERT_TRUE(v.is_text()) << route << " row " << r;
+      EXPECT_EQ(std::string(v.as_text()), texts[r]) << route << " row " << r;
+    }
+  };
+
+  auto xlsx = write_ooxml(wb);
+  ASSERT_TRUE(static_cast<bool>(xlsx));
+  const ByteSpan xlsx_span{xlsx.value().data(), xlsx.value().size()};
+  auto dom = read_ooxml(xlsx_span);
+  ASSERT_TRUE(static_cast<bool>(dom)) << dom.error().message;
+  check(dom.value().workbook, "xlsx dom");
+  auto sax = internal::ReadOoxmlWithSaxThresholdForTesting(xlsx_span, 0U);
+  ASSERT_TRUE(static_cast<bool>(sax)) << sax.error().message;
+  check(sax.value().workbook, "xlsx sax");
+
+  auto xlsb_bytes = xlsb::write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(xlsb_bytes));
+  auto xlsb_read = xlsb::read_xlsb(ByteSpan{xlsb_bytes.value().data(), xlsb_bytes.value().size()});
+  ASSERT_TRUE(static_cast<bool>(xlsb_read)) << xlsb_read.error().message;
+  check(xlsb_read.value().workbook, "xlsb");
 }
 
 }  // namespace
