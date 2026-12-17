@@ -11,6 +11,7 @@
 #include "c_api/formulon_c.h"
 #include "c_api/parts/common.h"
 #include "c_api/parts/enum_map.h"
+#include "c_api/parts/styles_records.h"
 #include "cf/cf_types.h"
 #include "styles.h"
 #include "utils/error.h"
@@ -264,6 +265,11 @@ fm_status_t check_font_enums(const fm_font_t& font) {
   }
   if (fm_status_t rc = check_enum_domain(font.family, 0, FM_FONT_FAMILY_DECORATIVE, "font.family"); rc != 0) {
     return rc;
+  }
+  if (font.has_charset != 0) {
+    if (fm_status_t rc = check_enum_domain(font.charset, 0, kMaxFontCharset, "font.charset"); rc != 0) {
+      return rc;
+    }
   }
   if (fm_status_t rc = check_enum_domain(font.scheme, 0, FM_FONT_SCHEME_MINOR, "font.scheme"); rc != 0) {
     return rc;

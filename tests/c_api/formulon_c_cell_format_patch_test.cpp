@@ -233,6 +233,30 @@ TEST(FormulonCApiCellFormatPatch, StatedFamilyOrCharsetSuppressesTheFaceCompleti
   EXPECT_EQ(cleared.raw.charset, normal.raw.charset);
 }
 
+TEST(FormulonCApiCellFormatPatch, SettingFamilyOrCharsetToZeroRemovesItAsAClearDoes) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_for_profile("mac-365-ja_JP", &wb.handle), 0);
+  const FontView normal = FontOf(wb.handle, 9, 9);
+  ASSERT_EQ(normal.raw.has_family, 1);
+  ASSERT_EQ(normal.raw.has_charset, 1);
+
+  fm_cell_format_patch_t zero = NewPatch();
+  zero.font.family_op = FM_PATCH_OP_SET;
+  zero.font.family = 0;
+  zero.font.charset_op = FM_PATCH_OP_SET;
+  zero.font.charset = 0;
+  ASSERT_EQ(Update(wb.handle, Cell(1, 1), zero), 0);
+  fm_cell_format_patch_t cleared = NewPatch();
+  cleared.font.family_op = FM_PATCH_OP_CLEAR;
+  cleared.font.charset_op = FM_PATCH_OP_CLEAR;
+  ASSERT_EQ(Update(wb.handle, Cell(1, 2), cleared), 0);
+
+  const FontView set_zero = FontOf(wb.handle, 1, 1);
+  EXPECT_EQ(set_zero.raw.has_family, 0);
+  EXPECT_EQ(set_zero.raw.has_charset, 0);
+  EXPECT_EQ(ResolvedXf(wb.handle, 1, 1), ResolvedXf(wb.handle, 1, 2));
+}
+
 TEST(FormulonCApiCellFormatPatch, SizeOnlyPatchKeepsTheThemeLink) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_for_profile("mac-365-ja_JP", &wb.handle), 0);

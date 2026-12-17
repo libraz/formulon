@@ -41,6 +41,7 @@ using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::font_key;
 using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::kLastReadingOrder;
+using formulon::c_api::parts::kMaxFontCharset;
 using formulon::c_api::parts::kMaxIndent;
 using formulon::c_api::parts::kMaxTextRotation;
 using formulon::c_api::parts::kVerticalTextRotation;
@@ -52,10 +53,6 @@ using formulon::c_api::parts::SheetUse;
 using formulon::c_api::parts::validate;
 
 namespace {
-
-// A font charset is one byte in both file formats.
-// @limit: format
-constexpr std::int64_t kMaxCharset = 255;
 
 bool states(fm_patch_op_t op) noexcept {
   return op != FM_PATCH_OP_KEEP;
@@ -167,7 +164,7 @@ fm_status_t validate_font(const fm_font_patch_t& p) {
   if (auto rc = check_set_enum(p.family_op, p.family, FM_FONT_FAMILY_DECORATIVE, "font.family"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_set_enum(p.charset_op, p.charset, kMaxCharset, "font.charset"); rc != 0) {
+  if (auto rc = check_set_enum(p.charset_op, p.charset, kMaxFontCharset, "font.charset"); rc != 0) {
     return rc;
   }
   if (auto rc = check_set_enum(p.scheme_op, p.scheme, FM_FONT_SCHEME_MINOR, "font.scheme"); rc != 0) {
@@ -351,15 +348,16 @@ formulon::FontRecord merged_font(const formulon::FontRecord& current, const form
   if (patch_op_is_set(p.vert_align_op)) {
     out.vert_align = static_cast<std::uint8_t>(p.vert_align);
   }
+  // A zero family or charset is the absent value: Excel drops it on save.
   if (patch_op_is_set(p.family_op)) {
-    out.has_family = true;
+    out.has_family = p.family != 0;
     out.family = static_cast<std::uint8_t>(p.family);
   } else if (p.family_op == FM_PATCH_OP_CLEAR) {
     out.has_family = false;
     out.family = 0U;
   }
   if (patch_op_is_set(p.charset_op)) {
-    out.has_charset = true;
+    out.has_charset = p.charset != 0;
     out.charset = static_cast<std::uint8_t>(p.charset);
   } else if (p.charset_op == FM_PATCH_OP_CLEAR) {
     out.has_charset = false;

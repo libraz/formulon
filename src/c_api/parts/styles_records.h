@@ -1,6 +1,7 @@
 //
-// Style-record helpers and alignment limits shared by the C-ABI parts that write the font, fill and border
-// tables and cell alignment (`styles_mutate.cpp`, `cell_format_patch.cpp`).
+// Style-record helpers and font / alignment limits shared by the C-ABI parts that write the font, fill and border
+// tables and cell alignment (`styles_mutate.cpp`, `cell_format_patch.cpp`,
+// `record_validators.cpp`).
 
 #ifndef FORMULON_C_API_PARTS_STYLES_RECORDS_H_
 #define FORMULON_C_API_PARTS_STYLES_RECORDS_H_
@@ -27,6 +28,9 @@ constexpr std::uint32_t kMaxIndent = 255U;
 constexpr std::uint32_t kMaxTextRotation = 180U;
 constexpr std::uint32_t kVerticalTextRotation = 255U;
 constexpr std::int32_t kLastReadingOrder = FM_READING_ORDER_RIGHT_TO_LEFT;
+// A font charset is one byte in both file formats.
+// @limit: format
+constexpr std::int32_t kMaxFontCharset = 255;
 
 // Dedup identity of a font / fill / border record: the XML fragment the styles writer emits for it.
 std::string font_key(const formulon::FontRecord& value);

@@ -13483,6 +13483,7 @@ typedef enum { FM_FONT_SCHEME_NONE = 0, FM_FONT_SCHEME_MAJOR = 1, FM_FONT_SCHEME
 
 /** @brief `fm_font_t::family` values (OOXML `<family>` classes). */
 typedef enum {
+  /** The absent value: a font stating it has no `<family>` element. */
   FM_FONT_FAMILY_NOT_APPLICABLE = 0,
   FM_FONT_FAMILY_ROMAN = 1,
   FM_FONT_FAMILY_SWISS = 2,
@@ -13543,9 +13544,11 @@ typedef struct {
   int32_t has_italic;
   /** 1 when the font has a `<strike>` element, so `strike` is read; 0 means the element is absent. */
   int32_t has_strike;
-  /** 1 when the font has a `<family>` element, so `family` is read; 0 means the element is absent. */
+  /** 1 when the font has a `<family>` element, so `family` is read; 0 means the element is absent. A stated
+   *  family of 0 is absent too and reads back as 0 here. */
   int32_t has_family;
-  /** 1 when the font has a `<charset>` element, so `charset` is read; 0 means the element is absent. */
+  /** 1 when the font has a `<charset>` element, so `charset` is read; 0 means the element is absent. A stated
+   *  charset of 0 is absent too and reads back as 0 here. */
   int32_t has_charset;
   /** 1 when the font has a `<sz>` element, so `size_pt` is read; 0 means the element is absent. */
   int32_t has_size_pt;
@@ -13571,8 +13574,8 @@ typedef struct {
   int32_t vert_align;
   /** The font-family class. Read only when `has_family` is 1. */
   int32_t family;
-  /** The charset codepage id (for example 128 for Shift_JIS). Read only when `has_charset` is 1. */
-  uint8_t charset;
+  /** The charset codepage id, 0 to 255 (for example 128 for Shift_JIS). Read only when `has_charset` is 1. */
+  int32_t charset;
   /** The `<scheme>` link to the workbook theme's major (heading) or minor (body) typeface; `0` is exactly "no
    *  `<scheme>` element", so it needs no presence flag. Set it only on a workbook that carries a theme part: a link
    *  into a theme that is not there resolves to nothing. */
@@ -13767,11 +13770,11 @@ typedef struct {
   int32_t vert_align;
   /** Operation on `family`. */
   fm_patch_op_t family_op;
-  /** The font-family class to set, an `fm_font_family_t`. */
+  /** The font-family class to set, an `fm_font_family_t`; 0 removes the element, as a clear does. */
   int32_t family;
   /** Operation on `charset`. */
   fm_patch_op_t charset_op;
-  /** The charset codepage id to set, 0 to 255. */
+  /** The charset codepage id to set, 0 to 255; 0 removes the element, as a clear does. */
   int32_t charset;
   /** Operation on `scheme`; it cannot be cleared (set `FM_FONT_SCHEME_NONE` to unlink). */
   fm_patch_op_t scheme_op;
@@ -14342,7 +14345,7 @@ FM_API fm_status_t fm_workbook_get_dxf_at(const fm_workbook_t* wb, uint32_t dxf_
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when the present font's `name`,
  *           `number_format`, `alignment_xml` or `protection_xml` is malformed UTF-8;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when the present font states a `size_pt` outside
- *           `1..409` or not finite;
+ *           `1..409` or not finite, an enum field outside its table, or a `charset` outside `0..255`;
  *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when the present fill has more than 1024 gradient stops.
  */
 FM_API fm_status_t fm_workbook_add_dxf(fm_workbook_t* wb, const fm_dxf_t* record, uint32_t* out_dxf_index);
@@ -14358,7 +14361,7 @@ FM_API fm_status_t fm_workbook_add_dxf(fm_workbook_t* wb, const fm_dxf_t* record
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when the present font's `name`,
  *           `number_format`, `alignment_xml` or `protection_xml` is malformed UTF-8;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when the present font states a `size_pt` outside
- *           `1..409` or not finite;
+ *           `1..409` or not finite, an enum field outside its table, or a `charset` outside `0..255`;
  *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when the present fill has more than 1024 gradient stops;
  *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when `dxf_index` is not below the dxf count.
  */
@@ -14684,7 +14687,8 @@ FM_API fm_status_t fm_workbook_get_cell_style_xf_at(const fm_workbook_t* wb, uin
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `record` or `out_font_index` is `NULL`;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when `record->name` is malformed UTF-8;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) when a stated `size_pt` is outside `1..409` or not finite.
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when a stated `size_pt` is outside `1..409` or not finite, an
+ *           enum field is outside its table, or a stated `charset` is outside `0..255`.
  */
 FM_API fm_status_t fm_workbook_add_font(fm_workbook_t* wb, const fm_font_t* record, uint32_t* out_font_index);
 
@@ -14708,7 +14712,8 @@ FM_API fm_status_t fm_workbook_add_font(fm_workbook_t* wb, const fm_font_t* reco
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `record` is `NULL`;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when `record->name` is malformed UTF-8;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) when a stated `size_pt` is outside `1..409` or not finite;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when a stated `size_pt` is outside `1..409` or not finite, an
+ *           enum field is outside its table, or a stated `charset` is outside `0..255`;
  *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when `font_index >= fonts.size()`.
  */
 FM_API fm_status_t fm_workbook_set_font(fm_workbook_t* wb, uint32_t font_index, const fm_font_t* record);
@@ -14751,7 +14756,8 @@ FM_API fm_status_t fm_workbook_set_font(fm_workbook_t* wb, uint32_t font_index, 
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `record` is `NULL`;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when `record->name` is malformed UTF-8;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) when a stated `size_pt` is outside `1..409` or not finite.
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when a stated `size_pt` is outside `1..409` or not finite, an
+ *           enum field is outside its table, or a stated `charset` is outside `0..255`.
  */
 FM_API fm_status_t fm_workbook_set_default_font(fm_workbook_t* wb, const fm_font_t* record);
 
@@ -14989,7 +14995,7 @@ FM_API fm_status_t fm_workbook_remove_cell_style(fm_workbook_t* wb, const char* 
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when a font name or format code is
  *           malformed UTF-8;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when `batch->struct_size` is wrong, a font size is
- *           outside `1..409`, or an xf is invalid;
+ *           outside `1..409`, a font charset outside `0..255`, or an xf is invalid;
  *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when an xf's font, fill, border or style xf index
  *           is past its table (counting the batch's own records);
  *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when a fill has more than 1024 gradient stops;

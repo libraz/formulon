@@ -303,8 +303,9 @@ formulon::FontRecord font_from_c(const fm_font_t& record) {
   out.has_bold = record.has_bold != 0;
   out.has_italic = record.has_italic != 0;
   out.has_strike = record.has_strike != 0;
-  out.has_family = record.has_family != 0;
-  out.has_charset = record.has_charset != 0;
+  // A zero family or charset is the absent value: Excel drops it on save.
+  out.has_family = record.has_family != 0 && record.family != 0;
+  out.has_charset = record.has_charset != 0 && record.charset != 0;
   out.has_size = record.has_size_pt != 0;
   out.outline = record.outline != 0;
   out.shadow = record.shadow != 0;
@@ -316,8 +317,8 @@ formulon::FontRecord font_from_c(const fm_font_t& record) {
   out.has_extend = record.has_extend != 0;
   out.underline = static_cast<std::uint8_t>(record.underline);
   out.vert_align = static_cast<std::uint8_t>(record.vert_align);
-  out.family = static_cast<std::uint8_t>(record.family);
-  out.charset = record.charset;
+  out.family = out.has_family ? static_cast<std::uint8_t>(record.family) : 0U;
+  out.charset = out.has_charset ? static_cast<std::uint8_t>(record.charset) : 0U;
   out.scheme = static_cast<std::uint8_t>(record.scheme);
   out.color = color_from_c(record.color, &out.color_argb);
   return out;

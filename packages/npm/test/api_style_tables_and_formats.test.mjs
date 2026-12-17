@@ -155,6 +155,25 @@ test('a cell font cleared of its size or name takes the Normal font, and of its 
   });
 });
 
+test('a font charset outside 0..255 is InvalidArgument; 0 reads back absent and 255 as stated', async () => {
+  await withWorkbook((wb, f) => {
+    const isInvalid = (e) => e.name === 'FormulonError' && e.code === f.StatusCode.InvalidArgument;
+    const before = wb.ooxml.listFonts().length;
+    for (const charset of [-1, 256]) {
+      assert.throws(() => wb.ooxml.addFont({ name: 'Arial', charset }), isInvalid, `charset ${charset}`);
+      assert.throws(() => wb.ooxml.addDxf({ font: { name: 'Arial', charset } }), isInvalid, `dxf charset ${charset}`);
+    }
+    assert.equal(wb.ooxml.listFonts().length, before);
+    for (const [charset, expected] of [
+      [0, null],
+      [255, 255],
+    ]) {
+      assert.equal(wb.ooxml.getFont(wb.ooxml.addFont({ name: 'Arial', charset })).charset, expected);
+      assert.equal(wb.ooxml.getDxf(wb.ooxml.addDxf({ font: { name: 'Arial', charset } })).font.charset, expected);
+    }
+  });
+});
+
 test('a font patch stating a name unlinks it from the theme; a size-only patch keeps the link', async () => {
   await withWorkbook((wb0, f) => {
     const wb = f.Workbook.createForProfile('mac-365-ja_JP');

@@ -1447,7 +1447,7 @@ FONT_RECORD = Struct(
         ("underline", I32),
         ("vert_align", I32),
         ("family", I32),
-        ("charset", U8),
+        ("charset", I32),
         ("scheme", I32),
         ("color", COLOR_SPEC_BLOB),
     ],

@@ -1987,6 +1987,7 @@ class FontScheme(IntEnum):
 class FontFamily(IntEnum):
     """OOXML ``<family>`` font-family class."""
 
+    #: The absent value: a font stating it has no ``<family>`` element.
     NOT_APPLICABLE = 0
     ROMAN = 1
     SWISS = 2
@@ -6081,9 +6082,10 @@ class Font:
     underline: UnderlineStyle = UnderlineStyle.NONE
     #: The vertical alignment of the text run (baseline, superscript or subscript).
     vert_align: FontVerticalAlign = FontVerticalAlign.BASELINE
-    #: The font-family class; ``None`` without a ``<family>`` element.
+    #: The font-family class; ``None`` without a ``<family>`` element. A stated 0 is absent and reads back ``None``.
     family: Optional[FontFamily] = None
-    #: The charset codepage id (for example 128 for Shift_JIS); ``None`` without a ``<charset>`` element.
+    #: The charset codepage id, 0 to 255 (for example 128 for Shift_JIS); ``None`` without a ``<charset>`` element. A
+    #: stated 0 is absent and reads back ``None``.
     charset: Optional[int] = None
     #: The theme font set the font links to (major or minor); none when the font has no ``<scheme>`` element. Meaningful
     #: only on a workbook that carries a theme part.
@@ -6270,10 +6272,10 @@ class FontPatch(TypedDict, total=False):
     underline: UnderlineStyle
     #: The vertical alignment of the text run (baseline, superscript or subscript); omitted keeps it.
     vert_align: FontVerticalAlign
-    #: The font-family class; omitted keeps it, ``None`` removes the ``<family>`` element. A different ``name`` resets
+    #: The font-family class; omitted keeps it, ``None`` or 0 removes the ``<family>`` element. A different ``name`` resets
     #: it; state it to keep a value.
     family: Optional[FontFamily]
-    #: The charset codepage id; omitted keeps it, ``None`` removes the ``<charset>`` element. A different ``name``
+    #: The charset codepage id; omitted keeps it, ``None`` or 0 removes the ``<charset>`` element. A different ``name``
     #: resets it; state it to keep a value.
     charset: Optional[int]
     #: The theme font set the font links to; omitted keeps it.
@@ -6472,7 +6474,7 @@ def _pack_font(ptr: int, record: Font, scope: _ArgScope) -> None:
         "has_family": 0 if record.family is None else 1,
         "family": _sint(0 if record.family is None else record.family, "family"),
         "has_charset": 0 if record.charset is None else 1,
-        "charset": _uint(0 if record.charset is None else record.charset, "charset", 8),
+        "charset": _sint(0 if record.charset is None else record.charset, "charset"),
         "scheme": _sint(record.scheme, "scheme"),
     }
     for name in _FONT_TOGGLES:

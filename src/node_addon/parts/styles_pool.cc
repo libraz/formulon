@@ -30,7 +30,7 @@ Napi::Object FontRecordToJs(Napi::Env env, const fm_font_t& f) {
   out.Set("underline", Napi::Number::New(env, static_cast<uint32_t>(f.underline)));
   out.Set("vertAlign", Napi::Number::New(env, static_cast<uint32_t>(f.vert_align)));
   out.Set("family", JsNumberOrNull(env, f.has_family, static_cast<uint32_t>(f.family)));
-  out.Set("charset", JsNumberOrNull(env, f.has_charset, static_cast<uint32_t>(f.charset)));
+  out.Set("charset", JsNumberOrNull(env, f.has_charset, f.charset));
   out.Set("scheme", Napi::Number::New(env, static_cast<uint32_t>(f.scheme)));
   out.Set("outline", JsBoolOrNull(env, f.has_outline, f.outline));
   out.Set("shadow", JsBoolOrNull(env, f.has_shadow, f.shadow));
@@ -59,7 +59,7 @@ void PullFontRecord(CheckedSpecReader& reader, const Napi::Object& record, fm_fo
   out->vert_align = reader.I32(record, "vertAlign", 0);
   out->family = reader.I32(record, "family", 0, &present);
   out->has_family = present ? 1 : 0;
-  out->charset = reader.U8(record, "charset", 0U, &present);
+  out->charset = reader.I32(record, "charset", 0, &present);
   out->has_charset = present ? 1 : 0;
   out->scheme = reader.I32(record, "scheme", 0);
   flag("outline", &out->has_outline, &out->outline);

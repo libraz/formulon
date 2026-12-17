@@ -266,7 +266,7 @@ emscripten::val js_font_record(const fm_font_t& f) {
   o.set("underline", static_cast<std::uint32_t>(f.underline));
   o.set("vertAlign", static_cast<std::uint32_t>(f.vert_align));
   js_set_present_or_null(o, "family", f.has_family, static_cast<std::uint32_t>(f.family));
-  js_set_present_or_null(o, "charset", f.has_charset, static_cast<std::uint32_t>(f.charset));
+  js_set_present_or_null(o, "charset", f.has_charset, f.charset);
   o.set("scheme", static_cast<std::uint32_t>(f.scheme));
   js_set_present_or_null(o, "outline", f.has_outline, f.outline != 0);
   js_set_present_or_null(o, "shadow", f.has_shadow, f.shadow != 0);
@@ -302,7 +302,7 @@ void js_pull_font_record(const emscripten::val& record, std::string* name_storag
   out->family = reader.i32_value(family, 0, at("family").c_str());
   const emscripten::val charset = reader.value(record, "charset", at("charset").c_str());
   out->has_charset = js_value_present(charset) ? 1 : 0;
-  out->charset = reader.u8_value(charset, 0U, at("charset").c_str());
+  out->charset = reader.i32_value(charset, 0, at("charset").c_str());
   out->scheme = reader.i32(record, "scheme", 0, at("scheme").c_str());
   flag("outline", &out->has_outline, &out->outline);
   flag("shadow", &out->has_shadow, &out->shadow);

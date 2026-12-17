@@ -82,14 +82,14 @@ const char* FontSchemeName(std::uint8_t v) {
 
 /// Emits the trailing `<family>` / `<charset>` / `<scheme>` children in the
 /// order Excel writes them, so a re-saved `<font>` is byte-comparable with
-/// its source.
+/// its source. A zero family or charset is absent and is not written.
 void AppendFontFamilyCharsetScheme(std::string& out, const FontRecord& f) {
-  if (f.has_family) {
+  if (f.has_family && f.family != 0U) {
     out.append("<family");
     append_xml_attr_uint(out, "val", f.family);
     out.append("/>");
   }
-  if (f.has_charset) {
+  if (f.has_charset && f.charset != 0U) {
     out.append("<charset");
     append_xml_attr_uint(out, "val", f.charset);
     out.append("/>");

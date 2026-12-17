@@ -122,7 +122,7 @@ TEST(FormulonCApiStyles, GetEditAddFontPreservesTheUneditedFields) {
   EXPECT_EQ(reread.has_family, 1);
   EXPECT_EQ(reread.family, 2);
   EXPECT_EQ(reread.has_charset, 1);
-  EXPECT_EQ(reread.charset, 128U);
+  EXPECT_EQ(reread.charset, 128);
 }
 
 TEST(FormulonCApiStyles, AddFontIsIdentityAgainstAFileLoadedTable) {
@@ -354,6 +354,99 @@ TEST(FormulonCApiStyles, AddDxfIgnoresAbsentFontSizePayloads) {
   }
 }
 
+namespace {
+
+// Every font entry point: add / set / default font, add / set dxf, and the batch.
+fm_status_t ApplyFontEverywhere(fm_workbook_t* wb, const fm_font_t& font, int path) {
+  std::uint32_t index = 0U;
+  switch (path) {
+    case 0:
+      return fm_workbook_add_font(wb, &font, &index);
+    case 1:
+      return fm_workbook_set_font(wb, 0U, &font);
+    case 2:
+      return fm_workbook_set_default_font(wb, &font);
+    case 3: {
+      fm_dxf_t dxf{};
+      dxf.has_font = 1;
+      dxf.font = font;
+      return fm_workbook_add_dxf(wb, &dxf, &index);
+    }
+    case 4: {
+      fm_dxf_t dxf{};
+      if (fm_status_t rc = fm_workbook_add_dxf(wb, &dxf, &index); rc != 0) {
+        return rc;
+      }
+      dxf.has_font = 1;
+      dxf.font = font;
+      return fm_workbook_set_dxf(wb, index, &dxf);
+    }
+    default: {
+      fm_font_t fonts[] = {font};
+      fm_styles_batch_spec_t batch = FM_STRUCT_INIT(fm_styles_batch_spec_t);
+      batch.fonts = fonts;
+      batch.font_count = 1U;
+      batch.font_indices = &index;
+      return fm_workbook_add_batch(wb, &batch);
+    }
+  }
+}
+
+constexpr int kFontPathCount = 6;
+
+}  // namespace
+
+TEST(FormulonCApiStyles, StatedCharsetOutsideOneByteIsRefusedOnEveryFontPath) {
+  for (const std::int32_t charset :
+       {-1, 256, std::numeric_limits<std::int32_t>::min(), std::numeric_limits<std::int32_t>::max()}) {
+    for (int path = 0; path < kFontPathCount; ++path) {
+      WorkbookGuard wb;
+      ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+      fm_font_t font = MakeArial();
+      font.has_charset = 1;
+      font.charset = charset;
+      const std::string before_xml = StylesXml(wb.handle);
+      EXPECT_EQ(ApplyFontEverywhere(wb.handle, font, path), kInvalidArgument) << charset << " path " << path;
+      EXPECT_NE(std::string(fm_get_last_error_message()).find("charset"), std::string::npos);
+      if (path != 4) {
+        EXPECT_EQ(StylesXml(wb.handle), before_xml) << charset << " path " << path;
+      }
+    }
+  }
+}
+
+TEST(FormulonCApiStyles, StatedCharsetBoundsAreAcceptedAndAnUnstatedOneIsIgnored) {
+  for (int path = 0; path < kFontPathCount; ++path) {
+    for (const std::int32_t charset : {0, 255}) {
+      WorkbookGuard wb;
+      ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+      fm_font_t font = MakeArial();
+      font.has_charset = 1;
+      font.charset = charset;
+      EXPECT_EQ(ApplyFontEverywhere(wb.handle, font, path), 0)
+          << charset << " path " << path << ": " << fm_get_last_error_message();
+    }
+    WorkbookGuard wb;
+    ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+    fm_font_t font = MakeArial();
+    font.has_charset = 0;
+    font.charset = 4096;
+    EXPECT_EQ(ApplyFontEverywhere(wb.handle, font, path), 0) << "path " << path << ": " << fm_get_last_error_message();
+  }
+
+  // An unstated charset is not part of the record, so the font dedups onto the one without it.
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_font_t clean = MakeArial();
+  fm_font_t garbage = MakeArial();
+  garbage.charset = 4096;
+  std::uint32_t clean_index = 0U;
+  std::uint32_t garbage_index = 0U;
+  ASSERT_EQ(fm_workbook_add_font(wb.handle, &clean, &clean_index), 0);
+  ASSERT_EQ(fm_workbook_add_font(wb.handle, &garbage, &garbage_index), 0);
+  EXPECT_EQ(garbage_index, clean_index);
+}
+
 TEST(FormulonCApiStyles, CellAndDifferentialFontsAcceptTheBoundarySizes) {
   for (const double size : std::array<double, 2>{1.0, 409.0}) {
     WorkbookGuard wb;
@@ -566,6 +659,55 @@ TEST(FormulonCApiStyles, StatedCharsetOrFamilyOnTheDefaultFontIsNotCompleted) {
   record.family = 1;
   ASSERT_EQ(fm_workbook_set_default_font(wb.handle, &record), 0);
   ExpectNormalFont(wb.handle, "Arial", 1, 0);
+}
+
+// Excel drops a zero family or charset on save and reads one as absent, so a stated 0 is the absent value.
+TEST(FormulonCApiStyles, StatedZeroFamilyOrCharsetIsTheAbsentValue) {
+  constexpr const char* kFace = "Formulon Probe Face";  // outside the completion table
+  fm_font_t unstated = MakeArial();
+  unstated.name = kFace;
+  fm_font_t zero = unstated;
+  zero.has_family = 1;
+  zero.family = 0;
+  zero.has_charset = 1;
+  zero.charset = 0;
+
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::uint32_t unstated_index = 0U;
+  std::uint32_t zero_index = 0U;
+  ASSERT_EQ(fm_workbook_add_font(wb.handle, &unstated, &unstated_index), 0);
+  ASSERT_EQ(fm_workbook_add_font(wb.handle, &zero, &zero_index), 0);
+  EXPECT_EQ(zero_index, unstated_index);
+
+  fm_dxf_t dxf{};
+  dxf.has_font = 1;
+  dxf.font = zero;
+  std::uint32_t dxf_index = 0U;
+  ASSERT_EQ(fm_workbook_add_dxf(wb.handle, &dxf, &dxf_index), 0);
+  fm_dxf_t read_dxf{};
+  ASSERT_EQ(fm_workbook_get_dxf_at(wb.handle, dxf_index, &read_dxf), 0);
+  EXPECT_EQ(read_dxf.font.has_family, 0);
+  EXPECT_EQ(read_dxf.font.has_charset, 0);
+
+  ASSERT_EQ(fm_workbook_set_default_font(wb.handle, &zero), 0);
+  fm_font_t read{};
+  ASSERT_EQ(fm_workbook_get_font_at(wb.handle, 0, &read), 0);
+  EXPECT_EQ(read.has_family, 0);
+  EXPECT_EQ(read.has_charset, 0);
+  ExpectNormalFont(wb.handle, kFace, 0, 0);
+
+  for (const int32_t format : {FM_WORKBOOK_FORMAT_XLSX, FM_WORKBOOK_FORMAT_XLSB}) {
+    SCOPED_TRACE(format);
+    BufferGuard saved;
+    ASSERT_EQ(fm_workbook_save(wb.handle, format, &saved.data, &saved.len), 0) << fm_get_last_error_message();
+    WorkbookGuard loaded;
+    ASSERT_EQ(fm_workbook_load(saved.data, saved.len, nullptr, &loaded.handle), 0) << fm_get_last_error_message();
+    fm_font_t reloaded{};
+    ASSERT_EQ(fm_workbook_get_font_at(loaded.handle, 0, &reloaded), 0);
+    EXPECT_EQ(reloaded.has_family, 0);
+    EXPECT_EQ(reloaded.has_charset, 0);
+  }
 }
 
 TEST(FormulonCApiStyles, FaceOutsideTheCompletionTableIsSavedWithNeither) {

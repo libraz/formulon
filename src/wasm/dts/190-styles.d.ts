@@ -63,6 +63,7 @@ export type FontScheme = 0 | 1 | 2;
 
 /** Font family class (OOXML `<family>`). */
 export const FontFamily: Readonly<{
+  /** The absent value: a font stating it has no `<family>` element. */
   NotApplicable: 0;
   Roman: 1;
   Swiss: 2;
@@ -240,7 +241,7 @@ export interface Font {
   readonly vertAlign: FontVerticalAlign;
   /** The font-family class; `null` without a `<family>` element. */
   readonly family: FontFamily | null;
-  /** The charset codepage id (for example 128 for Shift_JIS); `null` without a `<charset>` element. */
+  /** The charset codepage id, 0 to 255 (for example 128 for Shift_JIS); `null` without a `<charset>` element. */
   readonly charset: number | null;
   /** The theme font set the font links to (major or minor); the none value when the font has no `<scheme>` element.
    *  Meaningful only on a workbook that carries a theme part. */
@@ -277,9 +278,9 @@ export interface FontInput {
   underline?: UnderlineStyle;
   /** The vertical alignment of the text run; omitted is none. */
   vertAlign?: FontVerticalAlign;
-  /** The font-family class; omitted or `null` is absent. */
+  /** The font-family class; omitted, `null` or 0 is absent. */
   family?: FontFamily | null;
-  /** The charset codepage id; omitted or `null` is absent. */
+  /** The charset codepage id, 0 to 255; omitted, `null` or 0 is absent. Outside that range is `InvalidArgument`. */
   charset?: number | null;
   /** The theme font set the font links to; omitted is none. */
   scheme?: FontScheme;
@@ -557,10 +558,10 @@ export interface FontPatch {
   readonly underline?: UnderlineStyle;
   /** The vertical alignment of the text run (baseline, superscript or subscript); omitted keeps it. */
   readonly vertAlign?: FontVerticalAlign;
-  /** The font-family class; omitted keeps it, `null` removes the `<family>` element. A different name resets it;
+  /** The font-family class; omitted keeps it, `null` or 0 removes the `<family>` element. A different name resets it;
    *  state it to keep a value. */
   readonly family?: FontFamily | null;
-  /** The charset codepage id; omitted keeps it, `null` removes the `<charset>` element. A different name resets
+  /** The charset codepage id; omitted keeps it, `null` or 0 removes the `<charset>` element. A different name resets
    *  it; state it to keep a value. */
   readonly charset?: number | null;
   /** The theme font set the font links to; omitted keeps it. */
