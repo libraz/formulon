@@ -582,9 +582,7 @@ void sync_legacy_mirrors(PivotResult& result) {
   sync_grand_total(result);
 }
 
-}  // namespace
-
-static void apply_transforms(const PivotTable& table, const PivotCache& cache, PivotResult& result) {
+void apply_transforms(const PivotTable& table, const PivotCache& cache, PivotResult& result) {
   const std::size_t data_field_count = table.data_fields().size();
   if (result.values.empty() || data_field_count == 0) {
     return;
@@ -648,7 +646,7 @@ static void apply_transforms(const PivotTable& table, const PivotCache& cache, P
           }
         }
       }
-      base = spec;
+      base = std::move(spec);
     }
 
     Grid grid{rows, cols, {}};
@@ -674,6 +672,8 @@ static void apply_transforms(const PivotTable& table, const PivotCache& cache, P
     }
   }
 }
+
+}  // namespace
 
 void apply_show_values_as_transforms(const PivotTable& table, const PivotCache& cache, PivotResult& result) {
   apply_transforms(table, cache, result);
