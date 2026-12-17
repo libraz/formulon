@@ -54,10 +54,6 @@ struct SerialRange {
   }
 };
 
-date_time::YMD ymd_of_day(double day, bool date1904) noexcept {
-  return date1904 ? date_time::ymd_from_serial(day, /*date1904=*/true) : date_time::legacy_1900_ymd(day);
-}
-
 // Clamps a 1-based in-range group number onto the items between the two
 // out-of-range catch-alls.
 std::uint32_t inner_item(double number, std::uint32_t last) noexcept {
@@ -248,7 +244,7 @@ std::uint32_t range_group_item_number(const RangeGroup& range, const GroupBounds
   if (day > std::floor(bounds.end)) {
     return last;
   }
-  const date_time::YMD ymd = ymd_of_day(day, date1904);
+  const date_time::YMD ymd = date_time::legacy_ymd(day, date1904);
   switch (range.by) {
     case GroupBy::Days: {
       if (range.interval > 1.0) {
@@ -265,7 +261,7 @@ std::uint32_t range_group_item_number(const RangeGroup& range, const GroupBounds
       if (!is_valid_date_serial(start_day, date1904)) {
         return 0U;
       }
-      const int start_year = ymd_of_day(start_day, date1904).y;
+      const int start_year = date_time::legacy_ymd(start_day, date1904).y;
       return inner_item(static_cast<double>(ymd.y - start_year) + 1.0, last);
     }
     default:
@@ -347,11 +343,11 @@ std::vector<BaseValue> base_values(const PivotCache& cache, std::size_t base) {
 
 // Era-year label of the day holding `serial`: "令和6年".
 std::string era_year_label(double serial, bool date1904, double* key) {
-  const date_time::YMD ymd = ymd_of_day(std::floor(serial), date1904);
+  const date_time::YMD ymd = date_time::legacy_ymd(std::floor(serial), date1904);
   const japanese_era::EraInfo& era = japanese_era::classify_era(ymd.y, ymd.m, ymd.d);
-  const int era_year = ymd.y - era.year_anchor + 1;
+  const int era_year = ymd.y - era.start_year + 1;
   if (key != nullptr) {
-    *key = static_cast<double>(era.year_anchor) * 10000.0 + static_cast<double>(era_year);
+    *key = static_cast<double>(era.start_year) * 10000.0 + static_cast<double>(era_year);
   }
   std::string label = era.kanji2;
   label.append(std::to_string(era_year));
@@ -599,8 +595,8 @@ std::vector<std::string> date_range_group_labels(GroupBy period, std::uint32_t i
       labels.push_back(date_group_interval_label(date_text(first), date_text(last)));
     }
   } else if (period == GroupBy::Years) {
-    const int last_year = ymd_of_day(end_day, date1904).y;
-    for (int year = ymd_of_day(start_day, date1904).y; year <= last_year; ++year) {
+    const int last_year = date_time::legacy_ymd(end_day, date1904).y;
+    for (int year = date_time::legacy_ymd(start_day, date1904).y; year <= last_year; ++year) {
       labels.push_back(date_group_year_label(year, profile));
     }
   } else {

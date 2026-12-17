@@ -263,7 +263,7 @@ bool era_serial(const japanese_era::EraInfo& era, DigitRun year, DigitRun month,
   if (year.value < 1 || year.value > 99) {
     return false;
   }
-  return serial_from_parsed_ymd(era.year_anchor + year.value - 1, 4, month.value, day.value, out);
+  return serial_from_parsed_ymd(era.start_year + year.value - 1, 4, month.value, day.value, out);
 }
 
 // `<era name>Y年M月D日` and `<letter>Y.M.D` (`.`, `/` or `-`). Every field

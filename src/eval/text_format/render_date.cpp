@@ -308,7 +308,7 @@ FormatStatus render_date(const Section& section, std::string_view fmt, double se
   const bool tag_era = tag.language_set ? tag.language != nullptr && tag.language->japanese_era : facts.japanese_era;
   const bool era_on = tag.calendar == kCalendarJapanese || (tag.calendar == kCalendarDefault && tag_era);
   const EraInfo& era = formulon::japanese_era::classify_era(ymd.y, ymd.m, ymd.d);
-  const int era_year = ymd.y - era.year_anchor + 1;
+  const int era_year = ymd.y - era.start_year + 1;
   int calendar_year = ymd.y;
   if (tag.calendar == kCalendarKorean) {
     calendar_year += kDangiOffset;

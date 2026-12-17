@@ -33,7 +33,6 @@ struct EraInfo {
   int start_year;
   unsigned start_month;
   unsigned start_day;
-  int year_anchor;  ///< Gregorian year corresponding to era year 1.
   const char* roman;
   const char* kanji1;
   const char* kanji2;
@@ -42,11 +41,11 @@ struct EraInfo {
 /// All eras, newest first; the last entry (Meiji) is the classification
 /// fallback. `kanji1` / `kanji2` are the UTF-8 single-kanji and full-name forms.
 inline constexpr std::array<EraInfo, 5> kEras = {{
-    {2019, 5u, 1u, 2019, "R", "\xE4\xBB\xA4", "\xE4\xBB\xA4\xE5\x92\x8C"},
-    {1989, 1u, 8u, 1989, "H", "\xE5\xB9\xB3", "\xE5\xB9\xB3\xE6\x88\x90"},
-    {1926, 12u, 25u, 1926, "S", "\xE6\x98\xAD", "\xE6\x98\xAD\xE5\x92\x8C"},
-    {1912, 7u, 30u, 1912, "T", "\xE5\xA4\xA7", "\xE5\xA4\xA7\xE6\xAD\xA3"},
-    {1868, 1u, 25u, 1868, "M", "\xE6\x98\x8E", "\xE6\x98\x8E\xE6\xB2\xBB"},
+    {2019, 5u, 1u, "R", "\xE4\xBB\xA4", "\xE4\xBB\xA4\xE5\x92\x8C"},
+    {1989, 1u, 8u, "H", "\xE5\xB9\xB3", "\xE5\xB9\xB3\xE6\x88\x90"},
+    {1926, 12u, 25u, "S", "\xE6\x98\xAD", "\xE6\x98\xAD\xE5\x92\x8C"},
+    {1912, 7u, 30u, "T", "\xE5\xA4\xA7", "\xE5\xA4\xA7\xE6\xAD\xA3"},
+    {1868, 1u, 25u, "M", "\xE6\x98\x8E", "\xE6\x98\x8E\xE6\xB2\xBB"},
 }};
 
 /// Returns the era spanning the given Gregorian (year, month, day).
