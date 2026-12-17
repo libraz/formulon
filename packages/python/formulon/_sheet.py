@@ -1059,8 +1059,10 @@ def _normalize_auto_filter(auto_filter: Union[AutoFilterInput, AutoFilter], work
     """The :class:`AutoFilter` ``auto_filter`` describes, with the A1 text of its ranges resolved."""
     if not isinstance(auto_filter, (AutoFilterInput, AutoFilter)):
         raise TypeError(_argument_message("auto_filter", "must be an AutoFilterInput"))
+    _require_sequence(auto_filter.columns, "auto_filter.columns")
     sort = auto_filter.sort
     if sort is not None:
+        _require_sequence(sort.conditions, "auto_filter.sort.conditions")
         sort = dataclasses.replace(
             sort,
             range=cell_rect(workbook, sort.range, "auto_filter.sort.range"),

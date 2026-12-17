@@ -1290,6 +1290,24 @@ test('O3: a missing required field is a TypeError and writes nothing', async () 
   });
 });
 
+test('O3: a non-array AutoFilter list field is a TypeError and writes nothing', async () => {
+  await withWorkbook((wb, f) => {
+    const ws = wb.sheet(0);
+    ws.setValues('A1', [['h'], ['a'], ['b']]);
+    const column = (extra) => ({ columnOffset: 0, kind: f.FilterKind.Values, ...extra });
+    for (const filter of [
+      { range: 'A1:A3', columns: 'x' },
+      { range: 'A1:A3', columns: [column({ values: 'a' })] },
+      { range: 'A1:A3', columns: [column({ dateGroups: 'x' })] },
+      { range: 'A1:A3', columns: [column({ kind: f.FilterKind.Custom, conditions: 'x' })] },
+      { range: 'A1:A3', sort: { range: 'A2:A3', conditions: 'x' } },
+    ]) {
+      assert.throws(() => ws.setAutoFilter(filter), TypeError, JSON.stringify(filter));
+      assert.equal(ws.getAutoFilter(), null);
+    }
+  });
+});
+
 // ---- Text (T1) ---------------------------------------------------------------
 
 test('T1: non-ASCII text round-trips and a lone surrogate is refused', async () => {

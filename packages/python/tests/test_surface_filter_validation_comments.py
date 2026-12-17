@@ -208,6 +208,21 @@ class AutoFilterTests(unittest.TestCase):
             with self.assertRaises(FormulonError):
                 wb.sheet(99).get_auto_filter()
 
+    def test_a_non_sequence_list_field_is_a_type_error_and_writes_nothing(self) -> None:
+        rect = CellRect(0, 0, 3, 0)
+        cases = [
+            {"columns": "x"},
+            {"columns": [AutoFilterColumn(column_offset=0, values="x")]},  # type: ignore[arg-type]
+            {"columns": [AutoFilterColumn(column_offset=0, date_groups="x")]},  # type: ignore[arg-type]
+            {"columns": [AutoFilterColumn(column_offset=0, conditions="x")]},  # type: ignore[arg-type]
+            {"sort": AutoFilterSortState(range=rect, conditions="x")},  # type: ignore[arg-type]
+        ]
+        with Workbook.create_default() as wb:
+            for fields in cases:
+                with self.subTest(fields=fields), self.assertRaises(TypeError):
+                    wb.sheet(0).set_auto_filter(AutoFilter(range=rect, **fields))  # type: ignore[arg-type]
+            self.assertIsNone(wb.sheet(0).get_auto_filter())
+
     def test_date_group_fields_outside_their_range_are_refused_and_do_not_wrap(self) -> None:
         def with_group(group: AutoFilterDateGroup) -> AutoFilter:
             return AutoFilter(

@@ -9581,6 +9581,9 @@ def _pack_filter_column(ptr: int, col: AutoFilterColumn, scope: _ArgScope) -> No
             fields[c_name] = _sint(value, name)
         else:
             fields[c_name] = _require_number(value, name, finite=False)
+    _require_sequence(col.values, "values")
+    _require_sequence(col.date_groups, "date_groups")
+    _require_sequence(col.conditions, "conditions")
     fields["value_count"] = _uint(len(col.values), "value_count")
     fields["date_group_count"] = _uint(len(col.date_groups), "date_group_count")
     fields["condition_count"] = _uint(len(col.conditions), "condition_count")
@@ -9644,6 +9647,7 @@ def _pack_sort_condition(ptr: int, cond: AutoFilterSortCondition, scope: _ArgSco
 
 def _pack_auto_filter(ptr: int, af: AutoFilter, scope: _ArgScope) -> None:
     """Fill the AutoFilter struct at ``ptr``; every nested buffer is allocated through ``scope``."""
+    _require_sequence(af.columns, "columns")
     S.AUTO_FILTER.pack(
         LIB,
         ptr,
@@ -9661,6 +9665,7 @@ def _pack_auto_filter(ptr: int, af: AutoFilter, scope: _ArgScope) -> None:
     sort = af.sort
     if sort is None:
         return
+    _require_sequence(sort.conditions, "sort.conditions")
     fields = {
         "has_sort": 1,
         "column_sort": _require_bool(sort.column_sort, "column_sort"),

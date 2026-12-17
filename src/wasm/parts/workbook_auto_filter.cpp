@@ -177,7 +177,7 @@ struct FilterColumnStore {
 // Every reader below takes `path`, the path of `v` under the filter record (`columns[2]`, `sort`), and names a
 // rejected field by it.
 
-/// Reads the JS array `v[key]`; absent or non-array reads as empty. Property
+/// Reads the JS array `v[key]`; absent or `null` reads as empty, a non-array is a type error. Property
 /// access and Array.isArray both go through the reader's JS try/catch path.
 emscripten::val js_pull_array(const emscripten::val& v, std::string_view path, const char* key,
                               JsNarrowNumericReader& reader) {
@@ -189,7 +189,7 @@ emscripten::val js_pull_array(const emscripten::val& v, std::string_view path, c
   if (!reader.ok() || !js_value_present(a)) {
     return emscripten::val::array();
   }
-  return reader.is_array(a, field.c_str()) ? a : emscripten::val::array();
+  return reader.require_array(a, field.c_str()) ? a : emscripten::val::array();
 }
 
 fm_date_group_item_t pull_date_group(const emscripten::val& v, std::string_view path, JsNarrowNumericReader& reader) {
