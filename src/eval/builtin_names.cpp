@@ -311,12 +311,22 @@ namespace {
 
 // A call refused as an Excel 4.0 macro call, unless `name` is a LET name in
 // `bound`: Excel lets a LET name shadow a command, but not a LAMBDA parameter.
+// The dialog form, one trailing `?` (`ABS?(1)`, `OPEN?()`), is refused for every
+// built-in and every Ftab row, and for a Cetab row only when it is macro-only.
 bool refused_command_callee(std::string_view callee, const std::vector<std::string_view>& bound) {
   const std::string name = parser::strip_storage_prefixes(callee);
   for (const std::string_view b : bound) {
     if (strings::case_insensitive_eq(b, name)) {
       return false;
     }
+  }
+  if (name.size() > 1 && name.back() == '?') {
+    const std::string_view stem(name.data(), name.size() - 1);
+    if (resolve_builtin_function_name(stem) != nullptr) {
+      return true;
+    }
+    const parser::XlsbFuncEntry* row = parser::lookup_command_by_name(stem);
+    return row != nullptr && (row->kind == parser::FuncTab::kFtab || row->macro_only);
   }
   if (resolve_builtin_function_name(name) != nullptr) {
     return false;

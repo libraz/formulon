@@ -991,6 +991,13 @@ TEST(ParserComposite, RoundExpression) {
             "(call ROUND (binary * (binary + (ref A1) (ref B1)) (ref C1)) (num 2))");
 }
 
+// A name may end in `?` (Excel's dialog form); it parses as any other name.
+TEST(ParserComposite, DialogFormNames) {
+  EXPECT_EQ(ParseToSexpr("=ABS?(1)"), "(call ABS? (num 1))");
+  EXPECT_EQ(ParseToSexpr("=Zzq?\?()"), "(call Zzq?\?)");
+  EXPECT_EQ(ParseToSexpr("=Zzq?"), "(name Zzq?)");
+}
+
 TEST(ParserComposite, NestedFunctions) {
   EXPECT_EQ(ParseToSexpr("=MAX(MIN(A1,B1),C1)"), "(call MAX (call MIN (ref A1) (ref B1)) (ref C1))");
 }
@@ -1008,6 +1015,14 @@ TEST(StoragePrefix, ClassifierKeepsThePrefixOfAnUnknownName) {
             "=XLOOKUP(1,_xlfn.FOOBAR(2),FILTER(A1:A2,1))");
   EXPECT_EQ(strip_storage_prefixes("=_xlfn.LAMBDA(_xlpm.x,_xlpm.x)", &KnownForTest), "=_xlfn.LAMBDA(x,x)");
   EXPECT_EQ(strip_storage_prefixes("=_xlfn.FOOBAR(1)"), "=FOOBAR(1)");
+}
+
+// A dialog-form name `X?` is a different name from `X`: `_xlfn.XLOOKUP?(1)` and
+// `_xlfn._xlws.FILTER?(1)` keep their prefixes, as Excel keeps them in the file.
+TEST(StoragePrefix, DialogFormNameKeepsItsPrefix) {
+  EXPECT_EQ(strip_storage_prefixes("=_xlfn.XLOOKUP?(1)+_xlfn._xlws.FILTER?(1)", &KnownForTest),
+            "=_xlfn.XLOOKUP?(1)+_xlfn._xlws.FILTER?(1)");
+  EXPECT_EQ(strip_storage_prefixes("=_xlfn.LET(_xlpm.x?,1,_xlpm.x?)", &KnownForTest), "=_xlfn.LET(x?,1,x?)");
 }
 
 // ---------------------------------------------------------------------------

@@ -97,11 +97,12 @@ inline constexpr std::string_view kXllPrefix = "_xll.";
 inline constexpr std::string_view kSingleFn = "SINGLE";
 inline constexpr std::string_view kAnchorArrayFn = "ANCHORARRAY";
 
-/// True when `c` can continue an identifier (letters, digits, `_`, `.`,
+/// True when `c` can continue an identifier (letters, digits, `_`, `.`, `?`,
 /// plus any non-ASCII UTF-8 byte, matching the tokenizer's identifier
-/// rule closely enough for boundary detection).
+/// rule closely enough for boundary detection). `?` never starts one; Excel
+/// accepts it anywhere after the first character (`Zzq?(1)`, `A?B`, `x?`).
 inline bool formula_prefix_is_ident_byte(char c) noexcept {
-  return strings::is_ascii_alpha(c) || strings::is_ascii_digit(c) || c == '_' || c == '.' ||
+  return strings::is_ascii_alpha(c) || strings::is_ascii_digit(c) || c == '_' || c == '.' || c == '?' ||
          static_cast<unsigned char>(c) >= 0x80;
 }
 

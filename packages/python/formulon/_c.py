@@ -370,7 +370,7 @@ class ParseErrorCode(IntEnum):
     STRUCTURED_REF_INVALID = 36
     #: ``ANCHORARRAY`` typed as a call instead of the ``#`` operator.
     ENTRY_ANCHOR_ARRAY_CALL = 37
-    #: A macro-only function or command.
+    #: A macro-only function or command, or a dialog-form call such as ``ABS?(1)``.
     ENTRY_MACRO_CALL = 38
 
 

@@ -44,7 +44,7 @@ bool IsLetNameShape(std::string_view name) noexcept {
   }
   for (std::size_t i = 1; i < name.size(); ++i) {
     const char c = name[i];
-    if (!formula_prefix_is_ident_byte(c) && c != '?') {
+    if (!formula_prefix_is_ident_byte(c)) {
       return false;
     }
   }

@@ -333,6 +333,15 @@ void Tokenizer::scan_ident_or_cellref_or_bool() {
     return !(head_cell ? right_cell : right_column);
   };
 
+  // True when the identifier run from `pos` ends at a `!`.
+  const auto run_reaches_bang = [this](std::size_t pos) {
+    while (pos < source_.size() && (static_cast<unsigned char>(source_[pos]) >= 0x80 ||
+                                    formula_prefix_is_ident_byte(source_[pos]) || source_[pos] == '$')) {
+      ++pos;
+    }
+    return pos < source_.size() && source_[pos] == '!';
+  };
+
   // Optional leading `$` (only relevant if we end up being a CellRef).
   if (byte_pos_ < source_.size() && source_[byte_pos_] == '$') {
     advance_one();
@@ -363,6 +372,10 @@ void Tokenizer::scan_ident_or_cellref_or_bool() {
       }
       // `.` separates the columns of an array constant in a locale that says so.
       if (c == '.' && brace_depth_ > 0 && opts_.locale != nullptr && opts_.locale->array_column_separator == '.') {
+        break;
+      }
+      // A sheet qualifier never carries a `?` (`Zq?!A1` is refused), so the run ends before it there.
+      if (c == '?' && run_reaches_bang(byte_pos_)) {
         break;
       }
       if (formula_prefix_is_ident_byte(static_cast<char>(c))) {

@@ -436,6 +436,47 @@ TEST(TokenizerIdentifiers, BackslashStartIsExcelsThirdLegalNameCharacter) {
   EXPECT_TRUE(tz.errors().empty());
 }
 
+// Excel accepts `?` anywhere after a name's first character: a dialog-form call
+// `Zzq?(1)`, a bare `Zzq?`, `A?B`, `A1?`.
+TEST(TokenizerIdentifiers, QuestionMarkContinuesAName) {
+  for (const char* src : {"ABS?", "Zzq??", "A?B", "A1?", "R?", "_xlfn.Zzq?"}) {
+    Tokenizer tz(src);
+    const auto& v = tz.tokens();
+    ASSERT_EQ(v.size(), 2u) << src;
+    EXPECT_EQ(v[0].kind, TokenKind::Ident) << src;
+    EXPECT_EQ(std::string(v[0].lexeme), src);
+    EXPECT_TRUE(tz.errors().empty()) << src;
+  }
+  EXPECT_EQ(KindsOf("Zzq?(1)"), (std::vector<TokenKind>{TokenKind::Ident, TokenKind::LParen, TokenKind::Number,
+                                                        TokenKind::RParen, TokenKind::Eof}));
+}
+
+TEST(TokenizerIdentifiers, QuestionMarkNeverStartsAName) {
+  Tokenizer tz("?A");
+  ASSERT_FALSE(tz.tokens().empty());
+  ASSERT_FALSE(tz.errors().empty());
+  EXPECT_EQ(tz.errors().front().code, LexerErrorCode::InvalidCharacter);
+  EXPECT_EQ(tz.errors().front().range.start, 0u);
+  EXPECT_EQ(tz.errors().front().range.end, 1u);
+}
+
+TEST(TokenizerIdentifiers, QuestionMarkNeverEndsASheetQualifier) {
+  for (const char* src : {"Zq?!A1"}) {
+    Tokenizer tz(src);
+    ASSERT_FALSE(tz.tokens().empty()) << src;
+    EXPECT_EQ(tz.tokens()[0].kind, TokenKind::Ident) << src;
+    EXPECT_EQ(tz.tokens()[0].lexeme.find('?'), std::string_view::npos) << src;
+    ASSERT_FALSE(tz.errors().empty()) << src;
+    EXPECT_EQ(tz.errors().front().code, LexerErrorCode::InvalidCharacter) << src;
+    EXPECT_EQ(tz.errors().front().range.start, 2u) << src;
+  }
+}
+
+TEST(TokenizerIdentifiers, QuestionMarkInsideStringsAndErrorsIsUnchanged) {
+  EXPECT_EQ(KindsOf("\"a?b\""), (std::vector<TokenKind>{TokenKind::String, TokenKind::Eof}));
+  EXPECT_EQ(KindsOf("#NAME?"), (std::vector<TokenKind>{TokenKind::ErrorLiteral, TokenKind::Eof}));
+}
+
 TEST(TokenizerIdentifiers, XlfnPrefix) {
   Tokenizer tz("_xlfn.FILTER");
   const auto& v = tz.tokens();

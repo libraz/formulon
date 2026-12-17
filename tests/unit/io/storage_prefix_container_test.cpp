@@ -730,6 +730,39 @@ TEST(StoragePrefixContainers, MacroCallsLoadAndSaveVerbatim) {
   EXPECT_NE(sheet.find(">FOPEN(&quot;x&quot;)<"), std::string::npos) << sheet;
 }
 
+// A dialog-form call (one trailing `?`) is an unknown function to the reader:
+// it evaluates to #NAME? and a save writes it back with its storage prefixes.
+TEST(StoragePrefixContainers, DialogFormCallsLoadAndSaveVerbatim) {
+  constexpr std::string_view kSheet =
+      "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"1\">"
+      "<c r=\"A1\"><f>SORT?(1)</f></c>"
+      "<c r=\"B1\"><f>_xlfn.XLOOKUP?(1)</f></c>"
+      "<c r=\"C1\"><f>_xlfn._xlws.SORT?(1)</f></c>"
+      "<c r=\"D1\"><f>Zzq?(1)</f></c>"
+      "</row></sheetData></worksheet>";
+  const std::vector<std::uint8_t> bytes =
+      test::BuildOoxmlPackage(test::OoxmlContentTypes(test::kXlsxWorkbookContentType), kSheet);
+  auto loaded = read_ooxml(test::span_of(bytes));
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  Workbook& wb = loaded.value().workbook;
+  auto recalc = wb.recalc(eval::default_registry());
+  ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message;
+  for (std::uint32_t col = 0; col < 4U; ++col) {
+    const Value v = wb.sheet(0).resolve_cell_value(0U, col);
+    ASSERT_TRUE(v.is_error()) << col;
+    EXPECT_EQ(v.as_error(), ErrorCode::Name) << col;
+  }
+  auto saved = wb.save();
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  std::string sheet;
+  const ::testing::AssertionResult got_sheet =
+      test::extract_part(test::span_of(saved.value()), "xl/worksheets/sheet1.xml", &sheet);
+  ASSERT_TRUE(static_cast<bool>(got_sheet)) << got_sheet.message();
+  for (const char* stored : {">SORT?(1)<", ">_xlfn.XLOOKUP?(1)<", ">_xlfn._xlws.SORT?(1)<", ">Zzq?(1)<"}) {
+    EXPECT_NE(sheet.find(stored), std::string::npos) << stored << "\n" << sheet;
+  }
+}
+
 }  // namespace
 }  // namespace io
 }  // namespace formulon

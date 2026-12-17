@@ -343,7 +343,7 @@ const AstNode* call_taking(const AstNode& node, const AstNode* arg) {
 // qualified built-in, and with `refusals` a non-reference argument to a
 // reference-only parameter (`SUBTOTAL(9,)`), an argument count the callee
 // does not take (`ROWS()`), a newer error literal (`#CALC!`), a typed
-// `ANCHORARRAY` call, an Excel 4.0 macro call (`GOTO(A1)`), or a `:` endpoint that cannot be a reference
+// `ANCHORARRAY` call, an Excel 4.0 macro call (`GOTO(A1)`, `ABS?(1)`), or a `:` endpoint that cannot be a reference
 // (`A9:IFERROR(A2:A4,0)`).
 // The grammar entry parses in: a cell formula's, or a defined-name body's.
 using EntryParse = AstNode* (*)(std::string_view, Arena&, ParseFailure*);

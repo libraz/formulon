@@ -925,6 +925,47 @@ TEST(BuiltinNames, RefusedR1C1NameIsFound) {
   EXPECT_EQ(find_refused_r1c1_name(*root, 'R', 'C'), nullptr);
 }
 
+// With `?` continuing a name, the same rule covers the dialog-shaped names Mac
+// Excel 365 measures: the first list refused at entry, the second stored.
+TEST(BuiltinNames, RefusedR1C1NameCoversQuestionMarkNames) {
+  for (const char* formula : {"R1?", "C1?", "R2C3?", "RC1?", "R1C?", "R1C1?", "R1?(1)", "R1C1X?(1)", "R1C1A?(1)"}) {
+    Arena arena;
+    std::string storage;
+    const parser::AstNode* root = ParseEntry(formula, arena, storage);
+    ASSERT_NE(root, nullptr) << formula;
+    EXPECT_NE(find_refused_r1c1_name(*root, 'R', 'C'), nullptr) << formula;
+  }
+  for (const char* formula : {"R?", "RC?", "R?(1)", "C?(1)", "RC?(1)", "XFD1?(1)", "XFE1?(1)"}) {
+    Arena arena;
+    std::string storage;
+    const parser::AstNode* root = ParseEntry(formula, arena, storage);
+    ASSERT_NE(root, nullptr) << formula;
+    EXPECT_EQ(find_refused_r1c1_name(*root, 'R', 'C'), nullptr) << formula;
+  }
+}
+
+// The dialog form, a callee with one trailing `?`: Mac Excel 365 refuses it at
+// entry for a built-in, an Ftab row or a macro-only command, and stores it as an
+// unknown call otherwise.
+TEST(BuiltinNames, RefusedDialogFormCallIsFound) {
+  for (const char* formula : {"ABS?(1)", "SORT?(1)", "XLOOKUP?(1)", "_xlfn.XLOOKUP?(1)", "LAMBDA?(1)", "OPEN?()",
+                              "BEEP?()", "GET.CELL?(1)", "1+ABS?(1)", "Sheet1!ABS?(1)"}) {
+    Arena arena;
+    std::string storage;
+    const parser::AstNode* root = ParseEntry(formula, arena, storage);
+    ASSERT_NE(root, nullptr) << formula;
+    EXPECT_NE(find_refused_command_call(*root), nullptr) << formula;
+  }
+  for (const char* formula : {"Zzq?(1)", "MSOCHECKS?()", "_xlfn.Zzq?(1)", "Zzq?\?(1)", "A?B(1)", "Sheet1!Zzq?(1)",
+                              "ABS?", "LET(x?,1,x?)", "LAMBDA(a?,a?)(1)"}) {
+    Arena arena;
+    std::string storage;
+    const parser::AstNode* root = ParseEntry(formula, arena, storage);
+    ASSERT_NE(root, nullptr) << formula;
+    EXPECT_EQ(find_refused_command_call(*root), nullptr) << formula;
+  }
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

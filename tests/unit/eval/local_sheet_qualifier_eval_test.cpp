@@ -879,5 +879,27 @@ TEST(EnteredSpellingUnknownNames, AnR1C1HeadedNameIsRefused) {
             eval::EntryResult::kStored);
 }
 
+// A name may end in `?`: Mac Excel refuses one beside a number as it refuses any name there, keeps one intersected
+// with a range, and refuses a `?` before a sheet qualifier's `!` (typed in B1).
+TEST(EnteredSpellingUnknownNames, QuestionMarkNamesFollowTheNameRules) {
+  Workbook wb = TwoSheetBook();
+  eval::EnteredSpellings spellings;
+  for (const char* typed :
+       {"=Zzq? (1)", "=Sheet1!Zzq? (1)", "=LET(x?,1,x? (1))", "=\xc3\xa9?!A1", "=\xf0\x9f\x98\x80?!A1"}) {
+    std::string stored;
+    parser::ParseFailure failure;
+    EXPECT_EQ(eval::enter_cell_formula(wb, spellings, 0, 0, 1, typed, &stored, &failure), eval::EntryResult::kRefused)
+        << typed;
+  }
+  for (const char* typed : {"=Zzq? (A1:B2)", "=LET(x?,A1:B2,x? (A1:B2))", "=LAMBDA(x?,x? (A1:B2))(A1:B2)",
+                            "=\xc3\xa9?(1)", "=LET(x?,1,x?)+Sheet1!A1"}) {
+    std::string stored;
+    parser::ParseFailure failure;
+    ASSERT_EQ(eval::enter_cell_formula(wb, spellings, 0, 0, 1, typed, &stored, &failure), eval::EntryResult::kStored)
+        << typed;
+    EXPECT_EQ(stored, typed);
+  }
+}
+
 }  // namespace
 }  // namespace formulon

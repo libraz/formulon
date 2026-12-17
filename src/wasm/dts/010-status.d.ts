@@ -186,7 +186,7 @@ export const ParseErrorCode: Readonly<{
   StructuredRefInvalid: 36;
   /** `ANCHORARRAY` typed as a call instead of the `#` operator. */
   EntryAnchorArrayCall: 37;
-  /** A macro-only function or command. */
+  /** A macro-only function or command, or a dialog-form call such as `ABS?(1)`. */
   EntryMacroCall: 38;
 }>;
 /** Union of the {@link ParseErrorCode} ordinals. */

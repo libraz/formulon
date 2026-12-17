@@ -89,8 +89,10 @@ const parser::AstNode* find_anchor_array_call(const parser::AstNode& root);
 
 /// Returns the first call in `root` that Excel refuses at entry as an Excel 4.0
 /// macro call: a call of a command or a macro-only function (`GOTO(A1)`,
-/// `OPEN("x")`), unless a LET name in scope shadows it. nullptr when there is
-/// none. Meaningful for entered text only: a file keeps such a call verbatim.
+/// `OPEN("x")`), or the dialog form of a built-in, an Ftab row or a macro-only
+/// command (`ABS?(1)`, `OPEN?()`), unless a LET name in scope shadows it.
+/// nullptr when there is none. Meaningful for entered text only: a file keeps
+/// such a call verbatim.
 const parser::AstNode* find_refused_command_call(const parser::AstNode& root);
 
 /// Returns the first reference into another workbook in `root` whose sheet,

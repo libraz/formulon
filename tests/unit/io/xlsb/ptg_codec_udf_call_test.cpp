@@ -676,6 +676,31 @@ TEST(PtgCodecUdfCall, UnicodeNameFoldUsesOneNameRecordAndOneIndex) {
   EXPECT_EQ(cells.at(CellKey{0U, 0U}).rgce, cells.at(CellKey{1U, 0U}).rgce);
 }
 
+// A dialog-form callee (one trailing `?`) has no function id, so it is written
+// as a user-function call through its own BrtName and read back verbatim.
+TEST(PtgCodecUdfCall, DialogFormCallIsWrittenAsUserFunction) {
+  Workbook wb = Workbook::create_empty();
+  Sheet& sheet = wb.sheet(wb.add_sheet("Sheet1"));
+  sheet.set_cell_formula(0U, 0U, "=SORT?(1)");
+  sheet.set_cell_formula(1U, 0U, "=Zzq?(1)");
+  sheet.set_cell_formula(2U, 0U, "=_xlfn.XLOOKUP?(1)");
+
+  auto saved = WriteWithoutFormulaDowngradeLog(wb);
+  ASSERT_TRUE(CheckNoFormulaDowngrades(saved, __LINE__));
+  const std::vector<std::uint8_t> workbook_bin = ReadPart(saved.value().bytes, "xl/workbook.bin");
+  const auto names = NamedRecordFrames(workbook_bin, {"SORT?", "Zzq?", "_xlfn.XLOOKUP?"}, __LINE__);
+  EXPECT_EQ(names.size(), 3U);
+
+  auto loaded = read_xlsb(SpanOf(saved.value().bytes));
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  const Sheet& decoded = loaded.value().workbook.sheet(0U);
+  const char* const expected[] = {"=@SORT?(1)", "=@Zzq?(1)", "=@_xlfn.XLOOKUP?(1)"};
+  for (std::uint32_t row = 0; row < 3U; ++row) {
+    ASSERT_NE(decoded.cell_at(row, 0U), nullptr) << row;
+    EXPECT_EQ(decoded.cell_at(row, 0U)->formula_text, expected[row]) << row;
+  }
+}
+
 TEST(PtgCodecUdfCall, DefinedNameSelfXtiAndBothUdfFormsKeepTheirOrder) {
   Workbook wb = Workbook::create_empty();
   Sheet& sheet = wb.sheet(wb.add_sheet("Sheet1"));
