@@ -19,6 +19,7 @@
 #define FORMULON_IO_XLSB_PIVOT_CACHE_RECORDS_H_
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -87,6 +88,9 @@ struct RecordCell {
 /// The whole part. The record count of the begin record is `rows.size()`.
 struct PivotCacheRecordsDoc {
   std::vector<std::vector<RecordCell>> rows;
+  /// Set on a stream that stops before its end, as Excel saves a cache at a record whose index does not read: the
+  /// begin record names this count, `rows` are those before it, and no end record follows. Encode only.
+  std::optional<std::uint32_t> stopped_count;
 };
 
 }  // namespace cache_records

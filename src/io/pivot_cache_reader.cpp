@@ -4,6 +4,7 @@
 
 #include "io/pivot_cache_reader.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -405,11 +406,23 @@ Expected<pivot::PivotCache, Error> read_pivot_cache_definition(const std::vector
     }
   }
 
+  // `invalid` without rich records marks the saved records invalid: none are held and the count read is kept.
+  if (attr_bool(root, "invalid") && !cache_has_rich_records(cache)) {
+    std::vector<std::pair<std::string, std::string>>& attrs = cache.mutable_passthrough_attrs();
+    attrs.erase(std::remove_if(attrs.begin(), attrs.end(), [](const auto& a) { return a.first == "invalid"; }),
+                attrs.end());
+    cache.set_records_invalid(true);
+    cache.set_unsaved_record_count(parse_xml_u32_attr_strict(root.attribute("recordCount")));
+  }
   return cache;
 }
 
 Expected<void, Error> read_pivot_cache_records(std::vector<std::uint8_t> records_bytes, pivot::PivotCache& cache,
                                                std::uint64_t max_record_cells, bool date1904) {
+  // The records of an invalid cache are not the cache; Excel saves it without them.
+  if (cache.records_invalid()) {
+    return Expected<void, Error>::Ok();
+  }
   // `doc` is a body local and `records_bytes` a parameter, so the buffer
   // the DOM aliases is destroyed after the DOM that points into it.
   pugi::xml_document doc;

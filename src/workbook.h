@@ -1908,8 +1908,8 @@ class Workbook {
   /// is bound to its `pivot_cache_id()` cache and gets one unplaced field per
   /// cache field and a creation order after every existing pivot; its report is not projected. Fails with
   /// `kInvalidArgument` for a bad sheet or an empty name, `kNotFound` for an unknown cache, `kAlreadyExists` for a
-  /// name another pivot on the sheet holds under the name identity rule, and `kPreconditionFailed` for a cache whose
-  /// records index a shared item their field does not have (`pivot::cache_has_dangling_index`).
+  /// name another pivot on the sheet holds under the name identity rule, and `kPreconditionFailed` for a cache Excel
+  /// keeps as drawn (`pivot::cache_refuses_relayout`).
   Expected<std::size_t, Error> add_pivot(std::size_t sheet, std::unique_ptr<pivot::PivotTable> table);
 
   /// Renames pivot `pivot` on sheet `sheet`. Fails with `kInvalidArgument` for
@@ -1967,7 +1967,8 @@ class Workbook {
   ///
   /// Errors: `kInvalidArgument` for an index out of range or a cell that is
   /// not a data, subtotal or grand-total cell; `kPreconditionFailed` when the
-  /// pivot disables drill-down; `kEvalPivotMissing` when its cache is absent;
+  /// pivot disables drill-down or its cache refuses re-layout
+  /// (`pivot::cache_refuses_relayout`); `kEvalPivotMissing` when its cache is absent;
   /// the sheet-capacity error of `add_sheet_entered`.
   Expected<std::size_t, Error> show_pivot_details(std::size_t sheet, std::size_t pivot, std::uint32_t row,
                                                   std::uint32_t col);

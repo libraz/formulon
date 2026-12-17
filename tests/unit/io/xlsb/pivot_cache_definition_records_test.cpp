@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <initializer_list>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -452,19 +453,47 @@ TEST(XlsbPivotCacheDefinitionRecords, RichCacheRoundTripsAndMatchesItsTwin) {
   }
 }
 
-TEST(XlsbPivotCacheDefinitionRecords, InvalidFlagAndRichInfoGoTogether) {
+TEST(XlsbPivotCacheDefinitionRecords, RichInfoNeedsTheInvalidFlag) {
   const std::string name = std::string(kPartPrefix) + "1.bin";
   auto rich = decode_pivot_cache_definition(SpanOf(PartNamed(Fixture("pivot_rich_records/one_picture.xlsb"), name)));
   ASSERT_TRUE(rich) << rich.error().message;
-  pcd::Document without_info = rich.value();
-  without_info.rich.reset();
   pcd::Document without_flag = rich.value();
   without_flag.flags = static_cast<std::uint8_t>(without_flag.flags & ~pcd::kCacheInvalid);
   without_flag.records_rel_id = "rId1";
-  for (const pcd::Document& doc : {without_info, without_flag}) {
-    auto decoded = decode_pivot_cache_definition(SpanOf(encode_pivot_cache_definition(doc)));
-    ASSERT_FALSE(decoded);
-    EXPECT_EQ(decoded.error().message.rfind("unmeasured", 0), 0U) << decoded.error().message;
+  auto decoded = decode_pivot_cache_definition(SpanOf(encode_pivot_cache_definition(without_flag)));
+  ASSERT_FALSE(decoded);
+  EXPECT_EQ(decoded.error().message.rfind("unmeasured", 0), 0U) << decoded.error().message;
+}
+
+// Without richInfo the flag marks the records invalid; Excel names the records part or not (Mac Excel 16.118).
+TEST(XlsbPivotCacheDefinitionRecords, InvalidFlagWithoutRichInfoRoundTrips) {
+  const std::string name = std::string(kPartPrefix) + "1.bin";
+  for (const char* fixture :
+       {"pivot_cache_index/invalid_short_last.xlsb", "pivot_cache_index/invalid_no_records.xlsb"}) {
+    const auto bytes = PartNamed(Fixture(fixture), name);
+    auto doc = decode_pivot_cache_definition(SpanOf(bytes));
+    ASSERT_TRUE(doc) << fixture << ": " << doc.error().message;
+    EXPECT_NE(doc.value().flags & pcd::kCacheInvalid, 0U) << fixture;
+    EXPECT_FALSE(doc.value().rich.has_value()) << fixture;
+    EXPECT_EQ(doc.value().last_refresh_feature, std::optional<std::string>("Autorefresh")) << fixture;
+    EXPECT_EQ(encode_pivot_cache_definition(doc.value()), bytes) << fixture;
+  }
+}
+
+// lastRefreshFeature is a version-stamped text: any value, empty included, decodes and re-encodes verbatim.
+TEST(XlsbPivotCacheDefinitionRecords, AnyRefreshFeatureRoundTrips) {
+  const std::string name = std::string(kPartPrefix) + "1.bin";
+  auto doc =
+      decode_pivot_cache_definition(SpanOf(PartNamed(Fixture("pivot_cache_index/invalid_no_records.xlsb"), name)));
+  ASSERT_TRUE(doc) << doc.error().message;
+  for (const char* text : {"Future & <Next>", ""}) {
+    pcd::Document other = doc.value();
+    other.last_refresh_feature = text;
+    const std::vector<std::uint8_t> bytes = encode_pivot_cache_definition(other);
+    auto decoded = decode_pivot_cache_definition(SpanOf(bytes));
+    ASSERT_TRUE(decoded) << text << ": " << decoded.error().message;
+    EXPECT_EQ(decoded.value().last_refresh_feature, std::optional<std::string>(text));
+    EXPECT_EQ(encode_pivot_cache_definition(decoded.value()), bytes) << text;
   }
 }
 

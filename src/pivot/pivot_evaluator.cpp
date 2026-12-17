@@ -47,7 +47,6 @@
 #include "pivot/pivot_result.h"
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
-#include "pivot/record_access.h"
 #include "pivot/show_values_as.h"
 #include "pivot/value_filter_pass.h"
 #include "pivot/value_order.h"
@@ -220,10 +219,6 @@ std::vector<std::size_t> surviving_record_indices(const PivotCache& cache, const
   // Excel compacts the record order in one forward pass: a filtered entry is
   // replaced by the current last one and the slot is checked again.
   std::vector<std::size_t> surviving = identity_indices(cache.records().size());
-  // A record with an unreadable index is absent from the cache Excel evaluates.
-  surviving.erase(std::remove_if(surviving.begin(), surviving.end(),
-                                 [&](std::size_t r) { return record_has_unreadable_index(cache.records()[r]); }),
-                  surviving.end());
   for (std::size_t i = 0; i < surviving.size();) {
     if (record_filter.passes(cache.records()[surviving[i]])) {
       ++i;

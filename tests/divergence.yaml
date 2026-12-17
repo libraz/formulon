@@ -240,6 +240,16 @@ entries:
     prefer: formulon
     first_noted: 2026-11-12
     last_verified_excel_version: "16.115"
+  - id: pivot_refused_relayout_leaves_cache_unchanged
+    applies_to: [mac]
+    cause: accepted-divergence
+    mode: skip-oracle
+    scope: api-contract
+    evidence: [tests/integration/pivot_cache_index_fixture_test.cpp]
+    reason: "On a pivot cache whose record index does not read or indexes a missing shared item, Excel refuses every re-layout, and a save after the refusal writes the cache invalid without records (recordCount the readable records). A refused Formulon call leaves the workbook unchanged, so its save keeps the records as read. Both forms open in Excel as drawn, refuse re-layout and Show Details, and are cleared by a refresh; only the bytes of a file saved after a refused edit differ."
+    prefer: formulon
+    first_noted: 2026-12-18
+    last_verified_excel_version: "16.118"
   # -- ISFORMULA over a non-reference argument -----------------------------
   # ISFORMULA's argument is reference-typed, and Excel enforces that when
   # the formula is entered rather than when it is evaluated: `=ISFORMULA(42)`,

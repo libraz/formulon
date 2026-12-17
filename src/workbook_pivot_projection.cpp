@@ -362,9 +362,9 @@ Expected<detail::PivotReportPlan, Error> detail::plan_pivot_report(const Workboo
 }
 
 bool detail::cache_can_reevaluate(const pivot::PivotCache& cache) {
-  // A cache saved without its records cannot be re-evaluated, and Excel keeps one whose records index a missing
-  // shared item as drawn; the cells read with the file are the report.
-  return (cache.save_data() || !cache.records().empty()) && !pivot::cache_has_dangling_index(cache);
+  // A cache saved without its records cannot be re-evaluated, and Excel keeps one refusing re-layout as drawn; the
+  // cells read with the file are the report.
+  return (cache.save_data() || !cache.records().empty()) && !pivot::cache_refuses_relayout(cache);
 }
 
 detail::PivotReportPlan detail::plan_from_layout(const pivot::PivotTable& table, pivot::PivotCells cells_in) {

@@ -78,7 +78,6 @@ using pivot_records::kPCDIMissing;
 using pivot_records::kPCDINumber;
 using pivot_records::kPCDIString;
 using pivot_records::kPCDRichInfo;
-using pivot_records::kRichDataFeature;
 using pivot_records::kVersionInfoFeature;
 using pivot_records::kVersionInfoFrtVersion;
 using pivot_records::RawRecord;
@@ -231,16 +230,19 @@ Expected<void, Error> DecodeHeader(ByteSpan p, pcd::Document* doc) {
     return Unmeasured("cache definition flag bits", kBeginPivotCacheDef);
   }
   const bool save_data = (doc->flags & pcd::kCacheSaveData) != 0U;
-  // An invalid cache keeps its records relationship id in richInfo instead.
-  const bool records_rel = save_data && (doc->flags & pcd::kCacheInvalid) == 0U;
+  const bool invalid = (doc->flags & pcd::kCacheInvalid) != 0U;
   ASSIGN_OR_RETURN(doc->missing_items_limit, read_u32(p));
   ASSIGN_OR_RETURN(doc->refreshed_date, read_double(p));
   ASSIGN_OR_RETURN(const std::uint8_t presence, read_u8(p));
-  // A cache saved without its data names no records relationship; Excel's saves of one all carry a refreshedBy.
-  if ((presence & ~kCacheRefreshedByPresent) != (records_rel ? kCacheRecordsRelPresent : 0U) ||
-      (!save_data && (presence & kCacheRefreshedByPresent) == 0U)) {
+  // A cache saved without its data names no records relationship; Excel's saves of one all carry a refreshedBy. An
+  // invalid cache names its records here (a save that stopped at an unreadable record), in richInfo, or nowhere.
+  const std::uint8_t rel_bits = presence & ~kCacheRefreshedByPresent;
+  const bool rel_measured = rel_bits == (save_data && !invalid ? kCacheRecordsRelPresent : 0U) ||
+                            (save_data && invalid && rel_bits == kCacheRecordsRelPresent);
+  if (!rel_measured || (!save_data && (presence & kCacheRefreshedByPresent) == 0U)) {
     return Unmeasured("cache definition records relationship against saveData", kBeginPivotCacheDef);
   }
+  const bool records_rel = rel_bits != 0U;
   ASSIGN_OR_RETURN(doc->record_count, read_u32(p));
   if ((presence & kCacheRefreshedByPresent) != 0U) {
     ASSIGN_OR_RETURN(std::string by, read_xlwidestring(p));
@@ -532,17 +534,24 @@ Expected<ByteSpan, Error> DecodeFrt(Records& recs, std::uint16_t type, const std
   return recs.expect(type);
 }
 
-// The version-info block (lastRefreshFeature RichData) then the richInfo block, each in its own BrtFRTBegin/End.
-Expected<void, Error> DecodeRichInfo(Records& recs, pcd::Document* doc) {
+// The version-info block in its own BrtFRTBegin/End; the feature text is kept whatever it says.
+Expected<void, Error> DecodeVersionInfo(Records& recs, pcd::Document* doc) {
   ASSIGN_OR_RETURN(const ByteSpan begin,
                    DecodeFrt(recs, kBeginPCDVersionInfo, kVersionInfoFrtVersion.data(), kVersionInfoFrtVersion.size()));
   RETURN_IF_ERROR(ExpectConsumed(begin, kBeginPCDVersionInfo));
-  ASSIGN_OR_RETURN(const ByteSpan feature, recs.expect(kVersionInfoFeature));
-  if (!Equals(feature, kRichDataFeature.data(), kRichDataFeature.size())) {
-    return Unmeasured("cache lastRefreshFeature other than RichData", kVersionInfoFeature);
+  ASSIGN_OR_RETURN(ByteSpan feature, recs.expect(kVersionInfoFeature));
+  ASSIGN_OR_RETURN(const std::uint32_t feature_reserved, read_u32(feature));
+  ASSIGN_OR_RETURN(doc->last_refresh_feature, read_xlwidestring(feature));
+  RETURN_IF_ERROR(ExpectConsumed(feature, kVersionInfoFeature));
+  if (feature_reserved != 0U) {
+    return Unmeasured("cache lastRefreshFeature layout", kVersionInfoFeature);
   }
   RETURN_IF_ERROR(recs.expect_end(kEndPCDVersionInfo));
-  RETURN_IF_ERROR(recs.expect_end(kFrtEnd));
+  return recs.expect_end(kFrtEnd);
+}
+
+// The richInfo block in its own BrtFRTBegin/End.
+Expected<void, Error> DecodeRichInfo(Records& recs, pcd::Document* doc) {
   ASSIGN_OR_RETURN(ByteSpan p, DecodeFrt(recs, kPCDRichInfo, kRichInfoFrtVersion, sizeof(kRichInfoFrtVersion)));
   ASSIGN_OR_RETURN(const std::uint32_t reserved, read_u32(p));
   if (reserved != 0U || p.size < kGuidBytes) {
@@ -727,11 +736,14 @@ Expected<pivot_cache_definition::Document, Error> decode_pivot_cache_definition(
     doc.has_pcd14 = true;
   }
   if (recs.at(kFrtBegin, kBeginPCDVersionInfo)) {
+    RETURN_IF_ERROR(DecodeVersionInfo(recs, &doc));
+  }
+  if (recs.at(kFrtBegin, kPCDRichInfo)) {
     RETURN_IF_ERROR(DecodeRichInfo(recs, &doc));
   }
-  // Only a cache whose records Excel keeps as rich is saved invalid, and it is one with saved records.
-  if (((doc.flags & pcd::kCacheInvalid) != 0U) != doc.rich.has_value() ||
-      (doc.rich.has_value() && (doc.flags & pcd::kCacheSaveData) == 0U)) {
+  // A cache saved invalid is one with saved records; with rich records it names them only in richInfo.
+  if (((doc.flags & pcd::kCacheInvalid) != 0U && (doc.flags & pcd::kCacheSaveData) == 0U) ||
+      (doc.rich.has_value() && ((doc.flags & pcd::kCacheInvalid) == 0U || !doc.records_rel_id.empty()))) {
     return Unmeasured("cache definition invalid flag against richInfo", kBeginPivotCacheDef);
   }
   if (recs.at(kFrtBegin, kDataSourceClean)) {
@@ -763,7 +775,8 @@ std::vector<std::uint8_t> encode_pivot_cache_definition(const pivot_cache_defini
   emit_u8(p, doc.flags);
   emit_u32(p, doc.missing_items_limit);
   emit_double(p, doc.refreshed_date);
-  const bool records_rel = (doc.flags & pcd::kCacheSaveData) != 0U && (doc.flags & pcd::kCacheInvalid) == 0U;
+  const bool records_rel = (doc.flags & pcd::kCacheSaveData) != 0U &&
+                           ((doc.flags & pcd::kCacheInvalid) == 0U || (!doc.rich && !doc.records_rel_id.empty()));
   emit_u8(p, static_cast<std::uint8_t>((records_rel ? kCacheRecordsRelPresent : 0U) |
                                        (doc.refreshed_by.has_value() ? kCacheRefreshedByPresent : 0U)));
   emit_u32(p, doc.record_count);
@@ -811,12 +824,17 @@ std::vector<std::uint8_t> encode_pivot_cache_definition(const pivot_cache_defini
     emit_empty_record(out, kEndPCD14);
     emit_empty_record(out, kFrtEnd);
   }
-  if (doc.rich.has_value()) {
+  if (doc.last_refresh_feature.has_value()) {
     emit_record(out, kFrtBegin, ByteSpan{kVersionInfoFrtVersion.data(), kVersionInfoFrtVersion.size()});
     emit_empty_record(out, kBeginPCDVersionInfo);
-    emit_record(out, kVersionInfoFeature, ByteSpan{kRichDataFeature.data(), kRichDataFeature.size()});
+    p.clear();
+    emit_u32(p, 0U);
+    emit_xlwidestring(p, *doc.last_refresh_feature);
+    emit_record(out, kVersionInfoFeature, p);
     emit_empty_record(out, kEndPCDVersionInfo);
     emit_empty_record(out, kFrtEnd);
+  }
+  if (doc.rich.has_value()) {
     emit_record(out, kFrtBegin, ByteSpan{kRichInfoFrtVersion, sizeof(kRichInfoFrtVersion)});
     p.clear();
     emit_u32(p, 0U);

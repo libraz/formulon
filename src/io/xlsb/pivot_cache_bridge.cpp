@@ -1,11 +1,13 @@
 #include "io/xlsb/pivot_cache_bridge.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "io/cell_parser.h"
@@ -22,6 +24,7 @@
 #include "io/xlsb/ptg_writer.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_writer.h"
+#include "io/xml_escape.h"
 #include "io/xsd_double.h"
 #include "parser/ast.h"
 #include "parser/ast_format.h"
@@ -29,6 +32,7 @@
 #include "pivot/field_grouping.h"
 #include "pivot/pivot_formula_names.h"
 #include "pivot/record_access.h"
+#include "pugixml.hpp"
 #include "utils/arena.h"
 #include "utils/date_time.h"
 #include "utils/number_text.h"
@@ -65,12 +69,13 @@ constexpr std::string_view kExtLstClose = "</extLst>";
 constexpr std::string_view kPcd14Ext =
     "<ext uri=\"{725AE2AE-9491-48be-B2B4-4EB974FC3084}\" "
     "xmlns:x14=\"http://schemas.microsoft.com/office/spreadsheetml/2009/9/main\"><x14:pivotCacheDefinition/></ext>";
-/// The rich-data extensions Excel writes after the x14 one on a cache whose records it keeps as rich; richInfo's
-/// pivotCacheGuid and r:id are spliced in between the parts.
-constexpr std::string_view kRichVersionExt =
+/// The version-info extension Excel writes after the x14 one, its lastRefreshFeature text spliced in between the parts;
+/// a rich cache's richInfo extension follows, its pivotCacheGuid and r:id spliced in the same way.
+constexpr std::string_view kVersionExtOpen =
     "<ext uri=\"{9F748A41-CAEA-4470-BF7A-CE61E8FFA7F9}\" "
     "xmlns:xxpvi=\"http://schemas.microsoft.com/office/spreadsheetml/2022/pivotVersionInfo\"><xxpvi:cacheVersionInfo>"
-    "<xxpvi:lastRefreshFeature>RichData</xxpvi:lastRefreshFeature></xxpvi:cacheVersionInfo></ext>";
+    "<xxpvi:lastRefreshFeature>";
+constexpr std::string_view kVersionExtClose = "</xxpvi:lastRefreshFeature></xxpvi:cacheVersionInfo></ext>";
 constexpr std::string_view kRichInfoExtOpen =
     "<ext uri=\"{2C874A73-7782-4A18-856F-96AC7E287872}\" "
     "xmlns:xprd=\"http://schemas.microsoft.com/office/spreadsheetml/2022/pivotRichData\"><xprd:richInfo "
@@ -100,6 +105,17 @@ Error Corrupt(const std::string& message) {
 
 Error Unmeasured(const std::string& what) {
   return make_error(FormulonErrorCode::kIoXlsbUnknownRecord, "unmeasured xlsb pivot cache state: " + what, kContext);
+}
+
+/// The character data of an element whose content is `text` (references resolved), or nullopt when it is not text.
+std::optional<std::string> XmlElementText(std::string_view text) {
+  std::string wrapped = "<t>";
+  wrapped.append(text).append("</t>");
+  pugi::xml_document doc;
+  if (!doc.load_buffer(wrapped.data(), wrapped.size(), pugi::parse_default | pugi::parse_ws_pcdata)) {
+    return std::nullopt;
+  }
+  return std::string(doc.first_child().text().get());
 }
 
 Error NotWritable() {
@@ -786,7 +802,9 @@ void ReadRoot(const pcd::Document& doc, pivot::PivotCache& cache) {
     attrs.emplace_back("xmlns:xr", std::string(kNsXr));
     attrs.emplace_back("mc:Ignorable", std::string(kXrPrefix));
   }
-  if ((doc.flags & pcd::kCacheInvalid) != 0U) {
+  // Without rich records `invalid` marks the saved records invalid, which the cache models.
+  const bool invalid = (doc.flags & pcd::kCacheInvalid) != 0U;
+  if (invalid && doc.rich) {
     attrs.emplace_back(std::string(kInvalidAttr), std::string(kXsdTrue));
   }
   if (doc.refreshed_by) {
@@ -800,7 +818,8 @@ void ReadRoot(const pcd::Document& doc, pivot::PivotCache& cache) {
     attrs.emplace_back("xr:uid", FormatGuid(doc.uid->data()));
   }
   cache.set_save_data((doc.flags & pcd::kCacheSaveData) != 0U);
-  if (!cache.save_data()) {
+  cache.set_records_invalid(invalid && !doc.rich);
+  if (!cache.save_data() || cache.records_invalid()) {
     cache.set_unsaved_record_count(doc.record_count);
   }
   if (doc.missing_items_limit != 0xFFFFFFFFU) {
@@ -830,13 +849,18 @@ Expected<void, Error> ReadExtLst(const pcd::Document& doc, pivot::PivotCache& ca
   if (doc.has_pcd14) {
     std::string& xml = cache.mutable_trailing_children_after_calculated_xml();
     xml.append(kExtLstOpen).append(kPcd14Ext);
+    if (doc.last_refresh_feature) {
+      xml.append(kVersionExtOpen);
+      AppendXmlEscaped(xml, *doc.last_refresh_feature);
+      xml.append(kVersionExtClose);
+    }
     if (doc.rich) {
-      xml.append(kRichVersionExt).append(kRichInfoExtOpen).append(FormatGuid(doc.rich->cache_guid.data()));
+      xml.append(kRichInfoExtOpen).append(FormatGuid(doc.rich->cache_guid.data()));
       xml.append(kRichInfoExtRelId).append(doc.rich->records_rel_id).append(kRichInfoExtClose);
     }
     xml.append(kExtLstClose);
-  } else if (doc.rich) {
-    return Unmeasured("richInfo without the x14 cache definition");
+  } else if (doc.last_refresh_feature || doc.rich) {
+    return Unmeasured("cache version info or richInfo without the x14 cache definition");
   }
   return Expected<void, Error>::Ok();
 }
@@ -1431,9 +1455,10 @@ bool WriteRoot(const pivot::PivotCache& cache, pcd::Document* doc) {
     return false;
   }
   const bool refresh_on_load = cache.refresh_on_load() || built_cache_refreshes_on_load(cache);
-  doc->flags = static_cast<std::uint8_t>(pcd::kCacheEnableRefresh | (cache.save_data() ? pcd::kCacheSaveData : 0U) |
-                                         (refresh_on_load ? pcd::kCacheRefreshOnLoad : 0U) |
-                                         ((seen & kInvalid) != 0U ? pcd::kCacheInvalid : 0U));
+  doc->flags =
+      static_cast<std::uint8_t>(pcd::kCacheEnableRefresh | (cache.save_data() ? pcd::kCacheSaveData : 0U) |
+                                (refresh_on_load ? pcd::kCacheRefreshOnLoad : 0U) |
+                                ((seen & kInvalid) != 0U || cache.records_invalid() ? pcd::kCacheInvalid : 0U));
   if (const std::optional<std::uint32_t> limit = cache.missing_items_limit(); limit) {
     if (*limit == 0xFFFFFFFFU) {
       return false;
@@ -1500,7 +1525,19 @@ bool WriteExtLst(const pivot::PivotCache& cache, pcd::Document* doc) {
     return false;
   }
   doc->has_pcd14 = consume(kPcd14Ext);
-  if (consume(kRichVersionExt)) {
+  if (consume(kVersionExtOpen)) {
+    const std::string_view text = xml.substr(0, xml.find('<'));
+    std::optional<std::string> feature = XmlElementText(text);
+    if (!feature) {
+      return false;
+    }
+    doc->last_refresh_feature = std::move(feature);
+    xml.remove_prefix(text.size());
+    if (!consume(kVersionExtClose)) {
+      return false;
+    }
+  }
+  if (xml.substr(0, kRichInfoExtOpen.size()) == kRichInfoExtOpen) {
     constexpr std::size_t kGuidTextSize = 38;
     pcd::RichInfo rich;
     if (!consume(kRichInfoExtOpen) || !ParseGuid(xml.substr(0, kGuidTextSize), rich.cache_guid)) {
@@ -1644,6 +1681,11 @@ Expected<std::vector<std::uint8_t>, Error> WriteRecords(const pivot::PivotCache&
   cache_records::PivotCacheRecordsDoc doc;
   doc.rows.reserve(cache.records().size());
   for (const pivot::PivotCacheRecord& record : cache.records()) {
+    // Excel's save stops the stream at a record whose index does not read, keeping the whole count.
+    if (pivot::record_has_unreadable_index(record)) {
+      doc.stopped_count = static_cast<std::uint32_t>(cache.records().size());
+      break;
+    }
     // A calculated field added after the records leaves them without its trailing cell.
     if (record.cells.size() > cache.fields().size() ||
         (!db_positions.empty() && record.cells.size() <= db_positions.back())) {
@@ -1670,9 +1712,11 @@ Expected<std::vector<std::uint8_t>, Error> WriteRecords(const pivot::PivotCache&
 Expected<pivot::PivotCache, Error> pivot_cache_from_xlsb(ByteSpan definition_part, ByteSpan records_part,
                                                          bool date1904) {
   ASSIGN_OR_RETURN(const pcd::Document doc, decode_pivot_cache_definition(definition_part));
-  const bool save_data = (doc.flags & pcd::kCacheSaveData) != 0U;
+  // The records of an invalid cache are not the cache, so a part its header names is not read.
+  const bool holds_records =
+      (doc.flags & pcd::kCacheSaveData) != 0U && ((doc.flags & pcd::kCacheInvalid) == 0U || doc.rich.has_value());
   cache_records::PivotCacheRecordsDoc records;
-  if (save_data) {
+  if (holds_records) {
     ASSIGN_OR_RETURN(const std::vector<CellKind> kinds, cell_kinds_of_cache_definition(definition_part));
     ASSIGN_OR_RETURN(records, decode_pivot_cache_records(records_part, kinds));
     if (records.rows.size() != doc.record_count) {
@@ -1720,12 +1764,22 @@ Expected<XlsbPivotCacheParts, Error> pivot_cache_to_xlsb(const pivot::PivotCache
   if (!WriteRoot(cache, &doc) || !WriteExtLst(cache, &doc)) {
     return NotWritable();
   }
+  // An invalid cache is saved without its records; one holding a record whose index does not read is saved invalid
+  // with its records stopped there, as Excel saves it.
+  const bool holds_records = cache.save_data() && !cache.records_invalid();
+  if (holds_records &&
+      std::any_of(cache.records().begin(), cache.records().end(), pivot::record_has_unreadable_index)) {
+    if (doc.rich) {
+      return NotWritable();
+    }
+    doc.flags = static_cast<std::uint8_t>(doc.flags | pcd::kCacheInvalid);
+  }
   // A rich cache names its records in richInfo, which must name the relationship the writer relates them under.
   if (doc.rich) {
     if (doc.rich->records_rel_id != records_rel_id) {
       return NotWritable();
     }
-  } else if (cache.save_data()) {
+  } else if (holds_records) {
     doc.records_rel_id = std::string(records_rel_id);
   }
   if (static_cast<std::uint64_t>(cache.record_count_to_save()) > 0xFFFFFFFFULL) {
@@ -1754,7 +1808,7 @@ Expected<XlsbPivotCacheParts, Error> pivot_cache_to_xlsb(const pivot::PivotCache
   if (!decode_pivot_cache_definition(ByteSpan{parts.definition.data(), parts.definition.size()})) {
     return NotWritable();
   }
-  if (cache.save_data()) {
+  if (holds_records) {
     ASSIGN_OR_RETURN(parts.records,
                      WriteRecords(cache, ByteSpan{parts.definition.data(), parts.definition.size()}, date1904));
   }

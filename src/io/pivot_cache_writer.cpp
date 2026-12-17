@@ -467,8 +467,11 @@ std::string write_pivot_cache_definition(const pivot::PivotCache& cache, const P
   out.append("<pivotCacheDefinition");
   append_xml_attr(out, "xmlns", kNsSpreadsheetMl);
   append_xml_attr(out, "xmlns:r", kNsOfficeRelationships);
-  // A cache with rich records names its records part from the richInfo extension instead.
-  if (cache.save_data() && !cache_has_rich_records(cache)) {
+  // A cache with rich records names its records part from the richInfo extension instead; one with invalid
+  // records is saved without them.
+  if (cache.records_invalid()) {
+    append_xml_attr(out, "invalid", "1");
+  } else if (cache.save_data() && !cache_has_rich_records(cache)) {
     append_xml_attr(out, "r:id", "rId1");
   }
   append_xml_attr_uint(out, "recordCount", cache.record_count_to_save());

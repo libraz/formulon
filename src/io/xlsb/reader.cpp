@@ -311,17 +311,22 @@ void LoadPivotParts(const ZipReader& zip, Workbook& wb, std::vector<UnknownRelat
     // A cache saved without its data (`saveData` off) has no records part and names none.
     const auto header = decode_pivot_cache_definition(ByteSpan{definition_bytes->data(), definition_bytes->size()});
     const bool save_data = !header || (header.value().flags & pivot_cache_definition::kCacheSaveData) != 0U;
+    // An invalid cache without rich records holds none: a records part it still names is dropped, not read.
+    const bool invalid_records = header && (header.value().flags & pivot_cache_definition::kCacheInvalid) != 0U &&
+                                 !header.value().rich.has_value();
+    const bool holds_records = save_data && !invalid_records;
     const std::string records_path = save_data ? RelatedPart(zip, definition, kRelPivotCacheRecords) : std::string();
-    if (save_data && !DirectBinPart(records_path, "xl/pivotCache/")) {
+    if (holds_records && !DirectBinPart(records_path, "xl/pivotCache/")) {
       continue;
     }
     const std::optional<std::vector<std::uint8_t>> records_bytes =
-        save_data ? ReadPart(zip, records_path) : std::optional<std::vector<std::uint8_t>>(std::vector<std::uint8_t>());
+        holds_records ? ReadPart(zip, records_path)
+                      : std::optional<std::vector<std::uint8_t>>(std::vector<std::uint8_t>());
     if (!records_bytes) {
       continue;
     }
     // A kept definition names its records by the id the writer relates them under; a rich cache names them in richInfo.
-    if (save_data && header &&
+    if (holds_records && header &&
         (header.value().rich ? header.value().rich->records_rel_id : header.value().records_rel_id) !=
             kPivotCacheRecordsRelId) {
       StructuredLog("xlsb.pivot.skipped")
@@ -342,9 +347,11 @@ void LoadPivotParts(const ZipReader& zip, Workbook& wb, std::vector<UnknownRelat
     consumed_parts.insert(ooxml::rels_path_for_part(definition));
     origins.set(definition,
                 RetainedPartOriginTag{PassthroughPart::RetainedOrigin::kPivotCacheDefinition, 0, 0, entry.id});
-    if (save_data) {
+    if (holds_records) {
       origins.set(records_path,
                   RetainedPartOriginTag{PassthroughPart::RetainedOrigin::kPivotCacheRecords, 0, 0, entry.id});
+    } else if (!records_path.empty()) {
+      consumed_parts.insert(records_path);
     }
     book_rels.erase(std::remove_if(book_rels.begin(), book_rels.end(),
                                    [&definition](const UnknownRelationship& rel) {

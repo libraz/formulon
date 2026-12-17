@@ -49,8 +49,7 @@ inline const PivotIndexText* live_index_text(const PivotCacheRecord& record, std
   return nullptr;
 }
 
-/// True when the record holds an `<x v>` that does not read as an index; Excel leaves such a record out of
-/// every field and data field.
+/// True when the record holds an `<x v>` that does not read as an index.
 inline bool record_has_unreadable_index(const PivotCacheRecord& record) {
   for (const PivotIndexText& entry : record.index_texts) {
     if (!entry.index.has_value() && live_index_text(record, entry.field) == &entry) {
@@ -60,11 +59,7 @@ inline bool record_has_unreadable_index(const PivotCacheRecord& record) {
   return false;
 }
 
-/// The refusal message of a re-layout or cache edit on a cache with a dangling index.
-inline constexpr const char* kDanglingIndexRefusal = "the pivot cache indexes a shared item its field does not have";
-
 /// True when some record indexes a shared item its field does not have (an integral index past `shared_items`).
-/// Excel keeps such a cache's report as drawn and refuses every re-layout until a refresh rebuilds the records.
 inline bool cache_has_dangling_index(const PivotCache& cache) {
   const std::vector<PivotCacheField>& fields = cache.fields();
   for (const PivotCacheRecord& record : cache.records()) {
@@ -79,6 +74,17 @@ inline bool cache_has_dangling_index(const PivotCache& cache) {
     }
   }
   return false;
+}
+
+/// The refusal message of a re-layout, cache edit, new report or Show Details on a cache Excel keeps as drawn.
+inline constexpr const char* kRelayoutRefusal = "the pivot cache records cannot be laid out until a refresh";
+
+/// True when Excel keeps every report on `cache` as drawn and refuses any re-layout, new report or Show Details
+/// until a refresh rebuilds the records: its saved records are invalid, a record index does not read, or one
+/// indexes a shared item its field does not have.
+inline bool cache_refuses_relayout(const PivotCache& cache) {
+  return cache.records_invalid() || cache_has_dangling_index(cache) ||
+         std::any_of(cache.records().begin(), cache.records().end(), record_has_unreadable_index);
 }
 
 /// The `shared_items` position `(record, field_index)` resolves to, or nullopt when the cell is inline or out

@@ -107,9 +107,8 @@ const std::set<std::string>& PinnedDivergent() {
       // Saved with the report Excel's dialog showed; Excel's own refresh of the value list shows the literal text.
       "xlsb_parity/pivot/caption_equal/P_eq_esctildeB.xlsx#s0p0",
       "xlsb_parity/pivot/caption_equal/P_eq_tildeB.xlsx#s0p0",
-      // A record whose index does not read is left out, as Excel does on its next re-layout; the saved report
-      // still shows it.
-      "pivot_cache_index/unreadable_index.xlsx#s0p0",
+      // Saved with its records invalid: none are read, so none lay the items out.
+      "pivot_cache_index/invalid_no_records.xlsx#s0p0",
   };
   return kDivergent;
 }
@@ -117,8 +116,10 @@ const std::set<std::string>& PinnedDivergent() {
 /// Pivots with a line no written item stands for unambiguously, as "<file>#s<sheet>p<pivot>".
 const std::set<std::string>& PinnedUnmapped() {
   static const std::set<std::string> kUnmapped = {
-      // A record indexes a shared item its field does not have, so no item stands for it.
+      // A record indexes a shared item its field does not have, or an index that does not read, so no item stands
+      // for it.
       "pivot_cache_index/dangling_index.xlsx#s0p0",
+      "pivot_cache_index/unreadable_index.xlsx#s0p0",
       "pivot_refresh/type_basic_rows/after.xlsx#s0p0",
       "pivot_refresh/type_dates_rows/after.xlsx#s0p0",
   };

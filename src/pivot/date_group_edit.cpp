@@ -240,8 +240,8 @@ Expected<GroupTarget, Error> resolve_group_target(const Workbook& wb, std::size_
   if (field >= table->fields().size() || field >= cache.fields().size()) {
     return group_error(FormulonErrorCode::kIndexOutOfRange, "no such pivot field", where);
   }
-  if (cache_has_dangling_index(cache)) {
-    return group_error(FormulonErrorCode::kPreconditionFailed, kDanglingIndexRefusal, where);
+  if (cache_refuses_relayout(cache)) {
+    return group_error(FormulonErrorCode::kPreconditionFailed, kRelayoutRefusal, where);
   }
   return GroupTarget{cache_index, group_base_index(cache, field)};
 }

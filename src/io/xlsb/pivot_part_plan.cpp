@@ -282,8 +282,9 @@ PivotPartOutcome plan_pivot_parts(const Workbook& wb, const std::unordered_set<s
       });
       next_cache = k + 1U;
       part.definition_path = "xl/pivotCache/pivotCacheDefinition" + std::to_string(k) + ".bin";
-      // A cache saved without its data has neither a records part nor the relationship naming it.
-      if (cache->save_data()) {
+      // A cache saved without its data or with invalid records has neither a records part nor the relationship
+      // naming it.
+      if (cache->save_data() && !cache->records_invalid()) {
         part.records_path = "xl/pivotCache/pivotCacheRecords" + std::to_string(k) + ".bin";
       }
       part.definition = std::move(parts.value().definition);

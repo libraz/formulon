@@ -39,7 +39,7 @@ namespace pivot_cache_definition {
 inline constexpr std::uint8_t kCacheRefreshOnLoad = 0x04U;
 /// BrtBeginPivotCacheDef flag byte: `saveData`; with it clear the cache has no records part or relationship.
 inline constexpr std::uint8_t kCacheSaveData = 0x01U;
-/// BrtBeginPivotCacheDef flag byte: `invalid`, set only on a cache whose records Excel keeps as rich (`RichInfo`).
+/// BrtBeginPivotCacheDef flag byte: `invalid`: the records are rich (`RichInfo`), or the saved records are invalid.
 inline constexpr std::uint8_t kCacheInvalid = 0x02U;
 /// BrtBeginPivotCacheDef flag byte: `enableRefresh`, set in every Excel-saved cache.
 inline constexpr std::uint8_t kCacheEnableRefresh = 0x10U;
@@ -173,12 +173,14 @@ struct Document {
   double refreshed_date = 0.0;
   std::uint32_t record_count = 0;
   std::optional<std::string> refreshed_by;  ///< absent on a cache no one has refreshed by name.
-  std::string records_rel_id;
+  std::string records_rel_id;  ///< empty when the header names none (no saved data, rich, or invalid and unsaved).
   WorksheetSource source;
   std::vector<Field> fields;
   /// BrtBeginPCDCalcItems .. BrtEndPCDCalcItems, verbatim; empty when absent.
   std::vector<pivot_records::RawRecord> calculated_items;
-  bool has_pcd14 = false;                         ///< `x14:pivotCacheDefinition` (no attributes).
+  bool has_pcd14 = false;  ///< `x14:pivotCacheDefinition` (no attributes).
+  /// `xxpvi:lastRefreshFeature`, verbatim; nullopt when the version-info block is absent.
+  std::optional<std::string> last_refresh_feature;
   std::optional<RichInfo> rich;                   ///< with the `invalid` flag; between x14 and dataSourceClean.
   std::optional<std::uint8_t> data_source_clean;  ///< `xlpdsc:dataSourceClean`.
 };

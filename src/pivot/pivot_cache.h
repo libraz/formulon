@@ -426,7 +426,13 @@ class PivotCache {
   bool save_data() const { return save_data_; }
   void set_save_data(bool value) { save_data_ = value; }
 
-  /// `recordCount` of a cache read without its records (`saveData` off): the count its last refresh found.
+  /// True when the saved records are invalid (`invalid` with no rich records; xlsb `fInvalid`): the cache holds no
+  /// records, its report stays as saved, and a save writes it without records until a refresh rebuilds them.
+  bool records_invalid() const { return records_invalid_; }
+  void set_records_invalid(bool value) { records_invalid_ = value; }
+
+  /// `recordCount` of a cache read without its records (`saveData` off, or invalid): the count its last refresh
+  /// found.
   std::optional<std::uint32_t> unsaved_record_count() const { return unsaved_record_count_; }
   void set_unsaved_record_count(std::optional<std::uint32_t> count) { unsaved_record_count_ = count; }
 
@@ -437,8 +443,8 @@ class PivotCache {
 
   /// Every `<pivotCacheDefinition>` property a refresh keeps: the root and
   /// `<cacheSource>` attributes, the retained children, the source, the
-  /// options and the id. Fields, records, text and calculated items are not
-  /// copied.
+  /// options and the id. Fields, records, text, calculated items and the
+  /// invalid-records mark are not copied.
   void copy_definition_from(const PivotCache& other) {
     cache_id_ = other.cache_id_;
     worksheet_source_ = other.worksheet_source_;
@@ -481,6 +487,7 @@ class PivotCache {
   std::string trailing_children_after_calculated_xml_;
   std::vector<PivotCalculatedItem> calculated_items_;
   bool save_data_ = true;
+  bool records_invalid_ = false;
   std::optional<std::uint32_t> unsaved_record_count_;
   std::optional<std::uint32_t> missing_items_limit_;
   std::optional<bool> refresh_on_load_;

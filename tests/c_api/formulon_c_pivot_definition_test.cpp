@@ -741,22 +741,26 @@ fm_pivot_data_field_t CountOfQty() {
 
 }  // namespace
 
-// A record indexing a shared item its field does not have: Excel refuses every
-// re-layout of the cache's tables, so the edit leaves the definition as it was.
-TEST(FormulonCPivotDefinition, DanglingCacheIndexRefusesAnEdit) {
+// A record index that does not read, or one past its field's shared items: Excel
+// refuses every re-layout of the cache's tables, so the edit leaves the
+// definition as it was.
+TEST(FormulonCPivotDefinition, RefusedCacheIndexRefusesAnEdit) {
   constexpr auto kPreconditionFailed = static_cast<fm_status_t>(formulon::FormulonErrorCode::kPreconditionFailed);
-  WorkbookGuard wb;
-  LoadIndexFixture("dangling_index.xlsx", &wb);
-  ASSERT_EQ(DataFieldCount(wb.handle), 2U);
   const fm_pivot_data_field_t spec = CountOfQty();
   std::size_t added = 99;
-  EXPECT_EQ(fm_sheet_add_pivot_data_field(wb.handle, 0, 0, &spec, &added), kPreconditionFailed);
-  EXPECT_EQ(added, 99U);
-  EXPECT_EQ(DataFieldCount(wb.handle), 2U);
-  EXPECT_EQ(fm_sheet_set_pivot_field_axis(wb.handle, 0, 0, 1, FM_PIVOT_AXIS_COLUMN), kPreconditionFailed);
-  fm_pivot_field_info_t field = FM_STRUCT_INIT(fm_pivot_field_info_t);
-  ASSERT_EQ(fm_sheet_get_pivot_field_at(wb.handle, 0, 0, 1, &field), 0) << fm_get_last_error_message();
-  EXPECT_EQ(field.axis, FM_PIVOT_AXIS_ROW);
+  for (const char* name : {"unreadable_index.xlsx", "dangling_index.xlsx"}) {
+    SCOPED_TRACE(name);
+    WorkbookGuard wb;
+    LoadIndexFixture(name, &wb);
+    ASSERT_EQ(DataFieldCount(wb.handle), 2U);
+    EXPECT_EQ(fm_sheet_add_pivot_data_field(wb.handle, 0, 0, &spec, &added), kPreconditionFailed);
+    EXPECT_EQ(added, 99U);
+    EXPECT_EQ(DataFieldCount(wb.handle), 2U);
+    EXPECT_EQ(fm_sheet_set_pivot_field_axis(wb.handle, 0, 0, 1, FM_PIVOT_AXIS_COLUMN), kPreconditionFailed);
+    fm_pivot_field_info_t field = FM_STRUCT_INIT(fm_pivot_field_info_t);
+    ASSERT_EQ(fm_sheet_get_pivot_field_at(wb.handle, 0, 0, 1, &field), 0) << fm_get_last_error_message();
+    EXPECT_EQ(field.axis, FM_PIVOT_AXIS_ROW);
+  }
 
   WorkbookGuard control;
   LoadIndexFixture("leading_zero_index.xlsx", &control);
