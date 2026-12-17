@@ -551,6 +551,22 @@ TEST(XlsbPivotCacheBridge, DaysGroupIsRead) {
   EXPECT_EQ(cache.records().front().cells[2], Value::blank());
 }
 
+// A stored days interval loads as read and saturates past INT32_MAX, as the xlsx reader does.
+TEST(XlsbPivotCacheBridge, DaysIntervalLoadsAsReadAndSaturatesPastInt32Max) {
+  const std::pair<double, double> kCases[] = {
+      {0.0, 0.0}, {1.5, 1.5}, {32768.0, 32768.0}, {2147483647.0, 2147483647.0}, {4294967295.0, 2147483647.0},
+  };
+  for (const auto& [stored, loaded] : kCases) {
+    pivot::PivotCache cache = FirstCache("pivot_days_end");
+    cache.mutable_fields()[2].field_group->range.interval = stored;
+    auto parts = ToXlsb(cache, false, "rId1");
+    ASSERT_TRUE(parts.has_value()) << stored << ": " << parts.error().message;
+    auto read = pivot_cache_from_xlsb(SpanOf(parts.value().definition), SpanOf(parts.value().records), false);
+    ASSERT_TRUE(read.has_value()) << stored << ": " << read.error().message;
+    EXPECT_EQ(read.value().fields()[2].field_group->range.interval, loaded) << stored;
+  }
+}
+
 // Excel's xlsb of a hand-grouped field: Region2 groups Region's North, South and East by one index per base item.
 TEST(XlsbPivotCacheBridge, DiscreteGroupIsRead) {
   const auto expect_group = [](const std::string& stem, const std::vector<std::uint32_t>& map,

@@ -404,6 +404,10 @@ constexpr std::size_t kMaxFieldItems = 1048576U;
 // @limit: excel
 constexpr std::uint32_t kMaxDateGroupIntervalDays = 32767U;
 
+// The largest days interval a file keeps: Excel opens 4294967295 and saves it back as this.
+// @limit: excel
+constexpr double kMaxStoredDayInterval = 2147483647.0;
+
 // A range of whole settings reads `a-(a+interval-1)` while its upper edge a+interval is at most this,
 // so that label keeps 15 digits; past it the range reads `a-(a+interval)` (Mac Excel, per range).
 // @limit: excel
@@ -969,6 +973,14 @@ Expected<std::size_t, Error> group_cache_by_number(PivotCache& cache, std::size_
 
 }  // namespace detail
 
+double load_day_interval(double stored) {
+  return stored > kMaxStoredDayInterval ? kMaxStoredDayInterval : stored;
+}
+
+std::uint32_t day_interval_count(double interval) {
+  return interval >= 1.0 ? static_cast<std::uint32_t>(std::min(interval, kMaxStoredDayInterval)) : 1U;
+}
+
 std::optional<DateGroupState> date_group_state(const PivotCache& cache, std::size_t field, bool date1904) {
   const std::size_t base = group_base_index(cache, field);
   DateGroupState state;
@@ -989,8 +1001,8 @@ std::optional<DateGroupState> date_group_state(const PivotCache& cache, std::siz
       break;
     }
   }
-  if (range.by == GroupBy::Days && range.interval >= 1.0) {
-    state.interval_days = static_cast<std::uint32_t>(range.interval);
+  if (range.by == GroupBy::Days) {
+    state.interval_days = day_interval_count(range.interval);
   }
   // An era-year grouping alone states no bounds and follows the data.
   const GroupBounds bounds = resolve_bounds(cache, base, range, date1904);

@@ -191,6 +191,13 @@ struct DateGroupState {
   bool auto_end = true;
 };
 
+/// A stored days interval as a file load keeps it: past INT32_MAX it saturates there, as Excel saves it back; any
+/// other value, 0 and a fraction included, is kept as read.
+double load_day_interval(double stored);
+
+/// The whole days of a stored days interval: its integer part, and 1 below 1 (NaN included).
+std::uint32_t day_interval_count(double interval);
+
 /// A numeric grouping as stored: `startNum`, `endNum`, `groupInterval` and
 /// whether each bound follows the data.
 struct NumericGroupState {

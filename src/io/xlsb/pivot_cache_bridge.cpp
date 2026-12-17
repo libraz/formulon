@@ -610,7 +610,7 @@ Expected<pivot::FieldGroup, Error> ReadGroup(const std::vector<pivot_records::Ra
     }
     out.range.auto_start = (r.flags & pivot_group::kRangeAutoStart) != 0U;
     out.range.auto_end = (r.flags & pivot_group::kRangeAutoEnd) != 0U;
-    out.range.interval = r.interval;
+    out.range.interval = *by == pivot::GroupBy::Days ? pivot::load_day_interval(r.interval) : r.interval;
   }
   if (group.items) {
     for (const std::string& text : *group.items) {

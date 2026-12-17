@@ -183,6 +183,9 @@ Expected<pivot::FieldGroup, Error> ReadFieldGroup(const pugi::xml_node& node, st
     r.start_num = attr_f64(range, "startNum", 0.0);
     r.end_num = attr_f64(range, "endNum", 0.0);
     r.interval = attr_f64(range, "groupInterval", 1.0);
+    if (r.by == pivot::GroupBy::Days) {
+      r.interval = pivot::load_day_interval(r.interval);
+    }
     const pugi::xml_attribute start_date = range.attribute("startDate");
     const pugi::xml_attribute end_date = range.attribute("endDate");
     r.is_date = start_date || end_date;

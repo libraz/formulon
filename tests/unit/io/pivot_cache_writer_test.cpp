@@ -744,6 +744,39 @@ TEST(PivotCacheWriter, DateRangeGroupWritesAsExcelDoes) {
       << xml;
 }
 
+// A stored days interval loads as read, 0 and a fraction included (Excel refuses to open those), and saturates past
+// INT32_MAX, which is how Mac Excel 16.115 opens and saves 4294967295.
+TEST(PivotCacheWriter, DaysIntervalLoadsAsReadAndSaturatesPastInt32Max) {
+  const struct {
+    const char* stored;
+    double loaded;
+    const char* written;
+  } kCases[] = {
+      {"0", 0.0, "0"},
+      {"1.5", 1.5, "1.5"},
+      {"32768", 32768.0, "32768"},
+      {"2147483647", 2147483647.0, "2147483647"},
+      {"4294967295", 2147483647.0, "2147483647"},
+      {"1E+20", 2147483647.0, "2147483647"},
+  };
+  for (const auto& c : kCases) {
+    const std::string def =
+        std::string(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
+            "<pivotCacheDefinition xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" "
+            "recordCount=\"0\"><cacheSource type=\"worksheet\"/><cacheFields count=\"2\">"
+            "<cacheField name=\"D\"><sharedItems/></cacheField>"
+            "<cacheField name=\"Days\" databaseField=\"0\"><fieldGroup base=\"0\"><rangePr groupBy=\"days\" "
+            "startDate=\"2024-01-15T00:00:00\" endDate=\"2024-07-23T00:00:00\" groupInterval=\"") +
+        c.stored + "\"/></fieldGroup></cacheField></cacheFields></pivotCacheDefinition>";
+    auto cache = read_pivot_cache_definition(Bytes(def));
+    ASSERT_TRUE(static_cast<bool>(cache)) << c.stored << ": " << cache.error().message;
+    EXPECT_EQ(cache.value().fields()[1].field_group->range.interval, c.loaded) << c.stored;
+    const std::string written = write_pivot_cache_definition(cache.value());
+    EXPECT_NE(written.find(std::string("groupInterval=\"") + c.written + "\""), std::string::npos) << written;
+  }
+}
+
 TEST(PivotCacheWriter, FieldGroupShapesRoundTrip) {
   const std::string_view def =
       "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"

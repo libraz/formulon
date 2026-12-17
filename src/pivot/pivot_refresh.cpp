@@ -214,7 +214,7 @@ Expected<void, Error> refresh_date_bounds(PivotCache& cache, FieldGroup& group, 
   range.end_date = end_iso;
   if (range.by == GroupBy::Years || (range.by == GroupBy::Days && range.interval > 1.0)) {
     const std::vector<std::string> labels = detail::date_range_group_labels(
-        range.by, static_cast<std::uint32_t>(range.interval), start, end, context.date1904, context.profile);
+        range.by, day_interval_count(range.interval), start, end, context.date1904, context.profile);
     std::unordered_map<std::string_view, std::uint32_t> by_label;
     for (std::size_t n = 0; n < labels.size(); ++n) {
       by_label.emplace(labels[n], static_cast<std::uint32_t>(n));
