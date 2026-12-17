@@ -231,15 +231,26 @@ else()
     "^src/workbook_cell_edit\\.cpp$"
     "^src/style_resolve\\.cpp$"
     "^src/styles\\.cpp$"
-    "^src/color_resolve\\.cpp$"
-    "^src/excel_locale\\.cpp$"
-    "^src/num_fmt_locale\\.cpp$"
-    "^src/external_book\\.cpp$"
   )
-  # Eval, parser, utils and cf TUs that no bench or bulk workload reaches, and three model TUs taken off
-  # the hot list, build -Oz: raw -72 KB, Brotli -17 KB (threads -16 KB); npm and WASM suites green
-  # (measured 2026-12-16).
+  # Eval, parser, utils and cf TUs that no bench or bulk workload reaches, and model TUs taken off the hot
+  # list, build -Oz: raw -97 KB, Brotli -23 KB (threads -22 KB); bulk load, 100 MB read, collation and
+  # lookup benches within noise; npm and WASM suites green (measured 2026-12-16 and 2026-12-17).
   set(_FM_WASM_HOT_EXCEPT_PATTERNS
+    "^src/eval/info_lazy\\.cpp$"
+    "^src/eval/jp_fold\\.cpp$"
+    "^src/eval/jp_kana_table\\.cpp$"
+    "^src/eval/dbcs_table\\.cpp$"
+    "^src/eval/collation_kana\\.cpp$"
+    "^src/eval/structured_ref_project\\.cpp$"
+    "^src/eval/builtins/text_format\\.cpp$"
+    "^src/eval/builtins/dynamic_array\\.cpp$"
+    "^src/eval/shape_ops_lazy\\.cpp$"
+    "^src/parser/structured_ref_payload\\.cpp$"
+    "^src/utils/derived_guid\\.cpp$"
+    "^src/utils/iso_date\\.cpp$"
+    "^src/utils/structured_log\\.cpp$"
+    "^src/utils/resource_budget\\.cpp$"
+    "^src/eval/dynamic_array/"
     "^src/parser/ast_dump\\.cpp$"
     "^src/parser/ast_format\\.cpp$"
     "^src/parser/ast_format_names\\.cpp$"
