@@ -654,6 +654,24 @@ TEST(AutoFilterModel, DateGroupItemLoadsExactlyWhenItsStatedFieldsAreInRange) {
   }
 }
 
+// Excel refuses to open a book whose dateGroupItem has no year; the reader keeps such a filter as read.
+TEST(AutoFilterModel, DateGroupItemWithoutAYearStaysOpaque) {
+  for (const char* attrs : {"dateTimeGrouping=\"year\"", "month=\"3\" dateTimeGrouping=\"month\"",
+                            "month=\"3\" day=\"9\" dateTimeGrouping=\"day\""}) {
+    const std::string xml =
+        std::string("<autoFilter ref=\"A1:A5\"><filterColumn colId=\"0\"><filters><dateGroupItem ") + attrs +
+        "/></filters></filterColumn></autoFilter>";
+    Workbook wb = NewWorkbook();
+    ASSERT_TRUE(static_cast<bool>(wb.set_sheet_auto_filter_xml(0, xml))) << xml;
+    ASSERT_NE(wb.sheet(0).auto_filter(), nullptr);
+    EXPECT_TRUE(wb.sheet(0).auto_filter()->is_opaque()) << xml;
+    const Workbook loaded = Load(Save(wb));
+    ASSERT_NE(loaded.sheet(0).auto_filter(), nullptr);
+    EXPECT_TRUE(loaded.sheet(0).auto_filter()->is_opaque()) << xml;
+    EXPECT_EQ(io::auto_filter_xml(loaded.sheet(0).auto_filter()), xml);
+  }
+}
+
 TEST(AutoFilterModel, DateGroupItemFillsAFieldMissingWithinItsGrouping) {
   const auto parsed = io::parse_auto_filter_xml(
       "<autoFilter ref=\"A1:A5\"><filterColumn colId=\"0\"><filters>"
