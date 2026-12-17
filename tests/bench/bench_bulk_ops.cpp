@@ -13,6 +13,8 @@
 // `--names <n>` defines n workbook names over column A (timed as its own
 // step) and adds two of them to every formula, so entry and load resolve
 // names throughout.
+// `pivot_shared_item_writes` writes record values that each hit one of the
+// shared items of a field on a pivot's axis, the shared-item lookup path.
 //
 // Not part of the regression gate: the C ABI covers paths whose cost moves
 // with I/O features, so it is a profiling and A/B tool, not a baseline.
@@ -34,6 +36,8 @@ constexpr std::uint32_t kRows = 400U;
 constexpr std::uint32_t kCols = 25U;
 // First row of the optional table, clear of the block and of the row edits.
 constexpr std::uint32_t kTableRow = 1000U;
+// Shared items per pivot cache field, and record writes per field, in `pivot_shared_item_writes`.
+constexpr std::size_t kSharedItems = 1000U;
 
 bool g_with_table = false;
 std::uint32_t g_names = 0U;
@@ -154,6 +158,72 @@ void copy_sheets(fm_workbook_t* wb) {
   }
 }
 
+// A workbook whose pivot cache has a text field on the row axis and a number field on the page axis, each with
+// `kSharedItems` distinct shared items, one per record.
+fm_workbook_t* new_shared_item_workbook(std::uint32_t* out_cache_id) {
+  fm_workbook_t* wb = nullptr;
+  check(fm_workbook_create_default(&wb), "create_default");
+  std::uint32_t cache_id = 0;
+  check(fm_workbook_add_pivot_cache(wb, 0, &cache_id), "add_pivot_cache");
+  std::size_t region = 0;
+  std::size_t amount = 0;
+  check(fm_workbook_add_pivot_cache_field(wb, cache_id, "Region", &region), "add_pivot_cache_field");
+  check(fm_workbook_add_pivot_cache_field(wb, cache_id, "Amount", &amount), "add_pivot_cache_field");
+  for (std::size_t k = 0; k < kSharedItems; ++k) {
+    std::size_t record = 0;
+    check(fm_workbook_add_pivot_cache_record(wb, cache_id, &record), "add_pivot_cache_record");
+    const std::string text = "Region " + std::to_string(k);
+    check(fm_workbook_set_pivot_cache_record_text(wb, cache_id, record, region, text.c_str()), "set_record_text");
+    check(fm_workbook_set_pivot_cache_record_number(wb, cache_id, record, amount, static_cast<double>(k) * 1.5),
+          "set_record_number");
+  }
+  fm_pivot_spec_t spec = FM_STRUCT_INIT(fm_pivot_spec_t);
+  spec.name = "PT";
+  spec.cache_id = cache_id;
+  spec.anchor_row = 2U;
+  spec.anchor_col = 0U;
+  std::size_t pivot = 0;
+  check(fm_sheet_add_pivot(wb, 0, &spec, &pivot), "add_pivot");
+  check(fm_sheet_set_pivot_field_axis(wb, 0, pivot, region, FM_PIVOT_AXIS_ROW), "set_pivot_field_axis");
+  check(fm_sheet_set_pivot_field_axis(wb, 0, pivot, amount, FM_PIVOT_AXIS_PAGE), "set_pivot_field_axis");
+  for (const std::size_t field : {region, amount}) {
+    std::size_t count = 0;
+    check(fm_workbook_get_pivot_cache_field_shared_item_count(wb, cache_id, field, &count), "shared_item_count");
+    if (count != kSharedItems) {
+      std::fprintf(stderr, "bench_bulk_ops: field %zu shares %zu items, not %zu\n", field, count, kSharedItems);
+      std::exit(1);
+    }
+  }
+  *out_cache_id = cache_id;
+  return wb;
+}
+
+// Rewrites every record's text and number, each to another record's value under a different case, so every write
+// finds an existing shared item and none grows the field.
+void write_shared_items(fm_workbook_t* wb, std::uint32_t cache_id) {
+  std::string text;
+  for (std::size_t record = 0; record < kSharedItems; ++record) {
+    const std::size_t k = (record * 7919U) % kSharedItems;
+    text = "REGION " + std::to_string(k);
+    check(fm_workbook_set_pivot_cache_record_text(wb, cache_id, record, 0U, text.c_str()), "set_record_text");
+    check(fm_workbook_set_pivot_cache_record_number(wb, cache_id, record, 1U, static_cast<double>(k) * 1.5),
+          "set_record_number");
+  }
+}
+
+void shared_item_writes(Timings& t) {
+  std::uint32_t cache_id = 0;
+  fm_workbook_t* wb = new_shared_item_workbook(&cache_id);
+  t.step("pivot_shared_item_writes", [&] { write_shared_items(wb, cache_id); });
+  std::size_t count = 0;
+  check(fm_workbook_get_pivot_cache_field_shared_item_count(wb, cache_id, 0U, &count), "shared_item_count");
+  if (count != kSharedItems) {
+    std::fprintf(stderr, "bench_bulk_ops: a shared-item write missed its item\n");
+    std::exit(1);
+  }
+  fm_workbook_destroy(wb);
+}
+
 Timings run_once() {
   Timings t;
   fm_workbook_t* wb = new_workbook();
@@ -173,6 +243,7 @@ Timings run_once() {
   t.step("row_edits", [&] { row_edits(wb); });
   t.step("copy_sheet", [&] { copy_sheets(wb); });
   fm_workbook_destroy(wb);
+  shared_item_writes(t);
   return t;
 }
 
@@ -180,6 +251,13 @@ Timings run_once() {
 // a sampling profiler sees mostly that step.
 int profile_step(const std::string& name, int reps) {
   for (int i = 0; i < reps; ++i) {
+    if (name == "pivot_shared_item_writes") {
+      std::uint32_t cache_id = 0;
+      fm_workbook_t* wb = new_shared_item_workbook(&cache_id);
+      write_shared_items(wb, cache_id);
+      fm_workbook_destroy(wb);
+      continue;
+    }
     fm_workbook_t* wb = new_workbook();
     define_names(wb);
     if (name == "define_names") {
