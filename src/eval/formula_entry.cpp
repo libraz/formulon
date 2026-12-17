@@ -258,56 +258,6 @@ std::string_view kept_unknown_name(const void*, std::string_view typed) {
   return typed;
 }
 
-// A cell formula's uses of a workbook-scope name just defined, for `spell_defined_name_uses`.
-struct DefinedNameUses {
-  EntrySpellingContext entry;
-  std::string_view name;
-  std::string key;
-  mutable bool recased = false;
-};
-
-// Only an unqualified use reaching the new name is respelled; a qualified one stays as stored, and a name reaching
-// no entry goes on to `defined_name_call`.
-parser::OwnName defined_name_use(const void* ctx, parser::EnteredNameKind kind, std::string_view typed,
-                                 std::string_view sheet) {
-  if (kind != parser::EnteredNameKind::kDefinedName) {
-    return {};
-  }
-  const auto& uses = *static_cast<const DefinedNameUses*>(ctx);
-  if (!sheet.empty()) {
-    return {typed};
-  }
-  const std::string_view own = own_entry_name(&uses.entry, kind, typed, sheet).spelling;
-  if (own.empty()) {
-    return {};
-  }
-  if (own != uses.name) {
-    return {typed};
-  }
-  if (typed != uses.name) {
-    uses.recased = true;
-  }
-  return {uses.name};
-}
-
-// An unknown call or name takes the new name's spelling when its `=` collation key is the name's and no sheet-local
-// name of the cell's sheet hides it.
-std::string_view defined_name_call(const void* ctx, std::string_view typed) {
-  const auto& uses = *static_cast<const DefinedNameUses*>(ctx);
-  if (sheet_names::wide_key(typed).value_or(std::string(typed)) != uses.key) {
-    return typed;
-  }
-  const std::string_view own =
-      own_entry_name(&uses.entry, parser::EnteredNameKind::kDefinedName, typed, std::string_view()).spelling;
-  if (!own.empty() && own != uses.name) {
-    return typed;
-  }
-  if (typed != uses.name) {
-    uses.recased = true;
-  }
-  return uses.name;
-}
-
 // Tab position of `sheet` in this workbook (empty `book`) or in the cached
 // sheet list of the external link `path` / `book` names, when that list was loaded.
 std::size_t entry_sheet_position(const void* ctx, std::string_view path, std::string_view book,
@@ -709,18 +659,6 @@ std::string spell_folded_names(const Workbook& book, const std::vector<DefinedNa
   const FoldedNameContext ctx{&book, &names, &folds, local_sheet_id};
   const parser::EnteredNames spelled{&no_builtin_function, &folded_entry_name, &kept_unknown_name, &ctx};
   return parser::spell_entered_names(formula, spelled);
-}
-
-std::optional<std::string> spell_defined_name_uses(const Workbook& book, std::size_t sheet, std::string_view name,
-                                                   std::string_view formula) {
-  DefinedNameUses uses{EntrySpellingContext{&book, nullptr, sheet}, name,
-                       sheet_names::wide_key(name).value_or(std::string(name))};
-  const parser::EnteredNames names{&resolve_builtin_function_name, &defined_name_use, &defined_name_call, &uses};
-  std::string spelled = parser::spell_entered_names(formula, names);
-  if (!uses.recased) {
-    return std::nullopt;
-  }
-  return spelled;
 }
 
 const AstNode* parse_evaluated_formula(std::string_view formula, std::string_view bound, Arena& arena,

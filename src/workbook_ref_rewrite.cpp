@@ -315,13 +315,28 @@ bool rewrite_workbook_references(std::vector<Sheet>& sheets, DefinedNameTable& d
                                  const eval::RecalcEngine::LockedMutator& mutator, const FormulaTree::Ledger& ledger,
                                  std::string_view direct_sheet_old, std::string_view direct_sheet_new,
                                  std::string_view removed_sheet_name, FormulaRebind rebind) {
+  // A sheet mutation applies the same policy everywhere, so every slot of the
+  // per-sheet table points at the single transform the caller supplied.
+  const std::vector<const parser::RefTransform*> uniform(sheets.size(), &transform);
+  return rewrite_workbook_formulas(sheets, defined_names, tables, pivot_caches, uniform, transform, mutator, ledger,
+                                   direct_sheet_old, direct_sheet_new, removed_sheet_name, rebind);
+}
+
+bool rewrite_workbook_formulas(std::vector<Sheet>& sheets, DefinedNameTable& defined_names,
+                               std::vector<TableMetadata>& tables,
+                               std::vector<std::unique_ptr<pivot::PivotCache>>& pivot_caches,
+                               const std::vector<const parser::RefTransform*>& per_sheet,
+                               const parser::RefTransform& unowned_transform,
+                               const eval::RecalcEngine::LockedMutator& mutator, const FormulaTree::Ledger& ledger,
+                               std::string_view direct_sheet_old, std::string_view direct_sheet_new,
+                               std::string_view removed_sheet_name, FormulaRebind rebind) {
   std::vector<std::vector<FormulaCellUpdate>> cell_updates(sheets.size());
 
   // Collect first so replacing a formula cannot invalidate the row/cell
   // references used by the scan. The cell store's physical coordinates do
   // not move during a sheet rename/removal transform.
   for (std::size_t sheet_idx = 0; sheet_idx < sheets.size(); ++sheet_idx) {
-    cell_updates[sheet_idx] = rewritten_formula_cells(sheets[sheet_idx], transform);
+    cell_updates[sheet_idx] = rewritten_formula_cells(sheets[sheet_idx], *per_sheet[sheet_idx]);
   }
   for (std::size_t sheet_idx = 0; sheet_idx < sheets.size(); ++sheet_idx) {
     for (FormulaCellUpdate& update : cell_updates[sheet_idx]) {
@@ -334,12 +349,9 @@ bool rewrite_workbook_references(std::vector<Sheet>& sheets, DefinedNameTable& d
     }
   }
 
-  // A sheet mutation applies the same policy everywhere, so every slot of the
-  // per-sheet table points at the single transform the caller supplied.
-  const std::vector<const parser::RefTransform*> uniform(sheets.size(), &transform);
-  const bool defined_names_changed = rewrite_defined_names(defined_names, uniform, transform);
-  rewrite_sheet_metadata_formulas(sheets, uniform, tables, pivot_caches, direct_sheet_old, direct_sheet_new,
-                                  removed_sheet_name, transform);
+  const bool defined_names_changed = rewrite_defined_names(defined_names, per_sheet, unowned_transform);
+  rewrite_sheet_metadata_formulas(sheets, per_sheet, tables, pivot_caches, direct_sheet_old, direct_sheet_new,
+                                  removed_sheet_name, unowned_transform);
   return defined_names_changed;
 }
 

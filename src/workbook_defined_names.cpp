@@ -16,6 +16,7 @@
 
 #include "defined_name.h"
 #include "defined_name_table.h"
+#include "eval/builtin_names.h"
 #include "eval/formula_entry.h"
 #include "eval/formula_localize.h"
 #include "eval/recalc_engine.h"
@@ -45,6 +46,86 @@ namespace {
 
 using detail::defined_name_index;
 using detail::kFilterDatabaseName;
+
+// The uses of a defined name `name` of scope `scope` (-1 for the workbook), seen from the formulas owned by
+// sheet `host` (-1 for none), respelled to the name's spelling. A use is an unqualified name or an unknown call
+// that collates `=` with it and that the scope rules bind to it; a qualified use of a workbook-scope name whose
+// sheet has no such local is stored as `[0]!name`.
+class DefinedNameRespell final : public parser::RefTransform {
+ public:
+  DefinedNameRespell(const std::vector<Sheet>& sheets, const DefinedNameTable& names, std::string_view name,
+                     std::int32_t scope, std::int32_t host)
+      : sheets_(sheets), names_(names), name_(name), scope_(scope), host_(host) {}
+
+  std::optional<parser::Reference> apply(const parser::Reference& ref) const override { return ref; }
+
+  std::optional<NameRespell> apply_name(std::string_view sheet, std::string_view name) const override {
+    if (!sheet_names::wide_equal(name, name_)) {
+      return std::nullopt;
+    }
+    if (!sheet.empty()) {
+      const std::size_t qualifier = detail::find_sheet_index(sheets_, sheet);
+      if (scope_ >= 0 || qualifier == Workbook::kNoSheet || has_local(static_cast<std::int32_t>(qualifier))) {
+        return std::nullopt;
+      }
+      return NameRespell{name_, true};
+    }
+    if (!binds_here() || name == name_) {
+      return std::nullopt;
+    }
+    return NameRespell{name_, false};
+  }
+
+  std::optional<std::string_view> apply_call_name(std::string_view name) const override {
+    if (!sheet_names::wide_equal(name, name_) || eval::resolve_builtin_function_name(name) != nullptr ||
+        !binds_here() || name == name_) {
+      return std::nullopt;
+    }
+    return name_;
+  }
+
+ private:
+  // Assumed rule: a same-key sheet-local name hides a workbook-scope name from a call as it does from a name.
+  bool binds_here() const { return scope_ >= 0 ? host_ == scope_ : host_ < 0 || !has_local(host_); }
+
+  bool has_local(std::int32_t sheet) const {
+    for (const DefinedName& entry : names_.entries()) {
+      if (entry.local_sheet_id == sheet && sheet_names::wide_equal(entry.name, name_)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  const std::vector<Sheet>& sheets_;
+  const DefinedNameTable& names_;
+  std::string_view name_;
+  std::int32_t scope_;
+  std::int32_t host_;
+};
+
+// Respells every formula's use of `name` of scope `scope` after it was defined or took a new spelling.
+void respell_defined_name_uses(std::vector<Sheet>& sheets, DefinedNameTable& names, std::vector<TableMetadata>& tables,
+                               std::vector<std::unique_ptr<pivot::PivotCache>>& pivot_caches,
+                               const eval::RecalcEngine::LockedMutator& mutator, const FormulaTree::Ledger& ledger,
+                               std::string_view name, std::int32_t scope) {
+  if (strings::case_insensitive_starts_with(name, parser::kNamePrefix)) {
+    return;
+  }
+  std::vector<DefinedNameRespell> hosts;
+  hosts.reserve(sheets.size());
+  for (std::size_t sheet = 0; sheet < sheets.size(); ++sheet) {
+    hosts.emplace_back(sheets, names, name, scope, static_cast<std::int32_t>(sheet));
+  }
+  std::vector<const parser::RefTransform*> per_sheet;
+  per_sheet.reserve(hosts.size());
+  for (const DefinedNameRespell& host : hosts) {
+    per_sheet.push_back(&host);
+  }
+  const DefinedNameRespell unowned(sheets, names, name, scope, -1);
+  rewrite_workbook_formulas(sheets, names, tables, pivot_caches, per_sheet, unowned, mutator, ledger, {}, {}, {},
+                            FormulaRebind::kRespell);
+}
 
 /// `formula` without its leading '=', bound to `book_name`; refuses a bare '=' and a second '=' as entry does.
 Expected<std::string, Error> normalize_defined_name_body(std::string formula, std::string_view book_name) {
@@ -263,6 +344,7 @@ Expected<void, Error> Workbook::set_defined_name_scoped(std::string name, std::s
       index != defined_names_.size()) {
     // Formulas spelling the stored name are found through it; the new spelling resolves to the same entry.
     std::string stored = defined_names_.entries()[index].name;
+    const bool respelled = !formula.empty() && name != stored;
     defined_names_.edit([&](std::vector<DefinedName>& entries) {
       const auto it = entries.begin() + static_cast<std::ptrdiff_t>(index);
       if (formula.empty()) {
@@ -284,6 +366,12 @@ Expected<void, Error> Workbook::set_defined_name_scoped(std::string name, std::s
     // only where one of them anchors a spill, rather than the workbook-
     // wide rebuild `reindex_all_formulas` would force.
     const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
+    if (respelled) {
+      // Excel respells every use of a name whose spelling an edit changed.
+      const std::string spelled = defined_names_.entries()[index].name;
+      respell_defined_name_uses(sheets_, defined_names_, tables_, pivot_caches_, mutator, kept_tree_bytes_, spelled,
+                                local_sheet_id);
+    }
     reindex_formulas_referencing_name(sheets_, mutator, *this, stored);
     return Expected<void, Error>::Ok();
   }
@@ -298,28 +386,15 @@ Expected<void, Error> Workbook::set_defined_name_scoped(std::string name, std::s
   entry.formula = std::move(formula);
   entry.local_sheet_id = local_sheet_id;
   defined_names_.append(std::move(entry));
-  const std::string& defined = defined_names_.entries().back().name;
-  if (local_sheet_id < 0 && !strings::case_insensitive_starts_with(defined, parser::kNamePrefix)) {
-    // Excel respells every cell's use of a new workbook-scope name, an unknown call of that spelling included.
-    for (std::size_t index = 0; index < sheets_.size(); ++index) {
-      Sheet& sheet = sheets_[index];
-      for (const CellAddress address : sheet.all_formula_cells()) {
-        const Cell* cell = sheet.cell_at(address.row, address.col);
-        if (cell == nullptr) {
-          continue;
-        }
-        if (std::optional<std::string> text =
-                eval::spell_defined_name_uses(*this, index, defined, cell->formula_text)) {
-          rewrite_cell_formula_text(sheet, address.row, address.col, std::move(*text), kept_tree_bytes_);
-        }
-      }
-    }
-  }
+  const std::string defined = defined_names_.entries().back().name;
+  const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
+  // Excel respells every formula's use of a new name, an unknown call of that spelling included.
+  respell_defined_name_uses(sheets_, defined_names_, tables_, pivot_caches_, mutator, kept_tree_bytes_, defined,
+                            local_sheet_id);
   // Adding a name can make an already-calculated #NAME? formula resolvable.
   // Only a formula that actually mentions this name (or another name that
   // expands to it) could have produced that stale #NAME?, so scope the
   // re-register/dirty pass to that subset rather than every formula.
-  const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
   reindex_formulas_referencing_name(sheets_, mutator, *this, defined);
   return Expected<void, Error>::Ok();
 }

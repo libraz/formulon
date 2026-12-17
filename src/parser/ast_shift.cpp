@@ -22,6 +22,7 @@
 #include "parser/reference.h"
 #include "utils/arena.h"
 #include "utils/formula_text.h"
+#include "utils/strings.h"
 
 namespace formulon {
 namespace parser {
@@ -55,6 +56,24 @@ std::optional<std::string_view> RefTransform::apply_name_sheet(std::string_view 
 std::optional<StructuredRefTarget> RefTransform::apply_structured_ref(std::string_view table,
                                                                       std::string_view /*column*/) const {
   return StructuredRefTarget{table, {}};
+}
+
+std::optional<RefTransform::NameRespell> RefTransform::apply_name(std::string_view /*sheet*/,
+                                                                  std::string_view /*name*/) const {
+  return std::nullopt;
+}
+
+std::optional<std::string_view> RefTransform::apply_call_name(std::string_view /*name*/) const {
+  return std::nullopt;
+}
+
+bool RefTransform::is_bound(std::string_view name) const {
+  for (const std::string_view bound : bound_names_) {
+    if (strings::case_insensitive_eq(bound, name)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 const AstNode* RefTransform::apply_external_ref(const AstNode& node, Arena& /*arena*/) const {
@@ -264,6 +283,15 @@ const AstNode* TransformStructuredRef(const AstNode& node, Arena& arena, const R
 
 const AstNode* TransformNameRef(const AstNode& node, Arena& arena, const RefTransform& transform) {
   const std::string_view sheet = node.as_name_sheet();
+  if (!sheet.empty() || !transform.is_bound(node.as_name())) {
+    if (const std::optional<RefTransform::NameRespell> respelled = transform.apply_name(sheet, node.as_name())) {
+      if (respelled->to_book) {
+        return make_external_name_ref(arena, "", detail::kSelfBookIndex, "", respelled->name);
+      }
+      return sheet.empty() ? make_name_ref(arena, respelled->name)
+                           : make_sheet_name_ref(arena, sheet, respelled->name, node.as_name_sheet_quoted());
+    }
+  }
   if (sheet.empty()) {
     return &node;
   }
@@ -512,10 +540,22 @@ const AstNode* TransformCall(const AstNode& node, Arena& arena, const RefTransfo
   if (!TransformChildList(node, 0, n, arena, transform, &args, &changed)) {
     return nullptr;
   }
+  std::string_view name = node.as_call_name();
+  if (!transform.is_bound(name)) {
+    if (const std::optional<std::string_view> respelled = transform.apply_call_name(name)) {
+      name = *respelled;
+      if (!changed) {
+        changed = true;
+        for (std::uint32_t i = 0; i < n; ++i) {
+          args.push_back(&detail::ast_child_at(node, i));
+        }
+      }
+    }
+  }
   if (!changed) {
     return &node;
   }
-  return make_call(arena, node.as_call_name(), n == 0 ? nullptr : args.data(), n);
+  return make_call(arena, name, n == 0 ? nullptr : args.data(), n);
 }
 
 const AstNode* TransformArrayLiteral(const AstNode& node, Arena& arena, const RefTransform& transform) {
@@ -534,7 +574,12 @@ const AstNode* TransformArrayLiteral(const AstNode& node, Arena& arena, const Re
 }
 
 const AstNode* TransformLambda(const AstNode& node, Arena& arena, const RefTransform& transform) {
+  const std::uint32_t bound = node.as_lambda_param_count();
+  for (std::uint32_t i = 0; i < bound; ++i) {
+    transform.bind_name(node.as_lambda_param(i));
+  }
   const AstNode* body = TransformNode(node.as_lambda_body(), arena, transform);
+  transform.unbind_names(bound);
   if (body == nullptr) {
     return nullptr;
   }
@@ -557,10 +602,30 @@ const AstNode* TransformLet(const AstNode& node, Arena& arena, const RefTransfor
   const std::uint32_t n = node.as_let_binding_count();
   std::vector<const AstNode*> exprs;
   bool changed = false;
-  if (!TransformChildList(node, 0, n, arena, transform, &exprs, &changed)) {
-    return nullptr;
+  // Each binding sees the names bound before it; the body sees them all.
+  std::uint32_t bound = 0;
+  const AstNode* body = nullptr;
+  for (; bound < n; ++bound) {
+    const AstNode& expr = node.as_let_binding_expr(bound);
+    const AstNode* updated = TransformNode(expr, arena, transform);
+    if (updated == nullptr) {
+      break;
+    }
+    if (!changed && updated != &expr) {
+      changed = true;
+      for (std::uint32_t prefix = 0; prefix < bound; ++prefix) {
+        exprs.push_back(&node.as_let_binding_expr(prefix));
+      }
+    }
+    if (changed) {
+      exprs.push_back(updated);
+    }
+    transform.bind_name(node.as_let_binding_name(bound));
   }
-  const AstNode* body = TransformNode(node.as_let_body(), arena, transform);
+  if (bound == n) {
+    body = TransformNode(node.as_let_body(), arena, transform);
+  }
+  transform.unbind_names(bound);
   if (body == nullptr) {
     return nullptr;
   }

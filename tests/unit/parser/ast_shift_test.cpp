@@ -260,6 +260,34 @@ TEST(ShiftRelativeRefs, IdentityWalkPreservesPointer) {
   EXPECT_EQ(shifted, root) << "absolute-only refs should round-trip without allocation";
 }
 
+// Respells the unqualified name and the call `x` to `X`.
+class RespellXTransform final : public RefTransform {
+ public:
+  std::optional<Reference> apply(const Reference& ref) const override { return ref; }
+  std::optional<NameRespell> apply_name(std::string_view sheet, std::string_view name) const override {
+    if (!sheet.empty() || name != "x") {
+      return std::nullopt;
+    }
+    return NameRespell{"X"};
+  }
+  std::optional<std::string_view> apply_call_name(std::string_view name) const override {
+    if (name != "x") {
+      return std::nullopt;
+    }
+    return std::string_view("X");
+  }
+};
+
+// A LET binding sees only the names bound before it, a LET body and a LAMBDA body all of theirs.
+TEST(ShiftRefs, NameHooksSkipLetAndLambdaBindings) {
+  const RespellXTransform transform;
+  EXPECT_EQ(rewrite_formula("=x+x(1)", transform).text, "=X+X(1)");
+  EXPECT_FALSE(rewrite_formula("=LET(x,1,x+x(1))", transform).changed);
+  EXPECT_EQ(rewrite_formula("=LET(a,x,x,2,a+x)", transform).text, "=LET(a,X,x,2,a+x)");
+  EXPECT_EQ(rewrite_formula("=LAMBDA(x,x+1)(x)", transform).text, "=LAMBDA(x,x+1)(X)");
+  EXPECT_EQ(rewrite_formula("=LET(f,LAMBDA(x,x),f(x))", transform).text, "=LET(f,LAMBDA(x,x),f(X))");
+}
+
 TEST(ShiftRefs, IdentityWalkDoesNotAllocateVariadicChildren) {
   IdentityTransform transform;
 

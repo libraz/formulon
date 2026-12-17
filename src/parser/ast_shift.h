@@ -27,11 +27,13 @@
 #ifndef FORMULON_PARSER_AST_SHIFT_H_
 #define FORMULON_PARSER_AST_SHIFT_H_
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "parser/ast.h"
 #include "parser/reference.h"
@@ -138,6 +140,27 @@ class RefTransform {
   /// Rewrites a `#REF!` carrying a qualified (`Sheet3!#REF!`) or external
   /// (`[Book.xlsx]Data!#REF!`) site. The default keeps `node`.
   virtual const AstNode* apply_ref_error_site(const AstNode& node, const RefErrorSite& site, Arena& arena) const;
+
+  /// The spelling a defined name takes: `name` respelled, and `to_book` when it is stored as this workbook's
+  /// book-scope name (`[0]!name`) instead of under its sheet qualifier.
+  struct NameRespell {
+    std::string_view name;
+    bool to_book = false;
+  };
+
+  /// Respells a name `sheet`-qualified (empty for none) that no LET / LAMBDA binding covers. The default keeps it.
+  virtual std::optional<NameRespell> apply_name(std::string_view sheet, std::string_view name) const;
+
+  /// Respells the function name of a call that no LET / LAMBDA binding covers. The default keeps it.
+  virtual std::optional<std::string_view> apply_call_name(std::string_view name) const;
+
+  /// The LET / LAMBDA names in scope at the node being walked; `shift_refs` maintains them.
+  void bind_name(std::string_view name) const { bound_names_.push_back(name); }
+  void unbind_names(std::size_t count) const { bound_names_.resize(bound_names_.size() - count); }
+  bool is_bound(std::string_view name) const;
+
+ private:
+  mutable std::vector<std::string_view> bound_names_;
 };
 
 /// Walks `root` and produces a new tree with every reference rewritten via

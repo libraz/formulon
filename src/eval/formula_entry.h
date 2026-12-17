@@ -14,7 +14,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -92,15 +91,6 @@ std::string spell_loaded_cell_formula(const Workbook& book, std::size_t sheet, E
 /// spelled with its new name; everything else is kept as written.
 std::string spell_folded_names(const Workbook& book, const std::vector<DefinedName>& names, std::int32_t local_sheet_id,
                                const std::vector<LoadedNameFold>& folds, std::string_view formula);
-
-/// `formula`, a cell formula stored on `sheet` of `book`, respelled after the
-/// workbook-scope name `name` was defined: each unknown call and each
-/// unqualified name whose `=` collation key is the name's takes its spelling,
-/// unless a sheet-local name of `sheet` hides it; qualified names, other
-/// names and everything else keep their stored text. `std::nullopt` when
-/// nothing is respelled.
-std::optional<std::string> spell_defined_name_uses(const Workbook& book, std::size_t sheet, std::string_view name,
-                                                   std::string_view formula);
 
 /// AST of ad-hoc `formula`, bound to `bound`, owned by `arena`; nullptr with
 /// `*failure` located in `formula` when it does not parse.

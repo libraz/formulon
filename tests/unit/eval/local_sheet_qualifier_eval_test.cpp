@@ -13,12 +13,14 @@
 #include <utility>
 #include <vector>
 
+#include "cf/cf_types.h"
 #include "defined_name.h"
 #include "eval/formula_entry.h"
 #include "eval/function_registry.h"
 #include "eval/recalc_engine.h"
 #include "gtest/gtest.h"
 #include "sheet.h"
+#include "sheet_metadata.h"
 #include "value.h"
 #include "workbook.h"
 
@@ -533,6 +535,99 @@ TEST(EnteredSpellingUnknownNames, DefiningANameRespellsItsUses) {
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name_scoped("Quxdel", "", -1)));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   expect_cell(3, "=Quxdel+1", name_error);
+}
+
+// Sheet1 and Sheet2, Sheet1!A1 = 1.
+Workbook TwoSheetBook() {
+  Workbook wb = Workbook::create_empty();
+  wb.add_sheet("Sheet1");
+  wb.add_sheet("Sheet2");
+  wb.sheet(0).set_cell_value(0, 0, Value::number(1.0));
+  return wb;
+}
+
+void ExpectFormulaCell(const Workbook& wb, std::size_t sheet, std::uint32_t row, const char* text, const Value& value) {
+  const Cell* cell = wb.sheet(sheet).cell_at(row, 4);
+  ASSERT_NE(cell, nullptr) << text;
+  EXPECT_EQ(cell->formula_text, text);
+  EXPECT_EQ(cell->cached_value.debug_to_string(), value.debug_to_string()) << text;
+}
+
+// Mac Excel respells a new workbook-scope name's uses in other name bodies, conditional-format rules and data
+// validations as it does in cells, an unknown call of that spelling included.
+TEST(EnteredSpellingUnknownNames, DefiningANameRespellsBodiesAndRules) {
+  Workbook wb = TwoSheetBook();
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("nbq", "=qux+1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("nbf", "=fooz(1)")));
+  for (const char* formula : {"qux>0", "fooz(1)>0"}) {
+    cf::ConditionalFormat format;
+    format.sqref.push_back(cf::CFCellRange{CellAddress{0, 1}, CellAddress{0, 1}});
+    cf::CFRule rule;
+    rule.type = cf::RuleType::Expression;
+    rule.formula1 = formula;
+    format.rules.push_back(rule);
+    wb.sheet(0).mutable_conditional_formats().push_back(std::move(format));
+  }
+  DataValidation validation;
+  validation.ranges.push_back(MergeRange{0, 2, 0, 2});
+  validation.formula1 = "qux>0";
+  wb.sheet(0).mutable_validations().push_back(std::move(validation));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Qux", "=5")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Fooz", "=5")));
+  const auto body = [&wb](const char* name) {
+    for (const DefinedName& entry : wb.defined_names()) {
+      if (entry.name == name) {
+        return entry.formula;
+      }
+    }
+    return std::string("<missing>");
+  };
+  EXPECT_EQ(body("nbq"), "Qux+1");
+  EXPECT_EQ(body("nbf"), "Fooz(1)");
+  const std::vector<cf::ConditionalFormat>& formats = wb.sheet(0).conditional_formats();
+  ASSERT_EQ(formats.size(), 2U);
+  EXPECT_EQ(formats[0].rules[0].formula1.value_or(""), "Qux>0");
+  EXPECT_EQ(formats[1].rules[0].formula1.value_or(""), "Fooz(1)>0");
+  ASSERT_EQ(wb.sheet(0).validations().size(), 1U);
+  EXPECT_EQ(wb.sheet(0).validations()[0].formula1, "Qux>0");
+}
+
+// Mac Excel respells a new sheet-scope name's uses on its own sheet only; the same text on another sheet keeps its
+// spelling and stays #NAME?.
+TEST(EnteredSpellingUnknownNames, DefiningASheetNameRespellsItsSheetOnly) {
+  Workbook wb = TwoSheetBook();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 0, 4, "=sq+1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(1, 0, 4, "=sq+1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name_scoped("Sq", "=3", 0)));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  ExpectFormulaCell(wb, 0, 0, "=Sq+1", Value::number(4.0));
+  ExpectFormulaCell(wb, 1, 0, "=sq+1", Value::error(ErrorCode::Name));
+}
+
+// Mac Excel respells the uses of a sheet-scope name whose definition takes a new spelling, on its own sheet only.
+TEST(EnteredSpellingUnknownNames, RespellingANameRespellsItsUses) {
+  Workbook wb = TwoSheetBook();
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name_scoped("lc", "=Sheet1!$A$1", 0)));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 0, 4, "=lc(1)")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 1, 4, "=lc+1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(1, 0, 4, "=lc(1)")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name_scoped("Lc", "=9", 0)));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  ExpectFormulaCell(wb, 0, 0, "=Lc(1)", Value::error(ErrorCode::Value));
+  ExpectFormulaCell(wb, 0, 1, "=Lc+1", Value::number(10.0));
+  ExpectFormulaCell(wb, 1, 0, "=lc(1)", Value::error(ErrorCode::Name));
+}
+
+// Mac Excel stores a sheet-qualified use of a new workbook-scope name, its sheet holding no such local name, as the
+// book-qualified `[0]!` name in the new spelling.
+TEST(EnteredSpellingUnknownNames, DefiningANameRequalifiesSheetQualifiedUses) {
+  Workbook wb = TwoSheetBook();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 0, 4, "=Sheet1!qq+1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 1, 4, "=Sheet2!qq+1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Qq", "=4")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  ExpectFormulaCell(wb, 0, 0, "=[0]!Qq+1", Value::number(5.0));
+  ExpectFormulaCell(wb, 0, 1, "=[0]!Qq+1", Value::number(5.0));
 }
 
 // Sheet1!A1:A3 = 1..3, Sheet2!A1:A3 = 10..30, `My Sheet`!A1:A3 = 100..300.

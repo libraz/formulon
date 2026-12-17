@@ -110,6 +110,18 @@ bool rewrite_workbook_references(std::vector<Sheet>& sheets, DefinedNameTable& d
                                  std::string_view direct_sheet_old, std::string_view direct_sheet_new,
                                  std::string_view removed_sheet_name, FormulaRebind rebind = FormulaRebind::kRebind);
 
+/// `rewrite_workbook_references` with one transform per sheet: `per_sheet[i]` governs the cells and the
+/// metadata owned by `sheets[i]` and the names local to it, `unowned_transform` the workbook-scope names and
+/// the holders with no owning sheet. `per_sheet` has one slot per sheet.
+bool rewrite_workbook_formulas(std::vector<Sheet>& sheets, DefinedNameTable& defined_names,
+                               std::vector<TableMetadata>& tables,
+                               std::vector<std::unique_ptr<pivot::PivotCache>>& pivot_caches,
+                               const std::vector<const parser::RefTransform*>& per_sheet,
+                               const parser::RefTransform& unowned_transform,
+                               const eval::RecalcEngine::LockedMutator& mutator, const FormulaTree::Ledger& ledger,
+                               std::string_view direct_sheet_old, std::string_view direct_sheet_new,
+                               std::string_view removed_sheet_name, FormulaRebind rebind);
+
 /// Remaps valid `<workbookView>` `activeTab` / `firstSheet` indices in the raw
 /// `<bookViews>` fragment. Each entry in `old_to_new` maps one pre-mutation
 /// sheet index to its post-mutation index. Missing index attributes use the
