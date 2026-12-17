@@ -23,14 +23,22 @@
 
 namespace formulon::pivot {
 
+/// Per old index, its new index; empty when the entry is gone.
+using IndexMap = std::vector<std::optional<std::uint32_t>>;
+
+/// `map[index]`, or empty when `index` is past the map.
+inline std::optional<std::uint32_t> mapped(const IndexMap& map, std::size_t index) {
+  return index < map.size() ? map[index] : std::nullopt;
+}
+
 /// Where each field and item of a cache went.
 struct FieldRemap {
   /// Per old field, its new index; empty when the field is gone.
-  std::vector<std::optional<std::uint32_t>> fields;
+  IndexMap fields;
   /// Per old field, per old item (a shared item, or a group item of a group
   /// field), its new index; empty when the item is gone. A field without an
   /// entry, or with an empty one, keeps its items as they are.
-  std::vector<std::vector<std::optional<std::uint32_t>>> items;
+  std::vector<IndexMap> items;
   /// Per new field, the spelling it now has. Empty keeps every name.
   std::vector<std::string> names;
 };

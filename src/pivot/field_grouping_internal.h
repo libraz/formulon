@@ -51,6 +51,9 @@ Expected<NumericGroupState, Error> resolve_numeric_group(const PivotCache& cache
 Expected<void, Error> set_numeric_range(PivotCache& cache, FieldGroup& group, const NumericGroupState& state,
                                         ExcelProfile profile);
 
+/// The day of `serial` in `profile`'s short-date format (built-in id 14), as a date group's boundary labels show it.
+std::string group_short_date_text(double serial, bool date1904, ExcelProfile profile);
+
 /// The group items of a calendar range group by `period` over the days
 /// `start` to `end` (`interval` days a bucket for `GroupBy::Days`), labelled
 /// in `profile`'s locale: `<start`, the periods, `>end`.

@@ -144,20 +144,6 @@ void take(MixedSlot& slot, double value, bool is_date, bool date1904) {
   }
 }
 
-void append_iso(std::string& out, const date_time::YMD& ymd, std::int64_t seconds) {
-  append_padded(out, ymd.y, 4);
-  out.push_back('-');
-  append_padded(out, ymd.m, 2);
-  out.push_back('-');
-  append_padded(out, ymd.d, 2);
-  out.push_back('T');
-  append_padded(out, seconds / 3600, 2);
-  out.push_back(':');
-  append_padded(out, seconds / 60 % 60, 2);
-  out.push_back(':');
-  append_padded(out, seconds % 60, 2);
-}
-
 }  // namespace
 
 SharedItemsHints derive_shared_items_hints(const std::vector<Value>& values, const std::vector<bool>& is_date,
@@ -265,7 +251,7 @@ std::string excel_mixed_date_slot_text(double number) {
   const std::int64_t seconds = static_cast<std::int64_t>(p.hour) * 3600 + static_cast<std::int64_t>(p.minute) * 60 +
                                static_cast<std::int64_t>(p.second);
   days += seconds / date_time::kSecondsPerDay;
-  append_iso(out, date_time::civil_from_days(days), seconds % date_time::kSecondsPerDay);
+  append_iso_datetime(out, date_time::civil_from_days(days), seconds % date_time::kSecondsPerDay);
   return out;
 }
 

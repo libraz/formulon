@@ -18,9 +18,7 @@
 #include <utility>
 #include <vector>
 
-#include "eval/text_format/display_text.h"
 #include "excel_profile.h"
-#include "num_fmt_locale.h"
 #include "pivot/date_serial.h"
 #include "pivot/field_grouping.h"
 #include "pivot/field_grouping_internal.h"
@@ -40,14 +38,8 @@
 namespace formulon::pivot {
 namespace {
 
-using IndexMap = std::vector<std::optional<std::uint32_t>>;
-
 bool any_set(const std::vector<bool>& flags) {
   return std::find(flags.begin(), flags.end(), true) != flags.end();
-}
-
-std::optional<std::uint32_t> mapped(const IndexMap& map, std::size_t index) {
-  return index < map.size() ? map[index] : std::nullopt;
 }
 
 // Hash key of a field name under the header fold.
@@ -136,13 +128,6 @@ bool is_date_range(const FieldGroup& group) {
   return group.kind == GroupKind::Range && (group.range.is_date || group.range.by != GroupBy::Range);
 }
 
-std::string short_date_text(double serial, const RefreshContext& context) {
-  return text_format::format_value_for_display(Value::number(std::floor(serial)),
-                                               localized_builtin_num_fmt(14U, context.profile), context.date1904,
-                                               context.profile)
-      .text;
-}
-
 // Moves a date range group's bounds and boundary labels to the base's current dates. A years or
 // multi-day group whose bounds move rebuilds its items as creation does; `items` then maps each old
 // item to the new one of the same label.
@@ -200,9 +185,11 @@ Expected<void, Error> refresh_date_bounds(PivotCache& cache, FieldGroup& group, 
   }
   if (group.group_items.size() >= 2U) {
     group.group_items.front() =
-        intern_text(cache.mutable_text_storage(), date_group_before_label(short_date_text(start, context)));
+        intern_text(cache.mutable_text_storage(),
+                    date_group_before_label(detail::group_short_date_text(start, context.date1904, context.profile)));
     group.group_items.back() =
-        intern_text(cache.mutable_text_storage(), date_group_after_label(short_date_text(end, context)));
+        intern_text(cache.mutable_text_storage(),
+                    date_group_after_label(detail::group_short_date_text(end, context.date1904, context.profile)));
   }
   return Expected<void, Error>::Ok();
 }
@@ -734,8 +721,7 @@ bool share_field_items(PivotCache& cache, std::size_t field) {
 
 void share_axis_fields(PivotCache& cache, const PivotTable& table) {
   for (std::size_t f = 0; f < table.fields().size(); ++f) {
-    const PivotAxis axis = table.fields()[f].axis;
-    if (axis == PivotAxis::Row || axis == PivotAxis::Col || axis == PivotAxis::Page) {
+    if (is_item_axis(table.fields()[f].axis)) {
       share_field_items(cache, f);
     }
   }
@@ -840,8 +826,7 @@ void list_axis_field_items(PivotTable& table, const PivotCache& cache) {
   const std::size_t count = std::min(table.fields().size(), cache.fields().size());
   for (std::size_t f = 0; f < count; ++f) {
     PivotField& field = table.mutable_fields()[f];
-    const bool on_axis = field.axis == PivotAxis::Row || field.axis == PivotAxis::Col || field.axis == PivotAxis::Page;
-    if (on_axis && field.items.empty()) {
+    if (is_item_axis(field.axis) && field.items.empty()) {
       keep_field_items(field, cache.fields()[f]);
     }
   }

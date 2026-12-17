@@ -37,6 +37,21 @@ inline void append_padded(std::string& out, long long v, int min_width) {
   out += buf;
 }
 
+/// Appends `ymd` and the seconds into its day as `YYYY-MM-DDTHH:MM:SS`.
+inline void append_iso_datetime(std::string& out, const date_time::YMD& ymd, long long seconds) {
+  append_padded(out, ymd.y, 4);
+  out.push_back('-');
+  append_padded(out, ymd.m, 2);
+  out.push_back('-');
+  append_padded(out, ymd.d, 2);
+  out.push_back('T');
+  append_padded(out, seconds / 3600, 2);
+  out.push_back(':');
+  append_padded(out, seconds / 60 % 60, 2);
+  out.push_back(':');
+  append_padded(out, seconds % 60, 2);
+}
+
 }  // namespace formulon::pivot
 
 #endif  // FORMULON_PIVOT_DATE_SERIAL_H_

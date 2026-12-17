@@ -28,13 +28,8 @@
 namespace formulon::pivot {
 namespace {
 
-using IndexMap = std::vector<std::optional<std::uint32_t>>;
 // Per old position in a field's items, its new position; empty when removed.
 using PositionMap = std::vector<std::optional<std::size_t>>;
-
-std::optional<std::uint32_t> mapped(const IndexMap& map, std::size_t index) {
-  return index < map.size() ? map[index] : std::nullopt;
-}
 
 // Sets or clears the `name="1"` passthrough attribute.
 void set_flag_attr(std::vector<std::pair<std::string, std::string>>& attrs, std::string_view name, bool on) {
@@ -373,9 +368,9 @@ PivotField unplaced_pivot_field(const PivotCacheField& field) {
 }
 
 std::optional<std::uint32_t> axis_position(const PivotTable& table, std::size_t field) {
-  for (const std::vector<std::uint32_t>& order :
-       {table.row_field_order(), table.col_field_order(), table.page_field_order()}) {
-    if (const auto position = field_position_in_order(order, field)) {
+  const std::vector<std::uint32_t> page = table.page_field_order();
+  for (const std::vector<std::uint32_t>* order : {&table.row_field_order(), &table.col_field_order(), &page}) {
+    if (const auto position = field_position_in_order(*order, field)) {
       return static_cast<std::uint32_t>(*position);
     }
   }

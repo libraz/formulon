@@ -77,22 +77,13 @@ GroupBounds resolve_bounds(const PivotCache& cache, std::size_t base, const Rang
   const std::optional<double> start = group_date_serial(range.start_date, date1904);
   const std::optional<double> end = group_date_serial(range.end_date, date1904);
   SerialRange data_range;
-  const PivotCacheField& base_field = cache.fields()[base];
   for (const PivotCacheRecord& record : cache.records()) {
     const Value v = cell_value(cache, record, base);
     if (!v.is_number() || !is_valid_date_serial(v.as_number(), date1904)) {
       continue;
     }
     // Only date-flagged values take part: a plain number is no date.
-    bool is_date = base < record.cell_is_date.size() && record.cell_is_date[base];
-    if (cell_is_shared_index(record, base_field, base) && base < record.cells.size() &&
-        record.cells[base].is_number()) {
-      const std::optional<std::size_t> item =
-          index_from_double(record.cells[base].as_number(), base_field.shared_items.size());
-      is_date =
-          item.has_value() && *item < base_field.shared_item_is_date.size() && base_field.shared_item_is_date[*item];
-    }
-    if (!is_date) {
+    if (!cell_is_date_value(cache, record, base)) {
       continue;
     }
     data_range.add(v.as_number());
@@ -589,12 +580,15 @@ Expected<NumericGroupState, Error> resolve_numeric_group(const PivotCache& cache
   return state;
 }
 
+std::string group_short_date_text(double serial, bool date1904, ExcelProfile profile) {
+  return text_format::format_value_for_display(Value::number(std::floor(serial)),
+                                               localized_builtin_num_fmt(14U, profile), date1904, profile)
+      .text;
+}
+
 std::vector<std::string> date_range_group_labels(GroupBy period, std::uint32_t interval, double start, double end,
                                                  bool date1904, ExcelProfile profile) {
-  const std::string_view short_date = localized_builtin_num_fmt(14U, profile);
-  const auto date_text = [&](double serial) {
-    return text_format::format_value_for_display(Value::number(std::floor(serial)), short_date, date1904, profile).text;
-  };
+  const auto date_text = [&](double serial) { return group_short_date_text(serial, date1904, profile); };
   std::vector<std::string> labels;
   labels.push_back(date_group_before_label(date_text(start)));
   const double start_day = std::floor(start);
@@ -843,17 +837,7 @@ std::string group_date_iso(double serial, bool date1904) {
   const bool before_phantom = !date1904 && day < kFirstSerialAfterPhantomDay;
   const date_time::YMD ymd = date_time::ymd_from_serial(before_phantom ? day - 1.0 : day, date1904);
   std::string text;
-  append_padded(text, ymd.y, 4);
-  text.push_back('-');
-  append_padded(text, ymd.m, 2);
-  text.push_back('-');
-  append_padded(text, ymd.d, 2);
-  text.push_back('T');
-  append_padded(text, seconds / 3600, 2);
-  text.push_back(':');
-  append_padded(text, seconds / 60 % 60, 2);
-  text.push_back(':');
-  append_padded(text, seconds % 60, 2);
+  append_iso_datetime(text, ymd, seconds);
   return text;
 }
 

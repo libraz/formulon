@@ -33,6 +33,11 @@ enum class PivotAxis : std::uint8_t {
   None = 4,
 };
 
+/// True for the axes whose items lay out the report: row, column and page.
+constexpr bool is_item_axis(PivotAxis axis) noexcept {
+  return axis == PivotAxis::Row || axis == PivotAxis::Col || axis == PivotAxis::Page;
+}
+
 /// Aggregation function applied to a `Value` field.
 enum class Aggregation : std::uint8_t {
   Sum = 0,
