@@ -14,6 +14,7 @@
 #include "eval/collation.h"
 #include "excel_profile.h"
 #include "sheet_name_casefold_data.h"
+#include "utils/fnv1a.h"
 #include "utils/strings.h"
 #include "utils/text_ops.h"
 
@@ -184,25 +185,47 @@ bool write_collides(const std::vector<std::string>& names, std::string_view cand
 
 namespace collection_names {
 
-std::string fold_key(std::string_view name) {
-  std::string key;
-  key.reserve(name.size());
+namespace {
+
+// Feeds `emit` each scalar of `name` under the fold of `sheet_names::equal`, ASCII fast path
+// included; false, part way through, when `name` is malformed UTF-8.
+template <typename Emit>
+bool for_each_folded_scalar(std::string_view name, Emit&& emit) {
   std::size_t offset = 0;
   while (offset < name.size()) {
     const char c = name[offset];
-    // Same per-scalar fold as `sheet_names::equal`, ASCII fast path included.
     if ((static_cast<unsigned char>(c) & 0x80U) == 0U) {
-      key.push_back(strings::ascii_to_lower(c));
+      emit(static_cast<std::uint32_t>(static_cast<unsigned char>(strings::ascii_to_lower(c))));
       ++offset;
       continue;
     }
     std::uint32_t scalar = 0;
     if (!sheet_names::decode_one(name, &offset, &scalar)) {
-      return std::string(name);
+      return false;
     }
-    key += encode_utf8_scalar(sheet_names::detail::fold_scalar(scalar));
+    emit(sheet_names::detail::fold_scalar(scalar));
+  }
+  return true;
+}
+
+}  // namespace
+
+std::string fold_key(std::string_view name) {
+  std::string key;
+  key.reserve(name.size());
+  if (!for_each_folded_scalar(name, [&key](std::uint32_t scalar) { append_utf8_scalar(key, scalar); })) {
+    return std::string(name);
   }
   return key;
+}
+
+std::size_t fold_hash(std::string_view name) noexcept {
+  std::uint64_t hash = kFnv1a64OffsetBasis;
+  const bool well_formed = for_each_folded_scalar(name, [&hash](std::uint32_t scalar) {
+    hash ^= scalar;
+    hash *= kFnv1a64Prime;
+  });
+  return static_cast<std::size_t>(well_formed ? hash : fnv1a64(name));
 }
 
 }  // namespace collection_names

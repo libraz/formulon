@@ -118,12 +118,12 @@ void share_axis_fields(PivotCache& cache, const PivotTable& table);
 
 namespace detail {
 
-/// Hash key of an item under the item fold: case-only for text, a number by its bits with -0 as 0, a date apart from
-/// the number of its serial, and every kind besides text, number, boolean, error and picture under one key.
-std::string item_key(const Value& v, bool is_date);
-
-/// `item_key(a, a_is_date) == item_key(b, b_is_date)`, without building either key.
+/// Whether `a` and `b` are one item under the item fold: case-only for text, a number by its bits with -0 as 0, a date
+/// apart from the number of its serial, and every kind besides text, number, boolean, error and picture as one item.
 bool same_item_key(const Value& a, bool a_is_date, const Value& b, bool b_is_date);
+
+/// Hash with `same_item_key(a, a_is_date, b, b_is_date)` implying equal hashes.
+std::size_t item_hash(const Value& v, bool is_date);
 
 }  // namespace detail
 

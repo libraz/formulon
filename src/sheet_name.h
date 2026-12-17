@@ -197,6 +197,9 @@ inline bool equal(std::string_view lhs, std::string_view rhs) noexcept {
 /// (never well-formed, so the two kinds cannot collide).
 std::string fold_key(std::string_view name);
 
+/// Hash with `equal(a, b)` implying `fold_hash(a) == fold_hash(b)`, built without allocating a key.
+std::size_t fold_hash(std::string_view name) noexcept;
+
 }  // namespace collection_names
 }  // namespace formulon
 

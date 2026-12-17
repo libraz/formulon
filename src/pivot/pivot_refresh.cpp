@@ -72,25 +72,32 @@ bool keys_as_other(ValueKind kind) {
 
 }  // namespace
 
-std::string item_key(const Value& v, bool is_date) {
+std::size_t item_hash(const Value& v, bool is_date) {
+  std::uint64_t payload = 0;
   switch (v.kind()) {
     case ValueKind::Text:
-      return "s" + collection_names::fold_key(v.as_text());
-    case ValueKind::Number: {
-      const std::uint64_t bits = number_key_bits(v.as_number());
-      char bytes[sizeof bits];
-      std::memcpy(bytes, &bits, sizeof bits);
-      return (is_date ? "d" : "n") + std::string(bytes, sizeof bytes);
-    }
+      payload = collection_names::fold_hash(v.as_text());
+      break;
+    case ValueKind::Number:
+      payload = number_key_bits(v.as_number()) ^ (is_date ? 1U : 0U);
+      break;
     case ValueKind::Bool:
-      return v.as_boolean() ? "b1" : "b0";
+      payload = v.as_boolean() ? 1U : 0U;
+      break;
     case ValueKind::Error:
-      return "e" + std::to_string(static_cast<int>(v.as_error()));
+      payload = static_cast<std::uint64_t>(v.as_error());
+      break;
     case ValueKind::Picture:
-      return "p" + std::to_string(v.as_picture().picture_id);
+      payload = v.as_picture().picture_id;
+      break;
     default:
-      return "m";
+      return 0U;
   }
+  // splitmix64 finaliser over the payload and its kind.
+  std::uint64_t h = payload + 0x9e3779b97f4a7c15ULL * (static_cast<std::uint64_t>(v.kind()) + 1U);
+  h = (h ^ (h >> 30U)) * 0xbf58476d1ce4e5b9ULL;
+  h = (h ^ (h >> 27U)) * 0x94d049bb133111ebULL;
+  return static_cast<std::size_t>(h ^ (h >> 31U));
 }
 
 bool same_item_key(const Value& a, bool a_is_date, const Value& b, bool b_is_date) {
@@ -117,8 +124,27 @@ bool same_item_key(const Value& a, bool a_is_date, const Value& b, bool b_is_dat
 
 namespace {
 
-using detail::item_key;
 using detail::same_item_key;
+
+// An item's value and date flag, keyed under the item fold. Text views must outlive the map holding them.
+struct ItemKey {
+  Value value;
+  bool is_date = false;
+};
+
+struct ItemKeyHash {
+  std::size_t operator()(const ItemKey& key) const { return detail::item_hash(key.value, key.is_date); }
+};
+
+struct ItemKeyEqual {
+  bool operator()(const ItemKey& a, const ItemKey& b) const {
+    return same_item_key(a.value, a.is_date, b.value, b.is_date);
+  }
+};
+
+template <typename T>
+using ItemMap = std::unordered_map<ItemKey, T, ItemKeyHash, ItemKeyEqual>;
+using ItemSet = std::unordered_set<ItemKey, ItemKeyHash, ItemKeyEqual>;
 
 // `v` with any text payload copied into `cache`.
 Value owned(PivotCache& cache, const Value& v) {
@@ -138,36 +164,36 @@ void set_item_picture(PivotCacheField& field, std::size_t index, const Value& pi
   field.shared_item_picture[index] = picture;
 }
 
-// Hash key of shared item `k` of `field`: a picture item keys on its picture, any other item on its value.
-std::string shared_item_key(const PivotCacheField& field, std::size_t k) {
+// Key of shared item `k` of `field`: a picture item keys on its picture, any other item on its value.
+ItemKey shared_item_key(const PivotCacheField& field, std::size_t k) {
   if (k < field.shared_item_picture.size() && field.shared_item_picture[k].is_picture()) {
-    return item_key(field.shared_item_picture[k], false);
+    return ItemKey{field.shared_item_picture[k], false};
   }
-  return item_key(field.shared_items[k], field.shared_items[k].is_number() && flag_at(field.shared_item_is_date, k));
+  return ItemKey{field.shared_items[k], field.shared_items[k].is_number() && flag_at(field.shared_item_is_date, k)};
 }
 
 // Gives every item in `pictures` its caption: `word`, else `word` plus the least number from
 // max(2, item index) up that no text item and no earlier caption spells.
 void caption_picture_items(PivotCache& cache, PivotCacheField& field, const std::vector<std::size_t>& pictures,
                            std::string_view word) {
-  std::unordered_set<std::string> taken;
+  ItemSet taken;
   for (std::size_t k = 0; k < field.shared_items.size(); ++k) {
     if (field.shared_items[k].is_text()) {
-      taken.insert(item_key(field.shared_items[k], false));
+      taken.insert(ItemKey{field.shared_items[k], false});
     }
   }
   for (const std::size_t k : pictures) {
     std::string caption(word);
-    if (taken.count(item_key(Value::text(caption), false)) != 0U) {
+    if (taken.count(ItemKey{Value::text(caption), false}) != 0U) {
       for (std::size_t n = std::max<std::size_t>(2U, k);; ++n) {
         caption = std::string(word) + std::to_string(n);
-        if (taken.count(item_key(Value::text(caption), false)) == 0U) {
+        if (taken.count(ItemKey{Value::text(caption), false}) == 0U) {
           break;
         }
       }
     }
-    taken.insert(item_key(Value::text(caption), false));
     field.shared_items[k] = intern_text(cache.mutable_text_storage(), caption);
+    taken.insert(ItemKey{field.shared_items[k], false});
   }
 }
 
@@ -468,11 +494,11 @@ struct ColumnInput {
 // A column without shared items stores its values inline; inline text still folds to the first spelling of its item.
 void fill_inline_column(PivotCache& cache, std::uint32_t c, const ColumnInput& column) {
   std::vector<PivotCacheRecord>& records = cache.mutable_records();
-  std::unordered_map<std::string, Value> first_text;
+  ItemMap<Value> first_text;
   for (std::size_t r = 0; r < records.size(); ++r) {
     const Value& inline_value = column.hint_values[r];
     if (inline_value.is_text()) {
-      const auto first = first_text.emplace(item_key(inline_value, false), Value::blank());
+      const auto first = first_text.emplace(ItemKey{inline_value, false}, Value::blank());
       if (first.second) {
         first.first->second = owned(cache, inline_value);
       }
@@ -492,11 +518,11 @@ void fill_shared_column(PivotCache& cache, std::uint32_t c, const ColumnInput& c
   std::vector<PivotCacheRecord>& records = cache.mutable_records();
   const std::vector<Value>& values = column.values;
   const std::vector<bool>& dates = column.dates;
-  std::unordered_map<std::string, std::uint32_t> index_of;
+  ItemMap<std::uint32_t> index_of;
   std::vector<std::size_t> source_pictures;
   for (std::size_t r = 0; r < records.size(); ++r) {
     const auto inserted =
-        index_of.emplace(item_key(values[r], dates[r]), static_cast<std::uint32_t>(field.shared_items.size()));
+        index_of.emplace(ItemKey{values[r], dates[r]}, static_cast<std::uint32_t>(field.shared_items.size()));
     if (inserted.second) {
       append_item(field, values[r].is_picture() ? Value::blank() : owned(cache, values[r]), dates[r], false, false);
       if (values[r].is_picture()) {
@@ -747,13 +773,13 @@ bool share_field_items(PivotCache& cache, std::size_t field) {
   for (PivotCacheRecord& record : records) {
     pin_cell_encodings(cache, record);
   }
-  std::unordered_map<std::string, std::uint32_t> index_of;
+  ItemMap<std::uint32_t> index_of;
   for (PivotCacheRecord& record : records) {
     const bool indexed = field < record.cell_is_index.size() && record.cell_is_index[field];
     const Value value = indexed || field >= record.cells.size() ? Value::blank() : record.cells[field];
     const bool is_date = value.is_number() && flag_at(record.cell_is_date, field);
     const auto inserted =
-        index_of.emplace(item_key(value, is_date), static_cast<std::uint32_t>(target.shared_items.size()));
+        index_of.emplace(ItemKey{value, is_date}, static_cast<std::uint32_t>(target.shared_items.size()));
     if (inserted.second) {
       append_item(target, value, is_date, false, false);
     }

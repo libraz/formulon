@@ -2336,8 +2336,8 @@ double DoubleFromBits(std::uint64_t bits) {
   return d;
 }
 
-// The allocation-free item comparison agrees with comparing the item fold's hash keys on every pair.
-TEST(PivotItemKey, SameItemKeyAgreesWithItemKeyEquality) {
+// Items the fold joins hash alike, on every pair.
+TEST(PivotItemKey, SameItemsHashAlike) {
   const std::vector<std::string> texts = {"abc",      "ABC",          "Abc", "abd",      "",
                                           " abc",     "\xC3\x9F",     "SS",  "\xCE\xA3", "\xCF\x83",
                                           "\xCF\x82", "\xEF\xBC\xA1", "a",   "\xFF",     "\xFF"};
@@ -2362,14 +2362,16 @@ TEST(PivotItemKey, SameItemKeyAgreesWithItemKeyEquality) {
     for (const bool a_date : {false, true}) {
       for (const Value& b : values) {
         for (const bool b_date : {false, true}) {
-          const bool keyed = pivot::detail::item_key(a, a_date) == pivot::detail::item_key(b, b_date);
-          EXPECT_EQ(pivot::detail::same_item_key(a, a_date, b, b_date), keyed);
-          equal_pairs += keyed ? 1 : 0;
+          const bool same = pivot::detail::same_item_key(a, a_date, b, b_date);
+          if (same) {
+            EXPECT_EQ(pivot::detail::item_hash(a, a_date), pivot::detail::item_hash(b, b_date));
+          }
+          equal_pairs += same ? 1 : 0;
         }
       }
     }
   }
-  // The fold joins distinct values, so the agreement is not only over identical pairs.
+  // The fold joins distinct values, so the hashes agree beyond identical pairs.
   EXPECT_TRUE(pivot::detail::same_item_key(Value::number(0.0), false, Value::number(-0.0), false));
   EXPECT_FALSE(pivot::detail::same_item_key(Value::number(1.5), true, Value::number(1.5), false));
   EXPECT_TRUE(pivot::detail::same_item_key(Value::text("abc"), false, Value::text("ABC"), false));

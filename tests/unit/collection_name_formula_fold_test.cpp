@@ -61,7 +61,7 @@ Workbook MakeTableBook() {
   return wb;
 }
 
-TEST(CollectionNameFormulaFold, FoldKeyAgreesWithEqual) {
+TEST(CollectionNameFormulaFold, FoldKeyAndHashAgreeWithEqual) {
   using std::string_view_literals::operator""sv;
   const std::vector<std::string_view> names = {
       "Abc"sv,      "aBC"sv,      "abd"sv,          ""sv,         "a\0b"sv,    "A\0B"sv, "Äpfel"sv,
@@ -72,6 +72,10 @@ TEST(CollectionNameFormulaFold, FoldKeyAgreesWithEqual) {
     for (std::string_view b : names) {
       EXPECT_EQ(collection_names::equal(a, b), collection_names::fold_key(a) == collection_names::fold_key(b))
           << testing::PrintToString(std::string(a)) << " vs " << testing::PrintToString(std::string(b));
+      if (collection_names::equal(a, b)) {
+        EXPECT_EQ(collection_names::fold_hash(a), collection_names::fold_hash(b))
+            << testing::PrintToString(std::string(a)) << " vs " << testing::PrintToString(std::string(b));
+      }
     }
   }
   EXPECT_TRUE(collection_names::equal("ÄBC", "äbc"));
