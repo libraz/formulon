@@ -54,6 +54,7 @@ using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::num_fmt_id_known;
+using formulon::c_api::parts::protection_from_c;
 using formulon::c_api::parts::set_binding_error;
 using formulon::c_api::parts::text_or_empty;
 using formulon::c_api::parts::validate;
@@ -134,6 +135,22 @@ fm_alignment_t alignment_to_c(const formulon::CellXf& xf) {
   out.justify_last_line = xf.justify_last_line ? 1 : 0;
   out.has_relative_indent = xf.has_relative_indent ? 1 : 0;
   out.relative_indent = xf.has_relative_indent ? xf.relative_indent : 0;
+  return out;
+}
+
+void protection_from_c(const fm_cell_protection_t& src, formulon::CellXf* out) {
+  out->has_locked = src.has_locked != 0;
+  out->locked = !out->has_locked || src.locked != 0;
+  out->has_hidden = src.has_hidden != 0;
+  out->hidden = out->has_hidden && src.hidden != 0;
+}
+
+fm_cell_protection_t protection_to_c(const formulon::CellXf& xf) {
+  fm_cell_protection_t out{};
+  out.has_locked = formulon::HasLocked(xf) ? 1 : 0;
+  out.locked = (!out.has_locked || xf.locked) ? 1 : 0;
+  out.has_hidden = formulon::HasHidden(xf) ? 1 : 0;
+  out.hidden = (out.has_hidden != 0 && xf.hidden) ? 1 : 0;
   return out;
 }
 
@@ -240,6 +257,20 @@ std::string alignment_key(const std::string& alignment_xml) {
   return key;
 }
 
+/// Dedup identity of a dxf's `<protection>`, derived like `alignment_key`.
+std::string protection_key(const std::string& protection_xml) {
+  if (protection_xml.empty()) {
+    return {};
+  }
+  formulon::CellXf protection;
+  if (!formulon::io::read_protection_xml(protection_xml, &protection)) {
+    return "raw:" + protection_xml;
+  }
+  std::string key;
+  formulon::io::append_protection_element(key, protection);
+  return key;
+}
+
 /// A dxf's engaged children are compared through the same writer-derived
 /// keys as the global tables, so a differential font that only differs in
 /// `<vertAlign>` or in an explicit `<b val="0"/>` is a distinct record.
@@ -249,7 +280,8 @@ bool dxf_records_equal(const formulon::DifferentialFormat& a, const formulon::Di
          (!a.has_fill || fill_records_equal(a.fill, b.fill)) && a.has_border == b.has_border &&
          (!a.has_border || border_records_equal(a.border, b.border)) && a.has_num_fmt == b.has_num_fmt &&
          (!a.has_num_fmt || (a.num_fmt_id == b.num_fmt_id && a.num_fmt_code == b.num_fmt_code)) &&
-         alignment_key(a.alignment_xml) == alignment_key(b.alignment_xml) && a.protection_xml == b.protection_xml;
+         alignment_key(a.alignment_xml) == alignment_key(b.alignment_xml) &&
+         protection_key(a.protection_xml) == protection_key(b.protection_xml);
 }
 
 /// Rejects an `<xf>` whose font / fill / border / number-format reference
@@ -300,11 +332,12 @@ formulon::CellXf cell_xf_from_c(const fm_cell_xf_t& record, std::uint32_t xf_id)
   candidate.apply_alignment = record.apply_alignment != 0;
   candidate.apply_protection = record.apply_protection != 0;
   candidate.quote_prefix = record.quote_prefix != 0;
-  // An omitted `<protection>` child canonicalizes to the schema defaults so
-  // ignored values cannot split otherwise identical records.
+  // An omitted `<protection>` child or attribute canonicalizes to the schema
+  // default so ignored values cannot split otherwise identical records.
   candidate.has_protection = record.has_protection != 0;
-  candidate.locked = !candidate.has_protection || record.locked != 0;
-  candidate.hidden = candidate.has_protection && record.hidden != 0;
+  if (candidate.has_protection) {
+    protection_from_c(record.protection, &candidate);
+  }
   return candidate;
 }
 
@@ -920,9 +953,7 @@ fm_status_t build_dxf(formulon::Workbook& workbook, const fm_dxf_t* record, form
       return rc;
     }
   }
-  if (auto rc = check_utf8(
-          {record->has_font != 0 ? record->font.name : nullptr, record->number_format, record->protection_xml});
-      rc != 0) {
+  if (auto rc = check_utf8({record->has_font != 0 ? record->font.name : nullptr, record->number_format}); rc != 0) {
     return rc;
   }
 
@@ -954,7 +985,12 @@ fm_status_t build_dxf(formulon::Workbook& workbook, const fm_dxf_t* record, form
     alignment_from_c(record->alignment, &alignment);
     formulon::io::append_alignment_element(candidate.alignment_xml, alignment);
   }
-  candidate.protection_xml = text_or_empty(record->protection_xml);
+  if (record->has_protection != 0) {
+    formulon::CellXf protection;
+    protection.has_protection = true;
+    protection_from_c(record->protection, &protection);
+    formulon::io::append_protection_element(candidate.protection_xml, protection);
+  }
 
   return 0;
 }

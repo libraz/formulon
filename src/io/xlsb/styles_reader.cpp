@@ -433,8 +433,11 @@ Expected<void, Error> DecodeXf(ByteSpan payload, XfTarget target, StylesTable& t
   xf.locked = (flags & kXfLocked) != 0U;
   xf.hidden = (flags & kXfHidden) != 0U;
   // `<protection>` is absent exactly when both halves hold their schema
-  // default (locked, not hidden); anything else has to be spelled out.
+  // default (locked, not hidden); anything else has to be spelled out, and
+  // then both attributes are stated.
   xf.has_protection = !xf.locked || xf.hidden;
+  xf.has_locked = xf.has_protection;
+  xf.has_hidden = xf.has_protection;
   xf.apply_number_format = (apply & kXfApplyNumberFormat) != 0U;
   xf.apply_font = (apply & kXfApplyFont) != 0U;
   xf.apply_fill = (apply & kXfApplyFill) != 0U;

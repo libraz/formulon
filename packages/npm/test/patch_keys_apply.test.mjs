@@ -465,7 +465,7 @@ const ALIGNMENT = {
 
 const PROTECTION = {
   ...formatType('protection'),
-  cases: { locked: k(FLIP), hidden: k(FLIP) },
+  cases: { locked: k(FLIP, { clear: true }), hidden: k(FLIP, { clear: true }) },
 };
 
 const CELL_FORMAT = {

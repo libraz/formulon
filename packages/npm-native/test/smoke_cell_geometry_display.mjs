@@ -16,8 +16,7 @@ test('getCellXf carries apply flags, quotePrefix and protection', async () => {
     applyFont: true,
     applyProtection: true,
     quotePrefix: true,
-    locked: false,
-    hidden: true,
+    protection: { locked: false, hidden: true },
   });
   const xf = wb.ooxml.getCellXf(added);
   assert.equal(xf.applyNumberFormat, true);
@@ -27,13 +26,11 @@ test('getCellXf carries apply flags, quotePrefix and protection', async () => {
   assert.equal(xf.applyAlignment, false);
   assert.equal(xf.applyProtection, true);
   assert.equal(xf.quotePrefix, true);
-  assert.equal(xf.locked, false);
-  assert.equal(xf.hidden, true);
+  assert.deepEqual(xf.protection, { locked: false, hidden: true });
 
   const plain = wb.ooxml.getCellXf(0);
-  // Without a protection element both read null: the default (locked) applies.
-  assert.equal(plain.locked, null);
-  assert.equal(plain.hidden, null);
+  // Without a protection element the record reads null: the default (locked) applies.
+  assert.equal(plain.protection, null);
   assert.equal(plain.quotePrefix, false);
 
   assert.throws(() => wb.ooxml.getCellXf(99999), isFormulonError);

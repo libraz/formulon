@@ -279,6 +279,96 @@ class StyleTests(unittest.TestCase):
             ws.update_cell_format("B2", alignment={"horizontal": None})
             self.assertIsNone(xf_of("B2").alignment)
 
+    def test_a_protection_states_exactly_the_attributes_it_is_given(self) -> None:
+        fixture = [
+            (CellProtection(), CellProtection(None, None)),
+            (CellProtection(locked=True), CellProtection(True, None)),
+            (CellProtection(hidden=False), CellProtection(None, False)),
+            (CellProtection(locked=False, hidden=True), CellProtection(False, True)),
+        ]
+        base = {"font_index": 0, "fill_index": 0, "border_index": 0, "num_fmt_id": 0}
+        with Workbook.create_default() as wb:
+            xfs = set()
+            dxfs = set()
+            for given, read in fixture:
+                xf_index = wb.ooxml.add_cell_xf(CellXfInput(**base, protection=given))
+                self.assertEqual(wb.ooxml.get_cell_xf(xf_index).protection, read)
+                self.assertEqual(wb.ooxml.add_cell_xf(wb.ooxml.get_cell_xf(xf_index)), xf_index)
+                xfs.add(xf_index)
+                dxf_index = wb.ooxml.add_dxf(DxfInput(font=Font(bold=True), protection=given))
+                self.assertEqual(wb.ooxml.get_dxf(dxf_index).protection, read)
+                self.assertEqual(wb.ooxml.add_dxf(wb.ooxml.get_dxf(dxf_index)), dxf_index)
+                dxfs.add(dxf_index)
+            self.assertEqual(len(xfs), len(fixture))
+            self.assertEqual(len(dxfs), len(fixture))
+            # No protection is none: neither an empty element nor a stated default.
+            none = wb.ooxml.add_cell_xf(CellXfInput(**base))
+            self.assertNotIn(none, xfs)
+            self.assertIsNone(wb.ooxml.get_cell_xf(none).protection)
+            none_dxf = wb.ooxml.add_dxf(DxfInput(font=Font(bold=True)))
+            self.assertNotIn(none_dxf, dxfs)
+            self.assertIsNone(wb.ooxml.get_dxf(none_dxf).protection)
+
+    def test_a_flat_protection_keyword_is_a_type_error(self) -> None:
+        with self.assertRaises(TypeError):
+            CellXfInput(font_index=0, fill_index=0, border_index=0, num_fmt_id=0, locked=False)  # type: ignore[call-arg]
+
+    def test_a_protection_that_is_not_a_boolean_is_refused(self) -> None:
+        with Workbook.create_default() as wb:
+            with self.assertRaises(TypeError):
+                wb.ooxml.add_dxf(DxfInput(protection=CellProtection(locked=1)))  # type: ignore[arg-type]
+            with self.assertRaises(TypeError):
+                wb.ooxml.add_cell_xf(
+                    CellXfInput(
+                        font_index=0,
+                        fill_index=0,
+                        border_index=0,
+                        num_fmt_id=0,
+                        protection=CellProtection(hidden="yes"),  # type: ignore[arg-type]
+                    )
+                )
+
+    def test_a_cell_format_reports_the_protection_it_states(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            self.assertEqual(ws.get_cell_format("A1").protection, CellProtection())
+            ws.update_cell_format("A1", protection={"locked": False})
+            self.assertEqual(ws.get_cell_format("A1").protection, CellProtection(locked=False))
+
+    def test_a_protection_patch_clears_a_stated_attribute(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            ws.update_cell_format("B2", protection={"locked": False, "hidden": True})
+            ws.update_cell_format("B2", protection={"locked": None})
+            self.assertEqual(ws.get_cell_format("B2").protection, CellProtection(hidden=True))
+
+    def test_a_read_protection_passed_back_copies_it_exactly(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            ws.update_cell_format("A1", protection={"hidden": False})
+            ws.update_cell_format("C3", protection={"locked": False})
+            ws.update_cell_format("C3", protection=ws.get_cell_format("A1").protection)
+            self.assertEqual(ws.get_cell_format("C3").protection, ws.get_cell_format("A1").protection)
+            self.assertIsNone(ws.get_cell_format("C3").protection.locked)
+
+    def test_a_clear_only_patch_neither_states_apply_protection_nor_leaves_an_element(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+
+            def xf_of(cell: str):
+                return wb.ooxml.get_cell_xf(ws.ooxml.get_effective_style(cell).xf_index)
+
+            ws.update_cell_format("A1", protection={"locked": None})
+            self.assertFalse(xf_of("A1").apply_protection)
+            self.assertIsNone(xf_of("A1").protection)
+            self.assertEqual(ws.get_cell_format("A1").protection, CellProtection())
+
+            ws.update_cell_format("B2", protection={"locked": False})
+            self.assertTrue(xf_of("B2").apply_protection)
+            ws.update_cell_format("B2", protection={"locked": None})
+            self.assertIsNone(xf_of("B2").protection)
+            self.assertTrue(xf_of("B2").apply_protection)
+
     def test_selector_colours_survive_get_add_identity_and_save_load(self) -> None:
         theme = Color(kind=2, theme=3, tint=16383 / 32767)
         indexed = Color(kind=3, indexed=9)

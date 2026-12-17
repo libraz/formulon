@@ -56,7 +56,9 @@ namespace io {
 /// Explicitly present but empty `<alignment/>` children are retained via
 /// `CellXf::has_alignment`, including when all alignment values are defaults.
 /// The four `CellXf::has_*` alignment-attribute flags likewise preserve
-/// explicit schema defaults such as `horizontal="general"` and `wrapText="0"`.
+/// explicit schema defaults such as `horizontal="general"` and `wrapText="0"`,
+/// and `CellXf::has_locked` / `has_hidden` preserve an explicit `locked="1"` or
+/// `hidden="0"`.
 ///
 /// `dxf_plan` selects and orders the `<dxf>` records; null writes every model
 /// dxf. Every `dxfId` is written as a model index; the caller rewrites the part
@@ -98,6 +100,11 @@ std::uint32_t intern_border(StylesTable& table, BorderRecord candidate);
 /// Appends `xf`'s alignment as the `<alignment>` element `write_styles` emits for it, stating each attribute
 /// whose presence the `Has*` helpers in `styles.h` report; the element is written even when it states nothing.
 void append_alignment_element(std::string& out, const CellXf& xf);
+
+/// Appends `xf`'s protection as the `<protection>` element `write_styles` emits for it, stating each attribute
+/// whose presence `HasLocked` / `HasHidden` report, `locked` first; the element is written even when it states
+/// nothing.
+void append_protection_element(std::string& out, const CellXf& xf);
 
 /// The children `write_styles` emits inside `dxf`'s `<dxf>` element, without
 /// the element itself; empty for a record that sets nothing.

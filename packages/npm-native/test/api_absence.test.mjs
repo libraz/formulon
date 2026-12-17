@@ -217,10 +217,11 @@ test('a differential format reads null for the groups it does not carry and pass
 test('a cell format reads null for attributes it leaves unstated and passes back to addCellXf', async () => {
   await withWorkbook((wb) => {
     const xf = wb.ooxml.getCellXf(0);
-    for (const key of ['alignment', 'locked', 'hidden']) {
+    for (const key of ['alignment', 'protection']) {
       assert.equal(key in xf, true, key);
     }
     assert.equal(xf.alignment, null);
+    assert.equal(xf.protection, null);
     assert.equal(wb.ooxml.addCellXf(xf), 0);
   });
 });

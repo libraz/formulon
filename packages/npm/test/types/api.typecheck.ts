@@ -79,6 +79,7 @@ import createFormulon, {
   type CfTimePeriodRuleInput,
   type CfTop10RuleInput,
   type EffectiveBorders,
+  type EffectiveProtection,
   type HeaderFooterInput,
   type HeaderFooterPatch,
   type PrintOptionsInput,
@@ -824,6 +825,8 @@ export function styleRecordSetters(): void {
   // @ts-expect-error a border record is not a fill
   ooxml.setFill(1, ooxml.getBorder(1));
   const borders: EffectiveBorders = sheet.ooxml.getEffectiveStyle('A1').borders;
+  const resolved: EffectiveProtection = sheet.ooxml.getEffectiveStyle('A1').protection;
+  void resolved;
   const left: ResolvedColor = borders.left;
   // @ts-expect-error a returned record is read-only
   borders.left = left;
@@ -1071,7 +1074,7 @@ export function chartMembers(chart: Chart): void {
 export function styleRecords(dxf: Dxf): void {
   const code: string | null = dxf.numberFormat;
   const alignment = dxf.alignment?.horizontal;
-  const locked = dxf.protection?.locked;
+  const locked: boolean | null | undefined = dxf.protection?.locked;
   void [code, alignment, locked];
   // @ts-expect-error the format code is `numberFormat`
   void dxf.numFmt;
@@ -1111,6 +1114,11 @@ export function styleRecords(dxf: Dxf): void {
     alignment: { horizontal: 1, vertical: 2, wrapText: false },
   } as const;
   wb.ooxml.addCellXf({ ...xfBase });
+  wb.ooxml.addCellXf({ ...xfBase, protection: { locked: false, hidden: null } });
+  wb.ooxml.addCellXf({ ...xfBase, protection: xf.protection });
+  wb.ooxml.addDxf({ protection: dxf.protection });
+  // @ts-expect-error the protection keys live under `protection`
+  wb.ooxml.addCellXf({ ...xfBase, locked: true });
   // @ts-expect-error the alignment keys live under `alignment`
   wb.ooxml.addCellXf({ ...xfBase, wrapText: true });
   // @ts-expect-error the has* flags are gone
@@ -1126,6 +1134,11 @@ export function styleRecords(dxf: Dxf): void {
   void fill.fg;
   // @ts-expect-error renamed to `argb`
   void foreground.rgb;
+  // @ts-expect-error the protection keys live under `protection`
+  void xf.locked;
+  const lockedState: boolean | null | undefined = xf.protection?.locked;
+  const formatState: boolean | null = format.protection.locked;
+  void [lockedState, formatState];
   // @ts-expect-error the alignment keys live under `alignment`
   void xf.horizontal;
   // @ts-expect-error renamed to `horizontal`

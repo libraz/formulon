@@ -95,6 +95,10 @@ bool states_any(const fm_cell_protection_patch_t& p) noexcept {
   return states(p.locked_op) || states(p.hidden_op);
 }
 
+bool sets_any(const fm_cell_protection_patch_t& p) noexcept {
+  return patch_op_is_set(p.locked_op) || patch_op_is_set(p.hidden_op);
+}
+
 // ---- validation -------------------------------------------------------------------------------------------------
 
 // `value` is an ordinal of `0..max` when `op` sets it.
@@ -288,7 +292,7 @@ fm_status_t validate_alignment(const fm_alignment_patch_t& p) {
 }
 
 fm_status_t validate_protection(const fm_cell_protection_patch_t& p) {
-  return check_ops({{p.locked_op, "protection.locked"}, {p.hidden_op, "protection.hidden"}}, false);
+  return check_ops({{p.locked_op, "protection.locked"}, {p.hidden_op, "protection.hidden"}}, true);
 }
 
 // ---- merging ----------------------------------------------------------------------------------------------------
@@ -438,9 +442,9 @@ bool states_alignment_attribute(formulon::CellXf xf) noexcept {
   return formulon::HasAlignment(xf);
 }
 
-// SET states an attribute; CLEAR returns it to omitted and its value to the schema default.
+// SET states an attribute; CLEAR returns it to omitted and its value to `absent`, the schema default.
 template <typename T, typename V>
-void apply_alignment_op(fm_patch_op_t op, V value, T absent, bool* has, T* field) noexcept {
+void apply_stated_op(fm_patch_op_t op, V value, T absent, bool* has, T* field) noexcept {
   if (patch_op_is_set(op)) {
     *has = true;
     *field = static_cast<T>(value);
@@ -455,30 +459,35 @@ void apply_alignment_op(fm_patch_op_t op, V value, T absent, bool* has, T* field
 void merge_alignment(formulon::CellXf* xf, const fm_alignment_patch_t& p) {
   const bool had_element = formulon::HasAlignment(*xf);
   const bool stated_before = states_alignment_attribute(*xf);
-  apply_alignment_op<std::uint8_t>(p.horizontal_op, p.horizontal, 0U, &xf->has_horizontal_align, &xf->horizontal_align);
-  apply_alignment_op<std::uint8_t>(p.vertical_op, p.vertical, 2U, &xf->has_vertical_align, &xf->vertical_align);
+  apply_stated_op<std::uint8_t>(p.horizontal_op, p.horizontal, 0U, &xf->has_horizontal_align, &xf->horizontal_align);
+  apply_stated_op<std::uint8_t>(p.vertical_op, p.vertical, 2U, &xf->has_vertical_align, &xf->vertical_align);
   apply_toggle(p.wrap_text_op, p.wrap_text, &xf->has_wrap_text, &xf->wrap_text);
   apply_toggle(p.shrink_to_fit_op, p.shrink_to_fit, &xf->has_shrink_to_fit, &xf->shrink_to_fit);
-  apply_alignment_op<std::uint32_t>(p.indent_op, p.indent, 0U, &xf->has_indent, &xf->indent);
-  apply_alignment_op<std::uint32_t>(p.text_rotation_op, p.text_rotation, 0U, &xf->has_text_rotation,
-                                    &xf->text_rotation);
-  apply_alignment_op<std::uint32_t>(p.reading_order_op, p.reading_order, 0U, &xf->has_reading_order,
-                                    &xf->reading_order);
+  apply_stated_op<std::uint32_t>(p.indent_op, p.indent, 0U, &xf->has_indent, &xf->indent);
+  apply_stated_op<std::uint32_t>(p.text_rotation_op, p.text_rotation, 0U, &xf->has_text_rotation, &xf->text_rotation);
+  apply_stated_op<std::uint32_t>(p.reading_order_op, p.reading_order, 0U, &xf->has_reading_order, &xf->reading_order);
   apply_toggle(p.justify_last_line_op, p.justify_last_line, &xf->has_justify_last_line, &xf->justify_last_line);
-  apply_alignment_op<std::int32_t>(p.relative_indent_op, p.relative_indent, 0, &xf->has_relative_indent,
-                                   &xf->relative_indent);
+  apply_stated_op<std::int32_t>(p.relative_indent_op, p.relative_indent, 0, &xf->has_relative_indent,
+                                &xf->relative_indent);
   const bool stated_after = states_alignment_attribute(*xf);
   xf->has_alignment = stated_after || (had_element && !stated_before);
 }
 
+// Whether `xf` states a protection attribute; an empty `<protection/>` states none.
+bool states_protection_attribute(formulon::CellXf xf) noexcept {
+  xf.has_protection = true;
+  return formulon::HasLocked(xf) || formulon::HasHidden(xf);
+}
+
+// A clear that leaves no stated attribute drops the `<protection>` element; an empty one the patch only clears
+// stays.
 void merge_protection(formulon::CellXf* xf, const fm_cell_protection_patch_t& p) {
-  xf->has_protection = true;
-  if (patch_op_is_set(p.locked_op)) {
-    xf->locked = p.locked != 0;
-  }
-  if (patch_op_is_set(p.hidden_op)) {
-    xf->hidden = p.hidden != 0;
-  }
+  const bool had_element = xf->has_protection;
+  const bool stated_before = had_element && states_protection_attribute(*xf);
+  apply_stated_op<bool>(p.locked_op, p.locked, true, &xf->has_locked, &xf->locked);
+  apply_stated_op<bool>(p.hidden_op, p.hidden, false, &xf->has_hidden, &xf->hidden);
+  const bool stated_after = states_protection_attribute(*xf);
+  xf->has_protection = stated_after || (had_element && !stated_before);
 }
 
 // `table[index]`, or a default record for an index past the table (a package that left the table short).
@@ -597,7 +606,8 @@ extern "C" fm_status_t fm_sheet_update_cell_format(fm_workbook_t* wb, size_t she
       merge_alignment(&xf, patch->alignment);
     }
     if (protection) {
-      xf.apply_protection = true;
+      // A patch that only clears protection leaves `applyProtection` as it is.
+      xf.apply_protection = xf.apply_protection || sets_any(patch->protection);
       merge_protection(&xf, patch->protection);
     }
     map.push_back({base, formulon::intern_cell_xf(styles, std::move(xf))});

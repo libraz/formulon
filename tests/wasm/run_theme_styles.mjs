@@ -155,8 +155,7 @@ export function registerThemeStyles(Module, test) {
         fillIndex: fill,
         borderIndex: 0,
         numFmtId: 14,
-        locked: false,
-        hidden: true,
+        protection: { locked: false, hidden: true },
       });
       wb.setCellXfIndex(0, 0, 0, xf);
 

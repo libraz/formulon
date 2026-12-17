@@ -413,7 +413,13 @@ static_assert(offsetof(fm_alignment_t, justify_last_line) == 60U);
 static_assert(offsetof(fm_alignment_t, has_relative_indent) == 64U);
 static_assert(offsetof(fm_alignment_t, relative_indent) == 68U);
 
-static_assert(sizeof(fm_cell_xf_t) == 136U);
+static_assert(sizeof(fm_cell_protection_t) == 16U);
+static_assert(offsetof(fm_cell_protection_t, has_locked) == 0U);
+static_assert(offsetof(fm_cell_protection_t, locked) == 4U);
+static_assert(offsetof(fm_cell_protection_t, has_hidden) == 8U);
+static_assert(offsetof(fm_cell_protection_t, hidden) == 12U);
+
+static_assert(sizeof(fm_cell_xf_t) == 144U);
 static_assert(offsetof(fm_cell_xf_t, font_index) == 0U);
 static_assert(offsetof(fm_cell_xf_t, fill_index) == 4U);
 static_assert(offsetof(fm_cell_xf_t, border_index) == 8U);
@@ -429,8 +435,7 @@ static_assert(offsetof(fm_cell_xf_t, apply_alignment) == 112U);
 static_assert(offsetof(fm_cell_xf_t, apply_protection) == 116U);
 static_assert(offsetof(fm_cell_xf_t, quote_prefix) == 120U);
 static_assert(offsetof(fm_cell_xf_t, has_protection) == 124U);
-static_assert(offsetof(fm_cell_xf_t, locked) == 128U);
-static_assert(offsetof(fm_cell_xf_t, hidden) == 132U);
+static_assert(offsetof(fm_cell_xf_t, protection) == 128U);
 
 static_assert(sizeof(fm_color_t) == 24U);
 static_assert(offsetof(fm_color_t, tint) == 0U);

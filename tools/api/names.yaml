@@ -15815,11 +15815,17 @@ entries:
     exception: "Python takes the Alignment record as input; JS needs an input type whose keys may be omitted"
   record.cell_protection:
     kind: record
-    role: result
+    role: both
+    c: fm_cell_protection_t
     js: CellProtection
     py: CellProtection
-    surfaces: [wasm, native, py]
-    exception: "the protection group of a CellFormat; C carries it as fields of fm_cell_xf_t"
+    surfaces: [c, wasm, native, py]
+  record.cell_protection_input:
+    kind: record
+    role: input
+    js: CellProtectionInput
+    surfaces: [wasm, native]
+    exception: "Python takes the CellProtection record as input; JS needs an input type whose keys may be omitted"
   record.cell_format_patch:
     kind: record
     role: patch
@@ -15873,6 +15879,7 @@ entries:
     js: CellProtectionPatch
     py: CellProtectionPatch
     surfaces: [c, wasm, native, py]
+    clearable: [locked, hidden]
   record.phonetic_properties_input:
     kind: record
     role: input
@@ -18684,10 +18691,11 @@ entries:
   field.dxf_record_protection:
     kind: field
     record: record.dxf_record
+    c: protection
     js: protection
-    surfaces: [wasm, native]
+    surfaces: [c, wasm, native]
     closes: R8.js
-    was: { js: protectionXml }
+    was: { c: protection_xml, js: protectionXml }
   field.differential_format_number_format:
     kind: field
     record: record.differential_format
@@ -19923,6 +19931,12 @@ entries:
     js: DrawingAnchorInput
     py: DrawingAnchorInput
     a1_exempt: { fields: [fromRow, fromCol, toRow, toCol], reason: "a two-cell drawing anchor; each cell pairs with an EMU offset" }
+    surfaces: [wasm, native, py]
+  record.effective_protection:
+    kind: record
+    role: result
+    js: EffectiveProtection
+    py: EffectiveProtection
     surfaces: [wasm, native, py]
   record.effective_borders:
     kind: record

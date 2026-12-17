@@ -449,8 +449,7 @@ PrecedenceXfs AddPrecedenceXfs(fm_workbook_t* wb) {
   cell.border_index = static_cast<uint32_t>(border_index);
   cell.num_fmt_id = 14;
   cell.has_protection = 1;
-  cell.locked = 0;
-  cell.hidden = 1;
+  cell.protection = {1, 0, 1, 1};
   EXPECT_EQ(fm_workbook_add_cell_xf(wb, &cell, &out.cell), 0);
   fm_cell_xf_t row{};
   row.num_fmt_id = 10;

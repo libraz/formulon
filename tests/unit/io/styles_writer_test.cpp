@@ -675,7 +675,70 @@ TEST(StylesWriter, EmitsCellXfProtection) {
   table.cell_xfs.push_back(unlocked);
 
   const std::string xml = write_styles(table);
-  EXPECT_NE(xml.find("<protection locked=\"0\" hidden=\"0\"/>"), std::string::npos);
+  EXPECT_NE(xml.find("<protection locked=\"0\"/>"), std::string::npos);
+}
+
+TEST(StylesWriter, EmitsOnlyTheStatedProtectionAttributes) {
+  // `<protection/>`, `locked="1"`, `hidden="0"` and `locked="0" hidden="1"`: a stated default is written,
+  // an unstated attribute is not.
+  StylesTable table;
+  CellXf empty;
+  empty.has_protection = true;
+  table.cell_xfs.push_back(empty);
+  CellXf locked;
+  locked.has_protection = true;
+  locked.has_locked = true;
+  table.cell_xfs.push_back(locked);
+  CellXf visible;
+  visible.has_protection = true;
+  visible.has_hidden = true;
+  table.cell_xfs.push_back(visible);
+  CellXf both;
+  both.has_protection = true;
+  both.has_locked = true;
+  both.locked = false;
+  both.has_hidden = true;
+  both.hidden = true;
+  table.cell_xfs.push_back(both);
+
+  const std::string xml = write_styles(table);
+  EXPECT_NE(xml.find("<protection/>"), std::string::npos) << xml;
+  EXPECT_NE(xml.find("<protection locked=\"1\"/>"), std::string::npos) << xml;
+  EXPECT_NE(xml.find("<protection hidden=\"0\"/>"), std::string::npos) << xml;
+  EXPECT_NE(xml.find("<protection locked=\"0\" hidden=\"1\"/>"), std::string::npos) << xml;
+}
+
+TEST(StylesWriter, ProtectionPresenceRoundTrips) {
+  StylesTable original;
+  CellXf empty;
+  empty.has_protection = true;
+  original.cell_xfs.push_back(empty);
+  CellXf locked;
+  locked.has_protection = true;
+  locked.has_locked = true;
+  original.cell_xfs.push_back(locked);
+  CellXf visible;
+  visible.has_protection = true;
+  visible.has_hidden = true;
+  original.cell_xfs.push_back(visible);
+
+  const std::string xml = write_styles(original);
+  std::vector<std::uint8_t> bytes(xml.begin(), xml.end());
+  auto round_or = read_styles(bytes);
+  ASSERT_TRUE(static_cast<bool>(round_or)) << "read failed: " << round_or.error().message;
+  const StylesTable& rt = round_or.value();
+  ASSERT_EQ(rt.cell_xfs.size(), 3U);
+  for (const CellXf& xf : rt.cell_xfs) {
+    EXPECT_TRUE(xf.has_protection);
+  }
+  EXPECT_FALSE(rt.cell_xfs[0].has_locked);
+  EXPECT_FALSE(rt.cell_xfs[0].has_hidden);
+  EXPECT_TRUE(rt.cell_xfs[1].has_locked);
+  EXPECT_TRUE(rt.cell_xfs[1].locked);
+  EXPECT_FALSE(rt.cell_xfs[1].has_hidden);
+  EXPECT_FALSE(rt.cell_xfs[2].has_locked);
+  EXPECT_TRUE(rt.cell_xfs[2].has_hidden);
+  EXPECT_FALSE(rt.cell_xfs[2].hidden);
 }
 
 TEST(StylesWriter, OmitsProtectionWhenAbsent) {
@@ -886,8 +949,7 @@ TEST(StylesWriter, UnmodelledBorderAndXfContentSurvivesReadAndWrite) {
   const std::string xml = write_styles(read_or.value());
   EXPECT_NE(xml.find("pivotButton=\"1\""), std::string::npos) << xml;
   EXPECT_NE(xml.find("<border outline=\"0\"><start style=\"thin\"/><end/><left/>"), std::string::npos) << xml;
-  EXPECT_NE(xml.find("<protection locked=\"0\" hidden=\"0\"/><extLst><ext uri=\"{TEST}\"/></extLst></xf>"),
-            std::string::npos)
+  EXPECT_NE(xml.find("<protection locked=\"0\"/><extLst><ext uri=\"{TEST}\"/></extLst></xf>"), std::string::npos)
       << xml;
   const std::size_t diagonal = xml.find("<diagonal/><vertical style=\"thin\">");
   const std::size_t horizontal = xml.find("<horizontal style=\"thin\">");

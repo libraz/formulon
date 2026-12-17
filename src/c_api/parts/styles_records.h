@@ -58,6 +58,14 @@ void alignment_from_c(const fm_alignment_t& src, formulon::CellXf* out);
 // The alignment `xf` states under the writer's `Has*` presence rules; an omitted attribute reads as the default.
 fm_alignment_t alignment_to_c(const formulon::CellXf& xf);
 
+// Copies the attributes `src` states into `out`'s protection fields; an omitted one takes the schema default.
+// `out->has_protection` is left as it is.
+void protection_from_c(const fm_cell_protection_t& src, formulon::CellXf* out);
+
+// The protection `xf` states under the writer's `HasLocked` / `HasHidden` rules; an omitted attribute reads as the
+// default.
+fm_cell_protection_t protection_to_c(const formulon::CellXf& xf);
+
 // A colour specification from the caller. An out-of-range `kind` degrades to `kNone`; `out_argb` receives the
 // record's legacy ARGB field.
 formulon::ColorSpec color_from_c(fm_color_t src, std::uint32_t* out_argb);

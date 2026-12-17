@@ -34,6 +34,12 @@ Expected<DifferentialFormat, Error> read_dxf(const pugi::xml_node& dxf);
 /// element; false when something was skipped or `xml` is not an `<alignment>` element.
 bool read_alignment_xml(std::string_view xml, CellXf* out);
 
+/// Reads a serialized `<protection>` element (a dxf's `protection_xml`) into the protection fields of `out`,
+/// setting `has_protection`. An attribute that is malformed or not held by the model is skipped. Returns true when
+/// every attribute was read and the element has no children, so `out` writes back the same element; false when
+/// something was skipped or `xml` is not a `<protection>` element.
+bool read_protection_xml(std::string_view xml, CellXf* out);
+
 /// Decodes one `CT_Font` element, or the `CT_RPrElt` run properties of a rich
 /// text run, which name the font `<rFont>`. Fails with `kIoSheetCorrupt` when
 /// `<family>` or `<charset>` is not an `xsd:int`, as Excel refuses the file.

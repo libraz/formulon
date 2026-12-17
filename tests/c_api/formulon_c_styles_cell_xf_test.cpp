@@ -372,8 +372,7 @@ fm_cell_xf_t MakeFlaggedXf() {
   xf.apply_protection = 1;
   xf.quote_prefix = 1;
   xf.has_protection = 1;
-  xf.locked = 0;
-  xf.hidden = 1;
+  xf.protection = {1, 0, 1, 1};
   return xf;
 }
 
@@ -386,8 +385,10 @@ void ExpectFlagged(const fm_cell_xf_t& xf) {
   EXPECT_EQ(xf.apply_protection, 1);
   EXPECT_EQ(xf.quote_prefix, 1);
   EXPECT_EQ(xf.has_protection, 1);
-  EXPECT_EQ(xf.locked, 0);
-  EXPECT_EQ(xf.hidden, 1);
+  EXPECT_EQ(xf.protection.has_locked, 1);
+  EXPECT_EQ(xf.protection.locked, 0);
+  EXPECT_EQ(xf.protection.has_hidden, 1);
+  EXPECT_EQ(xf.protection.hidden, 1);
 }
 
 // What a reload reads for a `MakeFlaggedXf` record saved under the default style: a save writes an
@@ -401,8 +402,10 @@ void ExpectSavedUnderDefaultStyle(const fm_cell_xf_t& xf) {
   EXPECT_EQ(xf.apply_protection, 1);
   EXPECT_EQ(xf.quote_prefix, 1);
   EXPECT_EQ(xf.has_protection, 1);
-  EXPECT_EQ(xf.locked, 0);
-  EXPECT_EQ(xf.hidden, 1);
+  EXPECT_EQ(xf.protection.has_locked, 1);
+  EXPECT_EQ(xf.protection.locked, 0);
+  EXPECT_EQ(xf.protection.has_hidden, 1);
+  EXPECT_EQ(xf.protection.hidden, 1);
 }
 
 }  // namespace
@@ -451,8 +454,8 @@ TEST(FormulonCApiStyles, XfApplyFlagsAreWrittenAgainstTheParentStyle) {
   EXPECT_EQ(style_after.apply_alignment, 0);
   EXPECT_EQ(style_after.apply_protection, 0);
   EXPECT_EQ(style_after.has_protection, 1);
-  EXPECT_EQ(style_after.locked, 0);
-  EXPECT_EQ(style_after.hidden, 1);
+  EXPECT_EQ(style_after.protection.locked, 0);
+  EXPECT_EQ(style_after.protection.hidden, 1);
 }
 
 TEST(FormulonCApiStyles, XfProtectionDistinguishesDedup) {
@@ -460,28 +463,28 @@ TEST(FormulonCApiStyles, XfProtectionDistinguishesDedup) {
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   fm_cell_xf_t locked{};
   locked.has_protection = 1;
-  locked.locked = 1;
+  locked.protection.has_locked = 1;
+  locked.protection.locked = 1;
   fm_cell_xf_t unlocked = locked;
-  unlocked.locked = 0;
+  unlocked.protection.locked = 0;
   std::uint32_t a = 0;
   std::uint32_t b = 0;
   ASSERT_EQ(fm_workbook_add_cell_xf(wb.handle, &locked, &a), 0);
   ASSERT_EQ(fm_workbook_add_cell_xf(wb.handle, &unlocked, &b), 0);
   EXPECT_NE(a, b);
 
-  // Without the child, `locked` / `hidden` are ignored: the record
-  // deduplicates with the default XF and reads back the schema defaults.
+  // Without the child, `protection` is ignored: the record
+  // deduplicates with the default XF and reads back no protection.
   fm_cell_xf_t absent{};
-  absent.locked = 0;
-  absent.hidden = 1;
+  absent.protection = {1, 0, 1, 1};
   std::uint32_t c = 99;
   ASSERT_EQ(fm_workbook_add_cell_xf(wb.handle, &absent, &c), 0);
   EXPECT_EQ(c, 0U);
   fm_cell_xf_t got{};
   ASSERT_EQ(fm_workbook_get_cell_xf_at(wb.handle, c, &got), 0);
   EXPECT_EQ(got.has_protection, 0);
-  EXPECT_EQ(got.locked, 1);
-  EXPECT_EQ(got.hidden, 0);
+  EXPECT_EQ(got.protection.has_locked, 0);
+  EXPECT_EQ(got.protection.has_hidden, 0);
 }
 
 TEST(FormulonCApiStyles, ResetXfIndexRestoresColumnInheritance) {

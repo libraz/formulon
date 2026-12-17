@@ -94,6 +94,7 @@ set(FORMULON_C_API_TEST_SOURCES
   formulon_c_structured_ref_test.cpp
   formulon_c_array_formula_test.cpp
   formulon_c_styles_alignment_test.cpp
+  formulon_c_styles_protection_test.cpp
   formulon_c_styles_cell_xf_test.cpp
   formulon_c_styles_dxf_test.cpp
   formulon_c_styles_fills_borders_test.cpp

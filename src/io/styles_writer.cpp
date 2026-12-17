@@ -328,13 +328,8 @@ void AppendXfBody(std::string& out, const CellXf& xf, std::optional<std::uint32_
     append_alignment_element(out, xf);
   }
   if (xf.has_protection) {
-    // Child order in CT_Xf is alignment then protection. Both defaults
-    // (locked=1, hidden=0) are emitted explicitly so the element survives
-    // a re-read even when it matches the schema default.
-    out.append("<protection");
-    emit_xsd_bool_attr(out, "locked", xf.locked);
-    emit_xsd_bool_attr(out, "hidden", xf.hidden);
-    out.append("/>");
+    // Child order in CT_Xf is alignment then protection.
+    append_protection_element(out, xf);
   }
   out.append(xf.trailing_children_xml);
   out.append("</xf>\n");
@@ -699,6 +694,17 @@ void append_alignment_element(std::string& out, const CellXf& xf) {
   }
   if (xf.has_reading_order) {
     append_xml_attr_uint(out, "readingOrder", xf.reading_order);
+  }
+  out.append("/>");
+}
+
+void append_protection_element(std::string& out, const CellXf& xf) {
+  out.append("<protection");
+  if (HasLocked(xf)) {
+    emit_xsd_bool_attr(out, "locked", xf.locked);
+  }
+  if (HasHidden(xf)) {
+    emit_xsd_bool_attr(out, "hidden", xf.hidden);
   }
   out.append("/>");
 }

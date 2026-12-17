@@ -13435,6 +13435,26 @@ typedef struct {
 } fm_alignment_t;
 
 /**
+ * @brief The `<protection>` child of an xf or a differential format.
+ *
+ * Frozen value type: no `struct_size`. Each `has_*` flag says whether its
+ * attribute is stated; a value whose flag is 0 is ignored on input and reads
+ * as the schema default (locked, not hidden). A stated value is written as
+ * stated, even when it equals the default. The fields follow
+ * `fm_cell_protection_patch_t`.
+ */
+typedef struct {
+  /** 1 when `locked` is stated; 0 means the attribute is omitted. */
+  int32_t has_locked;
+  /** Whether cells are locked once the sheet is protected. */
+  int32_t locked;
+  /** 1 when `hidden` is stated; 0 means the attribute is omitted. */
+  int32_t has_hidden;
+  /** Whether the formula is hidden once the sheet is protected. */
+  int32_t hidden;
+} fm_cell_protection_t;
+
+/**
  * @brief Plain-data projection of a `formulon::io::CellXf` record.
  *
  * Frozen value type (an element of `fm_styles_batch_spec_t`): no
@@ -13446,10 +13466,10 @@ typedef struct {
  * attribute is an empty `<alignment/>`. A zero-initialized record therefore
  * means an omitted alignment child and is deduplicated with the default XF.
  *
- * When `has_protection` is zero `locked` / `hidden` are ignored on insertion
- * and getters report the model defaults (`locked=1`, `hidden=0`). The
- * protection fields take part in XF deduplication, so two records differing
- * only in protection stay distinct.
+ * `has_protection` is authoritative on input as well: 0 ignores `protection`,
+ * and 1 with no stated attribute is an empty `<protection/>`. The protection
+ * attributes take part in XF deduplication, so two records differing only in
+ * protection stay distinct.
  *
  * Bindings copy the struct out of the workbook's styles table; subsequent
  * mutations to the workbook do not invalidate the copy.
@@ -13483,14 +13503,10 @@ typedef struct {
   int32_t apply_protection;
   /** Whether the cell text carries a leading apostrophe that marks it as text. */
   int32_t quote_prefix;
-  /** 1 when the record has an `<protection>` child, even an empty one; 0 means the child is omitted. */
+  /** 1 when the record has a `<protection>` child, even an empty one; 0 means the child is omitted. */
   int32_t has_protection;
-  /** Whether cells are locked once the sheet is protected. Read only when `has_protection` is 1; otherwise a cell is
-   *  locked. */
-  int32_t locked;
-  /** Whether the formula is hidden once the sheet is protected. Read only when `has_protection` is 1; otherwise it is
-   *  not hidden. */
-  int32_t hidden;
+  /** The `<protection>` child; read only when `has_protection` is 1. */
+  fm_cell_protection_t protection;
 } fm_cell_xf_t;
 
 /** @brief `fm_font_t::underline` values (OOXML `ST_UnderlineValues` order). */
@@ -13946,7 +13962,11 @@ typedef struct {
  *        (`fm_cell_format_patch_t::protection`), with the protection fields of
  *        `fm_cell_xf_t`.
  *
- * Frozen value type: no `struct_size`. Neither flag can be cleared.
+ * Frozen value type: no `struct_size`. A flag that is set is written as
+ * stated, even when it equals the default; a cleared flag becomes omitted. A
+ * clear that leaves a non-empty `<protection>` with no attribute drops the
+ * element; an empty element nothing clears stays. A clear does not set
+ * `applyProtection`.
  */
 typedef struct {
   /** Operation on `locked`. */
@@ -14014,7 +14034,7 @@ typedef struct {
  *    `pattern_op` is `KEEP` makes the fill solid (Excel's fill colour).
  *  - Protection. A stated flag gives the XF an explicit protection child; an
  *    unstated one keeps the XF's value (locked unless the XF says otherwise,
- *    hidden off).
+ *    hidden off). A cleared flag becomes omitted from the child.
  *
  * Validation runs before any write and a failure changes nothing. A value
  * outside its table (an enum, `size_pt` outside 1..409 or not finite, `charset`
@@ -14087,13 +14107,11 @@ typedef struct {
  *
  * Frozen value type: no `struct_size`.
  *
- * `number_format` and `protection_xml` are model-backed views, valid until the
- * next styles-table mutation (including `fm_workbook_add_dxf`) or until the
- * handle is destroyed; reads do not invalidate them. The semantic content of
- * `protection_xml` is preserved without a typed projection, but XML parsing
- * may normalize lexical formatting such as whitespace, quotes, and
- * empty-element spelling. A stored `<alignment>` attribute outside the range
- * `fm_alignment_t` documents reads as omitted.
+ * `number_format` is a model-backed view, valid until the next styles-table
+ * mutation (including `fm_workbook_add_dxf`) or until the handle is
+ * destroyed; reads do not invalidate it. A stored `<alignment>` attribute
+ * outside the range `fm_alignment_t` documents reads as omitted, and a stored
+ * `<protection>` attribute that is not a boolean reads as omitted.
  */
 typedef struct {
   /** 1 when the format sets a font; 0 means it does not. */
@@ -14115,8 +14133,10 @@ typedef struct {
   int32_t has_alignment;
   /** The alignment part; read only when `has_alignment` is 1. */
   fm_alignment_t alignment;
-  /** The serialized `<protection/>` element as UTF-8; `NULL` when the format sets no protection. */
-  const char* protection_xml;
+  /** 1 when the format sets a `<protection>` child, even an empty one; 0 means it does not. */
+  int32_t has_protection;
+  /** The protection part; read only when `has_protection` is 1. */
+  fm_cell_protection_t protection;
 } fm_dxf_t;
 
 /**
@@ -14372,15 +14392,15 @@ FM_API fm_status_t fm_workbook_get_dxf_at(const fm_workbook_t* wb, uint32_t dxf_
  * Unlike `<xf>`, a dxf carries inline optional style fragments. Only
  * fields whose `has_*` flag is non-zero are copied. A non-`NULL`
  * `number_format` is registered as `fm_workbook_add_number_format` does and
- * becomes the dxf's `<numFmt>`; `NULL` stores none. A present `alignment` is stored as its attributes state them.
- * `protection_xml` is deep-copied when non-`NULL`; passing `NULL` stores an empty fragment.
+ * becomes the dxf's `<numFmt>`; `NULL` stores none. A present `alignment` and a present `protection` are stored as
+ * their attributes state them.
  *
  * A dxf no reference uses is not saved; indices are stable only within the live workbook.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `record` or `out_dxf_index` is `NULL`;
- *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when the present font's `name`,
- *           `number_format` or `protection_xml` is malformed UTF-8;
+ *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when the present font's `name`
+ *           or `number_format` is malformed UTF-8;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when the present font states a `size_pt` outside
  *           `1..409` or not finite, an enum field outside its table, or a `charset` outside `0..255`, or the
  *           present alignment states a value outside its range;
@@ -14396,8 +14416,8 @@ FM_API fm_status_t fm_workbook_add_dxf(fm_workbook_t* wb, const fm_dxf_t* record
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `record` is `NULL`;
- *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when the present font's `name`,
- *           `number_format` or `protection_xml` is malformed UTF-8;
+ *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when the present font's `name`
+ *           or `number_format` is malformed UTF-8;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when the present font states a `size_pt` outside
  *           `1..409` or not finite, an enum field outside its table, or a `charset` outside `0..255`, or the
  *           present alignment states a value outside its range;

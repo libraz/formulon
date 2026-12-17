@@ -2913,9 +2913,8 @@ const INPUT_KEYS = Object.freeze({
       'borderIndex',
       'fillIndex',
       'fontIndex',
-      'hidden',
-      'locked',
       'numFmtId',
+      'protection',
       'quotePrefix',
       'styleXfIndex',
     ],
@@ -2933,9 +2932,8 @@ const INPUT_KEYS = Object.freeze({
       'borderIndex',
       'fillIndex',
       'fontIndex',
-      'hidden',
-      'locked',
       'numFmtId',
+      'protection',
       'quotePrefix',
       'styleXfIndex',
     ],
@@ -2984,9 +2982,8 @@ const INPUT_KEYS = Object.freeze({
       'borderIndex',
       'fillIndex',
       'fontIndex',
-      'hidden',
-      'locked',
       'numFmtId',
+      'protection',
       'quotePrefix',
       'styleXfIndex',
     ],
@@ -3004,9 +3001,8 @@ const INPUT_KEYS = Object.freeze({
       'borderIndex',
       'fillIndex',
       'fontIndex',
-      'hidden',
-      'locked',
       'numFmtId',
+      'protection',
       'quotePrefix',
       'styleXfIndex',
     ],
@@ -3352,6 +3348,7 @@ const INPUT_NESTED_KEYS = Object.freeze({
       'vertical',
       'wrapText',
     ],
+    protection: ['hidden', 'locked'],
   },
   'Workbook.addCellXf': {
     alignment: [
@@ -3365,6 +3362,7 @@ const INPUT_NESTED_KEYS = Object.freeze({
       'vertical',
       'wrapText',
     ],
+    protection: ['hidden', 'locked'],
   },
   'Workbook.addDxf': {
     alignment: [
@@ -3429,6 +3427,7 @@ const INPUT_NESTED_KEYS = Object.freeze({
       'vertical',
       'wrapText',
     ],
+    protection: ['hidden', 'locked'],
   },
   'Workbook.setCellXf': {
     alignment: [
@@ -3442,6 +3441,7 @@ const INPUT_NESTED_KEYS = Object.freeze({
       'vertical',
       'wrapText',
     ],
+    protection: ['hidden', 'locked'],
   },
   'Workbook.setDxf': {
     alignment: [
@@ -7079,7 +7079,7 @@ const FORMAT_FIELDS = Object.freeze({
     justifyLastLine: FORMAT_FLAG,
     relativeIndent: { kind: 'signed', nullable: true },
   },
-  protection: { locked: FORMAT_BOOLEAN, hidden: FORMAT_BOOLEAN },
+  protection: { locked: FORMAT_FLAG, hidden: FORMAT_FLAG },
 });
 
 const COLOR_TEXT = /^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
@@ -7203,10 +7203,8 @@ function cellXfInput(xf) {
     applyProtection: xf.applyProtection,
     quotePrefix: xf.quotePrefix,
   };
-  for (const key of ['locked', 'hidden']) {
-    if (present(xf[key])) input[key] = xf[key];
-  }
   if (present(xf.alignment)) input.alignment = xf.alignment;
+  if (present(xf.protection)) input.protection = xf.protection;
   if (present(xf.styleXfIndex)) input.styleXfIndex = xf.styleXfIndex;
   return input;
 }
@@ -7236,7 +7234,7 @@ function cellFormatOf(raw, xf, source) {
       justifyLastLine: null,
       relativeIndent: null,
     },
-    protection: { locked: xf.locked ?? true, hidden: xf.hidden ?? false },
+    protection: xf.protection ?? { locked: null, hidden: null },
   };
 }
 

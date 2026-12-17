@@ -23,44 +23,6 @@ namespace parts {
 
 namespace {
 
-// ---- Differential-format protection <-> XML -----------------------------
-//
-// The C record keeps `<protection/>` as serialized XML; the binding projects
-// it to the `CellProtection` record.
-
-/// The value of attribute `name` in the element text `xml`; false when absent.
-bool xml_attribute(const std::string& xml, const std::string& name, std::string* value) {
-  const std::size_t head = xml.find(' ' + name + '=');
-  if (head == std::string::npos) {
-    return false;
-  }
-  const std::size_t quote = head + name.size() + 2U;
-  if (quote >= xml.size() || (xml[quote] != '"' && xml[quote] != '\'')) {
-    return false;
-  }
-  const std::size_t end = xml.find(xml[quote], quote + 1U);
-  if (end == std::string::npos) {
-    return false;
-  }
-  *value = xml.substr(quote + 1U, end - quote - 1U);
-  return true;
-}
-
-bool xml_flag(const std::string& xml, const char* name, bool dflt) {
-  std::string text;
-  if (!xml_attribute(xml, name, &text)) {
-    return dflt;
-  }
-  return text == "1" || text == "true";
-}
-
-emscripten::val dxf_protection_to_val(const std::string& xml) {
-  emscripten::val o = emscripten::val::object();
-  o.set("locked", xml_flag(xml, "locked", true));
-  o.set("hidden", xml_flag(xml, "hidden", false));
-  return o;
-}
-
 // ---- Alignment <-> fm_alignment_t ----------------------------------------
 
 /// The `Alignment` record of `a`: a stated attribute carries its value, an omitted one reads `null`.
@@ -108,18 +70,31 @@ void js_pull_alignment(const emscripten::val& record, std::string_view field, fm
   a->relative_indent = pull("relativeIndent", &a->has_relative_indent, i32);
 }
 
-/// `<protection .../>` for a `CellProtection` record.
-std::string dxf_protection_xml(JsNarrowNumericReader& reader, const emscripten::val& p) {
-  const bool locked = reader.boolean(p, "locked", true, "protection.locked");
-  const bool hidden = reader.boolean(p, "hidden", false, "protection.hidden");
-  std::string xml = "<protection";
-  if (!locked) {
-    xml += " locked=\"0\"";
+// ---- Cell protection <-> fm_cell_protection_t ----------------------------
+
+/// The `CellProtection` record of `p`: a stated attribute carries its value, an omitted one reads `null`.
+emscripten::val js_protection_record(const fm_cell_protection_t& p) {
+  emscripten::val o = emscripten::val::object();
+  js_set_present_or_null(o, "locked", p.has_locked, p.locked != 0);
+  js_set_present_or_null(o, "hidden", p.has_hidden, p.hidden != 0);
+  return o;
+}
+
+/// Reads a `CellProtectionInput` into `p`: an omitted or `null` key is an omitted attribute, any other value is
+/// stated.
+void js_pull_protection(const emscripten::val& record, std::string_view field, fm_cell_protection_t* p,
+                        JsNarrowNumericReader& reader) {
+  if (!reader.require_object(record, std::string(field).c_str())) {
+    return;
   }
-  if (hidden) {
-    xml += " hidden=\"1\"";
-  }
-  return xml + "/>";
+  const auto pull = [&](const char* key, int32_t* has) {
+    const std::string path = binding::field_path(field, key);
+    const emscripten::val v = reader.value(record, key, path.c_str());
+    *has = js_value_present(v) ? 1 : 0;
+    return reader.boolean_value(v, false, path.c_str()) ? 1 : 0;
+  };
+  p->locked = pull("locked", &p->has_locked);
+  p->hidden = pull("hidden", &p->has_hidden);
 }
 
 void js_pull_cell_xf(const emscripten::val& record, fm_cell_xf_t* xf, JsNarrowNumericReader& reader) {
@@ -141,13 +116,11 @@ void js_pull_cell_xf(const emscripten::val& record, fm_cell_xf_t* xf, JsNarrowNu
   xf->apply_alignment = reader.boolean(record, "applyAlignment", false, "applyAlignment") ? 1 : 0;
   xf->apply_protection = reader.boolean(record, "applyProtection", false, "applyProtection") ? 1 : 0;
   xf->quote_prefix = reader.boolean(record, "quotePrefix", false, "quotePrefix") ? 1 : 0;
-  const emscripten::val locked = reader.value(record, "locked", "locked");
-  const emscripten::val hidden = reader.value(record, "hidden", "hidden");
-  const bool locked_present = js_value_present(locked);
-  const bool hidden_present = js_value_present(hidden);
-  xf->has_protection = (locked_present || hidden_present) ? 1 : 0;
-  xf->locked = reader.boolean_value(locked, true, "locked") ? 1 : 0;
-  xf->hidden = reader.boolean_value(hidden, false, "hidden") ? 1 : 0;
+  const emscripten::val protection = reader.value(record, "protection", "protection");
+  if (js_value_present(protection)) {
+    xf->has_protection = 1;
+    js_pull_protection(protection, "protection", &xf->protection, reader);
+  }
 }
 
 fm_border_t js_pull_border_record(const emscripten::val& record, std::string_view parent,
@@ -321,10 +294,7 @@ emscripten::val js_cell_xf_record(const fm_cell_xf_t& xf) {
   o.set("applyAlignment", xf.apply_alignment != 0);
   o.set("applyProtection", xf.apply_protection != 0);
   o.set("quotePrefix", xf.quote_prefix != 0);
-  // Without a `<protection>` child both read `null`: the model default
-  // (locked, not hidden) applies.
-  js_set_present_or_null(o, "locked", xf.has_protection, xf.locked != 0);
-  js_set_present_or_null(o, "hidden", xf.has_protection, xf.hidden != 0);
+  o.set("protection", xf.has_protection != 0 ? js_protection_record(xf.protection) : emscripten::val::null());
   return o;
 }
 
@@ -453,9 +423,7 @@ emscripten::val JsWorkbook::getDxf(uint32_t dxf_index) const {
   o.set("border", d.has_border != 0 ? js_border_record(d.border) : emscripten::val::null());
   o.set("numberFormat", js_cstr_nullable(d.number_format));
   o.set("alignment", d.has_alignment != 0 ? js_alignment_record(d.alignment) : emscripten::val::null());
-  o.set("protection", d.protection_xml != nullptr && d.protection_xml[0] != '\0'
-                          ? dxf_protection_to_val(d.protection_xml)
-                          : emscripten::val::null());
+  o.set("protection", d.has_protection != 0 ? js_protection_record(d.protection) : emscripten::val::null());
   return o;
 }
 
@@ -606,7 +574,6 @@ namespace {
 struct DxfStore {
   std::string font_name;
   std::string num_fmt_code;
-  std::string protection_xml;
   std::vector<fm_gradient_stop_t> fill_stops;
 };
 
@@ -638,9 +605,9 @@ void pull_dxf(JsNarrowNumericReader& reader, const emscripten::val& rec, DxfStor
   }
   const emscripten::val protection = reader.value(rec, "protection", "protection");
   if (js_value_present(protection)) {
-    store.protection_xml = dxf_protection_xml(reader, protection);
+    dxf.has_protection = 1;
+    js_pull_protection(protection, "protection", &dxf.protection, reader);
   }
-  dxf.protection_xml = store.protection_xml.c_str();
 }
 
 }  // namespace
@@ -845,8 +812,8 @@ void JsWorkbook::updateCellFormat(uint32_t sheet, emscripten::val range, emscrip
       format_alignment(reader, group, &p.alignment);
     }
     if (format_group(reader, patch, {}, "protection", &group)) {
-      format_flag(reader, group, "protection", "locked", false, &p.protection.locked_op, &p.protection.locked);
-      format_flag(reader, group, "protection", "hidden", false, &p.protection.hidden_op, &p.protection.hidden);
+      format_flag(reader, group, "protection", "locked", true, &p.protection.locked_op, &p.protection.locked);
+      format_flag(reader, group, "protection", "hidden", true, &p.protection.hidden_op, &p.protection.hidden);
     }
   }
   if (!reader.ok()) {

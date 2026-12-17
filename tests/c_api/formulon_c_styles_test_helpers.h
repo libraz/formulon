@@ -21,7 +21,7 @@ namespace {
 // compiled against a different definition reads the wrong fields with no
 // diagnosable failure. Pin the layout here so a change has to break the build
 // and be acknowledged.
-static_assert(sizeof(fm_cell_xf_t) == 136U, "fm_cell_xf_t ABI layout changed");
+static_assert(sizeof(fm_cell_xf_t) == 144U, "fm_cell_xf_t ABI layout changed");
 static_assert(offsetof(fm_cell_xf_t, font_index) == 0U, "fm_cell_xf_t.font_index offset changed");
 static_assert(offsetof(fm_cell_xf_t, fill_index) == 4U, "fm_cell_xf_t.fill_index offset changed");
 static_assert(offsetof(fm_cell_xf_t, border_index) == 8U, "fm_cell_xf_t.border_index offset changed");
@@ -37,17 +37,18 @@ static_assert(offsetof(fm_cell_xf_t, apply_alignment) == 112U, "fm_cell_xf_t.app
 static_assert(offsetof(fm_cell_xf_t, apply_protection) == 116U, "fm_cell_xf_t.apply_protection offset changed");
 static_assert(offsetof(fm_cell_xf_t, quote_prefix) == 120U, "fm_cell_xf_t.quote_prefix offset changed");
 static_assert(offsetof(fm_cell_xf_t, has_protection) == 124U, "fm_cell_xf_t.has_protection offset changed");
-static_assert(offsetof(fm_cell_xf_t, locked) == 128U, "fm_cell_xf_t.locked offset changed");
-static_assert(offsetof(fm_cell_xf_t, hidden) == 132U, "fm_cell_xf_t.hidden offset changed");
-static_assert(sizeof(fm_dxf_t) == (sizeof(void*) == 4U ? 520U : 536U), "fm_dxf_t ABI layout changed");
+static_assert(offsetof(fm_cell_xf_t, protection) == 128U, "fm_cell_xf_t.protection offset changed");
+static_assert(sizeof(fm_dxf_t) == (sizeof(void*) == 4U ? 536U : 544U), "fm_dxf_t ABI layout changed");
 static_assert(offsetof(fm_dxf_t, number_format) == (sizeof(void*) == 4U ? 432U : 440U),
               "fm_dxf_t.number_format offset changed");
 static_assert(offsetof(fm_dxf_t, has_alignment) == (sizeof(void*) == 4U ? 436U : 448U),
               "fm_dxf_t.has_alignment offset changed");
 static_assert(offsetof(fm_dxf_t, alignment) == (sizeof(void*) == 4U ? 440U : 452U),
               "fm_dxf_t.alignment offset changed");
-static_assert(offsetof(fm_dxf_t, protection_xml) == (sizeof(void*) == 4U ? 512U : 528U),
-              "fm_dxf_t.protection_xml offset changed");
+static_assert(offsetof(fm_dxf_t, has_protection) == (sizeof(void*) == 4U ? 512U : 524U),
+              "fm_dxf_t.has_protection offset changed");
+static_assert(offsetof(fm_dxf_t, protection) == (sizeof(void*) == 4U ? 516U : 528U),
+              "fm_dxf_t.protection offset changed");
 static_assert(sizeof(fm_font_t) == 128U, "fm_font_t ABI layout changed");
 static_assert(sizeof(fm_fill_t) == (sizeof(void*) == 4U ? 112U : 120U), "fm_fill_t ABI layout changed");
 static_assert(sizeof(fm_gradient_stop_t) == 32U, "fm_gradient_stop_t ABI layout changed");

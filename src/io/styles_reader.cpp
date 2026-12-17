@@ -464,6 +464,26 @@ constexpr const char* kAlignmentAttributeNames[] = {"horizontal",      "vertical
                                                     "justifyLastLine", "textRotation", "indent",
                                                     "relativeIndent",  "shrinkToFit",  "readingOrder"};
 
+/// The `CT_CellProtection` attributes, in the order a malformed one is reported.
+constexpr const char* kProtectionAttributeNames[] = {"locked", "hidden"};
+
+/// Stores one `<protection>` attribute in `rec`, marking it stated; `rec` is untouched when the value is malformed.
+/// An attribute the model does not hold is ignored.
+Expected<void, Error> ReadProtectionAttribute(const pugi::xml_attribute& attr, CellXf* rec, std::string_view section,
+                                              std::size_t index) {
+  const std::string_view name(attr.name());
+  if (name == "locked") {
+    ASSIGN_OR_RETURN(const bool value, ParseBoolAttribute(attr, true, section, index));
+    rec->locked = value;
+    rec->has_locked = true;
+  } else if (name == "hidden") {
+    ASSIGN_OR_RETURN(const bool value, ParseBoolAttribute(attr, false, section, index));
+    rec->hidden = value;
+    rec->has_hidden = true;
+  }
+  return Expected<void, Error>::Ok();
+}
+
 /// Stores one `<alignment>` attribute in `rec`, marking it stated; `rec` is untouched when the value is malformed
 /// or outside its OOXML range. An attribute the model does not hold is ignored.
 Expected<void, Error> ReadAlignmentAttribute(const pugi::xml_attribute& attr, CellXf* rec, std::string_view section,
@@ -549,8 +569,11 @@ Expected<void, Error> ParseCellXfNode(const pugi::xml_node& xf, CellXf* rec, std
     rec->has_protection = true;
     // Schema defaults: locked=true, hidden=false. A cell is only
     // unlocked when it explicitly carries locked="0".
-    ASSIGN_OR_RETURN(rec->locked, ParseBoolAttribute(protection.attribute("locked"), true, section, index));
-    ASSIGN_OR_RETURN(rec->hidden, ParseBoolAttribute(protection.attribute("hidden"), false, section, index));
+    for (const char* const name : kProtectionAttributeNames) {
+      if (const pugi::xml_attribute attr = protection.attribute(name)) {
+        RETURN_IF_ERROR(ReadProtectionAttribute(attr, rec, section, index));
+      }
+    }
   }
   capture_unknown_children(xf, {"alignment", "protection"}, rec->trailing_children_xml);
   return Expected<void, Error>::Ok();
@@ -779,6 +802,30 @@ bool read_alignment_xml(std::string_view xml, CellXf* out) {
     }
   }
   return lossless && !align.first_child();
+}
+
+bool read_protection_xml(std::string_view xml, CellXf* out) {
+  pugi::xml_document doc;
+  if (!doc.load_buffer(xml.data(), xml.size())) {
+    return false;
+  }
+  const pugi::xml_node protection = doc.child("protection");
+  if (!protection) {
+    return false;
+  }
+  out->has_protection = true;
+  bool lossless = true;
+  for (const pugi::xml_attribute attr : protection.attributes()) {
+    const std::string_view name(attr.name());
+    bool held = false;
+    for (const char* const known : kProtectionAttributeNames) {
+      held = held || name == known;
+    }
+    if (!held || !ReadProtectionAttribute(attr, out, "dxfs", 0U)) {
+      lossless = false;
+    }
+  }
+  return lossless && !protection.first_child();
 }
 
 Expected<StylesTable, Error> read_styles(const std::vector<std::uint8_t>& styles_bytes) {

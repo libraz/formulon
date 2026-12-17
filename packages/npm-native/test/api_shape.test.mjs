@@ -967,7 +967,7 @@ test('A1: a value the workbook does not hold reads as null', async () => {
     const font = wb.ooxml.getFont(wb.ooxml.addFont({ name: 'Unlisted Face', sizePt: 10 }));
     assert.deepEqual([font.bold, font.italic, font.family, font.charset], [null, null, null, null]);
     const xf = wb.ooxml.getCellXf(wb.ooxml.addCellXf({ fontIndex: 0, fillIndex: 0, borderIndex: 0, numFmtId: 0 }));
-    assert.deepEqual([xf.alignment, xf.locked, xf.hidden], [null, null, null]);
+    assert.deepEqual([xf.alignment, xf.protection], [null, null]);
     ws.setRowHeight(20, 20, 30);
     const row = ws.listRowOverrides().find((r) => r.row === 20);
     assert.deepEqual([ws.ooxml.getRowXfIndex(20), row.hidden], [null, false]);

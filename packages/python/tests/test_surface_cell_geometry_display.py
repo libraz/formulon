@@ -7,7 +7,17 @@ from dataclasses import replace
 
 from _xf_input import input_of
 
-from formulon import Alignment, CellXfInput, FormulonError, RowBreak, Value, ValueKind, WidthPlatform, Workbook
+from formulon import (
+    Alignment,
+    CellProtection,
+    CellXfInput,
+    FormulonError,
+    RowBreak,
+    Value,
+    ValueKind,
+    WidthPlatform,
+    Workbook,
+)
 from formulon._workbook import (
     CellRect,
     DisplayStatus,
@@ -317,8 +327,7 @@ class CellXfFlagTests(unittest.TestCase):
                     apply_font=True,
                     apply_protection=True,
                     quote_prefix=True,
-                    locked=False,
-                    hidden=True,
+                    protection=CellProtection(locked=False, hidden=True),
                 )
             )
             got = wb.ooxml.get_cell_xf(xf)
@@ -329,8 +338,7 @@ class CellXfFlagTests(unittest.TestCase):
             self.assertFalse(got.apply_alignment)
             self.assertTrue(got.apply_protection)
             self.assertTrue(got.quote_prefix)
-            self.assertFalse(got.locked)
-            self.assertTrue(got.hidden)
+            self.assertEqual(got.protection, CellProtection(locked=False, hidden=True))
 
 
 class PaginationDetailTests(unittest.TestCase):

@@ -157,13 +157,21 @@ void ExpectCenteredWrap(const fm_dxf_t& dxf) {
   EXPECT_EQ(dxf.alignment.has_indent, 0);
 }
 
+// The protection the same test adds: unlocked and hidden, both stated.
+void ExpectUnlockedHidden(const fm_dxf_t& dxf) {
+  ASSERT_EQ(dxf.has_protection, 1);
+  EXPECT_EQ(dxf.protection.has_locked, 1);
+  EXPECT_EQ(dxf.protection.locked, 0);
+  EXPECT_EQ(dxf.protection.has_hidden, 1);
+  EXPECT_EQ(dxf.protection.hidden, 1);
+}
+
 }  // namespace
 
 TEST(FormulonCApiStyles, DxfAlignmentAndProtectionPreserveIdentityThroughOoxml) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
 
-  std::string protection_input = "<protection locked=\"0\" hidden=\"1\"/>";
   fm_dxf_t alignment{};
   alignment.has_alignment = 1;
   alignment.alignment.has_horizontal = 1;
@@ -171,24 +179,23 @@ TEST(FormulonCApiStyles, DxfAlignmentAndProtectionPreserveIdentityThroughOoxml) 
   alignment.alignment.has_wrap_text = 1;
   alignment.alignment.wrap_text = 1;
   fm_dxf_t protection{};
-  protection.protection_xml = protection_input.c_str();
+  protection.has_protection = 1;
+  protection.protection = {1, 0, 1, 1};
 
   std::uint32_t alignment_index = 0xFFFFFFFFU;
   std::uint32_t protection_index = 0xFFFFFFFFU;
   ASSERT_EQ(fm_workbook_add_dxf(wb.handle, &alignment, &alignment_index), 0);
   ASSERT_EQ(fm_workbook_add_dxf(wb.handle, &protection, &protection_index), 0);
   EXPECT_NE(alignment_index, protection_index);
-  protection_input = "caller-owned protection text replaced";
 
   fm_dxf_t got_alignment{};
   fm_dxf_t got_protection{};
   ASSERT_EQ(fm_workbook_get_dxf_at(wb.handle, alignment_index, &got_alignment), 0);
   ASSERT_EQ(fm_workbook_get_dxf_at(wb.handle, protection_index, &got_protection), 0);
-  ASSERT_NE(got_protection.protection_xml, nullptr);
   ExpectCenteredWrap(got_alignment);
-  EXPECT_EQ(got_alignment.protection_xml, nullptr);
+  EXPECT_EQ(got_alignment.has_protection, 0);
   EXPECT_EQ(got_protection.has_alignment, 0);
-  EXPECT_STREQ(got_protection.protection_xml, "<protection locked=\"0\" hidden=\"1\"/>");
+  ExpectUnlockedHidden(got_protection);
 
   std::uint32_t alignment_again = 0xFFFFFFFFU;
   std::uint32_t protection_again = 0xFFFFFFFFU;
@@ -213,9 +220,9 @@ TEST(FormulonCApiStyles, DxfAlignmentAndProtectionPreserveIdentityThroughOoxml) 
   ASSERT_EQ(fm_workbook_get_dxf_at(reloaded.handle, alignment_index, &reloaded_alignment), 0);
   ASSERT_EQ(fm_workbook_get_dxf_at(reloaded.handle, protection_index, &reloaded_protection), 0);
   ExpectCenteredWrap(reloaded_alignment);
-  EXPECT_EQ(reloaded_alignment.protection_xml, nullptr);
+  EXPECT_EQ(reloaded_alignment.has_protection, 0);
   EXPECT_EQ(reloaded_protection.has_alignment, 0);
-  EXPECT_STREQ(reloaded_protection.protection_xml, "<protection locked=\"0\" hidden=\"1\"/>");
+  ExpectUnlockedHidden(reloaded_protection);
 
   std::uint32_t reloaded_alignment_again = 0xFFFFFFFFU;
   std::uint32_t reloaded_protection_again = 0xFFFFFFFFU;

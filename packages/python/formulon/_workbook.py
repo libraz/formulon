@@ -58,7 +58,6 @@ from typing import (
     cast,
     overload,
 )
-from xml.etree import ElementTree
 
 from . import _handle_tables
 from . import _structs as S
@@ -242,6 +241,7 @@ __all__ = [
     "DxfInput",
     "DynamicFilterType",
     "EffectiveBorders",
+    "EffectiveProtection",
     "EffectiveStyle",
     "EffectiveStyleSource",
     "enum_name",
@@ -5911,11 +5911,27 @@ class Alignment:
 
 
 @dataclass(frozen=True)
+class CellProtection:
+    """Whether a cell is locked and its formula hidden while the sheet is protected (OOXML ``<protection>``).
+
+    ``None`` is an omitted attribute; a value is a stated one, a default included. A read record carries
+    ``None`` for every attribute the format does not state; as an input it writes only the attributes given.
+    ``CellProtection()`` is an empty ``<protection/>`` element.
+    """
+
+    #: ``True`` when the cell is locked, so it cannot be edited while its sheet is protected; locked when omitted.
+    locked: Optional[bool] = None
+    #: ``True`` when the cell's formula is hidden from the formula bar while its sheet is protected; not hidden when
+    #: omitted.
+    hidden: Optional[bool] = None
+
+
+@dataclass(frozen=True)
 class CellXf:
     """A resolved ``<xf>`` style record.
 
-    ``alignment`` is ``None`` without an ``<alignment>`` child; the ``<protection>`` child exists when
-    ``locked`` or ``hidden`` is stated.
+    ``alignment`` is ``None`` without an ``<alignment>`` child and ``protection`` without a ``<protection>``
+    child.
     """
 
     #: Index of the font in the workbook font table.
@@ -5944,20 +5960,16 @@ class CellXf:
     apply_protection: bool = False
     #: Whether the cell text carries a leading apostrophe that marks it as text.
     quote_prefix: bool = False
-    #: Whether cells are locked once the sheet is protected; ``None`` without a ``<protection>`` child, which means
-    #: locked.
-    locked: Optional[bool] = None
-    #: Whether the formula is hidden once the sheet is protected; ``None`` without a ``<protection>`` child, which means
-    #: not hidden.
-    hidden: Optional[bool] = None
+    #: The ``<protection>`` child; ``None`` when the record has none.
+    protection: Optional[CellProtection] = None
 
 
 @dataclass
 class CellXfInput:
     """An ``<xf>`` record :meth:`WorkbookOoxml.add_cell_xf` and :meth:`WorkbookOoxml.add_cell_style_xf` write.
 
-    An optional attribute left ``None`` is not written: ``<protection>`` is written when ``locked`` or
-    ``hidden`` is given. ``alignment`` ``None`` writes no ``<alignment>`` element and ``Alignment()`` an empty one.
+    ``alignment`` ``None`` writes no ``<alignment>`` element and ``Alignment()`` an empty one; likewise
+    ``protection`` ``None`` writes no ``<protection>`` element and ``CellProtection()`` an empty one.
     A :class:`CellXf` read back is accepted in its place. ``style_xf_index`` applies to ``add_cell_xf`` only.
     """
 
@@ -5985,12 +5997,8 @@ class CellXfInput:
     apply_protection: bool = False
     #: Whether the cell text carries a leading apostrophe that marks it as text; omitted is ``False``.
     quote_prefix: bool = False
-    #: Whether cells are locked once the sheet is protected; omitted or ``None`` is an absent attribute, which means
-    #: locked.
-    locked: Optional[bool] = None
-    #: Whether the formula is hidden once the sheet is protected; omitted or ``None`` is an absent attribute, which
-    #: means not hidden.
-    hidden: Optional[bool] = None
+    #: The ``<protection>`` child; omitted or ``None`` writes none.
+    protection: Optional[CellProtection] = None
     #: Index into ``<cellStyleXfs>`` of the named style this format inherits from; it must name an entry added as a
     #: named-style format. Defaults to 0.
     style_xf_index: int = 0
@@ -6182,16 +6190,6 @@ _BORDER_SIDES = ("left", "right", "top", "bottom", "diagonal")
 
 
 @dataclass(frozen=True)
-class CellProtection:
-    """Whether a cell is locked and its formula hidden while the sheet is protected (OOXML ``<protection>``)."""
-
-    #: ``True`` when the cell is locked, so it cannot be edited while its sheet is protected.
-    locked: bool = True
-    #: ``True`` when the cell's formula is hidden from the formula bar while its sheet is protected.
-    hidden: bool = False
-
-
-@dataclass(frozen=True)
 class CellFormat:
     """The format a cell shows, as :meth:`Sheet.get_cell_format` reads it.
 
@@ -6212,7 +6210,7 @@ class CellFormat:
     border: Border
     #: The XF's stated alignment; every attribute is ``None`` when it states none.
     alignment: Alignment
-    #: The XF's protection; locked and not hidden when it has none.
+    #: The XF's stated protection; every attribute is ``None`` when it states none.
     protection: CellProtection
 
 
@@ -6338,12 +6336,12 @@ class AlignmentPatch(TypedDict, total=False):
 
 
 class CellProtectionPatch(TypedDict, total=False):
-    """The protection keys of :meth:`Sheet.update_cell_format`."""
+    """The protection keys of :meth:`Sheet.update_cell_format`; ``None`` clears a key."""
 
-    #: Whether cells are locked once the sheet is protected; omitted keeps it.
-    locked: bool
-    #: Whether the formula is hidden once the sheet is protected; omitted keeps it.
-    hidden: bool
+    #: Whether cells are locked once the sheet is protected; omitted keeps it, ``None`` clears it.
+    locked: Optional[bool]
+    #: Whether the formula is hidden once the sheet is protected; omitted keeps it, ``None`` clears it.
+    hidden: Optional[bool]
 
 
 @dataclass(frozen=True)
@@ -6363,7 +6361,7 @@ class Dxf:
     number_format: Optional[str] = None
     #: The alignment part; ``None`` when the format has no ``<alignment>`` element.
     alignment: Optional[Alignment] = None
-    #: The protection part; ``None`` when the format sets none.
+    #: The protection part; ``None`` when the format has no ``<protection>`` element.
     protection: Optional[CellProtection] = None
 
 
@@ -6381,7 +6379,7 @@ class DxfInput:
     number_format: Optional[str] = None
     #: The alignment part; omitted or ``None`` writes no ``<alignment>`` element, ``Alignment()`` an empty one.
     alignment: Optional[Alignment] = None
-    #: The protection part; omitted or ``None`` is not set.
+    #: The protection part; omitted or ``None`` writes no ``<protection>`` element, ``CellProtection()`` an empty one.
     protection: Optional[CellProtection] = None
 
 
@@ -6607,40 +6605,25 @@ def _unpack_alignment_fields(d: Dict[str, Any]) -> Alignment:
     return Alignment(**values)
 
 
-def _xml_flag(text: str) -> bool:
-    return text in ("1", "true")
-
-
-def _xml_element(text: str, tag: str) -> Optional[Any]:
-    """The ``<tag>`` element a dxf child fragment holds; ``None`` for an empty fragment."""
-    if not text:
-        return None
-    element = ElementTree.fromstring(text)
-    return element if element.tag.rsplit("}", 1)[-1] == tag else None
-
-
-def _protection_from_xml(text: str) -> Optional[CellProtection]:
-    """Decode a dxf's ``<protection>`` fragment; an absent attribute reads its default."""
-    element = _xml_element(text, "protection")
-    if element is None:
-        return None
-    attrs = {key.rsplit("}", 1)[-1]: value for key, value in element.attrib.items()}
-    default = CellProtection()
-    return CellProtection(
-        locked=_xml_flag(attrs["locked"]) if "locked" in attrs else default.locked,
-        hidden=_xml_flag(attrs["hidden"]) if "hidden" in attrs else default.hidden,
-    )
-
-
-def _protection_to_xml(protection: Optional[CellProtection]) -> Optional[str]:
-    """Encode a :class:`CellProtection` as a dxf ``<protection>`` fragment."""
+def _pack_protection_fields(protection: Optional[CellProtection], label: str) -> Dict[str, object]:
+    """The ``fm_cell_protection_t`` fields of an optional :class:`CellProtection`."""
     if protection is None:
-        return None
+        return {}
     if not isinstance(protection, CellProtection):
-        raise TypeError(f"Dxf.protection must be a CellProtection, got {type(protection).__name__}")
-    locked = int(_require_bool(protection.locked, "locked"))
-    hidden = int(_require_bool(protection.hidden, "hidden"))
-    return f'<protection locked="{locked}" hidden="{hidden}"/>'
+        raise TypeError(f"{label} must be a CellProtection, got {type(protection).__name__}")
+    fields: Dict[str, object] = {}
+    for f in dataclasses.fields(CellProtection):
+        value = getattr(protection, f.name)
+        if value is None:
+            continue
+        fields["has_" + f.name] = 1
+        fields[f.name] = int(_require_bool(value, f"{label}.{f.name}"))
+    return fields
+
+
+def _unpack_protection_fields(d: Dict[str, Any]) -> CellProtection:
+    """The :class:`CellProtection` of a decoded ``fm_cell_protection_t``: ``None`` for each attribute not stated."""
+    return CellProtection(**{f.name: bool(d[f.name]) for f in dataclasses.fields(CellProtection) if d["has_" + f.name]})
 
 
 @dataclass(frozen=True)
@@ -6733,6 +6716,16 @@ class ResolvedColor:
 
 
 @dataclass(frozen=True)
+class EffectiveProtection:
+    """The protection of an effective style: the flags a cell has once its XF is resolved."""
+
+    #: ``True`` when the cell is locked once its sheet is protected.
+    locked: bool
+    #: ``True`` when the cell's formula is hidden once its sheet is protected.
+    hidden: bool
+
+
+@dataclass(frozen=True)
 class EffectiveBorders:
     """The resolved colour of each border of an effective style; ``diagonal`` is the diagonal border."""
 
@@ -6771,7 +6764,7 @@ class EffectiveStyle:
     #: The resolved color of each border.
     borders: EffectiveBorders
     #: The cell protection flags.
-    protection: CellProtection
+    protection: EffectiveProtection
     #: The number format code.
     number_format: str
 
@@ -7633,9 +7626,8 @@ def _cell_xf_fields(record: Union[CellXfInput, CellXf]) -> Dict[str, object]:
         "apply_alignment": _require_bool(record.apply_alignment, "apply_alignment"),
         "apply_protection": _require_bool(record.apply_protection, "apply_protection"),
         "quote_prefix": _require_bool(record.quote_prefix, "quote_prefix"),
-        "has_protection": 1 if record.locked is not None or record.hidden is not None else 0,
-        "locked": 0 if record.locked is False else 1,
-        "hidden": _require_bool(record.hidden, "hidden") if record.hidden is not None else 0,
+        "has_protection": 1 if record.protection is not None else 0,
+        "protection": _pack_protection_fields(record.protection, "protection"),
     }
 
 
@@ -11652,8 +11644,7 @@ class Workbook(_NoCopy):
             apply_alignment=bool(d["apply_alignment"]),
             apply_protection=bool(d["apply_protection"]),
             quote_prefix=bool(d["quote_prefix"]),
-            locked=bool(d["locked"]) if d["has_protection"] else None,
-            hidden=bool(d["hidden"]) if d["has_protection"] else None,
+            protection=_unpack_protection_fields(d["protection"]) if d["has_protection"] else None,
         )
 
     def _get_style_record(self, fn, layout: S.Struct, index: int, index_field: str, decode):
@@ -12473,7 +12464,7 @@ class WorkbookOoxml(_NoCopy):
                 border=_decode_border_record(ptr + offsets["border"][1]) if d["has_border"] else None,
                 number_format=_opt_cstr(d["number_format"]),
                 alignment=_unpack_alignment_fields(d["alignment"]) if d["has_alignment"] else None,
-                protection=_protection_from_xml(LIB.read_cstr(d["protection_xml"])),
+                protection=_unpack_protection_fields(d["protection"]) if d["has_protection"] else None,
             )
 
     def get_number_format(self, num_fmt_id: int) -> Optional[str]:
@@ -12713,6 +12704,8 @@ def _pack_dxf(ptr: int, record: Union[DxfInput, Dxf], scope: _ArgScope) -> None:
             "has_border": 1 if record.border is not None else 0,
             "has_alignment": 1 if record.alignment is not None else 0,
             "alignment": _pack_alignment_fields(record.alignment, "Dxf.alignment"),
+            "has_protection": 1 if record.protection is not None else 0,
+            "protection": _pack_protection_fields(record.protection, "Dxf.protection"),
         },
     )
     offsets = S.DXF_RECORD.offsets
@@ -12723,7 +12716,6 @@ def _pack_dxf(ptr: int, record: Union[DxfInput, Dxf], scope: _ArgScope) -> None:
     if record.border is not None:
         _pack_border_record(ptr + offsets["border"][1], record.border)
     S.write_str_field(LIB, ptr, S.DXF_RECORD, "number_format", record.number_format, scope, allow_empty=True)
-    S.write_str_field(LIB, ptr, S.DXF_RECORD, "protection_xml", _protection_to_xml(record.protection), scope)
 
 
 _install_workbook_locks(WorkbookOoxml)

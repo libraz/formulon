@@ -293,6 +293,8 @@ Expected<void, Error> remove_cell_style(StylesTable& styles, std::string_view na
     }
     if (!xf.apply_protection) {
       xf.has_protection = normal.has_protection;
+      xf.has_locked = normal.has_locked;
+      xf.has_hidden = normal.has_hidden;
       xf.locked = normal.locked;
       xf.hidden = normal.hidden;
     }
@@ -422,8 +424,16 @@ void append_alignment_key(std::string& out, const formulon::CellXf& value) {
 void append_protection_key(std::string& out, const formulon::CellXf& value) {
   append_key_scalar(out, value.has_protection);
   if (value.has_protection) {
-    append_key_scalar(out, value.locked);
-    append_key_scalar(out, value.hidden);
+    const bool has_locked = formulon::HasLocked(value);
+    append_key_scalar(out, has_locked);
+    if (has_locked) {
+      append_key_scalar(out, value.locked);
+    }
+    const bool has_hidden = formulon::HasHidden(value);
+    append_key_scalar(out, has_hidden);
+    if (has_hidden) {
+      append_key_scalar(out, value.hidden);
+    }
   }
 }
 

@@ -13,6 +13,13 @@
     ],
     "non_clearable": []
   },
+  "CellProtectionPatch": {
+    "clearable": [
+      "hidden",
+      "locked"
+    ],
+    "non_clearable": []
+  },
   "CfDataBarPatch": {
     "clearable": [
       "axis_color",

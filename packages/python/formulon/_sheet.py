@@ -129,6 +129,7 @@ from ._workbook import (
     DisplayText,
     DrawingPlacementInput,
     EffectiveBorders,
+    EffectiveProtection,
     EffectiveStyle,
     EffectiveStyleSource,
     ErrorCode,
@@ -1159,7 +1160,7 @@ _FORMAT_FIELDS: Dict[str, Dict[str, Tuple[str, bool, Any]]] = {
         "justify_last_line": _FORMAT_FLAG,
         "relative_indent": ("signed", True, None),
     },
-    "protection": {"locked": _FORMAT_BOOLEAN, "hidden": _FORMAT_BOOLEAN},
+    "protection": {"locked": _FORMAT_FLAG, "hidden": _FORMAT_FLAG},
 }
 
 _INT32_MAX = 0x7FFFFFFF
@@ -1342,18 +1343,10 @@ def _border_patch_values(border: Dict[str, Any]) -> Dict[str, object]:
     return values
 
 
-def _set_ops(values: Dict[str, object], group: Dict[str, Any]) -> Dict[str, object]:
-    """The ``_op`` / value fields of a checked group whose keys are all settable and integral."""
-    for key, value in group.items():
-        values[key + "_op"] = _PATCH_SET
-        values[key] = int(value)
-    return values
-
-
-def _alignment_patch_values(alignment: Dict[str, Any]) -> Dict[str, object]:
-    """The ``fm_alignment_patch_t`` fields of a checked alignment patch: a value sets, ``None`` clears."""
+def _integral_patch_values(group: Dict[str, Any]) -> Dict[str, object]:
+    """The ``_op`` / value fields of a checked alignment or protection patch: a value sets, ``None`` clears."""
     values: Dict[str, object] = {}
-    for key, value in alignment.items():
+    for key, value in group.items():
         _op_value(values, key, value, int)
     return values
 
@@ -1371,9 +1364,9 @@ def _cell_format_patch_values(patch: Dict[str, Any], scope: _ArgScope) -> Dict[s
     if "border" in patch:
         values["border"] = _border_patch_values(patch["border"])
     if "alignment" in patch:
-        values["alignment"] = _alignment_patch_values(patch["alignment"])
+        values["alignment"] = _integral_patch_values(patch["alignment"])
     if "protection" in patch:
-        values["protection"] = _set_ops({}, patch["protection"])
+        values["protection"] = _integral_patch_values(patch["protection"])
     return values
 
 
@@ -1397,10 +1390,7 @@ def _cell_format_of(workbook: Workbook, xf: CellXf, source: EffectiveStyleSource
         fill=workbook.ooxml.get_fill(xf.fill_index),
         border=workbook.ooxml.get_border(xf.border_index),
         alignment=Alignment() if xf.alignment is None else xf.alignment,
-        protection=CellProtection(
-            locked=True if xf.locked is None else xf.locked,
-            hidden=False if xf.hidden is None else xf.hidden,
-        ),
+        protection=CellProtection() if xf.protection is None else xf.protection,
     )
 
 
@@ -8684,7 +8674,7 @@ class SheetOoxml(_NoCopy):
                 borders=EffectiveBorders(
                     *(ResolvedColor(a, ColorResolution(r)) for a, r in zip(border_argb, border_res))
                 ),
-                protection=CellProtection(locked=bool(d["locked"]), hidden=bool(d["hidden"])),
+                protection=EffectiveProtection(locked=bool(d["locked"]), hidden=bool(d["hidden"])),
                 number_format=LIB.read_cstr(d["number_format"]),
             )
 

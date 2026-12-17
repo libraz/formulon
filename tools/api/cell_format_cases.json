@@ -12,7 +12,7 @@
     "throws": "the error each surface raises before anything changes: `TypeError`, `RangeError`, `ValueError`, `FormulonError:InvalidArgument`, `InvalidArgumentError`",
     "enums": "an enum field is written by member name (`Center`; Python upper-cases it: `CENTER`); a number is passed as is",
     "colors": "a colour is written `#RRGGBB` or `#AARRGGBB`; an expected colour is upper-case `#AARRGGBB`, compared with `<field>.rgb`",
-    "null": "null clears the attribute on a key whose read-record field is nullable (`font.bold`, `font.sizePt`, `font.family`, every `alignment` key, ...); on any other key it is a TypeError"
+    "null": "null clears the attribute on a key whose read-record field is nullable (`font.bold`, `font.sizePt`, `font.family`, every `alignment` and `protection` key, ...); on any other key it is a TypeError"
   },
   "cases": [
     {
@@ -170,7 +170,7 @@
             "justifyLastLine": null,
             "relativeIndent": null
           },
-          "protection": { "locked": true, "hidden": false }
+          "protection": { "locked": null, "hidden": null }
         }
       }
     },
@@ -179,7 +179,7 @@
       "range": "A1",
       "patch": { "font": { "bold": true } },
       "expect_xf": {
-        "A1": { "alignment": null, "locked": null, "hidden": null }
+        "A1": { "alignment": null, "protection": null }
       }
     },
     {
@@ -280,8 +280,45 @@
     {
       "id": "null-on-a-non-null-key-is-type-error",
       "range": "A1",
-      "patch": { "protection": { "locked": null } },
+      "patch": { "border": { "diagonalUp": null } },
       "throws": { "js": "TypeError", "py": "TypeError" }
+    },
+    {
+      "id": "protection-states-only-its-fields",
+      "range": "A1",
+      "patch": { "protection": { "hidden": true } },
+      "expect": { "A1": { "protection": { "locked": null, "hidden": true } } },
+      "expect_xf": { "A1": { "protection": { "locked": null, "hidden": true }, "applyProtection": true } }
+    },
+    {
+      "id": "protection-stated-defaults-stay-stated",
+      "range": "A1",
+      "patch": { "protection": { "locked": true, "hidden": false } },
+      "expect": { "A1": { "protection": { "locked": true, "hidden": false } } },
+      "idempotent": true
+    },
+    {
+      "id": "protection-null-clears-and-the-last-clear-drops-the-element",
+      "before": [{ "range": "A1", "patch": { "protection": { "locked": false } } }],
+      "range": "A1",
+      "patch": { "protection": { "locked": null } },
+      "expect": { "A1": { "protection": { "locked": null, "hidden": null } } },
+      "expect_xf": { "A1": { "protection": null, "applyProtection": true } }
+    },
+    {
+      "id": "protection-clear-keeps-the-other-attribute",
+      "before": [{ "range": "A1", "patch": { "protection": { "locked": false, "hidden": true } } }],
+      "range": "A1",
+      "patch": { "protection": { "locked": null } },
+      "expect": { "A1": { "protection": { "locked": null, "hidden": true } } },
+      "idempotent": true
+    },
+    {
+      "id": "protection-clear-alone-states-no-apply-flag",
+      "before": [{ "range": "A1", "patch": { "font": { "bold": true } } }],
+      "range": "A1",
+      "patch": { "protection": { "hidden": null } },
+      "expect_xf": { "A1": { "protection": null, "applyProtection": false } }
     },
     {
       "id": "alignment-null-clears-and-the-last-clear-drops-the-element",

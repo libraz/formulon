@@ -68,60 +68,24 @@ void PullFontRecord(CheckedSpecReader& reader, const Napi::Object& record, fm_fo
   out->color = PullColorSpec(reader, record, "color");
 }
 
-// ---- <dxf> protection ---------------------------------------------------
-//
-// The engine keeps a differential format's `<protection>` as a serialized element; the JS record is typed, so
-// the attributes are read and written here.
+// ---- Cell protection <-> fm_cell_protection_t ---------------------------
 
-/// The value of attribute `name` in the serialized element `xml`; false when the attribute is absent.
-bool XmlAttribute(const std::string& xml, const char* name, std::string* out) {
-  const std::string needle = std::string(" ") + name + "=";
-  const std::size_t at = xml.find(needle);
-  if (at == std::string::npos) {
-    return false;
-  }
-  const std::size_t quote = at + needle.size();
-  if (quote >= xml.size() || (xml[quote] != '"' && xml[quote] != '\'')) {
-    return false;
-  }
-  const std::size_t end = xml.find(xml[quote], quote + 1);
-  if (end == std::string::npos) {
-    return false;
-  }
-  *out = xml.substr(quote + 1, end - quote - 1);
-  return true;
-}
-
-bool XmlFlag(const std::string& xml, const char* name, bool dflt) {
-  std::string value;
-  if (!XmlAttribute(xml, name, &value)) {
-    return dflt;
-  }
-  return value == "1" || value == "true";
-}
-
-/// The `CellProtection` record of a serialized `<protection/>`.
-Napi::Object ProtectionXmlToJs(Napi::Env env, const std::string& xml) {
+/// The `CellProtection` record of `p`: a stated attribute carries its value, an omitted one reads `null`.
+Napi::Object ProtectionToJs(Napi::Env env, const fm_cell_protection_t& p) {
   Napi::Object out = Napi::Object::New(env);
-  out.Set("locked", JsBool(env, XmlFlag(xml, "locked", true)));
-  out.Set("hidden", JsBool(env, XmlFlag(xml, "hidden", false)));
+  out.Set("locked", JsBoolOrNull(env, p.has_locked, p.locked));
+  out.Set("hidden", JsBoolOrNull(env, p.has_hidden, p.hidden));
   return out;
 }
 
-void AppendFlagAttribute(CheckedSpecReader& reader, const Napi::Object& record, const char* key, std::string* xml) {
+/// Reads a `CellProtectionInput` into `out`: an omitted or `null` key is an omitted attribute, any other value is
+/// stated.
+void PullProtection(CheckedSpecReader& reader, const Napi::Object& record, fm_cell_protection_t* out) {
   bool present = false;
-  const bool value = reader.Bool(record, key, false, &present);
-  if (present) {
-    *xml += std::string(" ") + key + "=\"" + (value ? "1" : "0") + "\"";
-  }
-}
-
-/// The serialized `<protection/>` of the `CellProtection` record `record`.
-std::string ProtectionToXml(CheckedSpecReader& reader, const Napi::Object& record) {
-  std::string xml = "<protection";
-  AppendFlagAttribute(reader, record, "locked", &xml);
-  AppendFlagAttribute(reader, record, "hidden", &xml);
-  return xml + "/>";
+  out->locked = reader.Flag(record, "locked", false, &present);
+  out->has_locked = present ? 1 : 0;
+  out->hidden = reader.Flag(record, "hidden", false, &present);
+  out->has_hidden = present ? 1 : 0;
 }
 
 // ---- Alignment <-> fm_alignment_t ------------------------------------
@@ -303,10 +267,7 @@ Napi::Object CellXfToJs(Napi::Env env, const fm_cell_xf_t& xf) {
   out.Set("applyAlignment", JsBool(env, xf.apply_alignment));
   out.Set("applyProtection", JsBool(env, xf.apply_protection));
   out.Set("quotePrefix", JsBool(env, xf.quote_prefix));
-  // Without a `<protection>` child both read `null`: the model default
-  // (locked, not hidden) applies.
-  out.Set("locked", JsBoolOrNull(env, xf.has_protection, xf.locked));
-  out.Set("hidden", JsBoolOrNull(env, xf.has_protection, xf.hidden));
+  out.Set("protection", xf.has_protection != 0 ? Napi::Value(ProtectionToJs(env, xf.protection)) : env.Null());
   return out;
 }
 
@@ -329,19 +290,16 @@ void PullCellXf(CheckedSpecReader& reader, const Napi::Object& record, fm_cell_x
   xf.apply_alignment = reader.Flag(record, "applyAlignment", false);
   xf.apply_protection = reader.Flag(record, "applyProtection", false);
   xf.quote_prefix = reader.Flag(record, "quotePrefix", false);
-  bool locked_present = false;
-  bool hidden_present = false;
-  const bool locked_value = reader.Bool(record, "locked", true, &locked_present);
-  const bool hidden_value = reader.Bool(record, "hidden", false, &hidden_present);
-  xf.has_protection = (locked_present || hidden_present) ? 1 : 0;
-  xf.locked = locked_value ? 1 : 0;
-  xf.hidden = hidden_value ? 1 : 0;
+  Napi::Object protection;
+  if (reader.Object(record, "protection", &protection)) {
+    xf.has_protection = 1;
+    PullProtection(reader, protection, &xf.protection);
+  }
 }
 
 /// A differential-format record and the strings it borrows.
 struct DxfStorage {
   std::string number_format;
-  std::string protection_xml;
   std::vector<fm_gradient_stop_t> fill_stops;
   fm_dxf_t dxf{};
 };
@@ -378,9 +336,9 @@ void PullDxfRecord(CheckedSpecReader& reader, const Napi::Object& record, DxfSto
   }
   Napi::Object protection;
   if (reader.Object(record, "protection", &protection)) {
-    storage->protection_xml = ProtectionToXml(reader, protection);
+    dxf.has_protection = 1;
+    PullProtection(reader, protection, &dxf.protection);
   }
-  dxf.protection_xml = storage->protection_xml.c_str();
 }
 
 // ---- Cell-format patch ------------------------------------------------
@@ -463,8 +421,8 @@ void PullAlignmentPatch(CheckedSpecReader& reader, const Napi::Object& spec, fm_
 }
 
 void PullProtectionPatch(CheckedSpecReader& reader, const Napi::Object& spec, fm_cell_protection_patch_t* out) {
-  out->locked_op = PatchBool(reader, spec, "locked", &out->locked);
-  out->hidden_op = PatchBool(reader, spec, "hidden", &out->hidden);
+  out->locked_op = PatchNullableBool(reader, spec, "locked", &out->locked);
+  out->hidden_op = PatchNullableBool(reader, spec, "hidden", &out->hidden);
 }
 
 }  // namespace
@@ -613,8 +571,7 @@ Napi::Value Workbook::GetDxf(const Napi::CallbackInfo& info) {
   out.Set("border", d.has_border != 0 ? Napi::Value(BorderRecordToJs(env, d.border)) : env.Null());
   out.Set("numberFormat", JsStringOrNull(env, d.number_format));
   out.Set("alignment", d.has_alignment != 0 ? Napi::Value(AlignmentToJs(env, d.alignment)) : env.Null());
-  const bool has_protection = d.protection_xml != nullptr && d.protection_xml[0] != '\0';
-  out.Set("protection", has_protection ? Napi::Value(ProtectionXmlToJs(env, d.protection_xml)) : env.Null());
+  out.Set("protection", d.has_protection != 0 ? Napi::Value(ProtectionToJs(env, d.protection)) : env.Null());
   return out;
 }
 

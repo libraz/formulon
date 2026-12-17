@@ -148,8 +148,39 @@ TEST(StylesReader, ReadsCellXfProtection) {
   EXPECT_TRUE(table.cell_xfs[0].locked);  // schema default
   EXPECT_FALSE(table.cell_xfs[0].hidden);
   EXPECT_TRUE(table.cell_xfs[1].has_protection);
+  EXPECT_TRUE(table.cell_xfs[1].has_locked);
   EXPECT_FALSE(table.cell_xfs[1].locked);
+  EXPECT_TRUE(table.cell_xfs[1].has_hidden);
   EXPECT_TRUE(table.cell_xfs[1].hidden);
+}
+
+TEST(StylesReader, ReadsWhichProtectionAttributesAreStated) {
+  std::string xml(kXmlDecl);
+  xml.append("<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">\n");
+  xml.append("  <cellXfs count=\"4\">\n");
+  xml.append("    <xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"><protection/></xf>\n");
+  xml.append("    <xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"><protection locked=\"1\"/></xf>\n");
+  xml.append("    <xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"><protection hidden=\"0\"/></xf>\n");
+  xml.append("    <xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/>\n");
+  xml.append("  </cellXfs>\n");
+  xml.append("</styleSheet>");
+
+  auto result_or = read_styles(Bytes(xml));
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read failed: " << result_or.error().message;
+  const std::vector<CellXf>& xfs = result_or.value().cell_xfs;
+  ASSERT_EQ(xfs.size(), 4U);
+  EXPECT_TRUE(xfs[0].has_protection);
+  EXPECT_FALSE(xfs[0].has_locked);
+  EXPECT_FALSE(xfs[0].has_hidden);
+  EXPECT_TRUE(xfs[1].has_protection);
+  EXPECT_TRUE(xfs[1].has_locked);
+  EXPECT_TRUE(xfs[1].locked);
+  EXPECT_FALSE(xfs[1].has_hidden);
+  EXPECT_TRUE(xfs[2].has_protection);
+  EXPECT_FALSE(xfs[2].has_locked);
+  EXPECT_TRUE(xfs[2].has_hidden);
+  EXPECT_FALSE(xfs[2].hidden);
+  EXPECT_FALSE(xfs[3].has_protection);
 }
 
 TEST(StylesReader, ReadsOptionalAlignmentAttributesWithPresence) {
@@ -658,6 +689,42 @@ TEST(StylesReader, AlignmentFragmentReadsBackThroughTheWriterElement) {
   element.clear();
   append_alignment_element(element, empty);
   EXPECT_EQ(element, "<alignment/>");
+}
+
+TEST(StylesReader, ProtectionFragmentReadsBackThroughTheWriterElement) {
+  CellXf read;
+  ASSERT_TRUE(read_protection_xml("<protection hidden=\"true\" locked=\"false\"/>", &read));
+  EXPECT_TRUE(read.has_protection);
+  EXPECT_TRUE(read.has_locked);
+  EXPECT_FALSE(read.locked);
+  EXPECT_TRUE(read.has_hidden);
+  EXPECT_TRUE(read.hidden);
+  std::string element;
+  append_protection_element(element, read);
+  EXPECT_EQ(element, "<protection locked=\"0\" hidden=\"1\"/>");
+
+  CellXf empty;
+  ASSERT_TRUE(read_protection_xml("<protection/>", &empty));
+  EXPECT_TRUE(empty.has_protection);
+  element.clear();
+  append_protection_element(element, empty);
+  EXPECT_EQ(element, "<protection/>");
+}
+
+TEST(StylesReader, ProtectionFragmentSkipsWhatItCannotHold) {
+  // Not a boolean: the attribute reads as omitted, the rest is kept.
+  CellXf malformed;
+  EXPECT_FALSE(read_protection_xml("<protection locked=\"maybe\" hidden=\"1\"/>", &malformed));
+  EXPECT_TRUE(malformed.has_protection);
+  EXPECT_FALSE(malformed.has_locked);
+  EXPECT_TRUE(malformed.locked);
+  EXPECT_TRUE(malformed.has_hidden);
+  CellXf unknown;
+  EXPECT_FALSE(read_protection_xml("<protection mystery=\"1\"/>", &unknown));
+  EXPECT_TRUE(unknown.has_protection);
+  CellXf other;
+  EXPECT_FALSE(read_protection_xml("<alignment horizontal=\"left\"/>", &other));
+  EXPECT_FALSE(other.has_protection);
 }
 
 TEST(StylesReader, AlignmentFragmentSkipsWhatItCannotHold) {

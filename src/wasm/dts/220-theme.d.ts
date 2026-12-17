@@ -68,6 +68,14 @@ export interface ResolvedColor {
   readonly resolution: ColorResolution;
 }
 
+/** The resolved protection of an {@link EffectiveStyle}: the flags a cell has once its XF is resolved. */
+export interface EffectiveProtection {
+  /** `true` when the cell is locked once its sheet is protected. */
+  readonly locked: boolean;
+  /** `true` when the cell's formula is hidden once its sheet is protected. */
+  readonly hidden: boolean;
+}
+
 /** The resolved colour of each border side of an {@link EffectiveStyle}. */
 export interface EffectiveBorders {
   /** The resolved colour of the left border. */
@@ -103,7 +111,7 @@ export interface EffectiveStyle {
   /** The resolved color of each border. */
   readonly borders: EffectiveBorders;
   /** The cell protection flags. */
-  readonly protection: CellProtection;
+  readonly protection: EffectiveProtection;
   /** The number format code. */
   readonly numberFormat: string;
 }

@@ -492,7 +492,7 @@ ALIGNMENT = _format_type(
     },
 )
 
-PROTECTION = _format_type("protection", {"locked": Case(FLIP), "hidden": Case(FLIP)})
+PROTECTION = _format_type("protection", {"locked": Case(FLIP, clear=True), "hidden": Case(FLIP, clear=True)})
 
 
 def _column_table(sheet: Any, wb: Any) -> Any:

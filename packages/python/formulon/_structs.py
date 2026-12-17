@@ -1406,6 +1406,13 @@ ALIGNMENT = Struct(
     ],
 )
 
+# Each protection attribute has an explicit presence flag so a stated default
+# round-trips apart from an omitted attribute.
+CELL_PROTECTION = Struct(
+    "fm_cell_protection_t",
+    [("has_locked", I32), ("locked", I32), ("has_hidden", I32), ("hidden", I32)],
+)
+
 CELL_XF = Struct(
     "fm_cell_xf_t",
     [
@@ -1424,8 +1431,7 @@ CELL_XF = Struct(
         ("apply_protection", I32),
         ("quote_prefix", I32),
         ("has_protection", I32),
-        ("locked", I32),
-        ("hidden", I32),
+        ("protection", nested(CELL_PROTECTION)),
     ],
 )
 
@@ -1637,7 +1643,8 @@ DXF_RECORD = Struct(
         ("number_format", PTR),
         ("has_alignment", I32),
         ("alignment", nested(ALIGNMENT)),
-        ("protection_xml", PTR),
+        ("has_protection", I32),
+        ("protection", nested(CELL_PROTECTION)),
     ],
 )
 

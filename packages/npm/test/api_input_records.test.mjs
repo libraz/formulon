@@ -372,6 +372,85 @@ describe('a record a getter returns is accepted by the matching setter', () => {
     });
   });
 
+  const PROTECTION_FIXTURE = [
+    { input: {}, read: { locked: null, hidden: null } },
+    { input: { locked: true }, read: { locked: true, hidden: null } },
+    { input: { hidden: false }, read: { locked: null, hidden: false } },
+    { input: { locked: false, hidden: true }, read: { locked: false, hidden: true } },
+  ];
+
+  it('a protection states exactly the attributes it is given, on a cell XF and on a differential format', () => {
+    withSheet((_ws, wb) => {
+      const { ooxml } = wb;
+      const xfs = new Set();
+      const dxfs = new Set();
+      for (const { input, read } of PROTECTION_FIXTURE) {
+        const xfIndex = ooxml.addCellXf({ ...XF_BASE, protection: input });
+        assert.deepEqual(plain(ooxml.getCellXf(xfIndex).protection), read);
+        assert.equal(ooxml.addCellXf(ooxml.getCellXf(xfIndex)), xfIndex);
+        xfs.add(xfIndex);
+        const dxfIndex = ooxml.addDxf({ font: { bold: true }, protection: input });
+        assert.deepEqual(plain(ooxml.getDxf(dxfIndex).protection), read);
+        assert.equal(ooxml.addDxf(ooxml.getDxf(dxfIndex)), dxfIndex);
+        dxfs.add(dxfIndex);
+      }
+      assert.equal(xfs.size, PROTECTION_FIXTURE.length);
+      assert.equal(dxfs.size, PROTECTION_FIXTURE.length);
+      // No protection is none: neither an empty element nor a stated default.
+      const none = ooxml.addCellXf(XF_BASE);
+      assert.equal(xfs.has(none), false);
+      assert.equal(ooxml.getCellXf(none).protection, null);
+      const noneDxf = ooxml.addDxf({ font: { bold: true } });
+      assert.equal(dxfs.has(noneDxf), false);
+      assert.equal(ooxml.getDxf(noneDxf).protection, null);
+      // A null key is an omitted key.
+      assert.equal(
+        ooxml.addCellXf({ ...XF_BASE, protection: { locked: null, hidden: false } }),
+        ooxml.addCellXf({ ...XF_BASE, protection: { hidden: false } }),
+      );
+    });
+  });
+
+  it('a cell format reports the protection it states and null for every attribute it does not', () => {
+    withSheet((ws) => {
+      assert.deepEqual(plain(ws.getCellFormat('A1').protection), { locked: null, hidden: null });
+      ws.updateCellFormat('A1', { protection: { locked: false } });
+      assert.deepEqual(plain(ws.getCellFormat('A1').protection), { locked: false, hidden: null });
+    });
+  });
+
+  it('a protection attribute on a flat cell XF key or of the wrong type is a TypeError', () => {
+    withSheet((_ws, wb) => {
+      const { ooxml } = wb;
+      expectTypeError(() => ooxml.addCellXf({ ...XF_BASE, locked: false }));
+      expectTypeError(() => ooxml.addCellXf({ ...XF_BASE, protection: { locked: 1 } }));
+      expectTypeError(() => ooxml.addDxf({ protection: { hidden: 'yes' } }));
+    });
+  });
+
+  it('a null protection patch key clears the attribute, and a clear alone does not apply the protection', () => {
+    withSheet((ws, wb) => {
+      const xfOf = (cell) => wb.ooxml.getCellXf(ws.ooxml.getEffectiveStyle(cell).xfIndex);
+      ws.updateCellFormat('A1', { protection: { locked: false, hidden: true } });
+      assert.equal(xfOf('A1').applyProtection, true);
+      ws.updateCellFormat('A1', { protection: { locked: null } });
+      assert.deepEqual(plain(ws.getCellFormat('A1').protection), { locked: null, hidden: true });
+      ws.updateCellFormat('A1', { protection: { hidden: null } });
+      assert.equal(xfOf('A1').protection, null);
+
+      ws.updateCellFormat('B1', { font: { bold: true } });
+      ws.updateCellFormat('B1', { protection: { locked: null } });
+      assert.equal(xfOf('B1').applyProtection, false);
+      assert.equal(xfOf('B1').protection, null);
+
+      ws.updateCellFormat('C1', { protection: { hidden: false } });
+      ws.updateCellFormat('D1', ws.getCellFormat('C1'));
+      assert.deepEqual(plain(ws.getCellFormat('D1').protection), plain(ws.getCellFormat('C1').protection));
+      ws.updateCellFormat('D1', { protection: ws.getCellFormat('B1').protection });
+      assert.deepEqual(plain(ws.getCellFormat('D1').protection), { locked: null, hidden: null });
+    });
+  });
+
   it('a person without userId and providerId reads them as null', () => {
     withSheet((_ws, wb) => {
       wb.addPerson({ id: PERSON, displayName: 'A' });

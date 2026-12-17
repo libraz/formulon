@@ -153,11 +153,8 @@ export interface CellXf {
   readonly applyProtection: boolean;
   /** Whether the cell text carries a leading apostrophe that marks it as text. */
   readonly quotePrefix: boolean;
-  /** Whether cells are locked once the sheet is protected; `null` without a `<protection>` child, which means locked. */
-  readonly locked: boolean | null;
-  /** Whether the formula is hidden once the sheet is protected; `null` without a `<protection>` child, which means not
-   *  hidden. */
-  readonly hidden: boolean | null;
+  /** The `<protection>` child; `null` when the record has none. */
+  readonly protection: CellProtection | null;
   /** Index into `<cellStyleXfs>` of the named style this format inherits from; always 0 for a record read back from a
    *  named style. */
   readonly styleXfIndex?: number;
@@ -407,7 +404,7 @@ export interface Border {
 }
 
 /** Argument of `Workbook.ooxml.addCellXf`: an `<xf>` record.
- *  `<alignment>` is written when `alignment` is given and `<protection>` when `locked` or `hidden` is.
+ *  `<alignment>` is written when `alignment` is given and `<protection>` when `protection` is.
  *  The {@link CellXf} a read returns passes as is. */
 export interface CellXfInput {
   /** Index of the font in the workbook font table. */
@@ -434,12 +431,8 @@ export interface CellXfInput {
   readonly applyProtection?: boolean;
   /** Whether the cell text carries a leading apostrophe that marks it as text; omitted is `false`. */
   readonly quotePrefix?: boolean;
-  /** Whether cells are locked once the sheet is protected; omitted or `null` is an absent attribute, which means
-   *  locked. */
-  readonly locked?: boolean | null;
-  /** Whether the formula is hidden once the sheet is protected; omitted or `null` is an absent attribute, which means
-   *  not hidden. */
-  readonly hidden?: boolean | null;
+  /** The `<protection>` child; omitted or `null` writes none, `{}` an empty `<protection/>`. */
+  readonly protection?: CellProtectionInput | null;
   /** Index into `<cellStyleXfs>` of the named style this format inherits from; it must name an entry added as a
    *  named-style format. Defaults to 0. */
   readonly styleXfIndex?: number;
@@ -461,7 +454,7 @@ export interface CellFormat {
   readonly border: Border;
   /** The XF's alignment, as stated: every field is `null` when the XF states none. */
   readonly alignment: Alignment;
-  /** The XF's protection; locked and not hidden when it has none. */
+  /** The XF's protection, as stated: every field is `null` when the XF states none. */
   readonly protection: CellProtection;
 }
 
@@ -511,12 +504,25 @@ export interface AlignmentInput {
   readonly relativeIndent?: number | null;
 }
 
-/** Whether a cell is locked and its formula hidden while the sheet is protected (OOXML `<protection>`). */
+/** Whether a cell is locked and its formula hidden while the sheet is protected (OOXML `<protection>`). A field is
+ *  `null` when the attribute is omitted and carries its value when stated, a schema default (locked, not hidden)
+ *  included. */
 export interface CellProtection {
-  /** `true` when the cell is locked, so it cannot be edited while its sheet is protected. */
-  readonly locked: boolean;
-  /** `true` when the cell's formula is hidden from the formula bar while its sheet is protected. */
-  readonly hidden: boolean;
+  /** `true` when the cell is locked, so it cannot be edited while its sheet is protected; `null` when omitted
+   *  (locked). */
+  readonly locked: boolean | null;
+  /** `true` when the cell's formula is hidden from the formula bar while its sheet is protected; `null` when omitted
+   *  (not hidden). */
+  readonly hidden: boolean | null;
+}
+
+/** The `<protection>` attributes to write. An omitted or `null` key leaves the attribute out; a value is written as
+ *  stated, a schema default included. The {@link CellProtection} a read returns passes as is. */
+export interface CellProtectionInput {
+  /** Whether cells are locked once the sheet is protected. */
+  readonly locked?: boolean | null;
+  /** Whether the formula is hidden once the sheet is protected. */
+  readonly hidden?: boolean | null;
 }
 
 /** A colour in a format patch: `"#RRGGBB"` or `"#AARRGGBB"` (either case; alpha defaults to `FF`), or a
@@ -627,17 +633,18 @@ export interface AlignmentPatch {
   readonly relativeIndent?: number | null;
 }
 
-/** The protection keys of a {@link CellFormatPatch}. */
+/** The protection keys of a {@link CellFormatPatch}. `null` clears a key, which then reads back `null` (the attribute
+ *  is omitted); the {@link CellProtection} a read returns copies exactly. */
 export interface CellProtectionPatch {
-  /** Whether cells are locked once the sheet is protected; omitted keeps it. */
-  readonly locked?: boolean;
-  /** Whether the formula is hidden once the sheet is protected; omitted keeps it. */
-  readonly hidden?: boolean;
+  /** Whether cells are locked once the sheet is protected; omitted keeps it, `null` clears it. */
+  readonly locked?: boolean | null;
+  /** Whether the formula is hidden once the sheet is protected; omitted keeps it, `null` clears it. */
+  readonly hidden?: boolean | null;
 }
 
 /** Argument of `Sheet.updateCellFormat`: the format keys to change, each group merged into the current format.
  *  An omitted key keeps its value. `null` clears a key whose field in the read record is nullable
- *  (`Font.sizePt`, `Font.bold`, `Font.family`, `Alignment.horizontal`, ...), which then reads back `null`; on any other key it throws
+ *  (`Font.sizePt`, `Font.bold`, `Font.family`, `Alignment.horizontal`, `CellProtection.locked`, ...), which then reads back `null`; on any other key it throws
  *  `TypeError`. A group also takes the matching record `getCellFormat` returns, so
  *  `updateCellFormat(range, ws.getCellFormat(cell))` copies a format (`source` is ignored); any
  *  other key throws `TypeError`. A group whose keys are all omitted (`font: {}`) changes nothing. */
@@ -738,5 +745,5 @@ export interface DxfInput {
   /** The alignment part; omitted or `null` is not set. */
   readonly alignment?: AlignmentInput | null;
   /** The protection part; omitted or `null` is not set. */
-  readonly protection?: CellProtection | null;
+  readonly protection?: CellProtectionInput | null;
 }

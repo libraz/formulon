@@ -28,7 +28,6 @@
 
 using formulon::effective_num_fmt;
 using formulon::c_api::parts::alignment_to_c;
-using formulon::c_api::parts::c_str_or_null;
 using formulon::c_api::parts::check_cell_xf_index;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_record_size;
@@ -40,6 +39,7 @@ using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::fresh_arena;
 using formulon::c_api::parts::null_argument;
+using formulon::c_api::parts::protection_to_c;
 using formulon::c_api::parts::reset_record;
 using formulon::c_api::parts::resolve_num_fmt_code;
 using formulon::c_api::parts::SheetUse;
@@ -121,9 +121,7 @@ void cell_xf_to_c(const formulon::CellXf& xf, fm_cell_xf_t* out) {
   out->apply_protection = xf.apply_protection ? 1 : 0;
   out->quote_prefix = xf.quote_prefix ? 1 : 0;
   out->has_protection = xf.has_protection ? 1 : 0;
-  // Without a `<protection>` child the schema defaults are in effect.
-  out->locked = (!xf.has_protection || xf.locked) ? 1 : 0;
-  out->hidden = (xf.has_protection && xf.hidden) ? 1 : 0;
+  out->protection = protection_to_c(xf);
 }
 
 }  // namespace
@@ -375,7 +373,13 @@ extern "C" fm_status_t fm_workbook_get_dxf_at(const fm_workbook_t* wb, uint32_t 
     formulon::io::read_alignment_xml(dxf.alignment_xml, &alignment);
   }
   out->alignment = alignment_to_c(alignment);
-  out->protection_xml = c_str_or_null(dxf.protection_xml);
+  out->has_protection = dxf.protection_xml.empty() ? 0 : 1;
+  // An absent element reads as the schema defaults; a stored attribute that is not a boolean reads as omitted.
+  formulon::CellXf protection;
+  if (out->has_protection != 0) {
+    formulon::io::read_protection_xml(dxf.protection_xml, &protection);
+  }
+  out->protection = protection_to_c(protection);
   return 0;
 }
 

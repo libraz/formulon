@@ -310,8 +310,7 @@ export function registerCellGeometryDisplay(Module, test) {
   test('cell xf carries apply flags, quotePrefix and protection', () => {
     withWorkbook(Module, (wb) => {
       const base = wb.getCellXf(0);
-      assert.equal(base.locked, null);
-      assert.equal(base.hidden, null);
+      assert.equal(base.protection, null);
       assert.equal(base.quotePrefix, false);
       assert.equal(base.applyFont, false);
 
@@ -324,16 +323,14 @@ export function registerCellGeometryDisplay(Module, test) {
         applyFont: true,
         applyProtection: true,
         quotePrefix: true,
-        locked: false,
-        hidden: true,
+        protection: { locked: false, hidden: true },
       });
       const xf = wb.getCellXf(added);
       assert.equal(xf.applyFont, true);
       assert.equal(xf.applyProtection, true);
       assert.equal(xf.applyNumberFormat, false);
       assert.equal(xf.quotePrefix, true);
-      assert.equal(xf.locked, false);
-      assert.equal(xf.hidden, true);
+      assert.deepEqual(xf.protection, { locked: false, hidden: true });
     });
   });
 

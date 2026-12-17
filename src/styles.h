@@ -268,6 +268,12 @@ struct CellXf {
   /// that form from collapsing back to all-locked on save. On write the
   /// `<protection>` element is emitted only when `has_protection` is set.
   bool has_protection = false;
+  /// Presence of the two `<protection>` attributes, meaningful only with
+  /// `has_protection`; an explicit `locked="1"` or `hidden="0"` is preserved
+  /// this way. `locked` / `hidden` hold the schema default while the
+  /// attribute is absent.
+  bool has_locked = false;
+  bool has_hidden = false;
   bool locked = true;
   bool hidden = false;
   /// Attributes not represented by the model (`pivotButton`, ...) retained
@@ -304,6 +310,17 @@ inline bool HasAlignment(const CellXf& xf) noexcept {
   return xf.has_alignment || HasHorizontalAlign(xf) || HasVerticalAlign(xf) || HasWrapText(xf) ||
          HasJustifyLastLine(xf) || xf.has_text_rotation || xf.has_indent || xf.has_relative_indent ||
          xf.has_shrink_to_fit || xf.has_reading_order;
+}
+
+/// Whether the xf's `<protection>` states `locked`. A non-default value counts as
+/// stated, so a record built directly with `locked = false` needs no `has_locked`.
+inline bool HasLocked(const CellXf& xf) noexcept {
+  return xf.has_protection && (xf.has_locked || !xf.locked);
+}
+
+/// Whether the xf's `<protection>` states `hidden`; a non-default value counts as stated.
+inline bool HasHidden(const CellXf& xf) noexcept {
+  return xf.has_protection && (xf.has_hidden || xf.hidden);
 }
 
 /// One `<dxf>` differential-format record. Unlike `<xf>`, a dxf stores

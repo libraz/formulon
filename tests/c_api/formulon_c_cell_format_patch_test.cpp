@@ -521,8 +521,9 @@ TEST(FormulonCApiCellFormatPatch, AlignmentAndProtectionWriteTheStatedAttributes
   EXPECT_EQ(xf.alignment.relative_indent, -2);
   EXPECT_EQ(xf.apply_alignment, 1);
   EXPECT_EQ(xf.has_protection, 1);
-  EXPECT_EQ(xf.locked, 0);
-  EXPECT_EQ(xf.hidden, 0);
+  EXPECT_EQ(xf.protection.has_locked, 1);
+  EXPECT_EQ(xf.protection.locked, 0);
+  EXPECT_EQ(xf.protection.has_hidden, 0);
   EXPECT_EQ(xf.apply_protection, 1);
 
   fm_cell_format_patch_t hide = NewPatch();
@@ -530,8 +531,9 @@ TEST(FormulonCApiCellFormatPatch, AlignmentAndProtectionWriteTheStatedAttributes
   hide.protection.hidden = 1;
   ASSERT_EQ(Update(wb.handle, Cell(0, 0), hide), 0);
   const fm_cell_xf_t hidden = XfOf(wb.handle, 0, 0);
-  EXPECT_EQ(hidden.locked, 0);  // the earlier flag is kept
-  EXPECT_EQ(hidden.hidden, 1);
+  EXPECT_EQ(hidden.protection.locked, 0);  // the earlier flag is kept
+  EXPECT_EQ(hidden.protection.has_hidden, 1);
+  EXPECT_EQ(hidden.protection.hidden, 1);
   EXPECT_EQ(hidden.alignment.horizontal, FM_HORIZONTAL_ALIGN_CENTER);
 }
 
@@ -809,7 +811,7 @@ TEST(FormulonCApiCellFormatPatch, GradientAboveTheStopLimitIsAResourceLimit) {
 TEST(FormulonCApiCellFormatPatch, ClearIsAllowedOnlyOnTheClearableFields) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
-  // Clearable: the ledger's `font_patch`, `fill_patch` and `alignment_patch` lists.
+  // Clearable: the ledger's `font_patch`, `fill_patch`, `alignment_patch` and `cell_protection_patch` lists.
   const std::array<void (*)(fm_font_patch_t*), 12> clearable_font = {{
       [](fm_font_patch_t* p) { p->name_op = FM_PATCH_OP_CLEAR; },
       [](fm_font_patch_t* p) { p->size_pt_op = FM_PATCH_OP_CLEAR; },
@@ -848,8 +850,17 @@ TEST(FormulonCApiCellFormatPatch, ClearIsAllowedOnlyOnTheClearableFields) {
     clear(&patch.alignment);
     EXPECT_EQ(Update(wb.handle, Cell(0, 0), patch), 0) << fm_get_last_error_message();
   }
+  const std::array<void (*)(fm_cell_protection_patch_t*), 2> clearable_protection = {{
+      [](fm_cell_protection_patch_t* p) { p->locked_op = FM_PATCH_OP_CLEAR; },
+      [](fm_cell_protection_patch_t* p) { p->hidden_op = FM_PATCH_OP_CLEAR; },
+  }};
+  for (const auto clear : clearable_protection) {
+    fm_cell_format_patch_t patch = NewPatch();
+    clear(&patch.protection);
+    EXPECT_EQ(Update(wb.handle, Cell(0, 0), patch), 0) << fm_get_last_error_message();
+  }
 
-  const std::array<void (*)(fm_cell_format_patch_t*), 19> not_clearable = {{
+  const std::array<void (*)(fm_cell_format_patch_t*), 18> not_clearable = {{
       [](fm_cell_format_patch_t* p) { p->font.underline_op = FM_PATCH_OP_CLEAR; },
       [](fm_cell_format_patch_t* p) { p->font.vert_align_op = FM_PATCH_OP_CLEAR; },
       [](fm_cell_format_patch_t* p) { p->font.scheme_op = FM_PATCH_OP_CLEAR; },
@@ -868,16 +879,12 @@ TEST(FormulonCApiCellFormatPatch, ClearIsAllowedOnlyOnTheClearableFields) {
       [](fm_cell_format_patch_t* p) { p->border.diagonal.color_op = FM_PATCH_OP_CLEAR; },
       [](fm_cell_format_patch_t* p) { p->border.diagonal_up_op = FM_PATCH_OP_CLEAR; },
       [](fm_cell_format_patch_t* p) { p->border.diagonal_down_op = FM_PATCH_OP_CLEAR; },
-      [](fm_cell_format_patch_t* p) { p->protection.locked_op = FM_PATCH_OP_CLEAR; },
   }};
   for (const auto clear : not_clearable) {
     fm_cell_format_patch_t patch = NewPatch();
     clear(&patch);
     EXPECT_EQ(Update(wb.handle, Cell(0, 0), patch), kInvalidArgument);
   }
-  fm_cell_format_patch_t hidden = NewPatch();
-  hidden.protection.hidden_op = FM_PATCH_OP_CLEAR;
-  EXPECT_EQ(Update(wb.handle, Cell(0, 0), hidden), kInvalidArgument);
 }
 
 TEST(FormulonCApiCellFormatPatch, AlignmentClearDropsTheElementOnlyWhenItEmptiesIt) {
@@ -923,6 +930,55 @@ TEST(FormulonCApiCellFormatPatch, AlignmentClearDropsTheElementOnlyWhenItEmpties
   const fm_cell_xf_t kept = XfOf(wb.handle, 2, 0);
   EXPECT_EQ(kept.has_alignment, 1);
   EXPECT_EQ(kept.apply_alignment, 0);
+}
+
+TEST(FormulonCApiCellFormatPatch, ProtectionClearDropsTheElementOnlyWhenItEmptiesIt) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_cell_format_patch_t set = NewPatch();
+  set.protection.locked_op = FM_PATCH_OP_SET;
+  set.protection.locked = 0;
+  set.protection.hidden_op = FM_PATCH_OP_SET;
+  set.protection.hidden = 0;  // a stated default stays stated
+  ASSERT_EQ(Update(wb.handle, Cell(0, 0), set), 0);
+  const fm_cell_xf_t stated = XfOf(wb.handle, 0, 0);
+  EXPECT_EQ(stated.has_protection, 1);
+  EXPECT_EQ(stated.protection.has_hidden, 1);
+  EXPECT_EQ(stated.protection.hidden, 0);
+
+  fm_cell_format_patch_t clear_locked = NewPatch();
+  clear_locked.protection.locked_op = FM_PATCH_OP_CLEAR;
+  ASSERT_EQ(Update(wb.handle, Cell(0, 0), clear_locked), 0);
+  const fm_cell_xf_t partly = XfOf(wb.handle, 0, 0);
+  EXPECT_EQ(partly.has_protection, 1);
+  EXPECT_EQ(partly.protection.has_locked, 0);
+  EXPECT_EQ(partly.protection.locked, 1);
+  EXPECT_EQ(partly.protection.has_hidden, 1);
+
+  fm_cell_format_patch_t clear_hidden = NewPatch();
+  clear_hidden.protection.hidden_op = FM_PATCH_OP_CLEAR;
+  ASSERT_EQ(Update(wb.handle, Cell(0, 0), clear_hidden), 0);
+  const fm_cell_xf_t emptied = XfOf(wb.handle, 0, 0);
+  EXPECT_EQ(emptied.has_protection, 0);
+  EXPECT_EQ(emptied.protection.has_hidden, 0);
+  EXPECT_EQ(emptied.apply_protection, 1);  // set by the earlier SET, not reset by a clear
+
+  // A clear on a cell with no protection adds no element and no `applyProtection`.
+  ASSERT_EQ(Update(wb.handle, Cell(1, 0), clear_locked), 0);
+  const fm_cell_xf_t untouched = XfOf(wb.handle, 1, 0);
+  EXPECT_EQ(untouched.has_protection, 0);
+  EXPECT_EQ(untouched.apply_protection, 0);
+
+  // An empty `<protection/>` the clear leaves empty stays.
+  fm_cell_xf_t empty{};
+  empty.has_protection = 1;
+  uint32_t empty_index = 0;
+  ASSERT_EQ(fm_workbook_add_cell_xf(wb.handle, &empty, &empty_index), 0);
+  ASSERT_EQ(fm_sheet_set_cell_xf_index(wb.handle, 0, 2U, 0U, empty_index), 0);
+  ASSERT_EQ(Update(wb.handle, Cell(2, 0), clear_locked), 0);
+  const fm_cell_xf_t kept = XfOf(wb.handle, 2, 0);
+  EXPECT_EQ(kept.has_protection, 1);
+  EXPECT_EQ(kept.apply_protection, 0);
 }
 
 TEST(FormulonCApiCellFormatPatch, InvalidPatchLeavesTheWorkbookUnchanged) {

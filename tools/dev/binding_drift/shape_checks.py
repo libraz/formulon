@@ -185,6 +185,7 @@ def check_dts_shared_shapes() -> List[str]:
 # Public type name -> the C struct it projects.
 _STYLE_RECORD_STRUCTS = {
     "Alignment": "fm_alignment_t",
+    "CellProtection": "fm_cell_protection_t",
     "CellXf": "fm_cell_xf_t",
     "Color": "fm_color_t",
     "Font": "fm_font_t",
@@ -213,9 +214,13 @@ _STYLE_RECORD_PRESENCE_FLAGS = {
         "has_justify_last_line": "justify_last_line",
         "has_relative_indent": "relative_indent",
     },
+    "fm_cell_protection_t": {
+        "has_locked": "locked",
+        "has_hidden": "hidden",
+    },
     "fm_cell_xf_t": {
         "has_alignment": "alignment",
-        "has_protection": ("locked", "hidden"),
+        "has_protection": "protection",
     },
     "fm_font_t": {
         "has_bold": "bold",

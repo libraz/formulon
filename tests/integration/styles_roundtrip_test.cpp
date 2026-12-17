@@ -476,7 +476,9 @@ TEST(StylesRoundTrip, PreservesCellXfPresenceProjectionAndNormalizesParentId) {
   xf.has_reading_order = true;
   xf.reading_order = 0;
   xf.has_protection = true;
+  xf.has_locked = true;
   xf.locked = true;
+  xf.has_hidden = true;
   xf.hidden = false;
   styles.cell_xfs.push_back(xf);
   src.set_styles(std::move(styles));
@@ -518,7 +520,9 @@ TEST(StylesRoundTrip, PreservesCellXfPresenceProjectionAndNormalizesParentId) {
   EXPECT_TRUE(round.has_reading_order);
   EXPECT_EQ(round.reading_order, 0U);
   EXPECT_TRUE(round.has_protection);
+  EXPECT_TRUE(round.has_locked);
   EXPECT_TRUE(round.locked);
+  EXPECT_TRUE(round.has_hidden);
   EXPECT_FALSE(round.hidden);
 }
 

@@ -445,7 +445,7 @@ def _rule_patch_ops(ctx: Context) -> Iterable[Violation]:
 # ---------------------------------------------------------------------------
 
 # A cell format part: its flags are the OOXML `<protection locked hidden>` pair, not permissions.
-PROTECTION_EXEMPT = frozenset({"CellProtection", "CellProtectionPatch", "CellProtectionInput"})
+PROTECTION_EXEMPT = frozenset({"CellProtection", "CellProtectionPatch", "CellProtectionInput", "EffectiveProtection"})
 _PROTECTION_RE = re.compile(r"[A-Za-z]*Protection(Input|Patch)?")
 _JS_POLARITY = ("allow", "lock")
 _PY_POLARITY = ("allow_", "lock_")
