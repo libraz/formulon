@@ -81,11 +81,6 @@ pugi::xml_attribute attr_local(const pugi::xml_node& node, std::string_view name
   return {};
 }
 
-pugi::xml_node find_descendant(const pugi::xml_node& node, std::string_view name) {
-  return node.find_node(
-      [name](const pugi::xml_node& child) { return child.type() == pugi::node_element && local_name(child) == name; });
-}
-
 // The `c:chart` / `cx:chart` element of a chart frame, looking through an
 // `mc:AlternateContent` inside `a:graphicData`.
 pugi::xml_node frame_chart(const pugi::xml_node& content) {
@@ -97,6 +92,11 @@ pugi::xml_node frame_chart(const pugi::xml_node& content) {
 }
 
 }  // namespace
+
+pugi::xml_node find_descendant(const pugi::xml_node& node, std::string_view name) {
+  return node.find_node(
+      [name](const pugi::xml_node& child) { return child.type() == pugi::node_element && local_name(child) == name; });
+}
 
 std::string relative_target(std::string_view from_dir, std::string_view target) {
   const std::string dir = std::string(from_dir) + "/";
@@ -214,9 +214,9 @@ DrawingObject read_drawing_object_fields(const pugi::xml_node& anchor) {
     obj.from.row_off = pos.attribute("y").as_llong();
   } else {
     const std::string_view edit_as = anchor.attribute("editAs").value();
-    obj.edit_as = edit_as == "oneCell"    ? EditAs::kOneCell
-                  : edit_as == "absolute" ? EditAs::kAbsolute
-                                          : EditAs::kTwoCell;
+    obj.edit_as = edit_as == edit_as_token(EditAs::kOneCell)    ? EditAs::kOneCell
+                  : edit_as == edit_as_token(EditAs::kAbsolute) ? EditAs::kAbsolute
+                                                                : EditAs::kTwoCell;
     obj.to = read_anchor_point(child_local(anchor, "to"));
   }
   if (obj.anchor_kind != AnchorKind::kAbsolute) {
@@ -456,13 +456,17 @@ const char* anchor_tag(AnchorKind kind) {
                                         : "absoluteAnchor";
 }
 
+const char* edit_as_token(EditAs edit_as) {
+  return edit_as == EditAs::kOneCell ? "oneCell" : edit_as == EditAs::kAbsolute ? "absolute" : "twoCell";
+}
+
 void write_edit_as(pugi::xml_node anchor, EditAs edit_as) {
   if (edit_as == EditAs::kTwoCell) {
     anchor.remove_attribute("editAs");
     return;
   }
   pugi::xml_attribute attr = anchor.attribute("editAs");
-  (attr ? attr : anchor.append_attribute("editAs")).set_value(edit_as == EditAs::kOneCell ? "oneCell" : "absolute");
+  (attr ? attr : anchor.append_attribute("editAs")).set_value(edit_as_token(edit_as));
 }
 
 }  // namespace formulon

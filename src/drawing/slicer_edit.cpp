@@ -69,13 +69,9 @@ bool is_element(const pugi::xml_node& node, std::string_view name) {
   return node.type() == pugi::node_element && local_name(node) == name;
 }
 
-pugi::xml_node find_element(const pugi::xml_node& root, std::string_view name) {
-  return root.find_node([name](const pugi::xml_node& node) { return is_element(node, name); });
-}
-
 // The `tableSlicerCache` of a loaded cache part; null for a pivot cache.
 pugi::xml_node table_cache_of(const pugi::xml_document& doc) {
-  return find_element(doc, "tableSlicerCache");
+  return find_descendant(doc, "tableSlicerCache");
 }
 
 // Loads the table-slicer cache named `name` into `doc` and returns its part path, or empty.
@@ -232,7 +228,7 @@ void apply_slicer(pugi::xml_node node, const SlicerSpec& s) {
     put_attr_unless(node, "columnCount", std::to_string(s.column_count), "1");
   }
   if ((s.fields & kRowHeight) != 0U) {
-    io::set_attr(node, "rowHeight", std::to_string(s.row_height));
+    io::set_attr(node, "rowHeight", s.row_height);
   }
 }
 
@@ -251,19 +247,19 @@ void apply_cache(pugi::xml_node table_cache, const SlicerSpec& s) {
 void apply_anchor(const Workbook& wb, std::size_t sheet, pugi::xml_node anchor, const SlicerSpec& s) {
   write_anchor_point(child_local(anchor, "from"), s.from);
   write_anchor_point(child_local(anchor, "to"), s.to);
-  const pugi::xml_node fallback = find_element(anchor, "Fallback");
-  const pugi::xml_node off = find_element(fallback, "off");
-  const pugi::xml_node ext = find_element(fallback, "ext");
+  const pugi::xml_node fallback = find_descendant(anchor, "Fallback");
+  const pugi::xml_node off = find_descendant(fallback, "off");
+  const pugi::xml_node ext = find_descendant(fallback, "ext");
   if (!off || !ext) {
     return;
   }
   const Geometry geo(wb, wb.sheet(sheet));
   const std::int64_t x = geo.point_offset(false, s.from);
   const std::int64_t y = geo.point_offset(true, s.from);
-  io::set_attr(off, "x", std::to_string(x));
-  io::set_attr(off, "y", std::to_string(y));
-  io::set_attr(ext, "cx", std::to_string(geo.point_offset(false, s.to) - x));
-  io::set_attr(ext, "cy", std::to_string(geo.point_offset(true, s.to) - y));
+  io::set_attr(off, "x", x);
+  io::set_attr(off, "y", y);
+  io::set_attr(ext, "cx", geo.point_offset(false, s.to) - x);
+  io::set_attr(ext, "cy", geo.point_offset(true, s.to) - y);
 }
 
 bool has_control(const std::string& text) {
@@ -416,13 +412,6 @@ void collect_names(const Workbook& wb, std::string_view dir, std::vector<std::st
   }
 }
 
-// Creates the part at `path` when absent and stores `doc` in it.
-Expected<void, Error> write_part(Workbook& wb, const std::string& path, const char* content_type,
-                                 const pugi::xml_document& doc) {
-  RETURN_IF_ERROR(drawing_edit::add_empty_part(wb, path, content_type));
-  return io::ooxml::store_part_dom(wb, path, doc);
-}
-
 // Anchor of a new slicer's frame with its fallback shape; the id, names and markers are set after parsing.
 constexpr const char* kFrameXml =
     "<xdr:twoCellAnchor editAs=\"oneCell\"><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row>"
@@ -448,10 +437,7 @@ constexpr const char* kFrameXml =
 
 Expected<std::vector<SlicerInfo>, Error> list_slicers(const Workbook& wb, std::size_t sheet) {
   std::vector<SlicerInfo> infos;
-  auto walked = scan(wb, sheet, 0, nullptr, &infos);
-  if (!walked) {
-    return walked.error();
-  }
+  RETURN_IF_ERROR(scan(wb, sheet, 0, nullptr, &infos));
   return infos;
 }
 
@@ -529,14 +515,14 @@ Expected<std::uint32_t, Error> add_slicer(Workbook& wb, std::size_t sheet, std::
     return invalid("Frame could not be built");
   }
   const pugi::xml_node frame = drawing_root.last_child();
-  const pugi::xml_node cnvpr = find_element(frame, "cNvPr");
-  io::set_attr(cnvpr, "id", std::to_string(frame_id));
+  const pugi::xml_node cnvpr = find_descendant(frame, "cNvPr");
+  io::set_attr(cnvpr, "id", frame_id);
   io::set_attr(cnvpr, "name", name);
   // The fallback shape carries the frame's id and name, as Excel writes them.
-  const pugi::xml_node fallback_cnvpr = find_element(find_element(frame, "Fallback"), "cNvPr");
-  io::set_attr(fallback_cnvpr, "id", std::to_string(frame_id));
+  const pugi::xml_node fallback_cnvpr = find_descendant(find_descendant(frame, "Fallback"), "cNvPr");
+  io::set_attr(fallback_cnvpr, "id", frame_id);
   io::set_attr(fallback_cnvpr, "name", name);
-  io::set_attr(find_element(frame, "slicer"), "name", name);
+  io::set_attr(find_descendant(frame, "slicer"), "name", name);
   apply_anchor(wb, sheet, frame, spec);
 
   std::string slicers_path;
@@ -566,14 +552,14 @@ Expected<std::uint32_t, Error> add_slicer(Workbook& wb, std::size_t sheet, std::
   io::set_attr(cache.document_element(), "name", cache_name);
   io::set_attr(cache.document_element(), "sourceName", col.name);
   const pugi::xml_node table_cache = table_cache_of(cache);
-  io::set_attr(table_cache, "tableId", std::to_string(table.id));
-  io::set_attr(table_cache, "column", std::to_string(col.id));
+  io::set_attr(table_cache, "tableId", table.id);
+  io::set_attr(table_cache, "column", col.id);
   apply_cache(table_cache, spec);
 
   const std::string cache_path = unused_path(wb, "xl/slicerCaches/slicerCache");
-  RETURN_IF_ERROR(write_part(wb, cache_path, "application/vnd.ms-excel.slicerCache+xml", cache));
-  RETURN_IF_ERROR(write_part(wb, slicers_path, "application/vnd.ms-excel.slicer+xml", slicers));
-  RETURN_IF_ERROR(write_part(wb, drawing_path, chart_ns::kCtDrawing, drawing));
+  RETURN_IF_ERROR(drawing_edit::write_part_dom(wb, cache_path, "application/vnd.ms-excel.slicerCache+xml", cache));
+  RETURN_IF_ERROR(drawing_edit::write_part_dom(wb, slicers_path, "application/vnd.ms-excel.slicer+xml", slicers));
+  RETURN_IF_ERROR(drawing_edit::write_part_dom(wb, drawing_path, chart_ns::kCtDrawing, drawing));
   if (fresh_drawing) {
     wb.sheet(sheet).set_drawing_rel_target(drawing_path);
   }
@@ -687,28 +673,27 @@ void drop_linked_part(Workbook& wb, const std::size_t* sheet, const std::string&
   io::ooxml::remove_orphans(wb, {path});
 }
 
-// Removes slicer `index`; the `Slicer_*` names of caches that went with it are appended to `dropped`.
-Expected<Slot, Error> prepare_remove_slicer_at(const Workbook& wb, std::size_t sheet, std::size_t index) {
-  Slot slot;
+// Loads what removing slicer `index` reads: its slot, the drawing, the slicers part and the slicer's element.
+Expected<void, Error> prepare_remove_slicer_at(const Workbook& wb, std::size_t sheet, std::size_t index, Slot& slot,
+                                               pugi::xml_document& drawing, pugi::xml_document& doc,
+                                               pugi::xml_node& node) {
   RETURN_IF_ERROR(slot_at(wb, sheet, index, slot));
-  pugi::xml_document drawing;
   RETURN_IF_ERROR(load_drawing(wb, sheet, drawing));
-  pugi::xml_document doc;
-  ASSIGN_OR_RETURN(const pugi::xml_node node, load_slicer_node(wb, slot, doc));
-  (void)node;
+  ASSIGN_OR_RETURN(node, load_slicer_node(wb, slot, doc));
   if (find_frame(drawing, slot.info.name)) {
     RETURN_IF_ERROR(load_part_rels(wb, wb.sheet(sheet).drawing_rel_target()));
   }
-  return slot;
+  return Expected<void, Error>::Ok();
 }
 
+// Removes slicer `index`; the `Slicer_*` names of caches that went with it are appended to `dropped`.
 Expected<void, Error> remove_slicer_at(Workbook& wb, std::size_t sheet, std::size_t index,
                                        std::vector<std::string>& dropped) {
-  ASSIGN_OR_RETURN(Slot slot, prepare_remove_slicer_at(wb, sheet, index));
+  Slot slot;
   pugi::xml_document drawing;
-  RETURN_IF_ERROR(load_drawing(wb, sheet, drawing));
   pugi::xml_document doc;
-  ASSIGN_OR_RETURN(pugi::xml_node node, load_slicer_node(wb, slot, doc));
+  pugi::xml_node node;
+  RETURN_IF_ERROR(prepare_remove_slicer_at(wb, sheet, index, slot, drawing, doc, node));
   if (const pugi::xml_node frame = find_frame(drawing, slot.info.name)) {
     const pugi::xml_node top = drawing_edit::top_of(drawing.document_element(), frame);
     RETURN_IF_ERROR(drawing_edit::drop_objects(wb, sheet, wb.sheet(sheet).drawing_rel_target(), drawing, {top}));
@@ -776,11 +761,11 @@ void remove_table_slicers_at(Workbook& wb, std::uint32_t table_id, std::vector<s
 }  // namespace
 
 Expected<void, Error> check_remove_slicer_at(const Workbook& wb, std::size_t sheet, std::size_t index) {
-  auto checked = prepare_remove_slicer_at(wb, sheet, index);
-  if (!checked) {
-    return checked.error();
-  }
-  return Expected<void, Error>::Ok();
+  Slot slot;
+  pugi::xml_document drawing;
+  pugi::xml_document doc;
+  pugi::xml_node node;
+  return prepare_remove_slicer_at(wb, sheet, index, slot, drawing, doc, node);
 }
 
 Expected<void, Error> remove_slicer(Workbook& wb, std::size_t sheet, std::size_t index) {

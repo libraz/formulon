@@ -119,6 +119,9 @@ using io::child_local;
 using io::children_local;
 using io::local_name;
 
+/// The first element below `node`, in document order, whose local name is `name`; null when none.
+pugi::xml_node find_descendant(const pugi::xml_node& node, std::string_view name);
+
 /// The anchor elements of `root` in document order. `include_fallback`
 /// adds the `mc:Fallback` anchors of `mc:AlternateContent` wrappers, which a
 /// row/column edit must move along with the `mc:Choice` ones.
@@ -210,6 +213,9 @@ void write_anchor_point(const pugi::xml_node& marker, const AnchorPoint& point);
 
 /// The local element name of an anchor of `kind`.
 const char* anchor_tag(AnchorKind kind);
+
+/// The `editAs` attribute value spelling `edit_as`.
+const char* edit_as_token(EditAs edit_as);
 
 /// Sets a two-cell anchor's `editAs`; `kTwoCell` is written as the absent attribute.
 void write_edit_as(pugi::xml_node anchor, EditAs edit_as);

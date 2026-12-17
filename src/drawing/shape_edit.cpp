@@ -39,7 +39,6 @@ using chart_ns::kCtDrawing;
 using chart_ns::kNsA;
 using chart_ns::kNsXdr;
 constexpr const char* kNoShape = "object_id does not name a shape";
-constexpr std::string_view kFillNames[] = {"noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill"};
 
 bool is_preset(std::string_view prst) {
   return preset_geometry::index_of(prst).has_value();
@@ -49,10 +48,6 @@ using drawing_edit::anchor_point_in_range;
 using drawing_edit::in_emu_range;
 using drawing_edit::invalid;
 using drawing_edit::is_shape_kind;
-
-bool is_fill(pugi::xml_node node) {
-  return std::find(std::begin(kFillNames), std::end(kFillNames), local_name(node)) != std::end(kFillNames);
-}
 
 using drawing::a_prefix;
 using drawing::xdr_prefix;
@@ -79,7 +74,7 @@ std::string read_text(pugi::xml_node content) {
       const std::string_view name = local_name(run);
       if (name == "br") {
         out += '\n';
-      } else if (name == "r" || name == "fld") {
+      } else if (is_run(run)) {
         out += child_local(run, "t").text().get();
       }
     }
@@ -87,36 +82,20 @@ std::string read_text(pugi::xml_node content) {
   return out;
 }
 
-// One glued end; a missing or unreadable `id` or `idx` reads as a free end.
-std::optional<ShapeConnection> read_connection(const pugi::xml_node& node) {
-  const std::optional<std::uint32_t> id = io::parse_xml_u32_attr_strict(node.attribute("id"));
-  const std::optional<std::uint32_t> idx = io::parse_xml_u32_attr_strict(node.attribute("idx"));
-  if (!id || !idx) {
-    return std::nullopt;
-  }
-  return ShapeConnection{*id, *idx};
-}
-
 constexpr const char* kTextVertTokens[] = {"horz",        "vert",           "vert270",      "eaVert",
                                            "wordArtVert", "wordArtVertRtl", "mongolianVert"};
 
 std::optional<ShapeTextVert> read_text_vert(const pugi::xml_node& content) {
-  const pugi::xml_attribute vert = child_local(child_local(content, "txBody"), "bodyPr").attribute("vert");
-  for (std::size_t i = 0; vert && i < std::size(kTextVertTokens); ++i) {
-    if (std::string_view(vert.value()) == kTextVertTokens[i]) {
-      return static_cast<ShapeTextVert>(i);
-    }
-  }
-  return std::nullopt;
+  return token_value<ShapeTextVert>(child_local(child_local(content, "txBody"), "bodyPr").attribute("vert"),
+                                    kTextVertTokens);
 }
 
 /// The value of a guide formula `val <int32>`; unset for any other formula.
 std::optional<std::int32_t> adjust_value_of(std::string_view fmla) {
-  constexpr std::string_view kVal = "val ";
-  if (fmla.substr(0, kVal.size()) != kVal) {
+  if (!strings::starts_with(fmla, drawing_edit::kGuideValuePrefix)) {
     return std::nullopt;
   }
-  std::string_view digits = fmla.substr(kVal.size());
+  std::string_view digits = fmla.substr(drawing_edit::kGuideValuePrefix.size());
   const bool negative = !digits.empty() && digits.front() == '-';
   digits.remove_prefix(negative ? 1U : 0U);
   if (digits.empty() || digits.size() > 10U) {
@@ -179,15 +158,20 @@ Expected<void, Error> check_adjust_values(const std::vector<ShapeAdjustPatch>& p
   return Expected<void, Error>::Ok();
 }
 
+bool is_text_box(pugi::xml_node content) {
+  return child_local(child_local(content, "nvSpPr"), "cNvSpPr").attribute("txBox").as_bool();
+}
+
 ShapeInfo read_shape(const Workbook& wb, pugi::xml_node anchor, DrawingObject object) {
   ShapeInfo info;
   info.object = std::move(object);
   pugi::xml_node content = anchor_content(anchor);
   pugi::xml_node props = props_of(content);
-  info.prst = child_local(props, "prstGeom").attribute("prst").value();
-  info.adjust_values = read_adjust_values(child_local(props, "prstGeom"));
+  const pugi::xml_node geom = child_local(props, "prstGeom");
+  info.prst = geom.attribute("prst").value();
+  info.adjust_values = read_adjust_values(geom);
   info.text = read_text(content);
-  info.text_box = child_local(child_local(content, "nvSpPr"), "cNvSpPr").attribute("txBox").as_bool();
+  info.text_box = is_text_box(content);
   info.text_vert = read_text_vert(content);
   const drawing_edit::XfrmTransform transform = drawing_edit::read_xfrm_transform(child_local(props, "xfrm"));
   info.rotation = transform.rot;
@@ -196,8 +180,8 @@ ShapeInfo read_shape(const Workbook& wb, pugi::xml_node anchor, DrawingObject ob
   info.paint_fill = read_paint_fill(wb, props);
   info.paint_line = read_paint_line(wb, props);
   const pugi::xml_node cxn = child_local(child_local(content, "nvCxnSpPr"), "cNvCxnSpPr");
-  info.start_connection = read_connection(child_local(cxn, "stCxn"));
-  info.end_connection = read_connection(child_local(cxn, "endCxn"));
+  info.start_connection = drawing_edit::read_connection(child_local(cxn, "stCxn"));
+  info.end_connection = drawing_edit::read_connection(child_local(cxn, "endCxn"));
   info.text_props = read_text_props(wb, content);
   return info;
 }
@@ -221,7 +205,7 @@ pugi::xml_node last_leading_child(pugi::xml_node parent, bool past_fill) {
   pugi::xml_node last;
   for (pugi::xml_node child = parent.first_child(); child; child = child.next_sibling()) {
     const std::string_view name = local_name(child);
-    if (name == "xfrm" || name == "prstGeom" || name == "custGeom" || (past_fill && is_fill(child))) {
+    if (name == "xfrm" || name == "prstGeom" || name == "custGeom" || (past_fill && is_fill_element(child))) {
       last = child;
     }
   }
@@ -243,13 +227,6 @@ pugi::xml_node ensure_xfrm(pugi::xml_node props) {
   return xfrm;
 }
 
-// Fills a new anchor marker with zeroed `col` / `colOff` / `row` / `rowOff` children.
-void zero_marker_parts(pugi::xml_node marker, const std::string& xp) {
-  for (const char* part : {"col", "colOff", "row", "rowOff"}) {
-    marker.append_child((xp + part).c_str()).text().set(0);
-  }
-}
-
 // Turns `anchor` into an empty anchor of `kind`: its tag, `editAs` and position children change.
 void convert_anchor(pugi::xml_node anchor, AnchorKind kind) {
   const std::string xp = xdr_prefix(anchor);
@@ -259,7 +236,11 @@ void convert_anchor(pugi::xml_node anchor, AnchorKind kind) {
     anchor.remove_child(child_local(anchor, name));
   }
   // Prepended last-first, so the children end up as from + to, from + ext or pos + ext.
-  const auto prepend_marker = [&](const char* tag) { zero_marker_parts(anchor.prepend_child((xp + tag).c_str()), xp); };
+  const auto prepend_marker = [&](const char* tag) {
+    const pugi::xml_node marker = anchor.prepend_child((xp + tag).c_str());
+    drawing_edit::append_marker_parts(marker, xp);
+    write_anchor_point(marker, AnchorPoint{});
+  };
   if (kind == AnchorKind::kTwoCell) {
     prepend_marker("to");
   } else {
@@ -335,10 +316,6 @@ Expected<void, Error> place(const Workbook& wb, std::size_t sheet, pugi::xml_nod
   return Expected<void, Error>::Ok();
 }
 
-bool is_text_box(pugi::xml_node content) {
-  return child_local(child_local(content, "nvSpPr"), "cNvSpPr").attribute("txBox").as_bool();
-}
-
 /// The shape's `txBody`, created as Excel's default body (a text box's when the shape is one) when absent.
 pugi::xml_node ensure_text_body(pugi::xml_node content, ExcelLocale locale) {
   if (!child_local(content, "txBody")) {
@@ -383,17 +360,6 @@ bool same_run_props(const pugi::xml_node& a, const pugi::xml_node& b) {
     }
   }
   return !c && !d;
-}
-
-// The first `a:r` or `a:fld` of paragraph `p`.
-pugi::xml_node first_run(const pugi::xml_node& p) {
-  for (pugi::xml_node child = p.first_child(); child; child = child.next_sibling()) {
-    const std::string_view name = local_name(child);
-    if (name == "r" || name == "fld") {
-      return child;
-    }
-  }
-  return pugi::xml_node();
 }
 
 void set_text(pugi::xml_node content, const std::string& text, ExcelLocale locale) {
@@ -477,7 +443,7 @@ void apply_adjust_values(pugi::xml_node geom, const std::string& ap, const std::
       gd = guides.append_child((ap + "gd").c_str());
       gd.append_attribute("name").set_value(patch.name.c_str());
     }
-    const std::string fmla = "val " + std::to_string(*patch.value);
+    const std::string fmla = std::string(drawing_edit::kGuideValuePrefix) + std::to_string(*patch.value);
     io::ensure_attribute(gd, "fmla").set_value(fmla.c_str());
   }
 }
@@ -583,7 +549,7 @@ Expected<void, Error> apply_fields(const Workbook& wb, pugi::xml_node anchor, pu
       }
     }
   }
-  if (write_text_vert && spec.text_vert && static_cast<std::size_t>(*spec.text_vert) >= std::size(kTextVertTokens)) {
+  if (write_text_vert && spec.text_vert && !token_valid(*spec.text_vert, kTextVertTokens)) {
     return invalid("text_vert must be a DrawingML text direction");
   }
   if (write_text && std::any_of(spec.text.begin(), spec.text.end(),
@@ -615,9 +581,7 @@ Expected<void, Error> apply_fields(const Workbook& wb, pugi::xml_node anchor, pu
     }
     if (spec.prst != geom.attribute("prst").value()) {
       pugi::xml_node guides = ensure_child(geom, a_prefix(props) + "avLst");
-      while (guides.first_child()) {
-        guides.remove_child(guides.first_child());
-      }
+      guides.remove_children();
       io::ensure_attribute(geom, "prst").set_value(spec.prst.c_str());
     }
   }
@@ -657,10 +621,6 @@ Expected<void, Error> apply_fields(const Workbook& wb, pugi::xml_node anchor, pu
 bool is_connector_prst(const std::string& prst) {
   return prst == "line" || prst == "straightConnector1" || strings::starts_with(prst, "bentConnector") ||
          strings::starts_with(prst, "curvedConnector");
-}
-
-void add_marker(pugi::xml_node parent, const std::string& xp, const char* tag) {
-  zero_marker_parts(parent.append_child((xp + tag).c_str()), xp);
 }
 
 /// One reference of a new object's `xdr:style`: `@idx` and a scheme colour (shaded when `shade` is set), or a black
@@ -773,17 +733,7 @@ Expected<std::uint32_t, Error> insert_shape(Workbook& wb, std::size_t sheet, con
   ASSIGN_OR_RETURN(const std::uint32_t id, drawing_edit::allocate_drawing_id(wb.sheet(sheet), doc));
 
   pugi::xml_node anchor = root.append_child((xp + anchor_tag(spec.anchor_kind)).c_str());
-  if (spec.anchor_kind == AnchorKind::kAbsolute) {
-    anchor.append_child((xp + "pos").c_str());
-  } else {
-    add_marker(anchor, xp, "from");
-    if (spec.anchor_kind == AnchorKind::kTwoCell) {
-      add_marker(anchor, xp, "to");
-    }
-  }
-  if (spec.anchor_kind != AnchorKind::kTwoCell) {
-    anchor.append_child((xp + "ext").c_str());
-  }
+  convert_anchor(anchor, spec.anchor_kind);
   pugi::xml_node content = anchor.append_child((xp + (connector ? "cxnSp" : "sp")).c_str());
   content.append_attribute("macro").set_value("");
   if (!connector) {
@@ -824,10 +774,7 @@ Expected<std::uint32_t, Error> insert_shape(Workbook& wb, std::size_t sheet, con
   if (!placed) {
     return std::move(placed.error());
   }
-  if (fresh) {
-    RETURN_IF_ERROR(wb.add_passthrough_part(PassthroughPart(path, kCtDrawing, {})));
-  }
-  RETURN_IF_ERROR(io::ooxml::store_part_dom(wb, path, doc));
+  RETURN_IF_ERROR(drawing_edit::write_part_dom(wb, path, kCtDrawing, doc));
   if (fresh) {
     wb.sheet(sheet).set_drawing_rel_target(path);
   }
@@ -884,10 +831,7 @@ Expected<void, Error> update_shape(Workbook& wb, std::size_t sheet, std::uint32_
   // The common half checks itself before it writes; the shape half, checked above, then only writes. Should
   // that write still fail, the drawing goes back to its bytes before the common half.
   ASSIGN_OR_RETURN(std::string path, editable_drawing_path(wb, sheet));
-  std::vector<std::uint8_t> before;
-  if (const PassthroughPart* part = io::ooxml::find_passthrough_part(wb, path)) {
-    before = part->bytes;
-  }
+  std::vector<std::uint8_t> before = drawing_edit::part_bytes(wb, path);
   RETURN_IF_ERROR(update_drawing(wb, sheet, object_id, *common));
   if (auto applied = edit_shape(wb, sheet, object_id, *shape, true); !applied) {
     (void)wb.replace_passthrough_part(path, std::move(before));

@@ -5,8 +5,10 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
+#include "drawing/shape_edit.h"
 #include "pugixml.hpp"
 
 namespace formulon {
@@ -27,6 +29,10 @@ struct GluedEnd {
   int direction = 0;  ///< Quarter turns clockwise from +x: 0 right, 1 down, 2 left, 3 up.
   double left = 0.0, top = 0.0, right = 0.0, bottom = 0.0;
 };
+
+/// The glue `node` (an `a:stCxn` or `a:endCxn`) states; unset when `@id` or `@idx` is missing or unreadable, which
+/// reads as a free end.
+std::optional<ShapeConnection> read_connection(const pugi::xml_node& node);
 
 /// Every connector end under `root` glued to a shape or picture of the drawing that has a preset.
 std::vector<GluedEnd> glued_ends(const pugi::xml_node& root);

@@ -82,9 +82,6 @@ std::optional<DrawingColor> read_written_color(const pugi::xml_node& clr);
 /// of them changes the colour. Both are unset when a transform is unknown or lacks the value it needs.
 ResolvedPaint resolve_transforms(std::uint32_t base_argb, const std::vector<ColorTransform>& transforms);
 
-/// `color` with a Theme tint expanded into its `lumMod` / `lumOff` transforms.
-DrawingColor expand_tint(const DrawingColor& color);
-
 /// Checks a colour given as input: an Rgb or Theme base, no tint beside transforms, transform names
 /// `[A-Za-z][A-Za-z0-9]*` of at most 32 characters, at most `kMaxTransforms` of them.
 Expected<void, Error> validate_input(const DrawingColor& color);
@@ -101,10 +98,6 @@ void write_drawing_color(pugi::xml_node parent, const std::string& prefix, const
 /// `lumMod` / `lumOff` / `alpha` shapes a tint maps to. `remapped` withholds `bg1` / `tx1` /
 /// `bg2` / `tx2`.
 std::optional<ColorSpec> read_theme(const pugi::xml_node& clr, bool remapped);
-
-/// The rendered colour of a `srgbClr` / `schemeClr` / `sysClr` element as an opaque Rgb
-/// (`lumMod` / `lumOff` applied as a tint); unset for any other element.
-std::optional<ColorSpec> read_rendered(const Workbook& wb, const pugi::xml_node& clr);
 
 /// Theme when representable, else the rendered Rgb.
 std::optional<ColorSpec> read_color(const Workbook& wb, const pugi::xml_node& clr, bool remapped);

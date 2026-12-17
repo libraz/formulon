@@ -114,17 +114,18 @@ LineStyle read_line_style(const Workbook& wb, const xml_node& ln) {
   return out;
 }
 
+// Appends the entries of the fill list `list` (a `fillStyleLst` or `bgFillStyleLst`) to `out`.
+void read_fill_list(const Workbook& wb, const xml_node& list, std::vector<FillStyle>& out) {
+  for (xml_node fill = child_local(list, ""); fill; fill = fill.next_sibling()) {
+    if (fill.type() == pugi::node_element) {
+      out.push_back(read_fill_style(wb, fill));
+    }
+  }
+}
+
 void read_format_scheme(const Workbook& wb, const xml_node& fmt, ThemeFormatScheme& out) {
-  for (xml_node fill = child_local(child_local(fmt, "fillStyleLst"), ""); fill; fill = fill.next_sibling()) {
-    if (fill.type() == pugi::node_element) {
-      out.fills.push_back(read_fill_style(wb, fill));
-    }
-  }
-  for (xml_node fill = child_local(child_local(fmt, "bgFillStyleLst"), ""); fill; fill = fill.next_sibling()) {
-    if (fill.type() == pugi::node_element) {
-      out.bg_fills.push_back(read_fill_style(wb, fill));
-    }
-  }
+  read_fill_list(wb, child_local(fmt, "fillStyleLst"), out.fills);
+  read_fill_list(wb, child_local(fmt, "bgFillStyleLst"), out.bg_fills);
   for (const xml_node& ln : children_local(child_local(fmt, "lnStyleLst"), "ln")) {
     out.lines.push_back(read_line_style(wb, ln));
   }
@@ -140,9 +141,10 @@ ThemeFormatScheme load_format_scheme(const Workbook& wb) {
   ThemeFormatScheme out;
   pugi::xml_document doc;
   const std::string path = io::theme_part_path(wb);
-  if (const PassthroughPart* part = io::ooxml::find_passthrough_part(wb, path)) {
-    if (io::load_xml_buffer(doc, part->bytes, "theme", path) && fmt_scheme_of(doc)) {
-      read_format_scheme(wb, fmt_scheme_of(doc), out);
+  const PassthroughPart* part = io::ooxml::find_passthrough_part(wb, path);
+  if (part != nullptr && io::load_xml_buffer(doc, part->bytes, "theme", path)) {
+    if (const xml_node fmt = fmt_scheme_of(doc)) {
+      read_format_scheme(wb, fmt, out);
       return out;
     }
   }
@@ -242,6 +244,15 @@ Paint entry_paint(const Workbook& wb, const FillStyle& entry, const xml_node& re
   return out;
 }
 
+/// Copies `paint` onto the paint members of a fill or line record.
+template <class Record>
+void set_paint(Record& out, const Paint& paint) {
+  out.color = paint.color;
+  out.alpha = paint.alpha;
+  out.none = paint.none;
+  out.other = paint.other;
+}
+
 ChartFill style_fill(const Workbook& wb, const ThemeFormatScheme& scheme, const xml_node& fill_ref) {
   ChartFill out;
   const std::uint32_t index = ref_index(fill_ref);
@@ -251,11 +262,7 @@ ChartFill style_fill(const Workbook& wb, const ThemeFormatScheme& scheme, const 
     out.none = true;
     return out;
   }
-  const Paint paint = entry_paint(wb, *entry, fill_ref);
-  out.color = paint.color;
-  out.alpha = paint.alpha;
-  out.none = paint.none;
-  out.other = paint.other;
+  set_paint(out, entry_paint(wb, *entry, fill_ref));
   return out;
 }
 
@@ -267,11 +274,7 @@ ChartLine style_line(const Workbook& wb, const ThemeFormatScheme& scheme, const 
     return none;
   }
   ChartLine out = entry->shape;
-  const Paint paint = entry_paint(wb, entry->paint, ln_ref);
-  out.color = paint.color;
-  out.alpha = paint.alpha;
-  out.none = paint.none;
-  out.other = paint.other;
+  set_paint(out, entry_paint(wb, entry->paint, ln_ref));
   return out;
 }
 

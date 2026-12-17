@@ -34,6 +34,8 @@ constexpr std::uint32_t kSnapshotVersionNoParts = 1;
 
 constexpr char kSnapshotMagic[4] = {'F', 'M', 'I', 'S'};
 
+constexpr const char* kNotSnapshot = "bytes is not a drawing snapshot";
+
 // Copies onto `element` the root's declarations of every prefix its subtree
 // uses (in names or in `Requires`/`Ignorable` lists) that it does not declare.
 void declare_root_namespaces(const pugi::xml_node& root, pugi::xml_node element) {
@@ -89,6 +91,13 @@ bool put_blob(std::vector<std::uint8_t>& out, const void* data, std::size_t len)
   const auto* bytes = static_cast<const std::uint8_t*>(data);
   out.insert(out.end(), bytes, bytes + len);
   return true;
+}
+
+// Appends the path, content type and bytes of `part`; false when one of them is too large.
+bool put_part_record(std::vector<std::uint8_t>& out, const PassthroughPart& part) {
+  return put_blob(out, part.path.data(), part.path.size()) &&
+         put_blob(out, part.content_type.data(), part.content_type.size()) &&
+         put_blob(out, part.bytes.data(), part.bytes.size());
 }
 
 // Bounds-checked reader over `snapshot_drawing` bytes.
@@ -162,7 +171,7 @@ struct DrawingSnapshot {
 };
 
 Expected<DrawingSnapshot, Error> decode_snapshot(const std::uint8_t* bytes, std::size_t len) {
-  const Error malformed = invalid("bytes is not a drawing snapshot");
+  const Error malformed = invalid(kNotSnapshot);
   if (bytes == nullptr || len < sizeof(kSnapshotMagic) ||
       !std::equal(kSnapshotMagic, kSnapshotMagic + sizeof(kSnapshotMagic), bytes)) {
     return malformed;
@@ -309,7 +318,7 @@ std::size_t plan_index(const std::vector<PlannedPart>& plan, const std::string& 
 // The captured part graph, top-level parts first, then breadth-first through
 // the captured rels parts.
 Expected<std::vector<PlannedPart>, Error> plan_parts(const DrawingSnapshot& snap) {
-  const Error malformed = invalid("bytes is not a drawing snapshot");
+  const Error malformed = invalid(kNotSnapshot);
   const auto captured = [&snap](const std::string& path) -> const SnapshotPart* {
     for (const SnapshotPart& part : snap.parts) {
       if (part.path == path) {
@@ -584,8 +593,7 @@ bool merge_snapshot_rels(const DrawingSnapshot& snap, const std::vector<std::str
 void rename_rel_ids(const pugi::xml_node& element, const std::vector<std::pair<std::string, std::string>>& renamed) {
   const auto rename = [&renamed](const pugi::xml_node& node) {
     for (pugi::xml_attribute attr = node.first_attribute(); attr; attr = attr.next_attribute()) {
-      const std::string_view name = attr.name();
-      if (name.find(':') == std::string_view::npos || strings::starts_with(name, "xmlns:")) {
+      if (!is_rel_attr(attr.name())) {
         continue;
       }
       for (const auto& entry : renamed) {
@@ -625,10 +633,7 @@ Expected<std::vector<std::uint8_t>, Error> snapshot_drawing(const Workbook& wb, 
   }
   const pugi::xml_node top = top_of(root, target);
   const std::vector<pugi::xml_node> items = drawing_anchors(root, false);
-  std::uint32_t index = 0;
-  while (top_of(root, items[index]) != top) {
-    ++index;
-  }
+  const auto index = static_cast<std::uint32_t>(list_index_of(root, items, top));
   pugi::xml_document copy;
   const pugi::xml_node element = copy.append_copy(top);
   declare_root_namespaces(root, element);
@@ -675,9 +680,7 @@ Expected<std::vector<std::uint8_t>, Error> snapshot_drawing(const Workbook& wb, 
     put_u32(out, part != nullptr ? 1U : 0U);
     if (part != nullptr) {
       top_parts.push_back(part->path);
-      fits = fits && put_blob(out, part->path.data(), part->path.size()) &&
-             put_blob(out, part->content_type.data(), part->content_type.size()) &&
-             put_blob(out, part->bytes.data(), part->bytes.size());
+      fits = fits && put_part_record(out, *part);
     }
   }
   ASSIGN_OR_RETURN(std::vector<std::string> reached, reachable_parts(wb, top_parts));
@@ -693,9 +696,7 @@ Expected<std::vector<std::uint8_t>, Error> snapshot_drawing(const Workbook& wb, 
   }
   put_u32(out, static_cast<std::uint32_t>(dependents.size()));
   for (const PassthroughPart* part : dependents) {
-    fits = fits && put_blob(out, part->path.data(), part->path.size()) &&
-           put_blob(out, part->content_type.data(), part->content_type.size()) &&
-           put_blob(out, part->bytes.data(), part->bytes.size());
+    fits = fits && put_part_record(out, *part);
   }
   if (!fits) {
     return invalid("Object is too large to snapshot");
@@ -769,8 +770,7 @@ Expected<std::uint32_t, Error> restore_drawing(Workbook& wb, std::size_t sheet, 
 
   RETURN_IF_ERROR(add_empty_part(wb, path, chart_ns::kCtDrawing));
   if (rels_changed) {
-    RETURN_IF_ERROR(add_empty_part(wb, rels_path, ""));
-    RETURN_IF_ERROR(io::ooxml::store_part_dom(wb, rels_path, rels_doc));
+    RETURN_IF_ERROR(write_part_dom(wb, rels_path, "", rels_doc));
   }
   if (replaced) {
     RETURN_IF_ERROR(drop_objects(wb, sheet, path, doc, {replaced}));

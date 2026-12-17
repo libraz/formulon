@@ -16,6 +16,7 @@
 #include "io/ooxml/preset_geometry.h"
 #include "io/xml_utils.h"
 #include "utils/elementary_math.h"
+#include "utils/strings.h"
 #include "workbook.h"
 
 namespace formulon {
@@ -28,7 +29,8 @@ struct Point {
 };
 
 constexpr double kRadiansPerUnit = 3.14159265358979323846 / (180.0 * 60000.0);
-constexpr double kQuarterTurn = 5400000.0;
+constexpr std::int32_t kQuarterTurnUnits = 5400000;
+constexpr double kQuarterTurn = static_cast<double>(kQuarterTurnUnits);
 // How far a bent or curved connector runs past a shape it has to go around: 18 pt.
 constexpr double kClearance = 228600.0;
 // The side a routed connector's box has where its two ends line up: 1 pt.
@@ -40,6 +42,17 @@ std::int64_t emu(const pugi::xml_node& node, const char* name) {
 
 double emu_d(const pugi::xml_node& node, const char* name) {
   return static_cast<double>(emu(node, name));
+}
+
+// The cosine and sine of the clockwise turn `t` states.
+struct Rotation {
+  double c = 1.0;
+  double s = 0.0;
+};
+
+Rotation rotation_of(const XfrmTransform& t) {
+  const double rot = static_cast<double>(t.rot) * kRadiansPerUnit;
+  return Rotation{t.rot != 0 ? elementary::cos(rot) : 1.0, t.rot != 0 ? elementary::sin(rot) : 0.0};
 }
 
 // Maps a point of a frame to the sheet: per axis, `scale * p + shift`.
@@ -101,9 +114,9 @@ std::optional<PlacedSite> place_site(const pugi::xml_node& content, std::uint32_
   }
   const std::vector<preset_geometry::ConnectionSite> sites = preset_geometry::connection_sites(*preset, w, h, stated);
   const XfrmTransform t = read_xfrm_transform(xfrm);
-  const double rot = static_cast<double>(t.rot) * kRadiansPerUnit;
-  const double c = t.rot != 0 ? elementary::cos(rot) : 1.0;
-  const double s = t.rot != 0 ? elementary::sin(rot) : 0.0;
+  const Rotation turn = rotation_of(t);
+  const double c = turn.c;
+  const double s = turn.s;
   const Point off{emu_d(child_local(xfrm, "off"), "x"), emu_d(child_local(xfrm, "off"), "y")};
   const Frame frame = frame_of(content);
   // A point of the unflipped, unrotated shape, flipped and turned about the centre, then put on the sheet.
@@ -176,9 +189,9 @@ Point end_point(const pugi::xml_node& cxn, bool start) {
   const double h = emu_d(child_local(xfrm, "ext"), "cy");
   const double dx = ((start != t.flip_h) ? 0.0 : w) - w / 2.0;
   const double dy = ((start != t.flip_v) ? 0.0 : h) - h / 2.0;
-  const double rot = static_cast<double>(t.rot) * kRadiansPerUnit;
-  const double c = t.rot != 0 ? elementary::cos(rot) : 1.0;
-  const double s = t.rot != 0 ? elementary::sin(rot) : 0.0;
+  const Rotation turn = rotation_of(t);
+  const double c = turn.c;
+  const double s = turn.s;
   const double cx = emu_d(child_local(xfrm, "off"), "x") + w / 2.0;
   const double cy = emu_d(child_local(xfrm, "off"), "y") + h / 2.0;
   return Point{cx + dx * c - dy * s, cy + dx * s + dy * c};
@@ -206,13 +219,11 @@ void write_geometry(pugi::xml_node geom, std::string_view family, int segments, 
   if (!guides) {
     guides = geom.prepend_child((ap + "avLst").c_str());
   }
-  while (guides.first_child()) {
-    guides.remove_child(guides.first_child());
-  }
+  guides.remove_children();
   for (std::size_t i = 0; i < adj.size(); ++i) {
     pugi::xml_node gd = guides.append_child((ap + "gd").c_str());
     gd.append_attribute("name").set_value(("adj" + std::to_string(i + 1U)).c_str());
-    gd.append_attribute("fmla").set_value(("val " + std::to_string(adj[i])).c_str());
+    gd.append_attribute("fmla").set_value((std::string(kGuideValuePrefix) + std::to_string(adj[i])).c_str());
   }
 }
 
@@ -315,7 +326,7 @@ void route_elbow(pugi::xml_node xfrm, pugi::xml_node geom, std::string_view fami
   io::set_attr(child_local(xfrm, "off"), "y", (start.y + end.y - cy) / 2);
   io::set_attr(child_local(xfrm, "ext"), "cx", cx != 0 ? cx : static_cast<std::int64_t>(kMinimumSide));
   io::set_attr(child_local(xfrm, "ext"), "cy", cy != 0 ? cy : static_cast<std::int64_t>(kMinimumSide));
-  write_xfrm_transform(xfrm, XfrmTransform{static_cast<std::int32_t>(r) * 5400000, flip_h, flip_v});
+  write_xfrm_transform(xfrm, XfrmTransform{static_cast<std::int32_t>(r) * kQuarterTurnUnits, flip_h, flip_v});
 }
 
 // Both ends glued: a straight connector runs from its start site to its end site, its flips giving the direction;
@@ -324,7 +335,7 @@ void route_connector(pugi::xml_node connector, pugi::xml_node xfrm, const GluedE
   const pugi::xml_node geom = child_local(child_local(connector, "spPr"), "prstGeom");
   const std::string_view prst = geom.attribute("prst").value();
   for (const std::string_view family : {std::string_view("bentConnector"), std::string_view("curvedConnector")}) {
-    if (prst.substr(0, family.size()) == family) {
+    if (strings::starts_with(prst, family)) {
       route_elbow(xfrm, geom, family, start, end);
       return;
     }
@@ -375,6 +386,15 @@ bool in_group(const pugi::xml_node& content) {
 
 }  // namespace
 
+std::optional<ShapeConnection> read_connection(const pugi::xml_node& node) {
+  const std::optional<std::uint32_t> id = io::parse_xml_u32_attr_strict(node.attribute("id"));
+  const std::optional<std::uint32_t> idx = io::parse_xml_u32_attr_strict(node.attribute("idx"));
+  if (!id || !idx) {
+    return std::nullopt;
+  }
+  return ShapeConnection{*id, *idx};
+}
+
 std::vector<GluedEnd> glued_ends(const pugi::xml_node& root) {
   const std::vector<std::pair<std::uint32_t, pugi::xml_node>> targets = glue_targets(root);
   std::vector<GluedEnd> out;
@@ -386,14 +406,13 @@ std::vector<GluedEnd> glued_ends(const pugi::xml_node& root) {
     const Frame own = frame_of(node);
     for (const bool start : {true, false}) {
       const pugi::xml_node glue = child_local(cxn, start ? "stCxn" : "endCxn");
-      const std::optional<std::uint32_t> id = io::parse_xml_u32_attr_strict(glue.attribute("id"));
-      const std::optional<std::uint32_t> idx = io::parse_xml_u32_attr_strict(glue.attribute("idx"));
-      const auto target =
-          std::find_if(targets.begin(), targets.end(), [&id](const auto& t) { return id && t.first == *id; });
-      if (!idx || target == targets.end() || own.sx == 0.0 || own.sy == 0.0) {
+      const std::optional<ShapeConnection> conn = read_connection(glue);
+      const auto target = std::find_if(targets.begin(), targets.end(),
+                                       [&conn](const auto& t) { return conn && t.first == conn->object_id; });
+      if (!conn || target == targets.end() || own.sx == 0.0 || own.sy == 0.0) {
         continue;
       }
-      if (const std::optional<PlacedSite> site = place_site(target->second, *idx)) {
+      if (const std::optional<PlacedSite> site = place_site(target->second, conn->site_index)) {
         GluedEnd glued;
         glued.connector = node;
         glued.start = start;

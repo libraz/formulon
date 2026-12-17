@@ -85,8 +85,8 @@ Expected<MergedAnchor, Error> merge_anchor(const Geometry& geo, const DrawingObj
   } else {
     // A converted anchor ends where the current size reaches from the new start.
     m.to = m.from;
-    if (m.from.row >= Sheet::kMaxRows || m.from.col >= Sheet::kMaxCols ||
-        !geo.advance(true, m.to.row, m.to.row_off, box_cy) || !geo.advance(false, m.to.col, m.to.col_off, box_cx)) {
+    if (!cell_in_range(m.from.row, m.from.col) || !geo.advance(true, m.to.row, m.to.row_off, box_cy) ||
+        !geo.advance(false, m.to.col, m.to.col_off, box_cx)) {
       return invalid("anchor must lie within the sheet");
     }
   }
@@ -231,16 +231,12 @@ Expected<void, Error> update_drawing(Workbook& wb, std::size_t sheet, std::uint3
   }
 
   // The anchor edit stores the part itself; keep the bytes so a later failure leaves the drawing as it was.
-  std::vector<std::uint8_t> before;
-  if (const PassthroughPart* part = io::ooxml::find_passthrough_part(wb, path)) {
-    before = part->bytes;
-  }
+  std::vector<std::uint8_t> before = part_bytes(wb, path);
   if (merged) {
     RETURN_IF_ERROR(apply_merged_anchor(wb, sheet, object_id, route, *merged, swapped));
     RETURN_IF_ERROR(load_drawing_part(wb, path, doc));
     root = doc.document_element();
-    const auto any_kind = [](DrawingObjectKind) { return true; };
-    target = find_drawing_object(root, object_id, +any_kind);
+    target = find_drawing_object(root, object_id, any_kind);
     if (!target) {
       (void)wb.replace_passthrough_part(path, std::move(before));
       return not_found(kNoDrawingObject);
@@ -314,9 +310,7 @@ Expected<void, Error> update_picture(Workbook& wb, std::size_t sheet, std::uint3
   std::vector<std::uint8_t> before;
   const bool changed = wanted != current;
   if (changed) {
-    if (const PassthroughPart* part = io::ooxml::find_passthrough_part(wb, path)) {
-      before = part->bytes;
-    }
+    before = part_bytes(wb, path);
     if (!xfrm) {
       xfrm = props.prepend_child(
           (prefix_of(child_local(child_local(anchor_content(target), "blipFill"), "blip")) + "xfrm").c_str());

@@ -22,7 +22,6 @@ namespace {
 
 constexpr const char* kAnchorTokens[] = {"t", "ctr", "b", "just", "dist"};
 constexpr const char* kAlignTokens[] = {"l", "ctr", "r", "just", "dist", "justLow", "thaiDist"};
-constexpr std::string_view kFillNames[] = {"noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill"};
 
 // Schema order of the attributes a write may add, so a new one lands where Excel writes it.
 constexpr std::string_view kBodyPrOrder[] = {"rot",          "spcFirstLastPara",
@@ -86,21 +85,6 @@ constexpr InsetKey kInsetKeys[] = {
      "text_inset_bottom_pt must be finite and within the int32 EMU range"},
 };
 
-template <typename E, std::size_t N>
-std::optional<E> token_value(const pugi::xml_attribute& attr, const char* const (&tokens)[N]) {
-  for (std::size_t i = 0; attr && i < N; ++i) {
-    if (std::string_view(attr.value()) == tokens[i]) {
-      return static_cast<E>(i);
-    }
-  }
-  return std::nullopt;
-}
-
-template <typename E, std::size_t N>
-bool token_valid(E value, const char* const (&)[N]) {
-  return static_cast<std::size_t>(value) < N;
-}
-
 template <std::size_t N>
 std::optional<std::size_t> rank_of(std::string_view name, const std::string_view (&order)[N]) {
   for (std::size_t i = 0; i < N; ++i) {
@@ -139,11 +123,6 @@ std::optional<std::int64_t> inset_emu(double pt) {
   return static_cast<std::int64_t>(emu);
 }
 
-bool is_run(const pugi::xml_node& node) {
-  const std::string_view name = local_name(node);
-  return name == "r" || name == "fld";
-}
-
 std::vector<pugi::xml_node> runs_of(const pugi::xml_node& p) {
   std::vector<pugi::xml_node> out;
   // Only `a:r` / `a:fld` children of the paragraph count; content inside `mc:AlternateContent` is left as is.
@@ -158,7 +137,7 @@ std::vector<pugi::xml_node> runs_of(const pugi::xml_node& p) {
 void drop_fills(pugi::xml_node holder) {
   for (pugi::xml_node child = holder.first_child(); child;) {
     const pugi::xml_node next = child.next_sibling();
-    if (std::find(std::begin(kFillNames), std::end(kFillNames), local_name(child)) != std::end(kFillNames)) {
+    if (is_fill_element(child)) {
       holder.remove_child(child);
     }
     child = next;
@@ -261,6 +240,25 @@ void append_default_text_body(pugi::xml_node sp, bool text_box, ExcelLocale loca
   append_default_paragraph(body, text_box, locale);
 }
 
+bool is_run(const pugi::xml_node& node) {
+  const std::string_view name = local_name(node);
+  return name == "r" || name == "fld";
+}
+
+pugi::xml_node first_run(const pugi::xml_node& p) {
+  for (pugi::xml_node child = p.first_child(); child; child = child.next_sibling()) {
+    if (is_run(child)) {
+      return child;
+    }
+  }
+  return pugi::xml_node();
+}
+
+bool is_fill_element(const pugi::xml_node& node) {
+  constexpr std::string_view kFillNames[] = {"noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill"};
+  return std::find(std::begin(kFillNames), std::end(kFillNames), local_name(node)) != std::end(kFillNames);
+}
+
 ShapeTextProps read_text_props(const Workbook& wb, pugi::xml_node sp) {
   ShapeTextProps out;
   const pugi::xml_node body = child_local(sp, "txBody");
@@ -277,10 +275,7 @@ ShapeTextProps read_text_props(const Workbook& wb, pugi::xml_node sp) {
   const pugi::xml_node p = child_local(body, "p");
   out.align = token_value<ShapeTextAlign>(child_local(p, "pPr").attribute("algn"), kAlignTokens);
   // The first run's properties, or the paragraph mark's when the paragraph has no run.
-  pugi::xml_node run;
-  for (pugi::xml_node child = p.first_child(); child && !run; child = child.next_sibling()) {
-    run = is_run(child) ? child : pugi::xml_node();
-  }
+  const pugi::xml_node run = first_run(p);
   const pugi::xml_node holder = run ? child_local(run, "rPr") : child_local(p, "endParaRPr");
   if (const std::optional<std::int32_t> hundredths = io::parse_xml_i32(holder.attribute("sz").value())) {
     out.font_size_pt = static_cast<double>(*hundredths) / 100.0;

@@ -13,7 +13,7 @@
 #include "drawing/drawing_geometry.h"
 #include "drawing/drawing_prefix.h"
 #include "drawing/image_header.h"
-#include "drawing/shape_edit.h"
+#include "drawing/shape_default_names.h"
 #include "drawing/slicer_edit.h"
 #include "io/ooxml/package_validator.h"
 #include "io/ooxml/part_dom.h"
@@ -22,7 +22,6 @@
 #include "io/ooxml_defs.h"
 #include "io/worksheet_child_refs.h"
 #include "io/xml_utils.h"
-#include "io/zip_reader.h"
 #include "new_workbook_defaults.h"
 #include "passthrough_part.h"
 #include "sheet.h"
@@ -45,8 +44,7 @@ constexpr const char* kEmptyRels =
 }  // namespace
 
 Error refuse_object(const pugi::xml_node& root, std::uint32_t object_id, const char* message) {
-  const auto any_kind = [](DrawingObjectKind) { return true; };
-  return find_drawing_object(root, object_id, +any_kind) ? invalid(message) : not_found(message);
+  return find_drawing_object(root, object_id, any_kind) ? invalid(message) : not_found(message);
 }
 
 Expected<std::string, Error> load_object_drawing(const Workbook& wb, std::size_t sheet, pugi::xml_document& doc,
@@ -89,24 +87,19 @@ std::string default_drawing_name(const Workbook& wb, DrawingObjectKind kind, std
 }
 
 bool is_default_drawing_name(const Workbook& wb, DrawingObjectKind kind, std::string_view name) {
-  const auto matches = [&](const char* word) {
-    const std::string_view w = word == nullptr ? std::string_view() : std::string_view(word);
-    if (w.empty() || name.size() <= w.size() + 1U || !strings::starts_with(name, w) || name[w.size()] != ' ') {
-      return false;
-    }
-    const std::string_view digits = name.substr(w.size() + 1U);
-    return std::all_of(digits.begin(), digits.end(), strings::is_ascii_digit);
-  };
-  return matches(kind_word(new_workbook_defaults(wb.excel_profile().locale), kind)) ||
-         matches(kind_word(new_workbook_defaults(ExcelLocale::kEnUS), kind));
+  return is_word_and_number(name, kind_word(new_workbook_defaults(wb.excel_profile().locale), kind)) ||
+         is_word_and_number(name, kind_word(new_workbook_defaults(ExcelLocale::kEnUS), kind));
+}
+
+bool is_rel_attr(std::string_view name) {
+  return name.find(':') != std::string_view::npos && !strings::starts_with(name, "xmlns:");
 }
 
 std::vector<std::string> relationship_refs(const pugi::xml_node& node) {
   std::vector<std::string> used;
   const auto collect = [&used](const pugi::xml_node& element) {
     for (pugi::xml_attribute attr = element.first_attribute(); attr; attr = attr.next_attribute()) {
-      const std::string_view name = attr.name();
-      if (name.find(':') != std::string_view::npos && !strings::starts_with(name, "xmlns:")) {
+      if (is_rel_attr(attr.name())) {
         used.emplace_back(attr.value());
       }
     }
@@ -240,6 +233,17 @@ Expected<void, Error> add_empty_part(Workbook& wb, const std::string& path, cons
   return wb.add_passthrough_part(PassthroughPart(path, content_type, {}));
 }
 
+Expected<void, Error> write_part_dom(Workbook& wb, const std::string& path, const char* content_type,
+                                     const pugi::xml_document& doc) {
+  RETURN_IF_ERROR(add_empty_part(wb, path, content_type));
+  return io::ooxml::store_part_dom(wb, path, doc);
+}
+
+std::vector<std::uint8_t> part_bytes(const Workbook& wb, const std::string& path) {
+  const PassthroughPart* part = io::ooxml::find_passthrough_part(wb, path);
+  return part != nullptr ? part->bytes : std::vector<std::uint8_t>();
+}
+
 void ensure_default_content_type(Workbook& wb, const char* extension, const char* content_type) {
   for (const DefaultContentType& def : wb.default_content_types()) {
     if (def.extension == extension) {
@@ -292,6 +296,21 @@ pugi::xml_node top_of(const pugi::xml_node& root, pugi::xml_node node) {
   return node;
 }
 
+std::size_t list_index_of(const pugi::xml_node& root, const std::vector<pugi::xml_node>& items,
+                          const pugi::xml_node& top) {
+  std::size_t index = 0;
+  while (top_of(root, items[index]) != top) {
+    ++index;
+  }
+  return index;
+}
+
+void append_marker_parts(pugi::xml_node marker, const std::string& prefix) {
+  for (const char* part : {"col", "colOff", "row", "rowOff"}) {
+    marker.append_child((prefix + part).c_str());
+  }
+}
+
 pugi::xml_node insertion_point(const pugi::xml_node& root, const pugi::xml_node& moving, std::size_t index) {
   std::size_t n = 0;
   for (const pugi::xml_node& item : drawing_anchors(root, false)) {
@@ -315,9 +334,7 @@ pugi::xml_node put_marker(pugi::xml_node anchor, const pugi::xml_node& after, co
   if (!marker) {
     const std::string pre = prefix_of(anchor);
     marker = after ? anchor.insert_child_after((pre + tag).c_str(), after) : anchor.prepend_child((pre + tag).c_str());
-    for (const char* part : {"col", "colOff", "row", "rowOff"}) {
-      marker.append_child((pre + part).c_str());
-    }
+    append_marker_parts(marker, pre);
   }
   write_anchor_point(marker, p);
   return marker;
@@ -341,7 +358,7 @@ void place_anchor(pugi::xml_node anchor, const Placement& p) {
   const DrawingObject current = read_drawing_object(anchor, {});
   const bool two = p.kind == AnchorKind::kTwoCell;
   if (current.anchor_kind != p.kind) {
-    anchor.set_name((prefix_of(anchor) + (two ? "twoCellAnchor" : "oneCellAnchor")).c_str());
+    anchor.set_name((prefix_of(anchor) + anchor_tag(p.kind)).c_str());
     anchor.remove_attribute("editAs");
     for (const char* name : {"pos", "ext", "to"}) {
       anchor.remove_child(child_local(anchor, name));
@@ -449,19 +466,18 @@ Expected<InsertBox, Error> insert_box(const Workbook& wb, std::size_t sheet, con
 std::string anchor_open_xml(const std::string& xp, const ImageInsertOptions& options, const InsertBox& box,
                             std::int64_t cx, std::int64_t cy) {
   if (options.anchor_kind == AnchorKind::kOneCell) {
-    return "<" + xp + "oneCellAnchor>" + marker_xml(xp, "from", box.from) + "<" + xp + "ext cx=\"" +
-           std::to_string(cx) + "\" cy=\"" + std::to_string(cy) + "\"/>";
+    return "<" + xp + anchor_tag(options.anchor_kind) + ">" + marker_xml(xp, "from", box.from) + "<" + xp +
+           "ext cx=\"" + std::to_string(cx) + "\" cy=\"" + std::to_string(cy) + "\"/>";
   }
-  std::string xml = "<" + xp + "twoCellAnchor";
-  xml += options.edit_as == EditAs::kOneCell    ? " editAs=\"oneCell\""
-         : options.edit_as == EditAs::kAbsolute ? " editAs=\"absolute\""
-                                                : "";
+  std::string xml = "<" + xp + anchor_tag(options.anchor_kind);
+  if (options.edit_as != EditAs::kTwoCell) {
+    xml += std::string(" editAs=\"") + edit_as_token(options.edit_as) + "\"";
+  }
   return xml + ">" + marker_xml(xp, "from", box.from) + marker_xml(xp, "to", box.to);
 }
 
 std::string anchor_close_xml(const std::string& xp, const ImageInsertOptions& options) {
-  const char* anchor = options.anchor_kind == AnchorKind::kOneCell ? "oneCellAnchor" : "twoCellAnchor";
-  return "<" + xp + "clientData/></" + xp + anchor + ">";
+  return "<" + xp + "clientData/></" + xp + anchor_tag(options.anchor_kind) + ">";
 }
 
 // `tag` is the element's qualified name, spelled with the part's own prefix; `ap` is its DrawingML prefix.
@@ -500,10 +516,8 @@ Expected<void, Error> commit_drawing(Workbook& wb, std::size_t sheet, const std:
   pugi::xml_document rels_doc;
   RETURN_IF_ERROR(load_rels_doc(wb, rels_path, rels_doc));
   append_rel(rels_doc, rid, rel_type, relative_target(io::ooxml::dir_of(path), target), false);
-  RETURN_IF_ERROR(add_empty_part(wb, path, chart_ns::kCtDrawing));
-  RETURN_IF_ERROR(io::ooxml::store_part_dom(wb, path, doc));
-  RETURN_IF_ERROR(add_empty_part(wb, rels_path, ""));
-  RETURN_IF_ERROR(io::ooxml::store_part_dom(wb, rels_path, rels_doc));
+  RETURN_IF_ERROR(write_part_dom(wb, path, chart_ns::kCtDrawing, doc));
+  RETURN_IF_ERROR(write_part_dom(wb, rels_path, "", rels_doc));
   if (fresh) {
     wb.sheet(sheet).set_drawing_rel_target(path);
   }
@@ -661,10 +675,7 @@ Expected<void, Error> check_remove_drawing(const Workbook& wb, std::size_t sheet
   if (removal.slicer) {
     return check_remove_slicer_at(wb, sheet, *removal.slicer);
   }
-  auto rels = load_part_rels(wb, path);
-  if (!rels) {
-    return std::move(rels.error());
-  }
+  RETURN_IF_ERROR(load_part_rels(wb, path));
   return Expected<void, Error>::Ok();
 }
 
@@ -874,10 +885,7 @@ Expected<void, Error> set_drawing_z_order(Workbook& wb, std::size_t sheet, std::
     return make_error(FormulonErrorCode::kIndexOutOfRange, "z_order_index must be less than the object count");
   }
   const pugi::xml_node top = top_of(root, target);
-  std::size_t current = 0;
-  while (top_of(root, items[current]) != top) {
-    ++current;
-  }
+  const std::size_t current = list_index_of(root, items, top);
   const pugi::xml_node before = insertion_point(root, top, index);
   if (before == insertion_point(root, top, current)) {
     return Expected<void, Error>::Ok();

@@ -12,8 +12,10 @@
 #ifndef FORMULON_DRAWING_SHAPE_TEXT_BODY_H_
 #define FORMULON_DRAWING_SHAPE_TEXT_BODY_H_
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string_view>
 
 #include "drawing/drawing_color.h"
 #include "excel_profile.h"
@@ -62,6 +64,32 @@ inline constexpr std::uint32_t kInsetBottom = 1U << 5;
 inline constexpr std::uint32_t kFontSize = 1U << 6;
 inline constexpr std::uint32_t kFontColor = 1U << 7;
 }  // namespace text_prop_field
+
+/// The enum member whose index in `tokens` is the value of `attr`; unset when the attribute is absent or names none.
+template <typename E, std::size_t N>
+std::optional<E> token_value(const pugi::xml_attribute& attr, const char* const (&tokens)[N]) {
+  for (std::size_t i = 0; attr && i < N; ++i) {
+    if (std::string_view(attr.value()) == tokens[i]) {
+      return static_cast<E>(i);
+    }
+  }
+  return std::nullopt;
+}
+
+/// Whether `value` indexes a token of `tokens`.
+template <typename E, std::size_t N>
+bool token_valid(E value, const char* const (&)[N]) {
+  return static_cast<std::size_t>(value) < N;
+}
+
+/// Whether `node` is an `a:r` or `a:fld` run.
+bool is_run(const pugi::xml_node& node);
+
+/// The first run of paragraph `p`, or a null node.
+pugi::xml_node first_run(const pugi::xml_node& p);
+
+/// Whether `node` is a fill element (`a:noFill`, `a:solidFill`, `a:gradFill`, `a:blipFill`, `a:pattFill`, `a:grpFill`).
+bool is_fill_element(const pugi::xml_node& node);
 
 /// Appends to `sp` the `xdr:txBody` Excel writes into a new shape: `a:bodyPr`, an empty `a:lstStyle` and one
 /// default paragraph (see `append_default_paragraph`). A shape's `a:bodyPr` is `vertOverflow="clip"

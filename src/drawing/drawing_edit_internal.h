@@ -96,6 +96,14 @@ inline constexpr const char* kNoSnapshotObject = "object_id does not name a pict
 inline constexpr const char* kNoOrderable =
     "object_id does not name a picture, chart, shape, connector, group or slicer";
 
+/// Object filter admitting every kind.
+inline bool any_kind(DrawingObjectKind) {
+  return true;
+}
+
+/// The `val <int32>` prefix of a guide formula.
+inline constexpr std::string_view kGuideValuePrefix = "val ";
+
 // The refusal of `object_id` by an edit whose kinds exclude it:
 // `kInvalidArgument` when an object of another kind holds the id under `root`,
 // `kNotFound` when none does.
@@ -119,6 +127,9 @@ std::string default_drawing_name(const Workbook& wb, DrawingObjectKind kind, std
 // locale or in English.
 bool is_default_drawing_name(const Workbook& wb, DrawingObjectKind kind, std::string_view name);
 
+// Whether an attribute named `name` can hold a relationship id: prefixed, and not a namespace declaration.
+bool is_rel_attr(std::string_view name);
+
 // Values of the prefixed, non-`xmlns:` attributes of `node` and its subtree:
 // the relationship ids it may name.
 std::vector<std::string> relationship_refs(const pugi::xml_node& node);
@@ -139,6 +150,13 @@ Expected<void, Error> drop_objects(Workbook& wb, std::size_t sheet, const std::s
 
 // Creates an empty part at `path` so `store_part_dom` can fill it.
 Expected<void, Error> add_empty_part(Workbook& wb, const std::string& path, const char* content_type);
+
+// Creates the part at `path` when absent and stores `doc` in it.
+Expected<void, Error> write_part_dom(Workbook& wb, const std::string& path, const char* content_type,
+                                     const pugi::xml_document& doc);
+
+// The bytes of the part at `path`, empty when there is none; the state a failed edit restores.
+std::vector<std::uint8_t> part_bytes(const Workbook& wb, const std::string& path);
 
 void ensure_default_content_type(Workbook& wb, const char* extension, const char* content_type);
 
@@ -218,6 +236,13 @@ inline bool is_orderable(const pugi::xml_node& anchor, DrawingObjectKind kind) {
 // element holding that item once `moving` is out of the list, or at the end
 // (a null node).
 pugi::xml_node insertion_point(const pugi::xml_node& root, const pugi::xml_node& moving, std::size_t index);
+
+// The position in `items` (the listed anchors of `root`) of the one inside top-level element `top`.
+std::size_t list_index_of(const pugi::xml_node& root, const std::vector<pugi::xml_node>& items,
+                          const pugi::xml_node& top);
+
+// Appends the empty `col`, `colOff`, `row` and `rowOff` children of an anchor marker, spelled with `prefix`.
+void append_marker_parts(pugi::xml_node marker, const std::string& prefix);
 
 // A picture's `spPr/a:xfrm`, a shape's or connector's, or a graphic frame's `xdr:xfrm`.
 pugi::xml_node object_xfrm(const pugi::xml_node& anchor);

@@ -378,6 +378,9 @@ ResolvedPaint resolve_transforms(std::uint32_t base_argb, const std::vector<Colo
   return out;
 }
 
+namespace {
+
+// `color` with a Theme tint expanded into its `lumMod` / `lumOff` transforms.
 DrawingColor expand_tint(const DrawingColor& color) {
   if (color.base.kind != ColorSpec::Kind::kTheme || color.base.tint == 0.0) {
     return color;
@@ -395,6 +398,8 @@ DrawingColor expand_tint(const DrawingColor& color) {
   out.transforms.insert(out.transforms.begin(), pair.begin(), pair.end());
   return out;
 }
+
+}  // namespace
 
 Expected<void, Error> validate_input(const DrawingColor& color) {
   const ColorSpec::Kind kind = color.base.kind;
@@ -588,6 +593,10 @@ std::optional<ColorSpec> read_theme(const xml_node& clr, bool remapped) {
   return spec;
 }
 
+namespace {
+
+// The rendered colour of a `srgbClr` / `schemeClr` / `sysClr` element as an opaque Rgb (`lumMod` / `lumOff`
+// applied as a tint); unset for any other element.
 std::optional<ColorSpec> read_rendered(const Workbook& wb, const xml_node& clr) {
   const std::string_view kind = io::local_name(clr);
   const std::string_view val = clr.attribute("val").value();
@@ -612,6 +621,8 @@ std::optional<ColorSpec> read_rendered(const Workbook& wb, const xml_node& clr) 
   }
   return std::nullopt;
 }
+
+}  // namespace
 
 std::optional<ColorSpec> read_color(const Workbook& wb, const xml_node& clr, bool remapped) {
   if (auto theme = read_theme(clr, remapped)) {

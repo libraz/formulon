@@ -41,19 +41,16 @@ const char* shape_word(ExcelLocale locale, std::string_view prst, bool text_box)
   return kShapeNameWords + kShapeNameOffset[kShapeNameRow[*index]][static_cast<std::size_t>(locale)];
 }
 
+}  // namespace
+
 bool is_word_and_number(std::string_view name, const char* word) {
-  if (word == nullptr) {
-    return false;
-  }
-  const std::string_view w(word);
-  if (name.size() <= w.size() + 1U || !strings::starts_with(name, w) || name[w.size()] != ' ') {
+  const std::string_view w = word == nullptr ? std::string_view() : std::string_view(word);
+  if (w.empty() || name.size() <= w.size() + 1U || !strings::starts_with(name, w) || name[w.size()] != ' ') {
     return false;
   }
   const std::string_view digits = name.substr(w.size() + 1U);
   return std::all_of(digits.begin(), digits.end(), strings::is_ascii_digit);
 }
-
-}  // namespace
 
 std::string default_shape_name(const Workbook& wb, std::string_view prst, bool text_box, std::uint32_t id) {
   const char* word = shape_word(wb.excel_profile().locale, prst, text_box);
