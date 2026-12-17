@@ -163,7 +163,7 @@ export interface CfMatchBar {
 
 /** The icon of a {@link CfIconSetMatch}. */
 export interface CfMatchIcon {
-  /** The icon set the icon comes from. */
+  /** The icon set the icon comes from, one of the built-in sets (`ThreeArrows` .. `FiveQuarters`). */
   readonly iconSet: IconSetName;
   /** The 0-based index of the icon within the set, after the rule's reverse setting has been applied. */
   readonly iconIndex: number;

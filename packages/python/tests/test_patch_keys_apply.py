@@ -625,7 +625,7 @@ CF_ICON_SET = PatchType(
         "percent": Case(FLIP, clear=True, cleared=True),
         # An unstated floor reads as Excel's default, a percent threshold of 0.
         "floor": Case(_cfvo(0, "5", gte=False), clear=True, cleared=_cfvo(1, "0")),
-        "icons": Case([formulon.CfIcon(formulon.IconSetName.THREE_FLAGS, i) for i in range(3)], clear=True, cleared=[]),
+        "icons": Case([formulon.CfIcon(formulon.IconSetName.THREE_FLAGS, i) for i in range(3)], clear=True),
     },
 )
 

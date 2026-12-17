@@ -148,6 +148,7 @@ from ._workbook import (
     HorizontalAlign,
     Hyperlink,
     HyperlinkInput,
+    IconSetName,
     ImageFormat,
     Mention,
     MentionInput,
@@ -231,6 +232,7 @@ from ._workbook import (
     _decode_sparkline_date_axis,
     _encode_chart_insert,
     _enum,
+    _enum_or_none,
     _finite,
     _format_created,
     _hyperlink_from,
@@ -7320,11 +7322,13 @@ class Sheet(_NoCopy):
                 self._decode_cfvo(ptr + offsets["icon_set_floor"][1]) if d["has_icon_set_floor"] else None,
                 [
                     CfIcon(
-                        LIB.read_i32(d["icon_set_icons"] + i * S.CF_ICON.size),
+                        _enum_or_none(IconSetName, LIB.read_i32(d["icon_set_icons"] + i * S.CF_ICON.size)),
                         LIB.read_i32(d["icon_set_icons"] + i * S.CF_ICON.size + S.CF_ICON.offsets["icon_index"][1]),
                     )
                     for i in range(d["icon_set_icon_count"])
-                ],
+                ]
+                if d["icon_set_icon_count"]
+                else None,
             )
         return ConditionalFormat(
             id=LIB.read_cstr(d["id"]),
@@ -7499,7 +7503,9 @@ class Sheet(_NoCopy):
                             LIB,
                             icons_ptr + i * S.CF_ICON.size,
                             {
-                                "icon_set": _sint(icon.icon_set, f"icon_set.icons[{i}].icon_set"),
+                                "icon_set": -1
+                                if icon.icon_set is None
+                                else _sint(icon.icon_set, f"icon_set.icons[{i}].icon_set"),
                                 "icon_index": _sint(icon.icon_index, f"icon_set.icons[{i}].icon_index"),
                             },
                         )
@@ -7766,7 +7772,9 @@ class Sheet(_NoCopy):
                                 LIB,
                                 icons_ptr + i * S.CF_ICON.size,
                                 {
-                                    "icon_set": _sint(entry.icon_set, f"icon_set.icons[{i}].icon_set"),
+                                    "icon_set": -1
+                                    if entry.icon_set is None
+                                    else _sint(entry.icon_set, f"icon_set.icons[{i}].icon_set"),
                                     "icon_index": _sint(entry.icon_index, f"icon_set.icons[{i}].icon_index"),
                                 },
                             )

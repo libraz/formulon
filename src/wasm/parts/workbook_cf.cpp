@@ -63,8 +63,15 @@ void pull_icon_array(JsNarrowNumericReader& reader, const emscripten::val& icons
   out.reserve(n);
   for (uint32_t i = 0; i < n; ++i) {
     const emscripten::val icon = reader.array_element(icons, i, "iconSet.icons[]");
-    out.push_back(fm_cf_icon_t{reader.i32(icon, "iconSet", 0, "iconSet.icons[].iconSet"),
-                               reader.i32(icon, "iconIndex", 0, "iconSet.icons[].iconIndex")});
+    // `iconSet` is required; `null` is a level that names no icon (ABSENT).
+    const emscripten::val set = reader.value(icon, "iconSet", "iconSet.icons[].iconSet");
+    int32_t icon_set = FM_ICON_SET_NAME_ABSENT;
+    if (set.isUndefined()) {
+      reader.fail_required("iconSet.icons[].iconSet");
+    } else if (!set.isNull()) {
+      icon_set = reader.i32_value(set, 0, "iconSet.icons[].iconSet");
+    }
+    out.push_back(fm_cf_icon_t{icon_set, reader.i32(icon, "iconIndex", 0, "iconSet.icons[].iconIndex")});
   }
 }
 
@@ -219,7 +226,7 @@ emscripten::val cf_rule_to_val(const fm_cf_rule_t& rule) {
       emscripten::val icons = emscripten::val::array();
       for (uint32_t j = 0; j < rule.icon_set_icon_count; ++j) {
         emscripten::val icon = emscripten::val::object();
-        icon.set("iconSet", rule.icon_set_icons[j].icon_set);
+        js_set_unless_absent(icon, "iconSet", rule.icon_set_icons[j].icon_set, FM_ICON_SET_NAME_ABSENT);
         icon.set("iconIndex", rule.icon_set_icons[j].icon_index);
         icons.set(j, icon);
       }

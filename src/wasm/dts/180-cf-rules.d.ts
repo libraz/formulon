@@ -102,7 +102,7 @@ export interface CfDataBar {
 
 /** The payload of an `IconSet` rule, as a read returns it. */
 export interface CfIconSet {
-  /** The icon set the rule draws from. */
+  /** The icon set the rule draws from, one of the built-in sets (`ThreeArrows` .. `FiveQuarters`). */
   readonly name: IconSetName;
   /** The thresholds between the icons: N-1 for an icon set of N icons; the lowest bound is `floor`, not a threshold. A
    *  formula value carries its leading `=` on read. */
@@ -116,22 +116,24 @@ export interface CfIconSet {
   readonly percent: boolean;
   /** The lower bound of the lowest icon's bucket; a cell below it gets no icon. `null` when the rule states none. */
   readonly floor: CfValueObject | null;
-  /** For a custom icon set, the icon drawn for each level; empty or `null` when the set draws its own icons. */
+  /** For a custom icon set, the icon drawn for each level; `null` when the set draws its own icons. */
   readonly icons: readonly CfIcon[] | null;
 }
 
 /** One level of a custom icon set. */
 export interface CfIconInput {
-  /** The icon set the icon comes from; the no-icons member for a level that draws nothing. */
-  iconSet: IconSetName;
+  /** The icon set the icon comes from; the no-icons member for a level that draws nothing. `null` is a level that
+   *  names no icon of a known set (index 0 only), stored as the no-icons level. Required. */
+  iconSet: IconSetName | null;
   /** The 0-based index of the icon within `iconSet`. */
   iconIndex: number;
 }
 
 /** One level of a custom icon set, as a read returns it; it passes back to a rule input as is. */
 export interface CfIcon {
-  /** The icon set the icon comes from; the no-icons member for a level that draws nothing. */
-  readonly iconSet: IconSetName;
+  /** The icon set the icon comes from; the no-icons member for a level that draws nothing. `null` (with index 0)
+   *  for a level whose file spelling names no icon of a known set. */
+  readonly iconSet: IconSetName | null;
   /** The 0-based index of the icon within `iconSet`. */
   readonly iconIndex: number;
 }
@@ -229,7 +231,8 @@ export interface CfDataBarInput {
 /** The payload of an `IconSet` rule input. A {@link CfIconSet} read back passes as is; `null` on an optional key
  *  is the same as leaving it out. */
 export interface CfIconSetInput {
-  /** The icon set the rule draws from. */
+  /** The icon set the rule draws from, one of the built-in sets (`ThreeArrows` .. `FiveQuarters`); an x14-only set
+   *  throws an `InvalidArgument` error. */
   name: IconSetName;
   /** The thresholds between the icons: exactly N-1 for an icon set of N icons (the lowest bound is `floor`, not a
    *  threshold); any other count is rejected as an invalid argument. A formula value takes a leading `=` with or

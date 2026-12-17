@@ -183,6 +183,9 @@ fm_status_t validate(const fm_cf_rule_t& rule) {
       }
       for (std::uint32_t i = 0; i < rule.icon_set_icon_count; ++i) {
         const fm_cf_icon_t& icon = rule.icon_set_icons[i];
+        if (icon.icon_set == FM_ICON_SET_NAME_ABSENT && icon.icon_index == 0) {
+          continue;
+        }
         const std::size_t available = icon.icon_set < 0 || icon.icon_set > FM_ICON_SET_NAME_NO_ICONS
                                           ? 0U
                                           : cf::cf_icon_set_icon_count(token_of(kIconSetNameTokens, icon.icon_set));

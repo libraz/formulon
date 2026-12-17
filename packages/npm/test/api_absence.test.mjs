@@ -306,3 +306,25 @@ test('a non-XY chart series reads a null x number format', async () => {
     assert.equal(series.numberFormat, 'General');
   });
 });
+
+test('an icon set that draws its own icons reads null icons, before and after a reload', async () => {
+  await withWorkbook((wb, f) => {
+    const ws = wb.sheet(0);
+    const thresholds = ['33', '67'].map((value) => ({ type: f.CfValueObjectType.Percent, value }));
+    const custom = [0, 1, 2].map((iconIndex) => ({ iconSet: f.IconSetName.ThreeFlags, iconIndex }));
+    const iconSet = (extra) => ({ name: f.IconSetName.ThreeArrows, thresholds, ...extra });
+    ws.addCfRule({ type: f.CfRuleType.IconSet, ranges: 'A1:A3', iconSet: iconSet({}) });
+    ws.addCfRule({ type: f.CfRuleType.IconSet, ranges: 'B1:B3', iconSet: iconSet({ icons: [] }) });
+    ws.addCfRule({ type: f.CfRuleType.IconSet, ranges: 'C1:C3', iconSet: iconSet({ icons: custom }) });
+    const icons = (sheet) =>
+      sheet.listCfRules().map((r) => (r.iconSet.icons == null ? null : r.iconSet.icons.map((i) => ({ ...i }))));
+    const want = [null, null, custom];
+    assert.deepEqual(icons(ws), want);
+    const reloaded = f.Workbook.load(wb.save());
+    try {
+      assert.deepEqual(icons(reloaded.sheet(0)), want);
+    } finally {
+      reloaded.dispose();
+    }
+  });
+});

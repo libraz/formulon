@@ -82,7 +82,7 @@ export interface AutoFilterColumn {
   readonly dxfIndex: number | null;
   /** `true` when the color filter matches the cell fill, `false` when it matches the font colour. */
   readonly cellColor: boolean;
-  /** The icon set the icon filter's icon comes from. */
+  /** The icon set the icon filter's icon comes from, one of the built-in sets (`ThreeArrows` .. `FiveQuarters`). */
   readonly iconSet: IconSetName;
   /** The index of the icon the icon filter keeps; `null` when the filter names no icon. */
   readonly iconIndex: number | null;
@@ -100,7 +100,7 @@ export interface AutoFilterSortCondition {
   readonly customList: string | null;
   /** The index of the differential format whose colour the condition sorts by; `null` when it names none. */
   readonly dxfIndex: number | null;
-  /** The icon set the condition's icon comes from. */
+  /** The icon set the condition's icon comes from, one of the built-in sets (`ThreeArrows` .. `FiveQuarters`). */
   readonly iconSet: IconSetName;
   /** The index of the icon the condition sorts by; `null` when it names no icon. */
   readonly iconIndex: number | null;
@@ -195,7 +195,8 @@ export interface AutoFilterColumnInput {
   dxfIndex?: number | null;
   /** `true` when the color filter matches the cell fill, `false` when it matches the font colour. */
   cellColor?: boolean;
-  /** The icon set the icon filter picks from. */
+  /** The icon set the icon filter picks from, one of the built-in sets (`ThreeArrows` .. `FiveQuarters`); an x14-only
+   *  set throws an `InvalidArgument` error. */
   iconSet?: IconSetName;
   /** The 0-based icon within `iconSet` the icon filter matches; omitted or `null` means no icon. */
   iconIndex?: number | null;
@@ -214,7 +215,8 @@ export interface AutoFilterSortConditionInput {
   customList?: string | null;
   /** The index of the differential format whose colour the condition sorts by; omitted or `null` is none. */
   dxfIndex?: number | null;
-  /** The icon set the condition's icon comes from; omitted is the first set. */
+  /** The icon set the condition's icon comes from, one of the built-in sets (`ThreeArrows` .. `FiveQuarters`); an
+   *  x14-only set throws an `InvalidArgument` error. Omitted is the first set. */
   iconSet?: IconSetName;
   /** The index of the icon the condition sorts by; omitted or `null` is none. */
   iconIndex?: number | null;

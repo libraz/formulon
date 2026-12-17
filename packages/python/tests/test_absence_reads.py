@@ -14,12 +14,17 @@ from formulon import (
     CellRect,
     CellXfInput,
     CfCell,
+    CfIcon,
+    CfIconSetInput,
+    CfIconSetRuleInput,
     CfTimePeriodRuleInput,
+    CfValueObject,
     Color,
     ColorKind,
     DatePeriod,
     DxfInput,
     FilterKind,
+    IconSetName,
     InvalidArgumentError,
     PageOrientation,
     Pivot,
@@ -343,6 +348,21 @@ class EvaluateCfRangeOptionTests(unittest.TestCase):
             self.assertEqual(len(hit[0].matches) if hit else 0, 1)
             self.assertEqual(len(miss[0].matches) if miss else 0, 0)
             self.assertEqual(len(off[0].matches) if off else 0, 0)
+
+
+class IconSetIconsAbsenceTests(unittest.TestCase):
+    def test_icons_read_none_when_the_set_draws_its_own(self) -> None:
+        thresholds = [CfValueObject(1, "33"), CfValueObject(1, "67")]
+        custom = [CfIcon(IconSetName.THREE_FLAGS, i) for i in range(3)]
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            ws.add_cf_rule(CfIconSetRuleInput(ranges="A1:A3", icon_set=CfIconSetInput(0, thresholds)))
+            ws.add_cf_rule(CfIconSetRuleInput(ranges="B1:B3", icon_set=CfIconSetInput(0, thresholds, icons=[])))
+            ws.add_cf_rule(CfIconSetRuleInput(ranges="C1:C3", icon_set=CfIconSetInput(0, thresholds, icons=custom)))
+            want = [None, None, custom]
+            self.assertEqual([r.icon_set.icons for r in ws.list_cf_rules()], want)
+            with Workbook.load(wb.save()) as reloaded:
+                self.assertEqual([r.icon_set.icons for r in reloaded.sheet(0).list_cf_rules()], want)
 
 
 if __name__ == "__main__":

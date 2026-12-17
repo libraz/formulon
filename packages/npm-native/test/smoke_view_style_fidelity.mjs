@@ -1,5 +1,6 @@
 import test from 'node:test';
 import { assert, getModule, isFormulonError } from './smoke_support.mjs';
+import { rewritePackage } from './zip_rewrite.mjs';
 
 // ---- Outline, view flags, font toggles, gradient fills, custom icons, ------
 // ---- calcPr accessors and defined-name attributes ---------------------------
@@ -162,6 +163,62 @@ test('custom icon sets round-trip through the conditional-format API', async () 
   );
   release(loaded);
   release(wb);
+});
+
+test('a custom icon level naming no icon reads null and is stored as the no-icons level', async () => {
+  const mod = await getModule();
+  const rule = (list) => ({
+    ranges: [{ firstRow: 0, firstCol: 0, lastRow: 9, lastCol: 0 }],
+    type: 4,
+    iconSet: {
+      name: 0,
+      thresholds: [
+        { type: 1, value: '33', gte: true },
+        { type: 1, value: '67', gte: true },
+      ],
+      icons: list,
+    },
+  });
+  const stored = [
+    { iconSet: mod.IconSetName.ThreeTriangles, iconIndex: 0 },
+    { iconSet: mod.IconSetName.NoIcons, iconIndex: 0 },
+    { iconSet: mod.IconSetName.FiveBoxes, iconIndex: 4 },
+  ];
+  const noIcons = { iconSet: mod.IconSetName.NoIcons, iconIndex: 0 };
+  const invalid = (e) => isFormulonError(e, mod.StatusCode.InvalidArgument);
+  const wb = mod.Workbook.createDefault();
+  wb.sheet(0).addCfRule(rule([stored[0], { iconSet: null, iconIndex: 0 }, stored[2]]));
+  assert.deepEqual(wb.sheet(0).listCfRules()[0].iconSet.icons, stored);
+  assert.throws(() => wb.sheet(0).addCfRule(rule([stored[0], { iconSet: null, iconIndex: 1 }, stored[2]])), invalid);
+  assert.throws(() => wb.sheet(0).addCfRule(rule([stored[0], { iconIndex: 0 }, stored[2]])), TypeError);
+  wb.sheet(0).clearCfRules();
+  wb.sheet(0).addCfRule(rule(stored));
+  const bytes = wb.save();
+  release(wb);
+  const cases = [
+    ['unknown set', 1, '<x14:cfIcon iconSet="NoIcons" iconId="0"/>', '<x14:cfIcon iconSet="Foo" iconId="0"/>'],
+    ['missing set', 1, '<x14:cfIcon iconSet="NoIcons" iconId="0"/>', '<x14:cfIcon iconId="0"/>'],
+    ['index past the set', 2, '<x14:cfIcon iconSet="5Boxes" iconId="4"/>', '<x14:cfIcon iconSet="5Boxes" iconId="9"/>'],
+  ];
+  for (const [name, at, from, to] of cases) {
+    const edited = rewritePackage(bytes, {
+      'xl/worksheets/sheet1.xml': (xml) => {
+        assert.ok(xml.includes(from), name);
+        return xml.replace(from, to);
+      },
+    });
+    const loaded = mod.Workbook.load(edited);
+    const read = loaded.sheet(0).listCfRules()[0];
+    assert.deepEqual(read.iconSet.icons[at], { iconSet: null, iconIndex: 0 }, name);
+    loaded.sheet(0).addCfRule({ ...read, id: undefined });
+    loaded.sheet(0).updateCfRule(read.id, { iconSet: { icons: read.iconSet.icons } });
+    const rules = loaded.sheet(0).listCfRules();
+    assert.equal(rules.length, 2, name);
+    for (const r of rules) {
+      assert.deepEqual(r.iconSet.icons[at], noIcons, name);
+    }
+    release(loaded);
+  }
 });
 
 test('calcPr accessors and the date system', async () => {

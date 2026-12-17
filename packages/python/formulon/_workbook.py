@@ -2586,7 +2586,8 @@ class AutoFilterColumn:
     dxf_index: Optional[int] = None
     #: ``True`` when the color filter matches the cell fill, ``False`` when it matches the font colour.
     cell_color: bool = False
-    #: The icon set the icon filter's icon comes from.
+    #: The icon set the icon filter's icon comes from, one of the built-in sets (``THREE_ARROWS`` .. ``FIVE_QUARTERS``);
+    #: an x14-only set raises :class:`InvalidArgumentError`.
     icon_set: int = 0
     #: The index of the icon the icon filter keeps; ``None`` when the filter names no icon.
     icon_index: Optional[int] = None
@@ -2606,7 +2607,8 @@ class AutoFilterSortCondition:
     custom_list: Optional[str] = None
     #: The index of the differential format whose colour the condition sorts by; ``None`` when it names none.
     dxf_index: Optional[int] = None
-    #: The icon set the condition's icon comes from.
+    #: The icon set the condition's icon comes from, one of the built-in sets (``THREE_ARROWS`` .. ``FIVE_QUARTERS``);
+    #: an x14-only set raises :class:`InvalidArgumentError`.
     icon_set: int = 0
     #: The index of the icon the condition sorts by; ``None`` when it names no icon.
     icon_index: Optional[int] = None
@@ -5232,7 +5234,7 @@ class CfMatchBar:
 class CfMatchIcon:
     """The icon of an icon-set :class:`CfMatch`: its set and the 0-based icon index within it."""
 
-    #: The icon set the icon comes from.
+    #: The icon set the icon comes from, one of the built-in sets (``THREE_ARROWS`` .. ``FIVE_QUARTERS``).
     icon_set: IconSetName
     #: The 0-based index of the icon within the set, after the rule's reverse setting has been applied.
     icon_index: int
@@ -5385,7 +5387,7 @@ class CfDataBarInput:
 class CfIconSet:
     """``<iconSet>`` payload of a conditional-format rule as read."""
 
-    #: The icon set the rule draws from.
+    #: The icon set the rule draws from, one of the built-in sets (``THREE_ARROWS`` .. ``FIVE_QUARTERS``).
     name: IconSetName
     #: The thresholds between the icons: N-1 for an icon set of N icons; the lowest bound is ``floor``, not a threshold.
     #: A formula value carries its leading ``=`` on read.
@@ -5399,8 +5401,8 @@ class CfIconSet:
     percent: bool = True
     #: The lower bound of the lowest icon's bucket; a cell below it gets no icon. ``None`` when the rule states none.
     floor: Optional[CfValueObject] = None
-    #: For a custom icon set, the icon drawn for each level; empty or ``None`` when the set draws its own icons.
-    icons: List["CfIcon"] = field(default_factory=list)
+    #: For a custom icon set, the icon drawn for each level; ``None`` when the set draws its own icons.
+    icons: Optional[List["CfIcon"]] = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "name", _enum(IconSetName, self.name))
@@ -5410,7 +5412,7 @@ class CfIconSet:
 class CfIconSetInput:
     """``<iconSet>`` payload of a rule to add."""
 
-    #: The icon set the rule draws from.
+    #: The icon set the rule draws from, one of the built-in sets (``THREE_ARROWS`` .. ``FIVE_QUARTERS``); an x14-only set raises :class:`InvalidArgumentError`.
     name: IconSetName
     #: The thresholds between the icons: exactly N-1 for an icon set of N icons (the lowest bound is ``floor``, not a
     #: threshold); any other count is rejected as an invalid argument. A formula value takes a leading ``=`` with or
@@ -5428,7 +5430,7 @@ class CfIconSetInput:
     floor: Optional[CfValueObject] = None
     #: For a custom icon set, one icon per level (the set's icon count); omitted, empty or ``None`` uses the set's own
     #: icons. Evaluation still buckets against ``name``.
-    icons: List["CfIcon"] = field(default_factory=list)
+    icons: Optional[List["CfIcon"]] = None
 
     def __post_init__(self) -> None:
         self.name = _enum(IconSetName, self.name)
@@ -5438,13 +5440,16 @@ class CfIconSetInput:
 class CfIcon:
     """One level of a custom icon set."""
 
-    #: The icon set the icon comes from; the no-icons member for a level that draws nothing.
-    icon_set: IconSetName
+    #: The icon set the icon comes from; the no-icons member for a level that draws nothing. ``None`` is a level that
+    #: names no icon of a known set (a read gives it, with index 0, for such a file spelling); given back, it is stored
+    #: as the no-icons level and takes index 0 only. Required.
+    icon_set: Optional[IconSetName]
     #: The 0-based index of the icon within ``icon_set``.
     icon_index: int = 0
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "icon_set", _enum(IconSetName, self.icon_set))
+        if self.icon_set is not None:
+            object.__setattr__(self, "icon_set", _enum(IconSetName, self.icon_set))
 
 
 class CfColorScalePatch(TypedDict, total=False):

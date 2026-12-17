@@ -6192,13 +6192,15 @@ typedef enum {
  * @brief Icon set (`fm_cf_rule_t::icon_set`, `fm_cf_match_info_t::icon_set`,
  *        `fm_cf_icon_t::icon_set`), in OOXML `ST_IconSetType` order.
  *
- * The first 17 members are the built-in sets a rule draws and mirror
- * `formulon::cf::IconSetName`. `FM_ICON_SET_NAME_THREE_STARS` ..
- * `FM_ICON_SET_NAME_NO_ICONS` are the x14-only sets a custom icon level
- * (`fm_cf_icon_t`) can take its icon from; a rule's own `icon_set`
- * rejects them with `FM_STATUS_INVALID_ARGUMENT` (2).
+ * `FM_ICON_SET_NAME_THREE_ARROWS` .. `FM_ICON_SET_NAME_FIVE_QUARTERS` are
+ * the built-in sets a rule draws and mirror `formulon::cf::IconSetName`.
+ * `FM_ICON_SET_NAME_THREE_STARS` .. `FM_ICON_SET_NAME_NO_ICONS` are the
+ * x14-only sets a custom icon level (`fm_cf_icon_t`) can take its icon from;
+ * every other `icon_set` field refuses them with `FM_STATUS_INVALID_ARGUMENT`
+ * (2). `FM_ICON_SET_NAME_ABSENT` is read and accepted by `fm_cf_icon_t` only.
  */
 typedef enum {
+  FM_ICON_SET_NAME_ABSENT = -1, /**< A custom icon level that names no icon of a known set. */
   FM_ICON_SET_NAME_THREE_ARROWS = 0,
   FM_ICON_SET_NAME_THREE_ARROWS_GRAY = 1,
   FM_ICON_SET_NAME_THREE_FLAGS = 2,
@@ -6227,9 +6229,11 @@ typedef enum {
  */
 typedef struct {
   /** The icon set the icon comes from, an `fm_icon_set_name_t`; `FM_ICON_SET_NAME_NO_ICONS` for a level that draws
-   *  nothing, -1 for a file spelling outside the enumeration. */
+   *  nothing. A read gives `FM_ICON_SET_NAME_ABSENT` (with index 0) for a level whose file spelling names no icon of a
+   *  known set; given back, it is stored as the no-icons level. */
   int32_t icon_set;
-  /** The 0-based index of the icon within `icon_set`; 0 for a level that draws nothing. */
+  /** The 0-based index of the icon within `icon_set`; 0 for a level that draws nothing and for
+   *  `FM_ICON_SET_NAME_ABSENT`, which refuses any other index with `FM_STATUS_INVALID_ARGUMENT`. */
   int32_t icon_index;
 } fm_cf_icon_t;
 
@@ -6286,7 +6290,8 @@ typedef struct {
   fm_color_t bar_border;
   /** 1 when the data bar is filled with a gradient; 0 for a solid fill. */
   int32_t bar_gradient;
-  /** The icon set an icon-set match draws from, an `fm_icon_set_name_t`. */
+  /** The icon set an icon-set match draws from, an `fm_icon_set_name_t`, `FM_ICON_SET_NAME_THREE_ARROWS` ..
+   *  `FM_ICON_SET_NAME_FIVE_QUARTERS`. */
   int32_t icon_set;
   /** The 0-based index of the icon within the set, after the rule's reverse setting has been applied. Active for an
    *  icon-set match; otherwise 0. */
@@ -7653,7 +7658,8 @@ typedef struct {
   /* IconSet payload. */
   /** 1 when the icon-set fields are set; 0 means the rule has no icon-set payload. */
   int32_t has_icon_set;
-  /** The icon set the rule draws from, an `fm_icon_set_name_t`. */
+  /** The icon set the rule draws from, an `fm_icon_set_name_t`, `FM_ICON_SET_NAME_THREE_ARROWS` ..
+   *  `FM_ICON_SET_NAME_FIVE_QUARTERS`; the x14-only sets are refused with `FM_STATUS_INVALID_ARGUMENT`. */
   int32_t icon_set;
   /** The thresholds between the icons, N-1 for an icon set of N icons; `icon_set_threshold_count` entries. */
   const fm_cfvo_t* icon_set_thresholds;
@@ -7915,7 +7921,8 @@ typedef struct {
 typedef struct {
   /** Operation on `name`; it cannot be cleared. */
   fm_patch_op_t name_op;
-  /** The icon set the rule draws from, an `fm_icon_set_name_t`. */
+  /** The icon set the rule draws from, an `fm_icon_set_name_t`, `FM_ICON_SET_NAME_THREE_ARROWS` ..
+   *  `FM_ICON_SET_NAME_FIVE_QUARTERS`; the x14-only sets are refused with `FM_STATUS_INVALID_ARGUMENT`. */
   int32_t name;
   /** Operation on `thresholds`; it cannot be cleared. */
   fm_patch_op_t thresholds_op;
@@ -12239,7 +12246,8 @@ typedef struct {
   uint32_t dxf_index;
   /** 1 when the color filter matches the cell fill, 0 when it matches the font colour. */
   int32_t cell_color;
-  /** The icon set the icon filter's icon comes from, an `fm_icon_set_name_t`. */
+  /** The icon set the icon filter's icon comes from, an `fm_icon_set_name_t`, `FM_ICON_SET_NAME_THREE_ARROWS` ..
+   *  `FM_ICON_SET_NAME_FIVE_QUARTERS`; the x14-only sets are refused with `FM_STATUS_INVALID_ARGUMENT`. */
   int32_t icon_set;
   /** The index of the icon the icon filter keeps. */
   int32_t icon_index;
@@ -12262,7 +12270,8 @@ typedef struct {
   uint32_t dxf_index;
   /** 1 when `dxf_index` is set; 0 means the condition names no differential format. */
   int32_t has_dxf_index;
-  /** The icon set the condition's icon comes from, an `fm_icon_set_name_t`. */
+  /** The icon set the condition's icon comes from, an `fm_icon_set_name_t`, `FM_ICON_SET_NAME_THREE_ARROWS` ..
+   *  `FM_ICON_SET_NAME_FIVE_QUARTERS`; the x14-only sets are refused with `FM_STATUS_INVALID_ARGUMENT`. */
   int32_t icon_set;
   /** The index of the icon the condition sorts by. */
   int32_t icon_index;

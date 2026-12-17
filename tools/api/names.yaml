@@ -16300,6 +16300,11 @@ entries:
     enum: enum.validation_operator
     surfaces: [c]
     drop: { c: FM_VALIDATION_OPERATOR_LESS_THAN_OR_EQUAL, closes: R19.c }
+  constant.fm_icon_set_name_absent:
+    kind: constant
+    c: FM_ICON_SET_NAME_ABSENT
+    enum: enum.icon_set
+    surfaces: [c]
   constant.fm_icon_set_3_arrows:
     kind: constant
     c: FM_ICON_SET_NAME_THREE_ARROWS

@@ -5,6 +5,7 @@
 // typed `<calcPr>` accessors, the 1904 date system and defined-name
 // attributes. Every case crosses the ABI in both directions.
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -19,6 +20,7 @@
 #include "formulon_c_sheet_view_patch.h"
 #include "gtest/gtest.h"
 #include "io/zip_reader.h"
+#include "support/ooxml_package_fixture.h"
 #include "utils/error.h"
 
 namespace {
@@ -447,8 +449,14 @@ TEST(FormulonCApiCustomIcons, MalformedIconListsAreRejected) {
       {FM_ICON_SET_NAME_THREE_ARROWS, 0}, {FM_ICON_SET_NAME_NO_ICONS + 1, 1}, {FM_ICON_SET_NAME_THREE_ARROWS, 2}};
   EXPECT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, record_arg(IconRule(&sqref, thresholds, past_last, 3)), ignored_id()),
             kInvalidArgument);
-  const fm_cf_icon_t negative[3] = {{FM_ICON_SET_NAME_THREE_ARROWS, 0}, {-1, 1}, {FM_ICON_SET_NAME_THREE_ARROWS, 2}};
-  EXPECT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, record_arg(IconRule(&sqref, thresholds, negative, 3)), ignored_id()),
+  const fm_cf_icon_t absent_with_index[3] = {
+      {FM_ICON_SET_NAME_THREE_ARROWS, 0}, {FM_ICON_SET_NAME_ABSENT, 1}, {FM_ICON_SET_NAME_THREE_ARROWS, 2}};
+  EXPECT_EQ(
+      fm_sheet_add_cf_rule(wb.handle, 0, record_arg(IconRule(&sqref, thresholds, absent_with_index, 3)), ignored_id()),
+      kInvalidArgument);
+  const fm_cf_icon_t below_absent[3] = {
+      {FM_ICON_SET_NAME_THREE_ARROWS, 0}, {FM_ICON_SET_NAME_ABSENT - 1, 0}, {FM_ICON_SET_NAME_THREE_ARROWS, 2}};
+  EXPECT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, record_arg(IconRule(&sqref, thresholds, below_absent, 3)), ignored_id()),
             kInvalidArgument);
   const fm_cf_icon_t id_out_of_set[3] = {
       {FM_ICON_SET_NAME_THREE_ARROWS, 0}, {FM_ICON_SET_NAME_THREE_ARROWS, 3}, {FM_ICON_SET_NAME_THREE_ARROWS, 2}};
@@ -460,6 +468,82 @@ TEST(FormulonCApiCustomIcons, MalformedIconListsAreRejected) {
   size_t count = 0;
   ASSERT_EQ(fm_sheet_get_cf_rule_count(wb.handle, 0, &count), 0);
   EXPECT_EQ(count, 0U);
+}
+
+TEST(FormulonCApiCustomIcons, AnAbsentLevelIsStoredAsTheNoIconsLevel) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_cell_rect_t sqref{0, 0, 9, 0};
+  fm_cfvo_t thresholds[2]{};
+  const fm_cf_icon_t icons[3] = {
+      {FM_ICON_SET_NAME_THREE_ARROWS, 0}, {FM_ICON_SET_NAME_ABSENT, 0}, {FM_ICON_SET_NAME_THREE_ARROWS, 2}};
+  ASSERT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, record_arg(IconRule(&sqref, thresholds, icons, 3)), ignored_id()), 0)
+      << fm_get_last_error_message();
+  fm_cf_rule_t added = FM_STRUCT_INIT(fm_cf_rule_t);
+  ASSERT_EQ(fm_sheet_get_cf_rule_at(wb.handle, 0, 0, &added), 0);
+  ASSERT_EQ(added.icon_set_icon_count, 3U);
+  EXPECT_EQ(added.icon_set_icons[1].icon_set, FM_ICON_SET_NAME_NO_ICONS);
+  EXPECT_EQ(added.icon_set_icons[1].icon_index, 0);
+  WorkbookGuard reloaded;
+  std::string xml;
+  RoundTrip(wb, &reloaded, &xml);
+  EXPECT_TRUE(Has(xml, "<x14:cfIcon iconSet=\"NoIcons\" iconId=\"0\"/>")) << xml;
+}
+
+TEST(FormulonCApiCustomIcons, ALevelNamingNoIconOfAKnownSetReadsAbsentAndIsAcceptedBack) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_cell_rect_t sqref{0, 0, 9, 0};
+  fm_cfvo_t thresholds[2]{};
+  const fm_cf_icon_t icons[3] = {
+      {FM_ICON_SET_NAME_THREE_TRIANGLES, 0}, {FM_ICON_SET_NAME_NO_ICONS, 0}, {FM_ICON_SET_NAME_FIVE_BOXES, 4}};
+  ASSERT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, record_arg(IconRule(&sqref, thresholds, icons, 3)), ignored_id()), 0);
+  WorkbookGuard saved;
+  std::string xml;
+  RoundTrip(wb, &saved, &xml);
+  const std::string level = "<x14:cfIcon iconSet=\"NoIcons\" iconId=\"0\"/>";
+  ASSERT_TRUE(Has(xml, level.c_str())) << xml;
+  struct Case {
+    const char* name;
+    std::string from;
+    std::string to;
+  };
+  const Case cases[] = {
+      {"unknown set", level, "<x14:cfIcon iconSet=\"Foo\" iconId=\"0\"/>"},
+      {"missing set", level, "<x14:cfIcon iconId=\"0\"/>"},
+      {"index past the set", "<x14:cfIcon iconSet=\"5Boxes\" iconId=\"4\"/>",
+       "<x14:cfIcon iconSet=\"5Boxes\" iconId=\"9\"/>"},
+  };
+  for (const Case& c : cases) {
+    SCOPED_TRACE(c.name);
+    std::string sheet = xml;
+    sheet.replace(sheet.find(c.from), c.from.size(), c.to);
+    const auto package = formulon::test::BuildOoxmlPackage(
+        formulon::test::OoxmlContentTypes(formulon::test::kXlsxWorkbookContentType), sheet);
+    ASSERT_FALSE(package.empty());
+    WorkbookGuard loaded;
+    ASSERT_EQ(fm_workbook_load(package.data(), package.size(), nullptr, &loaded.handle), 0)
+        << fm_get_last_error_message();
+    fm_cf_rule_t read = FM_STRUCT_INIT(fm_cf_rule_t);
+    ASSERT_EQ(fm_sheet_get_cf_rule_at(loaded.handle, 0, 0, &read), 0);
+    ASSERT_EQ(read.icon_set_icon_count, 3U);
+    const std::uint32_t at = std::string(c.name) == "index past the set" ? 2U : 1U;
+    EXPECT_EQ(read.icon_set_icons[at].icon_set, FM_ICON_SET_NAME_ABSENT);
+    EXPECT_EQ(read.icon_set_icons[at].icon_index, 0);
+    // Re-added as a copy beside the file's rule, so it takes a fresh id.
+    read.id = nullptr;
+    ASSERT_EQ(fm_sheet_add_cf_rule(loaded.handle, 0, &read, ignored_id()), 0) << fm_get_last_error_message();
+    // The file's rule still reads ABSENT; the added copy stores the no-icons level.
+    std::vector<int32_t> sets;
+    for (size_t i = 0; i < 2U; ++i) {
+      fm_cf_rule_t rule = FM_STRUCT_INIT(fm_cf_rule_t);
+      ASSERT_EQ(fm_sheet_get_cf_rule_at(loaded.handle, 0, i, &rule), 0);
+      ASSERT_EQ(rule.icon_set_icon_count, 3U);
+      sets.push_back(rule.icon_set_icons[at].icon_set);
+    }
+    std::sort(sets.begin(), sets.end());
+    EXPECT_EQ(sets, (std::vector<int32_t>{FM_ICON_SET_NAME_ABSENT, FM_ICON_SET_NAME_NO_ICONS}));
+  }
 }
 
 // ---------------------------------------------------------------------------

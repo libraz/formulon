@@ -312,7 +312,11 @@ void fill_rule(const formulon::Workbook& wb, const formulon::cf::ConditionalForm
     std::vector<fm_cf_icon_t> icons;
     icons.reserve(spec.custom_icons.size());
     for (const auto& icon : spec.custom_icons) {
-      icons.push_back(fm_cf_icon_t{ordinal_of(kIconSetNameTokens, icon.icon_set, -1), icon.icon_id});
+      // A level naming no icon of its set reads as ABSENT, so every read is valid setter input.
+      const bool names_icon = icon.icon_id >= 0 && static_cast<std::size_t>(icon.icon_id) <
+                                                       formulon::cf::cf_icon_set_icon_count(icon.icon_set);
+      icons.push_back(names_icon ? fm_cf_icon_t{ordinal_of(kIconSetNameTokens, icon.icon_set, -1), icon.icon_id}
+                                 : fm_cf_icon_t{FM_ICON_SET_NAME_ABSENT, 0});
     }
     out->icon_set_icon_count = static_cast<std::uint32_t>(icons.size());
     out->icon_set_icons = icon_arena.adopt(std::move(icons));
@@ -458,9 +462,13 @@ bool copy_icon_set_payload(const fm_cf_rule_t& rule, formulon::cf::CFRule* out_r
   if (rule.icon_set_icons != nullptr) {
     spec.custom_icons.reserve(rule.icon_set_icon_count);
     for (std::uint32_t i = 0; i < rule.icon_set_icon_count; ++i) {
+      // ABSENT is stored as the no-icons level, which draws nothing either.
+      const fm_cf_icon_t& icon = rule.icon_set_icons[i];
+      const std::int32_t set = icon.icon_set == FM_ICON_SET_NAME_ABSENT
+                                   ? static_cast<std::int32_t>(FM_ICON_SET_NAME_NO_ICONS)
+                                   : icon.icon_set;
       spec.custom_icons.push_back(
-          formulon::cf::CfIcon{std::string(token_of(kIconSetNameTokens, rule.icon_set_icons[i].icon_set)),
-                               rule.icon_set_icons[i].icon_index});
+          formulon::cf::CfIcon{std::string(token_of(kIconSetNameTokens, set)), icon.icon_index});
     }
   }
   out_rule->icon_set = std::move(spec);

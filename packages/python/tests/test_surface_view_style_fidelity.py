@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import dataclasses
+import io
 import unittest
+import zipfile
 
 from formulon import (
     CellRect,
@@ -173,7 +176,7 @@ class CustomIconTests(unittest.TestCase):
             wb.sheet(0).add_cf_rule(self._rule([]))
             back = wb.sheet(0).list_cf_rules()[0].icon_set
             assert back is not None
-            self.assertEqual(back.icons, [])
+            self.assertIsNone(back.icons)
 
     def test_malformed_icon_lists_are_rejected(self) -> None:
         with Workbook.create_default() as wb:
@@ -188,6 +191,63 @@ class CustomIconTests(unittest.TestCase):
                     )
                 )
             self.assertEqual(wb.sheet(0).list_cf_rules(), [])
+
+    def test_a_level_naming_no_icon_reads_none_and_is_stored_as_the_no_icons_level(self) -> None:
+        stored = [
+            CfIcon(IconSetName.THREE_TRIANGLES, 0),
+            CfIcon(IconSetName.NO_ICONS, 0),
+            CfIcon(IconSetName.FIVE_BOXES, 4),
+        ]
+        with Workbook.create_default() as wb:
+            sheet = wb.sheet(0)
+            sheet.add_cf_rule(self._rule([stored[0], CfIcon(None, 0), stored[2]]))
+            back = sheet.list_cf_rules()[0].icon_set
+            assert back is not None
+            self.assertEqual(back.icons, stored)
+            with self.assertRaises(InvalidArgumentError):
+                sheet.add_cf_rule(self._rule([stored[0], CfIcon(None, 1), stored[2]]))
+            with self.assertRaises(TypeError):
+                CfIcon(icon_index=0)  # type: ignore[call-arg]
+            sheet.clear_cf_rules()
+            sheet.add_cf_rule(self._rule(stored))
+            saved = wb.save()
+        cases = [
+            ("unknown set", 1, '<x14:cfIcon iconSet="NoIcons" iconId="0"/>', '<x14:cfIcon iconSet="Foo" iconId="0"/>'),
+            ("missing set", 1, '<x14:cfIcon iconSet="NoIcons" iconId="0"/>', '<x14:cfIcon iconId="0"/>'),
+            (
+                "index past the set",
+                2,
+                '<x14:cfIcon iconSet="5Boxes" iconId="4"/>',
+                '<x14:cfIcon iconSet="5Boxes" iconId="9"/>',
+            ),
+        ]
+        for name, at, old, new in cases:
+            with self.subTest(name), Workbook.load(_rewrite_sheet(saved, old, new)) as loaded:
+                sheet = loaded.sheet(0)
+                read = sheet.list_cf_rules()[0]
+                assert read.icon_set is not None
+                self.assertEqual(read.icon_set.icons[at], CfIcon(None, 0))
+                sheet.add_cf_rule(dataclasses.replace(read, id=None))
+                sheet.update_cf_rule(read.id, icon_set=dataclasses.replace(read.icon_set, reverse=True))
+                rules = sheet.list_cf_rules()
+                self.assertEqual(len(rules), 2)
+                for rule in rules:
+                    assert rule.icon_set is not None
+                    self.assertEqual(rule.icon_set.icons[at], CfIcon(IconSetName.NO_ICONS, 0))
+
+
+def _rewrite_sheet(package: bytes, old: str, new: str) -> bytes:
+    """``package`` with ``old`` replaced by ``new`` in its first worksheet part."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(package)) as source, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target:
+        for info in source.infolist():
+            data = source.read(info.filename)
+            if info.filename == "xl/worksheets/sheet1.xml":
+                text = data.decode()
+                assert old in text
+                data = text.replace(old, new).encode()
+            target.writestr(info.filename, data)
+    return out.getvalue()
 
 
 class CalcOptionTests(unittest.TestCase):

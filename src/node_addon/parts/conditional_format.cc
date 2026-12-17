@@ -32,6 +32,20 @@ Napi::Object CfvoToJs(Napi::Env env, const fm_cfvo_t& cfvo) {
   return out;
 }
 
+/// A custom icon level's required `iconSet`; `null` is a level that names no icon (ABSENT).
+int32_t IconLevelSet(CheckedSpecReader& reader, const Napi::Object& icon) {
+  const Napi::Value set = reader.Get(icon, "iconSet");
+  if (!reader.ok()) {
+    return FM_ICON_SET_NAME_ABSENT;
+  }
+  if (set.IsUndefined()) {
+    reader.FailRequired("iconSet");
+    return FM_ICON_SET_NAME_ABSENT;
+  }
+  return set.IsNull() ? static_cast<int32_t>(FM_ICON_SET_NAME_ABSENT)
+                      : reader.I32(set, "iconSet", FM_ICON_SET_NAME_ABSENT);
+}
+
 }  // namespace
 
 // ---- Conditional formatting -----------------------------------------
@@ -180,7 +194,8 @@ Napi::Object CfRuleToJs(Napi::Env env, const fm_cf_rule_t& rule) {
       Napi::Array icons = Napi::Array::New(env, rule.icon_set_icon_count);
       for (uint32_t j = 0; j < rule.icon_set_icon_count; ++j) {
         Napi::Object icon = Napi::Object::New(env);
-        icon.Set("iconSet", Napi::Number::New(env, rule.icon_set_icons[j].icon_set));
+        const int32_t set = rule.icon_set_icons[j].icon_set;
+        icon.Set("iconSet", JsNumberOrNull(env, set != FM_ICON_SET_NAME_ABSENT, set));
         icon.Set("iconIndex", Napi::Number::New(env, rule.icon_set_icons[j].icon_index));
         icons.Set(j, icon);
       }
@@ -486,9 +501,7 @@ Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
         if (!reader.Object(element, "icons[]", &icon)) {
           break;
         }
-        // A missing set stays out of range, which the C layer rejects.
-        const int32_t icon_set = reader.I32(icon, "iconSet", -1);
-        icon_set_icons.push_back(fm_cf_icon_t{icon_set, reader.I32(icon, "iconIndex", 0)});
+        icon_set_icons.push_back(fm_cf_icon_t{IconLevelSet(reader, icon), reader.I32(icon, "iconIndex", 0)});
       }
       rule.icon_set_icons = icon_set_icons.empty() ? nullptr : icon_set_icons.data();
       rule.icon_set_icon_count = static_cast<uint32_t>(icon_set_icons.size());
@@ -613,8 +626,7 @@ Napi::Value Workbook::UpdateCfRule(const Napi::CallbackInfo& info) {
         Napi::Value element;
         Napi::Object icon;
         if (reader.ArrayElement(icons_array, i, &element) && reader.Object(element, "icons[]", &icon)) {
-          const int32_t icon_set_id = reader.I32(icon, "iconSet", -1);
-          icon_set_icons.push_back(fm_cf_icon_t{icon_set_id, reader.I32(icon, "iconIndex", 0)});
+          icon_set_icons.push_back(fm_cf_icon_t{IconLevelSet(reader, icon), reader.I32(icon, "iconIndex", 0)});
         }
       }
     }
