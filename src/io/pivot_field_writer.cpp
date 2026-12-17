@@ -288,8 +288,8 @@ void AppendPivotField(std::string& out, const pivot::PivotField& field, const st
   // functions, `defaultSubtotal` is emitted only when turned OFF so an
   // explicit suppression survives the round trip.
   const std::vector<pivot::SubtotalFn> subtotal_fns = pivot::ordered_subtotal_fns(field);
-  const bool automatic_subtotal = field.default_subtotal && subtotal_fns.empty();
-  if (!field.default_subtotal && subtotal_fns.empty()) {
+  const bool automatic_subtotal = pivot::shows_automatic_subtotal(field);
+  if (!pivot::shows_subtotals(field)) {
     attrs.emplace_back("defaultSubtotal", "0");
   }
   for (const pivot::SubtotalFn fn : subtotal_fns) {

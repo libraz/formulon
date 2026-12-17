@@ -213,7 +213,7 @@ bool WriteItems(const pivot::PivotField& field, std::optional<std::vector<SxItem
   // them; `grand` and `blank` have no item kind.
   const std::vector<pivot::SubtotalFn> fns = pivot::ordered_subtotal_fns(field);
   std::vector<std::uint8_t> expected;
-  if (field.default_subtotal && fns.empty()) {
+  if (pivot::shows_automatic_subtotal(field)) {
     expected.push_back(kItemDefault);
   }
   for (const pivot::SubtotalFn fn : fns) {
@@ -526,7 +526,7 @@ bool WriteField(const pivot::PivotTable& table, std::size_t index, ExcelHost hos
     out.axis = static_cast<std::uint8_t>(out.axis | kSxFieldAxisData);
   }
   const std::vector<pivot::SubtotalFn> fns = pivot::ordered_subtotal_fns(field);
-  out.subtotals = static_cast<std::uint16_t>(field.default_subtotal && fns.empty() ? kSxFieldSubtotalDefault : 0U);
+  out.subtotals = static_cast<std::uint16_t>(pivot::shows_automatic_subtotal(field) ? kSxFieldSubtotalDefault : 0U);
   for (const pivot::SubtotalFn fn : fns) {
     out.subtotals = static_cast<std::uint16_t>(out.subtotals | (1U << (static_cast<unsigned>(fn) + 1U)));
   }
