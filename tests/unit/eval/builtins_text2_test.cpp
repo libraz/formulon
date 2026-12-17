@@ -715,6 +715,48 @@ TEST(BuiltinsText2Surrogate, LoneSurrogatePositionRules) {
   }
 }
 
+// Compatibility Version 1 counts every lone surrogate as one UTF-16 unit, a
+// trailing high one included; UNICODE keeps its rule.
+TEST(BuiltinsText2Surrogate, LoneSurrogateVersion1Rules) {
+  const std::string hi = "\xED\xA0\xBD";
+  const std::string lo = "\xED\xB8\x80";
+  const struct {
+    std::string text;
+    const char* formula;
+    double expected;  // negative: #VALUE!
+  } cases[] = {
+      {hi, "=LEN(A1)", 1.0},
+      {"a" + hi, "=LEN(A1)", 2.0},
+      {hi + hi, "=LEN(A1)", 2.0},
+      {lo + hi, "=LEN(A1)", 2.0},
+      {hi, "=LEN(LEFT(A1,1))", 1.0},
+      {hi + "a", "=LEN(LEFT(A1,1))", 1.0},
+      {"a" + hi + "b", "=LEN(LEFT(A1,2))", 2.0},
+      {"a" + hi, "=LEN(RIGHT(A1,1))", 1.0},
+      {hi + hi, "=LEN(MID(A1,2,1))", 1.0},
+      {"a" + hi, "=LEN(REPLACE(A1,2,1,\"\"))", 1.0},
+      {hi, "=SEARCH(\"?\",A1)", 1.0},
+      {hi + "a", "=FIND(\"a\",A1)", 2.0},
+      {hi, "=UNICODE(A1)", -1.0},
+      {lo, "=UNICODE(A1)", 56832.0},
+      {hi, "=LENB(A1)", 1.0},
+      {"a" + hi + "b", "=LENB(A1)", 3.0},
+  };
+  for (const auto& c : cases) {
+    Workbook wb = Workbook::create_for_profile(mac_365_ja_jp_profile());
+    ASSERT_TRUE(static_cast<bool>(wb.set_compatibility_version(1U)));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(0U, 0U, 0U, c.text)));
+    const Value v = EvalSourceIn(c.formula, wb, wb.sheet(0));
+    if (c.expected < 0.0) {
+      ASSERT_TRUE(v.is_error()) << c.formula;
+      EXPECT_EQ(v.as_error(), ErrorCode::Value) << c.formula;
+    } else {
+      ASSERT_TRUE(v.is_number()) << c.formula;
+      EXPECT_EQ(v.as_number(), c.expected) << c.formula;
+    }
+  }
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon
