@@ -2,6 +2,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_set>
@@ -148,6 +149,49 @@ TEST(XlsbPtgCodec, PtgAreaReversedCornersIsRecordCorrupt) {
   auto decoded = decode_ptgs(ByteSpan{rgce.data(), rgce.size()}, {}, arena, {}, {}, {}, {});
   ASSERT_FALSE(static_cast<bool>(decoded));
   EXPECT_EQ(decoded.error().code, FormulonErrorCode::kIoXlsbRecordCorrupt);
+}
+TEST(XlsbPtgCodec, ReferenceTokenErrorsNameTheirToken) {
+  const std::vector<std::string> sheets = {"Sheet1"};
+  // ixti 0: Sheet1; 1: a sheet book 1 cannot bind; 2 lies past the table.
+  const std::vector<XlsbSheetRange> ranges = {XlsbSheetRange{0, 0, 0U}, XlsbSheetRange{-1, 0, 1U}};
+  const XlsbExternalBooks books = {XlsbExternalBook{{"Data", "Other"}, {}}};
+  const auto decode = [&](const std::vector<std::uint8_t>& rgce, std::optional<PtgBaseCell> base) {
+    Arena arena;
+    auto decoded = decode_ptgs(ByteSpan{rgce.data(), rgce.size()}, {}, arena, sheets, {}, ranges, books, -1, base);
+    return decoded ? std::make_pair(FormulonErrorCode::kOk, std::string())
+                   : std::make_pair(decoded.error().code, decoded.error().message);
+  };
+  const auto corrupt = [](const char* message) {
+    return std::make_pair(FormulonErrorCode::kIoXlsbRecordCorrupt, std::string(message));
+  };
+  const auto refused = [](FormulonErrorCode code, const char* message) {
+    return std::make_pair(code, std::string(message));
+  };
+  const PtgBaseCell origin{0U, 0U};
+  // Absolute row 1048576, one past the grid; reversed absolute rows 5 and 1.
+  const std::vector<std::uint8_t> ref = {0x24, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00};
+  const std::vector<std::uint8_t> ref_n = {0x2C, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00};
+  const std::vector<std::uint8_t> area = {0x25, 5, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0};
+  const std::vector<std::uint8_t> area_n = {0x2D, 5, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0};
+  EXPECT_EQ(decode(ref, std::nullopt), corrupt("xlsb PtgRef coordinate out of range"));
+  EXPECT_EQ(decode(ref_n, origin), corrupt("xlsb RefN coordinate out of range"));
+  EXPECT_EQ(decode(area, std::nullopt), corrupt("xlsb PtgArea corners out of order"));
+  EXPECT_EQ(decode(area_n, origin), corrupt("xlsb AreaN corners out of order"));
+  EXPECT_EQ(decode(area_n, std::nullopt).first, FormulonErrorCode::kIoXlsbUnsupportedPtg);
+  EXPECT_EQ(decode({0x3A, 0, 0, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00}, origin),
+            corrupt("xlsb PtgRef3d coordinate out of range"));
+  EXPECT_EQ(decode({0x3B, 0, 0, 5, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0}, origin),
+            corrupt("xlsb PtgArea3d corners out of order"));
+  EXPECT_EQ(decode({0x3A, 2, 0, 0, 0, 0, 0, 0x00, 0xC0}, std::nullopt),
+            refused(FormulonErrorCode::kIoXlsbCorrupt, "xlsb PtgRef3d: ixti 2 names no sheet"));
+  EXPECT_EQ(decode({0x3B, 2, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0x00, 0xC0, 0x01, 0xC0}, std::nullopt),
+            refused(FormulonErrorCode::kIoXlsbCorrupt, "xlsb PtgArea3d: ixti 2 names no sheet"));
+  EXPECT_EQ(decode({0x3A, 1, 0, 0, 0, 0, 0, 0x00, 0xC0}, std::nullopt),
+            refused(FormulonErrorCode::kIoXlsbUnsupportedPtg,
+                    "PtgRef3d qualifies a sheet of an external workbook this reader cannot bind"));
+  EXPECT_EQ(decode({0x3B, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0x00, 0xC0, 0x01, 0xC0}, std::nullopt),
+            refused(FormulonErrorCode::kIoXlsbUnsupportedPtg,
+                    "PtgArea3d qualifies a sheet of an external workbook this reader cannot bind"));
 }
 TEST(XlsbPtgCodec, PtgRefErrWithSentinelCoordinatesStillDecodesAsRef) {
   // PtgRefErr (0x2A) carries a `#REF!`-form single-cell reference; real
