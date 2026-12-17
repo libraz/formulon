@@ -132,6 +132,12 @@ Value resolve_sheet_defined_name(std::string_view sheet, std::string_view name, 
 Value resolve_defined_name_ref(std::string_view name, Arena& arena, const FunctionRegistry& registry,
                                const EvalContext& ctx);
 
+/// What a call `name(...)` invokes: a LAMBDA body's `LambdaValue`, `#REF!`
+/// for a body denoting a reference (another book's cell or area included),
+/// an error body's error, or any other body's value.
+Value resolve_defined_name_callee(std::string_view name, Arena& arena, const FunctionRegistry& registry,
+                                  const EvalContext& ctx);
+
 /// `resolve_self_book_defined_name` with the body read as in
 /// `resolve_defined_name_ref`.
 Value resolve_self_book_defined_name_ref(std::string_view name, Arena& arena, const FunctionRegistry& registry,

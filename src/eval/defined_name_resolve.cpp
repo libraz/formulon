@@ -195,6 +195,28 @@ Value evaluate_defined_name_ref(const DefinedName* def, Arena& arena, const Func
   return evaluate_defined_name(def, arena, registry, ctx);
 }
 
+// What a call `def(...)` invokes. A body denoting a reference is `#REF!`: a local reference, a 3-D span or a
+// reference-returning call, and another book's cell or area too, although its plain use reads the cached value.
+Value evaluate_defined_name_callee(const DefinedName* def, Arena& arena, const FunctionRegistry& registry,
+                                   const EvalContext& ctx) {
+  DefinedNameFrame frame;
+  EvalContext def_ctx = ctx;
+  ErrorCode err = ErrorCode::Name;
+  const parser::AstNode* root = prepare_defined_name_body(def, arena, ctx, &frame, &def_ctx, &err);
+  if (root == nullptr) {
+    return Value::error(err);
+  }
+  if (root->kind() == parser::NodeKind::ExternalRef && !root->as_external_ref_sheet().empty() &&
+      root->as_external_ref_name().empty()) {
+    return Value::error(ErrorCode::Ref);
+  }
+  if (evaluates_to_reference(*root)) {
+    const Value ref = eval_node_ref(*root, arena, registry, def_ctx);
+    return ref.is_ref() ? Value::error(ErrorCode::Ref) : ref;
+  }
+  return eval_node(*root, arena, registry, def_ctx);
+}
+
 }  // namespace
 
 namespace {
@@ -279,6 +301,12 @@ Value resolve_sheet_defined_name(std::string_view sheet, std::string_view name, 
 Value resolve_defined_name_ref(std::string_view name, Arena& arena, const FunctionRegistry& registry,
                                const EvalContext& ctx) {
   return evaluate_lookup_ref(lookup_name(name, ctx), arena, registry, ctx);
+}
+
+Value resolve_defined_name_callee(std::string_view name, Arena& arena, const FunctionRegistry& registry,
+                                  const EvalContext& ctx) {
+  const NameLookup lookup = lookup_name(name, ctx);
+  return lookup.resolved ? lookup.value : evaluate_defined_name_callee(lookup.def, arena, registry, ctx);
 }
 
 Value resolve_self_book_defined_name_ref(std::string_view name, Arena& arena, const FunctionRegistry& registry,

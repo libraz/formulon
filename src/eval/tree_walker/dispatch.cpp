@@ -737,14 +737,16 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
   // A visible defined name has precedence over the lazy table and the
   // function registry. This is the call-shaped counterpart of NameRef
   // resolution: a definition may evaluate to a LambdaValue and is then
-  // invoked with the ordinary AST-backed lambda path; an error value is
-  // propagated, while a successfully evaluated non-lambda is not callable.
-  // `resolve_defined_name` returns the LambdaValue after its expansion frame
-  // has been removed, so a named lambda may recurse by resolving itself on
-  // each nested call without being mistaken for a circular defined-name
+  // invoked with the ordinary AST-backed lambda path; a body denoting a
+  // reference is `#REF!`, as with a bound name; an error value is propagated,
+  // while any other non-lambda is `#VALUE!`; another book's cell counts as a
+  // reference.
+  // `resolve_defined_name_callee` returns the LambdaValue after its expansion
+  // frame has been removed, so a named lambda may recurse by resolving itself
+  // on each nested call without being mistaken for a circular defined-name
   // reference.
   if (target.defined_name) {
-    const Value defined = resolve_defined_name(name, arena, registry, ctx);
+    const Value defined = resolve_defined_name_callee(name, arena, registry, ctx);
     if (defined.is_error()) {
       return defined;
     }

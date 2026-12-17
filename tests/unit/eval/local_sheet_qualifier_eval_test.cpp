@@ -697,10 +697,55 @@ TEST(EnteredSpellingUnknownNames, ALocalNameHidesANewWorkbookName) {
   }
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Lc", "=9")));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
-  EXPECT_EQ(wb.sheet(0).cell_at(0, 4)->formula_text, "=lc(1)");
+  ExpectFormulaCell(wb, 0, 0, "=lc(1)", Value::error(ErrorCode::Ref));
   ExpectFormulaCell(wb, 0, 1, "=lc+1", Value::number(2.0));
   ExpectFormulaCell(wb, 1, 0, "=Lc(1)", Value::error(ErrorCode::Value));
   ExpectFormulaCell(wb, 1, 1, "=Lc+1", Value::number(10.0));
+}
+
+// Calling a name whose body denotes a reference is #REF!, a 3-D span included; a value body is #VALUE!, with or
+// without arguments. A value name redefined to another book's cell turns its calls to #REF!.
+TEST(EnteredSpellingUnknownNames, CallingAReferenceNameIsRefError) {
+  Workbook wb = TwoSheetBook();
+  const struct {
+    const char* name;
+    const char* body;
+  } names[] = {
+      {"nCell", "=Sheet1!$A$1"},
+      {"nRange", "=Sheet1!$A$1:$A$3"},
+      {"nOther", "=Sheet2!$A$1"},
+      {"nOff", "=OFFSET(Sheet1!$A$1,0,0)"},
+      {"nOffR", "=OFFSET(Sheet1!$A$1,0,0,2,1)"},
+      {"nIdx", "=INDEX(Sheet1!$A$1:$A$3,2)"},
+      {"nSpan", "=Sheet1:Sheet2!$A$1"},
+      {"nVal", "=5"},
+      {"nB", "=5"},
+      {"nLam", "=LAMBDA(x,x+1)"},
+  };
+  for (const auto& entry : names) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_defined_name(entry.name, entry.body))) << entry.name;
+  }
+  const Value ref = Value::error(ErrorCode::Ref);
+  const Value value = Value::error(ErrorCode::Value);
+  const struct {
+    const char* formula;
+    Value expected;
+  } rows[] = {
+      {"=nCell(1)", ref},  {"=nCell()", ref},  {"=nRange(1)", ref}, {"=nOther(1)", ref},
+      {"=nOff(1)", ref},   {"=nOffR(1)", ref}, {"=nIdx(1)", ref},   {"=nSpan(1)", ref},
+      {"=nVal(1)", value}, {"=nVal()", value}, {"=nLam()", value},  {"=nLam(1)", Value::number(2.0)},
+      {"=nB()", ref},
+  };
+  std::uint32_t row = 0;
+  for (const auto& entry : rows) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, row++, 4, entry.formula))) << entry.formula;
+  }
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("nB", "=[Ext.xlsx]Sheet1!$A$1")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  row = 0;
+  for (const auto& entry : rows) {
+    ExpectFormulaCell(wb, 0, row++, entry.formula, entry.expected);
+  }
 }
 
 // Sheet1!A1:A3 = 1..3, Sheet2!A1:A3 = 10..30, `My Sheet`!A1:A3 = 100..300.
