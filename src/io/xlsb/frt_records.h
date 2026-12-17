@@ -35,6 +35,16 @@ inline constexpr std::uint16_t kBrtAbsPath15 = 2071;
 inline constexpr std::uint16_t kBeginAFilter = 161;
 inline constexpr std::uint16_t kTableStyleClient = 513;
 
+/// The rich-data AutoFilter column (the `.xlsx` `xlrd2:filterColumn` extension): inside BrtBeginFilterColumn, a column
+/// block around a filters block, each wrapped in an FRT block with this begin payload. As Excel writes them, the
+/// filters begin carries 12 zero bytes and a date-group item is u32 0, the BrtAFilterDateGroupItem body, u32 ~0.
+inline constexpr std::uint32_t kRichFilterFrt = 0x00020003U;
+inline constexpr std::uint16_t kRichFiltersBegin = 5081;
+inline constexpr std::uint16_t kRichFiltersEnd = 5082;
+inline constexpr std::uint16_t kRichFilterColumnBegin = 5084;
+inline constexpr std::uint16_t kRichFilterColumnEnd = 5085;
+inline constexpr std::uint16_t kRichFilterDateGroup = 5094;
+
 /// BrtTableStyleClient flag bits.
 inline constexpr std::uint16_t kStyleClientFirstColumn = 0x01U;
 inline constexpr std::uint16_t kStyleClientLastColumn = 0x02U;

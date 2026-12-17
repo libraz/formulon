@@ -255,12 +255,17 @@ std::vector<std::pair<std::string, Bytes>> SheetParts(const Bytes& package) {
   return out;
 }
 
-/// A part's BrtWsProp and AutoFilter / sort-state records as `type:hex` lines, which keep a failure readable.
+/// A part's BrtWsProp and AutoFilter / sort-state records, the future records inside the AutoFilter included, as
+/// `type:hex` lines, which keep a failure readable.
 std::vector<std::string> PartFilterRecords(const Bytes& part) {
   static const char kHex[] = "0123456789abcdef";
   std::vector<std::string> out;
+  bool in_filter = false;
   for (auto& rec : AsRecords(part)) {
-    if (!IsFilterRecord(rec.first)) {
+    in_filter = in_filter || rec.first == kBeginAFilter;
+    const bool kept = in_filter || IsFilterRecord(rec.first);
+    in_filter = in_filter && rec.first != kBrtEndAFilter;
+    if (!kept) {
       continue;
     }
     // Excel leaves the numeric slot of a text or non-blank criterion uninitialised.
@@ -294,16 +299,7 @@ TEST(XlsbParityAutoFilterKinds, EveryWrittenKindMatchesExcel) {
   for (std::size_t i = 0; i < book.sheet_count(); ++i) {
     SCOPED_TRACE(ours[i].first);
     ASSERT_EQ(ours[i].first, theirs[i].first);
-    const AutoFilter* filter = book.sheet(i).auto_filter();
-    if (filter != nullptr && unwritten_auto_filter_settings(book.sheet(i)) != 0U) {
-      // Only date groups in the rich-data form are left unwritten in this book.
-      bool rich_dates = false;
-      for (const FilterColumn& col : filter->columns) {
-        rich_dates = rich_dates || (!col.values.date_groups.empty() && !col.values.plain_date_groups);
-      }
-      EXPECT_TRUE(rich_dates);
-      continue;
-    }
+    EXPECT_EQ(unwritten_auto_filter_settings(book.sheet(i)), 0U);
     EXPECT_EQ(PartFilterRecords(ours[i].second), PartFilterRecords(theirs[i].second));
     ++compared;
   }
@@ -322,6 +318,128 @@ TEST(XlsbParityAutoFilterKinds, ExcelSaveWritesBackUnchanged) {
   for (std::size_t i = 0; i < ours.size(); ++i) {
     SCOPED_TRACE(theirs[i].first);
     EXPECT_EQ(PartFilterRecords(ours[i].second), PartFilterRecords(theirs[i].second));
+  }
+}
+
+/// The AutoFilter block of the named sheet in Excel's save of the AutoFilter kinds book.
+Records KindsSheetBlock(const std::string& sheet) {
+  Records out;
+  for (const auto& [name, part] :
+       SheetParts(ReadFile(std::string(FORMULON_FIXTURES_DIR) + "/excel/auto_filter_kinds.xlsb"))) {
+    if (name != sheet) {
+      continue;
+    }
+    bool inside = false;
+    for (auto& rec : AsRecords(part)) {
+      inside = inside || rec.first == kBeginAFilter;
+      if (inside) {
+        out.push_back(std::move(rec));
+        if (out.back().first == kBrtEndAFilter) {
+          break;
+        }
+      }
+    }
+  }
+  EXPECT_FALSE(out.empty()) << sheet;
+  return out;
+}
+
+Expected<AutoFilter, Error> ReadBlock(const Records& records) {
+  Bytes stream;
+  for (const auto& rec : records) {
+    emit_record(stream, rec.first, ByteSpan{rec.second.data(), rec.second.size()});
+  }
+  ByteSpan cursor{stream.data(), stream.size()};
+  auto begin = read_record(cursor);
+  EXPECT_TRUE(static_cast<bool>(begin));
+  return read_auto_filter_block(cursor, begin.value().payload);
+}
+
+TEST(XlsbParityAutoFilterRichDateGroups, ExcelBlockReadsAsRichGroupsAndWritesBackTheSameRecords) {
+  struct Case {
+    const char* sheet;
+    DateGroupItem item;
+  };
+  const Case cases[] = {
+      {"dgi_year_2024", {2024, 1, 1, 0, 0, 0, DateTimeGrouping::kYear}},
+      {"dgi_month_2025_03", {2025, 3, 1, 0, 0, 0, DateTimeGrouping::kMonth}},
+      {"dgi_day_2024_01_15", {2024, 1, 15, 0, 0, 0, DateTimeGrouping::kDay}},
+      {"dgi_hour_2025_03_03_12", {2025, 3, 3, 12, 0, 0, DateTimeGrouping::kHour}},
+  };
+  for (const Case& c : cases) {
+    SCOPED_TRACE(c.sheet);
+    const Records excel = KindsSheetBlock(c.sheet);
+    auto filter = ReadBlock(excel);
+    ASSERT_TRUE(static_cast<bool>(filter)) << filter.error().message;
+    ASSERT_EQ(filter.value().columns.size(), 1U);
+    const ValueFilters& values = filter.value().columns[0].values;
+    EXPECT_EQ(filter.value().columns[0].kind, FilterKind::kValues);
+    EXPECT_FALSE(values.plain_date_groups);
+    ASSERT_EQ(values.date_groups.size(), 1U);
+    const DateGroupItem& got = values.date_groups[0];
+    EXPECT_EQ(got.year, c.item.year);
+    EXPECT_EQ(got.month, c.item.month);
+    EXPECT_EQ(got.day, c.item.day);
+    EXPECT_EQ(got.hour, c.item.hour);
+    EXPECT_EQ(got.grouping, c.item.grouping);
+    Bytes out;
+    EXPECT_EQ(emit_auto_filter_block(out, filter.value()), 0U);
+    EXPECT_EQ(AsRecords(out), excel);
+  }
+}
+
+TEST(XlsbParityAutoFilterRichDateGroups, AnotherShapeIsOutsideTheModel) {
+  const Records excel = KindsSheetBlock("dgi_month_2025_03");
+  std::size_t frt = 0;
+  std::size_t filters = 0;
+  std::size_t item = 0;
+  std::size_t column_end = 0;
+  for (std::size_t i = 0; i < excel.size(); ++i) {
+    frt = frt == 0U && excel[i].first == kFrtBegin ? i : frt;
+    filters = excel[i].first == kRichFiltersBegin ? i : filters;
+    item = excel[i].first == kRichFilterDateGroup ? i : item;
+    column_end = excel[i].first == kRichFilterColumnEnd ? i : column_end;
+  }
+  ASSERT_TRUE(frt != 0U && filters != 0U && item != 0U && column_end != 0U);
+  std::vector<std::pair<const char*, Records>> variants;
+  variants.emplace_back("filters begin not zero", excel);
+  variants.back().second[filters].second[0] = 1U;
+  variants.emplace_back("item lead not zero", excel);
+  variants.back().second[item].second[0] = 1U;
+  variants.emplace_back("item trail not ~0", excel);
+  variants.back().second[item].second.back() = 0U;
+  variants.emplace_back("another FRT version", excel);
+  variants.back().second[frt].second[0] = 4U;
+  variants.emplace_back("no column end", excel);
+  variants.back().second.erase(variants.back().second.begin() + static_cast<std::ptrdiff_t>(column_end));
+  for (const auto& [what, records] : variants) {
+    SCOPED_TRACE(what);
+    auto filter = ReadBlock(records);
+    ASSERT_FALSE(static_cast<bool>(filter));
+    EXPECT_EQ(filter.error().code, FormulonErrorCode::kIoXlsbUnknownRecord);
+  }
+}
+
+TEST(XlsbParityAutoFilterRichDateGroups, BlankCalendarOrTextBesideThemIsReportedUnwritten) {
+  AutoFilter filter;
+  filter.range = MergeRange{0, 0, 9, 0};
+  FilterColumn col;
+  col.kind = FilterKind::kValues;
+  col.values.date_groups.push_back({2024, 1, 1, 0, 0, 0, DateTimeGrouping::kYear});
+  for (int variant = 0; variant < 3; ++variant) {
+    SCOPED_TRACE(variant);
+    FilterColumn c = col;
+    c.values.blank = variant == 0;
+    c.values.calendar_type = variant == 1 ? "japan" : "";
+    if (variant == 2) {
+      c.values.values.push_back("x");
+    }
+    filter.columns = {c};
+    Bytes out;
+    EXPECT_EQ(emit_auto_filter_block(out, filter), 1U);
+    for (const auto& rec : AsRecords(out)) {
+      EXPECT_NE(rec.first, kBrtBeginFilterColumn);
+    }
   }
 }
 

@@ -1256,6 +1256,12 @@ TEST(XlsbTableFidelity, EveryFilterCriterionKindRoundTrips) {
       "</filterColumn></autoFilter>",
       "<autoFilter ref=\"A1:F9\"><filterColumn colId=\"0\"><customFilters><customFilter operator=\"notEqual\" "
       "val=\"x*\"/></customFilters></filterColumn></autoFilter>",
+      "<autoFilter ref=\"A1:F9\"><filterColumn colId=\"0\"><extLst>"
+      "<ext uri=\"{1AD28BCE-077C-4C59-8B6E-1921CE8616D4}\" "
+      "xmlns:xlrd2=\"http://schemas.microsoft.com/office/spreadsheetml/2017/richdata2\">"
+      "<xlrd2:filterColumn><xlrd2:filters><xlrd2:dateGroupItem year=\"2024\" month=\"3\" "
+      "dateTimeGrouping=\"month\"/></xlrd2:filters></xlrd2:filterColumn></ext></extLst></filterColumn>"
+      "</autoFilter>",
   };
   for (const char* xml : kFilters) {
     SCOPED_TRACE(xml);
@@ -1271,7 +1277,7 @@ TEST(XlsbTableFidelity, EveryFilterCriterionKindRoundTrips) {
     EXPECT_EQ(serialize_auto_filter(back.value()), serialize_auto_filter(model));
     EXPECT_EQ(cursor.size, 0U);
   }
-  // The rich-data date-group form is saved as future records the model does not write, so it is reported.
+  // A blank beside rich-data date groups has no measured record form, so it is reported.
   std::vector<std::uint8_t> written;
   EXPECT_EQ(
       emit_auto_filter_block(
@@ -1279,9 +1285,9 @@ TEST(XlsbTableFidelity, EveryFilterCriterionKindRoundTrips) {
                        "<autoFilter ref=\"A1:F9\"><filterColumn colId=\"0\"><extLst>"
                        "<ext uri=\"{1AD28BCE-077C-4C59-8B6E-1921CE8616D4}\" "
                        "xmlns:xlrd2=\"http://schemas.microsoft.com/office/spreadsheetml/2017/richdata2\">"
-                       "<xlrd2:filterColumn><xlrd2:filters><xlrd2:dateGroupItem year=\"2024\" month=\"3\" "
-                       "dateTimeGrouping=\"month\"/></xlrd2:filters></xlrd2:filterColumn></ext></extLst></filterColumn>"
-                       "</autoFilter>")),
+                       "<xlrd2:filterColumn><xlrd2:filters blank=\"1\"><xlrd2:dateGroupItem year=\"2024\" "
+                       "month=\"3\" dateTimeGrouping=\"month\"/></xlrd2:filters></xlrd2:filterColumn></ext></extLst>"
+                       "</filterColumn></autoFilter>")),
       1U);
 }
 

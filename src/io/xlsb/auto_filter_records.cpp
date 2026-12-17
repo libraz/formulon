@@ -32,6 +32,10 @@ constexpr std::uint8_t kVtsNonBlank = 0x0E;
 constexpr std::string_view kNonBlankText = " ";
 
 constexpr std::uint32_t kKpiNil = 0xFFFFFFFFU;
+// The rich-data filters begin payload and the date-group item framing, as Excel writes them.
+constexpr std::size_t kRichFiltersBeginSize = 12;
+constexpr std::size_t kDateGroupBodySize = 24;
+constexpr std::uint32_t kRichDateGroupTrail = 0xFFFFFFFFU;
 // BrtBeginFilters calendarType: the ST_CalendarType values in schema order; index 0 is `none`.
 constexpr std::string_view kCalendarNames[] = {"",
                                                "gregorian",
@@ -174,6 +178,65 @@ Expected<void, Error> ReadDateGroup(ByteSpan payload, DateGroupItem* out) {
   return Expected<void, Error>::Ok();
 }
 
+bool IsRichFilterFrt(ByteSpan payload) {
+  const auto version = read_u32(payload);
+  return version && version.value() == kRichFilterFrt && payload.size == 0U;
+}
+
+bool IsZeroFilled(ByteSpan payload, std::size_t size) {
+  if (payload.size != size) {
+    return false;
+  }
+  for (std::size_t i = 0; i < size; ++i) {
+    if (payload.data[i] != 0U) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/// Reads a rich-data date-group column after its first FRT begin. Only the shape Excel writes for date groups alone
+/// is in the model; any other is reported unsupported, which keeps the AutoFilter opaque.
+Expected<void, Error> ReadRichDateGroups(ByteSpan& cursor, ByteSpan frt, ValueFilters* out) {
+  ASSIGN_OR_RETURN(const XlsbRecord column, read_record(cursor));
+  ASSIGN_OR_RETURN(const XlsbRecord inner, read_record(cursor));
+  ASSIGN_OR_RETURN(const XlsbRecord filters, read_record(cursor));
+  if (!IsRichFilterFrt(frt) || column.type != kRichFilterColumnBegin || column.payload.size != 0U ||
+      inner.type != kFrtBegin || !IsRichFilterFrt(inner.payload) || filters.type != kRichFiltersBegin ||
+      !IsZeroFilled(filters.payload, kRichFiltersBeginSize)) {
+    return Unsupported(kRichFilterColumnBegin);
+  }
+  for (;;) {
+    ASSIGN_OR_RETURN(const XlsbRecord rec, read_record(cursor));
+    if (rec.type == kRichFiltersEnd && rec.payload.size == 0U) {
+      break;
+    }
+    ByteSpan payload = rec.payload;
+    if (rec.type != kRichFilterDateGroup || payload.size != 4U + kDateGroupBodySize + 4U) {
+      return Unsupported(rec.type);
+    }
+    ASSIGN_OR_RETURN(const std::uint32_t lead, read_u32(payload));
+    ByteSpan trail{payload.data + kDateGroupBodySize, 4U};
+    ASSIGN_OR_RETURN(const std::uint32_t trail_word, read_u32(trail));
+    if (lead != 0U || trail_word != kRichDateGroupTrail) {
+      return Unsupported(rec.type);
+    }
+    DateGroupItem item;
+    RETURN_IF_ERROR(ReadDateGroup(ByteSpan{payload.data, kDateGroupBodySize}, &item));
+    out->date_groups.push_back(item);
+  }
+  for (const std::uint16_t type : {kFrtEnd, kRichFilterColumnEnd, kFrtEnd}) {
+    ASSIGN_OR_RETURN(const XlsbRecord rec, read_record(cursor));
+    if (rec.type != type || rec.payload.size != 0U) {
+      return Unsupported(rec.type);
+    }
+  }
+  if (out->date_groups.empty()) {
+    return Unsupported(kRichFiltersBegin);
+  }
+  return Expected<void, Error>::Ok();
+}
+
 Expected<void, Error> ReadTop10(ByteSpan payload, Top10Filter* out) {
   ASSIGN_OR_RETURN(const std::uint8_t flags, read_u8(payload));
   ASSIGN_OR_RETURN(const double value, read_double(payload));
@@ -264,6 +327,13 @@ Expected<FilterColumn, Error> ReadFilterColumn(ByteSpan& cursor, ByteSpan begin)
       }
       case kBrtEndFilters:
         in_filters = false;
+        break;
+      case kFrtBegin:
+        if (!criterion_free) {
+          return Corrupt("xlsb filter column carries two criteria");
+        }
+        col.kind = FilterKind::kValues;
+        RETURN_IF_ERROR(ReadRichDateGroups(cursor, rec.payload, &col.values));
         break;
       case kBrtBeginCustomFilters: {
         if (!criterion_free) {
@@ -363,9 +433,9 @@ void EmitCustomFilter(std::vector<std::uint8_t>& out, const CustomFilter& filter
   emit_record(out, kBrtCustomFilter, payload);
 }
 
-void EmitDateGroup(std::vector<std::uint8_t>& out, const DateGroupItem& item) {
+/// Appends the BrtAFilterDateGroupItem body of `item`.
+void AppendDateGroupBody(std::vector<std::uint8_t>& payload, const DateGroupItem& item) {
   // An unstated month or day (0, only possible finer than the grouping) takes Excel's placeholder 1.
-  std::vector<std::uint8_t> payload;
   emit_u16(payload, item.year);
   emit_u16(payload, item.month == 0U ? std::uint16_t{1} : item.month);
   emit_u32(payload, item.day == 0U ? 1U : item.day);
@@ -375,7 +445,38 @@ void EmitDateGroup(std::vector<std::uint8_t>& out, const DateGroupItem& item) {
   emit_u16(payload, 0U);
   emit_u32(payload, 0U);
   emit_u32(payload, static_cast<std::uint32_t>(item.grouping));
+}
+
+void EmitDateGroup(std::vector<std::uint8_t>& out, const DateGroupItem& item) {
+  std::vector<std::uint8_t> payload;
+  AppendDateGroupBody(payload, item);
   emit_record(out, kBrtAFilterDateGroupItem, payload);
+}
+
+/// Date groups in the rich-data form, the column and filters blocks each in an FRT block.
+void EmitRichDateGroups(std::vector<std::uint8_t>& out, const ValueFilters& values) {
+  std::vector<std::uint8_t> frt;
+  emit_u32(frt, kRichFilterFrt);
+  emit_record(out, kFrtBegin, frt);
+  emit_record(out, kRichFilterColumnBegin, ByteSpan{});
+  emit_record(out, kFrtBegin, frt);
+  emit_record(out, kRichFiltersBegin, std::vector<std::uint8_t>(kRichFiltersBeginSize, 0U));
+  for (const DateGroupItem& item : values.date_groups) {
+    std::vector<std::uint8_t> payload;
+    emit_u32(payload, 0U);
+    AppendDateGroupBody(payload, item);
+    emit_u32(payload, kRichDateGroupTrail);
+    emit_record(out, kRichFilterDateGroup, payload);
+  }
+  emit_record(out, kRichFiltersEnd, ByteSpan{});
+  emit_record(out, kFrtEnd, ByteSpan{});
+  emit_record(out, kRichFilterColumnEnd, ByteSpan{});
+  emit_record(out, kFrtEnd, ByteSpan{});
+}
+
+/// Whether `values` holds date groups in the rich-data form.
+bool IsRichDateGroups(const ValueFilters& values) {
+  return !values.date_groups.empty() && !values.plain_date_groups;
 }
 
 std::uint32_t DynamicCft(DynamicFilterType type) {
@@ -397,9 +498,12 @@ ColumnFate FateOf(const FilterColumn& col) {
       // Excel saves no column for a colour criterion without a format.
       return col.color.dxf_id ? ColumnFate::kWritten : ColumnFate::kDropped;
     case FilterKind::kValues:
-      // The rich date-group form is saved as future records the model does not write.
-      return col.values.date_groups.empty() || col.values.plain_date_groups ? ColumnFate::kWritten
-                                                                            : ColumnFate::kDeferred;
+      // The rich date-group form is written as Excel writes date groups alone; with a blank, calendar or text value
+      // beside them it is not.
+      return !IsRichDateGroups(col.values) ||
+                     (!col.values.blank && col.values.calendar_type.empty() && col.values.values.empty())
+                 ? ColumnFate::kWritten
+                 : ColumnFate::kDeferred;
     case FilterKind::kTop10:
       // Excel writes the threshold it computed from the data; the model has none until a save that applied it.
       return col.top10.filter_val ? ColumnFate::kWritten : ColumnFate::kDeferred;
@@ -420,6 +524,10 @@ std::uint32_t EmitCriterion(std::vector<std::uint8_t>& out, const FilterColumn& 
     case FilterKind::kNone:
       return 0U;
     case FilterKind::kValues: {
+      if (IsRichDateGroups(col.values)) {
+        EmitRichDateGroups(out, col.values);
+        return 0U;
+      }
       const std::optional<std::uint32_t> calendar = CalendarCode(col.values.calendar_type);
       emit_u32(payload, col.values.blank ? 1U : 0U);
       emit_u32(payload, calendar.value_or(0U));
