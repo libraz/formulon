@@ -296,6 +296,7 @@ else()
     "^src/eval/builtins/math_rng\\.cpp$"
     "^src/eval/builtins/service_stubs\\.cpp$"
     "^src/eval/builtins/text_bahttext\\.cpp$"
+    "^src/eval/builtins/text_numberstring\\.cpp$"
     "^src/eval/builtins/text_modern\\.cpp$"
     "^src/eval/builtins/text\\.cpp$"
     "^src/eval/builtins/text_detail\\.cpp$"

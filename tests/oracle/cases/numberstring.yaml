@@ -1,0 +1,138 @@
+suite: numberstring
+description: >
+  NUMBERSTRING kanji and hangul readings for types 1 to 3 per locale, the unit grouping and leading-one rules, rounding and out-of-range arguments.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - id: numberstring_one_type1
+    formula: "=NUMBERSTRING(1,1)"
+  - id: numberstring_one_type2
+    formula: "=NUMBERSTRING(1,2)"
+  - id: numberstring_one_type3
+    formula: "=NUMBERSTRING(1,3)"
+  - id: numberstring_type0
+    formula: "=NUMBERSTRING(1,0)"
+  - id: numberstring_type4
+    formula: "=NUMBERSTRING(1,4)"
+  - id: numberstring_type_neg
+    formula: "=NUMBERSTRING(1,-1)"
+  - id: numberstring_type_fraction
+    formula: "=NUMBERSTRING(1,1.9)"
+  - id: numberstring_type_text
+    formula: "=NUMBERSTRING(1,\"2\")"
+  - id: numberstring_zero
+    formula: "=NUMBERSTRING(0,1)"
+  - id: numberstring_negative
+    formula: "=NUMBERSTRING(-5,1)"
+  - id: numberstring_fraction
+    formula: "=NUMBERSTRING(1.5,1)"
+  - id: numberstring_eleven
+    formula: "=NUMBERSTRING(11,1)"
+  - id: numberstring_hundred
+    formula: "=NUMBERSTRING(100,1)"
+  - id: numberstring_hundred_one
+    formula: "=NUMBERSTRING(101,1)"
+  - id: numberstring_ten_thousand
+    formula: "=NUMBERSTRING(10000,1)"
+  - id: numberstring_oku
+    formula: "=NUMBERSTRING(100000000,1)"
+  - id: numberstring_fourteen_digits
+    formula: "=NUMBERSTRING(12345678901234,1)"
+  - id: numberstring_e15
+    formula: "=NUMBERSTRING(1E+15,1)"
+  - id: numberstring_e20
+    formula: "=NUMBERSTRING(1E+20,1)"
+  - id: numberstring_zero_type2
+    formula: "=NUMBERSTRING(0,2)"
+  - id: numberstring_eleven_type2
+    formula: "=NUMBERSTRING(11,2)"
+  - id: numberstring_hundred_one_type2
+    formula: "=NUMBERSTRING(101,2)"
+  - id: numberstring_fourteen_digits_type2
+    formula: "=NUMBERSTRING(12345678901234,2)"
+  - id: numberstring_zero_type3
+    formula: "=NUMBERSTRING(0,3)"
+  - id: numberstring_eleven_type3
+    formula: "=NUMBERSTRING(11,3)"
+  - id: numberstring_hundred_one_type3
+    formula: "=NUMBERSTRING(101,3)"
+  - id: numberstring_fourteen_digits_type3
+    formula: "=NUMBERSTRING(12345678901234,3)"
+  - id: numberstring_text_number
+    formula: "=NUMBERSTRING(\"5\",1)"
+  - id: numberstring_bool
+    formula: "=NUMBERSTRING(TRUE,1)"
+  - id: numberstring_array
+    formula: "=NUMBERSTRING({1,22},1)"
+  - id: numberstring_blank
+    formula: "=NUMBERSTRING(A1,1)"
+  - id: numberstring_error
+    formula: "=NUMBERSTRING(1/0,1)"
+  - id: numberstring_10_type1
+    formula: "=NUMBERSTRING(10,1)"
+  - id: numberstring_10_type2
+    formula: "=NUMBERSTRING(10,2)"
+  - id: numberstring_10_type3
+    formula: "=NUMBERSTRING(10,3)"
+  - id: numberstring_20_type1
+    formula: "=NUMBERSTRING(20,1)"
+  - id: numberstring_20_type2
+    formula: "=NUMBERSTRING(20,2)"
+  - id: numberstring_20_type3
+    formula: "=NUMBERSTRING(20,3)"
+  - id: numberstring_110_type1
+    formula: "=NUMBERSTRING(110,1)"
+  - id: numberstring_110_type2
+    formula: "=NUMBERSTRING(110,2)"
+  - id: numberstring_110_type3
+    formula: "=NUMBERSTRING(110,3)"
+  - id: numberstring_1000_type1
+    formula: "=NUMBERSTRING(1000,1)"
+  - id: numberstring_1000_type2
+    formula: "=NUMBERSTRING(1000,2)"
+  - id: numberstring_1000_type3
+    formula: "=NUMBERSTRING(1000,3)"
+  - id: numberstring_1010_type1
+    formula: "=NUMBERSTRING(1010,1)"
+  - id: numberstring_1010_type2
+    formula: "=NUMBERSTRING(1010,2)"
+  - id: numberstring_1010_type3
+    formula: "=NUMBERSTRING(1010,3)"
+  - id: numberstring_1100_type1
+    formula: "=NUMBERSTRING(1100,1)"
+  - id: numberstring_1100_type2
+    formula: "=NUMBERSTRING(1100,2)"
+  - id: numberstring_1100_type3
+    formula: "=NUMBERSTRING(1100,3)"
+  - id: numberstring_20000_type1
+    formula: "=NUMBERSTRING(20000,1)"
+  - id: numberstring_20000_type2
+    formula: "=NUMBERSTRING(20000,2)"
+  - id: numberstring_20000_type3
+    formula: "=NUMBERSTRING(20000,3)"
+  - id: numberstring_100010000_type1
+    formula: "=NUMBERSTRING(100010000,1)"
+  - id: numberstring_100010000_type2
+    formula: "=NUMBERSTRING(100010000,2)"
+  - id: numberstring_100010000_type3
+    formula: "=NUMBERSTRING(100010000,3)"
+  - id: numberstring_1000000000000_type1
+    formula: "=NUMBERSTRING(1000000000000,1)"
+  - id: numberstring_1000000000000_type2
+    formula: "=NUMBERSTRING(1000000000000,2)"
+  - id: numberstring_1000000000000_type3
+    formula: "=NUMBERSTRING(1000000000000,3)"
+  - id: numberstring_10000000000000000_type1
+    formula: "=NUMBERSTRING(10000000000000000,1)"
+  - id: numberstring_10000000000000000_type2
+    formula: "=NUMBERSTRING(10000000000000000,2)"
+  - id: numberstring_10000000000000000_type3
+    formula: "=NUMBERSTRING(10000000000000000,3)"
+  - id: numberstring_half_up
+    formula: "=NUMBERSTRING(2.5,1)"
+  - id: numberstring_below_half
+    formula: "=NUMBERSTRING(1.4,1)"
+  - id: numberstring_half_type3
+    formula: "=NUMBERSTRING(0.5,3)"
+  - id: numberstring_half_type2
+    formula: "=NUMBERSTRING(2.5,2)"

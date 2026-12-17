@@ -17,6 +17,9 @@ class FunctionRegistry;
 /// `register_builtins`.
 void register_bahttext_builtin(FunctionRegistry& registry);
 
+/// Registers NUMBERSTRING into `registry`. Defined in `text_numberstring.cpp`.
+void register_numberstring_builtin(FunctionRegistry& registry);
+
 }  // namespace eval
 }  // namespace formulon
 

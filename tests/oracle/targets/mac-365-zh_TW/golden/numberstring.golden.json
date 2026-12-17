@@ -1,0 +1,618 @@
+{
+  "suite": "numberstring",
+  "description": "NUMBERSTRING kanji and hangul readings for types 1 to 3 per locale, the unit grouping and leading-one rules, rounding and out-of-range arguments.\n",
+  "environment": {
+    "excel_version": "16.115.2",
+    "excel_locale": "zh-TW",
+    "date1904": false,
+    "iterative": false,
+    "generated_at": "2026-12-17T21:12:04Z"
+  },
+  "tolerance": {
+    "abs": 0.0,
+    "rel": 0.0
+  },
+  "cases": [
+    {
+      "id": "numberstring_one_type1",
+      "formula": "=NUMBERSTRING(1,1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "一"
+      }
+    },
+    {
+      "id": "numberstring_one_type2",
+      "formula": "=NUMBERSTRING(1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "壹"
+      }
+    },
+    {
+      "id": "numberstring_one_type3",
+      "formula": "=NUMBERSTRING(1,3)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "一"
+      }
+    },
+    {
+      "id": "numberstring_type0",
+      "formula": "=NUMBERSTRING(1,0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "numberstring_type4",
+      "formula": "=NUMBERSTRING(1,4)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "numberstring_type_neg",
+      "formula": "=NUMBERSTRING(1,-1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "numberstring_type_fraction",
+      "formula": "=NUMBERSTRING(1,1.9)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "一"
+      }
+    },
+    {
+      "id": "numberstring_type_text",
+      "formula": "=NUMBERSTRING(1,\"2\")",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "壹"
+      }
+    },
+    {
+      "id": "numberstring_zero",
+      "formula": "=NUMBERSTRING(0,1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "○"
+      }
+    },
+    {
+      "id": "numberstring_negative",
+      "formula": "=NUMBERSTRING(-5,1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "numberstring_fraction",
+      "formula": "=NUMBERSTRING(1.5,1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "二"
+      }
+    },
+    {
+      "id": "numberstring_eleven",
+      "formula": "=NUMBERSTRING(11,1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "一十一"
+      }
+    },
+    {
+      "id": "numberstring_hundred",
+      "formula": "=NUMBERSTRING(100,1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "一百"
+      }
+    },
+    {
+      "id": "numberstring_hundred_one",
+      "formula": "=NUMBERSTRING(101,1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "一百○一"
+      }
+    },
+    {
+      "id": "numberstring_ten_thousand",
+      "formula": "=NUMBERSTRING(10000,1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "一萬"
+      }
+    },
+    {
+      "id": "numberstring_oku",
+      "formula": "=NUMBERSTRING(100000000,1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "一億"
+      }
+    },
+    {
+      "id": "numberstring_fourteen_digits",
+      "formula": "=NUMBERSTRING(12345678901234,1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "一十二兆三千四百五十六億七千八百九十萬一千二百三十四"
+      }
+    },
+    {
+      "id": "numberstring_e15",
+      "formula": "=NUMBERSTRING(1E+15,1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "一千兆"
+      }
+    },
+    {
+      "id": "numberstring_e20",
+      "formula": "=NUMBERSTRING(1E+20,1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "一○○○○○○○○兆"
+      }
+    },
+    {
+      "id": "numberstring_zero_type2",
+      "formula": "=NUMBERSTRING(0,2)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "零"
+      }
+    },
+    {
+      "id": "numberstring_eleven_type2",
+      "formula": "=NUMBERSTRING(11,2)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "壹拾壹"
+      }
+    },
+    {
+      "id": "numberstring_hundred_one_type2",
+      "formula": "=NUMBERSTRING(101,2)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "壹佰零壹"
+      }
+    },
+    {
+      "id": "numberstring_fourteen_digits_type2",
+      "formula": "=NUMBERSTRING(12345678901234,2)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "壹拾貳兆參仟肆佰伍拾陸億柒仟捌佰玖拾萬壹仟貳佰參拾肆"
+      }
+    },
+    {
+      "id": "numberstring_zero_type3",
+      "formula": "=NUMBERSTRING(0,3)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "○"
+      }
+    },
+    {
+      "id": "numberstring_eleven_type3",
+      "formula": "=NUMBERSTRING(11,3)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "一一"
+      }
+    },
+    {
+      "id": "numberstring_hundred_one_type3",
+      "formula": "=NUMBERSTRING(101,3)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "一○一"
+      }
+    },
+    {
+      "id": "numberstring_fourteen_digits_type3",
+      "formula": "=NUMBERSTRING(12345678901234,3)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "一二三四五六七八九○一二三四"
+      }
+    },
+    {
+      "id": "numberstring_text_number",
+      "formula": "=NUMBERSTRING(\"5\",1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "五"
+      }
+    },
+    {
+      "id": "numberstring_bool",
+      "formula": "=NUMBERSTRING(TRUE,1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "一"
+      }
+    },
+    {
+      "id": "numberstring_array",
+      "formula": "=NUMBERSTRING({1,22},1)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          "一",
+          "二十二"
+        ],
+        "shape": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "id": "numberstring_blank",
+      "formula": "=NUMBERSTRING(A1,1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "○"
+      }
+    },
+    {
+      "id": "numberstring_error",
+      "formula": "=NUMBERSTRING(1/0,1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "numberstring_10_type1",
+      "formula": "=NUMBERSTRING(10,1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "一十"
+      }
+    },
+    {
+      "id": "numberstring_10_type2",
+      "formula": "=NUMBERSTRING(10,2)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "壹拾"
+      }
+    },
+    {
+      "id": "numberstring_10_type3",
+      "formula": "=NUMBERSTRING(10,3)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "一○"
+      }
+    },
+    {
+      "id": "numberstring_20_type1",
+      "formula": "=NUMBERSTRING(20,1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "二十"
+      }
+    },
+    {
+      "id": "numberstring_20_type2",
+      "formula": "=NUMBERSTRING(20,2)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "貳拾"
+      }
+    },
+    {
+      "id": "numberstring_20_type3",
+      "formula": "=NUMBERSTRING(20,3)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "二○"
+      }
+    },
+    {
+      "id": "numberstring_110_type1",
+      "formula": "=NUMBERSTRING(110,1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "一百一十"
+      }
+    },
+    {
+      "id": "numberstring_110_type2",
+      "formula": "=NUMBERSTRING(110,2)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "壹佰壹拾"
+      }
+    },
+    {
+      "id": "numberstring_110_type3",
+      "formula": "=NUMBERSTRING(110,3)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "一一○"
+      }
+    },
+    {
+      "id": "numberstring_1000_type1",
+      "formula": "=NUMBERSTRING(1000,1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "一千"
+      }
+    },
+    {
+      "id": "numberstring_1000_type2",
+      "formula": "=NUMBERSTRING(1000,2)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "壹仟"
+      }
+    },
+    {
+      "id": "numberstring_1000_type3",
+      "formula": "=NUMBERSTRING(1000,3)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "一○○○"
+      }
+    },
+    {
+      "id": "numberstring_1010_type1",
+      "formula": "=NUMBERSTRING(1010,1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "一千○一十"
+      }
+    },
+    {
+      "id": "numberstring_1010_type2",
+      "formula": "=NUMBERSTRING(1010,2)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "壹仟零壹拾"
+      }
+    },
+    {
+      "id": "numberstring_1010_type3",
+      "formula": "=NUMBERSTRING(1010,3)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "一○一○"
+      }
+    },
+    {
+      "id": "numberstring_1100_type1",
+      "formula": "=NUMBERSTRING(1100,1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "一千一百"
+      }
+    },
+    {
+      "id": "numberstring_1100_type2",
+      "formula": "=NUMBERSTRING(1100,2)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "壹仟壹佰"
+      }
+    },
+    {
+      "id": "numberstring_1100_type3",
+      "formula": "=NUMBERSTRING(1100,3)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "一一○○"
+      }
+    },
+    {
+      "id": "numberstring_20000_type1",
+      "formula": "=NUMBERSTRING(20000,1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "二萬"
+      }
+    },
+    {
+      "id": "numberstring_20000_type2",
+      "formula": "=NUMBERSTRING(20000,2)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "貳萬"
+      }
+    },
+    {
+      "id": "numberstring_20000_type3",
+      "formula": "=NUMBERSTRING(20000,3)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "二○○○○"
+      }
+    },
+    {
+      "id": "numberstring_100010000_type1",
+      "formula": "=NUMBERSTRING(100010000,1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "一億○一萬"
+      }
+    },
+    {
+      "id": "numberstring_100010000_type2",
+      "formula": "=NUMBERSTRING(100010000,2)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "壹億零壹萬"
+      }
+    },
+    {
+      "id": "numberstring_100010000_type3",
+      "formula": "=NUMBERSTRING(100010000,3)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "一○○○一○○○○"
+      }
+    },
+    {
+      "id": "numberstring_1000000000000_type1",
+      "formula": "=NUMBERSTRING(1000000000000,1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "一兆"
+      }
+    },
+    {
+      "id": "numberstring_1000000000000_type2",
+      "formula": "=NUMBERSTRING(1000000000000,2)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "壹兆"
+      }
+    },
+    {
+      "id": "numberstring_1000000000000_type3",
+      "formula": "=NUMBERSTRING(1000000000000,3)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "一○○○○○○○○○○○○"
+      }
+    },
+    {
+      "id": "numberstring_10000000000000000_type1",
+      "formula": "=NUMBERSTRING(10000000000000000,1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "一○○○○兆"
+      }
+    },
+    {
+      "id": "numberstring_10000000000000000_type2",
+      "formula": "=NUMBERSTRING(10000000000000000,2)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "壹零零零零兆"
+      }
+    },
+    {
+      "id": "numberstring_10000000000000000_type3",
+      "formula": "=NUMBERSTRING(10000000000000000,3)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "一○○○○○○○○○○○○○○○○"
+      }
+    },
+    {
+      "id": "numberstring_half_up",
+      "formula": "=NUMBERSTRING(2.5,1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "三"
+      }
+    },
+    {
+      "id": "numberstring_below_half",
+      "formula": "=NUMBERSTRING(1.4,1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "一"
+      }
+    },
+    {
+      "id": "numberstring_half_type3",
+      "formula": "=NUMBERSTRING(0.5,3)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "一"
+      }
+    },
+    {
+      "id": "numberstring_half_type2",
+      "formula": "=NUMBERSTRING(2.5,2)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "參"
+      }
+    }
+  ]
+}

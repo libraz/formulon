@@ -399,6 +399,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/eval/builtins_text_test.cpp
   unit/eval/builtins_text2_test.cpp
   unit/eval/builtins_bahttext_test.cpp
+  unit/eval/builtins_numberstring_test.cpp
   unit/eval/builtins_textb_test.cpp
   unit/eval/compatibility_version_eval_test.cpp
   unit/io/compatibility_version_io_test.cpp

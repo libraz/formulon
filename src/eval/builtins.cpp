@@ -59,6 +59,7 @@ void register_builtins(FunctionRegistry& registry) {
   register_subtotal_builtins(registry);
   register_text_builtins(registry);
   register_bahttext_builtin(registry);
+  register_numberstring_builtin(registry);
   register_text_format_builtins(registry);
   register_text_width_builtins(registry);
   register_info_builtins(registry);
