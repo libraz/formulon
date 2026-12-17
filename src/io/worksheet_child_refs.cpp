@@ -163,7 +163,7 @@ bool RemapScenarios(pugi::xml_node root, const ChildRefRemap& remap, bool& chang
     return false;
   }
   for (const char* name : {"current", "show"}) {
-    if (pugi::xml_attribute attr = root.attribute(name); attr && attr.as_uint() >= remaining) {
+    if (pugi::xml_attribute attr = root.attribute(name); attr && parse_xml_u32_attr(attr, 0) >= remaining) {
       attr.set_value(remaining - 1U);
     }
   }
@@ -173,8 +173,8 @@ bool RemapScenarios(pugi::xml_node root, const ChildRefRemap& remap, bool& chang
 // Reads the `edit`-axis line and offset of an anchor marker (`xdr:col` /
 // `xdr:colOff` or `xdr:row` / `xdr:rowOff`).
 AnchorLine ReadMarkerLine(const pugi::xml_node& marker, bool row_axis) {
-  return {static_cast<std::uint32_t>(child_local(marker, row_axis ? "row" : "col").text().as_ullong()),
-          child_local(marker, row_axis ? "rowOff" : "colOff").text().as_llong()};
+  return {parse_dml_u32(child_local(marker, row_axis ? "row" : "col").child_value()).value_or(0),
+          parse_xml_i64(child_local(marker, row_axis ? "rowOff" : "colOff").child_value()).value_or(0)};
 }
 
 void WriteMarkerLine(const pugi::xml_node& marker, bool row_axis, const AnchorLine& at) {
@@ -310,7 +310,7 @@ bool RemoveObjects(pugi::xml_node root, const std::vector<std::uint32_t>& shape_
   root.traverse(walker);
   std::vector<pugi::xml_node> containers;
   for (const pugi::xml_node& object : walker.objects) {
-    const std::uint32_t shape_id = object.attribute("shapeId").as_uint();
+    const std::uint32_t shape_id = parse_xml_u32_attr(object.attribute("shapeId"), 0);
     if (std::find(shape_ids.begin(), shape_ids.end(), shape_id) == shape_ids.end()) {
       continue;
     }
@@ -422,7 +422,7 @@ std::vector<std::uint32_t> deleted_cell_objects(const WorksheetRawExtensions& ch
         continue;
       }
       // anchor -> controlPr / objectPr -> control / oleObject
-      const std::uint32_t id = anchor.parent().parent().attribute("shapeId").as_uint();
+      const std::uint32_t id = parse_xml_u32_attr(anchor.parent().parent().attribute("shapeId"), 0);
       if (id != 0U && std::find(shape_ids.begin(), shape_ids.end(), id) == shape_ids.end()) {
         shape_ids.push_back(id);
       }
