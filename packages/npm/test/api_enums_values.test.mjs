@@ -863,6 +863,19 @@ describe('numbers that were bare become enum members', () => {
     });
   });
 
+  it('a pivot days interval runs from 1 to 32767', () => {
+    withSheet((_ws, wb) => {
+      const { pivot, date } = buildPivot(wb);
+      const days = f.PivotDatePeriod.Days;
+      for (const intervalDays of [0, 32768, 65536, 2147483647]) {
+        expectInvalid(() => pivot.setFieldDateGroup(date, { periods: days, intervalDays }));
+      }
+      assert.equal(pivot.getFieldDateGroup(date), null);
+      pivot.setFieldDateGroup(date, { periods: days, intervalDays: 32767 });
+      assert.equal(pivot.getFieldDateGroup(date).intervalDays, 32767);
+    });
+  });
+
   it('a pivot date group requires the bound an explicit false auto flag asks for', () => {
     withSheet((_ws, wb) => {
       const { pivot, date } = buildPivot(wb);

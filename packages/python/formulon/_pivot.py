@@ -961,7 +961,7 @@ class Pivot(_NoCopy):
           TypeError: when ``group`` is neither ``None``, a :class:`PivotDateGroupInput` nor a
             :class:`PivotDateGroup`, or an ``auto_start`` / ``auto_end`` of false has no ``start`` / ``end``.
           FormulonError: with ``code == StatusCode.INVALID_ARGUMENT`` for an empty or unknown
-            mask, an ``interval_days`` of 0 or above 1 with a period other than days, an invalid
+            mask, an ``interval_days`` of 0, above 32767, or above 1 with a period other than days, an invalid
             bound or a start after the end; with ``PRECONDITION_FAILED`` when the field is
             calculated or holds a blank, a value that is not a date (a plain number included), or no
             value, when it is grouped and its group fields are not the last fields of the cache, or when ``group``

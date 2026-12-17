@@ -647,7 +647,7 @@ export interface PivotDateGroupInput {
   periods: PivotDatePeriodMask;
   /** The calendar the periods follow; Gregorian when omitted. */
   calendar?: PivotCalendar;
-  /** The length in days of each group when grouping by days alone; 1 when omitted. */
+  /** The length in days of each group when grouping by days alone, 1 to 32767; 1 when omitted. */
   intervalDays?: number;
   /** The first bound of the grouping, a {@link DateInput}; the field's first value when not given. */
   start?: DateInput;

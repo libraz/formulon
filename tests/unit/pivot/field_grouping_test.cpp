@@ -553,6 +553,19 @@ TEST(FieldGrouping, DaysIntervalListsRunsClippedToTheEnd) {
   EXPECT_EQ(cell_value(cache, cache.records()[6], 4U).as_number(), 4.0);
 }
 
+// Excel's Group dialog and object model take a days interval of 1..32767 (Mac Excel 16.115).
+TEST(FieldGrouping, DaysIntervalAcceptsOneThrough32767) {
+  for (const std::uint32_t interval : {1U, 2U, 32767U}) {
+    PivotCache cache = DateCache(MeasuredDates(), /*as_saved=*/true);
+    DateGroupSpec spec = Periods(kDays);
+    spec.interval_days = interval;
+    ASSERT_TRUE(
+        static_cast<bool>(group_cache_by_date(cache, kDateField, spec, /*date1904=*/false, mac_365_ja_jp_profile())))
+        << interval;
+    EXPECT_EQ(cache.fields()[4].field_group->range.interval, static_cast<double>(interval)) << interval;
+  }
+}
+
 TEST(FieldGrouping, TimeUnitsKeepTheDataTimesInTheirBounds) {
   PivotCache cache = DateCache(MeasuredDateTimes(), /*as_saved=*/false);
   ASSERT_TRUE(static_cast<bool>(group_cache_by_date(cache, kDateField, Periods(kSeconds | kMinutes | kHours),
@@ -902,8 +915,10 @@ TEST(FieldGrouping, AuthoringRefusesWhatExcelCannotGroup) {
   EXPECT_EQ(code(cache, Periods(0U)), invalid);
   EXPECT_EQ(code(cache, Periods(kYears | 128U)), invalid);
   DateGroupSpec spec = Periods(kDays);
-  spec.interval_days = 0U;
-  EXPECT_EQ(code(cache, spec), invalid);
+  for (const std::uint32_t interval : {0U, 32768U, 65535U, 65536U, 2147483647U}) {
+    spec.interval_days = interval;
+    EXPECT_EQ(code(cache, spec), invalid) << interval;
+  }
   spec = Periods(kDays | kMonths);
   spec.interval_days = 7U;
   EXPECT_EQ(code(cache, spec), invalid);

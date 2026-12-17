@@ -347,6 +347,20 @@ class PivotInputTests(unittest.TestCase):
                 pivot.set_field_date_group(0, formulon.PivotDateGroupInput(periods=formulon.PivotDatePeriod.YEARS))
             self.assertEqual(err.exception.code, formulon.StatusCode.PRECONDITION_FAILED)
 
+    def test_date_group_days_interval_runs_from_1_to_32767(self) -> None:
+        days = formulon.PivotDatePeriod.DAYS
+        with Workbook.create_default() as wb:
+            pivot = self._date_group_pivot(wb)
+            for interval in (0, 32768, 65536, 2147483647):
+                with self.assertRaises(formulon.FormulonError) as err:
+                    pivot.set_field_date_group(0, formulon.PivotDateGroupInput(periods=days, interval_days=interval))
+                self.assertEqual(err.exception.code, formulon.StatusCode.INVALID_ARGUMENT, interval)
+            self.assertIsNone(pivot.get_field_date_group(0))
+            pivot.set_field_date_group(0, formulon.PivotDateGroupInput(periods=days, interval_days=32767))
+            read = pivot.get_field_date_group(0)
+            assert read is not None
+            self.assertEqual(read.interval_days, 32767)
+
     def test_date_group_record_defaults(self) -> None:
         group = formulon.PivotDateGroupInput(periods=formulon.PivotDatePeriod.YEARS)
         self.assertEqual(group.calendar, formulon.PivotCalendar.GREGORIAN)

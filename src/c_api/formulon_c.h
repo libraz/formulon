@@ -10299,7 +10299,7 @@ typedef struct {
   uint32_t periods;
   /** The calendar the periods follow, an `fm_pivot_calendar_t`. */
   int32_t calendar;
-  /** The length in days of each group when grouping by days alone; 1 groups by single days. */
+  /** The length in days of each group when grouping by days alone, 1 to 32767 on input; 1 groups by single days. */
   uint32_t interval_days;
   /** An `fm_tristate_t`: default and true make the first bound follow the field's first value (`start` is then not
    *  read on input); false takes `start`. A read returns false or true. */
@@ -10342,7 +10342,7 @@ typedef struct {
  *           with `#SPILL!` at its anchor; every refusal below is returned before anything changes;
  *         a common pivot failure;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) for `periods` of 0
- *         or with an unknown bit, an unknown `calendar`, `interval_days == 0`,
+ *         or with an unknown bit, an unknown `calendar`, `interval_days` of 0 or above 32767,
  *         `interval_days > 1` with any period but days, `auto_start` / `auto_end`
  *         outside `fm_tristate_t`, a NaN or infinite bound with its `auto_*` false, a bound that is
  *         not a valid date serial, or a start after the end;

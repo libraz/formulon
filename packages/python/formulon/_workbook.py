@@ -6871,7 +6871,7 @@ class PivotDateGroupInput:
     periods: PivotDatePeriod
     #: The calendar the periods follow; Gregorian by default.
     calendar: PivotCalendar = PivotCalendar.GREGORIAN
-    #: The length in days of each group when grouping by days alone; 1 groups by single days.
+    #: The length in days of each group when grouping by days alone, 1 to 32767; 1 groups by single days.
     interval_days: int = 1
     #: The first bound of the grouping, a ``date`` or a ``datetime`` (a naive local wall clock); the field's first value
     #: when not given.

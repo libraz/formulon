@@ -380,6 +380,37 @@ TEST(FormulonCApiPivot, DateGroupRegroupsByPeriodsAndClearsThroughAGroupField) {
   EXPECT_EQ(cache_fields, 2U);
 }
 
+// Excel's Group dialog and object model take a days interval of 1..32767 (Mac Excel 16.115).
+TEST(FormulonCApiPivot, DateGroupDaysIntervalRunsFromOneTo32767) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::size_t pivot_index = 0;
+  ASSERT_EQ(BuildDaysGroupedPivot(wb.handle, std::numeric_limits<double>::quiet_NaN(), &pivot_index), 0)
+      << fm_get_last_error_message();
+  const double kAuto = std::numeric_limits<double>::quiet_NaN();
+  const auto interval_of = [&]() {
+    fm_pivot_date_group_t state = FM_STRUCT_INIT(fm_pivot_date_group_t);
+    std::int32_t present = 0;
+    EXPECT_EQ(fm_sheet_get_pivot_field_date_group(wb.handle, 0, pivot_index, 0, &present, &state), 0);
+    EXPECT_EQ(present, 1);
+    return state.interval_days;
+  };
+  for (const std::uint32_t refused : {0U, 32768U, 65535U, 65536U, 2147483647U}) {
+    EXPECT_EQ(SetPivotFieldDateGroup(wb.handle, 0, pivot_index, 0, FM_PIVOT_PERIOD_DAYS, FM_PIVOT_CALENDAR_GREGORIAN,
+                                     refused, kAuto, kAuto),
+              FM_STATUS_INVALID_ARGUMENT)
+        << refused;
+    EXPECT_EQ(interval_of(), 7U) << refused;
+  }
+  for (const std::uint32_t accepted : {1U, 2U, 32767U}) {
+    EXPECT_EQ(SetPivotFieldDateGroup(wb.handle, 0, pivot_index, 0, FM_PIVOT_PERIOD_DAYS, FM_PIVOT_CALENDAR_GREGORIAN,
+                                     accepted, kAuto, kAuto),
+              0)
+        << accepted << ": " << fm_get_last_error_message();
+    EXPECT_EQ(interval_of(), accepted);
+  }
+}
+
 TEST(FormulonCApiPivot, AddItemAtBindsTheBlankItemByCacheIndex) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);

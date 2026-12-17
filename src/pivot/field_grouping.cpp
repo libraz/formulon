@@ -400,6 +400,10 @@ std::vector<BaseValue> present_base_values(const PivotCache& cache, std::size_t 
 // @limit: excel
 constexpr std::size_t kMaxFieldItems = 1048576U;
 
+// The longest run of days Excel's Group dialog and object model accept (`By` in 1..32767).
+// @limit: excel
+constexpr std::uint32_t kMaxDateGroupIntervalDays = 32767U;
+
 // A range of whole settings reads `a-(a+interval-1)` while its upper edge a+interval is at most this,
 // so that label keeps 15 digits; past it the range reads `a-(a+interval)` (Mac Excel, per range).
 // @limit: excel
@@ -471,8 +475,9 @@ Expected<GroupBounds, Error> resolve_date_group_bounds(const PivotCache& cache, 
     return group_error(FormulonErrorCode::kInvalidArgument, "periods must be a non-empty mask of date periods",
                        "periods=" + std::to_string(spec.periods));
   }
-  if (spec.interval_days == 0U) {
-    return group_error(FormulonErrorCode::kInvalidArgument, "interval_days must be non-zero");
+  if (spec.interval_days == 0U || spec.interval_days > kMaxDateGroupIntervalDays) {
+    return group_error(FormulonErrorCode::kInvalidArgument, "interval_days must be in 1..32767",
+                       "interval_days=" + std::to_string(spec.interval_days));
   }
   if (spec.interval_days > 1U && spec.periods != date_period_bit(GroupBy::Days)) {
     return group_error(FormulonErrorCode::kInvalidArgument, "an interval of several days needs the days period alone",
