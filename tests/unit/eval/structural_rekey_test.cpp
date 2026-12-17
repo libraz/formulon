@@ -1,0 +1,471 @@
+// Equivalence of the structural-edit re-key with a fresh registration.
+//
+// Each case builds the same workbook twice and applies a row/column edit to the second through the workbook.
+// The first workbook's engine then takes the re-key path: the formulas the edit removes are unregistered, the
+// formulas whose extraction is not "old dependencies moved by the cell rule" register again, and the rest move
+// in place. Its digest must equal that of an engine that registers every formula of the edited workbook from
+// scratch. Which formulas register again is computed here by comparing extractions, which is the contract the
+// caller's classification has to meet.
+
+#include <algorithm>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+#include "cell.h"
+#include "defined_name.h"
+#include "eval/dep_extractor.h"
+#include "eval/dep_graph.h"
+#include "eval/recalc_engine.h"
+#include "gtest/gtest.h"
+#include "merge_range.h"
+#include "parser/ast.h"
+#include "parser/parser.h"
+#include "sheet.h"
+#include "sheet_metadata.h"
+#include "table.h"
+#include "utils/a1_ref.h"
+#include "utils/arena.h"
+#include "utils/band.h"
+#include "workbook.h"
+
+namespace formulon::eval {
+namespace {
+
+enum class Op : std::uint8_t { kInsert, kDelete };
+enum class Axis : std::uint8_t { kRow, kCol };
+enum class Extent : std::uint8_t { kWhole, kBand };
+// Where the edit meets the referenced block C5:F14.
+enum class Position : std::uint8_t { kBefore, kInside, kStraddle, kAfter };
+enum class Names : std::uint8_t { kNone, kTranslated, kUnqualified, kChanged };
+enum class Volatile : std::uint8_t { kNone, kRand, kIndirect, kOffset };
+enum class Tables : std::uint8_t { kNone, kThisRowCrossSheet, kViaName };
+
+struct Features {
+  bool whole_axis_ref = true;
+  Names names = Names::kTranslated;
+  bool three_d = true;
+  Volatile volatiles = Volatile::kIndirect;
+  bool spill = true;
+  Tables tables = Tables::kThisRowCrossSheet;
+  bool cross_sheet_reader = true;
+};
+
+struct EditShape {
+  Op op = Op::kInsert;
+  Axis axis = Axis::kRow;
+  Extent extent = Extent::kWhole;
+  Position position = Position::kInside;
+};
+
+struct FormulaAt {
+  std::size_t sheet;
+  const char* cell;
+  const char* text;
+};
+
+std::vector<FormulaAt> FormulasFor(const Features& f) {
+  std::vector<FormulaAt> out = {{0U, "H20", "=SUM(C5:F14)"}, {0U, "H21", "=C7+D12"}, {0U, "H22", "=SUM(C5:C3000)"},
+                                {0U, "H23", "=A1*2"},        {0U, "J30", "=H20+1"},  {0U, "C9", "=D10*2"}};
+  if (f.whole_axis_ref) {
+    out.push_back({0U, "H24", "=SUM(C:C)+SUM(7:7)"});
+  }
+  switch (f.names) {
+    case Names::kNone:
+      break;
+    case Names::kTranslated:
+      out.push_back({0U, "H25", "=SUM(Rate)"});
+      break;
+    case Names::kUnqualified:
+      out.push_back({0U, "H26", "=Loc*2"});
+      out.push_back({1U, "F2", "=Loc"});
+      break;
+    case Names::kChanged:
+      out.push_back({0U, "H25", "=SUM(Span)"});
+      break;
+  }
+  if (f.three_d) {
+    out.push_back({0U, "H27", "=SUM(Sheet1:Sheet2!C6)"});
+  }
+  switch (f.volatiles) {
+    case Volatile::kNone:
+      break;
+    case Volatile::kRand:
+      out.push_back({0U, "H28", "=RAND()+C6"});
+      break;
+    case Volatile::kIndirect:
+      out.push_back({0U, "H29", "=INDIRECT(\"C6\")+D7"});
+      break;
+    case Volatile::kOffset:
+      out.push_back({0U, "H31", "=SUM(OFFSET(C5,1,1,2,2))"});
+      break;
+  }
+  if (f.spill) {
+    out.push_back({0U, "L5", "=C5:C8*2"});
+    out.push_back({0U, "N5", "=SEQUENCE(3)"});
+  }
+  switch (f.tables) {
+    case Tables::kNone:
+      break;
+    case Tables::kThisRowCrossSheet:
+      out.push_back({0U, "H36", "=T[@Y]"});
+      break;
+    case Tables::kViaName:
+      out.push_back({0U, "H37", "=SUM(TX)"});
+      break;
+  }
+  if (f.cross_sheet_reader) {
+    out.push_back({1U, "D3", "=Sheet1!C6+SUM(Sheet1!C5:F14)"});
+  }
+  return out;
+}
+
+Workbook Build(const Features& f) {
+  Workbook wb = Workbook::create();
+  wb.add_sheet("Sheet2");
+  std::vector<DefinedName> names;
+  names.push_back(DefinedName{"Rate", "=Sheet1!$C$5:$C$9", -1, false, ""});
+  names.push_back(DefinedName{"Loc", "=$D$6", -1, false, ""});
+  names.push_back(DefinedName{"Span", "=Sheet1!$B$7:$E$12", -1, false, ""});
+  names.push_back(DefinedName{"TX", "=T[X]", -1, false, ""});
+  wb.set_defined_names(std::move(names));
+  TableMetadata table;
+  table.id = 1;
+  table.name = "T";
+  table.display_name = "T";
+  table.ref = "A1:B40";
+  table.sheet_index = 1;
+  table.header_row = true;
+  for (const char* column : {"X", "Y"}) {
+    TableColumn entry;
+    entry.id = static_cast<std::uint32_t>(table.columns.size() + 1U);
+    entry.name = column;
+    table.columns.push_back(std::move(entry));
+  }
+  std::vector<TableMetadata> tables;
+  tables.push_back(std::move(table));
+  wb.set_tables(std::move(tables));
+  for (const FormulaAt& formula : FormulasFor(f)) {
+    std::uint32_t row = 0;
+    std::uint32_t col = 0;
+    EXPECT_TRUE(a1::parse_a1_ref(formula.cell, &row, &col)) << formula.cell;
+    EXPECT_TRUE(static_cast<bool>(wb.set_cell_formula(formula.sheet, row, col, formula.text))) << formula.text;
+  }
+  return wb;
+}
+
+StructuralEdit EditFor(const EditShape& shape) {
+  StructuralEdit edit;
+  edit.row_axis = shape.axis == Axis::kRow;
+  edit.is_delete = shape.op == Op::kDelete;
+  edit.count = 2U;
+  // The block spans rows 4..13 and columns 2..5 (zero-based).
+  switch (shape.position) {
+    case Position::kBefore:
+      edit.index = edit.row_axis ? 2U : 1U;
+      break;
+    case Position::kInside:
+      edit.index = edit.row_axis ? 7U : 3U;
+      break;
+    case Position::kStraddle:
+      edit.index = edit.row_axis ? 12U : 4U;
+      edit.count = 3U;
+      break;
+    case Position::kAfter:
+      edit.index = edit.row_axis ? 40U : 20U;
+      break;
+  }
+  if (shape.extent == Extent::kBand) {
+    edit.band = edit.row_axis ? Band{1U, 3U} : Band{2U, 7U};
+  }
+  return edit;
+}
+
+// Applies `edit` to sheet 0 of `wb` through the workbook; false when the workbook refuses it.
+bool Apply(Workbook& wb, const StructuralEdit& edit) {
+  const std::uint32_t last = edit.index + edit.count - 1U;
+  if (!edit.band.has_value()) {
+    if (edit.row_axis) {
+      return static_cast<bool>(edit.is_delete ? wb.delete_rows(0U, edit.index, edit.count)
+                                              : wb.insert_rows(0U, edit.index, edit.count));
+    }
+    return static_cast<bool>(edit.is_delete ? wb.delete_cols(0U, edit.index, edit.count)
+                                            : wb.insert_cols(0U, edit.index, edit.count));
+  }
+  MergeRange range;
+  CellShift shift = CellShift::kDown;
+  if (edit.row_axis) {
+    range = MergeRange{edit.index, edit.band->first, last, edit.band->last};
+    shift = edit.is_delete ? CellShift::kUp : CellShift::kDown;
+  } else {
+    range = MergeRange{edit.band->first, edit.index, edit.band->last, last};
+    shift = edit.is_delete ? CellShift::kLeft : CellShift::kRight;
+  }
+  return static_cast<bool>(edit.is_delete ? wb.delete_cells(0U, range, shift) : wb.insert_cells(0U, range, shift));
+}
+
+// The parsed formula of `cell`, from the cell's own tree or parsed into `arena`.
+const parser::AstNode* FormulaAst(const Workbook& wb, CellNodeId cell, Arena& arena) {
+  const Cell* stored = wb.sheet(cell.sheet_id).cell_at(cell.row, cell.col);
+  if (stored == nullptr) {
+    return nullptr;
+  }
+  if (stored->tree != nullptr) {
+    return &stored->tree->root();
+  }
+  std::string_view text = stored->formula_text;
+  if (!text.empty() && text.front() == '=') {
+    text.remove_prefix(1U);
+  }
+  parser::Parser parser(text, arena);
+  return parser.parse();
+}
+
+std::vector<CellNodeId> FormulaCells(const Workbook& wb) {
+  std::vector<CellNodeId> out;
+  for (std::size_t sheet = 0; sheet < wb.sheet_count(); ++sheet) {
+    for (const CellAddress cell : wb.sheet(sheet).all_formula_cells()) {
+      out.push_back(CellNodeId{static_cast<std::uint16_t>(sheet), cell.row, cell.col});
+    }
+  }
+  return out;
+}
+
+std::string FormulaText(const Workbook& wb, CellNodeId cell) {
+  const Cell* stored = wb.sheet(cell.sheet_id).cell_at(cell.row, cell.col);
+  return stored == nullptr ? std::string() : stored->formula_text;
+}
+
+bool Relocate(const StructuralEdit& edit, std::uint16_t sheet_id, CellNodeId& cell) {
+  return cell.sheet_id != sheet_id || shift_cell(edit, cell.row, cell.col);
+}
+
+// `range` as the re-key leaves it, or nullopt when the edit reshapes it.
+std::optional<CellRangeDependency> MovedRange(const StructuralEdit& edit, const CellRangeDependency& range) {
+  if (range.sheet_id != 0U) {
+    return range;
+  }
+  const std::uint32_t axial_first = edit.row_axis ? range.row_first : range.col_first;
+  const std::uint32_t axial_last = edit.row_axis ? range.row_last : range.col_last;
+  const std::uint32_t perp_first = edit.row_axis ? range.col_first : range.row_first;
+  const std::uint32_t perp_last = edit.row_axis ? range.col_last : range.row_last;
+  if (axial_last < edit.index ||
+      (edit.band.has_value() && (perp_last < edit.band->first || perp_first > edit.band->last))) {
+    return range;
+  }
+  const bool whole_axis = axial_first == 0U && axial_last == a1::axis_extent(edit.row_axis) - 1U;
+  const bool inside_band = !edit.band.has_value() || (edit.band->first <= perp_first && perp_last <= edit.band->last);
+  if (whole_axis || !inside_band) {
+    return range;
+  }
+  if (axial_first < edit.index) {
+    return std::nullopt;
+  }
+  CellRangeDependency moved = range;
+  if (!shift_cell(edit, moved.row_first, moved.col_first) || !shift_cell(edit, moved.row_last, moved.col_last)) {
+    return std::nullopt;
+  }
+  return moved;
+}
+
+template <typename T, typename Less>
+std::vector<T> SortedCopy(std::vector<T> values, Less less) {
+  std::sort(values.begin(), values.end(), less);
+  values.erase(std::unique(values.begin(), values.end()), values.end());
+  return values;
+}
+
+// Whether `fresh` is `old` moved by the cell rule, ignoring the this-row flag's own effect.
+bool MovesByCellRule(const StructuralEdit& edit, const ExtractedDeps& old, const ExtractedDeps& fresh) {
+  std::vector<CellNodeId> cells;
+  for (CellNodeId cell : old.cell_deps) {
+    if (!Relocate(edit, 0U, cell)) {
+      return false;
+    }
+    cells.push_back(cell);
+  }
+  std::vector<CellRangeDependency> ranges;
+  for (const CellRangeDependency& range : old.range_deps) {
+    const std::optional<CellRangeDependency> moved = MovedRange(edit, range);
+    if (!moved) {
+      return false;
+    }
+    ranges.push_back(*moved);
+  }
+  const auto range_less = [](const CellRangeDependency& a, const CellRangeDependency& b) {
+    return std::make_tuple(a.sheet_id, a.row_first, a.col_first, a.row_last, a.col_last) <
+           std::make_tuple(b.sheet_id, b.row_first, b.col_first, b.row_last, b.col_last);
+  };
+  const auto span_less = [](const ThreeDSheetSpanDependency& a, const ThreeDSheetSpanDependency& b) {
+    return std::make_pair(a.sheet_first, a.sheet_last) < std::make_pair(b.sheet_first, b.sheet_last);
+  };
+  const auto name_less = [](const NameRefKey& a, const NameRefKey& b) {
+    return std::make_pair(a.scope, a.name) < std::make_pair(b.scope, b.name);
+  };
+  const auto string_less = [](const std::string& a, const std::string& b) { return a < b; };
+  return SortedCopy(cells, CellNodeIdOrder{}) == SortedCopy(fresh.cell_deps, CellNodeIdOrder{}) &&
+         SortedCopy(ranges, range_less) == SortedCopy(fresh.range_deps, range_less) &&
+         SortedCopy(old.three_d_spans, span_less) == SortedCopy(fresh.three_d_spans, span_less) &&
+         old.is_volatile == fresh.is_volatile && old.has_dynamic_reference == fresh.has_dynamic_reference &&
+         old.calls_external_name == fresh.calls_external_name && old.host_thread_affine == fresh.host_thread_affine &&
+         SortedCopy(old.names, name_less) == SortedCopy(fresh.names, name_less) &&
+         SortedCopy(old.tables, string_less) == SortedCopy(fresh.tables, string_less) &&
+         old.reads_this_row == fresh.reads_this_row;
+}
+
+std::string Describe(const EditShape& s) {
+  static const char* const kPositions[] = {"before", "inside", "straddle", "after"};
+  return std::string(s.op == Op::kInsert ? "insert " : "delete ") + (s.axis == Axis::kRow ? "rows " : "cols ") +
+         (s.extent == Extent::kWhole ? "whole " : "band ") + kPositions[static_cast<int>(s.position)];
+}
+
+// Runs one case; returns false when the workbook refuses the edit.
+bool CheckEquivalence(const EditShape& shape, const Features& features) {
+  SCOPED_TRACE(Describe(shape));
+  const StructuralEdit edit = EditFor(shape);
+  Workbook before = Build(features);
+  Workbook after = Build(features);
+  if (!Apply(after, edit)) {
+    return false;
+  }
+
+  RecalcEngine fresh;
+  for (const CellNodeId cell : FormulaCells(after)) {
+    Arena arena;
+    const parser::AstNode* ast = FormulaAst(after, cell, arena);
+    if (ast != nullptr) {
+      fresh.register_formula(cell, *ast, after);
+    }
+  }
+
+  RecalcEngine& engine = before.recalc_engine();
+  std::vector<CellNodeId> reregister;
+  std::vector<CellNodeId> rewritten;
+  for (const CellNodeId old_key : FormulaCells(before)) {
+    CellNodeId new_key = old_key;
+    if (!Relocate(edit, 0U, new_key)) {
+      engine.unregister_formula(old_key);
+      continue;
+    }
+    if (FormulaText(before, old_key) != FormulaText(after, new_key)) {
+      rewritten.push_back(old_key);
+    }
+    Arena old_arena;
+    Arena new_arena;
+    const parser::AstNode* old_ast = FormulaAst(before, old_key, old_arena);
+    const parser::AstNode* new_ast = FormulaAst(after, new_key, new_arena);
+    if (old_ast == nullptr || new_ast == nullptr) {
+      reregister.push_back(old_key);
+      continue;
+    }
+    const ExtractedDeps old_deps = extract_deps(*old_ast, old_key, before);
+    const ExtractedDeps new_deps = extract_deps(*new_ast, new_key, after);
+    // A moved this-row reader is the engine's to return; the rest must match the cell rule.
+    const bool engine_returns = old_deps.reads_this_row && new_key != old_key;
+    if (!engine_returns && !MovesByCellRule(edit, old_deps, new_deps)) {
+      reregister.push_back(old_key);
+    }
+  }
+  const std::vector<CellNodeId> again = engine.rekey_for_structural_edit(0U, edit, reregister, rewritten);
+  for (const CellNodeId cell : again) {
+    Arena arena;
+    const parser::AstNode* ast = FormulaAst(after, cell, arena);
+    if (ast != nullptr) {
+      engine.register_formula(cell, *ast, after);
+    }
+  }
+  engine.finish_structural_edit(after);
+  EXPECT_EQ(engine.structural_digest_for_testing(), fresh.structural_digest_for_testing());
+  return true;
+}
+
+std::vector<EditShape> AllEditShapes() {
+  std::vector<EditShape> out;
+  for (const Op op : {Op::kInsert, Op::kDelete}) {
+    for (const Axis axis : {Axis::kRow, Axis::kCol}) {
+      for (const Extent extent : {Extent::kWhole, Extent::kBand}) {
+        for (const Position position : {Position::kBefore, Position::kInside, Position::kStraddle, Position::kAfter}) {
+          out.push_back(EditShape{op, axis, extent, position});
+        }
+      }
+    }
+  }
+  return out;
+}
+
+TEST(StructuralRekeyEquivalence, EveryEditShapeWithEveryFeature) {
+  std::size_t applied = 0U;
+  for (const EditShape& shape : AllEditShapes()) {
+    applied += CheckEquivalence(shape, Features{}) ? 1U : 0U;
+  }
+  EXPECT_GE(applied, AllEditShapes().size() / 2U) << "most edit shapes must reach the engine";
+}
+
+// Pairwise over the edit shape and the formula features (generated covering array).
+TEST(StructuralRekeyEquivalence, PairwiseFeatureMatrix) {
+  struct Row {
+    EditShape shape;
+    Features features;
+  };
+  constexpr Op I = Op::kInsert;
+  constexpr Op D = Op::kDelete;
+  constexpr Axis R = Axis::kRow;
+  constexpr Axis C = Axis::kCol;
+  constexpr Extent W = Extent::kWhole;
+  constexpr Extent B = Extent::kBand;
+  constexpr Position PB = Position::kBefore;
+  constexpr Position PI = Position::kInside;
+  constexpr Position PS = Position::kStraddle;
+  constexpr Position PA = Position::kAfter;
+  constexpr Names N0 = Names::kNone;
+  constexpr Names NT = Names::kTranslated;
+  constexpr Names NU = Names::kUnqualified;
+  constexpr Names NC = Names::kChanged;
+  constexpr Volatile V0 = Volatile::kNone;
+  constexpr Volatile VR = Volatile::kRand;
+  constexpr Volatile VI = Volatile::kIndirect;
+  constexpr Volatile VO = Volatile::kOffset;
+  constexpr Tables T0 = Tables::kNone;
+  constexpr Tables TR = Tables::kThisRowCrossSheet;
+  constexpr Tables TN = Tables::kViaName;
+  const std::vector<Row> rows = {
+      {{D, C, B, PS}, {false, NU, false, VI, true, T0, true}},
+      {{I, R, W, PI}, {true, N0, true, V0, true, TR, false}},
+      {{D, C, W, PS}, {true, NT, true, VO, false, TN, false}},
+      {{I, R, W, PA}, {false, NC, true, VR, true, T0, true}},
+      {{I, C, B, PB}, {true, NC, false, VR, false, TR, false}},
+      {{D, R, W, PB}, {true, N0, false, VO, true, TN, true}},
+      {{D, R, B, PA}, {true, NU, true, VI, false, TR, false}},
+      {{I, C, B, PI}, {false, NT, false, V0, false, T0, true}},
+      {{D, R, W, PS}, {false, N0, true, VR, false, T0, false}},
+      {{I, C, W, PA}, {false, NT, false, VR, true, TN, true}},
+      {{I, R, W, PB}, {true, NT, false, VI, false, TR, true}},
+      {{I, R, B, PS}, {false, NU, true, VO, true, TR, true}},
+      {{D, C, W, PI}, {true, NC, true, VI, true, TN, false}},
+      {{D, R, W, PA}, {true, N0, true, VI, false, TR, false}},
+      {{I, C, B, PB}, {false, N0, true, V0, false, TN, false}},
+      {{D, C, W, PA}, {true, NU, true, V0, true, TN, false}},
+      {{D, R, B, PS}, {false, N0, false, V0, true, TR, false}},
+      {{D, C, W, PB}, {true, NU, true, V0, false, T0, true}},
+      {{I, C, B, PS}, {false, N0, false, V0, true, TN, true}},
+      {{I, C, W, PS}, {true, NU, true, VI, true, TR, false}},
+      {{D, R, W, PI}, {true, NC, false, V0, false, TN, false}},
+      {{I, C, B, PA}, {false, NC, false, VO, false, T0, false}},
+      {{D, R, W, PI}, {true, NU, true, VR, true, TN, false}},
+      {{D, R, B, PB}, {true, NC, true, VR, true, TN, false}},
+      {{I, C, B, PI}, {false, N0, true, VO, true, T0, false}},
+      {{I, C, B, PS}, {false, NC, false, VO, true, TN, false}},
+      {{D, C, B, PI}, {false, NC, true, VR, false, TN, false}},
+      {{D, R, B, PI}, {false, NT, true, VI, true, T0, false}},
+  };
+  for (const Row& row : rows) {
+    (void)CheckEquivalence(row.shape, row.features);
+  }
+}
+
+}  // namespace
+}  // namespace formulon::eval

@@ -376,6 +376,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/eval/iterative_solver_test.cpp
   unit/eval/partial_recalc_test.cpp
   unit/eval/recalc_engine_test.cpp
+  unit/eval/structural_rekey_test.cpp
   unit/eval/cell_evaluator_test.cpp
   unit/eval/error_detail_test.cpp
   unit/eval/display_text_test.cpp
