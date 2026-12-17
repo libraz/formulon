@@ -427,7 +427,6 @@ def check_number_parse() -> bool:
 
 # (path, code fragment on the line): why that site keeps its own integer parse.
 INTEGER_PARSE_ALLOWED: dict[tuple[str, str], str] = {
-    ("io/pivot_cache_reader.cpp", 'attribute("v").as_int('): "Pivot record <x v>; its reader fix removes this line.",
     ("utils/double_format.cpp", "std::atoi("): "Exponent of text this engine formatted.",
     ("eval/locale_text.cpp", "std::atoi("): "Exponent of text this engine formatted.",
     ("eval/builtins/numeric_helpers.h", "std::atoi("): "Exponent the caller's scan already validated.",

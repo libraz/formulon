@@ -42,6 +42,7 @@ set(FORMULON_INTEGRATION_TEST_SOURCES
   ooxml_x14_cross_sheet_test.cpp
   pivot_aggregation_fixture_test.cpp
   pivot_blank_item_fixture_test.cpp
+  pivot_cache_index_fixture_test.cpp
   pivot_calc_fixture_test.cpp
   pivot_caption_filter_fixture_test.cpp
   pivot_date_group_fixture_test.cpp

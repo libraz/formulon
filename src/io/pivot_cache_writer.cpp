@@ -107,16 +107,20 @@ void AppendSharedItem(std::string& out, const Value& v, bool as_date, bool missi
   }
 }
 
-/// Emits `<x v="N"/>` for an integer-valued shared-items index. The
-/// caller has already verified that the matching field is shared and
-/// that the record cell is `Value::number(...)`. Negative or fractional
-/// values would be reader-rejected on round-trip; we floor to the
-/// nearest non-negative integer to keep the bytes well-formed even on
-/// malformed input.
-void AppendSharedIndex(std::string& out, double raw) {
-  long long idx = (raw < 0.0) ? 0 : static_cast<long long>(raw);
+/// Emits `<x v="N"/>` for a shared-items index cell, in the spelling it was
+/// read with while the cell still holds what that spelling read as. A
+/// hand-built index that is negative or fractional writes its integral part,
+/// floored at zero, so the bytes stay well-formed.
+void AppendSharedIndex(std::string& out, const pivot::PivotCacheRecord& record, std::size_t field) {
   out.append("<x");
-  append_xml_attr_int(out, "v", idx);
+  if (const pivot::PivotIndexText* spelled = pivot::live_index_text(record, field); spelled != nullptr) {
+    if (spelled->text.has_value()) {
+      append_xml_attr(out, "v", *spelled->text);
+    }
+  } else {
+    const double raw = record.cells[field].as_number();
+    append_xml_attr_int(out, "v", raw < 0.0 ? 0 : static_cast<long long>(raw));
+  }
   out.append("/>");
 }
 
@@ -685,11 +689,12 @@ std::string write_pivot_cache_records(const pivot::PivotCache& cache, const Pivo
         continue;
       }
       const Value& cell = record.cells[i];
-      const bool emit_index = pivot::cell_is_shared_index(record, cache.fields()[i], i) && cell.is_number();
+      const bool emit_index = pivot::cell_is_shared_index(record, cache.fields()[i], i) &&
+                              (cell.is_number() || pivot::live_index_text(record, i) != nullptr);
       const bool as_date =
           FlagAt(record.cell_is_date, i) || (plan != nullptr && i < plan->fields.size() && plan->fields[i].dates);
       if (emit_index) {
-        AppendSharedIndex(out, cell.as_number());
+        AppendSharedIndex(out, record, i);
       } else {
         AppendInlineTypedValue(out, cell, as_date, date1904);
       }

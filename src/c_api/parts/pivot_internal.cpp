@@ -19,6 +19,7 @@
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_refresh.h"
 #include "pivot/pivot_table.h"
+#include "pivot/record_access.h"
 #include "utils/error.h"
 #include "utils/expected.h"
 #include "value.h"
@@ -241,6 +242,16 @@ PivotEdit::PivotEdit(formulon::Workbook& wb, std::size_t sheet_index, std::size_
     : wb_(wb), sheet_index_(sheet_index), pivot_index_(pivot_index), table_(table), snapshot_(table.clone()) {}
 
 fm_status_t PivotEdit::commit() {
+  // Excel refuses any re-layout of a cache with a dangling record index, so the definition goes back unchanged.
+  if (const formulon::pivot::PivotCache* cache = find_cache_mut(wb_, table_.pivot_cache_id());
+      cache != nullptr && formulon::pivot::cache_has_dangling_index(*cache)) {
+    // The snapshot is a clone, whose runtime id is zero; the table stays the same pivot.
+    const std::uint32_t runtime_id = table_.runtime_id().value();
+    table_ = std::move(*snapshot_);
+    table_.runtime_id().assign(runtime_id);
+    return set_binding_error(formulon::FormulonErrorCode::kPreconditionFailed, formulon::pivot::kDanglingIndexRefusal,
+                             "sheet=" + std::to_string(sheet_index_) + " pivot=" + std::to_string(pivot_index_));
+  }
   list_moved_field_items(wb_, table_, *snapshot_);
   (void)reproject_edited_pivot(wb_, sheet_index_, pivot_index_);
   return 0;

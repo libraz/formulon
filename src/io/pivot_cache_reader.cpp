@@ -453,18 +453,23 @@ Expected<void, Error> read_pivot_cache_records(std::vector<std::uint8_t> records
       const std::string_view child_name = child.name();
       const std::size_t field_pos = db_positions[db_idx];
       if (child_name == "x") {
-        // `<x v="N">` indexes the matching field's shared_items. Missing
-        // `v` defaults to 0 (matches OOXML schema default). The cell stores
-        // the raw index (as a Number), not the resolved shared value;
-        // `pivot::cell_value` performs the shared_items lookup on read.
-        const int raw = child.attribute("v").as_int(0);
-        if (raw < 0 || static_cast<std::size_t>(raw) >= cache.fields()[field_pos].shared_items.size()) {
-          std::string ctx("context=pivot_cache_reader field=");
-          ctx.append(std::to_string(field_pos)).append(" index=").append(std::to_string(raw));
-          return make_error(FormulonErrorCode::kIoSheetCorrupt, "pivot cache: <x v=...> index out of range",
-                            std::move(ctx));
+        // `<x v="N">` indexes the matching field's shared_items; the cell
+        // stores the index as a Number and `pivot::cell_value` resolves it.
+        // An index past the shared items is kept: Excel opens the book and
+        // refuses only a re-layout. A `v` that does not read as an unsigned
+        // index leaves the cell Blank, and Excel drops the whole record.
+        const pugi::xml_attribute v = child.attribute("v");
+        const std::optional<std::uint32_t> index = parse_xml_u32_attr_strict(v);
+        record.cells[field_pos] = index.has_value() ? Value::number(static_cast<double>(*index)) : Value::blank();
+        if (!index.has_value() || std::string_view(v.value()) != std::to_string(*index)) {
+          pivot::PivotIndexText spelled;
+          spelled.field = field_pos;
+          if (v) {
+            spelled.text = std::string(v.value());
+          }
+          spelled.index = index;
+          record.index_texts.push_back(std::move(spelled));
         }
-        record.cells[field_pos] = Value::number(static_cast<double>(raw));
         record.cell_is_index[field_pos] = true;
         ++db_idx;
         continue;

@@ -180,8 +180,8 @@ Expected<std::size_t, Error> Workbook::show_pivot_details(std::size_t sheet, std
     const pivot::PreparedRecordFilter filter(table, *cache, env);
     for (std::size_t r = 0; r < cache->records().size(); ++r) {
       const pivot::PivotCacheRecord& record = cache->records()[r];
-      if (filter.passes(record) && record_on_path(*cache, record, path.row_items) &&
-          record_on_path(*cache, record, path.col_items)) {
+      if (!pivot::record_has_unreadable_index(record) && filter.passes(record) &&
+          record_on_path(*cache, record, path.row_items) && record_on_path(*cache, record, path.col_items)) {
         records.push_back(r);
       }
     }
@@ -473,6 +473,11 @@ Expected<std::size_t, Error> Workbook::add_pivot(std::size_t sheet, std::unique_
   pivot::PivotCache* cache = detail::find_mutable_pivot_cache(*this, table->pivot_cache_id());
   if (cache == nullptr) {
     return detail::unknown_pivot_cache(table->pivot_cache_id());
+  }
+  // A new report lays out from the cache, which Excel refuses while a record indexes a missing shared item.
+  if (pivot::cache_has_dangling_index(*cache)) {
+    return make_error(FormulonErrorCode::kPreconditionFailed, pivot::kDanglingIndexRefusal,
+                      "sheet=" + std::to_string(sheet));
   }
   pivot::sync_table_fields(*cache, {table.get()});
   pivot::share_axis_fields(*cache, *table);

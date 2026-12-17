@@ -131,7 +131,9 @@ formulon::Expected<void, formulon::Error> reproject_edited_pivot(formulon::Workb
 // (`reproject_edited_pivot`) and returns 0: a report that cannot be placed is
 // withheld with `#SPILL!` at its anchor, and any other projection failure
 // keeps the edit and leaves the report pending; the layout API reports that
-// error.
+// error. On a cache with a dangling record index
+// (`pivot::cache_has_dangling_index`) it restores the definition and fails
+// with `kPreconditionFailed`, as Excel refuses the re-layout.
 class PivotEdit {
  public:
   PivotEdit(formulon::Workbook& wb, std::size_t sheet_index, std::size_t pivot_index,

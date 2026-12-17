@@ -1,5 +1,12 @@
 // Stable C ABI PivotTable definition read-back and data-field naming tests.
 
+#include <cstddef>
+#include <cstdint>
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <vector>
+
 #include "formulon_c_out_index.h"
 #include "formulon_c_pivot_test_helpers.h"
 #include "pivot/pivot_cache.h"
@@ -708,4 +715,51 @@ TEST(FormulonCApiPivot, SettingAWorksheetSourceDropsTheCapturedSourceKind) {
                                                  "xl/pivotCache/pivotCacheDefinition1.xml");
   EXPECT_NE(definition.find("<cacheSource type=\"worksheet\"><worksheetSource"), std::string::npos) << definition;
   EXPECT_EQ(definition.find("consolidation"), std::string::npos) << definition;
+}
+
+namespace {
+
+void LoadIndexFixture(const char* name, WorkbookGuard* out) {
+  std::ifstream in(std::string(FORMULON_FIXTURES_DIR) + "/excel/pivot_cache_index/" + name, std::ios::binary);
+  ASSERT_TRUE(in.good()) << name;
+  const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  ASSERT_EQ(fm_workbook_load(bytes.data(), bytes.size(), nullptr, &out->handle), 0) << fm_get_last_error_message();
+}
+
+std::size_t DataFieldCount(const fm_workbook_t* wb) {
+  std::size_t count = 0;
+  EXPECT_EQ(fm_sheet_get_pivot_data_field_count(wb, 0, 0, &count), 0) << fm_get_last_error_message();
+  return count;
+}
+
+fm_pivot_data_field_t CountOfQty() {
+  fm_pivot_data_field_t spec = FM_STRUCT_INIT(fm_pivot_data_field_t);
+  spec.field_index = 3;  // "Qty"
+  spec.aggregation = FM_PIVOT_AGGREGATION_COUNT;
+  return spec;
+}
+
+}  // namespace
+
+// A record indexing a shared item its field does not have: Excel refuses every
+// re-layout of the cache's tables, so the edit leaves the definition as it was.
+TEST(FormulonCPivotDefinition, DanglingCacheIndexRefusesAnEdit) {
+  constexpr auto kPreconditionFailed = static_cast<fm_status_t>(formulon::FormulonErrorCode::kPreconditionFailed);
+  WorkbookGuard wb;
+  LoadIndexFixture("dangling_index.xlsx", &wb);
+  ASSERT_EQ(DataFieldCount(wb.handle), 2U);
+  const fm_pivot_data_field_t spec = CountOfQty();
+  std::size_t added = 99;
+  EXPECT_EQ(fm_sheet_add_pivot_data_field(wb.handle, 0, 0, &spec, &added), kPreconditionFailed);
+  EXPECT_EQ(added, 99U);
+  EXPECT_EQ(DataFieldCount(wb.handle), 2U);
+  EXPECT_EQ(fm_sheet_set_pivot_field_axis(wb.handle, 0, 0, 1, FM_PIVOT_AXIS_COLUMN), kPreconditionFailed);
+  fm_pivot_field_info_t field = FM_STRUCT_INIT(fm_pivot_field_info_t);
+  ASSERT_EQ(fm_sheet_get_pivot_field_at(wb.handle, 0, 0, 1, &field), 0) << fm_get_last_error_message();
+  EXPECT_EQ(field.axis, FM_PIVOT_AXIS_ROW);
+
+  WorkbookGuard control;
+  LoadIndexFixture("leading_zero_index.xlsx", &control);
+  EXPECT_EQ(fm_sheet_add_pivot_data_field(control.handle, 0, 0, &spec, &added), 0) << fm_get_last_error_message();
+  EXPECT_EQ(DataFieldCount(control.handle), 3U);
 }

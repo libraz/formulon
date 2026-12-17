@@ -865,9 +865,7 @@ Expected<void, Error> ReadRecords(const cache_records::PivotCacheRecordsDoc& doc
       const std::size_t pos = db_positions[j];
       switch (cell.kind) {
         case CellKind::kSharedIndex:
-          if (cell.index >= cache.fields()[pos].shared_items.size()) {
-            return Corrupt("record indexes a shared item the field does not have");
-          }
+          // An index past the shared items is kept: Excel opens the book and refuses only a re-layout.
           record.cells[pos] = Value::number(static_cast<double>(cell.index));
           record.cell_is_index[pos] = true;
           break;
@@ -1586,7 +1584,7 @@ bool WriteRecordCell(const pivot::PivotCache& cache, const pivot::PivotCacheReco
         return false;
       }
       const double index = v.as_number();
-      if (!(index >= 0.0) || index != std::floor(index) || index >= static_cast<double>(field.shared_items.size())) {
+      if (!(index >= 0.0) || index != std::floor(index) || index > static_cast<double>(UINT32_MAX)) {
         return false;
       }
       out->index = static_cast<std::uint32_t>(index);

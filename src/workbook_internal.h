@@ -199,7 +199,8 @@ Expected<PivotReportPlan, Error> plan_pivot_report(Workbook& wb, std::size_t she
 /// `plan_pivot_report` for `table` as it stands, which need not be on a sheet yet (a moved copy).
 Expected<PivotReportPlan, Error> plan_pivot_report(const Workbook& wb, const pivot::PivotTable& table);
 
-/// False for a cache saved without records, whose report `plan_pivot_report` leaves unevaluated.
+/// False for a cache saved without records or with a record indexing a missing shared item
+/// (`pivot::cache_has_dangling_index`), whose report `plan_pivot_report` leaves as drawn.
 bool cache_can_reevaluate(const pivot::PivotCache& cache);
 
 /// The plan for `cells`, laid out from `table`'s published result at its current anchor.

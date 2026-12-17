@@ -264,6 +264,16 @@ struct WorksheetSource {
 /// (the reader's own append, the workbook shared-string table, ...).
 inline constexpr std::size_t kNoCacheTextSlot = static_cast<std::size_t>(-1);
 
+/// An `<x v>` spelling the decimal of its index does not reproduce: leading
+/// zeros, or a spelling that does not read as an index at all.
+struct PivotIndexText {
+  std::size_t field = 0;
+  /// The `v` text as read; nullopt when the attribute was absent.
+  std::optional<std::string> text;
+  /// The index the text reads as; nullopt when it does not read.
+  std::optional<std::uint32_t> index;
+};
+
 struct PivotCacheRecord {
   std::vector<Value> cells;
   std::vector<bool> cell_is_index;
@@ -278,6 +288,9 @@ struct PivotCacheRecord {
   /// Recording the slot is what lets an overwrite reuse the storage the
   /// previous write allocated instead of stranding it.
   std::vector<std::size_t> cell_text_slot;
+  /// Non-canonical `<x v>` spellings, in field order; empty for nearly every
+  /// record. An unreadable one leaves its cell Blank with the index flag set.
+  std::vector<PivotIndexText> index_texts;
 };
 
 /// Owning container for the cache definition + records. Held by the

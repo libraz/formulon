@@ -1907,8 +1907,9 @@ class Workbook {
   /// Appends `table` to sheet `sheet` and returns its pivot index. The table
   /// is bound to its `pivot_cache_id()` cache and gets one unplaced field per
   /// cache field and a creation order after every existing pivot; its report is not projected. Fails with
-  /// `kInvalidArgument` for a bad sheet or an empty name, `kNotFound` for an unknown cache, and `kAlreadyExists` for a
-  /// name another pivot on the sheet holds under the name identity rule.
+  /// `kInvalidArgument` for a bad sheet or an empty name, `kNotFound` for an unknown cache, `kAlreadyExists` for a
+  /// name another pivot on the sheet holds under the name identity rule, and `kPreconditionFailed` for a cache whose
+  /// records index a shared item their field does not have (`pivot::cache_has_dangling_index`).
   Expected<std::size_t, Error> add_pivot(std::size_t sheet, std::unique_ptr<pivot::PivotTable> table);
 
   /// Renames pivot `pivot` on sheet `sheet`. Fails with `kInvalidArgument` for

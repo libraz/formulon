@@ -20,6 +20,7 @@
 #include "pivot/pivot_refresh.h"
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
+#include "pivot/record_access.h"
 #include "sheet.h"
 #include "utils/error.h"
 #include "utils/expected.h"
@@ -238,6 +239,9 @@ Expected<GroupTarget, Error> resolve_group_target(const Workbook& wb, std::size_
   const PivotCache& cache = *caches[cache_index];
   if (field >= table->fields().size() || field >= cache.fields().size()) {
     return group_error(FormulonErrorCode::kIndexOutOfRange, "no such pivot field", where);
+  }
+  if (cache_has_dangling_index(cache)) {
+    return group_error(FormulonErrorCode::kPreconditionFailed, kDanglingIndexRefusal, where);
   }
   return GroupTarget{cache_index, group_base_index(cache, field)};
 }

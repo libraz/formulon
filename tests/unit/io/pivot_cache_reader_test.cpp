@@ -7,10 +7,12 @@
 
 #include "io/pivot_cache_reader.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -281,26 +283,76 @@ TEST(PivotCacheReader, RecordsInlineNumericValues) {
 // Records: error / forgiving paths
 // ---------------------------------------------------------------------------
 
-TEST(PivotCacheReader, RecordsIndexOutOfBoundsIsCorruption) {
+// A cache of one field with shared items A and B, its records part one `<r>` per spelling.
+pivot::PivotCache ReadIndexSpellings(const std::vector<std::string>& x_elements) {
   std::string def_xml(kXmlDecl);
   def_xml.append("<pivotCacheDefinition").append(kPivotNs).append(">");
-  def_xml.append("  <cacheFields count=\"1\">");
-  def_xml.append("    <cacheField name=\"R\">");
-  def_xml.append("      <sharedItems><s v=\"A\"/><s v=\"B\"/></sharedItems>");
-  def_xml.append("    </cacheField>");
-  def_xml.append("  </cacheFields>");
+  def_xml.append("<cacheFields count=\"1\"><cacheField name=\"R\">");
+  def_xml.append("<sharedItems><s v=\"A\"/><s v=\"B\"/></sharedItems></cacheField></cacheFields>");
   def_xml.append("</pivotCacheDefinition>");
   auto cache_or = read_pivot_cache_definition(Bytes(def_xml));
-  ASSERT_TRUE(static_cast<bool>(cache_or));
+  EXPECT_TRUE(static_cast<bool>(cache_or));
   pivot::PivotCache cache = std::move(cache_or.value());
-
   std::string rec_xml(kXmlDecl);
-  rec_xml.append("<pivotCacheRecords").append(kPivotNs).append(" count=\"1\">");
-  rec_xml.append("  <r><x v=\"999\"/></r>");
+  rec_xml.append("<pivotCacheRecords").append(kPivotNs).append(">");
+  for (const std::string& x : x_elements) {
+    rec_xml.append("<r>").append(x).append("</r>");
+  }
   rec_xml.append("</pivotCacheRecords>");
-  auto status = read_pivot_cache_records(Bytes(rec_xml), cache);
-  ASSERT_FALSE(static_cast<bool>(status));
-  EXPECT_EQ(status.error().code, FormulonErrorCode::kIoSheetCorrupt);
+  const auto status = read_pivot_cache_records(Bytes(rec_xml), cache);
+  EXPECT_TRUE(static_cast<bool>(status)) << (status ? "" : status.error().message);
+  return cache;
+}
+
+TEST(PivotCacheReader, RecordsIndexPastSharedItemsIsKept) {
+  const pivot::PivotCache cache = ReadIndexSpellings({"<x v=\"999\"/>"});
+  ASSERT_EQ(cache.records().size(), 1U);
+  const pivot::PivotCacheRecord& record = cache.records()[0];
+  ASSERT_TRUE(record.cells[0].is_number());
+  EXPECT_EQ(record.cells[0].as_number(), 999.0);
+  EXPECT_TRUE(record.index_texts.empty());
+  EXPECT_TRUE(pivot::cache_has_dangling_index(cache));
+  EXPECT_FALSE(pivot::record_has_unreadable_index(record));
+}
+
+TEST(PivotCacheReader, RecordsIndexReadsAsUnsignedDigits) {
+  const pivot::PivotCache cache = ReadIndexSpellings({"<x v=\"1\"/>", "<x v=\"01\"/>", "<x v=\"4294967295\"/>"});
+  ASSERT_EQ(cache.records().size(), 3U);
+  EXPECT_TRUE(cache.records()[0].index_texts.empty());
+  ASSERT_EQ(cache.records()[1].index_texts.size(), 1U);
+  EXPECT_EQ(cache.records()[1].index_texts[0].text, std::optional<std::string>("01"));
+  EXPECT_EQ(cache.records()[1].index_texts[0].index, std::optional<std::uint32_t>(1U));
+  EXPECT_EQ(pivot::cell_value(cache, cache.records()[1], 0).as_text(), "B");
+  EXPECT_EQ(cache.records()[2].cells[0].as_number(), 4294967295.0);
+  for (const pivot::PivotCacheRecord& record : cache.records()) {
+    EXPECT_FALSE(pivot::record_has_unreadable_index(record));
+  }
+}
+
+TEST(PivotCacheReader, RecordsIndexThatDoesNotReadLeavesTheRecordUnreadable) {
+  const std::vector<std::string> spellings = {"+1", "-1",  " 1",  "1 ",  "1abc",      "abc",
+                                              "",   "0x1", "1.5", "1e0", "4294967296"};
+  std::vector<std::string> elements;
+  for (const std::string& v : spellings) {
+    elements.push_back("<x v=\"" + v + "\"/>");
+  }
+  elements.push_back("<x/>");
+  const pivot::PivotCache cache = ReadIndexSpellings(elements);
+  ASSERT_EQ(cache.records().size(), elements.size());
+  for (std::size_t r = 0; r < elements.size(); ++r) {
+    SCOPED_TRACE(elements[r]);
+    const pivot::PivotCacheRecord& record = cache.records()[r];
+    EXPECT_TRUE(record.cells[0].is_blank());
+    EXPECT_TRUE(pivot::record_has_unreadable_index(record));
+    ASSERT_EQ(record.index_texts.size(), 1U);
+    EXPECT_FALSE(record.index_texts[0].index.has_value());
+    if (r < spellings.size()) {
+      EXPECT_EQ(record.index_texts[0].text, std::optional<std::string>(spellings[r]));
+    } else {
+      EXPECT_FALSE(record.index_texts[0].text.has_value());
+    }
+  }
+  EXPECT_FALSE(pivot::cache_has_dangling_index(cache));
 }
 
 TEST(PivotCacheReader, RecordsMissingTrailingValuesPadWithBlank) {

@@ -6,6 +6,8 @@
 #ifndef FORMULON_PIVOT_RECORD_ACCESS_H_
 #define FORMULON_PIVOT_RECORD_ACCESS_H_
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <optional>
 #include <vector>
@@ -25,6 +27,58 @@ inline bool cell_is_shared_index(const PivotCacheRecord& record, const PivotCach
   }
   return i < record.cells.size() && !field.shared_items.empty() && record.cells[i].is_number() &&
          !(i < record.cell_is_date.size() && record.cell_is_date[i]);
+}
+
+/// The spelling `field_index`'s `<x v>` was read with, while the cell still holds what it read as (the index, or
+/// Blank for an unreadable one); nullptr for the canonical decimal or a cell edited since.
+inline const PivotIndexText* live_index_text(const PivotCacheRecord& record, std::size_t field_index) {
+  if (field_index >= record.cells.size() || field_index >= record.cell_is_index.size() ||
+      !record.cell_is_index[field_index]) {
+    return nullptr;
+  }
+  const Value& cell = record.cells[field_index];
+  for (const PivotIndexText& entry : record.index_texts) {
+    if (entry.field != field_index) {
+      continue;
+    }
+    const bool holds = entry.index.has_value()
+                           ? cell.is_number() && cell.as_number() == static_cast<double>(*entry.index)
+                           : cell.is_blank();
+    return holds ? &entry : nullptr;
+  }
+  return nullptr;
+}
+
+/// True when the record holds an `<x v>` that does not read as an index; Excel leaves such a record out of
+/// every field and data field.
+inline bool record_has_unreadable_index(const PivotCacheRecord& record) {
+  for (const PivotIndexText& entry : record.index_texts) {
+    if (!entry.index.has_value() && live_index_text(record, entry.field) == &entry) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/// The refusal message of a re-layout or cache edit on a cache with a dangling index.
+inline constexpr const char* kDanglingIndexRefusal = "the pivot cache indexes a shared item its field does not have";
+
+/// True when some record indexes a shared item its field does not have (an integral index past `shared_items`).
+/// Excel keeps such a cache's report as drawn and refuses every re-layout until a refresh rebuilds the records.
+inline bool cache_has_dangling_index(const PivotCache& cache) {
+  const std::vector<PivotCacheField>& fields = cache.fields();
+  for (const PivotCacheRecord& record : cache.records()) {
+    const std::size_t count = std::min(fields.size(), record.cells.size());
+    for (std::size_t i = 0; i < count; ++i) {
+      const Value& cell = record.cells[i];
+      if (cell.is_number() && cell_is_shared_index(record, fields[i], i) &&
+          cell.as_number() >= static_cast<double>(fields[i].shared_items.size()) &&
+          cell.as_number() == std::floor(cell.as_number())) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 /// The `shared_items` position `(record, field_index)` resolves to, or nullopt when the cell is inline or out
