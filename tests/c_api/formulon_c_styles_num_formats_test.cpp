@@ -1,6 +1,10 @@
 // Stable C ABI number-format tests.
 
+#include <memory>
+
 #include "formulon_c_styles_test_helpers.h"
+#include "pivot/pivot_cache.h"
+#include "pivot/pivot_table.h"
 
 TEST(FormulonCApiStyles, BuiltinNumFmtResolves) {
   int32_t present = 0;
@@ -321,6 +325,109 @@ TEST(FormulonCApiStyles, AddBatchNumFmtExhaustionIsTransactional) {
   EXPECT_EQ(ids[0], 0xAAAAU);
   EXPECT_EQ(ids[1], 0xBBBBU);
   EXPECT_EQ(formulon::io::write_styles(styles), before_xml);
+}
+
+namespace {
+
+// Where a test plants a number-format id that no record declares.
+enum class NumFmtReferent { kCellXf, kCellStyleXf, kDxf, kPivotField, kPivotDataField, kPivotCacheField };
+
+// Declares custom id 164, then makes `referent` name `id` without a record for it.
+void plant_num_fmt_referent(formulon::Workbook& wb, NumFmtReferent referent, std::uint32_t id) {
+  auto& styles = wb.mutable_styles();
+  formulon::NumFmtRecord record;
+  record.id = 164U;
+  record.format_string_index = static_cast<std::uint32_t>(styles.num_fmt_strings.size());
+  styles.num_fmt_strings.emplace_back("0.0\"declared\"");
+  styles.num_fmts.push_back(record);
+  switch (referent) {
+    case NumFmtReferent::kCellXf: {
+      formulon::CellXf xf;
+      xf.num_fmt_id = static_cast<std::uint16_t>(id);
+      styles.cell_xfs.push_back(xf);
+      break;
+    }
+    case NumFmtReferent::kCellStyleXf: {
+      formulon::CellXf xf;
+      xf.num_fmt_id = static_cast<std::uint16_t>(id);
+      styles.cell_style_xfs.push_back(xf);
+      break;
+    }
+    case NumFmtReferent::kDxf: {
+      formulon::DifferentialFormat dxf;
+      dxf.has_num_fmt = true;
+      dxf.num_fmt_id = static_cast<std::uint16_t>(id);
+      styles.dxfs.push_back(dxf);
+      break;
+    }
+    case NumFmtReferent::kPivotField:
+    case NumFmtReferent::kPivotDataField: {
+      auto table = std::make_unique<formulon::pivot::PivotTable>();
+      if (referent == NumFmtReferent::kPivotField) {
+        table->mutable_fields().emplace_back().number_format = std::to_string(id);
+      } else {
+        table->mutable_data_fields().emplace_back().number_format = std::to_string(id);
+      }
+      wb.sheet(0).mutable_pivot_tables().push_back(std::move(table));
+      break;
+    }
+    case NumFmtReferent::kPivotCacheField: {
+      auto cache = std::make_unique<formulon::pivot::PivotCache>();
+      cache->mutable_fields().emplace_back().num_fmt_id = id;
+      wb.add_pivot_cache(std::move(cache));
+      break;
+    }
+  }
+}
+
+constexpr NumFmtReferent kNumFmtReferents[] = {
+    NumFmtReferent::kCellXf,     NumFmtReferent::kCellStyleXf,    NumFmtReferent::kDxf,
+    NumFmtReferent::kPivotField, NumFmtReferent::kPivotDataField, NumFmtReferent::kPivotCacheField};
+
+}  // namespace
+
+TEST(FormulonCApiStyles, AddNumFmtSkipsAnIdOnlyAReferentUses) {
+  for (const NumFmtReferent referent : kNumFmtReferents) {
+    SCOPED_TRACE(static_cast<int>(referent));
+    WorkbookGuard wb;
+    ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+    plant_num_fmt_referent(wb.handle->workbook(), referent, 165U);
+    uint32_t id = 0;
+    ASSERT_EQ(fm_workbook_add_number_format(wb.handle, "0.00\"new\"", &id), 0) << fm_get_last_error_message();
+    EXPECT_EQ(id, 166U);
+  }
+}
+
+TEST(FormulonCApiStyles, AddBatchNumFmtSkipsAnIdOnlyAReferentUses) {
+  for (const NumFmtReferent referent : kNumFmtReferents) {
+    SCOPED_TRACE(static_cast<int>(referent));
+    WorkbookGuard wb;
+    ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+    plant_num_fmt_referent(wb.handle->workbook(), referent, 165U);
+    const char* codes[] = {"0.00\"first\"", "0.00\"second\""};
+    uint32_t ids[] = {0U, 0U};
+    fm_styles_batch_spec_t batch = FM_STRUCT_INIT(fm_styles_batch_spec_t);
+    batch.num_fmt_codes = codes;
+    batch.num_fmt_count = 2U;
+    batch.num_fmt_ids = ids;
+    ASSERT_EQ(fm_workbook_add_batch(wb.handle, &batch), 0) << fm_get_last_error_message();
+    EXPECT_EQ(ids[0], 166U);
+    EXPECT_EQ(ids[1], 167U);
+  }
+}
+
+TEST(FormulonCApiStyles, AddNumFmtIgnoresIdsThatNameNoFormat) {
+  // A dxf that sets no number format and a pivot cache id beyond the 16-bit space reserve nothing.
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  formulon::Workbook& book = wb.handle->workbook();
+  plant_num_fmt_referent(book, NumFmtReferent::kPivotCacheField, 70000U);
+  formulon::DifferentialFormat dxf;
+  dxf.num_fmt_id = 200U;
+  book.mutable_styles().dxfs.push_back(dxf);
+  uint32_t id = 0;
+  ASSERT_EQ(fm_workbook_add_number_format(wb.handle, "0.00\"new\"", &id), 0) << fm_get_last_error_message();
+  EXPECT_EQ(id, 165U);
 }
 
 TEST(FormulonCApiNumberFormatList, ListsDeclaredFormatsInIdOrder) {

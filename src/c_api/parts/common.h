@@ -501,8 +501,14 @@ std::optional<std::uint16_t> builtin_num_fmt_id_for_code(const formulon::StylesT
 // appended custom id.
 fm_status_t add_num_fmt_code(formulon::Workbook& wb, const std::string& code, std::uint32_t* out_id);
 
+// Largest number-format id that a record or a referent of `wb` uses, at least `kLastBuiltinNumFmtId`. `styles`
+// stands in for the workbook's own table (the batch path passes its staged copy). Referents are cell and
+// cell-style xfs, dxfs that set a format, and pivot table and pivot cache fields: one of them may name a custom id
+// with no record, which a new format must not take.
+std::uint32_t largest_num_fmt_id_in_use(const formulon::Workbook& wb, const formulon::StylesTable& styles);
+
 // Appends `code` to `styles` as a new custom number format whose id is `next_id + 1`, advancing `next_id` to it
-// and writing it to `*out_id`. `next_id` is the largest id in use (at least `kLastBuiltinNumFmtId`).
+// and writing it to `*out_id`. `next_id` is `largest_num_fmt_id_in_use` or an id advanced from it.
 // kPreconditionFailed, with `styles`, `next_id` and `*out_id` untouched, when the 16-bit id space is exhausted.
 fm_status_t append_custom_num_fmt(formulon::StylesTable& styles, const std::string& code, std::uint32_t& next_id,
                                   std::uint16_t* out_id);

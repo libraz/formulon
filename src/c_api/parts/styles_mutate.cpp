@@ -847,15 +847,12 @@ extern "C" fm_status_t fm_workbook_add_batch(fm_workbook_t* wb, const fm_styles_
   }
   std::unordered_map<std::string, uint16_t> num_fmts;
   num_fmts.reserve(staged.num_fmts.size() + batch->num_fmt_count);
-  std::uint32_t next_num_fmt_id = formulon::c_api::parts::kLastBuiltinNumFmtId;
+  std::uint32_t next_num_fmt_id = formulon::c_api::parts::largest_num_fmt_id_in_use(wb->workbook(), staged);
   for (const formulon::NumFmtRecord& record : staged.num_fmts) {
     const std::optional<std::string_view> resolved = effective_num_fmt(staged, record.id);
     if (record.format_string_index < staged.num_fmt_strings.size() && resolved.has_value() &&
         *resolved == staged.num_fmt_strings[record.format_string_index]) {
       num_fmts.emplace(staged.num_fmt_strings[record.format_string_index], record.id);
-    }
-    if (record.id > next_num_fmt_id) {
-      next_num_fmt_id = record.id;
     }
   }
   for (size_t i = 0; i < batch->num_fmt_count; ++i) {

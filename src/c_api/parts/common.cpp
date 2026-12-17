@@ -29,6 +29,9 @@
 #include "parser/parse_status.h"
 #include "parser/reference.h"
 #include "parser/structured_ref_spelling.h"
+#include "pivot/pivot_cache.h"
+#include "pivot/pivot_evaluator.h"
+#include "pivot/pivot_table.h"
 #include "sheet.h"
 #include "sheet_name.h"
 #include "styles.h"
@@ -579,6 +582,54 @@ std::optional<std::uint16_t> builtin_num_fmt_id_for_code(const formulon::StylesT
   return std::nullopt;
 }
 
+std::uint32_t largest_num_fmt_id_in_use(const formulon::Workbook& wb, const formulon::StylesTable& styles) {
+  std::uint32_t largest = kLastBuiltinNumFmtId;
+  const auto note = [&largest](std::uint32_t id) { largest = std::max(largest, id); };
+  const auto note_text = [&note](const std::string& text) {
+    if (const std::optional<std::uint16_t> id = formulon::pivot::parse_num_fmt_id(text)) {
+      note(*id);
+    }
+  };
+  for (const formulon::NumFmtRecord& n : styles.num_fmts) {
+    note(n.id);
+  }
+  for (const formulon::CellXf& xf : styles.cell_xfs) {
+    note(xf.num_fmt_id);
+  }
+  for (const formulon::CellXf& xf : styles.cell_style_xfs) {
+    note(xf.num_fmt_id);
+  }
+  for (const formulon::DifferentialFormat& dxf : styles.dxfs) {
+    if (dxf.has_num_fmt) {
+      note(dxf.num_fmt_id);
+    }
+  }
+  for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
+    for (const auto& table : wb.sheet(i).pivot_tables()) {
+      if (table == nullptr) {
+        continue;
+      }
+      for (const formulon::pivot::PivotField& field : table->fields()) {
+        note_text(field.number_format);
+      }
+      for (const formulon::pivot::PivotDataField& field : table->data_fields()) {
+        note_text(field.number_format);
+      }
+    }
+  }
+  for (const auto& cache : wb.pivot_caches()) {
+    if (cache == nullptr) {
+      continue;
+    }
+    for (const formulon::pivot::PivotCacheField& field : cache->fields()) {
+      if (field.num_fmt_id.has_value() && *field.num_fmt_id <= formulon::kMaxNumFmtId) {
+        note(*field.num_fmt_id);
+      }
+    }
+  }
+  return largest;
+}
+
 fm_status_t append_custom_num_fmt(formulon::StylesTable& styles, const std::string& code, std::uint32_t& next_id,
                                   std::uint16_t* out_id) {
   if (next_id >= std::numeric_limits<std::uint16_t>::max()) {
@@ -615,15 +666,8 @@ fm_status_t add_num_fmt_code(formulon::Workbook& wb, const std::string& code, st
     }
   }
 
-  // Step 3: append a new custom entry. New id is one past the largest
-  // existing custom id, with `kLastBuiltinNumFmtId` as the lower bound (the last
-  // built-in slot).
-  std::uint32_t next_id = kLastBuiltinNumFmtId;
-  for (const formulon::NumFmtRecord& n : styles.num_fmts) {
-    if (n.id > next_id) {
-      next_id = n.id;
-    }
-  }
+  // Step 3: append a new custom entry one past every id in use.
+  std::uint32_t next_id = largest_num_fmt_id_in_use(wb, styles);
   std::uint16_t id = 0;
   if (auto rc = append_custom_num_fmt(styles, code, next_id, &id); rc != 0) {
     return rc;
