@@ -438,6 +438,10 @@ TEST(DrawingSnapshot, RejectsMalformedBytes) {
                           "<xdr:oneCellAnchor><xdr:contentPart><xdr:nvContentPartPr><xdr:cNvPr id=\"9\"/>"
                           "</xdr:nvContentPartPr></xdr:contentPart></xdr:oneCellAnchor>")),
             FormulonErrorCode::kInvalidArgument);
+  // An object without its own cNvPr names nothing to restore, as a copy or in place.
+  const Bytes unnamed = Handmade(1, "<xdr:oneCellAnchor><xdr:sp><xdr:nvSpPr/></xdr:sp></xdr:oneCellAnchor>");
+  EXPECT_EQ(code(unnamed, kDrawingRestoreNewId), FormulonErrorCode::kInvalidArgument);
+  EXPECT_EQ(code(unnamed), FormulonErrorCode::kInvalidArgument);
   EXPECT_EQ(Restore(wb, 0, Bytes{}).error().code, FormulonErrorCode::kInvalidArgument);
   EXPECT_EQ(restore_drawing(wb, 0, nullptr, 0, 0).error().code, FormulonErrorCode::kInvalidArgument);
   ASSERT_EQ(wb.passthrough_parts().size(), parts.size());

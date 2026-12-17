@@ -458,7 +458,7 @@ Expected<void, Error> write_parts(Workbook& wb, const std::vector<PlannedPart>& 
 }
 
 // Loads the captured XML into `fragment` and returns its one restorable object, or a null node when the capture
-// holds anything else.
+// holds anything else or the object has no `cNvPr` of its own.
 pugi::xml_node load_snapshot_object(const DrawingSnapshot& snap, pugi::xml_document& fragment) {
   std::size_t elements = 0;
   if (io::load_xml_buffer(fragment, std::vector<std::uint8_t>(snap.xml.begin(), snap.xml.end()), "drawing",
@@ -469,7 +469,7 @@ pugi::xml_node load_snapshot_object(const DrawingSnapshot& snap, pugi::xml_docum
   }
   pugi::xml_node object;
   for (const pugi::xml_node& anchor : drawing_anchors(fragment, false)) {
-    if (elements == 1 && !object && is_snapshot_kind(read_drawing_object(anchor, {}).kind)) {
+    if (elements == 1 && !object && is_snapshot_kind(read_drawing_object(anchor, {}).kind) && anchor_cnvpr(anchor)) {
       object = anchor;
     }
   }
