@@ -37,7 +37,7 @@ DATA_DIR = REPO_ROOT / "tools" / "catalog" / "data"
 SWEEP_PATHS = [DATA_DIR / "rich_value_iftab_sweep.json", DATA_DIR / "rich_value_iftab_sweep_pos3plus.json"]
 TAIL_PATH = DATA_DIR / "rich_value_iftab_variadic_tail.json"
 CATALOG_PATH = REPO_ROOT / "tools" / "catalog" / "functions.txt"
-FUNC_ID_TABLE_PATH = REPO_ROOT / "src" / "io" / "xlsb" / "func_id_table.cpp"
+FUNC_ID_TABLE_PATH = REPO_ROOT / "src" / "parser" / "func_id_table.cpp"
 OUT_INC = REPO_ROOT / "src" / "io" / "generated" / "rich_value_iftab.inc"
 OUT_ROWS = REPO_ROOT / "tests" / "unit" / "io" / "rich_value_iftab_sweep_rows.inc"
 

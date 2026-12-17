@@ -21,12 +21,12 @@
 #include <utility>
 #include <vector>
 
-#include "io/xlsb/func_id_table.h"
 #include "io/xlsb/ptg.h"
 #include "io/xlsb/ptg_list.h"
 #include "io/xlsb/ptg_space.h"
 #include "io/xlsb/record.h"
 #include "parser/formula_prefix.h"
+#include "parser/func_id_table.h"
 #include "parser/reference.h"
 #include "sheet.h"
 #include "sheet_name.h"
@@ -1361,7 +1361,7 @@ Expected<parser::AstNode*, Error> decode_ptgs(
       // ---- Functions ------------------------------------------------------
       case PtgKind::Func: {
         ASSIGN_OR_RETURN(auto id, read_u16(cursor));
-        const XlsbFuncEntry* entry = lookup_func_by_id(id);
+        const parser::XlsbFuncEntry* entry = parser::lookup_func_by_id(id);
         if (entry == nullptr) {
           return make_error(FormulonErrorCode::kIoXlsbUnsupportedPtg, "xlsb PtgFunc unknown function id",
                             std::string(kCtx) + " id=" + std::to_string(id));
@@ -1384,7 +1384,7 @@ Expected<parser::AstNode*, Error> decode_ptgs(
           stack.push_back(call);
           break;
         }
-        const XlsbFuncEntry* entry = lookup_func_by_id(id);
+        const parser::XlsbFuncEntry* entry = parser::lookup_func_by_id(id);
         if (entry == nullptr) {
           return make_error(FormulonErrorCode::kIoXlsbUnsupportedPtg, "xlsb PtgFuncVar unknown function id",
                             std::string(kCtx) + " id=" + std::to_string(id));

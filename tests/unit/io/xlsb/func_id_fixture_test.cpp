@@ -26,9 +26,9 @@
 
 #include "cell.h"
 #include "gtest/gtest.h"
-#include "io/xlsb/func_id_table.h"
 #include "io/xlsb/reader.h"
 #include "io/zip_reader.h"
+#include "parser/func_id_table.h"
 #include "sheet.h"
 #include "value.h"
 #include "workbook.h"
@@ -152,9 +152,9 @@ TEST(XlsbFuncIdFixture, EveryResolvedNameLooksUpBackToTheSameRow) {
     if (callee.empty() || callee == "ISO.CEILING") {
       continue;
     }
-    const XlsbFuncEntry* by_name = lookup_func_by_name(callee);
+    const parser::XlsbFuncEntry* by_name = parser::lookup_func_by_name(callee);
     ASSERT_NE(by_name, nullptr) << "row " << (row + 1U) << " callee " << callee;
-    const XlsbFuncEntry* by_id = lookup_func_by_id(by_name->id);
+    const parser::XlsbFuncEntry* by_id = parser::lookup_func_by_id(by_name->id);
     ASSERT_NE(by_id, nullptr) << "id " << by_name->id;
     EXPECT_EQ(std::string(by_id->name), callee);
   }

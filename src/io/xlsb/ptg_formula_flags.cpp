@@ -11,12 +11,12 @@
 #include <vector>
 
 #include "io/future_functions.h"
-#include "io/xlsb/func_id_table.h"
 #include "io/xlsb/ptg_operand_class.h"
 #include "io/xlsb/ptg_writer.h"
 #include "parser/ast.h"
 #include "parser/ast_format.h"
 #include "parser/formula_prefix.h"
+#include "parser/func_id_table.h"
 #include "utils/arena.h"
 #include "utils/strings.h"
 
@@ -68,7 +68,7 @@ bool MarksDynamic(Shapes& shapes, const parser::AstNode& node, Slot slot, bool r
       const bool builtin = !shapes.bound(node.as_call_name()) && IsBuiltin(name);
       for (std::uint32_t i = 0; i < node.as_call_arity(); ++i) {
         // A LAMBDA's arguments are bound whole.
-        const Slot arg = builtin ? Slot{xlsb_parameter_class(name, i), false} : Slot{};
+        const Slot arg = builtin ? Slot{parser::xlsb_parameter_class(name, i), false} : Slot{};
         if ((builtin && Shapes::lifts_argument(name, i, arg.letter, shapes.of(node.as_call_arg(i)))) ||
             MarksDynamic(shapes, node.as_call_arg(i), arg, false)) {
           return true;
@@ -176,7 +176,7 @@ class LegacyIntersections {
         // ROW and COLUMN over several cells give one value to an `S` parameter (`SUM(@ROW(A1:A3))`), and an array
         // a built-in always returns gives one to a reference parameter outside an array context (`N(@SEQUENCE(3))`).
         value_slot = value_slot || (slot.letter == 'S' && IsOneOf(name, {"ROW", "COLUMN"})) ||
-                     (slot.letter == 'R' && !array_ok_ && xlsb_returns_array(name));
+                     (slot.letter == 'R' && !array_ok_ && parser::xlsb_returns_array(name));
       }
     }
     // An array of references can never be an array where Excel 365 alone takes one
@@ -302,8 +302,8 @@ class LegacyIntersections {
         continue;
       }
       Use arg_use{false, param.letter != 'V' && param.letter != 'F'};
-      arg_use.iterated = builtin && call_array_ok && xlsb_iterates_references(name, i);
-      arg_use.narrowed = builtin && param.letter == 'V' && xlsb_parameter_class(name, i) != 'V';
+      arg_use.iterated = builtin && call_array_ok && parser::xlsb_iterates_references(name, i);
+      arg_use.narrowed = builtin && param.letter == 'V' && parser::xlsb_parameter_class(name, i) != 'V';
       arg_use.forced_by_array_parameter = param.letter == 'X' && !forced_outside && !array_operand;
       walk(arg, param, false, false, arg_use);
     }
@@ -378,7 +378,7 @@ bool ValueSetsCalcExp(const parser::AstNode& node, const parser::ParenCounts& pa
     case NodeKind::Call: {
       // A call through a name (a LAMBDA, or one Excel does not know) counts as a LAMBDA call.
       const std::string_view name = canonical_function_name(node.as_call_name());
-      return !IsBuiltin(name) || xlsb_sets_calc_exp(name);
+      return !IsBuiltin(name) || parser::xlsb_sets_calc_exp(name);
     }
     case NodeKind::LetBinding:
     case NodeKind::Lambda:

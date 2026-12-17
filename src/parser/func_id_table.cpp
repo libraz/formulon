@@ -11,7 +11,7 @@
 // pad it out with guessed ids, because a wrong id substitutes a
 // different function in both directions.
 
-#include "io/xlsb/func_id_table.h"
+#include "parser/func_id_table.h"
 
 #include <algorithm>
 #include <array>
@@ -26,8 +26,7 @@
 #include "utils/strings.h"
 
 namespace formulon {
-namespace io {
-namespace xlsb {
+namespace parser {
 namespace {
 
 /// Sentinel for "no documented upper bound" used by variadic functions.
@@ -639,6 +638,5 @@ bool xlsb_sets_calc_exp(std::string_view name) {
   return kCalcExp.find(EntryPrefix(name) + "|") != std::string_view::npos;
 }
 
-}  // namespace xlsb
-}  // namespace io
+}  // namespace parser
 }  // namespace formulon

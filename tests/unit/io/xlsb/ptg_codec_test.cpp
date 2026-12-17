@@ -14,12 +14,12 @@
 #include "eval/tree_walker_lazy_table.h"
 #include "gtest/gtest.h"
 #include "io/future_functions.h"
-#include "io/xlsb/func_id_table.h"
 #include "io/xlsb/ptg_reader.h"
 #include "io/xlsb/ptg_writer.h"
 #include "io/xlsb/record_writer.h"
 #include "parser/ast.h"
 #include "parser/ast_format.h"
+#include "parser/func_id_table.h"
 #include "parser/parser.h"
 #include "ptg_codec_test_helpers.h"
 #include "utils/arena.h"
@@ -403,7 +403,7 @@ TEST(XlsbPtgCodec, EveryBuiltinHasAnXlsbEncoding) {
   std::vector<std::string> missing;
   auto check = [&missing](std::string_view name) {
     const std::string_view stored = canonical_function_name(name);
-    if (lookup_func_by_name(stored) == nullptr && !xlsb_uses_hidden_name(stored) &&
+    if (parser::lookup_func_by_name(stored) == nullptr && !xlsb_uses_hidden_name(stored) &&
         classify_storage_prefix(stored) == parser::StoragePrefixKind::None) {
       missing.emplace_back(name);
     }
@@ -446,7 +446,7 @@ TEST(XlsbPtgCodec, EveryBuiltinParameterClassIsMeasured) {
       return;
     }
     for (std::uint32_t i = 0; i < 8U && i < max_arity; ++i) {
-      if (xlsb_parameter_class(stored, i) != 'V') {
+      if (parser::xlsb_parameter_class(stored, i) != 'V') {
         return;
       }
     }

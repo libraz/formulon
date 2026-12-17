@@ -22,12 +22,12 @@
 #include "io/ooxml/part_dom.h"
 #include "io/ooxml_defs.h"
 #include "io/rich_values.h"
-#include "io/xlsb/func_id_table.h"
 #include "io/xlsb/ptg.h"
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
 #include "io/xsd_int.h"
 #include "parser/ast.h"
+#include "parser/func_id_table.h"
 #include "pivot/pivot_table.h"
 #include "pugixml.hpp"
 #include "sheet.h"
@@ -120,7 +120,7 @@ RichError SpillValue(std::uint32_t col_offset, std::uint32_t rw_offset, std::uin
 
 // The function id the measured table is keyed by, or 0 when the function is in neither table.
 std::uint16_t FunctionId(std::string_view name) {
-  if (const xlsb::XlsbFuncEntry* entry = xlsb::lookup_func_by_name(name)) {
+  if (const parser::XlsbFuncEntry* entry = parser::lookup_func_by_name(name)) {
     return entry->id;
   }
   const std::uint16_t* begin = std::begin(kRichValueIftabNameOffsets);

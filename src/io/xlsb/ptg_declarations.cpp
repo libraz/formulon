@@ -13,12 +13,12 @@
 #include <vector>
 
 #include "io/future_functions.h"
-#include "io/xlsb/func_id_table.h"
 #include "io/xlsb/ptg_list.h"
 #include "io/xlsb/ptg_targets.h"
 #include "io/xlsb/ptg_writer.h"
 #include "parser/ast.h"
 #include "parser/formula_prefix.h"
+#include "parser/func_id_table.h"
 #include "parser/reference.h"
 #include "sheet_name.h"
 #include "utils/strings.h"
@@ -184,7 +184,7 @@ void CollectNamesScoped(const parser::AstNode& node, std::vector<std::string>& n
         add(xlsb_hidden_function_name(name));
       } else if (udf_storage_call_is_known(node.as_call_name())) {
         add(node.as_call_name());
-      } else if (lookup_func_by_name(name) == nullptr &&
+      } else if (parser::lookup_func_by_name(name) == nullptr &&
                  (!InParamScope(scope, node.as_call_name()) || udf_prefix_binds_parameter)) {
         if (mode == NameCollectMode::kPtg) {
           if (udf_prefix_binds_parameter) {
@@ -325,7 +325,7 @@ bool udf_storage_call_is_known(std::string_view name) {
   }
   const std::string_view bare = name.substr(parser::kUdfPrefix.size());
   const std::string_view canonical = canonical_function_name(bare);
-  return lookup_func_by_name(canonical) != nullptr || UsesHiddenNameRoute(canonical);
+  return parser::lookup_func_by_name(canonical) != nullptr || UsesHiddenNameRoute(canonical);
 }
 
 std::string_view xlsb_addin_function_name(std::string_view name) {

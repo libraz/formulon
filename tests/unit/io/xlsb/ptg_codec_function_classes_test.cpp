@@ -12,12 +12,12 @@
 #include "eval/tree_walker.h"
 #include "gtest/gtest.h"
 #include "io/future_functions.h"
-#include "io/xlsb/func_id_table.h"
 #include "io/xlsb/ptg_reader.h"
 #include "io/xlsb/ptg_writer.h"
 #include "io/xlsb/record_writer.h"
 #include "parser/ast.h"
 #include "parser/ast_format.h"
+#include "parser/func_id_table.h"
 #include "parser/parser.h"
 #include "ptg_codec_test_helpers.h"
 #include "utils/arena.h"
@@ -75,17 +75,17 @@ TEST(XlsbPtgCodec, ArgumentClassesFollowTheParameter) {
   }
 }
 TEST(XlsbPtgCodec, ParameterClassTailRepeats) {
-  EXPECT_EQ(xlsb_parameter_class("SUMPRODUCT", 7), 'F');
+  EXPECT_EQ(parser::xlsb_parameter_class("SUMPRODUCT", 7), 'F');
   const char sumifs[] = "RRVRVRV";
   for (std::uint32_t i = 0; i < 7U; ++i) {
-    EXPECT_EQ(xlsb_parameter_class("sumifs", i), sumifs[i]) << i;
+    EXPECT_EQ(parser::xlsb_parameter_class("sumifs", i), sumifs[i]) << i;
     // Every criteria-pair function takes its later ranges as references too.
-    EXPECT_EQ(xlsb_parameter_class("AVERAGEIFS", i), sumifs[i]) << i;
-    EXPECT_EQ(xlsb_parameter_class("MAXIFS", i), sumifs[i]) << i;
-    EXPECT_EQ(xlsb_parameter_class("MINIFS", i), sumifs[i]) << i;
+    EXPECT_EQ(parser::xlsb_parameter_class("AVERAGEIFS", i), sumifs[i]) << i;
+    EXPECT_EQ(parser::xlsb_parameter_class("MAXIFS", i), sumifs[i]) << i;
+    EXPECT_EQ(parser::xlsb_parameter_class("MINIFS", i), sumifs[i]) << i;
   }
-  EXPECT_EQ(xlsb_parameter_class("ABS", 0), 'V');
-  EXPECT_EQ(xlsb_parameter_class("NOT.A.FUNCTION", 3), 'V');
+  EXPECT_EQ(parser::xlsb_parameter_class("ABS", 0), 'V');
+  EXPECT_EQ(parser::xlsb_parameter_class("NOT.A.FUNCTION", 3), 'V');
 }
 TEST(XlsbPtgCodec, ReferenceOperationCalleeMatchesExcelBytes) {
   const EncodedFormula union_call = EncodeOnSheet1("(A1,B1)(1)", PtgRootClass::kValue);

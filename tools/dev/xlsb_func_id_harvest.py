@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Harvests MS-XLSB function ids for native Excel built-ins from Excel itself.
 
-`src/io/xlsb/func_id_table.cpp` maps a 16-bit function id to a name in both
+`src/parser/func_id_table.cpp` maps a 16-bit function id to a name in both
 directions: the reader resolves `PtgFunc(id)` / `PtgFuncVar(id)` to a name and
 the writer does the reverse. A wrong id is therefore a silent substitution of
 a different function, so no id in that table may come from recollection. This
@@ -717,9 +717,9 @@ def emit_rows(resolved: List[Dict[str, object]]) -> List[str]:
 
 
 def current_table() -> Dict[int, str]:
-    """Parses the ids already present in `src/io/xlsb/func_id_table.cpp`."""
+    """Parses the ids already present in `src/parser/func_id_table.cpp`."""
 
-    path = os.path.join(REPO_ROOT, "src", "io", "xlsb", "func_id_table.cpp")
+    path = os.path.join(REPO_ROOT, "src", "parser", "func_id_table.cpp")
     with open(path, encoding="utf-8") as fh:
         text = fh.read()
     return {int(i): n for i, n in re.findall(r'\{(\d+),\s*"([A-Z0-9_.]+)"', text)}
@@ -775,7 +775,7 @@ _CLASS_LETTER = {0x20: "R", 0x40: "V", 0x60: "A"}
 def table_rows() -> List[Tuple[str, int, int]]:
     """`(name, arg_min, arg_max)` of every `func_id_table.cpp` row."""
 
-    path = os.path.join(REPO_ROOT, "src", "io", "xlsb", "func_id_table.cpp")
+    path = os.path.join(REPO_ROOT, "src", "parser", "func_id_table.cpp")
     with open(path, encoding="utf-8") as fh:
         text = fh.read()
     rows = re.findall(r'\{\d+,\s*"([A-Z0-9_.]+)",\s*(\d+),\s*(kVariadicMax|\d+),', text)

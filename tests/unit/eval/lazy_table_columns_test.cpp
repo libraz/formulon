@@ -14,7 +14,7 @@
 #include "eval/tree_walker.h"
 #include "eval/tree_walker_lazy_table.h"
 #include "gtest/gtest.h"
-#include "io/xlsb/func_id_table.h"
+#include "parser/func_id_table.h"
 #include "parser/parser.h"
 #include "util/test_eval_helpers.h"
 #include "utils/arena.h"
@@ -103,7 +103,7 @@ TEST(LazyTableColumns, ReferenceOnlyParametersAreReferenceClassInTheStorageTable
     const LazyEntry* entry = find_lazy_entry(*p);
     for (std::uint32_t i = 0; i < kMaxProbedIndex; ++i) {
       if (param_in_set(entry->ref_params, i)) {
-        EXPECT_EQ(io::xlsb::xlsb_parameter_class(*p, i), 'R') << *p << " parameter " << i;
+        EXPECT_EQ(parser::xlsb_parameter_class(*p, i), 'R') << *p << " parameter " << i;
       }
     }
   }

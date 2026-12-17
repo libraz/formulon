@@ -16,15 +16,14 @@
 //   * [MS-XLSB] §2.5.97.74 (PtgFunc) and §2.5.97.75 (PtgFuncVar)
 //   * [MS-XLS] §2.5.198.16 (Cetab — historical id assignments)
 
-#ifndef FORMULON_IO_XLSB_FUNC_ID_TABLE_H_
-#define FORMULON_IO_XLSB_FUNC_ID_TABLE_H_
+#ifndef FORMULON_PARSER_FUNC_ID_TABLE_H_
+#define FORMULON_PARSER_FUNC_ID_TABLE_H_
 
 #include <cstdint>
 #include <string_view>
 
 namespace formulon {
-namespace io {
-namespace xlsb {
+namespace parser {
 
 /// One row of the function-id mapping.
 ///
@@ -108,8 +107,7 @@ bool xlsb_returns_array(std::string_view name);
 /// `name_sets_calc_exp`), whatever the call's arguments.
 bool xlsb_sets_calc_exp(std::string_view name);
 
-}  // namespace xlsb
-}  // namespace io
+}  // namespace parser
 }  // namespace formulon
 
-#endif  // FORMULON_IO_XLSB_FUNC_ID_TABLE_H_
+#endif  // FORMULON_PARSER_FUNC_ID_TABLE_H_

@@ -29,7 +29,7 @@ using parser::StoragePrefixKind;
 // ---------------------------------------------------------------------------
 // Functions native since Excel 2007 or earlier keep their bare spelling.
 // The Analysis ToolPak group Excel 2007 absorbed is the interesting part:
-// none of it has an entry in `io/xlsb/func_id_table.h`, so a classifier
+// none of it has an entry in `parser/func_id_table.h`, so a classifier
 // keyed on that table would prefix all of it and real Excel would render
 // every one as #NAME?.
 // ---------------------------------------------------------------------------

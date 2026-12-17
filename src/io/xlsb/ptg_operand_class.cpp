@@ -10,10 +10,10 @@
 #include <utility>
 
 #include "io/future_functions.h"
-#include "io/xlsb/func_id_table.h"
 #include "io/xlsb/ptg_list.h"
 #include "io/xlsb/ptg_targets.h"
 #include "parser/ast.h"
+#include "parser/func_id_table.h"
 #include "utils/a1_ref.h"
 #include "utils/strings.h"
 
@@ -72,7 +72,7 @@ std::uint8_t SlotClass(Slot slot, bool area, PtgEvaluation evaluation) {
 }
 
 bool IsBuiltin(std::string_view name) {
-  return lookup_func_by_name(name) != nullptr || UsesHiddenNameRoute(name);
+  return parser::lookup_func_by_name(name) != nullptr || UsesHiddenNameRoute(name);
 }
 
 Shape Shapes::of(const parser::AstNode& node) {
@@ -141,7 +141,7 @@ Shape Shapes::of(const parser::AstNode& node) {
 }
 
 char Shapes::parameter_class(std::string_view name, std::uint32_t index) const {
-  return lifting_ ? xlsb_parameter_class(name, index) : xlsb_legacy_parameter_class(name, index);
+  return lifting_ ? parser::xlsb_parameter_class(name, index) : parser::xlsb_legacy_parameter_class(name, index);
 }
 
 const std::pair<std::string_view, Shape>* Shapes::binding(const parser::AstNode& node) const {
@@ -323,7 +323,7 @@ Shape Shapes::call_shape(const parser::AstNode& node) {
     }
     return Shape::kReference;
   }
-  return xlsb_returns_array(name) ? Shape::kArray : Shape::kScalar;
+  return parser::xlsb_returns_array(name) ? Shape::kArray : Shape::kScalar;
 }
 
 }  // namespace detail

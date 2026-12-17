@@ -5,11 +5,10 @@
 #include <string_view>
 
 #include "gtest/gtest.h"
-#include "io/xlsb/func_id_table.h"
+#include "parser/func_id_table.h"
 
 namespace formulon {
-namespace io {
-namespace xlsb {
+namespace parser {
 namespace {
 
 TEST(XlsbFuncId, TableIsSortedById) {
@@ -145,6 +144,5 @@ TEST(XlsbFuncId, ArityMetadataMatchesExpectations) {
 }
 
 }  // namespace
-}  // namespace xlsb
-}  // namespace io
+}  // namespace parser
 }  // namespace formulon

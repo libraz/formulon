@@ -6,7 +6,6 @@
 #include <vector>
 
 #include "io/future_functions.h"
-#include "io/xlsb/func_id_table.h"
 #include "io/xlsb/ptg.h"
 #include "io/xlsb/ptg_encoder.h"
 #include "io/xlsb/ptg_operand_class.h"
@@ -14,6 +13,7 @@
 #include "io/xlsb/ptg_writer.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_writer.h"
+#include "parser/func_id_table.h"
 #include "utils/status_macros.h"
 #include "utils/strings.h"
 
@@ -65,7 +65,7 @@ Expected<void, Error> Encoder::emit_call(const parser::AstNode& node) {
                                      : measured_calls_ ? result_class
                                                        : kPtgValueClass);
   }
-  const XlsbFuncEntry* entry = lookup_func_by_name(name);
+  const parser::XlsbFuncEntry* entry = parser::lookup_func_by_name(name);
   if (entry == nullptr && find_name_key(name_table_, record_name) != name_table_.end()) {
     return emit_name_call(node, name_call_class, record_name);
   }
@@ -161,7 +161,7 @@ std::string_view Encoder::callee_record_name(std::string_view raw_name) const {
 }
 
 Expected<void, Error> Encoder::emit_call_arg(const parser::AstNode& node, std::string_view name, std::uint32_t i) {
-  next_slot_ = Slot{xlsb_parameter_class(name, i), false};
+  next_slot_ = Slot{parser::xlsb_parameter_class(name, i), false};
   RETURN_IF_ERROR(emit(node.as_call_arg(i)));
   if (i + 1U == node.as_call_arity()) {
     emit_space(node, parser::WhitespaceSlot::kBeforeClose);
@@ -230,7 +230,7 @@ Expected<void, Error> Encoder::emit_implicit_intersection(const parser::AstNode&
                                     : in_array_operand_ ? kPtgArrayClass
                                                         : kPtgValueClass;
   RETURN_IF_ERROR(emit_hidden_callee("SINGLE"));
-  next_slot_ = Slot{array_mode ? 'R' : xlsb_parameter_class("SINGLE", 0), false};
+  next_slot_ = Slot{array_mode ? 'R' : parser::xlsb_parameter_class("SINGLE", 0), false};
   RETURN_IF_ERROR(emit(node.as_implicit_intersection_operand()));
   emit_u8(out_, ClassedPtg(kPtgFuncVar, result_class));  // PtgFuncVar result
   emit_u8(out_, 2);                                      // cparams: name-ref + the operand

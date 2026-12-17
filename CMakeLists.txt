@@ -282,7 +282,6 @@ set(FORMULON_CORE_SOURCES
   src/io/xlsb/external_link_writer.cpp
   src/io/xlsb/feature_formula.cpp
   src/io/xlsb/frt_formula.cpp
-  src/io/xlsb/func_id_table.cpp
   src/io/xlsb/hyperlink_records.cpp
   src/io/xlsb/ignored_error_records.cpp
   src/io/xlsb/view_records.cpp
@@ -357,6 +356,7 @@ set(FORMULON_CORE_SOURCES
   src/parser/ast.cpp
   src/parser/ast_factory.cpp
   src/parser/ast_query.cpp
+  src/parser/func_id_table.cpp
   src/parser/reference.cpp
   src/parser/ast_dump.cpp
   src/parser/ast_format.cpp

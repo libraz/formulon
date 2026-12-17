@@ -12,7 +12,7 @@
 // through this module.
 //
 // The prefixed set is enumerated by name. It is deliberately NOT derived
-// from the absence of an id in `io/xlsb/func_id_table.h`: that table is
+// from the absence of an id in `parser/func_id_table.h`: that table is
 // grown incrementally, so a missing id says nothing about when the
 // function was introduced. Inferring "future" from it prefixes the
 // Analysis ToolPak set that Excel 2007 made native (MROUND, YEARFRAC,
@@ -89,7 +89,7 @@ std::string storage_function_name(std::string_view canonical_name);
 /// and neither can be derived from the other.
 ///
 /// Membership is enumerated and requires a decoded observation of a
-/// real Excel-produced `.xlsb` — the same bar `io/xlsb/func_id_table.h`
+/// real Excel-produced `.xlsb` — the same bar `parser/func_id_table.h`
 /// sets for an id. Absence of an id from `func_id_table` is NOT
 /// evidence of membership: that table is grown incrementally, so
 /// treating "no id yet" as "Excel has no id" would write a hidden
