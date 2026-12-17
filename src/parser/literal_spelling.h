@@ -85,8 +85,8 @@ struct EnteredNames {
   /// resolves to. `sheet` is the unquoted sheet a defined name is qualified
   /// with (`Sheet1!Name`), empty otherwise.
   OwnName (*own)(const void* ctx, EnteredNameKind kind, std::string_view typed, std::string_view sheet);
-  /// The spelling of a call of the unknown function `typed`: the first one
-  /// the workbook has seen, `typed` itself when it is the first (and is
+  /// The spelling of the unknown function or name `typed`: the first one the
+  /// workbook has seen, `typed` itself when it is the first (and is
   /// remembered as such).
   std::string_view (*unknown_name)(const void* ctx, std::string_view typed);
   const void* ctx;
@@ -121,11 +121,9 @@ std::string bind_unknown_qualifiers(std::string_view formula, const UnknownQuali
 /// table of a structured reference respelled to what they name, a qualifier
 /// quoted only where needed, a qualified name its sheet does not define
 /// requalified as `[0]!` when it is a workbook-scope name; every use of a LET / LAMBDA parameter in the
-/// spelling of its definition; an unknown function as `unknown_name` spells
-/// it. With `link`, unknown qualifiers are first bound by
-/// `bind_unknown_qualifiers`. A name that
-/// resolves to nothing, string
-/// literals, the inside of structured-reference brackets, external
+/// spelling of its definition; an unknown function, or a name unqualified or
+/// qualified by a local sheet, as `unknown_name` spells it. With `link`, unknown qualifiers are first bound by
+/// `bind_unknown_qualifiers`. String literals, the inside of structured-reference brackets, external
 /// qualifiers and whitespace are copied verbatim; a 3-D qualifier is
 /// respelled only when neither sheet needs quotes. Nothing is validated.
 std::string spell_entered_names(std::string_view formula, const EnteredNames& names);

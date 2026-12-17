@@ -284,6 +284,13 @@ std::string_view name_qualifier(const std::vector<Token>& tokens, std::size_t i)
                                                                                               : std::string_view();
 }
 
+// True when the name at `i` is qualified by a sheet of this workbook.
+bool local_qualifier(const std::vector<Token>& tokens, std::size_t i, const EnteredNames& names) {
+  const std::string_view sheet = name_qualifier(tokens, i);
+  return !sheet.empty() && sheet != detail::kSelfBookBracket &&
+         !names.own(names.ctx, EnteredNameKind::kSheet, sheet, {}).spelling.empty();
+}
+
 // True when the qualified reference whose `!` is at `bang` is an operand of
 // a `:` the parser takes no external reference in: the qualifier follows a
 // `:`, or a `:` follows its cell, area or name.
@@ -745,6 +752,9 @@ std::string spell_entered_names(std::string_view entered, const EnteredNames& na
                                                .spelling;
       if (!own.empty()) {
         replace(token, own);
+      } else if (!table && (!qualified || local_qualifier(tokens, i, names))) {
+        // An unknown name shares the workbook's first-spelling table with unknown calls.
+        replace(token, names.unknown_name(names.ctx, token.lexeme));
       }
     }
   }

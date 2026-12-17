@@ -630,7 +630,7 @@ TEST(SpellEnteredNames, RespellsSheetQualifiers) {
   EXPECT_EQ(SpellNames("=nosuch!a1"), "=nosuch!A1");
 }
 
-TEST(SpellEnteredNames, FoldsParametersAndUnknownCallsToTheirFirstSpelling) {
+TEST(SpellEnteredNames, FoldsParametersAndUnknownNamesToTheirFirstSpelling) {
   EXPECT_EQ(SpellNames("=let(Xy,1,xY+1)"), "=LET(Xy,1,Xy+1)");
   EXPECT_EQ(SpellNames("=let(x,1,X+1)"), "=LET(x,1,x+1)");
   EXPECT_EQ(SpellNames("=lambda(Ab,aB+1)(2)"), "=LAMBDA(Ab,Ab+1)(2)");
@@ -643,6 +643,12 @@ TEST(SpellEnteredNames, FoldsParametersAndUnknownCallsToTheirFirstSpelling) {
   UnknownNames calls;
   EXPECT_EQ(SpellNames("=IFERROR(foo(1),0)", &calls), "=IFERROR(foo(1),0)");
   EXPECT_EQ(SpellNames("=IFERROR(FOO(1),0)", &calls), "=IFERROR(foo(1),0)");
+  // result9.json Z1-Z4: an unknown name shares the table with calls; result10.json X4/X5 a local-sheet-qualified one.
+  EXPECT_EQ(SpellNames("=FOO+1", &calls), "=foo+1");
+  EXPECT_EQ(SpellNames("=bar+1", &calls), "=bar+1");
+  EXPECT_EQ(SpellNames("=BAR(1)", &calls), "=bar(1)");
+  EXPECT_EQ(SpellNames("=Sheet1!undefq+1", &calls), "=Sheet1!undefq+1");
+  EXPECT_EQ(SpellNames("=SHEET1!UNDEFQ+2", &calls), "=Sheet1!undefq+2");
 }
 
 // Local sheets A, B, C; the external book `/d/[X.xlsx]` lists P then Q.

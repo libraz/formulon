@@ -701,8 +701,8 @@ struct fm_workbook {
 
   void clear_cell_enumeration_cache() noexcept { cell_enumeration_cache = {}; }
 
-  // The first spelling of each unknown function name the workbook has seen,
-  // which an entered call takes (Excel decides it workbook-wide).
+  // The first spelling of each unknown function or name the workbook has seen,
+  // which an entered call or name takes (Excel decides it workbook-wide).
   mutable formulon::eval::EnteredSpellings entered_spellings;
 
   // Storage behind every borrowed field `fm_sheet_get_cf_rule_at` fills. They are

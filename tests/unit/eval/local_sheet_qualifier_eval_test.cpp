@@ -311,5 +311,168 @@ TEST(LocalSheetQualifierThreeDName, ALoadedLinkIndexAfterAColonReadsAsTheEntered
   EXPECT_EQ(wb.ingest_stored_formula("=SUM(Sheet1:[1]!nm)", Workbook::FormulaSource::kEntered), stored);
 }
 
+// Enters each step in order and checks the stored text: a cell formula down column A of sheet 0, or a defined-name
+// body.
+struct SpellingStep {
+  bool body;
+  const char* typed;
+  const char* stored;
+};
+
+void ExpectStoredInOrder(Workbook& wb, eval::EnteredSpellings& spellings, const std::vector<SpellingStep>& steps) {
+  std::uint32_t row = 0;
+  for (const SpellingStep& step : steps) {
+    std::string stored;
+    parser::ParseFailure failure;
+    const eval::EntryResult result =
+        step.body ? eval::enter_name_body(wb, spellings, step.typed, &stored, &failure)
+                  : eval::enter_cell_formula(wb, spellings, 0, row, 0, step.typed, &stored, &failure);
+    ASSERT_EQ(result, eval::EntryResult::kStored) << step.typed;
+    EXPECT_EQ(stored, step.stored) << step.typed;
+    if (!step.body) {
+      ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, row, 0, stored))) << stored;
+      ++row;
+    }
+  }
+}
+
+// result9.json part 1 (Z1-Z6): unknown calls and unknown names share one first-spelling table.
+TEST(EnteredSpellingUnknownNames, CallsAndNamesShareTheFirstSpelling) {
+  Workbook wb = Workbook::create();
+  eval::EnteredSpellings spellings;
+  ExpectStoredInOrder(wb, spellings,
+                      {{false, "=foo(1)", "=foo(1)"},
+                       {false, "=FOO+1", "=foo+1"},
+                       {false, "=bar+1", "=bar+1"},
+                       {false, "=BAR(1)", "=bar(1)"},
+                       {false, "=baz+1", "=baz+1"},
+                       {false, "=BAZ+2", "=baz+2"}});
+}
+
+// result10.json X4-X13: a sheet-qualified unknown name shares the table, and the key folds non-ASCII and
+// full-width letters, for names and calls alike.
+TEST(EnteredSpellingUnknownNames, TheKeyFoldsQualifiedNonAsciiAndFullWidthSpellings) {
+  Workbook wb = Workbook::create();
+  eval::EnteredSpellings spellings;
+  ExpectStoredInOrder(wb, spellings,
+                      {{false, "=Sheet1!undefq+1", "=Sheet1!undefq+1"},
+                       {false, "=SHEET1!UNDEFQ+2", "=Sheet1!undefq+2"},
+                       {false, "=\xC3\xA4name+1", "=\xC3\xA4name+1"},
+                       {false, "=\xC3\x84NAME+2", "=\xC3\xA4name+2"},
+                       {false, "=\xEF\xBD\x86\xEF\xBD\x8F\xEF\xBD\x8F\xEF\xBD\x8E+1",
+                        "=\xEF\xBD\x86\xEF\xBD\x8F\xEF\xBD\x8F\xEF\xBD\x8E+1"},
+                       {false, "=\xEF\xBC\xA6\xEF\xBC\xAF\xEF\xBC\xAF\xEF\xBC\xAE+2",
+                        "=\xEF\xBD\x86\xEF\xBD\x8F\xEF\xBD\x8F\xEF\xBD\x8E+2"},
+                       {false,
+                        "=\xC3\xA4"
+                        "call(1)",
+                        "=\xC3\xA4"
+                        "call(1)"},
+                       {false,
+                        "=\xC3\x84"
+                        "CALL(1)",
+                        "=\xC3\xA4"
+                        "call(1)"},
+                       {false, "=\xEF\xBD\x86\xEF\xBD\x8F\xEF\xBD\x8F\xEF\xBD\x83(1)",
+                        "=\xEF\xBD\x86\xEF\xBD\x8F\xEF\xBD\x8F\xEF\xBD\x83(1)"},
+                       {false, "=\xEF\xBC\xA6\xEF\xBC\xAF\xEF\xBC\xAF\xEF\xBC\xA3(1)",
+                        "=\xEF\xBD\x86\xEF\xBD\x8F\xEF\xBD\x8F\xEF\xBD\x83(1)"}});
+}
+
+// result10.json X14 and `nbody2`: a defined-name body is an entry site of the same table, before or after a cell.
+TEST(EnteredSpellingUnknownNames, NameBodiesAndCellsShareTheTableInEntryOrder) {
+  Workbook wb = Workbook::create();
+  eval::EnteredSpellings spellings;
+  ExpectStoredInOrder(wb, spellings,
+                      {{true, "=undefbody+1", "=undefbody+1"},
+                       {false, "=UNDEFBODY+2", "=undefbody+2"},
+                       {false, "=undefcell+1", "=undefcell+1"},
+                       {true, "=UNDEFCELL+5", "=undefcell+5"}});
+}
+
+// result9.json Z9-Z11: after a reopen the table is rebuilt from the stored formulas, a call's spelling included;
+// a fresh table over formulas already in the book stands in for the reopen.
+TEST(EnteredSpellingUnknownNames, AReopenedBookTakesTheStoredSpellings) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 0, 0, "=foo(1)")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 1, 0, "=baz+1")));
+  eval::EnteredSpellings spellings;
+  std::uint32_t row = 2;
+  for (const auto& [typed, expected] : std::vector<std::pair<const char*, const char*>>{
+           {"=BAZ+3", "=baz+3"}, {"=FOO+5", "=foo+5"}, {"=Zed+1", "=Zed+1"}}) {
+    std::string stored;
+    parser::ParseFailure failure;
+    ASSERT_EQ(eval::enter_cell_formula(wb, spellings, 0, row++, 0, typed, &stored, &failure),
+              eval::EntryResult::kStored);
+    EXPECT_EQ(stored, expected) << typed;
+  }
+}
+
+// A book with the probe10.py setup: Sheet1!A1:A3 = 1..3, Sheet2!A1:A3 = 10..30, `My Sheet`!A1:A3 = 100..300.
+Workbook Probe10Book() {
+  Workbook wb = Workbook::create_empty();
+  wb.add_sheet("Sheet1");
+  wb.add_sheet("Sheet2");
+  wb.add_sheet("My Sheet");
+  for (std::uint32_t r = 0; r < 3U; ++r) {
+    const double v = static_cast<double>(r + 1U);
+    wb.sheet(0).set_cell_value(r, 0, Value::number(v));
+    wb.sheet(1).set_cell_value(r, 0, Value::number(v * 10.0));
+    wb.sheet(2).set_cell_value(r, 0, Value::number(v * 100.0));
+  }
+  EXPECT_TRUE(static_cast<bool>(wb.set_defined_name("nm", "Sheet1!$A$1")));
+  EXPECT_TRUE(static_cast<bool>(wb.set_defined_name("nmrng", "Sheet1!$A$1:$A$3")));
+  EXPECT_TRUE(static_cast<bool>(wb.set_defined_name_scoped("snm", "Sheet2!$A$3", 1)));
+  EXPECT_TRUE(static_cast<bool>(wb.set_defined_name_scoped("snmtwo", "Sheet1!$A$2", 2)));
+  return wb;
+}
+
+// result10.json X26-X28: a qualified name after a call or a qualified cell is stored bare, after a cell with a sheet
+// needing quotes it keeps them.
+TEST(LocalSheetQualifierThreeDName, AQualifiedNameAfterACallOrACellIsStoredAsWritten) {
+  Workbook wb = Probe10Book();
+  const Value value = Value::error(ErrorCode::Value);
+  ExpectEnteredRows(wb, {
+                            {"=SUM(INDEX(A1:A3,1):Sheet2!snm)", "=SUM(INDEX(A1:A3,1):Sheet2!snm)", value},
+                            {"=SUM(A1:'My Sheet'!snmtwo)", "=SUM(A1:'My Sheet'!snmtwo)", Value::number(3.0)},
+                            {"=SUM(Sheet1!A1:Sheet2!snm)", "=SUM(Sheet1!A1:Sheet2!snm)", value},
+                        });
+}
+
+// result10.json X19, X21 and X22, entered at the probe's cells (column X) and stored as `A1:[0]!nmrng`: a
+// self-book name ranged with a cell is a reference to ROWS and OFFSET, and a spill X22 blocks is #SPILL!.
+TEST(LocalSheetQualifierThreeDName, ASelfBookNameRangeIsAReference) {
+  Workbook wb = Probe10Book();
+  const struct {
+    std::uint32_t row;
+    const char* typed;
+    Value expected;
+  } rows[] = {
+      {18, "=ROWS(A1:Sheet2!nmrng)", Value::number(3.0)},
+      {20, "=A1:Sheet2!nmrng", Value::error(ErrorCode::Spill)},
+      {21, "=SUM(OFFSET(A1:Sheet2!nm,1,0))", Value::number(2.0)},
+  };
+  eval::EnteredSpellings spellings;
+  for (const auto& r : rows) {
+    std::string stored;
+    parser::ParseFailure failure;
+    ASSERT_EQ(eval::enter_cell_formula(wb, spellings, 0, r.row, 23, r.typed, &stored, &failure),
+              eval::EntryResult::kStored)
+        << r.typed;
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, r.row, 23, stored))) << stored;
+  }
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  for (const auto& r : rows) {
+    const Value v = wb.sheet(0).cell_at(r.row, 23)->cached_value;
+    if (r.expected.is_error()) {
+      ASSERT_TRUE(v.is_error()) << r.typed << " -> " << v.debug_to_string();
+      EXPECT_EQ(v.as_error(), r.expected.as_error()) << r.typed;
+    } else {
+      ASSERT_TRUE(v.is_number()) << r.typed << " -> " << v.debug_to_string();
+      EXPECT_EQ(v.as_number(), r.expected.as_number()) << r.typed;
+    }
+  }
+}
+
 }  // namespace
 }  // namespace formulon

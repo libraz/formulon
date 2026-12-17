@@ -553,7 +553,7 @@ EntryResult enter_outside_cell(const Workbook& book, EnteredSpellings& spellings
 
 std::string_view EnteredSpellings::record(const void* self, std::string_view typed) {
   auto& spellings = static_cast<const EnteredSpellings*>(self)->spellings_;
-  std::string key = strings::to_ascii_lower(typed);
+  std::string key = collection_names::fold_key(typed);
   for (const auto& [seen_key, spelling] : spellings) {
     if (seen_key == key) {
       return spelling;

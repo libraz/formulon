@@ -35,14 +35,15 @@ class AstNode;
 
 namespace eval {
 
-/// The first spelling of each unknown function name a workbook has seen, by
-/// ASCII lower-case key: an entered call takes it, as Excel decides that
-/// spelling workbook-wide. Filled on first use from the workbook's stored
-/// formulas in Excel's load order (defined names, then each sheet in tab
-/// order, row by row), then from each entry.
+/// The first spelling of each unknown function or defined name a workbook has
+/// seen, keyed by the name fold (`collection_names::fold_key`): an entered call
+/// or name takes it, as Excel decides that spelling workbook-wide. Filled on
+/// first use from the workbook's stored formulas in Excel's load order
+/// (defined names, then each sheet in tab order, row by row), then from each
+/// entry.
 class EnteredSpellings {
  public:
-  /// The spelling an entered call to unknown `typed` takes in `book`.
+  /// The spelling an entered unknown call or name `typed` takes in `book`.
   std::string_view spelling(const Workbook& book, std::string_view typed);
 
  private:
