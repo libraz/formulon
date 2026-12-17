@@ -43,22 +43,11 @@ bool prune_node(AxisHierarchyNode& node, const std::vector<bool>& keep, std::siz
   return !node.children.empty();
 }
 
-std::size_t count_axis_leaves(const AxisHierarchyNode& node) {
-  if (node.children.empty()) {
-    return 1;
-  }
-  std::size_t n = 0;
-  for (const auto& child : node.children) {
-    n += count_axis_leaves(child);
-  }
-  return n;
-}
-
 void collect_axis_leaf_groups(const AxisHierarchyNode& node, std::size_t depth, std::size_t target_depth,
                               std::size_t parent, std::size_t& next_parent, std::size_t& leaf_cursor,
                               std::vector<AxisLeafGroup>& out) {
   if (depth == target_depth || node.children.empty()) {
-    const std::size_t count = count_axis_leaves(node);
+    const std::size_t count = count_node_leaves(node);
     out.push_back({leaf_cursor, count, parent});
     leaf_cursor += count;
     return;
@@ -174,6 +163,17 @@ void collect_paths_at(HierNode& node, const std::vector<HierLevel>& levels, std:
 }
 
 }  // namespace
+
+std::size_t count_node_leaves(const AxisHierarchyNode& node) {
+  if (node.children.empty()) {
+    return 1;
+  }
+  std::size_t n = 0;
+  for (const AxisHierarchyNode& child : node.children) {
+    n += count_node_leaves(child);
+  }
+  return n;
+}
 
 HierNode* insert_path(const PivotCache& cache, const std::vector<HierLevel>& levels, const PivotCacheRecord& record,
                       std::size_t record_index, HierNode& root, std::string_view blank_item_label, bool date1904,

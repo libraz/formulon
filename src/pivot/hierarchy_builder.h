@@ -233,6 +233,9 @@ struct AxisLeafGroup {
   std::size_t parent = 0;
 };
 
+/// The leaves under `node`; a node with no children is one leaf.
+std::size_t count_node_leaves(const AxisHierarchyNode& node);
+
 /// Partitions the (possibly already pruned) axis tree `roots` into its
 /// nodes at `target_depth`, in document order. Grouping is structural: it
 /// does not depend on whether any field displays subtotals.

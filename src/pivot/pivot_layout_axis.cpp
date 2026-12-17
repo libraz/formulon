@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "pivot/hierarchy_builder.h"
 #include "pivot/pivot_layout.h"
 #include "pivot/pivot_layout_internal.h"
 #include "pivot/pivot_result.h"
@@ -35,17 +36,6 @@ void collect_axis_leaves_impl(const AxisHierarchyNode& node, std::vector<std::st
     }
   }
   path.pop_back();
-}
-
-std::size_t count_node_leaves(const AxisHierarchyNode& node) {
-  if (node.children.empty()) {
-    return 1;
-  }
-  std::size_t count = 0;
-  for (const AxisHierarchyNode& child : node.children) {
-    count += count_node_leaves(child);
-  }
-  return count;
 }
 
 }  // namespace
