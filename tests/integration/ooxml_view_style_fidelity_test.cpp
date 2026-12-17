@@ -503,9 +503,9 @@ TEST(CustomIconFidelity, AnAuthoredRuleGetsAnX14Counterpart) {
 }
 
 // Excel stores 3Stars / 3Triangles / 5Boxes only in the x14 extension. The
-// model has no such set, so the rule stays there alone instead of gaining a
-// legacy traffic-light twin, and the model reports no set the file lacks.
-TEST(CustomIconFidelity, AnX14OnlySetTheModelLacksStaysInTheExtensionAlone) {
+// model reads the set, and the save keeps the rule there alone instead of
+// adding a legacy twin that would read as the default traffic lights.
+TEST(CustomIconFidelity, AnX14OnlySetStaysInTheExtensionAlone) {
   const std::string sheet = Worksheet(
       "<sheetData/><extLst><ext uri=\"{78C0D931-6437-407d-A8EE-F0AAD7539E65}\"><x14:conditionalFormattings>"
       "<x14:conditionalFormatting><x14:cfRule type=\"iconSet\" priority=\"1\" "
@@ -515,11 +515,8 @@ TEST(CustomIconFidelity, AnX14OnlySetTheModelLacksStaysInTheExtensionAlone) {
       "<xm:sqref>A1:A3</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst>",
       kX14Ns);
   Workbook loaded = LoadOrDie(BuildPackage(sheet));
-  for (const cf::ConditionalFormat& format : loaded.sheet(0).conditional_formats()) {
-    for (const cf::CFRule& rule : format.rules) {
-      EXPECT_FALSE(rule.icon_set.has_value()) << "the model reports an icon set the file does not name";
-    }
-  }
+  ASSERT_TRUE(loaded.sheet(0).conditional_formats().at(0).rules.at(0).icon_set.has_value());
+  EXPECT_EQ(IconSpec(loaded).name, cf::IconSetName::Three_Stars);
   const std::string xml = ReadPart(SaveOrDie(loaded), "xl/worksheets/sheet1.xml");
   std::size_t rules = 0;
   for (std::size_t at = xml.find("type=\"iconSet\""); at != std::string::npos;
