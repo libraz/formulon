@@ -508,6 +508,32 @@ TEST(PivotTableBridge, RichDataTableMatchesTheXlsxTwinBothWays) {
   }
 }
 
+// lastUpdateFeature is a version-stamped text: any text in the xlsx extension writes and reads back through the
+// version-info block verbatim.
+TEST(PivotTableBridge, AnyUpdateFeatureTextIsCarriedVerbatim) {
+  const std::string root = std::string(FORMULON_FIXTURES_DIR) + "/excel/pivot_rich_records/";
+  const tc::Bytes xlsx = tc::ReadBytes(root + "one_picture.xlsx");
+  const Workbook wb = LoadXlsx(xlsx);
+  const std::map<std::string, TwinTable> twins = TwinTables(wb, xlsx);
+  ASSERT_EQ(twins.size(), 1U);
+  const TwinTable& twin = twins.begin()->second;
+  const std::string saved = "<xxpvi:lastUpdateFeature>RichData</xxpvi:lastUpdateFeature>";
+  for (const std::string text : {"Future &amp; &lt;Next&gt;", ""}) {
+    const std::string future = "<xxpvi:lastUpdateFeature>" + text + "</xxpvi:lastUpdateFeature>";
+    std::unique_ptr<pivot::PivotTable> table = twin.table->clone();
+    std::string& ext = table->mutable_raw_passthrough_xml();
+    const std::size_t at = ext.find(saved);
+    ASSERT_NE(at, std::string::npos) << ext;
+    ext.replace(at, saved.size(), future);
+
+    auto written = pivot_table_to_xlsb(*table, ExcelHost::kMac365, twin.sheet_index);
+    ASSERT_TRUE(written.has_value()) << text << ": " << written.error().message;
+    auto read = pivot_table_from_xlsb(SpanOf(written.value()));
+    ASSERT_TRUE(read.has_value()) << text << ": " << read.error().message;
+    EXPECT_EQ(read.value().raw_passthrough_xml(), ext) << text;
+  }
+}
+
 TEST(PivotTableBridge, EditedTableIsNotWritable) {
   const std::string path = pivot_twins::CorpusPaths().front();
   const auto parts = pivot_twins::Parts(path, kTablePrefix);

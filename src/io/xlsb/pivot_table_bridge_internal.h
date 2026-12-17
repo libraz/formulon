@@ -128,12 +128,14 @@ constexpr std::string_view kView16Ext =
     "<ext uri=\"{747A6164-185A-40DC-8AA5-F01512510D54}\" "
     "xmlns:xpdl=\"http://schemas.microsoft.com/office/spreadsheetml/2016/pivotdefaultlayout\">"
     "<xpdl:pivotTableDefinition16/></ext>";
-/// The version-info extension of a table over rich values, which its xlsb part holds as a version-info block.
+/// The version-info extension, which the xlsb part holds as a version-info block; its lastUpdateFeature text is
+/// spliced in between the parts, verbatim.
 constexpr std::string_view kVersionInfoUri = "{9F748A41-CAEA-4470-BF7A-CE61E8FFA7F9}";
-constexpr std::string_view kVersionInfoExt =
+constexpr std::string_view kVersionInfoExtOpen =
     "<ext uri=\"{9F748A41-CAEA-4470-BF7A-CE61E8FFA7F9}\" "
     "xmlns:xxpvi=\"http://schemas.microsoft.com/office/spreadsheetml/2022/pivotVersionInfo\"><xxpvi:pivotVersionInfo>"
-    "<xxpvi:lastUpdateFeature>RichData</xxpvi:lastUpdateFeature></xxpvi:pivotVersionInfo></ext>";
+    "<xxpvi:lastUpdateFeature>";
+constexpr std::string_view kVersionInfoExtClose = "</xxpvi:lastUpdateFeature></xxpvi:pivotVersionInfo></ext>";
 /// `pivotTableDefinition` extension URIs Office defines beyond the two above
 /// ([MS-XLSX] x15 pivotTableData and pivotTableUISettings). Their records are
 /// unmapped, so a table carrying one is refused; any other URI is one Excel's

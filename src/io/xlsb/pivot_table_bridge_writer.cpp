@@ -29,6 +29,7 @@
 #include "io/xlsb/pivot_table_records.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_writer.h"
+#include "io/xml_escape.h"
 #include "io/xml_utils.h"
 #include "pivot/filter_engine.h"
 #include "pivot/pivot_types.h"
@@ -404,9 +405,9 @@ bool WriteFormats(const pivot::PivotTable& table, PivotTableDoc& doc) {
 
 /// Reads the table extLst into whether SXView14 is written: Excel's two
 /// `<ext>` elements as the reader keeps them, the SXView14 one optional, plus
-/// any extension of a URI Office does not define, which Excel's xlsb save drops. The RichData version-info
-/// extension after them sets `rich_version_info`.
-bool WriteTableExtLst(std::string_view xml, bool& view14, bool& rich_version_info) {
+/// any extension of a URI Office does not define, which Excel's xlsb save drops. The version-info extension after
+/// them sets `last_update_feature` to its text, verbatim.
+bool WriteTableExtLst(std::string_view xml, bool& view14, std::optional<std::string>& last_update_feature) {
   pugi::xml_document doc;
   const pugi::xml_node ext_lst = LoadOne(doc, xml, "extLst");
   const std::optional<std::vector<pugi::xml_node>> exts = ext_lst ? Elements(ext_lst) : std::nullopt;
@@ -414,7 +415,7 @@ bool WriteTableExtLst(std::string_view xml, bool& view14, bool& rich_version_inf
     return false;
   }
   view14 = false;
-  rich_version_info = false;
+  last_update_feature.reset();
   bool view16 = false;
   bool view14_off_seen = false;
   for (const pugi::xml_node& ext : *exts) {
@@ -439,10 +440,20 @@ bool WriteTableExtLst(std::string_view xml, bool& view14, bool& rich_version_inf
       continue;
     }
     if (uri == kVersionInfoUri) {
-      if (!view16 || rich_version_info || raw_xml(ext) != kVersionInfoExt) {
+      if (!view16 || last_update_feature) {
         return false;
       }
-      rich_version_info = true;
+      // Only the text varies: the extension must be the one Excel writes around it.
+      std::string text = ext.child("xxpvi:pivotVersionInfo").child("xxpvi:lastUpdateFeature").text().get();
+      std::string expected(kVersionInfoExtOpen);
+      AppendXmlEscaped(expected, text);
+      expected.append(kVersionInfoExtClose);
+      pugi::xml_document canonical;
+      if (!canonical.load_buffer(expected.data(), expected.size(), pugi::parse_default | pugi::parse_ws_pcdata) ||
+          raw_xml(canonical.first_child()) != raw_xml(ext)) {
+        return false;
+      }
+      last_update_feature = std::move(text);
       continue;
     }
     if (uri.empty() || std::find(std::begin(kOfficeTableExtUris), std::end(kOfficeTableExtUris), uri) !=
@@ -857,10 +868,10 @@ bool WriteTable(const pivot::PivotTable& table, ExcelHost host, std::optional<Pi
   // extLst holds SXView14 / SXView16 and extensions Excel's xlsb save drops.
   // A table with no captured extLst takes the xlsx writer's; Excel adds SXView16 to it.
   bool view14 = table_hides_values_row(table);
-  bool rich_version_info = false;
+  std::optional<std::string> last_update_feature;
   if (!table.raw_passthrough_before_style_info().empty() ||
       (!table.raw_passthrough_xml().empty() &&
-       (!WriteTableExtLst(table.raw_passthrough_xml(), view14, rich_version_info) ||
+       (!WriteTableExtLst(table.raw_passthrough_xml(), view14, last_update_feature) ||
         table.hide_values_row().value_or(view14) != view14)) ||
       !WriteFormats(table, doc)) {
     return false;
@@ -950,10 +961,11 @@ bool WriteTable(const pivot::PivotTable& table, ExcelHost host, std::optional<Pi
   }
   doc.view16.frt_payload.assign(kView16Frt.begin(), kView16Frt.end());
   doc.view16.payload.assign(kView16Payload.begin(), kView16Payload.end());
-  if (rich_version_info) {
-    doc.version_info =
-        SxFrtBlock{{pivot_records::kVersionInfoFrtVersion.begin(), pivot_records::kVersionInfoFrtVersion.end()},
-                   {pivot_records::kRichDataFeature.begin(), pivot_records::kRichDataFeature.end()}};
+  if (last_update_feature) {
+    SxFrtBlock block{{pivot_records::kVersionInfoFrtVersion.begin(), pivot_records::kVersionInfoFrtVersion.end()}, {}};
+    emit_u32(block.payload, 0U);
+    emit_xlwidestring(block.payload, *last_update_feature);
+    doc.version_info = std::move(block);
   }
   return true;
 }

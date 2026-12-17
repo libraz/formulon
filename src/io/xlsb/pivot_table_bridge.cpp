@@ -30,6 +30,7 @@
 #include "io/xlsb/pivot_table_records.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_writer.h"
+#include "io/xml_escape.h"
 #include "io/xml_utils.h"
 #include "pivot/filter_engine.h"
 #include "pivot/pivot_types.h"
@@ -42,6 +43,21 @@ namespace xlsb {
 namespace {
 
 using namespace pivot_table_bridge_detail;
+
+/// The lastUpdateFeature text of a version-info block (a reserved u32 0, then the XLWideString), whatever it says;
+/// nullopt when the payload has another layout.
+std::optional<std::string> UpdateFeature(const SxFrtBlock& block) {
+  ByteSpan p{block.payload.data(), block.payload.size()};
+  const auto reserved = read_u32(p);
+  if (!reserved || reserved.value() != 0U) {
+    return std::nullopt;
+  }
+  auto text = read_xlwidestring(p);
+  if (!text || p.size != 0U) {
+    return std::nullopt;
+  }
+  return std::move(text.value());
+}
 
 Expected<void, Error> CheckView(const PivotTableDoc& doc) {
   const SxView& v = doc.view;
@@ -63,7 +79,7 @@ Expected<void, Error> CheckView(const PivotTableDoc& doc) {
        (!SameBytes(doc.view14->frt_payload, kView14Frt) || !SameBytes(doc.view14->payload, kView14Payload))) ||
       !SameBytes(doc.view16.frt_payload, kView16Frt) || !SameBytes(doc.view16.payload, kView16Payload) ||
       (doc.version_info && (!SameBytes(doc.version_info->frt_payload, pivot_records::kVersionInfoFrtVersion) ||
-                            !SameBytes(doc.version_info->payload, pivot_records::kRichDataFeature)))) {
+                            !UpdateFeature(*doc.version_info)))) {
     return Unmeasured("table future records");
   }
   return Expected<void, Error>::Ok();
@@ -265,14 +281,16 @@ void ReadFormats(const PivotTableDoc& doc, pivot::PivotTable& table) {
 }
 
 /// The table extLst the xlsx reader keeps for Excel's part.
-std::string TableExtLst(bool hide_values_row, bool rich_version_info) {
+std::string TableExtLst(bool hide_values_row, const std::optional<std::string>& last_update_feature) {
   std::string out("<extLst>");
   if (hide_values_row) {
     out.append(kView14Ext);
   }
   out.append(kView16Ext);
-  if (rich_version_info) {
-    out.append(kVersionInfoExt);
+  if (last_update_feature) {
+    out.append(kVersionInfoExtOpen);
+    AppendXmlEscaped(out, *last_update_feature);
+    out.append(kVersionInfoExtClose);
   }
   out.append("</extLst>");
   return out;
@@ -658,7 +676,8 @@ Expected<pivot::PivotTable, Error> pivot_table_from_xlsb(ByteSpan part) {
     }
   }
   table.set_hide_values_row(doc.view14.has_value());
-  table.mutable_raw_passthrough_xml() = TableExtLst(doc.view14.has_value(), doc.version_info.has_value());
+  table.mutable_raw_passthrough_xml() = TableExtLst(
+      doc.view14.has_value(), doc.version_info ? UpdateFeature(*doc.version_info) : std::optional<std::string>());
   lift_pivot_sort_scopes(table);
   return table;
 }
