@@ -9,9 +9,15 @@
 // the per-step minimum. `--step <name>` builds the book once and repeats only
 // that step `--reps` times, for a sampling profiler.
 //
-// Flags: --rows <n> (default 4000), --names <n>, --cf <n>, --dv <n>,
-// --tables <n>, --links <n>, --reps <n> (default 5), --manual (manual
-// calculation, so the edit is timed without the recalc it schedules).
+// `--shifted-names <n>` adds a third sheet Data and n names over it, each read
+// by one formula on Sheet2: even names span rows the edit band moves, odd
+// names lie above it. The extra `names` step edits rows of Data, so the names
+// change while the block reads none of them.
+//
+// Flags: --rows <n> (default 4000), --names <n>, --shifted-names <n>,
+// --cf <n>, --dv <n>, --tables <n>, --links <n>, --reps <n> (default 5),
+// --manual (manual calculation, so the edit is timed without the recalc it
+// schedules).
 //
 // Not part of the regression gate: a profiling and A/B tool.
 
@@ -36,10 +42,15 @@ constexpr std::uint32_t kSideCol = 2U * kCols + 2U;
 // Each edit moves this many rows / columns starting at row / column 10.
 constexpr std::uint32_t kBandFirst = 10U;
 constexpr std::uint32_t kBandSize = 14U;
+// The sheet `--shifted-names` adds, after Sheet1 and Sheet2.
+constexpr std::size_t kDataSheet = 2U;
+// Column of Sheet2 that holds the readers of the shifted names.
+constexpr std::uint32_t kNameReaderCol = 2U;
 
 struct Options {
   std::uint32_t rows = 4000U;
   std::uint32_t names = 0U;
+  std::uint32_t shifted_names = 0U;
   std::uint32_t cf = 0U;
   std::uint32_t dv = 0U;
   std::uint32_t tables = 0U;
@@ -97,6 +108,31 @@ void fill_block(fm_workbook_t* wb, const Options& o) {
     const std::uint32_t src = r * (o.rows / kSecondSheetRows + 1U) % o.rows;
     f = "=Sheet1!" + a1(src, 0) + "+SUM(Sheet1!$B$1:$B$" + std::to_string(o.rows) + ")";
     check(fm_sheet_set_formula(wb, second, r, 0, f.c_str()), "set_formula");
+  }
+}
+
+void add_shifted_names(fm_workbook_t* wb, const Options& o) {
+  if (o.shifted_names == 0U) {
+    return;
+  }
+  std::size_t data = 0;
+  check(fm_workbook_add_sheet(wb, "Data", kDataSheet, &data), "add_sheet");
+  for (std::uint32_t r = 0; r < kBandFirst + 2U * kBandSize; ++r) {
+    check(fm_sheet_set_number(wb, data, r, 0, static_cast<double>(r) + 1.0), "set_number");
+  }
+  for (std::uint32_t i = 0; i < o.shifted_names; ++i) {
+    const std::string name = "Shift" + std::to_string(i);
+    // Even: from the row above the band into it, so an insert at the band grows the range.
+    const std::string body = i % 2U == 0U ? "=Data!$A$" + std::to_string(kBandFirst) + ":$A$" +
+                                                std::to_string(kBandFirst + 1U + i / 2U % kBandSize)
+                                          : "=Data!$A$" + std::to_string(1U + i % (kBandFirst - 1U));
+    fm_defined_name_t def = FM_STRUCT_INIT(fm_defined_name_t);
+    def.name = name.c_str();
+    def.formula = body.c_str();
+    def.local_sheet_id = FM_DEFINED_NAME_SCOPE_WORKBOOK;
+    check(fm_workbook_set_defined_name(wb, &def), "set_defined_name");
+    const std::string reader = "=SUM(" + name + ")";
+    check(fm_sheet_set_formula(wb, 1, i, kNameReaderCol, reader.c_str()), "set_formula");
   }
 }
 
@@ -168,6 +204,7 @@ fm_workbook_t* build(const Options& o) {
   check(fm_workbook_set_calc_mode(wb, FM_CALC_MODE_MANUAL), "set_calc_mode");
   add_names(wb, o);
   fill_block(wb, o);
+  add_shifted_names(wb, o);
   add_cf(wb, o);
   add_dv(wb, o);
   add_tables(wb, o);
@@ -191,6 +228,9 @@ void run_step(fm_workbook_t* wb, const std::string& name) {
     const fm_cell_rect_t band{kBandFirst, 2U, last, 6U};
     check(fm_sheet_insert_cells(wb, 0, &band, FM_CELL_SHIFT_DOWN), "insert_cells");
     check(fm_sheet_delete_cells(wb, 0, &band, FM_CELL_SHIFT_UP), "delete_cells");
+  } else if (name == "names") {
+    check(fm_sheet_insert_rows(wb, kDataSheet, kBandFirst, last), "insert_rows");
+    check(fm_sheet_delete_rows(wb, kDataSheet, kBandFirst, last), "delete_rows");
   } else {
     std::fprintf(stderr, "bench_structural_edit: unknown step %s\n", name.c_str());
     std::exit(1);
@@ -225,6 +265,8 @@ int main(int argc, char* argv[]) {
       o.rows = parse_count(argv[++i]);
     } else if (std::strcmp(argv[i], "--names") == 0 && has_value) {
       o.names = parse_count(argv[++i]);
+    } else if (std::strcmp(argv[i], "--shifted-names") == 0 && has_value) {
+      o.shifted_names = parse_count(argv[++i]);
     } else if (std::strcmp(argv[i], "--cf") == 0 && has_value) {
       o.cf = parse_count(argv[++i]);
     } else if (std::strcmp(argv[i], "--dv") == 0 && has_value) {
@@ -249,7 +291,10 @@ int main(int argc, char* argv[]) {
     fm_workbook_destroy(wb);
     return 0;
   }
-  const std::vector<std::string> steps = {"rows", "cols", "cells"};
+  std::vector<std::string> steps = {"rows", "cols", "cells"};
+  if (o.shifted_names != 0U) {
+    steps.emplace_back("names");
+  }
   std::map<std::string, double> best;
   for (int i = 0; i < reps; ++i) {
     std::string line = "{";
