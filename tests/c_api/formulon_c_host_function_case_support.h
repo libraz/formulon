@@ -14,7 +14,7 @@ using formulon::test_support::Json;
 using ErrorOrdinalFn = std::int32_t (*)(const std::string&);
 
 inline bool LoadCases(Json* out) {
-  return formulon::test_support::LoadRepoJson(__FILE__, "tests/c_api/", "tools/api/host_function_cases.json", out);
+  return formulon::test_support::LoadRepoJson("tools/api/host_function_cases.json", out);
 }
 
 inline bool HasC(const Json& row) {

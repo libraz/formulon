@@ -468,9 +468,8 @@ TEST(FormulonCApiPivotSaveShape, ProjectingAPivotWithoutRecordsWritesNothing) {
 
 TEST(FormulonCApiPivotSaveShape, SavingDoesNotMemoiseAReportWithoutItsCalculatedCells) {
   WorkbookGuard wb;
-  std::string dir = __FILE__;
-  dir = dir.substr(0, dir.find_last_of("/\\"));
-  std::ifstream in(dir + "/../fixtures/excel/pivot_calc/cf1_price_amt_per_qty.xlsx", std::ios::binary);
+  std::ifstream in(std::string(FORMULON_FIXTURES_DIR) + "/excel/pivot_calc/cf1_price_amt_per_qty.xlsx",
+                   std::ios::binary);
   ASSERT_TRUE(in.good());
   const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
   ASSERT_EQ(fm_workbook_load(bytes.data(), bytes.size(), nullptr, &wb.handle), 0) << fm_get_last_error_message();

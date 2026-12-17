@@ -46,9 +46,7 @@ double Number(fm_workbook_t* wb, uint32_t row, uint32_t col) {
 
 // Loads tests/fixtures/excel/compat_version/<name>: A1 "a😀b", B1 =LEN(A1), C1 =FIND("b",A1), no cached values.
 void LoadFixture(const std::string& name, WorkbookGuard* out) {
-  std::string dir = __FILE__;
-  dir = dir.substr(0, dir.find_last_of("/\\"));
-  std::ifstream in(dir + "/../fixtures/excel/compat_version/" + name, std::ios::binary);
+  std::ifstream in(std::string(FORMULON_FIXTURES_DIR) + "/excel/compat_version/" + name, std::ios::binary);
   ASSERT_TRUE(in.good()) << name;
   const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
   ASSERT_EQ(fm_workbook_load(bytes.data(), bytes.size(), nullptr, &out->handle), FM_STATUS_OK);

@@ -676,8 +676,8 @@ TEST(WorkbookOracleGoldenDirectory, BlankConfiguredDirMeansNoGoldensOnDisk) {
   if (!std::string(FORMULON_WORKBOOK_ORACLE_GOLDEN_DIR).empty()) {
     GTEST_SKIP() << "golden directory is configured";
   }
-  const std::filesystem::path golden_wb = std::filesystem::path(__FILE__).parent_path() / "targets" /
-                                          FORMULON_WORKBOOK_ORACLE_PRIMARY_PROFILE_ID / "golden_wb";
+  const std::filesystem::path golden_wb = std::filesystem::path(FORMULON_FIXTURES_DIR).parent_path() / "oracle" /
+                                          "targets" / FORMULON_WORKBOOK_ORACLE_PRIMARY_PROFILE_ID / "golden_wb";
   std::error_code ec;
   if (!std::filesystem::is_directory(golden_wb, ec)) {
     GTEST_SKIP() << "no golden_wb directory at " << golden_wb.string();

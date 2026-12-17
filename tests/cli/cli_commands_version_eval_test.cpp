@@ -143,7 +143,7 @@ TEST(FormulonCli, EvalMalformedSyntaxMatchesTheAdHocCApiEntryPoint) {
 
 TEST(FormulonCli, EvalMalformedSyntaxMatchesTheSharedCaseTable) {
   Json cases;
-  ASSERT_TRUE(formulon::test_support::LoadRepoJson(__FILE__, "tests/cli/", "tools/api/parse_error_cases.json", &cases));
+  ASSERT_TRUE(formulon::test_support::LoadRepoJson("tools/api/parse_error_cases.json", &cases));
   const Json& rows = cases.At("cases");
   std::size_t checked = 0;
   for (const Json& row : rows.items) {

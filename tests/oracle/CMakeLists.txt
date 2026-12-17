@@ -709,6 +709,7 @@ target_compile_definitions(formulon_workbook_oracle_tests
     FORMULON_WORKBOOK_ORACLE_GOLDEN_DIR="${_workbook_oracle_golden_dir}"
     FORMULON_WORKBOOK_ORACLE_PRIMARY_PROFILE_ID="${_workbook_oracle_primary_profile_id}"
     FORMULON_WORKBOOK_ORACLE_SKIP_FILE="${_workbook_oracle_skip_file}"
+    FORMULON_FIXTURES_DIR="${CMAKE_SOURCE_DIR}/tests/fixtures"
 )
 
 formulon_apply_warnings(formulon_workbook_oracle_tests)

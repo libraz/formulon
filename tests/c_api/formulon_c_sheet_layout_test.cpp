@@ -156,9 +156,8 @@ TEST(FormulonCApiSheetLayout, GetVisibilityReadsVisibleByDefault) {
 // Loads tests/fixtures/excel/chartsheet_twins/tab_color_rgb_red.<ext>: the worksheet `Sheet1` then the chartsheet
 // `Chart1`, which holds one chart.
 void LoadChartsheetFixture(const char* ext, WorkbookGuard* out) {
-  std::string dir = __FILE__;
-  dir = dir.substr(0, dir.find_last_of("/\\"));
-  std::ifstream in(dir + "/../fixtures/excel/chartsheet_twins/tab_color_rgb_red." + ext, std::ios::binary);
+  std::ifstream in(std::string(FORMULON_FIXTURES_DIR) + "/excel/chartsheet_twins/tab_color_rgb_red." + ext,
+                   std::ios::binary);
   ASSERT_TRUE(in.good()) << ext;
   const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
   ASSERT_EQ(fm_workbook_load(bytes.data(), bytes.size(), nullptr, &out->handle), 0) << fm_get_last_error_message();
@@ -336,9 +335,7 @@ TEST(FormulonCApiSheetLayout, GetChartsheetChartRefusesBadArguments) {
 
 // Loads tests/fixtures/excel/chartsheet_twins/<name>: the worksheet `Sheet1` then a protected chartsheet.
 std::vector<uint8_t> ChartsheetTwinBytes(const std::string& name) {
-  std::string dir = __FILE__;
-  dir = dir.substr(0, dir.find_last_of("/\\"));
-  std::ifstream in(dir + "/../fixtures/excel/chartsheet_twins/" + name, std::ios::binary);
+  std::ifstream in(std::string(FORMULON_FIXTURES_DIR) + "/excel/chartsheet_twins/" + name, std::ios::binary);
   EXPECT_TRUE(in.good()) << name;
   return std::vector<uint8_t>((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 }
@@ -506,9 +503,7 @@ TEST(FormulonCApiSheetLayout, ChartsheetProtectionSurvivesASaveAndReload) {
 
 // Loads tests/fixtures/chartsheet_protection/<name>: Excel's content-only twin with its `<sheetProtection>` replaced.
 std::vector<uint8_t> AuthoredProtectionBytes(const std::string& name) {
-  std::string dir = __FILE__;
-  dir = dir.substr(0, dir.find_last_of("/\\"));
-  std::ifstream in(dir + "/../fixtures/chartsheet_protection/" + name, std::ios::binary);
+  std::ifstream in(std::string(FORMULON_FIXTURES_DIR) + "/chartsheet_protection/" + name, std::ios::binary);
   EXPECT_TRUE(in.good()) << name;
   return std::vector<uint8_t>((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 }

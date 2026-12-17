@@ -145,9 +145,8 @@ TEST(FormulonCApiShapeEffectiveStyle, RefusesNullArgumentsAndASmallRecord) {
 }
 
 TEST(FormulonCApiShapeEffectiveStyle, AcceptsAChartsheet) {
-  std::string dir = __FILE__;
-  dir = dir.substr(0, dir.find_last_of("/\\"));
-  std::ifstream in(dir + "/../fixtures/excel/chartsheet_twins/tab_color_rgb_red.xlsx", std::ios::binary);
+  std::ifstream in(std::string(FORMULON_FIXTURES_DIR) + "/excel/chartsheet_twins/tab_color_rgb_red.xlsx",
+                   std::ios::binary);
   ASSERT_TRUE(in.good());
   const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
   WorkbookGuard wb;

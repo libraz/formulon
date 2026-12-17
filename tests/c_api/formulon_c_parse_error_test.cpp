@@ -26,7 +26,7 @@ struct WorkbookGuard {
 };
 
 bool LoadCases(Json* out) {
-  return formulon::test_support::LoadRepoJson(__FILE__, "tests/c_api/", "tools/api/parse_error_cases.json", out);
+  return formulon::test_support::LoadRepoJson("tools/api/parse_error_cases.json", out);
 }
 
 const std::map<std::string, int32_t>& CodeValues() {

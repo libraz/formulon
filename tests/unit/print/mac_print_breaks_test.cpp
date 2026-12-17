@@ -158,8 +158,7 @@ std::vector<std::uint8_t> BuildPackage(const std::string& font, int size, const 
 
 TEST(MacPrintBreaks, MatchMacExcel) {
   test_support::Json json;
-  ASSERT_TRUE(
-      test_support::LoadRepoJson(__FILE__, "tests/unit/", "tests/fixtures/excel/mac/print_breaks/breaks.json", &json));
+  ASSERT_TRUE(test_support::LoadRepoJson("tests/fixtures/excel/mac/print_breaks/breaks.json", &json));
   const test_support::Json& cases = json.At("cases");
   ASSERT_EQ(cases.items.size(), 474U);
 

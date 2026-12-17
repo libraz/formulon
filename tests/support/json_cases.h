@@ -13,6 +13,10 @@
 #include <string>
 #include <vector>
 
+#ifndef FORMULON_FIXTURES_DIR
+#error "FORMULON_FIXTURES_DIR must be defined by the build"
+#endif
+
 namespace formulon::test_support {
 
 struct Json {
@@ -180,15 +184,10 @@ class JsonReader {
 };
 
 // Loads `relative` (e.g. "tools/api/date_serial_cases.json") from the
-// repository root, located from `this_file` (pass __FILE__) and the test
-// directory it sits in (e.g. "tests/c_api/").
-inline bool LoadRepoJson(const std::string& this_file, const std::string& test_dir, const std::string& relative,
-                         Json* out) {
-  const std::size_t at = this_file.rfind(test_dir);
-  if (at == std::string::npos) {
-    return false;
-  }
-  std::ifstream in(this_file.substr(0, at) + relative);
+// repository root, two levels above the build's FORMULON_FIXTURES_DIR, so the
+// result does not depend on the working directory.
+inline bool LoadRepoJson(const std::string& relative, Json* out) {
+  std::ifstream in(std::string(FORMULON_FIXTURES_DIR) + "/../../" + relative);
   if (!in) {
     return false;
   }

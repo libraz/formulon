@@ -213,9 +213,7 @@ std::vector<double> Values(const DataGuard& data, size_t series) {
 }
 
 void LoadFixture(const std::string& name, WorkbookGuard* out) {
-  std::string dir = __FILE__;
-  dir = dir.substr(0, dir.find_last_of("/\\"));
-  std::ifstream in(dir + "/../fixtures/excel/" + name, std::ios::binary);
+  std::ifstream in(std::string(FORMULON_FIXTURES_DIR) + "/excel/" + name, std::ios::binary);
   ASSERT_TRUE(in.good()) << name;
   const Bytes bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
   ASSERT_EQ(fm_workbook_load(bytes.data(), bytes.size(), nullptr, &out->handle), 0) << fm_get_last_error_message();

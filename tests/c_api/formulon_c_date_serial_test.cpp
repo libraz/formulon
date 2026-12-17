@@ -33,7 +33,7 @@ struct WorkbookGuard {
 using formulon::test_support::Json;
 
 bool LoadCases(Json* out) {
-  return formulon::test_support::LoadRepoJson(__FILE__, "tests/c_api/", "tools/api/date_serial_cases.json", out);
+  return formulon::test_support::LoadRepoJson("tools/api/date_serial_cases.json", out);
 }
 
 // A field is a JSON number, or a string standing for a non-finite or signed-zero number.

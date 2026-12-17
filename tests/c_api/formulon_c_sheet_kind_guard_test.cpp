@@ -37,9 +37,8 @@ constexpr const char* kRelationshipBase = "http://schemas.openxmlformats.org/off
 enum class Subject { kWorksheet, kChartsheetXlsx, kChartsheetXlsb, kDialogsheet, kMacrosheet, kOther };
 
 std::vector<std::uint8_t> FixtureBytes(const char* ext) {
-  std::string dir = __FILE__;
-  dir = dir.substr(0, dir.find_last_of("/\\"));
-  std::ifstream in(dir + "/../fixtures/excel/chartsheet_twins/tab_color_rgb_red." + ext, std::ios::binary);
+  std::ifstream in(std::string(FORMULON_FIXTURES_DIR) + "/excel/chartsheet_twins/tab_color_rgb_red." + ext,
+                   std::ios::binary);
   EXPECT_TRUE(in.good()) << ext;
   return std::vector<std::uint8_t>((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 }
