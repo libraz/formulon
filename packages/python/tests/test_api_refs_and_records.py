@@ -342,7 +342,10 @@ class ValidationAndCfUpdateTests(unittest.TestCase):
             )
             sheet.update_cf_rule(
                 0,
-                icon_set=CfIconSetInput(IconSetName.THREE_FLAGS, [CfValueObject(1, "10"), CfValueObject(1, "90")]),
+                icon_set={
+                    "name": IconSetName.THREE_FLAGS,
+                    "thresholds": [CfValueObject(1, "10"), CfValueObject(1, "90")],
+                },
             )
             icon_set = sheet.list_cf_rules()[0].icon_set
             self.assertEqual(icon_set.name, IconSetName.THREE_FLAGS)

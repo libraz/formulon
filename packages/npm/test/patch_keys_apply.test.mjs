@@ -737,6 +737,72 @@ const CF_RULE = {
   },
 };
 
+/** A sheet whose only conditional format is `rule` on A1:A3; the payload patches address it by index. */
+const cfPayload = (rule, slot) => ({
+  make: (ws) => {
+    ws.addCfRule({ ranges: 'A1:A3', ...rule });
+    return { ws };
+  },
+  update: ({ ws }, patch) => ws.updateCfRule(0, { [slot]: patch }),
+  read: ({ ws }) => ws.getCfRule(0)[slot],
+});
+const cfvo = (type, value = null, gte = true) => ({ type, value, gte });
+const argbOf = (key) => (r) => argb(r[key]);
+
+const CF_COLOR_SCALE = {
+  ...cfPayload(
+    {
+      type: f.CfRuleType.ColorScale,
+      colorScale: { thresholds: [cfvo(1, '0'), cfvo(1, '100')], colors: ['#FF0000', '#00FF00'] },
+    },
+    'colorScale',
+  ),
+  cases: {
+    thresholds: k([cfvo(1, '10'), cfvo(1, '90')]),
+    colors: k(['#010101', '#020202'], { get: (r) => r.colors.map(argb), want: [0xff010101, 0xff020202] }),
+  },
+};
+
+const CF_DATA_BAR = {
+  ...cfPayload({ type: f.CfRuleType.DataBar, dataBar: { min: cfvo(3), max: cfvo(4), fill: '#0000FF' } }, 'dataBar'),
+  cases: {
+    min: k(cfvo(0, '1')),
+    max: k(cfvo(0, '9')),
+    fill: k('#010203', { get: argbOf('fill'), want: 0xff010203 }),
+    showValue: k(FLIP, { clear: true, cleared: true }),
+    minLengthPct: k(20, { clear: true, cleared: 10 }),
+    maxLengthPct: k(80, { clear: true, cleared: 90 }),
+    gradient: k(FLIP, { clear: true, cleared: true }),
+    axisPosition: k(f.CfDataBarAxisPosition.Middle, { clear: true, cleared: f.CfDataBarAxisPosition.Automatic }),
+    // An unstated negative fill reads as the bar's own fill, an unstated axis colour as black.
+    negativeFill: k('#FF0000', { get: argbOf('negativeFill'), want: 0xffff0000, clear: true, cleared: 0xff0000ff }),
+    border: k('#00FF00', { get: argbOf('border'), want: 0xff00ff00, clear: true }),
+    negativeBorder: k('#010101', { get: argbOf('negativeBorder'), want: 0xff010101, clear: true }),
+    axisColor: k('#090909', { get: argbOf('axisColor'), want: 0xff090909, clear: true, cleared: 0xff000000 }),
+    direction: k(f.CfDataBarDirection.RightToLeft, { clear: true, cleared: f.CfDataBarDirection.Context }),
+  },
+};
+
+const CF_ICON_SET = {
+  ...cfPayload(
+    { type: f.CfRuleType.IconSet, iconSet: { name: f.IconSetName.ThreeArrows, thresholds: PERCENTS } },
+    'iconSet',
+  ),
+  cases: {
+    name: k(f.IconSetName.ThreeFlags),
+    thresholds: k([cfvo(1, '20'), cfvo(1, '80')]),
+    reverse: k(FLIP),
+    showValue: k(FLIP, { clear: true, cleared: true }),
+    percent: k(FLIP, { clear: true, cleared: true }),
+    // An unstated floor reads as Excel's default, a percent threshold of 0.
+    floor: k(cfvo(0, '5', false), { clear: true, cleared: cfvo(1, '0') }),
+    icons: k(
+      [0, 1, 2].map((iconIndex) => ({ iconSet: f.IconSetName.ThreeFlags, iconIndex })),
+      { clear: true },
+    ),
+  },
+};
+
 // ---- Tables, pivots ----------------------------------------------------------------------------------------------
 
 const TABLE = {
@@ -1097,6 +1163,9 @@ const TYPES = {
   IterativeSettingsPatch: ITERATIVE,
   DataValidationPatch: VALIDATION,
   ConditionalFormatPatch: CF_RULE,
+  CfColorScalePatch: CF_COLOR_SCALE,
+  CfDataBarPatch: CF_DATA_BAR,
+  CfIconSetPatch: CF_ICON_SET,
   CellFormatPatch: CELL_FORMAT,
   FontPatch: FONT,
   FillPatch: FILL,

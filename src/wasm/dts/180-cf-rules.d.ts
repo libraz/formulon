@@ -221,8 +221,9 @@ export interface CfDataBarInput {
   negativeBorder?: ColorInput | null;
   /** The colour of the axis line; omitted or `null` keeps the default, black. */
   axisColor?: ColorInput | null;
-  /** The edge the bar grows from; defaults to the context direction (the sheet's reading direction). */
-  direction?: CfDataBarDirection;
+  /** The edge the bar grows from; omitted or `null` keeps the default, the context direction (the sheet's reading
+   *  direction). */
+  direction?: CfDataBarDirection | null;
 }
 
 /** The payload of an `IconSet` rule input. A {@link CfIconSet} read back passes as is; `null` on an optional key
@@ -248,6 +249,35 @@ export interface CfIconSetInput {
    *  icons. Evaluation still buckets against `name`. */
   icons?: readonly CfIconInput[] | null;
 }
+
+/** The `dataBar` payload of a {@link ConditionalFormatPatch}: any {@link CfDataBarInput} key, each optional. An
+ *  omitted key keeps the rule's value; `null` on every key but `min`, `max` and `fill` restores the default named in
+ *  {@link CfDataBarInput}, and on those three is a `TypeError`. A {@link CfDataBar} read back is accepted and
+ *  changes nothing. */
+export type CfDataBarPatch = Patch<
+  CfDataBarInput,
+  | 'showValue'
+  | 'minLengthPct'
+  | 'maxLengthPct'
+  | 'gradient'
+  | 'axisPosition'
+  | 'negativeFill'
+  | 'border'
+  | 'negativeBorder'
+  | 'axisColor'
+  | 'direction'
+>;
+
+/** The `iconSet` payload of a {@link ConditionalFormatPatch}: any {@link CfIconSetInput} key, each optional. An
+ *  omitted key keeps the rule's value; `null` on `showValue`, `percent`, `floor` and `icons` restores the default
+ *  named in {@link CfIconSetInput}, and on `name`, `thresholds` and `reverse` is a `TypeError`. A {@link CfIconSet}
+ *  read back is accepted and changes nothing. */
+export type CfIconSetPatch = Patch<CfIconSetInput, 'showValue' | 'percent' | 'floor' | 'icons'>;
+
+/** The `colorScale` payload of a {@link ConditionalFormatPatch}: any {@link CfColorScaleInput} key, each optional. An
+ *  omitted key keeps the rule's value and `null` on any key is a `TypeError`, since neither key has a default. A
+ *  {@link CfColorScale} read back is accepted and changes nothing. */
+export type CfColorScalePatch = Patch<CfColorScaleInput>;
 
 /** `ColorScale`: two or three thresholds with as many colours. */
 export interface CfColorScaleRuleInput extends CfRuleInputBase {
@@ -374,11 +404,11 @@ export interface ConditionalFormatPatchFields {
   /** The second formula of the rule, for the between and not-between operators; a leading `=` is optional. */
   formula2: string;
   /** The payload of a colour-scale rule. */
-  colorScale: CfColorScaleInput;
+  colorScale: CfColorScalePatch;
   /** The payload of a data-bar rule. */
-  dataBar: CfDataBarInput;
+  dataBar: CfDataBarPatch;
   /** The payload of an icon-set rule. */
-  iconSet: CfIconSetInput;
+  iconSet: CfIconSetPatch;
   /** The number of values (or percentage with `percent`) a top/bottom rule selects. */
   rank: number;
   /** `true` reads `rank` as a percentage of the values. */
@@ -398,8 +428,10 @@ export interface ConditionalFormatPatchFields {
 }
 
 /** Argument of `Sheet.updateCfRule`: any {@link ConditionalFormatPatchFields} key, each optional. A key left out is
- *  unchanged; `dxfIndex`, `formula1` and `formula2` accept `null` to clear them and no other key does (a
- *  `TypeError`). The rule's `type` and `id` cannot change. A key the rule's kind does not use passes the type
+ *  unchanged; `dxfIndex`, `formula1` and `formula2` accept `null` to clear them and no other top-level key does (a
+ *  `TypeError`). Inside `colorScale`, `dataBar` and `iconSet` the same per-key rule applies: an omitted key keeps
+ *  and `null` on a defaulted key restores its default; see {@link CfColorScalePatch}, {@link CfDataBarPatch} and
+ *  {@link CfIconSetPatch}. The rule's `type` and `id` cannot change. A key the rule's kind does not use passes the type
  *  check and fails at run time with `StatusCode.InvalidArgument`; the whole patch is validated before anything
  *  changes. */
 export type ConditionalFormatPatch = Patch<ConditionalFormatPatchFields, 'dxfIndex' | 'formula1' | 'formula2'>;

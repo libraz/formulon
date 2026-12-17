@@ -90,13 +90,16 @@ from ._workbook import (
     CfCell,
     CfColorScale,
     CfColorScaleInput,
+    CfColorScalePatch,
     CfDataBar,
     CfDataBarAxisPosition,
     CfDataBarDirection,
     CfDataBarInput,
+    CfDataBarPatch,
     CfIcon,
     CfIconSet,
     CfIconSetInput,
+    CfIconSetPatch,
     CfMatch,
     CfRuleId,
     CfRuleRef,
@@ -1414,6 +1417,77 @@ def _read_auto_filter(workbook: "Workbook", fn, *indices: int) -> Optional[AutoF
 def _same_value(a: Any, b: Any) -> bool:
     """True when ``a`` and ``b`` have the same type and compare equal."""
     return type(a) is type(b) and a == b
+
+
+# Per payload of Sheet.update_cf_rule: the record read back, the add-time dataclass refused, the patch type named
+# in the refusal, every key, and the keys where None restores the default.
+_CF_PAYLOAD_PATCH: Dict[str, Tuple[type, type, str, Tuple[str, ...], Tuple[str, ...]]] = {
+    "color_scale": (CfColorScale, CfColorScaleInput, "CfColorScalePatch", ("thresholds", "colors"), ()),
+    "data_bar": (
+        CfDataBar,
+        CfDataBarInput,
+        "CfDataBarPatch",
+        (
+            "min",
+            "max",
+            "fill",
+            "show_value",
+            "min_length_pct",
+            "max_length_pct",
+            "gradient",
+            "axis_position",
+            "negative_fill",
+            "border",
+            "negative_border",
+            "axis_color",
+            "direction",
+        ),
+        (
+            "show_value",
+            "min_length_pct",
+            "max_length_pct",
+            "gradient",
+            "axis_position",
+            "negative_fill",
+            "border",
+            "negative_border",
+            "axis_color",
+            "direction",
+        ),
+    ),
+    "icon_set": (
+        CfIconSet,
+        CfIconSetInput,
+        "CfIconSetPatch",
+        ("name", "thresholds", "reverse", "show_value", "percent", "floor", "icons"),
+        ("show_value", "percent", "floor", "icons"),
+    ),
+}
+
+
+def _cf_payload_fields(name: str, payload: Any) -> Dict[str, Any]:
+    """The keys of a ``color_scale`` / ``data_bar`` / ``icon_set`` argument of :meth:`Sheet.update_cf_rule`.
+
+    A patch mapping gives its own keys; a read record gives every field, so its ``None`` stands for the default.
+    """
+    record_type, input_type, patch_name, keys, clearable = _CF_PAYLOAD_PATCH[name]
+    if isinstance(payload, input_type):
+        raise TypeError(
+            _argument_message(
+                name,
+                f"takes a {patch_name} mapping or a read {record_type.__name__}, not {input_type.__name__}",
+            )
+        )
+    if isinstance(payload, record_type):
+        return {key: getattr(payload, key) for key in keys}
+    if not isinstance(payload, Mapping):
+        raise TypeError(_argument_message(name, f"must be a {patch_name} mapping or a read {record_type.__name__}"))
+    for key, value in payload.items():
+        if key not in keys:
+            raise TypeError(_argument_message(name, f"has an unknown key {key!r}"))
+        if value is None and key not in clearable:
+            raise TypeError(_argument_message(f"{name}.{key}", "must not be None"))
+    return dict(payload)
 
 
 class Sheet(_NoCopy):
@@ -7392,7 +7466,13 @@ class Sheet(_NoCopy):
                         _pack_color(ptr + ro[f"data_bar_{field}"][1], color, f"data_bar.{field}")
                 LIB.write_bytes(
                     ptr + ro["data_bar_direction"][1],
-                    struct.pack("<i", _sint(data_bar.direction, "data_bar.direction")),
+                    struct.pack(
+                        "<i",
+                        _sint(
+                            CfDataBarDirection.CONTEXT if data_bar.direction is None else data_bar.direction,
+                            "data_bar.direction",
+                        ),
+                    ),
                 )
             if icon_set is not None:
                 count = len(icon_set.thresholds)
@@ -7490,9 +7570,9 @@ class Sheet(_NoCopy):
         std_dev: Union[float, Unchanged] = UNCHANGED,
         text: Union[str, Unchanged] = UNCHANGED,
         time_period: Union[DatePeriod, Unchanged] = UNCHANGED,
-        color_scale: Union[CfColorScaleInput, CfColorScale, Unchanged] = UNCHANGED,
-        data_bar: Union[CfDataBarInput, CfDataBar, Unchanged] = UNCHANGED,
-        icon_set: Union[CfIconSetInput, CfIconSet, Unchanged] = UNCHANGED,
+        color_scale: Union[CfColorScalePatch, CfColorScale, Unchanged] = UNCHANGED,
+        data_bar: Union[CfDataBarPatch, CfDataBar, Unchanged] = UNCHANGED,
+        icon_set: Union[CfIconSetPatch, CfIconSet, Unchanged] = UNCHANGED,
     ) -> None:
         """Update ``cf_rule``, an index in :meth:`list_cf_rules` order or a rule's ``id``; an omitted argument
         keeps its value. A file can hold rules that share one id; an id names the first of them, and a later one is addressed by its position.
@@ -7501,12 +7581,14 @@ class Sheet(_NoCopy):
         its type, id and position. ``None`` clears ``dxf_index``, ``formula1`` and ``formula2``; an argument passed
         back at the value :meth:`get_cf_rule` reads changes nothing and is not sent, so a read record, including the
         arguments its rule type does not use, goes back unchanged; ``None`` for any other argument is a
-        ``TypeError``. A payload (``color_scale``, ``data_bar``, ``icon_set``) replaces
-        the whole payload; a ``None`` field of a data bar or icon set restores its default. The whole update is
-        checked before anything changes.
+        ``TypeError``. A payload (``color_scale``, ``data_bar``, ``icon_set``) is a patch mapping
+        (:class:`CfColorScalePatch`, :class:`CfDataBarPatch`, :class:`CfIconSetPatch`) or the record
+        :meth:`get_cf_rule` reads: an omitted payload key keeps the stored value, ``None`` on a defaulted key
+        restores its default, and a record sets every field. The whole update is checked before anything changes.
 
         Raises:
-          TypeError: for ``None`` on an argument that is not clearable.
+          TypeError: for ``None`` on an argument or payload key that is not clearable, an unknown payload key, or an
+            add-time ``*Input`` dataclass in place of a patch.
           NotFoundError: when no rule has the id ``cf_rule``.
           IndexOutOfRangeError: when ``cf_rule`` is an index past the last rule.
           InvalidArgumentError: when an argument is not used by the rule's type, or a value is outside its domain.
@@ -7592,113 +7674,103 @@ class Sheet(_NoCopy):
                 values["std_dev_op"] = _PATCH_SET
                 values["std_dev"] = _finite(given["std_dev"], "std_dev")
             if "color_scale" in given:
-                payload = given["color_scale"]
-                count = len(payload.thresholds)
-                if count != len(payload.colors):
+                fields = _cf_payload_fields("color_scale", given["color_scale"])
+                scale: Dict[str, object] = {}
+                if "thresholds" in fields and "colors" in fields and len(fields["thresholds"]) != len(fields["colors"]):
                     raise ValueError("color_scale thresholds and colors must have equal length")
-                thresholds = scope.alloc(count * S.CFVO.size)
-                colors = scope.alloc(count * S.COLOR_SPEC.size)
-                for i, value in enumerate(payload.thresholds):
-                    self._write_cfvo(thresholds + i * S.CFVO.size, value, scope)
-                for i, color in enumerate(payload.colors):
-                    _pack_color(colors + i * S.COLOR_SPEC.size, color, f"color_scale.colors[{i}]")
-                values["color_scale"] = {
-                    "thresholds_op": _PATCH_SET,
-                    "thresholds": thresholds,
-                    "thresholds_count": count,
-                    "colors_op": _PATCH_SET,
-                    "colors": colors,
-                    "colors_count": count,
-                }
+                if "thresholds" in fields:
+                    count = len(fields["thresholds"])
+                    thresholds = scope.alloc(count * S.CFVO.size)
+                    for i, value in enumerate(fields["thresholds"]):
+                        self._write_cfvo(thresholds + i * S.CFVO.size, value, scope)
+                    scale.update(thresholds_op=_PATCH_SET, thresholds=thresholds, thresholds_count=count)
+                if "colors" in fields:
+                    count = len(fields["colors"])
+                    colors = scope.alloc(count * S.COLOR_SPEC.size)
+                    for i, color in enumerate(fields["colors"]):
+                        _pack_color(colors + i * S.COLOR_SPEC.size, color, f"color_scale.colors[{i}]")
+                    scale.update(colors_op=_PATCH_SET, colors=colors, colors_count=count)
+                values["color_scale"] = scale
             if "data_bar" in given:
-                payload = given["data_bar"]
+                fields = _cf_payload_fields("data_bar", given["data_bar"])
                 bar_base = ptr + po["data_bar"][1]
                 bo = S.CF_DATA_BAR_PATCH.offsets
-                self._write_cfvo(bar_base + bo["min"][1], payload.min, scope)
-                self._write_cfvo(bar_base + bo["max"][1], payload.max, scope)
-                _pack_color(bar_base + bo["fill"][1], payload.fill, "data_bar.fill")
-                bar: Dict[str, object] = {"min_op": _PATCH_SET, "max_op": _PATCH_SET, "fill_op": _PATCH_SET}
-                show_value = _require_optional_bool(payload.show_value, "data_bar.show_value")
-                gradient = _require_optional_bool(payload.gradient, "data_bar.gradient")
-                for key, value in (
-                    ("show_value", None if show_value is None else int(show_value)),
-                    (
-                        "min_length_pct",
-                        None
-                        if payload.min_length_pct is None
-                        else _uint(payload.min_length_pct, "data_bar.min_length_pct"),
-                    ),
-                    (
-                        "max_length_pct",
-                        None
-                        if payload.max_length_pct is None
-                        else _uint(payload.max_length_pct, "data_bar.max_length_pct"),
-                    ),
-                    ("gradient", None if gradient is None else int(gradient)),
-                    (
-                        "axis_position",
-                        None
-                        if payload.axis_position is None
-                        else _sint(payload.axis_position, "data_bar.axis_position"),
-                    ),
-                ):
-                    bar[f"{key}_op"] = _PATCH_CLEAR if value is None else _PATCH_SET
-                    if value is not None:
-                        bar[key] = value
-                for key in ("negative_fill", "border", "negative_border", "axis_color"):
-                    color = getattr(payload, key)
-                    if color is None:
-                        bar[f"{key}_op"] = _PATCH_CLEAR
-                    else:
+                bar: Dict[str, object] = {}
+                for key in ("min", "max"):
+                    if key in fields:
+                        self._write_cfvo(bar_base + bo[key][1], fields[key], scope)
                         bar[f"{key}_op"] = _PATCH_SET
-                        _pack_color(bar_base + bo[key][1], color, f"data_bar.{key}")
-                bar["direction_op"] = _PATCH_SET
-                bar["direction"] = _sint(payload.direction, "data_bar.direction")
+                if "fill" in fields:
+                    _pack_color(bar_base + bo["fill"][1], fields["fill"], "data_bar.fill")
+                    bar["fill_op"] = _PATCH_SET
+                for key in ("show_value", "gradient"):
+                    if key in fields:
+                        flag = _require_optional_bool(fields[key], f"data_bar.{key}")
+                        bar[f"{key}_op"] = _PATCH_CLEAR if flag is None else _PATCH_SET
+                        if flag is not None:
+                            bar[key] = int(flag)
+                for key in ("min_length_pct", "max_length_pct"):
+                    if key in fields:
+                        bar[f"{key}_op"] = _PATCH_CLEAR if fields[key] is None else _PATCH_SET
+                        if fields[key] is not None:
+                            bar[key] = _uint(fields[key], f"data_bar.{key}")
+                for key in ("axis_position", "direction"):
+                    if key in fields:
+                        bar[f"{key}_op"] = _PATCH_CLEAR if fields[key] is None else _PATCH_SET
+                        if fields[key] is not None:
+                            bar[key] = _sint(fields[key], f"data_bar.{key}")
+                for key in ("negative_fill", "border", "negative_border", "axis_color"):
+                    if key in fields:
+                        if fields[key] is None:
+                            bar[f"{key}_op"] = _PATCH_CLEAR
+                        else:
+                            bar[f"{key}_op"] = _PATCH_SET
+                            _pack_color(bar_base + bo[key][1], fields[key], f"data_bar.{key}")
                 values["data_bar"] = bar
             if "icon_set" in given:
-                payload = given["icon_set"]
-                show_value = _require_optional_bool(payload.show_value, "icon_set.show_value")
-                percent = _require_optional_bool(payload.percent, "icon_set.percent")
-                count = len(payload.thresholds)
-                thresholds = scope.alloc(count * S.CFVO.size)
-                for i, value in enumerate(payload.thresholds):
-                    self._write_cfvo(thresholds + i * S.CFVO.size, value, scope)
-                icon = {
-                    "name_op": _PATCH_SET,
-                    "name": _sint(payload.name, "icon_set.name"),
-                    "thresholds_op": _PATCH_SET,
-                    "thresholds": thresholds,
-                    "thresholds_count": count,
-                    "reverse_op": _PATCH_SET,
-                    "reverse": int(_require_bool(payload.reverse, "icon_set.reverse")),
-                    "show_value_op": _PATCH_CLEAR if show_value is None else _PATCH_SET,
-                    "percent_op": _PATCH_CLEAR if percent is None else _PATCH_SET,
-                }
-                if show_value is not None:
-                    icon["show_value"] = int(show_value)
-                if percent is not None:
-                    icon["percent"] = int(percent)
-                if payload.floor is None:
-                    icon["floor_op"] = _PATCH_CLEAR
-                else:
-                    icon["floor_op"] = _PATCH_SET
-                    self._write_cfvo(
-                        ptr + po["icon_set"][1] + S.CF_ICON_SET_PATCH.offsets["floor"][1], payload.floor, scope
+                fields = _cf_payload_fields("icon_set", given["icon_set"])
+                icon: Dict[str, object] = {}
+                if "name" in fields:
+                    icon.update(name_op=_PATCH_SET, name=_sint(fields["name"], "icon_set.name"))
+                if "thresholds" in fields:
+                    count = len(fields["thresholds"])
+                    thresholds = scope.alloc(count * S.CFVO.size)
+                    for i, value in enumerate(fields["thresholds"]):
+                        self._write_cfvo(thresholds + i * S.CFVO.size, value, scope)
+                    icon.update(thresholds_op=_PATCH_SET, thresholds=thresholds, thresholds_count=count)
+                if "reverse" in fields:
+                    icon.update(
+                        reverse_op=_PATCH_SET, reverse=int(_require_bool(fields["reverse"], "icon_set.reverse"))
                     )
-                if payload.icons:
-                    icons_ptr = scope.alloc(len(payload.icons) * S.CF_ICON.size)
-                    for i, entry in enumerate(payload.icons):
-                        S.CF_ICON.pack(
-                            LIB,
-                            icons_ptr + i * S.CF_ICON.size,
-                            {
-                                "icon_set": _sint(entry.icon_set, f"icon_set.icons[{i}].icon_set"),
-                                "icon_index": _sint(entry.icon_index, f"icon_set.icons[{i}].icon_index"),
-                            },
+                for key in ("show_value", "percent"):
+                    if key in fields:
+                        flag = _require_optional_bool(fields[key], f"icon_set.{key}")
+                        icon[f"{key}_op"] = _PATCH_CLEAR if flag is None else _PATCH_SET
+                        if flag is not None:
+                            icon[key] = int(flag)
+                if "floor" in fields:
+                    if fields["floor"] is None:
+                        icon["floor_op"] = _PATCH_CLEAR
+                    else:
+                        icon["floor_op"] = _PATCH_SET
+                        self._write_cfvo(
+                            ptr + po["icon_set"][1] + S.CF_ICON_SET_PATCH.offsets["floor"][1], fields["floor"], scope
                         )
-                    icon.update(icons_op=_PATCH_SET, icons=icons_ptr, icons_count=len(payload.icons))
-                else:
-                    icon["icons_op"] = _PATCH_CLEAR
+                if "icons" in fields:
+                    if fields["icons"]:
+                        icons_ptr = scope.alloc(len(fields["icons"]) * S.CF_ICON.size)
+                        for i, entry in enumerate(fields["icons"]):
+                            S.CF_ICON.pack(
+                                LIB,
+                                icons_ptr + i * S.CF_ICON.size,
+                                {
+                                    "icon_set": _sint(entry.icon_set, f"icon_set.icons[{i}].icon_set"),
+                                    "icon_index": _sint(entry.icon_index, f"icon_set.icons[{i}].icon_index"),
+                                },
+                            )
+                        icon.update(icons_op=_PATCH_SET, icons=icons_ptr, icons_count=len(fields["icons"]))
+                    else:
+                        icon["icons_op"] = _PATCH_CLEAR
                 values["icon_set"] = icon
             raw = bytearray(LIB.read_bytes(ptr, S.CF_RULE_PATCH.size))
             S.CF_RULE_PATCH.pack_into(raw, 0, values)

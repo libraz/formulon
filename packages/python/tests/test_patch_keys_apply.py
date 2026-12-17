@@ -547,6 +547,89 @@ SHAPE = PatchType(
 )
 
 
+def _cf_rule(rule: Any) -> Callable[[Any, Any], Any]:
+    """A ``make`` that adds ``rule`` as the sheet's only conditional format and returns the sheet."""
+
+    def make(ws: Any, wb: Any) -> Any:
+        ws.add_cf_rule(rule)
+        return ws
+
+    return make
+
+
+def _cfvo(kind: int, value: Optional[str] = None, gte: bool = True) -> Any:
+    return formulon.CfValueObject(formulon.CfValueObjectType(kind), value, gte)
+
+
+CF_COLOR_SCALE = PatchType(
+    make=_cf_rule(
+        formulon.CfColorScaleRuleInput(
+            ranges="A1:A3",
+            color_scale=formulon.CfColorScaleInput(
+                [_cfvo(1, "0"), _cfvo(1, "100")], [_rgb(0xFFFF0000), _rgb(0xFF00FF00)]
+            ),
+        )
+    ),
+    update=lambda ws, **kw: ws.update_cf_rule(0, color_scale=kw),
+    read=lambda ws: ws.get_cf_rule(0).color_scale,
+    cases={
+        "thresholds": Case([_cfvo(1, "10"), _cfvo(1, "90")]),
+        "colors": Case([_rgb(0xFF010101), _rgb(0xFF020202)]),
+    },
+)
+
+_CF_BAR_FILL = _rgb(0xFF0000FF)
+
+CF_DATA_BAR = PatchType(
+    make=_cf_rule(
+        formulon.CfDataBarRuleInput(ranges="A1:A3", data_bar=formulon.CfDataBarInput(_cfvo(3), _cfvo(4), _CF_BAR_FILL))
+    ),
+    update=lambda ws, **kw: ws.update_cf_rule(0, data_bar=kw),
+    read=lambda ws: ws.get_cf_rule(0).data_bar,
+    cases={
+        "min": Case(_cfvo(0, "1")),
+        "max": Case(_cfvo(0, "9")),
+        "fill": Case(_rgb(0xFF010203)),
+        "show_value": Case(FLIP, clear=True, cleared=True),
+        "min_length_pct": Case(20, clear=True, cleared=10),
+        "max_length_pct": Case(80, clear=True, cleared=90),
+        "gradient": Case(FLIP, clear=True, cleared=True),
+        "axis_position": Case(
+            formulon.CfDataBarAxisPosition.MIDDLE, clear=True, cleared=formulon.CfDataBarAxisPosition.AUTOMATIC
+        ),
+        # An unstated negative fill reads as the bar's own fill, an unstated axis colour as black.
+        "negative_fill": Case(_rgb(0xFFFF0000), clear=True, cleared=_CF_BAR_FILL),
+        "border": Case(_rgb(0xFF00FF00), clear=True),
+        "negative_border": Case(_rgb(0xFF010101), clear=True),
+        "axis_color": Case(_rgb(0xFF090909), clear=True, cleared=_rgb(0xFF000000)),
+        "direction": Case(
+            formulon.CfDataBarDirection.RIGHT_TO_LEFT, clear=True, cleared=formulon.CfDataBarDirection.CONTEXT
+        ),
+    },
+)
+
+CF_ICON_SET = PatchType(
+    make=_cf_rule(
+        formulon.CfIconSetRuleInput(
+            ranges="A1:A3",
+            icon_set=formulon.CfIconSetInput(formulon.IconSetName.THREE_ARROWS, [_cfvo(1, "33"), _cfvo(1, "67")]),
+        )
+    ),
+    update=lambda ws, **kw: ws.update_cf_rule(0, icon_set=kw),
+    read=lambda ws: ws.get_cf_rule(0).icon_set,
+    cases={
+        "name": Case(formulon.IconSetName.THREE_FLAGS),
+        "thresholds": Case([_cfvo(1, "20"), _cfvo(1, "80")]),
+        "reverse": Case(FLIP),
+        "show_value": Case(FLIP, clear=True, cleared=True),
+        "percent": Case(FLIP, clear=True, cleared=True),
+        # An unstated floor reads as Excel's default, a percent threshold of 0.
+        "floor": Case(_cfvo(0, "5", gte=False), clear=True, cleared=_cfvo(1, "0")),
+        "icons": Case([formulon.CfIcon(formulon.IconSetName.THREE_FLAGS, i) for i in range(3)], clear=True, cleared=[]),
+    },
+)
+
+
 TYPES: Dict[str, PatchType] = {
     "ChartFillPatch": CHART_FILL,
     "ChartLinePatch": CHART_LINE,
@@ -566,6 +649,9 @@ TYPES: Dict[str, PatchType] = {
     "CellProtectionPatch": PROTECTION,
     "TableColumnPatch": TABLE_COLUMN,
     "ShapePatch": SHAPE,
+    "CfColorScalePatch": CF_COLOR_SCALE,
+    "CfDataBarPatch": CF_DATA_BAR,
+    "CfIconSetPatch": CF_ICON_SET,
 }
 
 #: Keys with no public readback, by type; each value is the reason.

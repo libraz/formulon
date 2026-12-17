@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from dataclasses import replace
 
 from formulon import (
     CellRect,
@@ -10,6 +11,7 @@ from formulon import (
     CfCellIsRuleInput,
     CfColorScaleInput,
     CfColorScaleRuleInput,
+    CfDataBarDirection,
     CfDataBarInput,
     CfDataBarRuleInput,
     CfExpressionRuleInput,
@@ -301,25 +303,8 @@ class ConditionalFormatTests(unittest.TestCase):
             self.assertEqual((bar.data_bar.show_value, bar.data_bar.min_length_pct), (False, 20))
             self.assertIs(avg.above_average, False)
 
-    def test_update_data_bar_none_resets_to_defaults(self) -> None:
-        with Workbook.create_default() as wb:
-            ws = wb.sheet(0)
-            ws.add_cf_rule(
-                CfDataBarRuleInput(
-                    ranges="A1:A3",
-                    data_bar=CfDataBarInput(
-                        CfValueObject(3), CfValueObject(4), _rgb(0, 0, 255), show_value=False, min_length_pct=20
-                    ),
-                )
-            )
-            ws.update_cf_rule(
-                0, data_bar=CfDataBarInput(CfValueObject(3), CfValueObject(4), _rgb(0, 0, 255), show_value=None)
-            )
-            got = ws.get_cf_rule(0).data_bar
-            self.assertEqual((got.show_value, got.min_length_pct, got.max_length_pct), (True, 10, 90))
-
-    def test_update_data_bar_none_restores_every_clearable_default(self) -> None:
-        non_default = CfDataBarInput(
+    def _non_default_bar(self) -> CfDataBarInput:
+        return CfDataBarInput(
             CfValueObject(3),
             CfValueObject(4),
             _rgb(0, 0, 255),
@@ -327,32 +312,85 @@ class ConditionalFormatTests(unittest.TestCase):
             min_length_pct=20,
             max_length_pct=80,
             gradient=False,
+            axis_position=1,
             negative_fill=_rgb(255, 0, 0),
             border=_rgb(0, 255, 0),
             negative_border=_rgb(0, 0, 0),
             axis_color=_rgb(9, 9, 9),
+            direction=2,
         )
-        plain = CfDataBarInput(
-            CfValueObject(3),
-            CfValueObject(4),
-            _rgb(0, 0, 255),
-            show_value=None,
-            min_length_pct=None,
-            max_length_pct=None,
-            gradient=None,
-            axis_position=None,
-        )
+
+    def test_update_data_bar_omitted_keys_keep_the_stored_value(self) -> None:
         with Workbook.create_default() as wb:
             ws = wb.sheet(0)
-            ws.add_cf_rule(CfDataBarRuleInput(ranges="A1:A3", data_bar=non_default))
+            ws.add_cf_rule(CfDataBarRuleInput(ranges="A1:A3", data_bar=self._non_default_bar()))
+            before = ws.get_cf_rule(0).data_bar
+            ws.update_cf_rule(0, data_bar={"fill": _rgb(1, 2, 3)})
+            got = ws.get_cf_rule(0).data_bar
+            self.assertEqual(got.fill, _rgb(1, 2, 3))
+            self.assertEqual(replace(got, fill=before.fill), before)
+            self.assertEqual((got.gradient, got.min_length_pct, got.max_length_pct), (False, 20, 80))
+            self.assertEqual(got.border, _rgb(0, 255, 0))
+            ws.update_cf_rule(0, data_bar={})
+            self.assertEqual(ws.get_cf_rule(0).data_bar, got)
+
+    def test_update_data_bar_none_restores_every_clearable_default(self) -> None:
+        clear = {
+            key: None
+            for key in (
+                "show_value",
+                "min_length_pct",
+                "max_length_pct",
+                "gradient",
+                "axis_position",
+                "negative_fill",
+                "border",
+                "negative_border",
+                "axis_color",
+                "direction",
+            )
+        }
+        plain = CfDataBarInput(CfValueObject(3), CfValueObject(4), _rgb(0, 0, 255))
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            ws.add_cf_rule(CfDataBarRuleInput(ranges="A1:A3", data_bar=self._non_default_bar()))
             ws.add_cf_rule(CfDataBarRuleInput(ranges="B1:B3", data_bar=plain))
-            ws.update_cf_rule(0, data_bar=plain)
+            ws.update_cf_rule(0, data_bar=clear)
             restored, fresh = (rule.data_bar for rule in ws.list_cf_rules())
             self.assertEqual(restored, fresh)
             self.assertEqual(
                 (restored.show_value, restored.min_length_pct, restored.max_length_pct, restored.gradient),
                 (True, 10, 90, True),
             )
+            self.assertEqual(restored.direction, CfDataBarDirection.CONTEXT)
+
+    def test_update_data_bar_none_resets_one_key_only(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            ws.add_cf_rule(CfDataBarRuleInput(ranges="A1:A3", data_bar=self._non_default_bar()))
+            ws.update_cf_rule(0, data_bar={"show_value": None})
+            got = ws.get_cf_rule(0).data_bar
+            self.assertEqual((got.show_value, got.min_length_pct, got.max_length_pct), (True, 20, 80))
+            self.assertIs(got.gradient, False)
+
+    def test_update_icon_set_omitted_keys_keep_the_stored_value(self) -> None:
+        thresholds = [CfValueObject(1, "33"), CfValueObject(1, "67")]
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            ws.add_cf_rule(
+                CfIconSetRuleInput(
+                    ranges="A1:A3",
+                    icon_set=CfIconSetInput(
+                        0, thresholds, reverse=True, show_value=False, floor=CfValueObject(0, "5", gte=False)
+                    ),
+                )
+            )
+            before = ws.get_cf_rule(0).icon_set
+            ws.update_cf_rule(0, icon_set={"percent": False})
+            got = ws.get_cf_rule(0).icon_set
+            self.assertIs(got.percent, False)
+            self.assertEqual(replace(got, percent=before.percent), before)
+            self.assertEqual(got.floor, CfValueObject(0, "5", gte=False))
 
     def test_update_icon_set_none_restores_every_clearable_default(self) -> None:
         thresholds = [CfValueObject(1, "33"), CfValueObject(1, "67")]
@@ -369,11 +407,103 @@ class ConditionalFormatTests(unittest.TestCase):
             ws = wb.sheet(0)
             ws.add_cf_rule(CfIconSetRuleInput(ranges="A1:A3", icon_set=non_default))
             ws.add_cf_rule(CfIconSetRuleInput(ranges="B1:B3", icon_set=plain))
-            ws.update_cf_rule(0, icon_set=plain)
+            ws.update_cf_rule(0, icon_set={"show_value": None, "percent": None, "floor": None, "icons": None})
             restored, fresh = (rule.icon_set for rule in ws.list_cf_rules())
             self.assertEqual(restored, fresh)
             self.assertEqual((restored.show_value, restored.percent), (True, True))
             self.assertFalse(restored.icons)
+
+    def test_update_color_scale_patch_keeps_the_omitted_key(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            ws.add_cf_rule(
+                CfColorScaleRuleInput(
+                    ranges="A1:A3",
+                    color_scale=CfColorScaleInput(
+                        [CfValueObject(1, "0"), CfValueObject(1, "100")], [_rgb(255, 0, 0), _rgb(0, 255, 0)]
+                    ),
+                )
+            )
+            ws.update_cf_rule(0, color_scale={"colors": [_rgb(1, 1, 1), _rgb(2, 2, 2)]})
+            got = ws.get_cf_rule(0).color_scale
+            self.assertEqual(got.colors, [_rgb(1, 1, 1), _rgb(2, 2, 2)])
+            self.assertEqual([t.value for t in got.thresholds], ["0", "100"])
+
+    def test_update_payload_none_on_a_required_key_is_a_type_error(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            ws.add_cf_rule(CfDataBarRuleInput(ranges="A1:A3", data_bar=self._non_default_bar()))
+            ws.add_cf_rule(
+                CfIconSetRuleInput(
+                    ranges="B1:B3", icon_set=CfIconSetInput(0, [CfValueObject(1, "33"), CfValueObject(1, "67")])
+                )
+            )
+            before = ws.list_cf_rules()
+            for rule, keyword, path in (
+                (0, {"data_bar": {"min": None}}, "data_bar.min"),
+                (1, {"icon_set": {"name": None}}, "icon_set.name"),
+                (1, {"icon_set": {"thresholds": None}}, "icon_set.thresholds"),
+                (1, {"color_scale": {"colors": None}}, "color_scale.colors"),
+            ):
+                with self.subTest(path=path), self.assertRaisesRegex(TypeError, path.replace(".", r"\.")):
+                    ws.update_cf_rule(rule, **keyword)
+            self.assertEqual(ws.list_cf_rules(), before)
+
+    def test_update_payload_unknown_key_is_a_type_error(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            ws.add_cf_rule(CfDataBarRuleInput(ranges="A1:A3", data_bar=self._non_default_bar()))
+            with self.assertRaisesRegex(TypeError, "colour"):
+                ws.update_cf_rule(0, data_bar={"colour": _rgb(1, 2, 3)})
+
+    def test_update_payload_read_record_passes_back_unchanged(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            ws.add_cf_rule(CfDataBarRuleInput(ranges="A1:A3", data_bar=self._non_default_bar()))
+            ws.add_cf_rule(
+                CfIconSetRuleInput(
+                    ranges="B1:B3",
+                    icon_set=CfIconSetInput(
+                        0, [CfValueObject(1, "33"), CfValueObject(1, "67")], floor=CfValueObject(0, "5", gte=False)
+                    ),
+                )
+            )
+            before = ws.list_cf_rules()
+            ws.update_cf_rule(0, data_bar=before[0].data_bar)
+            ws.update_cf_rule(1, icon_set=before[1].icon_set)
+            self.assertEqual(ws.list_cf_rules(), before)
+
+    def test_update_payload_read_record_of_another_rule_sets_every_field(self) -> None:
+        plain = CfDataBarInput(CfValueObject(3), CfValueObject(4), _rgb(0, 0, 255))
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            ws.add_cf_rule(CfDataBarRuleInput(ranges="A1:A3", data_bar=self._non_default_bar()))
+            ws.add_cf_rule(CfDataBarRuleInput(ranges="B1:B3", data_bar=plain))
+            ws.update_cf_rule(0, data_bar=ws.get_cf_rule(1).data_bar)
+            self.assertEqual(ws.get_cf_rule(0).data_bar, ws.get_cf_rule(1).data_bar)
+
+    def test_update_payload_add_time_dataclass_is_a_type_error(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            ws.add_cf_rule(CfDataBarRuleInput(ranges="A1:A3", data_bar=self._non_default_bar()))
+            with self.assertRaisesRegex(TypeError, "CfDataBarPatch.*not CfDataBarInput"):
+                ws.update_cf_rule(0, data_bar=self._non_default_bar())  # type: ignore[arg-type]
+            with self.assertRaisesRegex(TypeError, "CfIconSetPatch.*not CfIconSetInput"):
+                ws.update_cf_rule(0, icon_set=CfIconSetInput(0, []))  # type: ignore[arg-type]
+            with self.assertRaisesRegex(TypeError, "CfColorScalePatch.*not CfColorScaleInput"):
+                ws.update_cf_rule(0, color_scale=CfColorScaleInput([], []))  # type: ignore[arg-type]
+
+    def test_add_data_bar_direction_none_reads_context(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            ws.add_cf_rule(
+                CfDataBarRuleInput(
+                    ranges="A1:A3",
+                    data_bar=CfDataBarInput(CfValueObject(3), CfValueObject(4), _rgb(0, 0, 255), direction=None),
+                )
+            )
+            self.assertEqual(ws.get_cf_rule(0).data_bar.direction, CfDataBarDirection.CONTEXT)
+            self.assertEqual(ws.get_cf_rule(0).data_bar.direction, 0)
 
     def test_non_bool_optional_raises_type_error(self) -> None:
         with Workbook.create_default() as wb:

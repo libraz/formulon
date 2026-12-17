@@ -5368,8 +5368,9 @@ class CfDataBarInput:
     negative_border: Optional[ColorInput] = None
     #: The colour of the axis line; omitted or ``None`` keeps the default, black.
     axis_color: Optional[ColorInput] = None
-    #: The edge the bar grows from; defaults to the context direction (the sheet's reading direction).
-    direction: CfDataBarDirection = CfDataBarDirection.CONTEXT
+    #: The edge the bar grows from; omitted or ``None`` keeps the default, the context direction (the sheet's reading
+    #: direction).
+    direction: Optional[CfDataBarDirection] = None
 
 
 @dataclass(frozen=True)
@@ -5436,6 +5437,85 @@ class CfIcon:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "icon_set", _enum(IconSetName, self.icon_set))
+
+
+class CfColorScalePatch(TypedDict, total=False):
+    """The ``color_scale`` of :meth:`Sheet.update_cf_rule`, a partial :class:`CfColorScaleInput`.
+
+    An omitted key keeps the stored value. A :class:`CfColorScale` read back is accepted in its place.
+    """
+
+    #: The two or three thresholds of the scale, from lowest to highest. Omitted keeps them.
+    thresholds: List[CfValueObject]
+    #: The colour at each threshold, in the same order and count as ``thresholds``. Omitted keeps them.
+    colors: List[ColorInput]
+
+
+class CfDataBarPatch(TypedDict, total=False):
+    """The ``data_bar`` of :meth:`Sheet.update_cf_rule`, a partial :class:`CfDataBarInput`.
+
+    An omitted key keeps the stored value and ``None`` on a key that has a default restores it. A
+    :class:`CfDataBar` read back is accepted in its place.
+    """
+
+    #: The threshold at which the bar is shortest. Omitted keeps it.
+    min: CfValueObject
+    #: The threshold at which the bar is longest. Omitted keeps it.
+    max: CfValueObject
+    #: The fill colour of the bar. Omitted keeps it.
+    fill: ColorInput
+    #: ``True`` shows the cell value beside the bar, ``False`` hides it. Omitted keeps it, ``None`` restores the
+    #: default, shown.
+    show_value: Optional[bool]
+    #: The shortest bar length as a percentage of the cell width, 0 to 100. Omitted keeps it, ``None`` restores the
+    #: default, 10.
+    min_length_pct: Optional[int]
+    #: The longest bar length as a percentage of the cell width, 0 to 100. Omitted keeps it, ``None`` restores the
+    #: default, 90.
+    max_length_pct: Optional[int]
+    #: ``True`` fills the bar with a gradient, ``False`` with a solid colour. Omitted keeps it, ``None`` restores the
+    #: default, a gradient.
+    gradient: Optional[bool]
+    #: Where the axis between negative and positive bars sits. Omitted keeps it, ``None`` restores the default,
+    #: automatic.
+    axis_position: Optional[CfDataBarAxisPosition]
+    #: The fill colour of negative bars. Omitted keeps it, ``None`` restores the default, the same as ``fill``.
+    negative_fill: Optional[ColorInput]
+    #: The border colour of positive bars. Omitted keeps it, ``None`` restores the default, no border.
+    border: Optional[ColorInput]
+    #: The border colour of negative bars. Omitted keeps it, ``None`` restores the default, no negative border.
+    negative_border: Optional[ColorInput]
+    #: The colour of the axis line. Omitted keeps it, ``None`` restores the default, black.
+    axis_color: Optional[ColorInput]
+    #: The edge the bar grows from. Omitted keeps it, ``None`` restores the default, the context direction.
+    direction: Optional[CfDataBarDirection]
+
+
+class CfIconSetPatch(TypedDict, total=False):
+    """The ``icon_set`` of :meth:`Sheet.update_cf_rule`, a partial :class:`CfIconSetInput`.
+
+    An omitted key keeps the stored value and ``None`` on a key that has a default restores it. A
+    :class:`CfIconSet` read back is accepted in its place.
+    """
+
+    #: The icon set the rule draws from. Omitted keeps it.
+    name: IconSetName
+    #: The thresholds between the icons: exactly N-1 for an icon set of N icons. Omitted keeps them.
+    thresholds: List[CfValueObject]
+    #: ``True`` draws the icons in reverse order. Omitted keeps it.
+    reverse: bool
+    #: ``True`` shows the cell value beside the icon, ``False`` hides it. Omitted keeps it, ``None`` restores the
+    #: default, shown.
+    show_value: Optional[bool]
+    #: Round-trip only: preserved across load and save but never consulted during evaluation. Omitted keeps it,
+    #: ``None`` restores the default, ``True``.
+    percent: Optional[bool]
+    #: The lower bound of the lowest icon's bucket; a cell below it gets no icon. Omitted keeps it, ``None`` restores
+    #: Excel's default, a percent threshold of 0.
+    floor: Optional[CfValueObject]
+    #: For a custom icon set, one icon per level. Omitted keeps them; ``None`` or an empty list restores the set's own
+    #: icons.
+    icons: Optional[List["CfIcon"]]
 
 
 @dataclass(frozen=True)

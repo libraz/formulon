@@ -133,7 +133,9 @@ class ThresholdValueTests(_Base):
             CfColorScaleRuleInput(ranges=RANGE, color_scale=color_scale(CfValueObjectType.MIN, CfValueObjectType.MAX))
         )
         with self.assertRaises(InvalidArgumentError):
-            self.ws.update_cf_rule(rule_id, color_scale=color_scale(CfValueObjectType.MIN, CfValueObjectType.AUTO_MAX))
+            self.ws.update_cf_rule(
+                rule_id, color_scale=vars(color_scale(CfValueObjectType.MIN, CfValueObjectType.AUTO_MAX))
+            )
         thresholds = self.ws.get_cf_rule(rule_id).color_scale.thresholds
         self.assertEqual([t.type for t in thresholds], [CfValueObjectType.MIN, CfValueObjectType.MAX])
 

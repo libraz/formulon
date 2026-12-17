@@ -1,4 +1,36 @@
 {
+  "CfDataBarPatch": {
+    "clearable": [
+      "axis_color",
+      "axis_position",
+      "border",
+      "direction",
+      "gradient",
+      "max_length_pct",
+      "min_length_pct",
+      "negative_border",
+      "negative_fill",
+      "show_value"
+    ],
+    "non_clearable": [
+      "fill",
+      "max",
+      "min"
+    ]
+  },
+  "CfIconSetPatch": {
+    "clearable": [
+      "floor",
+      "icons",
+      "percent",
+      "show_value"
+    ],
+    "non_clearable": [
+      "name",
+      "reverse",
+      "thresholds"
+    ]
+  },
   "ChartAreaPaintPatch": {
     "clearable": [
       "fill",

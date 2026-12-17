@@ -625,6 +625,47 @@ describe('updateCfRule null restores the default of a clearable payload key', ()
     });
   });
 
+  it('addCfRule reads dataBar.direction: null as the default, like an omitted key', () => {
+    const omitted = withSheet((ws) => {
+      ws.addCfRule({ type: CfRuleType.DataBar, ranges, dataBar });
+      return ws.listCfRules()[0].dataBar.direction;
+    });
+    withSheet((ws) => {
+      ws.addCfRule({ type: CfRuleType.DataBar, ranges, dataBar: { ...dataBar, direction: null } });
+      assert.equal(ws.listCfRules()[0].dataBar.direction, omitted);
+      assert.equal(ws.listCfRules()[0].dataBar.direction, 0);
+    });
+  });
+
+  it('a read dataBar / iconSet record passed back through updateCfRule changes nothing', () => {
+    withSheet((ws) => {
+      ws.addCfRule({
+        type: CfRuleType.DataBar,
+        ranges,
+        dataBar: { ...dataBar, showValue: false, minLengthPct: 20, negativeFill: '#FF0000', direction: 2 },
+      });
+      const before = ws.listCfRules()[0];
+      ws.updateCfRule(0, { dataBar: before.dataBar });
+      assert.deepEqual(ws.listCfRules()[0], before);
+    });
+    withSheet((ws) => {
+      ws.addCfRule({
+        type: CfRuleType.IconSet,
+        ranges,
+        iconSet: {
+          ...iconSet,
+          reverse: true,
+          showValue: false,
+          floor: { type: Cfvo.Number, value: '5' },
+          icons: customIcons,
+        },
+      });
+      const before = ws.listCfRules()[0];
+      ws.updateCfRule(0, { iconSet: before.iconSet });
+      assert.deepEqual(ws.listCfRules()[0], before);
+    });
+  });
+
   it('null on a key without a default is a TypeError', () => {
     withSheet((ws) => {
       ws.addCfRule({ type: CfRuleType.DataBar, ranges, dataBar });

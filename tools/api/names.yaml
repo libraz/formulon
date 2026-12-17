@@ -19741,17 +19741,25 @@ entries:
     kind: record
     role: patch
     c: fm_cf_color_scale_patch_t
-    surfaces: [c]
+    js: CfColorScalePatch
+    py: CfColorScalePatch
+    surfaces: [c, wasm, native, py]
   record.cf_data_bar_patch:
     kind: record
     role: patch
     c: fm_cf_data_bar_patch_t
-    surfaces: [c]
+    js: CfDataBarPatch
+    py: CfDataBarPatch
+    surfaces: [c, wasm, native, py]
+    clearable: [show_value, min_length_pct, max_length_pct, gradient, axis_position, negative_fill, border, negative_border, axis_color, direction]
   record.cf_icon_set_patch:
     kind: record
     role: patch
     c: fm_cf_icon_set_patch_t
-    surfaces: [c]
+    js: CfIconSetPatch
+    py: CfIconSetPatch
+    surfaces: [c, wasm, native, py]
+    clearable: [show_value, percent, floor, icons]
   type.conditional_format_patch_fields:
     kind: typedef
     js: ConditionalFormatPatchFields
