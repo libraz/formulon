@@ -176,6 +176,7 @@ inline bool is_namespace_declaration(std::string_view name) {
 
 using formulon::append_xml_number;
 
+/// Measured on Excel's SpreadsheetML unsigned reader (numFmtId, pageSetup scale, brk id).
 /// Parses a non-negative decimal integer attribute body. Missing, empty,
 /// malformed, signed, or out-of-range input returns `default_value` so a
 /// stray optional OOXML attribute does not reject the whole part.
@@ -191,10 +192,37 @@ std::optional<std::uint32_t> parse_xml_u32_attr_strict(const pugi::xml_attribute
 /// malformed, or out-of-range input returns `default_value`.
 std::int32_t parse_xml_i32_attr(const pugi::xml_attribute& attr, std::int32_t default_value);
 
-/// Parses a NUL-terminated signed 32-bit decimal: `std::nullopt` on null,
-/// empty, malformed, trailing characters or a value outside `int32_t`, the
-/// same answer on every target whatever the width of `long`.
+/// Measured on Excel's SpreadsheetML xsd:int reader (cfRule stdDev) and DrawingML int/long (rot, off x, colOff).
+/// Parses a NUL-terminated xsd:int / xsd:long as Excel reads one: an optional
+/// sign and decimal digits, nothing else (no whitespace, hex or suffix).
+/// `std::nullopt` on null, empty, malformed or out-of-range input.
+std::optional<std::int64_t> parse_xml_i64(const char* raw);
+
+/// `parse_xml_i64` narrowed to `int32_t`: `std::nullopt` outside it.
 std::optional<std::int32_t> parse_xml_i32(const char* raw);
+
+/// Measured on Excel's DrawingML unsignedInt reader (cNvPr id, xdr:col text).
+/// A DrawingML unsigned integer (attribute or element text in a drawing part):
+/// the signed form of `parse_xml_i64`, `+N` included, within `uint32_t`.
+/// SpreadsheetML unsigned attributes take plain digits instead
+/// (`parse_xml_u32_attr`).
+std::optional<std::uint32_t> parse_dml_u32(const char* raw);
+
+/// Measured on Excel's chart-part `val` reader (c:axId, c:order).
+/// An integer in a chart part, as Excel reads one: leading spaces, then the
+/// form of `parse_xml_i64`. A trailing space is malformed.
+std::optional<std::int64_t> parse_chart_i64(const char* raw);
+
+/// `parse_chart_i64` within `uint32_t`.
+std::optional<std::uint32_t> parse_chart_u32(const char* raw);
+
+/// `parse_chart_i64` within `int32_t`.
+std::optional<std::int32_t> parse_chart_i32(const char* raw);
+
+/// A required chart-part attribute through `parse_chart_u32`; 0 when absent or malformed.
+inline std::uint32_t chart_attr_u32(const pugi::xml_attribute& attr) {
+  return parse_chart_u32(attr.value()).value_or(0);
+}
 
 /// Parses an OOXML boolean attribute body. Returns true for "1" or
 /// "true", false for everything else (including a missing attribute).
@@ -291,6 +319,10 @@ std::uint32_t attr_u32(const pugi::xml_node& n, const char* name, std::uint32_t 
 /// empty / malformed / out-of-range input. Behaviour matches the
 /// legacy `parse_xml_i32_attr(node.attribute(name), def)` shape.
 std::int32_t attr_i32(const pugi::xml_node& n, const char* name, std::int32_t def = 0);
+
+/// Returns the attribute value as `int64_t`, or `def` on missing / empty /
+/// malformed / out-of-range input.
+std::int64_t attr_i64(const pugi::xml_node& n, const char* name, std::int64_t def = 0);
 
 /// Returns the attribute value as `double`, or `def` on missing / empty /
 /// malformed input.

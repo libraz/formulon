@@ -295,6 +295,26 @@ TEST(DrawingXml, PictureSizeReadsXfrmBeforeAnchorExt) {
   EXPECT_EQ(objects[2].cy, 600);
 }
 
+// Marker text and ids read as Excel reads DrawingML integers: `+N` holds, whitespace and junk read as 0.
+TEST(DrawingXml, IntegersTakeTheDrawingGrammar) {
+  const std::string xml =
+      "<xdr:wsDr xmlns:xdr=\"http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing\" "
+      "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"><xdr:oneCellAnchor>"
+      "<xdr:from><xdr:col>+3</xdr:col><xdr:colOff>-304800</xdr:colOff><xdr:row> 2</xdr:row>"
+      "<xdr:rowOff>7abc</xdr:rowOff></xdr:from><xdr:ext cx=\"+200\" cy=\"0x10\"/><xdr:sp><xdr:nvSpPr>"
+      "<xdr:cNvPr id=\"+5\" name=\"S\"/></xdr:nvSpPr><xdr:spPr/></xdr:sp><xdr:clientData/></xdr:oneCellAnchor>"
+      "</xdr:wsDr>";
+  const std::vector<DrawingObject> objects = ReadObjects(xml, {});
+  ASSERT_EQ(objects.size(), 1U);
+  EXPECT_EQ(objects[0].from.col, 3U);
+  EXPECT_EQ(objects[0].from.col_off, -304800);
+  EXPECT_EQ(objects[0].from.row, 0U);
+  EXPECT_EQ(objects[0].from.row_off, 0);
+  EXPECT_EQ(objects[0].cx, 200);
+  EXPECT_EQ(objects[0].cy, 0);
+  EXPECT_EQ(objects[0].object_id, 5U);
+}
+
 TEST(DrawingXml, RelativeTargets) {
   EXPECT_EQ(relative_target("xl/drawings", "xl/media/image1.png"), "../media/image1.png");
   EXPECT_EQ(relative_target("xl/drawings", "xl/drawings/drawing2.xml"), "drawing2.xml");

@@ -169,20 +169,64 @@ std::int32_t parse_xml_i32_attr(const pugi::xml_attribute& attr, std::int32_t de
   return attr ? parse_xml_i32(attr.value()).value_or(default_value) : default_value;
 }
 
-std::optional<std::int32_t> parse_xml_i32(const char* raw) {
-  // Excel reads an xsd:int as an optional sign and digits; strtol alone would also skip leading whitespace.
+std::optional<std::int64_t> parse_xml_i64(const char* raw) {
+  // strtoll alone would also skip leading whitespace, which Excel refuses.
   if (raw == nullptr || (*raw != '+' && *raw != '-' && (*raw < '0' || *raw > '9'))) {
     return std::nullopt;
   }
   errno = 0;
   char* end = nullptr;
-  const long parsed = std::strtol(raw, &end, 10);
-  if (end == raw || *end != '\0' || errno != 0 ||
-      parsed > static_cast<long>(std::numeric_limits<std::int32_t>::max()) ||
-      parsed < static_cast<long>(std::numeric_limits<std::int32_t>::min())) {
+  const long long parsed = std::strtoll(raw, &end, 10);
+  if (end == raw || *end != '\0' || errno != 0) {
     return std::nullopt;
   }
-  return static_cast<std::int32_t>(parsed);
+  return static_cast<std::int64_t>(parsed);
+}
+
+namespace {
+
+std::optional<std::uint32_t> narrow_to_u32(std::optional<std::int64_t> parsed) {
+  if (!parsed || *parsed < 0 || *parsed > std::int64_t{std::numeric_limits<std::uint32_t>::max()}) {
+    return std::nullopt;
+  }
+  return static_cast<std::uint32_t>(*parsed);
+}
+
+}  // namespace
+
+std::optional<std::uint32_t> parse_dml_u32(const char* raw) {
+  return narrow_to_u32(parse_xml_i64(raw));
+}
+
+std::optional<std::int64_t> parse_chart_i64(const char* raw) {
+  while (raw != nullptr && *raw == ' ') {
+    ++raw;
+  }
+  return parse_xml_i64(raw);
+}
+
+std::optional<std::uint32_t> parse_chart_u32(const char* raw) {
+  return narrow_to_u32(parse_chart_i64(raw));
+}
+
+namespace {
+
+std::optional<std::int32_t> narrow_to_i32(std::optional<std::int64_t> parsed) {
+  if (!parsed || *parsed > std::numeric_limits<std::int32_t>::max() ||
+      *parsed < std::numeric_limits<std::int32_t>::min()) {
+    return std::nullopt;
+  }
+  return static_cast<std::int32_t>(*parsed);
+}
+
+}  // namespace
+
+std::optional<std::int32_t> parse_xml_i32(const char* raw) {
+  return narrow_to_i32(parse_xml_i64(raw));
+}
+
+std::optional<std::int32_t> parse_chart_i32(const char* raw) {
+  return narrow_to_i32(parse_chart_i64(raw));
 }
 
 bool parse_xml_bool(std::string_view value) {
@@ -195,6 +239,11 @@ std::uint32_t attr_u32(const pugi::xml_node& n, const char* name, std::uint32_t 
 
 std::int32_t attr_i32(const pugi::xml_node& n, const char* name, std::int32_t def) {
   return parse_xml_i32_attr(n.attribute(name), def);
+}
+
+std::int64_t attr_i64(const pugi::xml_node& n, const char* name, std::int64_t def) {
+  const pugi::xml_attribute a = n.attribute(name);
+  return a ? parse_xml_i64(a.value()).value_or(def) : def;
 }
 
 bool attr_bool(const pugi::xml_node& n, const char* name, bool def) {

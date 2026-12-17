@@ -59,7 +59,7 @@ Expected<std::string, Error> load_object_drawing(const Workbook& wb, std::size_t
 
 Expected<std::uint32_t, Error> allocate_drawing_id(Sheet& sheet, const pugi::xml_document& doc) {
   std::vector<std::uint32_t> used;
-  for_each_cnvpr(doc, [&used](const pugi::xml_node& node) { used.push_back(node.attribute("id").as_uint()); });
+  for_each_cnvpr(doc, [&used](const pugi::xml_node& node) { used.push_back(drawing_element_id(node)); });
   std::uint32_t id = std::max(sheet.next_drawing_id(), 2U);
   while (id != std::numeric_limits<std::uint32_t>::max() && std::find(used.begin(), used.end(), id) != used.end()) {
     ++id;
@@ -182,18 +182,18 @@ Expected<void, Error> drop_objects(Workbook& wb, std::size_t sheet, const std::s
   ASSIGN_OR_RETURN(std::vector<io::ooxml::DrawingRel> rels, load_part_rels(wb, path));
   std::vector<std::uint32_t> gone;
   for (const pugi::xml_node& top : tops) {
-    for_each_cnvpr(top, [&gone](const pugi::xml_node& node) { gone.push_back(node.attribute("id").as_uint()); });
+    for_each_cnvpr(top, [&gone](const pugi::xml_node& node) { gone.push_back(drawing_element_id(node)); });
     top.parent().remove_child(top);
   }
   // A connector glued to a removed object loses that end, as in Excel; an id still present (a restored copy) keeps it.
   for_each_cnvpr(doc.document_element(), [&gone](const pugi::xml_node& node) {
-    gone.erase(std::remove(gone.begin(), gone.end(), node.attribute("id").as_uint()), gone.end());
+    gone.erase(std::remove(gone.begin(), gone.end(), drawing_element_id(node)), gone.end());
   });
   std::vector<pugi::xml_node> dangling;
   for_each_element(doc.document_element(), [&gone, &dangling](const pugi::xml_node& node) {
     const std::string_view name = local_name(node);
     if ((name == "stCxn" || name == "endCxn") &&
-        std::find(gone.begin(), gone.end(), node.attribute("id").as_uint()) != gone.end()) {
+        std::find(gone.begin(), gone.end(), drawing_element_id(node)) != gone.end()) {
       dangling.push_back(node);
     }
   });
@@ -349,7 +349,7 @@ pugi::xml_node object_xfrm(const pugi::xml_node& anchor) {
 }
 
 bool swaps_box(const pugi::xml_node& xfrm) {
-  std::int64_t deg = xfrm.attribute("rot").as_llong() / 60000 % 360;
+  std::int64_t deg = io::attr_i32(xfrm, "rot") / 60000 % 360;
   deg = deg < 0 ? deg + 360 : deg;
   return (deg >= 45 && deg < 135) || (deg >= 225 && deg < 315);
 }

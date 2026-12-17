@@ -175,6 +175,10 @@ pugi::xml_node anchor_cnvpr(const pugi::xml_node& anchor) {
   return content_cnvpr(anchor_content(anchor));
 }
 
+std::uint32_t drawing_element_id(const pugi::xml_node& node) {
+  return io::parse_dml_u32(node.attribute("id").value()).value_or(0);
+}
+
 pugi::xml_node content_cnvpr(const pugi::xml_node& content) {
   for (pugi::xml_node child = content.first_child(); child; child = child.next_sibling()) {
     const std::string_view name = local_name(child);
@@ -210,8 +214,8 @@ DrawingObject read_drawing_object_fields(const pugi::xml_node& anchor) {
     obj.anchor_kind = AnchorKind::kAbsolute;
     obj.edit_as = EditAs::kAbsolute;
     const pugi::xml_node pos = child_local(anchor, "pos");
-    obj.from.col_off = pos.attribute("x").as_llong();
-    obj.from.row_off = pos.attribute("y").as_llong();
+    obj.from.col_off = io::attr_i64(pos, "x");
+    obj.from.row_off = io::attr_i64(pos, "y");
   } else {
     const std::string_view edit_as = anchor.attribute("editAs").value();
     obj.edit_as = edit_as == edit_as_token(EditAs::kOneCell)    ? EditAs::kOneCell
@@ -230,10 +234,10 @@ DrawingObject read_drawing_object_fields(const pugi::xml_node& anchor) {
   if (!ext) {
     ext = xfrm_ext;
   }
-  obj.cx = ext.attribute("cx").as_llong();
-  obj.cy = ext.attribute("cy").as_llong();
+  obj.cx = io::attr_i64(ext, "cx");
+  obj.cy = io::attr_i64(ext, "cy");
   const pugi::xml_node cnvpr = anchor_cnvpr(anchor);
-  obj.object_id = cnvpr.attribute("id").as_uint();
+  obj.object_id = drawing_element_id(cnvpr);
   obj.name = cnvpr.attribute("name").value();
   obj.descr = cnvpr.attribute("descr").value();
   obj.hidden = cnvpr.attribute("hidden").as_bool();
@@ -405,7 +409,7 @@ Expected<std::vector<ChartPartRef>, Error> list_chart_parts(const Workbook& wb, 
   }
   for (const pugi::xml_node& content : frames) {
     ChartPartRef ref;
-    ref.object_id = content_cnvpr(content).attribute("id").as_uint();
+    ref.object_id = drawing_element_id(content_cnvpr(content));
     ref.is_chartex = strings::ends_with(
         child_local(child_local(content, "graphic"), "graphicData").attribute("uri").value(), "/chartex");
     const std::string_view rid = attr_local(frame_chart(content), "id").value();
@@ -436,10 +440,11 @@ Expected<std::vector<SheetChartPartRef>, Error> all_chart_parts(const Workbook& 
 
 AnchorPoint read_anchor_point(const pugi::xml_node& marker) {
   AnchorPoint point;
-  point.col = child_local(marker, "col").text().as_uint();
-  point.col_off = child_local(marker, "colOff").text().as_llong();
-  point.row = child_local(marker, "row").text().as_uint();
-  point.row_off = child_local(marker, "rowOff").text().as_llong();
+  // Marker text reads like a DrawingML attribute.
+  point.col = io::parse_dml_u32(child_local(marker, "col").child_value()).value_or(0);
+  point.col_off = io::parse_xml_i64(child_local(marker, "colOff").child_value()).value_or(0);
+  point.row = io::parse_dml_u32(child_local(marker, "row").child_value()).value_or(0);
+  point.row_off = io::parse_xml_i64(child_local(marker, "rowOff").child_value()).value_or(0);
   return point;
 }
 

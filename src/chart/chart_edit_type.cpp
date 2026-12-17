@@ -623,7 +623,7 @@ Expected<void, Error> patch_type(const Workbook& wb, Chart& c, std::size_t plot_
   const std::vector<std::uint32_t> ids = axis_ids_of(plot);
   for (const xml_node& other : plots_of(c)) {
     for (const xml_node& a : children_local(other, "axId")) {
-      if (other != plot && std::count(ids.begin(), ids.end(), a.attribute("val").as_uint()) != 0) {
+      if (other != plot && std::count(ids.begin(), ids.end(), io::chart_attr_u32(a.attribute("val"))) != 0) {
         return unsupported("The plot shares its axes with another plot");
       }
     }

@@ -61,19 +61,25 @@ bool attr_flag(const xml_node& node, const char* name) {
   return node.attribute(name).as_bool();
 }
 
-std::optional<std::uint32_t> uint_of(const xml_node& node) {
+// The `val` of `node`; `absent` (the schema default) when `val` is absent or malformed, unset without `node`.
+std::optional<std::uint32_t> uint_of(const xml_node& node, std::uint32_t absent = 0) {
   if (!node) {
     return std::nullopt;
   }
-  return static_cast<std::uint32_t>(node.attribute("val").as_uint());
+  return io::parse_chart_u32(node.attribute("val").value()).value_or(absent);
 }
 
-std::optional<std::int32_t> int_of(const xml_node& node) {
+std::optional<std::int32_t> int_of(const xml_node& node, std::int32_t absent = 0) {
   if (!node) {
     return std::nullopt;
   }
-  return static_cast<std::int32_t>(node.attribute("val").as_int());
+  return io::parse_chart_i32(node.attribute("val").value()).value_or(absent);
 }
+
+// Schema defaults of the optional chart `val`s.
+constexpr std::uint32_t kDefaultMarkerSize = 5;
+constexpr std::uint32_t kDefaultGapWidth = 150;
+constexpr std::uint32_t kDefaultHoleSize = 10;
 
 double double_text(std::string_view text) {
   double out = 0.0;
@@ -102,7 +108,7 @@ Paint read_solid(const ColorEnv& env, const xml_node& solid_fill) {
   paint.other = static_cast<bool>(solid_fill) && !paint.color;
   if (paint.color.has_value()) {
     if (const xml_node alpha = child_local(clr, "alpha")) {
-      paint.alpha = static_cast<std::uint32_t>(alpha.attribute("val").as_uint());
+      paint.alpha = io::chart_attr_u32(alpha.attribute("val"));
     }
   }
   return paint;
@@ -172,8 +178,9 @@ ChartLine read_line(const ColorEnv& env, const xml_node& sp_pr) {
   if (!ln) {
     return line;
   }
-  if (const pugi::xml_attribute w = ln.attribute("w")) {
-    line.width_emu = static_cast<std::int64_t>(w.as_llong());
+  // A malformed width reads as an absent one: not set.
+  if (const std::optional<std::int64_t> w = io::parse_chart_i64(ln.attribute("w").value())) {
+    line.width_emu = *w;
   }
   line.none = static_cast<bool>(child_local(ln, "noFill"));
   const Paint paint = read_solid(env, child_local(ln, "solidFill"));
@@ -203,7 +210,7 @@ ChartMarker read_marker(const ColorEnv& env, const xml_node& marker) {
     out.symbol_name = val_of(symbol);
     out.symbol = symbol_of(out.symbol_name);
   }
-  out.size = uint_of(child_local(marker, "size"));
+  out.size = uint_of(child_local(marker, "size"), kDefaultMarkerSize);
   read_shape(env, child_local(marker, "spPr"), out);
   return out;
 }
@@ -241,8 +248,8 @@ ChartLabels read_labels(const ColorEnv& env, const xml_node& dlbls) {
   }
   const xml_node def_rpr = path(dlbls, {"txPr", "p", "pPr", "defRPr"});
   if (def_rpr) {
-    if (const pugi::xml_attribute sz = def_rpr.attribute("sz")) {
-      labels.font_size_hundredths_pt = static_cast<std::uint32_t>(sz.as_uint());
+    if (const std::optional<std::uint32_t> sz = io::parse_chart_u32(def_rpr.attribute("sz").value())) {
+      labels.font_size_hundredths_pt = *sz;
     }
     labels.font_color = read_text_color(env, child_local(def_rpr, "solidFill"));
   }
@@ -271,9 +278,9 @@ ChartValue make_value(std::string_view text, bool numeric) {
 void read_points(const xml_node& cache, bool numeric, bool direct_text, std::vector<ChartValue>& out,
                  std::uint32_t& point_count) {
   if (const xml_node count_node = child_local(cache, "ptCount")) {
-    point_count = count_node.attribute("val").as_uint();
+    point_count = io::chart_attr_u32(count_node.attribute("val"));
   } else {
-    point_count = cache.attribute("ptCount").as_uint();
+    point_count = io::chart_attr_u32(cache.attribute("ptCount"));
   }
   out.clear();
   std::string decoded;
@@ -285,7 +292,7 @@ void read_points(const xml_node& cache, bool numeric, bool direct_text, std::vec
       io::AppendOoxmlTextUnescaped(decoded, raw_text);
     }
     ChartValue value = make_value(direct_text ? raw_text : std::string_view(decoded), numeric);
-    value.idx = pt.attribute("idx").as_uint();
+    value.idx = io::chart_attr_u32(pt.attribute("idx"));
     value.format_code = pt.attribute("formatCode").value();
     out.push_back(std::move(value));
   }
@@ -323,7 +330,7 @@ ChartDataSource read_data_source(const xml_node& holder) {
     if (kind == "multiLvlStrRef" || kind == "multiLvlNumRef") {
       const xml_node cache = child_local(body, kind == "multiLvlStrRef" ? "multiLvlStrCache" : "multiLvlNumCache");
       std::uint32_t unused = 0;
-      src.point_count = child_local(cache, "ptCount").attribute("val").as_uint();
+      src.point_count = io::chart_attr_u32(child_local(cache, "ptCount").attribute("val"));
       const std::vector<xml_node> levels = children_local(cache, "lvl");
       for (std::size_t i = 0; i < levels.size(); ++i) {
         std::vector<ChartValue> level;
@@ -477,7 +484,7 @@ std::optional<ChartGrouping> grouping_of(std::string_view name) {
 /// Appends the `val` of each `name` child of `parent` to `plot.axis_ids`.
 void read_axis_ids(const xml_node& parent, std::string_view name, ChartPlot& plot) {
   for (const xml_node& ax_id : children_local(parent, name)) {
-    plot.axis_ids.push_back(static_cast<std::uint32_t>(ax_id.attribute("val").as_uint()));
+    plot.axis_ids.push_back(io::chart_attr_u32(ax_id.attribute("val")));
   }
 }
 
@@ -521,9 +528,9 @@ ChartPlot read_plot(const ColorEnv& env, const xml_node& node, ChartPlotType typ
                                     : ChartBarDirection::kAbsent;
   plot.grouping = grouping_of(val_of(child_local(node, "grouping")));
   plot.vary_colors = tri_of(child_local(node, "varyColors"));
-  plot.gap_width = uint_of(child_local(node, "gapWidth"));
+  plot.gap_width = uint_of(child_local(node, "gapWidth"), kDefaultGapWidth);
   plot.overlap = int_of(child_local(node, "overlap"));
-  plot.hole_size = uint_of(child_local(node, "holeSize"));
+  plot.hole_size = uint_of(child_local(node, "holeSize"), kDefaultHoleSize);
   plot.first_slice_angle = uint_of(child_local(node, "firstSliceAng"));
   plot.scatter_style = val_of(child_local(node, "scatterStyle"));
   plot.radar_style = val_of(child_local(node, "radarStyle"));

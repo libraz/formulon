@@ -137,6 +137,9 @@ pugi::xml_node anchor_cnvpr(const pugi::xml_node& anchor);
 /// The `cNvPr` element naming drawing object `content`, or a null node.
 pugi::xml_node content_cnvpr(const pugi::xml_node& content);
 
+/// The `id` of a drawing element (`cNvPr`, `stCxn`, `endCxn`); 0 when absent or malformed.
+std::uint32_t drawing_element_id(const pugi::xml_node& node);
+
 /// The kind of drawing object `content` (an anchor's content or a group child).
 DrawingObjectKind content_kind(const pugi::xml_node& content);
 

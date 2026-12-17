@@ -175,7 +175,7 @@ struct XfrmTransform {
 // The transform `xfrm` holds; a null node holds none.
 inline XfrmTransform read_xfrm_transform(const pugi::xml_node& xfrm) {
   XfrmTransform t;
-  t.rot = xfrm.attribute("rot").as_int();
+  t.rot = io::attr_i32(xfrm, "rot");
   t.flip_h = xfrm.attribute("flipH").as_bool();
   t.flip_v = xfrm.attribute("flipV").as_bool();
   return t;

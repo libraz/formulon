@@ -189,7 +189,7 @@ inline void drop(xml_node parent, std::string_view name) {
 }
 
 inline std::uint32_t val_u(const xml_node& parent, std::string_view name) {
-  return child_local(parent, name).attribute("val").as_uint();
+  return io::chart_attr_u32(child_local(parent, name).attribute("val"));
 }
 
 inline bool flag_attr(const xml_node& node, const char* name) {
@@ -416,7 +416,7 @@ Expected<void, Error> patch_display(const Chart& c, const ChartDisplayPatch& pat
 inline std::vector<std::uint32_t> axis_ids_of(const xml_node& plot) {
   std::vector<std::uint32_t> ids;
   for (const xml_node& id : children_local(plot, "axId")) {
-    ids.push_back(id.attribute("val").as_uint());
+    ids.push_back(io::chart_attr_u32(id.attribute("val")));
   }
   return ids;
 }

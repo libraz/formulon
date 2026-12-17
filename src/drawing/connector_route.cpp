@@ -37,7 +37,7 @@ constexpr double kClearance = 228600.0;
 constexpr double kMinimumSide = static_cast<double>(kEmuPerPoint);
 
 std::int64_t emu(const pugi::xml_node& node, const char* name) {
-  return node.attribute(name).as_llong();
+  return io::attr_i64(node, name);
 }
 
 double emu_d(const pugi::xml_node& node, const char* name) {

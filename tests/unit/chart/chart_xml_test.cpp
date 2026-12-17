@@ -834,6 +834,32 @@ TEST(ChartXml, ChartexFixtureBindsDataThroughDataId) {
   EXPECT_FALSE(m.axes[0].major_gridlines);
 }
 
+// Chart vals read as Excel's chart reader: leading spaces held; a malformed val reads as an absent one.
+TEST(ChartXml, ValsTakeTheChartGrammar) {
+  const std::string xml =
+      "<c:chartSpace xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" "
+      "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"><c:chart><c:plotArea><c:barChart>"
+      "<c:barDir val=\"col\"/><c:ser><c:idx val=\" 3\"/><c:order val=\"+2\"/></c:ser>"
+      "<c:gapWidth val=\"7 \"/><c:axId val=\"  11\"/><c:axId val=\"12x\"/></c:barChart>"
+      "<c:doughnutChart><c:holeSize/></c:doughnutChart>"
+      "<c:spPr><a:ln w=\"0x10\"/></c:spPr></c:plotArea></c:chart></c:chartSpace>";
+  const std::vector<std::uint8_t> bytes(xml.begin(), xml.end());
+  pugi::xml_document doc;
+  ASSERT_TRUE(static_cast<bool>(parse_chart_part(bytes, doc)));
+  const Workbook wb = Workbook::create_empty();
+  auto model = read_chart_model(wb, doc);
+  ASSERT_TRUE(static_cast<bool>(model));
+  const ChartModel& m = model.value();
+  ASSERT_EQ(m.plots.size(), 2U);
+  ASSERT_EQ(m.plots[0].series.size(), 1U);
+  EXPECT_EQ(m.plots[0].series[0].idx, 3U);
+  EXPECT_EQ(m.plots[0].series[0].order, 2U);
+  EXPECT_EQ(m.plots[0].gap_width, std::optional<std::uint32_t>(150U));
+  EXPECT_EQ(m.plots[0].axis_ids, (std::vector<std::uint32_t>{11U, 0U}));
+  EXPECT_EQ(m.plots[1].hole_size, std::optional<std::uint32_t>(10U));
+  EXPECT_FALSE(m.plot_area.line.width_emu.has_value());
+}
+
 TEST(ChartXml, FixtureAxesLegendAndStyleAreRead) {
   const Workbook wb = LoadFixture("chart_format.xlsx");
   auto refs = all_chart_parts(wb);

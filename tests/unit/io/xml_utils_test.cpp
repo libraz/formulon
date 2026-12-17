@@ -118,6 +118,44 @@ TEST(XmlUtilsAttr, I32TakesExcelsSignedGrammar) {
   }
 }
 
+// xsd:long takes the same lexical form; the range is int64.
+TEST(XmlUtilsAttr, I64TakesExcelsSignedGrammar) {
+  pugi::xml_document doc =
+      Load(R"(<r big="+4294967296" neg="-1016000" min="-9223372036854775808" lead=" 1" ovf="9223372036854775808"/>)");
+  pugi::xml_node n = doc.child("r");
+  EXPECT_EQ(attr_i64(n, "big", -9), 4294967296LL);
+  EXPECT_EQ(attr_i64(n, "neg", -9), -1016000);
+  EXPECT_EQ(attr_i64(n, "min", -9), INT64_MIN);
+  EXPECT_EQ(attr_i64(n, "lead", -9), -9);
+  EXPECT_EQ(attr_i64(n, "ovf", -9), -9);
+  EXPECT_EQ(attr_i64(n, "missing", -9), -9);
+}
+
+// A DrawingML unsignedInt takes the signed form, `+N` included, then the uint32 range.
+TEST(XmlUtilsAttr, DrawingUnsignedTakesTheSignedForm) {
+  EXPECT_EQ(parse_dml_u32("+2"), std::optional<std::uint32_t>(2U));
+  EXPECT_EQ(parse_dml_u32("02"), std::optional<std::uint32_t>(2U));
+  EXPECT_EQ(parse_dml_u32("4294967295"), std::optional<std::uint32_t>(4294967295U));
+  for (const char* bad : {"-2", "4294967296", " 2", "2 ", "2abc", "0x2", ""}) {
+    EXPECT_EQ(parse_dml_u32(bad), std::nullopt) << bad;
+  }
+}
+
+// A chart part also takes leading spaces, but not trailing ones.
+TEST(XmlUtilsAttr, ChartIntegersTakeLeadingSpaces) {
+  EXPECT_EQ(parse_chart_u32("  111"), std::optional<std::uint32_t>(111U));
+  EXPECT_EQ(parse_chart_u32("+111"), std::optional<std::uint32_t>(111U));
+  EXPECT_EQ(parse_chart_i32(" -5"), std::optional<std::int32_t>(-5));
+  EXPECT_EQ(parse_chart_i64(" 4294967296"), std::optional<std::int64_t>(4294967296LL));
+  for (const char* bad : {"111 ", "-111", "4294967296", "111abc", "", "  "}) {
+    EXPECT_EQ(parse_chart_u32(bad), std::nullopt) << bad;
+  }
+  pugi::xml_document doc = Load(R"(<c:axId xmlns:c="urn:c" val=" 7" bad="7 "/>)");
+  EXPECT_EQ(chart_attr_u32(doc.first_child().attribute("val")), 7U);
+  EXPECT_EQ(chart_attr_u32(doc.first_child().attribute("bad")), 0U);
+  EXPECT_EQ(chart_attr_u32(doc.first_child().attribute("missing")), 0U);
+}
+
 TEST(XmlUtilsAttr, F64Roundtrip) {
   pugi::xml_document doc = Load(R"(<r a="3.14" b="-2.5" c="0" d="1e3"/>)");
   pugi::xml_node n = doc.child("r");

@@ -498,7 +498,7 @@ Expected<std::uint32_t, Error> renumber_captured(Workbook& wb, std::size_t sheet
     ASSIGN_OR_RETURN(const std::uint32_t next, allocate_drawing_id(wb.sheet(sheet), doc));
     const pugi::xml_node content = cnvpr.parent().parent();
     const DrawingObjectKind kind = content_kind(content);
-    moved.emplace_back(cnvpr.attribute("id").as_uint(), next);
+    moved.emplace_back(drawing_element_id(cnvpr), next);
     cnvpr.attribute("id").set_value(next);
     drop_creation_id(cnvpr);
     if (kind == DrawingObjectKind::kShape || kind == DrawingObjectKind::kConnector) {
@@ -519,7 +519,7 @@ Expected<std::uint32_t, Error> renumber_captured(Workbook& wb, std::size_t sheet
       return;
     }
     for (const auto& [from, to] : moved) {
-      if (node.attribute("id").as_uint() == from) {
+      if (drawing_element_id(node) == from) {
         node.attribute("id").set_value(to);
         break;
       }
@@ -536,9 +536,9 @@ bool captured_id_clashes(const pugi::xml_node& root, const pugi::xml_node& repla
     if (clash || (replaced && is_within(node, replaced))) {
       return;
     }
-    const std::uint32_t held = node.attribute("id").as_uint();
+    const std::uint32_t held = drawing_element_id(node);
     clash = std::any_of(captured_ids.begin(), captured_ids.end(),
-                        [held](const pugi::xml_node& c) { return c.attribute("id").as_uint() == held; });
+                        [held](const pugi::xml_node& c) { return drawing_element_id(c) == held; });
   });
   return clash;
 }
