@@ -438,5 +438,35 @@ TEST(XmlEscape, LoneSurrogateCellTextSurvivesSaveAndLoad) {
   check(xlsb_read.value().workbook, "xlsb");
 }
 
+// A string literal holding a lone surrogate keeps it through `<f>` and PtgStr.
+TEST(XmlEscape, LoneSurrogateFormulaLiteralSurvivesSaveAndLoad) {
+  const std::string formula =
+      "=\"a\xED\xA0\xBD"
+      "b\"";
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, formula)));
+  auto check = [&formula](const Workbook& loaded, const char* route) {
+    const Cell* cell = loaded.sheet(0U).cell_at(0U, 0U);
+    ASSERT_NE(cell, nullptr) << route;
+    EXPECT_EQ(cell->formula_text, formula) << route;
+  };
+
+  auto xlsx = write_ooxml(wb);
+  ASSERT_TRUE(static_cast<bool>(xlsx));
+  const ByteSpan xlsx_span{xlsx.value().data(), xlsx.value().size()};
+  auto dom = read_ooxml(xlsx_span);
+  ASSERT_TRUE(static_cast<bool>(dom)) << dom.error().message;
+  check(dom.value().workbook, "xlsx dom");
+  auto sax = internal::ReadOoxmlWithSaxThresholdForTesting(xlsx_span, 0U);
+  ASSERT_TRUE(static_cast<bool>(sax)) << sax.error().message;
+  check(sax.value().workbook, "xlsx sax");
+
+  auto xlsb_bytes = xlsb::write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(xlsb_bytes));
+  auto xlsb_read = xlsb::read_xlsb(ByteSpan{xlsb_bytes.value().data(), xlsb_bytes.value().size()});
+  ASSERT_TRUE(static_cast<bool>(xlsb_read)) << xlsb_read.error().message;
+  check(xlsb_read.value().workbook, "xlsb");
+}
+
 }  // namespace
 }  // namespace formulon::io
