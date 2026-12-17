@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <map>
 #include <memory>
 #include <optional>
@@ -2327,6 +2328,53 @@ TEST(PivotRefresh, InPlaceNumericGroupSurvivesARefresh) {
     Workbook reloaded = SaveAndReload(*wb);
     ExpectNumericGroupItems(reloaded);
   }
+}
+
+double DoubleFromBits(std::uint64_t bits) {
+  double d = 0.0;
+  std::memcpy(&d, &bits, sizeof d);
+  return d;
+}
+
+// The allocation-free item comparison agrees with comparing the item fold's hash keys on every pair.
+TEST(PivotItemKey, SameItemKeyAgreesWithItemKeyEquality) {
+  const std::vector<std::string> texts = {"abc",      "ABC",          "Abc", "abd",      "",
+                                          " abc",     "\xC3\x9F",     "SS",  "\xCE\xA3", "\xCF\x83",
+                                          "\xCF\x82", "\xEF\xBC\xA1", "a",   "\xFF",     "\xFF"};
+  std::vector<Value> values;
+  for (const std::string& text : texts) {
+    values.push_back(Value::text(text));
+  }
+  for (const double d : {0.0, -0.0, 1.5, -1.5, DoubleFromBits(0x7FF8000000000000ULL),
+                         DoubleFromBits(0x7FF8000000000001ULL), DoubleFromBits(0xFFF8000000000000ULL)}) {
+    values.push_back(Value::number(d));
+  }
+  values.push_back(Value::boolean(true));
+  values.push_back(Value::boolean(false));
+  values.push_back(Value::error(ErrorCode::Div0));
+  values.push_back(Value::error(ErrorCode::NA));
+  values.push_back(Value::picture(PicturePayload{1U, 0U}, 0U));
+  values.push_back(Value::picture(PicturePayload{2U, 0U}, 0U));
+  values.push_back(Value::blank());
+  values.push_back(Value::ref_area(RefArea{}));
+  int equal_pairs = 0;
+  for (const Value& a : values) {
+    for (const bool a_date : {false, true}) {
+      for (const Value& b : values) {
+        for (const bool b_date : {false, true}) {
+          const bool keyed = pivot::detail::item_key(a, a_date) == pivot::detail::item_key(b, b_date);
+          EXPECT_EQ(pivot::detail::same_item_key(a, a_date, b, b_date), keyed);
+          equal_pairs += keyed ? 1 : 0;
+        }
+      }
+    }
+  }
+  // The fold joins distinct values, so the agreement is not only over identical pairs.
+  EXPECT_TRUE(pivot::detail::same_item_key(Value::number(0.0), false, Value::number(-0.0), false));
+  EXPECT_FALSE(pivot::detail::same_item_key(Value::number(1.5), true, Value::number(1.5), false));
+  EXPECT_TRUE(pivot::detail::same_item_key(Value::text("abc"), false, Value::text("ABC"), false));
+  EXPECT_TRUE(pivot::detail::same_item_key(Value::blank(), false, Value::ref_area(RefArea{}), false));
+  EXPECT_GT(equal_pairs, static_cast<int>(values.size()) * 4);
 }
 
 }  // namespace

@@ -50,16 +50,36 @@ std::string header_key(std::string_view name) {
   return "b" + std::string(name);
 }
 
-// Hash key of an item under the item fold: case-only for text, and no two
-// kinds (a date and a number included) ever equal.
+}  // namespace
+
+namespace detail {
+
+namespace {
+
+// The bits a number keys on: -0 joins 0, a NaN keeps its own bits.
+std::uint64_t number_key_bits(double v) {
+  const double d = v == 0.0 ? 0.0 : v;
+  std::uint64_t bits = 0;
+  std::memcpy(&bits, &d, sizeof d);
+  return bits;
+}
+
+// Whether a kind keys as the shared "m" key of `item_key`.
+bool keys_as_other(ValueKind kind) {
+  return kind != ValueKind::Text && kind != ValueKind::Number && kind != ValueKind::Bool && kind != ValueKind::Error &&
+         kind != ValueKind::Picture;
+}
+
+}  // namespace
+
 std::string item_key(const Value& v, bool is_date) {
   switch (v.kind()) {
     case ValueKind::Text:
       return "s" + collection_names::fold_key(v.as_text());
     case ValueKind::Number: {
-      const double d = v.as_number() == 0.0 ? 0.0 : v.as_number();
-      char bytes[sizeof d];
-      std::memcpy(bytes, &d, sizeof d);
+      const std::uint64_t bits = number_key_bits(v.as_number());
+      char bytes[sizeof bits];
+      std::memcpy(bytes, &bits, sizeof bits);
       return (is_date ? "d" : "n") + std::string(bytes, sizeof bytes);
     }
     case ValueKind::Bool:
@@ -72,6 +92,33 @@ std::string item_key(const Value& v, bool is_date) {
       return "m";
   }
 }
+
+bool same_item_key(const Value& a, bool a_is_date, const Value& b, bool b_is_date) {
+  if (a.kind() != b.kind()) {
+    return keys_as_other(a.kind()) && keys_as_other(b.kind());
+  }
+  switch (a.kind()) {
+    case ValueKind::Text:
+      return collection_names::equal(a.as_text(), b.as_text());
+    case ValueKind::Number:
+      return a_is_date == b_is_date && number_key_bits(a.as_number()) == number_key_bits(b.as_number());
+    case ValueKind::Bool:
+      return a.as_boolean() == b.as_boolean();
+    case ValueKind::Error:
+      return a.as_error() == b.as_error();
+    case ValueKind::Picture:
+      return a.as_picture().picture_id == b.as_picture().picture_id;
+    default:
+      return true;
+  }
+}
+
+}  // namespace detail
+
+namespace {
+
+using detail::item_key;
+using detail::same_item_key;
 
 // `v` with any text payload copied into `cache`.
 Value owned(PivotCache& cache, const Value& v) {
@@ -728,10 +775,10 @@ void share_axis_fields(PivotCache& cache, const PivotTable& table) {
 }
 
 std::optional<std::uint32_t> find_shared_item(const PivotCacheField& field, const Value& value, bool is_date) {
-  const std::string key = item_key(value, value.is_number() && is_date);
+  const bool date = value.is_number() && is_date;
   for (std::size_t k = 0; k < field.shared_items.size(); ++k) {
     const Value& item = field.shared_items[k];
-    if (item_key(item, item.is_number() && flag_at(field.shared_item_is_date, k)) == key) {
+    if (same_item_key(item, item.is_number() && flag_at(field.shared_item_is_date, k), value, date)) {
       return static_cast<std::uint32_t>(k);
     }
   }
