@@ -448,6 +448,84 @@ TEST(ParserSpan, QuotedNameNeedsAQualifiedRightOperand) {
   }
 }
 
+// A bare `S1:S2!name` is the range operator over the name `S1` and the qualified name `S2!name`; a cell or axis tail
+// stays a 3-D reference.
+TEST(ParserSpan, ASpanBeforeANameIsARangeOperator) {
+  const struct {
+    const char* src;
+    const char* sexpr;
+  } kRows[] = {
+      // result5.json `=SUM(Sheet1:Sheet2!nm)`, `=SUM(Sheet1:Sheet2!snm)` and `=ROWS(Sheet1:Sheet2!nmrng)`.
+      {"=SUM(Sheet1:Sheet2!nm)", "(call SUM (range (name Sheet1) (name Sheet2!nm)))"},
+      {"=SUM(Sheet1:Sheet2!snm)", "(call SUM (range (name Sheet1) (name Sheet2!snm)))"},
+      {"=ROWS(Sheet1:Sheet2!nmrng)", "(call ROWS (range (name Sheet1) (name Sheet2!nmrng)))"},
+      // result8.json `SUM(A1:Sheet2!nm)`, `SUM(Nope:Sheet9!nm)` and `SUM(sheet1:Sheet2!nm)`.
+      {"=SUM(A1:Sheet2!nm)", "(call SUM (range (ref A1) (name Sheet2!nm)))"},
+      {"=SUM(Nope:Sheet9!nm)", "(call SUM (range (name Nope) (name Sheet9!nm)))"},
+      {"=SUM(sheet1:Sheet2!nm)", "(call SUM (range (name sheet1) (name Sheet2!nm)))"},
+      // result6.json `SUM('My Sheet':Sheet2!nm)`, `SUM('Sheet1':Sheet2!nm)`, `SUM('Nope':Sheet2!nm)`.
+      {"=SUM('My Sheet':Sheet2!nm)", "(call SUM (range (name My Sheet) (name Sheet2!nm)))"},
+      {"=SUM('Sheet1':Sheet2!nm)", "(call SUM (range (name Sheet1) (name Sheet2!nm)))"},
+      {"=SUM('Nope':Sheet2!nm)", "(call SUM (range (name Nope) (name Sheet2!nm)))"},
+      // result6.json `SUM('Sheet1':'Sheet2'!nm)` and `SUM(Sheet1:'My Sheet'!nm)`.
+      {"=SUM('Sheet1':'Sheet2'!nm)", "(call SUM (range (name Sheet1) (name 'Sheet2'!nm)))"},
+      {"=SUM(Sheet1:'My Sheet'!nm)", "(call SUM (range (name Sheet1) (name 'My Sheet'!nm)))"},
+      // The stored forms: result5.json `SUM(Sheet1:[0]!nm)`, result6.json `SUM('My Sheet':[0]!nm)`,
+      // result8.json `SUM(A1:[0]!nm)`.
+      {"=SUM(Sheet1:[0]!nm)", "(call SUM (range (name Sheet1) (external-ref [0] name nm)))"},
+      {"=SUM('My Sheet':[0]!nm)", "(call SUM (range (name My Sheet) (external-ref [0] name nm)))"},
+      {"=SUM(A1:[0]!nm)", "(call SUM (range (ref A1) (external-ref [0] name nm)))"},
+      // result9.json part 2 `SUM(AB:CD!nm)` (a column-like pair before a name) and `SUM(A1:Sheet2!snm)`.
+      {"=SUM(AB:CD!nm)", "(call SUM (range (name AB) (name CD!nm)))"},
+      {"=SUM(A1:Sheet2!snm)", "(call SUM (range (ref A1) (name Sheet2!snm)))"},
+      // result6.json control `SUM('My Sheet':Sheet2!A1)` stays a 3-D reference.
+      {"=SUM('My Sheet':Sheet2!A1)", "(call SUM (ref3d My Sheet:Sheet2 A1))"},
+  };
+  for (const auto& row : kRows) {
+    EXPECT_EQ(ParseToSexpr(row.src), row.sexpr) << row.src;
+  }
+}
+
+// probe9.py part 2 Y6 / Y16: Excel refuses `SUM(Sheet1:TRUE!nm)` and `SUM(Sheet1:TRUE!A1.:A10)` (an empty readback,
+// so result9.json has no row for either); `TRUE!` names no sheet.
+TEST(ParserSpan, ABoolSecondSheetIsRefused) {
+  for (const char* src : {"=SUM(Sheet1:TRUE!nm)", "=SUM(Sheet1:TRUE!A1.:A10)"}) {
+    Arena a;
+    Parser p(src, a);
+    p.parse();
+    EXPECT_FALSE(p.errors().empty()) << src;
+  }
+}
+
+// The operands span their own tokens: the quoted or bare first name, and `S2!name` from S2 to the name.
+TEST(ParserSpan, ARangeOverNamesKeepsEachOperandsRange) {
+  const struct {
+    const char* src;
+    std::uint32_t first_end;
+    std::uint32_t second_start;
+    std::uint32_t second_end;
+  } kRows[] = {
+      // result5.json `=SUM(Sheet1:Sheet2!nm)`: `Sheet1` is [5,11), `Sheet2!nm` is [12,21).
+      {"=SUM(Sheet1:Sheet2!nm)", 11U, 12U, 21U},
+      // result6.json `SUM('My Sheet':Sheet2!nm)`: the quoted token includes its quotes.
+      {"=SUM('My Sheet':Sheet2!nm)", 15U, 16U, 25U},
+      // The same shape as result6.json `SUM('My Sheet':Sheet2!nm)` with a non-BMP quoted name (two UTF-16 units).
+      {"=SUM('\xF0\x9D\x92\xAE Sheet':Sheet2!nm)", 15U, 16U, 25U},
+  };
+  for (const auto& row : kRows) {
+    Arena a;
+    Parser p(row.src, a);
+    const AstNode* root = p.parse();
+    ASSERT_NE(root, nullptr) << row.src;
+    ASSERT_TRUE(p.errors().empty()) << row.src;
+    const AstNode& chain = root->as_call_arg(0);
+    ASSERT_EQ(chain.kind(), NodeKind::RangeOp) << row.src;
+    EXPECT_EQ(chain.as_range_operand(0).range().end, row.first_end) << row.src;
+    EXPECT_EQ(chain.as_range_operand(1).range().start, row.second_start) << row.src;
+    EXPECT_EQ(chain.as_range_operand(1).range().end, row.second_end) << row.src;
+  }
+}
+
 TEST(ParserAtoms, FullRowOverflowDoesNotWrapToSmallRow) {
   // 2^64 + 1 == 18446744073709551617. Unguarded `std::uint64_t`
   // accumulation wraps this back to 1, so `18446744073709551617:1` used

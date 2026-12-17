@@ -165,5 +165,156 @@ TEST(LocalSheetQualifierMissingSheet, EnteredQualifierReadsThePathMissingLink) {
   EXPECT_TRUE(wb.external_links()[0].target_path_missing);
 }
 
+// One entered formula of a 3-D-name probe: its stored text and its value.
+struct EnteredRow {
+  const char* typed;
+  const char* stored;  // null: no stored form was captured, only the value
+  Value expected;
+  bool value_known = true;  // false: the engine's value differs from the capture, so only the stored form is pinned
+};
+
+// Enters every row on sheet 0 (column D) and recalculates, then checks the stored text and the value.
+void ExpectEnteredRows(Workbook& wb, const std::vector<EnteredRow>& rows) {
+  eval::EnteredCallSpellings calls;
+  std::uint32_t row = 0;
+  for (const EnteredRow& r : rows) {
+    std::string stored;
+    parser::ParseFailure failure;
+    ASSERT_EQ(eval::enter_cell_formula(wb, calls, 0, row, 3, r.typed, &stored, &failure), eval::EntryResult::kStored)
+        << r.typed;
+    if (r.stored != nullptr) {
+      EXPECT_EQ(stored, r.stored) << r.typed;
+    }
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, row, 3, stored))) << stored;
+    ++row;
+  }
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  row = 0;
+  for (const EnteredRow& r : rows) {
+    const Value v = wb.sheet(0).cell_at(row, 3)->cached_value;
+    if (!r.value_known) {
+      ++row;
+      continue;
+    }
+    if (r.expected.is_error()) {
+      ASSERT_TRUE(v.is_error()) << r.typed << " -> " << v.debug_to_string();
+      EXPECT_EQ(v.as_error(), r.expected.as_error()) << r.typed;
+    } else if (r.expected.is_boolean()) {
+      ASSERT_TRUE(v.is_boolean()) << r.typed << " -> " << v.debug_to_string();
+      EXPECT_EQ(v.as_boolean(), r.expected.as_boolean()) << r.typed;
+    } else {
+      ASSERT_TRUE(v.is_number()) << r.typed << " -> " << v.debug_to_string();
+      EXPECT_EQ(v.as_number(), r.expected.as_number()) << r.typed;
+    }
+    ++row;
+  }
+}
+
+// `S1:S2!name` is the name `S1` ranged with `S2!name`, so a book-scope name through `S2` is stored `[0]!name`, a
+// sheet `S2` unknown to the book becomes a link, and the left name decides the value. A link is spelled by its book
+// name here (`[Sheet9]`), where the saved file numbers it (`[1]`).
+TEST(LocalSheetQualifierThreeDName, AnEnteredSpanBeforeANameIsARangeOverNames) {
+  Workbook wb = Workbook::create_empty();
+  wb.add_sheet("Sheet1");
+  wb.add_sheet("Sheet2");
+  wb.add_sheet("My Sheet");
+  Sheet& sheet1 = wb.sheet(0);
+  sheet1.set_cell_value(0, 0, Value::number(1.0));
+  sheet1.set_cell_value(1, 0, Value::number(2.0));
+  sheet1.set_cell_value(2, 0, Value::number(3.0));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("nm", "Sheet1!$A$1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("nmrng", "Sheet1!$A$1:$A$3")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name_scoped("snm", "Sheet1!$A$2", 0)));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name_scoped("snm", "Sheet2!$A$3", 1)));
+  sheet1.set_cell_value(0, 4, Value::error(ErrorCode::NA));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("nmerr", "Sheet1!$E$1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("nmtwo", "Sheet2!$A$1")));
+  const Value name = Value::error(ErrorCode::Name);
+  const std::vector<EnteredRow> rows = {
+      // result5.json.
+      {"=SUM(Sheet1:Sheet2!nm)", "=SUM(Sheet1:[0]!nm)", name},
+      {"=SUM(Sheet1:Sheet2!snm)", "=SUM(Sheet1:Sheet2!snm)", name},
+      {"=SUM(Sheet1!snm)", "=SUM(Sheet1!snm)", Value::number(2.0)},
+      {"=SUM(Sheet1:Sheet2!undefnm)", "=SUM(Sheet1:Sheet2!undefnm)", name},
+      {"=SUM(Sheet1:Sheet9!nm)", "=SUM(Sheet1:[Sheet9]!nm)", name},
+      {"=SUM(Sheet2:Sheet1!nm)", "=SUM(Sheet2:[0]!nm)", name},
+      {"=ROWS(Sheet1:Sheet2!nmrng)", "=ROWS(Sheet1:[0]!nmrng)", name},
+      {"=ISREF(Sheet1:Sheet2!nm)", "=ISREF(Sheet1:[0]!nm)", Value::boolean(false)},
+      {"=SUM(Sheet1:Sheet2!A1.:A10)", "=SUM(Sheet1:Sheet2!A1.:_xlnm.A10)", name},
+      {"=ROWS(Sheet1:Sheet2!A1.:nmend)", "=ROWS(Sheet1:Sheet2!A1.:nmend)", name},
+      {"=Sheet1:Sheet2!nm", "=Sheet1:[0]!nm", name},
+      // result6.json.
+      {"=SUM('My Sheet':Sheet2!nm)", "=SUM('My Sheet':[0]!nm)", name},
+      {"=SUM('My Sheet':Sheet2!snm)", "=SUM('My Sheet':Sheet2!snm)", name},
+      {"=SUM('Sheet1':Sheet2!nm)", "=SUM(Sheet1:[0]!nm)", name},
+      {"=SUM('Nope':Sheet2!nm)", "=SUM(Nope:[0]!nm)", name},
+      {"=ISREF('My Sheet':Sheet2!nm)", "=ISREF('My Sheet':[0]!nm)", Value::boolean(false)},
+      {"=SUM('Sheet1':'Sheet2'!nm)", "=SUM(Sheet1:[0]!nm)", name},
+      {"=SUM(Sheet1:'My Sheet'!nm)", "=SUM(Sheet1:[0]!nm)", name},
+      {"=SUM(Nope:Sheet2!nm)", "=SUM(Nope:[0]!nm)", name},
+      // result8.json.
+      {"=SUM(A1:Sheet2!nm)", "=SUM(A1:[0]!nm)", Value::number(1.0)},
+      // result8.json: Excel gives #NAME?; the engine gives #VALUE! until the range walker resolves `[n]!name`.
+      {"=SUM(A1:Sheet9!nm)", "=SUM(A1:[Sheet9]!nm)", name, /*value_known=*/false},
+      {"=SUM(Nope:Sheet9!nm)", "=SUM(Nope:[Sheet9]!nm)", name},
+      {"=SUM(Sheet1:'Sheet2'!snm)", "=SUM(Sheet1:Sheet2!snm)", name},
+      {"=SUM(Sheet2:Sheet1!snm)", "=SUM(Sheet2:Sheet1!snm)", name},
+      {"=ISREF(A1:nm)", "=ISREF(A1:nm)", Value::boolean(true)},
+      {"=ROWS(A1:nm)", "=ROWS(A1:nm)", Value::number(1.0)},
+      {"=LET(y,1,ROWS(A1:(y)))", "=LET(y,1,ROWS(A1:(y)))", Value::error(ErrorCode::Value)},
+      {"=ROWS(A1:(y))", "=ROWS(A1:(y))", name},
+      // result9.json part 2: a name over an error cell, a missing sheet, a name on another sheet.
+      {"=ISREF(E1:nmerr)", "=ISREF(E1:nmerr)", Value::boolean(true)},
+      {"=ISREF(A1:Sheet9!nm)", "=ISREF(A1:[Sheet9]!nm)", Value::boolean(false)},
+      {"=ISREF(A1:nmtwo)", "=ISREF(A1:nmtwo)", Value::boolean(false)},
+      {"=SUM(A1:nmtwo)", "=SUM(A1:nmtwo)", Value::error(ErrorCode::Value)},
+      {"=SUM(A1:Sheet2!snm)", "=SUM(A1:Sheet2!snm)", Value::error(ErrorCode::Value)},
+      {"=LET(y,1,ISREF(A1:(y)))", "=LET(y,1,ISREF(A1:(y)))", Value::boolean(false)},
+      {"=ISREF(A1:(y))", "=ISREF(A1:(y))", Value::boolean(false)},
+      {"=SUM(AB:CD!nm)", "=SUM(AB:[CD]!nm)", name},
+  };
+  ExpectEnteredRows(wb, rows);
+}
+
+// result8.json book B (values only): a defined name `Sheet1` makes the range operator resolve over the bounding box
+// of both names.
+TEST(LocalSheetQualifierThreeDName, ADefinedLeftNameResolvesTheRange) {
+  Workbook wb = Workbook::create_empty();
+  wb.add_sheet("Sheet1");
+  wb.add_sheet("Sheet2");
+  Sheet& sheet1 = wb.sheet(0);
+  sheet1.set_cell_value(0, 0, Value::number(1.0));
+  sheet1.set_cell_value(1, 0, Value::number(2.0));
+  sheet1.set_cell_value(2, 0, Value::number(3.0));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("nm", "Sheet1!$A$1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Sheet1", "Sheet1!$B$5")));
+  const std::vector<EnteredRow> rows = {
+      {"=SUM(Sheet1:Sheet2!nm)", nullptr, Value::number(6.0)},
+      {"=ISREF(Sheet1:Sheet2!nm)", nullptr, Value::boolean(true)},
+      {"=ROWS(Sheet1:Sheet2!nm)", nullptr, Value::number(5.0)},
+      {"=SUM(SHEET1:Sheet2!nm)", nullptr, Value::number(6.0)},
+  };
+  ExpectEnteredRows(wb, rows);
+}
+
+// result5.json `=SUM(Sheet1:Sheet9!nm)` is stored `SUM(Sheet1:[1]!nm)`: the loaded index reads back as the entered
+// link spelling.
+TEST(LocalSheetQualifierThreeDName, ALoadedLinkIndexAfterAColonReadsAsTheEnteredLink) {
+  Workbook wb = Workbook::create_empty();
+  wb.add_sheet("Sheet1");
+  wb.add_sheet("Sheet2");
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("nm", "Sheet1!$A$1")));
+  eval::EnteredCallSpellings calls;
+  std::string stored;
+  parser::ParseFailure failure;
+  ASSERT_EQ(eval::enter_cell_formula(wb, calls, 0, 0, 3, "=SUM(Sheet1:Sheet9!nm)", &stored, &failure),
+            eval::EntryResult::kStored);
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 0, 3, stored)));
+  ASSERT_EQ(wb.external_links().size(), 1U);
+  EXPECT_EQ(wb.external_links()[0].index, 1U);
+  EXPECT_EQ(wb.ingest_stored_formula("=SUM([1]!nm)", Workbook::FormulaSource::kEntered), "=SUM([Sheet9]!nm)");
+  EXPECT_EQ(wb.ingest_stored_formula("=SUM(Sheet1:[1]!nm)", Workbook::FormulaSource::kEntered), stored);
+}
+
 }  // namespace
 }  // namespace formulon

@@ -616,6 +616,19 @@ TEST(ExternalRefParse, ANonReferenceOperandOfAnExternalRangeFails) {
   EXPECT_EQ(root->kind(), NodeKind::ExternalRef);
 }
 
+// result5.json `=SUM([Book2]Sheet1:Sheet2!nm)`: Excel refuses a book-qualified span before a name; the one
+// diagnostic sits on the name.
+TEST(ExternalRefParse, ABookQualifiedSpanBeforeANameIsRefused) {
+  const std::string src = "=SUM([Book2]Sheet1:Sheet2!nm)";
+  Arena arena;
+  Parser p(src, arena);
+  (void)p.parse();
+  ASSERT_EQ(p.errors().size(), 1U);
+  EXPECT_EQ(p.errors()[0].code, ParseErrorCode::InvalidReference);
+  EXPECT_EQ(p.errors()[0].range.start, src.find("nm"));
+  EXPECT_EQ(p.errors()[0].range.end, src.find("nm") + 2U);
+}
+
 }  // namespace
 }  // namespace parser
 }  // namespace formulon

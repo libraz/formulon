@@ -553,6 +553,39 @@ TEST(SpellEnteredNames, UpperCasesBuiltinsReferencesErrorsAndBooleans) {
   EXPECT_EQ(SpellNames("=_xlfn.xlookup(1,{1},{2})"), "=XLOOKUP(1,{1},{2})");
 }
 
+// `S1:S2!name` is the name `S1` ranged with `S2!name`: a book-scope name through `S2` is written `[0]!name`, and a
+// quoted `S1` keeps its quotes only where the name needs them.
+TEST(SpellEnteredNames, ASpanBeforeANameIsARangeOverNames) {
+  const struct {
+    const char* typed;
+    const char* stored;
+  } kRows[] = {
+      // result5.json `=SUM(Sheet1:Sheet2!nm)`.
+      {"=SUM(Sheet1:Sheet2!BookName)", "=SUM(Sheet1:[0]!BookName)"},
+      // result5.json `=SUM(Sheet2:Sheet1!nm)`.
+      {"=SUM(Sheet2:Sheet1!BookName)", "=SUM(Sheet2:[0]!BookName)"},
+      // result8.json `SUM(A1:Sheet2!nm)`.
+      {"=SUM(A1:Sheet2!BookName)", "=SUM(A1:[0]!BookName)"},
+      // result6.json `SUM('Sheet1':Sheet2!nm)`, `SUM('Nope':Sheet2!nm)` and `SUM('My Sheet':Sheet2!nm)`.
+      {"=SUM('Sheet1':Sheet2!BookName)", "=SUM(Sheet1:[0]!BookName)"},
+      {"=SUM('Nope':Sheet2!BookName)", "=SUM(Nope:[0]!BookName)"},
+      {"=SUM('My Data':Sheet2!BookName)", "=SUM('My Data':[0]!BookName)"},
+      // result6.json `SUM('Sheet1':'Sheet2'!nm)` and `SUM(Sheet1:'My Sheet'!nm)`.
+      {"=SUM('Sheet1':'Sheet2'!BookName)", "=SUM(Sheet1:[0]!BookName)"},
+      {"=SUM(Sheet1:'My Data'!BookName)", "=SUM(Sheet1:[0]!BookName)"},
+      // result6.json `SUM(Nope:Sheet2!nm)`.
+      {"=SUM(Nope:Sheet2!BookName)", "=SUM(Nope:[0]!BookName)"},
+      // result8.json `SUM(Sheet1:'Sheet2'!snm)`: the quotes drop, the name is the sheet's own.
+      {"=SUM(Sheet1:'Sheet2'!snm)", "=SUM(Sheet1:Sheet2!snm)"},
+      // result5.json `=SUM(Sheet1:Sheet2!snm)` and `=SUM(Sheet1:Sheet2!undefnm)` keep their typed spelling.
+      {"=SUM(Sheet1:Sheet2!snm)", "=SUM(Sheet1:Sheet2!snm)"},
+      {"=SUM(Sheet1:Sheet2!undefnm)", "=SUM(Sheet1:Sheet2!undefnm)"},
+  };
+  for (const auto& row : kRows) {
+    EXPECT_EQ(SpellNames(row.typed), row.stored) << row.typed;
+  }
+}
+
 TEST(SpellEnteredNames, DropsLeadingZerosFromCellRows) {
   EXPECT_EQ(SpellNames("=a00000001"), "=A1");
   EXPECT_EQ(SpellNames("=$a$0007+xfd01"), "=$A$7+XFD1");
@@ -572,8 +605,9 @@ TEST(SpellEnteredNames, KeepsStringsNamesStructuredRefsAndWhitespace) {
 TEST(SpellEnteredNames, RequalifiesAWorkbookNameItsSheetDoesNotDefine) {
   EXPECT_EQ(SpellNames("=sheet2!bookname+sheet2!myname+bookname"), "=[0]!BookName+Sheet2!MyName+BookName");
   EXPECT_EQ(SpellNames("='my data'!bookname"), "=[0]!BookName");
-  // A 3-D or external qualifier is not requalified.
-  EXPECT_EQ(SpellNames("=sheet1:sheet2!bookname"), "=Sheet1:Sheet2!BookName");
+  // An external qualifier is not requalified. Before a name a span is a range over names (result5.json
+  // `=SUM(Sheet1:Sheet2!nm)` stores `SUM(Sheet1:[0]!nm)`); the left name keeps its typed spelling.
+  EXPECT_EQ(SpellNames("=sheet1:sheet2!bookname"), "=sheet1:[0]!BookName");
   EXPECT_EQ(SpellNames("=[1]sheet2!x"), "=[1]sheet2!x");
 }
 
@@ -633,6 +667,12 @@ TEST(OrderSheetSpans, WritesAReversedSpanFirstToLast) {
   EXPECT_EQ(OrderSpans("=SUM('C:A'!A1)"), "=SUM('A:C'!A1)");
   EXPECT_EQ(OrderSpans("=SUM([X.xlsx]Q:P!A1)"), "=SUM([X.xlsx]P:Q!A1)");
   EXPECT_EQ(OrderSpans("=SUM('/d/[X.xlsx]Q:P'!A1)"), "=SUM('/d/[X.xlsx]P:Q'!A1)");
+}
+
+// result8.json `SUM(Sheet2:Sheet1!snm)` is stored as typed: the span before a name is no span to order.
+TEST(OrderSheetSpans, ASpanBeforeANameIsNotOrdered) {
+  EXPECT_EQ(OrderSpans("=SUM(C:A!snm)"), "=SUM(C:A!snm)");
+  EXPECT_EQ(OrderSpans("=SUM(C:A!A1)"), "=SUM(A:C!A1)");
 }
 
 TEST(OrderSheetSpans, KeepsEverythingElseVerbatim) {

@@ -267,7 +267,8 @@ void Tokenizer::scan_ident_or_cellref_or_bool() {
     if ((colon + 1 < source_.size() && source_[colon + 1] == '.') || head.find('$') != std::string_view::npos) {
       return false;
     }
-    // Under a 3-D span qualifier the endpoint keeps today's tokens.
+    // A quoted or bracketed span qualifier keeps the endpoint's tokens; a bare `S1:S2!` is a range operator, so the dot
+    // joins.
     std::size_t n = tokens_.size();
     if (n >= 2 && tokens_[n - 1].kind == TokenKind::Bang) {
       const Token& qualifier = tokens_[n - 2];
@@ -278,7 +279,9 @@ void Tokenizer::scan_ident_or_cellref_or_bool() {
       if (n >= 4 && (qualifier.kind == TokenKind::Ident || qualifier.kind == TokenKind::Bool) &&
           tokens_[n - 3].kind == TokenKind::Colon && tokens_[n - 3].trim == TrimRefMode::None &&
           (tokens_[n - 4].kind == TokenKind::Ident || tokens_[n - 4].kind == TokenKind::SheetName)) {
-        return false;
+        // Joining under `S1:TRUE!` too leaves the parser to refuse the span, as Excel does
+        // (`SUM(Sheet1:TRUE!A1.:A10)`).
+        return true;
       }
     }
     // The head closes an area when a plain `:` that follows an endpoint sits just before it.

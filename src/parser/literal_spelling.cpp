@@ -226,32 +226,6 @@ bool is_self_book_qualifier(const Token& token) noexcept {
   return qualifier_text(token) == detail::kSelfBookBracket;
 }
 
-// The unquoted sheet qualifying the name at `i` (after its `!`): empty for a
-// 3-D span or an external book, which keep the unqualified lookup; `[0]` for
-// this workbook's own book qualifier.
-std::string_view name_qualifier(const std::vector<Token>& tokens, std::size_t i) {
-  if (i >= 2U && touches(tokens, i - 2, i - 1) && is_self_book_qualifier(tokens[i - 2])) {
-    return detail::kSelfBookBracket;
-  }
-  // The unquoted `[0]` is three tokens: `[`, `0`, `]`.
-  if (i >= 4U && tokens[i - 2].kind == TokenKind::RBracket && tokens[i - 3].kind == TokenKind::Number &&
-      tokens[i - 3].lexeme == detail::kSelfBookIndex && tokens[i - 4].kind == TokenKind::LBracket &&
-      touches(tokens, i - 4, i - 3) && touches(tokens, i - 3, i - 2) && touches(tokens, i - 2, i - 1)) {
-    return detail::kSelfBookBracket;
-  }
-  if (i < 2U || !may_name_sheet(tokens[i - 2].kind) || !touches(tokens, i - 2, i - 1)) {
-    return {};
-  }
-  if (i >= 3U && touches(tokens, i - 3, i - 2) &&
-      (tokens[i - 3].kind == TokenKind::Colon || tokens[i - 3].kind == TokenKind::RBracket)) {
-    return {};
-  }
-  const Token& sheet = tokens[i - 2];
-  const std::string_view text = qualifier_text(sheet);
-  return text.find(':') == std::string_view::npos && text.find('[') == std::string_view::npos ? text
-                                                                                              : std::string_view();
-}
-
 // What follows the `!` of a sheet qualifier.
 enum class QualifiedTail : std::uint8_t { kReference, kName, kOther };
 
@@ -280,6 +254,34 @@ QualifiedTail qualified_tail(const std::vector<Token>& tokens, std::size_t bang)
     default:
       return QualifiedTail::kOther;
   }
+}
+
+// The unquoted sheet qualifying the name at `i` (after its `!`): empty for a
+// 3-D span or an external book, which keep the unqualified lookup; `[0]` for
+// this workbook's own book qualifier.
+std::string_view name_qualifier(const std::vector<Token>& tokens, std::size_t i) {
+  if (i >= 2U && touches(tokens, i - 2, i - 1) && is_self_book_qualifier(tokens[i - 2])) {
+    return detail::kSelfBookBracket;
+  }
+  // The unquoted `[0]` is three tokens: `[`, `0`, `]`.
+  if (i >= 4U && tokens[i - 2].kind == TokenKind::RBracket && tokens[i - 3].kind == TokenKind::Number &&
+      tokens[i - 3].lexeme == detail::kSelfBookIndex && tokens[i - 4].kind == TokenKind::LBracket &&
+      touches(tokens, i - 4, i - 3) && touches(tokens, i - 3, i - 2) && touches(tokens, i - 2, i - 1)) {
+    return detail::kSelfBookBracket;
+  }
+  if (i < 2U || !may_name_sheet(tokens[i - 2].kind) || !touches(tokens, i - 2, i - 1)) {
+    return {};
+  }
+  // A name after `S1:S2!` is `S2`'s own, the right operand of a range; any other tail keeps the span.
+  if (i >= 3U && touches(tokens, i - 3, i - 2) &&
+      ((tokens[i - 3].kind == TokenKind::Colon && qualified_tail(tokens, i - 1) != QualifiedTail::kName) ||
+       tokens[i - 3].kind == TokenKind::RBracket)) {
+    return {};
+  }
+  const Token& sheet = tokens[i - 2];
+  const std::string_view text = qualifier_text(sheet);
+  return text.find(':') == std::string_view::npos && text.find('[') == std::string_view::npos ? text
+                                                                                              : std::string_view();
 }
 
 // True when the qualified reference whose `!` is at `bang` is an operand of
@@ -507,11 +509,11 @@ std::string bind_unknown_qualifiers(std::string_view formula, const UnknownQuali
       if (is_range_operand(tokens, i + 1)) {
         // Excel binds a `:` operand's unknown qualifier whatever the other operand is, at entry and on open, writing
         // it quoted on the right; measured for references only.
-        if (tail != QualifiedTail::kReference) {
+        const bool right = i > 0 && tokens[i - 1].kind == TokenKind::Colon && touches(tokens, i - 1, i);
+        if (tail != QualifiedTail::kReference && !(right && tail == QualifiedTail::kName)) {
           continue;
         }
-        const bool right = i > 0 && tokens[i - 1].kind == TokenKind::Colon && touches(tokens, i - 1, i);
-        if (right) {
+        if (right && tail == QualifiedTail::kReference) {
           replace(token, quoted_link(typed));
           continue;
         }
@@ -527,6 +529,10 @@ std::string bind_unknown_qualifiers(std::string_view formula, const UnknownQuali
     if (tokens[i + 1].kind != TokenKind::Colon || kind == TokenKind::SheetName || !touches(tokens, i + 1, i + 2) ||
         !may_name_sheet(tokens[i + 2].kind) || tokens[i + 2].kind == TokenKind::SheetName ||
         !touches(tokens, i + 2, i + 3) || tokens[i + 3].kind != TokenKind::Bang) {
+      continue;
+    }
+    // `X:Y!name` is `X` ranged with the qualified name `Y!name`, which the single-qualifier branch binds.
+    if (qualified_tail(tokens, i + 3) == QualifiedTail::kName) {
       continue;
     }
     skip_to = i + 3;
@@ -639,16 +645,26 @@ std::string spell_entered_names(std::string_view entered, const EnteredNames& na
         if (!own.empty()) {
           // A quoted qualifier right of `:` stays quoted, so `X:'Y'!ref` does not read back as a span.
           const bool after_colon = kind == TokenKind::SheetName && i > 0 && tokens[i - 1].kind == TokenKind::Colon &&
-                                   touches(tokens, i - 1, i);
+                                   touches(tokens, i - 1, i) && qualified_tail(tokens, i + 1) != QualifiedTail::kName;
           std::string spelled;
           append_sheet_name(own, after_colon, spelled);
           replace(token, spelled);
         }
         continue;
       }
-      if (next == TokenKind::Colon && kind != TokenKind::SheetName && touches(tokens, i + 1, i + 2) &&
-          may_name_sheet(tokens[i + 2].kind) && tokens[i + 2].kind != TokenKind::SheetName &&
-          touches(tokens, i + 2, i + 3) && tokens[i + 3].kind == TokenKind::Bang) {
+      const bool pair_shape = next == TokenKind::Colon && touches(tokens, i + 1, i + 2) &&
+                              may_name_sheet(tokens[i + 2].kind) && touches(tokens, i + 2, i + 3) &&
+                              tokens[i + 3].kind == TokenKind::Bang;
+      const bool span_shape = pair_shape && tokens[i + 2].kind != TokenKind::SheetName;
+      // `'S1':S2!name` ranges the name `S1` with `S2!name`; the quotes stay only where the name needs them.
+      if (pair_shape && kind == TokenKind::SheetName && qualified_tail(tokens, i + 3) == QualifiedTail::kName) {
+        const std::string_view own = local_sheet(token.text);
+        std::string spelled;
+        append_sheet_name(own.empty() ? token.text : own, false, spelled);
+        replace(token, spelled);
+        continue;
+      }
+      if (span_shape && kind != TokenKind::SheetName && qualified_tail(tokens, i + 3) != QualifiedTail::kName) {
         const std::string_view first = names.own(names.ctx, EnteredNameKind::kSheet, token.lexeme, {}).spelling;
         const std::string_view last = names.own(names.ctx, EnteredNameKind::kSheet, tokens[i + 2].lexeme, {}).spelling;
         std::string first_spelled;
@@ -788,6 +804,9 @@ std::string order_sheet_spans(std::string_view formula, const SheetOrder& order)
     if (token.kind == TokenKind::Ident && touches(tokens, i, i + 1) && tokens[i + 1].kind == TokenKind::Colon &&
         touches(tokens, i + 1, i + 2) && tokens[i + 2].kind == TokenKind::Ident && touches(tokens, i + 2, i + 3) &&
         tokens[i + 3].kind == TokenKind::Bang) {
+      if (qualified_tail(tokens, i + 3) == QualifiedTail::kName) {
+        continue;
+      }
       std::string typed(token.lexeme);
       typed.append(1, ':').append(tokens[i + 2].lexeme);
       const std::string ordered = ordered_qualifier(typed, order);

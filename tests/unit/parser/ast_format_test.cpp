@@ -16,6 +16,7 @@
 #include "gtest/gtest.h"
 #include "parser/ast.h"
 #include "parser/ast_dump.h"
+#include "parser/ast_format_r1c1.h"
 #include "parser/formula_prefix.h"
 #include "parser/parser.h"
 #include "parser/reference.h"
@@ -226,7 +227,13 @@ TEST(AstFormat, NonSpanRangeKeepsQuotedRightOperand) {
   EXPECT_EQ(format_formula(*span), "Data:'Mid:End'!A1");
   AstNode* name = make_range_op(a, make_name_ref(a, "Data"), make_sheet_name_ref(a, "Mid", "Rate", false), false);
   ASSERT_NE(name, nullptr);
-  EXPECT_EQ(format_formula(*name), "Data:'Mid'!Rate");
+  // A qualified name after a name is the range operator, not a span: result5.json `=SUM(Sheet1:Sheet2!snm)` is bare.
+  EXPECT_EQ(format_formula(*name), "Data:Mid!Rate");
+  EXPECT_EQ(format_formula_storage(*name, [](std::string_view n) { return std::string(n); }), "Data:Mid!Rate");
+  AstNode* cell = make_range_op(a, make_ref(a, Reference{}), make_sheet_name_ref(a, "Sheet2", "snm", false), false);
+  ASSERT_NE(cell, nullptr);
+  // result9.json part 2 `=SUM(A1:Sheet2!snm)` stores the qualified name bare after a cell.
+  EXPECT_EQ(format_formula_storage(*cell, [](std::string_view n) { return std::string(n); }), "A1:Sheet2!snm");
 }
 
 // A sheet renamed to TRUE/FALSE cannot be written as source text directly
@@ -315,6 +322,15 @@ TEST(AstFormat, ExtensionlessBookScopeNameStoresTheLinkIndex) {
   EXPECT_EQ(StoreWith("=SUM([Src2]!Name,Data!Name)", &indexer), "SUM([1]!Name,Data!Name)");
   EXPECT_EQ(StoreWith("=Src2!Name", &indexer), "'Src2'!Name");
   EXPECT_EQ(StoreWith("='My Sheet'!Name", &indexer), "'My Sheet'!Name");
+}
+
+// A book-scope name of a link after a `:` stores the link index: result5.json `SUM(Sheet1:[1]!nm)`, result8.json
+// `SUM(A1:[1]!nm)` and `SUM(Nope:[1]!nm)`.
+TEST(AstFormat, ExtensionlessBookScopeNameAfterAColonStoresTheLinkIndex) {
+  const ExternalBookIndexer indexer{&ExtensionlessBooks, nullptr};
+  EXPECT_EQ(StoreWith("=SUM(Sheet1:[Src2]!Name)", &indexer), "SUM(Sheet1:[1]!Name)");
+  EXPECT_EQ(StoreWith("=SUM(A1:[Src2]!Name)", &indexer), "SUM(A1:[1]!Name)");
+  EXPECT_EQ(StoreWith("=SUM(Nope:[Src2]!Name)", &indexer), "SUM(Nope:[1]!Name)");
 }
 
 TEST(AstFormat, ExtensionlessBookScopeNameDisplaysBracketed) {
@@ -1131,6 +1147,39 @@ TEST(AstFormat, BookPrefixLeadingDigit) {
   AstNode* sheet_root = q.parse();
   ASSERT_NE(sheet_root, nullptr);
   EXPECT_EQ(format_formula(*sheet_root), "[1Book.xlsx]Sheet1!A1");
+}
+
+// A name ranged with a qualified name prints as written in A1, R1C1 and storage text.
+TEST(AstFormat, RangeOverNamesRoundTrips) {
+  const auto identity = [](std::string_view n) { return std::string(n); };
+  const struct {
+    const char* src;
+    const char* a1;
+    const char* storage;
+  } kRows[] = {
+      // result5.json `=SUM(Sheet1:Sheet2!snm)`: stored as typed, the qualified name stays bare.
+      {"=SUM(Sheet1:Sheet2!snm)", "SUM(Sheet1:Sheet2!snm)", "SUM(Sheet1:Sheet2!snm)"},
+      // result8.json `SUM(Sheet2:Sheet1!snm)`: stored as typed.
+      {"=SUM(Sheet2:Sheet1!snm)", "SUM(Sheet2:Sheet1!snm)", "SUM(Sheet2:Sheet1!snm)"},
+      // result8.json `SUM(Nope:Sheet9!nm)` after the link is bound: `SUM(Nope:[1]!nm)` is not parsed here.
+      // result5.json `SUM(Sheet1:[0]!nm)`, result8.json `SUM(A1:[0]!nm)`.
+      {"=SUM(Sheet1:[0]!nm)", nullptr, "SUM(Sheet1:[0]!nm)"},
+      {"=SUM(A1:[0]!nm)", nullptr, "SUM(A1:[0]!nm)"},
+      // result6.json `SUM('My Sheet':[0]!nm)`: the unqualified name keeps its quotes before a self-book name.
+      {"=SUM('My Sheet':[0]!nm)", nullptr, "SUM('My Sheet':[0]!nm)"},
+  };
+  for (const auto& row : kRows) {
+    Arena arena;
+    Parser p(row.src, arena);
+    const AstNode* root = p.parse();
+    ASSERT_NE(root, nullptr) << row.src;
+    ASSERT_TRUE(p.errors().empty()) << row.src;
+    if (row.a1 != nullptr) {
+      EXPECT_EQ(format_formula(*root), row.a1) << row.src;
+      EXPECT_EQ(format_formula_r1c1(*root, 0, 0), row.a1) << row.src;
+    }
+    EXPECT_EQ(format_formula_storage(*root, identity), row.storage) << row.src;
+  }
 }
 
 }  // namespace

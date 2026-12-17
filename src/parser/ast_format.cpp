@@ -754,8 +754,15 @@ struct StorageEmitter {
         }
         return;
       case NodeKind::RangeOp:
-        EmitRangeChain(node, /*storage=*/true, out,
-                       [this](const AstNode& operand, std::string& dst) { emit(operand, dst); });
+        EmitRangeChain(node, /*storage=*/true, out, [this, &node](const AstNode& operand, std::string& dst) {
+          // A self-book name after the first operand keeps its `[0]!` (`Sheet1:[0]!nm`).
+          if (&operand != &node.as_range_operand(0) && operand.kind() == NodeKind::ExternalRef &&
+              operand.paren_depth() == 0U && is_self_book_name_ref(operand)) {
+            FormatExternalRef(operand, dst, nullptr, /*storage=*/true);
+            return;
+          }
+          emit(operand, dst);
+        });
         return;
       case NodeKind::UnionOp:
         EmitCommaList(node.as_union_arity(), out, [&](std::uint32_t i) { emit(node.as_union_child(i), out); });

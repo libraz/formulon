@@ -520,12 +520,20 @@ TEST(TrimRefParse, UnboundDottedNameAccepted) {
   }
 }
 
-// Excel reads this as the 3-D-qualified name `Sheet1:Sheet2!A1.` (#NAME?), which the AST cannot yet hold.
-TEST(TrimRefParse, ThreeDLeadingKeepsTodaysParse) {
+// result5.json `=SUM(Sheet1:Sheet2!A1.:A10)` and `=ROWS(Sheet1:Sheet2!A1.:nmend)`: the bare span is a range operator,
+// so `Sheet2!A1.` is a qualified name and the chain keeps its dot.
+TEST(TrimRefParse, BareSpanBeforeAnUnformedLeadingDotIsARangeChain) {
   Arena arena;
   const AstNode* root = ParseOk(arena, "=ROWS(Sheet1:Sheet2!A1.:A10)");
   ASSERT_NE(root, nullptr);
-  EXPECT_EQ(root->as_call_arg(0).kind(), NodeKind::Ref3D);
+  const AstNode& chain = root->as_call_arg(0);
+  ASSERT_EQ(chain.kind(), NodeKind::RangeOp);
+  ASSERT_EQ(chain.as_range_arity(), 3U);
+  EXPECT_EQ(chain.as_range_operand(0).kind(), NodeKind::NameRef);
+  EXPECT_EQ(chain.as_range_operand(1).kind(), NodeKind::NameRef);
+  EXPECT_EQ(chain.as_range_operand(1).as_name_sheet(), "Sheet2");
+  EXPECT_EQ(chain.as_range_operand(1).as_name(), "A1.");
+  EXPECT_EQ(chain.as_range_operand(2).kind(), NodeKind::Ref);
   EXPECT_TRUE(DiagsOf("=ROWS(Sheet1:Sheet2!A1.:nmend)").empty());
 }
 

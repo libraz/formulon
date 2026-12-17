@@ -602,7 +602,9 @@ AstNode* Parser::parse_ident_or_call_or_full_col() {
   // sheet name and then `!` (a quoted second sheet leaves `:` the range
   // operator). This must be checked before the whole-column `A:A` rule below
   // so a sheet name that happens to also be column-shaped is not mis-parsed.
-  if (next == TokenKind::Colon && sheet_span_end_at(2) && peek_kind_at(3) == TokenKind::Bang) {
+  // Before a defined name (`S1:S2!nm`) the `:` is the range operator instead.
+  const bool name_follows_span = qualified_name_at(2);
+  if (next == TokenKind::Colon && sheet_span_end_at(2) && peek_kind_at(3) == TokenKind::Bang && !name_follows_span) {
     const std::string_view sheet1 = ident.lexeme;
     const TextRange sheet1_range = ident.range;
     advance();  // Ident (sheet1)
@@ -615,7 +617,7 @@ AstNode* Parser::parse_ident_or_call_or_full_col() {
 
   Reference lhs_ref;
   Reference rhs_ref;
-  if (decode_whole_axis_pair(0, &lhs_ref, &rhs_ref)) {
+  if (!name_follows_span && decode_whole_axis_pair(0, &lhs_ref, &rhs_ref)) {
     // `A:A` is a single whole-column Ref, `A:C` a range spanning two.
     const Token& rhs = peek_at(2);
     advance();  // Ident

@@ -82,6 +82,22 @@ bool is_static_reference_shape(const parser::AstNode& node) noexcept {
   }
 }
 
+// True when `node` is a `:` chain with a name operand (`A1:nm`, `Sheet1:Sheet2!nm`, `A1:[1]!nm`), which stands for
+// a reference only if its operands resolve to one area.
+bool is_range_with_name_operand(const parser::AstNode& node) noexcept {
+  if (node.kind() != parser::NodeKind::RangeOp) {
+    return false;
+  }
+  for (std::uint32_t i = 0; i < node.as_range_arity(); ++i) {
+    const parser::AstNode& operand = node.as_range_operand(i);
+    if (operand.kind() == parser::NodeKind::NameRef ||
+        (operand.kind() == parser::NodeKind::ExternalRef && !operand.as_external_ref_name().empty())) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // N's coercion of one value: a number as it is, TRUE / FALSE as 1 / 0, an
 // error as it is, and anything else (text, blank) as 0. Text is never parsed.
 Value number_of(const Value& v) {
@@ -347,13 +363,25 @@ Value eval_isref_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
     return Value::error(ErrorCode::Value);
   }
   const parser::AstNode& arg = call.as_call_arg(0);
-  if (is_static_reference_shape(arg)) {
+  if (is_static_reference_shape(arg) && !is_range_with_name_operand(arg)) {
     return Value::boolean(true);
   }
   // A name is a reference when it stands for one (`=LET(r, A1, ISREF(r))`), not when it stands for a value
   // (`=LET(x, 5, ISREF(x))`); an evaluated argument is one when it holds an area or a union, not a grid.
   // A union expression is one when it evaluates to a union: `ISREF((A1:A2,C1:C2))` is TRUE, while a 3-D operand
   // makes the union an error and the answer FALSE.
+  // A `:` chain over names is a reference when its operands resolve to one area on one sheet; the answer never
+  // depends on the cells' values.
+  if (is_range_with_name_operand(arg)) {
+    std::string_view sheet;
+    std::uint32_t top = 0;
+    std::uint32_t left = 0;
+    std::uint32_t bottom = 0;
+    std::uint32_t right = 0;
+    ErrorCode err = ErrorCode::Value;
+    return Value::boolean(resolve_range_endpoints(arg, arena, registry, ctx.without_dynamic_read_callback(), &sheet,
+                                                  &top, &left, &bottom, &right, &err));
+  }
   if (is_evaluated_reference(arg) || arg.kind() == parser::NodeKind::Literal ||
       arg.kind() == parser::NodeKind::UnionOp) {
     const Value v = arg.kind() == parser::NodeKind::Literal

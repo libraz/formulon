@@ -874,6 +874,32 @@ TEST(BuiltinsInfoAnalysisToolPak, IsOddBoolIsValue) {
   EXPECT_EQ(v.as_error(), ErrorCode::Value);
 }
 
+// `S1:S2!name` ranges the name `S1` with the qualified name `S2!name`; it is a reference only when both resolve.
+TEST(BuiltinsIsRef, RangeOverNamesIsAReferenceOnlyWhenTheNamesResolve) {
+  Workbook wb = Workbook::create();
+  wb.add_sheet("Sheet2");
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("nm", "Sheet1!$A$1")));
+  const struct {
+    const char* src;
+    bool expected;
+  } cases[] = {
+      // result5.json `=ISREF(Sheet1:Sheet2!nm)`: the left name `Sheet1` is undefined.
+      {"=ISREF(Sheet1:Sheet2!nm)", false},
+      // result8.json `ISREF(A1:nm)`.
+      {"=ISREF(A1:nm)", true},
+  };
+  for (const auto& c : cases) {
+    const Value v = EvalSourceIn(c.src, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_boolean()) << c.src << " " << v.debug_to_string();
+    EXPECT_EQ(v.as_boolean(), c.expected) << c.src;
+  }
+  // result8.json book B, `ISREF(Sheet1:Sheet2!nm)` with a defined name `Sheet1` = Sheet1!$B$5: TRUE.
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Sheet1", "Sheet1!$B$5")));
+  const Value v = EvalSourceIn("=ISREF(Sheet1:Sheet2!nm)", wb, wb.sheet(0));
+  ASSERT_TRUE(v.is_boolean()) << v.debug_to_string();
+  EXPECT_TRUE(v.as_boolean());
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

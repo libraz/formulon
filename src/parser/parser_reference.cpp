@@ -171,6 +171,18 @@ bool Parser::qualified_ref_at(std::size_t offset) const noexcept {
   return peek_kind_at(offset + 2U) == TokenKind::CellRef || decode_whole_axis_pair(offset + 2U, &first, &last);
 }
 
+bool Parser::qualified_name_at(std::size_t offset) const noexcept {
+  const TokenKind sheet = peek_kind_at(offset);
+  return (sheet == TokenKind::Ident || sheet == TokenKind::SheetName) && peek_kind_at(offset + 1U) == TokenKind::Bang &&
+         defined_name_at(offset + 2U);
+}
+
+bool Parser::self_book_name_at(std::size_t offset) const noexcept {
+  return detail::IsBookIndexQualifier(peek_kind_at(offset), peek_kind_at(offset + 1U), peek_kind_at(offset + 2U),
+                                      peek_kind_at(offset + 3U)) &&
+         peek_at(offset + 1U).lexeme == detail::kSelfBookIndex && defined_name_at(offset + 4U);
+}
+
 AstNode* Parser::parse_quoted_qualifier_ref(SyncContext ctx) {
   const Token& tok = peek();
   const std::string_view text = tok.text;
@@ -242,12 +254,14 @@ AstNode* Parser::parse_quoted_qualifier_ref(SyncContext ctx) {
 
   // 3-D reference whose first endpoint is a quoted sheet name
   // (`'My Sheet':Sheet3!A1`).
-  if (peek_kind_at(1) == TokenKind::Colon && sheet_span_end_at(2) && peek_kind_at(3) == TokenKind::Bang) {
+  if (peek_kind_at(1) == TokenKind::Colon && sheet_span_end_at(2) && peek_kind_at(3) == TokenKind::Bang &&
+      !qualified_name_at(2)) {
     advance();
     return finish(parse_3d_ref(text, tok.range));
   }
-  // `'Data':'My Sheet'!A1` is no span: the quoted token is a name ranged with the qualified reference.
-  if (peek_kind_at(1) == TokenKind::Colon && qualified_ref_at(2)) {
+  // `'Data':'My Sheet'!A1` is no span: the quoted token is a name ranged with the qualified reference, and so is
+  // the quoted token before a qualified name (`'My Sheet':Sheet2!nm`, `'My Sheet':[0]!nm`).
+  if (peek_kind_at(1) == TokenKind::Colon && (qualified_ref_at(2) || qualified_name_at(2) || self_book_name_at(2))) {
     advance();
     AstNode* n = make_name_ref(arena_, text);
     if (n != nullptr) {

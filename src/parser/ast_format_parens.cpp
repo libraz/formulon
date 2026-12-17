@@ -111,13 +111,15 @@ bool IsUnqualifiedName(const AstNode& node) noexcept {
 std::string RangeOperandQuotedUnit(const AstNode& range, std::uint32_t i,
                                    std::string_view (*quoted_name)(std::string_view) noexcept) {
   const AstNode& operand = range.as_range_operand(i);
-  if (i > 0U && IsUnqualifiedName(range.as_range_operand(i - 1U))) {
+  // A qualified name after a name is `S1:S2!nm`, the range operator over two names, and prints as written.
+  if (i > 0U && IsUnqualifiedName(range.as_range_operand(i - 1U)) && operand.kind() != NodeKind::NameRef) {
     if (std::string qualifier = LocalQualifier(operand); !qualifier.empty()) {
       return qualifier;
     }
   }
   if (i + 1U < range.as_range_arity() && IsUnqualifiedName(operand) &&
-      !LocalQualifier(range.as_range_operand(i + 1U)).empty()) {
+      (!LocalQualifier(range.as_range_operand(i + 1U)).empty() ||
+       is_self_book_name_ref(range.as_range_operand(i + 1U)))) {
     return std::string(quoted_name(operand.as_name()));
   }
   return {};
@@ -132,6 +134,10 @@ bool QuotesQualifiedRightOperand(const AstNode& range, std::uint32_t i, bool sto
     return !operand.as_external_ref_sheet().empty();
   }
   if (LocalQualifier(operand).empty()) {
+    return false;
+  }
+  // A qualified name prints as written after a name or a cell (`S1:S2!nm`, `A1:Sheet2!nm`).
+  if (operand.kind() == NodeKind::NameRef && range.as_range_operand(i - 1U).kind() != NodeKind::ExternalRef) {
     return false;
   }
   return storage || range.as_range_operand(i - 1U).kind() == NodeKind::ExternalRef;
