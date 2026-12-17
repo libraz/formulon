@@ -226,7 +226,6 @@ TEST(LocalSheetQualifierThreeDName, AnEnteredSpanBeforeANameIsARangeOverNames) {
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("nmtwo", "Sheet2!$A$1")));
   const Value name = Value::error(ErrorCode::Name);
   const std::vector<EnteredRow> rows = {
-      // result5.json.
       {"=SUM(Sheet1:Sheet2!nm)", "=SUM(Sheet1:[0]!nm)", name},
       {"=SUM(Sheet1:Sheet2!snm)", "=SUM(Sheet1:Sheet2!snm)", name},
       {"=SUM(Sheet1!snm)", "=SUM(Sheet1!snm)", Value::number(2.0)},
@@ -238,7 +237,6 @@ TEST(LocalSheetQualifierThreeDName, AnEnteredSpanBeforeANameIsARangeOverNames) {
       {"=SUM(Sheet1:Sheet2!A1.:A10)", "=SUM(Sheet1:Sheet2!A1.:_xlnm.A10)", name},
       {"=ROWS(Sheet1:Sheet2!A1.:nmend)", "=ROWS(Sheet1:Sheet2!A1.:nmend)", name},
       {"=Sheet1:Sheet2!nm", "=Sheet1:[0]!nm", name},
-      // result6.json.
       {"=SUM('My Sheet':Sheet2!nm)", "=SUM('My Sheet':[0]!nm)", name},
       {"=SUM('My Sheet':Sheet2!snm)", "=SUM('My Sheet':Sheet2!snm)", name},
       {"=SUM('Sheet1':Sheet2!nm)", "=SUM(Sheet1:[0]!nm)", name},
@@ -247,9 +245,8 @@ TEST(LocalSheetQualifierThreeDName, AnEnteredSpanBeforeANameIsARangeOverNames) {
       {"=SUM('Sheet1':'Sheet2'!nm)", "=SUM(Sheet1:[0]!nm)", name},
       {"=SUM(Sheet1:'My Sheet'!nm)", "=SUM(Sheet1:[0]!nm)", name},
       {"=SUM(Nope:Sheet2!nm)", "=SUM(Nope:[0]!nm)", name},
-      // result8.json.
       {"=SUM(A1:Sheet2!nm)", "=SUM(A1:[0]!nm)", Value::number(1.0)},
-      // result8.json `SUM(A1:Sheet9!nm)`: the name through the uncached link is #NAME? before the books differ.
+      // `SUM(A1:Sheet9!nm)`: the name through the uncached link is #NAME? before the books differ.
       {"=SUM(A1:Sheet9!nm)", "=SUM(A1:[Sheet9]!nm)", name},
       {"=SUM(Nope:Sheet9!nm)", "=SUM(Nope:[Sheet9]!nm)", name},
       {"=SUM(Sheet1:'Sheet2'!snm)", "=SUM(Sheet1:Sheet2!snm)", name},
@@ -258,7 +255,7 @@ TEST(LocalSheetQualifierThreeDName, AnEnteredSpanBeforeANameIsARangeOverNames) {
       {"=ROWS(A1:nm)", "=ROWS(A1:nm)", Value::number(1.0)},
       {"=LET(y,1,ROWS(A1:(y)))", "=LET(y,1,ROWS(A1:(y)))", Value::error(ErrorCode::Value)},
       {"=ROWS(A1:(y))", "=ROWS(A1:(y))", name},
-      // result9.json part 2: a name over an error cell, a missing sheet, a name on another sheet.
+      // A name over an error cell, a missing sheet, a name on another sheet.
       {"=ISREF(E1:nmerr)", "=ISREF(E1:nmerr)", Value::boolean(true)},
       {"=ISREF(A1:Sheet9!nm)", "=ISREF(A1:[Sheet9]!nm)", Value::boolean(false)},
       {"=ISREF(A1:nmtwo)", "=ISREF(A1:nmtwo)", Value::boolean(false)},
@@ -271,7 +268,7 @@ TEST(LocalSheetQualifierThreeDName, AnEnteredSpanBeforeANameIsARangeOverNames) {
   ExpectEnteredRows(wb, rows);
 }
 
-// result8.json book B (values only): a defined name `Sheet1` makes the range operator resolve over the bounding box
+// A defined name `Sheet1` makes the range operator resolve over the bounding box
 // of both names.
 TEST(LocalSheetQualifierThreeDName, ADefinedLeftNameResolvesTheRange) {
   Workbook wb = Workbook::create_empty();
@@ -292,7 +289,7 @@ TEST(LocalSheetQualifierThreeDName, ADefinedLeftNameResolvesTheRange) {
   ExpectEnteredRows(wb, rows);
 }
 
-// result5.json `=SUM(Sheet1:Sheet9!nm)` is stored `SUM(Sheet1:[1]!nm)`: the loaded index reads back as the entered
+// Excel stores `=SUM(Sheet1:Sheet9!nm)` as `SUM(Sheet1:[1]!nm)`: the loaded index reads back as the entered
 // link spelling.
 TEST(LocalSheetQualifierThreeDName, ALoadedLinkIndexAfterAColonReadsAsTheEnteredLink) {
   Workbook wb = Workbook::create_empty();
@@ -336,7 +333,7 @@ void ExpectStoredInOrder(Workbook& wb, eval::EnteredSpellings& spellings, const 
   }
 }
 
-// result9.json part 1 (Z1-Z6): unknown calls and unknown names share one first-spelling table.
+// Unknown calls and unknown names share one first-spelling table.
 TEST(EnteredSpellingUnknownNames, CallsAndNamesShareTheFirstSpelling) {
   Workbook wb = Workbook::create();
   eval::EnteredSpellings spellings;
@@ -349,7 +346,7 @@ TEST(EnteredSpellingUnknownNames, CallsAndNamesShareTheFirstSpelling) {
                        {false, "=BAZ+2", "=baz+2"}});
 }
 
-// result10.json X4-X13: a sheet-qualified unknown name shares the table, and the key folds non-ASCII and
+// A sheet-qualified unknown name shares the table, and the key folds non-ASCII and
 // full-width letters, for names and calls alike.
 TEST(EnteredSpellingUnknownNames, TheKeyFoldsQualifiedNonAsciiAndFullWidthSpellings) {
   Workbook wb = Workbook::create();
@@ -379,7 +376,7 @@ TEST(EnteredSpellingUnknownNames, TheKeyFoldsQualifiedNonAsciiAndFullWidthSpelli
                         "=\xEF\xBD\x86\xEF\xBD\x8F\xEF\xBD\x8F\xEF\xBD\x83(1)"}});
 }
 
-// result11.json X21-X27: the key is the text `=` collation, so width and kana fold into the first spelling and an
+// The key is the text `=` collation, so width and kana fold into the first spelling and an
 // accent keeps its own.
 TEST(EnteredSpellingUnknownNames, TheKeyFoldsWidthAndKanaButNotAccents) {
   Workbook wb = Workbook::create();
@@ -397,7 +394,7 @@ TEST(EnteredSpellingUnknownNames, TheKeyFoldsWidthAndKanaButNotAccents) {
                         "=\xE3\x81\x8B\xE3\x81\xAA\xE3\x82\x81\xE3\x81\x84+3"}});
 }
 
-// result11.json X1-X19 and result12.json X1-X18 (stored forms): a self-book name is a reference wherever a reference
+// In their stored forms, a self-book name is a reference wherever a reference
 // is read, alone, as a `:` operand of OFFSET, or through a name body that refers to it.
 TEST(LocalSheetQualifierThreeDName, ASelfBookNameIsReadAsAReference) {
   Workbook wb = Workbook::create_empty();
@@ -459,7 +456,7 @@ TEST(LocalSheetQualifierThreeDName, ASelfBookNameIsReadAsAReference) {
       {34, "=COUNTIF(nmbody,\">1\")", Value::number(2.0)},
       {35, "=COUNTBLANK([0]!nm)", Value::number(0.0)},
       {36, "=_xlfn.MAXIFS([0]!nmrng,[0]!nmrng,\"<3\")", Value::number(2.0)},
-      // result12b.json Z1, Z5: anchors with spill room below.
+      // Anchors with spill room below.
       {37, "=ROW(nmbody)", Value::number(1.0)},
       {40, "=ROW([0]!nmrng)", Value::number(1.0)},
   };
@@ -473,7 +470,7 @@ TEST(LocalSheetQualifierThreeDName, ASelfBookNameIsReadAsAReference) {
   }
 }
 
-// result10.json X14 and `nbody2`: a defined-name body is an entry site of the same table, before or after a cell.
+// A defined-name body is an entry site of the same table, before or after a cell.
 TEST(EnteredSpellingUnknownNames, NameBodiesAndCellsShareTheTableInEntryOrder) {
   Workbook wb = Workbook::create();
   eval::EnteredSpellings spellings;
@@ -484,7 +481,7 @@ TEST(EnteredSpellingUnknownNames, NameBodiesAndCellsShareTheTableInEntryOrder) {
                        {true, "=UNDEFCELL+5", "=undefcell+5"}});
 }
 
-// result9.json Z9-Z11: after a reopen the table is rebuilt from the stored formulas, a call's spelling included;
+// After a reopen the table is rebuilt from the stored formulas, a call's spelling included;
 // a fresh table over formulas already in the book stands in for the reopen.
 TEST(EnteredSpellingUnknownNames, AReopenedBookTakesTheStoredSpellings) {
   Workbook wb = Workbook::create();
@@ -538,8 +535,8 @@ TEST(EnteredSpellingUnknownNames, DefiningANameRespellsItsUses) {
   expect_cell(3, "=Quxdel+1", name_error);
 }
 
-// A book with the probe10.py setup: Sheet1!A1:A3 = 1..3, Sheet2!A1:A3 = 10..30, `My Sheet`!A1:A3 = 100..300.
-Workbook Probe10Book() {
+// Sheet1!A1:A3 = 1..3, Sheet2!A1:A3 = 10..30, `My Sheet`!A1:A3 = 100..300.
+Workbook SpanNameBook() {
   Workbook wb = Workbook::create_empty();
   wb.add_sheet("Sheet1");
   wb.add_sheet("Sheet2");
@@ -557,10 +554,10 @@ Workbook Probe10Book() {
   return wb;
 }
 
-// result10.json X26-X28: a qualified name after a call or a qualified cell is stored bare, after a cell with a sheet
+// A qualified name after a call or a qualified cell is stored bare, after a cell with a sheet
 // needing quotes it keeps them.
 TEST(LocalSheetQualifierThreeDName, AQualifiedNameAfterACallOrACellIsStoredAsWritten) {
-  Workbook wb = Probe10Book();
+  Workbook wb = SpanNameBook();
   const Value value = Value::error(ErrorCode::Value);
   ExpectEnteredRows(wb, {
                             {"=SUM(INDEX(A1:A3,1):Sheet2!snm)", "=SUM(INDEX(A1:A3,1):Sheet2!snm)", value},
@@ -569,11 +566,10 @@ TEST(LocalSheetQualifierThreeDName, AQualifiedNameAfterACallOrACellIsStoredAsWri
                         });
 }
 
-// result10.json X19-X22, entered at the probe's cells (column X, rows 19-22) and stored as `A1:[0]!nmrng`: a
-// self-book name ranged with a cell is a reference to ROWS and OFFSET, an `@` outside its rows is #VALUE!, and a
-// spill X22 blocks is #SPILL!.
+// Entered in column X, rows 19-22, and stored as `A1:[0]!nmrng`: a self-book name ranged with a cell is a reference
+// to ROWS and OFFSET, an `@` outside its rows is #VALUE!, and a spill X22 blocks is #SPILL!.
 TEST(LocalSheetQualifierThreeDName, ASelfBookNameRangeIsAReference) {
-  Workbook wb = Probe10Book();
+  Workbook wb = SpanNameBook();
   const struct {
     std::uint32_t row;
     const char* typed;

@@ -883,9 +883,9 @@ TEST(BuiltinsIsRef, RangeOverNamesIsAReferenceOnlyWhenTheNamesResolve) {
     const char* src;
     bool expected;
   } cases[] = {
-      // result5.json `=ISREF(Sheet1:Sheet2!nm)`: the left name `Sheet1` is undefined.
+      // `=ISREF(Sheet1:Sheet2!nm)` is FALSE: the left name `Sheet1` is undefined.
       {"=ISREF(Sheet1:Sheet2!nm)", false},
-      // result8.json `ISREF(A1:nm)`.
+      // `ISREF(A1:nm)` is TRUE.
       {"=ISREF(A1:nm)", true},
   };
   for (const auto& c : cases) {
@@ -893,7 +893,7 @@ TEST(BuiltinsIsRef, RangeOverNamesIsAReferenceOnlyWhenTheNamesResolve) {
     ASSERT_TRUE(v.is_boolean()) << c.src << " " << v.debug_to_string();
     EXPECT_EQ(v.as_boolean(), c.expected) << c.src;
   }
-  // result8.json book B, `ISREF(Sheet1:Sheet2!nm)` with a defined name `Sheet1` = Sheet1!$B$5: TRUE.
+  // `ISREF(Sheet1:Sheet2!nm)` with a defined name `Sheet1` = Sheet1!$B$5 is TRUE.
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Sheet1", "Sheet1!$B$5")));
   const Value v = EvalSourceIn("=ISREF(Sheet1:Sheet2!nm)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_boolean()) << v.debug_to_string();

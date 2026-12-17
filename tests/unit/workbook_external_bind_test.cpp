@@ -931,9 +931,9 @@ TEST(WorkbookExternalBind, IngestOrdersASpanByTheLinkList) {
 // A quoted sheet span before a name links a file in Mac Excel's current directory
 // ---------------------------------------------------------------------------
 
-// Mac Excel 365 ja-JP, result13.json (backup probe ce-pathlink-2026-12-17): a book in the container's Data folder
+// Mac Excel 365 ja-JP: a book in the container's Data folder
 // defined pbody `'Sheet1:Sheet2'!nm`, then took `SUM('Sheet1:Sheet2'!nm)`, `SUM('sheet1:sheet2'!nm)` and
-// `SUM('a:b:c'!nm)` (X4..X6), all #NAME?; a book in `Data/Documents/ce_p13_sub` took X4's formula alone.
+// `SUM('a:b:c'!nm)`, all #NAME?; a book in `Data/Documents/ce_p13_sub` took the first formula alone.
 constexpr const char* kContainerData = "/Users/u/Library/Containers/com.microsoft.Excel/Data";
 
 Workbook SpanBookAt(ExcelProfile profile, const std::string& directory) {

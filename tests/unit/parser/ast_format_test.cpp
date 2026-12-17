@@ -227,12 +227,12 @@ TEST(AstFormat, NonSpanRangeKeepsQuotedRightOperand) {
   EXPECT_EQ(format_formula(*span), "Data:'Mid:End'!A1");
   AstNode* name = make_range_op(a, make_name_ref(a, "Data"), make_sheet_name_ref(a, "Mid", "Rate", false), false);
   ASSERT_NE(name, nullptr);
-  // A qualified name after a name is the range operator, not a span: result5.json `=SUM(Sheet1:Sheet2!snm)` is bare.
+  // A qualified name after a name is the range operator, not a span: `=SUM(Sheet1:Sheet2!snm)` is stored bare.
   EXPECT_EQ(format_formula(*name), "Data:Mid!Rate");
   EXPECT_EQ(format_formula_storage(*name, [](std::string_view n) { return std::string(n); }), "Data:Mid!Rate");
   AstNode* cell = make_range_op(a, make_ref(a, Reference{}), make_sheet_name_ref(a, "Sheet2", "snm", false), false);
   ASSERT_NE(cell, nullptr);
-  // result9.json part 2 `=SUM(A1:Sheet2!snm)` stores the qualified name bare after a cell.
+  // `=SUM(A1:Sheet2!snm)` stores the qualified name bare after a cell.
   EXPECT_EQ(format_formula_storage(*cell, [](std::string_view n) { return std::string(n); }), "A1:Sheet2!snm");
 }
 
@@ -324,7 +324,7 @@ TEST(AstFormat, ExtensionlessBookScopeNameStoresTheLinkIndex) {
   EXPECT_EQ(StoreWith("='My Sheet'!Name", &indexer), "'My Sheet'!Name");
 }
 
-// A book-scope name of a link after a `:` stores the link index: result5.json `SUM(Sheet1:[1]!nm)`, result8.json
+// A book-scope name of a link after a `:` stores the link index: `SUM(Sheet1:[1]!nm)`,
 // `SUM(A1:[1]!nm)` and `SUM(Nope:[1]!nm)`.
 TEST(AstFormat, ExtensionlessBookScopeNameAfterAColonStoresTheLinkIndex) {
   const ExternalBookIndexer indexer{&ExtensionlessBooks, nullptr};
@@ -1157,15 +1157,15 @@ TEST(AstFormat, RangeOverNamesRoundTrips) {
     const char* a1;
     const char* storage;
   } kRows[] = {
-      // result5.json `=SUM(Sheet1:Sheet2!snm)`: stored as typed, the qualified name stays bare.
+      // `=SUM(Sheet1:Sheet2!snm)`: stored as typed, the qualified name stays bare.
       {"=SUM(Sheet1:Sheet2!snm)", "SUM(Sheet1:Sheet2!snm)", "SUM(Sheet1:Sheet2!snm)"},
-      // result8.json `SUM(Sheet2:Sheet1!snm)`: stored as typed.
+      // `SUM(Sheet2:Sheet1!snm)`: stored as typed.
       {"=SUM(Sheet2:Sheet1!snm)", "SUM(Sheet2:Sheet1!snm)", "SUM(Sheet2:Sheet1!snm)"},
-      // result8.json `SUM(Nope:Sheet9!nm)` after the link is bound: `SUM(Nope:[1]!nm)` is not parsed here.
-      // result5.json `SUM(Sheet1:[0]!nm)`, result8.json `SUM(A1:[0]!nm)`.
+      // `SUM(Nope:Sheet9!nm)` after the link is bound: `SUM(Nope:[1]!nm)` is not parsed here.
+      // `SUM(Sheet1:[0]!nm)`, `SUM(A1:[0]!nm)`.
       {"=SUM(Sheet1:[0]!nm)", nullptr, "SUM(Sheet1:[0]!nm)"},
       {"=SUM(A1:[0]!nm)", nullptr, "SUM(A1:[0]!nm)"},
-      // result6.json `SUM('My Sheet':[0]!nm)`: the unqualified name keeps its quotes before a self-book name.
+      // `SUM('My Sheet':[0]!nm)`: the unqualified name keeps its quotes before a self-book name.
       {"=SUM('My Sheet':[0]!nm)", nullptr, "SUM('My Sheet':[0]!nm)"},
   };
   for (const auto& row : kRows) {

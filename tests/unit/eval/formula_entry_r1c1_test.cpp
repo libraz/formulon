@@ -288,7 +288,7 @@ TEST(FormulaEntryR1C1, EndpointDotNameTriggersTheFallback) {
     SCOPED_TRACE(text);
     EXPECT_TRUE(NeedsR1C1(text, book));
   }
-  // Probe result7.json: `A.:nmend` and `A.:A10` read back unchanged, so a column head enters as A1.
+  // Excel reads `A.:nmend` and `A.:A10` back unchanged, so a column head enters as A1.
   for (const char* text :
        {"=ROWS(A1.:A10)", "=ROWS(A.:A)", "=ROWS(x.:A10)", "=ROWS(nmcell.:A10)", "=ROWS(A.:nmend)", "=ROWS(A.:A10)"}) {
     SCOPED_TRACE(text);
@@ -299,25 +299,25 @@ TEST(FormulaEntryR1C1, EndpointDotNameTriggersTheFallback) {
 TEST(FormulaEntryR1C1, EndpointDotNameReadsTheWholeFormulaAsR1C1) {
   // Each row is an Excel readback ('A10' in display) of the same entry, in stored form: a cell-shaped name Excel
   // re-read as R1C1 is stored `_xlnm.A10` (mirrors `B2` in CellShapedNamesTakeTheirStoredPrefix).
-  // Probe result.json: `A1.:nmend` unchanged.
+  // Excel reads `A1.:nmend` back unchanged.
   EXPECT_EQ(Translate("=ROWS(A1.:nmend)"), "=ROWS(A1.:nmend)");
-  // Probe result.json: `A1.:Sheet2!A10` reads back `A1.:Sheet2!'A10'`.
+  // `A1.:Sheet2!A10` reads back `A1.:Sheet2!'A10'`.
   EXPECT_EQ(Translate("=ROWS(A1.:Sheet2!A10)"), "=ROWS(A1.:Sheet2!_xlnm.A10)");
-  // Probe result.json: `LET(x,A10,ROWS(A1.:x))` reads back `LET(x,'A10',ROWS(A1.:x))`; a bound `x` stays bare.
+  // `LET(x,A10,ROWS(A1.:x))` reads back `LET(x,'A10',ROWS(A1.:x))`; a bound `x` stays bare.
   EXPECT_EQ(Translate("=LET(x,A10,ROWS(A1.:x))"), "=LET(x,_xlnm.A10,ROWS(A1.:x))");
-  // Probe result7.json: an unbound `x` / `A` right of `A1.:` is parenthesised; a LAMBDA-bound `x` stays bare.
+  // An unbound `x` / `A` right of `A1.:` is parenthesised; a LAMBDA-bound `x` stays bare.
   EXPECT_EQ(Translate("=ROWS(A1.:x)"), "=ROWS(A1.:(x))");
   EXPECT_EQ(Translate("=ROWS(A1.:A)"), "=ROWS(A1.:(A))");
   EXPECT_EQ(Translate("=LAMBDA(x,ROWS(A1.:x))(A1)"), "=LAMBDA(x,ROWS(A1.:x))(_xlnm.A1)");
-  // Probe result.json: `A1.:INDEX(A:A,10)` reads back `INDEX(A:(A),10)`; an unbound `A` is parenthesised.
+  // `A1.:INDEX(A:A,10)` reads back `INDEX(A:(A),10)`; an unbound `A` is parenthesised.
   EXPECT_EQ(Translate("=ROWS(A1.:INDEX(A:A,10))"), "=ROWS(A1.:INDEX(A:(A),10))");
-  // Probe result.json: the OFFSET, CHOOSE and IF rows read back `'A1'` / `'A10'`.
+  // The OFFSET, CHOOSE and IF rows read back `'A1'` / `'A10'`.
   EXPECT_EQ(Translate("=ROWS(A1.:OFFSET(A1,9,0))"), "=ROWS(A1.:OFFSET(_xlnm.A1,9,0))");
   EXPECT_EQ(Translate("=ROWS(A1.:CHOOSE(1,A10))"), "=ROWS(A1.:CHOOSE(1,_xlnm.A10))");
   EXPECT_EQ(Translate("=ROWS(A1.:IF(TRUE,A10))"), "=ROWS(A1.:IF(TRUE,_xlnm.A10))");
-  // Probe result3.json leading_paren_right: `A1.:(A10)` reads back `A1.:('A10')`.
+  // `A1.:(A10)` reads back `A1.:('A10')`.
   EXPECT_EQ(Translate("=ROWS(A1.:(A10))"), "=ROWS(A1.:(_xlnm.A10))");
-  // Probe result2.json chain: `Sheet2!A1:B2.:C10` reads back `Sheet2!'A1':B2.:$J:$J`.
+  // `Sheet2!A1:B2.:C10` reads back `Sheet2!'A1':B2.:$J:$J`.
   EXPECT_EQ(Translate("=ROWS(Sheet2!A1:B2.:C10)"), "=ROWS(Sheet2!_xlnm.A1:B2.:$J:$J)");
 }
 

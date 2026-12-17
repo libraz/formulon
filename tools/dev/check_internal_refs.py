@@ -10,6 +10,8 @@ anything else:
   README §A, README M-3 a section or run label of a notes README
   round 5, rounds 1-3   a measurement batch number ("rounds 10^15" is a verb
                         and is not matched)
+  result9.json,         a probe's output or script; a tracked fixture
+  probe10.py            `results.json` is not matched
 
 Bare run labels such as R20, X6 or D3 are not checked: they are also valid A1
 references, and the test suites use those everywhere.
@@ -27,6 +29,7 @@ PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("gitignored corpus path", re.compile(r"\bbackup/")),
     ("notes README section or label", re.compile(r"\bREADME *(?:§|[A-Z]{1,2}-?[0-9])")),
     ("measurement batch number", re.compile(r"\bround [0-9]+\b|\brounds [0-9]+ *- *[0-9]+\b")),
+    ("probe output or script", re.compile(r"\bresult(?:[0-9]+[a-z]?)?\.json\b|\bprobe[0-9]+\.py\b")),
 ]
 
 

@@ -1116,10 +1116,10 @@ TEST(Tokenizer, FormedAndUnjoinableLeadingDotKeepTheOperator) {
   EXPECT_EQ(TokenSummary("1.:nmend"), "N:1 L:.: I:nmend ");
 }
 
-// result5.json `=SUM(Sheet1:Sheet2!A1.:A10)`: the span is no qualifier, so the dot joins `A1.` as a name.
+// In `=SUM(Sheet1:Sheet2!A1.:A10)` the span is no qualifier, so the dot joins `A1.` as a name.
 TEST(Tokenizer, UnformedLeadingDotJoinsAfterABareSpan) {
   EXPECT_EQ(TokenSummary("Sheet1:Sheet2!A1.:A10"), "I:Sheet1 C:: I:Sheet2 B:! I:A1. C:: R:A10 ");
-  // result5.json `=ROWS(Sheet1:Sheet2!A1.:nmend)`.
+  // `=ROWS(Sheet1:Sheet2!A1.:nmend)`.
   EXPECT_EQ(TokenSummary("Sheet1:Sheet2!A1.:nmend"), "I:Sheet1 C:: I:Sheet2 B:! I:A1. C:: I:nmend ");
 }
 

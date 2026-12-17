@@ -455,30 +455,30 @@ TEST(ParserSpan, ASpanBeforeANameIsARangeOperator) {
     const char* src;
     const char* sexpr;
   } kRows[] = {
-      // result5.json `=SUM(Sheet1:Sheet2!nm)`, `=SUM(Sheet1:Sheet2!snm)` and `=ROWS(Sheet1:Sheet2!nmrng)`.
+      // `=SUM(Sheet1:Sheet2!nm)`, `=SUM(Sheet1:Sheet2!snm)` and `=ROWS(Sheet1:Sheet2!nmrng)`.
       {"=SUM(Sheet1:Sheet2!nm)", "(call SUM (range (name Sheet1) (name Sheet2!nm)))"},
       {"=SUM(Sheet1:Sheet2!snm)", "(call SUM (range (name Sheet1) (name Sheet2!snm)))"},
       {"=ROWS(Sheet1:Sheet2!nmrng)", "(call ROWS (range (name Sheet1) (name Sheet2!nmrng)))"},
-      // result8.json `SUM(A1:Sheet2!nm)`, `SUM(Nope:Sheet9!nm)` and `SUM(sheet1:Sheet2!nm)`.
+      // `SUM(A1:Sheet2!nm)`, `SUM(Nope:Sheet9!nm)` and `SUM(sheet1:Sheet2!nm)`.
       {"=SUM(A1:Sheet2!nm)", "(call SUM (range (ref A1) (name Sheet2!nm)))"},
       {"=SUM(Nope:Sheet9!nm)", "(call SUM (range (name Nope) (name Sheet9!nm)))"},
       {"=SUM(sheet1:Sheet2!nm)", "(call SUM (range (name sheet1) (name Sheet2!nm)))"},
-      // result6.json `SUM('My Sheet':Sheet2!nm)`, `SUM('Sheet1':Sheet2!nm)`, `SUM('Nope':Sheet2!nm)`.
+      // `SUM('My Sheet':Sheet2!nm)`, `SUM('Sheet1':Sheet2!nm)`, `SUM('Nope':Sheet2!nm)`.
       {"=SUM('My Sheet':Sheet2!nm)", "(call SUM (range (name My Sheet) (name Sheet2!nm)))"},
       {"=SUM('Sheet1':Sheet2!nm)", "(call SUM (range (name Sheet1) (name Sheet2!nm)))"},
       {"=SUM('Nope':Sheet2!nm)", "(call SUM (range (name Nope) (name Sheet2!nm)))"},
-      // result6.json `SUM('Sheet1':'Sheet2'!nm)` and `SUM(Sheet1:'My Sheet'!nm)`.
+      // `SUM('Sheet1':'Sheet2'!nm)` and `SUM(Sheet1:'My Sheet'!nm)`.
       {"=SUM('Sheet1':'Sheet2'!nm)", "(call SUM (range (name Sheet1) (name 'Sheet2'!nm)))"},
       {"=SUM(Sheet1:'My Sheet'!nm)", "(call SUM (range (name Sheet1) (name 'My Sheet'!nm)))"},
-      // The stored forms: result5.json `SUM(Sheet1:[0]!nm)`, result6.json `SUM('My Sheet':[0]!nm)`,
-      // result8.json `SUM(A1:[0]!nm)`.
+      // The stored forms: `SUM(Sheet1:[0]!nm)`, `SUM('My Sheet':[0]!nm)`,
+      // `SUM(A1:[0]!nm)`.
       {"=SUM(Sheet1:[0]!nm)", "(call SUM (range (name Sheet1) (external-ref [0] name nm)))"},
       {"=SUM('My Sheet':[0]!nm)", "(call SUM (range (name My Sheet) (external-ref [0] name nm)))"},
       {"=SUM(A1:[0]!nm)", "(call SUM (range (ref A1) (external-ref [0] name nm)))"},
-      // result9.json part 2 `SUM(AB:CD!nm)` (a column-like pair before a name) and `SUM(A1:Sheet2!snm)`.
+      // `SUM(AB:CD!nm)` (a column-like pair before a name) and `SUM(A1:Sheet2!snm)`.
       {"=SUM(AB:CD!nm)", "(call SUM (range (name AB) (name CD!nm)))"},
       {"=SUM(A1:Sheet2!snm)", "(call SUM (range (ref A1) (name Sheet2!snm)))"},
-      // result6.json control `SUM('My Sheet':Sheet2!A1)` stays a 3-D reference.
+      // Control: `SUM('My Sheet':Sheet2!A1)` stays a 3-D reference.
       {"=SUM('My Sheet':Sheet2!A1)", "(call SUM (ref3d My Sheet:Sheet2 A1))"},
   };
   for (const auto& row : kRows) {
@@ -486,8 +486,8 @@ TEST(ParserSpan, ASpanBeforeANameIsARangeOperator) {
   }
 }
 
-// probe9.py part 2 Y6 / Y16: Excel refuses `SUM(Sheet1:TRUE!nm)` and `SUM(Sheet1:TRUE!A1.:A10)` (an empty readback,
-// so result9.json has no row for either); `TRUE!` names no sheet.
+// Excel refuses `SUM(Sheet1:TRUE!nm)` and `SUM(Sheet1:TRUE!A1.:A10)` (an empty readback);
+// `TRUE!` names no sheet.
 TEST(ParserSpan, ABoolSecondSheetIsRefused) {
   for (const char* src : {"=SUM(Sheet1:TRUE!nm)", "=SUM(Sheet1:TRUE!A1.:A10)"}) {
     Arena a;
@@ -505,11 +505,11 @@ TEST(ParserSpan, ARangeOverNamesKeepsEachOperandsRange) {
     std::uint32_t second_start;
     std::uint32_t second_end;
   } kRows[] = {
-      // result5.json `=SUM(Sheet1:Sheet2!nm)`: `Sheet1` is [5,11), `Sheet2!nm` is [12,21).
+      // `=SUM(Sheet1:Sheet2!nm)`: `Sheet1` is [5,11), `Sheet2!nm` is [12,21).
       {"=SUM(Sheet1:Sheet2!nm)", 11U, 12U, 21U},
-      // result6.json `SUM('My Sheet':Sheet2!nm)`: the quoted token includes its quotes.
+      // `SUM('My Sheet':Sheet2!nm)`: the quoted token includes its quotes.
       {"=SUM('My Sheet':Sheet2!nm)", 15U, 16U, 25U},
-      // The same shape as result6.json `SUM('My Sheet':Sheet2!nm)` with a non-BMP quoted name (two UTF-16 units).
+      // The same shape as `SUM('My Sheet':Sheet2!nm)` with a non-BMP quoted name (two UTF-16 units).
       {"=SUM('\xF0\x9D\x92\xAE Sheet':Sheet2!nm)", 15U, 16U, 25U},
   };
   for (const auto& row : kRows) {

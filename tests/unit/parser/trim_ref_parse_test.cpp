@@ -512,7 +512,7 @@ TEST(TrimRefRefusal, LetBoundDottedNameRefused) {
 }
 
 TEST(TrimRefParse, UnboundDottedNameAccepted) {
-  // Probe result7.json: `A.:A10` (column head, cell right) is the name `A.`, stored verbatim.
+  // Excel: `A.:A10` (column head, cell right) is the name `A.`, stored verbatim.
   for (const char* text : {"=LET(y,1,ROWS(x.:A10))", "=LET(rate,1,ROWS(x.:A10))", "=x.+1", "=ROWS(x.:A10)",
                            "=LET(x,A10,ROWS(A1.:x))", "=ROWS(A.:A10)", "=ROWS(A1.:x)"}) {
     Arena arena;
@@ -520,7 +520,7 @@ TEST(TrimRefParse, UnboundDottedNameAccepted) {
   }
 }
 
-// result5.json `=SUM(Sheet1:Sheet2!A1.:A10)` and `=ROWS(Sheet1:Sheet2!A1.:nmend)`: the bare span is a range operator,
+// In `=SUM(Sheet1:Sheet2!A1.:A10)` and `=ROWS(Sheet1:Sheet2!A1.:nmend)` the bare span is a range operator,
 // so `Sheet2!A1.` is a qualified name and the chain keeps its dot.
 TEST(TrimRefParse, BareSpanBeforeAnUnformedLeadingDotIsARangeChain) {
   Arena arena;

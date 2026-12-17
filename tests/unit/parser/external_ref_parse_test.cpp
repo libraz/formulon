@@ -616,7 +616,7 @@ TEST(ExternalRefParse, ANonReferenceOperandOfAnExternalRangeFails) {
   EXPECT_EQ(root->kind(), NodeKind::ExternalRef);
 }
 
-// result5.json `=SUM([Book2]Sheet1:Sheet2!nm)`: Excel refuses a book-qualified span before a name; the one
+// Excel refuses a book-qualified span before a name, `=SUM([Book2]Sheet1:Sheet2!nm)`; the one
 // diagnostic sits on the name.
 TEST(ExternalRefParse, ABookQualifiedSpanBeforeANameIsRefused) {
   const std::string src = "=SUM([Book2]Sheet1:Sheet2!nm)";
