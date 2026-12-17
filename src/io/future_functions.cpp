@@ -5,9 +5,8 @@
 // The enumeration is a single `|`-delimited blob rather than an array of
 // string views: one contiguous literal costs no per-entry pointer pair
 // and no load-time relocation, which matters at ~170 entries in the WASM
-// data segment. Lookup is a substring search for `|NAME|`, so the
-// delimiters on both sides prevent a partial hit (`NORM.DIST` inside
-// `NORM.S.DIST`). Grouping is by the Excel release that introduced the
+// data segment. Each blob is split once into a sorted table on first use and
+// looked up by binary search under an ASCII case fold. Grouping is by the Excel release that introduced the
 // function, which is what decides membership.
 //
 // Membership was checked against the `<f>` text of the Excel-authored
@@ -17,10 +16,12 @@
 
 #include "io/future_functions.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <initializer_list>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "parser/ast_format.h"
 #include "parser/formula_prefix.h"
@@ -101,24 +102,46 @@ constexpr FunctionNameAlias kFunctionNameAliases[] = {
 /// carry the doubled prefix in Excel-authored files.
 constexpr std::string_view kXlwsFunctions = "|FILTER|PY|SORT|";
 
-/// True when `blob` lists `upper` as a whole `|`-delimited entry.
-bool BlobContains(std::string_view blob, std::string_view upper) {
-  std::string needle;
-  needle.reserve(upper.size() + 2U);
-  needle.push_back('|');
-  needle.append(upper);
-  needle.push_back('|');
-  return blob.find(needle) != std::string_view::npos;
+/// Orders names by their ASCII-upper-folded bytes (a-z only), as `strings::to_ascii_upper` folds.
+int CompareFolded(std::string_view a, std::string_view b) {
+  const auto fold = [](char c) { return static_cast<unsigned char>(c >= 'a' && c <= 'z' ? c - ('a' - 'A') : c); };
+  const std::size_t n = a.size() < b.size() ? a.size() : b.size();
+  for (std::size_t i = 0; i < n; ++i) {
+    const unsigned char x = fold(a[i]);
+    const unsigned char y = fold(b[i]);
+    if (x != y) {
+      return x < y ? -1 : 1;
+    }
+  }
+  return a.size() == b.size() ? 0 : (a.size() < b.size() ? -1 : 1);
+}
+
+/// True when the `|`-delimited `Blob` lists `name` as a whole entry, ignoring ASCII case. The blob is split and
+/// sorted once, on first use.
+template <const std::string_view* Blob>
+bool BlobContains(std::string_view name) {
+  static const std::vector<std::string_view> entries = [] {
+    std::vector<std::string_view> v;
+    for (std::size_t begin = 1U; begin < Blob->size();) {
+      const std::size_t end = Blob->find('|', begin);
+      v.push_back(Blob->substr(begin, end - begin));
+      begin = end + 1U;
+    }
+    std::sort(v.begin(), v.end(), [](std::string_view a, std::string_view b) { return CompareFolded(a, b) < 0; });
+    return v;
+  }();
+  const auto it = std::lower_bound(entries.begin(), entries.end(), name,
+                                   [](std::string_view a, std::string_view b) { return CompareFolded(a, b) < 0; });
+  return it != entries.end() && CompareFolded(*it, name) == 0;
 }
 
 }  // namespace
 
 parser::StoragePrefixKind classify_storage_prefix(std::string_view canonical_name) {
-  const std::string upper = strings::to_ascii_upper(canonical_name);
-  if (BlobContains(kXlwsFunctions, upper)) {
+  if (BlobContains<&kXlwsFunctions>(canonical_name)) {
     return parser::StoragePrefixKind::XlfnXlws;
   }
-  if (BlobContains(kXlfnFunctions, upper)) {
+  if (BlobContains<&kXlfnFunctions>(canonical_name)) {
     return parser::StoragePrefixKind::Xlfn;
   }
   return parser::StoragePrefixKind::None;
@@ -161,7 +184,7 @@ std::string storage_call_name(std::string_view name) {
 }
 
 bool xlsb_uses_hidden_name(std::string_view canonical_name) {
-  return BlobContains(kXlsbHiddenNameFunctions, strings::to_ascii_upper(canonical_name));
+  return BlobContains<&kXlsbHiddenNameFunctions>(canonical_name);
 }
 
 bool has_storage_prefix(std::string_view canonical_name) {

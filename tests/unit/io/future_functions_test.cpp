@@ -13,9 +13,12 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <string_view>
+#include <vector>
 
 #include "gtest/gtest.h"
 #include "parser/ast_format.h"
+#include "utils/strings.h"
 
 namespace formulon {
 namespace io {
@@ -156,6 +159,105 @@ TEST(ClassifyStoragePrefix, MatchesTheSpellingExcelStores) {
     ++checked;
   }
   EXPECT_GT(checked, 500U);
+}
+
+// ---------------------------------------------------------------------------
+// The sorted-table lookup answers exactly what the `|NAME|` substring scan over
+// the original blobs did, for every input but one containing `|`.
+// ---------------------------------------------------------------------------
+
+namespace reference {
+
+bool BlobContains(std::string_view blob, std::string_view upper) {
+  std::string needle;
+  needle.push_back('|');
+  needle.append(upper);
+  needle.push_back('|');
+  return blob.find(needle) != std::string_view::npos;
+}
+
+StoragePrefixKind Classify(const std::vector<std::string>& xlws, const std::vector<std::string>& xlfn,
+                           std::string_view name) {
+  const std::string upper = strings::to_ascii_upper(name);
+  const auto blob_of = [](const std::vector<std::string>& names) {
+    std::string blob = "|";
+    for (const std::string& n : names) {
+      blob += n + "|";
+    }
+    return blob;
+  };
+  if (BlobContains(blob_of(xlws), upper)) {
+    return StoragePrefixKind::XlfnXlws;
+  }
+  return BlobContains(blob_of(xlfn), upper) ? StoragePrefixKind::Xlfn : StoragePrefixKind::None;
+}
+
+bool HiddenName(const std::vector<std::string>& hidden, std::string_view name) {
+  std::string blob = "|";
+  for (const std::string& n : hidden) {
+    blob += n + "|";
+  }
+  return BlobContains(blob, strings::to_ascii_upper(name));
+}
+
+}  // namespace reference
+
+TEST(ClassifyStoragePrefix, LookupMatchesTheBlobScanForEveryEntryAndNearMiss) {
+  std::vector<std::string> entries;
+  for_each_storage_prefixed_name(
+      [](std::string_view name, void* context) { static_cast<std::vector<std::string>*>(context)->emplace_back(name); },
+      &entries);
+  ASSERT_FALSE(entries.empty());
+  // Groups in enumeration order: xlfn, then the xlws trio, then the hidden-name four.
+  const std::size_t hidden_count = 4U;
+  const std::size_t xlws_count = 3U;
+  ASSERT_GT(entries.size(), hidden_count + xlws_count);
+  const std::vector<std::string> hidden(entries.end() - hidden_count, entries.end());
+  const std::vector<std::string> xlws(entries.end() - hidden_count - xlws_count, entries.end() - hidden_count);
+  const std::vector<std::string> xlfn(entries.begin(), entries.end() - hidden_count - xlws_count);
+
+  std::vector<std::string> inputs = {"", "|", "A", "\xC3\xA9", "SUM", "SORT\xC3\x84", "\xFF"};
+  for (const std::string& entry : entries) {
+    std::string lower = entry;
+    std::string mixed = entry;
+    for (std::size_t i = 0; i < entry.size(); ++i) {
+      if (entry[i] >= 'A' && entry[i] <= 'Z') {
+        lower[i] = static_cast<char>(entry[i] + ('a' - 'A'));
+        if (i % 2U == 0U) {
+          mixed[i] = lower[i];
+        }
+      }
+    }
+    for (const std::string& form : {entry, lower, mixed}) {
+      inputs.push_back(form);
+      inputs.push_back("X" + form);
+      inputs.push_back(form + "X");
+      inputs.push_back(form + ".");
+      inputs.push_back(form + "\xC3\xA9");
+      inputs.push_back("\xC3\xA9" + form);
+      if (form.size() > 1U) {
+        inputs.push_back(form.substr(1));
+        inputs.push_back(form.substr(0, form.size() - 1U));
+      }
+    }
+  }
+  for (const std::string& input : inputs) {
+    SCOPED_TRACE(input);
+    EXPECT_EQ(classify_storage_prefix(input), reference::Classify(xlws, xlfn, input));
+    EXPECT_EQ(xlsb_uses_hidden_name(input), reference::HiddenName(hidden, input));
+  }
+  for (const std::string& entry : entries) {
+    SCOPED_TRACE(entry);
+    EXPECT_TRUE(has_storage_prefix(entry));
+  }
+}
+
+// The blob scan matched text spanning a separator (`FILTER|PY`); no function name holds `|`, so the lookup
+// answers None.
+TEST(ClassifyStoragePrefix, SeparatorTextIsNotAName) {
+  EXPECT_EQ(classify_storage_prefix("FILTER|PY"), StoragePrefixKind::None);
+  EXPECT_EQ(classify_storage_prefix("|FILTER|"), StoragePrefixKind::None);
+  EXPECT_FALSE(xlsb_uses_hidden_name("ISO.CEILING|WORKDAY.INTL"));
 }
 
 }  // namespace
