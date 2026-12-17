@@ -24,6 +24,7 @@ namespace {
 // Decodes one scalar at `*offset`, applying the strict UTF-8 constraints from
 // RFC 3629. On failure, the offset is left at the malformed lead byte so the
 // caller can terminate without reading past the input.
+// A lone surrogate is refused here even though cell text may carry one.
 bool decode_one(std::string_view text, std::size_t* offset, std::uint32_t* scalar) noexcept {
   const std::size_t start = *offset;
   if (start >= text.size()) {
