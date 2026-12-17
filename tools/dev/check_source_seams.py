@@ -82,6 +82,16 @@ Checks:
                    Excel writes, so one spelling cannot mean two numbers in
                    two places. `__wrap_strtod` is the WASM link's redirect.
 
+  integer-parse    Text becomes an integer only through the named lexers in
+                   `io/xml_utils.h` (SpreadsheetML unsigned / xsd:int,
+                   DrawingML, chart part), each measured on Excel's reader.
+
+                   pugixml's `as_int` / `as_uint` / `as_llong` / `as_ullong`
+                   and `strtol` / `atoi` / `std::stoi` skip whitespace, take
+                   hex or a numeric prefix of junk and saturate, which no
+                   Excel part does. A listed site carries its reason in
+                   `INTEGER_PARSE_ALLOWED`.
+
   all              Run every check above (default).
 
 Stdlib only; no build artifacts or network access required.
@@ -415,6 +425,59 @@ def check_number_parse() -> bool:
     )
 
 
+# (path, code fragment on the line): why that site keeps its own integer parse.
+INTEGER_PARSE_ALLOWED: dict[tuple[str, str], str] = {
+    ("io/pivot_cache_reader.cpp", 'attribute("v").as_int('): "Pivot record <x v>; its reader fix removes this line.",
+    ("utils/double_format.cpp", "std::atoi("): "Exponent of text this engine formatted.",
+    ("eval/locale_text.cpp", "std::atoi("): "Exponent of text this engine formatted.",
+    ("eval/builtins/numeric_helpers.h", "std::atoi("): "Exponent the caller's scan already validated.",
+    ("eval/builtins/complex_num_text.cpp", "std::atoi("): "Exponent the caller's scan already validated.",
+}
+
+
+_INTEGER_PARSE_RE = re.compile(
+    r"\.as_(?:int|uint|llong|ullong)\s*\("
+    r"|(?<![\w.])(?:std::)?(?:strto(?:l|ll|ul|ull)|ato(?:i|l|ll)|sto(?:i|l|ll|ul|ull))\s*\("
+)
+
+
+def integer_parse_violations(
+    sources: dict[str, str], allowed: dict[tuple[str, str], str] = INTEGER_PARSE_ALLOWED
+) -> list[str]:
+    """Checks `{path relative to src/: text}`; an `allowed` entry matching no line is stale."""
+    hits: list[str] = []
+    used: set[tuple[str, str]] = set()
+    for rel, text in sources.items():
+        raw = text.splitlines()
+        for lineno, line in enumerate(_blank_comments_and_strings(text).splitlines(), start=1):
+            if not _INTEGER_PARSE_RE.search(line):
+                continue
+            keys = [key for key in allowed if key[0] == rel and key[1] in raw[lineno - 1]]
+            if keys:
+                used.update(keys)
+                continue
+            hits.append(f"src/{rel}:{lineno}: {line.strip()}")
+    hits += [f"src/{p}: stale INTEGER_PARSE_ALLOWED entry {frag!r}" for (p, frag) in allowed if (p, frag) not in used]
+    return hits
+
+
+def check_integer_parse() -> bool:
+    seam = SRC_ROOT / "io" / "xml_utils.cpp"
+    sources = {
+        path.relative_to(SRC_ROOT).as_posix(): path.read_text(encoding="utf-8")
+        for path in sorted(SRC_ROOT.rglob("*"))
+        if path.suffix in SOURCE_SUFFIXES and path != seam
+    }
+    return _report(
+        "integer-parse",
+        integer_parse_violations(sources),
+        "Parse with the lexer of the part's grammar in io/xml_utils.h (`parse_xml_u32_attr`,\n"
+        "`attr_i32` / `attr_i64`, `parse_dml_u32`, `parse_chart_*`); pugixml's as_int family and\n"
+        "strtol / atoi do not read integers as Excel does. A site that must keep its own parse\n"
+        "goes in INTEGER_PARSE_ALLOWED with its reason.",
+    )
+
+
 LIMIT_TAGS = frozenset({"engine", "excel", "format", "internal"})
 
 # Facade sources that define limit constants outside src/.
@@ -574,6 +637,7 @@ CHECKS = {
     "limit-origin": check_limit_origin,
     "elementary-math": check_elementary_math,
     "number-parse": check_number_parse,
+    "integer-parse": check_integer_parse,
 }
 
 

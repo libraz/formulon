@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Fixture tests for the `limit-origin` check of check_source_seams."""
+"""Fixture tests for the `limit-origin` and `integer-parse` checks of check_source_seams."""
 
 from __future__ import annotations
 
 import unittest
 
-from tools.dev.check_source_seams import limit_origin_violations
+from tools.dev.check_source_seams import integer_parse_violations, limit_origin_violations
 
 
 def run(text: str, name: str = "src/x.cpp") -> list[str]:
@@ -139,6 +139,28 @@ class LimitOriginTest(unittest.TestCase):
         self.assertEqual(len(run(bad, "packages/python/formulon/_sheet.py")), 1)
         self.assertEqual(run(good, "packages/python/formulon/_sheet.py"), [])
         self.assertEqual(len(run("_X_CAP = 1\n", "packages/python/formulon/_sheet.py")), 1)
+
+
+class IntegerParseTest(unittest.TestCase):
+    def test_pugixml_and_libc_parsers_flagged(self) -> None:
+        src = 'int a = n.attribute("x").as_uint();\nlong b = std::strtol(s, nullptr, 10);\nint c = atoi(s);\n'
+        self.assertEqual(len(integer_parse_violations({"io/x.cpp": src}, {})), 3)
+
+    def test_lexers_comments_and_strings_pass(self) -> None:
+        src = (
+            'auto a = parse_xml_u32_attr(n.attribute("x"), 0);\n'
+            "// as_uint() would skip whitespace\n"
+            'const char* m = "strtol(";\n'
+            "auto b = parse_chart_i64(raw);\n"
+        )
+        self.assertEqual(integer_parse_violations({"io/x.cpp": src}, {}), [])
+
+    def test_allowed_site_passes_and_stale_entry_fails(self) -> None:
+        src = 'int a = n.attribute("v").as_int(0);\n'
+        allowed = {("io/x.cpp", 'attribute("v").as_int('): "why"}
+        self.assertEqual(integer_parse_violations({"io/x.cpp": src}, allowed), [])
+        self.assertEqual(len(integer_parse_violations({"io/x.cpp": "int a = 0;\n"}, allowed)), 1)
+        self.assertEqual(len(integer_parse_violations({"io/y.cpp": src}, allowed)), 2)
 
 
 if __name__ == "__main__":
