@@ -41,6 +41,7 @@ inline constexpr std::uint16_t kTableStyleClient = 513;
 inline constexpr std::uint32_t kRichFilterFrt = 0x00020003U;
 inline constexpr std::uint16_t kRichFiltersBegin = 5081;
 inline constexpr std::uint16_t kRichFiltersEnd = 5082;
+inline constexpr std::uint16_t kRichFilterValue = 5083;
 inline constexpr std::uint16_t kRichFilterColumnBegin = 5084;
 inline constexpr std::uint16_t kRichFilterColumnEnd = 5085;
 inline constexpr std::uint16_t kRichFilterDateGroup = 5094;

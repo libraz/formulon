@@ -388,6 +388,60 @@ TEST(XlsbParityAutoFilterRichDateGroups, ExcelBlockReadsAsRichGroupsAndWritesBac
   }
 }
 
+/// Excel's records for the dgi_year_2024 column with `xlrd2:filter` values "x" and "abcde" beside the year: the
+/// date-groups-only block with one 5083 per value after the filters begin, byte for byte as Excel saves it.
+Records ExcelTextValuesBeside() {
+  Records excel = KindsSheetBlock("dgi_year_2024");
+  const auto begin =
+      std::find_if(excel.begin(), excel.end(), [](const auto& rec) { return rec.first == kRichFiltersBegin; });
+  EXPECT_NE(begin, excel.end());
+  const Records values = {
+      {kRichFilterValue, {0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0x01, 0x00, 0x00, 0x00, 0x78, 0x00}},
+      {kRichFilterValue, {0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0x05, 0x00, 0x00,
+                          0x00, 0x61, 0x00, 0x62, 0x00, 0x63, 0x00, 0x64, 0x00, 0x65, 0x00}},
+  };
+  excel.insert(begin + 1, values.begin(), values.end());
+  return excel;
+}
+
+TEST(XlsbParityAutoFilterRichDateGroups, TextValuesBesideThemReadAndWriteBackAsExcelWrites) {
+  const Records excel = ExcelTextValuesBeside();
+  auto filter = ReadBlock(excel);
+  ASSERT_TRUE(static_cast<bool>(filter)) << filter.error().message;
+  ASSERT_EQ(filter.value().columns.size(), 1U);
+  const ValueFilters& values = filter.value().columns[0].values;
+  EXPECT_FALSE(values.plain_date_groups);
+  EXPECT_EQ(values.values, (std::vector<std::string>{"x", "abcde"}));
+  ASSERT_EQ(values.date_groups.size(), 1U);
+  EXPECT_EQ(values.date_groups[0].year, 2024);
+  Bytes out;
+  EXPECT_EQ(emit_auto_filter_block(out, filter.value()), 0U);
+  EXPECT_EQ(AsRecords(out), excel);
+}
+
+TEST(XlsbParityAutoFilterRichDateGroups, AnotherTextValueShapeIsOutsideTheModel) {
+  const Records excel = ExcelTextValuesBeside();
+  const auto at = static_cast<std::size_t>(
+      std::find_if(excel.begin(), excel.end(), [](const auto& rec) { return rec.first == kRichFilterValue; }) -
+      excel.begin());
+  ASSERT_LT(at, excel.size());
+  std::vector<std::pair<const char*, Records>> variants;
+  variants.emplace_back("value lead not zero", excel);
+  variants.back().second[at].second[0] = 1U;
+  variants.emplace_back("value pad not zero", excel);
+  variants.back().second[at].second[4] = 1U;
+  variants.emplace_back("value nil not ~0", excel);
+  variants.back().second[at].second[5] = 0U;
+  variants.emplace_back("bytes after the string", excel);
+  variants.back().second[at].second.push_back(0U);
+  for (const auto& [what, records] : variants) {
+    SCOPED_TRACE(what);
+    auto filter = ReadBlock(records);
+    ASSERT_FALSE(static_cast<bool>(filter));
+    EXPECT_EQ(filter.error().code, FormulonErrorCode::kIoXlsbUnknownRecord);
+  }
+}
+
 TEST(XlsbParityAutoFilterRichDateGroups, AnotherShapeIsOutsideTheModel) {
   const Records excel = KindsSheetBlock("dgi_month_2025_03");
   std::size_t frt = 0;
@@ -420,20 +474,17 @@ TEST(XlsbParityAutoFilterRichDateGroups, AnotherShapeIsOutsideTheModel) {
   }
 }
 
-TEST(XlsbParityAutoFilterRichDateGroups, BlankCalendarOrTextBesideThemIsReportedUnwritten) {
+TEST(XlsbParityAutoFilterRichDateGroups, BlankOrCalendarBesideThemIsReportedUnwritten) {
   AutoFilter filter;
   filter.range = MergeRange{0, 0, 9, 0};
   FilterColumn col;
   col.kind = FilterKind::kValues;
   col.values.date_groups.push_back({2024, 1, 1, 0, 0, 0, DateTimeGrouping::kYear});
-  for (int variant = 0; variant < 3; ++variant) {
+  for (int variant = 0; variant < 2; ++variant) {
     SCOPED_TRACE(variant);
     FilterColumn c = col;
     c.values.blank = variant == 0;
     c.values.calendar_type = variant == 1 ? "japan" : "";
-    if (variant == 2) {
-      c.values.values.push_back("x");
-    }
     filter.columns = {c};
     Bytes out;
     EXPECT_EQ(emit_auto_filter_block(out, filter), 1U);
