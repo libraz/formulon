@@ -586,6 +586,41 @@ TEST(AutoFilterModel, ValidationRejectsMalformedModels) {
   }
 }
 
+TEST(AutoFilterModel, AnEmptyValueBesideRichDateGroupsIsRefusedAtEntryAndKeptOnLoad) {
+  // Excel refuses to open a rich-data date-group column that also lists an empty text value.
+  const std::string xml =
+      "<autoFilter ref=\"A1:A10\"><filterColumn colId=\"0\"><extLst>"
+      "<ext uri=\"{1AD28BCE-077C-4C59-8B6E-1921CE8616D4}\" "
+      "xmlns:xlrd2=\"http://schemas.microsoft.com/office/spreadsheetml/2017/richdata2\"><xlrd2:filterColumn>"
+      "<xlrd2:filters><xlrd2:filter val=\"\"/><xlrd2:dateGroupItem year=\"2024\" dateTimeGrouping=\"year\"/>"
+      "</xlrd2:filters></xlrd2:filterColumn></ext></extLst></filterColumn></autoFilter>";
+  auto loaded = io::parse_auto_filter_xml(xml);
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  const AutoFilter& refused = loaded.value();
+  ASSERT_EQ(refused.columns.at(0).values.values, std::vector<std::string>{""});
+  EXPECT_TRUE(static_cast<bool>(validate_auto_filter(refused)));
+  EXPECT_FALSE(static_cast<bool>(validate_auto_filter_entry(refused)));
+
+  Workbook wb = NewWorkbook();
+  const auto set = wb.set_sheet_auto_filter(0, refused);
+  ASSERT_FALSE(static_cast<bool>(set));
+  EXPECT_EQ(set.error().code, FormulonErrorCode::kAutoFilterInvalid);
+  EXPECT_FALSE(wb.sheet(0).has_auto_filter());
+  ASSERT_TRUE(static_cast<bool>(wb.set_sheet_auto_filter_xml(0, xml)));
+  ASSERT_NE(wb.sheet(0).auto_filter(), nullptr);
+  EXPECT_EQ(wb.sheet(0).auto_filter()->columns.at(0).values.values, std::vector<std::string>{""});
+
+  AutoFilter text = refused;
+  text.columns[0].values.values = {"x"};
+  AutoFilter plain = refused;
+  plain.columns[0].values.plain_date_groups = true;
+  AutoFilter no_groups = refused;
+  no_groups.columns[0].values.date_groups.clear();
+  for (const AutoFilter& accepted : {text, plain, no_groups}) {
+    EXPECT_TRUE(static_cast<bool>(validate_auto_filter_entry(accepted)));
+  }
+}
+
 TEST(AutoFilterModel, DateGroupItemLoadsExactlyWhenItsStatedFieldsAreInRange) {
   struct Case {
     const char* attrs;

@@ -1174,7 +1174,7 @@ class Workbook {
 
   /// Replaces the sheet AutoFilter with `filter` and creates or updates the
   /// sheet's hidden `_xlnm._FilterDatabase` name over its range. Returns
-  /// `kAutoFilterInvalid` when `validate_auto_filter` rejects the model and
+  /// `kAutoFilterInvalid` when `validate_auto_filter_entry` rejects the model and
   /// `kInvalidArgument` for a bad sheet index.
   Expected<void, Error> set_sheet_auto_filter(std::size_t sheet_index, AutoFilter filter);
 
@@ -1183,7 +1183,8 @@ class Workbook {
 
   /// XML view of `set_sheet_auto_filter`: empty removes the AutoFilter, and
   /// an element the model cannot represent is stored opaque without touching
-  /// `_FilterDatabase`.
+  /// `_FilterDatabase`. The element is kept as a reader would load it; only the
+  /// structured setters refuse a filter Excel refuses to open.
   Expected<void, Error> set_sheet_auto_filter_xml(std::size_t sheet_index, std::string_view xml);
 
   /// Replaces the AutoFilter of table `table_index`. Tables carry no

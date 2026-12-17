@@ -130,7 +130,8 @@ export interface SheetOoxml {
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
    *  (`StatusCode.GraphRecalcReentrant`). Elements under a prefix bound to the SpreadsheetML namespace are stored, and read back, in Excel's unprefixed
-   *  spelling; a root in another namespace fails with `StatusCode.InvalidArgument`. */
+   *  spelling; a root in another namespace fails with `StatusCode.InvalidArgument`. The fragment is kept as a
+   *  reader would load it; only `setAutoFilter` refuses a filter Excel refuses to open. */
   setAutoFilterXml(xml: string | null): void;
 
   /** OOXML fragment for round trips; normally use `getPageSetup`. Reads the worksheet's `<pageSetup>` element;

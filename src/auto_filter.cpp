@@ -1,5 +1,6 @@
 #include "auto_filter.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -11,6 +12,7 @@
 #include "sheet.h"
 #include "table.h"
 #include "utils/a1_ref.h"
+#include "utils/status_macros.h"
 #include "workbook.h"
 
 namespace formulon {
@@ -83,6 +85,18 @@ Expected<void, Error> validate_auto_filter(const AutoFilter& filter) {
       if (const char* field = date_group_fault(item); field != nullptr) {
         return invalid(std::string("filter.columns date_groups.") + field + " is out of range");
       }
+    }
+  }
+  return Expected<void, Error>::Ok();
+}
+
+Expected<void, Error> validate_auto_filter_entry(const AutoFilter& filter) {
+  RETURN_IF_ERROR(validate_auto_filter(filter));
+  for (const FilterColumn& col : filter.columns) {
+    const ValueFilters& values = col.values;
+    if (col.kind == FilterKind::kValues && !values.date_groups.empty() && !values.plain_date_groups &&
+        std::find(values.values.begin(), values.values.end(), std::string()) != values.values.end()) {
+      return invalid("filter.columns values must not hold an empty string beside date groups");
     }
   }
   return Expected<void, Error>::Ok();

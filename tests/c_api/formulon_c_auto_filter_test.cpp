@@ -318,6 +318,35 @@ TEST(FormulonCApiAutoFilter, AbsentFilterReadsAsNotPresent) {
   EXPECT_EQ(fm_sheet_get_auto_filter(wb.handle, 0, &present, nullptr), kBindingNullPointer);
 }
 
+TEST(FormulonCApiAutoFilter, AnEmptyValueBesideDateGroupsIsRefused) {
+  // Excel refuses to open a date-group column that also lists an empty text value.
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_date_group_item_t group{2024, 0, 0, 0, 0, 0, 0};
+  for (const char* value : {"", "x"}) {
+    SCOPED_TRACE(value);
+    const char* values[] = {value};
+    fm_filter_column_t column = ValuesColumn(0, values, 1);
+    column.date_groups = &group;
+    column.date_group_count = 1;
+    fm_auto_filter_t filter = FM_STRUCT_INIT(fm_auto_filter_t);
+    filter.range = fm_cell_rect_t{0, 0, 9, 0};
+    filter.columns = &column;
+    filter.column_count = 1;
+    const fm_status_t status = fm_sheet_set_auto_filter(wb.handle, 0, &filter);
+    fm_auto_filter_t out = FM_STRUCT_INIT(fm_auto_filter_t);
+    int32_t present = 0;
+    ASSERT_EQ(fm_sheet_get_auto_filter(wb.handle, 0, &present, &out), 0);
+    if (*value == '\0') {
+      EXPECT_EQ(status, kInvalidArgument);
+      EXPECT_EQ(present, 0);
+    } else {
+      EXPECT_EQ(status, 0) << fm_get_last_error_message();
+      EXPECT_EQ(present, 1);
+    }
+  }
+}
+
 TEST(FormulonCApiAutoFilter, EveryCriterionKindRoundTrips) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);

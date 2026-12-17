@@ -264,6 +264,10 @@ bool append_a1_rectangle(std::string& out, const MergeRange& rect);
 /// groups that pass `date_group_fault`. Returns `kAutoFilterInvalid`.
 Expected<void, Error> validate_auto_filter(const AutoFilter& filter);
 
+/// `validate_auto_filter` plus what a setter refuses and a reader keeps: an empty text value beside rich-data date
+/// groups, a column Excel refuses to open. Returns `kAutoFilterInvalid`.
+Expected<void, Error> validate_auto_filter_entry(const AutoFilter& filter);
+
 /// Excel's entry rule for `CustomFilter::literal`: an operand with no `*` or
 /// `?`, escaped or not, under any operator but `=` (a literal `=` is a value
 /// list, so a custom `=` stays a pattern).

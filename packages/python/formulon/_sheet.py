@@ -8394,6 +8394,8 @@ class SheetOoxml(_NoCopy):
 
         Elements under a prefix bound to the SpreadsheetML namespace are stored, and read back, in
         Excel's unprefixed spelling; a root in another namespace is refused with ``InvalidArgumentError``.
+        The fragment is kept as a reader would load it; only :meth:`Sheet.set_auto_filter` refuses a
+        filter Excel refuses to open.
 
         In automatic calculation mode, this edit can calculate before returning.
 

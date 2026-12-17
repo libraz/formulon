@@ -62,7 +62,7 @@ std::string filter_database_formula(std::string_view sheet_name, const MergeRang
 Expected<void, Error> Workbook::set_sheet_auto_filter(std::size_t sheet_index, AutoFilter filter) {
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
   RETURN_IF_ERROR(check_sheet_index(sheet_index, sheets_.size()));
-  RETURN_IF_ERROR(validate_auto_filter(filter));
+  RETURN_IF_ERROR(validate_auto_filter_entry(filter));
   std::string formula = filter_database_formula(sheets_[sheet_index].name(), filter.range);
   sheets_[sheet_index].set_auto_filter(std::move(filter));
   const auto scope = static_cast<std::int32_t>(sheet_index);
@@ -103,7 +103,7 @@ Expected<void, Error> Workbook::set_sheet_auto_filter_xml(std::size_t sheet_inde
     return remove_sheet_auto_filter(sheet_index);
   }
   Expected<AutoFilter, Error> parsed = io::parse_auto_filter_xml(xml);
-  if (parsed && validate_auto_filter(parsed.value())) {
+  if (parsed && validate_auto_filter_entry(parsed.value())) {
     return set_sheet_auto_filter(sheet_index, std::move(parsed.value()));
   }
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
@@ -116,7 +116,7 @@ Expected<void, Error> Workbook::set_sheet_auto_filter_xml(std::size_t sheet_inde
 Expected<void, Error> Workbook::set_table_auto_filter(std::size_t table_index, AutoFilter filter) {
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
   RETURN_IF_ERROR(check_table_index(table_index, tables_.size()));
-  RETURN_IF_ERROR(validate_auto_filter(filter));
+  RETURN_IF_ERROR(validate_auto_filter_entry(filter));
   tables_[table_index].auto_filter_xml.set(std::move(filter));
   mark_row_visibility_dependents_dirty_locked(sheets_, engine_->locked_mutator(), defined_names_);
   return Expected<void, Error>::Ok();

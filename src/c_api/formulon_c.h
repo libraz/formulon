@@ -12045,7 +12045,8 @@ FM_API fm_status_t fm_sheet_get_auto_filter_xml(const fm_workbook_t* wb, size_t 
  * with Excel/OOXML consumers because filter extensions are intentionally
  * preserved verbatim by the engine. Prefixes bound to SpreadsheetML are
  * respelled to Excel's unprefixed form, and a root in another namespace is
- * refused.
+ * refused. The fragment is kept as a reader would load it; only
+ * `fm_sheet_set_auto_filter` refuses a filter Excel refuses to open.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *

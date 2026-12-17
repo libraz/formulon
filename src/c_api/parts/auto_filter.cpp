@@ -509,7 +509,7 @@ fm_status_t prepare_filter(fm_workbook_t* wb, const fm_auto_filter_t* filter, fo
     return rc;
   }
   // Checked before the edit gate, so a refused filter leaves the workbook and its pending recalc alone.
-  if (auto valid = formulon::validate_auto_filter(*model); !valid) {
+  if (auto valid = formulon::validate_auto_filter_entry(*model); !valid) {
     return invalid_argument(valid.error().message.c_str());
   }
   return 0;
