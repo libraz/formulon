@@ -39,8 +39,8 @@
 # Per CLAUDE.md "CI vs. local development": this workflow produces
 # *artifacts*, not gates. A failed prebuild does NOT block a merge;
 # it's a signal that the platform regressed. The hard gate (build
-# pass/fail, ctest pass/fail, .wasm ceiling, TSan races) lives in
-# ci.yml.
+# pass/fail, ctest pass/fail, .wasm ceiling) lives in develop-ci.yml;
+# TSan runs from sanitizers.yml.
 name: prebuild
 
 on:
@@ -115,7 +115,7 @@ jobs:
 
   # v0.9.4 incident: a C ABI change (struct layout + a new out-param
   # on fm_sheet_add_cf_rule) shipped through develop and main untouched
-  # because ci.yml only exercises the native ctest suite and a WASM
+  # because CI only exercised the native ctest suite and a WASM
   # smoke test, and this workflow's own `prebuild` job only exercises
   # the Node addon. The Python/wasmtime binding (packages/python/) was
   # never rebuilt against the new headers until release.yml's
@@ -169,10 +169,10 @@ jobs:
         run: uv sync --project packages/python --group test --locked --no-install-project --python "$(command -v python)"
 
       - name: Build capi WASM, stage, and smoke-test Python binding
-        # CMAKE override mirrors ci.yml's wasm job and release.yml's
+        # CMAKE override mirrors wasm.yml and release.yml's
         # python-wheel job: mymindstorm/setup-emsdk@v16 prepends a
         # non-executable bundled cmake to PATH ahead of the system one
-        # (see ci.yml's "Diagnose cmake before WASM build" step).
+        # (see wasm.yml's "Diagnose cmake before WASM build" step).
         #
         # `make python-test` depends on `python-package` (stages
         # formulon_capi.wasm via packages/python/scripts/stage.py),

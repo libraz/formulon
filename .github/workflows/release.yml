@@ -93,7 +93,7 @@ jobs:
 
       - name: Build WASM
         # Force apt-installed cmake; emsdk's PATH order can shadow it
-        # with a non-executable bundled cmake (see ci.yml WASM job).
+        # with a non-executable bundled cmake (see wasm.yml).
         run: make CMAKE=/usr/bin/cmake wasm wasm-threads
 
       - name: Size report (advisory)

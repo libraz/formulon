@@ -1,6 +1,6 @@
 # Formulon
 
-[![CI](https://img.shields.io/github/actions/workflow/status/libraz/formulon/ci.yml?branch=main&label=CI)](https://github.com/libraz/formulon/actions/workflows/ci.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/libraz/formulon/develop-ci.yml?branch=develop&label=CI)](https://github.com/libraz/formulon/actions/workflows/develop-ci.yml)
 [![npm](https://img.shields.io/npm/v/@libraz/formulon)](https://www.npmjs.com/package/@libraz/formulon)
 [![PyPI](https://img.shields.io/pypi/v/formulon)](https://pypi.org/project/formulon/)
 [![codecov](https://codecov.io/gh/libraz/formulon/branch/main/graph/badge.svg)](https://codecov.io/gh/libraz/formulon)

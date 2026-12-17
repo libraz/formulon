@@ -1,0 +1,128 @@
+# Reusable WASM job: build both npm artifacts (single-threaded and pthread),
+# check each against the hard size ceilings, smoke-test under Node 22, check the
+# staged d.ts and the cross-package surface, and upload the artifacts.
+# Called by develop-ci.yml on every develop push and by ci.yml on pull requests
+# to main; a push to main reuses develop's result for the same commit.
+#
+# The +10 KiB WASM growth review is not enforced here; the size script blocks
+# only at the hard ceilings, and the review stays with wasm-size-guardian.
+name: wasm
+
+on:
+  workflow_call:
+
+# Build parallelism for make recipes and tools/ scripts; the local default is
+# bounded, so a runner asks for its full width here.
+env:
+  JOBS: 4
+
+jobs:
+  wasm:
+    name: Build WASM and check size
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends brotli cmake
+
+      - name: Read pinned Emscripten version
+        id: emsdk-pin
+        # tools/wasm/emsdk-version.txt is the single source of truth; no
+        # workflow restates the version, so a bump cannot leave a job behind.
+        run: echo "version=$(tools/wasm/emsdk_pin.sh)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Emscripten
+        uses: mymindstorm/setup-emsdk@v16
+        with:
+          # Pinned so the size gate always judges the same compiler: a
+          # different emcc emits a different code section. Size deltas after a
+          # bump should be inspected by wasm-size-guardian.
+          version: ${{ steps.emsdk-pin.outputs.version }}
+          actions-cache-folder: emsdk-cache
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Diagnose cmake before WASM build
+        # mymindstorm/setup-emsdk@v16 prepends emsdk paths to PATH and
+        # historically leaks a non-executable bundled `cmake` into PATH
+        # ahead of the system one. The `emcmake cmake` configure step
+        # masks this (it resolves cmake itself), but plain `cmake --build`
+        # in the second Makefile recipe line then exec()s the broken
+        # binary and dies with EACCES ("make: cmake: Permission denied").
+        # This diagnostic prints PATH and the `cmake` candidate so a
+        # regression has a paper trail.
+        run: |
+          set -x
+          which -a cmake || true
+          ls -la "$(which cmake)" || true
+          echo "PATH=$PATH"
+
+      - name: Build WASM
+        # Force the Makefile to use the apt-installed cmake instead of
+        # whatever PATH currently points at first (see diagnose step).
+        run: make CMAKE=/usr/bin/cmake wasm wasm-threads
+
+      - name: Stage npm package and check d.ts drift
+        # `packages/npm/dist/formulon.d.ts` is a gitignored staged copy that
+        # only exists after `make npm-package` runs (it needs build-wasm/ to
+        # exist first, hence this runs after the Build WASM step, not
+        # before it). npm-check-dts then byte-compares it against the
+        # assembled src/wasm/formulon.d.ts, catching a staging bug rather
+        # than genuine environment drift (stage.mjs always re-copies fresh).
+        run: |
+          make CMAKE=/usr/bin/cmake npm-package
+          make npm-check-dts
+          # README `js` blocks and the d.ts type tests, with the TypeScript
+          # pinned in tools/typecheck (yarn via corepack).
+          corepack enable
+          make CMAKE=/usr/bin/cmake npm-typecheck
+
+      - name: Size report (human)
+        run: |
+          tools/bench/wasm_size_report.sh build-wasm/formulon.wasm
+          tools/bench/wasm_size_report.sh build-wasm-threads/formulon_threads.wasm
+
+      - name: Size report (JSON, for step summary)
+        run: |
+          {
+            echo "## WASM size report"
+            for wasm in build-wasm/formulon.wasm build-wasm-threads/formulon_threads.wasm; do
+              tools/bench/wasm_size_report.sh "$wasm" --json > /tmp/wasm_size.json
+              echo ""
+              echo '```json'
+              cat /tmp/wasm_size.json
+              echo ""
+              echo '```'
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload WASM artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: formulon-wasm
+          path: |
+            build-wasm/formulon.wasm
+            build-wasm/formulon.js
+            build-wasm-threads/formulon_threads.wasm
+            build-wasm-threads/formulon_threads.js
+          retention-days: 7
+
+      - name: WASM smoke test (Node)
+        run: make test-wasm
+
+      - name: Configure the native addon without the test targets
+        # The oracle test targets need python3 with PyYAML at configure time;
+        # surface-parity builds only the addon, as prebuild.yml does.
+        run: /usr/bin/cmake -B build -DCMAKE_BUILD_TYPE=Release -DFM_BUILD_NODE_ADDON=ON -DFM_BUILD_TESTING=OFF
+
+      - name: Cross-package surface parity
+        # Loads the staged WASM and native packages side by side; the only
+        # place either package is checked against the other.
+        run: make CMAKE=/usr/bin/cmake surface-parity

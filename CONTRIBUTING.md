@@ -70,8 +70,8 @@ A red check on your pull request is not a reason to hold it back; the maintainer
 | --- | --- | --- |
 | format check (`make format-check`, `make lint`) and the README and binding drift checks | `develop-ci.yml` | pushes to `develop` and pull requests to it |
 | build and fast test, Linux, Debug | `develop-ci.yml` | the same events |
-| format check and drift checks | `ci.yml` | pushes to `main` and pull requests to it |
-| WASM build and size check | `ci.yml` | the same events |
+| WASM build and size check | `wasm.yml`, called by `develop-ci.yml` and `ci.yml` | the `develop-ci.yml` events, and pull requests to `main` |
+| format check and drift checks | `ci.yml` | pull requests to `main` |
 | build, test and coverage, Linux | `ci.yml` | pull requests to `main`, and on demand |
 | prebuild of the native addon (darwin-arm64, linux-x64, linux-arm64) | `prebuild.yml` | pushes to `main`, pull requests to `main`, `v*` tags |
 | Python binding smoke test | `prebuild.yml` | the same events |

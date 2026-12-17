@@ -1,7 +1,7 @@
 # Formulon develop-branch CI workflow.
 #
-# Develop-branch checks layered on top of ci.yml so a red `develop` is
-# caught before it is fast-forwarded onto `main`:
+# The gate for the whole promotion path: `main` is fast-forwarded from a
+# green `develop`, and a push to `main` does not repeat these jobs.
 #
 #   - format : `make format-check` (clang-format, ruff format --check,
 #     biome) followed by `make lint` (ruff check; clang-tidy self-skips
@@ -16,9 +16,9 @@
 #     OOM-kills the 2-core runner when compiling the heavy TUs in
 #     parallel. Object files come from ccache, so a push recompiles only
 #     the TUs it changed.
-#
-# Pattern mirrored from ../mygram-db's develop-ci.yml: develop-only
-# checks live here, main keeps the minimal build+test signal in ci.yml.
+#   - wasm : the shared WASM job in wasm.yml (both artifacts, size ceilings,
+#     Node smoke, surface parity). It runs here, beside native-fast, so a
+#     push to `main` reuses this result instead of rebuilding.
 #
 # clang-tidy is intentionally NOT a CI gate, following the mygram-db
 # policy. It carries a large pre-existing warnings backlog that would
@@ -92,6 +92,10 @@ jobs:
           python3 tools/codegen/assemble_dts.py
           uv run --no-project --with pyyaml python tools/dev/check_binding_drift.py
           uv run --no-project --with pyyaml python -m tools.dev.binding_drift_test
+
+  wasm:
+    name: WASM
+    uses: ./.github/workflows/wasm.yml
 
   native-fast:
     name: Build and fast test (native, Linux)
