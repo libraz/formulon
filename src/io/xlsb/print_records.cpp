@@ -132,14 +132,14 @@ void EmitPageSetup(std::vector<std::uint8_t>& dst, const std::string& xml) {
     flags |= kCellComments | kCommentsAtEnd;
   }
   std::vector<std::uint8_t> payload;
-  emit_u32(payload, node.attribute("paperSize").as_uint(kDefaultPaperSize));
-  emit_u32(payload, node.attribute("scale").as_uint(kDefaultScale));
-  emit_u32(payload, node.attribute("horizontalDpi").as_uint(kDefaultDpi));
-  emit_u32(payload, node.attribute("verticalDpi").as_uint(kDefaultDpi));
-  emit_u32(payload, node.attribute("copies").as_uint(1U));
-  emit_u32(payload, node.attribute("firstPageNumber").as_uint(1U));
-  emit_u32(payload, node.attribute("fitToWidth").as_uint(1U));
-  emit_u32(payload, node.attribute("fitToHeight").as_uint(1U));
+  emit_u32(payload, attr_u32(node, "paperSize", kDefaultPaperSize));
+  emit_u32(payload, attr_u32(node, "scale", kDefaultScale));
+  emit_u32(payload, attr_u32(node, "horizontalDpi", kDefaultDpi));
+  emit_u32(payload, attr_u32(node, "verticalDpi", kDefaultDpi));
+  emit_u32(payload, attr_u32(node, "copies", 1U));
+  emit_u32(payload, attr_u32(node, "firstPageNumber", 1U));
+  emit_u32(payload, attr_u32(node, "fitToWidth", 1U));
+  emit_u32(payload, attr_u32(node, "fitToHeight", 1U));
   // Eight flag bits and the two-bit errors ordinal, within u16.
   emit_u16(payload, static_cast<std::uint16_t>(flags));
   emit_xlnullablewidestring(payload, std::nullopt);

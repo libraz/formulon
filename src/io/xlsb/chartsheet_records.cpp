@@ -203,7 +203,7 @@ std::optional<std::vector<std::uint8_t>> cs_prop_record(const pugi::xml_node& sh
     ColorSpec spec;
     if (indexed) {
       spec.kind = ColorSpec::Kind::kIndexed;
-      spec.indexed = indexed.as_uint();
+      spec.indexed = parse_xml_u32_attr(indexed, 0U);
     } else if (rgb) {
       const std::optional<std::uint32_t> parsed = parse_hex(rgb.value(), 8U);
       if (!parsed) {
@@ -213,7 +213,7 @@ std::optional<std::vector<std::uint8_t>> cs_prop_record(const pugi::xml_node& sh
       spec.rgb = *parsed;
     } else if (theme_index) {
       spec.kind = ColorSpec::Kind::kTheme;
-      spec.theme = theme_index.as_uint();
+      spec.theme = parse_xml_u32_attr(theme_index, 0U);
       spec.tint = quantize_tint(attr_f64(child, "tint", 0.0));
     }
     const std::array<std::uint8_t, 8> color = encode_tab_color(spec, theme);
@@ -294,15 +294,15 @@ std::optional<std::vector<std::uint8_t>> cs_page_setup_record(const pugi::xml_no
   for (const pugi::xml_attribute attr : page_setup.attributes()) {
     const std::string_view name = attr.name();
     if (name == "paperSize") {
-      paper = attr.as_uint();
+      paper = parse_xml_u32_attr(attr, paper);
     } else if (name == "horizontalDpi") {
-      h_dpi = attr.as_uint();
+      h_dpi = parse_xml_u32_attr(attr, h_dpi);
     } else if (name == "verticalDpi") {
-      v_dpi = attr.as_uint();
+      v_dpi = parse_xml_u32_attr(attr, v_dpi);
     } else if (name == "firstPageNumber") {
-      first = static_cast<std::uint16_t>(attr.as_uint());
-    } else if (name == "copies" && attr.as_uint() != 0U) {
-      copies = attr.as_uint();
+      first = static_cast<std::uint16_t>(parse_xml_u32_attr(attr, first));
+    } else if (name == "copies" && parse_xml_u32_attr(attr, 0U) != 0U) {
+      copies = parse_xml_u32_attr(attr, copies);
     } else if (name == "orientation" && std::string_view(attr.value()) == "landscape") {
       flags |= kPageLandscape;
     } else if (name == "orientation" && std::string_view(attr.value()) == "portrait") {
@@ -1419,9 +1419,9 @@ Expected<ChartsheetBin, Error> chartsheet_records_from_xml(std::string_view xml,
           flags |= kCsViewZoomToFit;
         }
       } else if (name == "zoomScale") {
-        zoom = attr.as_uint(SheetView::kDefaultZoomScale);
+        zoom = parse_xml_u32_attr(attr, SheetView::kDefaultZoomScale);
       } else if (name == "workbookViewId") {
-        book_view = attr.as_uint();
+        book_view = parse_xml_u32_attr(attr, 0U);
       } else {
         ++out.unconverted;
       }
