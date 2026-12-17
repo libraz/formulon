@@ -1,23 +1,16 @@
 #include "chart/chart_source.h"
 
 #include <algorithm>
+#include <optional>
 #include <string>
 
-#include "defined_name.h"
-#include "defined_name_table.h"
-#include "eval/builtin_names.h"
-#include "eval/defined_name_resolve.h"
-#include "eval/eval_context.h"
-#include "eval/eval_profile_scope.h"
-#include "eval/range_resolvers.h"
-#include "parser/ast.h"
+#include "eval/reference_areas.h"
 #include "sheet.h"
 #include "sheet_layout_edit.h"
-#include "utils/arena.h"
+#include "utils/a1_ref.h"
 #include "utils/formula_text.h"
 #include "utils/number_text.h"
 #include "utils/resource_budget.h"
-#include "utils/status_macros.h"
 #include "workbook.h"
 
 namespace formulon {
@@ -28,151 +21,18 @@ Error invalid(std::string_view formula, std::string_view why) {
                     std::string(formula) + ": " + std::string(why));
 }
 
-struct Resolver {
-  Resolver(const Workbook& w, std::size_t host, const eval::FunctionRegistry& reg, std::string_view f)
-      : wb(w), host_sheet(host), registry(reg), formula(f) {}
-
-  const Workbook& wb;
-  std::size_t host_sheet;
-  const eval::FunctionRegistry& registry;
-  std::string_view formula;
-  Arena arena{kDefaultArenaChunkBytes, kMaxEvalArenaBytes};
-  std::vector<SheetRect> areas;
-
-  /// Maps a resolver sheet qualifier (empty = bound sheet) to a sheet index.
-  Expected<std::size_t, Error> sheet_of(std::string_view qualifier) const {
-    if (qualifier.empty()) {
-      if (host_sheet == kChartNoHostSheet) {
-        return invalid(formula, "unqualified reference on a chartsheet");
-      }
-      return host_sheet;
-    }
-    const std::size_t index = wb.sheet_index_by_name(qualifier);
-    if (index >= wb.sheet_count()) {
-      return invalid(formula, "unknown sheet");
-    }
-    return index;
-  }
-
-  Expected<void, Error> push(std::string_view qualifier, std::uint32_t top, std::uint32_t left, std::uint32_t bottom,
-                             std::uint32_t right) {
-    ASSIGN_OR_RETURN(const auto sheet, sheet_of(qualifier));
-    areas.push_back(SheetRect{sheet, top, left, bottom, right});
-    return Expected<void, Error>::Ok();
-  }
-
-  /// Bare `Name`: an active name scope takes precedence; a root chartsheet
-  /// without one sees workbook-scoped names only.
-  const DefinedName* find_bare_name(std::string_view name, const eval::EvalContext& ctx) const {
-    if (host_sheet != kChartNoHostSheet || ctx.name_scope_sheet() >= 0) {
-      return eval::find_defined_name(ctx, name);
-    }
-    const std::size_t index = wb.defined_name_table().index().resolve(name, NameScope::book());
-    return index == DefinedNameIndex::kNotFound ? nullptr : &wb.defined_names()[index];
-  }
-
-  Expected<void, Error> resolve_name(const parser::AstNode& node, const eval::EvalContext& ctx) {
-    const DefinedName* def = nullptr;
-    if (parser::is_self_book_name_ref(node)) {
-      def = eval::find_self_book_defined_name(wb, node.as_external_ref_name());
-    } else if (!node.as_name_sheet().empty()) {
-      def = eval::find_sheet_defined_name(wb, node.as_name_sheet(), node.as_name());
-    } else {
-      def = find_bare_name(node.as_name(), ctx);
-    }
-    if (def == nullptr) {
-      return invalid(formula, "undefined name");
-    }
-    eval::DefinedNameFrame frame;
-    eval::EvalContext body_ctx = ctx;
-    ErrorCode err = ErrorCode::Ref;
-    const parser::AstNode* body = eval::prepare_defined_name_body(def, arena, ctx, &frame, &body_ctx, &err);
-    if (body == nullptr) {
-      return invalid(formula, "unusable name body");
-    }
-    return resolve(*body, body_ctx);
-  }
-
-  Expected<void, Error> resolve_spill(const parser::AstNode& node, const eval::EvalContext& ctx) {
-    std::string_view qualifier;
-    std::uint32_t row = 0;
-    std::uint32_t col = 0;
-    if (const parser::AstNode* anchor = node.as_spill_ref_anchor_expr(); anchor != nullptr) {
-      RefArea area{};
-      ErrorCode err = ErrorCode::Ref;
-      if (!eval::eval_reference_area(*anchor, arena, registry, ctx, &qualifier, &area, &err)) {
-        return invalid(formula, "spill anchor is not a reference");
-      }
-      row = area.row_first;
-      col = area.col_first;
-    } else {
-      const parser::Reference& ref = node.as_spill_ref();
-      qualifier = ref.sheet;
-      row = ref.row;
-      col = ref.col;
-    }
-    ASSIGN_OR_RETURN(const auto sheet, sheet_of(qualifier));
-    const SpillRegion* region = wb.sheet(sheet).spill_region_at_anchor(row, col);
-    if (region == nullptr || region->rows == 0 || region->cols == 0) {
-      return invalid(formula, "no spill at anchor");
-    }
-    areas.push_back(SheetRect{sheet, row, col, row + region->rows - 1, col + region->cols - 1});
-    return Expected<void, Error>::Ok();
-  }
-
-  Expected<void, Error> resolve(const parser::AstNode& node, const eval::EvalContext& ctx) {
-    switch (node.kind()) {
-      case parser::NodeKind::UnionOp:
-        for (std::uint32_t i = 0; i < node.as_union_arity(); ++i) {
-          RETURN_IF_ERROR(resolve(node.as_union_child(i), ctx));
-        }
-        return Expected<void, Error>::Ok();
-      case parser::NodeKind::NameRef:
-        return resolve_name(node, ctx);
-      case parser::NodeKind::ExternalRef:
-        if (parser::is_self_book_name_ref(node)) {
-          return resolve_name(node, ctx);
-        }
-        return invalid(formula, "external reference");
-      case parser::NodeKind::SpillRef:
-        return resolve_spill(node, ctx);
-      case parser::NodeKind::Ref:
-      case parser::NodeKind::RangeOp:
-      case parser::NodeKind::IntersectOp:
-      case parser::NodeKind::Call:
-        break;
-      default:
-        return invalid(formula, "not a reference");
-    }
-    std::string_view qualifier;
-    RefArea area{};
-    ErrorCode err = ErrorCode::Ref;
-    if (!eval::eval_reference_area(node, arena, registry, ctx, &qualifier, &area, &err)) {
-      return invalid(formula, "not a reference");
-    }
-    return push(qualifier, area.row_first, area.col_first, area.row_last, area.col_last);
-  }
-};
-
 }  // namespace
 
 Expected<ResolvedSource, Error> resolve_chart_source(const Workbook& wb, std::size_t host_sheet,
                                                      std::string_view formula, const eval::FunctionRegistry& registry) {
-  formula = strip_formula_prefix(formula);
-  if (wb.sheet_count() == 0 || (host_sheet != kChartNoHostSheet && host_sheet >= wb.sheet_count())) {
-    return invalid(formula, "no such host sheet");
+  const std::optional<std::size_t> host =
+      host_sheet == kChartNoHostSheet ? std::nullopt : std::optional<std::size_t>(host_sheet);
+  auto areas = eval::resolve_reference_areas(wb, host, formula, registry);
+  if (!areas) {
+    return invalid(strip_formula_prefix(formula), areas.error());
   }
-  eval::ScopedEvalProfile profile_scope(wb.excel_profile(), wb.text_index_unit());
-  Resolver resolver(wb, host_sheet, registry, formula);
-  const parser::AstNode* root = eval::parse_formula_entry(formula, resolver.arena);
-  if (root == nullptr) {
-    return invalid(formula, "unparseable");
-  }
-  const Sheet& bound = wb.sheet(host_sheet == kChartNoHostSheet ? 0U : host_sheet);
-  const eval::EvalContext ctx = eval::EvalContext::workbook_only(wb, bound);
-  RETURN_IF_ERROR(resolver.resolve(*root, ctx));
   ResolvedSource out;
-  out.areas = std::move(resolver.areas);
+  out.areas = std::move(areas.value());
   return out;
 }
 

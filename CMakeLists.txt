@@ -615,6 +615,7 @@ src/eval/aggregate_lazy.cpp
   src/eval/reference/offset.cpp
   src/eval/reference/ops.cpp
   src/eval/reference/ref_value.cpp
+  src/eval/reference_areas.cpp
   src/eval/regression_lazy.cpp
   src/eval/series_sum_lazy.cpp
   src/eval/rank_lazy.cpp

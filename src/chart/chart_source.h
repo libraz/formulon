@@ -28,13 +28,10 @@ struct ResolvedSource {
   std::vector<SheetRect> areas;  ///< In point order; a parenthesised union keeps its element order.
 };
 
-/// Resolves a series / title reference to rectangles. Unqualified references
-/// and bare names belong to `host_sheet`; `kChartNoHostSheet` rejects the
-/// former and sees workbook-scoped names only. Names (`[0]!N`, `Sheet!N`,
-/// hidden `_xlchart.v1.N`) resolve through their bodies, so a union, spill
-/// or `OFFSET` body works. Whole columns / rows keep their full extent.
-/// Fails with `kIoChartInvalidReference` for unparseable text, `#REF!`,
-/// external or non-reference results.
+/// Resolves a series / title reference to rectangles through
+/// `eval::resolve_reference_areas`, with `kChartNoHostSheet` as its absent host
+/// sheet (hidden `_xlchart.v1.N` names resolve like any other). Fails with
+/// `kIoChartInvalidReference` where that helper fails.
 Expected<ResolvedSource, Error> resolve_chart_source(const Workbook& wb, std::size_t host_sheet,
                                                      std::string_view formula, const eval::FunctionRegistry& registry);
 

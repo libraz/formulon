@@ -31,6 +31,7 @@
 #include "drawing/drawing_color.h"
 #include "drawing/drawing_edit.h"
 #include "drawing/drawing_xml.h"
+#include "sheet_rect.h"
 #include "styles.h"
 
 namespace formulon {
@@ -48,23 +49,6 @@ inline constexpr std::int32_t kC14StyleBase = 100;
 
 /// Tri-state boolean for elements whose absence differs from either value.
 enum class Tri : std::uint8_t { kAbsent = 0, kFalse = 1, kTrue = 2 };
-
-/// A rectangle of cells on one sheet (0-based, inclusive).
-struct SheetRect {
-  std::size_t sheet = 0;
-  std::uint32_t top = 0;
-  std::uint32_t left = 0;
-  std::uint32_t bottom = 0;
-  std::uint32_t right = 0;
-};
-
-/// Number of cells in `r`; 0 when the rectangle is empty (top > bottom or left > right).
-inline std::uint64_t cell_count(const SheetRect& r) {
-  if (r.top > r.bottom || r.left > r.right) {
-    return 0;
-  }
-  return (static_cast<std::uint64_t>(r.bottom) - r.top + 1U) * (static_cast<std::uint64_t>(r.right) - r.left + 1U);
-}
 
 // ---------------------------------------------------------------------------
 // Enumerations (numeric values are part of the binding surface)
