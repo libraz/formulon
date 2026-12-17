@@ -118,9 +118,8 @@ the C++ checks don't drift from author intent):
 
 - `DifferentialFormat` — exact `dxf_id`, exact `priority`.
 - `ColorScale` — `priority` exact; RGBA channels exact.
-- `DataBar` — `priority` exact; `bar_length_pct` /
-  `bar_axis_position_pct` within +/- 0.5; `is_negative` exact;
-  `fill` channels exact.
+- `DataBar` — `priority`, `bar_length_pct`, `bar_axis_position_pct`,
+  `is_negative` and `fill` channels exact.
 - `IconSet` — exact `priority`, `icon_set_name`, `icon_index`.
 
 ## Adding a case

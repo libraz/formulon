@@ -187,7 +187,7 @@ bool SameValue(const Value& a, const Value& b) {
   if (a.is_number() && b.is_number()) {
     const double x = a.as_number();
     const double y = b.as_number();
-    return x == y || std::fabs(x - y) <= 1e-9 * std::fmax(std::fabs(x), std::fabs(y));
+    return x == y;
   }
   if (a.is_text() && b.is_text()) {
     return a.as_text() == b.as_text();

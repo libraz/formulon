@@ -196,14 +196,10 @@ testing::AssertionResult ColorMatches(const Color& expected, const Color& actual
                                      << static_cast<int>(actual.a) << "} (per-channel tolerance " << max_delta << ")";
 }
 
-// DataBar `length_pct` / `axis_position_pct` comparison tolerance, in
-// percentage points. Mirrors tests/oracle/cases_cf/README.md.
-constexpr double kBarLengthTolerance = 0.5;
-
 // Compares the evaluator's sparse per-cell match list against the golden
 // `cells` array for `case_id`. Kind-specific payloads are checked field
-// by field; colour channels use `ColorMatches`, bar lengths use
-// `kBarLengthTolerance`. This is the single expectation authority: every
+// by field; colour channels use `ColorMatches`, bar lengths compare
+// exactly. This is the single expectation authority: every
 // fixture builds its inputs, evaluates, then defers to this comparator.
 void VerifyAgainstGolden(std::string_view case_id, const std::vector<CFRangeCellMatches>& actual,
                          std::string_view suite = "cf_smoke") {
@@ -263,10 +259,10 @@ void VerifyAgainstGolden(std::string_view case_id, const std::vector<CFRangeCell
           ASSERT_TRUE(am.data_bar_render.has_value());
           const DataBarRender& render = *am.data_bar_render;
           if (const JsonValue* elen = em.find("bar_length_pct"); elen != nullptr) {
-            EXPECT_NEAR(render.length_pct, elen->as_number(), kBarLengthTolerance);
+            EXPECT_EQ(render.length_pct, elen->as_number());
           }
           if (const JsonValue* eaxis = em.find("bar_axis_position_pct"); eaxis != nullptr) {
-            EXPECT_NEAR(render.axis_position_pct, eaxis->as_number(), kBarLengthTolerance);
+            EXPECT_EQ(render.axis_position_pct, eaxis->as_number());
           }
           if (const JsonValue* eneg = em.find("is_negative"); eneg != nullptr) {
             EXPECT_EQ(render.is_negative, eneg->as_bool());

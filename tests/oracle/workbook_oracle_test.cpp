@@ -110,15 +110,14 @@ std::string render_value(const Value& v) {
     case ValueKind::Text:
       return std::string(v.as_text());
     case ValueKind::Number: {
-      // Integers render without a trailing ".0"; other doubles use the
-      // shortest %g form, matching how the golden generator normalises
-      // numeric pivot cells.
+      // Integers render without a trailing ".0"; other doubles use %.17g,
+      // which round-trips every bit.
       const double n = v.as_number();
       if (n == static_cast<double>(static_cast<long long>(n))) {
         return std::to_string(static_cast<long long>(n));
       }
       char buf[32];
-      std::snprintf(buf, sizeof(buf), "%g", n);
+      std::snprintf(buf, sizeof(buf), "%.17g", n);
       return std::string(buf);
     }
     case ValueKind::Error:
@@ -137,7 +136,7 @@ std::string render_golden_cell(const JsonValue& cell) {
       return std::to_string(static_cast<long long>(n));
     }
     char buf[32];
-    std::snprintf(buf, sizeof(buf), "%g", n);
+    std::snprintf(buf, sizeof(buf), "%.17g", n);
     return std::string(buf);
   }
   if (cell.is_bool()) {
@@ -336,18 +335,16 @@ void verify_roundtrip(const RoundtripObservation& got, const JsonValue& expect, 
   }
 
   // Margins are inches on both sides: the capture converts COM's points,
-  // the attribute is already in inches. The tolerance absorbs that division
-  // and nothing else -- 1e-6 inch is far below any margin Excel can express.
+  // the attribute is already in inches.
   const JsonValue* margins = expect.find("page_margins");
   ASSERT_TRUE(margins != nullptr && margins->is_object()) << "golden roundtrip has no 'page_margins' block";
-  static constexpr double kMarginTolerance = 1e-6;
   const std::pair<const char*, double> margin_fields[] = {{"left", got.margin_left},     {"right", got.margin_right},
                                                           {"top", got.margin_top},       {"bottom", got.margin_bottom},
                                                           {"header", got.margin_header}, {"footer", got.margin_footer}};
   for (const auto& [field, value] : margin_fields) {
     const JsonValue* want = margins->find(field);
     ASSERT_TRUE(want != nullptr && want->is_number()) << "golden page_margins has no numeric '" << field << "'";
-    EXPECT_NEAR(value, want->as_number(), kMarginTolerance) << "margin '" << field << "' differs from Excel's read";
+    EXPECT_EQ(value, want->as_number()) << "margin '" << field << "' differs from Excel's read";
   }
 
   const JsonValue* options = expect.find("print_options");
@@ -490,43 +487,11 @@ TEST_P(WorkbookOracleTest, Matches) {
       EXPECT_EQ(format_print_area(pag.print_area), area_v->as_string()) << "resolved print area mismatch";
     }
 
-    // h_breaks / v_breaks: font-metric rounding may shift a break by one
-    // track, so each break may differ by +/-1 from Excel's; the break counts
-    // (and therefore the page count) must match exactly.
+    // h_breaks / v_breaks and their counts match Excel's exactly.
     const std::vector<std::uint32_t> exp_h = golden_index_array(print_expect->find("h_breaks"));
     const std::vector<std::uint32_t> exp_v = golden_index_array(print_expect->find("v_breaks"));
-
-    auto breaks_within_tolerance = [](const std::vector<std::uint32_t>& got,
-                                      const std::vector<std::uint32_t>& want) -> bool {
-      if (got.size() != want.size()) {
-        return false;
-      }
-      for (std::size_t i = 0; i < got.size(); ++i) {
-        const std::int64_t delta = static_cast<std::int64_t>(got[i]) - static_cast<std::int64_t>(want[i]);
-        if (delta < -1 || delta > 1) {
-          return false;
-        }
-      }
-      return true;
-    };
-
-    auto format_vec = [](const std::vector<std::uint32_t>& vec) -> std::string {
-      std::string out = "[";
-      for (std::size_t i = 0; i < vec.size(); ++i) {
-        if (i > 0) {
-          out += ",";
-        }
-        out += std::to_string(vec[i]);
-      }
-      out += "]";
-      return out;
-    };
-    const bool h_ok = breaks_within_tolerance(pag.h_breaks, exp_h);
-    const bool v_ok = breaks_within_tolerance(pag.v_breaks, exp_v);
-    EXPECT_TRUE(h_ok) << "h_breaks differ beyond the +/-1 pagination tolerance: got=" << format_vec(pag.h_breaks)
-                      << " want=" << format_vec(exp_h);
-    EXPECT_TRUE(v_ok) << "v_breaks differ beyond the +/-1 pagination tolerance: got=" << format_vec(pag.v_breaks)
-                      << " want=" << format_vec(exp_v);
+    EXPECT_EQ(pag.h_breaks, exp_h) << "h_breaks differ from Excel's";
+    EXPECT_EQ(pag.v_breaks, exp_v) << "v_breaks differ from Excel's";
 
     if (const JsonValue* pages_v = print_expect->find("pages"); pages_v != nullptr && pages_v->is_number()) {
       const auto expected_pages = static_cast<std::uint32_t>(pages_v->as_number());

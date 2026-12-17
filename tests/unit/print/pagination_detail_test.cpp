@@ -130,14 +130,15 @@ TEST(PaginationDetail, ReportsPaperMarginsPrintableAndScale) {
 
   EXPECT_TRUE(r.paper.landscape);
   EXPECT_TRUE(r.paper.known);
-  EXPECT_NEAR(r.paper.width_pt, 297.0 * kPointsPerMm, 1e-9);
-  EXPECT_NEAR(r.paper.height_pt, 210.0 * kPointsPerMm, 1e-9);
+  // mm * 72 / 25.4, in that order.
+  EXPECT_EQ(r.paper.width_pt, 841.88976377952758);
+  EXPECT_EQ(r.paper.height_pt, 210.0 * kPointsPerMm);
   EXPECT_DOUBLE_EQ(r.margins.left, 0.7 * 72.0);
   EXPECT_DOUBLE_EQ(r.margins.top, 0.75 * 72.0);
   EXPECT_DOUBLE_EQ(r.margins.header, 0.3 * 72.0);
   EXPECT_DOUBLE_EQ(r.printable.x, r.margins.left);
   EXPECT_DOUBLE_EQ(r.printable.y, r.margins.top);
-  EXPECT_NEAR(r.printable.width, 297.0 * kPointsPerMm - 2.0 * 0.7 * 72.0, 1e-9);
+  EXPECT_EQ(r.printable.width, 741.08976377952763);
   EXPECT_DOUBLE_EQ(r.scale, 0.5);
 }
 

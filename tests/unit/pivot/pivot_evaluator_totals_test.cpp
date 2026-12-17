@@ -153,7 +153,7 @@ TEST(PivotEvaluator, CustomSubtotalFunctionUsesSelectedAggregation) {
   ASSERT_LT(north, r.row_subtotals.size());
   ASSERT_FALSE(r.row_subtotals[north].values.empty());
   ASSERT_TRUE(r.row_subtotals[north].values[0].is_number());
-  EXPECT_NEAR(r.row_subtotals[north].values[0].as_number(), 175.0 / 3.0, 1e-9);
+  EXPECT_EQ(r.row_subtotals[north].values[0].as_number(), 175.0 / 3.0);
 }
 
 TEST(PivotEvaluator, ColumnCustomSubtotalFunctionUsesSelectedAggregation) {
@@ -174,7 +174,7 @@ TEST(PivotEvaluator, ColumnCustomSubtotalFunctionUsesSelectedAggregation) {
   ASSERT_EQ(r.col_subtotals[north].values.size(), 1U);
   ASSERT_EQ(r.col_subtotals[north].values[0].size(), 1U);
   ASSERT_TRUE(r.col_subtotals[north].values[0][0].is_number());
-  EXPECT_NEAR(r.col_subtotals[north].values[0][0].as_number(), 175.0 / 3.0, 1e-9);
+  EXPECT_EQ(r.col_subtotals[north].values[0][0].as_number(), 175.0 / 3.0);
 }
 
 TEST(PivotEvaluator, NonAdditiveRowTotalReaggregates) {
@@ -190,7 +190,7 @@ TEST(PivotEvaluator, NonAdditiveRowTotalReaggregates) {
   ASSERT_TRUE(r.row_leaf_totals[north][0].is_number());
   // North across all products: mean(100, 50, 25) = 58.333..., NOT the mean
   // of the per-cell averages (62.5, 50) = 56.25.
-  EXPECT_NEAR(r.row_leaf_totals[north][0].as_number(), 175.0 / 3.0, 1e-9);
+  EXPECT_EQ(r.row_leaf_totals[north][0].as_number(), 175.0 / 3.0);
 }
 
 }  // namespace

@@ -582,9 +582,9 @@ TEST(FormulonCApiCf, ThemeColorSurvivesXlsbSaveAndLoad) {
   ASSERT_EQ(colors.size(), 2U);
   EXPECT_EQ(colors[0].spec.kind, formulon::ColorSpec::Kind::kTheme);
   EXPECT_EQ(colors[0].spec.theme, 4U);
-  EXPECT_NEAR(colors[0].spec.tint, 0.39997558519241921, 1e-4);
+  EXPECT_EQ(colors[0].spec.tint, 0.39997558519241921);
   EXPECT_EQ(colors[1].spec.theme, 5U);
-  EXPECT_NEAR(colors[1].spec.tint, -0.249977111117893, 1e-4);
+  EXPECT_EQ(colors[1].spec.tint, -0.249977111117893);
   const auto& fill = blocks[1].rules[0].data_bar->fill;
   EXPECT_EQ(fill.spec.kind, formulon::ColorSpec::Kind::kTheme);
   EXPECT_EQ(fill.spec.theme, 8U);

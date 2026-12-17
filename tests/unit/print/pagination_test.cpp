@@ -505,14 +505,14 @@ TEST(PaginationTest, PrintTitleGeometryOutsidePrintAreaPreservesTrackSemantics) 
   // offsets still use the same ordered, first-match row/column geometry as
   // tracks inside the union.
   constexpr double kTitleHeightPt = 120.5 + 20.25;
-  EXPECT_NEAR(result.value().pages.front().origin_y_pt - result.value().printable.y, kTitleHeightPt, 1e-9);
+  EXPECT_EQ(result.value().pages.front().origin_y_pt - result.value().printable.y, kTitleHeightPt);
   const ColumnWidthModel model = resolve_column_width_model(wb, wb.excel_profile(), GeometryMode::kPrint);
   double title_width_pt = 0.0;
   title_width_pt += column_chars_to_points(10.0, model);
   title_width_pt += column_chars_to_points(defaults.default_col_width, model);
   title_width_pt += column_chars_to_points(0.0, model);
   title_width_pt += column_chars_to_points(0.0, model);
-  EXPECT_NEAR(result.value().pages.front().origin_x_pt - result.value().printable.x, title_width_pt, 1e-9);
+  EXPECT_EQ(result.value().pages.front().origin_x_pt - result.value().printable.x, title_width_pt);
   EXPECT_DOUBLE_EQ(result.value().pages.front().height_pt, 20.25 + 15.75);
 }
 

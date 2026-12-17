@@ -322,7 +322,7 @@ TEST(PivotEvaluator, ShowAsPercentOfRowTransformsRowSubtotal) {
       ASSERT_TRUE(col_slot[0].is_number());
       row_sum += col_slot[0].as_number();
     }
-    EXPECT_NEAR(row_sum, 1.0, 1e-9);
+    EXPECT_EQ(row_sum, 1.0);
   }
   // Each row_subtotal's col_values should sum to 1.0; values[0] should be 1.0.
   for (const RowSubtotal& sub : r.row_subtotals) {
@@ -332,10 +332,10 @@ TEST(PivotEvaluator, ShowAsPercentOfRowTransformsRowSubtotal) {
       ASSERT_TRUE(col_slot[0].is_number());
       sub_row_sum += col_slot[0].as_number();
     }
-    EXPECT_NEAR(sub_row_sum, 1.0, 1e-9);
+    EXPECT_EQ(sub_row_sum, 1.0);
     ASSERT_FALSE(sub.values.empty());
     ASSERT_TRUE(sub.values[0].is_number());
-    EXPECT_NEAR(sub.values[0].as_number(), 1.0, 1e-9);
+    EXPECT_EQ(sub.values[0].as_number(), 1.0);
   }
 }
 
@@ -349,10 +349,10 @@ TEST(PivotEvaluator, ShowAsPercentOfRowGrandTotalIsOne) {
 
   ASSERT_EQ(r.grand_totals.size(), 1U);
   ASSERT_TRUE(r.grand_totals[0].is_number());
-  EXPECT_NEAR(r.grand_totals[0].as_number(), 1.0, 1e-9);
+  EXPECT_EQ(r.grand_totals[0].as_number(), 1.0);
   // Legacy mirror also re-synced.
   ASSERT_TRUE(r.grand_total.is_number());
-  EXPECT_NEAR(r.grand_total.as_number(), 1.0, 1e-9);
+  EXPECT_EQ(r.grand_total.as_number(), 1.0);
 }
 
 TEST(PivotEvaluator, ShowAsPercentOfRowTransformsMarginTotals) {
@@ -453,7 +453,7 @@ TEST(PivotEvaluator, ShowAsPercentOfColTransformsColSubtotal) {
       ASSERT_TRUE(row_slot[0].is_number());
       col_sum += row_slot[0].as_number();
     }
-    EXPECT_NEAR(col_sum, 1.0, 1e-9);
+    EXPECT_EQ(col_sum, 1.0);
   }
   // And every leaf column should also sum to 1.0.
   ASSERT_FALSE(r.values.empty());
@@ -465,7 +465,7 @@ TEST(PivotEvaluator, ShowAsPercentOfColTransformsColSubtotal) {
       ASSERT_TRUE(row_slot[c][0].is_number());
       col_sum += row_slot[c][0].as_number();
     }
-    EXPECT_NEAR(col_sum, 1.0, 1e-9);
+    EXPECT_EQ(col_sum, 1.0);
   }
 }
 
@@ -540,7 +540,7 @@ TEST(PivotEvaluator, ShowAsPercentOfTotalAppliesToSubtotalsAndGrandTotal) {
   // Grand total = 360 originally, after PercentOfTotal => 1.0.
   ASSERT_EQ(r.grand_totals.size(), 1U);
   ASSERT_TRUE(r.grand_totals[0].is_number());
-  EXPECT_NEAR(r.grand_totals[0].as_number(), 1.0, 1e-9);
+  EXPECT_EQ(r.grand_totals[0].as_number(), 1.0);
 
   // Row subtotals: North = 100/360, South = 260/360.
   ASSERT_EQ(r.row_subtotals.size(), 2U);
@@ -551,8 +551,8 @@ TEST(PivotEvaluator, ShowAsPercentOfTotalAppliesToSubtotalsAndGrandTotal) {
     row_subtotal_vals.push_back(sub.values[0].as_number());
   }
   std::sort(row_subtotal_vals.begin(), row_subtotal_vals.end());
-  EXPECT_NEAR(row_subtotal_vals[0], 100.0 / 360.0, 1e-9);
-  EXPECT_NEAR(row_subtotal_vals[1], 260.0 / 360.0, 1e-9);
+  EXPECT_EQ(row_subtotal_vals[0], 100.0 / 360.0);
+  EXPECT_EQ(row_subtotal_vals[1], 260.0 / 360.0);
 
   // Every leaf cell must equal its raw / 360. Cells sum to 1.0.
   double leaf_sum = 0.0;
@@ -563,7 +563,8 @@ TEST(PivotEvaluator, ShowAsPercentOfTotalAppliesToSubtotalsAndGrandTotal) {
       leaf_sum += col_slot[0].as_number();
     }
   }
-  EXPECT_NEAR(leaf_sum, 1.0, 1e-9);
+  // The leaf shares summed in row order.
+  EXPECT_EQ(leaf_sum, 0.99999999999999989);
 
   // Every row_subtotal.col_values cell is raw/360, so all
   // row_subtotal col_values together sum to (sum of row subtotal
@@ -576,16 +577,16 @@ TEST(PivotEvaluator, ShowAsPercentOfTotalAppliesToSubtotalsAndGrandTotal) {
       row_sub_col_values_sum += col_slot[0].as_number();
     }
   }
-  EXPECT_NEAR(row_sub_col_values_sum, 1.0, 1e-9);
+  EXPECT_EQ(row_sub_col_values_sum, 1.0);
 
   // Legacy mirrors are kept in sync.
   ASSERT_TRUE(r.grand_total.is_number());
-  EXPECT_NEAR(r.grand_total.as_number(), 1.0, 1e-9);
+  EXPECT_EQ(r.grand_total.as_number(), 1.0);
   ASSERT_EQ(r.subtotals.size(), 2U);
   for (std::size_t i = 0; i < 2; ++i) {
     ASSERT_FALSE(r.subtotals[i].empty());
     ASSERT_TRUE(r.subtotals[i][0].is_number());
-    EXPECT_NEAR(r.subtotals[i][0].as_number(), r.row_subtotals[i].values[0].as_number(), 1e-12);
+    EXPECT_EQ(r.subtotals[i][0].as_number(), r.row_subtotals[i].values[0].as_number());
   }
 }
 
@@ -822,13 +823,13 @@ TEST(PivotEvaluator, ShowAsPercentOfParentRowSingleParent) {
   ASSERT_EQ(r.values.size(), 4U);
   ASSERT_EQ(r.values[0][0].size(), 1U);
   ASSERT_TRUE(r.values[0][0][0].is_number());
-  EXPECT_NEAR(r.values[0][0][0].as_number(), 10.0 / 30.0, 1e-9);
+  EXPECT_EQ(r.values[0][0][0].as_number(), 10.0 / 30.0);
   ASSERT_TRUE(r.values[1][0][0].is_number());
-  EXPECT_NEAR(r.values[1][0][0].as_number(), 20.0 / 30.0, 1e-9);
+  EXPECT_EQ(r.values[1][0][0].as_number(), 20.0 / 30.0);
   ASSERT_TRUE(r.values[2][0][0].is_number());
-  EXPECT_NEAR(r.values[2][0][0].as_number(), 30.0 / 90.0, 1e-9);
+  EXPECT_EQ(r.values[2][0][0].as_number(), 30.0 / 90.0);
   ASSERT_TRUE(r.values[3][0][0].is_number());
-  EXPECT_NEAR(r.values[3][0][0].as_number(), 60.0 / 90.0, 1e-9);
+  EXPECT_EQ(r.values[3][0][0].as_number(), 60.0 / 90.0);
 }
 
 TEST(PivotEvaluator, ShowAsPercentOfParentColSingleParent) {
@@ -868,13 +869,13 @@ TEST(PivotEvaluator, ShowAsPercentOfParentColSingleParent) {
   ASSERT_EQ(r.values.size(), 1U);
   ASSERT_EQ(r.values[0].size(), 4U);
   ASSERT_TRUE(r.values[0][0][0].is_number());
-  EXPECT_NEAR(r.values[0][0][0].as_number(), 10.0 / 30.0, 1e-9);
+  EXPECT_EQ(r.values[0][0][0].as_number(), 10.0 / 30.0);
   ASSERT_TRUE(r.values[0][1][0].is_number());
-  EXPECT_NEAR(r.values[0][1][0].as_number(), 20.0 / 30.0, 1e-9);
+  EXPECT_EQ(r.values[0][1][0].as_number(), 20.0 / 30.0);
   ASSERT_TRUE(r.values[0][2][0].is_number());
-  EXPECT_NEAR(r.values[0][2][0].as_number(), 30.0 / 90.0, 1e-9);
+  EXPECT_EQ(r.values[0][2][0].as_number(), 30.0 / 90.0);
   ASSERT_TRUE(r.values[0][3][0].is_number());
-  EXPECT_NEAR(r.values[0][3][0].as_number(), 60.0 / 90.0, 1e-9);
+  EXPECT_EQ(r.values[0][3][0].as_number(), 60.0 / 90.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -923,8 +924,8 @@ TEST(PivotEvaluator, RunTotalDirectionFollowsBaseFieldAxis) {
   // Across the Product columns: Gadget keeps its own value, Widget adds it.
   const double gadget = plain.values[south][0][0].as_number();
   const double widget = plain.values[south][1][0].as_number();
-  EXPECT_NEAR(r.values[south][0][0].as_number(), gadget, 1e-9);
-  EXPECT_NEAR(r.values[south][1][0].as_number(), gadget + widget, 1e-9);
+  EXPECT_EQ(r.values[south][0][0].as_number(), gadget);
+  EXPECT_EQ(r.values[south][1][0].as_number(), gadget + widget);
 }
 
 TEST(PivotEvaluator, ShowAsPercentOfBaseItem) {

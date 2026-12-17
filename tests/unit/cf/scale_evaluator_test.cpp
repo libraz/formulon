@@ -721,7 +721,8 @@ TEST(CFEvaluator, DataBarMixedSignLengthSplitsAtAxisInsteadOfWholeRangeLinear) {
 
   CFMatch axis_probe = make_match(r, Value::number(20.0), ctx);
   ASSERT_TRUE(axis_probe.data_bar_render.has_value());
-  EXPECT_NEAR(axis_probe.data_bar_render->axis_position_pct, 33.333333333333336, 1e-9);
+  // (50 / 150) * 100: the negative span over the whole span, then scaled to percent.
+  EXPECT_EQ(axis_probe.data_bar_render->axis_position_pct, 33.333333333333329);
 
   // Most-negative value: full-length bar on the negative side.
   CFMatch most_negative = make_match(r, Value::number(-50.0), ctx);
