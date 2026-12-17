@@ -2,12 +2,15 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
+#include <vector>
 
 #include "eval/function_registry.h"
 #include "eval/special_forms_catalog.h"
 #include "eval/tree_walker.h"
 #include "eval/tree_walker_lazy_table.h"
 #include "parser/formula_prefix.h"
+#include "parser/func_id_table.h"
 #include "parser/parser.h"
 #include "sheet_name.h"
 #include "utils/arena.h"
@@ -302,6 +305,66 @@ const AstNode* find_anchor_array_call(const AstNode& root) {
     return hit != nullptr;
   });
   return hit;
+}
+
+namespace {
+
+// A call refused as an Excel 4.0 macro call, unless `name` is a LET name in
+// `bound`: Excel lets a LET name shadow a command, but not a LAMBDA parameter.
+bool refused_command_callee(std::string_view callee, const std::vector<std::string_view>& bound) {
+  const std::string name = parser::strip_storage_prefixes(callee);
+  for (const std::string_view b : bound) {
+    if (strings::case_insensitive_eq(b, name)) {
+      return false;
+    }
+  }
+  if (resolve_builtin_function_name(name) != nullptr) {
+    return false;
+  }
+  const parser::XlsbFuncEntry* row = parser::lookup_command_by_name(name);
+  return row != nullptr && row->macro_only;
+}
+
+const AstNode* find_refused_command_call_in(const AstNode& root, std::vector<std::string_view>& bound) {
+  if (root.kind() == NodeKind::Call && refused_command_callee(root.as_call_name(), bound)) {
+    return &root;
+  }
+  if (root.kind() == NodeKind::LambdaCall) {
+    // A sheet- or book-qualified callee (`Sheet1!Goto(1)`, `[0]!Open(1)`) is never a LET name.
+    const AstNode& callee = root.as_lambda_call_callee();
+    const std::vector<std::string_view> none;
+    if ((callee.kind() == NodeKind::NameRef && !callee.as_name_sheet().empty() &&
+         refused_command_callee(callee.as_name(), none)) ||
+        (parser::is_self_book_name_ref(callee) && refused_command_callee(callee.as_external_ref_name(), none))) {
+      return &root;
+    }
+  }
+  if (root.kind() == NodeKind::LetBinding) {
+    const std::size_t depth = bound.size();
+    const AstNode* hit = nullptr;
+    for (std::uint32_t i = 0; hit == nullptr && i < root.as_let_binding_count(); ++i) {
+      hit = find_refused_command_call_in(root.as_let_binding_expr(i), bound);
+      bound.push_back(root.as_let_binding_name(i));
+    }
+    if (hit == nullptr) {
+      hit = find_refused_command_call_in(root.as_let_body(), bound);
+    }
+    bound.resize(depth);
+    return hit;
+  }
+  const AstNode* hit = nullptr;
+  parser::any_child_node(root, [&](const AstNode& child) {
+    hit = find_refused_command_call_in(child, bound);
+    return hit != nullptr;
+  });
+  return hit;
+}
+
+}  // namespace
+
+const AstNode* find_refused_command_call(const AstNode& root) {
+  std::vector<std::string_view> bound;
+  return find_refused_command_call_in(root, bound);
 }
 
 const AstNode* find_refused_table_reference(const AstNode& root, char row_letter, char col_letter,

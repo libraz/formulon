@@ -722,7 +722,7 @@ def current_table() -> Dict[int, str]:
     path = os.path.join(REPO_ROOT, "src", "parser", "func_id_table.cpp")
     with open(path, encoding="utf-8") as fh:
         text = fh.read()
-    return {int(i): n for i, n in re.findall(r'\{(\d+),\s*"([A-Z0-9_.]+)"', text)}
+    return {int(i): n for i, n in re.findall(r'\{(\d+),\s*"([A-Z0-9_.]+)",\s*\d+,\s*\w+,\s*(?:true|false)\}', text)}
 
 
 def _collides(entry: Dict[str, object], table: Dict[int, str]) -> bool:
@@ -778,7 +778,7 @@ def table_rows() -> List[Tuple[str, int, int]]:
     path = os.path.join(REPO_ROOT, "src", "parser", "func_id_table.cpp")
     with open(path, encoding="utf-8") as fh:
         text = fh.read()
-    rows = re.findall(r'\{\d+,\s*"([A-Z0-9_.]+)",\s*(\d+),\s*(kVariadicMax|\d+),', text)
+    rows = re.findall(r'\{\d+,\s*"([A-Z0-9_.]+)",\s*(\d+),\s*(kVariadicMax|\d+),\s*(?:true|false)\}', text)
     return [(n, int(lo), 255 if hi == "kVariadicMax" else int(hi)) for n, lo, hi in rows]
 
 

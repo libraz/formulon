@@ -136,7 +136,7 @@ TEST(XlsbFuncIdFixture, EveryProbeFormulaResolvesBackToItsLabelledFunction) {
 }
 
 TEST(XlsbFuncIdFixture, EveryResolvedNameLooksUpBackToTheSameRow) {
-  // The name the Reader produced came from `lookup_func_by_id(id)` with
+  // The name the Reader produced came from `lookup_func_by_id(kFtab, id)` with
   // the id Excel wrote; looking that name back up must land on the same
   // row, which is what the Writer will emit for a call to it.
   Workbook wb = LoadFixture();
@@ -154,7 +154,7 @@ TEST(XlsbFuncIdFixture, EveryResolvedNameLooksUpBackToTheSameRow) {
     }
     const parser::XlsbFuncEntry* by_name = parser::lookup_func_by_name(callee);
     ASSERT_NE(by_name, nullptr) << "row " << (row + 1U) << " callee " << callee;
-    const parser::XlsbFuncEntry* by_id = parser::lookup_func_by_id(by_name->id);
+    const parser::XlsbFuncEntry* by_id = parser::lookup_func_by_id(parser::FuncTab::kFtab, by_name->id);
     ASSERT_NE(by_id, nullptr) << "id " << by_name->id;
     EXPECT_EQ(std::string(by_id->name), callee);
   }

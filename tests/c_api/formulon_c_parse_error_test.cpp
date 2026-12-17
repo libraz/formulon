@@ -69,6 +69,7 @@ const std::map<std::string, int32_t>& CodeValues() {
       {"EntryBomNotSupported", FM_PARSE_ERROR_CODE_ENTRY_BOM_NOT_SUPPORTED},
       {"StructuredRefInvalid", FM_PARSE_ERROR_CODE_STRUCTURED_REF_INVALID},
       {"EntryAnchorArrayCall", FM_PARSE_ERROR_CODE_ENTRY_ANCHOR_ARRAY_CALL},
+      {"EntryMacroCall", FM_PARSE_ERROR_CODE_ENTRY_MACRO_CALL},
   };
   return kCodes;
 }

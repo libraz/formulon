@@ -25,6 +25,10 @@
 namespace formulon {
 namespace parser {
 
+/// The [MS-XLS] table a function id indexes: `kFtab` for functions (the ids
+/// `PtgFunc` / `PtgFuncVar` carry), `kCetab` for macro-sheet commands.
+enum class FuncTab : std::uint8_t { kFtab, kCetab };
+
 /// One row of the function-id mapping.
 ///
 ///   * `id`        — 16-bit MS-XLSB function id ([MS-XLSB] §2.5.97.74).
@@ -46,22 +50,27 @@ struct XlsbFuncEntry {
   std::uint8_t arg_min;
   std::uint8_t arg_max;
   bool variadic;
+  /// The [MS-XLS] table `id` indexes.
+  FuncTab kind = FuncTab::kFtab;
+  /// Refused as a worksheet call in Excel 365; `lookup_func_by_id` and
+  /// `lookup_func_by_name` skip such a row, so the codec never reads it.
+  bool macro_only = false;
 };
 
 /// Number of rows in the dispatch table. Exposed so tests can assert
 /// the table is sorted without hard-coding the count.
 extern const std::size_t kXlsbFuncEntryCount;
 
-/// Pointer to the first row of the table; the table is sorted by `id`
-/// for O(log N) binary-search lookup.
+/// Pointer to the first row of the table; the table is sorted by
+/// (`kind`, `id`) for O(log N) binary-search lookup.
 extern const XlsbFuncEntry* const kXlsbFuncEntries;
 
-/// Returns the table row whose `id` matches, or `nullptr` when no row
-/// matches.
-const XlsbFuncEntry* lookup_func_by_id(std::uint16_t id);
+/// Returns the row of table `kind` whose `id` matches, or `nullptr` when no
+/// row matches or the row is `macro_only`.
+const XlsbFuncEntry* lookup_func_by_id(FuncTab kind, std::uint16_t id);
 
-/// Returns the table row whose `name` matches case-insensitively, or
-/// `nullptr` when no row matches. Linear scan — the lookup is rare
+/// Returns the `kFtab` row whose `name` matches case-insensitively, or
+/// `nullptr` when no row matches or the row is `macro_only`. Linear scan — the lookup is rare
 /// (Writer side) and the table is small.
 ///
 /// Rows carry the name Excel stores. A spelling Excel accepts without
@@ -70,6 +79,11 @@ const XlsbFuncEntry* lookup_func_by_id(std::uint16_t id);
 /// persistence paths look up the same callee and this mapping stays a
 /// one-to-one id <-> name relation in both directions.
 const XlsbFuncEntry* lookup_func_by_name(std::string_view name);
+
+/// Returns the row of either table whose `name` matches case-insensitively,
+/// `macro_only` rows included, or `nullptr` when no row matches. No name
+/// appears in both tables.
+const XlsbFuncEntry* lookup_command_by_name(std::string_view name);
 
 /// Returns the class Excel gives a reference passed as argument `index`
 /// (0-based) of the built-in `name` (canonical spelling, any case), one of:

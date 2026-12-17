@@ -186,6 +186,8 @@ export const ParseErrorCode: Readonly<{
   StructuredRefInvalid: 36;
   /** `ANCHORARRAY` typed as a call instead of the `#` operator. */
   EntryAnchorArrayCall: 37;
+  /** A macro-only function or command. */
+  EntryMacroCall: 38;
 }>;
 /** Union of the {@link ParseErrorCode} ordinals. */
 export type ParseErrorCode =
@@ -226,7 +228,8 @@ export type ParseErrorCode =
   | 34
   | 35
   | 36
-  | 37;
+  | 37
+  | 38;
 
 /** Where and why a formula failed to parse. A failure that cannot be
  *  placed in the caller's text covers all of it. */

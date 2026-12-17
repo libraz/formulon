@@ -352,6 +352,7 @@ export const ParseErrorCode = Object.freeze({
   EntryBomNotSupported: 35,
   StructuredRefInvalid: 36,
   EntryAnchorArrayCall: 37,
+  EntryMacroCall: 38,
 });
 export const ErrorCode = Object.freeze({
   Null: 0,

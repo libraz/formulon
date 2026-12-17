@@ -85,6 +85,8 @@ const char* default_message(ParseErrorCode code) noexcept {
       return "invalid structured reference";
     case ParseErrorCode::EntryAnchorArrayCall:
       return "ANCHORARRAY is entered as the # spill operator, not as a call";
+    case ParseErrorCode::EntryMacroCall:
+      return "an Excel 4.0 macro function or command cannot be entered in a formula";
   }
   return "parse error";
 }

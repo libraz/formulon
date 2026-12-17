@@ -815,5 +815,25 @@ TEST(LocalSheetQualifierThreeDName, ASelfBookNameRangeIsAReference) {
   }
 }
 
+// Mac Excel refuses a call of a defined name spelled as a command, qualified or not, but a LET name shadows the
+// command.
+TEST(EnteredSpellingUnknownNames, ACommandSpelledNameIsRefusedUnlessLetBound) {
+  Workbook wb = TwoSheetBook();
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Save", "=LAMBDA(x,x)")));
+  eval::EnteredSpellings spellings;
+  for (const char* typed : {"=Save(1)", "=Sheet1!Save(1)", "=LAMBDA(Goto,Goto(1))(LAMBDA(x,x))"}) {
+    std::string stored;
+    parser::ParseFailure failure;
+    EXPECT_EQ(eval::enter_cell_formula(wb, spellings, 0, 0, 4, typed, &stored, &failure), eval::EntryResult::kRefused)
+        << typed;
+    EXPECT_EQ(failure.code, parser::ParseErrorCode::EntryMacroCall) << typed;
+  }
+  std::string stored;
+  parser::ParseFailure failure;
+  ASSERT_EQ(eval::enter_cell_formula(wb, spellings, 0, 0, 4, "=LET(Open,LAMBDA(x,x),Open(1))", &stored, &failure),
+            eval::EntryResult::kStored);
+  EXPECT_EQ(stored, "=LET(Open,LAMBDA(x,x),Open(1))");
+}
+
 }  // namespace
 }  // namespace formulon

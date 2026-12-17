@@ -1361,7 +1361,7 @@ Expected<parser::AstNode*, Error> decode_ptgs(
       // ---- Functions ------------------------------------------------------
       case PtgKind::Func: {
         ASSIGN_OR_RETURN(auto id, read_u16(cursor));
-        const parser::XlsbFuncEntry* entry = parser::lookup_func_by_id(id);
+        const parser::XlsbFuncEntry* entry = parser::lookup_func_by_id(parser::FuncTab::kFtab, id);
         if (entry == nullptr) {
           return make_error(FormulonErrorCode::kIoXlsbUnsupportedPtg, "xlsb PtgFunc unknown function id",
                             std::string(kCtx) + " id=" + std::to_string(id));
@@ -1384,7 +1384,7 @@ Expected<parser::AstNode*, Error> decode_ptgs(
           stack.push_back(call);
           break;
         }
-        const parser::XlsbFuncEntry* entry = parser::lookup_func_by_id(id);
+        const parser::XlsbFuncEntry* entry = parser::lookup_func_by_id(parser::FuncTab::kFtab, id);
         if (entry == nullptr) {
           return make_error(FormulonErrorCode::kIoXlsbUnsupportedPtg, "xlsb PtgFuncVar unknown function id",
                             std::string(kCtx) + " id=" + std::to_string(id));

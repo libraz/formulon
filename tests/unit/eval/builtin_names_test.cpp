@@ -849,6 +849,30 @@ TEST(BuiltinNames, WrongArgumentCountIsFound) {
   }
 }
 
+// Mac Excel 365 refuses each first-list formula at entry as an Excel 4.0 macro
+// call and stores each second-list one.
+TEST(BuiltinNames, RefusedCommandCallIsFound) {
+  for (const char* formula :
+       {"GOTO(A1)", "goto(A1)", "FOPEN(\"x\")", "GET.CELL(1,A1)", "CALLER()", "RETURN(1)", "OPEN(\"x\")", "SAVE()",
+        "SAVE.AS(\"x\")", "BEEP()", "SELECT(A1)", "1+GOTO(A1)", "SUM(1,OPEN(\"x\"))",
+        "LAMBDA(Goto,Goto(1))(LAMBDA(x,x))", "Sheet1!Save(1)", "Sheet1!Goto(1)", "[0]!Open(1)"}) {
+    Arena arena;
+    std::string storage;
+    const parser::AstNode* root = ParseEntry(formula, arena, storage);
+    ASSERT_NE(root, nullptr) << formula;
+    EXPECT_NE(find_refused_command_call(*root), nullptr) << formula;
+  }
+  for (const char* formula :
+       {"ABS(1)", "NUMBERVALUE(1)", "Zzq(1)", "SORT(1)", "FILTER(1,1)", "MSOCHECKS()", "DATESTRING(1)",
+        "NUMBERSTRING(1,1)", "LET(Open,LAMBDA(x,x),Open(1))", "GOTO+0", "\"GOTO(A1)\"", "LAMBDA(x,x)(1)"}) {
+    Arena arena;
+    std::string storage;
+    const parser::AstNode* root = ParseEntry(formula, arena, storage);
+    ASSERT_NE(root, nullptr) << formula;
+    EXPECT_EQ(find_refused_command_call(*root), nullptr) << formula;
+  }
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

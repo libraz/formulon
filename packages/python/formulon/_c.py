@@ -370,6 +370,8 @@ class ParseErrorCode(IntEnum):
     STRUCTURED_REF_INVALID = 36
     #: ``ANCHORARRAY`` typed as a call instead of the ``#`` operator.
     ENTRY_ANCHOR_ARRAY_CALL = 37
+    #: A macro-only function or command.
+    ENTRY_MACRO_CALL = 38
 
 
 @dataclass(frozen=True)
