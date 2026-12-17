@@ -260,6 +260,7 @@ TEST(FormulonCli, RecalcNonexistentFileFailsCleanly) {
 }
 
 TEST(FormulonCli, RecalcOptionTerminatorAcceptsDashLeadingRelativePaths) {
+  const ScopedWorkDir work_dir;
   const std::string input = "-fm_cli_recalc_dash_input.xlsx";
   const std::string output = "-fm_cli_recalc_dash_output.xlsx";
   PathGuard input_guard(input);
@@ -285,6 +286,7 @@ TEST(FormulonCli, RecalcOptionTerminatorAcceptsDashLeadingRelativePaths) {
 }
 
 TEST(FormulonCli, RecalcDashLeadingInputWithoutTerminatorIsUsageError) {
+  const ScopedWorkDir work_dir;
   const std::string input = "-fm_cli_recalc_dash_without_terminator_input.xlsx";
   const std::string output = "-fm_cli_recalc_dash_without_terminator_output.xlsx";
   PathGuard input_guard(input);
@@ -299,6 +301,7 @@ TEST(FormulonCli, RecalcDashLeadingInputWithoutTerminatorIsUsageError) {
 }
 
 TEST(FormulonCli, RecalcAcceptsDoubleDashAsOutputPathValue) {
+  const ScopedWorkDir work_dir;
   const std::string input = "fm_cli_recalc_double_dash_input.xlsx";
   const std::string output = "--";
   PathGuard input_guard(input);

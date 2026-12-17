@@ -83,6 +83,7 @@ TEST(FormulonCli, StdinDashOnATerminalIsAUsageError) {
 }
 
 TEST(FormulonCli, StdinDashDotSlashNamesAFileCalledDash) {
+  const ScopedWorkDir work_dir;
   const std::string name = "-";
   PathGuard guard(name);
   ASSERT_TRUE(write_fixture_workbook(name));
@@ -130,6 +131,7 @@ TEST(FormulonCli, StdoutDashPipesStdinToStdout) {
 }
 
 TEST(FormulonCli, StdoutDashDotSlashNamesAFileCalledDash) {
+  const ScopedWorkDir work_dir;
   const std::string in = temp_path("stdout_dash_file.xlsx");
   PathGuard guard(in);
   ASSERT_TRUE(write_fixture_workbook(in));

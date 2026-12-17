@@ -79,6 +79,19 @@ struct DirGuard {
   ~DirGuard();
 };
 
+/// Makes a fresh directory under this process's temp prefix the working
+/// directory for the guard's lifetime, then restores the previous one and
+/// removes the directory. A test that must name a fixture relative to the cwd
+/// (`-`, `-h`, `--`) takes one, so no other test or run shares that file.
+struct ScopedWorkDir {
+  ScopedWorkDir();
+  ScopedWorkDir(const ScopedWorkDir&) = delete;
+  ScopedWorkDir& operator=(const ScopedWorkDir&) = delete;
+  ~ScopedWorkDir();
+  DirGuard dir;
+  std::string previous;
+};
+
 std::vector<std::string> read_diagnostic_lines(const std::string& text);
 int open_descriptor_count();
 bool write_fixture_workbook(const std::string& path, std::string_view extra_text = {}, bool iterative = false,

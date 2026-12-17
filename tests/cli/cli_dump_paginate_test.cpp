@@ -207,6 +207,7 @@ TEST(FormulonCli, DumpMissingInputExits64) {
 }
 
 TEST(FormulonCli, DumpOptionTerminatorAcceptsDashLeadingRelativePath) {
+  const ScopedWorkDir work_dir;
   const std::string input = "-fm_cli_dump_dash_input.xlsx";
   PathGuard guard(input);
   ASSERT_TRUE(write_fixture_workbook(input));
@@ -220,6 +221,7 @@ TEST(FormulonCli, DumpOptionTerminatorAcceptsDashLeadingRelativePath) {
 }
 
 TEST(FormulonCli, DumpPostTerminatorHelpIsAnInputPath) {
+  const ScopedWorkDir work_dir;
   const std::string input = "-h";
   PathGuard guard(input);
   std::remove(input.c_str());
@@ -231,6 +233,7 @@ TEST(FormulonCli, DumpPostTerminatorHelpIsAnInputPath) {
 }
 
 TEST(FormulonCli, SecondLiteralTerminatorIsAnExtraPositional) {
+  const ScopedWorkDir work_dir;
   const std::string input = "-fm_cli_second_literal_terminator.xlsx";
   PathGuard guard(input);
   ASSERT_TRUE(write_fixture_workbook(input));
@@ -296,6 +299,7 @@ TEST(FormulonCli, DumpMetadataRecoversFromOutOfRangeDefinedNameScope) {
 }
 
 TEST(FormulonCli, PaginateOptionTerminatorAcceptsDashLeadingRelativePath) {
+  const ScopedWorkDir work_dir;
   const std::string input = "-fm_cli_paginate_dash_input.xlsx";
   PathGuard guard(input);
   ASSERT_TRUE(write_fixture_workbook(input));
@@ -310,6 +314,7 @@ TEST(FormulonCli, PaginateOptionTerminatorAcceptsDashLeadingRelativePath) {
 }
 
 TEST(FormulonCli, PaginatePostTerminatorHelpIsAnInputPath) {
+  const ScopedWorkDir work_dir;
   const std::string input = "-h";
   PathGuard guard(input);
   std::remove(input.c_str());
@@ -321,6 +326,7 @@ TEST(FormulonCli, PaginatePostTerminatorHelpIsAnInputPath) {
 }
 
 TEST(FormulonCli, PaginateConsumesTerminatorAsSheetValue) {
+  const ScopedWorkDir work_dir;
   const std::string input = "-fm_cli_paginate_sheet_value_terminator.xlsx";
   PathGuard guard(input);
   ASSERT_TRUE(write_fixture_workbook(input));

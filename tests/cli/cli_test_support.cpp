@@ -8,6 +8,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <climits>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -58,6 +59,25 @@ DirGuard::~DirGuard() {
     }
   }
   ::rmdir(path.c_str());
+}
+
+ScopedWorkDir::ScopedWorkDir() : dir(temp_path("cwd")) {
+  char cwd[PATH_MAX + 1] = {};
+  if (::getcwd(cwd, sizeof(cwd)) == nullptr) {
+    ADD_FAILURE() << "getcwd failed";
+    return;
+  }
+  if (::mkdir(dir.path.c_str(), 0700) != 0 || ::chdir(dir.path.c_str()) != 0) {
+    ADD_FAILURE() << "cannot enter " << dir.path;
+    return;
+  }
+  previous = cwd;
+}
+
+ScopedWorkDir::~ScopedWorkDir() {
+  if (!previous.empty() && ::chdir(previous.c_str()) != 0) {
+    ADD_FAILURE() << "cannot return to " << previous;
+  }
 }
 
 // Prefix every temp fixture in this file is built from.
