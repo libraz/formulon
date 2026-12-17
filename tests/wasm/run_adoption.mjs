@@ -170,7 +170,8 @@ export function registerAdoption(factory, test) {
       assert.deepEqual(wb.getTabColor(0), rgb);
       const theme = { kind: kColorTheme, argb: 0, theme: 4, tint: 0.5, indexed: 0 };
       wb.setTabColor(0, theme);
-      assert.deepEqual(wb.getTabColor(0), theme);
+      // A spreadsheet tint is held as trunc(tint * 32767) / 32767.
+      assert.deepEqual(wb.getTabColor(0), { ...theme, tint: 16383 / 32767 });
       wb.setTabColor(0, null);
       assert.equal(wb.getTabColor(0), null);
       wb.setTabColor(0, { kind: kColorNone });
