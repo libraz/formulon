@@ -1,8 +1,8 @@
 //
 // Compatibility Version decides how LEN, MID, FIND, SEARCH and REPLACE count:
 // version 1 counts UTF-16 units, every other version code points, on every
-// profile. LEFT and RIGHT count code points on every version. An unstamped
-// book and a new book evaluate as version 2. Measured on Mac Excel 16.115
+// profile. LEFT and RIGHT count code points on every version. A new book
+// evaluates as version 2, an unstamped one as version 1. Measured on Mac Excel 16.115
 // (stamped 1 / stamped 2 / unstamped books); the Windows half rests on the
 // win-365-ja_JP goldens for stamped-2 books.
 
