@@ -175,10 +175,6 @@ bool FlagAt(const std::vector<bool>& flags, std::size_t i) {
   return i < flags.size() && flags[i];
 }
 
-bool OnDiscreteAxis(pivot::PivotAxis axis) {
-  return axis == pivot::PivotAxis::Row || axis == pivot::PivotAxis::Col || axis == pivot::PivotAxis::Page;
-}
-
 /// Fills `fp.asc_order` with the indices of `fp.items` in ascending `value_less` order.
 void SortItems(PivotCacheFieldWritePlan& fp) {
   const auto item_less = [&fp](std::uint32_t a, std::uint32_t b) {
@@ -384,7 +380,7 @@ PivotCacheWritePlan build_pivot_cache_write_plan(const pivot::PivotCache& cache,
         continue;
       }
       const bool on_axis = std::any_of(tables.begin(), tables.end(), [fi](const pivot::PivotTable* table) {
-        return table != nullptr && fi < table->fields().size() && OnDiscreteAxis(table->fields()[fi].axis);
+        return table != nullptr && fi < table->fields().size() && pivot::is_item_axis(table->fields()[fi].axis);
       });
       if (on_axis) {
         PivotCacheFieldWritePlan& fp = plan.fields[fi];
@@ -412,7 +408,7 @@ PivotCacheWritePlan build_pivot_cache_write_plan(const pivot::PivotCache& cache,
     for (const pivot::PivotTable* table : tables) {
       if (table != nullptr && fi < table->fields().size()) {
         const pivot::PivotField& pf = table->fields()[fi];
-        wanted = wanted || OnDiscreteAxis(pf.axis) || !pf.items.empty();
+        wanted = wanted || pivot::is_item_axis(pf.axis) || !pf.items.empty();
       }
     }
     for (std::size_t r = 0; r < cache.records().size() && !wanted; ++r) {

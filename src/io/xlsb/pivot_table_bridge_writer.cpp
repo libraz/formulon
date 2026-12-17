@@ -534,9 +534,7 @@ bool WriteField(const pivot::PivotTable& table, std::size_t index, ExcelHost hos
   if (!NumFmt(field.number_format, out.num_fmt)) {
     return false;
   }
-  const bool on_axis = field.axis == pivot::PivotAxis::Row || field.axis == pivot::PivotAxis::Col ||
-                       field.axis == pivot::PivotAxis::Page;
-  const bool auto_sort = (on_axis || field.sort.stated) && !field.sort.manual;
+  const bool auto_sort = (pivot::is_item_axis(field.axis) || field.sort.stated) && !field.sort.manual;
   if (include_new_items && (auto_sort || !field.sort.ascending)) {
     return false;
   }

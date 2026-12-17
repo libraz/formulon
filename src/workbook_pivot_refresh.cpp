@@ -157,10 +157,6 @@ std::string name_dropped_fields(const std::string& formula, const std::vector<st
   return out;
 }
 
-bool on_axis(pivot::PivotAxis axis) {
-  return axis == pivot::PivotAxis::Row || axis == pivot::PivotAxis::Col || axis == pivot::PivotAxis::Page;
-}
-
 }  // namespace
 
 void Workbook::request_pivot_refresh_on_load() noexcept {
@@ -206,7 +202,7 @@ Expected<void, Error> Workbook::refresh_pivot_cache(std::uint32_t cache_id, cons
   context.axis_fields.assign(old.fields().size(), false);
   for (const pivot::PivotTable* table : pivots_of_cache(cache_id)) {
     for (std::size_t f = 0; f < table->fields().size() && f < context.axis_fields.size(); ++f) {
-      context.axis_fields[f] = context.axis_fields[f] || on_axis(table->fields()[f].axis);
+      context.axis_fields[f] = context.axis_fields[f] || pivot::is_item_axis(table->fields()[f].axis);
     }
   }
   context.blank_header_word = pivot::blank_header_field_word(excel_profile_);

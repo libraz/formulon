@@ -280,9 +280,7 @@ void AppendPivotField(std::string& out, const pivot::PivotField& field, const st
   // An absent `sortType` reads back as manual (`<items>` order), so a
   // label-sorted axis field spells its direction out, as does a field off
   // the axes whose order was stated rather than defaulted.
-  const bool on_axis = field.axis == pivot::PivotAxis::Row || field.axis == pivot::PivotAxis::Col ||
-                       field.axis == pivot::PivotAxis::Page;
-  if ((on_axis || field.sort.stated) && !field.sort.manual) {
+  if ((pivot::is_item_axis(field.axis) || field.sort.stated) && !field.sort.manual) {
     attrs.emplace_back("sortType", field.sort.ascending ? "ascending" : "descending");
   }
   // Custom functions replace the automatic subtotal, and Excel then writes

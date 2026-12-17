@@ -44,11 +44,6 @@ std::vector<formulon::pivot::PivotTable*> all_pivots(formulon::Workbook& wb) {
   return tables;
 }
 
-bool on_axis(formulon::pivot::PivotAxis axis) {
-  return axis == formulon::pivot::PivotAxis::Row || axis == formulon::pivot::PivotAxis::Col ||
-         axis == formulon::pivot::PivotAxis::Page;
-}
-
 }  // namespace
 
 formulon::pivot::PivotCache* find_cache_mut(formulon::Workbook& wb, std::uint32_t cache_id) {
@@ -232,7 +227,8 @@ void list_moved_field_items(formulon::Workbook& wb, formulon::pivot::PivotTable&
   const formulon::eval::ScopedEvalProfile scope(wb.excel_profile(), wb.text_index_unit());
   const std::size_t count = std::min({table.fields().size(), before.fields().size(), cache->fields().size()});
   for (std::size_t f = 0; f < count; ++f) {
-    if (on_axis(before.fields()[f].axis) != on_axis(table.fields()[f].axis)) {
+    if (formulon::pivot::is_item_axis(before.fields()[f].axis) !=
+        formulon::pivot::is_item_axis(table.fields()[f].axis)) {
       formulon::pivot::keep_field_items(table.mutable_fields()[f], cache->fields()[f]);
     }
   }

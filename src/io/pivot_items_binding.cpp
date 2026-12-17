@@ -23,8 +23,7 @@ std::vector<pivot::PivotItem> BoundItems(const pivot::PivotField& field, const P
     return field.items;
   }
   const std::size_t shared = fp->items.size();
-  const bool on_axis = field.axis == pivot::PivotAxis::Row || field.axis == pivot::PivotAxis::Col ||
-                       field.axis == pivot::PivotAxis::Page;
+  const bool on_axis = pivot::is_item_axis(field.axis);
   const auto unlisted = [fp](std::size_t k) { return k < fp->item_is_unlisted.size() && fp->item_is_unlisted[k]; };
   std::vector<pivot::PivotItem> bound;
   std::vector<bool> used(shared, false);
