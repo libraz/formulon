@@ -676,6 +676,8 @@ bool evaluates_to_reference(const parser::AstNode& node) {
       return node.as_literal().is_ref();
     case parser::NodeKind::NameRef:
       return true;
+    case parser::NodeKind::ExternalRef:
+      return parser::is_self_book_name_ref(node);
     case parser::NodeKind::LambdaCall:
       return !parser::is_external_name_call(node);
     case parser::NodeKind::LetBinding:
@@ -696,6 +698,8 @@ bool is_evaluated_reference(const parser::AstNode& node) {
     case parser::NodeKind::NameRef:
     case parser::NodeKind::StructuredRef:
       return true;
+    case parser::NodeKind::ExternalRef:
+      return parser::is_self_book_name_ref(node);
     case parser::NodeKind::Literal:
       return node.as_literal().is_ref();
     case parser::NodeKind::LetBinding:

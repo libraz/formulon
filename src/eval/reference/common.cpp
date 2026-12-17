@@ -169,14 +169,10 @@ bool resolve_offset_base(const parser::AstNode& raw_arg, Arena& arena, const Fun
     }
     return true;
   }
-  if (k == parser::NodeKind::RangeOp) {
+  parser::Reference lhs{};
+  parser::Reference rhs{};
+  if (k == parser::NodeKind::RangeOp && reference_endpoint_pair(arg, &lhs, &rhs, ctx)) {
     // A chained `:` (`A1:B2:C3`) folds to its bounding box's endpoint pair.
-    parser::Reference lhs{};
-    parser::Reference rhs{};
-    if (!reference_endpoint_pair(arg, &lhs, &rhs, ctx)) {
-      *out_err = ErrorCode::Ref;
-      return false;
-    }
     // Sheet agreement precedes the whole-axis branches; mirrors `expand_range`.
     const auto merged = merge_sheet_qualifiers(lhs.sheet, rhs.sheet, ctx.workbook());
     if (!merged) {
@@ -209,7 +205,12 @@ bool resolve_offset_base(const parser::AstNode& raw_arg, Arena& arena, const Fun
     }
     return true;
   }
-  if (is_reference_producer(arg)) {
+  if (k == parser::NodeKind::RangeOp && !evaluates_to_reference(arg)) {
+    *out_err = ErrorCode::Ref;
+    return false;
+  }
+  // A `:` over a name or a reference-returning call (`A1:[0]!nm`) is the area it evaluates to.
+  if (k == parser::NodeKind::RangeOp || is_reference_producer(arg)) {
     // A table reference, a name bound to a reference, a LET, lambda call or `@` returning one, or a
     // reference-returning call: its one area is the base. Only its position is used, so it is no read of its cells.
     RefArea area{};

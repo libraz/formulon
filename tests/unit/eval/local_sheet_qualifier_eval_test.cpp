@@ -439,8 +439,9 @@ TEST(LocalSheetQualifierThreeDName, AQualifiedNameAfterACallOrACellIsStoredAsWri
                         });
 }
 
-// result10.json X19, X21 and X22, entered at the probe's cells (column X) and stored as `A1:[0]!nmrng`: a
-// self-book name ranged with a cell is a reference to ROWS and OFFSET, and a spill X22 blocks is #SPILL!.
+// result10.json X19-X22, entered at the probe's cells (column X, rows 19-22) and stored as `A1:[0]!nmrng`: a
+// self-book name ranged with a cell is a reference to ROWS and OFFSET, an `@` outside its rows is #VALUE!, and a
+// spill X22 blocks is #SPILL!.
 TEST(LocalSheetQualifierThreeDName, ASelfBookNameRangeIsAReference) {
   Workbook wb = Probe10Book();
   const struct {
@@ -449,6 +450,7 @@ TEST(LocalSheetQualifierThreeDName, ASelfBookNameRangeIsAReference) {
     Value expected;
   } rows[] = {
       {18, "=ROWS(A1:Sheet2!nmrng)", Value::number(3.0)},
+      {19, "=@A1:Sheet2!nmrng", Value::error(ErrorCode::Value)},
       {20, "=A1:Sheet2!nmrng", Value::error(ErrorCode::Spill)},
       {21, "=SUM(OFFSET(A1:Sheet2!nm,1,0))", Value::number(2.0)},
   };
