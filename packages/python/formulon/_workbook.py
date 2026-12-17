@@ -74,6 +74,7 @@ from ._c import (
     _public_call,
     _require_bool,
     _require_number,
+    _require_sequence,
     _sint,
     _uint,
     fm_value_t_size,
@@ -6441,10 +6442,12 @@ def _pack_fill(ptr: int, record: Fill, scope: _ArgScope) -> None:
     stops_ptr = 0
     if gradient is not None:
         stop_size = S.GRADIENT_STOP.size
-        if gradient.stops:
-            stops_ptr = scope.alloc(stop_size * len(gradient.stops))
-            LIB.write_bytes(stops_ptr, b"\x00" * (stop_size * len(gradient.stops)))
-            for i, stop in enumerate(gradient.stops):
+        gradient_stops = () if gradient.stops is None else gradient.stops
+        _require_sequence(gradient_stops, "gradient.stops")
+        if gradient_stops:
+            stops_ptr = scope.alloc(stop_size * len(gradient_stops))
+            LIB.write_bytes(stops_ptr, b"\x00" * (stop_size * len(gradient_stops)))
+            for i, stop in enumerate(gradient_stops):
                 stop_ptr = stops_ptr + i * stop_size
                 S.GRADIENT_STOP.pack(
                     LIB, stop_ptr, {"position": _require_number(stop.position, "position", finite=False)}
@@ -6459,7 +6462,7 @@ def _pack_fill(ptr: int, record: Fill, scope: _ArgScope) -> None:
             gradient_top=_require_number(gradient.top, "top", finite=False),
             gradient_bottom=_require_number(gradient.bottom, "bottom", finite=False),
             gradient_stops=stops_ptr,
-            gradient_stop_count=len(gradient.stops),
+            gradient_stop_count=len(gradient_stops),
         )
     S.FILL_RECORD.pack(LIB, ptr, values)
     _pack_color(ptr + S.FILL_RECORD.offsets["foreground"][1], record.foreground, "Fill.foreground")
@@ -8341,6 +8344,7 @@ def _pack_sparklines(
     """
     from ._inputs import _cell_address
 
+    _require_sequence(sparklines, "sparklines")
     ptr = scope.struct_array(S.SPARKLINE, max(len(sparklines), 1))
     for i, item in enumerate(sparklines):
         base = ptr + i * S.SPARKLINE.size
@@ -9154,6 +9158,7 @@ def _pack_mentions(mentions: Sequence[Union[MentionInput, Mention]], scope: _Arg
     A ``None`` ``mention_id`` is left ``NULL`` and takes an engine-generated id; an empty ``person_id`` or
     ``mention_id`` reaches the engine, which refuses it.
     """
+    _require_sequence(mentions, "mentions")
     if not mentions:
         return 0
     base = scope.struct_array(S.MENTION, len(mentions))
@@ -9685,7 +9690,16 @@ def _save_format(dest: object, format: Optional[WorkbookFormat]) -> WorkbookForm
                 "use a .xlsx or .xlsb extension or pass format=WorkbookFormat.XLSX or WorkbookFormat.XLSB"
             )
         return WorkbookFormat.XLSX
-    fmt = WorkbookFormat(format)
+    if isinstance(format, bool) or not isinstance(format, int):
+        raise TypeError(_argument_message("format", "must be a WorkbookFormat"))
+    try:
+        fmt = WorkbookFormat(format)
+    except ValueError:
+        raise FormulonError(
+            StatusCode.INVALID_ARGUMENT,
+            _argument_message("format", "is not a WorkbookFormat member"),
+            f"format={format}",
+        ) from None
     if implied is not None and fmt != implied:
         raise FormulonError(
             StatusCode.INVALID_ARGUMENT,
@@ -10493,9 +10507,9 @@ class Workbook(_NoCopy):
           The archive bytes when ``dest`` is omitted, otherwise ``None``.
 
         Raises:
-          ValueError: when ``format`` is not a :class:`WorkbookFormat` value,
-            or is omitted for a path that ends in neither ``.xlsx`` nor ``.xlsb``.
-          InvalidArgumentError: for a ``format`` that contradicts a ``.xlsx`` / ``.xlsb`` extension of ``dest``.
+          ValueError: when ``format`` is omitted for a path that ends in neither ``.xlsx`` nor ``.xlsb``.
+          InvalidArgumentError: when an integer ``format`` is not a :class:`WorkbookFormat` member, or ``format``
+            contradicts a ``.xlsx`` / ``.xlsb`` extension of ``dest``.
           IoError: when the write fails, including while a pivot uses a cache
             without a worksheet source (see :meth:`add_pivot_cache`); a cache
             no pivot or slicer uses is not written. An ``.xlsb`` save of a
@@ -10505,7 +10519,7 @@ class Workbook(_NoCopy):
             ``StatusCode.IO_FEATURE_NOT_WRITABLE`` and writes nothing; the
             error's ``context`` names the feature as ``kind=`` and, for a
             sheet-scoped one, the sheet as ``sheet_index=``.
-          TypeError: when ``dest`` is none of the above.
+          TypeError: when ``dest`` is none of the above, or ``format`` is a ``bool`` or not an integer.
           OSError: when writing ``dest`` fails.
 
         Example::

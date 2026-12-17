@@ -358,7 +358,7 @@ fm_fill_t js_pull_fill_record(const emscripten::val& record, std::vector<fm_grad
     fr.gradient_top = reader.number(gradient, "top", 0.0, at("gradient.top").c_str());
     fr.gradient_bottom = reader.number(gradient, "bottom", 0.0, at("gradient.bottom").c_str());
     const emscripten::val list = reader.value(gradient, "stops", at("gradient.stops").c_str());
-    if (reader.is_array(list, at("gradient.stops").c_str())) {
+    if (js_value_present(list) && reader.require_array(list, at("gradient.stops").c_str())) {
       const uint32_t n = reader.length(list, at("gradient.stops").c_str());
       stops->reserve(n);
       for (uint32_t i = 0; i < n; ++i) {

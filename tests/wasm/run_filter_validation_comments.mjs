@@ -564,6 +564,10 @@ export function registerFilterValidationComments(Module, test) {
       assert.deepEqual(reply.mentions, []);
 
       expectFailure(() => wb.removePerson(BOB));
+      assert.throws(() => wb.updateThreadedComment(0, THREAD, { mentions: 'x' }), TypeError);
+      assert.deepEqual(wb.listThreadedComments(0)[0].mentions, [
+        { personId: BOB, mentionId: MENTION, start: 12, end: 16 },
+      ]);
       wb.updateThreadedComment(0, THREAD, { text: 'Edited', mentions: [] });
       assert.equal(wb.listThreadedComments(0)[0].text, 'Edited');
       assert.deepEqual(wb.listThreadedComments(0)[0].mentions, []);

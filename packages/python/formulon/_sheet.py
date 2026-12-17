@@ -46,6 +46,7 @@ from ._c import (
     _require_bool,
     _require_number,
     _require_optional_bool,
+    _require_sequence,
     _sint,
     _uint,
     _without_unstated,
@@ -5566,6 +5567,8 @@ class Sheet(_NoCopy):
         """
         if not isinstance(spec, (SparklineGroupInput, SparklineGroup)):
             raise TypeError(_argument_message("spec", "must be a SparklineGroupInput"))
+        if spec.sparklines is not None:
+            _require_sequence(spec.sparklines, "spec.sparklines")
         if not spec.sparklines:
             raise FormulonError(
                 StatusCode.INVALID_ARGUMENT,

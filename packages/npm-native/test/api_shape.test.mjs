@@ -181,11 +181,41 @@ test('save takes an optional format; saveAs and isValid are gone', async () => {
     assert.ok(wb.save(formulon.WorkbookFormat.Xlsx) instanceof Uint8Array);
     assert.ok(wb.save(formulon.WorkbookFormat.Xlsb) instanceof Uint8Array);
     expectFormulonError(() => wb.save(99), formulon.StatusCode.InvalidArgument);
+    assert.throws(() => wb.save('1'), TypeError);
+    assert.throws(() => wb.save(1.5), RangeError);
+    assert.throws(() => wb.saveWithDiagnostics(true), TypeError);
     const diagnostics = wb.saveWithDiagnostics();
     assert.ok(diagnostics.bytes instanceof Uint8Array);
     assert.equal('status' in diagnostics, false);
     assert.equal(wb.saveAs, undefined);
     assert.equal(wb.isValid, undefined);
+  });
+});
+
+test('a wrong-typed list field is refused before anything is applied', async () => {
+  await withWorkbook((wb, formulon) => {
+    const ws = wb.sheet(0);
+    const fills = wb.ooxml.listFills().length;
+    assert.throws(() => wb.ooxml.addFill({ gradient: { type: 0, stops: 'x' } }), TypeError);
+    assert.equal(wb.ooxml.listFills().length, fills);
+
+    const person = '{6B3C2E1A-0000-4000-8000-00000000A11C}';
+    wb.addPerson({ id: person, displayName: 'Alice', userId: 'alice', providerId: 'None' });
+    assert.throws(
+      () =>
+        ws.addThreadedComment({
+          id: '{00000000-0000-4000-8000-000000000001}',
+          cell: { row: 0, col: 0 },
+          personId: person,
+          created: { year: 2026, month: 1, day: 2, hour: 3, minute: 4, second: 5 },
+          text: 'Hi',
+          mentions: 'x',
+        }),
+      TypeError,
+    );
+    assert.equal(ws.listThreadedComments().length, 0);
+
+    expectFormulonError(() => ws.addSparklineGroup({}), formulon.StatusCode.InvalidArgument);
   });
 });
 
@@ -768,6 +798,10 @@ test('E1: a positional guard names the facade method and counts its arguments', 
     assert.throws(() => wb.addSheet(5), {
       name: 'TypeError',
       message: 'Workbook.addSheet name must be a string',
+    });
+    assert.throws(() => wb.copySheet(0, { newName: 5 }), {
+      name: 'TypeError',
+      message: 'Workbook.copySheet options.newName must be a string',
     });
     assert.throws(() => ws.setValue(0, 0, []), /^TypeError: Sheet\.setValue value must be a cell value/);
     assert.throws(() => wb.sheet({}), /^TypeError: Workbook\.sheet key /);

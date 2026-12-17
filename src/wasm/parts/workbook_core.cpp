@@ -223,12 +223,9 @@ namespace {
 // The `fm_workbook_format_t` ordinal a save's optional `format` argument
 // names: xlsx when absent. A value past int32 names no format, so it maps to
 // -1 for the C layer to reject.
-int32_t save_format(const emscripten::val& format) {
-  if (!js_value_present(format)) {
-    return FM_WORKBOOK_FORMAT_XLSX;
-  }
-  const double value = format.as<double>();
-  return value >= 0.0 && value <= kMaxI32 ? static_cast<int32_t>(value) : -1;
+int32_t save_format(const emscripten::val& format, JsNarrowNumericReader& reader) {
+  const uint32_t value = reader.u32_value(format, FM_WORKBOOK_FORMAT_XLSX, "format");
+  return value <= kMaxI32 ? static_cast<int32_t>(value) : -1;
 }
 
 }  // namespace
@@ -237,9 +234,14 @@ emscripten::val JsWorkbook::save(emscripten::val format) const {
   if (!live()) {
     return emscripten::val::undefined();
   }
+  JsNarrowNumericReader reader("Workbook.save");
+  const int32_t ordinal = save_format(format, reader);
+  if (!reader.ok()) {
+    return emscripten::val::undefined();
+  }
   uint8_t* out = nullptr;
   std::size_t len = 0;
-  const fm_status_t rc = fm_workbook_save(handle_, save_format(format), &out, &len);
+  const fm_status_t rc = fm_workbook_save(handle_, ordinal, &out, &len);
   return snapshot_bytes(rc, out, len);
 }
 
@@ -248,10 +250,15 @@ JsSaveDiagnostics JsWorkbook::saveWithDiagnostics(emscripten::val format) const 
   if (!live()) {
     return r;
   }
+  JsNarrowNumericReader reader("Workbook.saveWithDiagnostics");
+  const int32_t ordinal = save_format(format, reader);
+  if (!reader.ok()) {
+    return r;
+  }
   uint8_t* out = nullptr;
   std::size_t len = 0;
   fm_save_diagnostics_info_t d = FM_STRUCT_INIT(fm_save_diagnostics_info_t);
-  const fm_status_t rc = fm_workbook_save_with_diagnostics(handle_, save_format(format), &out, &len, &d);
+  const fm_status_t rc = fm_workbook_save_with_diagnostics(handle_, ordinal, &out, &len, &d);
   r.bytes = snapshot_bytes(rc, out, len);
   if (rc != 0) {
     return r;
@@ -308,13 +315,14 @@ uint32_t JsWorkbook::copySheet(uint32_t sourceIndex, uint32_t insertBefore, emsc
   if (!live()) {
     return 0U;
   }
-  std::string name;
-  const bool has_name = js_value_present(newName);
-  if (has_name) {
-    name = newName.as<std::string>();
+  JsNarrowNumericReader reader("Workbook.copySheet");
+  std::string storage;
+  const char* text = reader.optional_string_value(newName, storage, "newName");
+  if (!reader.ok()) {
+    return 0U;
   }
   std::size_t out = 0;
-  if (!succeeded(fm_workbook_copy_sheet(handle_, sourceIndex, insertBefore, has_name ? name.c_str() : nullptr, &out))) {
+  if (!succeeded(fm_workbook_copy_sheet(handle_, sourceIndex, insertBefore, text, &out))) {
     return 0U;
   }
   return static_cast<uint32_t>(out);

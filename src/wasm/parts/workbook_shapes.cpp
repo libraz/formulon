@@ -333,18 +333,21 @@ fm_sparkline_group_t pull_group(JsNarrowNumericReader& reader, const emscripten:
 /// the NULL pointer (a deleted source); an empty one is passed on.
 bool pull_sparklines(JsNarrowNumericReader& reader, const emscripten::val& array, std::vector<std::string>& texts,
                      std::vector<fm_sparkline_t>& items) {
-  if (!reader.is_array(array, "sparklines")) {
+  if (!reader.require_array(array, "sparklines")) {
     return false;
   }
   const uint32_t count = reader.length(array, "sparklines");
   texts.reserve(2U * count);
   std::vector<bool> has_formula;
   for (uint32_t i = 0; reader.ok() && i < count; ++i) {
-    const emscripten::val item = reader.array_element(array, i, "sparklines");
-    const emscripten::val formula = reader.value(item, "formula", "sparkline.formula");
+    const std::string element = binding::element_path("sparklines", i);
+    const std::string formula_path = binding::field_path(element, "formula");
+    const std::string location_path = binding::field_path(element, "location");
+    const emscripten::val item = reader.array_element(array, i, element.c_str());
+    const emscripten::val formula = reader.value(item, "formula", formula_path.c_str());
     has_formula.push_back(reader.ok() && js_value_present(formula));
-    texts.push_back(has_formula.back() ? reader.string_value(formula, "sparkline.formula") : std::string());
-    texts.push_back(reader.string(item, "location", "sparkline.location"));
+    texts.push_back(has_formula.back() ? reader.string_value(formula, formula_path.c_str()) : std::string());
+    texts.push_back(reader.string(item, "location", location_path.c_str()));
   }
   for (std::size_t i = 0; reader.ok() && i < texts.size(); i += 2U) {
     items.push_back(fm_sparkline_t{has_formula[i / 2U] ? texts[i].c_str() : nullptr, texts[i + 1U].c_str()});
@@ -513,7 +516,10 @@ emscripten::val JsWorkbook::addSparklineGroup(uint32_t sheet, emscripten::val sp
   std::vector<fm_sparkline_t> items;
   const fm_sparkline_group_t group = pull_group(reader, spec, ref_store);
   if (reader.ok()) {
-    pull_sparklines(reader, reader.value(spec, "sparklines", "spec.sparklines"), texts, items);
+    const emscripten::val sparklines = reader.value(spec, "sparklines", "spec.sparklines");
+    if (reader.ok() && js_value_present(sparklines)) {
+      pull_sparklines(reader, sparklines, texts, items);
+    }
   }
   if (!reader.ok()) {
     return emscripten::val::undefined();

@@ -597,6 +597,8 @@ export function registerDrawing(Module, test) {
       assert.equal(wb.getSparklineGroup(0, 0).id, a);
       assert.equal(wb.getSparklineGroup(0, 1).id, b);
 
+      assert.throws(() => wb.updateSparklineGroup(0, b, { sparklines: 'x' }), TypeError);
+      assert.deepEqual(wb.getSparklineGroup(0, 1).sparklines, [{ formula: '=Sheet1!A2:C2', location: 'D2' }]);
       wb.updateSparklineGroup(0, b, { markers: true });
       assert.equal(wb.getSparklineGroup(0, 1).markers, true);
       wb.removeSparklineGroup(0, a);

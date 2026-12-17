@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "c_api/binding_message.h"
 #include "c_api/formulon_c.h"
 #include "wasm/parts/embind_common.h"
 #include "wasm/parts/workbook.h"
@@ -705,7 +706,11 @@ struct MentionStore {
 };
 
 void pull_mentions(const emscripten::val& list, MentionStore& st, JsNarrowNumericReader& reader) {
-  const uint32_t n = reader.is_array(list, "mentions") ? reader.length(list, "mentions.length") : 0U;
+  // An absent list is no mentions; a present one must be an array.
+  if (js_value_present(list) && !reader.require_array(list, "mentions")) {
+    return;
+  }
+  const uint32_t n = js_value_present(list) ? reader.length(list, "mentions") : 0U;
   if (!reader.ok()) {
     return;
   }
@@ -716,18 +721,20 @@ void pull_mentions(const emscripten::val& list, MentionStore& st, JsNarrowNumeri
     if (!reader.ok()) {
       break;
     }
-    const emscripten::val m = reader.array_element(list, i, "mentions[]");
+    const std::string element = binding::element_path("mentions", i);
+    const emscripten::val m = reader.array_element(list, i, element.c_str());
     if (!reader.ok()) {
       break;
     }
     if (!js_value_present(m)) {
       continue;
     }
-    st.person_ids[i] = reader.string(m, "personId", "mention.personId");
+    const auto leaf = [&](const char* key) { return binding::field_path(element, key); };
+    st.person_ids[i] = reader.string(m, "personId", leaf("personId").c_str());
     // An omitted `mentionId` reaches C as `NULL`, which generates one.
-    const char* mention_id = reader.optional_string(m, "mentionId", st.mention_ids[i], "mention.mentionId");
-    const uint32_t start = reader.u32(m, "start", 0U, "mention.start");
-    const uint32_t end = reader.u32(m, "end", 0U, "mention.end");
+    const char* mention_id = reader.optional_string(m, "mentionId", st.mention_ids[i], leaf("mentionId").c_str());
+    const uint32_t start = reader.u32(m, "start", 0U, leaf("start").c_str());
+    const uint32_t end = reader.u32(m, "end", 0U, leaf("end").c_str());
     st.items[i] = {st.person_ids[i].c_str(), mention_id, start, end, 0U, 0U};
     if (!reader.ok()) {
       break;

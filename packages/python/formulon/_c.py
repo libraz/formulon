@@ -49,6 +49,7 @@ import struct
 import sys
 import threading
 import time
+from collections.abc import Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import IntEnum
@@ -173,6 +174,12 @@ def _require_optional_bool(value: Any, path: str) -> Optional[bool]:
     if value is not None and not isinstance(value, bool):
         raise TypeError(_argument_message(path, "must be a boolean or None"))
     return value
+
+
+def _require_sequence(value: Any, path: str) -> None:
+    """Refuse anything but a ``Sequence``; a ``str`` or ``bytes`` is not one here."""
+    if isinstance(value, (str, bytes)) or not isinstance(value, Sequence):
+        raise TypeError(_argument_message(path, "must be a sequence"))
 
 
 def _require_number(value: Any, path: str, *, finite: bool = True) -> float:

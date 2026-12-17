@@ -41,11 +41,16 @@ from formulon import (
     IconSetName,
     InvalidArgumentError,
     InvalidFileError,
+    MentionInput,
     ParseErrorCode,
+    Person,
     PivotInput,
     RangeCell,
     SheetRect,
+    SparklineGroupInput,
+    SparklineInput,
     TableInput,
+    ThreadedCommentInput,
     ValidationType,
     Value,
     ValueKind,
@@ -335,6 +340,14 @@ class WorkbookEntryTests(unittest.TestCase):
             self.assertEqual(wb.copy_sheet("Sheet1", new_name="Copy").index, 2)
             self.assertEqual([s.name for s in wb], ["Sheet1", "Sheet1 (2)", "Copy"])
 
+    def test_copy_sheet_refuses_a_non_string_name_like_add_sheet(self) -> None:
+        with Workbook.create_default() as wb:
+            with self.assertRaises(TypeError):
+                wb.add_sheet(5)  # type: ignore[arg-type]
+            with self.assertRaises(TypeError):
+                wb.copy_sheet(0, new_name=5)  # type: ignore[arg-type]
+            self.assertEqual(len(list(wb)), 1)
+
     def test_add_table_derives_columns_and_takes_a1(self) -> None:
         with Workbook.create_default() as wb:
             wb[0].set_text("A1", "Item")
@@ -360,6 +373,54 @@ class WorkbookEntryTests(unittest.TestCase):
                 wb.save_with_diagnostics(Path(tmp) / "book")
             self.assertTrue(wb.save().startswith(b"PK"))
             wb.save(Path(tmp) / "book.XLSB")
+
+    def test_save_refuses_a_non_integer_or_unknown_format(self) -> None:
+        with Workbook.create_default() as wb:
+            with self.assertRaises(TypeError):
+                wb.save(format="1")  # type: ignore[arg-type]
+            with self.assertRaises(TypeError):
+                wb.save_with_diagnostics(format=True)  # type: ignore[arg-type]
+            with self.assertRaises(InvalidArgumentError):
+                wb.save(format=99)  # type: ignore[arg-type]
+
+    def test_a_present_non_list_is_refused_before_anything_is_applied(self) -> None:
+        person = "{0A1B2C3D-0000-4000-8000-000000000001}"
+        thread = "{6F1E0D2C-1111-4111-8111-000000000001}"
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            wb.add_person(Person(id=person, display_name="Alice", user_id="alice", provider_id="None"))
+            comment = {
+                "id": thread,
+                "cell": CellAddress(1, 1),
+                "person_id": person,
+                "created": datetime.datetime(2026, 1, 2, 3, 4, 5),
+                "text": "Check @Alice",
+            }
+            with self.assertRaises(TypeError):
+                ws.add_threaded_comment(ThreadedCommentInput(**comment, mentions="x"))  # type: ignore[arg-type]
+            self.assertEqual(ws.list_threaded_comments(), [])
+
+            mention = MentionInput(person_id=person, start=6, end=12)
+            ws.add_threaded_comment(ThreadedCommentInput(**comment, mentions=[mention]))
+            before = ws.get_threaded_comment(thread).mentions
+            self.assertEqual(len(before), 1)
+            with self.assertRaises(TypeError):
+                ws.update_threaded_comment(thread, mentions=0)  # type: ignore[arg-type]
+            self.assertEqual(ws.get_threaded_comment(thread).mentions, before)
+
+            fills = len(wb.ooxml.list_fills())
+            with self.assertRaises(TypeError):
+                wb.ooxml.add_fill(Fill(gradient=GradientFill(stops="x")))  # type: ignore[arg-type]
+            self.assertEqual(len(wb.ooxml.list_fills()), fills)
+
+            with self.assertRaises(TypeError):
+                ws.add_sparkline_group(SparklineGroupInput(sparklines="x"))  # type: ignore[arg-type]
+            self.assertEqual(ws.list_sparkline_groups(), [])
+            group = ws.add_sparkline_group(SparklineGroupInput(sparklines=[SparklineInput("Sheet1!A1:C1", "D1")]))
+            items = ws.get_sparkline_group(group).sparklines
+            with self.assertRaises(TypeError):
+                ws.update_sparkline_group(group, sparklines="x")  # type: ignore[arg-type]
+            self.assertEqual(ws.get_sparkline_group(group).sparklines, items)
 
     def test_calc_mode_reads_are_documented_as_calculating(self) -> None:
         self.assertIn("calculate the", CalcMode.__doc__)
