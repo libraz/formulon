@@ -55,11 +55,6 @@ inline Value to_finite_value(double r) noexcept {
   return Value::number(r);
 }
 
-/// True for a nonzero `r` below DBL_MIN in magnitude.
-inline bool is_subnormal(double r) noexcept {
-  return r != 0.0 && std::fabs(r) < DBL_MIN;
-}
-
 /// The year fraction between serials `s <= e` (civil dates `a`, `b`) under day-count `basis` in [0, 4];
 /// the caller validates the basis.
 inline double yearfrac_by_basis(int basis, double s, double e, const date_time::YMD& a,

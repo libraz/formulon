@@ -21,9 +21,14 @@ inline bool tests_as_zero(double x) noexcept {
   return x >= 0.0 && x < kZeroTestThreshold;
 }
 
+/// True for a nonzero `r` below DBL_MIN in magnitude.
+inline bool is_subnormal(double r) noexcept {
+  return r != 0.0 && std::fabs(r) < DBL_MIN;
+}
+
 /// Returns 0 for a nonzero `r` below DBL_MIN in magnitude; otherwise `r`.
 inline double flush_subnormal(double r) noexcept {
-  return r != 0.0 && std::fabs(r) < DBL_MIN ? 0.0 : r;
+  return is_subnormal(r) ? 0.0 : r;
 }
 
 }  // namespace formulon

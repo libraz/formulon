@@ -8,12 +8,14 @@
 
 #include <cmath>
 
+#include "utils/subnormal_flush.h"
+
 namespace formulon {
 namespace eval {
 namespace rate_secant {
 
 /// Magnitudes below this are zero to the solver's tests.
-inline constexpr double kTiny = 0x1p-1026;
+inline constexpr double kTiny = kZeroTestThreshold;
 
 inline bool is_normal(double x) noexcept {
   return !(std::fabs(x) < kTiny || std::isinf(x) || std::isnan(x));
