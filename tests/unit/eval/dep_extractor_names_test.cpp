@@ -1,5 +1,6 @@
 // Dependency extractor tests grouped by dependency source.
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -292,6 +293,55 @@ TEST(DepExtractor, LambdaParameterShadowingIsCaseInsensitive) {
 
   ASSERT_EQ(deps.cell_deps.size(), 1U);
   EXPECT_EQ(deps.cell_deps[0], (CellNodeId{0U, 0U, 0U}));  // A1, not x -> B1
+}
+
+std::vector<std::string> NameRecords(const ExtractedDeps& deps) {
+  std::vector<std::string> out;
+  for (const NameRefKey& key : deps.names) {
+    out.push_back(std::to_string(key.scope) + ' ' + key.name);
+  }
+  std::sort(out.begin(), out.end());
+  return out;
+}
+
+std::string NameRecord(std::int32_t scope, std::string_view spelling) {
+  return std::to_string(scope) + ' ' + name_record_key(spelling);
+}
+
+TEST(DepExtractor, RecordsEveryNameLookupWithTheScopesItConsults) {
+  Workbook wb = Workbook::create();
+  wb.add_sheet("Sheet2");
+  std::vector<DefinedName> names;
+  names.push_back(DefinedName{"Outer", "=Inner+1", -1, false, ""});
+  names.push_back(DefinedName{"Inner", "=A1", -1, false, ""});
+  names.push_back(DefinedName{"Local", "=B1", 0, false, ""});
+  names.push_back(DefinedName{"Fn", "=LAMBDA(x,x+1)", -1, false, ""});
+  wb.set_defined_names(std::move(names));
+
+  Arena arena;
+  const parser::AstNode* root = ParseFormula("Outer+Sheet1!Local+Missing+Fn(1)+SUM(A1)+Nope!Name", arena);
+  ASSERT_NE(root, nullptr);
+  const ExtractedDeps deps = extract_deps(*root, CellNodeId{1U, 0U, 0U}, wb);
+  std::vector<std::string> expected = {NameRecord(1, "Outer"),   NameRecord(-1, "Outer"),   NameRecord(1, "Inner"),
+                                       NameRecord(-1, "Inner"),  NameRecord(0, "Local"),    NameRecord(-1, "Local"),
+                                       NameRecord(1, "Missing"), NameRecord(-1, "Missing"), NameRecord(1, "Fn"),
+                                       NameRecord(-1, "Fn")};
+  std::sort(expected.begin(), expected.end());
+  EXPECT_EQ(NameRecords(deps), expected) << "SUM and the unknown-sheet name record nothing";
+}
+
+TEST(DepExtractor, RecordsASelfBookNameInAnyScope) {
+  Workbook wb = Workbook::create();
+  Arena arena;
+  const parser::AstNode* root = ParseFormula("[0]!Rate", arena);
+  ASSERT_NE(root, nullptr);
+  const ExtractedDeps deps = extract_deps(*root, CellNodeId{0U, 0U, 0U}, wb);
+  EXPECT_EQ(NameRecords(deps), (std::vector<std::string>{NameRecord(NameRefKey::kAnyScope, "rate")}));
+}
+
+TEST(DepExtractor, NameRecordKeyFoldsCase) {
+  EXPECT_EQ(name_record_key("Rate"), name_record_key("RATE"));
+  EXPECT_NE(name_record_key("Rate"), name_record_key("Rates"));
 }
 
 }  // namespace

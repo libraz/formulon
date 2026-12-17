@@ -929,6 +929,15 @@ void RecalcEngine::register_formula_locked(CellNodeId cell, const parser::AstNod
   if (deps.host_thread_affine) {
     host_thread_affine_cells_.insert(cell);
   }
+  for (const NameRefKey& name : deps.names) {
+    name_readers_.add(cell, name.scope, name.name);
+  }
+  for (const std::string& table : deps.tables) {
+    table_readers_.add(cell, 0, table);
+  }
+  if (deps.reads_this_row) {
+    this_row_readers_.insert(cell);
+  }
   potential_spill_producers_.update(cell, spill_potential(ast));
   note_closure_candidate_locked(cell);
   graph_.end_revision_batch();
@@ -1219,6 +1228,9 @@ void RecalcEngine::drop_cell_registrations_locked(CellNodeId cell) {
   volatiles_.unregister_cell(cell);
   external_name_callers_.erase(cell);
   host_thread_affine_cells_.erase(cell);
+  name_readers_.erase_reader(cell);
+  table_readers_.erase_reader(cell);
+  this_row_readers_.erase(cell);
   potential_spill_producers_.update(cell, SpillPotential::kNever);
 }
 
@@ -1324,6 +1336,9 @@ void RecalcEngine::reset_graph_locked() {
   volatiles_.clear();
   external_name_callers_.clear();
   host_thread_affine_cells_.clear();
+  name_readers_.clear();
+  table_readers_.clear();
+  this_row_readers_.clear();
   dirty_.clear();
   unresolved_cycle_cells_.clear();
   cycle_readers_.clear();

@@ -142,6 +142,16 @@ std::string RecalcEngine::structural_digest_for_testing() const {
   for (const CellNodeId cell : host_thread_affine_cells_) {
     lines.push_back("affine " + cell_text(cell));
   }
+  name_readers_.for_each([&lines](CellNodeId reader, std::int32_t scope, const std::string& key) {
+    lines.push_back("name " + cell_text(reader) + ' ' + std::to_string(scope) + ' ' + key);
+  });
+  table_readers_.for_each([&lines](CellNodeId reader, std::int32_t scope, const std::string& key) {
+    (void)scope;
+    lines.push_back("table " + cell_text(reader) + ' ' + key);
+  });
+  for (const CellNodeId cell : this_row_readers_) {
+    lines.push_back("this-row " + cell_text(cell));
+  }
   for (const RegisteredThreeDSpan& entry : three_d_span_dependencies_) {
     lines.push_back("span " + cell_text(entry.owner) + ' ' + std::to_string(entry.span.sheet_first) + ':' +
                     std::to_string(entry.span.sheet_last));
@@ -163,6 +173,43 @@ std::vector<CellNodeId> RecalcEngine::LockedMutator::rekey_for_structural_edit(
 
 void RecalcEngine::LockedMutator::finish_structural_edit(const Workbook& workbook) const {
   engine_.finish_structural_edit_locked(workbook);
+}
+
+std::vector<CellNodeId> RecalcEngine::LockedMutator::dependents_of_names(const std::vector<NameRefKey>& names) const {
+  return engine_.dependents_of_names_locked(names);
+}
+
+std::vector<CellNodeId> RecalcEngine::LockedMutator::dependents_of_tables(
+    const std::vector<std::string>& tables) const {
+  return engine_.dependents_of_tables_locked(tables);
+}
+
+std::vector<CellNodeId> RecalcEngine::dependents_of_names(const std::vector<NameRefKey>& names) const {
+  std::lock_guard<std::mutex> guard(mutex_);
+  return dependents_of_names_locked(names);
+}
+
+std::vector<CellNodeId> RecalcEngine::dependents_of_tables(const std::vector<std::string>& tables) const {
+  std::lock_guard<std::mutex> guard(mutex_);
+  return dependents_of_tables_locked(tables);
+}
+
+std::vector<CellNodeId> RecalcEngine::dependents_of_names_locked(const std::vector<NameRefKey>& names) const {
+  std::vector<CellNodeId> readers;
+  for (const NameRefKey& name : names) {
+    name_readers_.append_readers(name.scope, name.name, readers);
+  }
+  sort_unique_cell_ids(readers);
+  return readers;
+}
+
+std::vector<CellNodeId> RecalcEngine::dependents_of_tables_locked(const std::vector<std::string>& tables) const {
+  std::vector<CellNodeId> readers;
+  for (const std::string& table : tables) {
+    table_readers_.append_readers(0, table, readers);
+  }
+  sort_unique_cell_ids(readers);
+  return readers;
 }
 
 void RecalcEngine::LockedMutator::drop_learned_dependencies() const {
@@ -230,6 +277,8 @@ std::vector<CellNodeId> RecalcEngine::rekey_for_structural_edit_locked(std::uint
   (void)relocate_keys(unresolved_cycle_cells_, relocation);
   (void)relocate_keys(cycle_readers_, relocation);
   dirty_.rekey(relocation);
+  name_readers_.rekey(relocation);
+  table_readers_.rekey(relocation);
   graph_.end_revision_batch();
 
   std::vector<CellNodeId> registered_again;
@@ -239,6 +288,15 @@ std::vector<CellNodeId> RecalcEngine::rekey_for_structural_edit_locked(std::uint
       registered_again.push_back(cell);
     }
   }
+  // A this-row reference resolves against the reader's own row, which the cell rule does not follow when the
+  // reader moves and its table does not.
+  for (const CellNodeId cell : this_row_readers_) {
+    CellNodeId moved = cell;
+    if (relocation.relocate(moved) && moved != cell) {
+      registered_again.push_back(moved);
+    }
+  }
+  (void)relocate_keys(this_row_readers_, relocation);
   sort_unique_cell_ids(registered_again);
   return registered_again;
 }

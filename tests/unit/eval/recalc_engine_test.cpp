@@ -16,7 +16,9 @@
 
 #include "calc_settings.h"
 #include "cell.h"
+#include "defined_name.h"
 #include "eval/builtin_names.h"
+#include "eval/dep_extractor.h"
 #include "eval/dep_graph.h"
 #include "eval/dynamic_read_log.h"
 #include "eval/function_registry.h"
@@ -2434,6 +2436,89 @@ TEST(StructuralRekey, BandDeleteRebuildsAWholeRowRectangleACellMovesInto) {
             after.recalc_engine().structural_digest_for_testing());
   std::uint64_t visited = 0U;
   EXPECT_TRUE(before.recalc_engine().dep_graph().has_cycle(&visited));
+}
+
+// A workbook with a book-scoped `Rate` (Sheet1!A1), a `Fn` LAMBDA, and a table `T` on Sheet2 A1:B40 with
+// columns X and Y, then `formulas`.
+Workbook WorkbookWithNamesAndTable(const std::vector<FormulaAt>& formulas) {
+  Workbook wb = Workbook::create();
+  wb.add_sheet("Sheet2");
+  std::vector<DefinedName> names;
+  names.push_back(DefinedName{"Rate", "=Sheet1!$A$1", -1, false, ""});
+  names.push_back(DefinedName{"Fn", "=LAMBDA(x,x+1)", -1, false, ""});
+  wb.set_defined_names(std::move(names));
+  TableMetadata table;
+  table.id = 1;
+  table.name = "T";
+  table.display_name = "T";
+  table.ref = "A1:B40";
+  table.sheet_index = 1;
+  table.header_row = true;
+  for (const char* column : {"X", "Y"}) {
+    TableColumn entry;
+    entry.id = static_cast<std::uint32_t>(table.columns.size() + 1U);
+    entry.name = column;
+    table.columns.push_back(std::move(entry));
+  }
+  std::vector<TableMetadata> tables;
+  tables.push_back(std::move(table));
+  wb.set_tables(std::move(tables));
+  for (const FormulaAt& formula : formulas) {
+    EXPECT_TRUE(static_cast<bool>(wb.set_cell_formula(formula.sheet, formula.row, formula.col, formula.text)))
+        << formula.text;
+  }
+  return wb;
+}
+
+TEST(StructuralRekey, NameReadersAreFoundByScope) {
+  Workbook wb = WorkbookWithNamesAndTable({{0U, 0U, 1U, "=Rate*2"},
+                                           {1U, 0U, 1U, "=Sheet1!Rate"},
+                                           {0U, 1U, 1U, "=[0]!Rate"},
+                                           {0U, 2U, 1U, "=Other+1"},
+                                           {0U, 3U, 1U, "=Fn(1)+SUM(A1:A3)"},
+                                           {0U, 4U, 1U, "=T[X]"}});
+  RecalcEngine& engine = wb.recalc_engine();
+  const std::string rate = name_record_key("RATE");
+  const CellNodeId b1{0U, 0U, 1U};
+  const CellNodeId b2{0U, 1U, 1U};
+  const CellNodeId sheet2_b1{1U, 0U, 1U};
+  EXPECT_EQ(engine.dependents_of_names({NameRefKey{NameRefKey::kBookScope, rate}}),
+            (std::vector<CellNodeId>{b1, b2, sheet2_b1}));
+  EXPECT_EQ(engine.dependents_of_names({NameRefKey{0, rate}}), (std::vector<CellNodeId>{b1, b2, sheet2_b1}));
+  EXPECT_EQ(engine.dependents_of_names({NameRefKey{1, rate}}), (std::vector<CellNodeId>{b2}));
+  EXPECT_EQ(engine.dependents_of_names({NameRefKey{NameRefKey::kBookScope, name_record_key("other")}}),
+            (std::vector<CellNodeId>{CellNodeId{0U, 2U, 1U}}));
+  EXPECT_EQ(engine.dependents_of_names({NameRefKey{0, name_record_key("Fn")}}),
+            (std::vector<CellNodeId>{CellNodeId{0U, 3U, 1U}}));
+  EXPECT_TRUE(engine.dependents_of_names({NameRefKey{0, name_record_key("SUM")}}).empty())
+      << "a call name that resolves to no defined name is not recorded";
+  EXPECT_EQ(engine.dependents_of_tables({name_record_key("t")}), (std::vector<CellNodeId>{CellNodeId{0U, 4U, 1U}}));
+
+  engine.unregister_formula(b1);
+  EXPECT_EQ(engine.dependents_of_names({NameRefKey{NameRefKey::kBookScope, rate}}),
+            (std::vector<CellNodeId>{b2, sheet2_b1}));
+  engine.unregister_formula(sheet2_b1);
+  engine.unregister_formula(b2);
+  EXPECT_TRUE(engine.dependents_of_names({NameRefKey{NameRefKey::kBookScope, rate}}).empty());
+}
+
+TEST(StructuralRekey, MovedThisRowReadersRegisterAgain) {
+  // D25 reads T[@Y] on Sheet2, which the insert on Sheet1 leaves in place: the reader moves to D27 and now
+  // reads Sheet2!B27, which the cell rule does not give. E30 reads a name and moves by the cell rule.
+  Workbook before = WorkbookWithNamesAndTable({{0U, 24U, 3U, "=T[@Y]"}, {0U, 29U, 4U, "=Rate+T[X]"}});
+  Workbook after = WorkbookWithNamesAndTable({{0U, 26U, 3U, "=T[@Y]"}, {0U, 31U, 4U, "=Rate+T[X]"}});
+  StructuralEdit edit;
+  edit.index = 9U;
+  edit.count = 2U;
+  edit.row_axis = true;
+
+  const std::vector<CellNodeId> again = before.recalc_engine().rekey_for_structural_edit(0U, edit, {}, {});
+  EXPECT_EQ(again, (std::vector<CellNodeId>{CellNodeId{0U, 26U, 3U}}));
+  RegisterAgainAndFinish(before, after, again);
+  EXPECT_EQ(before.recalc_engine().structural_digest_for_testing(),
+            after.recalc_engine().structural_digest_for_testing());
+  EXPECT_EQ(before.recalc_engine().dependents_of_names({NameRefKey{0, name_record_key("Rate")}}),
+            (std::vector<CellNodeId>{CellNodeId{0U, 31U, 4U}}));
 }
 
 TEST(StructuralRekey, TranslatedRectanglesMayTakeEachOthersOldExtent) {

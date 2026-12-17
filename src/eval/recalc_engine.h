@@ -56,6 +56,7 @@
 #include "eval/dynamic_read_log.h"
 #include "eval/iterative_solver.h"
 #include "eval/range_dep_index.h"
+#include "eval/reader_key_index.h"
 #include "eval/recalc_reentry.h"
 #include "eval/spill_committer.h"
 #include "eval/spill_potential.h"
@@ -268,10 +269,17 @@ class RecalcEngine {
     /// move. The caller has already unregistered every formula the edit removes. `reregister` (old keys) are
     /// the formulas whose dependencies do not move by the cell rule; their registrations are dropped here.
     /// `rewritten` (old keys) are the formulas whose text the edit rewrote; their learned edges are dropped.
-    /// Returns the new keys of `reregister` in `CellNodeIdOrder`, for the caller to register after the move.
+    /// Returns, in `CellNodeIdOrder`, the new keys of `reregister` and of every moved formula that reads a
+    /// `[#This Row]` structured reference, for the caller to register after the move.
     std::vector<CellNodeId> rekey_for_structural_edit(std::uint16_t sheet_id, const StructuralEdit& edit,
                                                       const std::vector<CellNodeId>& reregister,
                                                       const std::vector<CellNodeId>& rewritten) const;
+    /// The formulas whose registration looked up any of `names`, in `CellNodeIdOrder`. A `[0]!Name` lookup
+    /// matches every scope of its name.
+    std::vector<CellNodeId> dependents_of_names(const std::vector<NameRefKey>& names) const;
+    /// The formulas whose registration named any of `tables` (`name_record_key` spellings), in
+    /// `CellNodeIdOrder`.
+    std::vector<CellNodeId> dependents_of_tables(const std::vector<std::string>& tables) const;
     /// After the physical move and the caller's registrations: rebuilds the formula-cell edges of every kept
     /// rectangle the edit moved cells inside.
     void finish_structural_edit(const Workbook& workbook) const;
@@ -304,11 +312,14 @@ class RecalcEngine {
                                                     const std::vector<CellNodeId>& reregister,
                                                     const std::vector<CellNodeId>& rewritten);
   void finish_structural_edit(const Workbook& workbook);
+  /// Locking forms of `LockedMutator::dependents_of_names` / `dependents_of_tables`.
+  std::vector<CellNodeId> dependents_of_names(const std::vector<NameRefKey>& names) const;
+  std::vector<CellNodeId> dependents_of_tables(const std::vector<std::string>& tables) const;
 
   /// One sorted line per registered fact: authored and footprint edges (a range node named by its rectangle),
   /// rectangles with their owners, referenced cells, volatiles, spill producers, external-name and
-  /// thread-affine callers and 3-D span owners. Two engines that registered the same formulas at the same
-  /// cells agree on it, whatever order or history built them.
+  /// thread-affine callers, 3-D span owners, name and table records and this-row readers. Two engines that registered
+  /// the same formulas at the same cells agree on it, whatever order or history built them.
   std::string structural_digest_for_testing() const;
 
   /// Drops only the outgoing dep-graph edges of `cell` (the cells it
@@ -657,6 +668,8 @@ class RecalcEngine {
   void mark_range_dependents_dirty_locked(const CellRangeDependency& range);
   bool should_count_dirty_mark_locked() const noexcept;
   void reset_graph_locked();
+  std::vector<CellNodeId> dependents_of_names_locked(const std::vector<NameRefKey>& names) const;
+  std::vector<CellNodeId> dependents_of_tables_locked(const std::vector<std::string>& tables) const;
   /// Takes the cycle state while the engine lock is held.
   std::vector<CycleCellState> take_cycle_state_locked();
   /// Replaces cycle state while the engine lock is held.
@@ -952,6 +965,10 @@ class RecalcEngine {
   // Formula cells with `ExtractedDeps::host_thread_affine`; the parallel
   // scheduler runs their components on the calling thread.
   std::unordered_set<CellNodeId, CellNodeIdHash> host_thread_affine_cells_;
+  // `ExtractedDeps::names`, `tables` and `reads_this_row`, which a structural edit consults.
+  ReaderKeyIndex name_readers_;
+  ReaderKeyIndex table_readers_;
+  std::unordered_set<CellNodeId, CellNodeIdHash> this_row_readers_;
   // See `host_failure_log`; written from evaluation threads under its own lock.
   mutable HostFailureLog host_failures_;
   DirtySet dirty_;

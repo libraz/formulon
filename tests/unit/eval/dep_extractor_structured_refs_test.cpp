@@ -300,5 +300,28 @@ TEST(DepExtractor, StructuredRefHeadersOnHeaderlessTableSilentSkip) {
   EXPECT_TRUE(deps.cell_deps.empty());
 }
 
+TEST(DepExtractor, RecordsEveryNamedTableAndTheThisRowSpecifier) {
+  Workbook wb = Workbook::create();
+  std::vector<TableMetadata> tables;
+  tables.push_back(MakeTable("Sales", "A1:C10", /*sheet_index=*/0, /*header_row=*/true, /*totals_row=*/false,
+                             {"Region", "Amount", "Date"}));
+  wb.set_tables(std::move(tables));
+
+  Arena arena;
+  const parser::AstNode* plain = ParseFormula("SUM(Sales[Amount])+COUNT(Missing[Col])", arena);
+  ASSERT_NE(plain, nullptr);
+  const ExtractedDeps plain_deps = extract_deps(*plain, CellNodeId{0U, 4U, 4U}, wb);
+  EXPECT_EQ(plain_deps.tables, (std::vector<std::string>{name_record_key("Sales"), name_record_key("Missing")}));
+  EXPECT_FALSE(plain_deps.reads_this_row);
+
+  // Outside the data rows the reference resolves to nothing, but the reader still carries the flag.
+  const parser::AstNode* this_row = ParseFormula("SALES[@Amount]", arena);
+  ASSERT_NE(this_row, nullptr);
+  const ExtractedDeps this_row_deps = extract_deps(*this_row, CellNodeId{0U, 20U, 4U}, wb);
+  EXPECT_EQ(this_row_deps.tables, (std::vector<std::string>{name_record_key("Sales")}));
+  EXPECT_TRUE(this_row_deps.reads_this_row);
+  EXPECT_TRUE(this_row_deps.cell_deps.empty());
+}
+
 }  // namespace
 }  // namespace formulon::eval

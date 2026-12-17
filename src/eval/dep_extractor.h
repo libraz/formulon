@@ -57,6 +57,8 @@
 #define FORMULON_EVAL_DEP_EXTRACTOR_H_
 
 #include <cstdint>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include "eval/dep_graph.h"
@@ -129,6 +131,26 @@ struct ThreeDSheetSpanDependency {
   }
 };
 
+/// A defined-name lookup the extraction consulted: the scope searched and the
+/// spelling under `name_record_key`. `scope` is a sheet id, `kBookScope` for
+/// the workbook, or `kAnyScope` for `[0]!Name`, which resolves in any scope.
+struct NameRefKey {
+  static constexpr std::int32_t kBookScope = -1;
+  static constexpr std::int32_t kAnyScope = -2;
+
+  std::int32_t scope = kBookScope;
+  std::string name;
+
+  friend bool operator==(const NameRefKey& lhs, const NameRefKey& rhs) noexcept {
+    return lhs.scope == rhs.scope && lhs.name == rhs.name;
+  }
+};
+
+/// The key a name or table spelling is recorded under: its wide fold
+/// (`sheet_names::wide_key`), or its bytes when it is not well-formed UTF-8.
+/// Two spellings the workbook's name or table lookup can match share it.
+std::string name_record_key(std::string_view spelling);
+
 /// `is_volatile` is true only when any function-call node in the AST names
 /// one of the nine Excel Volatile functions. Full-row / full-column refs use
 /// `range_deps` instead.
@@ -150,6 +172,17 @@ struct ExtractedDeps {
   /// True when a call reaches a registered host function that is not
   /// thread-safe, so the formula must run on the calling thread.
   bool host_thread_affine = false;
+  /// Every defined-name lookup an explicit name reference made, resolved or
+  /// not, and every call-name lookup that found a name. Covers names reached
+  /// through other names and named LAMBDAs. Unqualified and sheet-qualified
+  /// lookups record their scope and the workbook scope.
+  std::vector<NameRefKey> names;
+  /// `name_record_key` of every table a structured reference names, resolved
+  /// or not, including those reached through names.
+  std::vector<std::string> tables;
+  /// True when a structured reference reached carries `[#This Row]`, so its
+  /// rectangle follows the reading cell's row.
+  bool reads_this_row = false;
 };
 
 /// Walks `node` and reports the cell dependencies and volatility status of

@@ -437,6 +437,7 @@ set(FORMULON_CORE_SOURCES
   src/eval/dep_extractor.cpp
   src/eval/defined_name_resolve.cpp
   src/eval/range_dep_index.cpp
+  src/eval/reader_key_index.cpp
   src/eval/iterative_solver.cpp
   src/eval/host_call.cpp
   src/eval/host_functions.cpp

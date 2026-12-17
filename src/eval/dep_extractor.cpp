@@ -8,8 +8,10 @@
 #include <cstdint>
 #include <iterator>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "defined_name.h"
@@ -118,20 +120,52 @@ bool is_defined_name_ref(const parser::AstNode& node) {
   return node.kind() == parser::NodeKind::NameRef || parser::is_self_book_name_ref(node);
 }
 
+void record_name_key(WalkState& state, std::int32_t scope, std::string_view name) {
+  NameRefKey key{scope, name_record_key(name)};
+  std::vector<NameRefKey>& names = state.out->names;
+  if (std::find(names.begin(), names.end(), key) == names.end()) {
+    names.push_back(std::move(key));
+  }
+}
+
+// Records a lookup in `scope` that falls back to the workbook scope.
+void record_scoped_name_lookup(WalkState& state, std::int32_t scope, std::string_view name) {
+  record_name_key(state, scope, name);
+  record_name_key(state, NameRefKey::kBookScope, name);
+}
+
 // The definition a `NameRef` denotes: `Sheet1!Name` in Sheet1's scope, an
-// unqualified name in the formula's own.
-const DefinedName* find_name_ref_definition(const parser::AstNode& name_ref, const WalkState& state) {
+// unqualified name in the formula's own. Records the lookup, hit or miss.
+const DefinedName* find_name_ref_definition(const parser::AstNode& name_ref, WalkState& state) {
   if (name_ref.kind() == parser::NodeKind::ExternalRef) {
     // Only `[0]!Name` names a definition of this workbook.
-    return parser::is_self_book_name_ref(name_ref)
-               ? find_self_book_defined_name(*state.workbook, name_ref.as_external_ref_name())
-               : nullptr;
+    if (!parser::is_self_book_name_ref(name_ref)) {
+      return nullptr;
+    }
+    record_name_key(state, NameRefKey::kAnyScope, name_ref.as_external_ref_name());
+    return find_self_book_defined_name(*state.workbook, name_ref.as_external_ref_name());
   }
   const std::string_view sheet = name_ref.as_name_sheet();
   if (!sheet.empty()) {
-    return find_sheet_defined_name(*state.workbook, sheet, name_ref.as_name());
+    const std::size_t sheet_id = state.workbook->sheet_index_by_name(sheet);
+    if (sheet_id >= state.workbook->sheet_count()) {
+      return nullptr;
+    }
+    record_scoped_name_lookup(state, static_cast<std::int32_t>(sheet_id), name_ref.as_name());
+    return find_defined_name(*state.workbook, static_cast<std::uint16_t>(sheet_id), name_ref.as_name());
   }
+  record_scoped_name_lookup(state, state.name_scope_sheet_id, name_ref.as_name());
   return find_defined_name(*state.workbook, state.name_scope_sheet_id, name_ref.as_name());
+}
+
+// The definition an unqualified call name denotes; records the lookup only on a hit, since a call name that
+// resolves to nothing is a built-in or host call on every registration path.
+const DefinedName* find_call_name_definition(std::string_view name, WalkState& state) {
+  const DefinedName* def = find_defined_name(*state.workbook, state.name_scope_sheet_id, name);
+  if (def != nullptr) {
+    record_scoped_name_lookup(state, state.name_scope_sheet_id, name);
+  }
+  return def;
 }
 
 bool lambda_is_active(const parser::AstNode* lambda, const WalkState& state) noexcept {
@@ -446,7 +480,7 @@ bool walk_callable_arg(const parser::AstNode& arg, WalkState& state, const Defer
 // volatile. A calculated column's own formula may reference a volatile
 // function, but that volatility lives on the column's home cell and is
 // the dep extractor's concern when *that* cell is registered, not here.
-bool structured_ref_rect(const parser::AstNode& node, const WalkState& state, std::uint16_t* out_sheet_id,
+bool structured_ref_rect(const parser::AstNode& node, WalkState& state, std::uint16_t* out_sheet_id,
                          DeclaredRect* out_rect) {
   const std::string_view table_name = node.as_structured_ref_table();
   const std::string_view payload = node.as_structured_ref_column();
@@ -457,6 +491,18 @@ bool structured_ref_rect(const parser::AstNode& node, const WalkState& state, st
   }
   StructuredRefSelector sel = std::move(sel_or).value();
   sel.table_name = table_name;
+  // Recorded before resolving: an edit that moves the table, adds a column or moves this reader into the
+  // data rows can make a reference resolve that does not now.
+  if (!table_name.empty()) {
+    std::string key = name_record_key(table_name);
+    std::vector<std::string>& tables = state.out->tables;
+    if (std::find(tables.begin(), tables.end(), key) == tables.end()) {
+      tables.push_back(std::move(key));
+    }
+  }
+  if ((sel.payload.specifiers & parser::StructuredRefSpecifiers::kThisRow) != 0U) {
+    state.out->reads_this_row = true;
+  }
 
   auto rect_or = resolve_structured_ref(sel, *state.workbook, state.current_row);
   if (!rect_or) {
@@ -520,8 +566,7 @@ std::optional<Footprint> reference_footprint(const parser::AstNode& node, WalkSt
 // (the `:` fails if one is picked) and are skipped.
 std::optional<Footprint> call_footprint(const parser::AstNode& node, WalkState& state) {
   const std::string_view name = node.as_call_name();
-  if (lookup_lexical(name, state) != nullptr ||
-      find_defined_name(*state.workbook, state.name_scope_sheet_id, name) != nullptr ||
+  if (lookup_lexical(name, state) != nullptr || find_call_name_definition(name, state) != nullptr ||
       VolatileTracker::is_dynamic_reference_function(name) || !is_reference_call_name(name)) {
     return std::nullopt;
   }
@@ -899,8 +944,7 @@ void walk_call(const parser::AstNode& node, WalkState& state) {
   const bool in_position_only = state.position_only_call;
   state.position_only_call = false;
   const WalkState::LexicalBinding* lexical = lookup_lexical(node.as_call_name(), state);
-  const DefinedName* defined =
-      lexical == nullptr ? find_defined_name(*state.workbook, state.name_scope_sheet_id, node.as_call_name()) : nullptr;
+  const DefinedName* defined = lexical == nullptr ? find_call_name_definition(node.as_call_name(), state) : nullptr;
   const bool builtin = lexical == nullptr && defined == nullptr;
   // Read before the arguments are walked: a LET among them grows the stack.
   const parser::AstNode* lexical_lambda = lexical != nullptr ? lexical->lambda : nullptr;
@@ -1158,6 +1202,11 @@ void walk(const parser::AstNode& node, WalkState& state) {
 }
 
 }  // namespace
+
+std::string name_record_key(std::string_view spelling) {
+  std::optional<std::string> wide = sheet_names::wide_key(spelling);
+  return wide ? std::move(*wide) : std::string(spelling);
+}
 
 ExtractedDeps extract_deps(const parser::AstNode& node, CellNodeId formula_cell, const Workbook& workbook) {
   ExtractedDeps deps;
