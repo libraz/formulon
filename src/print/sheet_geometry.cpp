@@ -168,14 +168,5 @@ double row_offset_pt(const Sheet& sheet, std::uint32_t row, const ColumnWidthMod
   return offset;
 }
 
-RectPt cell_rect_pt(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const ColumnWidthModel& model) {
-  RectPt rect;
-  rect.x = column_offset_pt(sheet, col, model);
-  rect.y = row_offset_pt(sheet, row, model);
-  rect.width = effective_column_width_pt(sheet, col, model);
-  rect.height = effective_row_height_pt(sheet, row, model);
-  return rect;
-}
-
 }  // namespace print
 }  // namespace formulon

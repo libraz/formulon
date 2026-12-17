@@ -429,7 +429,7 @@ TEST(SheetGeometry, RowOffsetUsesFirstUnsortedDuplicateOverrideOnce) {
   EXPECT_DOUBLE_EQ(row_offset_pt(sheet, 6U, model), expected);
 }
 
-TEST(SheetGeometry, CellRectHasTopLeftOriginAndSkipsHiddenTracks) {
+TEST(SheetGeometry, OffsetsAndExtentsHaveTopLeftOriginAndSkipHiddenTracks) {
   Workbook wb = Workbook::create();
   Sheet& sheet = wb.sheet(0);
   AddColumn(&sheet, 1, 1, 10.0, false);
@@ -438,24 +438,21 @@ TEST(SheetGeometry, CellRectHasTopLeftOriginAndSkipsHiddenTracks) {
   AddRow(&sheet, 2, 0.0, true);
   const ColumnWidthModel model = resolve_column_width_model(wb, wb.excel_profile(), GeometryMode::kDisplay);
 
-  const RectPt a1 = cell_rect_pt(sheet, 0, 0, model);
-  EXPECT_DOUBLE_EQ(a1.x, 0.0);
-  EXPECT_DOUBLE_EQ(a1.y, 0.0);
-  EXPECT_DOUBLE_EQ(a1.width, kStandardColPt);
-  EXPECT_DOUBLE_EQ(a1.height, kDisplayRowPt);
+  EXPECT_DOUBLE_EQ(column_offset_pt(sheet, 0, model), 0.0);
+  EXPECT_DOUBLE_EQ(row_offset_pt(sheet, 0, model), 0.0);
+  EXPECT_DOUBLE_EQ(effective_column_width_pt(sheet, 0, model), kStandardColPt);
+  EXPECT_DOUBLE_EQ(effective_row_height_pt(sheet, 0, model), kDisplayRowPt);
 
   // D4: column C is hidden (zero width) and row 3 is hidden (zero height).
-  const RectPt d4 = cell_rect_pt(sheet, 3, 3, model);
   const double col_a = kStandardColPt;
   const double col_b = 52.5;
-  EXPECT_DOUBLE_EQ(d4.x, col_a + col_b);
-  EXPECT_DOUBLE_EQ(d4.y, kDisplayRowPt + 30.0);
-  EXPECT_DOUBLE_EQ(d4.width, col_a);
-  EXPECT_DOUBLE_EQ(d4.height, kDisplayRowPt);
+  EXPECT_DOUBLE_EQ(column_offset_pt(sheet, 3, model), col_a + col_b);
+  EXPECT_DOUBLE_EQ(row_offset_pt(sheet, 3, model), kDisplayRowPt + 30.0);
+  EXPECT_DOUBLE_EQ(effective_column_width_pt(sheet, 3, model), col_a);
+  EXPECT_DOUBLE_EQ(effective_row_height_pt(sheet, 3, model), kDisplayRowPt);
 
-  const RectPt hidden = cell_rect_pt(sheet, 2, 2, model);
-  EXPECT_DOUBLE_EQ(hidden.width, 0.0);
-  EXPECT_DOUBLE_EQ(hidden.height, 0.0);
+  EXPECT_DOUBLE_EQ(effective_column_width_pt(sheet, 2, model), 0.0);
+  EXPECT_DOUBLE_EQ(effective_row_height_pt(sheet, 2, model), 0.0);
 }
 
 }  // namespace

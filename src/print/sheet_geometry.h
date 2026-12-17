@@ -56,9 +56,6 @@ double column_offset_pt(const Sheet& sheet, std::uint32_t col, const ColumnWidth
 /// Distance from the sheet's top edge to the top edge of row `row` under `model`.
 double row_offset_pt(const Sheet& sheet, std::uint32_t row, const ColumnWidthModel& model);
 
-/// The rectangle of cell (`row`, `col`), 0-based, in points.
-RectPt cell_rect_pt(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const ColumnWidthModel& model);
-
 }  // namespace print
 }  // namespace formulon
 
