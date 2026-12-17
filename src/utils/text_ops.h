@@ -85,6 +85,10 @@ std::string encode_utf8_codepoint(std::uint32_t codepoint);
 /// Appends `encode_utf8_codepoint(codepoint)` to `out`.
 void append_utf8_codepoint(std::string& out, std::uint32_t codepoint);
 
+/// True when `text` carries a lone surrogate in its 3-byte form (ED A0..BF),
+/// as text read from a file can.
+bool contains_lone_surrogate(std::string_view text) noexcept;
+
 /// Result of decoding the first UTF-8 codepoint in a byte sequence.
 /// `valid` is false when `text` is empty or the leading bytes form a
 /// malformed / truncated sequence.

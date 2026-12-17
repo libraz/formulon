@@ -55,6 +55,7 @@
 #include "parser/ast.h"
 #include "utils/arena.h"
 #include "utils/status_macros.h"
+#include "utils/text_ops.h"
 #include "utils/utf8_length.h"
 #include "value.h"
 
@@ -200,6 +201,10 @@ bool resolve_text_arg(const parser::AstNode& node, Arena& arena, const FunctionR
     out.is_array = false;
     out.scalar = std::move(t.value());
     out.array = nullptr;
+  }
+  if (!out.is_array && contains_lone_surrogate(out.scalar)) {
+    out_err = Value::error(ErrorCode::Value);
+    return false;
   }
   return true;
 }
@@ -376,6 +381,9 @@ Value broadcast_over_text(const ArrayValue* in, Arena& arena, PerCell&& per_cell
           return cell;
         }
         ASSIGN_OR_RETURN_WITH(auto t, coerce_to_text(cell), Value::error);
+        if (contains_lone_surrogate(t)) {
+          return Value::error(ErrorCode::Value);
+        }
         const std::string subject = std::move(t);
         return per_cell(std::string_view(subject));
       },

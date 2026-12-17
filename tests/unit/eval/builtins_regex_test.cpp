@@ -29,6 +29,7 @@
 #include "parser/parser.h"
 #include "sheet.h"
 #include "test_eval_helpers.h"
+#include "util/test_eval_helpers.h"
 #include "utils/arena.h"
 #include "value.h"
 #include "workbook.h"
@@ -1108,6 +1109,40 @@ TEST(RegexMatchLimit, TripleNestedQuantifierUnderTheLimitIsFalse) {
   const Value v = EvalSource("=REGEXTEST(REPT(\"a\",9)&\"!\",\"(((a+)+)+)+$\")");
   ASSERT_TRUE(v.is_boolean()) << v.debug_to_string();
   EXPECT_FALSE(v.as_boolean());
+}
+
+// ---------------------------------------------------------------------------
+// Lone surrogates
+// ---------------------------------------------------------------------------
+
+// A subject carrying a lone surrogate (as a file can store one) is #VALUE!
+// in every REGEX* function, as in Mac Excel; a valid pair still matches.
+TEST(RegexSurrogate, LoneSurrogateSubjectIsValueError) {
+  const std::string high = "ab\xED\xA0\xBD";
+  const std::string low =
+      "\xED\xB8\x80"
+      "cd";
+  const char* formulas[] = {"=REGEXTEST(A1,\"b\")", "=REGEXEXTRACT(A1,\"b\")", "=REGEXREPLACE(A1,\"b\",\"x\")",
+                            "=REGEXTEST(A1:A2,\"b\")"};
+  for (const std::string& text : {high, low}) {
+    for (const char* formula : formulas) {
+      Workbook wb = Workbook::create();
+      ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(0U, 0U, 0U, text)));
+      ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(0U, 1U, 0U, "b")));
+      const Value v = formulon::test::EvalSourceIn(formula, wb, wb.sheet(0));
+      const Value first = v.is_array() ? v.as_array()->cells[0] : v;
+      ASSERT_TRUE(first.is_error()) << formula;
+      EXPECT_EQ(first.as_error(), ErrorCode::Value) << formula;
+      if (v.is_array()) {
+        EXPECT_TRUE(v.as_array()->cells[1].is_boolean()) << formula;
+      }
+    }
+  }
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(0U, 0U, 0U, "b\xF0\x9F\x98\x80")));
+  const Value v = formulon::test::EvalSourceIn("=REGEXREPLACE(A1,\"b\",\"x\")", wb, wb.sheet(0));
+  ASSERT_TRUE(v.is_text());
+  EXPECT_EQ(std::string(v.as_text()), "x\xF0\x9F\x98\x80");
 }
 
 }  // namespace

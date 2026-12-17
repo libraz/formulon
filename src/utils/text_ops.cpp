@@ -146,6 +146,16 @@ std::string encode_utf8_codepoint(std::uint32_t codepoint) {
   return out;
 }
 
+bool contains_lone_surrogate(std::string_view text) noexcept {
+  // 0xED is only ever a lead byte, so a match cannot start inside another sequence.
+  for (std::size_t i = 0; i + 1U < text.size(); ++i) {
+    if (static_cast<unsigned char>(text[i]) == 0xEDu && (static_cast<unsigned char>(text[i + 1U]) & 0xE0u) == 0xA0u) {
+      return true;
+    }
+  }
+  return false;
+}
+
 std::uint32_t decode_utf8_step(std::string_view text, std::size_t i, std::size_t* out_bytes) noexcept {
   // Pre-bounds check: callers (e.g. the byte-mode wildcard matcher) may
   // probe positions past the end. Returning U+FFFD with a zero-byte

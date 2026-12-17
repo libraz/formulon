@@ -240,6 +240,14 @@ TEST(TextOpsEncodeUtf8, CodepointFormKeepsSurrogatesAndReplacesOutOfRange) {
   EXPECT_EQ(out, "x\xED\xB0\x80");
 }
 
+TEST(TextOpsLoneSurrogate, FindsTheThreeByteSurrogateFormOnly) {
+  EXPECT_FALSE(contains_lone_surrogate(""));
+  EXPECT_FALSE(contains_lone_surrogate("a\xF0\x9F\x98\x80\xED\x9F\xBF"));  // pair, U+D7FF
+  EXPECT_FALSE(contains_lone_surrogate("\xED"));
+  EXPECT_TRUE(contains_lone_surrogate("ab\xED\xA0\xBD"));
+  EXPECT_TRUE(contains_lone_surrogate("\xED\xBF\xBFz"));
+}
+
 // ---------------------------------------------------------------------------
 // decode_first_utf8_codepoint
 // ---------------------------------------------------------------------------
