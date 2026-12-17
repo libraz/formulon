@@ -473,6 +473,64 @@ TEST(RecalcEngineThreadSafety, ParallelRecalcSerialisesAgainstRemoveSheetTransac
   }
 }
 
+TEST(RecalcEngineThreadSafety, BlockedPivotSettleSerialisesAgainstRemoveSheet) {
+  constexpr int kRacePasses = 16;
+  Workbook wb = Workbook::create_empty();
+  wb.add_sheet("Drop");
+  wb.add_sheet("Survivor");
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 0U, Value::number(1.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(1U, 0U, 3U, "=Drop!A1*2")));
+  // The report anchored at A3 needs A3:B6; the value at B5 holds it blocked through every settle.
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(1U, 4U, 1U, "blocker")));
+  wb.add_pivot_cache(BuildRacePivotCache(21U, "Survivor"));
+  std::unique_ptr<pivot::PivotTable> table = BuildRacePivotTable(21U);
+  table->set_anchor(2U, 0U, 1U, 1U);
+  wb.sheet(1).add_pivot_table(std::move(table));
+  ASSERT_TRUE(static_cast<bool>(wb.project_pivot(1U, 0U, ReportPlacement::kBlock)));
+  ASSERT_TRUE(wb.sheet(1U).pivot_tables()[0]->blocked().has_value());
+
+  SchedulerConfig cfg;
+  cfg.num_threads = 4U;
+  std::atomic<int> ready{0};
+  std::atomic<bool> go{false};
+  std::atomic<int> failures{0};
+  const auto barrier = [&] {
+    ready.fetch_add(1, std::memory_order_acq_rel);
+    while (!go.load(std::memory_order_acquire)) {
+      std::this_thread::yield();
+    }
+  };
+  std::thread recalc_thread([&] {
+    barrier();
+    for (int pass = 0; pass < kRacePasses; ++pass) {
+      if (!static_cast<bool>(wb.recalc_parallel(default_registry(), cfg, nullptr))) {
+        failures.fetch_add(1, std::memory_order_relaxed);
+      }
+    }
+  });
+  std::thread remove_thread([&] {
+    barrier();
+    if (!static_cast<bool>(wb.remove_sheet(0U))) {
+      failures.fetch_add(1, std::memory_order_relaxed);
+    }
+  });
+  while (ready.load(std::memory_order_acquire) != 2) {
+    std::this_thread::yield();
+  }
+  go.store(true, std::memory_order_release);
+  recalc_thread.join();
+  remove_thread.join();
+
+  EXPECT_EQ(failures.load(std::memory_order_relaxed), 0);
+  ASSERT_EQ(wb.sheet_count(), 1U);
+  ASSERT_EQ(wb.sheet(0U).pivot_tables().size(), 1U);
+  EXPECT_TRUE(wb.sheet(0U).pivot_tables()[0]->blocked().has_value());
+  const Value anchor = wb.sheet(0U).resolve_cell_value(2U, 0U);
+  ASSERT_TRUE(anchor.is_error());
+  EXPECT_EQ(anchor.as_error(), ErrorCode::Spill);
+  EXPECT_EQ(wb.sheet(0U).resolve_cell_value(4U, 1U).as_text(), "blocker");
+}
+
 TEST(RecalcEngineThreadSafety, ParallelRecalcSerialisesAgainstDefinedNameUpdate) {
   constexpr int kRacePasses = 128;
   Workbook wb = Workbook::create();

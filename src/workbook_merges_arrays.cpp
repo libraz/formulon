@@ -254,6 +254,10 @@ Expected<void, Error> Workbook::add_merge(std::size_t sheet_index, MergeRange me
 
 void Workbook::put_merge(std::size_t sheet_index, const MergeRange& merge) {
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
+  put_merge_locked(sheet_index, merge);
+}
+
+void Workbook::put_merge_locked(std::size_t sheet_index, const MergeRange& merge) {
   const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
   sheets_[sheet_index].add_merge(merge);
   // A merge added over a committed spill becomes a blocker for the next
@@ -279,13 +283,17 @@ Expected<void, Error> Workbook::remove_merges_intersecting(std::size_t sheet_ind
   if (auto checked = check_remove_merges_intersecting(sheet_index, merge); !checked) {
     return checked.error().code == FormulonErrorCode::kNotFound ? Expected<void, Error>::Ok() : checked;
   }
+  remove_merges_intersecting_locked(sheet_index, merge);
+  return Expected<void, Error>::Ok();
+}
+
+void Workbook::remove_merges_intersecting_locked(std::size_t sheet_index, const MergeRange& merge) {
   const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
   const std::vector<MergeRange> removed = sheets_[sheet_index].remove_merges_intersecting(normalized(merge));
   for (const MergeRange& erased : removed) {
     mark_spill_anchors_intersecting_merge(mutator, sheet_index, sheets_, erased,
                                           &Sheet::blocked_spill_anchors_intersecting);
   }
-  return Expected<void, Error>::Ok();
 }
 
 Expected<void, Error> Workbook::check_remove_merge_at(std::size_t sheet_index, std::size_t index) const {

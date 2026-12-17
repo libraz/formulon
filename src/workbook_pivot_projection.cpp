@@ -18,11 +18,11 @@
 //
 // @size-budget: 17 KB
 
-#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <utility>
@@ -31,6 +31,7 @@
 #include "auto_filter.h"
 #include "eval/eval_profile_scope.h"
 #include "eval/pivot_formula.h"
+#include "eval/recalc_engine.h"
 #include "io/styles_writer.h"
 #include "merge_range.h"
 #include "parser/ast_format.h"
@@ -255,21 +256,6 @@ std::vector<ProjectedCell> project_cells(const pivot::PivotTable& table, const p
   return out;
 }
 
-// Removes the merges on the sheet that sit wholly inside `extent`.
-Expected<void, Error> remove_merges_within(Workbook& wb, std::size_t sheet_index, const MergeRange& extent) {
-  std::vector<MergeRange> inside;
-  for (const MergeRange& merge : wb.sheet(sheet_index).merges()) {
-    const MergeRange m = normalized(merge);
-    if (contains(extent, m)) {
-      inside.push_back(m);
-    }
-  }
-  for (const MergeRange& merge : inside) {
-    RETURN_IF_ERROR(wb.remove_merges_intersecting(sheet_index, merge));
-  }
-  return Expected<void, Error>::Ok();
-}
-
 // `Sheet!A1` for a message.
 std::string cell_name(const Sheet& sheet, std::uint32_t row, std::uint32_t col) {
   std::string out;
@@ -386,8 +372,28 @@ Expected<detail::PivotReportPlan, Error> detail::plan_pivot_report(Workbook& wb,
   return plan_pivot_report(wb, *wb.sheet(sheet_index).pivot_tables()[pivot_index]);
 }
 
+void Workbook::remove_merges_within_locked(std::size_t sheet_index, const MergeRange& extent) {
+  std::vector<MergeRange> inside;
+  for (const MergeRange& merge : sheets_[sheet_index].merges()) {
+    const MergeRange m = normalized(merge);
+    if (contains(extent, m)) {
+      inside.push_back(m);
+    }
+  }
+  for (const MergeRange& merge : inside) {
+    remove_merges_intersecting_locked(sheet_index, merge);
+  }
+}
+
 Expected<void, Error> Workbook::project_pivot(std::size_t sheet_index, std::size_t pivot_index,
                                               ReportPlacement placement) {
+  // A concurrent sheet removal moves `sheets_` under the engine mutex, so the whole projection holds it.
+  std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
+  return project_pivot_locked(sheet_index, pivot_index, placement);
+}
+
+Expected<void, Error> Workbook::project_pivot_locked(std::size_t sheet_index, std::size_t pivot_index,
+                                                     ReportPlacement placement) {
   ASSIGN_OR_RETURN(const detail::PivotReportPlan plan, detail::plan_pivot_report(*this, sheet_index, pivot_index));
   if (!plan.evaluated) {
     return Expected<void, Error>::Ok();
@@ -405,23 +411,24 @@ Expected<void, Error> Workbook::project_pivot(std::size_t sheet_index, std::size
     if (placement == ReportPlacement::kRefuse) {
       return placement_refusal(sheets_[sheet_index], occupant);
     }
-    return withhold_pivot_report(sheet_index, pivot_index, plan);
+    withhold_pivot_report_locked(sheet_index, pivot_index, plan);
+    return Expected<void, Error>::Ok();
   }
   std::vector<ProjectedCell> projected = project_cells(table, *cache, cells);
 
   // The previous report goes first: its merges, then its cells and the new range's.
-  RETURN_IF_ERROR(remove_merges_within(*this, sheet_index, old_extent));
-  erase_cells_in(sheet_index, old_extent);
+  remove_merges_within_locked(sheet_index, old_extent);
+  erase_cells_in_locked(sheet_index, old_extent);
   if (new_extent.has_value()) {
-    erase_cells_in(sheet_index, *new_extent);
+    erase_cells_in_locked(sheet_index, *new_extent);
   }
 
   std::map<std::string, std::uint32_t> xf_by_key;
   for (const ProjectedCell& cell : projected) {
     if (cell.value.is_text()) {
-      put_cell_text(sheet_index, cell.row, cell.col, cell.value.as_text());
+      put_cell_text_locked(sheet_index, cell.row, cell.col, cell.value.as_text());
     } else if (!cell.value.is_blank()) {
-      put_cell_value(sheet_index, cell.row, cell.col, cell.value);
+      put_cell_value_locked(sheet_index, cell.row, cell.col, cell.value);
     }
     if (!cell.format.empty()) {
       const CellXf xf = to_xf(cell.format);
@@ -430,7 +437,7 @@ Expected<void, Error> Workbook::project_pivot(std::size_t sheet_index, std::size
       if (it == xf_by_key.end()) {
         it = xf_by_key.emplace(std::move(key), intern_cell_xf(styles_, xf)).first;
       }
-      RETURN_IF_ERROR(set_cell_xf_index(sheet_index, cell.row, cell.col, it->second));
+      set_cell_xf_index_locked(sheet_index, cell.row, cell.col, it->second);
     }
   }
   if (cells.placeholder) {
@@ -442,7 +449,7 @@ Expected<void, Error> Workbook::project_pivot(std::size_t sheet_index, std::size
         CellXf xf;
         xf.border_index = io::intern_border(styles_, placeholder_border(r, c));
         xf.apply_border = true;
-        RETURN_IF_ERROR(set_cell_xf_index(sheet_index, cells.top + r, cells.left + c, intern_cell_xf(styles_, xf)));
+        set_cell_xf_index_locked(sheet_index, cells.top + r, cells.left + c, intern_cell_xf(styles_, xf));
       }
     }
   }
@@ -451,7 +458,7 @@ Expected<void, Error> Workbook::project_pivot(std::size_t sheet_index, std::size
   merges.clear();
   for (const PivotRect& merge : cells.merges) {
     // The report's own merges sit inside the pivot, which `add_merge` refuses.
-    put_merge(sheet_index, normalized(to_merge(merge)));
+    put_merge_locked(sheet_index, normalized(to_merge(merge)));
     merges.push_back(merge);
   }
   table.set_projected_extent(new_extent.has_value() ? std::optional<PivotRect>(to_rect(*new_extent)) : std::nullopt);
@@ -467,8 +474,8 @@ Expected<void, Error> Workbook::project_pivot(std::size_t sheet_index, std::size
   return Expected<void, Error>::Ok();
 }
 
-Expected<void, Error> Workbook::withhold_pivot_report(std::size_t sheet_index, std::size_t pivot_index,
-                                                      const detail::PivotReportPlan& plan) {
+void Workbook::withhold_pivot_report_locked(std::size_t sheet_index, std::size_t pivot_index,
+                                            const detail::PivotReportPlan& plan) {
   pivot::PivotTable& table = *sheets_[sheet_index].mutable_pivot_tables()[pivot_index];
   const std::uint32_t anchor_row = table.anchor_row();
   const std::uint32_t anchor_col = table.anchor_col();
@@ -479,14 +486,12 @@ Expected<void, Error> Workbook::withhold_pivot_report(std::size_t sheet_index, s
                                : detail::report_blocker_cause(*this, sheet_index, pivot_index, *plan.extent, own);
   const std::optional<StyleSlot> anchor_style = sheets_[sheet_index].cell_style_at(anchor_row, anchor_col);
   const std::uint32_t anchor_xf = anchor_style.has_value() ? anchor_style->xf : 0U;
-  RETURN_IF_ERROR(remove_merges_within(*this, sheet_index, own));
-  // Nothing below fails: the old report's cells go, the anchor keeps its format and shows the error.
-  erase_cells_in(sheet_index, own);
-  put_cell_value(sheet_index, anchor_row, anchor_col, Value::error(ErrorCode::Spill));
+  // The old report's cells go; the anchor keeps its format and shows the error.
+  remove_merges_within_locked(sheet_index, own);
+  erase_cells_in_locked(sheet_index, own);
+  put_cell_value_locked(sheet_index, anchor_row, anchor_col, Value::error(ErrorCode::Spill));
   if (anchor_xf != 0U) {
-    const Expected<void, Error> styled = set_cell_xf_index(sheet_index, anchor_row, anchor_col, anchor_xf);
-    assert(styled);
-    (void)styled;
+    set_cell_xf_index_locked(sheet_index, anchor_row, anchor_col, anchor_xf);
   }
   const MergeRange& extent = *plan.extent;
   pivot::BlockedReport state;
@@ -504,7 +509,6 @@ Expected<void, Error> Workbook::withhold_pivot_report(std::size_t sheet_index, s
   table.set_anchor(anchor_row, anchor_col, 1U, 1U);
   table.clear_span_authored();
   table.set_location_attributes(0U, 0U, 0U, table.location_row_page_count(), table.location_col_page_count());
-  return Expected<void, Error>::Ok();
 }
 
 void Workbook::project_pending_pivots() {

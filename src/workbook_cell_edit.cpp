@@ -202,8 +202,12 @@ void Workbook::put_cell_text_locked(std::size_t sheet_index, std::uint32_t row, 
 }
 
 void Workbook::erase_cells_in(std::size_t sheet_index, const MergeRange& rect) {
-  Sheet& sheet = sheets_[sheet_index];
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
+  erase_cells_in_locked(sheet_index, rect);
+}
+
+void Workbook::erase_cells_in_locked(std::size_t sheet_index, const MergeRange& rect) {
+  Sheet& sheet = sheets_[sheet_index];
   const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
   const std::uint64_t col_end = static_cast<std::uint64_t>(rect.last_col) + 1U;
   std::vector<CellAddress> stored;

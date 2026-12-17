@@ -2675,6 +2675,13 @@ class Workbook {
   void put_merge(std::size_t sheet_index, const MergeRange& merge);
   // Drops every stored cell of `rect`, marking what read them dirty.
   void erase_cells_in(std::size_t sheet_index, const MergeRange& rect);
+  // `put_merge`, `erase_cells_in` and `set_cell_xf_index` for a caller already holding the engine mutex.
+  void put_merge_locked(std::size_t sheet_index, const MergeRange& merge);
+  void erase_cells_in_locked(std::size_t sheet_index, const MergeRange& rect);
+  void set_cell_xf_index_locked(std::size_t sheet_index, std::uint32_t row, std::uint32_t col, std::uint32_t xf_index);
+  // Removes the merges meeting `merge` (checked) or lying wholly inside `extent`, under the engine mutex.
+  void remove_merges_intersecting_locked(std::size_t sheet_index, const MergeRange& merge);
+  void remove_merges_within_locked(std::size_t sheet_index, const MergeRange& extent);
   // `set_cell_formula` without the write refusals; a non-zero `block_rows` x
   // `block_cols` stores the cell as the anchor of a legacy array block.
   void put_cell_formula(std::size_t sheet_index, std::uint32_t row, std::uint32_t col, std::string formula,
@@ -2717,16 +2724,20 @@ class Workbook {
   bool has_data_tables() const;
   // How many reports are blocked across the sheets, read under the engine mutex.
   std::size_t blocked_pivot_count() const;
+  std::size_t blocked_pivot_count_locked() const;
   // The data-table step of `recalc()` / `recalc_parallel()`.
   Expected<void, Error> recalc_data_tables_after_pass(bool evaluated_any, const eval::FunctionRegistry& registry);
   // `settle_pivot_refresh_on_load` once a refresh is pending.
   void refresh_pivot_caches_pending_on_load(const eval::FunctionRegistry& registry);
   Expected<void, Error> compute_data_tables(const eval::FunctionRegistry& registry);
 
+  // `project_pivot` for a caller already holding the engine mutex.
+  Expected<void, Error> project_pivot_locked(std::size_t sheet_index, std::size_t pivot_index,
+                                             ReportPlacement placement);
   // `project_pivot`'s blocked state under `kBlock`: clears the report's cells and merges, leaves `#SPILL!` in the
   // anchor's existing format and records `plan`'s size relative to the anchor.
-  Expected<void, Error> withhold_pivot_report(std::size_t sheet_index, std::size_t pivot_index,
-                                              const detail::PivotReportPlan& plan);
+  void withhold_pivot_report_locked(std::size_t sheet_index, std::size_t pivot_index,
+                                    const detail::PivotReportPlan& plan);
   // Deletes every table on `sheet_index` meeting `rect`, as a paste over it does.
   void remove_tables_meeting(std::size_t sheet_index, const MergeRange& rect);
 

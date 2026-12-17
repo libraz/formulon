@@ -1025,8 +1025,13 @@ Expected<void, Error> Workbook::set_cell_xf_index(std::size_t sheet_index, std::
   // sheet-level setter deliberately bypasses literal-write spill invalidation
   // so formatting a live spill phantom preserves the dynamic array.
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
-  sheets_[sheet_index].set_cell_xf_index(row, col, xf_index);
+  set_cell_xf_index_locked(sheet_index, row, col, xf_index);
   return Expected<void, Error>::Ok();
+}
+
+void Workbook::set_cell_xf_index_locked(std::size_t sheet_index, std::uint32_t row, std::uint32_t col,
+                                        std::uint32_t xf_index) {
+  sheets_[sheet_index].set_cell_xf_index(row, col, xf_index);
 }
 
 Expected<void, Error> Workbook::clear_cell_xf_index(std::size_t sheet_index, std::uint32_t row, std::uint32_t col) {

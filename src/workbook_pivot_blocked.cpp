@@ -35,6 +35,7 @@
 #include "utils/index_sort.h"
 #include "utils/status_macros.h"
 #include "workbook.h"
+#include "workbook_formula_index.h"
 #include "workbook_internal.h"
 
 namespace formulon {
@@ -246,6 +247,10 @@ void Workbook::adopt_saved_blocked_pivots() {
 std::size_t Workbook::blocked_pivot_count() const {
   // A concurrent sheet removal moves `sheets_` under the engine mutex.
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
+  return blocked_pivot_count_locked();
+}
+
+std::size_t Workbook::blocked_pivot_count_locked() const {
   std::size_t count = 0;
   for (const Sheet& sheet : sheets_) {
     count += count_blocked(sheet.pivot_tables());
@@ -254,7 +259,9 @@ std::size_t Workbook::blocked_pivot_count() const {
 }
 
 std::size_t Workbook::settle_blocked_pivots() {
-  if (blocked_pivot_count() == 0U) {
+  // The scan and the projections walk `sheets_`, which a concurrent sheet removal moves under the engine mutex.
+  std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
+  if (blocked_pivot_count_locked() == 0U) {
     return 0;
   }
   std::size_t projected = 0;
@@ -285,7 +292,7 @@ std::size_t Workbook::settle_blocked_pivots() {
           continue;
         }
       }
-      if (project_pivot(s, p, ReportPlacement::kBlock)) {
+      if (project_pivot_locked(s, p, ReportPlacement::kBlock)) {
         ++projected;
         if (!table->blocked().has_value()) {
           rendered = true;
@@ -296,7 +303,7 @@ std::size_t Workbook::settle_blocked_pivots() {
   }
   // A recovered report's cells may be read through references that saw no cell write.
   if (rendered) {
-    mark_all_formulas_dirty();
+    mark_all_formulas_dirty_locked(sheets_, engine_->locked_mutator());
   }
   return projected;
 }
