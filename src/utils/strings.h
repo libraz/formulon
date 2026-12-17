@@ -100,6 +100,16 @@ constexpr bool is_ascii_digit(char c) noexcept {
   return c >= '0' && c <= '9';
 }
 
+/// Returns true if `text` holds a C0 control byte (U+0000..U+001F).
+constexpr bool has_ascii_control(std::string_view text) noexcept {
+  for (const char c : text) {
+    if (static_cast<unsigned char>(c) < 0x20U) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /// Returns true if `c` is an ASCII letter.
 constexpr bool is_ascii_alpha(char c) noexcept {
   return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');

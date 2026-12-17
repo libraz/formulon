@@ -19,7 +19,9 @@
 #include "gtest/gtest.h"
 #include "io/format_detect.h"
 #include "io/ooxml_reader.h"
+#include "io/ooxml_writer.h"
 #include "io/xlsb/reader.h"
+#include "io/xlsb/writer.h"
 #include "io/zip_reader.h"
 #include "utils/error.h"
 #include "value.h"
@@ -166,6 +168,32 @@ TEST(SheetNameValidation, DistinctNamesStillLoadOnBothReaders) {
   auto read_xlsb_or = xlsb::read_xlsb(SpanOf(xlsb_or.value()));
   ASSERT_TRUE(static_cast<bool>(read_xlsb_or)) << read_xlsb_or.error().message;
   EXPECT_EQ(read_xlsb_or.value().workbook.sheet_count(), 2U);
+}
+
+// A file whose sheet name holds a control character fails to open in Excel.
+// The readers keep such a name; entry refuses one.
+TEST(SheetNameValidation, ControlCharacterIsKeptOnLoadAndRefusedOnEntry) {
+  Workbook wb = Workbook::create_empty();
+  wb.add_sheet("a\tb");
+  auto xlsx = write_ooxml(wb);
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  auto from_xlsx = read_ooxml(SpanOf(xlsx.value()));
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  EXPECT_EQ(from_xlsx.value().workbook.sheet(0U).name(), "a\tb");
+  auto xlsb_bytes = xlsb::write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(xlsb_bytes));
+  auto from_xlsb = xlsb::read_xlsb(SpanOf(xlsb_bytes.value()));
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+  EXPECT_EQ(from_xlsb.value().workbook.sheet(0U).name(), "a\tb");
+
+  Workbook& loaded = from_xlsx.value().workbook;
+  const auto renamed = loaded.rename_sheet(0U, std::string("x\0y", 3));
+  ASSERT_FALSE(static_cast<bool>(renamed));
+  EXPECT_EQ(renamed.error().code, FormulonErrorCode::kInvalidSheetName);
+  const auto added = loaded.add_sheet_entered("p\x1Fq");
+  ASSERT_FALSE(static_cast<bool>(added));
+  EXPECT_EQ(added.error().code, FormulonErrorCode::kInvalidSheetName);
+  EXPECT_EQ(loaded.sheet_count(), 1U);
 }
 
 }  // namespace

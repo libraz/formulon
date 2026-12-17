@@ -87,7 +87,8 @@ bool name_in_use(const std::vector<TableMetadata>& tables, const std::vector<io:
 
 Expected<void, Error> check_table_name_syntax(const Workbook& wb, std::string_view name, std::string_view display_name,
                                               std::optional<std::size_t> self) {
-  if (name.empty() || !is_valid_table_name(display_name)) {
+  // The display name's syntax already refuses a control; one in the name also makes Excel fail to open the file.
+  if (name.empty() || strings::has_ascii_control(name) || !is_valid_table_name(display_name)) {
     return detail::invalid_argument(
         "name is not a valid table name",
         "name=\"" + std::string(name) + "\" display_name=\"" + std::string(display_name) + "\"");

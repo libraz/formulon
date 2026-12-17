@@ -262,14 +262,10 @@ void apply_anchor(const Workbook& wb, std::size_t sheet, pugi::xml_node anchor, 
   io::set_attr(ext, "cy", geo.point_offset(true, s.to) - y);
 }
 
-bool has_control(const std::string& text) {
-  return std::any_of(text.begin(), text.end(), [](char c) { return static_cast<unsigned char>(c) < 0x20U; });
-}
-
 Expected<void, Error> check_spec(const SlicerSpec& s) {
   using namespace slicer_field;
-  if ((s.fields & ~kAll) != 0U || has_control(s.name) || has_control(s.caption) || has_control(s.style) ||
-      ((s.fields & kName) != 0U && s.name.empty())) {
+  if ((s.fields & ~kAll) != 0U || strings::has_ascii_control(s.name) || strings::has_ascii_control(s.caption) ||
+      strings::has_ascii_control(s.style) || ((s.fields & kName) != 0U && s.name.empty())) {
     return invalid("Slicer spec has an unknown field bit, an empty name or a control character in its text");
   }
   if ((s.fields & kColumnCount) != 0U && (s.column_count == 0U || s.column_count > kMaxColumnCount)) {

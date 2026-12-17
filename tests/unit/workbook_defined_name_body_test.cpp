@@ -112,5 +112,15 @@ TEST(WorkbookDefinedNameBody, DeletingANameMovesTheOthers) {
   EXPECT_EQ(CachedAt(wb, 0, 1).as_number(), 16.0);
 }
 
+// A defined name holding a control character makes Excel fail to open the
+// file; the name syntax refuses one, TAB / LF / CR included.
+TEST(WorkbookDefinedNameBody, SetRefusesAControlCharacterInTheName) {
+  Workbook wb = Workbook::create();
+  for (const char* name : {"a\tb", "a\nb", "a\rb", "a\x01b"}) {
+    EXPECT_FALSE(static_cast<bool>(wb.set_defined_name(name, "Sheet1!$A$1"))) << name;
+  }
+  EXPECT_TRUE(wb.defined_names().empty());
+}
+
 }  // namespace
 }  // namespace formulon

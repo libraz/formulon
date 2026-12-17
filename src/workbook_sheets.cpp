@@ -201,9 +201,15 @@ Expected<void, Error> validate_sheet_name(std::string_view name) {
   return Expected<void, Error>::Ok();
 }
 
-// The name Windows Excel's naming UI reserves beyond the structural rules:
-// `History`, in any case. Mac Excel accepts it on entry and on load.
+// Entry-only refusals beyond the structural rules. A control character: a
+// file whose sheet name holds one fails to open in Excel, so a loaded one is
+// kept but none is entered. `History`, in any case, which Windows Excel's
+// naming UI reserves; Mac Excel accepts it on entry and on load.
 Expected<void, Error> validate_entered_sheet_name(std::string_view name, ExcelHost host) {
+  if (strings::has_ascii_control(name)) {
+    return make_error(FormulonErrorCode::kInvalidSheetName, "sheet name contains a control character",
+                      "name=\"" + std::string(name) + "\"");
+  }
   if (host == ExcelHost::kWin365 && strings::case_insensitive_eq(name, "History")) {
     return make_error(FormulonErrorCode::kInvalidSheetName, "sheet name \"History\" is reserved",
                       "name=\"" + std::string(name) + "\"");

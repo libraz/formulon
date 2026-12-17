@@ -59,6 +59,24 @@ TEST(WorkbookTables, AddTableRejectsNameClashCaseInsensitively) {
   EXPECT_EQ(wb.tables().size(), 1U);
 }
 
+// A table name or display name holding a control character makes Excel fail to open the file.
+TEST(WorkbookTables, AddAndRenameRefuseAControlCharacterInEitherName) {
+  Workbook wb = Workbook::create();
+  TableMetadata in_name = make_table("Sales", "A1:B5", 2);
+  in_name.name = "Sa\tles";
+  auto added = wb.add_table(in_name);
+  ASSERT_FALSE(added.has_value());
+  EXPECT_EQ(added.error().code, FormulonErrorCode::kInvalidArgument);
+  auto in_display = wb.add_table(make_table("Sa\nles", "A1:B5", 2));
+  ASSERT_FALSE(in_display.has_value());
+  EXPECT_EQ(in_display.error().code, FormulonErrorCode::kInvalidArgument);
+  ASSERT_TRUE(wb.add_table(make_table("Sales", "A1:B5", 2)).has_value());
+  const auto renamed = wb.rename_table(0U, "Sa\x01les", "Sales2");
+  ASSERT_FALSE(static_cast<bool>(renamed));
+  EXPECT_EQ(renamed.error().code, FormulonErrorCode::kInvalidArgument);
+  EXPECT_EQ(wb.tables()[0].name, "Sales");
+}
+
 TEST(WorkbookTables, AddTableRejectsRangeColumnMismatch) {
   Workbook wb = Workbook::create();
   auto bad = wb.add_table(make_table("Sales", "A1:C5", 2));
