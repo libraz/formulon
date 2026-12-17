@@ -36,11 +36,11 @@ class AstNode;
 namespace eval {
 
 /// The first spelling of each unknown function or defined name a workbook has
-/// seen, keyed by the name fold (`collection_names::fold_key`): an entered call
-/// or name takes it, as Excel decides that spelling workbook-wide. Filled on
-/// first use from the workbook's stored formulas in Excel's load order
-/// (defined names, then each sheet in tab order, row by row), then from each
-/// entry.
+/// seen, keyed by the text `=` collation (`sheet_names::wide_key`: case, width
+/// and kana fold, accents do not): an entered call or name takes it, as Excel
+/// decides that spelling workbook-wide. Filled on first use from the
+/// workbook's stored formulas in Excel's load order (defined names, then each
+/// sheet in tab order, row by row), then from each entry.
 class EnteredSpellings {
  public:
   /// The spelling an entered unknown call or name `typed` takes in `book`.

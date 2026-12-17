@@ -122,8 +122,8 @@ std::string bind_unknown_qualifiers(std::string_view formula, const UnknownQuali
 /// quoted only where needed, a qualified name its sheet does not define
 /// requalified as `[0]!` when it is a workbook-scope name; every use of a LET / LAMBDA parameter in the
 /// spelling of its definition; an unknown function, or a name unqualified or
-/// qualified by a local sheet, as `unknown_name` spells it. With `link`, unknown qualifiers are first bound by
-/// `bind_unknown_qualifiers`. String literals, the inside of structured-reference brackets, external
+/// qualified by this workbook (`[0]!` or a local sheet), as `unknown_name` spells it. With `link`, unknown qualifiers
+/// are first bound by `bind_unknown_qualifiers`. String literals, the inside of structured-reference brackets, external
 /// qualifiers and whitespace are copied verbatim; a 3-D qualifier is
 /// respelled only when neither sheet needs quotes. Nothing is validated.
 std::string spell_entered_names(std::string_view formula, const EnteredNames& names);

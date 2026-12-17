@@ -284,11 +284,11 @@ std::string_view name_qualifier(const std::vector<Token>& tokens, std::size_t i)
                                                                                               : std::string_view();
 }
 
-// True when the name at `i` is qualified by a sheet of this workbook.
+// True when the name at `i` is qualified by this workbook: its `[0]!` or one of its sheets.
 bool local_qualifier(const std::vector<Token>& tokens, std::size_t i, const EnteredNames& names) {
   const std::string_view sheet = name_qualifier(tokens, i);
-  return !sheet.empty() && sheet != detail::kSelfBookBracket &&
-         !names.own(names.ctx, EnteredNameKind::kSheet, sheet, {}).spelling.empty();
+  return sheet == detail::kSelfBookBracket ||
+         (!sheet.empty() && !names.own(names.ctx, EnteredNameKind::kSheet, sheet, {}).spelling.empty());
 }
 
 // True when the qualified reference whose `!` is at `bang` is an operand of

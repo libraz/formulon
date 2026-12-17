@@ -379,6 +379,68 @@ TEST(EnteredSpellingUnknownNames, TheKeyFoldsQualifiedNonAsciiAndFullWidthSpelli
                         "=\xEF\xBD\x86\xEF\xBD\x8F\xEF\xBD\x8F\xEF\xBD\x83(1)"}});
 }
 
+// result11.json X21-X27: the key is the text `=` collation, so width and kana fold into the first spelling and an
+// accent keeps its own.
+TEST(EnteredSpellingUnknownNames, TheKeyFoldsWidthAndKanaButNotAccents) {
+  Workbook wb = Workbook::create();
+  eval::EnteredSpellings spellings;
+  ExpectStoredInOrder(wb, spellings,
+                      {{false, "=foon+1", "=foon+1"},
+                       {false, "=\xEF\xBD\x86\xEF\xBD\x8F\xEF\xBD\x8F\xEF\xBD\x8E+2", "=foon+2"},
+                       {false, "=aname+1", "=aname+1"},
+                       {false, "=\xC3\x84NAME+2", "=\xC3\x84NAME+2"},
+                       {false, "=\xE3\x81\x8B\xE3\x81\xAA\xE3\x82\x81\xE3\x81\x84+1",
+                        "=\xE3\x81\x8B\xE3\x81\xAA\xE3\x82\x81\xE3\x81\x84+1"},
+                       {false, "=\xE3\x82\xAB\xE3\x83\x8A\xE3\x83\xA1\xE3\x82\xA4+2",
+                        "=\xE3\x81\x8B\xE3\x81\xAA\xE3\x82\x81\xE3\x81\x84+2"},
+                       {false, "=\xEF\xBD\xB6\xEF\xBE\x85\xEF\xBE\x92\xEF\xBD\xB2+3",
+                        "=\xE3\x81\x8B\xE3\x81\xAA\xE3\x82\x81\xE3\x81\x84+3"}});
+}
+
+// result11.json X1-X19 (stored forms): a self-book name is a reference wherever a reference is read, alone, as a
+// `:` operand of OFFSET, or through a name body that refers to it.
+TEST(LocalSheetQualifierThreeDName, ASelfBookNameIsReadAsAReference) {
+  Workbook wb = Workbook::create_empty();
+  wb.add_sheet("Sheet1");
+  wb.add_sheet("Sheet2");
+  for (std::uint32_t r = 0; r < 3U; ++r) {
+    wb.sheet(0).set_cell_value(r, 0, Value::number(static_cast<double>(r + 1U)));
+  }
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("nm", "Sheet1!$A$1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("nmrng", "Sheet1!$A$1:$A$3")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("nmbody", "[0]!nmrng")));
+  const struct {
+    std::uint32_t row;
+    const char* formula;
+    Value expected;
+  } rows[] = {
+      {0, "=SUM(OFFSET(A1:nm,1,0))", Value::number(2.0)},
+      {1, "=SUM(OFFSET(A1:INDEX(A1:A3,1),1,0))", Value::number(2.0)},
+      {2, "=ROWS(OFFSET(A1:nmrng,1,0))", Value::number(3.0)},
+      {3, "=ISREF([0]!nmrng)", Value::boolean(true)},
+      {4, "=CELL(\"address\",[0]!nmrng)", Value::text("$A$1")},
+      {5, "=_xlfn.SHEET([0]!nmrng)", Value::number(1.0)},
+      {7, "=AREAS([0]!nmrng)", Value::number(1.0)},
+      {8, "=ROWS([0]!nmrng)", Value::number(3.0)},
+      {11, "=SUBTOTAL(9,[0]!nmrng)", Value::number(6.0)},
+      {12, "=SUM(_xlfn.TAKE([0]!nmrng,2))", Value::number(3.0)},
+      {13, "=SMALL(A1:A3,[0]!nm)", Value::number(1.0)},
+      {14, "=SUM(OFFSET([0]!nm,1,0))", Value::number(2.0)},
+      {15, "=@[0]!nmrng", Value::error(ErrorCode::Value)},
+      {16, "=ROWS(nmbody)", Value::number(3.0)},
+      {17, "=SUM(nmbody)", Value::number(6.0)},
+      {18, "=ISREF(nmbody)", Value::boolean(true)},
+  };
+  for (const auto& r : rows) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, r.row, 23, r.formula))) << r.formula;
+  }
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  for (const auto& r : rows) {
+    EXPECT_EQ(wb.sheet(0).cell_at(r.row, 23)->cached_value.debug_to_string(), r.expected.debug_to_string())
+        << r.formula;
+  }
+}
+
 // result10.json X14 and `nbody2`: a defined-name body is an entry site of the same table, before or after a cell.
 TEST(EnteredSpellingUnknownNames, NameBodiesAndCellsShareTheTableInEntryOrder) {
   Workbook wb = Workbook::create();

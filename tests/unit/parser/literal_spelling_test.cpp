@@ -649,6 +649,10 @@ TEST(SpellEnteredNames, FoldsParametersAndUnknownNamesToTheirFirstSpelling) {
   EXPECT_EQ(SpellNames("=BAR(1)", &calls), "=bar(1)");
   EXPECT_EQ(SpellNames("=Sheet1!undefq+1", &calls), "=Sheet1!undefq+1");
   EXPECT_EQ(SpellNames("=SHEET1!UNDEFQ+2", &calls), "=Sheet1!undefq+2");
+  // result11.json X29-X31: a name qualified by this workbook shares it too.
+  EXPECT_EQ(SpellNames("=[0]!undefz+1", &calls), "=[0]!undefz+1");
+  EXPECT_EQ(SpellNames("=[0]!UNDEFZ+2", &calls), "=[0]!undefz+2");
+  EXPECT_EQ(SpellNames("=UNDEFZ+3", &calls), "=undefz+3");
 }
 
 // Local sheets A, B, C; the external book `/d/[X.xlsx]` lists P then Q.
