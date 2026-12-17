@@ -77,6 +77,29 @@ TEST(PivotTypes, PivotFieldDefault) {
   EXPECT_FALSE(f.fill_down_labels);
 }
 
+// Custom functions replace the automatic subtotal; either one shows subtotals, and `subtotal_top` decides neither.
+TEST(PivotTypes, SubtotalPresencePredicates) {
+  struct Case {
+    bool default_subtotal;
+    bool custom;
+    bool shows;
+    bool automatic;
+  };
+  for (const Case c : {Case{true, false, true, true}, Case{true, true, true, false}, Case{false, true, true, false},
+                       Case{false, false, false, false}}) {
+    for (const bool top : {true, false}) {
+      PivotField f;
+      f.default_subtotal = c.default_subtotal;
+      f.subtotal_top = top;
+      if (c.custom) {
+        f.subtotal_fns = {SubtotalFn::Count, SubtotalFn::Sum};
+      }
+      EXPECT_EQ(shows_subtotals(f), c.shows) << c.default_subtotal << c.custom << top;
+      EXPECT_EQ(shows_automatic_subtotal(f), c.automatic) << c.default_subtotal << c.custom << top;
+    }
+  }
+}
+
 TEST(PivotCache, DefaultsAndAccessors) {
   PivotCache cache;
   EXPECT_EQ(cache.cache_id(), 0u);

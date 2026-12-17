@@ -81,8 +81,8 @@ std::vector<std::size_t> subtotal_counts_for_axis(const PivotTable& table,
       continue;
     }
     const PivotField& field = table.fields()[field_index];
-    const std::size_t custom = ordered_subtotal_fns(field).size();
-    counts[depth] = custom > 0 ? custom : (field.default_subtotal ? 1U : 0U);
+    // One row per custom function, else the automatic one.
+    counts[depth] = shows_subtotals(field) ? std::max<std::size_t>(ordered_subtotal_fns(field).size(), 1U) : 0U;
   }
   return counts;
 }

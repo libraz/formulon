@@ -524,6 +524,18 @@ struct PivotField {
   std::vector<PivotMarkerItem> marker_items{};
 };
 
+/// Whether the field shows subtotals at all: the automatic one or any custom
+/// function. `subtotal_top` only places them.
+inline bool shows_subtotals(const PivotField& field) {
+  return field.default_subtotal || !field.subtotal_fns.empty();
+}
+
+/// Whether the field's only subtotal is the automatic one: custom functions,
+/// when any are selected, replace it.
+inline bool shows_automatic_subtotal(const PivotField& field) {
+  return field.default_subtotal && field.subtotal_fns.empty();
+}
+
 /// The field's custom subtotal functions in the fixed order Excel lists
 /// them (enum order, duplicates dropped) rather than the order they were
 /// added. Layout rows and the written `<items>` markers both follow it.

@@ -586,8 +586,8 @@ void compute_leaf_totals(const PivotTable& table, const PivotCache& cache, const
 
 /// 5. Row-direction subtotals.
 ///
-/// Walk the row hierarchy; at each non-leaf level whose field declares
-/// `subtotal_top` or any `subtotal_fns`, aggregate the union of all
+/// Walk the row hierarchy; at each non-leaf level whose field
+/// `shows_subtotals`, aggregate the union of all
 /// descendant leaves' records, once per custom function or else with each
 /// data field's own aggregation. Column-axis subtotals follow separately.
 ///

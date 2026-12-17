@@ -246,7 +246,7 @@ std::vector<AxisLeafGroup> axis_leaf_groups_at_depth(const std::vector<AxisHiera
                                                      std::size_t target_depth);
 
 /// Walks `tree` in display order. At every non-leaf level whose
-/// `PivotField` declares `subtotal_top` or any `subtotal_fns`, calls
+/// `PivotField` `shows_subtotals`, calls
 /// `emit_subtotal(labels, depth, collected_start, stack_leaves)` after
 /// all descendant leaves have been pushed onto `stack_leaves`.
 ///
@@ -286,12 +286,7 @@ void walk_subtotal_tree(HierNode& tree, const std::vector<HierLevel>& levels, co
     if (top.child_cursor == top.children.size()) {
       if (top.depth > 0 && !top.node->children.empty()) {
         const PivotField* field = field_at_depth(top.depth - 1);
-        // `subtotal_top` is only the position (top vs bottom) of the
-        // subtotal row; whether a subtotal is emitted at all is governed
-        // by `default_subtotal` (OOXML default true) plus any explicit
-        // custom subtotal functions.
-        const bool wants_subtotal = field != nullptr && (field->default_subtotal || !field->subtotal_fns.empty());
-        if (wants_subtotal) {
+        if (field != nullptr && shows_subtotals(*field)) {
           path.resize(top.depth);
           emit_subtotal(path, top.depth - 1, top.collected_start, stack_leaves);
         }
