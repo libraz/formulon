@@ -37,7 +37,7 @@ namespace formulon::pivot {
 namespace {
 
 // The text payload of `slot`; empty for any other alternative.
-std::string_view payload_text(const std::variant<std::monostate, int, double, std::string>& slot) {
+std::string_view payload_text(const FilterPayload& slot) {
   if (const auto* s = std::get_if<std::string>(&slot)) {
     return *s;
   }
@@ -45,7 +45,7 @@ std::string_view payload_text(const std::variant<std::monostate, int, double, st
 }
 
 // The numeric alternative of `slot` (an int widens to double), as stored.
-std::optional<double> raw_payload_number(const std::variant<std::monostate, int, double, std::string>& slot) {
+std::optional<double> raw_payload_number(const FilterPayload& slot) {
   if (const auto* d = std::get_if<double>(&slot)) {
     return *d;
   }
@@ -527,7 +527,7 @@ bool PreparedRecordFilter::passes(const PivotCacheRecord& record) const {
   return true;
 }
 
-std::optional<double> payload_number(const std::variant<std::monostate, int, double, std::string>& slot) {
+std::optional<double> payload_number(const FilterPayload& slot) {
   const std::optional<double> number = raw_payload_number(slot);
   return number.has_value() && !std::isfinite(*number) ? std::nullopt : number;
 }

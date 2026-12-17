@@ -23,7 +23,6 @@
 #include <string>
 #include <string_view>
 #include <unordered_set>
-#include <variant>
 #include <vector>
 
 #include "eval/collated_wildcard.h"
@@ -153,7 +152,7 @@ std::string caption_value_list_text(std::string_view operand);
 
 /// The numeric payload of a filter operand slot; empty when unset, text, or
 /// not finite, which no file can spell.
-std::optional<double> payload_number(const std::variant<std::monostate, int, double, std::string>& slot);
+std::optional<double> payload_number(const FilterPayload& slot);
 
 /// The index into `table.fields()` a filter applies to: the field its name
 /// resolves to, or, for a decoded entry whose name is still empty, its

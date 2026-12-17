@@ -292,6 +292,9 @@ struct PivotFilterSource {
   std::uint32_t id = 0;
 };
 
+/// A filter's payload slot: unset, an integer, a number or text.
+using FilterPayload = std::variant<std::monostate, int, double, std::string>;
+
 /// Single filter clause attached to a pivot field.
 ///
 /// `value` / `value_high` carry the payload the type's family takes (see
@@ -301,8 +304,8 @@ struct PivotFilter {
   PivotAxis axis = PivotAxis::Row;
   std::string field_name;
   FilterType type = FilterType::ValueTop10;
-  std::variant<std::monostate, int, double, std::string> value;
-  std::variant<std::monostate, int, double, std::string> value_high;
+  FilterPayload value;
+  FilterPayload value_high;
   /// Index into `PivotTable::data_fields()` whose aggregate is scored by a
   /// value filter. Caption and date filters ignore it.
   std::uint32_t data_field_index = 0;
