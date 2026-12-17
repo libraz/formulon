@@ -128,7 +128,7 @@ void AppendCfvo(std::string& out, const cf::CfValueObject& v, const parser::Exte
   out.append(enum_name(kCfvoTypeNames, v.type, "num"));
   out.push_back('"');
   if (!v.value.empty()) {
-    append_xml_attr(out, "val", v.type == cf::CfvoType::Formula ? storage_feature_formula(v.value, indexer) : v.value);
+    append_xml_attr(out, "val", cf::cfvo_holds_formula(v) ? storage_feature_formula(v.value, indexer) : v.value);
   }
   if (!v.gte) {
     out.append(" gte=\"0\"");
@@ -314,8 +314,7 @@ void AppendX14Cfvo(std::string& out, const cf::CfValueObject& v, bool icon,
   }
   out.append("><xm:f>");
   const parser::RefErrorsByName x14_indexer(indexer);
-  AppendXmlEscaped(out,
-                   v.type == cf::CfvoType::Formula ? storage_feature_formula(v.value, x14_indexer.get()) : v.value);
+  AppendXmlEscaped(out, cf::cfvo_holds_formula(v) ? storage_feature_formula(v.value, x14_indexer.get()) : v.value);
   out.append("</xm:f></x14:cfvo>");
 }
 

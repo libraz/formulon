@@ -234,7 +234,7 @@ void rewrite_sheet_metadata_formulas(std::vector<Sheet>& sheets,
           rewrite_formula_in_place(*rule.formula2, transform);
         }
         const auto rewrite_cfvo = [&transform](cf::CfValueObject& value) {
-          if (value.type == cf::CfvoType::Formula) {
+          if (cf::cfvo_holds_formula(value)) {
             rewrite_formula_in_place(value.value, transform);
           }
         };

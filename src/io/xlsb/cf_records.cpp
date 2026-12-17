@@ -12,6 +12,7 @@
 #include <unordered_map>
 #include <utility>
 
+#include "cf/cf_rule_traits.h"
 #include "io/cf_writer.h"
 #include "io/xlsb/brt_color.h"
 #include "io/xlsb/cf_x14_link.h"
@@ -223,7 +224,9 @@ std::optional<cf::CfValueObject> DecodeCfvo(ByteSpan p, bool in_icon_set, const 
     return std::nullopt;
   }
   out.type = static_cast<cf::CfvoType>(kind);
-  if (out.type == cf::CfvoType::Formula) {
+  // A number, percent or percentile threshold may hold a formula too, stored as a formula threshold's is.
+  if (out.type == cf::CfvoType::Formula ||
+      (cb_fmla.value() != 0U && out.type != cf::CfvoType::Min && out.type != cf::CfvoType::Max)) {
     if (cb_fmla.value() == 0U || num != 0.0) {
       return std::nullopt;
     }
@@ -458,7 +461,7 @@ Expected<void, Error> EmitCfvo(std::vector<std::uint8_t>& dst, const cf::CfValue
   }
   double num = 0;
   EncodedFeatureFormula formula;
-  if (v.type == cf::CfvoType::Formula) {
+  if (cf::cfvo_holds_formula(v)) {
     ASSIGN_OR_RETURN(formula, encode_cf_formula(v.value, base, ctx));
   } else if (v.type != cf::CfvoType::Min && v.type != cf::CfvoType::Max) {
     ASSIGN_OR_RETURN(num, parse_threshold_number(v.value));

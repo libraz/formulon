@@ -11,16 +11,26 @@
 
 #include "cf/cf_types.h"
 #include "parser/parser.h"
+#include "utils/double_parse.h"
 
 namespace formulon::cf {
 namespace {
 
 bool CfvoReferencesOtherSheet(const CfValueObject& v, std::string_view own_sheet,
                               const std::vector<std::string>* sheet_list) {
-  return v.type == CfvoType::Formula && parser::formula_references_other_sheet(v.value, own_sheet, sheet_list);
+  return cfvo_holds_formula(v) && parser::formula_references_other_sheet(v.value, own_sheet, sheet_list);
 }
 
 }  // namespace
+
+bool cfvo_holds_formula(const CfValueObject& v) {
+  if (v.type == CfvoType::Formula) {
+    return true;
+  }
+  double literal = 0;
+  return (v.type == CfvoType::Number || v.type == CfvoType::Percent || v.type == CfvoType::Percentile) &&
+         !v.value.empty() && !parse_double_exact(v.value, &literal);
+}
 
 bool rule_is_x14_only(const CFRule& rule, std::string_view own_sheet, const std::vector<std::string>* sheet_list) {
   if (rule.icon_set.has_value() && is_x14_icon_set(rule.icon_set->name)) {

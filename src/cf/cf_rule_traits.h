@@ -13,6 +13,10 @@
 
 namespace formulon::cf {
 
+/// True when threshold `v` holds a formula: a formula threshold, or a number, percent or percentile one whose value
+/// is not a decimal literal (Excel stores a reference, a name or an expression there and evaluates it).
+bool cfvo_holds_formula(const CfValueObject& v);
+
 /// True when `rule` is stored only in the x14 extension: it draws an x14-only
 /// icon set, or a formula or `cfvo` of it names a sheet other than
 /// `own_sheet`, spellings resolved among `sheet_list`. An empty `own_sheet`

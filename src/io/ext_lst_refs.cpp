@@ -7,7 +7,9 @@
 
 #include "cf/cf_rule_traits.h"
 #include "io/cf_attr_names.h"
+#include "io/enum_name_table.h"
 #include "io/sqref_text.h"
+#include "io/xml_escape.h"
 #include "io/xml_utils.h"
 #include "pugixml.hpp"
 
@@ -83,7 +85,10 @@ bool Load(pugi::xml_document& doc, const std::string& xml) {
 // Whether an x14 icon set's thresholds hold a formula.
 bool HasFormulaCfvo(const pugi::xml_node& rule) {
   for (const pugi::xml_node cfvo : rule.child("x14:iconSet").children("x14:cfvo")) {
-    if (std::string_view(cfvo.attribute("type").value()) == "formula") {
+    cf::CfValueObject v;
+    v.type = enum_from_name(kCfvoTypeNames, cfvo.attribute("type").value(), cf::CfvoType::Number);
+    AppendOoxmlTextUnescaped(v.value, cfvo.child("xm:f").text().get());
+    if (cf::cfvo_holds_formula(v)) {
       return true;
     }
   }

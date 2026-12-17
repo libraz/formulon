@@ -31,6 +31,7 @@
 #include "c_api/parts/enum_map.h"
 #include "c_api/parts/struct_v1_sizes.h"
 #include "cf/cf_authoring.h"
+#include "cf/cf_rule_traits.h"
 #include "cf/cf_types.h"
 #include "cf/cf_x14_id.h"
 #include "io/cf_overlay.h"
@@ -190,7 +191,7 @@ fm_cfvo_t from_cfvo(const formulon::Workbook& wb, const formulon::cf::CfValueObj
   out.gte = src.gte ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
   if (!src.value.empty()) {
     out.value = text_arena.emplace(
-        src.type == formulon::cf::CfvoType::Formula
+        formulon::cf::cfvo_holds_formula(src)
             ? with_formula_prefix(formulon::parser::display_cell_shaped_names(wb.spell_self_book_names(src.value)))
             : src.value);
   }
@@ -470,7 +471,7 @@ bool copy_icon_set_payload(const fm_cf_rule_t& rule, formulon::cf::CFRule* out_r
   return true;
 }
 
-// Checks every formula-typed threshold of `out_rule`'s visual payload, then
+// Checks every threshold of `out_rule`'s visual payload that holds a formula, then
 // stores each the way files carry it (see `ingest_entered_formula`).
 fm_status_t store_cfvo_formulas(fm_workbook_t* wb, formulon::cf::CFRule* out_rule) {
   // Each threshold with the `field=<name>` its parse failure reports.
@@ -491,7 +492,7 @@ fm_status_t store_cfvo_formulas(fm_workbook_t* wb, formulon::cf::CFRule* out_rul
     }
   }
   for (const auto& [v, context] : cfvos) {
-    if (v->type != formulon::cf::CfvoType::Formula) {
+    if (!formulon::cf::cfvo_holds_formula(*v)) {
       continue;
     }
     std::string stored;
@@ -501,7 +502,7 @@ fm_status_t store_cfvo_formulas(fm_workbook_t* wb, formulon::cf::CFRule* out_rul
     v->value = std::move(stored);
   }
   for (const auto& entry : cfvos) {
-    if (entry.first->type == formulon::cf::CfvoType::Formula) {
+    if (formulon::cf::cfvo_holds_formula(*entry.first)) {
       entry.first->value = ingest_entered_formula(wb, entry.first->value);
     }
   }

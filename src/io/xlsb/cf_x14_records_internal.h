@@ -79,7 +79,7 @@ Rule14Kind ReadRule14Kind(ByteSpan head);
 /// The threshold type of a BrtCFVO14 payload; nothing for a short payload or an unknown iType.
 std::optional<cf::CfvoType> Cfvo14Type(ByteSpan payload);
 
-/// Whether a BrtCFVO14 payload is a formula threshold.
+/// Whether a BrtCFVO14 payload holds a formula: a formula threshold, or a number, percent or percentile one.
 bool IsFormulaCfvo14(ByteSpan payload);
 
 }  // namespace detail

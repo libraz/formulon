@@ -9,15 +9,22 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "cf/cf_evaluator.h"
 #include "cf/cf_helpers.h"
 #include "cf/cf_match.h"
+#include "cf/cf_rule_traits.h"
 #include "cf/cf_types.h"
 #include "color_resolve.h"
+#include "eval/builtin_names.h"
+#include "eval/coerce.h"
 #include "eval/eval_context.h"
+#include "parser/ast.h"
 #include "theme.h"
+#include "utils/arena.h"
+#include "utils/expected.h"
 #include "value.h"
 
 namespace formulon::cf::scales {
@@ -30,26 +37,91 @@ constexpr double kColorChannelMax = 255.0;
 // CFVO resolution — shared by ColorScale / DataBar / IconSet.
 // ---------------------------------------------------------------------------
 
-// Resolves a single `<cfvo>` to its threshold value. `Formula` CFVOs
-// run through the same parse-shift-evaluate path the rest of the
-// context-aware evaluator uses, anchored at the rule's anchor (the
-// formula authoring cell). Returns nullopt when the CFVO cannot be
-// resolved (e.g. malformed literal, formula evaluation error).
+// A scale threshold belongs to the rule, not to the cell being rendered: Excel resolves it once at the authoring cell,
+// so the target is pinned to the anchor and the relative-reference shift is the identity across the block.
+Value evaluate_at_anchor(const std::string& source, const CFEvalContext& ctx) {
+  CFEvalContext anchored_ctx = ctx;
+  anchored_ctx.target = ctx.anchor;
+  return helpers::parse_shift_evaluate(source, anchored_ctx);
+}
+
+// A formula threshold resolves to a number or a boolean.
+std::optional<double> formula_threshold(const std::string& source, const CFEvalContext& ctx) {
+  const Value evaluated = evaluate_at_anchor(source, ctx);
+  if (evaluated.is_number()) {
+    return evaluated.as_number();
+  }
+  if (evaluated.is_boolean()) {
+    return evaluated.as_boolean() ? 1.0 : 0.0;
+  }
+  return std::nullopt;
+}
+
+// A number, percent or percentile threshold holds a decimal literal, or a formula whose value its type then
+// transforms: an empty cell reads as 0 and numeric text as its number.
+std::optional<double> stated_threshold(const CfValueObject& cfvo, const CFEvalContext& ctx) {
+  if (!cfvo_holds_formula(cfvo)) {
+    return helpers::parse_double(cfvo.value);
+  }
+  const Expected<double, ErrorCode> number = eval::coerce_to_number(evaluate_at_anchor(cfvo.value, ctx));
+  return number ? std::optional<double>(number.value()) : std::nullopt;
+}
+
+enum class PercentileFormula : std::uint8_t { kValue, kZero, kUnresolved };
+
+// A percentile threshold's formula supplies its value only as an unparenthesised cell reference or a name standing
+// for a value; a name standing for a reference leaves the rule unresolved, and any other formula puts the threshold
+// at 0.
+PercentileFormula classify_percentile_formula(const std::string& source, const CFEvalContext& ctx) {
+  Arena arena;
+  const parser::AstNode* root = eval::parse_formula_entry(source, arena);
+  if (root == nullptr) {
+    return PercentileFormula::kUnresolved;
+  }
+  if (root->paren_depth() != 0) {
+    return PercentileFormula::kZero;
+  }
+  switch (root->kind()) {
+    case parser::NodeKind::Ref:
+      return PercentileFormula::kValue;
+    case parser::NodeKind::NameRef: {
+      const Value is_ref = evaluate_at_anchor("ISREF(" + source + ")", ctx);
+      return is_ref.is_boolean() && !is_ref.as_boolean() ? PercentileFormula::kValue : PercentileFormula::kUnresolved;
+    }
+    default:
+      return PercentileFormula::kZero;
+  }
+}
+
+// Resolves a single `<cfvo>` to its threshold value, or nullopt when it cannot be resolved (a malformed literal, a
+// formula that does not evaluate to a number, an empty population for a population-relative type).
 std::optional<double> resolve_cfvo(const CfValueObject& cfvo, const ColorScalePopulation& pop,
                                    const CFEvalContext& ctx) {
   switch (cfvo.type) {
     case CfvoType::Number:
-      return helpers::parse_double(cfvo.value);
+      return stated_threshold(cfvo, ctx);
     case CfvoType::Percent: {
-      auto pct = helpers::parse_double(cfvo.value);
+      auto pct = stated_threshold(cfvo, ctx);
       if (!pct.has_value()) {
         return std::nullopt;
       }
       return helpers::interpolate_interval(pop.min, pop.max, *pct / helpers::kPercentDivisor);
     }
     case CfvoType::Percentile: {
-      auto pct = helpers::parse_double(cfvo.value);
-      if (!pct.has_value() || pop.sorted.empty()) {
+      if (pop.sorted.empty()) {
+        return std::nullopt;
+      }
+      if (cfvo_holds_formula(cfvo)) {
+        const PercentileFormula kind = classify_percentile_formula(cfvo.value, ctx);
+        if (kind == PercentileFormula::kZero) {
+          return 0.0;
+        }
+        if (kind == PercentileFormula::kUnresolved) {
+          return std::nullopt;
+        }
+      }
+      auto pct = stated_threshold(cfvo, ctx);
+      if (!pct.has_value()) {
         return std::nullopt;
       }
       return helpers::percentile_inc(pop.sorted, *pct / helpers::kPercentDivisor);
@@ -60,23 +132,8 @@ std::optional<double> resolve_cfvo(const CfValueObject& cfvo, const ColorScalePo
     case CfvoType::Max:
     case CfvoType::AutoMax:
       return pop.sorted.empty() ? std::optional<double>() : std::optional<double>(pop.max);
-    case CfvoType::Formula: {
-      // A scale threshold belongs to the rule, not to the cell being
-      // rendered: Excel resolves it once at the authoring cell so the
-      // whole sqref block shares one gradient. Evaluate with the target
-      // pinned to the anchor so `parse_shift_evaluate`'s relative-ref
-      // shift is the identity, whichever cell of the block we are on.
-      CFEvalContext anchored_ctx = ctx;
-      anchored_ctx.target = ctx.anchor;
-      const Value evaluated = helpers::parse_shift_evaluate(cfvo.value, anchored_ctx);
-      if (evaluated.is_number()) {
-        return evaluated.as_number();
-      }
-      if (evaluated.is_boolean()) {
-        return evaluated.as_boolean() ? 1.0 : 0.0;
-      }
-      return std::nullopt;
-    }
+    case CfvoType::Formula:
+      return formula_threshold(cfvo.value, ctx);
   }
   return std::nullopt;
 }

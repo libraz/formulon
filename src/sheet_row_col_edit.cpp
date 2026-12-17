@@ -324,9 +324,8 @@ bool TakesRankOrder(const cf::CFRule& rule) noexcept {
   switch (rule.type) {
     case cf::RuleType::IconSet:
       if (rule.icon_set.has_value() &&
-          (rule.icon_set->floor.type == cf::CfvoType::Formula ||
-           std::any_of(rule.icon_set->thresholds.begin(), rule.icon_set->thresholds.end(),
-                       [](const cf::CfValueObject& v) { return v.type == cf::CfvoType::Formula; }))) {
+          (cf::cfvo_holds_formula(rule.icon_set->floor) ||
+           std::any_of(rule.icon_set->thresholds.begin(), rule.icon_set->thresholds.end(), cf::cfvo_holds_formula))) {
         return false;
       }
       if (rule.icon_set.has_value() && !rule.icon_set->custom_icons.empty()) {

@@ -1,8 +1,15 @@
 // Stable C ABI conditional-format evaluation and readback tests.
 
+#include <array>
 #include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <fstream>
+#include <iterator>
+#include <string>
 #include <tuple>
 #include <utility>
+#include <vector>
 
 #include "color_resolve.h"
 #include "formulon_c_cf_test_helpers.h"
@@ -187,6 +194,121 @@ TEST(FormulonCApiCf, EvaluateRangeWithColorScale) {
     EXPECT_NEAR(static_cast<int>(CfR(m.color)), static_cast<int>(er), 1) << "i=" << i;
     EXPECT_NEAR(static_cast<int>(CfG(m.color)), static_cast<int>(eg), 1) << "i=" << i;
     EXPECT_NEAR(static_cast<int>(CfB(m.color)), static_cast<int>(eb), 1) << "i=" << i;
+  }
+}
+
+// Formula-valued number / percent / percentile thresholds, against the fills Mac Excel draws for the files it saved
+// (tests/fixtures/excel/cfvo_formula/). Each holds a two-stop colour scale on A1:A10 = 1..10 whose first stop is the
+// threshold under test and whose second is the maximum. `scale_*` stops run white -> red (B1 = 3, B2 = 30, Sheet2!A1
+// = 4, Sheet2!A2 = 40; names to Sheet1 cells); `blue_*` run blue -> red over names to a cell, a constant, an
+// expression, text or INDEX, so an unformatted cell (white) is told apart from the minimum colour. A number or percent
+// formula supplies its value; a percentile one does as a bare cell reference or a name standing for a value, a name
+// standing for a reference leaves the rule unresolved, and any other formula puts the threshold at 0. Channels compare
+// within 1, as the CF oracle does.
+TEST(FormulonCApiCf, FormulaThresholdsDrawExcelsFills) {
+  struct Case {
+    const char* stem;
+    std::array<std::uint32_t, 10> fill;  // 0xRRGGBB per A1..A10; 0xFFFFFF also stands for "not formatted"
+  };
+  const Case cases[] = {
+      {"scale_num_expr",
+       {0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFD5D5, 0xFFAAAA, 0xFF8080, 0xFF5555, 0xFF2B2B, 0xFF0000}},
+      {"scale_num_name",
+       {0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFC0C0, 0xFF8080, 0xFF4040, 0xFF0000}},
+      {"scale_num_other",
+       {0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFD5D5, 0xFFAAAA, 0xFF8080, 0xFF5555, 0xFF2B2B, 0xFF0000}},
+      {"scale_num_same",
+       {0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFDBDB, 0xFFB7B7, 0xFF9292, 0xFF6E6E, 0xFF4949, 0xFF2525, 0xFF0000}},
+      {"scale_percent_expr",
+       {0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFEDED, 0xFFBDBD, 0xFF8E8E, 0xFF5F5F, 0xFF3030, 0xFF0000}},
+      {"scale_percent_name",
+       {0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFD5D5, 0xFF8E8E, 0xFF4747, 0xFF0000}},
+      {"scale_percent_other",
+       {0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFEDED, 0xFFBDBD, 0xFF8E8E, 0xFF5F5F, 0xFF3030, 0xFF0000}},
+      {"scale_percent_same",
+       {0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFF3F3, 0xFFCBCB, 0xFFA2A2, 0xFF7A7A, 0xFF5151, 0xFF2929, 0xFF0000}},
+      {"scale_percentile_expr",
+       {0xFFE6E6, 0xFFCCCC, 0xFFB3B3, 0xFF9999, 0xFF8080, 0xFF6666, 0xFF4D4D, 0xFF3333, 0xFF1A1A, 0xFF0000}},
+      {"scale_percentile_name",
+       {0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF}},
+      {"scale_percentile_other",
+       {0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFEDED, 0xFFBDBD, 0xFF8E8E, 0xFF5F5F, 0xFF3030, 0xFF0000}},
+      {"scale_percentile_same",
+       {0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFF3F3, 0xFFCBCB, 0xFFA2A2, 0xFF7A7A, 0xFF5151, 0xFF2929, 0xFF0000}},
+      {"blue_num_ThrA",
+       {0x0000FF, 0x0000FF, 0x0000FF, 0x0000FF, 0x0000FF, 0x0000FF, 0x0000FF, 0x0000FF, 0x0000FF, 0x0000FF}},
+      {"blue_num_ThrK",
+       {0x0000FF, 0x0000FF, 0x0000FF, 0x0000FF, 0x0000FF, 0x0000FF, 0x0000FF, 0x0000FF, 0x0000FF, 0x0000FF}},
+      {"blue_num_err",
+       {0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF}},
+      {"blue_pct_ThrA",
+       {0x0000FF, 0x0000FF, 0x0000FF, 0x0C00F3, 0x3400CB, 0x5D00A2, 0x85007A, 0xAE0051, 0xD60029, 0xFF0000}},
+      {"blue_pct_ThrK",
+       {0x0000FF, 0x0000FF, 0x0000FF, 0x0C00F3, 0x3400CB, 0x5D00A2, 0x85007A, 0xAE0051, 0xD60029, 0xFF0000}},
+      {"blue_pct_err",
+       {0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF}},
+      {"blue_pctl_ThrA",
+       {0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF}},
+      {"blue_pctl_ThrK",
+       {0x0000FF, 0x0000FF, 0x0000FF, 0x0C00F3, 0x3400CB, 0x5D00A2, 0x85007A, 0xAE0051, 0xD60029, 0xFF0000}},
+      {"blue_pctl_ThrZ",
+       {0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF}},
+      {"blue_pctl_expr",
+       {0x1900E6, 0x3300CC, 0x4C00B3, 0x660099, 0x7F0080, 0x990066, 0xB2004D, 0xCC0033, 0xE5001A, 0xFF0000}},
+      {"blue_pctl_ref",
+       {0x0000FF, 0x0000FF, 0x0000FF, 0x0C00F3, 0x3400CB, 0x5D00A2, 0x85007A, 0xAE0051, 0xD60029, 0xFF0000}},
+      {"blue_num_ThrX",
+       {0x0000FF, 0x0000FF, 0x0000FF, 0x0000FF, 0x0000FF, 0x0000FF, 0x0000FF, 0x0000FF, 0x0000FF, 0x0000FF}},
+      {"blue_pctl_ThrC",
+       {0x0000FF, 0x0000FF, 0x0000FF, 0x0C00F3, 0x3400CB, 0x5D00A2, 0x85007A, 0xAE0051, 0xD60029, 0xFF0000}},
+      {"blue_pctl_ThrE",
+       {0x0000FF, 0x0000FF, 0x0000FF, 0x0C00F3, 0x3400CB, 0x5D00A2, 0x85007A, 0xAE0051, 0xD60029, 0xFF0000}},
+      {"blue_pctl_ThrO",
+       {0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF}},
+      {"blue_pctl_ThrS",
+       {0x0000FF, 0x0000FF, 0x0000FF, 0x0C00F3, 0x3400CB, 0x5D00A2, 0x85007A, 0xAE0051, 0xD60029, 0xFF0000}},
+      {"blue_pctl_ThrT",
+       {0x0000FF, 0x0000FF, 0x0000FF, 0x0C00F3, 0x3400CB, 0x5D00A2, 0x85007A, 0xAE0051, 0xD60029, 0xFF0000}},
+      {"blue_pctl_ThrX",
+       {0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF}},
+  };
+  for (const Case& c : cases) {
+    for (const char* ext : {".xlsx", ".xlsb"}) {
+      const std::string name = std::string(c.stem) + ext;
+      SCOPED_TRACE(name);
+      std::ifstream in(std::string(FORMULON_FIXTURES_DIR) + "/excel/cfvo_formula/" + name, std::ios::binary);
+      ASSERT_TRUE(in.good());
+      const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+      WorkbookGuard wb;
+      ASSERT_EQ(fm_workbook_load(bytes.data(), bytes.size(), nullptr, &wb.handle), 0) << fm_get_last_error_message();
+      ASSERT_EQ(fm_workbook_recalc(wb.handle), 0);
+      CfResultsGuard results;
+      ASSERT_EQ(
+          fm_sheet_evaluate_cf_range(wb.handle, 0, record_arg(fm_cell_rect_t{0, 0, 9, 0}), nullptr, &results.handle),
+          0);
+      std::array<std::uint32_t, 10> drawn{};
+      drawn.fill(0xFFFFFFU);
+      for (std::size_t i = 0; i < count_of(fm_cf_results_get_cell_count, results.handle); ++i) {
+        std::uint32_t row = 0;
+        std::uint32_t col = 0;
+        std::size_t match_count = 0;
+        ASSERT_EQ(fm_cf_results_get_cell_at(results.handle, i, &row, &col, &match_count), 0);
+        ASSERT_LT(row, drawn.size());
+        if (match_count == 0) {
+          continue;
+        }
+        fm_cf_match_info_t m = FM_STRUCT_INIT(fm_cf_match_info_t);
+        ASSERT_EQ(fm_cf_results_get_match_at(results.handle, i, 0, &m), 0);
+        drawn[row] = (CfR(m.color) << 16U) | (CfG(m.color) << 8U) | CfB(m.color);
+      }
+      for (std::size_t row = 0; row < drawn.size(); ++row) {
+        for (const std::uint32_t shift : {16U, 8U, 0U}) {
+          const int want = static_cast<int>((c.fill[row] >> shift) & 0xFFU);
+          const int got = static_cast<int>((drawn[row] >> shift) & 0xFFU);
+          EXPECT_LE(std::abs(want - got), 1) << "row=" << row << " shift=" << shift;
+        }
+      }
+    }
   }
 }
 

@@ -10,6 +10,7 @@
 #include <string_view>
 #include <vector>
 
+#include "cf/cf_rule_traits.h"
 #include "cf/cf_types.h"
 #include "io/sparkline_groups.h"
 #include "parser/ast.h"
@@ -95,7 +96,7 @@ void ForEachSheetFormula(const Sheet& sheet, Visit&& visit) {
     }
   };
   const auto visit_cfvo = [&visit_text](const cf::CfValueObject& v) {
-    if (v.type == cf::CfvoType::Formula) {
+    if (cf::cfvo_holds_formula(v)) {
       visit_text(v.value, SheetFormulaSite::kRule);
     }
   };

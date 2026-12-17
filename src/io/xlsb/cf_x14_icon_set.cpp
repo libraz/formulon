@@ -237,14 +237,20 @@ std::optional<cf::CfValueObject> DecodeCfvo14(ByteSpan p, bool icon, const Merge
   if (icon && (out.type == cf::CfvoType::Min || out.type == cf::CfvoType::Max)) {
     return std::nullopt;
   }
-  const bool formula = out.type == cf::CfvoType::Formula;
-  if (formula != (flags.value() == kFrtHeaderFormulas) || cb_fmla.value() != (formula ? size_field : 0U)) {
+  // A number, percent or percentile threshold may hold a formula too, stored as a formula threshold's is.
+  const bool formula = flags.value() == kFrtHeaderFormulas;
+  const bool stated =
+      out.type == cf::CfvoType::Number || out.type == cf::CfvoType::Percent || out.type == cf::CfvoType::Percentile;
+  if ((out.type == cf::CfvoType::Formula && !formula) || (formula && out.type != cf::CfvoType::Formula && !stated) ||
+      cb_fmla.value() != (formula ? size_field : 0U)) {
     return std::nullopt;
   }
   if (formula) {
+    if (num.value() != 0.0) {
+      return std::nullopt;
+    }
     out.value = std::move(text);
-  }
-  if (out.type == cf::CfvoType::Number || out.type == cf::CfvoType::Percent || out.type == cf::CfvoType::Percentile) {
+  } else if (stated) {
     if (!std::isfinite(num.value())) {
       return std::nullopt;
     }
@@ -260,7 +266,7 @@ Expected<void, Error> EmitCfvo14(std::vector<std::uint8_t>& dst, const cf::CfVal
   std::vector<std::uint8_t> p;
   double num = 0;
   std::uint32_t cb_fmla = 0;
-  if (v.type == cf::CfvoType::Formula) {
+  if (cf::cfvo_holds_formula(v)) {
     if (NamesExternalBook(v.value)) {
       return refuse_write("XLSB conditional format threshold naming another workbook has no x14 record form");
     }

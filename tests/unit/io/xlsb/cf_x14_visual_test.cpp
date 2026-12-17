@@ -869,8 +869,9 @@ TEST(XlsbX14Visual, AxisColourOfABarWithoutAnAxisReloadsAsExcelsSaveDoes) {
   EXPECT_EQ(rgba(first_bar(LoadXlsx(bytes.value())).axis_color), rgba(excel.axis_color));
 }
 
-constexpr const char* kIconSetStems[] = {"S1_3stars",     "S2_3triangles",  "S3_5boxes",      "S4_3stars_rev_iconly",
-                                         "S5_5boxes_num", "S6_5boxes_gte4", "S7_5boxes_gte1", "S8_5boxes_gte_all"};
+constexpr const char* kIconSetStems[] = {
+    "S1_3stars",      "S2_3triangles",  "S3_5boxes",         "S4_3stars_rev_iconly", "S5_5boxes_num",
+    "S6_5boxes_gte4", "S7_5boxes_gte1", "S8_5boxes_gte_all", "S9_3triangles_formula"};
 
 std::string IconSetFixture(const std::string& stem, const char* ext) {
   return "x14_icon_sets/" + stem + ext;
@@ -889,6 +890,85 @@ TEST(XlsbX14Visual, X14OnlyIconSetsWriteExcelsCfRun) {
     EXPECT_EQ(X14CfRun(from_xlsx), excel);
     EXPECT_EQ(CountRecords(SheetPart(from_xlsx), kBrtBeginCondFmtId), 0U);
     EXPECT_EQ(X14CfRun(SaveXlsb(LoadXlsb(excel_file))), excel);
+  }
+}
+
+// A number, percent or percentile threshold may hold a formula; Excel stores it as a formula threshold's is (BrtCFVO
+// or BrtCFVO14 with the formula), legacy unless it names another sheet. Excel's saves of tests/fixtures/excel/
+// cfvo_formula/ carry same-sheet refs, other-sheet refs, names and expressions under each type.
+TEST(XlsbX14Visual, FormulaThresholdsWriteExcelsCfRecords) {
+  const char* const stems[] = {
+      "scale_num_same",        "scale_num_other",        "scale_num_name",        "scale_num_expr",
+      "scale_percent_same",    "scale_percent_other",    "scale_percent_name",    "scale_percent_expr",
+      "scale_percentile_same", "scale_percentile_other", "scale_percentile_name", "scale_percentile_expr",
+      "icon_num_other",        "icon_percent_other",     "icon_percentile_other", "blue_pctl_ThrK",
+      "blue_pctl_expr",        "blue_num_err",
+  };
+  for (const char* stem : stems) {
+    SCOPED_TRACE(stem);
+    const std::string base = std::string("cfvo_formula/") + stem;
+    const std::vector<std::uint8_t> excel_file = ReadFixture(base + ".xlsb");
+    const std::vector<std::uint8_t> excel_part = SheetPart(excel_file);
+    const RecordRun legacy = RunBetween(excel_part, kBrtBeginCondFmtId, kBrtEndCondFmtId);
+    const RecordRun x14 = RunBetween(excel_part, kBeginCfs14Id, kEndCfs14Id);
+    ASSERT_FALSE(legacy.empty() && x14.empty());
+    for (const std::vector<std::uint8_t>& ours :
+         {SaveXlsb(LoadXlsx(ReadFixture(base + ".xlsx"))), SaveXlsb(LoadXlsb(excel_file))}) {
+      const std::vector<std::uint8_t> part = SheetPart(ours);
+      EXPECT_EQ(RunBetween(part, kBrtBeginCondFmtId, kBrtEndCondFmtId), legacy);
+      EXPECT_EQ(RunBetween(part, kBeginCfs14Id, kEndCfs14Id), x14);
+    }
+  }
+}
+
+// Both readers keep a formula threshold's type and its formula-bar spelling.
+TEST(XlsbX14Visual, FormulaThresholdsReadWithTheirType) {
+  struct Case {
+    const char* stem;
+    cf::CfvoType type;
+    const char* value;
+  };
+  const Case cases[] = {
+      {"scale_num_same", cf::CfvoType::Number, "$B$1"},
+      {"scale_percent_other", cf::CfvoType::Percent, "Sheet2!$A$2"},
+      {"scale_percentile_name", cf::CfvoType::Percentile, "ThrP"},
+      {"scale_percentile_expr", cf::CfvoType::Percentile, "$B$2+10"},
+      {"icon_num_other", cf::CfvoType::Number, "Sheet2!$A$1"},
+  };
+  for (const Case& c : cases) {
+    for (const char* ext : {".xlsx", ".xlsb"}) {
+      SCOPED_TRACE(std::string(c.stem) + ext);
+      const std::vector<std::uint8_t> bytes = ReadFixture(std::string("cfvo_formula/") + c.stem + ext);
+      const Workbook wb = std::string(ext) == ".xlsx" ? LoadXlsx(bytes) : LoadXlsb(bytes);
+      const cf::CFRule* scale = FindRule(wb, cf::RuleType::ColorScale);
+      const cf::CFRule* icons = FindRule(wb, cf::RuleType::IconSet);
+      ASSERT_TRUE(scale != nullptr || icons != nullptr);
+      const cf::CfValueObject& v =
+          scale != nullptr ? scale->color_scale->thresholds[0] : icons->icon_set->thresholds[0];
+      EXPECT_EQ(v.type, c.type);
+      EXPECT_EQ(v.value, c.value);
+    }
+  }
+}
+
+// The xlsx writer puts a formula threshold where Excel does: a legacy `val`, or an x14 `xm:f` when it names another
+// sheet.
+TEST(XlsbX14Visual, FormulaThresholdsWriteToXlsxAsExcelDoes) {
+  struct Case {
+    const char* stem;
+    const char* spelled;
+  };
+  const Case cases[] = {
+      {"scale_num_same", R"(<cfvo type="num" val="$B$1"/>)"},
+      {"scale_percentile_expr", R"(<cfvo type="percentile" val="$B$2+10"/>)"},
+      {"scale_percent_other", R"(<x14:cfvo type="percent"><xm:f>Sheet2!$A$2</xm:f></x14:cfvo>)"},
+  };
+  for (const Case& c : cases) {
+    SCOPED_TRACE(c.stem);
+    auto bytes = write_ooxml(LoadXlsb(ReadFixture(std::string("cfvo_formula/") + c.stem + ".xlsb")));
+    ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+    const std::vector<std::uint8_t> part = SheetPart(bytes.value(), "xl/worksheets/sheet1.xml");
+    EXPECT_NE(std::string(part.begin(), part.end()).find(c.spelled), std::string::npos);
   }
 }
 

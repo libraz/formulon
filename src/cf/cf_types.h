@@ -271,15 +271,15 @@ inline void trade_single_cell_lead(std::vector<CFCellRange>& ranges) {
   }
 }
 
-/// One `<cfvo>` entry — a threshold either as a literal number / percent
-/// / percentile, or as a formula evaluated with the rule's sqref top-left
-/// as the reference cell.
+/// One `<cfvo>` entry — a threshold as a number / percent / percentile or
+/// a formula, evaluated with the rule's sqref top-left as the reference cell.
 struct CfValueObject {
   CfvoType type = CfvoType::Number;
-  /// Source representation. For `Number`/`Percent`/`Percentile` this is
-  /// the textual form (`"50"`, `"75.5"`); for `Formula` it is the raw
-  /// formula source without the leading `=`. `Min`/`Max`/`AutoMin`/
-  /// `AutoMax` ignore this field.
+  /// Source representation. For `Number`/`Percent`/`Percentile` this is a
+  /// decimal literal (`"50"`, `"75.5"`) or a formula (see
+  /// `cfvo_holds_formula`); for `Formula` it is a formula. Formulas are
+  /// held without the leading `=`. `Min`/`Max`/`AutoMin`/`AutoMax` ignore
+  /// this field.
   std::string value;
   /// `gte` controls the boundary comparison used by `iconSet` bucketing
   /// (`true` => `>=`; `false` => `>`). `colorScale` rules ignore this.

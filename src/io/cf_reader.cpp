@@ -15,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "cf/cf_rule_traits.h"
 #include "cf/cf_types.h"
 #include "io/cell_parser.h"
 #include "io/cf_attr_names.h"
@@ -226,7 +227,7 @@ cf::CfValueObject ReadCfvo(const pugi::xml_node& cfvo) {
   cf::CfValueObject out{};
   out.type = enum_from_name(kCfvoTypeNames, attr_str(cfvo, "type"), cf::CfvoType::Number);
   out.value = attr_str(cfvo, "val");
-  if (out.type == cf::CfvoType::Formula) {
+  if (cf::cfvo_holds_formula(out)) {
     out.value = canonical_feature_formula(out.value);
   }
   // `gte` is "1" by default; only an explicit "0" / "false" toggles
@@ -453,7 +454,7 @@ cf::CfValueObject ReadX14Cfvo(const pugi::xml_node& cfvo) {
   cf::CfValueObject out{};
   out.type = enum_from_name(kCfvoTypeNames, attr_str(cfvo, "type"), cf::CfvoType::Number);
   AppendOoxmlTextUnescaped(out.value, cfvo.child("xm:f").text().get());
-  if (out.type == cf::CfvoType::Formula) {
+  if (cf::cfvo_holds_formula(out)) {
     out.value = canonical_feature_formula(out.value);
   }
   out.gte = attr_bool(cfvo, "gte", true);
@@ -863,7 +864,7 @@ void ingest_feature_formulas(Workbook& wb, Workbook::FormulaSource source) {
       }
     };
     const auto ingest_cfvo = [&ingest_rule_formula](cf::CfValueObject& cfvo) {
-      if (cfvo.type == cf::CfvoType::Formula) {
+      if (cf::cfvo_holds_formula(cfvo)) {
         ingest_rule_formula(cfvo.value);
       }
     };

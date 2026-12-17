@@ -319,6 +319,63 @@ TEST(CFEvaluator, ColorScaleFormulaCfvoResolvesAtAnchorForEveryTargetInTheBlock)
   }
 }
 
+// A number, percent or percentile threshold may hold a formula. A number or percent formula supplies the value its
+// type transforms, an empty cell reading as 0; a percentile one does only as an unparenthesised cell reference, and
+// any other formula puts the threshold at 0. Population A1:A5 = 10..50, B1 = threshold source, C1 empty; black at the
+// threshold, white at the maximum (50).
+TEST(CFEvaluator, ColorScaleStatedThresholdsReadFormulas) {
+  struct Case {
+    CfvoType type;
+    const char* formula;
+    double b1;
+    double cell;
+    std::uint8_t channel;
+  };
+  const Case cases[] = {
+      {CfvoType::Number, "$B$1", 30.0, 40.0, 128},          // threshold 30
+      {CfvoType::Number, "$B$1+10", 20.0, 40.0, 128},       // threshold 30
+      {CfvoType::Number, "$C$1", 0.0, 10.0, 51},            // empty cell: threshold 0
+      {CfvoType::Percent, "$B$1", 25.0, 20.0, 0},           // threshold 10 + 25% of 40 = 20
+      {CfvoType::Percent, "$B$1+0", 25.0, 35.0, 128},       // threshold 20
+      {CfvoType::Percentile, "$B$1", 50.0, 40.0, 128},      // threshold = median 30
+      {CfvoType::Percentile, "$B$1+0", 50.0, 10.0, 51},     // threshold 0
+      {CfvoType::Percentile, "($B$1)", 50.0, 10.0, 51},     // threshold 0
+      {CfvoType::Percentile, "SUM($B$1)", 50.0, 10.0, 51},  // threshold 0
+  };
+  for (const Case& c : cases) {
+    SCOPED_TRACE(c.formula);
+    CFEvalHarness harness;
+    PopulateLinearPopulation(harness);
+    harness.sheet.set_cell_value(0, 1, Value::number(c.b1));
+    const std::vector<CFCellRange> sqref{MakeRange(0, 0, 4, 0)};
+    CFRule r = MakeRule(RuleType::ColorScale);
+    ColorScaleSpec spec;
+    spec.thresholds = {Cfvo(c.type, c.formula), Cfvo(CfvoType::Max)};
+    spec.colors = {RGB(0, 0, 0), RGB(255, 255, 255)};
+    r.color_scale = std::move(spec);
+    const auto ctx = SqrefContext(harness, sqref);
+
+    CFMatch match = make_match(r, Value::number(c.cell), ctx);
+    ASSERT_TRUE(match.resolved_fill_color.has_value());
+    EXPECT_EQ(*match.resolved_fill_color, RGB(c.channel, c.channel, c.channel));
+  }
+}
+
+// A number threshold whose formula does not evaluate to a number leaves the rule unresolved.
+TEST(CFEvaluator, ColorScaleStatedThresholdFormulaErrorDoesNotResolve) {
+  CFEvalHarness harness;
+  PopulateLinearPopulation(harness);
+  const std::vector<CFCellRange> sqref{MakeRange(0, 0, 4, 0)};
+  CFRule r = MakeRule(RuleType::ColorScale);
+  ColorScaleSpec spec;
+  spec.thresholds = {Cfvo(CfvoType::Number, "1/0"), Cfvo(CfvoType::Max)};
+  spec.colors = {RGB(0, 0, 0), RGB(255, 255, 255)};
+  r.color_scale = std::move(spec);
+  const auto ctx = SqrefContext(harness, sqref);
+
+  EXPECT_FALSE(make_match(r, Value::number(30.0), ctx).resolved_fill_color.has_value());
+}
+
 TEST(CFEvaluator, ColorScaleValueOnlyOverloadStillReturnsFalse) {
   // Pin the staging contract: ColorScale returns false on the
   // value-only overload (no sqref / population access). The value-only

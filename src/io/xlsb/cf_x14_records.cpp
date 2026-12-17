@@ -1363,7 +1363,7 @@ std::optional<cf::CfvoType> Cfvo14Type(ByteSpan payload) {
 }
 
 bool IsFormulaCfvo14(ByteSpan payload) {
-  return Cfvo14Type(payload) == cf::CfvoType::Formula && load_u32(payload.data) == kFrtHeaderFormulas;
+  return Cfvo14Type(payload).has_value() && load_u32(payload.data) == kFrtHeaderFormulas;
 }
 
 }  // namespace detail
