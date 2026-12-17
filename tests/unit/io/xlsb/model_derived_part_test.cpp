@@ -8,6 +8,7 @@
 // the volatile dependencies of either format are rebuilt by Excel; the readers consume them and neither save writes
 // or counts them.
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -273,6 +274,81 @@ TEST(VolatileDependenciesLeftOut, AnUneditedSaveCountsNothingAndWritesNone) {
 
 TEST(VolatileDependenciesLeftOut, TheyAreNotListed) {
   EXPECT_FALSE(Listed(Fixture(kVolatileFixture), kVolatilePart));
+}
+
+TEST(VolatileDependenciesLeftOut, ThePartWithoutItsRelationshipIsNotListed) {
+  const tc::Bytes source = Fixture(kVolatileFixture);
+  const std::optional<tc::Bytes> rels = tc::ReadPart(source, "xl/_rels/workbook.bin.rels");
+  ASSERT_TRUE(rels.has_value());
+  std::string xml(rels->begin(), rels->end());
+  const std::string rel =
+      "<Relationship Id=\"rId10\" "
+      "Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/volatileDependencies\" "
+      "Target=\"volatileDependencies.bin\"/>";
+  const std::size_t at = xml.find(rel);
+  ASSERT_NE(at, std::string::npos);
+  xml.erase(at, rel.size());
+  const tc::Bytes unlinked =
+      RepackWithEntries(source, {{"xl/_rels/workbook.bin.rels", tc::Bytes(xml.begin(), xml.end())}});
+  ASSERT_TRUE(tc::ReadPart(unlinked, kVolatilePart).has_value());
+  EXPECT_FALSE(Listed(unlinked, kVolatilePart));
+}
+
+/// `package` with every stored occurrence of the entry name `from` renamed to `to`, a name of the same length.
+tc::Bytes Renamed(tc::Bytes package, const std::string& from, const std::string& to) {
+  std::size_t renamed = 0;
+  for (auto it = std::search(package.begin(), package.end(), from.begin(), from.end()); it != package.end();
+       it = std::search(it, package.end(), from.begin(), from.end())) {
+    it = std::copy(to.begin(), to.end(), it);
+    ++renamed;
+  }
+  EXPECT_EQ(renamed, 2U);
+  return package;
+}
+
+TEST(VolatileDependenciesLeftOut, AnXlsxPartWithoutARelationshipIsNotListed) {
+  const char kPath[] = "xl/volatileDependencies.xml";
+  const char kStandIn[] = "xl/volatileDependencieQ.xml";
+  Workbook wb = Workbook::create();
+  wb.set_passthrough_parts({PassthroughPart(kStandIn, "", {'<', 'v', '/', '>'})});
+  auto written = write_ooxml_with_result(wb);
+  ASSERT_TRUE(written.has_value()) << written.error().message;
+  ASSERT_TRUE(Listed(written.value().bytes, kStandIn));
+  const tc::Bytes renamed = Renamed(written.value().bytes, kStandIn, kPath);
+  ASSERT_TRUE(tc::ReadPart(renamed, kPath).has_value());
+  EXPECT_FALSE(Listed(renamed, kPath));
+}
+
+// Each part Excel rebuilds, supplied by the caller, is left out of both saves and not counted as lost.
+TEST(ExcelRebuiltPartsLeftOut, SuppliedOnesAreNeitherWrittenNorCounted) {
+  const std::vector<std::uint8_t> body{'<', 'x', '/', '>'};
+  const std::pair<const char*, const char*> supplied[] = {
+      {"xl/volatileDependencies.xml",
+       "application/vnd.openxmlformats-officedocument.spreadsheetml.volatileDependencies+xml"},
+      {"xl/volatileDependencies.bin", "application/vnd.ms-excel.volatileDependencies"},
+      {kBinaryIndex, "application/vnd.ms-excel.binIndexWs"},
+  };
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(wb.set_cell_formula(0, 0, 0, "=NOW()").has_value());
+  std::vector<PassthroughPart> parts;
+  for (const auto& part : supplied) {
+    parts.emplace_back(part.first, part.second, body);
+  }
+  wb.set_passthrough_parts(std::move(parts));
+  auto xlsx = write_ooxml_with_result(wb);
+  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+  ExpectCounts(xlsx.value().diagnostics, 0U);
+  auto xlsb = write_xlsb_with_result(wb);
+  ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message;
+  ExpectCounts(xlsb.value().diagnostics, 0U);
+  for (const auto& part : supplied) {
+    SCOPED_TRACE(part.first);
+    EXPECT_FALSE(tc::ReadPart(xlsx.value().bytes, part.first).has_value());
+    EXPECT_FALSE(tc::ReadPart(xlsb.value().bytes, part.first).has_value());
+  }
+  EXPECT_FALSE(HasRebuiltPart(xlsx.value().bytes, "xl/volatileDependencies.xml", "xl/_rels/workbook.xml.rels",
+                              "volatileDependencies"));
+  EXPECT_FALSE(HasRebuiltPart(xlsb.value().bytes, kVolatilePart, "xl/_rels/workbook.bin.rels", "volatileDependencies"));
 }
 
 // Desktop-written with external-book links: one, and two beside other link kinds.

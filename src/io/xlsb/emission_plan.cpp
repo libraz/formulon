@@ -96,15 +96,6 @@ Expected<void, Error> CheckRetainedPartFreshness(const Workbook& workbook, const
 
 namespace {
 
-// True for a worksheet binary-index part (`xl/worksheets/binaryIndex<N>.bin`).
-// These describe the original sheet bodies' row layout and are stale once we
-// regenerate the sheets. None is written: Excel opens a sheet without one with
-// no repair and no slower (300,000 rows measured), and writes its own on save.
-bool IsBinaryIndexPart(const std::string& path) {
-  constexpr std::string_view kPrefix = "xl/worksheets/binaryIndex";
-  return path.size() > kPrefix.size() && path.compare(0, kPrefix.size(), kPrefix) == 0;
-}
-
 // `xl/metadata.xml` is an XLSX-only dynamic-array metadata part.  Its XLSB
 // counterpart is `xl/metadata.bin`; copying XML bytes into a binary workbook
 // makes Excel repair the file on open.  Dynamic-array metadata that the
@@ -305,17 +296,15 @@ Expected<EmissionPlan, Error> BuildEmissionPlan(const Workbook& wb, bool sst_pre
       continue;
     }
     // Drop parts that would be stale or orphaned after we regenerate the
-    // worksheets. The binary-index parts (`xl/worksheets/binaryIndex*.bin`)
-    // describe the ROW layout of the original sheet bodies; once we re-emit
-    // sheets they no longer match, and Excel opens fine without them, so
-    // keeping them would leave mismatched parts. A
+    // worksheets. Excel rebuilds the calculation chain, the volatile dependencies
+    // and a binary index (a sheet without one opens with no repair and no
+    // slower, 300,000 rows measured). A
     // source external link part the generated set does not replace (an
     // `.xml` one, or a number past the model's links) would be an orphan.
     // An xlsx metadata part is replaced by the generated metadata.bin; Excel keeps only the types the model holds
     // (a further type such as XLMDX is dropped from its own xlsb save as well).
-    // The calculation chain is rebuilt by Excel, whoever supplied it.
-    if (IsBinaryIndexPart(part.path) || IsXlsxOnlyMetadataPart(part.path) || is_xml_slicer_part(part.path) ||
-        IsExternalLinkPart(part.path) || is_calc_chain_part(part.path)) {
+    if (is_excel_rebuilt_part(part.path) || IsXlsxOnlyMetadataPart(part.path) || is_xml_slicer_part(part.path) ||
+        IsExternalLinkPart(part.path)) {
       continue;
     }
     // A chartsheet read from an .xlsx is written as records with its relationships, not as XML.

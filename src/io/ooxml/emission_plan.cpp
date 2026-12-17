@@ -701,7 +701,7 @@ EmissionPlan BuildEmissionPlan(const Workbook& wb, bool generated_shared_strings
   }
   plan.repaired_drawing_parts.reserve(wb.passthrough_parts().size());
   for (const PassthroughPart& part : wb.passthrough_parts()) {
-    if (is_calc_chain_part(part.path)) {
+    if (is_excel_rebuilt_part(part.path)) {
       continue;
     }
     // The relationships of a binary part that is not written would dangle.
@@ -726,8 +726,7 @@ EmissionPlan BuildEmissionPlan(const Workbook& wb, bool generated_shared_strings
       continue;
     }
     // A workbook read from `.xlsb` still carries that package's binary
-    // parts (`xl/styles.bin`, `xl/calcChain.bin`, `xl/metadata.bin`,
-    // `xl/worksheets/binaryIndex*.bin`, ...). None of them belongs in an
+    // parts (`xl/styles.bin`, `xl/metadata.bin`, ...). None of them belongs in an
     // OOXML package: the modelled content is re-emitted as XML by the
     // generated parts, and every downstream consumer of
     // `passthrough_kept` — the `<Override>` list, workbook rels and

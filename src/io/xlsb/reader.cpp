@@ -707,8 +707,10 @@ void SeedConsumedParts(const ZipReader& zip, const std::string& workbook_path, c
       consumed_parts.insert(path);
     }
   }
-  if (zip.has_entry(kCalcChainBinPath)) {
-    consumed_parts.emplace(kCalcChainBinPath);
+  for (const std::string_view path : {kCalcChainBinPath, kVolatileDependenciesBinPath}) {
+    if (zip.has_entry(path)) {
+      consumed_parts.emplace(path);
+    }
   }
 }
 

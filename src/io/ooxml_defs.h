@@ -162,15 +162,23 @@ inline constexpr std::string_view kRelSheetMetadata =
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/sheetMetadata";
 inline constexpr std::string_view kRelCalcChain =
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/calcChain";
-/// The calculation chain of each container. Excel rebuilds it when absent and it goes stale with any edit, so neither
-/// reader keeps it and neither writer writes it, whoever supplied it.
-inline constexpr std::string_view kCalcChainXmlPath = "xl/calcChain.xml";
-inline constexpr std::string_view kCalcChainBinPath = "xl/calcChain.bin";
-inline bool is_calc_chain_part(std::string_view path) noexcept {
-  return path == kCalcChainXmlPath || path == kCalcChainBinPath;
-}
 inline constexpr std::string_view kRelVolatileDependencies =
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/volatileDependencies";
+inline constexpr std::string_view kCalcChainXmlPath = "xl/calcChain.xml";
+inline constexpr std::string_view kCalcChainBinPath = "xl/calcChain.bin";
+inline constexpr std::string_view kVolatileDependenciesXmlPath = "xl/volatileDependencies.xml";
+inline constexpr std::string_view kVolatileDependenciesBinPath = "xl/volatileDependencies.bin";
+/// A worksheet's `.xlsb` binary index, `xl/worksheets/binaryIndex<N>.bin`.
+inline bool is_binary_index_part(std::string_view path) noexcept {
+  constexpr std::string_view kPrefix = "xl/worksheets/binaryIndex";
+  return path.size() > kPrefix.size() && path.compare(0, kPrefix.size(), kPrefix) == 0;
+}
+/// A part Excel rebuilds when absent and that goes stale with any edit: each container's calculation chain and volatile
+/// dependencies, and a worksheet's binary index. Neither writer writes one, whoever supplied it.
+inline bool is_excel_rebuilt_part(std::string_view path) noexcept {
+  return path == kCalcChainXmlPath || path == kCalcChainBinPath || path == kVolatileDependenciesXmlPath ||
+         path == kVolatileDependenciesBinPath || is_binary_index_part(path);
+}
 inline constexpr std::string_view kRelRdRichValue =
     "http://schemas.microsoft.com/office/2017/06/relationships/rdRichValue";
 inline constexpr std::string_view kRelRdRichValueStructure =

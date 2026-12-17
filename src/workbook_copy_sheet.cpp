@@ -21,6 +21,7 @@
 #include "drawing/drawing_clone.h"
 #include "drawing/slicer_edit.h"
 #include "eval/recalc_engine.h"
+#include "io/ooxml_defs.h"
 #include "parser/ref_transforms.h"
 #include "sheet.h"
 #include "sheet_copy_names.h"
@@ -31,7 +32,6 @@
 #include "utils/error.h"
 #include "utils/expected.h"
 #include "utils/status_macros.h"
-#include "utils/strings.h"
 #include "workbook.h"
 #include "workbook_formula_index.h"
 #include "workbook_internal.h"
@@ -46,8 +46,7 @@ Error unsupported(const char* what) {
 
 /// A worksheet's `.xlsb` binary index: optional, rebuilt by Excel, so a copy goes without it.
 bool is_binary_index(const UnknownRelationship& rel) {
-  constexpr std::string_view kPrefix = "xl/worksheets/binaryIndex";
-  return !rel.target_external && rel.target.size() > kPrefix.size() && strings::starts_with(rel.target, kPrefix);
+  return !rel.target_external && io::is_binary_index_part(rel.target);
 }
 
 std::string rewritten_name_body(std::string body, const parser::RefTransform& transform) {
