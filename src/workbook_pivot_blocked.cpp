@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <utility>
@@ -23,6 +24,7 @@
 
 #include "data_table.h"
 #include "drawing/slicer_edit.h"
+#include "eval/recalc_engine.h"
 #include "merge_range.h"
 #include "pivot/field_remap.h"
 #include "pivot/pivot_table.h"
@@ -241,7 +243,20 @@ void Workbook::adopt_saved_blocked_pivots() {
   }
 }
 
+std::size_t Workbook::blocked_pivot_count() const {
+  // A concurrent sheet removal moves `sheets_` under the engine mutex.
+  std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
+  std::size_t count = 0;
+  for (const Sheet& sheet : sheets_) {
+    count += count_blocked(sheet.pivot_tables());
+  }
+  return count;
+}
+
 std::size_t Workbook::settle_blocked_pivots() {
+  if (blocked_pivot_count() == 0U) {
+    return 0;
+  }
   std::size_t projected = 0;
   bool rendered = false;
   for (std::size_t s = 0; s < sheets_.size(); ++s) {

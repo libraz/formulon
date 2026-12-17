@@ -2715,6 +2715,8 @@ class Workbook {
                                              eval::SchedulerStats* stats, CyclePass pass);
   // Whether any sheet holds a data table, read under the engine mutex.
   bool has_data_tables() const;
+  // How many reports are blocked across the sheets, read under the engine mutex.
+  std::size_t blocked_pivot_count() const;
   // The data-table step of `recalc()` / `recalc_parallel()`.
   Expected<void, Error> recalc_data_tables_after_pass(bool evaluated_any, const eval::FunctionRegistry& registry);
   // `settle_pivot_refresh_on_load` once a refresh is pending.

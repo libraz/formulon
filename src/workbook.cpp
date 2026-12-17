@@ -504,16 +504,6 @@ Expected<std::vector<std::uint8_t>, Error> Workbook::save_as(WorkbookFormat form
 
 namespace {
 
-std::size_t count_blocked_pivots(const std::vector<Sheet>& sheets) {
-  std::size_t count = 0;
-  for (const Sheet& sheet : sheets) {
-    for (const std::unique_ptr<pivot::PivotTable>& table : sheet.pivot_tables()) {
-      count += table != nullptr && table->blocked().has_value() ? 1U : 0U;
-    }
-  }
-  return count;
-}
-
 // A recalc or host callback on this thread may hold the engine mutex, so a nested pass is refused before locking.
 std::optional<Error> recalc_reentry_error(const char* what) {
   if (!eval::detail::in_engine_reentry_scope()) {
@@ -698,7 +688,7 @@ Expected<eval::RecalcStats, Error> Workbook::recalc(const eval::FunctionRegistry
 Expected<eval::RecalcStats, Error> Workbook::recalc_impl(const eval::FunctionRegistry& registry, CyclePass pass) {
   // A write that dirtied only a data table's header or input cell evaluates nothing, yet changes the table.
   const bool had_dirty = has_dirty_cells();
-  const std::size_t blocked = count_blocked_pivots(sheets_);
+  const std::size_t blocked = blocked_pivot_count();
   auto result = engine_->recalc(*this, registry, pass);
   if (!result) {
     return result;
@@ -758,7 +748,7 @@ Expected<void, Error> Workbook::recalc_parallel_impl(const eval::FunctionRegistr
   eval::SchedulerStats local_stats;
   eval::SchedulerStats& pass_stats = stats != nullptr ? *stats : local_stats;
   const bool had_dirty = has_dirty_cells();
-  const std::size_t blocked = count_blocked_pivots(sheets_);
+  const std::size_t blocked = blocked_pivot_count();
   RETURN_IF_ERROR(eval::recalc_parallel_impl(*this, registry, cfg, &pass_stats, *engine_, pass));
   if (engine_->progress_aborted()) {
     calc_aborted_ = true;
