@@ -229,6 +229,7 @@ Expected<GroupTarget, Error> resolve_group_target(const Workbook& wb, std::size_
   for (std::size_t i = 0; i < caches.size(); ++i) {
     if (caches[i] != nullptr && caches[i]->cache_id() == table->pivot_cache_id()) {
       cache_index = i;
+      break;
     }
   }
   if (cache_index == caches.size()) {

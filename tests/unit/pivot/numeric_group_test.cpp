@@ -215,6 +215,19 @@ TEST(NumericGroup, RegroupingReplacesTheGroupField) {
   EXPECT_EQ(table.fields()[kGroup].items.size(), 8U);
 }
 
+// A repeated cache id resolves to the first cache, as every other cache lookup does.
+TEST(NumericGroup, GroupingEditsTheCacheTheTableReads) {
+  const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
+  Workbook wb = AmountWorkbook(Numbers({20, 300}));
+  Workbook other = AmountWorkbook(Numbers({20, 300}));
+  wb.add_pivot_cache(std::move(other.mutable_pivot_caches().front()));
+  ASSERT_EQ(wb.pivot_caches().size(), 2U);
+  ASSERT_TRUE(static_cast<bool>(set_numeric_group(wb, 0U, 0U, kAmt, std::nullopt, std::nullopt, 100.0)));
+  EXPECT_EQ(wb.find_pivot_cache(1U), wb.pivot_caches()[0].get());
+  EXPECT_EQ(wb.pivot_caches()[0]->fields().size(), 4U);
+  EXPECT_EQ(wb.pivot_caches()[1]->fields().size(), 3U);
+}
+
 TEST(NumericGroup, ClearRestoresTheBaseWhereItsGroupWas) {
   const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
   Workbook wb = AmountWorkbook(Numbers({20, 300}), 2U);
