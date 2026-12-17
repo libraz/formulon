@@ -47,7 +47,7 @@ class Arena {
   /// `allocate()` request, sized to `initial_chunk_bytes`.
   explicit Arena(std::size_t initial_chunk_bytes = kDefaultArenaChunkBytes, std::size_t max_bytes = SIZE_MAX) noexcept
       : initial_chunk_bytes_(initial_chunk_bytes == 0 ? kDefaultArenaChunkBytes : initial_chunk_bytes),
-        next_chunk_bytes_(initial_chunk_bytes == 0 ? kDefaultArenaChunkBytes : initial_chunk_bytes),
+        next_chunk_bytes_(initial_chunk_bytes_),
         max_bytes_(max_bytes) {}
 
   /// Releases every owned chunk.
@@ -313,8 +313,8 @@ class Arena {
   }
 
   Chunk* head_ = nullptr;
-  std::size_t initial_chunk_bytes_ = 4096;
-  std::size_t next_chunk_bytes_ = 4096;
+  std::size_t initial_chunk_bytes_ = kDefaultArenaChunkBytes;
+  std::size_t next_chunk_bytes_ = kDefaultArenaChunkBytes;
   std::size_t chunk_count_ = 0;
   std::size_t bytes_allocated_ = 0;
   std::size_t max_bytes_ = SIZE_MAX;

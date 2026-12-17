@@ -144,8 +144,6 @@ struct Error {
   FormulonErrorCode code = FormulonErrorCode::kInternalError;
   std::string message;
   std::string context;
-  const char* file = nullptr;
-  int line = 0;
 };
 
 /// Builds an `Error` with the given code and message.

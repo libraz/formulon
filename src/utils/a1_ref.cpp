@@ -59,9 +59,6 @@ bool parse_uint(std::string_view text, std::size_t* pos, std::uint32_t* out_val)
 }
 
 bool parse_a1_ref(std::string_view text, std::uint32_t* out_row, std::uint32_t* out_col) noexcept {
-  if (text.empty()) {
-    return false;
-  }
   std::size_t i = 0;
   std::uint32_t col_1based = 0;
   if (!parse_column_letters(text, &i, &col_1based)) {

@@ -13,9 +13,7 @@
 #include <cfloat>
 #include <cmath>
 #include <cstdint>
-#include <cstdlib>
 #include <cstring>
-#include <string>
 
 #include "double-conversion/strtod.h"
 #include "utils/strings.h"
@@ -28,10 +26,6 @@ constexpr int kMaxDigits = 780;
 // Exponent digits beyond this magnitude cannot change the result: every
 // value is already 0 or ±inf, whatever the mantissa length.
 constexpr int kExponentCap = 100000;
-
-bool is_c_space(char c) noexcept {
-  return c == ' ' || (c >= '\t' && c <= '\r');
-}
 
 // The sign, the leading significant digits (at most `max_digits`, leading zeros
 // dropped), the decimal exponent of the last kept digit and whether any
@@ -49,7 +43,7 @@ ScannedDecimal scan_decimal(std::string_view text, int max_digits) noexcept {
   ScannedDecimal out;
   const std::size_t n = text.size();
   std::size_t i = 0;
-  while (i < n && is_c_space(text[i])) {
+  while (i < n && strings::is_ascii_space(text[i])) {
     ++i;
   }
   if (i < n && (text[i] == '+' || text[i] == '-')) {

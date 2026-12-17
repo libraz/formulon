@@ -11,6 +11,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <mutex>
 #include <string>
 #include <string_view>
@@ -64,7 +65,7 @@ void AppendEscapedJsonString(std::string& out, std::string_view in) {
   out.push_back('"');
 }
 
-/// Appends an integer field separator and key; returns after writing the
+/// Appends a field separator and key; returns after writing the
 /// leading `,"key":` portion.
 void AppendKey(std::string& out, std::string_view key) {
   out.push_back(',');
@@ -144,13 +145,8 @@ StructuredLog& StructuredLog::field(std::string_view key, bool value) {
 }
 
 StructuredLog& StructuredLog::error_code(FormulonErrorCode code) {
-  AppendKey(fields_, "code");
-  char buf[32];
-  format_signed(buf, sizeof(buf), static_cast<int>(code));
-  fields_.append(buf);
-  AppendKey(fields_, "code_name");
-  AppendEscapedJsonString(fields_, to_cstring(code));
-  return *this;
+  field("code", static_cast<int64_t>(static_cast<int>(code)));
+  return field("code_name", std::string_view(to_cstring(code)));
 }
 
 void StructuredLog::flush(StructuredLogLevel level, std::string_view level_name) {

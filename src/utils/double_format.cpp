@@ -5,7 +5,6 @@
 #include "utils/double_format.h"
 
 #include <cmath>
-#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <limits>
@@ -35,13 +34,6 @@ constexpr std::size_t kGeneralDecimalMaxChars = 20;
 // A number literal in formula text stays positional up to 21 unsigned
 // characters (1E+20 and 1E-19 print in full) and its exponent is unpadded.
 constexpr std::size_t kFormulaLiteralDecimalMaxChars = 21;
-
-// Append `n` ASCII '0' characters to `out`.
-void append_zeros(std::string& out, int n) {
-  for (int i = 0; i < n; ++i) {
-    out.push_back('0');
-  }
-}
 
 // Renders the Excel-style exponent suffix for scientific notation:
 //   "E+NN" / "E-NN"
@@ -226,12 +218,12 @@ void append_shortest(std::string& out, double v, int significant_digits, std::si
         }
       } else {
         out.append(digits);
-        append_zeros(out, int_chars - digits_len);
+        out.append(static_cast<std::size_t>(int_chars - digits_len), '0');
       }
     } else {
       out.push_back('0');
       out.push_back('.');
-      append_zeros(out, -leading_exp - 1);
+      out.append(static_cast<std::size_t>(-leading_exp - 1), '0');
       out.append(digits);
     }
   } else {
