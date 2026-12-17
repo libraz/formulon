@@ -396,7 +396,7 @@ Expected<void, Error> Workbook::resize_table(std::size_t index, const MergeRange
   tables_[index].ref.clear();
   append_a1_rectangle(tables_[index].ref, rect);
   const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
-  detail::finish_table_extent_change_locked(*this, sheets_, mutator, defined_names_.entries(), index);
+  detail::finish_table_extent_change_locked(*this, sheets_, mutator, defined_names_, index);
   return Expected<void, Error>::Ok();
 }
 
@@ -791,7 +791,7 @@ void shift_calculated_column_anchor(TableMetadata& table, std::int32_t row_delta
 
 void finish_table_extent_change_locked(Workbook& wb, std::vector<Sheet>& sheets,
                                        const eval::RecalcEngine::LockedMutator& mutator,
-                                       const std::vector<DefinedName>& defined_names, std::size_t index) {
+                                       const DefinedNameTable& defined_names, std::size_t index) {
   TableMetadata& table = wb.mutable_tables()[index];
   table.insert_row = false;
   table.insert_row_shift = false;

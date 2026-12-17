@@ -7,6 +7,7 @@
 
 #include "eval/defined_name_resolve.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <future>
@@ -353,6 +354,25 @@ TEST(DefinedNameResolve, LocalNameBodyScopeDrivesRecalc) {
   // A called sheet-local LAMBDA is promoted and the call kept, as Excel does.
   ASSERT_TRUE(static_cast<bool>(wb.remove_sheet(1U)));
   EXPECT_EQ(wb.sheet(0).cell_at(1U, 0U)->formula_text, "=[0]!AddCell(10)");
+}
+
+// A promoted local's body is read as a name body, where a top-level comma is a union, so the qualified locals it
+// reaches through the union are promoted with it.
+TEST(DefinedNameResolve, RemovedSheetPromotesTheLocalsAUnionBodyReaches) {
+  Workbook wb = Workbook::create_empty();
+  wb.add_sheet("Sheet1");
+  wb.add_sheet("Sheet2");
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name_scoped("LocalB", "Sheet2!$B$1", 1)));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name_scoped("LocalA", "Sheet2!$A$1,Sheet2!LocalB", 1)));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=AREAS(Sheet2!LocalA)")));
+
+  ASSERT_TRUE(static_cast<bool>(wb.remove_sheet(1U)));
+  const auto book_scoped = [&wb](std::string_view name) {
+    return std::any_of(wb.defined_names().begin(), wb.defined_names().end(),
+                       [name](const DefinedName& entry) { return entry.name == name && entry.local_sheet_id == -1; });
+  };
+  EXPECT_TRUE(book_scoped("LocalA"));
+  EXPECT_TRUE(book_scoped("LocalB"));
 }
 
 // (c') The same sheet-scoped name resolves on its owning sheet.

@@ -88,15 +88,6 @@ void rewrite_cell_formula_text(Sheet& sheet, std::uint32_t row, std::uint32_t co
   sheet.set_cell_formula_text(row, col, std::move(prepared.text), std::move(tree));
 }
 
-parser::AstNode* parse_stored_name_body(std::string_view text, Arena& arena) {
-  text = strip_formula_prefix(text);
-  if (text.empty()) {
-    return nullptr;
-  }
-  arena.reset();
-  return eval::parse_name_body(text, arena);
-}
-
 namespace {
 
 // The spill array committed at `cell`, copied into `arena`; nullopt when `cell` anchors no committed spill.
@@ -439,20 +430,17 @@ bool contains_affected_name(const std::vector<std::string>& affected, std::strin
 
 }  // namespace
 
-namespace {
-
-// Closes `affected` over the names whose body (`body_of(entry)`, nullptr when it does not parse) references one.
-template <typename BodyOf>
-std::vector<std::string> close_names_over(const std::vector<DefinedName>& defined_names,
-                                          std::vector<std::string> affected, const BodyOf& body_of) {
+std::vector<std::string> close_affected_names(const DefinedNameTable& defined_names,
+                                              std::vector<std::string> affected) {
+  const DefinedNameTable::BodyReadScope reading(defined_names);
   bool grew = true;
   while (grew) {
     grew = false;
-    for (const DefinedName& entry : defined_names) {
+    for (const DefinedName& entry : defined_names.entries()) {
       if (contains_affected_name(affected, entry.name)) {
         continue;
       }
-      const parser::AstNode* root = body_of(entry);
+      const parser::AstNode* root = defined_names.parsed_body(entry, &eval::parse_name_body);
       if (root != nullptr && references_any_name(*root, affected)) {
         affected.emplace_back(entry.name);
         grew = true;
@@ -460,16 +448,6 @@ std::vector<std::string> close_names_over(const std::vector<DefinedName>& define
     }
   }
   return affected;
-}
-
-}  // namespace
-
-std::vector<std::string> close_affected_names(const DefinedNameTable& defined_names,
-                                              std::vector<std::string> affected) {
-  const DefinedNameTable::BodyReadScope reading(defined_names);
-  return close_names_over(defined_names.entries(), std::move(affected), [&](const DefinedName& entry) {
-    return defined_names.parsed_body(entry, &eval::parse_name_body);
-  });
 }
 
 namespace {
@@ -515,10 +493,14 @@ std::vector<std::string> referenced_local_names_of_removed_sheet(const std::vect
   }
   std::vector<std::string> referenced;
   Arena arena;
+  const DefinedNameTable::BodyReadScope reading(name_table);
   const auto scan_root = [&](const parser::AstNode* root) {
     if (root != nullptr) {
       collect_local_name_refs(*root, sheets, removed_index, locals, referenced);
     }
+  };
+  const auto scan_body = [&](const DefinedName& entry) {
+    scan_root(name_table.parsed_body(entry, &eval::parse_name_body));
   };
   const auto scan = [&](std::string_view text) { scan_root(parse_stored_formula(text, arena)); };
 
@@ -549,7 +531,7 @@ std::vector<std::string> referenced_local_names_of_removed_sheet(const std::vect
   }
   for (const DefinedName& entry : defined_names) {
     if (entry.local_sheet_id != removed_id) {
-      scan_root(parse_stored_name_body(entry.formula, arena));
+      scan_body(entry);
     }
   }
   for (const TableMetadata& table : tables) {
@@ -573,7 +555,7 @@ std::vector<std::string> referenced_local_names_of_removed_sheet(const std::vect
     }
     for (const DefinedName& entry : defined_names) {
       if (entry.local_sheet_id == removed_id && entry.name == name) {
-        scan(entry.formula);
+        scan_body(entry);
       }
     }
   }
@@ -636,22 +618,19 @@ void reindex_formulas_referencing_sheet(std::vector<Sheet>& sheets, const eval::
 /// holds the engine mutex.
 void mark_row_visibility_dependents_dirty_locked(const std::vector<Sheet>& sheets,
                                                  const eval::RecalcEngine::LockedMutator& mutator,
-                                                 const std::vector<DefinedName>& defined_names) {
+                                                 const DefinedNameTable& defined_names) {
   const auto visibility_sensitive = [](std::string_view formula) {
     return strings::case_insensitive_contains(formula, "SUBTOTAL") ||
            strings::case_insensitive_contains(formula, "AGGREGATE");
   };
   std::vector<std::string> affected_names;
-  for (const DefinedName& name : defined_names) {
+  for (const DefinedName& name : defined_names.entries()) {
     if (visibility_sensitive(name.formula)) {
       affected_names.push_back(name.name);
     }
   }
   if (!affected_names.empty()) {
-    Arena name_arena;
-    affected_names = close_names_over(defined_names, std::move(affected_names), [&](const DefinedName& entry) {
-      return parse_stored_name_body(entry.formula, name_arena);
-    });
+    affected_names = close_affected_names(defined_names, std::move(affected_names));
   }
   Arena parser_arena;
   for (std::size_t sheet_idx = 0; sheet_idx < sheets.size(); ++sheet_idx) {

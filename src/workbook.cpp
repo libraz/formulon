@@ -902,7 +902,7 @@ void Workbook::set_iterative_progress(eval::IterativeProgressCb cb, void* user_d
 
 void Workbook::mark_row_visibility_dependents_dirty() {
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
-  mark_row_visibility_dependents_dirty_locked(sheets_, engine_->locked_mutator(), defined_names_.entries());
+  mark_row_visibility_dependents_dirty_locked(sheets_, engine_->locked_mutator(), defined_names_);
 }
 
 void Workbook::mark_all_formulas_dirty() {

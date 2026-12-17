@@ -40,8 +40,6 @@ struct PreparedFormula;
 
 parser::AstNode* parse_indexable_formula(std::string_view body, Arena& arena);
 parser::AstNode* parse_stored_formula(std::string_view text, Arena& arena);
-// `parse_stored_formula` for a defined-name body, whose top-level comma is a union.
-parser::AstNode* parse_stored_name_body(std::string_view text, Arena& arena);
 eval::CellNodeId make_node(std::size_t sheet_index, std::uint32_t row, std::uint32_t col);
 
 /// The parse of `cell`'s formula: its kept tree, else `parse_stored_formula` into `arena`.
@@ -156,7 +154,7 @@ std::vector<eval::CellNodeId> unresolved_table_reference_formula_cells(const std
                                                                        const std::vector<std::string>& table_names);
 void mark_row_visibility_dependents_dirty_locked(const std::vector<Sheet>& sheets,
                                                  const eval::RecalcEngine::LockedMutator& mutator,
-                                                 const std::vector<DefinedName>& defined_names);
+                                                 const DefinedNameTable& defined_names);
 void mark_all_formulas_dirty_locked(const std::vector<Sheet>& sheets, const eval::RecalcEngine::LockedMutator& mutator);
 /// Hands each sheet the rectangles of its tables for spill admission, and
 /// marks dirty every spill anchor whose footprint meets a rectangle that came

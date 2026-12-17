@@ -345,7 +345,7 @@ Expected<void, Error> Workbook::set_table_totals_row(std::size_t index, bool sho
     table.totals_row_shown.reset();
   }
   const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
-  detail::finish_table_extent_change_locked(*this, sheets_, mutator, defined_names_.entries(), index);
+  detail::finish_table_extent_change_locked(*this, sheets_, mutator, defined_names_, index);
   if (!shown) {
     return Expected<void, Error>::Ok();
   }

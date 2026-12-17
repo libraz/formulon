@@ -889,7 +889,7 @@ struct PreEditSnapshot {
     names_changed = true;
   }
   if (filters_after != filters_before) {
-    mark_row_visibility_dependents_dirty_locked(sheets, mutator, defined_names.entries());
+    mark_row_visibility_dependents_dirty_locked(sheets, mutator, defined_names);
   }
 #ifndef NDEBUG
   // Every table whose ref changed was either predicted reshaped or moved by the cell rule. Removal keeps the

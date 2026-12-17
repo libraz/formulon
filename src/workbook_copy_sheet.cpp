@@ -200,11 +200,9 @@ Expected<std::size_t, Error> Workbook::copy_sheet(std::size_t source, std::size_
   per_sheet[n] = &transform;
   rewrite_sheet_metadata_formulas(sheets_, per_sheet, tables_, pivot_caches_, {}, {}, {}, identity);
 
-  defined_names_.edit([&name_copies](std::vector<DefinedName>& entries) {
-    for (DefinedName& entry : name_copies) {
-      entries.push_back(std::move(entry));
-    }
-  });
+  for (DefinedName& entry : name_copies) {
+    defined_names_.append(std::move(entry));
+  }
 
   if (auto applied = apply_drawing_copy(*this, n, drawing_plan, transform); !applied) {
     (void)remove_sheet_locked(static_cast<std::uint32_t>(n));

@@ -295,7 +295,7 @@ std::string totals_subtotal_formula(const TableMetadata& table, std::size_t colu
 /// barriers re-synced and row-visibility dependents dirtied.
 void finish_table_extent_change_locked(Workbook& wb, std::vector<Sheet>& sheets,
                                        const eval::RecalcEngine::LockedMutator& mutator,
-                                       const std::vector<DefinedName>& defined_names, std::size_t index);
+                                       const DefinedNameTable& defined_names, std::size_t index);
 
 /// Whether `value`, read from a cell formatted with `xf`, is a number shown
 /// as a date or time (elapsed `[h]:mm` included) under `profile`.
