@@ -377,6 +377,48 @@ std::string Describe(const EditShape& s) {
          (s.extent == Extent::kWhole ? "whole " : "band ") + kPositions[static_cast<int>(s.position)];
 }
 
+// Fills Sheet1 A1:G40 and Sheet2 A2:B40 with distinct numbers, leaving formula cells alone.
+void SeedValues(Workbook& wb) {
+  const auto seed = [&wb](std::size_t sheet, std::uint32_t rows, std::uint32_t first_row, std::uint32_t cols) {
+    for (std::uint32_t row = first_row; row < rows; ++row) {
+      for (std::uint32_t col = 0; col < cols; ++col) {
+        const Cell* cell = wb.sheet(sheet).cell_at(row, col);
+        if (cell == nullptr || cell->formula_text.empty()) {
+          EXPECT_TRUE(static_cast<bool>(wb.set_cell_value(sheet, row, col, Value::number(row * 10.0 + col + 1.0))));
+        }
+      }
+    }
+  };
+  seed(0U, 40U, 0U, 7U);
+  seed(1U, 40U, 1U, 2U);
+}
+
+// After the edit and the next recalc, every value equals a full recalc's, so a missed dirty mark fails as a value.
+// RAND readers re-roll under the full recalc and are skipped.
+void ExpectEditedValuesMatchFullRecalc(const StructuralEdit& edit, const Features& features) {
+  Workbook wb = Build(features);
+  SeedValues(wb);
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  ASSERT_TRUE(Apply(wb, edit));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  std::vector<std::tuple<std::size_t, std::uint32_t, std::uint32_t, Value>> incremental;
+  for (std::size_t s = 0; s < wb.sheet_count(); ++s) {
+    for (const auto& [row, cells] : wb.sheet(s).rows()) {
+      for (const auto& [col, cell] : cells) {
+        if (cell.formula_text.find("RAND(") == std::string::npos) {
+          incremental.emplace_back(s, row, static_cast<std::uint32_t>(col), cell.cached_value);
+        }
+      }
+    }
+  }
+  ASSERT_TRUE(static_cast<bool>(wb.recalc_full(default_registry())));
+  for (const auto& [s, row, col, value] : incremental) {
+    const Cell* cell = wb.sheet(s).cell_at(row, col);
+    ASSERT_NE(cell, nullptr);
+    EXPECT_TRUE(cell->cached_value == value) << "sheet " << s << " row " << row << " col " << col;
+  }
+}
+
 // Runs one case; returns false when the workbook refuses the edit.
 bool CheckEquivalence(const EditShape& shape, const Features& features) {
   SCOPED_TRACE(Describe(shape));
@@ -442,6 +484,7 @@ bool CheckEquivalence(const EditShape& shape, const Features& features) {
   }
   // The workbook's own edit took the caller's path; its engine must match the fresh one too.
   EXPECT_EQ(after.recalc_engine().structural_digest_for_testing(), fresh.structural_digest_for_testing());
+  ExpectEditedValuesMatchFullRecalc(edit, features);
   return true;
 }
 

@@ -235,6 +235,7 @@ std::vector<CellNodeId> RecalcEngine::rekey_for_structural_edit_locked(std::uint
       dirty_.mark(dependent);
     }
     mark_range_dependents_dirty_locked(cell);
+    forget_reader_counts_locked(cell);
     graph_.remove_node(cell);
   }
 
