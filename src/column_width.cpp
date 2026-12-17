@@ -49,8 +49,8 @@ namespace {
 // Other fonts/sizes' print-layout widths are not known; they are
 // inferred by scaling that font's *display* calibration by the ratio
 // between Calibri 11's print and display figures, separately for the
-// per-character rate and the padding term (`kPrintMdwRatio` /
-// `kPrintPaddingRatio` below) -- an approximation.
+// per-character rate and the padding term (`ScaleToPrint` below) -- an
+// approximation.
 
 /// Calibri 11's print-layout points-per-character-unit and per-column
 /// padding: the pre-existing figure that both DPI captures' page breaks
@@ -68,12 +68,12 @@ constexpr double kPrintColumnPaddingPtCalibri11 = 27.0 / 7.0;
 constexpr double kDisplayPointsPerColumnCharCalibri11 = 5.25;
 constexpr double kDisplayColumnPaddingPtCalibri11 = 3.75;
 
-/// Print-layout-to-display ratios for the per-character rate and the
-/// padding term, derived from Calibri 11 (the only font with a known
-/// print-layout figure) and applied to every other font's
-/// display calibration to approximate its print-layout one.
-constexpr double kPrintMdwRatio = kPrintPointsPerColumnCharCalibri11 / kDisplayPointsPerColumnCharCalibri11;
-constexpr double kPrintPaddingRatio = kPrintColumnPaddingPtCalibri11 / kDisplayColumnPaddingPtCalibri11;
+/// Scales a display figure by Calibri 11's print/display ratio (the only font
+/// with a known print-layout figure). Multiplying before dividing returns
+/// Calibri 11's own print figure exactly.
+constexpr double ScaleToPrint(double display, double calibri_print, double calibri_display) {
+  return display * calibri_print / calibri_display;
+}
 
 /// A stored width resolves in 1/256 of a character (ECMA-376 §18.3.1.13).
 constexpr double kStoredWidthSteps = 256.0;
@@ -125,8 +125,12 @@ ColumnWidthModel resolve_column_width_model(const StylesTable& styles, const The
     return model;
   }
   // Print scales the display calibration by Calibri 11's print/display ratios.
-  model.points_per_char = print ? metrics.mdw_pt * kPrintMdwRatio : metrics.mdw_pt;
-  model.padding_pt = print ? metrics.padding_pt * kPrintPaddingRatio : metrics.padding_pt;
+  model.points_per_char =
+      print ? ScaleToPrint(metrics.mdw_pt, kPrintPointsPerColumnCharCalibri11, kDisplayPointsPerColumnCharCalibri11)
+            : metrics.mdw_pt;
+  model.padding_pt =
+      print ? ScaleToPrint(metrics.padding_pt, kPrintColumnPaddingPtCalibri11, kDisplayColumnPaddingPtCalibri11)
+            : metrics.padding_pt;
   model.max_digit_width_px = static_cast<int>(std::lround(metrics.mdw_pt / kPointsPerPixel96));
   model.padding_px = static_cast<int>(std::lround(metrics.padding_pt / kPointsPerPixel96));
   return model;

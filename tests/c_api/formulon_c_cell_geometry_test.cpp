@@ -153,8 +153,8 @@ TEST(FormulonCApiCellGeometry, WidthModelReportsCalibratedCalibri) {
 
   fm_width_model_info_t print = FM_STRUCT_INIT(fm_width_model_info_t);
   ASSERT_EQ(fm_sheet_get_width_model(wb.handle, 0, FM_GEOMETRY_MODE_PRINT, &print), 0);
-  EXPECT_EQ(print.points_per_char, 5.5714285714285703);
-  EXPECT_EQ(print.padding_pt, 3.8571428571428577);
+  EXPECT_EQ(print.points_per_char, 39.0 / 7.0);
+  EXPECT_EQ(print.padding_pt, 27.0 / 7.0);
 
   EXPECT_EQ(fm_sheet_get_width_model(wb.handle, 0, 2, &print), kInvalidArgument);
   EXPECT_EQ(fm_sheet_get_width_model(wb.handle, 0, -1, &print), kInvalidArgument);

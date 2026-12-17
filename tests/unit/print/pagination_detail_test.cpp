@@ -116,7 +116,8 @@ TEST(PaginationDetail, PageRectanglesStartAtTheMargins) {
   EXPECT_EQ(first.origin_x_pt, 0.7 * 72.0);
   EXPECT_EQ(first.origin_y_pt, 0.75 * 72.0);
   EXPECT_EQ(first.height_pt, 600.0);
-  EXPECT_EQ(first.width_pt, 338.14285714285705);
+  // One 425-pixel column: 420 px past the 5 px padding at 39/7 pt per 7 px, plus 27/7 pt padding.
+  EXPECT_EQ(first.width_pt, (425.0 - 5.0) * (39.0 / 7.0 / 7.0) + 27.0 / 7.0);
 }
 
 TEST(PaginationDetail, ReportsPaperMarginsPrintableAndScale) {

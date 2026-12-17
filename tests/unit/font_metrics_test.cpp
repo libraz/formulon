@@ -382,9 +382,9 @@ TEST(FontMetrics, PrintUsesEachHostsOwnFigure) {
   const ColumnWidthModel win_print = resolve_column_width_model(StylesWith("Calibri", 11), default_theme(),
                                                                 win_365_en_us_profile(), GeometryMode::kPrint);
   EXPECT_EQ(win_print.host, ExcelHost::kWin365);
-  // The display figures 5.25 / 3.75 scaled by the print/display ratios (39/7) / 5.25 and (27/7) / 3.75.
-  EXPECT_EQ(win_print.points_per_char, 5.5714285714285703);
-  EXPECT_EQ(win_print.padding_pt, 3.8571428571428577);
+  // Calibri 11's own print figures.
+  EXPECT_EQ(win_print.points_per_char, 39.0 / 7.0);
+  EXPECT_EQ(win_print.padding_pt, 27.0 / 7.0);
   EXPECT_EQ(win_print.max_digit_width_px, 7);
 }
 

@@ -663,7 +663,7 @@ entries:
     mode: skip-oracle
     scope: deferred-feature
     evidence: [src/column_width.cpp, src/font_metrics.cpp, tests/unit/print/pagination_test.cpp]
-    reason: "Pagination lays columns out by the workbook's Normal font through `resolve_column_width_model` in `GeometryMode::kPrint` (src/column_width.cpp). On Windows it converts the font's 96-DPI max digit width (MDW) and padding from the Windows table (src/font_metrics.cpp) to the DPI-stable print figure. Only Calibri 11's print figure is measured (39/7 pt per character plus 27/7 pt padding, from the print-track breaks); every other Windows font and size scales its display figures by Calibri 11's print/display ratios (`kPrintMdwRatio`, `kPrintPaddingRatio`), which no print capture under another Normal font confirms."
+    reason: "Pagination lays columns out by the workbook's Normal font through `resolve_column_width_model` in `GeometryMode::kPrint` (src/column_width.cpp). On Windows it converts the font's 96-DPI max digit width (MDW) and padding from the Windows table (src/font_metrics.cpp) to the DPI-stable print figure. Only Calibri 11's print figure is measured (39/7 pt per character plus 27/7 pt padding, from the print-track breaks); every other Windows font and size scales its display figures by Calibri 11's print/display ratios (`ScaleToPrint`), which no print capture under another Normal font confirms."
     prefer: win-excel-365
     first_noted: 2026-08-22
     last_verified_excel_version: "16.0.20326"
