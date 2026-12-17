@@ -630,6 +630,79 @@ TEST(EnteredSpellingUnknownNames, DefiningANameRequalifiesSheetQualifiedUses) {
   ExpectFormulaCell(wb, 0, 1, "=[0]!Qq+1", Value::number(5.0));
 }
 
+// Mac Excel stores a call typed after a name of that spelling exists in the name's spelling, even when the call was
+// entered in another spelling before the name was defined.
+TEST(EnteredSpellingUnknownNames, ACallOfADefinedNameTakesItsSpelling) {
+  Workbook wb = Workbook::create();
+  eval::EnteredSpellings calls;
+  const auto enter = [&](std::uint32_t row, const char* typed, const char* stored_text) {
+    std::string stored;
+    parser::ParseFailure failure;
+    ASSERT_EQ(eval::enter_cell_formula(wb, calls, 0, row, 3, typed, &stored, &failure), eval::EntryResult::kStored)
+        << typed;
+    EXPECT_EQ(stored, stored_text) << typed;
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, row, 3, stored))) << stored;
+  };
+  enter(0, "=fooy(1)", "=fooy(1)");
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Fooy", "=5")));
+  EXPECT_EQ(wb.sheet(0).cell_at(0, 3)->formula_text, "=Fooy(1)");
+  enter(1, "=FOOY(2)", "=Fooy(2)");
+  enter(2, "=fooy(3)", "=Fooy(3)");
+  enter(3, "=FOOY+1", "=Fooy+1");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  for (std::uint32_t row = 0; row < 3U; ++row) {
+    EXPECT_EQ(wb.sheet(0).cell_at(row, 3)->cached_value.debug_to_string(),
+              Value::error(ErrorCode::Value).debug_to_string());
+  }
+  EXPECT_EQ(wb.sheet(0).cell_at(3, 3)->cached_value.debug_to_string(), Value::number(6.0).debug_to_string());
+}
+
+// Mac Excel spells a typed call of a built-in name the built-in's way, with or without such a name defined, and a
+// call of a deleted name keeps the name's spelling.
+TEST(EnteredSpellingUnknownNames, BuiltInAndDeletedNameCallsKeepTheNameSpelling) {
+  Workbook wb = TwoSheetBook();
+  eval::EnteredSpellings calls;
+  const auto enter = [&](std::uint32_t row, const char* typed, const char* stored_text) {
+    std::string stored;
+    parser::ParseFailure failure;
+    ASSERT_EQ(eval::enter_cell_formula(wb, calls, 1, row, 4, typed, &stored, &failure), eval::EntryResult::kStored)
+        << typed;
+    EXPECT_EQ(stored, stored_text) << typed;
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(1, row, 4, stored))) << stored;
+  };
+  enter(0, "=print_area(1)", "=Print_Area(1)");
+  enter(1, "=PRINT_AREA(2)", "=Print_Area(2)");
+  enter(2, "=criteria(1)", "=Criteria(1)");
+  enter(3, "=CRITERIA(2)", "=Criteria(2)");
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name_scoped("Print_Area", "=Sheet2!$A$1:$B$2", 1)));
+  // A defined built-in name is stored under its `_xlnm.` prefix, as its other uses are; Excel shows `Print_Area(1)`.
+  enter(4, "=print_area(1)", "=_xlnm.Print_Area(1)");
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Fooy", "=5")));
+  enter(5, "=FOOY(1)", "=Fooy(1)");
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name_scoped("Fooy", "", -1)));
+  enter(6, "=FOOY(2)", "=Fooy(2)");
+  enter(7, "=fooy(3)", "=Fooy(3)");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  ExpectFormulaCell(wb, 1, 6, "=Fooy(2)", Value::error(ErrorCode::Name));
+}
+
+// Mac Excel leaves the uses on a sheet whose local name of that spelling hides a new workbook-scope name, calls
+// included, and respells them on the other sheets.
+TEST(EnteredSpellingUnknownNames, ALocalNameHidesANewWorkbookName) {
+  Workbook wb = TwoSheetBook();
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name_scoped("lc", "=Sheet1!$A$1", 0)));
+  for (std::size_t sheet = 0; sheet < 2U; ++sheet) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(sheet, 0, 4, "=lc(1)")));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(sheet, 1, 4, "=lc+1")));
+  }
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Lc", "=9")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  EXPECT_EQ(wb.sheet(0).cell_at(0, 4)->formula_text, "=lc(1)");
+  ExpectFormulaCell(wb, 0, 1, "=lc+1", Value::number(2.0));
+  ExpectFormulaCell(wb, 1, 0, "=Lc(1)", Value::error(ErrorCode::Value));
+  ExpectFormulaCell(wb, 1, 1, "=Lc+1", Value::number(10.0));
+}
+
 // Sheet1!A1:A3 = 1..3, Sheet2!A1:A3 = 10..30, `My Sheet`!A1:A3 = 100..300.
 Workbook SpanNameBook() {
   Workbook wb = Workbook::create_empty();

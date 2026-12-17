@@ -46,6 +46,10 @@ class EnteredSpellings {
   /// The spelling an entered unknown call or name `typed` takes in `book`.
   std::string_view spelling(const Workbook& book, std::string_view typed);
 
+  /// Makes `name`, a defined name's spelling, the one its unknown calls and names take from now on in `book`,
+  /// as Excel keeps it after the name is deleted. Returns it.
+  std::string_view adopt(const Workbook& book, std::string_view name);
+
  private:
   static std::string_view record(const void* self, std::string_view typed);
 

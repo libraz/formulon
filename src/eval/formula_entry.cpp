@@ -251,6 +251,11 @@ parser::LinkSpelling entry_link_spelling(const void* ctx, std::string_view typed
 
 std::string_view entry_unknown_name(const void* ctx, std::string_view typed) {
   const auto& entry = *static_cast<const EntrySpellingContext*>(ctx);
+  // A call of a defined name in reach, or of a built-in name, takes the name's spelling ahead of any earlier one.
+  const std::string_view defined = own_entry_name(ctx, parser::EnteredNameKind::kDefinedName, typed, {}).spelling;
+  if (!defined.empty()) {
+    return entry.spellings->adopt(*entry.book, defined);
+  }
   return entry.spellings->spelling(*entry.book, typed);
 }
 
@@ -585,6 +590,18 @@ std::string_view EnteredSpellings::spelling(const Workbook& book, std::string_vi
     }
   }
   return record(this, typed);
+}
+
+std::string_view EnteredSpellings::adopt(const Workbook& book, std::string_view name) {
+  (void)spelling(book, name);
+  const std::string key = sheet_names::wide_key(name).value_or(std::string(name));
+  for (auto& [seen_key, seen] : spellings_) {
+    if (seen_key == key) {
+      seen.assign(name.data(), name.size());
+      return seen;
+    }
+  }
+  return spelling(book, name);
 }
 
 EntryResult enter_cell_formula(const Workbook& book, EnteredSpellings& spellings, std::size_t sheet, std::uint32_t row,
