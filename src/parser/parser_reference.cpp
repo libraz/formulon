@@ -174,13 +174,14 @@ bool Parser::qualified_ref_at(std::size_t offset) const noexcept {
 bool Parser::qualified_name_at(std::size_t offset) const noexcept {
   const TokenKind sheet = peek_kind_at(offset);
   return (sheet == TokenKind::Ident || sheet == TokenKind::SheetName) && peek_kind_at(offset + 1U) == TokenKind::Bang &&
-         defined_name_at(offset + 2U);
+         defined_name_at(offset + 2U) && peek_kind_at(offset + 3U) != TokenKind::LParen;
 }
 
 bool Parser::self_book_name_at(std::size_t offset) const noexcept {
   return detail::IsBookIndexQualifier(peek_kind_at(offset), peek_kind_at(offset + 1U), peek_kind_at(offset + 2U),
                                       peek_kind_at(offset + 3U)) &&
-         peek_at(offset + 1U).lexeme == detail::kSelfBookIndex && defined_name_at(offset + 4U);
+         peek_at(offset + 1U).lexeme == detail::kSelfBookIndex && defined_name_at(offset + 4U) &&
+         peek_kind_at(offset + 5U) != TokenKind::LParen;
 }
 
 AstNode* Parser::parse_quoted_qualifier_ref(SyncContext ctx) {

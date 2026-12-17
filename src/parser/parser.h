@@ -275,9 +275,11 @@ class Parser {
   // whole-column / whole-row tail.
   bool qualified_ref_at(std::size_t offset) const noexcept;
   // True when the tokens from `offset` open a sheet-qualified defined name:
-  // a bare or quoted sheet name, `!`, and an identifier that names no cells.
+  // a bare or quoted sheet name, `!`, and an identifier that names no cells
+  // and opens no call (`S1:S2!SUM(1)` is refused, as Excel does).
   bool qualified_name_at(std::size_t offset) const noexcept;
-  // True when the tokens from `offset` open the self-book name `[0]!Name`.
+  // True when the tokens from `offset` open the self-book name `[0]!Name`, not
+  // a call.
   bool self_book_name_at(std::size_t offset) const noexcept;
   AstNode* parse_cellref_atom();
   AstNode* parse_full_row_or_number(const Token& first);
