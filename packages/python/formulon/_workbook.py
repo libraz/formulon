@@ -11285,9 +11285,14 @@ class Workbook(_NoCopy):
         file system. It drives ``CELL("filename")``, ``CELL("address")`` for
         other sheets, the ``[0]!Name`` spelling, the saved absolute folder
         path, and the relative form of local hyperlink targets in a saved file.
-        ``INFO("directory")`` is the application's current directory and does
-        not follow it. Loading (:func:`load`) leaves the location unset, and
-        :meth:`save` does not set it.
+        ``INFO("directory")`` is Excel's current directory: the ``Documents``
+        folder of the Mac Excel container
+        (``.../Library/Containers/com.microsoft.Excel/Data``) the folder lies
+        in, with a trailing ``/``, and ``/`` for a folder outside it or no
+        folder. Under a Mac profile, a quoted sheet span before a name
+        (``'S1:S2'!nm``) links a file of that name in that directory. Loading
+        (:func:`load`) leaves the location unset, and :meth:`save` does not
+        set it.
 
         While a file name is set, every formula getter spells a reference to the
         workbook's own defined name (stored ``[0]!Name``) as ``Book.xlsx!Name``,

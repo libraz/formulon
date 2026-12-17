@@ -5793,10 +5793,14 @@ FM_API fm_status_t fm_get_profile_id_at(size_t index, const char** out_profile_i
  * The location is metadata only: it is never read from or written to a file
  * system. It drives `CELL("filename")`, `CELL("address")` for other sheets,
  * the `[0]!Name` spelling, the saved absolute folder path, and the relative
- * form of local hyperlink targets in a saved file. `INFO("directory")` is the application's
- * current directory and does not follow it. Set the location to the
- * destination before saving to a new place, as Excel's Save As does; relative
- * targets in the saved file are computed against it.
+ * form of local hyperlink targets in a saved file.
+ * `INFO("directory")` is Excel's current directory: the `Documents` folder of
+ * the Mac Excel container (`.../Library/Containers/com.microsoft.Excel/Data`)
+ * the folder lies in, with a trailing `/`, and `/` for a folder outside it or
+ * no folder. Under a Mac profile, a quoted sheet span before a name
+ * (`'S1:S2'!nm`) links a file of that name in that directory. Set the location
+ * to the destination before saving to a new place, as Excel's Save As does;
+ * relative targets in the saved file are computed against it.
  *
  * `directory` is absolute in one of three forms: POSIX (`/a/b`, a backslash
  * being a literal character, `/` alone the root), drive (`C:\a`, `C:/a`,
