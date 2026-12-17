@@ -1084,6 +1084,38 @@ TEST(Tokenizer, TrailingTrimSkipsSpaceBeforeTheOperand) {
   }
 }
 
+// Lexemes and kinds of the tokens before the Eof, as `kind:lexeme` pairs.
+std::string TokenSummary(std::string_view src) {
+  Tokenizer t(src);
+  std::string out;
+  for (const auto& tok : t.tokens()) {
+    if (tok.kind == TokenKind::Eof) {
+      break;
+    }
+    const char* kind = tok.kind == TokenKind::Ident     ? "I"
+                       : tok.kind == TokenKind::CellRef ? "R"
+                       : tok.kind == TokenKind::Bang    ? "B"
+                       : tok.kind == TokenKind::Number  ? "N"
+                       : tok.kind == TokenKind::Colon   ? (tok.trim == TrimRefMode::Leading ? "L" : "C")
+                                                        : "?";
+    out += std::string(kind) + ":" + std::string(tok.lexeme) + " ";
+  }
+  return out;
+}
+
+TEST(Tokenizer, UnformedLeadingDotJoinsTheEndpointAsAName) {
+  EXPECT_EQ(TokenSummary("A1.:nmend"), "I:A1. C:: I:nmend ");
+  EXPECT_EQ(TokenSummary("A.:nmend"), "I:A. C:: I:nmend ");
+  EXPECT_EQ(TokenSummary("A1:B2.:C10"), "R:A1 C:: I:B2. C:: R:C10 ");
+  EXPECT_EQ(TokenSummary("Sheet2!A1.:nmend"), "I:Sheet2 B:! I:A1. C:: I:nmend ");
+}
+
+TEST(Tokenizer, FormedAndUnjoinableLeadingDotKeepTheOperator) {
+  EXPECT_EQ(TokenSummary("A1.:A10"), "R:A1 L:.: R:A10 ");
+  EXPECT_EQ(TokenSummary("$A$1.:nmend"), "R:$A$1 L:.: I:nmend ");
+  EXPECT_EQ(TokenSummary("1.:nmend"), "N:1 L:.: I:nmend ");
+}
+
 }  // namespace
 }  // namespace parser
 }  // namespace formulon

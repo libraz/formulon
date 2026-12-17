@@ -198,6 +198,8 @@ class Parser {
 
   // Atom / null-denotation dispatch.
   AstNode* parse_atom(SyncContext ctx);
+  // Records the refusal of a `<stem>.` name whose stem a LET / LAMBDA in scope binds.
+  void check_bound_dotted_name();
   // Wraps `range` in the `_TRO_*` call a trim-reference operator denotes;
   // null on arena exhaustion.
   AstNode* wrap_trim_ref(AstNode* range, TrimRefMode mode);
@@ -360,6 +362,8 @@ class Parser {
   // frames, innermost last. Kept here rather than in each frame so a deeply
   // nested formula does not pay for them per level.
   ChainBuilder chain_;
+  // LET / LAMBDA names visible at the current parse point; their views point into `source_`.
+  std::vector<std::string_view> binding_scope_;
 
   // Byte offsets (relative to `source_.data()`) of each structured-ref
   // bracket payload the parser has consumed: `(payload_start, payload_end)`

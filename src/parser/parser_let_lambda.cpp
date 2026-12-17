@@ -56,6 +56,19 @@ bool IsBindingName(std::string_view name) noexcept {
   return IsLetNameShape(name) && !is_a1_cell_shaped(name);
 }
 
+// Restores the binding scope to its size at construction on every exit path.
+class ScopeMark {
+ public:
+  explicit ScopeMark(std::vector<std::string_view>& scope) noexcept : scope_(scope), mark_(scope.size()) {}
+  ~ScopeMark() { scope_.resize(mark_); }
+  ScopeMark(const ScopeMark&) = delete;
+  ScopeMark& operator=(const ScopeMark&) = delete;
+
+ private:
+  std::vector<std::string_view>& scope_;
+  std::size_t mark_;
+};
+
 }  // namespace
 
 TextRange Parser::consume_close_paren(const TextRange& call_start, std::string_view call_name) {
@@ -75,6 +88,7 @@ AstNode* Parser::parse_let_call(const Token& name_tok) {
   const TextRange call_start = name_tok.range;
   advance();  // LET Ident
   advance();  // LParen
+  const ScopeMark scope_mark(binding_scope_);
 
   // Accumulate name / expr pairs until a bare expression (the body) remains.
   std::vector<std::string_view> names;
@@ -148,6 +162,7 @@ AstNode* Parser::parse_let_call(const Token& name_tok) {
       }
       names.push_back(name);
       exprs.push_back(expr);
+      binding_scope_.push_back(name);
       if (peek_kind() == TokenKind::Comma) {
         advance();
         continue;  // more slots follow
@@ -197,6 +212,7 @@ AstNode* Parser::parse_lambda_call(const Token& name_tok) {
   const TextRange call_start = name_tok.range;
   advance();  // LAMBDA Ident
   advance();  // LParen
+  const ScopeMark scope_mark(binding_scope_);
 
   // Collect parameter names then the body. Slot classification: each
   // non-final slot must be a bare Ident shape that passes the same
@@ -272,6 +288,7 @@ AstNode* Parser::parse_lambda_call(const Token& name_tok) {
         continue;
       }
       params.push_back(pname);
+      binding_scope_.push_back(pname);
       if (optional) {
         ++optional_count;
         advance();  // LBracket

@@ -21,6 +21,8 @@
 #include "parser/formula_prefix.h"
 #include "parser/parse_error.h"
 #include "parser/parser.h"
+#include "parser/token.h"
+#include "parser/tokenizer.h"
 #include "utils/arena.h"
 
 namespace formulon {
@@ -251,11 +253,9 @@ TEST(TrimRefRefusal, TrailingAndBothNeedOneA1Token) {
       "=ROWS(A1@Sheet2!H1#)",
       "=ROWS([Book]Sheet1!A1@nmend)",
   };
-  // `.:.` refuses over the `:.` its left side leaves: the name lexer takes the `.` into these left names (`nmcell.`),
-  // and `A1.:.Sheet2!` reads as a sheet span whose trim colon is refused.
+  // `.:.` refuses over the `:.` its left side leaves: the name lexer takes the `.` into these left names (`nmcell.`).
   const std::string_view dot_leaves_trailing[] = {"=ROWS(nmcell@A10)", "=ROWS(nmrng@A10)",
-                                                  "=LET(rate,A1,ROWS(rate@A10))", "=ROWS(A1@Sheet2!A10)",
-                                                  "=ROWS(A1@Sheet2!H1#)"};
+                                                  "=LET(rate,A1,ROWS(rate@A10))"};
   for (const char* pattern : patterns) {
     for (const std::string_view op : {":.", ".:."}) {
       const bool joined = op == ".:." && std::find(std::begin(dot_leaves_trailing), std::end(dot_leaves_trailing),
@@ -266,7 +266,7 @@ TEST(TrimRefRefusal, TrailingAndBothNeedOneA1Token) {
 }
 
 TEST(TrimRefRefusal, SpanHashAfterARefusedTrimReportsOnce) {
-  ExpectRefusedAt("=ROWS(A1.:.Sheet2!H1#)", 9, 11);
+  ExpectRefusedAt("=ROWS(A1.:.Sheet2!H1#)", 8, 11);
   const std::string plain = "=SUM(Sheet1:Sheet2!A1#)";
   const std::vector<Diag> plain_diags = DiagsOf(plain);
   ASSERT_EQ(plain_diags.size(), 1U) << Described(plain, plain_diags);
@@ -410,6 +410,123 @@ TEST(TrimRefParse, UnformedLeadingStillParses) {
   const AstNode* root = ParseOk(arena, "=ROWS(nmcell.:A10)");
   ASSERT_NE(root, nullptr);
   EXPECT_NE(dump_sexpr(*root).find("(name nmcell.)"), std::string::npos);
+}
+
+// True when every trim call under `node` reads back as an operator.
+bool TrimCallsAreOperatorForms(const AstNode& node, bool* saw_trim) {
+  if (trim_ref_call_mode(node) != TrimRefMode::None) {
+    *saw_trim = true;
+    if (!trim_ref_operator_form(node)) {
+      return false;
+    }
+  }
+  return !any_child_node(node, [&](const AstNode& child) { return !TrimCallsAreOperatorForms(child, saw_trim); });
+}
+
+// A formula whose tokens carry a leading `.:` either parses to trim calls that read back as operators or is refused.
+void ExpectLeadingFormedOrRefused(const std::string& text) {
+  Tokenizer tz(text);
+  bool leading = false;
+  for (const Token& tok : tz.tokens()) {
+    leading = leading ||
+              (tok.kind == TokenKind::Colon && (tok.trim == TrimRefMode::Leading || tok.trim == TrimRefMode::Both));
+  }
+  if (!leading) {
+    return;
+  }
+  Arena arena;
+  Parser p(text, arena);
+  const AstNode* root = p.parse();
+  if (!p.errors().empty()) {
+    return;
+  }
+  ASSERT_NE(root, nullptr) << text;
+  bool saw_trim = false;
+  EXPECT_TRUE(TrimCallsAreOperatorForms(*root, &saw_trim)) << text;
+  EXPECT_TRUE(saw_trim) << text;
+}
+
+TEST(TrimRefParse, LeadingOperatorTokensAreFormedOrRefused) {
+  std::vector<std::string> corpus;
+  for (const TrimCase& c : kTrimCases) {
+    corpus.push_back(c.text);
+  }
+  for (const char* text : {"=ROWS(A1.:nmend)", "=ROWS(A.:nmend)", "=ROWS(A1.:INDEX(A:A,10))", "=ROWS(A1.:Sheet2!A10)",
+                           "=ROWS(A1:B2.:C10)", "=ROWS($A$1.:nmend)", "=ROWS(1.:nmend)", "=ROWS($A1.:nmend)",
+                           "=ROWS(A1 .:nmend)", "=ROWS(Tbl[h].:A10)", "=ROWS(H1#.:A10)", "=ROWS(INDEX(A:A,1).:A10)",
+                           "=ROWS((A1).:A10)", "=ROWS(A1.:A10)", "=ROWS(A1.:.A10)", "=LET(x,A1,ROWS(x.:A10))"}) {
+    corpus.push_back(text);
+  }
+  for (const std::string& text : corpus) {
+    ExpectLeadingFormedOrRefused(text);
+  }
+}
+
+TEST(TrimRefParse, UnformedLeadingIsAName) {
+  for (const char* text : {"=ROWS(A1.:nmend)", "=ROWS(A.:nmend)", "=ROWS(A1.:INDEX(A:A,10))", "=ROWS(A1:B2.:C10)"}) {
+    Arena arena;
+    const AstNode* root = ParseOk(arena, text);
+    ASSERT_NE(root, nullptr);
+    EXPECT_EQ(trim_ref_call_mode(root->as_call_arg(0)), TrimRefMode::None) << text;
+    EXPECT_EQ("=" + format_formula(*root), text) << text;
+    EXPECT_EQ(format_formula_storage(*root, &SpellForTest), std::string(text).substr(1)) << text;
+    EXPECT_EQ(format_formula_storage(*root, &SpellForTest).find("_TRO_"), std::string::npos) << text;
+  }
+  Arena arena;
+  const AstNode* root = ParseOk(arena, "=ROWS(A1.:nmend)");
+  ASSERT_NE(root, nullptr);
+  const std::string dump = dump_sexpr(root->as_call_arg(0));
+  EXPECT_NE(dump.find("(name A1.)"), std::string::npos) << dump;
+  EXPECT_NE(dump.find("(name nmend)"), std::string::npos) << dump;
+}
+
+// The printer quotes the sheet after a name-colon, so this row round-trips by printed text rather than verbatim.
+TEST(TrimRefParse, UnformedLeadingBeforeASheetQualifiedReferenceRoundTrips) {
+  Arena arena;
+  const AstNode* root = ParseOk(arena, "=ROWS(A1.:Sheet2!A10)");
+  ASSERT_NE(root, nullptr);
+  const AstNode* again = ParseOk(arena, "=" + format_formula(*root));
+  ASSERT_NE(again, nullptr);
+  EXPECT_EQ(format_formula(*again), format_formula(*root));
+  EXPECT_NE(dump_sexpr(*root).find("(name A1.)"), std::string::npos) << dump_sexpr(*root);
+}
+
+TEST(TrimRefRefusal, UnformedLeadingRefusedWhenTheDotCannotJoin) {
+  for (const char* text : {"=ROWS($A$1.:nmend)", "=ROWS(1.:nmend)", "=ROWS($A1.:nmend)", "=ROWS(A1 .:nmend)"}) {
+    ExpectRefused(text, ".:");
+  }
+}
+
+TEST(TrimRefRefusal, LetBoundDottedNameRefused) {
+  for (const char* text : {"=LET(x,A1,ROWS(x.:A10))", "=LAMBDA(x,ROWS(x.:A10))(A1)"}) {
+    ExpectRefused(text, ".:");
+  }
+  for (const char* text : {"=LET(x,1,x.+1)", "=LET(X,1,x.+1)"}) {
+    const std::string source = text;
+    const std::vector<Diag> diags = DiagsOf(source);
+    ASSERT_EQ(diags.size(), 1U) << Described(source, diags);
+    EXPECT_EQ(diags[0].code, ParseErrorCode::InvalidReference) << Described(source, diags);
+    EXPECT_EQ(diags[0].start, source.find(".+")) << Described(source, diags);
+    EXPECT_EQ(diags[0].end, source.find(".+") + 1U) << Described(source, diags);
+  }
+}
+
+TEST(TrimRefParse, UnboundDottedNameAccepted) {
+  // Probe result7.json: `A.:A10` (column head, cell right) is the name `A.`, stored verbatim.
+  for (const char* text : {"=LET(y,1,ROWS(x.:A10))", "=LET(rate,1,ROWS(x.:A10))", "=x.+1", "=ROWS(x.:A10)",
+                           "=LET(x,A10,ROWS(A1.:x))", "=ROWS(A.:A10)", "=ROWS(A1.:x)"}) {
+    Arena arena;
+    EXPECT_NE(ParseOk(arena, text), nullptr) << text;
+  }
+}
+
+// Excel reads this as the 3-D-qualified name `Sheet1:Sheet2!A1.` (#NAME?), which the AST cannot yet hold.
+TEST(TrimRefParse, ThreeDLeadingKeepsTodaysParse) {
+  Arena arena;
+  const AstNode* root = ParseOk(arena, "=ROWS(Sheet1:Sheet2!A1.:A10)");
+  ASSERT_NE(root, nullptr);
+  EXPECT_EQ(root->as_call_arg(0).kind(), NodeKind::Ref3D);
+  EXPECT_TRUE(DiagsOf("=ROWS(Sheet1:Sheet2!A1.:nmend)").empty());
 }
 
 TEST(TrimRefFormat, CallSpellingWhenTheOperatorCannotReadBack) {

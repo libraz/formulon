@@ -6,6 +6,7 @@
 
 #include "eval/formula_entry_r1c1.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -119,6 +120,16 @@ std::size_t error_literal_length(std::string_view text, std::size_t i) {
 bool endpoint_stands(std::string_view text, std::size_t end) {
   return end >= text.size() ||
          (!parser::formula_prefix_is_ident_byte(text[end]) && text[end] != '(' && text[end] != '!');
+}
+
+// A cell endpoint and one `.`: the name a leading trim operator leaves when it cannot form. Excel re-reads such
+// an entry as R1C1; a column endpoint with a dot (`x.`) enters as A1.
+bool is_endpoint_dot_name(std::string_view name) {
+  if (name.size() < 2U || name.back() != '.') {
+    return false;
+  }
+  const std::string_view stem = name.substr(0, name.size() - 1U);
+  return parser::is_a1_cell_shaped(stem);
 }
 
 bool reads_r1c1_reference(std::string_view name) {
@@ -403,6 +414,11 @@ class R1C1Rewriter {
     return true;
   }
 
+  bool is_bound_name(std::size_t begin) const {
+    return o_.bound_name_begins != nullptr &&
+           std::binary_search(o_.bound_name_begins->begin(), o_.bound_name_begins->end(), begin);
+  }
+
   // Writes the identifier `text_[begin, end)`, spelling cell- and
   // column-shaped names so the A1 reading keeps them names.
   void append_name(std::size_t begin, std::size_t end, Last before, Last& last) {
@@ -419,7 +435,7 @@ class R1C1Rewriter {
       if (parser::is_a1_cell_shaped(run)) {
         prefix = kParamPrefix;
         last = Last::kName;
-      } else if (before == Last::kColonAfterName && parser::is_a1_column_shaped(run)) {
+      } else if (before == Last::kColonAfterName && parser::is_a1_column_shaped(run) && !is_bound_name(begin)) {
         parenthesise = true;
       } else {
         last = Last::kName;
@@ -497,6 +513,10 @@ std::size_t param_prefix_site(std::string_view body, const AstNode& node) {
   const std::size_t from = utf16_to_byte_offset(body, node.range().start);
   const std::string_view span = body.substr(from, utf16_to_byte_offset(body, node.range().end) - from);
   std::size_t at = 0;
+  // A parenthesised name's range opens at its `(`.
+  while (node.paren_depth() != 0U && at < span.size() && (span[at] == '(' || is_space(span[at]))) {
+    ++at;
+  }
   if (node.kind() == NodeKind::NameRef && !node.as_name_sheet().empty()) {
     const std::size_t bang = span.rfind('!');
     at = skip_spaces(span, bang == std::string_view::npos ? 0U : bang + 1U);
@@ -546,7 +566,7 @@ bool needs_r1c1_entry(const AstNode& root, std::string_view text, const Workbook
       root, scope,
       [](void* ctx, const AstNode& node, const Scope& bound) {
         if (node.kind() == NodeKind::NameRef && (!node.as_name_sheet().empty() || !binds(bound, node.as_name())) &&
-            reads_r1c1_reference(node.as_name())) {
+            (reads_r1c1_reference(node.as_name()) || is_endpoint_dot_name(node.as_name()))) {
           *static_cast<bool*>(ctx) = true;
         }
       },
@@ -624,6 +644,31 @@ std::optional<std::string> translate_r1c1_entry(std::string_view text, std::uint
   options.has_base = true;
   options.base_row = row;
   options.base_col = col;
+  // A name a LET / LAMBDA binds stays bare right of `name:`; the A1 parse says which names those are.
+  std::vector<std::size_t> bound_begins;
+  {
+    Arena scope_arena;
+    const std::string_view body = strip_formula_prefix(text);
+    if (const AstNode* scope_root = parse_formula_entry(body, scope_arena); scope_root != nullptr) {
+      struct Bound {
+        std::string_view body;
+        std::size_t body_at;
+        std::vector<std::size_t>* out;
+      } bound{body, formula_prefix_len(text), &bound_begins};
+      Scope scope;
+      walk_scoped(
+          *scope_root, scope,
+          [](void* ctx, const AstNode& node, const Scope& in_scope) {
+            Bound& b = *static_cast<Bound*>(ctx);
+            if (node.kind() == NodeKind::NameRef && node.as_name_sheet().empty() && binds(in_scope, node.as_name())) {
+              b.out->push_back(b.body_at + utf16_to_byte_offset(b.body, node.range().start));
+            }
+          },
+          &bound);
+      std::sort(bound_begins.begin(), bound_begins.end());
+    }
+  }
+  options.bound_name_begins = &bound_begins;
   Expected<MappedFormulaText, parser::ParseFailure> rewritten = rewrite_r1c1_text(text, options);
   if (!rewritten) {
     return std::nullopt;

@@ -50,6 +50,7 @@
 #include "parser/parse_error.h"
 #include "parser/parse_status.h"
 #include "parser/parser_detail.h"
+#include "parser/reference.h"
 #include "parser/token.h"
 #include "parser/tokenizer.h"
 #include "utils/arena.h"
@@ -155,11 +156,19 @@ bool IsRangeOperand(const AstNode& node) noexcept {
   return is_range_endpoint_kind(node.kind()) || is_self_book_name_ref(node);
 }
 
-// A `.` cannot attach to an operand ending in `]`, `#` or `)`; Excel refuses these before `.:`.
-bool TrimLeadingLeftRefused(const AstNode& left) noexcept {
-  const NodeKind k = left.kind();
-  return left.paren_depth() != 0U ||
-         !(k == NodeKind::Ref || k == NodeKind::Ref3D || k == NodeKind::ExternalRef || k == NodeKind::NameRef);
+// A cell or column endpoint and one `.`: the name an unformed leading `.:` leaves.
+bool IsEndpointDotName(std::string_view lexeme) noexcept {
+  if (lexeme.size() < 2U || lexeme.back() != '.') {
+    return false;
+  }
+  const std::string_view stem = lexeme.substr(0, lexeme.size() - 1U);
+  return is_a1_cell_shaped(stem) || is_a1_column_shaped(stem);
+}
+
+// A 3-D left operand: a leading `.` after it keeps today's unrefused parse.
+bool IsThreeDOperand(const AstNode& node) noexcept {
+  return node.kind() == NodeKind::Ref3D ||
+         (node.kind() == NodeKind::ExternalRef && !node.as_external_ref_sheet_end().empty());
 }
 
 // Whether an `(` after `node` can open a LambdaCall: a lambda, a call result,
@@ -799,8 +808,8 @@ AstNode* Parser::parse_expression(int min_bp, SyncContext ctx) {
       const NodeKind lk = chain_open ? NodeKind::RangeOp : lhs->kind();
       const NodeKind rk = rhs->kind();
       // Taken before the chain grows: the operand a leading `.` attaches to.
-      const bool left_refused =
-          op_tok.trim == TrimRefMode::Leading && TrimLeadingLeftRefused(chain_open ? chain_.back() : *lhs);
+      const bool three_d_leading =
+          op_tok.trim == TrimRefMode::Leading && IsThreeDOperand(chain_open ? chain_.back() : *lhs);
       const bool reported = lk == NodeKind::SpillRef || rk == NodeKind::SpillRef ||
                             !(chain_open || IsRangeOperand(*lhs)) || !IsRangeOperand(*rhs);
       if (reported) {
@@ -819,8 +828,8 @@ AstNode* Parser::parse_expression(int min_bp, SyncContext ctx) {
       if (bailed_) {
         return lhs;
       }
-      // The operator needs one A1 token to take it; a leading `.` also needs a left that can hold one.
-      if (!reported && !trim_token_forms(*lhs) && (op_tok.trim != TrimRefMode::Leading || left_refused)) {
+      // The operator needs one A1 token to take it.
+      if (!reported && !trim_token_forms(*lhs) && !three_d_leading) {
         record_error_with_token(ParseErrorCode::InvalidRange, op_tok.range, op_tok.lexeme);
       }
       node = wrap_trim_ref(lhs, op_tok.trim);
@@ -876,6 +885,33 @@ AstNode* Parser::wrap_trim_ref(AstNode* range, TrimRefMode mode) {
 // Atom dispatch
 // ---------------------------------------------------------------------------
 
+void Parser::check_bound_dotted_name() {
+  const Token& ident = peek();
+  const TokenKind next = peek_kind_at(1);
+  const std::string_view lexeme = ident.lexeme;
+  if (next == TokenKind::LParen || next == TokenKind::Bang || next == TokenKind::LBracket || lexeme.size() < 2U ||
+      lexeme.back() != '.' || lexeme[lexeme.size() - 2U] == '.') {
+    return;
+  }
+  if (!detail::ContainsNameIgnoreCase(binding_scope_, lexeme.substr(0, lexeme.size() - 1U))) {
+    return;
+  }
+  // Excel refuses `x.` for a bound `x`; a directly following `:` makes it the `.:` operator.
+  TextRange range = ident.range;
+  range.start = ident.range.end - 1U;
+  range.column = ident.range.column + (range.start - ident.range.start);
+  // A trailing-trim colon (`x.:.A10`) is refused on its own.
+  if (next == TokenKind::Colon && peek_at(1).trim != TrimRefMode::None) {
+    return;
+  }
+  const bool operator_form = next == TokenKind::Colon && peek_at(1).range.start == ident.range.end;
+  if (operator_form) {
+    range.end = ident.range.end + 1U;
+  }
+  record_error_with_token(operator_form ? ParseErrorCode::InvalidRange : ParseErrorCode::InvalidReference, range,
+                          operator_form ? std::string_view(".:") : lexeme.substr(lexeme.size() - 1U));
+}
+
 AstNode* Parser::parse_atom(SyncContext ctx) {
   const TokenKind kind = peek_kind();
   switch (kind) {
@@ -897,6 +933,18 @@ AstNode* Parser::parse_atom(SyncContext ctx) {
     case TokenKind::Minus:
       return parse_unary_prefix_atom(ctx);
     case TokenKind::Ident:
+      check_bound_dotted_name();
+      // `A1.:` names the endpoint plus its dot; it is neither a 3-D sheet nor a whole-axis end.
+      if (peek_kind_at(1) == TokenKind::Colon && IsEndpointDotName(peek().lexeme)) {
+        const Token& name = advance();
+        AstNode* n = make_name_ref(arena_, name.lexeme);
+        if (n == nullptr) {
+          bailed_ = true;
+          return nullptr;
+        }
+        n->set_range(name.range);
+        return n;
+      }
       return parse_ident_or_call_or_full_col();
     case TokenKind::SheetName:
       return parse_quoted_qualifier_ref(ctx);

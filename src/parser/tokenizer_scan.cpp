@@ -260,6 +260,76 @@ void Tokenizer::scan_ident_or_cellref_or_bool() {
     advance_one();
   }
 
+  // True when the `.` before the `:` at the cursor belongs to `head` as a name (`A1.`) instead of the operator.
+  const auto joins_unformed_leading_dot = [this](std::string_view head) {
+    const std::size_t colon = byte_pos_ + 1;
+    // `.:.` is a trailing or both-sided operator, and a `$` keeps the endpoint from taking the dot.
+    if ((colon + 1 < source_.size() && source_[colon + 1] == '.') || head.find('$') != std::string_view::npos) {
+      return false;
+    }
+    // Under a 3-D span qualifier the endpoint keeps today's tokens.
+    std::size_t n = tokens_.size();
+    if (n >= 2 && tokens_[n - 1].kind == TokenKind::Bang) {
+      const Token& qualifier = tokens_[n - 2];
+      if ((qualifier.kind == TokenKind::SheetName || qualifier.kind == TokenKind::ExternalQualifier) &&
+          qualifier.lexeme.find(':') != std::string_view::npos) {
+        return false;
+      }
+      if (n >= 4 && (qualifier.kind == TokenKind::Ident || qualifier.kind == TokenKind::Bool) &&
+          tokens_[n - 3].kind == TokenKind::Colon && tokens_[n - 3].trim == TrimRefMode::None &&
+          (tokens_[n - 4].kind == TokenKind::Ident || tokens_[n - 4].kind == TokenKind::SheetName)) {
+        return false;
+      }
+    }
+    // The head closes an area when a plain `:` that follows an endpoint sits just before it.
+    while (n > 0 && tokens_[n - 1].kind == TokenKind::Whitespace) {
+      --n;
+    }
+    bool closes_area = false;
+    if (n >= 2 && tokens_[n - 1].kind == TokenKind::Colon && tokens_[n - 1].trim == TrimRefMode::None) {
+      std::size_t before = n - 1;
+      while (before > 0 && tokens_[before - 1].kind == TokenKind::Whitespace) {
+        --before;
+      }
+      closes_area = before > 0 &&
+                    (tokens_[before - 1].kind == TokenKind::CellRef || tokens_[before - 1].kind == TokenKind::Ident);
+    }
+    if (closes_area) {
+      return true;
+    }
+    // Otherwise the dot joins unless a bare A1 endpoint follows the `:`.
+    std::size_t pos = colon + 1;
+    while (pos < source_.size() && detail::IsFormulaWhitespace(source_[pos])) {
+      ++pos;
+    }
+    std::size_t end = pos;
+    while (end < source_.size()) {
+      const char c = source_[end];
+      if (c == '.' && end + 1 < source_.size() && source_[end + 1] == ':') {
+        break;
+      }
+      if (c != '$' && !(static_cast<unsigned char>(c) >= 0x80) && !formula_prefix_is_ident_byte(c)) {
+        break;
+      }
+      ++end;
+    }
+    if (end == pos || (end < source_.size() && (source_[end] == '!' || source_[end] == '(' || source_[end] == '['))) {
+      return true;
+    }
+    const std::string_view run = source_.substr(pos, end - pos);
+    // The dot stays with the operator only when both ends form a range: cell with cell, column with column.
+    bool run_letters = false;
+    bool anchored_letters = false;
+    const bool right_cell = looks_like_cellref(run, &run_letters);
+    if (run.size() >= 2 && run.front() == '$') {
+      (void)looks_like_cellref(run.substr(1), &anchored_letters);
+    }
+    const bool right_column = run_letters || anchored_letters;
+    bool head_letters = false;
+    const bool head_cell = looks_like_cellref(head, &head_letters);
+    return !(head_cell ? right_cell : right_column);
+  };
+
   // Optional leading `$` (only relevant if we end up being a CellRef).
   if (byte_pos_ < source_.size() && source_[byte_pos_] == '$') {
     advance_one();
@@ -283,7 +353,9 @@ void Tokenizer::scan_ident_or_cellref_or_bool() {
           (void)looks_like_cellref(head.substr(1), &anchored_letters);
         }
         if (looks_like_cellref(head, &letters_only) || letters_only || anchored_letters) {
-          break;
+          if (!joins_unformed_leading_dot(head)) {
+            break;
+          }
         }
       }
       // `.` separates the columns of an array constant in a locale that says so.
@@ -390,8 +462,13 @@ bool Tokenizer::try_scan_local_sheet_qualifier() {
     const std::size_t second_len = detail::BareQualifierRunLength(source_, end + 1);
     const std::size_t second_end = end + 1 + second_len;
     bool letters_only = false;
+    // A cell or column endpoint with one `.` is the name Excel reads before `.:`, not a sheet.
+    bool stem_letters_only = false;
+    const bool endpoint_dot =
+        run.size() >= 2 && run.back() == '.' &&
+        (looks_like_cellref(run.substr(0, run.size() - 1), &stem_letters_only) || stem_letters_only);
     if (second_len == 0 || second_end >= source_.size() || source_[second_end] != '!' ||
-        strings::is_ascii_digit(source_[end + 1]) || looks_like_cellref(run, &letters_only)) {
+        strings::is_ascii_digit(source_[end + 1]) || looks_like_cellref(run, &letters_only) || endpoint_dot) {
       return false;
     }
   }

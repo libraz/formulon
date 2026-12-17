@@ -15,10 +15,12 @@
 #ifndef FORMULON_EVAL_FORMULA_ENTRY_R1C1_H_
 #define FORMULON_EVAL_FORMULA_ENTRY_R1C1_H_
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "eval/a1_parse.h"
 #include "eval/formula_localize.h"
@@ -68,6 +70,9 @@ struct R1C1RewriteOptions {
   bool has_base = false;
   std::uint32_t base_row = 0;  ///< 0-based.
   std::uint32_t base_col = 0;  ///< 0-based.
+  /// Sorted byte offsets in the text where a LET / LAMBDA-bound name starts;
+  /// such a name is never parenthesised right of `name:`. Null: none is bound.
+  const std::vector<std::size_t>* bound_name_begins = nullptr;
 };
 
 /// Rewrites R1C1 `text` into A1 lexically, keeping every other byte: each
