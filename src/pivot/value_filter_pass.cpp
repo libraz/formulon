@@ -77,9 +77,8 @@ void reaggregate_totals_after_value_filter(const PivotTable& table, const PivotC
   for (std::size_t df_idx = 0; df_idx < data_field_count && df_idx < result.grand_totals.size(); ++df_idx) {
     const PivotDataField& df = table.data_fields()[df_idx];
     result.grand_totals[df_idx] =
-        both_axes ? aggregate_row_partials_or_blank(df.aggregation, cache, buckets, surviving_row_leaves,
-                                                    surviving_col_leaves, df.field_index, result)
-                  : aggregate_records_or_blank(df.aggregation, cache, grand_total_records, df.field_index, result);
+        aggregate_total_or_blank(both_axes, df.aggregation, cache, buckets, grand_total_records, surviving_row_leaves,
+                                 surviving_col_leaves, df.field_index, result);
   }
   sync_grand_total(result);
 
@@ -110,29 +109,20 @@ void reaggregate_totals_after_value_filter(const PivotTable& table, const PivotC
     std::vector<RecordIndexSpan> subtotal_spans;
     const RecordIndexView subtotal_records =
         make_leaf_set_record_view(buckets, rows, surviving_col_leaves, subtotal_spans);
-    std::vector<std::vector<RecordIndexSpan>> col_spans(surviving_col_leaves.size());
-    std::vector<RecordIndexView> col_records;
-    col_records.reserve(surviving_col_leaves.size());
-    for (std::size_t c = 0; c < surviving_col_leaves.size(); ++c) {
-      col_records.push_back(make_leaf_set_record_view(buckets, rows, surviving_col_leaves[c], col_spans[c]));
-    }
+    const LeafRecordViews col_records = per_col_leaf_record_views(buckets, rows, surviving_col_leaves);
     for (std::size_t df_idx = 0; df_idx < data_field_count && df_idx < subtotal.values.size(); ++df_idx) {
       const PivotDataField& df = table.data_fields()[df_idx];
       const Aggregation aggregation = aggregation_for(subtotal.aggregation, df);
       const MissingStats missing =
-          subtotal.aggregation.has_value()
-              ? missing_custom_subtotal_stats(table, subtotal.depth, aggregation, df.aggregation)
-              : MissingStats{};
-      subtotal.values[df_idx] =
-          both_axes ? aggregate_row_partials_or_blank(aggregation, cache, buckets, rows, surviving_col_leaves,
-                                                      df.field_index, result, missing)
-                    : aggregate_records_or_blank(aggregation, cache, subtotal_records, df.field_index, result);
+          missing_custom_subtotal_stats(table, subtotal.depth, subtotal.aggregation, df.aggregation);
+      subtotal.values[df_idx] = aggregate_total_or_blank(both_axes, aggregation, cache, buckets, subtotal_records, rows,
+                                                         surviving_col_leaves, df.field_index, result, missing);
     }
     for (std::size_t c = 0; c < subtotal.col_values.size() && c < surviving_col_leaves.size(); ++c) {
       for (std::size_t df_idx = 0; df_idx < data_field_count && df_idx < subtotal.col_values[c].size(); ++df_idx) {
         const PivotDataField& df = table.data_fields()[df_idx];
         subtotal.col_values[c][df_idx] = aggregate_records_or_blank(aggregation_for(subtotal.aggregation, df), cache,
-                                                                    col_records[c], df.field_index, result);
+                                                                    col_records.views[c], df.field_index, result);
       }
     }
     for (std::size_t cs = 0; cs < subtotal.col_subtotal_values.size() && cs < col_subtotal_leaf_sets.size(); ++cs) {
@@ -151,12 +141,7 @@ void reaggregate_totals_after_value_filter(const PivotTable& table, const PivotC
   for (std::size_t cs = 0; cs < result.col_subtotals.size() && cs < col_subtotal_leaf_sets.size(); ++cs) {
     ColSubtotal& subtotal = result.col_subtotals[cs];
     const std::vector<std::size_t> cols = to_original_leaves(col_subtotal_leaf_sets[cs], surviving_col_leaves);
-    std::vector<std::vector<RecordIndexSpan>> row_spans(surviving_row_leaves.size());
-    std::vector<RecordIndexView> row_records;
-    row_records.reserve(surviving_row_leaves.size());
-    for (std::size_t r = 0; r < surviving_row_leaves.size(); ++r) {
-      row_records.push_back(make_leaf_set_record_view(buckets, surviving_row_leaves[r], cols, row_spans[r]));
-    }
+    const LeafRecordViews row_records = per_row_leaf_record_views(buckets, surviving_row_leaves, cols);
     std::vector<RecordIndexSpan> total_spans;
     const RecordIndexView total_records = make_leaf_set_record_view(buckets, surviving_row_leaves, cols, total_spans);
     for (std::size_t r = 0; r < subtotal.values.size() && r < surviving_row_leaves.size(); ++r) {
@@ -164,16 +149,14 @@ void reaggregate_totals_after_value_filter(const PivotTable& table, const PivotC
         const PivotDataField& df = table.data_fields()[df_idx];
         const Aggregation aggregation = aggregation_for(subtotal.aggregation, df);
         subtotal.values[r][df_idx] =
-            aggregate_records_or_blank(aggregation, cache, row_records[r], df.field_index, result);
+            aggregate_records_or_blank(aggregation, cache, row_records.views[r], df.field_index, result);
       }
     }
     for (std::size_t df_idx = 0; df_idx < data_field_count && df_idx < subtotal.total.size(); ++df_idx) {
       const PivotDataField& df = table.data_fields()[df_idx];
       const Aggregation aggregation = aggregation_for(subtotal.aggregation, df);
-      subtotal.total[df_idx] =
-          both_axes ? aggregate_row_partials_or_blank(aggregation, cache, buckets, surviving_row_leaves, cols,
-                                                      df.field_index, result)
-                    : aggregate_records_or_blank(aggregation, cache, total_records, df.field_index, result);
+      subtotal.total[df_idx] = aggregate_total_or_blank(both_axes, aggregation, cache, buckets, total_records,
+                                                        surviving_row_leaves, cols, df.field_index, result);
     }
   }
 

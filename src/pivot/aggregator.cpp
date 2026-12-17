@@ -369,6 +369,28 @@ RecordIndexView make_leaf_set_record_view(const RecordBuckets& buckets, const st
   return RecordIndexView::from_spans(spans.data(), spans.size(), total_count);
 }
 
+LeafRecordViews per_col_leaf_record_views(const RecordBuckets& buckets, const std::vector<std::size_t>& row_leaves,
+                                          const std::vector<std::size_t>& col_leaves) {
+  LeafRecordViews out;
+  out.spans.resize(col_leaves.size());
+  out.views.reserve(col_leaves.size());
+  for (std::size_t c = 0; c < col_leaves.size(); ++c) {
+    out.views.push_back(make_leaf_set_record_view(buckets, row_leaves, col_leaves[c], out.spans[c]));
+  }
+  return out;
+}
+
+LeafRecordViews per_row_leaf_record_views(const RecordBuckets& buckets, const std::vector<std::size_t>& row_leaves,
+                                          const std::vector<std::size_t>& col_leaves) {
+  LeafRecordViews out;
+  out.spans.resize(row_leaves.size());
+  out.views.reserve(row_leaves.size());
+  for (std::size_t r = 0; r < row_leaves.size(); ++r) {
+    out.views.push_back(make_leaf_set_record_view(buckets, row_leaves[r], col_leaves, out.spans[r]));
+  }
+  return out;
+}
+
 Value aggregate_records_or_blank(Aggregation aggregation, const PivotCache& cache, const RecordIndexView& records,
                                  std::uint32_t field_index, PivotResult& result) {
   if (records.empty()) {
@@ -408,9 +430,9 @@ bool keeps_sum_of_squares(Aggregation a) {
 
 }  // namespace
 
-MissingStats missing_custom_subtotal_stats(const PivotTable& table, std::size_t depth, Aggregation custom,
-                                           Aggregation data_aggregation) {
-  if (depth == 0U) {
+MissingStats missing_custom_subtotal_stats(const PivotTable& table, std::size_t depth,
+                                           const std::optional<Aggregation>& custom, Aggregation data_aggregation) {
+  if (!custom.has_value() || depth == 0U) {
     return {};
   }
   bool count = keeps_count(data_aggregation);
@@ -426,7 +448,7 @@ MissingStats missing_custom_subtotal_stats(const PivotTable& table, std::size_t 
       squares = squares || keeps_sum_of_squares(above);
     }
   }
-  return {keeps_count(custom) && !count, keeps_sum_of_squares(custom) && !squares};
+  return {keeps_count(*custom) && !count, keeps_sum_of_squares(*custom) && !squares};
 }
 
 bool sum_totals_follow_accumulator(const PivotTable& table) {
@@ -769,6 +791,15 @@ void combine_totals_from_cells(const PivotTable& table, PivotResult& result, con
     }
   }
   sync_grand_total(result);
+}
+
+Value aggregate_total_or_blank(bool both_axes, Aggregation aggregation, const PivotCache& cache,
+                               const RecordBuckets& buckets, const RecordIndexView& records,
+                               const std::vector<std::size_t>& row_leaves, const std::vector<std::size_t>& col_leaves,
+                               std::uint32_t field_index, PivotResult& result, const MissingStats& missing) {
+  return both_axes ? aggregate_row_partials_or_blank(aggregation, cache, buckets, row_leaves, col_leaves, field_index,
+                                                     result, missing)
+                   : aggregate_records_or_blank(aggregation, cache, records, field_index, result);
 }
 
 }  // namespace formulon::pivot
