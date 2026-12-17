@@ -11,6 +11,7 @@
 #include "chart/chart_template.h"
 #include "drawing/drawing_xml.h"
 #include "io/xml_utils.h"
+#include "io/xsd_double.h"
 #include "utils/status_macros.h"
 #include "utils/strings.h"
 
@@ -346,7 +347,9 @@ const char* base_time_unit(const xml_node& ser) {
   std::vector<double> dates;
   const xml_node cache = child_local(child_local(category_input(ser), "numRef"), "numCache");
   for (const xml_node& pt : children_local(cache, "pt")) {
-    dates.push_back(child_local(pt, "v").text().as_double());
+    double date = 0.0;
+    (void)io::parse_xsd_double(child_local(pt, "v").child_value(), &date);
+    dates.push_back(date);
   }
   return chart_base_time_unit(dates);
 }

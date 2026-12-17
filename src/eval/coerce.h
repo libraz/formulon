@@ -28,7 +28,7 @@ namespace eval {
 /// * `Number` is returned as-is, or `#NUM!` if non-finite.
 /// * `Bool` becomes 1.0 / 0.0.
 /// * `Blank` becomes 0.0.
-/// * `Text` is parsed via `std::strtod` after trimming; on strtod failure a
+/// * `Text` is parsed with the shared decimal lexer after trimming; failing that, a
 ///   date / datetime fallback (`date_parse::parse_date_time_text`) accepts
 ///   ISO 8601 (`"2024-01-10"`), slash (`"2024/01/10"`), profile-gated
 ///   kanji (`"2024年1月10日"`), and date+time (`"2024-01-10 12:00"`)

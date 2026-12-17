@@ -44,7 +44,7 @@ namespace formulon::io {
 ///       - `<s v="...">` -> `Value::text(...)`
 ///       - `<d v="...">` -> `Value::number(serial)` in the workbook's date
 ///         system (`date1904`), the cell flagged in `cell_is_date`
-///       - `<n v="...">` -> `Value::number(strtod)`; non-numeric is
+///       - `<n v="...">` -> `Value::number(parse_xsd_double)`; non-numeric is
 ///         `kIoSheetCorrupt`.
 ///       - `<b v="0|1">` -> `Value::boolean(...)`
 ///       - `<m/>`        -> `Value::blank()`
@@ -84,7 +84,7 @@ Expected<pivot::PivotCache, Error> read_pivot_cache_definition(const std::vector
 ///         `cache.fields()[i].shared_items` (out-of-bounds N ->
 ///         `kIoSheetCorrupt`). The index is stored as-is; callers resolve
 ///         it through `pivot::cell_value`.
-///       - `<n v="...">` -> `Value::number(strtod)`; non-numeric is
+///       - `<n v="...">` -> `Value::number(parse_xsd_double)`; non-numeric is
 ///         `kIoSheetCorrupt`.
 ///       - `<s v="...">` -> `Value::text(...)`
 ///       - `<d v="...">` -> `Value::number(serial)` in the workbook's date

@@ -72,6 +72,16 @@ Checks:
                    implemented there; comments and string literals are not
                    scanned.
 
+  number-parse     Text becomes a double only through `utils/double_parse`
+                   (and `io::attr_f64` / `io::parse_xsd_double` over it).
+
+                   `strtod` / `atof` / `std::stod` and pugixml's `as_double`
+                   / `as_float` (strtod underneath) read hex, `INF`, `NaN`
+                   and a numeric prefix of junk, and consult the process
+                   locale; the shared lexer accepts only the decimal grammar
+                   Excel writes, so one spelling cannot mean two numbers in
+                   two places. `__wrap_strtod` is the WASM link's redirect.
+
   all              Run every check above (default).
 
 Stdlib only; no build artifacts or network access required.
@@ -387,6 +397,24 @@ def check_elementary_math() -> bool:
     )
 
 
+def check_number_parse() -> bool:
+    pattern = re.compile(r"\.as_(?:double|float)\s*\(|(?<![\w.])(?:std::)?(?:strto(?:d|f|ld)|atof|sto(?:d|f|ld))\s*\(")
+    hits: list[str] = []
+    for path in sorted(SRC_ROOT.rglob("*")):
+        if path.suffix not in SOURCE_SUFFIXES:
+            continue
+        code = _blank_comments_and_strings(path.read_text(encoding="utf-8")).splitlines()
+        for lineno, line in enumerate(code, start=1):
+            if pattern.search(line):
+                hits.append(f"{path.relative_to(REPO_ROOT)}:{lineno}: {line.strip()}")
+    return _report(
+        "number-parse",
+        hits,
+        "Parse with utils/double_parse.h, or in a reader with `io::attr_f64` /\n"
+        "`io::parse_xsd_double`; strtod and pugixml's as_double / as_float do not.",
+    )
+
+
 LIMIT_TAGS = frozenset({"engine", "excel", "format", "internal"})
 
 # Facade sources that define limit constants outside src/.
@@ -545,6 +573,7 @@ CHECKS = {
     "layers": check_layers,
     "limit-origin": check_limit_origin,
     "elementary-math": check_elementary_math,
+    "number-parse": check_number_parse,
 }
 
 

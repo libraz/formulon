@@ -107,8 +107,8 @@ std::uint32_t apply_luminance(std::uint32_t argb, const xml_node& clr) {
   if (!mod && !off) {
     return argb;
   }
-  const double m = mod ? mod.attribute("val").as_double() / 100000.0 : 1.0;
-  const double o = off ? off.attribute("val").as_double() / 100000.0 : 0.0;
+  const double m = mod ? io::attr_f64(mod, "val") / 100000.0 : 1.0;
+  const double o = off ? io::attr_f64(off, "val") / 100000.0 : 0.0;
   const double tint = o > 0.0 ? o : m - 1.0;
   return apply_tint(argb, std::clamp(tint, -1.0, 1.0));
 }
