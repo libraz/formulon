@@ -84,6 +84,77 @@ TEST(FormulonCApiCf, EvaluateRangeWithCellIsRule) {
   EXPECT_EQ(m.dxf_index, 0U);
 }
 
+namespace {
+
+// A2 holds `=5+5` under iterative calculation, coloured red by an expression rule on A2 whose formula is `rule`.
+WorkbookGuard SelfNamingRuleBook(const char* rule_formula) {
+  WorkbookGuard wb = WorkbookFromMutator([rule_formula](formulon::Workbook& w) {
+    formulon::DifferentialFormat& red = w.mutable_styles().dxfs[0];
+    red.has_fill = true;
+    red.fill.pattern = 1U;
+    red.fill.fg.kind = formulon::ColorSpec::Kind::kRgb;
+    red.fill.fg.rgb = 0xFFFF0000U;
+    red.fill.fg_argb = 0xFFFF0000U;
+    formulon::cf::ConditionalFormat block{};
+    block.sqref.push_back(MakeRange(1, 0, 1, 0));
+    formulon::cf::CFRule rule;
+    rule.type = formulon::cf::RuleType::Expression;
+    rule.priority = 1;
+    rule.dxf_id = 0U;
+    rule.formula1 = rule_formula;
+    block.rules.push_back(std::move(rule));
+    w.sheet(0).mutable_conditional_formats().push_back(std::move(block));
+  });
+  if (wb.handle == nullptr) {
+    return wb;
+  }
+  fm_iterative_settings_patch_t patch = FM_STRUCT_INIT(fm_iterative_settings_patch_t);
+  patch.enabled_op = FM_PATCH_OP_SET;
+  patch.enabled = 1;
+  EXPECT_EQ(fm_workbook_update_iterative(wb.handle, &patch), 0) << fm_get_last_error_message();
+  EXPECT_EQ(fm_sheet_set_text(wb.handle, 0, 0, 0, "head"), 0);
+  EXPECT_EQ(fm_sheet_set_formula(wb.handle, 0, 1, 0, "=5+5"), 0) << fm_get_last_error_message();
+  EXPECT_EQ(fm_workbook_recalc(wb.handle), 0);
+  return wb;
+}
+
+}  // namespace
+
+// A rule formula is not the cell's formula: one naming its own target reads the target's calculated value once, and
+// the iteration settings never make it a cycle. The volatile spelling returns a number, the form an iterative pass
+// would keep re-evaluating.
+TEST(FormulonCApiCf, RuleNamingItsTargetReadsTheCalculatedValueUnderIteration) {
+  for (const char* rule : {"A2>5", "(A2>5)+0*RAND()"}) {
+    SCOPED_TRACE(rule);
+    WorkbookGuard wb = SelfNamingRuleBook(rule);
+    ASSERT_NE(wb.handle, nullptr);
+    CfResultsGuard results;
+    ASSERT_EQ(
+        fm_sheet_evaluate_cf_range(wb.handle, 0, record_arg(fm_cell_rect_t{1, 0, 1, 0}), nullptr, &results.handle), 0);
+    EXPECT_EQ(count_of(fm_cf_results_get_cell_count, results.handle), 1U);
+  }
+}
+
+// A colour filter on that rule's fill keeps the row the rule colours.
+TEST(FormulonCApiCf, ColorFilterOnASelfNamingRuleKeepsTheColouredRowUnderIteration) {
+  WorkbookGuard wb = SelfNamingRuleBook("A2>5");
+  ASSERT_NE(wb.handle, nullptr);
+  ASSERT_EQ(
+      fm_sheet_set_auto_filter_xml(
+          wb.handle, 0,
+          "<autoFilter ref=\"A1:A2\"><filterColumn colId=\"0\"><colorFilter dxfId=\"0\"/></filterColumn></autoFilter>"),
+      0)
+      << fm_get_last_error_message();
+  std::array<std::uint8_t, 4> visible{};
+  std::size_t count = 0;
+  std::uint32_t first_row = 0;
+  ASSERT_EQ(fm_sheet_evaluate_auto_filter(wb.handle, 0, visible.data(), visible.size(), &count, &first_row), 0)
+      << fm_get_last_error_message();
+  ASSERT_EQ(count, 1U);
+  EXPECT_EQ(first_row, 1U);
+  EXPECT_EQ(visible[0], 1U);
+}
+
 TEST(FormulonCApiCf, EvaluateRangeRejectsRequestPastViewportCeiling) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);

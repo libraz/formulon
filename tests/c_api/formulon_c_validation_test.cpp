@@ -234,6 +234,31 @@ TEST(FormulonCApiValidation, OverlappingRulesApplyTheFirst) {
   EXPECT_EQ(tail.error_style, 2);
 }
 
+// A custom rule naming its own cell reads the value under test (the proposed value, or the cell's current one when
+// listing invalid cells), whatever the iteration settings say.
+TEST(FormulonCApiValidation, CustomRuleNamingItsCellIsUnaffectedByIteration) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_iterative_settings_patch_t iterative = FM_STRUCT_INIT(fm_iterative_settings_patch_t);
+  iterative.enabled_op = FM_PATCH_OP_SET;
+  iterative.enabled = 1;
+  ASSERT_EQ(fm_workbook_update_iterative(wb.handle, &iterative), 0) << fm_get_last_error_message();
+  const fm_cell_rect_t range{0, 0, 0, 0};
+  fm_data_validation_t v = FM_STRUCT_INIT(fm_data_validation_t);
+  v.ranges = &range;
+  v.range_count = 1;
+  v.type = FM_VALIDATION_TYPE_CUSTOM;
+  v.formula1 = "A1>5";
+  ASSERT_EQ(fm_sheet_add_validation(wb.handle, 0, &v, ignored_id()), 0) << fm_get_last_error_message();
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 0, "=5+5"), 0) << fm_get_last_error_message();
+  ASSERT_EQ(fm_workbook_recalc(wb.handle), 0);
+
+  std::size_t pages = 0;
+  EXPECT_TRUE(ListInvalid(wb.handle, 0, &pages).empty());
+  EXPECT_EQ(Validate(wb.handle, 0, 0, Number(10)).valid, 1);
+  EXPECT_EQ(Validate(wb.handle, 0, 0, Number(3)).valid, 0);
+}
+
 TEST(FormulonCApiValidation, InvalidCellsPageWithoutGaps) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);

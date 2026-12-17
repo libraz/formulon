@@ -206,7 +206,10 @@ Value parse_shift_evaluate(const std::string& source, const CFEvalContext& ctx) 
     return Value::error(ErrorCode::Name);
   }
 
-  const eval::EvalContext target_ctx = ctx.eval_ctx->with_formula_cell(ctx.target.row, ctx.target.col);
+  // A rule formula is not the target's formula: naming the target reads its committed value, so iterative
+  // calculation never applies to it.
+  const eval::EvalContext target_ctx =
+      ctx.eval_ctx->with_formula_cell(ctx.target.row, ctx.target.col).with_iterative_driver_suppressed();
   eval::EvalState* const caller_state = ctx.eval_ctx->state();
   if (ctx.formula_cache != nullptr && caller_state != nullptr && !caller_state->observing_reads()) {
     // Scratch-backed results must not enter the caller's memo; read observers keep the caller state.
