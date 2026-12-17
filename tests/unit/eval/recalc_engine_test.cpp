@@ -2323,6 +2323,31 @@ TEST(StructuralRekey, UnregisteringAReadFormulaDropsItsReadersReferences) {
   EXPECT_EQ(digest.find("referenced 0:1:1"), std::string::npos) << digest;
 }
 
+// A formula that fails to parse leaves its cell in place, so the formulas reading the cell keep their edge to it
+// and follow whatever the cell holds next.
+TEST(RecalcEngineEdits, ReadersOfAnUnparseableFormulaFollowTheCellsNextContent) {
+  for (const bool next_is_formula : {false, true}) {
+    SCOPED_TRACE(next_is_formula ? "next is a formula" : "next is a value");
+    Workbook wb = Workbook::create();
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=1")));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 2U, "=B1*2")));
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=1+")));
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+    EXPECT_EQ(CellValue(wb, 0U, 0U, 2U), Value::error(ErrorCode::Name));
+    const std::string digest = wb.recalc_engine().structural_digest_for_testing();
+    EXPECT_NE(digest.find("edge 0:0:2 -> 0:0:1 authored"), std::string::npos) << digest;
+
+    if (next_is_formula) {
+      ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=5")));
+    } else {
+      ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 1U, Value::number(5.0))));
+    }
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+    EXPECT_EQ(CellValue(wb, 0U, 0U, 2U), Value::number(10.0));
+  }
+}
+
 TEST(StructuralRekey, InsertRowsMovesFormulasInPlace) {
   Workbook before = WorkbookWith({{0U, 4U, 1U, "=A5+A1"},
                                   {0U, 19U, 2U, "=SUM(A10:A12)"},

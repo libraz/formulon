@@ -414,10 +414,11 @@ void Workbook::put_cell_formula_locked(std::size_t sheet_index, std::uint32_t ro
       mutator.register_formula(node, *root, *this);
     } else {
       // Hard parse failure, or a valid prefix trailed by unparseable
-      // tokens. Drop any stale edges rather than register dependencies for
-      // a recovered prefix that is not the whole formula; the cell surfaces
-      // `#NAME?` at the next recalc (via the strict gate in cell_evaluator).
-      mutator.unregister_formula(node);
+      // tokens. Drop the cell's outgoing edges rather than register dependencies
+      // for a recovered prefix that is not the whole formula; the cell stays,
+      // so its readers keep their edges to it. It surfaces `#NAME?` at the
+      // next recalc (via the strict gate in cell_evaluator).
+      mutator.clear_cell_dependencies(node, /*registered_formula_removed=*/true);
     }
 
     // Mark the cell dirty and propagate to direct dependents.
