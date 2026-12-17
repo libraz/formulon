@@ -15,6 +15,8 @@
 // names throughout.
 // `pivot_shared_item_writes` writes record values that each hit one of the
 // shared items of a field on a pivot's axis, the shared-item lookup path.
+// `pivot_refresh` refreshes a pivot cache from a worksheet source of text,
+// date and number columns, with text fields on both axes and a summed value.
 //
 // Not part of the regression gate: the C ABI covers paths whose cost moves
 // with I/O features, so it is a profiling and A/B tool, not a baseline.
@@ -211,6 +213,66 @@ void write_shared_items(fm_workbook_t* wb, std::uint32_t cache_id) {
   }
 }
 
+// Source rows, and distinct row-axis and column-axis texts, in `pivot_refresh`.
+constexpr std::uint32_t kRefreshRows = 50000U;
+constexpr std::uint32_t kRefreshRegions = 1000U;
+constexpr std::uint32_t kRefreshCategories = 40U;
+
+// A workbook whose second sheet holds the refresh source and whose first sheet a pivot of it: Region on rows,
+// Category on columns, the sum of Amount as values. The cache is refreshed once, so the timed refresh replaces
+// a populated cache and report.
+fm_workbook_t* new_refresh_workbook(std::uint32_t* out_cache_id) {
+  fm_workbook_t* wb = nullptr;
+  check(fm_workbook_create_default(&wb), "create_default");
+  std::size_t data = 0;
+  check(fm_workbook_add_sheet(wb, "Data", 1U, &data), "add_sheet");
+  const char* headers[] = {"Region", "Category", "Date", "Amount", "Qty"};
+  for (std::uint32_t col = 0; col < 5U; ++col) {
+    check(fm_sheet_set_text(wb, data, 0U, col, headers[col]), "set_text");
+  }
+  std::string text;
+  for (std::uint32_t row = 1; row <= kRefreshRows; ++row) {
+    text = "Region " + std::to_string((row * 7919U) % kRefreshRegions);
+    check(fm_sheet_set_text(wb, data, row, 0U, text.c_str()), "set_text");
+    text = "Category " + std::to_string((row * 31U) % kRefreshCategories);
+    check(fm_sheet_set_text(wb, data, row, 1U, text.c_str()), "set_text");
+    check(fm_sheet_set_number(wb, data, row, 2U, 45000.0 + static_cast<double>(row % 365U)), "set_number");
+    check(fm_sheet_set_number(wb, data, row, 3U, static_cast<double>(row) * 1.25), "set_number");
+    check(fm_sheet_set_number(wb, data, row, 4U, static_cast<double>(row % 100U)), "set_number");
+  }
+  std::uint32_t cache_id = 0;
+  check(fm_workbook_add_pivot_cache(wb, 0, &cache_id), "add_pivot_cache");
+  const std::string ref = "A1:E" + std::to_string(kRefreshRows + 1U);
+  fm_pivot_worksheet_source_t source = FM_STRUCT_INIT(fm_pivot_worksheet_source_t);
+  source.ref = ref.c_str();
+  source.sheet = "Data";
+  check(fm_workbook_set_pivot_cache_worksheet_source(wb, cache_id, &source), "set_worksheet_source");
+  check(fm_workbook_refresh_pivot_cache(wb, cache_id), "refresh_pivot_cache");
+  fm_pivot_spec_t spec = FM_STRUCT_INIT(fm_pivot_spec_t);
+  spec.name = "PT";
+  spec.cache_id = cache_id;
+  spec.anchor_row = 2U;
+  std::size_t pivot = 0;
+  check(fm_sheet_add_pivot(wb, 0, &spec, &pivot), "add_pivot");
+  check(fm_sheet_set_pivot_field_axis(wb, 0, pivot, 0U, FM_PIVOT_AXIS_ROW), "set_pivot_field_axis");
+  check(fm_sheet_set_pivot_field_axis(wb, 0, pivot, 1U, FM_PIVOT_AXIS_COLUMN), "set_pivot_field_axis");
+  fm_pivot_data_field_t value = FM_STRUCT_INIT(fm_pivot_data_field_t);
+  value.field_index = 3U;
+  value.aggregation = FM_PIVOT_AGGREGATION_SUM;
+  std::size_t value_index = 0;
+  check(fm_sheet_add_pivot_data_field(wb, 0, pivot, &value, &value_index), "add_pivot_data_field");
+  check(fm_workbook_refresh_pivot_cache(wb, cache_id), "refresh_pivot_cache");
+  *out_cache_id = cache_id;
+  return wb;
+}
+
+void pivot_refresh(Timings& t) {
+  std::uint32_t cache_id = 0;
+  fm_workbook_t* wb = new_refresh_workbook(&cache_id);
+  t.step("pivot_refresh", [&] { check(fm_workbook_refresh_pivot_cache(wb, cache_id), "refresh_pivot_cache"); });
+  fm_workbook_destroy(wb);
+}
+
 void shared_item_writes(Timings& t) {
   std::uint32_t cache_id = 0;
   fm_workbook_t* wb = new_shared_item_workbook(&cache_id);
@@ -244,6 +306,7 @@ Timings run_once() {
   t.step("copy_sheet", [&] { copy_sheets(wb); });
   fm_workbook_destroy(wb);
   shared_item_writes(t);
+  pivot_refresh(t);
   return t;
 }
 
@@ -255,6 +318,13 @@ int profile_step(const std::string& name, int reps) {
       std::uint32_t cache_id = 0;
       fm_workbook_t* wb = new_shared_item_workbook(&cache_id);
       write_shared_items(wb, cache_id);
+      fm_workbook_destroy(wb);
+      continue;
+    }
+    if (name == "pivot_refresh") {
+      std::uint32_t cache_id = 0;
+      fm_workbook_t* wb = new_refresh_workbook(&cache_id);
+      check(fm_workbook_refresh_pivot_cache(wb, cache_id), "refresh_pivot_cache");
       fm_workbook_destroy(wb);
       continue;
     }
