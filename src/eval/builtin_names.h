@@ -114,6 +114,14 @@ const parser::AstNode* find_refused_table_reference(const parser::AstNode& root,
                                                     bool (*is_table)(const void* ctx, std::string_view name),
                                                     const void* ctx);
 
+/// Returns the first name or call in `root`, qualified or not, whose name opens
+/// with an R1C1 reference spelled with `row_letter` / `col_letter` and goes on
+/// past it (`R1X`, `Sheet1!R1C1X`, `C2H5(1)`; see `opens_with_r1c1_run`), which
+/// Excel refuses when typed into an A1 cell formula. An unqualified name that a
+/// LET or LAMBDA in scope binds is exempt. nullptr when there is none.
+/// Meaningful for entered text only.
+const parser::AstNode* find_refused_r1c1_name(const parser::AstNode& root, char row_letter, char col_letter);
+
 /// Parses a formula body at a public formula-entry boundary. The parser
 /// accepts qualified names syntactically because they may denote defined
 /// names; a qualified built-in is nevertheless invalid formula entry and is

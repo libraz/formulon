@@ -873,6 +873,58 @@ TEST(BuiltinNames, RefusedCommandCallIsFound) {
   }
 }
 
+// Mac Excel 365 refuses each first-list formula at entry for a name that opens
+// with an R1C1 reference and goes on past it, and stores each second-list one.
+TEST(BuiltinNames, RefusedR1C1NameIsFound) {
+  for (const char* formula : {"R1X(1)",
+                              "C1X(1)",
+                              "RC1X(1)",
+                              "R1C1X(1)",
+                              "R2C3X(1)",
+                              "R1CX(1)",
+                              "R1X",
+                              "RC1X",
+                              "R1C1X",
+                              "R1X+1",
+                              "SUM(R1X)",
+                              "C2H5OH",
+                              "Sheet1!R1X",
+                              "Sheet1!R1X(1)",
+                              "[0]!R1X",
+                              "r1x(1)",
+                              "R01X(1)",
+                              "R1_X(1)",
+                              "RC1C(1)",
+                              "R1R(1)",
+                              "R1048576X(1)",
+                              "C16384X(1)",
+                              "R1C16385X(1)",
+                              "(R1X)+1",
+                              "LET(R1X,1,Sheet1!R1X)",
+                              "LAMBDA(R1X,Sheet1!R1X)(1)",
+                              "\xef\xbc\xb2\xef\xbc\x91\xef\xbc\xb8(1)"}) {
+    Arena arena;
+    std::string storage;
+    const parser::AstNode* root = ParseEntry(formula, arena, storage);
+    ASSERT_NE(root, nullptr) << formula;
+    EXPECT_NE(find_refused_r1c1_name(*root, 'R', 'C'), nullptr) << formula;
+  }
+  for (const char* formula :
+       {"RX(1)", "RCX(1)", "R1(1)", "RC1(1)", "C1(1)", "R1C(1)", "R1C1(1)", "R1048577X(1)", "R0X(1)", "C16385X(1)",
+        "LET(R1X,1,R1X)", "LET(R1X,1,2)", "LAMBDA(R1X,R1X)(1)", "LET(\xef\xbc\xb2\xef\xbc\x91\xef\xbc\xb8,1,R1X)"}) {
+    Arena arena;
+    std::string storage;
+    const parser::AstNode* root = ParseEntry(formula, arena, storage);
+    ASSERT_NE(root, nullptr) << formula;
+    EXPECT_EQ(find_refused_r1c1_name(*root, 'R', 'C'), nullptr) << formula;
+  }
+  // A typed `_xlfn.` call keeps its prefix, so its name does not open with a reference.
+  Arena arena;
+  const parser::AstNode* root = parser::parse_strict("_xlfn.R1X(1)", arena);
+  ASSERT_NE(root, nullptr);
+  EXPECT_EQ(find_refused_r1c1_name(*root, 'R', 'C'), nullptr);
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

@@ -835,5 +835,49 @@ TEST(EnteredSpellingUnknownNames, ACommandSpelledNameIsRefusedUnlessLetBound) {
   EXPECT_EQ(stored, "=LET(Open,LAMBDA(x,x),Open(1))");
 }
 
+// Mac Excel refuses a name that opens with an R1C1 reference and goes on past it, flagging the name, and keeps the
+// bare references and a `_xlfn.`-prefixed call (typed in B1). A LET name exempts only its unqualified uses, full-width
+// spellings included.
+TEST(EnteredSpellingUnknownNames, AnR1C1HeadedNameIsRefused) {
+  Workbook wb = TwoSheetBook();
+  eval::EnteredSpellings spellings;
+  struct Refused {
+    const char* typed;
+    std::uint32_t start;
+    std::uint32_t end;
+  };
+  for (const Refused& r :
+       {Refused{"=R1X(1)", 1U, 4U}, Refused{"=R1C1X", 1U, 6U}, Refused{"=Sheet1!R1X", 8U, 11U},
+        Refused{"=\"\xf0\x9f\x98\x80\"&R1X", 6U, 9U}, Refused{"=(R1X)+1", 2U, 5U}, Refused{"=(R1X(1))", 2U, 5U},
+        Refused{"=LET(R1X,1,Sheet1!R1X)", 18U, 21U}, Refused{"=LAMBDA(R1X,Sheet1!R1X)(1)", 19U, 22U}}) {
+    std::string stored;
+    parser::ParseFailure failure;
+    ASSERT_EQ(eval::enter_cell_formula(wb, spellings, 0, 0, 1, r.typed, &stored, &failure), eval::EntryResult::kRefused)
+        << r.typed;
+    EXPECT_EQ(failure.code, parser::ParseErrorCode::InvalidReference) << r.typed;
+    EXPECT_EQ(failure.range.start, r.start) << r.typed;
+    EXPECT_EQ(failure.range.end, r.end) << r.typed;
+  }
+  struct Stored {
+    const char* typed;
+    const char* stored;
+  };
+  for (const Stored& r : {Stored{"=RX(1)", "=RX(1)"}, Stored{"=R1(1)", "=R1(1)"},
+                          Stored{"=LET(R1X,1,R1X)", "=LET(R1X,1,R1X)"}, Stored{"=RC[-1]+R1C1", "=A1+$A$1"}}) {
+    std::string stored;
+    parser::ParseFailure failure;
+    ASSERT_EQ(eval::enter_cell_formula(wb, spellings, 0, 0, 1, r.typed, &stored, &failure), eval::EntryResult::kStored)
+        << r.typed;
+    EXPECT_EQ(stored, r.stored) << r.typed;
+  }
+  std::string stored;
+  parser::ParseFailure failure;
+  EXPECT_EQ(eval::enter_cell_formula(wb, spellings, 0, 0, 1, "=LET(\xef\xbc\xb2\xef\xbc\x91\xef\xbc\xb8,1,R1X)",
+                                     &stored, &failure),
+            eval::EntryResult::kStored);
+  EXPECT_EQ(eval::enter_cell_formula(wb, spellings, 0, 0, 1, "=_xlfn.R1X(1)", &stored, &failure),
+            eval::EntryResult::kStored);
+}
+
 }  // namespace
 }  // namespace formulon

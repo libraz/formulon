@@ -111,6 +111,25 @@ bool opens_with_r1c1(std::string_view name, char row_letter, char col_letter) {
   return OpensWithR1C1(FoldName(name), strings::ascii_to_upper(row_letter), strings::ascii_to_upper(col_letter));
 }
 
+bool opens_with_r1c1_run(std::string_view name, char row_letter, char col_letter) {
+  const std::string folded = FoldName(name);
+  const char row = strings::ascii_to_upper(row_letter);
+  const char col = strings::ascii_to_upper(col_letter);
+  if (!OpensWithR1C1(folded, row, col)) {
+    return false;
+  }
+  std::size_t i = 0;
+  for (const char letter : {row, col}) {
+    if (i < folded.size() && folded[i] == letter) {
+      ++i;
+      while (i < folded.size() && strings::is_ascii_digit(folded[i])) {
+        ++i;
+      }
+    }
+  }
+  return i < folded.size() && folded[i] != '.';
+}
+
 bool is_valid_defined_name(std::string_view name) {
   if (!is_valid_table_name(name)) {
     return false;

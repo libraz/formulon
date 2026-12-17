@@ -367,6 +367,67 @@ const AstNode* find_refused_command_call(const AstNode& root) {
   return find_refused_command_call_in(root, bound);
 }
 
+namespace {
+
+struct R1C1NameScan {
+  char row;
+  char col;
+  std::vector<std::string_view> bound;
+};
+
+// A sheet- or book-qualified name is never a LET or LAMBDA name, so only an
+// unqualified one (`qualified` false) can be bound.
+bool refused_r1c1_name(std::string_view name, bool qualified, const R1C1NameScan& scan) {
+  for (const std::string_view b : scan.bound) {
+    if (!qualified && sheet_names::wide_equal(b, name)) {
+      return false;
+    }
+  }
+  return opens_with_r1c1_run(name, scan.row, scan.col);
+}
+
+const AstNode* find_refused_r1c1_name_in(const AstNode& root, R1C1NameScan& scan) {
+  const std::size_t depth = scan.bound.size();
+  if (root.kind() == NodeKind::LetBinding) {
+    const AstNode* hit = nullptr;
+    for (std::uint32_t i = 0; hit == nullptr && i < root.as_let_binding_count(); ++i) {
+      hit = find_refused_r1c1_name_in(root.as_let_binding_expr(i), scan);
+      scan.bound.push_back(root.as_let_binding_name(i));
+    }
+    if (hit == nullptr) {
+      hit = find_refused_r1c1_name_in(root.as_let_body(), scan);
+    }
+    scan.bound.resize(depth);
+    return hit;
+  }
+  if (root.kind() == NodeKind::Lambda) {
+    for (std::uint32_t i = 0; i < root.as_lambda_param_count(); ++i) {
+      scan.bound.push_back(root.as_lambda_param(i));
+    }
+    const AstNode* hit = find_refused_r1c1_name_in(root.as_lambda_body(), scan);
+    scan.bound.resize(depth);
+    return hit;
+  }
+  if ((root.kind() == NodeKind::NameRef && refused_r1c1_name(root.as_name(), !root.as_name_sheet().empty(), scan)) ||
+      (root.kind() == NodeKind::Call && refused_r1c1_name(root.as_call_name(), false, scan)) ||
+      (parser::is_self_book_name_ref(root) && refused_r1c1_name(root.as_external_ref_name(), true, scan))) {
+    return &root;
+  }
+  const AstNode* hit = nullptr;
+  parser::any_child_node(root, [&](const AstNode& child) {
+    hit = find_refused_r1c1_name_in(child, scan);
+    return hit != nullptr;
+  });
+  return hit;
+}
+
+}  // namespace
+
+const AstNode* find_refused_r1c1_name(const AstNode& root, char row_letter, char col_letter) {
+  R1C1NameScan scan{row_letter, col_letter, {}};
+  return find_refused_r1c1_name_in(root, scan);
+}
+
 const AstNode* find_refused_table_reference(const AstNode& root, char row_letter, char col_letter,
                                             bool (*is_table)(const void* ctx, std::string_view name), const void* ctx) {
   if (root.kind() == NodeKind::StructuredRef &&

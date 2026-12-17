@@ -163,5 +163,18 @@ TEST(NameSyntax, OpensWithR1C1TakesTheLocaleLetters) {
   EXPECT_FALSE(opens_with_r1c1("Z1048577", 'Z', 'S'));
 }
 
+// Mac Excel 365 refuses each true-row name typed into an A1 formula and accepts
+// each false-row one (the bare references stay cells or R1C1 entry).
+TEST(NameSyntax, OpensWithR1C1RunGoesOnPastTheReference) {
+  for (const char* name : {"R1X", "C1X", "RC1X", "R1C1X", "R2C3X", "R1CX", "R1048576X", "C16384X", "R1C16385X", "r1x",
+                           "R01X", "C2H5OH", "R1_X", "RC1C", "R1R", "\xef\xbc\xb2\xef\xbc\x91\xef\xbc\xb8"}) {
+    EXPECT_TRUE(opens_with_r1c1_run(name, 'R', 'C')) << name;
+  }
+  for (const char* name : {"R", "C", "RC", "R1", "C1", "RC1", "R1C", "R1C1", "RX", "RCX", "R1048577X", "R0X", "C16385X",
+                           "R1.X", "Rate", "_xlfn.R1X"}) {
+    EXPECT_FALSE(opens_with_r1c1_run(name, 'R', 'C')) << name;
+  }
+}
+
 }  // namespace
 }  // namespace formulon

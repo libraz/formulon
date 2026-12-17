@@ -23,6 +23,7 @@
 #include "utils/formula_text.h"
 #include "utils/index_sort.h"
 #include "utils/strings.h"
+#include "utils/text_ops.h"
 #include "utils/utf8_length.h"
 #include "workbook.h"
 
@@ -443,6 +444,42 @@ std::optional<ParseFailure> refused_typed_table_reference(std::string_view formu
   return shift_parse_failure(failure_at(ParseErrorCode::InvalidReference, table), prefix_units(formula, body));
 }
 
+// The refusal of typed cell `formula` text holding a name that opens with an
+// R1C1 reference of `book`'s locale and goes on past it, over the name itself.
+// `root` as `refused_typed_table_reference`.
+std::optional<ParseFailure> refused_typed_r1c1_name(std::string_view formula, const AstNode* root,
+                                                    const Workbook& book) {
+  const LocaleFacts& locale = locale_facts(book.excel_profile());
+  const AstNode* node = root != nullptr ? find_refused_r1c1_name(*root, locale.r1c1_row, locale.r1c1_col) : nullptr;
+  if (node == nullptr) {
+    return std::nullopt;
+  }
+  const std::string_view name = node->kind() == parser::NodeKind::Call      ? node->as_call_name()
+                                : node->kind() == parser::NodeKind::NameRef ? node->as_name()
+                                                                            : node->as_external_ref_name();
+  const std::string_view body = strip_formula_prefix(formula);
+  const std::size_t from = utf16_to_byte_offset(body, node->range().start);
+  const std::string_view span = body.substr(from, utf16_to_byte_offset(body, node->range().end) - from);
+  // A parenthesised node's range opens at its `(`; a qualified name follows its last `!`.
+  std::size_t at = 0;
+  for (std::uint32_t open = 0; open < node->paren_depth() && at < span.size(); ++at) {
+    if (span[at] == '(') {
+      ++open;
+    }
+  }
+  if (node->kind() != parser::NodeKind::Call) {
+    const std::size_t bang = span.rfind('!');
+    at = bang == std::string_view::npos ? at : bang + 1U;
+  }
+  while (at < span.size() && strings::is_ascii_space(span[at])) {
+    ++at;
+  }
+  parser::TextRange range;
+  range.start = utf16_units_in(body.substr(0, from + at));
+  range.end = range.start + utf16_units_in(name);
+  return shift_parse_failure(failure_at(ParseErrorCode::InvalidReference, range), prefix_units(formula, body));
+}
+
 // The refusal of typed `formula` text naming a chartsheet of `book` as the
 // sheet of a cell reference: Excel stores no formula that reads one. `root` as
 // `refused_typed_table_reference`.
@@ -614,6 +651,10 @@ EntryResult enter_cell_formula(const Workbook& book, EnteredSpellings& spellings
   }
   PreparedFormula typed;
   if (const std::optional<ParseFailure> refused = refused_entry_text(formula, book, &typed)) {
+    *failure = *refused;
+    return EntryResult::kRefused;
+  }
+  if (const std::optional<ParseFailure> refused = refused_typed_r1c1_name(formula, typed.root, book)) {
     *failure = *refused;
     return EntryResult::kRefused;
   }

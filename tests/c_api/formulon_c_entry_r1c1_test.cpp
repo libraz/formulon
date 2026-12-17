@@ -259,17 +259,11 @@ TEST(FormulonCApiEntryR1C1, Out6SheetMatchesExcel) {
 }
 
 TEST(FormulonCApiEntryR1C1, Out7SheetMatchesExcel) {
-  ExpectSheetMatches(kOut7, true, {25U, 31U, 32U});
+  ExpectSheetMatches(kOut7, true, {31U, 32U});
 }
 
 TEST(FormulonCApiEntryR1C1, Out8NewSheetMatchesExcel) {
   ExpectSheetMatches(kOut8New, true, {});
-}
-
-// Excel refuses `=R1C1C`; it is neither an R1C1 reference nor a cell shape,
-// so Formulon keeps it as an undefined name.
-TEST(FormulonCApiEntryR1C1, Out7R1C1CStaysAName) {
-  ExpectOut7Row(25U, "=R1C1C");
 }
 
 // Typed `_xlnm.B2` shares the stored form of the name `B2`, so it shows as

@@ -37,6 +37,11 @@ bool names_cell_reference(std::string_view name);
 /// refuses `R` / `C` names. Full-width ASCII folds first.
 bool opens_with_r1c1(std::string_view name, char row_letter, char col_letter);
 
+/// True when `name` opens with such an R1C1 reference and goes on past it with
+/// anything but a `.`: `R1X`, `R1C1X`, `RC1C`, but not `R1`, `R1C1` or `R1.X`
+/// (a field of cell R1). Excel refuses such a name typed into an A1 formula.
+bool opens_with_r1c1_run(std::string_view name, char row_letter, char col_letter);
+
 }  // namespace formulon
 
 #endif  // FORMULON_UTILS_NAME_SYNTAX_H_
