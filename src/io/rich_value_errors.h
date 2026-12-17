@@ -2,7 +2,8 @@
 // Rich-value errors shared by the OOXML and XLSB packages. Excel stores
 // #SPILL!, #CALC! and some #VALUE! as a cell caching #VALUE! whose value
 // metadata points at an `_error` rich value carrying the real kind, the
-// reason and, for a spill, the needed size. The rich values live in the
+// reason and, for a spill, the needed size. The #NAME? of an unknown `_xlfn.`
+// call caches #NAME? and repeats it as the value's `<fb>` fallback. The rich values live in the
 // `xl/richData/` XML parts in both formats; only the metadata part differs.
 //
 // One workbook-wide table numbers the values by first occurrence, sheets in
@@ -31,8 +32,8 @@ namespace formulon {
 class Workbook;
 namespace io {
 
-/// One `_error` rich value. `error_type` is 2 (#VALUE!), 8 (#SPILL!) or 13
-/// (#CALC!); the other fields belong to the kinds noted beside them.
+/// One `_error` rich value. `error_type` is 2 (#VALUE!), 4 (#NAME?), 8 (#SPILL!)
+/// or 13 (#CALC!); the other fields belong to the kinds noted beside them.
 struct RichError {
   /// The structure (key set) of the value.
   enum class Kind : std::uint8_t {

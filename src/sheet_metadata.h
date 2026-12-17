@@ -410,7 +410,7 @@ struct BlockedSpillFootprint {
 /// that arrived from another cell, shaped for `#VALUE!` by the formula's root.
 struct CellErrorDetail {
   enum class Shape : std::uint8_t { kSubType, kIftab, kPropagated, kPropagatedPtg, kPropagatedIftab };
-  ErrorCode code = ErrorCode::Calc;  // Calc or Value; Spill only with kPropagated
+  ErrorCode code = ErrorCode::Calc;  // Calc or Value; Name with kSubType or kPropagated; Spill with kPropagated
   Shape shape = Shape::kSubType;
   std::uint32_t sub_type = 0;  // kSubType, kIftab
   std::uint32_t iftab = 0;     // kIftab, kPropagatedIftab

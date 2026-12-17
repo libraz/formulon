@@ -810,6 +810,14 @@ TEST(RichValueErrorRoundTrip, SValue) {
   ExpectRoundTrip("s_value");
 }
 
+// A `_xlfn.` call Excel does not know caches #NAME? with a rich value, made in its own cell and
+// propagated in the cells reading it; a plain unknown call's #NAME? (column C) stays plain.
+TEST(RichValueErrorRoundTrip, UnknownFutureCallName) {
+  ExpectRoundTrip("unknown_future_call_propagation");
+  const std::vector<std::uint8_t> excel = ReadSample("unknown_future_call_propagation");
+  EXPECT_EQ(VmCells(Save(Load(excel))), VmCells(excel));
+}
+
 TEST(RichValueErrorRoundTrip, SGrid) {
   ExpectRoundTrip("s_grid");
 }

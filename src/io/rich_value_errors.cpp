@@ -50,6 +50,7 @@ struct RichValueIftabRow {
 #include "io/generated/rich_value_iftab.inc"
 
 constexpr std::uint32_t kTypeValue = 2U;
+constexpr std::uint32_t kTypeName = 4U;
 constexpr std::uint32_t kTypeSpill = 8U;
 constexpr std::uint32_t kTypeCalc = 13U;
 constexpr std::uint32_t kSubOccupied = 1U;
@@ -57,6 +58,10 @@ constexpr std::uint32_t kSubPastEdge = 3U;
 constexpr std::uint32_t kSubMerged = 6U;
 constexpr std::uint32_t kSubPivot = 7U;
 constexpr std::uint32_t kSubCap = 9U;
+// The #NAME? a formula made by calling a future function this Excel does not know (`_xlfn.X(1)`).
+constexpr std::uint32_t kSubUnknownFutureFunction = 1U;
+// A #NAME? value also carries its error as a fallback, `<fb t="e">#NAME?</fb>`, ahead of its keys.
+constexpr std::string_view kNameFallback = "#NAME?";
 constexpr std::uint16_t kSyntheticIdBase = 0x8000U;
 
 // Keys of rdRichValueTypes.xml's key flags, space-separated in Excel's order.
@@ -95,6 +100,8 @@ std::optional<std::uint32_t> TypeOfCode(ErrorCode code) {
   switch (code) {
     case ErrorCode::Value:
       return kTypeValue;
+    case ErrorCode::Name:
+      return kTypeName;
     case ErrorCode::Spill:
       return kTypeSpill;
     case ErrorCode::Calc:
@@ -105,7 +112,10 @@ std::optional<std::uint32_t> TypeOfCode(ErrorCode code) {
 }
 
 ErrorCode CodeOfType(std::uint32_t type) {
-  return type == kTypeSpill ? ErrorCode::Spill : type == kTypeCalc ? ErrorCode::Calc : ErrorCode::Value;
+  return type == kTypeSpill  ? ErrorCode::Spill
+         : type == kTypeCalc ? ErrorCode::Calc
+         : type == kTypeName ? ErrorCode::Name
+                             : ErrorCode::Value;
 }
 
 RichError SpillValue(std::uint32_t col_offset, std::uint32_t rw_offset, std::uint32_t sub_type) {
@@ -280,12 +290,14 @@ bool Measured(const RichError& v) {
       return v.error_type == kTypeSpill && (v.sub_type == kSubOccupied || v.sub_type == kSubPastEdge ||
                                             v.sub_type == kSubMerged || v.sub_type == kSubPivot);
     case RichError::Kind::kSubType:
-      return v.error_type == kTypeValue || (v.error_type == kTypeCalc && (v.sub_type == 1U || v.sub_type == 2U ||
-                                                                          v.sub_type == 3U || v.sub_type == 24U));
+      return v.error_type == kTypeValue || (v.error_type == kTypeName && v.sub_type == kSubUnknownFutureFunction) ||
+             (v.error_type == kTypeCalc &&
+              (v.sub_type == 1U || v.sub_type == 2U || v.sub_type == 3U || v.sub_type == 24U));
     case RichError::Kind::kIftab:
       return v.error_type == kTypeCalc && v.sub_type == kSubCap;
     case RichError::Kind::kPropagated:
-      return v.error_type == kTypeValue || v.error_type == kTypeSpill || v.error_type == kTypeCalc;
+      return v.error_type == kTypeValue || v.error_type == kTypeName || v.error_type == kTypeSpill ||
+             v.error_type == kTypeCalc;
     case RichError::Kind::kPropagatedPtg:
       return v.error_type == kTypeValue && v.ptg >= 3U && v.ptg <= 14U;
     case RichError::Kind::kPropagatedIftab:
@@ -641,6 +653,9 @@ std::string serialize_rdrichvalue(const RichErrorTable& table) {
       out.append("</rv>");
       continue;
     }
+    if (v.error_type == kTypeName) {
+      out.append("<fb t=\"e\">").append(kNameFallback).append("</fb>");
+    }
     for (const char* key : kKeys[KindIndex(v.kind)]) {
       if (key != nullptr) {
         out.append("<v>").append(std::to_string(KeyValue(v, key))).append("</v>");
@@ -749,7 +764,16 @@ std::vector<std::optional<RichError>> parse_rich_errors(const std::vector<std::u
       v.kind = *structures[s].kind;
       std::size_t i = 0;
       bool ok = true;
+      bool fallback = false;
       for (pugi::xml_node cell : rv.children()) {
+        if (i == 0U && !fallback && local_name(cell) == "fb") {
+          fallback = std::string_view(cell.attribute("t").value()) == "e" && cell.text().get() == kNameFallback;
+          ok = fallback;
+          if (!ok) {
+            break;
+          }
+          continue;
+        }
         std::uint32_t n = 0;
         ok = ok && i < structures[s].keys.size() && parse_xsd_nonneg_int(cell.text().get(), &n);
         if (!ok) {
@@ -762,7 +786,7 @@ std::vector<std::optional<RichError>> parse_rich_errors(const std::vector<std::u
           ok = n == 1U;
         }
       }
-      if (ok && i == structures[s].keys.size() && Measured(v)) {
+      if (ok && i == structures[s].keys.size() && fallback == (v.error_type == kTypeName) && Measured(v)) {
         parsed = v;
       }
     }
