@@ -590,8 +590,11 @@ TEST(FormulonCApiAutoFilter, DateGroupFieldOutsideItsRangeIsRefusedBeforeTheEdit
   }
 }
 
-TEST(FormulonCApiAutoFilter, DateGroupReadsBackAsSetAndSurvivesAnXlsxSave) {
-  const std::vector<fm_date_group_item_t> accepted = {
+namespace {
+
+// Records the setter accepts, from each field's bounds to values no calendar holds.
+const std::vector<fm_date_group_item_t>& AcceptedDateGroups() {
+  static const std::vector<fm_date_group_item_t> accepted = {
       {0, 0, 0, 0, 0, 0, 0},
       {32767, 0, 0, 0, 0, 0, 0},
       {2026, 2, 30, 0, 0, 0, 2},
@@ -607,7 +610,13 @@ TEST(FormulonCApiAutoFilter, DateGroupReadsBackAsSetAndSurvivesAnXlsxSave) {
       {2026, 7, 4, 65535, 65535, 65535, 2},
       {2026, 65535, 0xFFFFFFFFU, 65535, 65535, 65535, 0},
   };
-  for (const fm_date_group_item_t& item : accepted) {
+  return accepted;
+}
+
+}  // namespace
+
+TEST(FormulonCApiAutoFilter, DateGroupReadsBackAsSetAndSurvivesAnXlsxSave) {
+  for (const fm_date_group_item_t& item : AcceptedDateGroups()) {
     WorkbookGuard wb;
     ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
     FillNumbers(wb.handle);
@@ -640,6 +649,32 @@ TEST(FormulonCApiAutoFilter, DateGroupReadsBackAsSetAndSurvivesAnXlsxSave) {
     }
     if (item.grouping < 5) {
       expected.second = 0;
+    }
+    const fm_date_group_item_t& got = again.columns[0].date_groups[0];
+    EXPECT_TRUE(SameDateGroup(got, expected)) << Describe(item) << " read " << Describe(got);
+    EXPECT_EQ(SetDateGroup(reloaded.handle, got), 0) << Describe(got);
+  }
+}
+
+TEST(FormulonCApiAutoFilter, DateGroupSurvivesAnXlsbSaveWithEveryField) {
+  for (const fm_date_group_item_t& item : AcceptedDateGroups()) {
+    WorkbookGuard wb;
+    ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+    FillNumbers(wb.handle);
+    ASSERT_EQ(SetDateGroup(wb.handle, item), 0) << Describe(item) << ": " << fm_get_last_error_message();
+
+    WorkbookGuard reloaded;
+    SaveAndReload(wb.handle, &reloaded, FM_WORKBOOK_FORMAT_XLSB);
+    const FilterCopy again = GetSheetFilter(reloaded.handle);
+    ASSERT_EQ(again.columns.size(), 1U) << Describe(item);
+    ASSERT_EQ(again.columns[0].date_groups.size(), 1U) << Describe(item);
+    // xlsb stores every field, as Excel's xlsb save does; a month or day of 0 is written as 1.
+    fm_date_group_item_t expected = item;
+    if (expected.month == 0) {
+      expected.month = 1;
+    }
+    if (expected.day == 0U) {
+      expected.day = 1U;
     }
     const fm_date_group_item_t& got = again.columns[0].date_groups[0];
     EXPECT_TRUE(SameDateGroup(got, expected)) << Describe(item) << " read " << Describe(got);
