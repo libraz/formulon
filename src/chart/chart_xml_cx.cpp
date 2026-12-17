@@ -5,6 +5,7 @@
 
 #include "chart/chart_xml_internal.h"
 #include "drawing/drawing_xml.h"
+#include "io/xml_utils.h"
 
 namespace formulon {
 namespace chart_xml_detail {
@@ -98,7 +99,7 @@ ChartLabels read_cx_labels(const xml_node& labels_node) {
 
 ChartAxis read_cx_axis(const xml_node& node) {
   ChartAxis axis;
-  axis.id = static_cast<std::uint32_t>(node.attribute("id").as_uint());
+  axis.id = io::chart_attr_u32(node.attribute("id"));
   axis.deleted = attr_flag(node, "hidden");
   const xml_node val_scaling = child_local(node, "valScaling");
   axis.kind = val_scaling                        ? ChartAxisKind::kValue

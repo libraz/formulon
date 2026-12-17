@@ -149,10 +149,10 @@ Expected<bool, Error> scan(const Workbook& wb, std::size_t sheet, std::size_t wa
       info.name = node.attribute("name").value();
       info.caption = node.attribute("caption").value();
       info.style = node.attribute("style").value();
-      info.column_count = node.attribute("columnCount").as_uint(1);
-      info.row_height = node.attribute("rowHeight").as_llong(0);
+      info.column_count = io::parse_xml_u32_attr(node.attribute("columnCount"), 1);
+      info.row_height = io::parse_xml_u32_attr(node.attribute("rowHeight"), 0);
       const pugi::xml_node table_cache = table_cache_of(cache);
-      slot.table_id = table_cache.attribute("tableId").as_uint();
+      slot.table_id = io::parse_xml_u32_attr(table_cache.attribute("tableId"), 0);
       info.column_name = cache.document_element().attribute("sourceName").value();
       for (const TableMetadata& table : wb.tables()) {
         if (table.id != slot.table_id) {
@@ -160,7 +160,7 @@ Expected<bool, Error> scan(const Workbook& wb, std::size_t sheet, std::size_t wa
         }
         info.table_name = table.name;
         for (const TableColumn& column : table.columns) {
-          if (column.id == table_cache.attribute("column").as_uint()) {
+          if (column.id == io::parse_xml_u32_attr(table_cache.attribute("column"), 0)) {
             info.column_name = column.name;
           }
         }
@@ -744,7 +744,7 @@ void remove_table_slicers_at(Workbook& wb, std::uint32_t table_id, std::vector<s
   for (const UnknownRelationship& rel : std::vector<UnknownRelationship>(wb.unknown_workbook_rels())) {
     pugi::xml_document doc;
     if (rel.type == kRelCache && io::ooxml::load_part_dom(wb, rel.target, "slicer", doc) &&
-        table_cache_of(doc).attribute("tableId").as_uint() == table_id) {
+        io::parse_xml_u32_attr(table_cache_of(doc).attribute("tableId"), 0) == table_id) {
       const std::string name = doc.document_element().attribute("name").value();
       if (!cache_in_use(wb, name)) {
         dropped.push_back(name);

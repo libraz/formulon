@@ -860,6 +860,32 @@ TEST(ChartXml, ValsTakeTheChartGrammar) {
   EXPECT_FALSE(m.plot_area.line.width_emu.has_value());
 }
 
+// A chartex axis id reads with the chart grammar: leading spaces held, a trailing one malformed.
+TEST(ChartXml, ChartexAxisIdTakesTheChartGrammar) {
+  const Workbook wb = LoadFixture("chart_chartex.xlsx");
+  auto refs = all_chart_parts(wb);
+  ASSERT_TRUE(static_cast<bool>(refs));
+  ASSERT_EQ(refs.value().size(), 1U);
+  const PassthroughPart* part = io::ooxml::find_passthrough_part(wb, refs.value()[0].ref.part_path);
+  ASSERT_NE(part, nullptr);
+  const std::string xml(part->bytes.begin(), part->bytes.end());
+  const std::string old = "<cx:axis id=\"1\">";
+  const std::size_t at = xml.find(old);
+  ASSERT_NE(at, std::string::npos);
+  const auto axis_id = [&](const std::string& id) {
+    const std::string edited = xml.substr(0, at) + "<cx:axis id=\"" + id + "\">" + xml.substr(at + old.size());
+    pugi::xml_document doc;
+    EXPECT_TRUE(static_cast<bool>(parse_chart_part(std::vector<std::uint8_t>(edited.begin(), edited.end()), doc)));
+    auto model = read_chart_model(wb, doc);
+    EXPECT_TRUE(static_cast<bool>(model));
+    return model && model.value().axes.size() == 2U ? model.value().axes[1].id : 99U;
+  };
+  EXPECT_EQ(axis_id("  1"), 1U);
+  EXPECT_EQ(axis_id("+1"), 1U);
+  EXPECT_EQ(axis_id("1 "), 0U);
+  EXPECT_EQ(axis_id("-1"), 0U);
+}
+
 TEST(ChartXml, FixtureAxesLegendAndStyleAreRead) {
   const Workbook wb = LoadFixture("chart_format.xlsx");
   auto refs = all_chart_parts(wb);

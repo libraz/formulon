@@ -745,6 +745,38 @@ TEST(SlicerUpdateAtomic, InvalidKindPatchLeavesHiddenUnchanged) {
   EXPECT_EQ(Code(update_slicer(wb, 0, book.shape, &common, &columns)), FormulonErrorCode::kNotFound);
 }
 
+// Slicer integers read as SpreadsheetML unsigned: plain digits; `+N` reads as absent.
+TEST(SlicerRead, IntegersTakePlainDigits) {
+  SlicerBook book = MakeSlicerBook();
+  Workbook& wb = book.wb;
+  std::string path;
+  std::string xml;
+  for (const PassthroughPart& part : wb.passthrough_parts()) {
+    if (part.path.rfind("xl/slicers/", 0) == 0) {
+      path = part.path;
+      xml.assign(part.bytes.begin(), part.bytes.end());
+    }
+  }
+  ASSERT_FALSE(path.empty());
+  const std::size_t height = xml.find(" rowHeight=\"");
+  ASSERT_NE(height, std::string::npos);
+  const std::size_t end = xml.find('"', height + 12);
+  const auto read_with = [&](const std::string& attrs) {
+    const std::string edited = xml.substr(0, height) + attrs + xml.substr(end + 1);
+    EXPECT_TRUE(
+        static_cast<bool>(wb.replace_passthrough_part(path, std::vector<std::uint8_t>(edited.begin(), edited.end()))));
+    auto slicers = list_slicers(wb, 0);
+    EXPECT_TRUE(static_cast<bool>(slicers));
+    return slicers && slicers.value().size() == 1U ? slicers.value()[0] : SlicerInfo{};
+  };
+  const SlicerInfo plain = read_with(" columnCount=\"3\" rowHeight=\"241300\"");
+  EXPECT_EQ(plain.column_count, 3U);
+  EXPECT_EQ(plain.row_height, 241300);
+  const SlicerInfo signed_form = read_with(" columnCount=\"+3\" rowHeight=\" 241300\"");
+  EXPECT_EQ(signed_form.column_count, 1U);
+  EXPECT_EQ(signed_form.row_height, 0);
+}
+
 TEST(ShapePresetGeometryValidation, UnknownPresetInvalidArgument) {
   Workbook wb = Workbook::create();
   EXPECT_EQ(Code(insert_shape(wb, 0, OneCellShape("notAShape"))), FormulonErrorCode::kInvalidArgument);
