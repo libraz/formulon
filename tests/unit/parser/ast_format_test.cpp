@@ -381,6 +381,12 @@ TEST(AstFormat, CellReferenceCallee) {
   ExpectRoundTripsToSame("=B:B(1)");
   ExpectRoundTripsToSame("=Sheet1!B:B(1)");
   ExpectRoundTripsToSame("=$A$1:$B$2(1)");
+  // A column pair before `(` is a whole-column callee even when a side spells a function.
+  ExpectRoundTripsToSame("=LE:NA(1)");
+  ExpectRoundTripsToSame("=LE:NA()");
+  ExpectRoundTripsToSame("=A:ABS(1)");
+  ExpectRoundTripsToSame("=NA:NA(1)");
+  ExpectRoundTripsToSame("=LOG:LOG(1)");
   ExpectRoundTripsToSame("=LOG10(100)");
 }
 
@@ -795,6 +801,29 @@ TEST(AstFormat, LambdaStorageFormMatchesParameterCaseInsensitively) {
   ASSERT_NE(root, nullptr);
   ASSERT_TRUE(parser.errors().empty());
   EXPECT_EQ(format_formula_storage(*root, &SpellVerbatim), "LAMBDA(_xlpm.x,_xlpm.X+1)");
+}
+
+// A bound name left of `:` prints bare and stores with `_xlpm.`, as Excel 365
+// displays and saves it; the text reads back as the same tree.
+TEST(AstFormat, BoundNameLeftOfColonPrintsBare) {
+  struct Case {
+    const char* src;
+    const char* stored;
+  };
+  for (const Case& c : {Case{"=LET(LE,5,LE:LE)", "LET(_xlpm.LE,5,_xlpm.LE:_xlpm.LE)"},
+                        Case{"=LET(LE,5,LE:LE(1))", "LET(_xlpm.LE,5,_xlpm.LE:_xlpm.LE(1))"},
+                        Case{"=LET(B,5,B:B)", "LET(_xlpm.B,5,_xlpm.B:_xlpm.B)"},
+                        Case{"=LET(B,5,B:B(1))", "LET(_xlpm.B,5,_xlpm.B:_xlpm.B(1))"},
+                        Case{"=LET(LE,5,LE:B)", "LET(_xlpm.LE,5,_xlpm.LE:B)"},
+                        Case{"=LET(LE,5,LE:B(1))", "LET(_xlpm.LE,5,_xlpm.LE:B(1))"}}) {
+    ExpectRoundTripsToSame(c.src);
+    Arena arena;
+    Parser parser(c.src, arena);
+    AstNode* root = parser.parse();
+    ASSERT_NE(root, nullptr) << c.src;
+    EXPECT_EQ("=" + format_formula(*root), c.src);
+    EXPECT_EQ(format_formula_storage(*root, &SpellVerbatim), c.stored);
+  }
 }
 
 // ---------------------------------------------------------------------------

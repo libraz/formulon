@@ -94,10 +94,12 @@ void EmitLet(const AstNode& node, bool storage, NameScope& scope, std::string& o
   scope.resize(base);
 }
 
-void CollectParens(const AstNode& node, int min_bp, ParenCounts& out);
-// `CollectParens` for a whole formula. A root union with no written
-// parentheses is a defined-name body's bare union and prints bare.
-void CollectRootParens(const AstNode& root, ParenCounts& out);
+// `scope` holds the LET / LAMBDA names bound around `node`.
+void CollectParens(const AstNode& node, int min_bp, NameScope& scope, ParenCounts& out);
+// `CollectParens` for a whole formula, starting from the names in `scope`. A
+// root union with no written parentheses is a defined-name body's bare union
+// and prints bare.
+void CollectRootParens(const AstNode& root, NameScope scope, ParenCounts& out);
 bool PrintsSpliced(const AstNode& range, std::uint32_t i) noexcept;
 
 // The text operand `i` of a `:` chain prints quoted, so that `Data:'Mid'!A1`

@@ -615,9 +615,13 @@ AstNode* Parser::parse_ident_or_call_or_full_col() {
     return make_recovery_placeholder(sheet1_range);
   }
 
+  // A LET / LAMBDA name bound in scope on the left of `:` stays that name (`LET(LE,5,LE:B)`); a bound right
+  // side does not stop the column pair. A trim colon keeps the lexical fold.
+  const bool bound_left =
+      peek_at(1).trim == TrimRefMode::None && detail::ContainsNameIgnoreCase(binding_scope_, ident.lexeme);
   Reference lhs_ref;
   Reference rhs_ref;
-  if (!name_follows_span && decode_whole_axis_pair(0, &lhs_ref, &rhs_ref)) {
+  if (!name_follows_span && !bound_left && decode_whole_axis_pair(0, &lhs_ref, &rhs_ref)) {
     // `A:A` is a single whole-column Ref, `A:C` a range spanning two.
     const Token& rhs = peek_at(2);
     advance();  // Ident

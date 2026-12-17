@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "gtest/gtest.h"
 #include "parser/ast.h"
@@ -189,6 +190,54 @@ TEST(ParserLet, LambdaLastGridCellParamIsRejected) {
   Parser p("=LAMBDA(XFD1048576, 1)", a);
   (void)p.parse();
   EXPECT_TRUE(HasErrorCode(p.errors(), ParseErrorCode::LambdaInvalidParam));
+}
+
+// ---------------------------------------------------------------------------
+// A bound name left of `:` (measured on Excel 365)
+// ---------------------------------------------------------------------------
+
+// `<ident>:<ident>` is a column pair unless the left ident is a LET / LAMBDA
+// name in scope; then `:` ranges from that name to whatever the right atom is.
+TEST(ParserLet, BoundNameLeftOfColonStaysAName) {
+  EXPECT_EQ(ParseToSexpr("=LET(LE,5,LE:LE)"), "(let ((LE (num 5))) (range (name LE) (name LE)))");
+  EXPECT_EQ(ParseToSexpr("=LET(B,5,B:B)"), "(let ((B (num 5))) (range (name B) (name B)))");
+  EXPECT_EQ(ParseToSexpr("=LET(LE,5,LE:B)"), "(let ((LE (num 5))) (range (name LE) (name B)))");
+  EXPECT_EQ(ParseToSexpr("=LET(LE,5,LE:B(1))"), "(let ((LE (num 5))) (range (name LE) (call B (num 1))))");
+  EXPECT_EQ(ParseToSexpr("=LET(LE,5,LE:NA())"), "(let ((LE (num 5))) (range (name LE) (call NA)))");
+  EXPECT_EQ(ParseToSexpr("=let(le,5,LE:NA)"), "(let ((le (num 5))) (range (name LE) (name NA)))");
+}
+
+TEST(ParserLet, BoundNameScopeFollowsNestingAndBindingOrder) {
+  const auto contains = [](std::string_view src, std::string_view want) {
+    const std::string got = ParseToSexpr(src);
+    EXPECT_NE(got.find(want), std::string::npos) << src << " -> " << got;
+  };
+  contains("=LET(LE,5,LET(x,1,LE:NA))", "(range (name LE) (name NA))");
+  contains("=LAMBDA(LE,LAMBDA(y,LE:B(1)))", "(range (name LE) (call B (num 1)))");
+  contains("=LET(LE,1,LET(LE,2,LE:LE))", "(range (name LE) (name LE))");
+  // Not yet bound in its own binding value, nor outside its LET.
+  for (const auto& [src, plain] : {std::pair<const char*, const char*>{"=LET(a,LE:NA(),LE,5,a)", "=LE:NA()"},
+                                   std::pair<const char*, const char*>{"=LET(LE,5,LE)+LE:NA()", "=LE:NA()"},
+                                   std::pair<const char*, const char*>{"=LET(LF,5,LE:NA())", "=LE:NA()"},
+                                   std::pair<const char*, const char*>{"=LET(x,5,LE:NA())", "=LE:NA()"}}) {
+    std::string want = ParseToSexpr(plain);
+    contains(src, want);
+  }
+}
+
+// A bound right ident keeps the column pair (`NA:LE()` is stored `LE:NA()`).
+TEST(ParserLet, BoundNameRightOfColonKeepsTheColumnPair) {
+  for (const auto& [src, plain] : {std::pair<const char*, const char*>{"=LET(LE,5,NA:LE())", "=NA:LE()"},
+                                   std::pair<const char*, const char*>{"=LET(LE,5,B:LE(1))", "=B:LE(1)"}}) {
+    const std::string got = ParseToSexpr(src);
+    EXPECT_NE(got.find(ParseToSexpr(plain)), std::string::npos) << src << " -> " << got;
+  }
+}
+
+// As today, not measured: a trim colon after a bound name keeps the lexical fold.
+TEST(ParserLet, BoundNameBeforeTrimColonKeepsTheFold) {
+  const std::string got = ParseToSexpr("=LET(LE,5,LE:.B)");
+  EXPECT_NE(got.find(ParseToSexpr("=LE:.B")), std::string::npos) << got;
 }
 
 // ---------------------------------------------------------------------------

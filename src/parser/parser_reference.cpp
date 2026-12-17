@@ -3,7 +3,6 @@
 #include <string_view>
 
 #include "parser/ast.h"
-#include "parser/func_id_table.h"
 #include "parser/parse_error.h"
 #include "parser/parser.h"
 #include "parser/parser_detail.h"
@@ -78,10 +77,6 @@ bool Parser::decode_whole_axis_pair(std::size_t offset, Reference* first, Refere
   const Token& lhs = peek_at(offset);
   const Token& rhs = peek_at(offset + 2);
   if (lhs.kind == TokenKind::Ident && rhs.kind == TokenKind::Ident) {
-    // A function name before `(` is a call (`LE:NA()`); any other column name before `(` is a callee (`B:B(1)`).
-    if (peek_kind_at(offset + 3) == TokenKind::LParen && lookup_func_by_name(rhs.lexeme) != nullptr) {
-      return false;
-    }
     return decode_full_col_endpoint(lhs, first) && decode_full_col_endpoint(rhs, last);
   }
   if (lhs.kind == TokenKind::Number && rhs.kind == TokenKind::Number) {

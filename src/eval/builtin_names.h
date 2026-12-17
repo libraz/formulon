@@ -62,7 +62,8 @@ const parser::AstNode* find_non_reference_argument(const parser::AstNode& root);
 
 /// Returns the first `:` endpoint in `root` that cannot stand for a reference
 /// in the sense of `find_non_reference_argument` (`A9:IFERROR(A2:A4,0)`,
-/// `SORT(A2:A4):A9`), which Excel refuses when typed. nullptr when there is
+/// `SORT(A2:A4):A9`), or a bare built-in name right of a LET / LAMBDA name
+/// (`LET(LE,5,LE:NA)`), which Excel refuses when typed. nullptr when there is
 /// none. Meaningful for entered text only: a file keeps such a range, which
 /// evaluates to #VALUE!.
 const parser::AstNode* find_non_reference_range_endpoint(const parser::AstNode& root);

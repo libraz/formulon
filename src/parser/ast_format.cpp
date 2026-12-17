@@ -900,7 +900,7 @@ void append_external_qualifier(const AstNode& node, bool r1c1, std::string& out)
 
 void collect_parenthesized_nodes(const AstNode& root, ParenCounts& out) {
   if (ast_depth_within_limit(root, kMaxFormulaAstDepth)) {
-    detail::CollectRootParens(root, out);
+    detail::CollectRootParens(root, {}, out);
   }
 }
 
@@ -931,7 +931,7 @@ std::string format_formula_in_scope(const AstNode& node, const std::vector<std::
   Layout layout;
   layout.whitespace = whitespace != nullptr && !whitespace->empty() ? whitespace : nullptr;
   layout.scope = &scope;
-  detail::CollectRootParens(node, layout.parens);
+  detail::CollectRootParens(node, scope, layout.parens);
   std::string out;
   out.reserve(64);
   FormatNode(node, out, layout);
@@ -945,7 +945,7 @@ std::string format_formula_storage(const AstNode& node, StorageFunctionNameSpell
     return std::string(display_name(ErrorCode::Ref));
   }
   StorageEmitter emitter{spell, {}, omitted_at, indexer, function_values, {}};
-  detail::CollectRootParens(node, emitter.parens);
+  detail::CollectRootParens(node, {}, emitter.parens);
   std::string out;
   out.reserve(64);
   emitter.emit(node, out);

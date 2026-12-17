@@ -12,6 +12,7 @@
 #include "parser/ast.h"
 #include "parser/ast_format.h"
 #include "parser/ast_format_internal.h"
+#include "parser/formula_prefix.h"
 #include "parser/parser_detail.h"
 #include "parser/reference.h"
 
@@ -39,6 +40,12 @@ std::string_view LeadingIdentifier(const AstNode& node) noexcept {
   }
 }
 
+// An unqualified NameRef naming a LET / LAMBDA binding in `scope`.
+bool IsBoundName(const AstNode& node, const NameScope& scope) noexcept {
+  return node.kind() == NodeKind::NameRef && node.as_name_sheet().empty() &&
+         ContainsNameIgnoreCase(scope, cell_shaped_name_bare(node.as_name()));
+}
+
 // `A:C` is written as two bare column identifiers, so the parser folds
 // `<Ident>:<Ident>` into a single whole-column range whenever both sides name
 // a column. A defined name or a LAMBDA parameter spelled like a column takes
@@ -46,16 +53,17 @@ std::string_view LeadingIdentifier(const AstNode& node) noexcept {
 // `RO:r` reads back as the whole-column range RO:R, and `RangeOp(NameRef LE,
 // Call NA())` emitted as `LE:NA()` reads back as a range with a stray `()`.
 // Parenthesising the left endpoint keeps the two operands apart.
-bool ColonEndpointsWouldFold(const AstNode& lhs, const AstNode& rhs) noexcept {
-  return lhs.kind() == NodeKind::NameRef && is_a1_column_shaped(lhs.as_name()) &&
+// A LET / LAMBDA name bound in scope never folds: the parser keeps it a name.
+bool ColonEndpointsWouldFold(const AstNode& lhs, const AstNode& rhs, const NameScope& scope) noexcept {
+  return lhs.kind() == NodeKind::NameRef && is_a1_column_shaped(lhs.as_name()) && !IsBoundName(lhs, scope) &&
          is_a1_column_shaped(LeadingIdentifier(rhs));
 }
 
 // Excel holds a column-shaped name apart from a name on its left by
 // parenthesising the right endpoint instead: `A:(B)`, `_xlnm.A1:(A)`.
-bool RightEndpointTakesParens(const AstNode& lhs, const AstNode& rhs) noexcept {
-  return lhs.kind() == NodeKind::NameRef && rhs.kind() == NodeKind::NameRef && rhs.as_name_sheet().empty() &&
-         is_a1_column_shaped(rhs.as_name());
+bool RightEndpointTakesParens(const AstNode& lhs, const AstNode& rhs, const NameScope& scope) noexcept {
+  return lhs.kind() == NodeKind::NameRef && !IsBoundName(lhs, scope) && rhs.kind() == NodeKind::NameRef &&
+         rhs.as_name_sheet().empty() && is_a1_column_shaped(rhs.as_name());
 }
 
 }  // namespace
@@ -180,6 +188,9 @@ bool CalleePrintsBare(const AstNode& callee) {
       return !trim_ref_operator_form(callee);
     case NodeKind::Ref:
       return !callee.as_ref().sheet.empty() || !is_cellref_shaped_function_name(format_a1(callee.as_ref()));
+    case NodeKind::RangeOp:
+      // One whole-axis token (`LE:NA()`): the parser reads it whole before the `(`.
+      return callee.as_range_arity() == 2U && callee.as_range_spliced(0);
     default:
       return is_self_book_name_ref(callee) || is_book_scope_external_name(callee);
   }
@@ -198,14 +209,14 @@ void Parenthesize(const AstNode& node, bool needed, ParenCounts& out) {
 
 }  // namespace
 
-void CollectRootParens(const AstNode& root, ParenCounts& out) {
-  CollectParens(root, 0, out);
+void CollectRootParens(const AstNode& root, NameScope scope, ParenCounts& out) {
+  CollectParens(root, 0, scope, out);
   if (root.kind() == NodeKind::UnionOp && root.paren_depth() == 0U) {
     out.erase(&root);
   }
 }
 
-void CollectParens(const AstNode& node, int min_bp, ParenCounts& out) {
+void CollectParens(const AstNode& node, int min_bp, NameScope& scope, ParenCounts& out) {
   auto wrap_if = [&](int bp) { Parenthesize(node, bp < min_bp, out); };
   switch (node.kind()) {
     case NodeKind::Literal:
@@ -214,7 +225,7 @@ void CollectParens(const AstNode& node, int min_bp, ParenCounts& out) {
     case NodeKind::SpillRef:
       wrap_if(kBpPostfixHash);
       if (const AstNode* anchor = node.as_spill_ref_anchor_expr(); anchor != nullptr) {
-        CollectParens(*anchor, kBpPostfixHash, out);
+        CollectParens(*anchor, kBpPostfixHash, scope, out);
       }
       return;
     case NodeKind::UnaryOp: {
@@ -223,7 +234,7 @@ void CollectParens(const AstNode& node, int min_bp, ParenCounts& out) {
       // A prefix `@` under a prefix sign can only parse as its operand: `-@{1,2}`.
       const AstNode& operand = node.as_unary_operand();
       const bool prefix_at = node.as_unary_op() != UnaryOp::Percent && operand.kind() == NodeKind::ImplicitIntersection;
-      CollectParens(operand, prefix_at ? kBpAtPrefix : bp, out);
+      CollectParens(operand, prefix_at ? kBpAtPrefix : bp, scope, out);
       return;
     }
     case NodeKind::BinaryOp: {
@@ -231,7 +242,7 @@ void CollectParens(const AstNode& node, int min_bp, ParenCounts& out) {
       wrap_if(bp);
       // Left-associative: only the leading operand may be a bare same-power chain.
       for (std::uint32_t i = 0; i < node.as_binary_arity(); ++i) {
-        CollectParens(node.as_binary_operand(i), i == 0U ? bp : bp + 1, out);
+        CollectParens(node.as_binary_operand(i), i == 0U ? bp : bp + 1, scope, out);
       }
       return;
     }
@@ -241,13 +252,13 @@ void CollectParens(const AstNode& node, int min_bp, ParenCounts& out) {
       for (std::uint32_t i = 0; i < n; ++i) {
         const AstNode& operand = node.as_range_operand(i);
         if (i + 1U < n && !PrintsSpliced(node, i) &&
-            !RightEndpointTakesParens(operand, node.as_range_operand(i + 1U))) {
-          Parenthesize(operand, ColonEndpointsWouldFold(operand, node.as_range_operand(i + 1U)), out);
+            !RightEndpointTakesParens(operand, node.as_range_operand(i + 1U), scope)) {
+          Parenthesize(operand, ColonEndpointsWouldFold(operand, node.as_range_operand(i + 1U), scope), out);
         }
-        if (i > 0U && RightEndpointTakesParens(node.as_range_operand(i - 1U), operand)) {
+        if (i > 0U && RightEndpointTakesParens(node.as_range_operand(i - 1U), operand, scope)) {
           Parenthesize(operand, true, out);
         }
-        CollectParens(operand, i == 0U ? kBpRange : kBpRange + 1, out);
+        CollectParens(operand, i == 0U ? kBpRange : kBpRange + 1, scope, out);
       }
       return;
     }
@@ -255,43 +266,54 @@ void CollectParens(const AstNode& node, int min_bp, ParenCounts& out) {
       // A union only parses inside parentheses.
       Parenthesize(node, true, out);
       for (std::uint32_t i = 0; i < node.as_union_arity(); ++i) {
-        CollectParens(node.as_union_child(i), 0, out);
+        CollectParens(node.as_union_child(i), 0, scope, out);
       }
       return;
     case NodeKind::IntersectOp:
       wrap_if(kBpIntersect);
-      CollectParens(node.as_intersect_lhs(), kBpIntersect, out);
-      CollectParens(node.as_intersect_rhs(), kBpIntersect + 1, out);
+      CollectParens(node.as_intersect_lhs(), kBpIntersect, scope, out);
+      CollectParens(node.as_intersect_rhs(), kBpIntersect + 1, scope, out);
       return;
     case NodeKind::ImplicitIntersection:
       wrap_if(kBpAtPrefix);
-      CollectParens(node.as_implicit_intersection_operand(), kBpAtPrefix, out);
+      CollectParens(node.as_implicit_intersection_operand(), kBpAtPrefix, scope, out);
       return;
     case NodeKind::Call:
       // A trim reference prints as a range operator.
       Parenthesize(node, trim_ref_operator_form(node) && kBpRange < min_bp, out);
       for (std::uint32_t i = 0; i < node.as_call_arity(); ++i) {
-        CollectParens(node.as_call_arg(i), 0, out);
+        CollectParens(node.as_call_arg(i), 0, scope, out);
       }
       return;
-    case NodeKind::Lambda:
+    case NodeKind::Lambda: {
       Parenthesize(node, false, out);
-      CollectParens(node.as_lambda_body(), 0, out);
+      const std::size_t base = scope.size();
+      for (std::uint32_t i = 0; i < node.as_lambda_param_count(); ++i) {
+        scope.push_back(cell_shaped_name_bare(node.as_lambda_param(i)));
+      }
+      CollectParens(node.as_lambda_body(), 0, scope, out);
+      scope.resize(base);
       return;
-    case NodeKind::LetBinding:
+    }
+    case NodeKind::LetBinding: {
       Parenthesize(node, false, out);
+      // A binding value sees the earlier bindings only.
+      const std::size_t base = scope.size();
       for (std::uint32_t i = 0; i < node.as_let_binding_count(); ++i) {
-        CollectParens(node.as_let_binding_expr(i), 0, out);
+        CollectParens(node.as_let_binding_expr(i), 0, scope, out);
+        scope.push_back(cell_shaped_name_bare(node.as_let_binding_name(i)));
       }
-      CollectParens(node.as_let_body(), 0, out);
+      CollectParens(node.as_let_body(), 0, scope, out);
+      scope.resize(base);
       return;
+    }
     case NodeKind::LambdaCall: {
       Parenthesize(node, false, out);
       const AstNode& callee = node.as_lambda_call_callee();
       Parenthesize(callee, !CalleePrintsBare(callee), out);
-      CollectParens(callee, 0, out);
+      CollectParens(callee, 0, scope, out);
       for (std::uint32_t i = 0; i < node.as_lambda_call_arity(); ++i) {
-        CollectParens(node.as_lambda_call_arg(i), 0, out);
+        CollectParens(node.as_lambda_call_arg(i), 0, scope, out);
       }
       return;
     }

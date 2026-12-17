@@ -94,7 +94,8 @@ TEST(SheetReader, SimpleLiteralsAndFormulaRecalc) {
 // Excel saves an R1C1-shaped callee as the reference it reads (`R(1)` -> `1:1(1)`); a whole row, whole column or
 // area callee loads as typed and evaluates to #REF!.
 TEST(SheetReader, WholeAxisAndAreaCalleesLoadAndEvaluateToRef) {
-  const char* formulas[] = {"1:1(1)", "$1:$1(1)", "B:B(1)", "Sheet1!B:B(1)", "$A$1:$B$2(1)"};
+  const char* formulas[] = {"1:1(1)",   "$1:$1(1)", "B:B(1)",   "Sheet1!B:B(1)", "$A$1:$B$2(1)",
+                            "LE:NA(1)", "LE:NA()",  "A:ABS(1)", "NA:NA(1)",      "LOG:LOG(1)"};
   std::string xml = "<worksheet><sheetData>";
   for (std::uint32_t i = 0; i < std::size(formulas); ++i) {
     const std::string r = std::to_string(10U + i);
@@ -111,6 +112,36 @@ TEST(SheetReader, WholeAxisAndAreaCalleesLoadAndEvaluateToRef) {
   for (std::uint32_t i = 0; i < std::size(formulas); ++i) {
     EXPECT_EQ(StoredFormula(wb, 0U, 9U + i, 3U), std::string("=") + formulas[i]);
     EXPECT_EQ(StoredValue(wb, 0U, 9U + i, 3U), Value::error(ErrorCode::Ref)) << formulas[i];
+  }
+}
+
+// Excel 365 saves a bound name left of `:` with `_xlpm.`; it loads as the same range.
+TEST(SheetReader, BoundNameLeftOfColonLoadsAsARange) {
+  struct Row {
+    const char* saved;
+    const char* display;
+    ErrorCode value;
+  };
+  const Row rows[] = {
+      {"_xlfn.LET(_xlpm.LE,5,_xlpm.LE:_xlpm.LE)", "=LET(LE,5,LE:LE)", ErrorCode::Value},
+      {"_xlfn.LET(_xlpm.B,5,_xlpm.B:_xlpm.B(1))", "=LET(B,5,B:B(1))", ErrorCode::Value},
+  };
+  std::string xml = "<worksheet><sheetData>";
+  for (std::uint32_t i = 0; i < std::size(rows); ++i) {
+    const std::string r = std::to_string(10U + i);
+    xml += "<row r=\"" + r + "\"><c r=\"F" + r + "\"><f>" + rows[i].saved + "</f></c></row>";
+  }
+  xml += "</sheetData></worksheet>";
+  pugi::xml_document doc;
+  ASSERT_TRUE(doc.load_string(xml.c_str()));
+  Workbook wb = Workbook::create();
+  SheetReadContext ctx;
+  std::deque<std::string> text_storage;
+  ASSERT_TRUE(static_cast<bool>(read_sheet_data(doc, 0U, wb, ctx, text_storage)));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  for (std::uint32_t i = 0; i < std::size(rows); ++i) {
+    EXPECT_EQ(StoredFormula(wb, 0U, 9U + i, 5U), rows[i].display);
+    EXPECT_EQ(StoredValue(wb, 0U, 9U + i, 5U), Value::error(rows[i].value)) << rows[i].saved;
   }
 }
 

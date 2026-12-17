@@ -201,20 +201,70 @@ const AstNode* find_non_reference_argument(const AstNode& root) {
   return hit;
 }
 
-const AstNode* find_non_reference_range_endpoint(const AstNode& root) {
+namespace {
+
+// An unqualified NameRef naming a LET / LAMBDA binding in `bound`.
+bool is_bound_name_ref(const AstNode& node, const std::vector<std::string_view>& bound) {
+  if (node.kind() != NodeKind::NameRef || !node.as_name_sheet().empty()) {
+    return false;
+  }
+  for (const std::string_view b : bound) {
+    if (sheet_names::wide_equal(b, node.as_name())) {
+      return true;
+    }
+  }
+  return false;
+}
+
+const AstNode* find_non_reference_range_endpoint_in(const AstNode& root, std::vector<std::string_view>& bound) {
+  const std::size_t depth = bound.size();
+  if (root.kind() == NodeKind::LetBinding) {
+    const AstNode* hit = nullptr;
+    for (std::uint32_t i = 0; hit == nullptr && i < root.as_let_binding_count(); ++i) {
+      hit = find_non_reference_range_endpoint_in(root.as_let_binding_expr(i), bound);
+      bound.push_back(root.as_let_binding_name(i));
+    }
+    if (hit == nullptr) {
+      hit = find_non_reference_range_endpoint_in(root.as_let_body(), bound);
+    }
+    bound.resize(depth);
+    return hit;
+  }
+  if (root.kind() == NodeKind::Lambda) {
+    for (std::uint32_t i = 0; i < root.as_lambda_param_count(); ++i) {
+      bound.push_back(root.as_lambda_param(i));
+    }
+    const AstNode* hit = find_non_reference_range_endpoint_in(root.as_lambda_body(), bound);
+    bound.resize(depth);
+    return hit;
+  }
   if (root.kind() == NodeKind::RangeOp) {
     for (std::uint32_t i = 0; i < root.as_range_arity(); ++i) {
-      if (const AstNode& endpoint = root.as_range_operand(i); !is_reference_expression(endpoint)) {
+      const AstNode& endpoint = root.as_range_operand(i);
+      if (!is_reference_expression(endpoint)) {
+        return &endpoint;
+      }
+      // A bare built-in name right of a bound name (`LET(LE,5,LE:NA)`).
+      if (i > 0U && is_bound_name_ref(root.as_range_operand(i - 1U), bound) && endpoint.kind() == NodeKind::NameRef &&
+          endpoint.as_name_sheet().empty() && !is_bound_name_ref(endpoint, bound) &&
+          resolve_builtin_function_name(endpoint.as_name()) != nullptr) {
         return &endpoint;
       }
     }
   }
   const AstNode* hit = nullptr;
   parser::any_child_node(root, [&](const AstNode& child) {
-    hit = find_non_reference_range_endpoint(child);
+    hit = find_non_reference_range_endpoint_in(child, bound);
     return hit != nullptr;
   });
   return hit;
+}
+
+}  // namespace
+
+const AstNode* find_non_reference_range_endpoint(const AstNode& root) {
+  std::vector<std::string_view> bound;
+  return find_non_reference_range_endpoint_in(root, bound);
 }
 
 const AstNode* find_wrong_arity_call(const AstNode& root) {

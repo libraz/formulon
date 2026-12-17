@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "eval/a1_parse.h"
 #include "eval/builtin_names.h"
@@ -328,7 +329,12 @@ TEST(FormulaEntryR1C1, R1C1ShapedCalleeAtCellEntry) {
                        Row{"=1:1(1)", 19U, "=1:1(1)"},
                        Row{"=$1:$1(1)", 19U, "=$1:$1(1)"},
                        Row{"=B:B(1)", 19U, "=B:B(1)"},
-                       Row{"=Sheet1!B:B(1)", 19U, "=Sheet1!B:B(1)"}}) {
+                       Row{"=Sheet1!B:B(1)", 19U, "=Sheet1!B:B(1)"},
+                       Row{"=LE:NA(1)", 19U, "=LE:NA(1)"},
+                       Row{"=LE:NA()", 19U, "=LE:NA()"},
+                       Row{"=A:ABS(1)", 19U, "=A:ABS(1)"},
+                       Row{"=NA:NA(1)", 19U, "=NA:NA(1)"},
+                       Row{"=LOG:LOG(1)", 19U, "=LOG:LOG(1)"}}) {
     std::string stored;
     parser::ParseFailure failure;
     EXPECT_EQ(enter_cell_formula(wb, spellings, 0, r.row, 1, r.typed, &stored, &failure), EntryResult::kStored)
@@ -339,6 +345,39 @@ TEST(FormulaEntryR1C1, R1C1ShapedCalleeAtCellEntry) {
     std::string stored;
     parser::ParseFailure failure;
     EXPECT_EQ(enter_cell_formula(wb, spellings, 0, 7, 1, typed, &stored, &failure), EntryResult::kRefused) << typed;
+  }
+  // `C` in a column spelled like a function (NA, LOG) still stores the whole-column callee.
+  for (const auto& [col, stored_text] : {std::pair<std::uint32_t, const char*>{364U, "=NA:NA(1)"},
+                                         std::pair<std::uint32_t, const char*>{8508U, "=LOG:LOG(1)"}}) {
+    std::string stored;
+    parser::ParseFailure failure;
+    EXPECT_EQ(enter_cell_formula(wb, spellings, 0, 1, col, "=C(1)", &stored, &failure), EntryResult::kStored)
+        << stored_text;
+    EXPECT_EQ(stored, stored_text);
+  }
+}
+
+// Excel 365 refuses a built-in, called, bare or parenthesised, right of a LET / LAMBDA name left of `:`, and keeps
+// every other bound-left range as typed.
+TEST(FormulaEntryR1C1, BoundNameLeftOfColonAtCellEntry) {
+  Workbook wb = Workbook::create_empty();
+  wb.add_sheet("Sheet1");
+  EnteredSpellings spellings;
+  for (const char* typed : {"=LET(LE,5,LE:NA())", "=LET(LE,5,LE:NA)", "=LET(LE,5,LE:NA(1))", "=LET(LE,5,LE+LE:NA())",
+                            "=LET(LE,5,(LE):NA())", "=LET(LE,5,LE:(NA()))", "=LET(LE,5,SUM(LE:NA))",
+                            "=LAMBDA(LE,LE:NA())(5)", "=LET(LE,5,LET(x,1,LE:NA))"}) {
+    std::string stored;
+    parser::ParseFailure failure;
+    EXPECT_EQ(enter_cell_formula(wb, spellings, 0, 2, 5, typed, &stored, &failure), EntryResult::kRefused) << typed;
+  }
+  for (const char* typed :
+       {"=LET(LE,5,LE:LE)", "=LET(LE,5,LE:LE(1))", "=LET(B,5,B:B)", "=LET(B,5,B:B(1))", "=LET(LE,5,LE:B)",
+        "=LET(LE,5,LE:B(1))", "=LET(LE,5,B:LE(1))", "=LET(LF,5,LE:NA())", "=LET(NA,5,LE:NA())", "=LET(x,5,LE:NA())",
+        "=LET(LE,5,LE)", "=LET(LE,LAMBDA(x,x),LE(1))", "=LAMBDA(LE,LAMBDA(y,LE:B(1)))"}) {
+    std::string stored;
+    parser::ParseFailure failure;
+    EXPECT_EQ(enter_cell_formula(wb, spellings, 0, 2, 5, typed, &stored, &failure), EntryResult::kStored) << typed;
+    EXPECT_EQ(stored, typed);
   }
 }
 

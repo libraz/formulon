@@ -38,6 +38,8 @@
     {"id": "sf_entry_dialog_name_space_number", "entry": "set_formula", "formula": "=Zzq? (1)", "codes": ["InvalidRange"], "status": 1004, "start": 5, "end": 6, "line": 1, "column": 6, "basis": "measured"},
     {"id": "sf_question_mark_sheet_qualifier_non_bmp", "entry": "set_formula", "formula": "=\ud83d\ude00?!A1", "codes": ["LexerInvalidCharacter"], "status": 1000, "start": 3, "end": 4, "line": 1, "column": 4, "basis": "measured"},
     {"id": "sf_entry_range_endpoint_value_call", "entry": "set_formula", "formula": "=A9:IFERROR(A2:A4,0)", "codes": ["InvalidRange"], "status": 1004, "start": 4, "end": 20, "line": 1, "column": 5, "basis": "measured"},
+    {"id": "sf_entry_range_endpoint_bound_name_builtin", "entry": "set_formula", "formula": "=LET(LE,5,LE:NA)", "codes": ["InvalidRange"], "status": 1004, "start": 13, "end": 15, "line": 1, "column": 14, "basis": "measured"},
+    {"id": "sf_entry_range_endpoint_bound_name_builtin_call", "entry": "set_formula", "formula": "=LET(LE,5,LE:NA())", "codes": ["InvalidRange"], "status": 1004, "start": 13, "end": 17, "line": 1, "column": 14, "basis": "measured"},
     {"id": "sf_entry_range_endpoint_array_call", "entry": "set_formula", "formula": "=SORT(A2:A4):A9", "codes": ["InvalidRange"], "status": 1004, "start": 1, "end": 12, "line": 1, "column": 2, "basis": "measured"},
     {"id": "sf_entry_bom", "entry": "set_formula", "formula": "\ufeff=1", "codes": ["EntryBomNotSupported"], "status": 1013, "start": null, "end": null, "line": null, "column": null, "basis": "design"},
     {"id": "sf_entry_empty_equals", "entry": "set_formula", "formula": "=", "codes": ["UnexpectedEof", "ExpectedExpression"], "status": 1000, "start": null, "end": null, "line": null, "column": null, "basis": "design"},
