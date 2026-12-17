@@ -34,7 +34,7 @@ std::uint32_t utf16_units_in(std::string_view s) noexcept {
     // else (including the U+FFFD replacement emitted on malformed input
     // since it's <= 0xFFFF) takes a single unit. This matches the prior
     // line-by-line implementation byte-for-byte.
-    units += cp > 0xFFFFu ? 2u : 1u;
+    units += utf16_width(cp);
     i += step;
   }
   return units;

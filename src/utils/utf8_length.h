@@ -11,6 +11,11 @@
 
 namespace formulon {
 
+/// UTF-16 code units taken by one codepoint: 2 above the BMP, otherwise 1.
+constexpr std::uint32_t utf16_width(std::uint32_t codepoint) noexcept {
+  return codepoint > 0xFFFFu ? 2u : 1u;
+}
+
 /// Returns the number of UTF-16 code units required to represent `s` after
 /// decoding it as UTF-8.
 ///

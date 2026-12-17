@@ -23,6 +23,7 @@
 #include "utils/arena.h"
 #include "utils/error.h"
 #include "utils/text_ops.h"
+#include "utils/utf8_length.h"
 #include "value.h"
 
 namespace formulon {
@@ -76,7 +77,7 @@ void StepOneCodepoint(std::string_view surface, std::size_t* byte, std::uint32_t
     step = 1;
   }
   *byte += step;
-  *unit += cp > 0xFFFFu ? 2U : 1U;
+  *unit += utf16_width(cp);
 }
 
 }  // namespace

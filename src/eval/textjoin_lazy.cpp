@@ -56,7 +56,7 @@ class RunningUtf16Units {
       if (step == 0) {
         break;  // Defensive: the decoder only reports 0 past the end.
       }
-      committed_units_ += cp > 0xFFFFu ? 2u : 1u;
+      committed_units_ += utf16_width(cp);
       committed_bytes_ += step;
     }
     return committed_units_ + utf16_units_in(buffer.substr(committed_bytes_));

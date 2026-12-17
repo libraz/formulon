@@ -11,6 +11,7 @@
 
 #include "parser/tokenizer.h"
 #include "utils/text_ops.h"
+#include "utils/utf8_length.h"
 
 namespace formulon {
 namespace parser {
@@ -36,7 +37,7 @@ inline Tokenizer::CodepointInfo Tokenizer::peek_codepoint(std::size_t i) const n
   }
   info.codepoint = decoded.codepoint;
   info.byte_len = static_cast<std::uint32_t>(decoded.byte_len);
-  info.utf16_units = decoded.codepoint > 0xFFFFu ? 2U : 1U;
+  info.utf16_units = utf16_width(decoded.codepoint);
   info.valid = true;
   return info;
 }

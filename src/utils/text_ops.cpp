@@ -28,7 +28,7 @@ std::size_t utf16_to_byte_offset_impl(std::string_view text, std::uint32_t units
   while (i < text.size()) {
     std::size_t byte_len = 0;
     const std::uint32_t codepoint = decode_utf8_step(text, i, &byte_len);
-    const std::uint32_t unit_len = codepoint > 0xFFFFu ? 2u : 1u;
+    const std::uint32_t unit_len = utf16_width(codepoint);
     const std::uint32_t next_units = units + unit_len;
     if (next_units >= units_offset) {
       // Only a supplementary-codepoint midpoint distinguishes the policies.
