@@ -761,6 +761,51 @@ TEST(FormulonCApiEditCalc, SheetAndNameEditsAdvance) {
   });
 }
 
+// Mac Excel runs no recalc pass for a format-only edit, so the counter cycle stays put.
+TEST(FormulonCApiEditCalc, FormatEditsDoNotAdvance) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(StartCounter(wb.handle));
+  const fm_cell_rect_t cell{0U, 3U, 0U, 3U};
+  fm_cell_format_patch_t patch = FM_STRUCT_INIT(fm_cell_format_patch_t);
+  patch.number_format_op = FM_PATCH_OP_SET;
+  patch.number_format = "0.00";
+  ExpectEditPasses(wb.handle, "update_cell_format", 0U,
+                   [&] { return fm_sheet_update_cell_format(wb.handle, 0U, &cell, &patch); });
+  int32_t present = 0;
+  std::uint32_t xf = 0;
+  ASSERT_EQ(fm_sheet_get_cell_xf_index(wb.handle, 0U, 0U, 3U, &present, &xf), FM_STATUS_OK);
+  ASSERT_EQ(present, 1);
+  const fm_cell_rect_t other{1U, 3U, 2U, 3U};
+  ExpectEditPasses(wb.handle, "set_range_xf_index", 0U,
+                   [&] { return fm_sheet_set_range_xf_index(wb.handle, 0U, &other, xf); });
+  ExpectEditPasses(wb.handle, "set_cell_xf_index", 0U,
+                   [&] { return fm_sheet_set_cell_xf_index(wb.handle, 0U, 4U, 3U, xf); });
+}
+
+// A row edit on another sheet steps the untouched counter cycle exactly once, whether or not it shifts a name.
+TEST(FormulonCApiEditCalc, RowEditsAdvanceOnceWithOrWithoutAShiftedName) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  std::size_t data = 0;
+  ASSERT_EQ(fm_workbook_add_sheet(wb.handle, "Data", 1U, &data), FM_STATUS_OK);
+  ASSERT_EQ(SetDefinedName(wb.handle, "Rate", "Data!$A$5"), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0U, 0U, 1U, "=ROW(Rate)"), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(StartCounter(wb.handle));
+  EXPECT_DOUBLE_EQ(NumberAt(wb.handle, 1U), 5.0);
+  ExpectEditPasses(wb.handle, "insert_rows_shifting_the_name", 1U,
+                   [&] { return fm_sheet_insert_rows(wb.handle, data, 0U, 1U); });
+  EXPECT_DOUBLE_EQ(NumberAt(wb.handle, 1U), 7.0);
+  ExpectEditPasses(wb.handle, "delete_rows_shifting_the_name", 1U,
+                   [&] { return fm_sheet_delete_rows(wb.handle, data, 0U, 1U); });
+  EXPECT_DOUBLE_EQ(NumberAt(wb.handle, 1U), 5.0);
+  ExpectEditPasses(wb.handle, "insert_rows_below_the_name", 1U,
+                   [&] { return fm_sheet_insert_rows(wb.handle, data, 10U, 10U); });
+  ExpectEditPasses(wb.handle, "delete_rows_below_the_name", 1U,
+                   [&] { return fm_sheet_delete_rows(wb.handle, data, 10U, 10U); });
+  EXPECT_DOUBLE_EQ(NumberAt(wb.handle, 1U), 5.0);
+}
+
 TEST(FormulonCApiEditCalc, FiltersAndOutlineSettersCountSameValueEdits) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
