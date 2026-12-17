@@ -1,0 +1,44 @@
+{
+  "suite": "datestring_1904",
+  "description": "DATESTRING of serials in a date1904 workbook.\n",
+  "environment": {
+    "excel_version": "16.115.2",
+    "excel_locale": "pt-BR",
+    "date1904": true,
+    "iterative": false,
+    "generated_at": "2026-12-17T20:28:46Z"
+  },
+  "tolerance": {
+    "abs": 0.0,
+    "rel": 0.0
+  },
+  "cases": [
+    {
+      "id": "datestring_1904_serial_0",
+      "formula": "=DATESTRING(0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "datestring_1904_serial_1",
+      "formula": "=DATESTRING(1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "datestring_1904_heisei_first",
+      "formula": "=DATESTRING(DATE(1989,1,8))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    }
+  ]
+}

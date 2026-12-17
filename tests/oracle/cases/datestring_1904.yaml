@@ -1,0 +1,15 @@
+suite: datestring_1904
+description: >
+  DATESTRING of serials in a date1904 workbook.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+options:
+  date1904: true
+  iterative: false
+cases:
+  - id: datestring_1904_serial_0
+    formula: "=DATESTRING(0)"
+  - id: datestring_1904_serial_1
+    formula: "=DATESTRING(1)"
+  - id: datestring_1904_heisei_first
+    formula: "=DATESTRING(DATE(1989,1,8))"

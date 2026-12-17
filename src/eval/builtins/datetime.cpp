@@ -1,7 +1,7 @@
 //
 // Implementation of Formulon's calendar built-in functions: DATE, TIME, YEAR,
 // MONTH, DAY, HOUR, MINUTE, SECOND, WEEKDAY, EDATE, EOMONTH, DAYS, DAYS360,
-// WEEKNUM, ISOWEEKNUM, YEARFRAC, DATEDIF, DATEVALUE, TIMEVALUE, NOW, TODAY.
+// WEEKNUM, ISOWEEKNUM, YEARFRAC, DATEDIF, DATESTRING, DATEVALUE, TIMEVALUE, NOW, TODAY.
 //
 // Most entries are eager, scalar-only (no range expansion). NOW / TODAY read
 // the evaluation clock (`current_eval_now`) and return an Excel serial
@@ -20,6 +20,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <string>
 #include <string_view>
 
 #include "eval/builtins/numeric_helpers.h"
@@ -29,10 +30,13 @@
 #include "eval/date_text_parse.h"
 #include "eval/datetime_lazy.h"
 #include "eval/eval_clock_scope.h"
+#include "eval/eval_profile_scope.h"
 #include "eval/function_registry.h"
+#include "excel_profile.h"
 #include "utils/arena.h"
 #include "utils/date_time.h"
 #include "utils/expected.h"
+#include "utils/japanese_era.h"
 #include "utils/status_macros.h"
 #include "utils/strings.h"
 #include "value.h"
@@ -327,6 +331,66 @@ Value Month_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, bool 
 /// DAY(serial). Returns 0..31 (0 only for the fictitious serial 0 alias).
 Value Day_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, bool date1904) {
   return serial_field(coerce_serial_ymd(args[0], date1904), &date_time::YMD::d);
+}
+
+// Appends `n` in decimal, zero-padded to at least `width` digits.
+void append_padded(std::string& out, int n, std::size_t width) {
+  const std::string digits = std::to_string(n);
+  if (digits.size() < width) {
+    out.append(width - digits.size(), '0');
+  }
+  out += digits;
+}
+
+/// DATESTRING(serial). Locale-gated: ja_JP renders the era date, ko_KR /
+/// zh_CN a two-digit-year date, zh_TW a four-digit-year date; every other
+/// locale is `#N/A`.
+Value Datestring_(const Value* args, std::uint32_t /*arity*/, Arena& arena, bool date1904) {
+  if (args[0].is_error()) {
+    return args[0];
+  }
+  // win-* behaviour is an estimate from the Mac measurement (no Windows capture).
+  const ExcelLocale locale = current_eval_profile().locale;
+  if (locale != ExcelLocale::kJaJP && locale != ExcelLocale::kKoKR && locale != ExcelLocale::kZhCN &&
+      locale != ExcelLocale::kZhTW) {
+    return Value::error(ErrorCode::NA);
+  }
+  const auto ymd = coerce_serial_ymd(args[0], date1904);
+  if (!ymd) {
+    // A serial outside the epoch's range is #VALUE! here, not #NUM!.
+    return Value::error(ymd.error() == ErrorCode::Num ? ErrorCode::Value : ymd.error());
+  }
+  const date_time::YMD d = ymd.value();
+  const int year = static_cast<int>(d.y);
+  std::string out;
+  const char* year_sep = "\xE5\xB9\xB4";   // 年
+  const char* month_sep = "\xE6\x9C\x88";  // 月
+  const char* day_sep = "\xE6\x97\xA5";    // 日
+  switch (locale) {
+    case ExcelLocale::kJaJP: {
+      const japanese_era::EraInfo& era = japanese_era::classify_era(year, d.m, d.d);
+      out += era.kanji2;
+      append_padded(out, year - era.start_year + 1, 2U);
+      break;
+    }
+    case ExcelLocale::kZhTW:
+      append_padded(out, year, 4U);
+      break;
+    default:
+      append_padded(out, year % 100, 2U);
+      break;
+  }
+  if (locale == ExcelLocale::kKoKR) {
+    year_sep = "\xEB\x85\x84";   // 년
+    month_sep = "\xEC\x9B\x94";  // 월
+    day_sep = "\xEC\x9D\xBC";    // 일
+  }
+  out += year_sep;
+  append_padded(out, static_cast<int>(d.m), 2U);
+  out += month_sep;
+  append_padded(out, static_cast<int>(d.d), 2U);
+  out += day_sep;
+  return Value::text(arena.intern(out));
 }
 
 /// HOUR(serial). Returns 0..23.
@@ -942,6 +1006,7 @@ const DateEntry* find_date_entry(std::string_view name) noexcept {
       {"ISOWEEKNUM", {&Isoweeknum_, 1u, 1u}},
       {"YEARFRAC", {&Yearfrac_, 2u, 3u, nullptr, nullptr, true}},
       {"DATEDIF", {&Datedif_, 3u, 3u}},
+      {"DATESTRING", {&Datestring_, 1u, 1u}},
       {"DAYS360", {&Days360_, 2u, 3u}},
       {"DATEVALUE", {&DatevalueHostClock_, 1u, 1u, nullptr, &Datevalue_}},
       {"DAYS", {&Days_, 2u, 2u}},

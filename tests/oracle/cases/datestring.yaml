@@ -1,0 +1,54 @@
+suite: datestring
+description: >
+  DATESTRING date text per locale across the Japanese era boundaries, the 1900 day-0 and leap-day serials, the serial range and argument kinds.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - id: datestring_serial_0
+    formula: "=DATESTRING(0)"
+  - id: datestring_serial_1
+    formula: "=DATESTRING(1)"
+  - id: datestring_serial_60
+    formula: "=DATESTRING(60)"
+  - id: datestring_serial_61
+    formula: "=DATESTRING(61)"
+  - id: datestring_serial_neg
+    formula: "=DATESTRING(-1)"
+  - id: datestring_serial_max
+    formula: "=DATESTRING(2958465)"
+  - id: datestring_showa_last
+    formula: "=DATESTRING(DATE(1989,1,7))"
+  - id: datestring_heisei_first
+    formula: "=DATESTRING(DATE(1989,1,8))"
+  - id: datestring_heisei_last
+    formula: "=DATESTRING(DATE(2019,4,30))"
+  - id: datestring_reiwa_first
+    formula: "=DATESTRING(DATE(2019,5,1))"
+  - id: datestring_taisho_last
+    formula: "=DATESTRING(DATE(1926,12,24))"
+  - id: datestring_showa_first
+    formula: "=DATESTRING(DATE(1926,12,25))"
+  - id: datestring_meiji_last
+    formula: "=DATESTRING(DATE(1912,7,29))"
+  - id: datestring_taisho_first
+    formula: "=DATESTRING(DATE(1912,7,30))"
+  - id: datestring_leap_2024
+    formula: "=DATESTRING(DATE(2024,2,29))"
+  - id: datestring_fraction
+    formula: "=DATESTRING(45000.9)"
+  - id: datestring_text_number
+    formula: "=DATESTRING(\"45000\")"
+  - id: datestring_text_date
+    formula: "=DATESTRING(\"2024/1/5\")"
+  - id: datestring_bool
+    formula: "=DATESTRING(TRUE)"
+  - id: datestring_blank
+    formula: "=DATESTRING(A1)"
+  - id: datestring_error
+    formula: "=DATESTRING(1/0)"
+  - id: datestring_array
+    formula: "=DATESTRING({1,45000})"
+  - id: datestring_over_max
+    formula: "=DATESTRING(2958466)"
+  - id: datestring_range
+    formula: "=DATESTRING(A1:A2)"

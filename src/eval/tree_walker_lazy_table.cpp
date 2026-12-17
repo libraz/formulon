@@ -162,6 +162,7 @@ constexpr LazyEntry kLazyDispatch[] = {
     // below.
     {"DATE", &eval_datetime_lazy, LazyResultShape::kBroadcast, 3U, 3U},
     {"DATEDIF", &eval_datetime_lazy, LazyResultShape::kBroadcast, 3U, 3U},
+    {"DATESTRING", &eval_datetime_lazy, LazyResultShape::kBroadcast, 1U, 1U},
     {"DATEVALUE", &eval_datetime_lazy, LazyResultShape::kBroadcast, 1U, 1U},
     value_lifting(per_ref({"DAVERAGE", &eval_daverage_lazy, LazyResultShape::kReduce, 3U, 3U, RefResult::kNone,
                            ParamSet::kFirst}),

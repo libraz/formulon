@@ -5,6 +5,8 @@
 #include <utility>
 
 #include "builtins_datetime_test_helpers.h"
+#include "eval/eval_profile_scope.h"
+#include "excel_profile.h"
 namespace formulon {
 namespace eval {
 namespace {
@@ -263,6 +265,84 @@ TEST(DateTimeYear, BoundedRangeSpillsElementwise) {
   ASSERT_EQ(result.as_array_cols(), 1U);
   EXPECT_EQ(result.as_array()->cells[0].as_number(), 2026.0);
   EXPECT_EQ(result.as_array()->cells[1].as_number(), 2024.0);
+}
+
+// ---------------------------------------------------------------------------
+// DATESTRING
+// ---------------------------------------------------------------------------
+
+// Evaluation takes its profile from the workbook, so each call binds one in `locale`.
+Value DatestringValueIn(ExcelLocale locale, const std::string& arg) {
+  const ExcelProfile profile{ExcelHost::kMac365, locale};
+  ScopedEvalProfile scope(profile);
+  Workbook wb = Workbook::create();
+  wb.set_excel_profile(profile);
+  return EvalSourceIn("=DATESTRING(" + arg + ")", wb, wb.sheet(0));
+}
+
+std::string DatestringIn(ExcelLocale locale, const std::string& arg, bool date1904 = false) {
+  const std::string src = "=DATESTRING(" + arg + ")";
+  const Value v = date1904 ? EvalSource1904(src) : DatestringValueIn(locale, arg);
+  EXPECT_TRUE(v.is_text()) << src;
+  return v.is_text() ? std::string(v.as_text()) : std::string();
+}
+
+TEST(DateTimeDatestring, JaEraBoundaries) {
+  EXPECT_EQ(DatestringIn(ExcelLocale::kJaJP, "DATE(1989,1,7)"), "昭和64年01月07日");
+  EXPECT_EQ(DatestringIn(ExcelLocale::kJaJP, "DATE(1989,1,8)"), "平成01年01月08日");
+  EXPECT_EQ(DatestringIn(ExcelLocale::kJaJP, "DATE(2019,4,30)"), "平成31年04月30日");
+  EXPECT_EQ(DatestringIn(ExcelLocale::kJaJP, "DATE(2019,5,1)"), "令和01年05月01日");
+}
+
+TEST(DateTimeDatestring, JaDayZeroAndLeap1900) {
+  EXPECT_EQ(DatestringIn(ExcelLocale::kJaJP, "0"), "明治33年01月00日");
+  EXPECT_EQ(DatestringIn(ExcelLocale::kJaJP, "60"), "明治33年02月29日");
+}
+
+TEST(DateTimeDatestring, JaLastDayAndInputForms) {
+  EXPECT_EQ(DatestringIn(ExcelLocale::kJaJP, "2958465"), "令和7981年12月31日");
+  EXPECT_EQ(DatestringIn(ExcelLocale::kJaJP, "45000.9"), "令和05年03月15日");
+  EXPECT_EQ(DatestringIn(ExcelLocale::kJaJP, "\"45000\""), "令和05年03月15日");
+  EXPECT_EQ(DatestringIn(ExcelLocale::kJaJP, "\"2024/1/5\""), "令和06年01月05日");
+}
+
+TEST(DateTimeDatestring, KoZhFormats) {
+  EXPECT_EQ(DatestringIn(ExcelLocale::kKoKR, "1"), "00년01월01일");
+  EXPECT_EQ(DatestringIn(ExcelLocale::kKoKR, "2958465"), "99년12월31일");
+  EXPECT_EQ(DatestringIn(ExcelLocale::kZhCN, "1"), "00年01月01日");
+  EXPECT_EQ(DatestringIn(ExcelLocale::kZhTW, "0"), "1900年01月00日");
+  EXPECT_EQ(DatestringIn(ExcelLocale::kZhTW, "2958465"), "9999年12月31日");
+}
+
+TEST(DateTimeDatestring, Date1904Epoch) {
+  EXPECT_EQ(DatestringIn(ExcelLocale::kJaJP, "0", /*date1904=*/true), "明治37年01月01日");
+  EXPECT_EQ(DatestringIn(ExcelLocale::kJaJP, "1", /*date1904=*/true), "明治37年01月02日");
+}
+
+TEST(DateTimeDatestring, OtherLocalesAreNA) {
+  for (ExcelLocale locale : {ExcelLocale::kEnUS, ExcelLocale::kDeDE, ExcelLocale::kThTH}) {
+    for (const char* arg : {"45000", "-1"}) {
+      const Value v = DatestringValueIn(locale, arg);
+      ASSERT_TRUE(v.is_error()) << arg;
+      EXPECT_EQ(v.as_error(), ErrorCode::NA) << arg;
+    }
+  }
+}
+
+TEST(DateTimeDatestring, ErrorArgumentPropagatesBeforeLocaleGate) {
+  for (ExcelLocale locale : {ExcelLocale::kEnUS, ExcelLocale::kJaJP}) {
+    const Value v = DatestringValueIn(locale, "1/0");
+    ASSERT_TRUE(v.is_error());
+    EXPECT_EQ(v.as_error(), ErrorCode::Div0);
+  }
+}
+
+TEST(DateTimeDatestring, OutOfRangeSerialIsValueError) {
+  for (const char* arg : {"-1", "2958466"}) {
+    const Value v = DatestringValueIn(ExcelLocale::kJaJP, arg);
+    ASSERT_TRUE(v.is_error()) << arg;
+    EXPECT_EQ(v.as_error(), ErrorCode::Value) << arg;
+  }
 }
 
 TEST(DateTimeMonth, ExtractsFromKnownSerial) {

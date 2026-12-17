@@ -1,0 +1,259 @@
+{
+  "suite": "datestring",
+  "description": "DATESTRING date text per locale across the Japanese era boundaries, the 1900 day-0 and leap-day serials, the serial range and argument kinds.\n",
+  "environment": {
+    "excel_version": "16.115.2",
+    "excel_locale": "de-DE",
+    "date1904": false,
+    "iterative": false,
+    "generated_at": "2026-12-17T21:01:54Z"
+  },
+  "tolerance": {
+    "abs": 0.0,
+    "rel": 0.0
+  },
+  "cases": [
+    {
+      "id": "datestring_serial_0",
+      "formula": "=DATESTRING(0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "datestring_serial_1",
+      "formula": "=DATESTRING(1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "datestring_serial_60",
+      "formula": "=DATESTRING(60)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "datestring_serial_61",
+      "formula": "=DATESTRING(61)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "datestring_serial_neg",
+      "formula": "=DATESTRING(-1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "datestring_serial_max",
+      "formula": "=DATESTRING(2958465)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "datestring_showa_last",
+      "formula": "=DATESTRING(DATE(1989,1,7))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "datestring_heisei_first",
+      "formula": "=DATESTRING(DATE(1989,1,8))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "datestring_heisei_last",
+      "formula": "=DATESTRING(DATE(2019,4,30))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "datestring_reiwa_first",
+      "formula": "=DATESTRING(DATE(2019,5,1))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "datestring_taisho_last",
+      "formula": "=DATESTRING(DATE(1926,12,24))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "datestring_showa_first",
+      "formula": "=DATESTRING(DATE(1926,12,25))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "datestring_meiji_last",
+      "formula": "=DATESTRING(DATE(1912,7,29))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "datestring_taisho_first",
+      "formula": "=DATESTRING(DATE(1912,7,30))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "datestring_leap_2024",
+      "formula": "=DATESTRING(DATE(2024,2,29))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "datestring_fraction",
+      "formula": "=DATESTRING(45000.9)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "datestring_text_number",
+      "formula": "=DATESTRING(\"45000\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "datestring_text_date",
+      "formula": "=DATESTRING(\"2024/1/5\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "datestring_bool",
+      "formula": "=DATESTRING(TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "datestring_blank",
+      "formula": "=DATESTRING(A1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "datestring_error",
+      "formula": "=DATESTRING(1/0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "datestring_array",
+      "formula": "=DATESTRING({1,45000})",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#N/A"
+          },
+          {
+            "kind": "error",
+            "code": "#N/A"
+          }
+        ],
+        "shape": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "id": "datestring_over_max",
+      "formula": "=DATESTRING(2958466)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "datestring_range",
+      "formula": "=DATESTRING(A1:A2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#N/A"
+          },
+          {
+            "kind": "error",
+            "code": "#N/A"
+          }
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    }
+  ]
+}
