@@ -12,6 +12,7 @@
 
 #include "eval/a1_parse.h"
 #include "eval/builtin_names.h"
+#include "eval/formula_entry.h"
 #include "eval/formula_localize.h"
 #include "gtest/gtest.h"
 #include "parser/ast.h"
@@ -274,9 +275,70 @@ TEST(FormulaEntryR1C1, RewriteFailuresCarryTheEndpoint) {
 TEST(FormulaEntryR1C1, UnboundR1C1ShapedNameTriggersTheFallback) {
   const Workbook book = Workbook::create();
   for (const char* text : {"=R1C1+1", "=LET(x,5,x+R1C1)", "=Sheet1!R1C1", "=RC", "=R", "=r1c1", "=LET(R1C,2,R1C)+R1C1",
-                           "=LAMBDA(x,x+RC)(1)", "=LET(RC,1,Sheet1!RC)"}) {
+                           "=LAMBDA(x,x+RC)(1)", "=LET(RC,1,Sheet1!RC)", "=R1C1(1)", "=R(1)", "=r1c1()",
+                           "=Sheet1!R1C1(1)", "=SUM(R1C(1))", "=LET(x,1,R1C1(x))"}) {
     SCOPED_TRACE(text);
     EXPECT_TRUE(NeedsR1C1(text, book));
+  }
+}
+
+TEST(FormulaEntryR1C1, BoundOrPrefixedR1C1ShapedCalleeKeepsItsParse) {
+  const Workbook book = Workbook::create();
+  for (const char* text : {"=LET(R1C,LAMBDA(x,x),R1C(1))", "=LAMBDA(R1C1,R1C1(1))(LAMBDA(x,x))", "=_xlfn.R1C1(1)",
+                           "=R1(1)", "=RC1(1)", "=C1(1)", "=RX(1)"}) {
+    SCOPED_TRACE(text);
+    EXPECT_FALSE(NeedsR1C1(text, book));
+  }
+}
+
+// Mac Excel re-reads the whole entry as R1C1 when a callee is R1C1-shaped, keeps a bound or prefixed callee and an
+// A1-shaped one as typed, and refuses one set apart from its parentheses as it refuses any name beside a number
+// (typed in column B on the row given).
+TEST(FormulaEntryR1C1, R1C1ShapedCalleeAtCellEntry) {
+  Workbook wb = Workbook::create_empty();
+  wb.add_sheet("Sheet1");
+  EnteredSpellings spellings;
+  struct Row {
+    const char* typed;
+    std::uint32_t row;
+    const char* stored;
+  };
+  for (const Row& r : {Row{"=R(1)", 0U, "=1:1(1)"},
+                       Row{"=C(1)", 1U, "=B:B(1)"},
+                       Row{"=RC(1)", 2U, "=B3(1)"},
+                       Row{"=R[1]C(1)", 3U, "=B5(1)"},
+                       Row{"=RC[1](1)", 4U, "=C5(1)"},
+                       Row{"=R[-1]C[-1](1)", 5U, "=A5(1)"},
+                       Row{"=R1C1:R2C2(1)", 6U, "=$A$1:$B$2(1)"},
+                       Row{"=Sheet1!R1C1(1)", 8U, "=Sheet1!$A$1(1)"},
+                       Row{"=LET(R1C,LAMBDA(x,x),R1C(1))", 9U, "=LET(R1C,LAMBDA(x,x),R1C(1))"},
+                       Row{"=LAMBDA(R1C1,R1C1(1))(LAMBDA(x,x))", 10U, "=LAMBDA(R1C1,R1C1(1))(LAMBDA(x,x))"},
+                       Row{"=_xlfn.R1C1(1)", 11U, "=_xlfn.R1C1(1)"},
+                       Row{"=R1C(1)", 11U, "=B$1(1)"},
+                       Row{"=SUM(R1C1(1))", 13U, "=SUM($A$1(1))"},
+                       Row{"=r1c1(1)", 14U, "=$A$1(1)"},
+                       Row{"=R1C1(1)", 14U, "=$A$1(1)"},
+                       Row{"=R1C(A1)", 15U, "=B$1(_xlnm.A1)"},
+                       Row{"=R2C(1)+R1C1", 16U, "=B$2(1)+$A$1"},
+                       Row{"=R1C1(1)(2)", 17U, "=$A$1(1)(2)"},
+                       Row{"=R1C1()", 18U, "=$A$1()"},
+                       Row{"=R1(1)", 0U, "=R1(1)"},
+                       Row{"=RC1(1)", 12U, "=RC1(1)"},
+                       Row{"=C1(1)", 13U, "=C1(1)"},
+                       Row{"=1:1(1)", 19U, "=1:1(1)"},
+                       Row{"=$1:$1(1)", 19U, "=$1:$1(1)"},
+                       Row{"=B:B(1)", 19U, "=B:B(1)"},
+                       Row{"=Sheet1!B:B(1)", 19U, "=Sheet1!B:B(1)"}}) {
+    std::string stored;
+    parser::ParseFailure failure;
+    EXPECT_EQ(enter_cell_formula(wb, spellings, 0, r.row, 1, r.typed, &stored, &failure), EntryResult::kStored)
+        << r.typed;
+    EXPECT_EQ(stored, r.stored) << r.typed;
+  }
+  for (const char* typed : {"=R1C1 (1)", "=R1C1:R2C2 (1)"}) {
+    std::string stored;
+    parser::ParseFailure failure;
+    EXPECT_EQ(enter_cell_formula(wb, spellings, 0, 7, 1, typed, &stored, &failure), EntryResult::kRefused) << typed;
   }
 }
 

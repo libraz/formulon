@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <deque>
+#include <iterator>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -88,6 +89,29 @@ TEST(SheetReader, SimpleLiteralsAndFormulaRecalc) {
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   ASSERT_TRUE(StoredValue(wb, 0U, 2U, 0U).is_number());
   EXPECT_EQ(StoredValue(wb, 0U, 2U, 0U).as_number(), 3.0);
+}
+
+// Excel saves an R1C1-shaped callee as the reference it reads (`R(1)` -> `1:1(1)`); a whole row, whole column or
+// area callee loads as typed and evaluates to #REF!.
+TEST(SheetReader, WholeAxisAndAreaCalleesLoadAndEvaluateToRef) {
+  const char* formulas[] = {"1:1(1)", "$1:$1(1)", "B:B(1)", "Sheet1!B:B(1)", "$A$1:$B$2(1)"};
+  std::string xml = "<worksheet><sheetData>";
+  for (std::uint32_t i = 0; i < std::size(formulas); ++i) {
+    const std::string r = std::to_string(10U + i);
+    xml += "<row r=\"" + r + "\"><c r=\"D" + r + "\"><f>" + formulas[i] + "</f></c></row>";
+  }
+  xml += "</sheetData></worksheet>";
+  pugi::xml_document doc;
+  ASSERT_TRUE(doc.load_string(xml.c_str()));
+  Workbook wb = Workbook::create();
+  SheetReadContext ctx;
+  std::deque<std::string> text_storage;
+  ASSERT_TRUE(static_cast<bool>(read_sheet_data(doc, 0U, wb, ctx, text_storage)));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  for (std::uint32_t i = 0; i < std::size(formulas); ++i) {
+    EXPECT_EQ(StoredFormula(wb, 0U, 9U + i, 3U), std::string("=") + formulas[i]);
+    EXPECT_EQ(StoredValue(wb, 0U, 9U + i, 3U), Value::error(ErrorCode::Ref)) << formulas[i];
+  }
 }
 
 TEST(SheetReader, DuplicateLiteralCellDropsTheEarlierFormulaDependencies) {

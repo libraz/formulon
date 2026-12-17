@@ -602,7 +602,8 @@ TEST(EvalLambdaReferenceParam, CallingAReferenceIsRef) {
 
 // Every reference shape is #REF! as a callee.
 TEST(EvalLambdaReferenceParam, CallingAReferenceShapeIsRef) {
-  for (const char* src : {"=(A1)(1)", "=(A1:A2)(1)", "=LET(f,(A1,B1),f(1))", "=LET(f,A1:B2 B1:B3,f(1))"}) {
+  for (const char* src : {"=(A1)(1)", "=(A1:A2)(1)", "=LET(f,(A1,B1),f(1))", "=LET(f,A1:B2 B1:B3,f(1))", "=1:1(1)",
+                          "=$1:$1(1)", "=B:B(1)", "=Sheet1!B:B(1)", "=$A$1:$B$2(1)"}) {
     ExpectParamError(src, ErrorCode::Ref);
   }
 }

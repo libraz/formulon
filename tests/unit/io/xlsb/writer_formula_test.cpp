@@ -490,6 +490,7 @@ TEST(XlsbWriter, SheetQualifiedNamesKeepTheirQualifierAndScope) {
       {"=Sheet2!SVal", Value::error(ErrorCode::Name)},      {"=Sheet1!SVal", Value::number(9.0)},
       {"=Sheet1!NOSUCH(1)", Value::error(ErrorCode::Name)}, {"=Sheet2!NOSUCH(1)", Value::error(ErrorCode::Name)},
       {"=NOSUCH(1)", Value::error(ErrorCode::Name)},        {"=Sheet1!A1(1)", Value::error(ErrorCode::Ref)},
+      {"=$9:$9(1)", Value::error(ErrorCode::Ref)},          {"=Sheet1!D:D(1)", Value::error(ErrorCode::Ref)},
   };
   for (std::uint32_t row = 0; row < std::size(cases); ++row) {
     ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, row, 1U, cases[row].formula)));

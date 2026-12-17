@@ -45,10 +45,10 @@ bool has_entered_cell_shaped_param(std::string_view text);
 /// True when entered `text`, whose A1 parse is `root`, is still to be read
 /// as R1C1: `root` holds an unqualified name no enclosing LET / LAMBDA binds,
 /// or a sheet-qualified name, that reads as an in-grid R1C1 reference
-/// (`R1C1`, `RC`, `Sheet1!R2`); or `text` holds a bracketed R1C1 endpoint
-/// (`RC[-1]`, `R[1]`) outside strings, quoted names and brackets, which A1
-/// reads as a structured reference, whose leading letters name no table of
-/// `book`.
+/// (`R1C1`, `RC`, `Sheet1!R2`), or calls such an unbound name (`R1C(1)`);
+/// or `text` holds a bracketed R1C1 endpoint (`RC[-1]`, `R[1]`) outside
+/// strings, quoted names and brackets, which A1 reads as a structured
+/// reference, whose leading letters name no table of `book`.
 bool needs_r1c1_entry(const parser::AstNode& root, std::string_view text, const Workbook& book);
 
 /// The stored A1 text of R1C1 entry `text` (a leading `=` optional) entered

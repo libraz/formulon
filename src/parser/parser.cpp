@@ -172,18 +172,20 @@ bool IsThreeDOperand(const AstNode& node) noexcept {
 }
 
 // Whether an `(` after `node` can open a LambdaCall: a lambda, a call result,
-// a sheet-, self-book- or other-book-qualified name, or a cell/area/union/intersection callee.
+// a sheet-, self-book- or other-book-qualified name, or a cell/area/whole-axis/union/intersection callee.
 bool IsCallableLhs(const AstNode& node) noexcept {
   const NodeKind lk = node.kind();
   const bool sheet_name = (lk == NodeKind::NameRef && !node.as_name_sheet().empty()) || is_self_book_name_ref(node) ||
                           is_book_scope_external_name(node);
-  // A cell or, parenthesised, an area, union or intersection invoked as a callee; Excel yields #REF!.
+  // A cell, a whole row or column (`1:1(1)`, `B:B(1)`) or, parenthesised, an area, union or intersection invoked as
+  // a callee; Excel yields #REF!.
   auto is_cell = [](const AstNode& n) {
     return n.kind() == NodeKind::Ref && !n.as_ref().is_full_col && !n.as_ref().is_full_row;
   };
-  const bool cell_callee = is_cell(node) || lk == NodeKind::UnionOp || lk == NodeKind::IntersectOp ||
-                           (lk == NodeKind::RangeOp && node.as_range_arity() == 2U &&
-                            is_cell(node.as_range_operand(0)) && is_cell(node.as_range_operand(1)));
+  const bool cell_callee =
+      lk == NodeKind::Ref || lk == NodeKind::UnionOp || lk == NodeKind::IntersectOp ||
+      (lk == NodeKind::RangeOp && node.as_range_arity() == 2U &&
+       ((is_cell(node.as_range_operand(0)) && is_cell(node.as_range_operand(1))) || node.as_range_spliced(0)));
   return lk == NodeKind::Lambda || lk == NodeKind::LambdaCall || lk == NodeKind::Call || sheet_name || cell_callee;
 }
 

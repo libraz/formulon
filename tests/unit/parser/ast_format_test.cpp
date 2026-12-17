@@ -376,6 +376,11 @@ TEST(AstFormat, CellReferenceCallee) {
   ExpectRoundTripsToSame("=(A1:A2)(1)");
   ExpectRoundTripsToSame("=(A1,B1)(1)");
   ExpectRoundTripsToSame("=(A1:B2 B1:B3)(1)");
+  ExpectRoundTripsToSame("=1:1(1)");
+  ExpectRoundTripsToSame("=$1:$1(1)");
+  ExpectRoundTripsToSame("=B:B(1)");
+  ExpectRoundTripsToSame("=Sheet1!B:B(1)");
+  ExpectRoundTripsToSame("=$A$1:$B$2(1)");
   ExpectRoundTripsToSame("=LOG10(100)");
 }
 

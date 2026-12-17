@@ -228,7 +228,7 @@ class R1C1Rewriter {
           if (ep.kind == R1C1EndpointKind::kMalformed) {
             return fail(parser::ParseErrorCode::InvalidReference, i, malformed_end(ep.end));
           }
-          if (ep.kind == R1C1EndpointKind::kReference && stands(ep.end)) {
+          if (ep.kind == R1C1EndpointKind::kReference && (stands(ep.end) || called_reference(i, ep.end))) {
             if (Expected<void, parser::ParseFailure> written = append_reference(ep, &i); !written) {
               return written.error();
             }
@@ -273,6 +273,11 @@ class R1C1Rewriter {
   bool stands(std::size_t end) const {
     return endpoint_stands(text_, end) ||
            (!o_.entry && end + 1U < text_.size() && text_[end] == '.' && text_[end + 1U] == ':');
+  }
+
+  // At entry an endpoint called as a function (`R1C1(1)`) is a reference unless a LET / LAMBDA binds the name.
+  bool called_reference(std::size_t begin, std::size_t end) const {
+    return o_.entry && end < text_.size() && text_[end] == '(' && !is_bound_name(begin);
   }
 
   // End of a malformed endpoint's text: through its closing bracket when one follows.
@@ -323,8 +328,8 @@ class R1C1Rewriter {
       const std::size_t next = skip_spaces(text_, op_end);
       if (next < text_.size() && is_r1c1_letter(text_[next], o_.letters)) {
         const R1C1Endpoint second = refs_internal::parse_r1c1_endpoint_axes(text_, next, o_.letters);
-        if (second.kind == R1C1EndpointKind::kReference && stands(second.end) && second.row.present == ep.row.present &&
-            second.col.present == ep.col.present) {
+        if (second.kind == R1C1EndpointKind::kReference && (stands(second.end) || called_reference(next, second.end)) &&
+            second.row.present == ep.row.present && second.col.present == ep.col.present) {
           if (Expected<void, parser::ParseFailure> first = put_endpoint(ep, begin, false); !first) {
             return first;
           }
@@ -565,8 +570,10 @@ bool needs_r1c1_entry(const AstNode& root, std::string_view text, const Workbook
   walk_scoped(
       root, scope,
       [](void* ctx, const AstNode& node, const Scope& bound) {
-        if (node.kind() == NodeKind::NameRef && (!node.as_name_sheet().empty() || !binds(bound, node.as_name())) &&
-            (reads_r1c1_reference(node.as_name()) || is_endpoint_dot_name(node.as_name()))) {
+        if ((node.kind() == NodeKind::NameRef && (!node.as_name_sheet().empty() || !binds(bound, node.as_name())) &&
+             (reads_r1c1_reference(node.as_name()) || is_endpoint_dot_name(node.as_name()))) ||
+            (node.kind() == NodeKind::Call && !binds(bound, node.as_call_name()) &&
+             reads_r1c1_reference(node.as_call_name()))) {
           *static_cast<bool*>(ctx) = true;
         }
       },
@@ -660,7 +667,8 @@ std::optional<std::string> translate_r1c1_entry(std::string_view text, std::uint
           *scope_root, scope,
           [](void* ctx, const AstNode& node, const Scope& in_scope) {
             Bound& b = *static_cast<Bound*>(ctx);
-            if (node.kind() == NodeKind::NameRef && node.as_name_sheet().empty() && binds(in_scope, node.as_name())) {
+            if ((node.kind() == NodeKind::NameRef && node.as_name_sheet().empty() && binds(in_scope, node.as_name())) ||
+                (node.kind() == NodeKind::Call && binds(in_scope, node.as_call_name()))) {
               b.out->push_back(b.body_at + utf16_to_byte_offset(b.body, node.range().start));
             }
           },
