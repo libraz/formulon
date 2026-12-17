@@ -384,12 +384,12 @@ emscripten::val JsWorkbook::addConditionalFormat(uint32_t sheet, emscripten::val
   const emscripten::val color_scale = reader.value(v, "colorScale", "colorScale");
   if (js_value_present(color_scale)) {
     const emscripten::val thresholds = reader.value(color_scale, "thresholds", "colorScale.thresholds");
-    if (reader.is_array(thresholds, "colorScale.thresholds")) {
+    if (reader.require_array(thresholds, "colorScale.thresholds")) {
       pull_cfvo_array(reader, thresholds, "colorScale.thresholds", "colorScale.thresholds[]", &cfvo_strings,
                       color_scale_thresholds);
     }
     const emscripten::val colors = reader.value(color_scale, "colors", "colorScale.colors");
-    if (reader.is_array(colors, "colorScale.colors")) {
+    if (reader.require_array(colors, "colorScale.colors")) {
       pull_color_array(reader, colors, "colorScale.colors", "colorScale.colors[]", color_scale_colors);
     }
     rule.color_scale_thresholds = color_scale_thresholds.empty() ? nullptr : color_scale_thresholds.data();
@@ -441,7 +441,7 @@ emscripten::val JsWorkbook::addConditionalFormat(uint32_t sheet, emscripten::val
     rule.has_icon_set = 1;
     rule.icon_set = reader.i32(icon_set, "name", 0, "iconSet.name");
     const emscripten::val thresholds = reader.value(icon_set, "thresholds", "iconSet.thresholds");
-    if (reader.is_array(thresholds, "iconSet.thresholds")) {
+    if (reader.require_array(thresholds, "iconSet.thresholds")) {
       pull_cfvo_array(reader, thresholds, "iconSet.thresholds", "iconSet.thresholds[]", &cfvo_strings,
                       icon_set_thresholds);
     }
@@ -457,7 +457,7 @@ emscripten::val JsWorkbook::addConditionalFormat(uint32_t sheet, emscripten::val
       rule.icon_set_floor = js_pull_cfvo(floor, &cfvo_strings, reader);
     }
     const emscripten::val icons = reader.value(icon_set, "icons", "iconSet.icons");
-    if (js_value_present(icons) && reader.is_array(icons, "iconSet.icons")) {
+    if (js_value_present(icons) && reader.require_array(icons, "iconSet.icons")) {
       pull_icon_array(reader, icons, icon_set_icons);
       rule.icon_set_icons = icon_set_icons.empty() ? nullptr : icon_set_icons.data();
       rule.icon_set_icon_count = static_cast<uint32_t>(icon_set_icons.size());
@@ -514,7 +514,7 @@ void JsWorkbook::updateCfRule(uint32_t sheet, emscripten::val cfRule, emscripten
   const auto cfvo_list = [&](const emscripten::val& owner, const char* key, const char* field, fm_patch_op_t* op,
                              std::vector<fm_cfvo_t>& store, const fm_cfvo_t** data, uint32_t* count) {
     const emscripten::val v = reader.value(owner, key, field);
-    if (js_patch_key(reader, v, field, false) != JsPatchKey::kSet || !reader.is_array(v, field)) {
+    if (js_patch_key(reader, v, field, false) != JsPatchKey::kSet || !reader.require_array(v, field)) {
       return;
     }
     pull_cfvo_array(reader, v, field, field, &cfvo_strings, store);
@@ -561,7 +561,7 @@ void JsWorkbook::updateCfRule(uint32_t sheet, emscripten::val cfRule, emscripten
               &cs.thresholds, &cs.thresholds_count);
     const emscripten::val colors = reader.value(color_scale, "colors", "colorScale.colors");
     if (js_patch_key(reader, colors, "colorScale.colors", false) == JsPatchKey::kSet &&
-        reader.is_array(colors, "colorScale.colors")) {
+        reader.require_array(colors, "colorScale.colors")) {
       pull_color_array(reader, colors, "colorScale.colors", "colorScale.colors[]", color_scale_colors);
       cs.colors_op = FM_PATCH_OP_SET;
       cs.colors = color_scale_colors.empty() ? nullptr : color_scale_colors.data();
@@ -600,7 +600,7 @@ void JsWorkbook::updateCfRule(uint32_t sheet, emscripten::val cfRule, emscripten
     cfvo(icon_set, "floor", "iconSet.floor", true, &is.floor_op, &is.floor);
     emscripten::val icons;
     if (js_patch_begin(reader, icon_set, "icons", "iconSet.icons", true, &is.icons_op, &icons) &&
-        reader.is_array(icons, "iconSet.icons")) {
+        reader.require_array(icons, "iconSet.icons")) {
       pull_icon_array(reader, icons, icon_set_icons);
       is.icons = icon_set_icons.empty() ? nullptr : icon_set_icons.data();
       is.icons_count = static_cast<uint32_t>(icon_set_icons.size());

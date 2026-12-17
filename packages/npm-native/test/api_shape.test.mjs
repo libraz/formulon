@@ -1308,6 +1308,41 @@ test('O3: a non-array AutoFilter list field is a TypeError and writes nothing', 
   });
 });
 
+test('O3: a missing required or non-array conditional-format list field is a TypeError and writes nothing', async () => {
+  await withWorkbook((wb, f) => {
+    const ws = wb.sheet(0);
+    const pct = (value) => ({ type: f.CfValueObjectType.Percent, value });
+    const scale = { thresholds: [pct('0'), pct('100')], colors: ['#FF0000', '#00FF00'] };
+    const icons = { name: f.IconSetName.ThreeArrows, thresholds: [pct('33'), pct('67')] };
+    const rule = (extra) => ({ ranges: 'A1:A3', ...extra });
+    for (const input of [
+      rule({ type: f.CfRuleType.ColorScale, colorScale: { ...scale, thresholds: 'x' } }),
+      rule({ type: f.CfRuleType.ColorScale, colorScale: { ...scale, colors: 'x' } }),
+      rule({ type: f.CfRuleType.IconSet, iconSet: { ...icons, thresholds: 'x' } }),
+      rule({ type: f.CfRuleType.IconSet, iconSet: { ...icons, icons: 'x' } }),
+      rule({ type: f.CfRuleType.ColorScale, colorScale: { colors: scale.colors } }),
+      rule({ type: f.CfRuleType.ColorScale, colorScale: { thresholds: scale.thresholds } }),
+      rule({ type: f.CfRuleType.IconSet, iconSet: { name: icons.name } }),
+    ]) {
+      assert.throws(() => ws.addCfRule(input), TypeError, JSON.stringify(input));
+      assert.deepEqual(ws.listCfRules(), []);
+    }
+
+    ws.addCfRule(rule({ type: f.CfRuleType.ColorScale, colorScale: scale }));
+    ws.addCfRule(rule({ type: f.CfRuleType.IconSet, iconSet: icons }));
+    const before = JSON.stringify(ws.listCfRules());
+    for (const [index, patch] of [
+      [0, { colorScale: { thresholds: 'x' } }],
+      [0, { colorScale: { colors: 'x' } }],
+      [1, { iconSet: { thresholds: 'x' } }],
+      [1, { iconSet: { icons: 'x' } }],
+    ]) {
+      assert.throws(() => ws.updateCfRule(index, patch), TypeError, JSON.stringify(patch));
+      assert.equal(JSON.stringify(ws.listCfRules()), before);
+    }
+  });
+});
+
 // ---- Text (T1) ---------------------------------------------------------------
 
 test('T1: non-ASCII text round-trips and a lone surrogate is refused', async () => {

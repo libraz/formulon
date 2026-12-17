@@ -7433,6 +7433,8 @@ class Sheet(_NoCopy):
             S.write_str_field(LIB, ptr, S.CF_RULE, "formula2", getattr(rule, "formula2", None), scope, allow_empty=True)
             S.write_str_field(LIB, ptr, S.CF_RULE, "text", getattr(rule, "text", None), scope, allow_empty=True)
             if color_scale is not None:
+                _require_sequence(color_scale.thresholds, "color_scale.thresholds")
+                _require_sequence(color_scale.colors, "color_scale.colors")
                 count = len(color_scale.thresholds)
                 if count != len(color_scale.colors):
                     raise ValueError("color_scale thresholds and colors must have equal length")
@@ -7481,6 +7483,7 @@ class Sheet(_NoCopy):
                     ),
                 )
             if icon_set is not None:
+                _require_sequence(icon_set.thresholds, "icon_set.thresholds")
                 count = len(icon_set.thresholds)
                 thresholds = scope.alloc(count * S.CFVO.size)
                 for i, value in enumerate(icon_set.thresholds):
@@ -7496,6 +7499,8 @@ class Sheet(_NoCopy):
                 if icon_set.floor is not None:
                     LIB.write_bytes(ptr + ro["has_icon_set_floor"][1], struct.pack("<i", 1))
                     self._write_cfvo(ptr + ro["icon_set_floor"][1], icon_set.floor, scope)
+                if icon_set.icons is not None:
+                    _require_sequence(icon_set.icons, "icon_set.icons")
                 if icon_set.icons:
                     icons_ptr = scope.alloc(len(icon_set.icons) * S.CF_ICON.size)
                     for i, icon in enumerate(icon_set.icons):
@@ -7684,6 +7689,9 @@ class Sheet(_NoCopy):
             if "color_scale" in given:
                 fields = _cf_payload_fields("color_scale", given["color_scale"])
                 scale: Dict[str, object] = {}
+                for key in ("thresholds", "colors"):
+                    if key in fields:
+                        _require_sequence(fields[key], f"color_scale.{key}")
                 if "thresholds" in fields and "colors" in fields and len(fields["thresholds"]) != len(fields["colors"]):
                     raise ValueError("color_scale thresholds and colors must have equal length")
                 if "thresholds" in fields:
@@ -7741,6 +7749,7 @@ class Sheet(_NoCopy):
                 if "name" in fields:
                     icon.update(name_op=_PATCH_SET, name=_sint(fields["name"], "icon_set.name"))
                 if "thresholds" in fields:
+                    _require_sequence(fields["thresholds"], "icon_set.thresholds")
                     count = len(fields["thresholds"])
                     thresholds = scope.alloc(count * S.CFVO.size)
                     for i, value in enumerate(fields["thresholds"]):
@@ -7765,6 +7774,8 @@ class Sheet(_NoCopy):
                             ptr + po["icon_set"][1] + S.CF_ICON_SET_PATCH.offsets["floor"][1], fields["floor"], scope
                         )
                 if "icons" in fields:
+                    if fields["icons"] is not None:
+                        _require_sequence(fields["icons"], "icon_set.icons")
                     if fields["icons"]:
                         icons_ptr = scope.alloc(len(fields["icons"]) * S.CF_ICON.size)
                         for i, entry in enumerate(fields["icons"]):

@@ -413,6 +413,37 @@ class ConditionalFormatTests(unittest.TestCase):
             self.assertEqual((restored.show_value, restored.percent), (True, True))
             self.assertFalse(restored.icons)
 
+    def test_a_non_sequence_list_field_is_a_type_error_and_writes_nothing(self) -> None:
+        cfvos = [CfValueObject(1, "0"), CfValueObject(1, "100")]
+        colors = [_rgb(255, 0, 0), _rgb(0, 255, 0)]
+        icon_thresholds = [CfValueObject(1, "33"), CfValueObject(1, "67")]
+        adds = [
+            CfColorScaleRuleInput(ranges="A1:A3", color_scale=CfColorScaleInput("x", colors)),  # type: ignore[arg-type]
+            CfColorScaleRuleInput(ranges="A1:A3", color_scale=CfColorScaleInput(cfvos, "x")),  # type: ignore[arg-type]
+            CfIconSetRuleInput(ranges="A1:A3", icon_set=CfIconSetInput(0, "x")),  # type: ignore[arg-type]
+            CfIconSetRuleInput(ranges="A1:A3", icon_set=CfIconSetInput(0, icon_thresholds, icons="x")),  # type: ignore[arg-type]
+        ]
+        patches = [
+            {"color_scale": {"thresholds": "x"}},
+            {"color_scale": {"colors": "x"}},
+            {"icon_set": {"thresholds": "x"}},
+            {"icon_set": {"icons": "x"}},
+        ]
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            for rule in adds:
+                with self.subTest(rule=rule), self.assertRaises(TypeError):
+                    ws.add_cf_rule(rule)
+            self.assertEqual(ws.list_cf_rules(), [])
+            ws.add_cf_rule(CfColorScaleRuleInput(ranges="A1:A3", color_scale=CfColorScaleInput(cfvos, colors)))
+            ws.add_cf_rule(CfIconSetRuleInput(ranges="B1:B3", icon_set=CfIconSetInput(0, icon_thresholds)))
+            before = ws.list_cf_rules()
+            for patch in patches:
+                index = 0 if "color_scale" in patch else 1
+                with self.subTest(patch=patch), self.assertRaises(TypeError):
+                    ws.update_cf_rule(index, **patch)  # type: ignore[arg-type]
+            self.assertEqual(ws.list_cf_rules(), before)
+
     def test_update_color_scale_patch_keeps_the_omitted_key(self) -> None:
         with Workbook.create_default() as wb:
             ws = wb.sheet(0)

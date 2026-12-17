@@ -370,7 +370,7 @@ Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
   Napi::Object cs;
   if (reader.Object(v, "colorScale", &cs)) {
     Napi::Array arr;
-    if (reader.Array(cs, "thresholds", &arr)) {
+    if (reader.RequiredArray(cs, "thresholds", &arr)) {
       color_scale_thresholds.reserve(arr.Length());
       for (uint32_t i = 0; i < arr.Length(); ++i) {
         if (!reader.ok()) {
@@ -388,7 +388,7 @@ Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
         }
       }
     }
-    if (reader.Array(cs, "colors", &arr)) {
+    if (reader.RequiredArray(cs, "colors", &arr)) {
       color_scale_colors.reserve(arr.Length());
       for (uint32_t i = 0; i < arr.Length(); ++i) {
         if (!reader.ok()) {
@@ -457,7 +457,7 @@ Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
     rule.has_icon_set = 1;
     rule.icon_set = reader.I32(is, "name", 0);
     Napi::Array arr;
-    if (reader.Array(is, "thresholds", &arr)) {
+    if (reader.RequiredArray(is, "thresholds", &arr)) {
       icon_set_thresholds.reserve(arr.Length());
       for (uint32_t i = 0; i < arr.Length(); ++i) {
         if (!reader.ok()) {
