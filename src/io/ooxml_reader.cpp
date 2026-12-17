@@ -266,7 +266,7 @@ static Expected<SharedStringTable, Error> ReadWorkbookAuxParts(ZipReader& zip, c
   for (const std::string& path : wb_rels.rebuilt_part_paths) {
     ConsumeIfPresent(zip, path, consumed_parts);
   }
-  ConsumeIfPresent(zip, "xl/calcChain.xml", consumed_parts);
+  ConsumeIfPresent(zip, kCalcChainXmlPath, consumed_parts);
 
   // Persons: the person list the sheets' threaded comments name. The part
   // is model-owned, so its relationship leaves the unknown list with it.

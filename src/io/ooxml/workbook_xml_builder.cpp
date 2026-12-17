@@ -883,7 +883,7 @@ std::string BuildWorkbookRels(std::size_t sheet_count, const EmissionPlan& plan,
                        /*target_external=*/false, /*escape_target=*/true);
   }
   // Round-tripped relationships whose Type URI the reader did not
-  // recognise (theme, calcChain, vbaProject, customXml, ...). Without
+  // recognise (theme, vbaProject, customXml, ...). Without
   // these the passthrough parts they point at become orphans and Excel
   // opens the package in "needs repair" mode. Fresh deterministic rIds
   // sit past the worksheet / styles / pivot / external-link numbering.
@@ -897,9 +897,6 @@ std::string BuildWorkbookRels(std::size_t sheet_count, const EmissionPlan& plan,
     }
     return false;
   };
-  if (HasPassthroughPart(plan, "xl/calcChain.xml") && !has_unknown_rel(kRelCalcChain, "xl/calcChain.xml")) {
-    AppendRelationship(out, next_rid++, kRelCalcChain, "calcChain.xml");
-  }
   if (HasPassthroughPart(plan, "xl/theme/theme1.xml") && !has_unknown_rel(kRelTheme, "xl/theme/theme1.xml")) {
     AppendRelationship(out, next_rid++, kRelTheme, "theme/theme1.xml");
   }

@@ -701,6 +701,9 @@ EmissionPlan BuildEmissionPlan(const Workbook& wb, bool generated_shared_strings
   }
   plan.repaired_drawing_parts.reserve(wb.passthrough_parts().size());
   for (const PassthroughPart& part : wb.passthrough_parts()) {
+    if (is_calc_chain_part(part.path)) {
+      continue;
+    }
     // The relationships of a binary part that is not written would dangle.
     if (const std::string owner = RelsOwner(part.path); !owner.empty() && binary_parts.count(owner) != 0U) {
       continue;

@@ -228,6 +228,27 @@ TEST(CalcChainLeftOut, AnUneditedSaveCountsNothingAndWritesNoChain) {
   }
 }
 
+TEST(CalcChainLeftOut, ASuppliedChainIsNeitherWrittenNorCounted) {
+  const std::vector<std::uint8_t> body{'<', 'c', 'a', 'l', 'c', 'C', 'h', 'a', 'i', 'n', '/', '>'};
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(wb.set_cell_formula(0, 0, 0, "=1+1").has_value());
+  std::vector<PassthroughPart> parts;
+  parts.emplace_back("xl/calcChain.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.calcChain+xml",
+                     body);
+  parts.emplace_back("xl/calcChain.bin", "application/vnd.ms-excel.calcChain", body);
+  wb.set_passthrough_parts(std::move(parts));
+  auto xlsx = write_ooxml_with_result(wb);
+  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+  ExpectCounts(xlsx.value().diagnostics, 0U);
+  EXPECT_FALSE(HasChain(xlsx.value().bytes, "xl/calcChain.xml", "xl/_rels/workbook.xml.rels"));
+  EXPECT_FALSE(tc::ReadPart(xlsx.value().bytes, "xl/calcChain.bin").has_value());
+  auto xlsb = write_xlsb_with_result(wb);
+  ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message;
+  ExpectCounts(xlsb.value().diagnostics, 0U);
+  EXPECT_FALSE(HasChain(xlsb.value().bytes, "xl/calcChain.bin", "xl/_rels/workbook.bin.rels"));
+  EXPECT_FALSE(tc::ReadPart(xlsb.value().bytes, "xl/calcChain.xml").has_value());
+}
+
 TEST(CalcChainLeftOut, AChainIsNotListed) {
   EXPECT_FALSE(Listed(Fixture("self_book_name.xlsx"), "xl/calcChain.xml"));
   EXPECT_FALSE(Listed(Fixture("self_book_name.xlsb"), "xl/calcChain.bin"));

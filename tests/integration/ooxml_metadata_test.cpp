@@ -585,9 +585,10 @@ TEST(OoxmlMetadata, WellKnownPassthroughPartsGetRelationships) {
   EXPECT_NE(package_rels.find("custom-properties"), std::string::npos) << package_rels;
   EXPECT_NE(package_rels.find("Target=\"docProps/custom.xml\""), std::string::npos) << package_rels;
 
+  // A supplied calculation chain is not written: Excel rebuilds it.
   const std::string workbook_rels = ExtractEntry(bytes, "xl/_rels/workbook.xml.rels");
-  EXPECT_NE(workbook_rels.find("relationships/calcChain"), std::string::npos) << workbook_rels;
-  EXPECT_NE(workbook_rels.find("Target=\"calcChain.xml\""), std::string::npos) << workbook_rels;
+  EXPECT_EQ(workbook_rels.find("calcChain"), std::string::npos) << workbook_rels;
+  EXPECT_EQ(ExtractEntry(bytes, "[Content_Types].xml").find("calcChain"), std::string::npos);
   EXPECT_NE(workbook_rels.find("relationships/sharedStrings"), std::string::npos) << workbook_rels;
   EXPECT_NE(workbook_rels.find("Target=\"sharedStrings.xml\""), std::string::npos) << workbook_rels;
 }

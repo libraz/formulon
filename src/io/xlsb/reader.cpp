@@ -707,8 +707,8 @@ void SeedConsumedParts(const ZipReader& zip, const std::string& workbook_path, c
       consumed_parts.insert(path);
     }
   }
-  if (zip.has_entry("xl/calcChain.bin")) {
-    consumed_parts.insert("xl/calcChain.bin");
+  if (zip.has_entry(kCalcChainBinPath)) {
+    consumed_parts.emplace(kCalcChainBinPath);
   }
 }
 

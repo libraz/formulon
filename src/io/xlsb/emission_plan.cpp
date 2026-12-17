@@ -313,8 +313,9 @@ Expected<EmissionPlan, Error> BuildEmissionPlan(const Workbook& wb, bool sst_pre
     // `.xml` one, or a number past the model's links) would be an orphan.
     // An xlsx metadata part is replaced by the generated metadata.bin; Excel keeps only the types the model holds
     // (a further type such as XLMDX is dropped from its own xlsb save as well).
+    // The calculation chain is rebuilt by Excel, whoever supplied it.
     if (IsBinaryIndexPart(part.path) || IsXlsxOnlyMetadataPart(part.path) || is_xml_slicer_part(part.path) ||
-        IsExternalLinkPart(part.path)) {
+        IsExternalLinkPart(part.path) || is_calc_chain_part(part.path)) {
       continue;
     }
     // A chartsheet read from an .xlsx is written as records with its relationships, not as XML.

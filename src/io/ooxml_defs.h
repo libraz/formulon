@@ -162,6 +162,13 @@ inline constexpr std::string_view kRelSheetMetadata =
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/sheetMetadata";
 inline constexpr std::string_view kRelCalcChain =
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/calcChain";
+/// The calculation chain of each container. Excel rebuilds it when absent and it goes stale with any edit, so neither
+/// reader keeps it and neither writer writes it, whoever supplied it.
+inline constexpr std::string_view kCalcChainXmlPath = "xl/calcChain.xml";
+inline constexpr std::string_view kCalcChainBinPath = "xl/calcChain.bin";
+inline bool is_calc_chain_part(std::string_view path) noexcept {
+  return path == kCalcChainXmlPath || path == kCalcChainBinPath;
+}
 inline constexpr std::string_view kRelVolatileDependencies =
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/volatileDependencies";
 inline constexpr std::string_view kRelRdRichValue =
