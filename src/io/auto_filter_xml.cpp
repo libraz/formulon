@@ -135,18 +135,6 @@ struct Reader {
 
   void fail() { ok = false; }
 
-  bool boolean(const pugi::xml_node& node, const char* name, bool def) {
-    const pugi::xml_attribute attr = node.attribute(name);
-    if (!attr) {
-      return def;
-    }
-    if (const std::optional<bool> v = parse_xsd_bool_strict(attr.value())) {
-      return *v;
-    }
-    fail();
-    return def;
-  }
-
   std::optional<std::uint32_t> u32(const pugi::xml_node& node, const char* name) {
     const pugi::xml_attribute attr = node.attribute(name);
     if (!attr) {
@@ -209,7 +197,7 @@ struct Reader {
       void* target = targets[i];
       switch (spec.kind) {
         case AttrKind::kBool:
-          *static_cast<bool*>(target) = boolean(node, spec.name, spec.bool_default);
+          *static_cast<bool*>(target) = read_xsd_bool(node, spec.name, spec.bool_default);
           break;
         case AttrKind::kU32:
           *static_cast<std::optional<std::uint32_t>*>(target) = u32(node, spec.name);

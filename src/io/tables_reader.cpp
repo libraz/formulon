@@ -15,6 +15,7 @@
 #include "io/ooxml_defs.h"
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
+#include "io/xsd_bool.h"
 #include "pugixml.hpp"
 #include "utils/error.h"
 #include "utils/expected.h"
@@ -149,14 +150,12 @@ Expected<TableMetadata, Error> read_table(const std::vector<std::uint8_t>& table
   if (attr_u32(root, "totalsRowCount") >= 1U) {
     table.totals_row = true;
   }
-  if (pugi::xml_attribute shown = root.attribute("totalsRowShown"); shown) {
-    table.totals_row_shown = parse_xml_bool_attr(shown);
-  }
+  table.totals_row_shown = parse_xsd_bool(root.attribute("totalsRowShown").value());
   if (pugi::xml_attribute insert_row = root.attribute("insertRow"); insert_row) {
-    table.insert_row = parse_xml_bool_attr(insert_row);
+    table.insert_row = read_xsd_bool(insert_row, false);
   }
   if (pugi::xml_attribute insert_row_shift = root.attribute("insertRowShift"); insert_row_shift) {
-    table.insert_row_shift = parse_xml_bool_attr(insert_row_shift);
+    table.insert_row_shift = read_xsd_bool(insert_row_shift, false);
   }
 
   if (pugi::xml_node cols_node = root.child("tableColumns"); cols_node) {
@@ -182,11 +181,11 @@ Expected<TableMetadata, Error> read_table(const std::vector<std::uint8_t>& table
       // ooxml_writer.cpp).
       if (pugi::xml_node fn_node = col.child("calculatedColumnFormula"); fn_node) {
         AppendOoxmlTextUnescaped(entry.calculated_column_formula, fn_node.text().as_string());
-        entry.calculated_column_formula_array = attr_bool(fn_node, "array", false);
+        entry.calculated_column_formula_array = read_xsd_bool(fn_node, "array", false);
       }
       if (pugi::xml_node totals_node = col.child("totalsRowFormula"); totals_node) {
         AppendOoxmlTextUnescaped(entry.totals_row_formula, totals_node.text().as_string());
-        entry.totals_row_formula_array = attr_bool(totals_node, "array", false);
+        entry.totals_row_formula_array = read_xsd_bool(totals_node, "array", false);
       }
       for (const char* tail : {"xmlColumnPr", "extLst"}) {
         if (pugi::xml_node node = col.child(tail); node) {
@@ -201,10 +200,10 @@ Expected<TableMetadata, Error> read_table(const std::vector<std::uint8_t>& table
     TableStyleInfo& info = table.style_info;
     info.present = true;
     info.name = attr_str(style_info, "name");
-    info.show_first_column = attr_bool(style_info, "showFirstColumn");
-    info.show_last_column = attr_bool(style_info, "showLastColumn");
-    info.show_row_stripes = attr_bool(style_info, "showRowStripes");
-    info.show_column_stripes = attr_bool(style_info, "showColumnStripes");
+    info.show_first_column = read_xsd_bool(style_info, "showFirstColumn", false);
+    info.show_last_column = read_xsd_bool(style_info, "showLastColumn", false);
+    info.show_row_stripes = read_xsd_bool(style_info, "showRowStripes", false);
+    info.show_column_stripes = read_xsd_bool(style_info, "showColumnStripes", false);
     std::vector<std::pair<std::string, std::string>> extra;
     capture_unknown_attrs(style_info,
                           {"name", "showFirstColumn", "showLastColumn", "showRowStripes", "showColumnStripes"}, extra);

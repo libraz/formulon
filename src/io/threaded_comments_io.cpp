@@ -13,6 +13,7 @@
 #include "io/ooxml_defs.h"
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
+#include "io/xsd_bool.h"
 #include "pugixml.hpp"
 #include "sheet.h"
 #include "threaded_comment.h"
@@ -172,7 +173,7 @@ Expected<std::vector<ThreadedComment>, Error> read_threaded_comments(const std::
       c.created.clear();
     }
     c.parent_id = node.attribute("parentId").value();
-    c.done = attr_bool(node, "done");
+    c.done = read_xsd_bool(node, "done", false);
     AppendOoxmlTextUnescaped(c.text, node.child("text").text().get());
     for (pugi::xml_node m = node.child("mentions").child("mention"); m; m = m.next_sibling("mention")) {
       Mention mention;

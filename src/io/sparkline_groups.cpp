@@ -15,6 +15,7 @@
 #include "io/package_diagnostics.h"
 #include "io/sqref_text.h"
 #include "io/xml_utils.h"
+#include "io/xsd_bool.h"
 #include "parser/ast.h"
 #include "parser/parser.h"
 #include "pugixml.hpp"
@@ -149,28 +150,28 @@ SparklineGroup read_group(pugi::xml_node node) {
   g.color_last = read_color(node, "colorLast");
   g.color_high = read_color(node, "colorHigh");
   g.color_low = read_color(node, "colorLow");
-  g.markers = attr_bool(node, "markers");
-  g.high = attr_bool(node, "high");
-  g.low = attr_bool(node, "low");
-  g.first = attr_bool(node, "first");
-  g.last = attr_bool(node, "last");
-  g.negative = attr_bool(node, "negative");
-  g.display_x_axis = attr_bool(node, "displayXAxis");
-  g.display_hidden = attr_bool(node, "displayHidden");
+  g.markers = read_xsd_bool(node, "markers", false);
+  g.high = read_xsd_bool(node, "high", false);
+  g.low = read_xsd_bool(node, "low", false);
+  g.first = read_xsd_bool(node, "first", false);
+  g.last = read_xsd_bool(node, "last", false);
+  g.negative = read_xsd_bool(node, "negative", false);
+  g.display_x_axis = read_xsd_bool(node, "displayXAxis", false);
+  g.display_hidden = read_xsd_bool(node, "displayHidden", false);
   g.min_axis_type = static_cast<SparklineAxisType>(enum_attr(node, "minAxisType", kAxisNames));
   g.max_axis_type = static_cast<SparklineAxisType>(enum_attr(node, "maxAxisType", kAxisNames));
   g.has_manual_min = node.attribute("manualMin") && std::isfinite(attr_f64(node, "manualMin", NAN));
   g.has_manual_max = node.attribute("manualMax") && std::isfinite(attr_f64(node, "manualMax", NAN));
   g.manual_min = g.has_manual_min ? attr_f64(node, "manualMin") : 0.0;
   g.manual_max = g.has_manual_max ? attr_f64(node, "manualMax") : 0.0;
-  g.date_axis = attr_bool(node, "dateAxis");
+  g.date_axis = read_xsd_bool(node, "dateAxis", false);
   g.date_axis_ref = child_local(node, "f").text().get();
   g.line_weight = attr_f64(node, "lineWeight", 0.75);
   g.empty_cells_as = static_cast<SparklineEmptyCells>(enum_attr(node, "displayEmptyCellsAs", kEmptyNames));
   for (pugi::xml_node item : children_local(child_local(node, "sparklines"), "sparkline")) {
     g.items.push_back({child_local(item, "f").text().get(), child_local(item, "sqref").text().get()});
   }
-  g.right_to_left = attr_bool(node, "rightToLeft");
+  g.right_to_left = read_xsd_bool(node, "rightToLeft", false);
   for (pugi::xml_attribute a = node.first_attribute(); a; a = a.next_attribute()) {
     if (local_name(a.name()) == "uid") {
       g.uid = a.value();
@@ -185,7 +186,7 @@ bool load(pugi::xml_document& doc, const std::string& xml) {
 
 // Sets (or removes, for the default) a boolean attribute when its value changes.
 void set_flag(pugi::xml_node node, const char* name, bool value) {
-  if (attr_bool(node, name) == value) {
+  if (read_xsd_bool(node, name, false) == value) {
     return;
   }
   if (value) {

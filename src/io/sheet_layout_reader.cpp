@@ -80,19 +80,12 @@ void ApplySheetPrTabHidden(const pugi::xml_node& worksheet, SheetView& view) {
   // Some writers emit `tabHidden` as a direct attribute (`<sheetPr
   // tabHidden="1"/>`); others emit it as a child element with a `val`
   // attribute. Accept both shapes.
-  if (attr_bool(sheet_pr, "tabHidden")) {
+  if (read_xsd_bool(sheet_pr, "tabHidden", false)) {
     view.tab_hidden = true;
   }
-  if (pugi::xml_node child = sheet_pr.child("tabHidden"); child) {
-    if (child.attribute("val")) {
-      if (attr_bool(child, "val")) {
-        view.tab_hidden = true;
-      }
-    } else {
-      // Bare `<tabHidden/>` element with no `val` attribute is treated
-      // as `val="1"` to match what Excel's older writers emit.
-      view.tab_hidden = true;
-    }
+  // A bare `<tabHidden/>` element reads as `val="1"`.
+  if (pugi::xml_node child = sheet_pr.child("tabHidden"); child && read_xsd_bool(child, "val", true)) {
+    view.tab_hidden = true;
   }
 }
 
@@ -169,7 +162,7 @@ void ApplyColumnLayouts(const pugi::xml_node& worksheet, SheetLayout& layout) {
       entry.has_style = true;
     }
     if (pugi::xml_attribute hidden_attr = col.attribute("hidden"); hidden_attr) {
-      entry.hidden = attr_bool(col, "hidden");
+      entry.hidden = read_xsd_bool(col, "hidden", false);
     }
     if (pugi::xml_attribute outline_attr = col.attribute("outlineLevel"); outline_attr) {
       entry.outline_level = parse_outline_level(outline_attr.value());

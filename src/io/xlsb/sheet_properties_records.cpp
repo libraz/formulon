@@ -21,6 +21,7 @@
 #include "io/xlsb/record_ids.h"
 #include "io/xlsb/record_writer.h"
 #include "io/xml_utils.h"
+#include "io/xsd_bool.h"
 #include "pugixml.hpp"
 #include "sheet.h"
 #include "sheet_layout.h"
@@ -183,11 +184,11 @@ WorksheetProperties ParseSheetProperties(std::string_view raw) {
     return out;
   }
   out.code_name = sheet_pr.attribute("codeName").value();
-  out.filter_mode = sheet_pr.attribute("filterMode").as_bool();
+  out.filter_mode = read_xsd_bool(sheet_pr, "filterMode", false);
   out.flags = 0;
   for (const SheetPrFlag& flag : kSheetPrFlags) {
     const pugi::xml_node node = std::string_view(flag.element) == "sheetPr" ? sheet_pr : sheet_pr.child(flag.element);
-    if (node.attribute(flag.attribute).as_bool(flag.default_value)) {
+    if (read_xsd_bool(node, flag.attribute, flag.default_value)) {
       out.flags = static_cast<std::uint16_t>(out.flags | flag.bit);
     }
   }

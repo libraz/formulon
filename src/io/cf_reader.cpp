@@ -26,6 +26,7 @@
 #include "io/styles_writer.h"
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
+#include "io/xsd_bool.h"
 #include "parser/ast_format.h"
 #include "parser/ast_shift.h"
 #include "parser/formula_prefix.h"
@@ -59,9 +60,9 @@ bool IsModelledIconSetName(std::string_view text) {
 }
 
 /// Strips `$` absolute markers from an A1 token. CF `sqref` legitimately
-/// carries absolute references (`$A$1:$A$10`), which `parse_a1` rejects;
-/// the column/row position is identical with or without the markers, so
-/// dropping them is a lossless normalisation. The result is copied into
+/// carries absolute references (`$A$1:$A$10`); the column/row position is
+/// identical with or without the markers, so dropping them is a lossless
+/// normalisation. The result is copied into
 /// `buf` (kept alive by the caller) and returned as a view over it.
 std::string_view StripAbsoluteMarkers(std::string_view ref, std::string& buf) {
   if (ref.find('$') == std::string_view::npos) {
@@ -78,11 +79,8 @@ std::string_view StripAbsoluteMarkers(std::string_view ref, std::string& buf) {
 }
 
 // Decodes a run of column letters (`A`, `AB`, `XFD`) to a 1-based column
-// index, or 0 when the run is empty / non-alpha / out of range. Only
-// upper-case letters are accepted, matching `parse_a1` (which decodes the
-// cell-shaped tokens of the same sqref) and Excel, which never emits a
-// lower-case column letter. Both halves of `ParseA1Range` therefore apply
-// one case rule.
+// index, or 0 when the run is empty / non-alpha / out of range. Letters of
+// either case decode alike, as in `parse_a1`.
 std::uint32_t DecodeColumnRun(std::string_view s) {
   std::size_t pos = 0;
   std::uint32_t col = 0;
@@ -231,17 +229,7 @@ cf::CfValueObject ReadCfvo(const pugi::xml_node& cfvo) {
   if (cf::cfvo_holds_formula(out)) {
     out.value = canonical_feature_formula(out.value);
   }
-  // `gte` is "1" by default; only an explicit "0" / "false" toggles
-  // it off. The OOXML schema only emits those two spellings, so an
-  // unrecognised token (defensive case) is folded back to the default
-  // `true` to preserve the legacy lenient behaviour.
-  const pugi::xml_attribute gte = cfvo.attribute("gte");
-  if (gte) {
-    const std::string_view text = gte.value();
-    out.gte = !(text == "0" || text == "false");
-  } else {
-    out.gte = true;
-  }
+  out.gte = read_xsd_bool(cfvo, "gte", true);
   return out;
 }
 
@@ -300,7 +288,7 @@ void ReadDataBar(const pugi::xml_node& bar, cf::DataBarSpec* out) {
     out->max_length_pct = static_cast<std::uint8_t>(*parsed);
   }
   if (const pugi::xml_attribute show_value = bar.attribute("showValue"); show_value) {
-    out->show_value = parse_xml_bool_attr(show_value);
+    out->show_value = read_xsd_bool(show_value, out->show_value);
   }
 }
 
@@ -313,7 +301,7 @@ void ReadDataBar(const pugi::xml_node& bar, cf::DataBarSpec* out) {
 /// `axis_position == None`, `gradient == true`).
 void ApplyX14DataBarOverlay(const pugi::xml_node& x14_bar, cf::DataBarSpec* out) {
   if (const pugi::xml_attribute gradient = x14_bar.attribute("gradient"); gradient) {
-    out->gradient = parse_xml_bool_attr(gradient);
+    out->gradient = read_xsd_bool(gradient, out->gradient);
   }
   const std::string_view direction = attr_str(x14_bar, "direction");
   out->direction = direction == "leftToRight"   ? cf::DataBarDirection::LeftToRight
@@ -344,7 +332,7 @@ void ApplyX14DataBarOverlay(const pugi::xml_node& x14_bar, cf::DataBarSpec* out)
   // `negativeBarColorSameAsPositive="1"` overrides any explicit
   // `<x14:negativeFillColor>` sibling (Excel does not emit both, but a
   // hand-edited file could; the flag wins per the CT_DataBar schema).
-  if (attr_bool(x14_bar, "negativeBarColorSameAsPositive", false)) {
+  if (read_xsd_bool(x14_bar, "negativeBarColorSameAsPositive", false)) {
     out->negative_fill = out->fill;
   }
   // Bar-length bounds are restated here and win over the legacy element.
@@ -456,7 +444,7 @@ cf::CfValueObject ReadX14Cfvo(const pugi::xml_node& cfvo) {
   if (cf::cfvo_holds_formula(out)) {
     out.value = canonical_feature_formula(out.value);
   }
-  out.gte = attr_bool(cfvo, "gte", true);
+  out.gte = read_xsd_bool(cfvo, "gte", true);
   return out;
 }
 
@@ -467,10 +455,10 @@ void ReadIconSet(const pugi::xml_node& iset, cf::IconSetSpec* out) {
     out->name = cf::IconSetName::Three_TrafficLights1;
   }
   // OOXML defaults: reverse=false, showValue=true, percent=true. The
-  // current struct defaults map directly through `attr_bool(_, _, def)`.
-  out->reverse = attr_bool(iset, "reverse", out->reverse);
-  out->show_value = attr_bool(iset, "showValue", out->show_value);
-  out->percent = attr_bool(iset, "percent", out->percent);
+  // current struct defaults map directly through `read_xsd_bool(_, _, def)`.
+  out->reverse = read_xsd_bool(iset, "reverse", out->reverse);
+  out->show_value = read_xsd_bool(iset, "showValue", out->show_value);
+  out->percent = read_xsd_bool(iset, "percent", out->percent);
   // OOXML emits N `<cfvo>` children for an N-icon set: the floor of the
   // lowest icon's bucket, then the N-1 boundaries between buckets.
   bool floor_read = false;
@@ -490,7 +478,7 @@ void ReadCfRuleAttributes(const pugi::xml_node& rule, cf::CFRule* rule_out) {
   cf::CFRule& out = *rule_out;
   out.type = enum_from_name(kCfRuleTypeNames, attr_str(rule, "type"), cf::RuleType::Expression);
   out.priority = attr_i32(rule, "priority", 1);
-  out.stop_if_true = attr_bool(rule, "stopIfTrue");
+  out.stop_if_true = read_xsd_bool(rule, "stopIfTrue", false);
   if (out.type == cf::RuleType::CellIs) {
     out.op = enum_from_name(kCfCellIsOperatorNames, attr_str(rule, "operator"), cf::CellIsOperator::Equal);
   }
@@ -499,13 +487,13 @@ void ReadCfRuleAttributes(const pugi::xml_node& rule, cf::CFRule* rule_out) {
   }
   if (out.type == cf::RuleType::Top10) {
     out.rank = UnsignedAttrAsI32(rule, "rank", 10);
-    out.percent = attr_bool(rule, "percent");
-    out.bottom = attr_bool(rule, "bottom");
+    out.percent = read_xsd_bool(rule, "percent", false);
+    out.bottom = read_xsd_bool(rule, "bottom", false);
   }
   if (out.type == cf::RuleType::AboveAverage) {
     // `aboveAverage` defaults to true in the OOXML spec.
-    out.above_average = attr_bool(rule, "aboveAverage", true);
-    out.equal_average = attr_bool(rule, "equalAverage");
+    out.above_average = read_xsd_bool(rule, "aboveAverage", true);
+    out.equal_average = read_xsd_bool(rule, "equalAverage", false);
     if (rule.attribute("stdDev")) {
       out.std_dev = attr_f64(rule, "stdDev");
     }
@@ -664,7 +652,7 @@ Expected<std::optional<cf::CFRule>, Error> ReadX14OnlyRule(const pugi::xml_node&
       spec.fill = ReadColor(fill);
     }
     spec.negative_fill = spec.fill;
-    spec.show_value = attr_bool(bar, "showValue", spec.show_value);
+    spec.show_value = read_xsd_bool(bar, "showValue", spec.show_value);
     ApplyX14DataBarOverlay(bar, &spec);
     out.data_bar = std::move(spec);
     return std::optional<cf::CFRule>(std::move(out));
@@ -676,9 +664,9 @@ Expected<std::optional<cf::CFRule>, Error> ReadX14OnlyRule(const pugi::xml_node&
     }
     cf::IconSetSpec spec;
     spec.name = ParseIconSetName(attr_str(iset, "iconSet"));
-    spec.reverse = attr_bool(iset, "reverse", spec.reverse);
-    spec.show_value = attr_bool(iset, "showValue", spec.show_value);
-    spec.percent = attr_bool(iset, "percent", spec.percent);
+    spec.reverse = read_xsd_bool(iset, "reverse", spec.reverse);
+    spec.show_value = read_xsd_bool(iset, "showValue", spec.show_value);
+    spec.percent = read_xsd_bool(iset, "percent", spec.percent);
     bool floor_read = false;
     for (pugi::xml_node cfvo : iset.children("x14:cfvo")) {
       (floor_read ? spec.thresholds.emplace_back() : spec.floor) = ReadX14Cfvo(cfvo);
@@ -777,7 +765,7 @@ Expected<std::vector<cf::ConditionalFormat>, Error> read_conditional_formats(con
     }
     cf::ConditionalFormat cfmt;
     cfmt.sqref = std::move(ranges_or.value());
-    cfmt.pivot_scope = attr_bool(block, "pivot");
+    cfmt.pivot_scope = read_xsd_bool(block, "pivot", false);
     for (pugi::xml_node rule = block.child("cfRule"); rule; rule = rule.next_sibling("cfRule")) {
       cf::CFRule parsed = ReadCfRule(rule);
       if (!parsed.id.empty()) {
@@ -816,7 +804,7 @@ Expected<std::vector<cf::ConditionalFormat>, Error> read_conditional_formats(con
       for (pugi::xml_node block : formattings.children("x14:conditionalFormatting")) {
         auto ranges_or = ParseSqref(block.child("xm:sqref").text().get());
         cf::ConditionalFormat cfmt;
-        cfmt.pivot_scope = attr_bool(block, "pivot");
+        cfmt.pivot_scope = read_xsd_bool(block, "pivot", false);
         for (pugi::xml_node rule : block.children("x14:cfRule")) {
           const std::size_t at = position++;
           const std::string id = strings::to_ascii_upper(attr_str(rule, "id"));

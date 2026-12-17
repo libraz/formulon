@@ -107,19 +107,6 @@ constexpr std::uint32_t kDefaultColorId = 64U;
 constexpr std::string_view kDefaultViewMargins =
     "<pageMargins left=\"0.7\" right=\"0.7\" top=\"0.75\" bottom=\"0.75\" header=\"0.3\" footer=\"0.3\"/>";
 
-bool ParseBool(const pugi::xml_attribute& attr, bool fallback, bool* out) {
-  if (!attr) {
-    *out = fallback;
-    return true;
-  }
-  const std::optional<bool> v = parse_xsd_bool_strict(attr.value());
-  if (!v) {
-    return false;
-  }
-  *out = *v;
-  return true;
-}
-
 bool ParseUint(const pugi::xml_attribute& attr, std::uint32_t fallback, std::uint32_t* out) {
   if (!attr) {
     *out = fallback;
@@ -142,17 +129,12 @@ bool OnlyAttributes(const pugi::xml_node& node, std::initializer_list<std::strin
   return true;
 }
 
-/// ORs the bits of `flags` the attributes of `node` set; false for a value that is not a boolean.
-bool AddFlags(const pugi::xml_node& node, const FlagAttr* flags, std::size_t count, std::uint32_t* bits) {
+/// ORs the bits of `flags` the attributes of `node` set.
+void AddFlags(const pugi::xml_node& node, const FlagAttr* flags, std::size_t count, std::uint32_t* bits) {
   for (const FlagAttr* flag_it = flags; flag_it != flags + count; ++flag_it) {
     const FlagAttr& flag = *flag_it;
-    bool value = false;
-    if (!ParseBool(node.attribute(flag.name.data()), flag.fallback, &value)) {
-      return false;
-    }
-    *bits |= value ? flag.mask : 0U;
+    *bits |= read_xsd_bool(node, flag.name.data(), flag.fallback) ? flag.mask : 0U;
   }
-  return true;
 }
 
 /// The index of `value` in `names`, `fallback` for an absent attribute; false for another value.
@@ -230,10 +212,10 @@ bool ReadViewPrint(const pugi::xml_node& view, SheetPrintSettings* print, std::u
     print->page_margins_xml = std::string(kDefaultViewMargins);
   }
   if (const pugi::xml_node options = view.child("printOptions")) {
-    if (!OnlyAttributes(options, {"horizontalCentered", "verticalCentered", "headings", "gridLines"}) ||
-        !AddFlags(options, kSheetPrintFlags.data(), kSheetPrintFlags.size(), print_flags)) {
+    if (!OnlyAttributes(options, {"horizontalCentered", "verticalCentered", "headings", "gridLines"})) {
       return false;
     }
+    AddFlags(options, kSheetPrintFlags.data(), kSheetPrintFlags.size(), print_flags);
     print->print_options_xml = raw_xml(options);
   }
   if (const pugi::xml_node setup = view.child("pageSetup")) {
@@ -266,11 +248,8 @@ bool ReadViewPrint(const pugi::xml_node& view, SheetPrintSettings* print, std::u
       return false;
     }
     for (const pugi::xml_node& brk : breaks.children()) {
-      bool manual = false;
-      bool page_break = false;
       if (std::string_view(brk.name()) != "brk" || !OnlyAttributes(brk, {"id", "min", "max", "man", "pt"}) ||
-          !ParseBool(brk.attribute("man"), false, &manual) || !ParseBool(brk.attribute("pt"), false, &page_break) ||
-          !manual || page_break) {
+          !read_xsd_bool(brk, "man", false) || read_xsd_bool(brk, "pt", false)) {
         return false;
       }
     }
@@ -320,7 +299,6 @@ bool encode_book_view(const pugi::xml_node& view, std::vector<std::uint8_t>& dst
   std::uint32_t comments = 0;
   std::uint32_t objects = 0;
   std::uint32_t flags = 0;
-  bool personal = false;
   if (!view.attribute("name") || !view.attribute("windowWidth") || !view.attribute("windowHeight") ||
       !view.attribute("activeSheetId") || !ParseGuidAttr(view, &guid) ||
       !ParseUint(view.attribute("xWindow"), 0U, &x) || !ParseUint(view.attribute("yWindow"), 0U, &y) ||
@@ -330,11 +308,11 @@ bool encode_book_view(const pugi::xml_node& view, std::vector<std::uint8_t>& dst
       !ParseUint(view.attribute("tabRatio"), kDefaultTabRatio, &tab_ratio) ||
       !ParseUint(view.attribute("mergeInterval"), kNoMergeInterval, &merge_interval) ||
       !ParseEnum(view.attribute("showComments"), {"commNone", "commIndicator", "commIndAndComment"}, 1U, &comments) ||
-      !ParseEnum(view.attribute("showObjects"), {"all", "placeholders", "none"}, 0U, &objects) ||
-      !ParseBool(view.attribute("personalView"), false, &personal) ||
-      !AddFlags(view, kBookFlags.data(), kBookFlags.size(), &flags)) {
+      !ParseEnum(view.attribute("showObjects"), {"all", "placeholders", "none"}, 0U, &objects)) {
     return false;
   }
+  AddFlags(view, kBookFlags.data(), kBookFlags.size(), &flags);
+  const bool personal = read_xsd_bool(view, "personalView", false);
   constexpr std::uint64_t kU32Max = std::numeric_limits<std::uint32_t>::max();
   if (tab_ratio > kMaxTabRatio || (view.attribute("mergeInterval") && merge_interval >= kNoMergeInterval) ||
       static_cast<std::uint64_t>(x) + width > kU32Max || static_cast<std::uint64_t>(y) + height > kU32Max) {
@@ -384,10 +362,10 @@ bool encode_sheet_view(const pugi::xml_node& view, bool print_settings, std::vec
       !ParseUint(view.attribute("colorId"), kDefaultColorId, &color) ||
       !ParseEnum(view.attribute("state"), {"visible", "hidden", "veryHidden"}, 0U, &state) ||
       !ParseEnum(view.attribute("view"), {"normal", "pageBreakPreview", "pageLayout"}, 0U, &mode) ||
-      !AddFlags(view, kSheetFlags.data(), kSheetFlags.size(), &flags) || scale < kMinScale || scale > kMaxScale ||
-      color > kDefaultColorId) {
+      scale < kMinScale || scale > kMaxScale || color > kDefaultColorId) {
     return false;
   }
+  AddFlags(view, kSheetFlags.data(), kSheetFlags.size(), &flags);
   constexpr std::array<std::uint32_t, 3> kStateBits = {0U, kSheetStateHidden, kSheetStateVeryHidden};
   constexpr std::array<std::uint32_t, 3> kModeBits = {0U, kSheetViewPageBreakPreview, kSheetViewPageLayout};
   flags |= kStateBits[state] | kModeBits[mode];
@@ -621,10 +599,10 @@ std::optional<std::string> decode_sheet_view(const std::vector<FramedRecord>& re
   std::uint32_t option_bits = 0;
   if (!print_options->empty()) {
     pugi::xml_document doc;
-    if (!doc.load_string(print_options->c_str()) ||
-        !AddFlags(doc.document_element(), kSheetPrintFlags.data(), kSheetPrintFlags.size(), &option_bits)) {
+    if (!doc.load_string(print_options->c_str())) {
       return std::nullopt;
     }
+    AddFlags(doc.document_element(), kSheetPrintFlags.data(), kSheetPrintFlags.size(), &option_bits);
   }
   std::uint32_t print_flags = 0;
   for (const FlagAttr& entry : kSheetPrintFlags) {

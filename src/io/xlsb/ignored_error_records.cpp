@@ -16,6 +16,7 @@
 #include "io/xlsb/record_ids.h"
 #include "io/xlsb/record_writer.h"
 #include "io/xml_utils.h"
+#include "io/xsd_bool.h"
 #include "pugixml.hpp"
 #include "utils/structured_log.h"
 
@@ -73,7 +74,7 @@ std::optional<std::vector<std::uint8_t>> EncodeIgnoredError(const pugi::xml_node
     if (match == nullptr) {
       return std::nullopt;
     }
-    if (parse_xml_bool_attr(attr)) {
+    if (read_xsd_bool(attr, false)) {
       flags |= match->bit;
     }
   }

@@ -125,7 +125,7 @@ bool read_fit_to_page(const pugi::xml_node& sheet_pr) {
   if (!page_setup_pr) {
     return false;
   }
-  return page_setup_pr.attribute("fitToPage").as_bool(false);
+  return read_xsd_bool(page_setup_pr, "fitToPage", false);
 }
 
 void set_chartsheet_orientation(pugi::xml_node page_setup, std::string_view value) {
@@ -174,7 +174,7 @@ void read_print_settings(const pugi::xml_node& root, SheetPrintSettings& print) 
 ColorSpec read_tab_color(const pugi::xml_node& sheet_pr) {
   const pugi::xml_node tab = child_local(sheet_pr, "tabColor");
   ColorSpec color = read_color_spec(tab);
-  if (color.kind == ColorSpec::Kind::kAuto && !tab.attribute("auto").as_bool(false)) {
+  if (color.kind == ColorSpec::Kind::kAuto && !read_xsd_bool(tab, "auto", false)) {
     color = ColorSpec{};
   }
   return color;

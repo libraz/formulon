@@ -113,12 +113,13 @@ TEST(CustomViewRecords, BookViewFlags) {
   for (const auto& [attrs, flags] : cases) {
     EXPECT_EQ(U16At(BookPayload(attrs), 42), flags) << attrs;
   }
+  // A flag outside the four xsd:boolean literals reads as absent.
+  EXPECT_EQ(BookPayload(" minimized=\"yes\""), BookPayload(""));
 }
 
 TEST(CustomViewRecords, BookViewsWithoutAKnownRecordAreRefused) {
-  for (const std::string attrs :
-       {" xWindow=\"-5\"", " tabRatio=\"1001\"", " mergeInterval=\"65535\"", " showComments=\"other\"",
-        " minimized=\"yes\"", " xr:uid=\"{00000000-0000-0000-0000-000000000000}\""}) {
+  for (const std::string attrs : {" xWindow=\"-5\"", " tabRatio=\"1001\"", " mergeInterval=\"65535\"",
+                                  " showComments=\"other\"", " xr:uid=\"{00000000-0000-0000-0000-000000000000}\""}) {
     bool ok = true;
     EXPECT_TRUE(Encode(encode_book_view, BookView(attrs), &ok).empty()) << attrs;
     EXPECT_FALSE(ok) << attrs;

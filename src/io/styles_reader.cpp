@@ -256,8 +256,8 @@ std::string CaptureExtraAttrs(const pugi::xml_node& node, std::initializer_list<
 
 BorderRecord ParseBorderNode(const pugi::xml_node& b) {
   BorderRecord rec;
-  rec.diagonal_up = b.attribute("diagonalUp").as_bool(false);
-  rec.diagonal_down = b.attribute("diagonalDown").as_bool(false);
+  rec.diagonal_up = read_xsd_bool(b, "diagonalUp", false);
+  rec.diagonal_down = read_xsd_bool(b, "diagonalDown", false);
   rec.extra_attrs = CaptureExtraAttrs(b, {"diagonalUp", "diagonalDown"});
   ReadBorderSide(b.child("left"), &rec.left);
   ReadBorderSide(b.child("right"), &rec.right);
@@ -420,18 +420,6 @@ Expected<std::uint16_t, Error> ParseU16Attribute(const pugi::xml_attribute& attr
   return static_cast<std::uint16_t>(parsed);
 }
 
-Expected<bool, Error> ParseBoolAttribute(const pugi::xml_attribute& attr, bool default_value, std::string_view section,
-                                         std::size_t index) {
-  if (!attr) {
-    return default_value;
-  }
-  const std::string text = CollapseXmlWhitespace(attr.value());
-  if (const std::optional<bool> v = parse_xsd_bool_strict(text)) {
-    return *v;
-  }
-  return InvalidXfAttribute(section, index, attr.name(), text);
-}
-
 /// Strict parse of an `xsd:string`-derived alignment attribute: whitespace is
 /// significant (` center ` is not `center`), so a padded or unknown token is
 /// rejected. An absent attribute yields `absent_ordinal`.
@@ -467,25 +455,29 @@ constexpr const char* kAlignmentAttributeNames[] = {"horizontal",      "vertical
 /// The `CT_CellProtection` attributes, in the order a malformed one is reported.
 constexpr const char* kProtectionAttributeNames[] = {"locked", "hidden"};
 
-/// Stores one `<protection>` attribute in `rec`, marking it stated; `rec` is untouched when the value is malformed.
-/// An attribute the model does not hold is ignored.
-Expected<void, Error> ReadProtectionAttribute(const pugi::xml_attribute& attr, CellXf* rec, std::string_view section,
-                                              std::size_t index) {
+/// Stores one `<protection>` attribute in `rec`, marking it stated. A value that is not a boolean reads as omitted:
+/// `rec` is untouched and false is returned. An attribute the model does not hold is ignored.
+bool ReadProtectionAttribute(const pugi::xml_attribute& attr, CellXf* rec) {
   const std::string_view name(attr.name());
+  const std::optional<bool> value = parse_xsd_bool(attr.value());
+  if (!value) {
+    return false;
+  }
   if (name == "locked") {
-    ASSIGN_OR_RETURN(const bool value, ParseBoolAttribute(attr, true, section, index));
-    rec->locked = value;
+    rec->locked = *value;
     rec->has_locked = true;
   } else if (name == "hidden") {
-    ASSIGN_OR_RETURN(const bool value, ParseBoolAttribute(attr, false, section, index));
-    rec->hidden = value;
+    rec->hidden = *value;
     rec->has_hidden = true;
   }
-  return Expected<void, Error>::Ok();
+  return true;
 }
 
-/// Stores one `<alignment>` attribute in `rec`, marking it stated; `rec` is untouched when the value is malformed
-/// or outside its OOXML range. An attribute the model does not hold is ignored.
+/// The `CT_CellAlignment` attributes that are `xsd:boolean`.
+constexpr const char* kAlignmentBoolNames[] = {"wrapText", "justifyLastLine", "shrinkToFit"};
+
+/// Stores one `<alignment>` attribute in `rec`, marking it stated; `rec` is untouched when the value is outside its
+/// OOXML range or, for a boolean, is not one (read as omitted). An attribute the model does not hold is ignored.
 Expected<void, Error> ReadAlignmentAttribute(const pugi::xml_attribute& attr, CellXf* rec, std::string_view section,
                                              std::size_t index) {
   const std::string_view name(attr.name());
@@ -498,13 +490,15 @@ Expected<void, Error> ReadAlignmentAttribute(const pugi::xml_attribute& attr, Ce
     rec->vertical_align = value;
     rec->has_vertical_align = true;
   } else if (name == "wrapText") {
-    ASSIGN_OR_RETURN(const bool value, ParseBoolAttribute(attr, false, section, index));
-    rec->wrap_text = value;
-    rec->has_wrap_text = true;
+    if (const std::optional<bool> value = parse_xsd_bool(attr.value())) {
+      rec->wrap_text = *value;
+      rec->has_wrap_text = true;
+    }
   } else if (name == "justifyLastLine") {
-    ASSIGN_OR_RETURN(const bool value, ParseBoolAttribute(attr, false, section, index));
-    rec->justify_last_line = value;
-    rec->has_justify_last_line = true;
+    if (const std::optional<bool> value = parse_xsd_bool(attr.value())) {
+      rec->justify_last_line = *value;
+      rec->has_justify_last_line = true;
+    }
   } else if (name == "textRotation") {
     ASSIGN_OR_RETURN(const std::uint32_t value, ParseU32Attribute(attr, 0U, section, index));
     if (value > 180U && value != 255U) {
@@ -524,9 +518,10 @@ Expected<void, Error> ReadAlignmentAttribute(const pugi::xml_attribute& attr, Ce
     rec->relative_indent = value;
     rec->has_relative_indent = true;
   } else if (name == "shrinkToFit") {
-    ASSIGN_OR_RETURN(const bool value, ParseBoolAttribute(attr, false, section, index));
-    rec->shrink_to_fit = value;
-    rec->has_shrink_to_fit = true;
+    if (const std::optional<bool> value = parse_xsd_bool(attr.value())) {
+      rec->shrink_to_fit = *value;
+      rec->has_shrink_to_fit = true;
+    }
   } else if (name == "readingOrder") {
     ASSIGN_OR_RETURN(const std::uint32_t value, ParseU32Attribute(attr, 0U, section, index));
     if (value > 2U) {
@@ -545,14 +540,13 @@ Expected<void, Error> ParseCellXfNode(const pugi::xml_node& xf, CellXf* rec, std
   ASSIGN_OR_RETURN(rec->border_index, ParseU32Attribute(xf.attribute("borderId"), 0U, section, index));
   ASSIGN_OR_RETURN(rec->num_fmt_id, ParseU16Attribute(xf.attribute("numFmtId"), 0U, section, index));
   ASSIGN_OR_RETURN(rec->xf_id, ParseU32Attribute(xf.attribute("xfId"), 0U, section, index));
-  ASSIGN_OR_RETURN(rec->apply_number_format,
-                   ParseBoolAttribute(xf.attribute("applyNumberFormat"), false, section, index));
-  ASSIGN_OR_RETURN(rec->apply_font, ParseBoolAttribute(xf.attribute("applyFont"), false, section, index));
-  ASSIGN_OR_RETURN(rec->apply_fill, ParseBoolAttribute(xf.attribute("applyFill"), false, section, index));
-  ASSIGN_OR_RETURN(rec->apply_border, ParseBoolAttribute(xf.attribute("applyBorder"), false, section, index));
-  ASSIGN_OR_RETURN(rec->apply_alignment, ParseBoolAttribute(xf.attribute("applyAlignment"), false, section, index));
-  ASSIGN_OR_RETURN(rec->apply_protection, ParseBoolAttribute(xf.attribute("applyProtection"), false, section, index));
-  ASSIGN_OR_RETURN(rec->quote_prefix, ParseBoolAttribute(xf.attribute("quotePrefix"), false, section, index));
+  rec->apply_number_format = read_xsd_bool(xf.attribute("applyNumberFormat"), false);
+  rec->apply_font = read_xsd_bool(xf.attribute("applyFont"), false);
+  rec->apply_fill = read_xsd_bool(xf.attribute("applyFill"), false);
+  rec->apply_border = read_xsd_bool(xf.attribute("applyBorder"), false);
+  rec->apply_alignment = read_xsd_bool(xf.attribute("applyAlignment"), false);
+  rec->apply_protection = read_xsd_bool(xf.attribute("applyProtection"), false);
+  rec->quote_prefix = read_xsd_bool(xf.attribute("quotePrefix"), false);
   rec->extra_attrs =
       CaptureExtraAttrs(xf, {"fontId", "fillId", "borderId", "numFmtId", "xfId", "applyNumberFormat", "applyFont",
                              "applyFill", "applyBorder", "applyAlignment", "applyProtection", "quotePrefix"});
@@ -571,7 +565,7 @@ Expected<void, Error> ParseCellXfNode(const pugi::xml_node& xf, CellXf* rec, std
     // unlocked when it explicitly carries locked="0".
     for (const char* const name : kProtectionAttributeNames) {
       if (const pugi::xml_attribute attr = protection.attribute(name)) {
-        RETURN_IF_ERROR(ReadProtectionAttribute(attr, rec, section, index));
+        ReadProtectionAttribute(attr, rec);
       }
     }
   }
@@ -627,8 +621,8 @@ void ReadCellStyles(const pugi::xml_node& root, StylesTable& table) {
       rec.builtin_id = parse_xml_u32_attr(builtin_attr, CellStyleRecord::kBuiltinIdNone);
     }
     rec.i_level = attr_u32(cs, "iLevel", 0U);
-    rec.hidden = cs.attribute("hidden").as_bool(false);
-    rec.custom_builtin = cs.attribute("customBuiltin").as_bool(false);
+    rec.hidden = read_xsd_bool(cs, "hidden", false);
+    rec.custom_builtin = read_xsd_bool(cs, "customBuiltin", false);
     table.cell_styles.push_back(std::move(rec));
   }
 }
@@ -666,8 +660,8 @@ void ReadTableStyles(const pugi::xml_node& node, StylesTable& table) {
        style_node = style_node.next_sibling("tableStyle")) {
     CustomTableStyle style;
     style.name = attr_str(style_node, "name");
-    style.pivot = attr_bool(style_node, "pivot", true);
-    style.table = attr_bool(style_node, "table", true);
+    style.pivot = read_xsd_bool(style_node, "pivot", true);
+    style.table = read_xsd_bool(style_node, "table", true);
     style.extra_attrs = CaptureExtraAttrs(style_node, {"name", "pivot", "table", "count"});
     for (pugi::xml_node element_node = style_node.child("tableStyleElement"); element_node;
          element_node = element_node.next_sibling("tableStyleElement")) {
@@ -797,7 +791,11 @@ bool read_alignment_xml(std::string_view xml, CellXf* out) {
     for (const char* const known : kAlignmentAttributeNames) {
       held = held || name == known;
     }
-    if (!held || !ReadAlignmentAttribute(attr, out, "dxfs", 0U)) {
+    bool malformed_bool = false;
+    for (const char* const bool_name : kAlignmentBoolNames) {
+      malformed_bool = malformed_bool || (name == bool_name && !parse_xsd_bool(attr.value()));
+    }
+    if (!held || malformed_bool || !ReadAlignmentAttribute(attr, out, "dxfs", 0U)) {
       lossless = false;
     }
   }
@@ -821,7 +819,7 @@ bool read_protection_xml(std::string_view xml, CellXf* out) {
     for (const char* const known : kProtectionAttributeNames) {
       held = held || name == known;
     }
-    if (!held || !ReadProtectionAttribute(attr, out, "dxfs", 0U)) {
+    if (!held || !ReadProtectionAttribute(attr, out)) {
       lossless = false;
     }
   }

@@ -143,7 +143,7 @@ void apply_workbook_part_settings(const pugi::xml_node& wb_root, Workbook& wb) {
     }
     IterativeOptions opts;
     if (pugi::xml_attribute iterate = calc_pr.attribute("iterate"); iterate) {
-      opts.enabled = parse_xml_bool(iterate.value());
+      opts.enabled = parse_xsd_bool(iterate.value(), false);
     }
     if (pugi::xml_attribute count = calc_pr.attribute("iterateCount"); count) {
       const std::uint32_t parsed = parse_xml_u32_attr(count, kDefaultMaxIterations);

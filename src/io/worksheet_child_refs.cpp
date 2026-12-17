@@ -10,6 +10,7 @@
 #include "io/ext_lst_refs.h"
 #include "io/sqref_text.h"
 #include "io/xml_utils.h"
+#include "io/xsd_bool.h"
 #include "pugixml.hpp"
 #include "utils/a1_ref.h"
 
@@ -208,14 +209,14 @@ bool RemapObjectAnchors(pugi::xml_node root, const ChildRefRemap& remap, bool& c
   for (const pugi::xml_node& anchor : ObjectAnchors(root)) {
     const pugi::xml_node from_node = child_local(anchor, "from");
     const pugi::xml_node to_node = child_local(anchor, "to");
-    if (!from_node || !to_node || !parse_xml_bool_attr(anchor.attribute("moveWithCells"))) {
+    if (!from_node || !to_node || !read_xsd_bool(anchor.attribute("moveWithCells"), false)) {
       continue;
     }
     const AnchorLine from = ReadMarkerLine(from_node, edit.row_axis);
     const AnchorLine to = ReadMarkerLine(to_node, edit.row_axis);
     AnchorLine moved_from = from;
     AnchorLine moved_to = to;
-    move_cell_anchor(moved_from, moved_to, parse_xml_bool_attr(anchor.attribute("sizeWithCells")), edit);
+    move_cell_anchor(moved_from, moved_to, read_xsd_bool(anchor.attribute("sizeWithCells"), false), edit);
     if (moved_from.line != from.line || moved_from.offset != from.offset) {
       WriteMarkerLine(from_node, edit.row_axis, moved_from);
       changed = true;
@@ -415,8 +416,8 @@ std::vector<std::uint32_t> deleted_cell_objects(const WorksheetRawExtensions& ch
     for (const pugi::xml_node& anchor : ObjectAnchors(doc.document_element())) {
       const pugi::xml_node from_node = child_local(anchor, "from");
       const pugi::xml_node to_node = child_local(anchor, "to");
-      if (!from_node || !to_node || !parse_xml_bool_attr(anchor.attribute("moveWithCells")) ||
-          !parse_xml_bool_attr(anchor.attribute("sizeWithCells")) ||
+      if (!from_node || !to_node || !read_xsd_bool(anchor.attribute("moveWithCells"), false) ||
+          !read_xsd_bool(anchor.attribute("sizeWithCells"), false) ||
           !cell_anchor_deleted(ReadMarkerLine(from_node, edit.row_axis), ReadMarkerLine(to_node, edit.row_axis),
                                edit)) {
         continue;

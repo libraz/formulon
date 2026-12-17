@@ -15,6 +15,7 @@
 #include "io/ooxml_defs.h"
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
+#include "io/xsd_bool.h"
 #include "io/zip_reader.h"
 #include "pugixml.hpp"
 #include "utils/a1_ref.h"
@@ -141,7 +142,7 @@ void DecodeExternalBook(const pugi::xml_node& book_node, ExternalBook* out) {
     }
     // `refreshError="1"` marks a sheet whose last refresh failed. With no
     // cells it holds no more data than an absent `<sheetData>`.
-    const bool refresh_failed = data.attribute("refreshError").as_bool();
+    const bool refresh_failed = read_xsd_bool(data, "refreshError", false);
     out->sheet_data[sheet_id] = out->sheet_data[sheet_id] || !refresh_failed || static_cast<bool>(data.child("row"));
     out->refresh_error[sheet_id] = out->refresh_error[sheet_id] || refresh_failed;
     for (pugi::xml_node row = data.child("row"); row; row = row.next_sibling("row")) {

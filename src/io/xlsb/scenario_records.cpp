@@ -14,6 +14,7 @@
 #include "io/xlsb/record_ids.h"
 #include "io/xlsb/record_writer.h"
 #include "io/xml_utils.h"
+#include "io/xsd_bool.h"
 #include "pugixml.hpp"
 #include "utils/a1_ref.h"
 #include "utils/structured_log.h"
@@ -132,7 +133,7 @@ bool DecodeInputCell(ByteSpan payload, std::string& xml) {
   const std::optional<bool> deleted = FlagU32(p + 8);
   const std::optional<bool> undone = FlagU32(p + 12);
   const std::uint16_t num_fmt = load_u16(p + 16);
-  if (row >= a1::kMaxRows || col >= a1::kMaxCols || !deleted || !undone) {
+  if (row >= a1::kMaxRows || col >= a1::kMaxCols) {
     return false;
   }
   ByteSpan cursor{p + kSlcHead, payload.size - kSlcHead};
@@ -169,18 +170,6 @@ bool KnownAttrs(const pugi::xml_node& node, std::initializer_list<std::string_vi
   return true;
 }
 
-/// A 0/1 xsd boolean attribute; nullopt for any other spelling.
-std::optional<bool> BoolAttr(const pugi::xml_node& node, const char* name) {
-  const std::string_view v = attr_str(node, name, "0");
-  if (v == "1" || v == "true") {
-    return true;
-  }
-  if (v == "0" || v == "false") {
-    return false;
-  }
-  return std::nullopt;
-}
-
 /// An optional u16 index attribute: kAbsentIndex when absent, nullopt when it does not fit below it.
 std::optional<std::uint16_t> IndexAttr(const pugi::xml_node& node, const char* name) {
   const pugi::xml_attribute attr = node.attribute(name);
@@ -200,8 +189,8 @@ bool EncodeInputCell(const pugi::xml_node& cell, std::vector<std::uint8_t>& out)
   }
   std::uint32_t row = 0;
   std::uint32_t col = 0;
-  const std::optional<bool> deleted = BoolAttr(cell, "deleted");
-  const std::optional<bool> undone = BoolAttr(cell, "undone");
+  const bool deleted = read_xsd_bool(cell, "deleted", false);
+  const bool undone = read_xsd_bool(cell, "undone", false);
   std::uint32_t num_fmt = 0;
   if (const pugi::xml_attribute attr = cell.attribute("numFmtId")) {
     const std::optional<std::uint32_t> v = parse_xml_u32_attr_strict(attr);
@@ -216,8 +205,8 @@ bool EncodeInputCell(const pugi::xml_node& cell, std::vector<std::uint8_t>& out)
   std::vector<std::uint8_t> payload;
   emit_u32(payload, row);
   emit_u32(payload, col);
-  emit_u32(payload, *deleted ? 1U : 0U);
-  emit_u32(payload, *undone ? 1U : 0U);
+  emit_u32(payload, deleted ? 1U : 0U);
+  emit_u32(payload, undone ? 1U : 0U);
   emit_u16(payload, static_cast<std::uint16_t>(num_fmt));
   emit_xlwidestring(payload, attr_str(cell, "val"));
   emit_record(out, kBrtSlc, payload);
@@ -228,8 +217,8 @@ bool EncodeScenario(const pugi::xml_node& scenario, std::vector<std::uint8_t>& o
   if (!KnownAttrs(scenario, {"name", "locked", "hidden", "count", "user", "comment"}) || !scenario.attribute("name")) {
     return false;
   }
-  const std::optional<bool> locked = BoolAttr(scenario, "locked");
-  const std::optional<bool> hidden = BoolAttr(scenario, "hidden");
+  const bool locked = read_xsd_bool(scenario, "locked", false);
+  const bool hidden = read_xsd_bool(scenario, "hidden", false);
   std::vector<pugi::xml_node> cells;
   for (const pugi::xml_node child : scenario.children()) {
     if (child.type() != pugi::node_element || std::string_view(child.name()) != "inputCells") {
@@ -238,13 +227,13 @@ bool EncodeScenario(const pugi::xml_node& scenario, std::vector<std::uint8_t>& o
     cells.push_back(child);
   }
   const std::optional<std::uint32_t> count = parse_xml_u32_attr_strict(scenario.attribute("count"));
-  if (!locked || !hidden || cells.size() > 0xFFFFU || (count && *count != cells.size())) {
+  if (cells.size() > 0xFFFFU || (count && *count != cells.size())) {
     return false;
   }
   std::vector<std::uint8_t> payload;
   emit_u16(payload, static_cast<std::uint16_t>(cells.size()));
-  const std::uint8_t flags[kSctHead - 2U] = {*locked ? std::uint8_t{1} : std::uint8_t{0}, 0, 0, 0,
-                                             *hidden ? std::uint8_t{1} : std::uint8_t{0}, 0, 0, 0};
+  const std::uint8_t flags[kSctHead - 2U] = {locked ? std::uint8_t{1} : std::uint8_t{0}, 0, 0, 0,
+                                             hidden ? std::uint8_t{1} : std::uint8_t{0}, 0, 0, 0};
   payload.insert(payload.end(), flags, flags + sizeof(flags));
   emit_xlwidestring(payload, attr_str(scenario, "name"));
   emit_xlnullablewidestring(payload, scenario.attribute("comment")

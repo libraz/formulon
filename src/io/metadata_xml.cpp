@@ -15,6 +15,7 @@
 #include "io/ooxml_defs.h"
 #include "io/rich_values.h"
 #include "io/xml_utils.h"
+#include "io/xsd_bool.h"
 #include "pugixml.hpp"
 
 namespace formulon {
@@ -35,9 +36,8 @@ bool StandardDynamicArrayBlock(const pugi::xml_node& bk) {
       ++count;
     }
   }
-  return count == 1U && local_name(props) == "dynamicArrayProperties" &&
-         std::string_view(props.attribute("fDynamic").value()) == "1" &&
-         std::string_view(props.attribute("fCollapsed").as_string("0")) == "0";
+  return count == 1U && local_name(props) == "dynamicArrayProperties" && read_xsd_bool(props, "fDynamic", false) &&
+         !read_xsd_bool(props, "fCollapsed", false);
 }
 
 // A counted element's `count`, when present, equals its element children.

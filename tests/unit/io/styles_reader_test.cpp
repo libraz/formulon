@@ -93,13 +93,13 @@ TEST(StylesReader, ReadsCellXfFields) {
   EXPECT_TRUE(result_or.value().cell_xfs[2].has_wrap_text);
 }
 
-TEST(StylesReader, CollapsesXmlWhitespaceAndAcceptsSignedLexicalForms) {
+TEST(StylesReader, CollapsesXmlWhitespaceInNumbersAndAcceptsSignedLexicalForms) {
   std::string xml(kXmlDecl);
   xml.append("<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">");
   // Two fonts so the lexically-parsed `fontId=" +1 "` names a real record.
   xml.append("<fonts count=\"2\"><font><sz val=\"11\"/></font><font><b/></font></fonts>");
   xml.append("<cellXfs count=\"1\"><xf fontId=\" +1 \" fillId=\"0\" borderId=\"0\" numFmtId=\" +14 \" ");
-  xml.append("applyFont=\" true \" quotePrefix=\" 0 \">");
+  xml.append("applyFont=\"true\" quotePrefix=\" 1 \">");
   xml.append("<alignment horizontal=\"center\" vertical=\"bottom\" wrapText=\" 0 \" ");
   xml.append("justifyLastLine=\" false \" textRotation=\" +255 \" indent=\" +7 \" ");
   xml.append("relativeIndent=\" +3 \" shrinkToFit=\" 0 \" readingOrder=\" +2 \"/></xf>");
@@ -111,6 +111,7 @@ TEST(StylesReader, CollapsesXmlWhitespaceAndAcceptsSignedLexicalForms) {
   EXPECT_EQ(xf.font_index, 1U);
   EXPECT_EQ(xf.num_fmt_id, 14U);
   EXPECT_TRUE(xf.apply_font);
+  // A padded boolean is not one of the four literals, so it reads as the default.
   EXPECT_FALSE(xf.quote_prefix);
   EXPECT_EQ(xf.horizontal_align, 2U);
   EXPECT_EQ(xf.vertical_align, 2U);
@@ -118,8 +119,9 @@ TEST(StylesReader, CollapsesXmlWhitespaceAndAcceptsSignedLexicalForms) {
   EXPECT_FALSE(xf.justify_last_line);
   EXPECT_TRUE(xf.has_horizontal_align);
   EXPECT_TRUE(xf.has_vertical_align);
-  EXPECT_TRUE(xf.has_wrap_text);
-  EXPECT_TRUE(xf.has_justify_last_line);
+  // Padded `wrapText` / `justifyLastLine` read as absent.
+  EXPECT_FALSE(xf.has_wrap_text);
+  EXPECT_FALSE(xf.has_justify_last_line);
   EXPECT_EQ(xf.text_rotation, 255U);
   EXPECT_EQ(xf.indent, 7U);
   EXPECT_EQ(xf.relative_indent, 3);
@@ -241,8 +243,6 @@ TEST(StylesReader, RejectsMalformedAlignmentAttributesWithContext) {
       "<alignment indent=\"256\"/>",
       "<alignment readingOrder=\"3\"/>",
       "<alignment relativeIndent=\"2147483648\"/>",
-      "<alignment wrapText=\"yes\"/>",
-      "<alignment wrapText=\"tr ue\"/>",
       "<alignment horizontal=\"sideways\"/>",
       "<alignment horizontal=\" center \"/>",
       "<alignment vertical=\" bottom \"/>",
@@ -264,6 +264,28 @@ TEST(StylesReader, RejectsMalformedAlignmentAttributesWithContext) {
     EXPECT_NE(result_or.error().context.find("section=cellXfs"), std::string::npos) << alignment;
     EXPECT_NE(result_or.error().context.find("index=0"), std::string::npos) << alignment;
   }
+}
+
+TEST(StylesReader, MalformedBooleanAttributesReadAsTheirSchemaDefault) {
+  std::string xml(kXmlDecl);
+  xml.append("<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">");
+  xml.append("<cellXfs count=\"1\"><xf applyFont=\"TRUE\" quotePrefix=\"yes\">");
+  xml.append("<alignment wrapText=\"yes\" shrinkToFit=\"tr ue\"/>");
+  xml.append("<protection locked=\"False\" hidden=\"\"/></xf></cellXfs></styleSheet>");
+
+  auto result_or = read_styles(Bytes(xml));
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  const CellXf& xf = result_or.value().cell_xfs[0];
+  EXPECT_FALSE(xf.apply_font);
+  EXPECT_FALSE(xf.quote_prefix);
+  EXPECT_FALSE(xf.wrap_text);
+  EXPECT_FALSE(xf.shrink_to_fit);
+  EXPECT_FALSE(xf.has_wrap_text);
+  EXPECT_FALSE(xf.has_shrink_to_fit);
+  EXPECT_FALSE(xf.has_locked);
+  EXPECT_FALSE(xf.has_hidden);
+  EXPECT_TRUE(xf.locked);
+  EXPECT_FALSE(xf.hidden);
 }
 
 TEST(StylesReader, NonFiniteFontSizeAndTintKeepTheirDefaults) {

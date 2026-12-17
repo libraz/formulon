@@ -25,6 +25,7 @@
 #include "io/xlsb/sheet_reader.h"
 #include "io/xlsb/table_records_internal.h"
 #include "io/xml_utils.h"
+#include "io/xsd_bool.h"
 #include "parser/ast_format.h"
 #include "parser/parser.h"
 #include "pugixml.hpp"
@@ -150,7 +151,7 @@ std::uint32_t DxfAttr(const Attrs& attrs, std::string_view name) {
 
 bool BoolAttr(const Attrs& attrs, std::string_view name) {
   const std::string* value = FindAttr(attrs, name);
-  return value != nullptr && parse_xml_bool(*value);
+  return value != nullptr && parse_xsd_bool(*value, false);
 }
 
 std::optional<std::string_view> NullableAttr(const Attrs& attrs, std::string_view name) {

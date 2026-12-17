@@ -79,15 +79,15 @@ Expected<void, Error> ParseItems(const pugi::xml_node& items_node, pivot::PivotF
       // Subtotal / grand-total / blank marker; not a real item, but kept so
       // its attributes survive.
       field->marker_items.push_back(
-          pivot::PivotMarkerItem{raw_xml(it), std::string(t), ordinal, attr_bool(it, "sd", true)});
+          pivot::PivotMarkerItem{raw_xml(it), std::string(t), ordinal, read_xsd_bool(it, "sd", true)});
       continue;
     }
     pivot::PivotItem entry;
-    entry.visible = !parse_xml_bool_attr(it.attribute("h"));
+    entry.visible = !read_xsd_bool(it.attribute("h"), false);
     entry.caption = it.attribute("n").as_string();
     entry.blank_caption = !it.attribute("n").empty() && entry.caption.empty();
-    entry.show_detail = attr_bool(it, "sd", true);
-    entry.calculated = attr_bool(it, "f", false);
+    entry.show_detail = read_xsd_bool(it, "sd", true);
+    entry.calculated = read_xsd_bool(it, "f", false);
     capture_unknown_attrs(it, {"x", "h", "t", "n", "sd", "f"}, entry.passthrough_attrs);
     if (pugi::xml_attribute x = it.attribute("x"); x) {
       const std::optional<std::uint32_t> cache_index = parse_xml_u32_attr_strict(x);
@@ -117,7 +117,7 @@ Expected<void, Error> ParsePivotFields(const pugi::xml_node& fields_node, pivot:
     // than being stamped `dataField="1"` on write.
     if (pugi::xml_attribute axis_attr = f.attribute("axis"); axis_attr) {
       field.axis = enum_from_name(kPivotAxisNames, axis_attr.as_string(), pivot::PivotAxis::Value);
-    } else if (attr_bool(f, "dataField", false)) {
+    } else if (read_xsd_bool(f, "dataField", false)) {
       field.axis = pivot::PivotAxis::Value;
     } else {
       field.axis = pivot::PivotAxis::None;
@@ -130,17 +130,17 @@ Expected<void, Error> ParsePivotFields(const pugi::xml_node& fields_node, pivot:
     }
     // `subtotalTop` defaults to true in OOXML (subtotals render above the
     // group). Only an explicit "0" moves them to the bottom.
-    field.subtotal_top = attr_bool(f, "subtotalTop", true);
+    field.subtotal_top = read_xsd_bool(f, "subtotalTop", true);
     // `defaultSubtotal` defaults to true in OOXML; only an explicit "0"
     // turns the implicit default subtotal off. The `*Subtotal` boolean
     // family selects custom subtotal functions; capture each present /
     // true attribute so a custom selection survives the round trip
     // instead of silently reverting to the default after save.
     if (pugi::xml_attribute ds = f.attribute("defaultSubtotal"); ds) {
-      field.default_subtotal = parse_xml_bool_attr(ds);
+      field.default_subtotal = read_xsd_bool(ds, field.default_subtotal);
     }
     for (const PivotSubtotalName& e : kPivotSubtotalNames) {
-      if (parse_xml_bool_attr(f.attribute(e.attr.data()))) {
+      if (read_xsd_bool(f.attribute(e.attr.data()), false)) {
         field.subtotal_fns.push_back(e.fn);
       }
     }
@@ -168,8 +168,8 @@ Expected<void, Error> ParsePivotFields(const pugi::xml_node& fields_node, pivot:
     // Preserve unmodelled `<pivotField>` attributes (`includeNewItemsInFilter`, ...) and children for verbatim
     // round-trip. `compact` / `outline` are the report form, which the writer derives from the table's layout;
     // `CaptureFormOverride` keeps them once the layout is known and they depart from it.
-    field.insert_blank_row = attr_bool(f, "insertBlankRow", false);
-    field.show_all = attr_bool(f, "showAll", true);
+    field.insert_blank_row = read_xsd_bool(f, "insertBlankRow", false);
+    field.show_all = read_xsd_bool(f, "showAll", true);
     capture_unknown_attrs(f, {"axis",          "dataField",      "name",
                               "numFmtId",      "subtotalTop",    "defaultSubtotal",
                               "sumSubtotal",   "countASubtotal", "avgSubtotal",
@@ -194,7 +194,7 @@ Expected<void, Error> ParsePivotFields(const pugi::xml_node& fields_node, pivot:
       for (pugi::xml_node child = ext.first_child(); child; child = child.next_sibling()) {
         elements += child.type() == pugi::node_element ? 1U : 0U;
       }
-      field.fill_down_labels = attr_bool(x14, "fillDownLabels", false);
+      field.fill_down_labels = read_xsd_bool(x14, "fillDownLabels", false);
       // The writer spells the element `x14:`; children under another prefix
       // would lose their binding.
       const bool foreign_children = std::string_view(x14.name()) != "x14:pivotField" && has_element_child(x14);
@@ -319,10 +319,10 @@ void CaptureFormOverride(const pugi::xml_node& node, pivot::PivotLayout layout, 
                          std::vector<std::pair<std::string, std::string>>& out) {
   const bool compact = layout == pivot::PivotLayout::Compact;
   const bool outline = layout != pivot::PivotLayout::Tabular;
-  bool matches = attr_bool(node, "compact", true) == compact && attr_bool(node, "outline", !root) == outline;
+  bool matches = read_xsd_bool(node, "compact", true) == compact && read_xsd_bool(node, "outline", !root) == outline;
   if (root) {
-    matches =
-        matches && attr_bool(node, "compactData", true) == compact && attr_bool(node, "outlineData", false) == outline;
+    matches = matches && read_xsd_bool(node, "compactData", true) == compact &&
+              read_xsd_bool(node, "outlineData", false) == outline;
   }
   if (matches) {
     return;
@@ -366,16 +366,16 @@ void ExtractAltText(pugi::xml_node extlst, pivot::PivotTable* table) {
 bool ReadHideValuesRow(const pugi::xml_node& extlst) {
   for (pugi::xml_node ext : extlst.children("ext")) {
     if (pugi::xml_node x14 = child_local(ext, "pivotTableDefinition"); x14) {
-      return attr_bool(x14, "hideValuesRow", false);
+      return read_xsd_bool(x14, "hideValuesRow", false);
     }
   }
   return false;
 }
 
-/// A boolean attribute that departs from `fallback`; nullopt when malformed or
+/// A boolean attribute that departs from `fallback`; nullopt when malformed (read as `fallback`) or
 /// spelled at its default, which the typed form could not reproduce.
 std::optional<bool> NonDefaultBool(const pugi::xml_attribute& attr, bool fallback) {
-  const std::optional<bool> v = parse_xsd_bool_strict(attr.value());
+  const std::optional<bool> v = parse_xsd_bool(attr.value());
   if (!v || *v == fallback) {
     return std::nullopt;
   }
@@ -630,18 +630,18 @@ void ReadRootAttributes(const pugi::xml_node& root, pivot::PivotTable& table) {
   // bottom (the model's column totals), `colGrandTotals` the column at the
   // right (the model's row totals).
   {
-    const bool bottom_row = attr_bool(root, "rowGrandTotals", true);
-    const bool right_col = attr_bool(root, "colGrandTotals", true);
+    const bool bottom_row = read_xsd_bool(root, "rowGrandTotals", true);
+    const bool right_col = read_xsd_bool(root, "colGrandTotals", true);
     table.set_grand_totals(/*rows=*/right_col, /*cols=*/bottom_row);
-    table.set_subtotal_hidden_items(attr_bool(root, "subtotalHiddenItems", false));
+    table.set_subtotal_hidden_items(read_xsd_bool(root, "subtotalHiddenItems", false));
   }
 
   // Report layout mode, provisionally from the table-level defaults Excel
   // gives new fields: `compact` (default true) wins over `outline` (default
   // false). The row fields' own attributes override it below.
   {
-    const bool compact = attr_bool(root, "compact", true);
-    const bool outline = attr_bool(root, "outline", false);
+    const bool compact = read_xsd_bool(root, "compact", true);
+    const bool outline = read_xsd_bool(root, "outline", false);
     table.set_layout(compact ? pivot::PivotLayout::Compact
                              : (outline ? pivot::PivotLayout::Outline : pivot::PivotLayout::Tabular));
   }
@@ -652,33 +652,33 @@ void ReadRootAttributes(const pugi::xml_node& root, pivot::PivotTable& table) {
   if (pugi::xml_attribute caption = root.attribute("grandTotalCaption"); caption) {
     table.set_grand_total_caption(std::string(caption.value()));
   }
-  table.set_auto_formatting(attr_bool(root, "useAutoFormatting", false));
-  table.set_enable_drill(attr_bool(root, "enableDrill", true));
-  table.set_show_error(attr_bool(root, "showError", false));
+  table.set_auto_formatting(read_xsd_bool(root, "useAutoFormatting", false));
+  table.set_enable_drill(read_xsd_bool(root, "enableDrill", true));
+  table.set_show_error(read_xsd_bool(root, "showError", false));
   if (pugi::xml_attribute attr = root.attribute("errorCaption"); attr) {
     table.set_error_caption(std::string(attr.value()));
   }
-  table.set_show_missing(attr_bool(root, "showMissing", true));
+  table.set_show_missing(read_xsd_bool(root, "showMissing", true));
   if (pugi::xml_attribute attr = root.attribute("missingCaption"); attr) {
     table.set_missing_caption(std::string(attr.value()));
   }
-  table.set_show_headers(attr_bool(root, "showHeaders", true));
-  table.set_show_drill(attr_bool(root, "showDrill", true));
-  table.set_print_drill(attr_bool(root, "printDrill", false));
-  table.set_show_data_tips(attr_bool(root, "showDataTips", true));
-  table.set_grid_drop_zones(attr_bool(root, "gridDropZones", false));
-  table.set_show_empty_row(attr_bool(root, "showEmptyRow", false));
-  table.set_show_empty_col(attr_bool(root, "showEmptyCol", false));
-  table.set_field_print_titles(attr_bool(root, "fieldPrintTitles", false));
-  table.set_item_print_titles(attr_bool(root, "itemPrintTitles", false));
-  table.set_show_data_drop_down(attr_bool(root, "showDataDropDown", true));
-  table.set_multiple_field_filters(attr_bool(root, "multipleFieldFilters", true));
-  table.set_preserve_formatting(attr_bool(root, "preserveFormatting", true));
-  table.set_merge_item(attr_bool(root, "mergeItem", false));
+  table.set_show_headers(read_xsd_bool(root, "showHeaders", true));
+  table.set_show_drill(read_xsd_bool(root, "showDrill", true));
+  table.set_print_drill(read_xsd_bool(root, "printDrill", false));
+  table.set_show_data_tips(read_xsd_bool(root, "showDataTips", true));
+  table.set_grid_drop_zones(read_xsd_bool(root, "gridDropZones", false));
+  table.set_show_empty_row(read_xsd_bool(root, "showEmptyRow", false));
+  table.set_show_empty_col(read_xsd_bool(root, "showEmptyCol", false));
+  table.set_field_print_titles(read_xsd_bool(root, "fieldPrintTitles", false));
+  table.set_item_print_titles(read_xsd_bool(root, "itemPrintTitles", false));
+  table.set_show_data_drop_down(read_xsd_bool(root, "showDataDropDown", true));
+  table.set_multiple_field_filters(read_xsd_bool(root, "multipleFieldFilters", true));
+  table.set_preserve_formatting(read_xsd_bool(root, "preserveFormatting", true));
+  table.set_merge_item(read_xsd_bool(root, "mergeItem", false));
   table.set_indent(attr_u32(root, "indent", 1U));
-  table.set_page_over_then_down(attr_bool(root, "pageOverThenDown", false));
+  table.set_page_over_then_down(read_xsd_bool(root, "pageOverThenDown", false));
   table.set_page_wrap(attr_u32(root, "pageWrap", 0U));
-  table.set_custom_list_sort(attr_bool(root, "customListSort", true));
+  table.set_custom_list_sort(read_xsd_bool(root, "customListSort", true));
   capture_unknown_attrs(root,
                         {"name",
                          "cacheId",
@@ -776,8 +776,8 @@ Expected<void, Error> ReadAxes(const pugi::xml_node& root, pivot::PivotTable& ta
     for (pugi::xml_node f = root.child("pivotFields").child("pivotField"); f;
          f = f.next_sibling("pivotField"), ++index) {
       if (index == table.row_field_order().front()) {
-        const bool compact = attr_bool(f, "compact", true);
-        const bool outline = attr_bool(f, "outline", true);
+        const bool compact = read_xsd_bool(f, "compact", true);
+        const bool outline = read_xsd_bool(f, "outline", true);
         table.set_layout(compact ? pivot::PivotLayout::Compact
                                  : (outline ? pivot::PivotLayout::Outline : pivot::PivotLayout::Tabular));
         break;
@@ -814,11 +814,11 @@ Expected<void, Error> ReadAxes(const pugi::xml_node& root, pivot::PivotTable& ta
 void ReadStyleInfo(const pugi::xml_node& child, pivot::PivotTable& table) {
   pivot::PivotStyleInfo info;
   info.name = child.attribute("name").as_string();
-  info.show_row_headers = child.attribute("showRowHeaders").as_bool(false);
-  info.show_col_headers = child.attribute("showColHeaders").as_bool(false);
-  info.show_row_stripes = child.attribute("showRowStripes").as_bool(false);
-  info.show_col_stripes = child.attribute("showColStripes").as_bool(false);
-  info.show_last_column = child.attribute("showLastColumn").as_bool(false);
+  info.show_row_headers = read_xsd_bool(child, "showRowHeaders", false);
+  info.show_col_headers = read_xsd_bool(child, "showColHeaders", false);
+  info.show_row_stripes = read_xsd_bool(child, "showRowStripes", false);
+  info.show_col_stripes = read_xsd_bool(child, "showColStripes", false);
+  info.show_last_column = read_xsd_bool(child, "showLastColumn", false);
   table.set_style_info(std::move(info));
 }
 

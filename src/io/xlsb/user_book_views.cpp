@@ -18,6 +18,7 @@
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_ids.h"
 #include "io/xlsb/record_writer.h"
+#include "io/xsd_bool.h"
 #include "pugixml.hpp"
 #include "sheet.h"
 #include "sheet_passthrough.h"
@@ -127,8 +128,7 @@ XmlCustomViewPlan plan_xml_custom_views(const Workbook& workbook) {
                                       EncodedView view;
                                       view.ok = ParseGuid(node.attribute("guid").value(), view.guid) &&
                                                 encode_book_view(node, view.records);
-                                      const std::string_view prints = node.attribute("includePrintSettings").value();
-                                      view.prints = prints != "0" && prints != "false";
+                                      view.prints = read_xsd_bool(node, "includePrintSettings", true);
                                       books.push_back(std::move(view));
                                     });
   const auto prints = [&books](const Guid& guid) {

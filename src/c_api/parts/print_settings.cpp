@@ -44,6 +44,7 @@
 #include "c_api/parts/xml_fragment.h"
 #include "io/ooxml/print_settings_parse.h"
 #include "io/xml_utils.h"
+#include "io/xsd_bool.h"
 #include "pugixml.hpp"
 #include "sheet.h"
 #include "utils/double_format.h"
@@ -132,6 +133,7 @@ using formulon::PageSetup;
 using formulon::Sheet;
 using formulon::SheetPrintSettings;
 using formulon::io::raw_xml;
+using formulon::io::read_xsd_bool;
 using formulon::io::ooxml::refresh_structured_views;
 using formulon::io::ooxml::set_chartsheet_orientation;
 
@@ -979,10 +981,10 @@ extern "C" fm_status_t fm_sheet_get_print_options(const fm_workbook_t* wb, size_
     return 0;
   }
   const pugi::xml_node root = doc.first_child();
-  out->grid_lines = root.attribute("gridLines").as_bool(false) ? 1 : 0;
-  out->headings = root.attribute("headings").as_bool(false) ? 1 : 0;
-  out->horizontal_centered = root.attribute("horizontalCentered").as_bool(false) ? 1 : 0;
-  out->vertical_centered = root.attribute("verticalCentered").as_bool(false) ? 1 : 0;
+  out->grid_lines = read_xsd_bool(root, "gridLines", false) ? 1 : 0;
+  out->headings = read_xsd_bool(root, "headings", false) ? 1 : 0;
+  out->horizontal_centered = read_xsd_bool(root, "horizontalCentered", false) ? 1 : 0;
+  out->vertical_centered = read_xsd_bool(root, "verticalCentered", false) ? 1 : 0;
   const EngagedAttr attrs[] = {
       {"gridLines", &out->has_grid_lines},
       {"headings", &out->has_headings},
@@ -1013,10 +1015,10 @@ extern "C" fm_status_t fm_sheet_get_header_footer(const fm_workbook_t* wb, size_
     return 0;
   }
   const pugi::xml_node root = doc.first_child();
-  out->different_odd_even = root.attribute("differentOddEven").as_bool(false) ? 1 : 0;
-  out->different_first = root.attribute("differentFirst").as_bool(false) ? 1 : 0;
-  out->scale_with_doc = root.attribute("scaleWithDoc").as_bool(true) ? 1 : 0;
-  out->align_with_margins = root.attribute("alignWithMargins").as_bool(true) ? 1 : 0;
+  out->different_odd_even = read_xsd_bool(root, "differentOddEven", false) ? 1 : 0;
+  out->different_first = read_xsd_bool(root, "differentFirst", false) ? 1 : 0;
+  out->scale_with_doc = read_xsd_bool(root, "scaleWithDoc", true) ? 1 : 0;
+  out->align_with_margins = read_xsd_bool(root, "alignWithMargins", true) ? 1 : 0;
   const EngagedAttr attrs[] = {
       {"differentOddEven", &out->has_different_odd_even},
       {"differentFirst", &out->has_different_first},

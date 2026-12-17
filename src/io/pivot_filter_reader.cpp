@@ -15,6 +15,7 @@
 #include "io/pivot_attr_names.h"
 #include "io/pivot_table_reader.h"
 #include "io/xml_utils.h"
+#include "io/xsd_bool.h"
 #include "io/xsd_double.h"
 #include "pivot/filter_engine.h"
 #include "pivot/pivot_table.h"
@@ -113,7 +114,7 @@ std::optional<pivot::FilterType> ParseFilterType(const pugi::xml_node& node) {
     }
     const auto type = static_cast<pivot::FilterType>(i);
     const pugi::xml_node top = node.child("autoFilter").child("filterColumn").child("top10");
-    if (attr_bool(top, "top", true)) {
+    if (read_xsd_bool(top, "top", true)) {
       return type;
     }
     switch (type) {

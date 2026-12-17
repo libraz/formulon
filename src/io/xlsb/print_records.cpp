@@ -19,6 +19,7 @@
 #include "io/xlsb/record_writer.h"
 #include "io/xlsb/sheet_properties_records.h"
 #include "io/xml_utils.h"
+#include "io/xsd_bool.h"
 #include "pugixml.hpp"
 #include "utils/resource_budget.h"
 
@@ -65,7 +66,7 @@ std::uint16_t PrintOptionsFlags(const std::string& xml) {
   pugi::xml_document doc;
   const pugi::xml_node node = ParseRoot(doc, xml, "printOptions");
   const auto bit = [&node](const char* name, bool fallback, std::uint32_t mask) {
-    return node.attribute(name).as_bool(fallback) ? mask : 0U;
+    return read_xsd_bool(node, name, fallback) ? mask : 0U;
   };
   const std::uint32_t flags = bit("gridLinesSet", true, kGridLinesSet) |
                               bit("horizontalCentered", false, kHorizontalCentered) |
@@ -106,7 +107,7 @@ std::uint32_t ErrorsOrdinal(std::string_view errors) {
 bool OnlyDeclinesPrinterDefaults(const pugi::xml_node& node) {
   const pugi::xml_attribute first = node.first_attribute();
   return first && !first.next_attribute() && std::string_view(first.name()) == "usePrinterDefaults" &&
-         !first.as_bool(true);
+         !read_xsd_bool(first, true);
 }
 
 void EmitPageSetup(std::vector<std::uint8_t>& dst, const std::string& xml) {
@@ -115,7 +116,9 @@ void EmitPageSetup(std::vector<std::uint8_t>& dst, const std::string& xml) {
   if (OnlyDeclinesPrinterDefaults(node)) {
     return;
   }
-  const auto bit = [&node](const char* name, std::uint32_t mask) { return node.attribute(name).as_bool() ? mask : 0U; };
+  const auto bit = [&node](const char* name, std::uint32_t mask) {
+    return read_xsd_bool(node, name, false) ? mask : 0U;
+  };
   const std::string_view comments = node.attribute("cellComments").value();
   std::uint32_t flags = bit("blackAndWhite", kBlackAndWhite) | bit("draft", kDraft) |
                         bit("useFirstPageNumber", kUseFirstPageNumber) |
@@ -225,7 +228,7 @@ void EmitHeaderFooter(std::vector<std::uint8_t>& dst, const std::string& xml) {
   pugi::xml_document doc;
   const pugi::xml_node node = ParseRoot(doc, xml, "headerFooter");
   const auto bit = [&node](const char* name, bool fallback, std::uint32_t mask) {
-    return node.attribute(name).as_bool(fallback) ? mask : 0U;
+    return read_xsd_bool(node, name, fallback) ? mask : 0U;
   };
   const std::uint32_t flags = bit("differentOddEven", false, kDifferentOddEven) |
                               bit("differentFirst", false, kDifferentFirst) | bit("scaleWithDoc", true, kScaleWithDoc) |

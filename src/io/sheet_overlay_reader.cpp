@@ -216,25 +216,12 @@ void ReadDataValidationEntry(const pugi::xml_node& dv, bool x14, std::vector<Dat
   // errorStyle
   v.error_style = enum_from_name(kDataValidationErrorStyleNames, attr_str(dv, "errorStyle"), std::uint8_t{0});
 
-  // Boolean attributes default to false: Excel omits allowBlank when it
-  // is off (the .xlsb twin's fAllowBlank bit is clear) and writes "1"
-  // when it is on.
-  v.allow_blank = false;
-  if (pugi::xml_attribute ab = dv.attribute("allowBlank"); ab) {
-    v.allow_blank = parse_xml_bool(ab.value());
-  }
-  if (pugi::xml_attribute sim = dv.attribute("showInputMessage"); sim) {
-    v.show_input_message = parse_xml_bool(sim.value());
-  }
-  if (pugi::xml_attribute sem = dv.attribute("showErrorMessage"); sem) {
-    v.show_error_message = parse_xml_bool(sem.value());
-  }
-  // `showDropDown` has inverted semantics: presence with a true value
-  // suppresses the arrow, so the user-facing `show_dropdown` is the
-  // negation of the raw attribute (absent/false attribute => shown).
-  if (pugi::xml_attribute sdd = dv.attribute("showDropDown"); sdd) {
-    v.show_dropdown = !parse_xml_bool(sdd.value());
-  }
+  // allowBlank / showInputMessage / showErrorMessage default to false.
+  v.allow_blank = read_xsd_bool(dv, "allowBlank", false);
+  v.show_input_message = read_xsd_bool(dv, "showInputMessage", false);
+  v.show_error_message = read_xsd_bool(dv, "showErrorMessage", false);
+  // `showDropDown` is inverted: a true value suppresses the arrow.
+  v.show_dropdown = !read_xsd_bool(dv, "showDropDown", false);
 
   v.error_title = attr_text(dv, "errorTitle");
   v.error_message = attr_text(dv, "error");

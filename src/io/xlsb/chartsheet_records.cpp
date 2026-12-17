@@ -21,6 +21,7 @@
 #include "io/xlsb/record_writer.h"
 #include "io/xlsb/sheet_properties_records.h"
 #include "io/xml_utils.h"
+#include "io/xsd_bool.h"
 #include "pugixml.hpp"
 #include "sheet.h"
 #include "sheet_layout.h"
@@ -110,7 +111,7 @@ struct SheetPrAttrs {
 
 SheetPrAttrs sheet_pr_attrs(const pugi::xml_node& sheet_pr) {
   SheetPrAttrs attrs;
-  attrs.published = sheet_pr.attribute("published").as_bool(true);
+  attrs.published = read_xsd_bool(sheet_pr, "published", true);
   attrs.code_name = sheet_pr.attribute("codeName").value();
   return attrs;
 }
@@ -194,7 +195,7 @@ std::optional<std::vector<std::uint8_t>> cs_prop_record(const pugi::xml_node& sh
     const pugi::xml_attribute tint = child.attribute("tint");
     const pugi::xml_attribute automatic = child.attribute("auto");
     const int selectors = (rgb ? 1 : 0) + (theme_index ? 1 : 0) + (indexed ? 1 : 0) + (automatic ? 1 : 0);
-    if (selectors > 1 || (tint && !theme_index) || (automatic && !automatic.as_bool())) {
+    if (selectors > 1 || (tint && !theme_index) || (automatic && !read_xsd_bool(automatic, false))) {
       return std::nullopt;
     }
     if (automatic) {
@@ -307,11 +308,11 @@ std::optional<std::vector<std::uint8_t>> cs_page_setup_record(const pugi::xml_no
       flags |= kPageLandscape;
     } else if (name == "orientation" && std::string_view(attr.value()) == "portrait") {
       // Portrait is the clear bit.
-    } else if (name == "blackAndWhite" && attr.as_bool()) {
+    } else if (name == "blackAndWhite" && read_xsd_bool(attr, false)) {
       flags |= kPageBlackAndWhite;
-    } else if (name == "draft" && attr.as_bool()) {
+    } else if (name == "draft" && read_xsd_bool(attr, false)) {
       flags |= kPageDraft;
-    } else if (name == "useFirstPageNumber" && attr.as_bool()) {
+    } else if (name == "useFirstPageNumber" && read_xsd_bool(attr, false)) {
       flags |= kPageUseFirstPage;
     } else if (local_name(attr.name()) == "id" && *attr.value() != '\0') {
       rid = attr.value();
@@ -414,9 +415,9 @@ std::optional<ChartsheetProtection> stated_protection(const pugi::xml_node& prot
   for (const pugi::xml_attribute attr : protection.attributes()) {
     const std::string_view name = attr.name();
     if (name == "content") {
-      out.content_locked = attr.as_bool();
+      out.content_locked = read_xsd_bool(attr, false);
     } else if (name == "objects") {
-      out.objects_locked = attr.as_bool();
+      out.objects_locked = read_xsd_bool(attr, false);
     } else if (name == "algorithmName") {
       out.algorithm_name = attr.value();
     } else if (name == "hashValue") {
@@ -609,9 +610,9 @@ ChartsheetView view_of(const StartTag& tag) {
       const bool whole = a1::parse_uint(attr.value, &pos, &value) && pos == attr.value.size();
       view.zoom_scale = whole ? valid_zoom(value) : SheetView::kDefaultZoomScale;
     } else if (attr.name == "zoomToFit") {
-      view.zoom_to_fit = parse_xml_bool(attr.value);
+      view.zoom_to_fit = parse_xsd_bool(attr.value, false);
     } else if (attr.name == "tabSelected") {
-      view.tab_selected = parse_xml_bool(attr.value);
+      view.tab_selected = parse_xsd_bool(attr.value, false);
     }
   }
   return view;
@@ -742,8 +743,8 @@ std::optional<ChartsheetProtection> chartsheet_protection_from_xml(std::string_v
     out.salt_value = child.attribute("saltValue").value();
     out.spin_count = attr_u32(child, "spinCount", 0U);
     out.legacy_password_hash = child.attribute("password").value();
-    out.content_locked = child.attribute("content").as_bool();
-    out.objects_locked = child.attribute("objects").as_bool();
+    out.content_locked = read_xsd_bool(child, "content", false);
+    out.objects_locked = read_xsd_bool(child, "objects", false);
     return out;
   }
   return std::nullopt;
@@ -1411,11 +1412,11 @@ Expected<ChartsheetBin, Error> chartsheet_records_from_xml(std::string_view xml,
     for (const pugi::xml_attribute attr : view.attributes()) {
       const std::string_view name = attr.name();
       if (name == "tabSelected") {
-        if (attr.as_bool()) {
+        if (read_xsd_bool(attr, false)) {
           flags |= kCsViewTabSelected;
         }
       } else if (name == "zoomToFit") {
-        if (attr.as_bool()) {
+        if (read_xsd_bool(attr, false)) {
           flags |= kCsViewZoomToFit;
         }
       } else if (name == "zoomScale") {
