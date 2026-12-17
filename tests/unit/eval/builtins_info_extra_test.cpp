@@ -79,8 +79,8 @@ TEST(BuiltinsInfoExtra, UnknownKeyIsValueError) {
   EXPECT_EQ(v.as_error(), ErrorCode::Value);
 }
 
-// backup/probes/bookloc-2026-11-11: Excel's current directory is the sandbox `.../Data/Documents/` of the
-// container the book is saved in, not the book's folder.
+// Mac Excel's current directory is the sandbox `.../Data/Documents/` of the container the book is saved in,
+// not the book's folder.
 TEST(BuiltinsInfoExtra, DirectoryIsTheContainerDocumentsFolder) {
   Workbook wb = Workbook::create();
   ASSERT_TRUE(static_cast<bool>(wb.set_location(WorkbookLocation{
