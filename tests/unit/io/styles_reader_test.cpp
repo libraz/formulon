@@ -270,7 +270,7 @@ TEST(StylesReader, NegativeTintIsKeptButNegativeFontSizeIsNot) {
   ASSERT_TRUE(static_cast<bool>(result_or)) << "read failed: " << result_or.error().message;
   ASSERT_EQ(result_or.value().fonts.size(), 1U);
   // ECMA-376 bounds `tint` to [-1.0, 1.0]; a darkening tint is ordinary.
-  EXPECT_DOUBLE_EQ(result_or.value().fonts[0].color.tint, -0.25);
+  EXPECT_EQ(result_or.value().fonts[0].color.tint, -8191.0 / 32767.0);
   EXPECT_DOUBLE_EQ(result_or.value().fonts[0].size, 11.0);
 }
 
@@ -289,7 +289,7 @@ TEST(StylesReader, ReadsColorSelectorsWithoutResolvingArgb) {
   ASSERT_EQ(table.fonts.size(), 1U);
   EXPECT_EQ(table.fonts[0].color.kind, ColorSpec::Kind::kTheme);
   EXPECT_EQ(table.fonts[0].color.theme, 3U);
-  EXPECT_DOUBLE_EQ(table.fonts[0].color.tint, 0.5);
+  EXPECT_EQ(table.fonts[0].color.tint, 16383.0 / 32767.0);
   ASSERT_EQ(table.fills.size(), 1U);
   EXPECT_EQ(table.fills[0].fg.kind, ColorSpec::Kind::kIndexed);
   EXPECT_EQ(table.fills[0].fg.indexed, 9U);
@@ -303,7 +303,7 @@ TEST(StylesReader, ReadsColorSelectorsWithoutResolvingArgb) {
   table.fills[0].fg_argb = 0xFF00FF00U;
   table.fills[0].bg_argb = 0xFF0000FFU;
   const std::string serialized = write_styles(table);
-  EXPECT_NE(serialized.find("<color theme=\"3\" tint=\"0.5\"/>"), std::string::npos);
+  EXPECT_NE(serialized.find("<color theme=\"3\" tint=\"0.499984740745262\"/>"), std::string::npos);
   EXPECT_NE(serialized.find("<fgColor indexed=\"9\"/>"), std::string::npos);
   EXPECT_NE(serialized.find("<bgColor auto=\"1\"/>"), std::string::npos);
   EXPECT_EQ(serialized.find("<color rgb=\"FFFFFFFF\"/>"), std::string::npos);

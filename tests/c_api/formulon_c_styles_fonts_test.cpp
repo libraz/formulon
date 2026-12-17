@@ -170,7 +170,7 @@ TEST(FormulonCApiStyles, AddFontDoesNotAliasAThemeColourOntoLiteralRgb) {
   // The theme record is untouched and still serialises as a theme colour.
   const std::string xml = formulon::io::write_styles(wb.handle->workbook().styles());
   EXPECT_NE(xml.find("<color theme=\"1\"/>"), std::string::npos);
-  EXPECT_NE(xml.find("<color theme=\"0\" tint=\"-0.25\"/>"), std::string::npos);
+  EXPECT_NE(xml.find("<color theme=\"0\" tint=\"-0.249977111117893\"/>"), std::string::npos);
 }
 
 TEST(FormulonCApiStyles, AddFontDistinguishesAnExplicitOffToggleFromAnAbsentOne) {

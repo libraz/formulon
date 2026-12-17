@@ -135,7 +135,7 @@ class PatchReader {
         return;
       }
     }
-    field(op, color_spec_from_c(value), out, name);
+    field(op, drawing_color_spec_from_c(value), out, name);
   }
 
   // A closed set the model keeps as its OOXML token; `tokens` is indexed by
@@ -258,7 +258,7 @@ inline formulon::DrawingColor drawing_color_from_c(PatchReader& r, const fm_draw
     r.fail(name.c_str(), why);
     return out;
   }
-  out.base = color_spec_from_c(value.base);
+  out.base = drawing_color_spec_from_c(value.base);
   if (value.transform_count == 0U) {
     return out;
   }

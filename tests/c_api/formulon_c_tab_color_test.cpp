@@ -53,7 +53,8 @@ TEST(FormulonCApiTabColor, ThemeIndexedAndAutoRoundTrip) {
   fm_color_t got = GetColor(wb.handle);
   EXPECT_EQ(got.kind, FM_COLOR_KIND_THEME);
   EXPECT_EQ(got.theme, 4U);
-  EXPECT_DOUBLE_EQ(got.tint, -0.25);
+  // A spreadsheet tint is held as trunc(tint * 32767) / 32767.
+  EXPECT_EQ(got.tint, -8191.0 / 32767.0);
 
   fm_color_t indexed{};
   indexed.kind = FM_COLOR_KIND_INDEXED;
@@ -124,7 +125,7 @@ TEST(FormulonCApiTabColor, SetSheetPrXmlWithAndWithoutTabColorSetsAndClears) {
   fm_color_t got = GetColor(wb.handle);
   EXPECT_EQ(got.kind, FM_COLOR_KIND_THEME);
   EXPECT_EQ(got.theme, 5U);
-  EXPECT_DOUBLE_EQ(got.tint, 0.5);
+  EXPECT_EQ(got.tint, 16383.0 / 32767.0);
   ASSERT_EQ(fm_sheet_set_sheet_pr_xml(wb.handle, 0, "<sheetPr codeName=\"S1\"/>"), 0);
   EXPECT_EQ(GetColor(wb.handle).kind, FM_COLOR_KIND_NONE);
 }

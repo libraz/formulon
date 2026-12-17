@@ -746,7 +746,7 @@ TEST(StylesWriter, RoundTripsThemeAndIndexedColors) {
   ASSERT_EQ(rt.fonts.size(), 1U);
   EXPECT_EQ(rt.fonts[0].color.kind, ColorSpec::Kind::kTheme);
   EXPECT_EQ(rt.fonts[0].color.theme, 1U);
-  EXPECT_DOUBLE_EQ(rt.fonts[0].color.tint, -0.25);
+  EXPECT_EQ(rt.fonts[0].color.tint, -8191.0 / 32767.0);
   ASSERT_EQ(rt.fills.size(), 1U);
   EXPECT_EQ(rt.fills[0].fg.kind, ColorSpec::Kind::kIndexed);
   EXPECT_EQ(rt.fills[0].fg.indexed, 64U);

@@ -283,7 +283,8 @@ class TabColorTests(unittest.TestCase):
             self.assertEqual(ws.get_tab_color(), Color(kind=ColorKind.RGB, argb=0xFF00FF00))
             theme = Color(kind=ColorKind.THEME, theme=4, tint=0.25)
             ws.set_tab_color(theme)
-            self.assertEqual(ws.get_tab_color(), theme)
+            # A spreadsheet tint is held as trunc(tint * 32767) / 32767.
+            self.assertEqual(ws.get_tab_color(), Color(kind=ColorKind.THEME, theme=4, tint=8191 / 32767))
             ws.set_tab_color(None)
             self.assertIsNone(ws.get_tab_color())
 

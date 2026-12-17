@@ -163,7 +163,7 @@ std::optional<std::string> sheet_pr_xml(ByteSpan payload) {
     head.append("><tabColor");
     append_xml_attr_uint(head, "theme", color[1]);
     if (tint != 0) {
-      append_xml_attr_number(head, "tint", static_cast<double>(tint) / kBrtColorTintScale);
+      append_xml_attr_number(head, "tint", static_cast<double>(tint) / kTintScale);
     }
     return head + "/></sheetPr>";
   }
@@ -214,7 +214,7 @@ std::optional<std::vector<std::uint8_t>> cs_prop_record(const pugi::xml_node& sh
     } else if (theme_index) {
       spec.kind = ColorSpec::Kind::kTheme;
       spec.theme = theme_index.as_uint();
-      spec.tint = tint.as_double();
+      spec.tint = quantize_tint(attr_f64(child, "tint", 0.0));
     }
     const std::array<std::uint8_t, 8> color = encode_tab_color(spec, theme);
     std::copy(color.begin(), color.end(), payload.begin() + kCsPropColorAt);

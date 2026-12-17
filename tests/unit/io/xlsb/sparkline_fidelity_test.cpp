@@ -145,7 +145,7 @@ TEST(XlsbSparklineFidelity, EditsOfAnXlsbLoadedGroupAreWritten) {
   EXPECT_DOUBLE_EQ(groups[0].manual_max, 9.5);
   EXPECT_EQ(groups[0].color_high.kind, ColorSpec::Kind::kTheme);
   EXPECT_EQ(groups[0].color_high.theme, 5U);
-  EXPECT_NEAR(groups[0].color_high.tint, -0.25, 1e-4);
+  EXPECT_EQ(groups[0].color_high.tint, -8191.0 / 32767.0);
   ASSERT_EQ(groups[0].items.size(), 2U);
   EXPECT_EQ(groups[0].items[1].formula, "Sheet1!C1:C6");
   EXPECT_EQ(groups[0].items[1].location, "H2");

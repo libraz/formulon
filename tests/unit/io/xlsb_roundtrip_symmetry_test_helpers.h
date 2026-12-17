@@ -63,7 +63,7 @@ inline void ExpectColorSpecEqual(const ColorSpec& xlsb, const ColorSpec& xlsx) {
       break;
     case ColorSpec::Kind::kTheme:
       EXPECT_EQ(xlsb.theme, xlsx.theme);
-      EXPECT_NEAR(xlsb.tint, xlsx.tint, 1e-9);
+      EXPECT_EQ(xlsb.tint, xlsx.tint);
       break;
     case ColorSpec::Kind::kIndexed:
       EXPECT_EQ(xlsb.indexed, xlsx.indexed);

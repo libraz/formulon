@@ -325,10 +325,7 @@ fm_color_t color_spec_to_c(const formulon::ColorSpec& src, std::uint32_t fallbac
   return out;
 }
 
-formulon::ColorSpec color_spec_from_c(const fm_color_t& src, std::uint32_t* out_argb) {
-  if (out_argb != nullptr) {
-    *out_argb = src.kind == FM_COLOR_KIND_RGB ? src.argb : 0U;
-  }
+formulon::ColorSpec drawing_color_spec_from_c(const fm_color_t& src) {
   formulon::ColorSpec out;
   if (src.kind == FM_COLOR_KIND_NONE) {
     return out;
@@ -338,6 +335,15 @@ formulon::ColorSpec color_spec_from_c(const fm_color_t& src, std::uint32_t* out_
   out.theme = src.theme;
   out.tint = src.tint;
   out.indexed = src.indexed;
+  return out;
+}
+
+formulon::ColorSpec color_spec_from_c(const fm_color_t& src, std::uint32_t* out_argb) {
+  if (out_argb != nullptr) {
+    *out_argb = src.kind == FM_COLOR_KIND_RGB ? src.argb : 0U;
+  }
+  formulon::ColorSpec out = drawing_color_spec_from_c(src);
+  out.tint = formulon::quantize_tint(out.tint);
   return out;
 }
 

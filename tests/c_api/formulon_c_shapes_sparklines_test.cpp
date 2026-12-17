@@ -990,7 +990,7 @@ TEST(FormulonCApiSparklines, AddReadUpdateReplaceRemoveAndReload) {
   EXPECT_EQ(out.color_series.argb, 0xFF336699U);
   EXPECT_EQ(out.color_negative.kind, FM_COLOR_KIND_THEME);
   EXPECT_EQ(out.color_negative.theme, 5U);
-  EXPECT_DOUBLE_EQ(out.color_negative.tint, -0.25);
+  EXPECT_EQ(out.color_negative.tint, -8191.0 / 32767.0);
   EXPECT_EQ(out.color_low.indexed, 12U);
   EXPECT_EQ(out.color_first.kind, FM_COLOR_KIND_AUTO);
   EXPECT_EQ(out.color_high.kind, FM_COLOR_KIND_NONE);

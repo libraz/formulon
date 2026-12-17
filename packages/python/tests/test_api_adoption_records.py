@@ -229,7 +229,7 @@ class StyleColourTests(unittest.TestCase):
         with Workbook.create_default() as wb:
             index = wb.ooxml.add_font(Font(name="Arial", color="#FF0000"))
             self.assertEqual(wb.ooxml.get_font(index).color, Color(kind=ColorKind.RGB, argb=0xFFFF0000))
-            theme = Color(kind=ColorKind.THEME, theme=4, tint=0.5)
+            theme = Color(kind=ColorKind.THEME, theme=4, tint=16383 / 32767)
             self.assertEqual(wb.ooxml.get_font(wb.ooxml.add_font(Font(name="Arial", color=theme))).color, theme)
             self.assertEqual(wb.ooxml.get_font(wb.ooxml.add_font(Font(name="Arial Black"))).color.kind, ColorKind.NONE)
 

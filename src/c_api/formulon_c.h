@@ -384,12 +384,17 @@ typedef enum {
  * with `fm_workbook_resolve_color`. A field documented as "None or Rgb"
  * (CF evaluation colours) never carries a selector, and its `argb` is the
  * colour as drawn. A chart text colour is "None, Rgb or Theme": Theme
- * (tint quantised to 1e-5) reads for a palette scheme colour with only a
- * luminance tint, Rgb as drawn for any other colour. A chart or shape paint
+ * reads for a palette scheme colour with only a luminance tint, and a chart
+ * text colour's Theme tint is quantised to 1e-5; Rgb as drawn for any other
+ * colour. A chart or shape paint
  * colour is an `fm_drawing_color_t`, whose `base` is None, Rgb or Theme.
  */
 typedef struct {
-  /** The theme tint from -1 (darker) to 1 (lighter); meaningful when `kind` is theme. */
+  /** The theme tint from -1 (darker) to 1 (lighter); meaningful when `kind` is theme. A spreadsheet colour
+   *  (cell, font, fill, border, conditional format, tab, sparkline) stores it as Excel does, a signed 16-bit
+   *  fraction of 32767 truncated toward zero, so a set tint reads back quantised (0.5 reads back as
+   *  16383/32767) and one that truncates to 0 reads back as 0. A chart or shape colour is not affected; see
+   *  the paragraph above for its 1e-5 quantisation. */
   double tint;
   /** The colour as 0xAARRGGBB; meaningful when `kind` is RGB. */
   uint32_t argb;
@@ -15342,7 +15347,8 @@ FM_API fm_status_t fm_workbook_save_theme(const fm_workbook_t* wb, uint8_t** out
 /**
  * @brief Resolves a colour specification to the 0xAARRGGBB Excel renders.
  *
- * Theme colours take `spec.tint`; indexed colours read the workbook's
+ * Theme colours take `spec.tint`, quantised as a stored spreadsheet tint is
+ * (truncated toward zero to a multiple of 1/32767); indexed colours read the workbook's
  * `<indexedColors>` over the built-in palette; `FM_COLOR_KIND_AUTO`,
  * `FM_COLOR_KIND_NONE` and the system indices 64 / 65 depend on `context`
  * (an `fm_color_context_t`). `*out_resolution` is an

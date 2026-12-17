@@ -762,7 +762,7 @@ TEST(SparklineFidelity, AddReplaceAndRemoveGroups) {
   EXPECT_EQ(groups[0].type, io::SparklineType::kColumn);
   EXPECT_TRUE(groups[0].negative);
   EXPECT_EQ(groups[0].color_series.rgb, 0xFF336699U);
-  EXPECT_DOUBLE_EQ(groups[0].color_negative.tint, 0.25);
+  EXPECT_EQ(groups[0].color_negative.tint, 8191.0 / 32767.0);
   ASSERT_EQ(groups[0].items.size(), 2U);
 
   xml = again.sheet(0).ext_lst_xml();

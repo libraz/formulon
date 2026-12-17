@@ -28,12 +28,24 @@ TEST(ColorSpecXml, RgbRoundTrips) {
   EXPECT_EQ(Write(spec), " rgb=\"FF336699\"");
 }
 
-TEST(ColorSpecXml, ThemeWithTintRoundTrips) {
+// A tint loads as Excel holds it, trunc(tint * 32767) / 32767, and saves in Excel's spelling of that value.
+TEST(ColorSpecXml, ThemeTintLoadsQuantisedAndSavesExcelText) {
   const ColorSpec spec = Read("<color theme=\"4\" tint=\"-0.25\"/>");
   EXPECT_EQ(spec.kind, ColorSpec::Kind::kTheme);
   EXPECT_EQ(spec.theme, 4U);
-  EXPECT_DOUBLE_EQ(spec.tint, -0.25);
-  EXPECT_EQ(Write(spec), " theme=\"4\" tint=\"-0.25\"");
+  EXPECT_EQ(spec.tint, -8191.0 / 32767.0);
+  EXPECT_EQ(Write(spec), " theme=\"4\" tint=\"-0.249977111117893\"");
+  const ColorSpec lighter = Read("<color theme=\"4\" tint=\"0.4\"/>");
+  EXPECT_EQ(lighter.tint, 13106.0 / 32767.0);
+  EXPECT_EQ(Write(lighter), " theme=\"4\" tint=\"0.39997558519241921\"");
+  EXPECT_EQ(Write(Read("<color theme=\"4\" tint=\"0.39997558519241921\"/>")),
+            " theme=\"4\" tint=\"0.39997558519241921\"");
+}
+
+TEST(ColorSpecXml, TintBelowOneStepLoadsAsNoTint) {
+  const ColorSpec spec = Read("<color theme=\"4\" tint=\"0.00003\"/>");
+  EXPECT_EQ(spec.tint, 0.0);
+  EXPECT_EQ(Write(spec), " theme=\"4\"");
 }
 
 TEST(ColorSpecXml, ThemeWithoutTintOmitsTint) {

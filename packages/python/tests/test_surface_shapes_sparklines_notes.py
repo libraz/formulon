@@ -538,7 +538,7 @@ class SparklineGroupTests(unittest.TestCase):
                 first, second = groups
                 self.assertEqual(first.type, SparklineType.COLUMN)
                 self.assertEqual((first.color_series.kind, first.color_series.argb), (1, 0xFF336699))
-                self.assertEqual((first.color_negative.theme, first.color_negative.tint), (5, -0.25))
+                self.assertEqual((first.color_negative.theme, first.color_negative.tint), (5, -8191 / 32767))
                 self.assertEqual(first.color_low.indexed, 12)
                 self.assertIsNone(first.color_high)
                 self.assertEqual((first.markers, first.high, first.negative), (True, False, True))

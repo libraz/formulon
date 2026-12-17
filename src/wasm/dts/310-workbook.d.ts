@@ -716,7 +716,8 @@ export interface Workbook {
    *  `StatusCode.IoXmlParse` when the workbook's theme part cannot be parsed. */
   saveTheme(): Uint8Array;
   /** Resolves a colour specification to ARGB against the theme and the
-   *  indexed palette; `context` decides what an automatic colour means. */
+   *  indexed palette; `context` decides what an automatic colour means. A theme tint is quantised as a
+   *  stored spreadsheet tint is. */
   resolveColor(spec: Color, context: ColorContext): ResolvedColor;
 
   /** Reads the workbook's `<workbookProtection>`; `null` when the workbook has none (one with every lock off is

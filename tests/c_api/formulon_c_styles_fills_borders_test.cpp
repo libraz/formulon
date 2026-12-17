@@ -62,7 +62,7 @@ TEST(FormulonCApiStyles, AddFillAndBorderDistinguishColourSpecifications) {
   EXPECT_NE(border_index, 1U);
 
   const std::string xml = formulon::io::write_styles(wb.handle->workbook().styles());
-  EXPECT_NE(xml.find("<fgColor theme=\"4\" tint=\"0.5\"/>"), std::string::npos);
+  EXPECT_NE(xml.find("<fgColor theme=\"4\" tint=\"0.499984740745262\"/>"), std::string::npos);
   EXPECT_NE(xml.find("<bgColor indexed=\"64\"/>"), std::string::npos);
 }
 
@@ -88,7 +88,8 @@ TEST(FormulonCApiStyles, SelectorColoursRemainAuthoritativeAcrossGetAddAndSaveLo
   ASSERT_EQ(fm_workbook_get_font_at(wb.handle, font_index, &got_font), 0);
   EXPECT_EQ(got_font.color.kind, static_cast<uint8_t>(FM_COLOR_KIND_THEME));
   EXPECT_EQ(got_font.color.theme, 3U);
-  EXPECT_DOUBLE_EQ(got_font.color.tint, 0.5);
+  // A spreadsheet tint is held as trunc(tint * 32767) / 32767.
+  EXPECT_EQ(got_font.color.tint, 16383.0 / 32767.0);
   std::uint32_t font_again = 0xFFFFFFFFU;
   ASSERT_EQ(fm_workbook_add_font(wb.handle, &got_font, &font_again), 0);
   EXPECT_EQ(font_again, font_index);
@@ -152,7 +153,7 @@ TEST(FormulonCApiStyles, SelectorColoursRemainAuthoritativeAcrossGetAddAndSaveLo
   ASSERT_EQ(fm_workbook_get_font_at(reloaded.handle, font_index, &reloaded_font), 0);
   EXPECT_EQ(reloaded_font.color.kind, static_cast<uint8_t>(FM_COLOR_KIND_THEME));
   EXPECT_EQ(reloaded_font.color.theme, 3U);
-  EXPECT_DOUBLE_EQ(reloaded_font.color.tint, 0.5);
+  EXPECT_EQ(reloaded_font.color.tint, 16383.0 / 32767.0);
   fm_fill_t reloaded_fill{};
   ASSERT_EQ(fm_workbook_get_fill_at(reloaded.handle, fill_index, &reloaded_fill), 0);
   EXPECT_EQ(reloaded_fill.foreground.kind, static_cast<uint8_t>(FM_COLOR_KIND_INDEXED));

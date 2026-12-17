@@ -357,7 +357,7 @@ TEST(StyleFidelity, GradientFillsAreModelled) {
   EXPECT_EQ(linear.gradient.stops[0].argb, 0xFFFF0000U);
   EXPECT_EQ(linear.gradient.stops[1].color.kind, ColorSpec::Kind::kTheme);
   EXPECT_EQ(linear.gradient.stops[1].color.theme, 4U);
-  EXPECT_EQ(linear.gradient.stops[1].color.tint, 0.5);
+  EXPECT_EQ(linear.gradient.stops[1].color.tint, 16383.0 / 32767.0);
 
   const FillRecord& path = styles.fills[3];
   ASSERT_TRUE(path.has_gradient);
@@ -383,7 +383,7 @@ TEST(StyleFidelity, GradientFillsSurviveResave) {
                "xl/styles.xml");
   EXPECT_TRUE(Has(xml,
                   "<gradientFill degree=\"90\"><stop position=\"0\"><color rgb=\"FFFF0000\"/></stop>"
-                  "<stop position=\"1\"><color theme=\"4\" tint=\"0.5\"/></stop></gradientFill>"))
+                  "<stop position=\"1\"><color theme=\"4\" tint=\"0.499984740745262\"/></stop></gradientFill>"))
       << xml;
   EXPECT_TRUE(Has(xml, "<gradientFill type=\"path\" left=\"0.5\" right=\"0.5\" top=\"0.25\" bottom=\"0.75\">")) << xml;
   EXPECT_TRUE(Has(xml, "<stop position=\"0.5\"><color rgb=\"FF00FF00\"/></stop>")) << xml;

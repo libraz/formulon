@@ -200,7 +200,7 @@ class StyleTests(unittest.TestCase):
                 self.assertEqual(reloaded.ooxml.add_dxf(reloaded_protection), protection_rule.dxf_index)
 
     def test_selector_colours_survive_get_add_identity_and_save_load(self) -> None:
-        theme = Color(kind=2, theme=3, tint=0.5)
+        theme = Color(kind=2, theme=3, tint=16383 / 32767)
         indexed = Color(kind=3, indexed=9)
         automatic = Color(kind=4)
         with Workbook.create_default() as wb:

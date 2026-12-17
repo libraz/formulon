@@ -14,6 +14,7 @@
 #include "gtest/gtest.h"
 #include "io/ooxml_writer.h"
 #include "io/styles_reader.h"
+#include "io/xlsb/brt_color.h"
 #include "io/xlsb/dxf_props.h"
 #include "io/xlsb/emission_plan.h"
 #include "io/xlsb/reader.h"
@@ -77,7 +78,7 @@ void ExpectSameColor(const ColorSpec& a, const ColorSpec& b, const std::string& 
       break;
     case ColorSpec::Kind::kTheme:
       EXPECT_EQ(a.theme, b.theme) << where;
-      EXPECT_NEAR(a.tint, b.tint, 1e-4) << where;
+      EXPECT_EQ(a.tint, b.tint) << where;
       break;
     case ColorSpec::Kind::kIndexed:
       EXPECT_EQ(a.indexed, b.indexed) << where;
@@ -439,6 +440,17 @@ TEST(XlsbStylesFidelity, EveryGradientStopIsWrittenAndThoseOverTheEngineCeilingF
     ASSERT_FALSE(static_cast<bool>(refused)) << in_dxf;
     EXPECT_EQ(refused.error().code, FormulonErrorCode::kSecurityResourceLimit);
     EXPECT_EQ(refused.error().context, "part=gradient_stops requested=1025 limit=1024");
+  }
+}
+
+// Excel stores a tint as trunc(tint * 32767), and every stored step survives load and save unchanged.
+TEST(BrtColorTint, StoresTruncatedTowardZeroAsExcelDoes) {
+  EXPECT_EQ(encode_brt_tint(0.5), 16383);
+  EXPECT_EQ(encode_brt_tint(-0.25), -8191);
+  EXPECT_EQ(encode_brt_tint(0.123455), 4045);
+  EXPECT_EQ(encode_brt_tint(0.00003), 0);
+  for (int raw = -32767; raw <= 32767; ++raw) {
+    ASSERT_EQ(encode_brt_tint(quantize_tint(static_cast<double>(raw) / kTintScale)), raw);
   }
 }
 

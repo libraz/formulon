@@ -412,7 +412,7 @@ test('selector colours survive get/add identity and save/load', async () => {
   const gotFont = wb.ooxml.getFont(font);
   assert.equal(gotFont.color.kind, 2);
   assert.equal(gotFont.color.theme, 3);
-  assert.equal(gotFont.color.tint, 0.5);
+  assert.equal(gotFont.color.tint, 16383 / 32767);
   const fontAgain = wb.ooxml.addFont(gotFont);
   assert.equal(fontAgain, font);
 

@@ -24,16 +24,13 @@ inline constexpr std::uint8_t kBrtColorTypeRgb = 2;
 inline constexpr std::uint8_t kBrtColorTypeTheme = 3;
 /// The system palette slot Excel writes beside an automatic colour.
 inline constexpr std::uint8_t kBrtColorAutoIndex = 0x40U;
-/// A tint is stored as a signed 16-bit fraction of this scale.
-inline constexpr double kBrtColorTintScale = 32767.0;
-
-/// Scales a tint to its stored i16 fraction; NaN stores no tint.
+/// Scales a tint to its stored i16 fraction, truncated toward zero as Excel
+/// stores it; NaN stores no tint.
 inline std::int16_t encode_brt_tint(double tint) {
   if (std::isnan(tint)) {
     return 0;
   }
-  return static_cast<std::int16_t>(
-      std::clamp(std::round(tint * kBrtColorTintScale), -kBrtColorTintScale, kBrtColorTintScale));
+  return static_cast<std::int16_t>(std::clamp(std::trunc(tint * kTintScale), -kTintScale, kTintScale));
 }
 
 /// Decodes the indexed (1), literal-RGB (2) and theme (3) `XColorType`
@@ -55,7 +52,7 @@ inline bool decode_brt_color_selector(std::uint8_t type, std::uint8_t index, std
     case kBrtColorTypeTheme:
       spec.kind = ColorSpec::Kind::kTheme;
       spec.theme = index;
-      spec.tint = static_cast<double>(static_cast<std::int16_t>(tint_raw)) / kBrtColorTintScale;
+      spec.tint = static_cast<double>(static_cast<std::int16_t>(tint_raw)) / kTintScale;
       return true;
     default:
       return false;

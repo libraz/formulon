@@ -192,7 +192,7 @@ class ColorSpecRoundTripTest(unittest.TestCase):
     CASES = (
         {"kind": 0, "argb": 0, "theme": 0, "indexed": 0, "tint": 0.0},
         {"kind": 1, "argb": 0xFF336699, "theme": 0, "indexed": 0, "tint": 0.0},
-        {"kind": 2, "argb": 0, "theme": 5, "indexed": 0, "tint": -0.25},
+        {"kind": 2, "argb": 0, "theme": 5, "indexed": 0, "tint": -8191 / 32767},
         {"kind": 3, "argb": 0, "theme": 0, "indexed": 12, "tint": 0.0},
         {"kind": 4, "argb": 0, "theme": 0, "indexed": 0, "tint": 0.0},
     )

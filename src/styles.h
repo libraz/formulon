@@ -13,6 +13,7 @@
 #define FORMULON_STYLES_H_
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -47,6 +48,15 @@ struct ColorSpec {
   double tint = 0.0;          ///< Theme tint (-1..1) when `kind == kTheme`.
   std::uint32_t indexed = 0;  ///< Palette index when `kind == kIndexed`.
 };
+
+/// A spreadsheet colour's tint is a signed 16-bit fraction of this scale.
+inline constexpr double kTintScale = 32767.0;
+
+/// A spreadsheet colour's tint as Excel holds it: truncated toward zero to a
+/// multiple of 1/32767. Chart and shape colours keep their own precision.
+inline double quantize_tint(double tint) {
+  return std::trunc(tint * kTintScale) / kTintScale;
+}
 
 /// One `<font>` entry inside `<fonts>`.
 ///

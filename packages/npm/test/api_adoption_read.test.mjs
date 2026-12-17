@@ -399,7 +399,8 @@ test('the tab colour takes a colour string or a Color and reads back a Color', (
     });
     const theme = { kind: formulon.ColorKind.Theme, argb: 0, theme: 4, tint: 0.5, indexed: 0 };
     ws.setTabColor(theme);
-    assert.deepEqual(ws.getTabColor(), theme);
+    // A spreadsheet tint is held as trunc(tint * 32767) / 32767.
+    assert.deepEqual(ws.getTabColor(), { ...theme, tint: 16383 / 32767 });
     ws.setTabColor(null);
     assert.equal(ws.getTabColor(), null);
     assert.throws(() => ws.setTabColor('red'), TypeError);

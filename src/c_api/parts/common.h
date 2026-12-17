@@ -341,10 +341,15 @@ constexpr std::uint32_t kMaxRangesPerCApiCall = 16384U;
 // `FM_COLOR_KIND_RGB` carrying that value.
 fm_color_t color_spec_to_c(const formulon::ColorSpec& src, std::uint32_t fallback_argb = 0U);
 
-// Inverse of `color_spec_to_c`. When `out_argb` is non-NULL it receives the
-// legacy ARGB field the record keeps beside the spec: `rgb` for
-// `FM_COLOR_KIND_RGB`, otherwise 0. The kind is not range-checked here.
+// Inverse of `color_spec_to_c` for a spreadsheet colour: the tint is
+// quantised as Excel holds it (`quantize_tint`). When `out_argb` is non-NULL
+// it receives the legacy ARGB field the record keeps beside the spec: `rgb`
+// for `FM_COLOR_KIND_RGB`, otherwise 0. The kind is not range-checked here.
 formulon::ColorSpec color_spec_from_c(const fm_color_t& src, std::uint32_t* out_argb = nullptr);
+
+// Inverse of `color_spec_to_c` for a chart or shape colour, whose tint keeps
+// its own precision. The kind is not range-checked here.
+formulon::ColorSpec drawing_color_spec_from_c(const fm_color_t& src);
 
 // Validates a required `const fm_cell_rect_t* ranges, size_t range_count`
 // list: at least one entry (`kInvalidArgument`), `ranges` non-NULL

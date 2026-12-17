@@ -20,7 +20,7 @@ ColorSpec read_color_spec(const pugi::xml_node& node) {
     spec.kind = ColorSpec::Kind::kTheme;
     spec.theme = theme.as_uint(0U);
     // Signed by design (ECMA-376 bounds it to [-1.0, 1.0]); attr_f64 rejects NaN and infinity.
-    spec.tint = attr_f64(node, "tint", 0.0);
+    spec.tint = quantize_tint(attr_f64(node, "tint", 0.0));
     return spec;
   }
   if (pugi::xml_attribute indexed = node.attribute("indexed"); indexed) {
