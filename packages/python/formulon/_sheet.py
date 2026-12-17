@@ -8317,6 +8317,9 @@ class SheetOoxml(_NoCopy):
         (api-conventions §5 rule 30); the engine preserves filter
         extensions verbatim rather than validating them in detail.
 
+        Elements under a prefix bound to the SpreadsheetML namespace are stored, and read back, in
+        Excel's unprefixed spelling; a root in another namespace is refused with ``InvalidArgumentError``.
+
         In automatic calculation mode, this edit can calculate before returning.
 
         Raises:
@@ -8345,6 +8348,9 @@ class SheetOoxml(_NoCopy):
         unless the sheet already has a printerSettings part, because the
         reference would otherwise dangle and Excel would repair the file.
 
+        Elements under a prefix bound to the SpreadsheetML namespace are stored, and read back, in
+        Excel's unprefixed spelling; a root in another namespace is refused with ``InvalidArgumentError``.
+
         Raises:
           SecurityError: when the fragment is over 4 KiB.
         """
@@ -8363,6 +8369,9 @@ class SheetOoxml(_NoCopy):
         Replace the sheet's ``<pageMargins>`` element; ``None`` removes it and ``""`` is refused
         with ``InvalidArgumentError`` (api-conventions §5 rule 30).
 
+        Elements under a prefix bound to the SpreadsheetML namespace are stored, and read back, in
+        Excel's unprefixed spelling; a root in another namespace is refused with ``InvalidArgumentError``.
+
         Raises:
           SecurityError: when the fragment is over 4 KiB.
         """
@@ -8380,6 +8389,9 @@ class SheetOoxml(_NoCopy):
 
         Replace the sheet's ``<printOptions>`` element; ``None`` removes it and ``""`` is refused
         with ``InvalidArgumentError`` (api-conventions §5 rule 30).
+
+        Elements under a prefix bound to the SpreadsheetML namespace are stored, and read back, in
+        Excel's unprefixed spelling; a root in another namespace is refused with ``InvalidArgumentError``.
 
         Raises:
           SecurityError: when the fragment is over 4 KiB.
@@ -8402,6 +8414,9 @@ class SheetOoxml(_NoCopy):
         ``<oddHeader>&amp;C...</oddHeader>``. Pass decoded text to
         :meth:`Sheet.update_header_footer` instead to let the engine escape it.
 
+        Elements under a prefix bound to the SpreadsheetML namespace are stored, and read back, in
+        Excel's unprefixed spelling; a root in another namespace is refused with ``InvalidArgumentError``.
+
         Raises:
           SecurityError: when the fragment is over 64 KiB.
         """
@@ -8422,6 +8437,9 @@ class SheetOoxml(_NoCopy):
         with ``InvalidArgumentError`` (api-conventions §5 rule 30). On a chartsheet the ``published`` and
         ``codeName`` attributes and the ``tabColor`` child take effect; any other attribute or child is refused
         with ``InvalidArgumentError``, naming it.
+
+        Elements under a prefix bound to the SpreadsheetML namespace are stored, and read back, in
+        Excel's unprefixed spelling; a root in another namespace is refused with ``InvalidArgumentError``.
 
         Raises:
           SecurityError: when the fragment is over 8 KiB.

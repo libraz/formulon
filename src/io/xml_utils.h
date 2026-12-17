@@ -163,6 +163,13 @@ void canonicalize_namespace_prefixes(pugi::xml_document& doc, std::string_view d
 /// towards true (text that merely looks like a declaration).
 bool declares_respelled_namespace(std::string_view xml, std::string_view default_uri);
 
+/// True when the attribute name `name` declares a namespace (`xmlns` or
+/// `xmlns:p`) rather than naming an attribute; a respelled fragment keeps the
+/// declaration on its root.
+inline bool is_namespace_declaration(std::string_view name) {
+  return name.substr(0, 5) == "xmlns" && (name.size() == 5U || name[5] == ':');
+}
+
 using formulon::append_xml_number;
 
 /// Parses a non-negative decimal integer attribute body. Missing, empty,

@@ -54,6 +54,9 @@ constexpr std::uint16_t kWsPropShowOutlineSymbols = 0x0400U;
 /// The `<sheetPr>` members BrtWsProp writes from the model; any other member or value is reported as deferred.
 bool IsWrittenSheetPrAttribute(std::string_view element, const pugi::xml_attribute& attr) {
   const std::string_view name = attr.name();
+  if (is_namespace_declaration(name)) {
+    return true;
+  }
   if (element == "sheetPr") {
     // filterMode is derived from the AutoFilter rather than read from the attribute.
     return name == "codeName" || name == "filterMode";

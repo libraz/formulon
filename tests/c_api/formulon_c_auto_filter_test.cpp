@@ -519,6 +519,34 @@ TEST(FormulonCApiAutoFilter, OpaqueFilterStaysOnTheXmlView) {
   EXPECT_STREQ(view, xml);
 }
 
+TEST(FormulonCApiAutoFilter, PrefixedFragmentReadsAsExcelsSpelling) {
+  const auto view_after = [](const std::string& xml) {
+    WorkbookGuard wb;
+    EXPECT_EQ(fm_workbook_create_default(&wb.handle), 0);
+    EXPECT_EQ(fm_sheet_set_auto_filter_xml(wb.handle, 0, xml.c_str()), 0) << xml << ": " << fm_get_last_error_message();
+    const char* view = nullptr;
+    EXPECT_EQ(fm_sheet_get_auto_filter_xml(wb.handle, 0, &view), 0);
+    return view == nullptr ? std::string() : std::string(view);
+  };
+  const std::string excel = view_after(
+      "<autoFilter ref=\"A1:B5\"><filterColumn colId=\"1\"><filters><filter val=\"x\"/></filters>"
+      "</filterColumn></autoFilter>");
+  EXPECT_NE(excel.find("filterColumn"), std::string::npos) << excel;
+  // The respelled declaration stays on the root, after the modelled attributes.
+  std::string expected = excel;
+  const std::string ref = "<autoFilter ref=\"A1:B5\"";
+  ASSERT_EQ(expected.rfind(ref, 0), 0U) << excel;
+  expected.insert(ref.size(), " xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"");
+  EXPECT_EQ(view_after("<s:autoFilter xmlns:s=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" "
+                       "ref=\"A1:B5\"><s:filterColumn colId=\"1\"><s:filters><s:filter val=\"x\"/></s:filters>"
+                       "</s:filterColumn></s:autoFilter>"),
+            expected);
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  EXPECT_EQ(fm_sheet_set_auto_filter_xml(wb.handle, 0, "<autoFilter xmlns=\"urn:foreign\" ref=\"A1:B5\"/>"),
+            kInvalidArgument);
+}
+
 TEST(FormulonCApiAutoFilter, TableFilterAppliesAndRoundTrips) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);

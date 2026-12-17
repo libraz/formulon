@@ -6574,8 +6574,11 @@ FM_API fm_status_t fm_pagination_get_page_at(const fm_pagination_t* pagination, 
  *
  * The engine stores these five elements verbatim and re-emits them on save,
  * so what comes back is what the file stated (or what the matching setter
- * last stored), not a re-serialisation of a partial model. A sheet that
- * declares no such element yields an empty string, never NULL.
+ * last stored), not a re-serialisation of a partial model. A fragment set
+ * with SpreadsheetML elements under a namespace prefix comes back in Excel's
+ * unprefixed spelling; one already in that spelling comes back byte for
+ * byte. A sheet that declares no such element yields an empty string, never
+ * NULL.
  *
  * `*out_xml` is a read-scratch-backed view: valid until the next successful
  * scratch-backed read, any mutation, or handle destruction on the same
@@ -6593,10 +6596,12 @@ FM_API fm_status_t fm_sheet_get_page_setup_xml(const fm_workbook_t* wb, size_t s
  * @brief Replaces a worksheet print-settings element with raw XML.
  *
  * `xml` must be exactly one well-formed element whose root name matches the
- * entry point (`pageSetup` here). A prefixed root (`<x:pageSetup/>`) is
- * rejected: the fragment is spliced into the worksheet unchanged, and a
- * prefix lifted out of its original namespace context would not bind there.
- * Content the engine does not model is preserved as-is.
+ * entry point (`pageSetup` here) in the SpreadsheetML namespace. Every
+ * print-settings setter respells prefixes bound to SpreadsheetML to Excel's
+ * unprefixed form before storing, as a file's parts are read; a root in
+ * another namespace, or under a prefix the fragment does not declare
+ * (`<x:pageSetup/>`), names the wrong root. Content the engine does not
+ * model is preserved as-is.
  *
  * `NULL` removes the element and resets the structured views it
  * feeds (orientation / paper size / scale / fit-to-width / fit-to-height)
@@ -12029,13 +12034,16 @@ FM_API fm_status_t fm_sheet_get_auto_filter_xml(const fm_workbook_t* wb, size_t 
  * complete `<autoFilter ...>` fragment, so an empty string is refused
  * (api-conventions §5 rule 30); detailed schema validation remains
  * with Excel/OOXML consumers because filter extensions are intentionally
- * preserved verbatim by the engine.
+ * preserved verbatim by the engine. Prefixes bound to SpreadsheetML are
+ * respelled to Excel's unprefixed form, and a root in another namespace is
+ * refused.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success; `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` is `NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) for an empty or malformed fragment.
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) for an empty or malformed fragment, or one whose root is not
+ *           `autoFilter` in the SpreadsheetML namespace.
  */
 FM_API fm_status_t fm_sheet_set_auto_filter_xml(fm_workbook_t* wb, size_t sheet_index, const char* xml);
 

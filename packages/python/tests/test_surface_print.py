@@ -48,6 +48,20 @@ class PrintSettingsTests(unittest.TestCase):
                     wb.sheet(0).ooxml.set_page_setup_xml(bad)
             self.assertIsNone(wb.sheet(0).ooxml.get_page_setup_xml())
 
+    def test_prefixed_fragment_is_stored_in_excels_spelling(self) -> None:
+        main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+        with Workbook.create_default() as wb:
+            ooxml = wb.sheet(0).ooxml
+            ooxml.set_sheet_pr_xml(f'<sheetPr xmlns:s="{main}"><s:outlinePr summaryBelow="0"/></sheetPr>')
+            self.assertEqual(
+                ooxml.get_sheet_pr_xml(), f'<sheetPr xmlns="{main}"><outlinePr summaryBelow="0"/></sheetPr>'
+            )
+            with self.assertRaises(FormulonError):
+                ooxml.set_sheet_pr_xml('<sheetPr xmlns="urn:foreign"/>')
+            self.assertEqual(
+                ooxml.get_sheet_pr_xml(), f'<sheetPr xmlns="{main}"><outlinePr summaryBelow="0"/></sheetPr>'
+            )
+
     def test_fit_to_page_keeps_the_rest_of_sheet_pr(self) -> None:
         with Workbook.create_default() as wb:
             wb.sheet(0).ooxml.set_sheet_pr_xml('<sheetPr codeName="Sheet1"><tabColor argb="FFFF0000"/></sheetPr>')

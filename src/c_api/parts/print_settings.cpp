@@ -34,6 +34,7 @@
 #include <iterator>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "c_api/formulon_c.h"
@@ -184,6 +185,7 @@ fm_status_t set_fragment(fm_workbook_t* wb, std::size_t sheet_index, const Fragm
     return rc;
   }
   const std::string_view fragment(xml != nullptr ? xml : "");
+  std::string stored;
   if (xml != nullptr) {
     // Size before structure: the parser is the part a hostile fragment
     // would exercise, so it must not see one the engine would reject
@@ -196,23 +198,30 @@ fm_status_t set_fragment(fm_workbook_t* wb, std::size_t sheet_index, const Fragm
     if (auto rc = check_utf8(fragment, "element", slot.element); rc != 0) {
       return rc;
     }
-    const FragmentValidation validation = validate_single_element_fragment(fragment, slot.element);
+    FragmentValidation validation = validate_single_element_fragment(fragment, slot.element);
     if (!validation.valid) {
       return invalid_argument("xml fragment is not a valid element",
                               "element=" + std::string(slot.element) + " " + validation.context);
     }
+    // Respelling a prefix can lengthen the text.
+    if (!fragment_within_size_limit(validation.canonical, slot.limit_bytes)) {
+      return set_binding_error(formulon::FormulonErrorCode::kSecurityResourceLimit,
+                               "XML fragment exceeds the size limit",
+                               formulon::limit_context(slot.part, validation.canonical.size(), slot.limit_bytes));
+    }
+    stored = std::move(validation.canonical);
   }
   Sheet& sheet = wb->workbook().sheet(sheet_index);
   if (sheet.kind() == formulon::SheetKind::kChartsheet) {
     if (slot.element == "pageSetup") {
-      return set_chartsheet_page_setup(sheet.mutable_print_settings(), fragment, sheet_index);
+      return set_chartsheet_page_setup(sheet.mutable_print_settings(), stored, sheet_index);
     }
     if (slot.element == "sheetPr") {
-      return set_chartsheet_sheet_pr(sheet.mutable_print_settings(), fragment, sheet_index);
+      return set_chartsheet_sheet_pr(sheet.mutable_print_settings(), stored, sheet_index);
     }
   }
   SheetPrintSettings& print = sheet.mutable_print_settings();
-  print.*slot.member = std::string(fragment);
+  print.*slot.member = std::move(stored);
   refresh_structured_views(slot.element, print.*slot.member, print);
   return 0;
 }
@@ -305,7 +314,8 @@ fm_status_t set_chartsheet_page_setup(SheetPrintSettings& print, std::string_vie
   }
   for (const pugi::xml_node side : {wanted, current}) {
     for (const pugi::xml_attribute attr : side.attributes()) {
-      if (!is_chartsheet_page_attr(attr.name()) && differs(attr.name(), "")) {
+      if (!is_chartsheet_page_attr(attr.name()) && !formulon::io::is_namespace_declaration(attr.name()) &&
+          differs(attr.name(), "")) {
         return refuse_chartsheet_page_value("xml", attr.name(), attr.name(), true, sheet_index);
       }
     }
@@ -336,7 +346,8 @@ fm_status_t set_chartsheet_sheet_pr(SheetPrintSettings& print, std::string_view 
   }
   const pugi::xml_node root = doc.first_child();
   for (const pugi::xml_attribute attr : root.attributes()) {
-    if (std::string_view(attr.name()) != "published" && std::string_view(attr.name()) != "codeName") {
+    const std::string_view name(attr.name());
+    if (name != "published" && name != "codeName" && !formulon::io::is_namespace_declaration(name)) {
       return refuse_chartsheet_page_value("xml", attr.name(), attr.name(), false, sheet_index);
     }
   }

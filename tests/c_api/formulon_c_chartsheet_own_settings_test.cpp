@@ -535,6 +535,30 @@ TEST(FormulonCApiChartsheetOwnSettings, SheetPrTabColorAppliesAsTheColorSetterDo
   EXPECT_EQ(color.kind, FM_COLOR_KIND_NONE);
 }
 
+TEST(FormulonCApiChartsheetOwnSettings, PrefixedFragmentsApplyAsExcelsSpellingDoes) {
+  WorkbookGuard wb;
+  Load("cs_code_name", "xlsx", &wb);
+  ASSERT_NE(wb.handle, nullptr);
+  ASSERT_EQ(
+      fm_sheet_set_sheet_pr_xml(wb.handle, kChartsheet,
+                                "<s:sheetPr xmlns:s=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" "
+                                "codeName=\"ChartA\"><s:tabColor theme=\"4\"/></s:sheetPr>"),
+      0)
+      << fm_get_last_error_message();
+  fm_color_t color = fm_color_t{};
+  ASSERT_EQ(fm_sheet_get_tab_color(wb.handle, kChartsheet, &color), 0);
+  EXPECT_EQ(color.kind, FM_COLOR_KIND_THEME);
+  EXPECT_EQ(color.theme, 4U);
+  ASSERT_EQ(fm_sheet_set_page_setup_xml(wb.handle, kChartsheet,
+                                        "<s:pageSetup xmlns:s=\"http://schemas.openxmlformats.org/spreadsheetml/2006/"
+                                        "main\" paperSize=\"9\" orientation=\"landscape\"/>"),
+            0)
+      << fm_get_last_error_message();
+  fm_page_setup_t setup = FM_STRUCT_INIT(fm_page_setup_t);
+  ASSERT_EQ(fm_sheet_get_page_setup(wb.handle, kChartsheet, &setup), 0);
+  EXPECT_EQ(setup.orientation, FM_PAGE_ORIENTATION_LANDSCAPE);
+}
+
 TEST(FormulonCApiChartsheetOwnSettings, SheetPrRefusesWhatAChartsheetDoesNotStore) {
   WorkbookGuard wb;
   Load("cs_code_name", "xlsx", &wb);

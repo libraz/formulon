@@ -807,15 +807,16 @@ extern "C" fm_status_t fm_sheet_set_auto_filter_xml(fm_workbook_t* wb, size_t sh
     return rc;
   }
   // NULL removes the AutoFilter; an empty string is not one element.
-  const std::string fragment = text_or_empty(xml);
+  std::string fragment = text_or_empty(xml);
   if (xml != nullptr) {
     if (auto rc = check_utf8(fragment, "element=autoFilter"); rc != 0) {
       return rc;
     }
-    const FragmentValidation validation = validate_single_element_fragment(fragment, "autoFilter");
+    FragmentValidation validation = validate_single_element_fragment(fragment, "autoFilter");
     if (!validation.valid) {
       return invalid_argument("xml is not a valid autoFilter element", validation.context);
     }
+    fragment = std::move(validation.canonical);
   }
   if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
     return gate;

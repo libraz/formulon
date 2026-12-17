@@ -7,7 +7,9 @@
 // the engine confirms only that what arrived is one complete, well-formed
 // element with the expected name — schema validation belongs to Excel and
 // other OOXML consumers, and rejecting content the engine merely does not
-// model would defeat the point of a passthrough.
+// model would defeat the point of a passthrough. Namespace prefixes are
+// respelled as a part read from a file is, so the stored text matches the
+// readers' and the XLSB writer's exact names whatever spelling arrived.
 //
 // The check runs at set time rather than at save time on purpose: a
 // fragment that cannot be emitted must not be storable, or the caller
@@ -30,19 +32,21 @@ namespace parts {
 struct FragmentValidation {
   bool valid = false;
   std::string context;
+  /// The text to store: `fragment` itself unless a prefix was respelled;
+  /// empty when `!valid`.
+  std::string canonical;
 };
 
 /// Validates that `fragment` parses as exactly one top-level element named
-/// `expected_name`.
+/// `expected_name` in the SpreadsheetML namespace, after its prefixes are
+/// respelled by `io::canonicalize_namespace_prefixes` with SpreadsheetML
+/// as the default namespace.
 ///
 /// Rejects: a parse failure, a top-level node that is not an element
 /// (declaration, comment, processing instruction, doctype), more than one
-/// top-level element, and a root whose name differs from `expected_name`.
-///
-/// The name comparison is exact, so a prefixed root (`<x:pageSetup/>`) is
-/// rejected: pugixml reports `name()` with the prefix attached, and a
-/// fragment lifted out of its namespace context would serialise into the
-/// worksheet with a prefix that no longer binds.
+/// top-level element, and a root whose respelled name differs from
+/// `expected_name`: a root in another namespace, or under a prefix the
+/// fragment does not declare (`<x:pageSetup/>`).
 ///
 /// An empty `fragment` is the caller's "remove this element" signal and is
 /// never passed here — entry points short-circuit before calling.

@@ -169,6 +169,90 @@ TEST(FormulonCApiPrintSettings, RejectsMalformedFragments) {
   }
 }
 
+TEST(FormulonCApiPrintSettings, PrefixedFragmentsAreStoredInExcelSpelling) {
+  using Setter = fm_status_t (*)(fm_workbook_t*, size_t, const char*);
+  using Getter = fm_status_t (*)(const fm_workbook_t*, size_t, const char**);
+  struct Case {
+    Setter set;
+    Getter get;
+    const char* element;
+    const char* attrs;  ///< Attributes and content of the element, shared by every spelling.
+    const char* body;
+  };
+  const Case cases[] = {
+      {fm_sheet_set_page_setup_xml, fm_sheet_get_page_setup_xml, "pageSetup", " orientation=\"landscape\"", ""},
+      {fm_sheet_set_page_margins_xml, fm_sheet_get_page_margins_xml, "pageMargins",
+       " left=\"1\" right=\"1\" top=\"1\" bottom=\"1\" header=\"0.5\" footer=\"0.5\"", ""},
+      {fm_sheet_set_print_options_xml, fm_sheet_get_print_options_xml, "printOptions", " gridLines=\"1\"", ""},
+      {fm_sheet_set_header_footer_xml, fm_sheet_get_header_footer_xml, "headerFooter", "",
+       "<P:oddHeader>&amp;CPage &amp;amp; Co</P:oddHeader>"},
+      {fm_sheet_set_sheet_pr_xml, fm_sheet_get_sheet_pr_xml, "sheetPr", "", "<P:outlinePr summaryBelow=\"0\"/>"},
+  };
+  const std::string main_ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+  const auto spell = [](std::string text, const std::string& prefix) {
+    for (std::size_t at = text.find("P:"); at != std::string::npos; at = text.find("P:", at + prefix.size())) {
+      text.replace(at, 2U, prefix);
+    }
+    return text;
+  };
+  const auto stored = [](const Case& c, fm_workbook_t* wb) {
+    const char* xml = nullptr;
+    EXPECT_EQ(c.get(wb, 0, &xml), 0) << c.element;
+    return xml == nullptr ? std::string() : std::string(xml);
+  };
+  for (const Case& c : cases) {
+    const std::string element(c.element);
+    const std::string close = std::string(c.body).empty() ? "/>" : ">" + spell(c.body, "") + "</" + element + ">";
+    // Excel's spelling, with or without a redundant default declaration, is stored byte for byte.
+    for (const std::string& excel :
+         {"<" + element + c.attrs + close, "<" + element + " xmlns=\"" + main_ns + "\"" + c.attrs + close}) {
+      WorkbookGuard wb;
+      ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+      ASSERT_EQ(c.set(wb.handle, 0, excel.c_str()), 0) << excel << ": " << fm_get_last_error_message();
+      EXPECT_EQ(stored(c, wb.handle), excel);
+    }
+    // SpreadsheetML under a prefix is stored unprefixed.
+    {
+      WorkbookGuard wb;
+      ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+      const std::string body = std::string(c.body).empty() ? "/>" : ">" + spell(c.body, "s:") + "</s:" + element + ">";
+      const std::string prefixed = "<s:" + element + " xmlns:s=\"" + main_ns + "\"" + c.attrs + body;
+      ASSERT_EQ(c.set(wb.handle, 0, prefixed.c_str()), 0) << prefixed << ": " << fm_get_last_error_message();
+      EXPECT_EQ(stored(c, wb.handle), "<" + element + " xmlns=\"" + main_ns + "\"" + c.attrs + close);
+    }
+    // A root in another namespace is refused and leaves nothing stored.
+    {
+      WorkbookGuard wb;
+      ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+      const std::string foreign = "<" + element + " xmlns=\"urn:foreign\"" + c.attrs + close;
+      EXPECT_EQ(c.set(wb.handle, 0, foreign.c_str()), kInvalidArgument) << foreign;
+      EXPECT_EQ(stored(c, wb.handle), "") << foreign;
+    }
+  }
+}
+
+TEST(FormulonCApiPrintSettings, PrefixedSheetPrChildSurvivesEverySaveFormat) {
+  for (const std::int32_t format : {FM_WORKBOOK_FORMAT_XLSX, FM_WORKBOOK_FORMAT_XLSB}) {
+    WorkbookGuard wb;
+    ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+    ASSERT_EQ(
+        fm_sheet_set_sheet_pr_xml(wb.handle, 0,
+                                  "<sheetPr xmlns:s=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
+                                  "<s:outlinePr showOutlineSymbols=\"0\"/></sheetPr>"),
+        0)
+        << fm_get_last_error_message();
+    std::uint8_t* bytes = nullptr;
+    std::size_t len = 0;
+    ASSERT_EQ(fm_workbook_save(wb.handle, format, &bytes, &len), 0) << format << ": " << fm_get_last_error_message();
+    WorkbookGuard reloaded;
+    const fm_status_t loaded = fm_workbook_load(bytes, len, nullptr, &reloaded.handle);
+    fm_buffer_destroy(bytes);
+    ASSERT_EQ(loaded, 0) << format << ": " << fm_get_last_error_message();
+    EXPECT_NE(GetSheetPrXml(reloaded.handle).find("<outlinePr showOutlineSymbols=\"0\"/>"), std::string::npos)
+        << format << ": " << GetSheetPrXml(reloaded.handle);
+  }
+}
+
 TEST(FormulonCApiPrintSettings, RejectsOversizedFragment) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);

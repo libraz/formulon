@@ -34,6 +34,15 @@ test('print settings: raw XML round-trips and rejects malformed fragments', asyn
     // A rejected set leaves the stored fragment untouched.
     assert.equal(wb.sheet(0).ooxml.getPageSetupXml(), fragment);
 
+    // SpreadsheetML under a prefix is stored in Excel's unprefixed spelling.
+    const main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+    wb.sheet(0).ooxml.setPageSetupXml(`<s:pageSetup xmlns:s="${main}" paperSize="9" orientation="landscape"/>`);
+    assert.equal(
+      wb.sheet(0).ooxml.getPageSetupXml(),
+      `<pageSetup xmlns="${main}" paperSize="9" orientation="landscape"/>`,
+    );
+    expectFailure(() => wb.sheet(0).ooxml.setPageSetupXml('<pageSetup xmlns="urn:foreign"/>'));
+
     wb.sheet(0).ooxml.setPageSetupXml(null);
     assert.equal(wb.sheet(0).ooxml.getPageSetupXml(), null);
     const cleared = wb.sheet(0).getPageSetup();
