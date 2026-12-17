@@ -51,7 +51,7 @@ double accrint_days(double start, double end, int basis, bool actual, int mode, 
   if (basis == 1 || (basis == 2 && actual) || (basis == 3 && actual)) {
     return end - start;
   }
-  return days_30_360(start, end, mode, basis != 4, date1904);
+  return date_time::days_30_360(start, end, mode, basis != 4, date1904);
 }
 
 // Length of the coupon period starting at `pcd` on the schedule counted back

@@ -277,7 +277,7 @@ void append_date_literal(std::string& out, const Section& section, std::string_v
 }  // namespace
 
 FormatStatus render_date(const Section& section, std::string_view fmt, double serial, std::string& out, bool date1904) {
-  const double max_serial = max_display_serial(date1904);
+  const double max_serial = date_time::max_date_serial(date1904);
   if (!std::isfinite(serial) || serial < 0.0 || serial >= max_serial + 1.0) {
     // Excel rejects out-of-range serials from TEXT.
     return FormatStatus::kOverflow;
@@ -297,8 +297,7 @@ FormatStatus render_date(const Section& section, std::string_view fmt, double se
   }
   const long long seconds_of_day = rounded_seconds_in_day % ::formulon::date_time::kSecondsPerDay;
   const double calendar_serial = static_cast<double>(day_for_calendar);
-  const ::formulon::date_time::YMD ymd = date1904 ? ::formulon::date_time::ymd_from_serial(calendar_serial, true)
-                                                  : ::formulon::date_time::legacy_1900_ymd(calendar_serial);
+  const ::formulon::date_time::YMD ymd = ::formulon::date_time::legacy_ymd(calendar_serial, date1904);
   const int sun0 = ::formulon::date_time::weekday_sun0(calendar_serial, date1904);
   const ExcelProfile profile = eval::current_eval_profile();
   const LocaleFacts& facts = locale_facts(profile);

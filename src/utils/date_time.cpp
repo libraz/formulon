@@ -42,8 +42,10 @@ constexpr std::int64_t kExcel1904Base = kExcelBaseAfterGhost - static_cast<std::
 // base.
 constexpr std::int64_t kCivilDays1900Feb28 = -25509;
 
-constexpr bool is_leap_year(int y) noexcept {
-  return (y % 4 == 0 && y % 100 != 0) || (y % 400 == 0);
+/// 30/360 day count between two already-adjusted (y, m, d) triples.
+inline double days_30_360(int y1, unsigned m1, unsigned d1, int y2, unsigned m2, unsigned d2) noexcept {
+  return 360.0 * (y2 - y1) + 30.0 * (static_cast<double>(m2) - static_cast<double>(m1)) +
+         (static_cast<double>(d2) - static_cast<double>(d1));
 }
 
 }  // namespace
@@ -164,14 +166,8 @@ double yearfrac_us30_360(int y1, unsigned m1, unsigned d1, int y2, unsigned m2, 
   //   if d2 == 31 and d1 >= 30            -> d2 = 30
   //   if last-day-of-Feb(d1)              -> d1 = 30
   //     and last-day-of-Feb(d2) too       -> d2 = 30
-  auto last_day_of_feb = [](int y, unsigned m, unsigned d) {
-    if (m != 2u) {
-      return false;
-    }
-    return d == (is_leap_year(y) ? 29u : 28u);
-  };
-  const bool d1_last_feb = last_day_of_feb(y1, m1, d1);
-  const bool d2_last_feb = last_day_of_feb(y2, m2, d2);
+  const bool d1_last_feb = is_feb_end(YMD{y1, m1, d1});
+  const bool d2_last_feb = is_feb_end(YMD{y2, m2, d2});
   if (d1_last_feb && d2_last_feb) {
     d2 = 30;
   }
@@ -184,9 +180,7 @@ double yearfrac_us30_360(int y1, unsigned m1, unsigned d1, int y2, unsigned m2, 
   if (d1 == 31u) {
     d1 = 30;
   }
-  const double days = 360.0 * (y2 - y1) + 30.0 * (static_cast<double>(m2) - static_cast<double>(m1)) +
-                      (static_cast<double>(d2) - static_cast<double>(d1));
-  return days / 360.0;
+  return days_30_360(y1, m1, d1, y2, m2, d2) / 360.0;
 }
 
 double yearfrac_eu30_360(int y1, unsigned m1, unsigned d1, int y2, unsigned m2, unsigned d2) noexcept {
@@ -196,9 +190,7 @@ double yearfrac_eu30_360(int y1, unsigned m1, unsigned d1, int y2, unsigned m2, 
   if (d2 > 30u) {
     d2 = 30;
   }
-  const double days = 360.0 * (y2 - y1) + 30.0 * (static_cast<double>(m2) - static_cast<double>(m1)) +
-                      (static_cast<double>(d2) - static_cast<double>(d1));
-  return days / 360.0;
+  return days_30_360(y1, m1, d1, y2, m2, d2) / 360.0;
 }
 
 double actual_actual_year_length(int y1, unsigned m1, unsigned d1, int y2, unsigned m2, unsigned d2) noexcept {
@@ -307,35 +299,37 @@ void shift_year_month(int& y, unsigned& m, std::int64_t delta_months) noexcept {
   m = static_cast<unsigned>(month_index + 1);
 }
 
+double days_30_360(double start, double end, int mode, bool us, bool date1904) noexcept {
+  const YMD a = ymd_from_serial(start, date1904);
+  const YMD b = ymd_from_serial(end, date1904);
+  unsigned d1 = a.d;
+  unsigned d2 = b.d;
+  if (!us) {
+    d1 = d1 == 31u ? 30u : d1;
+    d2 = d2 == 31u ? 30u : d2;
+  } else {
+    // The start's February-end rule is applied last, after the end day has been
+    // compared against the unadjusted start.
+    const bool a_feb_end = is_feb_end(a);
+    if (is_feb_end(b) && (a_feb_end || mode == 3)) {
+      d2 = 30u;
+    }
+    if (d2 == 31u && (mode == 3 || d1 >= 30u)) {
+      d2 = 30u;
+    }
+    if (d1 == 31u) {
+      d1 = 30u;
+    }
+    if (a_feb_end) {
+      d1 = 30u;
+    }
+  }
+  return days_30_360(a.y, a.m, d1, b.y, b.m, d2);
+}
+
 double basis_days_between(double a, double b, int basis, bool date1904) noexcept {
   if (basis == 0 || basis == 4) {
-    // Security day counts: the start's month-end-of-February rule is applied
-    // last, after the end day has been compared against the unadjusted start.
-    const YMD ya = ymd_from_serial(a, date1904);
-    const YMD yb = ymd_from_serial(b, date1904);
-    unsigned d1 = ya.d;
-    unsigned d2 = yb.d;
-    if (basis == 4) {
-      d1 = d1 == 31u ? 30u : d1;
-      d2 = d2 == 31u ? 30u : d2;
-    } else {
-      const bool a_feb_end = ya.m == 2u && ya.d == days_in_month(ya.y, 2u);
-      const bool b_feb_end = yb.m == 2u && yb.d == days_in_month(yb.y, 2u);
-      if (a_feb_end && b_feb_end) {
-        d2 = 30u;
-      }
-      if (d2 == 31u && d1 >= 30u) {
-        d2 = 30u;
-      }
-      if (d1 == 31u) {
-        d1 = 30u;
-      }
-      if (a_feb_end) {
-        d1 = 30u;
-      }
-    }
-    return 360.0 * (yb.y - ya.y) + 30.0 * (static_cast<double>(yb.m) - static_cast<double>(ya.m)) +
-           (static_cast<double>(d2) - static_cast<double>(d1));
+    return days_30_360(a, b, /*mode=*/0, /*us=*/basis == 0, date1904);
   }
   // Bases 1, 2, 3: actual days.
   return b - a;

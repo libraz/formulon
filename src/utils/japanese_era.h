@@ -8,13 +8,13 @@
 //     grouped with `CalendarSystem::Japanese`.
 //
 // The boundary anchors are the Mac Excel 365 ja-JP oracle values; do not
-// adjust without re-verifying against the oracle. The complementary
-// parser-side anchors (era + era-year -> Gregorian year) live in
-// `date_text_parse.cpp`'s anonymous namespace because they are only
-// consumed there.
+// adjust without re-verifying against the oracle. The text parser reads the
+// same table (`kEras`) for its era names, letters and anchors.
 
 #ifndef FORMULON_UTILS_JAPANESE_ERA_H_
 #define FORMULON_UTILS_JAPANESE_ERA_H_
+
+#include <array>
 
 namespace formulon {
 namespace japanese_era {
@@ -38,6 +38,16 @@ struct EraInfo {
   const char* kanji1;
   const char* kanji2;
 };
+
+/// All eras, newest first; the last entry (Meiji) is the classification
+/// fallback. `kanji1` / `kanji2` are the UTF-8 single-kanji and full-name forms.
+inline constexpr std::array<EraInfo, 5> kEras = {{
+    {2019, 5u, 1u, 2019, "R", "\xE4\xBB\xA4", "\xE4\xBB\xA4\xE5\x92\x8C"},
+    {1989, 1u, 8u, 1989, "H", "\xE5\xB9\xB3", "\xE5\xB9\xB3\xE6\x88\x90"},
+    {1926, 12u, 25u, 1926, "S", "\xE6\x98\xAD", "\xE6\x98\xAD\xE5\x92\x8C"},
+    {1912, 7u, 30u, 1912, "T", "\xE5\xA4\xA7", "\xE5\xA4\xA7\xE6\xAD\xA3"},
+    {1868, 1u, 25u, 1868, "M", "\xE6\x98\x8E", "\xE6\x98\x8E\xE6\xB2\xBB"},
+}};
 
 /// Returns the era spanning the given Gregorian (year, month, day).
 ///

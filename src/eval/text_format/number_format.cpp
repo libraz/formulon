@@ -376,7 +376,7 @@ FormatStatus apply_format(double value, std::string_view format, std::string& ou
   if (section.is_date) {
     // The calendar runs from serial 0 to 9999-12-31. The 1904 system also
     // shows a negative serial, as its magnitude behind a leading minus.
-    const double max_serial = number_format_detail::max_display_serial(date1904);
+    const double max_serial = date_time::max_date_serial(date1904);
     // The last calendar day keeps its time fraction; the next whole day is out of range in either epoch.
     const bool out_of_range =
         date1904 ? std::fabs(render_value) >= max_serial + 1.0 : render_value < 0.0 || render_value >= max_serial + 1.0;

@@ -406,9 +406,9 @@ double amordegrc_first_period_fraction(double purchased, double first_period, in
   }
   if (basis == 1) {
     const date_time::YMD a = date_time::ymd_from_serial(purchased, date1904);
-    return (first_period - purchased) / (date_time::days_in_month(a.y, 2u) == 29u ? 366.0 : 365.0);
+    return (first_period - purchased) / (date_time::is_leap_year(a.y) ? 366.0 : 365.0);
   }
-  return days_30_360(purchased, first_period, 2, basis == 0, date1904) / 360.0;
+  return date_time::days_30_360(purchased, first_period, 2, basis == 0, date1904) / 360.0;
 }
 
 Value Amordegrc(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
@@ -494,7 +494,7 @@ Value Amorlinc(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool da
   };
   double days = 0.0;
   if (basis == 0 || basis == 4) {
-    days = days_30_360(purchased, first_period, 2, basis == 0, date1904);
+    days = date_time::days_30_360(purchased, first_period, 2, basis == 0, date1904);
   } else {
     days = clipped(first_period) - clipped(purchased);
   }

@@ -167,7 +167,7 @@ Expected<double, Error> RunDateSerial(const pcd::Date& date, bool date1904) {
     return Corrupt("shared date item is not a calendar date");
   }
   const double serial = date_time::serial_from_ymd(date.year, date.month, date.day, date1904);
-  const date_time::YMD back = date1904 ? date_time::ymd_from_serial(serial, true) : date_time::legacy_1900_ymd(serial);
+  const date_time::YMD back = date_time::legacy_ymd(serial, date1904);
   if (!pivot::is_valid_date_serial(serial, date1904) || back.y != date.year || back.m != date.month ||
       back.d != date.day) {
     return Corrupt("shared date item is not a calendar date");
@@ -187,7 +187,7 @@ std::optional<pcd::Date> RunDate(double serial, bool date1904) {
     const cache_records::RecordDate& t = timed.value();
     return pcd::Date{t.year, t.month, t.day, t.hour, t.minute, t.second};
   }
-  const date_time::YMD ymd = date1904 ? date_time::ymd_from_serial(serial, true) : date_time::legacy_1900_ymd(serial);
+  const date_time::YMD ymd = date_time::legacy_ymd(serial, date1904);
   pcd::Date date;
   date.year = static_cast<std::uint16_t>(ymd.y);
   date.month = static_cast<std::uint16_t>(ymd.m);

@@ -99,11 +99,21 @@ inline constexpr double first_calendar_serial(bool date1904) noexcept {
   return date1904 ? 0.0 : 1.0;
 }
 
+/// Gregorian leap-year rule.
+inline constexpr bool is_leap_year(int y) noexcept {
+  return (y % 4 == 0 && y % 100 != 0) || (y % 400 == 0);
+}
+
 /// Last valid day-of-month for a Gregorian (year, month) pair, under the
 /// Gregorian leap rule. Months outside `[1, 12]` return 31 rather than
 /// asserting: every caller normalises first, and the fallback keeps a
 /// mis-normalised month from clamping a date it should have rolled over.
 unsigned days_in_month(int y, unsigned m) noexcept;
+
+/// True when `d` is the last day of February in its year.
+inline bool is_feb_end(const YMD& d) noexcept {
+  return d.m == 2u && d.d == days_in_month(d.y, 2u);
+}
 
 /// True when the fields name a real wall-clock second the engine's calendar can hold: year 1900..9999, a month,
 /// a day that exists in it (`days_in_month`), hour 0..23, minute 0..59 and second 0..59. The 1900-02-29
@@ -153,6 +163,11 @@ YMD ymd_from_serial(double serial_floor, bool date1904 = false) noexcept;
 /// 1899-12-31 `ymd_from_serial` returns for it.
 YMD legacy_1900_ymd(double serial) noexcept;
 
+/// `legacy_1900_ymd` under the 1900 system, `ymd_from_serial` under the 1904 system.
+inline YMD legacy_ymd(double serial, bool date1904) noexcept {
+  return date1904 ? ymd_from_serial(serial, true) : legacy_1900_ymd(serial);
+}
+
 /// Inverse of `ymd_from_serial`. The input triple need not be a valid
 /// calendar date: out-of-range months/days are normalised first (via
 /// `days_from_civil`), so `serial_from_ymd(2026, 13, 1)` returns the serial
@@ -169,8 +184,8 @@ YMD legacy_1900_ymd(double serial) noexcept;
 double serial_from_ymd(int y, unsigned m, unsigned d, bool date1904 = false) noexcept;
 
 /// Serial of 9999-12-31, the last day a date serial can name.
-inline double max_date_serial(bool date1904) noexcept {
-  return serial_from_ymd(9999, 12, 31, date1904);
+inline constexpr double max_date_serial(bool date1904) noexcept {
+  return date1904 ? kMaxSerial1900 - kDate1904EpochGap : kMaxSerial1900;
 }
 
 /// Converts a year/month and anchor day to a serial, clamping the day to the
@@ -225,6 +240,12 @@ double yearfrac_actual_actual(double days, int y1, unsigned m1, unsigned d1, int
 /// Year length, in days, that `yearfrac_actual_actual` divides the actual day
 /// count by for the span `(y1, m1, d1)` to `(y2, m2, d2)`.
 double actual_actual_year_length(int y1, unsigned m1, unsigned d1, int y2, unsigned m2, unsigned d2) noexcept;
+
+/// 30/360 day count from serial `start` to serial `end`. `us == false` is the
+/// European count (days capped at 30). The US count applies the NASD
+/// end-of-February and 31st rules; `mode` 3 additionally forces an end day that
+/// is a February end or the 31st to 30.
+double days_30_360(double start, double end, int mode, bool us, bool date1904) noexcept;
 
 /// Days between two Excel serials under a day-count `basis`, with `a <= b`.
 ///

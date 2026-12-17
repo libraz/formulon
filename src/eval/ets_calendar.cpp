@@ -22,6 +22,8 @@ namespace {
 // @limit: excel
 constexpr std::uint32_t kMaxDateSerial = static_cast<std::uint32_t>(date_time::kMaxSerial1900);
 
+// Calendar stepping toward a far target runs years past int range, so these stay 64-bit
+// rather than using the date_time civil helpers.
 // Days since 1970-01-01 of a proleptic Gregorian date.
 std::int64_t days_from_civil(std::int64_t y, std::int64_t m, std::int64_t d) noexcept {
   y -= m <= 2 ? 1 : 0;

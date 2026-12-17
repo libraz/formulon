@@ -50,7 +50,7 @@ double days_mode(double a, double b, int basis, int mode, bool date1904) noexcep
     return 0.0;
   }
   if (basis == 0 || basis == 4) {
-    return days_30_360(a, b, mode, basis == 0, date1904);
+    return date_time::days_30_360(a, b, mode, basis == 0, date1904);
   }
   return b - a;
 }

@@ -25,6 +25,7 @@
 #include "eval/number_parse.h"
 #include "excel_locale.h"
 #include "utils/date_time.h"
+#include "utils/japanese_era.h"
 #include "utils/strings.h"
 #include "utils/text_ops.h"
 
@@ -51,13 +52,6 @@ constexpr char kHangulIl[4] = {'\xEC', '\x9D', '\xBC', '\0'};     // 일 day
 constexpr char kHangulSi[4] = {'\xEC', '\x8B', '\x9C', '\0'};     // 시 hour
 constexpr char kHangulBun[4] = {'\xEB', '\xB6', '\x84', '\0'};    // 분 minute
 constexpr char kHangulCho[4] = {'\xEC', '\xB4', '\x88', '\0'};    // 초 second
-
-// 6-byte UTF-8 sequences for the five Japanese era names.
-constexpr char kEraReiwa[7] = {'\xE4', '\xBB', '\xA4', '\xE5', '\x92', '\x8C', '\0'};   // 令和
-constexpr char kEraHeisei[7] = {'\xE5', '\xB9', '\xB3', '\xE6', '\x88', '\x90', '\0'};  // 平成
-constexpr char kEraShowa[7] = {'\xE6', '\x98', '\xAD', '\xE5', '\x92', '\x8C', '\0'};   // 昭和
-constexpr char kEraTaisho[7] = {'\xE5', '\xA4', '\xA7', '\xE6', '\xAD', '\xA3', '\0'};  // 大正
-constexpr char kEraMeiji[7] = {'\xE6', '\x98', '\x8E', '\xE6', '\xB2', '\xBB', '\0'};   // 明治
 
 constexpr std::string_view kEnglishMonths[12] = {
     "January", "February", "March",     "April",   "May",      "June",
@@ -254,39 +248,6 @@ struct DateCandidates {
 
 enum class ShapeMatch : std::uint8_t { kNoMatch, kInvalid, kSuccess };
 
-// Era ID; values matter only as enumerators within this translation unit.
-enum class Era { Reiwa, Heisei, Showa, Taisho, Meiji };
-
-// Gregorian year of era year 1. Excel extrapolates past an era's end
-// (`平成32年4月30日` is 2020-04-30).
-int era_year_anchor(Era e) noexcept {
-  switch (e) {
-    case Era::Reiwa:
-      return 2019;
-    case Era::Heisei:
-      return 1989;
-    case Era::Showa:
-      return 1926;
-    case Era::Taisho:
-      return 1912;
-    case Era::Meiji:
-      return 1868;
-  }
-  return 1900;  // unreachable
-}
-
-struct EraName {
-  std::string_view kanji;
-  char letter;  // upper-case abbreviation; the lower-case form is accepted too
-  Era era;
-};
-
-constexpr EraName kEraNames[] = {
-    {std::string_view(kEraReiwa, 6), 'R', Era::Reiwa}, {std::string_view(kEraHeisei, 6), 'H', Era::Heisei},
-    {std::string_view(kEraShowa, 6), 'S', Era::Showa}, {std::string_view(kEraTaisho, 6), 'T', Era::Taisho},
-    {std::string_view(kEraMeiji, 6), 'M', Era::Meiji},
-};
-
 // Scans a digit run (any number of leading zeros) closed by the kanji `unit`.
 bool scan_run_with_unit(std::string_view* s, const char (&unit)[4], DigitRun* out) noexcept {
   if (!scan_run(s, out) || !starts_with_utf8(*s, unit)) {
@@ -297,11 +258,12 @@ bool scan_run_with_unit(std::string_view* s, const char (&unit)[4], DigitRun* ou
 }
 
 // Era years run 1..99, and a date before 1900 is no date (most of Meiji).
-bool era_serial(Era era, DigitRun year, DigitRun month, DigitRun day, double* out) noexcept {
+// Excel extrapolates past an era's end (`平成32年4月30日` is 2020-04-30).
+bool era_serial(const japanese_era::EraInfo& era, DigitRun year, DigitRun month, DigitRun day, double* out) noexcept {
   if (year.value < 1 || year.value > 99) {
     return false;
   }
-  return serial_from_parsed_ymd(era_year_anchor(era) + year.value - 1, 4, month.value, day.value, out);
+  return serial_from_parsed_ymd(era.year_anchor + year.value - 1, 4, month.value, day.value, out);
 }
 
 // `<era name>Y年M月D日` and `<letter>Y.M.D` (`.`, `/` or `-`). Every field
@@ -310,11 +272,12 @@ ShapeMatch parse_era_text(std::string_view s, double* out_serial, std::string_vi
   DigitRun year{};
   DigitRun month{};
   DigitRun day{};
-  for (const EraName& name : kEraNames) {
-    if (s.substr(0, name.kanji.size()) == name.kanji) {
-      s.remove_prefix(name.kanji.size());
+  for (const japanese_era::EraInfo& era : japanese_era::kEras) {
+    const std::string_view kanji(era.kanji2);
+    if (s.substr(0, kanji.size()) == kanji) {
+      s.remove_prefix(kanji.size());
       if (!scan_run_with_unit(&s, kKanjiNen, &year) || !scan_run_with_unit(&s, kKanjiGatsu, &month) ||
-          !scan_run_with_unit(&s, kKanjiNichi, &day) || !era_serial(name.era, year, month, day, out_serial)) {
+          !scan_run_with_unit(&s, kKanjiNichi, &day) || !era_serial(era, year, month, day, out_serial)) {
         return ShapeMatch::kInvalid;
       }
       *rest = s;
@@ -325,8 +288,8 @@ ShapeMatch parse_era_text(std::string_view s, double* out_serial, std::string_vi
   if (s.size() < 2 || !strings::is_ascii_digit(s[1])) {
     return ShapeMatch::kNoMatch;
   }
-  for (const EraName& name : kEraNames) {
-    if (strings::ascii_to_upper(s[0]) != name.letter) {
+  for (const japanese_era::EraInfo& era : japanese_era::kEras) {
+    if (strings::ascii_to_upper(s[0]) != era.roman[0]) {
       continue;
     }
     s.remove_prefix(1);
@@ -338,7 +301,7 @@ ShapeMatch parse_era_text(std::string_view s, double* out_serial, std::string_vi
       return true;
     };
     if (!scan_run(&s, &year) || !take_sep() || !scan_run(&s, &month) || !take_sep() || !scan_run(&s, &day) ||
-        !era_serial(name.era, year, month, day, out_serial)) {
+        !era_serial(era, year, month, day, out_serial)) {
       return ShapeMatch::kInvalid;
     }
     *rest = s;
