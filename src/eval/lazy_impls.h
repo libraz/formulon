@@ -65,10 +65,9 @@ Value eval_node_ref(const parser::AstNode& node, Arena& arena, const FunctionReg
 bool evaluates_to_reference(const parser::AstNode& node);
 
 /// Whether an argument `node` is read as the `Ref` it evaluates to rather than spelled as a static reference: a
-/// call returning a reference, a `:` over one (`A1:OFFSET(...)`), a name, a LET or lambda call, `@` over a
-/// reference, or a literal holding a `Ref`. A name or
-/// call that yields a value instead reads as that value. Static tokens and `Ref:Ref` ranges are excluded; their
-/// callers expand them directly.
+/// call returning a reference, a `:` over one (`A1:OFFSET(...)`), a name (`[0]!` qualified included), a LET or
+/// lambda call, `@` over a reference, or a literal holding a `Ref`. A name or call that yields a value instead reads
+/// as that value. Static tokens and `Ref:Ref` ranges are excluded; their callers expand them directly.
 bool is_returned_reference(const parser::AstNode& node, const EvalContext& ctx);
 
 /// Whether `node` is a literal holding a `Ref`, as an element of a reference grid is when a call runs once per element.

@@ -719,7 +719,7 @@ bool is_returned_reference(const parser::AstNode& node, const EvalContext& ctx) 
     return node.as_literal().is_ref();
   }
   if (k != parser::NodeKind::Call && k != parser::NodeKind::RangeOp && k != parser::NodeKind::NameRef &&
-      k != parser::NodeKind::LetBinding && k != parser::NodeKind::LambdaCall &&
+      k != parser::NodeKind::ExternalRef && k != parser::NodeKind::LetBinding && k != parser::NodeKind::LambdaCall &&
       k != parser::NodeKind::ImplicitIntersection) {
     return false;
   }

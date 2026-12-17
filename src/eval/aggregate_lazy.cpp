@@ -836,7 +836,7 @@ Value eval_countblank_lazy(const parser::AstNode& call, Arena& arena, const Func
       return Value::error(ErrorCode::Name);
     }
     const parser::NodeKind k = node.kind();
-    if (k == parser::NodeKind::ExternalRef) {
+    if (k == parser::NodeKind::ExternalRef && !parser::is_self_book_name_ref(node)) {
       // A supporting-workbook rectangle counts every declared cell its cache does not hold a value for.
       if (is_three_d_reference(node)) {
         return Value::error(ErrorCode::Value);

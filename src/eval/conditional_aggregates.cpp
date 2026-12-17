@@ -112,7 +112,7 @@ struct CriteriaShape {
 /// which the range-taking conditional aggregates reject as a closed book.
 bool is_external_range_arg(const parser::AstNode& arg, const EvalContext& ctx) {
   const parser::AstNode& node = resolve_name_ast(arg, ctx.name_env());
-  return node.kind() == parser::NodeKind::ExternalRef ||
+  return (node.kind() == parser::NodeKind::ExternalRef && !parser::is_self_book_name_ref(node)) ||
          (node.kind() == parser::NodeKind::Literal && node.as_literal().is_ref() &&
           node.as_literal().as_ref().book != 0U);
 }

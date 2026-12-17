@@ -67,8 +67,8 @@ const parser::AstNode* resolve_binding_reference(const parser::AstNode& expr, Ar
   if (expr.kind() == parser::NodeKind::Ref || reference_endpoint_pair(expr, &first, &last, ctx)) {
     return &expr;
   }
-  if (expr.kind() == parser::NodeKind::ExternalRef) {
-    // The defined-name form (`[Book.xlsx]!Name`, `[0]!Name`) is not a cell.
+  if (expr.kind() == parser::NodeKind::ExternalRef && !parser::is_self_book_name_ref(expr)) {
+    // Another book's defined name (`[Book.xlsx]!Name`) is not a cell; `[0]!Name` reads as the name it is.
     return expr.as_external_ref_name().empty() ? &expr : nullptr;
   }
   if (!evaluates_to_reference(expr)) {

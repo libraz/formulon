@@ -397,8 +397,8 @@ TEST(EnteredSpellingUnknownNames, TheKeyFoldsWidthAndKanaButNotAccents) {
                         "=\xE3\x81\x8B\xE3\x81\xAA\xE3\x82\x81\xE3\x81\x84+3"}});
 }
 
-// result11.json X1-X19 (stored forms): a self-book name is a reference wherever a reference is read, alone, as a
-// `:` operand of OFFSET, or through a name body that refers to it.
+// result11.json X1-X19 and result12.json X1-X18 (stored forms): a self-book name is a reference wherever a reference
+// is read, alone, as a `:` operand of OFFSET, or through a name body that refers to it.
 TEST(LocalSheetQualifierThreeDName, ASelfBookNameIsReadAsAReference) {
   Workbook wb = Workbook::create_empty();
   wb.add_sheet("Sheet1");
@@ -406,6 +406,15 @@ TEST(LocalSheetQualifierThreeDName, ASelfBookNameIsReadAsAReference) {
   for (std::uint32_t r = 0; r < 3U; ++r) {
     wb.sheet(0).set_cell_value(r, 0, Value::number(static_cast<double>(r + 1U)));
   }
+  const char* const keys[] = {"k", "a", "b", "a"};
+  for (std::uint32_t r = 0; r < 4U; ++r) {
+    wb.sheet(0).set_cell_value(r, 2, Value::text(keys[r]));
+    wb.sheet(0).set_cell_value(r, 3, r == 0U ? Value::text("v") : Value::number(10.0 * r));
+  }
+  wb.sheet(0).set_cell_value(0, 5, Value::text("k"));
+  wb.sheet(0).set_cell_value(1, 5, Value::text("a"));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("nmgap", "Sheet1!$A$1:$A$5")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("db", "Sheet1!$C$1:$D$4")));
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("nm", "Sheet1!$A$1")));
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("nmrng", "Sheet1!$A$1:$A$3")));
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("nmbody", "[0]!nmrng")));
@@ -420,8 +429,11 @@ TEST(LocalSheetQualifierThreeDName, ASelfBookNameIsReadAsAReference) {
       {3, "=ISREF([0]!nmrng)", Value::boolean(true)},
       {4, "=CELL(\"address\",[0]!nmrng)", Value::text("$A$1")},
       {5, "=_xlfn.SHEET([0]!nmrng)", Value::number(1.0)},
+      {6, "=ROW([0]!nm)", Value::number(1.0)},
       {7, "=AREAS([0]!nmrng)", Value::number(1.0)},
       {8, "=ROWS([0]!nmrng)", Value::number(3.0)},
+      {9, "=COUNTIF([0]!nmrng,\">1\")", Value::number(2.0)},
+      {10, "=SUMIF([0]!nmrng,\">1\")", Value::number(5.0)},
       {11, "=SUBTOTAL(9,[0]!nmrng)", Value::number(6.0)},
       {12, "=SUM(_xlfn.TAKE([0]!nmrng,2))", Value::number(3.0)},
       {13, "=SMALL(A1:A3,[0]!nm)", Value::number(1.0)},
@@ -430,6 +442,26 @@ TEST(LocalSheetQualifierThreeDName, ASelfBookNameIsReadAsAReference) {
       {16, "=ROWS(nmbody)", Value::number(3.0)},
       {17, "=SUM(nmbody)", Value::number(6.0)},
       {18, "=ISREF(nmbody)", Value::boolean(true)},
+      {20, "=COLUMN([0]!nm)", Value::number(1.0)},
+      {21, "=COLUMNS([0]!nmrng)", Value::number(1.0)},
+      {22, "=COUNTIFS([0]!nmrng,\">1\")", Value::number(2.0)},
+      {23, "=SUMIFS([0]!nmrng,[0]!nmrng,\">1\")", Value::number(5.0)},
+      {24, "=AVERAGEIF([0]!nmrng,\">1\")", Value::number(2.5)},
+      {25, "=SUMIF([0]!nmrng,\">1\",[0]!nmrng)", Value::number(5.0)},
+      {26, "=COUNTBLANK([0]!nmgap)", Value::number(2.0)},
+      {27, "=SUM([0]!nmrng)", Value::number(6.0)},
+      {28, "=INDEX([0]!nmrng,2)", Value::number(2.0)},
+      {29, "=ROW(INDEX([0]!nmrng,2))", Value::number(2.0)},
+      {30, "=_xlfn.AGGREGATE(9,0,[0]!nmrng)", Value::number(6.0)},
+      {31, "=_xlfn.AGGREGATE(14,6,[0]!nmrng,1)", Value::number(3.0)},
+      {32, "=DSUM([0]!db,\"v\",F1:F2)", Value::number(40.0)},
+      {33, "=SUM(_xlfn.LET(_xlpm.r,[0]!nmrng,ROW(_xlpm.r)))", Value::number(6.0)},
+      {34, "=COUNTIF(nmbody,\">1\")", Value::number(2.0)},
+      {35, "=COUNTBLANK([0]!nm)", Value::number(0.0)},
+      {36, "=_xlfn.MAXIFS([0]!nmrng,[0]!nmrng,\"<3\")", Value::number(2.0)},
+      // result12b.json Z1, Z5: anchors with spill room below.
+      {37, "=ROW(nmbody)", Value::number(1.0)},
+      {40, "=ROW([0]!nmrng)", Value::number(1.0)},
   };
   for (const auto& r : rows) {
     ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, r.row, 23, r.formula))) << r.formula;
