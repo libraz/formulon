@@ -365,6 +365,9 @@ class Parser {
   // Current recursion depth of `parse_expression`, used to enforce
   // `ParserOptions::max_parse_depth`.
   std::uint32_t depth_ = 0;
+  // True while parsing the right operand of a `:` whose left operand is a cell: a cell there closes the
+  // area token before a postfix `(`.
+  bool area_rhs_ = false;
   // The binary and `:` chains still open in the active `parse_expression`
   // frames, innermost last. Kept here rather than in each frame so a deeply
   // nested formula does not pay for them per level.

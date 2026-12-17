@@ -171,21 +171,23 @@ bool IsThreeDOperand(const AstNode& node) noexcept {
          (node.kind() == NodeKind::ExternalRef && !node.as_external_ref_sheet_end().empty());
 }
 
+// A single cell (`B2`, `Sheet1!$B$2`), not a whole row or column.
+bool IsCellRef(const AstNode& node) noexcept {
+  return node.kind() == NodeKind::Ref && !node.as_ref().is_full_col && !node.as_ref().is_full_row;
+}
+
 // Whether an `(` after `node` can open a LambdaCall: a lambda, a call result,
 // a sheet-, self-book- or other-book-qualified name, or a cell/area/whole-axis/union/intersection callee.
 bool IsCallableLhs(const AstNode& node) noexcept {
   const NodeKind lk = node.kind();
   const bool sheet_name = (lk == NodeKind::NameRef && !node.as_name_sheet().empty()) || is_self_book_name_ref(node) ||
                           is_book_scope_external_name(node);
-  // A cell, a whole row or column (`1:1(1)`, `B:B(1)`) or, parenthesised, an area, union or intersection invoked as
-  // a callee; Excel yields #REF!.
-  auto is_cell = [](const AstNode& n) {
-    return n.kind() == NodeKind::Ref && !n.as_ref().is_full_col && !n.as_ref().is_full_row;
-  };
+  // A cell, an area (`C1:D2(1)`), a whole row or column (`1:1(1)`, `B:B(1)`) or, parenthesised, a union or
+  // intersection invoked as a callee; Excel yields #REF!.
   const bool cell_callee =
       lk == NodeKind::Ref || lk == NodeKind::UnionOp || lk == NodeKind::IntersectOp ||
       (lk == NodeKind::RangeOp && node.as_range_arity() == 2U &&
-       ((is_cell(node.as_range_operand(0)) && is_cell(node.as_range_operand(1))) || node.as_range_spliced(0)));
+       ((IsCellRef(node.as_range_operand(0)) && IsCellRef(node.as_range_operand(1))) || node.as_range_spliced(0)));
   return lk == NodeKind::Lambda || lk == NodeKind::LambdaCall || lk == NodeKind::Call || sheet_name || cell_callee;
 }
 
@@ -688,7 +690,9 @@ AstNode* Parser::parse_expression(int min_bp, SyncContext ctx) {
         }
         return lhs;
       }
-      if (kBpPostfixCall < min_bp) {
+      // A cell:cell pair is one area token: `C1:D2(1)` calls the area, while `A1:B2:C3(1)` calls C3.
+      const bool range_right_cell = area_rhs_ && min_bp == kBpRange + 1 && IsCellRef(*lhs);
+      if (kBpPostfixCall < min_bp || range_right_cell) {
         return lhs;
       }
       const Token& lparen = advance();
@@ -785,7 +789,10 @@ AstNode* Parser::parse_expression(int min_bp, SyncContext ctx) {
     }
 
     const Token& op_tok = advance();  // consume the operator token.
+    const bool outer_area_rhs = area_rhs_;
+    area_rhs_ = kind == TokenKind::Colon && !chain_.open(mark) && IsCellRef(*lhs);
     AstNode* rhs = parse_expression(right_bp, ctx);
+    area_rhs_ = outer_area_rhs;
     if (rhs == nullptr) {
       // Parse_expression always returns a node post-recovery; null means
       // hard failure (arena exhaustion). Surface the existing LHS to the

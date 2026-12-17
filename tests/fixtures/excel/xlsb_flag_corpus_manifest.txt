@@ -103,6 +103,7 @@ excel/structural_ref_p6.xlsb
 excel/table_slicer.xlsb
 excel/table_totals/base_excel.xlsb
 excel/trim_ref_storage.xlsb
+excel/whole_axis_callee.xlsb
 excel/win/book_protection/com_s1_struct_win_nopw.xlsb
 excel/win/book_protection/com_s2_struct_win_pw_a.xlsb
 excel/win/book_protection/com_s3_nostruct_win_nopw.xlsb

@@ -188,9 +188,22 @@ bool CalleePrintsBare(const AstNode& callee) {
       return !trim_ref_operator_form(callee);
     case NodeKind::Ref:
       return !callee.as_ref().sheet.empty() || !is_cellref_shaped_function_name(format_a1(callee.as_ref()));
-    case NodeKind::RangeOp:
+    case NodeKind::RangeOp: {
       // One whole-axis token (`LE:NA()`): the parser reads it whole before the `(`.
-      return callee.as_range_arity() == 2U && callee.as_range_spliced(0);
+      if (callee.as_range_arity() != 2U) {
+        return false;
+      }
+      if (callee.as_range_spliced(0)) {
+        return true;
+      }
+      // A cell:cell pair (`C1:D2(1)`) is one area token before the `(`.
+      const AstNode& left = callee.as_range_operand(0);
+      const AstNode& right = callee.as_range_operand(1);
+      auto is_cell = [](const AstNode& n) {
+        return n.kind() == NodeKind::Ref && !n.as_ref().is_full_col && !n.as_ref().is_full_row;
+      };
+      return is_cell(left) && is_cell(right) && CalleePrintsBare(right);
+    }
     default:
       return is_self_book_name_ref(callee) || is_book_scope_external_name(callee);
   }

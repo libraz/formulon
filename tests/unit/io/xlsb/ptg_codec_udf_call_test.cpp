@@ -1415,6 +1415,74 @@ TEST(PtgCodecUdfCall, RetainedTailKeepsDistinctAddinBooksAndRepeatedXtiSlots) {
   EXPECT_EQ(cell->formula_text, "=_xll.Second(1)");
 }
 
+// Excel's .xlsb (column A) and its .xlsx twin: whole columns and rows, a cell, areas (a cell:cell
+// pair is called whole, a chain calls its last cell), call and name endpoints, trim forms and a
+// called name, each with one argument. Either source must save Excel's BrtArrFmla, except a field a
+// row marks as resting on a rule the writer does not model:
+//   sorted_name_index: the tokens carry a PtgName index into Excel's sorted name table;
+//   non_lambda_callee_ca: Excel sets fAlwaysCalc for a callee that is neither a reference nor a LAMBDA.
+TEST(PtgCodecUdfCall, WholeAxisCalleeSavesExcelsTokens) {
+  struct ExcelRow {
+    std::uint32_t row;  // 0-based
+    bool sorted_name_index;
+    bool non_lambda_callee_ca;
+  };
+  static constexpr ExcelRow kRows[] = {
+      {2U, false, false},   // B:B(1)
+      {3U, false, false},   // 1:1(1)
+      {4U, false, false},   // $1:$1(1)
+      {5U, false, false},   // Sheet1!B:B(1)
+      {6U, false, false},   // NA:NA(1)
+      {7U, false, false},   // C1(1)
+      {8U, false, false},   // C1:D2(1)
+      {9U, false, false},   // A1:B2(1)
+      {10U, false, false},  // $A$1:B2(1)
+      {11U, false, false},  // Sheet1!A1:B2(1)
+      {12U, false, false},  // A1:B2:C3(1)
+      {13U, false, true},   // A1:INDEX(B:B,2)(1)
+      {14U, true, true},    // A1:Rng(1)
+      {15U, true, true},    // _TRO_TRAILING(A1:B2)(1)
+      {16U, true, true},    // _TRO_LEADING(A1:B2)(1)
+      {17U, true, true},    // _TRO_ALL(A1:B2)(1)
+      {18U, true, true},    // Rng(1)
+  };
+  const std::string stem = std::string(FORMULON_FIXTURES_DIR) + "/excel/whole_axis_callee";
+  const std::vector<std::uint8_t> excel_package = test::read_file_bytes(stem + ".xlsb");
+  const std::vector<std::uint8_t> excel_sheet = ReadPart(excel_package, "xl/worksheets/sheet1.bin");
+  ASSERT_FALSE(excel_sheet.empty());
+  auto from_xlsb = read_xlsb(SpanOf(excel_package));
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+  auto from_xlsx = io::read_ooxml(SpanOf(test::read_file_bytes(stem + ".xlsx")));
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  const std::array<const Workbook*, 2> sources = {&from_xlsb.value().workbook, &from_xlsx.value().workbook};
+  const std::array<const char*, 2> labels = {"xlsb source", "xlsx source"};
+  for (std::size_t s = 0; s < sources.size(); ++s) {
+    SCOPED_TRACE(labels[s]);
+    auto written = WriteWithoutFormulaDowngradeLog(*sources[s]);
+    ASSERT_TRUE(CheckNoFormulaDowngrades(written, __LINE__));
+    const std::vector<std::uint8_t> ours = ReadPart(written.value().bytes, "xl/worksheets/sheet1.bin");
+    for (const ExcelRow& r : kRows) {
+      SCOPED_TRACE(r.row);
+      const Cell* source_cell = sources[s]->sheet(0U).cell_at(r.row, 0U);
+      ASSERT_NE(source_cell, nullptr);
+      const Cell* xlsb_cell = from_xlsb.value().workbook.sheet(0U).cell_at(r.row, 0U);
+      ASSERT_NE(xlsb_cell, nullptr);
+      EXPECT_EQ(source_cell->formula_text, xlsb_cell->formula_text);
+      const std::optional<FormulaWire> want = ArrayFormulaWire(excel_sheet, CellKey{r.row, 0U});
+      const std::optional<FormulaWire> got = ArrayFormulaWire(ours, CellKey{r.row, 0U});
+      ASSERT_TRUE(want.has_value());
+      ASSERT_TRUE(got.has_value());
+      if (!r.sorted_name_index) {
+        EXPECT_EQ(got->rgce, want->rgce);
+        EXPECT_EQ(got->rgcb, want->rgcb);
+      }
+      if (!r.non_lambda_callee_ca) {
+        EXPECT_EQ(got->flags, want->flags);
+      }
+    }
+  }
+}
+
 }  // namespace
 }  // namespace xlsb
 }  // namespace io

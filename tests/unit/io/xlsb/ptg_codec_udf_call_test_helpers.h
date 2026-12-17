@@ -113,8 +113,9 @@ class StructuredLogCapture {
 inline Expected<XlsbWriteResult, Error> WriteWithoutFormulaDowngradeLog(const Workbook& wb) {
   StructuredLogCapture capture;
   auto saved = write_xlsb_with_result(wb);
-  EXPECT_EQ(CountEvent(capture.records(), "\"event\":\"xlsb.writer.formula_downgraded\""), 0U);
-  EXPECT_EQ(CountEvent(capture.records(), "\"event\":\"xlsb.writer.array_formula_downgraded\""), 0U);
+  EXPECT_EQ(CountEvent(capture.records(), "\"event\":\"xlsb.writer.formula_downgraded\""), 0U) << capture.records();
+  EXPECT_EQ(CountEvent(capture.records(), "\"event\":\"xlsb.writer.array_formula_downgraded\""), 0U)
+      << capture.records();
   return saved;
 }
 
