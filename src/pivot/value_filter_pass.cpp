@@ -188,12 +188,10 @@ struct ValueFilterState {
 // The value a group of leaves shows for data field `slot`: the fold of its
 // cells across the standing cross leaves, a calculated field evaluated over
 // the folded Sums. `records` are the group's records, for the functions a
-// fold cannot rebuild.
+// fold cannot rebuild. `cross` lists every standing cross leaf position.
 Value displayed_group_value(const ValueFilterState& state, bool row_axis, const std::vector<std::size_t>& positions,
-                            const RecordIndexView& records, std::size_t slot) {
+                            const std::vector<std::size_t>& cross, const RecordIndexView& records, std::size_t slot) {
   const PivotTable& table = state.table;
-  const std::size_t cross_count = row_axis ? state.surviving_col_leaves.size() : state.surviving_row_leaves.size();
-  const std::vector<std::size_t> cross = identity_indices(cross_count);
   const std::vector<bool>& calculated = state.plan.calculated_slots();
   std::vector<Value> slots(table.data_fields().size(), Value::blank());
   for (std::size_t j = 0; j < slots.size(); ++j) {
@@ -249,9 +247,12 @@ void apply_value_filter(ValueFilterState& state, const PivotFilter& f, PivotAxis
   scores.all_blank.assign(groups.size(), true);
   std::vector<bool> has_records(groups.size(), false);
   std::vector<RecordIndexSpan> spans;
+  const std::vector<std::size_t> cross = displayed ? identity_indices(cross_leaves.size()) : std::vector<std::size_t>();
+  std::vector<std::size_t> positions;
+  std::vector<std::size_t> group_leaves;
   for (std::size_t g = 0; g < groups.size(); ++g) {
-    std::vector<std::size_t> positions;
-    std::vector<std::size_t> group_leaves;
+    positions.clear();
+    group_leaves.clear();
     for (std::size_t i = groups[g].first_leaf; i < groups[g].first_leaf + groups[g].leaf_count && i < leaf_count; ++i) {
       positions.push_back(i);
       group_leaves.push_back(axis_leaves[i]);
@@ -261,7 +262,7 @@ void apply_value_filter(ValueFilterState& state, const PivotFilter& f, PivotAxis
     has_records[g] = !records.empty();
     Value value = Value::blank();
     if (displayed) {
-      value = displayed_group_value(state, row_axis, positions, records, f.data_field_index);
+      value = displayed_group_value(state, row_axis, positions, cross, records, f.data_field_index);
     } else if (!records.empty()) {
       value = apply_record_aggregation(df.aggregation, cache, records, df.field_index);
     }
