@@ -21,6 +21,7 @@
 #include "pivot/filter_engine.h"
 #include "pivot/pivot_index.h"
 #include "pivot/pivot_table.h"
+#include "pivot/pivot_types.h"
 #include "utils/error.h"
 #include "utils/expected.h"
 #include "utils/status_macros.h"
@@ -1052,9 +1053,8 @@ extern "C" fm_status_t fm_sheet_get_pivot_field_at(const fm_workbook_t* wb, std:
       out->group_base_index = static_cast<std::uint32_t>(base);
     }
   }
-  // Custom functions replace the automatic subtotal, as the writer and the
-  // layout treat them, so the flag reads the effective state.
-  out->default_subtotal = field->default_subtotal && field->subtotal_fns.empty() ? 1 : 0;
+  // The flag reads the effective state, as the writer and the layout do.
+  out->default_subtotal = formulon::pivot::shows_automatic_subtotal(*field) ? 1 : 0;
   for (const formulon::pivot::SubtotalFn fn : field->subtotal_fns) {
     out->subtotal_functions |= 1U << static_cast<unsigned>(fn);
   }

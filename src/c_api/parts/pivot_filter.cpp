@@ -18,6 +18,7 @@
 #include "pivot/field_lookup.h"
 #include "pivot/filter_engine.h"
 #include "pivot/pivot_table.h"
+#include "pivot/pivot_types.h"
 #include "utils/error.h"
 
 using formulon::c_api::parts::check_finite;
@@ -43,10 +44,10 @@ using formulon::c_api::parts::validate;
 
 namespace {
 
+using formulon::pivot::FilterPayload;
+
 // Stores one numeric payload slot. NaN and infinities have no spelling in a
 // saved filter, so they are refused.
-using FilterPayload = std::variant<std::monostate, int, double, std::string>;
-
 fm_status_t numeric_payload(std::int32_t kind, std::int32_t as_int, double as_double, FilterPayload& out,
                             const char* field) {
   if (kind == FM_PIVOT_FILTER_OPERAND_KIND_INT) {
