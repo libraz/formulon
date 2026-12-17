@@ -2,7 +2,6 @@
 // Calculated-field and calculated-item structural edits: adding, removing and
 // reformulating them in the cache and keeping the dependent tables in step.
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
@@ -14,9 +13,7 @@
 
 #include "pivot/calculated.h"
 #include "pivot/calculated_internal.h"
-#include "pivot/field_lookup.h"
 #include "pivot/field_remap.h"
-#include "pivot/filter_engine.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_errors.h"
 #include "pivot/pivot_formula_host.h"
@@ -167,10 +164,6 @@ void erase_at(std::vector<T>& values, std::size_t index) {
   if (index < values.size()) {
     values.erase(values.begin() + static_cast<std::ptrdiff_t>(index));
   }
-}
-
-bool on_axis(const PivotField& field) {
-  return field.axis == PivotAxis::Row || field.axis == PivotAxis::Col || field.axis == PivotAxis::Page;
 }
 
 /// Renumbers field indices after cache field `removed` is erased; `true` when
@@ -365,7 +358,8 @@ Expected<CalculatedItemCheck, Error> check_add_calculated_item(const PivotCache&
   }
   std::optional<std::uint32_t> position;
   for (const PivotTable* table : tables) {
-    if (field_index < table->fields().size() && on_axis(table->fields()[field_index]) && !position.has_value()) {
+    if (field_index < table->fields().size() && is_item_axis(table->fields()[field_index].axis) &&
+        !position.has_value()) {
       position = axis_position(*table, field_index).value_or(0U);
     }
     for (const PivotDataField& data_field : table->data_fields()) {
@@ -418,7 +412,7 @@ Expected<std::size_t, Error> add_calculated_item(PivotCache& cache, const std::v
     }
     PivotField& pivot_field = table->mutable_fields()[field_index];
     if (pivot_field.items.empty()) {
-      if (!on_axis(pivot_field)) {
+      if (!is_item_axis(pivot_field.axis)) {
         continue;
       }
       // Materialise the implicit items so the new one lands after them.

@@ -163,8 +163,7 @@ std::vector<bool> remap_leaf_sets(std::vector<std::vector<std::size_t>>& leaf_se
 bool placed_on_axis(const PivotTable& table, const PivotCache& cache, std::size_t field) {
   const std::size_t base = field < cache.fields().size() ? group_base_index(cache, field) : field;
   for (std::size_t fi = 0; fi < table.fields().size(); ++fi) {
-    const PivotAxis axis = table.fields()[fi].axis;
-    if (axis != PivotAxis::Row && axis != PivotAxis::Col && axis != PivotAxis::Page) {
+    if (!is_item_axis(table.fields()[fi].axis)) {
       continue;
     }
     if (fi == field || (fi < cache.fields().size() && group_base_index(cache, fi) == base)) {
@@ -242,14 +241,6 @@ void drop_field_aggregates(PivotTable& table, std::size_t field_index) {
 // Returns 0 for non-numeric variants (caller treats as no-op).
 double filter_number_value(const PivotFilter& f) {
   return raw_payload_number(f.value).value_or(0.0);
-}
-
-// Pulls the numeric upper-bound payload of a range filter. Returns
-// `nullopt` when `value_high` is `monostate` (i.e. caller didn't set
-// it), signalling the range is unbounded above; the calling filter
-// then no-ops.
-std::optional<double> filter_number_value_high(const PivotFilter& f) {
-  return raw_payload_number(f.value_high);
 }
 
 PreparedRecordFilter::PreparedRecordFilter(const PivotTable& table, const PivotCache& cache, const PivotFilterEnv& env)
@@ -747,7 +738,7 @@ std::optional<std::vector<bool>> build_value_filter_keep(const PivotFilter& f, c
       return keep_where([&](double s) { return s != lo; });
     case FilterType::ValueBetween:
     case FilterType::ValueNotBetween: {
-      const auto hi_or = filter_number_value_high(f);
+      const auto hi_or = raw_payload_number(f.value_high);
       if (!hi_or) {
         return std::nullopt;  // Unbounded above -> no-op for this filter.
       }

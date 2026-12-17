@@ -330,10 +330,6 @@ void compact_leaf_axis(PivotResult& result, const std::vector<bool>& keep, LeafA
 /// variant, which callers treat as a no-op.
 double filter_number_value(const PivotFilter& f);
 
-/// Numeric payload of a range filter's `value_high`; `nullopt` when unset, so
-/// the range is unbounded above and the filter no-ops.
-std::optional<double> filter_number_value_high(const PivotFilter& f);
-
 /// Drops the entries of `items` whose index is marked false in `keep`,
 /// preserving the relative order of the survivors. An index past the end of
 /// `keep` is kept: the mask only describes the leaves the filter scored.

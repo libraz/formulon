@@ -1,12 +1,10 @@
 
 #include "pivot/value_filter_pass.h"
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <utility>
-#include <variant>
 #include <vector>
 
 #include "pivot/aggregator.h"

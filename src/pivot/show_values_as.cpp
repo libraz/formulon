@@ -94,6 +94,14 @@ Cell divide(const Cell& a, const Cell& b) {
   return make_num(a.n / b.n);
 }
 
+/// `c` over its parent's value `pv`; blank when the parent cannot divide.
+Cell share_of_parent(const Cell& c, const Cell& pv) {
+  if (pv.error() || pv.blank() || pv.n == 0.0) {
+    return Cell{};
+  }
+  return c.error() ? c : make_num(zero_if_blank(c).n / pv.n);
+}
+
 struct Line {
   enum class Kind { Leaf, Sub, Grand };
   Kind kind = Kind::Leaf;
@@ -235,8 +243,7 @@ std::optional<std::string> label_with_identity(const std::vector<AxisHierarchyNo
                                                const Value& key) {
   for (const AxisHierarchyNode& node : nodes) {
     if (depth == 0) {
-      const ValueLess less;
-      if (node.identity.has_value() && !less(*node.identity, key) && !less(key, *node.identity)) {
+      if (node.identity.has_value() && same_value(*node.identity, key)) {
         return node.label;
       }
       continue;
@@ -473,10 +480,7 @@ Cell base_mode_cell(const Grid& g, const BaseSpec& s, std::size_t ri, std::size_
   if (mode == ShowValuesAs::PercentOfParent) {
     const Path parent(p.begin(), p.begin() + static_cast<std::ptrdiff_t>(d) + 1);
     const Cell pv = base_cell_by_path(g, s, ri, ci, parent);
-    if (pv.error() || pv.blank() || pv.n == 0.0) {
-      return Cell{};
-    }
-    return c.error() ? c : make_num(zero_if_blank(c).n / pv.n);
+    return share_of_parent(c, pv);
   }
   const std::size_t group = s.siblings.group_of[cur];
   if (group == SiblingIndex::kNone) {
@@ -512,10 +516,7 @@ Cell parent_axis_cell(const Grid& g, ShowValuesAs mode, std::size_t ri, std::siz
   }
   const Cell c = g.at(ri, ci);
   const Cell pv = on_row ? g.at(*parent, ci) : g.at(ri, *parent);
-  if (pv.error() || pv.blank() || pv.n == 0.0) {
-    return Cell{};
-  }
-  return c.error() ? c : make_num(zero_if_blank(c).n / pv.n);
+  return share_of_parent(c, pv);
 }
 
 Cell transform_cell(const Grid& g, const BaseSpec* base, ShowValuesAs mode, std::size_t ri, std::size_t ci) {

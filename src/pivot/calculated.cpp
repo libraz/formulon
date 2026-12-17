@@ -88,34 +88,27 @@ Value keep(const Value& value, PivotResult& result) {
   return intern_text(result.text_storage, value.as_text());
 }
 
-struct PathLess {
-  bool operator()(const std::vector<Value>& a, const std::vector<Value>& b) const {
-    return std::lexicographical_compare(a.begin(), a.end(), b.begin(), b.end(), value_less);
-  }
-};
+using PathIndex = std::map<std::vector<Value>, std::size_t, ValueSequenceLess>;
 
-using PathIndex = std::map<std::vector<Value>, std::size_t, PathLess>;
-
-PathIndex index_paths(const AxisLeafPaths& axis) {
-  PathIndex index;
-  for (std::size_t leaf = 0; leaf < axis.paths.size(); ++leaf) {
-    std::vector<Value> keys;
-    keys.reserve(axis.paths[leaf].size());
-    for (const LeafPathStep& step : axis.paths[leaf]) {
-      keys.push_back(step.key);
-    }
-    index.emplace(std::move(keys), leaf);
-  }
-  return index;
-}
-
-std::optional<std::size_t> find_path(const PathIndex& index, const std::vector<LeafPathStep>& path) {
+std::vector<Value> path_keys(const std::vector<LeafPathStep>& path) {
   std::vector<Value> keys;
   keys.reserve(path.size());
   for (const LeafPathStep& step : path) {
     keys.push_back(step.key);
   }
-  const auto it = index.find(keys);
+  return keys;
+}
+
+PathIndex index_paths(const AxisLeafPaths& axis) {
+  PathIndex index;
+  for (std::size_t leaf = 0; leaf < axis.paths.size(); ++leaf) {
+    index.emplace(path_keys(axis.paths[leaf]), leaf);
+  }
+  return index;
+}
+
+std::optional<std::size_t> find_path(const PathIndex& index, const std::vector<LeafPathStep>& path) {
+  const auto it = index.find(path_keys(path));
   return it == index.end() ? std::nullopt : std::optional<std::size_t>(it->second);
 }
 
