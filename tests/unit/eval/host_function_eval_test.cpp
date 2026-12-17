@@ -1593,6 +1593,31 @@ TEST(HostFunctionEval, FailureLogReportsTheFirstFailureAndACount) {
   EXPECT_TRUE(log.empty()) << log.joined();
 }
 
+// Independent cells are evaluated in ascending address order, whatever order they were entered in, so a stateful
+// callback and the first-failure line name the same cells on every run.
+TEST(HostFunctionEval, IndependentCellsAreCalledInAddressOrder) {
+  Recorder rec;
+  rec.fail = true;
+  Workbook wb = Workbook::create();
+  Register(wb, RecordedSpec("HOSTTEST", &rec, {{HostParamKind::kValue, false}}));
+  test::LogRecorder log;
+  ASSERT_TRUE(log.probe_and_clear());
+
+  SetFormula(wb, 8U, 3U, "=HOSTTEST(1)");
+  SetFormula(wb, 1U, 0U, "=HOSTTEST(2)");
+  SetFormula(wb, 0U, 25U, "=HOSTTEST(3)");
+  SetFormula(wb, 4U, 1U, "=HOSTTEST(4)");
+  SetFormula(wb, 9U, 0U, "=HOSTTEST(5)");
+  SetFormula(wb, 0U, 2U, "=HOSTTEST(6)");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  {
+    const std::lock_guard<std::mutex> guard(rec.mu);
+    EXPECT_EQ(rec.args, (std::vector<std::string>{"6", "3", "2", "4", "1", "5"}));
+  }
+  EXPECT_EQ(CountRecords(log, "eval.host_function.failed"), 1U) << log.joined();
+  EXPECT_TRUE(log.contains("\"cell\":\"C1\"")) << log.joined();
+}
+
 TEST(HostFunctionEval, FailureLogFoldsARangeOfFailuresIntoOneCountLine) {
   Recorder rec;
   rec.fail = true;

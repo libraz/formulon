@@ -715,6 +715,10 @@ class RecalcEngine {
   /// caller holds `mutex_`.
   void seed_dirty_locked(std::uint32_t* volatile_cells);
 
+  /// The dirty cells, sorted by `sort_cell_ids` so a wave can test membership
+  /// without a second hash set. The caller holds `mutex_`.
+  std::vector<CellNodeId> dirty_cells_in_order_locked() const;
+
   /// The stale rule's seeds, which `awaits_recalc` and `stale_cells` walk
   /// from: a dirty cell, and, while any cell is dirty, a volatile one, as
   /// Excel flags every volatile after any pending edit. The caller holds
@@ -761,7 +765,7 @@ class RecalcEngine {
     void discard_spill_retries(detail::SpillReleaseQueue& queue, std::size_t queued_before,
                                const std::vector<CellNodeId>& cells);
     /// Removes frozen cells that became dirty during wave setup.
-    void prune_frozen_from_wave(std::unordered_set<CellNodeId, CellNodeIdHash>& nodes);
+    void prune_frozen_from_wave(std::vector<CellNodeId>& nodes);
     /// Drains the queue, retaining retries of cells that are not frozen.
     std::vector<CellNodeId> take_spill_retries(detail::SpillReleaseQueue& queue);
 
@@ -769,7 +773,7 @@ class RecalcEngine {
     /// a dynamic read restores, forgets learned cycles made of dynamic-only
     /// edges and re-derives `sccs` over `nodes` when it did. Every recalc
     /// driver calls it before evaluating.
-    void settle_sccs(ComponentList& sccs, const std::unordered_set<CellNodeId, CellNodeIdHash>& nodes);
+    void settle_sccs(ComponentList& sccs, const std::vector<CellNodeId>& nodes);
 
     /// Ends a wave: learns its reads and returns the stale readers (see
     /// `reconcile_dynamic_reads_locked`, which takes `closure`).
@@ -836,11 +840,12 @@ class RecalcEngine {
   Expected<void, Error> evaluate_cyclic_component_locked(const SerialEvalPass& pass, ComponentCells component,
                                                          const char* iterative_oom_message);
 
-  /// Condenses the dirty `nodes` into strongly connected components in
-  /// reverse-topological order, settling dynamic-read cycles and fusing
-  /// iterative components when iteration is enabled. The caller holds `mutex_`.
+  /// Condenses the dirty `nodes`, sorted by `sort_cell_ids`, into strongly
+  /// connected components in reverse-topological order, settling dynamic-read
+  /// cycles and fusing iterative components when iteration is enabled. The
+  /// caller holds `mutex_`.
   ComponentList condense_dirty_locked(DynamicReadPass& dynamic, const Workbook& workbook,
-                                      std::unordered_set<CellNodeId, CellNodeIdHash>& nodes,
+                                      std::vector<CellNodeId>& nodes,
                                       std::unordered_set<CellNodeId, CellNodeIdHash>* observed);
 
   /// Whether an iteration-disabled wave needs the calling-thread evaluator.
@@ -853,15 +858,15 @@ class RecalcEngine {
 
   /// Evaluates every component of `sccs` (reverse-topological order) that has
   /// a dirty member, restricted to `closure` when non-null. `condensed` is the
-  /// dirty node set `sccs` was condensed from. Singletons go through
+  /// sorted dirty cells `sccs` was condensed from. Singletons go through
   /// `evaluate_formula_cell_locked`, cycles through
   /// `evaluate_cyclic_component_locked` with `iterative_oom_message`. Dirty
   /// cells (inside `closure`, when non-null) no walked component covered are
   /// then evaluated individually.
-  Expected<void, Error> evaluate_dirty_components_locked(
-      const SerialEvalPass& pass, const ComponentList& sccs,
-      const std::unordered_set<CellNodeId, CellNodeIdHash>& condensed,
-      const std::unordered_set<CellNodeId, CellNodeIdHash>* closure, const char* iterative_oom_message);
+  Expected<void, Error> evaluate_dirty_components_locked(const SerialEvalPass& pass, const ComponentList& sccs,
+                                                         const std::vector<CellNodeId>& condensed,
+                                                         const std::unordered_set<CellNodeId, CellNodeIdHash>* closure,
+                                                         const char* iterative_oom_message);
 
   /// Ends one wave of a full recalc: reconciles spill dependencies, queues the
   /// dependency and release retries, and enforces the wave budget. Returns true

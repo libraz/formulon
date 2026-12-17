@@ -389,7 +389,9 @@ class DepGraph {
   /// in address order inside a component. A multi-cell SCC is a cycle; a
   /// self-loop on `X` yields the singleton `{X}`, so callers flag self-loops
   /// through `dependencies_of(X)`. Complexity: O(V + E).
-  ComponentList tarjan_scc_subset(const std::unordered_set<CellNodeId, CellNodeIdHash>& nodes) const;
+  ///
+  /// `nodes` holds no repeats; the emitted order does not depend on its order.
+  ComponentList tarjan_scc_subset(const std::vector<CellNodeId>& nodes) const;
 
   /// Whether any directed cycle (a self-loop included) exists. Visits every
   /// node, adding their count to `*visited`; materialises no components.
@@ -504,6 +506,9 @@ void sort_cell_ids(std::vector<CellNodeId>& cells);
 
 /// `sort_cell_ids`, then drops repeated cells.
 void sort_unique_cell_ids(std::vector<CellNodeId>& cells);
+
+/// Whether `cells`, sorted by `sort_cell_ids`, holds `cell`.
+bool sorted_cells_contain(const std::vector<CellNodeId>& cells, CellNodeId cell);
 
 /// Returns whether an SCC is a real cycle: two or more nodes, or a
 /// singleton whose sole cell has a self-dependency.

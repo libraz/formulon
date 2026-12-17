@@ -106,14 +106,14 @@ class DynamicReadLog {
 
   /// Keeps, before a recalc evaluates anything, the value of every formula
   /// cell in `nodes` that an observed reader in `nodes` feeds through the
-  /// graph: the cells a cycle closing through a dynamic read can hold.
-  void keep_prior_values_fed_by_readers(const std::unordered_set<CellNodeId, CellNodeIdHash>& nodes);
+  /// graph: the cells a cycle closing through a dynamic read can hold. `nodes` is sorted by `sort_cell_ids`.
+  void keep_prior_values_fed_by_readers(const std::vector<CellNodeId>& nodes);
 
   /// Captures the complete pre-recalc state of `cell`, unless already captured.
   void capture_prior(CellNodeId cell, const Sheet& sheet);
 
   /// Captures formula cells fed by dynamic readers in the current dirty set.
-  void capture_fed_by_readers(const std::unordered_set<CellNodeId, CellNodeIdHash>& nodes);
+  void capture_fed_by_readers(const std::vector<CellNodeId>& nodes);
 
   /// Writes back the value each of `cells` showed before this recalc first
   /// evaluated it, where one was kept. A formula cell that had no computed
@@ -162,7 +162,7 @@ class DynamicReadLog {
   const PriorValue* find_prior(CellNodeId cell) const;
 
   /// Visits formula cells reached by the dynamic-reader dependency walk.
-  void walk_fed_by_readers(const std::unordered_set<CellNodeId, CellNodeIdHash>& nodes);
+  void walk_fed_by_readers(const std::vector<CellNodeId>& nodes);
 
   const Workbook& workbook_;
   const VolatileTracker& volatiles_;

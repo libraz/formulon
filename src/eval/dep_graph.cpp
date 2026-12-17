@@ -672,6 +672,10 @@ void sort_unique_cell_ids(std::vector<CellNodeId>& cells) {
   cells.erase(std::unique(cells.begin(), cells.end()), cells.end());
 }
 
+bool sorted_cells_contain(const std::vector<CellNodeId>& cells, CellNodeId cell) {
+  return std::binary_search(cells.begin(), cells.end(), cell, CellNodeIdOrder{});
+}
+
 bool is_cyclic_component(ComponentCells component, const DepGraph& graph) noexcept {
   if (component.size() != 1U) {
     return component.size() > 1U;
@@ -792,7 +796,7 @@ bool DepGraph::has_cycle(std::uint64_t* visited) const {
   return cyclic;
 }
 
-ComponentList DepGraph::tarjan_scc_subset(const std::unordered_set<CellNodeId, CellNodeIdHash>& nodes) const {
+ComponentList DepGraph::tarjan_scc_subset(const std::vector<CellNodeId>& nodes) const {
   // Iterative Tarjan to avoid blowing the WASM stack on deep dependency
   // chains. Algorithm summary:
   //

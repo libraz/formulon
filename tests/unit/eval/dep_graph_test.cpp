@@ -43,7 +43,7 @@ std::vector<std::vector<CellNodeId>> Lists(const ComponentList& list) {
 
 // SCCs of the subgraph induced by `nodes`.
 std::vector<std::vector<CellNodeId>> Scc(const DepGraph& g, std::initializer_list<CellNodeId> nodes) {
-  return Lists(g.tarjan_scc_subset(std::unordered_set<CellNodeId, CellNodeIdHash>(nodes)));
+  return Lists(g.tarjan_scc_subset(std::vector<CellNodeId>(nodes)));
 }
 
 // Index of the SCC containing `id` in `sccs`, or -1.
@@ -545,7 +545,7 @@ TEST(DepGraph, TarjanSubsetUsesOnlySelectedDirtyClosure) {
   g.add_dependency(b, c);
   g.add_dependency(c, d);
 
-  const std::unordered_set<CellNodeId, CellNodeIdHash> selected = {b, c};
+  const std::vector<CellNodeId> selected = {b, c};
   const auto sccs = Lists(g.tarjan_scc_subset(selected));
   ASSERT_EQ(sccs.size(), 2U);
   EXPECT_EQ(SccIndexOf(sccs, a), -1);
@@ -554,8 +554,8 @@ TEST(DepGraph, TarjanSubsetUsesOnlySelectedDirtyClosure) {
 }
 
 TEST(DepGraph, TarjanEmitsUnrelatedNodesInAddressOrder) {
-  // Nodes with no edge between them are emitted in address order rather than
-  // hash order, so two overlapping spill producers commit in the same order
+  // Nodes with no edge between them are emitted in address order whatever
+  // order they are supplied in, so two overlapping spill producers commit in the same order
   // on every run and standard library.
   std::vector<CellNodeId> expected;
   for (std::uint16_t sheet = 0; sheet < 2; ++sheet) {
@@ -565,10 +565,7 @@ TEST(DepGraph, TarjanEmitsUnrelatedNodesInAddressOrder) {
       }
     }
   }
-  std::unordered_set<CellNodeId, CellNodeIdHash> selected;
-  for (auto it = expected.rbegin(); it != expected.rend(); ++it) {
-    selected.insert(*it);
-  }
+  const std::vector<CellNodeId> selected(expected.rbegin(), expected.rend());
 
   DepGraph g;
   std::vector<CellNodeId> emitted;

@@ -48,12 +48,18 @@ void RecalcEngine::DynamicReadPass::discard_spill_retries(detail::SpillReleaseQu
   queue.anchors.erase(kept, queue.anchors.end());
 }
 
-void RecalcEngine::DynamicReadPass::prune_frozen_from_wave(std::unordered_set<CellNodeId, CellNodeIdHash>& nodes) {
-  for (const CellNodeId cell : frozen_) {
-    if (nodes.erase(cell) != 0U) {
-      engine_.dirty_.unmark(cell);
-    }
+void RecalcEngine::DynamicReadPass::prune_frozen_from_wave(std::vector<CellNodeId>& nodes) {
+  if (frozen_.empty()) {
+    return;
   }
+  const auto kept = std::remove_if(nodes.begin(), nodes.end(), [&](CellNodeId cell) {
+    if (frozen_.count(cell) == 0U) {
+      return false;
+    }
+    engine_.dirty_.unmark(cell);
+    return true;
+  });
+  nodes.erase(kept, nodes.end());
 }
 
 std::vector<CellNodeId> RecalcEngine::DynamicReadPass::take_spill_retries(detail::SpillReleaseQueue& queue) {
@@ -65,8 +71,7 @@ std::vector<CellNodeId> RecalcEngine::DynamicReadPass::take_spill_retries(detail
   return released;
 }
 
-void RecalcEngine::DynamicReadPass::settle_sccs(ComponentList& sccs,
-                                                const std::unordered_set<CellNodeId, CellNodeIdHash>& nodes) {
+void RecalcEngine::DynamicReadPass::settle_sccs(ComponentList& sccs, const std::vector<CellNodeId>& nodes) {
   if (!first_wave_) {
     return;
   }

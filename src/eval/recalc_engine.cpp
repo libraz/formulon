@@ -553,7 +553,7 @@ void RecalcEngine::mark_edges_dirty_locked(const std::vector<DepGraph::Edge>& ed
 }
 
 ComponentList RecalcEngine::condense_dirty_locked(DynamicReadPass& dynamic, const Workbook& workbook,
-                                                  std::unordered_set<CellNodeId, CellNodeIdHash>& nodes,
+                                                  std::vector<CellNodeId>& nodes,
                                                   std::unordered_set<CellNodeId, CellNodeIdHash>* observed) {
   dynamic.prune_frozen_from_wave(nodes);
   if (lent_priors_ != nullptr && !iterative_.enabled) {
@@ -592,7 +592,7 @@ ComponentList RecalcEngine::condense_dirty_locked(DynamicReadPass& dynamic, cons
   if (!queue.empty()) {
     for (std::size_t i = 0; i < queue.size(); ++i) {
       const CellNodeId cell = queue[i];
-      if (!is_range_node(cell) && nodes.count(cell) != 0U) {
+      if (!is_range_node(cell) && sorted_cells_contain(nodes, cell)) {
         observed->insert(cell);
       }
       for (const CellNodeId dependent : graph_.dependents_of_ref(cell)) {
@@ -623,6 +623,14 @@ bool RecalcEngine::cycle_state_needs_caller_locked(const ComponentList& sccs) co
                                  }));
 }
 
+std::vector<CellNodeId> RecalcEngine::dirty_cells_in_order_locked() const {
+  std::vector<CellNodeId> cells;
+  cells.reserve(dirty_.size());
+  dirty_.for_each([&](CellNodeId c) { cells.push_back(c); });
+  sort_cell_ids(cells);
+  return cells;
+}
+
 void RecalcEngine::seed_dirty_locked(std::uint32_t* volatile_cells) {
   volatiles_.for_each([&](CellNodeId cell) {
     dirty_.mark(cell);
@@ -648,8 +656,7 @@ void RecalcEngine::seed_dirty_locked(std::uint32_t* volatile_cells) {
 }
 
 Expected<void, Error> RecalcEngine::evaluate_dirty_components_locked(
-    const SerialEvalPass& pass, const ComponentList& sccs,
-    const std::unordered_set<CellNodeId, CellNodeIdHash>& condensed,
+    const SerialEvalPass& pass, const ComponentList& sccs, const std::vector<CellNodeId>& condensed,
     const std::unordered_set<CellNodeId, CellNodeIdHash>* closure, const char* iterative_oom_message) {
   // Every dirty mark of a recalc lands at the wave boundary, after this walk.
   [[maybe_unused]] const std::size_t dirty_before = dirty_.size();
@@ -675,6 +682,9 @@ Expected<void, Error> RecalcEngine::evaluate_dirty_components_locked(
     RETURN_IF_ERROR(evaluate_formula_cell_locked(pass, component.front()));
   }
   assert(dirty_.size() == dirty_before);
+  // Outside a closure, `condensed` is the whole dirty set: only frozen-cell pruning changes either, and it changes
+  // both.
+  assert(closure != nullptr || condensed.size() == dirty_.size());
 
   // `condensed` is drawn from the dirty set, so with nothing skipped and no closure, equal sizes mean equal sets.
   if (closure == nullptr && skipped.empty() && dirty_.size() == condensed.size()) {
@@ -683,7 +693,7 @@ Expected<void, Error> RecalcEngine::evaluate_dirty_components_locked(
   // Defensive pickup of dirty cells (inside the closure, when restricted) that no walked component covered.
   sort_cell_ids(skipped);
   const auto walked = [&](CellNodeId c) {
-    return condensed.count(c) != 0U && !std::binary_search(skipped.begin(), skipped.end(), c, CellNodeIdOrder{});
+    return sorted_cells_contain(condensed, c) && !sorted_cells_contain(skipped, c);
   };
   std::vector<CellNodeId> standalone_dirty;
   dirty_.for_each([&](CellNodeId c) {
@@ -1027,7 +1037,7 @@ void RecalcEngine::add_dynamic_cycle_members_locked(ComponentCells component, st
   }
   // A fused iterative group can contain independent SCCs. Only the SCC
   // with the learned edge pins all of its formula cells as members.
-  const std::unordered_set<CellNodeId, CellNodeIdHash> nodes(component.begin(), component.end());
+  const std::vector<CellNodeId> nodes(component.begin(), component.end());
   for (const auto& scc : graph_.tarjan_scc_subset(nodes)) {
     if (is_cyclic_component(scc, graph_) && closes_through_dynamic_edge(scc, graph_)) {
       const auto cells = cells_of_component(scc);
@@ -1046,7 +1056,7 @@ void RecalcEngine::begin_explicit_cycle_pass_locked() {
     std::unordered_set<CellNodeId, CellNodeIdHash> nodes;
     graph_.collect_nodes(&nodes);
     iterative_members_.clear();
-    for (const auto& component : graph_.tarjan_scc_subset(nodes)) {
+    for (const auto& component : graph_.tarjan_scc_subset(std::vector<CellNodeId>(nodes.begin(), nodes.end()))) {
       if (is_cyclic_component(component, graph_)) {
         const std::vector<CellNodeId> members = cells_of_component(component);
         iterative_members_.insert(members.begin(), members.end());
@@ -1303,7 +1313,7 @@ void RecalcEngine::install_loaded_cycle_state_locked(const std::unordered_set<Ce
   std::vector<CellNodeId> downstream;
   std::unordered_set<CellNodeId, CellNodeIdHash> seen;
   std::vector<CycleCellState> state;
-  for (const auto& component : graph_.tarjan_scc_subset(nodes)) {
+  for (const auto& component : graph_.tarjan_scc_subset(std::vector<CellNodeId>(nodes.begin(), nodes.end()))) {
     if (is_cyclic_component(component, graph_)) {
       for (const CellNodeId member : cells_of_component(component)) {
         state.push_back({member, true, std::nullopt});
@@ -1437,9 +1447,7 @@ recalc_next_wave:
   // evaluation walk below sees a cell's dependencies before the cell
   // itself. Reverse-edge propagation above includes every member of a
   // reachable cycle, so excluding clean nodes preserves SCC boundaries.
-  std::unordered_set<CellNodeId, CellNodeIdHash> dirty_nodes;
-  dirty_nodes.reserve(dirty_.size());
-  dirty_.for_each([&](CellNodeId c) { dirty_nodes.insert(c); });
+  std::vector<CellNodeId> dirty_nodes = dirty_cells_in_order_locked();
   ComponentList sccs = condense_dirty_locked(dynamic, workbook, dirty_nodes, &observed);
   stats.observed_cells += observed.size();
 

@@ -108,11 +108,11 @@ void DynamicReadLog::keep_prior_value(CellNodeId cell, const Value& prior) {
   }
 }
 
-void DynamicReadLog::keep_prior_values_fed_by_readers(const std::unordered_set<CellNodeId, CellNodeIdHash>& nodes) {
+void DynamicReadLog::keep_prior_values_fed_by_readers(const std::vector<CellNodeId>& nodes) {
   walk_fed_by_readers(nodes);
 }
 
-void DynamicReadLog::walk_fed_by_readers(const std::unordered_set<CellNodeId, CellNodeIdHash>& nodes) {
+void DynamicReadLog::walk_fed_by_readers(const std::vector<CellNodeId>& nodes) {
   std::vector<CellNodeId> queue;
   std::unordered_set<CellNodeId, CellNodeIdHash> seen;
   for (const CellNodeId c : nodes) {
@@ -135,7 +135,7 @@ void DynamicReadLog::walk_fed_by_readers(const std::unordered_set<CellNodeId, Ce
       }
     }
     for (const CellNodeId dependent : graph_.dependents_of_ref(c)) {
-      if (nodes.count(dependent) != 0U && seen.insert(dependent).second) {
+      if (sorted_cells_contain(nodes, dependent) && seen.insert(dependent).second) {
         queue.push_back(dependent);
       }
     }
@@ -186,7 +186,7 @@ void DynamicReadLog::capture_prior(CellNodeId cell, const Sheet& sheet) {
   }
 }
 
-void DynamicReadLog::capture_fed_by_readers(const std::unordered_set<CellNodeId, CellNodeIdHash>& nodes) {
+void DynamicReadLog::capture_fed_by_readers(const std::vector<CellNodeId>& nodes) {
   walk_fed_by_readers(nodes);
 }
 

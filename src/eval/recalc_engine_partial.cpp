@@ -256,9 +256,10 @@ partial_recalc_next_wave:
   // Restrict Tarjan to the dirty cells in the viewport closure. Cells
   // outside it are never visited and retain their dirty flag for a later
   // full / overlapping partial recalc.
-  std::unordered_set<CellNodeId, CellNodeIdHash> dirty_closure;
+  std::vector<CellNodeId> dirty_closure;
   dirty_closure.reserve(propagation_queue.size());
-  for_each_dirty_in_closure([&](CellNodeId c) { dirty_closure.insert(c); });
+  for_each_dirty_in_closure([&](CellNodeId c) { dirty_closure.push_back(c); });
+  sort_cell_ids(dirty_closure);
   ComponentList sccs = condense_dirty_locked(dynamic, workbook, dirty_closure, &observed);
   stats.observed_cells += observed.size();
   RETURN_IF_ERROR(evaluate_dirty_components_locked(pass, sccs, dirty_closure, &closure, kArenaExhaustedPartial));
