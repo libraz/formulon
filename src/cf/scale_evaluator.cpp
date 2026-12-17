@@ -300,8 +300,14 @@ std::optional<Color> resolve_color_scale(const CFRule& rule, const Value& cell_v
       // colour; the cell is exactly at a stop so either end is correct.
       const double span = upper_bound - lower_bound;
       const double fraction = span == 0.0 ? 1.0 : helpers::interval_fraction(cell, lower_bound, upper_bound);
+      // The stops sit evenly on a 0..1 gradient; the cell takes its position there and the segment fraction is
+      // read back from that position, as Excel computes it.
+      const double width = 1.0 / static_cast<double>(resolved_thresholds->size() - 1U);
+      const double stop_position = static_cast<double>(i) * width;
+      const double position = stop_position + (fraction * width);
       return interpolate_color(effective_color(spec.colors[i], ctx, ColorContext::kFillForeground),
-                               effective_color(spec.colors[i + 1], ctx, ColorContext::kFillForeground), fraction);
+                               effective_color(spec.colors[i + 1], ctx, ColorContext::kFillForeground),
+                               (position - stop_position) / width);
     }
   }
   return effective_color(spec.colors.back(), ctx, ColorContext::kFillForeground);

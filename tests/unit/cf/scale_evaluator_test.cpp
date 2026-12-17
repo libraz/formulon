@@ -156,74 +156,92 @@ Color HexColor(std::uint32_t rgb) {
              static_cast<std::uint8_t>(rgb));
 }
 
-// Fills Mac Excel drew for 1..rows in column A; each channel steps from the segment's start stop by a truncated step.
+// Fills Mac Excel drew for column A holding `low` and then `first`, `first` + 1, ... (`count` values); each channel
+// steps from the segment's start stop by a truncated step, the fraction read back from an evenly spaced gradient.
 TEST(CFEvaluator, ColorScaleChannelsStepAsExcelDraws) {
   struct Case {
     const char* name;
-    std::uint32_t rows;
+    int low;
+    int first;
+    std::uint32_t count;
     std::vector<CfValueObject> thresholds;
     std::vector<std::uint32_t> colors;
     std::vector<std::pair<int, std::uint32_t>> cells;
   };
   // clang-format off
   const std::vector<Case> cases = {
-      {"three_num4", 10, {Cfvo(CfvoType::Min), Cfvo(CfvoType::Number, "4"), Cfvo(CfvoType::Max)},
+      {"three_num4", 1, 1, 10, {Cfvo(CfvoType::Min), Cfvo(CfvoType::Number, "4"), Cfvo(CfvoType::Max)},
        {0xF8696BU, 0xFFEB84U, 0x63BE7BU},
-       {{1, 0xF8696BU}, {2, 0xFA9473U}, {3, 0xFCBF7BU}, {4, 0xFFEB84U}, {5, 0xE5E483U}, {7, 0xB1D580U},
-        {9, 0x7DC67DU}, {10, 0x63BE7BU}}},
-      {"three_pctl", 10, {Cfvo(CfvoType::Min), Cfvo(CfvoType::Percentile, "50"), Cfvo(CfvoType::Max)},
+       {{1, 0xF8696BU}, {2, 0xFA9473U}, {3, 0xFCBF7BU}, {4, 0xFFEB84U}, {5, 0xE5E483U}, {6, 0xCCDD82U},
+        {7, 0xB1D580U}, {8, 0x98CE7FU}, {9, 0x7DC67DU}, {10, 0x63BE7BU}}},
+      {"three_pctl", 1, 1, 10, {Cfvo(CfvoType::Min), Cfvo(CfvoType::Percentile, "50"), Cfvo(CfvoType::Max)},
        {0x0000FFU, 0x00FF00U, 0xFF0000U},
        {{1, 0x0000FFU}, {2, 0x0038C7U}, {3, 0x00718EU}, {4, 0x00AA55U}, {5, 0x00E21DU}, {6, 0x1CE300U},
-        {8, 0x8D7200U}, {9, 0xC63900U}, {10, 0xFF0000U}}},
-      {"two_arbitrary", 10, {Cfvo(CfvoType::Min), Cfvo(CfvoType::Max)},
+        {7, 0x54AB00U}, {8, 0x8D7200U}, {9, 0xC63900U}, {10, 0xFF0000U}}},
+      {"two_arbitrary", 1, 1, 10, {Cfvo(CfvoType::Min), Cfvo(CfvoType::Max)},
        {0x123456U, 0xFEDCBAU},
        {{1, 0x123456U}, {2, 0x2C4661U}, {3, 0x46596CU}, {4, 0x606C77U}, {5, 0x7A7E82U}, {6, 0x95918DU},
         {7, 0xAFA498U}, {8, 0xC9B6A3U}, {9, 0xE3C9AEU}, {10, 0xFEDCBAU}}},
-      {"two_odd", 10, {Cfvo(CfvoType::Min), Cfvo(CfvoType::Max)},
+      {"two_odd", 1, 1, 10, {Cfvo(CfvoType::Min), Cfvo(CfvoType::Max)},
        {0x010203U, 0xFAF0E1U},
        {{1, 0x010203U}, {2, 0x1C1C1BU}, {3, 0x383634U}, {4, 0x54514DU}, {5, 0x6F6B65U}, {6, 0x8B867EU},
         {7, 0xA7A097U}, {8, 0xC2BBAFU}, {9, 0xDED5C8U}, {10, 0xFAF0E1U}}},
-      {"m10_bwb", 19, {Cfvo(CfvoType::Min), Cfvo(CfvoType::Number, "10"), Cfvo(CfvoType::Max)},
+      {"m10_bwb", 1, 1, 19, {Cfvo(CfvoType::Min), Cfvo(CfvoType::Number, "10"), Cfvo(CfvoType::Max)},
        {0x000000U, 0xFFFFFFU, 0x000000U},
        {{1, 0x000000U}, {2, 0x1C1C1CU}, {3, 0x383838U}, {4, 0x555555U}, {5, 0x717171U}, {6, 0x8D8D8DU},
         {7, 0xAAAAAAU}, {8, 0xC6C6C6U}, {9, 0xE2E2E2U}, {10, 0xFFFFFFU}, {11, 0xE3E3E3U}, {12, 0xC7C7C7U},
-        {14, 0x8E8E8EU}, {15, 0x727272U}, {17, 0x393939U}, {18, 0x1D1D1DU}, {19, 0x000000U}}},
-      {"m10_wbw", 19, {Cfvo(CfvoType::Min), Cfvo(CfvoType::Number, "10"), Cfvo(CfvoType::Max)},
+        {13, 0xABABABU}, {14, 0x8E8E8EU}, {15, 0x727272U}, {16, 0x565656U}, {17, 0x393939U}, {18, 0x1D1D1DU},
+        {19, 0x000000U}}},
+      {"m10_wbw", 1, 1, 19, {Cfvo(CfvoType::Min), Cfvo(CfvoType::Number, "10"), Cfvo(CfvoType::Max)},
        {0xFFFFFFU, 0x000000U, 0xFFFFFFU},
        {{1, 0xFFFFFFU}, {2, 0xE3E3E3U}, {3, 0xC7C7C7U}, {4, 0xAAAAAAU}, {5, 0x8E8E8EU}, {6, 0x727272U},
         {7, 0x555555U}, {8, 0x393939U}, {9, 0x1D1D1DU}, {10, 0x000000U}, {11, 0x1C1C1CU}, {12, 0x383838U},
-        {14, 0x717171U}, {15, 0x8D8D8DU}, {17, 0xC6C6C6U}, {18, 0xE2E2E2U}, {19, 0xFFFFFFU}}},
-      {"m7_bgr", 19, {Cfvo(CfvoType::Min), Cfvo(CfvoType::Number, "7"), Cfvo(CfvoType::Max)},
+        {13, 0x545454U}, {14, 0x717171U}, {15, 0x8D8D8DU}, {16, 0xA9A9A9U}, {17, 0xC6C6C6U}, {18, 0xE2E2E2U},
+        {19, 0xFFFFFFU}}},
+      {"m7_bgr", 1, 1, 19, {Cfvo(CfvoType::Min), Cfvo(CfvoType::Number, "7"), Cfvo(CfvoType::Max)},
        {0x0000FFU, 0x00FF00U, 0xFF0000U},
        {{1, 0x0000FFU}, {2, 0x002AD5U}, {3, 0x0055AAU}, {4, 0x007F80U}, {5, 0x00AA55U}, {6, 0x00D42BU},
-        {7, 0x00FF00U}, {8, 0x15EA00U}, {9, 0x2AD500U}, {10, 0x3FC000U}, {12, 0x6A9500U}, {13, 0x7F8000U},
-        {14, 0x946B00U}, {16, 0xBF4000U}, {17, 0xD42B00U}, {18, 0xE91600U}, {19, 0xFF0000U}}},
-      {"two_bw", 19, {Cfvo(CfvoType::Min), Cfvo(CfvoType::Max)},
+        {7, 0x00FF00U}, {8, 0x15EA00U}, {9, 0x2AD500U}, {10, 0x3FC000U}, {11, 0x54AB00U}, {12, 0x6A9500U},
+        {13, 0x7F8000U}, {14, 0x946B00U}, {15, 0xA95600U}, {16, 0xBF4000U}, {17, 0xD42B00U}, {18, 0xE91600U},
+        {19, 0xFF0000U}}},
+      {"two_bw", 1, 1, 19, {Cfvo(CfvoType::Min), Cfvo(CfvoType::Max)},
        {0x000000U, 0xFFFFFFU},
        {{1, 0x000000U}, {2, 0x0E0E0EU}, {3, 0x1C1C1CU}, {4, 0x2A2A2AU}, {5, 0x383838U}, {6, 0x464646U},
         {7, 0x555555U}, {8, 0x636363U}, {9, 0x717171U}, {10, 0x7F7F7FU}, {11, 0x8D8D8DU}, {12, 0x9B9B9BU},
         {13, 0xAAAAAAU}, {14, 0xB8B8B8U}, {15, 0xC6C6C6U}, {16, 0xD4D4D4U}, {17, 0xE2E2E2U}, {18, 0xF0F0F0U},
         {19, 0xFFFFFFU}}},
-      {"two_p_bw", 19, {Cfvo(CfvoType::Number, "1"), Cfvo(CfvoType::Number, "10")},
+      {"two_p_bw", 1, 1, 19, {Cfvo(CfvoType::Number, "1"), Cfvo(CfvoType::Number, "10")},
        {0x000000U, 0xFFFFFFU},
        {{1, 0x000000U}, {2, 0x1C1C1CU}, {3, 0x383838U}, {4, 0x555555U}, {5, 0x717171U}, {6, 0x8D8D8DU},
         {7, 0xAAAAAAU}, {8, 0xC6C6C6U}, {9, 0xE2E2E2U}, {10, 0xFFFFFFU}, {11, 0xFFFFFFU}, {12, 0xFFFFFFU},
         {13, 0xFFFFFFU}, {14, 0xFFFFFFU}, {15, 0xFFFFFFU}, {16, 0xFFFFFFU}, {17, 0xFFFFFFU}, {18, 0xFFFFFFU},
         {19, 0xFFFFFFU}}},
-      {"two_wb", 19, {Cfvo(CfvoType::Min), Cfvo(CfvoType::Max)},
+      {"two_wb", 1, 1, 19, {Cfvo(CfvoType::Min), Cfvo(CfvoType::Max)},
        {0xFFFFFFU, 0x000000U},
        {{1, 0xFFFFFFU}, {2, 0xF1F1F1U}, {3, 0xE3E3E3U}, {4, 0xD5D5D5U}, {5, 0xC7C7C7U}, {6, 0xB9B9B9U},
         {7, 0xAAAAAAU}, {8, 0x9C9C9CU}, {9, 0x8E8E8EU}, {10, 0x808080U}, {11, 0x727272U}, {12, 0x646464U},
         {13, 0x555555U}, {14, 0x474747U}, {15, 0x393939U}, {16, 0x2B2B2BU}, {17, 0x1D1D1DU}, {18, 0x0F0F0FU},
         {19, 0x000000U}}},
+      {"grid_0_36_72", 0, 36, 37, {Cfvo(CfvoType::Min), Cfvo(CfvoType::Number, "36"), Cfvo(CfvoType::Max)},
+       {0x808080U, 0x0064C8U, 0xFF67BFU},
+       {{36, 0x0064C8U}, {37, 0x0764C8U}, {38, 0x0E64C8U}, {39, 0x1564C8U}, {40, 0x1C64C7U}, {41, 0x2364C7U},
+        {42, 0x2A64C7U}, {43, 0x3164C7U}, {44, 0x3864C6U}, {45, 0x3F64C6U}, {46, 0x4664C6U}, {47, 0x4D64C6U},
+        {48, 0x5464C6U}, {49, 0x5C65C5U}, {50, 0x6365C5U}, {51, 0x6A65C5U}, {52, 0x7165C4U}, {53, 0x7865C4U},
+        {54, 0x7F65C4U}, {55, 0x8665C4U}, {56, 0x8D65C3U}, {57, 0x9465C3U}, {58, 0x9B65C3U}, {59, 0xA265C3U},
+        {60, 0xA965C3U}, {61, 0xB166C2U}, {62, 0xB866C2U}, {63, 0xBF66C2U}, {64, 0xC666C2U}, {65, 0xCD66C1U},
+        {66, 0xD466C1U}, {67, 0xDB66C1U}, {68, 0xE266C0U}, {69, 0xE966C0U}, {70, 0xF066C0U}, {71, 0xF766C0U},
+        {72, 0xFF67BFU}}},
   };
   // clang-format on
   for (const Case& c : cases) {
     CFEvalHarness harness;
-    for (std::uint32_t row = 0; row < c.rows; ++row) {
-      harness.sheet.set_cell_value(row, 0, Value::number(static_cast<double>(row + 1U)));
+    std::uint32_t row = 0;
+    if (c.low != c.first)
+      harness.sheet.set_cell_value(row++, 0, Value::number(c.low));
+    for (std::uint32_t i = 0; i < c.count; ++i) {
+      harness.sheet.set_cell_value(row++, 0, Value::number(static_cast<double>(c.first) + i));
     }
-    const std::vector<CFCellRange> sqref{MakeRange(0, 0, c.rows - 1U, 0)};
+    const std::vector<CFCellRange> sqref{MakeRange(0, 0, row - 1U, 0)};
     CFRule r = MakeRule(RuleType::ColorScale);
     ColorScaleSpec spec;
     spec.thresholds = c.thresholds;
