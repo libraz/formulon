@@ -61,7 +61,7 @@ void SetFormula(Workbook& wb, std::uint32_t row, std::uint32_t col, const std::s
 
 // The spelling entry stores for `formula`, before it is bound.
 std::string EnteredSpelling(const Workbook& wb, const std::string& formula) {
-  eval::EnteredCallSpellings calls;
+  eval::EnteredSpellings calls;
   std::string stored;
   parser::ParseFailure failure;
   EXPECT_EQ(eval::enter_stored_formula(wb, calls, formula, &stored, &failure), eval::EntryResult::kStored) << formula;
@@ -368,7 +368,7 @@ TEST(WorkbookExternalBind, TheIndexerMapsABookToItsLink) {
 // Enters `formula` at Host!(row, col) as a binding does: the entry spelling,
 // then the model setter. Returns the stored text.
 std::string Enter(Workbook& wb, std::uint32_t row, std::uint32_t col, const std::string& formula) {
-  eval::EnteredCallSpellings calls;
+  eval::EnteredSpellings calls;
   std::string stored;
   parser::ParseFailure failure;
   EXPECT_EQ(eval::enter_cell_formula(wb, calls, 0, row, col, formula, &stored, &failure), eval::EntryResult::kStored)
@@ -571,7 +571,7 @@ TEST(WorkbookUnknownQualifier, AnyRangeOperandBindsAtEntry) {
 
 TEST(WorkbookUnknownQualifier, ADefinedNameBodyBindsTheSameWay) {
   Workbook wb = OneSheet();
-  eval::EnteredCallSpellings calls;
+  eval::EnteredSpellings calls;
   std::string stored;
   parser::ParseFailure failure;
   ASSERT_EQ(eval::enter_name_body(wb, calls, "=Nope!A1", &stored, &failure), eval::EntryResult::kStored);

@@ -704,7 +704,7 @@ std::string spell_entered_names(std::string_view entered, const EnteredNames& na
         pending.lambda = canonical == "LAMBDA";
         replace(token, canonical);
       } else {
-        replace(token, names.unknown_call(names.ctx, token.lexeme));
+        replace(token, names.unknown_name(names.ctx, token.lexeme));
       }
       continue;
     }

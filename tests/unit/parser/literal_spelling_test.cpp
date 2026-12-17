@@ -518,13 +518,13 @@ OwnName TestOwn(const void*, EnteredNameKind kind, std::string_view typed, std::
   return {};
 }
 
-// First spellings of unknown calls, as a workbook records them.
-struct UnknownCalls {
+// First spellings of unknown calls and names, as a workbook records them.
+struct UnknownNames {
   std::vector<std::string> seen;
 };
 
-std::string_view TestUnknownCall(const void* ctx, std::string_view typed) {
-  auto& calls = *static_cast<UnknownCalls*>(const_cast<void*>(ctx));
+std::string_view TestUnknownName(const void* ctx, std::string_view typed) {
+  auto& calls = *static_cast<UnknownNames*>(const_cast<void*>(ctx));
   for (const std::string& spelling : calls.seen) {
     if (strings::case_insensitive_eq(spelling, typed)) {
       return spelling;
@@ -534,10 +534,10 @@ std::string_view TestUnknownCall(const void* ctx, std::string_view typed) {
   return calls.seen.back();
 }
 
-std::string SpellNames(std::string_view text, UnknownCalls* calls = nullptr) {
-  UnknownCalls local;
+std::string SpellNames(std::string_view text, UnknownNames* calls = nullptr) {
+  UnknownNames local;
   return spell_entered_names(text,
-                             EnteredNames{&TestBuiltin, &TestOwn, &TestUnknownCall, calls != nullptr ? calls : &local});
+                             EnteredNames{&TestBuiltin, &TestOwn, &TestUnknownName, calls != nullptr ? calls : &local});
 }
 
 TEST(SpellEnteredNames, UpperCasesBuiltinsReferencesErrorsAndBooleans) {
@@ -640,7 +640,7 @@ TEST(SpellEnteredNames, FoldsParametersAndUnknownCallsToTheirFirstSpelling) {
   EXPECT_EQ(SpellNames("=let(_X1,1,_x1+1)"), "=LET(_X1,1,_X1+1)");
 
   // The first spelling the workbook saw wins across formulas.
-  UnknownCalls calls;
+  UnknownNames calls;
   EXPECT_EQ(SpellNames("=IFERROR(foo(1),0)", &calls), "=IFERROR(foo(1),0)");
   EXPECT_EQ(SpellNames("=IFERROR(FOO(1),0)", &calls), "=IFERROR(foo(1),0)");
 }

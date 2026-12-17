@@ -964,17 +964,17 @@ fm_status_t entry_status(formulon::eval::EntryResult result, std::string_view fo
 
 namespace {
 
-using StoredEntry = formulon::eval::EntryResult (*)(const formulon::Workbook&, formulon::eval::EnteredCallSpellings&,
+using StoredEntry = formulon::eval::EntryResult (*)(const formulon::Workbook&, formulon::eval::EnteredSpellings&,
                                                     std::string_view, std::string*, formulon::parser::ParseFailure*);
 
 template <typename Check>
 formulon::eval::EntryResult check_entry_spelling(const fm_workbook_t* wb, Check check) {
   if (formulon::eval::detail::in_engine_reentry_scope()) {
     // A refused edit must not change the spelling used by a later formula.
-    auto spellings = wb->entered_call_spellings;
+    auto spellings = wb->entered_spellings;
     return check(wb->workbook_before_refresh_on_load(), spellings);
   }
-  return check(wb->workbook(), wb->entered_call_spellings);
+  return check(wb->workbook(), wb->entered_spellings);
 }
 
 fm_status_t check_stored_entry(const fm_workbook_t* wb, std::string_view formula, std::string_view context,

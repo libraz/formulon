@@ -88,7 +88,7 @@ struct EnteredNames {
   /// The spelling of a call of the unknown function `typed`: the first one
   /// the workbook has seen, `typed` itself when it is the first (and is
   /// remembered as such).
-  std::string_view (*unknown_call)(const void* ctx, std::string_view typed);
+  std::string_view (*unknown_name)(const void* ctx, std::string_view typed);
   const void* ctx;
   /// The book and sheet spelling of the existing extension-less external
   /// link the sheet qualifier `typed`, which names no local sheet, folds to;
@@ -121,7 +121,7 @@ std::string bind_unknown_qualifiers(std::string_view formula, const UnknownQuali
 /// table of a structured reference respelled to what they name, a qualifier
 /// quoted only where needed, a qualified name its sheet does not define
 /// requalified as `[0]!` when it is a workbook-scope name; every use of a LET / LAMBDA parameter in the
-/// spelling of its definition; an unknown function as `unknown_call` spells
+/// spelling of its definition; an unknown function as `unknown_name` spells
 /// it. With `link`, unknown qualifiers are first bound by
 /// `bind_unknown_qualifiers`. A name that
 /// resolves to nothing, string

@@ -54,7 +54,7 @@ std::string with_formula_prefix(std::string_view text) {
 // for a formula read from a file the locale it is opened under.
 struct EntrySpellingContext {
   const Workbook* book;
-  EnteredCallSpellings* calls;
+  EnteredSpellings* spellings;
   std::size_t sheet;
   std::optional<ExcelLocale> loaded_in = std::nullopt;
   const std::vector<LoadedNameFold>* folds = nullptr;
@@ -249,12 +249,12 @@ parser::LinkSpelling entry_link_spelling(const void* ctx, std::string_view typed
   return link;
 }
 
-std::string_view entry_unknown_call(const void* ctx, std::string_view typed) {
+std::string_view entry_unknown_name(const void* ctx, std::string_view typed) {
   const auto& entry = *static_cast<const EntrySpellingContext*>(ctx);
-  return entry.calls->spelling(*entry.book, typed);
+  return entry.spellings->spelling(*entry.book, typed);
 }
 
-std::string_view kept_unknown_call(const void*, std::string_view typed) {
+std::string_view kept_unknown_name(const void*, std::string_view typed) {
   return typed;
 }
 
@@ -276,10 +276,10 @@ std::size_t entry_sheet_position(const void* ctx, std::string_view path, std::st
 // Entered formula `text` with the name and reference spelling Excel stores,
 // defined names looked up from `sheet` (`Workbook::kNoSheet` for none), and
 // each 3-D span in tab order.
-std::string spell_entered_names_in(const Workbook& book, EnteredCallSpellings& calls, std::size_t sheet,
+std::string spell_entered_names_in(const Workbook& book, EnteredSpellings& spellings, std::size_t sheet,
                                    std::string_view text) {
-  const EntrySpellingContext ctx{&book, &calls, sheet};
-  const parser::EnteredNames names{&resolve_builtin_function_name, &own_entry_name, &entry_unknown_call, &ctx,
+  const EntrySpellingContext ctx{&book, &spellings, sheet};
+  const parser::EnteredNames names{&resolve_builtin_function_name, &own_entry_name, &entry_unknown_name, &ctx,
                                    &entry_link_spelling};
   return parser::order_sheet_spans(parser::spell_entered_names(text, names),
                                    parser::SheetOrder{&entry_sheet_position, &book});
@@ -527,7 +527,7 @@ const AstNode* parse_entered_formula(std::string_view caller, std::string_view f
 }
 
 // Entry of `formula` stored outside a cell, parsed by `parse`.
-EntryResult enter_outside_cell(const Workbook& book, EnteredCallSpellings& calls, std::string_view formula,
+EntryResult enter_outside_cell(const Workbook& book, EnteredSpellings& spellings, std::string_view formula,
                                std::string* stored, ParseFailure* failure, EntryParse parse) {
   // The parser skips one '=' of its own, so a second one is refused here.
   if (const std::optional<ParseFailure> refused = refused_entry_text(formula, book)) {
@@ -545,14 +545,14 @@ EntryResult enter_outside_cell(const Workbook& book, EnteredCallSpellings& calls
   if (parse_entered_formula(formula, formula, &parsed, failure, parse) == nullptr) {
     return EntryResult::kRefused;
   }
-  *stored = spell_entered_names_in(book, calls, Workbook::kNoSheet, parsed.text);
+  *stored = spell_entered_names_in(book, spellings, Workbook::kNoSheet, parsed.text);
   return EntryResult::kStored;
 }
 
 }  // namespace
 
-std::string_view EnteredCallSpellings::record(const void* self, std::string_view typed) {
-  auto& spellings = static_cast<const EnteredCallSpellings*>(self)->spellings_;
+std::string_view EnteredSpellings::record(const void* self, std::string_view typed) {
+  auto& spellings = static_cast<const EnteredSpellings*>(self)->spellings_;
   std::string key = strings::to_ascii_lower(typed);
   for (const auto& [seen_key, spelling] : spellings) {
     if (seen_key == key) {
@@ -563,7 +563,7 @@ std::string_view EnteredCallSpellings::record(const void* self, std::string_view
   return spellings.back().second;
 }
 
-std::string_view EnteredCallSpellings::spelling(const Workbook& book, std::string_view typed) {
+std::string_view EnteredSpellings::spelling(const Workbook& book, std::string_view typed) {
   if (!seeded_) {
     seeded_ = true;
     const parser::EnteredNames names{&resolve_builtin_function_name, &no_entry_name, &record, this};
@@ -586,7 +586,7 @@ std::string_view EnteredCallSpellings::spelling(const Workbook& book, std::strin
   return record(this, typed);
 }
 
-EntryResult enter_cell_formula(const Workbook& book, EnteredCallSpellings& calls, std::size_t sheet, std::uint32_t row,
+EntryResult enter_cell_formula(const Workbook& book, EnteredSpellings& spellings, std::size_t sheet, std::uint32_t row,
                                std::uint32_t col, std::string_view formula, std::string* stored, ParseFailure* failure,
                                PreparedFormula* parsed) {
   if (!sheet_names::valid_utf8(formula)) {
@@ -609,7 +609,7 @@ EntryResult enter_cell_formula(const Workbook& book, EnteredCallSpellings& calls
     const AstNode* root =
         parse_entered_formula(formula, bound, &a1, &a1_failure, &parse_formula_entry_with_diagnostics, &typed);
     if (root != nullptr && !needs_r1c1_entry(*root, bound, book)) {
-      *stored = with_formula_prefix(spell_entered_names_in(book, calls, sheet, bound));
+      *stored = with_formula_prefix(spell_entered_names_in(book, spellings, sheet, bound));
       if (parsed != nullptr) {
         *parsed = std::move(a1);
       }
@@ -623,7 +623,7 @@ EntryResult enter_cell_formula(const Workbook& book, EnteredCallSpellings& calls
     PreparedFormula r1c1;
     ParseFailure r1c1_failure;
     if (parse_entered_formula(*translated, *translated, &r1c1, &r1c1_failure) != nullptr) {
-      *stored = with_formula_prefix(spell_entered_names_in(book, calls, sheet, *translated));
+      *stored = with_formula_prefix(spell_entered_names_in(book, spellings, sheet, *translated));
       if (parsed != nullptr) {
         *parsed = std::move(r1c1);
       }
@@ -636,27 +636,27 @@ EntryResult enter_cell_formula(const Workbook& book, EnteredCallSpellings& calls
   return EntryResult::kRefused;
 }
 
-EntryResult enter_stored_formula(const Workbook& book, EnteredCallSpellings& calls, std::string_view formula,
+EntryResult enter_stored_formula(const Workbook& book, EnteredSpellings& spellings, std::string_view formula,
                                  std::string* stored, ParseFailure* failure) {
-  return enter_outside_cell(book, calls, formula, stored, failure, &parse_formula_entry_with_diagnostics);
+  return enter_outside_cell(book, spellings, formula, stored, failure, &parse_formula_entry_with_diagnostics);
 }
 
-EntryResult enter_name_body(const Workbook& book, EnteredCallSpellings& calls, std::string_view formula,
+EntryResult enter_name_body(const Workbook& book, EnteredSpellings& spellings, std::string_view formula,
                             std::string* stored, ParseFailure* failure) {
-  return enter_outside_cell(book, calls, formula, stored, failure, &parse_name_body_with_diagnostics);
+  return enter_outside_cell(book, spellings, formula, stored, failure, &parse_name_body_with_diagnostics);
 }
 
 std::string spell_loaded_cell_formula(const Workbook& book, std::size_t sheet, ExcelLocale locale,
                                       const std::vector<LoadedNameFold>& folds, std::string_view formula) {
   const EntrySpellingContext ctx{&book, nullptr, sheet, locale, &folds};
-  const parser::EnteredNames names{&resolve_builtin_function_name, &own_entry_name, &kept_unknown_call, &ctx};
+  const parser::EnteredNames names{&resolve_builtin_function_name, &own_entry_name, &kept_unknown_name, &ctx};
   return parser::spell_entered_names(formula, names);
 }
 
 std::string spell_folded_names(const Workbook& book, const std::vector<DefinedName>& names, std::int32_t local_sheet_id,
                                const std::vector<LoadedNameFold>& folds, std::string_view formula) {
   const FoldedNameContext ctx{&book, &names, &folds, local_sheet_id};
-  const parser::EnteredNames spelled{&no_builtin_function, &folded_entry_name, &kept_unknown_call, &ctx};
+  const parser::EnteredNames spelled{&no_builtin_function, &folded_entry_name, &kept_unknown_name, &ctx};
   return parser::spell_entered_names(formula, spelled);
 }
 

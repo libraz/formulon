@@ -40,7 +40,7 @@ namespace eval {
 /// spelling workbook-wide. Filled on first use from the workbook's stored
 /// formulas in Excel's load order (defined names, then each sheet in tab
 /// order, row by row), then from each entry.
-class EnteredCallSpellings {
+class EnteredSpellings {
  public:
   /// The spelling an entered call to unknown `typed` takes in `book`.
   std::string_view spelling(const Workbook& book, std::string_view typed);
@@ -61,19 +61,19 @@ enum class EntryResult : std::uint8_t { kStored, kRefused, kInvalidUtf8 };
 /// `parsed` receives the entry parse of the reading stored, its text the
 /// normalized form that parse read (`Workbook::prepare_formula` takes it over
 /// when its own text has the same body).
-EntryResult enter_cell_formula(const Workbook& book, EnteredCallSpellings& calls, std::size_t sheet, std::uint32_t row,
+EntryResult enter_cell_formula(const Workbook& book, EnteredSpellings& spellings, std::size_t sheet, std::uint32_t row,
                                std::uint32_t col, std::string_view formula, std::string* stored,
                                parser::ParseFailure* failure, PreparedFormula* parsed = nullptr);
 
 /// Entry of non-empty `formula` stored outside a cell (no structured-reference
 /// binding or R1C1 fallback; defined names looked up workbook-wide). On
 /// `kStored`, `*stored` is the text to store, with one leading '='.
-EntryResult enter_stored_formula(const Workbook& book, EnteredCallSpellings& calls, std::string_view formula,
+EntryResult enter_stored_formula(const Workbook& book, EnteredSpellings& spellings, std::string_view formula,
                                  std::string* stored, parser::ParseFailure* failure);
 
 /// `enter_stored_formula` for a defined-name body, which may also be a bare
 /// comma list of references (`Sheet1!$A$1,Sheet1!$B$1`).
-EntryResult enter_name_body(const Workbook& book, EnteredCallSpellings& calls, std::string_view formula,
+EntryResult enter_name_body(const Workbook& book, EnteredSpellings& spellings, std::string_view formula,
                             std::string* stored, parser::ParseFailure* failure);
 
 /// `formula`, a cell formula read from a file onto `sheet` of `book` opened

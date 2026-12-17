@@ -58,7 +58,7 @@ TEST(WorkbookTest, PreparedFormulaMatchesTheTextPath) {
   for (Workbook* wb : {&text_wb, &prepared_wb}) {
     ASSERT_TRUE(static_cast<bool>(wb->set_cell_formula(0, 0U, 2U, "=A2+1")));
   }
-  eval::EnteredCallSpellings calls;
+  eval::EnteredSpellings calls;
   const char* const formulas[] = {"=SEQUENCE(2)", "=A1 + 1.50", "=c1", "=sum(A1:B2)", "=@A1:A3", "=R1C2+1"};
   std::uint32_t row = 3U;
   for (const char* formula : formulas) {
@@ -93,7 +93,7 @@ TEST(WorkbookTest, PreparedFormulaMatchesTheTextPath) {
 // Text typed in its stored spelling is parsed once: entry's parse is taken over.
 TEST(WorkbookTest, PreparedFormulaTakesOverACanonicalEntryParse) {
   Workbook wb = Workbook::create();
-  eval::EnteredCallSpellings calls;
+  eval::EnteredSpellings calls;
   std::string stored;
   parser::ParseFailure failure;
   PreparedFormula parsed;

@@ -131,7 +131,7 @@ TEST(LocalSheetQualifierMissingSheet, EnteredQualifierReadsThePathMissingLink) {
   Sheet& data = wb.sheet(wb.add_sheet("Data"));
   data.set_cell_value(0, 0, Value::number(1.0));
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name_scoped("LocalName", "Data!$A$1", 1)));
-  eval::EnteredCallSpellings calls;
+  eval::EnteredSpellings calls;
   const struct {
     const char* typed;
     const char* stored;
@@ -174,7 +174,7 @@ struct EnteredRow {
 
 // Enters every row on sheet 0 (column D) and recalculates, then checks the stored text and the value.
 void ExpectEnteredRows(Workbook& wb, const std::vector<EnteredRow>& rows) {
-  eval::EnteredCallSpellings calls;
+  eval::EnteredSpellings calls;
   std::uint32_t row = 0;
   for (const EnteredRow& r : rows) {
     std::string stored;
@@ -299,7 +299,7 @@ TEST(LocalSheetQualifierThreeDName, ALoadedLinkIndexAfterAColonReadsAsTheEntered
   wb.add_sheet("Sheet1");
   wb.add_sheet("Sheet2");
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("nm", "Sheet1!$A$1")));
-  eval::EnteredCallSpellings calls;
+  eval::EnteredSpellings calls;
   std::string stored;
   parser::ParseFailure failure;
   ASSERT_EQ(eval::enter_cell_formula(wb, calls, 0, 0, 3, "=SUM(Sheet1:Sheet9!nm)", &stored, &failure),

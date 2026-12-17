@@ -157,7 +157,7 @@ TEST_P(OracleTest, Matches) {
     return;
   }
 
-  eval::EnteredCallSpellings entered_calls;
+  eval::EnteredSpellings entered_calls;
   if (const JsonValue* setup = param.raw_case.find("setup"); setup && setup->is_object()) {
     // In the order the case states, as the capture writes it: entered text
     // takes its spelling from the sheets and cells written before it.
