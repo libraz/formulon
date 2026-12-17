@@ -4030,9 +4030,9 @@ class Sheet(_NoCopy):
                 LIB,
                 ptr,
                 {
-                    "type": _uint(validation.type, "type", 8),
-                    "op": _uint(validation.operator, "operator", 8),
-                    "error_style": _uint(validation.error_style, "error_style", 8),
+                    "type": _sint(validation.type, "type"),
+                    "op": _sint(validation.operator, "operator"),
+                    "error_style": _sint(validation.error_style, "error_style"),
                     "allow_blank": _tristate_default(validation.allow_blank),
                     "show_input_message": _tristate_default(validation.show_input_message),
                     "show_error_message": _tristate_default(validation.show_error_message),
@@ -7231,7 +7231,7 @@ class Sheet(_NoCopy):
 
     @staticmethod
     def _write_cfvo(ptr: int, value: CfValueObject, scope: _ArgScope) -> None:
-        S.CFVO.pack(LIB, ptr, {"type": _uint(value.type, "type", 8), "gte": _tristate_default(value.gte)})
+        S.CFVO.pack(LIB, ptr, {"type": _sint(value.type, "type"), "gte": _tristate_default(value.gte)})
         if value.value is not None:
             S.write_str_field(LIB, ptr, S.CFVO, "value", value.value, scope, allow_empty=True)
 
@@ -7391,11 +7391,11 @@ class Sheet(_NoCopy):
                 LIB,
                 ptr,
                 {
-                    "type": _uint(rule.type, "type", 8),
+                    "type": _sint(rule.type, "type"),
                     "has_op": 1 if operator is not None else 0,
-                    "op": _uint(0 if operator is None else operator, "operator", 8),
+                    "op": _sint(0 if operator is None else operator, "operator"),
                     "has_time_period": 1 if time_period is not None else 0,
-                    "time_period": _uint(0 if time_period is None else time_period, "time_period", 8),
+                    "time_period": _sint(0 if time_period is None else time_period, "time_period"),
                     "priority": _sint(rule.priority, "priority"),
                     "stop_if_true": int(_require_bool(rule.stop_if_true, "rule.stop_if_true")),
                     "has_dxf_index": 1 if dxf_index is not None else 0,

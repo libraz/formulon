@@ -614,9 +614,9 @@ emscripten::val JsWorkbook::addValidation(uint32_t sheet, emscripten::val v) {
   fm_data_validation_t dv = FM_STRUCT_INIT(fm_data_validation_t);
   dv.ranges = ranges_buf.empty() ? nullptr : ranges_buf.data();
   dv.range_count = ranges_buf.size();
-  dv.type = reader.u8(v, "type", 0U, "validation.type");
-  dv.op = reader.u8(v, "operator", 0U, "validation.operator");
-  dv.error_style = reader.u8(v, "errorStyle", 0U, "validation.errorStyle");
+  dv.type = reader.i32(v, "type", 0, "validation.type");
+  dv.op = reader.i32(v, "operator", 0, "validation.operator");
+  dv.error_style = reader.i32(v, "errorStyle", 0, "validation.errorStyle");
   if (!reader.ok()) {
     return emscripten::val::undefined();
   }
@@ -664,9 +664,9 @@ void JsWorkbook::updateValidation(uint32_t sheet, const std::string& validationI
       *value = js_tristate_of(reader.boolean_value(v, false));
     }
   };
-  js_patch_u8(reader, patch, "type", "type", &p.type_op, &p.type);
-  js_patch_u8(reader, patch, "operator", "operator", &p.op_op, &p.op);
-  js_patch_u8(reader, patch, "errorStyle", "errorStyle", &p.error_style_op, &p.error_style);
+  js_patch_int(reader, patch, "type", "type", false, &p.type_op, &p.type);
+  js_patch_int(reader, patch, "operator", "operator", false, &p.op_op, &p.op);
+  js_patch_int(reader, patch, "errorStyle", "errorStyle", false, &p.error_style_op, &p.error_style);
   flag("allowBlank", "allowBlank", &p.allow_blank_op, &p.allow_blank);
   flag("showInputMessage", "showInputMessage", &p.show_input_message_op, &p.show_input_message);
   flag("showErrorMessage", "showErrorMessage", &p.show_error_message_op, &p.show_error_message);

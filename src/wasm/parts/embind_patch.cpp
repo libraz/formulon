@@ -82,7 +82,7 @@ fm_color_t js_pull_color_spec_value(const emscripten::val& f, const char* field,
   if (!reader->require_object(f, field)) {
     return spec;
   }
-  spec.kind = reader->u8(f, "kind", 0, binding::field_path(field, "kind").c_str());
+  spec.kind = reader->i32(f, "kind", 0, binding::field_path(field, "kind").c_str());
   spec.argb = reader->u32(f, "argb", 0U, binding::field_path(field, "argb").c_str());
   spec.theme = reader->u32(f, "theme", 0U, binding::field_path(field, "theme").c_str());
   spec.tint = reader->number(f, "tint", 0.0, binding::field_path(field, "tint").c_str());
@@ -95,7 +95,7 @@ fm_border_side_t js_pull_border_side(const emscripten::val& v, std::string_view 
   if (reader == nullptr || !js_value_present(v)) {
     return s;
   }
-  s.style = reader->u8(v, "style", 0, binding::field_path(field, "style").c_str());
+  s.style = reader->i32(v, "style", 0, binding::field_path(field, "style").c_str());
   s.color = js_pull_color_spec(v, "color", reader, field);
   return s;
 }
@@ -169,14 +169,6 @@ void js_patch_u32(JsNarrowNumericReader& reader, const emscripten::val& owner, c
   emscripten::val v;
   if (js_patch_begin(reader, owner, key, field, nullable, op, &v)) {
     *value = reader.u32_value(v, 0U, field);
-  }
-}
-
-void js_patch_u8(JsNarrowNumericReader& reader, const emscripten::val& owner, const char* key, const char* field,
-                 fm_patch_op_t* op, int32_t* value) {
-  emscripten::val v;
-  if (js_patch_begin(reader, owner, key, field, false, op, &v)) {
-    *value = static_cast<int32_t>(reader.u8_value(v, 0U, field));
   }
 }
 

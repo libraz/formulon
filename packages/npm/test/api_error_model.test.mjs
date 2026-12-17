@@ -255,3 +255,55 @@ test('localizeFormula and canonicalizeFormula report a syntax error with offsets
   const canonical = syntaxError(() => f.localizeFormula('=SUM(1,', 'mac-365-de_DE'));
   assert.equal(canonical.parseError.start, 7);
 });
+
+test('an enumeration ordinal outside its range is InvalidArgument whatever the runtime', async () => {
+  await withWorkbook((wb, f) => {
+    const { StatusCode } = f;
+    const ws = wb.sheet(0);
+    const range = 'A1:A3';
+    const dataBar = (extra) => ({ type: 3, ranges: range, dataBar: { min: { type: 3 }, max: { type: 4 }, ...extra } });
+    rejectsWith(() => ws.addCfRule(dataBar({ direction: 300 })), StatusCode.InvalidArgument, 'dataBar.direction');
+    assert.equal(ws.listCfRules().length, 0);
+
+    const thresholds = ['33', '67'].map((value) => ({ type: f.CfValueObjectType.Percent, value }));
+    ws.addCfRule({
+      type: f.CfRuleType.IconSet,
+      ranges: range,
+      iconSet: { name: f.IconSetName.ThreeArrows, thresholds },
+    });
+    rejectsWith(() => ws.updateCfRule(0, { iconSet: { name: 300 } }), StatusCode.InvalidArgument, 'iconSet.name');
+
+    const validation = { type: 300, ranges: 'D1:D3', formula1: '1', formula2: '5' };
+    rejectsWith(() => ws.addValidation(validation), StatusCode.InvalidArgument, 'validation.type');
+    assert.equal(ws.listValidations().length, 0);
+
+    rejectsWith(
+      () => ws.updateCellFormat('B2', { font: { underline: 300 } }),
+      StatusCode.InvalidArgument,
+      'font.underline',
+    );
+
+    const filter = {
+      range: 'A1:B3',
+      columns: [
+        {
+          columnOffset: 0,
+          kind: f.FilterKind.Values,
+          values: ['a'],
+          dateGroups: [{ year: 2026, month: 3, grouping: 300 }],
+        },
+      ],
+    };
+    rejectsWith(() => ws.setAutoFilter(filter), StatusCode.InvalidArgument, 'dateGroups.grouping');
+    assert.equal(ws.getAutoFilter(), null);
+  });
+});
+
+test('an error code outside the table is InvalidArgument and a fractional one is a RangeError', async () => {
+  await withWorkbook((wb, { StatusCode }) => {
+    const ws = wb.sheet(0);
+    rejectsWith(() => ws.setError('A1', 300), StatusCode.InvalidArgument, 'error code 300');
+    assert.throws(() => ws.setError('A1', 1.5), RangeError);
+    assert.throws(() => ws.setError('A1', 'x'), TypeError);
+  });
+});

@@ -23,6 +23,7 @@
 
 using formulon::c_api::parts::add_num_fmt_code;
 using formulon::c_api::parts::border_key;
+using formulon::c_api::parts::check_color_kind;
 using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_font_size_pt;
 using formulon::c_api::parts::check_patch_op;
@@ -98,7 +99,7 @@ fm_status_t check_set_enum(fm_patch_op_t op, std::int64_t value, std::int64_t ma
 }
 
 fm_status_t check_set_color(fm_patch_op_t op, const fm_color_t& color, const char* field) {
-  return check_set_enum(op, color.kind, FM_COLOR_KIND_AUTO, field);
+  return patch_op_is_set(op) ? check_color_kind(color, field) : 0;
 }
 
 // Every `(op, field)` of `ops` is KEEP or SET, or CLEAR where `clearable`.

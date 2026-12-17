@@ -87,13 +87,9 @@ std::string border_key(const formulon::BorderRecord& value) {
   return formulon::io::border_fragment(value);
 }
 
-/// Accepts a colour specification from the caller. An out-of-range `kind`
-/// degrades to `kNone` rather than reaching the writer as an unknown
-/// attribute; `out_argb` receives the record's legacy ARGB field.
+/// Accepts a colour specification the caller's validator has already checked with
+/// `check_color_kind`; `out_argb` receives the record's legacy ARGB field.
 formulon::ColorSpec color_from_c(fm_color_t src, std::uint32_t* out_argb) {
-  if (src.kind < 0 || src.kind > static_cast<int32_t>(formulon::ColorSpec::Kind::kAuto)) {
-    src.kind = FM_COLOR_KIND_NONE;
-  }
   return color_spec_from_c(src, out_argb);
 }
 

@@ -463,6 +463,10 @@ fm_status_t value_from_fm(const fm_value_t& in, formulon::Value* out);
 // rather than as a rejected one.
 fm_status_t check_enum_domain(std::int64_t value, std::int64_t min, std::int64_t max, const char* field);
 
+// Rejects a colour whose `kind` names no `fm_color_kind_t`. `field` names the
+// `kind` member as the caller states it, for example `font.color.kind`.
+fm_status_t check_color_kind(const fm_color_t& color, const char* field);
+
 // A 0 / 1 flag: `check_enum_domain(value, 0, 1, field)`.
 fm_status_t check_flag(std::int32_t value, const char* field);
 
@@ -528,13 +532,13 @@ fm_status_t validate(const fm_data_validation_t& v);
 // and `check_font_enums`.
 fm_status_t validate(const fm_font_t& font);
 
-// The underline / vertical-align / family / scheme domains of a font record alone.
+// The underline / vertical-align / family / scheme / colour-kind domains of a font record alone.
 fm_status_t check_font_enums(const fm_font_t& font);
 
-// A fill record: the pattern and gradient-type domains.
+// A fill record: the pattern and gradient-type domains, and the colour kinds it carries.
 fm_status_t validate(const fm_fill_t& fill);
 
-// A border record: every side's style domain.
+// A border record: every side's style domain and colour kind.
 fm_status_t validate(const fm_border_t& border);
 
 // Validates a pivot data-field spec: UTF-8 strings and the

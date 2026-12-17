@@ -501,22 +501,33 @@ export function registerStyles(Module, test) {
   test('style narrow numeric fields throw on masked values without mutating tables', () => {
     const wb = Module.Workbook.createDefault();
     try {
-      const assertRejected = (label, invoke, count) => {
-        assert.throws(invoke, RangeError, `${label} accepted`);
+      const assertRejected = (label, invoke, count, errorClass = RangeError) => {
+        if (errorClass === StatusCode.InvalidArgument) expectFailure(invoke, StatusCode.InvalidArgument);
+        else assert.throws(invoke, errorClass, `${label} accepted`);
         assert.equal(count(), count.before, `${label}: mutation changed table count`);
       };
 
       const fontCount = () => wb.getFontCount();
       fontCount.before = fontCount();
-      assertRejected('font.underline=256', () => wb.addFont({ name: 'bad-u8', underline: 256 }), fontCount);
+      assertRejected(
+        'font.underline=256',
+        () => wb.addFont({ name: 'bad-u8', underline: 256 }),
+        fontCount,
+        StatusCode.InvalidArgument,
+      );
 
       const fillCount = () => wb.getFillCount();
       fillCount.before = fillCount();
-      assertRejected('fill.pattern=256', () => wb.addFill({ pattern: 256 }), fillCount);
+      assertRejected('fill.pattern=256', () => wb.addFill({ pattern: 256 }), fillCount, StatusCode.InvalidArgument);
 
       const borderCount = () => wb.getBorderCount();
       borderCount.before = borderCount();
-      assertRejected('border.left.style=256', () => wb.addBorder({ left: { style: 256 } }), borderCount);
+      assertRejected(
+        'border.left.style=256',
+        () => wb.addBorder({ left: { style: 256 } }),
+        borderCount,
+        StatusCode.InvalidArgument,
+      );
 
       const xfCount = () => wb.getCellXfCount();
       xfCount.before = xfCount();
@@ -675,10 +686,8 @@ export function registerStyles(Module, test) {
       };
       const invalid = [
         ['dataBar.fill.argb=2^32', { dataBar: { fill: rgb(0x100000000) } }],
-        ['dataBar.fill.kind=256', { dataBar: { fill: { ...rgb(0), kind: 256 } } }],
         ['dataBar.minLengthPct=2^32', { dataBar: { minLengthPct: 0x100000000 } }],
         ['dataBar.maxLengthPct=2^32', { dataBar: { maxLengthPct: 0x100000000 } }],
-        ['cfvo.type=256', { dataBar: { min: { type: 256 } } }],
       ];
       for (const [label, override] of invalid) {
         const before = readAll(
@@ -687,9 +696,6 @@ export function registerStyles(Module, test) {
         ).length;
         const rule = structuredClone(base);
         Object.assign(rule.dataBar, override.dataBar);
-        if (override.dataBar.min) {
-          rule.dataBar.min = override.dataBar.min;
-        }
         assert.throws(() => wb.addCfRule(0, rule), RangeError, `${label} accepted`);
         assert.equal(
           readAll(
@@ -700,6 +706,15 @@ export function registerStyles(Module, test) {
           `${label}: mutation changed count`,
         );
       }
+      // An out-of-enumeration ordinal reaches the engine, which refuses it as InvalidArgument.
+      const outOfEnum = structuredClone(base);
+      outOfEnum.dataBar.min = { type: 256 };
+      expectFailure(() => wb.addCfRule(0, outOfEnum), StatusCode.InvalidArgument);
+      assert.equal(wb.getCfRuleCount(0), 0, 'cfvo.type=256: mutation changed count');
+      const badColorKind = structuredClone(base);
+      badColorKind.dataBar.fill = { ...rgb(0), kind: 256 };
+      expectFailure(() => wb.addCfRule(0, badColorKind), StatusCode.InvalidArgument);
+      assert.equal(wb.getCfRuleCount(0), 0, 'dataBar.fill.kind=256: mutation changed count');
     } finally {
       wb.delete();
     }

@@ -36,6 +36,76 @@ from formulon import (
 _PROFILE = "mac-365-de_DE"
 
 
+class EnumOrdinalTests(unittest.TestCase):
+    """An int32 enum field is passed through unnarrowed; the engine refuses an ordinal outside its enum."""
+
+    def test_style_record_ordinals_outside_the_enum_are_invalid_arguments(self) -> None:
+        cases = [
+            (
+                "fill.pattern",
+                lambda wb: wb.ooxml.add_fill(formulon.Fill(pattern=300)),
+                lambda wb: wb.ooxml.list_fills(),
+            ),
+            (
+                "fill.foreground.kind",
+                lambda wb: wb.ooxml.add_fill(formulon.Fill(pattern=1, foreground=formulon.Color(kind=300))),
+                lambda wb: wb.ooxml.list_fills(),
+            ),
+            (
+                "border.left.style",
+                lambda wb: wb.ooxml.add_border(formulon.Border(left=formulon.BorderSide(style=300))),
+                lambda wb: wb.ooxml.list_borders(),
+            ),
+            (
+                "xf.horizontal",
+                lambda wb: wb.ooxml.add_cell_xf(formulon.CellXfInput(0, 0, 0, 0, horizontal=300)),
+                lambda wb: wb.ooxml.list_cell_xfs(),
+            ),
+            (
+                "xf.vertical",
+                lambda wb: wb.ooxml.add_cell_xf(formulon.CellXfInput(0, 0, 0, 0, vertical=300)),
+                lambda wb: wb.ooxml.list_cell_xfs(),
+            ),
+        ]
+        for label, call, read in cases:
+            with self.subTest(field=label), Workbook.create_default() as wb:
+                before = read(wb)
+                with self.assertRaises(InvalidArgumentError):
+                    call(wb)
+                self.assertEqual(read(wb), before)
+
+    def test_sheet_rule_ordinals_outside_the_enum_are_invalid_arguments(self) -> None:
+        whole = formulon.ValidationType.WHOLE
+        cases = [
+            ("validation.type", lambda ws: ws.add_validation(formulon.DataValidationInput(type=300, ranges="A1"))),
+            (
+                "validation.operator",
+                lambda ws: ws.add_validation(
+                    formulon.DataValidationInput(type=whole, ranges="A1", operator=300, formula1="1")
+                ),
+            ),
+            (
+                "validation.error_style",
+                lambda ws: ws.add_validation(
+                    formulon.DataValidationInput(type=whole, ranges="A1", error_style=300, formula1="1")
+                ),
+            ),
+            (
+                "cf.operator",
+                lambda ws: ws.add_cf_rule(
+                    formulon.CfCellIsRuleInput(ranges=[CellRect(0, 0, 0, 0)], operator=300, formula1="5")
+                ),
+            ),
+        ]
+        for label, call in cases:
+            with self.subTest(field=label), Workbook.create_default() as wb:
+                ws = wb.sheet(0)
+                with self.assertRaises(InvalidArgumentError):
+                    call(ws)
+                self.assertEqual(ws.list_validations(), [])
+                self.assertEqual(ws.list_cf_rules(), [])
+
+
 class SheetReferenceTests(unittest.TestCase):
     def test_negative_sheet_index_is_a_sheet_index_failure(self) -> None:
         with Workbook.create_default() as wb:

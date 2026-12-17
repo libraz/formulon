@@ -27,7 +27,7 @@ namespace {
 fm_cfvo_t js_pull_cfvo(emscripten::val v, formulon::c_api::BorrowedStringArena* strings,
                        JsNarrowNumericReader& reader) {
   fm_cfvo_t out{};
-  out.type = reader.u8(v, "type", 0U, "cfvo.type");
+  out.type = reader.i32(v, "type", 0, "cfvo.type");
   out.gte = js_tristate_of(reader.boolean(v, "gte", true, "cfvo.gte"));
   const emscripten::val value = reader.value(v, "value", "cfvo.value");
   if (js_value_present(value)) {
@@ -337,7 +337,7 @@ emscripten::val JsWorkbook::addConditionalFormat(uint32_t sheet, emscripten::val
 
   fm_cf_rule_t rule = FM_STRUCT_INIT(fm_cf_rule_t);
   rule.id = reader.optional_string(v, "id", id, "rule.id");
-  rule.type = reader.u8(v, "type", 0U, "rule.type");
+  rule.type = reader.i32(v, "type", 0, "rule.type");
   rule.priority = reader.i32(v, "priority", 0, "rule.priority");
   rule.stop_if_true = reader.boolean(v, "stopIfTrue", false, "rule.stopIfTrue") ? 1 : 0;
   const emscripten::val dxf_index = reader.value(v, "dxfIndex", "rule.dxfIndex");
@@ -352,7 +352,7 @@ emscripten::val JsWorkbook::addConditionalFormat(uint32_t sheet, emscripten::val
   const emscripten::val op = reader.value(v, "operator", "rule.operator");
   if (js_value_present(op)) {
     rule.has_op = 1;
-    rule.op = reader.u8_value(op, 0U, "rule.operator");
+    rule.op = reader.i32_value(op, 0, "rule.operator");
   }
   const emscripten::val rank = reader.value(v, "rank", "rule.rank");
   if (js_value_present(rank)) {
@@ -372,7 +372,7 @@ emscripten::val JsWorkbook::addConditionalFormat(uint32_t sheet, emscripten::val
   const emscripten::val time_period = reader.value(v, "timePeriod", "rule.timePeriod");
   if (js_value_present(time_period)) {
     rule.has_time_period = 1;
-    rule.time_period = reader.u8_value(time_period, 0U, "rule.timePeriod");
+    rule.time_period = reader.i32_value(time_period, 0, "rule.timePeriod");
   }
   const emscripten::val color_scale = reader.value(v, "colorScale", "colorScale");
   if (js_value_present(color_scale)) {
@@ -409,7 +409,7 @@ emscripten::val JsWorkbook::addConditionalFormat(uint32_t sheet, emscripten::val
     rule.data_bar_gradient = js_tristate(reader, data_bar, "gradient", "dataBar.gradient");
     const emscripten::val axis_position = reader.value(data_bar, "axisPosition", "dataBar.axisPosition");
     if (js_value_present(axis_position)) {
-      rule.data_bar_axis_position = reader.u8_value(axis_position, 0U, "dataBar.axisPosition");
+      rule.data_bar_axis_position = reader.i32_value(axis_position, 0, "dataBar.axisPosition");
     }
     const emscripten::val negative_fill = reader.value(data_bar, "negativeFill", "dataBar.negativeFill");
     if (js_value_present(negative_fill)) {
@@ -427,12 +427,12 @@ emscripten::val JsWorkbook::addConditionalFormat(uint32_t sheet, emscripten::val
     if (js_value_present(axis_color)) {
       rule.data_bar_axis_color = js_pull_color_spec_value(axis_color, "dataBar.axisColor", &reader);
     }
-    rule.data_bar_direction = reader.u8(data_bar, "direction", 0U, "dataBar.direction");
+    rule.data_bar_direction = reader.i32(data_bar, "direction", 0, "dataBar.direction");
   }
   const emscripten::val icon_set = reader.value(v, "iconSet", "iconSet");
   if (js_value_present(icon_set)) {
     rule.has_icon_set = 1;
-    rule.icon_set = reader.u8(icon_set, "name", 0U, "iconSet.name");
+    rule.icon_set = reader.i32(icon_set, "name", 0, "iconSet.name");
     const emscripten::val thresholds = reader.value(icon_set, "thresholds", "iconSet.thresholds");
     if (reader.is_array(thresholds, "iconSet.thresholds")) {
       pull_cfvo_array(reader, thresholds, "iconSet.thresholds", "iconSet.thresholds[]", &cfvo_strings,
@@ -490,13 +490,6 @@ void JsWorkbook::updateCfRule(uint32_t sheet, emscripten::val cfRule, emscripten
       *value = reader.boolean_value(v, false) ? 1 : 0;
     }
   };
-  const auto u8 = [&](const emscripten::val& owner, const char* key, const char* field, bool nullable,
-                      fm_patch_op_t* op, int32_t* value) {
-    emscripten::val v;
-    if (js_patch_begin(reader, owner, key, field, nullable, op, &v)) {
-      *value = static_cast<int32_t>(reader.u8_value(v, 0U, field));
-    }
-  };
   const auto cfvo = [&](const emscripten::val& owner, const char* key, const char* field, bool nullable,
                         fm_patch_op_t* op, fm_cfvo_t* value) {
     emscripten::val v;
@@ -544,7 +537,7 @@ void JsWorkbook::updateCfRule(uint32_t sheet, emscripten::val cfRule, emscripten
   }
   js_patch_string(reader, patch, "formula1", "formula1", true, text[0], &p.formula1_op, &p.formula1);
   js_patch_string(reader, patch, "formula2", "formula2", true, text[1], &p.formula2_op, &p.formula2);
-  js_patch_u8(reader, patch, "operator", "operator", &p.op_op, &p.op);
+  js_patch_int(reader, patch, "operator", "operator", false, &p.op_op, &p.op);
   js_patch_int(reader, patch, "rank", "rank", false, &p.rank_op, &p.rank);
   js_patch_flag(reader, patch, "percent", "percent", &p.percent_op, &p.percent);
   js_patch_flag(reader, patch, "bottom", "bottom", &p.bottom_op, &p.bottom);
@@ -552,7 +545,7 @@ void JsWorkbook::updateCfRule(uint32_t sheet, emscripten::val cfRule, emscripten
   js_patch_flag(reader, patch, "equalAverage", "equalAverage", &p.equal_average_op, &p.equal_average);
   js_patch_number(reader, patch, "stdDev", "stdDev", false, &p.std_dev_op, &p.std_dev);
   js_patch_string(reader, patch, "text", "text", false, text[2], &p.text_op, &p.text);
-  js_patch_u8(reader, patch, "timePeriod", "timePeriod", &p.time_period_op, &p.time_period);
+  js_patch_int(reader, patch, "timePeriod", "timePeriod", false, &p.time_period_op, &p.time_period);
 
   const emscripten::val color_scale = nested("colorScale", "colorScale");
   if (!color_scale.isUndefined()) {
@@ -580,17 +573,18 @@ void JsWorkbook::updateCfRule(uint32_t sheet, emscripten::val cfRule, emscripten
     js_patch_u32(reader, data_bar, "maxLengthPct", "dataBar.maxLengthPct", true, &db.max_length_pct_op,
                  &db.max_length_pct);
     flag(data_bar, "gradient", "dataBar.gradient", true, &db.gradient_op, &db.gradient);
-    u8(data_bar, "axisPosition", "dataBar.axisPosition", true, &db.axis_position_op, &db.axis_position);
+    js_patch_int(reader, data_bar, "axisPosition", "dataBar.axisPosition", true, &db.axis_position_op,
+                 &db.axis_position);
     color(data_bar, "negativeFill", "dataBar.negativeFill", true, &db.negative_fill_op, &db.negative_fill);
     color(data_bar, "border", "dataBar.border", true, &db.border_op, &db.border);
     color(data_bar, "negativeBorder", "dataBar.negativeBorder", true, &db.negative_border_op, &db.negative_border);
     color(data_bar, "axisColor", "dataBar.axisColor", true, &db.axis_color_op, &db.axis_color);
-    u8(data_bar, "direction", "dataBar.direction", true, &db.direction_op, &db.direction);
+    js_patch_int(reader, data_bar, "direction", "dataBar.direction", true, &db.direction_op, &db.direction);
   }
   const emscripten::val icon_set = nested("iconSet", "iconSet");
   if (!icon_set.isUndefined()) {
     fm_cf_icon_set_patch_t& is = p.icon_set;
-    u8(icon_set, "name", "iconSet.name", false, &is.name_op, &is.name);
+    js_patch_int(reader, icon_set, "name", "iconSet.name", false, &is.name_op, &is.name);
     cfvo_list(icon_set, "thresholds", "iconSet.thresholds", &is.thresholds_op, icon_set_thresholds, &is.thresholds,
               &is.thresholds_count);
     flag(icon_set, "reverse", "iconSet.reverse", false, &is.reverse_op, &is.reverse);

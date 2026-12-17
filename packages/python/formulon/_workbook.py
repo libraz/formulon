@@ -6413,7 +6413,7 @@ def _decode_optional_color(ptr: int) -> Optional[Color]:
 def _color_fields(spec: Color) -> Dict[str, object]:
     """The colour-spec record fields of ``spec``."""
     return {
-        "kind": _uint(spec.kind, "kind", 8),
+        "kind": _sint(spec.kind, "kind"),
         "argb": _uint(spec.argb, "argb"),
         "theme": _uint(spec.theme, "theme"),
         "tint": _require_number(spec.tint, "tint", finite=False),
@@ -6467,13 +6467,13 @@ def _pack_font(ptr: int, record: Font, scope: _ArgScope) -> None:
     fields: Dict[str, object] = {
         "size_pt": 0.0 if record.size_pt is None else _require_number(record.size_pt, "size_pt", finite=False),
         "has_size_pt": 0 if record.size_pt is None else 1,
-        "underline": _uint(record.underline, "underline", 8),
-        "vert_align": _uint(record.vert_align, "vert_align", 8),
+        "underline": _sint(record.underline, "underline"),
+        "vert_align": _sint(record.vert_align, "vert_align"),
         "has_family": 0 if record.family is None else 1,
-        "family": _uint(0 if record.family is None else record.family, "family", 8),
+        "family": _sint(0 if record.family is None else record.family, "family"),
         "has_charset": 0 if record.charset is None else 1,
         "charset": _uint(0 if record.charset is None else record.charset, "charset", 8),
-        "scheme": _uint(record.scheme, "scheme", 8),
+        "scheme": _sint(record.scheme, "scheme"),
     }
     for name in _FONT_TOGGLES:
         value = getattr(record, name)
@@ -6516,7 +6516,7 @@ def _pack_fill(ptr: int, record: Fill, scope: _ArgScope) -> None:
     """Write ``record`` into the fill record struct at ``ptr``; the gradient
     stops are allocated through ``scope``."""
     values: Dict[str, object] = {
-        "pattern": _uint(record.pattern, "pattern", 8),
+        "pattern": _sint(record.pattern, "pattern"),
     }
     gradient = record.gradient
     stops_ptr = 0
@@ -6574,7 +6574,7 @@ def _pack_border_record(ptr: int, border: Border) -> None:
     for side in _BORDER_SIDES:
         spec: BorderSide = getattr(border, side)
         side_ptr = ptr + S.BORDER_RECORD.offsets[side][1]
-        S.BORDER_SIDE.pack(LIB, side_ptr, {"style": _uint(spec.style, "style", 8)})
+        S.BORDER_SIDE.pack(LIB, side_ptr, {"style": _sint(spec.style, "style")})
         _pack_color(side_ptr + S.BORDER_SIDE.offsets["color"][1], spec.color, f"Border.{side}.color")
 
 
@@ -7654,10 +7654,10 @@ def _cell_xf_fields(record: Union[CellXfInput, CellXf]) -> Dict[str, object]:
         "font_index": _uint(record.font_index, "font_index", role="position"),
         "fill_index": _uint(record.fill_index, "fill_index", role="position"),
         "border_index": _uint(record.border_index, "border_index", role="position"),
-        "num_fmt_id": _uint(record.num_fmt_id, "num_fmt_id", 16),
-        "horizontal": _uint(0 if record.horizontal is None else record.horizontal, "horizontal", 8),
+        "num_fmt_id": _uint(record.num_fmt_id, "num_fmt_id"),
+        "horizontal": _sint(0 if record.horizontal is None else record.horizontal, "horizontal"),
         "has_horizontal": 0 if record.horizontal is None else 1,
-        "vertical": _uint(0 if record.vertical is None else record.vertical, "vertical", 8),
+        "vertical": _sint(0 if record.vertical is None else record.vertical, "vertical"),
         "has_vertical": 0 if record.vertical is None else 1,
         "wrap_text": _require_bool(record.wrap_text, "wrap_text") if record.wrap_text is not None else 0,
         "has_wrap_text": 0 if record.wrap_text is None else 1,
@@ -12550,7 +12550,7 @@ class WorkbookOoxml(_NoCopy):
         return _read_optional_cstr_out(
             LIB.fm_workbook_get_number_format,
             h,
-            _uint(num_fmt_id, "num_fmt_id", 16),
+            _uint(num_fmt_id, "num_fmt_id"),
         )
 
     def list_number_formats(self) -> List[NumberFormat]:

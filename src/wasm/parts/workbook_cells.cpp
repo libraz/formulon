@@ -42,7 +42,12 @@ void JsWorkbook::setError(uint32_t sheet, uint32_t row, uint32_t col, emscripten
     record_type_error("Sheet.setError error is required");
     return;
   }
-  fm_status_t rc = fm_sheet_set_error(handle_, sheet, row, col, static_cast<fm_error_code_t>(errorCode.as<int32_t>()));
+  JsNarrowNumericReader reader("Sheet.setError");
+  const int32_t code = reader.i32_value(errorCode, 0, "errorCode");
+  if (!reader.ok()) {
+    return;
+  }
+  fm_status_t rc = fm_sheet_set_error(handle_, sheet, row, col, static_cast<fm_error_code_t>(code));
   succeeded(rc);
 }
 

@@ -265,7 +265,10 @@ fm_status_t check_font_enums(const fm_font_t& font) {
   if (fm_status_t rc = check_enum_domain(font.family, 0, FM_FONT_FAMILY_DECORATIVE, "font.family"); rc != 0) {
     return rc;
   }
-  return check_enum_domain(font.scheme, 0, FM_FONT_SCHEME_MINOR, "font.scheme");
+  if (fm_status_t rc = check_enum_domain(font.scheme, 0, FM_FONT_SCHEME_MINOR, "font.scheme"); rc != 0) {
+    return rc;
+  }
+  return check_color_kind(font.color, "font.color.kind");
 }
 
 fm_status_t validate(const fm_fill_t& fill) {
@@ -281,17 +284,41 @@ fm_status_t validate(const fm_fill_t& fill) {
         formulon::FormulonErrorCode::kSecurityResourceLimit, "gradient_stop_count is above the limit",
         formulon::limit_context("gradient_stops", fill.gradient_stop_count, formulon::kMaxGradientStops));
   }
+  // A gradient fill carries its colours in the stops; the pattern colours do not exist on it.
+  if (fill.has_gradient == 0) {
+    if (fm_status_t rc = check_color_kind(fill.foreground, "fill.foreground.kind"); rc != 0) {
+      return rc;
+    }
+    return check_color_kind(fill.background, "fill.background.kind");
+  }
+  if (fill.gradient_stops != nullptr) {
+    for (std::uint32_t i = 0; i < fill.gradient_stop_count; ++i) {
+      if (fm_status_t rc = check_color_kind(fill.gradient_stops[i].color, "fill.gradient_stops[].color.kind");
+          rc != 0) {
+        return rc;
+      }
+    }
+  }
   return 0;
 }
 
 fm_status_t validate(const fm_border_t& border) {
-  const std::pair<const fm_border_side_t*, const char*> sides[] = {{&border.left, "border.left.style"},
-                                                                   {&border.right, "border.right.style"},
-                                                                   {&border.top, "border.top.style"},
-                                                                   {&border.bottom, "border.bottom.style"},
-                                                                   {&border.diagonal, "border.diagonal.style"}};
-  for (const auto& [side, field] : sides) {
-    if (fm_status_t rc = check_enum_domain(side->style, 0, FM_BORDER_STYLE_SLANT_DASH_DOT, field); rc != 0) {
+  struct Side {
+    const fm_border_side_t* side;
+    const char* style_field;
+    const char* color_field;
+  };
+  const Side sides[] = {{&border.left, "border.left.style", "border.left.color.kind"},
+                        {&border.right, "border.right.style", "border.right.color.kind"},
+                        {&border.top, "border.top.style", "border.top.color.kind"},
+                        {&border.bottom, "border.bottom.style", "border.bottom.color.kind"},
+                        {&border.diagonal, "border.diagonal.style", "border.diagonal.color.kind"}};
+  for (const Side& entry : sides) {
+    if (fm_status_t rc = check_enum_domain(entry.side->style, 0, FM_BORDER_STYLE_SLANT_DASH_DOT, entry.style_field);
+        rc != 0) {
+      return rc;
+    }
+    if (fm_status_t rc = check_color_kind(entry.side->color, entry.color_field); rc != 0) {
       return rc;
     }
   }

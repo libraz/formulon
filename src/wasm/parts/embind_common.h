@@ -306,10 +306,6 @@ void js_patch_string(JsNarrowNumericReader& reader, const emscripten::val& owner
 void js_patch_u32(JsNarrowNumericReader& reader, const emscripten::val& owner, const char* key, const char* field,
                   bool nullable, fm_patch_op_t* op, uint32_t* value);
 
-/// As `js_patch_u32` for an 8-bit key that cannot be cleared, stored widened to `int32_t`.
-void js_patch_u8(JsNarrowNumericReader& reader, const emscripten::val& owner, const char* key, const char* field,
-                 fm_patch_op_t* op, int32_t* value);
-
 /// Reads the number `owner[key]` of a patch into an `_op` / value pair: an omitted key leaves `KEEP`, a number writes
 /// `SET`; `null` writes `CLEAR` when `nullable`, else records a type error.
 void js_patch_number(JsNarrowNumericReader& reader, const emscripten::val& owner, const char* key, const char* field,

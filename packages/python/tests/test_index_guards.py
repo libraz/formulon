@@ -823,13 +823,15 @@ class IndexRangeTests(unittest.TestCase):
                 wb.sheet(0).add_merge(formulon.CellRect(first_row=-1, first_col=0, last_row=1, last_col=1))
             self.assertEqual(ctx.exception.context, "first_row=-1")
 
-    def test_narrow_struct_fields_are_checked_at_their_own_width(self) -> None:
-        # ``u8`` / ``u16`` fields overflow long before uint32 does, and
-        # ``struct.pack`` is the only thing that used to notice.
+    def test_font_enum_ordinals_outside_the_domain_reach_the_engine(self) -> None:
+        # An int32 enum field is not narrowed in the binding; the engine refuses the ordinal.
         with Workbook.create_default() as wb:
-            with self.assertRaises(ValueError) as ctx:
-                wb.ooxml.add_font(formulon.Font(name="Calibri", size_pt=11.0, underline=256))
-            self.assertIn("underline", str(ctx.exception))
+            before = wb.ooxml.list_fonts()
+            for field in ("underline", "vert_align", "family", "scheme"):
+                with self.subTest(field=field):
+                    with self.assertRaises(formulon.InvalidArgumentError):
+                        wb.ooxml.add_font(formulon.Font(name="Calibri", size_pt=11.0, **{field: 300}))
+            self.assertEqual(wb.ooxml.list_fonts(), before)
 
     def test_in_range_extremes_still_reach_the_engine(self) -> None:
         # The guard rejects only what cannot survive marshalling; a value

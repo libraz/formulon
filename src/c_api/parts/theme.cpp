@@ -23,6 +23,7 @@
 
 using formulon::c_api::parts::begin_counted_edit;
 using formulon::c_api::parts::check_cell_coord;
+using formulon::c_api::parts::check_color_kind;
 using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_finite;
 using formulon::c_api::parts::check_index;
@@ -325,9 +326,7 @@ extern "C" fm_status_t fm_workbook_resolve_color(const fm_workbook_t* wb, const 
       rc != 0) {
     return rc;
   }
-  if (auto rc =
-          check_enum_domain(spec->kind, 0, static_cast<std::int64_t>(formulon::ColorSpec::Kind::kAuto), "spec.kind");
-      rc != 0) {
+  if (auto rc = check_color_kind(*spec, "spec.kind"); rc != 0) {
     return rc;
   }
   formulon::ColorSpec model;

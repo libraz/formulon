@@ -213,9 +213,10 @@ export function registerFilterValidationComments(Module, test) {
       assert.equal(before.length, 1);
 
       for (const value of [256, Number.NaN, Number.POSITIVE_INFINITY, 1.5, -1, Symbol('type')]) {
-        // A symbol is a TypeError, a negative value an InvalidArgument FormulonError, the rest a RangeError.
+        // A symbol is a TypeError, an out-of-enumeration value (negative or 256) an InvalidArgument FormulonError, the
+        // rest a RangeError.
         const refusal = () => wb.addValidation(0, { ...base, type: value });
-        if (value === -1) expectFailure(refusal, StatusCode.InvalidArgument);
+        if (value === -1 || value === 256) expectFailure(refusal, StatusCode.InvalidArgument);
         else assert.throws(refusal, typeof value === 'symbol' ? TypeError : RangeError, `type=${String(value)}`);
         assert.equal(
           readAll(

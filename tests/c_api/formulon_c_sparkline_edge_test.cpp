@@ -84,6 +84,51 @@ TEST(ApiEdge, SparklineLocationMultiCell) {
   EXPECT_STREQ(sp.location, "G1");
 }
 
+TEST(ApiEdge, SparklineColourKindOutsideTheEnumerationIsRefused) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  const std::string id = AddGroup(wb.handle);
+  const fm_sparkline_t items[] = {{"Sheet1!E1:E6", "H1"}};
+
+  fm_color_t fm_sparkline_group_t::*const group_colors[] = {
+      &fm_sparkline_group_t::color_series,  &fm_sparkline_group_t::color_negative, &fm_sparkline_group_t::color_axis,
+      &fm_sparkline_group_t::color_markers, &fm_sparkline_group_t::color_first,    &fm_sparkline_group_t::color_last,
+      &fm_sparkline_group_t::color_high,    &fm_sparkline_group_t::color_low};
+  for (std::size_t i = 0; i < std::size(group_colors); ++i) {
+    SCOPED_TRACE(i);
+    fm_sparkline_group_t g = LineGroup();
+    (g.*group_colors[i]).kind = 99;
+    EXPECT_EQ(fm_sheet_add_sparkline_group(wb.handle, 0, &g, items, 1, ignored_id()), kInvalidArgument);
+  }
+  EXPECT_EQ(GroupCount(wb.handle), 1U);
+
+  fm_sparkline_group_patch_t patch = FM_STRUCT_INIT(fm_sparkline_group_patch_t);
+  struct PatchColor {
+    fm_patch_op_t fm_sparkline_group_patch_t::*op;
+    fm_color_t fm_sparkline_group_patch_t::*color;
+  };
+  const PatchColor patch_colors[] = {
+      {&fm_sparkline_group_patch_t::color_series_op, &fm_sparkline_group_patch_t::color_series},
+      {&fm_sparkline_group_patch_t::color_negative_op, &fm_sparkline_group_patch_t::color_negative},
+      {&fm_sparkline_group_patch_t::color_axis_op, &fm_sparkline_group_patch_t::color_axis},
+      {&fm_sparkline_group_patch_t::color_markers_op, &fm_sparkline_group_patch_t::color_markers},
+      {&fm_sparkline_group_patch_t::color_first_op, &fm_sparkline_group_patch_t::color_first},
+      {&fm_sparkline_group_patch_t::color_last_op, &fm_sparkline_group_patch_t::color_last},
+      {&fm_sparkline_group_patch_t::color_high_op, &fm_sparkline_group_patch_t::color_high},
+      {&fm_sparkline_group_patch_t::color_low_op, &fm_sparkline_group_patch_t::color_low}};
+  for (const PatchColor& entry : patch_colors) {
+    patch = FM_STRUCT_INIT(fm_sparkline_group_patch_t);
+    patch.*entry.op = FM_PATCH_OP_SET;
+    (patch.*entry.color).kind = 99;
+    EXPECT_EQ(fm_sheet_update_sparkline_group(wb.handle, 0, id.c_str(), &patch), kInvalidArgument);
+  }
+  fm_sparkline_group_t read = FM_STRUCT_INIT(fm_sparkline_group_t);
+  ASSERT_EQ(fm_sheet_get_sparkline_group_at(wb.handle, 0, 0, &read), 0);
+  for (fm_color_t fm_sparkline_group_t::*color : group_colors) {
+    EXPECT_EQ((read.*color).kind, FM_COLOR_KIND_NONE);
+  }
+}
+
 TEST(ApiEdge, SparklineSourceRefused) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);

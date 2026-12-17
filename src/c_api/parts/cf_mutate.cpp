@@ -44,7 +44,7 @@
 using formulon::c_api::BorrowedArrayArena;
 using formulon::c_api::BorrowedStringArena;
 using formulon::c_api::parts::cf_operator_from_c;
-using formulon::c_api::parts::check_enum_domain;
+using formulon::c_api::parts::check_color_kind;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
@@ -335,10 +335,6 @@ formulon::cf::Color cf_color_from_c(const fm_color_t& src) {
   out.g = static_cast<std::uint8_t>((argb >> 8U) & 0xFFU);
   out.b = static_cast<std::uint8_t>(argb & 0xFFU);
   return out;
-}
-
-fm_status_t check_color_kind(const fm_color_t& color, const char* field) {
-  return check_enum_domain(color.kind, FM_COLOR_KIND_NONE, FM_COLOR_KIND_AUTO, field);
 }
 
 // Rejects a colour of the engaged payloads whose `kind` names no

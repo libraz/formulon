@@ -21,6 +21,7 @@
 #include "workbook.h"
 
 using formulon::c_api::parts::begin_record;
+using formulon::c_api::parts::check_color_kind;
 using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_record_size;
@@ -89,9 +90,23 @@ io::SparklineGroup group_from_c(const fm_sparkline_group_t& g) {
   return out;
 }
 
+constexpr const char* kColorKindFields[] = {"color_series.kind",  "color_negative.kind", "color_axis.kind",
+                                            "color_markers.kind", "color_first.kind",    "color_last.kind",
+                                            "color_high.kind",    "color_low.kind"};
+
 // A group always states how it draws empty cells, so `ABSENT` is not a value here.
 fm_status_t check_group_enums(const fm_sparkline_group_t& g) {
-  return check_enum_domain(g.empty_cells_as, FM_BLANKS_AS_ZERO, FM_BLANKS_AS_SPAN, "empty_cells_as");
+  if (auto rc = check_enum_domain(g.empty_cells_as, FM_BLANKS_AS_ZERO, FM_BLANKS_AS_SPAN, "empty_cells_as"); rc != 0) {
+    return rc;
+  }
+  const fm_color_t* const colors[] = {&g.color_series, &g.color_negative, &g.color_axis, &g.color_markers,
+                                      &g.color_first,  &g.color_last,     &g.color_high, &g.color_low};
+  for (std::size_t i = 0; i < 8; ++i) {
+    if (auto rc = check_color_kind(*colors[i], kColorKindFields[i]); rc != 0) {
+      return rc;
+    }
+  }
+  return 0;
 }
 
 // Rejects a sparkline whose formula or location is malformed UTF-8, or whose formula is empty.
@@ -166,6 +181,9 @@ fm_status_t apply_patch(const fm_sparkline_group_patch_t& p, io::SparklineGroup&
                                           &g.color_first,  &g.color_last,     &g.color_high, &g.color_low};
   for (std::size_t i = 0; i < 8; ++i) {
     if (set(colors[i].first)) {
+      if (auto rc = check_color_kind(*colors[i].second, kColorKindFields[i]); rc != 0) {
+        return rc;
+      }
       *targets[i] = color_spec_from_c(*colors[i].second);
     } else if (colors[i].first == FM_PATCH_OP_CLEAR) {
       *targets[i] = formulon::ColorSpec{};

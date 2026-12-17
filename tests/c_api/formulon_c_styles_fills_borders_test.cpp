@@ -299,6 +299,81 @@ TEST(FormulonCApiStyles, FontFillAndBorderOrdinalsOutsideTheirEnumerationsAreRej
   EXPECT_EQ(borders_after, borders_before);
 }
 
+TEST(FormulonCApiStyles, FillAndBorderColourKindOutsideTheEnumerationIsRejectedWithoutMutation) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::size_t fills_before = 0;
+  std::size_t borders_before = 0;
+  ASSERT_EQ(fm_workbook_get_fill_count(wb.handle, &fills_before), 0);
+  ASSERT_EQ(fm_workbook_get_border_count(wb.handle, &borders_before), 0);
+  fm_fill_t fill_slot{};
+  ASSERT_EQ(fm_workbook_get_fill_at(wb.handle, 0, &fill_slot), 0);
+  fm_border_t border_slot{};
+  ASSERT_EQ(fm_workbook_get_border_at(wb.handle, 0, &border_slot), 0);
+
+  const auto expect_fill_refused = [&](const fm_fill_t& fill) {
+    std::uint32_t index = 0xA1A2A3A4U;
+    EXPECT_EQ(fm_workbook_add_fill(wb.handle, &fill, &index), FM_STATUS_INVALID_ARGUMENT);
+    EXPECT_EQ(index, 0xA1A2A3A4U);
+    EXPECT_EQ(fm_workbook_set_fill(wb.handle, 0, &fill), FM_STATUS_INVALID_ARGUMENT);
+    fm_dxf_t dxf{};
+    dxf.has_fill = 1;
+    dxf.fill = fill;
+    EXPECT_EQ(fm_workbook_add_dxf(wb.handle, &dxf, &index), FM_STATUS_INVALID_ARGUMENT);
+    EXPECT_EQ(index, 0xA1A2A3A4U);
+  };
+  fm_fill_t bad_foreground = MakeRedFill();
+  bad_foreground.foreground.kind = 99;
+  expect_fill_refused(bad_foreground);
+  fm_fill_t bad_background = MakeRedFill();
+  bad_background.background.kind = -1;
+  expect_fill_refused(bad_background);
+  fm_gradient_stop_t stops[2]{};
+  stops[0].color = RgbColor(0xFF000000U);
+  stops[1].position = 1.0;
+  stops[1].color.kind = 99;
+  fm_fill_t bad_stop{};
+  bad_stop.has_gradient = 1;
+  bad_stop.gradient_type = FM_GRADIENT_TYPE_LINEAR;
+  bad_stop.gradient_stops = stops;
+  bad_stop.gradient_stop_count = 2;
+  expect_fill_refused(bad_stop);
+
+  const auto expect_border_refused = [&](const fm_border_t& border) {
+    std::uint32_t index = 0xA1A2A3A4U;
+    EXPECT_EQ(fm_workbook_add_border(wb.handle, &border, &index), FM_STATUS_INVALID_ARGUMENT);
+    EXPECT_EQ(index, 0xA1A2A3A4U);
+    EXPECT_EQ(fm_workbook_set_border(wb.handle, 0, &border), FM_STATUS_INVALID_ARGUMENT);
+    fm_dxf_t dxf{};
+    dxf.has_border = 1;
+    dxf.border = border;
+    EXPECT_EQ(fm_workbook_add_dxf(wb.handle, &dxf, &index), FM_STATUS_INVALID_ARGUMENT);
+    EXPECT_EQ(index, 0xA1A2A3A4U);
+  };
+  for (fm_border_side_t fm_border_t::*side :
+       {&fm_border_t::left, &fm_border_t::right, &fm_border_t::top, &fm_border_t::bottom, &fm_border_t::diagonal}) {
+    fm_border_t border{};
+    (border.*side).style = FM_BORDER_STYLE_THIN;
+    (border.*side).color.kind = 99;
+    expect_border_refused(border);
+  }
+
+  std::size_t fills_after = 0;
+  std::size_t borders_after = 0;
+  ASSERT_EQ(fm_workbook_get_fill_count(wb.handle, &fills_after), 0);
+  ASSERT_EQ(fm_workbook_get_border_count(wb.handle, &borders_after), 0);
+  EXPECT_EQ(fills_after, fills_before);
+  EXPECT_EQ(borders_after, borders_before);
+  fm_fill_t fill_read{};
+  ASSERT_EQ(fm_workbook_get_fill_at(wb.handle, 0, &fill_read), 0);
+  EXPECT_EQ(fill_read.pattern, fill_slot.pattern);
+  EXPECT_EQ(fill_read.foreground.kind, fill_slot.foreground.kind);
+  fm_border_t border_read{};
+  ASSERT_EQ(fm_workbook_get_border_at(wb.handle, 0, &border_read), 0);
+  EXPECT_EQ(border_read.left.style, border_slot.left.style);
+  EXPECT_EQ(border_read.left.color.kind, border_slot.left.color.kind);
+}
+
 TEST(FormulonCApiStyles, SetFillOverwritesTheSlotInPlace) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);

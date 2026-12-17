@@ -294,6 +294,44 @@ TEST(FormulonCApiStyles, AddDxfRejectsInvalidPresentFontSizesWithoutMutation) {
   }
 }
 
+TEST(FormulonCApiStyles, FontColourKindOutsideTheEnumerationIsRejectedWithoutMutation) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  const std::string before_xml = StylesXml(wb.handle);
+  const std::size_t before_fonts = wb.handle->workbook().styles().fonts.size();
+  const std::size_t before_dxfs = wb.handle->workbook().styles().dxfs.size();
+
+  for (const int32_t kind : {99, -1, FM_COLOR_KIND_AUTO + 1}) {
+    SCOPED_TRACE(kind);
+    fm_font_t font = MakeArial();
+    font.color.kind = kind;
+    std::uint32_t out_index = 0xA1A2A3A4U;
+    EXPECT_EQ(fm_workbook_add_font(wb.handle, &font, &out_index), kInvalidArgument);
+    EXPECT_EQ(out_index, 0xA1A2A3A4U);
+    EXPECT_NE(std::string(fm_get_last_error_message()).find("font.color.kind"), std::string::npos);
+    EXPECT_EQ(fm_workbook_set_font(wb.handle, 0U, &font), kInvalidArgument);
+    EXPECT_EQ(fm_workbook_set_default_font(wb.handle, &font), kInvalidArgument);
+
+    fm_font_t fonts[] = {MakeArial(), font};
+    uint32_t font_indices[] = {0xA1A2A3A4U, 0xB1B2B3B4U};
+    fm_styles_batch_spec_t batch = FM_STRUCT_INIT(fm_styles_batch_spec_t);
+    batch.fonts = fonts;
+    batch.font_count = 2U;
+    batch.font_indices = font_indices;
+    EXPECT_EQ(fm_workbook_add_batch(wb.handle, &batch), kInvalidArgument);
+    EXPECT_EQ(font_indices[0], 0xA1A2A3A4U);
+
+    fm_dxf_t dxf{};
+    dxf.has_font = 1;
+    dxf.font = font;
+    EXPECT_EQ(fm_workbook_add_dxf(wb.handle, &dxf, &out_index), kInvalidArgument);
+    EXPECT_EQ(out_index, 0xA1A2A3A4U);
+  }
+  EXPECT_EQ(wb.handle->workbook().styles().fonts.size(), before_fonts);
+  EXPECT_EQ(wb.handle->workbook().styles().dxfs.size(), before_dxfs);
+  EXPECT_EQ(StylesXml(wb.handle), before_xml);
+}
+
 TEST(FormulonCApiStyles, AddDxfIgnoresAbsentFontSizePayloads) {
   const std::array<fm_dxf_t, 2> dxfs = [] {
     std::array<fm_dxf_t, 2> records{};

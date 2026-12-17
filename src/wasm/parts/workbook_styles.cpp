@@ -184,8 +184,8 @@ void js_pull_cell_xf(const emscripten::val& record, fm_cell_xf_t* xf, JsNarrowNu
   const bool vertical_align_present = js_value_present(vertical_align);
   const bool wrap_text_present = js_value_present(wrap_text);
   const bool justify_last_line_present = js_value_present(justify_last_line);
-  xf->horizontal = reader.u8_value(horizontal_align, 0U, "horizontal");
-  xf->vertical = reader.u8_value(vertical_align, 2U, "vertical");
+  xf->horizontal = reader.i32_value(horizontal_align, 0, "horizontal");
+  xf->vertical = reader.i32_value(vertical_align, 2, "vertical");
   xf->wrap_text = reader.boolean_value(wrap_text, false, "wrapText") ? 1 : 0;
   xf->justify_last_line = reader.boolean_value(justify_last_line, false, "justifyLastLine") ? 1 : 0;
   xf->style_xf_index = reader.u32(record, "styleXfIndex", 0U, "styleXfIndex");
@@ -295,15 +295,15 @@ void js_pull_font_record(const emscripten::val& record, std::string* name_storag
   flag("bold", &out->has_bold, &out->bold);
   flag("italic", &out->has_italic, &out->italic);
   flag("strike", &out->has_strike, &out->strike);
-  out->underline = reader.u8(record, "underline", 0U, at("underline").c_str());
-  out->vert_align = reader.u8(record, "vertAlign", 0U, at("vertAlign").c_str());
+  out->underline = reader.i32(record, "underline", 0, at("underline").c_str());
+  out->vert_align = reader.i32(record, "vertAlign", 0, at("vertAlign").c_str());
   const emscripten::val family = reader.value(record, "family", at("family").c_str());
   out->has_family = js_value_present(family) ? 1 : 0;
-  out->family = reader.u8_value(family, 0U, at("family").c_str());
+  out->family = reader.i32_value(family, 0, at("family").c_str());
   const emscripten::val charset = reader.value(record, "charset", at("charset").c_str());
   out->has_charset = js_value_present(charset) ? 1 : 0;
   out->charset = reader.u8_value(charset, 0U, at("charset").c_str());
-  out->scheme = reader.u8(record, "scheme", 0U, at("scheme").c_str());
+  out->scheme = reader.i32(record, "scheme", 0, at("scheme").c_str());
   flag("outline", &out->has_outline, &out->outline);
   flag("shadow", &out->has_shadow, &out->shadow);
   flag("condense", &out->has_condense, &out->condense);
@@ -345,7 +345,7 @@ fm_fill_t js_pull_fill_record(const emscripten::val& record, std::vector<fm_grad
                               JsNarrowNumericReader& reader, std::string_view parent) {
   const auto at = [&](const char* key) { return binding::field_path(parent, key); };
   fm_fill_t fr{};
-  fr.pattern = reader.u8(record, "pattern", 0U, at("pattern").c_str());
+  fr.pattern = reader.i32(record, "pattern", 0, at("pattern").c_str());
   fr.foreground = js_pull_color_spec(record, "foreground", &reader, parent);
   fr.background = js_pull_color_spec(record, "background", &reader, parent);
   const emscripten::val gradient = reader.value(record, "gradient", at("gradient").c_str());
@@ -824,7 +824,7 @@ void format_enum(PatchReader& reader, const emscripten::val& owner, std::string_
                  bool nullable, fm_patch_op_t* op, int32_t* value) {
   const std::string field = binding::field_path(group, key);
   js_patch_value(reader, owner, key, field.c_str(), nullable, op, value,
-                 [&](const emscripten::val& v) { return static_cast<int32_t>(reader.u8_value(v, 0U, field.c_str())); });
+                 [&](const emscripten::val& v) { return reader.i32_value(v, 0, field.c_str()); });
 }
 
 void format_color(PatchReader& reader, const emscripten::val& owner, std::string_view group, const char* key,

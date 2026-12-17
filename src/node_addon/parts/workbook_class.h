@@ -13,7 +13,6 @@
 #ifndef FORMULON_NODE_ADDON_PARTS_WORKBOOK_CLASS_H_
 #define FORMULON_NODE_ADDON_PARTS_WORKBOOK_CLASS_H_
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -750,15 +749,13 @@ class Workbook : public Napi::ObjectWrap<Workbook> {
   static int32_t ArgFlag(const Napi::CallbackInfo& info, size_t idx) { return ArgBool(info, idx) ? 1 : 0; }
 
   /// `info[idx]` converted to the C parameter type `T`: `double` and `int32_t`
-  /// read as numbers, `uint8_t` saturates at 255, other integers read as u32.
+  /// read as numbers, other integers read as u32.
   template <typename T>
   static T ArgAs(const Napi::CallbackInfo& info, size_t idx) {
     if constexpr (std::is_same_v<T, double>) {
       return ArgDouble(info, idx);
     } else if constexpr (std::is_same_v<T, int32_t>) {
       return ArgI32(info, idx);
-    } else if constexpr (std::is_same_v<T, uint8_t>) {
-      return static_cast<uint8_t>(std::min(ArgU32(info, idx), 255U));
     } else {
       return static_cast<T>(ArgU32(info, idx));
     }

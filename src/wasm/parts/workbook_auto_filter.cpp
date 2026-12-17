@@ -201,7 +201,7 @@ fm_date_group_item_t pull_date_group(const emscripten::val& v, std::string_view 
   d.hour = reader.u8(v, "hour", 0U, at("hour").c_str());
   d.minute = reader.u8(v, "minute", 0U, at("minute").c_str());
   d.second = reader.u8(v, "second", 0U, at("second").c_str());
-  d.grouping = reader.u8(v, "grouping", 0U, at("grouping").c_str());
+  d.grouping = reader.i32(v, "grouping", 0, at("grouping").c_str());
   return d;
 }
 
