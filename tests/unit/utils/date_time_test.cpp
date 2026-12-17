@@ -49,6 +49,20 @@ TEST(DateTimeNormalization, ExtremeYearsRoundTripWithoutIntermediateOverflow) {
   EXPECT_EQ(days_from_civil(0, std::numeric_limits<unsigned>::max(), 1), days_from_civil(357913941, 3, 1));
 }
 
+TEST(DateTimeNormalization, YearsPastIntRoundTripThroughTheWideInverse) {
+  for (const std::int64_t year :
+       {std::int64_t{-25000000000000}, std::int64_t{3000000000}, std::int64_t{25000000000000}}) {
+    std::int64_t y = 0;
+    unsigned m = 0;
+    unsigned d = 0;
+    civil_from_days(days_from_civil(year, 2, 29), &y, &m, &d);
+    EXPECT_EQ(y, year);
+    EXPECT_EQ(m, 2u);
+    EXPECT_EQ(d, 29u);
+    EXPECT_EQ(days_from_civil(year + 400, 1, 1) - days_from_civil(year, 1, 1), 146097);
+  }
+}
+
 TEST(CivilTimeValid, AcceptsTheBoundsOfEveryField) {
   EXPECT_TRUE(civil_time_valid(1900, 1, 1, 0, 0, 0));
   EXPECT_TRUE(civil_time_valid(9999, 12, 31, 23, 59, 59));

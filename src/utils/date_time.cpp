@@ -50,12 +50,12 @@ inline double days_30_360(int y1, unsigned m1, unsigned d1, int y2, unsigned m2,
 
 }  // namespace
 
-std::int64_t days_from_civil(int y, unsigned m, unsigned d) noexcept {
+std::int64_t days_from_civil(std::int64_t y, unsigned m, unsigned d) noexcept {
   // Canonicalise the month first. `m` is unsigned, so doing this in the
   // original Hinnant expression would make month 0 and large month values
   // wrap before they can roll into the corresponding year.
   const std::int64_t month0 = static_cast<std::int64_t>(m) - 1;
-  std::int64_t year = static_cast<std::int64_t>(y) + month0 / 12;
+  std::int64_t year = y + month0 / 12;
   std::int64_t month_rem = month0 % 12;
   if (month_rem < 0) {
     --year;
@@ -77,7 +77,7 @@ std::int64_t days_from_civil(int y, unsigned m, unsigned d) noexcept {
   return first_of_month + static_cast<std::int64_t>(d) - 1;
 }
 
-YMD civil_from_days(std::int64_t z) noexcept {
+void civil_from_days(std::int64_t z, std::int64_t* y, unsigned* m, unsigned* d) noexcept {
   // Hinnant's inverse algorithm (matching (7)).
   z += 719468;
   const std::int64_t era = (z >= 0 ? z : z - 146096) / 146097;
@@ -85,12 +85,17 @@ YMD civil_from_days(std::int64_t z) noexcept {
   const unsigned yoe = (doe - doe / 1460u + doe / 36524u - doe / 146096u) / 365u;  // [0, 399]
   const unsigned doy = doe - (365u * yoe + yoe / 4u - yoe / 100u);                 // [0, 365]
   const unsigned mp = (5u * doy + 2u) / 153u;                                      // [0, 11]
-  const unsigned d = doy - (153u * mp + 2u) / 5u + 1u;                             // [1, 31]
-  const unsigned m = mp < 10u ? mp + 3u : mp - 9u;                                 // [1, 12]
-  // Keep the reconstructed year wide until the Jan/Feb adjustment is done.
-  // The final cast is intentional: only day counts whose civil year fits the
-  // public `int` year field are representable by this API.
-  const std::int64_t year = era * 400 + static_cast<std::int64_t>(yoe) + (m <= 2u ? 1 : 0);
+  *d = doy - (153u * mp + 2u) / 5u + 1u;                                           // [1, 31]
+  *m = mp < 10u ? mp + 3u : mp - 9u;                                               // [1, 12]
+  *y = era * 400 + static_cast<std::int64_t>(yoe) + (*m <= 2u ? 1 : 0);
+}
+
+YMD civil_from_days(std::int64_t z) noexcept {
+  std::int64_t year = 0;
+  unsigned m = 0;
+  unsigned d = 0;
+  civil_from_days(z, &year, &m, &d);
+  // Only day counts whose civil year fits `YMD::y` reach this overload.
   return YMD{static_cast<int>(year), m, d};
 }
 

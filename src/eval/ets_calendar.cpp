@@ -22,38 +22,15 @@ namespace {
 // @limit: excel
 constexpr std::uint32_t kMaxDateSerial = static_cast<std::uint32_t>(date_time::kMaxSerial1900);
 
-// Calendar stepping toward a far target runs years past int range, so these stay 64-bit
-// rather than using the date_time civil helpers.
-// Days since 1970-01-01 of a proleptic Gregorian date.
-std::int64_t days_from_civil(std::int64_t y, std::int64_t m, std::int64_t d) noexcept {
-  y -= m <= 2 ? 1 : 0;
-  const std::int64_t era = floor_div(y, 400);
-  const std::int64_t yoe = y - era * 400;
-  const std::int64_t doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
-  const std::int64_t doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-  return era * 146097 + doe - 719468;
-}
-
-void civil_from_days(std::int64_t z, std::int64_t* y, std::int64_t* m, std::int64_t* d) noexcept {
-  z += 719468;
-  const std::int64_t era = floor_div(z, 146097);
-  const std::int64_t doe = z - era * 146097;
-  const std::int64_t yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-  const std::int64_t doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-  const std::int64_t mp = (5 * doy + 2) / 153;
-  *d = doy - (153 * mp + 2) / 5 + 1;
-  *m = mp + (mp < 10 ? 3 : -9);
-  *y = yoe + era * 400 + (*m <= 2 ? 1 : 0);
-}
-
 // Serial 0 is 1899-12-30.
 std::int64_t spreadsheet_epoch_days() noexcept {
-  return days_from_civil(1899, 12, 30);
+  return date_time::days_from_civil(1899, 12U, 30U);
 }
 
 // A day past the month end rolls into the next month.
 double serial_of(const Ymd& v) {
-  return static_cast<double>(days_from_civil(v.year, v.month, 1) - spreadsheet_epoch_days() + (v.day - 1));
+  const std::int64_t first = date_time::days_from_civil(v.year, static_cast<unsigned>(v.month), 1U);
+  return static_cast<double>(first - spreadsheet_epoch_days() + (v.day - 1));
 }
 
 }  // namespace
@@ -75,7 +52,11 @@ Ymd ymd_of(double serial) {
   const std::optional<std::int64_t> days = whole_count(std::floor(serial));
   assert(days.has_value());
   Ymd r;
-  civil_from_days(*days + spreadsheet_epoch_days(), &r.year, &r.month, &r.day);
+  unsigned month = 0;
+  unsigned day = 0;
+  date_time::civil_from_days(*days + spreadsheet_epoch_days(), &r.year, &month, &day);
+  r.month = month;
+  r.day = day;
   return r;
 }
 

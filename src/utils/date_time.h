@@ -131,13 +131,16 @@ void shift_year_month(int& y, unsigned& m, std::int64_t delta_months) noexcept;
 ///
 /// Accepts any `y` and any `m` / `d`; out-of-range months/days are normalised
 /// (e.g. month = 13 rolls into January of the following year). This is
-/// Howard Hinnant's canonical `days_from_civil` algorithm, valid for all
-/// representable `int` years.
-std::int64_t days_from_civil(int y, unsigned m, unsigned d) noexcept;
+/// Howard Hinnant's canonical `days_from_civil` algorithm. Years are 64-bit
+/// so calendar stepping far past the date range does not wrap.
+std::int64_t days_from_civil(std::int64_t y, unsigned m, unsigned d) noexcept;
 
 /// Inverse of `days_from_civil`: converts a day count relative to
-/// 1970-01-01 back into a calendar triple. The returned `m` is 1..12 and
-/// `d` is the last valid day-of-month for the result.
+/// 1970-01-01 back into a calendar triple with a 64-bit year. `m` is 1..12
+/// and `d` 1..31.
+void civil_from_days(std::int64_t days, std::int64_t* y, unsigned* m, unsigned* d) noexcept;
+
+/// `civil_from_days` for day counts whose year fits `YMD::y`.
 YMD civil_from_days(std::int64_t days) noexcept;
 
 /// Converts an Excel serial (integer part) to a calendar triple, honouring
