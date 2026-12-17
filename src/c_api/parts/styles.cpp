@@ -17,7 +17,9 @@
 #include "c_api/formulon_c.h"
 #include "c_api/parts/common.h"
 #include "c_api/parts/struct_v1_sizes.h"
+#include "c_api/parts/styles_records.h"
 #include "cell.h"
+#include "io/styles_reader.h"
 #include "sheet.h"
 #include "sheet_name.h"
 #include "utils/error.h"
@@ -25,6 +27,7 @@
 #include "workbook.h"
 
 using formulon::effective_num_fmt;
+using formulon::c_api::parts::alignment_to_c;
 using formulon::c_api::parts::c_str_or_null;
 using formulon::c_api::parts::check_cell_xf_index;
 using formulon::c_api::parts::check_index;
@@ -107,26 +110,9 @@ void cell_xf_to_c(const formulon::CellXf& xf, fm_cell_xf_t* out) {
   out->fill_index = xf.fill_index;
   out->border_index = xf.border_index;
   out->num_fmt_id = xf.num_fmt_id;
-  out->horizontal = xf.horizontal_align;
-  out->vertical = xf.vertical_align;
-  out->wrap_text = xf.wrap_text ? 1 : 0;
-  out->justify_last_line = xf.justify_last_line ? 1 : 0;
   out->style_xf_index = xf.xf_id;
-  out->has_alignment = xf.has_alignment ? 1 : 0;
-  out->has_text_rotation = xf.has_text_rotation ? 1 : 0;
-  out->text_rotation = xf.text_rotation;
-  out->has_indent = xf.has_indent ? 1 : 0;
-  out->indent = xf.indent;
-  out->has_relative_indent = xf.has_relative_indent ? 1 : 0;
-  out->relative_indent = xf.relative_indent;
-  out->has_shrink_to_fit = xf.has_shrink_to_fit ? 1 : 0;
-  out->shrink_to_fit = xf.shrink_to_fit ? 1 : 0;
-  out->has_reading_order = xf.has_reading_order ? 1 : 0;
-  out->reading_order = static_cast<int32_t>(xf.reading_order);
-  out->has_horizontal = xf.has_horizontal_align ? 1 : 0;
-  out->has_vertical = xf.has_vertical_align ? 1 : 0;
-  out->has_wrap_text = xf.has_wrap_text ? 1 : 0;
-  out->has_justify_last_line = xf.has_justify_last_line ? 1 : 0;
+  out->has_alignment = formulon::HasAlignment(xf) ? 1 : 0;
+  out->alignment = alignment_to_c(xf);
   out->apply_number_format = xf.apply_number_format ? 1 : 0;
   out->apply_font = xf.apply_font ? 1 : 0;
   out->apply_fill = xf.apply_fill ? 1 : 0;
@@ -381,7 +367,14 @@ extern "C" fm_status_t fm_workbook_get_dxf_at(const fm_workbook_t* wb, uint32_t 
       out->number_format = resolved->data();
     }
   }
-  out->alignment_xml = c_str_or_null(dxf.alignment_xml);
+  out->has_alignment = dxf.alignment_xml.empty() ? 0 : 1;
+  // An absent element reads as the schema defaults, as on a cell xf; a stored attribute outside the modelled
+  // ranges reads as omitted.
+  formulon::CellXf alignment;
+  if (out->has_alignment != 0) {
+    formulon::io::read_alignment_xml(dxf.alignment_xml, &alignment);
+  }
+  out->alignment = alignment_to_c(alignment);
   out->protection_xml = c_str_or_null(dxf.protection_xml);
   return 0;
 }

@@ -8,6 +8,7 @@ from pathlib import Path
 
 import formulon
 from formulon import (
+    Alignment,
     AlreadyExistsError,
     BorderSide,
     BorderStyle,
@@ -433,12 +434,16 @@ class StyleRecordSetterTests(unittest.TestCase):
     def test_a_cell_xf_is_read_modified_and_written_back(self) -> None:
         with Workbook.create_default() as wb:
             index = wb.ooxml.add_cell_xf(
-                CellXfInput(font_index=0, fill_index=0, border_index=0, num_fmt_id=0, wrap_text=True)
+                CellXfInput(
+                    font_index=0, fill_index=0, border_index=0, num_fmt_id=0, alignment=Alignment(wrap_text=True)
+                )
             )
-            changed = dataclasses.replace(wb.ooxml.get_cell_xf(index), horizontal=HorizontalAlign.CENTER)
+            changed = dataclasses.replace(
+                wb.ooxml.get_cell_xf(index), alignment=Alignment(horizontal=HorizontalAlign.CENTER, wrap_text=True)
+            )
             wb.ooxml.set_cell_xf(index, changed)
             self.assertEqual(wb.ooxml.get_cell_xf(index), changed)
-            self.assertEqual(wb.ooxml.get_cell_xf(index).horizontal, HorizontalAlign.CENTER)
+            self.assertEqual(wb.ooxml.get_cell_xf(index).alignment.horizontal, HorizontalAlign.CENTER)
 
     def test_a_dxf_is_read_modified_and_written_back(self) -> None:
         with Workbook.create_default() as wb:

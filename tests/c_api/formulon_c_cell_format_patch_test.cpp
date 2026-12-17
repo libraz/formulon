@@ -510,15 +510,15 @@ TEST(FormulonCApiCellFormatPatch, AlignmentAndProtectionWriteTheStatedAttributes
   ASSERT_EQ(Update(wb.handle, Cell(0, 0), patch), 0) << fm_get_last_error_message();
   const fm_cell_xf_t xf = XfOf(wb.handle, 0, 0);
   EXPECT_EQ(xf.has_alignment, 1);
-  EXPECT_EQ(xf.horizontal, FM_HORIZONTAL_ALIGN_CENTER);
-  EXPECT_EQ(xf.vertical, FM_VERTICAL_ALIGN_TOP);
-  EXPECT_EQ(xf.wrap_text, 1);
-  EXPECT_EQ(xf.shrink_to_fit, 1);
-  EXPECT_EQ(xf.indent, 3U);
-  EXPECT_EQ(xf.text_rotation, 255U);
-  EXPECT_EQ(xf.reading_order, FM_READING_ORDER_RIGHT_TO_LEFT);
-  EXPECT_EQ(xf.justify_last_line, 1);
-  EXPECT_EQ(xf.relative_indent, -2);
+  EXPECT_EQ(xf.alignment.horizontal, FM_HORIZONTAL_ALIGN_CENTER);
+  EXPECT_EQ(xf.alignment.vertical, FM_VERTICAL_ALIGN_TOP);
+  EXPECT_EQ(xf.alignment.wrap_text, 1);
+  EXPECT_EQ(xf.alignment.shrink_to_fit, 1);
+  EXPECT_EQ(xf.alignment.indent, 3U);
+  EXPECT_EQ(xf.alignment.text_rotation, 255U);
+  EXPECT_EQ(xf.alignment.reading_order, FM_READING_ORDER_RIGHT_TO_LEFT);
+  EXPECT_EQ(xf.alignment.justify_last_line, 1);
+  EXPECT_EQ(xf.alignment.relative_indent, -2);
   EXPECT_EQ(xf.apply_alignment, 1);
   EXPECT_EQ(xf.has_protection, 1);
   EXPECT_EQ(xf.locked, 0);
@@ -532,7 +532,7 @@ TEST(FormulonCApiCellFormatPatch, AlignmentAndProtectionWriteTheStatedAttributes
   const fm_cell_xf_t hidden = XfOf(wb.handle, 0, 0);
   EXPECT_EQ(hidden.locked, 0);  // the earlier flag is kept
   EXPECT_EQ(hidden.hidden, 1);
-  EXPECT_EQ(hidden.horizontal, FM_HORIZONTAL_ALIGN_CENTER);
+  EXPECT_EQ(hidden.alignment.horizontal, FM_HORIZONTAL_ALIGN_CENTER);
 }
 
 TEST(FormulonCApiCellFormatPatch, NumberFormatSetsAnIdAndGeneralSelectsIdZero) {
@@ -809,7 +809,7 @@ TEST(FormulonCApiCellFormatPatch, GradientAboveTheStopLimitIsAResourceLimit) {
 TEST(FormulonCApiCellFormatPatch, ClearIsAllowedOnlyOnTheClearableFields) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
-  // Clearable: the ledger's `font_patch` and `fill_patch` lists.
+  // Clearable: the ledger's `font_patch`, `fill_patch` and `alignment_patch` lists.
   const std::array<void (*)(fm_font_patch_t*), 12> clearable_font = {{
       [](fm_font_patch_t* p) { p->name_op = FM_PATCH_OP_CLEAR; },
       [](fm_font_patch_t* p) { p->size_pt_op = FM_PATCH_OP_CLEAR; },
@@ -832,8 +832,24 @@ TEST(FormulonCApiCellFormatPatch, ClearIsAllowedOnlyOnTheClearableFields) {
   fm_cell_format_patch_t gradient = NewPatch();
   gradient.fill.gradient_op = FM_PATCH_OP_CLEAR;
   EXPECT_EQ(Update(wb.handle, Cell(0, 0), gradient), 0);
+  const std::array<void (*)(fm_alignment_patch_t*), 9> clearable_alignment = {{
+      [](fm_alignment_patch_t* p) { p->horizontal_op = FM_PATCH_OP_CLEAR; },
+      [](fm_alignment_patch_t* p) { p->vertical_op = FM_PATCH_OP_CLEAR; },
+      [](fm_alignment_patch_t* p) { p->wrap_text_op = FM_PATCH_OP_CLEAR; },
+      [](fm_alignment_patch_t* p) { p->shrink_to_fit_op = FM_PATCH_OP_CLEAR; },
+      [](fm_alignment_patch_t* p) { p->indent_op = FM_PATCH_OP_CLEAR; },
+      [](fm_alignment_patch_t* p) { p->text_rotation_op = FM_PATCH_OP_CLEAR; },
+      [](fm_alignment_patch_t* p) { p->reading_order_op = FM_PATCH_OP_CLEAR; },
+      [](fm_alignment_patch_t* p) { p->justify_last_line_op = FM_PATCH_OP_CLEAR; },
+      [](fm_alignment_patch_t* p) { p->relative_indent_op = FM_PATCH_OP_CLEAR; },
+  }};
+  for (const auto clear : clearable_alignment) {
+    fm_cell_format_patch_t patch = NewPatch();
+    clear(&patch.alignment);
+    EXPECT_EQ(Update(wb.handle, Cell(0, 0), patch), 0) << fm_get_last_error_message();
+  }
 
-  const std::array<void (*)(fm_cell_format_patch_t*), 28> not_clearable = {{
+  const std::array<void (*)(fm_cell_format_patch_t*), 19> not_clearable = {{
       [](fm_cell_format_patch_t* p) { p->font.underline_op = FM_PATCH_OP_CLEAR; },
       [](fm_cell_format_patch_t* p) { p->font.vert_align_op = FM_PATCH_OP_CLEAR; },
       [](fm_cell_format_patch_t* p) { p->font.scheme_op = FM_PATCH_OP_CLEAR; },
@@ -852,15 +868,6 @@ TEST(FormulonCApiCellFormatPatch, ClearIsAllowedOnlyOnTheClearableFields) {
       [](fm_cell_format_patch_t* p) { p->border.diagonal.color_op = FM_PATCH_OP_CLEAR; },
       [](fm_cell_format_patch_t* p) { p->border.diagonal_up_op = FM_PATCH_OP_CLEAR; },
       [](fm_cell_format_patch_t* p) { p->border.diagonal_down_op = FM_PATCH_OP_CLEAR; },
-      [](fm_cell_format_patch_t* p) { p->alignment.horizontal_op = FM_PATCH_OP_CLEAR; },
-      [](fm_cell_format_patch_t* p) { p->alignment.vertical_op = FM_PATCH_OP_CLEAR; },
-      [](fm_cell_format_patch_t* p) { p->alignment.wrap_text_op = FM_PATCH_OP_CLEAR; },
-      [](fm_cell_format_patch_t* p) { p->alignment.shrink_to_fit_op = FM_PATCH_OP_CLEAR; },
-      [](fm_cell_format_patch_t* p) { p->alignment.indent_op = FM_PATCH_OP_CLEAR; },
-      [](fm_cell_format_patch_t* p) { p->alignment.text_rotation_op = FM_PATCH_OP_CLEAR; },
-      [](fm_cell_format_patch_t* p) { p->alignment.reading_order_op = FM_PATCH_OP_CLEAR; },
-      [](fm_cell_format_patch_t* p) { p->alignment.justify_last_line_op = FM_PATCH_OP_CLEAR; },
-      [](fm_cell_format_patch_t* p) { p->alignment.relative_indent_op = FM_PATCH_OP_CLEAR; },
       [](fm_cell_format_patch_t* p) { p->protection.locked_op = FM_PATCH_OP_CLEAR; },
   }};
   for (const auto clear : not_clearable) {
@@ -871,6 +878,51 @@ TEST(FormulonCApiCellFormatPatch, ClearIsAllowedOnlyOnTheClearableFields) {
   fm_cell_format_patch_t hidden = NewPatch();
   hidden.protection.hidden_op = FM_PATCH_OP_CLEAR;
   EXPECT_EQ(Update(wb.handle, Cell(0, 0), hidden), kInvalidArgument);
+}
+
+TEST(FormulonCApiCellFormatPatch, AlignmentClearDropsTheElementOnlyWhenItEmptiesIt) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_cell_format_patch_t set = NewPatch();
+  set.alignment.horizontal_op = FM_PATCH_OP_SET;
+  set.alignment.horizontal = FM_HORIZONTAL_ALIGN_CENTER;
+  set.alignment.wrap_text_op = FM_PATCH_OP_SET;
+  set.alignment.wrap_text = 1;
+  ASSERT_EQ(Update(wb.handle, Cell(0, 0), set), 0);
+
+  fm_cell_format_patch_t clear_horizontal = NewPatch();
+  clear_horizontal.alignment.horizontal_op = FM_PATCH_OP_CLEAR;
+  ASSERT_EQ(Update(wb.handle, Cell(0, 0), clear_horizontal), 0);
+  const fm_cell_xf_t partly = XfOf(wb.handle, 0, 0);
+  EXPECT_EQ(partly.has_alignment, 1);
+  EXPECT_EQ(partly.alignment.has_horizontal, 0);
+  EXPECT_EQ(partly.alignment.horizontal, FM_HORIZONTAL_ALIGN_GENERAL);
+  EXPECT_EQ(partly.alignment.has_wrap_text, 1);
+
+  fm_cell_format_patch_t clear_wrap = NewPatch();
+  clear_wrap.alignment.wrap_text_op = FM_PATCH_OP_CLEAR;
+  ASSERT_EQ(Update(wb.handle, Cell(0, 0), clear_wrap), 0);
+  const fm_cell_xf_t emptied = XfOf(wb.handle, 0, 0);
+  EXPECT_EQ(emptied.has_alignment, 0);
+  EXPECT_EQ(emptied.alignment.has_wrap_text, 0);
+  EXPECT_EQ(emptied.apply_alignment, 1);  // set by the earlier SET, not reset by a clear
+
+  // A clear on a cell with no alignment adds no element and no `applyAlignment`.
+  ASSERT_EQ(Update(wb.handle, Cell(1, 0), clear_horizontal), 0);
+  const fm_cell_xf_t untouched = XfOf(wb.handle, 1, 0);
+  EXPECT_EQ(untouched.has_alignment, 0);
+  EXPECT_EQ(untouched.apply_alignment, 0);
+
+  // An empty `<alignment/>` the clear leaves empty stays.
+  fm_cell_xf_t empty{};
+  empty.has_alignment = 1;
+  uint32_t empty_index = 0;
+  ASSERT_EQ(fm_workbook_add_cell_xf(wb.handle, &empty, &empty_index), 0);
+  ASSERT_EQ(fm_sheet_set_cell_xf_index(wb.handle, 0, 2U, 0U, empty_index), 0);
+  ASSERT_EQ(Update(wb.handle, Cell(2, 0), clear_horizontal), 0);
+  const fm_cell_xf_t kept = XfOf(wb.handle, 2, 0);
+  EXPECT_EQ(kept.has_alignment, 1);
+  EXPECT_EQ(kept.apply_alignment, 0);
 }
 
 TEST(FormulonCApiCellFormatPatch, InvalidPatchLeavesTheWorkbookUnchanged) {

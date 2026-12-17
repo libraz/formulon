@@ -13388,22 +13388,63 @@ typedef enum {
 } fm_reading_order_t;
 
 /**
+ * @brief The `<alignment>` child of an xf or a differential format.
+ *
+ * Frozen value type: no `struct_size`. Each `has_*` flag says whether its
+ * attribute is stated; a value whose flag is 0 is ignored on input and reads
+ * as the schema default. A stated value is written as stated, even when it
+ * equals the default. The fields follow `fm_alignment_patch_t`.
+ */
+typedef struct {
+  /** 1 when the horizontal alignment is stated; 0 means the attribute is omitted. */
+  int32_t has_horizontal;
+  /** The horizontal alignment, an `fm_horizontal_align_t`. */
+  int32_t horizontal;
+  /** 1 when the vertical alignment is stated; 0 means the attribute is omitted (bottom). */
+  int32_t has_vertical;
+  /** The vertical alignment, an `fm_vertical_align_t`. */
+  int32_t vertical;
+  /** 1 when the wrap-text flag is stated; 0 means the attribute is omitted. */
+  int32_t has_wrap_text;
+  /** Whether text wraps within the cell. */
+  int32_t wrap_text;
+  /** 1 when the shrink-to-fit flag is stated; 0 means the attribute is omitted. */
+  int32_t has_shrink_to_fit;
+  /** Whether text shrinks to fit the cell width. */
+  int32_t shrink_to_fit;
+  /** 1 when the indent is stated; 0 means the attribute is omitted. */
+  int32_t has_indent;
+  /** The indent level, 0 to 255. */
+  uint32_t indent;
+  /** 1 when the text rotation is stated; 0 means the attribute is omitted. */
+  int32_t has_text_rotation;
+  /** The text rotation in degrees, 0 to 180, or 255 for vertical text. */
+  uint32_t text_rotation;
+  /** 1 when the reading order is stated; 0 means the attribute is omitted. */
+  int32_t has_reading_order;
+  /** The text reading order, an `fm_reading_order_t`. */
+  int32_t reading_order;
+  /** 1 when the justify-last-line flag is stated; 0 means the attribute is omitted. */
+  int32_t has_justify_last_line;
+  /** Whether the last line is justified; effective with distributed horizontal alignment. */
+  int32_t justify_last_line;
+  /** 1 when the relative indent is stated; 0 means the attribute is omitted. */
+  int32_t has_relative_indent;
+  /** The signed indent relative to the parent style. */
+  int32_t relative_indent;
+} fm_alignment_t;
+
+/**
  * @brief Plain-data projection of a `formulon::io::CellXf` record.
  *
- * Frozen value type (an element of `fm_styles_batch_spec_t`): its layout never
- * changes, and extension goes through new functions.
+ * Frozen value type (an element of `fm_styles_batch_spec_t`): no
+ * `struct_size`.
  *
- * This record is a fixed 136-byte C ABI layout carrying every optional
- * alignment attribute represented by Formulon's style model, the six
- * `apply*` flags, `quotePrefix`, and the `<protection>` child.
- * Each `has_*` flag below distinguishes an omitted OOXML attribute from an
- * explicit zero / false value. For the four core alignment attributes,
- * values are ignored when their corresponding flag is zero; insertion
- * canonicalizes them to the model defaults (`horizontal=0`,
- * `vertical=2` (bottom), `wrap_text=0`, and
- * `justify_last_line=0`). Thus a zero-initialized record means an omitted
- * alignment child and is deduplicated with the default XF; getters return
- * those canonical defaults.
+ * The record carries the table references, the `<alignment>` child, the six
+ * `apply*` flags, `quotePrefix` and the `<protection>` child. `has_alignment`
+ * is authoritative on input: 0 ignores `alignment`, and 1 with no stated
+ * attribute is an empty `<alignment/>`. A zero-initialized record therefore
+ * means an omitted alignment child and is deduplicated with the default XF.
  *
  * When `has_protection` is zero `locked` / `hidden` are ignored on insertion
  * and getters report the model defaults (`locked=1`, `hidden=0`). The
@@ -13422,47 +13463,12 @@ typedef struct {
   uint32_t border_index;
   /** The number format id (0 to 65535): a built-in id or one declared in `<numFmts>`. */
   uint32_t num_fmt_id;
-  /** The horizontal alignment. Read only when `has_horizontal` is 1. */
-  int32_t horizontal;
-  /** The vertical alignment; bottom when the attribute is absent. Read only when `has_vertical` is 1. */
-  int32_t vertical;
-  /** Whether text wraps within the cell. Read only when `has_wrap_text` is 1. */
-  int32_t wrap_text;
-  /** Whether the last line is justified; effective with distributed horizontal alignment. Read only when
-   *  `has_justify_last_line` is 1. */
-  int32_t justify_last_line;
   /** Index into `<cellStyleXfs>` of the named style this format inherits from. */
   uint32_t style_xf_index;
   /** 1 when the record has an `<alignment>` child, even an empty one; 0 means the child is omitted. */
   int32_t has_alignment;
-  /** 1 when the text rotation is stated, so `text_rotation` is read; 0 means the attribute is omitted. */
-  int32_t has_text_rotation;
-  /** The text rotation in degrees, 0 to 180, or 255 for vertical text. Read only when `has_text_rotation` is 1. */
-  uint32_t text_rotation;
-  /** 1 when the indent is stated, so `indent` is read; 0 means the attribute is omitted. */
-  int32_t has_indent;
-  /** The indent level, 0 to 255. Read only when `has_indent` is 1. */
-  uint32_t indent;
-  /** 1 when the relative indent is stated, so `relative_indent` is read; 0 means the attribute is omitted. */
-  int32_t has_relative_indent;
-  /** The signed indent relative to the parent style. Read only when `has_relative_indent` is 1. */
-  int32_t relative_indent;
-  /** 1 when the shrink-to-fit flag is stated, so `shrink_to_fit` is read; 0 means the attribute is omitted. */
-  int32_t has_shrink_to_fit;
-  /** Whether text shrinks to fit the cell width. Read only when `has_shrink_to_fit` is 1. */
-  int32_t shrink_to_fit;
-  /** 1 when the reading order is stated, so `reading_order` is read; 0 means the attribute is omitted. */
-  int32_t has_reading_order;
-  /** The text reading order. Read only when `has_reading_order` is 1. */
-  int32_t reading_order;
-  /** 1 when the horizontal alignment is stated, so `horizontal` is read; 0 means the attribute is omitted. */
-  int32_t has_horizontal;
-  /** 1 when the vertical alignment is stated, so `vertical` is read; 0 means the attribute is omitted. */
-  int32_t has_vertical;
-  /** 1 when the wrap-text flag is stated, so `wrap_text` is read; 0 means the attribute is omitted. */
-  int32_t has_wrap_text;
-  /** 1 when the justify-last-line flag is stated, so `justify_last_line` is read; 0 means the attribute is omitted. */
-  int32_t has_justify_last_line;
+  /** The `<alignment>` child; read only when `has_alignment` is 1. */
+  fm_alignment_t alignment;
   /** Whether this record's number format overrides the one of its parent named style. */
   int32_t apply_number_format;
   /** Whether this record's font overrides the one of its parent named style. */
@@ -13890,8 +13896,11 @@ typedef struct {
  * @brief Partial update of the alignment (`fm_cell_format_patch_t::alignment`),
  *        with the alignment fields of `fm_cell_xf_t`.
  *
- * Frozen value type: no `struct_size`. Nothing can be cleared; a field that is
- * set is written as stated, even when it equals the default.
+ * Frozen value type: no `struct_size`. A field that is set is written as
+ * stated, even when it equals the default; a cleared field becomes omitted. A
+ * clear that leaves a non-empty `<alignment>` with no attribute drops the
+ * element; an empty element nothing clears stays. A clear does not set
+ * `applyAlignment`.
  */
 typedef struct {
   /** Operation on `horizontal`. */
@@ -14036,7 +14045,8 @@ FM_API fm_status_t fm_sheet_update_cell_format(fm_workbook_t* wb, size_t sheet_i
  *
  * `cell_xfs` entries carry the same presence-flag contract as
  * `fm_workbook_add_cell_xf`: an alignment attribute is emitted only when its
- * `has_*` flag is set, and the value is ignored otherwise.
+ * `has_*` flag (and `has_alignment`) is set, and the value is ignored
+ * otherwise.
  */
 typedef struct {
   uint32_t struct_size;
@@ -14075,15 +14085,15 @@ typedef struct {
 /**
  * @brief Plain-data projection of one OOXML `<dxf>` differential format.
  *
- * Frozen value type: its layout never
- * changes, and extension goes through new functions.
+ * Frozen value type: no `struct_size`.
  *
- * `number_format`, `alignment_xml`, and `protection_xml` are model-backed
- * views, valid until the next styles-table mutation (including
- * `fm_workbook_add_dxf`) or until the handle is destroyed; reads do not
- * invalidate them. The semantic content of the XML fields is preserved without
- * a typed projection, but XML parsing may normalize lexical formatting such as
- * whitespace, quotes, and empty-element spelling.
+ * `number_format` and `protection_xml` are model-backed views, valid until the
+ * next styles-table mutation (including `fm_workbook_add_dxf`) or until the
+ * handle is destroyed; reads do not invalidate them. The semantic content of
+ * `protection_xml` is preserved without a typed projection, but XML parsing
+ * may normalize lexical formatting such as whitespace, quotes, and
+ * empty-element spelling. A stored `<alignment>` attribute outside the range
+ * `fm_alignment_t` documents reads as omitted.
  */
 typedef struct {
   /** 1 when the format sets a font; 0 means it does not. */
@@ -14101,8 +14111,10 @@ typedef struct {
   /** The number format code as UTF-8; NULL when the format sets none, and an empty string on input is the same state
    *  (api-conventions.md §5 rule 30). The format's id is assigned on save. */
   const char* number_format;
-  /** The serialized `<alignment/>` element as UTF-8; `NULL` when the format sets no alignment. */
-  const char* alignment_xml;
+  /** 1 when the format sets an `<alignment>` child, even an empty one; 0 means it does not. */
+  int32_t has_alignment;
+  /** The alignment part; read only when `has_alignment` is 1. */
+  fm_alignment_t alignment;
   /** The serialized `<protection/>` element as UTF-8; `NULL` when the format sets no protection. */
   const char* protection_xml;
 } fm_dxf_t;
@@ -14360,17 +14372,18 @@ FM_API fm_status_t fm_workbook_get_dxf_at(const fm_workbook_t* wb, uint32_t dxf_
  * Unlike `<xf>`, a dxf carries inline optional style fragments. Only
  * fields whose `has_*` flag is non-zero are copied. A non-`NULL`
  * `number_format` is registered as `fm_workbook_add_number_format` does and
- * becomes the dxf's `<numFmt>`; `NULL` stores none. `alignment_xml` and `protection_xml` are always deep-copied when
- * non-`NULL`; passing `NULL` stores an empty fragment.
+ * becomes the dxf's `<numFmt>`; `NULL` stores none. A present `alignment` is stored as its attributes state them.
+ * `protection_xml` is deep-copied when non-`NULL`; passing `NULL` stores an empty fragment.
  *
  * A dxf no reference uses is not saved; indices are stable only within the live workbook.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `record` or `out_dxf_index` is `NULL`;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when the present font's `name`,
- *           `number_format`, `alignment_xml` or `protection_xml` is malformed UTF-8;
+ *           `number_format` or `protection_xml` is malformed UTF-8;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when the present font states a `size_pt` outside
- *           `1..409` or not finite, an enum field outside its table, or a `charset` outside `0..255`;
+ *           `1..409` or not finite, an enum field outside its table, or a `charset` outside `0..255`, or the
+ *           present alignment states a value outside its range;
  *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when the present fill has more than 1024 gradient stops.
  */
 FM_API fm_status_t fm_workbook_add_dxf(fm_workbook_t* wb, const fm_dxf_t* record, uint32_t* out_dxf_index);
@@ -14384,9 +14397,10 @@ FM_API fm_status_t fm_workbook_add_dxf(fm_workbook_t* wb, const fm_dxf_t* record
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `record` is `NULL`;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when the present font's `name`,
- *           `number_format`, `alignment_xml` or `protection_xml` is malformed UTF-8;
+ *           `number_format` or `protection_xml` is malformed UTF-8;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when the present font states a `size_pt` outside
- *           `1..409` or not finite, an enum field outside its table, or a `charset` outside `0..255`;
+ *           `1..409` or not finite, an enum field outside its table, or a `charset` outside `0..255`, or the
+ *           present alignment states a value outside its range;
  *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when the present fill has more than 1024 gradient stops;
  *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when `dxf_index` is not below the dxf count.
  */

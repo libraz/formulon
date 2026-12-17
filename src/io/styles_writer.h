@@ -95,6 +95,10 @@ std::string border_fragment(const BorderRecord& border);
 /// does.
 std::uint32_t intern_border(StylesTable& table, BorderRecord candidate);
 
+/// Appends `xf`'s alignment as the `<alignment>` element `write_styles` emits for it, stating each attribute
+/// whose presence the `Has*` helpers in `styles.h` report; the element is written even when it states nothing.
+void append_alignment_element(std::string& out, const CellXf& xf);
+
 /// The children `write_styles` emits inside `dxf`'s `<dxf>` element, without
 /// the element itself; empty for a record that sets nothing.
 std::string dxf_body_fragment(const DifferentialFormat& dxf);

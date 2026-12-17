@@ -318,8 +318,6 @@ void AppendXfBody(std::string& out, const CellXf& xf, std::optional<std::uint32_
   }
   append_apply("quotePrefix", xf.quote_prefix);
   out.append(xf.extra_attrs);
-  const char* halign = HorizontalAlignName(xf.horizontal_align);
-  const char* valign = VerticalAlignName(xf.vertical_align);
   const bool has_alignment = HasAlignment(xf);
   if (!has_alignment && !xf.has_protection && xf.trailing_children_xml.empty()) {
     out.append("/>\n");
@@ -327,35 +325,7 @@ void AppendXfBody(std::string& out, const CellXf& xf, std::optional<std::uint32_
   }
   out.append(">");
   if (has_alignment) {
-    out.append("<alignment");
-    if (HasHorizontalAlign(xf) && halign != nullptr) {
-      append_xml_attr(out, "horizontal", halign);
-    }
-    if (HasVerticalAlign(xf) && valign != nullptr) {
-      append_xml_attr(out, "vertical", valign);
-    }
-    if (HasWrapText(xf)) {
-      emit_xsd_bool_attr(out, "wrapText", xf.wrap_text);
-    }
-    if (HasJustifyLastLine(xf)) {
-      emit_xsd_bool_attr(out, "justifyLastLine", xf.justify_last_line);
-    }
-    if (xf.has_text_rotation) {
-      append_xml_attr_uint(out, "textRotation", xf.text_rotation);
-    }
-    if (xf.has_indent) {
-      append_xml_attr_uint(out, "indent", xf.indent);
-    }
-    if (xf.has_relative_indent) {
-      append_xml_attr_int(out, "relativeIndent", xf.relative_indent);
-    }
-    if (xf.has_shrink_to_fit) {
-      emit_xsd_bool_attr(out, "shrinkToFit", xf.shrink_to_fit);
-    }
-    if (xf.has_reading_order) {
-      append_xml_attr_uint(out, "readingOrder", xf.reading_order);
-    }
-    out.append("/>");
+    append_alignment_element(out, xf);
   }
   if (xf.has_protection) {
     // Child order in CT_Xf is alignment then protection. Both defaults
@@ -698,6 +668,40 @@ void AppendDxfs(std::string& out, const StylesTable& table, const DxfSavePlan* d
 }
 
 }  // namespace
+
+void append_alignment_element(std::string& out, const CellXf& xf) {
+  const char* halign = HorizontalAlignName(xf.horizontal_align);
+  const char* valign = VerticalAlignName(xf.vertical_align);
+  out.append("<alignment");
+  if (HasHorizontalAlign(xf) && halign != nullptr) {
+    append_xml_attr(out, "horizontal", halign);
+  }
+  if (HasVerticalAlign(xf) && valign != nullptr) {
+    append_xml_attr(out, "vertical", valign);
+  }
+  if (HasWrapText(xf)) {
+    emit_xsd_bool_attr(out, "wrapText", xf.wrap_text);
+  }
+  if (HasJustifyLastLine(xf)) {
+    emit_xsd_bool_attr(out, "justifyLastLine", xf.justify_last_line);
+  }
+  if (xf.has_text_rotation) {
+    append_xml_attr_uint(out, "textRotation", xf.text_rotation);
+  }
+  if (xf.has_indent) {
+    append_xml_attr_uint(out, "indent", xf.indent);
+  }
+  if (xf.has_relative_indent) {
+    append_xml_attr_int(out, "relativeIndent", xf.relative_indent);
+  }
+  if (xf.has_shrink_to_fit) {
+    emit_xsd_bool_attr(out, "shrinkToFit", xf.shrink_to_fit);
+  }
+  if (xf.has_reading_order) {
+    append_xml_attr_uint(out, "readingOrder", xf.reading_order);
+  }
+  out.append("/>");
+}
 
 std::string dxf_body_fragment(const DifferentialFormat& dxf) {
   std::string out;

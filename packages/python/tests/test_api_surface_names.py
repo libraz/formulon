@@ -989,12 +989,13 @@ class RenamedFieldTests(SurfaceTestCase):
         )
 
     def test_cell_alignment_fields_drop_the_align_suffix(self) -> None:
-        self.assertFieldsRenamed(formulon.CellXf, ("horizontal", "vertical"), ("horizontal_align", "vertical_align"))
         self.assertFieldsRenamed(
-            formulon.CellXfInput,
+            formulon.Alignment,
             ("horizontal", "vertical"),
             ("horizontal_align", "vertical_align", "has_horizontal_align", "has_vertical_align"),
         )
+        for cls in (formulon.CellXf, formulon.CellXfInput):
+            self.assertFieldsRenamed(cls, ("alignment",), ("horizontal", "vertical", "wrap_text", "horizontal_align"))
 
     def test_fill_and_color_fields_are_spelled_out(self) -> None:
         for cls in (formulon.Fill, formulon.FillPatch):

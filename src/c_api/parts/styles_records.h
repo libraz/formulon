@@ -51,6 +51,13 @@ uint32_t find_or_append_record(std::vector<Record>& table, Record candidate, std
   return static_cast<uint32_t>(table.size() - 1U);
 }
 
+// Copies the attributes `src` states into `out`'s alignment fields; an omitted one takes the schema default.
+// `out->has_alignment` is left as it is. `src` has passed `validate`.
+void alignment_from_c(const fm_alignment_t& src, formulon::CellXf* out);
+
+// The alignment `xf` states under the writer's `Has*` presence rules; an omitted attribute reads as the default.
+fm_alignment_t alignment_to_c(const formulon::CellXf& xf);
+
 // A colour specification from the caller. An out-of-range `kind` degrades to `kNone`; `out_argb` receives the
 // record's legacy ARGB field.
 formulon::ColorSpec color_from_c(fm_color_t src, std::uint32_t* out_argb);

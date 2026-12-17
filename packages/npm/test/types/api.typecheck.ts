@@ -1090,7 +1090,7 @@ export function styleRecords(dxf: Dxf): void {
   const foreground: Color = fill.foreground;
   const argb: number = foreground.argb;
   const xf = wb.ooxml.getCellXf(0);
-  const horizontal = xf.horizontal;
+  const horizontal = xf.alignment?.horizontal;
   const parent: number | undefined = xf.styleXfIndex;
   const format = sheet.getCellFormat('A1');
   const xfIndex: number | null = sheet.ooxml.getCellXfIndex('A1');
@@ -1108,11 +1108,11 @@ export function styleRecords(dxf: Dxf): void {
     fillIndex: 0,
     borderIndex: 0,
     numFmtId: 0,
-    horizontal: 1,
-    vertical: 2,
-    wrapText: false,
+    alignment: { horizontal: 1, vertical: 2, wrapText: false },
   } as const;
   wb.ooxml.addCellXf({ ...xfBase });
+  // @ts-expect-error the alignment keys live under `alignment`
+  wb.ooxml.addCellXf({ ...xfBase, wrapText: true });
   // @ts-expect-error the has* flags are gone
   wb.ooxml.addCellXf({ ...xfBase, hasHorizontalAlign: true });
   // @ts-expect-error the has* flags are gone
@@ -1126,6 +1126,8 @@ export function styleRecords(dxf: Dxf): void {
   void fill.fg;
   // @ts-expect-error renamed to `argb`
   void foreground.rgb;
+  // @ts-expect-error the alignment keys live under `alignment`
+  void xf.horizontal;
   // @ts-expect-error renamed to `horizontal`
   void xf.horizontalAlign;
   // @ts-expect-error the XF index is read through `Sheet.ooxml`
@@ -1363,7 +1365,7 @@ export function absenceReads(): void {
   sheet.getSpillInfo('A1');
   const rank: number | null = sheet.listCfRules()[0].rank;
   const gradient: GradientFill | null = wb.ooxml.getDxf(0).fill?.gradient ?? null;
-  const rotation: number | null = wb.ooxml.getCellXf(0).textRotation;
+  const rotation: number | null | undefined = wb.ooxml.getCellXf(0).alignment?.textRotation;
   const colour: Color | null = sheet.listSparklineGroups()[0].colorHigh;
   const fieldName: string | null = pivot.getLayout().cells[0].fieldName;
   wb.addPivotCache(null);

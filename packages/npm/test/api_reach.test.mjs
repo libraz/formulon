@@ -137,9 +137,7 @@ for (const c of FORMAT_CASES) {
       }
       for (const [cell, fields] of Object.entries(c.expect_xf ?? {})) {
         const xf = wb.ooxml.getCellXf(ws.ooxml.getEffectiveStyle(cell).xfIndex);
-        for (const [field, want] of Object.entries(resolveEnums(fields, formulon))) {
-          assert.equal(xf[field], want, `${c.id} ${cell} xf.${field}`);
-        }
+        assertSubset(resolveEnums(xf, formulon), resolveEnums(fields, formulon), `${c.id} ${cell} xf`);
       }
       for (const cell of c.unchanged ?? []) assert.deepEqual(after.get(cell), before.get(cell), `${cell} changed`);
       if (c.idempotent) {

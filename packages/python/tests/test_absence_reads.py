@@ -64,9 +64,7 @@ class CellStyleIndexTests(unittest.TestCase):
 
     def test_an_explicit_zero_over_a_column_format_reads_zero(self) -> None:
         with Workbook.create_default() as wb:
-            xf = wb.ooxml.add_cell_xf(
-                CellXfInput(font_index=0, fill_index=0, border_index=0, num_fmt_id=10, wrap_text=None)
-            )
+            xf = wb.ooxml.add_cell_xf(CellXfInput(font_index=0, fill_index=0, border_index=0, num_fmt_id=10))
             ooxml = wb.sheet(0).ooxml
             ooxml.set_column_xf_index("A", xf)
             ooxml.set_cell_xf_index(0, 0, 0)

@@ -334,6 +334,31 @@ fm_status_t validate(const fm_border_t& border) {
   return 0;
 }
 
+fm_status_t validate(const fm_alignment_t& alignment) {
+  // A value whose presence flag is 0 is ignored, malformed or not.
+  if (alignment.has_horizontal != 0 &&
+      (alignment.horizontal < 0 || alignment.horizontal > FM_HORIZONTAL_ALIGN_DISTRIBUTED)) {
+    return invalid_argument("horizontal must be in 0..7", "horizontal=" + std::to_string(alignment.horizontal));
+  }
+  if (alignment.has_vertical != 0 && (alignment.vertical < 0 || alignment.vertical > FM_VERTICAL_ALIGN_DISTRIBUTED)) {
+    return invalid_argument("vertical must be in 0..4", "vertical=" + std::to_string(alignment.vertical));
+  }
+  if (alignment.has_text_rotation != 0 && alignment.text_rotation > kMaxTextRotation &&
+      alignment.text_rotation != kVerticalTextRotation) {
+    return invalid_argument("text_rotation must be in 0..180 or 255",
+                            "text_rotation=" + std::to_string(alignment.text_rotation));
+  }
+  if (alignment.has_indent != 0 && alignment.indent > kMaxIndent) {
+    return invalid_argument("indent must be in 0..255", "indent=" + std::to_string(alignment.indent));
+  }
+  if (alignment.has_reading_order != 0 &&
+      (alignment.reading_order < 0 || alignment.reading_order > kLastReadingOrder)) {
+    return invalid_argument("reading_order must be in 0..2",
+                            "reading_order=" + std::to_string(alignment.reading_order));
+  }
+  return 0;
+}
+
 fm_status_t validate(const fm_pivot_data_field_t& spec) {
   if (auto rc = check_utf8({spec.name}); rc != 0) {
     return rc;

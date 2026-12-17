@@ -448,15 +448,18 @@ const BORDER = {
 const ALIGNMENT = {
   ...formatType('alignment'),
   cases: {
-    horizontal: k(f.HorizontalAlign.Center),
-    vertical: k(f.VerticalAlign.Top),
-    wrapText: k(FLIP),
-    shrinkToFit: k(FLIP),
-    indent: k(3, { patch: (v) => ({ horizontal: f.HorizontalAlign.Left, indent: v }) }),
-    textRotation: k(45),
-    readingOrder: k(f.ReadingOrder.RightToLeft),
-    justifyLastLine: k(FLIP, { patch: (v) => ({ horizontal: f.HorizontalAlign.Justify, justifyLastLine: v }) }),
-    relativeIndent: k(2),
+    horizontal: k(f.HorizontalAlign.Center, { clear: true }),
+    vertical: k(f.VerticalAlign.Top, { clear: true }),
+    wrapText: k(FLIP, { clear: true }),
+    shrinkToFit: k(FLIP, { clear: true }),
+    indent: k(3, { clear: true, patch: (v) => ({ horizontal: f.HorizontalAlign.Left, indent: v }) }),
+    textRotation: k(45, { clear: true }),
+    readingOrder: k(f.ReadingOrder.RightToLeft, { clear: true }),
+    justifyLastLine: k(FLIP, {
+      clear: true,
+      patch: (v) => ({ horizontal: f.HorizontalAlign.Justify, justifyLastLine: v }),
+    }),
+    relativeIndent: k(2, { clear: true }),
   },
 };
 

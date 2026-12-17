@@ -259,8 +259,8 @@ export function registerPositional(Module, test, hookProbe) {
       const wb = Module.Workbook.createDefault();
       try {
         const before = wb.getCellXfCount();
-        const spec = {};
-        Object.defineProperty(spec, 'horizontal', {
+        const spec = { alignment: {} };
+        Object.defineProperty(spec.alignment, 'horizontal', {
           get() {
             wb[lifecycle]();
             return 1;
@@ -287,8 +287,8 @@ export function registerPositional(Module, test, hookProbe) {
       assert.equal(typeof descriptor?.value, 'function', `${String(lifecycle)} descriptor missing`);
       try {
         const before = wb.getCellXfCount();
-        const spec = {};
-        Object.defineProperty(spec, 'horizontal', {
+        const spec = { alignment: {} };
+        Object.defineProperty(spec.alignment, 'horizontal', {
           get() {
             descriptor.value.call(wb);
             return 1;
@@ -325,8 +325,8 @@ export function registerPositional(Module, test, hookProbe) {
       proxy.setNumber(0, 0, 0, 42);
 
       let originalDeleteError;
-      const originalDeleteSpec = {};
-      Object.defineProperty(originalDeleteSpec, 'horizontal', {
+      const originalDeleteSpec = { alignment: {} };
+      Object.defineProperty(originalDeleteSpec.alignment, 'horizontal', {
         get() {
           try {
             wb.delete();
@@ -341,8 +341,8 @@ export function registerPositional(Module, test, hookProbe) {
       assert.equal(proxy.isDeleted(), false);
 
       let proxyDeleteError;
-      const proxyDeleteSpec = {};
-      Object.defineProperty(proxyDeleteSpec, 'horizontal', {
+      const proxyDeleteSpec = { alignment: {} };
+      Object.defineProperty(proxyDeleteSpec.alignment, 'horizontal', {
         get() {
           try {
             proxy.delete();
@@ -364,8 +364,8 @@ export function registerPositional(Module, test, hookProbe) {
     const wb = Module.Workbook.createDefault();
     try {
       let caught;
-      const spec = {};
-      Object.defineProperty(spec, 'horizontal', {
+      const spec = { alignment: {} };
+      Object.defineProperty(spec.alignment, 'horizontal', {
         get() {
           try {
             wb.delete();

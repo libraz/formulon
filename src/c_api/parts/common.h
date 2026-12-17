@@ -546,6 +546,9 @@ fm_status_t validate(const fm_fill_t& fill);
 // A border record: every side's style domain and colour kind.
 fm_status_t validate(const fm_border_t& border);
 
+// An alignment: the domain of each stated value; a value whose `has_*` flag is 0 is not checked.
+fm_status_t validate(const fm_alignment_t& alignment);
+
 // Validates a pivot data-field spec: UTF-8 strings and the
 // `aggregation` / `show_as` domains.
 fm_status_t validate(const fm_pivot_data_field_t& spec);

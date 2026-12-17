@@ -189,9 +189,7 @@ class ListCellXfIndicesTests(unittest.TestCase):
         """Styled blanks, styled content, unstyled content and an explicit XF 0; returns the two XFs used."""
         ws = wb.sheet(0)
         xfs = [
-            wb.ooxml.add_cell_xf(
-                CellXfInput(font_index=0, fill_index=0, border_index=0, num_fmt_id=num_fmt_id, wrap_text=None)
-            )
+            wb.ooxml.add_cell_xf(CellXfInput(font_index=0, fill_index=0, border_index=0, num_fmt_id=num_fmt_id))
             for num_fmt_id in (2, 3)
         ]
         ws.ooxml.set_cell_xf_index("U1001", xfs[0])  # styled blank, far from the content
@@ -397,7 +395,7 @@ class RecordShapeTests(unittest.TestCase):
             minimal = formulon.CellXfInput(font_index=0, fill_index=0, border_index=0, num_fmt_id=0)
             index = ooxml.add_cell_xf(minimal)
             read = ooxml.get_cell_xf(index)
-            self.assertIsNone(read.horizontal)
+            self.assertIsNone(read.alignment)
             self.assertEqual(ooxml.add_cell_xf(read), index)
 
     def test_pivot_field_reads_show_detail(self) -> None:

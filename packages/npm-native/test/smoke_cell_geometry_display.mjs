@@ -11,9 +11,7 @@ test('getCellXf carries apply flags, quotePrefix and protection', async () => {
     fillIndex: 0,
     borderIndex: 0,
     numFmtId: 0,
-    horizontal: 0,
-    vertical: 2,
-    wrapText: false,
+    alignment: { horizontal: 0, vertical: 2, wrapText: false },
     applyNumberFormat: true,
     applyFont: true,
     applyProtection: true,
@@ -271,9 +269,7 @@ test('getDisplayText and formatValue render through the number format', async ()
     fillIndex: 0,
     borderIndex: 0,
     numFmtId: fmt,
-    horizontal: 0,
-    vertical: 2,
-    wrapText: false,
+    alignment: { horizontal: 0, vertical: 2, wrapText: false },
   });
   wb.sheet(0).setNumber(0, 0, 3.14159);
   wb.sheet(0).ooxml.setCellXfIndex(0, 0, xf);

@@ -137,15 +137,8 @@ export interface CellXf {
   readonly borderIndex: number;
   /** The number format id: a built-in id or one declared in `<numFmts>`. */
   readonly numFmtId: number;
-  /** The horizontal alignment. `null` when the attribute is absent. */
-  readonly horizontal: HorizontalAlign | null;
-  /** The vertical alignment; bottom when the attribute is absent. `null` when the attribute is absent. */
-  readonly vertical: VerticalAlign | null;
-  /** Whether text wraps within the cell. `null` when the attribute is absent. */
-  readonly wrapText: boolean | null;
-  /** Whether the last line is justified; effective with distributed horizontal alignment. `null` when the attribute is
-   *  absent. */
-  readonly justifyLastLine: boolean | null;
+  /** The `<alignment>` child; `null` when the record has none. */
+  readonly alignment: Alignment | null;
   /** Whether this record's number format overrides the one of its parent named style. */
   readonly applyNumberFormat: boolean;
   /** Whether this record's font overrides the one of its parent named style. */
@@ -165,16 +158,6 @@ export interface CellXf {
   /** Whether the formula is hidden once the sheet is protected; `null` without a `<protection>` child, which means not
    *  hidden. */
   readonly hidden: boolean | null;
-  /** The text rotation in degrees, 0 to 180, or 255 for vertical text. `null` when the attribute is absent. */
-  readonly textRotation: number | null;
-  /** The indent level, 0 to 255. `null` when the attribute is absent. */
-  readonly indent: number | null;
-  /** The signed indent relative to the parent style. `null` when the attribute is absent. */
-  readonly relativeIndent: number | null;
-  /** Whether text shrinks to fit the cell width. `null` when the attribute is absent. */
-  readonly shrinkToFit: boolean | null;
-  /** The text reading order. `null` when the attribute is absent. */
-  readonly readingOrder: ReadingOrder | null;
   /** Index into `<cellStyleXfs>` of the named style this format inherits from; always 0 for a record read back from a
    *  named style. */
   readonly styleXfIndex?: number;
@@ -424,7 +407,7 @@ export interface Border {
 }
 
 /** Argument of `Workbook.ooxml.addCellXf`: an `<xf>` record.
- *  `<alignment>` is written when any alignment key is present and `<protection>` when `locked` or `hidden` is.
+ *  `<alignment>` is written when `alignment` is given and `<protection>` when `locked` or `hidden` is.
  *  The {@link CellXf} a read returns passes as is. */
 export interface CellXfInput {
   /** Index of the font in the workbook font table. */
@@ -435,15 +418,8 @@ export interface CellXfInput {
   readonly borderIndex: number;
   /** The number format id: a built-in id or one declared in `<numFmts>`. */
   readonly numFmtId: number;
-  /** The horizontal alignment; omitted or `null` is an absent attribute. */
-  readonly horizontal?: HorizontalAlign | null;
-  /** The vertical alignment; omitted or `null` is an absent attribute (bottom). */
-  readonly vertical?: VerticalAlign | null;
-  /** Whether text wraps within the cell; omitted or `null` is an absent attribute. */
-  readonly wrapText?: boolean | null;
-  /** Whether the last line is justified, effective with distributed alignment; omitted or `null` is an absent
-   *  attribute. */
-  readonly justifyLastLine?: boolean | null;
+  /** The `<alignment>` child; omitted or `null` writes none, `{}` an empty `<alignment/>`. */
+  readonly alignment?: AlignmentInput | null;
   /** Whether this record's number format overrides the one of its parent named style; omitted is `false`. */
   readonly applyNumberFormat?: boolean;
   /** Whether this record's font overrides the one of its parent named style; omitted is `false`. */
@@ -464,16 +440,6 @@ export interface CellXfInput {
   /** Whether the formula is hidden once the sheet is protected; omitted or `null` is an absent attribute, which means
    *  not hidden. */
   readonly hidden?: boolean | null;
-  /** The text rotation in degrees, 0 to 180, or 255 for vertical text; omitted or `null` when absent. */
-  readonly textRotation?: number | null;
-  /** The indent level, 0 to 255; omitted or `null` when absent. */
-  readonly indent?: number | null;
-  /** The signed indent relative to the parent style; omitted or `null` when absent. */
-  readonly relativeIndent?: number | null;
-  /** Whether text shrinks to fit the cell width; omitted or `null` when absent, so an explicit `false` is kept. */
-  readonly shrinkToFit?: boolean | null;
-  /** The text reading order; omitted or `null` when absent. */
-  readonly readingOrder?: ReadingOrder | null;
   /** Index into `<cellStyleXfs>` of the named style this format inherits from; it must name an entry added as a
    *  named-style format. Defaults to 0. */
   readonly styleXfIndex?: number;
@@ -493,33 +459,56 @@ export interface CellFormat {
   readonly fill: Fill;
   /** The cell's border. */
   readonly border: Border;
-  /** The XF's alignment; the defaults when it has none. */
+  /** The XF's alignment, as stated: every field is `null` when the XF states none. */
   readonly alignment: Alignment;
   /** The XF's protection; locked and not hidden when it has none. */
   readonly protection: CellProtection;
 }
 
-/** How a cell's text is placed (OOXML `<alignment>`). A format without the element reads `General` / `Bottom`,
- *  every flag `false` and every number 0, with `ReadingOrder.Context`. */
+/** How a cell's text is placed (OOXML `<alignment>`). A field is `null` when the attribute is omitted and carries
+ *  its value when stated, a schema default (`General`, `Bottom`, `false`, 0) included. */
 export interface Alignment {
+  /** The horizontal alignment; `null` when omitted. */
+  readonly horizontal: HorizontalAlign | null;
+  /** The vertical alignment; `null` when omitted (bottom). */
+  readonly vertical: VerticalAlign | null;
+  /** Whether text wraps within the cell; `null` when omitted. */
+  readonly wrapText: boolean | null;
+  /** Whether text shrinks to fit the cell width; `null` when omitted. */
+  readonly shrinkToFit: boolean | null;
+  /** The indent level, 0 to 255; `null` when omitted. */
+  readonly indent: number | null;
+  /** The text rotation in degrees, 0 to 180, or 255 for vertical text; `null` when omitted. */
+  readonly textRotation: number | null;
+  /** The text reading order; `null` when omitted. */
+  readonly readingOrder: ReadingOrder | null;
+  /** Whether the last line is justified, effective with distributed horizontal alignment; `null` when omitted. */
+  readonly justifyLastLine: boolean | null;
+  /** The signed indent relative to the parent style; `null` when omitted. */
+  readonly relativeIndent: number | null;
+}
+
+/** The `<alignment>` attributes to write. An omitted or `null` key leaves the attribute out; a value is written as
+ *  stated, a schema default included. The {@link Alignment} a read returns passes as is. */
+export interface AlignmentInput {
   /** The horizontal alignment. */
-  readonly horizontal: HorizontalAlign;
+  readonly horizontal?: HorizontalAlign | null;
   /** The vertical alignment. */
-  readonly vertical: VerticalAlign;
+  readonly vertical?: VerticalAlign | null;
   /** Whether text wraps within the cell. */
-  readonly wrapText: boolean;
+  readonly wrapText?: boolean | null;
   /** Whether text shrinks to fit the cell width. */
-  readonly shrinkToFit: boolean;
+  readonly shrinkToFit?: boolean | null;
   /** The indent level, 0 to 255. */
-  readonly indent: number;
+  readonly indent?: number | null;
   /** The text rotation in degrees, 0 to 180, or 255 for vertical text. */
-  readonly textRotation: number;
+  readonly textRotation?: number | null;
   /** The text reading order. */
-  readonly readingOrder: ReadingOrder;
-  /** Whether the last line is justified; effective with distributed horizontal alignment. */
-  readonly justifyLastLine: boolean;
+  readonly readingOrder?: ReadingOrder | null;
+  /** Whether the last line is justified, effective with distributed horizontal alignment. */
+  readonly justifyLastLine?: boolean | null;
   /** The signed indent relative to the parent style. */
-  readonly relativeIndent: number;
+  readonly relativeIndent?: number | null;
 }
 
 /** Whether a cell is locked and its formula hidden while the sheet is protected (OOXML `<protection>`). */
@@ -614,26 +603,28 @@ export interface BorderPatch {
   readonly diagonalDown?: boolean;
 }
 
-/** The alignment keys of a {@link CellFormatPatch}. */
+/** The alignment keys of a {@link CellFormatPatch}. `null` clears a key, which then reads back `null` (the attribute
+ *  is omitted); the {@link Alignment} a read returns copies exactly. */
 export interface AlignmentPatch {
-  /** The horizontal alignment; omitted keeps it. */
-  readonly horizontal?: HorizontalAlign;
-  /** The vertical alignment; omitted keeps it. */
-  readonly vertical?: VerticalAlign;
-  /** Whether text wraps within the cell; omitted keeps it. */
-  readonly wrapText?: boolean;
-  /** Whether text shrinks to fit the cell width; omitted keeps it. */
-  readonly shrinkToFit?: boolean;
-  /** The indent level, 0 to 255; omitted keeps it. */
-  readonly indent?: number;
-  /** The text rotation in degrees, 0 to 180, or 255 for vertical text; omitted keeps it. */
-  readonly textRotation?: number;
-  /** The text reading order; omitted keeps it. */
-  readonly readingOrder?: ReadingOrder;
-  /** Whether the last line is justified; effective with distributed horizontal alignment. Omitted keeps it. */
-  readonly justifyLastLine?: boolean;
-  /** The signed indent relative to the parent style; omitted keeps it. */
-  readonly relativeIndent?: number;
+  /** The horizontal alignment; omitted keeps it, `null` clears it. */
+  readonly horizontal?: HorizontalAlign | null;
+  /** The vertical alignment; omitted keeps it, `null` clears it. */
+  readonly vertical?: VerticalAlign | null;
+  /** Whether text wraps within the cell; omitted keeps it, `null` clears it. */
+  readonly wrapText?: boolean | null;
+  /** Whether text shrinks to fit the cell width; omitted keeps it, `null` clears it. */
+  readonly shrinkToFit?: boolean | null;
+  /** The indent level, 0 to 255; omitted keeps it, `null` clears it. */
+  readonly indent?: number | null;
+  /** The text rotation in degrees, 0 to 180, or 255 for vertical text; omitted keeps it, `null` clears it. */
+  readonly textRotation?: number | null;
+  /** The text reading order; omitted keeps it, `null` clears it. */
+  readonly readingOrder?: ReadingOrder | null;
+  /** Whether the last line is justified, effective with distributed horizontal alignment; omitted keeps it, `null`
+   *  clears it. */
+  readonly justifyLastLine?: boolean | null;
+  /** The signed indent relative to the parent style; omitted keeps it, `null` clears it. */
+  readonly relativeIndent?: number | null;
 }
 
 /** The protection keys of a {@link CellFormatPatch}. */
@@ -646,7 +637,7 @@ export interface CellProtectionPatch {
 
 /** Argument of `Sheet.updateCellFormat`: the format keys to change, each group merged into the current format.
  *  An omitted key keeps its value. `null` clears a key whose field in the read record is nullable
- *  (`Font.sizePt`, `Font.bold`, `Font.family`, ...), which then reads back `null`; on any other key it throws
+ *  (`Font.sizePt`, `Font.bold`, `Font.family`, `Alignment.horizontal`, ...), which then reads back `null`; on any other key it throws
  *  `TypeError`. A group also takes the matching record `getCellFormat` returns, so
  *  `updateCellFormat(range, ws.getCellFormat(cell))` copies a format (`source` is ignored); any
  *  other key throws `TypeError`. A group whose keys are all omitted (`font: {}`) changes nothing. */
@@ -745,7 +736,7 @@ export interface DxfInput {
   /** A number format code; omitted or `null` is not set. The format's id is assigned on save. */
   readonly numberFormat?: string | null;
   /** The alignment part; omitted or `null` is not set. */
-  readonly alignment?: Alignment | null;
+  readonly alignment?: AlignmentInput | null;
   /** The protection part; omitted or `null` is not set. */
   readonly protection?: CellProtection | null;
 }

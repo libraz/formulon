@@ -12,7 +12,7 @@
     "throws": "the error each surface raises before anything changes: `TypeError`, `RangeError`, `ValueError`, `FormulonError:InvalidArgument`, `InvalidArgumentError`",
     "enums": "an enum field is written by member name (`Center`; Python upper-cases it: `CENTER`); a number is passed as is",
     "colors": "a colour is written `#RRGGBB` or `#AARRGGBB`; an expected colour is upper-case `#AARRGGBB`, compared with `<field>.rgb`",
-    "null": "null clears the attribute on a key whose read-record field is nullable (`font.bold`, `font.sizePt`, `font.family`, ...); on any other key it is a TypeError"
+    "null": "null clears the attribute on a key whose read-record field is nullable (`font.bold`, `font.sizePt`, `font.family`, every `alignment` key, ...); on any other key it is a TypeError"
   },
   "cases": [
     {
@@ -124,14 +124,14 @@
       "id": "alignment-horizontal-and-vertical",
       "range": "A1",
       "patch": { "alignment": { "horizontal": "Center", "vertical": "Top" } },
-      "expect": { "A1": { "alignment": { "horizontal": "Center", "vertical": "Top", "wrapText": false } } },
+      "expect": { "A1": { "alignment": { "horizontal": "Center", "vertical": "Top", "wrapText": null } } },
       "idempotent": true
     },
     {
       "id": "alignment-wrap-indent-rotation",
       "range": "A1",
       "patch": { "alignment": { "wrapText": true, "indent": 2, "textRotation": 45 } },
-      "expect": { "A1": { "alignment": { "wrapText": true, "indent": 2, "textRotation": 45, "horizontal": "General" } } }
+      "expect": { "A1": { "alignment": { "wrapText": true, "indent": 2, "textRotation": 45, "horizontal": null } } }
     },
     {
       "id": "alignment-vertical-text-rotation-255",
@@ -160,15 +160,15 @@
       "expect": {
         "A1": {
           "alignment": {
-            "horizontal": "General",
-            "vertical": "Bottom",
-            "wrapText": false,
-            "shrinkToFit": false,
-            "indent": 0,
-            "textRotation": 0,
-            "readingOrder": "Context",
-            "justifyLastLine": false,
-            "relativeIndent": 0
+            "horizontal": null,
+            "vertical": null,
+            "wrapText": null,
+            "shrinkToFit": null,
+            "indent": null,
+            "textRotation": null,
+            "readingOrder": null,
+            "justifyLastLine": null,
+            "relativeIndent": null
           },
           "protection": { "locked": true, "hidden": false }
         }
@@ -179,14 +179,14 @@
       "range": "A1",
       "patch": { "font": { "bold": true } },
       "expect_xf": {
-        "A1": { "horizontal": null, "vertical": null, "wrapText": null, "justifyLastLine": null, "locked": null, "hidden": null }
+        "A1": { "alignment": null, "locked": null, "hidden": null }
       }
     },
     {
       "id": "touched-alignment-states-only-its-fields",
       "range": "A1",
       "patch": { "alignment": { "horizontal": "Right" } },
-      "expect_xf": { "A1": { "horizontal": "Right", "vertical": null, "wrapText": null } }
+      "expect_xf": { "A1": { "alignment": { "horizontal": "Right", "vertical": null, "wrapText": null } } }
     },
     {
       "id": "untouched-groups-are-kept",
@@ -280,8 +280,16 @@
     {
       "id": "null-on-a-non-null-key-is-type-error",
       "range": "A1",
-      "patch": { "alignment": { "wrapText": null } },
+      "patch": { "protection": { "locked": null } },
       "throws": { "js": "TypeError", "py": "TypeError" }
+    },
+    {
+      "id": "alignment-null-clears-and-the-last-clear-drops-the-element",
+      "before": [{ "range": "A1", "patch": { "alignment": { "wrapText": true } } }],
+      "range": "A1",
+      "patch": { "alignment": { "wrapText": null } },
+      "expect": { "A1": { "alignment": { "wrapText": null, "horizontal": null } } },
+      "expect_xf": { "A1": { "alignment": null, "applyAlignment": true } }
     },
     {
       "id": "null-group-is-type-error",

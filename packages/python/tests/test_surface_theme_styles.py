@@ -5,6 +5,7 @@ from __future__ import annotations
 import unittest
 
 from formulon import (
+    Alignment,
     CellStyle,
     CellXfInput,
     Color,
@@ -35,9 +36,7 @@ def _xf(font_index: int) -> CellXfInput:
         fill_index=0,
         border_index=0,
         num_fmt_id=0,
-        horizontal=0,
-        vertical=2,
-        wrap_text=False,
+        alignment=Alignment(horizontal=0, vertical=2, wrap_text=False),
     )
 
 

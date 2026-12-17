@@ -5882,13 +5882,40 @@ class LocaleFacts:
 
 
 @dataclass(frozen=True)
+class Alignment:
+    """How a cell's text is placed (OOXML ``<alignment>``).
+
+    ``None`` is an omitted attribute; a value is a stated one, a default included. A read record
+    carries ``None`` for every attribute the format does not state; as an input it writes only the
+    attributes given. ``Alignment()`` is an empty ``<alignment/>`` element.
+    """
+
+    #: The horizontal alignment; ``GENERAL`` when omitted.
+    horizontal: Optional[HorizontalAlign] = None
+    #: The vertical alignment; ``BOTTOM`` when omitted.
+    vertical: Optional[VerticalAlign] = None
+    #: Whether text wraps within the cell; false when omitted.
+    wrap_text: Optional[bool] = None
+    #: Whether text shrinks to fit the cell width; false when omitted.
+    shrink_to_fit: Optional[bool] = None
+    #: The indent level, 0 to 255; 0 when omitted.
+    indent: Optional[int] = None
+    #: The text rotation in degrees, 0 to 180, or 255 for vertical text; 0 when omitted.
+    text_rotation: Optional[int] = None
+    #: The text reading order; ``CONTEXT`` when omitted.
+    reading_order: Optional[ReadingOrder] = None
+    #: Whether the last line is justified; effective with distributed horizontal alignment. False when omitted.
+    justify_last_line: Optional[bool] = None
+    #: The signed indent relative to the parent style; 0 when omitted.
+    relative_indent: Optional[int] = None
+
+
+@dataclass(frozen=True)
 class CellXf:
     """A resolved ``<xf>`` style record.
 
-    An alignment or protection attribute is ``None`` when the record does
-    not state it; the ``<alignment>`` child exists when any alignment
-    attribute is stated, and the ``<protection>`` child when ``locked`` or
-    ``hidden`` is.
+    ``alignment`` is ``None`` without an ``<alignment>`` child; the ``<protection>`` child exists when
+    ``locked`` or ``hidden`` is stated.
     """
 
     #: Index of the font in the workbook font table.
@@ -5899,27 +5926,10 @@ class CellXf:
     border_index: int
     #: The number format id: a built-in id or one declared in ``<numFmts>``.
     num_fmt_id: int
-    #: The horizontal alignment. ``None`` when the attribute is absent.
-    horizontal: Optional[HorizontalAlign] = None
-    #: The vertical alignment; bottom when the attribute is absent. ``None`` when the attribute is absent.
-    vertical: Optional[VerticalAlign] = None
-    #: Whether text wraps within the cell. ``None`` when the attribute is absent.
-    wrap_text: Optional[bool] = None
-    #: Whether the last line is justified; effective with distributed horizontal alignment. ``None`` when the attribute
-    #: is absent.
-    justify_last_line: Optional[bool] = None
+    #: The ``<alignment>`` child; ``None`` when the record has none.
+    alignment: Optional[Alignment] = None
     #: Index into ``<cellStyleXfs>`` of the named style this format inherits from.
     style_xf_index: int = 0
-    #: The text rotation in degrees, 0 to 180, or 255 for vertical text. ``None`` when the attribute is absent.
-    text_rotation: Optional[int] = None
-    #: The indent level, 0 to 255. ``None`` when the attribute is absent.
-    indent: Optional[int] = None
-    #: The signed indent relative to the parent style. ``None`` when the attribute is absent.
-    relative_indent: Optional[int] = None
-    #: Whether text shrinks to fit the cell width. ``None`` when the attribute is absent.
-    shrink_to_fit: Optional[bool] = None
-    #: The text reading order. ``None`` when the attribute is absent.
-    reading_order: Optional[ReadingOrder] = None
     #: Whether this record's number format overrides the one of its parent named style.
     apply_number_format: bool = False
     #: Whether this record's font overrides the one of its parent named style.
@@ -5946,9 +5956,9 @@ class CellXf:
 class CellXfInput:
     """An ``<xf>`` record :meth:`WorkbookOoxml.add_cell_xf` and :meth:`WorkbookOoxml.add_cell_style_xf` write.
 
-    An optional attribute left ``None`` is not written: ``<alignment>`` is written when any alignment
-    attribute is given and ``<protection>`` when ``locked`` or ``hidden`` is. A :class:`CellXf` read back is
-    accepted in its place. ``style_xf_index`` applies to ``add_cell_xf`` only.
+    An optional attribute left ``None`` is not written: ``<protection>`` is written when ``locked`` or
+    ``hidden`` is given. ``alignment`` ``None`` writes no ``<alignment>`` element and ``Alignment()`` an empty one.
+    A :class:`CellXf` read back is accepted in its place. ``style_xf_index`` applies to ``add_cell_xf`` only.
     """
 
     #: Index of the font in the workbook font table.
@@ -5959,15 +5969,8 @@ class CellXfInput:
     border_index: int
     #: The number format id: a built-in id or one declared in ``<numFmts>``.
     num_fmt_id: int
-    #: The horizontal alignment; omitted or ``None`` is an absent attribute.
-    horizontal: Optional[HorizontalAlign] = None
-    #: The vertical alignment; omitted or ``None`` is an absent attribute (bottom).
-    vertical: Optional[VerticalAlign] = None
-    #: Whether text wraps within the cell; omitted or ``None`` is an absent attribute.
-    wrap_text: Optional[bool] = None
-    #: Whether the last line is justified, effective with distributed alignment; omitted or ``None`` is an absent
-    #: attribute.
-    justify_last_line: Optional[bool] = None
+    #: The ``<alignment>`` child; omitted or ``None`` writes none.
+    alignment: Optional[Alignment] = None
     #: Whether this record's number format overrides the one of its parent named style; omitted is ``False``.
     apply_number_format: bool = False
     #: Whether this record's font overrides the one of its parent named style; omitted is ``False``.
@@ -5988,16 +5991,6 @@ class CellXfInput:
     #: Whether the formula is hidden once the sheet is protected; omitted or ``None`` is an absent attribute, which
     #: means not hidden.
     hidden: Optional[bool] = None
-    #: The text rotation in degrees, 0 to 180, or 255 for vertical text; omitted or ``None`` when absent.
-    text_rotation: Optional[int] = None
-    #: The indent level, 0 to 255; omitted or ``None`` when absent.
-    indent: Optional[int] = None
-    #: The signed indent relative to the parent style; omitted or ``None`` when absent.
-    relative_indent: Optional[int] = None
-    #: Whether text shrinks to fit the cell width; omitted or ``None`` when absent, so an explicit ``False`` is kept.
-    shrink_to_fit: Optional[bool] = None
-    #: The text reading order; omitted or ``None`` when absent.
-    reading_order: Optional[ReadingOrder] = None
     #: Index into ``<cellStyleXfs>`` of the named style this format inherits from; it must name an entry added as a
     #: named-style format. Defaults to 0.
     style_xf_index: int = 0
@@ -6189,34 +6182,6 @@ _BORDER_SIDES = ("left", "right", "top", "bottom", "diagonal")
 
 
 @dataclass(frozen=True)
-class Alignment:
-    """How a cell's text is placed (OOXML ``<alignment>``).
-
-    A format without the element reads ``GENERAL`` / ``BOTTOM``, every flag
-    false and every number 0, with ``ReadingOrder.CONTEXT``.
-    """
-
-    #: The horizontal alignment.
-    horizontal: HorizontalAlign = HorizontalAlign.GENERAL
-    #: The vertical alignment.
-    vertical: VerticalAlign = VerticalAlign.BOTTOM
-    #: Whether text wraps within the cell.
-    wrap_text: bool = False
-    #: Whether text shrinks to fit the cell width.
-    shrink_to_fit: bool = False
-    #: The indent level, 0 to 255.
-    indent: int = 0
-    #: The text rotation in degrees, 0 to 180, or 255 for vertical text.
-    text_rotation: int = 0
-    #: The text reading order.
-    reading_order: ReadingOrder = ReadingOrder.CONTEXT
-    #: Whether the last line is justified; effective with distributed horizontal alignment.
-    justify_last_line: bool = False
-    #: The signed indent relative to the parent style.
-    relative_indent: int = 0
-
-
-@dataclass(frozen=True)
 class CellProtection:
     """Whether a cell is locked and its formula hidden while the sheet is protected (OOXML ``<protection>``)."""
 
@@ -6245,7 +6210,7 @@ class CellFormat:
     fill: Fill
     #: The cell's border.
     border: Border
-    #: The XF's alignment; the defaults when it has none.
+    #: The XF's stated alignment; every attribute is ``None`` when it states none.
     alignment: Alignment
     #: The XF's protection; locked and not hidden when it has none.
     protection: CellProtection
@@ -6349,26 +6314,27 @@ class BorderPatch(TypedDict, total=False):
 
 
 class AlignmentPatch(TypedDict, total=False):
-    """The alignment keys of :meth:`Sheet.update_cell_format`."""
+    """The alignment keys of :meth:`Sheet.update_cell_format`; ``None`` clears a key."""
 
-    #: The horizontal alignment; omitted keeps it.
-    horizontal: HorizontalAlign
-    #: The vertical alignment; omitted keeps it.
-    vertical: VerticalAlign
-    #: Whether text wraps within the cell; omitted keeps it.
-    wrap_text: bool
-    #: Whether text shrinks to fit the cell width; omitted keeps it.
-    shrink_to_fit: bool
-    #: The indent level, 0 to 255; omitted keeps it.
-    indent: int
-    #: The text rotation in degrees, 0 to 180, or 255 for vertical text; omitted keeps it.
-    text_rotation: int
-    #: The text reading order; omitted keeps it.
-    reading_order: ReadingOrder
-    #: Whether the last line is justified; effective with distributed horizontal alignment. Omitted keeps it.
-    justify_last_line: bool
-    #: The signed indent relative to the parent style; omitted keeps it.
-    relative_indent: int
+    #: The horizontal alignment; omitted keeps it, ``None`` clears it.
+    horizontal: Optional[HorizontalAlign]
+    #: The vertical alignment; omitted keeps it, ``None`` clears it.
+    vertical: Optional[VerticalAlign]
+    #: Whether text wraps within the cell; omitted keeps it, ``None`` clears it.
+    wrap_text: Optional[bool]
+    #: Whether text shrinks to fit the cell width; omitted keeps it, ``None`` clears it.
+    shrink_to_fit: Optional[bool]
+    #: The indent level, 0 to 255; omitted keeps it, ``None`` clears it.
+    indent: Optional[int]
+    #: The text rotation in degrees, 0 to 180, or 255 for vertical text; omitted keeps it, ``None`` clears it.
+    text_rotation: Optional[int]
+    #: The text reading order; omitted keeps it, ``None`` clears it.
+    reading_order: Optional[ReadingOrder]
+    #: Whether the last line is justified; effective with distributed horizontal alignment. Omitted keeps it,
+    #: ``None`` clears it.
+    justify_last_line: Optional[bool]
+    #: The signed indent relative to the parent style; omitted keeps it, ``None`` clears it.
+    relative_indent: Optional[int]
 
 
 class CellProtectionPatch(TypedDict, total=False):
@@ -6395,7 +6361,7 @@ class Dxf:
     border: Optional[Border] = None
     #: The number format code; ``None`` when the format sets none. The format's id is assigned on save.
     number_format: Optional[str] = None
-    #: The alignment part; ``None`` when the format sets none.
+    #: The alignment part; ``None`` when the format has no ``<alignment>`` element.
     alignment: Optional[Alignment] = None
     #: The protection part; ``None`` when the format sets none.
     protection: Optional[CellProtection] = None
@@ -6413,7 +6379,7 @@ class DxfInput:
     border: Optional[Border] = None
     #: A number format code; omitted or ``None`` is not set. The format's id is assigned on save.
     number_format: Optional[str] = None
-    #: The alignment part; omitted or ``None`` is not set.
+    #: The alignment part; omitted or ``None`` writes no ``<alignment>`` element, ``Alignment()`` an empty one.
     alignment: Optional[Alignment] = None
     #: The protection part; omitted or ``None`` is not set.
     protection: Optional[CellProtection] = None
@@ -6596,21 +6562,49 @@ def _pack_border_record(ptr: int, border: Border) -> None:
         _pack_color(side_ptr + S.BORDER_SIDE.offsets["color"][1], spec.color, f"Border.{side}.color")
 
 
-# OOXML tokens of the alignment enums, in ordinal order.
-_HORIZONTAL_TOKENS = ("general", "left", "center", "right", "fill", "justify", "centerContinuous", "distributed")
-_VERTICAL_TOKENS = ("top", "center", "bottom", "justify", "distributed")
-# (Alignment field, OOXML attribute) of the boolean and integer alignment attributes.
-_ALIGNMENT_FLAGS = (
-    ("wrap_text", "wrapText"),
-    ("shrink_to_fit", "shrinkToFit"),
-    ("justify_last_line", "justifyLastLine"),
-)
-_ALIGNMENT_NUMBERS = (
-    ("indent", "indent"),
-    ("text_rotation", "textRotation"),
-    ("relative_indent", "relativeIndent"),
-    ("reading_order", "readingOrder"),
-)
+_ALIGNMENT_ENUMS = {"horizontal": HorizontalAlign, "vertical": VerticalAlign, "reading_order": ReadingOrder}
+_ALIGNMENT_FLAGS = ("wrap_text", "shrink_to_fit", "justify_last_line")
+_ALIGNMENT_COUNTS = ("indent", "text_rotation")
+_ALIGNMENT_SIGNED = ("relative_indent",)
+
+
+def _pack_alignment_fields(alignment: Optional[Alignment], label: str) -> Dict[str, object]:
+    """The ``fm_alignment_t`` fields of an optional :class:`Alignment`; ranges are the engine's to check."""
+    if alignment is None:
+        return {}
+    if not isinstance(alignment, Alignment):
+        raise TypeError(f"{label} must be an Alignment, got {type(alignment).__name__}")
+    fields: Dict[str, object] = {}
+    for f in dataclasses.fields(Alignment):
+        value = getattr(alignment, f.name)
+        if value is None:
+            continue
+        path = f"{label}.{f.name}"
+        if f.name in _ALIGNMENT_FLAGS:
+            packed = int(_require_bool(value, path))
+        elif f.name in _ALIGNMENT_COUNTS:
+            packed = _uint(value, path)
+        else:
+            packed = _sint(value, path)
+        fields["has_" + f.name] = 1
+        fields[f.name] = packed
+    return fields
+
+
+def _unpack_alignment_fields(d: Dict[str, Any]) -> Alignment:
+    """The :class:`Alignment` of a decoded ``fm_alignment_t``: ``None`` for each attribute not stated."""
+    values: Dict[str, Any] = {}
+    for f in dataclasses.fields(Alignment):
+        if not d["has_" + f.name]:
+            continue
+        raw = d[f.name]
+        if f.name in _ALIGNMENT_FLAGS:
+            values[f.name] = bool(raw)
+        elif f.name in _ALIGNMENT_ENUMS:
+            values[f.name] = _enum(_ALIGNMENT_ENUMS[f.name], raw)
+        else:
+            values[f.name] = raw
+    return Alignment(**values)
 
 
 def _xml_flag(text: str) -> bool:
@@ -6623,50 +6617,6 @@ def _xml_element(text: str, tag: str) -> Optional[Any]:
         return None
     element = ElementTree.fromstring(text)
     return element if element.tag.rsplit("}", 1)[-1] == tag else None
-
-
-def _alignment_from_xml(text: str) -> Optional[Alignment]:
-    """Decode a dxf's ``<alignment>`` fragment; an absent attribute reads its default."""
-    element = _xml_element(text, "alignment")
-    if element is None:
-        return None
-    attrs = {key.rsplit("}", 1)[-1]: value for key, value in element.attrib.items()}
-    values: Dict[str, Any] = {}
-    if attrs.get("horizontal") in _HORIZONTAL_TOKENS:
-        values["horizontal"] = HorizontalAlign(_HORIZONTAL_TOKENS.index(attrs["horizontal"]))
-    if attrs.get("vertical") in _VERTICAL_TOKENS:
-        values["vertical"] = VerticalAlign(_VERTICAL_TOKENS.index(attrs["vertical"]))
-    for name, attr in _ALIGNMENT_FLAGS:
-        if attr in attrs:
-            values[name] = _xml_flag(attrs[attr])
-    for name, attr in _ALIGNMENT_NUMBERS:
-        if attr in attrs:
-            values[name] = int(attrs[attr])
-    if "reading_order" in values:
-        values["reading_order"] = _enum(ReadingOrder, values["reading_order"])
-    return Alignment(**values)
-
-
-def _alignment_to_xml(alignment: Optional[Alignment]) -> Optional[str]:
-    """Encode an :class:`Alignment` as a dxf ``<alignment>`` fragment, stating the attributes off their default."""
-    if alignment is None:
-        return None
-    if not isinstance(alignment, Alignment):
-        raise TypeError(f"Dxf.alignment must be an Alignment, got {type(alignment).__name__}")
-    default = Alignment()
-    attrs: List[str] = []
-    if alignment.horizontal != default.horizontal:
-        attrs.append(f'horizontal="{_HORIZONTAL_TOKENS[HorizontalAlign(alignment.horizontal)]}"')
-    if alignment.vertical != default.vertical:
-        attrs.append(f'vertical="{_VERTICAL_TOKENS[VerticalAlign(alignment.vertical)]}"')
-    for name, attr in _ALIGNMENT_NUMBERS:
-        value = getattr(alignment, name)
-        if value != getattr(default, name):
-            attrs.append(f'{attr}="{_sint(value, name)}"')
-    for name, attr in _ALIGNMENT_FLAGS:
-        if getattr(alignment, name):
-            attrs.append(f'{attr}="1"')
-    return "<alignment" + "".join(" " + a for a in attrs) + "/>"
 
 
 def _protection_from_xml(text: str) -> Optional[CellProtection]:
@@ -7673,45 +7623,9 @@ def _cell_xf_fields(record: Union[CellXfInput, CellXf]) -> Dict[str, object]:
         "fill_index": _uint(record.fill_index, "fill_index", role="position"),
         "border_index": _uint(record.border_index, "border_index", role="position"),
         "num_fmt_id": _uint(record.num_fmt_id, "num_fmt_id"),
-        "horizontal": _sint(0 if record.horizontal is None else record.horizontal, "horizontal"),
-        "has_horizontal": 0 if record.horizontal is None else 1,
-        "vertical": _sint(0 if record.vertical is None else record.vertical, "vertical"),
-        "has_vertical": 0 if record.vertical is None else 1,
-        "wrap_text": _require_bool(record.wrap_text, "wrap_text") if record.wrap_text is not None else 0,
-        "has_wrap_text": 0 if record.wrap_text is None else 1,
-        "justify_last_line": (
-            _require_bool(record.justify_last_line, "justify_last_line") if record.justify_last_line is not None else 0
-        ),
-        "has_justify_last_line": 0 if record.justify_last_line is None else 1,
-        "has_alignment": 1
-        if any(
-            value is not None
-            for value in (
-                record.horizontal,
-                record.vertical,
-                record.wrap_text,
-                record.justify_last_line,
-                record.text_rotation,
-                record.indent,
-                record.relative_indent,
-                record.shrink_to_fit,
-                record.reading_order,
-            )
-        )
-        else 0,
+        "has_alignment": 1 if record.alignment is not None else 0,
+        "alignment": _pack_alignment_fields(record.alignment, "alignment"),
         "style_xf_index": _uint(record.style_xf_index, "style_xf_index", role="position"),
-        "has_text_rotation": 1 if record.text_rotation is not None else 0,
-        "text_rotation": _uint(0 if record.text_rotation is None else record.text_rotation, "text_rotation"),
-        "has_indent": 1 if record.indent is not None else 0,
-        "indent": _uint(0 if record.indent is None else record.indent, "indent"),
-        "has_relative_indent": 1 if record.relative_indent is not None else 0,
-        "relative_indent": _sint(0 if record.relative_indent is None else record.relative_indent, "relative_indent"),
-        "has_shrink_to_fit": 1 if record.shrink_to_fit is not None else 0,
-        "shrink_to_fit": (
-            _require_bool(record.shrink_to_fit, "shrink_to_fit") if record.shrink_to_fit is not None else 0
-        ),
-        "has_reading_order": 1 if record.reading_order is not None else 0,
-        "reading_order": _sint(0 if record.reading_order is None else record.reading_order, "reading_order"),
         "apply_number_format": _require_bool(record.apply_number_format, "apply_number_format"),
         "apply_font": _require_bool(record.apply_font, "apply_font"),
         "apply_fill": _require_bool(record.apply_fill, "apply_fill"),
@@ -11729,16 +11643,8 @@ class Workbook(_NoCopy):
             fill_index=d["fill_index"],
             border_index=d["border_index"],
             num_fmt_id=d["num_fmt_id"],
-            horizontal=_enum(HorizontalAlign, d["horizontal"]) if d["has_horizontal"] else None,
-            vertical=_enum(VerticalAlign, d["vertical"]) if d["has_vertical"] else None,
-            wrap_text=bool(d["wrap_text"]) if d["has_wrap_text"] else None,
-            justify_last_line=bool(d["justify_last_line"]) if d["has_justify_last_line"] else None,
+            alignment=_unpack_alignment_fields(d["alignment"]) if d["has_alignment"] else None,
             style_xf_index=d["style_xf_index"],
-            text_rotation=d["text_rotation"] if d["has_text_rotation"] else None,
-            indent=d["indent"] if d["has_indent"] else None,
-            relative_indent=d["relative_indent"] if d["has_relative_indent"] else None,
-            shrink_to_fit=bool(d["shrink_to_fit"]) if d["has_shrink_to_fit"] else None,
-            reading_order=_enum(ReadingOrder, d["reading_order"]) if d["has_reading_order"] else None,
             apply_number_format=bool(d["apply_number_format"]),
             apply_font=bool(d["apply_font"]),
             apply_fill=bool(d["apply_fill"]),
@@ -12566,7 +12472,7 @@ class WorkbookOoxml(_NoCopy):
                 fill=fill,
                 border=_decode_border_record(ptr + offsets["border"][1]) if d["has_border"] else None,
                 number_format=_opt_cstr(d["number_format"]),
-                alignment=_alignment_from_xml(LIB.read_cstr(d["alignment_xml"])),
+                alignment=_unpack_alignment_fields(d["alignment"]) if d["has_alignment"] else None,
                 protection=_protection_from_xml(LIB.read_cstr(d["protection_xml"])),
             )
 
@@ -12805,6 +12711,8 @@ def _pack_dxf(ptr: int, record: Union[DxfInput, Dxf], scope: _ArgScope) -> None:
             "has_font": 1 if record.font is not None else 0,
             "has_fill": 1 if record.fill is not None else 0,
             "has_border": 1 if record.border is not None else 0,
+            "has_alignment": 1 if record.alignment is not None else 0,
+            "alignment": _pack_alignment_fields(record.alignment, "Dxf.alignment"),
         },
     )
     offsets = S.DXF_RECORD.offsets
@@ -12815,7 +12723,6 @@ def _pack_dxf(ptr: int, record: Union[DxfInput, Dxf], scope: _ArgScope) -> None:
     if record.border is not None:
         _pack_border_record(ptr + offsets["border"][1], record.border)
     S.write_str_field(LIB, ptr, S.DXF_RECORD, "number_format", record.number_format, scope, allow_empty=True)
-    S.write_str_field(LIB, ptr, S.DXF_RECORD, "alignment_xml", _alignment_to_xml(record.alignment), scope)
     S.write_str_field(LIB, ptr, S.DXF_RECORD, "protection_xml", _protection_to_xml(record.protection), scope)
 
 

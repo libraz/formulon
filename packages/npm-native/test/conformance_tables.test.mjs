@@ -32,8 +32,8 @@ const ENUM_KEYS = new Map([
 ]);
 // The same keys on a CellXf read through getCellXf.
 const XF_ENUM_KEYS = new Map([
-  ['horizontal', 'HorizontalAlign'],
-  ['vertical', 'VerticalAlign'],
+  ['alignment.horizontal', 'HorizontalAlign'],
+  ['alignment.vertical', 'VerticalAlign'],
 ]);
 const COLOR_KEYS = new Set(['color', 'foreground', 'background']);
 

@@ -23,6 +23,7 @@ from unittest import mock
 
 import formulon
 from formulon import (
+    Alignment,
     AnchorKind,
     Border,
     BorderSide,
@@ -287,9 +288,7 @@ class StyleAndCalcAccessorTests(unittest.TestCase):
             fill_index=0,
             border_index=0,
             num_fmt_id=0,
-            horizontal=0,
-            vertical=2,
-            wrap_text=False,
+            alignment=Alignment(horizontal=0, vertical=2, wrap_text=False),
         )
 
     def test_named_style_xf_writer_round_trips_through_its_reader(self) -> None:
@@ -297,7 +296,8 @@ class StyleAndCalcAccessorTests(unittest.TestCase):
             style_xf_index = wb.ooxml.add_cell_style_xf(self._xf())
             read_back = wb.ooxml.get_cell_style_xf(style_xf_index)
         self.assertEqual(read_back.num_fmt_id, 0)
-        self.assertEqual(read_back.vertical, 2)
+        assert read_back.alignment is not None
+        self.assertEqual(read_back.alignment.vertical, 2)
 
     def test_named_style_xf_writer_deduplicates(self) -> None:
         with Workbook.create_default() as wb:
@@ -353,9 +353,7 @@ class StyleSeedingTests(unittest.TestCase):
                     fill_index=fill_index,
                     border_index=border_index,
                     num_fmt_id=0,
-                    horizontal=0,
-                    vertical=0,
-                    wrap_text=False,
+                    alignment=Alignment(horizontal=0, vertical=0, wrap_text=False),
                 )
             )
             data = wb.save()

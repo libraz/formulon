@@ -112,8 +112,9 @@ TEST(FormulonCApiStyles, CellXfAdderRecordsDiagnostics) {
   expect_diagnostic(fm_workbook_add_cell_xf(wb.handle, &cell_xf, &index), "style_xf_index");
 
   cell_xf = fm_cell_xf_t{};
-  cell_xf.has_text_rotation = 1;
-  cell_xf.text_rotation = 181U;
+  cell_xf.has_alignment = 1;
+  cell_xf.alignment.has_text_rotation = 1;
+  cell_xf.alignment.text_rotation = 181U;
   expect_diagnostic(fm_workbook_add_cell_xf(wb.handle, &cell_xf, &index), "text_rotation");
 }
 
@@ -162,9 +163,9 @@ TEST(FormulonCApiStyles, AddCellXfDedupReturnsExistingIndex) {
   xf.fill_index = static_cast<uint32_t>(fill_index);
   xf.border_index = static_cast<uint32_t>(border_index);
   xf.num_fmt_id = 0;  // built-in General
-  xf.horizontal = 1;
-  xf.vertical = 2;
-  xf.wrap_text = 1;
+  xf.alignment.horizontal = 1;
+  xf.alignment.vertical = 2;
+  xf.alignment.wrap_text = 1;
 
   std::uint32_t a = 0xFFFFFFFFU;
   std::uint32_t b = 0xFFFFFFFFU;
@@ -188,17 +189,18 @@ TEST(FormulonCApiStyles, AddCellXfDistinctReturnsNewIndex) {
   xf.fill_index = static_cast<uint32_t>(fill_index);
   xf.border_index = static_cast<uint32_t>(border_index);
   xf.num_fmt_id = 0;
-  xf.horizontal = 1;
-  xf.vertical = 2;
-  xf.wrap_text = 1;
+  xf.alignment.horizontal = 1;
+  xf.alignment.vertical = 2;
+  xf.alignment.wrap_text = 1;
 
-  xf.has_wrap_text = 1;
+  xf.has_alignment = 1;
+  xf.alignment.has_wrap_text = 1;
 
   std::uint32_t a = 0;
   std::uint32_t b = 0;
   ASSERT_EQ(fm_workbook_add_cell_xf(wb.handle, &xf, &a), 0);
   // Flip wrap_text — distinct record.
-  xf.wrap_text = 0;
+  xf.alignment.wrap_text = 0;
   ASSERT_EQ(fm_workbook_add_cell_xf(wb.handle, &xf, &b), 0);
   EXPECT_NE(a, b);
 }
@@ -223,8 +225,9 @@ TEST(FormulonCApiStyles, AddCellXfGrowsTable) {
   // `ensure_default_cell_xf` seeds at index 0 so the caller's record is
   // guaranteed to land at a fresh index instead of deduping to it. The
   // presence flag is what makes the value part of the record.
-  xf.wrap_text = 1;
-  xf.has_wrap_text = 1;
+  xf.has_alignment = 1;
+  xf.alignment.wrap_text = 1;
+  xf.alignment.has_wrap_text = 1;
   std::uint32_t idx = 0;
   ASSERT_EQ(fm_workbook_add_cell_xf(wb.handle, &xf, &idx), 0);
   std::size_t after = 0;
@@ -261,8 +264,9 @@ TEST(FormulonCApiStyles, AddCellXfOnFreshWorkbookKeepsZeroAsDefault) {
   // `ensure_default_cell_xf` seeds at index 0 so the caller's record is
   // guaranteed to land at a fresh index instead of deduping to it. The
   // presence flag is what makes the value part of the record.
-  xf.wrap_text = 1;
-  xf.has_wrap_text = 1;
+  xf.has_alignment = 1;
+  xf.alignment.wrap_text = 1;
+  xf.alignment.has_wrap_text = 1;
 
   std::uint32_t xf_index = 0;
   ASSERT_EQ(fm_workbook_add_cell_xf(wb.handle, &xf, &xf_index), 0);
@@ -274,7 +278,7 @@ TEST(FormulonCApiStyles, AddCellXfOnFreshWorkbookKeepsZeroAsDefault) {
   EXPECT_EQ(default_xf.fill_index, 0U);
   EXPECT_EQ(default_xf.border_index, 0U);
   EXPECT_EQ(default_xf.num_fmt_id, 0U);
-  EXPECT_EQ(default_xf.wrap_text, 0);
+  EXPECT_EQ(default_xf.alignment.wrap_text, 0);
 }
 
 TEST(FormulonCApiStyles, AddCellXfRejectsOutOfRangeIndex) {
@@ -634,13 +638,14 @@ TEST(FormulonCApiStyles, SetCellXfOverwritesTheSlotInPlace) {
 
   fm_cell_xf_t read{};
   ASSERT_EQ(fm_workbook_get_cell_xf_at(wb.handle, xf_index, &read), 0);
-  read.has_wrap_text = 1;
-  read.wrap_text = 1;
+  read.has_alignment = 1;
+  read.alignment.has_wrap_text = 1;
+  read.alignment.wrap_text = 1;
   ASSERT_EQ(fm_workbook_set_cell_xf(wb.handle, xf_index, &read), 0) << fm_get_last_error_message();
 
   fm_cell_xf_t after{};
   ASSERT_EQ(fm_workbook_get_cell_xf_at(wb.handle, xf_index, &after), 0);
-  EXPECT_EQ(after.wrap_text, 1);
+  EXPECT_EQ(after.alignment.wrap_text, 1);
   EXPECT_EQ(after.fill_index, static_cast<uint32_t>(fill_index));
   std::size_t count_after = 0;
   ASSERT_EQ(fm_workbook_get_cell_xf_count(wb.handle, &count_after), 0);

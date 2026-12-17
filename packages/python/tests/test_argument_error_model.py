@@ -58,12 +58,16 @@ class EnumOrdinalTests(unittest.TestCase):
             ),
             (
                 "xf.horizontal",
-                lambda wb: wb.ooxml.add_cell_xf(formulon.CellXfInput(0, 0, 0, 0, horizontal=300)),
+                lambda wb: wb.ooxml.add_cell_xf(
+                    formulon.CellXfInput(0, 0, 0, 0, alignment=formulon.Alignment(horizontal=300))
+                ),
                 lambda wb: wb.ooxml.list_cell_xfs(),
             ),
             (
                 "xf.vertical",
-                lambda wb: wb.ooxml.add_cell_xf(formulon.CellXfInput(0, 0, 0, 0, vertical=300)),
+                lambda wb: wb.ooxml.add_cell_xf(
+                    formulon.CellXfInput(0, 0, 0, 0, alignment=formulon.Alignment(vertical=300))
+                ),
                 lambda wb: wb.ooxml.list_cell_xfs(),
             ),
         ]

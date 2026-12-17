@@ -1380,8 +1380,32 @@ PAGE_LAYOUT = Struct(
     ],
 )
 
-# Every optional alignment attribute has an explicit presence flag so zero /
-# false values can be round-tripped.
+# Every alignment attribute has an explicit presence flag so a stated default
+# round-trips apart from an omitted attribute.
+ALIGNMENT = Struct(
+    "fm_alignment_t",
+    [
+        ("has_horizontal", I32),
+        ("horizontal", I32),
+        ("has_vertical", I32),
+        ("vertical", I32),
+        ("has_wrap_text", I32),
+        ("wrap_text", I32),
+        ("has_shrink_to_fit", I32),
+        ("shrink_to_fit", I32),
+        ("has_indent", I32),
+        ("indent", U32),
+        ("has_text_rotation", I32),
+        ("text_rotation", U32),
+        ("has_reading_order", I32),
+        ("reading_order", I32),
+        ("has_justify_last_line", I32),
+        ("justify_last_line", I32),
+        ("has_relative_indent", I32),
+        ("relative_indent", I32),
+    ],
+)
+
 CELL_XF = Struct(
     "fm_cell_xf_t",
     [
@@ -1389,26 +1413,9 @@ CELL_XF = Struct(
         ("fill_index", U32),
         ("border_index", U32),
         ("num_fmt_id", U32),
-        ("horizontal", I32),
-        ("vertical", I32),
-        ("wrap_text", I32),
-        ("justify_last_line", I32),
         ("style_xf_index", U32),
         ("has_alignment", I32),
-        ("has_text_rotation", I32),
-        ("text_rotation", U32),
-        ("has_indent", I32),
-        ("indent", U32),
-        ("has_relative_indent", I32),
-        ("relative_indent", I32),
-        ("has_shrink_to_fit", I32),
-        ("shrink_to_fit", I32),
-        ("has_reading_order", I32),
-        ("reading_order", I32),
-        ("has_horizontal", I32),
-        ("has_vertical", I32),
-        ("has_wrap_text", I32),
-        ("has_justify_last_line", I32),
+        ("alignment", nested(ALIGNMENT)),
         ("apply_number_format", I32),
         ("apply_font", I32),
         ("apply_fill", I32),
@@ -1628,7 +1635,8 @@ DXF_RECORD = Struct(
         ("has_border", I32),
         ("border", BORDER_RECORD_BLOB),
         ("number_format", PTR),
-        ("alignment_xml", PTR),
+        ("has_alignment", I32),
+        ("alignment", nested(ALIGNMENT)),
         ("protection_xml", PTR),
     ],
 )

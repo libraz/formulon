@@ -7,7 +7,7 @@ from dataclasses import replace
 
 from _xf_input import input_of
 
-from formulon import CellXfInput, FormulonError, RowBreak, Value, ValueKind, WidthPlatform, Workbook
+from formulon import Alignment, CellXfInput, FormulonError, RowBreak, Value, ValueKind, WidthPlatform, Workbook
 from formulon._workbook import (
     CellRect,
     DisplayStatus,
@@ -277,9 +277,7 @@ class DisplayTextTests(unittest.TestCase):
                     fill_index=0,
                     border_index=0,
                     num_fmt_id=nf,
-                    horizontal=0,
-                    vertical=2,
-                    wrap_text=False,
+                    alignment=Alignment(horizontal=0, vertical=2, wrap_text=False),
                 )
             )
             wb.sheet(0).set_number(0, 0, 3.14159)
@@ -314,9 +312,7 @@ class CellXfFlagTests(unittest.TestCase):
                     fill_index=0,
                     border_index=0,
                     num_fmt_id=0,
-                    horizontal=0,
-                    vertical=2,
-                    wrap_text=False,
+                    alignment=Alignment(horizontal=0, vertical=2, wrap_text=False),
                     apply_number_format=True,
                     apply_font=True,
                     apply_protection=True,

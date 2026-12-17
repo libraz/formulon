@@ -114,11 +114,11 @@ TEST(FormulonCApiStyles, JustifyLastLineRoundTripsThroughSaveLoad) {
 
   fm_cell_xf_t xf{};
   xf.has_alignment = 1;
-  xf.horizontal = 7;  // distributed
-  xf.has_horizontal = 1;
-  xf.vertical = 2;  // bottom
-  xf.justify_last_line = 1;
-  xf.has_justify_last_line = 1;
+  xf.alignment.horizontal = 7;  // distributed
+  xf.alignment.has_horizontal = 1;
+  xf.alignment.vertical = 2;  // bottom
+  xf.alignment.justify_last_line = 1;
+  xf.alignment.has_justify_last_line = 1;
   std::uint32_t xf_index = 0;
   ASSERT_EQ(fm_workbook_add_cell_xf(wb.handle, &xf, &xf_index), 0);
 
@@ -138,8 +138,8 @@ TEST(FormulonCApiStyles, JustifyLastLineRoundTripsThroughSaveLoad) {
   ASSERT_EQ(GetCellXfIndex(reloaded.handle, 0, 0, 0, &reread_index), 0);
   fm_cell_xf_t reread{};
   ASSERT_EQ(fm_workbook_get_cell_xf_at(reloaded.handle, reread_index, &reread), 0);
-  EXPECT_EQ(reread.horizontal, 7);
-  EXPECT_EQ(reread.justify_last_line, 1);
+  EXPECT_EQ(reread.alignment.horizontal, 7);
+  EXPECT_EQ(reread.alignment.justify_last_line, 1);
 }
 
 TEST(FormulonCApiStyles, NamedCellStyleRoundTripsThroughSaveLoad) {
@@ -147,8 +147,8 @@ TEST(FormulonCApiStyles, NamedCellStyleRoundTripsThroughSaveLoad) {
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   fm_cell_xf_t style_xf{};
   style_xf.has_alignment = 1;
-  style_xf.horizontal = 2;
-  style_xf.has_horizontal = 1;
+  style_xf.alignment.horizontal = 2;
+  style_xf.alignment.has_horizontal = 1;
   std::uint32_t xf_id = 0;
   ASSERT_EQ(fm_workbook_add_cell_style_xf(wb.handle, &style_xf, &xf_id), 0);
   fm_cell_style_t highlight{};
@@ -159,8 +159,8 @@ TEST(FormulonCApiStyles, NamedCellStyleRoundTripsThroughSaveLoad) {
 
   fm_cell_xf_t cell_xf{};
   cell_xf.has_alignment = 1;
-  cell_xf.horizontal = 2;
-  cell_xf.has_horizontal = 1;
+  cell_xf.alignment.horizontal = 2;
+  cell_xf.alignment.has_horizontal = 1;
   cell_xf.style_xf_index = static_cast<uint32_t>(xf_id);
   std::uint32_t cell_xf_id = 0;
   ASSERT_EQ(fm_workbook_add_cell_xf(wb.handle, &cell_xf, &cell_xf_id), 0);
@@ -204,12 +204,12 @@ TEST(FormulonCApiStyles, NamedStyleXfRejectsDanglingReferences) {
 
   style_xf.font_index = 0;
   style_xf.has_alignment = 1;
-  style_xf.justify_last_line = 1;
-  style_xf.has_justify_last_line = 1;
+  style_xf.alignment.justify_last_line = 1;
+  style_xf.alignment.has_justify_last_line = 1;
   ASSERT_EQ(fm_workbook_add_cell_style_xf(wb.handle, &style_xf, &xf_id), 0);
   fm_cell_xf_t reread{};
   ASSERT_EQ(fm_workbook_get_cell_style_xf_at(wb.handle, xf_id, &reread), 0);
-  EXPECT_EQ(reread.justify_last_line, 1);
+  EXPECT_EQ(reread.alignment.justify_last_line, 1);
 
   // 0..53 is the whole OOXML ordinal space; a custom style states no id at all.
   fm_cell_style_t custom{};
@@ -405,8 +405,8 @@ TEST(FormulonCApiStyles, SetOnBuiltinKeepsIdentityAndTakesTheRest) {
   UseJaProfile(wb);
   fm_cell_xf_t style_xf{};
   style_xf.has_alignment = 1;
-  style_xf.horizontal = 2;
-  style_xf.has_horizontal = 1;
+  style_xf.alignment.horizontal = 2;
+  style_xf.alignment.has_horizontal = 1;
   std::uint32_t xf_id = 0;
   ASSERT_EQ(fm_workbook_add_cell_style_xf(wb.handle, &style_xf, &xf_id), 0);
   ASSERT_EQ(PutStyle(wb.handle, "Heading 1", true, 16U), 0);
@@ -470,8 +470,8 @@ TEST(FormulonCApiStyles, SetCellStyleXfMarksBuiltinStylesNamingTheSlot) {
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   fm_cell_xf_t style_xf{};
   style_xf.has_alignment = 1;
-  style_xf.horizontal = 2;
-  style_xf.has_horizontal = 1;
+  style_xf.alignment.horizontal = 2;
+  style_xf.alignment.has_horizontal = 1;
   std::uint32_t xf_id = 0;
   ASSERT_EQ(fm_workbook_add_cell_style_xf(wb.handle, &style_xf, &xf_id), 0);
   ASSERT_EQ(PutStyle(wb.handle, "Heading 1", true, 16U, xf_id), 0);
@@ -485,7 +485,7 @@ TEST(FormulonCApiStyles, SetCellStyleXfMarksBuiltinStylesNamingTheSlot) {
   ASSERT_EQ(Present(wb.handle, "Heading 1", &style), 1);
   EXPECT_EQ(style.custom_builtin, 0);
 
-  style_xf.horizontal = 3;
+  style_xf.alignment.horizontal = 3;
   ASSERT_EQ(fm_workbook_set_cell_style_xf(wb.handle, xf_id, &style_xf), 0);
   ASSERT_EQ(Present(wb.handle, "Heading 1", &style), 1);
   EXPECT_EQ(style.custom_builtin, 1);

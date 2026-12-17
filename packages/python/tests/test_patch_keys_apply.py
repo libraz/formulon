@@ -478,17 +478,17 @@ BORDER = _format_type(
 ALIGNMENT = _format_type(
     "alignment",
     {
-        "horizontal": Case(HorizontalAlign.CENTER),
-        "vertical": Case(VerticalAlign.TOP),
-        "wrap_text": Case(FLIP),
-        "shrink_to_fit": Case(FLIP),
-        "indent": Case(3, patch=lambda v: {"horizontal": HorizontalAlign.LEFT, "indent": v}),
-        "text_rotation": Case(45),
-        "reading_order": Case(ReadingOrder.RIGHT_TO_LEFT),
+        "horizontal": Case(HorizontalAlign.CENTER, clear=True),
+        "vertical": Case(VerticalAlign.TOP, clear=True),
+        "wrap_text": Case(FLIP, clear=True),
+        "shrink_to_fit": Case(FLIP, clear=True),
+        "indent": Case(3, patch=lambda v: {"horizontal": HorizontalAlign.LEFT, "indent": v}, clear=True),
+        "text_rotation": Case(45, clear=True),
+        "reading_order": Case(ReadingOrder.RIGHT_TO_LEFT, clear=True),
         "justify_last_line": Case(
-            FLIP, patch=lambda v: {"horizontal": HorizontalAlign.JUSTIFY, "justify_last_line": v}
+            FLIP, patch=lambda v: {"horizontal": HorizontalAlign.JUSTIFY, "justify_last_line": v}, clear=True
         ),
-        "relative_indent": Case(2),
+        "relative_indent": Case(2, clear=True),
     },
 )
 

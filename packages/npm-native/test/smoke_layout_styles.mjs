@@ -327,9 +327,7 @@ test('style building blocks: addFont -> addXf -> setCellXfIndex -> getXf', async
     fillIndex: fill,
     borderIndex: border,
     numFmtId: custom,
-    horizontal: 1,
-    vertical: 2,
-    wrapText: true,
+    alignment: { horizontal: 1, vertical: 2, wrapText: true },
   });
 
   wb.sheet(0).setNumber(0, 0, 1);
@@ -338,31 +336,33 @@ test('style building blocks: addFont -> addXf -> setCellXfIndex -> getXf', async
   const reread = wb.ooxml.getCellXf(xf);
   assert.equal(reread.fontIndex, fontResult);
   assert.equal(reread.numFmtId, custom);
-  assert.equal(reread.wrapText, true);
-  assert.equal(reread.horizontal, 1);
-  assert.equal(reread.vertical, 2);
-  assert.equal(reread.justifyLastLine, null);
+  assert.equal(reread.alignment.wrapText, true);
+  assert.equal(reread.alignment.horizontal, 1);
+  assert.equal(reread.alignment.vertical, 2);
+  assert.equal(reread.alignment.justifyLastLine, null);
 
   const optional = wb.ooxml.addCellXf({
     fontIndex: fontResult,
     fillIndex: fill,
     borderIndex: border,
     numFmtId: custom,
-    textRotation: 255,
-    indent: 0,
-    relativeIndent: -3,
-    shrinkToFit: false,
-    readingOrder: 0,
-    justifyLastLine: true,
+    alignment: {
+      textRotation: 255,
+      indent: 0,
+      relativeIndent: -3,
+      shrinkToFit: false,
+      readingOrder: 0,
+      justifyLastLine: true,
+    },
   });
   const optionalRead = wb.ooxml.getCellXf(optional);
-  assert.equal(optionalRead.textRotation, 255);
-  assert.equal(optionalRead.indent, 0);
-  assert.equal(optionalRead.relativeIndent, -3);
-  assert.equal(optionalRead.shrinkToFit, false);
-  assert.equal(optionalRead.readingOrder, 0);
-  assert.equal(optionalRead.justifyLastLine, true);
-  assert.equal(optionalRead.horizontal, null);
+  assert.equal(optionalRead.alignment.textRotation, 255);
+  assert.equal(optionalRead.alignment.indent, 0);
+  assert.equal(optionalRead.alignment.relativeIndent, -3);
+  assert.equal(optionalRead.alignment.shrinkToFit, false);
+  assert.equal(optionalRead.alignment.readingOrder, 0);
+  assert.equal(optionalRead.alignment.justifyLastLine, true);
+  assert.equal(optionalRead.alignment.horizontal, null);
   assert.equal(wb.ooxml.addCellXf(optionalRead), optional);
 
   const omitted = wb.ooxml.addCellXf({
@@ -372,7 +372,7 @@ test('style building blocks: addFont -> addXf -> setCellXfIndex -> getXf', async
     numFmtId: custom,
   });
   const omittedRead = wb.ooxml.getCellXf(omitted);
-  assert.deepEqual([omittedRead.horizontal, omittedRead.wrapText, omittedRead.justifyLastLine], [null, null, null]);
+  assert.equal(omittedRead.alignment, null);
 
   assert.throws(
     () =>
@@ -707,9 +707,7 @@ test('addXf rejects out-of-range font_index', async () => {
         fillIndex: 0,
         borderIndex: 0,
         numFmtId: 0,
-        horizontal: 0,
-        vertical: 0,
-        wrapText: false,
+        alignment: { horizontal: 0, vertical: 0, wrapText: false },
       }),
     isFormulonError,
   );

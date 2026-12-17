@@ -150,11 +150,7 @@ class CellFormatCaseTests(unittest.TestCase):
             _assert_subset(self, ws.get_cell_format(cell), fmt, f"{case['id']} {cell}")
         for cell, fields in case.get("expect_xf", {}).items():
             xf = wb.ooxml.get_cell_xf(ws.ooxml.get_effective_style(cell).xf_index)
-            for field, want in fields.items():
-                actual = getattr(xf, _snake(field))
-                if isinstance(want, str) and field in ENUM_KEYS:
-                    want = _member(ENUM_KEYS[field], want)
-                self.assertEqual(actual, want, f"{case['id']} {cell} xf.{field}")
+            _assert_subset(self, xf, fields, f"{case['id']} {cell} xf")
         for cell in case.get("unchanged", []):
             self.assertEqual(after[cell], before[cell], f"{cell} changed")
         if case.get("idempotent"):
@@ -321,9 +317,6 @@ def _xf_of(ws: Sheet) -> int:
             fill_index=0,
             border_index=0,
             num_fmt_id=2,
-            horizontal=None,
-            vertical=None,
-            wrap_text=None,
         )
     )
 

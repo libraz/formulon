@@ -30,7 +30,7 @@ export function registerStyles(Module, test) {
       const fill = wb.addFill({ pattern: 1, foreground: rgb(0xffff0000), background: rgb(0xff000000) });
       const border = wb.addBorder({ left: { style: 1, color: rgb(0xff000000) } });
       const font = wb.addFont({ name: 'Arial', sizePt: 12 });
-      const xf = wb.addCellXf({ fontIndex: font, fillIndex: fill, borderIndex: border, wrapText: true });
+      const xf = wb.addCellXf({ fontIndex: font, fillIndex: fill, borderIndex: border, alignment: { wrapText: true } });
       const dxf = wb.addDxf({ font: { bold: true } });
       const counts = [wb.getFillCount(), wb.getBorderCount(), wb.getCellXfCount(), wb.getDxfCount()];
 
@@ -43,9 +43,9 @@ export function registerStyles(Module, test) {
       wb.setBorder(border, { ...readBorder, left: { style: 2, color: rgb(0xff0000ff) } });
       assert.equal(wb.getBorder(border).left.style, 2);
 
-      const readXf = { ...wb.getCellXf(xf), wrapText: false };
+      const readXf = { ...wb.getCellXf(xf), alignment: { wrapText: false } };
       wb.setCellXf(xf, readXf);
-      assert.equal(wb.getCellXf(xf).wrapText, false);
+      assert.equal(wb.getCellXf(xf).alignment.wrapText, false);
 
       wb.setDxf(dxf, { font: { italic: true } });
       assert.equal(wb.getDxf(dxf).font.italic, true);
@@ -137,9 +137,7 @@ export function registerStyles(Module, test) {
         fillIndex: fill,
         borderIndex: border,
         numFmtId: custom,
-        horizontal: 1,
-        vertical: 2,
-        wrapText: true,
+        alignment: { horizontal: 1, vertical: 2, wrapText: true },
       });
       assert.ok(wb.getCellXfCount() >= 1);
 
@@ -149,9 +147,7 @@ export function registerStyles(Module, test) {
         fillIndex: fill,
         borderIndex: border,
         numFmtId: custom,
-        horizontal: 1,
-        vertical: 2,
-        wrapText: true,
+        alignment: { horizontal: 1, vertical: 2, wrapText: true },
       });
       assert.equal(xfDup, xf);
 
@@ -163,31 +159,33 @@ export function registerStyles(Module, test) {
       const reread = wb.getCellXf(xf);
       assert.equal(reread.fontIndex, f1);
       assert.equal(reread.numFmtId, custom);
-      assert.equal(reread.wrapText, true);
-      assert.equal(reread.horizontal, 1);
-      assert.equal(reread.vertical, 2);
-      assert.equal(reread.justifyLastLine, null);
+      assert.equal(reread.alignment.wrapText, true);
+      assert.equal(reread.alignment.horizontal, 1);
+      assert.equal(reread.alignment.vertical, 2);
+      assert.equal(reread.alignment.justifyLastLine, null);
 
       const optional = wb.addCellXf({
         fontIndex: f1,
         fillIndex: fill,
         borderIndex: border,
         numFmtId: custom,
-        textRotation: 255,
-        indent: 0,
-        relativeIndent: -3,
-        shrinkToFit: false,
-        readingOrder: 0,
-        justifyLastLine: true,
+        alignment: {
+          textRotation: 255,
+          indent: 0,
+          relativeIndent: -3,
+          shrinkToFit: false,
+          readingOrder: 0,
+          justifyLastLine: true,
+        },
       });
       const optionalRead = wb.getCellXf(optional);
-      assert.equal(optionalRead.textRotation, 255);
-      assert.equal(optionalRead.indent, 0);
-      assert.equal(optionalRead.relativeIndent, -3);
-      assert.equal(optionalRead.shrinkToFit, false);
-      assert.equal(optionalRead.readingOrder, 0);
-      assert.equal(optionalRead.justifyLastLine, true);
-      assert.equal(optionalRead.horizontal, null);
+      assert.equal(optionalRead.alignment.textRotation, 255);
+      assert.equal(optionalRead.alignment.indent, 0);
+      assert.equal(optionalRead.alignment.relativeIndent, -3);
+      assert.equal(optionalRead.alignment.shrinkToFit, false);
+      assert.equal(optionalRead.alignment.readingOrder, 0);
+      assert.equal(optionalRead.alignment.justifyLastLine, true);
+      assert.equal(optionalRead.alignment.horizontal, null);
       assert.equal(wb.addCellXf(optionalRead), optional);
 
       const omitted = wb.addCellXf({
@@ -197,17 +195,13 @@ export function registerStyles(Module, test) {
         numFmtId: custom,
       });
       const omittedRead = wb.getCellXf(omitted);
-      assert.deepEqual(
-        [omittedRead.horizontal, omittedRead.vertical, omittedRead.wrapText, omittedRead.justifyLastLine],
-        [null, null, null, null],
-      );
-      assert.equal(omittedRead.textRotation, null);
+      assert.equal(omittedRead.alignment, null);
 
-      // The presence flags are gone: an alignment is present when one of its keys is, so a stray flag adds none.
+      // The presence flags are gone: the alignment child is present when `alignment` is given, so a stray flag adds none.
       const flagged = wb.getCellXf(
         wb.addCellXf({ fontIndex: f1, fillIndex: fill, borderIndex: border, numFmtId: custom, hasAlignment: true }),
       );
-      assert.equal(flagged.horizontal, null);
+      assert.equal(flagged.alignment, null);
 
       const rfont = wb.getFont(f1);
       assert.equal(rfont.name, 'Arial');
@@ -388,7 +382,7 @@ export function registerStyles(Module, test) {
   });
 
   // The value is read at a fixed width, so the same file reads the same on every target.
-  test('a dxf alignment number outside the 32-bit range or with trailing text reads as its default', () => {
+  test('a dxf alignment number outside the 32-bit range or with trailing text reads as omitted', () => {
     const wb = Module.Workbook.createDefault();
     try {
       const dxfIndex = wb.addDxf({ alignment: { horizontal: 2, indent: 3, textRotation: 45 } });
@@ -409,8 +403,8 @@ export function registerStyles(Module, test) {
       const loaded = Module.Workbook.load(zipStore(entries));
       try {
         const alignment = loaded.getDxf(0).alignment;
-        assert.equal(alignment.indent, 0);
-        assert.equal(alignment.textRotation, 0);
+        assert.equal(alignment.indent, null);
+        assert.equal(alignment.textRotation, null);
         assert.equal(alignment.horizontal, 2);
       } finally {
         loaded.delete();
@@ -488,9 +482,7 @@ export function registerStyles(Module, test) {
           fillIndex: 0,
           borderIndex: 0,
           numFmtId: 0,
-          horizontal: 0,
-          vertical: 0,
-          wrapText: false,
+          alignment: { horizontal: 0, vertical: 0, wrapText: false },
         }),
       );
     } finally {
@@ -545,7 +537,11 @@ export function registerStyles(Module, test) {
 
       const dxfCount = () => wb.getDxfCount();
       dxfCount.before = dxfCount();
-      assertRejected('dxf.alignment.horizontal=256', () => wb.addDxf({ alignment: { horizontal: 256 } }), dxfCount);
+      // An alignment value outside its range is the engine's refusal, not narrowed by the binding.
+      expectFailure(() => wb.addDxf({ alignment: { horizontal: 256 } }), StatusCode.InvalidArgument);
+      assert.equal(dxfCount(), dxfCount.before);
+      expectFailure(() => wb.addCellXf({ alignment: { readingOrder: 3 } }), StatusCode.InvalidArgument);
+      assert.equal(xfCount(), xfCount.before);
     } finally {
       wb.delete();
     }
@@ -798,8 +794,8 @@ export function registerStyles(Module, test) {
     const wb = Module.Workbook.createDefault();
     try {
       let horizontalReads = 0;
-      const xfSpec = {};
-      Object.defineProperty(xfSpec, 'horizontal', {
+      const xfSpec = { alignment: {} };
+      Object.defineProperty(xfSpec.alignment, 'horizontal', {
         get() {
           horizontalReads += 1;
           return horizontalReads === 1 ? 1 : undefined;
@@ -808,7 +804,7 @@ export function registerStyles(Module, test) {
       const xf = wb.addCellXf(xfSpec);
       assert.equal(horizontalReads, 1);
       const storedXf = wb.getCellXf(xf);
-      assert.equal(storedXf.horizontal, 1);
+      assert.equal(storedXf.alignment.horizontal, 1);
 
       wb.addDxf({ font: { name: 'first' } });
       const secondDxf = wb.addDxf({ font: { name: 'second' } });
@@ -889,7 +885,7 @@ export function registerStyles(Module, test) {
       wb.updateCellFormat(0, rect, { font: {}, fill: {}, border: {}, alignment: {}, protection: {} });
       assert.deepEqual(wb.getCellXf(wb.getEffectiveStyle(0, 1, 1).xfIndex), before);
       assert.throws(() => wb.updateCellFormat(0, rect, { font: { underline: null } }), TypeError);
-      assert.throws(() => wb.updateCellFormat(0, rect, { alignment: { indent: null } }), TypeError);
+      assert.throws(() => wb.updateCellFormat(0, rect, { alignment: null }), TypeError);
     } finally {
       wb.delete();
     }

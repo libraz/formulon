@@ -184,6 +184,7 @@ def check_dts_shared_shapes() -> List[str]:
 
 # Public type name -> the C struct it projects.
 _STYLE_RECORD_STRUCTS = {
+    "Alignment": "fm_alignment_t",
     "CellXf": "fm_cell_xf_t",
     "Color": "fm_color_t",
     "Font": "fm_font_t",
@@ -201,25 +202,20 @@ _STYLE_RECORD_EXEMPT_TYPES: Set[Tuple[str, str]] = set()
 # so each entry lists the value field (or the group of fields) the flag
 # governs, and all of them are required to exist together with the flag.
 _STYLE_RECORD_PRESENCE_FLAGS = {
-    "fm_cell_xf_t": {
-        "has_alignment": (
-            "horizontal",
-            "vertical",
-            "wrap_text",
-            "justify_last_line",
-            "text_rotation",
-            "indent",
-        ),
+    "fm_alignment_t": {
         "has_horizontal": "horizontal",
         "has_vertical": "vertical",
         "has_wrap_text": "wrap_text",
-        "has_justify_last_line": "justify_last_line",
-        "has_protection": ("locked", "hidden"),
-        "has_text_rotation": "text_rotation",
-        "has_indent": "indent",
-        "has_relative_indent": "relative_indent",
         "has_shrink_to_fit": "shrink_to_fit",
+        "has_indent": "indent",
+        "has_text_rotation": "text_rotation",
         "has_reading_order": "reading_order",
+        "has_justify_last_line": "justify_last_line",
+        "has_relative_indent": "relative_indent",
+    },
+    "fm_cell_xf_t": {
+        "has_alignment": "alignment",
+        "has_protection": ("locked", "hidden"),
     },
     "fm_font_t": {
         "has_bold": "bold",

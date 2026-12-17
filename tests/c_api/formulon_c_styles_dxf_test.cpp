@@ -143,14 +143,33 @@ TEST(FormulonCApiStyles, DxfFontRoundTripsVerticalAlignmentThroughOoxml) {
   EXPECT_EQ(count_after, count_before);
 }
 
+namespace {
+
+// The alignment `DxfAlignmentAndProtectionPreserveIdentityThroughOoxml` adds: centred, wrapping, nothing else stated.
+void ExpectCenteredWrap(const fm_dxf_t& dxf) {
+  ASSERT_EQ(dxf.has_alignment, 1);
+  EXPECT_EQ(dxf.alignment.has_horizontal, 1);
+  EXPECT_EQ(dxf.alignment.horizontal, FM_HORIZONTAL_ALIGN_CENTER);
+  EXPECT_EQ(dxf.alignment.has_wrap_text, 1);
+  EXPECT_EQ(dxf.alignment.wrap_text, 1);
+  EXPECT_EQ(dxf.alignment.has_vertical, 0);
+  EXPECT_EQ(dxf.alignment.vertical, FM_VERTICAL_ALIGN_BOTTOM);
+  EXPECT_EQ(dxf.alignment.has_indent, 0);
+}
+
+}  // namespace
+
 TEST(FormulonCApiStyles, DxfAlignmentAndProtectionPreserveIdentityThroughOoxml) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
 
-  std::string alignment_input = "<alignment horizontal=\"center\" wrapText=\"1\"/>";
   std::string protection_input = "<protection locked=\"0\" hidden=\"1\"/>";
   fm_dxf_t alignment{};
-  alignment.alignment_xml = alignment_input.c_str();
+  alignment.has_alignment = 1;
+  alignment.alignment.has_horizontal = 1;
+  alignment.alignment.horizontal = FM_HORIZONTAL_ALIGN_CENTER;
+  alignment.alignment.has_wrap_text = 1;
+  alignment.alignment.wrap_text = 1;
   fm_dxf_t protection{};
   protection.protection_xml = protection_input.c_str();
 
@@ -159,18 +178,16 @@ TEST(FormulonCApiStyles, DxfAlignmentAndProtectionPreserveIdentityThroughOoxml) 
   ASSERT_EQ(fm_workbook_add_dxf(wb.handle, &alignment, &alignment_index), 0);
   ASSERT_EQ(fm_workbook_add_dxf(wb.handle, &protection, &protection_index), 0);
   EXPECT_NE(alignment_index, protection_index);
-  alignment_input = "caller-owned alignment text replaced";
   protection_input = "caller-owned protection text replaced";
 
   fm_dxf_t got_alignment{};
   fm_dxf_t got_protection{};
   ASSERT_EQ(fm_workbook_get_dxf_at(wb.handle, alignment_index, &got_alignment), 0);
   ASSERT_EQ(fm_workbook_get_dxf_at(wb.handle, protection_index, &got_protection), 0);
-  ASSERT_NE(got_alignment.alignment_xml, nullptr);
   ASSERT_NE(got_protection.protection_xml, nullptr);
-  EXPECT_STREQ(got_alignment.alignment_xml, "<alignment horizontal=\"center\" wrapText=\"1\"/>");
+  ExpectCenteredWrap(got_alignment);
   EXPECT_EQ(got_alignment.protection_xml, nullptr);
-  EXPECT_EQ(got_protection.alignment_xml, nullptr);
+  EXPECT_EQ(got_protection.has_alignment, 0);
   EXPECT_STREQ(got_protection.protection_xml, "<protection locked=\"0\" hidden=\"1\"/>");
 
   std::uint32_t alignment_again = 0xFFFFFFFFU;
@@ -195,9 +212,9 @@ TEST(FormulonCApiStyles, DxfAlignmentAndProtectionPreserveIdentityThroughOoxml) 
   fm_dxf_t reloaded_protection{};
   ASSERT_EQ(fm_workbook_get_dxf_at(reloaded.handle, alignment_index, &reloaded_alignment), 0);
   ASSERT_EQ(fm_workbook_get_dxf_at(reloaded.handle, protection_index, &reloaded_protection), 0);
-  EXPECT_STREQ(reloaded_alignment.alignment_xml, "<alignment horizontal=\"center\" wrapText=\"1\"/>");
+  ExpectCenteredWrap(reloaded_alignment);
   EXPECT_EQ(reloaded_alignment.protection_xml, nullptr);
-  EXPECT_EQ(reloaded_protection.alignment_xml, nullptr);
+  EXPECT_EQ(reloaded_protection.has_alignment, 0);
   EXPECT_STREQ(reloaded_protection.protection_xml, "<protection locked=\"0\" hidden=\"1\"/>");
 
   std::uint32_t reloaded_alignment_again = 0xFFFFFFFFU;
@@ -210,6 +227,118 @@ TEST(FormulonCApiStyles, DxfAlignmentAndProtectionPreserveIdentityThroughOoxml) 
   const std::string after_load = formulon::io::write_styles(reloaded.handle->workbook().styles());
   EXPECT_NE(after_load.find("<alignment horizontal=\"center\" wrapText=\"1\"/>"), std::string::npos);
   EXPECT_NE(after_load.find("<protection locked=\"0\" hidden=\"1\"/>"), std::string::npos);
+}
+
+TEST(FormulonCApiStyles, DxfStoredAlignmentReadsTypedAndDedupsByWhatItStates) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  formulon::DifferentialFormat reordered;
+  reordered.alignment_xml = "<alignment wrapText=\"true\" horizontal=\"center\"/>";
+  formulon::DifferentialFormat out_of_range;
+  out_of_range.alignment_xml = "<alignment horizontal=\"right\" indent=\"300\"/>";
+  formulon::DifferentialFormat empty;
+  empty.alignment_xml = "<alignment/>";
+  auto& dxfs = wb.handle->workbook().mutable_styles().dxfs;
+  const auto base = static_cast<std::uint32_t>(dxfs.size());
+  dxfs.push_back(reordered);
+  dxfs.push_back(out_of_range);
+  dxfs.push_back(empty);
+
+  // Attribute order and the boolean's lexical form do not make a different record.
+  fm_dxf_t got{};
+  ASSERT_EQ(fm_workbook_get_dxf_at(wb.handle, base, &got), 0);
+  ExpectCenteredWrap(got);
+  std::uint32_t index = 0xFFFFFFFFU;
+  ASSERT_EQ(fm_workbook_add_dxf(wb.handle, &got, &index), 0);
+  EXPECT_EQ(index, base);
+
+  // A stored value outside its range reads as omitted, and the record it reads as is a new one.
+  fm_dxf_t partial{};
+  ASSERT_EQ(fm_workbook_get_dxf_at(wb.handle, base + 1U, &partial), 0);
+  ASSERT_EQ(partial.has_alignment, 1);
+  EXPECT_EQ(partial.alignment.has_horizontal, 1);
+  EXPECT_EQ(partial.alignment.horizontal, FM_HORIZONTAL_ALIGN_RIGHT);
+  EXPECT_EQ(partial.alignment.has_indent, 0);
+  EXPECT_EQ(partial.alignment.indent, 0U);
+  ASSERT_EQ(fm_workbook_add_dxf(wb.handle, &partial, &index), 0);
+  EXPECT_EQ(index, base + 3U);
+
+  // An empty element is a stated alignment that states nothing.
+  fm_dxf_t bare{};
+  ASSERT_EQ(fm_workbook_get_dxf_at(wb.handle, base + 2U, &bare), 0);
+  EXPECT_EQ(bare.has_alignment, 1);
+  EXPECT_EQ(bare.alignment.has_horizontal, 0);
+  ASSERT_EQ(fm_workbook_add_dxf(wb.handle, &bare, &index), 0);
+  EXPECT_EQ(index, base + 2U);
+}
+
+TEST(FormulonCApiStyles, DxfRefusesAStatedAlignmentOutsideItsRange) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::size_t before = 0;
+  ASSERT_EQ(fm_workbook_get_dxf_count(wb.handle, &before), 0);
+  fm_dxf_t record{};
+  record.has_alignment = 1;
+  record.alignment.has_text_rotation = 1;
+  record.alignment.text_rotation = 181U;
+  std::uint32_t index = 0xFFFFFFFFU;
+  EXPECT_EQ(fm_workbook_add_dxf(wb.handle, &record, &index), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(index, 0xFFFFFFFFU);
+  for (const int32_t order : {3, -1}) {
+    fm_dxf_t reading{};
+    reading.has_alignment = 1;
+    reading.alignment.has_reading_order = 1;
+    reading.alignment.reading_order = order;
+    EXPECT_EQ(fm_workbook_add_dxf(wb.handle, &reading, &index), FM_STATUS_INVALID_ARGUMENT) << order;
+    // A value whose flag is 0 is not read.
+    reading.alignment.has_reading_order = 0;
+    std::uint32_t ignored = 0;
+    EXPECT_EQ(fm_workbook_add_dxf(wb.handle, &reading, &ignored), 0) << order;
+  }
+  EXPECT_EQ(index, 0xFFFFFFFFU);
+  // Ignored while `has_alignment` leaves the alignment out.
+  record.has_alignment = 0;
+  EXPECT_EQ(fm_workbook_add_dxf(wb.handle, &record, &index), 0);
+  fm_dxf_t got{};
+  ASSERT_EQ(fm_workbook_get_dxf_at(wb.handle, index, &got), 0);
+  EXPECT_EQ(got.has_alignment, 0);
+  std::size_t after = 0;
+  ASSERT_EQ(fm_workbook_get_dxf_count(wb.handle, &after), 0);
+  EXPECT_EQ(after, before + 2U);  // the empty alignment and the omitted one
+}
+
+TEST(FormulonCApiStyles, DxfAlignmentStatingEveryAttributeReadsBackAsTheSameRecord) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_dxf_t record{};
+  record.has_alignment = 1;
+  fm_alignment_t& a = record.alignment;
+  a.has_horizontal = 1;
+  a.horizontal = FM_HORIZONTAL_ALIGN_GENERAL;  // a stated default stays stated
+  a.has_vertical = 1;
+  a.vertical = FM_VERTICAL_ALIGN_DISTRIBUTED;
+  a.has_wrap_text = 1;
+  a.has_shrink_to_fit = 1;
+  a.shrink_to_fit = 1;
+  a.has_indent = 1;
+  a.indent = 255U;
+  a.has_text_rotation = 1;
+  a.text_rotation = 255U;
+  a.has_reading_order = 1;
+  a.reading_order = FM_READING_ORDER_RIGHT_TO_LEFT;
+  a.has_justify_last_line = 1;
+  a.justify_last_line = 1;
+  a.has_relative_indent = 1;
+  a.relative_indent = -4;
+  std::uint32_t index = 0;
+  ASSERT_EQ(fm_workbook_add_dxf(wb.handle, &record, &index), 0);
+  fm_dxf_t got{};
+  ASSERT_EQ(fm_workbook_get_dxf_at(wb.handle, index, &got), 0);
+  ASSERT_EQ(got.has_alignment, 1);
+  EXPECT_EQ(std::memcmp(&got.alignment, &record.alignment, sizeof(fm_alignment_t)), 0);
+  std::uint32_t again = 0xFFFFFFFFU;
+  ASSERT_EQ(fm_workbook_add_dxf(wb.handle, &got, &again), 0);
+  EXPECT_EQ(again, index);
 }
 
 TEST(FormulonCApiStyles, DxfFontDistinguishesAnExplicitBoldOffFromAnAbsentToggle) {

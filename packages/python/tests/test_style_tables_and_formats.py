@@ -24,9 +24,6 @@ def _xf(num_fmt_id: int) -> formulon.CellXfInput:
         fill_index=0,
         border_index=0,
         num_fmt_id=num_fmt_id,
-        horizontal=None,
-        vertical=None,
-        wrap_text=None,
     )
 
 

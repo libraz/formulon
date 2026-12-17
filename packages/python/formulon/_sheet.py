@@ -1149,15 +1149,15 @@ _FORMAT_FIELDS: Dict[str, Dict[str, Tuple[str, bool, Any]]] = {
     },
     "side": {"style": ("enum", False, BorderStyle), "color": _FORMAT_COLOR},
     "alignment": {
-        "horizontal": ("enum", False, HorizontalAlign),
-        "vertical": ("enum", False, VerticalAlign),
-        "wrap_text": _FORMAT_BOOLEAN,
-        "shrink_to_fit": _FORMAT_BOOLEAN,
-        "indent": ("byte", False, None),
-        "text_rotation": ("rotation", False, None),
-        "reading_order": ("enum", False, ReadingOrder),
-        "justify_last_line": _FORMAT_BOOLEAN,
-        "relative_indent": ("signed", False, None),
+        "horizontal": ("enum", True, HorizontalAlign),
+        "vertical": ("enum", True, VerticalAlign),
+        "wrap_text": _FORMAT_FLAG,
+        "shrink_to_fit": _FORMAT_FLAG,
+        "indent": ("byte", True, None),
+        "text_rotation": ("rotation", True, None),
+        "reading_order": ("enum", True, ReadingOrder),
+        "justify_last_line": _FORMAT_FLAG,
+        "relative_indent": ("signed", True, None),
     },
     "protection": {"locked": _FORMAT_BOOLEAN, "hidden": _FORMAT_BOOLEAN},
 }
@@ -1350,6 +1350,14 @@ def _set_ops(values: Dict[str, object], group: Dict[str, Any]) -> Dict[str, obje
     return values
 
 
+def _alignment_patch_values(alignment: Dict[str, Any]) -> Dict[str, object]:
+    """The ``fm_alignment_patch_t`` fields of a checked alignment patch: a value sets, ``None`` clears."""
+    values: Dict[str, object] = {}
+    for key, value in alignment.items():
+        _op_value(values, key, value, int)
+    return values
+
+
 def _cell_format_patch_values(patch: Dict[str, Any], scope: _ArgScope) -> Dict[str, object]:
     """The ``fm_cell_format_patch_t`` fields of a checked cell-format patch: a value sets, ``None`` clears."""
     values: Dict[str, object] = {}
@@ -1363,7 +1371,7 @@ def _cell_format_patch_values(patch: Dict[str, Any], scope: _ArgScope) -> Dict[s
     if "border" in patch:
         values["border"] = _border_patch_values(patch["border"])
     if "alignment" in patch:
-        values["alignment"] = _set_ops({}, patch["alignment"])
+        values["alignment"] = _alignment_patch_values(patch["alignment"])
     if "protection" in patch:
         values["protection"] = _set_ops({}, patch["protection"])
     return values
@@ -1388,17 +1396,7 @@ def _cell_format_of(workbook: Workbook, xf: CellXf, source: EffectiveStyleSource
         font=workbook.ooxml.get_font(xf.font_index),
         fill=workbook.ooxml.get_fill(xf.fill_index),
         border=workbook.ooxml.get_border(xf.border_index),
-        alignment=Alignment(
-            horizontal=HorizontalAlign.GENERAL if xf.horizontal is None else HorizontalAlign(xf.horizontal),
-            vertical=VerticalAlign.BOTTOM if xf.vertical is None else VerticalAlign(xf.vertical),
-            wrap_text=bool(xf.wrap_text),
-            shrink_to_fit=bool(xf.shrink_to_fit),
-            indent=xf.indent or 0,
-            text_rotation=xf.text_rotation or 0,
-            reading_order=ReadingOrder.CONTEXT if xf.reading_order is None else ReadingOrder(xf.reading_order),
-            justify_last_line=bool(xf.justify_last_line),
-            relative_indent=xf.relative_indent or 0,
-        ),
+        alignment=Alignment() if xf.alignment is None else xf.alignment,
         protection=CellProtection(
             locked=True if xf.locked is None else xf.locked,
             hidden=False if xf.hidden is None else xf.hidden,
@@ -7864,7 +7862,7 @@ class Sheet(_NoCopy):
         :class:`CellFormat` copies that format (its read-only ``source`` is accepted and
         ignored): ``ws.update_cell_format("B1", **vars(ws.get_cell_format("A1")))``. ``None``
         clears a key the read record reports as nullable (``bold``, ``size_pt``,
-        ``family``, ...); on a font, ``None`` for ``size_pt`` or ``name`` resets it to the Normal
+        ``family``, every alignment key, ...); on a font, ``None`` for ``size_pt`` or ``name`` resets it to the Normal
         style's and ``None`` for ``color`` removes the colour. A colour is ``"#RRGGBB"``, ``"#AARRGGBB"`` or a
         :class:`Color`; a fill colour without a pattern makes the fill solid.
         A whole-column, whole-row or whole-sheet ``range`` (``"B:B"``,

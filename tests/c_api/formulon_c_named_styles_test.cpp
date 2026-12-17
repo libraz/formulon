@@ -175,9 +175,9 @@ TEST(FormulonCApiNamedStyles, RoundTripPreservesSeededNamedStyles) {
   EXPECT_EQ(normal_xf.fill_index, 0U);
   EXPECT_EQ(normal_xf.border_index, 0U);
   EXPECT_EQ(normal_xf.num_fmt_id, 0U);
-  EXPECT_EQ(normal_xf.horizontal, 0);
-  EXPECT_EQ(normal_xf.vertical, 2);
-  EXPECT_EQ(normal_xf.wrap_text, 0);
+  EXPECT_EQ(normal_xf.alignment.horizontal, 0);
+  EXPECT_EQ(normal_xf.alignment.vertical, 2);
+  EXPECT_EQ(normal_xf.alignment.wrap_text, 0);
 }
 
 TEST(FormulonCApiNamedStyles, BuiltinId53RoundTrips) {

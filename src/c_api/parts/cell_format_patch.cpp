@@ -84,6 +84,13 @@ bool states_any(const fm_alignment_patch_t& p) noexcept {
          states(p.justify_last_line_op) || states(p.relative_indent_op);
 }
 
+bool sets_any(const fm_alignment_patch_t& p) noexcept {
+  return patch_op_is_set(p.horizontal_op) || patch_op_is_set(p.vertical_op) || patch_op_is_set(p.wrap_text_op) ||
+         patch_op_is_set(p.shrink_to_fit_op) || patch_op_is_set(p.indent_op) || patch_op_is_set(p.text_rotation_op) ||
+         patch_op_is_set(p.reading_order_op) || patch_op_is_set(p.justify_last_line_op) ||
+         patch_op_is_set(p.relative_indent_op);
+}
+
 bool states_any(const fm_cell_protection_patch_t& p) noexcept {
   return states(p.locked_op) || states(p.hidden_op);
 }
@@ -253,7 +260,7 @@ fm_status_t validate_alignment(const fm_alignment_patch_t& p) {
                            {p.reading_order_op, "alignment.reading_order"},
                            {p.justify_last_line_op, "alignment.justify_last_line"},
                            {p.relative_indent_op, "alignment.relative_indent"}},
-                          false);
+                          true);
       rc != 0) {
     return rc;
   }
@@ -425,44 +432,43 @@ formulon::BorderRecord merged_border(const formulon::BorderRecord& current, cons
   return out;
 }
 
+// Whether `xf` states an alignment attribute; an empty `<alignment/>` states none.
+bool states_alignment_attribute(formulon::CellXf xf) noexcept {
+  xf.has_alignment = false;
+  return formulon::HasAlignment(xf);
+}
+
+// SET states an attribute; CLEAR returns it to omitted and its value to the schema default.
+template <typename T, typename V>
+void apply_alignment_op(fm_patch_op_t op, V value, T absent, bool* has, T* field) noexcept {
+  if (patch_op_is_set(op)) {
+    *has = true;
+    *field = static_cast<T>(value);
+  } else if (op == FM_PATCH_OP_CLEAR) {
+    *has = false;
+    *field = absent;
+  }
+}
+
+// A clear that leaves no stated attribute drops the `<alignment>` element; an empty one the patch only clears
+// stays.
 void merge_alignment(formulon::CellXf* xf, const fm_alignment_patch_t& p) {
-  if (patch_op_is_set(p.horizontal_op)) {
-    xf->has_horizontal_align = true;
-    xf->horizontal_align = static_cast<std::uint8_t>(p.horizontal);
-  }
-  if (patch_op_is_set(p.vertical_op)) {
-    xf->has_vertical_align = true;
-    xf->vertical_align = static_cast<std::uint8_t>(p.vertical);
-  }
-  if (patch_op_is_set(p.wrap_text_op)) {
-    xf->has_wrap_text = true;
-    xf->wrap_text = p.wrap_text != 0;
-  }
-  if (patch_op_is_set(p.shrink_to_fit_op)) {
-    xf->has_shrink_to_fit = true;
-    xf->shrink_to_fit = p.shrink_to_fit != 0;
-  }
-  if (patch_op_is_set(p.indent_op)) {
-    xf->has_indent = true;
-    xf->indent = p.indent;
-  }
-  if (patch_op_is_set(p.text_rotation_op)) {
-    xf->has_text_rotation = true;
-    xf->text_rotation = p.text_rotation;
-  }
-  if (patch_op_is_set(p.reading_order_op)) {
-    xf->has_reading_order = true;
-    xf->reading_order = static_cast<std::uint32_t>(p.reading_order);
-  }
-  if (patch_op_is_set(p.justify_last_line_op)) {
-    xf->has_justify_last_line = true;
-    xf->justify_last_line = p.justify_last_line != 0;
-  }
-  if (patch_op_is_set(p.relative_indent_op)) {
-    xf->has_relative_indent = true;
-    xf->relative_indent = p.relative_indent;
-  }
-  xf->has_alignment = formulon::HasAlignment(*xf);
+  const bool had_element = formulon::HasAlignment(*xf);
+  const bool stated_before = states_alignment_attribute(*xf);
+  apply_alignment_op<std::uint8_t>(p.horizontal_op, p.horizontal, 0U, &xf->has_horizontal_align, &xf->horizontal_align);
+  apply_alignment_op<std::uint8_t>(p.vertical_op, p.vertical, 2U, &xf->has_vertical_align, &xf->vertical_align);
+  apply_toggle(p.wrap_text_op, p.wrap_text, &xf->has_wrap_text, &xf->wrap_text);
+  apply_toggle(p.shrink_to_fit_op, p.shrink_to_fit, &xf->has_shrink_to_fit, &xf->shrink_to_fit);
+  apply_alignment_op<std::uint32_t>(p.indent_op, p.indent, 0U, &xf->has_indent, &xf->indent);
+  apply_alignment_op<std::uint32_t>(p.text_rotation_op, p.text_rotation, 0U, &xf->has_text_rotation,
+                                    &xf->text_rotation);
+  apply_alignment_op<std::uint32_t>(p.reading_order_op, p.reading_order, 0U, &xf->has_reading_order,
+                                    &xf->reading_order);
+  apply_toggle(p.justify_last_line_op, p.justify_last_line, &xf->has_justify_last_line, &xf->justify_last_line);
+  apply_alignment_op<std::int32_t>(p.relative_indent_op, p.relative_indent, 0, &xf->has_relative_indent,
+                                   &xf->relative_indent);
+  const bool stated_after = states_alignment_attribute(*xf);
+  xf->has_alignment = stated_after || (had_element && !stated_before);
 }
 
 void merge_protection(formulon::CellXf* xf, const fm_cell_protection_patch_t& p) {
@@ -586,7 +592,8 @@ extern "C" fm_status_t fm_sheet_update_cell_format(fm_workbook_t* wb, size_t she
           &border_key);
     }
     if (alignment) {
-      xf.apply_alignment = true;
+      // A patch that only clears alignment leaves `applyAlignment` as it is.
+      xf.apply_alignment = xf.apply_alignment || sets_any(patch->alignment);
       merge_alignment(&xf, patch->alignment);
     }
     if (protection) {

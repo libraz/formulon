@@ -15802,11 +15802,17 @@ entries:
     exception: "composed by the bindings from a cell's effective XF and the style records it points at"
   record.alignment:
     kind: record
-    role: result
+    role: both
+    c: fm_alignment_t
     js: Alignment
     py: Alignment
-    surfaces: [wasm, native, py]
-    exception: "the alignment group of a CellFormat; C carries it as fields of fm_cell_xf_t"
+    surfaces: [c, wasm, native, py]
+  record.alignment_input:
+    kind: record
+    role: input
+    js: AlignmentInput
+    surfaces: [wasm, native]
+    exception: "Python takes the Alignment record as input; JS needs an input type whose keys may be omitted"
   record.cell_protection:
     kind: record
     role: result
@@ -15858,6 +15864,8 @@ entries:
     js: AlignmentPatch
     py: AlignmentPatch
     surfaces: [c, wasm, native, py]
+    clearable: [horizontal, vertical, wrap_text, shrink_to_fit, indent, text_rotation, reading_order, justify_last_line,
+      relative_indent]
   record.cell_protection_patch:
     kind: record
     role: patch
@@ -18505,7 +18513,7 @@ entries:
     was: { js: op }
   field.cell_xf_horizontal:
     kind: field
-    record: record.cell_xf
+    record: record.alignment
     c: horizontal
     js: horizontal
     py: horizontal
@@ -18514,7 +18522,7 @@ entries:
     was: { c: horizontal_align, js: horizontalAlign, py: horizontal_align }
   field.cell_xf_vertical:
     kind: field
-    record: record.cell_xf
+    record: record.alignment
     c: vertical
     js: vertical
     py: vertical
@@ -18523,7 +18531,7 @@ entries:
     was: { c: vertical_align, js: verticalAlign, py: vertical_align }
   field.cell_xf_has_horizontal:
     kind: field
-    record: record.cell_xf
+    record: record.alignment
     c: has_horizontal
     surfaces: [c, wasm, native, py]
     closes: R8.js
@@ -18531,7 +18539,7 @@ entries:
     was: { c: has_horizontal_align, js: hasHorizontalAlign, py: has_horizontal_align }
   field.cell_xf_has_vertical:
     kind: field
-    record: record.cell_xf
+    record: record.alignment
     c: has_vertical
     surfaces: [c, wasm, native, py]
     closes: R8.js
@@ -18539,14 +18547,14 @@ entries:
     was: { c: has_vertical_align, js: hasVerticalAlign, py: has_vertical_align }
   field.cell_xf_input_horizontal:
     kind: field
-    record: record.cell_xf_input
+    record: record.alignment_input
     js: horizontal
     surfaces: [wasm, native, py]
     closes: R8.js
     was: { js: horizontalAlign }
   field.cell_xf_input_vertical:
     kind: field
-    record: record.cell_xf_input
+    record: record.alignment_input
     js: vertical
     surfaces: [wasm, native, py]
     closes: R8.js

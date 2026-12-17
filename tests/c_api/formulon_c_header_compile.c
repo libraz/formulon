@@ -42,6 +42,8 @@ EXPECT_HAS_FLAG(fm_header_footer_t, has_different_first);
 EXPECT_HAS_FLAG(fm_cf_rule_t, has_op);
 EXPECT_HAS_FLAG(fm_cf_rule_t, has_icon_set_floor);
 EXPECT_HAS_FLAG(fm_dxf_t, has_font);
+EXPECT_HAS_FLAG(fm_dxf_t, has_alignment);
+EXPECT_HAS_FLAG(fm_cell_xf_t, has_alignment);
 EXPECT_HAS_FLAG(fm_chart_spec_t, has_title);
 EXPECT_HAS_FLAG(fm_cf_rule_t, has_data_bar_min_length_pct);
 EXPECT_HAS_FLAG(fm_cf_rule_t, has_data_bar_max_length_pct);
@@ -52,6 +54,17 @@ EXPECT_HAS_FLAG(fm_chart_spec_t, has_legend);
   _Static_assert(offsetof(T, field) == offsetof(T, has_##field) + sizeof(int32_t), \
                  #T "." #field " follows has_" #field)
 EXPECT_FLAG_BEFORE(fm_cf_rule_t, op);
+EXPECT_FLAG_BEFORE(fm_alignment_t, horizontal);
+EXPECT_FLAG_BEFORE(fm_alignment_t, vertical);
+EXPECT_FLAG_BEFORE(fm_alignment_t, wrap_text);
+EXPECT_FLAG_BEFORE(fm_alignment_t, shrink_to_fit);
+EXPECT_FLAG_BEFORE(fm_alignment_t, indent);
+EXPECT_FLAG_BEFORE(fm_alignment_t, text_rotation);
+EXPECT_FLAG_BEFORE(fm_alignment_t, reading_order);
+EXPECT_FLAG_BEFORE(fm_alignment_t, justify_last_line);
+EXPECT_FLAG_BEFORE(fm_alignment_t, relative_indent);
+EXPECT_FLAG_BEFORE(fm_cell_xf_t, alignment);
+EXPECT_FLAG_BEFORE(fm_dxf_t, alignment);
 EXPECT_FLAG_BEFORE(fm_cf_rule_t, time_period);
 EXPECT_FLAG_BEFORE(fm_cf_rule_t, rank);
 EXPECT_FLAG_BEFORE(fm_cf_rule_t, data_bar_min_length_pct);
@@ -135,6 +148,8 @@ int main(void) {
   // Pinned from C as well as C++: a C consumer built against a narrower
   // definition of either record is miscompiled rather than diagnosed.
   _Static_assert(sizeof(fm_cell_xf_t) == 136, "fm_cell_xf_t ABI layout changed");
+  _Static_assert(sizeof(fm_alignment_t) == 72, "fm_alignment_t ABI layout changed");
+  _Static_assert(offsetof(fm_cell_xf_t, alignment) == 24, "fm_cell_xf_t.alignment offset changed");
   _Static_assert(sizeof(fm_row_layout_info_t) == 48, "fm_row_layout_info_t ABI layout changed");
   _Static_assert(sizeof(fm_sheet_view_info_t) == 88, "fm_sheet_view_info_t ABI layout changed");
   _Static_assert(offsetof(fm_sheet_view_info_t, zoom_to_fit) == 80, "fm_sheet_view_info_t.zoom_to_fit offset changed");

@@ -2903,6 +2903,7 @@ const INPUT_KEYS = Object.freeze({
   'Workbook.addCellStyleXf': [
     0,
     [
+      'alignment',
       'applyAlignment',
       'applyBorder',
       'applyFill',
@@ -2913,24 +2914,16 @@ const INPUT_KEYS = Object.freeze({
       'fillIndex',
       'fontIndex',
       'hidden',
-      'horizontal',
-      'indent',
-      'justifyLastLine',
       'locked',
       'numFmtId',
       'quotePrefix',
-      'readingOrder',
-      'relativeIndent',
-      'shrinkToFit',
       'styleXfIndex',
-      'textRotation',
-      'vertical',
-      'wrapText',
     ],
   ],
   'Workbook.addCellXf': [
     0,
     [
+      'alignment',
       'applyAlignment',
       'applyBorder',
       'applyFill',
@@ -2941,19 +2934,10 @@ const INPUT_KEYS = Object.freeze({
       'fillIndex',
       'fontIndex',
       'hidden',
-      'horizontal',
-      'indent',
-      'justifyLastLine',
       'locked',
       'numFmtId',
       'quotePrefix',
-      'readingOrder',
-      'relativeIndent',
-      'shrinkToFit',
       'styleXfIndex',
-      'textRotation',
-      'vertical',
-      'wrapText',
     ],
   ],
   'Workbook.addDxf': [0, ['alignment', 'border', 'fill', 'font', 'numberFormat', 'protection']],
@@ -2990,6 +2974,7 @@ const INPUT_KEYS = Object.freeze({
   'Workbook.setCellStyleXf': [
     1,
     [
+      'alignment',
       'applyAlignment',
       'applyBorder',
       'applyFill',
@@ -3000,24 +2985,16 @@ const INPUT_KEYS = Object.freeze({
       'fillIndex',
       'fontIndex',
       'hidden',
-      'horizontal',
-      'indent',
-      'justifyLastLine',
       'locked',
       'numFmtId',
       'quotePrefix',
-      'readingOrder',
-      'relativeIndent',
-      'shrinkToFit',
       'styleXfIndex',
-      'textRotation',
-      'vertical',
-      'wrapText',
     ],
   ],
   'Workbook.setCellXf': [
     1,
     [
+      'alignment',
       'applyAlignment',
       'applyBorder',
       'applyFill',
@@ -3028,19 +3005,10 @@ const INPUT_KEYS = Object.freeze({
       'fillIndex',
       'fontIndex',
       'hidden',
-      'horizontal',
-      'indent',
-      'justifyLastLine',
       'locked',
       'numFmtId',
       'quotePrefix',
-      'readingOrder',
-      'relativeIndent',
-      'shrinkToFit',
       'styleXfIndex',
-      'textRotation',
-      'vertical',
-      'wrapText',
     ],
   ],
   'Workbook.setDefaultFont': [
@@ -3372,6 +3340,32 @@ const INPUT_NESTED_KEYS = Object.freeze({
     right: ['color', 'style'],
     top: ['color', 'style'],
   },
+  'Workbook.addCellStyleXf': {
+    alignment: [
+      'horizontal',
+      'indent',
+      'justifyLastLine',
+      'readingOrder',
+      'relativeIndent',
+      'shrinkToFit',
+      'textRotation',
+      'vertical',
+      'wrapText',
+    ],
+  },
+  'Workbook.addCellXf': {
+    alignment: [
+      'horizontal',
+      'indent',
+      'justifyLastLine',
+      'readingOrder',
+      'relativeIndent',
+      'shrinkToFit',
+      'textRotation',
+      'vertical',
+      'wrapText',
+    ],
+  },
   'Workbook.addDxf': {
     alignment: [
       'horizontal',
@@ -3422,6 +3416,32 @@ const INPUT_NESTED_KEYS = Object.freeze({
     left: ['color', 'style'],
     right: ['color', 'style'],
     top: ['color', 'style'],
+  },
+  'Workbook.setCellStyleXf': {
+    alignment: [
+      'horizontal',
+      'indent',
+      'justifyLastLine',
+      'readingOrder',
+      'relativeIndent',
+      'shrinkToFit',
+      'textRotation',
+      'vertical',
+      'wrapText',
+    ],
+  },
+  'Workbook.setCellXf': {
+    alignment: [
+      'horizontal',
+      'indent',
+      'justifyLastLine',
+      'readingOrder',
+      'relativeIndent',
+      'shrinkToFit',
+      'textRotation',
+      'vertical',
+      'wrapText',
+    ],
   },
   'Workbook.setDxf': {
     alignment: [
@@ -7049,20 +7069,19 @@ const FORMAT_FIELDS = Object.freeze({
   },
   side: { style: enumField(BorderStyle), color: FORMAT_COLOR },
   alignment: {
-    horizontal: enumField(HorizontalAlign),
-    vertical: enumField(VerticalAlign),
-    wrapText: FORMAT_BOOLEAN,
-    shrinkToFit: FORMAT_BOOLEAN,
-    indent: { kind: 'enum', max: 255 },
-    textRotation: { kind: 'rotation' },
-    readingOrder: enumField(ReadingOrder),
-    justifyLastLine: FORMAT_BOOLEAN,
-    relativeIndent: { kind: 'signed' },
+    horizontal: enumField(HorizontalAlign, true),
+    vertical: enumField(VerticalAlign, true),
+    wrapText: FORMAT_FLAG,
+    shrinkToFit: FORMAT_FLAG,
+    indent: { kind: 'enum', max: 255, nullable: true },
+    textRotation: { kind: 'rotation', nullable: true },
+    readingOrder: enumField(ReadingOrder, true),
+    justifyLastLine: FORMAT_FLAG,
+    relativeIndent: { kind: 'signed', nullable: true },
   },
   protection: { locked: FORMAT_BOOLEAN, hidden: FORMAT_BOOLEAN },
 });
 
-const OPTIONAL_XF_FIELDS = Object.freeze(['textRotation', 'indent', 'shrinkToFit', 'readingOrder', 'relativeIndent']);
 const COLOR_TEXT = /^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 const INT32_MAX = 0x7fffffff;
 
@@ -7167,8 +7186,8 @@ function checkCellFormatPatch(patch) {
 const present = (value) => value !== null && value !== undefined;
 
 /**
- * The `CellXfInput` that rebuilds `xf` as `addCellXf` reads it: an absent attribute is `null` or omitted, so the
- * record copies, and an optional attribute is copied only when the record has it.
+ * The `CellXfInput` that rebuilds `xf` as `addCellXf` reads it: an absent attribute or child is `null` or omitted, so
+ * the record copies, and an optional one is copied only when the record has it.
  */
 function cellXfInput(xf) {
   const input = {
@@ -7184,10 +7203,10 @@ function cellXfInput(xf) {
     applyProtection: xf.applyProtection,
     quotePrefix: xf.quotePrefix,
   };
-  for (const key of ['horizontal', 'vertical', 'wrapText', 'justifyLastLine', 'locked', 'hidden']) {
+  for (const key of ['locked', 'hidden']) {
     if (present(xf[key])) input[key] = xf[key];
   }
-  for (const key of OPTIONAL_XF_FIELDS) if (present(xf[key])) input[key] = xf[key];
+  if (present(xf.alignment)) input.alignment = xf.alignment;
   if (present(xf.styleXfIndex)) input.styleXfIndex = xf.styleXfIndex;
   return input;
 }
@@ -7206,16 +7225,16 @@ function cellFormatOf(raw, xf, source) {
     font: raw.getFont(xf.fontIndex),
     fill: raw.getFill(xf.fillIndex),
     border: raw.getBorder(xf.borderIndex),
-    alignment: {
-      horizontal: xf.horizontal ?? HorizontalAlign.General,
-      vertical: xf.vertical ?? VerticalAlign.Bottom,
-      wrapText: xf.wrapText ?? false,
-      shrinkToFit: xf.shrinkToFit ?? false,
-      indent: xf.indent ?? 0,
-      textRotation: xf.textRotation ?? 0,
-      readingOrder: xf.readingOrder ?? ReadingOrder.Context,
-      justifyLastLine: xf.justifyLastLine ?? false,
-      relativeIndent: xf.relativeIndent ?? 0,
+    alignment: xf.alignment ?? {
+      horizontal: null,
+      vertical: null,
+      wrapText: null,
+      shrinkToFit: null,
+      indent: null,
+      textRotation: null,
+      readingOrder: null,
+      justifyLastLine: null,
+      relativeIndent: null,
     },
     protection: { locked: xf.locked ?? true, hidden: xf.hidden ?? false },
   };
@@ -10322,6 +10341,35 @@ function installArityGuards(proto, owner) {
  * else. The table position is that of the A1-free form: a call in the string form of a cell pair
  * (`CELL_ARGS`) or a span (`SPAN_ARGS`) has the record that many arguments earlier.
  */
+/**
+ * `value` with every plain object that has a getter, at any depth, replaced by a copy holding each own property
+ * (enumerable or not; a spread would drop a non-enumerable getter) read once; `value` itself when it has none.
+ */
+function readGettersOnce(value) {
+  if (Array.isArray(value)) {
+    let out = value;
+    value.forEach((item, i) => {
+      const next = readGettersOnce(item);
+      if (next !== item) {
+        if (out === value) out = [...value];
+        out[i] = next;
+      }
+    });
+    return out;
+  }
+  if (!isObject(value) || Object.getPrototypeOf(value) !== Object.prototype) return value;
+  const descriptors = Object.getOwnPropertyDescriptors(value);
+  let changed = false;
+  const copy = {};
+  for (const key of Object.getOwnPropertyNames(value)) {
+    const { get, value: stored } = descriptors[key];
+    const item = get !== undefined ? value[key] : stored;
+    copy[key] = readGettersOnce(item);
+    changed ||= get !== undefined || copy[key] !== item;
+  }
+  return changed ? copy : value;
+}
+
 function installInputGuards(proto, owner) {
   const prefix = `${owner}.`;
   for (const [where, [at]] of Object.entries(INPUT_KEYS)) {
@@ -10340,18 +10388,11 @@ function installInputGuards(proto, owner) {
         for (const [span, , form] of spans ?? []) {
           if (form !== 'single' && typeof args[span] === 'string') position -= 1;
         }
-        // A plain record with getters is copied once, so the check and the call read each getter a single time.
-        const record = args[position];
-        if (
-          isObject(record) &&
-          Object.getPrototypeOf(record) === Object.prototype &&
-          Object.values(Object.getOwnPropertyDescriptors(record)).some((d) => d.get !== undefined)
-        ) {
+        // A record with getters, at any depth, is copied once, so the check and the call read each getter a single time.
+        const record = readGettersOnce(args[position]);
+        if (record !== args[position]) {
           args = [...args];
-          // Own properties, enumerable or not, each read once; a spread would drop a non-enumerable getter.
-          const copy = {};
-          for (const key of Object.getOwnPropertyNames(record)) copy[key] = record[key];
-          args[position] = copy;
+          args[position] = record;
         }
         refuseUnknownInputKeys(where, args[position]);
         return inner.apply(this, args);

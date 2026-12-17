@@ -9,14 +9,11 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <iterator>
 #include <string>
 #include <vector>
 
 #include "c_api/binding_message.h"
 #include "c_api/formulon_c.h"
-#include "io/styles_vocab.h"
-#include "io/xml_utils.h"
 #include "wasm/parts/embind_common.h"
 #include "wasm/parts/workbook.h"
 
@@ -26,13 +23,10 @@ namespace parts {
 
 namespace {
 
-// ---- Differential-format alignment / protection <-> XML -----------------
+// ---- Differential-format protection <-> XML -----------------------------
 //
-// The C record keeps `<alignment/>` and `<protection/>` as serialized XML;
-// the binding projects them to the `Alignment` / `CellProtection` records.
-
-using formulon::io::kHorizontalAlignNames;
-using formulon::io::kVerticalAlignNames;
+// The C record keeps `<protection/>` as serialized XML; the binding projects
+// it to the `CellProtection` record.
 
 /// The value of attribute `name` in the element text `xml`; false when absent.
 bool xml_attribute(const std::string& xml, const std::string& name, std::string* value) {
@@ -52,48 +46,12 @@ bool xml_attribute(const std::string& xml, const std::string& name, std::string*
   return true;
 }
 
-int32_t xml_int(const std::string& xml, const char* name, int32_t dflt) {
-  std::string text;
-  if (!xml_attribute(xml, name, &text) || text.empty()) {
-    return dflt;
-  }
-  return io::parse_xml_i32(text.c_str()).value_or(dflt);
-}
-
 bool xml_flag(const std::string& xml, const char* name, bool dflt) {
   std::string text;
   if (!xml_attribute(xml, name, &text)) {
     return dflt;
   }
   return text == "1" || text == "true";
-}
-
-template <std::size_t N>
-uint32_t xml_name_ordinal(const std::string& xml, const char* name, const char* const (&names)[N], uint32_t dflt) {
-  std::string text;
-  if (!xml_attribute(xml, name, &text)) {
-    return dflt;
-  }
-  for (std::size_t i = 0; i < N; ++i) {
-    if (text == names[i]) {
-      return static_cast<uint32_t>(i);
-    }
-  }
-  return dflt;
-}
-
-emscripten::val dxf_alignment_to_val(const std::string& xml) {
-  emscripten::val o = emscripten::val::object();
-  o.set("horizontal", xml_name_ordinal(xml, "horizontal", kHorizontalAlignNames, 0U));
-  o.set("vertical", xml_name_ordinal(xml, "vertical", kVerticalAlignNames, 2U));
-  o.set("wrapText", xml_flag(xml, "wrapText", false));
-  o.set("shrinkToFit", xml_flag(xml, "shrinkToFit", false));
-  o.set("indent", xml_int(xml, "indent", 0));
-  o.set("textRotation", xml_int(xml, "textRotation", 0));
-  o.set("readingOrder", xml_int(xml, "readingOrder", 0));
-  o.set("justifyLastLine", xml_flag(xml, "justifyLastLine", false));
-  o.set("relativeIndent", xml_int(xml, "relativeIndent", 0));
-  return o;
 }
 
 emscripten::val dxf_protection_to_val(const std::string& xml) {
@@ -103,58 +61,51 @@ emscripten::val dxf_protection_to_val(const std::string& xml) {
   return o;
 }
 
-/// `<alignment .../>` for an `Alignment` record; attributes at their default are left out.
-std::string dxf_alignment_xml(JsNarrowNumericReader& reader, const emscripten::val& a) {
-  const uint8_t horizontal = reader.u8(a, "horizontal", 0U, "alignment.horizontal");
-  const uint8_t vertical = reader.u8(a, "vertical", 2U, "alignment.vertical");
-  if (horizontal >= std::size(kHorizontalAlignNames)) {
-    reader.fail_range("alignment.horizontal", "[0, 7]");
+// ---- Alignment <-> fm_alignment_t ----------------------------------------
+
+/// The `Alignment` record of `a`: a stated attribute carries its value, an omitted one reads `null`.
+emscripten::val js_alignment_record(const fm_alignment_t& a) {
+  emscripten::val o = emscripten::val::object();
+  js_set_present_or_null(o, "horizontal", a.has_horizontal, static_cast<uint32_t>(a.horizontal));
+  js_set_present_or_null(o, "vertical", a.has_vertical, static_cast<uint32_t>(a.vertical));
+  js_set_present_or_null(o, "wrapText", a.has_wrap_text, a.wrap_text != 0);
+  js_set_present_or_null(o, "shrinkToFit", a.has_shrink_to_fit, a.shrink_to_fit != 0);
+  js_set_present_or_null(o, "indent", a.has_indent, a.indent);
+  js_set_present_or_null(o, "textRotation", a.has_text_rotation, a.text_rotation);
+  js_set_present_or_null(o, "readingOrder", a.has_reading_order, static_cast<uint32_t>(a.reading_order));
+  js_set_present_or_null(o, "justifyLastLine", a.has_justify_last_line, a.justify_last_line != 0);
+  js_set_present_or_null(o, "relativeIndent", a.has_relative_indent, a.relative_indent);
+  return o;
+}
+
+/// Reads an `AlignmentInput` into `a`: an omitted or `null` key is an omitted attribute, any other value is stated.
+/// Range checks are the engine's; only the types are checked here.
+void js_pull_alignment(const emscripten::val& record, std::string_view field, fm_alignment_t* a,
+                       JsNarrowNumericReader& reader) {
+  if (!reader.require_object(record, std::string(field).c_str())) {
+    return;
   }
-  if (vertical >= std::size(kVerticalAlignNames)) {
-    reader.fail_range("alignment.vertical", "[0, 4]");
-  }
-  const bool wrap = reader.boolean(a, "wrapText", false, "alignment.wrapText");
-  const bool shrink = reader.boolean(a, "shrinkToFit", false, "alignment.shrinkToFit");
-  const bool justify = reader.boolean(a, "justifyLastLine", false, "alignment.justifyLastLine");
-  const int32_t indent = reader.i32(a, "indent", 0, "alignment.indent");
-  const int32_t rotation = reader.i32(a, "textRotation", 0, "alignment.textRotation");
-  const int32_t order = reader.i32(a, "readingOrder", 0, "alignment.readingOrder");
-  const int32_t relative = reader.i32(a, "relativeIndent", 0, "alignment.relativeIndent");
-  if (!reader.ok()) {
-    return std::string();
-  }
-  std::string xml = "<alignment";
-  const auto text = [&](const char* name, const std::string& value) {
-    xml += ' ' + std::string(name) + "=\"" + value + '"';
+  const auto pull = [&](const char* key, int32_t* has, auto read) {
+    const std::string path = binding::field_path(field, key);
+    const emscripten::val v = reader.value(record, key, path.c_str());
+    *has = js_value_present(v) ? 1 : 0;
+    return read(v, path.c_str());
   };
-  if (horizontal != 0U) {
-    text("horizontal", kHorizontalAlignNames[horizontal]);
-  }
-  if (vertical != 2U) {
-    text("vertical", kVerticalAlignNames[vertical]);
-  }
-  if (rotation != 0) {
-    text("textRotation", std::to_string(rotation));
-  }
-  if (wrap) {
-    text("wrapText", "1");
-  }
-  if (justify) {
-    text("justifyLastLine", "1");
-  }
-  if (shrink) {
-    text("shrinkToFit", "1");
-  }
-  if (indent != 0) {
-    text("indent", std::to_string(indent));
-  }
-  if (relative != 0) {
-    text("relativeIndent", std::to_string(relative));
-  }
-  if (order != 0) {
-    text("readingOrder", std::to_string(order));
-  }
-  return xml + "/>";
+  const auto flag = [&](const emscripten::val& v, const char* path) {
+    return reader.boolean_value(v, false, path) ? 1 : 0;
+  };
+  const auto i32 = [&](const emscripten::val& v, const char* path) { return reader.i32_value(v, 0, path); };
+  a->horizontal = pull("horizontal", &a->has_horizontal, i32);
+  a->vertical = pull("vertical", &a->has_vertical, i32);
+  a->wrap_text = pull("wrapText", &a->has_wrap_text, flag);
+  a->shrink_to_fit = pull("shrinkToFit", &a->has_shrink_to_fit, flag);
+  a->indent = pull("indent", &a->has_indent,
+                   [&](const emscripten::val& v, const char* path) { return reader.u32_value(v, 0U, path); });
+  a->text_rotation = pull("textRotation", &a->has_text_rotation,
+                          [&](const emscripten::val& v, const char* path) { return reader.u32_value(v, 0U, path); });
+  a->reading_order = pull("readingOrder", &a->has_reading_order, i32);
+  a->justify_last_line = pull("justifyLastLine", &a->has_justify_last_line, flag);
+  a->relative_indent = pull("relativeIndent", &a->has_relative_indent, i32);
 }
 
 /// `<protection .../>` for a `CellProtection` record.
@@ -176,47 +127,12 @@ void js_pull_cell_xf(const emscripten::val& record, fm_cell_xf_t* xf, JsNarrowNu
   xf->fill_index = reader.u32(record, "fillIndex", 0U, "fillIndex");
   xf->border_index = reader.u32(record, "borderIndex", 0U, "borderIndex");
   xf->num_fmt_id = reader.u32(record, "numFmtId", 0U, "numFmtId");
-  const emscripten::val horizontal_align = reader.value(record, "horizontal", "horizontal");
-  const emscripten::val vertical_align = reader.value(record, "vertical", "vertical");
-  const emscripten::val wrap_text = reader.value(record, "wrapText", "wrapText");
-  const emscripten::val justify_last_line = reader.value(record, "justifyLastLine", "justifyLastLine");
-  const bool horizontal_align_present = js_value_present(horizontal_align);
-  const bool vertical_align_present = js_value_present(vertical_align);
-  const bool wrap_text_present = js_value_present(wrap_text);
-  const bool justify_last_line_present = js_value_present(justify_last_line);
-  xf->horizontal = reader.i32_value(horizontal_align, 0, "horizontal");
-  xf->vertical = reader.i32_value(vertical_align, 2, "vertical");
-  xf->wrap_text = reader.boolean_value(wrap_text, false, "wrapText") ? 1 : 0;
-  xf->justify_last_line = reader.boolean_value(justify_last_line, false, "justifyLastLine") ? 1 : 0;
   xf->style_xf_index = reader.u32(record, "styleXfIndex", 0U, "styleXfIndex");
-  xf->has_horizontal = horizontal_align_present ? 1 : 0;
-  xf->has_vertical = vertical_align_present ? 1 : 0;
-  xf->has_wrap_text = wrap_text_present ? 1 : 0;
-  xf->has_justify_last_line = justify_last_line_present ? 1 : 0;
-  const emscripten::val text_rotation = reader.value(record, "textRotation", "textRotation");
-  const emscripten::val indent = reader.value(record, "indent", "indent");
-  const emscripten::val relative_indent = reader.value(record, "relativeIndent", "relativeIndent");
-  const emscripten::val shrink_to_fit = reader.value(record, "shrinkToFit", "shrinkToFit");
-  const emscripten::val reading_order = reader.value(record, "readingOrder", "readingOrder");
-  const bool text_rotation_present = js_value_present(text_rotation);
-  const bool indent_present = js_value_present(indent);
-  const bool relative_indent_present = js_value_present(relative_indent);
-  const bool shrink_to_fit_present = js_value_present(shrink_to_fit);
-  const bool reading_order_present = js_value_present(reading_order);
-  xf->text_rotation = reader.u32_value(text_rotation, 0U, "textRotation");
-  xf->indent = reader.u32_value(indent, 0U, "indent");
-  xf->relative_indent = reader.i32_value(relative_indent, 0, "relativeIndent");
-  xf->shrink_to_fit = reader.boolean_value(shrink_to_fit, false, "shrinkToFit") ? 1 : 0;
-  xf->reading_order = reader.i32_value(reading_order, 0, "readingOrder");
-  xf->has_text_rotation = text_rotation_present ? 1 : 0;
-  xf->has_indent = indent_present ? 1 : 0;
-  xf->has_relative_indent = relative_indent_present ? 1 : 0;
-  xf->has_shrink_to_fit = shrink_to_fit_present ? 1 : 0;
-  xf->has_reading_order = reading_order_present ? 1 : 0;
-  const bool has_supplied_alignment = horizontal_align_present || vertical_align_present || wrap_text_present ||
-                                      justify_last_line_present || text_rotation_present || indent_present ||
-                                      relative_indent_present || shrink_to_fit_present || reading_order_present;
-  xf->has_alignment = has_supplied_alignment ? 1 : 0;
+  const emscripten::val alignment = reader.value(record, "alignment", "alignment");
+  if (js_value_present(alignment)) {
+    xf->has_alignment = 1;
+    js_pull_alignment(alignment, "alignment", &xf->alignment, reader);
+  }
 
   xf->apply_number_format = reader.boolean(record, "applyNumberFormat", false, "applyNumberFormat") ? 1 : 0;
   xf->apply_font = reader.boolean(record, "applyFont", false, "applyFont") ? 1 : 0;
@@ -397,10 +313,7 @@ emscripten::val js_cell_xf_record(const fm_cell_xf_t& xf) {
   o.set("fillIndex", xf.fill_index);
   o.set("borderIndex", xf.border_index);
   o.set("numFmtId", xf.num_fmt_id);
-  js_set_present_or_null(o, "horizontal", xf.has_horizontal, static_cast<uint32_t>(xf.horizontal));
-  js_set_present_or_null(o, "vertical", xf.has_vertical, static_cast<uint32_t>(xf.vertical));
-  js_set_present_or_null(o, "wrapText", xf.has_wrap_text, xf.wrap_text != 0);
-  js_set_present_or_null(o, "justifyLastLine", xf.has_justify_last_line, xf.justify_last_line != 0);
+  o.set("alignment", xf.has_alignment != 0 ? js_alignment_record(xf.alignment) : emscripten::val::null());
   o.set("applyNumberFormat", xf.apply_number_format != 0);
   o.set("applyFont", xf.apply_font != 0);
   o.set("applyFill", xf.apply_fill != 0);
@@ -415,14 +328,6 @@ emscripten::val js_cell_xf_record(const fm_cell_xf_t& xf) {
   return o;
 }
 
-void js_set_cell_xf_alignment(const fm_cell_xf_t& xf, emscripten::val* object) {
-  js_set_present_or_null(*object, "textRotation", xf.has_text_rotation, xf.text_rotation);
-  js_set_present_or_null(*object, "indent", xf.has_indent, xf.indent);
-  js_set_present_or_null(*object, "relativeIndent", xf.has_relative_indent, xf.relative_indent);
-  js_set_present_or_null(*object, "shrinkToFit", xf.has_shrink_to_fit, xf.shrink_to_fit != 0);
-  js_set_present_or_null(*object, "readingOrder", xf.has_reading_order, xf.reading_order);
-}
-
 // Builds the `getCellXf` / `getCellStyleXf` record from the C call's status
 // and xf; `undefined` after recording the failure.
 emscripten::val js_cell_xf_result(fm_status_t rc, const fm_cell_xf_t& xf) {
@@ -431,7 +336,6 @@ emscripten::val js_cell_xf_result(fm_status_t rc, const fm_cell_xf_t& xf) {
   }
   emscripten::val o = js_cell_xf_record(xf);
   o.set("styleXfIndex", xf.style_xf_index);
-  js_set_cell_xf_alignment(xf, &o);
   return o;
 }
 
@@ -548,8 +452,7 @@ emscripten::val JsWorkbook::getDxf(uint32_t dxf_index) const {
   o.set("fill", d.has_fill != 0 ? js_fill_record(d.fill) : emscripten::val::null());
   o.set("border", d.has_border != 0 ? js_border_record(d.border) : emscripten::val::null());
   o.set("numberFormat", js_cstr_nullable(d.number_format));
-  o.set("alignment", d.alignment_xml != nullptr && d.alignment_xml[0] != '\0' ? dxf_alignment_to_val(d.alignment_xml)
-                                                                              : emscripten::val::null());
+  o.set("alignment", d.has_alignment != 0 ? js_alignment_record(d.alignment) : emscripten::val::null());
   o.set("protection", d.protection_xml != nullptr && d.protection_xml[0] != '\0'
                           ? dxf_protection_to_val(d.protection_xml)
                           : emscripten::val::null());
@@ -703,7 +606,6 @@ namespace {
 struct DxfStore {
   std::string font_name;
   std::string num_fmt_code;
-  std::string alignment_xml;
   std::string protection_xml;
   std::vector<fm_gradient_stop_t> fill_stops;
 };
@@ -731,13 +633,13 @@ void pull_dxf(JsNarrowNumericReader& reader, const emscripten::val& rec, DxfStor
 
   const emscripten::val alignment = reader.value(rec, "alignment", "alignment");
   if (js_value_present(alignment)) {
-    store.alignment_xml = dxf_alignment_xml(reader, alignment);
+    dxf.has_alignment = 1;
+    js_pull_alignment(alignment, "alignment", &dxf.alignment, reader);
   }
   const emscripten::val protection = reader.value(rec, "protection", "protection");
   if (js_value_present(protection)) {
     store.protection_xml = dxf_protection_xml(reader, protection);
   }
-  dxf.alignment_xml = store.alignment_xml.c_str();
   dxf.protection_xml = store.protection_xml.c_str();
 }
 
@@ -900,16 +802,16 @@ void format_border(PatchReader& reader, const emscripten::val& border, fm_border
 
 void format_alignment(PatchReader& reader, const emscripten::val& alignment, fm_alignment_patch_t* p) {
   const std::string_view g = "alignment";
-  format_enum(reader, alignment, g, "horizontal", false, &p->horizontal_op, &p->horizontal);
-  format_enum(reader, alignment, g, "vertical", false, &p->vertical_op, &p->vertical);
-  format_flag(reader, alignment, g, "wrapText", false, &p->wrap_text_op, &p->wrap_text);
-  format_flag(reader, alignment, g, "shrinkToFit", false, &p->shrink_to_fit_op, &p->shrink_to_fit);
-  js_patch_u32(reader, alignment, "indent", "alignment.indent", false, &p->indent_op, &p->indent);
-  js_patch_u32(reader, alignment, "textRotation", "alignment.textRotation", false, &p->text_rotation_op,
+  format_enum(reader, alignment, g, "horizontal", true, &p->horizontal_op, &p->horizontal);
+  format_enum(reader, alignment, g, "vertical", true, &p->vertical_op, &p->vertical);
+  format_flag(reader, alignment, g, "wrapText", true, &p->wrap_text_op, &p->wrap_text);
+  format_flag(reader, alignment, g, "shrinkToFit", true, &p->shrink_to_fit_op, &p->shrink_to_fit);
+  js_patch_u32(reader, alignment, "indent", "alignment.indent", true, &p->indent_op, &p->indent);
+  js_patch_u32(reader, alignment, "textRotation", "alignment.textRotation", true, &p->text_rotation_op,
                &p->text_rotation);
-  format_enum(reader, alignment, g, "readingOrder", false, &p->reading_order_op, &p->reading_order);
-  format_flag(reader, alignment, g, "justifyLastLine", false, &p->justify_last_line_op, &p->justify_last_line);
-  js_patch_int(reader, alignment, "relativeIndent", "alignment.relativeIndent", false, &p->relative_indent_op,
+  format_enum(reader, alignment, g, "readingOrder", true, &p->reading_order_op, &p->reading_order);
+  format_flag(reader, alignment, g, "justifyLastLine", true, &p->justify_last_line_op, &p->justify_last_line);
+  js_patch_int(reader, alignment, "relativeIndent", "alignment.relativeIndent", true, &p->relative_indent_op,
                &p->relative_indent);
 }
 

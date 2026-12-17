@@ -20,6 +20,8 @@ from formulon import (
     Fill,
     Font,
     HorizontalAlign,
+    InvalidArgumentError,
+    ReadingOrder,
     VerticalAlign,
     Workbook,
 )
@@ -49,15 +51,15 @@ class StyleTests(unittest.TestCase):
                     fill_index=fill,
                     border_index=border,
                     num_fmt_id=nf,
-                    horizontal=None,
-                    vertical=VerticalAlign.TOP,
-                    wrap_text=None,
-                    text_rotation=255,
-                    indent=0,
-                    relative_indent=-3,
-                    shrink_to_fit=False,
-                    reading_order=0,
-                    justify_last_line=True,
+                    alignment=Alignment(
+                        vertical=VerticalAlign.TOP,
+                        text_rotation=255,
+                        indent=0,
+                        relative_indent=-3,
+                        shrink_to_fit=False,
+                        reading_order=0,
+                        justify_last_line=True,
+                    ),
                 )
             )
             wb.sheet(0).ooxml.set_cell_xf_index(0, 0, xf)
@@ -65,15 +67,16 @@ class StyleTests(unittest.TestCase):
             resolved = wb.ooxml.get_cell_xf(xf)
             self.assertEqual(resolved.font_index, fi)
             self.assertEqual(resolved.num_fmt_id, nf)
-            self.assertEqual(resolved.text_rotation, 255)
-            self.assertEqual(resolved.indent, 0)
-            self.assertEqual(resolved.relative_indent, -3)
-            self.assertIs(resolved.shrink_to_fit, False)
-            self.assertEqual(resolved.reading_order, 0)
-            self.assertIs(resolved.justify_last_line, True)
-            self.assertIsNone(resolved.horizontal)
-            self.assertEqual(resolved.vertical, 0)
-            self.assertIsNone(resolved.wrap_text)
+            align = resolved.alignment
+            self.assertEqual(align.text_rotation, 255)
+            self.assertEqual(align.indent, 0)
+            self.assertEqual(align.relative_indent, -3)
+            self.assertIs(align.shrink_to_fit, False)
+            self.assertEqual(align.reading_order, 0)
+            self.assertIs(align.justify_last_line, True)
+            self.assertIsNone(align.horizontal)
+            self.assertEqual(align.vertical, 0)
+            self.assertIsNone(align.wrap_text)
             self.assertEqual(wb.ooxml.add_cell_xf(input_of(resolved)), xf)
 
             omitted = wb.ooxml.add_cell_xf(
@@ -82,13 +85,9 @@ class StyleTests(unittest.TestCase):
                     fill_index=fill,
                     border_index=border,
                     num_fmt_id=nf,
-                    horizontal=None,
-                    vertical=None,
-                    wrap_text=None,
                 )
             )
-            got = wb.ooxml.get_cell_xf(omitted)
-            self.assertEqual((got.horizontal, got.vertical, got.wrap_text), (None, None, None))
+            self.assertIsNone(wb.ooxml.get_cell_xf(omitted).alignment)
 
             stated = wb.ooxml.add_cell_xf(
                 CellXfInput(
@@ -96,13 +95,11 @@ class StyleTests(unittest.TestCase):
                     fill_index=fill,
                     border_index=border,
                     num_fmt_id=nf,
-                    horizontal=0,
-                    vertical=2,
-                    wrap_text=False,
+                    alignment=Alignment(horizontal=0, vertical=2, wrap_text=False),
                 )
             )
             self.assertNotEqual(stated, omitted)
-            got = wb.ooxml.get_cell_xf(stated)
+            got = wb.ooxml.get_cell_xf(stated).alignment
             self.assertEqual((got.horizontal, got.vertical, got.wrap_text), (0, 2, False))
 
     def test_font_vert_align_roundtrip_is_the_identity(self) -> None:
@@ -198,6 +195,89 @@ class StyleTests(unittest.TestCase):
                 self.assertEqual(reloaded_protection.protection, protection)
                 self.assertEqual(reloaded.ooxml.add_dxf(reloaded_alignment), alignment_rule.dxf_index)
                 self.assertEqual(reloaded.ooxml.add_dxf(reloaded_protection), protection_rule.dxf_index)
+
+    def test_a_stated_default_stays_stated_in_a_dxf_and_a_cell_xf(self) -> None:
+        stated = Alignment(horizontal=HorizontalAlign.GENERAL)
+        with Workbook.create_default() as wb:
+            dxf = wb.ooxml.get_dxf(wb.ooxml.add_dxf(DxfInput(alignment=stated)))
+            self.assertEqual(dxf.alignment, stated)
+            self.assertIs(dxf.alignment.horizontal, HorizontalAlign.GENERAL)
+            xf = wb.ooxml.get_cell_xf(
+                wb.ooxml.add_cell_xf(
+                    CellXfInput(font_index=0, fill_index=0, border_index=0, num_fmt_id=0, alignment=stated)
+                )
+            )
+            self.assertEqual(xf.alignment, stated)
+            self.assertIsNone(xf.alignment.vertical)
+
+    def test_an_empty_alignment_reads_back_with_every_attribute_none(self) -> None:
+        with Workbook.create_default() as wb:
+            dxf = wb.ooxml.get_dxf(wb.ooxml.add_dxf(DxfInput(alignment=Alignment())))
+            self.assertEqual(dxf.alignment, Alignment())
+            xf = wb.ooxml.get_cell_xf(
+                wb.ooxml.add_cell_xf(
+                    CellXfInput(font_index=0, fill_index=0, border_index=0, num_fmt_id=0, alignment=Alignment())
+                )
+            )
+            self.assertEqual(xf.alignment, Alignment())
+            for name in Alignment.__dataclass_fields__:
+                self.assertIsNone(getattr(xf.alignment, name))
+
+    def test_a_flat_alignment_keyword_is_a_type_error(self) -> None:
+        with self.assertRaises(TypeError):
+            CellXfInput(font_index=0, fill_index=0, border_index=0, num_fmt_id=0, wrap_text=True)  # type: ignore[call-arg]
+
+    def test_an_out_of_range_reading_order_is_refused(self) -> None:
+        with Workbook.create_default() as wb:
+            with self.assertRaises(InvalidArgumentError):
+                wb.ooxml.add_dxf(DxfInput(alignment=Alignment(reading_order=3)))  # type: ignore[arg-type]
+            with self.assertRaises(InvalidArgumentError):
+                wb.ooxml.add_cell_xf(
+                    CellXfInput(
+                        font_index=0,
+                        fill_index=0,
+                        border_index=0,
+                        num_fmt_id=0,
+                        alignment=Alignment(reading_order=3),  # type: ignore[arg-type]
+                    )
+                )
+
+    def test_an_alignment_patch_clears_a_stated_attribute(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            ws.update_cell_format("B2", alignment={"horizontal": HorizontalAlign.CENTER, "wrap_text": True})
+            self.assertEqual(ws.get_cell_format("B2").alignment.horizontal, HorizontalAlign.CENTER)
+            ws.update_cell_format("B2", alignment={"horizontal": None})
+            stated = ws.get_cell_format("B2").alignment
+            self.assertIsNone(stated.horizontal)
+            self.assertIs(stated.wrap_text, True)
+
+    def test_a_read_alignment_passed_back_copies_it_exactly(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            ws.update_cell_format(
+                "A1", alignment={"vertical": VerticalAlign.TOP, "reading_order": ReadingOrder.CONTEXT}
+            )
+            ws.update_cell_format("C3", alignment={"horizontal": HorizontalAlign.RIGHT})
+            ws.update_cell_format("C3", alignment=ws.get_cell_format("A1").alignment)
+            self.assertEqual(ws.get_cell_format("C3").alignment, ws.get_cell_format("A1").alignment)
+            self.assertIsNone(ws.get_cell_format("C3").alignment.horizontal)
+
+    def test_a_clear_only_patch_neither_states_apply_alignment_nor_leaves_an_element(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+
+            def xf_of(cell: str):
+                return wb.ooxml.get_cell_xf(ws.ooxml.get_effective_style(cell).xf_index)
+
+            ws.update_cell_format("A1", alignment={"horizontal": None})
+            self.assertFalse(xf_of("A1").apply_alignment)
+            self.assertIsNone(xf_of("A1").alignment)
+            self.assertEqual(ws.get_cell_format("A1").alignment, Alignment())
+
+            ws.update_cell_format("B2", alignment={"horizontal": HorizontalAlign.CENTER})
+            ws.update_cell_format("B2", alignment={"horizontal": None})
+            self.assertIsNone(xf_of("B2").alignment)
 
     def test_selector_colours_survive_get_add_identity_and_save_load(self) -> None:
         theme = Color(kind=2, theme=3, tint=16383 / 32767)

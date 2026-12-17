@@ -637,6 +637,50 @@ TEST(StylesReader, GradientStopsAtTheCeilingLoadAndPastItFailTheLoad) {
   }
 }
 
+TEST(StylesReader, AlignmentFragmentReadsBackThroughTheWriterElement) {
+  CellXf read;
+  ASSERT_TRUE(read_alignment_xml("<alignment wrapText=\"true\" textRotation=\"255\" horizontal=\"center\"/>", &read));
+  EXPECT_TRUE(read.has_alignment);
+  EXPECT_TRUE(read.has_horizontal_align);
+  EXPECT_EQ(read.horizontal_align, 2U);
+  EXPECT_TRUE(read.has_wrap_text);
+  EXPECT_TRUE(read.wrap_text);
+  EXPECT_TRUE(read.has_text_rotation);
+  EXPECT_EQ(read.text_rotation, 255U);
+  EXPECT_FALSE(read.has_vertical_align);
+  std::string element;
+  append_alignment_element(element, read);
+  EXPECT_EQ(element, "<alignment horizontal=\"center\" wrapText=\"1\" textRotation=\"255\"/>");
+
+  CellXf empty;
+  ASSERT_TRUE(read_alignment_xml("<alignment/>", &empty));
+  EXPECT_TRUE(empty.has_alignment);
+  element.clear();
+  append_alignment_element(element, empty);
+  EXPECT_EQ(element, "<alignment/>");
+}
+
+TEST(StylesReader, AlignmentFragmentSkipsWhatItCannotHold) {
+  // Out of range: the attribute reads as omitted, the rest is kept.
+  CellXf ranged;
+  EXPECT_FALSE(read_alignment_xml("<alignment indent=\"256\" vertical=\"top\"/>", &ranged));
+  EXPECT_TRUE(ranged.has_alignment);
+  EXPECT_FALSE(ranged.has_indent);
+  EXPECT_EQ(ranged.indent, 0U);
+  EXPECT_TRUE(ranged.has_vertical_align);
+  EXPECT_EQ(ranged.vertical_align, 0U);
+
+  CellXf malformed;
+  EXPECT_FALSE(read_alignment_xml("<alignment horizontal=\" center\"/>", &malformed));
+  EXPECT_FALSE(malformed.has_horizontal_align);
+  CellXf unknown;
+  EXPECT_FALSE(read_alignment_xml("<alignment mystery=\"1\"/>", &unknown));
+  EXPECT_TRUE(unknown.has_alignment);
+  CellXf other;
+  EXPECT_FALSE(read_alignment_xml("<protection locked=\"0\"/>", &other));
+  EXPECT_FALSE(other.has_alignment);
+}
+
 }  // namespace
 }  // namespace io
 }  // namespace formulon

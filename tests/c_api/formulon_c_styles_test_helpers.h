@@ -26,29 +26,27 @@ static_assert(offsetof(fm_cell_xf_t, font_index) == 0U, "fm_cell_xf_t.font_index
 static_assert(offsetof(fm_cell_xf_t, fill_index) == 4U, "fm_cell_xf_t.fill_index offset changed");
 static_assert(offsetof(fm_cell_xf_t, border_index) == 8U, "fm_cell_xf_t.border_index offset changed");
 static_assert(offsetof(fm_cell_xf_t, num_fmt_id) == 12U, "fm_cell_xf_t.num_fmt_id offset changed");
-static_assert(offsetof(fm_cell_xf_t, horizontal) == 16U, "fm_cell_xf_t.horizontal offset changed");
-static_assert(offsetof(fm_cell_xf_t, vertical) == 20U, "fm_cell_xf_t.vertical offset changed");
-static_assert(offsetof(fm_cell_xf_t, wrap_text) == 24U, "fm_cell_xf_t.wrap_text offset changed");
-static_assert(offsetof(fm_cell_xf_t, justify_last_line) == 28U, "fm_cell_xf_t.justify_last_line offset changed");
-static_assert(offsetof(fm_cell_xf_t, style_xf_index) == 32U, "fm_cell_xf_t.style_xf_index offset changed");
-static_assert(offsetof(fm_cell_xf_t, has_alignment) == 36U, "fm_cell_xf_t.has_alignment offset changed");
-static_assert(offsetof(fm_cell_xf_t, has_text_rotation) == 40U, "fm_cell_xf_t.has_text_rotation offset changed");
-static_assert(offsetof(fm_cell_xf_t, reading_order) == 76U, "fm_cell_xf_t.reading_order offset changed");
-static_assert(offsetof(fm_cell_xf_t, has_horizontal) == 80U, "fm_cell_xf_t.has_horizontal offset changed");
-static_assert(offsetof(fm_cell_xf_t, has_vertical) == 84U, "fm_cell_xf_t.has_vertical offset changed");
-static_assert(offsetof(fm_cell_xf_t, has_wrap_text) == 88U, "fm_cell_xf_t.has_wrap_text offset changed");
-static_assert(offsetof(fm_cell_xf_t, has_justify_last_line) == 92U,
-              "fm_cell_xf_t.has_justify_last_line offset changed");
+static_assert(offsetof(fm_cell_xf_t, style_xf_index) == 16U, "fm_cell_xf_t.style_xf_index offset changed");
+static_assert(offsetof(fm_cell_xf_t, has_alignment) == 20U, "fm_cell_xf_t.has_alignment offset changed");
+static_assert(offsetof(fm_cell_xf_t, alignment) == 24U, "fm_cell_xf_t.alignment offset changed");
 static_assert(offsetof(fm_cell_xf_t, apply_number_format) == 96U, "fm_cell_xf_t.apply_number_format offset changed");
+static_assert(offsetof(fm_cell_xf_t, apply_font) == 100U, "fm_cell_xf_t.apply_font offset changed");
+static_assert(offsetof(fm_cell_xf_t, apply_fill) == 104U, "fm_cell_xf_t.apply_fill offset changed");
+static_assert(offsetof(fm_cell_xf_t, apply_border) == 108U, "fm_cell_xf_t.apply_border offset changed");
+static_assert(offsetof(fm_cell_xf_t, apply_alignment) == 112U, "fm_cell_xf_t.apply_alignment offset changed");
+static_assert(offsetof(fm_cell_xf_t, apply_protection) == 116U, "fm_cell_xf_t.apply_protection offset changed");
 static_assert(offsetof(fm_cell_xf_t, quote_prefix) == 120U, "fm_cell_xf_t.quote_prefix offset changed");
 static_assert(offsetof(fm_cell_xf_t, has_protection) == 124U, "fm_cell_xf_t.has_protection offset changed");
+static_assert(offsetof(fm_cell_xf_t, locked) == 128U, "fm_cell_xf_t.locked offset changed");
 static_assert(offsetof(fm_cell_xf_t, hidden) == 132U, "fm_cell_xf_t.hidden offset changed");
-static_assert(sizeof(fm_dxf_t) == (sizeof(void*) == 4U ? 448U : 464U), "fm_dxf_t ABI layout changed");
+static_assert(sizeof(fm_dxf_t) == (sizeof(void*) == 4U ? 520U : 536U), "fm_dxf_t ABI layout changed");
 static_assert(offsetof(fm_dxf_t, number_format) == (sizeof(void*) == 4U ? 432U : 440U),
               "fm_dxf_t.number_format offset changed");
-static_assert(offsetof(fm_dxf_t, alignment_xml) == (sizeof(void*) == 4U ? 436U : 448U),
-              "fm_dxf_t.alignment_xml offset changed");
-static_assert(offsetof(fm_dxf_t, protection_xml) == (sizeof(void*) == 4U ? 440U : 456U),
+static_assert(offsetof(fm_dxf_t, has_alignment) == (sizeof(void*) == 4U ? 436U : 448U),
+              "fm_dxf_t.has_alignment offset changed");
+static_assert(offsetof(fm_dxf_t, alignment) == (sizeof(void*) == 4U ? 440U : 452U),
+              "fm_dxf_t.alignment offset changed");
+static_assert(offsetof(fm_dxf_t, protection_xml) == (sizeof(void*) == 4U ? 512U : 528U),
               "fm_dxf_t.protection_xml offset changed");
 static_assert(sizeof(fm_font_t) == 128U, "fm_font_t ABI layout changed");
 static_assert(sizeof(fm_fill_t) == (sizeof(void*) == 4U ? 112U : 120U), "fm_fill_t ABI layout changed");

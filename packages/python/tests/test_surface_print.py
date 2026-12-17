@@ -5,6 +5,7 @@ from __future__ import annotations
 import unittest
 
 from formulon import (
+    Alignment,
     CellRect,
     CellXfInput,
     ColumnBreak,
@@ -314,9 +315,7 @@ class PrintSettingsTests(unittest.TestCase):
                     fill_index=0,
                     border_index=0,
                     num_fmt_id=0,
-                    horizontal=0,
-                    vertical=2,
-                    wrap_text=True,
+                    alignment=Alignment(horizontal=0, vertical=2, wrap_text=True),
                 )
             )
             wb.sheet(0).ooxml.set_range_xf_index(CellRect(0, 0, 2, 2), xf)
@@ -326,9 +325,7 @@ class PrintSettingsTests(unittest.TestCase):
 
     def test_a_partial_rect_past_134217728_cells_is_a_security_error_and_changes_nothing(self) -> None:
         with Workbook.create_default() as wb:
-            xf = wb.ooxml.add_cell_xf(
-                CellXfInput(font_index=0, fill_index=0, border_index=0, num_fmt_id=2, wrap_text=None)
-            )
+            xf = wb.ooxml.add_cell_xf(CellXfInput(font_index=0, fill_index=0, border_index=0, num_fmt_id=2))
             ooxml = wb.sheet(0).ooxml
             ooxml.set_range_xf_index("A1:Z100000", xf)
             self.assertEqual(ooxml.get_cell_xf_index("Z100000"), xf)
@@ -343,9 +340,7 @@ class PrintSettingsTests(unittest.TestCase):
 
     def test_a_remap_target_past_the_xf_table_is_an_index_error_and_changes_nothing(self) -> None:
         with Workbook.create_default() as wb:
-            xf = wb.ooxml.add_cell_xf(
-                CellXfInput(font_index=0, fill_index=0, border_index=0, num_fmt_id=2, wrap_text=None)
-            )
+            xf = wb.ooxml.add_cell_xf(CellXfInput(font_index=0, fill_index=0, border_index=0, num_fmt_id=2))
             ooxml = wb.sheet(0).ooxml
             ooxml.set_range_xf_index("A1:B2", xf)
             past = len(wb.ooxml.list_cell_xfs())
@@ -356,9 +351,7 @@ class PrintSettingsTests(unittest.TestCase):
 
     def test_restore_range_xfs_refuses_bytes_that_are_not_a_capture(self) -> None:
         with Workbook.create_default() as wb:
-            xf = wb.ooxml.add_cell_xf(
-                CellXfInput(font_index=0, fill_index=0, border_index=0, num_fmt_id=2, wrap_text=None)
-            )
+            xf = wb.ooxml.add_cell_xf(CellXfInput(font_index=0, fill_index=0, border_index=0, num_fmt_id=2))
             ooxml = wb.sheet(0).ooxml
             ooxml.set_range_xf_index("A1:B2", xf)
             with self.assertRaises(InvalidArgumentError):
@@ -367,9 +360,7 @@ class PrintSettingsTests(unittest.TestCase):
 
     def test_set_range_xf_index_to_zero_over_a_partial_rect_leaves_no_listed_cell(self) -> None:
         with Workbook.create_default() as wb:
-            xf = wb.ooxml.add_cell_xf(
-                CellXfInput(font_index=0, fill_index=0, border_index=0, num_fmt_id=2, wrap_text=None)
-            )
+            xf = wb.ooxml.add_cell_xf(CellXfInput(font_index=0, fill_index=0, border_index=0, num_fmt_id=2))
             ooxml = wb.sheet(0).ooxml
             ooxml.set_range_xf_index("A1:C3", xf)
             ooxml.set_range_xf_index("A1:C3", 0)

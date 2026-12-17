@@ -275,15 +275,100 @@ describe('a record a getter returns is accepted by the matching setter', () => {
     });
   });
 
-  it('a cell XF read back is found again, and a minimal one reads absent alignment', () => {
+  it('a cell XF read back is found again, and a minimal one reads no alignment', () => {
     withSheet((_ws, wb) => {
       const ooxml = wb.ooxml;
-      const index = ooxml.addCellXf({ fontIndex: 0, fillIndex: 0, borderIndex: 0, numFmtId: 0, horizontal: 2 });
+      const index = ooxml.addCellXf({
+        fontIndex: 0,
+        fillIndex: 0,
+        borderIndex: 0,
+        numFmtId: 0,
+        alignment: { horizontal: 2 },
+      });
       assert.equal(ooxml.addCellXf(ooxml.getCellXf(index)), index);
       const minimal = ooxml.addCellXf({ fontIndex: 0, fillIndex: 0, borderIndex: 0, numFmtId: 0 });
       const xf = ooxml.getCellXf(minimal);
-      assert.equal(xf.horizontal, null);
-      assert.equal(xf.vertical, null);
+      assert.equal(xf.alignment, null);
+    });
+  });
+
+  const ALIGNMENT_KEYS = [
+    'horizontal',
+    'vertical',
+    'wrapText',
+    'shrinkToFit',
+    'indent',
+    'textRotation',
+    'readingOrder',
+    'justifyLastLine',
+    'relativeIndent',
+  ];
+  const allNull = Object.fromEntries(ALIGNMENT_KEYS.map((key) => [key, null]));
+  const XF_BASE = { fontIndex: 0, fillIndex: 0, borderIndex: 0, numFmtId: 0 };
+
+  it('an alignment attribute stated at its schema default stays stated, an omitted one reads null', () => {
+    withSheet((_ws, wb) => {
+      const { ooxml } = wb;
+      const xf = ooxml.getCellXf(ooxml.addCellXf({ ...XF_BASE, alignment: { horizontal: f.HorizontalAlign.General } }));
+      assert.equal(xf.alignment.horizontal, f.HorizontalAlign.General);
+      assert.equal(xf.alignment.vertical, null);
+      assert.equal(xf.alignment.wrapText, null);
+      const dxf = ooxml.getDxf(ooxml.addDxf({ alignment: { horizontal: 0, wrapText: false, indent: null } }));
+      assert.equal(dxf.alignment.horizontal, 0);
+      assert.equal(dxf.alignment.wrapText, false);
+      assert.equal(dxf.alignment.indent, null);
+      assert.equal(dxf.alignment.vertical, null);
+      assert.equal(ooxml.addDxf(dxf), ooxml.addDxf({ alignment: { horizontal: 0, wrapText: false } }));
+    });
+  });
+
+  it('an empty alignment is a present alignment whose nine fields read null', () => {
+    withSheet((_ws, wb) => {
+      const { ooxml } = wb;
+      const index = ooxml.addCellXf({ ...XF_BASE, alignment: {} });
+      assert.notEqual(index, ooxml.addCellXf(XF_BASE));
+      assert.deepEqual(plain(ooxml.getCellXf(index).alignment), allNull);
+      assert.deepEqual(plain(ooxml.getDxf(ooxml.addDxf({ alignment: {} })).alignment), allNull);
+    });
+  });
+
+  it('a cell format reports the alignment it states and null for every attribute it does not', () => {
+    withSheet((ws) => {
+      assert.deepEqual(plain(ws.getCellFormat('A1').alignment), allNull);
+      ws.updateCellFormat('A1', { alignment: { wrapText: true } });
+      assert.deepEqual(plain(ws.getCellFormat('A1').alignment), { ...allNull, wrapText: true });
+    });
+  });
+
+  it('an alignment attribute on a flat cell XF key is a TypeError and a value out of range is InvalidArgument', () => {
+    withSheet((_ws, wb) => {
+      const { ooxml } = wb;
+      expectTypeError(() => ooxml.addCellXf({ ...XF_BASE, wrapText: true }));
+      expectTypeError(() => ooxml.addCellXf({ ...XF_BASE, alignment: { wrapText: 1 } }));
+      expectInvalid(() => ooxml.addCellXf({ ...XF_BASE, alignment: { readingOrder: 3 } }));
+      expectInvalid(() => ooxml.addDxf({ alignment: { readingOrder: 3 } }));
+    });
+  });
+
+  it('a null alignment patch key clears the attribute, and a clear alone does not apply the alignment', () => {
+    withSheet((ws, wb) => {
+      const xfOf = (cell) => wb.ooxml.getCellXf(ws.ooxml.getEffectiveStyle(cell).xfIndex);
+      ws.updateCellFormat('A1', { alignment: { horizontal: f.HorizontalAlign.Center } });
+      assert.equal(xfOf('A1').alignment.horizontal, f.HorizontalAlign.Center);
+      ws.updateCellFormat('A1', { alignment: { horizontal: null } });
+      assert.equal(ws.getCellFormat('A1').alignment.horizontal, null);
+      assert.equal(xfOf('A1').alignment, null);
+
+      ws.updateCellFormat('B1', { font: { bold: true } });
+      ws.updateCellFormat('B1', { alignment: { horizontal: null } });
+      assert.equal(xfOf('B1').applyAlignment, false);
+      assert.equal(xfOf('B1').alignment, null);
+
+      ws.updateCellFormat('C1', { alignment: { indent: 2, horizontal: f.HorizontalAlign.Left } });
+      ws.updateCellFormat('D1', ws.getCellFormat('C1'));
+      assert.deepEqual(plain(ws.getCellFormat('D1').alignment), plain(ws.getCellFormat('C1').alignment));
+      ws.updateCellFormat('D1', { alignment: ws.getCellFormat('B1').alignment });
+      assert.deepEqual(plain(ws.getCellFormat('D1').alignment), allNull);
     });
   });
 

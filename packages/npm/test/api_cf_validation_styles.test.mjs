@@ -730,11 +730,11 @@ describe('the ooxml style tables overwrite a record in place', () => {
       const record = wb.ooxml.getCellXf(index);
       wb.ooxml.setCellXf(index, record);
       assert.deepEqual(wb.ooxml.getCellXf(index), record);
-      wb.ooxml.setCellXf(index, { ...record, fillIndex: fill, applyFill: true, wrapText: true });
+      wb.ooxml.setCellXf(index, { ...record, fillIndex: fill, applyFill: true, alignment: { wrapText: true } });
       const changed = wb.ooxml.getCellXf(index);
       assert.equal(changed.fillIndex, fill);
       assert.equal(changed.applyFill, true);
-      assert.equal(changed.wrapText, true);
+      assert.equal(changed.alignment.wrapText, true);
     });
   });
 

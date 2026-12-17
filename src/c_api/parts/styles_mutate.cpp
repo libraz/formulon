@@ -20,6 +20,7 @@
 #include "c_api/parts/struct_v1_sizes.h"
 #include "c_api/parts/styles_records.h"
 #include "font_completion.h"
+#include "io/styles_reader.h"
 #include "io/styles_writer.h"
 #include "io/theme_part.h"
 #include "sheet_name.h"
@@ -30,6 +31,7 @@
 
 using formulon::effective_num_fmt;
 using formulon::c_api::parts::add_num_fmt_code;
+using formulon::c_api::parts::alignment_from_c;
 using formulon::c_api::parts::append_custom_num_fmt;
 using formulon::c_api::parts::border_key;
 using formulon::c_api::parts::check_cell_xf_index;
@@ -49,10 +51,6 @@ using formulon::c_api::parts::find_or_append_record;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::font_key;
 using formulon::c_api::parts::invalid_argument;
-using formulon::c_api::parts::kLastReadingOrder;
-using formulon::c_api::parts::kMaxIndent;
-using formulon::c_api::parts::kMaxTextRotation;
-using formulon::c_api::parts::kVerticalTextRotation;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::num_fmt_id_known;
@@ -94,6 +92,51 @@ formulon::ColorSpec color_from_c(fm_color_t src, std::uint32_t* out_argb) {
 }
 
 /// A stated font size is `1..409` points, Excel's font-size box range.
+void alignment_from_c(const fm_alignment_t& src, formulon::CellXf* out) {
+  out->has_horizontal_align = src.has_horizontal != 0;
+  out->horizontal_align = out->has_horizontal_align ? static_cast<std::uint8_t>(src.horizontal) : 0U;
+  out->has_vertical_align = src.has_vertical != 0;
+  out->vertical_align = out->has_vertical_align ? static_cast<std::uint8_t>(src.vertical) : 2U;
+  out->has_wrap_text = src.has_wrap_text != 0;
+  out->wrap_text = out->has_wrap_text && src.wrap_text != 0;
+  out->has_shrink_to_fit = src.has_shrink_to_fit != 0;
+  out->shrink_to_fit = out->has_shrink_to_fit && src.shrink_to_fit != 0;
+  out->has_indent = src.has_indent != 0;
+  out->indent = out->has_indent ? src.indent : 0U;
+  out->has_text_rotation = src.has_text_rotation != 0;
+  out->text_rotation = out->has_text_rotation ? src.text_rotation : 0U;
+  out->has_reading_order = src.has_reading_order != 0;
+  out->reading_order = out->has_reading_order ? static_cast<std::uint32_t>(src.reading_order) : 0U;
+  out->has_justify_last_line = src.has_justify_last_line != 0;
+  out->justify_last_line = out->has_justify_last_line && src.justify_last_line != 0;
+  out->has_relative_indent = src.has_relative_indent != 0;
+  out->relative_indent = out->has_relative_indent ? src.relative_indent : 0;
+}
+
+fm_alignment_t alignment_to_c(const formulon::CellXf& xf) {
+  fm_alignment_t out{};
+  out.has_horizontal = formulon::HasHorizontalAlign(xf) ? 1 : 0;
+  out.horizontal = out.has_horizontal != 0 ? xf.horizontal_align : 0;
+  out.has_vertical = formulon::HasVerticalAlign(xf) ? 1 : 0;
+  out.vertical = out.has_vertical != 0 ? static_cast<std::int32_t>(xf.vertical_align)
+                                       : static_cast<std::int32_t>(FM_VERTICAL_ALIGN_BOTTOM);
+  out.has_wrap_text = formulon::HasWrapText(xf) ? 1 : 0;
+  out.wrap_text = xf.wrap_text ? 1 : 0;
+  out.has_shrink_to_fit = xf.has_shrink_to_fit ? 1 : 0;
+  out.shrink_to_fit = (xf.has_shrink_to_fit && xf.shrink_to_fit) ? 1 : 0;
+  out.has_indent = xf.has_indent ? 1 : 0;
+  out.indent = xf.has_indent ? xf.indent : 0U;
+  out.has_text_rotation = xf.has_text_rotation ? 1 : 0;
+  out.text_rotation = xf.has_text_rotation ? xf.text_rotation : 0U;
+  out.has_reading_order = xf.has_reading_order ? 1 : 0;
+  out.reading_order = xf.has_reading_order ? static_cast<int32_t>(xf.reading_order) : 0;
+  out.has_justify_last_line = formulon::HasJustifyLastLine(xf) ? 1 : 0;
+  out.justify_last_line = xf.justify_last_line ? 1 : 0;
+  out.has_relative_indent = xf.has_relative_indent ? 1 : 0;
+  out.relative_indent = xf.has_relative_indent ? xf.relative_indent : 0;
+  return out;
+}
+
 fm_status_t check_font_size_pt(double size_pt) {
   if (size_pt < 1.0 || size_pt > 409.0) {
     return invalid_argument("size_pt must be in 1..409", "size_pt=" + fixed_string(size_pt, 6));
@@ -182,6 +225,21 @@ bool border_records_equal(const formulon::BorderRecord& a, const formulon::Borde
   return border_key(a) == border_key(b);
 }
 
+/// Dedup identity of a dxf's `<alignment>`: the element the writer emits for what it states, so attribute order and
+/// lexical form do not split records; a stored element the model cannot read back whole stays keyed by its text.
+std::string alignment_key(const std::string& alignment_xml) {
+  if (alignment_xml.empty()) {
+    return {};
+  }
+  formulon::CellXf alignment;
+  if (!formulon::io::read_alignment_xml(alignment_xml, &alignment)) {
+    return "raw:" + alignment_xml;
+  }
+  std::string key;
+  formulon::io::append_alignment_element(key, alignment);
+  return key;
+}
+
 /// A dxf's engaged children are compared through the same writer-derived
 /// keys as the global tables, so a differential font that only differs in
 /// `<vertAlign>` or in an explicit `<b val="0"/>` is a distinct record.
@@ -191,7 +249,7 @@ bool dxf_records_equal(const formulon::DifferentialFormat& a, const formulon::Di
          (!a.has_fill || fill_records_equal(a.fill, b.fill)) && a.has_border == b.has_border &&
          (!a.has_border || border_records_equal(a.border, b.border)) && a.has_num_fmt == b.has_num_fmt &&
          (!a.has_num_fmt || (a.num_fmt_id == b.num_fmt_id && a.num_fmt_code == b.num_fmt_code)) &&
-         a.alignment_xml == b.alignment_xml && a.protection_xml == b.protection_xml;
+         alignment_key(a.alignment_xml) == alignment_key(b.alignment_xml) && a.protection_xml == b.protection_xml;
 }
 
 /// Rejects an `<xf>` whose font / fill / border / number-format reference
@@ -217,29 +275,9 @@ fm_status_t validate_xf_references(const formulon::StylesTable& styles, const fm
   return 0;
 }
 
+// `has_alignment` is authoritative: an alignment it leaves out is not checked.
 fm_status_t validate_xf_alignment(const fm_cell_xf_t& record) {
-  // The presence flags are authoritative. Values for an omitted attribute
-  // are ignored, including malformed alignment enum ordinals. The accepted
-  // ordinals are the canonical writer mapping for the corresponding XML
-  // string enums (general..distributed and top..distributed).
-  if (record.has_horizontal != 0 && (record.horizontal < 0 || record.horizontal > FM_HORIZONTAL_ALIGN_DISTRIBUTED)) {
-    return invalid_argument("horizontal must be in 0..7", "horizontal=" + std::to_string(record.horizontal));
-  }
-  if (record.has_vertical != 0 && (record.vertical < 0 || record.vertical > FM_VERTICAL_ALIGN_DISTRIBUTED)) {
-    return invalid_argument("vertical must be in 0..4", "vertical=" + std::to_string(record.vertical));
-  }
-  if (record.has_text_rotation != 0 && record.text_rotation > kMaxTextRotation &&
-      record.text_rotation != kVerticalTextRotation) {
-    return invalid_argument("text_rotation must be in 0..180 or 255",
-                            "text_rotation=" + std::to_string(record.text_rotation));
-  }
-  if (record.has_indent != 0 && record.indent > kMaxIndent) {
-    return invalid_argument("indent must be in 0..255", "indent=" + std::to_string(record.indent));
-  }
-  if (record.has_reading_order != 0 && (record.reading_order < 0 || record.reading_order > kLastReadingOrder)) {
-    return invalid_argument("reading_order must be in 0..2", "reading_order=" + std::to_string(record.reading_order));
-  }
-  return 0;
+  return record.has_alignment != 0 ? validate(record.alignment) : 0;
 }
 
 formulon::CellXf cell_xf_from_c(const fm_cell_xf_t& record, std::uint32_t xf_id) {
@@ -250,31 +288,10 @@ formulon::CellXf cell_xf_from_c(const fm_cell_xf_t& record, std::uint32_t xf_id)
   candidate.num_fmt_id = static_cast<std::uint16_t>(record.num_fmt_id);
   candidate.xf_id = xf_id;
 
-  // The record carries explicit presence bits. Keep values for present
-  // attributes and canonicalize omitted ones so Has* does not infer a child
-  // from ignored poison values.
-  candidate.horizontal_align = record.has_horizontal != 0 ? static_cast<std::uint8_t>(record.horizontal) : 0U;
-  candidate.vertical_align = record.has_vertical != 0 ? static_cast<std::uint8_t>(record.vertical) : 2U;
-  candidate.wrap_text = record.has_wrap_text != 0 && record.wrap_text != 0;
-  candidate.justify_last_line = record.has_justify_last_line != 0 && record.justify_last_line != 0;
   candidate.has_alignment = record.has_alignment != 0;
-  candidate.has_horizontal_align = record.has_horizontal != 0;
-  candidate.has_vertical_align = record.has_vertical != 0;
-  candidate.has_wrap_text = record.has_wrap_text != 0;
-  candidate.has_justify_last_line = record.has_justify_last_line != 0;
-
-  // These optional attributes retain their existing presence-plus-value
-  // contract; values are copied even when the corresponding bit is false.
-  candidate.has_text_rotation = record.has_text_rotation != 0;
-  candidate.text_rotation = record.text_rotation;
-  candidate.has_indent = record.has_indent != 0;
-  candidate.indent = record.indent;
-  candidate.has_relative_indent = record.has_relative_indent != 0;
-  candidate.relative_indent = record.relative_indent;
-  candidate.has_shrink_to_fit = record.has_shrink_to_fit != 0;
-  candidate.shrink_to_fit = record.shrink_to_fit != 0;
-  candidate.has_reading_order = record.has_reading_order != 0;
-  candidate.reading_order = static_cast<std::uint32_t>(record.reading_order);
+  if (candidate.has_alignment) {
+    alignment_from_c(record.alignment, &candidate);
+  }
 
   candidate.apply_number_format = record.apply_number_format != 0;
   candidate.apply_font = record.apply_font != 0;
@@ -288,8 +305,6 @@ formulon::CellXf cell_xf_from_c(const fm_cell_xf_t& record, std::uint32_t xf_id)
   candidate.has_protection = record.has_protection != 0;
   candidate.locked = !candidate.has_protection || record.locked != 0;
   candidate.hidden = candidate.has_protection && record.hidden != 0;
-
-  candidate.has_alignment = formulon::HasAlignment(candidate);
   return candidate;
 }
 
@@ -900,8 +915,13 @@ fm_status_t build_dxf(formulon::Workbook& workbook, const fm_dxf_t* record, form
       return rc;
     }
   }
-  if (auto rc = check_utf8({record->has_font != 0 ? record->font.name : nullptr, record->number_format,
-                            record->alignment_xml, record->protection_xml});
+  if (record->has_alignment != 0) {
+    if (fm_status_t rc = validate(record->alignment); rc != 0) {
+      return rc;
+    }
+  }
+  if (auto rc = check_utf8(
+          {record->has_font != 0 ? record->font.name : nullptr, record->number_format, record->protection_xml});
       rc != 0) {
     return rc;
   }
@@ -929,7 +949,11 @@ fm_status_t build_dxf(formulon::Workbook& workbook, const fm_dxf_t* record, form
     }
     candidate.num_fmt_id = static_cast<std::uint16_t>(num_fmt_id);
   }
-  candidate.alignment_xml = text_or_empty(record->alignment_xml);
+  if (record->has_alignment != 0) {
+    formulon::CellXf alignment;
+    alignment_from_c(record->alignment, &alignment);
+    formulon::io::append_alignment_element(candidate.alignment_xml, alignment);
+  }
   candidate.protection_xml = text_or_empty(record->protection_xml);
 
   return 0;

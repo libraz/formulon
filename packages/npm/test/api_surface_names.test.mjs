@@ -977,11 +977,11 @@ describe('colours, fills and styles', () => {
     });
   });
 
-  it('a cell XF names its alignment horizontal and vertical and its named-style link styleXfIndex', () => {
+  it('a cell XF nests its alignment as alignment and names its named-style link styleXfIndex', () => {
     withSheet((_ws, wb) => {
       const xf = wb.ooxml.getCellXf(0);
-      hasKeys(xf, ['horizontal', 'vertical', 'styleXfIndex']);
-      lacksKeys(xf, ['horizontalAlign', 'verticalAlign', 'xfId']);
+      hasKeys(xf, ['alignment', 'styleXfIndex']);
+      lacksKeys(xf, ['horizontal', 'vertical', 'wrapText', 'horizontalAlign', 'verticalAlign', 'xfId']);
     });
   });
 
@@ -1015,7 +1015,7 @@ describe('colours, fills and styles', () => {
 
   it('the XF index family spells Xf and the reset restores the default', () => {
     withSheet((ws, wb) => {
-      const xf = wb.ooxml.addCellXf({ ...wb.ooxml.getCellXf(0), wrapText: true });
+      const xf = wb.ooxml.addCellXf({ ...wb.ooxml.getCellXf(0), alignment: { wrapText: true } });
       ws.ooxml.setColumnXfIndex('B', xf);
       ws.ooxml.setRowXfIndex('3', xf);
       assert.equal(ws.ooxml.getColumnXfIndex(1), xf);

@@ -9,7 +9,6 @@
 
 #include "node_addon/parts/styles_internal.h"
 #include "node_addon/parts/workbook_class.h"
-#include "utils/double_parse.h"
 
 namespace formulon_node {
 
@@ -69,14 +68,10 @@ void PullFontRecord(CheckedSpecReader& reader, const Napi::Object& record, fm_fo
   out->color = PullColorSpec(reader, record, "color");
 }
 
-// ---- <dxf> alignment and protection ----------------------------------
+// ---- <dxf> protection ---------------------------------------------------
 //
-// The engine keeps a differential format's `<alignment>` and `<protection>` as serialized elements; the
-// JS records are typed, so the attributes are read and written here.
-
-constexpr const char* kHorizontalAlignNames[] = {"general", "left",    "center",           "right",
-                                                 "fill",    "justify", "centerContinuous", "distributed"};
-constexpr const char* kVerticalAlignNames[] = {"top", "center", "bottom", "justify", "distributed"};
+// The engine keeps a differential format's `<protection>` as a serialized element; the JS record is typed, so
+// the attributes are read and written here.
 
 /// The value of attribute `name` in the serialized element `xml`; false when the attribute is absent.
 bool XmlAttribute(const std::string& xml, const char* name, std::string* out) {
@@ -105,67 +100,12 @@ bool XmlFlag(const std::string& xml, const char* name, bool dflt) {
   return value == "1" || value == "true";
 }
 
-double XmlNumber(const std::string& xml, const char* name, double dflt) {
-  std::string value;
-  if (!XmlAttribute(xml, name, &value) || value.empty()) {
-    return dflt;
-  }
-  const formulon::ParsedDouble parsed = formulon::parse_double_prefix(value);
-  return parsed.consumed != 0 ? parsed.value : dflt;
-}
-
-template <std::size_t N>
-uint32_t XmlEnumOrdinal(const std::string& xml, const char* name, const char* const (&names)[N], uint32_t dflt) {
-  std::string value;
-  if (!XmlAttribute(xml, name, &value)) {
-    return dflt;
-  }
-  for (std::size_t i = 0; i < N; ++i) {
-    if (value == names[i]) {
-      return static_cast<uint32_t>(i);
-    }
-  }
-  return dflt;
-}
-
-/// The `Alignment` record of a serialized `<alignment/>`; an absent attribute reads as its schema default.
-Napi::Object AlignmentXmlToJs(Napi::Env env, const std::string& xml) {
-  Napi::Object out = Napi::Object::New(env);
-  out.Set("horizontal", Napi::Number::New(env, XmlEnumOrdinal(xml, "horizontal", kHorizontalAlignNames, 0U)));
-  out.Set("vertical", Napi::Number::New(env, XmlEnumOrdinal(xml, "vertical", kVerticalAlignNames, 2U)));
-  out.Set("wrapText", JsBool(env, XmlFlag(xml, "wrapText", false)));
-  out.Set("shrinkToFit", JsBool(env, XmlFlag(xml, "shrinkToFit", false)));
-  out.Set("indent", Napi::Number::New(env, XmlNumber(xml, "indent", 0.0)));
-  out.Set("textRotation", Napi::Number::New(env, XmlNumber(xml, "textRotation", 0.0)));
-  out.Set("readingOrder", Napi::Number::New(env, XmlNumber(xml, "readingOrder", 0.0)));
-  out.Set("justifyLastLine", JsBool(env, XmlFlag(xml, "justifyLastLine", false)));
-  out.Set("relativeIndent", Napi::Number::New(env, XmlNumber(xml, "relativeIndent", 0.0)));
-  return out;
-}
-
 /// The `CellProtection` record of a serialized `<protection/>`.
 Napi::Object ProtectionXmlToJs(Napi::Env env, const std::string& xml) {
   Napi::Object out = Napi::Object::New(env);
   out.Set("locked", JsBool(env, XmlFlag(xml, "locked", true)));
   out.Set("hidden", JsBool(env, XmlFlag(xml, "hidden", false)));
   return out;
-}
-
-/// Appends ` name="ordinal-name"` for the enum key `key` of `record` when it is present; an ordinal past the
-/// table is a RangeError.
-template <std::size_t N>
-void AppendEnumAttribute(CheckedSpecReader& reader, const Napi::Object& record, const char* key,
-                         const char* const (&names)[N], std::string* xml) {
-  bool present = false;
-  const uint32_t ordinal = reader.U32(record, key, 0U, &present);
-  if (!present) {
-    return;
-  }
-  if (ordinal >= N) {
-    reader.FailInteger(key, static_cast<double>(ordinal), 0.0);
-    return;
-  }
-  *xml += std::string(" ") + key + "=\"" + names[ordinal] + "\"";
 }
 
 void AppendFlagAttribute(CheckedSpecReader& reader, const Napi::Object& record, const char* key, std::string* xml) {
@@ -176,37 +116,54 @@ void AppendFlagAttribute(CheckedSpecReader& reader, const Napi::Object& record, 
   }
 }
 
-void AppendNumberAttribute(CheckedSpecReader& reader, const Napi::Object& record, const char* key, bool is_signed,
-                           std::string* xml) {
-  bool present = false;
-  const int64_t value = is_signed ? static_cast<int64_t>(reader.I32(record, key, 0, &present))
-                                  : static_cast<int64_t>(reader.U32(record, key, 0U, &present));
-  if (present) {
-    *xml += std::string(" ") + key + "=\"" + std::to_string(value) + "\"";
-  }
-}
-
-/// The serialized `<alignment/>` of the `Alignment` record `record`: only the attributes it carries.
-std::string AlignmentToXml(CheckedSpecReader& reader, const Napi::Object& record) {
-  std::string xml = "<alignment";
-  AppendEnumAttribute(reader, record, "horizontal", kHorizontalAlignNames, &xml);
-  AppendEnumAttribute(reader, record, "vertical", kVerticalAlignNames, &xml);
-  AppendFlagAttribute(reader, record, "wrapText", &xml);
-  AppendFlagAttribute(reader, record, "shrinkToFit", &xml);
-  AppendNumberAttribute(reader, record, "indent", false, &xml);
-  AppendNumberAttribute(reader, record, "textRotation", false, &xml);
-  AppendNumberAttribute(reader, record, "readingOrder", false, &xml);
-  AppendFlagAttribute(reader, record, "justifyLastLine", &xml);
-  AppendNumberAttribute(reader, record, "relativeIndent", true, &xml);
-  return xml + "/>";
-}
-
 /// The serialized `<protection/>` of the `CellProtection` record `record`.
 std::string ProtectionToXml(CheckedSpecReader& reader, const Napi::Object& record) {
   std::string xml = "<protection";
   AppendFlagAttribute(reader, record, "locked", &xml);
   AppendFlagAttribute(reader, record, "hidden", &xml);
   return xml + "/>";
+}
+
+// ---- Alignment <-> fm_alignment_t ------------------------------------
+
+/// The `Alignment` record of `a`: a stated attribute carries its value, an omitted one reads `null`.
+Napi::Object AlignmentToJs(Napi::Env env, const fm_alignment_t& a) {
+  Napi::Object out = Napi::Object::New(env);
+  out.Set("horizontal", JsNumberOrNull(env, a.has_horizontal, static_cast<uint32_t>(a.horizontal)));
+  out.Set("vertical", JsNumberOrNull(env, a.has_vertical, static_cast<uint32_t>(a.vertical)));
+  out.Set("wrapText", JsBoolOrNull(env, a.has_wrap_text, a.wrap_text));
+  out.Set("shrinkToFit", JsBoolOrNull(env, a.has_shrink_to_fit, a.shrink_to_fit));
+  out.Set("indent", JsNumberOrNull(env, a.has_indent, a.indent));
+  out.Set("textRotation", JsNumberOrNull(env, a.has_text_rotation, a.text_rotation));
+  out.Set("readingOrder", JsNumberOrNull(env, a.has_reading_order, static_cast<uint32_t>(a.reading_order)));
+  out.Set("justifyLastLine", JsBoolOrNull(env, a.has_justify_last_line, a.justify_last_line));
+  out.Set("relativeIndent", JsNumberOrNull(env, a.has_relative_indent, a.relative_indent));
+  return out;
+}
+
+/// Reads an `AlignmentInput` into `out`: an omitted or `null` key is an omitted attribute, any other value is
+/// stated. Range checks are the engine's; only the types are checked here.
+void PullAlignment(CheckedSpecReader& reader, const Napi::Object& record, fm_alignment_t* out) {
+  bool present = false;
+  const auto flag = [&](const char* key, int32_t* has, int32_t* value) {
+    *value = reader.Flag(record, key, false, &present);
+    *has = present ? 1 : 0;
+  };
+  out->horizontal = reader.I32(record, "horizontal", 0, &present);
+  out->has_horizontal = present ? 1 : 0;
+  out->vertical = reader.I32(record, "vertical", 0, &present);
+  out->has_vertical = present ? 1 : 0;
+  flag("wrapText", &out->has_wrap_text, &out->wrap_text);
+  flag("shrinkToFit", &out->has_shrink_to_fit, &out->shrink_to_fit);
+  out->indent = reader.U32(record, "indent", 0U, &present);
+  out->has_indent = present ? 1 : 0;
+  out->text_rotation = reader.U32(record, "textRotation", 0U, &present);
+  out->has_text_rotation = present ? 1 : 0;
+  out->reading_order = reader.I32(record, "readingOrder", 0, &present);
+  out->has_reading_order = present ? 1 : 0;
+  flag("justifyLastLine", &out->has_justify_last_line, &out->justify_last_line);
+  out->relative_indent = reader.I32(record, "relativeIndent", 0, &present);
+  out->has_relative_indent = present ? 1 : 0;
 }
 
 Napi::Object FillRecordToJs(Napi::Env env, const fm_fill_t& f) {
@@ -338,10 +295,7 @@ Napi::Object CellXfToJs(Napi::Env env, const fm_cell_xf_t& xf) {
   out.Set("fillIndex", Napi::Number::New(env, xf.fill_index));
   out.Set("borderIndex", Napi::Number::New(env, xf.border_index));
   out.Set("numFmtId", Napi::Number::New(env, xf.num_fmt_id));
-  out.Set("horizontal", JsNumberOrNull(env, xf.has_horizontal, static_cast<uint32_t>(xf.horizontal)));
-  out.Set("vertical", JsNumberOrNull(env, xf.has_vertical, static_cast<uint32_t>(xf.vertical)));
-  out.Set("wrapText", JsBoolOrNull(env, xf.has_wrap_text, xf.wrap_text));
-  out.Set("justifyLastLine", JsBoolOrNull(env, xf.has_justify_last_line, xf.justify_last_line));
+  out.Set("alignment", xf.has_alignment != 0 ? Napi::Value(AlignmentToJs(env, xf.alignment)) : env.Null());
   out.Set("applyNumberFormat", JsBool(env, xf.apply_number_format));
   out.Set("applyFont", JsBool(env, xf.apply_font));
   out.Set("applyFill", JsBool(env, xf.apply_fill));
@@ -356,52 +310,18 @@ Napi::Object CellXfToJs(Napi::Env env, const fm_cell_xf_t& xf) {
   return out;
 }
 
-void SetCellXfAlignment(Napi::Env env, const fm_cell_xf_t& xf, Napi::Object* out) {
-  out->Set("textRotation", JsNumberOrNull(env, xf.has_text_rotation, xf.text_rotation));
-  out->Set("indent", JsNumberOrNull(env, xf.has_indent, xf.indent));
-  out->Set("relativeIndent", JsNumberOrNull(env, xf.has_relative_indent, xf.relative_indent));
-  out->Set("shrinkToFit", JsBoolOrNull(env, xf.has_shrink_to_fit, xf.shrink_to_fit));
-  out->Set("readingOrder", JsNumberOrNull(env, xf.has_reading_order, xf.reading_order));
-}
-
 void PullCellXf(CheckedSpecReader& reader, const Napi::Object& record, fm_cell_xf_t* out) {
   fm_cell_xf_t& xf = *out;
   xf.font_index = reader.U32(record, "fontIndex", 0U);
   xf.fill_index = reader.U32(record, "fillIndex", 0U);
   xf.border_index = reader.U32(record, "borderIndex", 0U);
   xf.num_fmt_id = reader.U32(record, "numFmtId", 0U);
-  bool horizontal_align_present = false;
-  bool vertical_align_present = false;
-  bool wrap_text_present = false;
-  bool justify_last_line_present = false;
-  xf.horizontal = reader.I32(record, "horizontal", 0, &horizontal_align_present);
-  xf.vertical = reader.I32(record, "vertical", 2, &vertical_align_present);
-  xf.wrap_text = reader.Flag(record, "wrapText", false, &wrap_text_present);
-  xf.justify_last_line = reader.Flag(record, "justifyLastLine", false, &justify_last_line_present);
   xf.style_xf_index = reader.U32(record, "styleXfIndex", 0U);
-  xf.has_horizontal = horizontal_align_present ? 1 : 0;
-  xf.has_vertical = vertical_align_present ? 1 : 0;
-  xf.has_wrap_text = wrap_text_present ? 1 : 0;
-  xf.has_justify_last_line = justify_last_line_present ? 1 : 0;
-  bool text_rotation_present = false;
-  bool indent_present = false;
-  bool relative_indent_present = false;
-  bool shrink_to_fit_present = false;
-  bool reading_order_present = false;
-  xf.text_rotation = reader.U32(record, "textRotation", 0U, &text_rotation_present);
-  xf.indent = reader.U32(record, "indent", 0U, &indent_present);
-  xf.relative_indent = reader.I32(record, "relativeIndent", 0, &relative_indent_present);
-  xf.shrink_to_fit = reader.Flag(record, "shrinkToFit", false, &shrink_to_fit_present);
-  xf.reading_order = reader.I32(record, "readingOrder", 0, &reading_order_present);
-  xf.has_text_rotation = text_rotation_present ? 1 : 0;
-  xf.has_indent = indent_present ? 1 : 0;
-  xf.has_relative_indent = relative_indent_present ? 1 : 0;
-  xf.has_shrink_to_fit = shrink_to_fit_present ? 1 : 0;
-  xf.has_reading_order = reading_order_present ? 1 : 0;
-  const bool has_supplied_alignment = horizontal_align_present || vertical_align_present || wrap_text_present ||
-                                      justify_last_line_present || text_rotation_present || indent_present ||
-                                      relative_indent_present || shrink_to_fit_present || reading_order_present;
-  xf.has_alignment = has_supplied_alignment ? 1 : 0;
+  Napi::Object alignment;
+  if (reader.Object(record, "alignment", &alignment)) {
+    xf.has_alignment = 1;
+    PullAlignment(reader, alignment, &xf.alignment);
+  }
   xf.apply_number_format = reader.Flag(record, "applyNumberFormat", false);
   xf.apply_font = reader.Flag(record, "applyFont", false);
   xf.apply_fill = reader.Flag(record, "applyFill", false);
@@ -421,7 +341,6 @@ void PullCellXf(CheckedSpecReader& reader, const Napi::Object& record, fm_cell_x
 /// A differential-format record and the strings it borrows.
 struct DxfStorage {
   std::string number_format;
-  std::string alignment_xml;
   std::string protection_xml;
   std::vector<fm_gradient_stop_t> fill_stops;
   fm_dxf_t dxf{};
@@ -454,13 +373,13 @@ void PullDxfRecord(CheckedSpecReader& reader, const Napi::Object& record, DxfSto
 
   Napi::Object alignment;
   if (reader.Object(record, "alignment", &alignment)) {
-    storage->alignment_xml = AlignmentToXml(reader, alignment);
+    dxf.has_alignment = 1;
+    PullAlignment(reader, alignment, &dxf.alignment);
   }
   Napi::Object protection;
   if (reader.Object(record, "protection", &protection)) {
     storage->protection_xml = ProtectionToXml(reader, protection);
   }
-  dxf.alignment_xml = storage->alignment_xml.c_str();
   dxf.protection_xml = storage->protection_xml.c_str();
 }
 
@@ -532,15 +451,15 @@ void PullBorderPatch(CheckedSpecReader& reader, const Napi::Object& spec, fm_bor
 }
 
 void PullAlignmentPatch(CheckedSpecReader& reader, const Napi::Object& spec, fm_alignment_patch_t* out) {
-  out->horizontal_op = PatchI32(reader, spec, "horizontal", &out->horizontal);
-  out->vertical_op = PatchI32(reader, spec, "vertical", &out->vertical);
-  out->wrap_text_op = PatchBool(reader, spec, "wrapText", &out->wrap_text);
-  out->shrink_to_fit_op = PatchBool(reader, spec, "shrinkToFit", &out->shrink_to_fit);
-  out->indent_op = PatchU32(reader, spec, "indent", &out->indent);
-  out->text_rotation_op = PatchU32(reader, spec, "textRotation", &out->text_rotation);
-  out->reading_order_op = PatchI32(reader, spec, "readingOrder", &out->reading_order);
-  out->justify_last_line_op = PatchBool(reader, spec, "justifyLastLine", &out->justify_last_line);
-  out->relative_indent_op = PatchI32(reader, spec, "relativeIndent", &out->relative_indent);
+  out->horizontal_op = PatchNullableI32(reader, spec, "horizontal", &out->horizontal);
+  out->vertical_op = PatchNullableI32(reader, spec, "vertical", &out->vertical);
+  out->wrap_text_op = PatchNullableBool(reader, spec, "wrapText", &out->wrap_text);
+  out->shrink_to_fit_op = PatchNullableBool(reader, spec, "shrinkToFit", &out->shrink_to_fit);
+  out->indent_op = PatchNullableU32(reader, spec, "indent", &out->indent);
+  out->text_rotation_op = PatchNullableU32(reader, spec, "textRotation", &out->text_rotation);
+  out->reading_order_op = PatchNullableI32(reader, spec, "readingOrder", &out->reading_order);
+  out->justify_last_line_op = PatchNullableBool(reader, spec, "justifyLastLine", &out->justify_last_line);
+  out->relative_indent_op = PatchNullableI32(reader, spec, "relativeIndent", &out->relative_indent);
 }
 
 void PullProtectionPatch(CheckedSpecReader& reader, const Napi::Object& spec, fm_cell_protection_patch_t* out) {
@@ -556,7 +475,6 @@ namespace detail {
 Napi::Object CellXfResultToJs(Napi::Env env, const fm_cell_xf_t& xf) {
   Napi::Object out = CellXfToJs(env, xf);
   out.Set("styleXfIndex", Napi::Number::New(env, xf.style_xf_index));
-  SetCellXfAlignment(env, xf, &out);
   return out;
 }
 
@@ -694,8 +612,7 @@ Napi::Value Workbook::GetDxf(const Napi::CallbackInfo& info) {
   out.Set("fill", d.has_fill != 0 ? Napi::Value(FillRecordToJs(env, d.fill)) : env.Null());
   out.Set("border", d.has_border != 0 ? Napi::Value(BorderRecordToJs(env, d.border)) : env.Null());
   out.Set("numberFormat", JsStringOrNull(env, d.number_format));
-  const bool has_alignment = d.alignment_xml != nullptr && d.alignment_xml[0] != '\0';
-  out.Set("alignment", has_alignment ? Napi::Value(AlignmentXmlToJs(env, d.alignment_xml)) : env.Null());
+  out.Set("alignment", d.has_alignment != 0 ? Napi::Value(AlignmentToJs(env, d.alignment)) : env.Null());
   const bool has_protection = d.protection_xml != nullptr && d.protection_xml[0] != '\0';
   out.Set("protection", has_protection ? Napi::Value(ProtectionXmlToJs(env, d.protection_xml)) : env.Null());
   return out;
@@ -713,16 +630,14 @@ Napi::Value Workbook::AddFont(const Napi::CallbackInfo& info) {
 Napi::Value Workbook::SetFont(const Napi::CallbackInfo& info) {
   fm_font_t fr{};
   return SetStyleRecord(
-      info, 1,
-      [&](CheckedSpecReader& reader, const Napi::Object& record) { PullFontRecord(reader, record, &fr); },
+      info, 1, [&](CheckedSpecReader& reader, const Napi::Object& record) { PullFontRecord(reader, record, &fr); },
       [&](fm_workbook_t* handle) { return fm_workbook_set_font(handle, ArgU32(info, 0), &fr); });
 }
 
 Napi::Value Workbook::SetDefaultFont(const Napi::CallbackInfo& info) {
   fm_font_t fr{};
   return SetStyleRecord(
-      info, 0,
-      [&](CheckedSpecReader& reader, const Napi::Object& record) { PullFontRecord(reader, record, &fr); },
+      info, 0, [&](CheckedSpecReader& reader, const Napi::Object& record) { PullFontRecord(reader, record, &fr); },
       [&](fm_workbook_t* handle) { return fm_workbook_set_default_font(handle, &fr); });
 }
 

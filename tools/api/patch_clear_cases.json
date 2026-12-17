@@ -1,4 +1,18 @@
 {
+  "AlignmentPatch": {
+    "clearable": [
+      "horizontal",
+      "indent",
+      "justify_last_line",
+      "reading_order",
+      "relative_indent",
+      "shrink_to_fit",
+      "text_rotation",
+      "vertical",
+      "wrap_text"
+    ],
+    "non_clearable": []
+  },
   "CfDataBarPatch": {
     "clearable": [
       "axis_color",

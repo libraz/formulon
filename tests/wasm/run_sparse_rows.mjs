@@ -16,9 +16,7 @@ export function registerSparseRows(Module, test) {
         fillIndex: 0,
         borderIndex: 0,
         numFmtId: 0,
-        horizontal: 0,
-        vertical: 2,
-        wrapText: true,
+        alignment: { horizontal: 0, vertical: 2, wrapText: true },
       });
       wb.setRangeXfIndex(0, { firstRow: 0, firstCol: 0, lastRow: ROWS - 1, lastCol: 0 }, added);
       wb.setRangeXfIndex(0, { firstRow: 0, firstCol: LAST_COL, lastRow: ROWS - 1, lastCol: LAST_COL }, added);

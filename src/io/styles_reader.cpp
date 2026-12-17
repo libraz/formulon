@@ -459,6 +459,65 @@ Expected<std::uint8_t, Error> ParseVerticalAlignStrict(const pugi::xml_attribute
   return ParseAlignStrict(attr, kVerticalAlignNames, kVerticalAlignCount, 2, section, index);
 }
 
+/// The `CT_CellAlignment` attributes the model holds, in the order a malformed one is reported.
+constexpr const char* kAlignmentAttributeNames[] = {"horizontal",      "vertical",     "wrapText",
+                                                    "justifyLastLine", "textRotation", "indent",
+                                                    "relativeIndent",  "shrinkToFit",  "readingOrder"};
+
+/// Stores one `<alignment>` attribute in `rec`, marking it stated; `rec` is untouched when the value is malformed
+/// or outside its OOXML range. An attribute the model does not hold is ignored.
+Expected<void, Error> ReadAlignmentAttribute(const pugi::xml_attribute& attr, CellXf* rec, std::string_view section,
+                                             std::size_t index) {
+  const std::string_view name(attr.name());
+  if (name == "horizontal") {
+    ASSIGN_OR_RETURN(const std::uint8_t value, ParseHorizontalAlignStrict(attr, section, index));
+    rec->horizontal_align = value;
+    rec->has_horizontal_align = true;
+  } else if (name == "vertical") {
+    ASSIGN_OR_RETURN(const std::uint8_t value, ParseVerticalAlignStrict(attr, section, index));
+    rec->vertical_align = value;
+    rec->has_vertical_align = true;
+  } else if (name == "wrapText") {
+    ASSIGN_OR_RETURN(const bool value, ParseBoolAttribute(attr, false, section, index));
+    rec->wrap_text = value;
+    rec->has_wrap_text = true;
+  } else if (name == "justifyLastLine") {
+    ASSIGN_OR_RETURN(const bool value, ParseBoolAttribute(attr, false, section, index));
+    rec->justify_last_line = value;
+    rec->has_justify_last_line = true;
+  } else if (name == "textRotation") {
+    ASSIGN_OR_RETURN(const std::uint32_t value, ParseU32Attribute(attr, 0U, section, index));
+    if (value > 180U && value != 255U) {
+      return InvalidXfAttribute(section, index, name, attr.value());
+    }
+    rec->text_rotation = value;
+    rec->has_text_rotation = true;
+  } else if (name == "indent") {
+    ASSIGN_OR_RETURN(const std::uint32_t value, ParseU32Attribute(attr, 0U, section, index));
+    if (value > 255U) {
+      return InvalidXfAttribute(section, index, name, attr.value());
+    }
+    rec->indent = value;
+    rec->has_indent = true;
+  } else if (name == "relativeIndent") {
+    ASSIGN_OR_RETURN(const std::int32_t value, ParseI32Attribute(attr, 0, section, index));
+    rec->relative_indent = value;
+    rec->has_relative_indent = true;
+  } else if (name == "shrinkToFit") {
+    ASSIGN_OR_RETURN(const bool value, ParseBoolAttribute(attr, false, section, index));
+    rec->shrink_to_fit = value;
+    rec->has_shrink_to_fit = true;
+  } else if (name == "readingOrder") {
+    ASSIGN_OR_RETURN(const std::uint32_t value, ParseU32Attribute(attr, 0U, section, index));
+    if (value > 2U) {
+      return InvalidXfAttribute(section, index, name, attr.value());
+    }
+    rec->reading_order = value;
+    rec->has_reading_order = true;
+  }
+  return Expected<void, Error>::Ok();
+}
+
 Expected<void, Error> ParseCellXfNode(const pugi::xml_node& xf, CellXf* rec, std::string_view section,
                                       std::size_t index) {
   ASSIGN_OR_RETURN(rec->font_index, ParseU32Attribute(xf.attribute("fontId"), 0U, section, index));
@@ -478,53 +537,11 @@ Expected<void, Error> ParseCellXfNode(const pugi::xml_node& xf, CellXf* rec, std
       CaptureExtraAttrs(xf, {"fontId", "fillId", "borderId", "numFmtId", "xfId", "applyNumberFormat", "applyFont",
                              "applyFill", "applyBorder", "applyAlignment", "applyProtection", "quotePrefix"});
 
-  const pugi::xml_node align = xf.child("alignment");
-  rec->has_alignment = static_cast<bool>(align);
-  if (align) {
-    if (const pugi::xml_attribute attr = align.attribute("horizontal")) {
-      rec->has_horizontal_align = true;
-      ASSIGN_OR_RETURN(rec->horizontal_align, ParseHorizontalAlignStrict(attr, section, index));
-    }
-    if (const pugi::xml_attribute attr = align.attribute("vertical")) {
-      rec->has_vertical_align = true;
-      ASSIGN_OR_RETURN(rec->vertical_align, ParseVerticalAlignStrict(attr, section, index));
-    }
-    if (const pugi::xml_attribute attr = align.attribute("wrapText")) {
-      rec->has_wrap_text = true;
-      ASSIGN_OR_RETURN(rec->wrap_text, ParseBoolAttribute(attr, false, section, index));
-    }
-    if (const pugi::xml_attribute attr = align.attribute("justifyLastLine")) {
-      rec->has_justify_last_line = true;
-      ASSIGN_OR_RETURN(rec->justify_last_line, ParseBoolAttribute(attr, false, section, index));
-    }
-
-    if (const pugi::xml_attribute attr = align.attribute("textRotation")) {
-      rec->has_text_rotation = true;
-      ASSIGN_OR_RETURN(rec->text_rotation, ParseU32Attribute(attr, 0U, section, index));
-      if (rec->text_rotation > 180U && rec->text_rotation != 255U) {
-        return InvalidXfAttribute(section, index, "textRotation", attr.value());
-      }
-    }
-    if (const pugi::xml_attribute attr = align.attribute("indent")) {
-      rec->has_indent = true;
-      ASSIGN_OR_RETURN(rec->indent, ParseU32Attribute(attr, 0U, section, index));
-      if (rec->indent > 255U) {
-        return InvalidXfAttribute(section, index, "indent", attr.value());
-      }
-    }
-    if (const pugi::xml_attribute attr = align.attribute("relativeIndent")) {
-      rec->has_relative_indent = true;
-      ASSIGN_OR_RETURN(rec->relative_indent, ParseI32Attribute(attr, 0, section, index));
-    }
-    if (const pugi::xml_attribute attr = align.attribute("shrinkToFit")) {
-      rec->has_shrink_to_fit = true;
-      ASSIGN_OR_RETURN(rec->shrink_to_fit, ParseBoolAttribute(attr, false, section, index));
-    }
-    if (const pugi::xml_attribute attr = align.attribute("readingOrder")) {
-      rec->has_reading_order = true;
-      ASSIGN_OR_RETURN(rec->reading_order, ParseU32Attribute(attr, 0U, section, index));
-      if (rec->reading_order > 2U) {
-        return InvalidXfAttribute(section, index, "readingOrder", attr.value());
+  if (const pugi::xml_node align = xf.child("alignment")) {
+    rec->has_alignment = true;
+    for (const char* const name : kAlignmentAttributeNames) {
+      if (const pugi::xml_attribute attr = align.attribute(name)) {
+        RETURN_IF_ERROR(ReadAlignmentAttribute(attr, rec, section, index));
       }
     }
   }
@@ -738,6 +755,30 @@ void NormalizeStyleIndices(StylesTable& table) {
   for (CellStyleRecord& style : table.cell_styles) {
     clamp(style.xf_id, table.cell_style_xfs.size());
   }
+}
+
+bool read_alignment_xml(std::string_view xml, CellXf* out) {
+  pugi::xml_document doc;
+  if (!doc.load_buffer(xml.data(), xml.size())) {
+    return false;
+  }
+  const pugi::xml_node align = doc.child("alignment");
+  if (!align) {
+    return false;
+  }
+  out->has_alignment = true;
+  bool lossless = true;
+  for (const pugi::xml_attribute attr : align.attributes()) {
+    const std::string_view name(attr.name());
+    bool held = false;
+    for (const char* const known : kAlignmentAttributeNames) {
+      held = held || name == known;
+    }
+    if (!held || !ReadAlignmentAttribute(attr, out, "dxfs", 0U)) {
+      lossless = false;
+    }
+  }
+  return lossless && !align.first_child();
 }
 
 Expected<StylesTable, Error> read_styles(const std::vector<std::uint8_t>& styles_bytes) {
