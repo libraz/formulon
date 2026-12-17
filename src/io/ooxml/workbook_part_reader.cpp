@@ -146,7 +146,7 @@ void apply_workbook_part_settings(const pugi::xml_node& wb_root, Workbook& wb) {
       opts.enabled = parse_xml_bool(iterate.value());
     }
     if (pugi::xml_attribute count = calc_pr.attribute("iterateCount"); count) {
-      const long long parsed = count.as_llong(static_cast<long long>(kDefaultMaxIterations));
+      const std::uint32_t parsed = parse_xml_u32_attr(count, kDefaultMaxIterations);
       // Clamp into Excel's own dialog range. The upper bound matters more
       // than the lower one: the file decides how much work the first
       // `recalc()` performs, the solver has no wall-clock limit, and the

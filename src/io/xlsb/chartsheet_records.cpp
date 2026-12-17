@@ -424,7 +424,7 @@ std::optional<ChartsheetProtection> stated_protection(const pugi::xml_node& prot
     } else if (name == "saltValue") {
       out.salt_value = attr.value();
     } else if (name == "spinCount") {
-      out.spin_count = attr.as_uint();
+      out.spin_count = parse_xml_u32_attr(attr, 0U);
     } else if (name == "password") {
       out.legacy_password_hash = attr.value();
     } else {
@@ -740,7 +740,7 @@ std::optional<ChartsheetProtection> chartsheet_protection_from_xml(std::string_v
     out.algorithm_name = child.attribute("algorithmName").value();
     out.hash_value = child.attribute("hashValue").value();
     out.salt_value = child.attribute("saltValue").value();
-    out.spin_count = child.attribute("spinCount").as_uint();
+    out.spin_count = attr_u32(child, "spinCount", 0U);
     out.legacy_password_hash = child.attribute("password").value();
     out.content_locked = child.attribute("content").as_bool();
     out.objects_locked = child.attribute("objects").as_bool();

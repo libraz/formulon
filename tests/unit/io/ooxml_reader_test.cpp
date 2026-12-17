@@ -656,7 +656,7 @@ TEST(OoxmlReader, WellFormedIterateDeltaIsHonoured) {
 // an unclamped count is an unrecoverable hang, so the reader saturates at
 // Excel's own limit for the setting.
 TEST(OoxmlReader, OversizedIterateCountIsClampedToExcelsLimit) {
-  for (const std::string_view spelling : {"32768", "65536", "4294967295", "9999999999999"}) {
+  for (const std::string_view spelling : {"32768", "65536", "4294967295"}) {
     const std::string workbook_xml =
         std::string(
             "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
@@ -696,24 +696,20 @@ TEST(OoxmlReader, IterateCountAtExcelsLimitIsUnchanged) {
   EXPECT_EQ(loaded_or.value().workbook.iterative_options().max_iterations, kMaxIterationsCap);
 }
 
-// `spinCount` is carried verbatim, so a value wider than the model's
-// `uint32_t` must saturate rather than wrap. Wrapping is not merely a
-// wrong number: a value that wraps to exactly 0 is then dropped by the
-// writer's non-zero guard, and the saved file keeps the hash and salt with
-// no iteration count at all.
-TEST(OoxmlReader, OversizedSpinCountSaturatesInsteadOfWrapping) {
+// `spinCount` reads as Excel reads it: any uint32 count verbatim (no clamp), and anything else -- a
+// sign, whitespace, or a value past uint32 -- as absent, where Excel refuses the file.
+TEST(OoxmlReader, SpinCountTakesPlainDigitsWithinUint32) {
   struct Case {
     std::string_view spelling;
     std::uint32_t expected;
   };
   const Case cases[] = {
-      // Exactly 2^32: the value that used to wrap to 0 and vanish.
-      {"4294967296", std::numeric_limits<std::uint32_t>::max()},
-      // 2^32 + 100: used to round-trip as 100.
-      {"4294967396", std::numeric_limits<std::uint32_t>::max()},
-      // The largest representable count is not clamped.
       {"4294967295", std::numeric_limits<std::uint32_t>::max()},
+      {"10000001", 10000001U},
       {"100000", 100000U},
+      {"4294967296", 0U},
+      {"+100000", 0U},
+      {" 100000", 0U},
   };
   for (const Case& c : cases) {
     const std::string sheet_xml =
