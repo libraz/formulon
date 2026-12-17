@@ -33,7 +33,8 @@ bool question_spans_sbcs_only(DbcsCodepage codepage) noexcept {
 }  // namespace
 
 int dbcs_char_bytes(std::uint32_t codepoint, DbcsCodepage codepage) noexcept {
-  if (codepoint <= 0x7Fu) {
+  // A lone surrogate (as a file can store one) costs one byte, as in Mac Excel ja-JP.
+  if (codepoint <= 0x7Fu || (codepoint >= 0xD800u && codepoint <= 0xDFFFu)) {
     return 1;
   }
   if (codepoint <= 0xFFFFu) {
@@ -109,6 +110,9 @@ bool read_search_args(const Value* args, std::uint32_t arity, SearchUnit unit, S
   const int start = parsed.value();
   const TextIndexUnit index_unit =
       unit == SearchUnit::Positions ? current_text_index_unit() : TextIndexUnit::kUtf16Units;
+  if (unit == SearchUnit::Positions) {
+    haystack.value().resize(text_without_trailing_high_surrogate(haystack.value(), index_unit).size());
+  }
   const std::uint64_t total = (unit == SearchUnit::DbcsByte)
                                   ? dbcs_bytes_in(haystack.value(), locale_facts(current_eval_profile()).dbcs_codepage)
                                   : static_cast<std::uint64_t>(text_index_length(haystack.value(), index_unit));

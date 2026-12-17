@@ -121,7 +121,9 @@ Value Concatenate(const Value* args, std::uint32_t arity, Arena& arena) {
 // `eval/eval_profile_scope.h`). The argument is coerced to text first.
 Value Len(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
   ASSIGN_OR_RETURN_WITH(auto coerced, coerce_to_text(args[0]), Value::error);
-  return Value::number(static_cast<double>(text_index_length(coerced, current_text_index_unit())));
+  const TextIndexUnit unit = current_text_index_unit();
+  return Value::number(
+      static_cast<double>(text_index_length(text_without_trailing_high_surrogate(coerced, unit), unit)));
 }
 
 // --- Aggregates ---------------------------------------------------------

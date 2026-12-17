@@ -41,8 +41,7 @@ namespace {
 using text_detail::read_snapped_int_arg;
 using text_detail::read_text_window_args;
 
-Expected<std::uint32_t, ErrorCode> read_first_codepoint(const Value& value) {
-  ASSIGN_OR_RETURN(auto text, coerce_to_text(value));
+Expected<std::uint32_t, ErrorCode> first_codepoint_of(std::string_view text) {
   if (text.empty()) {
     return ErrorCode::Value;
   }
@@ -51,6 +50,11 @@ Expected<std::uint32_t, ErrorCode> read_first_codepoint(const Value& value) {
     return ErrorCode::Value;
   }
   return decoded.codepoint;
+}
+
+Expected<std::uint32_t, ErrorCode> read_first_codepoint(const Value& value) {
+  ASSIGN_OR_RETURN(auto text, coerce_to_text(value));
+  return first_codepoint_of(text);
 }
 
 // Shared shell of UPPER / LOWER / PROPER: coerce to text, map, intern.
@@ -312,8 +316,16 @@ Value Unichar(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
 // `text`. Empty text yields `#VALUE!`. The returned value is the actual
 // codepoint, not a UTF-16 code unit: supplementary-plane characters return
 // values above 0xFFFF (e.g. `UNICODE("😀")` = 128512, not the high surrogate).
+// A leading lone surrogate (as a file can store one) is #VALUE! when high and
+// its unit value when low, as in Mac Excel.
 Value Unicode_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  ASSIGN_OR_RETURN_WITH(auto codepoint, read_first_codepoint(args[0]), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto text, coerce_to_text(args[0]), Value::error);
+  std::size_t step = 0;
+  const std::uint32_t lead = text.empty() ? 0U : decode_utf8_step(text, 0U, &step);
+  if (lead >= 0xDC00U && lead <= 0xDFFFU) {
+    return Value::number(static_cast<double>(lead));
+  }
+  ASSIGN_OR_RETURN_WITH(auto codepoint, first_codepoint_of(text), Value::error);
   return Value::number(static_cast<double>(codepoint));
 }
 

@@ -84,6 +84,15 @@ std::uint32_t text_index_length(std::string_view text, TextIndexUnit unit) noexc
   return count;
 }
 
+std::string_view text_without_trailing_high_surrogate(std::string_view text, TextIndexUnit unit) noexcept {
+  const std::size_t n = text.size();
+  if (unit == TextIndexUnit::kCodePoints && n >= 3U && static_cast<unsigned char>(text[n - 3U]) == 0xEDu &&
+      (static_cast<unsigned char>(text[n - 2U]) & 0xF0u) == 0xA0u) {
+    return text.substr(0, n - 3U);
+  }
+  return text;
+}
+
 std::size_t text_index_to_byte_offset(std::string_view text, std::uint32_t index, TextIndexUnit unit) noexcept {
   if (unit == TextIndexUnit::kUtf16Units) {
     return utf16_to_byte_offset(text, index);

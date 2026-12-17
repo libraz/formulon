@@ -63,6 +63,10 @@ enum class TextIndexUnit : std::uint8_t { kUtf16Units, kCodePoints };
 /// Number of `unit`s in `text`.
 std::uint32_t text_index_length(std::string_view text, TextIndexUnit unit) noexcept;
 
+/// `text` as LEN counts it and FIND / SEARCH look through it: under code
+/// points a lone high surrogate in the last position is left out (Mac Excel).
+std::string_view text_without_trailing_high_surrogate(std::string_view text, TextIndexUnit unit) noexcept;
+
 /// Byte offset of position `index` (0-based) in `text`, clamped to its length.
 std::size_t text_index_to_byte_offset(std::string_view text, std::uint32_t index, TextIndexUnit unit) noexcept;
 
