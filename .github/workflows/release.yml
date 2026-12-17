@@ -165,7 +165,7 @@ jobs:
           mkdir -p "${dir}"
           cp build/bin/formulon_cli "${dir}/formulon"
           cp LICENSE "${dir}/LICENSE"
-          [ -f NOTICE ] && cp NOTICE "${dir}/NOTICE" || true
+          cp packages/npm-native/NOTICE "${dir}/NOTICE"
           [ -f README.md ] && cp README.md "${dir}/README.md" || true
           tar -czf "${dir}.tar.gz" "${dir}"
           shasum -a 256 "${dir}.tar.gz" > "${dir}.tar.gz.sha256"

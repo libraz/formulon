@@ -54,7 +54,7 @@ CPP_GLOB := $(shell find $(SRC_DIRS) -type f \( -name '*.cpp' -o -name '*.h' \) 
 
 .PHONY: all build release build-type test test-slow test-all format format-check lint clean \
         wasm wasm-threads wasm-debug wasm-capi test-wasm test-python size-check \
-        dts npm-package npm-test npm-pack npm-check-dts npm-typecheck \
+        notice dts npm-package npm-test npm-pack npm-check-dts npm-typecheck \
         node-native node-package node-test surface-parity \
         python-package python-test python-wheel docs-snippets \
         parity-test \
@@ -225,7 +225,12 @@ lint:
 	fi; \
 	step 'ruff check (packages/python)' $(RUFF) check packages/python; \
 	step 'ruff check ($(RUFF_TOOL_PATHS))' $(RUFF) check $(RUFF_TOOL_PATHS); \
+	step 'package NOTICE sync' python3 tools/release/sync_notice.py --check; \
 	$(FORMAT_REPORT)
+
+# Regenerates packages/*/NOTICE from the root NOTICE; `make lint` checks for drift.
+notice:
+	python3 tools/release/sync_notice.py
 
 # Removes every build tree, not a hand-maintained list of them: the set that
 # accumulates in practice is open-ended (per-configuration, per-sanitizer and
