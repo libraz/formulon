@@ -117,11 +117,10 @@ Pinned in `cf_oracle_test.cpp` (mirrors the values documented here so
 the C++ checks don't drift from author intent):
 
 - `DifferentialFormat` — exact `dxf_id`, exact `priority`.
-- `ColorScale` — `priority` exact; RGBA channels within +/- 2 each
-  (interpolation rounds in different orders depending on stop count).
+- `ColorScale` — `priority` exact; RGBA channels exact.
 - `DataBar` — `priority` exact; `bar_length_pct` /
   `bar_axis_position_pct` within +/- 0.5; `is_negative` exact;
-  `fill` channels within +/- 2.
+  `fill` channels exact.
 - `IconSet` — exact `priority`, `icon_set_name`, `icon_index`.
 
 ## Adding a case

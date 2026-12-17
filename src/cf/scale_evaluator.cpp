@@ -177,14 +177,13 @@ Color effective_color(const Color& color, const CFEvalContext& ctx, ColorContext
 // ---------------------------------------------------------------------------
 
 // Linear interpolation between two sRGB colours. `fraction` is clamped
-// to [0, 1] by the caller. Alpha is interpolated alongside RGB so
-// stops with transparent components blend correctly.
+// to [0, 1] by the caller. Each channel moves from `start` by its step
+// truncated toward zero, as Excel draws it; alpha moves alongside RGB.
 Color interpolate_color(Color start, Color end, double fraction) {
   const auto blend = [fraction](std::uint8_t low_channel, std::uint8_t high_channel) {
-    const double mixed = static_cast<double>(low_channel) +
-                         fraction * (static_cast<double>(high_channel) - static_cast<double>(low_channel));
-    const double clamped = std::max(0.0, std::min(kColorChannelMax, mixed));
-    return static_cast<std::uint8_t>(std::lround(clamped));
+    const double step = std::trunc(fraction * (static_cast<double>(high_channel) - static_cast<double>(low_channel)));
+    const double clamped = std::max(0.0, std::min(kColorChannelMax, static_cast<double>(low_channel) + step));
+    return static_cast<std::uint8_t>(clamped);
   };
   Color out;
   out.r = blend(start.r, end.r);

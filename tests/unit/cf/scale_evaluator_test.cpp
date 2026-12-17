@@ -54,7 +54,7 @@ TEST(CFEvaluator, ColorScaleWithoutSqrefDoesNotMatch) {
 
 TEST(CFEvaluator, ColorScaleTwoStopMinMaxInterpolatesBetweenStops) {
   // Population [10, 20, 30, 40, 50]; min = 10 (red), max = 50 (green).
-  // Cell 30 is the midpoint → R=128, G=128, B=0 (linear RGB blend).
+  // Cell 30 is the midpoint: each channel steps by half its span, truncated toward zero → R=128, G=127, B=0.
   CFEvalHarness harness;
   PopulateLinearPopulation(harness);
   const std::vector<CFCellRange> sqref{MakeRange(0, 0, 4, 0)};
@@ -66,7 +66,7 @@ TEST(CFEvaluator, ColorScaleTwoStopMinMaxInterpolatesBetweenStops) {
   EXPECT_EQ(match.kind, CFMatchKind::ColorScale);
   ASSERT_TRUE(match.resolved_fill_color.has_value());
   EXPECT_EQ(match.resolved_fill_color->r, 128);
-  EXPECT_EQ(match.resolved_fill_color->g, 128);
+  EXPECT_EQ(match.resolved_fill_color->g, 127);
   EXPECT_EQ(match.resolved_fill_color->b, 0);
 }
 
@@ -81,7 +81,7 @@ TEST(CFEvaluator, ColorScaleInterpolatesAcrossExtremeFiniteThresholds) {
 
   CFMatch match = make_match(r, Value::number(0.0), SqrefContext(harness, sqref));
   ASSERT_TRUE(match.resolved_fill_color.has_value());
-  EXPECT_EQ(*match.resolved_fill_color, RGB(128, 128, 0));
+  EXPECT_EQ(*match.resolved_fill_color, RGB(128, 127, 0));
 }
 
 TEST(CFEvaluator, ColorScaleClampsToOuterStops) {
@@ -136,7 +136,7 @@ TEST(CFEvaluator, ColorScaleThreeStopInterpolatesWithinSegment) {
   // Population [10, 20, 30, 40, 50]; segments 10..30 (red→white) and
   // 30..50 (white→green). Cell 20 is the midpoint of the lower segment.
   // Lower segment blend: (255, 0, 0) → (255, 255, 255), fraction 0.5
-  // → (255, 128, 128).
+  // → (255, 127, 127), each step truncated toward zero.
   CFEvalHarness harness;
   PopulateLinearPopulation(harness);
   const std::vector<CFCellRange> sqref{MakeRange(0, 0, 4, 0)};
@@ -147,8 +147,96 @@ TEST(CFEvaluator, ColorScaleThreeStopInterpolatesWithinSegment) {
   CFMatch match = make_match(r, Value::number(20.0), ctx);
   ASSERT_TRUE(match.resolved_fill_color.has_value());
   EXPECT_EQ(match.resolved_fill_color->r, 255);
-  EXPECT_EQ(match.resolved_fill_color->g, 128);
-  EXPECT_EQ(match.resolved_fill_color->b, 128);
+  EXPECT_EQ(match.resolved_fill_color->g, 127);
+  EXPECT_EQ(match.resolved_fill_color->b, 127);
+}
+
+Color HexColor(std::uint32_t rgb) {
+  return RGB(static_cast<std::uint8_t>(rgb >> 16U), static_cast<std::uint8_t>(rgb >> 8U),
+             static_cast<std::uint8_t>(rgb));
+}
+
+// Fills Mac Excel drew for 1..rows in column A; each channel steps from the segment's start stop by a truncated step.
+TEST(CFEvaluator, ColorScaleChannelsStepAsExcelDraws) {
+  struct Case {
+    const char* name;
+    std::uint32_t rows;
+    std::vector<CfValueObject> thresholds;
+    std::vector<std::uint32_t> colors;
+    std::vector<std::pair<int, std::uint32_t>> cells;
+  };
+  // clang-format off
+  const std::vector<Case> cases = {
+      {"three_num4", 10, {Cfvo(CfvoType::Min), Cfvo(CfvoType::Number, "4"), Cfvo(CfvoType::Max)},
+       {0xF8696BU, 0xFFEB84U, 0x63BE7BU},
+       {{1, 0xF8696BU}, {2, 0xFA9473U}, {3, 0xFCBF7BU}, {4, 0xFFEB84U}, {5, 0xE5E483U}, {7, 0xB1D580U},
+        {9, 0x7DC67DU}, {10, 0x63BE7BU}}},
+      {"three_pctl", 10, {Cfvo(CfvoType::Min), Cfvo(CfvoType::Percentile, "50"), Cfvo(CfvoType::Max)},
+       {0x0000FFU, 0x00FF00U, 0xFF0000U},
+       {{1, 0x0000FFU}, {2, 0x0038C7U}, {3, 0x00718EU}, {4, 0x00AA55U}, {5, 0x00E21DU}, {6, 0x1CE300U},
+        {8, 0x8D7200U}, {9, 0xC63900U}, {10, 0xFF0000U}}},
+      {"two_arbitrary", 10, {Cfvo(CfvoType::Min), Cfvo(CfvoType::Max)},
+       {0x123456U, 0xFEDCBAU},
+       {{1, 0x123456U}, {2, 0x2C4661U}, {3, 0x46596CU}, {4, 0x606C77U}, {5, 0x7A7E82U}, {6, 0x95918DU},
+        {7, 0xAFA498U}, {8, 0xC9B6A3U}, {9, 0xE3C9AEU}, {10, 0xFEDCBAU}}},
+      {"two_odd", 10, {Cfvo(CfvoType::Min), Cfvo(CfvoType::Max)},
+       {0x010203U, 0xFAF0E1U},
+       {{1, 0x010203U}, {2, 0x1C1C1BU}, {3, 0x383634U}, {4, 0x54514DU}, {5, 0x6F6B65U}, {6, 0x8B867EU},
+        {7, 0xA7A097U}, {8, 0xC2BBAFU}, {9, 0xDED5C8U}, {10, 0xFAF0E1U}}},
+      {"m10_bwb", 19, {Cfvo(CfvoType::Min), Cfvo(CfvoType::Number, "10"), Cfvo(CfvoType::Max)},
+       {0x000000U, 0xFFFFFFU, 0x000000U},
+       {{1, 0x000000U}, {2, 0x1C1C1CU}, {3, 0x383838U}, {4, 0x555555U}, {5, 0x717171U}, {6, 0x8D8D8DU},
+        {7, 0xAAAAAAU}, {8, 0xC6C6C6U}, {9, 0xE2E2E2U}, {10, 0xFFFFFFU}, {11, 0xE3E3E3U}, {12, 0xC7C7C7U},
+        {14, 0x8E8E8EU}, {15, 0x727272U}, {17, 0x393939U}, {18, 0x1D1D1DU}, {19, 0x000000U}}},
+      {"m10_wbw", 19, {Cfvo(CfvoType::Min), Cfvo(CfvoType::Number, "10"), Cfvo(CfvoType::Max)},
+       {0xFFFFFFU, 0x000000U, 0xFFFFFFU},
+       {{1, 0xFFFFFFU}, {2, 0xE3E3E3U}, {3, 0xC7C7C7U}, {4, 0xAAAAAAU}, {5, 0x8E8E8EU}, {6, 0x727272U},
+        {7, 0x555555U}, {8, 0x393939U}, {9, 0x1D1D1DU}, {10, 0x000000U}, {11, 0x1C1C1CU}, {12, 0x383838U},
+        {14, 0x717171U}, {15, 0x8D8D8DU}, {17, 0xC6C6C6U}, {18, 0xE2E2E2U}, {19, 0xFFFFFFU}}},
+      {"m7_bgr", 19, {Cfvo(CfvoType::Min), Cfvo(CfvoType::Number, "7"), Cfvo(CfvoType::Max)},
+       {0x0000FFU, 0x00FF00U, 0xFF0000U},
+       {{1, 0x0000FFU}, {2, 0x002AD5U}, {3, 0x0055AAU}, {4, 0x007F80U}, {5, 0x00AA55U}, {6, 0x00D42BU},
+        {7, 0x00FF00U}, {8, 0x15EA00U}, {9, 0x2AD500U}, {10, 0x3FC000U}, {12, 0x6A9500U}, {13, 0x7F8000U},
+        {14, 0x946B00U}, {16, 0xBF4000U}, {17, 0xD42B00U}, {18, 0xE91600U}, {19, 0xFF0000U}}},
+      {"two_bw", 19, {Cfvo(CfvoType::Min), Cfvo(CfvoType::Max)},
+       {0x000000U, 0xFFFFFFU},
+       {{1, 0x000000U}, {2, 0x0E0E0EU}, {3, 0x1C1C1CU}, {4, 0x2A2A2AU}, {5, 0x383838U}, {6, 0x464646U},
+        {7, 0x555555U}, {8, 0x636363U}, {9, 0x717171U}, {10, 0x7F7F7FU}, {11, 0x8D8D8DU}, {12, 0x9B9B9BU},
+        {13, 0xAAAAAAU}, {14, 0xB8B8B8U}, {15, 0xC6C6C6U}, {16, 0xD4D4D4U}, {17, 0xE2E2E2U}, {18, 0xF0F0F0U},
+        {19, 0xFFFFFFU}}},
+      {"two_p_bw", 19, {Cfvo(CfvoType::Number, "1"), Cfvo(CfvoType::Number, "10")},
+       {0x000000U, 0xFFFFFFU},
+       {{1, 0x000000U}, {2, 0x1C1C1CU}, {3, 0x383838U}, {4, 0x555555U}, {5, 0x717171U}, {6, 0x8D8D8DU},
+        {7, 0xAAAAAAU}, {8, 0xC6C6C6U}, {9, 0xE2E2E2U}, {10, 0xFFFFFFU}, {11, 0xFFFFFFU}, {12, 0xFFFFFFU},
+        {13, 0xFFFFFFU}, {14, 0xFFFFFFU}, {15, 0xFFFFFFU}, {16, 0xFFFFFFU}, {17, 0xFFFFFFU}, {18, 0xFFFFFFU},
+        {19, 0xFFFFFFU}}},
+      {"two_wb", 19, {Cfvo(CfvoType::Min), Cfvo(CfvoType::Max)},
+       {0xFFFFFFU, 0x000000U},
+       {{1, 0xFFFFFFU}, {2, 0xF1F1F1U}, {3, 0xE3E3E3U}, {4, 0xD5D5D5U}, {5, 0xC7C7C7U}, {6, 0xB9B9B9U},
+        {7, 0xAAAAAAU}, {8, 0x9C9C9CU}, {9, 0x8E8E8EU}, {10, 0x808080U}, {11, 0x727272U}, {12, 0x646464U},
+        {13, 0x555555U}, {14, 0x474747U}, {15, 0x393939U}, {16, 0x2B2B2BU}, {17, 0x1D1D1DU}, {18, 0x0F0F0FU},
+        {19, 0x000000U}}},
+  };
+  // clang-format on
+  for (const Case& c : cases) {
+    CFEvalHarness harness;
+    for (std::uint32_t row = 0; row < c.rows; ++row) {
+      harness.sheet.set_cell_value(row, 0, Value::number(static_cast<double>(row + 1U)));
+    }
+    const std::vector<CFCellRange> sqref{MakeRange(0, 0, c.rows - 1U, 0)};
+    CFRule r = MakeRule(RuleType::ColorScale);
+    ColorScaleSpec spec;
+    spec.thresholds = c.thresholds;
+    for (const std::uint32_t rgb : c.colors)
+      spec.colors.push_back(HexColor(rgb));
+    r.color_scale = std::move(spec);
+    const auto ctx = SqrefContext(harness, sqref);
+    for (const auto& [value, rgb] : c.cells) {
+      const CFMatch match = make_match(r, Value::number(value), ctx);
+      ASSERT_TRUE(match.resolved_fill_color.has_value()) << c.name << " value=" << value;
+      EXPECT_EQ(*match.resolved_fill_color, HexColor(rgb)) << c.name << " value=" << value;
+    }
+  }
 }
 
 TEST(CFEvaluator, ColorScaleNumberCfvoUsesLiteralThreshold) {
@@ -165,8 +253,8 @@ TEST(CFEvaluator, ColorScaleNumberCfvoUsesLiteralThreshold) {
 
   CFMatch match = make_match(r, Value::number(50.0), ctx);
   ASSERT_TRUE(match.resolved_fill_color.has_value());
-  // Halfway between black and white = (128, 128, 128).
-  EXPECT_EQ(*match.resolved_fill_color, RGB(128, 128, 128));
+  // Halfway between black and white: a step of 127.5, truncated = (127, 127, 127).
+  EXPECT_EQ(*match.resolved_fill_color, RGB(127, 127, 127));
 }
 
 TEST(CFEvaluator, ColorScalePercentCfvoUsesPopulationRangeFraction) {
@@ -206,7 +294,7 @@ TEST(CFEvaluator, ColorScalePercentCfvoInterpolatesAcrossExtremeFinitePopulation
 
   CFMatch midpoint = make_match(r, Value::number(0.0), SqrefContext(harness, sqref));
   ASSERT_TRUE(midpoint.resolved_fill_color.has_value());
-  EXPECT_EQ(*midpoint.resolved_fill_color, RGB(128, 128, 128));
+  EXPECT_EQ(*midpoint.resolved_fill_color, RGB(127, 127, 127));
 }
 
 TEST(CFEvaluator, PercentileInterpolationHandlesExtremeFiniteEndpoints) {
@@ -277,7 +365,7 @@ TEST(CFEvaluator, ColorScaleFormulaCfvoEvaluatesAtAnchor) {
 
   CFMatch match = make_match(r, Value::number(50.0), ctx);
   ASSERT_TRUE(match.resolved_fill_color.has_value());
-  EXPECT_EQ(*match.resolved_fill_color, RGB(128, 128, 128));
+  EXPECT_EQ(*match.resolved_fill_color, RGB(127, 127, 127));
 }
 
 // A scale threshold belongs to the rule, not to the cell being rendered.
@@ -315,7 +403,7 @@ TEST(CFEvaluator, ColorScaleFormulaCfvoResolvesAtAnchorForEveryTargetInTheBlock)
     ctx.sqref = &sqref;
     CFMatch match = make_match(r, Value::number(50.0), ctx);
     ASSERT_TRUE(match.resolved_fill_color.has_value()) << "row=" << row;
-    EXPECT_EQ(*match.resolved_fill_color, RGB(128, 128, 128)) << "row=" << row;
+    EXPECT_EQ(*match.resolved_fill_color, RGB(127, 127, 127)) << "row=" << row;
   }
 }
 
@@ -332,12 +420,12 @@ TEST(CFEvaluator, ColorScaleStatedThresholdsReadFormulas) {
     std::uint8_t channel;
   };
   const Case cases[] = {
-      {CfvoType::Number, "$B$1", 30.0, 40.0, 128},          // threshold 30
-      {CfvoType::Number, "$B$1+10", 20.0, 40.0, 128},       // threshold 30
+      {CfvoType::Number, "$B$1", 30.0, 40.0, 127},          // threshold 30
+      {CfvoType::Number, "$B$1+10", 20.0, 40.0, 127},       // threshold 30
       {CfvoType::Number, "$C$1", 0.0, 10.0, 51},            // empty cell: threshold 0
       {CfvoType::Percent, "$B$1", 25.0, 20.0, 0},           // threshold 10 + 25% of 40 = 20
-      {CfvoType::Percent, "$B$1+0", 25.0, 35.0, 128},       // threshold 20
-      {CfvoType::Percentile, "$B$1", 50.0, 40.0, 128},      // threshold = median 30
+      {CfvoType::Percent, "$B$1+0", 25.0, 35.0, 127},       // threshold 20
+      {CfvoType::Percentile, "$B$1", 50.0, 40.0, 127},      // threshold = median 30
       {CfvoType::Percentile, "$B$1+0", 50.0, 10.0, 51},     // threshold 0
       {CfvoType::Percentile, "($B$1)", 50.0, 10.0, 51},     // threshold 0
       {CfvoType::Percentile, "SUM($B$1)", 50.0, 10.0, 51},  // threshold 0

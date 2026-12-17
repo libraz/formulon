@@ -142,7 +142,7 @@ Color ColorFromJson(const JsonValue& j) {
 // Tolerances mirror tests/oracle/cases_cf/README.md so the comparison
 // rules don't drift from author intent. Bumping these requires a
 // matching README update.
-constexpr int kColorChannelTolerance = 2;
+constexpr int kColorChannelTolerance = 0;
 
 // Reusable harness that bundles the sheet, arena, and evaluation
 // context the CFHost needs. Mirrors the unit-test harness in
@@ -329,10 +329,7 @@ TEST(CfOracleSmoke, CellIsGreaterThan50) {
 // over A1:A3 = [0, 50, 100].
 // Mirrors cases_cf/cf_smoke.yaml :: colorscale_three_stop_red_yellow_green.
 // Each cell sits exactly on a stop, so the resolved fill colour equals
-// the stop colour (no interpolation rounding); the +/- 2 channel
-// tolerance is therefore slack here, but it pins the documented
-// comparator so a future Excel-actual golden can drift up to that
-// margin without retuning the test.
+// the stop colour.
 // ---------------------------------------------------------------------------
 
 TEST(CfOracleSmoke, ColorScaleThreeStop) {

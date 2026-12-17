@@ -232,7 +232,7 @@ TEST(CFEvaluator, EvaluateCfAtVisualRulePopulatesRenderPayload) {
   EXPECT_EQ(matches[0].kind, CFMatchKind::ColorScale);
   ASSERT_TRUE(matches[0].resolved_fill_color.has_value());
   EXPECT_EQ(matches[0].resolved_fill_color->r, 128);
-  EXPECT_EQ(matches[0].resolved_fill_color->g, 128);
+  EXPECT_EQ(matches[0].resolved_fill_color->g, 127);
   EXPECT_EQ(matches[0].resolved_fill_color->b, 0);
 }
 

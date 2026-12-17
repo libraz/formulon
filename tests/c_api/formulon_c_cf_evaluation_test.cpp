@@ -3,8 +3,8 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
-#include <cstdlib>
 #include <fstream>
+#include <ios>
 #include <iterator>
 #include <string>
 #include <tuple>
@@ -191,9 +191,9 @@ TEST(FormulonCApiCf, EvaluateRangeWithColorScale) {
     ASSERT_EQ(fm_cf_results_get_match_at(results.handle, i, 0, &m), 0) << "i=" << i;
     EXPECT_EQ(m.kind, FM_CF_MATCH_KIND_COLOR_SCALE) << "i=" << i;
     const auto& [er, eg, eb] = expected[i];
-    EXPECT_NEAR(static_cast<int>(CfR(m.color)), static_cast<int>(er), 1) << "i=" << i;
-    EXPECT_NEAR(static_cast<int>(CfG(m.color)), static_cast<int>(eg), 1) << "i=" << i;
-    EXPECT_NEAR(static_cast<int>(CfB(m.color)), static_cast<int>(eb), 1) << "i=" << i;
+    EXPECT_EQ(static_cast<int>(CfR(m.color)), static_cast<int>(er)) << "i=" << i;
+    EXPECT_EQ(static_cast<int>(CfG(m.color)), static_cast<int>(eg)) << "i=" << i;
+    EXPECT_EQ(static_cast<int>(CfB(m.color)), static_cast<int>(eb)) << "i=" << i;
   }
 }
 
@@ -203,8 +203,7 @@ TEST(FormulonCApiCf, EvaluateRangeWithColorScale) {
 // = 4, Sheet2!A2 = 40; names to Sheet1 cells); `blue_*` run blue -> red over names to a cell, a constant, an
 // expression, text or INDEX, so an unformatted cell (white) is told apart from the minimum colour. A number or percent
 // formula supplies its value; a percentile one does as a bare cell reference or a name standing for a value, a name
-// standing for a reference leaves the rule unresolved, and any other formula puts the threshold at 0. Channels compare
-// within 1, as the CF oracle does.
+// standing for a reference leaves the rule unresolved, and any other formula puts the threshold at 0.
 TEST(FormulonCApiCf, FormulaThresholdsDrawExcelsFills) {
   struct Case {
     const char* stem;
@@ -302,11 +301,7 @@ TEST(FormulonCApiCf, FormulaThresholdsDrawExcelsFills) {
         drawn[row] = (CfR(m.color) << 16U) | (CfG(m.color) << 8U) | CfB(m.color);
       }
       for (std::size_t row = 0; row < drawn.size(); ++row) {
-        for (const std::uint32_t shift : {16U, 8U, 0U}) {
-          const int want = static_cast<int>((c.fill[row] >> shift) & 0xFFU);
-          const int got = static_cast<int>((drawn[row] >> shift) & 0xFFU);
-          EXPECT_LE(std::abs(want - got), 1) << "row=" << row << " shift=" << shift;
-        }
+        EXPECT_EQ(drawn[row], c.fill[row]) << std::hex << "row=" << row;
       }
     }
   }
