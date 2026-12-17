@@ -74,13 +74,13 @@ constexpr AutoFilterOps kTableAutoFilter = {"Table.setAutoFilter",
 
 emscripten::val date_group_to_val(const fm_date_group_item_t& d) {
   emscripten::val o = emscripten::val::object();
-  o.set("year", static_cast<uint32_t>(d.year));
-  o.set("month", static_cast<uint32_t>(d.month));
-  o.set("day", static_cast<uint32_t>(d.day));
-  o.set("hour", static_cast<uint32_t>(d.hour));
-  o.set("minute", static_cast<uint32_t>(d.minute));
-  o.set("second", static_cast<uint32_t>(d.second));
-  o.set("grouping", static_cast<uint32_t>(d.grouping));
+  o.set("year", d.year);
+  o.set("month", d.month);
+  o.set("day", d.day);
+  o.set("hour", d.hour);
+  o.set("minute", d.minute);
+  o.set("second", d.second);
+  o.set("grouping", d.grouping);
   return o;
 }
 
@@ -195,12 +195,18 @@ emscripten::val js_pull_array(const emscripten::val& v, std::string_view path, c
 fm_date_group_item_t pull_date_group(const emscripten::val& v, std::string_view path, JsNarrowNumericReader& reader) {
   const auto at = [&](const char* key) { return binding::field_path(path, key); };
   fm_date_group_item_t d{};
-  d.year = reader.u16(v, "year", 0U, at("year").c_str());
-  d.month = reader.u8(v, "month", 0U, at("month").c_str());
-  d.day = reader.u8(v, "day", 0U, at("day").c_str());
-  d.hour = reader.u8(v, "hour", 0U, at("hour").c_str());
-  d.minute = reader.u8(v, "minute", 0U, at("minute").c_str());
-  d.second = reader.u8(v, "second", 0U, at("second").c_str());
+  // 0 is a valid year, so an omitted one is refused rather than defaulted.
+  const emscripten::val year = reader.value(v, "year", at("year").c_str());
+  if (js_value_present(year)) {
+    d.year = reader.i32_value(year, 0, at("year").c_str());
+  } else {
+    reader.fail_required(at("year").c_str());
+  }
+  d.month = reader.i32(v, "month", 0, at("month").c_str());
+  d.day = reader.i32(v, "day", 0, at("day").c_str());
+  d.hour = reader.i32(v, "hour", 0, at("hour").c_str());
+  d.minute = reader.i32(v, "minute", 0, at("minute").c_str());
+  d.second = reader.i32(v, "second", 0, at("second").c_str());
   d.grouping = reader.i32(v, "grouping", 0, at("grouping").c_str());
   return d;
 }

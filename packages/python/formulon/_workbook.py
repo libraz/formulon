@@ -2503,21 +2503,28 @@ class DataValidationInput:
 
 @dataclass
 class AutoFilterDateGroup:
-    """One ``<dateGroupItem>`` of a values filter; finer fields than ``grouping`` are zero."""
+    """One ``<dateGroupItem>`` of a values filter.
 
-    #: Calendar year.
-    year: int = 0
-    #: Month of the year, 1-12; 0 when the item is coarser than month.
+    ``grouping`` says how many leading fields the item states, from ``year`` down to its granularity. A stated field
+    is range-checked: outside its range the setter raises :class:`InvalidArgumentError` and a file loads its
+    AutoFilter opaque. A field finer than ``grouping`` is never matched; it is kept as given, an xlsb save writes it
+    back (a month or day of 0 as 1, as Excel's year items store), and an xlsx save drops it, as Excel's own does.
+    """
+
+    #: Calendar year, 0 to 32767. Required: 0 is a valid year.
+    year: int
+    #: Month of the year, 1 to 12 when the grouping is month or finer; otherwise kept as stored, 0 to 65535.
     month: int = 0
-    #: Day of the month, 1-31; 0 when the item is coarser than day.
+    #: Day of the month, 1 to 31 (not checked against the month) when the grouping is day or finer; otherwise 0 to
+    #: 2147483647.
     day: int = 0
-    #: Hour of the day, 0-23; 0 when the item is coarser than hour.
+    #: Hour of the day, 0 to 23 when the grouping is hour or finer; otherwise 0 to 65535.
     hour: int = 0
-    #: Minute of the hour, 0-59; 0 when the item is coarser than minute.
+    #: Minute of the hour, 0 to 59 when the grouping is minute or finer; otherwise 0 to 65535.
     minute: int = 0
-    #: Second of the minute, 0-59; 0 when the item is coarser than second.
+    #: Second of the minute, 0 to 59 when the grouping is second; otherwise 0 to 65535.
     second: int = 0
-    #: The granularity the item matches at; fields finer than it are zero.
+    #: The granularity the item matches at.
     grouping: DateTimeGrouping = DateTimeGrouping.YEAR
 
 
@@ -9601,13 +9608,13 @@ def _pack_filter_column(ptr: int, col: AutoFilterColumn, scope: _ArgScope) -> No
                 LIB,
                 base + i * S.DATE_GROUP_ITEM.size,
                 {
-                    "year": _uint(g.year, "year", 16),
-                    "month": _uint(g.month, "month", 8),
-                    "day": _uint(g.day, "day", 8),
-                    "hour": _uint(g.hour, "hour", 8),
-                    "minute": _uint(g.minute, "minute", 8),
-                    "second": _uint(g.second, "second", 8),
-                    "grouping": _uint(g.grouping, "grouping", 8),
+                    "year": _sint(g.year, "year"),
+                    "month": _sint(g.month, "month"),
+                    "day": _sint(g.day, "day"),
+                    "hour": _sint(g.hour, "hour"),
+                    "minute": _sint(g.minute, "minute"),
+                    "second": _sint(g.second, "second"),
+                    "grouping": _sint(g.grouping, "grouping"),
                 },
             )
         LIB.write_bytes(ptr + S.FILTER_COLUMN.offsets["date_groups"][1], struct.pack("<I", base))

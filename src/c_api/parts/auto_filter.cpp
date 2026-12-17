@@ -141,8 +141,8 @@ void publish(const fm_workbook_t* wb, const formulon::AutoFilter& filter, fm_aut
         std::vector<fm_date_group_item_t> groups;
         groups.reserve(in.values.date_groups.size());
         for (const formulon::DateGroupItem& g : in.values.date_groups) {
-          groups.push_back(fm_date_group_item_t{g.year, g.month, g.day, g.hour, g.minute, g.second,
-                                                static_cast<int32_t>(g.grouping)});
+          groups.push_back(fm_date_group_item_t{g.year, g.month, static_cast<int32_t>(g.day), g.hour, g.minute,
+                                                g.second, static_cast<int32_t>(g.grouping)});
         }
         c.date_group_count = static_cast<uint32_t>(groups.size());
         c.date_groups = scratch->date_group_scratch.adopt(std::move(groups));
@@ -258,19 +258,13 @@ fm_status_t column_from_fm(const fm_filter_column_t& in, std::size_t dxf_count, 
       }
       for (uint32_t i = 0; i < in.date_group_count; ++i) {
         const fm_date_group_item_t& g = in.date_groups[i];
-        if (auto rc = check_enum_domain(g.grouping, 0, static_cast<int64_t>(formulon::DateTimeGrouping::kSecond),
-                                        "date_groups.grouping");
-            rc != 0) {
-          return rc;
-        }
         formulon::DateGroupItem item;
-        item.year = g.year;
-        item.month = g.month;
-        item.day = g.day;
-        item.hour = g.hour;
-        item.minute = g.minute;
-        item.second = g.second;
-        item.grouping = static_cast<formulon::DateTimeGrouping>(g.grouping);
+        if (const char* field =
+                formulon::make_date_group_item(g.grouping, {g.year, g.month, g.day, g.hour, g.minute, g.second}, &item);
+            field != nullptr) {
+          return invalid_argument((std::string("date_groups.") + field + " is out of range").c_str(),
+                                  "date_groups[" + std::to_string(i) + "]." + field);
+        }
         out->values.date_groups.push_back(item);
       }
       return 0;
@@ -280,9 +274,8 @@ fm_status_t column_from_fm(const fm_filter_column_t& in, std::size_t dxf_count, 
         return rc;
       }
       if (in.condition_count < 1U || in.condition_count > 2U) {
-        return set_binding_error(formulon::FormulonErrorCode::kAutoFilterInvalid,
-                                 "custom filter needs one or two conditions",
-                                 "condition_count=" + std::to_string(in.condition_count));
+        return invalid_argument("condition_count must be 1 or 2 for a custom filter",
+                                "condition_count=" + std::to_string(in.condition_count));
       }
       // A condition always states a relational operator; the range members are not one.
       constexpr int64_t kFirstOp = FM_COMPARISON_OPERATOR_EQUAL;
@@ -512,7 +505,14 @@ fm_status_t prepare_filter(fm_workbook_t* wb, const fm_auto_filter_t* filter, fo
   if (auto rc = check_record_size(*filter); rc != 0) {
     return rc;
   }
-  return filter_from_fm(*filter, wb->workbook().styles().dxfs.size(), model);
+  if (auto rc = filter_from_fm(*filter, wb->workbook().styles().dxfs.size(), model); rc != 0) {
+    return rc;
+  }
+  // Checked before the edit gate, so a refused filter leaves the workbook and its pending recalc alone.
+  if (auto valid = formulon::validate_auto_filter(*model); !valid) {
+    return invalid_argument(valid.error().message.c_str());
+  }
+  return 0;
 }
 
 fm_status_t apply_set_filter(fm_workbook_t* wb, const Target& target, formulon::AutoFilter model) {

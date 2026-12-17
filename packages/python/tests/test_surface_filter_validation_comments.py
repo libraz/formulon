@@ -21,10 +21,12 @@ from formulon import (
     DynamicFilterType,
     FilterKind,
     FormulonError,
+    InvalidArgumentError,
     Mention,
     Person,
     SortBy,
     SortMethod,
+    StatusCode,
     TableInput,
     ThreadedCommentInput,
     ValidationErrorStyle,
@@ -205,6 +207,35 @@ class AutoFilterTests(unittest.TestCase):
                 )
             with self.assertRaises(FormulonError):
                 wb.sheet(99).get_auto_filter()
+
+    def test_date_group_fields_outside_their_range_are_refused_and_do_not_wrap(self) -> None:
+        def with_group(group: AutoFilterDateGroup) -> AutoFilter:
+            return AutoFilter(
+                range=CellRect(0, 0, 3, 0),
+                columns=[AutoFilterColumn(column_offset=0, kind=FilterKind.VALUES, date_groups=[group])],
+            )
+
+        with Workbook.create_default() as wb:
+            sheet = wb.sheet(0)
+            for group in (
+                AutoFilterDateGroup(year=2026, month=13, grouping=DateTimeGrouping.MONTH),
+                AutoFilterDateGroup(year=65536, grouping=DateTimeGrouping.YEAR),
+                AutoFilterDateGroup(year=2026, month=65536, grouping=DateTimeGrouping.MONTH),
+            ):
+                with self.subTest(group=group):
+                    with self.assertRaises(InvalidArgumentError) as caught:
+                        sheet.set_auto_filter(with_group(group))
+                    self.assertEqual(caught.exception.code, StatusCode.INVALID_ARGUMENT)
+                    self.assertIsNone(sheet.get_auto_filter())
+            with self.assertRaises(ValueError):
+                sheet.set_auto_filter(with_group(AutoFilterDateGroup(year=2**31, grouping=DateTimeGrouping.YEAR)))
+            with self.assertRaises(TypeError):
+                AutoFilterDateGroup(grouping=DateTimeGrouping.YEAR)  # type: ignore[call-arg]
+            finer = AutoFilterDateGroup(year=2026, month=5, day=10, grouping=DateTimeGrouping.YEAR)
+            sheet.set_auto_filter(with_group(finer))
+            got = sheet.get_auto_filter()
+            assert got is not None
+            self.assertEqual(got.columns[0].date_groups, [finer])
 
     def test_table_auto_filter(self) -> None:
         with Workbook.create_default() as wb:

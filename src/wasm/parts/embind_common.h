@@ -204,9 +204,7 @@ class JsNarrowNumericReader {
   uint32_t u32(const emscripten::val& owner, const char* key, uint32_t dflt, const char* field = nullptr);
   int32_t i32(const emscripten::val& owner, const char* key, int32_t dflt, const char* field = nullptr);
   uint8_t u8(const emscripten::val& owner, const char* key, uint8_t dflt, const char* field = nullptr);
-  uint16_t u16(const emscripten::val& owner, const char* key, uint16_t dflt, const char* field = nullptr);
   uint8_t u8_value(const emscripten::val& value, uint8_t dflt, const char* field);
-  uint16_t u16_value(const emscripten::val& value, uint16_t dflt, const char* field);
   uint32_t u32_value(const emscripten::val& value, uint32_t dflt, const char* field);
   int32_t i32_value(const emscripten::val& value, int32_t dflt, const char* field);
   /// Reads a required uint32 field: absent or non-number is a type error, a

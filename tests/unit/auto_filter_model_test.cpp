@@ -5,6 +5,7 @@
 #include <regex>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -583,6 +584,58 @@ TEST(AutoFilterModel, ValidationRejectsMalformedModels) {
     EXPECT_EQ(result.error().code, FormulonErrorCode::kAutoFilterInvalid);
     EXPECT_FALSE(wb.sheet(0).has_auto_filter());
   }
+}
+
+TEST(AutoFilterModel, DateGroupItemLoadsExactlyWhenItsStatedFieldsAreInRange) {
+  struct Case {
+    const char* attrs;
+    bool loads;
+  };
+  const Case kCases[] = {
+      {"year=\"0\" dateTimeGrouping=\"year\"", true},
+      {"year=\"32767\" dateTimeGrouping=\"year\"", true},
+      {"year=\"32768\" dateTimeGrouping=\"year\"", false},
+      {"year=\"65536\" dateTimeGrouping=\"year\"", false},
+      {"year=\"-1\" dateTimeGrouping=\"year\"", false},
+      {"month=\"3\" dateTimeGrouping=\"month\"", false},
+      {"year=\"2026\" month=\"0\" dateTimeGrouping=\"month\"", false},
+      {"year=\"2026\" month=\"13\" dateTimeGrouping=\"month\"", false},
+      {"year=\"2026\" month=\"2\" day=\"30\" dateTimeGrouping=\"day\"", true},
+      {"year=\"2026\" month=\"1\" day=\"0\" dateTimeGrouping=\"day\"", false},
+      {"year=\"2026\" month=\"1\" day=\"32\" dateTimeGrouping=\"day\"", false},
+      {"year=\"2026\" month=\"1\" day=\"1\" hour=\"24\" dateTimeGrouping=\"hour\"", false},
+      {"year=\"2026\" month=\"1\" day=\"1\" hour=\"0\" minute=\"60\" dateTimeGrouping=\"minute\"", false},
+      {"year=\"2026\" month=\"1\" day=\"1\" hour=\"0\" minute=\"0\" second=\"60\" dateTimeGrouping=\"second\"", false},
+      {"year=\"2026\" month=\"13\" dateTimeGrouping=\"year\"", true},
+      {"year=\"2026\" month=\"5\" day=\"10\" dateTimeGrouping=\"year\"", true},
+      {"year=\"2026\" month=\"65536\" dateTimeGrouping=\"year\"", false},
+      {"year=\"2026\" day=\"4294967296\" dateTimeGrouping=\"year\"", false},
+  };
+  for (const Case& c : kCases) {
+    const std::string xml =
+        std::string("<autoFilter ref=\"A1:A5\"><filterColumn colId=\"0\"><filters><dateGroupItem ") + c.attrs +
+        "/></filters></filterColumn></autoFilter>";
+    EXPECT_EQ(static_cast<bool>(io::parse_auto_filter_xml(xml)), c.loads) << xml;
+  }
+}
+
+TEST(AutoFilterModel, DateGroupItemFillsAFieldMissingWithinItsGrouping) {
+  const auto parsed = io::parse_auto_filter_xml(
+      "<autoFilter ref=\"A1:A5\"><filterColumn colId=\"0\"><filters>"
+      "<dateGroupItem year=\"2026\" dateTimeGrouping=\"month\"/>"
+      "<dateGroupItem year=\"2026\" month=\"4\" dateTimeGrouping=\"day\"/>"
+      "<dateGroupItem year=\"2026\" month=\"4\" day=\"9\" dateTimeGrouping=\"second\"/>"
+      "</filters></filterColumn></autoFilter>");
+  ASSERT_TRUE(static_cast<bool>(parsed)) << parsed.error().message;
+  const std::vector<DateGroupItem>& groups = parsed.value().columns.at(0).values.date_groups;
+  ASSERT_EQ(groups.size(), 3U);
+  EXPECT_EQ(groups[0].month, 1U);
+  EXPECT_EQ(groups[1].day, 1U);
+  EXPECT_EQ(std::make_tuple(groups[2].hour, groups[2].minute, groups[2].second), std::make_tuple(0, 0, 0));
+  // The filled fields are written as stated ones, as Excel does.
+  const std::string written = io::serialize_auto_filter(parsed.value());
+  EXPECT_NE(written.find("<dateGroupItem year=\"2026\" month=\"1\" dateTimeGrouping=\"month\"/>"), std::string::npos)
+      << written;
 }
 
 TEST(AutoFilterModel, ChangesDirtySubtotalDependents) {

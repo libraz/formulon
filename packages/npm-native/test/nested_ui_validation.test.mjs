@@ -37,19 +37,19 @@ test('validation and merge range integers reject narrowing before mutation', asy
   }
 });
 
-test('filter kind is validated without aborting and date-group bytes do not wrap', async () => {
+test('filter kind is validated without aborting and date-group fields do not wrap', async () => {
   const mod = await getModule();
   const wb = mod.Workbook.createDefault();
   try {
     const before = wb.sheet(0).getAutoFilter();
-    assert.throws(
-      () =>
-        wb.sheet(0).setAutoFilter({
-          range: RANGE,
-          columns: [{ columnOffset: 0, kind: 1, dateGroups: [{ month: 257 }] }],
-        }),
-      RangeError,
-    );
+    const setGroup = (group) =>
+      wb.sheet(0).setAutoFilter({ range: RANGE, columns: [{ columnOffset: 0, kind: 1, dateGroups: [group] }] });
+    const isInvalid = (e) => e instanceof mod.FormulonError && e.code === mod.StatusCode.InvalidArgument;
+    assert.throws(() => setGroup({ year: 2026, month: 13, grouping: mod.DateTimeGrouping.Month }), isInvalid);
+    assert.throws(() => setGroup({ year: 65536 }), isInvalid);
+    assert.throws(() => setGroup({ year: 2026, month: 65536 }), isInvalid);
+    assert.throws(() => setGroup({ year: 2 ** 31 }), RangeError);
+    assert.throws(() => setGroup({ month: 1 }), TypeError);
     assert.deepEqual(wb.sheet(0).getAutoFilter(), before);
 
     wb.sheet(0).setAutoFilter({ range: RANGE, columns: [{ columnOffset: 0, kind: 0 }] });
@@ -165,7 +165,7 @@ test('nullish UI fields retain their defaults', async () => {
       range: { ...RANGE, lastCol: 1 },
       columns: [
         { columnOffset: null, kind: undefined },
-        { columnOffset: 1, kind: 1, dateGroups: [{ month: null }] },
+        { columnOffset: 1, kind: 1, dateGroups: [{ year: 2026, month: null }] },
       ],
       sort: null,
     });

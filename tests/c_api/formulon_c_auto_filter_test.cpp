@@ -3,12 +3,14 @@
 // shapes, get/set/remove, apply/clear/evaluate over the filtered rows, and
 // the state surviving a save and reload.
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <limits>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "auto_filter.h"
@@ -24,7 +26,7 @@
 namespace {
 
 constexpr bool kWasm32 = sizeof(void*) == 4U;
-static_assert(sizeof(fm_date_group_item_t) == 12U, "fm_date_group_item_t ABI layout changed");
+static_assert(sizeof(fm_date_group_item_t) == 28U, "fm_date_group_item_t ABI layout changed");
 static_assert(sizeof(fm_filter_column_t) == (kWasm32 ? 144U : 168U), "fm_filter_column_t ABI layout changed");
 static_assert(sizeof(fm_sort_condition_t) == (kWasm32 ? 48U : 56U), "fm_sort_condition_t ABI layout changed");
 static_assert(sizeof(fm_auto_filter_t) == (kWasm32 ? 68U : 88U), "fm_auto_filter_t ABI layout changed");
@@ -42,10 +44,10 @@ struct WorkbookGuard {
   WorkbookGuard& operator=(const WorkbookGuard&) = delete;
 };
 
-void SaveAndReload(fm_workbook_t* wb, WorkbookGuard* out) {
+void SaveAndReload(fm_workbook_t* wb, WorkbookGuard* out, fm_workbook_format_t format = FM_WORKBOOK_FORMAT_XLSX) {
   std::uint8_t* bytes = nullptr;
   std::size_t len = 0;
-  ASSERT_EQ(fm_workbook_save(wb, FM_WORKBOOK_FORMAT_XLSX, &bytes, &len), 0) << fm_get_last_error_message();
+  ASSERT_EQ(fm_workbook_save(wb, format, &bytes, &len), 0) << fm_get_last_error_message();
   const fm_status_t rc = fm_workbook_load(bytes, len, nullptr, &out->handle);
   fm_buffer_destroy(bytes);
   ASSERT_EQ(rc, 0) << fm_get_last_error_message();
@@ -454,7 +456,7 @@ TEST(FormulonCApiAutoFilter, RejectsMalformedRecords) {
   filter.range = fm_cell_rect_t{0, 0, 5, 1};
   filter.columns = &column;
   filter.column_count = 1;
-  EXPECT_EQ(fm_sheet_set_auto_filter(wb.handle, 0, &filter), kAutoFilterInvalid);
+  EXPECT_EQ(fm_sheet_set_auto_filter(wb.handle, 0, &filter), kInvalidArgument);
 
   column.column_offset = 0;
   column.kind = 7;
@@ -470,9 +472,9 @@ TEST(FormulonCApiAutoFilter, RejectsMalformedRecords) {
   column.conditions = conditions;
   // A custom column holds one or two conditions.
   column.condition_count = 0;
-  EXPECT_EQ(fm_sheet_set_auto_filter(wb.handle, 0, &filter), kAutoFilterInvalid);
+  EXPECT_EQ(fm_sheet_set_auto_filter(wb.handle, 0, &filter), kInvalidArgument);
   column.condition_count = 3;
-  EXPECT_EQ(fm_sheet_set_auto_filter(wb.handle, 0, &filter), kAutoFilterInvalid);
+  EXPECT_EQ(fm_sheet_set_auto_filter(wb.handle, 0, &filter), kInvalidArgument);
   column.condition_count = 1;
   conditions[0].op = FM_COMPARISON_OPERATOR_GREATER_THAN_OR_EQUAL + 1;
   EXPECT_EQ(fm_sheet_set_auto_filter(wb.handle, 0, &filter), kInvalidArgument);
@@ -501,6 +503,100 @@ TEST(FormulonCApiAutoFilter, RejectsMalformedRecords) {
   int32_t present = 1;
   ASSERT_EQ(fm_sheet_get_auto_filter(wb.handle, 0, &present, &out), 0);
   EXPECT_EQ(present, 0);
+}
+
+namespace {
+
+constexpr std::int32_t kI32Max = std::numeric_limits<std::int32_t>::max();
+constexpr std::int32_t kI32Min = std::numeric_limits<std::int32_t>::min();
+
+bool SameDateGroup(const fm_date_group_item_t& a, const fm_date_group_item_t& b) {
+  return a.year == b.year && a.month == b.month && a.day == b.day && a.hour == b.hour && a.minute == b.minute &&
+         a.second == b.second && a.grouping == b.grouping;
+}
+
+std::string Describe(const fm_date_group_item_t& g) {
+  return std::to_string(g.year) + "-" + std::to_string(g.month) + "-" + std::to_string(g.day) + " " +
+         std::to_string(g.hour) + ":" + std::to_string(g.minute) + ":" + std::to_string(g.second) + " grouping " +
+         std::to_string(g.grouping);
+}
+
+fm_status_t SetDateGroup(fm_workbook_t* wb, const fm_date_group_item_t& item) {
+  fm_filter_column_t column = ValuesColumn(0, nullptr, 0);
+  column.date_groups = &item;
+  column.date_group_count = 1;
+  fm_auto_filter_t filter = FM_STRUCT_INIT(fm_auto_filter_t);
+  filter.range = fm_cell_rect_t{0, 0, 5, 0};
+  filter.columns = &column;
+  filter.column_count = 1;
+  return fm_sheet_set_auto_filter(wb, 0, &filter);
+}
+
+}  // namespace
+
+TEST(FormulonCApiAutoFilter, DateGroupFieldOutsideItsRangeIsRefusedBeforeTheEdit) {
+  // {year, month, day, hour, minute, second, grouping} and the field the refusal names.
+  const std::vector<std::pair<fm_date_group_item_t, const char*>> refused = {
+      {{2026, 1, 1, 0, 0, 0, 6}, "grouping"},  {{2026, 1, 1, 0, 0, 0, -1}, "grouping"},
+      {{-1, 0, 0, 0, 0, 0, 0}, "year"},        {{kI32Min, 0, 0, 0, 0, 0, 0}, "year"},
+      {{32768, 0, 0, 0, 0, 0, 0}, "year"},     {{65536, 0, 0, 0, 0, 0, 0}, "year"},
+      {{kI32Max, 0, 0, 0, 0, 0, 0}, "year"},   {{2026, 0, 0, 0, 0, 0, 1}, "month"},
+      {{2026, 13, 0, 0, 0, 0, 1}, "month"},    {{2026, 13, 1, 0, 0, 0, 2}, "month"},
+      {{2026, 1, 0, 0, 0, 0, 2}, "day"},       {{2026, 1, 32, 0, 0, 0, 2}, "day"},
+      {{2026, 1, 1, 24, 0, 0, 3}, "hour"},     {{2026, 1, 1, 0, 60, 0, 4}, "minute"},
+      {{2026, 1, 1, 0, 0, 60, 5}, "second"},   {{2026, -1, 0, 0, 0, 0, 0}, "month"},
+      {{2026, 65536, 0, 0, 0, 0, 0}, "month"}, {{2026, 1, 1, 65536, 0, 0, 2}, "hour"},
+      {{2026, 0, -1, 0, 0, 0, 0}, "day"},
+  };
+  for (const auto& [item, field] : refused) {
+    WorkbookGuard wb;
+    ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+    FillNumbers(wb.handle);
+    EXPECT_EQ(SetDateGroup(wb.handle, item), kInvalidArgument) << Describe(item);
+    EXPECT_NE(std::string(fm_get_last_error_message()).find(std::string("date_groups.") + field), std::string::npos)
+        << Describe(item) << ": " << fm_get_last_error_message();
+    std::int32_t present = 1;
+    fm_auto_filter_t out = FM_STRUCT_INIT(fm_auto_filter_t);
+    ASSERT_EQ(fm_sheet_get_auto_filter(wb.handle, 0, &present, &out), 0);
+    EXPECT_EQ(present, 0) << Describe(item);
+  }
+}
+
+TEST(FormulonCApiAutoFilter, DateGroupReadsBackAsSetAndSurvivesAnXlsxSave) {
+  const std::vector<fm_date_group_item_t> accepted = {
+      {0, 0, 0, 0, 0, 0, 0},        {32767, 0, 0, 0, 0, 0, 0},     {2026, 2, 30, 0, 0, 0, 2},
+      {2023, 2, 29, 0, 0, 0, 2},    {1900, 2, 29, 0, 0, 0, 2},     {2026, 13, 0, 0, 0, 0, 0},
+      {2026, 65535, 0, 0, 0, 0, 0}, {2026, 5, 10, 0, 0, 0, 0},     {2026, 1, 1, 0, 0, 0, 0},
+      {2026, 3, 4, 99, 0, 0, 2},    {2026, 12, 31, 23, 59, 59, 5}, {2026, 7, kI32Max, 0, 0, 0, 1},
+  };
+  for (const fm_date_group_item_t& item : accepted) {
+    WorkbookGuard wb;
+    ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+    FillNumbers(wb.handle);
+    ASSERT_EQ(SetDateGroup(wb.handle, item), 0) << Describe(item) << ": " << fm_get_last_error_message();
+    FilterCopy read = GetSheetFilter(wb.handle);
+    ASSERT_EQ(read.columns.size(), 1U);
+    ASSERT_EQ(read.columns[0].date_groups.size(), 1U);
+    EXPECT_TRUE(SameDateGroup(read.columns[0].date_groups[0], item)) << Describe(read.columns[0].date_groups[0]);
+    // A read record is accepted back as it is.
+    EXPECT_EQ(SetDateGroup(wb.handle, read.columns[0].date_groups[0]), 0) << Describe(item);
+
+    WorkbookGuard reloaded;
+    SaveAndReload(wb.handle, &reloaded, FM_WORKBOOK_FORMAT_XLSX);
+    const FilterCopy again = GetSheetFilter(reloaded.handle);
+    ASSERT_EQ(again.columns.size(), 1U) << Describe(item);
+    ASSERT_EQ(again.columns[0].date_groups.size(), 1U);
+    // xlsx keeps only the stated fields, as Excel's xlsx save does.
+    fm_date_group_item_t expected = item;
+    const std::array<std::int32_t*, 6> fields = {&expected.year, &expected.month,  &expected.day,
+                                                 &expected.hour, &expected.minute, &expected.second};
+    for (std::size_t i = static_cast<std::size_t>(item.grouping) + 1U; i < fields.size(); ++i) {
+      *fields[i] = 0;
+    }
+    const fm_date_group_item_t& got = again.columns[0].date_groups[0];
+    EXPECT_TRUE(SameDateGroup(got, expected)) << Describe(item) << " read " << Describe(got);
+    EXPECT_EQ(SetDateGroup(reloaded.handle, got), 0) << Describe(got);
+  }
 }
 
 TEST(FormulonCApiAutoFilter, OpaqueFilterStaysOnTheXmlView) {

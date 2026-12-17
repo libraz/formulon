@@ -10,6 +10,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -1282,6 +1283,68 @@ TEST(XlsbTableFidelity, EveryFilterCriterionKindRoundTrips) {
                        "dateTimeGrouping=\"month\"/></xlrd2:filters></xlrd2:filterColumn></ext></extLst></filterColumn>"
                        "</autoFilter>")),
       1U);
+}
+
+TEST(XlsbTableFidelity, DateGroupRecordLoadsExactlyWhenItsStatedFieldsAreInRange) {
+  // {year, month, day, hour, minute, second, grouping} written verbatim into BrtAFilterDateGroupItem.
+  struct Case {
+    DateGroupItem item;
+    bool loads;
+  };
+  const auto make = [](std::uint16_t y, std::uint16_t mo, std::uint32_t d, std::uint16_t h, std::uint16_t mi,
+                       std::uint16_t s, DateTimeGrouping g) {
+    DateGroupItem item;
+    item.year = y;
+    item.month = mo;
+    item.day = d;
+    item.hour = h;
+    item.minute = mi;
+    item.second = s;
+    item.grouping = g;
+    return item;
+  };
+  const Case kCases[] = {
+      {make(0, 1, 1, 0, 0, 0, DateTimeGrouping::kYear), true},
+      {make(32767, 1, 1, 0, 0, 0, DateTimeGrouping::kYear), true},
+      {make(32768, 1, 1, 0, 0, 0, DateTimeGrouping::kYear), false},
+      {make(65535, 1, 1, 0, 0, 0, DateTimeGrouping::kYear), false},
+      {make(2026, 65535, 1, 0, 0, 0, DateTimeGrouping::kYear), true},
+      {make(2026, 2, 30, 0, 0, 0, DateTimeGrouping::kDay), true},
+      {make(2026, 13, 1, 0, 0, 0, DateTimeGrouping::kMonth), false},
+      {make(2026, 1, 32, 0, 0, 0, DateTimeGrouping::kDay), false},
+      {make(2026, 1, 1, 24, 0, 0, DateTimeGrouping::kHour), false},
+      {make(2026, 1, 1, 99, 0, 0, DateTimeGrouping::kDay), true},
+      {make(2026, 1, 1, 0, 60, 0, DateTimeGrouping::kMinute), false},
+      {make(2026, 1, 1, 0, 0, 60, DateTimeGrouping::kSecond), false},
+      {make(2026, 1, 2147483647U, 0, 0, 0, DateTimeGrouping::kMonth), true},
+      {make(2026, 1, 2147483648U, 0, 0, 0, DateTimeGrouping::kMonth), false},
+  };
+  for (const Case& c : kCases) {
+    SCOPED_TRACE(testing::Message() << c.item.year << "-" << c.item.month << "-" << c.item.day << " " << c.item.hour
+                                    << ":" << c.item.minute << ":" << c.item.second << " grouping "
+                                    << static_cast<int>(c.item.grouping));
+    AutoFilter model;
+    model.range = MergeRange{0U, 0U, 4U, 0U};
+    FilterColumn& col = model.columns.emplace_back();
+    col.kind = FilterKind::kValues;
+    col.values.date_groups.push_back(c.item);
+    col.values.plain_date_groups = true;
+    std::vector<std::uint8_t> written;
+    ASSERT_EQ(emit_auto_filter_block(written, model), 0U);
+    ByteSpan cursor = SpanOf(written);
+    auto begin = read_record(cursor);
+    ASSERT_TRUE(static_cast<bool>(begin));
+    auto back = read_auto_filter_block(cursor, begin.value().payload);
+    // The reader and the setter share one rule, so what loads is what the setter takes.
+    EXPECT_EQ(static_cast<bool>(back), c.loads);
+    EXPECT_EQ(date_group_fault(c.item) == nullptr, c.loads);
+    if (back) {
+      const DateGroupItem& got = back.value().columns.at(0).values.date_groups.at(0);
+      EXPECT_EQ(std::make_tuple(got.year, got.month, got.day, got.hour, got.minute, got.second, got.grouping),
+                std::make_tuple(c.item.year, c.item.month, c.item.day, c.item.hour, c.item.minute, c.item.second,
+                                c.item.grouping));
+    }
+  }
 }
 
 // A book whose table formulas name an external book: LB2's totals formula `SUM(Gone!A1)`, whose qualifier binds

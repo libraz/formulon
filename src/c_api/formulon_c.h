@@ -12130,21 +12130,31 @@ typedef enum {
   FM_SORT_METHOD_STROKE = 2,
 } fm_sort_method_t;
 
-/** @brief One `<dateGroupItem>` of a values filter. */
+/**
+ * @brief One `<dateGroupItem>` of a values filter.
+ *
+ * `grouping` says how many leading fields the item states, from `year` down to
+ * its granularity. A stated field is range-checked: outside its range the
+ * setter returns `FM_STATUS_INVALID_ARGUMENT` and a file loads its AutoFilter
+ * opaque. A field finer than `grouping` is never matched; it is kept as given,
+ * an xlsb save writes it back (a month or day of 0 as 1, as Excel's year items
+ * store), and an xlsx save drops it, as Excel's own does.
+ */
 typedef struct {
-  /** Calendar year. */
-  uint16_t year;
-  /** Month of the year, 1-12; 0 when the item is coarser than month. */
-  uint8_t month;
-  /** Day of the month, 1-31; 0 when the item is coarser than day. */
-  uint8_t day;
-  /** Hour of the day, 0-23; 0 when the item is coarser than hour. */
-  uint8_t hour;
-  /** Minute of the hour, 0-59; 0 when the item is coarser than minute. */
-  uint8_t minute;
-  /** Second of the minute, 0-59; 0 when the item is coarser than second. */
-  uint8_t second;
-  /** The granularity the item matches at; fields finer than it are zero. */
+  /** Calendar year, 0 to 32767. */
+  int32_t year;
+  /** Month of the year, 1 to 12 when `grouping` is month or finer; otherwise kept as stored, 0 to 65535. */
+  int32_t month;
+  /** Day of the month, 1 to 31 (not checked against the month) when `grouping` is day or finer; otherwise 0 to
+   *  2147483647. */
+  int32_t day;
+  /** Hour of the day, 0 to 23 when `grouping` is hour or finer; otherwise 0 to 65535. */
+  int32_t hour;
+  /** Minute of the hour, 0 to 59 when `grouping` is minute or finer; otherwise 0 to 65535. */
+  int32_t minute;
+  /** Second of the minute, 0 to 59 when `grouping` is second; otherwise 0 to 65535. */
+  int32_t second;
+  /** The granularity the item matches at, an `fm_date_time_grouping_t`. */
   int32_t grouping;
 } fm_date_group_item_t;
 
@@ -12323,11 +12333,10 @@ FM_API fm_status_t fm_sheet_get_auto_filter(const fm_workbook_t* wb, size_t shee
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an
  *         enumeration field is outside the domain listed on the record (a custom
- *         condition's `FM_COMPARISON_OPERATOR_BETWEEN` / `NOT_BETWEEN` included);
- *         `FM_STATUS_AUTO_FILTER_INVALID` (8006) when the range is outside the grid,
- *         column offsets are outside the range or not ascending, a custom filter
- *         has other than one or two conditions, or a date group item does
- *         not fit its grouping;
+ *         condition's `FM_COMPARISON_OPERATOR_BETWEEN` / `NOT_BETWEEN` included),
+ *         the range is outside the grid, column offsets are outside the range or
+ *         not ascending, a custom filter has other than one or two conditions, or
+ *         a date group item has a field outside its range (`fm_date_group_item_t`);
  *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when a present color filter or sort condition `dxf_index` is not below
  *         the workbook's dxf count (`fm_workbook_get_dxf_count`); nothing changes.
  */
@@ -12415,8 +12424,8 @@ FM_API fm_status_t fm_sheet_get_table_auto_filter(const fm_workbook_t* wb, size_
  *
  * @return `FM_STATUS_OK` (0) on success, or a common table failure;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` is `NULL`;
- *         `FM_STATUS_INVALID_ARGUMENT` (2), `FM_STATUS_AUTO_FILTER_INVALID` (8006) and
- *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) as for `fm_sheet_set_auto_filter`.
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) and `FM_STATUS_INDEX_OUT_OF_RANGE` (13) as for
+ *         `fm_sheet_set_auto_filter`.
  */
 FM_API fm_status_t fm_sheet_set_table_auto_filter(fm_workbook_t* wb, size_t sheet_index, size_t table_index,
                                                   const fm_auto_filter_t* filter);

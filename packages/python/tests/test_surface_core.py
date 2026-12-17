@@ -106,7 +106,7 @@ class StructLayoutTests(unittest.TestCase):
         "THEME_COLORS": 52,
         "THEME_FONTS": 20,
         "EFFECTIVE_STYLE": 100,
-        "DATE_GROUP_ITEM": 12,
+        "DATE_GROUP_ITEM": 28,
         "FILTER_COLUMN": 144,
         "SORT_CONDITION": 48,
         "AUTO_FILTER": 68,

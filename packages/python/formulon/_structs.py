@@ -1833,12 +1833,12 @@ def write_str_field(
 DATE_GROUP_ITEM = Struct(
     "fm_date_group_item_t",
     [
-        ("year", U16),
-        ("month", U8),
-        ("day", U8),
-        ("hour", U8),
-        ("minute", U8),
-        ("second", U8),
+        ("year", I32),
+        ("month", I32),
+        ("day", I32),
+        ("hour", I32),
+        ("minute", I32),
+        ("second", I32),
         ("grouping", I32),
     ],
 )

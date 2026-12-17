@@ -606,16 +606,13 @@ describe('AutoFilter custom conditions are a list', () => {
     });
   });
 
-  it('a custom column with no or three conditions is AutoFilterInvalid and a Between operator InvalidArgument', () => {
+  it('a custom column with no or three conditions and a Between operator are InvalidArgument', () => {
     withSheet((ws) => {
       fillTable(ws);
       const { ComparisonOperator } = f;
       const eq = { operator: ComparisonOperator.Equal, value: '1' };
-      expectCode(() => ws.setAutoFilter({ range: 'A1:B5', columns: [column([])] }), f.StatusCode.AutoFilterInvalid);
-      expectCode(
-        () => ws.setAutoFilter({ range: 'A1:B5', columns: [column([eq, eq, eq])] }),
-        f.StatusCode.AutoFilterInvalid,
-      );
+      expectInvalid(() => ws.setAutoFilter({ range: 'A1:B5', columns: [column([])] }));
+      expectInvalid(() => ws.setAutoFilter({ range: 'A1:B5', columns: [column([eq, eq, eq])] }));
       expectInvalid(() =>
         ws.setAutoFilter({
           range: 'A1:B5',

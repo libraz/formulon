@@ -10,6 +10,7 @@
 #ifndef FORMULON_AUTO_FILTER_H_
 #define FORMULON_AUTO_FILTER_H_
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -44,16 +45,38 @@ enum class FilterKind : std::uint8_t {
 /// `ST_DateTimeGrouping`: the granularity a date group item matches at.
 enum class DateTimeGrouping : std::uint8_t { kYear = 0, kMonth, kDay, kHour, kMinute, kSecond };
 
-/// One `<dateGroupItem>`. Fields finer than `grouping` are unused and zero.
+/// One `<dateGroupItem>`. `grouping` says how many leading fields, from the year down, the item states. A field
+/// finer than the grouping is never matched and is kept as stored; 0 there means unstated.
 struct DateGroupItem {
   std::uint16_t year = 0;
-  std::uint8_t month = 0;
-  std::uint8_t day = 0;
-  std::uint8_t hour = 0;
-  std::uint8_t minute = 0;
-  std::uint8_t second = 0;
+  std::uint16_t month = 0;
+  std::uint32_t day = 0;
+  std::uint16_t hour = 0;
+  std::uint16_t minute = 0;
+  std::uint16_t second = 0;
   DateTimeGrouping grouping = DateTimeGrouping::kYear;
 };
+
+/// Excel reads a date group year as a signed 16-bit value and refuses a book with a negative one.
+// @limit: excel
+inline constexpr std::int64_t kMaxDateGroupYear = 32767;
+/// A finer day is carried as `int32_t` through the C ABI, so a larger one could not be read back.
+// @limit: internal
+inline constexpr std::int64_t kMaxDateGroupDay = 2147483647;
+
+/// A date group item's fields before they are narrowed into the model, year first.
+using DateGroupFields = std::array<std::int64_t, 6>;
+
+/// Names the first field of `item` outside its range, or returns nullptr. The grouping is 0..5; a stated field
+/// takes year 0..32767, month 1..12, day 1..31 (not checked against the month), hour 0..23, minute and second
+/// 0..59. A finer field is not checked, except that a day stays within `kMaxDateGroupDay`. The readers load an
+/// AutoFilter that fails it opaque; the setter refuses it.
+const char* date_group_fault(const DateGroupItem& item) noexcept;
+
+/// Narrows `fields` and `grouping` into `*out` and checks the result with `date_group_fault`. A value past its
+/// model width (year above 32767, month and the clock fields above 65535, day above 2147483647) or below zero is
+/// refused before it is narrowed. Returns the name of the first bad field, or nullptr.
+const char* make_date_group_item(std::int64_t grouping, const DateGroupFields& fields, DateGroupItem* out) noexcept;
 
 /// `<filters>`: a list of displayed values, date groups and/or blanks.
 struct ValueFilters {
@@ -238,7 +261,7 @@ bool append_a1_rectangle(std::string& out, const MergeRange& rect);
 
 /// Checks a caller-built model: a typed, in-grid range, column ids inside
 /// the range and strictly ascending, one or two custom conditions, and date
-/// groups whose fields fit their grouping. Returns `kAutoFilterInvalid`.
+/// groups that pass `date_group_fault`. Returns `kAutoFilterInvalid`.
 Expected<void, Error> validate_auto_filter(const AutoFilter& filter);
 
 /// Excel's entry rule for `CustomFilter::literal`: an operand with no `*` or

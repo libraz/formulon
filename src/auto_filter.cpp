@@ -1,5 +1,6 @@
 #include "auto_filter.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -79,16 +80,63 @@ Expected<void, Error> validate_auto_filter(const AutoFilter& filter) {
       return invalid("filter.columns custom filter must hold one or two conditions");
     }
     for (const DateGroupItem& item : col.values.date_groups) {
-      const auto level = static_cast<std::size_t>(item.grouping);
-      if (level > static_cast<std::size_t>(DateTimeGrouping::kSecond) || item.year > 9999U ||
-          (level >= 1U && (item.month < 1U || item.month > 12U)) ||
-          (level >= 2U && (item.day < 1U || item.day > 31U)) || item.hour > 23U || item.minute > 59U ||
-          item.second > 59U) {
-        return invalid("filter.columns date_groups fields do not fit their grouping");
+      if (const char* field = date_group_fault(item); field != nullptr) {
+        return invalid(std::string("filter.columns date_groups.") + field + " is out of range");
       }
     }
   }
   return Expected<void, Error>::Ok();
+}
+
+const char* date_group_fault(const DateGroupItem& item) noexcept {
+  const auto level = static_cast<std::size_t>(item.grouping);
+  if (level > static_cast<std::size_t>(DateTimeGrouping::kSecond)) {
+    return "grouping";
+  }
+  struct Bound {
+    const char* name;
+    std::int64_t value;
+    std::int64_t min;
+    std::int64_t max;
+  };
+  const std::array<Bound, 6> stated = {{{"year", item.year, 0, kMaxDateGroupYear},
+                                        {"month", item.month, 1, 12},
+                                        {"day", item.day, 1, 31},
+                                        {"hour", item.hour, 0, 23},
+                                        {"minute", item.minute, 0, 59},
+                                        {"second", item.second, 0, 59}}};
+  for (std::size_t i = 0; i <= level; ++i) {
+    if (stated[i].value < stated[i].min || stated[i].value > stated[i].max) {
+      return stated[i].name;
+    }
+  }
+  // A finer day still has to fit the C field it is read back through.
+  if (item.day > kMaxDateGroupDay) {
+    return "day";
+  }
+  return nullptr;
+}
+
+const char* make_date_group_item(std::int64_t grouping, const DateGroupFields& fields, DateGroupItem* out) noexcept {
+  constexpr std::array<const char*, 6> kNames = {"year", "month", "day", "hour", "minute", "second"};
+  constexpr std::int64_t kU16 = 65535;
+  constexpr std::array<std::int64_t, 6> kWidth = {kMaxDateGroupYear, kU16, kMaxDateGroupDay, kU16, kU16, kU16};
+  if (grouping < 0 || grouping > static_cast<std::int64_t>(DateTimeGrouping::kSecond)) {
+    return "grouping";
+  }
+  for (std::size_t i = 0; i < fields.size(); ++i) {
+    if (fields[i] < 0 || fields[i] > kWidth[i]) {
+      return kNames[i];
+    }
+  }
+  out->year = static_cast<std::uint16_t>(fields[0]);
+  out->month = static_cast<std::uint16_t>(fields[1]);
+  out->day = static_cast<std::uint32_t>(fields[2]);
+  out->hour = static_cast<std::uint16_t>(fields[3]);
+  out->minute = static_cast<std::uint16_t>(fields[4]);
+  out->second = static_cast<std::uint16_t>(fields[5]);
+  out->grouping = static_cast<DateTimeGrouping>(grouping);
+  return date_group_fault(*out);
 }
 
 bool custom_filter_entry_literal(FilterOperator op, std::string_view val) noexcept {

@@ -182,7 +182,7 @@ int main(void) {
       fm_workbook_format_value;
   // Records the AutoFilter, validation and threaded-comment entry points read
   // and write. The pointer-bearing ones are pinned per target.
-  _Static_assert(sizeof(fm_date_group_item_t) == 12, "fm_date_group_item_t ABI layout changed");
+  _Static_assert(sizeof(fm_date_group_item_t) == 28, "fm_date_group_item_t ABI layout changed");
   _Static_assert(sizeof(fm_filter_condition_t) == (sizeof(void*) == 4 ? 8 : 16),
                  "fm_filter_condition_t ABI layout changed");
   _Static_assert(sizeof(fm_filter_column_t) == (sizeof(void*) == 4 ? 144 : 168),

@@ -2,11 +2,12 @@
 // N-API addon. See `addon_common.h` for the contract.
 
 #include "node_addon/parts/addon_common.h"
-#include "node_addon/parts/workbook_class.h"
 
 #include <cmath>
 #include <cstring>
 #include <limits>
+
+#include "node_addon/parts/workbook_class.h"
 
 namespace formulon_node {
 
@@ -477,10 +478,6 @@ T CheckedSpecReader::ReadIntegral(const Napi::Value& value, const char* key, T d
 
 uint8_t CheckedSpecReader::U8(const Napi::Object& owner, const char* key, uint8_t dflt, bool* present) {
   return ReadIntegral<uint8_t>(owner, key, dflt, present);
-}
-
-uint16_t CheckedSpecReader::U16(const Napi::Object& owner, const char* key, uint16_t dflt, bool* present) {
-  return ReadIntegral<uint16_t>(owner, key, dflt, present);
 }
 
 uint32_t CheckedSpecReader::U32(const Napi::Object& owner, const char* key, uint32_t dflt, bool* present) {
@@ -1184,8 +1181,7 @@ bool PatchRects(CheckedSpecReader& reader, const Napi::Object& spec, const char*
 }
 
 bool PatchObject(CheckedSpecReader& reader, const Napi::Object& spec, const char* key, Napi::Object* out) {
-  return ClassifyPatchKey(reader, reader.Get(spec, key), key, false) == PatchKey::kSet &&
-         reader.Object(spec, key, out);
+  return ClassifyPatchKey(reader, reader.Get(spec, key), key, false) == PatchKey::kSet && reader.Object(spec, key, out);
 }
 
 bool PatchArray(CheckedSpecReader& reader, const Napi::Object& spec, const char* key, Napi::Array* out) {

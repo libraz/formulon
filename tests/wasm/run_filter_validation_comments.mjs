@@ -255,7 +255,7 @@ export function registerFilterValidationComments(Module, test) {
     });
   });
 
-  test('AutoFilter date-group integers throw on wraparound before replacing a filter', () => {
+  test('AutoFilter date-group integers are refused without wrapping before replacing a filter', () => {
     withWorkbook(Module, (wb) => {
       const good = {
         range: range(0, 0, 2, 0),
@@ -280,7 +280,12 @@ export function registerFilterValidationComments(Module, test) {
           },
         ],
       };
-      assert.throws(() => wb.setAutoFilter(0, bad), RangeError);
+      expectFailure(() => wb.setAutoFilter(0, bad), StatusCode.InvalidArgument);
+      assert.deepEqual(wb.getAutoFilter(0), before);
+      const withGroup = (group) => ({ ...good, columns: [{ ...good.columns[0], dateGroups: [group] }] });
+      expectFailure(() => wb.setAutoFilter(0, withGroup({ year: 65536 })), StatusCode.InvalidArgument);
+      assert.throws(() => wb.setAutoFilter(0, withGroup({ year: 2 ** 31 })), RangeError);
+      assert.throws(() => wb.setAutoFilter(0, withGroup({ month: 1 })), TypeError);
       assert.deepEqual(wb.getAutoFilter(0), before);
 
       assert.throws(
@@ -307,7 +312,7 @@ export function registerFilterValidationComments(Module, test) {
         range: range(0, 0, 2, 1),
         columns: [
           { columnOffset: null, kind: undefined },
-          { columnOffset: 1, kind: 1, dateGroups: [{ month: null }] },
+          { columnOffset: 1, kind: 1, dateGroups: [{ year: 2026, month: null }] },
         ],
         sort: null,
       });

@@ -167,21 +167,10 @@ Expected<void, Error> ReadDateGroup(ByteSpan payload, DateGroupItem* out) {
   ASSIGN_OR_RETURN(const std::uint32_t dnt, read_u32(payload));
   (void)unused1;
   (void)unused2;
-  if (dnt > static_cast<std::uint32_t>(DateTimeGrouping::kSecond) || mon > 12U || dom > 31U || hour > 23U ||
-      min > 59U || sec > 59U) {
+  // Fields finer than the grouping are kept as stored: Excel's own year items carry month 1 and day 1 there.
+  if (make_date_group_item(dnt, {yr, mon, dom, hour, min, sec}, out) != nullptr) {
     return Corrupt("xlsb BrtAFilterDateGroupItem is out of range");
   }
-  out->grouping = static_cast<DateTimeGrouping>(dnt);
-  // Fields finer than the grouping hold Excel's placeholders; the model keeps them zero.
-  const auto finer = [&](DateTimeGrouping field, std::uint32_t value) {
-    return static_cast<std::uint8_t>(out->grouping < field ? 0U : value);
-  };
-  out->year = yr;
-  out->month = finer(DateTimeGrouping::kMonth, mon);
-  out->day = finer(DateTimeGrouping::kDay, dom);
-  out->hour = finer(DateTimeGrouping::kHour, hour);
-  out->minute = finer(DateTimeGrouping::kMinute, min);
-  out->second = finer(DateTimeGrouping::kSecond, sec);
   return Expected<void, Error>::Ok();
 }
 
@@ -375,13 +364,11 @@ void EmitCustomFilter(std::vector<std::uint8_t>& out, const CustomFilter& filter
 }
 
 void EmitDateGroup(std::vector<std::uint8_t>& out, const DateGroupItem& item) {
-  // Excel fills an unused month and day with 1 and the unused time fields with 0.
-  const bool by_year = item.grouping == DateTimeGrouping::kYear;
-  const bool by_month = by_year || item.grouping == DateTimeGrouping::kMonth;
+  // An unstated month or day (0, only possible finer than the grouping) takes Excel's placeholder 1.
   std::vector<std::uint8_t> payload;
   emit_u16(payload, item.year);
-  emit_u16(payload, static_cast<std::uint16_t>(by_year ? 1U : item.month));
-  emit_u32(payload, by_month ? 1U : static_cast<std::uint32_t>(item.day));
+  emit_u16(payload, item.month == 0U ? std::uint16_t{1} : item.month);
+  emit_u32(payload, item.day == 0U ? 1U : item.day);
   emit_u16(payload, item.hour);
   emit_u16(payload, item.minute);
   emit_u16(payload, item.second);

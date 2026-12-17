@@ -599,7 +599,7 @@ TEST(FormulonCApiInputRecords, CustomFilterRefusesZeroOrThreeConditionsAndARange
   const fm_auto_filter_t filter = CustomFilter(&column);
   for (const std::uint32_t count : {0U, 3U}) {
     column.condition_count = count;
-    EXPECT_EQ(fm_sheet_set_auto_filter(wb.handle, 0, &filter), FM_STATUS_AUTO_FILTER_INVALID) << count;
+    EXPECT_EQ(fm_sheet_set_auto_filter(wb.handle, 0, &filter), FM_STATUS_INVALID_ARGUMENT) << count;
   }
   for (const std::int32_t op : {static_cast<std::int32_t>(FM_COMPARISON_OPERATOR_BETWEEN),
                                 static_cast<std::int32_t>(FM_COMPARISON_OPERATOR_NOT_BETWEEN)}) {

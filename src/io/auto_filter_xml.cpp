@@ -273,30 +273,27 @@ bool is_element(const pugi::xml_node& node) {
   return node.type() == pugi::node_element;
 }
 
-/// Parses one `<dateGroupItem>` (any prefix); fields present must be exactly
-/// those its grouping uses.
+/// Parses one `<dateGroupItem>` (any prefix). A field missing within the grouping takes Excel's fill (month and
+/// day 1, the clock fields 0); a missing year, or an item `date_group_fault` refuses, leaves the filter opaque.
 std::optional<DateGroupItem> read_date_group(Reader& r, const pugi::xml_node& node) {
   std::array<std::optional<std::uint32_t>, 6> fields;
   DateGroupItem item;
   r.attrs(node, kDateGroupAttrs,
           {&fields[0], &fields[1], &fields[2], &fields[3], &fields[4], &fields[5], &item.grouping});
-  if (!r.ok) {
+  if (!r.ok || !fields[0]) {
+    r.fail();
     return std::nullopt;
   }
-  constexpr std::array<std::uint32_t, 6> kMax = {9999U, 12U, 31U, 23U, 59U, 59U};
+  constexpr std::array<std::uint32_t, 6> kFill = {0U, 1U, 1U, 0U, 0U, 0U};
+  const auto level = static_cast<std::size_t>(item.grouping);
+  DateGroupFields values{};
   for (std::size_t i = 0; i < fields.size(); ++i) {
-    if (fields[i].has_value() != (i <= static_cast<std::size_t>(item.grouping)) ||
-        (fields[i] && *fields[i] > kMax[i])) {
-      r.fail();
-      return std::nullopt;
-    }
+    values[i] = fields[i].value_or(i <= level ? kFill[i] : 0U);
   }
-  item.year = static_cast<std::uint16_t>(fields[0].value_or(0U));
-  item.month = static_cast<std::uint8_t>(fields[1].value_or(0U));
-  item.day = static_cast<std::uint8_t>(fields[2].value_or(0U));
-  item.hour = static_cast<std::uint8_t>(fields[3].value_or(0U));
-  item.minute = static_cast<std::uint8_t>(fields[4].value_or(0U));
-  item.second = static_cast<std::uint8_t>(fields[5].value_or(0U));
+  if (make_date_group_item(static_cast<std::int64_t>(level), values, &item) != nullptr) {
+    r.fail();
+    return std::nullopt;
+  }
   return item;
 }
 
@@ -556,6 +553,7 @@ void append_value_filters(std::string& out, const ValueFilters& values, std::str
     out.push_back('<');
     out.append(prefix);
     out.append("dateGroupItem");
+    // Only the fields the grouping states: Excel's own xlsx save drops the finer ones.
     const std::array<std::uint32_t, 6> fields = {item.year, item.month, item.day, item.hour, item.minute, item.second};
     for (std::size_t i = 0; i <= static_cast<std::size_t>(item.grouping); ++i) {
       append_xml_attr_uint(out, kDateGroupAttrs[i].name, fields[i]);
