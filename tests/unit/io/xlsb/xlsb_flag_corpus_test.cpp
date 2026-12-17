@@ -125,8 +125,6 @@ constexpr Field kFields[] = {
     {147, 0, 2, kF, "BrtWsProp flags"},
     {147, 2, 1, kF, "BrtWsProp flags2"},
     {147, 3, 1, kF, "BrtWsProp tab colour selector"},
-    {147, 11, 4, kR, "BrtWsProp rwSync"},
-    {147, 15, 4, kR, "BrtWsProp colSync"},
     {137, 0, 2, kF, "BrtBeginWsView flags"},
     {137, 2, 4, kE, "BrtBeginWsView xlView"},
     {137, 14, 1, kE, "BrtBeginWsView icvHdr"},

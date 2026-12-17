@@ -25,6 +25,7 @@
 #include "sheet.h"
 #include "sheet_layout.h"
 #include "sheet_passthrough.h"
+#include "utils/a1_ref.h"
 #include "utils/error.h"
 #include "utils/expected.h"
 #include "utils/number_text.h"
@@ -38,18 +39,47 @@ namespace {
 /// The `BrtWsProp` fields `emit_ws_prop`
 /// writes for a sheet with no source record of its own. A source record
 /// matching them carries nothing beyond what the writer will re-derive;
-/// one that differs carries flags (dialog-sheet, fit-to-page, outline
-/// direction, filter mode, sync anchors) the model has no field for.
+/// one that differs carries flags (the dialog-sheet bit, reserved bits) the
+/// model has no field for.
 constexpr std::uint16_t kDefaultWsPropFlags = 0x04C9U;
 constexpr std::uint8_t kDefaultWsPropFlags2 = 0x02U;
 // flags2 bit 0: the sheet AutoFilter has a criterion (`filterMode`).
 constexpr std::uint8_t kWsPropFilterMode = 0x01U;
 constexpr std::uint32_t kWsPropSyncUnused = 0xFFFFFFFFU;
 
-/// BrtWsProp flag bits the writer derives from `<outlinePr>` and `<pageSetUpPr>`.
-constexpr std::uint16_t kWsPropApplyStyles = 0x0020U;
+/// A boolean `<sheetPr>` member and the BrtWsProp flag bit Excel saves it in.
+struct SheetPrFlag {
+  const char* element;
+  const char* attribute;
+  std::uint16_t bit;
+  bool default_value;
+};
+
+/// Every boolean `<sheetPr>` member BrtWsProp carries, in the order Excel writes
+/// them in `.xlsx` (`syncRef` follows `syncVertical`). Their defaults make up
+/// `kDefaultWsPropFlags`.
+constexpr SheetPrFlag kSheetPrFlags[] = {
+    {"sheetPr", "syncHorizontal", 0x1000U, false},
+    {"sheetPr", "syncVertical", 0x2000U, false},
+    {"sheetPr", "transitionEvaluation", 0x4000U, false},
+    {"sheetPr", "transitionEntry", 0x8000U, false},
+    {"sheetPr", "published", 0x0008U, true},
+    {"outlinePr", "applyStyles", 0x0020U, false},
+    {"outlinePr", "summaryBelow", 0x0040U, true},
+    {"outlinePr", "summaryRight", 0x0080U, true},
+    {"outlinePr", "showOutlineSymbols", 0x0400U, true},
+    {"pageSetUpPr", "autoPageBreaks", 0x0001U, true},
+    {"pageSetUpPr", "fitToPage", 0x0100U, false},
+};
 constexpr std::uint16_t kWsPropFitToPage = 0x0100U;
-constexpr std::uint16_t kWsPropShowOutlineSymbols = 0x0400U;
+
+constexpr std::uint16_t SheetPrFlagBits() {
+  std::uint16_t bits = 0;
+  for (const SheetPrFlag& flag : kSheetPrFlags) {
+    bits = static_cast<std::uint16_t>(bits | flag.bit);
+  }
+  return bits;
+}
 
 /// The `<sheetPr>` members BrtWsProp writes from the model; any other member or value is reported as deferred.
 bool IsWrittenSheetPrAttribute(std::string_view element, const pugi::xml_attribute& attr) {
@@ -57,16 +87,16 @@ bool IsWrittenSheetPrAttribute(std::string_view element, const pugi::xml_attribu
   if (is_namespace_declaration(name)) {
     return true;
   }
+  for (const SheetPrFlag& flag : kSheetPrFlags) {
+    if (element == flag.element && name == flag.attribute) {
+      return true;
+    }
+  }
   if (element == "sheetPr") {
-    // filterMode is derived from the AutoFilter rather than read from the attribute.
-    return name == "codeName" || name == "filterMode";
-  }
-  if (element == "outlinePr") {
-    return name == "applyStyles" || name == "showOutlineSymbols" ||
-           ((name == "summaryBelow" || name == "summaryRight") && attr.as_bool(true));
-  }
-  if (element == "pageSetUpPr") {
-    return name == "fitToPage";
+    // filterMode is derived from the AutoFilter rather than read from the attribute; Excel drops
+    // enableFormatConditionsCalculation when it opens a file and always saves the flag set.
+    return name == "codeName" || name == "filterMode" || name == "syncRef" ||
+           name == "enableFormatConditionsCalculation";
   }
   return element == "tabColor";
 }
@@ -124,6 +154,9 @@ void AppendTabColor(std::string& out, const ColorSpec& spec, std::uint32_t argb)
 /// the wire form the record wants them.
 struct WorksheetProperties {
   std::uint16_t flags = kDefaultWsPropFlags;
+  /// The 0-based `syncRef` cell; `kWsPropSyncUnused` when the sheet states none.
+  std::uint32_t sync_row = kWsPropSyncUnused;
+  std::uint32_t sync_col = kWsPropSyncUnused;
   std::string code_name;
   /// `filterMode`, which only a sheet whose AutoFilter stays outside the model relies on.
   bool filter_mode = false;
@@ -132,10 +165,10 @@ struct WorksheetProperties {
 /// Reads the code name back out of the sheet's retained `<sheetPr>` fragment,
 /// the inverse of `decode_ws_prop`. The tab colour comes from the typed field.
 ///
-/// The `<outlinePr>` applyStyles and showOutlineSymbols and the
-/// `<pageSetUpPr>` fitToPage set their flag bits. Members the record does
-/// not write (`sheet_pr_writes_all`) stay in the fragment and reach an
-/// `.xlsx` save unchanged.
+/// Each boolean member of `kSheetPrFlags` sets or clears its flag bit, and
+/// `syncRef` becomes the sync cell. Members the record does not write
+/// (`sheet_pr_writes_all`) stay in the fragment and reach an `.xlsx` save
+/// unchanged.
 WorksheetProperties ParseSheetProperties(std::string_view raw) {
   WorksheetProperties out;
   if (raw.empty()) {
@@ -151,15 +184,18 @@ WorksheetProperties ParseSheetProperties(std::string_view raw) {
   }
   out.code_name = sheet_pr.attribute("codeName").value();
   out.filter_mode = sheet_pr.attribute("filterMode").as_bool();
-  const pugi::xml_node outline = sheet_pr.child("outlinePr");
-  if (outline.attribute("applyStyles").as_bool()) {
-    out.flags |= kWsPropApplyStyles;
+  out.flags = 0;
+  for (const SheetPrFlag& flag : kSheetPrFlags) {
+    const pugi::xml_node node = std::string_view(flag.element) == "sheetPr" ? sheet_pr : sheet_pr.child(flag.element);
+    if (node.attribute(flag.attribute).as_bool(flag.default_value)) {
+      out.flags = static_cast<std::uint16_t>(out.flags | flag.bit);
+    }
   }
-  if (!outline.attribute("showOutlineSymbols").as_bool(true)) {
-    out.flags &= static_cast<std::uint16_t>(~kWsPropShowOutlineSymbols);
-  }
-  if (sheet_pr.child("pageSetUpPr").attribute("fitToPage").as_bool()) {
-    out.flags |= kWsPropFitToPage;
+  std::uint32_t row = 0;
+  std::uint32_t col = 0;
+  if (a1::parse_a1_ref(sheet_pr.attribute("syncRef").value(), &row, &col)) {
+    out.sync_row = row;
+    out.sync_col = col;
   }
   return out;
 }
@@ -253,24 +289,40 @@ Expected<bool, Error> decode_ws_prop(const XlsbRecord& rec, Sheet& sheet, std::s
   AppendTabColor(body, tab, argb);
   const bool has_tab_color = !body.empty();
   const std::uint16_t flags = flags_or.value();
-  const bool apply_styles = (flags & kWsPropApplyStyles) != 0U;
-  const bool hides_outline_symbols = (flags & kWsPropShowOutlineSymbols) == 0U;
-  if (apply_styles || hides_outline_symbols) {
-    body.append("<outlinePr");
-    if (apply_styles) {
-      body.append(" applyStyles=\"1\"");
+  // Each member away from its default, spelled as Excel writes it in `.xlsx`.
+  std::string sheet_attrs;
+  std::string_view open_child;
+  const auto close_child = [&] {
+    if (!open_child.empty()) {
+      body.append("/>");
     }
-    if (hides_outline_symbols) {
-      body.append(" showOutlineSymbols=\"0\"");
+    open_child = {};
+  };
+  for (const SheetPrFlag& flag : kSheetPrFlags) {
+    const bool value = (flags & flag.bit) != 0U;
+    if (value != flag.default_value) {
+      const bool on_root = std::string_view(flag.element) == "sheetPr";
+      if (!on_root && open_child != flag.element) {
+        close_child();
+        open_child = flag.element;
+        body.append("<").append(open_child);
+      }
+      std::string& out = on_root ? sheet_attrs : body;
+      out.append(" ").append(flag.attribute).append(value ? "=\"1\"" : "=\"0\"");
     }
-    body.append("/>");
+    if (std::string_view(flag.attribute) == "syncVertical" && rw_sync_or.value() != kWsPropSyncUnused &&
+        col_sync_or.value() != kWsPropSyncUnused) {
+      std::string ref;
+      if (a1::append_a1(ref, rw_sync_or.value(), col_sync_or.value())) {
+        append_xml_attr(sheet_attrs, "syncRef", ref);
+      }
+    }
   }
-  if ((flags & kWsPropFitToPage) != 0U) {
-    body.append("<pageSetUpPr fitToPage=\"1\"/>");
-  }
+  close_child();
   const bool filter_mode = (flags2_or.value() & kWsPropFilterMode) != 0U;
-  if (!code_name.empty() || filter_mode || !body.empty()) {
+  if (!sheet_attrs.empty() || !code_name.empty() || filter_mode || !body.empty()) {
     sheet_pr.append("<sheetPr");
+    sheet_pr.append(sheet_attrs);
     if (!code_name.empty()) {
       append_xml_attr(sheet_pr, "codeName", code_name);
     }
@@ -296,10 +348,9 @@ Expected<bool, Error> decode_ws_prop(const XlsbRecord& rec, Sheet& sheet, std::s
     }
   }
 
-  constexpr std::uint16_t kDecodedFlags = kWsPropApplyStyles | kWsPropFitToPage | kWsPropShowOutlineSymbols;
+  constexpr std::uint16_t kDecodedFlags = SheetPrFlagBits();
   return (flags & ~kDecodedFlags) == (kDefaultWsPropFlags & ~kDecodedFlags) &&
-         (flags2_or.value() & ~kWsPropFilterMode) == kDefaultWsPropFlags2 && rw_sync_or.value() == kWsPropSyncUnused &&
-         col_sync_or.value() == kWsPropSyncUnused;
+         (flags2_or.value() & ~kWsPropFilterMode) == kDefaultWsPropFlags2;
 }
 
 std::array<std::uint8_t, 8> encode_tab_color(const ColorSpec& spec, const Theme& theme) {
@@ -322,7 +373,7 @@ std::array<std::uint8_t, 8> encode_tab_color(const ColorSpec& spec, const Theme&
 void emit_ws_prop(std::vector<std::uint8_t>& dst, const Sheet& sheet, const Theme& theme) {
   const WorksheetProperties properties_model = ParseSheetProperties(sheet.print_settings().sheet_pr_xml);
   std::vector<std::uint8_t> properties;
-  emit_u16(properties, properties_model.flags);  // page breaks, publish, outline and fit-to-page
+  emit_u16(properties, properties_model.flags);
   // A modelled AutoFilter decides the filter mode; a retained one keeps what the source stated.
   const AutoFilter* filter = sheet.auto_filter();
   const bool filter_mode = filter != nullptr ? auto_filter_block_has_criteria(*filter) : properties_model.filter_mode;
@@ -330,8 +381,8 @@ void emit_ws_prop(std::vector<std::uint8_t>& dst, const Sheet& sheet, const Them
   emit_u8(properties, static_cast<std::uint8_t>(kDefaultWsPropFlags2 | (filter_mode ? kWsPropFilterMode : 0U)));
   const std::array<std::uint8_t, 8> tab = encode_tab_color(sheet.print_settings().tab_color, theme);
   properties.insert(properties.end(), tab.begin(), tab.end());
-  emit_u32(properties, kWsPropSyncUnused);  // rwSync: unused
-  emit_u32(properties, kWsPropSyncUnused);  // colSync: unused
+  emit_u32(properties, properties_model.sync_row);  // rwSync
+  emit_u32(properties, properties_model.sync_col);  // colSync
   emit_xlwidestring(properties, properties_model.code_name);
   emit_record(dst, static_cast<std::uint16_t>(XlsbRecordType::BrtWsProp), properties);
 }

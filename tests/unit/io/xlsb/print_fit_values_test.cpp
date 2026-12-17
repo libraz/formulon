@@ -1,6 +1,7 @@
 // BrtPageSetup fit-to-page values and the BrtWsProp fit bit as Excel 16.115 saves them
 // (tests/fixtures/excel/xlsbprint/fit_*): fitToWidth / fitToHeight keep any value, 0 included, independent of
-// fitToPage, which alone sets bit 0 of BrtWsProp's second byte.
+// fitToPage, which alone sets bit 0 of BrtWsProp's second byte. The other `<sheetPr>` members BrtWsProp carries
+// are pinned against Excel's saves in tests/fixtures/excel/xlsbsheetpr/.
 
 #include <cstddef>
 #include <cstdint>
@@ -269,6 +270,92 @@ TEST(XlsbPrintFitValues, UnstatedPageSetupStaysPassThroughAndReportsDefaults) {
     auto saved = write_xlsb_with_result(loaded.value().workbook);
     ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
     EXPECT_EQ(FirstRecord(saved.value().bytes, kBrtPageSetup), FirstRecord(*source, kBrtPageSetup));
+  }
+}
+
+/// An Excel-saved `.xlsx` / `.xlsb` pair and the `<sheetPr>` Excel wrote in the `.xlsx`.
+struct SheetPrCase {
+  const char* name;
+  const char* sheet_pr;
+};
+
+// Each boolean member sits in its own BrtWsProp flag bit and syncRef is the 0-based rwSync / colSync. p7's source
+// stated enableFormatConditionsCalculation="0", which Excel dropped on open.
+const SheetPrCase kSheetPrCases[] = {
+    {"p1_summary_below", "<sheetPr><outlinePr summaryBelow=\"0\"/></sheetPr>"},
+    {"p2_summary_right", "<sheetPr><outlinePr summaryRight=\"0\"/></sheetPr>"},
+    {"p3_unpublished", "<sheetPr published=\"0\"/>"},
+    {"p4_no_auto_breaks", "<sheetPr><pageSetUpPr autoPageBreaks=\"0\"/></sheetPr>"},
+    {"p5_transition", "<sheetPr transitionEvaluation=\"1\" transitionEntry=\"1\"/>"},
+    {"p6_sync", "<sheetPr syncHorizontal=\"1\" syncVertical=\"1\" syncRef=\"C5\"/>"},
+    {"p7_no_cf_calc", ""},
+    {"p8_sync_h_only", "<sheetPr syncHorizontal=\"1\" syncRef=\"B3\"/>"},
+    {"p9_all",
+     "<sheetPr syncHorizontal=\"1\" syncVertical=\"1\" syncRef=\"D7\" transitionEvaluation=\"1\" "
+     "transitionEntry=\"1\" published=\"0\" codeName=\"Probe\"><outlinePr applyStyles=\"1\" summaryBelow=\"0\" "
+     "summaryRight=\"0\" showOutlineSymbols=\"0\"/><pageSetUpPr autoPageBreaks=\"0\" fitToPage=\"1\"/></sheetPr>"},
+};
+
+Bytes SheetPrFixture(const SheetPrCase& c, const char* ext) {
+  return ReadFile(std::string(FORMULON_FIXTURES_DIR) + "/excel/xlsbsheetpr/" + c.name + ext);
+}
+
+Bytes WsProp(const Bytes& package) {
+  return FirstRecord(package, static_cast<std::uint16_t>(XlsbRecordType::BrtWsProp));
+}
+
+TEST(XlsbSheetPrFlags, ExcelXlsbReadsAsItsXlsxTwinSpellsSheetPr) {
+  for (const SheetPrCase& c : kSheetPrCases) {
+    SCOPED_TRACE(c.name);
+    auto twin = read_ooxml(SpanOf(SheetPrFixture(c, ".xlsx")));
+    ASSERT_TRUE(static_cast<bool>(twin)) << twin.error().message;
+    EXPECT_EQ(twin.value().workbook.sheet(0).print_settings().sheet_pr_xml, c.sheet_pr);
+    auto loaded = read_xlsb(SpanOf(SheetPrFixture(c, ".xlsb")));
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    EXPECT_EQ(loaded.value().workbook.sheet(0).print_settings().sheet_pr_xml, c.sheet_pr);
+  }
+}
+
+TEST(XlsbSheetPrFlags, ExcelXlsxSavesExcelsWsPropBytes) {
+  for (const SheetPrCase& c : kSheetPrCases) {
+    SCOPED_TRACE(c.name);
+    auto loaded = read_ooxml(SpanOf(SheetPrFixture(c, ".xlsx")));
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    auto saved = write_xlsb_with_result(loaded.value().workbook);
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    EXPECT_EQ(WsProp(saved.value().bytes), WsProp(SheetPrFixture(c, ".xlsb")));
+  }
+}
+
+TEST(XlsbSheetPrFlags, ExcelXlsbResaveKeepsWsPropBytes) {
+  for (const SheetPrCase& c : kSheetPrCases) {
+    SCOPED_TRACE(c.name);
+    const Bytes excel = SheetPrFixture(c, ".xlsb");
+    auto loaded = read_xlsb(SpanOf(excel));
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    auto saved = write_xlsb_with_result(loaded.value().workbook);
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    EXPECT_EQ(WsProp(saved.value().bytes), WsProp(excel));
+  }
+}
+
+TEST(XlsbSheetPrFlags, ModelBuiltSheetPrSavesExcelsWsPropBytes) {
+  // The sources as written before Excel opened them, enableFormatConditionsCalculation included.
+  const SheetPrCase sources[] = {
+      {"p7_no_cf_calc", "<sheetPr enableFormatConditionsCalculation=\"0\"/>"},
+      {"p9_all",
+       "<sheetPr syncHorizontal=\"1\" syncVertical=\"1\" syncRef=\"D7\" transitionEvaluation=\"1\" "
+       "transitionEntry=\"1\" published=\"0\" codeName=\"Probe\" enableFormatConditionsCalculation=\"0\">"
+       "<outlinePr applyStyles=\"1\" summaryBelow=\"0\" summaryRight=\"0\" showOutlineSymbols=\"0\"/>"
+       "<pageSetUpPr autoPageBreaks=\"0\" fitToPage=\"1\"/></sheetPr>"},
+  };
+  for (const SheetPrCase& c : sources) {
+    SCOPED_TRACE(c.name);
+    Workbook wb = Workbook::create();
+    wb.sheet(0).mutable_print_settings().sheet_pr_xml = c.sheet_pr;
+    auto saved = write_xlsb_with_result(wb);
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    EXPECT_EQ(WsProp(saved.value().bytes), WsProp(SheetPrFixture(c, ".xlsb")));
   }
 }
 

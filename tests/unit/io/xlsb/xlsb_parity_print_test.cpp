@@ -140,11 +140,11 @@ TEST(XlsbParityPrint, PrintOptionsAndMarginsMatchExcel) {
   }
 }
 
-/// The first worksheet's BrtWsProp payload.
-Bytes WsProp(const Bytes& package) {
+/// The BrtWsProp payload of the `sheet`-th (1-based) worksheet.
+Bytes WsProp(const Bytes& package, std::size_t sheet = 1U) {
   ZipReader zip;
   EXPECT_TRUE(static_cast<bool>(zip.open(SpanOf(package))));
-  auto part = zip.read_entry("xl/worksheets/sheet1.bin");
+  auto part = zip.read_entry("xl/worksheets/sheet" + std::to_string(sheet) + ".bin");
   EXPECT_TRUE(static_cast<bool>(part));
   if (part) {
     for (const FramedRecord& rec : split_records(part.value())) {
@@ -169,14 +169,19 @@ TEST(XlsbParityPrint, SheetPropertiesMatchExcelAndDeferNoPrintSettings) {
   }
 }
 
-TEST(XlsbParityPrint, UnwrittenSheetPropertiesStayDeferred) {
-  // Sheets two to four set autoPageBreaks, summaryBelow and summaryRight off, none of which the record carries yet.
+TEST(XlsbParityPrint, EverySheetsOutlineAndPageBreakFlagsMatchExcel) {
+  // Sheets two to four set autoPageBreaks, summaryBelow and summaryRight off.
   auto loaded = read_ooxml(SpanOf(ReadFile(Fixture("wsprop_bits_src.xlsx"))));
   ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
   const Workbook& wb = loaded.value().workbook;
   ASSERT_EQ(wb.sheet_count(), 4U);
-  for (std::size_t i = 1; i < wb.sheet_count(); ++i) {
-    EXPECT_TRUE(has_deferred_print_settings(wb.sheet(i).print_settings())) << i;
+  auto saved = write_xlsb_with_result(wb);
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  const Bytes excel = ReadFile(Fixture("wsprop_bits.xlsb"));
+  for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
+    SCOPED_TRACE(i);
+    EXPECT_FALSE(has_deferred_print_settings(wb.sheet(i).print_settings()));
+    EXPECT_EQ(WsProp(saved.value().bytes, i + 1U), WsProp(excel, i + 1U));
   }
 }
 
