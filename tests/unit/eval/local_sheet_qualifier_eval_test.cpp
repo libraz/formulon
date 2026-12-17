@@ -502,6 +502,42 @@ TEST(EnteredSpellingUnknownNames, AReopenedBookTakesTheStoredSpellings) {
   }
 }
 
+// Mac Excel respells the cells using a newly defined workbook-scope name, an unknown call of that spelling included,
+// and deleting the name keeps the new spelling.
+TEST(EnteredSpellingUnknownNames, DefiningANameRespellsItsUses) {
+  Workbook wb = Workbook::create();
+  const Value name_error = Value::error(ErrorCode::Name);
+  ExpectEnteredRows(wb, {
+                            {"=qux+1", "=qux+1", name_error},
+                            {"=foodef(1)", "=foodef(1)", name_error},
+                            {"=foodef+1", "=foodef+1", name_error},
+                            {"=quxdel+1", "=quxdel+1", name_error},
+                            {"=LET(qux,1,qux+1)", "=LET(qux,1,qux+1)", Value::number(2.0)},
+                            {"=LEN(\"qux\")", "=LEN(\"qux\")", Value::number(3.0)},
+                        });
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Qux", "=5")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Foodef", "=5")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Quxdel", "=6")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  const Sheet& sheet = wb.sheet(0);
+  const auto expect_cell = [&](std::uint32_t row, const char* text, const Value& value) {
+    const Cell* cell = sheet.cell_at(row, 3);
+    ASSERT_NE(cell, nullptr) << text;
+    EXPECT_EQ(cell->formula_text, text);
+    EXPECT_EQ(cell->cached_value.debug_to_string(), value.debug_to_string()) << text;
+  };
+  expect_cell(0, "=Qux+1", Value::number(6.0));
+  expect_cell(1, "=Foodef(1)", Value::error(ErrorCode::Value));
+  expect_cell(2, "=Foodef+1", Value::number(6.0));
+  expect_cell(3, "=Quxdel+1", Value::number(7.0));
+  // A LET parameter and a string literal are not uses of the name.
+  expect_cell(4, "=LET(qux,1,qux+1)", Value::number(2.0));
+  expect_cell(5, "=LEN(\"qux\")", Value::number(3.0));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name_scoped("Quxdel", "", -1)));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  expect_cell(3, "=Quxdel+1", name_error);
+}
+
 // A book with the probe10.py setup: Sheet1!A1:A3 = 1..3, Sheet2!A1:A3 = 10..30, `My Sheet`!A1:A3 = 100..300.
 Workbook Probe10Book() {
   Workbook wb = Workbook::create_empty();

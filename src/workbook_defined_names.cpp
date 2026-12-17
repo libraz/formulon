@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -297,12 +298,29 @@ Expected<void, Error> Workbook::set_defined_name_scoped(std::string name, std::s
   entry.formula = std::move(formula);
   entry.local_sheet_id = local_sheet_id;
   defined_names_.append(std::move(entry));
+  const std::string& defined = defined_names_.entries().back().name;
+  if (local_sheet_id < 0 && !strings::case_insensitive_starts_with(defined, parser::kNamePrefix)) {
+    // Excel respells every cell's use of a new workbook-scope name, an unknown call of that spelling included.
+    for (std::size_t index = 0; index < sheets_.size(); ++index) {
+      Sheet& sheet = sheets_[index];
+      for (const CellAddress address : sheet.all_formula_cells()) {
+        const Cell* cell = sheet.cell_at(address.row, address.col);
+        if (cell == nullptr) {
+          continue;
+        }
+        if (std::optional<std::string> text =
+                eval::spell_defined_name_uses(*this, index, defined, cell->formula_text)) {
+          rewrite_cell_formula_text(sheet, address.row, address.col, std::move(*text), kept_tree_bytes_);
+        }
+      }
+    }
+  }
   // Adding a name can make an already-calculated #NAME? formula resolvable.
   // Only a formula that actually mentions this name (or another name that
   // expands to it) could have produced that stale #NAME?, so scope the
   // re-register/dirty pass to that subset rather than every formula.
   const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
-  reindex_formulas_referencing_name(sheets_, mutator, *this, defined_names_.entries().back().name);
+  reindex_formulas_referencing_name(sheets_, mutator, *this, defined);
   return Expected<void, Error>::Ok();
 }
 
