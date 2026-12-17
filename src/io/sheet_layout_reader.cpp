@@ -150,14 +150,14 @@ void ApplyColumnLayouts(const pugi::xml_node& worksheet, SheetLayout& layout) {
     if (!col.attribute("min") || !col.attribute("max")) {
       continue;
     }
-    const std::int32_t min_v = attr_i32(col, "min", 0);
-    const std::int32_t max_v = attr_i32(col, "max", 0);
-    if (min_v < 1 || max_v < min_v) {
+    const std::uint32_t min_v = attr_u32(col, "min", 0U);
+    const std::uint32_t max_v = attr_u32(col, "max", 0U);
+    if (min_v < 1U || max_v < min_v) {
       continue;
     }
     ColumnLayout entry;
-    entry.first = static_cast<std::uint32_t>(min_v - 1);
-    entry.last = static_cast<std::uint32_t>(max_v - 1);
+    entry.first = min_v - 1U;
+    entry.last = max_v - 1U;
     double width = 0.0;
     if (parse_xsd_nonneg_double(attr_str(col, "width"), &width)) {
       entry.width = width;

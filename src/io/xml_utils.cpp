@@ -170,7 +170,8 @@ std::int32_t parse_xml_i32_attr(const pugi::xml_attribute& attr, std::int32_t de
 }
 
 std::optional<std::int32_t> parse_xml_i32(const char* raw) {
-  if (raw == nullptr || *raw == '\0') {
+  // Excel reads an xsd:int as an optional sign and digits; strtol alone would also skip leading whitespace.
+  if (raw == nullptr || (*raw != '+' && *raw != '-' && (*raw < '0' || *raw > '9'))) {
     return std::nullopt;
   }
   errno = 0;

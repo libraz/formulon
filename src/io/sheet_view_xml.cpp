@@ -18,9 +18,9 @@ namespace io {
 
 void read_sheet_view_element(const pugi::xml_node& sheet_view, SheetView& view) {
   if (sheet_view.attribute("zoomScale")) {
-    const std::int32_t raw = attr_i32(sheet_view, "zoomScale", 0);
-    if (raw >= std::int32_t{SheetView::kMinZoomScale} && raw <= std::int32_t{SheetView::kMaxZoomScale}) {
-      view.zoom_scale = static_cast<std::uint32_t>(raw);
+    const std::uint32_t raw = attr_u32(sheet_view, "zoomScale", 0U);
+    if (raw >= SheetView::kMinZoomScale && raw <= SheetView::kMaxZoomScale) {
+      view.zoom_scale = raw;
     }
   }
   // Display attributes: an absent one takes its own schema default, which is
@@ -31,10 +31,8 @@ void read_sheet_view_element(const pugi::xml_node& sheet_view, SheetView& view) 
   view.color_id = attr_u32(sheet_view, "colorId", SheetView::kDefaultColorId);
   // A scale outside the usable zoom band reads as 0, which stands for absent.
   const auto read_zoom = [&](const char* name) {
-    const std::int32_t raw = attr_i32(sheet_view, name, 0);
-    return raw >= std::int32_t{SheetView::kMinZoomScale} && raw <= std::int32_t{SheetView::kMaxZoomScale}
-               ? static_cast<std::uint32_t>(raw)
-               : 0U;
+    const std::uint32_t raw = attr_u32(sheet_view, name, 0U);
+    return raw >= SheetView::kMinZoomScale && raw <= SheetView::kMaxZoomScale ? raw : 0U;
   };
   view.zoom_scale_normal = read_zoom("zoomScaleNormal");
   view.zoom_scale_sheet_layout_view = read_zoom("zoomScaleSheetLayoutView");

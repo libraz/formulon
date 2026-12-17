@@ -105,6 +105,19 @@ TEST(XmlUtilsAttr, I32Roundtrip) {
   EXPECT_EQ(attr_i32(n, "missing", -42), -42);
 }
 
+// Excel reads an xsd:int as an optional sign and decimal digits; whitespace, hex, a junk suffix or overflow is absent.
+TEST(XmlUtilsAttr, I32TakesExcelsSignedGrammar) {
+  pugi::xml_document doc = Load(
+      R"(<r plus="+2" zero="02" neg="-7" lead=" 2" trail="2 " tab="&#9;2" hex="0x2" junk="2abc" empty="" ovf="2147483648" sign="+"/>)");
+  pugi::xml_node n = doc.child("r");
+  EXPECT_EQ(attr_i32(n, "plus", -9), 2);
+  EXPECT_EQ(attr_i32(n, "zero", -9), 2);
+  EXPECT_EQ(attr_i32(n, "neg", -9), -7);
+  for (const char* name : {"lead", "trail", "tab", "hex", "junk", "empty", "ovf", "sign"}) {
+    EXPECT_EQ(attr_i32(n, name, -9), -9) << name;
+  }
+}
+
 TEST(XmlUtilsAttr, F64Roundtrip) {
   pugi::xml_document doc = Load(R"(<r a="3.14" b="-2.5" c="0" d="1e3"/>)");
   pugi::xml_node n = doc.child("r");

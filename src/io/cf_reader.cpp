@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -255,6 +256,14 @@ void ReadColorScale(const pugi::xml_node& scale, cf::ColorScaleSpec* out) {
   }
 }
 
+/// An unsigned attribute held in an int32 field; a value past int32 reads as absent, like malformed text.
+std::int32_t UnsignedAttrAsI32(const pugi::xml_node& node, const char* name, std::int32_t def) {
+  const std::uint32_t value = attr_u32(node, name, static_cast<std::uint32_t>(def));
+  return value <= static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max())
+             ? static_cast<std::int32_t>(value)
+             : def;
+}
+
 void ReadDataBar(const pugi::xml_node& bar, cf::DataBarSpec* out) {
   // Excel draws a bar without an x14 counterpart with no axis: every bar,
   // negative ones included, grows from the left edge. `ApplyX14DataBarOverlay`
@@ -281,20 +290,14 @@ void ReadDataBar(const pugi::xml_node& bar, cf::DataBarSpec* out) {
       ++color_idx;
     }
   }
-  // Note: malformed numeric input falls back to def=0, matching the
-  // legacy `std::strtol(_, nullptr, 10)` return-on-error of 0 (which
-  // happens to be in-range and would have stored min/max=0).
-  if (bar.attribute("minLength")) {
-    const std::int32_t parsed = attr_i32(bar, "minLength", 0);
-    if (parsed >= 0 && parsed <= 100) {
-      out->min_length_pct = static_cast<std::uint8_t>(parsed);
-    }
+  // A malformed or out-of-range length reads as absent.
+  if (const std::optional<std::uint32_t> parsed = parse_xml_u32_attr_strict(bar.attribute("minLength"));
+      parsed && *parsed <= 100U) {
+    out->min_length_pct = static_cast<std::uint8_t>(*parsed);
   }
-  if (bar.attribute("maxLength")) {
-    const std::int32_t parsed = attr_i32(bar, "maxLength", 0);
-    if (parsed >= 0 && parsed <= 100) {
-      out->max_length_pct = static_cast<std::uint8_t>(parsed);
-    }
+  if (const std::optional<std::uint32_t> parsed = parse_xml_u32_attr_strict(bar.attribute("maxLength"));
+      parsed && *parsed <= 100U) {
+    out->max_length_pct = static_cast<std::uint8_t>(*parsed);
   }
   if (const pugi::xml_attribute show_value = bar.attribute("showValue"); show_value) {
     out->show_value = parse_xml_bool_attr(show_value);
@@ -349,17 +352,13 @@ void ApplyX14DataBarOverlay(const pugi::xml_node& x14_bar, cf::DataBarSpec* out)
   // means the pre-2010 defaults 10/90 -- while stating 0/100 in the
   // extension, and renders 0/100. Taking the legacy defaults would report
   // a bar length Excel does not draw.
-  if (const pugi::xml_attribute min_length = x14_bar.attribute("minLength"); min_length) {
-    const std::int32_t parsed = attr_i32(x14_bar, "minLength", 0);
-    if (parsed >= 0 && parsed <= 100) {
-      out->min_length_pct = static_cast<std::uint8_t>(parsed);
-    }
+  if (const std::optional<std::uint32_t> parsed = parse_xml_u32_attr_strict(x14_bar.attribute("minLength"));
+      parsed && *parsed <= 100U) {
+    out->min_length_pct = static_cast<std::uint8_t>(*parsed);
   }
-  if (const pugi::xml_attribute max_length = x14_bar.attribute("maxLength"); max_length) {
-    const std::int32_t parsed = attr_i32(x14_bar, "maxLength", 0);
-    if (parsed >= 0 && parsed <= 100) {
-      out->max_length_pct = static_cast<std::uint8_t>(parsed);
-    }
+  if (const std::optional<std::uint32_t> parsed = parse_xml_u32_attr_strict(x14_bar.attribute("maxLength"));
+      parsed && *parsed <= 100U) {
+    out->max_length_pct = static_cast<std::uint8_t>(*parsed);
   }
 }
 
@@ -444,7 +443,7 @@ std::unordered_map<std::string, pugi::xml_node> CollectX14RuleOverlay(const pugi
 std::vector<cf::CfIcon> ReadX14CfIcons(const pugi::xml_node& x14_icon_set) {
   std::vector<cf::CfIcon> icons;
   for (pugi::xml_node icon = x14_icon_set.child("x14:cfIcon"); icon; icon = icon.next_sibling("x14:cfIcon")) {
-    icons.push_back(cf::CfIcon{std::string(attr_str(icon, "iconSet")), attr_i32(icon, "iconId", 0)});
+    icons.push_back(cf::CfIcon{std::string(attr_str(icon, "iconSet")), UnsignedAttrAsI32(icon, "iconId", 0)});
   }
   return icons;
 }
@@ -499,7 +498,7 @@ void ReadCfRuleAttributes(const pugi::xml_node& rule, cf::CFRule* rule_out) {
     out.time_period = enum_from_name(kCfTimePeriodNames, attr_str(rule, "timePeriod"), cf::TimePeriod::Today);
   }
   if (out.type == cf::RuleType::Top10) {
-    out.rank = attr_i32(rule, "rank", 10);
+    out.rank = UnsignedAttrAsI32(rule, "rank", 10);
     out.percent = attr_bool(rule, "percent");
     out.bottom = attr_bool(rule, "bottom");
   }
@@ -523,8 +522,8 @@ void ReadCfRuleAttributes(const pugi::xml_node& rule, cf::CFRule* rule_out) {
 cf::CFRule ReadCfRule(const pugi::xml_node& rule) {
   cf::CFRule out;
   ReadCfRuleAttributes(rule, &out);
-  if (rule.attribute("dxfId")) {
-    out.dxf_id = static_cast<std::uint32_t>(attr_i32(rule, "dxfId", 0));
+  if (const std::optional<std::uint32_t> dxf_id = parse_xml_u32_attr_strict(rule.attribute("dxfId"))) {
+    out.dxf_id = *dxf_id;
   }
   out.id = ReadX14RuleId(rule);
 
