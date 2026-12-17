@@ -10,7 +10,6 @@
 #include <string>
 #include <string_view>
 #include <utility>
-#include <variant>
 #include <vector>
 
 #include "io/pivot_attr_names.h"
@@ -96,7 +95,7 @@ std::optional<double> ParseCriterionNumber(std::string_view text) {
 
 /// A top-N amount as the model stores it: an `int` when the file spells a
 /// whole number in range, so it reads back the way the API takes it.
-std::variant<std::monostate, int, double, std::string> TopCountValue(double count) {
+pivot::FilterPayload TopCountValue(double count) {
   if (count >= 0.0 && count <= static_cast<double>(std::numeric_limits<int>::max()) &&
       count == static_cast<double>(static_cast<int>(count))) {
     return static_cast<int>(count);
