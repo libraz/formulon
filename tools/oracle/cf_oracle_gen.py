@@ -70,16 +70,24 @@ import json
 import platform
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+from xml.sax.saxutils import escape as _xml_escape
 
 try:  # pragma: no cover - trivial fallback
-    from tools.oracle.cf_visual_semantics import _ICON_SET_FORMULON_TO_OOXML, _cell_in_block, _compute_visual_matches
+    from tools.oracle.cf_visual_semantics import (
+        _ICON_SET_FORMULON_TO_OOXML,
+        _X14_ONLY_ICON_SETS,
+        _cell_in_block,
+        _compute_visual_matches,
+    )
     from tools.oracle.provenance import _M365_SENTINEL
     from tools.oracle.targets_manifest import target_root, track_primary, track_variants, utc_timestamp
 except ImportError:  # pragma: no cover
     from cf_visual_semantics import (  # type: ignore
         _ICON_SET_FORMULON_TO_OOXML,
+        _X14_ONLY_ICON_SETS,
         _cell_in_block,
         _compute_visual_matches,
     )
@@ -283,10 +291,67 @@ def _hex6(rgb: Tuple[int, int, int]) -> str:
     return f"{rgb[0]:02X}{rgb[1]:02X}{rgb[2]:02X}"
 
 
-def _channel_close(actual: List[int], expected: Tuple[int, int, int], tol: int = 2) -> bool:
-    if len(actual) < 3:
-        return False
-    return all(abs(int(actual[i]) - expected[i]) <= tol for i in range(3))
+def _same_color(actual: List[int], expected: Tuple[int, int, int]) -> bool:
+    return len(actual) >= 3 and all(int(actual[i]) == expected[i] for i in range(3))
+
+
+_X14_CF_EXT_URI = "{78C0D931-6437-407d-A8EE-F0AAD7539E65}"
+_X14_NS = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"
+_XM_NS = "http://schemas.microsoft.com/office/excel/2006/main"
+_X14_CFVO_TYPES = {"Number": "num", "Percent": "percent", "Percentile": "percentile", "Formula": "formula"}
+
+
+def _x14_icon_set_xml(rule: Dict[str, Any]) -> str:
+    """One `<x14:conditionalFormatting>` for an icon-set rule, in the shape Excel saves an x14-only set: the
+    floor cfvo (percent 0) first, every cfvo value as an `xm:f` formula, gte="0" only where it is off."""
+    attrs = f' iconSet="{rule["name"]}"'
+    if not rule["show_value"]:
+        attrs += ' showValue="0"'
+    if not rule["percent"]:
+        attrs += ' percent="0"'
+    if rule["reverse"]:
+        attrs += ' reverse="1"'
+    cfvos = '<x14:cfvo type="percent"><xm:f>0</xm:f></x14:cfvo>'
+    for t in rule["thresholds"]:
+        gte = "" if t.get("gte", True) else ' gte="0"'
+        value = _xml_escape(str(t["value"]))
+        cfvos += f'<x14:cfvo type="{_X14_CFVO_TYPES[t["type"]]}"{gte}><xm:f>{value}</xm:f></x14:cfvo>'
+    rule_id = "{00000000-0000-4000-8000-%012d}" % rule["priority"]
+    return (
+        f'<x14:conditionalFormatting xmlns:xm="{_XM_NS}">'
+        f'<x14:cfRule type="iconSet" priority="{rule["priority"]}" id="{rule_id}">'
+        f"<x14:iconSet{attrs}>{cfvos}</x14:iconSet></x14:cfRule>"
+        f"<xm:sqref>{rule['sqref']}</xm:sqref></x14:conditionalFormatting>"
+    )
+
+
+def _inject_x14_rules(path: Path, rules: List[Dict[str, Any]]) -> None:
+    """Appends the x14 conditional-format extension holding `rules` to the saved workbook's only sheet."""
+    sheet_part = "xl/worksheets/sheet1.xml"
+    with zipfile.ZipFile(path) as src:
+        entries = [(info, src.read(info.filename)) for info in src.infolist()]
+    ext = (
+        f'<extLst><ext uri="{_X14_CF_EXT_URI}" xmlns:x14="{_X14_NS}"><x14:conditionalFormattings>'
+        + "".join(_x14_icon_set_xml(r) for r in rules)
+        + "</x14:conditionalFormattings></ext></extLst>"
+    )
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as dst:
+        for info, data in entries:
+            if info.filename == sheet_part:
+                xml = data.decode("utf-8")
+                if "<extLst>" in xml or xml.count("</worksheet>") != 1:
+                    raise RuntimeError(f"unexpected {sheet_part} shape; cannot add the x14 extension")
+                data = xml.replace("</worksheet>", ext + "</worksheet>").encode("utf-8")
+            dst.writestr(info, data)
+
+
+def _x14_icon_set_names_saved(xlsx: Path) -> List[str]:
+    """Icon-set names in the x14 extension of the workbook Excel saved."""
+    import re
+
+    with zipfile.ZipFile(xlsx) as z:
+        xml = z.read("xl/worksheets/sheet1.xml").decode("utf-8")
+    return re.findall(r'<x14:iconSet[^>]*\siconSet="([^"]+)"', xml)
 
 
 def _build_workbook(case: Dict[str, Any], path: Path) -> List[Dict[str, Any]]:
@@ -340,6 +405,7 @@ def _build_workbook(case: Dict[str, Any], path: Path) -> List[Dict[str, Any]]:
             raise NotImplementedError(f"sheet cell kind not supported: {kind}")
 
     descriptors: List[Dict[str, Any]] = []
+    x14_rules: List[Dict[str, Any]] = []
     for block in case["cf_blocks"]:
         sqref_str = " ".join(
             f"{_addr(r['first_row'], r['first_col'])}:{_addr(r['last_row'], r['last_col'])}" for r in block["sqref"]
@@ -669,36 +735,54 @@ def _build_workbook(case: Dict[str, Any], path: Path) -> List[Dict[str, Any]]:
                 reverse = bool(spec.get("reverse", False))
                 show_value = bool(spec.get("show_value", True))
                 percent_attr = bool(spec.get("percent", True))
-                # IconSetRule's `values` parameter only allows one type
-                # for all CFVOs; the smoke cases use uniform-type
-                # thresholds (all `Percent` or all `Number`), which is
-                # the common Excel-emitted shape.
-                threshold_types = {t["type"] for t in threshold_specs}
-                if len(threshold_types) != 1:
-                    raise ValueError(f"IconSet rule requires uniform threshold types (got {sorted(threshold_types)})")
-                type_str_map = {
-                    "Number": "num",
-                    "Percent": "percent",
-                    "Percentile": "percentile",
-                    "Formula": "formula",
-                }
-                pyx_type = type_str_map[threshold_specs[0]["type"]]
-                pyx_values = [float(t["value"]) for t in threshold_specs]
-                isr = IconSetRule(
-                    icon_style=ooxml_name,
-                    type=pyx_type,
-                    values=pyx_values,
-                    showValue=show_value,
-                    percent=percent_attr,
-                    reverse=reverse,
-                )
-                isr.priority = priority
-                ws.conditional_formatting.add(sqref_str, isr)
+                x14_only = ooxml_name in _X14_ONLY_ICON_SETS
+                if x14_only:
+                    # Authored as Excel saves these sets: x14 only, no legacy twin.
+                    x14_rules.append(
+                        {
+                            "name": ooxml_name,
+                            "priority": priority,
+                            "sqref": sqref_str,
+                            "thresholds": threshold_specs,
+                            "reverse": reverse,
+                            "show_value": show_value,
+                            "percent": percent_attr,
+                        }
+                    )
+                else:
+                    # IconSetRule's `values` parameter only allows one type
+                    # for all CFVOs; the smoke cases use uniform-type
+                    # thresholds (all `Percent` or all `Number`), which is
+                    # the common Excel-emitted shape.
+                    threshold_types = {t["type"] for t in threshold_specs}
+                    if len(threshold_types) != 1:
+                        raise ValueError(
+                            f"IconSet rule requires uniform threshold types (got {sorted(threshold_types)})"
+                        )
+                    type_str_map = {
+                        "Number": "num",
+                        "Percent": "percent",
+                        "Percentile": "percentile",
+                        "Formula": "formula",
+                    }
+                    pyx_type = type_str_map[threshold_specs[0]["type"]]
+                    pyx_values = [float(t["value"]) for t in threshold_specs]
+                    isr = IconSetRule(
+                        icon_style=ooxml_name,
+                        type=pyx_type,
+                        values=pyx_values,
+                        showValue=show_value,
+                        percent=percent_attr,
+                        reverse=reverse,
+                    )
+                    isr.priority = priority
+                    ws.conditional_formatting.add(sqref_str, isr)
                 descriptors.append(
                     {
                         "type": rtype,
                         "priority": priority,
                         "sqref": sqref_blocks,
+                        "x14_only": x14_only,
                         "icon_set": {
                             "name_formulon": set_name_formulon,
                             "name_ooxml": ooxml_name,
@@ -719,6 +803,8 @@ def _build_workbook(case: Dict[str, Any], path: Path) -> List[Dict[str, Any]]:
                 raise NotImplementedError(f"CF rule type not yet supported by oracle gen: {rtype}")
 
     wb.save(path)
+    if x14_rules:
+        _inject_x14_rules(path, x14_rules)
     return descriptors
 
 
@@ -760,7 +846,7 @@ def _classify_cell(cell, row: int, col: int, descriptors: List[Dict[str, Any]]) 
       1. If pattern is ``pattern_none`` -> no CF rule fired -> return [].
       2. Walk descriptors in priority order. A ``CellIs`` descriptor whose
          declared sqref covers ``(row, col)`` and whose dxf fingerprint
-         matches the captured colour (within +/- 2 per channel) emits
+         matches the captured colour exactly emits
          a ``DifferentialFormat`` match and short-circuits — the dxf
          path is exclusive.
       3. Otherwise, the first ``ColorScale`` descriptor whose sqref
@@ -790,7 +876,7 @@ def _classify_cell(cell, row: int, col: int, descriptors: List[Dict[str, Any]]) 
             # capture: if the cell's resolved fill matches the rule's
             # dxf fingerprint, the rule fired and we emit a single
             # DifferentialFormat match referencing the declared dxf_id.
-            if _channel_close(color_list, desc["dxf_fingerprint"], tol=2):
+            if _same_color(color_list, desc["dxf_fingerprint"]):
                 return [
                     {
                         "kind": "DifferentialFormat",
@@ -838,15 +924,25 @@ def _capture_via_excel(xlsx: Path, case: Dict[str, Any], descriptors: List[Dict[
     visual_matches = _compute_visual_matches(case, descriptors)
 
     app, owned = _excel_app()
-    calculation = app.calculation
-    screen_updating = app.screen_updating
-    app.calculation = "manual"
-    app.screen_updating = False
     try:
         with alerts_off(app):
             wb = app.books.open(str(xlsx))
+            # The calculation mode reads as missing while no workbook is open, so it is saved once this one is.
+            calculation = app.calculation
+            screen_updating = app.screen_updating
+            app.calculation = "manual"
+            app.screen_updating = False
             try:
                 app.calculate()
+                x14_names = sorted({d["icon_set"]["name_ooxml"] for d in descriptors if d.get("x14_only")})
+                if x14_names:
+                    # Excel reads an x14 set it does not take as a legacy default; its own save must keep the name.
+                    resaved = xlsx.with_name(f"{xlsx.stem}_excel.xlsx")
+                    wb.save(str(resaved))
+                    kept = _x14_icon_set_names_saved(resaved)
+                    missing = [name for name in x14_names if name not in kept]
+                    if missing:
+                        raise RuntimeError(f"{case['id']}: Excel's save dropped x14 icon set(s) {missing}")
                 sht = wb.sheets[0]
                 cells: List[Dict[str, Any]] = []
                 for r in range(r1, r2 + 1):
@@ -864,15 +960,15 @@ def _capture_via_excel(xlsx: Path, case: Dict[str, Any], descriptors: List[Dict[
                 return cells
             finally:
                 try:
+                    app.calculation = calculation
+                    app.screen_updating = screen_updating
+                except Exception:
+                    pass
+                try:
                     wb.close()
                 except Exception:
                     pass
     finally:
-        try:
-            app.calculation = calculation
-            app.screen_updating = screen_updating
-        except Exception:
-            pass
         _release_excel(app, owned)
 
 

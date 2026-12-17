@@ -7,6 +7,7 @@ Pure functions over the case JSON; no Excel or openpyxl needed.
 
 from __future__ import annotations
 
+import re
 from typing import Any, Dict, List, Optional, Tuple
 
 # OOXML icon-set tag <-> Formulon `IconSetName` enum string. The OOXML
@@ -32,7 +33,15 @@ _ICON_SET_OOXML_TO_FORMULON: Dict[str, str] = {
     "5ArrowsGray": "Five_ArrowsGray",
     "5Rating": "Five_Rating",
     "5Quarters": "Five_Quarters",
+    "3Stars": "Three_Stars",
+    "3Triangles": "Three_Triangles",
+    "5Boxes": "Five_Boxes",
 }
+
+# Sets that exist only in the x14 extension: Excel saves them with no
+# legacy twin and reads a legacy `<iconSet iconSet="3Stars">` as the
+# default 3TrafficLights1, so the generator must author them as x14.
+_X14_ONLY_ICON_SETS = frozenset({"3Stars", "3Triangles", "5Boxes"})
 
 _ICON_SET_FORMULON_TO_OOXML: Dict[str, str] = {v: k for k, v in _ICON_SET_OOXML_TO_FORMULON.items()}
 
@@ -202,6 +211,41 @@ def _cell_value_for(case: Dict[str, Any], row: int, col: int) -> Optional[float]
     return None
 
 
+_CELL_REF = re.compile(r"^\$?([A-Z]{1,3})\$?([0-9]+)$")
+
+
+def _threshold_operand(value: Any, case: Dict[str, Any]) -> Any:
+    """Returns the number a same-sheet cell-reference threshold reads
+    (an empty cell reads as 0, as Excel evaluates it); any other value
+    is returned unchanged.
+    """
+    match = _CELL_REF.match(value) if isinstance(value, str) else None
+    if match is None:
+        return value
+    col = 0
+    for ch in match.group(1):
+        col = col * 26 + (ord(ch) - ord("A") + 1)
+    row, col = int(match.group(2)) - 1, col - 1
+    for entry in case["sheet"]:
+        if int(entry["row"]) == row and int(entry["col"]) == col:
+            return float(entry["value"]) if entry.get("kind") == "number" else None
+    return 0.0
+
+
+def _with_threshold_operands(desc: Dict[str, Any], case: Dict[str, Any]) -> Dict[str, Any]:
+    """Returns `desc` with every cell-reference threshold replaced by the number it reads."""
+    if desc["type"] == "IconSet":
+        spec = dict(desc["icon_set"])
+        spec["thresholds"] = [dict(t, value=_threshold_operand(t["value"], case)) for t in spec["thresholds"]]
+        return dict(desc, icon_set=spec)
+    if desc["type"] == "DataBar":
+        bar = dict(desc["data_bar"])
+        bar["min_value"] = _threshold_operand(bar["min_value"], case)
+        bar["max_value"] = _threshold_operand(bar["max_value"], case)
+        return dict(desc, data_bar=bar)
+    return desc
+
+
 def _compute_visual_matches(
     case: Dict[str, Any], descriptors: List[Dict[str, Any]]
 ) -> Dict[Tuple[int, int], List[Dict[str, Any]]]:
@@ -225,6 +269,7 @@ def _compute_visual_matches(
     for desc in sorted_descriptors:
         if desc["type"] not in ("DataBar", "IconSet"):
             continue
+        desc = _with_threshold_operands(desc, case)
         population = _numeric_population(case, desc["sqref"])
         for r in range(r1, r2 + 1):
             for c in range(c1, c2 + 1):

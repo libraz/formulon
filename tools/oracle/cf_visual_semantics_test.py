@@ -219,6 +219,27 @@ class ComputeVisualMatchesTest(unittest.TestCase):
     def test_degenerate_population_yields_no_matches(self):
         self.assertEqual(sem._compute_visual_matches(_case([5, "x"]), [_data_bar()]), {})
 
+    def test_cell_reference_thresholds_read_the_cell(self):
+        # Column B (col 1) holds 0, 50, 100; C1 (row 0, col 2) holds 40 and C2 is empty.
+        case = _case([0, 50, 100])
+        case["sheet"].append({"row": 0, "col": 2, "kind": "number", "value": 40})
+        thresholds = [("Number", "$C$1", True), ("Number", "C2", False)]
+        out = sem._compute_visual_matches(case, [_icon_set(thresholds)])
+        # 0 > C2 (empty, 0) fails; 50 and 100 pass both.
+        self.assertEqual([out[(r, 1)][0]["icon_index"] for r in (1, 2, 3)], [0, 2, 2])
+
+
+class X14IconSetTest(unittest.TestCase):
+    def test_x14_only_sets_are_named_and_counted(self):
+        self.assertEqual(sem._X14_ONLY_ICON_SETS, {"3Stars", "3Triangles", "5Boxes"})
+        for ooxml, formulon, count in (
+            ("3Stars", "Three_Stars", 3),
+            ("3Triangles", "Three_Triangles", 3),
+            ("5Boxes", "Five_Boxes", 5),
+        ):
+            self.assertEqual(sem._ICON_SET_OOXML_TO_FORMULON[ooxml], formulon)
+            self.assertEqual(sem._ICON_SET_BUCKET_COUNT[ooxml], count)
+
 
 if __name__ == "__main__":
     unittest.main()
