@@ -50,7 +50,8 @@ constexpr const char* kSpellings[] = {
     "SUM(Sheet1!A1:B2:C3)",
     "SUM(OFFSET(A1,1,1):B2:C3)",
     "SUM(H:H:E1)",
-    "A1:B2:.C3",
+    "A1:.B2:C3",
+    "SUM(nmrng:A1:.B2)",
     "SUM(Sheet1!A:C:E:E)",
 };
 

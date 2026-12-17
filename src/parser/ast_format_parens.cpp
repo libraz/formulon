@@ -171,7 +171,7 @@ bool CalleePrintsBare(const AstNode& callee) {
       return true;
     case NodeKind::Call:
       // `CHOOSE(1,SUM,ABS)(5)`; a trim reference prints as a range.
-      return trim_ref_call_mode(callee) == TrimRefMode::None;
+      return !trim_ref_operator_form(callee);
     case NodeKind::Ref:
       return !callee.as_ref().sheet.empty() || !is_cellref_shaped_function_name(format_a1(callee.as_ref()));
     default:
@@ -263,7 +263,7 @@ void CollectParens(const AstNode& node, int min_bp, ParenCounts& out) {
       return;
     case NodeKind::Call:
       // A trim reference prints as a range operator.
-      Parenthesize(node, trim_ref_call_mode(node) != TrimRefMode::None && kBpRange < min_bp, out);
+      Parenthesize(node, trim_ref_operator_form(node) && kBpRange < min_bp, out);
       for (std::uint32_t i = 0; i < node.as_call_arity(); ++i) {
         CollectParens(node.as_call_arg(i), 0, out);
       }

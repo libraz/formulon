@@ -496,12 +496,20 @@ void FormatUnion(const AstNode& node, std::string& out, const Layout& layout) {
 
 // Prints a `_TRO_*` call over a range as its operator (`A1:.A10`, `A.:A`) by
 // respelling the range's own `:`; false, printing nothing, for any other
-// argument.
+// argument or an argument whose operator spelling would not read back.
 bool FormatTrimRef(const AstNode& node, TrimRefMode mode, std::string& out, const Layout& layout) {
+  if (!trim_ref_operator_form(node)) {
+    return false;
+  }
   const AstNode& arg = node.as_call_arg(0);
   std::string text;
   std::size_t colon = std::string::npos;
-  if (arg.kind() == NodeKind::RangeOp && ParenCount(layout.parens, arg) == 0U) {
+  if (arg.kind() == NodeKind::ExternalRef) {
+    // The area's `:` follows the last `!`; a workbook path may hold a `:` of its own.
+    FormatExternalRef(arg, text);
+    const std::size_t bang = text.rfind('!');
+    colon = bang == std::string::npos ? std::string::npos : text.find(':', bang);
+  } else if (arg.kind() == NodeKind::RangeOp && ParenCount(layout.parens, arg) == 0U) {
     // The operator respelled is the chain's last `:`.
     colon = EmitRangeChain(arg, /*storage=*/false, text,
                            [&](const AstNode& operand, std::string& dst) { FormatNode(operand, dst, layout); });

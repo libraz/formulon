@@ -715,6 +715,16 @@ std::string_view trim_ref_function_name(TrimRefMode mode) noexcept;
 /// `trim_ref_function_name`, ASCII case-insensitively; `None` otherwise.
 TrimRefMode trim_ref_call_mode(const AstNode& node) noexcept;
 
+/// True iff `node` is an `ExternalRef` naming an area: a rectangle, or a
+/// whole column or row (`[Book]Sheet1!A:A`, kept unranged by the parser).
+bool is_external_area(const AstNode& node) noexcept;
+
+/// True iff `call` is a trim-reference call whose single unparenthesised
+/// argument prints as an operator that parses back to the same call: a
+/// range `Ref`, a one-sheet external range, or a `RangeOp` for which
+/// `trim_token_forms` holds.
+bool trim_ref_operator_form(const AstNode& call) noexcept;
+
 /// True iff `node` may stand before the postfix `#` operator: a cell
 /// reference written out (never a whole column or row), or a call or
 /// defined name that may return one.
@@ -825,6 +835,11 @@ AstNode* make_range_op(Arena& arena, AstNode* lhs, AstNode* rhs, bool spliced);
 /// joined by the `:` operator (`A1:B2:C3:D4` is two areas, `A1:C3:E5` an
 /// area and a cell).
 std::uint32_t range_token_width(const AstNode& range, std::uint32_t i) noexcept;
+
+/// True when the last two operands of `range` are one A1 area token that
+/// starts at a token boundary, so a trim operator written on its last `:`
+/// reads back as one reference token.
+bool trim_token_forms(const AstNode& range) noexcept;
 
 /// Builds a `UnionOp` node from the `count` children pointed at by
 /// `children`. The pointer array is deep-copied; `count` must be `>= 2`.

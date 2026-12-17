@@ -1064,6 +1064,26 @@ TEST(TokenizerLocale, InvariantFactsLexLikeTheDefaultPath) {
   }
 }
 
+TEST(Tokenizer, TrailingTrimSkipsSpaceBeforeTheOperand) {
+  Tokenizer spaced("A1:. A10");
+  const auto& tokens = spaced.tokens();
+  ASSERT_GE(tokens.size(), 3U);
+  EXPECT_EQ(tokens[1].kind, TokenKind::Colon);
+  EXPECT_EQ(tokens[1].lexeme, ":.");
+  EXPECT_EQ(tokens[1].trim, TrimRefMode::Trailing);
+  EXPECT_TRUE(spaced.errors().empty());
+  for (const char* text : {"A1:. ", "A1:.("}) {
+    Tokenizer t(text);
+    const auto& toks = t.tokens();
+    ASSERT_GE(toks.size(), 2U) << text;
+    EXPECT_EQ(toks[1].kind, TokenKind::Colon) << text;
+    EXPECT_EQ(toks[1].trim, TrimRefMode::None) << text;
+    ASSERT_FALSE(t.errors().empty()) << text;
+    EXPECT_EQ(t.errors().front().code, LexerErrorCode::InvalidCharacter) << text;
+    EXPECT_EQ(t.errors().front().range.start, 3U) << text;
+  }
+}
+
 }  // namespace
 }  // namespace parser
 }  // namespace formulon

@@ -111,6 +111,19 @@ class OperatorRespeller {
   // `_TRO_TRAILING(A1:A10)` is `A1:.A10`; the range's own `:` takes the
   // operator. An argument that is no range keeps the call spelling.
   std::string trim_ref(const AstNode& call, const AstNode& arg, TrimRefMode mode) const {
+    if (!trim_ref_operator_form(call)) {
+      const TextRange r = call.range();
+      return std::string(slice(r.start, r.end));
+    }
+    if (arg.kind() == NodeKind::ExternalRef) {
+      // The area's `:` follows the last `!`; a workbook path may hold a `:` of its own.
+      const std::string ref(slice(arg.range().start, arg.range().end));
+      const std::size_t bang = ref.rfind('!');
+      if (const std::size_t colon = bang == std::string::npos ? bang : ref.find(':', bang);
+          colon != std::string::npos) {
+        return ref.substr(0, colon) + trim_ref_operator(mode) + ref.substr(colon + 1);
+      }
+    }
     if (arg.paren_depth() == 0U && arg.kind() == NodeKind::RangeOp) {
       // The chain's last `:` takes the operator.
       const std::uint32_t n = arg.as_range_arity();

@@ -495,13 +495,20 @@ void Tokenizer::scan_colon() {
     advance_one();
   }
   advance_one();  // ':'
-  // `:.` only before a reference endpoint (`A1:.A10`, `1:.1`, `A:.$A`).
+  // `:.` only before a reference endpoint (`A1:.A10`, `1:.1`, `A:.$A`), spaces allowed between.
   bool trailing = false;
-  if (byte_pos_ + 1 < source_.size() && source_[byte_pos_] == '.') {
-    const char next = source_[byte_pos_ + 1];
-    if (strings::is_ascii_alpha(next) || strings::is_ascii_digit(next) || next == '$') {
-      trailing = true;
-      advance_one();
+  if (byte_pos_ < source_.size() && source_[byte_pos_] == '.') {
+    // Whitespace after the `.` stays its own token; only the `.` is consumed.
+    std::size_t probe = byte_pos_ + 1;
+    while (probe < source_.size() && detail::IsFormulaWhitespace(source_[probe])) {
+      ++probe;
+    }
+    if (probe < source_.size()) {
+      const char next = source_[probe];
+      if (strings::is_ascii_alpha(next) || strings::is_ascii_digit(next) || next == '$') {
+        trailing = true;
+        advance_one();
+      }
     }
   }
   emit(TokenKind::Colon, start);

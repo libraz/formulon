@@ -5,6 +5,9 @@
 // prints back in operator form. The `.` they add must not disturb a
 // decimal, a defined name or a sheet name that contains one.
 
+#include <algorithm>
+#include <cstdint>
+#include <iterator>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -13,8 +16,10 @@
 #include "parser/ast.h"
 #include "parser/ast_dump.h"
 #include "parser/ast_format.h"
+#include "parser/ast_format_r1c1.h"
 #include "parser/ast_shift.h"
 #include "parser/formula_prefix.h"
+#include "parser/parse_error.h"
 #include "parser/parser.h"
 #include "utils/arena.h"
 
@@ -34,6 +39,57 @@ const AstNode* ParseOk(Arena& arena, std::string_view src) {
 // The `_xlfn.` speller the writers apply, reduced to what these formulas call.
 std::string SpellForTest(std::string_view name) {
   return name.substr(0, 5) == "_TRO_" ? "_xlfn." + std::string(name) : std::string(name);
+}
+
+struct Diag {
+  ParseErrorCode code;
+  std::uint32_t start;
+  std::uint32_t end;
+};
+
+// Every diagnostic `src` (with `=`) produces, in report order.
+std::vector<Diag> DiagsOf(std::string_view src) {
+  Arena arena;
+  Parser p(src, arena);
+  p.parse();
+  std::vector<Diag> out;
+  for (const ParseError& e : p.errors()) {
+    out.push_back({e.code, e.range.start, e.range.end});
+  }
+  return out;
+}
+
+// `text` followed by every diagnostic as `code@start..end`, for failure messages.
+std::string Described(std::string_view text, const std::vector<Diag>& diags) {
+  std::string out(text);
+  for (const Diag& d : diags) {
+    out +=
+        " " + std::to_string(static_cast<int>(d.code)) + "@" + std::to_string(d.start) + ".." + std::to_string(d.end);
+  }
+  return out;
+}
+
+// Expects exactly one InvalidRange over [start, end).
+void ExpectRefusedAt(std::string_view text, std::uint32_t start, std::uint32_t end) {
+  const std::vector<Diag> diags = DiagsOf(text);
+  ASSERT_EQ(diags.size(), 1U) << Described(text, diags);
+  EXPECT_EQ(diags[0].code, ParseErrorCode::InvalidRange) << Described(text, diags);
+  EXPECT_EQ(diags[0].start, start) << Described(text, diags);
+  EXPECT_EQ(diags[0].end, end) << Described(text, diags);
+}
+
+// Expects exactly one InvalidRange over the last occurrence of the ASCII operator `op`.
+void ExpectRefused(const std::string& text, std::string_view op) {
+  const std::size_t at = text.rfind(op);
+  ASSERT_NE(at, std::string::npos) << text;
+  ExpectRefusedAt(text, static_cast<std::uint32_t>(at), static_cast<std::uint32_t>(at + op.size()));
+}
+
+// `pattern` with each `@` replaced by `op`.
+std::string WithOperator(std::string pattern, std::string_view op) {
+  const std::size_t at = pattern.find('@');
+  pattern.replace(at, 1, op);
+  return pattern;
 }
 
 struct TrimCase {
@@ -168,6 +224,219 @@ TEST(TrimRefParse, RelativeShiftMovesTheRangeAndKeepsTheOperator) {
   const AstNode* shifted = shift_relative_refs(*root, arena, 1, 1);
   ASSERT_NE(shifted, nullptr);
   EXPECT_EQ(format_formula(*shifted), "SUM(B2:.B11)+ROWS($B$2.:D4)+COLUMNS(2:.2)");
+}
+
+TEST(TrimRefRefusal, TrailingAndBothNeedOneA1Token) {
+  const char* const patterns[] = {
+      "=ROWS(A1@Sheet2!A10)",
+      "=ROWS(nmcell@A10)",
+      "=ROWS(A1@nmend)",
+      "=ROWS(nmrng@A10)",
+      "=ROWS(A1@nmrng)",
+      "=LET(x,A1,ROWS(x@A10))",
+      "=LET(x,A10,ROWS(A1@x))",
+      "=LET(rate,A1,ROWS(rate@A10))",
+      "=ROWS(Tbl[h]@A10)",
+      "=ROWS(A1@Tbl[h])",
+      "=ROWS(INDEX(A:A,1)@A10)",
+      "=ROWS(OFFSET(A1,1,1)@A10)",
+      "=ROWS(CHOOSE(1,A1,B1)@A10)",
+      "=ROWS(IF(TRUE,A1,B1)@A10)",
+      "=ROWS(A1@INDEX(A:A,10))",
+      "=ROWS(A1@OFFSET(A1,1,1))",
+      "=ROWS(A1@CHOOSE(1,A10,B10))",
+      "=ROWS(A1@IF(TRUE,A10,B10))",
+      "=ROWS(Sheet2!A1@nmend)",
+      "=ROWS(H1#@A10)",
+      "=ROWS(A1@Sheet2!H1#)",
+      "=ROWS([Book]Sheet1!A1@nmend)",
+  };
+  // `.:.` refuses over the `:.` its left side leaves: the name lexer takes the `.` into these left names (`nmcell.`),
+  // and `A1.:.Sheet2!` reads as a sheet span whose trim colon is refused.
+  const std::string_view dot_leaves_trailing[] = {"=ROWS(nmcell@A10)", "=ROWS(nmrng@A10)",
+                                                  "=LET(rate,A1,ROWS(rate@A10))", "=ROWS(A1@Sheet2!A10)",
+                                                  "=ROWS(A1@Sheet2!H1#)"};
+  for (const char* pattern : patterns) {
+    for (const std::string_view op : {":.", ".:."}) {
+      const bool joined = op == ".:." && std::find(std::begin(dot_leaves_trailing), std::end(dot_leaves_trailing),
+                                                   std::string_view(pattern)) != std::end(dot_leaves_trailing);
+      ExpectRefused(WithOperator(pattern, op), joined ? std::string_view(":.") : op);
+    }
+  }
+}
+
+TEST(TrimRefRefusal, SpanHashAfterARefusedTrimReportsOnce) {
+  ExpectRefusedAt("=ROWS(A1.:.Sheet2!H1#)", 9, 11);
+  const std::string plain = "=SUM(Sheet1:Sheet2!A1#)";
+  const std::vector<Diag> plain_diags = DiagsOf(plain);
+  ASSERT_EQ(plain_diags.size(), 1U) << Described(plain, plain_diags);
+  EXPECT_EQ(plain_diags[0].code, ParseErrorCode::UnsupportedConstruct) << Described(plain, plain_diags);
+  const std::string two = "=ROWS(A1:.Sheet1:Sheet2!A10)+Sheet1:Sheet2!B1#";
+  const std::vector<Diag> diags = DiagsOf(two);
+  ASSERT_EQ(diags.size(), 2U) << Described(two, diags);
+  EXPECT_EQ(diags[0].code, ParseErrorCode::InvalidRange) << Described(two, diags);
+  EXPECT_EQ(diags[1].code, ParseErrorCode::UnsupportedConstruct) << Described(two, diags);
+  EXPECT_EQ(diags[1].start, two.rfind('#')) << Described(two, diags);
+}
+
+TEST(TrimRefRefusal, ThreeDPrefixIsRefused) {
+  const struct {
+    const char* text;
+    std::string_view op;
+  } cases[] = {
+      {"=SUM(Sheet1:Sheet2!A1:.A10)", ":."},       {"=SUM(Sheet1:Sheet2!A1.:.A10)", ".:."},
+      {"=SUM(Sheet1:Sheet2!A:.A)", ":."},          {"=ROWS('Sheet1:Sheet2'!A1:.A10)", ":."},
+      {"=SUM(A1:.Sheet1:Sheet2!A10)", ":."},       {"=SUM(A1.:.Sheet1:Sheet2!A10)", ".:."},
+      {"=SUM([Book]Sheet1:Sheet2!A1:.A10)", ":."},
+  };
+  for (const auto& c : cases) {
+    ExpectRefused(c.text, c.op);
+  }
+}
+
+TEST(TrimRefRefusal, LeadingRefusedWhenTheLeftCannotTakeTheDot) {
+  for (const char* text : {"=ROWS(Tbl[h].:A10)", "=ROWS(H1#.:A10)", "=ROWS(INDEX(A:A,1).:A10)",
+                           "=ROWS(OFFSET(A1,1,1).:A10)", "=ROWS(CHOOSE(1,A1,B1).:A10)", "=ROWS(IF(TRUE,A1,B1).:A10)"}) {
+    ExpectRefused(text, ".:");
+  }
+  ExpectRefusedAt("=ROWS((A1).:A10)", 10, 12);
+}
+
+TEST(TrimRefRefusal, ChainStartsAtATokenBoundary) {
+  for (const char* text : {"=ROWS(A1:B2:.C10)", "=ROWS(Sheet2!A1:B2:.C10)", "=ROWS(A1:B2:.Sheet2!C10)"}) {
+    ExpectRefused(text, ":.");
+  }
+  ExpectRefusedAt("=ROWS(A1:.nmend:C3)", 8, 10);
+  ExpectRefused("=ROWS(A1:.B2:.C10)", ":.");
+  const struct {
+    const char* text;
+    const char* sexpr;  // nullptr: acceptance only
+  } accepted[] = {
+      {"=ROWS(A1:.B2:C10)", "(range (call _TRO_TRAILING (range (ref A1) (ref B2))) (ref C10))"},
+      {"=ROWS(A1:.A10:B2)", nullptr},
+      {"=ROWS(nmrng:A1:.B10)", nullptr},
+  };
+  for (const auto& c : accepted) {
+    Arena arena;
+    const AstNode* root = ParseOk(arena, c.text);
+    ASSERT_NE(root, nullptr);
+    if (c.sexpr != nullptr) {
+      EXPECT_EQ(dump_sexpr(root->as_call_arg(0)), c.sexpr) << c.text;
+    }
+  }
+  Arena arena;
+  const AstNode* root = ParseOk(arena, "=nmrng:A1:.B10");
+  ASSERT_NE(root, nullptr);
+  EXPECT_EQ(dump_sexpr(*root), "(call _TRO_TRAILING (range (name nmrng) (ref A1) (ref B10)))");
+}
+
+TEST(TrimRefRefusal, ParenthesisBothDirections) {
+  ExpectRefusedAt("=ROWS((A1):.A10)", 10, 12);
+  const std::vector<Diag> diags = DiagsOf("=ROWS(A1:.(A10))");
+  bool lexer = false;
+  for (const Diag& d : diags) {
+    EXPECT_NE(d.code, ParseErrorCode::InvalidRange);
+    if (d.code == ParseErrorCode::LexerInvalidCharacter) {
+      lexer = true;
+      EXPECT_EQ(d.start, 9U);
+      EXPECT_EQ(d.end, 10U);
+    }
+  }
+  EXPECT_TRUE(lexer);
+}
+
+TEST(TrimRefRefusal, RangeIsUtf16) {
+  ExpectRefusedAt("='\xF0\x9F\x98\x80'!A1:.nmend", 8, 10);
+  ExpectRefusedAt("='\xF0\x9F\x98\x80'!A1:. nmend", 8, 10);
+}
+
+TEST(TrimRefParse, ExternalSingleSheetIsATrimRange) {
+  const struct {
+    const char* text;
+    const char* plain;
+    TrimRefMode mode;
+  } cases[] = {
+      {"=[Book]Sheet1!A1:.A10", "=[Book]Sheet1!A1:A10", TrimRefMode::Trailing},
+      {"=[Book]Sheet1!A1.:A10", "=[Book]Sheet1!A1:A10", TrimRefMode::Leading},
+      {"=[Book]Sheet1!A1.:.A10", "=[Book]Sheet1!A1:A10", TrimRefMode::Both},
+      {"=[Book]Sheet1!A:.A", "=[Book]Sheet1!A:A", TrimRefMode::Trailing},
+      {"=[Book]Sheet1!1.:1", "=[Book]Sheet1!1:1", TrimRefMode::Leading},
+  };
+  for (const auto& c : cases) {
+    Arena arena;
+    const AstNode* root = ParseOk(arena, c.text);
+    ASSERT_NE(root, nullptr);
+    ASSERT_EQ(trim_ref_call_mode(*root), c.mode) << c.text;
+    ASSERT_EQ(root->as_call_arg(0).kind(), NodeKind::ExternalRef) << c.text;
+    const AstNode* plain = ParseOk(arena, c.plain);
+    ASSERT_NE(plain, nullptr);
+    EXPECT_EQ(dump_sexpr(root->as_call_arg(0)), dump_sexpr(*plain)) << c.text;
+    EXPECT_EQ("=" + format_formula(*root), c.text);
+    EXPECT_EQ(format_formula_storage(*root, &SpellForTest), "_xlfn." + std::string(trim_ref_function_name(c.mode)) +
+                                                                "(" + format_formula_storage(*plain, &SpellForTest) +
+                                                                ")")
+        << c.text;
+  }
+}
+
+TEST(TrimRefParse, WhitespaceAroundTheOperatorIsNormalised) {
+  const struct {
+    const char* spaced;
+    const char* plain;
+  } cases[] = {
+      {"=ROWS(A1 :.A10)", "=ROWS(A1:.A10)"},  {"=ROWS(A1:. A10)", "=ROWS(A1:.A10)"},
+      {"=ROWS(A1 :. A10)", "=ROWS(A1:.A10)"}, {"=ROWS(A1 .:A10)", "=ROWS(A1.:A10)"},
+      {"=ROWS(A1.: A10)", "=ROWS(A1.:A10)"},
+  };
+  for (const auto& c : cases) {
+    Arena arena;
+    const AstNode* spaced = ParseOk(arena, c.spaced);
+    const AstNode* plain = ParseOk(arena, c.plain);
+    ASSERT_NE(spaced, nullptr);
+    ASSERT_NE(plain, nullptr);
+    EXPECT_EQ(dump_sexpr(*spaced), dump_sexpr(*plain)) << c.spaced;
+    EXPECT_EQ("=" + format_formula(*spaced), c.plain) << c.spaced;
+  }
+}
+
+TEST(TrimRefParse, UnformedLeadingStillParses) {
+  for (const char* text : {"=ROWS(A1.:nmend)", "=ROWS(A1.:Tbl[h])", "=ROWS(A1.:INDEX(A:A,10))", "=ROWS(A1.:Sheet2!A10)",
+                           "=LET(x,A10,ROWS(A1.:x))", "=SUM(Sheet1:Sheet2!A1.:A10)", "=ROWS(Sheet2!A1:B2.:C10)",
+                           "=ROWS(Sheet2!A1.:nmend)", "=ROWS(x.:A10)", "=ROWS(A1.:(A10))"}) {
+    Arena arena;
+    EXPECT_NE(ParseOk(arena, text), nullptr) << text;
+  }
+  Arena arena;
+  const AstNode* root = ParseOk(arena, "=ROWS(nmcell.:A10)");
+  ASSERT_NE(root, nullptr);
+  EXPECT_NE(dump_sexpr(*root).find("(name nmcell.)"), std::string::npos);
+}
+
+TEST(TrimRefFormat, CallSpellingWhenTheOperatorCannotReadBack) {
+  for (const char* text : {"=ROWS(_TRO_TRAILING(A1:nmend))", "=_TRO_LEADING(A1:B2:C3)",
+                           "=_TRO_ALL(Sheet1:Sheet2!A1:A10)", "=_TRO_TRAILING((A1):A10)"}) {
+    Arena arena;
+    const AstNode* root = ParseOk(arena, text);
+    ASSERT_NE(root, nullptr);
+    const std::string printed = "=" + format_formula(*root);
+    EXPECT_EQ(printed, text);
+    const AstNode* again = ParseOk(arena, printed);
+    ASSERT_NE(again, nullptr);
+    EXPECT_EQ(dump_sexpr(*again), dump_sexpr(*root)) << text;
+    const std::string storage = format_formula_storage(*root, &SpellForTest);
+    EXPECT_NE(storage.find("_xlfn._TRO_"), std::string::npos) << text;
+    EXPECT_EQ(storage.find(".:"), std::string::npos) << text;
+    EXPECT_EQ(storage.find(":."), std::string::npos) << text;
+    const std::string r1c1 = format_formula_r1c1(*root, 0, 0);
+    EXPECT_NE(r1c1.find("_TRO_"), std::string::npos) << text;
+    EXPECT_EQ(r1c1.find(".:"), std::string::npos) << text;
+    EXPECT_EQ(r1c1.find(":."), std::string::npos) << text;
+  }
+  Arena arena;
+  const AstNode* external = ParseOk(arena, "=_TRO_TRAILING([Book]Sheet1!A1:A10)");
+  ASSERT_NE(external, nullptr);
+  EXPECT_EQ("=" + format_formula(*external), "=[Book]Sheet1!A1:.A10");
+  EXPECT_EQ(spell_storage_operators("=ROWS(_TRO_TRAILING(A1:nmend))"), "=ROWS(_TRO_TRAILING(A1:nmend))");
 }
 
 TEST(FunctionValueParse, StoragePrefixIsDroppedOnIngestion) {

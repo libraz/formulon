@@ -38,6 +38,15 @@ std::uint32_t range_token_width(const AstNode& range, std::uint32_t i) noexcept 
   return cells && b.sheet.empty() ? 2U : 1U;
 }
 
+bool trim_token_forms(const AstNode& range) noexcept {
+  const std::uint32_t n = range.as_range_arity();
+  std::uint32_t i = 0;
+  while (i + 2U < n) {
+    i += range_token_width(range, i);
+  }
+  return i + 2U == n && range_token_width(range, i) == 2U;
+}
+
 bool is_self_book_name_ref(const AstNode& node) noexcept {
   return node.kind() == NodeKind::ExternalRef && node.as_external_ref_book() == detail::kSelfBookIndex &&
          node.as_external_ref_path().empty() && node.as_external_ref_sheet().empty() &&
@@ -119,6 +128,34 @@ TrimRefMode trim_ref_call_mode(const AstNode& node) noexcept {
     }
   }
   return TrimRefMode::None;
+}
+
+bool is_external_area(const AstNode& node) noexcept {
+  if (node.kind() != NodeKind::ExternalRef) {
+    return false;
+  }
+  const Reference& cell = node.as_external_ref_cell();
+  return node.as_external_ref_is_range() || cell.is_full_col || cell.is_full_row;
+}
+
+bool trim_ref_operator_form(const AstNode& call) noexcept {
+  if (trim_ref_call_mode(call) == TrimRefMode::None) {
+    return false;
+  }
+  const AstNode& arg = call.as_call_arg(0);
+  if (arg.paren_depth() != 0U) {
+    return false;
+  }
+  switch (arg.kind()) {
+    case NodeKind::Ref:
+      return arg.as_ref().is_full_col || arg.as_ref().is_full_row;
+    case NodeKind::ExternalRef:
+      return is_external_area(arg) && !arg.as_external_ref_sheet().empty() && arg.as_external_ref_sheet_end().empty();
+    case NodeKind::RangeOp:
+      return trim_token_forms(arg);
+    default:
+      return false;
+  }
 }
 
 bool is_spill_anchor(const AstNode& node) noexcept {

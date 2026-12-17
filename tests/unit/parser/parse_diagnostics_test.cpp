@@ -235,6 +235,14 @@ TEST(ParseDiagnostics, EntryFailureIsSyntaxErrorBeforeQualifiedBuiltin) {
   EXPECT_EQ(failure.code, ParseErrorCode::ExpectedCloseParen);
 }
 
+TEST(ParseDiagnostics, TrimRefusalCarriesUtf16Range) {
+  // The quoted sheet name holds one two-unit code point.
+  const ParseFailure failure = FailureOf("'\xF0\x9F\x98\x80'!A1:.nmend");
+  EXPECT_EQ(failure.code, ParseErrorCode::InvalidRange);
+  EXPECT_EQ(failure.range.start, 7U);
+  EXPECT_EQ(failure.range.end, 9U);
+}
+
 }  // namespace
 }  // namespace parser
 }  // namespace formulon

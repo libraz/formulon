@@ -155,6 +155,13 @@ bool IsRangeOperand(const AstNode& node) noexcept {
   return is_range_endpoint_kind(node.kind()) || is_self_book_name_ref(node);
 }
 
+// A `.` cannot attach to an operand ending in `]`, `#` or `)`; Excel refuses these before `.:`.
+bool TrimLeadingLeftRefused(const AstNode& left) noexcept {
+  const NodeKind k = left.kind();
+  return left.paren_depth() != 0U ||
+         !(k == NodeKind::Ref || k == NodeKind::Ref3D || k == NodeKind::ExternalRef || k == NodeKind::NameRef);
+}
+
 // Whether an `(` after `node` can open a LambdaCall: a lambda, a call result,
 // a sheet-, self-book- or other-book-qualified name, or a cell/area/union/intersection callee.
 bool IsCallableLhs(const AstNode& node) noexcept {
@@ -556,8 +563,11 @@ AstNode* Parser::parse_expression(int min_bp, SyncContext ctx) {
     return nullptr;
   }
   // A range the atom folded itself (`A1:.A10`, `A:.A`, `Sheet2!1.:1`).
-  if (lhs->kind() == NodeKind::Ref || lhs->kind() == NodeKind::RangeOp) {
+  const bool external_range = is_external_area(*lhs) && !lhs->as_external_ref_sheet().empty();
+  const bool span = lhs->kind() == NodeKind::Ref3D || (external_range && !lhs->as_external_ref_sheet_end().empty());
+  if (lhs->kind() == NodeKind::Ref || lhs->kind() == NodeKind::RangeOp || external_range || span) {
     TrimRefMode trim = TrimRefMode::None;
+    const Token* trim_tok = nullptr;
     for (std::size_t i = atom_begin; i < pos_ && i < tokens_.size(); ++i) {
       if (tokens_[i].kind == TokenKind::LParen) {
         trim = TrimRefMode::None;
@@ -565,9 +575,15 @@ AstNode* Parser::parse_expression(int min_bp, SyncContext ctx) {
       }
       if (tokens_[i].kind == TokenKind::Colon && tokens_[i].trim != TrimRefMode::None) {
         trim = tokens_[i].trim;
+        trim_tok = &tokens_[i];
       }
     }
-    if (trim != TrimRefMode::None) {
+    if (span) {
+      // A 3-D span cannot carry a trim; the leading form is reinterpreted later.
+      if (trim == TrimRefMode::Trailing || trim == TrimRefMode::Both) {
+        record_error_with_token(ParseErrorCode::InvalidRange, trim_tok->range, trim_tok->lexeme);
+      }
+    } else if (trim != TrimRefMode::None) {
       lhs = wrap_trim_ref(lhs, trim);
       if (lhs == nullptr) {
         bailed_ = true;
@@ -712,7 +728,15 @@ AstNode* Parser::parse_expression(int min_bp, SyncContext ctx) {
       const Token& hash_tok = advance();
       // `A:A#` / `1:1#` are not legal Excel spill anchors either.
       if (!is_spill_anchor(*lhs)) {
-        record_error_with_token(ParseErrorCode::UnsupportedConstruct, hash_tok.range, hash_tok.lexeme);
+        // A span whose trim operator was just refused already reported this token; its `#` adds nothing.
+        const bool anchor_span = lhs->kind() == NodeKind::Ref3D ||
+                                 (lhs->kind() == NodeKind::ExternalRef && !lhs->as_external_ref_sheet_end().empty());
+        const bool trim_refused =
+            anchor_span && !errors_.empty() && errors_.back().code == ParseErrorCode::InvalidRange &&
+            errors_.back().range.start >= lhs->range().start && errors_.back().range.end <= lhs->range().end;
+        if (!trim_refused) {
+          record_error_with_token(ParseErrorCode::UnsupportedConstruct, hash_tok.range, hash_tok.lexeme);
+        }
         // Surface an `ErrorPlaceholder` so siblings keep parsing.
         AstNode* placeholder = make_recovery_placeholder(SpanRange(lhs->range(), hash_tok.range));
         lhs = placeholder != nullptr ? placeholder : lhs;
@@ -774,8 +798,12 @@ AstNode* Parser::parse_expression(int min_bp, SyncContext ctx) {
       const bool chain_open = chain_.open(mark);
       const NodeKind lk = chain_open ? NodeKind::RangeOp : lhs->kind();
       const NodeKind rk = rhs->kind();
-      if (lk == NodeKind::SpillRef || rk == NodeKind::SpillRef || !(chain_open || IsRangeOperand(*lhs)) ||
-          !IsRangeOperand(*rhs)) {
+      // Taken before the chain grows: the operand a leading `.` attaches to.
+      const bool left_refused =
+          op_tok.trim == TrimRefMode::Leading && TrimLeadingLeftRefused(chain_open ? chain_.back() : *lhs);
+      const bool reported = lk == NodeKind::SpillRef || rk == NodeKind::SpillRef ||
+                            !(chain_open || IsRangeOperand(*lhs)) || !IsRangeOperand(*rhs);
+      if (reported) {
         record_error_with_token(ParseErrorCode::InvalidRange, op_tok.range, op_tok.lexeme);
       }
       if (!chain_open) {
@@ -790,6 +818,10 @@ AstNode* Parser::parse_expression(int min_bp, SyncContext ctx) {
       close_chain(lhs, mark);
       if (bailed_) {
         return lhs;
+      }
+      // The operator needs one A1 token to take it; a leading `.` also needs a left that can hold one.
+      if (!reported && !trim_token_forms(*lhs) && (op_tok.trim != TrimRefMode::Leading || left_refused)) {
+        record_error_with_token(ParseErrorCode::InvalidRange, op_tok.range, op_tok.lexeme);
       }
       node = wrap_trim_ref(lhs, op_tok.trim);
     } else if (kind == TokenKind::Whitespace) {
