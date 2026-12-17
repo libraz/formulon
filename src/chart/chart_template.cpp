@@ -213,8 +213,6 @@ constexpr const char* kStyleAlt =
     "<mc:Choice Requires=\"c14\" xmlns:c14=\"http://schemas.microsoft.com/office/drawing/2007/8/2/chart\">"
     "<c14:style val=\"102\"/></mc:Choice><mc:Fallback><c:style val=\"2\"/></mc:Fallback></mc:AlternateContent>";
 
-constexpr const char* kNoFillSpPr = "<c:spPr><a:noFill/><a:ln><a:noFill/></a:ln><a:effectLst/></c:spPr>";
-
 constexpr std::uint32_t kAxisId1 = 507100001U;
 constexpr std::uint32_t kAxisId2 = 507100002U;
 
@@ -273,17 +271,10 @@ std::string chart_lang(const Workbook& wb) {
 }
 
 void append_source(std::string& x, const char* tag, const std::string& f, ChartRefKind kind) {
-  const char* ref = chart_ref_tag(kind);
-  const char* cache = chart_cache_tag(kind);
-  x += std::string("<c:") + tag + "><c:" + ref + "><c:f>";
-  io::AppendXmlRawTextEscaped(x, f);
-  x += std::string("</c:f><c:") + cache + ">";
-  x += kind == ChartRefKind::kNum ? "<c:formatCode>General</c:formatCode>" : "";
-  x += std::string("<c:ptCount val=\"0\"/></c:") + cache + "></c:" + ref + "></c:" + tag + ">";
-}
-
-void append_accent(std::string& x, const pugi::xml_node& colors, std::size_t idx) {
-  x += chart_cycle_color(colors, idx);
+  std::string formula = "<c:f>";
+  io::AppendXmlRawTextEscaped(formula, f);
+  formula += "</c:f>";
+  append_source_ref(x, tag, kind, formula);
 }
 
 // A category axis with a `time_unit` is a date axis.
@@ -594,23 +585,17 @@ Expected<std::string, Error> build_chart_xml(const Workbook& wb, const ChartInse
   x += no_title ? "<c:autoTitleDeleted val=\"1\"/>" : "<c:autoTitleDeleted val=\"0\"/>";
   x += "<c:plotArea><c:layout/>";
 
-  const char* plot = is_bar    ? "barChart"
-                     : is_line ? "lineChart"
-                     : is_area ? "areaChart"
-                     : is_ring ? "doughnutChart"
-                     : is_pie  ? "pieChart"
-                               : "scatterChart";
+  const char* plot = kChartInsertPlotTokens[static_cast<int>(kind)];
   x += std::string("<c:") + plot + ">";
   if (is_bar) {
     x += kind == ChartInsertKind::kBar ? "<c:barDir val=\"bar\"/>" : "<c:barDir val=\"col\"/>";
   }
   if (grouped) {
-    x += std::string("<c:grouping val=\"") +
-         (percent   ? "percentStacked"
-          : stacked ? "stacked"
-          : is_bar  ? "clustered"
-                    : "standard") +
-         "\"/>";
+    const ChartGrouping written = percent   ? ChartGrouping::kPercentStacked
+                                  : stacked ? ChartGrouping::kStacked
+                                  : is_bar  ? ChartGrouping::kClustered
+                                            : ChartGrouping::kStandard;
+    x += std::string("<c:grouping val=\"") + kChartGroupingTokens[static_cast<int>(written)] + "\"/>";
   }
   if (is_scatter) {
     x += "<c:scatterStyle val=\"lineMarker\"/>";
@@ -624,16 +609,13 @@ Expected<std::string, Error> build_chart_xml(const Workbook& wb, const ChartInse
       append_source(x, "tx", s.name, ChartRefKind::kStr);
     }
     if (is_bar || is_area) {
-      x += "<c:spPr><a:solidFill>";
-      append_accent(x, colors, i);
-      x += std::string("</a:solidFill><a:ln") + (is_area && i > 0U ? " w=\"25400\"" : "") +
-           "><a:noFill/></a:ln><a:effectLst/></c:spPr>";
+      x += accent_sppr(colors, i, is_area && i > 0U ? " w=\"25400\"" : "");
       x += is_bar ? "<c:invertIfNegative val=\"0\"/>" : "";
     } else if (is_line || is_scatter) {
-      x += std::string("<c:spPr><a:ln w=\"") + (is_line ? "28575" : "25400") + "\" cap=\"rnd\">";
+      x += std::string("<c:spPr><a:ln w=\"") + (is_line ? kChartAutoLineWidth : "25400") + "\" cap=\"rnd\">";
       if (is_line) {
         x += "<a:solidFill>";
-        append_accent(x, colors, i);
+        x += chart_cycle_color(colors, i);
         x += "</a:solidFill>";
       } else {
         x += "<a:noFill/>";
@@ -642,10 +624,11 @@ Expected<std::string, Error> build_chart_xml(const Workbook& wb, const ChartInse
       if (is_line) {
         x += "<c:marker><c:symbol val=\"none\"/></c:marker>";
       } else {
-        x += "<c:marker><c:symbol val=\"circle\"/><c:size val=\"5\"/><c:spPr><a:solidFill>";
-        append_accent(x, colors, i);
-        x += "</a:solidFill><a:ln w=\"9525\"><a:solidFill>";
-        append_accent(x, colors, i);
+        x += std::string("<c:marker><c:symbol val=\"circle\"/><c:size val=\"") + kChartMarkerSize +
+             "\"/><c:spPr><a:solidFill>";
+        x += chart_cycle_color(colors, i);
+        x += std::string("</a:solidFill><a:ln w=\"") + kChartMarkerLineWidth + "\"><a:solidFill>";
+        x += chart_cycle_color(colors, i);
         x += "</a:solidFill></a:ln><a:effectLst/></c:spPr></c:marker>";
       }
     }
@@ -655,10 +638,11 @@ Expected<std::string, Error> build_chart_xml(const Workbook& wb, const ChartInse
         return chart_point_limit_error(points);
       }
       for (std::uint32_t p = 0; p < points; ++p) {
-        x += "<c:dPt><c:idx val=\"" + std::to_string(p) + "\"/><c:bubble3D val=\"0\"/><c:spPr><a:solidFill>";
-        append_accent(x, colors, p);
-        x += "</a:solidFill><a:ln w=\"19050\"><a:solidFill><a:schemeClr val=\"lt1\"/></a:solidFill></a:ln>"
-             "<a:effectLst/></c:spPr></c:dPt>";
+        x += data_point_xml(p, std::nullopt,
+                            "<c:spPr><a:solidFill>" + chart_cycle_color(colors, p) + "</a:solidFill><a:ln w=\"" +
+                                kChartPieOutlineWidth +
+                                "\"><a:solidFill><a:schemeClr val=\"lt1\"/></a:solidFill></a:ln>"
+                                "<a:effectLst/></c:spPr>");
       }
     }
     if (is_scatter) {
@@ -852,6 +836,23 @@ std::string build_axis_title_xml(const Workbook& wb, const std::optional<std::st
   std::string x;
   append_title(x, text, chart_lang(wb), true, vertical ? "-5400000" : "0");
   return x;
+}
+
+void append_source_ref(std::string& x, std::string_view tag, ChartRefKind kind, const std::string& formula_xml) {
+  const char* ref = chart_ref_tag(kind);
+  const char* cache = chart_cache_tag(kind);
+  x += "<c:";
+  x += tag;
+  x += std::string("><c:") + ref + ">" + formula_xml + "<c:" + cache + ">";
+  x += kind == ChartRefKind::kNum ? "<c:formatCode>General</c:formatCode>" : "";
+  x += std::string("<c:ptCount val=\"0\"/></c:") + cache + "></c:" + ref + "></c:";
+  x += tag;
+  x += ">";
+}
+
+std::string accent_sppr(const pugi::xml_node& colors, std::size_t idx, const char* ln_attrs) {
+  return "<c:spPr><a:solidFill>" + chart_cycle_color(colors, idx) + "</a:solidFill><a:ln" + ln_attrs +
+         "><a:noFill/></a:ln><a:effectLst/></c:spPr>";
 }
 
 std::string chart_cycle_color(const pugi::xml_node& style, std::size_t idx) {

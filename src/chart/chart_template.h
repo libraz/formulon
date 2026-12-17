@@ -84,16 +84,42 @@ const char* chart_base_time_unit(const std::vector<double>& dates);
 /// Appends the `a:ln` in the tx1 tint `lum` percent (e.g. 15 for gridlines, 35 for leader lines).
 void append_grey_ln(std::string& x, int lum);
 
-/// The reference element a series input carries, and the cache element under it.
-enum class ChartRefKind : std::uint8_t { kNum, kStr, kMulti };
-
 inline const char* chart_ref_tag(ChartRefKind kind) {
-  return kind == ChartRefKind::kNum ? "numRef" : kind == ChartRefKind::kStr ? "strRef" : "multiLvlStrRef";
+  return kChartRefTags[static_cast<int>(kind)];
 }
 
 inline const char* chart_cache_tag(ChartRefKind kind) {
-  return kind == ChartRefKind::kNum ? "numCache" : kind == ChartRefKind::kStr ? "strCache" : "multiLvlStrCache";
+  return kChartCacheTags[static_cast<int>(kind)];
 }
+
+/// Opening of a data-point element: `<c:dPt><c:idx val="idx"/>`.
+inline std::string data_point_open(std::uint32_t idx) {
+  return "<c:dPt><c:idx val=\"" + std::to_string(idx) + "\"/>";
+}
+
+/// A complete data-point element: the opening, an `invertIfNegative` when `invert_val` is given, `bubble3D` off,
+/// then `tail` (further children) before the close.
+inline std::string data_point_xml(std::uint32_t idx, const std::optional<std::string_view>& invert_val,
+                                  const std::string& tail = std::string()) {
+  std::string x = data_point_open(idx);
+  if (invert_val) {
+    x += "<c:invertIfNegative val=\"";
+    x += *invert_val;
+    x += "\"/>";
+  }
+  return x + "<c:bubble3D val=\"0\"/>" + tail + "</c:dPt>";
+}
+
+/// Appends the series input `<c:tag>` holding a reference of `kind`: `formula_xml` (the `c:f`, or the filtered form),
+/// then an empty cache.
+void append_source_ref(std::string& x, std::string_view tag, ChartRefKind kind, const std::string& formula_xml);
+
+/// A `c:spPr` with no fill and no outline.
+inline constexpr const char* kNoFillSpPr = "<c:spPr><a:noFill/><a:ln><a:noFill/></a:ln><a:effectLst/></c:spPr>";
+
+/// A series `c:spPr` filled with the automatic colour `idx` of `colors`, its outline off (`ln_attrs`: attributes of
+/// `a:ln`).
+std::string accent_sppr(const pugi::xml_node& colors, std::size_t idx, const char* ln_attrs = "");
 
 /// `c:majorGridlines` (tx1 15%), or `c:minorGridlines` (tx1 5%), as Excel writes it.
 std::string gridlines_xml(bool minor = false);

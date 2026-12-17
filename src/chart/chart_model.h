@@ -38,6 +38,11 @@ namespace formulon {
 /// `host_sheet` value for a chart that lives on a chartsheet (no host cell grid).
 inline constexpr std::size_t kChartNoHostSheet = static_cast<std::size_t>(-1);
 
+/// The host sheet of a chart on `sheet`: none when that sheet is opaque OOXML.
+inline std::size_t chart_host_sheet(std::size_t sheet, bool opaque_ooxml_sheet) {
+  return opaque_ooxml_sheet ? kChartNoHostSheet : sheet;
+}
+
 /// Offset of a `c14:style` Choice value over the `ST_Style` 1..48 scale.
 inline constexpr std::int32_t kC14StyleBase = 100;
 
@@ -205,6 +210,26 @@ inline constexpr const char* kChartLegendTokens[] = {"", "b", "t", "l", "r", "tr
 inline constexpr const char* kChartCrossesTokens[] = {"", "autoZero", "min", "max"};
 inline constexpr const char* kChartBlanksTokens[] = {"", "gap", "zero", "span"};
 inline constexpr const char* kChartAxisPositionTokens[] = {"b", "t", "l", "r"};
+inline constexpr const char* kChartGroupingTokens[] = {"clustered", "stacked", "percentStacked", "standard"};
+
+// Widths (EMU) and sizes Excel gives automatic series formatting.
+inline constexpr const char* kChartAutoLineWidth = "28575";    ///< The line template's series line.
+inline constexpr const char* kChartPieOutlineWidth = "19050";  ///< The outline of a pie or doughnut point.
+inline constexpr const char* kChartMarkerLineWidth = "9525";   ///< A marker's outline.
+inline constexpr const char* kChartMarkerSize = "5";           ///< `c:marker/c:size`.
+
+/// The reference element a series input carries, and the cache element under it.
+enum class ChartRefKind : std::uint8_t { kNum, kStr, kMulti };
+inline constexpr const char* kChartRefTags[] = {"numRef", "strRef", "multiLvlStrRef"};
+inline constexpr const char* kChartCacheTags[] = {"numCache", "strCache", "multiLvlStrCache"};
+
+/// Plot element names by `ChartPlotType`, and by `ChartInsertKind` (a column and a bar chart share `barChart`).
+inline constexpr const char* kChartPlotTokens[] = {"barChart",      "bar3DChart",  "lineChart",    "line3DChart",
+                                                   "areaChart",     "area3DChart", "pieChart",     "pie3DChart",
+                                                   "doughnutChart", "ofPieChart",  "scatterChart", "bubbleChart",
+                                                   "radarChart",    "stockChart",  "surfaceChart", "surface3DChart"};
+inline constexpr const char* kChartInsertPlotTokens[] = {"barChart", "barChart",     "lineChart",    "areaChart",
+                                                         "pieChart", "scatterChart", "doughnutChart"};
 
 /// The input children of a `c:ser`: name, categories and value inputs.
 inline constexpr const char* const kRoles[] = {"tx", "cat", "val", "xVal", "yVal", "bubbleSize"};

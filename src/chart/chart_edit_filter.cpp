@@ -8,17 +8,12 @@
 #include <unordered_set>
 #include <vector>
 
-#include "chart/chart_cache.h"
-#include "chart/chart_data.h"
 #include "chart/chart_edit_internal.h"
 #include "chart/chart_ns.h"
 #include "chart/chart_source.h"
 #include "chart/chart_template.h"
-#include "chart/chart_xml.h"
-#include "drawing/drawing_edit.h"
 #include "drawing/drawing_xml.h"
 #include "eval/function_registry.h"
-#include "io/ooxml/part_dom.h"
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
 #include "sheet.h"
@@ -40,17 +35,18 @@ namespace {
 void put_ref(xml_node ser, const char* tag, const std::string& formula, bool multi, bool filtered) {
   drop(ser, local_name(tag));
   const bool name = local_name(tag) == "tx";
-  const char* ref = chart_ref_tag(name ? ChartRefKind::kStr : multi ? ChartRefKind::kMulti : ChartRefKind::kNum);
-  std::string x = std::string("<") + tag + "><c:" + ref + ">";
   std::string esc;
   io::AppendXmlRawTextEscaped(esc, formula);
-  x += filtered ? std::string("<c:extLst><c:ext uri=\"") + kUriC15 + "\"><c15:formulaRef><c15:sqref>" + esc +
-                      "</c15:sqref></c15:formulaRef></c:ext></c:extLst>"
-                : "<c:f>" + esc + "</c:f>";
-  x += name    ? "<c:strCache><c:ptCount val=\"0\"/></c:strCache>"
-       : multi ? "<c:multiLvlStrCache><c:ptCount val=\"0\"/></c:multiLvlStrCache>"
-               : "<c:numCache><c:formatCode>General</c:formatCode><c:ptCount val=\"0\"/></c:numCache>";
-  x += std::string("</c:") + ref + "></" + tag + ">";
+  const std::string formula_xml = filtered ? std::string("<c:extLst><c:ext uri=\"") + kUriC15 +
+                                                 "\"><c15:formulaRef><c15:sqref>" + esc +
+                                                 "</c15:sqref></c15:formulaRef></c:ext></c:extLst>"
+                                           : "<c:f>" + esc + "</c:f>";
+  std::string x;
+  append_source_ref(x, local_name(tag),
+                    name    ? ChartRefKind::kStr
+                    : multi ? ChartRefKind::kMulti
+                            : ChartRefKind::kNum,
+                    formula_xml);
   pugi::xml_document frag;
   copy_at(ser, fragment(frag, x), kSerOrder);
 }
@@ -371,15 +367,6 @@ Expected<void, Error> patch_series(const Workbook& wb, const Chart& c, xml_node 
   return apply_labels(ser, is_pie(plot), c.lang(), p.labels);
 }
 
-namespace {
-
-std::string accent_sppr(const Palette& p, std::uint32_t i) {
-  return "<c:spPr><a:solidFill>" + chart_cycle_color(p.colors.document_element(), i) +
-         "</a:solidFill><a:ln><a:noFill/></a:ln><a:effectLst/></c:spPr>";
-}
-
-}  // namespace
-
 xml_node insert_point(xml_node ser, const xml_node& src, std::uint32_t idx) {
   for (const xml_node& d : children_local(ser, "dPt")) {
     if (val_u(d, "idx") > idx) {
@@ -423,8 +410,8 @@ void vary_bar(xml_node plot, bool on, const Palette& palette) {
           ++next_original;
         }
         pugi::xml_document frag;
-        const xml_node point =
-            fragment(frag, data_point_xml(p, std::optional<std::string_view>("0"), accent_sppr(palette, p)));
+        const xml_node point = fragment(frag, data_point_xml(p, std::optional<std::string_view>("0"),
+                                                             accent_sppr(palette.colors.document_element(), p)));
         if (next_original < original_points.size()) {
           copy_before(ser, point, original_points[next_original]);
         } else if (later_schema_slot) {
@@ -444,7 +431,7 @@ void vary_bar(xml_node plot, bool on, const Palette& palette) {
     }
     if (!child_local(ser, "spPr")) {
       pugi::xml_document frag;
-      copy_at(ser, fragment(frag, accent_sppr(palette, val_u(ser, "idx"))), kSerOrder);
+      copy_at(ser, fragment(frag, accent_sppr(palette.colors.document_element(), val_u(ser, "idx"))), kSerOrder);
     }
   }
 }

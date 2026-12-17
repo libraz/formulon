@@ -1,5 +1,5 @@
 // Readers shared by the DrawingML and chartex halves of the chart part reader (chart_xml.cpp,
-// chart_xml_cx.cpp). Internal to those two translation units.
+// chart_xml_cx.cpp, chart_cache.cpp). Internal to those translation units.
 
 #ifndef FORMULON_CHART_CHART_XML_INTERNAL_H_
 #define FORMULON_CHART_CHART_XML_INTERNAL_H_
@@ -27,8 +27,9 @@ struct ColorEnv {
   xml_node clr_map_ovr;  ///< The chart's `c:clrMapOvr`; empty when it has none.
 };
 
-xml_node kid(const xml_node& parent, std::string_view name);
 std::string_view val_of(const xml_node& node);
+/// `CT_Boolean` reading: no element is absent, a bare element is true.
+Tri tri_of(const xml_node& node);
 bool attr_flag(const xml_node& node, const char* name);
 double double_text(std::string_view text);
 ChartFill read_fill(const ColorEnv& env, const xml_node& sp_pr);

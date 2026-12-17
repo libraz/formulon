@@ -9,11 +9,8 @@
 #include "drawing/drawing_color.h"
 #include "drawing/drawing_geometry.h"
 #include "drawing/drawing_xml.h"
-#include "eval/function_registry.h"
 #include "io/xml_utils.h"
-#include "sheet.h"
 #include "utils/status_macros.h"
-#include "workbook.h"
 
 namespace formulon {
 namespace chart_edit {
@@ -307,7 +304,7 @@ void settle_marker(xml_node ser, xml_node owner, const Palette& p) {
     return;
   }
   if (!child_local(m, "size")) {
-    put_val(m, "c:size", kMarkerOrder, "5");
+    put_val(m, "c:size", kMarkerOrder, kChartMarkerSize);
   }
   if (!p.styled) {
     return;
@@ -323,7 +320,7 @@ void settle_marker(xml_node ser, xml_node owner, const Palette& p) {
   }
   xml_node ln = ensure(sp, "a:ln", kShapeOrder);
   if (!ln.attribute("w")) {
-    ln.prepend_attribute("w").set_value("9525");
+    ln.prepend_attribute("w").set_value(kChartMarkerLineWidth);
   }
   if (!filled(ln)) {
     append_series_color(ensure(ln, "a:solidFill", kLineOrder), p, idx);
@@ -335,7 +332,8 @@ namespace {
 /// The series `c:dLbls` Excel writes when labels are turned on.
 std::string labels_xml(bool pie, const std::string& lang) {
   std::string x =
-      "<c:dLbls><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln><a:effectLst/></c:spPr><c:txPr><a:bodyPr rot=\"0\" "
+      std::string("<c:dLbls>") + kNoFillSpPr +
+      "<c:txPr><a:bodyPr rot=\"0\" "
       "spcFirstLastPara=\"1\" vertOverflow=\"ellipsis\" vert=\"horz\" wrap=\"square\" lIns=\"38100\" "
       "tIns=\"19050\" rIns=\"38100\" bIns=\"19050\" anchor=\"ctr\" anchorCtr=\"1\"><a:spAutoFit/></a:bodyPr>"
       "<a:lstStyle/><a:p><a:pPr><a:defRPr sz=\"900\" b=\"0\" i=\"0\" u=\"none\" strike=\"noStrike\" kern=\"1200\" "

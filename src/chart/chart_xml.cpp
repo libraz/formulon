@@ -33,13 +33,9 @@ Error unparseable(std::string_view what, std::string_view detail) {
   return make_error(FormulonErrorCode::kIoChartUnparseable, std::string(what), std::string(detail));
 }
 
-xml_node kid(const xml_node& parent, std::string_view name) {
-  return child_local(parent, name);
-}
-
 xml_node path(xml_node node, std::initializer_list<std::string_view> names) {
   for (const std::string_view name : names) {
-    node = kid(node, name);
+    node = child_local(node, name);
   }
   return node;
 }
@@ -101,11 +97,11 @@ struct Paint {
 /// Colour of an `a:solidFill`; a colour element the model cannot state reads as no colour.
 Paint read_solid(const ColorEnv& env, const xml_node& solid_fill) {
   Paint paint;
-  const xml_node clr = kid(solid_fill, "");
+  const xml_node clr = child_local(solid_fill, "");
   paint.color = clr ? drawing_color::read_drawing_color(env.wb, clr, env.clr_map_ovr) : std::nullopt;
   paint.other = static_cast<bool>(solid_fill) && !paint.color;
   if (paint.color.has_value()) {
-    if (const xml_node alpha = kid(clr, "alpha")) {
+    if (const xml_node alpha = child_local(clr, "alpha")) {
       paint.alpha = static_cast<std::uint32_t>(alpha.attribute("val").as_uint());
     }
   }
@@ -114,14 +110,14 @@ Paint read_solid(const ColorEnv& env, const xml_node& solid_fill) {
 
 /// A text colour as a Theme or rendered Rgb.
 std::optional<ColorSpec> read_text_color(const ColorEnv& env, const xml_node& solid_fill) {
-  const xml_node clr = kid(solid_fill, "");
+  const xml_node clr = child_local(solid_fill, "");
   return clr ? drawing_color::read_color(env.wb, clr, drawing_color::remaps_color_map(env.clr_map_ovr)) : std::nullopt;
 }
 
 // True when `holder` states its paint with a fill element the paint records cannot carry.
 bool has_other_fill(const xml_node& holder) {
   for (const std::string_view name : {"gradFill", "pattFill", "blipFill", "grpFill"}) {
-    if (kid(holder, name)) {
+    if (child_local(holder, name)) {
       return true;
     }
   }
@@ -129,11 +125,11 @@ bool has_other_fill(const xml_node& holder) {
 }
 
 ChartFill read_fill(const ColorEnv& env, const xml_node& sp_pr) {
-  const Paint paint = read_solid(env, kid(sp_pr, "solidFill"));
+  const Paint paint = read_solid(env, child_local(sp_pr, "solidFill"));
   ChartFill fill;
   fill.color = paint.color;
   fill.alpha = paint.alpha;
-  fill.none = static_cast<bool>(kid(sp_pr, "noFill"));
+  fill.none = static_cast<bool>(child_local(sp_pr, "noFill"));
   fill.other = has_other_fill(sp_pr) || paint.other;
   return fill;
 }
@@ -172,26 +168,26 @@ std::optional<ChartLineEnd> read_line_end(const xml_node& end) {
 
 ChartLine read_line(const ColorEnv& env, const xml_node& sp_pr) {
   ChartLine line;
-  const xml_node ln = kid(sp_pr, "ln");
+  const xml_node ln = child_local(sp_pr, "ln");
   if (!ln) {
     return line;
   }
   if (const pugi::xml_attribute w = ln.attribute("w")) {
     line.width_emu = static_cast<std::int64_t>(w.as_llong());
   }
-  line.none = static_cast<bool>(kid(ln, "noFill"));
-  const Paint paint = read_solid(env, kid(ln, "solidFill"));
+  line.none = static_cast<bool>(child_local(ln, "noFill"));
+  const Paint paint = read_solid(env, child_local(ln, "solidFill"));
   line.other = has_other_fill(ln) || paint.other;
   line.color = paint.color;
   line.alpha = paint.alpha;
-  if (const xml_node dash = kid(ln, "prstDash")) {
+  if (const xml_node dash = child_local(ln, "prstDash")) {
     line.dash_name = val_of(dash);
     line.dash = dash_of(line.dash_name);
-  } else if (kid(ln, "custDash")) {
+  } else if (child_local(ln, "custDash")) {
     line.dash = ChartLineDash::kOther;
   }
-  line.head_end = read_line_end(kid(ln, "headEnd"));
-  line.tail_end = read_line_end(kid(ln, "tailEnd"));
+  line.head_end = read_line_end(child_local(ln, "headEnd"));
+  line.tail_end = read_line_end(child_local(ln, "tailEnd"));
   return line;
 }
 
@@ -203,12 +199,12 @@ ChartMarkerSymbol symbol_of(std::string_view name) {
 
 ChartMarker read_marker(const ColorEnv& env, const xml_node& marker) {
   ChartMarker out;
-  if (const xml_node symbol = kid(marker, "symbol")) {
+  if (const xml_node symbol = child_local(marker, "symbol")) {
     out.symbol_name = val_of(symbol);
     out.symbol = symbol_of(out.symbol_name);
   }
-  out.size = uint_of(kid(marker, "size"));
-  read_shape(env, kid(marker, "spPr"), out);
+  out.size = uint_of(child_local(marker, "size"));
+  read_shape(env, child_local(marker, "spPr"), out);
   return out;
 }
 
@@ -230,17 +226,17 @@ ChartNumFmt read_num_fmt(const xml_node& node) {
 /// `c:dLbls` of a series. Per-point `c:dLbl` children are not modelled.
 ChartLabels read_labels(const ColorEnv& env, const xml_node& dlbls) {
   ChartLabels labels;
-  labels.deleted = flag_of(kid(dlbls, "delete"));
-  labels.show_val = flag_of(kid(dlbls, "showVal"));
-  labels.show_cat = flag_of(kid(dlbls, "showCatName"));
-  labels.show_ser = flag_of(kid(dlbls, "showSerName"));
-  labels.show_pct = flag_of(kid(dlbls, "showPercent"));
-  labels.show_legend_key = flag_of(kid(dlbls, "showLegendKey"));
-  if (const xml_node sep = kid(dlbls, "separator")) {
+  labels.deleted = flag_of(child_local(dlbls, "delete"));
+  labels.show_val = flag_of(child_local(dlbls, "showVal"));
+  labels.show_cat = flag_of(child_local(dlbls, "showCatName"));
+  labels.show_ser = flag_of(child_local(dlbls, "showSerName"));
+  labels.show_pct = flag_of(child_local(dlbls, "showPercent"));
+  labels.show_legend_key = flag_of(child_local(dlbls, "showLegendKey"));
+  if (const xml_node sep = child_local(dlbls, "separator")) {
     labels.separator = std::string(sep.child_value());
   }
-  labels.position = label_position_of(val_of(kid(dlbls, "dLblPos")));
-  if (const xml_node fmt = kid(dlbls, "numFmt")) {
+  labels.position = label_position_of(val_of(child_local(dlbls, "dLblPos")));
+  if (const xml_node fmt = child_local(dlbls, "numFmt")) {
     labels.num_fmt = read_num_fmt(fmt);
   }
   const xml_node def_rpr = path(dlbls, {"txPr", "p", "pPr", "defRPr"});
@@ -248,7 +244,7 @@ ChartLabels read_labels(const ColorEnv& env, const xml_node& dlbls) {
     if (const pugi::xml_attribute sz = def_rpr.attribute("sz")) {
       labels.font_size_hundredths_pt = static_cast<std::uint32_t>(sz.as_uint());
     }
-    labels.font_color = read_text_color(env, kid(def_rpr, "solidFill"));
+    labels.font_color = read_text_color(env, child_local(def_rpr, "solidFill"));
   }
   return labels;
 }
@@ -274,7 +270,7 @@ ChartValue make_value(std::string_view text, bool numeric) {
 /// `direct_text` selects the chartex shape (`cx:pt` holds the text itself).
 void read_points(const xml_node& cache, bool numeric, bool direct_text, std::vector<ChartValue>& out,
                  std::uint32_t& point_count) {
-  if (const xml_node count_node = kid(cache, "ptCount")) {
+  if (const xml_node count_node = child_local(cache, "ptCount")) {
     point_count = count_node.attribute("val").as_uint();
   } else {
     point_count = cache.attribute("ptCount").as_uint();
@@ -283,7 +279,7 @@ void read_points(const xml_node& cache, bool numeric, bool direct_text, std::vec
   std::string decoded;
   for (const xml_node& pt : children_local(cache, "pt")) {
     const std::string_view raw_text =
-        direct_text ? std::string_view(pt.child_value()) : std::string_view(kid(pt, "v").child_value());
+        direct_text ? std::string_view(pt.child_value()) : std::string_view(child_local(pt, "v").child_value());
     decoded.clear();
     if (!direct_text) {
       io::AppendOoxmlTextUnescaped(decoded, raw_text);
@@ -297,8 +293,8 @@ void read_points(const xml_node& cache, bool numeric, bool direct_text, std::vec
 }
 
 xml_node ext_child(const xml_node& ref, std::string_view name) {
-  for (const xml_node& ext : children_local(kid(ref, "extLst"), "ext")) {
-    if (const xml_node found = kid(ext, name)) {
+  for (const xml_node& ext : children_local(child_local(ref, "extLst"), "ext")) {
+    if (const xml_node found = child_local(ext, name)) {
       return found;
     }
   }
@@ -308,7 +304,7 @@ xml_node ext_child(const xml_node& ref, std::string_view name) {
 /// A series' name / category / value input: `c:tx`, `c:cat`, `c:val`, ...
 ChartDataSource read_data_source(const xml_node& holder) {
   ChartDataSource src;
-  const xml_node body = kid(holder, "");
+  const xml_node body = child_local(holder, "");
   if (!body) {
     return src;
   }
@@ -318,16 +314,16 @@ ChartDataSource read_data_source(const xml_node& holder) {
     src.ref_element = kind == "strRef"   ? ChartDataSource::RefElement::kStrRef
                       : kind == "numRef" ? ChartDataSource::RefElement::kNumRef
                                          : ChartDataSource::RefElement::kMultiLvlStrRef;
-    if (const xml_node f = kid(body, "f")) {
+    if (const xml_node f = child_local(body, "f")) {
       src.formula = f.child_value();
     } else {
-      src.formula = kid(ext_child(body, "formulaRef"), "sqref").child_value();
+      src.formula = child_local(ext_child(body, "formulaRef"), "sqref").child_value();
     }
-    src.full_formula = kid(ext_child(body, "fullRef"), "sqref").child_value();
+    src.full_formula = child_local(ext_child(body, "fullRef"), "sqref").child_value();
     if (kind == "multiLvlStrRef" || kind == "multiLvlNumRef") {
-      const xml_node cache = kid(body, kind == "multiLvlStrRef" ? "multiLvlStrCache" : "multiLvlNumCache");
+      const xml_node cache = child_local(body, kind == "multiLvlStrRef" ? "multiLvlStrCache" : "multiLvlNumCache");
       std::uint32_t unused = 0;
-      src.point_count = kid(cache, "ptCount").attribute("val").as_uint();
+      src.point_count = child_local(cache, "ptCount").attribute("val").as_uint();
       const std::vector<xml_node> levels = children_local(cache, "lvl");
       for (std::size_t i = 0; i < levels.size(); ++i) {
         std::vector<ChartValue> level;
@@ -339,16 +335,16 @@ ChartDataSource read_data_source(const xml_node& holder) {
         }
       }
     } else {
-      const xml_node cache = kid(body, kind == "strRef" ? "strCache" : "numCache");
+      const xml_node cache = child_local(body, kind == "strRef" ? "strCache" : "numCache");
       if (cache) {
         read_points(cache, kind == "numRef", false, src.cache, src.point_count);
-        src.cache_format_code = kid(cache, "formatCode").child_value();
+        src.cache_format_code = child_local(cache, "formatCode").child_value();
       }
     }
   } else if (kind == "numLit" || kind == "strLit") {
     src.kind = ChartDataSource::Kind::kLiteral;
     read_points(body, kind == "numLit", false, src.literal, src.point_count);
-    src.cache_format_code = kid(body, "formatCode").child_value();
+    src.cache_format_code = child_local(body, "formatCode").child_value();
   } else if (kind == "v") {
     src.kind = ChartDataSource::Kind::kLiteral;
     std::string decoded;
@@ -377,7 +373,7 @@ std::string flatten_rich(const xml_node& rich) {
       }
       const std::string_view name = local_name(run);
       if (name == "r" || name == "fld") {
-        out += kid(run, "t").child_value();
+        out += child_local(run, "t").child_value();
       } else if (name == "br") {
         out += '\n';
       }
@@ -392,13 +388,13 @@ ChartTitle read_title(const xml_node& title) {
     return out;
   }
   out.kind = ChartTitleKind::kAuto;
-  const xml_node tx = kid(title, "tx");
-  if (const xml_node rich = kid(tx, "rich")) {
+  const xml_node tx = child_local(title, "tx");
+  if (const xml_node rich = child_local(tx, "rich")) {
     out.kind = ChartTitleKind::kText;
     out.text = flatten_rich(rich);
-  } else if (const xml_node str_ref = kid(tx, "strRef")) {
+  } else if (const xml_node str_ref = child_local(tx, "strRef")) {
     out.kind = ChartTitleKind::kRef;
-    out.ref_formula = kid(str_ref, "f").child_value();
+    out.ref_formula = child_local(str_ref, "f").child_value();
   }
   return out;
 }
@@ -414,58 +410,53 @@ ChartLegend read_legend(const xml_node& legend) {
     return out;
   }
   out.present = true;
-  out.position = legend_position_of(val_of(kid(legend, "legendPos")), ChartLegendPosition::kRight);
-  out.overlay = flag_of(kid(legend, "overlay"));
+  out.position = legend_position_of(val_of(child_local(legend, "legendPos")), ChartLegendPosition::kRight);
+  out.overlay = flag_of(child_local(legend, "overlay"));
   for (const xml_node& entry : children_local(legend, "legendEntry")) {
-    if (flag_of(kid(entry, "delete"))) {
-      out.hidden_series_idx.push_back(uint_of(kid(entry, "idx")).value_or(0U));
+    if (flag_of(child_local(entry, "delete"))) {
+      out.hidden_series_idx.push_back(uint_of(child_local(entry, "idx")).value_or(0U));
     }
   }
   return out;
 }
 
 ChartAxisPosition axis_position_of(std::string_view name) {
-  if (name == "t")
-    return ChartAxisPosition::kTop;
-  if (name == "l")
-    return ChartAxisPosition::kLeft;
-  if (name == "r")
-    return ChartAxisPosition::kRight;
-  return ChartAxisPosition::kBottom;
+  const int i = chart_token_index(kChartAxisPositionTokens, std::size(kChartAxisPositionTokens), name);
+  return i < 0 ? ChartAxisPosition::kBottom : static_cast<ChartAxisPosition>(i);
 }
 
 ChartAxis read_axis(const xml_node& node, ChartAxisKind kind) {
   ChartAxis axis;
   axis.kind = kind;
-  axis.id = uint_of(kid(node, "axId")).value_or(0U);
-  axis.position = axis_position_of(val_of(kid(node, "axPos")));
-  axis.deleted = flag_of(kid(node, "delete"));
-  axis.cross_ax = uint_of(kid(node, "crossAx")).value_or(0U);
-  const std::string_view crosses = val_of(kid(node, "crosses"));
+  axis.id = uint_of(child_local(node, "axId")).value_or(0U);
+  axis.position = axis_position_of(val_of(child_local(node, "axPos")));
+  axis.deleted = flag_of(child_local(node, "delete"));
+  axis.cross_ax = uint_of(child_local(node, "crossAx")).value_or(0U);
+  const std::string_view crosses = val_of(child_local(node, "crosses"));
   if (const int i = chart_token_index(kChartCrossesTokens, std::size(kChartCrossesTokens), crosses, 1); i > 0) {
     axis.crosses = static_cast<ChartAxisCrosses>(i);
   }
-  if (const xml_node at = kid(node, "crossesAt")) {
+  if (const xml_node at = child_local(node, "crossesAt")) {
     axis.crosses = ChartAxisCrosses::kAt;
     axis.crosses_at = double_of(at);
   }
-  const xml_node scaling = kid(node, "scaling");
-  axis.reversed = val_of(kid(scaling, "orientation")) == "maxMin";
-  axis.log_base = double_of(kid(scaling, "logBase"));
-  axis.min = double_of(kid(scaling, "min"));
-  axis.max = double_of(kid(scaling, "max"));
-  axis.major_unit = double_of(kid(node, "majorUnit"));
-  axis.minor_unit = double_of(kid(node, "minorUnit"));
-  if (const xml_node fmt = kid(node, "numFmt")) {
+  const xml_node scaling = child_local(node, "scaling");
+  axis.reversed = val_of(child_local(scaling, "orientation")) == "maxMin";
+  axis.log_base = double_of(child_local(scaling, "logBase"));
+  axis.min = double_of(child_local(scaling, "min"));
+  axis.max = double_of(child_local(scaling, "max"));
+  axis.major_unit = double_of(child_local(node, "majorUnit"));
+  axis.minor_unit = double_of(child_local(node, "minorUnit"));
+  if (const xml_node fmt = child_local(node, "numFmt")) {
     axis.num_fmt = read_num_fmt(fmt);
   }
-  axis.title = read_title(kid(node, "title"));
-  axis.major_gridlines = static_cast<bool>(kid(node, "majorGridlines"));
-  axis.minor_gridlines = static_cast<bool>(kid(node, "minorGridlines"));
-  axis.tick_label_pos = val_of(kid(node, "tickLblPos"));
-  axis.major_tick = val_of(kid(node, "majorTickMark"));
-  axis.minor_tick = val_of(kid(node, "minorTickMark"));
-  axis.base_time_unit = val_of(kid(node, "baseTimeUnit"));
+  axis.title = read_title(child_local(node, "title"));
+  axis.major_gridlines = static_cast<bool>(child_local(node, "majorGridlines"));
+  axis.minor_gridlines = static_cast<bool>(child_local(node, "minorGridlines"));
+  axis.tick_label_pos = val_of(child_local(node, "tickLblPos"));
+  axis.major_tick = val_of(child_local(node, "majorTickMark"));
+  axis.minor_tick = val_of(child_local(node, "minorTickMark"));
+  axis.base_time_unit = val_of(child_local(node, "baseTimeUnit"));
   return axis;
 }
 
@@ -474,38 +465,13 @@ ChartAxis read_axis(const xml_node& node, ChartAxisKind kind) {
 // ---------------------------------------------------------------------------
 
 std::optional<ChartPlotType> plot_type_of(std::string_view name) {
-  struct Entry {
-    const char* name;
-    ChartPlotType type;
-  };
-  static constexpr Entry kTable[] = {
-      {"barChart", ChartPlotType::kBar},           {"bar3DChart", ChartPlotType::kBar3D},
-      {"lineChart", ChartPlotType::kLine},         {"line3DChart", ChartPlotType::kLine3D},
-      {"areaChart", ChartPlotType::kArea},         {"area3DChart", ChartPlotType::kArea3D},
-      {"pieChart", ChartPlotType::kPie},           {"pie3DChart", ChartPlotType::kPie3D},
-      {"doughnutChart", ChartPlotType::kDoughnut}, {"ofPieChart", ChartPlotType::kOfPie},
-      {"scatterChart", ChartPlotType::kScatter},   {"bubbleChart", ChartPlotType::kBubble},
-      {"radarChart", ChartPlotType::kRadar},       {"stockChart", ChartPlotType::kStock},
-      {"surfaceChart", ChartPlotType::kSurface},   {"surface3DChart", ChartPlotType::kSurface3D},
-  };
-  for (const Entry& entry : kTable) {
-    if (name == entry.name) {
-      return entry.type;
-    }
-  }
-  return std::nullopt;
+  const int i = chart_token_index(kChartPlotTokens, std::size(kChartPlotTokens), name);
+  return i < 0 ? std::nullopt : std::optional<ChartPlotType>(static_cast<ChartPlotType>(i));
 }
 
 std::optional<ChartGrouping> grouping_of(std::string_view name) {
-  if (name == "clustered")
-    return ChartGrouping::kClustered;
-  if (name == "stacked")
-    return ChartGrouping::kStacked;
-  if (name == "percentStacked")
-    return ChartGrouping::kPercentStacked;
-  if (name == "standard")
-    return ChartGrouping::kStandard;
-  return std::nullopt;
+  const int i = chart_token_index(kChartGroupingTokens, std::size(kChartGroupingTokens), name);
+  return i < 0 ? std::nullopt : std::optional<ChartGrouping>(static_cast<ChartGrouping>(i));
 }
 
 /// Appends the `val` of each `name` child of `parent` to `plot.axis_ids`.
@@ -517,30 +483,30 @@ void read_axis_ids(const xml_node& parent, std::string_view name, ChartPlot& plo
 
 ChartSeries read_series(const ColorEnv& env, const xml_node& ser, bool filtered) {
   ChartSeries s;
-  s.idx = uint_of(kid(ser, "idx")).value_or(0U);
-  s.order = uint_of(kid(ser, "order")).value_or(0U);
+  s.idx = uint_of(child_local(ser, "idx")).value_or(0U);
+  s.order = uint_of(child_local(ser, "order")).value_or(0U);
   s.filtered = filtered;
-  s.name = read_data_source(kid(ser, "tx"));
-  s.cat = read_data_source(kid(ser, "cat"));
-  s.val = read_data_source(kid(ser, "val"));
-  s.x = read_data_source(kid(ser, "xVal"));
-  s.y = read_data_source(kid(ser, "yVal"));
-  s.size = read_data_source(kid(ser, "bubbleSize"));
-  read_shape(env, kid(ser, "spPr"), s);
-  if (const xml_node marker = kid(ser, "marker")) {
+  s.name = read_data_source(child_local(ser, "tx"));
+  s.cat = read_data_source(child_local(ser, "cat"));
+  s.val = read_data_source(child_local(ser, "val"));
+  s.x = read_data_source(child_local(ser, "xVal"));
+  s.y = read_data_source(child_local(ser, "yVal"));
+  s.size = read_data_source(child_local(ser, "bubbleSize"));
+  read_shape(env, child_local(ser, "spPr"), s);
+  if (const xml_node marker = child_local(ser, "marker")) {
     s.marker = read_marker(env, marker);
   }
-  s.smooth = tri_of(kid(ser, "smooth"));
+  s.smooth = tri_of(child_local(ser, "smooth"));
   for (const xml_node& dpt : children_local(ser, "dPt")) {
     ChartPoint point;
-    point.idx = uint_of(kid(dpt, "idx")).value_or(0U);
-    read_shape(env, kid(dpt, "spPr"), point);
-    if (const xml_node marker = kid(dpt, "marker")) {
+    point.idx = uint_of(child_local(dpt, "idx")).value_or(0U);
+    read_shape(env, child_local(dpt, "spPr"), point);
+    if (const xml_node marker = child_local(dpt, "marker")) {
       point.marker = read_marker(env, marker);
     }
     s.points.push_back(std::move(point));
   }
-  if (const xml_node dlbls = kid(ser, "dLbls")) {
+  if (const xml_node dlbls = child_local(ser, "dLbls")) {
     s.labels = read_labels(env, dlbls);
   }
   return s;
@@ -549,19 +515,19 @@ ChartSeries read_series(const ColorEnv& env, const xml_node& ser, bool filtered)
 ChartPlot read_plot(const ColorEnv& env, const xml_node& node, ChartPlotType type) {
   ChartPlot plot;
   plot.type = type;
-  const std::string_view bar_dir = val_of(kid(node, "barDir"));
+  const std::string_view bar_dir = val_of(child_local(node, "barDir"));
   plot.bar_dir = bar_dir == "col"   ? ChartBarDirection::kCol
                  : bar_dir == "bar" ? ChartBarDirection::kBar
                                     : ChartBarDirection::kAbsent;
-  plot.grouping = grouping_of(val_of(kid(node, "grouping")));
-  plot.vary_colors = tri_of(kid(node, "varyColors"));
-  plot.gap_width = uint_of(kid(node, "gapWidth"));
-  plot.overlap = int_of(kid(node, "overlap"));
-  plot.hole_size = uint_of(kid(node, "holeSize"));
-  plot.first_slice_angle = uint_of(kid(node, "firstSliceAng"));
-  plot.scatter_style = val_of(kid(node, "scatterStyle"));
-  plot.radar_style = val_of(kid(node, "radarStyle"));
-  if (const xml_node dlbls = kid(node, "dLbls")) {
+  plot.grouping = grouping_of(val_of(child_local(node, "grouping")));
+  plot.vary_colors = tri_of(child_local(node, "varyColors"));
+  plot.gap_width = uint_of(child_local(node, "gapWidth"));
+  plot.overlap = int_of(child_local(node, "overlap"));
+  plot.hole_size = uint_of(child_local(node, "holeSize"));
+  plot.first_slice_angle = uint_of(child_local(node, "firstSliceAng"));
+  plot.scatter_style = val_of(child_local(node, "scatterStyle"));
+  plot.radar_style = val_of(child_local(node, "radarStyle"));
+  if (const xml_node dlbls = child_local(node, "dLbls")) {
     plot.labels = read_labels(env, dlbls);
   }
   read_axis_ids(node, "axId", plot);
@@ -569,7 +535,7 @@ ChartPlot read_plot(const ColorEnv& env, const xml_node& node, ChartPlotType typ
     plot.series.push_back(read_series(env, ser, false));
   }
   // Series hidden through the chart filter move to `c15:filtered*Series`.
-  for (const xml_node& ext : children_local(kid(node, "extLst"), "ext")) {
+  for (const xml_node& ext : children_local(child_local(node, "extLst"), "ext")) {
     for (xml_node group = ext.first_child(); group; group = group.next_sibling()) {
       if (is_filtered_series_group(group)) {
         for (const xml_node& ser : children_local(group, "ser")) {
@@ -641,8 +607,8 @@ bool expand_cells(std::string_view text, std::vector<std::pair<std::uint32_t, st
 /// `c:f` leaves out.
 std::vector<std::uint32_t> hidden_positions(const xml_node& ref) {
   std::vector<std::uint32_t> hidden;
-  const std::string_view full_text = kid(ext_child(ref, "fullRef"), "sqref").child_value();
-  const std::string_view visible_text = kid(ref, "f").child_value();
+  const std::string_view full_text = child_local(ext_child(ref, "fullRef"), "sqref").child_value();
+  const std::string_view visible_text = child_local(ref, "f").child_value();
   std::vector<std::pair<std::uint32_t, std::uint32_t>> full;
   std::vector<std::pair<std::uint32_t, std::uint32_t>> visible;
   if (full_text.empty() || !expand_cells(full_text, full) || !expand_cells(visible_text, visible)) {
@@ -663,7 +629,7 @@ std::vector<std::uint32_t> read_category_filter(const xml_node& plot_area) {
       continue;
     }
     std::vector<xml_node> sers = children_local(plot, "ser");
-    for (const xml_node& ext : children_local(kid(plot, "extLst"), "ext")) {
+    for (const xml_node& ext : children_local(child_local(plot, "extLst"), "ext")) {
       for (xml_node group = ext.first_child(); group; group = group.next_sibling()) {
         for (const xml_node& ser : children_local(group, "ser")) {
           sers.push_back(ser);
@@ -672,8 +638,8 @@ std::vector<std::uint32_t> read_category_filter(const xml_node& plot_area) {
     }
     for (const xml_node& ser : sers) {
       for (const char* tag : {"cat", "xVal", "val", "yVal"}) {
-        const xml_node holder = kid(ser, tag);
-        std::vector<std::uint32_t> hidden = hidden_positions(kid(holder, ""));
+        const xml_node holder = child_local(ser, tag);
+        std::vector<std::uint32_t> hidden = hidden_positions(child_local(holder, ""));
         if (!hidden.empty()) {
           return hidden;
         }
@@ -686,16 +652,16 @@ std::vector<std::uint32_t> read_category_filter(const xml_node& plot_area) {
 /// The chart style on the `ST_Style` scale 1..48: a plain or fallback `c:style` first, else a `c14:style` choice,
 /// whose 100+n reads as n.
 std::optional<std::int32_t> read_style(const xml_node& root) {
-  if (const xml_node style = kid(root, "style")) {
+  if (const xml_node style = child_local(root, "style")) {
     return int_of(style);
   }
   for (const xml_node& alt : children_local(root, "AlternateContent")) {
-    if (const xml_node style = kid(kid(alt, "Fallback"), "style")) {
+    if (const xml_node style = child_local(child_local(alt, "Fallback"), "style")) {
       return int_of(style);
     }
   }
   for (const xml_node& alt : children_local(root, "AlternateContent")) {
-    if (const xml_node style = kid(kid(alt, "Choice"), "style")) {
+    if (const xml_node style = child_local(child_local(alt, "Choice"), "style")) {
       const std::optional<std::int32_t> value = int_of(style);
       return value && *value > kC14StyleBase ? std::optional<std::int32_t>(*value - kC14StyleBase) : value;
     }
@@ -704,29 +670,29 @@ std::optional<std::int32_t> read_style(const xml_node& root) {
 }
 
 void read_drawingml_chart(const Workbook& wb, const xml_node& root, ChartModel& model) {
-  model.is_pivot_chart = static_cast<bool>(kid(root, "pivotSource"));
-  const xml_node date1904 = kid(root, "date1904");
+  model.is_pivot_chart = static_cast<bool>(child_local(root, "pivotSource"));
+  const xml_node date1904 = child_local(root, "date1904");
   model.date1904 = date1904 ? flag_of(date1904) : wb.date1904();
   model.style = read_style(root);
-  const ColorEnv env{wb, kid(root, "clrMapOvr")};
+  const ColorEnv env{wb, child_local(root, "clrMapOvr")};
 
-  const xml_node chart = kid(root, "chart");
-  model.title = read_title(kid(chart, "title"));
-  model.auto_title_deleted = tri_of(kid(chart, "autoTitleDeleted"));
-  model.legend = read_legend(kid(chart, "legend"));
-  model.plot_vis_only = tri_of(kid(chart, "plotVisOnly"));
-  for (const xml_node& ext : children_local(kid(chart, "extLst"), "ext")) {
+  const xml_node chart = child_local(root, "chart");
+  model.title = read_title(child_local(chart, "title"));
+  model.auto_title_deleted = tri_of(child_local(chart, "autoTitleDeleted"));
+  model.legend = read_legend(child_local(chart, "legend"));
+  model.plot_vis_only = tri_of(child_local(chart, "plotVisOnly"));
+  for (const xml_node& ext : children_local(child_local(chart, "extLst"), "ext")) {
     if (const Tri na = tri_of(path(ext, {"dataDisplayOptions16", "dispNaAsBlank"})); na != Tri::kAbsent) {
       model.disp_na_as_blank = na;
     }
   }
-  const std::string_view blanks = val_of(kid(chart, "dispBlanksAs"));
+  const std::string_view blanks = val_of(child_local(chart, "dispBlanksAs"));
   const int blanks_idx = chart_token_index(kChartBlanksTokens, std::size(kChartBlanksTokens), blanks, 1);
   model.disp_blanks_as = blanks_idx < 0 ? ChartBlanksAs::kAbsent : static_cast<ChartBlanksAs>(blanks_idx);
 
-  read_shape(env, kid(root, "spPr"), model.chart_area);
-  const xml_node plot_area = kid(chart, "plotArea");
-  read_shape(env, kid(plot_area, "spPr"), model.plot_area);
+  read_shape(env, child_local(root, "spPr"), model.chart_area);
+  const xml_node plot_area = child_local(chart, "plotArea");
+  read_shape(env, child_local(plot_area, "spPr"), model.plot_area);
   for (xml_node node = plot_area.first_child(); node; node = node.next_sibling()) {
     if (node.type() != pugi::node_element) {
       continue;
@@ -763,7 +729,6 @@ void read_drawingml_chart(const Workbook& wb, const xml_node& root, ChartModel& 
 }  // namespace chart_xml_detail
 
 using chart_xml_detail::ColorEnv;
-using chart_xml_detail::kid;
 using chart_xml_detail::read_chartex;
 using chart_xml_detail::read_drawingml_chart;
 using chart_xml_detail::read_fill;
@@ -793,7 +758,7 @@ Expected<ChartModel, Error> read_chart_model(const Workbook& wb, const pugi::xml
     return unparseable("Chart part root is not chartSpace", root.name());
   }
   ChartModel model;
-  if (kid(root, "chartData")) {
+  if (child_local(root, "chartData")) {
     read_chartex(wb, root, model);
   } else {
     read_drawingml_chart(wb, root, model);

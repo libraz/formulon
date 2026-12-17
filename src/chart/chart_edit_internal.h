@@ -339,24 +339,6 @@ inline xml_node fragment(pugi::xml_document& frag, const std::string& xml) {
   return load_xml(frag, xml) ? frag.first_child() : xml_node();
 }
 
-/// Opening of a data-point element: `<c:dPt><c:idx val="idx"/>`.
-inline std::string data_point_open(std::uint32_t idx) {
-  return "<c:dPt><c:idx val=\"" + std::to_string(idx) + "\"/>";
-}
-
-/// A complete data-point element: the opening, an `invertIfNegative` when `invert_val` is given, `bubble3D` off,
-/// then `tail` (further children) before the close.
-inline std::string data_point_xml(std::uint32_t idx, const std::optional<std::string_view>& invert_val,
-                                  const std::string& tail = std::string()) {
-  std::string x = data_point_open(idx);
-  if (invert_val) {
-    x += "<c:invertIfNegative val=\"";
-    x += *invert_val;
-    x += "\"/>";
-  }
-  return x + "<c:bubble3D val=\"0\"/>" + tail + "</c:dPt>";
-}
-
 void load_palette(const Workbook& wb, const std::string& chart_path, Palette& out);
 
 /// A chart part from the insert template, for its default elements, in the colours of chart `c`.
@@ -374,6 +356,9 @@ inline xml_node template_chart(const pugi::xml_document& t) {
 }
 
 xml_node template_plot(const pugi::xml_document& t);
+
+/// The axes of the template chart, in plot-area order.
+std::vector<xml_node> template_axes(const pugi::xml_document& t);
 
 inline bool fill_empty(const ChartFillPatch& p) {
   return p.color.is_keep() && p.transparency_pct.is_keep() && !p.none.has_value();

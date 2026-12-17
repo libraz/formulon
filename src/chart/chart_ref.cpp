@@ -2,11 +2,12 @@
 
 #include <cassert>
 #include <cstdint>
-#include <initializer_list>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
 
+#include "chart/chart_model.h"
 #include "chart/chart_ns.h"
 #include "drawing/drawing_xml.h"
 #include "io/ooxml/part_dom.h"
@@ -52,7 +53,7 @@ bool is_xmlns_declaration(std::string_view name) {
 }
 
 bool is_reference_kind(std::string_view kind) {
-  return kind == "strRef" || kind == "numRef" || kind == "multiLvlStrRef";
+  return chart_token_index(kChartRefTags, std::size(kChartRefTags), kind) >= 0;
 }
 
 std::string qualified_name_with_prefix(std::string_view prefix, std::string_view local) {
@@ -156,7 +157,7 @@ struct SiteCollector : pugi::xml_tree_walker {
 };
 
 void drop_caches(pugi::xml_node ref) {
-  for (const std::string_view local : {"strCache", "numCache", "multiLvlStrCache"}) {
+  for (const std::string_view local : kChartCacheTags) {
     for (pugi::xml_node cache = child_element(ref, kNsC, local); cache; cache = child_element(ref, kNsC, local)) {
       ref.remove_child(cache);
     }
@@ -468,22 +469,41 @@ std::size_t rewrite_sites(pugi::xml_document& doc, const parser::RefTransform& t
   return changed;
 }
 
-Expected<std::vector<std::string>, Error> collect_formula_texts(const Workbook& wb, std::size_t exclude_sheet) {
+namespace {
+
+/// Calls `visit(path, doc)` for each distinct chart part that `skip` does not drop and that loads.
+template <class Skip, class Visit>
+Expected<void, Error> for_each_chart_doc(const Workbook& wb, Skip&& skip, Visit&& visit) {
   ASSIGN_OR_RETURN(const auto parts, all_chart_parts(wb));
-  std::vector<std::string> texts;
-  for (const SheetChartPartRef* entry :
-       unique_chart_parts(parts, [&](const SheetChartPartRef& e) { return e.sheet == exclude_sheet; })) {
+  for (const SheetChartPartRef* entry : unique_chart_parts(parts, skip)) {
     const std::string& path = entry->ref.part_path;
     pugi::xml_document doc;
-    if (!io::ooxml::load_part_dom(wb, path, "chart_ref", doc)) {
-      continue;
-    }
-    for (const pugi::xml_node& site : enumerate_sites(doc)) {
-      if (!is_element(site, kNsC15, "sqref")) {
-        texts.emplace_back(site.child_value());
-      }
+    if (io::ooxml::load_part_dom(wb, path, "chart_ref", doc)) {
+      visit(path, doc);
     }
   }
+  return Expected<void, Error>::Ok();
+}
+
+/// Calls `visit(text)` for each formula site of `doc` that is not a `c15:sqref`.
+template <class Visit>
+void for_each_formula_site(const pugi::xml_document& doc, Visit&& visit) {
+  for (const pugi::xml_node& site : enumerate_sites(doc)) {
+    if (!is_element(site, kNsC15, "sqref")) {
+      visit(std::string_view(site.child_value()));
+    }
+  }
+}
+
+}  // namespace
+
+Expected<std::vector<std::string>, Error> collect_formula_texts(const Workbook& wb, std::size_t exclude_sheet) {
+  std::vector<std::string> texts;
+  RETURN_IF_ERROR(for_each_chart_doc(
+      wb, [&](const SheetChartPartRef& e) { return e.sheet == exclude_sheet; },
+      [&](const std::string&, const pugi::xml_document& doc) {
+        for_each_formula_site(doc, [&](std::string_view text) { texts.emplace_back(text); });
+      }));
   return texts;
 }
 
@@ -515,11 +535,7 @@ bool for_each_sheet_chart_site(const Workbook& wb, std::size_t sheet,
       loaded = false;
       continue;
     }
-    for (const pugi::xml_node& site : enumerate_sites(doc)) {
-      if (!is_element(site, kNsC15, "sqref")) {
-        visit(site.child_value());
-      }
-    }
+    for_each_formula_site(doc, visit);
   }
   return loaded;
 }
@@ -580,43 +596,36 @@ std::string respell_book_indices(std::string_view text, const std::vector<std::u
 }
 
 void respell_all_book_indices(Workbook& wb, const std::vector<std::uint32_t>& remap) {
-  for (const std::string& path : chart_part_paths(wb)) {
-    pugi::xml_document doc;
-    if (path.empty() || !io::ooxml::load_part_dom(wb, path, "chart_ref", doc)) {
-      continue;
-    }
-    bool changed = false;
-    for (pugi::xml_node site : enumerate_sites(doc)) {
-      const std::string text = site.child_value();
-      const std::string respelled = respell_book_indices(text, remap);
-      if (respelled != text) {
-        site.text().set(respelled.c_str());
-        changed = true;
-      }
-    }
-    if (changed) {
-      static_cast<void>(io::ooxml::store_part_dom(wb, path, doc));
-    }
-  }
+  static_cast<void>(for_each_chart_doc(
+      wb, [](const SheetChartPartRef&) { return false; },
+      [&](const std::string& path, pugi::xml_document& doc) {
+        bool changed = false;
+        for (pugi::xml_node site : enumerate_sites(doc)) {
+          const std::string text = site.child_value();
+          const std::string respelled = respell_book_indices(text, remap);
+          if (respelled != text) {
+            site.text().set(respelled.c_str());
+            changed = true;
+          }
+        }
+        if (changed) {
+          static_cast<void>(io::ooxml::store_part_dom(wb, path, doc));
+        }
+      }));
 }
 
 Expected<void, Error> rewrite_all(Workbook& wb, const parser::RefTransform& transform) {
-  ASSIGN_OR_RETURN(const auto parts, all_chart_parts(wb));
-  for (const SheetChartPartRef* entry : unique_chart_parts(parts, [](const SheetChartPartRef&) { return false; })) {
-    const std::string& path = entry->ref.part_path;
-    pugi::xml_document doc;
-    if (!io::ooxml::load_part_dom(wb, path, "chart_ref", doc)) {
-      continue;
-    }
-    if (rewrite_sites(doc, transform) == 0) {
-      continue;
-    }
-    // Storing fails only for a missing path, and the part was just loaded from this one.
-    const Expected<void, Error> stored = io::ooxml::store_part_dom(wb, path, doc);
-    assert(stored && "a chart part loaded a moment ago is still present");
-    static_cast<void>(stored);
-  }
-  return Expected<void, Error>::Ok();
+  return for_each_chart_doc(
+      wb, [](const SheetChartPartRef&) { return false; },
+      [&](const std::string& path, pugi::xml_document& doc) {
+        if (rewrite_sites(doc, transform) == 0) {
+          return;
+        }
+        // Storing fails only for a missing path, and the part was just loaded from this one.
+        const Expected<void, Error> stored = io::ooxml::store_part_dom(wb, path, doc);
+        assert(stored && "a chart part loaded a moment ago is still present");
+        static_cast<void>(stored);
+      });
 }
 
 }  // namespace chart_ref

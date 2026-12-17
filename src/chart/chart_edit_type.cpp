@@ -6,22 +6,13 @@
 #include <utility>
 #include <vector>
 
-#include "chart/chart_cache.h"
-#include "chart/chart_data.h"
 #include "chart/chart_edit_internal.h"
 #include "chart/chart_ns.h"
-#include "chart/chart_source.h"
 #include "chart/chart_template.h"
-#include "chart/chart_xml.h"
-#include "drawing/drawing_edit.h"
 #include "drawing/drawing_xml.h"
-#include "eval/function_registry.h"
-#include "io/ooxml/part_dom.h"
 #include "io/xml_utils.h"
-#include "sheet.h"
 #include "utils/status_macros.h"
 #include "utils/strings.h"
-#include "workbook.h"
 
 namespace formulon {
 namespace chart_edit {
@@ -75,9 +66,6 @@ void replace_ln(xml_node sp, const xml_node& ln) {
   copy_at(sp, ln, kShapeOrder);
 }
 
-/// The width of the line template's automatic series line.
-constexpr std::string_view kAutoLineWidth = "28575";
-
 /// Whether two subtrees match by local names, attribute values and element children, walked without recursion.
 bool same_tree(const xml_node& a, const xml_node& b) {
   std::vector<std::pair<xml_node, xml_node>> todo{{a, b}};
@@ -124,7 +112,7 @@ void outline_from_line(xml_node sp, xml_node ln, const xml_node& src) {
   for (const char* join : {"round", "bevel", "miter"}) {
     drop(out, join);
   }
-  if (std::string_view(out.attribute("w").value()) == kAutoLineWidth) {
+  if (std::string_view(out.attribute("w").value()) == kChartAutoLineWidth) {
     out.remove_attribute("w");
   }
   const xml_node colour = child_local(out, "solidFill");
@@ -142,7 +130,7 @@ void line_from_outline(xml_node ln, const xml_node& src) {
   xml_node out = copy_after(sp, src, ln);
   sp.remove_child(ln);
   if (!out.attribute("w")) {
-    out.prepend_attribute("w").set_value(std::string(kAutoLineWidth).c_str());
+    out.prepend_attribute("w").set_value(kChartAutoLineWidth);
   }
   if (!out.attribute("cap")) {
     out.insert_attribute_after("cap", out.attribute("w"));
@@ -198,7 +186,8 @@ void ring_outline(const xml_node& from, xml_node to, Family before, const Palett
   if (before == Family::kFill) {
     drop(ln, "noFill");
   } else {
-    const std::string_view width = before == Family::kLine ? kAutoLineWidth : std::string_view("19050");
+    const std::string_view width =
+        std::string_view(before == Family::kLine ? kChartAutoLineWidth : kChartPieOutlineWidth);
     if (std::string_view(ln.attribute("w").value()) == width) {
       ln.remove_attribute("w");
     }
@@ -314,7 +303,7 @@ void carry_unstyled(const xml_node& from, xml_node to, Family after, bool bar) {
     if (m && std::string_view(child_local(m, "symbol").attribute("val").value()) != "none") {
       xml_node out = copy_at(to, m, kSerOrder);
       if (!child_local(out, "size")) {
-        put_val(out, "c:size", kMarkerOrder, "5");
+        put_val(out, "c:size", kMarkerOrder, kChartMarkerSize);
       }
     }
   }
@@ -651,10 +640,11 @@ Expected<void, Error> patch_type(const Workbook& wb, Chart& c, std::size_t plot_
     ChartSeriesRefs refs;
     refs.name = formula_of(child_local(s, "tx"));
     (scatter ? refs.x : refs.cat) = formula_of(cat);
-    (scatter ? refs.y : refs.val) = formula_of(val);
-    if (formula_of(val).empty()) {
+    std::string value = formula_of(val);
+    if (value.empty()) {
       return unsupported("A series without a value reference cannot change type");
     }
+    (scatter ? refs.y : refs.val) = std::move(value);
     split.series.push_back(std::move(refs));
   }
   // A chart without style parts keeps its own formatting through a type change, as Excel does.
@@ -670,12 +660,7 @@ Expected<void, Error> patch_type(const Workbook& wb, Chart& c, std::size_t plot_
 
   // Axes: kept, converted in place between category and value kinds, else replaced by the template's.
   const std::vector<xml_node> old_axes = axes_of(c, ids);
-  std::vector<xml_node> new_axes;
-  for (xml_node n = child_local(template_chart(t), "plotArea").first_child(); n; n = n.next_sibling()) {
-    if (local_name(n) == "catAx" || local_name(n) == "valAx" || local_name(n) == "dateAx") {
-      new_axes.push_back(n);
-    }
-  }
+  const std::vector<xml_node> new_axes = template_axes(t);
   bool same = old_axes.size() == new_axes.size() && !old_axes.empty();
   for (std::size_t i = 0; same && i < old_axes.size(); ++i) {
     const std::string_view name = local_name(old_axes[i]);

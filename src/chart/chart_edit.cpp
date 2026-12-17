@@ -114,12 +114,7 @@ Expected<void, Error> patch_source(const Workbook& wb, Chart& c, std::string_vie
     }
   }
   const std::vector<std::uint32_t> ids = axis_ids_of(plot);
-  std::vector<xml_node> fresh_axes;
-  for (xml_node n = child_local(template_chart(t), "plotArea").first_child(); n; n = n.next_sibling()) {
-    if (strings::ends_with(local_name(n), "Ax")) {
-      fresh_axes.push_back(n);
-    }
-  }
+  const std::vector<xml_node> fresh_axes = template_axes(t);
   const std::vector<xml_node> axes = axes_of(c, ids);
   for (std::size_t i = 0; i < axes.size() && i < fresh_axes.size(); ++i) {
     relink_axis(axes[i], fresh_axes[i]);
@@ -578,8 +573,7 @@ Expected<void, Error> set_chart_display(Workbook& wb, std::size_t sheet, std::ui
                                         const ChartDisplayPatch& patch) {
   Chart c;
   RETURN_IF_ERROR(open_edit(wb, sheet, object_id, c, false));
-  if (patch.blanks_as.is_set() &&
-      (static_cast<int>(patch.blanks_as.value) < 0 || static_cast<int>(patch.blanks_as.value) > 3)) {
+  if (patch.blanks_as.is_set() && !chart_token_valid(kChartBlanksTokens, static_cast<int>(patch.blanks_as.value))) {
     return bad_arg("blanks_as must be a known blank display option");
   }
   if (patch.style.is_set() && (patch.style.value < 1 || patch.style.value > 48)) {

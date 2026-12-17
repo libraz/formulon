@@ -15,6 +15,7 @@
 #include "chart/chart_source.h"
 #include "chart/chart_template.h"
 #include "chart/chart_xml.h"
+#include "chart/chart_xml_internal.h"
 #include "drawing/drawing_xml.h"
 #include "eval/function_registry.h"
 #include "eval/text_format/display_text.h"
@@ -54,15 +55,11 @@ bool is_role(std::string_view n) {
 }
 
 bool ref_kind_of(std::string_view n, ChartRefKind& kind) {
-  if (n == "numRef") {
-    kind = ChartRefKind::kNum;
-  } else if (n == "strRef") {
-    kind = ChartRefKind::kStr;
-  } else if (n == "multiLvlStrRef") {
-    kind = ChartRefKind::kMulti;
-  } else {
+  const int i = chart_token_index(kChartRefTags, std::size(kChartRefTags), n);
+  if (i < 0) {
     return false;
   }
+  kind = static_cast<ChartRefKind>(i);
   return true;
 }
 
@@ -345,8 +342,7 @@ pugi::xml_node find_cache(const pugi::xml_node& ref) {
     if (c.type() != pugi::node_element) {
       continue;
     }
-    const std::string_view n = local_name(c.name());
-    if (n == "numCache" || n == "strCache" || n == "multiLvlStrCache") {
+    if (chart_token_index(kChartCacheTags, std::size(kChartCacheTags), local_name(c.name())) >= 0) {
       return c;
     }
   }
@@ -411,15 +407,6 @@ bool same_cache(const Cache& fresh, const Cache& old, ChartRefKind kind) {
   return true;
 }
 
-std::string number_or_text(const CachePt& pt) {
-  if (!pt.numeric) {
-    return pt.text;
-  }
-  std::string out;
-  io::append_xml_number(out, pt.number);
-  return out;
-}
-
 void write_points(pugi::xml_node parent, const std::string& prefix, const std::vector<CachePt>& pts) {
   const std::string pt_name = prefix + "pt";
   const std::string v_name = prefix + "v";
@@ -429,11 +416,11 @@ void write_points(pugi::xml_node parent, const std::string& prefix, const std::v
     if (!pt.format_code.empty()) {
       node.append_attribute("formatCode") = pt.format_code.c_str();
     }
-    std::string value = number_or_text(pt);
-    if (!pt.numeric) {
-      std::string encoded;
-      io::AppendOoxmlTextEscaped(encoded, value);
-      value = std::move(encoded);
+    std::string value;
+    if (pt.numeric) {
+      io::append_xml_number(value, pt.number);
+    } else {
+      io::AppendOoxmlTextEscaped(value, pt.text);
     }
     node.append_child(v_name.c_str()).append_child(pugi::node_pcdata).set_value(value.c_str());
   }
@@ -483,8 +470,9 @@ std::string chart_cell_format_code(const Workbook& wb, std::size_t sheet, std::u
   const EffectiveXf choice = select_effective_xf(wb.sheet(sheet), row, col);
   const CellXf& xf = xfs[choice.xf_index < xfs.size() ? choice.xf_index : 0U];
   const std::string_view code = text_format::number_format_code_for_xf(wb.styles(), &xf, mac_365_en_us_profile());
-  if (code == localized_builtin_num_fmt(14, wb.excel_profile())) {
-    return std::string(localized_builtin_num_fmt(14, mac_365_en_us_profile()));
+  constexpr std::uint16_t kShortDateId = 14;
+  if (code == localized_builtin_num_fmt(kShortDateId, wb.excel_profile())) {
+    return std::string(localized_builtin_num_fmt(kShortDateId, mac_365_en_us_profile()));
   }
   return std::string(code);
 }
@@ -496,9 +484,8 @@ bool refresh_chart_caches(const Workbook& wb, std::size_t host_sheet, pugi::xml_
       child_local(root, "pivotSource")) {
     return false;
   }
-  const pugi::xml_node vis = child_local(child_local(root, "chart"), "plotVisOnly");
-  const char* vis_val = vis.attribute("val").value();
-  const Gatherer gatherer(wb, !vis || (std::strcmp(vis_val, "0") != 0 && std::strcmp(vis_val, "false") != 0));
+  const Gatherer gatherer(
+      wb, chart_xml_detail::tri_of(child_local(child_local(root, "chart"), "plotVisOnly")) != Tri::kFalse);
   std::vector<pugi::xml_node> refs;
   collect_refs(root, refs);
   bool changed = false;
@@ -548,7 +535,7 @@ Expected<std::vector<PassthroughPart>, Error> refreshed_chart_parts(const Workbo
     if (part == nullptr || !parse_chart_part(part->bytes, doc)) {
       continue;
     }
-    const std::size_t host = wb.sheet(entry.sheet).is_opaque_ooxml_sheet() ? kChartNoHostSheet : entry.sheet;
+    const std::size_t host = chart_host_sheet(entry.sheet, wb.sheet(entry.sheet).is_opaque_ooxml_sheet());
     if (!refresh_chart_caches(wb, host, doc)) {
       continue;
     }

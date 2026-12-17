@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -6,15 +7,11 @@
 #include <vector>
 
 #include "chart/chart_cache.h"
-#include "chart/chart_data.h"
 #include "chart/chart_edit_internal.h"
 #include "chart/chart_ns.h"
-#include "chart/chart_source.h"
 #include "chart/chart_template.h"
 #include "chart/chart_xml.h"
-#include "drawing/drawing_edit.h"
 #include "drawing/drawing_xml.h"
-#include "eval/function_registry.h"
 #include "io/ooxml/package_validator.h"
 #include "io/ooxml/part_dom.h"
 #include "io/ooxml_defs.h"
@@ -198,7 +195,7 @@ Expected<void, Error> open_chart(const Workbook& wb, std::size_t sheet, std::uin
   RETURN_IF_ERROR(parse_chart_part(part->bytes, c.doc));
   c.path = it->part_path;
   c.chartex = it->is_chartex || static_cast<bool>(child_local(c.root(), "chartData"));
-  c.host = wb.sheet(sheet).is_opaque_ooxml_sheet() ? kChartNoHostSheet : sheet;
+  c.host = chart_host_sheet(sheet, wb.sheet(sheet).is_opaque_ooxml_sheet());
   return ok();
 }
 
@@ -242,18 +239,13 @@ std::vector<xml_node> plots_of(const Chart& c) {
 
 int kind_of(const xml_node& plot) {
   const std::string_view name = local_name(plot);
-  if (name == "barChart") {
+  if (name == kChartInsertPlotTokens[static_cast<int>(ChartInsertKind::kColumn)]) {
     return std::string_view(child_local(plot, "barDir").attribute("val").value()) == "bar"
                ? static_cast<int>(ChartInsertKind::kBar)
                : static_cast<int>(ChartInsertKind::kColumn);
   }
-  static const char* const kNames[] = {"lineChart", "areaChart", "pieChart", "scatterChart", "doughnutChart"};
-  for (int i = 0; i < static_cast<int>(std::size(kNames)); ++i) {
-    if (name == kNames[i]) {
-      return static_cast<int>(ChartInsertKind::kLine) + i;
-    }
-  }
-  return -1;
+  return chart_token_index(kChartInsertPlotTokens, std::size(kChartInsertPlotTokens), name,
+                           static_cast<std::size_t>(ChartInsertKind::kLine));
 }
 
 xml_node filter_group(const xml_node& plot) {
@@ -377,6 +369,16 @@ Expected<void, Error> template_doc(const Workbook& wb, const Palette& palette, C
     return unparseable("Template does not parse");
   }
   return ok();
+}
+
+std::vector<xml_node> template_axes(const pugi::xml_document& t) {
+  std::vector<xml_node> out;
+  for (xml_node n = child_local(template_chart(t), "plotArea").first_child(); n; n = n.next_sibling()) {
+    if (strings::ends_with(local_name(n), "Ax")) {
+      out.push_back(n);
+    }
+  }
+  return out;
 }
 
 xml_node template_plot(const pugi::xml_document& t) {
