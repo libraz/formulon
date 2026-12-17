@@ -555,6 +555,201 @@
       ]
     },
     {
+      "id": "iconset_three_stars",
+      "cells": [
+        {
+          "row": 0,
+          "col": 0,
+          "matches": [
+            {
+              "kind": "IconSet",
+              "priority": 1,
+              "icon_set_name": "Three_Stars",
+              "icon_index": 0
+            }
+          ]
+        },
+        {
+          "row": 1,
+          "col": 0,
+          "matches": [
+            {
+              "kind": "IconSet",
+              "priority": 1,
+              "icon_set_name": "Three_Stars",
+              "icon_index": 0
+            }
+          ]
+        },
+        {
+          "row": 2,
+          "col": 0,
+          "matches": [
+            {
+              "kind": "IconSet",
+              "priority": 1,
+              "icon_set_name": "Three_Stars",
+              "icon_index": 1
+            }
+          ]
+        },
+        {
+          "row": 3,
+          "col": 0,
+          "matches": [
+            {
+              "kind": "IconSet",
+              "priority": 1,
+              "icon_set_name": "Three_Stars",
+              "icon_index": 2
+            }
+          ]
+        },
+        {
+          "row": 4,
+          "col": 0,
+          "matches": [
+            {
+              "kind": "IconSet",
+              "priority": 1,
+              "icon_set_name": "Three_Stars",
+              "icon_index": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "iconset_three_triangles_formula",
+      "cells": [
+        {
+          "row": 0,
+          "col": 0,
+          "matches": [
+            {
+              "kind": "IconSet",
+              "priority": 1,
+              "icon_set_name": "Three_Triangles",
+              "icon_index": 0
+            }
+          ]
+        },
+        {
+          "row": 1,
+          "col": 0,
+          "matches": [
+            {
+              "kind": "IconSet",
+              "priority": 1,
+              "icon_set_name": "Three_Triangles",
+              "icon_index": 0
+            }
+          ]
+        },
+        {
+          "row": 2,
+          "col": 0,
+          "matches": [
+            {
+              "kind": "IconSet",
+              "priority": 1,
+              "icon_set_name": "Three_Triangles",
+              "icon_index": 1
+            }
+          ]
+        },
+        {
+          "row": 3,
+          "col": 0,
+          "matches": [
+            {
+              "kind": "IconSet",
+              "priority": 1,
+              "icon_set_name": "Three_Triangles",
+              "icon_index": 1
+            }
+          ]
+        },
+        {
+          "row": 4,
+          "col": 0,
+          "matches": [
+            {
+              "kind": "IconSet",
+              "priority": 1,
+              "icon_set_name": "Three_Triangles",
+              "icon_index": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "iconset_five_boxes_reverse",
+      "cells": [
+        {
+          "row": 0,
+          "col": 0,
+          "matches": [
+            {
+              "kind": "IconSet",
+              "priority": 1,
+              "icon_set_name": "Five_Boxes",
+              "icon_index": 4
+            }
+          ]
+        },
+        {
+          "row": 1,
+          "col": 0,
+          "matches": [
+            {
+              "kind": "IconSet",
+              "priority": 1,
+              "icon_set_name": "Five_Boxes",
+              "icon_index": 3
+            }
+          ]
+        },
+        {
+          "row": 2,
+          "col": 0,
+          "matches": [
+            {
+              "kind": "IconSet",
+              "priority": 1,
+              "icon_set_name": "Five_Boxes",
+              "icon_index": 3
+            }
+          ]
+        },
+        {
+          "row": 3,
+          "col": 0,
+          "matches": [
+            {
+              "kind": "IconSet",
+              "priority": 1,
+              "icon_set_name": "Five_Boxes",
+              "icon_index": 1
+            }
+          ]
+        },
+        {
+          "row": 4,
+          "col": 0,
+          "matches": [
+            {
+              "kind": "IconSet",
+              "priority": 1,
+              "icon_set_name": "Five_Boxes",
+              "icon_index": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "time_period_today_via_expression",
       "cells": [
         {

@@ -597,6 +597,183 @@ cases:
               icon_set_name: Three_Arrows
               icon_index: 2
 
+  - id: iconset_three_stars
+    description: |
+      IconSet (Three_Stars) over A1:A5 = [10, 30, 50, 70, 90] with
+      Percent thresholds 33 / 67 (gte=true), i.e. 36.4 / 63.6. 3Stars
+      exists only in the x14 extension, so the generator authors the rule
+      x14-only, as Excel saves it.
+    sheet:
+      A1: 10
+      A2: 30
+      A3: 50
+      A4: 70
+      A5: 90
+    cf_blocks:
+      - sqref: "A1:A5"
+        rules:
+          - type: IconSet
+            priority: 1
+            icon_set:
+              name: Three_Stars
+              percent: true
+              reverse: false
+              thresholds:
+                - { type: Percent, value: "33", gte: true }
+                - { type: Percent, value: "67", gte: true }
+    range: "A1:A5"
+    expected:
+      cells:
+        - addr: A1
+          matches:
+            - kind: IconSet
+              priority: 1
+              icon_set_name: Three_Stars
+              icon_index: 0
+        - addr: A2
+          matches:
+            - kind: IconSet
+              priority: 1
+              icon_set_name: Three_Stars
+              icon_index: 0
+        - addr: A3
+          matches:
+            - kind: IconSet
+              priority: 1
+              icon_set_name: Three_Stars
+              icon_index: 1
+        - addr: A4
+          matches:
+            - kind: IconSet
+              priority: 1
+              icon_set_name: Three_Stars
+              icon_index: 2
+        - addr: A5
+          matches:
+            - kind: IconSet
+              priority: 1
+              icon_set_name: Three_Stars
+              icon_index: 2
+
+  - id: iconset_three_triangles_formula
+    description: |
+      IconSet (Three_Triangles) over A1:A5 = [10, 30, 50, 70, 90] with a
+      formula threshold $C$1 (C1 = 40, gte=true) and Number 70 (gte=false):
+      70 stays in the middle bucket. x14 only; the formula is written as
+      the cfvo's xm:f.
+    sheet:
+      A1: 10
+      A2: 30
+      A3: 50
+      A4: 70
+      A5: 90
+      C1: 40
+    cf_blocks:
+      - sqref: "A1:A5"
+        rules:
+          - type: IconSet
+            priority: 1
+            icon_set:
+              name: Three_Triangles
+              percent: false
+              reverse: false
+              thresholds:
+                - { type: Number, value: "$C$1", gte: true }
+                - { type: Number, value: "70", gte: false }
+    range: "A1:A5"
+    expected:
+      cells:
+        - addr: A1
+          matches:
+            - kind: IconSet
+              priority: 1
+              icon_set_name: Three_Triangles
+              icon_index: 0
+        - addr: A2
+          matches:
+            - kind: IconSet
+              priority: 1
+              icon_set_name: Three_Triangles
+              icon_index: 0
+        - addr: A3
+          matches:
+            - kind: IconSet
+              priority: 1
+              icon_set_name: Three_Triangles
+              icon_index: 1
+        - addr: A4
+          matches:
+            - kind: IconSet
+              priority: 1
+              icon_set_name: Three_Triangles
+              icon_index: 1
+        - addr: A5
+          matches:
+            - kind: IconSet
+              priority: 1
+              icon_set_name: Three_Triangles
+              icon_index: 2
+
+  - id: iconset_five_boxes_reverse
+    description: |
+      IconSet (Five_Boxes) over A1:A5 = [10, 30, 50, 70, 90] with
+      Percentile thresholds 25 / 50 / 75 / 100 (30 / 50 / 70 / 90), gte
+      off at 50, reversed. Unreversed buckets 0, 1, 1, 3, 4; reversed
+      4, 3, 3, 1, 0. x14 only.
+    sheet:
+      A1: 10
+      A2: 30
+      A3: 50
+      A4: 70
+      A5: 90
+    cf_blocks:
+      - sqref: "A1:A5"
+        rules:
+          - type: IconSet
+            priority: 1
+            icon_set:
+              name: Five_Boxes
+              percent: true
+              reverse: true
+              thresholds:
+                - { type: Percentile, value: "25", gte: true }
+                - { type: Percentile, value: "50", gte: false }
+                - { type: Percentile, value: "75", gte: true }
+                - { type: Percentile, value: "100", gte: true }
+    range: "A1:A5"
+    expected:
+      cells:
+        - addr: A1
+          matches:
+            - kind: IconSet
+              priority: 1
+              icon_set_name: Five_Boxes
+              icon_index: 4
+        - addr: A2
+          matches:
+            - kind: IconSet
+              priority: 1
+              icon_set_name: Five_Boxes
+              icon_index: 3
+        - addr: A3
+          matches:
+            - kind: IconSet
+              priority: 1
+              icon_set_name: Five_Boxes
+              icon_index: 3
+        - addr: A4
+          matches:
+            - kind: IconSet
+              priority: 1
+              icon_set_name: Five_Boxes
+              icon_index: 1
+        - addr: A5
+          matches:
+            - kind: IconSet
+              priority: 1
+              icon_set_name: Five_Boxes
+              icon_index: 0
+
   # ---------------------------------------------------------------------------
   # TimePeriod-equivalent cases. Excel's `timePeriod` rules read live
   # TODAY() at evaluation time, which makes deterministic golden capture

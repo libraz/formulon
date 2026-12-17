@@ -423,6 +423,105 @@
       "range": {"first_row": 0, "first_col": 0, "last_row": 4, "last_col": 0}
     },
     {
+      "id": "iconset_three_stars",
+      "description": "IconSet Three_Stars (x14 only) over A1:A5 = [10, 30, 50, 70, 90], percent thresholds 33/67.",
+      "sheet": [
+        {"row": 0, "col": 0, "kind": "number", "value": 10},
+        {"row": 1, "col": 0, "kind": "number", "value": 30},
+        {"row": 2, "col": 0, "kind": "number", "value": 50},
+        {"row": 3, "col": 0, "kind": "number", "value": 70},
+        {"row": 4, "col": 0, "kind": "number", "value": 90}
+      ],
+      "cf_blocks": [
+        {
+          "sqref": [{"first_row": 0, "first_col": 0, "last_row": 4, "last_col": 0}],
+          "rules": [
+            {
+              "type": "IconSet",
+              "priority": 1,
+              "icon_set": {
+                "name": "Three_Stars",
+                "percent": true,
+                "reverse": false,
+                "thresholds": [
+                  {"type": "Percent", "value": "33", "gte": true},
+                  {"type": "Percent", "value": "67", "gte": true}
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "range": {"first_row": 0, "first_col": 0, "last_row": 4, "last_col": 0}
+    },
+    {
+      "id": "iconset_three_triangles_formula",
+      "description": "IconSet Three_Triangles (x14 only) over A1:A5 = [10, 30, 50, 70, 90], num thresholds $C$1 (C1 = 40) and 70 with gte off.",
+      "sheet": [
+        {"row": 0, "col": 0, "kind": "number", "value": 10},
+        {"row": 1, "col": 0, "kind": "number", "value": 30},
+        {"row": 2, "col": 0, "kind": "number", "value": 50},
+        {"row": 3, "col": 0, "kind": "number", "value": 70},
+        {"row": 4, "col": 0, "kind": "number", "value": 90},
+        {"row": 0, "col": 2, "kind": "number", "value": 40}
+      ],
+      "cf_blocks": [
+        {
+          "sqref": [{"first_row": 0, "first_col": 0, "last_row": 4, "last_col": 0}],
+          "rules": [
+            {
+              "type": "IconSet",
+              "priority": 1,
+              "icon_set": {
+                "name": "Three_Triangles",
+                "percent": false,
+                "reverse": false,
+                "thresholds": [
+                  {"type": "Number", "value": "$C$1", "gte": true},
+                  {"type": "Number", "value": "70", "gte": false}
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "range": {"first_row": 0, "first_col": 0, "last_row": 4, "last_col": 0}
+    },
+    {
+      "id": "iconset_five_boxes_reverse",
+      "description": "IconSet Five_Boxes (x14 only, reversed) over A1:A5 = [10, 30, 50, 70, 90], percentile thresholds 25/50/75/100 with gte off at 50.",
+      "sheet": [
+        {"row": 0, "col": 0, "kind": "number", "value": 10},
+        {"row": 1, "col": 0, "kind": "number", "value": 30},
+        {"row": 2, "col": 0, "kind": "number", "value": 50},
+        {"row": 3, "col": 0, "kind": "number", "value": 70},
+        {"row": 4, "col": 0, "kind": "number", "value": 90}
+      ],
+      "cf_blocks": [
+        {
+          "sqref": [{"first_row": 0, "first_col": 0, "last_row": 4, "last_col": 0}],
+          "rules": [
+            {
+              "type": "IconSet",
+              "priority": 1,
+              "icon_set": {
+                "name": "Five_Boxes",
+                "percent": true,
+                "reverse": true,
+                "thresholds": [
+                  {"type": "Percentile", "value": "25", "gte": true},
+                  {"type": "Percentile", "value": "50", "gte": false},
+                  {"type": "Percentile", "value": "75", "gte": true},
+                  {"type": "Percentile", "value": "100", "gte": true}
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "range": {"first_row": 0, "first_col": 0, "last_row": 4, "last_col": 0}
+    },
+    {
       "id": "time_period_today_via_expression",
       "description": "TimePeriod=Today rewritten as Expression A1=46145; matches A1 only.",
       "sheet": [

@@ -119,6 +119,9 @@ std::optional<IconSetName> IconSetNameFromString(const std::string& s) {
       {"Five_ArrowsGray", IconSetName::Five_ArrowsGray},
       {"Five_Rating", IconSetName::Five_Rating},
       {"Five_Quarters", IconSetName::Five_Quarters},
+      {"Three_Stars", IconSetName::Three_Stars},
+      {"Three_Triangles", IconSetName::Three_Triangles},
+      {"Five_Boxes", IconSetName::Five_Boxes},
   };
   const auto it = kMap.find(s);
   if (it == kMap.end())
@@ -814,6 +817,62 @@ TEST(CfOracleSmoke, IconSetThreeArrows) {
       evaluate_cf_for_range(harness.sheet, MakeRange(0, 0, 4, 0), host).value();
 
   VerifyAgainstGolden("iconset_three_arrows", matches);
+}
+
+// ---------------------------------------------------------------------------
+// x14-only icon sets (3Stars, 3Triangles, 5Boxes) over A1:A5 = [10, 30, 50,
+// 70, 90]. Mirror cases_cf/cf_smoke.yaml :: iconset_three_stars,
+// iconset_three_triangles_formula and iconset_five_boxes_reverse.
+// ---------------------------------------------------------------------------
+
+void VerifyFiveValueIconSet(std::string_view case_id, IconSetSpec spec, std::optional<double> c1 = std::nullopt) {
+  CFOracleHarness harness;
+  const double values[] = {10.0, 30.0, 50.0, 70.0, 90.0};
+  for (std::uint32_t row = 0; row < 5; ++row) {
+    harness.sheet.set_cell_value(row, 0, Value::number(values[row]));
+  }
+  if (c1.has_value())
+    harness.sheet.set_cell_value(0, 2, Value::number(*c1));
+
+  ConditionalFormat block{};
+  block.sqref.push_back(MakeRange(0, 0, 4, 0));
+  CFRule rule;
+  rule.type = RuleType::IconSet;
+  rule.priority = 1;
+  rule.icon_set = std::move(spec);
+  block.rules.push_back(std::move(rule));
+  harness.sheet.mutable_conditional_formats().push_back(std::move(block));
+
+  const CFHost host = harness.MakeHost();
+  const std::vector<CFRangeCellMatches> matches =
+      evaluate_cf_for_range(harness.sheet, MakeRange(0, 0, 4, 0), host).value();
+  VerifyAgainstGolden(case_id, matches);
+}
+
+TEST(CfOracleSmoke, IconSetThreeStars) {
+  IconSetSpec spec;
+  spec.name = IconSetName::Three_Stars;
+  spec.thresholds = {{CfvoType::Percent, "33", true}, {CfvoType::Percent, "67", true}};
+  VerifyFiveValueIconSet("iconset_three_stars", std::move(spec));
+}
+
+TEST(CfOracleSmoke, IconSetThreeTrianglesFormulaThreshold) {
+  IconSetSpec spec;
+  spec.name = IconSetName::Three_Triangles;
+  spec.percent = false;
+  spec.thresholds = {{CfvoType::Number, "$C$1", true}, {CfvoType::Number, "70", false}};
+  VerifyFiveValueIconSet("iconset_three_triangles_formula", std::move(spec), 40.0);
+}
+
+TEST(CfOracleSmoke, IconSetFiveBoxesReverse) {
+  IconSetSpec spec;
+  spec.name = IconSetName::Five_Boxes;
+  spec.reverse = true;
+  spec.thresholds = {{CfvoType::Percentile, "25", true},
+                     {CfvoType::Percentile, "50", false},
+                     {CfvoType::Percentile, "75", true},
+                     {CfvoType::Percentile, "100", true}};
+  VerifyFiveValueIconSet("iconset_five_boxes_reverse", std::move(spec));
 }
 
 // ---------------------------------------------------------------------------
