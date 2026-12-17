@@ -170,7 +170,6 @@ struct EnteredRow {
   const char* typed;
   const char* stored;  // null: no stored form was captured, only the value
   Value expected;
-  bool value_known = true;  // false: the engine's value differs from the capture, so only the stored form is pinned
 };
 
 // Enters every row on sheet 0 (column D) and recalculates, then checks the stored text and the value.
@@ -192,10 +191,6 @@ void ExpectEnteredRows(Workbook& wb, const std::vector<EnteredRow>& rows) {
   row = 0;
   for (const EnteredRow& r : rows) {
     const Value v = wb.sheet(0).cell_at(row, 3)->cached_value;
-    if (!r.value_known) {
-      ++row;
-      continue;
-    }
     if (r.expected.is_error()) {
       ASSERT_TRUE(v.is_error()) << r.typed << " -> " << v.debug_to_string();
       EXPECT_EQ(v.as_error(), r.expected.as_error()) << r.typed;
@@ -254,8 +249,8 @@ TEST(LocalSheetQualifierThreeDName, AnEnteredSpanBeforeANameIsARangeOverNames) {
       {"=SUM(Nope:Sheet2!nm)", "=SUM(Nope:[0]!nm)", name},
       // result8.json.
       {"=SUM(A1:Sheet2!nm)", "=SUM(A1:[0]!nm)", Value::number(1.0)},
-      // result8.json: Excel gives #NAME?; the engine gives #VALUE! until the range walker resolves `[n]!name`.
-      {"=SUM(A1:Sheet9!nm)", "=SUM(A1:[Sheet9]!nm)", name, /*value_known=*/false},
+      // result8.json `SUM(A1:Sheet9!nm)`: the name through the uncached link is #NAME? before the books differ.
+      {"=SUM(A1:Sheet9!nm)", "=SUM(A1:[Sheet9]!nm)", name},
       {"=SUM(Nope:Sheet9!nm)", "=SUM(Nope:[Sheet9]!nm)", name},
       {"=SUM(Sheet1:'Sheet2'!snm)", "=SUM(Sheet1:Sheet2!snm)", name},
       {"=SUM(Sheet2:Sheet1!snm)", "=SUM(Sheet2:Sheet1!snm)", name},

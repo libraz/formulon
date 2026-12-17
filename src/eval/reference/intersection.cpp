@@ -365,11 +365,14 @@ bool resolve_range_endpoints(const parser::AstNode& range, Arena& arena, const F
                              std::uint32_t* out_left_col, std::uint32_t* out_bottom_row, std::uint32_t* out_right_col,
                              ErrorCode* out_err) {
   // Ends in different books make no range (#VALUE!), as `ref_range` rules for evaluated references; an operand
-  // before the other book's reference reports its own error first.
+  // before the other book's reference reports its own error first, and so does an other-book name that does not
+  // resolve (`A1:[1]!nm` through a link with no cache is #NAME?).
   const bool books_differ = spans_books(range);
   const auto other_book = [&](const parser::AstNode& operand) {
     if (books_differ && operand.kind() == parser::NodeKind::ExternalRef) {
-      *out_err = ErrorCode::Value;
+      const Value name =
+          operand.as_external_ref_name().empty() ? Value::blank() : eval_node(operand, arena, registry, ctx);
+      *out_err = name.is_error() ? name.as_error() : ErrorCode::Value;
       return true;
     }
     return false;
