@@ -1046,6 +1046,7 @@ def _write_provenance(
         "case_count": sum(item["case_count"] for item in inventory),
         "all_suites_same_capture": True,
         "suite_inventory": inventory,
+        "model_derived": _MODEL_DERIVED,
         "reason": "CF goldens captured by the manifest-selected Mac Excel 365 target.",
         "source": "tools/oracle/cf_oracle_gen.py",
     }
@@ -1054,6 +1055,13 @@ def _write_provenance(
         json.dumps(provenance, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
     )
+
+
+# Golden fields computed by cf_visual_semantics rather than read from Excel.
+_MODEL_DERIVED = {
+    "fields": ["bar_length_pct", "bar_axis_position_pct"],
+    "check": "model-derived, cross-checked against PDF bar widths at 1-pt resolution",
+}
 
 
 def main() -> int:

@@ -34,6 +34,13 @@
       "capture_id": "mac-365-ja_JP:Microsoft Excel for Mac 16.115.2:ja-JP:2026-12-17T06:41:43Z"
     }
   ],
+  "model_derived": {
+    "fields": [
+      "bar_length_pct",
+      "bar_axis_position_pct"
+    ],
+    "check": "model-derived, cross-checked against PDF bar widths at 1-pt resolution"
+  },
   "reason": "CF goldens captured by the manifest-selected Mac Excel 365 target.",
   "source": "tools/oracle/cf_oracle_gen.py"
 }
