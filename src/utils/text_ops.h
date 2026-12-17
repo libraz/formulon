@@ -93,6 +93,9 @@ void append_utf8_codepoint(std::string& out, std::uint32_t codepoint);
 /// as text read from a file can.
 bool contains_lone_surrogate(std::string_view text) noexcept;
 
+/// Replaces each lone surrogate's 3-byte form in `text` with U+0020.
+void replace_lone_surrogates_with_space(std::string& text);
+
 /// Result of decoding the first UTF-8 codepoint in a byte sequence.
 /// `valid` is false when `text` is empty or the leading bytes form a
 /// malformed / truncated sequence.

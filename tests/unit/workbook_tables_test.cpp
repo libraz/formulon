@@ -349,6 +349,22 @@ TEST(WorkbookTables, SetTablesRegistersFormulasReadBeforeTheirTable) {
   EXPECT_EQ(At(wb, 2, 3), Value::text("Region"));
 }
 
+// Mac Excel opens a lone surrogate in a column name as U+0020 and leaves the header cell alone.
+TEST(WorkbookTables, SetTablesSpellsALoneSurrogateInAColumnNameAsASpace) {
+  Workbook wb = Workbook::create();
+  const std::string header = "a\xED\xA0\xBD";
+  ASSERT_TRUE(wb.set_cell_value(0, 0, 0, Value::text(header)));
+  TableMetadata table = make_table("T", "A1:B3", 2);
+  table.columns[0].name = header;
+  table.columns[1].name = "b\xF0\x9F\x98\x80";
+  std::vector<TableMetadata> tables;
+  tables.push_back(std::move(table));
+  wb.set_tables(std::move(tables));
+  EXPECT_EQ(wb.tables()[0].columns[0].name, "a ");
+  EXPECT_EQ(wb.tables()[0].columns[1].name, "b\xF0\x9F\x98\x80");
+  EXPECT_EQ(At(wb, 0, 0), Value::text(header));
+}
+
 TEST(WorkbookTables, ThisRowReferenceFollowsItsOwnRow) {
   Workbook wb = Workbook::create();
   FillSales(wb);

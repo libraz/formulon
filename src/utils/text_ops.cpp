@@ -165,6 +165,17 @@ bool contains_lone_surrogate(std::string_view text) noexcept {
   return false;
 }
 
+void replace_lone_surrogates_with_space(std::string& text) {
+  std::size_t out = 0;
+  for (std::size_t i = 0; i < text.size(); ++out) {
+    const bool lone = static_cast<unsigned char>(text[i]) == 0xEDu && i + 2U < text.size() &&
+                      (static_cast<unsigned char>(text[i + 1U]) & 0xE0u) == 0xA0u;
+    text[out] = lone ? ' ' : text[i];
+    i += lone ? 3U : 1U;
+  }
+  text.resize(out);
+}
+
 std::uint32_t decode_utf8_step(std::string_view text, std::size_t i, std::size_t* out_bytes) noexcept {
   // Pre-bounds check: callers (e.g. the byte-mode wildcard matcher) may
   // probe positions past the end. Returning U+FFFD with a zero-byte

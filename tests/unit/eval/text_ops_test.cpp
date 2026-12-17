@@ -248,6 +248,16 @@ TEST(TextOpsLoneSurrogate, FindsTheThreeByteSurrogateFormOnly) {
   EXPECT_TRUE(contains_lone_surrogate("\xED\xBF\xBFz"));
 }
 
+TEST(TextOpsLoneSurrogate, ReplacesEachLoneSurrogateWithASpace) {
+  std::string text =
+      "a\xED\xA0\xBD\xED\xB8\x80\xF0\x9F\x98\x80\xED\x9F\xBF"
+      "b";
+  replace_lone_surrogates_with_space(text);
+  EXPECT_EQ(text,
+            "a  \xF0\x9F\x98\x80\xED\x9F\xBF"
+            "b");
+}
+
 // ---------------------------------------------------------------------------
 // decode_first_utf8_codepoint
 // ---------------------------------------------------------------------------

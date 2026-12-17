@@ -48,6 +48,7 @@
 #include "utils/name_syntax.h"
 #include "utils/status_macros.h"
 #include "utils/strings.h"
+#include "utils/text_ops.h"
 #include "value.h"
 #include "workbook.h"
 #include "workbook_formula_index.h"
@@ -416,6 +417,12 @@ void Workbook::set_tables(std::vector<TableMetadata> tables) {
     for (const TableMetadata& table : *list) {
       names.push_back(table.name);
       names.push_back(table.display_name);
+    }
+  }
+  // Excel opens a lone surrogate in a column name as U+0020; the header cell keeps it.
+  for (TableMetadata& table : tables) {
+    for (TableColumn& column : table.columns) {
+      replace_lone_surrogates_with_space(column.name);
     }
   }
   tables_ = std::move(tables);
