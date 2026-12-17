@@ -2377,5 +2377,32 @@ TEST(PivotItemKey, SameItemKeyAgreesWithItemKeyEquality) {
   EXPECT_GT(equal_pairs, static_cast<int>(values.size()) * 4);
 }
 
+TEST(PivotRefresh, MergedAwayCellsReadBlankAndTopLeftKeepsItsValue) {
+  Workbook wb = Book();
+  ASSERT_TRUE(static_cast<bool>(wb.add_merge(kDataSheet, MergeRange{1U, 0U, 2U, 0U})));
+  // Reaches past the source's last row and right column, so only its in-range cells count.
+  ASSERT_TRUE(static_cast<bool>(wb.add_merge(kDataSheet, MergeRange{5U, 1U, 6U, 1U})));
+  ASSERT_TRUE(static_cast<bool>(wb.add_merge(kDataSheet, MergeRange{0U, 2U, 0U, 3U})));
+  ASSERT_TRUE(static_cast<bool>(wb.add_merge(kDataSheet, MergeRange{3U, 1U, 4U, 2U})));
+  const Expected<void, Error> refreshed = Refresh(wb);
+  ASSERT_TRUE(static_cast<bool>(refreshed)) << refreshed.error().message;
+  const PivotCache& cache = *wb.find_pivot_cache(kCacheId);
+  ASSERT_EQ(cache.records().size(), 5U);
+  EXPECT_EQ(cache.fields()[kAmt].name, "Amt");
+  const auto at = [&cache](std::size_t record, std::size_t field) {
+    return pivot::cell_value(cache, cache.records()[record], field);
+  };
+  EXPECT_EQ(at(0U, 0U).as_text(), "North");
+  EXPECT_TRUE(at(1U, 0U).is_blank());
+  EXPECT_EQ(at(2U, 0U).as_text(), "East");
+  EXPECT_EQ(at(2U, 1U).as_text(), "A");
+  EXPECT_TRUE(at(2U, kAmt).is_blank());
+  EXPECT_TRUE(at(3U, 1U).is_blank());
+  EXPECT_TRUE(at(3U, kAmt).is_blank());
+  EXPECT_EQ(at(3U, 0U).as_text(), "North");
+  EXPECT_EQ(at(4U, 1U).as_text(), "A");
+  EXPECT_EQ(at(4U, kAmt).as_number(), 500.0);
+}
+
 }  // namespace
 }  // namespace formulon

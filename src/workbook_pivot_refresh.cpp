@@ -60,19 +60,31 @@ pivot::RefreshSource read_source(const Workbook& wb, const Sheet& sheet, const M
   pivot::RefreshSource source;
   source.columns = rect.last_col - rect.first_col + 1U;
   source.rows = rect.last_row - rect.first_row;
-  std::vector<MergeRange> merges;
-  for (const MergeRange& merge : sheet.merges()) {
-    if (intersects(normalized(merge), rect)) {
-      merges.push_back(normalized(merge));
+  // Row-major over `rect`, header row included; empty when no merge reaches it.
+  std::vector<bool> covered_mask;
+  for (const MergeRange& raw : sheet.merges()) {
+    const MergeRange merge = normalized(raw);
+    if (!intersects(merge, rect)) {
+      continue;
     }
-  }
-  const auto covered = [&merges](std::uint32_t row, std::uint32_t col) {
-    for (const MergeRange& merge : merges) {
-      if (contains(merge, row, col) && (row != merge.first_row || col != merge.first_col)) {
-        return true;
+    if (covered_mask.empty()) {
+      covered_mask.assign(static_cast<std::size_t>(rect.last_row - rect.first_row + 1U) * source.columns, false);
+    }
+    const std::uint32_t top = std::max(merge.first_row, rect.first_row);
+    const std::uint32_t bottom = std::min(merge.last_row, rect.last_row);
+    const std::uint32_t left = std::max(merge.first_col, rect.first_col);
+    const std::uint32_t right = std::min(merge.last_col, rect.last_col);
+    for (std::uint32_t row = top; row <= bottom; ++row) {
+      for (std::uint32_t col = left; col <= right; ++col) {
+        if (row != merge.first_row || col != merge.first_col) {
+          covered_mask[static_cast<std::size_t>(row - rect.first_row) * source.columns + (col - rect.first_col)] = true;
+        }
       }
     }
-    return false;
+  }
+  const auto covered = [&covered_mask, &rect, columns = source.columns](std::uint32_t row, std::uint32_t col) {
+    return !covered_mask.empty() &&
+           covered_mask[static_cast<std::size_t>(row - rect.first_row) * columns + (col - rect.first_col)];
   };
   const StylesTable& styles = wb.styles();
   const ExcelProfile profile = wb.excel_profile();
