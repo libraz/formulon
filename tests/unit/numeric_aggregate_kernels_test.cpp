@@ -172,9 +172,9 @@ TEST(NumericAggregateKernels, InsufficientOrNullGetterInputsRetainDiv0Errors) {
   probe.values = {std::nullopt, 4.0};
   const NumericInputView one_value = view_for(probe);
   ASSERT_TRUE(run_average(one_value));
-  EXPECT_DOUBLE_EQ(run_average(one_value).value(), 4.0);
+  EXPECT_EQ(run_average(one_value).value(), 4.0);
   ASSERT_TRUE(run_variance(one_value, /*sample=*/false));
-  EXPECT_DOUBLE_EQ(run_variance(one_value, /*sample=*/false).value(), 0.0);
+  EXPECT_EQ(run_variance(one_value, /*sample=*/false).value(), 0.0);
 
   const NumericInputView null_getter{nullptr, 2U, nullptr};
   EXPECT_EQ(run_average(null_getter).error(), ErrorCode::Div0);

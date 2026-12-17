@@ -75,7 +75,7 @@ bool HasCycleMark(const std::vector<eval::CellNodeId>& cells, eval::CellNodeId c
 void ExpectNumberAt(const Workbook& wb, At at, double want, const char* what) {
   const Value v = At_(wb, at);
   ASSERT_TRUE(v.is_number()) << what << " -> " << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_number(), want) << what;
+  EXPECT_EQ(v.as_number(), want) << what;
 }
 
 TEST(DynamicReferenceRecalc, ReferenceOnlyFunctionsOnTheirOwnCellAreNotCircular) {

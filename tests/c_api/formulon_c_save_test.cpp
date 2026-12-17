@@ -174,7 +174,7 @@ TEST(FormulonCApi, SaveLoadRoundTrip) {
   fm_value_t a1{};
   ASSERT_EQ(fm_sheet_get_value(loaded.handle, 0, 0, 0, &a1), 0);
   EXPECT_EQ(a1.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(a1.u.number, 7.0);
+  EXPECT_EQ(a1.u.number, 7.0);
 }
 // A save commits what it changes in the workbook before writing, so a second
 // save of the same workbook writes the first one's bytes.
@@ -283,7 +283,7 @@ TEST(FormulonCApi, SaveExXlsbProducesLoadableXlsbContainer) {
   fm_value_t v{};
   ASSERT_EQ(fm_sheet_get_value(loaded.handle, 0, 0, 0, &v), 0);
   EXPECT_EQ(v.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(v.u.number, 42.0);
+  EXPECT_EQ(v.u.number, 42.0);
 }
 TEST(FormulonCApi, SaveWithDiagnosticsReportsTheXlsbCountersAndLeavesTheXlsxOnesZero) {
   WorkbookGuard wb;
@@ -589,7 +589,7 @@ TEST(FormulonCApi, LoadRoutesXlsbBytesToXlsbReader) {
   fm_value_t v{};
   ASSERT_EQ(fm_sheet_get_value(loaded.handle, 0, 0, 0, &v), 0);
   EXPECT_EQ(v.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(v.u.number, 123.5);
+  EXPECT_EQ(v.u.number, 123.5);
 }
 TEST(FormulonCApi, SaveLoadFormulaTextResult) {
   WorkbookGuard wb;

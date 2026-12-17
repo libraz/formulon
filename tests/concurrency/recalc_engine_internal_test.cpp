@@ -137,7 +137,7 @@ TEST(RecalcEngineInternal, SequentialMarkDirtyRecalcAlternationTSanClean) {
     ASSERT_TRUE(static_cast<bool>(wb.recalc_parallel(default_registry(), cfg, nullptr)));
     Value a10 = StoredValue(wb, 0, 9U, 0U);
     ASSERT_TRUE(a10.is_number()) << "iter " << i;
-    EXPECT_DOUBLE_EQ(a10.as_number(), static_cast<double>(i) + 9.0);
+    EXPECT_EQ(a10.as_number(), static_cast<double>(i) + 9.0);
   }
 }
 
@@ -250,7 +250,7 @@ TEST(RecalcEngineInternal, IterativeOptionsMutationRaceFree) {
   ASSERT_TRUE(static_cast<bool>(wb.recalc_parallel(default_registry(), cfg, nullptr)));
   Value a1 = StoredValue(wb, 0, 0, 0);
   ASSERT_TRUE(a1.is_number());
-  EXPECT_DOUBLE_EQ(a1.as_number(), 0.0);
+  EXPECT_EQ(a1.as_number(), 0.0);
 
   // Second pass: enable iterative calc, re-dirty, observe convergence
   // attempt (the cycle does not converge, but the path through the

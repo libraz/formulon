@@ -92,7 +92,7 @@ void ExpectStylesXml(const pugi::xml_document& doc, const Captured& c, double bo
   EXPECT_EQ(font_count, c.phonetic_size != 0 ? 2U : 1U);
 
   const pugi::xml_node font0 = Nth(fonts, "font", 0);
-  EXPECT_DOUBLE_EQ(font0.child("sz").attribute("val").as_double(), body_size);
+  EXPECT_EQ(font0.child("sz").attribute("val").as_double(), body_size);
   EXPECT_STREQ(font0.child("color").attribute("theme").value(), "1");
   EXPECT_STREQ(font0.child("name").attribute("val").value(), c.font_name);
   EXPECT_STREQ(font0.child("family").attribute("val").value(), "2");
@@ -105,7 +105,7 @@ void ExpectStylesXml(const pugi::xml_document& doc, const Captured& c, double bo
 
   if (c.phonetic_size != 0) {
     const pugi::xml_node font1 = Nth(fonts, "font", 1);
-    EXPECT_DOUBLE_EQ(font1.child("sz").attribute("val").as_double(), c.phonetic_size);
+    EXPECT_EQ(font1.child("sz").attribute("val").as_double(), c.phonetic_size);
     EXPECT_STREQ(font1.child("name").attribute("val").value(), c.font_name);
     EXPECT_STREQ(font1.child("family").attribute("val").value(), "2");
     EXPECT_EQ(font1.child("charset").attribute("val").as_int(), c.charset);
@@ -133,9 +133,9 @@ void ExpectStylesXml(const pugi::xml_document& doc, const Captured& c, double bo
 void ExpectSheetXml(const pugi::xml_document& doc, const Captured& c, bool mac, double row_height) {
   const pugi::xml_node ws = doc.child("worksheet");
   const pugi::xml_node fmt = ws.child("sheetFormatPr");
-  EXPECT_DOUBLE_EQ(fmt.attribute("defaultRowHeight").as_double(), row_height);
+  EXPECT_EQ(fmt.attribute("defaultRowHeight").as_double(), row_height);
   if (mac) {
-    EXPECT_DOUBLE_EQ(fmt.attribute("baseColWidth").as_double(), 10.0);
+    EXPECT_EQ(fmt.attribute("baseColWidth").as_double(), 10.0);
   } else {
     EXPECT_FALSE(fmt.attribute("baseColWidth"));
   }
@@ -158,12 +158,12 @@ void ExpectSheetXml(const pugi::xml_document& doc, const Captured& c, bool mac, 
 
   const pugi::xml_node margins = ws.child("pageMargins");
   ASSERT_TRUE(margins);
-  EXPECT_DOUBLE_EQ(margins.attribute("left").as_double(), c.margin_lr);
-  EXPECT_DOUBLE_EQ(margins.attribute("right").as_double(), c.margin_lr);
-  EXPECT_DOUBLE_EQ(margins.attribute("top").as_double(), c.margin_tb);
-  EXPECT_DOUBLE_EQ(margins.attribute("bottom").as_double(), c.margin_tb);
-  EXPECT_DOUBLE_EQ(margins.attribute("header").as_double(), c.margin_hf);
-  EXPECT_DOUBLE_EQ(margins.attribute("footer").as_double(), c.margin_hf);
+  EXPECT_EQ(margins.attribute("left").as_double(), c.margin_lr);
+  EXPECT_EQ(margins.attribute("right").as_double(), c.margin_lr);
+  EXPECT_EQ(margins.attribute("top").as_double(), c.margin_tb);
+  EXPECT_EQ(margins.attribute("bottom").as_double(), c.margin_tb);
+  EXPECT_EQ(margins.attribute("header").as_double(), c.margin_hf);
+  EXPECT_EQ(margins.attribute("footer").as_double(), c.margin_hf);
 }
 
 void ExpectWorkbookXmlSheetName(const pugi::xml_document& doc, const Captured& c) {
@@ -179,7 +179,7 @@ void ExpectReloaded(const Workbook& wb, const Captured& c) {
   if (c.phonetic_size != 0) {
     ASSERT_EQ(styles.fonts.size(), 2U);
     EXPECT_EQ(styles.fonts[1].name, c.font_name);
-    EXPECT_DOUBLE_EQ(styles.fonts[1].size, c.phonetic_size);
+    EXPECT_EQ(styles.fonts[1].size, c.phonetic_size);
     EXPECT_EQ(styles.fonts[1].charset, c.charset);
     EXPECT_EQ(styles.fonts[1].scheme, 2U);
   } else {
@@ -301,7 +301,7 @@ TEST(NewWorkbookDefaults, CreateIsUnchanged) {
   const Workbook wb = Workbook::create();
   ASSERT_EQ(wb.styles().fonts.size(), 1U);
   EXPECT_EQ(wb.styles().fonts[0].name, "Calibri");
-  EXPECT_DOUBLE_EQ(wb.styles().fonts[0].size, 11.0);
+  EXPECT_EQ(wb.styles().fonts[0].size, 11.0);
   EXPECT_EQ(wb.styles().fonts[0].scheme, 0U);
   EXPECT_EQ(wb.styles().cell_styles[0].name, "Normal");
   EXPECT_EQ(wb.sheet(0).name(), "Sheet1");

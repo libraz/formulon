@@ -164,7 +164,7 @@ TEST(BuiltinsRandBetween, HugeIntegralSingletonsArePreserved) {
                              std::pair<std::string_view, double>("=RANDBETWEEN(-1e20,-1e20)", -1e20)}) {
     const Value v = EvalSource(sample.first);
     ASSERT_TRUE(v.is_number()) << sample.first;
-    EXPECT_DOUBLE_EQ(v.as_number(), sample.second) << sample.first;
+    EXPECT_EQ(v.as_number(), sample.second) << sample.first;
   }
 }
 
@@ -190,7 +190,7 @@ TEST(BuiltinsRandBetween, Int64BoundaryInputsStayFiniteAndIntegral) {
     ASSERT_TRUE(v.is_number());
     const double x = v.as_number();
     EXPECT_TRUE(std::isfinite(x));
-    EXPECT_DOUBLE_EQ(x, sample.first);
+    EXPECT_EQ(x, sample.first);
     EXPECT_EQ(std::trunc(x), x);
   }
 }

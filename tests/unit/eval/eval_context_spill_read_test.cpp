@@ -168,7 +168,7 @@ TEST(EvalContextSpillRead, CrossCellFormulaSeesPhantom) {
   ASSERT_NE(root, nullptr);
   const Value c1_value = evaluate(*root, eval_arena, registry, c1_ctx);
   ASSERT_TRUE(c1_value.is_number());
-  EXPECT_DOUBLE_EQ(c1_value.as_number(), 20.0);
+  EXPECT_EQ(c1_value.as_number(), 20.0);
 }
 
 // ---------------------------------------------------------------------------

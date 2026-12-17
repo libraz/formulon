@@ -30,7 +30,7 @@ inline Workbook ColumnOfTen() {
 
 inline void ExpectNumber(const Value& v, double expected, std::string_view formula) {
   ASSERT_TRUE(v.is_number()) << formula;
-  EXPECT_DOUBLE_EQ(v.as_number(), expected) << formula;
+  EXPECT_EQ(v.as_number(), expected) << formula;
 }
 
 inline void ExpectText(const Value& v, std::string_view expected, std::string_view formula) {

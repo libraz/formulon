@@ -66,7 +66,7 @@ TEST(FormulonCApiStyles, AddFontGrowsTable) {
   fm_font_t out{};
   ASSERT_EQ(fm_workbook_get_font_at(wb.handle, idx, &out), 0);
   EXPECT_STREQ(out.name, "Arial");
-  EXPECT_DOUBLE_EQ(out.size_pt, 12.0);
+  EXPECT_EQ(out.size_pt, 12.0);
   EXPECT_EQ(out.color.argb, 0xFF112233U);
   EXPECT_EQ(out.bold, 1);
 }
@@ -494,7 +494,7 @@ TEST(FormulonCApiStyles, CellFontWithoutAStatedSizeTakesTheNormalFontSize) {
   ASSERT_EQ(fm_workbook_add_font(wb.handle, &unsized, &index), 0) << fm_get_last_error_message();
   fm_font_t read{};
   ASSERT_EQ(fm_workbook_get_font_at(wb.handle, index, &read), 0);
-  EXPECT_DOUBLE_EQ(read.size_pt, 14.0);
+  EXPECT_EQ(read.size_pt, 14.0);
   EXPECT_NE(read.has_size_pt, 0);
 
   fm_font_t stated = unsized;
@@ -516,7 +516,7 @@ TEST(FormulonCApiStyles, SetDefaultFontWithoutAStatedSizeKeepsTheCurrentSize) {
   ASSERT_EQ(fm_workbook_set_default_font(wb.handle, &renamed), 0) << fm_get_last_error_message();
   fm_font_t read{};
   ASSERT_EQ(fm_workbook_get_font_at(wb.handle, 0, &read), 0);
-  EXPECT_DOUBLE_EQ(read.size_pt, 14.0);
+  EXPECT_EQ(read.size_pt, 14.0);
   EXPECT_STREQ(read.name, "Courier New");
 }
 
@@ -542,7 +542,7 @@ TEST(FormulonCApiStyles, CellFontWithANullNameTakesTheNormalFontName) {
   ASSERT_EQ(fm_workbook_set_default_font(wb.handle, &resized), 0);
   ASSERT_EQ(fm_workbook_get_font_at(wb.handle, 0, &read), 0);
   EXPECT_STREQ(read.name, "Arial");
-  EXPECT_DOUBLE_EQ(read.size_pt, 20.0);
+  EXPECT_EQ(read.size_pt, 20.0);
 }
 
 TEST(FormulonCApiStyles, CellFontWithNoColourReadsBackWithoutOne) {

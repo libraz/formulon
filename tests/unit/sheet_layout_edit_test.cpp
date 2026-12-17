@@ -35,7 +35,7 @@ TEST(SheetLayoutEdit, InsertKeepsRowOrderAndTheFirstDuplicate) {
 
   EXPECT_EQ(Rows(layout), (std::vector<std::uint32_t>{2U, 5U, 7U, 9U}));
   ASSERT_NE(find_row_override(layout, 7U), nullptr);
-  EXPECT_DOUBLE_EQ(find_row_override(layout, 7U)->height, 7.0);
+  EXPECT_EQ(find_row_override(layout, 7U)->height, 7.0);
   EXPECT_EQ(find_row_override(layout, 6U), nullptr);
 }
 
@@ -104,7 +104,7 @@ TEST(SheetLayoutEdit, NullStyleCaptureRejectsBeforeChangingSheet) {
     ASSERT_FALSE(static_cast<bool>(restored));
     EXPECT_EQ(restored.error().code, FormulonErrorCode::kInvalidArgument);
     ASSERT_NE(wb.sheet(0U).cell_at(2U, 3U), nullptr);
-    EXPECT_DOUBLE_EQ(wb.sheet(0U).cell_at(2U, 3U)->cached_value.as_number(), 42.0);
+    EXPECT_EQ(wb.sheet(0U).cell_at(2U, 3U)->cached_value.as_number(), 42.0);
     ASSERT_EQ(wb.sheet(0U).layout().row_overrides.size(), rows_before.size());
     EXPECT_EQ(wb.sheet(0U).layout().row_overrides[0].row, rows_before[0].row);
     EXPECT_EQ(wb.sheet(0U).layout().row_overrides[0].style_xf, rows_before[0].style_xf);

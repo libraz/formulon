@@ -62,7 +62,7 @@ TEST(BroadcastBinop, ColumnTimesRowIsOuterProduct) {
   const double expected[6] = {10, 20, 20, 40, 30, 60};
   for (std::size_t i = 0; i < 6; ++i) {
     ASSERT_TRUE(r->cells[i].is_number()) << "cell " << i;
-    EXPECT_DOUBLE_EQ(r->cells[i].as_number(), expected[i]) << "cell " << i;
+    EXPECT_EQ(r->cells[i].as_number(), expected[i]) << "cell " << i;
   }
 }
 
@@ -79,7 +79,7 @@ TEST(BroadcastBinop, RowVectorPlusColumnVectorBroadcasts) {
   const double expected[6] = {11, 12, 13, 21, 22, 23};
   for (std::size_t i = 0; i < 6; ++i) {
     ASSERT_TRUE(r->cells[i].is_number()) << "cell " << i;
-    EXPECT_DOUBLE_EQ(r->cells[i].as_number(), expected[i]) << "cell " << i;
+    EXPECT_EQ(r->cells[i].as_number(), expected[i]) << "cell " << i;
   }
 }
 
@@ -94,8 +94,8 @@ TEST(BroadcastBinop, MismatchedNonUnitAxisPadsWithNA) {
   const ArrayValue* r = out.as_array();
   ASSERT_EQ(r->rows, 1U);
   ASSERT_EQ(r->cols, 3U);
-  EXPECT_DOUBLE_EQ(r->cells[0].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(r->cells[1].as_number(), 4.0);
+  EXPECT_EQ(r->cells[0].as_number(), 2.0);
+  EXPECT_EQ(r->cells[1].as_number(), 4.0);
   ASSERT_TRUE(r->cells[2].is_error());
   EXPECT_EQ(r->cells[2].as_error(), ErrorCode::NA);
 }
@@ -110,9 +110,9 @@ TEST(BroadcastBinop, EqualShapesAreElementwise) {
   const ArrayValue* r = out.as_array();
   ASSERT_EQ(r->rows, 3U);
   ASSERT_EQ(r->cols, 1U);
-  EXPECT_DOUBLE_EQ(r->cells[0].as_number(), 20.0);
-  EXPECT_DOUBLE_EQ(r->cells[1].as_number(), 300.0);
-  EXPECT_DOUBLE_EQ(r->cells[2].as_number(), 4000.0);
+  EXPECT_EQ(r->cells[0].as_number(), 20.0);
+  EXPECT_EQ(r->cells[1].as_number(), 300.0);
+  EXPECT_EQ(r->cells[2].as_number(), 4000.0);
 }
 
 TEST(BroadcastBinop, ScalarBroadcastsAcrossArray) {
@@ -126,7 +126,7 @@ TEST(BroadcastBinop, ScalarBroadcastsAcrossArray) {
   ASSERT_EQ(r->cols, 2U);
   const double expected[4] = {6, 7, 8, 9};
   for (std::size_t i = 0; i < 4; ++i) {
-    EXPECT_DOUBLE_EQ(r->cells[i].as_number(), expected[i]) << "cell " << i;
+    EXPECT_EQ(r->cells[i].as_number(), expected[i]) << "cell " << i;
   }
 }
 

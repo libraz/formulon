@@ -151,12 +151,12 @@ TEST(SubtotalFilterHidden, RegionSums) {
     }
     ASSERT_NE(found, nullptr);
     const Workbook wb = Build(*found);
-    EXPECT_DOUBLE_EQ(Eval(wb, "=SUBTOTAL(9,B2:B21)"), s.in9) << s.name;
-    EXPECT_DOUBLE_EQ(Eval(wb, "=SUBTOTAL(109,B2:B21)"), s.in109) << s.name;
-    EXPECT_DOUBLE_EQ(Eval(wb, "=SUBTOTAL(9,B23:B30)"), s.out9) << s.name;
-    EXPECT_DOUBLE_EQ(Eval(wb, "=SUBTOTAL(109,B23:B30)"), s.out109) << s.name;
-    EXPECT_DOUBLE_EQ(Eval(wb, "=SUBTOTAL(9,B1:B30)"), s.all9) << s.name;
-    EXPECT_DOUBLE_EQ(Eval(wb, "=SUBTOTAL(109,B1:B30)"), s.all109) << s.name;
+    EXPECT_EQ(Eval(wb, "=SUBTOTAL(9,B2:B21)"), s.in9) << s.name;
+    EXPECT_EQ(Eval(wb, "=SUBTOTAL(109,B2:B21)"), s.in109) << s.name;
+    EXPECT_EQ(Eval(wb, "=SUBTOTAL(9,B23:B30)"), s.out9) << s.name;
+    EXPECT_EQ(Eval(wb, "=SUBTOTAL(109,B23:B30)"), s.out109) << s.name;
+    EXPECT_EQ(Eval(wb, "=SUBTOTAL(9,B1:B30)"), s.all9) << s.name;
+    EXPECT_EQ(Eval(wb, "=SUBTOTAL(109,B1:B30)"), s.all109) << s.name;
   }
 }
 

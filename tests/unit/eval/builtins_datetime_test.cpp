@@ -153,13 +153,13 @@ TEST(DateTimeDate, NegativeMonthSubtracts) {
 TEST(DateTimeDate, Year9999Accepted) {
   const Value v = EvalSource("=DATE(9999, 12, 31)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2958465.0);
+  EXPECT_EQ(v.as_number(), 2958465.0);
 }
 
 TEST(DateTimeDate, DayOverflowNormalisesToUpperEndpoint) {
   const Value v = EvalSource("=DATE(9999, 11, 61)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2958465.0);
+  EXPECT_EQ(v.as_number(), 2958465.0);
 }
 
 TEST(DateTimeDate, DayOverflowPastUpperEndpointIsNum) {
@@ -171,11 +171,11 @@ TEST(DateTimeDate, DayOverflowPastUpperEndpointIsNum) {
 TEST(DateTimeDate, NegativeDayNormalisesToLowerBoundary) {
   const Value serial_one = EvalSource("=DATE(1901, 1, -364)");
   ASSERT_TRUE(serial_one.is_number());
-  EXPECT_DOUBLE_EQ(serial_one.as_number(), 1.0);
+  EXPECT_EQ(serial_one.as_number(), 1.0);
 
   const Value serial_zero = EvalSource("=DATE(1901, 1, -365)");
   ASSERT_TRUE(serial_zero.is_number());
-  EXPECT_DOUBLE_EQ(serial_zero.as_number(), 0.0);
+  EXPECT_EQ(serial_zero.as_number(), 0.0);
 }
 
 TEST(DateTimeDate, Year10000Rejected) {
@@ -203,7 +203,7 @@ TEST(DateTimeDate, NonNumericYearPropagatesValueError) {
 TEST(DateTimeTime, NoonIsHalf) {
   const Value v = EvalSource("=TIME(12, 0, 0)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.5);
+  EXPECT_EQ(v.as_number(), 0.5);
 }
 
 TEST(DateTimeTime, OneSecond) {
@@ -304,9 +304,9 @@ TEST(DateTimeUpperEndpoint, AcceptsFinalDayTimeFraction) {
   ASSERT_TRUE(year.is_number());
   ASSERT_TRUE(month.is_number());
   ASSERT_TRUE(day.is_number());
-  EXPECT_DOUBLE_EQ(year.as_number(), 9999.0);
-  EXPECT_DOUBLE_EQ(month.as_number(), 12.0);
-  EXPECT_DOUBLE_EQ(day.as_number(), 31.0);
+  EXPECT_EQ(year.as_number(), 9999.0);
+  EXPECT_EQ(month.as_number(), 12.0);
+  EXPECT_EQ(day.as_number(), 31.0);
 }
 
 TEST(DateTimeUpperEndpoint, RejectsExactNextDay) {

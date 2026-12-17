@@ -348,7 +348,7 @@ TEST(WorkbookSheetOpsCApi, DeleteRejectsCountPastSheetBoundWithoutMutatingCells)
   fm_value_t value{};
   ASSERT_EQ(fm_sheet_get_value(wb.handle, 0, 1, 1, &value), 0);
   EXPECT_EQ(value.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(value.u.number, 42.0);
+  EXPECT_EQ(value.u.number, 42.0);
 }
 
 TEST(WorkbookSheetOpsCApi, InsertRowsAndColumnsShiftCells) {
@@ -362,7 +362,7 @@ TEST(WorkbookSheetOpsCApi, InsertRowsAndColumnsShiftCells) {
   fm_value_t value{};
   ASSERT_EQ(fm_sheet_get_value(wb.handle, 0, 3, 2, &value), 0);  // C4
   EXPECT_EQ(value.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(value.u.number, 42.0);
+  EXPECT_EQ(value.u.number, 42.0);
 }
 
 TEST(WorkbookSheetOpsCApi, EmptyMetadataListsExposeTheirCAbiContracts) {
@@ -400,7 +400,7 @@ TEST(WorkbookSheetOpsCApi, RenameAndRemoveRewriteFormulaThroughPublicPath) {
   ASSERT_NE(formula, nullptr);
   EXPECT_STREQ(formula, "=Delta!A1");
   EXPECT_EQ(cached.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(cached.u.number, 42.0);
+  EXPECT_EQ(cached.u.number, 42.0);
 
   ASSERT_EQ(fm_workbook_remove_sheet(wb.handle, 2), 0);
   ASSERT_EQ(fm_sheet_get_cell_at(wb.handle, 0, 0, &row, &col, &formula, &cached), 0);
@@ -470,11 +470,11 @@ TEST(WorkbookSheetOpsCApi, StructuralEditsTakeAnInclusiveSpan) {
   ASSERT_EQ(fm_sheet_insert_columns(wb.handle, 0, 0, 1), 0);   // two columns open at column 0
   fm_value_t value{};
   ASSERT_EQ(fm_sheet_get_value(wb.handle, 0, 8, 7, &value), 0);
-  EXPECT_DOUBLE_EQ(value.u.number, 7.0);
+  EXPECT_EQ(value.u.number, 7.0);
   ASSERT_EQ(fm_sheet_delete_rows(wb.handle, 0, 1, 3), 0);
   ASSERT_EQ(fm_sheet_delete_columns(wb.handle, 0, 0, 1), 0);
   ASSERT_EQ(fm_sheet_get_value(wb.handle, 0, 5, 5, &value), 0);
-  EXPECT_DOUBLE_EQ(value.u.number, 7.0);
+  EXPECT_EQ(value.u.number, 7.0);
 }
 
 TEST(WorkbookSheetOpsCApi, StructuralEditsRejectAnEmptySpanOrOneBeyondTheSheet) {

@@ -182,7 +182,7 @@ TEST(FormulonCApi, TableMutationsReindexStructuredRefDependents) {
   fm_value_t v{};
   ASSERT_EQ(fm_sheet_get_value(wb.handle, 0, 0, 3, &v), 0);
   ASSERT_EQ(v.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(v.u.number, 30.0);
+  EXPECT_EQ(v.u.number, 30.0);
 
   // Widen the table to include a new data row and update it; the formula's
   // pinned rectangle must be re-derived from the new `ref`, not left
@@ -192,7 +192,7 @@ TEST(FormulonCApi, TableMutationsReindexStructuredRefDependents) {
   ASSERT_EQ(fm_workbook_recalc(wb.handle), 0);
   ASSERT_EQ(fm_sheet_get_value(wb.handle, 0, 0, 3, &v), 0);
   ASSERT_EQ(v.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(v.u.number, 35.0) << "table_update must reindex the formula onto the widened range";
+  EXPECT_EQ(v.u.number, 35.0) << "table_update must reindex the formula onto the widened range";
 
   // Removing the table invalidates the reference outright; the stale 35.0
   // must not survive as a silently-uncomputed cached value.

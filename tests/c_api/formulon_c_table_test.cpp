@@ -438,7 +438,7 @@ TEST(FormulonCApiTable, ColumnTotalsWriteTheTotalsRowCells) {
   ASSERT_EQ(fm_workbook_recalc(wb.handle), 0);
   fm_value_t total = Value(wb.handle, 3, 1);
   ASSERT_EQ(total.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(total.u.number, 30.0);
+  EXPECT_EQ(total.u.number, 30.0);
   fm_value_t label = Value(wb.handle, 3, 0);
   ASSERT_EQ(label.kind, FM_VALUE_KIND_TEXT);
   EXPECT_STREQ(label.u.text, "Total");
@@ -550,7 +550,7 @@ TEST(FormulonCApiTable, CustomTotalsFormulaRoundTrips) {
   ASSERT_EQ(fm_workbook_recalc(reloaded.handle), 0);
   const fm_value_t v = Value(reloaded.handle, 3, 1);
   ASSERT_EQ(v.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(v.u.number, 60.0);
+  EXPECT_EQ(v.u.number, 60.0);
 }
 
 TEST(FormulonCApiTable, TurningTheTotalsRowOnRestoresItsCells) {
@@ -614,10 +614,10 @@ TEST(FormulonCApiTable, TotalsFormulaEscapesSpecialColumnNames) {
   ASSERT_EQ(fm_workbook_recalc(wb.handle), 0);
   fm_value_t v = Value(wb.handle, 2, 0);
   ASSERT_EQ(v.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(v.u.number, 4.0);
+  EXPECT_EQ(v.u.number, 4.0);
   v = Value(wb.handle, 2, 1);
   ASSERT_EQ(v.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(v.u.number, 5.0);
+  EXPECT_EQ(v.u.number, 5.0);
 }
 
 TEST(FormulonCApiTable, RenameRewritesStructuredReferences) {
@@ -650,10 +650,10 @@ TEST(FormulonCApiTable, RenameRewritesStructuredReferences) {
   ASSERT_EQ(fm_workbook_recalc(wb.handle), 0);
   fm_value_t v = Value(wb.handle, 0, 3);
   ASSERT_EQ(v.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(v.u.number, 32.0);
+  EXPECT_EQ(v.u.number, 32.0);
   v = Value(wb.handle, 2, 3);
   ASSERT_EQ(v.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(v.u.number, 60.0);
+  EXPECT_EQ(v.u.number, 60.0);
 
   ASSERT_EQ(fm_sheet_rename_table(wb.handle, 0, 0, "RevenueShown"), 0);
   EXPECT_EQ(Formula(wb.handle, 0, 3), "=SUM(RevenueShown[Amount])+COUNTA(RevenueShown[Product])");
@@ -669,7 +669,7 @@ TEST(FormulonCApiTable, RenameRewritesStructuredReferences) {
   ASSERT_EQ(fm_workbook_recalc(reloaded.handle), 0);
   v = Value(reloaded.handle, 0, 3);
   ASSERT_EQ(v.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(v.u.number, 32.0);
+  EXPECT_EQ(v.u.number, 32.0);
 }
 
 fm_dxf_t FillDxf() {
@@ -1980,9 +1980,9 @@ TEST(FormulonCApiTable, ColumnPatchSetsTheCalculatedFormulaAndFillsTheColumn) {
   EXPECT_EQ(Formula(wb.handle, 3, 2), "=A4*10");
   EXPECT_EQ(Formula(wb.handle, 4, 2), "=A5*10");
   ASSERT_EQ(fm_workbook_recalc(wb.handle), 0);
-  EXPECT_DOUBLE_EQ(Number(wb.handle, 2, 2), 10.0);
-  EXPECT_DOUBLE_EQ(Number(wb.handle, 3, 2), 20.0);
-  EXPECT_DOUBLE_EQ(Number(wb.handle, 4, 2), 30.0);
+  EXPECT_EQ(Number(wb.handle, 2, 2), 10.0);
+  EXPECT_EQ(Number(wb.handle, 3, 2), 20.0);
+  EXPECT_EQ(Number(wb.handle, 4, 2), 30.0);
   EXPECT_FALSE(ReadColumn(wb.handle, 0).has_calc);
   EXPECT_FALSE(ReadColumn(wb.handle, 1).has_calc);
   EXPECT_EQ(Value(wb.handle, 1, 2).kind, FM_VALUE_KIND_TEXT) << "the header cell is not part of the fill";
@@ -2011,11 +2011,11 @@ TEST(FormulonCApiTable, ColumnPatchCalculatedFormulaAcceptsEveryInputForm) {
   CreateCalcTable(wb);
   ASSERT_EQ(SetTableColumnCalculatedFormula(wb.handle, 0, 0, 2, "=$A$3*10"), 0);
   ASSERT_EQ(fm_workbook_recalc(wb.handle), 0);
-  EXPECT_DOUBLE_EQ(Number(wb.handle, 4, 2), 10.0) << "an absolute reference stays on A3 in every row";
+  EXPECT_EQ(Number(wb.handle, 4, 2), 10.0) << "an absolute reference stays on A3 in every row";
   ASSERT_EQ(SetTableColumnCalculatedFormula(wb.handle, 0, 0, 2, "=[@a]*10"), 0);
   ASSERT_EQ(fm_workbook_recalc(wb.handle), 0);
-  EXPECT_DOUBLE_EQ(Number(wb.handle, 2, 2), 10.0);
-  EXPECT_DOUBLE_EQ(Number(wb.handle, 4, 2), 30.0);
+  EXPECT_EQ(Number(wb.handle, 2, 2), 10.0);
+  EXPECT_EQ(Number(wb.handle, 4, 2), 30.0);
 }
 
 TEST(FormulonCApiTable, ColumnPatchClearingTheCalculatedFormulaLeavesTheCells) {
@@ -2028,7 +2028,7 @@ TEST(FormulonCApiTable, ColumnPatchClearingTheCalculatedFormulaLeavesTheCells) {
   EXPECT_EQ(Formula(wb.handle, 3, 2), "=A4*10");
   EXPECT_EQ(Formula(wb.handle, 4, 2), "=A5*10");
   ASSERT_EQ(fm_workbook_recalc(wb.handle), 0);
-  EXPECT_DOUBLE_EQ(Number(wb.handle, 4, 2), 30.0);
+  EXPECT_EQ(Number(wb.handle, 4, 2), 30.0);
   EXPECT_EQ(ExtractZipEntry(Save(wb.handle), "xl/tables/table1.xml").find("calculatedColumnFormula"),
             std::string::npos);
 }
@@ -2055,7 +2055,7 @@ TEST(FormulonCApiTable, ColumnPatchRefusesUnusableCalculatedFormulasWithoutChang
   EXPECT_FALSE(ReadColumn(wb.handle, 2).has_calc);
   const fm_value_t kept = Value(wb.handle, 3, 2);
   ASSERT_EQ(kept.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(kept.u.number, 99.0);
+  EXPECT_EQ(kept.u.number, 99.0);
   EXPECT_EQ(Formula(wb.handle, 2, 2), "");
 }
 
@@ -2128,7 +2128,7 @@ TEST(FormulonCApiTable, ColumnPatchReapplyingTheSameCalculatedFormulaKeepsConsta
   ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 3, 2, 99.0), 0);
   ASSERT_EQ(SetTableColumnCalculatedFormula(wb.handle, 0, 0, 2, "=A3*10"), 0);
   EXPECT_EQ(Value(wb.handle, 3, 2).kind, FM_VALUE_KIND_NUMBER) << "the same formula is no change";
-  EXPECT_DOUBLE_EQ(Value(wb.handle, 3, 2).u.number, 99.0);
+  EXPECT_EQ(Value(wb.handle, 3, 2).u.number, 99.0);
   ASSERT_EQ(SetTableColumnCalculatedFormula(wb.handle, 0, 0, 2, "=A$3*10"), 0);
   EXPECT_EQ(Formula(wb.handle, 3, 2), "=A$3*10") << "a different formula fills every data cell";
   EXPECT_EQ(ReadColumn(wb.handle, 2).calc, "=A$3*10");
@@ -2553,8 +2553,8 @@ TEST(FormulonCApiTable, CalculatedColumnAndTotalsRoundTripThroughXlsx) {
   }
   EXPECT_EQ(Formula(reloaded.handle, 5, 1), "=SUBTOTAL(109,[b])");
   ASSERT_EQ(fm_workbook_recalc(reloaded.handle), 0);
-  EXPECT_DOUBLE_EQ(Number(reloaded.handle, 4, 2), 30.0);
-  EXPECT_DOUBLE_EQ(Number(reloaded.handle, 5, 1), 60.0);
+  EXPECT_EQ(Number(reloaded.handle, 4, 2), 30.0);
+  EXPECT_EQ(Number(reloaded.handle, 5, 1), 60.0);
   // The reloaded column still behaves as a calculated column: a one-cell write keeps it.
   ASSERT_EQ(fm_sheet_set_number(reloaded.handle, 0, 3, 2, 7.0), 0);
   EXPECT_EQ(ReadColumn(reloaded.handle, 2).calc, "=A3*10");
@@ -2577,7 +2577,7 @@ TEST(FormulonCApiTable, CalculatedColumnAndTotalsRoundTripThroughXlsb) {
   EXPECT_EQ(Formula(reloaded.handle, 4, 2), "=A5*10");
   EXPECT_EQ(Formula(reloaded.handle, 5, 1), "=SUBTOTAL(109,[b])");
   ASSERT_EQ(fm_workbook_recalc(reloaded.handle), 0);
-  EXPECT_DOUBLE_EQ(Number(reloaded.handle, 5, 1), 60.0);
+  EXPECT_EQ(Number(reloaded.handle, 5, 1), 60.0);
 }
 
 }  // namespace

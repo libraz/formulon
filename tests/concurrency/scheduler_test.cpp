@@ -86,7 +86,7 @@ TEST(Scheduler, ParallelIterativeProgressCallbackCanAbort) {
   // does. Three halvings toward the fixed point 1000 give 500, 750, 875.
   const Value value = StoredValue(wb, 0U, 0U, 0U);
   ASSERT_TRUE(value.is_number()) << "an aborted solve must retain the last approximation";
-  EXPECT_DOUBLE_EQ(value.as_number(), 875.0);
+  EXPECT_EQ(value.as_number(), 875.0);
 }
 
 TEST(Scheduler, IterativeProgressCallbackRunsOnCallerThread) {
@@ -161,8 +161,8 @@ TEST(CycleObserver, ParallelMatchesSerial) {
   const Value frozen_reader = wp.serial.sheet(0U).resolve_cell_value(0U, 3U);
   ASSERT_TRUE(frozen_spill_child.is_number()) << frozen_spill_child.debug_to_string();
   ASSERT_TRUE(frozen_reader.is_number()) << frozen_reader.debug_to_string();
-  EXPECT_DOUBLE_EQ(frozen_spill_child.as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(frozen_reader.as_number(), 2.0);
+  EXPECT_EQ(frozen_spill_child.as_number(), 2.0);
+  EXPECT_EQ(frozen_reader.as_number(), 2.0);
 
   const Value h1 = StoredValue(wp.serial, 0U, 0U, 7U);
   const Value g3 = StoredValue(wp.serial, 0U, 2U, 6U);
@@ -260,8 +260,8 @@ TEST(CycleObserver, DynamicCycleFoundInALaterWaveMatchesSerial) {
   const Value parallel_reader = wp.parallel.sheet(0U).resolve_cell_value(0U, 4U);
   ASSERT_TRUE(serial_reader.is_number()) << serial_reader.debug_to_string();
   ASSERT_TRUE(parallel_reader.is_number()) << parallel_reader.debug_to_string();
-  EXPECT_DOUBLE_EQ(serial_reader.as_number(), 5.0);
-  EXPECT_DOUBLE_EQ(parallel_reader.as_number(), 5.0);
+  EXPECT_EQ(serial_reader.as_number(), 5.0);
+  EXPECT_EQ(parallel_reader.as_number(), 5.0);
   EXPECT_EQ(CycleMarks(wp.serial), CycleMarks(wp.parallel));
   EXPECT_EQ(CycleMarks(wp.serial),
             (std::vector<CellNodeId>{CellNodeId{0U, 0U, 0U}, CellNodeId{0U, 0U, 3U}, CellNodeId{0U, 0U, 4U}}));

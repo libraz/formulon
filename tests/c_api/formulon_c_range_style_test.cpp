@@ -122,7 +122,7 @@ TEST(FormulonCApiRangeStyle, RowSelectionCrossesStyledColumns) {
     EXPECT_EQ(Effective(wb, row, 2U), Eff(kSourceCell, 7U)) << row;
   }
   EXPECT_EQ(Effective(wb, 5U, 2U), Eff(kSourceColumn, 2U));
-  EXPECT_DOUBLE_EQ(CellAt(wb, 3U, 2U)->cached_value.as_number(), 1.0);
+  EXPECT_EQ(CellAt(wb, 3U, 2U)->cached_value.as_number(), 1.0);
   size_t rows = 0;
   ASSERT_EQ(fm_sheet_get_row_layout_count(wb.handle, 0, &rows), 0);
   EXPECT_EQ(rows, 3U);
@@ -350,7 +350,7 @@ TEST(FormulonCApiRangeStyle, SnapshotRestoresPriorInheritance) {
     ASSERT_EQ(fm_sheet_get_row_layout_count(wb.handle, 0, &rows), 0);
     EXPECT_EQ(rows, 1U);
     EXPECT_EQ(CellAt(wb, 9U, 1U)->formula_text, "=1+2");
-    EXPECT_DOUBLE_EQ(CellAt(wb, 9U, 1U)->cached_value.as_number(), 3.0);
+    EXPECT_EQ(CellAt(wb, 9U, 1U)->cached_value.as_number(), 3.0);
   }
 }
 
@@ -498,7 +498,7 @@ TEST(FormulonCApiRangeStyle, RemapsSparseWholeSheetOwnersOnce) {
   EXPECT_EQ(OwnXf(wb, 1U, 0U), 2);
   EXPECT_TRUE(CellAt(wb, 2U, 2U)->has_explicit_xf);
   EXPECT_EQ(CellAt(wb, 2U, 2U)->xf_index, 0U);
-  EXPECT_DOUBLE_EQ(CellAt(wb, 2U, 2U)->cached_value.as_number(), 4.0);
+  EXPECT_EQ(CellAt(wb, 2U, 2U)->cached_value.as_number(), 4.0);
   size_t cells = 0;
   ASSERT_EQ(fm_sheet_get_cell_count(wb.handle, 0, &cells), 0);
   EXPECT_EQ(cells, 3U);

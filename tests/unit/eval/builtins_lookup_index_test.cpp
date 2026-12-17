@@ -25,7 +25,7 @@ TEST(BuiltinsIndex, ColumnRangeRowSelects) {
   wb.sheet(0).set_cell_value(4, 0, Value::number(50.0));
   const Value v = EvalSourceIn("=INDEX(A1:A5, 3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 30.0);
+  EXPECT_EQ(v.as_number(), 30.0);
 }
 
 TEST(BuiltinsIndex, RowRangeSoleIndexPicksColumn) {
@@ -36,7 +36,7 @@ TEST(BuiltinsIndex, RowRangeSoleIndexPicksColumn) {
   }
   const Value v = EvalSourceIn("=INDEX(A1:E1, 4)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 40.0);
+  EXPECT_EQ(v.as_number(), 40.0);
 }
 
 TEST(BuiltinsIndex, TwoDimensionalRowAndColumn) {
@@ -49,13 +49,13 @@ TEST(BuiltinsIndex, TwoDimensionalRowAndColumn) {
   }
   const Value v = EvalSourceIn("=INDEX(A1:C3, 2, 3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 6.0);  // row 2, col 3 -> cell (1,2) -> 1*3+2+1 = 6
+  EXPECT_EQ(v.as_number(), 6.0);  // row 2, col 3 -> cell (1,2) -> 1*3+2+1 = 6
 }
 
 TEST(BuiltinsIndex, ArrayLiteralUsesSharedRangeMaterialization) {
   const Value v = EvalSource("=INDEX({1,2;3,4},2,1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsIndex, OutOfBoundsRowIsRefError) {
@@ -100,9 +100,9 @@ TEST(BuiltinsIndex, ZeroRowOn2DRangeSpillsColumn) {
   EXPECT_EQ(v.as_array_rows(), 3U);
   EXPECT_EQ(v.as_array_cols(), 1U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 2.0);  // (0,1)
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 5.0);  // (1,1)
-  EXPECT_DOUBLE_EQ(cells[2].as_number(), 8.0);  // (2,1)
+  EXPECT_EQ(cells[0].as_number(), 2.0);  // (0,1)
+  EXPECT_EQ(cells[1].as_number(), 5.0);  // (1,1)
+  EXPECT_EQ(cells[2].as_number(), 8.0);  // (2,1)
 }
 
 TEST(BuiltinsIndex, ZeroColOn2DRangeSpillsRow) {
@@ -120,9 +120,9 @@ TEST(BuiltinsIndex, ZeroColOn2DRangeSpillsRow) {
   EXPECT_EQ(v.as_array_rows(), 1U);
   EXPECT_EQ(v.as_array_cols(), 3U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 4.0);  // (1,0)
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 5.0);  // (1,1)
-  EXPECT_DOUBLE_EQ(cells[2].as_number(), 6.0);  // (1,2)
+  EXPECT_EQ(cells[0].as_number(), 4.0);  // (1,0)
+  EXPECT_EQ(cells[1].as_number(), 5.0);  // (1,1)
+  EXPECT_EQ(cells[2].as_number(), 6.0);  // (1,2)
 }
 
 TEST(BuiltinsIndex, TwoArg2DReferenceRowOnlyIsRefError) {
@@ -151,8 +151,8 @@ TEST(BuiltinsIndex, ZeroBothOn2DRangeSpillsWholeArray) {
   EXPECT_EQ(v.as_array_rows(), 2U);
   EXPECT_EQ(v.as_array_cols(), 2U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(cells[3].as_number(), 4.0);
+  EXPECT_EQ(cells[0].as_number(), 1.0);
+  EXPECT_EQ(cells[3].as_number(), 4.0);
 }
 
 TEST(BuiltinsIndex, ZeroRowWithColumnOmittedSpillsAnArrayButNotAReference) {
@@ -172,7 +172,7 @@ TEST(BuiltinsIndex, ZeroRowWithColumnOmittedSpillsAnArrayButNotAReference) {
   ASSERT_TRUE(array_literal.is_array());
   EXPECT_EQ(array_literal.as_array_rows(), 2U);
   EXPECT_EQ(array_literal.as_array_cols(), 2U);
-  EXPECT_DOUBLE_EQ(array_literal.as_array_cells()[3].as_number(), 4.0);
+  EXPECT_EQ(array_literal.as_array_cells()[3].as_number(), 4.0);
 }
 
 TEST(BuiltinsIndex, ZeroColOutOfRangeColumnIsRefError) {
@@ -199,8 +199,8 @@ TEST(BuiltinsIndex, ColumnVectorZeroSpillsVector) {
   EXPECT_EQ(v.as_array_rows(), 3U);
   EXPECT_EQ(v.as_array_cols(), 1U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 10.0);
-  EXPECT_DOUBLE_EQ(cells[2].as_number(), 30.0);
+  EXPECT_EQ(cells[0].as_number(), 10.0);
+  EXPECT_EQ(cells[2].as_number(), 30.0);
 }
 
 TEST(BuiltinsIndex, SingleCellRefAsArray) {
@@ -225,7 +225,7 @@ TEST(BuiltinsIndex, CrossSheetTwoDimensionalRange) {
   }
   const Value v = EvalSourceIn("=INDEX(Data!A1:C3, 3, 2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 32.0);
+  EXPECT_EQ(v.as_number(), 32.0);
 }
 
 TEST(BuiltinsIndex, NonCoercibleIndexIsValueError) {
@@ -253,8 +253,8 @@ TEST(BuiltinsIndex, ArrayRowSelectorWithScalarColumn) {
   wb.sheet(0).set_cell_value(2, 4, Value::number(32.0));
   const Value v = EvalSourceIn("=INDEX(D1:E3,A1:A2,2)", wb, wb.sheet(0));
   ExpectArrayShape(v, 2U, 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 12.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 32.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 12.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 32.0);
 }
 
 TEST(BuiltinsIndex, ScalarRowWithArrayColumnSelector) {
@@ -269,8 +269,8 @@ TEST(BuiltinsIndex, ScalarRowWithArrayColumnSelector) {
   wb.sheet(0).set_cell_value(2, 4, Value::number(32.0));
   const Value v = EvalSourceIn("=INDEX(D1:E3,2,A1:B1)", wb, wb.sheet(0));
   ExpectArrayShape(v, 1U, 2U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 21.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 22.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 21.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 22.0);
 }
 
 TEST(BuiltinsIndex, ArrayRowAndColumnSelectorsBroadcastOuter) {
@@ -289,12 +289,12 @@ TEST(BuiltinsIndex, ArrayRowAndColumnSelectorsBroadcastOuter) {
   const Value v = EvalSourceIn("=INDEX(E1:F3,A1:A3,B1:C1)", wb, wb.sheet(0));
   ExpectArrayShape(v, 3U, 2U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 11.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 12.0);
-  EXPECT_DOUBLE_EQ(cells[2].as_number(), 21.0);
-  EXPECT_DOUBLE_EQ(cells[3].as_number(), 22.0);
-  EXPECT_DOUBLE_EQ(cells[4].as_number(), 31.0);
-  EXPECT_DOUBLE_EQ(cells[5].as_number(), 32.0);
+  EXPECT_EQ(cells[0].as_number(), 11.0);
+  EXPECT_EQ(cells[1].as_number(), 12.0);
+  EXPECT_EQ(cells[2].as_number(), 21.0);
+  EXPECT_EQ(cells[3].as_number(), 22.0);
+  EXPECT_EQ(cells[4].as_number(), 31.0);
+  EXPECT_EQ(cells[5].as_number(), 32.0);
 }
 
 TEST(BuiltinsIndex, UnequalVerticalSelectorsFillNA) {
@@ -312,8 +312,8 @@ TEST(BuiltinsIndex, UnequalVerticalSelectorsFillNA) {
   wb.sheet(0).set_cell_value(2, 5, Value::number(32.0));
   const Value v = EvalSourceIn("=INDEX(E1:F3,A1:A3,B1:B2)", wb, wb.sheet(0));
   ExpectArrayShape(v, 3U, 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 11.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 22.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 11.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 22.0);
   ASSERT_TRUE(v.as_array_cells()[2].is_error());
   EXPECT_EQ(v.as_array_cells()[2].as_error(), ErrorCode::NA);
 }
@@ -331,7 +331,7 @@ TEST(BuiltinsIndex, ArraySelectorBoundsAndErrorAreLaneLocal) {
   wb.sheet(0).set_cell_value(2, 4, Value::number(32.0));
   const Value v = EvalSourceIn("=INDEX(D1:E3,A1:A3,1)", wb, wb.sheet(0));
   ExpectArrayShape(v, 3U, 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 11.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 11.0);
   ASSERT_TRUE(v.as_array_cells()[1].is_error());
   EXPECT_EQ(v.as_array_cells()[1].as_error(), ErrorCode::Ref);
   ASSERT_TRUE(v.as_array_cells()[2].is_error());
@@ -341,15 +341,15 @@ TEST(BuiltinsIndex, ArraySelectorBoundsAndErrorAreLaneLocal) {
 TEST(BuiltinsIndex, ArrayRowZeroSelectsTheFirstRow) {
   const Value v = EvalSource("=INDEX({11,12;21,22},{0;2},1)");
   ExpectArrayShape(v, 2U, 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 11.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 21.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 11.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 21.0);
 }
 
 TEST(BuiltinsIndex, ArrayColumnZeroSelectsTheFirstColumn) {
   const Value v = EvalSource("=INDEX({11,12;21,22},1,{0,2})");
   ExpectArrayShape(v, 1U, 2U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 11.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 12.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 11.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 12.0);
 }
 
 // Two-argument INDEX over a single cell selects that cell for a lifted 0 as
@@ -357,8 +357,8 @@ TEST(BuiltinsIndex, ArrayColumnZeroSelectsTheFirstColumn) {
 TEST(BuiltinsIndex, LiftedZeroOnASingleCellArraySelectsTheCell) {
   const Value v = EvalSource("=INDEX({5},{0,1})");
   ExpectArrayShape(v, 1U, 2U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 5.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 5.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 5.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 5.0);
 }
 
 TEST(BuiltinsIndex, LiftedZeroOnASingleCellReferenceSelectsTheCell) {
@@ -366,12 +366,12 @@ TEST(BuiltinsIndex, LiftedZeroOnASingleCellReferenceSelectsTheCell) {
   wb.sheet(0).set_cell_value(0, 0, Value::number(5.0));
   const Value across = EvalSourceIn("=INDEX(A1,{0,1})", wb, wb.sheet(0));
   ExpectArrayShape(across, 1U, 2U);
-  EXPECT_DOUBLE_EQ(across.as_array_cells()[0].as_number(), 5.0);
-  EXPECT_DOUBLE_EQ(across.as_array_cells()[1].as_number(), 5.0);
+  EXPECT_EQ(across.as_array_cells()[0].as_number(), 5.0);
+  EXPECT_EQ(across.as_array_cells()[1].as_number(), 5.0);
   const Value down = EvalSourceIn("=INDEX(A1,{0;1})", wb, wb.sheet(0));
   ExpectArrayShape(down, 2U, 1U);
-  EXPECT_DOUBLE_EQ(down.as_array_cells()[0].as_number(), 5.0);
-  EXPECT_DOUBLE_EQ(down.as_array_cells()[1].as_number(), 5.0);
+  EXPECT_EQ(down.as_array_cells()[0].as_number(), 5.0);
+  EXPECT_EQ(down.as_array_cells()[1].as_number(), 5.0);
 }
 
 // Row vector D1:G1 = 10..40 and block D3:G5 holding 10 * row + column.
@@ -390,41 +390,41 @@ TEST(BuiltinsIndex, LiftedZeroRowOnRowVectorSelectsTheCell) {
   Workbook wb = IndexZeroSelectorBook();
   const Value v = EvalSourceIn("=INDEX(D1:G1,{0},2)", wb, wb.sheet(0));
   ExpectArrayShape(v, 1U, 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 20.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 20.0);
 }
 
 TEST(BuiltinsIndex, TwoArgumentLiftedZeroOnRowVectorSelectsTheFirstCell) {
   Workbook wb = IndexZeroSelectorBook();
   const Value v = EvalSourceIn("=INDEX(D1:G1,{2,0})", wb, wb.sheet(0));
   ExpectArrayShape(v, 1U, 2U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 20.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 10.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 20.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 10.0);
 }
 
 TEST(BuiltinsIndex, LiftedZeroRowWithColumnArrayOnRowVector) {
   Workbook wb = IndexZeroSelectorBook();
   const Value v = EvalSourceIn("=INDEX(D1:G1,{0},{2,3})", wb, wb.sheet(0));
   ExpectArrayShape(v, 1U, 2U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 20.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 30.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 20.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 30.0);
 }
 
 TEST(BuiltinsIndex, LiftedZeroOnBlockSelectsOneAndStaysOneByOne) {
   Workbook wb = IndexZeroSelectorBook();
   const Value row = EvalSourceIn("=INDEX(D3:G5,{0},2)", wb, wb.sheet(0));
   ExpectArrayShape(row, 1U, 1U);
-  EXPECT_DOUBLE_EQ(row.as_array_cells()[0].as_number(), 12.0);
+  EXPECT_EQ(row.as_array_cells()[0].as_number(), 12.0);
   const Value col = EvalSourceIn("=INDEX(D3:G5,2,{0})", wb, wb.sheet(0));
   ExpectArrayShape(col, 1U, 1U);
-  EXPECT_DOUBLE_EQ(col.as_array_cells()[0].as_number(), 21.0);
+  EXPECT_EQ(col.as_array_cells()[0].as_number(), 21.0);
 }
 
 TEST(BuiltinsIndex, LiftedZeroAndOneRowsOnBlockAgree) {
   Workbook wb = IndexZeroSelectorBook();
   const Value v = EvalSourceIn("=INDEX(D3:G5,{0;1},{2})", wb, wb.sheet(0));
   ExpectArrayShape(v, 2U, 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 12.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 12.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 12.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 12.0);
 }
 
 TEST(BuiltinsIndex, ArraySelectorErrorPrecedesColumnErrorPerLane) {
@@ -464,7 +464,7 @@ TEST(BuiltinsIndex, ArraySelectorReferenceBlankCountsInCountA) {
   wb.sheet(0).set_cell_value(2, 3, Value::number(3.0));
   const Value v = EvalSourceIn("=COUNTA(INDEX(A1:A3,D1:D3))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 // Excel near-integer snap, sub-integer index handling, array index
@@ -500,8 +500,8 @@ TEST(BuiltinsIndex, WholeColumnPicksMatchTheBoundedReference) {
     wb.sheet(0).set_cell_value(r, 0, Value::number(static_cast<double>(r + 1)));
     wb.sheet(0).set_cell_value(r, 1, Value::number(10.0 * static_cast<double>(r + 1)));
   }
-  EXPECT_DOUBLE_EQ(EvalNumber("=INDEX(A:B,2,2)", wb), 20.0);
-  EXPECT_DOUBLE_EQ(EvalNumber("=INDEX(A:A,3)", wb), 3.0);
+  EXPECT_EQ(EvalNumber("=INDEX(A:B,2,2)", wb), 20.0);
+  EXPECT_EQ(EvalNumber("=INDEX(A:A,3)", wb), 3.0);
   const Value beyond = EvalSourceIn("=ISBLANK(INDEX(A:A,500))", wb, wb.sheet(0));
   ASSERT_TRUE(beyond.is_boolean()) << beyond.debug_to_string();
   EXPECT_TRUE(beyond.as_boolean());
@@ -509,15 +509,15 @@ TEST(BuiltinsIndex, WholeColumnPicksMatchTheBoundedReference) {
   // A picked whole column reads as the spelled column does.
   Value v = EvalSourceIn("=INDEX(A:B,0,2)", wb, wb.sheet(0));
   ExpectArrayShape(v, 1048576U, 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[2].as_number(), 30.0);
+  EXPECT_EQ(v.as_array_cells()[2].as_number(), 30.0);
   v = EvalSourceIn("=B:B", wb, wb.sheet(0));
   ExpectArrayShape(v, 1048576U, 1U);
   v = EvalSourceIn("=INDEX(A:B,3,0)", wb, wb.sheet(0));
   ExpectArrayShape(v, 1U, 2U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 30.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 30.0);
   v = EvalSourceIn("=INDEX(A:A,{1;3})", wb, wb.sheet(0));
   ExpectArrayShape(v, 2U, 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 3.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 3.0);
 }
 
 // A row number alone over a column array that is not a reference picks a 1x1 array (TYPE 64); a row
@@ -539,23 +539,23 @@ TEST(BuiltinsIndex, RowAloneOverAColumnArrayIsAOneCellArray) {
   for (const auto& c : cases) {
     const Value v = EvalSourceIn(c.source, wb, wb.sheet(0));
     ASSERT_TRUE(v.is_number()) << c.source << ": " << v.debug_to_string();
-    EXPECT_DOUBLE_EQ(v.as_number(), c.type) << c.source;
+    EXPECT_EQ(v.as_number(), c.type) << c.source;
   }
   const Value ref = EvalSourceIn("=ISREF(INDEX(SEQUENCE(3),2))", wb, wb.sheet(0));
   ASSERT_TRUE(ref.is_boolean());
   EXPECT_FALSE(ref.as_boolean());
   const Value picked = EvalSourceIn("=INDEX({1;2;3},2)", wb, wb.sheet(0));
   ExpectArrayShape(picked, 1U, 1U);
-  EXPECT_DOUBLE_EQ(picked.as_array_cells()[0].as_number(), 2.0);
+  EXPECT_EQ(picked.as_array_cells()[0].as_number(), 2.0);
 }
 
 TEST(BuiltinsIndex, ColumnSnapsNearIntegerUp) {
   const Workbook wb = SnapWorkbook();
-  EXPECT_DOUBLE_EQ(EvalNumber("=INDEX(A1:C1,1,1.9999999)", wb), 20.0);
-  EXPECT_DOUBLE_EQ(EvalNumber("=INDEX(A1:C1,1,1.99999977)", wb), 20.0);
-  EXPECT_DOUBLE_EQ(EvalNumber("=INDEX(A1:C1,1,1.999999761)", wb), 10.0);
-  EXPECT_DOUBLE_EQ(EvalNumber("=INDEX(A1:C1,1,1.5)", wb), 10.0);
-  EXPECT_DOUBLE_EQ(EvalNumber("=INDEX({1;2;3},1.9999999,1)", wb), 2.0);
+  EXPECT_EQ(EvalNumber("=INDEX(A1:C1,1,1.9999999)", wb), 20.0);
+  EXPECT_EQ(EvalNumber("=INDEX(A1:C1,1,1.99999977)", wb), 20.0);
+  EXPECT_EQ(EvalNumber("=INDEX(A1:C1,1,1.999999761)", wb), 10.0);
+  EXPECT_EQ(EvalNumber("=INDEX(A1:C1,1,1.5)", wb), 10.0);
+  EXPECT_EQ(EvalNumber("=INDEX({1;2;3},1.9999999,1)", wb), 2.0);
 }
 
 TEST(BuiltinsIndex, TinyColumnSelectsWholeRow) {
@@ -566,7 +566,7 @@ TEST(BuiltinsIndex, TinyColumnSelectsWholeRow) {
   ExpectArrayShape(v, 1U, 3U);
   v = EvalSourceIn("=INDEX({1,2,3},1,0.999999)", wb, wb.sheet(0));
   ExpectArrayShape(v, 1U, 3U);
-  EXPECT_DOUBLE_EQ(EvalNumber("=INDEX({1,2,3},1,0.9999999)", wb), 1.0);
+  EXPECT_EQ(EvalNumber("=INDEX({1,2,3},1,0.9999999)", wb), 1.0);
   v = EvalSourceIn("=INDEX({1,2,3},-0.0000001,1)", wb, wb.sheet(0));
   EXPECT_TRUE(v.is_array() || v.is_number());
   EXPECT_EQ(EvalError("=INDEX({1,2,3},1,-1)", wb), ErrorCode::Value);
@@ -577,10 +577,10 @@ TEST(BuiltinsVlookup, IndexSnapsNearIntegerUp) {
   wb.sheet(0).set_cell_value(0, 0, Value::number(1.0));
   wb.sheet(0).set_cell_value(0, 1, Value::number(5.0));
   wb.sheet(0).set_cell_value(0, 2, Value::number(7.0));
-  EXPECT_DOUBLE_EQ(EvalNumber("=VLOOKUP(1,A1:C1,2.9999999,FALSE)", wb), 7.0);
-  EXPECT_DOUBLE_EQ(EvalNumber("=VLOOKUP(1,A1:C1,2.999999,FALSE)", wb), 5.0);
+  EXPECT_EQ(EvalNumber("=VLOOKUP(1,A1:C1,2.9999999,FALSE)", wb), 7.0);
+  EXPECT_EQ(EvalNumber("=VLOOKUP(1,A1:C1,2.999999,FALSE)", wb), 5.0);
   EXPECT_EQ(EvalError("=HLOOKUP(1,A1:C1,1.9999999,FALSE)", wb), ErrorCode::Ref);
-  EXPECT_DOUBLE_EQ(EvalNumber("=HLOOKUP(1,A1:C1,1.999999,FALSE)", wb), 1.0);
+  EXPECT_EQ(EvalNumber("=HLOOKUP(1,A1:C1,1.999999,FALSE)", wb), 1.0);
   EXPECT_EQ(EvalError("=VLOOKUP(1,A1:C1,3.9999999,FALSE)", wb), ErrorCode::Ref);
 }
 
@@ -634,14 +634,14 @@ TEST(BuiltinsDatabase, FieldSnapsNearIntegerUp) {
   sh.set_cell_value(1, 1, Value::number(100.0));
   sh.set_cell_value(0, 3, Value::text("a"));
   sh.set_cell_value(1, 3, Value::number(1.0));
-  EXPECT_DOUBLE_EQ(EvalNumber("=DSUM(A1:B2,1.9999999,D1:D2)", wb), 100.0);
-  EXPECT_DOUBLE_EQ(EvalNumber("=DSUM(A1:B2,1.999999,D1:D2)", wb), 1.0);
+  EXPECT_EQ(EvalNumber("=DSUM(A1:B2,1.9999999,D1:D2)", wb), 100.0);
+  EXPECT_EQ(EvalNumber("=DSUM(A1:B2,1.999999,D1:D2)", wb), 1.0);
 }
 
 TEST(BuiltinsStatsOrder, LargeSnapsAndSmallTruncates) {
   const Workbook wb = SnapWorkbook();
-  EXPECT_DOUBLE_EQ(EvalNumber("=LARGE(A1:C1,1.9999999)", wb), 20.0);
-  EXPECT_DOUBLE_EQ(EvalNumber("=SMALL(A1:C1,1.9999999)", wb), 10.0);
+  EXPECT_EQ(EvalNumber("=LARGE(A1:C1,1.9999999)", wb), 20.0);
+  EXPECT_EQ(EvalNumber("=SMALL(A1:C1,1.9999999)", wb), 10.0);
   EXPECT_EQ(EvalError("=LARGE(A1:C1,0.9999999)", wb), ErrorCode::Num);
 }
 
@@ -649,23 +649,23 @@ TEST(BuiltinsChooseLanes, ArrayIndexArguments) {
   const Workbook wb = SnapWorkbook();
   Value v = EvalSourceIn("=CHOOSECOLS({1,2,3},{2})", wb, wb.sheet(0));
   ExpectArrayShape(v, 1U, 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 2.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 2.0);
   v = EvalSourceIn("=CHOOSECOLS({1,2,3},{1,3})", wb, wb.sheet(0));
   ExpectArrayShape(v, 1U, 2U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 3.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 3.0);
   v = EvalSourceIn("=CHOOSECOLS({1,2,3},{2;3})", wb, wb.sheet(0));
   ExpectArrayShape(v, 1U, 2U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 2.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 2.0);
   v = EvalSourceIn("=CHOOSECOLS({1,2,3},{-1,1})", wb, wb.sheet(0));
   ExpectArrayShape(v, 1U, 2U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 1.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 3.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 1.0);
   v = EvalSourceIn("=CHOOSECOLS({1,2,3},1,{2,3})", wb, wb.sheet(0));
   ExpectArrayShape(v, 1U, 3U);
   v = EvalSourceIn("=CHOOSEROWS({1;2;3},{1,3})", wb, wb.sheet(0));
   ExpectArrayShape(v, 2U, 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(EvalNumber("=SUM(-CHOOSECOLS(A1:C1,{1,2}))", wb), -30.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 3.0);
+  EXPECT_EQ(EvalNumber("=SUM(-CHOOSECOLS(A1:C1,{1,2}))", wb), -30.0);
   EXPECT_EQ(EvalError("=CHOOSECOLS({1,2,3},{1,2;2,3})", wb), ErrorCode::Value);
   EXPECT_EQ(EvalError("=CHOOSECOLS({1,2,3},{1,4})", wb), ErrorCode::Value);
 }
@@ -692,10 +692,10 @@ TEST(BuiltinsCell, ImplicitIntersectionArgumentKeepsTheReference) {
     const std::string arg(wrap);
     Value v = at_g2("=CELL(\"contents\"," + arg + ")");
     ASSERT_TRUE(v.is_number()) << arg << " " << v.debug_to_string();
-    EXPECT_DOUBLE_EQ(v.as_number(), 101.0);
+    EXPECT_EQ(v.as_number(), 101.0);
     v = at_g2("=CELL(\"row\"," + arg + ")");
     ASSERT_TRUE(v.is_number()) << arg;
-    EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+    EXPECT_EQ(v.as_number(), 2.0);
     v = at_g2("=CELL(\"address\"," + arg + ")");
     ASSERT_TRUE(v.is_text()) << arg;
     EXPECT_EQ(v.as_text(), "$F$2");

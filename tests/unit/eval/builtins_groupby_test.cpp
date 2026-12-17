@@ -126,11 +126,11 @@ TEST(GroupBy, SingleKeyLambdaAggregatorSum) {
   EXPECT_EQ(v.as_array_cols(), 2U);
 
   EXPECT_EQ(std::string(Cell(v, 0, 0).as_text()), "A");
-  EXPECT_DOUBLE_EQ(Cell(v, 0, 1).as_number(), 40.0);
+  EXPECT_EQ(Cell(v, 0, 1).as_number(), 40.0);
   EXPECT_EQ(std::string(Cell(v, 1, 0).as_text()), "B");
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 20.0);
+  EXPECT_EQ(Cell(v, 1, 1).as_number(), 20.0);
   EXPECT_EQ(std::string(Cell(v, 2, 0).as_text()), "C");
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 1).as_number(), 40.0);
+  EXPECT_EQ(Cell(v, 2, 1).as_number(), 40.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -143,29 +143,29 @@ TEST(GroupBy, BareSumName) {
   EXPECT_EQ(v.as_array_rows(), 2U);
   EXPECT_EQ(v.as_array_cols(), 2U);
   EXPECT_EQ(std::string(Cell(v, 0, 0).as_text()), "A");
-  EXPECT_DOUBLE_EQ(Cell(v, 0, 1).as_number(), 40.0);
+  EXPECT_EQ(Cell(v, 0, 1).as_number(), 40.0);
   EXPECT_EQ(std::string(Cell(v, 1, 0).as_text()), "B");
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 20.0);
+  EXPECT_EQ(Cell(v, 1, 1).as_number(), 20.0);
 }
 
 TEST(GroupBy, BareAverageName) {
   const Value v = EvalSrc("=GROUPBY({\"A\";\"A\";\"B\"}, {10;30;20}, AVERAGE, 0, 0)");
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(Cell(v, 0, 1).as_number(), 20.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 20.0);
+  EXPECT_EQ(Cell(v, 0, 1).as_number(), 20.0);
+  EXPECT_EQ(Cell(v, 1, 1).as_number(), 20.0);
 }
 
 TEST(GroupBy, BareSumFiltersRangeSourcedNonNumbers) {
   const Value v = EvalSrc("=GROUPBY({\"A\";\"A\";\"B\";\"B\"}, {1;TRUE;\"text\";2}, SUM, 0, 0)");
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(Cell(v, 0, 1).as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 2.0);
+  EXPECT_EQ(Cell(v, 0, 1).as_number(), 1.0);
+  EXPECT_EQ(Cell(v, 1, 1).as_number(), 2.0);
 }
 
 TEST(GroupBy, BareSumInvokedWhenRangeFilterKeepsNothing) {
   const Value v = EvalSrc("=GROUPBY({\"A\";\"A\"}, {TRUE;\"text\"}, SUM, 0, 0)");
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(Cell(v, 0, 1).as_number(), 0.0);
+  EXPECT_EQ(Cell(v, 0, 1).as_number(), 0.0);
 }
 
 TEST(GroupBy, BareCountAName) {
@@ -175,8 +175,8 @@ TEST(GroupBy, BareCountAName) {
   // for Form C — the registry-only fallback ignores lazy entries.)
   const Value v = EvalSrc("=GROUPBY({\"A\";\"B\";\"A\";\"A\"}, {1;2;3;4}, COUNTA, 0, 0)");
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(Cell(v, 0, 1).as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 1.0);
+  EXPECT_EQ(Cell(v, 0, 1).as_number(), 3.0);
+  EXPECT_EQ(Cell(v, 1, 1).as_number(), 1.0);
 }
 
 TEST(GroupBy, UnknownBareNameYieldsNameError) {
@@ -196,8 +196,8 @@ TEST(GroupBy, NameBoundLambdaViaLet) {
       "=LET(agg, LAMBDA(v, SUM(v)),"
       "     GROUPBY({\"A\";\"B\";\"A\"}, {1;2;3}, agg, 0, 0))");
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(Cell(v, 0, 1).as_number(), 4.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 2.0);
+  EXPECT_EQ(Cell(v, 0, 1).as_number(), 4.0);
+  EXPECT_EQ(Cell(v, 1, 1).as_number(), 2.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -211,10 +211,10 @@ TEST(GroupBy, MultiColumnValuesAggregateIndependently) {
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(v.as_array_rows(), 2U);
   EXPECT_EQ(v.as_array_cols(), 3U);
-  EXPECT_DOUBLE_EQ(Cell(v, 0, 1).as_number(), 40.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 0, 2).as_number(), 4.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 20.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 2).as_number(), 2.0);
+  EXPECT_EQ(Cell(v, 0, 1).as_number(), 40.0);
+  EXPECT_EQ(Cell(v, 0, 2).as_number(), 4.0);
+  EXPECT_EQ(Cell(v, 1, 1).as_number(), 20.0);
+  EXPECT_EQ(Cell(v, 1, 2).as_number(), 2.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -236,9 +236,9 @@ TEST(GroupBy, FieldHeadersOneConsumesInputHeadersWithoutShowingThem) {
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(v.as_array_rows(), 2U);
   EXPECT_EQ(std::string(Cell(v, 0, 0).as_text()), "A");
-  EXPECT_DOUBLE_EQ(Cell(v, 0, 1).as_number(), 4.0);
+  EXPECT_EQ(Cell(v, 0, 1).as_number(), 4.0);
   EXPECT_EQ(std::string(Cell(v, 1, 0).as_text()), "B");
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 2.0);
+  EXPECT_EQ(Cell(v, 1, 1).as_number(), 2.0);
 }
 
 TEST(GroupBy, FieldHeadersOmittedDetectsATextHeaderRow) {
@@ -246,9 +246,9 @@ TEST(GroupBy, FieldHeadersOmittedDetectsATextHeaderRow) {
   ASSERT_TRUE(with_header.is_array()) << with_header.debug_to_string();
   EXPECT_EQ(with_header.as_array_rows(), 3U);
   EXPECT_EQ(std::string(Cell(with_header, 0, 0).as_text()), "a");
-  EXPECT_DOUBLE_EQ(Cell(with_header, 0, 1).as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(Cell(with_header, 1, 1).as_number(), 4.0);
-  EXPECT_DOUBLE_EQ(Cell(with_header, 2, 1).as_number(), 6.0);
+  EXPECT_EQ(Cell(with_header, 0, 1).as_number(), 2.0);
+  EXPECT_EQ(Cell(with_header, 1, 1).as_number(), 4.0);
+  EXPECT_EQ(Cell(with_header, 2, 1).as_number(), 6.0);
   const Value without = EvalSrc("=GROUPBY({\"b\";\"a\";\"b\"}, {1;2;3}, SUM)");
   ASSERT_TRUE(without.is_array()) << without.debug_to_string();
   EXPECT_EQ(without.as_array_rows(), 3U);
@@ -259,15 +259,15 @@ TEST(GroupBy, SortOrderOmittedSortsKeysAscending) {
   Value v = EvalSrc("=GROUPBY({\"b\";\"a\";\"c\";\"a\"}, {1;2;3;4}, SUM, 0, 0)");
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(std::string(Cell(v, 0, 0).as_text()), "a");
-  EXPECT_DOUBLE_EQ(Cell(v, 0, 1).as_number(), 6.0);
+  EXPECT_EQ(Cell(v, 0, 1).as_number(), 6.0);
   EXPECT_EQ(std::string(Cell(v, 1, 0).as_text()), "b");
   EXPECT_EQ(std::string(Cell(v, 2, 0).as_text()), "c");
   v = EvalSrc("=GROUPBY({3;1;2}, {1;2;3}, SUM, 0, 0)");
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(Cell(v, 0, 0).as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 0, 1).as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 0).as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 1).as_number(), 1.0);
+  EXPECT_EQ(Cell(v, 0, 0).as_number(), 1.0);
+  EXPECT_EQ(Cell(v, 0, 1).as_number(), 2.0);
+  EXPECT_EQ(Cell(v, 2, 0).as_number(), 3.0);
+  EXPECT_EQ(Cell(v, 2, 1).as_number(), 1.0);
 }
 
 TEST(GroupBy, FieldHeadersTwoSynthesizesDefaults) {
@@ -334,17 +334,17 @@ TEST(GroupBy, TotalDepthOneGrandTotalAtBottom) {
   EXPECT_EQ(v.as_array_rows(), 3U);
   // Last row is the grand total: "合計" / 30.
   EXPECT_EQ(std::string(Cell(v, 2, 0).as_text()), "合計");
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 1).as_number(), 30.0);
+  EXPECT_EQ(Cell(v, 2, 1).as_number(), 30.0);
 }
 
 TEST(GroupBy, TotalDepthDefaultsToGrandTotalAtBottom) {
   const Value v = EvalSrc("=GROUPBY({\"a\";\"a\";\"b\"}, {1;2;3}, SUM)");
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(v.as_array_rows(), 3U);
-  EXPECT_DOUBLE_EQ(Cell(v, 0, 1).as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 3.0);
+  EXPECT_EQ(Cell(v, 0, 1).as_number(), 3.0);
+  EXPECT_EQ(Cell(v, 1, 1).as_number(), 3.0);
   EXPECT_EQ(std::string(Cell(v, 2, 0).as_text()), "合計");
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 1).as_number(), 6.0);
+  EXPECT_EQ(Cell(v, 2, 1).as_number(), 6.0);
 }
 
 TEST(GroupBy, TotalDepthNegativeOneGrandTotalAtTop) {
@@ -352,7 +352,7 @@ TEST(GroupBy, TotalDepthNegativeOneGrandTotalAtTop) {
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(v.as_array_rows(), 3U);
   EXPECT_EQ(std::string(Cell(v, 0, 0).as_text()), "合計");
-  EXPECT_DOUBLE_EQ(Cell(v, 0, 1).as_number(), 30.0);
+  EXPECT_EQ(Cell(v, 0, 1).as_number(), 30.0);
 }
 
 TEST(GroupBy, TotalDepthTwoAddsASubtotalRowPerOuterGroup) {
@@ -365,20 +365,20 @@ TEST(GroupBy, TotalDepthTwoAddsASubtotalRowPerOuterGroup) {
   ASSERT_EQ(v.as_array_cols(), 3U);  // 2 key cols + 1 value col
   EXPECT_EQ(std::string(Cell(v, 0, 0).as_text()), "X");
   EXPECT_EQ(std::string(Cell(v, 0, 1).as_text()), "A");
-  EXPECT_DOUBLE_EQ(Cell(v, 0, 2).as_number(), 10.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 2).as_number(), 20.0);
+  EXPECT_EQ(Cell(v, 0, 2).as_number(), 10.0);
+  EXPECT_EQ(Cell(v, 1, 2).as_number(), 20.0);
   // Subtotal for outer group X. The row restates the outer key verbatim and
   // blanks the inner key column, as on the grand-total row.
   EXPECT_EQ(std::string(Cell(v, 2, 0).as_text()), "X");
   EXPECT_TRUE(IsPlaceholder(Cell(v, 2, 1))) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 2).as_number(), 30.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 3, 2).as_number(), 30.0);
+  EXPECT_EQ(Cell(v, 2, 2).as_number(), 30.0);
+  EXPECT_EQ(Cell(v, 3, 2).as_number(), 30.0);
   EXPECT_EQ(std::string(Cell(v, 4, 0).as_text()), "Y");
-  EXPECT_DOUBLE_EQ(Cell(v, 4, 2).as_number(), 30.0);
+  EXPECT_EQ(Cell(v, 4, 2).as_number(), 30.0);
   // With subtotals in the same column the ja-JP grand total moves up to
   // 総計 so the two levels stay distinguishable.
   EXPECT_EQ(std::string(Cell(v, 5, 0).as_text()), "総計");
-  EXPECT_DOUBLE_EQ(Cell(v, 5, 2).as_number(), 60.0);
+  EXPECT_EQ(Cell(v, 5, 2).as_number(), 60.0);
 }
 
 TEST(GroupBy, TotalDepthNegativeTwoPutsEverySubtotalAboveItsGroup) {
@@ -387,7 +387,7 @@ TEST(GroupBy, TotalDepthNegativeTwoPutsEverySubtotalAboveItsGroup) {
   ASSERT_EQ(v.as_array_rows(), 6U);
   EXPECT_EQ(std::string(Cell(v, 0, 0).as_text()), "総計");
   EXPECT_EQ(std::string(Cell(v, 1, 0).as_text()), "X");
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 2).as_number(), 30.0);
+  EXPECT_EQ(Cell(v, 1, 2).as_number(), 30.0);
   EXPECT_EQ(std::string(Cell(v, 2, 1).as_text()), "A");
   EXPECT_EQ(std::string(Cell(v, 3, 1).as_text()), "B");
   EXPECT_EQ(std::string(Cell(v, 4, 0).as_text()), "Y");
@@ -423,7 +423,7 @@ TEST(GroupBy, TotalDepthThreeNestsPrefixSubtotalsAfterTheirBlocks) {
     for (std::uint32_t c = 0; c < 3U; ++c) {
       EXPECT_EQ(std::string(Cell(v, r, c).as_text()), keys[r][c]) << "row " << r << " col " << c;
     }
-    EXPECT_DOUBLE_EQ(Cell(v, r, 3).as_number(), sums[r]) << "row " << r;
+    EXPECT_EQ(Cell(v, r, 3).as_number(), sums[r]) << "row " << r;
   }
 }
 
@@ -439,7 +439,7 @@ TEST(GroupBy, TotalDepthNegativeThreeNestsPrefixSubtotalsBeforeTheirBlocks) {
     for (std::uint32_t c = 0; c < 3U; ++c) {
       EXPECT_EQ(std::string(Cell(v, r, c).as_text()), keys[r][c]) << "row " << r << " col " << c;
     }
-    EXPECT_DOUBLE_EQ(Cell(v, r, 3).as_number(), sums[r]) << "row " << r;
+    EXPECT_EQ(Cell(v, r, 3).as_number(), sums[r]) << "row " << r;
   }
 }
 
@@ -454,12 +454,12 @@ TEST(GroupBy, TotalDepthThreeWithFourKeysEmitsNoPrefixThreeRows) {
   EXPECT_EQ(std::string(Cell(v, 1, 3).as_text()), "b");
   EXPECT_EQ(std::string(Cell(v, 2, 1).as_text()), "p");
   EXPECT_TRUE(IsPlaceholder(Cell(v, 2, 2))) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 4).as_number(), 3.0);
+  EXPECT_EQ(Cell(v, 2, 4).as_number(), 3.0);
   EXPECT_EQ(std::string(Cell(v, 4, 1).as_text()), "q");
   EXPECT_TRUE(IsPlaceholder(Cell(v, 4, 2))) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(Cell(v, 4, 4).as_number(), 4.0);
+  EXPECT_EQ(Cell(v, 4, 4).as_number(), 4.0);
   EXPECT_TRUE(IsPlaceholder(Cell(v, 5, 1))) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(Cell(v, 5, 4).as_number(), 7.0);
+  EXPECT_EQ(Cell(v, 5, 4).as_number(), 7.0);
   EXPECT_EQ(std::string(Cell(v, 6, 0).as_text()), "総計");
 }
 
@@ -472,11 +472,11 @@ TEST(GroupBy, SubtotalsKeepEachOuterGroupContiguousUnderASort) {
   // Ascending: outer group Y (5) leads X (11); X's members run C (1), A (10).
   EXPECT_EQ(std::string(Cell(v, 0, 1).as_text()), "B");
   EXPECT_EQ(std::string(Cell(v, 1, 0).as_text()), "Y");
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 2).as_number(), 5.0);
+  EXPECT_EQ(Cell(v, 1, 2).as_number(), 5.0);
   EXPECT_EQ(std::string(Cell(v, 2, 1).as_text()), "C");
   EXPECT_EQ(std::string(Cell(v, 3, 1).as_text()), "A");
   EXPECT_EQ(std::string(Cell(v, 4, 0).as_text()), "X");
-  EXPECT_DOUBLE_EQ(Cell(v, 4, 2).as_number(), 11.0);
+  EXPECT_EQ(Cell(v, 4, 2).as_number(), 11.0);
 }
 
 TEST(GroupBy, TotalDepthTwoEmitsNoDiagnostic) {
@@ -553,11 +553,11 @@ TEST(GroupBy, SortOrderPositiveAscendingByAggregate) {
   const Value v = EvalSrc("=GROUPBY({\"B\";\"A\";\"C\";\"A\"}, {1;2;3;4}, SUM, 0, 0, 2)");
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(std::string(Cell(v, 0, 0).as_text()), "B");
-  EXPECT_DOUBLE_EQ(Cell(v, 0, 1).as_number(), 1.0);
+  EXPECT_EQ(Cell(v, 0, 1).as_number(), 1.0);
   EXPECT_EQ(std::string(Cell(v, 1, 0).as_text()), "C");
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 3.0);
+  EXPECT_EQ(Cell(v, 1, 1).as_number(), 3.0);
   EXPECT_EQ(std::string(Cell(v, 2, 0).as_text()), "A");
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 1).as_number(), 6.0);
+  EXPECT_EQ(Cell(v, 2, 1).as_number(), 6.0);
 }
 
 TEST(GroupBy, SortOrderNegativeDescendingByAggregate) {
@@ -565,7 +565,7 @@ TEST(GroupBy, SortOrderNegativeDescendingByAggregate) {
   const Value v = EvalSrc("=GROUPBY({\"B\";\"A\";\"C\";\"A\"}, {1;2;3;4}, SUM, 0, 0, -2)");
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(std::string(Cell(v, 0, 0).as_text()), "A");
-  EXPECT_DOUBLE_EQ(Cell(v, 0, 1).as_number(), 6.0);
+  EXPECT_EQ(Cell(v, 0, 1).as_number(), 6.0);
   EXPECT_EQ(std::string(Cell(v, 1, 0).as_text()), "C");
   EXPECT_EQ(std::string(Cell(v, 2, 0).as_text()), "B");
 }
@@ -593,7 +593,7 @@ TEST(GroupBy, SortOrderVectorDescendingInnerKeyKeepsTheOuterKeyFirst) {
   for (std::uint32_t r = 0; r < 4U; ++r) {
     EXPECT_EQ(std::string(Cell(v, r, 0).as_text()), want[r][0]) << r;
     EXPECT_EQ(std::string(Cell(v, r, 1).as_text()), want[r][1]) << r;
-    EXPECT_DOUBLE_EQ(Cell(v, r, 2).as_number(), sums[r]) << r;
+    EXPECT_EQ(Cell(v, r, 2).as_number(), sums[r]) << r;
   }
 }
 
@@ -625,7 +625,7 @@ TEST(GroupBy, FilterArrayBasicIncludeExclude) {
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(v.as_array_rows(), 1U);
   EXPECT_EQ(std::string(Cell(v, 0, 0).as_text()), "A");
-  EXPECT_DOUBLE_EQ(Cell(v, 0, 1).as_number(), 40.0);
+  EXPECT_EQ(Cell(v, 0, 1).as_number(), 40.0);
 }
 
 TEST(GroupBy, FilterArrayLengthMismatchYieldsValueError) {
@@ -674,7 +674,7 @@ TEST(GroupBy, PerGroupErrorIsolation) {
   EXPECT_EQ(Cell(v, 0, 1).as_error(), ErrorCode::Div0);
   // B's aggregate is fine.
   EXPECT_EQ(std::string(Cell(v, 1, 0).as_text()), "B");
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 0.2);
+  EXPECT_EQ(Cell(v, 1, 1).as_number(), 0.2);
 }
 
 // ---------------------------------------------------------------------------
@@ -711,9 +711,9 @@ TEST(GroupBy, PercentofReceivesTheGroupAndTheWholeColumn) {
     const Value v = EvalSrc(std::string("=GROUPBY({\"a\";\"b\";\"a\"},{1;2;3},") + agg + ",0,1)");
     ASSERT_TRUE(v.is_array()) << agg << " -> " << v.debug_to_string();
     ASSERT_EQ(v.as_array_rows(), 3U) << agg;
-    EXPECT_DOUBLE_EQ(Cell(v, 0, 1).as_number(), 4.0 / 6.0) << agg;
-    EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 2.0 / 6.0) << agg;
-    EXPECT_DOUBLE_EQ(Cell(v, 2, 1).as_number(), 1.0) << agg;
+    EXPECT_EQ(Cell(v, 0, 1).as_number(), 4.0 / 6.0) << agg;
+    EXPECT_EQ(Cell(v, 1, 1).as_number(), 2.0 / 6.0) << agg;
+    EXPECT_EQ(Cell(v, 2, 1).as_number(), 1.0) << agg;
   }
 }
 
@@ -735,19 +735,19 @@ TEST(GroupBy, TwoArgumentAggregatorsReceiveTheWholeColumn) {
     ASSERT_TRUE(Cell(correl, r, 1).is_error()) << r;
     EXPECT_EQ(Cell(correl, r, 1).as_error(), ErrorCode::NA) << r;
   }
-  EXPECT_DOUBLE_EQ(Cell(correl, 3, 1).as_number(), 1.0);
+  EXPECT_EQ(Cell(correl, 3, 1).as_number(), 1.0);
 
   const Value covariance = EvalSrc("=GROUPBY(" + keys + "COVARIANCE.P)");
   ASSERT_TRUE(covariance.is_array()) << covariance.debug_to_string();
   EXPECT_EQ(Cell(covariance, 0, 1).as_error(), ErrorCode::NA);
-  EXPECT_DOUBLE_EQ(Cell(covariance, 3, 1).as_number(), 2.9166666666666665);
+  EXPECT_EQ(Cell(covariance, 3, 1).as_number(), 2.9166666666666665);
 
   const Value percent = EvalSrc("=GROUPBY(" + keys + "PERCENTOF)");
   ASSERT_TRUE(percent.is_array()) << percent.debug_to_string();
-  EXPECT_DOUBLE_EQ(Cell(percent, 0, 1).as_number(), 3.0 / 21.0);
-  EXPECT_DOUBLE_EQ(Cell(percent, 1, 1).as_number(), 7.0 / 21.0);
-  EXPECT_DOUBLE_EQ(Cell(percent, 2, 1).as_number(), 11.0 / 21.0);
-  EXPECT_DOUBLE_EQ(Cell(percent, 3, 1).as_number(), 1.0);
+  EXPECT_EQ(Cell(percent, 0, 1).as_number(), 3.0 / 21.0);
+  EXPECT_EQ(Cell(percent, 1, 1).as_number(), 7.0 / 21.0);
+  EXPECT_EQ(Cell(percent, 2, 1).as_number(), 11.0 / 21.0);
+  EXPECT_EQ(Cell(percent, 3, 1).as_number(), 1.0);
 }
 
 // A built-in whose minimum is two arguments is called with two even when it
@@ -767,7 +767,7 @@ TEST(GroupBy, BuiltinWithMinimumTwoArgumentsReceivesTheWholeColumn) {
   ASSERT_EQ(seasonality.as_array_rows(), 3U);
   EXPECT_EQ(Cell(seasonality, 0, 1).as_error(), ErrorCode::NA);
   EXPECT_EQ(Cell(seasonality, 1, 1).as_error(), ErrorCode::NA);
-  EXPECT_DOUBLE_EQ(Cell(seasonality, 2, 1).as_number(), 0.0);
+  EXPECT_EQ(Cell(seasonality, 2, 1).as_number(), 0.0);
 
   const Value if_rows = EvalSrc("=GROUPBY(" + keys + "IF)");
   ASSERT_TRUE(if_rows.is_array()) << if_rows.debug_to_string();
@@ -784,13 +784,13 @@ TEST(GroupBy, PercentofSubtotalsAndFilterUseTheFilteredColumn) {
   ASSERT_EQ(sub.as_array_rows(), 7U);
   const double want[7] = {0.3, 0.1, 0.4, 0.2, 0.4, 0.6, 1.0};
   for (std::uint32_t r = 0; r < 7U; ++r) {
-    EXPECT_DOUBLE_EQ(Cell(sub, r, 2).as_number(), want[r]) << r;
+    EXPECT_EQ(Cell(sub, r, 2).as_number(), want[r]) << r;
   }
   const Value filtered = EvalSrc("=GROUPBY({\"a\";\"b\";\"a\";\"c\"},{1;2;3;4},PERCENTOF,0,1,,{TRUE;TRUE;TRUE;FALSE})");
   ASSERT_TRUE(filtered.is_array()) << filtered.debug_to_string();
   ASSERT_EQ(filtered.as_array_rows(), 3U);
-  EXPECT_DOUBLE_EQ(Cell(filtered, 0, 1).as_number(), 4.0 / 6.0);
-  EXPECT_DOUBLE_EQ(Cell(filtered, 2, 1).as_number(), 1.0);
+  EXPECT_EQ(Cell(filtered, 0, 1).as_number(), 4.0 / 6.0);
+  EXPECT_EQ(Cell(filtered, 2, 1).as_number(), 1.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -807,9 +807,9 @@ TEST(GroupBy, LambdaWithTrailingOptionalIsAccepted) {
   EXPECT_EQ(v.as_array_rows(), 2U);
   EXPECT_EQ(v.as_array_cols(), 2U);
   EXPECT_EQ(std::string(Cell(v, 0, 0).as_text()), "A");
-  EXPECT_DOUBLE_EQ(Cell(v, 0, 1).as_number(), 40.0);
+  EXPECT_EQ(Cell(v, 0, 1).as_number(), 40.0);
   EXPECT_EQ(std::string(Cell(v, 1, 0).as_text()), "B");
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 20.0);
+  EXPECT_EQ(Cell(v, 1, 1).as_number(), 20.0);
 }
 
 TEST(GroupBy, OptionalParamLambdaMatchesPlainLambda) {
@@ -826,8 +826,8 @@ TEST(GroupBy, OptionalParamLambdaMatchesPlainLambda) {
   const Value with_opt = EvalSrc("=GROUPBY({\"A\";\"B\";\"A\"}, {10;20;30}, LAMBDA(v, [u], SUM(v)), 0, 0)");
   ASSERT_TRUE(with_opt.is_array()) << with_opt.debug_to_string();
   ASSERT_EQ(with_opt.as_array_rows(), 2U);
-  EXPECT_DOUBLE_EQ(plain[0], Cell(with_opt, 0, 1).as_number());
-  EXPECT_DOUBLE_EQ(plain[1], Cell(with_opt, 1, 1).as_number());
+  EXPECT_EQ(plain[0], Cell(with_opt, 0, 1).as_number());
+  EXPECT_EQ(plain[1], Cell(with_opt, 1, 1).as_number());
 }
 
 TEST(GroupBy, OmittedParamIsBoundForIsomitted) {
@@ -836,8 +836,8 @@ TEST(GroupBy, OmittedParamIsBoundForIsomitted) {
   const Value v =
       EvalSrc("=GROUPBY({\"A\";\"B\";\"A\"}, {10;20;30}, LAMBDA(v, [u], IF(ISOMITTED(u), SUM(v), -1)), 0, 0)");
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(Cell(v, 0, 1).as_number(), 40.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 20.0);
+  EXPECT_EQ(Cell(v, 0, 1).as_number(), 40.0);
+  EXPECT_EQ(Cell(v, 1, 1).as_number(), 20.0);
 }
 
 TEST(GroupBy, RangeShapedBindingSurvivesWithOptional) {
@@ -845,8 +845,8 @@ TEST(GroupBy, RangeShapedBindingSurvivesWithOptional) {
   // array, when the lambda also declares an optional param.
   const Value v = EvalSrc("=GROUPBY({\"A\";\"A\";\"B\"}, {10;30;20}, LAMBDA(v, [u], AVERAGE(v)), 0, 0)");
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(Cell(v, 0, 1).as_number(), 20.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 20.0);
+  EXPECT_EQ(Cell(v, 0, 1).as_number(), 20.0);
+  EXPECT_EQ(Cell(v, 1, 1).as_number(), 20.0);
 }
 
 TEST(GroupBy, LetBoundLambdaWithOptionalIsAccepted) {
@@ -855,8 +855,8 @@ TEST(GroupBy, LetBoundLambdaWithOptionalIsAccepted) {
   const Value v = EvalSrc("=LET(f, LAMBDA(v, [u], SUM(v)), GROUPBY({\"A\";\"B\";\"A\"}, {10;20;30}, f, 0, 0))");
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(v.as_array_rows(), 2U);
-  EXPECT_DOUBLE_EQ(Cell(v, 0, 1).as_number(), 40.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 20.0);
+  EXPECT_EQ(Cell(v, 0, 1).as_number(), 40.0);
+  EXPECT_EQ(Cell(v, 1, 1).as_number(), 20.0);
 }
 
 TEST(GroupBy, LetBoundLambdaBelowRequiredArityStillRejected) {
@@ -879,8 +879,8 @@ TEST(GroupBy, AllOptionalSingleParamLambdaIsAccepted) {
   // supplied argument sits inside the window and binds normally.
   const Value v = EvalSrc("=GROUPBY({\"A\";\"B\";\"A\"}, {10;20;30}, LAMBDA([v], SUM(v)), 0, 0)");
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(Cell(v, 0, 1).as_number(), 40.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 20.0);
+  EXPECT_EQ(Cell(v, 0, 1).as_number(), 40.0);
+  EXPECT_EQ(Cell(v, 1, 1).as_number(), 20.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -1465,7 +1465,7 @@ TEST(PivotByExcelParity, PbRngType) {
   wb.sheet(0).set_cell_value(3, 2, Value::number(3.0));
   const Value v = EvalSrcIn("=TYPE(INDEX(PIVOTBY(A2:A4,B2:B4,C2:C4,SUM,0),1,1))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(GroupByExcelParity, Gb2LitTotal) {
@@ -1478,7 +1478,7 @@ TEST(GroupByExcelParity, Gb2LitTotal) {
 TEST(GroupByExcelParity, Gb2LitTotalType) {
   const Value v = EvalSrc("=TYPE(INDEX(GROUPBY({\"b\",\"y\";\"a\",\"z\";\"a\",\"y\"},{1;2;3},SUM,0),4,2))");
   ASSERT_TRUE(v.is_number()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(GroupByExcelParity, Gb2LitTotalLen) {
@@ -1565,7 +1565,7 @@ TEST(GroupByCollation, MergedKeysSumIntoOneGroup) {
                                      MacProfile(ExcelLocale::kJaJP));
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(v.as_array_rows(), 1U);
-  EXPECT_DOUBLE_EQ(Cell(v, 0, 1).as_number(), 30.0);
+  EXPECT_EQ(Cell(v, 0, 1).as_number(), 30.0);
 }
 
 // Distinct keys sort as Mac Excel's SORT orders the same pair (the
@@ -1646,8 +1646,8 @@ TEST(GroupBy, VolatileAggregatorArgumentEvaluatedOnce) {
     ASSERT_TRUE(v.is_array()) << "iteration " << i << ": " << v.debug_to_string();
     ASSERT_EQ(v.as_array_rows(), 2U);
     ASSERT_EQ(v.as_array_cols(), 2U);
-    EXPECT_DOUBLE_EQ(Cell(v, 0, 1).as_number(), 3.0) << "iteration " << i;
-    EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 3.0) << "iteration " << i;
+    EXPECT_EQ(Cell(v, 0, 1).as_number(), 3.0) << "iteration " << i;
+    EXPECT_EQ(Cell(v, 1, 1).as_number(), 3.0) << "iteration " << i;
   }
 }
 
@@ -1659,8 +1659,8 @@ TEST(PivotBy, VolatileAggregatorArgumentEvaluatedOnce) {
     // Column-header row, then one row per group.
     ASSERT_EQ(v.as_array_rows(), 3U);
     ASSERT_EQ(v.as_array_cols(), 2U);
-    EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 3.0) << "iteration " << i;
-    EXPECT_DOUBLE_EQ(Cell(v, 2, 1).as_number(), 3.0) << "iteration " << i;
+    EXPECT_EQ(Cell(v, 1, 1).as_number(), 3.0) << "iteration " << i;
+    EXPECT_EQ(Cell(v, 2, 1).as_number(), 3.0) << "iteration " << i;
   }
 }
 

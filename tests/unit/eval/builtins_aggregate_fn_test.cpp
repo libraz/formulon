@@ -86,7 +86,7 @@ TEST(BuiltinsAggregateFn, Code1IsAverage) {
   Workbook wb = MakeOneToFive();
   const Value v = EvalSourceIn("=AGGREGATE(1,0,A1:A5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsAggregateFn, Code2IsCount) {
@@ -95,7 +95,7 @@ TEST(BuiltinsAggregateFn, Code2IsCount) {
   wb.sheet(0).set_cell_value(5, 0, Value::text("text"));
   const Value v = EvalSourceIn("=AGGREGATE(2,0,A1:A6)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 5.0);
+  EXPECT_EQ(v.as_number(), 5.0);
 }
 
 TEST(BuiltinsAggregateFn, Code3IsCountA) {
@@ -105,63 +105,63 @@ TEST(BuiltinsAggregateFn, Code3IsCountA) {
   // Row 8 (index 7) blank -> COUNTA must skip it.
   const Value v = EvalSourceIn("=AGGREGATE(3,0,A1:A8)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 7.0);
+  EXPECT_EQ(v.as_number(), 7.0);
 }
 
 TEST(BuiltinsAggregateFn, Code4IsMax) {
   Workbook wb = MakeOneToFive();
   const Value v = EvalSourceIn("=AGGREGATE(4,0,A1:A5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 5.0);
+  EXPECT_EQ(v.as_number(), 5.0);
 }
 
 TEST(BuiltinsAggregateFn, Code5IsMin) {
   Workbook wb = MakeOneToFive();
   const Value v = EvalSourceIn("=AGGREGATE(5,0,A1:A5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsAggregateFn, Code6IsProduct) {
   Workbook wb = MakeOneToFive();
   const Value v = EvalSourceIn("=AGGREGATE(6,0,A1:A5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 120.0);  // 1*2*3*4*5
+  EXPECT_EQ(v.as_number(), 120.0);  // 1*2*3*4*5
 }
 
 TEST(BuiltinsAggregateFn, Code7IsStdevSample) {
   Workbook wb = MakeOneToFive();
   const Value v = EvalSourceIn("=AGGREGATE(7,0,A1:A5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), std::sqrt(2.5));
+  EXPECT_EQ(v.as_number(), std::sqrt(2.5));
 }
 
 TEST(BuiltinsAggregateFn, Code8IsStdevPopulation) {
   Workbook wb = MakeOneToFive();
   const Value v = EvalSourceIn("=AGGREGATE(8,0,A1:A5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), std::sqrt(2.0));
+  EXPECT_EQ(v.as_number(), std::sqrt(2.0));
 }
 
 TEST(BuiltinsAggregateFn, Code9IsSum) {
   Workbook wb = MakeOneToFive();
   const Value v = EvalSourceIn("=AGGREGATE(9,0,A1:A5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 15.0);
+  EXPECT_EQ(v.as_number(), 15.0);
 }
 
 TEST(BuiltinsAggregateFn, Code10IsVarSample) {
   Workbook wb = MakeOneToFive();
   const Value v = EvalSourceIn("=AGGREGATE(10,0,A1:A5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.5);
+  EXPECT_EQ(v.as_number(), 2.5);
 }
 
 TEST(BuiltinsAggregateFn, Code11IsVarPopulation) {
   Workbook wb = MakeOneToFive();
   const Value v = EvalSourceIn("=AGGREGATE(11,0,A1:A5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsAggregateFn, ExtremeMomentOverflowIsNumError) {
@@ -183,7 +183,7 @@ TEST(BuiltinsAggregateFn, Code12IsMedian) {
   Workbook wb = MakeOneToFive();
   const Value v = EvalSourceIn("=AGGREGATE(12,0,A1:A5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsAggregateFn, Code12MedianEvenCount) {
@@ -194,7 +194,7 @@ TEST(BuiltinsAggregateFn, Code12MedianEvenCount) {
   wb.sheet(0).set_cell_value(3, 0, Value::number(4.0));
   const Value v = EvalSourceIn("=AGGREGATE(12,0,A1:A4)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.5);
+  EXPECT_EQ(v.as_number(), 2.5);
 }
 
 TEST(BuiltinsAggregateFn, Code13IsModeSngl) {
@@ -207,7 +207,7 @@ TEST(BuiltinsAggregateFn, Code13IsModeSngl) {
   wb.sheet(0).set_cell_value(4, 0, Value::number(4.0));
   const Value v = EvalSourceIn("=AGGREGATE(13,0,A1:A5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsAggregateFn, Code13ModeSnglNoDuplicateIsNA) {
@@ -231,14 +231,14 @@ TEST(BuiltinsAggregateFn, Code13ModeSnglTieResolvesToFirstOccurrence) {
 
   const Value aggregate = EvalSourceIn("=AGGREGATE(13,0,A1:A4)", wb, wb.sheet(0));
   ASSERT_TRUE(aggregate.is_number());
-  EXPECT_DOUBLE_EQ(aggregate.as_number(), 3.0);
+  EXPECT_EQ(aggregate.as_number(), 3.0);
 
   const Value mode = EvalSourceIn("=MODE.SNGL(3,3,2,2)", wb, wb.sheet(0));
   ASSERT_TRUE(mode.is_number());
-  EXPECT_DOUBLE_EQ(mode.as_number(), 3.0);
+  EXPECT_EQ(mode.as_number(), 3.0);
 
   // The two surfaces must agree on the tie.
-  EXPECT_DOUBLE_EQ(aggregate.as_number(), mode.as_number());
+  EXPECT_EQ(aggregate.as_number(), mode.as_number());
 }
 
 // ---------------------------------------------------------------------------
@@ -249,14 +249,14 @@ TEST(BuiltinsAggregateFn, Code14LargeSecond) {
   Workbook wb = MakeOneToFive();
   const Value v = EvalSourceIn("=AGGREGATE(14,0,A1:A5,2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 4.0);  // 2nd-largest of {1..5}
+  EXPECT_EQ(v.as_number(), 4.0);  // 2nd-largest of {1..5}
 }
 
 TEST(BuiltinsAggregateFn, Code15SmallSecond) {
   Workbook wb = MakeOneToFive();
   const Value v = EvalSourceIn("=AGGREGATE(15,0,A1:A5,2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);  // 2nd-smallest of {1..5}
+  EXPECT_EQ(v.as_number(), 2.0);  // 2nd-smallest of {1..5}
 }
 
 TEST(BuiltinsAggregateFn, Code16PercentileIncMedian) {
@@ -264,7 +264,7 @@ TEST(BuiltinsAggregateFn, Code16PercentileIncMedian) {
   // PERCENTILE.INC at 0.5 -> median = 3.
   const Value v = EvalSourceIn("=AGGREGATE(16,0,A1:A5,0.5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsAggregateFn, Code16PercentileIncQuarter) {
@@ -272,7 +272,7 @@ TEST(BuiltinsAggregateFn, Code16PercentileIncQuarter) {
   // PERCENTILE.INC at 0.25 — Excel: position = 1 + 0.25*4 = 2.0 -> xs[1] = 2.
   const Value v = EvalSourceIn("=AGGREGATE(16,0,A1:A5,0.25)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsAggregateFn, Code17QuartileIncSecond) {
@@ -280,7 +280,7 @@ TEST(BuiltinsAggregateFn, Code17QuartileIncSecond) {
   // QUARTILE.INC quart = 2 -> median = 3.
   const Value v = EvalSourceIn("=AGGREGATE(17,0,A1:A5,2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsAggregateFn, Code18PercentileExcMedian) {
@@ -288,7 +288,7 @@ TEST(BuiltinsAggregateFn, Code18PercentileExcMedian) {
   // PERCENTILE.EXC at 0.5 — position = 0.5*6 = 3.0 -> xs[2] = 3.
   const Value v = EvalSourceIn("=AGGREGATE(18,0,A1:A5,0.5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsAggregateFn, Code19QuartileExcSecond) {
@@ -296,7 +296,7 @@ TEST(BuiltinsAggregateFn, Code19QuartileExcSecond) {
   // QUARTILE.EXC quart = 2 -> PERCENTILE.EXC at 0.5 = 3.
   const Value v = EvalSourceIn("=AGGREGATE(19,0,A1:A5,2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -318,7 +318,7 @@ TEST(BuiltinsAggregateFn, OptionsSixIgnoresError) {
   // remaining 1+2+4+5 = 12.
   const Value v = EvalSourceIn("=AGGREGATE(9,6,A1:A5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 12.0);
+  EXPECT_EQ(v.as_number(), 12.0);
 }
 
 TEST(BuiltinsAggregateFn, OptionsTwoIgnoresErrorMatchesSix) {
@@ -330,7 +330,7 @@ TEST(BuiltinsAggregateFn, OptionsTwoIgnoresErrorMatchesSix) {
   ASSERT_TRUE(v6.is_number());
   // The nested-call bit is unobservable in Formulon today, so 2 and 6
   // collapse to identical behaviour.
-  EXPECT_DOUBLE_EQ(v2.as_number(), v6.as_number());
+  EXPECT_EQ(v2.as_number(), v6.as_number());
 }
 
 // ---------------------------------------------------------------------------
@@ -341,7 +341,7 @@ TEST(BuiltinsAggregateFn, FractionalCodeTruncatesToSum) {
   Workbook wb = MakeOneToFive();
   const Value v = EvalSourceIn("=AGGREGATE(9.7,0,A1:A5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 15.0);
+  EXPECT_EQ(v.as_number(), 15.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -457,7 +457,7 @@ TEST(BuiltinsAggregateFn, SumSkipsNonNumericInRange) {
   // Row 8 (index 7) blank.
   const Value v = EvalSourceIn("=AGGREGATE(9,0,A1:A8)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 15.0);  // 1+2+3+4+5
+  EXPECT_EQ(v.as_number(), 15.0);  // 1+2+3+4+5
 }
 
 TEST(BuiltinsAggregateFn, CountASkipsBlankCountsRest) {
@@ -467,7 +467,7 @@ TEST(BuiltinsAggregateFn, CountASkipsBlankCountsRest) {
   // Row 8 (index 7) blank.
   const Value v = EvalSourceIn("=AGGREGATE(3,0,A1:A8)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 7.0);
+  EXPECT_EQ(v.as_number(), 7.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -485,14 +485,14 @@ TEST(BuiltinsAggregateFn, MinOverEmptyRangeIsZero) {
   Workbook wb = Workbook::create();
   const Value v = EvalSourceIn("=AGGREGATE(5,0,A1:A3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsAggregateFn, ProductOverEmptyRangeIsZero) {
   Workbook wb = Workbook::create();
   const Value v = EvalSourceIn("=AGGREGATE(6,0,A1:A3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsAggregateFn, LargeOverEmptyRangeIsNum) {
@@ -551,8 +551,8 @@ TEST(BuiltinsAggregateFn, OptionsOneExcludesHiddenRows) {
   const Value excluded = EvalSourceIn("=AGGREGATE(9,1,A1:A5)", wb, wb.sheet(0));
   ASSERT_TRUE(included.is_number());
   ASSERT_TRUE(excluded.is_number());
-  EXPECT_DOUBLE_EQ(included.as_number(), 15.0);
-  EXPECT_DOUBLE_EQ(excluded.as_number(), 9.0);  // 1 + 3 + 5
+  EXPECT_EQ(included.as_number(), 15.0);
+  EXPECT_EQ(excluded.as_number(), 9.0);  // 1 + 3 + 5
 }
 
 TEST(BuiltinsAggregateFn, HiddenRowBitIsIndependentOfNestedCallBit) {
@@ -572,7 +572,7 @@ TEST(BuiltinsAggregateFn, HiddenRowBitIsIndependentOfNestedCallBit) {
   for (const Case& c : kCases) {
     const Value v = EvalSourceIn(c.source, wb, wb.sheet(0));
     ASSERT_TRUE(v.is_number()) << c.source;
-    EXPECT_DOUBLE_EQ(v.as_number(), c.expected) << c.source;
+    EXPECT_EQ(v.as_number(), c.expected) << c.source;
   }
 }
 
@@ -595,10 +595,10 @@ TEST(BuiltinsAggregateFn, ZeroHeightRowsAffectOnlyScopesThatSkipAllHiddenRows) {
   ASSERT_TRUE(visible_rows.is_number());
   ASSERT_TRUE(all_hidden_rows_subtotal.is_number());
   ASSERT_TRUE(filter_only_subtotal.is_number());
-  EXPECT_DOUBLE_EQ(all_rows.as_number(), 15.0);
-  EXPECT_DOUBLE_EQ(visible_rows.as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(all_hidden_rows_subtotal.as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(filter_only_subtotal.as_number(), 15.0);
+  EXPECT_EQ(all_rows.as_number(), 15.0);
+  EXPECT_EQ(visible_rows.as_number(), 2.0);
+  EXPECT_EQ(all_hidden_rows_subtotal.as_number(), 2.0);
+  EXPECT_EQ(filter_only_subtotal.as_number(), 15.0);
 }
 
 TEST(BuiltinsAggregateFn, FilteredSubtotalKeepsZeroHeightAfterStyleMaterialization) {
@@ -617,7 +617,7 @@ TEST(BuiltinsAggregateFn, FilteredSubtotalKeepsZeroHeightAfterStyleMaterializati
 
   const Value before_style = EvalSourceIn("=SUBTOTAL(9,A1:A5)", wb, sheet);
   ASSERT_TRUE(before_style.is_number());
-  EXPECT_DOUBLE_EQ(before_style.as_number(), 0.0);
+  EXPECT_EQ(before_style.as_number(), 0.0);
 
   // A style-only row override inherits the hidden default and must not make
   // the other implicit rows look visible to the filter-only SUBTOTAL scope.
@@ -626,14 +626,14 @@ TEST(BuiltinsAggregateFn, FilteredSubtotalKeepsZeroHeightAfterStyleMaterializati
   EXPECT_TRUE(sheet.layout().row_overrides[0].hidden);
   const Value after_style = EvalSourceIn("=SUBTOTAL(9,A1:A5)", wb, sheet);
   ASSERT_TRUE(after_style.is_number());
-  EXPECT_DOUBLE_EQ(after_style.as_number(), 0.0);
+  EXPECT_EQ(after_style.as_number(), 0.0);
 
   RowLayout visible;
   visible.row = 1U;
   sheet.mutable_layout().row_overrides.push_back(visible);
   const Value after_visible_override = EvalSourceIn("=SUBTOTAL(9,A1:A5)", wb, sheet);
   ASSERT_TRUE(after_visible_override.is_number());
-  EXPECT_DOUBLE_EQ(after_visible_override.as_number(), 2.0);
+  EXPECT_EQ(after_visible_override.as_number(), 2.0);
 }
 
 TEST(BuiltinsAggregateFn, HiddenErrorCellDroppedWithoutErrorBit) {
@@ -647,7 +647,7 @@ TEST(BuiltinsAggregateFn, HiddenErrorCellDroppedWithoutErrorBit) {
   ASSERT_TRUE(propagated.is_error());
   EXPECT_EQ(propagated.as_error(), ErrorCode::NA);
   ASSERT_TRUE(filtered.is_number());
-  EXPECT_DOUBLE_EQ(filtered.as_number(), 12.0);  // 1 + 2 + 4 + 5
+  EXPECT_EQ(filtered.as_number(), 12.0);  // 1 + 2 + 4 + 5
 }
 
 TEST(BuiltinsAggregateFn, HiddenRowBitAppliesToKArgCodes) {
@@ -657,8 +657,8 @@ TEST(BuiltinsAggregateFn, HiddenRowBitAppliesToKArgCodes) {
   const Value excluded = EvalSourceIn("=AGGREGATE(14,1,A1:A5,1)", wb, wb.sheet(0));
   ASSERT_TRUE(included.is_number());
   ASSERT_TRUE(excluded.is_number());
-  EXPECT_DOUBLE_EQ(included.as_number(), 5.0);
-  EXPECT_DOUBLE_EQ(excluded.as_number(), 4.0);
+  EXPECT_EQ(included.as_number(), 5.0);
+  EXPECT_EQ(excluded.as_number(), 4.0);
 }
 
 TEST(BuiltinsAggregateFn, HiddenRowBitShrinksKArgDomain) {
@@ -671,7 +671,7 @@ TEST(BuiltinsAggregateFn, HiddenRowBitShrinksKArgDomain) {
   const Value included = EvalSourceIn("=AGGREGATE(15,0,A1:A2,2)", wb, wb.sheet(0));
   const Value excluded = EvalSourceIn("=AGGREGATE(15,1,A1:A2,2)", wb, wb.sheet(0));
   ASSERT_TRUE(included.is_number());
-  EXPECT_DOUBLE_EQ(included.as_number(), 2.0);
+  EXPECT_EQ(included.as_number(), 2.0);
   ASSERT_TRUE(excluded.is_error());
   EXPECT_EQ(excluded.as_error(), ErrorCode::Num);
 }
@@ -692,7 +692,7 @@ TEST(BuiltinsAggregateFn, ReferenceFormRejectsValueArguments) {
                              "=AGGREGATE(9,4,(A1,A2,A3))", "=LET(r,A1:A3,AGGREGATE(9,4,r))"}) {
     const Value v = EvalSourceIn(source, wb, wb.sheet(0));
     ASSERT_TRUE(v.is_number()) << source << ": " << v.debug_to_string();
-    EXPECT_DOUBLE_EQ(v.as_number(), 6.0) << source;
+    EXPECT_EQ(v.as_number(), 6.0) << source;
   }
 }
 
@@ -701,8 +701,8 @@ TEST(BuiltinsAggregateFn, ArrayFourthArgumentEvaluatesPerElement) {
   const Value k = EvalSourceIn("=AGGREGATE(14,4,A1:A5,{1,2})", wb, wb.sheet(0));
   ASSERT_TRUE(k.is_array()) << k.debug_to_string();
   ASSERT_EQ(k.as_array()->cols, 2U);
-  EXPECT_DOUBLE_EQ(k.as_array()->cells[0].as_number(), 5.0);
-  EXPECT_DOUBLE_EQ(k.as_array()->cells[1].as_number(), 4.0);
+  EXPECT_EQ(k.as_array()->cells[0].as_number(), 5.0);
+  EXPECT_EQ(k.as_array()->cells[1].as_number(), 4.0);
   const Value ref_form = EvalSourceIn("=AGGREGATE(9,4,A1,{1,2})", wb, wb.sheet(0));
   ASSERT_TRUE(ref_form.is_array()) << ref_form.debug_to_string();
   EXPECT_EQ(ref_form.as_array()->cells[0].as_error(), ErrorCode::Value);
@@ -771,7 +771,7 @@ TEST(AggregateNested, Options4To7KeepNested) {
   for (const Case& c : kCases) {
     const Value v = EvalSourceIn(c.source, wb, wb.sheet(0));
     ASSERT_TRUE(v.is_number()) << c.source;
-    EXPECT_DOUBLE_EQ(v.as_number(), c.expected) << c.source;
+    EXPECT_EQ(v.as_number(), c.expected) << c.source;
   }
   for (const char* source :
        {"=AGGREGATE(1,4,A1:A11)", "=AGGREGATE(1,5,A1:A11)", "=AGGREGATE(1,6,A1:A11)", "=AGGREGATE(1,7,A1:A11)"}) {
@@ -790,15 +790,15 @@ TEST(AggregateNested, SubtotalCellsExcludedFromAggregateAndBack) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 2U, 0U, "=SUBTOTAL(9,A1:A2)")));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 3U, 0U, "=AGGREGATE(9,0,A1:A2)")));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(EvalSourceIn("=AGGREGATE(9,0,A1:A4)", wb, wb.sheet(0)).as_number(), 300.0);
-  EXPECT_DOUBLE_EQ(EvalSourceIn("=AGGREGATE(9,4,A1:A4)", wb, wb.sheet(0)).as_number(), 900.0);
-  EXPECT_DOUBLE_EQ(EvalSourceIn("=SUBTOTAL(9,A1:A4)", wb, wb.sheet(0)).as_number(), 300.0);
+  EXPECT_EQ(EvalSourceIn("=AGGREGATE(9,0,A1:A4)", wb, wb.sheet(0)).as_number(), 300.0);
+  EXPECT_EQ(EvalSourceIn("=AGGREGATE(9,4,A1:A4)", wb, wb.sheet(0)).as_number(), 900.0);
+  EXPECT_EQ(EvalSourceIn("=SUBTOTAL(9,A1:A4)", wb, wb.sheet(0)).as_number(), 300.0);
 }
 
 TEST(BuiltinsAggregate, PlainValueFromIfIsADirectArgument) {
   Workbook wb = Workbook::create();
   EXPECT_EQ(EvalSourceIn("=MIN(IF(TRUE,\"\",1))", wb, wb.sheet(0)).as_error(), ErrorCode::Value);
-  EXPECT_DOUBLE_EQ(EvalSourceIn("=MIN(IF(TRUE,5,1))", wb, wb.sheet(0)).as_number(), 5.0);
+  EXPECT_EQ(EvalSourceIn("=MIN(IF(TRUE,5,1))", wb, wb.sheet(0)).as_number(), 5.0);
 }
 
 TEST(BuiltinsAggregate, UncoercibleTextLiteralOutranksALaterError) {
@@ -821,10 +821,10 @@ TEST(BuiltinsAggregateFn, FractionalKFollowsLargeAndSmall) {
   Workbook wb = MakeOneToFive();
   const Value large = EvalSourceIn("=AGGREGATE(14,0,A1:A5,1.5)", wb, wb.sheet(0));
   ASSERT_TRUE(large.is_number());
-  EXPECT_DOUBLE_EQ(large.as_number(), 4.0);  // 1.5 selects the 2nd largest
+  EXPECT_EQ(large.as_number(), 4.0);  // 1.5 selects the 2nd largest
   const Value small = EvalSourceIn("=AGGREGATE(15,0,A1:A5,1.5)", wb, wb.sheet(0));
   ASSERT_TRUE(small.is_number());
-  EXPECT_DOUBLE_EQ(small.as_number(), 1.0);
+  EXPECT_EQ(small.as_number(), 1.0);
   const Value below_one = EvalSourceIn("=AGGREGATE(14,0,A1:A5,0.5)", wb, wb.sheet(0));
   ASSERT_TRUE(below_one.is_error());
   EXPECT_EQ(below_one.as_error(), ErrorCode::Num);
@@ -842,13 +842,13 @@ TEST(BuiltinsAggregateFn, CountSkipsAndCountaCountsErrorCells) {
   sheet.set_cell_value(3, 0, Value::error(ErrorCode::NA));
   const Value count = EvalSourceIn("=AGGREGATE(2,0,A1:A4)", wb, wb.sheet(0));
   ASSERT_TRUE(count.is_number());
-  EXPECT_DOUBLE_EQ(count.as_number(), 2.0);
+  EXPECT_EQ(count.as_number(), 2.0);
   const Value counta = EvalSourceIn("=AGGREGATE(3,0,A1:A4)", wb, wb.sheet(0));
   ASSERT_TRUE(counta.is_number());
-  EXPECT_DOUBLE_EQ(counta.as_number(), 4.0);
+  EXPECT_EQ(counta.as_number(), 4.0);
   const Value counta_ignoring = EvalSourceIn("=AGGREGATE(3,2,A1:A4)", wb, wb.sheet(0));
   ASSERT_TRUE(counta_ignoring.is_number());
-  EXPECT_DOUBLE_EQ(counta_ignoring.as_number(), 2.0);
+  EXPECT_EQ(counta_ignoring.as_number(), 2.0);
 }
 
 }  // namespace

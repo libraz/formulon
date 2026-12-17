@@ -239,7 +239,7 @@ void ExpectSpillShapesMatch(const Sheet& sheet) {
     SCOPED_TRACE(testing::Message() << "SORT spill row " << i);
     const Value v = sheet.resolve_cell_value(i, kColG);
     ASSERT_TRUE(v.is_number());
-    EXPECT_DOUBLE_EQ(v.as_number(), expected_sort[i]);
+    EXPECT_EQ(v.as_number(), expected_sort[i]);
   }
 
   // H1:H3 = UNIQUE({1;2;2;3;1}) -> 1,2,3.
@@ -248,7 +248,7 @@ void ExpectSpillShapesMatch(const Sheet& sheet) {
     SCOPED_TRACE(testing::Message() << "UNIQUE spill row " << i);
     const Value v = sheet.resolve_cell_value(i, kColH);
     ASSERT_TRUE(v.is_number());
-    EXPECT_DOUBLE_EQ(v.as_number(), expected_unique[i]);
+    EXPECT_EQ(v.as_number(), expected_unique[i]);
   }
 
   // I1:I3 = FILTER(A1:A5,A1:A5>4): of 5,3,8,1,9 the values > 4 are
@@ -259,7 +259,7 @@ void ExpectSpillShapesMatch(const Sheet& sheet) {
     SCOPED_TRACE(testing::Message() << "FILTER spill row " << i);
     const Value v = sheet.resolve_cell_value(i, kColI);
     ASSERT_TRUE(v.is_number());
-    EXPECT_DOUBLE_EQ(v.as_number(), expected_filter[i]);
+    EXPECT_EQ(v.as_number(), expected_filter[i]);
   }
 
   // J1:L1 = TRANSPOSE(A1:A3): column {5,3,8} transposed to a row.
@@ -269,7 +269,7 @@ void ExpectSpillShapesMatch(const Sheet& sheet) {
     SCOPED_TRACE(testing::Message() << "TRANSPOSE spill col " << i);
     const Value v = sheet.resolve_cell_value(0U, transpose_cols[i]);
     ASSERT_TRUE(v.is_number());
-    EXPECT_DOUBLE_EQ(v.as_number(), expected_transpose[i]);
+    EXPECT_EQ(v.as_number(), expected_transpose[i]);
   }
 }
 

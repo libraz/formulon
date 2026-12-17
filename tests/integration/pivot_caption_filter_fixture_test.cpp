@@ -157,10 +157,10 @@ TEST(PivotCaptionFilterFixture, EvaluationMatchesTheExcelFilteredRender) {
   EXPECT_EQ(result.rows.front().label, "North");
   ASSERT_EQ(result.values.size(), 1U);
   ASSERT_EQ(result.values.front().size(), 2U);
-  EXPECT_DOUBLE_EQ(result.values[0][0][0].as_number(), kNorthQ1);
-  EXPECT_DOUBLE_EQ(result.values[0][1][0].as_number(), kNorthQ2);
+  EXPECT_EQ(result.values[0][0][0].as_number(), kNorthQ1);
+  EXPECT_EQ(result.values[0][1][0].as_number(), kNorthQ2);
   ASSERT_TRUE(result.grand_total.is_number());
-  EXPECT_DOUBLE_EQ(result.grand_total.as_number(), kNorthTotal);
+  EXPECT_EQ(result.grand_total.as_number(), kNorthTotal);
 }
 
 // ---------------------------------------------------------------------------

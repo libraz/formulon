@@ -130,10 +130,10 @@ TEST(SheetPrintGeometry, SheetFormatPrDefaultsParsedWhenPresent) {
   ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message;
   const SheetFormatDefaults& defaults = result_or.value().workbook.sheet(0).format_defaults();
   EXPECT_TRUE(defaults.has_default_col_width);
-  EXPECT_DOUBLE_EQ(defaults.default_col_width, 12.5);
+  EXPECT_EQ(defaults.default_col_width, 12.5);
   EXPECT_TRUE(defaults.has_default_row_height);
-  EXPECT_DOUBLE_EQ(defaults.default_row_height, 18.75);
-  EXPECT_DOUBLE_EQ(defaults.base_col_width, 10.0);
+  EXPECT_EQ(defaults.default_row_height, 18.75);
+  EXPECT_EQ(defaults.base_col_width, 10.0);
 }
 
 TEST(SheetPrintGeometry, SheetFormatPrAbsentLeavesStructDefaults) {
@@ -149,10 +149,10 @@ TEST(SheetPrintGeometry, SheetFormatPrAbsentLeavesStructDefaults) {
   const SheetFormatDefaults& defaults = result_or.value().workbook.sheet(0).format_defaults();
   EXPECT_FALSE(defaults.has_default_col_width);
   EXPECT_FALSE(defaults.has_default_row_height);
-  EXPECT_DOUBLE_EQ(defaults.default_col_width, 0.0);
-  EXPECT_DOUBLE_EQ(defaults.default_row_height, 0.0);
+  EXPECT_EQ(defaults.default_col_width, 0.0);
+  EXPECT_EQ(defaults.default_row_height, 0.0);
   // baseColWidth carries the OOXML spec default of 8 when absent.
-  EXPECT_DOUBLE_EQ(defaults.base_col_width, 8.0);
+  EXPECT_EQ(defaults.base_col_width, 8.0);
 }
 
 TEST(SheetPrintGeometry, SheetFormatPrPartialElementSetsOnlyPresentFlags) {
@@ -169,8 +169,8 @@ TEST(SheetPrintGeometry, SheetFormatPrPartialElementSetsOnlyPresentFlags) {
   const SheetFormatDefaults& defaults = result_or.value().workbook.sheet(0).format_defaults();
   EXPECT_FALSE(defaults.has_default_col_width);
   EXPECT_TRUE(defaults.has_default_row_height);
-  EXPECT_DOUBLE_EQ(defaults.default_row_height, 15.0);
-  EXPECT_DOUBLE_EQ(defaults.base_col_width, 8.0);
+  EXPECT_EQ(defaults.default_row_height, 15.0);
+  EXPECT_EQ(defaults.base_col_width, 8.0);
 }
 
 /// Wraps `<sheetFormatPr>` / `<cols>` attributes around a two-cell sheet
@@ -212,7 +212,7 @@ TEST(SheetPrintGeometry, SheetFormatPrMeasurementsOutsideTheLexicalSpaceAreTreat
     const SheetFormatDefaults& defaults = result_or.value().workbook.sheet(0).format_defaults();
     EXPECT_FALSE(defaults.has_default_col_width) << spelling;
     EXPECT_FALSE(defaults.has_default_row_height) << spelling;
-    EXPECT_DOUBLE_EQ(defaults.base_col_width, 8.0) << spelling;
+    EXPECT_EQ(defaults.base_col_width, 8.0) << spelling;
   }
 }
 
@@ -293,8 +293,8 @@ TEST(SheetPrintGeometry, PageMarginsOutsideTheLexicalSpaceKeepTheDefaults) {
     auto result_or = io::read_ooxml(SpanOf(source));
     ASSERT_TRUE(static_cast<bool>(result_or)) << spelling << ": " << result_or.error().message;
     const PageMargins& margins_read = result_or.value().workbook.sheet(0).print_settings().page_margins;
-    EXPECT_DOUBLE_EQ(margins_read.left, 0.7) << spelling;
-    EXPECT_DOUBLE_EQ(margins_read.top, 0.75) << spelling;
+    EXPECT_EQ(margins_read.left, 0.7) << spelling;
+    EXPECT_EQ(margins_read.top, 0.75) << spelling;
     auto pages_or = print::paginate(result_or.value().workbook, 0U);
     ASSERT_TRUE(static_cast<bool>(pages_or)) << spelling << ": " << pages_or.error().message;
     EXPECT_EQ(pages_or.value().page_count, baseline.page_count) << spelling;
@@ -315,11 +315,11 @@ TEST(SheetPrintGeometry, SheetFormatPrDefaultsSurviveWriteReadCycle) {
   auto result_or = io::read_ooxml(SpanOf(bytes));
   ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message;
   const SheetFormatDefaults& loaded = result_or.value().workbook.sheet(0).format_defaults();
-  EXPECT_DOUBLE_EQ(loaded.base_col_width, 10.0);
+  EXPECT_EQ(loaded.base_col_width, 10.0);
   EXPECT_TRUE(loaded.has_default_col_width);
-  EXPECT_DOUBLE_EQ(loaded.default_col_width, 12.5);
+  EXPECT_EQ(loaded.default_col_width, 12.5);
   EXPECT_TRUE(loaded.has_default_row_height);
-  EXPECT_DOUBLE_EQ(loaded.default_row_height, 18.75);
+  EXPECT_EQ(loaded.default_row_height, 18.75);
 }
 
 // ---------------------------------------------------------------------------
@@ -448,12 +448,12 @@ TEST(SheetPrintGeometry, StructuredPageSetupAndMarginsParsed) {
   EXPECT_TRUE(print.page_setup.fit_to_page);
 
   // Structured PageMargins view.
-  EXPECT_DOUBLE_EQ(print.page_margins.left, 1.1);
-  EXPECT_DOUBLE_EQ(print.page_margins.right, 1.2);
-  EXPECT_DOUBLE_EQ(print.page_margins.top, 0.9);
-  EXPECT_DOUBLE_EQ(print.page_margins.bottom, 0.8);
-  EXPECT_DOUBLE_EQ(print.page_margins.header, 0.5);
-  EXPECT_DOUBLE_EQ(print.page_margins.footer, 0.45);
+  EXPECT_EQ(print.page_margins.left, 1.1);
+  EXPECT_EQ(print.page_margins.right, 1.2);
+  EXPECT_EQ(print.page_margins.top, 0.9);
+  EXPECT_EQ(print.page_margins.bottom, 0.8);
+  EXPECT_EQ(print.page_margins.header, 0.5);
+  EXPECT_EQ(print.page_margins.footer, 0.45);
 }
 
 TEST(SheetPrintGeometry, StructuredPageSetupKeepsDefaultsWhenAttributesAbsent) {
@@ -478,9 +478,9 @@ TEST(SheetPrintGeometry, StructuredPageSetupKeepsDefaultsWhenAttributesAbsent) {
   EXPECT_EQ(print.page_setup.fit_to_height, 1U);
   EXPECT_FALSE(print.page_setup.fit_to_page);
   // PageMargins with no `<pageMargins>` element retains the spec defaults.
-  EXPECT_DOUBLE_EQ(print.page_margins.left, 0.7);
-  EXPECT_DOUBLE_EQ(print.page_margins.top, 0.75);
-  EXPECT_DOUBLE_EQ(print.page_margins.header, 0.3);
+  EXPECT_EQ(print.page_margins.left, 0.7);
+  EXPECT_EQ(print.page_margins.top, 0.75);
+  EXPECT_EQ(print.page_margins.header, 0.3);
 }
 
 }  // namespace

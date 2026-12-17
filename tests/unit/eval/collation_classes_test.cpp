@@ -165,7 +165,7 @@ TEST(CollationClasses, OrderMatchesSort) {
       ASSERT_EQ(got.kind(), want.kind()) << "row " << i;
       switch (want.kind()) {
         case ValueKind::Number:
-          EXPECT_DOUBLE_EQ(got.as_number(), want.as_number()) << "row " << i;
+          EXPECT_EQ(got.as_number(), want.as_number()) << "row " << i;
           break;
         case ValueKind::Text:
           EXPECT_EQ(got.as_text(), want.as_text()) << "row " << i;

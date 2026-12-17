@@ -382,10 +382,10 @@ TEST(StylesWriter, InvalidDirectFontSizesUseDefaultWithoutMutatingModels) {
     auto round_or = read_styles(std::vector<std::uint8_t>(xml.begin(), xml.end()));
     ASSERT_TRUE(static_cast<bool>(round_or)) << round_or.error().message;
     ASSERT_EQ(round_or.value().fonts.size(), 1U);
-    EXPECT_DOUBLE_EQ(round_or.value().fonts[0].size, 11.0);
+    EXPECT_EQ(round_or.value().fonts[0].size, 11.0);
     ASSERT_EQ(round_or.value().dxfs.size(), 1U);
     EXPECT_TRUE(round_or.value().dxfs[0].font.has_size);
-    EXPECT_DOUBLE_EQ(round_or.value().dxfs[0].font.size, 11.0);
+    EXPECT_EQ(round_or.value().dxfs[0].font.size, 11.0);
   }
 }
 
@@ -413,7 +413,7 @@ TEST(StylesWriter, KeepsAbsentAndFiniteDifferentialFontSizes) {
   ASSERT_TRUE(static_cast<bool>(absent_round_or)) << absent_round_or.error().message;
   ASSERT_EQ(absent_round_or.value().dxfs.size(), 1U);
   EXPECT_FALSE(absent_round_or.value().dxfs[0].font.has_size);
-  EXPECT_DOUBLE_EQ(absent_round_or.value().dxfs[0].font.size, 11.0);
+  EXPECT_EQ(absent_round_or.value().dxfs[0].font.size, 11.0);
 
   const std::vector<double> finite_sizes = {0.0, -0.0, std::numeric_limits<double>::max()};
   for (const double size : finite_sizes) {
@@ -440,9 +440,9 @@ TEST(StylesWriter, KeepsAbsentAndFiniteDifferentialFontSizes) {
     auto round_or = read_styles(std::vector<std::uint8_t>(xml.begin(), xml.end()));
     ASSERT_TRUE(static_cast<bool>(round_or)) << round_or.error().message;
     ASSERT_EQ(round_or.value().fonts.size(), 1U);
-    EXPECT_DOUBLE_EQ(round_or.value().fonts[0].size, size);
+    EXPECT_EQ(round_or.value().fonts[0].size, size);
     ASSERT_EQ(round_or.value().dxfs.size(), 1U);
-    EXPECT_DOUBLE_EQ(round_or.value().dxfs[0].font.size, size);
+    EXPECT_EQ(round_or.value().dxfs[0].font.size, size);
   }
 }
 

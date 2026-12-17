@@ -138,7 +138,7 @@ TEST(FormulonCApiStyles, SetFontOverwritesInPlaceAndRejectsAnAbsentIndex) {
   fm_font_t read_back{};
   ASSERT_EQ(fm_workbook_get_font_at(wb.handle, index, &read_back), 0);
   EXPECT_STREQ(read_back.name, "MS Gothic");
-  EXPECT_DOUBLE_EQ(read_back.size_pt, 9.0);
+  EXPECT_EQ(read_back.size_pt, 9.0);
 
   // Overwriting does not grow the table, and an index past its end is
   // refused rather than filled in with default records.

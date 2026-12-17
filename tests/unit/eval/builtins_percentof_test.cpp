@@ -64,28 +64,28 @@ TEST(BuiltinsPercentof, ScalarBasic) {
   // 2 / 10 = 0.2.
   const Value v = EvalSource("=PERCENTOF(2, 10)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.2);
+  EXPECT_EQ(v.as_number(), 0.2);
 }
 
 TEST(BuiltinsPercentof, ArrayLiteralSubsetAndAll) {
   // SUM({2,3}) / SUM({2,3,5,10}) = 5 / 20 = 0.25.
   const Value v = EvalSource("=PERCENTOF({2,3}, {2,3,5,10})");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.25);
+  EXPECT_EQ(v.as_number(), 0.25);
 }
 
 TEST(BuiltinsPercentof, AllRatioOne) {
   // Subset == All -> 1.0.
   const Value v = EvalSource("=PERCENTOF({1,2,3}, {1,2,3})");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsPercentof, ZeroNumeratorIsZero) {
   // 0 / 100 = 0; not #DIV/0!.
   const Value v = EvalSource("=PERCENTOF(0, 100)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsPercentof, ZeroDenominatorIsDiv0) {
@@ -115,14 +115,14 @@ TEST(BuiltinsPercentof, DirectScalarBoolCoerces) {
   // Direct scalar TRUE coerces to 1: 2 / 1 = 2.
   const Value v = EvalSource("=PERCENTOF(2, TRUE)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsPercentof, DirectScalarTextNumericCoerces) {
   // Direct scalar numeric-looking text coerces: 2 / 10 = 0.2.
   const Value v = EvalSource("=PERCENTOF(2, \"10\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.2);
+  EXPECT_EQ(v.as_number(), 0.2);
 }
 
 TEST(BuiltinsPercentof, DirectScalarTextNonNumericIsValue) {
@@ -175,7 +175,7 @@ TEST(BuiltinsPercentof, RangesFromCells) {
   wb.sheet(0).set_cell_value(1, 1, Value::number(3.0));
   const Value v = EvalSourceIn("=PERCENTOF(B1:B2, A1:A3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 5.0 / 60.0);
+  EXPECT_EQ(v.as_number(), 5.0 / 60.0);
 }
 
 TEST(BuiltinsPercentof, RangeSkipsTextAndBool) {
@@ -190,7 +190,7 @@ TEST(BuiltinsPercentof, RangeSkipsTextAndBool) {
   wb.sheet(0).set_cell_value(1, 1, Value::number(3.0));
   const Value v = EvalSourceIn("=PERCENTOF(B1:B2, A1:A4)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.5);
+  EXPECT_EQ(v.as_number(), 0.5);
 }
 
 TEST(BuiltinsPercentof, ErrorInRangePropagates) {

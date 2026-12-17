@@ -546,7 +546,7 @@ TEST(XlsbWriter, AbsentFormatDefaultsRoundTripAtTheDisplayRowHeight) {
   const Sheet& round_tripped = read_or.value().workbook.sheet(0);
   // The record always carries a row height: Calibri 11's 15 pt comes back declared.
   EXPECT_TRUE(round_tripped.format_defaults().has_default_row_height);
-  EXPECT_DOUBLE_EQ(round_tripped.format_defaults().default_row_height, 15.0);
+  EXPECT_EQ(round_tripped.format_defaults().default_row_height, 15.0);
   EXPECT_FALSE(round_tripped.format_defaults().custom_height);
   EXPECT_FALSE(round_tripped.format_defaults().has_default_col_width);
 

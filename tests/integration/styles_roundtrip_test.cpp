@@ -162,7 +162,7 @@ TEST(StylesRoundTrip, PreservesFontFillBorderAndCellXfs) {
   ASSERT_NE(a1, nullptr);
   EXPECT_EQ(a1->xf_index, 1U);
   EXPECT_TRUE(a1->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(a1->cached_value.as_number(), 42.0);
+  EXPECT_EQ(a1->cached_value.as_number(), 42.0);
 
   // B2 is a blank with its own format.
   const std::optional<StyleSlot> b2 = dst.sheet(0).cell_style_at(1, 1);
@@ -194,7 +194,7 @@ TEST(StylesRoundTrip, FontSizePreservesFullPrecision) {
   ASSERT_TRUE(static_cast<bool>(load_or)) << "read failed: " << load_or.error().message;
   const StylesTable& rt = load_or.value().workbook.styles();
   ASSERT_GE(rt.fonts.size(), 2U);
-  EXPECT_DOUBLE_EQ(rt.fonts[1].size, kPreciseSize);
+  EXPECT_EQ(rt.fonts[1].size, kPreciseSize);
 }
 
 TEST(StylesRoundTrip, PreservesNamedCellStyles) {
@@ -354,7 +354,7 @@ TEST(StylesRoundTrip, EmptyWorkbookHasDefaultStyles) {
   // instead of displacing `none`.
   EXPECT_EQ(rt.fonts.size(), 1U);
   EXPECT_EQ(rt.fonts[0].name, "Calibri");
-  EXPECT_DOUBLE_EQ(rt.fonts[0].size, 11.0);
+  EXPECT_EQ(rt.fonts[0].size, 11.0);
   ASSERT_EQ(rt.fills.size(), 2U);
   EXPECT_EQ(rt.fills[0].pattern, 0U);   // none
   EXPECT_EQ(rt.fills[1].pattern, 17U);  // gray125
@@ -393,11 +393,11 @@ TEST(StylesRoundTrip, CellProtectReflectsRoundTrippedLockedFlag) {
 
   const Value a1 = EvalOn(dst, "=CELL(\"protect\", A1)", 5U, 5U);
   ASSERT_TRUE(a1.is_number());
-  EXPECT_DOUBLE_EQ(a1.as_number(), 0.0);
+  EXPECT_EQ(a1.as_number(), 0.0);
 
   const Value a2 = EvalOn(dst, "=CELL(\"protect\", A2)", 5U, 5U);
   ASSERT_TRUE(a2.is_number());
-  EXPECT_DOUBLE_EQ(a2.as_number(), 1.0);
+  EXPECT_EQ(a2.as_number(), 1.0);
 }
 
 TEST(StylesRoundTrip, PreservesOptionalAlignmentAttributes) {

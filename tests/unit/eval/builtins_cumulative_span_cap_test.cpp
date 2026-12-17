@@ -24,10 +24,10 @@ TEST(HypgeomDistCumulative, CountAtInt32LimitIsNum) {
 TEST(HypgeomDistCumulative, CountBelowInt32LimitAnswers) {
   const Value v = EvalSource("=HYPGEOM.DIST(5,10,50,2147483646,TRUE)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
   const Value w = EvalSource("=HYPGEOM.DIST(2147483646,10,50,100,TRUE)");
   ASSERT_TRUE(w.is_number());
-  EXPECT_DOUBLE_EQ(w.as_number(), 1.0);
+  EXPECT_EQ(w.as_number(), 1.0);
 }
 
 TEST(HypgeomDistCumulative, LongSpanIsWalkedWithoutCap) {
@@ -40,7 +40,7 @@ TEST(HypgeomDistCumulative, SmallSpanStillSums) {
   // Population 20 with 8 successes, sample 4: CDF at the support top is 1.
   const Value top = EvalSource("=HYPGEOM.DIST(4,4,8,20,TRUE)");
   ASSERT_TRUE(top.is_number());
-  EXPECT_DOUBLE_EQ(top.as_number(), 1.0);
+  EXPECT_EQ(top.as_number(), 1.0);
   const Value mid = EvalSource("=HYPGEOM.DIST(2,4,8,20,TRUE)");
   ASSERT_TRUE(mid.is_number());
   EXPECT_GT(mid.as_number(), 0.0);

@@ -813,7 +813,7 @@ TEST(XlsbWriter, UnencodableFormulaDowngradesToCachedLiteralAndReportsIt) {
   ASSERT_NE(cell, nullptr);
   EXPECT_TRUE(cell->formula_text.empty());
   ASSERT_TRUE(cell->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(cell->cached_value.as_number(), 42.0);
+  EXPECT_EQ(cell->cached_value.as_number(), 42.0);
 }
 
 TEST(XlsbWriter, UnencodableSpillFormulaDowngradesAnchorWithoutPhantoms) {
@@ -832,7 +832,7 @@ TEST(XlsbWriter, UnencodableSpillFormulaDowngradesAnchorWithoutPhantoms) {
   ASSERT_NE(anchor, nullptr);
   EXPECT_TRUE(anchor->formula_text.empty());
   ASSERT_TRUE(anchor->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(anchor->cached_value.as_number(), 11.0);
+  EXPECT_EQ(anchor->cached_value.as_number(), 11.0);
   EXPECT_EQ(rt.cell_at(0U, 1U), nullptr);
 }
 

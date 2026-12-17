@@ -499,7 +499,7 @@ TEST(PaginationTest, PrintTitleGeometryOutsidePrintAreaPreservesTrackSemantics) 
   EXPECT_EQ(result.value().print_titles.last_row, 3U);
   EXPECT_EQ(result.value().print_titles.first_col, 0U);
   EXPECT_EQ(result.value().print_titles.last_col, 3U);
-  EXPECT_DOUBLE_EQ(result.value().scale, 1.0);
+  EXPECT_EQ(result.value().scale, 1.0);
 
   // The title ranges are both outside the print-area union. Their repeat
   // offsets still use the same ordered, first-match row/column geometry as
@@ -513,7 +513,7 @@ TEST(PaginationTest, PrintTitleGeometryOutsidePrintAreaPreservesTrackSemantics) 
   title_width_pt += column_chars_to_points(0.0, model);
   title_width_pt += column_chars_to_points(0.0, model);
   EXPECT_EQ(result.value().pages.front().origin_x_pt - result.value().printable.x, title_width_pt);
-  EXPECT_DOUBLE_EQ(result.value().pages.front().height_pt, 20.25 + 15.75);
+  EXPECT_EQ(result.value().pages.front().height_pt, 20.25 + 15.75);
 }
 
 TEST(PaginationTest, BoundedPrintAreaIsNotClippedToTheContent) {

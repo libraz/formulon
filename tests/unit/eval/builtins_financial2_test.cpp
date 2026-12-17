@@ -210,15 +210,15 @@ TEST(FinancialFvSchedule, BlankPrincipalCellIsZero) {
   Workbook wb = Workbook::create();
   const Value v = EvalSourceIn("=FVSCHEDULE(B2,0.05)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(FinancialFvSchedule, ArrayPrincipalLiftsTheCall) {
   const Value v = EvalSource("=FVSCHEDULE({1000,2000},0.05)");
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   ASSERT_EQ(v.as_array()->cols, 2U);
-  EXPECT_DOUBLE_EQ(v.as_array()->cells[0].as_number(), 1050.0);
-  EXPECT_DOUBLE_EQ(v.as_array()->cells[1].as_number(), 2100.0);
+  EXPECT_EQ(v.as_array()->cells[0].as_number(), 1050.0);
+  EXPECT_EQ(v.as_array()->cells[1].as_number(), 2100.0);
 }
 
 TEST(FinancialFvSchedule, BooleanPrincipalIsValue) {
@@ -302,7 +302,7 @@ TEST(FinancialRri, ZeroFvReturnsMinusOne) {
   // Previously this rejected fv <= 0 as #NUM!, diverging from the oracle.
   const Value v = EvalSource("=RRI(2, 3, 0)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), -1.0);
+  EXPECT_EQ(v.as_number(), -1.0);
 }
 
 TEST(FinancialRri, RoundTripWithPDuration) {

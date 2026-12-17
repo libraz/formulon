@@ -230,10 +230,10 @@ TEST(BuiltinsSortby, RowVectorKeySortsColumns) {
   EXPECT_EQ(cells[1].as_text(), "d");
   EXPECT_EQ(cells[2].as_text(), "a");
   EXPECT_EQ(cells[3].as_text(), "c");
-  EXPECT_DOUBLE_EQ(cells[4].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(cells[5].as_number(), 4.0);
-  EXPECT_DOUBLE_EQ(cells[6].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(cells[7].as_number(), 3.0);
+  EXPECT_EQ(cells[4].as_number(), 2.0);
+  EXPECT_EQ(cells[5].as_number(), 4.0);
+  EXPECT_EQ(cells[6].as_number(), 1.0);
+  EXPECT_EQ(cells[7].as_number(), 3.0);
 }
 
 TEST(BuiltinsSortby, KeyLengthMismatchReturnsValue) {
@@ -389,7 +389,7 @@ TEST(BuiltinsSortbyCollation, FirstOfPairFollowsExcelOrder) {
       SCOPED_TRACE(std::string(p.a) + " / " + p.b);
       const Value v = EvalPair("=SORTBY({1;2}," + PairArray(p) + ")", c.profile);
       ASSERT_TRUE(v.is_array());
-      EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), static_cast<double>(p.sortby_first));
+      EXPECT_EQ(v.as_array_cells()[0].as_number(), static_cast<double>(p.sortby_first));
     }
   }
 }
@@ -398,8 +398,8 @@ TEST(BuiltinsSortbyCollation, TiedFirstKeyFallsThroughToSecond) {
   ScopedEvalProfile scope(mac_365_ja_jp_profile());
   const Value v = EvalPair("=SORTBY({1;2},{\"ア\";\"あ\"},1,{2;1},1)", mac_365_ja_jp_profile());
   ASSERT_TRUE(v.is_array());
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 1.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 2.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 1.0);
 }
 
 }  // namespace

@@ -25,23 +25,23 @@ TEST(PivotBy, RowTotalDepthTwoAddsASubtotalRowPerOuterRowGroup) {
   ASSERT_EQ(v.as_array_cols(), 5U);
   EXPECT_EQ(std::string(Cell(v, 1, 0).as_text()), "A");
   EXPECT_EQ(std::string(Cell(v, 1, 1).as_text()), "x");
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 2).as_number(), 10.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 3).as_number(), 20.0);
+  EXPECT_EQ(Cell(v, 1, 2).as_number(), 10.0);
+  EXPECT_EQ(Cell(v, 2, 3).as_number(), 20.0);
   // Subtotal for outer group A: 10 under X, 20 under Y, 30 in total.
   EXPECT_EQ(std::string(Cell(v, 3, 0).as_text()), "A");
   EXPECT_TRUE(IsPlaceholder(Cell(v, 3, 1))) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(Cell(v, 3, 2).as_number(), 10.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 3, 3).as_number(), 20.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 3, 4).as_number(), 30.0);
+  EXPECT_EQ(Cell(v, 3, 2).as_number(), 10.0);
+  EXPECT_EQ(Cell(v, 3, 3).as_number(), 20.0);
+  EXPECT_EQ(Cell(v, 3, 4).as_number(), 30.0);
   // Outer group B has no Y data, so that cell stays blank.
   EXPECT_EQ(std::string(Cell(v, 5, 0).as_text()), "B");
-  EXPECT_DOUBLE_EQ(Cell(v, 5, 2).as_number(), 30.0);
+  EXPECT_EQ(Cell(v, 5, 2).as_number(), 30.0);
   EXPECT_TRUE(IsPlaceholder(Cell(v, 5, 3))) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(Cell(v, 5, 4).as_number(), 30.0);
+  EXPECT_EQ(Cell(v, 5, 4).as_number(), 30.0);
   // Grand total closes the block, promoted to 総計 now that subtotal rows
   // share the same column.
   EXPECT_EQ(std::string(Cell(v, 6, 0).as_text()), "総計");
-  EXPECT_DOUBLE_EQ(Cell(v, 6, 4).as_number(), 60.0);
+  EXPECT_EQ(Cell(v, 6, 4).as_number(), 60.0);
 }
 
 TEST(PivotBy, RowTotalDepthNegativeTwoPutsEverySubtotalAboveItsGroup) {
@@ -109,21 +109,21 @@ TEST(PivotBy, ColTotalDepthPositiveTwoMatchesMacExcelObservedMatrix) {
   EXPECT_EQ(std::string(Cell(v, 1, 3).as_text()), "N");
   EXPECT_TRUE(IsPlaceholder(Cell(v, 1, 4)));
   EXPECT_EQ(std::string(Cell(v, 2, 0).as_text()), "合計");
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 1).as_number(), 4.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 2).as_number(), 4.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 3).as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 4).as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 5).as_number(), 6.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 3, 1).as_number(), 4.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 3, 2).as_number(), 4.0);
+  EXPECT_EQ(Cell(v, 2, 1).as_number(), 4.0);
+  EXPECT_EQ(Cell(v, 2, 2).as_number(), 4.0);
+  EXPECT_EQ(Cell(v, 2, 3).as_number(), 2.0);
+  EXPECT_EQ(Cell(v, 2, 4).as_number(), 2.0);
+  EXPECT_EQ(Cell(v, 2, 5).as_number(), 6.0);
+  EXPECT_EQ(Cell(v, 3, 1).as_number(), 4.0);
+  EXPECT_EQ(Cell(v, 3, 2).as_number(), 4.0);
   EXPECT_TRUE(IsPlaceholder(Cell(v, 3, 3)));
   EXPECT_TRUE(IsPlaceholder(Cell(v, 3, 4)));
-  EXPECT_DOUBLE_EQ(Cell(v, 3, 5).as_number(), 4.0);
+  EXPECT_EQ(Cell(v, 3, 5).as_number(), 4.0);
   EXPECT_TRUE(IsPlaceholder(Cell(v, 4, 1)));
   EXPECT_TRUE(IsPlaceholder(Cell(v, 4, 2)));
-  EXPECT_DOUBLE_EQ(Cell(v, 4, 3).as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 4, 4).as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 4, 5).as_number(), 2.0);
+  EXPECT_EQ(Cell(v, 4, 3).as_number(), 2.0);
+  EXPECT_EQ(Cell(v, 4, 4).as_number(), 2.0);
+  EXPECT_EQ(Cell(v, 4, 5).as_number(), 2.0);
 }
 
 TEST(PivotBy, ColTotalDepthNegativeTwoMatchesMacExcelObservedMatrix) {
@@ -147,11 +147,11 @@ TEST(PivotBy, ColTotalDepthNegativeTwoMatchesMacExcelObservedMatrix) {
   EXPECT_TRUE(IsPlaceholder(Cell(v, 1, 4)));
   EXPECT_EQ(std::string(Cell(v, 1, 5).as_text()), "N");
   EXPECT_EQ(std::string(Cell(v, 2, 0).as_text()), "合計");
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 1).as_number(), 6.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 2).as_number(), 4.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 3).as_number(), 4.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 4).as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 5).as_number(), 2.0);
+  EXPECT_EQ(Cell(v, 2, 1).as_number(), 6.0);
+  EXPECT_EQ(Cell(v, 2, 2).as_number(), 4.0);
+  EXPECT_EQ(Cell(v, 2, 3).as_number(), 4.0);
+  EXPECT_EQ(Cell(v, 2, 4).as_number(), 2.0);
+  EXPECT_EQ(Cell(v, 2, 5).as_number(), 2.0);
 }
 
 TEST(PivotBy, ColTotalDepthTwoTilesEveryValueColumn) {
@@ -162,18 +162,18 @@ TEST(PivotBy, ColTotalDepthTwoTilesEveryValueColumn) {
   ASSERT_EQ(v.as_array_rows(), 4U);
   ASSERT_EQ(v.as_array_cols(), 11U);  // key + (leaf, subtotal) * 2 outers * V=2 + grand V=2
   // A: X leaf/subtotal = (4,40), Y is empty; B has only Y.
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 1).as_number(), 4.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 2).as_number(), 40.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 3).as_number(), 4.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 4).as_number(), 40.0);
+  EXPECT_EQ(Cell(v, 2, 1).as_number(), 4.0);
+  EXPECT_EQ(Cell(v, 2, 2).as_number(), 40.0);
+  EXPECT_EQ(Cell(v, 2, 3).as_number(), 4.0);
+  EXPECT_EQ(Cell(v, 2, 4).as_number(), 40.0);
   EXPECT_TRUE(IsPlaceholder(Cell(v, 2, 5)));
   EXPECT_TRUE(IsPlaceholder(Cell(v, 2, 6)));
   EXPECT_TRUE(IsPlaceholder(Cell(v, 2, 7)));
   EXPECT_TRUE(IsPlaceholder(Cell(v, 2, 8)));
-  EXPECT_DOUBLE_EQ(Cell(v, 3, 5).as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 3, 6).as_number(), 20.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 3, 7).as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 3, 8).as_number(), 20.0);
+  EXPECT_EQ(Cell(v, 3, 5).as_number(), 2.0);
+  EXPECT_EQ(Cell(v, 3, 6).as_number(), 20.0);
+  EXPECT_EQ(Cell(v, 3, 7).as_number(), 2.0);
+  EXPECT_EQ(Cell(v, 3, 8).as_number(), 20.0);
 }
 
 TEST(PivotBy, RowAndColumnNestedSubtotalsIntersectAtBothOuterKeys) {
@@ -187,14 +187,14 @@ TEST(PivotBy, RowAndColumnNestedSubtotalsIntersectAtBothOuterKeys) {
   // A subtotal row: X leaf/subtotal=10, Y leaf/subtotal=20.
   EXPECT_EQ(std::string(Cell(v, 4, 0).as_text()), "A");
   EXPECT_TRUE(IsPlaceholder(Cell(v, 4, 1)));
-  EXPECT_DOUBLE_EQ(Cell(v, 4, 2).as_number(), 10.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 4, 3).as_number(), 10.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 4, 4).as_number(), 20.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 4, 5).as_number(), 20.0);
+  EXPECT_EQ(Cell(v, 4, 2).as_number(), 10.0);
+  EXPECT_EQ(Cell(v, 4, 3).as_number(), 10.0);
+  EXPECT_EQ(Cell(v, 4, 4).as_number(), 20.0);
+  EXPECT_EQ(Cell(v, 4, 5).as_number(), 20.0);
   // B subtotal has no Y intersection, so both Y blocks remain blank.
   EXPECT_EQ(std::string(Cell(v, 6, 0).as_text()), "B");
-  EXPECT_DOUBLE_EQ(Cell(v, 6, 2).as_number(), 30.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 6, 3).as_number(), 30.0);
+  EXPECT_EQ(Cell(v, 6, 2).as_number(), 30.0);
+  EXPECT_EQ(Cell(v, 6, 3).as_number(), 30.0);
   EXPECT_TRUE(IsPlaceholder(Cell(v, 6, 4)));
   EXPECT_TRUE(IsPlaceholder(Cell(v, 6, 5)));
 }
@@ -232,10 +232,10 @@ TEST(PivotBy, ColSubtotalFilterAndErrorRemainLocal) {
   EXPECT_EQ(Cell(v, 2, 2).as_error(), ErrorCode::Div0);
   EXPECT_TRUE(IsPlaceholder(Cell(v, 2, 3)));
   EXPECT_TRUE(IsPlaceholder(Cell(v, 2, 4)));
-  EXPECT_DOUBLE_EQ(Cell(v, 3, 1).as_number(), 0.25);
-  EXPECT_DOUBLE_EQ(Cell(v, 3, 2).as_number(), 0.25);
-  EXPECT_DOUBLE_EQ(Cell(v, 3, 3).as_number(), 0.125);
-  EXPECT_DOUBLE_EQ(Cell(v, 3, 4).as_number(), 0.125);
+  EXPECT_EQ(Cell(v, 3, 1).as_number(), 0.25);
+  EXPECT_EQ(Cell(v, 3, 2).as_number(), 0.25);
+  EXPECT_EQ(Cell(v, 3, 3).as_number(), 0.125);
+  EXPECT_EQ(Cell(v, 3, 4).as_number(), 0.125);
 }
 
 TEST(PivotBy, ColTotalDepthTwoWithOneColumnLevelIsValueError) {

@@ -80,10 +80,10 @@ TEST(BuiltinsFilter, FilterRowsByColumnVectorMask) {
   ASSERT_EQ(v.as_array_rows(), 2U);
   ASSERT_EQ(v.as_array_cols(), 2U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 10.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(cells[2].as_number(), 30.0);
-  EXPECT_DOUBLE_EQ(cells[3].as_number(), 3.0);
+  EXPECT_EQ(cells[0].as_number(), 10.0);
+  EXPECT_EQ(cells[1].as_number(), 1.0);
+  EXPECT_EQ(cells[2].as_number(), 30.0);
+  EXPECT_EQ(cells[3].as_number(), 3.0);
 }
 
 TEST(BuiltinsFilter, FilterRowsWithComputedMask) {
@@ -104,9 +104,9 @@ TEST(BuiltinsFilter, FilterRowsWithComputedMask) {
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), 3U);
   ASSERT_EQ(v.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 4.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[2].as_number(), 5.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 3.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 4.0);
+  EXPECT_EQ(v.as_array_cells()[2].as_number(), 5.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -141,10 +141,10 @@ TEST(BuiltinsFilter, FilterColsByRowVectorMask) {
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), 2U);
   ASSERT_EQ(v.as_array_cols(), 2U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 10.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 30.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[2].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[3].as_number(), 3.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 10.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 30.0);
+  EXPECT_EQ(v.as_array_cells()[2].as_number(), 1.0);
+  EXPECT_EQ(v.as_array_cells()[3].as_number(), 3.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -237,7 +237,7 @@ TEST(BuiltinsFilter, ErrorInArrayPropagatesPerCell) {
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), 2U);
   ASSERT_EQ(v.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 10.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 10.0);
   ASSERT_TRUE(v.as_array_cells()[1].is_error());
   EXPECT_EQ(v.as_array_cells()[1].as_error(), ErrorCode::Div0);
 }

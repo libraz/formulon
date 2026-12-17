@@ -33,7 +33,7 @@ TEST(CriteriaParse, BareNumberBecomesEqNumeric) {
   const ParsedCriterion c = parse_criterion(Value::number(5.0));
   EXPECT_EQ(c.op, CriteriaOp::Eq);
   EXPECT_TRUE(c.rhs_is_number);
-  EXPECT_DOUBLE_EQ(c.rhs_number, 5.0);
+  EXPECT_EQ(c.rhs_number, 5.0);
   EXPECT_FALSE(c.has_wildcard);
 }
 
@@ -42,14 +42,14 @@ TEST(CriteriaParse, BareBoolTrueBecomesEqOne) {
   EXPECT_EQ(c.op, CriteriaOp::Eq);
   EXPECT_TRUE(c.rhs_is_number);
   EXPECT_TRUE(c.rhs_from_bool);
-  EXPECT_DOUBLE_EQ(c.rhs_number, 1.0);
+  EXPECT_EQ(c.rhs_number, 1.0);
 }
 
 TEST(CriteriaParse, BareBoolFalseBecomesEqZero) {
   const ParsedCriterion c = parse_criterion(Value::boolean(false));
   EXPECT_TRUE(c.rhs_is_number);
   EXPECT_TRUE(c.rhs_from_bool);
-  EXPECT_DOUBLE_EQ(c.rhs_number, 0.0);
+  EXPECT_EQ(c.rhs_number, 0.0);
 }
 
 TEST(CriteriaParse, BlankBecomesEqNumericZero) {
@@ -59,7 +59,7 @@ TEST(CriteriaParse, BlankBecomesEqNumericZero) {
   const ParsedCriterion c = parse_criterion(Value::blank());
   EXPECT_EQ(c.op, CriteriaOp::Eq);
   EXPECT_TRUE(c.rhs_is_number);
-  EXPECT_DOUBLE_EQ(c.rhs_number, 0.0);
+  EXPECT_EQ(c.rhs_number, 0.0);
 }
 
 TEST(CriteriaParse, TextWithoutPrefixIsEqText) {
@@ -81,35 +81,35 @@ TEST(CriteriaParse, TextWithGtPrefixNumericRhs) {
   const ParsedCriterion c = parse_criterion(Value::text(">5"));
   EXPECT_EQ(c.op, CriteriaOp::Gt);
   EXPECT_TRUE(c.rhs_is_number);
-  EXPECT_DOUBLE_EQ(c.rhs_number, 5.0);
+  EXPECT_EQ(c.rhs_number, 5.0);
 }
 
 TEST(CriteriaParse, TextWithGtEqPrefixNumericRhs) {
   const ParsedCriterion c = parse_criterion(Value::text(">=10"));
   EXPECT_EQ(c.op, CriteriaOp::GtEq);
   EXPECT_TRUE(c.rhs_is_number);
-  EXPECT_DOUBLE_EQ(c.rhs_number, 10.0);
+  EXPECT_EQ(c.rhs_number, 10.0);
 }
 
 TEST(CriteriaParse, TextWithLtPrefixNumericRhs) {
   const ParsedCriterion c = parse_criterion(Value::text("<0"));
   EXPECT_EQ(c.op, CriteriaOp::Lt);
   EXPECT_TRUE(c.rhs_is_number);
-  EXPECT_DOUBLE_EQ(c.rhs_number, 0.0);
+  EXPECT_EQ(c.rhs_number, 0.0);
 }
 
 TEST(CriteriaParse, TextWithLtEqPrefixNumericRhs) {
   const ParsedCriterion c = parse_criterion(Value::text("<=3.14"));
   EXPECT_EQ(c.op, CriteriaOp::LtEq);
   EXPECT_TRUE(c.rhs_is_number);
-  EXPECT_DOUBLE_EQ(c.rhs_number, 3.14);
+  EXPECT_EQ(c.rhs_number, 3.14);
 }
 
 TEST(CriteriaParse, TextWithNotEqPrefixNumericRhs) {
   const ParsedCriterion c = parse_criterion(Value::text("<>42"));
   EXPECT_EQ(c.op, CriteriaOp::NotEq);
   EXPECT_TRUE(c.rhs_is_number);
-  EXPECT_DOUBLE_EQ(c.rhs_number, 42.0);
+  EXPECT_EQ(c.rhs_number, 42.0);
 }
 
 TEST(CriteriaParse, TextBooleanLiteralsBecomeBoolCriteria) {
@@ -129,7 +129,7 @@ TEST(CriteriaParse, TextBooleanLiteralsBecomeBoolCriteria) {
     EXPECT_EQ(c.op, test.op) << test.raw;
     EXPECT_TRUE(c.rhs_is_number) << test.raw;
     EXPECT_TRUE(c.rhs_from_bool) << test.raw;
-    EXPECT_DOUBLE_EQ(c.rhs_number, test.number) << test.raw;
+    EXPECT_EQ(c.rhs_number, test.number) << test.raw;
     EXPECT_TRUE(c.rhs_text.empty()) << test.raw;
   }
 }
@@ -207,14 +207,14 @@ TEST(CriteriaParse, IsoDateStringCoercesToNumericSerial) {
   const ParsedCriterion c = parse_criterion(Value::text(">=2024-07-01"));
   EXPECT_EQ(c.op, CriteriaOp::GtEq);
   EXPECT_TRUE(c.rhs_is_number);
-  EXPECT_DOUBLE_EQ(c.rhs_number, 45474.0);
+  EXPECT_EQ(c.rhs_number, 45474.0);
 }
 
 TEST(CriteriaParse, SlashDateStringCoercesToNumericSerial) {
   const ParsedCriterion c = parse_criterion(Value::text("<2024/7/1"));
   EXPECT_EQ(c.op, CriteriaOp::Lt);
   EXPECT_TRUE(c.rhs_is_number);
-  EXPECT_DOUBLE_EQ(c.rhs_number, 45474.0);
+  EXPECT_EQ(c.rhs_number, 45474.0);
 }
 
 TEST(CriteriaParse, DateLikeButWildcardStaysText) {

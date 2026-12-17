@@ -330,7 +330,7 @@ TEST(SheetReaderLexingParity, WellFormedStyleAndRowOverrideAgree) {
   EXPECT_EQ(dom.cells[0].xf_index, 5U);
   ASSERT_EQ(dom.rows.size(), 1U);
   EXPECT_EQ(dom.rows[0].row, 4U);
-  EXPECT_DOUBLE_EQ(dom.rows[0].height, 20.0);
+  EXPECT_EQ(dom.rows[0].height, 20.0);
 }
 
 TEST(SheetReaderDateSystem, IsoDatesMatchBetweenDomAndSaxAndRebase1904Values) {
@@ -348,12 +348,12 @@ TEST(SheetReaderDateSystem, IsoDatesMatchBetweenDomAndSaxAndRebase1904Values) {
   ASSERT_EQ(dom.cells.size(), 3U);
 
   EXPECT_EQ(dom.cells[0].kind, ValueKind::Number);
-  EXPECT_DOUBLE_EQ(dom.cells[0].number, 0.0);
+  EXPECT_EQ(dom.cells[0].number, 0.0);
   EXPECT_EQ(dom.cells[1].formula, "=A1+1");
   EXPECT_EQ(dom.cells[1].kind, ValueKind::Number);
-  EXPECT_DOUBLE_EQ(dom.cells[1].number, 1.0);
+  EXPECT_EQ(dom.cells[1].number, 1.0);
   EXPECT_EQ(dom.cells[2].kind, ValueKind::Number);
-  EXPECT_DOUBLE_EQ(dom.cells[2].number, 1462.0);
+  EXPECT_EQ(dom.cells[2].number, 1462.0);
 }
 
 TEST(SheetReaderLexingParity, EntityDecodedFormulaAndRowAttributesAgree) {
@@ -380,7 +380,7 @@ TEST(SheetReaderLexingParity, EntityDecodedFormulaAndRowAttributesAgree) {
   ASSERT_EQ(master->xf_index, 5U);
   ASSERT_EQ(dom.rows.size(), 1U);
   EXPECT_EQ(dom.rows[0].row, 4U);
-  EXPECT_DOUBLE_EQ(dom.rows[0].height, 20.0);
+  EXPECT_EQ(dom.rows[0].height, 20.0);
   EXPECT_TRUE(dom.rows[0].hidden);
   EXPECT_EQ(dom.rows[0].outline_level, 2U);
 }
@@ -446,7 +446,7 @@ TEST(SheetReaderLexingParity, LiteralAttributeWhitespaceAgrees) {
   ASSERT_EQ(dom.cells.size(), 1U);
   EXPECT_EQ(dom.cells[0].xf_index, 0U);
   ASSERT_EQ(dom.rows.size(), 1U);
-  EXPECT_DOUBLE_EQ(dom.rows[0].height, 20.0);
+  EXPECT_EQ(dom.rows[0].height, 20.0);
   EXPECT_FALSE(dom.rows[0].hidden);
 }
 
@@ -609,7 +609,7 @@ TEST(SheetReaderLexingParity, ZeroRowHeightIsKeptOnBothPaths) {
   EXPECT_TRUE(SameOutcome(dom, sax));
   ASSERT_EQ(dom.rows.size(), 1U);
   EXPECT_TRUE(dom.rows[0].has_height);
-  EXPECT_DOUBLE_EQ(dom.rows[0].height, 0.0);
+  EXPECT_EQ(dom.rows[0].height, 0.0);
 }
 
 TEST(SheetReaderLexingParity, NonFiniteCellValueFailsBothPaths) {
@@ -659,7 +659,7 @@ TEST(SheetReaderNodeShapeParity, GreaterThanInAttributeBeforeSheetDataKeepsTheCe
   // The escaped spelling is the same document; both must agree with it too.
   ASSERT_EQ(dom.cells.size(), 1U);
   EXPECT_EQ(LoadDom(xml).cells.size(), 1U);
-  EXPECT_DOUBLE_EQ(dom.cells[0].number, 1.0);
+  EXPECT_EQ(dom.cells[0].number, 1.0);
 }
 
 TEST(SheetReaderNodeShapeParity, GreaterThanInAttributeInsideSheetDataKeepsTheCells) {
@@ -669,7 +669,7 @@ TEST(SheetReaderNodeShapeParity, GreaterThanInAttributeInsideSheetDataKeepsTheCe
   ASSERT_TRUE(dom.ok);
   EXPECT_TRUE(SameOutcome(dom, sax));
   ASSERT_EQ(dom.cells.size(), 1U);
-  EXPECT_DOUBLE_EQ(dom.cells[0].number, 7.0);
+  EXPECT_EQ(dom.cells[0].number, 7.0);
 }
 
 TEST(SheetReaderNodeShapeParity, GreaterThanInSingleQuotedAttributeKeepsTheCells) {
@@ -681,7 +681,7 @@ TEST(SheetReaderNodeShapeParity, GreaterThanInSingleQuotedAttributeKeepsTheCells
   ASSERT_TRUE(dom.ok);
   EXPECT_TRUE(SameOutcome(dom, sax));
   ASSERT_EQ(dom.cells.size(), 1U);
-  EXPECT_DOUBLE_EQ(dom.cells[0].number, 9.0);
+  EXPECT_EQ(dom.cells[0].number, 9.0);
 }
 
 TEST(SheetReaderNodeShapeParity, SlashInsideAttributeDoesNotSelfCloseTheTag) {
@@ -693,7 +693,7 @@ TEST(SheetReaderNodeShapeParity, SlashInsideAttributeDoesNotSelfCloseTheTag) {
   ASSERT_TRUE(dom.ok);
   EXPECT_TRUE(SameOutcome(dom, sax));
   ASSERT_EQ(dom.cells.size(), 1U);
-  EXPECT_DOUBLE_EQ(dom.cells[0].number, 3.0);
+  EXPECT_EQ(dom.cells[0].number, 3.0);
 }
 
 TEST(SheetReaderNodeShapeParity, UnterminatedAttributeQuoteFailsBothPaths) {
@@ -712,7 +712,7 @@ TEST(SheetReaderNodeShapeParity, CdataInsideValueAgrees) {
   ASSERT_TRUE(dom.ok);
   EXPECT_TRUE(SameOutcome(dom, sax));
   ASSERT_EQ(dom.cells.size(), 1U);
-  EXPECT_DOUBLE_EQ(dom.cells[0].number, 42.0);
+  EXPECT_EQ(dom.cells[0].number, 42.0);
 }
 
 TEST(SheetReaderNodeShapeParity, CommentAndProcessingInstructionInsideValueAgree) {
@@ -726,7 +726,7 @@ TEST(SheetReaderNodeShapeParity, CommentAndProcessingInstructionInsideValueAgree
     ASSERT_TRUE(dom.ok) << markup;
     EXPECT_TRUE(SameOutcome(dom, sax)) << markup;
     ASSERT_EQ(dom.cells.size(), 1U) << markup;
-    EXPECT_DOUBLE_EQ(dom.cells[0].number, 42.0) << markup;
+    EXPECT_EQ(dom.cells[0].number, 42.0) << markup;
   }
 }
 
@@ -855,7 +855,7 @@ TEST(SheetReaderNodeShapeParity, TextRunEndsAtTheFirstNonCharacterNode) {
     ASSERT_TRUE(dom.ok) << markup;
     EXPECT_TRUE(SameOutcome(dom, sax)) << markup;
     ASSERT_EQ(dom.cells.size(), 1U) << markup;
-    EXPECT_DOUBLE_EQ(dom.cells[0].number, 4.0) << markup;
+    EXPECT_EQ(dom.cells[0].number, 4.0) << markup;
   }
 }
 
@@ -868,7 +868,7 @@ TEST(SheetReaderNodeShapeParity, WhitespaceOnlyRunBeforeCdataIsDropped) {
   ASSERT_TRUE(dom.ok);
   EXPECT_TRUE(SameOutcome(dom, sax));
   ASSERT_EQ(dom.cells.size(), 1U);
-  EXPECT_DOUBLE_EQ(dom.cells[0].number, 42.0);
+  EXPECT_EQ(dom.cells[0].number, 42.0);
 }
 
 TEST(SheetReaderNodeShapeParity, ChildElementInsideValueAgrees) {
@@ -881,7 +881,7 @@ TEST(SheetReaderNodeShapeParity, ChildElementInsideValueAgrees) {
   ASSERT_TRUE(dom.ok);
   EXPECT_TRUE(SameOutcome(dom, sax));
   ASSERT_EQ(dom.cells.size(), 1U);
-  EXPECT_DOUBLE_EQ(dom.cells[0].number, 42.0);
+  EXPECT_EQ(dom.cells[0].number, 42.0);
 }
 
 TEST(SheetReaderNodeShapeParity, WhitespaceOnlyRunSurvivesOnlyAsTheSoleChild) {
@@ -949,7 +949,7 @@ TEST(SheetReaderNodeShapeParity, GreaterThanInAttributeAfterSheetDataKeepsTheCel
   ASSERT_TRUE(dom.ok);
   EXPECT_TRUE(SameOutcome(dom, sax));
   ASSERT_EQ(dom.cells.size(), 1U);
-  EXPECT_DOUBLE_EQ(dom.cells[0].number, 1.0);
+  EXPECT_EQ(dom.cells[0].number, 1.0);
 }
 
 TEST(SheetReaderNodeShapeParity, GreaterThanInRootAttributeKeepsTheCells) {
@@ -960,7 +960,7 @@ TEST(SheetReaderNodeShapeParity, GreaterThanInRootAttributeKeepsTheCells) {
   ASSERT_TRUE(dom.ok);
   EXPECT_TRUE(SameOutcome(dom, sax));
   ASSERT_EQ(dom.cells.size(), 1U);
-  EXPECT_DOUBLE_EQ(dom.cells[0].number, 1.0);
+  EXPECT_EQ(dom.cells[0].number, 1.0);
 }
 
 TEST(SheetReaderNodeShapeParity, StrayCharacterDataBetweenChildrenIsIgnored) {
@@ -982,7 +982,7 @@ TEST(SheetReaderNodeShapeParity, StrayCharacterDataBetweenChildrenIsIgnored) {
     ASSERT_TRUE(dom.ok) << c.label;
     EXPECT_TRUE(SameOutcome(dom, sax)) << c.label;
     ASSERT_EQ(dom.cells.size(), 1U) << c.label;
-    EXPECT_DOUBLE_EQ(dom.cells[0].number, 1.0) << c.label;
+    EXPECT_EQ(dom.cells[0].number, 1.0) << c.label;
   }
 }
 

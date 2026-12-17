@@ -1027,8 +1027,8 @@ TEST(CycleRecalcPass, ParallelFullRecalcAccumulatesBothPasses) {
   const Value parallel_a1 = parallel.sheet(0U).resolve_cell_value(0U, 0U);
   ASSERT_TRUE(serial_a1.is_number());
   ASSERT_TRUE(parallel_a1.is_number());
-  EXPECT_DOUBLE_EQ(serial_a1.as_number(), 23.0);
-  EXPECT_DOUBLE_EQ(parallel_a1.as_number(), 23.0);
+  EXPECT_EQ(serial_a1.as_number(), 23.0);
+  EXPECT_EQ(parallel_a1.as_number(), 23.0);
   EXPECT_EQ(scheduler_stats.cells_evaluated,
             serial_settle.value().cells_evaluated + serial_pass.value().cells_evaluated);
 }

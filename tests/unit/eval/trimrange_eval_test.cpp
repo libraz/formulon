@@ -68,8 +68,8 @@ TEST(BuiltinsTrimRange, DefaultTrimsBothEdgesOnColumn) {
   // The trimmed reference is the one cell A2, which reads as its value.
   const Value v = EvalIn("=TRIMRANGE(A1:A3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(EvalIn("=ROWS(TRIMRANGE(A1:A3))", wb, wb.sheet(0)).as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(EvalIn("=ROWS(TRIMRANGE(A1:A3))", wb, wb.sheet(0)).as_number(), 1.0);
 }
 
 TEST(BuiltinsTrimRange, DefaultTrimsBlankBorderOf3x3) {
@@ -90,7 +90,7 @@ TEST(BuiltinsTrimRange, DefaultTrimsBlankBorderOf3x3) {
   EXPECT_EQ(v.as_array_cols(), 3U);
   for (std::uint32_t i = 0; i < 9; ++i) {
     ASSERT_TRUE(v.as_array_cells()[i].is_number()) << "i=" << i;
-    EXPECT_DOUBLE_EQ(v.as_array_cells()[i].as_number(), static_cast<double>(i + 1));
+    EXPECT_EQ(v.as_array_cells()[i].as_number(), static_cast<double>(i + 1));
   }
 }
 
@@ -144,14 +144,14 @@ TEST(BuiltinsTrimRange, ModeZeroRowsWithDefaultColumnTrimKeepsAllRows) {
   ASSERT_EQ(v.as_array_rows(), 5U);
   ASSERT_EQ(v.as_array_cols(), 2U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(cells[2].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(cells[3].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(cells[4].as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(cells[5].as_number(), 4.0);
-  EXPECT_DOUBLE_EQ(cells[6].as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(cells[9].as_number(), 0.0);
+  EXPECT_EQ(cells[0].as_number(), 0.0);
+  EXPECT_EQ(cells[1].as_number(), 0.0);
+  EXPECT_EQ(cells[2].as_number(), 1.0);
+  EXPECT_EQ(cells[3].as_number(), 2.0);
+  EXPECT_EQ(cells[4].as_number(), 3.0);
+  EXPECT_EQ(cells[5].as_number(), 4.0);
+  EXPECT_EQ(cells[6].as_number(), 0.0);
+  EXPECT_EQ(cells[9].as_number(), 0.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -168,7 +168,7 @@ TEST(BuiltinsTrimRange, ModeOneLeadingOnlyKeepsTrailingBlanks) {
   EXPECT_EQ(v.as_array_rows(), 4U);
   EXPECT_EQ(v.as_array_cols(), 4U);
   ASSERT_TRUE(v.as_array_cells()[0].is_number());
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 7.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 7.0);
 }
 
 TEST(BuiltinsTrimRange, ModeOneRowsWithDefaultColumnTrimKeepsTrailingRows) {
@@ -182,12 +182,12 @@ TEST(BuiltinsTrimRange, ModeOneRowsWithDefaultColumnTrimKeepsTrailingRows) {
   ASSERT_EQ(v.as_array_rows(), 4U);
   ASSERT_EQ(v.as_array_cols(), 2U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(cells[2].as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(cells[3].as_number(), 4.0);
-  EXPECT_DOUBLE_EQ(cells[4].as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(cells[7].as_number(), 0.0);
+  EXPECT_EQ(cells[0].as_number(), 1.0);
+  EXPECT_EQ(cells[1].as_number(), 2.0);
+  EXPECT_EQ(cells[2].as_number(), 3.0);
+  EXPECT_EQ(cells[3].as_number(), 4.0);
+  EXPECT_EQ(cells[4].as_number(), 0.0);
+  EXPECT_EQ(cells[7].as_number(), 0.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -208,7 +208,7 @@ TEST(BuiltinsTrimRange, ModeTwoTrailingOnlyKeepsLeadingBlanks) {
   const std::uint32_t cols = v.as_array_cols();
   const std::size_t last = static_cast<std::size_t>(rows - 1U) * cols + (cols - 1U);
   ASSERT_TRUE(v.as_array_cells()[last].is_number());
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[last].as_number(), 9.0);
+  EXPECT_EQ(v.as_array_cells()[last].as_number(), 9.0);
 }
 
 TEST(BuiltinsTrimRange, ModeTwoRowsWithDefaultColumnTrimKeepsLeadingRows) {
@@ -222,12 +222,12 @@ TEST(BuiltinsTrimRange, ModeTwoRowsWithDefaultColumnTrimKeepsLeadingRows) {
   ASSERT_EQ(v.as_array_rows(), 3U);
   ASSERT_EQ(v.as_array_cols(), 2U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(cells[2].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(cells[3].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(cells[4].as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(cells[5].as_number(), 4.0);
+  EXPECT_EQ(cells[0].as_number(), 0.0);
+  EXPECT_EQ(cells[1].as_number(), 0.0);
+  EXPECT_EQ(cells[2].as_number(), 1.0);
+  EXPECT_EQ(cells[3].as_number(), 2.0);
+  EXPECT_EQ(cells[4].as_number(), 3.0);
+  EXPECT_EQ(cells[5].as_number(), 4.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -240,10 +240,10 @@ TEST(BuiltinsTrimRange, ModeThreeMatchesDefault) {
   // Both trim to the one cell C3, which reads as its value.
   const Value v_default = EvalIn("=TRIMRANGE(A1:E5)", wb, wb.sheet(0));
   ASSERT_TRUE(v_default.is_number()) << v_default.debug_to_string();
-  EXPECT_DOUBLE_EQ(v_default.as_number(), 42.0);
+  EXPECT_EQ(v_default.as_number(), 42.0);
   const Value v_explicit = EvalIn("=TRIMRANGE(A1:E5, 3, 3)", wb, wb.sheet(0));
   ASSERT_TRUE(v_explicit.is_number()) << v_explicit.debug_to_string();
-  EXPECT_DOUBLE_EQ(v_explicit.as_number(), 42.0);
+  EXPECT_EQ(v_explicit.as_number(), 42.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -314,7 +314,7 @@ TEST(BuiltinsTrimRange, MixedRowWithBlankAndNumberPreserved) {
   wb.sheet(0).set_cell_value(0, 0, Value::number(1));
   const Value v = EvalIn("=TRIMRANGE(A1:B2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsTrimRange, RangeConsumersRetainCopiedBlankProvenance) {
@@ -327,15 +327,15 @@ TEST(BuiltinsTrimRange, RangeConsumersRetainCopiedBlankProvenance) {
   // range-aware consumers still count only the two numeric source cells.
   const Value count = EvalIn("=COUNT(TRIMRANGE(A1:B2,0,0))", wb, wb.sheet(0));
   ASSERT_TRUE(count.is_number());
-  EXPECT_DOUBLE_EQ(count.as_number(), 2.0);
+  EXPECT_EQ(count.as_number(), 2.0);
   const Value counta = EvalIn("=COUNTA(TRIMRANGE(A1:B2,0,0))", wb, wb.sheet(0));
   ASSERT_TRUE(counta.is_number());
-  EXPECT_DOUBLE_EQ(counta.as_number(), 2.0);
+  EXPECT_EQ(counta.as_number(), 2.0);
 
   const Value direct = EvalIn("=TRIMRANGE(A1:B2,0,0)", wb, wb.sheet(0));
   ASSERT_TRUE(direct.is_array());
   ASSERT_TRUE(direct.as_array_cells()[1].is_number());
-  EXPECT_DOUBLE_EQ(direct.as_array_cells()[1].as_number(), 0.0);
+  EXPECT_EQ(direct.as_array_cells()[1].as_number(), 0.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -348,7 +348,7 @@ TEST(BuiltinsTrimRange, ScalarInputYields1x1) {
   EXPECT_EQ(v.as_array_rows(), 1U);
   EXPECT_EQ(v.as_array_cols(), 1U);
   ASSERT_TRUE(v.as_array_cells()[0].is_number());
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 42.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 42.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -378,11 +378,11 @@ TEST(BuiltinsTrimRange, SingleColumnLeadingTrim) {
   EXPECT_EQ(v.as_array_rows(), 3U);
   EXPECT_EQ(v.as_array_cols(), 1U);
   ASSERT_TRUE(v.as_array_cells()[0].is_number());
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 10.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 10.0);
   ASSERT_TRUE(v.as_array_cells()[1].is_number());
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 20.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 20.0);
   ASSERT_TRUE(v.as_array_cells()[2].is_number());
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[2].as_number(), 0.0);
+  EXPECT_EQ(v.as_array_cells()[2].as_number(), 0.0);
 }
 
 // ---------------------------------------------------------------------------

@@ -289,7 +289,7 @@ TEST(ForecastEtsConfint, ConfidenceZeroIsZero) {
   const Workbook wb = MakeLinearWorkbook();
   const Value v = EvalSourceIn("=FORECAST.ETS.CONFINT(11, B1:B10, A1:A10, 0)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(ForecastEtsConfint, TargetInsideTrainingWindowIsNum) {
@@ -368,7 +368,7 @@ TEST(ForecastEtsSeasonality, QuarterlyPatternReturnsFour) {
   const Workbook wb = MakeQuarterlyWorkbook();
   const Value v = EvalSourceIn("=FORECAST.ETS.SEASONALITY(B1:B16, A1:A16)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number()) << "kind=" << static_cast<int>(v.kind());
-  EXPECT_DOUBLE_EQ(v.as_number(), 4.0);
+  EXPECT_EQ(v.as_number(), 4.0);
 }
 
 TEST(ForecastEtsSeasonality, FlatLineReturnsZero) {
@@ -382,7 +382,7 @@ TEST(ForecastEtsSeasonality, FlatLineReturnsZero) {
   }
   const Value v = EvalSourceIn("=FORECAST.ETS.SEASONALITY(B1:B10, A1:A10)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(ForecastEtsSeasonality, PerfectlyLinearSeriesReturnsZero) {
@@ -398,7 +398,7 @@ TEST(ForecastEtsSeasonality, PerfectlyLinearSeriesReturnsZero) {
   }
   const Value v = EvalSourceIn("=FORECAST.ETS.SEASONALITY(B1:B10, A1:A10)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number()) << "kind=" << static_cast<int>(v.kind());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(ForecastEtsSeasonality, SeasonalPatternRidingATrendStillReportsItsPeriod) {
@@ -414,7 +414,7 @@ TEST(ForecastEtsSeasonality, SeasonalPatternRidingATrendStillReportsItsPeriod) {
   }
   const Value v = EvalSourceIn("=FORECAST.ETS.SEASONALITY(B1:B16, A1:A16)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number()) << "kind=" << static_cast<int>(v.kind());
-  EXPECT_DOUBLE_EQ(v.as_number(), 4.0);
+  EXPECT_EQ(v.as_number(), 4.0);
 }
 
 TEST(ForecastEtsSeasonality, ShortSeriesReturnsZero) {
@@ -430,7 +430,7 @@ TEST(ForecastEtsSeasonality, ShortSeriesReturnsZero) {
   s.set_cell_value(2, 1, Value::number(30.0));
   const Value v = EvalSourceIn("=FORECAST.ETS.SEASONALITY(B1:B3, A1:A3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(ForecastEtsSeasonality, ErrorPropagates) {

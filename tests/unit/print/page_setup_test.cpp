@@ -45,8 +45,8 @@ TEST(PageSetupTest, B5JisDimensions) {
 TEST(PageSetupTest, UnknownPaperCodeFallsBackToA4) {
   const PaperDimensions unknown = resolve_paper_dimensions(/*nonexistent=*/9999);
   const PaperDimensions a4 = resolve_paper_dimensions(9);
-  EXPECT_DOUBLE_EQ(unknown.width_pt, a4.width_pt);
-  EXPECT_DOUBLE_EQ(unknown.height_pt, a4.height_pt);
+  EXPECT_EQ(unknown.width_pt, a4.width_pt);
+  EXPECT_EQ(unknown.height_pt, a4.height_pt);
 }
 
 TEST(PageSetupTest, LandscapeSwapsWidthAndHeight) {
@@ -128,8 +128,8 @@ TEST(PageSetupTest, OversizedMarginsClampBodyToZero) {
   margins.bottom = 100.0;
 
   const PrintableArea area = compute_printable_area(setup, margins);
-  EXPECT_DOUBLE_EQ(area.width_pt, 0.0);
-  EXPECT_DOUBLE_EQ(area.height_pt, 0.0);
+  EXPECT_EQ(area.width_pt, 0.0);
+  EXPECT_EQ(area.height_pt, 0.0);
 }
 
 }  // namespace

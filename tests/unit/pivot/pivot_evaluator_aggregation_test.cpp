@@ -102,8 +102,8 @@ TEST(PivotEvaluator, SingleSumByRegion) {
   ASSERT_NE(north, static_cast<std::size_t>(-1));
   ASSERT_NE(south, static_cast<std::size_t>(-1));
 
-  EXPECT_DOUBLE_EQ(r.values[north][0][0].as_number(), 175.0);  // 100 + 50 + 25
-  EXPECT_DOUBLE_EQ(r.values[south][0][0].as_number(), 500.0);  // 200 + 300
+  EXPECT_EQ(r.values[north][0][0].as_number(), 175.0);  // 100 + 50 + 25
+  EXPECT_EQ(r.values[south][0][0].as_number(), 500.0);  // 200 + 300
   EXPECT_TRUE(r.grand_total.is_blank());
 }
 
@@ -144,10 +144,10 @@ TEST(PivotEvaluator, TwoRowFieldsHierarchy) {
     got.push_back(row_slot[0][0].as_number());
   }
   std::sort(got.begin(), got.end());
-  EXPECT_DOUBLE_EQ(got[0], 50.0);   // North/Gadget
-  EXPECT_DOUBLE_EQ(got[1], 125.0);  // North/Widget (100 + 25)
-  EXPECT_DOUBLE_EQ(got[2], 200.0);  // South/Widget
-  EXPECT_DOUBLE_EQ(got[3], 300.0);  // South/Gadget
+  EXPECT_EQ(got[0], 50.0);   // North/Gadget
+  EXPECT_EQ(got[1], 125.0);  // North/Widget (100 + 25)
+  EXPECT_EQ(got[2], 200.0);  // South/Widget
+  EXPECT_EQ(got[3], 300.0);  // South/Gadget
 }
 
 TEST(PivotEvaluator, OneRowOneColField) {
@@ -171,10 +171,10 @@ TEST(PivotEvaluator, OneRowOneColField) {
 
   const std::size_t north = row_index(r, "North");
   const std::size_t south = row_index(r, "South");
-  EXPECT_DOUBLE_EQ(r.values[north][0][0].as_number(), 50.0);   // North/Gadget
-  EXPECT_DOUBLE_EQ(r.values[north][1][0].as_number(), 125.0);  // North/Widget
-  EXPECT_DOUBLE_EQ(r.values[south][0][0].as_number(), 300.0);  // South/Gadget
-  EXPECT_DOUBLE_EQ(r.values[south][1][0].as_number(), 200.0);  // South/Widget
+  EXPECT_EQ(r.values[north][0][0].as_number(), 50.0);   // North/Gadget
+  EXPECT_EQ(r.values[north][1][0].as_number(), 125.0);  // North/Widget
+  EXPECT_EQ(r.values[south][0][0].as_number(), 300.0);  // South/Gadget
+  EXPECT_EQ(r.values[south][1][0].as_number(), 200.0);  // South/Widget
 }
 
 TEST(PivotEvaluator, SumAndAverageOnSameField) {
@@ -197,10 +197,10 @@ TEST(PivotEvaluator, SumAndAverageOnSameField) {
 
   const std::size_t north = row_index(r, "North");
   const std::size_t south = row_index(r, "South");
-  EXPECT_DOUBLE_EQ(r.values[north][0][0].as_number(), 175.0);
-  EXPECT_DOUBLE_EQ(r.values[north][0][1].as_number(), 175.0 / 3.0);
-  EXPECT_DOUBLE_EQ(r.values[south][0][0].as_number(), 500.0);
-  EXPECT_DOUBLE_EQ(r.values[south][0][1].as_number(), 250.0);
+  EXPECT_EQ(r.values[north][0][0].as_number(), 175.0);
+  EXPECT_EQ(r.values[north][0][1].as_number(), 175.0 / 3.0);
+  EXPECT_EQ(r.values[south][0][0].as_number(), 500.0);
+  EXPECT_EQ(r.values[south][0][1].as_number(), 250.0);
 }
 
 TEST(PivotEvaluator, CountIncludesNonBlanks) {
@@ -247,8 +247,8 @@ TEST(PivotEvaluator, CountIncludesNonBlanks) {
   ASSERT_EQ(r.rows.size(), 2U);
   const std::size_t a = row_index(r, "A");
   const std::size_t b = row_index(r, "B");
-  EXPECT_DOUBLE_EQ(r.values[a][0][0].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(r.values[b][0][0].as_number(), 1.0);
+  EXPECT_EQ(r.values[a][0][0].as_number(), 2.0);
+  EXPECT_EQ(r.values[b][0][0].as_number(), 1.0);
 }
 
 TEST(PivotEvaluator, CountNumbersExcludesText) {
@@ -291,7 +291,7 @@ TEST(PivotEvaluator, CountNumbersExcludesText) {
   const PivotResult& r = r_or.value();
 
   ASSERT_EQ(r.rows.size(), 1U);
-  EXPECT_DOUBLE_EQ(r.values[0][0][0].as_number(), 2.0);
+  EXPECT_EQ(r.values[0][0][0].as_number(), 2.0);
 }
 
 TEST(PivotEvaluator, AverageNoNumbersReturnsDiv0) {
@@ -352,24 +352,24 @@ TEST(PivotEvaluator, MaxMinProduct) {
     PivotResult r = run(Aggregation::Max);
     const std::size_t north = row_index(r, "North");
     const std::size_t south = row_index(r, "South");
-    EXPECT_DOUBLE_EQ(r.values[north][0][0].as_number(), 100.0);
-    EXPECT_DOUBLE_EQ(r.values[south][0][0].as_number(), 300.0);
+    EXPECT_EQ(r.values[north][0][0].as_number(), 100.0);
+    EXPECT_EQ(r.values[south][0][0].as_number(), 300.0);
   }
   {
     PivotResult r = run(Aggregation::Min);
     const std::size_t north = row_index(r, "North");
     const std::size_t south = row_index(r, "South");
-    EXPECT_DOUBLE_EQ(r.values[north][0][0].as_number(), 25.0);
-    EXPECT_DOUBLE_EQ(r.values[south][0][0].as_number(), 200.0);
+    EXPECT_EQ(r.values[north][0][0].as_number(), 25.0);
+    EXPECT_EQ(r.values[south][0][0].as_number(), 200.0);
   }
   {
     PivotResult r = run(Aggregation::Product);
     const std::size_t north = row_index(r, "North");
     const std::size_t south = row_index(r, "South");
     // North: 100 * 50 * 25 = 125_000
-    EXPECT_DOUBLE_EQ(r.values[north][0][0].as_number(), 125000.0);
+    EXPECT_EQ(r.values[north][0][0].as_number(), 125000.0);
     // South: 200 * 300 = 60_000
-    EXPECT_DOUBLE_EQ(r.values[south][0][0].as_number(), 60000.0);
+    EXPECT_EQ(r.values[south][0][0].as_number(), 60000.0);
   }
 }
 
@@ -422,12 +422,12 @@ TEST(PivotEvaluator, AverageKeepsPlainSumRoundingAndOverflow) {
   const Value last_bit =
       apply_aggregation(Aggregation::Average, {Value::number(0.1), Value::number(0.2), Value::number(0.3)});
   ASSERT_TRUE(last_bit.is_number()) << last_bit.debug_to_string();
-  EXPECT_DOUBLE_EQ(last_bit.as_number(), (0.1 + 0.2 + 0.3) / 3.0);
+  EXPECT_EQ(last_bit.as_number(), (0.1 + 0.2 + 0.3) / 3.0);
 
   const Value absorbed =
       apply_aggregation(Aggregation::Average, {Value::number(1.0e16), Value::number(1.0), Value::number(-1.0e16)});
   ASSERT_TRUE(absorbed.is_number()) << absorbed.debug_to_string();
-  EXPECT_DOUBLE_EQ(absorbed.as_number(), 0.0);
+  EXPECT_EQ(absorbed.as_number(), 0.0);
 
   const Value overflow = apply_aggregation(Aggregation::Average, {Value::number(1.0e308), Value::number(1.0e308)});
   ASSERT_TRUE(overflow.is_error()) << overflow.debug_to_string();
@@ -511,29 +511,29 @@ TEST(PivotEvaluator, StdDevAndVarFamily) {
     PivotResult r = run(Aggregation::Var);  // sample, divisor n-1
     const std::size_t north = row_index(r, "North");
     const std::size_t south = row_index(r, "South");
-    EXPECT_DOUBLE_EQ(r.values[north][0][0].as_number(), north_ss / 2.0);
-    EXPECT_DOUBLE_EQ(r.values[south][0][0].as_number(), south_ss / 1.0);
+    EXPECT_EQ(r.values[north][0][0].as_number(), 1458.333333333333);
+    EXPECT_EQ(r.values[south][0][0].as_number(), south_ss / 1.0);
   }
   {
     PivotResult r = run(Aggregation::VarP);  // population, divisor n
     const std::size_t north = row_index(r, "North");
     const std::size_t south = row_index(r, "South");
-    EXPECT_DOUBLE_EQ(r.values[north][0][0].as_number(), north_ss / 3.0);
-    EXPECT_DOUBLE_EQ(r.values[south][0][0].as_number(), south_ss / 2.0);
+    EXPECT_EQ(r.values[north][0][0].as_number(), north_ss / 3.0);
+    EXPECT_EQ(r.values[south][0][0].as_number(), south_ss / 2.0);
   }
   {
     PivotResult r = run(Aggregation::StdDev);
     const std::size_t north = row_index(r, "North");
     const std::size_t south = row_index(r, "South");
-    EXPECT_DOUBLE_EQ(r.values[north][0][0].as_number(), std::sqrt(north_ss / 2.0));
-    EXPECT_DOUBLE_EQ(r.values[south][0][0].as_number(), std::sqrt(south_ss / 1.0));
+    EXPECT_EQ(r.values[north][0][0].as_number(), std::sqrt(1458.333333333333));
+    EXPECT_EQ(r.values[south][0][0].as_number(), std::sqrt(south_ss / 1.0));
   }
   {
     PivotResult r = run(Aggregation::StdDevP);
     const std::size_t north = row_index(r, "North");
     const std::size_t south = row_index(r, "South");
-    EXPECT_DOUBLE_EQ(r.values[north][0][0].as_number(), std::sqrt(north_ss / 3.0));
-    EXPECT_DOUBLE_EQ(r.values[south][0][0].as_number(), std::sqrt(south_ss / 2.0));
+    EXPECT_EQ(r.values[north][0][0].as_number(), std::sqrt(north_ss / 3.0));
+    EXPECT_EQ(r.values[south][0][0].as_number(), std::sqrt(south_ss / 2.0));
   }
 }
 
@@ -557,7 +557,7 @@ TEST(PivotEvaluator, AdjacentLargeValuesMatchExcelPopulationVariance) {
       apply_aggregation(Aggregation::VarP, {Value::number(first), Value::number(std::nextafter(first, 0.0))});
   ASSERT_TRUE(variance.is_number()) << variance.debug_to_string();
   // One-pass (n*S2 - S1*S1) / n^2, as Excel's pivot computes it, not the two-pass worksheet VARP.
-  EXPECT_DOUBLE_EQ(variance.as_number(), 1.4870169084777831e+284);
+  EXPECT_EQ(variance.as_number(), 1.4870169084777831e+284);
 }
 
 TEST(PivotEvaluator, VarAndStdDevSampleNeedTwoValuesElseDiv0) {
@@ -615,7 +615,7 @@ TEST(PivotEvaluator, VarAndStdDevSampleNeedTwoValuesElseDiv0) {
     const std::size_t pair = row_index(r, "pair");
     // Population variant accepts n=1 and yields 0.
     EXPECT_TRUE(r.values[solo][0][0].is_number());
-    EXPECT_DOUBLE_EQ(r.values[solo][0][0].as_number(), 0.0);
+    EXPECT_EQ(r.values[solo][0][0].as_number(), 0.0);
     EXPECT_TRUE(r.values[pair][0][0].is_number());
   }
 }
@@ -677,16 +677,16 @@ TEST(PivotEvaluator, CountCountsAnErrorCellInsteadOfReturningIt) {
   EXPECT_EQ(r.rows[0].label, "A");
   ASSERT_EQ(r.values.size(), 3U);
   ASSERT_TRUE(r.values[0][0][0].is_number()) << "Count returned " << r.values[0][0][0].debug_to_string();
-  EXPECT_DOUBLE_EQ(r.values[0][0][0].as_number(), 2.0);
+  EXPECT_EQ(r.values[0][0][0].as_number(), 2.0);
 
   // The group subtotal and the grand total run the same aggregation over a
   // wider record set, so they must not turn into the error either.
   ASSERT_EQ(r.row_subtotals.size(), 2U);
   ASSERT_TRUE(r.row_subtotals[0].values[0].is_number());
-  EXPECT_DOUBLE_EQ(r.row_subtotals[0].values[0].as_number(), 3.0);
+  EXPECT_EQ(r.row_subtotals[0].values[0].as_number(), 3.0);
   ASSERT_FALSE(r.grand_totals.empty());
   ASSERT_TRUE(r.grand_totals[0].is_number());
-  EXPECT_DOUBLE_EQ(r.grand_totals[0].as_number(), 4.0);
+  EXPECT_EQ(r.grand_totals[0].as_number(), 4.0);
 }
 
 TEST(PivotEvaluator, CountNumbersPassesOverAnErrorCellInsteadOfReturningIt) {
@@ -701,14 +701,14 @@ TEST(PivotEvaluator, CountNumbersPassesOverAnErrorCellInsteadOfReturningIt) {
   // than counted -- and still never becomes the result.
   ASSERT_EQ(r.values.size(), 3U);
   ASSERT_TRUE(r.values[0][0][0].is_number()) << "CountNumbers returned " << r.values[0][0][0].debug_to_string();
-  EXPECT_DOUBLE_EQ(r.values[0][0][0].as_number(), 1.0);
+  EXPECT_EQ(r.values[0][0][0].as_number(), 1.0);
 
   ASSERT_EQ(r.row_subtotals.size(), 2U);
   ASSERT_TRUE(r.row_subtotals[0].values[0].is_number());
-  EXPECT_DOUBLE_EQ(r.row_subtotals[0].values[0].as_number(), 2.0);
+  EXPECT_EQ(r.row_subtotals[0].values[0].as_number(), 2.0);
   ASSERT_FALSE(r.grand_totals.empty());
   ASSERT_TRUE(r.grand_totals[0].is_number());
-  EXPECT_DOUBLE_EQ(r.grand_totals[0].as_number(), 3.0);
+  EXPECT_EQ(r.grand_totals[0].as_number(), 3.0);
 }
 
 TEST(PivotEvaluator, SumOverTheSameFixtureStillPropagatesTheError) {
@@ -844,12 +844,12 @@ TEST(PivotAggregator, BorrowedRecordViewsPreserveFirstErrorsAndSparseBlankSemant
   const std::vector<std::size_t> blank_and_text{3, 2};
   const Value text_result = aggregate_records_or_blank(Aggregation::Sum, cache, blank_and_text, 0, result);
   ASSERT_TRUE(text_result.is_number());
-  EXPECT_DOUBLE_EQ(text_result.as_number(), 0.0);
+  EXPECT_EQ(text_result.as_number(), 0.0);
 
   const std::vector<std::size_t> boolean_only{1};
   const Value boolean_result = aggregate_records_or_blank(Aggregation::Sum, cache, boolean_only, 0, result);
   ASSERT_TRUE(boolean_result.is_number());
-  EXPECT_DOUBLE_EQ(boolean_result.as_number(), 0.0);
+  EXPECT_EQ(boolean_result.as_number(), 0.0);
 
   const std::vector<std::size_t> errors{4, 5};
   const Value error_result = aggregate_records_or_blank(Aggregation::Sum, cache, errors, 0, result);

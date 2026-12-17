@@ -865,7 +865,7 @@ TEST(PtgCodecUdfCall, ExternalBookHostCallRoundTripsWithItsComputedValue) {
     const Cell* evaluated = wb.sheet(0U).cell_at(3U, 11U);
     ASSERT_NE(evaluated, nullptr);
     ASSERT_TRUE(evaluated->cached_value.is_number());
-    EXPECT_DOUBLE_EQ(evaluated->cached_value.as_number(), 1.0);
+    EXPECT_EQ(evaluated->cached_value.as_number(), 1.0);
     EXPECT_EQ(evaluated->formula_text, source_formula);
 
     auto xlsx = io::write_ooxml_with_result(wb);
@@ -884,7 +884,7 @@ TEST(PtgCodecUdfCall, ExternalBookHostCallRoundTripsWithItsComputedValue) {
     ASSERT_NE(xlsx_decoded, nullptr);
     EXPECT_EQ(xlsx_decoded->formula_text, source_formula);
     ASSERT_TRUE(xlsx_decoded->cached_value.is_number());
-    EXPECT_DOUBLE_EQ(xlsx_decoded->cached_value.as_number(), 1.0);
+    EXPECT_EQ(xlsx_decoded->cached_value.as_number(), 1.0);
 
     auto xlsb = WriteWithoutFormulaDowngradeLog(wb);
     ASSERT_TRUE(CheckNoFormulaDowngrades(xlsb, __LINE__));
@@ -905,7 +905,7 @@ TEST(PtgCodecUdfCall, ExternalBookHostCallRoundTripsWithItsComputedValue) {
     ASSERT_NE(decoded, nullptr);
     EXPECT_EQ(decoded->formula_text, source_formula);
     ASSERT_TRUE(decoded->cached_value.is_number());
-    EXPECT_DOUBLE_EQ(decoded->cached_value.as_number(), 1.0);
+    EXPECT_EQ(decoded->cached_value.as_number(), 1.0);
   };
 
   expect_round_trip(false);

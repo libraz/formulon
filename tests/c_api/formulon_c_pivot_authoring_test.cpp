@@ -211,14 +211,14 @@ TEST(FormulonCApiPivot, PivotMutationsInvalidateGetPivotDataFormula) {
   };
   fm_value_t value = get_a1();
   ASSERT_EQ(value.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(value.u.number, 400.0);
+  EXPECT_EQ(value.u.number, 400.0);
 
   ASSERT_EQ(fm_workbook_set_pivot_cache_record_number(wb.handle, cache_id, 0, 1, 1100.0), 0)
       << fm_get_last_error_message();
   ASSERT_EQ(fm_workbook_recalc(wb.handle), 0);
   value = get_a1();
   ASSERT_EQ(value.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(value.u.number, 1400.0);
+  EXPECT_EQ(value.u.number, 1400.0);
 
   fm_pivot_data_field_t average_spec = FM_STRUCT_INIT(fm_pivot_data_field_t);
   average_spec.name = "Sum of Amount";
@@ -233,7 +233,7 @@ TEST(FormulonCApiPivot, PivotMutationsInvalidateGetPivotDataFormula) {
   ASSERT_EQ(fm_workbook_recalc(wb.handle), 0);
   value = get_a1();
   ASSERT_EQ(value.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(value.u.number, 700.0);
+  EXPECT_EQ(value.u.number, 700.0);
 
   // Keeping this formula's result warm before removal proves that the
   // successful lifecycle mutation itself dirties formula cells.
@@ -1367,18 +1367,18 @@ TEST(FormulonCApiPivot, CacheRecordValueReadsWhatTheSettersWrite) {
   // The number setter writes an inline value, so the cell reads back as written.
   ASSERT_EQ(fm_workbook_get_pivot_cache_record_value(wb.handle, cache_id, 1, 0, &value), 0);
   ASSERT_EQ(value.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(value.u.number, 1.0);
+  EXPECT_EQ(value.u.number, 1.0);
   ASSERT_EQ(fm_workbook_set_pivot_cache_record_text(wb.handle, cache_id, 1, 0, "South"), 0);
   ASSERT_EQ(fm_workbook_get_pivot_cache_record_value(wb.handle, cache_id, 1, 0, &value), 0);
   ASSERT_EQ(value.kind, FM_VALUE_KIND_TEXT);
   EXPECT_STREQ(value.u.text, "South");
   ASSERT_EQ(fm_workbook_get_pivot_cache_record_value(wb.handle, cache_id, 0, 1, &value), 0);
   ASSERT_EQ(value.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(value.u.number, 100.0);
+  EXPECT_EQ(value.u.number, 100.0);
 
   ASSERT_EQ(fm_workbook_set_pivot_cache_record_number(wb.handle, cache_id, 0, 1, 42.0), 0);
   ASSERT_EQ(fm_workbook_get_pivot_cache_record_value(wb.handle, cache_id, 0, 1, &value), 0);
-  EXPECT_DOUBLE_EQ(value.u.number, 42.0);
+  EXPECT_EQ(value.u.number, 42.0);
   ASSERT_EQ(fm_workbook_set_pivot_cache_record_bool(wb.handle, cache_id, 0, 1, 1), 0);
   ASSERT_EQ(fm_workbook_get_pivot_cache_record_value(wb.handle, cache_id, 0, 1, &value), 0);
   EXPECT_EQ(value.kind, FM_VALUE_KIND_BOOL);

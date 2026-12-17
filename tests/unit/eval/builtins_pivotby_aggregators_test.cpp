@@ -29,11 +29,11 @@ TEST(PivotBy, BareSumName) {
   EXPECT_EQ(std::string(Cell(v, 0, 1).as_text()), "X");
   EXPECT_EQ(std::string(Cell(v, 0, 2).as_text()), "Y");
   EXPECT_EQ(std::string(Cell(v, 1, 0).as_text()), "A");
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 2).as_number(), 2.0);
+  EXPECT_EQ(Cell(v, 1, 1).as_number(), 1.0);
+  EXPECT_EQ(Cell(v, 1, 2).as_number(), 2.0);
   EXPECT_EQ(std::string(Cell(v, 2, 0).as_text()), "B");
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 1).as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 2).as_number(), 4.0);
+  EXPECT_EQ(Cell(v, 2, 1).as_number(), 3.0);
+  EXPECT_EQ(Cell(v, 2, 2).as_number(), 4.0);
 }
 
 TEST(PivotBy, BareSumFiltersRangeSourcedNonNumbers) {
@@ -41,14 +41,14 @@ TEST(PivotBy, BareSumFiltersRangeSourcedNonNumbers) {
       "=PIVOTBY({\"A\";\"A\";\"B\";\"B\"}, {\"X\";\"X\";\"X\";\"X\"},"
       "         {1;TRUE;\"text\";2}, SUM, 0, 0,, 0)");
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 1).as_number(), 2.0);
+  EXPECT_EQ(Cell(v, 1, 1).as_number(), 1.0);
+  EXPECT_EQ(Cell(v, 2, 1).as_number(), 2.0);
 }
 
 TEST(PivotBy, BareSumInvokedWhenRangeFilterKeepsNothing) {
   const Value v = EvalSrc("=PIVOTBY({\"A\";\"A\"}, {\"X\";\"X\"}, {TRUE;\"text\"}, SUM, 0, 0,, 0)");
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 0.0);
+  EXPECT_EQ(Cell(v, 1, 1).as_number(), 0.0);
 }
 
 TEST(PivotBy, BareAverageName) {
@@ -57,10 +57,10 @@ TEST(PivotBy, BareAverageName) {
       "=PIVOTBY({\"A\";\"A\";\"A\";\"B\";\"B\";\"B\"}, {\"X\";\"X\";\"Y\";\"X\";\"Y\";\"Y\"},"
       "         {10;30;40;20;60;80}, AVERAGE, 0, 0,, 0)");
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 20.0);  // (A, X)
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 2).as_number(), 40.0);  // (A, Y)
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 1).as_number(), 20.0);  // (B, X)
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 2).as_number(), 70.0);  // (B, Y)
+  EXPECT_EQ(Cell(v, 1, 1).as_number(), 20.0);  // (A, X)
+  EXPECT_EQ(Cell(v, 1, 2).as_number(), 40.0);  // (A, Y)
+  EXPECT_EQ(Cell(v, 2, 1).as_number(), 20.0);  // (B, X)
+  EXPECT_EQ(Cell(v, 2, 2).as_number(), 70.0);  // (B, Y)
 }
 
 TEST(PivotBy, BareCountAName) {
@@ -68,10 +68,10 @@ TEST(PivotBy, BareCountAName) {
       "=PIVOTBY({\"A\";\"A\";\"B\";\"B\"}, {\"X\";\"Y\";\"X\";\"Y\"},"
       "         {1;2;3;4}, COUNTA, 0, 0,, 0)");
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 2).as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 1).as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 2).as_number(), 1.0);
+  EXPECT_EQ(Cell(v, 1, 1).as_number(), 1.0);
+  EXPECT_EQ(Cell(v, 1, 2).as_number(), 1.0);
+  EXPECT_EQ(Cell(v, 2, 1).as_number(), 1.0);
+  EXPECT_EQ(Cell(v, 2, 2).as_number(), 1.0);
 }
 
 TEST(PivotBy, UnknownBareNameYieldsNameError) {
@@ -88,8 +88,8 @@ TEST(PivotBy, NameBoundLambdaViaLet) {
       "     PIVOTBY({\"A\";\"A\";\"B\";\"B\"}, {\"X\";\"Y\";\"X\";\"Y\"},"
       "             {1;2;3;4}, agg, 0, 0,, 0))");
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 2).as_number(), 4.0);
+  EXPECT_EQ(Cell(v, 1, 1).as_number(), 1.0);
+  EXPECT_EQ(Cell(v, 2, 2).as_number(), 4.0);
 }
 
 TEST(PivotBy, NonLambdaNonNameAggregatorYieldsValueError) {
@@ -114,13 +114,13 @@ TEST(PivotBy, PercentofIsRelativeToTheColumnTotal) {
     ASSERT_TRUE(v.is_array()) << agg << " -> " << v.debug_to_string();
     ASSERT_EQ(v.as_array_rows(), 4U) << agg;
     ASSERT_EQ(v.as_array_cols(), 4U) << agg;
-    EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 1.0 / 3.0) << agg;
-    EXPECT_DOUBLE_EQ(Cell(v, 1, 2).as_number(), 1.0) << agg;
-    EXPECT_DOUBLE_EQ(Cell(v, 1, 3).as_number(), 4.0 / 6.0) << agg;
-    EXPECT_DOUBLE_EQ(Cell(v, 2, 1).as_number(), 2.0 / 3.0) << agg;
-    EXPECT_DOUBLE_EQ(Cell(v, 2, 3).as_number(), 2.0 / 6.0) << agg;
+    EXPECT_EQ(Cell(v, 1, 1).as_number(), 1.0 / 3.0) << agg;
+    EXPECT_EQ(Cell(v, 1, 2).as_number(), 1.0) << agg;
+    EXPECT_EQ(Cell(v, 1, 3).as_number(), 4.0 / 6.0) << agg;
+    EXPECT_EQ(Cell(v, 2, 1).as_number(), 2.0 / 3.0) << agg;
+    EXPECT_EQ(Cell(v, 2, 3).as_number(), 2.0 / 6.0) << agg;
     for (std::uint32_t c = 1; c < 4U; ++c) {
-      EXPECT_DOUBLE_EQ(Cell(v, 3, c).as_number(), 1.0) << agg << " col " << c;
+      EXPECT_EQ(Cell(v, 3, c).as_number(), 1.0) << agg << " col " << c;
     }
   }
 }
@@ -147,10 +147,10 @@ TEST(PivotBy, LambdaWithTrailingOptionalIsAccepted) {
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(v.as_array_rows(), 4U);
   EXPECT_EQ(v.as_array_cols(), 4U);
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 2).as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 1).as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 2).as_number(), 4.0);
+  EXPECT_EQ(Cell(v, 1, 1).as_number(), 1.0);
+  EXPECT_EQ(Cell(v, 1, 2).as_number(), 2.0);
+  EXPECT_EQ(Cell(v, 2, 1).as_number(), 3.0);
+  EXPECT_EQ(Cell(v, 2, 2).as_number(), 4.0);
 }
 
 TEST(PivotBy, OptionalParamLambdaMatchesPlainLambda) {
@@ -173,10 +173,10 @@ TEST(PivotBy, OptionalParamLambdaMatchesPlainLambda) {
       "         {\"V\";1;2;3;4}, LAMBDA(v, [u], SUM(v)))");
   ASSERT_TRUE(with_opt.is_array()) << with_opt.debug_to_string();
   ASSERT_EQ(with_opt.as_array_rows(), 4U);
-  EXPECT_DOUBLE_EQ(plain[0], Cell(with_opt, 1, 1).as_number());
-  EXPECT_DOUBLE_EQ(plain[1], Cell(with_opt, 1, 2).as_number());
-  EXPECT_DOUBLE_EQ(plain[2], Cell(with_opt, 2, 1).as_number());
-  EXPECT_DOUBLE_EQ(plain[3], Cell(with_opt, 2, 2).as_number());
+  EXPECT_EQ(plain[0], Cell(with_opt, 1, 1).as_number());
+  EXPECT_EQ(plain[1], Cell(with_opt, 1, 2).as_number());
+  EXPECT_EQ(plain[2], Cell(with_opt, 2, 1).as_number());
+  EXPECT_EQ(plain[3], Cell(with_opt, 2, 2).as_number());
 }
 
 TEST(PivotBy, OmittedParamIsBoundForIsomitted) {
@@ -184,8 +184,8 @@ TEST(PivotBy, OmittedParamIsBoundForIsomitted) {
       "=PIVOTBY({\"R\";\"A\";\"A\";\"B\";\"B\"}, {\"C\";\"X\";\"Y\";\"X\";\"Y\"},"
       "         {\"V\";1;2;3;4}, LAMBDA(v, [u], IF(ISOMITTED(u), SUM(v), -1)))");
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 2).as_number(), 4.0);
+  EXPECT_EQ(Cell(v, 1, 1).as_number(), 1.0);
+  EXPECT_EQ(Cell(v, 2, 2).as_number(), 4.0);
 }
 
 TEST(PivotBy, LetBoundLambdaWithOptionalIsAccepted) {
@@ -196,8 +196,8 @@ TEST(PivotBy, LetBoundLambdaWithOptionalIsAccepted) {
       "     PIVOTBY({\"R\";\"A\";\"A\";\"B\";\"B\"}, {\"C\";\"X\";\"Y\";\"X\";\"Y\"},"
       "             {\"V\";1;2;3;4}, f))");
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 2).as_number(), 4.0);
+  EXPECT_EQ(Cell(v, 1, 1).as_number(), 1.0);
+  EXPECT_EQ(Cell(v, 2, 2).as_number(), 4.0);
 }
 
 TEST(PivotBy, ZeroParamLambdaStillRejected) {

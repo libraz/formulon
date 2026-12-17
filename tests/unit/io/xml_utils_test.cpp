@@ -108,11 +108,11 @@ TEST(XmlUtilsAttr, I32Roundtrip) {
 TEST(XmlUtilsAttr, F64Roundtrip) {
   pugi::xml_document doc = Load(R"(<r a="3.14" b="-2.5" c="0" d="1e3"/>)");
   pugi::xml_node n = doc.child("r");
-  EXPECT_DOUBLE_EQ(attr_f64(n, "a"), 3.14);
-  EXPECT_DOUBLE_EQ(attr_f64(n, "b"), -2.5);
-  EXPECT_DOUBLE_EQ(attr_f64(n, "c"), 0.0);
-  EXPECT_DOUBLE_EQ(attr_f64(n, "d"), 1000.0);
-  EXPECT_DOUBLE_EQ(attr_f64(n, "missing", 1.5), 1.5);
+  EXPECT_EQ(attr_f64(n, "a"), 3.14);
+  EXPECT_EQ(attr_f64(n, "b"), -2.5);
+  EXPECT_EQ(attr_f64(n, "c"), 0.0);
+  EXPECT_EQ(attr_f64(n, "d"), 1000.0);
+  EXPECT_EQ(attr_f64(n, "missing", 1.5), 1.5);
 }
 
 TEST(XmlUtilsAttr, BoolOneAndZero) {
@@ -156,7 +156,7 @@ TEST(XmlUtilsAttr, EmptyNodeReturnsDefaults) {
   EXPECT_EQ(attr_str(empty, "x", "fb"), std::string_view("fb"));
   EXPECT_EQ(attr_u32(empty, "x", 11U), 11U);
   EXPECT_EQ(attr_i32(empty, "x", -3), -3);
-  EXPECT_DOUBLE_EQ(attr_f64(empty, "x", 2.5), 2.5);
+  EXPECT_EQ(attr_f64(empty, "x", 2.5), 2.5);
   EXPECT_TRUE(attr_bool(empty, "x", true));
   EXPECT_FALSE(attr_bool(empty, "x", false));
 }

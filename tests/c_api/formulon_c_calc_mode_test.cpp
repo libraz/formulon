@@ -162,7 +162,7 @@ double NumberAt(const fm_workbook_t* wb, uint32_t col);
 void StartCounter(fm_workbook_t* wb) {
   ASSERT_EQ(SetIterative(wb, 1, 1, 0.0), FM_STATUS_OK);
   ASSERT_EQ(fm_sheet_set_formula(wb, 0U, 0U, 0U, "=A1+1"), FM_STATUS_OK);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U), 1.0);
+  EXPECT_EQ(NumberAt(wb, 0U), 1.0);
 }
 
 template <typename Edit>
@@ -175,8 +175,8 @@ void ExpectEditPasses(fm_workbook_t* wb, const char* action, std::uint64_t passe
   EXPECT_EQ(after.settles - before.settles, 0U);
   EXPECT_EQ(after.passes - before.passes, passes);
   const double expected = value_before + static_cast<double>(passes);
-  EXPECT_DOUBLE_EQ(CachedNumberAt(wb, 0U, 0U), expected);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U), expected);
+  EXPECT_EQ(CachedNumberAt(wb, 0U, 0U), expected);
+  EXPECT_EQ(NumberAt(wb, 0U), expected);
 }
 
 // A21 and B21 form a cycle fed by C21; C21 is then rewritten outside a counted edit, so the next counted edit settles.
@@ -306,7 +306,7 @@ TEST(FormulonCApiEditCalc, PairwiseCountedEditMatrix) {
     EXPECT_EQ(after.settles - before.settles, expected_settles);
     EXPECT_EQ(after.passes - before.passes, expected_passes);
     if (test_case.cycle == EditCycle::kKnown && test_case.iteration_on) {
-      EXPECT_DOUBLE_EQ(CachedNumberAt(wb.handle, 0U, 0U) - a1_before, static_cast<double>(expected_passes));
+      EXPECT_EQ(CachedNumberAt(wb.handle, 0U, 0U) - a1_before, static_cast<double>(expected_passes));
     }
   }
 }
@@ -317,16 +317,16 @@ TEST(FormulonCApiEditCalc, ManualFixtureRecalculatesThenContinuesInAuto) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_load(bytes.data(), bytes.size(), nullptr, &wb.handle), FM_STATUS_OK)
       << fm_get_last_error_message();
-  EXPECT_DOUBLE_EQ(NumberAt(wb.handle, 0U), 5.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb.handle, 3U), 50.0);
+  EXPECT_EQ(NumberAt(wb.handle, 0U), 5.0);
+  EXPECT_EQ(NumberAt(wb.handle, 3U), 50.0);
 
   ASSERT_EQ(fm_workbook_recalc(wb.handle), FM_STATUS_OK);
-  EXPECT_DOUBLE_EQ(NumberAt(wb.handle, 0U), 6.0);
+  EXPECT_EQ(NumberAt(wb.handle, 0U), 6.0);
   ASSERT_EQ(fm_workbook_recalc(wb.handle), FM_STATUS_OK);
-  EXPECT_DOUBLE_EQ(NumberAt(wb.handle, 0U), 7.0);
+  EXPECT_EQ(NumberAt(wb.handle, 0U), 7.0);
   ASSERT_EQ(fm_workbook_set_calc_mode(wb.handle, FM_CALC_MODE_AUTO), FM_STATUS_OK);
-  EXPECT_DOUBLE_EQ(NumberAt(wb.handle, 0U), 8.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb.handle, 3U), 80.0);
+  EXPECT_EQ(NumberAt(wb.handle, 0U), 8.0);
+  EXPECT_EQ(NumberAt(wb.handle, 3U), 80.0);
 }
 
 TEST(FormulonCApiEditCalc, CalculationFailureKeepsAppliedEditContext) {
@@ -339,7 +339,7 @@ TEST(FormulonCApiEditCalc, CalculationFailureKeepsAppliedEditContext) {
   const std::string calc_context = fm_get_last_error_context();
   EXPECT_NE(calc_context.find("edit=applied"), std::string::npos);
   EXPECT_EQ(HasDirty(wb.handle), 1);
-  EXPECT_DOUBLE_EQ(NumberAt(wb.handle, 4U), 12.0);
+  EXPECT_EQ(NumberAt(wb.handle, 4U), 12.0);
 }
 
 TEST(FormulonCApiEditCalc, InvalidEditInsideCallbackReportsTheArgumentError) {
@@ -467,7 +467,7 @@ TEST(FormulonCApiEditCalc, ProgressAbortDoesNotFailTheEdit) {
   ASSERT_EQ(fm_workbook_set_iterative_progress(wb.handle, abort, &called), FM_STATUS_OK);
   EXPECT_EQ(fm_sheet_set_number(wb.handle, 0U, 0U, 4U, 12.0), FM_STATUS_OK);
   EXPECT_TRUE(called);
-  EXPECT_DOUBLE_EQ(NumberAt(wb.handle, 4U), 12.0);
+  EXPECT_EQ(NumberAt(wb.handle, 4U), 12.0);
 }
 
 TEST(FormulonCApiEditCalc, HostCallbackRefusesCountedEditsInEveryMode) {
@@ -495,8 +495,8 @@ TEST(FormulonCApiEditCalc, HostCallbackRefusesCountedEditsInEveryMode) {
     EXPECT_EQ(probe.host_add_status, kReentrant);
     EXPECT_EQ(probe.host_remove_status, kReentrant);
     EXPECT_EQ(probe.host_clear_status, kReentrant);
-    EXPECT_DOUBLE_EQ(NumberAt(wb.handle, 0U), 1.0);
-    EXPECT_DOUBLE_EQ(NumberAt(wb.handle, 4U), 7.0);
+    EXPECT_EQ(NumberAt(wb.handle, 0U), 1.0);
+    EXPECT_EQ(NumberAt(wb.handle, 4U), 7.0);
   }
 }
 
@@ -711,7 +711,7 @@ TEST(FormulonCApiEditCalc, SwitchingToManualKeepsTheLoadedCache) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_load(bytes.data(), bytes.size(), nullptr, &wb.handle), FM_STATUS_OK);
   ASSERT_EQ(fm_workbook_set_calc_mode(wb.handle, FM_CALC_MODE_MANUAL), FM_STATUS_OK);
-  EXPECT_DOUBLE_EQ(NumberAt(wb.handle, 0U), 19.0);
+  EXPECT_EQ(NumberAt(wb.handle, 0U), 19.0);
 }
 
 TEST(FormulonCApiEditCalc, CellSettersAndStructuralEditsAdvanceOnce) {
@@ -792,18 +792,18 @@ TEST(FormulonCApiEditCalc, RowEditsAdvanceOnceWithOrWithoutAShiftedName) {
   ASSERT_EQ(SetDefinedName(wb.handle, "Rate", "Data!$A$5"), FM_STATUS_OK);
   ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0U, 0U, 1U, "=ROW(Rate)"), FM_STATUS_OK);
   ASSERT_NO_FATAL_FAILURE(StartCounter(wb.handle));
-  EXPECT_DOUBLE_EQ(NumberAt(wb.handle, 1U), 5.0);
+  EXPECT_EQ(NumberAt(wb.handle, 1U), 5.0);
   ExpectEditPasses(wb.handle, "insert_rows_shifting_the_name", 1U,
                    [&] { return fm_sheet_insert_rows(wb.handle, data, 0U, 1U); });
-  EXPECT_DOUBLE_EQ(NumberAt(wb.handle, 1U), 7.0);
+  EXPECT_EQ(NumberAt(wb.handle, 1U), 7.0);
   ExpectEditPasses(wb.handle, "delete_rows_shifting_the_name", 1U,
                    [&] { return fm_sheet_delete_rows(wb.handle, data, 0U, 1U); });
-  EXPECT_DOUBLE_EQ(NumberAt(wb.handle, 1U), 5.0);
+  EXPECT_EQ(NumberAt(wb.handle, 1U), 5.0);
   ExpectEditPasses(wb.handle, "insert_rows_below_the_name", 1U,
                    [&] { return fm_sheet_insert_rows(wb.handle, data, 10U, 10U); });
   ExpectEditPasses(wb.handle, "delete_rows_below_the_name", 1U,
                    [&] { return fm_sheet_delete_rows(wb.handle, data, 10U, 10U); });
-  EXPECT_DOUBLE_EQ(NumberAt(wb.handle, 1U), 5.0);
+  EXPECT_EQ(NumberAt(wb.handle, 1U), 5.0);
 }
 
 TEST(FormulonCApiEditCalc, FiltersAndOutlineSettersCountSameValueEdits) {
@@ -847,7 +847,7 @@ TEST(FormulonCApiEditCalc, DataTableAddAndRemoveAdvanceOnce) {
   fm_value_t result{};
   ASSERT_EQ(fm_sheet_get_value(wb.handle, sheet, 2U, 1U, &result), FM_STATUS_OK);
   ASSERT_EQ(result.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(result.u.number, 4.0);
+  EXPECT_EQ(result.u.number, 4.0);
   ExpectEditPasses(wb.handle, "remove_data_table", 1U,
                    [&] { return fm_sheet_remove_data_table(wb.handle, sheet, 2U, 1U); });
 }
@@ -863,7 +863,7 @@ TEST(FormulonCApiEditCalc, RecalcOfUnobservedLoadedCycleSettlesBeforeThePass) {
       ASSERT_EQ(fm_workbook_load(bytes.data(), bytes.size(), nullptr, &wb.handle), FM_STATUS_OK);
       ASSERT_EQ(parallel ? fm_workbook_recalc_parallel(wb.handle, 2U, nullptr) : fm_workbook_recalc(wb.handle),
                 FM_STATUS_OK);
-      EXPECT_DOUBLE_EQ(NumberAt(wb.handle, 0U), 23.0);
+      EXPECT_EQ(NumberAt(wb.handle, 0U), 23.0);
     }
   }
 }
@@ -923,7 +923,7 @@ TEST(FormulonCApiCalcMode, IterativeEnabledTogglePreservesConfiguredLimits) {
   const fm_iterative_settings_info_t info = ReadIterative(wb.handle);
   EXPECT_EQ(info.enabled, 1);
   EXPECT_EQ(info.max_iterations, 42U);
-  EXPECT_DOUBLE_EQ(info.max_change, 0.25);
+  EXPECT_EQ(info.max_change, 0.25);
 }
 
 // The reader clamps `iterateCount` on its own path; the setter a host reaches
@@ -1013,7 +1013,7 @@ TEST(FormulonCApiCalcMode, ExcelProfileSwitchDirtiesProfileSensitiveFormulas) {
   fm_value_t v{};
   ASSERT_EQ(fm_sheet_get_value(wb.handle, 0, 0, 0, &v), 0);
   ASSERT_EQ(v.kind, FM_VALUE_KIND_NUMBER);
-  ASSERT_DOUBLE_EQ(v.u.number, 38526.0);
+  ASSERT_EQ(v.u.number, 38526.0);
 
   ASSERT_EQ(fm_workbook_set_profile_id(wb.handle, "mac-365-ja_JP"), 0);
   ASSERT_EQ(fm_workbook_recalc(wb.handle), 0);
@@ -1117,7 +1117,7 @@ TEST(FormulonCApiCalcMode, IterativeOptionsRoundTripThroughCalcPr) {
   const fm_iterative_settings_info_t loaded = ReadIterative(wb2.handle);
   EXPECT_EQ(loaded.enabled, 1);
   EXPECT_EQ(loaded.max_iterations, 25U);
-  EXPECT_DOUBLE_EQ(loaded.max_change, 0.005);
+  EXPECT_EQ(loaded.max_change, 0.005);
   // A cycle advances only with iteration on; with it off A1 would hold 0.
   ASSERT_EQ(fm_sheet_set_formula(wb2.handle, 0, 0, 0, "=B1+1"), 0);
   ASSERT_EQ(fm_sheet_set_formula(wb2.handle, 0, 0, 1, "=A1"), 0);
@@ -1217,7 +1217,7 @@ TEST(FormulonCApiEditCalc, FullRecalcOfAcyclicBookDoesNotSettleFirst) {
   EXPECT_EQ(after.settles - before.settles, 0U);
   EXPECT_EQ(after.passes - before.passes, 0U);
   EXPECT_EQ(stats.cells_evaluated, 2U);
-  EXPECT_DOUBLE_EQ(NumberAt(wb.handle, 1U), 2.0);
+  EXPECT_EQ(NumberAt(wb.handle, 1U), 2.0);
 }
 
 TEST(FormulonCApiCalcMode, FullRecalcRecomputesTheValuesABookOpensWith) {
@@ -1426,7 +1426,7 @@ TEST(FormulonCApiEditCalcRule, SettingAndClearingPictureCalculatesCellReaders) {
                    [&] { return fm_sheet_set_cell_picture(wb.handle, 0U, 4U, 3U, nullptr); });
   dependent = CellValue(wb.handle, 0U, 5U, 3U);
   ASSERT_EQ(dependent.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(dependent.u.number, 0.0);
+  EXPECT_EQ(dependent.u.number, 0.0);
 }
 
 TEST(FormulonCApiEditCalcRule, HostRegistrationAndRemovalCalculateCallers) {
@@ -1442,7 +1442,7 @@ TEST(FormulonCApiEditCalcRule, HostRegistrationAndRemovalCalculateCallers) {
                    [&] { return fm_workbook_add_host_function(wb.handle, &spec, &registered_name); });
   ASSERT_STREQ(registered_name, "RULEFN");
   EXPECT_EQ(probe.calls, 1U);
-  EXPECT_DOUBLE_EQ(NumberAt(wb.handle, 0U), 2.0);
+  EXPECT_EQ(NumberAt(wb.handle, 0U), 2.0);
 
   ExpectEditPasses(wb.handle, "remove_host_function", 1U,
                    [&] { return fm_workbook_remove_host_function(wb.handle, "RULEFN"); });
@@ -1537,7 +1537,7 @@ TEST(FormulonCApiEditCalcRule, CacheRecordEditsDirtyDependentPivotReports) {
   ASSERT_EQ(fm_workbook_get_pivot_cache_record_value(wb.handle, cache_id, 0U, 1U, &record), FM_STATUS_OK)
       << fm_get_last_error_message();
   EXPECT_EQ(record.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(record.u.number, 17.0);
+  EXPECT_EQ(record.u.number, 17.0);
 }
 
 TEST(FormulonCApiEditCalcRule, RefreshPivotCacheRunsOneEditPass) {
@@ -1553,11 +1553,11 @@ TEST(FormulonCApiEditCalcRule, RefreshPivotCacheRunsOneEditPass) {
   const formulon::EditCalcCounters after = wb.handle->workbook().edit_calc_counters();
   EXPECT_EQ(after.settles, before.settles + 1U);
   EXPECT_EQ(after.passes, before.passes + 1U);
-  EXPECT_DOUBLE_EQ(CachedNumberAt(wb.handle, 0U, 0U), cycle_value + 1.0);
+  EXPECT_EQ(CachedNumberAt(wb.handle, 0U, 0U), cycle_value + 1.0);
   fm_value_t record{};
   ASSERT_EQ(fm_workbook_get_pivot_cache_record_value(wb.handle, cache_id, 0U, 1U, &record), FM_STATUS_OK);
   ASSERT_EQ(record.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(record.u.number, 17.0);
+  EXPECT_EQ(record.u.number, 17.0);
 }
 
 TEST(FormulonCApiEditCalcRule, RefreshPivotCachePersistentScheduleFailureLeavesCacheUnchanged) {
@@ -1581,7 +1581,7 @@ TEST(FormulonCApiEditCalcRule, RefreshPivotCachePersistentScheduleFailureLeavesC
   fm_value_t record{};
   ASSERT_EQ(fm_workbook_get_pivot_cache_record_value(wb.handle, cache_id, 0U, 1U, &record), FM_STATUS_OK);
   ASSERT_EQ(record.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(record.u.number, 100.0);
+  EXPECT_EQ(record.u.number, 100.0);
 }
 
 TEST(FormulonCApiEditCalcRule, ContextSettingsCountOnlyWhenTheyDirty) {
@@ -1635,7 +1635,7 @@ TEST(FormulonCApiEditCalcRule, ZeroHeightCanCountAndWidthOnlyCannot) {
                    [&] { return fm_sheet_update_format_defaults(wb.handle, 0U, &patch); });
   const fm_value_t result = CellValue(wb.handle, 0U, 4U, 3U);
   EXPECT_EQ(result.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(result.u.number, 10.0);
+  EXPECT_EQ(result.u.number, 10.0);
   ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
   ExpectNoOpEdit(wb.handle, "update_format_defaults zero_height to the same value",
                  [&] { return fm_sheet_update_format_defaults(wb.handle, 0U, &patch); });
@@ -1661,9 +1661,9 @@ TEST(FormulonCApiEditCalcRule, RemovingMergeCountsOnlyWhenItUnblocksSpill) {
   const fm_value_t anchor = CellValue(wb.handle, 0U, 5U, 5U);
   const fm_value_t child = CellValue(wb.handle, 0U, 5U, 6U);
   EXPECT_EQ(anchor.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(anchor.u.number, 1.0);
+  EXPECT_EQ(anchor.u.number, 1.0);
   EXPECT_EQ(child.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(child.u.number, 2.0);
+  EXPECT_EQ(child.u.number, 2.0);
 }
 
 TEST(FormulonCApiEditCalcRule, RemovingSlicerDrawingCalculatesNameReaders) {

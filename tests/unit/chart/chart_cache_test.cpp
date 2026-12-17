@@ -288,9 +288,9 @@ TEST(ChartCache, NormalMinAndFiniteExtremesRemainNumeric) {
     }
     return std::stod(refreshed.substr(value_start, end - value_start));
   };
-  EXPECT_DOUBLE_EQ(numeric_point(0U), std::numeric_limits<double>::min());
-  EXPECT_DOUBLE_EQ(numeric_point(1U), std::numeric_limits<double>::max());
-  EXPECT_DOUBLE_EQ(numeric_point(2U), std::numeric_limits<double>::lowest());
+  EXPECT_EQ(numeric_point(0U), std::numeric_limits<double>::min());
+  EXPECT_EQ(numeric_point(1U), std::numeric_limits<double>::max());
+  EXPECT_EQ(numeric_point(2U), std::numeric_limits<double>::lowest());
   SetPart(wb, path, refreshed);
   EXPECT_EQ(RefreshedText(wb, path), "");
 }

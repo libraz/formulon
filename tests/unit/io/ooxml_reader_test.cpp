@@ -630,7 +630,7 @@ TEST(OoxmlReader, IterateDeltaOutsideTheLexicalSpaceKeepsTheEngineDefault) {
     // scoped to the one value rather than to the whole element.
     EXPECT_TRUE(opts.enabled) << spelling;
     EXPECT_EQ(opts.max_iterations, 50U) << spelling;
-    EXPECT_DOUBLE_EQ(opts.max_change, kDefaultMaxChange) << spelling;
+    EXPECT_EQ(opts.max_change, kDefaultMaxChange) << spelling;
   }
 }
 
@@ -647,7 +647,7 @@ TEST(OoxmlReader, WellFormedIterateDeltaIsHonoured) {
 
   auto loaded_or = read_ooxml(SpanOf(mutated));
   ASSERT_TRUE(static_cast<bool>(loaded_or)) << loaded_or.error().message;
-  EXPECT_DOUBLE_EQ(loaded_or.value().workbook.iterative_options().max_change, 0.25);
+  EXPECT_EQ(loaded_or.value().workbook.iterative_options().max_change, 0.25);
 }
 
 // The file decides how much work the first `recalc()` performs, and the
@@ -798,7 +798,7 @@ TEST(OoxmlReader, MalformedPresentationOverlaysDoNotFailTheLoad) {
   const Sheet& sheet = loaded_or.value().workbook.sheet(0);
   // The cell data — the part that is not a presentation overlay — is intact.
   ASSERT_NE(sheet.cell_at(0U, 0U), nullptr);
-  EXPECT_DOUBLE_EQ(sheet.cell_at(0U, 0U)->cached_value.as_number(), 42.0);
+  EXPECT_EQ(sheet.cell_at(0U, 0U)->cached_value.as_number(), 42.0);
   // Only the malformed entries were dropped; the well-formed merge survived.
   EXPECT_TRUE(sheet.conditional_formats().empty());
   ASSERT_EQ(sheet.merges().size(), 1U);

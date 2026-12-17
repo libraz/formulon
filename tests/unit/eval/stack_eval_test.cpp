@@ -58,10 +58,10 @@ TEST(BuiltinsHstack, TwoColumnVectorsSameLength) {
   ASSERT_EQ(v.as_array_rows(), 2U);
   ASSERT_EQ(v.as_array_cols(), 2U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 10.0);
-  EXPECT_DOUBLE_EQ(cells[2].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(cells[3].as_number(), 20.0);
+  EXPECT_EQ(cells[0].as_number(), 1.0);
+  EXPECT_EQ(cells[1].as_number(), 10.0);
+  EXPECT_EQ(cells[2].as_number(), 2.0);
+  EXPECT_EQ(cells[3].as_number(), 20.0);
 }
 
 TEST(BuiltinsHstack, ThreeArraysVariadic) {
@@ -84,12 +84,12 @@ TEST(BuiltinsHstack, ThreeArraysVariadic) {
   ASSERT_EQ(v.as_array_rows(), 2U);
   ASSERT_EQ(v.as_array_cols(), 3U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(cells[2].as_number(), 5.0);
-  EXPECT_DOUBLE_EQ(cells[3].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(cells[4].as_number(), 4.0);
-  EXPECT_DOUBLE_EQ(cells[5].as_number(), 6.0);
+  EXPECT_EQ(cells[0].as_number(), 1.0);
+  EXPECT_EQ(cells[1].as_number(), 3.0);
+  EXPECT_EQ(cells[2].as_number(), 5.0);
+  EXPECT_EQ(cells[3].as_number(), 2.0);
+  EXPECT_EQ(cells[4].as_number(), 4.0);
+  EXPECT_EQ(cells[5].as_number(), 6.0);
 }
 
 TEST(BuiltinsHstack, RowCountMismatchPadsWithNa) {
@@ -112,11 +112,11 @@ TEST(BuiltinsHstack, RowCountMismatchPadsWithNa) {
   ASSERT_EQ(v.as_array_rows(), 3U);
   ASSERT_EQ(v.as_array_cols(), 2U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 10.0);
-  EXPECT_DOUBLE_EQ(cells[2].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(cells[3].as_number(), 20.0);
-  EXPECT_DOUBLE_EQ(cells[4].as_number(), 3.0);
+  EXPECT_EQ(cells[0].as_number(), 1.0);
+  EXPECT_EQ(cells[1].as_number(), 10.0);
+  EXPECT_EQ(cells[2].as_number(), 2.0);
+  EXPECT_EQ(cells[3].as_number(), 20.0);
+  EXPECT_EQ(cells[4].as_number(), 3.0);
   ASSERT_TRUE(cells[5].is_error());
   EXPECT_EQ(cells[5].as_error(), ErrorCode::NA);
 }
@@ -138,9 +138,9 @@ TEST(BuiltinsHstack, ScalarTreatedAsOneByOne) {
   ASSERT_EQ(v.as_array_rows(), 2U);
   ASSERT_EQ(v.as_array_cols(), 2U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 99.0);
-  EXPECT_DOUBLE_EQ(cells[2].as_number(), 2.0);
+  EXPECT_EQ(cells[0].as_number(), 1.0);
+  EXPECT_EQ(cells[1].as_number(), 99.0);
+  EXPECT_EQ(cells[2].as_number(), 2.0);
   ASSERT_TRUE(cells[3].is_error());
   EXPECT_EQ(cells[3].as_error(), ErrorCode::NA);
 }
@@ -165,12 +165,12 @@ TEST(BuiltinsHstack, MixedShapesSumsColumns) {
   ASSERT_EQ(v.as_array_rows(), 2U);
   ASSERT_EQ(v.as_array_cols(), 3U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(cells[2].as_number(), 5.0);
-  EXPECT_DOUBLE_EQ(cells[3].as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(cells[4].as_number(), 4.0);
-  EXPECT_DOUBLE_EQ(cells[5].as_number(), 6.0);
+  EXPECT_EQ(cells[0].as_number(), 1.0);
+  EXPECT_EQ(cells[1].as_number(), 2.0);
+  EXPECT_EQ(cells[2].as_number(), 5.0);
+  EXPECT_EQ(cells[3].as_number(), 3.0);
+  EXPECT_EQ(cells[4].as_number(), 4.0);
+  EXPECT_EQ(cells[5].as_number(), 6.0);
 }
 
 TEST(BuiltinsHstack, ZeroArgsRejected) {
@@ -218,11 +218,11 @@ TEST(BuiltinsHstack, ErrorCellInArrayArgPreserved) {
   ASSERT_EQ(v.as_array_rows(), 2U);
   ASSERT_EQ(v.as_array_cols(), 2U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 10.0);
+  EXPECT_EQ(cells[0].as_number(), 1.0);
+  EXPECT_EQ(cells[1].as_number(), 10.0);
   ASSERT_TRUE(cells[2].is_error());
   EXPECT_EQ(cells[2].as_error(), ErrorCode::Ref);
-  EXPECT_DOUBLE_EQ(cells[3].as_number(), 20.0);
+  EXPECT_EQ(cells[3].as_number(), 20.0);
 }
 
 TEST(BuiltinsHstack, ErrorCellInArrayLiteralArgPreserved) {
@@ -237,13 +237,13 @@ TEST(BuiltinsHstack, ErrorCellInArrayLiteralArgPreserved) {
   ASSERT_EQ(v.as_array_rows(), 3U);
   ASSERT_EQ(v.as_array_cols(), 2U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 4.0);
+  EXPECT_EQ(cells[0].as_number(), 1.0);
+  EXPECT_EQ(cells[1].as_number(), 4.0);
   ASSERT_TRUE(cells[2].is_error());
   EXPECT_EQ(cells[2].as_error(), ErrorCode::NA);
-  EXPECT_DOUBLE_EQ(cells[3].as_number(), 5.0);
-  EXPECT_DOUBLE_EQ(cells[4].as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(cells[5].as_number(), 6.0);
+  EXPECT_EQ(cells[3].as_number(), 5.0);
+  EXPECT_EQ(cells[4].as_number(), 3.0);
+  EXPECT_EQ(cells[5].as_number(), 6.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -268,10 +268,10 @@ TEST(BuiltinsVstack, TwoRowVectorsSameWidth) {
   ASSERT_EQ(v.as_array_rows(), 2U);
   ASSERT_EQ(v.as_array_cols(), 2U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(cells[2].as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(cells[3].as_number(), 4.0);
+  EXPECT_EQ(cells[0].as_number(), 1.0);
+  EXPECT_EQ(cells[1].as_number(), 2.0);
+  EXPECT_EQ(cells[2].as_number(), 3.0);
+  EXPECT_EQ(cells[3].as_number(), 4.0);
 }
 
 TEST(BuiltinsVstack, ColumnCountMismatchPadsWithNa) {
@@ -293,11 +293,11 @@ TEST(BuiltinsVstack, ColumnCountMismatchPadsWithNa) {
   ASSERT_EQ(v.as_array_rows(), 2U);
   ASSERT_EQ(v.as_array_cols(), 3U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(cells[2].as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(cells[3].as_number(), 10.0);
-  EXPECT_DOUBLE_EQ(cells[4].as_number(), 20.0);
+  EXPECT_EQ(cells[0].as_number(), 1.0);
+  EXPECT_EQ(cells[1].as_number(), 2.0);
+  EXPECT_EQ(cells[2].as_number(), 3.0);
+  EXPECT_EQ(cells[3].as_number(), 10.0);
+  EXPECT_EQ(cells[4].as_number(), 20.0);
   ASSERT_TRUE(cells[5].is_error());
   EXPECT_EQ(cells[5].as_error(), ErrorCode::NA);
 }
@@ -323,7 +323,7 @@ TEST(BuiltinsVstack, ThreeArraysVariadic) {
   ASSERT_EQ(v.as_array_cols(), 2U);
   const Value* cells = v.as_array_cells();
   for (std::uint32_t i = 0; i < 6U; ++i) {
-    EXPECT_DOUBLE_EQ(cells[i].as_number(), static_cast<double>(i + 1));
+    EXPECT_EQ(cells[i].as_number(), static_cast<double>(i + 1));
   }
 }
 
@@ -343,9 +343,9 @@ TEST(BuiltinsVstack, ScalarTreatedAsOneByOne) {
   ASSERT_EQ(v.as_array_rows(), 2U);
   ASSERT_EQ(v.as_array_cols(), 2U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(cells[2].as_number(), 99.0);
+  EXPECT_EQ(cells[0].as_number(), 1.0);
+  EXPECT_EQ(cells[1].as_number(), 2.0);
+  EXPECT_EQ(cells[2].as_number(), 99.0);
   ASSERT_TRUE(cells[3].is_error());
   EXPECT_EQ(cells[3].as_error(), ErrorCode::NA);
 }
@@ -398,13 +398,13 @@ TEST(BuiltinsVstack, ErrorCellInArrayLiteralArgPreserved) {
   ASSERT_EQ(v.as_array_rows(), 2U);
   ASSERT_EQ(v.as_array_cols(), 3U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(cells[2].as_number(), 3.0);
+  EXPECT_EQ(cells[0].as_number(), 1.0);
+  EXPECT_EQ(cells[1].as_number(), 2.0);
+  EXPECT_EQ(cells[2].as_number(), 3.0);
   ASSERT_TRUE(cells[3].is_error());
   EXPECT_EQ(cells[3].as_error(), ErrorCode::Value);
-  EXPECT_DOUBLE_EQ(cells[4].as_number(), 5.0);
-  EXPECT_DOUBLE_EQ(cells[5].as_number(), 6.0);
+  EXPECT_EQ(cells[4].as_number(), 5.0);
+  EXPECT_EQ(cells[5].as_number(), 6.0);
 }
 
 TEST(BuiltinsVstack, ScalarErrorArgIsTheResult) {
@@ -525,7 +525,7 @@ TEST(BuiltinsVstack, ReferenceToAnErrorCellStacks) {
   ASSERT_EQ(v.as_array_rows(), 2U);
   ASSERT_EQ(v.as_array_cols(), 1U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 7.0);
+  EXPECT_EQ(cells[0].as_number(), 7.0);
   ASSERT_TRUE(cells[1].is_error());
   EXPECT_EQ(cells[1].as_error(), ErrorCode::NA);
 }

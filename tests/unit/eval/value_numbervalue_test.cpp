@@ -598,7 +598,7 @@ TEST(ValueFunction, WithCommaThousands) {
 TEST(ValueFunction, WithPercent) {
   const Value v = EvalSource("=VALUE(\"50%\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.5);
+  EXPECT_EQ(v.as_number(), 0.5);
 }
 
 TEST(ValueFunction, WithDollarPrefix) {
@@ -616,7 +616,7 @@ TEST(ValueFunction, WithLeadingWhitespace) {
 TEST(ValueFunction, NegativeSign) {
   const Value v = EvalSource("=VALUE(\"-3.14\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), -3.14);
+  EXPECT_EQ(v.as_number(), -3.14);
 }
 
 TEST(ValueFunction, NumberPassthrough) {
@@ -720,7 +720,7 @@ TEST(ValueFunction, TrailingGroupSepRejected) {
 TEST(ValueFunction, ThousandsWithDecimalAccepted) {
   const Value v = EvalSource("=VALUE(\"1,234.56\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1234.56);
+  EXPECT_EQ(v.as_number(), 1234.56);
 }
 
 TEST(ValueFunction, IsoDate) {
@@ -732,13 +732,13 @@ TEST(ValueFunction, IsoDate) {
 TEST(ValueFunction, TimeOnly) {
   const Value v = EvalSource("=VALUE(\"13:30\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.5625);
+  EXPECT_EQ(v.as_number(), 0.5625);
 }
 
 TEST(ValueFunction, DateAndTime) {
   const Value v = EvalSource("=VALUE(\"2024-03-15 12:00\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 45366.5);
+  EXPECT_EQ(v.as_number(), 45366.5);
 }
 
 // Year-less date_text ("3/15") falls back to the wall clock's year, sharing
@@ -777,14 +777,14 @@ TEST(NumberValueFunction, CustomDecimalSep) {
 TEST(NumberValueFunction, TrailingPercent) {
   const Value v = EvalSource("=NUMBERVALUE(\"50%\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.5);
+  EXPECT_EQ(v.as_number(), 0.5);
 }
 
 TEST(NumberValueFunction, MultipleTrailingPercents) {
   // Each `%` multiplies by 0.01: 50 * 0.01 * 0.01 = 0.005.
   const Value v = EvalSource("=NUMBERVALUE(\"50%%\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.005);
+  EXPECT_EQ(v.as_number(), 0.005);
 }
 
 TEST(NumberValueFunction, CommaDecimalOnlyNoGroupCollision) {
@@ -792,13 +792,13 @@ TEST(NumberValueFunction, CommaDecimalOnlyNoGroupCollision) {
   // default group sep of `,` cannot collide.
   const Value v = EvalSource("=NUMBERVALUE(\"3,14\", \",\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.14);
+  EXPECT_EQ(v.as_number(), 3.14);
 }
 
 TEST(NumberValueFunction, WhitespaceTrimmed) {
   const Value v = EvalSource("=NUMBERVALUE(\"  3.14  \")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.14);
+  EXPECT_EQ(v.as_number(), 3.14);
 }
 
 TEST(NumberValueFunction, Scientific) {
@@ -818,7 +818,7 @@ TEST(NumberValueFunction, AcceptsDateString) {
   // path fails (unlike Microsoft's docs). 2024-03-15 -> serial 45366.
   const Value v = EvalSource("=NUMBERVALUE(\"2024-03-15\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 45366.0);
+  EXPECT_EQ(v.as_number(), 45366.0);
 }
 
 TEST(NumberValueFunction, SameSeparatorRejected) {

@@ -70,9 +70,9 @@ TEST(BuiltinsUnique, OneColumnNumbersDedupedInOrder) {
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), 3U);
   ASSERT_EQ(v.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[2].as_number(), 3.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 1.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 2.0);
+  EXPECT_EQ(v.as_array_cells()[2].as_number(), 3.0);
 }
 
 TEST(BuiltinsUnique, MultiColumnRowDedupRequiresFullRowMatch) {
@@ -99,12 +99,12 @@ TEST(BuiltinsUnique, MultiColumnRowDedupRequiresFullRowMatch) {
   ASSERT_EQ(v.as_array_rows(), 3U);
   ASSERT_EQ(v.as_array_cols(), 2U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 10.0);
-  EXPECT_DOUBLE_EQ(cells[2].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(cells[3].as_number(), 20.0);
-  EXPECT_DOUBLE_EQ(cells[4].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(cells[5].as_number(), 11.0);
+  EXPECT_EQ(cells[0].as_number(), 1.0);
+  EXPECT_EQ(cells[1].as_number(), 10.0);
+  EXPECT_EQ(cells[2].as_number(), 2.0);
+  EXPECT_EQ(cells[3].as_number(), 20.0);
+  EXPECT_EQ(cells[4].as_number(), 1.0);
+  EXPECT_EQ(cells[5].as_number(), 11.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -134,12 +134,12 @@ TEST(BuiltinsUnique, ByColTrueDedupsColumns) {
   ASSERT_EQ(v.as_array_rows(), 2U);
   ASSERT_EQ(v.as_array_cols(), 3U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(cells[2].as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(cells[3].as_number(), 10.0);
-  EXPECT_DOUBLE_EQ(cells[4].as_number(), 20.0);
-  EXPECT_DOUBLE_EQ(cells[5].as_number(), 30.0);
+  EXPECT_EQ(cells[0].as_number(), 1.0);
+  EXPECT_EQ(cells[1].as_number(), 2.0);
+  EXPECT_EQ(cells[2].as_number(), 3.0);
+  EXPECT_EQ(cells[3].as_number(), 10.0);
+  EXPECT_EQ(cells[4].as_number(), 20.0);
+  EXPECT_EQ(cells[5].as_number(), 30.0);
 }
 
 TEST(BuiltinsUnique, ByColFalseExplicitMatchesDefault) {
@@ -159,8 +159,8 @@ TEST(BuiltinsUnique, ByColFalseExplicitMatchesDefault) {
   ASSERT_TRUE(v.is_array());
   EXPECT_EQ(v.as_array_rows(), 2U);
   EXPECT_EQ(v.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 7.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 8.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 7.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 8.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -187,7 +187,7 @@ TEST(BuiltinsUnique, ExactlyOnceKeepsSingletonsOnly) {
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), 1U);
   ASSERT_EQ(v.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 3.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 3.0);
 }
 
 TEST(BuiltinsUnique, ExactlyOnceAllDuplicatedYieldsCalc) {
@@ -230,7 +230,7 @@ TEST(BuiltinsUnique, NumberAndTextOfSameDigitsAreDistinct) {
   ASSERT_EQ(v.as_array_rows(), 2U);
   ASSERT_EQ(v.as_array_cols(), 1U);
   EXPECT_TRUE(v.as_array_cells()[0].is_number());
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 1.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 1.0);
   EXPECT_TRUE(v.as_array_cells()[1].is_text());
   EXPECT_EQ(v.as_array_cells()[1].as_text(), "1");
 }
@@ -321,7 +321,7 @@ TEST(BuiltinsUnique, ScalarInputReturnsScalarRoundTrip) {
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), 1U);
   ASSERT_EQ(v.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 42.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 42.0);
 }
 
 TEST(BuiltinsUnique, ZeroArgsRejected) {
@@ -438,7 +438,7 @@ TEST(BuiltinsUniqueCollation, RowCountFollowsExcelEquality) {
       SCOPED_TRACE(std::string(p.a) + " / " + p.b);
       const Value v = EvalPair("=ROWS(UNIQUE(" + PairArray(p) + "))", c.profile);
       ASSERT_TRUE(v.is_number());
-      EXPECT_DOUBLE_EQ(v.as_number(), static_cast<double>(p.unique_rows));
+      EXPECT_EQ(v.as_number(), static_cast<double>(p.unique_rows));
       Arena arena;
       const ArrayValue* pair = dynamic_array::materialise_vector({Value::text(p.a), Value::text(p.b)}, true, arena);
       ASSERT_NE(pair, nullptr);

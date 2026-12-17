@@ -37,7 +37,7 @@ TEST(FinancialPV, ZeroRate) {
   // rate==0 branch: PV = -(pmt*nper + fv) = -(-500*60 + 0) = 30000.
   const Value v = EvalSource("=PV(0, 60, -500)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 30000.0);
+  EXPECT_EQ(v.as_number(), 30000.0);
 }
 
 TEST(FinancialPV, ArityUnder) {
@@ -76,7 +76,7 @@ TEST(FinancialFV, ZeroRate) {
   // rate==0: FV = -(pv + pmt*nper) = -(0 + -500*60) = 30000.
   const Value v = EvalSource("=FV(0, 60, -500)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 30000.0);
+  EXPECT_EQ(v.as_number(), 30000.0);
 }
 
 TEST(FinancialFV, WithPvAndType) {
@@ -176,7 +176,7 @@ TEST(FinancialPv, RateBelowMinusOneIntegerNperIsFinite) {
   // integer (the negative base to an integer power yields a real number).
   const Value v = EvalSource("=PV(-3, 5, 100)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 34.375);
+  EXPECT_EQ(v.as_number(), 34.375);
 }
 
 TEST(FinancialPv, UnderflowedDiscountFactorIsDiv0) {
@@ -199,7 +199,7 @@ TEST(FinancialFv, UnderflowedGrowthFactorIsFinite) {
   // FV only multiplies by (1+rate)^nper, so an underflow to 0 stays finite.
   const Value v = EvalSource("=FV(-0.99, 1000, 1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), -1.0 / 0.99);
+  EXPECT_EQ(v.as_number(), -1.0 / 0.99);
 }
 
 TEST(FinancialFv, RateAtMinusOneIsDiv0) {
@@ -216,7 +216,7 @@ TEST(FinancialFv, RateBelowMinusOneIntegerNperIsFinite) {
   // integer. FV(-3, 5, 100) = -pmt * ((-2)^5 - 1)/-3 = -100 * -33/-3.
   const Value v = EvalSource("=FV(-3, 5, 100)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), -1100.0);
+  EXPECT_EQ(v.as_number(), -1100.0);
 }
 
 TEST(FinancialNPER, BasicLoan) {
@@ -230,7 +230,7 @@ TEST(FinancialNPER, ZeroRate) {
   // rate==0: NPER = -(pv+fv)/pmt = -25000/-500 = 50.
   const Value v = EvalSource("=NPER(0, -500, 25000)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 50.0);
+  EXPECT_EQ(v.as_number(), 50.0);
 }
 
 TEST(FinancialNPER, ZeroRateZeroPmtIsNum) {
@@ -289,14 +289,14 @@ TEST(FinancialNPV, FinalDiscountOverflowIsNum) {
 TEST(FinancialNPV, SingleFlowAtHugeRate) {
   const Value v = EvalSource("=NPV(1E200,1,1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1e-200);
+  EXPECT_EQ(v.as_number(), 1e-200);
 }
 
 TEST(FinancialNPV, ZeroRateIsSum) {
   // rate==0 reduces to sum since discount factor is 1.
   const Value v = EvalSource("=NPV(0, 100, 200, 300)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 600.0);
+  EXPECT_EQ(v.as_number(), 600.0);
 }
 
 TEST(FinancialNPV, FromRange) {
@@ -340,7 +340,7 @@ TEST(FinancialNPV, BlankRateCellIsZero) {
   Workbook wb = Workbook::create();
   const Value v = EvalSourceIn("=NPV(B2,100,200,300)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_number(), 600.0);
+  EXPECT_EQ(v.as_number(), 600.0);
 }
 
 TEST(FinancialNPV, ArrayRateLiftsTheCall) {
@@ -348,7 +348,7 @@ TEST(FinancialNPV, ArrayRateLiftsTheCall) {
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   ASSERT_EQ(v.as_array()->rows, 2U);
   EXPECT_NEAR(v.as_array()->cells[0].as_number(), 100.0 / 1.1 + 200.0 / 1.21, 1e-10);
-  EXPECT_DOUBLE_EQ(v.as_array()->cells[1].as_number(), 300.0);
+  EXPECT_EQ(v.as_array()->cells[1].as_number(), 300.0);
 }
 
 TEST(FinancialNPV, ArityTooFew) {
@@ -522,7 +522,7 @@ TEST(FinancialIRR, OverflowOnTrailingFactorOnlyKeepsValue) {
   src += "}, 1E10)";
   const Value v = EvalSource(src);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.9999999990755244);
+  EXPECT_EQ(v.as_number(), 0.9999999990755244);
 }
 
 TEST(FinancialIRR, TrailingFactorOnlyOverflowAlternatingFlows) {
@@ -533,7 +533,7 @@ TEST(FinancialIRR, TrailingFactorOnlyOverflowAlternatingFlows) {
   src += "}, 1E10)";
   const Value v = EvalSource(src);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.9999999999999907);
+  EXPECT_EQ(v.as_number(), 1.9999999999999907);
 }
 
 TEST(FinancialIRR, TrailingFactorOnlyOverflowLargeGuess) {
@@ -544,7 +544,7 @@ TEST(FinancialIRR, TrailingFactorOnlyOverflowLargeGuess) {
   src += "}, 1E15)";
   const Value v = EvalSource(src);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.9999990462962693);
+  EXPECT_EQ(v.as_number(), 0.9999990462962693);
 }
 
 TEST(FinancialIRR, FactorOverflowBetweenFlowsIsDiv0) {
@@ -598,7 +598,7 @@ TEST(FinancialSeriesSum, BlankScalarCellIsZero) {
   Workbook wb = Workbook::create();
   const Value v = EvalSourceIn("=SERIESSUM(2,B2,1,{1;1;1;1})", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_number(), 15.0);
+  EXPECT_EQ(v.as_number(), 15.0);
 }
 
 TEST(FinancialIRR, RangeSkipsNonNumeric) {

@@ -437,7 +437,7 @@ void RunBusyReaderFinishCase(ClaimOutcome outcome) {
     EXPECT_EQ(invoking_value.as_error(), ErrorCode::Value);
   } else {
     ASSERT_TRUE(invoking_value.is_number());
-    EXPECT_DOUBLE_EQ(invoking_value.as_number(), 73.0);
+    EXPECT_EQ(invoking_value.as_number(), 73.0);
   }
 
   ASSERT_TRUE(workbook.recalc_parallel(default_registry(), cfg, &stats).has_value());
@@ -454,7 +454,7 @@ void RunBusyReaderFinishCase(ClaimOutcome outcome) {
     for (std::uint32_t row = 4U; row <= 5U; ++row) {
       const Value value = StoredValue(workbook, row, 3U);
       ASSERT_TRUE(value.is_number());
-      EXPECT_DOUBLE_EQ(value.as_number(), 73.0);
+      EXPECT_EQ(value.as_number(), 73.0);
     }
   }
 }
@@ -581,7 +581,7 @@ TEST(HostFunctionParallel, ThreadSafeAsyncSameKeyCallsOnce) {
   for (std::uint32_t row = 0U; row < kRows; ++row) {
     const Value value = StoredValue(workbook, row, 3U);
     ASSERT_TRUE(value.is_number()) << "row " << row;
-    EXPECT_DOUBLE_EQ(value.as_number(), 42.0) << "row " << row;
+    EXPECT_EQ(value.as_number(), 42.0) << "row " << row;
   }
 }
 

@@ -89,7 +89,7 @@ TEST(PivotPageSelection, SoleVisibleItemByHiddenFlagsIsAMultipleSelection) {
   // The hidden item also prunes records, which is the pre-existing manual
   // filter path rather than anything the selection label drives.
   ASSERT_TRUE(r_or.value().grand_total.is_number());
-  EXPECT_DOUBLE_EQ(r_or.value().grand_total.as_number(), 175.0);
+  EXPECT_EQ(r_or.value().grand_total.as_number(), 175.0);
 }
 
 TEST(PivotPageSelection, SoleVisibleItemNamesItselfUnderMultipleSelection) {
@@ -152,7 +152,7 @@ TEST(PivotPageSelection, SoleVisibleUnnamedItemIsLabelledFromItsBinding) {
   ASSERT_EQ(r_or.value().page_selections.size(), 1U);
   EXPECT_EQ(r_or.value().page_selections[0].item_label, "South");
   ASSERT_TRUE(r_or.value().grand_total.is_number());
-  EXPECT_DOUBLE_EQ(r_or.value().grand_total.as_number(), 500.0);
+  EXPECT_EQ(r_or.value().grand_total.as_number(), 500.0);
 }
 
 TEST(PivotPageSelection, SeveralVisibleItemsUseTheMultiplePlaceholder) {

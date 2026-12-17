@@ -989,7 +989,7 @@ TEST(XlsbTableFidelity, StructuredReferencesSurviveAsPtgList) {
     const Value actual = back.sheet(sheet).resolve_cell_value(rc.first, rc.second);
     ASSERT_TRUE(expected.is_number());
     ASSERT_TRUE(actual.is_number());
-    EXPECT_DOUBLE_EQ(actual.as_number(), expected.as_number());
+    EXPECT_EQ(actual.as_number(), expected.as_number());
   }
 }
 

@@ -203,7 +203,7 @@ TEST(XlsbPivotCacheGroupRecords, FieldGroupsMatchTwinXml) {
           EXPECT_EQ((r.flags & pivot_group::kRangeAutoStart) != 0, range.attribute("autoStart").as_bool(true));
           EXPECT_EQ((r.flags & pivot_group::kRangeAutoEnd) != 0, range.attribute("autoEnd").as_bool(true));
           EXPECT_EQ((r.flags & pivot_group::kRangeDates) != 0, static_cast<bool>(range.attribute("startDate")));
-          EXPECT_DOUBLE_EQ(r.interval, range.attribute("groupInterval").as_double(1.0));
+          EXPECT_EQ(r.interval, range.attribute("groupInterval").as_double(1.0));
         }
 
         const pugi::xml_node items = fg.child("groupItems");
@@ -238,9 +238,9 @@ TEST(XlsbPivotCacheGroupRecords, DaysEndRangeFields) {
   const pivot_group::RangeGroup& r = *group.value().range;
   EXPECT_EQ(r.group_by, pivot_group::kGroupByDays);
   EXPECT_EQ(r.flags, pivot_group::kRangeAutoStart | pivot_group::kRangeDates);
-  EXPECT_DOUBLE_EQ(r.start, 0.0);
-  EXPECT_DOUBLE_EQ(r.end, 60.0);
-  EXPECT_DOUBLE_EQ(r.interval, 7.0);
+  EXPECT_EQ(r.start, 0.0);
+  EXPECT_EQ(r.end, 60.0);
+  EXPECT_EQ(r.interval, 7.0);
   ASSERT_TRUE(group.value().items.has_value());
   ASSERT_EQ(group.value().items->size(), 11U);
   EXPECT_EQ(group.value().items->front(), "<1900/1/0");

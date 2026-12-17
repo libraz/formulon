@@ -138,7 +138,7 @@ TEST(BuiltinsHypgeomDist, KBiggerThanSampleIsZero) {
   // Excel treats this as an infeasible-k case and returns 0, not #NUM!.
   const Value v = EvalSource("=HYPGEOM.DIST(5, 4, 8, 20, FALSE)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsHypgeomDist, KBiggerThanKIsZero) {
@@ -146,14 +146,14 @@ TEST(BuiltinsHypgeomDist, KBiggerThanKIsZero) {
   // of successes in the population). Out of support -> 0.
   const Value v = EvalSource("=HYPGEOM.DIST(9, 10, 8, 20, FALSE)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsHypgeomDist, CdfBeyondSupportIsOne) {
   // CDF at k = 10 (beyond k_max = 4 for this configuration) is 1.0.
   const Value v = EvalSource("=HYPGEOM.DIST(10, 4, 8, 20, TRUE)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsHypgeomDist, CdfNegativeKIsNum) {

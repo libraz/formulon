@@ -20,7 +20,7 @@ TEST(BuiltinsOffset, NegativeOffsetIntoGrid) {
   wb.sheet(0).set_cell_value(2, 2, Value::text("from"));  // C3
   const Value v = EvalSourceIn("=OFFSET(C3,-2,-2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 10.0);
+  EXPECT_EQ(v.as_number(), 10.0);
 }
 
 TEST(BuiltinsOffset, OffsetOutOfGridIsRef) {
@@ -148,7 +148,7 @@ TEST(BuiltinsOffset, NegativeHeightEndsAtAnchor) {
   wb.sheet(0).set_cell_value(0, 0, Value::number(1.0));
   const Value v = EvalSourceIn("=OFFSET(A1,0,0,-1,1)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsOffset, NegativeHeightWalksUpTwoRows) {
@@ -160,8 +160,8 @@ TEST(BuiltinsOffset, NegativeHeightWalksUpTwoRows) {
   const Value v = EvalSourceIn("=OFFSET(C3,0,0,-2,1)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), 2U);
-  EXPECT_DOUBLE_EQ(v.as_array()->cells[0].as_number(), 42.0);
-  EXPECT_DOUBLE_EQ(v.as_array()->cells[1].as_number(), 99.0);
+  EXPECT_EQ(v.as_array()->cells[0].as_number(), 42.0);
+  EXPECT_EQ(v.as_array()->cells[1].as_number(), 99.0);
 }
 
 TEST(BuiltinsOffset, NegativeHeightOffGridIsRef) {
@@ -190,8 +190,8 @@ TEST(BuiltinsOffset, MultiCellSpillsRectangle) {
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), 3U);
   ASSERT_EQ(v.as_array_cols(), 3U);
-  EXPECT_DOUBLE_EQ(v.as_array()->cells[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(v.as_array()->cells[4].as_number(), 4.0);
+  EXPECT_EQ(v.as_array()->cells[0].as_number(), 1.0);
+  EXPECT_EQ(v.as_array()->cells[4].as_number(), 4.0);
 }
 
 TEST(BuiltinsOffset, MultiCellSpillAdmitsRectanglesPastTheConjuredArrayCeiling) {
@@ -206,8 +206,8 @@ TEST(BuiltinsOffset, MultiCellSpillAdmitsRectanglesPastTheConjuredArrayCeiling) 
   ASSERT_TRUE(v.is_array()) << "a rectangle the read admits must not fail to materialise";
   EXPECT_EQ(v.as_array_rows(), 550000U);
   EXPECT_EQ(v.as_array_cols(), 2U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1099999U].as_number(), 2.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 1.0);
+  EXPECT_EQ(v.as_array_cells()[1099999U].as_number(), 2.0);
 }
 
 TEST(BuiltinsOffset, MultiCellSpillMaterialisesBlankCellsAsZero) {
@@ -218,7 +218,7 @@ TEST(BuiltinsOffset, MultiCellSpillMaterialisesBlankCellsAsZero) {
   ASSERT_EQ(v.as_array_cols(), 2U);
   for (std::uint32_t i = 0; i < 4U; ++i) {
     ASSERT_TRUE(v.as_array()->cells[i].is_number());
-    EXPECT_DOUBLE_EQ(v.as_array()->cells[i].as_number(), 0.0);
+    EXPECT_EQ(v.as_array()->cells[i].as_number(), 0.0);
   }
 }
 
@@ -231,10 +231,10 @@ TEST(BuiltinsOffset, RangeConsumersRetainBlankProvenance) {
   // but its range-aware consumers still receive genuine Blank cells.
   const Value count = EvalSourceIn("=COUNT(OFFSET(A1,0,0,2,2))", wb, wb.sheet(0));
   ASSERT_TRUE(count.is_number());
-  EXPECT_DOUBLE_EQ(count.as_number(), 2.0);
+  EXPECT_EQ(count.as_number(), 2.0);
   const Value counta = EvalSourceIn("=COUNTA(OFFSET(A1,0,0,2,2))", wb, wb.sheet(0));
   ASSERT_TRUE(counta.is_number());
-  EXPECT_DOUBLE_EQ(counta.as_number(), 2.0);
+  EXPECT_EQ(counta.as_number(), 2.0);
 
   // An all-blank range has no logical values; it must not become FALSE just
   // because the direct spill surface renders its cells as zero.
@@ -261,18 +261,18 @@ TEST(BuiltinsReferences, RawRangeIngressProjectsBlankAcrossReferenceForms) {
     ASSERT_EQ(direct.as_array_rows(), 3U) << expression;
     ASSERT_EQ(direct.as_array_cols(), 1U) << expression;
     ASSERT_TRUE(direct.as_array_cells()[0].is_number()) << expression;
-    EXPECT_DOUBLE_EQ(direct.as_array_cells()[0].as_number(), 2.0) << expression;
+    EXPECT_EQ(direct.as_array_cells()[0].as_number(), 2.0) << expression;
     ASSERT_TRUE(direct.as_array_cells()[1].is_number()) << expression;
-    EXPECT_DOUBLE_EQ(direct.as_array_cells()[1].as_number(), 0.0) << expression;
+    EXPECT_EQ(direct.as_array_cells()[1].as_number(), 0.0) << expression;
     ASSERT_TRUE(direct.as_array_cells()[2].is_number()) << expression;
-    EXPECT_DOUBLE_EQ(direct.as_array_cells()[2].as_number(), 1.0) << expression;
+    EXPECT_EQ(direct.as_array_cells()[2].as_number(), 1.0) << expression;
 
     const Value count = EvalSourceIn("=COUNT(" + expression + ")", wb, sheet);
     ASSERT_TRUE(count.is_number()) << expression << ": " << count.debug_to_string();
-    EXPECT_DOUBLE_EQ(count.as_number(), 2.0) << expression;
+    EXPECT_EQ(count.as_number(), 2.0) << expression;
     const Value counta = EvalSourceIn("=COUNTA(" + expression + ")", wb, sheet);
     ASSERT_TRUE(counta.is_number()) << expression << ": " << counta.debug_to_string();
-    EXPECT_DOUBLE_EQ(counta.as_number(), 2.0) << expression;
+    EXPECT_EQ(counta.as_number(), 2.0) << expression;
     const Value and_value = EvalSourceIn("=AND(" + expression + ")", wb, sheet);
     ASSERT_TRUE(and_value.is_boolean()) << expression << ": " << and_value.debug_to_string();
     EXPECT_TRUE(and_value.as_boolean()) << expression;
@@ -292,11 +292,11 @@ TEST(BuiltinsOffset, BaseRangeSpillsRectangle) {
   ASSERT_TRUE(v_multi.is_array());
   ASSERT_EQ(v_multi.as_array_rows(), 2U);
   ASSERT_EQ(v_multi.as_array_cols(), 2U);
-  EXPECT_DOUBLE_EQ(v_multi.as_array()->cells[0].as_number(), 100.0);
-  EXPECT_DOUBLE_EQ(v_multi.as_array()->cells[3].as_number(), 400.0);
+  EXPECT_EQ(v_multi.as_array()->cells[0].as_number(), 100.0);
+  EXPECT_EQ(v_multi.as_array()->cells[3].as_number(), 400.0);
   const Value v_scalar = EvalSourceIn("=OFFSET(A1:B2,0,0,1,1)", wb, wb.sheet(0));
   ASSERT_TRUE(v_scalar.is_number());
-  EXPECT_DOUBLE_EQ(v_scalar.as_number(), 100.0);
+  EXPECT_EQ(v_scalar.as_number(), 100.0);
 }
 
 TEST(BuiltinsOffset, ArityBelowMinIsError) {
@@ -321,7 +321,7 @@ TEST(BuiltinsOffset, WholeColumnBaseResolvesInsteadOfValueError) {
   wb.sheet(0).set_cell_value(1, 0, Value::number(7.0));
   const Value v = EvalSourceIn("=OFFSET(A:A,1,0,1,1)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 7.0);
+  EXPECT_EQ(v.as_number(), 7.0);
 }
 
 TEST(BuiltinsOffset, WholeColumnBaseDefaultHeightIsFullAxis) {
@@ -334,7 +334,7 @@ TEST(BuiltinsOffset, WholeColumnBaseDefaultHeightIsFullAxis) {
   // past the grid, matching Excel.
   const Value v = EvalSource("=ROWS(OFFSET(A:A,0,1))");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), static_cast<double>(Sheet::kMaxRows));
+  EXPECT_EQ(v.as_number(), static_cast<double>(Sheet::kMaxRows));
 
   const Value shifted_down = EvalSource("=OFFSET(A:A,1,0)");
   ASSERT_TRUE(shifted_down.is_error());
@@ -346,10 +346,10 @@ TEST(BuiltinsOffset, EmptyHeightOrWidthKeepsTheBaseSize) {
   // `@OFFSET(A1,0,0,,2)` is the 1x2 A1:B1, so #VALUE! off its row).
   const Value rows = EvalSource("=ROWS(OFFSET(A1:A3,0,0,,2))");
   ASSERT_TRUE(rows.is_number());
-  EXPECT_DOUBLE_EQ(rows.as_number(), 3.0);
+  EXPECT_EQ(rows.as_number(), 3.0);
   const Value cols = EvalSource("=COLUMNS(OFFSET(A1:A3,0,0,2,))");
   ASSERT_TRUE(cols.is_number());
-  EXPECT_DOUBLE_EQ(cols.as_number(), 1.0);
+  EXPECT_EQ(cols.as_number(), 1.0);
 }
 
 TEST(BuiltinsOffset, WholeRowBaseResolvesInsteadOfValueError) {
@@ -358,7 +358,7 @@ TEST(BuiltinsOffset, WholeRowBaseResolvesInsteadOfValueError) {
   wb.sheet(0).set_cell_value(0, 1, Value::number(9.0));
   const Value v = EvalSourceIn("=OFFSET(1:1,0,1,1,1)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 9.0);
+  EXPECT_EQ(v.as_number(), 9.0);
 }
 
 TEST(BuiltinsOffset, MultiColumnWholeRangeBaseUnionsTheColumnSpan) {
@@ -368,7 +368,7 @@ TEST(BuiltinsOffset, MultiColumnWholeRangeBaseUnionsTheColumnSpan) {
   wb.sheet(0).set_cell_value(0, 2, Value::number(3.0));
   const Value v = EvalSourceIn("=OFFSET(A:C,0,2,1,1)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsOffset, LetBoundRangeBaseIsLookedThrough) {
@@ -377,7 +377,7 @@ TEST(BuiltinsOffset, LetBoundRangeBaseIsLookedThrough) {
   // collapsing to its scalar spill anchor.
   const Value v = EvalSource("=LET(r,A1:A3,ROWS(OFFSET(r,1,0)))");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsOffset, LetBoundNameBaseWithExplicitHeightIsLookedThrough) {
@@ -392,7 +392,7 @@ TEST(BuiltinsOffset, LetBoundNameBaseWithExplicitHeightIsLookedThrough) {
   wb.sheet(0).set_cell_value(1, 0, Value::number(20.0));
   const Value v = EvalSourceIn("=LET(data,A1:A2,SUM(OFFSET(data,0,0,2,1)))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 30.0);
+  EXPECT_EQ(v.as_number(), 30.0);
 }
 
 TEST(BuiltinsOffset, SumOfOffsetRectangle) {
@@ -406,7 +406,7 @@ TEST(BuiltinsOffset, SumOfOffsetRectangle) {
   // A1:C3 = {1,2,3; 4,5,6; 7,8,9} -> sum = 45.
   const Value v = EvalSourceIn("=SUM(OFFSET(A1,0,0,3,3))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 45.0);
+  EXPECT_EQ(v.as_number(), 45.0);
 }
 
 TEST(BuiltinsOffset, AverageOfOffsetRectangle) {
@@ -417,7 +417,7 @@ TEST(BuiltinsOffset, AverageOfOffsetRectangle) {
   // AVERAGE(B1:C1) == 25, reached via OFFSET(A1, 0, 1, 1, 2).
   const Value v = EvalSourceIn("=AVERAGE(OFFSET(A1,0,1,1,2))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 25.0);
+  EXPECT_EQ(v.as_number(), 25.0);
 }
 
 TEST(BuiltinsOffset, CountifOfOffsetRectangle) {
@@ -428,7 +428,7 @@ TEST(BuiltinsOffset, CountifOfOffsetRectangle) {
   wb.sheet(0).set_cell_value(3, 0, Value::number(5.0));
   const Value v = EvalSourceIn("=COUNTIF(OFFSET(A1,0,0,4,1),5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsOffset, OffsetAppliedAfterShift) {
@@ -441,7 +441,7 @@ TEST(BuiltinsOffset, OffsetAppliedAfterShift) {
   wb.sheet(0).set_cell_value(0, 3, Value::number(1000.0));
   const Value v = EvalSourceIn("=SUM(OFFSET(A1,0,1,1,3))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1110.0);
+  EXPECT_EQ(v.as_number(), 1110.0);
 }
 
 TEST(BuiltinsOffset, SumOfOffsetOutOfGridPropagatesRef) {
@@ -460,7 +460,7 @@ TEST(BuiltinsOffset, ScalarRowsCols) {
   wb.sheet(0).set_cell_value(1, 2, Value::number(99.0));  // C2
   const Value v = EvalSourceIn("=OFFSET(A1,1,2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 99.0);
+  EXPECT_EQ(v.as_number(), 99.0);
 }
 
 TEST(BuiltinsOffset, ChainedRangeBaseIsItsBoundingBox) {
@@ -468,13 +468,13 @@ TEST(BuiltinsOffset, ChainedRangeBaseIsItsBoundingBox) {
   wb.sheet(0).set_cell_value(3, 3, Value::number(7.0));  // D4
   const Value rows = EvalSourceIn("=ROWS(OFFSET(A1:B2:C3,0,0))", wb, wb.sheet(0));
   ASSERT_TRUE(rows.is_number());
-  EXPECT_DOUBLE_EQ(rows.as_number(), 3.0);
+  EXPECT_EQ(rows.as_number(), 3.0);
   const Value cols = EvalSourceIn("=COLUMNS(OFFSET(A:C:E:G,0,0))", wb, wb.sheet(0));
   ASSERT_TRUE(cols.is_number());
-  EXPECT_DOUBLE_EQ(cols.as_number(), 7.0);
+  EXPECT_EQ(cols.as_number(), 7.0);
   const Value sum = EvalSourceIn("=SUM(OFFSET(A1:B2:C3,1,1))", wb, wb.sheet(0));
   ASSERT_TRUE(sum.is_number());
-  EXPECT_DOUBLE_EQ(sum.as_number(), 7.0);
+  EXPECT_EQ(sum.as_number(), 7.0);
 }
 
 TEST(BuiltinsOffset, ZeroOffsetReturnsBase) {
@@ -482,7 +482,7 @@ TEST(BuiltinsOffset, ZeroOffsetReturnsBase) {
   wb.sheet(0).set_cell_value(4, 4, Value::number(42.0));  // E5
   const Value v = EvalSourceIn("=OFFSET(E5,0,0)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 42.0);
+  EXPECT_EQ(v.as_number(), 42.0);
 }
 
 // OFFSET with an array of offsets or sizes is one reference per element, which SUBTOTAL / SUMIF / COUNTIF read

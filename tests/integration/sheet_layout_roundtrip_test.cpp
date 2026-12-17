@@ -274,16 +274,16 @@ TEST(SheetLayoutRoundTrip, ColumnWidthsHiddenAndOutline) {
   ASSERT_EQ(cols.size(), 3U);
   EXPECT_EQ(cols[0].first, 0U);
   EXPECT_EQ(cols[0].last, 2U);
-  EXPECT_DOUBLE_EQ(cols[0].width, 18.5);
+  EXPECT_EQ(cols[0].width, 18.5);
   EXPECT_FALSE(cols[0].hidden);
   EXPECT_EQ(cols[0].outline_level, 0U);
   EXPECT_EQ(cols[1].first, 4U);
   EXPECT_EQ(cols[1].last, 4U);
-  EXPECT_DOUBLE_EQ(cols[1].width, 7.0);
+  EXPECT_EQ(cols[1].width, 7.0);
   EXPECT_TRUE(cols[1].hidden);
   EXPECT_EQ(cols[2].first, 6U);
   EXPECT_EQ(cols[2].last, 9U);
-  EXPECT_DOUBLE_EQ(cols[2].width, 12.0);
+  EXPECT_EQ(cols[2].width, 12.0);
   EXPECT_EQ(cols[2].outline_level, 2U);
 }
 
@@ -303,7 +303,7 @@ TEST(SheetLayoutRoundTrip, LegacyNonZeroWidthIsLogicallyExplicitAcrossFormats) {
   ASSERT_TRUE(static_cast<bool>(xlsx_or)) << xlsx_or.error().message;
   const auto& xlsx_col = xlsx_or.value().workbook.sheet(0).layout().columns[0];
   EXPECT_TRUE(xlsx_col.has_width);
-  EXPECT_DOUBLE_EQ(xlsx_col.width, 12.5);
+  EXPECT_EQ(xlsx_col.width, 12.5);
 
   auto xlsb_or = io::xlsb::write_xlsb(src);
   ASSERT_TRUE(static_cast<bool>(xlsb_or)) << xlsb_or.error().message;
@@ -311,7 +311,7 @@ TEST(SheetLayoutRoundTrip, LegacyNonZeroWidthIsLogicallyExplicitAcrossFormats) {
   ASSERT_TRUE(static_cast<bool>(xlsb_read_or)) << xlsb_read_or.error().message;
   const auto& xlsb_col = xlsb_read_or.value().workbook.sheet(0).layout().columns[0];
   EXPECT_TRUE(xlsb_col.has_width);
-  EXPECT_DOUBLE_EQ(xlsb_col.width, 12.5);
+  EXPECT_EQ(xlsb_col.width, 12.5);
   // BrtColInfo's ixfe is mandatory; style 0 is the XLSB canonical default.
   EXPECT_TRUE(xlsb_col.has_style);
   EXPECT_EQ(xlsb_col.style_xf, 0U);
@@ -349,13 +349,13 @@ TEST(SheetLayoutRoundTrip, RowHeightsHiddenAndOutline) {
   std::vector<RowLayout> sorted = rows;
   std::sort(sorted.begin(), sorted.end(), [](const RowLayout& a, const RowLayout& b) { return a.row < b.row; });
   EXPECT_EQ(sorted[0].row, 5U);
-  EXPECT_DOUBLE_EQ(sorted[0].height, 22.0);
+  EXPECT_EQ(sorted[0].height, 22.0);
   EXPECT_FALSE(sorted[0].hidden);
   EXPECT_EQ(sorted[0].outline_level, 0U);
   EXPECT_EQ(sorted[1].row, 10U);
   EXPECT_TRUE(sorted[1].hidden);
   EXPECT_EQ(sorted[2].row, 12U);
-  EXPECT_DOUBLE_EQ(sorted[2].height, 30.5);
+  EXPECT_EQ(sorted[2].height, 30.5);
   EXPECT_EQ(sorted[2].outline_level, 1U);
 }
 
@@ -372,7 +372,7 @@ TEST(SheetLayoutRoundTrip, OutlineOnlyEmptyRowIsEmittedAndReloaded) {
   const auto& rows = result_or.value().workbook.sheet(0).layout().row_overrides;
   ASSERT_EQ(rows.size(), 1U);
   EXPECT_EQ(rows[0].row, 12U);
-  EXPECT_DOUBLE_EQ(rows[0].height, 0.0);
+  EXPECT_EQ(rows[0].height, 0.0);
   EXPECT_FALSE(rows[0].hidden);
   EXPECT_EQ(rows[0].outline_level, 3U);
 }
@@ -447,7 +447,7 @@ TEST(SheetLayoutRoundTrip, AttributePresenceSurvivesWithoutCellMaterialization) 
   ASSERT_EQ(loaded.layout().columns.size(), 4U);
   EXPECT_TRUE(loaded.layout().columns[0].has_width);
   EXPECT_TRUE(loaded.layout().columns[0].custom_width);
-  EXPECT_DOUBLE_EQ(loaded.layout().columns[0].width, 0.0);
+  EXPECT_EQ(loaded.layout().columns[0].width, 0.0);
   EXPECT_TRUE(loaded.layout().columns[1].hidden);
   EXPECT_FALSE(loaded.layout().columns[1].has_width);
   EXPECT_EQ(loaded.layout().columns[2].outline_level, 2U);
@@ -479,7 +479,7 @@ void ExpectSameColumns(const std::vector<ColumnLayout>& actual, const std::vecto
     EXPECT_EQ(actual[i].last, expected[i].last);
     EXPECT_EQ(actual[i].has_width, expected[i].has_width);
     EXPECT_EQ(actual[i].custom_width, expected[i].custom_width);
-    EXPECT_DOUBLE_EQ(actual[i].width, expected[i].width);
+    EXPECT_EQ(actual[i].width, expected[i].width);
     EXPECT_EQ(actual[i].hidden, expected[i].hidden);
     EXPECT_EQ(actual[i].outline_level, expected[i].outline_level);
     if (with_style) {
@@ -548,7 +548,7 @@ TEST(SheetLayoutRoundTrip, UnsizedColumnsCarryTheSheetDefaultWidth) {
     for (std::size_t i = 0; i < 3U; ++i) {
       EXPECT_TRUE(other[i].has_width) << i;
       EXPECT_FALSE(other[i].custom_width) << i;
-      EXPECT_DOUBLE_EQ(other[i].width, c.width) << i;
+      EXPECT_EQ(other[i].width, c.width) << i;
     }
     EXPECT_TRUE(other[3].custom_width);
   }
@@ -607,7 +607,7 @@ TEST(SheetLayoutRoundTrip, ForeignDefaultWidthIsKeptAndResavedUnchanged) {
     for (std::size_t i = 0; i < 2U; ++i) {
       EXPECT_TRUE(columns[i].has_width) << i;
       EXPECT_FALSE(columns[i].custom_width) << i;
-      EXPECT_DOUBLE_EQ(columns[i].width, c.stored) << i;
+      EXPECT_EQ(columns[i].width, c.stored) << i;
     }
     const std::string xml = ReadSheet1Xml(SaveOrDie(wb));
     const std::string w = std::string("width=\"") + c.stored_text + "\"";
@@ -643,9 +643,9 @@ TEST(SheetLayoutRoundTrip, ColumnWidthAndRowHeightPreserveFullPrecision) {
   ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message;
   const Sheet& loaded = result_or.value().workbook.sheet(0);
   ASSERT_EQ(loaded.layout().columns.size(), 1U);
-  EXPECT_DOUBLE_EQ(loaded.layout().columns[0].width, kPreciseWidth);
+  EXPECT_EQ(loaded.layout().columns[0].width, kPreciseWidth);
   ASSERT_EQ(loaded.layout().row_overrides.size(), 1U);
-  EXPECT_DOUBLE_EQ(loaded.layout().row_overrides[0].height, kPreciseHeight);
+  EXPECT_EQ(loaded.layout().row_overrides[0].height, kPreciseHeight);
 }
 
 TEST(SheetLayoutRoundTrip, GeometryMetricsUseTheShortestRoundTripSpelling) {
@@ -724,7 +724,7 @@ TEST(SheetLayoutRoundTrip, RowOverridesSurviveOnEmptyRow) {
   const auto& rows = result_or.value().workbook.sheet(0).layout().row_overrides;
   ASSERT_EQ(rows.size(), 1U);
   EXPECT_EQ(rows[0].row, 4U);
-  EXPECT_DOUBLE_EQ(rows[0].height, 18.0);
+  EXPECT_EQ(rows[0].height, 18.0);
 }
 
 TEST(SheetLayoutRoundTrip, ComboMixedFields) {
@@ -757,12 +757,12 @@ TEST(SheetLayoutRoundTrip, ComboMixedFields) {
   ASSERT_EQ(dst.sheet(0).layout().columns.size(), 1U);
   EXPECT_EQ(dst.sheet(0).layout().columns[0].first, 1U);
   EXPECT_EQ(dst.sheet(0).layout().columns[0].last, 3U);
-  EXPECT_DOUBLE_EQ(dst.sheet(0).layout().columns[0].width, 14.5);
+  EXPECT_EQ(dst.sheet(0).layout().columns[0].width, 14.5);
   EXPECT_TRUE(dst.sheet(0).layout().columns[0].hidden);
   EXPECT_EQ(dst.sheet(0).layout().columns[0].outline_level, 1U);
   ASSERT_EQ(dst.sheet(0).layout().row_overrides.size(), 1U);
   EXPECT_EQ(dst.sheet(0).layout().row_overrides[0].row, 7U);
-  EXPECT_DOUBLE_EQ(dst.sheet(0).layout().row_overrides[0].height, 24.0);
+  EXPECT_EQ(dst.sheet(0).layout().row_overrides[0].height, 24.0);
   EXPECT_EQ(dst.sheet(0).layout().row_overrides[0].outline_level, 2U);
   EXPECT_TRUE(dst.sheet(1).view().tab_hidden);
 }

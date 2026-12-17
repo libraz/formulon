@@ -48,10 +48,10 @@ TEST(PivotEvaluator, ShowAsPercentOfRow) {
   const std::size_t south = row_index(r, "South");
   const std::size_t gadget = (r.cols[0].label == "Gadget") ? 0U : 1U;
   const std::size_t widget = 1U - gadget;
-  EXPECT_DOUBLE_EQ(r.values[north][gadget][0].as_number(), 50.0 / 175.0);
-  EXPECT_DOUBLE_EQ(r.values[north][widget][0].as_number(), 125.0 / 175.0);
-  EXPECT_DOUBLE_EQ(r.values[south][gadget][0].as_number(), 300.0 / 500.0);
-  EXPECT_DOUBLE_EQ(r.values[south][widget][0].as_number(), 200.0 / 500.0);
+  EXPECT_EQ(r.values[north][gadget][0].as_number(), 50.0 / 175.0);
+  EXPECT_EQ(r.values[north][widget][0].as_number(), 125.0 / 175.0);
+  EXPECT_EQ(r.values[south][gadget][0].as_number(), 300.0 / 500.0);
+  EXPECT_EQ(r.values[south][widget][0].as_number(), 200.0 / 500.0);
 }
 
 TEST(PivotEvaluator, ShowAsPercentOfRowReaggregatesNonAdditiveDenominator) {
@@ -73,8 +73,8 @@ TEST(PivotEvaluator, ShowAsPercentOfRowReaggregatesNonAdditiveDenominator) {
   const std::size_t gadget = (r.cols[0].label == "Gadget") ? 0U : 1U;
   const std::size_t widget = 1U - gadget;
   const double north_avg = (100.0 + 25.0 + 50.0) / 3.0;
-  EXPECT_DOUBLE_EQ(r.values[north][widget][0].as_number(), 62.5 / north_avg);
-  EXPECT_DOUBLE_EQ(r.values[north][gadget][0].as_number(), 50.0 / north_avg);
+  EXPECT_EQ(r.values[north][widget][0].as_number(), 62.5 / north_avg);
+  EXPECT_EQ(r.values[north][gadget][0].as_number(), 50.0 / north_avg);
 }
 
 TEST(PivotEvaluator, ShowAsPercentOfTotalReaggregatesNonAdditiveDenominatorWithTotalsHidden) {
@@ -93,8 +93,8 @@ TEST(PivotEvaluator, ShowAsPercentOfTotalReaggregatesNonAdditiveDenominatorWithT
   const std::size_t north = row_index(r, "North");
   const std::size_t gadget = (r.cols[0].label == "Gadget") ? 0U : 1U;
   const std::size_t widget = 1U - gadget;
-  EXPECT_DOUBLE_EQ(r.values[north][widget][0].as_number(), 62.5 / 135.0);
-  EXPECT_DOUBLE_EQ(r.values[north][gadget][0].as_number(), 50.0 / 135.0);
+  EXPECT_EQ(r.values[north][widget][0].as_number(), 62.5 / 135.0);
+  EXPECT_EQ(r.values[north][gadget][0].as_number(), 50.0 / 135.0);
   EXPECT_TRUE(r.grand_totals.empty());
   EXPECT_TRUE(r.grand_total.is_blank());
 }
@@ -114,10 +114,10 @@ TEST(PivotEvaluator, ShowAsPercentOfCol) {
   const std::size_t south = row_index(r, "South");
   const std::size_t gadget = (r.cols[0].label == "Gadget") ? 0U : 1U;
   const std::size_t widget = 1U - gadget;
-  EXPECT_DOUBLE_EQ(r.values[north][gadget][0].as_number(), 50.0 / 350.0);
-  EXPECT_DOUBLE_EQ(r.values[south][gadget][0].as_number(), 300.0 / 350.0);
-  EXPECT_DOUBLE_EQ(r.values[north][widget][0].as_number(), 125.0 / 325.0);
-  EXPECT_DOUBLE_EQ(r.values[south][widget][0].as_number(), 200.0 / 325.0);
+  EXPECT_EQ(r.values[north][gadget][0].as_number(), 50.0 / 350.0);
+  EXPECT_EQ(r.values[south][gadget][0].as_number(), 300.0 / 350.0);
+  EXPECT_EQ(r.values[north][widget][0].as_number(), 125.0 / 325.0);
+  EXPECT_EQ(r.values[south][widget][0].as_number(), 200.0 / 325.0);
 }
 
 TEST(PivotEvaluator, ShowAsPercentOfTotal) {
@@ -133,7 +133,7 @@ TEST(PivotEvaluator, ShowAsPercentOfTotal) {
   // Grand total = 100+50+200+300+25 = 675.
   const std::size_t north = row_index(r, "North");
   const std::size_t gadget = (r.cols[0].label == "Gadget") ? 0U : 1U;
-  EXPECT_DOUBLE_EQ(r.values[north][gadget][0].as_number(), 50.0 / 675.0);
+  EXPECT_EQ(r.values[north][gadget][0].as_number(), 50.0 / 675.0);
 }
 
 TEST(PivotEvaluator, ShowAsRunningTotalInRow) {
@@ -150,8 +150,8 @@ TEST(PivotEvaluator, ShowAsRunningTotalInRow) {
   const std::size_t gadget = (r.cols[0].label == "Gadget") ? 0U : 1U;
   const std::size_t widget = 1U - gadget;
   // Cumulative across cols in display order (Gadget < Widget).
-  EXPECT_DOUBLE_EQ(r.values[north][0][0].as_number(), gadget == 0 ? 50.0 : 125.0);
-  EXPECT_DOUBLE_EQ(r.values[north][1][0].as_number(), 50.0 + 125.0);
+  EXPECT_EQ(r.values[north][0][0].as_number(), gadget == 0 ? 50.0 : 125.0);
+  EXPECT_EQ(r.values[north][1][0].as_number(), 50.0 + 125.0);
   (void)widget;
 }
 
@@ -169,7 +169,7 @@ TEST(PivotEvaluator, ShowAsIndex) {
   //                  = (50 * 675) / (175 * 350)
   const std::size_t north = row_index(r, "North");
   const std::size_t gadget = (r.cols[0].label == "Gadget") ? 0U : 1U;
-  EXPECT_DOUBLE_EQ(r.values[north][gadget][0].as_number(), (50.0 * 675.0) / (175.0 * 350.0));
+  EXPECT_EQ(r.values[north][gadget][0].as_number(), 0.55102040816326536);
 }
 
 TEST(PivotEvaluator, ShowAsPercentRowZeroSumYieldsDiv0) {
@@ -373,14 +373,14 @@ TEST(PivotEvaluator, ShowAsPercentOfRowTransformsMarginTotals) {
   const std::size_t north = row_index(r, "North");
   const std::size_t south = row_index(r, "South");
   ASSERT_EQ(r.row_leaf_totals.size(), 2U);
-  EXPECT_DOUBLE_EQ(r.row_leaf_totals[north][0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(r.row_leaf_totals[south][0].as_number(), 1.0);
+  EXPECT_EQ(r.row_leaf_totals[north][0].as_number(), 1.0);
+  EXPECT_EQ(r.row_leaf_totals[south][0].as_number(), 1.0);
 
   const std::size_t gadget = (r.cols[0].label == "Gadget") ? 0U : 1U;
   const std::size_t widget = 1U - gadget;
   ASSERT_EQ(r.col_leaf_totals.size(), 2U);
-  EXPECT_DOUBLE_EQ(r.col_leaf_totals[gadget][0].as_number(), 350.0 / 675.0);
-  EXPECT_DOUBLE_EQ(r.col_leaf_totals[widget][0].as_number(), 325.0 / 675.0);
+  EXPECT_EQ(r.col_leaf_totals[gadget][0].as_number(), 350.0 / 675.0);
+  EXPECT_EQ(r.col_leaf_totals[widget][0].as_number(), 325.0 / 675.0);
 }
 
 TEST(PivotEvaluator, ShowAsPercentOfColTransformsMarginTotals) {
@@ -397,14 +397,14 @@ TEST(PivotEvaluator, ShowAsPercentOfColTransformsMarginTotals) {
   const PivotResult& r = r_or.value();
 
   ASSERT_EQ(r.col_leaf_totals.size(), 2U);
-  EXPECT_DOUBLE_EQ(r.col_leaf_totals[0][0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(r.col_leaf_totals[1][0].as_number(), 1.0);
+  EXPECT_EQ(r.col_leaf_totals[0][0].as_number(), 1.0);
+  EXPECT_EQ(r.col_leaf_totals[1][0].as_number(), 1.0);
 
   const std::size_t north = row_index(r, "North");
   const std::size_t south = row_index(r, "South");
   ASSERT_EQ(r.row_leaf_totals.size(), 2U);
-  EXPECT_DOUBLE_EQ(r.row_leaf_totals[north][0].as_number(), 175.0 / 675.0);
-  EXPECT_DOUBLE_EQ(r.row_leaf_totals[south][0].as_number(), 500.0 / 675.0);
+  EXPECT_EQ(r.row_leaf_totals[north][0].as_number(), 175.0 / 675.0);
+  EXPECT_EQ(r.row_leaf_totals[south][0].as_number(), 500.0 / 675.0);
 }
 
 TEST(PivotEvaluator, ShowAsPercentOfColTransformsColSubtotal) {
@@ -520,8 +520,8 @@ TEST(PivotEvaluator, ShowAsPercentOfColReaggregatesNonAdditiveColSubtotalDenomin
   const std::size_t store = row_index(r, "Store");
   ASSERT_TRUE(north_subtotal->values[online][0].is_number());
   ASSERT_TRUE(north_subtotal->values[store][0].is_number());
-  EXPECT_DOUBLE_EQ(north_subtotal->values[online][0].as_number(), 20.0 / 25.0);
-  EXPECT_DOUBLE_EQ(north_subtotal->values[store][0].as_number(), 30.0 / 25.0);
+  EXPECT_EQ(north_subtotal->values[online][0].as_number(), 20.0 / 25.0);
+  EXPECT_EQ(north_subtotal->values[store][0].as_number(), 30.0 / 25.0);
 }
 
 TEST(PivotEvaluator, ShowAsPercentOfTotalAppliesToSubtotalsAndGrandTotal) {
@@ -600,22 +600,22 @@ TEST(PivotEvaluator, ShowAsRunningTotalInRowAccumulatesSubtotalsAndBlanksTotalsA
 
   // North / Gadget: Online=30, Store=40 -> 30, 70.
   ASSERT_EQ(r.values.size(), 4U);
-  EXPECT_DOUBLE_EQ(r.values[0][0][0].as_number(), 30.0);
-  EXPECT_DOUBLE_EQ(r.values[0][1][0].as_number(), 70.0);
+  EXPECT_EQ(r.values[0][0][0].as_number(), 30.0);
+  EXPECT_EQ(r.values[0][1][0].as_number(), 70.0);
   // The Region subtotal rows accumulate across the channels too:
   // North Online=40, Store=60 -> 40, 100.
   ASSERT_EQ(r.row_subtotals.size(), 2U);
   const RowSubtotal& north = r.row_subtotals[0];
-  EXPECT_DOUBLE_EQ(north.col_values[0][0].as_number(), 40.0);
-  EXPECT_DOUBLE_EQ(north.col_values[1][0].as_number(), 100.0);
+  EXPECT_EQ(north.col_values[0][0].as_number(), 40.0);
+  EXPECT_EQ(north.col_values[1][0].as_number(), 100.0);
   // The totals along the base field render blank.
   EXPECT_TRUE(north.values[0].is_blank());
   EXPECT_TRUE(r.row_leaf_totals[0][0].is_blank());
   ASSERT_EQ(r.grand_totals.size(), 1U);
   EXPECT_TRUE(r.grand_totals[0].is_blank());
   // The Grand Total row accumulates across the channels: 160, 360.
-  EXPECT_DOUBLE_EQ(r.col_leaf_totals[0][0].as_number(), 160.0);
-  EXPECT_DOUBLE_EQ(r.col_leaf_totals[1][0].as_number(), 360.0);
+  EXPECT_EQ(r.col_leaf_totals[0][0].as_number(), 160.0);
+  EXPECT_EQ(r.col_leaf_totals[1][0].as_number(), 360.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -692,10 +692,10 @@ TEST(PivotEvaluator, ShowAsDifferenceFromPreviousRowAxis) {
   EXPECT_TRUE(r.values[0][0][0].is_blank());
   // Row 1 (B): 25 - 10 = 15.
   ASSERT_TRUE(r.values[1][0][0].is_number());
-  EXPECT_DOUBLE_EQ(r.values[1][0][0].as_number(), 15.0);
+  EXPECT_EQ(r.values[1][0][0].as_number(), 15.0);
   // Row 2 (C): 40 - 25 = 15.
   ASSERT_TRUE(r.values[2][0][0].is_number());
-  EXPECT_DOUBLE_EQ(r.values[2][0][0].as_number(), 15.0);
+  EXPECT_EQ(r.values[2][0][0].as_number(), 15.0);
 }
 
 TEST(PivotEvaluator, ShowAsPercentDifferenceFromPrevious) {
@@ -712,9 +712,9 @@ TEST(PivotEvaluator, ShowAsPercentDifferenceFromPrevious) {
   ASSERT_EQ(r.values.size(), 3U);
   EXPECT_TRUE(r.values[0][0][0].is_blank());
   ASSERT_TRUE(r.values[1][0][0].is_number());
-  EXPECT_DOUBLE_EQ(r.values[1][0][0].as_number(), 25.0 / 10.0 - 1.0);  // 1.5
+  EXPECT_EQ(r.values[1][0][0].as_number(), 25.0 / 10.0 - 1.0);  // 1.5
   ASSERT_TRUE(r.values[2][0][0].is_number());
-  EXPECT_DOUBLE_EQ(r.values[2][0][0].as_number(), 40.0 / 25.0 - 1.0);  // 0.6
+  EXPECT_EQ(r.values[2][0][0].as_number(), 0.6);
 }
 
 TEST(PivotEvaluator, ShowAsDifferenceFromSpecificItem) {
@@ -731,9 +731,9 @@ TEST(PivotEvaluator, ShowAsDifferenceFromSpecificItem) {
   ASSERT_EQ(r.values.size(), 3U);
   EXPECT_TRUE(r.values[0][0][0].is_blank());  // The base item itself is blank.
   ASSERT_TRUE(r.values[1][0][0].is_number());
-  EXPECT_DOUBLE_EQ(r.values[1][0][0].as_number(), 15.0);  // B - A = 25 - 10.
+  EXPECT_EQ(r.values[1][0][0].as_number(), 15.0);  // B - A = 25 - 10.
   ASSERT_TRUE(r.values[2][0][0].is_number());
-  EXPECT_DOUBLE_EQ(r.values[2][0][0].as_number(), 30.0);  // C - A = 40 - 10.
+  EXPECT_EQ(r.values[2][0][0].as_number(), 30.0);  // C - A = 40 - 10.
 }
 
 TEST(PivotEvaluator, ShowAsDifferenceFromUnnamedItemMatchesItsBoundLabel) {
@@ -758,10 +758,10 @@ TEST(PivotEvaluator, ShowAsDifferenceFromUnnamedItemMatchesItsBoundLabel) {
   const PivotResult& r = r_or.value();
   ASSERT_EQ(r.values.size(), 3U);
   ASSERT_TRUE(r.values[0][0][0].is_number());
-  EXPECT_DOUBLE_EQ(r.values[0][0][0].as_number(), -15.0);  // A - B = 10 - 25.
+  EXPECT_EQ(r.values[0][0][0].as_number(), -15.0);  // A - B = 10 - 25.
   EXPECT_TRUE(r.values[1][0][0].is_blank());
   ASSERT_TRUE(r.values[2][0][0].is_number());
-  EXPECT_DOUBLE_EQ(r.values[2][0][0].as_number(), 15.0);  // C - B = 40 - 25.
+  EXPECT_EQ(r.values[2][0][0].as_number(), 15.0);  // C - B = 40 - 25.
 }
 
 // 2-level row hierarchy (Region -> Product) with subtotal_top on Region.
@@ -940,9 +940,9 @@ TEST(PivotEvaluator, ShowAsPercentOfBaseItem) {
   ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
   const PivotResult& r = r_or.value();
   ASSERT_EQ(r.values.size(), 3U);
-  EXPECT_DOUBLE_EQ(r.values[0][0][0].as_number(), 10.0 / 25.0);
-  EXPECT_DOUBLE_EQ(r.values[1][0][0].as_number(), 1.0);  // The base item is c / c.
-  EXPECT_DOUBLE_EQ(r.values[2][0][0].as_number(), 40.0 / 25.0);
+  EXPECT_EQ(r.values[0][0][0].as_number(), 10.0 / 25.0);
+  EXPECT_EQ(r.values[1][0][0].as_number(), 1.0);  // The base item is c / c.
+  EXPECT_EQ(r.values[2][0][0].as_number(), 40.0 / 25.0);
 }
 
 TEST(PivotEvaluator, ShowAsPercentDifferenceFromFirstItemPreviousIsItself) {
@@ -956,8 +956,8 @@ TEST(PivotEvaluator, ShowAsPercentDifferenceFromFirstItemPreviousIsItself) {
   auto r_or = evaluate(table, cache);
   ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
   const PivotResult& r = r_or.value();
-  EXPECT_DOUBLE_EQ(r.values[0][0][0].as_number(), 1.0);  // The first item's previous is itself.
-  EXPECT_DOUBLE_EQ(r.values[1][0][0].as_number(), 25.0 / 10.0);
+  EXPECT_EQ(r.values[0][0][0].as_number(), 1.0);  // The first item's previous is itself.
+  EXPECT_EQ(r.values[1][0][0].as_number(), 25.0 / 10.0);
 }
 
 TEST(PivotEvaluator, ShowAsPercentOfRunningTotalDividesByTheTotalOverTheBaseField) {
@@ -970,9 +970,9 @@ TEST(PivotEvaluator, ShowAsPercentOfRunningTotalDividesByTheTotalOverTheBaseFiel
   auto r_or = evaluate(table, cache);
   ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
   const PivotResult& r = r_or.value();
-  EXPECT_DOUBLE_EQ(r.values[0][0][0].as_number(), 10.0 / 75.0);
-  EXPECT_DOUBLE_EQ(r.values[1][0][0].as_number(), 35.0 / 75.0);
-  EXPECT_DOUBLE_EQ(r.values[2][0][0].as_number(), 1.0);
+  EXPECT_EQ(r.values[0][0][0].as_number(), 10.0 / 75.0);
+  EXPECT_EQ(r.values[1][0][0].as_number(), 35.0 / 75.0);
+  EXPECT_EQ(r.values[2][0][0].as_number(), 1.0);
 }
 
 TEST(PivotEvaluator, ShowAsRankIsDenseAndTiesShareARank) {
@@ -986,16 +986,16 @@ TEST(PivotEvaluator, ShowAsRankIsDenseAndTiesShareARank) {
 
   auto r_or = evaluate(table, cache);
   ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
-  EXPECT_DOUBLE_EQ(r_or.value().values[0][0][0].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(r_or.value().values[1][0][0].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(r_or.value().values[2][0][0].as_number(), 1.0);
+  EXPECT_EQ(r_or.value().values[0][0][0].as_number(), 2.0);
+  EXPECT_EQ(r_or.value().values[1][0][0].as_number(), 2.0);
+  EXPECT_EQ(r_or.value().values[2][0][0].as_number(), 1.0);
 
   table.mutable_data_fields()[0].show_as = ShowValuesAs::RankAscending;
   auto asc_or = evaluate(table, cache);
   ASSERT_TRUE(static_cast<bool>(asc_or)) << asc_or.error().message;
-  EXPECT_DOUBLE_EQ(asc_or.value().values[0][0][0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(asc_or.value().values[1][0][0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(asc_or.value().values[2][0][0].as_number(), 2.0);
+  EXPECT_EQ(asc_or.value().values[0][0][0].as_number(), 1.0);
+  EXPECT_EQ(asc_or.value().values[1][0][0].as_number(), 1.0);
+  EXPECT_EQ(asc_or.value().values[2][0][0].as_number(), 2.0);
 }
 
 TEST(PivotEvaluator, ShowAsPercentOfParentRowIsBlankWhenTheParentIsZero) {
@@ -1012,7 +1012,7 @@ TEST(PivotEvaluator, ShowAsPercentOfParentRowIsBlankWhenTheParentIsZero) {
   // North / Gadget: the North subtotal in the same column is 0 -> blank (not #DIV/0!).
   EXPECT_TRUE(r.values[0][0][0].is_blank());
   // South / Gadget Online: 70 / South Online subtotal 120.
-  EXPECT_DOUBLE_EQ(r.values[2][0][0].as_number(), 70.0 / 120.0);
+  EXPECT_EQ(r.values[2][0][0].as_number(), 70.0 / 120.0);
 }
 
 }  // namespace

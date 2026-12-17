@@ -58,7 +58,7 @@ TEST(PivotCacheReader, DefinitionMinimalSingleField) {
   EXPECT_TRUE(cache.fields()[0].shared_items[0].is_text());
   EXPECT_EQ(cache.fields()[0].shared_items[0].as_text(), "East");
   EXPECT_TRUE(cache.fields()[0].shared_items[1].is_number());
-  EXPECT_DOUBLE_EQ(cache.fields()[0].shared_items[1].as_number(), 42.0);
+  EXPECT_EQ(cache.fields()[0].shared_items[1].as_number(), 42.0);
   EXPECT_TRUE(cache.fields()[0].shared_items[2].is_blank());
 }
 
@@ -94,9 +94,9 @@ TEST(PivotCacheReader, DefinitionMultipleFieldsMixedTypes) {
 
   EXPECT_EQ(cache.fields()[1].name, "Qty");
   ASSERT_EQ(cache.fields()[1].shared_items.size(), 3U);
-  EXPECT_DOUBLE_EQ(cache.fields()[1].shared_items[0].as_number(), 1.5);
-  EXPECT_DOUBLE_EQ(cache.fields()[1].shared_items[1].as_number(), -2.0);
-  EXPECT_DOUBLE_EQ(cache.fields()[1].shared_items[2].as_number(), 0.0);
+  EXPECT_EQ(cache.fields()[1].shared_items[0].as_number(), 1.5);
+  EXPECT_EQ(cache.fields()[1].shared_items[1].as_number(), -2.0);
+  EXPECT_EQ(cache.fields()[1].shared_items[2].as_number(), 0.0);
 }
 
 TEST(PivotCacheReader, DefinitionBooleanAndErrorSharedItems) {
@@ -237,7 +237,7 @@ TEST(PivotCacheReader, RecordsIndexedLookupResolvesSharedItems) {
   // Shared-field cells store the raw shared_items index; the resolved value
   // comes from `pivot::cell_value`.
   EXPECT_TRUE(cache.records()[0].cells[0].is_number());
-  EXPECT_DOUBLE_EQ(cache.records()[0].cells[0].as_number(), 0.0);
+  EXPECT_EQ(cache.records()[0].cells[0].as_number(), 0.0);
   EXPECT_EQ(pivot::cell_value(cache, cache.records()[0], 0).as_text(), "East");
   EXPECT_EQ(pivot::cell_value(cache, cache.records()[0], 1).as_text(), "Closed");
   EXPECT_EQ(pivot::cell_value(cache, cache.records()[1], 0).as_text(), "West");
@@ -272,9 +272,9 @@ TEST(PivotCacheReader, RecordsInlineNumericValues) {
   ASSERT_TRUE(static_cast<bool>(status));
 
   ASSERT_EQ(cache.records().size(), 3U);
-  EXPECT_DOUBLE_EQ(cache.records()[0].cells[0].as_number(), 100.0);
-  EXPECT_DOUBLE_EQ(cache.records()[1].cells[0].as_number(), 250.5);
-  EXPECT_DOUBLE_EQ(cache.records()[2].cells[0].as_number(), 0.0);
+  EXPECT_EQ(cache.records()[0].cells[0].as_number(), 100.0);
+  EXPECT_EQ(cache.records()[1].cells[0].as_number(), 250.5);
+  EXPECT_EQ(cache.records()[2].cells[0].as_number(), 0.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -399,7 +399,7 @@ TEST(PivotCacheReader, DefinitionDateSharedItemResolvesToSerial) {
   ASSERT_EQ(cache.fields().size(), 1U);
   ASSERT_EQ(cache.fields()[0].shared_items.size(), 1U);
   ASSERT_TRUE(cache.fields()[0].shared_items[0].is_number());
-  EXPECT_DOUBLE_EQ(cache.fields()[0].shared_items[0].as_number(), 28086.0);
+  EXPECT_EQ(cache.fields()[0].shared_items[0].as_number(), 28086.0);
 }
 
 TEST(PivotCacheReader, RecordsDateItemConsumesFieldSlotKeepingAlignment) {
@@ -430,9 +430,9 @@ TEST(PivotCacheReader, RecordsDateItemConsumesFieldSlotKeepingAlignment) {
   const pivot::PivotCacheRecord& r = cache.records()[0];
   ASSERT_EQ(r.cells.size(), 3U);
   ASSERT_TRUE(r.cells[0].is_number());
-  EXPECT_DOUBLE_EQ(r.cells[0].as_number(), 45366.0);  // date column
+  EXPECT_EQ(r.cells[0].as_number(), 45366.0);  // date column
   ASSERT_TRUE(r.cells[1].is_number());
-  EXPECT_DOUBLE_EQ(r.cells[1].as_number(), 250.5);  // amount column
+  EXPECT_EQ(r.cells[1].as_number(), 250.5);  // amount column
   ASSERT_TRUE(r.cells[2].is_text());
   EXPECT_EQ(r.cells[2].as_text(), "East");  // region column
 }

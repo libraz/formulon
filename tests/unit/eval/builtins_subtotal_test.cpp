@@ -78,7 +78,7 @@ TEST(BuiltinsSubtotal, Code1IsAverage) {
   Workbook wb = MakeNumericRange();
   const Value v = EvalSourceIn("=SUBTOTAL(1,A1:A5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 30.0);
+  EXPECT_EQ(v.as_number(), 30.0);
 }
 
 TEST(BuiltinsSubtotal, Code2IsCount) {
@@ -87,7 +87,7 @@ TEST(BuiltinsSubtotal, Code2IsCount) {
   wb.sheet(0).set_cell_value(5, 0, Value::text("text"));
   const Value v = EvalSourceIn("=SUBTOTAL(2,A1:A6)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 5.0);
+  EXPECT_EQ(v.as_number(), 5.0);
 }
 
 TEST(BuiltinsSubtotal, Code3IsCountA) {
@@ -98,21 +98,21 @@ TEST(BuiltinsSubtotal, Code3IsCountA) {
   // Row 8 (index 7) intentionally left blank; COUNTA must skip it.
   const Value v = EvalSourceIn("=SUBTOTAL(3,A1:A8)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 7.0);
+  EXPECT_EQ(v.as_number(), 7.0);
 }
 
 TEST(BuiltinsSubtotal, Code4IsMax) {
   Workbook wb = MakeNumericRange();
   const Value v = EvalSourceIn("=SUBTOTAL(4,A1:A5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 50.0);
+  EXPECT_EQ(v.as_number(), 50.0);
 }
 
 TEST(BuiltinsSubtotal, Code5IsMin) {
   Workbook wb = MakeNumericRange();
   const Value v = EvalSourceIn("=SUBTOTAL(5,A1:A5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 10.0);
+  EXPECT_EQ(v.as_number(), 10.0);
 }
 
 TEST(BuiltinsSubtotal, Code6IsProduct) {
@@ -123,14 +123,14 @@ TEST(BuiltinsSubtotal, Code6IsProduct) {
   wb.sheet(0).set_cell_value(2, 0, Value::number(4.0));
   const Value v = EvalSourceIn("=SUBTOTAL(6,A1:A3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 24.0);
+  EXPECT_EQ(v.as_number(), 24.0);
 }
 
 TEST(BuiltinsSubtotal, Code9IsSum) {
   Workbook wb = MakeNumericRange();
   const Value v = EvalSourceIn("=SUBTOTAL(9,A1:A5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 150.0);
+  EXPECT_EQ(v.as_number(), 150.0);
 }
 
 // VAR / VARP / STDEV / STDEVP — small symmetric range so the expected values
@@ -143,7 +143,7 @@ TEST(BuiltinsSubtotal, Code10IsVarSample) {
   }
   const Value v = EvalSourceIn("=SUBTOTAL(10,A1:A5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.5);
+  EXPECT_EQ(v.as_number(), 2.5);
 }
 
 TEST(BuiltinsSubtotal, Code11IsVarPopulation) {
@@ -153,7 +153,7 @@ TEST(BuiltinsSubtotal, Code11IsVarPopulation) {
   }
   const Value v = EvalSourceIn("=SUBTOTAL(11,A1:A5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsSubtotal, Code7IsStdevSample) {
@@ -163,7 +163,7 @@ TEST(BuiltinsSubtotal, Code7IsStdevSample) {
   }
   const Value v = EvalSourceIn("=SUBTOTAL(7,A1:A5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), std::sqrt(2.5));
+  EXPECT_EQ(v.as_number(), std::sqrt(2.5));
 }
 
 TEST(BuiltinsSubtotal, Code8IsStdevPopulation) {
@@ -173,7 +173,7 @@ TEST(BuiltinsSubtotal, Code8IsStdevPopulation) {
   }
   const Value v = EvalSourceIn("=SUBTOTAL(8,A1:A5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), std::sqrt(2.0));
+  EXPECT_EQ(v.as_number(), std::sqrt(2.0));
 }
 
 // ---------------------------------------------------------------------------
@@ -186,7 +186,7 @@ TEST(BuiltinsSubtotal, Code109EqualsCode9) {
   const Value v109 = EvalSourceIn("=SUBTOTAL(109,A1:A5)", wb, wb.sheet(0));
   ASSERT_TRUE(v9.is_number());
   ASSERT_TRUE(v109.is_number());
-  EXPECT_DOUBLE_EQ(v9.as_number(), v109.as_number());
+  EXPECT_EQ(v9.as_number(), v109.as_number());
 }
 
 TEST(BuiltinsSubtotal, Code103EqualsCode3) {
@@ -196,7 +196,7 @@ TEST(BuiltinsSubtotal, Code103EqualsCode3) {
   const Value v103 = EvalSourceIn("=SUBTOTAL(103,A1:A6)", wb, wb.sheet(0));
   ASSERT_TRUE(v3.is_number());
   ASSERT_TRUE(v103.is_number());
-  EXPECT_DOUBLE_EQ(v3.as_number(), v103.as_number());
+  EXPECT_EQ(v3.as_number(), v103.as_number());
 }
 
 // ---------------------------------------------------------------------------
@@ -211,8 +211,8 @@ TEST(BuiltinsSubtotal, Code109ExcludesHiddenRows) {
   const Value v109 = EvalSourceIn("=SUBTOTAL(109,A1:A5)", wb, wb.sheet(0));
   ASSERT_TRUE(v9.is_number());
   ASSERT_TRUE(v109.is_number());
-  EXPECT_DOUBLE_EQ(v9.as_number(), 150.0);
-  EXPECT_DOUBLE_EQ(v109.as_number(), 90.0);
+  EXPECT_EQ(v9.as_number(), 150.0);
+  EXPECT_EQ(v109.as_number(), 90.0);
   EXPECT_NE(v9.as_number(), v109.as_number());
 }
 
@@ -233,7 +233,7 @@ TEST(BuiltinsSubtotal, ReturnedReferenceExcludesHiddenRows) {
   for (const auto& c : cases) {
     const Value v = EvalSourceIn(c.formula, wb, wb.sheet(0));
     ASSERT_TRUE(v.is_number()) << c.formula << " -> " << v.debug_to_string();
-    EXPECT_DOUBLE_EQ(v.as_number(), c.expected) << c.formula;
+    EXPECT_EQ(v.as_number(), c.expected) << c.formula;
   }
 }
 
@@ -242,7 +242,7 @@ TEST(BuiltinsSubtotal, Code101AveragesVisibleRowsOnly) {
   HideRow(wb.sheet(0), 0);  // A1 = 10
   const Value v = EvalSourceIn("=SUBTOTAL(101,A1:A5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 35.0);  // (20+30+40+50)/4
+  EXPECT_EQ(v.as_number(), 35.0);  // (20+30+40+50)/4
 }
 
 TEST(BuiltinsSubtotal, Code104MaxSkipsHiddenExtreme) {
@@ -250,7 +250,7 @@ TEST(BuiltinsSubtotal, Code104MaxSkipsHiddenExtreme) {
   HideRow(wb.sheet(0), 4);  // A5 = 50, the maximum
   const Value v = EvalSourceIn("=SUBTOTAL(104,A1:A5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 40.0);
+  EXPECT_EQ(v.as_number(), 40.0);
 }
 
 TEST(BuiltinsSubtotal, Code103CountAExcludesHiddenRows) {
@@ -261,8 +261,8 @@ TEST(BuiltinsSubtotal, Code103CountAExcludesHiddenRows) {
   const Value v103 = EvalSourceIn("=SUBTOTAL(103,A1:A6)", wb, wb.sheet(0));
   ASSERT_TRUE(v3.is_number());
   ASSERT_TRUE(v103.is_number());
-  EXPECT_DOUBLE_EQ(v3.as_number(), 6.0);
-  EXPECT_DOUBLE_EQ(v103.as_number(), 5.0);
+  EXPECT_EQ(v3.as_number(), 6.0);
+  EXPECT_EQ(v103.as_number(), 5.0);
 }
 
 TEST(BuiltinsSubtotal, HiddenErrorCellNoLongerPropagates) {
@@ -276,7 +276,7 @@ TEST(BuiltinsSubtotal, HiddenErrorCellNoLongerPropagates) {
   ASSERT_TRUE(v9.is_error());
   EXPECT_EQ(v9.as_error(), ErrorCode::NA);
   ASSERT_TRUE(v109.is_number());
-  EXPECT_DOUBLE_EQ(v109.as_number(), 120.0);
+  EXPECT_EQ(v109.as_number(), 120.0);
 }
 
 TEST(BuiltinsSubtotal, HiddenRowOutsideRangeDoesNotShiftFilter) {
@@ -286,7 +286,7 @@ TEST(BuiltinsSubtotal, HiddenRowOutsideRangeDoesNotShiftFilter) {
   HideRow(wb.sheet(0), 8);
   const Value v = EvalSourceIn("=SUBTOTAL(109,A1:A5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 150.0);
+  EXPECT_EQ(v.as_number(), 150.0);
 }
 
 TEST(BuiltinsSubtotal, HiddenRowHonoredForRangeNotStartingAtRowOne) {
@@ -294,7 +294,7 @@ TEST(BuiltinsSubtotal, HiddenRowHonoredForRangeNotStartingAtRowOne) {
   HideRow(wb.sheet(0), 3);  // A4 = 40
   const Value v = EvalSourceIn("=SUBTOTAL(109,A3:A5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 80.0);  // 30 + 50
+  EXPECT_EQ(v.as_number(), 80.0);  // 30 + 50
 }
 
 TEST(BuiltinsSubtotal, HiddenRowHonoredForWholeColumnReference) {
@@ -304,7 +304,7 @@ TEST(BuiltinsSubtotal, HiddenRowHonoredForWholeColumnReference) {
   HideRow(wb.sheet(0), 1);  // A2 = 20
   const Value v = EvalSourceIn("=SUBTOTAL(109,A:A)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 130.0);
+  EXPECT_EQ(v.as_number(), 130.0);
 }
 
 TEST(BuiltinsSubtotal, HiddenRowHonoredForTwoDimensionalRange) {
@@ -316,7 +316,7 @@ TEST(BuiltinsSubtotal, HiddenRowHonoredForTwoDimensionalRange) {
   HideRow(wb.sheet(0), 1);  // drops both cells of the middle row
   const Value v = EvalSourceIn("=SUBTOTAL(109,A1:B3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 44.0);  // 1 + 10 + 3 + 30
+  EXPECT_EQ(v.as_number(), 44.0);  // 1 + 10 + 3 + 30
 }
 
 TEST(BuiltinsSubtotal, HiddenRowHonoredAcrossSheetQualifier) {
@@ -328,7 +328,7 @@ TEST(BuiltinsSubtotal, HiddenRowHonoredAcrossSheetQualifier) {
   HideRow(data, 0);
   const Value v = EvalSourceIn("=SUBTOTAL(109,Data!A1:A3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 5.0);  // 2 + 3
+  EXPECT_EQ(v.as_number(), 5.0);  // 2 + 3
 }
 
 TEST(BuiltinsSubtotal, HiddenRowHonoredWhenOnlyRightEndpointIsQualified) {
@@ -343,7 +343,7 @@ TEST(BuiltinsSubtotal, HiddenRowHonoredWhenOnlyRightEndpointIsQualified) {
   HideRow(data, 2);
   const Value v = EvalSourceIn("=SUBTOTAL(109,A1:Data!A3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);  // 1 + 2, the Data sheet's rows
+  EXPECT_EQ(v.as_number(), 3.0);  // 1 + 2, the Data sheet's rows
 }
 
 TEST(BuiltinsSubtotal, ArrayLiteralIgnoresRowVisibility) {
@@ -354,7 +354,7 @@ TEST(BuiltinsSubtotal, ArrayLiteralIgnoresRowVisibility) {
   HideRow(wb.sheet(0), 1);
   const Value v = EvalSourceIn("=SUBTOTAL(109,{1;2;3})", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 6.0);
+  EXPECT_EQ(v.as_number(), 6.0);
 }
 
 TEST(BuiltinsSubtotal, DirectScalarArgsIgnoreRowVisibility) {
@@ -362,7 +362,7 @@ TEST(BuiltinsSubtotal, DirectScalarArgsIgnoreRowVisibility) {
   HideRow(wb.sheet(0), 0);
   const Value v = EvalSourceIn("=SUBTOTAL(109,1,2,3,4)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 10.0);
+  EXPECT_EQ(v.as_number(), 10.0);
 }
 
 TEST(BuiltinsSubtotal, HiddenRowIgnoredByFractionalHundredCode) {
@@ -371,7 +371,7 @@ TEST(BuiltinsSubtotal, HiddenRowIgnoredByFractionalHundredCode) {
   HideRow(wb.sheet(0), 1);
   const Value v = EvalSourceIn("=SUBTOTAL(109.4,A1:A5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 130.0);
+  EXPECT_EQ(v.as_number(), 130.0);
 }
 
 TEST(BuiltinsSubtotal, MultipleRangeArgsFilterIndependently) {
@@ -380,7 +380,7 @@ TEST(BuiltinsSubtotal, MultipleRangeArgsFilterIndependently) {
   HideRow(wb.sheet(0), 4);  // A5 = 50
   const Value v = EvalSourceIn("=SUBTOTAL(109,A1:A2,A4:A5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 60.0);  // 20 + 40
+  EXPECT_EQ(v.as_number(), 60.0);  // 20 + 40
 }
 
 // ---------------------------------------------------------------------------
@@ -391,7 +391,7 @@ TEST(BuiltinsSubtotal, FractionalCodeTruncatesToSum) {
   Workbook wb = MakeNumericRange();
   const Value v = EvalSourceIn("=SUBTOTAL(9.7,A1:A5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 150.0);
+  EXPECT_EQ(v.as_number(), 150.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -440,7 +440,7 @@ TEST(BuiltinsSubtotal, SumSkipsNonNumericInRange) {
   // Blank at row 8 (index 7) silently skipped.
   const Value v = EvalSourceIn("=SUBTOTAL(9,A1:A8)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 150.0);
+  EXPECT_EQ(v.as_number(), 150.0);
 }
 
 TEST(BuiltinsSubtotal, CountASkipsBlankButCountsErrors) {
@@ -450,7 +450,7 @@ TEST(BuiltinsSubtotal, CountASkipsBlankButCountsErrors) {
   const Value v = EvalSourceIn("=SUBTOTAL(3,A1:A7)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
   // 5 numbers + 1 error = 6; the blank at A7 is the only skipped cell.
-  EXPECT_DOUBLE_EQ(v.as_number(), 6.0);
+  EXPECT_EQ(v.as_number(), 6.0);
 }
 
 TEST(BuiltinsSubtotal, SumPropagatesErrorInRange) {
@@ -477,7 +477,7 @@ TEST(BuiltinsSubtotal, MinOverEmptyRangeIsZero) {
   Workbook wb = Workbook::create();
   const Value v = EvalSourceIn("=SUBTOTAL(5,A1:A3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsSubtotal, VarSingleSampleIsDiv0) {
@@ -498,7 +498,7 @@ TEST(BuiltinsSubtotal, DirectArgsSum) {
   // rule); for purely numeric direct args the behaviour matches Mac.
   const Value v = EvalSource("=SUBTOTAL(9,1,2,3,4)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 10.0);
+  EXPECT_EQ(v.as_number(), 10.0);
 }
 
 TEST(BuiltinsSubtotal, MissingRangeRejected) {
@@ -557,13 +557,13 @@ TEST(SubtotalNested, FeedbackWorkbookAverage) {
   SetFormula(wb, 5U, 2U, "=SUBTOTAL(101,A1:A7)");
   SetFormula(wb, 6U, 2U, "=SUBTOTAL(1,A:A)");
   Recalc(wb);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 2U), 1500.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 1U, 2U), 300.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 2U, 2U), 5.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 3U, 2U), 5.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 4U, 2U), 1500.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 5U, 2U), 300.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 6U, 2U), 300.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 2U), 1500.0);
+  EXPECT_EQ(NumberAt(wb, 1U, 2U), 300.0);
+  EXPECT_EQ(NumberAt(wb, 2U, 2U), 5.0);
+  EXPECT_EQ(NumberAt(wb, 3U, 2U), 5.0);
+  EXPECT_EQ(NumberAt(wb, 4U, 2U), 1500.0);
+  EXPECT_EQ(NumberAt(wb, 5U, 2U), 300.0);
+  EXPECT_EQ(NumberAt(wb, 6U, 2U), 300.0);
 }
 
 TEST(SubtotalNested, SurvivesRowInsertDelete) {
@@ -573,22 +573,22 @@ TEST(SubtotalNested, SurvivesRowInsertDelete) {
   SetFormula(wb, 21U, 2U, "=SUBTOTAL(1,A1:A7)");
   SetFormula(wb, 22U, 2U, "=SUBTOTAL(2,A1:A7)");
   Recalc(wb);
-  ASSERT_DOUBLE_EQ(NumberAt(wb, 20U, 2U), 1500.0);
+  ASSERT_EQ(NumberAt(wb, 20U, 2U), 1500.0);
 
   // A blank row inside the range shifts the outer formulas down one row and
   // widens their ranges; the results do not change.
   ASSERT_TRUE(static_cast<bool>(wb.insert_rows(0U, 2U, 1U)));
   Recalc(wb);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 21U, 2U), 1500.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 22U, 2U), 300.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 23U, 2U), 5.0);
+  EXPECT_EQ(NumberAt(wb, 21U, 2U), 1500.0);
+  EXPECT_EQ(NumberAt(wb, 22U, 2U), 300.0);
+  EXPECT_EQ(NumberAt(wb, 23U, 2U), 5.0);
 
   // Deleting the same row restores the original layout and results.
   ASSERT_TRUE(static_cast<bool>(wb.delete_rows(0U, 2U, 1U)));
   Recalc(wb);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 20U, 2U), 1500.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 21U, 2U), 300.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 22U, 2U), 5.0);
+  EXPECT_EQ(NumberAt(wb, 20U, 2U), 1500.0);
+  EXPECT_EQ(NumberAt(wb, 21U, 2U), 300.0);
+  EXPECT_EQ(NumberAt(wb, 22U, 2U), 5.0);
 }
 
 TEST(SubtotalNested, CandidateCellShapes) {
@@ -628,7 +628,7 @@ TEST(SubtotalNested, CandidateCellShapes) {
   Recalc(wb);
   row = 1;
   for (const Candidate& c : kCandidates) {
-    EXPECT_DOUBLE_EQ(NumberAt(wb, row, 2U), c.expected) << c.formula;
+    EXPECT_EQ(NumberAt(wb, row, 2U), c.expected) << c.formula;
     ++row;
   }
 }
@@ -659,10 +659,10 @@ TEST(SubtotalNested, ReturnedReferenceSkipsNestedSubtotals) {
   SetFormula(wb, 2U, 2U, "=SUBTOTAL(9,A1:INDEX(A1:A7,7))");
   SetFormula(wb, 3U, 2U, "=AGGREGATE(9,4,OFFSET(A1,0,0,7))");
   Recalc(wb);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 2U), 1500.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 1U, 2U), 1500.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 2U, 2U), 1500.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 3U, 2U), 3000.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 2U), 1500.0);
+  EXPECT_EQ(NumberAt(wb, 1U, 2U), 1500.0);
+  EXPECT_EQ(NumberAt(wb, 2U, 2U), 1500.0);
+  EXPECT_EQ(NumberAt(wb, 3U, 2U), 3000.0);
 }
 
 TEST(SubtotalNested, SpillCellsFollowTheAnchorFormula) {
@@ -674,10 +674,10 @@ TEST(SubtotalNested, SpillCellsFollowTheAnchorFormula) {
   SetFormula(wb, 2U, 4U, "=AGGREGATE(9,0,C1:C3)");
   SetFormula(wb, 3U, 4U, "=AGGREGATE(9,4,C1:C3)");
   Recalc(wb);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 4U), 0.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 1U, 4U), 0.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 2U, 4U), 0.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 3U, 4U), 1536.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 4U), 0.0);
+  EXPECT_EQ(NumberAt(wb, 1U, 4U), 0.0);
+  EXPECT_EQ(NumberAt(wb, 2U, 4U), 0.0);
+  EXPECT_EQ(NumberAt(wb, 3U, 4U), 1536.0);
 }
 
 }  // namespace

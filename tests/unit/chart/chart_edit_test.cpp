@@ -2536,8 +2536,15 @@ TEST(ChartEdit, ThemeColourWritesPaletteFormAndRoundTrips) {
   xml = series_xml();
   EXPECT_NE(xml.find("<a:schemeClr val=\"bg1\"><a:alpha val=\"75000\"/></a:schemeClr>"), std::string::npos) << xml;
 
-  const double tints[] = {0.4, -0.25, 0.123456, 0.123455};
-  for (const double tint : tints) {
+  // A tint expands to lumMod / lumOff in 1/100000 units, the half rounded away from zero.
+  struct Expansion {
+    double tint;
+    double lum_mod;
+    double lum_off;
+  };
+  const Expansion expansions[] = {
+      {0.4, 60000.0, 40000.0}, {-0.25, 75000.0, 0.0}, {0.123456, 87654.0, 12346.0}, {0.123455, 87654.0, 12346.0}};
+  for (const auto& [tint, want_mod, want_off] : expansions) {
     ChartSeriesPatch round;
     round.fill.color = ChartPatchField<DrawingColor>::Set(Dc(ThemeColor(7, tint)));
     MustOk(set_chart_series(wb, c.sheet, c.id, 0, 0, round));
@@ -2555,7 +2562,8 @@ TEST(ChartEdit, ThemeColourWritesPaletteFormAndRoundTrips) {
         lum_off = static_cast<double>(t.value.value_or(0));
       }
     }
-    EXPECT_NEAR(tint > 0 ? lum_off / 100000.0 : lum_mod / 100000.0 - 1.0, tint, 1e-5);
+    EXPECT_EQ(lum_mod, want_mod) << tint;
+    EXPECT_EQ(lum_off, want_off) << tint;
   }
 }
 

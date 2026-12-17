@@ -25,7 +25,7 @@ TEST(Scheduler, TwoCellChainSerialLayers) {
 
   Value b1 = StoredValue(wp.parallel, 0, 0, 1);
   ASSERT_TRUE(b1.is_number());
-  EXPECT_DOUBLE_EQ(b1.as_number(), 2.0);
+  EXPECT_EQ(b1.as_number(), 2.0);
 }
 
 TEST(Scheduler, WideIndependentLayer) {
@@ -56,7 +56,7 @@ TEST(Scheduler, WideIndependentLayer) {
   for (std::uint32_t r = 0; r < 100; ++r) {
     Value v = StoredValue(wb, 0U, r, 1U);
     ASSERT_TRUE(v.is_number()) << "row " << r;
-    EXPECT_DOUBLE_EQ(v.as_number(), static_cast<double>(r) * 2.0);
+    EXPECT_EQ(v.as_number(), static_cast<double>(r) * 2.0);
   }
 }
 
@@ -99,7 +99,7 @@ TEST(Scheduler, WideLayerExecutesOnDistinctWorkerThreads) {
   for (std::uint32_t row = 0U; row < kRows; ++row) {
     const Value value = StoredValue(wb, 0U, row, 1U);
     ASSERT_TRUE(value.is_number()) << "row " << row;
-    EXPECT_DOUBLE_EQ(value.as_number(), static_cast<double>(row + 1U));
+    EXPECT_EQ(value.as_number(), static_cast<double>(row + 1U));
   }
 }
 
@@ -132,7 +132,7 @@ TEST(Scheduler, ValueVolatileLayerStaysOnThePool) {
   for (std::uint32_t row = 0U; row < kRows; ++row) {
     const Value v = StoredValue(wb, 0U, row, 0U);
     ASSERT_TRUE(v.is_number()) << "row " << row;
-    EXPECT_DOUBLE_EQ(v.as_number(), 1.0) << "row " << row;
+    EXPECT_EQ(v.as_number(), 1.0) << "row " << row;
   }
 }
 
@@ -174,10 +174,10 @@ TEST(Scheduler, DynamicReferenceLayerLeavesThePoolButValueVolatileDoesNot) {
 
     const Value value_result = StoredValue(wb, 0U, row, 1U);
     ASSERT_TRUE(value_result.is_number()) << "row " << row;
-    EXPECT_DOUBLE_EQ(value_result.as_number(), 1.0) << "row " << row;
+    EXPECT_EQ(value_result.as_number(), 1.0) << "row " << row;
     const Value dynamic_result = StoredValue(wb, 0U, row, 2U);
     ASSERT_TRUE(dynamic_result.is_number()) << "row " << row;
-    EXPECT_DOUBLE_EQ(dynamic_result.as_number(), static_cast<double>(row)) << "row " << row;
+    EXPECT_EQ(dynamic_result.as_number(), static_cast<double>(row)) << "row " << row;
   }
 }
 
@@ -211,7 +211,7 @@ TEST(Scheduler, MixedVolatilityClassesMatchSerialRecalc) {
       for (std::uint32_t col = 0U; col < 4U; ++col) {
         const Value expected = StoredValue(wp.serial, 0U, row, col);
         ASSERT_TRUE(expected.is_number()) << "pass " << pass << " at (" << row << ", " << col << ")";
-        EXPECT_DOUBLE_EQ(expected.as_number(), static_cast<double>(row + 1U))
+        EXPECT_EQ(expected.as_number(), static_cast<double>(row + 1U))
             << "pass " << pass << " at (" << row << ", " << col << ")";
         EXPECT_EQ(expected, StoredValue(wp.parallel, 0U, row, col))
             << "pass " << pass << " value mismatch at (" << row << ", " << col << ")";
@@ -276,8 +276,8 @@ TEST(Scheduler, NestedRecalcFromWorkerReturnsReentrant) {
   ASSERT_TRUE(static_cast<bool>(outer));
   EXPECT_EQ(g_worker_reentry_code.load(std::memory_order_acquire),
             static_cast<int>(FormulonErrorCode::kGraphRecalcReentrant));
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 10.0);
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 1U, 1U).as_number(), 20.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 10.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 1U, 1U).as_number(), 20.0);
 }
 
 TEST(Scheduler, DeepChainNoParallelism) {
@@ -298,7 +298,7 @@ TEST(Scheduler, DeepChainNoParallelism) {
 
   Value last = StoredValue(wp.parallel, 0, 99, 0);
   ASSERT_TRUE(last.is_number());
-  EXPECT_DOUBLE_EQ(last.as_number(), 100.0);
+  EXPECT_EQ(last.as_number(), 100.0);
 
   RecalcBothAndExpectEqual(wp, 8U);
 }
@@ -323,7 +323,7 @@ TEST(Scheduler, DiamondParallelLayer) {
 
   Value d1 = StoredValue(wp.parallel, 0, 0, 3);
   ASSERT_TRUE(d1.is_number());
-  EXPECT_DOUBLE_EQ(d1.as_number(), 35.0);
+  EXPECT_EQ(d1.as_number(), 35.0);
 
   RecalcBothAndExpectEqual(wp, 8U);
 }

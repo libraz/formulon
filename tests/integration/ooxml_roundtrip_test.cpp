@@ -130,7 +130,7 @@ TEST(OoxmlRoundTrip, NumericLiteralAndFormulaRecalcMatches) {
     const Cell* a2 = src.sheet(0).cell_at(1U, 0U);
     ASSERT_NE(a2, nullptr);
     ASSERT_TRUE(a2->cached_value.is_number());
-    EXPECT_DOUBLE_EQ(a2->cached_value.as_number(), 84.0);
+    EXPECT_EQ(a2->cached_value.as_number(), 84.0);
   }
 
   const std::vector<std::uint8_t> bytes = SaveOrDie(src);
@@ -147,7 +147,7 @@ TEST(OoxmlRoundTrip, NumericLiteralAndFormulaRecalcMatches) {
     const Cell* a1 = dst.sheet(0).cell_at(0U, 0U);
     ASSERT_NE(a1, nullptr);
     ASSERT_TRUE(a1->cached_value.is_number());
-    EXPECT_DOUBLE_EQ(a1->cached_value.as_number(), 42.0);
+    EXPECT_EQ(a1->cached_value.as_number(), 42.0);
     EXPECT_TRUE(a1->formula_text.empty());
 
     const Cell* a2 = dst.sheet(0).cell_at(1U, 0U);
@@ -161,7 +161,7 @@ TEST(OoxmlRoundTrip, NumericLiteralAndFormulaRecalcMatches) {
     const Cell* a2 = dst.sheet(0).cell_at(1U, 0U);
     ASSERT_NE(a2, nullptr);
     ASSERT_TRUE(a2->cached_value.is_number());
-    EXPECT_DOUBLE_EQ(a2->cached_value.as_number(), 84.0);
+    EXPECT_EQ(a2->cached_value.as_number(), 84.0);
   }
 }
 

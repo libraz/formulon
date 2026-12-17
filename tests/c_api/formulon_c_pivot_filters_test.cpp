@@ -147,11 +147,11 @@ TEST(FormulonCApiPivot, InspectPivotFiltersByIndex) {
   EXPECT_EQ(got.kind, FM_PIVOT_FILTER_KIND_VALUE_TOP_COUNT);
   EXPECT_EQ(got.value_kind, FM_PIVOT_FILTER_OPERAND_KIND_INT);
   EXPECT_EQ(got.value_int, 3);
-  EXPECT_DOUBLE_EQ(got.value_double, 0.0);
+  EXPECT_EQ(got.value_double, 0.0);
   EXPECT_EQ(got.value_text, nullptr);
   EXPECT_EQ(got.value_high_kind, FM_PIVOT_FILTER_OPERAND_KIND_ABSENT);
   EXPECT_EQ(got.value_high_int, 0);
-  EXPECT_DOUBLE_EQ(got.value_high_double, 0.0);
+  EXPECT_EQ(got.value_high_double, 0.0);
   EXPECT_EQ(got.data_field_index, 0U);
 
   got = FM_STRUCT_INIT(fm_pivot_filter_t);
@@ -160,11 +160,11 @@ TEST(FormulonCApiPivot, InspectPivotFiltersByIndex) {
   EXPECT_EQ(got.kind, FM_PIVOT_FILTER_KIND_VALUE_GREATER_THAN);
   EXPECT_EQ(got.value_kind, FM_PIVOT_FILTER_OPERAND_KIND_DOUBLE);
   EXPECT_EQ(got.value_int, 0);
-  EXPECT_DOUBLE_EQ(got.value_double, 50.5);
+  EXPECT_EQ(got.value_double, 50.5);
   EXPECT_EQ(got.value_text, nullptr);
   EXPECT_EQ(got.value_high_kind, FM_PIVOT_FILTER_OPERAND_KIND_ABSENT);
   EXPECT_EQ(got.value_high_int, 0);
-  EXPECT_DOUBLE_EQ(got.value_high_double, 0.0);
+  EXPECT_EQ(got.value_high_double, 0.0);
   EXPECT_EQ(got.data_field_index, 0U);
 
   got = FM_STRUCT_INIT(fm_pivot_filter_t);
@@ -173,12 +173,12 @@ TEST(FormulonCApiPivot, InspectPivotFiltersByIndex) {
   EXPECT_EQ(got.kind, FM_PIVOT_FILTER_KIND_LABEL_CONTAINS);
   EXPECT_EQ(got.value_kind, FM_PIVOT_FILTER_OPERAND_KIND_TEXT);
   EXPECT_EQ(got.value_int, 0);
-  EXPECT_DOUBLE_EQ(got.value_double, 0.0);
+  EXPECT_EQ(got.value_double, 0.0);
   ASSERT_NE(got.value_text, nullptr);
   EXPECT_STREQ(got.value_text, "o");
   EXPECT_EQ(got.value_high_kind, FM_PIVOT_FILTER_OPERAND_KIND_ABSENT);
   EXPECT_EQ(got.value_high_int, 0);
-  EXPECT_DOUBLE_EQ(got.value_high_double, 0.0);
+  EXPECT_EQ(got.value_high_double, 0.0);
   EXPECT_EQ(got.data_field_index, 0U);
 
   got = FM_STRUCT_INIT(fm_pivot_filter_t);
@@ -187,11 +187,11 @@ TEST(FormulonCApiPivot, InspectPivotFiltersByIndex) {
   EXPECT_EQ(got.kind, FM_PIVOT_FILTER_KIND_VALUE_BETWEEN);
   EXPECT_EQ(got.value_kind, FM_PIVOT_FILTER_OPERAND_KIND_INT);
   EXPECT_EQ(got.value_int, 100);
-  EXPECT_DOUBLE_EQ(got.value_double, 0.0);
+  EXPECT_EQ(got.value_double, 0.0);
   EXPECT_EQ(got.value_text, nullptr);
   EXPECT_EQ(got.value_high_kind, FM_PIVOT_FILTER_OPERAND_KIND_DOUBLE);
   EXPECT_EQ(got.value_high_int, 0);
-  EXPECT_DOUBLE_EQ(got.value_high_double, 500.25);
+  EXPECT_EQ(got.value_high_double, 500.25);
   EXPECT_EQ(got.data_field_index, 0U);
 
   got = FM_STRUCT_INIT(fm_pivot_filter_t);
@@ -200,11 +200,11 @@ TEST(FormulonCApiPivot, InspectPivotFiltersByIndex) {
   EXPECT_EQ(got.kind, FM_PIVOT_FILTER_KIND_VALUE_BETWEEN);
   EXPECT_EQ(got.value_kind, FM_PIVOT_FILTER_OPERAND_KIND_DOUBLE);
   EXPECT_EQ(got.value_int, 0);
-  EXPECT_DOUBLE_EQ(got.value_double, 99.75);
+  EXPECT_EQ(got.value_double, 99.75);
   EXPECT_EQ(got.value_text, nullptr);
   EXPECT_EQ(got.value_high_kind, FM_PIVOT_FILTER_OPERAND_KIND_INT);
   EXPECT_EQ(got.value_high_int, 450);
-  EXPECT_DOUBLE_EQ(got.value_high_double, 0.0);
+  EXPECT_EQ(got.value_high_double, 0.0);
   EXPECT_EQ(got.data_field_index, 0U);
 
   std::size_t unchanged_count = 0;
@@ -221,7 +221,7 @@ TEST(FormulonCApiPivot, InspectPivotFiltersByIndex) {
     EXPECT_EQ(after_cells[i].kind, before_cells[i].kind);
     EXPECT_EQ(after_cells[i].value.kind, before_cells[i].value.kind);
     if (before_cells[i].value.kind == FM_VALUE_KIND_NUMBER) {
-      EXPECT_DOUBLE_EQ(after_cells[i].value.u.number, before_cells[i].value.u.number);
+      EXPECT_EQ(after_cells[i].value.u.number, before_cells[i].value.u.number);
     } else if (before_cells[i].value.kind == FM_VALUE_KIND_TEXT) {
       ASSERT_NE(before_cells[i].value.u.text, nullptr);
       ASSERT_NE(after_cells[i].value.u.text, nullptr);
@@ -265,11 +265,11 @@ TEST(FormulonCApiPivot, InspectPivotFiltersByIndex) {
     EXPECT_EQ(actual.kind, expected.kind);
     EXPECT_EQ(actual.value_kind, expected.value_kind);
     EXPECT_EQ(actual.value_int, expected.value_int);
-    EXPECT_DOUBLE_EQ(actual.value_double, expected.value_double);
+    EXPECT_EQ(actual.value_double, expected.value_double);
     EXPECT_EQ(actual.value_text, expected.value_text);
     EXPECT_EQ(actual.value_high_kind, expected.value_high_kind);
     EXPECT_EQ(actual.value_high_int, expected.value_high_int);
-    EXPECT_DOUBLE_EQ(actual.value_high_double, expected.value_high_double);
+    EXPECT_EQ(actual.value_high_double, expected.value_high_double);
     EXPECT_EQ(actual.data_field_index, expected.data_field_index);
     EXPECT_EQ(actual.value_high_text, expected.value_high_text);
   };
@@ -556,7 +556,7 @@ TEST(FormulonCApiPivot, EveryFilterTypeRoundTripsThroughSaveAndLoad) {
     EXPECT_EQ(got.field_index, 0u);
     EXPECT_EQ(got.value_kind, want.value_kind);
     EXPECT_EQ(got.value_int, want.value_int);
-    EXPECT_DOUBLE_EQ(got.value_double, want.value_double);
+    EXPECT_EQ(got.value_double, want.value_double);
     if (want.value_text != nullptr) {
       ASSERT_NE(got.value_text, nullptr);
       EXPECT_STREQ(got.value_text, want.value_text);
@@ -564,7 +564,7 @@ TEST(FormulonCApiPivot, EveryFilterTypeRoundTripsThroughSaveAndLoad) {
       EXPECT_EQ(got.value_text, nullptr);
     }
     EXPECT_EQ(got.value_high_kind, want.value_high_kind);
-    EXPECT_DOUBLE_EQ(got.value_high_double, want.value_high_double);
+    EXPECT_EQ(got.value_high_double, want.value_high_double);
     if (want.value_high_text != nullptr) {
       ASSERT_NE(got.value_high_text, nullptr);
       EXPECT_STREQ(got.value_high_text, want.value_high_text);
@@ -773,7 +773,7 @@ TEST(FormulonCApiPivot, MutateShowValuesAs) {
   std::size_t data_count = 0;
   for (const fm_pivot_cell_info_t& c : CollectCells(projected.handle)) {
     if (c.kind == FM_PIVOT_CELL_KIND_DATA && c.value.kind == FM_VALUE_KIND_NUMBER) {
-      EXPECT_DOUBLE_EQ(c.value.u.number, 1.0);
+      EXPECT_EQ(c.value.u.number, 1.0);
       ++data_count;
     }
   }

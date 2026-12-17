@@ -271,11 +271,11 @@ TEST(OoxmlPivot, PackageWithPivotCacheAndPivotTableLoads) {
   // index and resolves to text via `cell_value`; Amount carries an inline
   // number.
   EXPECT_EQ(pivot::cell_value(*cache, cache->records()[0], 0).as_text(), "North");
-  EXPECT_DOUBLE_EQ(cache->records()[0].cells[1].as_number(), 100.0);
+  EXPECT_EQ(cache->records()[0].cells[1].as_number(), 100.0);
   EXPECT_EQ(pivot::cell_value(*cache, cache->records()[1], 0).as_text(), "South");
-  EXPECT_DOUBLE_EQ(cache->records()[1].cells[1].as_number(), 200.0);
+  EXPECT_EQ(cache->records()[1].cells[1].as_number(), 200.0);
   EXPECT_EQ(pivot::cell_value(*cache, cache->records()[2], 0).as_text(), "North");
-  EXPECT_DOUBLE_EQ(cache->records()[2].cells[1].as_number(), 300.0);
+  EXPECT_EQ(cache->records()[2].cells[1].as_number(), 300.0);
 
   // ---------- Sheet-level: pivot table landed on Sheet2 -------------------
   ASSERT_EQ(wb.sheet_count(), 2U);
@@ -309,11 +309,11 @@ TEST(OoxmlPivot, PackageWithPivotCacheAndPivotTableLoads) {
   ASSERT_EQ(result.values[1].size(), 1U);
   ASSERT_EQ(result.values[1][0].size(), 1U);
   EXPECT_TRUE(result.values[0][0][0].is_number());
-  EXPECT_DOUBLE_EQ(result.values[0][0][0].as_number(), 400.0);
+  EXPECT_EQ(result.values[0][0][0].as_number(), 400.0);
   EXPECT_TRUE(result.values[1][0][0].is_number());
-  EXPECT_DOUBLE_EQ(result.values[1][0][0].as_number(), 200.0);
+  EXPECT_EQ(result.values[1][0][0].as_number(), 200.0);
   EXPECT_TRUE(result.grand_total.is_number());
-  EXPECT_DOUBLE_EQ(result.grand_total.as_number(), 600.0);
+  EXPECT_EQ(result.grand_total.as_number(), 600.0);
 }
 
 }  // namespace

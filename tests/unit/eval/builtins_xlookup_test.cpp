@@ -80,7 +80,7 @@ void SeedColumnPair(Workbook& wb, std::initializer_list<Value> keys, std::initia
 TEST(BuiltinsXLookup, ArrayLiteralLookupAndReturnArrays) {
   const Value v = EvalSource("=XLOOKUP(2,{1,2,3},{10,20,30})");
   ASSERT_TRUE(v.is_number()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_number(), 20.0);
+  EXPECT_EQ(v.as_number(), 20.0);
 }
 
 // Both hosts fold full-width digits for an exact XLOOKUP (Mac and Windows ja-JP).
@@ -114,8 +114,8 @@ TEST(BuiltinsXLookup, ArrayLookupValuePreservesVerticalAndHorizontalRangeShape) 
   ASSERT_TRUE(vertical.is_array()) << vertical.debug_to_string();
   EXPECT_EQ(vertical.as_array_rows(), 3U);
   EXPECT_EQ(vertical.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(vertical.as_array_cells()[0].as_number(), 200.0);
-  EXPECT_DOUBLE_EQ(vertical.as_array_cells()[1].as_number(), 100.0);
+  EXPECT_EQ(vertical.as_array_cells()[0].as_number(), 200.0);
+  EXPECT_EQ(vertical.as_array_cells()[1].as_number(), 100.0);
   ASSERT_TRUE(vertical.as_array_cells()[2].is_text());
   EXPECT_EQ(vertical.as_array_cells()[2].as_text(), "missing");
 
@@ -126,9 +126,9 @@ TEST(BuiltinsXLookup, ArrayLookupValuePreservesVerticalAndHorizontalRangeShape) 
   ASSERT_TRUE(horizontal.is_array()) << horizontal.debug_to_string();
   EXPECT_EQ(horizontal.as_array_rows(), 1U);
   EXPECT_EQ(horizontal.as_array_cols(), 3U);
-  EXPECT_DOUBLE_EQ(horizontal.as_array_cells()[0].as_number(), 300.0);
-  EXPECT_DOUBLE_EQ(horizontal.as_array_cells()[1].as_number(), 100.0);
-  EXPECT_DOUBLE_EQ(horizontal.as_array_cells()[2].as_number(), 200.0);
+  EXPECT_EQ(horizontal.as_array_cells()[0].as_number(), 300.0);
+  EXPECT_EQ(horizontal.as_array_cells()[1].as_number(), 100.0);
+  EXPECT_EQ(horizontal.as_array_cells()[2].as_number(), 200.0);
 }
 
 TEST(BuiltinsXLookup, TwoDimensionalArrayLookupValuePreservesRowMajorLanes) {
@@ -140,21 +140,21 @@ TEST(BuiltinsXLookup, TwoDimensionalArrayLookupValuePreservesRowMajorLanes) {
   ASSERT_TRUE(xlookup.is_array()) << xlookup.debug_to_string();
   ASSERT_EQ(xlookup.as_array_rows(), 2U);
   ASSERT_EQ(xlookup.as_array_cols(), 2U);
-  EXPECT_DOUBLE_EQ(xlookup.as_array_cells()[0].as_number(), 300.0);
-  EXPECT_DOUBLE_EQ(xlookup.as_array_cells()[1].as_number(), 100.0);
+  EXPECT_EQ(xlookup.as_array_cells()[0].as_number(), 300.0);
+  EXPECT_EQ(xlookup.as_array_cells()[1].as_number(), 100.0);
   ASSERT_TRUE(xlookup.as_array_cells()[2].is_text());
   EXPECT_EQ(xlookup.as_array_cells()[2].as_text(), "missing");
-  EXPECT_DOUBLE_EQ(xlookup.as_array_cells()[3].as_number(), 200.0);
+  EXPECT_EQ(xlookup.as_array_cells()[3].as_number(), 200.0);
 
   const Value xmatch = EvalSourceIn("=XMATCH({30,10;99,20},A1:A3)", wb, wb.sheet(0));
   ASSERT_TRUE(xmatch.is_array()) << xmatch.debug_to_string();
   ASSERT_EQ(xmatch.as_array_rows(), 2U);
   ASSERT_EQ(xmatch.as_array_cols(), 2U);
-  EXPECT_DOUBLE_EQ(xmatch.as_array_cells()[0].as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(xmatch.as_array_cells()[1].as_number(), 1.0);
+  EXPECT_EQ(xmatch.as_array_cells()[0].as_number(), 3.0);
+  EXPECT_EQ(xmatch.as_array_cells()[1].as_number(), 1.0);
   ASSERT_TRUE(xmatch.as_array_cells()[2].is_error());
   EXPECT_EQ(xmatch.as_array_cells()[2].as_error(), ErrorCode::NA);
-  EXPECT_DOUBLE_EQ(xmatch.as_array_cells()[3].as_number(), 2.0);
+  EXPECT_EQ(xmatch.as_array_cells()[3].as_number(), 2.0);
 }
 
 TEST(BuiltinsXLookup, ArrayLookupValueUsesFirstCellOfMultiCellReturnSlice) {
@@ -174,8 +174,8 @@ TEST(BuiltinsXLookup, ArrayLookupValueUsesFirstCellOfMultiCellReturnSlice) {
   ASSERT_TRUE(vertical.is_array()) << vertical.debug_to_string();
   EXPECT_EQ(vertical.as_array_rows(), 2U);
   EXPECT_EQ(vertical.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(vertical.as_array_cells()[0].as_number(), 303.0);
-  EXPECT_DOUBLE_EQ(vertical.as_array_cells()[1].as_number(), 101.0);
+  EXPECT_EQ(vertical.as_array_cells()[0].as_number(), 303.0);
+  EXPECT_EQ(vertical.as_array_cells()[1].as_number(), 101.0);
 
   wb.sheet(0).set_cell_value(4, 0, Value::number(10.0));  // A5
   wb.sheet(0).set_cell_value(4, 1, Value::number(20.0));  // B5
@@ -192,8 +192,8 @@ TEST(BuiltinsXLookup, ArrayLookupValueUsesFirstCellOfMultiCellReturnSlice) {
   ASSERT_TRUE(horizontal.is_array()) << horizontal.debug_to_string();
   EXPECT_EQ(horizontal.as_array_rows(), 1U);
   EXPECT_EQ(horizontal.as_array_cols(), 2U);
-  EXPECT_DOUBLE_EQ(horizontal.as_array_cells()[0].as_number(), 202.0);
-  EXPECT_DOUBLE_EQ(horizontal.as_array_cells()[1].as_number(), 101.0);
+  EXPECT_EQ(horizontal.as_array_cells()[0].as_number(), 202.0);
+  EXPECT_EQ(horizontal.as_array_cells()[1].as_number(), 101.0);
 }
 
 TEST(BuiltinsXLookup, ArrayLookupReferenceBlankPromotionAndScalarControls) {
@@ -206,17 +206,17 @@ TEST(BuiltinsXLookup, ArrayLookupReferenceBlankPromotionAndScalarControls) {
   wb.sheet(0).set_cell_value(2, 1, Value::number(1.0));  // B3
   const Value counta = EvalSourceIn("=COUNTA(XLOOKUP(SEQUENCE(3),A1:A3,B1:B3))", wb, wb.sheet(0));
   ASSERT_TRUE(counta.is_number());
-  EXPECT_DOUBLE_EQ(counta.as_number(), 3.0);
+  EXPECT_EQ(counta.as_number(), 3.0);
   const Value count = EvalSourceIn("=COUNT(XLOOKUP(SEQUENCE(3),A1:A3,B1:B3))", wb, wb.sheet(0));
   ASSERT_TRUE(count.is_number());
-  EXPECT_DOUBLE_EQ(count.as_number(), 2.0);
+  EXPECT_EQ(count.as_number(), 2.0);
   const Value nested_blank = EvalSourceIn("=ISBLANK(INDEX(XLOOKUP(SEQUENCE(3),A1:A3,B1:B3),2,1))", wb, wb.sheet(0));
   ASSERT_TRUE(nested_blank.is_boolean());
   EXPECT_TRUE(nested_blank.as_boolean());
 
   const Value scalar_counta = EvalSourceIn("=COUNTA(XLOOKUP(2,A1:A3,B1:B3))", wb, wb.sheet(0));
   ASSERT_TRUE(scalar_counta.is_number());
-  EXPECT_DOUBLE_EQ(scalar_counta.as_number(), 0.0);
+  EXPECT_EQ(scalar_counta.as_number(), 0.0);
 
   wb.sheet(0).set_cell_value(0, 3, Value::number(1.0));   // D1
   wb.sheet(0).set_cell_value(0, 4, Value::number(2.0));   // E1
@@ -232,14 +232,14 @@ TEST(BuiltinsXLookup, ArrayLookupReferenceBlankPromotionAndScalarControls) {
   ASSERT_TRUE(multi.is_array()) << multi.debug_to_string();
   EXPECT_EQ(multi.as_array_rows(), 1U);
   EXPECT_EQ(multi.as_array_cols(), 3U);
-  EXPECT_DOUBLE_EQ(multi.as_array_cells()[0].as_number(), 10.0);
-  EXPECT_DOUBLE_EQ(multi.as_array_cells()[2].as_number(), 30.0);
+  EXPECT_EQ(multi.as_array_cells()[0].as_number(), 10.0);
+  EXPECT_EQ(multi.as_array_cells()[2].as_number(), 30.0);
   const Value multi_nested_blank = EvalSourceIn("=ISBLANK(INDEX(XLOOKUP(D1:F1,D1:F1,D2:F3),1,2))", wb, wb.sheet(0));
   ASSERT_TRUE(multi_nested_blank.is_boolean());
   EXPECT_TRUE(multi_nested_blank.as_boolean());
   const Value scalar_slice_counta = EvalSourceIn("=COUNTA(XLOOKUP(2,D1:F1,D2:F3))", wb, wb.sheet(0));
   ASSERT_TRUE(scalar_slice_counta.is_number());
-  EXPECT_DOUBLE_EQ(scalar_slice_counta.as_number(), 0.0);
+  EXPECT_EQ(scalar_slice_counta.as_number(), 0.0);
 
   // An array lookup's missing lane takes if_not_found only as a value: a reference of any kind (a blank
   // cell, INDEX(G1:G1,1)) is #VALUE! there, which COUNTA counts. A scalar lookup returns the reference,
@@ -247,16 +247,16 @@ TEST(BuiltinsXLookup, ArrayLookupReferenceBlankPromotionAndScalarControls) {
   const Value array_fallback_counta =
       EvalSourceIn("=COUNTA(XLOOKUP({1;2;99},A1:A3,B1:B3,INDEX(G1:G1,1)))", wb, wb.sheet(0));
   ASSERT_TRUE(array_fallback_counta.is_number());
-  EXPECT_DOUBLE_EQ(array_fallback_counta.as_number(), 3.0);
+  EXPECT_EQ(array_fallback_counta.as_number(), 3.0);
   const Value scalar_fallback_counta = EvalSourceIn("=COUNTA(XLOOKUP(99,A1:A3,B1:B3,INDEX(G1:G1,1)))", wb, wb.sheet(0));
   ASSERT_TRUE(scalar_fallback_counta.is_number());
-  EXPECT_DOUBLE_EQ(scalar_fallback_counta.as_number(), 0.0);
+  EXPECT_EQ(scalar_fallback_counta.as_number(), 0.0);
   const Value bare_array_fallback = EvalSourceIn("=COUNTA(XLOOKUP({1;2;99},A1:A3,B1:B3,G1))", wb, wb.sheet(0));
   ASSERT_TRUE(bare_array_fallback.is_number());
-  EXPECT_DOUBLE_EQ(bare_array_fallback.as_number(), 3.0);
+  EXPECT_EQ(bare_array_fallback.as_number(), 3.0);
   const Value bare_scalar_fallback = EvalSourceIn("=COUNTA(XLOOKUP(99,A1:A3,B1:B3,G1))", wb, wb.sheet(0));
   ASSERT_TRUE(bare_scalar_fallback.is_number());
-  EXPECT_DOUBLE_EQ(bare_scalar_fallback.as_number(), 0.0);
+  EXPECT_EQ(bare_scalar_fallback.as_number(), 0.0);
 }
 
 // The missing lane of an array lookup: a reference fallback (blank, number, text, INDEX) is #VALUE!, a
@@ -280,11 +280,11 @@ TEST(BuiltinsXLookup, ArrayLaneFallbackIsAValueOnly) {
     ASSERT_TRUE(v.is_error()) << reference << ": " << v.debug_to_string();
     EXPECT_EQ(v.as_error(), ErrorCode::Value) << reference;
   }
-  EXPECT_DOUBLE_EQ(lane3("9").as_number(), 9.0);
-  EXPECT_DOUBLE_EQ(lane3("G1+0").as_number(), 0.0);
+  EXPECT_EQ(lane3("9").as_number(), 9.0);
+  EXPECT_EQ(lane3("G1+0").as_number(), 0.0);
   const Value scalar = EvalSourceIn("=XLOOKUP(99,A1:A3,B1:B3,G2)", wb, wb.sheet(0));
   ASSERT_TRUE(scalar.is_number());
-  EXPECT_DOUBLE_EQ(scalar.as_number(), 9.0);
+  EXPECT_EQ(scalar.as_number(), 9.0);
 }
 
 TEST(BuiltinsXLookup, ArrayLookupValueErrorsAndTrueMissesAreIndependent) {
@@ -297,7 +297,7 @@ TEST(BuiltinsXLookup, ArrayLookupValueErrorsAndTrueMissesAreIndependent) {
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   ASSERT_EQ(v.as_array_rows(), 3U);
   ASSERT_EQ(v.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 100.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 100.0);
   ASSERT_TRUE(v.as_array_cells()[1].is_error());
   EXPECT_EQ(v.as_array_cells()[1].as_error(), ErrorCode::Div0);
   ASSERT_TRUE(v.as_array_cells()[2].is_text());
@@ -313,8 +313,8 @@ TEST(BuiltinsXLookup, ArrayLookupValueAllHitsDoNotEvaluateFallback) {
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(v.as_array_rows(), 2U);
   EXPECT_EQ(v.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 200.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 100.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 200.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 100.0);
 }
 
 TEST(BuiltinsXLookup, ArrayFallbackIsValueErrorOnlyInMissLanes) {
@@ -328,7 +328,7 @@ TEST(BuiltinsXLookup, ArrayFallbackIsValueErrorOnlyInMissLanes) {
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(v.as_array_rows(), 2U);
   EXPECT_EQ(v.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 100.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 100.0);
   ASSERT_TRUE(v.as_array_cells()[1].is_error());
   EXPECT_EQ(v.as_array_cells()[1].as_error(), ErrorCode::Value);
 }
@@ -342,8 +342,8 @@ TEST(BuiltinsXLookup, ScalarLookupArrayFallbackPreservesArrayResult) {
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(v.as_array_rows(), 2U);
   EXPECT_EQ(v.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 900.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 901.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 900.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 901.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -365,7 +365,7 @@ TEST(BuiltinsXLookup, ExactTextCaseInsensitive) {
                  {Value::number(1.0), Value::number(2.0), Value::number(3.0)});
   const Value v = EvalSourceIn("=XLOOKUP(\"banana\", A1:A3, B1:B3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsXLookup, MatchModeSmallerExactHit) {
@@ -430,7 +430,7 @@ TEST(BuiltinsXLookup, WildcardStar) {
   // "A*" matches "Apple" first.
   const Value v = EvalSourceIn("=XLOOKUP(\"A*\", A1:A3, B1:B3, \"nf\", 2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 200.0);
+  EXPECT_EQ(v.as_number(), 200.0);
 }
 
 TEST(BuiltinsXLookup, WildcardQuestion) {
@@ -440,7 +440,7 @@ TEST(BuiltinsXLookup, WildcardQuestion) {
   // "?b" matches the first 2-char string whose 2nd char is 'b' -> "ab".
   const Value v = EvalSourceIn("=XLOOKUP(\"?b\", A1:A3, B1:B3, \"nf\", 2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsXLookup, WildcardEscapeLiteralStar) {
@@ -450,7 +450,7 @@ TEST(BuiltinsXLookup, WildcardEscapeLiteralStar) {
   // "~*" should match the literal "*" only.
   const Value v = EvalSourceIn("=XLOOKUP(\"~*\", A1:A3, B1:B3, \"nf\", 2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsXLookup, WildcardEscapeLiteralMissesNonLiteralText) {
@@ -468,7 +468,7 @@ TEST(BuiltinsXLookup, WildcardEscapeLiteralQuestionReverseSearch) {
                  {Value::number(1.0), Value::number(2.0), Value::number(3.0)});
   const Value v = EvalSourceIn("=XLOOKUP(\"~?\", A1:A3, B1:B3, \"nf\", 2, -1)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsXLookup, SearchModeReverseDuplicates) {
@@ -602,9 +602,9 @@ TEST(BuiltinsXLookup, MultiColumnReturnSpillsMatchedRow) {
   EXPECT_EQ(v.as_array_rows(), 1U);
   EXPECT_EQ(v.as_array_cols(), 3U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 11.0);  // B2
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 12.0);  // C2
-  EXPECT_DOUBLE_EQ(cells[2].as_number(), 13.0);  // D2
+  EXPECT_EQ(cells[0].as_number(), 11.0);  // B2
+  EXPECT_EQ(cells[1].as_number(), 12.0);  // C2
+  EXPECT_EQ(cells[2].as_number(), 13.0);  // D2
 }
 
 TEST(BuiltinsXLookup, MultiRowReturnSpillsMatchedColumn) {
@@ -624,9 +624,9 @@ TEST(BuiltinsXLookup, MultiRowReturnSpillsMatchedColumn) {
   EXPECT_EQ(v.as_array_rows(), 3U);
   EXPECT_EQ(v.as_array_cols(), 1U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 102.0);  // row2 col B (match col=1)
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 202.0);  // row3 col B
-  EXPECT_DOUBLE_EQ(cells[2].as_number(), 302.0);  // row4 col B
+  EXPECT_EQ(cells[0].as_number(), 102.0);  // row2 col B (match col=1)
+  EXPECT_EQ(cells[1].as_number(), 202.0);  // row3 col B
+  EXPECT_EQ(cells[2].as_number(), 302.0);  // row4 col B
 }
 
 TEST(BuiltinsXLookup, MultiColumnReturnAxisMismatchIsValueError) {
@@ -678,7 +678,7 @@ TEST(BuiltinsXLookup, CrossSheetRanges) {
   wb.sheet(1).set_cell_value(2, 1, Value::number(3.0));
   const Value v = EvalSourceIn("=XLOOKUP(\"beta\", Data!A1:A3, Data!B1:B3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsXLookup, LookupValueErrorPropagates) {
@@ -719,7 +719,7 @@ TEST(BuiltinsXMatch, ExactNumeric) {
   wb.sheet(0).set_cell_value(2, 0, Value::number(30.0));
   const Value v = EvalSourceIn("=XMATCH(20, A1:A3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsXMatch, ArrayLookupValuePreservesShapeAndErrors) {
@@ -734,7 +734,7 @@ TEST(BuiltinsXMatch, ArrayLookupValuePreservesShapeAndErrors) {
   ASSERT_TRUE(vertical.is_array()) << vertical.debug_to_string();
   EXPECT_EQ(vertical.as_array_rows(), 3U);
   EXPECT_EQ(vertical.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(vertical.as_array_cells()[0].as_number(), 2.0);
+  EXPECT_EQ(vertical.as_array_cells()[0].as_number(), 2.0);
   ASSERT_TRUE(vertical.as_array_cells()[1].is_error());
   EXPECT_EQ(vertical.as_array_cells()[1].as_error(), ErrorCode::Div0);
   ASSERT_TRUE(vertical.as_array_cells()[2].is_error());
@@ -744,8 +744,8 @@ TEST(BuiltinsXMatch, ArrayLookupValuePreservesShapeAndErrors) {
   ASSERT_TRUE(literal.is_array()) << literal.debug_to_string();
   EXPECT_EQ(literal.as_array_rows(), 2U);
   EXPECT_EQ(literal.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(literal.as_array_cells()[0].as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(literal.as_array_cells()[1].as_number(), 1.0);
+  EXPECT_EQ(literal.as_array_cells()[0].as_number(), 3.0);
+  EXPECT_EQ(literal.as_array_cells()[1].as_number(), 1.0);
 }
 
 TEST(BuiltinsXMatch, ExactTextCaseInsensitive) {
@@ -754,7 +754,7 @@ TEST(BuiltinsXMatch, ExactTextCaseInsensitive) {
   wb.sheet(0).set_cell_value(1, 0, Value::text("Banana"));
   const Value v = EvalSourceIn("=XMATCH(\"APPLE\", A1:A2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsXMatch, SmallerBetweenPicksBelow) {
@@ -764,7 +764,7 @@ TEST(BuiltinsXMatch, SmallerBetweenPicksBelow) {
   wb.sheet(0).set_cell_value(2, 0, Value::number(30.0));
   const Value v = EvalSourceIn("=XMATCH(25, A1:A3, -1)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsXMatch, LargerBetweenPicksAbove) {
@@ -774,7 +774,7 @@ TEST(BuiltinsXMatch, LargerBetweenPicksAbove) {
   wb.sheet(0).set_cell_value(2, 0, Value::number(30.0));
   const Value v = EvalSourceIn("=XMATCH(25, A1:A3, 1)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsXMatch, WildcardMode) {
@@ -784,7 +784,7 @@ TEST(BuiltinsXMatch, WildcardMode) {
   wb.sheet(0).set_cell_value(2, 0, Value::text("apricot"));
   const Value v = EvalSourceIn("=XMATCH(\"ap*\", A1:A3, 2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsXMatch, ReverseSearchDuplicates) {
@@ -795,10 +795,10 @@ TEST(BuiltinsXMatch, ReverseSearchDuplicates) {
   wb.sheet(0).set_cell_value(3, 0, Value::number(30.0));
   const Value fwd = EvalSourceIn("=XMATCH(20, A1:A4, 0, 1)", wb, wb.sheet(0));
   ASSERT_TRUE(fwd.is_number());
-  EXPECT_DOUBLE_EQ(fwd.as_number(), 2.0);
+  EXPECT_EQ(fwd.as_number(), 2.0);
   const Value rev = EvalSourceIn("=XMATCH(20, A1:A4, 0, -1)", wb, wb.sheet(0));
   ASSERT_TRUE(rev.is_number());
-  EXPECT_DOUBLE_EQ(rev.as_number(), 3.0);
+  EXPECT_EQ(rev.as_number(), 3.0);
 }
 
 TEST(BuiltinsXMatch, OmittedModesUseDefaultAndExplicitReverseFindsLastDuplicate) {
@@ -808,10 +808,10 @@ TEST(BuiltinsXMatch, OmittedModesUseDefaultAndExplicitReverseFindsLastDuplicate)
   wb.sheet(0).set_cell_value(2, 0, Value::number(30.0));
   const Value default_search = EvalSourceIn("=XMATCH(20, A1:A3,,)", wb, wb.sheet(0));
   ASSERT_TRUE(default_search.is_number()) << default_search.debug_to_string();
-  EXPECT_DOUBLE_EQ(default_search.as_number(), 1.0);
+  EXPECT_EQ(default_search.as_number(), 1.0);
   const Value reverse_search = EvalSourceIn("=XMATCH(20, A1:A3,,-1)", wb, wb.sheet(0));
   ASSERT_TRUE(reverse_search.is_number()) << reverse_search.debug_to_string();
-  EXPECT_DOUBLE_EQ(reverse_search.as_number(), 2.0);
+  EXPECT_EQ(reverse_search.as_number(), 2.0);
 }
 
 TEST(BuiltinsXMatch, BinaryAscExactHit) {
@@ -822,7 +822,7 @@ TEST(BuiltinsXMatch, BinaryAscExactHit) {
   wb.sheet(0).set_cell_value(3, 0, Value::number(40.0));
   const Value v = EvalSourceIn("=XMATCH(30, A1:A4, 0, 2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsXMatch, BinaryDescExactHit) {
@@ -833,7 +833,7 @@ TEST(BuiltinsXMatch, BinaryDescExactHit) {
   wb.sheet(0).set_cell_value(3, 0, Value::number(10.0));
   const Value v = EvalSourceIn("=XMATCH(30, A1:A4, 0, -2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsXMatch, NoMatchIsNa) {
@@ -874,7 +874,7 @@ TEST(BuiltinsXMatch, CrossSheet) {
   wb.sheet(1).set_cell_value(2, 0, Value::text("gamma"));
   const Value v = EvalSourceIn("=XMATCH(\"gamma\", Data!A1:A3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsXMatch, ArityTooFewIsValueError) {
@@ -893,10 +893,10 @@ TEST(BuiltinsXMatch, RegexModeSearchesCellText) {
   Workbook wb = Workbook::create();
   wb.sheet(0).set_cell_value(0, 0, Value::text("xabcx"));
   wb.sheet(0).set_cell_value(1, 0, Value::text("abc"));
-  EXPECT_DOUBLE_EQ(EvalSourceIn("=XMATCH(\"a.c\",A1:A2,3)", wb, wb.sheet(0)).as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(EvalSourceIn("=XMATCH(\"^a.c$\",A1:A2,3)", wb, wb.sheet(0)).as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(EvalSourceIn("=XMATCH(\"b\",A1:A2,3,-1)", wb, wb.sheet(0)).as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(EvalSourceIn("=XMATCH(\"\",A1:A2,3)", wb, wb.sheet(0)).as_number(), 1.0);
+  EXPECT_EQ(EvalSourceIn("=XMATCH(\"a.c\",A1:A2,3)", wb, wb.sheet(0)).as_number(), 1.0);
+  EXPECT_EQ(EvalSourceIn("=XMATCH(\"^a.c$\",A1:A2,3)", wb, wb.sheet(0)).as_number(), 2.0);
+  EXPECT_EQ(EvalSourceIn("=XMATCH(\"b\",A1:A2,3,-1)", wb, wb.sheet(0)).as_number(), 2.0);
+  EXPECT_EQ(EvalSourceIn("=XMATCH(\"\",A1:A2,3)", wb, wb.sheet(0)).as_number(), 1.0);
   EXPECT_EQ(EvalSourceIn("=XMATCH(\"z\",A1:A2,3)", wb, wb.sheet(0)).as_error(), ErrorCode::NA);
   EXPECT_EQ(EvalSourceIn("=XMATCH(\"(\",A1:A2,3)", wb, wb.sheet(0)).as_error(), ErrorCode::Value);
 }
@@ -905,20 +905,20 @@ TEST(BuiltinsXMatch, RegexModeIsCaseSensitive) {
   Workbook wb = Workbook::create();
   wb.sheet(0).set_cell_value(0, 0, Value::text("ABC"));
   wb.sheet(0).set_cell_value(1, 0, Value::text("abc"));
-  EXPECT_DOUBLE_EQ(EvalSourceIn("=XMATCH(\"abc\",A1:A2,3)", wb, wb.sheet(0)).as_number(), 2.0);
+  EXPECT_EQ(EvalSourceIn("=XMATCH(\"abc\",A1:A2,3)", wb, wb.sheet(0)).as_number(), 2.0);
 }
 
 TEST(BuiltinsXMatch, RegexModeMatchesNumbersAndBooleansByText) {
   Workbook wb = Workbook::create();
   wb.sheet(0).set_cell_value(0, 0, Value::number(123.0));
   wb.sheet(0).set_cell_value(1, 0, Value::text("x123"));
-  EXPECT_DOUBLE_EQ(EvalSourceIn("=XMATCH(\"12\",A1:A2,3)", wb, wb.sheet(0)).as_number(), 1.0);
+  EXPECT_EQ(EvalSourceIn("=XMATCH(\"12\",A1:A2,3)", wb, wb.sheet(0)).as_number(), 1.0);
   wb.sheet(0).set_cell_value(0, 0, Value::text("x"));
   wb.sheet(0).set_cell_value(1, 0, Value::text("42"));
-  EXPECT_DOUBLE_EQ(EvalSourceIn("=XMATCH(42,A1:A2,3)", wb, wb.sheet(0)).as_number(), 2.0);
+  EXPECT_EQ(EvalSourceIn("=XMATCH(42,A1:A2,3)", wb, wb.sheet(0)).as_number(), 2.0);
   wb.sheet(0).set_cell_value(0, 0, Value::boolean(true));
   wb.sheet(0).set_cell_value(1, 0, Value::text("TRUE"));
-  EXPECT_DOUBLE_EQ(EvalSourceIn("=XMATCH(\"TRUE\",A1:A2,3)", wb, wb.sheet(0)).as_number(), 1.0);
+  EXPECT_EQ(EvalSourceIn("=XMATCH(\"TRUE\",A1:A2,3)", wb, wb.sheet(0)).as_number(), 1.0);
 }
 
 TEST(BuiltinsXLookup, RegexModeReturnsTheMatchedRow) {
@@ -927,7 +927,7 @@ TEST(BuiltinsXLookup, RegexModeReturnsTheMatchedRow) {
   wb.sheet(0).set_cell_value(1, 0, Value::text("abc"));
   wb.sheet(0).set_cell_value(0, 1, Value::number(1.0));
   wb.sheet(0).set_cell_value(1, 1, Value::number(2.0));
-  EXPECT_DOUBLE_EQ(EvalSourceIn("=XLOOKUP(\"a.c\",A1:A2,B1:B2,\"none\",3)", wb, wb.sheet(0)).as_number(), 1.0);
+  EXPECT_EQ(EvalSourceIn("=XLOOKUP(\"a.c\",A1:A2,B1:B2,\"none\",3)", wb, wb.sheet(0)).as_number(), 1.0);
   EXPECT_EQ(EvalSourceIn("=XLOOKUP(\"z\",A1:A2,B1:B2,,3)", wb, wb.sheet(0)).as_error(), ErrorCode::NA);
 }
 
@@ -958,7 +958,7 @@ void ExpectValueError(const std::string& formula) {
 void ExpectNumber(const std::string& formula, double want) {
   const Value v = RegexScan(formula);
   ASSERT_TRUE(v.is_number()) << formula << " -> " << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_number(), want) << formula;
+  EXPECT_EQ(v.as_number(), want) << formula;
 }
 
 TEST(BuiltinsXMatch, RegexExhaustionBeforeTheMatchIsValueError) {
@@ -1246,16 +1246,16 @@ TEST(BuiltinsXMatch, WildcardEscapeLiteralMissAndReverseHit) {
 
   const Value hit = EvalSource(R"(=XMATCH("~?",{"?";"x";"?"},2,-1))");
   ASSERT_TRUE(hit.is_number()) << hit.debug_to_string();
-  EXPECT_DOUBLE_EQ(hit.as_number(), 3.0);
+  EXPECT_EQ(hit.as_number(), 3.0);
 }
 
 TEST(BuiltinsXMatch, WildcardModeKeepsNonTextLookupKinds) {
   const Value number = EvalSource(R"(=XMATCH(0,{"text";0;FALSE},2))");
   ASSERT_TRUE(number.is_number());
-  EXPECT_DOUBLE_EQ(number.as_number(), 2.0);
+  EXPECT_EQ(number.as_number(), 2.0);
   const Value boolean = EvalSource(R"(=XMATCH(TRUE,{1;FALSE;TRUE},2,-1))");
   ASSERT_TRUE(boolean.is_number());
-  EXPECT_DOUBLE_EQ(boolean.as_number(), 3.0);
+  EXPECT_EQ(boolean.as_number(), 3.0);
 }
 
 TEST(BuiltinsXLookup, BinarySearchOnDuplicateRunLandsOnProbedEqual) {
@@ -1308,19 +1308,19 @@ TEST(XlookupRecalc, NonHitReturnCellChangeRecalcsTheLookup) {
     return cell == nullptr ? Value::blank() : cell->cached_value;
   };
   ASSERT_TRUE(d1().is_number());
-  EXPECT_DOUBLE_EQ(d1().as_number(), 2.0);
+  EXPECT_EQ(d1().as_number(), 2.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 2U, 1U, Value::number(30.0))));
   const auto non_hit = wb.recalc(default_registry());
   ASSERT_TRUE(static_cast<bool>(non_hit));
   EXPECT_EQ(non_hit.value().cells_evaluated, 1U);
-  EXPECT_DOUBLE_EQ(d1().as_number(), 2.0);
+  EXPECT_EQ(d1().as_number(), 2.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 1U, 0U, Value::text("x"))));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 2U, 0U, Value::text("b"))));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
   ASSERT_TRUE(d1().is_number());
-  EXPECT_DOUBLE_EQ(d1().as_number(), 30.0);
+  EXPECT_EQ(d1().as_number(), 30.0);
 }
 
 }  // namespace

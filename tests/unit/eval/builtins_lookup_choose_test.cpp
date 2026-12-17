@@ -65,14 +65,14 @@ TEST(BuiltinsChoose, ChosenArgIsCellRef) {
   wb.sheet(0).set_cell_value(2, 0, Value::number(33.0));
   const Value v = EvalSourceIn("=CHOOSE(3, A1, A2, A3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 33.0);
+  EXPECT_EQ(v.as_number(), 33.0);
 }
 
 TEST(BuiltinsChoose, LargeArity) {
   // Ten values; pick the 7th.
   const Value v = EvalSource("=CHOOSE(7, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 7.0);
+  EXPECT_EQ(v.as_number(), 7.0);
 }
 
 TEST(BuiltinsChoose, UnselectedArgNotEvaluated) {
@@ -98,10 +98,10 @@ TEST(BuiltinsChoose, ArrayIndexSelectsScalarBranches) {
   const Value v = EvalSourceIn("=CHOOSE(A1:B2,10,20)", wb, wb.sheet(0));
   ExpectArrayShape(v, 2U, 2U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 10.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 20.0);
-  EXPECT_DOUBLE_EQ(cells[2].as_number(), 20.0);
-  EXPECT_DOUBLE_EQ(cells[3].as_number(), 10.0);
+  EXPECT_EQ(cells[0].as_number(), 10.0);
+  EXPECT_EQ(cells[1].as_number(), 20.0);
+  EXPECT_EQ(cells[2].as_number(), 20.0);
+  EXPECT_EQ(cells[3].as_number(), 10.0);
 }
 
 TEST(BuiltinsChoose, HorizontalIndexTilesVerticalBranches) {
@@ -115,10 +115,10 @@ TEST(BuiltinsChoose, HorizontalIndexTilesVerticalBranches) {
   const Value v = EvalSourceIn("=CHOOSE(A1:B1,D1:D2,E1:E2)", wb, wb.sheet(0));
   ExpectArrayShape(v, 2U, 2U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 11.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 21.0);
-  EXPECT_DOUBLE_EQ(cells[2].as_number(), 12.0);
-  EXPECT_DOUBLE_EQ(cells[3].as_number(), 22.0);
+  EXPECT_EQ(cells[0].as_number(), 11.0);
+  EXPECT_EQ(cells[1].as_number(), 21.0);
+  EXPECT_EQ(cells[2].as_number(), 12.0);
+  EXPECT_EQ(cells[3].as_number(), 22.0);
 }
 
 TEST(BuiltinsChoose, VerticalIndexTilesHorizontalBranches) {
@@ -132,10 +132,10 @@ TEST(BuiltinsChoose, VerticalIndexTilesHorizontalBranches) {
   const Value v = EvalSourceIn("=CHOOSE(A1:A2,D1:E1,F1:G1)", wb, wb.sheet(0));
   ExpectArrayShape(v, 2U, 2U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 11.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 12.0);
-  EXPECT_DOUBLE_EQ(cells[2].as_number(), 21.0);
-  EXPECT_DOUBLE_EQ(cells[3].as_number(), 22.0);
+  EXPECT_EQ(cells[0].as_number(), 11.0);
+  EXPECT_EQ(cells[1].as_number(), 12.0);
+  EXPECT_EQ(cells[2].as_number(), 21.0);
+  EXPECT_EQ(cells[3].as_number(), 22.0);
 }
 
 TEST(BuiltinsChoose, ArrayIndexUsesSelectedBranchShape) {
@@ -147,7 +147,7 @@ TEST(BuiltinsChoose, ArrayIndexUsesSelectedBranchShape) {
   const Value v = EvalSourceIn("=CHOOSE(A1:B1,9,D1:D2)", wb, wb.sheet(0));
   ExpectArrayShape(v, 2U, 2U);
   for (std::uint32_t i = 0; i < 4U; ++i) {
-    EXPECT_DOUBLE_EQ(v.as_array_cells()[i].as_number(), 9.0);
+    EXPECT_EQ(v.as_array_cells()[i].as_number(), 9.0);
   }
 }
 
@@ -162,10 +162,10 @@ TEST(BuiltinsChoose, UnequalBranchShapesBroadcastShortAxes) {
   const Value v = EvalSourceIn("=CHOOSE(A1:B1,D1:D2,E1:F1)", wb, wb.sheet(0));
   ExpectArrayShape(v, 2U, 2U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 11.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 22.0);
-  EXPECT_DOUBLE_EQ(cells[2].as_number(), 12.0);
-  EXPECT_DOUBLE_EQ(cells[3].as_number(), 22.0);
+  EXPECT_EQ(cells[0].as_number(), 11.0);
+  EXPECT_EQ(cells[1].as_number(), 22.0);
+  EXPECT_EQ(cells[2].as_number(), 12.0);
+  EXPECT_EQ(cells[3].as_number(), 22.0);
 }
 
 TEST(BuiltinsChoose, ArrayIndexSelectedBranchErrorIsLaneLocal) {
@@ -174,7 +174,7 @@ TEST(BuiltinsChoose, ArrayIndexSelectedBranchErrorIsLaneLocal) {
   wb.sheet(0).set_cell_value(0, 1, Value::number(2.0));
   const Value v = EvalSourceIn("=CHOOSE(A1:B1,10,1/0)", wb, wb.sheet(0));
   ExpectArrayShape(v, 1U, 2U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 10.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 10.0);
   ASSERT_TRUE(v.as_array_cells()[1].is_error());
   EXPECT_EQ(v.as_array_cells()[1].as_error(), ErrorCode::Div0);
 }
@@ -184,11 +184,11 @@ TEST(BuiltinsChoose, ArrayIndexDecodesEachLane) {
   const Value v = EvalSource("=CHOOSE({1,\"2\",#N/A,2.9,0},10,{20,21,22,23,24})");
   ExpectArrayShape(v, 1U, 5U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 10.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 21.0);
+  EXPECT_EQ(cells[0].as_number(), 10.0);
+  EXPECT_EQ(cells[1].as_number(), 21.0);
   ASSERT_TRUE(cells[2].is_error());
   EXPECT_EQ(cells[2].as_error(), ErrorCode::NA);
-  EXPECT_DOUBLE_EQ(cells[3].as_number(), 23.0);
+  EXPECT_EQ(cells[3].as_number(), 23.0);
   ASSERT_TRUE(cells[4].is_error());
   EXPECT_EQ(cells[4].as_error(), ErrorCode::Value);
 }
@@ -197,8 +197,8 @@ TEST(BuiltinsChoose, ArrayIndexShorterThanBranchIsLaneLocalNa) {
   const Value v = EvalSource("=CHOOSE({1,2},{5,6,7},8)");
   ExpectArrayShape(v, 1U, 3U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 5.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 8.0);
+  EXPECT_EQ(cells[0].as_number(), 5.0);
+  EXPECT_EQ(cells[1].as_number(), 8.0);
   ASSERT_TRUE(cells[2].is_error());
   EXPECT_EQ(cells[2].as_error(), ErrorCode::NA);
 }
@@ -209,11 +209,11 @@ TEST(BuiltinsChoose, ArraySelectorReferenceBlankCountsInCountA) {
   wb.sheet(0).set_cell_value(2, 0, Value::number(1.0));
   const Value v = EvalSourceIn("=COUNTA(CHOOSE(SEQUENCE(1),A1:A3))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 
   const Value scalar = EvalSourceIn("=COUNTA(CHOOSE(1,A1:A3))", wb, wb.sheet(0));
   ASSERT_TRUE(scalar.is_number());
-  EXPECT_DOUBLE_EQ(scalar.as_number(), 2.0);
+  EXPECT_EQ(scalar.as_number(), 2.0);
 }
 
 TEST(BuiltinsChoose, ArraySelectorReferenceBlankCountsAndNestedIsBlank) {
@@ -223,7 +223,7 @@ TEST(BuiltinsChoose, ArraySelectorReferenceBlankCountsAndNestedIsBlank) {
 
   const Value count = EvalSourceIn("=COUNT(CHOOSE(SEQUENCE(1),A1:A3))", wb, wb.sheet(0));
   ASSERT_TRUE(count.is_number());
-  EXPECT_DOUBLE_EQ(count.as_number(), 2.0);
+  EXPECT_EQ(count.as_number(), 2.0);
 
   const Value blank = EvalSourceIn("=ISBLANK(INDEX(CHOOSE(SEQUENCE(1),A1:A3),2,1))", wb, wb.sheet(0));
   ASSERT_TRUE(blank.is_boolean());
@@ -245,7 +245,7 @@ TEST(BuiltinsChoose, ArraySelectorRangeExpanderEvaluatesIndexOnce) {
   g_tick_array_calls = nullptr;
 
   ASSERT_TRUE(value.is_number());
-  EXPECT_DOUBLE_EQ(value.as_number(), 3.0);
+  EXPECT_EQ(value.as_number(), 3.0);
   EXPECT_EQ(calls, 1U);
 }
 
@@ -258,7 +258,7 @@ TEST(BuiltinsChoose, ChooseAsRangeProducerInSumPicksMiddleRange) {
   // Picks A1:A3 -> 10 + 20 + 30 = 60.
   const Value v = EvalSourceIn("=SUM(CHOOSE(2, A1:A2, A1:A3, A1:A4))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 60.0);
+  EXPECT_EQ(v.as_number(), 60.0);
 }
 
 TEST(BuiltinsChoose, ChooseAsRangeProducerInAverage) {
@@ -268,7 +268,7 @@ TEST(BuiltinsChoose, ChooseAsRangeProducerInAverage) {
   // CHOOSE(1, A1:A2, ...) -> AVERAGE(10, 20) = 15.
   const Value v = EvalSourceIn("=AVERAGE(CHOOSE(1, A1:A2, A1:A3))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 15.0);
+  EXPECT_EQ(v.as_number(), 15.0);
 }
 
 TEST(BuiltinsChoose, ChooseAsRangeProducerSkipsTextInSum) {
@@ -280,7 +280,7 @@ TEST(BuiltinsChoose, ChooseAsRangeProducerSkipsTextInSum) {
   // skipped per range-provenance filter.
   const Value v = EvalSourceIn("=SUM(CHOOSE(2, A1:A2, A1:A3, A1:A4))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 68.0);
+  EXPECT_EQ(v.as_number(), 68.0);
 }
 
 TEST(BuiltinsChoose, ChooseScalarChildIsTreatedAsOneCellRange) {
@@ -292,10 +292,10 @@ TEST(BuiltinsChoose, ChooseScalarChildIsTreatedAsOneCellRange) {
   wb.sheet(0).set_cell_value(1, 0, Value::number(2.0));
   const Value scalar = EvalSourceIn("=SUM(CHOOSE(1, 7, A1:A2))", wb, wb.sheet(0));
   ASSERT_TRUE(scalar.is_number());
-  EXPECT_DOUBLE_EQ(scalar.as_number(), 7.0);
+  EXPECT_EQ(scalar.as_number(), 7.0);
   const Value range = EvalSourceIn("=SUM(CHOOSE(2, 7, A1:A2))", wb, wb.sheet(0));
   ASSERT_TRUE(range.is_number());
-  EXPECT_DOUBLE_EQ(range.as_number(), 3.0);
+  EXPECT_EQ(range.as_number(), 3.0);
 }
 
 TEST(BuiltinsChoose, ChooseOutOfRangeIndexIsValueError) {
@@ -333,7 +333,7 @@ TEST(BuiltinsChoose, ChooseNestedRecurses) {
   // SUM(A1:A3) = 60.
   const Value v = EvalSourceIn("=SUM(CHOOSE(2, A1:A2, CHOOSE(1, A1:A3, A1:A4)))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 60.0);
+  EXPECT_EQ(v.as_number(), 60.0);
 }
 
 }  // namespace

@@ -223,7 +223,7 @@ TEST(IterativeSolverThread, MixedIterativeAndAcyclicWorkbookTSanClean) {
 
   Value a3 = StoredValue(wb, 0, 2, 0);
   ASSERT_TRUE(a3.is_number());
-  EXPECT_DOUBLE_EQ(a3.as_number(), 20.0);
+  EXPECT_EQ(a3.as_number(), 20.0);
   Value b1 = StoredValue(wb, 0, 0, 1);
   ASSERT_TRUE(b1.is_number());
   // Fixed point of B1 = (B2+8)/2, B2 = (B1+12)/2 is B1 = 28/3 = 9.333,

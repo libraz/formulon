@@ -65,14 +65,14 @@ TEST(BuiltinsPercentileExc, Q1OnTenValues) {
   // r = xs[1] + 0.75 * (xs[2] - xs[1]) = 2 + 0.75 * (3 - 2) = 2.75.
   const Value v = EvalSource("=PERCENTILE.EXC({1;2;3;4;5;6;7;8;9;10}, 0.25)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.75);
+  EXPECT_EQ(v.as_number(), 2.75);
 }
 
 TEST(BuiltinsPercentileExc, MedianOnTenValues) {
   // n=10, k=0.5, pos = 5.5, idx=5, frac=0.5. r = 5 + 0.5 * (6 - 5) = 5.5.
   const Value v = EvalSource("=PERCENTILE.EXC({1;2;3;4;5;6;7;8;9;10}, 0.5)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 5.5);
+  EXPECT_EQ(v.as_number(), 5.5);
 }
 
 TEST(BuiltinsPercentileExc, OppositeExtremeEndpointsOverflowTheSpan) {
@@ -85,14 +85,14 @@ TEST(BuiltinsPercentileExc, Q3OnTenValues) {
   // n=10, k=0.75, pos = 8.25, idx=8, frac=0.25. r = 8 + 0.25 * (9 - 8) = 8.25.
   const Value v = EvalSource("=PERCENTILE.EXC({1;2;3;4;5;6;7;8;9;10}, 0.75)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 8.25);
+  EXPECT_EQ(v.as_number(), 8.25);
 }
 
 TEST(BuiltinsPercentileExc, MedianOnThreeValuesLandsOnIndex) {
   // n=3, k=0.5, pos = 0.5 * 4 = 2.0, idx=2, frac=0. r = xs[1] = 20.
   const Value v = EvalSource("=PERCENTILE.EXC({10;20;30}, 0.5)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 20.0);
+  EXPECT_EQ(v.as_number(), 20.0);
 }
 
 TEST(BuiltinsPercentileExc, BoundaryLowerIsInclusive) {
@@ -102,7 +102,7 @@ TEST(BuiltinsPercentileExc, BoundaryLowerIsInclusive) {
   // "If k is less than 1/(n + 1) or greater than n/(n + 1), returns #NUM!".
   const Value v = EvalSource("=PERCENTILE.EXC({10;20;30}, 0.25)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 10.0);
+  EXPECT_EQ(v.as_number(), 10.0);
 }
 
 TEST(BuiltinsPercentileExc, KBelowLowerBoundaryIsNum) {
@@ -138,7 +138,7 @@ TEST(BuiltinsPercentileExc, RangeAndScalarK) {
   }
   const Value v = EvalSourceIn("=PERCENTILE.EXC(A1:A10, 0.5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 5.5);
+  EXPECT_EQ(v.as_number(), 5.5);
 }
 
 // ---------------------------------------------------------------------------
@@ -149,19 +149,19 @@ TEST(BuiltinsQuartileExc, Q1MatchesPercentileExcQuarter) {
   // quart=1 -> k=0.25 -> pos=0.25*11=2.75, idx=2, frac=0.75 -> 2 + 0.75 = 2.75.
   const Value v = EvalSource("=QUARTILE.EXC({1;2;3;4;5;6;7;8;9;10}, 1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.75);
+  EXPECT_EQ(v.as_number(), 2.75);
 }
 
 TEST(BuiltinsQuartileExc, Q2MatchesMedian) {
   const Value v = EvalSource("=QUARTILE.EXC({1;2;3;4;5;6;7;8;9;10}, 2)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 5.5);
+  EXPECT_EQ(v.as_number(), 5.5);
 }
 
 TEST(BuiltinsQuartileExc, Q3MatchesPercentileExcThreeQuarters) {
   const Value v = EvalSource("=QUARTILE.EXC({1;2;3;4;5;6;7;8;9;10}, 3)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 8.25);
+  EXPECT_EQ(v.as_number(), 8.25);
 }
 
 TEST(BuiltinsQuartileExc, QZeroIsNum) {
@@ -182,7 +182,7 @@ TEST(BuiltinsQuartileExc, QFractionalTruncatesTowardZero) {
   // Excel truncates a fractional quart toward zero: 1.5 -> Q1 -> PERCENTILE.EXC(., 0.25).
   const Value v = EvalSource("=QUARTILE.EXC({1;2;3;4;5}, 1.5)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.5);
+  EXPECT_EQ(v.as_number(), 1.5);
 }
 
 TEST(BuiltinsQuartileExc, EmptyNumericSliceIsNum) {

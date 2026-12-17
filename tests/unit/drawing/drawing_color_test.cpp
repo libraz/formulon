@@ -92,7 +92,7 @@ TEST(DrawingColor, ReadsOnlyTheTintForms) {
   const auto alpha = ReadTheme("val=\"tx2\"><a:lumMod val=\"75000\"/><a:alpha val=\"20000\"/></a:schemeClr>");
   ASSERT_TRUE(alpha.has_value());
   EXPECT_EQ(alpha->theme, 3U);
-  EXPECT_DOUBLE_EQ(alpha->tint, -0.25);
+  EXPECT_EQ(alpha->tint, -0.25);
 }
 
 TEST(DrawingColor, RemappedMapWithholdsBaseColours) {

@@ -485,7 +485,7 @@ TEST(ImplicitIntersection, ArrayLiteralCollapsesToTopLeft) {
   Workbook wb = Workbook::create();
   const Value value = EvalSourceAt("=@{1,2;3,4}", wb, wb.sheet(0), 0U, 0U);
   ASSERT_TRUE(value.is_number());
-  EXPECT_DOUBLE_EQ(value.as_number(), 1.0);
+  EXPECT_EQ(value.as_number(), 1.0);
 }
 
 TEST(ImplicitIntersection, ArrayLiteralSpillsAndBroadcastsOutsideAt) {

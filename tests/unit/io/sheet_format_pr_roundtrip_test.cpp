@@ -51,10 +51,10 @@ TEST(SheetFormatPrRoundTrip, AllAttributesSurviveSaveAndLoad) {
   ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
   const SheetFormatDefaults& out = read_or.value().workbook.sheet(0).format_defaults();
   EXPECT_TRUE(out.has_default_row_height);
-  EXPECT_DOUBLE_EQ(out.default_row_height, 15.75);
+  EXPECT_EQ(out.default_row_height, 15.75);
   EXPECT_TRUE(out.has_default_col_width);
-  EXPECT_DOUBLE_EQ(out.default_col_width, 9.5);
-  EXPECT_DOUBLE_EQ(out.base_col_width, 10.0);
+  EXPECT_EQ(out.default_col_width, 9.5);
+  EXPECT_EQ(out.base_col_width, 10.0);
   EXPECT_TRUE(out.custom_height);
   EXPECT_TRUE(out.zero_height);
   EXPECT_TRUE(out.thick_top);

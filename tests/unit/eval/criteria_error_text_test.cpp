@@ -63,7 +63,7 @@ Workbook ErrorColumnWithTextWorkbook() {
 
 void ExpectNumber(const Value& v, double expected) {
   ASSERT_TRUE(v.is_number()) << "kind=" << static_cast<int>(v.kind());
-  EXPECT_DOUBLE_EQ(v.as_number(), expected);
+  EXPECT_EQ(v.as_number(), expected);
 }
 
 TEST(CriteriaErrorText, CountIfBareErrorTextCountsThatError) {

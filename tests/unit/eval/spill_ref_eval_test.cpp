@@ -98,7 +98,7 @@ TEST(SpillRefEval, SumOverSpillRef) {
   Arena eval_arena;
   const Value v = EvalUnder("=SUM(A1#)", &parse_arena, &eval_arena, ctx);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 60.0);
+  EXPECT_EQ(v.as_number(), 60.0);
 }
 
 TEST(SpillRefEval, SpillRefArithmeticOnOneCellSpillsIsAScalar) {
@@ -116,7 +116,7 @@ TEST(SpillRefEval, SpillRefArithmeticOnOneCellSpillsIsAScalar) {
   Arena eval_arena;
   const Value v = EvalUnder("=A1#+B1#", &parse_arena, &eval_arena, ctx);
   ASSERT_TRUE(v.is_number()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_number(), 50.0);
+  EXPECT_EQ(v.as_number(), 50.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -149,9 +149,9 @@ TEST(SpillRefBroadcast, EqualShapeArraysAddCellwise) {
   ASSERT_EQ(v.as_array_rows(), 3U);
   ASSERT_EQ(v.as_array_cols(), 1U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 11.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 22.0);
-  EXPECT_DOUBLE_EQ(cells[2].as_number(), 33.0);
+  EXPECT_EQ(cells[0].as_number(), 11.0);
+  EXPECT_EQ(cells[1].as_number(), 22.0);
+  EXPECT_EQ(cells[2].as_number(), 33.0);
 }
 
 TEST(SpillRefBroadcast, ScalarOnRightBroadcastsAcrossArray) {
@@ -170,9 +170,9 @@ TEST(SpillRefBroadcast, ScalarOnRightBroadcastsAcrossArray) {
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), 3U);
   ASSERT_EQ(v.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 11.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 21.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[2].as_number(), 31.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 11.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 21.0);
+  EXPECT_EQ(v.as_array_cells()[2].as_number(), 31.0);
 }
 
 TEST(SpillRefBroadcast, ScalarOnLeftBroadcastsAcrossArray) {
@@ -191,9 +191,9 @@ TEST(SpillRefBroadcast, ScalarOnLeftBroadcastsAcrossArray) {
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), 3U);
   ASSERT_EQ(v.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 20.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 40.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[2].as_number(), 60.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 20.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 40.0);
+  EXPECT_EQ(v.as_array_cells()[2].as_number(), 60.0);
 }
 
 TEST(SpillRefBroadcast, ShapeMismatchPadsWithNA) {
@@ -221,8 +221,8 @@ TEST(SpillRefBroadcast, ShapeMismatchPadsWithNA) {
     ASSERT_TRUE(v.is_array()) << "profile mac=" << mac;
     ASSERT_EQ(v.as_array_rows(), 3U);
     ASSERT_EQ(v.as_array_cols(), 1U);
-    EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 11.0);
-    EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 22.0);
+    EXPECT_EQ(v.as_array_cells()[0].as_number(), 11.0);
+    EXPECT_EQ(v.as_array_cells()[1].as_number(), 22.0);
     ASSERT_TRUE(v.as_array_cells()[2].is_error());
     EXPECT_EQ(v.as_array_cells()[2].as_error(), ErrorCode::NA);
   }
@@ -245,9 +245,9 @@ TEST(SpillRefBroadcast, UnaryMinusBroadcastsAcrossArray) {
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), 3U);
   ASSERT_EQ(v.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), -10.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), -20.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[2].as_number(), -30.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), -10.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), -20.0);
+  EXPECT_EQ(v.as_array_cells()[2].as_number(), -30.0);
 }
 
 TEST(SpillRefBroadcast, ConcatBroadcastsAcrossArray) {
@@ -310,10 +310,10 @@ TEST(SpillRefBroadcast, PerCellErrorPropagatesPerCell) {
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), 3U);
   ASSERT_EQ(v.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 11.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 11.0);
   ASSERT_TRUE(v.as_array_cells()[1].is_error());
   EXPECT_EQ(v.as_array_cells()[1].as_error(), ErrorCode::Div0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[2].as_number(), 31.0);
+  EXPECT_EQ(v.as_array_cells()[2].as_number(), 31.0);
 }
 
 TEST(SpillRefBroadcast, ArrayMinusArrayBroadcastsViaSubtraction) {
@@ -330,8 +330,8 @@ TEST(SpillRefBroadcast, ArrayMinusArrayBroadcastsViaSubtraction) {
   Arena eval_arena;
   const Value v = EvalUnder("=A1#-B1#", &parse_arena, &eval_arena, ctx);
   ASSERT_TRUE(v.is_array());
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 60.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 30.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 60.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 30.0);
 }
 
 TEST(SpillRefEval, SpillRefAnchorOnPhantomReturnsRef) {
@@ -412,7 +412,7 @@ TEST(SpillRefLet, SumOverLetBoundSpill) {
   Arena eval_arena;
   const Value v = EvalUnder("=LET(s, A1#, SUM(s))", &parse_arena, &eval_arena, ctx);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 60.0);
+  EXPECT_EQ(v.as_number(), 60.0);
 }
 
 TEST(SpillRefLet, BroadcastOverLetBoundSpill) {
@@ -433,9 +433,9 @@ TEST(SpillRefLet, BroadcastOverLetBoundSpill) {
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), 3U);
   ASSERT_EQ(v.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 11.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 21.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[2].as_number(), 31.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 11.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 21.0);
+  EXPECT_EQ(v.as_array_cells()[2].as_number(), 31.0);
 }
 
 TEST(SpillRefLet, CountIfOverLetBoundSpill) {
@@ -455,7 +455,7 @@ TEST(SpillRefLet, CountIfOverLetBoundSpill) {
   Arena eval_arena;
   const Value v = EvalUnder("=LET(s, A1#, COUNTIF(s, \">=20\"))", &parse_arena, &eval_arena, ctx);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(SpillRefLet, TransitiveLetBindingPreservesShape) {
@@ -474,7 +474,7 @@ TEST(SpillRefLet, TransitiveLetBindingPreservesShape) {
   Arena eval_arena;
   const Value v = EvalUnder("=LET(s, A1#, t, s, SUM(t))", &parse_arena, &eval_arena, ctx);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 60.0);
+  EXPECT_EQ(v.as_number(), 60.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -501,9 +501,9 @@ TEST(AnchorArrayLazy, RefOverCommittedSpill) {
   EXPECT_EQ(v.as_array_rows(), 3U);
   EXPECT_EQ(v.as_array_cols(), 1U);
   const Value* read_cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(read_cells[0].as_number(), 10.0);
-  EXPECT_DOUBLE_EQ(read_cells[1].as_number(), 20.0);
-  EXPECT_DOUBLE_EQ(read_cells[2].as_number(), 30.0);
+  EXPECT_EQ(read_cells[0].as_number(), 10.0);
+  EXPECT_EQ(read_cells[1].as_number(), 20.0);
+  EXPECT_EQ(read_cells[2].as_number(), 30.0);
 }
 
 TEST(AnchorArrayLazy, BareNameWithoutXlfnPrefix) {
@@ -523,7 +523,7 @@ TEST(AnchorArrayLazy, BareNameWithoutXlfnPrefix) {
   ASSERT_TRUE(v.is_array());
   EXPECT_EQ(v.as_array_rows(), 1U);
   EXPECT_EQ(v.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 7.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 7.0);
 }
 
 TEST(AnchorArrayLazy, NoSpillReturnsRef) {
@@ -558,7 +558,7 @@ TEST(AnchorArrayLazy, SumOverAnchorArray) {
   Arena eval_arena;
   const Value v = EvalUnder("=SUM(_xlfn.ANCHORARRAY(A1))", &parse_arena, &eval_arena, ctx);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 60.0);
+  EXPECT_EQ(v.as_number(), 60.0);
 }
 
 TEST(AnchorArrayLazy, RowsColumnsOverAnchorArrayUseSpillShape) {
@@ -575,13 +575,13 @@ TEST(AnchorArrayLazy, RowsColumnsOverAnchorArrayUseSpillShape) {
   Arena rows_eval_arena;
   const Value rows = EvalUnder("=ROWS(_xlfn.ANCHORARRAY(A1))", &rows_parse_arena, &rows_eval_arena, ctx);
   ASSERT_TRUE(rows.is_number()) << rows.debug_to_string();
-  EXPECT_DOUBLE_EQ(rows.as_number(), 3.0);
+  EXPECT_EQ(rows.as_number(), 3.0);
 
   Arena cols_parse_arena;
   Arena cols_eval_arena;
   const Value cols = EvalUnder("=COLUMNS(_xlfn.ANCHORARRAY(A1))", &cols_parse_arena, &cols_eval_arena, ctx);
   ASSERT_TRUE(cols.is_number()) << cols.debug_to_string();
-  EXPECT_DOUBLE_EQ(cols.as_number(), 2.0);
+  EXPECT_EQ(cols.as_number(), 2.0);
 }
 
 TEST(AnchorArrayLazy, SumOverSequenceCallFlattens) {
@@ -598,7 +598,7 @@ TEST(AnchorArrayLazy, SumOverSequenceCallFlattens) {
   const EvalContext ctx = test::mac_context(wb, sheet, state);
   const Value v = EvalUnder("=SUM(SEQUENCE(3))", &parse_arena, &eval_arena, ctx);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 6.0);
+  EXPECT_EQ(v.as_number(), 6.0);
 }
 
 TEST(AnchorArrayLazy, NestedOffsetCallResolvesAnchor) {
@@ -619,7 +619,7 @@ TEST(AnchorArrayLazy, NestedOffsetCallResolvesAnchor) {
   Arena eval_arena;
   const Value v = EvalUnder("=SUM(_xlfn.ANCHORARRAY(OFFSET(A1, 1, 1)))", &parse_arena, &eval_arena, ctx);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1315.0);
+  EXPECT_EQ(v.as_number(), 1315.0);
 }
 
 TEST(AnchorArrayLazy, WrongArityIsValueError) {

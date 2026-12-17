@@ -135,7 +135,7 @@ TEST(PivotEvaluator, LabelContainsFilterDropsRecords) {
 
   ASSERT_EQ(r.rows.size(), 1U);
   EXPECT_EQ(r.rows[0].label, "South");
-  EXPECT_DOUBLE_EQ(r.values[0][0][0].as_number(), 500.0);  // 200 + 300
+  EXPECT_EQ(r.values[0][0][0].as_number(), 500.0);  // 200 + 300
 }
 
 TEST(PivotEvaluator, LabelBeginsWithFilterDropsRecords) {
@@ -169,7 +169,7 @@ TEST(PivotEvaluator, AuthoredCaptionEqualFilterDropsRecords) {
 
   ASSERT_EQ(r.rows.size(), 1U);
   EXPECT_EQ(r.rows[0].label, "North");
-  EXPECT_DOUBLE_EQ(r.values[0][0][0].as_number(), 175.0);  // 100 + 50 + 25
+  EXPECT_EQ(r.values[0][0][0].as_number(), 175.0);  // 100 + 50 + 25
 }
 
 TEST(PivotEvaluator, AuthoredCaptionFilterIgnoresCase) {
@@ -396,14 +396,14 @@ TEST(PivotEvaluatorCaptionFilter, WildcardOperandsOrderByTheMatch) {
       {FilterType::LabelContains, "*", 1050.0},
   };
   for (const Case& c : cases) {
-    EXPECT_DOUBLE_EQ(surviving_fruit_total(decoded_filter(0, c.type, std::string(c.operand))), c.total) << c.operand;
+    EXPECT_EQ(surviving_fruit_total(decoded_filter(0, c.type, std::string(c.operand))), c.total) << c.operand;
   }
-  EXPECT_DOUBLE_EQ(
+  EXPECT_EQ(
       surviving_fruit_total(decoded_filter(0, FilterType::LabelBetween, std::string("Apricot"), std::string("Cherry"))),
       900.0);
-  EXPECT_DOUBLE_EQ(surviving_fruit_total(
-                       decoded_filter(0, FilterType::LabelNotBetween, std::string("Apricot"), std::string("Cherry"))),
-                   150.0);
+  EXPECT_EQ(surviving_fruit_total(
+                decoded_filter(0, FilterType::LabelNotBetween, std::string("Apricot"), std::string("Cherry"))),
+            150.0);
 }
 
 // Numeric labels compare as numbers against a numeric operand.
@@ -426,12 +426,12 @@ TEST(PivotEvaluatorCaptionFilter, NumericLabelsCompareAsNumbers) {
     EXPECT_TRUE(static_cast<bool>(r_or));
     return r_or && r_or.value().grand_total.is_number() ? r_or.value().grand_total.as_number() : 0.0;
   };
-  EXPECT_DOUBLE_EQ(total(decoded_filter(0, FilterType::LabelGreaterThan, std::string("3"))), 250.0);
-  EXPECT_DOUBLE_EQ(total(decoded_filter(0, FilterType::LabelBetween, std::string("2"), std::string("4"))), 900.0);
-  EXPECT_DOUBLE_EQ(total(decoded_filter(0, FilterType::LabelEqual, std::string("10"))), 50.0);
-  EXPECT_DOUBLE_EQ(total(decoded_filter(0, FilterType::LabelLessThan, std::string("3"))), 400.0);
-  EXPECT_DOUBLE_EQ(total(decoded_filter(0, FilterType::LabelGreaterThanOrEqual, std::string("10"))), 50.0);
-  EXPECT_DOUBLE_EQ(total(decoded_filter(0, FilterType::LabelBeginsWith, std::string("1"))), 150.0);
+  EXPECT_EQ(total(decoded_filter(0, FilterType::LabelGreaterThan, std::string("3"))), 250.0);
+  EXPECT_EQ(total(decoded_filter(0, FilterType::LabelBetween, std::string("2"), std::string("4"))), 900.0);
+  EXPECT_EQ(total(decoded_filter(0, FilterType::LabelEqual, std::string("10"))), 50.0);
+  EXPECT_EQ(total(decoded_filter(0, FilterType::LabelLessThan, std::string("3"))), 400.0);
+  EXPECT_EQ(total(decoded_filter(0, FilterType::LabelGreaterThanOrEqual, std::string("10"))), 50.0);
+  EXPECT_EQ(total(decoded_filter(0, FilterType::LabelBeginsWith, std::string("1"))), 150.0);
 }
 
 // A numeric label orders before a text operand that does not read as a number;
@@ -456,13 +456,13 @@ TEST(PivotEvaluatorCaptionFilter, NumericLabelsOrderBeforeTextOperands) {
     EXPECT_TRUE(static_cast<bool>(r_or));
     return r_or && r_or.value().grand_total.is_number() ? r_or.value().grand_total.as_number() : 0.0;
   };
-  EXPECT_DOUBLE_EQ(total(decoded_filter(0, FilterType::LabelGreaterThan, std::string("3"))), 250.0);
-  EXPECT_DOUBLE_EQ(total(decoded_filter(0, FilterType::LabelGreaterThan, std::string("abc"))), 0.0);
-  EXPECT_DOUBLE_EQ(total(decoded_filter(0, FilterType::LabelGreaterThanOrEqual, std::string("abc"))), 0.0);
-  EXPECT_DOUBLE_EQ(total(decoded_filter(0, FilterType::LabelLessThan, std::string("abc"))), 1050.0);
-  EXPECT_DOUBLE_EQ(total(decoded_filter(0, FilterType::LabelLessThanOrEqual, std::string("abc"))), 1050.0);
-  EXPECT_DOUBLE_EQ(total(decoded_filter(0, FilterType::LabelBetween, std::string("2"), std::string("abc"))), 0.0);
-  EXPECT_DOUBLE_EQ(total(decoded_filter(0, FilterType::LabelNotBetween, std::string("2"), std::string("abc"))), 100.0);
+  EXPECT_EQ(total(decoded_filter(0, FilterType::LabelGreaterThan, std::string("3"))), 250.0);
+  EXPECT_EQ(total(decoded_filter(0, FilterType::LabelGreaterThan, std::string("abc"))), 0.0);
+  EXPECT_EQ(total(decoded_filter(0, FilterType::LabelGreaterThanOrEqual, std::string("abc"))), 0.0);
+  EXPECT_EQ(total(decoded_filter(0, FilterType::LabelLessThan, std::string("abc"))), 1050.0);
+  EXPECT_EQ(total(decoded_filter(0, FilterType::LabelLessThanOrEqual, std::string("abc"))), 1050.0);
+  EXPECT_EQ(total(decoded_filter(0, FilterType::LabelBetween, std::string("2"), std::string("abc"))), 0.0);
+  EXPECT_EQ(total(decoded_filter(0, FilterType::LabelNotBetween, std::string("2"), std::string("abc"))), 100.0);
 }
 
 TEST(PivotEvaluator, AuthoredCaptionBetweenFilterKeepsTheInclusiveRange) {
@@ -477,7 +477,7 @@ TEST(PivotEvaluator, AuthoredCaptionBetweenFilterKeepsTheInclusiveRange) {
   ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
   ASSERT_EQ(r_or.value().rows.size(), 1U);
   EXPECT_EQ(r_or.value().rows[0].label, "Gadget");
-  EXPECT_DOUBLE_EQ(r_or.value().values[0][0][0].as_number(), 350.0);  // 50 + 300
+  EXPECT_EQ(r_or.value().values[0][0][0].as_number(), 350.0);  // 50 + 300
 }
 
 TEST(PivotEvaluator, AuthoredCaptionFilterWithOutOfRangeFieldIsInert) {
@@ -508,7 +508,7 @@ TEST(PivotEvaluator, ManualFilterHidesItem) {
   // Only North survives.
   ASSERT_EQ(r.rows.size(), 1U);
   EXPECT_EQ(r.rows[0].label, "North");
-  EXPECT_DOUBLE_EQ(r.values[0][0][0].as_number(), 175.0);
+  EXPECT_EQ(r.values[0][0][0].as_number(), 175.0);
 }
 
 TEST(PivotEvaluator, ManualFilterHidesTheBlankItem) {
@@ -532,12 +532,12 @@ TEST(PivotEvaluator, ManualFilterHidesTheBlankItem) {
 
   const PivotLayoutOptions defaults;
   ASSERT_EQ(r.rows.size(), 2U);
-  EXPECT_DOUBLE_EQ(r.values[row_index(r, "North")][0][0].as_number(), 100.0);
+  EXPECT_EQ(r.values[row_index(r, "North")][0][0].as_number(), 100.0);
   // The text value spelled like the placeholder is untouched; only the group
   // with no value is gone, and its 10 is out of every aggregate.
   const std::size_t placeholder_text = row_index(r, defaults.blank_item_label);
   ASSERT_NE(placeholder_text, static_cast<std::size_t>(-1));
-  EXPECT_DOUBLE_EQ(r.values[placeholder_text][0][0].as_number(), 7.0);
+  EXPECT_EQ(r.values[placeholder_text][0][0].as_number(), 7.0);
 }
 
 TEST(PivotEvaluator, HidingPlaceholderSpelledTextKeepsTheBlankItem) {
@@ -558,10 +558,10 @@ TEST(PivotEvaluator, HidingPlaceholderSpelledTextKeepsTheBlankItem) {
   const PivotResult& r = r_or.value();
 
   ASSERT_EQ(r.rows.size(), 2U);
-  EXPECT_DOUBLE_EQ(r.values[row_index(r, "North")][0][0].as_number(), 100.0);
+  EXPECT_EQ(r.values[row_index(r, "North")][0][0].as_number(), 100.0);
   const std::size_t blank_leaf = row_index(r, defaults.blank_item_label);
   ASSERT_NE(blank_leaf, static_cast<std::size_t>(-1));
-  EXPECT_DOUBLE_EQ(r.values[blank_leaf][0][0].as_number(), 10.0);
+  EXPECT_EQ(r.values[blank_leaf][0][0].as_number(), 10.0);
 }
 
 TEST(PivotEvaluator, UnnamedItemBoundByCacheIndexHidesItsValue) {
@@ -580,7 +580,7 @@ TEST(PivotEvaluator, UnnamedItemBoundByCacheIndexHidesItsValue) {
   ASSERT_EQ(r.rows.size(), 1U);
   EXPECT_EQ(r.rows[0].label, "North");
   ASSERT_TRUE(r.grand_total.is_number());
-  EXPECT_DOUBLE_EQ(r.grand_total.as_number(), 175.0);
+  EXPECT_EQ(r.grand_total.as_number(), 175.0);
 }
 
 TEST(PivotItemLabel, NameWinsThenBindingThenEmpty) {
@@ -616,8 +616,8 @@ TEST(PivotEvaluator, ManualFilterMatchesNumericDisplayLabel) {
   const std::size_t south = row_index(r, "South");
   ASSERT_NE(north, static_cast<std::size_t>(-1));
   ASSERT_NE(south, static_cast<std::size_t>(-1));
-  EXPECT_DOUBLE_EQ(r.values[north][0][0].as_number(), 175.0);
-  EXPECT_DOUBLE_EQ(r.values[south][0][0].as_number(), 200.0);
+  EXPECT_EQ(r.values[north][0][0].as_number(), 175.0);
+  EXPECT_EQ(r.values[south][0][0].as_number(), 200.0);
 }
 
 TEST(PivotEvaluator, ManualFilterHidesNonIntegralNumericItem) {
@@ -632,7 +632,7 @@ TEST(PivotEvaluator, ManualFilterHidesNonIntegralNumericItem) {
   const std::size_t north = row_index(r, "North");
   ASSERT_NE(north, static_cast<std::size_t>(-1));
   // North keeps only the 2.0 record; the 1.5 one is gone from the aggregate.
-  EXPECT_DOUBLE_EQ(r.values[north][0][0].as_number(), 2.0);
+  EXPECT_EQ(r.values[north][0][0].as_number(), 2.0);
 }
 
 TEST(PivotEvaluator, ManualFilterHidesNumericItemBeyondIntegerRange) {
@@ -646,7 +646,7 @@ TEST(PivotEvaluator, ManualFilterHidesNumericItemBeyondIntegerRange) {
   const PivotResult& r = r_or.value();
   const std::size_t south = row_index(r, "South");
   ASSERT_NE(south, static_cast<std::size_t>(-1));
-  EXPECT_DOUBLE_EQ(r.values[south][0][0].as_number(), 4.0);
+  EXPECT_EQ(r.values[south][0][0].as_number(), 4.0);
 }
 
 TEST(PivotEvaluator, LabelContainsFilterMatchesNumericItemLabel) {
@@ -667,7 +667,7 @@ TEST(PivotEvaluator, LabelContainsFilterMatchesNumericItemLabel) {
   const PivotResult& r = r_or.value();
   ASSERT_EQ(r.rows.size(), 1U);
   EXPECT_EQ(r.rows[0].label, "South");
-  EXPECT_DOUBLE_EQ(r.values[0][0][0].as_number(), 1e20);
+  EXPECT_EQ(r.values[0][0][0].as_number(), 1e20);
 }
 
 TEST(PivotEvaluator, AnItemListThatHidesNothingDoesNotChangeTheResult) {
@@ -693,7 +693,7 @@ TEST(PivotEvaluator, AnItemListThatHidesNothingDoesNotChangeTheResult) {
   ASSERT_EQ(with_list.rows.size(), baseline.rows.size());
   for (std::size_t i = 0; i < baseline.rows.size(); ++i) {
     EXPECT_EQ(with_list.rows[i].label, baseline.rows[i].label);
-    EXPECT_DOUBLE_EQ(with_list.values[i][0][0].as_number(), baseline.values[i][0][0].as_number());
+    EXPECT_EQ(with_list.values[i][0][0].as_number(), baseline.values[i][0][0].as_number());
   }
 }
 
@@ -717,7 +717,7 @@ TEST(PivotEvaluator, OneFieldHidesTheBlankAndANamedItemTogether) {
   const PivotLayoutOptions defaults;
   ASSERT_EQ(r.rows.size(), 1U);
   EXPECT_EQ(r.rows[0].label, defaults.blank_item_label);
-  EXPECT_DOUBLE_EQ(r.values[0][0][0].as_number(), 7.0);
+  EXPECT_EQ(r.values[0][0][0].as_number(), 7.0);
 }
 
 TEST(PivotEvaluator, AnUnlabelledHiddenItemBoundToAValueHidesThatValue) {
@@ -743,7 +743,7 @@ TEST(PivotEvaluator, AnUnlabelledHiddenItemBoundToAValueHidesThatValue) {
   for (std::size_t i = 0; i < r.rows.size(); ++i) {
     total += r.values[i][0][0].as_number();
   }
-  EXPECT_DOUBLE_EQ(total, 10.0 + 7.0);
+  EXPECT_EQ(total, 10.0 + 7.0);
 }
 
 TEST(PivotEvaluator, ManualFilterMatchesANumericLabelAmongManyItems) {
@@ -763,7 +763,7 @@ TEST(PivotEvaluator, ManualFilterMatchesANumericLabelAmongManyItems) {
   const std::size_t south = row_index(r, "South");
   ASSERT_NE(south, static_cast<std::size_t>(-1));
   // South loses its 300 record and keeps the 200 one.
-  EXPECT_DOUBLE_EQ(r.values[south][0][0].as_number(), 200.0);
+  EXPECT_EQ(r.values[south][0][0].as_number(), 200.0);
 }
 
 TEST(PivotEvaluator, ManualFilterCostDoesNotFollowTheItemListLength) {
@@ -847,9 +847,9 @@ TEST(PivotEvaluator, LabelFilterResolvesFieldByCustomName) {
   ASSERT_EQ(r.rows.size(), 1U);
   EXPECT_EQ(r.rows[0].label, "North");
   ASSERT_EQ(r.values.size(), 1U);
-  EXPECT_DOUBLE_EQ(r.values[0][0][0].as_number(), 175.0);  // 100 + 50 + 25
+  EXPECT_EQ(r.values[0][0][0].as_number(), 175.0);  // 100 + 50 + 25
   ASSERT_TRUE(r.grand_total.is_number());
-  EXPECT_DOUBLE_EQ(r.grand_total.as_number(), 175.0);
+  EXPECT_EQ(r.grand_total.as_number(), 175.0);
 }
 
 TEST(PivotEvaluator, LabelFilterResolvesFieldByDataFieldName) {
@@ -875,7 +875,7 @@ TEST(PivotEvaluator, LabelFilterResolvesFieldByDataFieldName) {
   ASSERT_EQ(r.rows.size(), 1U);
   EXPECT_EQ(r.rows[0].label, "North");
   ASSERT_TRUE(r.grand_total.is_number());
-  EXPECT_DOUBLE_EQ(r.grand_total.as_number(), 100.0);
+  EXPECT_EQ(r.grand_total.as_number(), 100.0);
 }
 
 }  // namespace

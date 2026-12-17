@@ -40,7 +40,7 @@ TEST(SchedulerParallelClaim, WideLayerNoMissedTasksUnderRepeatedRuns) {
     for (std::uint32_t r = 0; r < kRows; ++r) {
       const Value v = StoredValue(wb, 0U, r, 1U);
       ASSERT_TRUE(v.is_number()) << "iter " << iter << " row " << r;
-      EXPECT_DOUBLE_EQ(v.as_number(), static_cast<double>(r) + 2.0) << "iter " << iter << " row " << r;
+      EXPECT_EQ(v.as_number(), static_cast<double>(r) + 2.0) << "iter " << iter << " row " << r;
     }
   }
 }
@@ -76,7 +76,7 @@ TEST(Scheduler, NoWorkerThreadsFallsBackToSerialEvaluation) {
 
   Value d1 = StoredValue(wp.parallel, 0, 0, 3);
   ASSERT_TRUE(d1.is_number());
-  EXPECT_DOUBLE_EQ(d1.as_number(), 35.0);
+  EXPECT_EQ(d1.as_number(), 35.0);
 }
 
 TEST(Scheduler, PartialWorkerLaunchStillDispatchesWideLayers) {
@@ -104,7 +104,7 @@ TEST(Scheduler, PartialWorkerLaunchStillDispatchesWideLayers) {
 
   Value d1 = StoredValue(wp.parallel, 0, 0, 3);
   ASSERT_TRUE(d1.is_number());
-  EXPECT_DOUBLE_EQ(d1.as_number(), 35.0);
+  EXPECT_EQ(d1.as_number(), 35.0);
 
   // And the degraded pass agrees with a plain serial recalc cell for cell.
   RecalcBothAndExpectEqual(wp, 8U);
@@ -191,7 +191,7 @@ TEST(Scheduler, ZeroThreadsAutoDetectsAndExecutes) {
 
   Value b1 = StoredValue(wb, 0, 0, 1);
   ASSERT_TRUE(b1.is_number());
-  EXPECT_DOUBLE_EQ(b1.as_number(), 4.0);
+  EXPECT_EQ(b1.as_number(), 4.0);
 }
 
 TEST(Scheduler, NullStatsDoesNotCrash) {
@@ -206,7 +206,7 @@ TEST(Scheduler, NullStatsDoesNotCrash) {
 
   Value b1 = StoredValue(wb, 0, 0, 1);
   ASSERT_TRUE(b1.is_number());
-  EXPECT_DOUBLE_EQ(b1.as_number(), 15.0);
+  EXPECT_EQ(b1.as_number(), 15.0);
 }
 
 TEST(Scheduler, RepeatedRecalcIsIdempotent) {
@@ -231,7 +231,7 @@ TEST(Scheduler, RepeatedRecalcIsIdempotent) {
 
   Value b1 = StoredValue(wb, 0, 0, 1);
   ASSERT_TRUE(b1.is_number());
-  EXPECT_DOUBLE_EQ(b1.as_number(), 21.0);
+  EXPECT_EQ(b1.as_number(), 21.0);
 }
 
 TEST(Scheduler, IncrementalEditPropagates) {
@@ -246,13 +246,13 @@ TEST(Scheduler, IncrementalEditPropagates) {
   ASSERT_TRUE(static_cast<bool>(wb.recalc_parallel(default_registry(), cfg, nullptr)));
   Value b1 = StoredValue(wb, 0, 0, 1);
   ASSERT_TRUE(b1.is_number());
-  EXPECT_DOUBLE_EQ(b1.as_number(), 3.0);
+  EXPECT_EQ(b1.as_number(), 3.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 0U, Value::number(10.0))));
   ASSERT_TRUE(static_cast<bool>(wb.recalc_parallel(default_registry(), cfg, nullptr)));
   b1 = StoredValue(wb, 0, 0, 1);
   ASSERT_TRUE(b1.is_number());
-  EXPECT_DOUBLE_EQ(b1.as_number(), 11.0);
+  EXPECT_EQ(b1.as_number(), 11.0);
 }
 
 TEST(Scheduler, ParallelMatchesSerialOnSimpleWorkbooks) {

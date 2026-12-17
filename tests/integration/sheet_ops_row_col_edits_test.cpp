@@ -98,7 +98,7 @@ TEST(WorkbookRowColEdits, DeletingInvalidFormulasDoesNotOverwriteReplacementValu
     ASSERT_NE(cell, nullptr);
     EXPECT_TRUE(cell->formula_text.empty());
     ASSERT_TRUE(cell->cached_value.is_number());
-    EXPECT_DOUBLE_EQ(cell->cached_value.as_number(), 42.0);
+    EXPECT_EQ(cell->cached_value.as_number(), 42.0);
   }
 }
 
@@ -120,7 +120,7 @@ TEST(WorkbookSheetOps, InsertRowsRekeysAllDependenciesBeforeRegisteringNewCoordi
     ASSERT_NE(dependent, nullptr) << "missing formula at row " << row + 2U;
     ASSERT_TRUE(dependent->cached_value.is_number());
     const double expected = (row == 0U) ? 999.0 : static_cast<double>(row);
-    EXPECT_DOUBLE_EQ(dependent->cached_value.as_number(), expected) << "stale dependent at row " << row + 2U;
+    EXPECT_EQ(dependent->cached_value.as_number(), expected) << "stale dependent at row " << row + 2U;
   }
 }
 
@@ -130,7 +130,7 @@ TEST(WorkbookSheetOps, ConsecutiveRowInsertsKeepShiftedDependenciesLive) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, 1, 0, Value::number(2.0))));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 2, 1, "=SUM(A1:A2)")));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
-  EXPECT_DOUBLE_EQ(wb.sheet(0).cell_at(2, 1)->cached_value.as_number(), 3.0);
+  EXPECT_EQ(wb.sheet(0).cell_at(2, 1)->cached_value.as_number(), 3.0);
 
   // Inserting inside the range expands it; the original second input moves
   // to A3 and the dependent moves to B4.
@@ -139,7 +139,7 @@ TEST(WorkbookSheetOps, ConsecutiveRowInsertsKeepShiftedDependenciesLive) {
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   ASSERT_NE(wb.sheet(0).cell_at(3, 1), nullptr);
   EXPECT_EQ(wb.sheet(0).cell_at(3, 1)->formula_text, "=SUM(A1:A3)");
-  EXPECT_DOUBLE_EQ(wb.sheet(0).cell_at(3, 1)->cached_value.as_number(), 8.0);
+  EXPECT_EQ(wb.sheet(0).cell_at(3, 1)->cached_value.as_number(), 8.0);
 
   // A second insert must re-key the already-shifted dependency. Updating
   // the moved original A1 (now A2) must still invalidate the formula B5.
@@ -148,7 +148,7 @@ TEST(WorkbookSheetOps, ConsecutiveRowInsertsKeepShiftedDependenciesLive) {
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   ASSERT_NE(wb.sheet(0).cell_at(4, 1), nullptr);
   EXPECT_EQ(wb.sheet(0).cell_at(4, 1)->formula_text, "=SUM(A2:A4)");
-  EXPECT_DOUBLE_EQ(wb.sheet(0).cell_at(4, 1)->cached_value.as_number(), 17.0);
+  EXPECT_EQ(wb.sheet(0).cell_at(4, 1)->cached_value.as_number(), 17.0);
 }
 
 TEST(WorkbookRowColEdits, InsertRowsShiftsCellsAndFormulas) {

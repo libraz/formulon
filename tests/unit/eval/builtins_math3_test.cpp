@@ -35,7 +35,7 @@ constexpr double kPi = 3.14159265358979323846;
 TEST(BuiltinsMath3Sinh, ZeroIsZero) {
   const Value v = EvalSource("=SINH(0)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsMath3Sinh, OneIsHalfEMinusOneOverE) {
@@ -72,7 +72,7 @@ TEST(BuiltinsMath3Sinh, ErrorPropagates) {
 TEST(BuiltinsMath3Cosh, ZeroIsOne) {
   const Value v = EvalSource("=COSH(0)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsMath3Cosh, SymmetricAroundZero) {
@@ -80,7 +80,7 @@ TEST(BuiltinsMath3Cosh, SymmetricAroundZero) {
   const Value b = EvalSource("=COSH(-1)");
   ASSERT_TRUE(a.is_number());
   ASSERT_TRUE(b.is_number());
-  EXPECT_DOUBLE_EQ(a.as_number(), b.as_number());
+  EXPECT_EQ(a.as_number(), b.as_number());
 }
 
 TEST(BuiltinsMath3Cosh, OneIsHalfEPlusOneOverE) {
@@ -103,7 +103,7 @@ TEST(BuiltinsMath3Cosh, OverflowYieldsNum) {
 TEST(BuiltinsMath3Tanh, ZeroIsZero) {
   const Value v = EvalSource("=TANH(0)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsMath3Tanh, LargeApproachesOne) {
@@ -131,7 +131,7 @@ TEST(BuiltinsMath3Tanh, OneIsKnownValue) {
 TEST(BuiltinsMath3Asinh, ZeroIsZero) {
   const Value v = EvalSource("=ASINH(0)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsMath3Asinh, SinhRoundTrip) {
@@ -155,7 +155,7 @@ TEST(BuiltinsMath3Asinh, NegativeIsAntisymmetric) {
 TEST(BuiltinsMath3Acosh, OneIsZero) {
   const Value v = EvalSource("=ACOSH(1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsMath3Acosh, TwoMatchesStdAcosh) {
@@ -189,7 +189,7 @@ TEST(BuiltinsMath3Acosh, ErrorPropagates) {
 TEST(BuiltinsMath3Atanh, ZeroIsZero) {
   const Value v = EvalSource("=ATANH(0)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsMath3Atanh, HalfMatchesStdAtanh) {
@@ -224,7 +224,7 @@ TEST(BuiltinsMath3Atanh, AboveOneYieldsNum) {
 TEST(BuiltinsMath3Sec, ZeroIsOne) {
   const Value v = EvalSource("=SEC(0)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsMath3Sec, QuarterPiIsSqrtTwo) {
@@ -323,14 +323,14 @@ TEST(BuiltinsMath3Acot, NegativeArgInUpperHalfPlane) {
 TEST(BuiltinsMath3Sech, ZeroIsOne) {
   const Value v = EvalSource("=SECH(0)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsMath3Sech, LargeArgIsZero) {
   // cosh overflows beyond ~710; Excel (and this impl) yield 0 there.
   const Value v = EvalSource("=SECH(1000)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsMath3Sech, SymmetricAroundZero) {
@@ -338,7 +338,7 @@ TEST(BuiltinsMath3Sech, SymmetricAroundZero) {
   const Value b = EvalSource("=SECH(-2)");
   ASSERT_TRUE(a.is_number());
   ASSERT_TRUE(b.is_number());
-  EXPECT_DOUBLE_EQ(a.as_number(), b.as_number());
+  EXPECT_EQ(a.as_number(), b.as_number());
 }
 
 // ---------------------------------------------------------------------------
@@ -360,7 +360,7 @@ TEST(BuiltinsMath3Csch, OneMatchesOneOverSinhOne) {
 TEST(BuiltinsMath3Csch, LargeArgIsZero) {
   const Value v = EvalSource("=CSCH(1000)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -382,13 +382,13 @@ TEST(BuiltinsMath3Coth, OneMatchesCoshOneOverSinhOne) {
 TEST(BuiltinsMath3Coth, LargePositiveApproachesOne) {
   const Value v = EvalSource("=COTH(1000)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsMath3Coth, LargeNegativeApproachesMinusOne) {
   const Value v = EvalSource("=COTH(-1000)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), -1.0);
+  EXPECT_EQ(v.as_number(), -1.0);
 }
 
 // ---------------------------------------------------------------------------

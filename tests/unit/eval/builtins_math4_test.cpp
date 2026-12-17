@@ -795,7 +795,7 @@ TEST(BuiltinsMath4CeilingPrecise, SigZeroIsZero) {
 TEST(BuiltinsMath4CeilingPrecise, DecimalExactMultipleIsNotRoundedPastIt) {
   const Value v = EvalSource("=CEILING.PRECISE(7.1, 0.1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 7.1);
+  EXPECT_EQ(v.as_number(), 7.1000000000000005);
 }
 
 // ---------------------------------------------------------------------------
@@ -830,7 +830,7 @@ TEST(BuiltinsMath4FloorPrecise, SigZeroIsZero) {
 TEST(BuiltinsMath4FloorPrecise, DecimalExactMultipleIsNotRoundedBelowIt) {
   const Value v = EvalSource("=FLOOR.PRECISE(7.1, 0.1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 7.1);
+  EXPECT_EQ(v.as_number(), 7.1000000000000005);
 }
 
 // ---------------------------------------------------------------------------

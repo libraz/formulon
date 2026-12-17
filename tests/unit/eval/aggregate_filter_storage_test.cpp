@@ -25,8 +25,8 @@ TEST(AggregateFilterStorage, CompactsStableAndRetainsCellBuffer) {
   EXPECT_EQ(cells.data(), original_data);
   EXPECT_EQ(cells.capacity(), original_capacity);
   ASSERT_EQ(cells.size(), 2U);
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 10.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 30.0);
+  EXPECT_EQ(cells[0].as_number(), 10.0);
+  EXPECT_EQ(cells[1].as_number(), 30.0);
 }
 
 TEST(AggregateFilterStorage, MissingFlagsKeepCellsBeyondEachMask) {
@@ -37,8 +37,8 @@ TEST(AggregateFilterStorage, MissingFlagsKeepCellsBeyondEachMask) {
   aggregate_filter_detail::compact_by_flags(&cells, hidden, /*use_hidden=*/true, nested, /*use_nested=*/true);
 
   ASSERT_EQ(cells.size(), 2U);
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 4.0);
+  EXPECT_EQ(cells[0].as_number(), 1.0);
+  EXPECT_EQ(cells[1].as_number(), 4.0);
 }
 
 TEST(AggregateFilterStorage, DisabledFlagDoesNotDropItsCells) {
@@ -49,8 +49,8 @@ TEST(AggregateFilterStorage, DisabledFlagDoesNotDropItsCells) {
   aggregate_filter_detail::compact_by_flags(&cells, hidden, /*use_hidden=*/false, nested, /*use_nested=*/true);
 
   ASSERT_EQ(cells.size(), 2U);
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 2.0);
+  EXPECT_EQ(cells[0].as_number(), 1.0);
+  EXPECT_EQ(cells[1].as_number(), 2.0);
 }
 
 }  // namespace

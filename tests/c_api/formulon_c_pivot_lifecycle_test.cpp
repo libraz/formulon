@@ -96,7 +96,7 @@ TEST(FormulonCApiPivot, RecreatedPivotWakesGetPivotDataAfterRef) {
   ASSERT_EQ(fm_workbook_recalc(wb.handle), 0);
   ASSERT_EQ(fm_sheet_get_value(wb.handle, 0, 0, 0, &value), 0);
   ASSERT_EQ(value.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(value.u.number, 400.0);
+  EXPECT_EQ(value.u.number, 400.0);
 }
 
 TEST(FormulonCApiPivot, CacheRemoveBlockedByPivot) {

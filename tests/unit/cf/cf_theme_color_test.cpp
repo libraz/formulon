@@ -170,13 +170,13 @@ TEST(CfThemeColor, WriterKeepsThemeAttributesOnRoundTrip) {
   ASSERT_EQ(b.colors.size(), 2u);
   EXPECT_EQ(b.colors[0].spec.kind, ColorSpec::Kind::kTheme);
   EXPECT_EQ(b.colors[0].spec.theme, 4u);
-  EXPECT_DOUBLE_EQ(b.colors[0].spec.tint, a.colors[0].spec.tint);
+  EXPECT_EQ(b.colors[0].spec.tint, a.colors[0].spec.tint);
   EXPECT_EQ(b.colors[1].spec.theme, 5u);
   EXPECT_LT(b.colors[1].spec.tint, 0.0);
   const DataBarSpec& bar = *second[1].rules[0].data_bar;
   EXPECT_EQ(bar.fill.spec.kind, ColorSpec::Kind::kTheme);
   EXPECT_EQ(bar.fill.spec.theme, 8u);
-  EXPECT_DOUBLE_EQ(bar.fill.spec.tint, first[1].rules[0].data_bar->fill.spec.tint);
+  EXPECT_EQ(bar.fill.spec.tint, first[1].rules[0].data_bar->fill.spec.tint);
 }
 
 TEST(CfThemeColor, IndexedAndAutoSurviveWriterRoundTrip) {

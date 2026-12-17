@@ -311,7 +311,7 @@ TEST(DateTimeDatedif, UnitTokensAreCaseInsensitive) {
         "=DATEDIF(" + std::string(test.start) + "," + std::string(test.end) + ",\"" + std::string(test.unit) + "\")";
     const Value v = EvalSource(formula);
     ASSERT_TRUE(v.is_number()) << formula << ": " << v.debug_to_string();
-    EXPECT_DOUBLE_EQ(v.as_number(), test.expected) << formula;
+    EXPECT_EQ(v.as_number(), test.expected) << formula;
   }
 }
 
@@ -453,7 +453,7 @@ TEST(DateTimeWorkday, ErrorPropagates) {
 void ExpectNumber(std::string_view src, double expected) {
   const Value v = EvalSource(src);
   ASSERT_TRUE(v.is_number()) << src;
-  EXPECT_DOUBLE_EQ(v.as_number(), expected) << src;
+  EXPECT_EQ(v.as_number(), expected) << src;
 }
 
 void ExpectError(std::string_view src, ErrorCode code) {

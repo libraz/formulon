@@ -166,7 +166,7 @@ TEST(RealExcelFixtureSmoke, F1XlookupRecalculatesTo20) {
   ASSERT_EQ(wb.sheet_count(), 2U);
   const Value f1 = wb.sheet(0).resolve_cell_value(0U, 5U);
   ASSERT_TRUE(f1.is_number());
-  EXPECT_DOUBLE_EQ(f1.as_number(), 20.0);
+  EXPECT_EQ(f1.as_number(), 20.0);
 }
 
 TEST(RealExcelFixtureSmoke, F2LetRecalculatesTo6) {
@@ -174,7 +174,7 @@ TEST(RealExcelFixtureSmoke, F2LetRecalculatesTo6) {
   ASSERT_EQ(wb.sheet_count(), 2U);
   const Value f2 = wb.sheet(0).resolve_cell_value(1U, 5U);
   ASSERT_TRUE(f2.is_number());
-  EXPECT_DOUBLE_EQ(f2.as_number(), 6.0);
+  EXPECT_EQ(f2.as_number(), 6.0);
 }
 
 TEST(RealExcelFixtureSmoke, F3TextjoinRecalculatesToJoinedString) {
@@ -207,13 +207,13 @@ TEST(RealExcelFixtureSmoke, F6SequenceSpillsAcrossThreeRows) {
   const Sheet& data = wb.sheet(0);
   const Value f6 = data.resolve_cell_value(5U, 5U);
   ASSERT_TRUE(f6.is_number()) << "F6 (SEQUENCE spill row 0)";
-  EXPECT_DOUBLE_EQ(f6.as_number(), 1.0);
+  EXPECT_EQ(f6.as_number(), 1.0);
   const Value f7 = data.resolve_cell_value(6U, 5U);
   ASSERT_TRUE(f7.is_number()) << "F7 (SEQUENCE spill row 1)";
-  EXPECT_DOUBLE_EQ(f7.as_number(), 2.0);
+  EXPECT_EQ(f7.as_number(), 2.0);
   const Value f8 = data.resolve_cell_value(7U, 5U);
   ASSERT_TRUE(f8.is_number()) << "F8 (SEQUENCE spill row 2)";
-  EXPECT_DOUBLE_EQ(f8.as_number(), 3.0);
+  EXPECT_EQ(f8.as_number(), 3.0);
 }
 
 TEST(RealExcelFixtureSmoke, H1SumArrayLiteralIs10) {
@@ -221,7 +221,7 @@ TEST(RealExcelFixtureSmoke, H1SumArrayLiteralIs10) {
   ASSERT_EQ(wb.sheet_count(), 2U);
   const Value h1 = wb.sheet(0).resolve_cell_value(0U, 7U);
   ASSERT_TRUE(h1.is_number());
-  EXPECT_DOUBLE_EQ(h1.as_number(), 10.0);
+  EXPECT_EQ(h1.as_number(), 10.0);
 }
 
 TEST(RealExcelFixtureSmoke, H2SumRangeIs60) {
@@ -229,7 +229,7 @@ TEST(RealExcelFixtureSmoke, H2SumRangeIs60) {
   ASSERT_EQ(wb.sheet_count(), 2U);
   const Value h2 = wb.sheet(0).resolve_cell_value(1U, 7U);
   ASSERT_TRUE(h2.is_number());
-  EXPECT_DOUBLE_EQ(h2.as_number(), 60.0);
+  EXPECT_EQ(h2.as_number(), 60.0);
 }
 
 TEST(RealExcelFixtureSmoke, H3VlookupIs30) {
@@ -237,7 +237,7 @@ TEST(RealExcelFixtureSmoke, H3VlookupIs30) {
   ASSERT_EQ(wb.sheet_count(), 2U);
   const Value h3 = wb.sheet(0).resolve_cell_value(2U, 7U);
   ASSERT_TRUE(h3.is_number());
-  EXPECT_DOUBLE_EQ(h3.as_number(), 30.0);
+  EXPECT_EQ(h3.as_number(), 30.0);
 }
 
 TEST(RealExcelFixtureSmoke, H4CrossSheetReferenceIs14) {
@@ -245,7 +245,7 @@ TEST(RealExcelFixtureSmoke, H4CrossSheetReferenceIs14) {
   ASSERT_EQ(wb.sheet_count(), 2U);
   const Value h4 = wb.sheet(0).resolve_cell_value(3U, 7U);
   ASSERT_TRUE(h4.is_number());
-  EXPECT_DOUBLE_EQ(h4.as_number(), 14.0);
+  EXPECT_EQ(h4.as_number(), 14.0);
 }
 
 TEST(RealExcelFixtureSmoke, H5ThreeDReferenceSumIs10) {
@@ -253,7 +253,7 @@ TEST(RealExcelFixtureSmoke, H5ThreeDReferenceSumIs10) {
   ASSERT_EQ(wb.sheet_count(), 2U);
   const Value h5 = wb.sheet(0).resolve_cell_value(4U, 7U);
   ASSERT_TRUE(h5.is_number());
-  EXPECT_DOUBLE_EQ(h5.as_number(), 10.0);
+  EXPECT_EQ(h5.as_number(), 10.0);
 }
 
 TEST(RealExcelFixtureSmoke, H6DefinedNameRateAppliesIs1) {
@@ -261,7 +261,7 @@ TEST(RealExcelFixtureSmoke, H6DefinedNameRateAppliesIs1) {
   ASSERT_EQ(wb.sheet_count(), 2U);
   const Value h6 = wb.sheet(0).resolve_cell_value(5U, 7U);
   ASSERT_TRUE(h6.is_number());
-  EXPECT_DOUBLE_EQ(h6.as_number(), 1.0);
+  EXPECT_EQ(h6.as_number(), 1.0);
 }
 
 TEST(RealExcelFixtureSmoke, J1DivisionByZeroIsDiv0Error) {
@@ -301,7 +301,7 @@ TEST(RealExcelFixtureSmoke, DefinedNameRateIsPresentAndUsedByH6) {
   ASSERT_TRUE(static_cast<bool>(recalc_or)) << "recalc failed: " << recalc_or.error().message;
   const Value h6 = wb.sheet(0).resolve_cell_value(5U, 7U);  // H1*Rate == B1*Rate == 10*0.1
   ASSERT_TRUE(h6.is_number());
-  EXPECT_DOUBLE_EQ(h6.as_number(), 1.0);
+  EXPECT_EQ(h6.as_number(), 1.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -390,11 +390,11 @@ TEST(RealExcelFixtureSmoke, SaveReloadPreservesFormulaTextAndValues) {
 
   const Value f1_value = data.resolve_cell_value(0U, 5U);
   ASSERT_TRUE(f1_value.is_number());
-  EXPECT_DOUBLE_EQ(f1_value.as_number(), 20.0);
+  EXPECT_EQ(f1_value.as_number(), 20.0);
 
   const Value h6_value = data.resolve_cell_value(5U, 7U);
   ASSERT_TRUE(h6_value.is_number());
-  EXPECT_DOUBLE_EQ(h6_value.as_number(), 1.0);
+  EXPECT_EQ(h6_value.as_number(), 1.0);
 
   const Value j1_value = data.resolve_cell_value(0U, 9U);
   ASSERT_TRUE(j1_value.is_error());

@@ -47,7 +47,7 @@ using formulon::test::EvalSourceIn;
 TEST(SumXY, SUMX2PY2ReferenceLiteral) {
   const Value v = EvalSource("=SUMX2PY2({1;2;3}, {4;5;6})");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 91.0);
+  EXPECT_EQ(v.as_number(), 91.0);
 }
 
 TEST(SumXY, SUMX2PY2ShapeMismatchIsNA) {
@@ -92,7 +92,7 @@ TEST(SumXY, SUMX2PY2SkipsNonNumericPair) {
   wb.sheet(0).set_cell_value(2, 1, Value::number(6.0));
   const Value v = EvalSourceIn("=SUMX2PY2(A1:A3, B1:B3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 62.0);
+  EXPECT_EQ(v.as_number(), 62.0);
 }
 
 TEST(SumXY, SUMX2PY2ArityUnder) {
@@ -114,7 +114,7 @@ TEST(SumXY, SUMX2PY2ArityOver) {
 TEST(SumXY, SUMX2MY2ReferenceLiteral) {
   const Value v = EvalSource("=SUMX2MY2({1;2;3}, {4;5;6})");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), -63.0);
+  EXPECT_EQ(v.as_number(), -63.0);
 }
 
 TEST(SumXY, SUMX2MY2OrderMatters) {
@@ -122,7 +122,7 @@ TEST(SumXY, SUMX2MY2OrderMatters) {
   // treat the first argument as y.
   const Value v = EvalSource("=SUMX2MY2({4;5;6}, {1;2;3})");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 63.0);
+  EXPECT_EQ(v.as_number(), 63.0);
 }
 
 TEST(SumXY, SUMX2MY2ShapeMismatchIsNA) {
@@ -138,14 +138,14 @@ TEST(SumXY, SUMX2MY2ShapeMismatchIsNA) {
 TEST(SumXY, SUMXMY2ReferenceLiteral) {
   const Value v = EvalSource("=SUMXMY2({1;2;3}, {4;5;6})");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 27.0);
+  EXPECT_EQ(v.as_number(), 27.0);
 }
 
 TEST(SumXY, SUMXMY2SymmetricInArguments) {
   // (x - y)^2 == (y - x)^2, so swapping must not change the result.
   const Value v = EvalSource("=SUMXMY2({4;5;6}, {1;2;3})");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 27.0);
+  EXPECT_EQ(v.as_number(), 27.0);
 }
 
 TEST(SumXY, SUMXMY2ShapeMismatchIsNA) {
@@ -166,7 +166,7 @@ TEST(SumXY, SUMXMY2SkipsNonNumericPair) {
   wb.sheet(0).set_cell_value(2, 1, Value::number(6.0));
   const Value v = EvalSourceIn("=SUMXMY2(A1:A3, B1:B3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 18.0);
+  EXPECT_EQ(v.as_number(), 18.0);
 }
 
 // ---------------------------------------------------------------------------

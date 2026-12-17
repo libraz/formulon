@@ -93,7 +93,7 @@ TEST(XlsbWriter, RowAndColumnLayoutSurviveRoundTrip) {
   ASSERT_EQ(layout.columns.size(), 1U);
   EXPECT_EQ(layout.columns[0].first, 1U);
   EXPECT_EQ(layout.columns[0].last, 3U);
-  EXPECT_DOUBLE_EQ(layout.columns[0].width, 17.25);
+  EXPECT_EQ(layout.columns[0].width, 17.25);
   EXPECT_TRUE(layout.columns[0].has_width);
   // BrtColInfo always carries ixfe, so XLSB canonicalizes a width-only
   // aggregate span to effective style 0 on read.
@@ -103,7 +103,7 @@ TEST(XlsbWriter, RowAndColumnLayoutSurviveRoundTrip) {
   EXPECT_EQ(layout.columns[0].outline_level, 2U);
   ASSERT_EQ(layout.row_overrides.size(), 1U);
   EXPECT_EQ(layout.row_overrides[0].row, 4U);
-  EXPECT_DOUBLE_EQ(layout.row_overrides[0].height, 28.5);
+  EXPECT_EQ(layout.row_overrides[0].height, 28.5);
   EXPECT_TRUE(layout.row_overrides[0].hidden);
   EXPECT_EQ(layout.row_overrides[0].outline_level, 3U);
 }
@@ -602,7 +602,7 @@ TEST(XlsbWriter, SheetFormatPrFlagsSurviveRoundTrip) {
   ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
   const SheetFormatDefaults& out = read_or.value().workbook.sheet(0).format_defaults();
   EXPECT_TRUE(out.has_default_row_height);
-  EXPECT_DOUBLE_EQ(out.default_row_height, 15.75);
+  EXPECT_EQ(out.default_row_height, 15.75);
   EXPECT_TRUE(out.custom_height);
   EXPECT_TRUE(out.zero_height);
   EXPECT_TRUE(out.thick_top);

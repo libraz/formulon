@@ -212,7 +212,7 @@ TEST(RegressionCOVARIANCE, PopulationOnSinglePairIsZero) {
   wb.sheet(0).set_cell_value(0, 1, Value::number(2.0));
   const Value v = EvalSourceIn("=COVARIANCE.P(A1:A1, B1:B1)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(RegressionCOVARIANCE, PopulationEmptyPairsIsDiv0) {
@@ -348,7 +348,7 @@ TEST(RegressionFORECAST, LegacyAliasMatchesLinear) {
   const Value b = EvalSourceIn("=FORECAST.LINEAR(3, B1:B5, A1:A5)", wb, wb.sheet(0));
   ASSERT_TRUE(a.is_number());
   ASSERT_TRUE(b.is_number());
-  EXPECT_DOUBLE_EQ(a.as_number(), b.as_number());
+  EXPECT_EQ(a.as_number(), b.as_number());
 }
 
 TEST(RegressionFORECAST, ArrayXLiftsPerElement) {

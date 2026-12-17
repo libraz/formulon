@@ -40,7 +40,7 @@ TEST(BuiltinsGeoMean, TwoValues) {
   // GEOMEAN(2, 8) = sqrt(16) = 4.
   const Value v = EvalSource("=GEOMEAN(2,8)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 4.0);
+  EXPECT_EQ(v.as_number(), 4.0);
 }
 
 TEST(BuiltinsGeoMean, ThreeValues) {
@@ -87,13 +87,13 @@ TEST(BuiltinsDevSq, SymmetricTriple) {
   // {2, 4, 6}: mean=4, SS = 4 + 0 + 4 = 8.
   const Value v = EvalSource("=DEVSQ(2,4,6)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 8.0);
+  EXPECT_EQ(v.as_number(), 8.0);
 }
 
 TEST(BuiltinsDevSq, SingleValueIsZero) {
   const Value v = EvalSource("=DEVSQ(42)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsDevSq, AllNonNumericIsZero) {
@@ -110,7 +110,7 @@ TEST(BuiltinsDevSq, AllNonNumericIsZero) {
   const EvalContext ctx(wb, wb.sheet(0), state);
   const Value v = evaluate(*root, arena, default_registry(), ctx);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -121,7 +121,7 @@ TEST(BuiltinsAveDev, SymmetricFive) {
   // {4, 5, 6, 7, 8}: mean=6, mean|dev| = (2+1+0+1+2)/5 = 1.2.
   const Value v = EvalSource("=AVEDEV(4,5,6,7,8)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.2);
+  EXPECT_EQ(v.as_number(), 1.2);
 }
 
 TEST(BuiltinsAveDev, EmptyIsNum) {
@@ -139,13 +139,13 @@ TEST(BuiltinsTrimMean, TrimOneEachSide) {
   // Remaining {2,3,4,5,6,7,8,9}, mean = 5.5.
   const Value v = EvalSource("=TRIMMEAN({1;2;3;4;5;6;7;8;9;10}, 0.2)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 5.5);
+  EXPECT_EQ(v.as_number(), 5.5);
 }
 
 TEST(BuiltinsTrimMean, ZeroPercentIsAverage) {
   const Value v = EvalSource("=TRIMMEAN({1;2;3;4;5}, 0)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsTrimMean, PercentOneIsNum) {
@@ -165,7 +165,7 @@ TEST(BuiltinsTrimMean, SmallPercentTrimsNothing) {
   // percent=0.1 on n=5: floor(0.25) = 0, nothing trimmed -> mean of {1..5}.
   const Value v = EvalSource("=TRIMMEAN({1;2;3;4;5}, 0.1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 // ---------------------------------------------------------------------------

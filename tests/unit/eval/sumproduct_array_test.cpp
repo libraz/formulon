@@ -82,7 +82,7 @@ TEST(SumproductArray, BooleanArrayTimesScalar) {
   SetColumnA(&wb, {1.0, 2.0, 3.0, 4.0, 5.0});
   const Value v = EvalSourceIn("=SUMPRODUCT((A1:A5>2)*1)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -105,7 +105,7 @@ TEST(SumproductArray, TwoBooleanArraysWithValueRange) {
   s.set_cell_value(2, 2, Value::number(300.0));
   const Value v = EvalSourceIn("=SUMPRODUCT((A1:A3>1)*(B1:B3<3),C1:C3)", wb, s);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 200.0);
+  EXPECT_EQ(v.as_number(), 200.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -121,7 +121,7 @@ TEST(SumproductArray, OneByOneBinaryOpsCompose) {
   // 1x1 against a non-1x1 range, matching Mac Excel).
   const Value v = EvalSource("=SUMPRODUCT((1>0)*5,(2+3)*2)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 50.0);
+  EXPECT_EQ(v.as_number(), 50.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -133,7 +133,7 @@ TEST(SumproductArray, PureBinaryOpNoRange) {
   // BinaryOp branch doesn't blow up when no range participates.
   const Value v = EvalSource("=SUMPRODUCT(2+3)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 5.0);
+  EXPECT_EQ(v.as_number(), 5.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -147,7 +147,7 @@ TEST(SumproductArray, BinaryOpWithRangeProducingCall) {
   Workbook wb = Workbook::create();
   const Value v = EvalSourceIn("=SUMPRODUCT((ROW(A1:A5)>2)*1)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -199,14 +199,14 @@ TEST(SumproductArray, BareRangeStillSumsLikeSum) {
   SetColumnA(&wb, {1.0, 2.0, 3.0});
   const Value v = EvalSourceIn("=SUMPRODUCT(A1:A3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 6.0);
+  EXPECT_EQ(v.as_number(), 6.0);
 }
 
 TEST(SumproductArray, ArrayLiteralStillWorks) {
   // SUMPRODUCT({1,2,3}) over a horizontal array literal sums to 6.
   const Value v = EvalSource("=SUMPRODUCT({1,2,3})");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 6.0);
+  EXPECT_EQ(v.as_number(), 6.0);
 }
 
 }  // namespace

@@ -205,7 +205,7 @@ TEST(HostFunction, SetterRejectsInvalidValues) {
   fm_value_t value{};
   ASSERT_EQ(fm_sheet_get_value(wb.handle, 0, 4, 3, &value), FM_STATUS_OK);
   ASSERT_EQ(value.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(value.u.number, 2.0);
+  EXPECT_EQ(value.u.number, 2.0);
 }
 
 TEST(HostFunction, ResultTextRejectsMalformedUtf8) {
@@ -277,7 +277,7 @@ void CheckFailureRecords(const std::vector<std::string>& records, const char* na
     } else if (event == "eval.host_function.more_failures") {
       ++summary_count;
       EXPECT_EQ(entry.At("count").kind, Json::Kind::kNumber) << record;
-      EXPECT_DOUBLE_EQ(entry.At("count").number, 2.0) << record;
+      EXPECT_EQ(entry.At("count").number, 2.0) << record;
     }
   }
   EXPECT_EQ(detail_count, 1U) << name;

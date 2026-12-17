@@ -70,11 +70,11 @@ TEST(XlsbReader, DecodesWorksheetFormatDefaults) {
   auto result = read_xlsb(SpanOf(BuildZip(parts)));
   ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
   const SheetFormatDefaults& defaults = result.value().workbook.sheet(0).format_defaults();
-  EXPECT_DOUBLE_EQ(defaults.base_col_width, 10.0);
+  EXPECT_EQ(defaults.base_col_width, 10.0);
   EXPECT_TRUE(defaults.has_default_col_width);
-  EXPECT_DOUBLE_EQ(defaults.default_col_width, 12.5);
+  EXPECT_EQ(defaults.default_col_width, 12.5);
   EXPECT_TRUE(defaults.has_default_row_height);
-  EXPECT_DOUBLE_EQ(defaults.default_row_height, 18.75);
+  EXPECT_EQ(defaults.default_row_height, 18.75);
 }
 TEST(XlsbReader, KeepsVisibleRowsWhenWorksheetFormatFollowsRows) {
   std::vector<PartFile> parts;
@@ -108,29 +108,29 @@ TEST(XlsbReader, DecodesAbsentAndExcelCompatibleWorksheetFormatDefaults) {
   auto absent = read_defaults(WorksheetFormatPayload(0xFFFFFFFFU, 8U, 300U, 0U));
   ASSERT_TRUE(static_cast<bool>(absent)) << absent.error().message << " | " << absent.error().context;
   const SheetFormatDefaults& absent_defaults = absent.value().workbook.sheet(0).format_defaults();
-  EXPECT_DOUBLE_EQ(absent_defaults.base_col_width, 8.0);
+  EXPECT_EQ(absent_defaults.base_col_width, 8.0);
   EXPECT_FALSE(absent_defaults.has_default_col_width);
-  EXPECT_DOUBLE_EQ(absent_defaults.default_col_width, 0.0);
+  EXPECT_EQ(absent_defaults.default_col_width, 0.0);
   // The record always carries the default row height; fUnsynced alone marks it custom.
   EXPECT_TRUE(absent_defaults.has_default_row_height);
-  EXPECT_DOUBLE_EQ(absent_defaults.default_row_height, 15.0);
+  EXPECT_EQ(absent_defaults.default_row_height, 15.0);
   EXPECT_FALSE(absent_defaults.custom_height);
 
   auto excel = read_defaults(WorksheetFormatPayload(0xFFFFFFFFU, 10U, 400U, 0U));
   ASSERT_TRUE(static_cast<bool>(excel)) << excel.error().message << " | " << excel.error().context;
   const SheetFormatDefaults& excel_defaults = excel.value().workbook.sheet(0).format_defaults();
-  EXPECT_DOUBLE_EQ(excel_defaults.base_col_width, 10.0);
+  EXPECT_EQ(excel_defaults.base_col_width, 10.0);
   EXPECT_FALSE(excel_defaults.has_default_col_width);
   EXPECT_TRUE(excel_defaults.has_default_row_height);
-  EXPECT_DOUBLE_EQ(excel_defaults.default_row_height, 20.0);
+  EXPECT_EQ(excel_defaults.default_row_height, 20.0);
 
   auto zero = read_defaults(WorksheetFormatPayload(0U, 8U, 0U, 2U));
   ASSERT_TRUE(static_cast<bool>(zero)) << zero.error().message << " | " << zero.error().context;
   const SheetFormatDefaults& zero_defaults = zero.value().workbook.sheet(0).format_defaults();
   EXPECT_TRUE(zero_defaults.has_default_col_width);
-  EXPECT_DOUBLE_EQ(zero_defaults.default_col_width, 0.0);
+  EXPECT_EQ(zero_defaults.default_col_width, 0.0);
   EXPECT_TRUE(zero_defaults.has_default_row_height);
-  EXPECT_DOUBLE_EQ(zero_defaults.default_row_height, 0.0);
+  EXPECT_EQ(zero_defaults.default_row_height, 0.0);
 }
 TEST(XlsbReader, RowStylePresenceUsesFGhostDirtyFlag) {
   std::vector<PartFile> parts;

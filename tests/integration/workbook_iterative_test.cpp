@@ -82,14 +82,14 @@ TEST(CycleRecalcPass, ExplicitRecalcAdvancesWithoutDirtyRecalc) {
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 1U).is_number());
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 4.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 3.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 4.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 1U).is_number());
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 5.0);
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 6.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 5.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 6.0);
 }
 
 TEST(CycleRecalcPass, ExplicitRecalcAdvancesWithoutDirtyRecalcParallel) {
@@ -104,14 +104,14 @@ TEST(CycleRecalcPass, ExplicitRecalcAdvancesWithoutDirtyRecalcParallel) {
   ASSERT_TRUE(static_cast<bool>(wb.recalc_parallel(eval::default_registry(), cfg, nullptr)));
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 1U).is_number());
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 4.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 3.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 4.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.recalc_parallel(eval::default_registry(), cfg, nullptr)));
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 1U).is_number());
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 5.0);
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 6.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 5.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 6.0);
 }
 
 TEST(CycleRecalcPass, ExplicitRecalcAdvancesWithoutDirtyFull) {
@@ -124,14 +124,14 @@ TEST(CycleRecalcPass, ExplicitRecalcAdvancesWithoutDirtyFull) {
   ASSERT_TRUE(static_cast<bool>(wb.recalc_full(eval::default_registry())));
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 1U).is_number());
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 4.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 3.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 4.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.recalc_full(eval::default_registry())));
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 1U).is_number());
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 5.0);
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 6.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 5.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 6.0);
 }
 
 TEST(CycleRecalcPass, ExplicitRecalcAdvancesWithoutDirtyFullParallel) {
@@ -146,14 +146,14 @@ TEST(CycleRecalcPass, ExplicitRecalcAdvancesWithoutDirtyFullParallel) {
   ASSERT_TRUE(static_cast<bool>(wb.recalc_full_parallel(eval::default_registry(), cfg, nullptr)));
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 1U).is_number());
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 4.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 3.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 4.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.recalc_full_parallel(eval::default_registry(), cfg, nullptr)));
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 1U).is_number());
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 5.0);
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 6.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 5.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 6.0);
 }
 
 TEST(CycleRecalcPass, OnePassIsOneSolveOfMaxIterations) {
@@ -168,11 +168,11 @@ TEST(CycleRecalcPass, OnePassIsOneSolveOfMaxIterations) {
   // The first call also settles the pending entry.
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 10.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 10.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 15.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 15.0);
 }
 
 TEST(CycleRecalcPass, ReadDoesNotAdvance) {
@@ -188,10 +188,10 @@ TEST(CycleRecalcPass, ReadDoesNotAdvance) {
   ASSERT_TRUE(static_cast<bool>(wb.ensure_calculated(eval::default_registry())));
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 1U).is_number());
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 4.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 3.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 4.0);
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 2U).is_number());
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 2U).as_number(), 8.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 2U).as_number(), 8.0);
 }
 
 TEST(CycleRecalcPass, ViewportDoesNotAdvance) {
@@ -213,10 +213,10 @@ TEST(CycleRecalcPass, ViewportDoesNotAdvance) {
   ASSERT_TRUE(static_cast<bool>(wb.partial_recalc(eval::default_registry(), viewport)));
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 1U).is_number());
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 4.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 3.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 4.0);
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 2U).is_number());
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 2U).as_number(), 8.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 2U).as_number(), 8.0);
 }
 
 TEST(CycleRecalcPass, OnReadersAdvanceInTheSamePassSerial) {
@@ -231,9 +231,9 @@ TEST(CycleRecalcPass, OnReadersAdvanceInTheSamePassSerial) {
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 1U).is_number());
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 2U).is_number());
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 5.0);
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 6.0);
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 2U).as_number(), 10.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 5.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 6.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 2U).as_number(), 10.0);
 }
 
 TEST(CycleRecalcPass, OnReadersAdvanceInTheSamePassParallel) {
@@ -250,9 +250,9 @@ TEST(CycleRecalcPass, OnReadersAdvanceInTheSamePassParallel) {
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 1U).is_number());
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 2U).is_number());
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 5.0);
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 6.0);
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 2U).as_number(), 10.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 5.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 6.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 2U).as_number(), 10.0);
 }
 
 TEST(CycleRecalcPass, IterationToggleOffToOnSettlesThenRecalculates) {
@@ -263,7 +263,7 @@ TEST(CycleRecalcPass, IterationToggleOffToOnSettlesThenRecalculates) {
   EnableSinglePassIteration(wb);
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 2.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 2.0);
 }
 
 TEST(CycleRecalcPass, IterationToggleSwitchReadRecalcTwoPasses) {
@@ -274,10 +274,10 @@ TEST(CycleRecalcPass, IterationToggleSwitchReadRecalcTwoPasses) {
   EnableSinglePassIteration(wb);
   ASSERT_TRUE(static_cast<bool>(wb.ensure_calculated(eval::default_registry())));
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 1.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 1.0);
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 2.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 2.0);
 }
 
 TEST(CycleRecalcPass, CrossSheetOrderFollowsSheetIndex) {
@@ -293,8 +293,8 @@ TEST(CycleRecalcPass, CrossSheetOrderFollowsSheetIndex) {
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   ASSERT_TRUE(StoredValue(wb, 1U, 0U, 0U).is_number());
   ASSERT_TRUE(StoredValue(wb, 2U, 0U, 0U).is_number());
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 1U, 0U, 0U).as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 2U, 0U, 0U).as_number(), 4.0);
+  EXPECT_EQ(StoredValue(wb, 1U, 0U, 0U).as_number(), 3.0);
+  EXPECT_EQ(StoredValue(wb, 2U, 0U, 0U).as_number(), 4.0);
 }
 
 TEST(WorkbookIterative, DefaultDisabledHoldsZeroWithoutAnEarlierRead) {
@@ -316,8 +316,8 @@ TEST(WorkbookIterative, DefaultDisabledHoldsZeroWithoutAnEarlierRead) {
   Value b1 = StoredValue(wb, 0U, 0U, 1U);
   ASSERT_TRUE(a1.is_number());
   ASSERT_TRUE(b1.is_number());
-  EXPECT_DOUBLE_EQ(a1.as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(b1.as_number(), 0.0);
+  EXPECT_EQ(a1.as_number(), 0.0);
+  EXPECT_EQ(b1.as_number(), 0.0);
 }
 
 TEST(CycleFreeze, OnToOffFreezes) {
@@ -333,8 +333,8 @@ TEST(CycleFreeze, OnToOffFreezes) {
   const Value reader_before = StoredValue(wb, 0U, 0U, 2U);
   ASSERT_TRUE(member_before.is_number());
   ASSERT_TRUE(reader_before.is_number());
-  EXPECT_DOUBLE_EQ(member_before.as_number(), 4.0);
-  EXPECT_DOUBLE_EQ(reader_before.as_number(), 8.0);
+  EXPECT_EQ(member_before.as_number(), 4.0);
+  EXPECT_EQ(reader_before.as_number(), 8.0);
 
   IterativeOptions disabled;
   disabled.enabled = false;
@@ -343,8 +343,8 @@ TEST(CycleFreeze, OnToOffFreezes) {
 
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 2U).is_number());
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 4.0);
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 2U).as_number(), 8.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 4.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 2U).as_number(), 8.0);
 }
 
 TEST(WorkbookIterative, ChangingOptionsInvalidatesCachedCycleResults) {
@@ -551,8 +551,8 @@ TEST(WorkbookIterative, EnabledIdentityCycleObservedBehaviour) {
   Value b1 = StoredValue(wb, 0U, 0U, 1U);
   ASSERT_TRUE(a1.is_number()) << "A1 expected numeric, got " << (a1.is_error() ? static_cast<int>(a1.as_error()) : -1);
   ASSERT_TRUE(b1.is_number()) << "B1 expected numeric, got " << (b1.is_error() ? static_cast<int>(b1.as_error()) : -1);
-  EXPECT_DOUBLE_EQ(a1.as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(b1.as_number(), 0.0);
+  EXPECT_EQ(a1.as_number(), 1.0);
+  EXPECT_EQ(b1.as_number(), 0.0);
 }
 
 TEST(WorkbookIterative, EnabledAveragingCycleConvergesToSharedValue) {
@@ -639,7 +639,7 @@ TEST(WorkbookIterative, EnabledGrowingCycleKeepsFiniteApproximation) {
 
   Value a1 = StoredValue(wb, 0U, 0U, 0U);
   ASSERT_TRUE(a1.is_number()) << "iteration-limit exhaustion must retain the last approximation";
-  EXPECT_DOUBLE_EQ(a1.as_number(), std::pow(2.0, 100.0) - 1.0);
+  EXPECT_EQ(a1.as_number(), std::pow(2.0, 100.0) - 1.0);
 }
 
 TEST(WorkbookIterative, MaxIterationsHonoured) {
@@ -665,7 +665,7 @@ TEST(WorkbookIterative, MaxIterationsHonoured) {
 
   Value a1 = StoredValue(wb, 0U, 0U, 0U);
   ASSERT_TRUE(a1.is_number()) << "iteration-limit exhaustion must retain the last approximation";
-  EXPECT_DOUBLE_EQ(a1.as_number(), 875.0);
+  EXPECT_EQ(a1.as_number(), 875.0);
 }
 
 TEST(WorkbookIterative, OptionsRoundTrip) {
@@ -675,7 +675,7 @@ TEST(WorkbookIterative, OptionsRoundTrip) {
   Workbook wb = Workbook::create();
   EXPECT_FALSE(wb.iterative_options().enabled);
   EXPECT_EQ(wb.iterative_options().max_iterations, 100U);
-  EXPECT_DOUBLE_EQ(wb.iterative_options().max_change, 0.001);
+  EXPECT_EQ(wb.iterative_options().max_change, 0.001);
 
   IterativeOptions opts;
   opts.enabled = true;
@@ -684,7 +684,7 @@ TEST(WorkbookIterative, OptionsRoundTrip) {
   wb.set_iterative_options(opts);
   EXPECT_TRUE(wb.iterative_options().enabled);
   EXPECT_EQ(wb.iterative_options().max_iterations, 42U);
-  EXPECT_DOUBLE_EQ(wb.iterative_options().max_change, 0.5);
+  EXPECT_EQ(wb.iterative_options().max_change, 0.5);
 }
 
 // The iteration budget is bounded where it enters the model, so every
@@ -742,7 +742,7 @@ TEST(WorkbookIterative, GenuineRefFromEnabledSolveSeedsTheNextSolve) {
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   const Value second = StoredValue(wb, 0U, 0U, 0U);
   ASSERT_TRUE(second.is_number()) << second.debug_to_string();
-  EXPECT_DOUBLE_EQ(second.as_number(), 99.0);
+  EXPECT_EQ(second.as_number(), 99.0);
 }
 
 TEST(WorkbookIterative, GenuineRefFromEnabledSolveSeedsTheNextParallelSolve) {
@@ -767,7 +767,7 @@ TEST(WorkbookIterative, GenuineRefFromEnabledSolveSeedsTheNextParallelSolve) {
   ASSERT_TRUE(static_cast<bool>(wb.recalc_parallel(eval::default_registry(), cfg, nullptr)));
   const Value second = StoredValue(wb, 0U, 0U, 0U);
   ASSERT_TRUE(second.is_number()) << second.debug_to_string();
-  EXPECT_DOUBLE_EQ(second.as_number(), 99.0);
+  EXPECT_EQ(second.as_number(), 99.0);
 }
 
 TEST(EditCalc, IterationOffClosingEditKeepsInputTimeValues) {
@@ -780,8 +780,8 @@ TEST(EditCalc, IterationOffClosingEditKeepsInputTimeValues) {
   const Value b1 = StoredValue(wb, 0U, 0U, 1U);
   ASSERT_TRUE(a1.is_number());
   ASSERT_TRUE(b1.is_number());
-  EXPECT_DOUBLE_EQ(a1.as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(b1.as_number(), 0.0);
+  EXPECT_EQ(a1.as_number(), 1.0);
+  EXPECT_EQ(b1.as_number(), 0.0);
   const EditCalcCounters counters = wb.edit_calc_counters();
   EXPECT_EQ(counters.settles, 1U);
   EXPECT_EQ(counters.passes, 1U);
@@ -813,7 +813,7 @@ TEST(EditCalc, ThreeCellCycleKeepsInputTimeValuesInEveryWriteOrder) {
       const Value value = StoredValue(wb, 0U, 0U, cell);
       ASSERT_TRUE(value.is_number()) << "cell " << cell << ": " << value.debug_to_string();
       const double expected = cell == last ? 0.0 : cell == predecessor ? 1.0 : 2.0;
-      EXPECT_DOUBLE_EQ(value.as_number(), expected) << "cell " << cell;
+      EXPECT_EQ(value.as_number(), expected) << "cell " << cell;
     }
   }
 }
@@ -825,7 +825,7 @@ TEST(EditCalc, CountedPassCountsAndCycleMembershipCacheFollowEdits) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 2U, Value::number(5.0))));
   ASSERT_TRUE(WriteCountedFormula(wb, 0U, 0U, "=A1+B1"));
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 1.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 1.0);
 
   const std::uint64_t initial_tarjan_runs = wb.recalc_engine().explicit_cycle_tarjan_runs();
   ASSERT_TRUE(static_cast<bool>(wb.begin_counted_edit(eval::default_registry(), EditSettle::kWhenCounting)));
@@ -834,21 +834,21 @@ TEST(EditCalc, CountedPassCountsAndCycleMembershipCacheFollowEdits) {
   EXPECT_EQ(wb.edit_calc_counters().passes, 2U);
   EXPECT_EQ(wb.recalc_engine().explicit_cycle_tarjan_runs(), initial_tarjan_runs);
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 3.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 3.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.begin_counted_edit(eval::default_registry(), EditSettle::kWhenCounting)));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 1U, Value::number(3.0))));
   ASSERT_TRUE(static_cast<bool>(wb.finish_counted_edit(eval::default_registry(), EditPasses{2U, false}, true)));
   EXPECT_EQ(wb.edit_calc_counters().passes, 4U);
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 9.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 9.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.begin_counted_edit(eval::default_registry(), EditSettle::kWhenCounting)));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 1U, Value::number(4.0))));
   ASSERT_TRUE(static_cast<bool>(wb.finish_counted_edit(eval::default_registry(), EditPasses{1U, true}, true)));
   EXPECT_EQ(wb.edit_calc_counters().passes, 5U);
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 13.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 13.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.begin_counted_edit(eval::default_registry(), EditSettle::kWhenCounting)));
   ASSERT_TRUE(static_cast<bool>(wb.finish_counted_edit(eval::default_registry(), EditPasses{1U, true}, true)));
@@ -859,7 +859,7 @@ TEST(EditCalc, CountedPassCountsAndCycleMembershipCacheFollowEdits) {
   ASSERT_TRUE(static_cast<bool>(wb.finish_counted_edit(eval::default_registry(), EditPasses{1U, false}, true)));
   EXPECT_EQ(wb.recalc_engine().explicit_cycle_tarjan_runs(), initial_tarjan_runs + 1U);
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 5.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 5.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=C1")));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
@@ -879,7 +879,7 @@ TEST(EditCalc, ManualModeLeavesTheCycleForAnExplicitPass) {
 
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 1.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 1.0);
   EXPECT_TRUE(wb.recalc_engine().has_cycle_state());
   EXPECT_EQ(wb.edit_calc_counters().settles, 0U);
   EXPECT_EQ(wb.edit_calc_counters().passes, 0U);
@@ -910,7 +910,7 @@ TEST(EditCalc, FailedSettleLeavesDirtyStateAndLaterEditRecovers) {
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   EXPECT_FALSE(wb.has_dirty_cells());
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 6.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 6.0);
 }
 
 TEST(EditCalc, FailedEditSettlesCellsDirtiedBeforeFailure) {
@@ -927,7 +927,7 @@ TEST(EditCalc, FailedEditSettlesCellsDirtiedBeforeFailure) {
   EXPECT_EQ(wb.edit_calc_counters().passes, before.passes);
   EXPECT_FALSE(wb.has_dirty_cells());
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 3.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 3.0);
 }
 
 TEST(EditCalc, FailedFirstPassKeepsACyclePending) {
@@ -1054,9 +1054,9 @@ TEST(ProgressAbort, LaterComponentsOfTheAbortedCalculationSkipTheCallback) {
     EXPECT_EQ(probe.calls, 1U);
     // The second cycle stops after its first sweep, as the aborted one did.
     ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
-    EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 5.0);
+    EXPECT_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 5.0);
     ASSERT_TRUE(StoredValue(wb, 0U, 0U, 3U).is_number());
-    EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 3U).as_number(), 2.5);
+    EXPECT_EQ(StoredValue(wb, 0U, 0U, 3U).as_number(), 2.5);
   }
 }
 

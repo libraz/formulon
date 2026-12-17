@@ -710,11 +710,11 @@ TEST(MathAverage, SumOverflowIsNumError) {
 TEST(MathAverage, PlainSumKeepsLastBitAndAbsorption) {
   const Value last_bit = EvalSource("=(AVERAGE(0.1,0.2,0.3)-0.2)*1");
   ASSERT_TRUE(last_bit.is_number()) << last_bit.debug_to_string();
-  EXPECT_DOUBLE_EQ(last_bit.as_number(), 2.7755575615628914e-17);
+  EXPECT_EQ(last_bit.as_number(), 2.7755575615628914e-17);
 
   const Value absorbed = EvalSource("=AVERAGE(1E16,1,-1E16)");
   ASSERT_TRUE(absorbed.is_number()) << absorbed.debug_to_string();
-  EXPECT_DOUBLE_EQ(absorbed.as_number(), 0.0);
+  EXPECT_EQ(absorbed.as_number(), 0.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -813,10 +813,10 @@ TEST(MathAnalysisToolPak, GcdBlankRefsKeepValueError) {
 TEST(MathRound, DigitsSnapToNearInteger) {
   const Value snapped = EvalSource("=ROUND(1.23456,1.9999999)");
   ASSERT_TRUE(snapped.is_number());
-  EXPECT_DOUBLE_EQ(snapped.as_number(), 1.23);
+  EXPECT_EQ(snapped.as_number(), 1.23);
   const Value truncated = EvalSource("=ROUND(1.23456,1.999999)");
   ASSERT_TRUE(truncated.is_number());
-  EXPECT_DOUBLE_EQ(truncated.as_number(), 1.2);
+  EXPECT_EQ(truncated.as_number(), 1.2);
 }
 
 TEST(MathAnalysisToolPak, GcdBoolInArrayLiteralIsValue) {

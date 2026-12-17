@@ -18,10 +18,10 @@ TEST(DateTime1904, DateSerialIs1462Less) {
   // DATE(2020,1,1) is serial 43831 under the 1900 system, 42369 under 1904.
   const Value v1900 = EvalSource("=DATE(2020,1,1)");
   ASSERT_TRUE(v1900.is_number());
-  EXPECT_DOUBLE_EQ(v1900.as_number(), 43831.0);
+  EXPECT_EQ(v1900.as_number(), 43831.0);
   const Value v1904 = EvalSource1904("=DATE(2020,1,1)");
   ASSERT_TRUE(v1904.is_number());
-  EXPECT_DOUBLE_EQ(v1904.as_number(), 42369.0);
+  EXPECT_EQ(v1904.as_number(), 42369.0);
 }
 
 TEST(DateTime1904, TextRendersDateTextInTheWorkbookEpoch) {
@@ -80,9 +80,9 @@ TEST(DateTime1904, SerialZeroExtractorsFollowTheWorkbookEpoch) {
   ASSERT_TRUE(year_1900.is_number());
   ASSERT_TRUE(month_1900.is_number());
   ASSERT_TRUE(day_1900.is_number());
-  EXPECT_DOUBLE_EQ(year_1900.as_number(), 1900.0);
-  EXPECT_DOUBLE_EQ(month_1900.as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(day_1900.as_number(), 0.0);
+  EXPECT_EQ(year_1900.as_number(), 1900.0);
+  EXPECT_EQ(month_1900.as_number(), 1.0);
+  EXPECT_EQ(day_1900.as_number(), 0.0);
 
   const Value year_1904 = EvalSource1904("=YEAR(0)");
   const Value month_1904 = EvalSource1904("=MONTH(0)");
@@ -90,19 +90,19 @@ TEST(DateTime1904, SerialZeroExtractorsFollowTheWorkbookEpoch) {
   ASSERT_TRUE(year_1904.is_number());
   ASSERT_TRUE(month_1904.is_number());
   ASSERT_TRUE(day_1904.is_number());
-  EXPECT_DOUBLE_EQ(year_1904.as_number(), 1904.0);
-  EXPECT_DOUBLE_EQ(month_1904.as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(day_1904.as_number(), 1.0);
+  EXPECT_EQ(year_1904.as_number(), 1904.0);
+  EXPECT_EQ(month_1904.as_number(), 1.0);
+  EXPECT_EQ(day_1904.as_number(), 1.0);
 }
 
 TEST(DateTime1904, UpperEndpointIsEpochSpecific) {
   const Value endpoint = EvalSource1904("=DATE(9999, 12, 31)");
   ASSERT_TRUE(endpoint.is_number());
-  EXPECT_DOUBLE_EQ(endpoint.as_number(), 2957003.0);
+  EXPECT_EQ(endpoint.as_number(), 2957003.0);
 
   const Value normalised = EvalSource1904("=DATE(9999, 11, 61)");
   ASSERT_TRUE(normalised.is_number());
-  EXPECT_DOUBLE_EQ(normalised.as_number(), 2957003.0);
+  EXPECT_EQ(normalised.as_number(), 2957003.0);
 }
 
 TEST(DateTime1904, DateOverflowPastUpperEndpointIsNum) {
@@ -114,7 +114,7 @@ TEST(DateTime1904, DateOverflowPastUpperEndpointIsNum) {
 TEST(DateTime1904, EdateUpperEndpointAndOverflow) {
   const Value endpoint = EvalSource1904("=EDATE(DATE(9999, 12, 31), 0)");
   ASSERT_TRUE(endpoint.is_number());
-  EXPECT_DOUBLE_EQ(endpoint.as_number(), 2957003.0);
+  EXPECT_EQ(endpoint.as_number(), 2957003.0);
 
   const Value overflow = EvalSource1904("=EDATE(DATE(9999, 12, 1), 1)");
   ASSERT_TRUE(overflow.is_error());
@@ -140,9 +140,9 @@ TEST(DateTime1904, AcceptsFinalDayTimeFraction) {
   ASSERT_TRUE(year.is_number());
   ASSERT_TRUE(month.is_number());
   ASSERT_TRUE(day.is_number());
-  EXPECT_DOUBLE_EQ(year.as_number(), 9999.0);
-  EXPECT_DOUBLE_EQ(month.as_number(), 12.0);
-  EXPECT_DOUBLE_EQ(day.as_number(), 31.0);
+  EXPECT_EQ(year.as_number(), 9999.0);
+  EXPECT_EQ(month.as_number(), 12.0);
+  EXPECT_EQ(day.as_number(), 31.0);
 }
 
 TEST(DateTime1904, RejectsExactNextDay) {
@@ -172,13 +172,13 @@ TEST(DateTime1904, EdateLeftmostErrorPrecedesGiganticMonthOffset) {
 TEST(DateTime1904, EdateLowerBoundaryWithZeroMonths) {
   const Value v = EvalSource1904("=EDATE(DATE(1904, 1, 1), 0)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(DateTime1904, EomonthUpperEndpointAndOverflow) {
   const Value endpoint = EvalSource1904("=EOMONTH(DATE(9999, 12, 1), 0)");
   ASSERT_TRUE(endpoint.is_number());
-  EXPECT_DOUBLE_EQ(endpoint.as_number(), 2957003.0);
+  EXPECT_EQ(endpoint.as_number(), 2957003.0);
 
   const Value overflow = EvalSource1904("=EOMONTH(DATE(9999, 12, 1), 1)");
   ASSERT_TRUE(overflow.is_error());
@@ -188,7 +188,7 @@ TEST(DateTime1904, EomonthUpperEndpointAndOverflow) {
 TEST(DateTime1904, EdateAcceptsFinalDayTimeFraction) {
   const Value endpoint = EvalSource1904("=EDATE(2957003.999988426, 0)");
   ASSERT_TRUE(endpoint.is_number());
-  EXPECT_DOUBLE_EQ(endpoint.as_number(), 2957003.0);
+  EXPECT_EQ(endpoint.as_number(), 2957003.0);
 }
 
 TEST(DateTime1904, EdateFinalDayTimeFractionCannotCrossUpperEndpoint) {
@@ -200,7 +200,7 @@ TEST(DateTime1904, EdateFinalDayTimeFractionCannotCrossUpperEndpoint) {
 TEST(DateTime1904, EomonthAcceptsFinalDayTimeFraction) {
   const Value endpoint = EvalSource1904("=EOMONTH(2957003.999988426, 0)");
   ASSERT_TRUE(endpoint.is_number());
-  EXPECT_DOUBLE_EQ(endpoint.as_number(), 2957003.0);
+  EXPECT_EQ(endpoint.as_number(), 2957003.0);
 }
 
 TEST(DateTime1904, EomonthFinalDayTimeFractionCannotCrossUpperEndpoint) {
@@ -224,20 +224,20 @@ TEST(DateTime1904, EomonthBooleanPrecedenceBeatsGiganticMonthOffset) {
 TEST(DateTime1904, EomonthLowerBoundaryControl) {
   const Value v = EvalSource1904("=EOMONTH(DATE(1904, 1, 1), 0)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 30.0);
+  EXPECT_EQ(v.as_number(), 30.0);
 }
 
 TEST(DateTime1904, YearMonthDayInvertUnder1904) {
   // Serial 42369 is 2020-01-01 in the 1904 system.
   const Value y = EvalSource1904("=YEAR(42369)");
   ASSERT_TRUE(y.is_number());
-  EXPECT_DOUBLE_EQ(y.as_number(), 2020.0);
+  EXPECT_EQ(y.as_number(), 2020.0);
   const Value m = EvalSource1904("=MONTH(42369)");
   ASSERT_TRUE(m.is_number());
-  EXPECT_DOUBLE_EQ(m.as_number(), 1.0);
+  EXPECT_EQ(m.as_number(), 1.0);
   const Value d = EvalSource1904("=DAY(42369)");
   ASSERT_TRUE(d.is_number());
-  EXPECT_DOUBLE_EQ(d.as_number(), 1.0);
+  EXPECT_EQ(d.as_number(), 1.0);
 }
 
 TEST(DateTime1904, EdateShiftsWithin1904Epoch) {
@@ -245,20 +245,20 @@ TEST(DateTime1904, EdateShiftsWithin1904Epoch) {
   // (43862 - 1462).
   const Value v = EvalSource1904("=EDATE(42369,1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 42400.0);
+  EXPECT_EQ(v.as_number(), 42400.0);
 }
 
 TEST(DateTime1904, DateValueUsesWorkbookEpoch) {
   const Value v = EvalSource1904("=DATEVALUE(\"2020-01-01\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 42369.0);
+  EXPECT_EQ(v.as_number(), 42369.0);
 }
 
 TEST(DateTime1904, WeekdayMatchesCalendarDateUnder1904) {
   // 2020-01-01 is a Wednesday -> WEEKDAY type 1 (Sun=1) returns 4.
   const Value v = EvalSource1904("=WEEKDAY(42369)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 4.0);
+  EXPECT_EQ(v.as_number(), 4.0);
 }
 
 TEST(DateTime1904, NetworkdaysCountsTheSameCalendarSpanUnderBothEpochs) {
@@ -268,11 +268,11 @@ TEST(DateTime1904, NetworkdaysCountsTheSameCalendarSpanUnderBothEpochs) {
   // days and the span answers 9 instead.
   const Value v1900 = EvalSource("=NETWORKDAYS(DATE(2024,1,1),DATE(2024,1,12))");
   ASSERT_TRUE(v1900.is_number());
-  EXPECT_DOUBLE_EQ(v1900.as_number(), 10.0);
+  EXPECT_EQ(v1900.as_number(), 10.0);
 
   const Value v1904 = EvalSource1904("=NETWORKDAYS(DATE(2024,1,1),DATE(2024,1,12))");
   ASSERT_TRUE(v1904.is_number());
-  EXPECT_DOUBLE_EQ(v1904.as_number(), 10.0);
+  EXPECT_EQ(v1904.as_number(), 10.0);
 }
 
 TEST(DateTime1904, NetworkdaysIntlWeekendMaskFollowsTheWorkbookEpoch) {
@@ -282,11 +282,11 @@ TEST(DateTime1904, NetworkdaysIntlWeekendMaskFollowsTheWorkbookEpoch) {
   // span answers 11.
   const Value v1900 = EvalSource("=NETWORKDAYS.INTL(DATE(2024,1,1),DATE(2024,1,13),11)");
   ASSERT_TRUE(v1900.is_number());
-  EXPECT_DOUBLE_EQ(v1900.as_number(), 12.0);
+  EXPECT_EQ(v1900.as_number(), 12.0);
 
   const Value v1904 = EvalSource1904("=NETWORKDAYS.INTL(DATE(2024,1,1),DATE(2024,1,13),11)");
   ASSERT_TRUE(v1904.is_number());
-  EXPECT_DOUBLE_EQ(v1904.as_number(), 12.0);
+  EXPECT_EQ(v1904.as_number(), 12.0);
 }
 
 TEST(DateTime1904, WorkdayLandsOnTheSameCalendarDateUnderBothEpochs) {
@@ -296,11 +296,11 @@ TEST(DateTime1904, WorkdayLandsOnTheSameCalendarDateUnderBothEpochs) {
   ASSERT_TRUE(v1900.is_number());
   const Value expected_1900 = EvalSource("=DATE(2024,1,8)");
   ASSERT_TRUE(expected_1900.is_number());
-  EXPECT_DOUBLE_EQ(v1900.as_number(), expected_1900.as_number());
+  EXPECT_EQ(v1900.as_number(), expected_1900.as_number());
 
   const Value v1904 = EvalSource1904("=WORKDAY(DATE(2024,1,5),1)");
   ASSERT_TRUE(v1904.is_number());
-  EXPECT_DOUBLE_EQ(v1904.as_number(), v1900.as_number() - 1462.0);
+  EXPECT_EQ(v1904.as_number(), v1900.as_number() - 1462.0);
 }
 
 TEST(DateTime1904, WorkdayIntlWeekendMaskFollowsTheWorkbookEpoch) {
@@ -310,11 +310,11 @@ TEST(DateTime1904, WorkdayIntlWeekendMaskFollowsTheWorkbookEpoch) {
   ASSERT_TRUE(v1900.is_number());
   const Value expected_1900 = EvalSource("=DATE(2024,1,6)");
   ASSERT_TRUE(expected_1900.is_number());
-  EXPECT_DOUBLE_EQ(v1900.as_number(), expected_1900.as_number());
+  EXPECT_EQ(v1900.as_number(), expected_1900.as_number());
 
   const Value v1904 = EvalSource1904("=WORKDAY.INTL(DATE(2024,1,5),1,11)");
   ASSERT_TRUE(v1904.is_number());
-  EXPECT_DOUBLE_EQ(v1904.as_number(), v1900.as_number() - 1462.0);
+  EXPECT_EQ(v1904.as_number(), v1900.as_number() - 1462.0);
 }
 
 TEST(DateTime1904, WorkdayHolidaysAreReadInTheWorkbookEpoch) {
@@ -324,11 +324,11 @@ TEST(DateTime1904, WorkdayHolidaysAreReadInTheWorkbookEpoch) {
   ASSERT_TRUE(v1900.is_number());
   const Value expected_1900 = EvalSource("=DATE(2024,1,9)");
   ASSERT_TRUE(expected_1900.is_number());
-  EXPECT_DOUBLE_EQ(v1900.as_number(), expected_1900.as_number());
+  EXPECT_EQ(v1900.as_number(), expected_1900.as_number());
 
   const Value v1904 = EvalSource1904("=WORKDAY(DATE(2024,1,5),1,DATE(2024,1,8))");
   ASSERT_TRUE(v1904.is_number());
-  EXPECT_DOUBLE_EQ(v1904.as_number(), v1900.as_number() - 1462.0);
+  EXPECT_EQ(v1904.as_number(), v1900.as_number() - 1462.0);
 }
 
 TEST(DateTime1904, WorkdayUpperEndpointIsEpochSpecific) {
@@ -353,7 +353,7 @@ TEST(DateTime1904, DefaultSystemUnaffected) {
   // Sanity: the 1900 default path is unchanged (YEAR of the 1900 serial).
   const Value v = EvalSource("=YEAR(43831)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2020.0);
+  EXPECT_EQ(v.as_number(), 2020.0);
 }
 
 TEST(DateTime1904, TodayIsPositiveIntegerUnder1904) {
@@ -362,7 +362,7 @@ TEST(DateTime1904, TodayIsPositiveIntegerUnder1904) {
   const Value v = EvalSource1904("=TODAY()");
   ASSERT_TRUE(v.is_number());
   EXPECT_GT(v.as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(v.as_number(), std::floor(v.as_number()));
+  EXPECT_EQ(v.as_number(), std::floor(v.as_number()));
 }
 TEST(DateTime1904, TextDateRenderingUsesWorkbookEpoch) {
   // Serial 42369 is 2015-12-31 in the 1900 system and 2020-01-01 in the 1904
@@ -397,9 +397,9 @@ TEST(DateTimeSerialZero, 1900SystemKeepsFictitiousDayAlias) {
   ASSERT_TRUE(year.is_number());
   ASSERT_TRUE(month.is_number());
   ASSERT_TRUE(day.is_number());
-  EXPECT_DOUBLE_EQ(year.as_number(), 1900.0);
-  EXPECT_DOUBLE_EQ(month.as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(day.as_number(), 0.0);
+  EXPECT_EQ(year.as_number(), 1900.0);
+  EXPECT_EQ(month.as_number(), 1.0);
+  EXPECT_EQ(day.as_number(), 0.0);
 }
 
 TEST(DateTimeSerialZero, 1904SystemUsesRealEpochDay) {
@@ -409,9 +409,9 @@ TEST(DateTimeSerialZero, 1904SystemUsesRealEpochDay) {
   ASSERT_TRUE(year.is_number());
   ASSERT_TRUE(month.is_number());
   ASSERT_TRUE(day.is_number());
-  EXPECT_DOUBLE_EQ(year.as_number(), 1904.0);
-  EXPECT_DOUBLE_EQ(month.as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(day.as_number(), 1.0);
+  EXPECT_EQ(year.as_number(), 1904.0);
+  EXPECT_EQ(month.as_number(), 1.0);
+  EXPECT_EQ(day.as_number(), 1.0);
 }
 
 TEST(DateTime1904, RawTextUsesCalendarDateAcrossExtractors) {
@@ -427,12 +427,12 @@ TEST(DateTime1904, RawTextUsesCalendarDateAcrossExtractors) {
   ASSERT_TRUE(weekday.is_number());
   ASSERT_TRUE(weeknum.is_number());
   ASSERT_TRUE(isoweeknum.is_number());
-  EXPECT_DOUBLE_EQ(year.as_number(), 2024.0);
-  EXPECT_DOUBLE_EQ(month.as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(day.as_number(), 15.0);
-  EXPECT_DOUBLE_EQ(weekday.as_number(), 6.0);  // Friday, Sunday-first.
-  EXPECT_DOUBLE_EQ(weeknum.as_number(), 11.0);
-  EXPECT_DOUBLE_EQ(isoweeknum.as_number(), 11.0);
+  EXPECT_EQ(year.as_number(), 2024.0);
+  EXPECT_EQ(month.as_number(), 3.0);
+  EXPECT_EQ(day.as_number(), 15.0);
+  EXPECT_EQ(weekday.as_number(), 6.0);  // Friday, Sunday-first.
+  EXPECT_EQ(weeknum.as_number(), 11.0);
+  EXPECT_EQ(isoweeknum.as_number(), 11.0);
 }
 
 TEST(DateTime1904, RawTextDayCountsMatchDatevalueNumbers) {
@@ -448,12 +448,12 @@ TEST(DateTime1904, RawTextDayCountsMatchDatevalueNumbers) {
   ASSERT_TRUE(days360_datevalue.is_number());
   ASSERT_TRUE(days_raw.is_number());
   ASSERT_TRUE(days_datevalue.is_number());
-  EXPECT_DOUBLE_EQ(datedif_raw.as_number(), 365.0);
-  EXPECT_DOUBLE_EQ(datedif_datevalue.as_number(), 365.0);
-  EXPECT_DOUBLE_EQ(days360_raw.as_number(), 360.0);
-  EXPECT_DOUBLE_EQ(days360_datevalue.as_number(), 360.0);
-  EXPECT_DOUBLE_EQ(days_raw.as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(days_datevalue.as_number(), 1.0);
+  EXPECT_EQ(datedif_raw.as_number(), 365.0);
+  EXPECT_EQ(datedif_datevalue.as_number(), 365.0);
+  EXPECT_EQ(days360_raw.as_number(), 360.0);
+  EXPECT_EQ(days360_datevalue.as_number(), 360.0);
+  EXPECT_EQ(days_raw.as_number(), 1.0);
+  EXPECT_EQ(days_datevalue.as_number(), 1.0);
 }
 
 TEST(DateTime1904, DaysBroadcastsArrayArguments) {
@@ -463,8 +463,8 @@ TEST(DateTime1904, DaysBroadcastsArrayArguments) {
   ASSERT_EQ(result.as_array_cols(), 2U);
   ASSERT_TRUE(result.as_array()->cells[0].is_number());
   ASSERT_TRUE(result.as_array()->cells[1].is_number());
-  EXPECT_DOUBLE_EQ(result.as_array()->cells[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(result.as_array()->cells[1].as_number(), 2.0);
+  EXPECT_EQ(result.as_array()->cells[0].as_number(), 1.0);
+  EXPECT_EQ(result.as_array()->cells[1].as_number(), 2.0);
 }
 
 TEST(DateTime1904, LegacyMonthFunctionsUseRawTextInputCoordinateAfterValidation) {
@@ -476,10 +476,10 @@ TEST(DateTime1904, LegacyMonthFunctionsUseRawTextInputCoordinateAfterValidation)
   ASSERT_TRUE(edate_datevalue.is_number());
   ASSERT_TRUE(eomonth_raw.is_number());
   ASSERT_TRUE(eomonth_datevalue.is_number());
-  EXPECT_DOUBLE_EQ(edate_raw.as_number(), 42473.0);
-  EXPECT_DOUBLE_EQ(edate_datevalue.as_number(), 43935.0);
-  EXPECT_DOUBLE_EQ(eomonth_raw.as_number(), 42459.0);
-  EXPECT_DOUBLE_EQ(eomonth_datevalue.as_number(), 43920.0);
+  EXPECT_EQ(edate_raw.as_number(), 42473.0);
+  EXPECT_EQ(edate_datevalue.as_number(), 43935.0);
+  EXPECT_EQ(eomonth_raw.as_number(), 42459.0);
+  EXPECT_EQ(eomonth_datevalue.as_number(), 43920.0);
 }
 
 TEST(DateTime1904, YearfracRawTextUsesLegacyEndpoints) {
@@ -495,12 +495,12 @@ TEST(DateTime1904, YearfracRawTextUsesLegacyEndpoints) {
   ASSERT_TRUE(datevalue_end.is_number());
   ASSERT_TRUE(both_raw_basis3.is_number());
   ASSERT_TRUE(both_raw_basis1.is_number());
-  EXPECT_DOUBLE_EQ(raw_start.as_number(), 1827.0 / 365.0);
-  EXPECT_DOUBLE_EQ(raw_end.as_number(), 1097.0 / 365.0);
-  EXPECT_DOUBLE_EQ(datevalue_start.as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(datevalue_end.as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(both_raw_basis3.as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(both_raw_basis1.as_number(), 365.0 / 366.0);
+  EXPECT_EQ(raw_start.as_number(), 1827.0 / 365.0);
+  EXPECT_EQ(raw_end.as_number(), 1097.0 / 365.0);
+  EXPECT_EQ(datevalue_start.as_number(), 1.0);
+  EXPECT_EQ(datevalue_end.as_number(), 1.0);
+  EXPECT_EQ(both_raw_basis3.as_number(), 1.0);
+  EXPECT_EQ(both_raw_basis1.as_number(), 365.0 / 366.0);
 }
 
 TEST(DateTime1904, LegacyEdateTextBoundaryProjections) {
@@ -517,7 +517,7 @@ TEST(DateTime1904, LegacyEdateTextBoundaryProjections) {
     const std::string formula = "=EDATE(\"" + std::string(tc.date) + "\"," + std::to_string(tc.months) + ")";
     const Value v = EvalSource1904(formula);
     ASSERT_TRUE(v.is_number()) << formula;
-    EXPECT_DOUBLE_EQ(v.as_number(), tc.expected) << formula;
+    EXPECT_EQ(v.as_number(), tc.expected) << formula;
   }
 }
 
@@ -534,7 +534,7 @@ TEST(DateTime1904, LegacyEomonthTextBoundaryProjections) {
     const std::string formula = "=EOMONTH(\"" + std::string(tc.date) + "\",0)";
     const Value v = EvalSource1904(formula);
     ASSERT_TRUE(v.is_number()) << formula;
-    EXPECT_DOUBLE_EQ(v.as_number(), tc.expected) << formula;
+    EXPECT_EQ(v.as_number(), tc.expected) << formula;
   }
 }
 
@@ -557,9 +557,9 @@ TEST(DateTime1904, NumericTextWhitespaceAndTimeOnlyStayNonDirect) {
   ASSERT_TRUE(numeric_text.is_number());
   ASSERT_TRUE(whitespace.is_error());
   ASSERT_TRUE(time_value.is_number());
-  EXPECT_DOUBLE_EQ(numeric_text.as_number(), 2020.0);
+  EXPECT_EQ(numeric_text.as_number(), 2020.0);
   EXPECT_EQ(whitespace.as_error(), ErrorCode::Value);
-  EXPECT_DOUBLE_EQ(time_value.as_number(), 1904.0);
+  EXPECT_EQ(time_value.as_number(), 1904.0);
 }
 
 TEST(DateTime1904, NumericAndDatevalueMonthBoundsStayCanonical) {
@@ -571,10 +571,10 @@ TEST(DateTime1904, NumericAndDatevalueMonthBoundsStayCanonical) {
   ASSERT_TRUE(datevalue_lower.is_number());
   ASSERT_TRUE(numeric_upper.is_number());
   ASSERT_TRUE(datevalue_upper.is_number());
-  EXPECT_DOUBLE_EQ(numeric_lower.as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(datevalue_lower.as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(numeric_upper.as_number(), 2957003.0);
-  EXPECT_DOUBLE_EQ(datevalue_upper.as_number(), 2957003.0);
+  EXPECT_EQ(numeric_lower.as_number(), 0.0);
+  EXPECT_EQ(datevalue_lower.as_number(), 0.0);
+  EXPECT_EQ(numeric_upper.as_number(), 2957003.0);
+  EXPECT_EQ(datevalue_upper.as_number(), 2957003.0);
 }
 
 }  // namespace

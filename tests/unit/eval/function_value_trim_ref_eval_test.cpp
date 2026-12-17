@@ -36,7 +36,7 @@ class FunctionValueTrimRefEval : public ::testing::Test {
   void ExpectNumber(const std::string& formula, double expected) {
     const Value v = Eval(formula);
     ASSERT_TRUE(v.is_number()) << formula << " -> " << v.debug_to_string();
-    EXPECT_DOUBLE_EQ(v.as_number(), expected) << formula;
+    EXPECT_EQ(v.as_number(), expected) << formula;
   }
 
   void ExpectError(const std::string& formula, ErrorCode expected) {
@@ -88,7 +88,7 @@ TEST_F(FunctionValueTrimRefEval, FunctionValueIsCallableWhereverItFlows) {
   ExpectNumber("=LET(f,MAX,f(4,9,2))", 9.0);
   const Value mapped = Eval("=SUM(MAP({-1,-2},ABS))");
   ASSERT_TRUE(mapped.is_number()) << mapped.debug_to_string();
-  EXPECT_DOUBLE_EQ(mapped.as_number(), 3.0);
+  EXPECT_EQ(mapped.as_number(), 3.0);
 }
 
 TEST_F(FunctionValueTrimRefEval, BindingsAndDefinedNamesOfTheSameSpellingWin) {
@@ -155,10 +155,10 @@ TEST_F(FunctionValueTrimRefEval, FormulaInsideItsOwnTrimmedRangeIsNoCircularRead
   };
   const Value columns = eval_z1("=COLUMNS(1:.1)");
   ASSERT_TRUE(columns.is_number()) << columns.debug_to_string();
-  EXPECT_DOUBLE_EQ(columns.as_number(), 26.0);
+  EXPECT_EQ(columns.as_number(), 26.0);
   const Value rows = eval_z1("=ROWS(A1.:.Z3)");
   ASSERT_TRUE(rows.is_number()) << rows.debug_to_string();
-  EXPECT_DOUBLE_EQ(rows.as_number(), 1.0);
+  EXPECT_EQ(rows.as_number(), 1.0);
   // Reading the trimmed cells' values does read the formula's own cell, so
   // it follows the cycle policy of the same range written out.
   const Value through_trim = eval_z1("=SUM(1:.1)");
@@ -194,7 +194,7 @@ TEST_F(FunctionValueTrimRefEval, TrimReferenceFollowsEditsToItsRange) {
   ASSERT_TRUE(static_cast<bool>(wb_.recalc(eval::default_registry())));
   const Value v = wb_.sheet(0).cell_at(19, 7)->cached_value;
   ASSERT_TRUE(v.is_number()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_number(), 6.0);
+  EXPECT_EQ(v.as_number(), 6.0);
 }
 
 }  // namespace

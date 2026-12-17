@@ -149,7 +149,7 @@ TEST(FormulonCApiSlicers, AddReadUpdateRemoveAndReload) {
   EXPECT_STREQ(out.column_name, "Product");
   EXPECT_STREQ(out.style_name, "SlicerStyleLight3");
   EXPECT_EQ(out.column_count, 2U);
-  EXPECT_DOUBLE_EQ(out.row_height_pt, 19.0);
+  EXPECT_EQ(out.row_height_pt, 19.0);
   EXPECT_EQ(out.sort_order, FM_SLICER_SORT_ORDER_DESCENDING);
   EXPECT_TRUE(Has(ExtractZipEntry(Save(wb.handle), "xl/slicerCaches/slicerCache1.xml"), "sortOrder=\"descending\""));
   EXPECT_EQ(out.cross_filter, FM_SLICER_CROSS_FILTER_NONE);
@@ -380,7 +380,7 @@ TEST(FormulonCApiSlicers, PatchWritesOnlyItsSetFieldsAndRefusesAtomically) {
   const fm_slicer_info_t added = Read(wb.handle, id);
   EXPECT_STREQ(added.caption, "Product");
   EXPECT_EQ(added.column_count, 1U);
-  EXPECT_DOUBLE_EQ(added.row_height_pt, 19.0);
+  EXPECT_EQ(added.row_height_pt, 19.0);
   EXPECT_EQ(added.sort_order, FM_SLICER_SORT_ORDER_ASCENDING);
   EXPECT_EQ(added.cross_filter, FM_SLICER_CROSS_FILTER_SHOW_ITEMS_WITH_DATA_AT_TOP);
   EXPECT_STREQ(ReadFrame(wb.handle, 0, id).name, "Product");
@@ -470,14 +470,14 @@ TEST(FormulonCApiSlicerRowHeightAndStyleName, RowHeightInPoints) {
   spec.row_height_pt = 25.5;
   uint32_t id = 0;
   ASSERT_EQ(fm_sheet_add_slicer(wb.handle, 0, 0, 0, 0, &spec, &id), 0) << fm_get_last_error_message();
-  EXPECT_DOUBLE_EQ(Read(wb.handle, id).row_height_pt, 25.5);
+  EXPECT_EQ(Read(wb.handle, id).row_height_pt, 25.5);
 
   fm_slicer_patch_t taller = FM_STRUCT_INIT(fm_slicer_patch_t);
   Set(taller.row_height_pt_op, taller.row_height_pt, 30.0);
   ASSERT_EQ(fm_sheet_update_slicer(wb.handle, 0, id, nullptr, &taller), 0) << fm_get_last_error_message();
   WorkbookGuard again;
   Load(Save(wb.handle), again);
-  EXPECT_DOUBLE_EQ(Read(again.handle, id).row_height_pt, 30.0);
+  EXPECT_EQ(Read(again.handle, id).row_height_pt, 30.0);
 
   fm_slicer_patch_t negative = FM_STRUCT_INIT(fm_slicer_patch_t);
   Set(negative.row_height_pt_op, negative.row_height_pt, -2.0);
@@ -485,7 +485,7 @@ TEST(FormulonCApiSlicerRowHeightAndStyleName, RowHeightInPoints) {
   fm_slicer_patch_t not_finite = FM_STRUCT_INIT(fm_slicer_patch_t);
   Set(not_finite.row_height_pt_op, not_finite.row_height_pt, std::numeric_limits<double>::quiet_NaN());
   EXPECT_EQ(fm_sheet_update_slicer(again.handle, 0, id, nullptr, &not_finite), kInvalidArgument);
-  EXPECT_DOUBLE_EQ(Read(again.handle, id).row_height_pt, 30.0);
+  EXPECT_EQ(Read(again.handle, id).row_height_pt, 30.0);
 
   fm_slicer_spec_t bad = Anchored();
   bad.row_height_pt = -1.0;

@@ -54,11 +54,11 @@ TEST(FormulonCApiDataTable, AddComputesReadsAndRefusesWrites) {
   const fm_data_table_t spec = SquaresSpec();
   ASSERT_EQ(fm_sheet_add_data_table(wb.handle, 0, &spec, nullptr), 0);
   ASSERT_EQ(fm_workbook_recalc(wb.handle), 0);
-  EXPECT_DOUBLE_EQ(Number(wb.handle, 2, 1), 1.0);
-  EXPECT_DOUBLE_EQ(Number(wb.handle, 3, 1), 4.0);
-  EXPECT_DOUBLE_EQ(Number(wb.handle, 4, 1), 9.0);
-  EXPECT_DOUBLE_EQ(Number(wb.handle, 0, 1), 3.0);
-  EXPECT_DOUBLE_EQ(Number(wb.handle, 1, 1), 9.0);
+  EXPECT_EQ(Number(wb.handle, 2, 1), 1.0);
+  EXPECT_EQ(Number(wb.handle, 3, 1), 4.0);
+  EXPECT_EQ(Number(wb.handle, 4, 1), 9.0);
+  EXPECT_EQ(Number(wb.handle, 0, 1), 3.0);
+  EXPECT_EQ(Number(wb.handle, 1, 1), 9.0);
 
   int32_t present = 0;
   fm_data_table_t info = FM_STRUCT_INIT(fm_data_table_t);
@@ -84,11 +84,11 @@ TEST(FormulonCApiDataTable, AddComputesReadsAndRefusesWrites) {
   EXPECT_EQ(fm_sheet_set_number(wb.handle, 0, 3, 1, 7.0), kPreconditionFailed);
   EXPECT_EQ(fm_sheet_set_text(wb.handle, 0, 2, 1, "x"), kPreconditionFailed);
   EXPECT_EQ(fm_sheet_set_formula(wb.handle, 0, 4, 1, "=1"), kPreconditionFailed);
-  EXPECT_DOUBLE_EQ(Number(wb.handle, 3, 1), 4.0);
+  EXPECT_EQ(Number(wb.handle, 3, 1), 4.0);
   // The header cells stay editable and the table follows them.
   ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 3, 0, 10.0), 0);
   ASSERT_EQ(fm_workbook_recalc(wb.handle), 0);
-  EXPECT_DOUBLE_EQ(Number(wb.handle, 3, 1), 100.0);
+  EXPECT_EQ(Number(wb.handle, 3, 1), 100.0);
 }
 
 TEST(FormulonCApiDataTable, TwoVariableTableReadsBothInputs) {
@@ -114,9 +114,9 @@ TEST(FormulonCApiDataTable, TwoVariableTableReadsBothInputs) {
   spec.column_input_col = 5;
   ASSERT_EQ(fm_sheet_add_data_table(wb.handle, 0, &spec, nullptr), 0);
   ASSERT_EQ(fm_workbook_recalc(wb.handle), 0);
-  EXPECT_DOUBLE_EQ(Number(wb.handle, 3, 3), 10.0);
-  EXPECT_DOUBLE_EQ(Number(wb.handle, 4, 4), 40.0);
-  EXPECT_DOUBLE_EQ(Number(wb.handle, 5, 5), 90.0);
+  EXPECT_EQ(Number(wb.handle, 3, 3), 10.0);
+  EXPECT_EQ(Number(wb.handle, 4, 4), 40.0);
+  EXPECT_EQ(Number(wb.handle, 5, 5), 90.0);
 
   int32_t present = 0;
   fm_data_table_t info = FM_STRUCT_INIT(fm_data_table_t);
@@ -167,11 +167,11 @@ TEST(FormulonCApiDataTable, AutoNoTableComputesOnlyOnTheExplicitCall) {
   ASSERT_EQ(fm_sheet_add_data_table(wb.handle, 0, &spec, nullptr), 0);
   ASSERT_EQ(fm_workbook_set_calc_mode(wb.handle, FM_CALC_MODE_AUTO_NO_TABLE), 0);
   ASSERT_EQ(fm_workbook_recalc(wb.handle), 0);
-  EXPECT_DOUBLE_EQ(Number(wb.handle, 4, 1), 0.0);
-  EXPECT_DOUBLE_EQ(Number(wb.handle, 1, 1), 9.0);
+  EXPECT_EQ(Number(wb.handle, 4, 1), 0.0);
+  EXPECT_EQ(Number(wb.handle, 1, 1), 9.0);
   ASSERT_EQ(fm_workbook_recalc_data_tables(wb.handle), 0);
-  EXPECT_DOUBLE_EQ(Number(wb.handle, 4, 1), 9.0);
-  EXPECT_DOUBLE_EQ(Number(wb.handle, 0, 1), 3.0);
+  EXPECT_EQ(Number(wb.handle, 4, 1), 9.0);
+  EXPECT_EQ(Number(wb.handle, 0, 1), 3.0);
 }
 
 TEST(FormulonCApiDataTable, SurvivesSaveAndLoad) {
@@ -191,7 +191,7 @@ TEST(FormulonCApiDataTable, SurvivesSaveAndLoad) {
   EXPECT_EQ(present, 1);
   EXPECT_EQ(info.has_column_input, 1);
   EXPECT_EQ(info.column_input_col, 1U);
-  EXPECT_DOUBLE_EQ(Number(loaded.handle, 4, 1), 9.0);
+  EXPECT_EQ(Number(loaded.handle, 4, 1), 9.0);
   EXPECT_EQ(fm_sheet_set_number(loaded.handle, 0, 4, 1, 1.0), kPreconditionFailed);
 }
 

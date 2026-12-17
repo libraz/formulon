@@ -116,7 +116,7 @@ TEST(EvalSpillDispatch, ColumnArrayCommitsSpillAndReturnsAnchorScalar) {
 
   const Value out = ctx.dispatch_array_result(array_v);
   ASSERT_TRUE(out.is_number());
-  EXPECT_DOUBLE_EQ(out.as_number(), 1.0);
+  EXPECT_EQ(out.as_number(), 1.0);
 
   // Spill region exists at the anchor with the expected shape and cells.
   const SpillRegion* region = sheet.spill_region_at_anchor(0U, 0U);
@@ -239,7 +239,7 @@ TEST(EvalSpillDispatch, CollisionWithExistingLiteralReturnsSpillError) {
   const Cell* literal = sheet.cell_at(1U, 0U);
   ASSERT_NE(literal, nullptr);
   ASSERT_TRUE(literal->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(literal->cached_value.as_number(), 99.0);
+  EXPECT_EQ(literal->cached_value.as_number(), 99.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -273,7 +273,7 @@ TEST(EvalSpillDispatch, RecursiveResolverDispatchesOnReferencedFormulaCell) {
 
   // C1 should observe A1's anchor scalar.
   ASSERT_TRUE(c1_value.is_number());
-  EXPECT_DOUBLE_EQ(c1_value.as_number(), 10.0);
+  EXPECT_EQ(c1_value.as_number(), 10.0);
 
   // The spill region was committed at A1.
   const SpillRegion* region = sheet.spill_region_at_anchor(0U, 0U);
@@ -291,7 +291,7 @@ TEST(EvalSpillDispatch, RecursiveResolverDispatchesOnReferencedFormulaCell) {
   const Value* memo = state.lookup_memo(&sheet, 0U, 0U);
   ASSERT_NE(memo, nullptr);
   ASSERT_TRUE(memo->is_number());
-  EXPECT_DOUBLE_EQ(memo->as_number(), 10.0);
+  EXPECT_EQ(memo->as_number(), 10.0);
 }
 
 // ---------------------------------------------------------------------------

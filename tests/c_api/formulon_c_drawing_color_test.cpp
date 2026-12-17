@@ -159,7 +159,7 @@ TEST(FormulonCApiDrawingColor, TransformsRoundTripWithTheRenderedColour) {
     EXPECT_NE(out.fill.color.resolved, 0xFF000000U);
     // No alpha transform: the colour renders opaque.
     EXPECT_EQ(out.fill.color.has_resolved_transparency_pct, 1);
-    EXPECT_DOUBLE_EQ(out.fill.color.resolved_transparency_pct, 0.0);
+    EXPECT_EQ(out.fill.color.resolved_transparency_pct, 0.0);
   }
 }
 
@@ -211,7 +211,7 @@ TEST(FormulonCApiDrawingColor, AlphaModAndOffRenderTheTransparency) {
   ASSERT_EQ(out.fill.color.has_resolved, 1);
   EXPECT_EQ(out.fill.color.resolved, 0xFF336699U);
   ASSERT_EQ(out.fill.color.has_resolved_transparency_pct, 1);
-  EXPECT_DOUBLE_EQ(out.fill.color.resolved_transparency_pct, 70.0);
+  EXPECT_EQ(out.fill.color.resolved_transparency_pct, 70.0);
 }
 
 // An `alpha` transform and `transparency_pct` in one write must agree; either alone states the opacity.
@@ -235,7 +235,7 @@ TEST(FormulonCApiDrawingColor, AlphaTransformAndTransparencyMustAgree) {
   ASSERT_EQ(UpdateFill(wb.handle, id, both), FM_STATUS_OK) << fm_get_last_error_message();
   fm_shape_info_t out = ReadShape(wb.handle, id);
   EXPECT_EQ(out.fill.has_transparency_pct, 1);
-  EXPECT_DOUBLE_EQ(out.fill.transparency_pct, 60.0);
+  EXPECT_EQ(out.fill.transparency_pct, 60.0);
   ASSERT_EQ(out.fill.color.transform_count, 1U);
   EXPECT_STREQ(out.fill.color.transforms[0].name, "alpha");
   EXPECT_EQ(out.fill.color.transforms[0].value, 40000);
@@ -249,7 +249,7 @@ TEST(FormulonCApiDrawingColor, AlphaTransformAndTransparencyMustAgree) {
   ASSERT_EQ(UpdateFill(wb.handle, id, alone), FM_STATUS_OK) << fm_get_last_error_message();
   out = ReadShape(wb.handle, id);
   EXPECT_EQ(out.fill.has_transparency_pct, 1);
-  EXPECT_DOUBLE_EQ(out.fill.transparency_pct, 25.0);
+  EXPECT_EQ(out.fill.transparency_pct, 25.0);
 }
 
 // Colour input is checked before anything is written.
@@ -477,7 +477,7 @@ TEST(FormulonCApiDrawingColor, ChartAndPlotAreaPaint) {
   EXPECT_EQ(info.chart_area.fill.color.base.argb & 0xFFFFFFU, 0xF0E0D0U);
   EXPECT_EQ(info.plot_area.line.color.base.argb & 0xFFFFFFU, 0x203040U);
   EXPECT_EQ(info.plot_area.line.has_width_pt, 1);
-  EXPECT_DOUBLE_EQ(info.plot_area.line.width_pt, 2.0);
+  EXPECT_EQ(info.plot_area.line.width_pt, 2.0);
   EXPECT_EQ(info.plot_area.line.dash, FM_CHART_LINE_DASH_LG_DASH);
 
   // An all-KEEP patch changes nothing.

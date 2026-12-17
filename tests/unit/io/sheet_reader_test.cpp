@@ -77,9 +77,9 @@ TEST(SheetReader, SimpleLiteralsAndFormulaRecalc) {
   ASSERT_TRUE(static_cast<bool>(read_sheet_data(doc, 0U, wb, ctx, text_storage)));
 
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 1.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 1.0);
   ASSERT_TRUE(StoredValue(wb, 0U, 1U, 0U).is_number());
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 1U, 0U).as_number(), 2.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 1U, 0U).as_number(), 2.0);
   // Before recalc: formula stored, cached value is blank.
   EXPECT_EQ(StoredFormula(wb, 0U, 2U, 0U), "=A1+A2");
   EXPECT_TRUE(StoredValue(wb, 0U, 2U, 0U).is_blank());
@@ -87,7 +87,7 @@ TEST(SheetReader, SimpleLiteralsAndFormulaRecalc) {
   // After recalc: A3 = 3.
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   ASSERT_TRUE(StoredValue(wb, 0U, 2U, 0U).is_number());
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 2U, 0U).as_number(), 3.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 2U, 0U).as_number(), 3.0);
 }
 
 TEST(SheetReader, DuplicateLiteralCellDropsTheEarlierFormulaDependencies) {
@@ -106,7 +106,7 @@ TEST(SheetReader, DuplicateLiteralCellDropsTheEarlierFormulaDependencies) {
 
   EXPECT_TRUE(StoredFormula(wb, 0U, 0U, 0U).empty());
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 5.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 5.0);
   const eval::CellNodeId a1{0U, 0U, 0U};
   EXPECT_TRUE(wb.recalc_engine().dep_graph().dependencies_of(a1).empty());
   EXPECT_TRUE(wb.recalc_engine().compact_range_precedents_of(a1, wb).empty());
@@ -136,7 +136,7 @@ TEST(SheetReader, FormulaCachedValueSurvivesLoadBeforeRecalc) {
 
   EXPECT_EQ(StoredFormula(wb, 0U, 0U, 0U), "=UNIMPLEMENTED(1)");
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 42.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 42.0);
   EXPECT_EQ(StoredFormula(wb, 0U, 0U, 1U), "=UNIMPLEMENTED_TEXT()");
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 1U).is_text());
   EXPECT_EQ(StoredValue(wb, 0U, 0U, 1U).as_text(), "Excel cache");
@@ -159,7 +159,7 @@ TEST(SheetReader, DataTableFormulaKeepsCachedValueAndModelsTheTable) {
 
   EXPECT_EQ(StoredFormula(wb, 0U, 0U, 0U), "");
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 42.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 42.0);
   EXPECT_EQ(diagnostics.skipped_feature_count, 0U);
   ASSERT_EQ(wb.sheet(0).data_tables().size(), 1U);
   const DataTable& table = wb.sheet(0).data_tables()[0];
@@ -194,7 +194,7 @@ TEST(SheetReader, DataTableFormulaWithUnparseableRefIsCounted) {
   std::deque<std::string> text_storage;
   ASSERT_TRUE(static_cast<bool>(read_sheet_data(doc, 0U, wb, ctx, text_storage)));
   ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 7.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 7.0);
 }
 
 TEST(SheetReader, InlineStringCell) {
@@ -254,7 +254,7 @@ TEST(SheetReader, SharedFormulaSlaveShiftsRelativeReferences) {
 
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   ASSERT_TRUE(StoredValue(wb, 0U, 3U, 4U).is_number());
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 3U, 4U).as_number(), 50000.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 3U, 4U).as_number(), 50000.0);
 }
 
 TEST(SheetReader, FormulaLiteralsAreRespelledOnLoad) {
@@ -409,7 +409,7 @@ TEST(SheetReader, PendingSstCellsCollected) {
   // The non-shared-string cell is unaffected.
   Value a2 = StoredValue(wb, 0U, 1U, 0U);
   ASSERT_TRUE(a2.is_number());
-  EXPECT_DOUBLE_EQ(a2.as_number(), 42.0);
+  EXPECT_EQ(a2.as_number(), 42.0);
 }
 
 // Mirrors the real read pipeline's order (ooxml_reader.cpp resolves

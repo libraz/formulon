@@ -206,7 +206,7 @@ fm_value_t SheetValue(fm_workbook_t* wb, std::uint32_t row, std::uint32_t col) {
 void ExpectSheetNumber(fm_workbook_t* wb, std::uint32_t row, std::uint32_t col, double expected) {
   const fm_value_t value = SheetValue(wb, row, col);
   ASSERT_EQ(value.kind, FM_VALUE_KIND_NUMBER) << "row=" << row << " col=" << col;
-  EXPECT_DOUBLE_EQ(value.u.number, expected) << "row=" << row << " col=" << col;
+  EXPECT_EQ(value.u.number, expected) << "row=" << row << " col=" << col;
 }
 
 void ExpectSheetText(fm_workbook_t* wb, std::uint32_t row, std::uint32_t col, const std::string& expected) {

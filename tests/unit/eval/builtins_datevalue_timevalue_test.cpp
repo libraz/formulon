@@ -251,7 +251,7 @@ TEST(Timevalue, HoursAndMinutes) {
   // 13:30 = (13*3600 + 30*60) / 86400 = 48600/86400 = 0.5625.
   const Value v = EvalSource("=TIMEVALUE(\"13:30\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.5625);
+  EXPECT_EQ(v.as_number(), 0.5625);
 }
 
 TEST(Timevalue, HoursMinutesSeconds) {
@@ -264,39 +264,39 @@ TEST(Timevalue, HoursMinutesSeconds) {
 TEST(Timevalue, Midnight) {
   const Value v = EvalSource("=TIMEVALUE(\"00:00\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(Timevalue, Noon) {
   const Value v = EvalSource("=TIMEVALUE(\"12:00\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.5);
+  EXPECT_EQ(v.as_number(), 0.5);
 }
 
 TEST(Timevalue, AmPmOneThirtyPm) {
   const Value v = EvalSource("=TIMEVALUE(\"1:30 PM\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.5625);
+  EXPECT_EQ(v.as_number(), 0.5625);
 }
 
 TEST(Timevalue, AmPmTwelveAmIsMidnight) {
   // Excel: 12:00 AM -> 0.0.
   const Value v = EvalSource("=TIMEVALUE(\"12:00 AM\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(Timevalue, AmPmTwelvePmIsNoon) {
   // Excel: 12:00 PM -> 0.5.
   const Value v = EvalSource("=TIMEVALUE(\"12:00 PM\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.5);
+  EXPECT_EQ(v.as_number(), 0.5);
 }
 
 TEST(Timevalue, AmPmLowercase) {
   const Value v = EvalSource("=TIMEVALUE(\"1:30 pm\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.5625);
+  EXPECT_EQ(v.as_number(), 0.5625);
 }
 
 TEST(Timevalue, AmPmWithoutSpaceIsValueError) {
@@ -318,7 +318,7 @@ TEST(Timevalue, EmbeddedInDateReturnsFractionalPart) {
   // "2024-03-15 13:30" -> TIMEVALUE returns only the fractional part.
   const Value v = EvalSource("=TIMEVALUE(\"2024-03-15 13:30\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.5625);
+  EXPECT_EQ(v.as_number(), 0.5625);
 }
 
 TEST(Timevalue, IsoTSeparatorIsValueError) {
@@ -339,7 +339,7 @@ TEST(Timevalue, FractionalSeconds) {
 TEST(Timevalue, LeadingAsciiWhitespaceTrimmed) {
   const Value v = EvalSource("=TIMEVALUE(\"   13:30\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.5625);
+  EXPECT_EQ(v.as_number(), 0.5625);
 }
 
 TEST(Timevalue, TrailingFullwidthSpaceAccepted) {
@@ -349,7 +349,7 @@ TEST(Timevalue, TrailingFullwidthSpaceAccepted) {
   // U+3000 (leading U+3000 is not tokenisable as the start of a date).
   const Value v = EvalSource("=TIMEVALUE(\"13:30\xE3\x80\x80\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.5625);
+  EXPECT_EQ(v.as_number(), 0.5625);
 }
 
 TEST(Timevalue, EmptyStringIsValueError) {
@@ -594,12 +594,12 @@ TEST(DatevalueProfile, TwoDigitYearUsesLocaleOrderForDatevalueAndValue) {
     const Value date = EvalSourceWithProfile(profile.japanese ? "=DATEVALUE(\"29/3/15\")" : "=DATEVALUE(\"3/15/29\")",
                                              profile.profile);
     ASSERT_TRUE(date.is_number());
-    EXPECT_DOUBLE_EQ(date.as_number(), 47192.0);
+    EXPECT_EQ(date.as_number(), 47192.0);
 
     const Value value =
         EvalSourceWithProfile(profile.japanese ? "=VALUE(\"29-3-15\")" : "=VALUE(\"3-15-29\")", profile.profile);
     ASSERT_TRUE(value.is_number());
-    EXPECT_DOUBLE_EQ(value.as_number(), 47192.0);
+    EXPECT_EQ(value.as_number(), 47192.0);
   }
 }
 
@@ -624,7 +624,7 @@ TEST(DatevalueProfile, FourDigitIsoDatesRemainYearFirst) {
     SCOPED_TRACE(profile.id);
     const Value value = EvalSourceWithProfile("=DATEVALUE(\"2024/3/15\")", profile.profile);
     ASSERT_TRUE(value.is_number());
-    EXPECT_DOUBLE_EQ(value.as_number(), 45366.0);
+    EXPECT_EQ(value.as_number(), 45366.0);
   }
 }
 
@@ -646,7 +646,7 @@ TEST(DatevalueProfile, JapaneseDateTimeFormsAreLocaleGated) {
       const Value value = EvalSourceWithProfile(test_case.formula, profile.profile);
       if (profile.japanese) {
         ASSERT_TRUE(value.is_number());
-        EXPECT_DOUBLE_EQ(value.as_number(), test_case.expected);
+        EXPECT_EQ(value.as_number(), test_case.expected);
       } else {
         ASSERT_TRUE(value.is_error());
         EXPECT_EQ(value.as_error(), ErrorCode::Value);

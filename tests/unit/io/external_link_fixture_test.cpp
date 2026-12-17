@@ -150,7 +150,7 @@ void ExpectSameAsExcel(const Value& ours, const Value& excel, const char* label)
   ASSERT_EQ(ours.kind(), excel.kind()) << label;
   switch (excel.kind()) {
     case ValueKind::Number:
-      EXPECT_DOUBLE_EQ(ours.as_number(), excel.as_number()) << label;
+      EXPECT_EQ(ours.as_number(), excel.as_number()) << label;
       break;
     case ValueKind::Bool:
       EXPECT_EQ(ours.as_boolean(), excel.as_boolean()) << label;
@@ -187,11 +187,11 @@ TEST_P(ExternalLinkFixture, SupportingWorkbookCachesReachTheModel) {
   // Excel caches only the cells this workbook references: A1 for the
   // direct reference and A3 for the one the name resolves to.
   EXPECT_TRUE(first.cached_cell(0, 0, 0).is_number());
-  EXPECT_DOUBLE_EQ(first.cached_cell(0, 2, 0).as_number(), 30.0);
+  EXPECT_EQ(first.cached_cell(0, 2, 0).as_number(), 30.0);
 
   const ExternalBook& second = wb.external_links()[1].book;
   ASSERT_NE(second.find_name("FarCell"), nullptr);
-  EXPECT_DOUBLE_EQ(second.cached_cell(0, 6, 3).as_number(), 77.0);
+  EXPECT_EQ(second.cached_cell(0, 6, 3).as_number(), 77.0);
 }
 
 TEST_P(ExternalLinkFixture, AnUncachedAddressReadsAsBlank) {
@@ -472,9 +472,9 @@ TEST(ExternalLinkFixtureEdited, QuotedExternalNamesDecodeDoubledApostrophesForLo
   ASSERT_TRUE(single_cell->cached_value.is_number());
   ASSERT_TRUE(range_cell->cached_value.is_number());
   ASSERT_TRUE(unquoted_cell->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(single_cell->cached_value.as_number(), 10.0);
-  EXPECT_DOUBLE_EQ(range_cell->cached_value.as_number(), 40.0);
-  EXPECT_DOUBLE_EQ(unquoted_cell->cached_value.as_number(), 10.0);
+  EXPECT_EQ(single_cell->cached_value.as_number(), 10.0);
+  EXPECT_EQ(range_cell->cached_value.as_number(), 40.0);
+  EXPECT_EQ(unquoted_cell->cached_value.as_number(), 10.0);
 
   auto saved = wb.save();
   ASSERT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
@@ -593,11 +593,11 @@ TEST(ExternalLinkFixtureEdited, ARefreshErrorSheetWithCellsKeepsTheMark) {
   const Cell* b6 = wb.sheet(0).cell_at(5, 1);
   ASSERT_NE(b6, nullptr);
   ASSERT_TRUE(b6->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(b6->cached_value.as_number(), 77.0);
+  EXPECT_EQ(b6->cached_value.as_number(), 77.0);
   const Cell* c6 = wb.sheet(0).cell_at(5, 2);
   ASSERT_NE(c6, nullptr);
   ASSERT_TRUE(c6->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(c6->cached_value.as_number(), 77.0);
+  EXPECT_EQ(c6->cached_value.as_number(), 77.0);
 
   auto saved = io::write_ooxml(wb);
   ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
@@ -751,7 +751,7 @@ TEST(ExternalLinkFixtureEdited, AbsentNameIsRecordedInPlaceAndReadsAsNoSuchName)
   ASSERT_TRUE(b6->cached_value.is_error());
   EXPECT_EQ(b6->cached_value.as_error(), ErrorCode::Ref);
   ASSERT_TRUE(c6->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(c6->cached_value.as_number(), 10.0);
+  EXPECT_EQ(c6->cached_value.as_number(), 10.0);
 }
 
 TEST(ExternalLinkFixtureEdited, NamesFeatureFormulasAndValidationsAreSpelledToo) {

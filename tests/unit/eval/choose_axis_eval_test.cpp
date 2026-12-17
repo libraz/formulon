@@ -67,8 +67,8 @@ TEST(BuiltinsChoosecols, SinglePositiveIndex) {
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), 2U);
   ASSERT_EQ(v.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 6.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 2.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 6.0);
 }
 
 TEST(BuiltinsChoosecols, MultiplePositiveIndicesPreserveOrder) {
@@ -85,10 +85,10 @@ TEST(BuiltinsChoosecols, MultiplePositiveIndicesPreserveOrder) {
   ASSERT_EQ(v.as_array_rows(), 2U);
   ASSERT_EQ(v.as_array_cols(), 2U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(cells[2].as_number(), 7.0);
-  EXPECT_DOUBLE_EQ(cells[3].as_number(), 5.0);
+  EXPECT_EQ(cells[0].as_number(), 3.0);
+  EXPECT_EQ(cells[1].as_number(), 1.0);
+  EXPECT_EQ(cells[2].as_number(), 7.0);
+  EXPECT_EQ(cells[3].as_number(), 5.0);
 }
 
 TEST(BuiltinsChoosecols, DuplicatedIndicesYieldDuplicatedColumns) {
@@ -105,12 +105,12 @@ TEST(BuiltinsChoosecols, DuplicatedIndicesYieldDuplicatedColumns) {
   ASSERT_EQ(v.as_array_rows(), 2U);
   ASSERT_EQ(v.as_array_cols(), 3U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(cells[2].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(cells[3].as_number(), 6.0);
-  EXPECT_DOUBLE_EQ(cells[4].as_number(), 6.0);
-  EXPECT_DOUBLE_EQ(cells[5].as_number(), 6.0);
+  EXPECT_EQ(cells[0].as_number(), 2.0);
+  EXPECT_EQ(cells[1].as_number(), 2.0);
+  EXPECT_EQ(cells[2].as_number(), 2.0);
+  EXPECT_EQ(cells[3].as_number(), 6.0);
+  EXPECT_EQ(cells[4].as_number(), 6.0);
+  EXPECT_EQ(cells[5].as_number(), 6.0);
 }
 
 TEST(BuiltinsChoosecols, NegativeIndexCountsFromEnd) {
@@ -127,10 +127,10 @@ TEST(BuiltinsChoosecols, NegativeIndexCountsFromEnd) {
   ASSERT_EQ(v.as_array_rows(), 2U);
   ASSERT_EQ(v.as_array_cols(), 2U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 4.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(cells[2].as_number(), 8.0);
-  EXPECT_DOUBLE_EQ(cells[3].as_number(), 5.0);
+  EXPECT_EQ(cells[0].as_number(), 4.0);
+  EXPECT_EQ(cells[1].as_number(), 1.0);
+  EXPECT_EQ(cells[2].as_number(), 8.0);
+  EXPECT_EQ(cells[3].as_number(), 5.0);
 }
 
 TEST(BuiltinsChoosecols, FractionalIndexTruncates) {
@@ -146,8 +146,8 @@ TEST(BuiltinsChoosecols, FractionalIndexTruncates) {
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_cols(), 2U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 4.0);
+  EXPECT_EQ(cells[0].as_number(), 2.0);
+  EXPECT_EQ(cells[1].as_number(), 4.0);
 }
 
 TEST(BuiltinsChoosecols, ZeroIndexReturnsValue) {
@@ -220,10 +220,10 @@ TEST(BuiltinsChooserows, SinglePositiveIndex) {
   ASSERT_EQ(v.as_array_rows(), 1U);
   ASSERT_EQ(v.as_array_cols(), 4U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 5.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 6.0);
-  EXPECT_DOUBLE_EQ(cells[2].as_number(), 7.0);
-  EXPECT_DOUBLE_EQ(cells[3].as_number(), 8.0);
+  EXPECT_EQ(cells[0].as_number(), 5.0);
+  EXPECT_EQ(cells[1].as_number(), 6.0);
+  EXPECT_EQ(cells[2].as_number(), 7.0);
+  EXPECT_EQ(cells[3].as_number(), 8.0);
 }
 
 TEST(BuiltinsChooserows, MultipleIndicesIncludingDuplicateAndNegative) {
@@ -241,14 +241,14 @@ TEST(BuiltinsChooserows, MultipleIndicesIncludingDuplicateAndNegative) {
   ASSERT_EQ(v.as_array_cols(), 4U);
   const Value* cells = v.as_array_cells();
   // Row 0 of output = source row 2.
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 5.0);
-  EXPECT_DOUBLE_EQ(cells[3].as_number(), 8.0);
+  EXPECT_EQ(cells[0].as_number(), 5.0);
+  EXPECT_EQ(cells[3].as_number(), 8.0);
   // Row 1 of output = source row 1.
-  EXPECT_DOUBLE_EQ(cells[4].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(cells[7].as_number(), 4.0);
+  EXPECT_EQ(cells[4].as_number(), 1.0);
+  EXPECT_EQ(cells[7].as_number(), 4.0);
   // Row 2 of output = source row 2 (via -1).
-  EXPECT_DOUBLE_EQ(cells[8].as_number(), 5.0);
-  EXPECT_DOUBLE_EQ(cells[11].as_number(), 8.0);
+  EXPECT_EQ(cells[8].as_number(), 5.0);
+  EXPECT_EQ(cells[11].as_number(), 8.0);
 }
 
 TEST(BuiltinsChooserows, OutOfRangeReturnsValue) {
@@ -289,7 +289,7 @@ TEST(BuiltinsChooserows, ScalarArrayTreatedAsOneByOne) {
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), 1U);
   ASSERT_EQ(v.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 42.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 42.0);
 }
 
 }  // namespace

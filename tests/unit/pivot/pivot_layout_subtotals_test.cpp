@@ -260,13 +260,13 @@ TEST(PivotLayout, InsertsRowSubtotalRowsWhenEvaluatorProvidesMetadata) {
   ASSERT_NE(north_subtotal_value, nullptr);
   EXPECT_EQ(north_subtotal_value->kind, PivotCellKind::RowSubtotal);
   ASSERT_TRUE(north_subtotal_value->value.is_number());
-  EXPECT_DOUBLE_EQ(north_subtotal_value->value.as_number(), 175.0);
+  EXPECT_EQ(north_subtotal_value->value.as_number(), 175.0);
 
   const PivotCell* south_subtotal_value = find_cell(cells, 9, 5);
   ASSERT_NE(south_subtotal_value, nullptr);
   EXPECT_EQ(south_subtotal_value->kind, PivotCellKind::RowSubtotal);
   ASSERT_TRUE(south_subtotal_value->value.is_number());
-  EXPECT_DOUBLE_EQ(south_subtotal_value->value.as_number(), 500.0);
+  EXPECT_EQ(south_subtotal_value->value.as_number(), 500.0);
 }
 
 TEST(PivotLayout, TotalColumnCoversSubtotalRowsAndKeepsLeafTotals) {
@@ -316,8 +316,8 @@ TEST(PivotLayout, TotalColumnCoversSubtotalRowsAndKeepsLeafTotals) {
     ASSERT_NE(total, nullptr) << "subtotal row " << subtotal_rows[i] << " has no total-column cell";
     EXPECT_EQ(total->kind, PivotCellKind::RowSubtotal);
     ASSERT_TRUE(total->value.is_number());
-    EXPECT_DOUBLE_EQ(total->value.as_number(), kExpectedSubtotals[i]);
-    EXPECT_DOUBLE_EQ(total->value.as_number(), result.row_subtotals[i].values[0].as_number());
+    EXPECT_EQ(total->value.as_number(), kExpectedSubtotals[i]);
+    EXPECT_EQ(total->value.as_number(), result.row_subtotals[i].values[0].as_number());
   }
 
   // Leaf rows keep their own totals: the subtotal rows must not shift the
@@ -538,13 +538,13 @@ TEST(PivotLayout, InsertsColSubtotalColumnsWhenEvaluatorProvidesMetadata) {
   ASSERT_NE(north_subtotal_value, nullptr);
   EXPECT_EQ(north_subtotal_value->kind, PivotCellKind::ColSubtotal);
   ASSERT_TRUE(north_subtotal_value->value.is_number());
-  EXPECT_DOUBLE_EQ(north_subtotal_value->value.as_number(), 175.0);
+  EXPECT_EQ(north_subtotal_value->value.as_number(), 175.0);
 
   const PivotCell* south_subtotal_value = find_cell(cells, 5, 9);
   ASSERT_NE(south_subtotal_value, nullptr);
   EXPECT_EQ(south_subtotal_value->kind, PivotCellKind::ColSubtotal);
   ASSERT_TRUE(south_subtotal_value->value.is_number());
-  EXPECT_DOUBLE_EQ(south_subtotal_value->value.as_number(), 500.0);
+  EXPECT_EQ(south_subtotal_value->value.as_number(), 500.0);
 }
 
 TEST(PivotLayout, ProjectsEveryCustomColumnSubtotal) {
@@ -602,19 +602,19 @@ TEST(PivotLayout, InsertsColSubtotalColumnsWithRowAxis) {
   ASSERT_NE(north_2025_subtotal, nullptr);
   EXPECT_EQ(north_2025_subtotal->kind, PivotCellKind::ColSubtotal);
   ASSERT_TRUE(north_2025_subtotal->value.is_number());
-  EXPECT_DOUBLE_EQ(north_2025_subtotal->value.as_number(), 30.0);
+  EXPECT_EQ(north_2025_subtotal->value.as_number(), 30.0);
 
   const PivotCell* south_2025_subtotal = find_cell(cells, 6, 6);
   ASSERT_NE(south_2025_subtotal, nullptr);
   EXPECT_EQ(south_2025_subtotal->kind, PivotCellKind::ColSubtotal);
   ASSERT_TRUE(south_2025_subtotal->value.is_number());
-  EXPECT_DOUBLE_EQ(south_2025_subtotal->value.as_number(), 90.0);
+  EXPECT_EQ(south_2025_subtotal->value.as_number(), 90.0);
 
   const PivotCell* north_2026_subtotal = find_cell(cells, 5, 8);
   ASSERT_NE(north_2026_subtotal, nullptr);
   EXPECT_EQ(north_2026_subtotal->kind, PivotCellKind::ColSubtotal);
   ASSERT_TRUE(north_2026_subtotal->value.is_number());
-  EXPECT_DOUBLE_EQ(north_2026_subtotal->value.as_number(), 30.0);
+  EXPECT_EQ(north_2026_subtotal->value.as_number(), 30.0);
 }
 
 TEST(PivotLayout, InsertsRowSubtotalRowsWithColumnAxis) {
@@ -642,19 +642,19 @@ TEST(PivotLayout, InsertsRowSubtotalRowsWithColumnAxis) {
   ASSERT_NE(north_2025_subtotal, nullptr);
   EXPECT_EQ(north_2025_subtotal->kind, PivotCellKind::RowSubtotal);
   ASSERT_TRUE(north_2025_subtotal->value.is_number());
-  EXPECT_DOUBLE_EQ(north_2025_subtotal->value.as_number(), 30.0);
+  EXPECT_EQ(north_2025_subtotal->value.as_number(), 30.0);
 
   const PivotCell* north_2026_subtotal = find_cell(cells, 6, 6);
   ASSERT_NE(north_2026_subtotal, nullptr);
   EXPECT_EQ(north_2026_subtotal->kind, PivotCellKind::RowSubtotal);
   ASSERT_TRUE(north_2026_subtotal->value.is_number());
-  EXPECT_DOUBLE_EQ(north_2026_subtotal->value.as_number(), 30.0);
+  EXPECT_EQ(north_2026_subtotal->value.as_number(), 30.0);
 
   const PivotCell* south_2025_subtotal = find_cell(cells, 9, 5);
   ASSERT_NE(south_2025_subtotal, nullptr);
   EXPECT_EQ(south_2025_subtotal->kind, PivotCellKind::RowSubtotal);
   ASSERT_TRUE(south_2025_subtotal->value.is_number());
-  EXPECT_DOUBLE_EQ(south_2025_subtotal->value.as_number(), 90.0);
+  EXPECT_EQ(south_2025_subtotal->value.as_number(), 90.0);
 }
 
 TEST(PivotLayout, InsertsSubtotalIntersectionValues) {
@@ -678,19 +678,19 @@ TEST(PivotLayout, InsertsSubtotalIntersectionValues) {
   ASSERT_NE(north_2025_subtotal, nullptr);
   EXPECT_EQ(north_2025_subtotal->kind, PivotCellKind::RowSubtotal);
   ASSERT_TRUE(north_2025_subtotal->value.is_number());
-  EXPECT_DOUBLE_EQ(north_2025_subtotal->value.as_number(), 35.0);
+  EXPECT_EQ(north_2025_subtotal->value.as_number(), 35.0);
 
   const PivotCell* north_2026_subtotal = find_cell(cells, 7, 9);
   ASSERT_NE(north_2026_subtotal, nullptr);
   EXPECT_EQ(north_2026_subtotal->kind, PivotCellKind::RowSubtotal);
   ASSERT_TRUE(north_2026_subtotal->value.is_number());
-  EXPECT_DOUBLE_EQ(north_2026_subtotal->value.as_number(), 30.0);
+  EXPECT_EQ(north_2026_subtotal->value.as_number(), 30.0);
 
   const PivotCell* south_2025_subtotal = find_cell(cells, 10, 7);
   ASSERT_NE(south_2025_subtotal, nullptr);
   EXPECT_EQ(south_2025_subtotal->kind, PivotCellKind::RowSubtotal);
   ASSERT_TRUE(south_2025_subtotal->value.is_number());
-  EXPECT_DOUBLE_EQ(south_2025_subtotal->value.as_number(), 97.0);
+  EXPECT_EQ(south_2025_subtotal->value.as_number(), 97.0);
 }
 
 TEST(PivotLayout, ProjectsDeepPostOrderSubtotalsAccordingToSubtotalTop) {

@@ -354,7 +354,7 @@ void ExpectError(const Value& value, ErrorCode expected) {
 
 void ExpectNumber(const Value& value, double expected) {
   ASSERT_TRUE(value.is_number());
-  EXPECT_DOUBLE_EQ(value.as_number(), expected);
+  EXPECT_EQ(value.as_number(), expected);
 }
 
 FormulonErrorCode RemoveHostFunction(Workbook& workbook) {

@@ -123,7 +123,7 @@ void ExpectSameGroups(const std::vector<SparklineGroup>& ours, const std::vector
     EXPECT_EQ(a.empty_cells_as, b.empty_cells_as);
     EXPECT_EQ(a.min_axis_type, b.min_axis_type);
     EXPECT_EQ(a.max_axis_type, b.max_axis_type);
-    EXPECT_DOUBLE_EQ(a.line_weight, b.line_weight);
+    EXPECT_EQ(a.line_weight, b.line_weight);
     EXPECT_EQ(a.date_axis_ref, b.date_axis_ref);
     EXPECT_EQ(a.uid, b.uid);
     ExpectSameColor(a.color_series, b.color_series);

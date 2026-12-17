@@ -27,7 +27,7 @@ TEST(BuiltinsMatch, ExactNumericFirstHit) {
   wb.sheet(0).set_cell_value(3, 0, Value::number(20.0));  // duplicate, should be ignored
   const Value v = EvalSourceIn("=MATCH(20, A1:A4, 0)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsMatch, ExactFullwidthDigitsFollowHostFolding) {
@@ -49,7 +49,7 @@ TEST(BuiltinsMatch, ExactFullwidthDigitsFollowHostFolding) {
     const Value v = EvalSourceIn("=MATCH(\"１２３\",{\"123\";\"456\"},0)", wb, wb.sheet(0));
     if (test_case.folds_fullwidth_digits) {
       ASSERT_TRUE(v.is_number());
-      EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+      EXPECT_EQ(v.as_number(), 1.0);
     } else {
       ASSERT_TRUE(v.is_error());
       EXPECT_EQ(v.as_error(), ErrorCode::NA);
@@ -60,7 +60,7 @@ TEST(BuiltinsMatch, ExactFullwidthDigitsFollowHostFolding) {
 TEST(BuiltinsMatch, ExactMatchArrayLiteralUsesSharedRangeMaterialization) {
   const Value v = EvalSource("=MATCH(20,{10;20;30},0)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsMatch, FractionalMatchTypeTruncatesTowardZeroLikeXmatch) {
@@ -69,11 +69,11 @@ TEST(BuiltinsMatch, FractionalMatchTypeTruncatesTowardZeroLikeXmatch) {
   // as it is for XMATCH — never mode -1 via a floor.
   const Value match = EvalSource("=MATCH(2,{1;2;3},-0.5)");
   ASSERT_TRUE(match.is_number()) << "a fractional match_type must not flip MATCH into descending mode";
-  EXPECT_DOUBLE_EQ(match.as_number(), 2.0);
+  EXPECT_EQ(match.as_number(), 2.0);
 
   const Value xmatch = EvalSource("=XMATCH(2,{1;2;3},-0.5)");
   ASSERT_TRUE(xmatch.is_number());
-  EXPECT_DOUBLE_EQ(xmatch.as_number(), match.as_number());
+  EXPECT_EQ(xmatch.as_number(), match.as_number());
 }
 
 TEST(BuiltinsMatch, ArrayLookupValueExactPreservesShapeAndErrors) {
@@ -81,7 +81,7 @@ TEST(BuiltinsMatch, ArrayLookupValueExactPreservesShapeAndErrors) {
   ExpectArrayShape(v, 3U, 1U);
   const Value* cells = v.as_array_cells();
   ASSERT_TRUE(cells[0].is_number());
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 2.0);
+  EXPECT_EQ(cells[0].as_number(), 2.0);
   ASSERT_TRUE(cells[1].is_error());
   EXPECT_EQ(cells[1].as_error(), ErrorCode::NA);
   ASSERT_TRUE(cells[2].is_error());
@@ -93,9 +93,9 @@ TEST(BuiltinsMatch, ArrayLookupValueNestedSequenceMapsOnce) {
   ExpectArrayShape(v, 1U, 3U);
   const Value* cells = v.as_array_cells();
   ASSERT_TRUE(cells[0].is_number());
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 2.0);
+  EXPECT_EQ(cells[0].as_number(), 2.0);
   ASSERT_TRUE(cells[1].is_number());
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 1.0);
+  EXPECT_EQ(cells[1].as_number(), 1.0);
   ASSERT_TRUE(cells[2].is_error());
   EXPECT_EQ(cells[2].as_error(), ErrorCode::NA);
 }
@@ -105,7 +105,7 @@ TEST(BuiltinsMatch, ArrayLookupValueModeTwoUsesAscendingCoercion) {
   ExpectArrayShape(v, 2U, 1U);
   const Value* cells = v.as_array_cells();
   ASSERT_TRUE(cells[0].is_number());
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 2.0);
+  EXPECT_EQ(cells[0].as_number(), 2.0);
   ASSERT_TRUE(cells[1].is_error());
   EXPECT_EQ(cells[1].as_error(), ErrorCode::Div0);
 }
@@ -126,7 +126,7 @@ TEST(BuiltinsMatch, ExactZeroSkipsBlankBeforeRealZero) {
   // A1 remains empty; only the literal zero in A2 can match.
   const Value v = EvalSourceIn("=MATCH(0, A1:A2, 0)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsMatch, ExactTextCaseInsensitive) {
@@ -136,7 +136,7 @@ TEST(BuiltinsMatch, ExactTextCaseInsensitive) {
   wb.sheet(0).set_cell_value(2, 0, Value::text("CHERRY"));
   const Value v = EvalSourceIn("=MATCH(\"banana\", A1:A3, 0)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsMatch, ExactWildcardStar) {
@@ -146,7 +146,7 @@ TEST(BuiltinsMatch, ExactWildcardStar) {
   wb.sheet(0).set_cell_value(2, 0, Value::text("Apricot"));
   const Value v = EvalSourceIn("=MATCH(\"A*\", A1:A3, 0)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsMatch, ExactWildcardQuestion) {
@@ -160,7 +160,7 @@ TEST(BuiltinsMatch, ExactWildcardQuestion) {
   // matches "?b" (? eats "a"). "cab" is 3 bytes so no match.
   const Value v = EvalSourceIn("=MATCH(\"?b\", A1:A3, 0)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsMatch, ExactWildcardEscape) {
@@ -171,7 +171,7 @@ TEST(BuiltinsMatch, ExactWildcardEscape) {
   // "~*" is the literal asterisk.
   const Value v = EvalSourceIn("=MATCH(\"~*\", A1:A3, 0)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsMatch, ExactNoMatchIsNa) {
@@ -191,7 +191,7 @@ TEST(BuiltinsMatch, AscendingExactHit) {
   wb.sheet(0).set_cell_value(2, 0, Value::number(10.0));
   const Value v = EvalSourceIn("=MATCH(5, A1:A3, 1)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsMatch, AscendingBetweenCells) {
@@ -203,7 +203,7 @@ TEST(BuiltinsMatch, AscendingBetweenCells) {
   wb.sheet(0).set_cell_value(2, 0, Value::number(10.0));
   const Value v = EvalSourceIn("=MATCH(7, A1:A3, 1)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsMatch, AscendingAllGreaterIsNa) {
@@ -225,7 +225,7 @@ TEST(BuiltinsMatch, DescendingSmallestGreaterOrEqual) {
   wb.sheet(0).set_cell_value(2, 0, Value::number(10.0));
   const Value v = EvalSourceIn("=MATCH(15, A1:A3, -1)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsMatch, DescendingAllLessIsNa) {
@@ -258,7 +258,7 @@ TEST(BuiltinsMatch, OmittedMatchTypeDefaultsToAscending) {
   wb.sheet(0).set_cell_value(2, 0, Value::number(10.0));
   const Value v = EvalSourceIn("=MATCH(7, A1:A3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsMatch, LookupValueErrorPropagates) {
@@ -274,7 +274,7 @@ TEST(BuiltinsMatch, SingleCellRefAsLookupArray) {
   wb.sheet(0).set_cell_value(0, 0, Value::number(42.0));
   const Value hit = EvalSourceIn("=MATCH(42, A1, 0)", wb, wb.sheet(0));
   ASSERT_TRUE(hit.is_number());
-  EXPECT_DOUBLE_EQ(hit.as_number(), 1.0);
+  EXPECT_EQ(hit.as_number(), 1.0);
   const Value miss = EvalSourceIn("=MATCH(99, A1, 0)", wb, wb.sheet(0));
   ASSERT_TRUE(miss.is_error());
   EXPECT_EQ(miss.as_error(), ErrorCode::NA);
@@ -288,7 +288,7 @@ TEST(BuiltinsMatch, CrossSheetLookupArray) {
   wb.sheet(1).set_cell_value(2, 0, Value::text("gamma"));
   const Value v = EvalSourceIn("=MATCH(\"beta\", Data!A1:A3, 0)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsMatch, InvalidMatchTypeIsNa) {
@@ -380,7 +380,7 @@ TEST(BuiltinsLookup, TwoArgFormReturnsLookupVectorCell) {
   // No result-vector arg: the matched lookup cell itself is the result.
   const Value v = EvalSourceIn("=LOOKUP(2.5, A1:A3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 // An array lookup value is searched element by element, as VLOOKUP's is: the
@@ -403,7 +403,7 @@ TEST(BuiltinsLookup, ArrayLookupValueSearchesEachElement) {
         EXPECT_EQ(got.as_error(), w.as_error()) << i;
       } else {
         ASSERT_TRUE(got.is_number()) << i;
-        EXPECT_DOUBLE_EQ(got.as_number(), w.as_number()) << i;
+        EXPECT_EQ(got.as_number(), w.as_number()) << i;
       }
     }
   };
@@ -436,15 +436,15 @@ TEST(BuiltinsLookup, WholeAxisResultVectorPastPopulatedCellsIsBlank) {
   // Same top-level result as the bounded reference to a blank cell (0).
   const Value bounded = EvalSourceIn("=LOOKUP(2, {1,2}, D1:D2)", wb, wb.sheet(0));
   ASSERT_TRUE(bounded.is_number()) << bounded.debug_to_string();
-  EXPECT_DOUBLE_EQ(bounded.as_number(), 0.0);
+  EXPECT_EQ(bounded.as_number(), 0.0);
   for (const char* src : {"=LOOKUP(1, {1,2}, C:C)", "=LOOKUP(1, {1,2}, 3:3)", "=LOOKUP(2, {1,2}, D:D)"}) {
     const Value v = EvalSourceIn(src, wb, wb.sheet(0));
     ASSERT_TRUE(v.is_number()) << src << " -> " << v.debug_to_string();
-    EXPECT_DOUBLE_EQ(v.as_number(), 0.0) << src;
+    EXPECT_EQ(v.as_number(), 0.0) << src;
   }
   const Value d1 = EvalSourceIn("=LOOKUP(1, {1,2}, D:D)", wb, wb.sheet(0));
   ASSERT_TRUE(d1.is_number()) << d1.debug_to_string();
-  EXPECT_DOUBLE_EQ(d1.as_number(), 7.0);
+  EXPECT_EQ(d1.as_number(), 7.0);
   // A bounded result vector shorter than the match offset stays #N/A.
   const Value short_result = EvalSourceIn("=LOOKUP(3, {1,2,3}, D1:D2)", wb, wb.sheet(0));
   ASSERT_TRUE(short_result.is_error()) << short_result.debug_to_string();
@@ -474,7 +474,7 @@ TEST(BuiltinsMatch, ScalarLookupArrayErrorFollowsItsType) {
   for (const char* src : {"=MATCH(\"c3\",A3,0)", "=MATCH(5,B3,1)", "=MATCH(\"c3\",{\"c3\"},0)"}) {
     const Value v = EvalSourceIn(src, wb, s);
     ASSERT_TRUE(v.is_number()) << src << " -> " << v.debug_to_string();
-    EXPECT_DOUBLE_EQ(v.as_number(), 1.0) << src;
+    EXPECT_EQ(v.as_number(), 1.0) << src;
   }
 }
 
@@ -495,12 +495,12 @@ TEST(BuiltinsMatch, NameStandingForAReferenceIsAReference) {
     EXPECT_TRUE(v.is_number()) << src << " -> " << v.debug_to_string();
     return v.is_number() ? v.as_number() : -1.0;
   };
-  EXPECT_DOUBLE_EQ(number("=LET(r,A1,MATCH(1,r,0))"), 1.0);
-  EXPECT_DOUBLE_EQ(number("=MATCH(1,nm_1,0)"), 1.0);
-  EXPECT_DOUBLE_EQ(number("=MATCH(1,nmo,0)"), 1.0);
-  EXPECT_DOUBLE_EQ(number("=LET(r,OFFSET(A1,0,0),MATCH(1,r,0))"), 1.0);
-  EXPECT_DOUBLE_EQ(number("=LET(r,A1:A3,MATCH(2,r,0))"), 2.0);
-  EXPECT_DOUBLE_EQ(number("=MATCH(2,nm_3,0)"), 2.0);
+  EXPECT_EQ(number("=LET(r,A1,MATCH(1,r,0))"), 1.0);
+  EXPECT_EQ(number("=MATCH(1,nm_1,0)"), 1.0);
+  EXPECT_EQ(number("=MATCH(1,nmo,0)"), 1.0);
+  EXPECT_EQ(number("=LET(r,OFFSET(A1,0,0),MATCH(1,r,0))"), 1.0);
+  EXPECT_EQ(number("=LET(r,A1:A3,MATCH(2,r,0))"), 2.0);
+  EXPECT_EQ(number("=MATCH(2,nm_3,0)"), 2.0);
   for (const char* src : {"=LET(r,A1,ISREF(r))", "=ISREF(nm_1)", "=ISREF(nmo)"}) {
     const Value v = EvalSourceIn(src, wb, s);
     ASSERT_TRUE(v.is_boolean()) << src << " -> " << v.debug_to_string();
@@ -509,7 +509,7 @@ TEST(BuiltinsMatch, NameStandingForAReferenceIsAReference) {
   // A lone value is no lookup array; IRR is #NUM! for a one-cell reference and its binding.
   const Value lone = EvalSourceIn("=MATCH(1,1,0)", wb, s);
   EXPECT_TRUE(lone.is_error() && lone.as_error() == ErrorCode::NA) << lone.debug_to_string();
-  EXPECT_DOUBLE_EQ(number("=MATCH(1,A1,0)"), 1.0);
+  EXPECT_EQ(number("=MATCH(1,A1,0)"), 1.0);
   for (const char* src : {"=LET(r,A1,IRR(r))", "=IRR(A1)"}) {
     const Value v = EvalSourceIn(src, wb, s);
     EXPECT_TRUE(v.is_error() && v.as_error() == ErrorCode::Num) << src << " -> " << v.debug_to_string();
@@ -534,12 +534,12 @@ TEST(BuiltinsLookup, ApproximateSearchBisectsAWholeAxisOverItsDeclaredLength) {
     EXPECT_TRUE(v.is_number()) << src << " -> " << v.debug_to_string();
     return v.is_number() ? v.as_number() : -1.0;
   };
-  EXPECT_DOUBLE_EQ(number("=MATCH(35797,C:C,1)"), 147.0);
-  EXPECT_DOUBLE_EQ(number("=MATCH(35797,C1:C1048576,1)"), 147.0);
-  EXPECT_DOUBLE_EQ(number("=VLOOKUP(35797,C:M,11,TRUE)"), 147.0);
-  EXPECT_DOUBLE_EQ(number("=LOOKUP(35797,C:C,M:M)"), 147.0);
-  EXPECT_DOUBLE_EQ(number("=MATCH(35797,C1:C147,1)"), 15.0);
-  EXPECT_DOUBLE_EQ(number("=VLOOKUP(35797,C1:M147,11,TRUE)"), 15.0);
+  EXPECT_EQ(number("=MATCH(35797,C:C,1)"), 147.0);
+  EXPECT_EQ(number("=MATCH(35797,C1:C1048576,1)"), 147.0);
+  EXPECT_EQ(number("=VLOOKUP(35797,C:M,11,TRUE)"), 147.0);
+  EXPECT_EQ(number("=LOOKUP(35797,C:C,M:M)"), 147.0);
+  EXPECT_EQ(number("=MATCH(35797,C1:C147,1)"), 15.0);
+  EXPECT_EQ(number("=VLOOKUP(35797,C1:M147,11,TRUE)"), 15.0);
 }
 
 // ---- text collation ----

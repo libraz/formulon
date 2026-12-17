@@ -185,7 +185,7 @@ TEST(PivotValueDateFilterFixture, ThresholdAndRangeDecodeFromTheNestedCustomFilt
   ASSERT_NE(greater, nullptr);
   ASSERT_EQ(greater->active_filters().size(), 1U);
   EXPECT_EQ(greater->active_filters().front().type, pivot::FilterType::ValueGreaterThan);
-  EXPECT_DOUBLE_EQ(std::get<double>(greater->active_filters().front().value), kEast);
+  EXPECT_EQ(std::get<double>(greater->active_filters().front().value), kEast);
   EXPECT_TRUE(std::holds_alternative<std::monostate>(greater->active_filters().front().value_high));
 
   const pivot::PivotTable* between = PivotOn(wb, kBetweenSheet);
@@ -193,8 +193,8 @@ TEST(PivotValueDateFilterFixture, ThresholdAndRangeDecodeFromTheNestedCustomFilt
   ASSERT_EQ(between->active_filters().size(), 1U);
   const pivot::PivotFilter& range = between->active_filters().front();
   EXPECT_EQ(range.type, pivot::FilterType::ValueBetween);
-  EXPECT_DOUBLE_EQ(std::get<double>(range.value), kEast);
-  EXPECT_DOUBLE_EQ(std::get<double>(range.value_high), kWest);
+  EXPECT_EQ(std::get<double>(range.value), kEast);
+  EXPECT_EQ(std::get<double>(range.value_high), kWest);
 }
 
 TEST(PivotValueDateFilterFixture, DateBoundsDecodeAsSerialsOnTheDateField) {
@@ -205,8 +205,8 @@ TEST(PivotValueDateFilterFixture, DateBoundsDecodeAsSerialsOnTheDateField) {
   const pivot::PivotFilter& filter = table->active_filters().front();
   EXPECT_EQ(filter.field_name, "Date");
   EXPECT_EQ(filter.type, pivot::FilterType::LabelDate);
-  EXPECT_DOUBLE_EQ(std::get<double>(filter.value), kQ1Start);
-  EXPECT_DOUBLE_EQ(std::get<double>(filter.value_high), kQ1End);
+  EXPECT_EQ(std::get<double>(filter.value), kQ1Start);
+  EXPECT_EQ(std::get<double>(filter.value_high), kQ1End);
   ASSERT_TRUE(filter.source.has_value());
   EXPECT_EQ(filter.source->field_index, 2U);
 }
@@ -252,9 +252,9 @@ TEST(PivotValueDateFilterFixture, TopCountKeepsTheTwoLargestRegions) {
   const std::vector<std::pair<std::string, double>> rows = EvaluateRows(wb, kTopCountSheet);
   ASSERT_EQ(rows.size(), 2U);
   EXPECT_EQ(rows[0].first, "South");
-  EXPECT_DOUBLE_EQ(rows[0].second, kSouth);
+  EXPECT_EQ(rows[0].second, kSouth);
   EXPECT_EQ(rows[1].first, "West");
-  EXPECT_DOUBLE_EQ(rows[1].second, kWest);
+  EXPECT_EQ(rows[1].second, kWest);
 }
 
 // The item-count flavour's sibling flavours accumulate rather than count.
@@ -269,7 +269,7 @@ TEST(PivotValueDateFilterFixture, TopSumAccumulatesUntilItReachesTheTarget) {
   const std::vector<std::pair<std::string, double>> rows = EvaluateRows(wb, kTopSumSheet);
   ASSERT_EQ(rows.size(), 1U);
   EXPECT_EQ(rows[0].first, "South");
-  EXPECT_DOUBLE_EQ(rows[0].second, kSouth);
+  EXPECT_EQ(rows[0].second, kSouth);
 }
 
 // 70 percent of the 925 total is 647.5. South alone (500) falls short and
@@ -285,9 +285,9 @@ TEST(PivotValueDateFilterFixture, TopPercentAccumulatesAShareOfTheTotal) {
   const std::vector<std::pair<std::string, double>> rows = EvaluateRows(wb, kTopPercentSheet);
   ASSERT_EQ(rows.size(), 2U);
   EXPECT_EQ(rows[0].first, "South");
-  EXPECT_DOUBLE_EQ(rows[0].second, kSouth);
+  EXPECT_EQ(rows[0].second, kSouth);
   EXPECT_EQ(rows[1].first, "West");
-  EXPECT_DOUBLE_EQ(rows[1].second, kWest);
+  EXPECT_EQ(rows[1].second, kWest);
 }
 
 // The percentage ranks against the accumulated total, not against the number
@@ -312,7 +312,7 @@ TEST(PivotValueDateFilterFixture, TopPercentRanksAgainstTheTotalNotTheItemCount)
   const std::vector<std::pair<std::string, double>> rows = EvaluateRows(wb, kTopPercent50Sheet);
   ASSERT_EQ(rows.size(), 1U);
   EXPECT_EQ(rows[0].first, "South");
-  EXPECT_DOUBLE_EQ(rows[0].second, kSouth);
+  EXPECT_EQ(rows[0].second, kSouth);
 }
 
 // East totals exactly the threshold. Excel drops it, so the comparison is
@@ -322,11 +322,11 @@ TEST(PivotValueDateFilterFixture, GreaterThanExcludesTheRegionOnTheThreshold) {
   const std::vector<std::pair<std::string, double>> rows = EvaluateRows(wb, kGreaterThanSheet);
   ASSERT_EQ(rows.size(), 3U);
   EXPECT_EQ(rows[0].first, "North");
-  EXPECT_DOUBLE_EQ(rows[0].second, kNorth);
+  EXPECT_EQ(rows[0].second, kNorth);
   EXPECT_EQ(rows[1].first, "South");
-  EXPECT_DOUBLE_EQ(rows[1].second, kSouth);
+  EXPECT_EQ(rows[1].second, kSouth);
   EXPECT_EQ(rows[2].first, "West");
-  EXPECT_DOUBLE_EQ(rows[2].second, kWest);
+  EXPECT_EQ(rows[2].second, kWest);
   for (const auto& row : rows) {
     EXPECT_NE(row.first, "East") << "a region equal to the threshold survived a strict comparison";
   }
@@ -339,11 +339,11 @@ TEST(PivotValueDateFilterFixture, BetweenKeepsBothBoundaryRegions) {
   const std::vector<std::pair<std::string, double>> rows = EvaluateRows(wb, kBetweenSheet);
   ASSERT_EQ(rows.size(), 3U);
   EXPECT_EQ(rows[0].first, "East");
-  EXPECT_DOUBLE_EQ(rows[0].second, kEast);
+  EXPECT_EQ(rows[0].second, kEast);
   EXPECT_EQ(rows[1].first, "North");
-  EXPECT_DOUBLE_EQ(rows[1].second, kNorth);
+  EXPECT_EQ(rows[1].second, kNorth);
   EXPECT_EQ(rows[2].first, "West");
-  EXPECT_DOUBLE_EQ(rows[2].second, kWest);
+  EXPECT_EQ(rows[2].second, kWest);
 }
 
 TEST(PivotValueDateFilterFixture, DateBetweenKeepsOnlyTheFirstQuarter) {
@@ -355,7 +355,7 @@ TEST(PivotValueDateFilterFixture, DateBetweenKeepsOnlyTheFirstQuarter) {
   for (const auto& row : rows) {
     total += row.second;
   }
-  EXPECT_DOUBLE_EQ(total, 580.0);
+  EXPECT_EQ(total, 580.0);
 }
 
 }  // namespace

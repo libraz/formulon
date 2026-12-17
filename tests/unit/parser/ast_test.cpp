@@ -34,7 +34,7 @@ TEST(AstNodeLiteral, NumberRoundtrips) {
   ASSERT_NE(n, nullptr);
   EXPECT_EQ(n->kind(), NodeKind::Literal);
   EXPECT_TRUE(n->as_literal().is_number());
-  EXPECT_DOUBLE_EQ(n->as_literal().as_number(), 42.0);
+  EXPECT_EQ(n->as_literal().as_number(), 42.0);
 }
 
 TEST(AstNodeLiteral, BlankRoundtrips) {
@@ -285,8 +285,8 @@ TEST(AstNodeUnionOp, ChildArrayCopiedToArena) {
   children[0] = nullptr;
   children.clear();
   ASSERT_EQ(n->as_union_arity(), 3u);
-  EXPECT_DOUBLE_EQ(n->as_union_child(0).as_literal().as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(n->as_union_child(2).as_literal().as_number(), 3.0);
+  EXPECT_EQ(n->as_union_child(0).as_literal().as_number(), 1.0);
+  EXPECT_EQ(n->as_union_child(2).as_literal().as_number(), 3.0);
 }
 
 TEST(AstNodeIntersectOp, AccessorRoundtrips) {
@@ -327,8 +327,8 @@ TEST(AstNodeCall, VariadicArgsCopiedToArena) {
   ASSERT_NE(n->as_call_args(), nullptr);
   EXPECT_EQ(n->as_call_args()[0], &n->as_call_arg(0));
   EXPECT_EQ(n->as_call_args()[2], &n->as_call_arg(2));
-  EXPECT_DOUBLE_EQ(n->as_call_arg(0).as_literal().as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(n->as_call_arg(2).as_literal().as_number(), 3.0);
+  EXPECT_EQ(n->as_call_arg(0).as_literal().as_number(), 1.0);
+  EXPECT_EQ(n->as_call_arg(2).as_literal().as_number(), 3.0);
 }
 
 TEST(AstNodeCall, ZeroArityIsLegal) {
@@ -351,10 +351,10 @@ TEST(AstNodeArrayLiteral, RowMajorAccessorRoundtrips) {
   ASSERT_NE(n, nullptr);
   EXPECT_EQ(n->as_array_rows(), 2u);
   EXPECT_EQ(n->as_array_cols(), 2u);
-  EXPECT_DOUBLE_EQ(n->as_array_element(0, 0).as_literal().as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(n->as_array_element(0, 1).as_literal().as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(n->as_array_element(1, 0).as_literal().as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(n->as_array_element(1, 1).as_literal().as_number(), 4.0);
+  EXPECT_EQ(n->as_array_element(0, 0).as_literal().as_number(), 1.0);
+  EXPECT_EQ(n->as_array_element(0, 1).as_literal().as_number(), 2.0);
+  EXPECT_EQ(n->as_array_element(1, 0).as_literal().as_number(), 3.0);
+  EXPECT_EQ(n->as_array_element(1, 1).as_literal().as_number(), 4.0);
 }
 
 TEST(AstNodeLambda, ParamsAndBodyRoundtrip) {
@@ -398,8 +398,8 @@ TEST(AstNodeLetBinding, BindingsAndBodyRoundtrip) {
   EXPECT_EQ(n->as_let_binding_count(), 2u);
   EXPECT_EQ(n->as_let_binding_name(0), "x");
   EXPECT_EQ(n->as_let_binding_name(1), "y");
-  EXPECT_DOUBLE_EQ(n->as_let_binding_expr(0).as_literal().as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(n->as_let_binding_expr(1).as_literal().as_number(), 2.0);
+  EXPECT_EQ(n->as_let_binding_expr(0).as_literal().as_number(), 1.0);
+  EXPECT_EQ(n->as_let_binding_expr(1).as_literal().as_number(), 2.0);
   EXPECT_EQ(&n->as_let_body(), body);
 }
 
@@ -417,8 +417,8 @@ TEST(AstNodeLambdaCall, CalleeAndArgsRoundtrip) {
   ASSERT_NE(n->as_lambda_call_args(), nullptr);
   EXPECT_EQ(n->as_lambda_call_args()[0], &n->as_lambda_call_arg(0));
   EXPECT_EQ(n->as_lambda_call_args()[1], &n->as_lambda_call_arg(1));
-  EXPECT_DOUBLE_EQ(n->as_lambda_call_arg(0).as_literal().as_number(), 10.0);
-  EXPECT_DOUBLE_EQ(n->as_lambda_call_arg(1).as_literal().as_number(), 20.0);
+  EXPECT_EQ(n->as_lambda_call_arg(0).as_literal().as_number(), 10.0);
+  EXPECT_EQ(n->as_lambda_call_arg(1).as_literal().as_number(), 20.0);
 }
 
 TEST(AstNodeLambdaCall, ZeroArityBorrowsNoArgumentSlots) {

@@ -199,7 +199,7 @@ TEST(FormulonCApiPivot, CountAndLayoutLoadedPivot) {
   ASSERT_NE(north_sum, nullptr);
   EXPECT_EQ(north_sum->kind, FM_PIVOT_CELL_KIND_DATA);
   EXPECT_EQ(north_sum->value.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(north_sum->value.u.number, 400.0);
+  EXPECT_EQ(north_sum->value.u.number, 400.0);
   ASSERT_NE(north_sum->field_name, nullptr);
   EXPECT_STREQ(north_sum->field_name, "Sum of Amount");
 
@@ -207,7 +207,7 @@ TEST(FormulonCApiPivot, CountAndLayoutLoadedPivot) {
   ASSERT_NE(grand_total, nullptr);
   EXPECT_EQ(grand_total->kind, FM_PIVOT_CELL_KIND_GRAND_TOTAL);
   EXPECT_EQ(grand_total->value.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(grand_total->value.u.number, 600.0);
+  EXPECT_EQ(grand_total->value.u.number, 600.0);
 }
 
 TEST(FormulonCApiPivot, InvalidPivotArgsReturnErrors) {
@@ -353,7 +353,7 @@ TEST(FormulonCApiPivotRecordDate, DateRecordFlagged) {
   fm_value_t value{};
   ASSERT_EQ(fm_workbook_get_pivot_cache_record_value(wb.handle, cache_id, record, when, &value), 0);
   EXPECT_EQ(value.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(value.u.number, 45390.0);
+  EXPECT_EQ(value.u.number, 45390.0);
   std::int32_t is_date = -1;
   ASSERT_EQ(fm_workbook_is_pivot_cache_record_value_date(wb.handle, cache_id, record, when, &is_date), 0);
   EXPECT_EQ(is_date, 1);

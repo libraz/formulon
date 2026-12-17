@@ -73,8 +73,8 @@ TEST(FormulonCApiEditCalc, ClosingTwoCellCycleKeepsEarlierValue) {
   ASSERT_EQ(fm_sheet_get_value(wb.handle, 0U, 0U, 1U, &b1), FM_STATUS_OK);
   ASSERT_EQ(a1.kind, FM_VALUE_KIND_NUMBER);
   ASSERT_EQ(b1.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(a1.u.number, 1.0);
-  EXPECT_DOUBLE_EQ(b1.u.number, 0.0);
+  EXPECT_EQ(a1.u.number, 1.0);
+  EXPECT_EQ(b1.u.number, 0.0);
 }
 
 TEST(FormulonCApiEditCalc, ThreeCellClosureOrdersKeepEarlierValues) {
@@ -103,7 +103,7 @@ TEST(FormulonCApiEditCalc, ThreeCellClosureOrdersKeepEarlierValues) {
       ASSERT_EQ(fm_sheet_get_value(wb.handle, 0U, 0U, cell, &value), FM_STATUS_OK);
       ASSERT_EQ(value.kind, FM_VALUE_KIND_NUMBER);
       const double expected = cell == order[2] ? 0.0 : (cell == (order[2] + 2U) % 3U ? 1.0 : 2.0);
-      EXPECT_DOUBLE_EQ(value.u.number, expected);
+      EXPECT_EQ(value.u.number, expected);
     }
   }
 }

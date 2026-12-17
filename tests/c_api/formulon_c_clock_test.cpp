@@ -123,13 +123,13 @@ TEST(FormulonCApiClock, TodayAndNowResolveThroughThePin) {
   fm_value_t today{};
   ASSERT_EQ(evaluate_top_left(wb.handle, 0, 0, 0, "=TODAY()", &today), 0);
   ASSERT_EQ(today.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(today.u.number, kPinnedSerial);
+  EXPECT_EQ(today.u.number, kPinnedSerial);
 
   // 15:30:45 is 55,845 seconds into the day.
   fm_value_t now{};
   ASSERT_EQ(evaluate_top_left(wb.handle, 0, 0, 0, "=NOW()", &now), 0);
   ASSERT_EQ(now.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(now.u.number, kPinnedSerial + 55845.0 / 86400.0);
+  EXPECT_EQ(now.u.number, kPinnedSerial + 55845.0 / 86400.0);
 }
 
 TEST(FormulonCApiClock, MovingThePinMovesTheResult) {
@@ -142,7 +142,7 @@ TEST(FormulonCApiClock, MovingThePinMovesTheResult) {
   fm_value_t today{};
   ASSERT_EQ(evaluate_top_left(wb.handle, 0, 0, 0, "=TODAY()", &today), 0);
   ASSERT_EQ(today.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(today.u.number, kPinnedSerial + 1.0);
+  EXPECT_EQ(today.u.number, kPinnedSerial + 1.0);
 }
 
 TEST(FormulonCApiClock, APinnedFormulaCellRecalcsAgainstThePin) {
@@ -155,7 +155,7 @@ TEST(FormulonCApiClock, APinnedFormulaCellRecalcsAgainstThePin) {
   fm_value_t cell{};
   ASSERT_EQ(fm_sheet_get_value(wb.handle, 0, 0, 0, &cell), 0);
   ASSERT_EQ(cell.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(cell.u.number, kPinnedSerial);
+  EXPECT_EQ(cell.u.number, kPinnedSerial);
 }
 
 TEST(FormulonCApiClock, ASaveDoesNotCarryThePin) {

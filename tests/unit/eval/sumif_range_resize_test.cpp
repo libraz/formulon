@@ -53,7 +53,7 @@ Workbook DiagonalWorkbook() {
 
 void ExpectNumber(const Value& v, double expected) {
   ASSERT_TRUE(v.is_number()) << "kind=" << static_cast<int>(v.kind());
-  EXPECT_DOUBLE_EQ(v.as_number(), expected);
+  EXPECT_EQ(v.as_number(), expected);
 }
 
 // A1:A5 = "x","y","x",(blank),"x"; B1:B5 = 10..50.

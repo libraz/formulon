@@ -59,21 +59,21 @@ TEST(BuiltinsFDist, PdfBasicValue) {
 TEST(BuiltinsFDist, CdfAtZeroIsZero) {
   const Value v = EvalSource("=F.DIST(0, 5, 10, TRUE)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsFDist, PdfAtZeroD1GtTwoIsZero) {
   // For d1 > 2 the F PDF at 0 is exactly 0.
   const Value v = EvalSource("=F.DIST(0, 5, 10, FALSE)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsFDist, PdfAtZeroD1EqTwoIsOne) {
   // For d1 == 2 the F PDF at 0 equals 1 exactly.
   const Value v = EvalSource("=F.DIST(0, 2, 10, FALSE)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsFDist, PdfAtZeroD1EqOneIsNum) {
@@ -140,7 +140,7 @@ TEST(BuiltinsFDistRt, SumsWithDistToOne) {
 TEST(BuiltinsFDistRt, ExtremeFiniteXHasZeroRightTail) {
   const Value v = EvalSource("=F.DIST.RT(9.99999999999999E307,5,10)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsFDistRt, NegativeXIsNum) {
@@ -187,7 +187,7 @@ TEST(BuiltinsFInv, PZeroIsLeftBoundary) {
   // #NUM! (mirroring how F.INV.RT accepts p == 1 at its right edge).
   const Value v = EvalSource("=F.INV(0, 5, 10)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsFInv, POneIsNum) {
@@ -240,7 +240,7 @@ TEST(BuiltinsFInvRt, POneIsZero) {
   // Right-tail at p = 1 places all mass on the left; quantile is 0.
   const Value v = EvalSource("=F.INV.RT(1, 5, 10)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsFInvRt, PZeroIsNum) {

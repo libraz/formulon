@@ -404,7 +404,7 @@ TEST(WorkbookSheetOps, RemoveRebindsToTheWorkbookNameAndDropsUnreferencedLocals)
   for (std::uint32_t row = 0; row < 3U; ++row) {
     const Value value = wb.sheet(0).resolve_cell_value(row, 3);
     ASSERT_TRUE(value.is_number()) << row;
-    EXPECT_DOUBLE_EQ(value.as_number(), expected[row]) << row;
+    EXPECT_EQ(value.as_number(), expected[row]) << row;
   }
 }
 
@@ -426,10 +426,10 @@ TEST(WorkbookSheetOps, RemovePromotedNameLeavesAnotherSheetsLocalNamesakeAlone) 
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   const Value promoted = wb.sheet(0).resolve_cell_value(0, 3);
   ASSERT_TRUE(promoted.is_number());
-  EXPECT_DOUBLE_EQ(promoted.as_number(), 20.0);
+  EXPECT_EQ(promoted.as_number(), 20.0);
   const Value local = wb.sheet(1).resolve_cell_value(0, 3);
   ASSERT_TRUE(local.is_number());
-  EXPECT_DOUBLE_EQ(local.as_number(), 30.0);
+  EXPECT_EQ(local.as_number(), 30.0);
 }
 
 std::string SavedPart(const std::vector<std::uint8_t>& package, std::string_view part) {
@@ -483,10 +483,10 @@ TEST(WorkbookSheetOps, RemovePromotionClosureCountsOnlyQualifiedReferences) {
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   const Value pa = wb.sheet(0).resolve_cell_value(0, 3);
   ASSERT_TRUE(pa.is_number());
-  EXPECT_DOUBLE_EQ(pa.as_number(), 40.0);
+  EXPECT_EQ(pa.as_number(), 40.0);
   const Value kb = wb.sheet(0).resolve_cell_value(1, 3);
   ASSERT_TRUE(kb.is_number());
-  EXPECT_DOUBLE_EQ(kb.as_number(), 31.0);
+  EXPECT_EQ(kb.as_number(), 31.0);
   EXPECT_TRUE(wb.sheet(0).resolve_cell_value(2, 3).is_error());
   EXPECT_TRUE(wb.sheet(0).resolve_cell_value(3, 3).is_error());
 
@@ -519,7 +519,7 @@ TEST(WorkbookSheetOps, RemovePromotesALambdaCalleeAndKeepsTheCall) {
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   const Value value = wb.sheet(0).resolve_cell_value(0, 3);
   ASSERT_TRUE(value.is_number());
-  EXPECT_DOUBLE_EQ(value.as_number(), 6.0);
+  EXPECT_EQ(value.as_number(), 6.0);
 
   auto saved = wb.save();
   ASSERT_TRUE(static_cast<bool>(saved));
@@ -543,7 +543,7 @@ TEST(WorkbookSheetOps, RemovePromotesALambdaCalleeAndKeepsTheCall) {
   ASSERT_TRUE(static_cast<bool>(reloaded.recalc(eval::default_registry())));
   const Value reloaded_value = reloaded.sheet(0).resolve_cell_value(0, 3);
   ASSERT_TRUE(reloaded_value.is_number());
-  EXPECT_DOUBLE_EQ(reloaded_value.as_number(), 6.0);
+  EXPECT_EQ(reloaded_value.as_number(), 6.0);
 }
 
 TEST(WorkbookSheetOps, MoveForwardRearrangesSheets) {
@@ -821,9 +821,9 @@ TEST(WorkbookSheetOps, BulkDefinedNameReplacementReindexesAliasesAndPreservesUnr
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 3U, "=UnrelatedSpill")));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   ASSERT_TRUE(wb.sheet(0U).resolve_cell_value(0U, 1U).is_number());
-  EXPECT_DOUBLE_EQ(wb.sheet(0U).resolve_cell_value(0U, 1U).as_number(), 1.0);
+  EXPECT_EQ(wb.sheet(0U).resolve_cell_value(0U, 1U).as_number(), 1.0);
   ASSERT_TRUE(wb.sheet(0U).resolve_cell_value(1U, 3U).is_number());
-  EXPECT_DOUBLE_EQ(wb.sheet(0U).resolve_cell_value(1U, 3U).as_number(), 2.0);
+  EXPECT_EQ(wb.sheet(0U).resolve_cell_value(1U, 3U).as_number(), 2.0);
 
   // Retarget Origin while keeping Alias unchanged. The unrelated named spill
   // changes only its comment/hidden metadata and must stay committed while
@@ -832,17 +832,17 @@ TEST(WorkbookSheetOps, BulkDefinedNameReplacementReindexesAliasesAndPreservesUnr
                         DefinedName{"UnrelatedSpill", "=SEQUENCE(2,1)", -1, true, "preserve"}});
   const Value spill_before_recalc = wb.sheet(0U).resolve_cell_value(1U, 3U);
   ASSERT_TRUE(spill_before_recalc.is_number());
-  EXPECT_DOUBLE_EQ(spill_before_recalc.as_number(), 2.0);
+  EXPECT_EQ(spill_before_recalc.as_number(), 2.0);
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   ASSERT_TRUE(wb.sheet(0U).resolve_cell_value(0U, 1U).is_number());
-  EXPECT_DOUBLE_EQ(wb.sheet(0U).resolve_cell_value(0U, 1U).as_number(), 2.0);
+  EXPECT_EQ(wb.sheet(0U).resolve_cell_value(0U, 1U).as_number(), 2.0);
   ASSERT_TRUE(wb.sheet(0U).resolve_cell_value(1U, 3U).is_number());
-  EXPECT_DOUBLE_EQ(wb.sheet(0U).resolve_cell_value(1U, 3U).as_number(), 2.0);
+  EXPECT_EQ(wb.sheet(0U).resolve_cell_value(1U, 3U).as_number(), 2.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 1U, 0U, Value::number(8.0))));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   ASSERT_TRUE(wb.sheet(0U).resolve_cell_value(0U, 1U).is_number());
-  EXPECT_DOUBLE_EQ(wb.sheet(0U).resolve_cell_value(0U, 1U).as_number(), 8.0);
+  EXPECT_EQ(wb.sheet(0U).resolve_cell_value(0U, 1U).as_number(), 8.0);
 
   // Removing Origin also removes the value behind Alias. The unrelated spill
   // remains available and is not swept by the name-list replacement.
@@ -850,13 +850,13 @@ TEST(WorkbookSheetOps, BulkDefinedNameReplacementReindexesAliasesAndPreservesUnr
                         DefinedName{"UnrelatedSpill", "=SEQUENCE(2,1)", -1, true, "preserve"}});
   const Value spill_before_remove_recalc = wb.sheet(0U).resolve_cell_value(1U, 3U);
   ASSERT_TRUE(spill_before_remove_recalc.is_number());
-  EXPECT_DOUBLE_EQ(spill_before_remove_recalc.as_number(), 2.0);
+  EXPECT_EQ(spill_before_remove_recalc.as_number(), 2.0);
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   const Value removed_alias = wb.sheet(0U).resolve_cell_value(0U, 1U);
   ASSERT_TRUE(removed_alias.is_error());
   EXPECT_EQ(removed_alias.as_error(), ErrorCode::Name);
   ASSERT_TRUE(wb.sheet(0U).resolve_cell_value(1U, 3U).is_number());
-  EXPECT_DOUBLE_EQ(wb.sheet(0U).resolve_cell_value(1U, 3U).as_number(), 2.0);
+  EXPECT_EQ(wb.sheet(0U).resolve_cell_value(1U, 3U).as_number(), 2.0);
 }
 
 TEST(WorkbookSheetOps, BulkDefinedNamesRespectGlobalAndLocalScopes) {
@@ -873,23 +873,23 @@ TEST(WorkbookSheetOps, BulkDefinedNamesRespectGlobalAndLocalScopes) {
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   ASSERT_TRUE(wb.sheet(0U).resolve_cell_value(0U, 1U).is_number());
   ASSERT_TRUE(wb.sheet(1U).resolve_cell_value(0U, 1U).is_number());
-  EXPECT_DOUBLE_EQ(wb.sheet(0U).resolve_cell_value(0U, 1U).as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(wb.sheet(1U).resolve_cell_value(0U, 1U).as_number(), 2.0);
+  EXPECT_EQ(wb.sheet(0U).resolve_cell_value(0U, 1U).as_number(), 1.0);
+  EXPECT_EQ(wb.sheet(1U).resolve_cell_value(0U, 1U).as_number(), 2.0);
 
   wb.set_defined_names(
       {DefinedName{"Rate", "=Alpha!A1", -1, false, ""}, DefinedName{"Rate", "=Beta!A2", 1, false, ""}});
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   ASSERT_TRUE(wb.sheet(0U).resolve_cell_value(0U, 1U).is_number());
   ASSERT_TRUE(wb.sheet(1U).resolve_cell_value(0U, 1U).is_number());
-  EXPECT_DOUBLE_EQ(wb.sheet(0U).resolve_cell_value(0U, 1U).as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(wb.sheet(1U).resolve_cell_value(0U, 1U).as_number(), 20.0);
+  EXPECT_EQ(wb.sheet(0U).resolve_cell_value(0U, 1U).as_number(), 1.0);
+  EXPECT_EQ(wb.sheet(1U).resolve_cell_value(0U, 1U).as_number(), 20.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(1U, 1U, 0U, Value::number(30.0))));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   ASSERT_TRUE(wb.sheet(1U).resolve_cell_value(0U, 1U).is_number());
-  EXPECT_DOUBLE_EQ(wb.sheet(1U).resolve_cell_value(0U, 1U).as_number(), 30.0);
+  EXPECT_EQ(wb.sheet(1U).resolve_cell_value(0U, 1U).as_number(), 30.0);
   ASSERT_TRUE(wb.sheet(0U).resolve_cell_value(0U, 1U).is_number());
-  EXPECT_DOUBLE_EQ(wb.sheet(0U).resolve_cell_value(0U, 1U).as_number(), 1.0);
+  EXPECT_EQ(wb.sheet(0U).resolve_cell_value(0U, 1U).as_number(), 1.0);
 }
 
 TEST(WorkbookSheetOps, BulkDefinedNameAdditionRecoversCachedNameError) {
@@ -903,7 +903,7 @@ TEST(WorkbookSheetOps, BulkDefinedNameAdditionRecoversCachedNameError) {
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   const Value after = wb.sheet(0U).resolve_cell_value(0U, 0U);
   ASSERT_TRUE(after.is_number());
-  EXPECT_DOUBLE_EQ(after.as_number(), 42.0);
+  EXPECT_EQ(after.as_number(), 42.0);
 }
 
 TEST(WorkbookSheetOps, BulkDefinedNameMetadataChangePreservesCommittedSpill) {
@@ -914,7 +914,7 @@ TEST(WorkbookSheetOps, BulkDefinedNameMetadataChangePreservesCommittedSpill) {
   wb.set_defined_names({DefinedName{"ARRAY", "=SEQUENCE(2,1)", -1, true, "comment"}});
   const Value tail = wb.sheet(0U).resolve_cell_value(1U, 0U);
   ASSERT_TRUE(tail.is_number());
-  EXPECT_DOUBLE_EQ(tail.as_number(), 2.0);
+  EXPECT_EQ(tail.as_number(), 2.0);
   auto recalc = wb.recalc(eval::default_registry());
   ASSERT_TRUE(static_cast<bool>(recalc));
   EXPECT_EQ(recalc.value().cells_evaluated, 0U);
@@ -935,13 +935,13 @@ TEST(WorkbookSheetOps, LoadedDefinedNameAliasesStayLiveAfterSourceEdit) {
   ASSERT_TRUE(static_cast<bool>(dst.recalc(eval::default_registry())));
   const Value first = dst.sheet(0U).resolve_cell_value(0U, 1U);
   ASSERT_TRUE(first.is_number());
-  EXPECT_DOUBLE_EQ(first.as_number(), 5.0);
+  EXPECT_EQ(first.as_number(), 5.0);
 
   ASSERT_TRUE(static_cast<bool>(dst.set_cell_value(0U, 0U, 0U, Value::number(9.0))));
   ASSERT_TRUE(static_cast<bool>(dst.recalc(eval::default_registry())));
   const Value after_edit = dst.sheet(0U).resolve_cell_value(0U, 1U);
   ASSERT_TRUE(after_edit.is_number());
-  EXPECT_DOUBLE_EQ(after_edit.as_number(), 9.0);
+  EXPECT_EQ(after_edit.as_number(), 9.0);
 }
 
 }  // namespace

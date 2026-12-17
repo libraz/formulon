@@ -51,7 +51,7 @@ Value CallRegistered(std::string_view name, const Value* args, std::uint32_t ari
 TEST(BuiltinsMath2Exp, ZeroIsOne) {
   const Value v = EvalSource("=EXP(0)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsMath2Exp, OneIsE) {
@@ -104,7 +104,7 @@ TEST(BuiltinsMath2Exp, TwoArgsIsArityViolation) {
 TEST(BuiltinsMath2Ln, OneIsZero) {
   const Value v = EvalSource("=LN(1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsMath2Ln, EIsOne) {
@@ -157,7 +157,7 @@ TEST(BuiltinsMath2Log, OneOfOneIsZero) {
   // Numerator zero with non-trivial base - LOG(1, 5) = 0.
   const Value v = EvalSource("=LOG(1, 5)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsMath2Log, ZeroXYieldsNum) {
@@ -225,7 +225,7 @@ TEST(BuiltinsMath2Log10, HundredIsTwo) {
 TEST(BuiltinsMath2Log10, OneIsZero) {
   const Value v = EvalSource("=LOG10(1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsMath2Log10, ZeroYieldsNum) {
@@ -279,7 +279,7 @@ TEST(BuiltinsMath2Pi, OneArgIsArityViolation) {
 TEST(BuiltinsMath2Radians, ZeroIsZero) {
   const Value v = EvalSource("=RADIANS(0)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsMath2Radians, OneEightyIsPi) {
@@ -320,7 +320,7 @@ TEST(BuiltinsMath2Radians, ErrorPropagates) {
 TEST(BuiltinsMath2Degrees, ZeroIsZero) {
   const Value v = EvalSource("=DEGREES(0)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsMath2Degrees, PiIsOneEighty) {
@@ -354,7 +354,7 @@ TEST(BuiltinsMath2Degrees, ErrorPropagates) {
 TEST(BuiltinsMath2Sin, ZeroIsZero) {
   const Value v = EvalSource("=SIN(0)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsMath2Sin, HalfPiIsOne) {
@@ -389,7 +389,7 @@ TEST(BuiltinsMath2Sin, ErrorPropagates) {
 TEST(BuiltinsMath2Cos, ZeroIsOne) {
   const Value v = EvalSource("=COS(0)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsMath2Cos, HalfPiIsAlmostZero) {
@@ -417,7 +417,7 @@ TEST(BuiltinsMath2Cos, ErrorPropagates) {
 TEST(BuiltinsMath2Tan, ZeroIsZero) {
   const Value v = EvalSource("=TAN(0)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsMath2Tan, QuarterPiIsOne) {
@@ -448,7 +448,7 @@ TEST(BuiltinsMath2Tan, ErrorPropagates) {
 TEST(BuiltinsMath2Asin, ZeroIsZero) {
   const Value v = EvalSource("=ASIN(0)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsMath2Asin, OneIsHalfPi) {
@@ -488,7 +488,7 @@ TEST(BuiltinsMath2Asin, ErrorPropagates) {
 TEST(BuiltinsMath2Acos, OneIsZero) {
   const Value v = EvalSource("=ACOS(1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsMath2Acos, MinusOneIsPi) {
@@ -528,7 +528,7 @@ TEST(BuiltinsMath2Acos, ErrorPropagates) {
 TEST(BuiltinsMath2Atan, ZeroIsZero) {
   const Value v = EvalSource("=ATAN(0)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsMath2Atan, OneIsQuarterPi) {
@@ -579,7 +579,7 @@ TEST(BuiltinsMath2Atan2, OneZeroIsZero) {
   // (1, 0) is the positive x-axis.
   const Value v = EvalSource("=ATAN2(1, 0)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsMath2Atan2, MinusOneZeroIsPi) {

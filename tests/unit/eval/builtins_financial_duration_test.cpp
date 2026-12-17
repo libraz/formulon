@@ -199,7 +199,7 @@ TEST(FinancialMDuration, ZeroYieldEqualsDuration) {
   const Value m = EvalSource("=MDURATION(DATE(2008,1,1), DATE(2016,1,1), 0.08, 0, 2, 1)");
   ASSERT_TRUE(d.is_number());
   ASSERT_TRUE(m.is_number());
-  EXPECT_DOUBLE_EQ(m.as_number(), d.as_number());
+  EXPECT_EQ(m.as_number(), d.as_number());
 }
 
 TEST(FinancialMDuration, ErrorInArgPropagates) {

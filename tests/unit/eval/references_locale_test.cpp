@@ -81,12 +81,12 @@ TEST(ReferencesLocale, IndirectAcceptsOnlyLocaleLetters) {
     const Value v = eval_as(locale, src, wb);
     return v.is_number() ? v.as_number() : -1.0;
   };
-  EXPECT_DOUBLE_EQ(number_at(ExcelLocale::kDeDE, "=INDIRECT(\"Z2S3\",FALSE)"), 7.0);
+  EXPECT_EQ(number_at(ExcelLocale::kDeDE, "=INDIRECT(\"Z2S3\",FALSE)"), 7.0);
   EXPECT_TRUE(eval_as(ExcelLocale::kDeDE, "=INDIRECT(\"R2C3\",FALSE)", wb).is_error());
   EXPECT_TRUE(eval_as(ExcelLocale::kDeDE, "=INDIRECT(\"L2C3\",FALSE)", wb).is_error());
-  EXPECT_DOUBLE_EQ(number_at(ExcelLocale::kFrFR, "=INDIRECT(\"L2C3\",FALSE)"), 7.0);
+  EXPECT_EQ(number_at(ExcelLocale::kFrFR, "=INDIRECT(\"L2C3\",FALSE)"), 7.0);
   EXPECT_TRUE(eval_as(ExcelLocale::kFrFR, "=INDIRECT(\"R2C3\",FALSE)", wb).is_error());
-  EXPECT_DOUBLE_EQ(number_at(ExcelLocale::kJaJP, "=INDIRECT(\"R2C3\",FALSE)"), 7.0);
+  EXPECT_EQ(number_at(ExcelLocale::kJaJP, "=INDIRECT(\"R2C3\",FALSE)"), 7.0);
 }
 
 TEST(ReferencesLocale, ParserUsesLocaleBrackets) {

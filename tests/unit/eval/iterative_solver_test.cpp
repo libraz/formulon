@@ -99,7 +99,7 @@ TEST(IterativeSolver, ImmediateConvergenceAfterSinglePass) {
   EXPECT_EQ(out.iterations_run, 2U);
   Value final = store.get(kCellA);
   ASSERT_TRUE(final.is_number());
-  EXPECT_DOUBLE_EQ(final.as_number(), 42.0);
+  EXPECT_EQ(final.as_number(), 42.0);
 }
 
 TEST(IterativeSolver, IterationLimitExhaustedWithoutConvergence) {
@@ -186,7 +186,7 @@ TEST(IterativeSolver, ValueKindFlipNeverConverges) {
   EXPECT_EQ(out.iterations_run, opts.max_iterations);
   Value final = store.get(kCellA);
   ASSERT_TRUE(final.is_number());
-  EXPECT_DOUBLE_EQ(final.as_number(), 1.0);
+  EXPECT_EQ(final.as_number(), 1.0);
 }
 
 TEST(IterativeSolver, TextSnapshotSurvivesArenaResetAndChunkFree) {
@@ -316,8 +316,8 @@ TEST(IterativeSolver, MultiCellSccConverges) {
   Value b = store.get(kCellB);
   ASSERT_TRUE(a.is_number());
   ASSERT_TRUE(b.is_number());
-  EXPECT_DOUBLE_EQ(a.as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(b.as_number(), 0.0);
+  EXPECT_EQ(a.as_number(), 1.0);
+  EXPECT_EQ(b.as_number(), 0.0);
 }
 
 TEST(IterativeSolver, EmptySccIsNoop) {
@@ -366,7 +366,7 @@ TEST(IterativeSolver, MaxIterationsZeroTreatedAsOne) {
   EXPECT_EQ(out.iterations_run, 1U);
   Value final = store.get(kCellA);
   ASSERT_TRUE(final.is_number());
-  EXPECT_DOUBLE_EQ(final.as_number(), 7.0);
+  EXPECT_EQ(final.as_number(), 7.0);
 }
 
 TEST(IterativeSolver, BlankResultConvergesOnFirstSweep) {

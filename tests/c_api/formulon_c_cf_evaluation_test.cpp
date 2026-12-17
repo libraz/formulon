@@ -559,12 +559,12 @@ TEST(FormulonCApiCf, ThemeColorRuleReadbackReportsTheThemeSelector) {
   ASSERT_GE(rule.color_scale_count, 2U);
   EXPECT_EQ(rule.color_scale_colors[0].kind, FM_COLOR_KIND_THEME);
   EXPECT_EQ(rule.color_scale_colors[0].theme, scale_low.theme);
-  EXPECT_DOUBLE_EQ(rule.color_scale_colors[0].tint, scale_low.tint);
+  EXPECT_EQ(rule.color_scale_colors[0].tint, scale_low.tint);
 
   ASSERT_EQ(fm_sheet_get_cf_rule_at(wb.handle, 0, 1, &rule), 0) << fm_get_last_error_message();
   EXPECT_EQ(rule.data_bar_fill.kind, FM_COLOR_KIND_THEME);
   EXPECT_EQ(rule.data_bar_fill.theme, bar_fill.theme);
-  EXPECT_DOUBLE_EQ(rule.data_bar_fill.tint, bar_fill.tint);
+  EXPECT_EQ(rule.data_bar_fill.tint, bar_fill.tint);
 }
 
 TEST(FormulonCApiCf, ThemeColorSurvivesXlsbSaveAndLoad) {

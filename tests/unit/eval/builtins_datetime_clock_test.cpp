@@ -42,13 +42,13 @@ Value EvalSourcePinned(std::string_view src, date_time::CivilTime pinned = kPinn
 TEST(ClockSeam, TodayReturnsThePinnedDate) {
   const Value v = EvalSourcePinned("=TODAY()");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), kPinnedSerial);
+  EXPECT_EQ(v.as_number(), kPinnedSerial);
 }
 
 TEST(ClockSeam, NowCarriesThePinnedTimeOfDay) {
   const Value v = EvalSourcePinned("=NOW()");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), kPinnedSerial + kPinnedTimeOfDay);
+  EXPECT_EQ(v.as_number(), kPinnedSerial + kPinnedTimeOfDay);
 }
 
 TEST(ClockSeam, TodayDiscardsTheTimeOfDayNowKeeps) {
@@ -56,7 +56,7 @@ TEST(ClockSeam, TodayDiscardsTheTimeOfDayNowKeeps) {
   const Value now = EvalSourcePinned("=NOW()");
   ASSERT_TRUE(today.is_number());
   ASSERT_TRUE(now.is_number());
-  EXPECT_DOUBLE_EQ(today.as_number(), std::floor(now.as_number()));
+  EXPECT_EQ(today.as_number(), std::floor(now.as_number()));
   EXPECT_GT(now.as_number(), today.as_number());
 }
 
@@ -66,7 +66,7 @@ TEST(ClockSeam, MovingThePinMovesTheAnswer) {
   constexpr date_time::CivilTime kNextDay{{2026, 4U, 24U}, {15U, 30U, 45U}};
   const Value v = EvalSourcePinned("=TODAY()", kNextDay);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), kPinnedSerial + 1.0);
+  EXPECT_EQ(v.as_number(), kPinnedSerial + 1.0);
 }
 
 TEST(ClockSeam, ThePinnedReadingStillHonoursTheWorkbookEpoch) {
@@ -74,7 +74,7 @@ TEST(ClockSeam, ThePinnedReadingStillHonoursTheWorkbookEpoch) {
   // applied downstream exactly as it is for an argument-supplied date.
   const Value v = EvalSourcePinned("=TODAY()", kPinnedNow, /*date1904=*/true);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), kPinnedSerial - date_time::kDate1904EpochGap);
+  EXPECT_EQ(v.as_number(), kPinnedSerial - date_time::kDate1904EpochGap);
 }
 
 TEST(ClockSeam, AnUnpinnedContextStillFollowsTheHostClock) {
@@ -83,7 +83,7 @@ TEST(ClockSeam, AnUnpinnedContextStillFollowsTheHostClock) {
   const Value v = EvalSource("=TODAY()");
   ASSERT_TRUE(v.is_number());
   EXPECT_GT(v.as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(v.as_number(), std::floor(v.as_number()));
+  EXPECT_EQ(v.as_number(), std::floor(v.as_number()));
 }
 // ---------------------------------------------------------------------------
 // Weekdays of 1900 serials

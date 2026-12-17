@@ -548,7 +548,7 @@ TEST(FormulonCApiDisplayText, XlsbKeepsInheritedFormatOnUnstyledSpillPhantom) {
   fm_value_t value{};
   ASSERT_EQ(fm_sheet_get_value(loaded.handle, 0, 0, 1, &value), 0);
   ASSERT_EQ(value.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(value.u.number, 2.0);
+  EXPECT_EQ(value.u.number, 2.0);
 
   const Bytes saved = SaveXlsbPackage(loaded.handle);
   ASSERT_FALSE(saved.empty());
@@ -559,7 +559,7 @@ TEST(FormulonCApiDisplayText, XlsbKeepsInheritedFormatOnUnstyledSpillPhantom) {
   EXPECT_STREQ(text, "200.00%");
   ASSERT_EQ(fm_sheet_get_value(reloaded.handle, 0, 0, 1, &value), 0);
   ASSERT_EQ(value.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(value.u.number, 2.0);
+  EXPECT_EQ(value.u.number, 2.0);
   fm_effective_style_info_t style = FM_STRUCT_INIT(fm_effective_style_info_t);
   ASSERT_EQ(fm_sheet_get_effective_style(reloaded.handle, 0, 0, 1, &style), 0);
   EXPECT_EQ(style.source, 0);  // serialized effective XF on the phantom cell
@@ -588,7 +588,7 @@ TEST(FormulonCApiDisplayText, XlsbKeepsExplicitDefaultXfOnSpillPhantom) {
   fm_value_t value{};
   ASSERT_EQ(fm_sheet_get_value(loaded.handle, 0, 0, 1, &value), 0);
   ASSERT_EQ(value.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(value.u.number, 2.0);
+  EXPECT_EQ(value.u.number, 2.0);
   fm_effective_style_info_t style = FM_STRUCT_INIT(fm_effective_style_info_t);
   ASSERT_EQ(fm_sheet_get_effective_style(loaded.handle, 0, 0, 1, &style), 0);
   EXPECT_EQ(style.source, 0);  // explicit cell XF0
@@ -604,7 +604,7 @@ TEST(FormulonCApiDisplayText, XlsbKeepsExplicitDefaultXfOnSpillPhantom) {
   EXPECT_STREQ(text, "2");
   ASSERT_EQ(fm_sheet_get_value(reloaded.handle, 0, 0, 1, &value), 0);
   ASSERT_EQ(value.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(value.u.number, 2.0);
+  EXPECT_EQ(value.u.number, 2.0);
   ASSERT_EQ(fm_sheet_get_effective_style(reloaded.handle, 0, 0, 1, &style), 0);
   EXPECT_EQ(style.source, 0);  // explicit cell XF0 survived the phantom record
   EXPECT_EQ(style.xf_index, 0U);

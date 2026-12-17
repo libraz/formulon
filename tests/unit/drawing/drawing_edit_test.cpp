@@ -943,7 +943,7 @@ void ExpectUndeclaredRowHeightSurvives(Workbook (*reload)(const Workbook&)) {
   const Workbook reloaded = reload(wb);
   const SheetFormatDefaults& defaults = reloaded.sheet(0).format_defaults();
   EXPECT_TRUE(defaults.has_default_row_height);
-  EXPECT_DOUBLE_EQ(defaults.default_row_height, 18.75);
+  EXPECT_EQ(defaults.default_row_height, 18.75);
   const std::vector<DrawingObject> objects = List(reloaded);
   ASSERT_EQ(objects.size(), 1U);
   ExpectAnchor(objects[0], inserted.from, inserted.to);

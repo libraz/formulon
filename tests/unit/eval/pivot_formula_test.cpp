@@ -107,7 +107,7 @@ TEST_F(PivotFormula, CalculatedFieldDividesFieldSums) {
   const Value values[] = {Value::number(630), Value::number(20)};
   const Value v = host_.evaluate(id, values, 2);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 31.5);
+  EXPECT_EQ(v.as_number(), 31.5);
 }
 
 TEST_F(PivotFormula, NonAsciiAndQuotedFieldNames) {
@@ -116,9 +116,9 @@ TEST_F(PivotFormula, NonAsciiAndQuotedFieldNames) {
   expect_ref(refs_[0], FormulaRef::Kind::Field, kSuryo);
   expect_ref(refs_[1], FormulaRef::Kind::Field, kAmtNet);
   const Value above[] = {Value::number(7), Value::number(70)};
-  EXPECT_DOUBLE_EQ(host_.evaluate(id, above, 2).as_number(), 70.0);
+  EXPECT_EQ(host_.evaluate(id, above, 2).as_number(), 70.0);
   const Value below[] = {Value::number(1), Value::number(70)};
-  EXPECT_DOUBLE_EQ(host_.evaluate(id, below, 2).as_number(), 0.0);
+  EXPECT_EQ(host_.evaluate(id, below, 2).as_number(), 0.0);
 }
 
 TEST_F(PivotFormula, FieldNameMatchIgnoresCase) {
@@ -131,7 +131,7 @@ TEST_F(PivotFormula, RepeatedNameSharesOneRef) {
   const std::uint32_t id = compile_ok("Amt+Amt*Qty", field_scope());
   ASSERT_EQ(refs_.size(), 2U);
   const Value values[] = {Value::number(3), Value::number(4)};
-  EXPECT_DOUBLE_EQ(host_.evaluate(id, values, 2).as_number(), 15.0);
+  EXPECT_EQ(host_.evaluate(id, values, 2).as_number(), 15.0);
 }
 
 TEST_F(PivotFormula, CalculatedItemSumsQualifiedItems) {
@@ -140,7 +140,7 @@ TEST_F(PivotFormula, CalculatedItemSumsQualifiedItems) {
   expect_ref(refs_[0], FormulaRef::Kind::Item, kRegion, 0);
   expect_ref(refs_[1], FormulaRef::Kind::Item, kRegion, 1);
   const Value values[] = {Value::number(210), Value::number(350)};
-  EXPECT_DOUBLE_EQ(host_.evaluate(id, values, 2).as_number(), 560.0);
+  EXPECT_EQ(host_.evaluate(id, values, 2).as_number(), 560.0);
 }
 
 TEST_F(PivotFormula, CalculatedItemReferenceForms) {
@@ -162,7 +162,7 @@ TEST_F(PivotFormula, NamesThatLexAsCellRefOrBoolean) {
   expect_ref(refs_[0], FormulaRef::Kind::Field, kQ1);
   expect_ref(refs_[1], FormulaRef::Kind::Field, kTrue);
   const Value values[] = {Value::number(1), Value::number(2)};
-  EXPECT_DOUBLE_EQ(host_.evaluate(id, values, 2).as_number(), 3.0);
+  EXPECT_EQ(host_.evaluate(id, values, 2).as_number(), 3.0);
 
   // A function call keeps its name even when a field shares it.
   compile_ok("IF(TRUE(),Q1,0)", field_scope());
@@ -175,7 +175,7 @@ TEST_F(PivotFormula, DoubledQuoteEscapesInsideQuotedName) {
   ASSERT_EQ(refs_.size(), 1U);
   expect_ref(refs_[0], FormulaRef::Kind::Field, kQuote);
   const Value values[] = {Value::number(4)};
-  EXPECT_DOUBLE_EQ(host_.evaluate(id, values, 1).as_number(), 8.0);
+  EXPECT_EQ(host_.evaluate(id, values, 1).as_number(), 8.0);
 }
 
 TEST_F(PivotFormula, StringLiteralIsNotRewritten) {
@@ -282,9 +282,9 @@ TEST_F(PivotFormula, IdsAreIndependentPerFormula) {
   const std::uint32_t b = compile_ok("Qty+Amt", field_scope());
   EXPECT_NE(a, b);
   const Value one[] = {Value::number(5)};
-  EXPECT_DOUBLE_EQ(host_.evaluate(a, one, 1).as_number(), 10.0);
+  EXPECT_EQ(host_.evaluate(a, one, 1).as_number(), 10.0);
   const Value two[] = {Value::number(1), Value::number(5)};
-  EXPECT_DOUBLE_EQ(host_.evaluate(b, two, 2).as_number(), 6.0);
+  EXPECT_EQ(host_.evaluate(b, two, 2).as_number(), 6.0);
 }
 
 TEST_F(PivotFormula, CanonicalQualifiesBareItemNames) {

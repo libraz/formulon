@@ -273,12 +273,12 @@ TEST(RecalcEngineThreadSafety, ParallelWholeAxisReadsWhileSpillsCommit) {
     // extent, and the stable horizontal spill is visible through the whole
     // row. The assertions are exact across all passes, while the producer
     // spills concurrently mutate the same sheet's spill table.
-    EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(1U, 25U).as_number(), 10.0) << "pass " << pass;
-    EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(1U, 24U).as_number(), 11.0) << "pass " << pass;
+    EXPECT_EQ(wb.sheet(0).resolve_cell_value(1U, 25U).as_number(), 10.0) << "pass " << pass;
+    EXPECT_EQ(wb.sheet(0).resolve_cell_value(1U, 24U).as_number(), 11.0) << "pass " << pass;
     for (std::uint32_t i = 0U; i < kProducerCount; ++i) {
       const Value tail = wb.sheet(0).resolve_cell_value(kProducerRow + 15U, producer_col(i));
       ASSERT_TRUE(tail.is_number()) << "pass " << pass << " producer " << i;
-      EXPECT_DOUBLE_EQ(tail.as_number(), 16.0) << "pass " << pass << " producer " << i;
+      EXPECT_EQ(tail.as_number(), 16.0) << "pass " << pass << " producer " << i;
     }
   }
 }
@@ -301,17 +301,17 @@ void AssertParallelPhantomOnlyRangeSequence(bool producer_first) {
   SchedulerConfig cfg;
   cfg.num_threads = 4U;
   ASSERT_TRUE(static_cast<bool>(wb.recalc_parallel(default_registry(), cfg, nullptr)));
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(0U, 2U).as_number(), 12.0);
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(0U, 2U).as_number(), 12.0);
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 1U, 0U, "=SEQUENCE(3,2,10)")));
   ASSERT_TRUE(static_cast<bool>(wb.recalc_parallel(default_registry(), cfg, nullptr)));
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(0U, 2U).as_number(), 39.0);
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(0U, 2U).as_number(), 39.0);
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 1U, 0U, "=C1+1")));
   ASSERT_TRUE(static_cast<bool>(wb.recalc_parallel(default_registry(), cfg, nullptr)));
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(0U, 2U).as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(1U, 0U).as_number(), 1.0);
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(0U, 2U).as_number(), 0.0);
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(1U, 0U).as_number(), 1.0);
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 1U, 0U, "=1")));
   ASSERT_TRUE(static_cast<bool>(wb.recalc_parallel(default_registry(), cfg, nullptr)));
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(0U, 2U).as_number(), 0.0);
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(0U, 2U).as_number(), 0.0);
 }
 
 TEST(RecalcEngineThreadSafety, ParallelPhantomOnlyRangeWatcherWatcherFirst) {
@@ -333,23 +333,23 @@ TEST(RecalcEngineThreadSafety, ParallelDefinedNameReindexClearsStaleSpill) {
   cfg.num_threads = 4U;
   SchedulerStats initial;
   ASSERT_TRUE(static_cast<bool>(wb.recalc_parallel(default_registry(), cfg, &initial)));
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(0U, 2U).as_number(), 12.0);
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(0U, 2U).as_number(), 12.0);
 
   // Reindexing the defined name must clear the old committed footprint before
   // the parallel SCC pass sees the new scalar dependency C1 -> A2.
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("MAKE", "C1+1")));
   SchedulerStats rewrite;
   ASSERT_TRUE(static_cast<bool>(wb.recalc_parallel(default_registry(), cfg, &rewrite)));
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(0U, 2U).as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(1U, 0U).as_number(), 1.0);
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(0U, 2U).as_number(), 0.0);
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(1U, 0U).as_number(), 1.0);
   EXPECT_TRUE(wb.sheet(0).resolve_cell_value(1U, 1U).is_blank());
 
   // A retry with no mutation must preserve the recovered scalar values and
   // must not resurrect the stale phantom-derived cycle.
   SchedulerStats retry;
   ASSERT_TRUE(static_cast<bool>(wb.recalc_parallel(default_registry(), cfg, &retry)));
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(0U, 2U).as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(1U, 0U).as_number(), 1.0);
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(0U, 2U).as_number(), 0.0);
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(1U, 0U).as_number(), 1.0);
   EXPECT_TRUE(wb.sheet(0).resolve_cell_value(1U, 1U).is_blank());
 }
 
@@ -468,8 +468,8 @@ TEST(RecalcEngineThreadSafety, ParallelRecalcSerialisesAgainstRemoveSheetTransac
   ASSERT_TRUE(static_cast<bool>(wb.recalc_parallel(default_registry(), cfg, nullptr)));
   for (std::size_t i = 0; i < kMetadataCopies; ++i) {
     EXPECT_TRUE(wb.sheet(0U).cell_at(static_cast<std::uint32_t>(2U + i), 0U)->cached_value.is_error());
-    EXPECT_DOUBLE_EQ(wb.sheet(0U).cell_at(static_cast<std::uint32_t>(2U + i), 1U)->cached_value.as_number(), 2.0);
-    EXPECT_DOUBLE_EQ(wb.sheet(0U).cell_at(static_cast<std::uint32_t>(2U + i), 2U)->cached_value.as_number(), 300.0);
+    EXPECT_EQ(wb.sheet(0U).cell_at(static_cast<std::uint32_t>(2U + i), 1U)->cached_value.as_number(), 2.0);
+    EXPECT_EQ(wb.sheet(0U).cell_at(static_cast<std::uint32_t>(2U + i), 2U)->cached_value.as_number(), 300.0);
   }
 }
 
@@ -537,7 +537,7 @@ TEST(RecalcEngineThreadSafety, ParallelRecalcSerialisesAgainstDefinedNameUpdate)
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name_scoped("N", "1", -1)));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=N+1")));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(wb.sheet(0U).cell_at(0U, 0U)->cached_value.as_number(), 2.0);
+  EXPECT_EQ(wb.sheet(0U).cell_at(0U, 0U)->cached_value.as_number(), 2.0);
 
   SchedulerConfig cfg;
   cfg.num_threads = 4U;
@@ -578,7 +578,7 @@ TEST(RecalcEngineThreadSafety, ParallelRecalcSerialisesAgainstDefinedNameUpdate)
   EXPECT_EQ(failures.load(std::memory_order_relaxed), 0);
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name_scoped("N", "2", -1)));
   ASSERT_TRUE(static_cast<bool>(wb.recalc_parallel(default_registry(), cfg, nullptr)));
-  EXPECT_DOUBLE_EQ(wb.sheet(0U).cell_at(0U, 0U)->cached_value.as_number(), 3.0);
+  EXPECT_EQ(wb.sheet(0U).cell_at(0U, 0U)->cached_value.as_number(), 3.0);
 }
 
 // ---------------------------------------------------------------------------

@@ -106,7 +106,7 @@ TEST(FinancialOddf, OddfPriceDefaultBasisZero) {
       "=ODDFPRICE(DATE(2008,11,11), DATE(2021,3,1), DATE(2008,10,15), DATE(2009,3,1), 0.0785, 0.0625, 100, 2, 0)");
   ASSERT_TRUE(v_default.is_number());
   ASSERT_TRUE(v_explicit.is_number());
-  EXPECT_DOUBLE_EQ(v_default.as_number(), v_explicit.as_number());
+  EXPECT_EQ(v_default.as_number(), v_explicit.as_number());
 }
 
 TEST(FinancialOddf, OddfYieldDefaultBasisZero) {

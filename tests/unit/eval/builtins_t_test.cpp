@@ -170,7 +170,7 @@ TEST(BuiltinsTInv, QuantileNinetyFiveTenDf) {
 TEST(BuiltinsTInv, MedianIsZero) {
   const Value v = EvalSource("=T.INV(0.5, 10)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsTInv, ExtremeUpperTailExpandsBracket) {

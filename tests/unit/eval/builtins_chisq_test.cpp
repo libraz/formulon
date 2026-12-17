@@ -53,7 +53,7 @@ TEST(BuiltinsChisqDist, CdfAtFiveWithFourDf) {
 TEST(BuiltinsChisqDist, CdfAtZeroIsZero) {
   const Value v = EvalSource("=CHISQ.DIST(0, 4, TRUE)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsChisqDist, PdfAtZeroWithDfTwo) {
@@ -61,13 +61,13 @@ TEST(BuiltinsChisqDist, PdfAtZeroWithDfTwo) {
   // and exactly equal to 0.5 (the exponential distribution with rate 1/2).
   const Value v = EvalSource("=CHISQ.DIST(0, 2, FALSE)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.5);
+  EXPECT_EQ(v.as_number(), 0.5);
 }
 
 TEST(BuiltinsChisqDist, PdfAtZeroWithLargeDfIsZero) {
   const Value v = EvalSource("=CHISQ.DIST(0, 5, FALSE)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsChisqDist, PdfAtZeroWithDfOneIsNum) {
@@ -156,7 +156,7 @@ TEST(BuiltinsChisqDistRt, SumsWithCdfToOne) {
 TEST(BuiltinsChisqDistRt, ZeroXIsOne) {
   const Value v = EvalSource("=CHISQ.DIST.RT(0, 4)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsChisqDistRt, NegativeXIsNum) {
@@ -192,7 +192,7 @@ TEST(BuiltinsChisqInv, MedianFourDf) {
 TEST(BuiltinsChisqInv, PZeroIsZero) {
   const Value v = EvalSource("=CHISQ.INV(0, 4)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsChisqInv, POneIsNum) {
@@ -249,7 +249,7 @@ TEST(BuiltinsChisqInvRt, Quantile5PctFourDf) {
 TEST(BuiltinsChisqInvRt, POneIsZero) {
   const Value v = EvalSource("=CHISQ.INV.RT(1, 4)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsChisqInvRt, PZeroIsNum) {

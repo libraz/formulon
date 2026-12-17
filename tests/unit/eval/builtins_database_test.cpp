@@ -95,7 +95,7 @@ TEST(BuiltinsDatabase, DSumSimpleHeaderMatch) {
   SetSingleFruitCriterion(wb, "Apple");
   const Value v = EvalIn("=DSUM(A1:C5, \"Sales\", E1:E2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 300.0);
+  EXPECT_EQ(v.as_number(), 300.0);
 }
 
 TEST(BuiltinsDatabase, DSumFieldHeaderHalfwidthKanaFollowsHostFolding) {
@@ -127,7 +127,7 @@ TEST(BuiltinsDatabase, DSumFieldHeaderHalfwidthKanaFollowsHostFolding) {
     const Value v = EvalIn("=DSUM(A1:B3, \"ｳﾘｱｹﾞ\", D1:D2)", wb, wb.sheet(0));
     if (test_case.folds_halfwidth_kana) {
       ASSERT_TRUE(v.is_number());
-      EXPECT_DOUBLE_EQ(v.as_number(), 300.0);
+      EXPECT_EQ(v.as_number(), 300.0);
     } else {
       ASSERT_TRUE(v.is_error());
       EXPECT_EQ(v.as_error(), ErrorCode::Value);
@@ -163,7 +163,7 @@ TEST(BuiltinsDatabase, DSumCriteriaHeaderHalfwidthKanaUsesLocaleRule) {
 
     const Value v = EvalIn("=DSUM(A1:B3, \"売上\", D1:D2)", wb, wb.sheet(0));
     ASSERT_TRUE(v.is_number());
-    EXPECT_DOUBLE_EQ(v.as_number(), test_case.expected);
+    EXPECT_EQ(v.as_number(), test_case.expected);
   }
 }
 
@@ -173,7 +173,7 @@ TEST(BuiltinsDatabase, DSumNumericFieldSelector) {
   // Field 3 == "Sales"
   const Value v = EvalIn("=DSUM(A1:C5, 3, E1:E2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 300.0);
+  EXPECT_EQ(v.as_number(), 300.0);
 }
 
 TEST(BuiltinsDatabase, DSumFieldHeaderCaseInsensitive) {
@@ -181,7 +181,7 @@ TEST(BuiltinsDatabase, DSumFieldHeaderCaseInsensitive) {
   SetSingleFruitCriterion(wb, "Apple");
   const Value v = EvalIn("=DSUM(A1:C5, \"sAlEs\", E1:E2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 300.0);
+  EXPECT_EQ(v.as_number(), 300.0);
 }
 
 TEST(BuiltinsDatabase, DSumEmptyMatchReturnsZero) {
@@ -189,7 +189,7 @@ TEST(BuiltinsDatabase, DSumEmptyMatchReturnsZero) {
   SetSingleFruitCriterion(wb, "Mango");  // nothing matches
   const Value v = EvalIn("=DSUM(A1:C5, \"Sales\", E1:E2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsDatabase, DSumAllBlankCriterionRowMatchesEveryRecord) {
@@ -200,7 +200,7 @@ TEST(BuiltinsDatabase, DSumAllBlankCriterionRowMatchesEveryRecord) {
 
   const Value v = EvalIn("=DSUM(A1:C5, \"Sales\", E1:E2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 650.0);
+  EXPECT_EQ(v.as_number(), 650.0);
 }
 
 TEST(BuiltinsDatabase, HeaderOnlyDatabaseReturnsValueError) {
@@ -244,7 +244,7 @@ TEST(BuiltinsDatabase, DSumBoolFieldCoercesToOneAndZero) {
   SetSingleFruitCriterion(wb, "Apple");
   const Value v_true = EvalIn("=DSUM(A1:C5, TRUE, E1:E2)", wb, wb.sheet(0));
   ASSERT_TRUE(v_true.is_number()) << "TRUE should coerce to field 1 (Fruit)";
-  EXPECT_DOUBLE_EQ(v_true.as_number(), 0.0);
+  EXPECT_EQ(v_true.as_number(), 0.0);
 
   const Value v_false = EvalIn("=DSUM(A1:C5, FALSE, E1:E2)", wb, wb.sheet(0));
   ASSERT_TRUE(v_false.is_error());
@@ -258,7 +258,7 @@ TEST(BuiltinsDatabase, DSumComparatorCriterion) {
   s.set_cell_value(1, 4, Value::text(">=100"));
   const Value v = EvalIn("=DSUM(A1:C5, \"Sales\", E1:E2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 600.0);
+  EXPECT_EQ(v.as_number(), 600.0);
 }
 
 TEST(BuiltinsDatabase, DSumWildcardCriterion) {
@@ -268,7 +268,7 @@ TEST(BuiltinsDatabase, DSumWildcardCriterion) {
   s.set_cell_value(1, 4, Value::text("App*"));
   const Value v = EvalIn("=DSUM(A1:C5, \"Sales\", E1:E2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 300.0);
+  EXPECT_EQ(v.as_number(), 300.0);
 }
 
 TEST(BuiltinsDatabase, DSumMultiColumnAndCriterion) {
@@ -280,7 +280,7 @@ TEST(BuiltinsDatabase, DSumMultiColumnAndCriterion) {
   s.set_cell_value(1, 5, Value::text("East"));
   const Value v = EvalIn("=DSUM(A1:C5, \"Sales\", E1:F2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 100.0);
+  EXPECT_EQ(v.as_number(), 100.0);
 }
 
 TEST(BuiltinsDatabase, DSumMultiRowOrCriterion) {
@@ -291,7 +291,7 @@ TEST(BuiltinsDatabase, DSumMultiRowOrCriterion) {
   s.set_cell_value(2, 4, Value::text("Pear"));
   const Value v = EvalIn("=DSUM(A1:C5, \"Sales\", E1:E3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 350.0);
+  EXPECT_EQ(v.as_number(), 350.0);
 }
 
 TEST(BuiltinsDatabase, DSumCriteriaHeaderOnlyReturnsValueError) {
@@ -318,7 +318,7 @@ TEST(BuiltinsDatabase, ErrorInAMatchedRecordPropagates) {
   // DCOUNT skips it as COUNT does.
   const Value count = EvalIn("=DCOUNT(A1:C5, \"Sales\", E1:E2)", wb, wb.sheet(0));
   ASSERT_TRUE(count.is_number());
-  EXPECT_DOUBLE_EQ(count.as_number(), 1.0);
+  EXPECT_EQ(count.as_number(), 1.0);
 }
 
 TEST(BuiltinsDatabase, ErrorInAnUnmatchedRecordIsIgnored) {
@@ -338,7 +338,7 @@ TEST(BuiltinsDatabase, DSumNonNumericCellsSilentlySkipped) {
   SetSingleFruitCriterion(wb, "Apple");
   const Value v = EvalIn("=DSUM(A1:C5, \"Sales\", E1:E2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 100.0);
+  EXPECT_EQ(v.as_number(), 100.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -355,7 +355,7 @@ TEST(BuiltinsDatabase, DCountCountsNumericOnly) {
   s.set_cell_value(1, 4, Value::text("*"));
   const Value v = EvalIn("=DCOUNT(A1:C5, \"Sales\", E1:E2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsDatabase, DCountEmptyMatchIsZero) {
@@ -363,7 +363,7 @@ TEST(BuiltinsDatabase, DCountEmptyMatchIsZero) {
   SetSingleFruitCriterion(wb, "Mango");
   const Value v = EvalIn("=DCOUNT(A1:C5, \"Sales\", E1:E2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsDatabase, DCountSkipsBoolFieldCells) {
@@ -378,7 +378,7 @@ TEST(BuiltinsDatabase, DCountSkipsBoolFieldCells) {
   s.set_cell_value(1, 4, Value::text("*"));
   const Value v = EvalIn("=DCOUNT(A1:C5, \"Sales\", E1:E2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsDatabase, DCountAIncludesTextAndBool) {
@@ -392,7 +392,7 @@ TEST(BuiltinsDatabase, DCountAIncludesTextAndBool) {
   const Value v = EvalIn("=DCOUNTA(A1:C5, \"Sales\", E1:E2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
   // All four data rows have a non-blank Sales cell.
-  EXPECT_DOUBLE_EQ(v.as_number(), 4.0);
+  EXPECT_EQ(v.as_number(), 4.0);
 }
 
 TEST(BuiltinsDatabase, DCountACountsErrorCells) {
@@ -404,7 +404,7 @@ TEST(BuiltinsDatabase, DCountACountsErrorCells) {
   s.set_cell_value(1, 4, Value::text("*"));
   const Value v = EvalIn("=DCOUNTA(A1:C5, \"Sales\", E1:E2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 4.0);
+  EXPECT_EQ(v.as_number(), 4.0);
 }
 
 TEST(BuiltinsDatabase, DCountASkipsBlank) {
@@ -416,7 +416,7 @@ TEST(BuiltinsDatabase, DCountASkipsBlank) {
   s.set_cell_value(1, 4, Value::text("*"));
   const Value v = EvalIn("=DCOUNTA(A1:C5, \"Sales\", E1:E2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -428,7 +428,7 @@ TEST(BuiltinsDatabase, DAverageHappyPath) {
   SetSingleFruitCriterion(wb, "Apple");
   const Value v = EvalIn("=DAVERAGE(A1:C5, \"Sales\", E1:E2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 150.0);
+  EXPECT_EQ(v.as_number(), 150.0);
 }
 
 // Database `v` in A1:A3 with criteria `v` / `<>x` in F1:F2, so every record matches.
@@ -491,7 +491,7 @@ TEST(BuiltinsDatabase, DMaxHappyPath) {
   SetSingleFruitCriterion(wb, "Apple");
   const Value v = EvalIn("=DMAX(A1:C5, \"Sales\", E1:E2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 200.0);
+  EXPECT_EQ(v.as_number(), 200.0);
 }
 
 TEST(BuiltinsDatabase, DMaxEmptyMatchIsZero) {
@@ -499,7 +499,7 @@ TEST(BuiltinsDatabase, DMaxEmptyMatchIsZero) {
   SetSingleFruitCriterion(wb, "Mango");
   const Value v = EvalIn("=DMAX(A1:C5, \"Sales\", E1:E2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsDatabase, DMinHappyPath) {
@@ -507,7 +507,7 @@ TEST(BuiltinsDatabase, DMinHappyPath) {
   SetSingleFruitCriterion(wb, "Apple");
   const Value v = EvalIn("=DMIN(A1:C5, \"Sales\", E1:E2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 100.0);
+  EXPECT_EQ(v.as_number(), 100.0);
 }
 
 TEST(BuiltinsDatabase, DMinEmptyMatchIsZero) {
@@ -515,7 +515,7 @@ TEST(BuiltinsDatabase, DMinEmptyMatchIsZero) {
   SetSingleFruitCriterion(wb, "Mango");
   const Value v = EvalIn("=DMIN(A1:C5, \"Sales\", E1:E2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -527,7 +527,7 @@ TEST(BuiltinsDatabase, DProductHappyPath) {
   SetSingleFruitCriterion(wb, "Apple");
   const Value v = EvalIn("=DPRODUCT(A1:C5, \"Sales\", E1:E2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 100.0 * 200.0);
+  EXPECT_EQ(v.as_number(), 100.0 * 200.0);
 }
 
 TEST(BuiltinsDatabase, DProductEmptyMatchIsZero) {
@@ -535,7 +535,7 @@ TEST(BuiltinsDatabase, DProductEmptyMatchIsZero) {
   SetSingleFruitCriterion(wb, "Mango");
   const Value v = EvalIn("=DPRODUCT(A1:C5, \"Sales\", E1:E2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -564,7 +564,7 @@ TEST(BuiltinsDatabase, DStdevPOneMatchIsZero) {
   SetSingleFruitCriterion(wb, "Pear");  // exactly one match
   const Value v = EvalIn("=DSTDEVP(A1:C5, \"Sales\", E1:E2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsDatabase, DStdevPEmptyMatchIsDiv0) {
@@ -597,7 +597,7 @@ TEST(BuiltinsDatabase, DVarPOneMatchIsZero) {
   SetSingleFruitCriterion(wb, "Pear");
   const Value v = EvalIn("=DVARP(A1:C5, \"Sales\", E1:E2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsDatabase, DVarPTwoMatches) {
@@ -618,7 +618,7 @@ TEST(BuiltinsDatabase, DGetExactlyOneMatch) {
   SetSingleFruitCriterion(wb, "Pear");
   const Value v = EvalIn("=DGET(A1:C5, \"Sales\", E1:E2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 50.0);
+  EXPECT_EQ(v.as_number(), 50.0);
 }
 
 TEST(BuiltinsDatabase, DGetZeroMatchesIsValueError) {
@@ -687,7 +687,7 @@ TEST(BuiltinsDatabase, CriterionHeaderNotFoundDisjunctFails) {
   // cell is non-blank -> disjunct unsatisfiable -> zero matches.
   const Value v = EvalIn("=DSUM(A1:C5, \"Sales\", E1:E2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsDatabase, UnknownNonblankCriterionRowDoesNotHideLaterOrRows) {
@@ -705,7 +705,7 @@ TEST(BuiltinsDatabase, UnknownNonblankCriterionRowDoesNotHideLaterOrRows) {
 
   const Value v = EvalIn("=DSUM(A1:C5, \"Sales\", E1:G3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 150.0);
+  EXPECT_EQ(v.as_number(), 150.0);
 }
 
 TEST(BuiltinsDatabase, DuplicateCriterionHeaderUsesFirstDatabaseColumn) {
@@ -727,7 +727,7 @@ TEST(BuiltinsDatabase, DuplicateCriterionHeaderUsesFirstDatabaseColumn) {
   // criteria header to the first matching column, whose Alpha row is 10.
   const Value v = EvalIn("=DSUM(A1:C3, \"Sales\", E1:E2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 10.0);
+  EXPECT_EQ(v.as_number(), 10.0);
 }
 
 TEST(BuiltinsDatabase, NumericFieldSelectorRejectsHugeAndNonFiniteValues) {
@@ -756,19 +756,19 @@ TEST(BuiltinsDatabase, NumericFieldSelectorPreservesNearIntegerSnapping) {
   sheet.set_cell_value(0, 5, Value::number(0.9999999));
   const Value first_column = EvalIn("=DCOUNTA(A1:C5, F1, E1:E2)", wb, wb.sheet(0));
   ASSERT_TRUE(first_column.is_number());
-  EXPECT_DOUBLE_EQ(first_column.as_number(), 2.0);
+  EXPECT_EQ(first_column.as_number(), 2.0);
 
   // Just below 3 snaps upward to the Sales column. A value outside the
   // snap tolerance truncates to column 2, which contains only text.
   sheet.set_cell_value(0, 5, Value::number(2.9999999));
   const Value snapped = EvalIn("=DSUM(A1:C5, F1, E1:E2)", wb, wb.sheet(0));
   ASSERT_TRUE(snapped.is_number());
-  EXPECT_DOUBLE_EQ(snapped.as_number(), 300.0);
+  EXPECT_EQ(snapped.as_number(), 300.0);
 
   sheet.set_cell_value(0, 5, Value::number(2.999999));
   const Value unsnapped = EvalIn("=DSUM(A1:C5, F1, E1:E2)", wb, wb.sheet(0));
   ASSERT_TRUE(unsnapped.is_number());
-  EXPECT_DOUBLE_EQ(unsnapped.as_number(), 0.0);
+  EXPECT_EQ(unsnapped.as_number(), 0.0);
 }
 
 TEST(BuiltinsDatabase, NumericFieldSelectorAllowsFractionalLastColumn) {
@@ -786,7 +786,7 @@ TEST(BuiltinsDatabase, NumericFieldSelectorAllowsFractionalLastColumn) {
 
   const Value v = EvalIn("=DSUM(A1:B3, F1, D1:D2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 10.0);
+  EXPECT_EQ(v.as_number(), 10.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -827,7 +827,7 @@ TEST(BuiltinsDatabase, FieldReferenceFromACall) {
   EXPECT_EQ(multi.as_error(), ErrorCode::Value);
   const Value one = EvalIn("=DSUM(A1:C5, INDIRECT(\"G1\"), E1:E2)", wb, wb.sheet(0));
   ASSERT_TRUE(one.is_number()) << one.debug_to_string();
-  EXPECT_DOUBLE_EQ(one.as_number(), 300.0);
+  EXPECT_EQ(one.as_number(), 300.0);
 }
 
 TEST(BuiltinsDatabase, ArrayFieldLiftsTheCall) {
@@ -838,7 +838,7 @@ TEST(BuiltinsDatabase, ArrayFieldLiftsTheCall) {
   ASSERT_EQ(v.as_array_cols(), 2U);
   EXPECT_TRUE(v.as_array_cells()[0].is_number());
   ASSERT_TRUE(v.as_array_cells()[1].is_number());
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 0.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 0.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -920,7 +920,7 @@ TEST(BuiltinsDatabase, DCountFieldSingleCellRangeWorksAsScalarRef) {
   // Two Apple rows; both have numeric Year values -> count is 2.
   const Value v = EvalIn("=DCOUNT(A1:E11, $E$1:$E$1, A14:A15)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number()) << "got error code " << static_cast<int>(v.as_error());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsDatabase, DCountFieldSingleScalarWorksAsScalarRef) {
@@ -928,7 +928,7 @@ TEST(BuiltinsDatabase, DCountFieldSingleScalarWorksAsScalarRef) {
   // Plain Ref `$E$1` (no RangeOp) — canonical case, regression guard.
   const Value v = EvalIn("=DCOUNT(A1:E11, $E$1, A14:A15)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number()) << "got error code " << static_cast<int>(v.as_error());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -976,7 +976,7 @@ TEST(BuiltinsDatabase, DCountPlainTextIsPrefixMatch) {
   // Prefix "b" matches b, B, BB, balpha (case-insensitive): 4 rows.
   const Value v = EvalIn("=DCOUNT(A1:B6, \"Sales\", D1:D2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number()) << "got error code " << static_cast<int>(v.as_error());
-  EXPECT_DOUBLE_EQ(v.as_number(), 4.0);
+  EXPECT_EQ(v.as_number(), 4.0);
 }
 
 TEST(BuiltinsDatabase, DSumPlainTextIsPrefixMatch) {
@@ -985,7 +985,7 @@ TEST(BuiltinsDatabase, DSumPlainTextIsPrefixMatch) {
   // 10 + 20 + 30 + 40 = 100 over the four prefix-matching rows.
   const Value v = EvalIn("=DSUM(A1:B6, \"Sales\", D1:D2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number()) << "got error code " << static_cast<int>(v.as_error());
-  EXPECT_DOUBLE_EQ(v.as_number(), 100.0);
+  EXPECT_EQ(v.as_number(), 100.0);
 }
 
 TEST(BuiltinsDatabase, DMinPlainTextIsPrefixMatch) {
@@ -993,7 +993,7 @@ TEST(BuiltinsDatabase, DMinPlainTextIsPrefixMatch) {
   wb.sheet(0).set_cell_value(1, 3, Value::text("b"));
   const Value v = EvalIn("=DMIN(A1:B6, \"Sales\", D1:D2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number()) << "got error code " << static_cast<int>(v.as_error());
-  EXPECT_DOUBLE_EQ(v.as_number(), 10.0);
+  EXPECT_EQ(v.as_number(), 10.0);
 }
 
 TEST(BuiltinsDatabase, DMaxPlainTextIsPrefixMatch) {
@@ -1001,7 +1001,7 @@ TEST(BuiltinsDatabase, DMaxPlainTextIsPrefixMatch) {
   wb.sheet(0).set_cell_value(1, 3, Value::text("b"));
   const Value v = EvalIn("=DMAX(A1:B6, \"Sales\", D1:D2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number()) << "got error code " << static_cast<int>(v.as_error());
-  EXPECT_DOUBLE_EQ(v.as_number(), 40.0);
+  EXPECT_EQ(v.as_number(), 40.0);
 }
 
 TEST(BuiltinsDatabase, DSumExplicitEqualsIsExactMatch) {
@@ -1011,7 +1011,7 @@ TEST(BuiltinsDatabase, DSumExplicitEqualsIsExactMatch) {
   wb.sheet(0).set_cell_value(1, 3, Value::text("=b"));
   const Value v = EvalIn("=DSUM(A1:B6, \"Sales\", D1:D2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number()) << "got error code " << static_cast<int>(v.as_error());
-  EXPECT_DOUBLE_EQ(v.as_number(), 30.0);
+  EXPECT_EQ(v.as_number(), 30.0);
 }
 
 TEST(BuiltinsDatabase, DSumWildcardIsUnchanged) {
@@ -1020,7 +1020,7 @@ TEST(BuiltinsDatabase, DSumWildcardIsUnchanged) {
   wb.sheet(0).set_cell_value(1, 3, Value::text("B*"));
   const Value v = EvalIn("=DSUM(A1:B6, \"Sales\", D1:D2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number()) << "got error code " << static_cast<int>(v.as_error());
-  EXPECT_DOUBLE_EQ(v.as_number(), 100.0);
+  EXPECT_EQ(v.as_number(), 100.0);
 }
 
 TEST(BuiltinsDatabase, DSumLongerPrefixDoesNotMatchShorterCells) {
@@ -1030,7 +1030,7 @@ TEST(BuiltinsDatabase, DSumLongerPrefixDoesNotMatchShorterCells) {
   wb.sheet(0).set_cell_value(1, 3, Value::text("ba"));
   const Value v = EvalIn("=DSUM(A1:B6, \"Sales\", D1:D2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number()) << "got error code " << static_cast<int>(v.as_error());
-  EXPECT_DOUBLE_EQ(v.as_number(), 40.0);
+  EXPECT_EQ(v.as_number(), 40.0);
 }
 
 TEST(BuiltinsDatabase, DSumNotEqualComparatorIsExact) {
@@ -1044,7 +1044,7 @@ TEST(BuiltinsDatabase, DSumNotEqualComparatorIsExact) {
   wb.sheet(0).set_cell_value(1, 3, Value::text("<>b"));
   const Value v = EvalIn("=DSUM(A1:B6, \"Sales\", D1:D2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number()) << "got error code " << static_cast<int>(v.as_error());
-  EXPECT_DOUBLE_EQ(v.as_number(), 120.0);
+  EXPECT_EQ(v.as_number(), 120.0);
 }
 
 }  // namespace

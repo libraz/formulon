@@ -96,7 +96,7 @@ TEST(IsoDate, TimeZoneBoundsAreValidatedWithoutChangingOutputOnFailure) {
     SCOPED_TRACE(text);
     double serial = -123.0;
     EXPECT_FALSE(parse_iso_date_serial(text, &serial));
-    EXPECT_DOUBLE_EQ(serial, -123.0);
+    EXPECT_EQ(serial, -123.0);
   }
 }
 
@@ -105,11 +105,11 @@ TEST(IsoDate, PlainDateAcceptsTheDocumentedTimeZoneSuffix) {
     SCOPED_TRACE(text);
     double serial = 0.0;
     ASSERT_TRUE(parse_iso_date_serial(text, &serial));
-    EXPECT_DOUBLE_EQ(serial, 45292.0);
+    EXPECT_EQ(serial, 45292.0);
   }
   double serial = -123.0;
   EXPECT_FALSE(parse_iso_date_serial("2024-01-01+14:01", &serial));
-  EXPECT_DOUBLE_EQ(serial, -123.0);
+  EXPECT_EQ(serial, -123.0);
 }
 
 TEST(IsoDate, ValidOffsetsPreserveWallClockInBothSigns) {
@@ -118,7 +118,7 @@ TEST(IsoDate, ValidOffsetsPreserveWallClockInBothSigns) {
     SCOPED_TRACE(text);
     double serial = 0.0;
     ASSERT_TRUE(parse_iso_date_serial(text, &serial));
-    EXPECT_DOUBLE_EQ(serial, 45292.5);
+    EXPECT_EQ(serial, 45292.5);
   }
 }
 

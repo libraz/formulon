@@ -180,8 +180,8 @@ TEST(CycleRecalcPass, DataTableComputationDoesNotAdvance) {
   ASSERT_NE(cycle_b_after, nullptr);
   ASSERT_TRUE(cycle_a_after->cached_value.is_number());
   ASSERT_TRUE(cycle_b_after->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(cycle_a_after->cached_value.as_number(), cycle_a_before);
-  EXPECT_DOUBLE_EQ(cycle_b_after->cached_value.as_number(), cycle_b_before);
+  EXPECT_EQ(cycle_a_after->cached_value.as_number(), cycle_a_before);
+  EXPECT_EQ(cycle_b_after->cached_value.as_number(), cycle_b_before);
 }
 
 // Restoring the member input re-derives the sets, so this pins the values; the scope itself is pinned below.
@@ -206,7 +206,7 @@ TEST(CycleReaders, DataTableSubstitutionLeavesCycleStateUnchanged) {
     const Cell* result = wb.sheet(0U).cell_at(row, 3U);
     ASSERT_NE(result, nullptr);
     ASSERT_TRUE(result->cached_value.is_number());
-    EXPECT_DOUBLE_EQ(result->cached_value.as_number(), static_cast<double>(row));
+    EXPECT_EQ(result->cached_value.as_number(), static_cast<double>(row));
   }
 
   std::vector<eval::CellNodeId> after;
@@ -218,9 +218,9 @@ TEST(CycleReaders, DataTableSubstitutionLeavesCycleStateUnchanged) {
   ASSERT_TRUE(a1.is_number());
   ASSERT_TRUE(b1.is_number());
   ASSERT_TRUE(d1.is_number());
-  EXPECT_DOUBLE_EQ(a1.as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(b1.as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(d1.as_number(), 0.0);
+  EXPECT_EQ(a1.as_number(), 0.0);
+  EXPECT_EQ(b1.as_number(), 0.0);
+  EXPECT_EQ(d1.as_number(), 0.0);
 }
 
 TEST(CycleReaders, FreezeCycleStateRestoresTheSetsOnExit) {
@@ -271,18 +271,18 @@ TEST(CycleReaders, CycleClosedThroughTheResultsKeepsThePreComputationValues) {
   ASSERT_TRUE(wb.set_cell_formula(0U, 0U, 6U, "=IF(SUM(D2:D4)>0,H1,A1)"));
   ASSERT_TRUE(wb.set_cell_formula(0U, 0U, 7U, "=G1+1"));
   ASSERT_TRUE(wb.recalc(eval::default_registry()));
-  ASSERT_DOUBLE_EQ(NumberAt(wb, 0U, 6U), 1.0);
-  ASSERT_DOUBLE_EQ(NumberAt(wb, 0U, 7U), 2.0);
+  ASSERT_EQ(NumberAt(wb, 0U, 6U), 1.0);
+  ASSERT_EQ(NumberAt(wb, 0U, 7U), 2.0);
   ASSERT_TRUE(wb.recalc_engine().unresolved_cycle_cells(0U).empty());
 
   ASSERT_TRUE(wb.add_data_table(0U, MergeRange{1U, 3U, 3U, 3U}, DataTableInput{}, InputAt(0U, 0U)));
   ASSERT_TRUE(wb.recalc_data_tables(eval::default_registry()));
   for (std::uint32_t row = 1U; row <= 3U; ++row) {
-    EXPECT_DOUBLE_EQ(NumberAt(wb, row, 3U), 2.0 * (4.0 + static_cast<double>(row)));
+    EXPECT_EQ(NumberAt(wb, row, 3U), 2.0 * (4.0 + static_cast<double>(row)));
   }
   // The restored inputs leave the cycle closed, so its members keep the values they had before the table.
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 6U), 1.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 7U), 2.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 6U), 1.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 7U), 2.0);
   EXPECT_EQ(wb.recalc_engine().unresolved_cycle_cells(0U),
             (std::vector<eval::CellNodeId>{eval::CellNodeId{0U, 0U, 6U}, eval::CellNodeId{0U, 0U, 7U}}));
 }
@@ -303,12 +303,12 @@ TEST(CycleReaders, CellJoiningACycleDuringASubstitutionKeepsThePreComputationVal
 
   ASSERT_TRUE(wb.add_data_table(0U, MergeRange{1U, 3U, 3U, 3U}, DataTableInput{}, InputAt(0U, 0U)));
   ASSERT_TRUE(wb.recalc_data_tables(eval::default_registry()));
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 1U, 3U), 3.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 2U, 3U), 2.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 3U, 3U), 4.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 6U), 1.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 7U), 2.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 3U), 2.0);
+  EXPECT_EQ(NumberAt(wb, 1U, 3U), 3.0);
+  EXPECT_EQ(NumberAt(wb, 2U, 3U), 2.0);
+  EXPECT_EQ(NumberAt(wb, 3U, 3U), 4.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 6U), 1.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 7U), 2.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 3U), 2.0);
   std::vector<eval::CellNodeId> marks;
   wb.recalc_engine().cycle_mark_cells(0U, &marks);
   EXPECT_TRUE(marks.empty());

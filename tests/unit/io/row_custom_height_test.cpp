@@ -84,10 +84,10 @@ void ExpectCustomAndAuto(const Workbook& wb) {
   ASSERT_NE(autoh, nullptr);
   EXPECT_TRUE(custom->has_height);
   EXPECT_TRUE(custom->custom_height);
-  EXPECT_DOUBLE_EQ(custom->height, 30.0);
+  EXPECT_EQ(custom->height, 30.0);
   EXPECT_TRUE(autoh->has_height);
   EXPECT_FALSE(autoh->custom_height);
-  EXPECT_DOUBLE_EQ(autoh->height, 18.0);
+  EXPECT_EQ(autoh->height, 18.0);
 }
 
 TEST(RowCustomHeight, WriterEmitsCustomHeightOnlyForCustomRows) {
@@ -169,7 +169,7 @@ TEST(RowCustomHeight, XlsbUnsyncedRoundTrips) {
   ASSERT_NE(custom, nullptr);
   EXPECT_TRUE(custom->has_height);
   EXPECT_TRUE(custom->custom_height);
-  EXPECT_DOUBLE_EQ(custom->height, 30.0);
+  EXPECT_EQ(custom->height, 30.0);
   // fUnsynced clear: the row reads back without a custom override.
   const RowLayout* autoh = FindRow(back, 1);
   EXPECT_TRUE(autoh == nullptr || !autoh->custom_height);

@@ -87,7 +87,7 @@ TEST(ColumnSpanNormalizeBounds, KeepsEveryFieldOfTheClippedSpan) {
   EXPECT_EQ(layout.columns[1].first, 3U);
   EXPECT_EQ(layout.columns[1].last, 5U);
   EXPECT_TRUE(layout.columns[1].has_width);
-  EXPECT_DOUBLE_EQ(layout.columns[1].width, 12.5);
+  EXPECT_EQ(layout.columns[1].width, 12.5);
   EXPECT_TRUE(layout.columns[1].hidden);
 }
 

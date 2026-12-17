@@ -277,7 +277,7 @@ TEST(OoxmlPivotNames, ResolvesNamesAndGetPivotDataWorks) {
   ASSERT_EQ(cache->records().size(), 3U);
   ASSERT_GE(cache->records()[0].cell_is_index.size(), 2U);
   EXPECT_FALSE(cache->records()[0].cell_is_index[1]);
-  EXPECT_DOUBLE_EQ(pivot::cell_value(*cache, cache->records()[0], 1).as_number(), 100.5);
+  EXPECT_EQ(pivot::cell_value(*cache, cache->records()[0], 1).as_number(), 100.5);
 
   // (a) end-to-end: GETPIVOTDATA matches the field by its resolved source
   // name and returns the leaf aggregate rather than #REF!.
@@ -285,13 +285,13 @@ TEST(OoxmlPivotNames, ResolvesNamesAndGetPivotDataWorks) {
   const eval::EvalContext ctx(wb, wb.sheet(1), state);
   const Value north = EvalWith("=GETPIVOTDATA(\"Sum of Amount\", D1, \"Region\", \"North\")", ctx);
   ASSERT_TRUE(north.is_number()) << "GETPIVOTDATA North returned non-number";
-  EXPECT_DOUBLE_EQ(north.as_number(), 400.5);  // 100.5 + 300
+  EXPECT_EQ(north.as_number(), 400.5);  // 100.5 + 300
   const Value south = EvalWith("=GETPIVOTDATA(\"Sum of Amount\", D1, \"Region\", \"South\")", ctx);
   ASSERT_TRUE(south.is_number());
-  EXPECT_DOUBLE_EQ(south.as_number(), 200.0);
+  EXPECT_EQ(south.as_number(), 200.0);
   const Value grand = EvalWith("=GETPIVOTDATA(\"Sum of Amount\", D1)", ctx);
   ASSERT_TRUE(grand.is_number());
-  EXPECT_DOUBLE_EQ(grand.as_number(), 600.5);
+  EXPECT_EQ(grand.as_number(), 600.5);
 
   // (d) the inline decimal also survives a cache records write -> read
   // cycle (the floor-to-index bug would turn 100.5 into <x v="100"/>).

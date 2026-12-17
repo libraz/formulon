@@ -190,12 +190,12 @@ TEST(PivotFilterTypesFixture, EvaluationMatchesTheExcelFilteredRender) {
       EXPECT_EQ(result.rows[i].label, c.rows[i].label) << "row " << i;
       ASSERT_FALSE(result.values[i].empty());
       ASSERT_EQ(result.values[i][0].size(), 2U);
-      EXPECT_DOUBLE_EQ(result.values[i][0][0].as_number(), c.rows[i].amt) << c.rows[i].label;
-      EXPECT_DOUBLE_EQ(result.values[i][0][1].as_number(), c.rows[i].qty) << c.rows[i].label;
+      EXPECT_EQ(result.values[i][0][0].as_number(), c.rows[i].amt) << c.rows[i].label;
+      EXPECT_EQ(result.values[i][0][1].as_number(), c.rows[i].qty) << c.rows[i].label;
     }
     ASSERT_EQ(result.grand_totals.size(), 2U);
-    EXPECT_DOUBLE_EQ(result.grand_totals[0].as_number(), c.total_amt);
-    EXPECT_DOUBLE_EQ(result.grand_totals[1].as_number(), c.total_qty);
+    EXPECT_EQ(result.grand_totals[0].as_number(), c.total_amt);
+    EXPECT_EQ(result.grand_totals[1].as_number(), c.total_qty);
     ++checked;
   }
   EXPECT_EQ(checked, 47U);

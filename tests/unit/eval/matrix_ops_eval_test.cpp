@@ -83,10 +83,10 @@ TEST(BuiltinsMmult, BasicProductFromSheetRanges) {
   ASSERT_EQ(v.as_array_rows(), 2U);
   ASSERT_EQ(v.as_array_cols(), 2U);
   const Value* c = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(c[0].as_number(), 58.0);
-  EXPECT_DOUBLE_EQ(c[1].as_number(), 64.0);
-  EXPECT_DOUBLE_EQ(c[2].as_number(), 139.0);
-  EXPECT_DOUBLE_EQ(c[3].as_number(), 154.0);
+  EXPECT_EQ(c[0].as_number(), 58.0);
+  EXPECT_EQ(c[1].as_number(), 64.0);
+  EXPECT_EQ(c[2].as_number(), 139.0);
+  EXPECT_EQ(c[3].as_number(), 154.0);
 }
 
 TEST(BuiltinsMmult, ArrayLiteralArguments) {
@@ -102,8 +102,8 @@ TEST(BuiltinsMmult, ArrayLiteralArguments) {
   ASSERT_EQ(v.as_array_rows(), 2U);
   ASSERT_EQ(v.as_array_cols(), 2U);
   const Value* c = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(c[0].as_number(), 58.0);
-  EXPECT_DOUBLE_EQ(c[3].as_number(), 154.0);
+  EXPECT_EQ(c[0].as_number(), 58.0);
+  EXPECT_EQ(c[3].as_number(), 154.0);
 }
 
 TEST(BuiltinsMmult, IdentityIsLeftAndRightNeutral) {
@@ -117,10 +117,10 @@ TEST(BuiltinsMmult, IdentityIsLeftAndRightNeutral) {
   const Value v = EvalUnder("=MMULT({1,0;0,1}, {2,3;4,5})", &parse_arena, &eval_arena, ctx);
   ASSERT_TRUE(v.is_array());
   const Value* c = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(c[0].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(c[1].as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(c[2].as_number(), 4.0);
-  EXPECT_DOUBLE_EQ(c[3].as_number(), 5.0);
+  EXPECT_EQ(c[0].as_number(), 2.0);
+  EXPECT_EQ(c[1].as_number(), 3.0);
+  EXPECT_EQ(c[2].as_number(), 4.0);
+  EXPECT_EQ(c[3].as_number(), 5.0);
 }
 
 TEST(BuiltinsMmult, InnerDimensionMismatchReturnsValue) {
@@ -175,7 +175,7 @@ TEST(BuiltinsMmult, ScalarArgumentTreatedAsOneByOne) {
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), 1U);
   ASSERT_EQ(v.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 12.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 12.0);
 }
 
 TEST(BuiltinsMmult, OneArgRejected) {
@@ -216,7 +216,7 @@ TEST(BuiltinsMdeterm, TwoByTwoDeterminant) {
   Arena eval_arena;
   const Value v = EvalUnder("=MDETERM({3,8;4,6})", &parse_arena, &eval_arena, ctx);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), -14.0);
+  EXPECT_EQ(v.as_number(), -14.0);
 }
 
 TEST(BuiltinsMdeterm, ThreeByThreeDeterminant) {
@@ -241,7 +241,7 @@ TEST(BuiltinsMdeterm, IdentityHasDeterminantOne) {
   Arena eval_arena;
   const Value v = EvalUnder("=MDETERM({1,0,0;0,1,0;0,0,1})", &parse_arena, &eval_arena, ctx);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsMdeterm, SingularMatrixYieldsZero) {
@@ -254,7 +254,7 @@ TEST(BuiltinsMdeterm, SingularMatrixYieldsZero) {
   Arena eval_arena;
   const Value v = EvalUnder("=MDETERM({1,2,3;1,2,3;4,5,6})", &parse_arena, &eval_arena, ctx);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsMdeterm, NonSquareReturnsValue) {
@@ -291,7 +291,7 @@ TEST(BuiltinsMdeterm, ScalarArgumentReturnsItself) {
   Arena eval_arena;
   const Value v = EvalUnder("=MDETERM(7)", &parse_arena, &eval_arena, ctx);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 7.0);
+  EXPECT_EQ(v.as_number(), 7.0);
 }
 
 TEST(BuiltinsMdeterm, ZeroArgRejected) {
@@ -339,10 +339,10 @@ TEST(BuiltinsMinverse, IdentityIsItsOwnInverse) {
   const Value v = EvalUnder("=MINVERSE({1,0;0,1})", &parse_arena, &eval_arena, ctx);
   ASSERT_TRUE(v.is_array());
   const Value* c = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(c[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(c[1].as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(c[2].as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(c[3].as_number(), 1.0);
+  EXPECT_EQ(c[0].as_number(), 1.0);
+  EXPECT_EQ(c[1].as_number(), 0.0);
+  EXPECT_EQ(c[2].as_number(), 0.0);
+  EXPECT_EQ(c[3].as_number(), 1.0);
 }
 
 TEST(BuiltinsMinverse, ProductWithOriginalIsIdentity) {
@@ -456,7 +456,7 @@ TEST(BuiltinsMinverse, ScalarArgumentReturnsReciprocalAsOneByOne) {
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), 1U);
   ASSERT_EQ(v.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 0.25);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 0.25);
 }
 
 TEST(MatrixInverse, MatchesExcelValues) {

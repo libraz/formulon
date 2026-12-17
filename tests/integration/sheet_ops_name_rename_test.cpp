@@ -225,14 +225,14 @@ TEST(WorkbookSheetOps, UnicodeSimpleFoldSupportsCasingRenameAndDependencies) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "='\xC3\xA4'!A1")));  // alternate case: ä
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   ASSERT_TRUE(wb.sheet(0).cell_at(0U, 0U)->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(wb.sheet(0).cell_at(0U, 0U)->cached_value.as_number(), 10.0);
+  EXPECT_EQ(wb.sheet(0).cell_at(0U, 0U)->cached_value.as_number(), 10.0);
 
   // A casing-only rename preserves the identity used by the dependency edge.
   ASSERT_TRUE(static_cast<bool>(wb.rename_sheet(1U, "\xC3\xA4")));  // ä
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(1U, 0U, 0U, Value::number(25.0))));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   ASSERT_TRUE(wb.sheet(0).cell_at(0U, 0U)->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(wb.sheet(0).cell_at(0U, 0U)->cached_value.as_number(), 25.0);
+  EXPECT_EQ(wb.sheet(0).cell_at(0U, 0U)->cached_value.as_number(), 25.0);
 }
 
 TEST(WorkbookSheetOps, UnicodeMalformedUtf8IsInvalidSheetName) {
@@ -478,7 +478,7 @@ void ExerciseMissingSheetRecovery(const AddMissingSheet& add_missing) {
   }
   const Value unrelated_before = wb.sheet(1U).resolve_cell_value(1U, 5U);
   ASSERT_TRUE(unrelated_before.is_number());
-  EXPECT_DOUBLE_EQ(unrelated_before.as_number(), 2.0);
+  EXPECT_EQ(unrelated_before.as_number(), 2.0);
 
   add_missing(wb);
   const std::size_t missing = wb.sheet_index_by_name("Missing");
@@ -498,18 +498,18 @@ void ExerciseMissingSheetRecovery(const AddMissingSheet& add_missing) {
   ASSERT_TRUE(span.is_number());
   ASSERT_TRUE(alias.is_number());
   ASSERT_TRUE(spill_ref.is_number());
-  EXPECT_DOUBLE_EQ(direct.as_number(), 10.0);
-  EXPECT_DOUBLE_EQ(range.as_number(), 30.0);
+  EXPECT_EQ(direct.as_number(), 10.0);
+  EXPECT_EQ(range.as_number(), 30.0);
   // Source!A1 + Summary!A1 + Missing!A1.
-  EXPECT_DOUBLE_EQ(span.as_number(), 21.0);
-  EXPECT_DOUBLE_EQ(alias.as_number(), 10.0);
-  EXPECT_DOUBLE_EQ(spill_ref.as_number(), 1.0);
+  EXPECT_EQ(span.as_number(), 21.0);
+  EXPECT_EQ(alias.as_number(), 10.0);
+  EXPECT_EQ(spill_ref.as_number(), 1.0);
   const Value spill_ref_tail = wb.sheet(1U).resolve_cell_value(1U, 4U);
   ASSERT_TRUE(spill_ref_tail.is_number());
-  EXPECT_DOUBLE_EQ(spill_ref_tail.as_number(), 2.0);
+  EXPECT_EQ(spill_ref_tail.as_number(), 2.0);
   const Value unrelated_after = wb.sheet(1U).resolve_cell_value(1U, 5U);
   ASSERT_TRUE(unrelated_after.is_number());
-  EXPECT_DOUBLE_EQ(unrelated_after.as_number(), 2.0);
+  EXPECT_EQ(unrelated_after.as_number(), 2.0);
 
   // The recovered formulas must retain live dependencies after the first
   // successful recalc, including the range and the 3-D endpoint.
@@ -519,10 +519,10 @@ void ExerciseMissingSheetRecovery(const AddMissingSheet& add_missing) {
   ASSERT_TRUE(wb.sheet(1U).resolve_cell_value(0U, 1U).is_number());
   ASSERT_TRUE(wb.sheet(1U).resolve_cell_value(0U, 2U).is_number());
   ASSERT_TRUE(wb.sheet(1U).resolve_cell_value(0U, 3U).is_number());
-  EXPECT_DOUBLE_EQ(wb.sheet(1U).resolve_cell_value(0U, 0U).as_number(), 15.0);
-  EXPECT_DOUBLE_EQ(wb.sheet(1U).resolve_cell_value(0U, 1U).as_number(), 35.0);
-  EXPECT_DOUBLE_EQ(wb.sheet(1U).resolve_cell_value(0U, 2U).as_number(), 31.0);
-  EXPECT_DOUBLE_EQ(wb.sheet(1U).resolve_cell_value(0U, 3U).as_number(), 15.0);
+  EXPECT_EQ(wb.sheet(1U).resolve_cell_value(0U, 0U).as_number(), 15.0);
+  EXPECT_EQ(wb.sheet(1U).resolve_cell_value(0U, 1U).as_number(), 35.0);
+  EXPECT_EQ(wb.sheet(1U).resolve_cell_value(0U, 2U).as_number(), 31.0);
+  EXPECT_EQ(wb.sheet(1U).resolve_cell_value(0U, 3U).as_number(), 15.0);
 }
 
 TEST(WorkbookSheetOps, AddSheetRecoversMissingSheetReferences) {
@@ -544,7 +544,7 @@ TEST(WorkbookSheetOps, AddSheetRecoversMissingReferenceWithNoGraphNodes) {
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   const Value after = wb.sheet(0U).resolve_cell_value(0U, 0U);
   ASSERT_TRUE(after.is_number());
-  EXPECT_DOUBLE_EQ(after.as_number(), 12.0);
+  EXPECT_EQ(after.as_number(), 12.0);
 }
 
 TEST(WorkbookSheetOps, AddSheetValidatedRecoversMissingSheetReferences) {
@@ -575,24 +575,24 @@ TEST(WorkbookSheetOps, RenameToMissingRecoversQualifiedLocalNameAliases) {
     EXPECT_EQ(value.as_error(), ErrorCode::Ref) << "column=" << col;
   }
   ASSERT_TRUE(wb.sheet(2U).resolve_cell_value(1U, 5U).is_number());
-  EXPECT_DOUBLE_EQ(wb.sheet(2U).resolve_cell_value(1U, 5U).as_number(), 2.0);
+  EXPECT_EQ(wb.sheet(2U).resolve_cell_value(1U, 5U).as_number(), 2.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.rename_sheet(1U, "Missing")));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   for (std::uint32_t col = 0U; col < 4U; ++col) {
     const Value value = wb.sheet(2U).resolve_cell_value(0U, col);
     ASSERT_TRUE(value.is_number()) << "column=" << col;
-    EXPECT_DOUBLE_EQ(value.as_number(), 7.0) << "column=" << col;
+    EXPECT_EQ(value.as_number(), 7.0) << "column=" << col;
   }
   ASSERT_TRUE(wb.sheet(2U).resolve_cell_value(1U, 5U).is_number());
-  EXPECT_DOUBLE_EQ(wb.sheet(2U).resolve_cell_value(1U, 5U).as_number(), 2.0);
+  EXPECT_EQ(wb.sheet(2U).resolve_cell_value(1U, 5U).as_number(), 2.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(1U, 0U, 0U, Value::number(11.0))));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   for (std::uint32_t col = 0U; col < 4U; ++col) {
     const Value value = wb.sheet(2U).resolve_cell_value(0U, col);
     ASSERT_TRUE(value.is_number()) << "column=" << col;
-    EXPECT_DOUBLE_EQ(value.as_number(), 11.0) << "column=" << col;
+    EXPECT_EQ(value.as_number(), 11.0) << "column=" << col;
   }
 }
 

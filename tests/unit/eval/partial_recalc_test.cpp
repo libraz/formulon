@@ -111,7 +111,7 @@ TEST(PartialRecalc, EmptyViewportIsNoop) {
   EXPECT_EQ(full.value().cells_evaluated, 1u);
   v = CellValue(wb, 0U, 1U, 0U);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(PartialRecalc, OversizedViewportIsNoop) {
@@ -137,7 +137,7 @@ TEST(PartialRecalc, OversizedViewportIsNoop) {
   auto full = wb.recalc(default_registry());
   ASSERT_TRUE(static_cast<bool>(full));
   EXPECT_EQ(full.value().cells_evaluated, 1u);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 1U, 0U).as_number(), 2.0);
+  EXPECT_EQ(CellValue(wb, 0U, 1U, 0U).as_number(), 2.0);
 }
 
 TEST(PartialRecalc, SingleCellViewportRecomputesAncestorsOnly) {
@@ -155,7 +155,7 @@ TEST(PartialRecalc, SingleCellViewportRecomputesAncestorsOnly) {
   // Only B1 was a formula in the closure: 1 evaluation expected.
   EXPECT_EQ(stats.value().cells_evaluated, 1u);
   EXPECT_TRUE(CellValue(wb, 0U, 0U, 1U).is_number());
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 11.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 11.0);
   // C1 is OUTSIDE the closure: still blank, still dirty.
   EXPECT_TRUE(CellValue(wb, 0U, 0U, 2U).is_blank());
 
@@ -165,7 +165,7 @@ TEST(PartialRecalc, SingleCellViewportRecomputesAncestorsOnly) {
   // C1 is still dirty; B1 is no longer dirty so only C1 evaluates.
   EXPECT_EQ(full.value().cells_evaluated, 1u);
   EXPECT_TRUE(CellValue(wb, 0U, 0U, 2U).is_number());
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 20.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 20.0);
 }
 
 TEST(PartialRecalc, ShapeOnlyOffsetPullsNoTargetIntoPartialRecalc) {
@@ -177,18 +177,18 @@ TEST(PartialRecalc, ShapeOnlyOffsetPullsNoTargetIntoPartialRecalc) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 3U, Value::number(3.0))));            // D1
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 2U, "=ROWS(OFFSET(A1,0,0,D1))")));  // C1
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 3.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 3.0);
   EXPECT_FALSE(wb.recalc_engine().dep_graph().has_dynamic_dependencies(CellNodeId{0U, 0U, 2U}));
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 1U, Value::number(4.0))));
   auto stats = wb.partial_recalc(default_registry(), SingleCell(0U, 2U));
   ASSERT_TRUE(static_cast<bool>(stats));
   EXPECT_EQ(stats.value().cells_evaluated, 1u);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 0U).as_number(), 3.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 3.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 0U).as_number(), 3.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 0U).as_number(), 4.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 0U).as_number(), 4.0);
 }
 
 TEST(PartialRecalc, MultiCellViewportUnionsClosures) {
@@ -218,8 +218,8 @@ TEST(PartialRecalc, MultiCellViewportUnionsClosures) {
   // B1 and B2 are formulas in the closure: 2 evaluations expected.
   // C1, C2, D1 are NOT in the closure, so they stay dirty / blank.
   EXPECT_EQ(stats.value().cells_evaluated, 2u);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 1U, 1U).as_number(), 2.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 1.0);
+  EXPECT_EQ(CellValue(wb, 0U, 1U, 1U).as_number(), 2.0);
   EXPECT_TRUE(CellValue(wb, 0U, 0U, 2U).is_blank());
   EXPECT_TRUE(CellValue(wb, 0U, 1U, 2U).is_blank());
   EXPECT_TRUE(CellValue(wb, 0U, 0U, 3U).is_blank());
@@ -238,14 +238,14 @@ TEST(PartialRecalc, OutsideClosureStaysDirty) {
   auto stats = wb.partial_recalc(default_registry(), SingleCell(0U, 1U));
   ASSERT_TRUE(static_cast<bool>(stats));
   EXPECT_EQ(stats.value().cells_evaluated, 1u);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 4.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 4.0);
   EXPECT_TRUE(CellValue(wb, 0U, 0U, 2U).is_blank());
 
   // Subsequent full recalc must visit C1.
   auto full = wb.recalc(default_registry());
   ASSERT_TRUE(static_cast<bool>(full));
   EXPECT_EQ(full.value().cells_evaluated, 1u);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 15.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 15.0);
 }
 
 TEST(PartialRecalc, VolatileInsideClosureRecomputed) {
@@ -279,7 +279,7 @@ TEST(PartialRecalc, VolatileOutsideClosureNotForced) {
   EXPECT_EQ(stats.value().volatile_cells, 0u);
   // Only B1 should evaluate.
   EXPECT_EQ(stats.value().cells_evaluated, 1u);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 42.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 42.0);
   // A1 stays blank (never evaluated this pass).
   EXPECT_TRUE(CellValue(wb, 0U, 0U, 0U).is_blank());
 }
@@ -318,7 +318,7 @@ TEST(PartialRecalc, ViewportClampedToSheetExtent) {
   auto stats = wb.partial_recalc(default_registry(), vp);
   ASSERT_TRUE(static_cast<bool>(stats));
   EXPECT_EQ(stats.value().cells_evaluated, 1u);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 14.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 14.0);
 }
 
 TEST(PartialRecalc, SpillReleaseRetriesBlockedAnchorInClosureNextWave) {
@@ -348,8 +348,8 @@ TEST(PartialRecalc, SpillReleaseRetriesBlockedAnchorInClosureNextWave) {
   const Value b4 = wb.sheet(0).resolve_cell_value(3U, 1U);
   ASSERT_TRUE(a2.is_number()) << "A2 kind=" << static_cast<int>(a2.kind());
   ASSERT_TRUE(b4.is_number()) << "B4 kind=" << static_cast<int>(b4.kind());
-  EXPECT_DOUBLE_EQ(a2.as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(b4.as_number(), 6.0);
+  EXPECT_EQ(a2.as_number(), 1.0);
+  EXPECT_EQ(b4.as_number(), 6.0);
   EXPECT_TRUE(wb.sheet(0).blocked_spill_anchors().empty());
 }
 
@@ -370,7 +370,7 @@ TEST(PartialRecalc, InitialPhantomOnlySpillDependencyAndRemoteDirtyContract) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(1U, 0U, 1U, "=42")));
 
   ASSERT_TRUE(static_cast<bool>(wb.partial_recalc(default_registry(), SingleCell(0U, 2U))));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 12.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 12.0);
   EXPECT_TRUE(wb.recalc_engine().dirty().contains(CellNodeId{1U, 0U, 0U}));
   EXPECT_TRUE(wb.recalc_engine().dirty().contains(CellNodeId{1U, 0U, 1U}));
 
@@ -383,7 +383,7 @@ TEST(PartialRecalc, InitialPhantomOnlySpillDependencyAndRemoteDirtyContract) {
   // aggregate in the same partial call.
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 1U, 0U, "=SEQUENCE(3,2,10)")));
   ASSERT_TRUE(static_cast<bool>(wb.partial_recalc(default_registry(), SingleCell(0U, 2U))));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 39.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 39.0);
 
   // The producer may be rewritten to depend on the aggregate itself. The
   // partial wave must remove the stale spill edge before SCC construction and
@@ -397,22 +397,22 @@ TEST(PartialRecalc, InitialPhantomOnlySpillDependencyAndRemoteDirtyContract) {
   c1_a2.last_col = 2U;
   auto rewrite_stats = wb.partial_recalc(default_registry(), c1_a2);
   ASSERT_TRUE(static_cast<bool>(rewrite_stats));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 1U, 0U).as_number(), 1.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 0.0);
+  EXPECT_EQ(CellValue(wb, 0U, 1U, 0U).as_number(), 1.0);
 
   // A second overlapping partial call has no dirty or volatile formulas left
   // in the closure and must preserve the scalar result without reevaluation.
   auto repeat_stats = wb.partial_recalc(default_registry(), c1_a2);
   ASSERT_TRUE(static_cast<bool>(repeat_stats));
   EXPECT_EQ(repeat_stats.value().cells_evaluated, 0U);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 1U, 0U).as_number(), 1.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 0.0);
+  EXPECT_EQ(CellValue(wb, 0U, 1U, 0U).as_number(), 1.0);
 
   // Removing the spill leaves B:B empty. The old derived edge is active for
   // this wave, so the watcher sees the shrink before the edge is removed.
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 1U, 0U, "=1")));
   ASSERT_TRUE(static_cast<bool>(wb.partial_recalc(default_registry(), SingleCell(0U, 2U))));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 0.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 0.0);
   EXPECT_FALSE(wb.recalc_engine().dep_graph().has_dependency_source(watcher, producer,
                                                                     DepGraph::DependencySource::kSpillFootprint));
   EXPECT_TRUE(wb.recalc_engine().dirty().contains(CellNodeId{1U, 0U, 0U}));
@@ -432,8 +432,8 @@ TEST(PartialRecalc, DirectPhantomReadPullsPotentialProducerBeforeFirstCommit) {
 
   ASSERT_TRUE(static_cast<bool>(wb.partial_recalc(default_registry(), SingleCell(0U, 1U))));
 
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(1U, 0U).as_number(), 2.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 2.0);
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(1U, 0U).as_number(), 2.0);
 }
 
 // A reducing function lifted over an array criterion spills, so it is a potential producer too.
@@ -445,8 +445,8 @@ TEST(PartialRecalc, DirectPhantomReadPullsALiftedReducerBeforeFirstCommit) {
 
   ASSERT_TRUE(static_cast<bool>(wb.partial_recalc(default_registry(), SingleCell(0U, 1U))));
 
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(1U, 0U).as_number(), 2.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 2.0);
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(1U, 0U).as_number(), 2.0);
 }
 
 TEST(PartialRecalc, CrossSheetDirectPhantomReadRefreshesAfterProducerRewrite) {
@@ -461,15 +461,15 @@ TEST(PartialRecalc, CrossSheetDirectPhantomReadRefreshesAfterProducerRewrite) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=Producer!A2")));
 
   ASSERT_TRUE(static_cast<bool>(wb.partial_recalc(default_registry(), SingleCell(0U, 1U))));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(wb.sheet(producer_sheet).resolve_cell_value(1U, 0U).as_number(), 2.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 2.0);
+  EXPECT_EQ(wb.sheet(producer_sheet).resolve_cell_value(1U, 0U).as_number(), 2.0);
 
   // Rewriting the producer must replace the committed footprint and refresh
   // the cross-sheet phantom in the same viewport-bounded call.
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(producer_sheet, 0U, 0U, "=SEQUENCE(2,1,10,10)")));
   ASSERT_TRUE(static_cast<bool>(wb.partial_recalc(default_registry(), SingleCell(0U, 1U))));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 20.0);
-  EXPECT_DOUBLE_EQ(wb.sheet(producer_sheet).resolve_cell_value(1U, 0U).as_number(), 20.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 20.0);
+  EXPECT_EQ(wb.sheet(producer_sheet).resolve_cell_value(1U, 0U).as_number(), 20.0);
 }
 
 TEST(PartialRecalc, RegistrySensitiveDirectReadUsesRuntimeProducerShape) {
@@ -493,13 +493,13 @@ TEST(PartialRecalc, RegistrySensitiveDirectReadUsesRuntimeProducerShape) {
                                   << (anchor.is_error()
                                           ? " error=" + std::to_string(static_cast<int>(anchor.as_error()))
                                           : "");
-  EXPECT_DOUBLE_EQ(anchor.as_number(), 7.0);
+  EXPECT_EQ(anchor.as_number(), 7.0);
   const Value watcher = CellValue(wb, 0U, 0U, 1U);
   ASSERT_TRUE(watcher.is_number()) << "watcher kind=" << static_cast<int>(watcher.kind());
-  EXPECT_DOUBLE_EQ(watcher.as_number(), 8.0);
+  EXPECT_EQ(watcher.as_number(), 8.0);
   const Value phantom = wb.sheet(0).resolve_cell_value(1U, 0U);
   ASSERT_TRUE(phantom.is_number()) << "phantom kind=" << static_cast<int>(phantom.kind());
-  EXPECT_DOUBLE_EQ(phantom.as_number(), 8.0);
+  EXPECT_EQ(phantom.as_number(), 8.0);
 }
 
 TEST(PartialRecalc, DirectCandidateExpansionSkipsOccupiedCoordinate) {
@@ -514,7 +514,7 @@ TEST(PartialRecalc, DirectCandidateExpansionSkipsOccupiedCoordinate) {
   // viewport never reads A1 or its phantom cells.
   ASSERT_TRUE(static_cast<bool>(wb.partial_recalc(default_registry(), SingleCell(0U, 1U))));
 
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 42.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 42.0);
   EXPECT_TRUE(CellValue(wb, 0U, 0U, 0U).is_blank());
   EXPECT_TRUE(wb.recalc_engine().dirty().contains(CellNodeId{0U, 0U, 0U}));
 }
@@ -535,8 +535,8 @@ TEST(PartialRecalc, StoredBlankTargetStillAdmitsDirectSpillProducer) {
   const Value phantom = wb.sheet(0).resolve_cell_value(1U, 0U);
   ASSERT_TRUE(watcher.is_number()) << "watcher kind=" << static_cast<int>(watcher.kind());
   ASSERT_TRUE(phantom.is_number()) << "phantom kind=" << static_cast<int>(phantom.kind());
-  EXPECT_DOUBLE_EQ(watcher.as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(phantom.as_number(), 2.0);
+  EXPECT_EQ(watcher.as_number(), 2.0);
+  EXPECT_EQ(phantom.as_number(), 2.0);
 }
 
 TEST(PartialRecalc, StoredBlankTargetStillAdmitsDynamicSpillProducer) {
@@ -558,9 +558,9 @@ TEST(PartialRecalc, StoredBlankTargetStillAdmitsDynamicSpillProducer) {
   ASSERT_TRUE(watcher.is_number()) << "watcher kind=" << static_cast<int>(watcher.kind());
   ASSERT_TRUE(anchor.is_number()) << "anchor kind=" << static_cast<int>(anchor.kind());
   ASSERT_TRUE(phantom.is_number()) << "phantom kind=" << static_cast<int>(phantom.kind());
-  EXPECT_DOUBLE_EQ(watcher.as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(anchor.as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(phantom.as_number(), 2.0);
+  EXPECT_EQ(watcher.as_number(), 2.0);
+  EXPECT_EQ(anchor.as_number(), 1.0);
+  EXPECT_EQ(phantom.as_number(), 2.0);
 }
 
 TEST(PartialRecalc, DynamicReadSkipsOccupiedLiteralTarget) {
@@ -576,7 +576,7 @@ TEST(PartialRecalc, DynamicReadSkipsOccupiedLiteralTarget) {
   const Value watcher = CellValue(wb, 0U, 0U, 1U);
   const Value anchor = CellValue(wb, 0U, 0U, 0U);
   ASSERT_TRUE(watcher.is_number()) << "watcher kind=" << static_cast<int>(watcher.kind());
-  EXPECT_DOUBLE_EQ(watcher.as_number(), 42.0);
+  EXPECT_EQ(watcher.as_number(), 42.0);
   EXPECT_TRUE(anchor.is_blank());
   EXPECT_TRUE(wb.recalc_engine().dirty().contains(CellNodeId{0U, 0U, 0U}));
   EXPECT_FALSE(wb.recalc_engine().dep_graph().has_dependency_source(CellNodeId{0U, 0U, 1U}, CellNodeId{0U, 0U, 0U},
@@ -594,7 +594,7 @@ TEST(PartialRecalc, DirectReadSkipsProducerBlockedAboveTarget) {
   auto stats = wb.partial_recalc(default_registry(), SingleCell(0U, 2U));
   ASSERT_TRUE(static_cast<bool>(stats));
   EXPECT_EQ(stats.value().cells_evaluated, 1U);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 0.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 0.0);
   EXPECT_TRUE(CellValue(wb, 0U, 0U, 0U).is_blank());
   EXPECT_TRUE(wb.recalc_engine().dirty().contains(CellNodeId{0U, 0U, 0U}));
 }
@@ -610,7 +610,7 @@ TEST(PartialRecalc, DirectReadSkipsProducerBlockedLeftOfTarget) {
   auto stats = wb.partial_recalc(default_registry(), SingleCell(2U, 0U));
   ASSERT_TRUE(static_cast<bool>(stats));
   EXPECT_EQ(stats.value().cells_evaluated, 1U);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 2U, 0U).as_number(), 0.0);
+  EXPECT_EQ(CellValue(wb, 0U, 2U, 0U).as_number(), 0.0);
   EXPECT_TRUE(wb.recalc_engine().dirty().contains(CellNodeId{0U, 0U, 0U}));
 }
 
@@ -624,7 +624,7 @@ TEST(PartialRecalc, DirectReadStillAdmitsProducerWhoseOwnCellIsTheNearestBlocker
 
   auto stats = wb.partial_recalc(default_registry(), SingleCell(0U, 2U));
   ASSERT_TRUE(static_cast<bool>(stats));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 3.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 3.0);
 }
 
 TEST(PartialRecalc, FormulaBlockerAboveTargetAdmitsOnlyProducersBelowIt) {
@@ -637,7 +637,7 @@ TEST(PartialRecalc, FormulaBlockerAboveTargetAdmitsOnlyProducersBelowIt) {
 
   auto stats = wb.partial_recalc(default_registry(), SingleCell(0U, 2U));
   ASSERT_TRUE(static_cast<bool>(stats));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 4.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 4.0);
   EXPECT_TRUE(CellValue(wb, 0U, 0U, 0U).is_blank());
   EXPECT_TRUE(wb.recalc_engine().dirty().contains(CellNodeId{0U, 0U, 0U}));
 }
@@ -650,15 +650,15 @@ TEST(PartialRecalc, StaleProducerGrowingIntoTargetIsStillAdmitted) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=SEQUENCE(C1)")));   // A1:A2
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 4U, "=A5")));             // E1
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  ASSERT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 4U).as_number(), 0.0);
+  ASSERT_EQ(CellValue(wb, 0U, 0U, 4U).as_number(), 0.0);
 
   // A1 is clean and its committed spill stops at A2, but its input grows it over A5.
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 3U, Value::number(5.0))));
   ASSERT_FALSE(wb.recalc_engine().dirty().contains(CellNodeId{0U, 0U, 0U}));
   auto stats = wb.partial_recalc(default_registry(), SingleCell(0U, 4U));
   ASSERT_TRUE(static_cast<bool>(stats));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 4U).as_number(), 5.0);
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(4U, 0U).as_number(), 5.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 4U).as_number(), 5.0);
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(4U, 0U).as_number(), 5.0);
 }
 
 TEST(PartialRecalc, DependentOutsideViewportRefreshesOnLaterFullRecalc) {
@@ -667,15 +667,15 @@ TEST(PartialRecalc, DependentOutsideViewportRefreshesOnLaterFullRecalc) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=A1")));             // B1
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 2U, "=B1*10")));          // C1
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  ASSERT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 10.0);
+  ASSERT_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 10.0);
 
   // The edit dirties B1 only; C1 lies outside B1's viewport closure.
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 0U, Value::number(2.0))));
   ASSERT_TRUE(static_cast<bool>(wb.partial_recalc(default_registry(), SingleCell(0U, 1U))));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 2.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 2.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 20.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 20.0);
 }
 
 TEST(PartialRecalc, RangeDependentOutsideViewportRefreshesOnLaterFullRecalc) {
@@ -686,16 +686,16 @@ TEST(PartialRecalc, RangeDependentOutsideViewportRefreshesOnLaterFullRecalc) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 2U, "=SUM(B1:B2)")));     // C1
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 3U, "=SUM(B:B)")));       // D1, compact range
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  ASSERT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 6.0);
-  ASSERT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 3U).as_number(), 6.0);
+  ASSERT_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 6.0);
+  ASSERT_EQ(CellValue(wb, 0U, 0U, 3U).as_number(), 6.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 0U, Value::number(2.0))));
   ASSERT_TRUE(static_cast<bool>(wb.partial_recalc(default_registry(), SingleCell(0U, 1U))));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 2.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 2.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 7.0);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 3U).as_number(), 7.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 7.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 3U).as_number(), 7.0);
 }
 
 TEST(PartialRecalc, CrossSheetDependentOutsideViewportRefreshesOnLaterFullRecalc) {
@@ -705,13 +705,13 @@ TEST(PartialRecalc, CrossSheetDependentOutsideViewportRefreshesOnLaterFullRecalc
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=A1")));             // Sheet1!B1
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(1U, 0U, 0U, "=Sheet1!B1*10")));   // Sheet2!A1
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  ASSERT_DOUBLE_EQ(CellValue(wb, 1U, 0U, 0U).as_number(), 10.0);
+  ASSERT_EQ(CellValue(wb, 1U, 0U, 0U).as_number(), 10.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 0U, Value::number(2.0))));
   ASSERT_TRUE(static_cast<bool>(wb.partial_recalc(default_registry(), SingleCell(0U, 1U))));
 
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 1U, 0U, 0U).as_number(), 20.0);
+  EXPECT_EQ(CellValue(wb, 1U, 0U, 0U).as_number(), 20.0);
 }
 
 TEST(PartialRecalc, DynamicReadSkipsFullyOccupiedRectangle) {
@@ -725,7 +725,7 @@ TEST(PartialRecalc, DynamicReadSkipsFullyOccupiedRectangle) {
   auto stats = wb.partial_recalc(default_registry(), SingleCell(0U, 4U));
   ASSERT_TRUE(static_cast<bool>(stats));
   EXPECT_EQ(stats.value().cells_evaluated, 1U);  // only the volatile reader
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 4U).as_number(), 3.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 4U).as_number(), 3.0);
   EXPECT_TRUE(wb.recalc_engine().dirty().contains(CellNodeId{0U, 0U, 0U}));
 }
 
@@ -739,7 +739,7 @@ TEST(PartialRecalc, DynamicReadRectangleStillAdmitsProducerReachingAnOpenCell) {
   auto stats = wb.partial_recalc(default_registry(), SingleCell(0U, 4U));
   ASSERT_TRUE(static_cast<bool>(stats));
   EXPECT_GE(stats.value().cells_evaluated, 2U);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 4U).as_number(), 7.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 4U).as_number(), 7.0);
 }
 
 TEST(PartialRecalc, DefinedNameReindexClearsStaleSpillInViewport) {
@@ -756,7 +756,7 @@ TEST(PartialRecalc, DefinedNameReindexClearsStaleSpillInViewport) {
   c1_a2.first_col = 0U;
   c1_a2.last_col = 2U;
   ASSERT_TRUE(static_cast<bool>(wb.partial_recalc(default_registry(), c1_a2)));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 12.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 12.0);
 
   // Reindexing must invalidate the committed spill before rebuilding the
   // graph. The partial closure then evaluates C1 before A2=C1+1 without a
@@ -764,15 +764,15 @@ TEST(PartialRecalc, DefinedNameReindexClearsStaleSpillInViewport) {
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("MAKE", "C1+1")));
   auto rewrite_stats = wb.partial_recalc(default_registry(), c1_a2);
   ASSERT_TRUE(static_cast<bool>(rewrite_stats));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 1U, 0U).as_number(), 1.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 0.0);
+  EXPECT_EQ(CellValue(wb, 0U, 1U, 0U).as_number(), 1.0);
   EXPECT_TRUE(wb.sheet(0).committed_spill_footprints().empty());
 
   auto repeat_stats = wb.partial_recalc(default_registry(), c1_a2);
   ASSERT_TRUE(static_cast<bool>(repeat_stats));
   EXPECT_EQ(repeat_stats.value().cells_evaluated, 0U);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 1U, 0U).as_number(), 1.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 0.0);
+  EXPECT_EQ(CellValue(wb, 0U, 1U, 0U).as_number(), 1.0);
 }
 
 TEST(PartialRecalc, ModeMultSpillReachesWholeRowWatcher) {
@@ -787,9 +787,9 @@ TEST(PartialRecalc, ModeMultSpillReachesWholeRowWatcher) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 100U, 2U, "=SUM(100:100)")));
 
   ASSERT_TRUE(static_cast<bool>(wb.partial_recalc(default_registry(), SingleCell(100U, 2U))));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 100U, 2U).as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(98U, 0U).as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(99U, 0U).as_number(), 2.0);
+  EXPECT_EQ(CellValue(wb, 0U, 100U, 2U).as_number(), 2.0);
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(98U, 0U).as_number(), 1.0);
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(99U, 0U).as_number(), 2.0);
 }
 
 TEST(PartialRecalc, CustomPotentialProducerUsesDownRightGeometry) {
@@ -808,10 +808,10 @@ TEST(PartialRecalc, CustomPotentialProducerUsesDownRightGeometry) {
   ASSERT_TRUE(static_cast<bool>(wb.partial_recalc(registry, SingleCell(0U, 2U))));
   const Value aggregate = CellValue(wb, 0U, 0U, 2U);
   ASSERT_TRUE(aggregate.is_number()) << "aggregate kind=" << static_cast<int>(aggregate.kind());
-  EXPECT_DOUBLE_EQ(aggregate.as_number(), 8.0);
+  EXPECT_EQ(aggregate.as_number(), 8.0);
   const Value phantom = wb.sheet(0).resolve_cell_value(99U, 1U);
   ASSERT_TRUE(phantom.is_number()) << "phantom kind=" << static_cast<int>(phantom.kind());
-  EXPECT_DOUBLE_EQ(phantom.as_number(), 8.0);
+  EXPECT_EQ(phantom.as_number(), 8.0);
   EXPECT_TRUE(CellValue(wb, 0U, 99U, 25U).is_blank());
   EXPECT_TRUE(wb.recalc_engine().dirty().contains(CellNodeId{0U, 99U, 25U}));
 }
@@ -834,13 +834,13 @@ TEST(PartialRecalc, BoundedCompactWatcherReachesInteriorWorkOutsideViewport) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 99U, 0U, "=CUSTOMSPILL()")));
 
   ASSERT_TRUE(static_cast<bool>(wb.partial_recalc(registry, SingleCell(0U, 2U))));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 1U, 1U).as_number(), 4.0);
+  EXPECT_EQ(CellValue(wb, 0U, 1U, 1U).as_number(), 4.0);
   const Value phantom = wb.sheet(0).resolve_cell_value(99U, 1U);
   ASSERT_TRUE(phantom.is_number()) << "phantom kind=" << static_cast<int>(phantom.kind());
-  EXPECT_DOUBLE_EQ(phantom.as_number(), 8.0);
+  EXPECT_EQ(phantom.as_number(), 8.0);
   const Value aggregate = CellValue(wb, 0U, 0U, 2U);
   ASSERT_TRUE(aggregate.is_number()) << "aggregate kind=" << static_cast<int>(aggregate.kind());
-  EXPECT_DOUBLE_EQ(aggregate.as_number(), 12.0);
+  EXPECT_EQ(aggregate.as_number(), 12.0);
 }
 
 TEST(PartialRecalc, RuntimeRegistryReclassifiesKnownEagerName) {
@@ -862,8 +862,8 @@ TEST(PartialRecalc, RuntimeRegistryReclassifiesKnownEagerName) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 1U, 0U, "=ABS(1)")));
 
   ASSERT_TRUE(static_cast<bool>(wb.partial_recalc(registry, SingleCell(0U, 2U))));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 8.0);
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(1U, 1U).as_number(), 8.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 8.0);
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(1U, 1U).as_number(), 8.0);
 }
 
 TEST(PartialRecalc, RuntimeRegistryCanExcludeScalarIntrinsicOverride) {
@@ -886,7 +886,7 @@ TEST(PartialRecalc, RuntimeRegistryCanExcludeScalarIntrinsicOverride) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 1U, 0U, "=SEQUENCE(1,2)")));
 
   ASSERT_TRUE(static_cast<bool>(wb.partial_recalc(registry, SingleCell(0U, 2U))));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 0.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 0.0);
   EXPECT_TRUE(CellValue(wb, 0U, 1U, 0U).is_blank());
   EXPECT_TRUE(wb.recalc_engine().dirty().contains(CellNodeId{0U, 1U, 0U}));
 }
@@ -901,17 +901,17 @@ TEST(PartialRecalc, CleanIntermediateSpillChainCompletesInOneCall) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 99U, 2U, "=IF(SUM(B:B)>0,SEQUENCE(1,2),0)")));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 99U, 4U, "=SUM(D:D)")));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 99U, 2U).as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 99U, 4U).as_number(), 0.0);
+  EXPECT_EQ(CellValue(wb, 0U, 99U, 2U).as_number(), 0.0);
+  EXPECT_EQ(CellValue(wb, 0U, 99U, 4U).as_number(), 0.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 99U, 0U, "=SEQUENCE(1,2)")));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 25U, "=40+2")));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 99U, 25U, "=SEQUENCE(1,2)")));
 
   ASSERT_TRUE(static_cast<bool>(wb.partial_recalc(default_registry(), SingleCell(99U, 4U))));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 99U, 2U).as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(99U, 3U).as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 99U, 4U).as_number(), 2.0);
+  EXPECT_EQ(CellValue(wb, 0U, 99U, 2U).as_number(), 1.0);
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(99U, 3U).as_number(), 2.0);
+  EXPECT_EQ(CellValue(wb, 0U, 99U, 4U).as_number(), 2.0);
 
   // Neither unrelated formula is in the E100 closure. Both retain their
   // blank cache and dirty state for a later full/overlapping pass.
@@ -930,10 +930,10 @@ TEST(PartialRecalc, WholeRowSpillGeometryPreservesUnrelatedDirtyCells) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 99U, 0U, "=SEQUENCE(1,2)")));  // A100
 
   ASSERT_TRUE(static_cast<bool>(wb.partial_recalc(default_registry(), SingleCell(3U, 3U))));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 3U, 3U).as_number(), 15.0);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 1U, 0U).as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(2U, 0U).as_number(), 4.0);
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(2U, 2U).as_number(), 6.0);
+  EXPECT_EQ(CellValue(wb, 0U, 3U, 3U).as_number(), 15.0);
+  EXPECT_EQ(CellValue(wb, 0U, 1U, 0U).as_number(), 1.0);
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(2U, 0U).as_number(), 4.0);
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(2U, 2U).as_number(), 6.0);
 
   EXPECT_TRUE(CellValue(wb, 0U, 0U, 25U).is_blank());
   EXPECT_TRUE(CellValue(wb, 0U, 99U, 0U).is_blank());
@@ -952,8 +952,8 @@ TEST(PartialRecalc, MultiStageSpillChainCompletesInOneCall) {
   // admits C1, evaluates its array, reconciles E1->C1, and retries E1 before
   // this one partial call returns.
   ASSERT_TRUE(static_cast<bool>(wb.partial_recalc(default_registry(), SingleCell(0U, 4U))));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 4U).as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(0U, 3U).as_number(), 2.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 4U).as_number(), 2.0);
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(0U, 3U).as_number(), 2.0);
 }
 
 TEST(PartialRecalc, DynamicReadDiscoversUncommittedSpillProducerInSameCall) {
@@ -975,9 +975,9 @@ TEST(PartialRecalc, DynamicReadDiscoversUncommittedSpillProducerInSameCall) {
   ASSERT_TRUE(watcher.is_number()) << "watcher kind=" << static_cast<int>(watcher.kind());
   ASSERT_TRUE(anchor.is_number()) << "anchor kind=" << static_cast<int>(anchor.kind());
   ASSERT_TRUE(phantom.is_number()) << "phantom kind=" << static_cast<int>(phantom.kind());
-  EXPECT_DOUBLE_EQ(watcher.as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(anchor.as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(phantom.as_number(), 2.0);
+  EXPECT_EQ(watcher.as_number(), 2.0);
+  EXPECT_EQ(anchor.as_number(), 1.0);
+  EXPECT_EQ(phantom.as_number(), 2.0);
 }
 
 TEST(PartialRecalc, DynamicReadDiscoversCrossSheetSpillProducerInSameCall) {
@@ -999,9 +999,9 @@ TEST(PartialRecalc, DynamicReadDiscoversCrossSheetSpillProducerInSameCall) {
   ASSERT_TRUE(watcher.is_number()) << "watcher kind=" << static_cast<int>(watcher.kind());
   ASSERT_TRUE(anchor.is_number()) << "anchor kind=" << static_cast<int>(anchor.kind());
   ASSERT_TRUE(phantom.is_number()) << "phantom kind=" << static_cast<int>(phantom.kind());
-  EXPECT_DOUBLE_EQ(watcher.as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(anchor.as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(phantom.as_number(), 2.0);
+  EXPECT_EQ(watcher.as_number(), 2.0);
+  EXPECT_EQ(anchor.as_number(), 1.0);
+  EXPECT_EQ(phantom.as_number(), 2.0);
 }
 
 TEST(PartialRecalc, DynamicReadScalarCandidateDoesNotCreateFalseCycle) {
@@ -1021,8 +1021,8 @@ TEST(PartialRecalc, DynamicReadScalarCandidateDoesNotCreateFalseCycle) {
   const Value first_watcher = CellValue(wb, 0U, 0U, 1U);
   ASSERT_TRUE(first_anchor.is_number()) << "anchor kind=" << static_cast<int>(first_anchor.kind());
   ASSERT_TRUE(first_watcher.is_number()) << "watcher kind=" << static_cast<int>(first_watcher.kind());
-  EXPECT_DOUBLE_EQ(first_anchor.as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(first_watcher.as_number(), 0.0);
+  EXPECT_EQ(first_anchor.as_number(), 0.0);
+  EXPECT_EQ(first_watcher.as_number(), 0.0);
   EXPECT_FALSE(wb.recalc_engine().dep_graph().has_dependency_source(CellNodeId{0U, 0U, 1U}, CellNodeId{0U, 0U, 0U},
                                                                     DepGraph::DependencySource::kDynamicReference));
 
@@ -1035,7 +1035,7 @@ TEST(PartialRecalc, DynamicReadScalarCandidateDoesNotCreateFalseCycle) {
   EXPECT_EQ(second.value().cycle_cells, 0U);
   const Value second_watcher = CellValue(wb, 0U, 0U, 1U);
   ASSERT_TRUE(second_watcher.is_number()) << "watcher kind=" << static_cast<int>(second_watcher.kind());
-  EXPECT_DOUBLE_EQ(second_watcher.as_number(), 0.0);
+  EXPECT_EQ(second_watcher.as_number(), 0.0);
   EXPECT_FALSE(wb.recalc_engine().dep_graph().has_dependency_source(CellNodeId{0U, 0U, 1U}, CellNodeId{0U, 0U, 0U},
                                                                     DepGraph::DependencySource::kDynamicReference));
 }
@@ -1057,8 +1057,8 @@ TEST(PartialRecalc, DynamicReadReexploresScalarCandidateAfterItStartsGrowing) {
   const Value scalar_watcher = CellValue(wb, 0U, 0U, 1U);
   ASSERT_TRUE(scalar_anchor.is_number()) << "anchor kind=" << static_cast<int>(scalar_anchor.kind());
   ASSERT_TRUE(scalar_watcher.is_number()) << "watcher kind=" << static_cast<int>(scalar_watcher.kind());
-  EXPECT_DOUBLE_EQ(scalar_anchor.as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(scalar_watcher.as_number(), 0.0);
+  EXPECT_EQ(scalar_anchor.as_number(), 0.0);
+  EXPECT_EQ(scalar_watcher.as_number(), 0.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 2U, Value::number(1.0))));
   auto growing = wb.partial_recalc(default_registry(), SingleCell(0U, 1U));
@@ -1070,9 +1070,9 @@ TEST(PartialRecalc, DynamicReadReexploresScalarCandidateAfterItStartsGrowing) {
   ASSERT_TRUE(growing_anchor.is_number()) << "anchor kind=" << static_cast<int>(growing_anchor.kind());
   ASSERT_TRUE(growing_watcher.is_number()) << "watcher kind=" << static_cast<int>(growing_watcher.kind());
   ASSERT_TRUE(growing_phantom.is_number()) << "phantom kind=" << static_cast<int>(growing_phantom.kind());
-  EXPECT_DOUBLE_EQ(growing_anchor.as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(growing_watcher.as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(growing_phantom.as_number(), 2.0);
+  EXPECT_EQ(growing_anchor.as_number(), 1.0);
+  EXPECT_EQ(growing_watcher.as_number(), 2.0);
+  EXPECT_EQ(growing_phantom.as_number(), 2.0);
 }
 
 TEST(PartialRecalc, DynamicReadWholeColumnDoesNotEnumerateRuntimeRectangle) {
@@ -1094,8 +1094,8 @@ TEST(PartialRecalc, DynamicReadWholeColumnDoesNotEnumerateRuntimeRectangle) {
                                   << " evals=" << stats.value().cells_evaluated;
   ASSERT_TRUE(watcher.is_number()) << "watcher kind=" << static_cast<int>(watcher.kind());
   ASSERT_TRUE(phantom.is_number()) << "phantom kind=" << static_cast<int>(phantom.kind());
-  EXPECT_DOUBLE_EQ(watcher.as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(phantom.as_number(), 2.0);
+  EXPECT_EQ(watcher.as_number(), 2.0);
+  EXPECT_EQ(phantom.as_number(), 2.0);
 }
 
 TEST(PartialRecalc, DynamicReadSmallSpillThatMissesTargetStopsRetrying) {
@@ -1114,8 +1114,8 @@ TEST(PartialRecalc, DynamicReadSmallSpillThatMissesTargetStopsRetrying) {
   const Value first_anchor = CellValue(wb, 0U, 0U, 0U);
   ASSERT_TRUE(first_watcher.is_number()) << "watcher kind=" << static_cast<int>(first_watcher.kind());
   ASSERT_TRUE(first_anchor.is_number()) << "anchor kind=" << static_cast<int>(first_anchor.kind());
-  EXPECT_DOUBLE_EQ(first_watcher.as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(first_anchor.as_number(), 1.0);
+  EXPECT_EQ(first_watcher.as_number(), 0.0);
+  EXPECT_EQ(first_anchor.as_number(), 1.0);
   EXPECT_TRUE(wb.sheet(0).resolve_cell_value(1U, 0U).is_blank());
   EXPECT_FALSE(wb.recalc_engine().dep_graph().has_dependency_source(CellNodeId{0U, 0U, 1U}, CellNodeId{0U, 0U, 0U},
                                                                     DepGraph::DependencySource::kDynamicReference));
@@ -1125,7 +1125,7 @@ TEST(PartialRecalc, DynamicReadSmallSpillThatMissesTargetStopsRetrying) {
   EXPECT_LE(second.value().cells_evaluated, 2U);  // the volatile reader itself runs once
   const Value second_watcher = CellValue(wb, 0U, 0U, 1U);
   ASSERT_TRUE(second_watcher.is_number()) << "watcher kind=" << static_cast<int>(second_watcher.kind());
-  EXPECT_DOUBLE_EQ(second_watcher.as_number(), 0.0);
+  EXPECT_EQ(second_watcher.as_number(), 0.0);
 }
 
 TEST(PartialRecalc, DynamicReadDiscoversCleanProducerWithDirtyAncestor) {
@@ -1143,8 +1143,8 @@ TEST(PartialRecalc, DynamicReadDiscoversCleanProducerWithDirtyAncestor) {
   const Value initial_watcher = CellValue(wb, 0U, 0U, 1U);
   ASSERT_TRUE(initial_anchor.is_number()) << "anchor kind=" << static_cast<int>(initial_anchor.kind());
   ASSERT_TRUE(initial_watcher.is_number()) << "watcher kind=" << static_cast<int>(initial_watcher.kind());
-  EXPECT_DOUBLE_EQ(initial_anchor.as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(initial_watcher.as_number(), 0.0);
+  EXPECT_EQ(initial_anchor.as_number(), 0.0);
+  EXPECT_EQ(initial_watcher.as_number(), 0.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 3U, Value::number(1.0))));
   EXPECT_TRUE(wb.recalc_engine().dirty().contains(CellNodeId{0U, 0U, 2U}));
@@ -1159,9 +1159,9 @@ TEST(PartialRecalc, DynamicReadDiscoversCleanProducerWithDirtyAncestor) {
   ASSERT_TRUE(anchor.is_number()) << "anchor kind=" << static_cast<int>(anchor.kind());
   ASSERT_TRUE(watcher.is_number()) << "watcher kind=" << static_cast<int>(watcher.kind());
   ASSERT_TRUE(phantom.is_number()) << "phantom kind=" << static_cast<int>(phantom.kind());
-  EXPECT_DOUBLE_EQ(anchor.as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(watcher.as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(phantom.as_number(), 2.0);
+  EXPECT_EQ(anchor.as_number(), 1.0);
+  EXPECT_EQ(watcher.as_number(), 2.0);
+  EXPECT_EQ(phantom.as_number(), 2.0);
 }
 
 TEST(PartialRecalc, DynamicReadCleanProducerFollowsCompactRangeAncestor) {
@@ -1179,8 +1179,8 @@ TEST(PartialRecalc, DynamicReadCleanProducerFollowsCompactRangeAncestor) {
   const Value initial_watcher = CellValue(wb, 0U, 0U, 1U);
   ASSERT_TRUE(initial_anchor.is_number()) << "anchor kind=" << static_cast<int>(initial_anchor.kind());
   ASSERT_TRUE(initial_watcher.is_number()) << "watcher kind=" << static_cast<int>(initial_watcher.kind());
-  EXPECT_DOUBLE_EQ(initial_anchor.as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(initial_watcher.as_number(), 0.0);
+  EXPECT_EQ(initial_anchor.as_number(), 0.0);
+  EXPECT_EQ(initial_watcher.as_number(), 0.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 99U, 3U, "=SEQUENCE(1,2)")));  // D100:E100
   EXPECT_FALSE(wb.recalc_engine().dirty().contains(CellNodeId{0U, 0U, 2U}));
@@ -1202,15 +1202,15 @@ TEST(PartialRecalc, DynamicReadCleanProducerFollowsCompactRangeAncestor) {
   EXPECT_TRUE(phantom.is_number()) << "phantom kind=" << static_cast<int>(phantom.kind())
                                    << " evals=" << stats.value().cells_evaluated << " anchor=" << anchor.as_number()
                                    << " watcher=" << watcher.as_number();
-  EXPECT_DOUBLE_EQ(anchor.as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(watcher.as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(range_sum.as_number(), 2.0);
+  EXPECT_EQ(anchor.as_number(), 1.0);
+  EXPECT_EQ(watcher.as_number(), 2.0);
+  EXPECT_EQ(range_sum.as_number(), 2.0);
   EXPECT_EQ(stats.value().cycle_cells, 0U);
   EXPECT_FALSE(wb.recalc_engine().dirty().contains(CellNodeId{0U, 0U, 0U}));
   EXPECT_FALSE(wb.recalc_engine().dirty().contains(CellNodeId{0U, 0U, 1U}));
   EXPECT_FALSE(wb.recalc_engine().dirty().contains(CellNodeId{0U, 0U, 2U}));
   if (phantom.is_number()) {
-    EXPECT_DOUBLE_EQ(phantom.as_number(), 2.0);
+    EXPECT_EQ(phantom.as_number(), 2.0);
   }
 }
 

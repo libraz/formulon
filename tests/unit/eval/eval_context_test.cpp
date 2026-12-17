@@ -217,12 +217,12 @@ TEST(EvalContextRecursive, ReadOnlyRangeUsesCommittedSpillAnchorScalar) {
   Arena arena;
   const Value sum = evaluate_formula_text(wb, wb.sheet(0), 0U, 25U, "=SUM(A:A)", arena, default_registry());
   ASSERT_TRUE(sum.is_number());
-  EXPECT_DOUBLE_EQ(sum.as_number(), 15.0);
+  EXPECT_EQ(sum.as_number(), 15.0);
 
   arena.reset();
   const Value count = evaluate_formula_text(wb, wb.sheet(0), 0U, 25U, "=COUNT(A:A)", arena, default_registry());
   ASSERT_TRUE(count.is_number());
-  EXPECT_DOUBLE_EQ(count.as_number(), 5.0);
+  EXPECT_EQ(count.as_number(), 5.0);
 
   // Keep formula re-resolution live: a committed spill does not suppress a
   // fresh recursive evaluation when a dependency changes after recalc. The
@@ -236,7 +236,7 @@ TEST(EvalContextRecursive, ReadOnlyRangeUsesCommittedSpillAnchorScalar) {
   arena.reset();
   const Value fresh_anchor = evaluate_formula_text(fresh, fresh.sheet(0), 0U, 25U, "=A1", arena, default_registry());
   ASSERT_TRUE(fresh_anchor.is_number());
-  EXPECT_DOUBLE_EQ(fresh_anchor.as_number(), 11.0);
+  EXPECT_EQ(fresh_anchor.as_number(), 11.0);
 
   // The second column contains only phantom cells after a 3x2 spill. This
   // also proves the read_range fix handles a committed anchor outside the
@@ -246,7 +246,7 @@ TEST(EvalContextRecursive, ReadOnlyRangeUsesCommittedSpillAnchorScalar) {
   arena.reset();
   const Value phantom_column = evaluate_formula_text(wb, wb.sheet(0), 0U, 25U, "=SUM(B:B)", arena, default_registry());
   ASSERT_TRUE(phantom_column.is_number());
-  EXPECT_DOUBLE_EQ(phantom_column.as_number(), 12.0);
+  EXPECT_EQ(phantom_column.as_number(), 12.0);
 }
 
 // fm_sheet_evaluate_formula_array documents ad-hoc evaluation as a single
@@ -266,7 +266,7 @@ TEST(EvalContextRecursive, ReadOnlyEvalIgnoresIterativeCalcOnSelfReference) {
   Arena arena;
   const Value result = evaluate_formula_text(wb, wb.sheet(0), 0U, 0U, "=A1+1", arena, default_registry());
   ASSERT_TRUE(result.is_number());
-  EXPECT_DOUBLE_EQ(result.as_number(), 8.0);
+  EXPECT_EQ(result.as_number(), 8.0);
 }
 
 namespace {
@@ -284,28 +284,28 @@ double adhoc_number(const Workbook& wb, std::uint32_t row, std::uint32_t col, co
 // never a cycle result, in either calculation mode.
 TEST(EvalContextRecursive, AdhocReadOfTheAnchorGivesItsCurrentValue) {
   Workbook wb = Workbook::create();
-  EXPECT_DOUBLE_EQ(adhoc_number(wb, 0U, 0U, "=A1+1"), 1.0);
-  EXPECT_DOUBLE_EQ(adhoc_number(wb, 0U, 0U, "=SUM(A1,2)"), 2.0);
+  EXPECT_EQ(adhoc_number(wb, 0U, 0U, "=A1+1"), 1.0);
+  EXPECT_EQ(adhoc_number(wb, 0U, 0U, "=SUM(A1,2)"), 2.0);
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 0U, Value::number(7.0))));
-  EXPECT_DOUBLE_EQ(adhoc_number(wb, 0U, 0U, "=A1+1"), 8.0);
-  EXPECT_DOUBLE_EQ(adhoc_number(wb, 0U, 0U, "=A1*2"), 14.0);
-  EXPECT_DOUBLE_EQ(adhoc_number(wb, 0U, 0U, "=COUNTA(A1)"), 1.0);
+  EXPECT_EQ(adhoc_number(wb, 0U, 0U, "=A1+1"), 8.0);
+  EXPECT_EQ(adhoc_number(wb, 0U, 0U, "=A1*2"), 14.0);
+  EXPECT_EQ(adhoc_number(wb, 0U, 0U, "=COUNTA(A1)"), 1.0);
 }
 
 TEST(EvalContextRecursive, AdhocReadOfTheAnchorIsTheSameUnderManualCalc) {
   Workbook wb = Workbook::create();
   wb.set_calc_mode(CalcMode::kManual);
-  EXPECT_DOUBLE_EQ(adhoc_number(wb, 0U, 0U, "=A1+1"), 1.0);
+  EXPECT_EQ(adhoc_number(wb, 0U, 0U, "=A1+1"), 1.0);
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 0U, Value::number(5.0))));
-  EXPECT_DOUBLE_EQ(adhoc_number(wb, 0U, 0U, "=A1+1"), 6.0);
+  EXPECT_EQ(adhoc_number(wb, 0U, 0U, "=A1+1"), 6.0);
 }
 
 TEST(EvalContextRecursive, AdhocFormulaNotTouchingAnchorIsUnchanged) {
   Workbook wb = Workbook::create();
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 1U, Value::number(4.0))));  // B1
-  EXPECT_DOUBLE_EQ(adhoc_number(wb, 0U, 0U, "=1+2"), 3.0);
-  EXPECT_DOUBLE_EQ(adhoc_number(wb, 0U, 0U, "=B1+1"), 5.0);
-  EXPECT_DOUBLE_EQ(adhoc_number(wb, 0U, 2U, "=B1*2"), 8.0);
+  EXPECT_EQ(adhoc_number(wb, 0U, 0U, "=1+2"), 3.0);
+  EXPECT_EQ(adhoc_number(wb, 0U, 0U, "=B1+1"), 5.0);
+  EXPECT_EQ(adhoc_number(wb, 0U, 2U, "=B1*2"), 8.0);
 }
 
 namespace {
@@ -332,19 +332,19 @@ TEST(EvalContextRecursive, AdhocReadOfIterativeCycleMemberGivesStoredValue) {
   ASSERT_TRUE(stored.is_number());
   ASSERT_GT(stored.as_number(), 0.0);
   const double member = stored.as_number();
-  EXPECT_DOUBLE_EQ(adhoc_number(wb, 0U, 25U, "=A1"), member);
-  EXPECT_DOUBLE_EQ(adhoc_number(wb, 0U, 25U, "=A1"), member);
-  EXPECT_DOUBLE_EQ(adhoc_number(wb, 0U, 25U, "=D1"), 10.0 * member);
-  EXPECT_DOUBLE_EQ(adhoc_number(wb, 0U, 25U, "=D1"), 10.0 * member);
-  EXPECT_DOUBLE_EQ(adhoc_number(wb, 0U, 25U, "=D1+A1"), 11.0 * member);
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(0U, 0U).as_number(), member);
+  EXPECT_EQ(adhoc_number(wb, 0U, 25U, "=A1"), member);
+  EXPECT_EQ(adhoc_number(wb, 0U, 25U, "=A1"), member);
+  EXPECT_EQ(adhoc_number(wb, 0U, 25U, "=D1"), 10.0 * member);
+  EXPECT_EQ(adhoc_number(wb, 0U, 25U, "=D1"), 10.0 * member);
+  EXPECT_EQ(adhoc_number(wb, 0U, 25U, "=D1+A1"), 11.0 * member);
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(0U, 0U).as_number(), member);
 }
 
 TEST(EvalContextRecursive, AdhocCfFormulaReadsIterativeCycleMemberStoredValue) {
   const Workbook wb = settled_self_cycle(true);
   const double member = wb.sheet(0).resolve_cell_value(0U, 0U).as_number();
   const std::string stored = std::to_string(static_cast<long long>(member));
-  ASSERT_DOUBLE_EQ(static_cast<double>(static_cast<long long>(member)), member);
+  ASSERT_EQ(static_cast<double>(static_cast<long long>(member)), member);
   for (int pass = 0; pass < 2; ++pass) {
     Arena arena;
     EXPECT_TRUE(evaluate_cf_formula(wb, wb.sheet(0), 0U, 25U, 0U, 25U, "=A1=" + stored, arena, default_registry()));
@@ -380,26 +380,26 @@ TEST(EvalContextRecursive, ReadOnlyThreeDRangeUsesScalarFormulaAnchors) {
   const Value sum_a =
       evaluate_formula_text(wb, wb.sheet(0), 0U, 25U, "=SUM(Sheet1:Sheet3!A:A)", arena, default_registry());
   ASSERT_TRUE(sum_a.is_number());
-  EXPECT_DOUBLE_EQ(sum_a.as_number(), 27.0);
+  EXPECT_EQ(sum_a.as_number(), 27.0);
 
   arena.reset();
   const Value sum_b =
       evaluate_formula_text(wb, wb.sheet(0), 0U, 25U, "=SUM(Sheet1:Sheet3!B:B)", arena, default_registry());
   ASSERT_TRUE(sum_b.is_number());
-  EXPECT_DOUBLE_EQ(sum_b.as_number(), 36.0);
+  EXPECT_EQ(sum_b.as_number(), 36.0);
 
   arena.reset();
   const Value direct_anchor = evaluate_formula_text(wb, wb.sheet(0), 0U, 25U, "=A1", arena, default_registry());
   ASSERT_TRUE(direct_anchor.is_number());
-  EXPECT_DOUBLE_EQ(direct_anchor.as_number(), 1.0);
+  EXPECT_EQ(direct_anchor.as_number(), 1.0);
 
   arena.reset();
   const Value explicit_spill = evaluate_formula_text_array(wb, wb.sheet(0), 0U, 25U, "=A1#", arena, default_registry());
   ASSERT_TRUE(explicit_spill.is_array());
   EXPECT_EQ(explicit_spill.as_array_rows(), 3U);
   EXPECT_EQ(explicit_spill.as_array_cols(), 2U);
-  EXPECT_DOUBLE_EQ(explicit_spill.as_array_cells()[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(explicit_spill.as_array_cells()[5].as_number(), 6.0);
+  EXPECT_EQ(explicit_spill.as_array_cells()[0].as_number(), 1.0);
+  EXPECT_EQ(explicit_spill.as_array_cells()[5].as_number(), 6.0);
 }
 
 TEST(EvalContextRecursive, ThreeDReferenceContinuedByColonIsValueError) {
@@ -532,7 +532,7 @@ TEST(EvalContextRecursive, MutableThreeDRangeUsesScalarFormulaAnchors) {
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
   const Value aggregate = wb.sheet(0).resolve_cell_value(0U, 3U);
   ASSERT_TRUE(aggregate.is_number());
-  EXPECT_DOUBLE_EQ(aggregate.as_number(), 27.0);
+  EXPECT_EQ(aggregate.as_number(), 27.0);
 }
 
 TEST(EvalContextRecursive, DirectCycleReturnsZero) {

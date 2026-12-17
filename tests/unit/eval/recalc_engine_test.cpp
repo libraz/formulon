@@ -83,7 +83,7 @@ TEST(RecalcEngine, SimpleLinearChainEvaluatesInOrder) {
 
   Value v = CellValue(wb, 0U, 1U, 0U);
   ASSERT_TRUE(v.is_number()) << "A2 expected to be a number";
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(RecalcEngine, EveryDirtyFormulaIsEvaluatedOnceWithOrWithoutEdges) {
@@ -96,15 +96,15 @@ TEST(RecalcEngine, EveryDirtyFormulaIsEvaluatedOnceWithOrWithoutEdges) {
   auto full = wb.recalc(default_registry());
   ASSERT_TRUE(static_cast<bool>(full));
   EXPECT_EQ(full.value().cells_evaluated, 3U);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 2U, 0U).as_number(), 3.0);
+  EXPECT_EQ(CellValue(wb, 0U, 2U, 0U).as_number(), 3.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 0U, Value::number(5.0))));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 2U, "=2+2")));
   const auto partial = wb.partial_recalc(default_registry(), SheetCellRange{0U, 0U, 2U, 0U, 2U});
   ASSERT_TRUE(static_cast<bool>(partial)) << partial.error().message;
   EXPECT_EQ(partial.value().cells_evaluated, 3U);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 2U, 0U).as_number(), 7.0);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 4.0);
+  EXPECT_EQ(CellValue(wb, 0U, 2U, 0U).as_number(), 7.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 4.0);
 }
 
 TEST(RecalcEngine, UpstreamLiteralChangePropagates) {
@@ -123,7 +123,7 @@ TEST(RecalcEngine, UpstreamLiteralChangePropagates) {
 
   Value v = CellValue(wb, 0U, 1U, 0U);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(RecalcEngine, WholeColumnDependencyTracksNewValuesAndFormulas) {
@@ -131,7 +131,7 @@ TEST(RecalcEngine, WholeColumnDependencyTracksNewValuesAndFormulas) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 0U, Value::number(1.0))));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=SUM(A:A)")));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 1.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 1.0);
 
   // A2 did not exist when B1 was registered. Its write must still dirty B1
   // without promoting B1 to the real volatile set.
@@ -139,14 +139,14 @@ TEST(RecalcEngine, WholeColumnDependencyTracksNewValuesAndFormulas) {
   auto value_stats = wb.recalc(default_registry());
   ASSERT_TRUE(static_cast<bool>(value_stats));
   EXPECT_EQ(value_stats.value().volatile_cells, 0U);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 3.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 3.0);
 
   // A3 is a newly added formula inside the range. Registration creates an
   // ordering edge so B1 observes its fresh value in the same recalc pass.
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 2U, 0U, "=A1+A2")));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 2U, 0U).as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 6.0);
+  EXPECT_EQ(CellValue(wb, 0U, 2U, 0U).as_number(), 3.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 6.0);
 }
 
 // Drives the ordering contract for a whole-column reference — registered as
@@ -175,8 +175,8 @@ void AssertWholeColumnOrdering(bool aggregate_first) {
 
   auto initial = wb.recalc(default_registry());
   ASSERT_TRUE(static_cast<bool>(initial));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 0U).as_number(), 11.0);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 11.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 0U).as_number(), 11.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 11.0);
 
   EXPECT_TRUE(ReadsThroughGraph(wb.recalc_engine().dep_graph(), CellNodeId{0U, 0U, 1U}, CellNodeId{0U, 0U, 0U}));
 
@@ -185,8 +185,8 @@ void AssertWholeColumnOrdering(bool aggregate_first) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 3U, Value::number(20.0))));
   auto updated = wb.recalc(default_registry());
   ASSERT_TRUE(static_cast<bool>(updated));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 0U).as_number(), 21.0);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 21.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 0U).as_number(), 21.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 21.0);
 }
 
 TEST(RecalcEngine, WholeColumnOrderingEdgeRefreshesFormulaBeforeAggregateInBothRegistrationOrders) {
@@ -200,13 +200,13 @@ TEST(RecalcEngine, MultiColumnWholeRangeDirtiesOnFarColumnWrite) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 3U, "=SUM(A:C)")));         // D1
 
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 3U).as_number(), 4.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 3U).as_number(), 4.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 999U, 2U, Value::number(9.0))));
   auto stats = wb.recalc(default_registry());
   ASSERT_TRUE(static_cast<bool>(stats));
   EXPECT_EQ(stats.value().cells_evaluated, 1U);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 3U).as_number(), 9.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 3U).as_number(), 9.0);
 }
 
 TEST(RecalcEngine, WholeRowDependencyTracksNewValues) {
@@ -218,7 +218,7 @@ TEST(RecalcEngine, WholeRowDependencyTracksNewValues) {
   auto stats = wb.recalc(default_registry());
   ASSERT_TRUE(static_cast<bool>(stats));
   EXPECT_EQ(stats.value().volatile_cells, 0U);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 1U, 0U).as_number(), 5.0);
+  EXPECT_EQ(CellValue(wb, 0U, 1U, 0U).as_number(), 5.0);
 }
 
 // Drives the ordering contract for a bounded rectangle wide enough to be
@@ -243,8 +243,8 @@ void AssertLargeRangeOrdering(bool aggregate_first) {
   }
 
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 5000U, 0U).as_number(), 11.0);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 11.0);
+  EXPECT_EQ(CellValue(wb, 0U, 5000U, 0U).as_number(), 11.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 11.0);
 
   // The ordering edge exists in the graph even though the rectangle's cells
   // do not: Tarjan needs it to refresh A5001 before B1 in one pass.
@@ -252,8 +252,8 @@ void AssertLargeRangeOrdering(bool aggregate_first) {
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 3U, Value::number(20.0))));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 5000U, 0U).as_number(), 21.0);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 21.0);
+  EXPECT_EQ(CellValue(wb, 0U, 5000U, 0U).as_number(), 21.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 21.0);
 }
 
 TEST(RecalcEngine, LargeRangeAggregateRecalcsWhenAnInteriorLiteralChanges) {
@@ -261,7 +261,7 @@ TEST(RecalcEngine, LargeRangeAggregateRecalcsWhenAnInteriorLiteralChanges) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 0U, Value::number(1.0))));   // A1
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=SUM(A1:A60000)")));  // B1
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 1.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 1.0);
 
   // A40001 did not exist when B1 was registered, and the rectangle owns no
   // per-cell edge to it. The compact watcher must still wake B1 — without
@@ -270,7 +270,7 @@ TEST(RecalcEngine, LargeRangeAggregateRecalcsWhenAnInteriorLiteralChanges) {
   auto stats = wb.recalc(default_registry());
   ASSERT_TRUE(static_cast<bool>(stats));
   EXPECT_EQ(stats.value().volatile_cells, 0U);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 6.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 6.0);
 }
 
 TEST(RecalcEngine, SparseFullColumnRangeUsesStoredRowsForContentTrace) {
@@ -280,13 +280,13 @@ TEST(RecalcEngine, SparseFullColumnRangeUsesStoredRowsForContentTrace) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=SUM(A1:A1048576)")));
 
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 3.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 3.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, Sheet::kMaxRows - 1U, 0U, Value::number(5.0))));
   auto stats = wb.recalc(default_registry());
   ASSERT_TRUE(static_cast<bool>(stats));
   EXPECT_EQ(stats.value().cells_evaluated, 1U);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 6.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 6.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 499U, 0U, Value::number(3.0))));
   const std::vector<CellNodeId> trace = wb.recalc_engine().compact_range_precedents_of(CellNodeId{0U, 0U, 1U}, wb);
@@ -306,7 +306,7 @@ TEST(RecalcEngine, LargeRangeAggregateDropsWatcherWhenOwnerBecomesLiteral) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 0U, Value::number(1.0))));   // A1
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=SUM(A1:A60000)")));  // B1
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 1.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 1.0);
 
   // Overwriting the watcher with a literal must retire its rectangle;
   // otherwise every later write inside the range would keep dirtying a cell
@@ -316,7 +316,7 @@ TEST(RecalcEngine, LargeRangeAggregateDropsWatcherWhenOwnerBecomesLiteral) {
   auto stats = wb.recalc(default_registry());
   ASSERT_TRUE(static_cast<bool>(stats));
   EXPECT_EQ(stats.value().cells_evaluated, 0U);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 99.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 99.0);
 }
 
 TEST(RecalcEngine, LargeRangeGraphFootprintIsIndependentOfArea) {
@@ -332,7 +332,7 @@ TEST(RecalcEngine, LargeRangeGraphFootprintIsIndependentOfArea) {
   EXPECT_EQ(wb.recalc_engine().dep_graph().node_count(), before + 1U);
 
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 3U).as_number(), 3.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 3U).as_number(), 3.0);
   EXPECT_EQ(wb.recalc_engine().dep_graph().node_count(), before + 1U);
 }
 
@@ -349,10 +349,10 @@ void AssertPhantomOnlySpillSequence(Workbook& wb, bool producer_first) {
   }
 
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 12.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 12.0);
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 1U, 0U, "=SEQUENCE(3,2,10)")));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 39.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 39.0);
 
   // Replacing the producer with a scalar formula that reads the aggregate
   // must clear the old spill-derived edge before SCC construction. The
@@ -360,12 +360,12 @@ void AssertPhantomOnlySpillSequence(Workbook& wb, bool producer_first) {
   // zero, without a false #REF! cycle.
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 1U, 0U, "=C1+1")));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 1U, 0U).as_number(), 1.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 0.0);
+  EXPECT_EQ(CellValue(wb, 0U, 1U, 0U).as_number(), 1.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 1U, 0U, "=1")));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 0.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 0.0);
   EXPECT_FALSE(wb.recalc_engine().dep_graph().has_dependency_source(CellNodeId{0U, 0U, 2U}, CellNodeId{0U, 1U, 0U},
                                                                     DepGraph::DependencySource::kSpillFootprint));
 }
@@ -387,10 +387,10 @@ TEST(RecalcEngine, CrossSheetPhantomOnlySpillRangeWatcherUpdates) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=SUM(Producer!B:B)")));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(1U, 1U, 0U, "=SEQUENCE(3,2)")));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 0U).as_number(), 12.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 0U).as_number(), 12.0);
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(1U, 1U, 0U, "=SEQUENCE(3,2,10)")));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 0U).as_number(), 39.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 0U).as_number(), 39.0);
 }
 
 TEST(RecalcEngine, PhantomOnlySpillWholeRowWatcherUpdates) {
@@ -401,11 +401,11 @@ TEST(RecalcEngine, PhantomOnlySpillWholeRowWatcherUpdates) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 1U, 0U, "=SEQUENCE(2,3)")));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 3U, 3U, "=SUM(3:3)")));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 3U, 3U).as_number(), 15.0);
+  EXPECT_EQ(CellValue(wb, 0U, 3U, 3U).as_number(), 15.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 1U, 0U, "=SEQUENCE(2,3,10)")));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 3U, 3U).as_number(), 42.0);
+  EXPECT_EQ(CellValue(wb, 0U, 3U, 3U).as_number(), 42.0);
 }
 
 TEST(RecalcEngine, UnregisteringSpillProducerDirtiesRangeWatcherBeforeEdgeRemoval) {
@@ -416,7 +416,7 @@ TEST(RecalcEngine, UnregisteringSpillProducerDirtiesRangeWatcherBeforeEdgeRemova
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 1U, 0U, "bad formula")));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 0.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 0.0);
 }
 
 TEST(RecalcEngine, DefinedNameReindexClearsStaleSpillFootprint) {
@@ -427,15 +427,15 @@ TEST(RecalcEngine, DefinedNameReindexClearsStaleSpillFootprint) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 2U, "=SUM(B:B)")));  // C1
 
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 12.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 12.0);
 
   // Retargeting the name from an array producer to a scalar formula must
   // invalidate its old committed spill before graph re-registration. The
   // aggregate then sees an empty B column, while A2 observes C1's fresh zero.
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("MAKE", "C1+1")));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 1U, 0U).as_number(), 1.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 0.0);
+  EXPECT_EQ(CellValue(wb, 0U, 1U, 0U).as_number(), 1.0);
   EXPECT_TRUE(wb.sheet(0).committed_spill_footprints().empty());
 }
 
@@ -457,7 +457,7 @@ TEST(RecalcEngine, IterationLimitRetainsLastApproximation) {
   EXPECT_EQ(stats.value().cycle_cells, 1U);
   const Value value = CellValue(wb, 0U, 0U, 0U);
   ASSERT_TRUE(value.is_number());
-  EXPECT_DOUBLE_EQ(value.as_number(), 1.0);
+  EXPECT_EQ(value.as_number(), 1.0);
 }
 
 TEST(RecalcEngine, IterativeStopRuleIsWorkbookWide) {
@@ -534,9 +534,9 @@ TEST(RecalcEngine, DirectCycleFreezesAtZero) {
   Value a1 = CellValue(wb, 0U, 0U, 0U);
   Value a2 = CellValue(wb, 0U, 1U, 0U);
   ASSERT_TRUE(a1.is_number());
-  EXPECT_DOUBLE_EQ(a1.as_number(), 0.0);
+  EXPECT_EQ(a1.as_number(), 0.0);
   ASSERT_TRUE(a2.is_number());
-  EXPECT_DOUBLE_EQ(a2.as_number(), 0.0);
+  EXPECT_EQ(a2.as_number(), 0.0);
 }
 
 TEST(RecalcEngine, VolatileCellReexecutesEveryRecalc) {
@@ -601,7 +601,7 @@ TEST(RecalcEngine, CrossSheetReferencePropagatesValue) {
 
   Value v = CellValue(wb, 0U, 0U, 0U);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 42.0);
+  EXPECT_EQ(v.as_number(), 42.0);
 
   // Mutate the upstream cross-sheet cell; the local formula must recompute.
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(1U, 0U, 0U, Value::number(99.0))));
@@ -609,7 +609,7 @@ TEST(RecalcEngine, CrossSheetReferencePropagatesValue) {
 
   v = CellValue(wb, 0U, 0U, 0U);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 99.0);
+  EXPECT_EQ(v.as_number(), 99.0);
 }
 
 TEST(RecalcEngine, DepGraphAccessibleForInspection) {
@@ -658,21 +658,21 @@ TEST(RecalcEngine, DynamicRangeEndpointTracksCellsInsideTheBox) {
   }
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 3U, "=SUM(A1:INDEX(C1:C10,3))")));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 3U).as_number(), 9.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 3U).as_number(), 9.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 1U, 1U, Value::number(11.0))));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 3U).as_number(), 19.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 3U).as_number(), 19.0);
 
   // A formula inside the box is ordered before D1 within one pass.
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 1U, 1U, "=E1*2")));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 4U, Value::number(5.0))));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 3U).as_number(), 18.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 3U).as_number(), 18.0);
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 4U, Value::number(50.0))));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 1U, 1U).as_number(), 100.0);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 3U).as_number(), 108.0);
+  EXPECT_EQ(CellValue(wb, 0U, 1U, 1U).as_number(), 100.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 3U).as_number(), 108.0);
 }
 
 // On Excel 365 (Mac 16.113.2, ja-JP): none of these is circular.
@@ -688,15 +688,15 @@ TEST(RecalcEngine, PositionOfOwnCellIsNotACycle) {
   auto stats = wb.recalc(default_registry());
   ASSERT_TRUE(static_cast<bool>(stats));
   EXPECT_EQ(stats.value().cycle_cells, 0U);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 0U).as_number(), 1048576.0);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 1U, 0U).as_number(), 1048576.0);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 4U, 0U).as_number(), 5.0);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 3.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 0U).as_number(), 1048576.0);
+  EXPECT_EQ(CellValue(wb, 0U, 1U, 0U).as_number(), 1048576.0);
+  EXPECT_EQ(CellValue(wb, 0U, 4U, 0U).as_number(), 5.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 1.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 3.0);
   const Value isref = CellValue(wb, 0U, 0U, 5U);
   ASSERT_TRUE(isref.is_boolean());
   EXPECT_TRUE(isref.as_boolean());
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 2U, 6U).as_number(), 1.0);
+  EXPECT_EQ(CellValue(wb, 0U, 2U, 6U).as_number(), 1.0);
 }
 
 // A compact rectangle that covers its own watcher reads the watcher, exactly
@@ -748,11 +748,11 @@ TEST(RecalcEngine, SharedCompactRangeKeepsEdgesLinear) {
   EXPECT_EQ(graph.node_count(), 2U * kRows + 1U);
 
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, kRows - 1U, 1U).as_number(), static_cast<double>(kRows));
+  EXPECT_EQ(CellValue(wb, 0U, kRows - 1U, 1U).as_number(), static_cast<double>(kRows));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 3U, Value::number(2.0))));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, kRows - 1U, 1U).as_number(), 0.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 0.0);
+  EXPECT_EQ(CellValue(wb, 0U, kRows - 1U, 1U).as_number(), 0.0);
 }
 
 TEST(RecalcEngine, LastWatcherReleasesTheRangeNode) {
@@ -824,7 +824,7 @@ TEST(SchedulerContract, ArenaExhaustionAbortsThePassWithOutOfMemory) {
   SchedulerStats roomy_stats;
   ASSERT_TRUE(static_cast<bool>(recalc_parallel(wb, roomy, &roomy_stats)));
   EXPECT_EQ(roomy_stats.cells_evaluated, 1u);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 0U).as_number(), 1.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 0U).as_number(), 1.0);
 }
 
 TEST(SchedulerContract, SccPhaseWalksOnlyTheDirtySubgraph) {
@@ -852,7 +852,7 @@ TEST(SchedulerContract, SccPhaseWalksOnlyTheDirtySubgraph) {
   ASSERT_TRUE(static_cast<bool>(recalc_parallel(wb, cfg, &incremental)));
   EXPECT_EQ(incremental.scc_nodes_considered, 2u) << "Tarjan must not walk the whole registered graph";
   EXPECT_EQ(incremental.cells_evaluated, 1u);
-  EXPECT_DOUBLE_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 43.0);
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 1U).as_number(), 43.0);
 }
 
 // The deepest trees the parser accepts evaluate on pool workers, not only on
@@ -887,7 +887,7 @@ TEST(SchedulerContract, DeepestAcceptedFormulasEvaluateOnWorkers) {
     for (const std::uint32_t col : {1U, 2U}) {
       const Value v = CellValue(wb, 0U, row, col);
       ASSERT_TRUE(v.is_number()) << "row " << row << " col " << col << ": " << v.debug_to_string();
-      EXPECT_DOUBLE_EQ(v.as_number(), 7.0) << "row " << row << " col " << col;
+      EXPECT_EQ(v.as_number(), 7.0) << "row " << row << " col " << col;
     }
   }
 }
@@ -957,27 +957,27 @@ void AssertClosingEntryHoldsZeroOthersKeep(CycleDriver driver) {
   Workbook wb = Workbook::create();
   SetFormula(wb, 0U, 0U, "=B1+1");
   RunCycleRecalc(wb, CycleDriver::kSerial);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 1.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 0U), 1.0);
 
   SetFormula(wb, 0U, 1U, "=A1+1");
   RunCycleRecalc(wb, driver);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 1.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 1U), 0.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 0U), 1.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 1U), 0.0);
 
   SetFormula(wb, 0U, 2U, "=A1+1");
   SetFormula(wb, 0U, 3U, "=B1*2");
   RunCycleRecalc(wb, driver);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 2U), 0.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 3U), 0.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 2U), 0.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 3U), 0.0);
   const std::vector<CellNodeId> marks{{0U, 0U, 0U}, {0U, 0U, 1U}, {0U, 0U, 2U}, {0U, 0U, 3U}};
   EXPECT_EQ(CycleMarks(wb), marks);
 
   // Another recalc through the same entry keeps the frozen values and marks.
   RunCycleRecalc(wb, driver);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 1.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 1U), 0.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 2U), 0.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 3U), 0.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 0U), 1.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 1U), 0.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 2U), 0.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 3U), 0.0);
   EXPECT_EQ(CycleMarks(wb), marks);
 }
 
@@ -1005,21 +1005,21 @@ void AssertReentryResetsToZero(CycleDriver driver) {
   Workbook wb = Workbook::create();
   SetFormula(wb, 0U, 0U, "=B1+1");
   RunCycleRecalc(wb, CycleDriver::kSerial);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 1.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 0U), 1.0);
 
   SetFormula(wb, 0U, 1U, "=A1+1");
   RunCycleRecalc(wb, driver);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 1.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 1U), 0.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 0U), 1.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 1U), 0.0);
 
   SetFormula(wb, 0U, 0U, "=B1+1");
   RunCycleRecalc(wb, driver);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 0.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 1U), 0.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 0U), 0.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 1U), 0.0);
   SetFormula(wb, 0U, 1U, "=A1+1");
   RunCycleRecalc(wb, driver);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 0.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 1U), 0.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 0U), 0.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 1U), 0.0);
 }
 
 TEST(CycleFreeze, ReentryResetsToZeroSerial) {
@@ -1035,8 +1035,8 @@ void AssertReadAcyclicStaticCycleEvaluatesNormally(CycleDriver driver) {
   SetFormula(wb, 0U, 0U, "=IF(FALSE,B1,1)");
   SetFormula(wb, 0U, 1U, "=A1+1");
   RunCycleRecalc(wb, driver);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 1.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 1U), 2.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 0U), 1.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 1U), 2.0);
   EXPECT_TRUE(CycleMarks(wb).empty());
 }
 
@@ -1074,8 +1074,8 @@ TEST(CycleFreeze, SettleExhaustionFreezesTheWholeComponent) {
   EXPECT_EQ(result.value().cycle_cells, 2U);
   EXPECT_EQ(result.value().cells_evaluated, 0U);
   EXPECT_GT(state.calls, 2U);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 0.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 1U), 0.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 0U), 0.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 1U), 0.0);
   EXPECT_EQ(CycleMarks(wb), (std::vector<CellNodeId>{{0U, 0U, 0U}, {0U, 0U, 1U}}));
 }
 
@@ -1088,19 +1088,19 @@ TEST(CycleFreeze, NonMembersReevaluateInReadOrder) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 4U, Value::number(5.0))));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 1U, Value::number(0.0))));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 6.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 2U), 6.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 3U), 5.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 0U), 6.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 2U), 6.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 3U), 5.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 4U, Value::number(50.0))));
   SetFormula(wb, 0U, 1U, "=A1+1");
   const auto result = wb.recalc(default_registry());
   ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
   EXPECT_EQ(result.value().cycle_cells, 2U);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 6.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 1U), 0.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 2U), 51.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 3U), 50.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 0U), 6.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 1U), 0.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 2U), 51.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 3U), 50.0);
 }
 
 TEST(CycleFreeze, NeverSpilledArrayAnchorFreezesAtZero) {
@@ -1109,13 +1109,13 @@ TEST(CycleFreeze, NeverSpilledArrayAnchorFreezesAtZero) {
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
   SetFormula(wb, 0U, 1U, "=A1+1");
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 1.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 1U), 0.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 0U), 1.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 1U), 0.0);
 
   SetFormula(wb, 0U, 5U, "=SEQUENCE(2)+A1*0");
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
   const Sheet& sheet = wb.sheet(0U);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 5U), 0.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 5U), 0.0);
   EXPECT_EQ(sheet.spill_region_at_anchor(0U, 5U), nullptr);
   EXPECT_TRUE(sheet.resolve_cell_value(1U, 5U).is_blank());
   EXPECT_TRUE(HasCycleMark(CycleMarks(wb), CellNodeId{0U, 0U, 5U}));
@@ -1186,26 +1186,26 @@ void AssertValueReadersFreeze(CycleDriver driver) {
   SetFormula(wb, 1U, 7U, "=E1+2");
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(other, 0U, 0U, "=Sheet1!H1+10")));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 4U), 7.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 7U), 8.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 1U, 7U), 9.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 4U), 7.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 7U), 8.0);
+  EXPECT_EQ(NumberAt(wb, 1U, 7U), 9.0);
   EXPECT_EQ(CellValue(wb, other, 0U, 0U), Value::number(18.0));
 
   SetFormula(wb, 0U, 1U, "=A1+1");
   RunCycleRecalc(wb, driver);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 1.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 1U), 0.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 4U), 7.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 7U), 8.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 1U, 7U), 9.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 0U), 1.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 1U), 0.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 4U), 7.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 7U), 8.0);
+  EXPECT_EQ(NumberAt(wb, 1U, 7U), 9.0);
   EXPECT_EQ(CellValue(wb, other, 0U, 0U), Value::number(18.0));
 
   SetFormula(wb, 0U, 9U, "=A1+1");
   SetFormula(wb, 1U, 9U, "=J1+1");
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(other, 0U, 1U, "=Sheet1!J1+1")));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 9U), 0.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 1U, 9U), 0.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 9U), 0.0);
+  EXPECT_EQ(NumberAt(wb, 1U, 9U), 0.0);
   EXPECT_EQ(CellValue(wb, other, 0U, 1U), Value::number(0.0));
   const std::vector<CellNodeId> marks{{0U, 0U, 0U}, {0U, 0U, 1U}, {0U, 0U, 4U}, {0U, 0U, 7U},
                                       {0U, 0U, 9U}, {0U, 1U, 7U}, {0U, 1U, 9U}};
@@ -1216,9 +1216,9 @@ void AssertValueReadersFreeze(CycleDriver driver) {
 
   // Another recalc through the same entry keeps the frozen values and marks.
   RunCycleRecalc(wb, driver);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 4U), 7.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 9U), 0.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 1U, 9U), 0.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 4U), 7.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 9U), 0.0);
+  EXPECT_EQ(NumberAt(wb, 1U, 9U), 0.0);
   EXPECT_EQ(CellValue(wb, other, 0U, 0U), Value::number(18.0));
   EXPECT_EQ(CellValue(wb, other, 0U, 1U), Value::number(0.0));
   EXPECT_EQ(CycleMarks(wb), marks);
@@ -1250,25 +1250,25 @@ void AssertRangeAndSpillChildReadersFreeze(CycleDriver driver) {
   SetFormula(wb, 0U, 6U, "=A2*10+K1");
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
   EXPECT_EQ(wb.sheet(0U).resolve_cell_value(1U, 0U), Value::number(7.0));
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 5U), 11.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 6U), 71.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 5U), 11.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 6U), 71.0);
 
   // A computed F1 would be 6 and G1 72; both keep their prior values.
   SetFormula(wb, 0U, 1U, "=A1+1");
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 10U, Value::number(2.0))));
   RunCycleRecalc(wb, driver);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 6.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 0U), 6.0);
   EXPECT_EQ(wb.sheet(0U).resolve_cell_value(1U, 0U), Value::number(7.0));
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 1U), 0.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 5U), 11.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 6U), 71.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 1U), 0.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 5U), 11.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 6U), 71.0);
 
   // Readers entered after the cycle closed hold 0 rather than 2 and 12.
   SetFormula(wb, 0U, 7U, "=COUNTA(A1:B1)");
   SetFormula(wb, 0U, 8U, "=A2+5");
   RunCycleRecalc(wb, driver);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 7U), 0.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 8U), 0.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 7U), 0.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 8U), 0.0);
   EXPECT_EQ(CycleMarks(wb), (std::vector<CellNodeId>{
                                 {0U, 0U, 0U}, {0U, 0U, 1U}, {0U, 0U, 5U}, {0U, 0U, 6U}, {0U, 0U, 7U}, {0U, 0U, 8U}}));
 }
@@ -1293,8 +1293,8 @@ TEST(CycleReaders, NonValueReadersEvaluateNormally) {
   const Value is_formula = CellValue(wb, 0U, 0U, 2U);
   ASSERT_TRUE(is_formula.is_boolean()) << is_formula.debug_to_string();
   EXPECT_TRUE(is_formula.as_boolean());
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 3U), 1.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 4U), 5.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 3U), 1.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 4U), 5.0);
   EXPECT_EQ(CycleMarks(wb), (std::vector<CellNodeId>{{0U, 0U, 0U}, {0U, 0U, 1U}}));
 }
 
@@ -1304,15 +1304,15 @@ TEST(CycleReaders, UnblockedReaderLosesItsMark) {
   SetFormula(wb, 0U, 0U, "=B1+1");
   SetFormula(wb, 0U, 4U, "=IF(C1,A1+1,5)");
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 4U), 2.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 4U), 2.0);
   SetFormula(wb, 0U, 1U, "=A1+1");
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 4U), 2.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 4U), 2.0);
   EXPECT_TRUE(HasCycleMark(CycleMarks(wb), CellNodeId{0U, 0U, 4U}));
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 2U, Value::boolean(false))));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 4U), 5.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 4U), 5.0);
   EXPECT_FALSE(HasCycleMark(CycleMarks(wb), CellNodeId{0U, 0U, 4U}));
 }
 
@@ -1323,13 +1323,13 @@ TEST(CycleReaders, BrokenCycleReleasesItsReadersInTheSameRecalc) {
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
   SetFormula(wb, 0U, 1U, "=A1+1");
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 2U), 6.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 2U), 6.0);
   EXPECT_TRUE(HasCycleMark(CycleMarks(wb), CellNodeId{0U, 0U, 2U}));
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 1U, Value::number(10.0))));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 11.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 2U), 16.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 0U), 11.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 2U), 16.0);
   EXPECT_TRUE(CycleMarks(wb).empty());
 }
 
@@ -1341,8 +1341,8 @@ TEST(CycleReaders, SeedOnlyCellNeverBecomesAHit) {
   ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
   EXPECT_GT(result.value().observed_cells, 0U);
   EXPECT_EQ(result.value().cycle_cells, 0U);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 1.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 1U), 6.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 0U), 1.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 1U), 6.0);
   EXPECT_TRUE(CycleMarks(wb).empty());
 }
 
@@ -1398,14 +1398,14 @@ void AssertOffStaticAcyclicComponentReadsAnotherCycle(CycleDriver driver) {
   SetFormula(wb, 0U, 0U, "=IF(FALSE,B1,X1)");
   SetFormula(wb, 0U, 1U, "=A1+1");
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 4.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 1U), 5.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 0U), 4.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 1U), 5.0);
 
   SetFormula(wb, 0U, 23U, "=X1+1");
   RunCycleRecalc(wb, driver);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 4.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 1U), 5.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 23U), 0.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 0U), 4.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 1U), 5.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 23U), 0.0);
   EXPECT_EQ(wb.recalc_engine().unresolved_cycle_cells(0U), (std::vector<CellNodeId>{{0U, 0U, 23U}}));
   EXPECT_EQ(CycleMarks(wb), (std::vector<CellNodeId>{{0U, 0U, 0U}, {0U, 0U, 1U}, {0U, 0U, 23U}}));
 }
@@ -1427,7 +1427,7 @@ TEST(CycleReaders, FusedDynamicCycleLeavesReadAcyclicCellUnmarked) {
   SetFormula(wb, 0U, 0U, "=INDIRECT(\"A1\")+1");
   SetFormula(wb, 0U, 25U, "=IF(FALSE,Z1,7+0*NOW())");
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 25U), 7.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 25U), 7.0);
   EXPECT_EQ(CycleMarks(wb), (std::vector<CellNodeId>{{0U, 0U, 0U}}));
 }
 
@@ -1463,7 +1463,7 @@ TEST(CycleFormulaText, FormulaTextAndItsReaderEvaluate) {
   const Value text = CellValue(wb, 0U, 0U, 2U);
   ASSERT_TRUE(text.is_text()) << text.debug_to_string();
   EXPECT_EQ(text.as_text(), "=B1+1");
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 3U), 5.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 3U), 5.0);
   EXPECT_EQ(CycleMarks(wb), (std::vector<CellNodeId>{{0U, 0U, 0U}, {0U, 0U, 1U}}));
 }
 
@@ -1492,7 +1492,7 @@ TEST_P(SpilledCellRead, ReaderOrdersBehindTheAnchor) {
       SetFormula(wb, 0U, 0U, "=B2*10");
     }
     RecalcSpillBook(wb, GetParam());
-    EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 20.0) << (reader_first ? "reader first" : "anchor first");
+    EXPECT_EQ(NumberAt(wb, 0U, 0U), 20.0) << (reader_first ? "reader first" : "anchor first");
   }
 }
 
@@ -1503,19 +1503,19 @@ TEST_P(SpilledCellRead, ReaderFollowsTheSpill) {
   SetFormula(wb, 0U, 0U, "=B2*10");
   SetFormula(wb, 0U, 1U, "=SEQUENCE(2)");
   RecalcSpillBook(wb, GetParam());
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 20.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 0U), 20.0);
   SetFormula(wb, 0U, 1U, "=SEQUENCE(2,1,5)");
   RecalcSpillBook(wb, GetParam());
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 60.0) << "changed";
+  EXPECT_EQ(NumberAt(wb, 0U, 0U), 60.0) << "changed";
   SetFormula(wb, 0U, 1U, "=SEQUENCE(1)");
   RecalcSpillBook(wb, GetParam());
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 0.0) << "shrunk off B2";
+  EXPECT_EQ(NumberAt(wb, 0U, 0U), 0.0) << "shrunk off B2";
   SetFormula(wb, 0U, 1U, "=SEQUENCE(3)");
   RecalcSpillBook(wb, GetParam());
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 20.0) << "grown back";
+  EXPECT_EQ(NumberAt(wb, 0U, 0U), 20.0) << "grown back";
   SetFormula(wb, 0U, 1U, "=7");
   RecalcSpillBook(wb, GetParam());
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 0U, 0U), 0.0) << "no spill";
+  EXPECT_EQ(NumberAt(wb, 0U, 0U), 0.0) << "no spill";
 }
 
 // B1 `=SEQUENCE(2)+D1` with D1 `=B2+100`: D1 reads B1's own spill, so the
@@ -1528,7 +1528,7 @@ TEST_P(SpilledCellRead, ReadingTheAnchorsOwnSpillIsCircular) {
   RecalcSpillBook(wb, GetParam());
   const Value d1 = CellValue(wb, 0U, 0U, 3U);
   ASSERT_TRUE(d1.is_number()) << d1.debug_to_string();
-  EXPECT_DOUBLE_EQ(d1.as_number(), 0.0);
+  EXPECT_EQ(d1.as_number(), 0.0);
 }
 
 INSTANTIATE_TEST_SUITE_P(Drivers, SpilledCellRead,
@@ -1611,10 +1611,10 @@ TEST(SpilledCellReadStructural, InsertRowAboveTheSpillKeepsTheLink) {
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
   ASSERT_TRUE(static_cast<bool>(wb.insert_rows(0U, 0U, 1U)));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 1U, 0U), 20.0);
+  EXPECT_EQ(NumberAt(wb, 1U, 0U), 20.0);
   SetFormula(wb, 1U, 1U, "=SEQUENCE(2,1,5)");
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  EXPECT_DOUBLE_EQ(NumberAt(wb, 1U, 0U), 60.0);
+  EXPECT_EQ(NumberAt(wb, 1U, 0U), 60.0);
 }
 
 // A structural edit that rewrites a formula keeps the cell's cached value;
@@ -1668,18 +1668,18 @@ TEST_F(StructuralRewriteKeepsValue, ManualAccumulatorContinuesAfterRowInsert) {
   Seed(4U, 0U, "=A5+1", 4.0);
   ASSERT_TRUE(static_cast<bool>(wb_.insert_rows(0U, 0U, 1U)));
   ASSERT_EQ(FormulaAt(5U, 0U), "=A6+1");
-  EXPECT_DOUBLE_EQ(NumberAt(wb_, 5U, 0U), 4.0);
+  EXPECT_EQ(NumberAt(wb_, 5U, 0U), 4.0);
   Recalc();
-  EXPECT_DOUBLE_EQ(NumberAt(wb_, 5U, 0U), 5.0);
+  EXPECT_EQ(NumberAt(wb_, 5U, 0U), 5.0);
 }
 
 TEST_F(StructuralRewriteKeepsValue, ManualAccumulatorContinuesForEveryIteration) {
   Start(CalcMode::kManual, 5U);
   Seed(4U, 0U, "=A5+1", 16.0);
   ASSERT_TRUE(static_cast<bool>(wb_.insert_rows(0U, 0U, 1U)));
-  EXPECT_DOUBLE_EQ(NumberAt(wb_, 5U, 0U), 16.0);
+  EXPECT_EQ(NumberAt(wb_, 5U, 0U), 16.0);
   Recalc();
-  EXPECT_DOUBLE_EQ(NumberAt(wb_, 5U, 0U), 21.0);
+  EXPECT_EQ(NumberAt(wb_, 5U, 0U), 21.0);
 }
 
 TEST_F(StructuralRewriteKeepsValue, AutomaticAccumulatorContinuesAfterRowInsert) {
@@ -1687,7 +1687,7 @@ TEST_F(StructuralRewriteKeepsValue, AutomaticAccumulatorContinuesAfterRowInsert)
   Seed(4U, 0U, "=A5+1", 4.0);
   ASSERT_TRUE(static_cast<bool>(wb_.insert_rows(0U, 0U, 1U)));
   Calculate();
-  EXPECT_DOUBLE_EQ(NumberAt(wb_, 5U, 0U), 5.0);
+  EXPECT_EQ(NumberAt(wb_, 5U, 0U), 5.0);
 }
 
 TEST_F(StructuralRewriteKeepsValue, AutomaticAccumulatorContinuesForEveryIteration) {
@@ -1695,7 +1695,7 @@ TEST_F(StructuralRewriteKeepsValue, AutomaticAccumulatorContinuesForEveryIterati
   Seed(4U, 0U, "=A5+1", 20.0);
   ASSERT_TRUE(static_cast<bool>(wb_.insert_rows(0U, 0U, 1U)));
   Calculate();
-  EXPECT_DOUBLE_EQ(NumberAt(wb_, 5U, 0U), 25.0);
+  EXPECT_EQ(NumberAt(wb_, 5U, 0U), 25.0);
 }
 
 TEST_F(StructuralRewriteKeepsValue, TwoCellCycleContinuesAfterRowInsert) {
@@ -1706,11 +1706,11 @@ TEST_F(StructuralRewriteKeepsValue, TwoCellCycleContinuesAfterRowInsert) {
   wb_.sheet(0).set_cell_cached_value(4U, 0U, Value::number(7.0));
   wb_.sheet(0).set_cell_cached_value(4U, 1U, Value::number(8.0));
   ASSERT_TRUE(static_cast<bool>(wb_.insert_rows(0U, 0U, 1U)));
-  EXPECT_DOUBLE_EQ(NumberAt(wb_, 5U, 0U), 7.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb_, 5U, 1U), 8.0);
+  EXPECT_EQ(NumberAt(wb_, 5U, 0U), 7.0);
+  EXPECT_EQ(NumberAt(wb_, 5U, 1U), 8.0);
   Recalc();
-  EXPECT_DOUBLE_EQ(NumberAt(wb_, 5U, 0U), 9.0);
-  EXPECT_DOUBLE_EQ(NumberAt(wb_, 5U, 1U), 10.0);
+  EXPECT_EQ(NumberAt(wb_, 5U, 0U), 9.0);
+  EXPECT_EQ(NumberAt(wb_, 5U, 1U), 10.0);
 }
 
 TEST_F(StructuralRewriteKeepsValue, AccumulatorContinuesAfterColumnInsert) {
@@ -1718,9 +1718,9 @@ TEST_F(StructuralRewriteKeepsValue, AccumulatorContinuesAfterColumnInsert) {
   Seed(4U, 0U, "=A5+1", 4.0);
   ASSERT_TRUE(static_cast<bool>(wb_.insert_cols(0U, 0U, 1U)));
   ASSERT_EQ(FormulaAt(4U, 1U), "=B5+1");
-  EXPECT_DOUBLE_EQ(NumberAt(wb_, 4U, 1U), 4.0);
+  EXPECT_EQ(NumberAt(wb_, 4U, 1U), 4.0);
   Recalc();
-  EXPECT_DOUBLE_EQ(NumberAt(wb_, 4U, 1U), 5.0);
+  EXPECT_EQ(NumberAt(wb_, 4U, 1U), 5.0);
 }
 
 TEST_F(StructuralRewriteKeepsValue, AccumulatorContinuesAfterRowDelete) {
@@ -1728,9 +1728,9 @@ TEST_F(StructuralRewriteKeepsValue, AccumulatorContinuesAfterRowDelete) {
   Seed(4U, 0U, "=A5+1", 4.0);
   ASSERT_TRUE(static_cast<bool>(wb_.delete_rows(0U, 0U, 1U)));
   ASSERT_EQ(FormulaAt(3U, 0U), "=A4+1");
-  EXPECT_DOUBLE_EQ(NumberAt(wb_, 3U, 0U), 4.0);
+  EXPECT_EQ(NumberAt(wb_, 3U, 0U), 4.0);
   Recalc();
-  EXPECT_DOUBLE_EQ(NumberAt(wb_, 3U, 0U), 5.0);
+  EXPECT_EQ(NumberAt(wb_, 3U, 0U), 5.0);
 }
 
 TEST_F(StructuralRewriteKeepsValue, UnmovedCellWithRewrittenTextContinues) {
@@ -1738,9 +1738,9 @@ TEST_F(StructuralRewriteKeepsValue, UnmovedCellWithRewrittenTextContinues) {
   Seed(0U, 0U, "=A1+1+0*A5", 4.0);
   ASSERT_TRUE(static_cast<bool>(wb_.insert_rows(0U, 2U, 1U)));
   ASSERT_EQ(FormulaAt(0U, 0U), "=A1+1+0*A6");
-  EXPECT_DOUBLE_EQ(NumberAt(wb_, 0U, 0U), 4.0);
+  EXPECT_EQ(NumberAt(wb_, 0U, 0U), 4.0);
   Recalc();
-  EXPECT_DOUBLE_EQ(NumberAt(wb_, 0U, 0U), 5.0);
+  EXPECT_EQ(NumberAt(wb_, 0U, 0U), 5.0);
 }
 
 TEST_F(StructuralRewriteKeepsValue, UnchangedTextKeepsItsValue) {
@@ -1748,7 +1748,7 @@ TEST_F(StructuralRewriteKeepsValue, UnchangedTextKeepsItsValue) {
   Seed(0U, 0U, "=A1+1", 4.0);
   ASSERT_TRUE(static_cast<bool>(wb_.insert_rows(0U, 2U, 1U)));
   ASSERT_EQ(FormulaAt(0U, 0U), "=A1+1");
-  EXPECT_DOUBLE_EQ(NumberAt(wb_, 0U, 0U), 4.0);
+  EXPECT_EQ(NumberAt(wb_, 0U, 0U), 4.0);
 }
 
 TEST_F(StructuralRewriteKeepsValue, ManualNonCyclicFormulaKeepsItsValue) {
@@ -1757,9 +1757,9 @@ TEST_F(StructuralRewriteKeepsValue, ManualNonCyclicFormulaKeepsItsValue) {
   Seed(4U, 1U, "=A5*10", 20.0);
   ASSERT_TRUE(static_cast<bool>(wb_.insert_rows(0U, 0U, 1U)));
   ASSERT_EQ(FormulaAt(5U, 1U), "=A6*10");
-  EXPECT_DOUBLE_EQ(NumberAt(wb_, 5U, 1U), 20.0);
+  EXPECT_EQ(NumberAt(wb_, 5U, 1U), 20.0);
   Recalc();
-  EXPECT_DOUBLE_EQ(NumberAt(wb_, 5U, 1U), 20.0);
+  EXPECT_EQ(NumberAt(wb_, 5U, 1U), 20.0);
 }
 
 TEST_F(StructuralRewriteKeepsValue, AccumulatorContinuesAfterSheetRename) {
@@ -1768,9 +1768,9 @@ TEST_F(StructuralRewriteKeepsValue, AccumulatorContinuesAfterSheetRename) {
   Seed(0U, 0U, "=A1+Other!B1*0+1", 4.0);
   ASSERT_TRUE(static_cast<bool>(wb_.rename_sheet(static_cast<std::uint32_t>(other), "Renamed")));
   ASSERT_EQ(FormulaAt(0U, 0U), "=A1+Renamed!B1*0+1");
-  EXPECT_DOUBLE_EQ(NumberAt(wb_, 0U, 0U), 4.0);
+  EXPECT_EQ(NumberAt(wb_, 0U, 0U), 4.0);
   Recalc();
-  EXPECT_DOUBLE_EQ(NumberAt(wb_, 0U, 0U), 5.0);
+  EXPECT_EQ(NumberAt(wb_, 0U, 0U), 5.0);
 }
 
 TEST_F(StructuralRewriteKeepsValue, AccumulatorContinuesAfterTableRename) {
@@ -1779,9 +1779,9 @@ TEST_F(StructuralRewriteKeepsValue, AccumulatorContinuesAfterTableRename) {
   Seed(0U, 0U, "=A1+SUM(Tbl[Col])*0+1", 4.0);
   ASSERT_TRUE(static_cast<bool>(wb_.rename_table(0U, "Renamed", "Renamed")));
   ASSERT_NE(FormulaAt(0U, 0U).find("Renamed[Col]"), std::string::npos) << FormulaAt(0U, 0U);
-  EXPECT_DOUBLE_EQ(NumberAt(wb_, 0U, 0U), 4.0);
+  EXPECT_EQ(NumberAt(wb_, 0U, 0U), 4.0);
   Recalc();
-  EXPECT_DOUBLE_EQ(NumberAt(wb_, 0U, 0U), 5.0);
+  EXPECT_EQ(NumberAt(wb_, 0U, 0U), 5.0);
 }
 
 TEST_F(StructuralRewriteKeepsValue, AccumulatorContinuesAfterTableColumnRename) {
@@ -1790,9 +1790,9 @@ TEST_F(StructuralRewriteKeepsValue, AccumulatorContinuesAfterTableColumnRename) 
   Seed(0U, 0U, "=A1+SUM(Tbl[Col])*0+1", 4.0);
   ASSERT_TRUE(static_cast<bool>(wb_.rename_table_column(0U, 0U, "Qty")));
   ASSERT_NE(FormulaAt(0U, 0U).find("Tbl[Qty]"), std::string::npos) << FormulaAt(0U, 0U);
-  EXPECT_DOUBLE_EQ(NumberAt(wb_, 0U, 0U), 4.0);
+  EXPECT_EQ(NumberAt(wb_, 0U, 0U), 4.0);
   Recalc();
-  EXPECT_DOUBLE_EQ(NumberAt(wb_, 0U, 0U), 5.0);
+  EXPECT_EQ(NumberAt(wb_, 0U, 0U), 5.0);
 }
 
 TEST_F(StructuralRewriteKeepsValue, SheetDeleteKeepsTheValueUntilRecalc) {
@@ -1801,7 +1801,7 @@ TEST_F(StructuralRewriteKeepsValue, SheetDeleteKeepsTheValueUntilRecalc) {
   Seed(0U, 0U, "=A1+Other!B1*0+1", 4.0);
   ASSERT_TRUE(static_cast<bool>(wb_.remove_sheet(static_cast<std::uint32_t>(other))));
   ASSERT_EQ(FormulaAt(0U, 0U), "=A1+#REF!B1*0+1");
-  EXPECT_DOUBLE_EQ(NumberAt(wb_, 0U, 0U), 4.0);
+  EXPECT_EQ(NumberAt(wb_, 0U, 0U), 4.0);
   Recalc();
   const Value after = CellValue(wb_, 0U, 0U, 0U);
   ASSERT_TRUE(after.is_error()) << after.debug_to_string();
@@ -1818,12 +1818,12 @@ TEST_F(StructuralRewriteKeepsValue, SheetMoveOutOfASpanKeepsTheValueUntilRecalc)
   }
   SetFormula(wb_, 0U, 0U, "=SUM(First:Last!B1)");
   Recalc();
-  ASSERT_DOUBLE_EQ(NumberAt(wb_, 0U, 0U), 15.0);
+  ASSERT_EQ(NumberAt(wb_, 0U, 0U), 15.0);
   ASSERT_TRUE(static_cast<bool>(wb_.move_sheet(2U, 3U)));
   ASSERT_EQ(FormulaAt(0U, 0U), "=SUM(First:Last!B1)");
-  EXPECT_DOUBLE_EQ(NumberAt(wb_, 0U, 0U), 15.0);
+  EXPECT_EQ(NumberAt(wb_, 0U, 0U), 15.0);
   Recalc();
-  EXPECT_DOUBLE_EQ(NumberAt(wb_, 0U, 0U), 10.0);
+  EXPECT_EQ(NumberAt(wb_, 0U, 0U), 10.0);
 }
 
 TEST_F(StructuralRewriteKeepsValue, ManualMovedAccumulatorContinues) {
@@ -1832,9 +1832,9 @@ TEST_F(StructuralRewriteKeepsValue, ManualMovedAccumulatorContinues) {
   ASSERT_TRUE(static_cast<bool>(wb_.move_cells(0U, MergeRange{4U, 3U, 4U, 3U}, 8U, 5U)));
   ASSERT_EQ(FormulaAt(8U, 5U), "=F9+1");
   EXPECT_EQ(wb_.sheet(0).cell_at(4U, 3U), nullptr);
-  EXPECT_DOUBLE_EQ(NumberAt(wb_, 8U, 5U), 4.0);
+  EXPECT_EQ(NumberAt(wb_, 8U, 5U), 4.0);
   Recalc();
-  EXPECT_DOUBLE_EQ(NumberAt(wb_, 8U, 5U), 5.0);
+  EXPECT_EQ(NumberAt(wb_, 8U, 5U), 5.0);
 }
 
 TEST_F(StructuralRewriteKeepsValue, AutomaticMovedAccumulatorContinues) {
@@ -1842,7 +1842,7 @@ TEST_F(StructuralRewriteKeepsValue, AutomaticMovedAccumulatorContinues) {
   Seed(4U, 3U, "=D5+1", 4.0);
   ASSERT_TRUE(static_cast<bool>(wb_.move_cells(0U, MergeRange{4U, 3U, 4U, 3U}, 8U, 5U)));
   Calculate();
-  EXPECT_DOUBLE_EQ(NumberAt(wb_, 8U, 5U), 5.0);
+  EXPECT_EQ(NumberAt(wb_, 8U, 5U), 5.0);
 }
 
 TEST_F(StructuralRewriteKeepsValue, MovedStaleFormulaKeepsItsValueUntilRecalc) {
@@ -1851,12 +1851,12 @@ TEST_F(StructuralRewriteKeepsValue, MovedStaleFormulaKeepsItsValueUntilRecalc) {
   SetFormula(wb_, 4U, 4U, "=D5*10");
   Recalc();
   ASSERT_TRUE(static_cast<bool>(wb_.set_cell_value(0U, 4U, 3U, Value::number(2.0))));
-  ASSERT_DOUBLE_EQ(NumberAt(wb_, 4U, 4U), 10.0);
+  ASSERT_EQ(NumberAt(wb_, 4U, 4U), 10.0);
   ASSERT_TRUE(static_cast<bool>(wb_.move_cells(0U, MergeRange{4U, 3U, 4U, 4U}, 8U, 5U)));
   ASSERT_EQ(FormulaAt(8U, 6U), "=F9*10");
-  EXPECT_DOUBLE_EQ(NumberAt(wb_, 8U, 6U), 10.0);
+  EXPECT_EQ(NumberAt(wb_, 8U, 6U), 10.0);
   Recalc();
-  EXPECT_DOUBLE_EQ(NumberAt(wb_, 8U, 6U), 20.0);
+  EXPECT_EQ(NumberAt(wb_, 8U, 6U), 20.0);
 }
 
 TEST_F(StructuralRewriteKeepsValue, MovedFormulaKeepsItsCachedText) {
@@ -2283,7 +2283,7 @@ TEST(RecalcEngine, FrozenCycleMembersSitOutALaterWave) {
   EXPECT_EQ(stats.value().cells_evaluated, 3U) << "D1, then C1 before and after it learns the D1 edge";
   const Value c1 = CellValue(wb, 0U, 0U, 2U);
   ASSERT_TRUE(c1.is_number());
-  EXPECT_DOUBLE_EQ(c1.as_number(), 5.0);
+  EXPECT_EQ(c1.as_number(), 5.0);
 }
 
 // One formula per (sheet, row, col) cell, entered in order.

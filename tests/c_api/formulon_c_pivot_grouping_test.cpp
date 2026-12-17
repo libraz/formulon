@@ -312,7 +312,7 @@ TEST(FormulonCApiPivot, DaysGroupMatchesPivotWeek1900FixtureThroughTheAbi) {
     ASSERT_EQ(rows.size(), variant.expected->size()) << variant.name;
     for (std::size_t i = 0; i < rows.size(); ++i) {
       EXPECT_EQ(rows[i].first, (*variant.expected)[i].first) << variant.name << " row " << i;
-      EXPECT_DOUBLE_EQ(rows[i].second, (*variant.expected)[i].second) << variant.name << " row " << i;
+      EXPECT_EQ(rows[i].second, (*variant.expected)[i].second) << variant.name << " row " << i;
     }
   }
 }
@@ -392,7 +392,7 @@ TEST(FormulonCApiPivot, AddItemAtBindsTheBlankItemByCacheIndex) {
     PivotCellsGuard projected;
     ASSERT_EQ(fm_sheet_get_pivot_layout(wb.handle, 0, pivot_index, &projected.handle), 0)
         << fm_get_last_error_message();
-    EXPECT_DOUBLE_EQ(SumDataCells(projected.handle), 300.0);
+    EXPECT_EQ(SumDataCells(projected.handle), 300.0);
   }
 
   // Joining the row axis listed North and then the blank shared item (cache
@@ -402,7 +402,7 @@ TEST(FormulonCApiPivot, AddItemAtBindsTheBlankItemByCacheIndex) {
     PivotCellsGuard projected;
     ASSERT_EQ(fm_sheet_get_pivot_layout(wb.handle, 0, pivot_index, &projected.handle), 0)
         << fm_get_last_error_message();
-    EXPECT_DOUBLE_EQ(SumDataCells(projected.handle), 100.0);
+    EXPECT_EQ(SumDataCells(projected.handle), 100.0);
   }
 }
 
@@ -422,7 +422,7 @@ TEST(FormulonCApiPivot, AddItemWithEmptyNameCannotHideTheBlankRow) {
   ASSERT_EQ(fm_sheet_add_pivot_field_item(wb.handle, 0, pivot_index, 0, "", 0, ignored_index()), 0);
   PivotCellsGuard projected;
   ASSERT_EQ(fm_sheet_get_pivot_layout(wb.handle, 0, pivot_index, &projected.handle), 0) << fm_get_last_error_message();
-  EXPECT_DOUBLE_EQ(SumDataCells(projected.handle), 200.0);
+  EXPECT_EQ(SumDataCells(projected.handle), 200.0);
 }
 
 TEST(FormulonCApiPivot, AddItemAtHidesANonBlankItemBeforeAnyReload) {
@@ -439,7 +439,7 @@ TEST(FormulonCApiPivot, AddItemAtHidesANonBlankItemBeforeAnyReload) {
     PivotCellsGuard projected;
     ASSERT_EQ(fm_sheet_get_pivot_layout(wb.handle, 0, pivot_index, &projected.handle), 0)
         << fm_get_last_error_message();
-    EXPECT_DOUBLE_EQ(SumDataCells(projected.handle), 400.0);  // North only: 100 + 300.
+    EXPECT_EQ(SumDataCells(projected.handle), 400.0);  // North only: 100 + 300.
   }
   EXPECT_FALSE(LayoutHasText(wb.handle, pivot_index, "South"));
 
@@ -450,7 +450,7 @@ TEST(FormulonCApiPivot, AddItemAtHidesANonBlankItemBeforeAnyReload) {
   ASSERT_EQ(fm_workbook_add_pivot_cache_field_shared_item_text(wb.handle, cache_id, 0, "South", ignored_index()), 0);
   PivotCellsGuard projected;
   ASSERT_EQ(fm_sheet_get_pivot_layout(wb.handle, 0, pivot_index, &projected.handle), 0) << fm_get_last_error_message();
-  EXPECT_DOUBLE_EQ(SumDataCells(projected.handle), 400.0);
+  EXPECT_EQ(SumDataCells(projected.handle), 400.0);
 }
 
 // Without multipleItemSelectionAllowed, one item visible by hidden flags still reads as a multiple selection.
@@ -563,17 +563,17 @@ TEST(FormulonCApiPivot, AFieldJoiningRowsAfterARefreshGetsSharedItems) {
   fm_value_t blank{};
   ASSERT_EQ(fm_workbook_get_pivot_cache_field_shared_item_value(f.wb.handle, f.cache_id, 0U, 2U, &blank), 0);
   EXPECT_EQ(blank.kind, FM_VALUE_KIND_BLANK);
-  EXPECT_DOUBLE_EQ(LayoutDataSum(f.wb.handle, f.pivot), 45.0);
+  EXPECT_EQ(LayoutDataSum(f.wb.handle, f.pivot), 45.0);
 
   // Hiding West (listed second) leaves East and the blank.
   ASSERT_EQ(SetPivotFieldItemVisible(f.wb.handle, 0U, f.pivot, 0U, /*item_index=*/1U, /*visible=*/0), 0);
-  EXPECT_DOUBLE_EQ(LayoutDataSum(f.wb.handle, f.pivot), 15.0);
+  EXPECT_EQ(LayoutDataSum(f.wb.handle, f.pivot), 15.0);
   // Hiding the blank instead leaves East and West.
   ASSERT_EQ(fm_sheet_clear_pivot_field_items(f.wb.handle, 0U, f.pivot, 0U), 0);
   ASSERT_EQ(fm_sheet_add_pivot_field_item_by_cache_index(f.wb.handle, 0U, f.pivot, 0U, /*cache_index=*/2U,
                                                          /*visible=*/0, ignored_index()),
             0);
-  EXPECT_DOUBLE_EQ(LayoutDataSum(f.wb.handle, f.pivot), 40.0);
+  EXPECT_EQ(LayoutDataSum(f.wb.handle, f.pivot), 40.0);
 
   // The saved items name the shared items, so a reload hides the same member.
   BufferGuard saved;
@@ -594,7 +594,7 @@ TEST(FormulonCApiPivot, AFieldJoiningRowsAfterARefreshGetsSharedItems) {
     EXPECT_LT(item.cache_index, 3U) << i;
     EXPECT_EQ(item.visible, item.cache_index == 2U ? 0 : 1) << i;
   }
-  EXPECT_DOUBLE_EQ(LayoutDataSum(reloaded.handle, f.pivot), 40.0);
+  EXPECT_EQ(LayoutDataSum(reloaded.handle, f.pivot), 40.0);
 }
 
 TEST(FormulonCApiPivot, AFieldJoiningRowsSavesItsItemsInDisplayOrder) {
@@ -629,7 +629,7 @@ TEST(FormulonCApiPivot, AnItemPastTheSharedItemsIsLeftOutOfASave) {
   ASSERT_EQ(fm_sheet_add_pivot_field_item_by_cache_index(f.wb.handle, 0U, f.pivot, 0U, /*cache_index=*/7U,
                                                          /*visible=*/0, ignored_index()),
             0);
-  EXPECT_DOUBLE_EQ(LayoutDataSum(f.wb.handle, f.pivot), 45.0);
+  EXPECT_EQ(LayoutDataSum(f.wb.handle, f.pivot), 45.0);
   BufferGuard saved;
   ASSERT_EQ(fm_workbook_save(f.wb.handle, FM_WORKBOOK_FORMAT_XLSX, &saved.data, &saved.len), 0)
       << fm_get_last_error_message();

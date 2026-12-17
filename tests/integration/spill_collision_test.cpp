@@ -68,7 +68,7 @@ TEST(SpillCollision, ScalarBlocksColumnSpillInMiddle) {
   // The blocker at A2 must be intact.
   Value a2 = StoredValue(wb, 0U, 1U, 0U);
   ASSERT_TRUE(a2.is_number());
-  EXPECT_DOUBLE_EQ(a2.as_number(), 7.0);
+  EXPECT_EQ(a2.as_number(), 7.0);
 
   // A3 was never spilled into; it should be blank.
   EXPECT_EQ(wb.sheet(0).spill_region_at_anchor(0U, 0U), nullptr);
@@ -89,7 +89,7 @@ TEST(SpillCollision, ScalarBlocksColumnSpillAtTail) {
   EXPECT_EQ(a1.as_error(), ErrorCode::Spill);
   Value a3 = StoredValue(wb, 0U, 2U, 0U);
   ASSERT_TRUE(a3.is_number());
-  EXPECT_DOUBLE_EQ(a3.as_number(), 99.0);
+  EXPECT_EQ(a3.as_number(), 99.0);
 }
 
 TEST(SpillCollision, ScalarBlocksRowSpill) {
@@ -108,7 +108,7 @@ TEST(SpillCollision, ScalarBlocksRowSpill) {
 
   Value c1 = StoredValue(wb, 0U, 0U, 2U);
   ASSERT_TRUE(c1.is_number());
-  EXPECT_DOUBLE_EQ(c1.as_number(), 5.0);
+  EXPECT_EQ(c1.as_number(), 5.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -131,7 +131,7 @@ TEST(SpillCollision, ScalarBlocks2DSpillInterior) {
 
   Value c2 = StoredValue(wb, 0U, 1U, 2U);
   ASSERT_TRUE(c2.is_number());
-  EXPECT_DOUBLE_EQ(c2.as_number(), 100.0);
+  EXPECT_EQ(c2.as_number(), 100.0);
 
   // No spill region was committed at A1.
   EXPECT_EQ(wb.sheet(0).spill_region_at_anchor(0U, 0U), nullptr);
@@ -214,15 +214,15 @@ TEST(SpillCollision, ClearBlockerColumnRecoversSpill) {
   a1 = wb.sheet(0).resolve_cell_value(0U, 0U);
   ASSERT_TRUE(a1.is_number()) << "A1 expected to spill cleanly; kind=" << static_cast<int>(a1.kind())
                               << " err=" << (a1.is_error() ? static_cast<int>(a1.as_error()) : -1);
-  EXPECT_DOUBLE_EQ(a1.as_number(), 1.0);
+  EXPECT_EQ(a1.as_number(), 1.0);
 
   Value a2 = wb.sheet(0).resolve_cell_value(1U, 0U);
   ASSERT_TRUE(a2.is_number());
-  EXPECT_DOUBLE_EQ(a2.as_number(), 2.0);
+  EXPECT_EQ(a2.as_number(), 2.0);
 
   Value a3 = wb.sheet(0).resolve_cell_value(2U, 0U);
   ASSERT_TRUE(a3.is_number());
-  EXPECT_DOUBLE_EQ(a3.as_number(), 3.0);
+  EXPECT_EQ(a3.as_number(), 3.0);
 
   // Spill region must now be registered at the anchor.
   EXPECT_NE(wb.sheet(0).spill_region_at_anchor(0U, 0U), nullptr);
@@ -245,10 +245,10 @@ TEST(SpillCollision, ClearBlocker2DRecoversSpill) {
   // A1 = 1, B1 = 2, C1 = 3, A2 = 4, ..., C3 = 9 (row-major SEQUENCE).
   Value a1 = wb.sheet(0).resolve_cell_value(0U, 0U);
   ASSERT_TRUE(a1.is_number()) << "A1 expected to spill cleanly";
-  EXPECT_DOUBLE_EQ(a1.as_number(), 1.0);
+  EXPECT_EQ(a1.as_number(), 1.0);
   Value c3 = wb.sheet(0).resolve_cell_value(2U, 2U);
   ASSERT_TRUE(c3.is_number());
-  EXPECT_DOUBLE_EQ(c3.as_number(), 9.0);
+  EXPECT_EQ(c3.as_number(), 9.0);
 
   EXPECT_NE(wb.sheet(0).spill_region_at_anchor(0U, 0U), nullptr);
 }
@@ -266,8 +266,8 @@ TEST(SpillCollision, ClearBlockerRecoversWithoutRetypingFormula) {
   // footprint. No formula edit/re-registration is needed.
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 1U, 0U, Value::blank())));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(0U, 0U).as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(2U, 0U).as_number(), 3.0);
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(0U, 0U).as_number(), 1.0);
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(2U, 0U).as_number(), 3.0);
   EXPECT_TRUE(wb.sheet(0).blocked_spill_anchors().empty());
 }
 
@@ -281,7 +281,7 @@ TEST(SpillCollision, Clear2DBlockerRecoversWithoutRetypingFormula) {
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 1U, 2U, Value::blank())));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(2U, 2U).as_number(), 9.0);
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(2U, 2U).as_number(), 9.0);
   EXPECT_TRUE(wb.sheet(0).blocked_spill_anchors().empty());
 }
 
@@ -303,7 +303,7 @@ TEST(SpillCollision, ClearingAnotherSpillAnchorReleasesPendingFootprint) {
   // intersected the removed spill anchor.
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, winning_col, Value::blank())));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(0U, blocked_col).as_number(), 1.0);
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(0U, blocked_col).as_number(), 1.0);
   EXPECT_NE(wb.sheet(0).spill_region_at_anchor(0U, blocked_col), nullptr);
   EXPECT_TRUE(wb.sheet(0).blocked_spill_anchors().empty());
 }
@@ -318,7 +318,7 @@ TEST(SpillCollision, DeleteBlockerRowRecoversPendingSpill) {
 
   ASSERT_TRUE(static_cast<bool>(wb.delete_rows(0U, 1U, 1U)));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(0U, 0U).as_number(), 1.0);
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(0U, 0U).as_number(), 1.0);
   EXPECT_TRUE(wb.sheet(0).blocked_spill_anchors().empty());
 }
 
@@ -332,7 +332,7 @@ TEST(SpillCollision, DeleteBlockerColumnRecoversPendingSpill) {
 
   ASSERT_TRUE(static_cast<bool>(wb.delete_cols(0U, 1U, 1U)));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(0U, 0U).as_number(), 1.0);
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(0U, 0U).as_number(), 1.0);
   EXPECT_TRUE(wb.sheet(0).blocked_spill_anchors().empty());
 }
 
@@ -367,7 +367,7 @@ TEST(SpillCollision, RemovingMergeRecoversPendingSpill) {
 
   ASSERT_TRUE(static_cast<bool>(wb.remove_merges_intersecting(0U, MergeRange{1U, 0U, 2U, 0U})));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(2U, 0U).as_number(), 3.0);
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(2U, 0U).as_number(), 3.0);
   EXPECT_TRUE(wb.sheet(0).blocked_spill_anchors().empty());
 }
 
@@ -383,7 +383,7 @@ TEST(SpillCollision, OverwritingBlockedAnchorDropsRememberedFootprint) {
   EXPECT_TRUE(wb.sheet(0).blocked_spill_anchors().empty());
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 1U, 0U, Value::blank())));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(0U, 0U).as_number(), 42.0);
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(0U, 0U).as_number(), 42.0);
   EXPECT_EQ(wb.sheet(0).spill_region_at_anchor(0U, 0U), nullptr);
 }
 
@@ -401,8 +401,8 @@ TEST(SpillCollision, ClearingCommittedAnchorReleasesWholeOldFootprint) {
   // describe the release; the complete old spill rectangle must be queried.
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 1U, 0U, Value::blank())));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(0U, 1U).as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(2U, 2U).as_number(), 6.0);
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(0U, 1U).as_number(), 1.0);
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(2U, 2U).as_number(), 6.0);
 }
 
 TEST(SpillCollision, SpillScalarAndErrorResultsClearPriorRegion) {
@@ -417,7 +417,7 @@ TEST(SpillCollision, SpillScalarAndErrorResultsClearPriorRegion) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 1U, 1U, Value::number(0.0))));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   EXPECT_EQ(wb.sheet(0).spill_region_at_anchor(0U, 0U), nullptr);
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(0U, 0U).as_number(), 42.0);
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(0U, 0U).as_number(), 42.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=FILTER(A2:A2,B2:B2)")));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 1U, 1U, Value::number(1.0))));
@@ -441,8 +441,8 @@ TEST(SpillCollision, ShapeShrinkRetriesBlockedAnchorInNextWave) {
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 4U, Value::number(1.0))));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(1U, 0U).as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(3U, 1U).as_number(), 6.0);
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(1U, 0U).as_number(), 1.0);
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(3U, 1U).as_number(), 6.0);
   EXPECT_TRUE(wb.sheet(0).blocked_spill_anchors().empty());
 }
 
@@ -460,8 +460,8 @@ TEST(SpillCollision, ShapeShrinkRetriesBlockedAnchorInParallelNextWave) {
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 4U, Value::number(1.0))));
   ASSERT_TRUE(static_cast<bool>(eval::recalc_parallel(wb, cfg)));
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(1U, 0U).as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(3U, 1U).as_number(), 6.0);
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(1U, 0U).as_number(), 1.0);
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(3U, 1U).as_number(), 6.0);
   EXPECT_TRUE(wb.sheet(0).blocked_spill_anchors().empty());
 }
 
@@ -477,7 +477,7 @@ TEST(SpillCollision, RemovingMergeWakesUsingActualRemovedRectangle) {
   // Dirtying from the actual erased A2:B4 rectangle is required.
   ASSERT_TRUE(static_cast<bool>(wb.remove_merges_intersecting(0U, MergeRange{1U, 0U, 1U, 0U})));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(2U, 2U).as_number(), 6.0);
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(2U, 2U).as_number(), 6.0);
 }
 
 TEST(SpillCollision, AddingMergeWakesCommittedSpillAndSurfacesCollision) {
@@ -533,9 +533,9 @@ void AssertCycleKeepsOldSpillAsFrozenValue(Workbook& wb, bool parallel, bool par
   ASSERT_TRUE(a1.is_number()) << a1.debug_to_string();
   ASSERT_TRUE(a2.is_number()) << a2.debug_to_string();
   ASSERT_TRUE(b1.is_number()) << b1.debug_to_string();
-  EXPECT_DOUBLE_EQ(a1.as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(a2.as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(b1.as_number(), 0.0);
+  EXPECT_EQ(a1.as_number(), 1.0);
+  EXPECT_EQ(a2.as_number(), 2.0);
+  EXPECT_EQ(b1.as_number(), 0.0);
   EXPECT_TRUE(wb.sheet(0).blocked_spill_anchors().empty());
 }
 
@@ -574,7 +574,7 @@ TEST(CycleFreeze, DiscardReleasesTransientSpillToABlockedProducer) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 2U, 0U, "=IF(F1=0,0,IF(TRUE,SEQUENCE(4,2),B1))")));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   ASSERT_TRUE(wb.sheet(0U).resolve_cell_value(2U, 0U).is_number());
-  EXPECT_DOUBLE_EQ(wb.sheet(0U).resolve_cell_value(2U, 0U).as_number(), 0.0);
+  EXPECT_EQ(wb.sheet(0U).resolve_cell_value(2U, 0U).as_number(), 0.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 5U, Value::number(1.0))));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 4U, "=INDIRECT(\"B1\")")));
@@ -584,15 +584,15 @@ TEST(CycleFreeze, DiscardReleasesTransientSpillToABlockedProducer) {
   const Value a3 = wb.sheet(0U).resolve_cell_value(2U, 0U);
   ASSERT_TRUE(b1.is_number()) << b1.debug_to_string();
   ASSERT_TRUE(a3.is_number()) << a3.debug_to_string();
-  EXPECT_DOUBLE_EQ(b1.as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(a3.as_number(), 1.0);
+  EXPECT_EQ(b1.as_number(), 0.0);
+  EXPECT_EQ(a3.as_number(), 1.0);
   const SpillRegion* producer_spill = wb.sheet(0U).spill_region_at_anchor(2U, 0U);
   ASSERT_NE(producer_spill, nullptr);
   EXPECT_EQ(producer_spill->rows, 4U);
   EXPECT_EQ(producer_spill->cols, 2U);
   const Value b6 = wb.sheet(0U).resolve_cell_value(5U, 1U);
   ASSERT_TRUE(b6.is_number()) << b6.debug_to_string();
-  EXPECT_DOUBLE_EQ(b6.as_number(), 8.0);
+  EXPECT_EQ(b6.as_number(), 8.0);
   EXPECT_EQ(wb.sheet(0U).spill_region_at_anchor(0U, 1U), nullptr);
   EXPECT_TRUE(wb.sheet(0U).blocked_spill_anchors().empty());
 }
@@ -620,11 +620,11 @@ void AssertOverlappingPriorAndTransientSpillsRestore(bool parallel) {
   for (std::uint32_t row = 0U; row < 3U; ++row) {
     const Value value = wb.sheet(0U).resolve_cell_value(row, 1U);
     ASSERT_TRUE(value.is_number()) << value.debug_to_string();
-    EXPECT_DOUBLE_EQ(value.as_number(), static_cast<double>(row + 1U));
+    EXPECT_EQ(value.as_number(), static_cast<double>(row + 1U));
   }
   const Value initial_a2 = StoredValue(wb, 0U, 1U, 0U);
   ASSERT_TRUE(initial_a2.is_number()) << initial_a2.debug_to_string();
-  EXPECT_DOUBLE_EQ(initial_a2.as_number(), 0.0);
+  EXPECT_EQ(initial_a2.as_number(), 0.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 4U, "=INDIRECT(\"A2\")")));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 1U, 0U, "=SEQUENCE(1,3)+B1*0")));
@@ -644,11 +644,11 @@ void AssertOverlappingPriorAndTransientSpillsRestore(bool parallel) {
   for (std::uint32_t row = 0U; row < 3U; ++row) {
     const Value value = wb.sheet(0U).resolve_cell_value(row, 1U);
     ASSERT_TRUE(value.is_number()) << value.debug_to_string();
-    EXPECT_DOUBLE_EQ(value.as_number(), static_cast<double>(row + 1U));
+    EXPECT_EQ(value.as_number(), static_cast<double>(row + 1U));
   }
   const Value a2 = StoredValue(wb, 0U, 1U, 0U);
   ASSERT_TRUE(a2.is_number()) << a2.debug_to_string();
-  EXPECT_DOUBLE_EQ(a2.as_number(), 0.0);
+  EXPECT_EQ(a2.as_number(), 0.0);
   EXPECT_EQ(wb.sheet(0U).spill_region_at_anchor(1U, 0U), nullptr);
   EXPECT_TRUE(wb.sheet(0U).blocked_spill_anchors().empty());
 }
@@ -701,7 +701,7 @@ TEST(CycleFreeze, DiscardRetriesAReleasedProducerOutsideTheComponent) {
 
   const Value frozen = StoredValue(wb, 0U, 0U, 1U);
   ASSERT_TRUE(frozen.is_number()) << frozen.debug_to_string();
-  EXPECT_DOUBLE_EQ(frozen.as_number(), 0.0);
+  EXPECT_EQ(frozen.as_number(), 0.0);
   EXPECT_EQ(wb.sheet(0U).spill_region_at_anchor(0U, 1U), nullptr);
   EXPECT_TRUE(wb.sheet(0U).resolve_cell_value(2U, 2U).is_blank());
   const SpillRegion* released = wb.sheet(0U).spill_region_at_anchor(2U, 0U);
@@ -710,7 +710,7 @@ TEST(CycleFreeze, DiscardRetriesAReleasedProducerOutsideTheComponent) {
   EXPECT_EQ(released->cols, 2U);
   const Value last = wb.sheet(0U).resolve_cell_value(5U, 1U);
   ASSERT_TRUE(last.is_number()) << last.debug_to_string();
-  EXPECT_DOUBLE_EQ(last.as_number(), 8.0);
+  EXPECT_EQ(last.as_number(), 8.0);
   EXPECT_FALSE(wb.sheet(0U).blocked_spill_footprint_at(2U, 0U).has_value());
 }
 
@@ -738,8 +738,8 @@ TEST(CycleFreeze, DiscardKeepsALaterReleaseOfANonMemberAnchor) {
   const Value b1 = StoredValue(wb, 0U, 0U, 1U);
   ASSERT_TRUE(a1.is_number()) << a1.debug_to_string();
   ASSERT_TRUE(b1.is_number()) << b1.debug_to_string();
-  EXPECT_DOUBLE_EQ(a1.as_number(), 6.0);
-  EXPECT_DOUBLE_EQ(b1.as_number(), 0.0);
+  EXPECT_EQ(a1.as_number(), 6.0);
+  EXPECT_EQ(b1.as_number(), 0.0);
   EXPECT_EQ(wb.sheet(0U).spill_region_at_anchor(1U, 1U), nullptr);
   const SpillRegion* anchor = wb.sheet(0U).spill_region_at_anchor(0U, 2U);
   ASSERT_NE(anchor, nullptr);
@@ -747,7 +747,7 @@ TEST(CycleFreeze, DiscardKeepsALaterReleaseOfANonMemberAnchor) {
   for (std::uint32_t row = 0U; row < 3U; ++row) {
     const Value value = wb.sheet(0U).resolve_cell_value(row, 2U);
     ASSERT_TRUE(value.is_number()) << value.debug_to_string();
-    EXPECT_DOUBLE_EQ(value.as_number(), static_cast<double>(row + 1U));
+    EXPECT_EQ(value.as_number(), static_cast<double>(row + 1U));
   }
   EXPECT_TRUE(wb.sheet(0U).blocked_spill_anchors().empty());
 }
@@ -833,10 +833,10 @@ TEST(SpillCollision, ScalarFromAnotherSpillBlocksSecondSpill) {
   EXPECT_NE(wb.sheet(0).spill_region_at_anchor(1U, 1U), nullptr);
 
   // Spot-check the values.
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(0U, 1U).as_number(), 2.0);  // B1
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(0U, 2U).as_number(), 3.0);  // C1
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(2U, 1U).as_number(), 2.0);  // B3
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(3U, 1U).as_number(), 3.0);  // B4
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(0U, 1U).as_number(), 2.0);  // B1
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(0U, 2U).as_number(), 3.0);  // C1
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(2U, 1U).as_number(), 2.0);  // B3
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(3U, 1U).as_number(), 3.0);  // B4
 }
 
 // ---------------------------------------------------------------------------
@@ -947,19 +947,19 @@ TEST(SpillCollision, SpillAdjacentToTableNoCollision) {
   // Anchor stores the first element; phantoms via resolve_cell_value.
   const Value d1 = wb.sheet(0).resolve_cell_value(0U, 3U);
   ASSERT_TRUE(d1.is_number()) << "D1 expected to spill cleanly; kind=" << static_cast<int>(d1.kind());
-  EXPECT_DOUBLE_EQ(d1.as_number(), 1.0);
+  EXPECT_EQ(d1.as_number(), 1.0);
 
   const Value e1 = wb.sheet(0).resolve_cell_value(0U, 4U);
   ASSERT_TRUE(e1.is_number());
-  EXPECT_DOUBLE_EQ(e1.as_number(), 2.0);
+  EXPECT_EQ(e1.as_number(), 2.0);
 
   const Value d2 = wb.sheet(0).resolve_cell_value(1U, 3U);
   ASSERT_TRUE(d2.is_number());
-  EXPECT_DOUBLE_EQ(d2.as_number(), 3.0);
+  EXPECT_EQ(d2.as_number(), 3.0);
 
   const Value e2 = wb.sheet(0).resolve_cell_value(1U, 4U);
   ASSERT_TRUE(e2.is_number());
-  EXPECT_DOUBLE_EQ(e2.as_number(), 4.0);
+  EXPECT_EQ(e2.as_number(), 4.0);
 
   // Spill region must be registered.
   EXPECT_NE(wb.sheet(0).spill_region_at_anchor(0U, 3U), nullptr);
@@ -1019,11 +1019,11 @@ TEST(SpillCollision, SpillIntoTableDataCellCollides) {
   // The table's existing data at C3 and C4 must be preserved.
   const Value c3 = StoredValue(wb, 0U, 2U, 2U);
   ASSERT_TRUE(c3.is_number()) << "C3 expected to retain table value 20; kind=" << static_cast<int>(c3.kind());
-  EXPECT_DOUBLE_EQ(c3.as_number(), 20.0);
+  EXPECT_EQ(c3.as_number(), 20.0);
 
   const Value c4 = StoredValue(wb, 0U, 3U, 2U);
   ASSERT_TRUE(c4.is_number()) << "C4 expected to retain table value 30; kind=" << static_cast<int>(c4.kind());
-  EXPECT_DOUBLE_EQ(c4.as_number(), 30.0);
+  EXPECT_EQ(c4.as_number(), 30.0);
 
   // No spill region committed at the anchor.
   EXPECT_EQ(wb.sheet(0).spill_region_at_anchor(2U, 1U), nullptr);
@@ -1076,15 +1076,15 @@ TEST(SpillCollision, SpillAtTableEdgeJustFitsNoCollision) {
 
   const Value d1 = wb.sheet(0).resolve_cell_value(0U, 3U);
   ASSERT_TRUE(d1.is_number()) << "D1 expected to spill cleanly; kind=" << static_cast<int>(d1.kind());
-  EXPECT_DOUBLE_EQ(d1.as_number(), 1.0);
+  EXPECT_EQ(d1.as_number(), 1.0);
 
   const Value d2 = wb.sheet(0).resolve_cell_value(1U, 3U);
   ASSERT_TRUE(d2.is_number());
-  EXPECT_DOUBLE_EQ(d2.as_number(), 2.0);
+  EXPECT_EQ(d2.as_number(), 2.0);
 
   const Value d3 = wb.sheet(0).resolve_cell_value(2U, 3U);
   ASSERT_TRUE(d3.is_number());
-  EXPECT_DOUBLE_EQ(d3.as_number(), 3.0);
+  EXPECT_EQ(d3.as_number(), 3.0);
 
   EXPECT_NE(wb.sheet(0).spill_region_at_anchor(0U, 3U), nullptr);
 }
@@ -1133,7 +1133,7 @@ TEST(SpillCollision, AddMergeRejectsOutOfGridRangeWithoutMutation) {
   EXPECT_EQ(after[0].anchor_col, before[0].anchor_col);
   EXPECT_EQ(after[0].rows, before[0].rows);
   EXPECT_EQ(after[0].cols, before[0].cols);
-  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(0U, 0U).as_number(), 1.0);
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(0U, 0U).as_number(), 1.0);
 }
 
 TEST(SpillCollision, RemoveMergeNormalizesReversedQueryAndWakesBlockedSpill) {
@@ -1153,7 +1153,7 @@ TEST(SpillCollision, RemoveMergeNormalizesReversedQueryAndWakesBlockedSpill) {
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   const Value b3 = wb.sheet(0).resolve_cell_value(2U, 1U);
   ASSERT_TRUE(b3.is_number());
-  EXPECT_DOUBLE_EQ(b3.as_number(), 6.0);
+  EXPECT_EQ(b3.as_number(), 6.0);
   EXPECT_TRUE(wb.sheet(0).blocked_spill_anchors().empty());
 }
 
@@ -1195,10 +1195,10 @@ TEST(SpillCollision, DistantRowAndColumnEditsRestoreCommittedSpills) {
       ASSERT_TRUE(b1.is_number());
       ASSERT_TRUE(a2.is_number());
       ASSERT_TRUE(b2.is_number());
-      EXPECT_DOUBLE_EQ(a1.as_number(), 1.0);
-      EXPECT_DOUBLE_EQ(b1.as_number(), 2.0);
-      EXPECT_DOUBLE_EQ(a2.as_number(), 3.0);
-      EXPECT_DOUBLE_EQ(b2.as_number(), 4.0);
+      EXPECT_EQ(a1.as_number(), 1.0);
+      EXPECT_EQ(b1.as_number(), 2.0);
+      EXPECT_EQ(a2.as_number(), 3.0);
+      EXPECT_EQ(b2.as_number(), 4.0);
     }
   }
 }

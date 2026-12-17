@@ -14,7 +14,7 @@ TEST(DateTimeNormalization, ZeroDayRewindsAcrossMarchInBothEpochs) {
   EXPECT_EQ(days_from_civil(2024, 3, 0), days_from_civil(2024, 2, 29));
   EXPECT_EQ(days_from_civil(2023, 3, 0), days_from_civil(2023, 2, 28));
   for (bool date1904 : {false, true}) {
-    EXPECT_DOUBLE_EQ(serial_from_ymd(2024, 3, 0, date1904), serial_from_ymd(2024, 2, 29, date1904));
+    EXPECT_EQ(serial_from_ymd(2024, 3, 0, date1904), serial_from_ymd(2024, 2, 29, date1904));
   }
 }
 
@@ -23,7 +23,7 @@ TEST(DateTimeNormalization, MonthOverflowUsesCalendarMonthLengths) {
   EXPECT_EQ(days_from_civil(2024, 0, 1), days_from_civil(2023, 12, 1));
   EXPECT_EQ(days_from_civil(2024, 25, 1), days_from_civil(2026, 1, 1));
   for (bool date1904 : {false, true}) {
-    EXPECT_DOUBLE_EQ(serial_from_ymd(2023, 15, 1, date1904), serial_from_ymd(2024, 3, 1, date1904));
+    EXPECT_EQ(serial_from_ymd(2023, 15, 1, date1904), serial_from_ymd(2024, 3, 1, date1904));
   }
 }
 

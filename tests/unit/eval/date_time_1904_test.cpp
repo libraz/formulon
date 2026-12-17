@@ -16,22 +16,22 @@ TEST(DateTime1904, SerialDiffersBy1462FromDefault) {
   // DATE(2020, 1, 1): 43831 in the 1900 system, 42369 in the 1904 system.
   const double s1900 = serial_from_ymd(2020, 1, 1, /*date1904=*/false);
   const double s1904 = serial_from_ymd(2020, 1, 1, /*date1904=*/true);
-  EXPECT_DOUBLE_EQ(s1900, 43831.0);
-  EXPECT_DOUBLE_EQ(s1904, 42369.0);
-  EXPECT_DOUBLE_EQ(s1900 - s1904, 1462.0);
+  EXPECT_EQ(s1900, 43831.0);
+  EXPECT_EQ(s1904, 42369.0);
+  EXPECT_EQ(s1900 - s1904, 1462.0);
 }
 
 TEST(DateTime1904, EpochAnchorIsJan1904) {
   // 1904-01-01 is serial 0 in the 1904 system and serial 1462 in 1900.
-  EXPECT_DOUBLE_EQ(serial_from_ymd(1904, 1, 1, /*date1904=*/true), 0.0);
-  EXPECT_DOUBLE_EQ(serial_from_ymd(1904, 1, 1, /*date1904=*/false), 1462.0);
+  EXPECT_EQ(serial_from_ymd(1904, 1, 1, /*date1904=*/true), 0.0);
+  EXPECT_EQ(serial_from_ymd(1904, 1, 1, /*date1904=*/false), 1462.0);
 }
 
 TEST(DateTime1904, RoundTripsThroughYmd) {
   for (int serial : {0, 1, 100, 1000, 42369, 50000}) {
     const YMD ymd = ymd_from_serial(static_cast<double>(serial), /*date1904=*/true);
     const double back = serial_from_ymd(ymd.y, ymd.m, ymd.d, /*date1904=*/true);
-    EXPECT_DOUBLE_EQ(back, static_cast<double>(serial)) << "serial=" << serial;
+    EXPECT_EQ(back, static_cast<double>(serial)) << "serial=" << serial;
   }
 }
 
@@ -58,12 +58,12 @@ TEST(DateTime1904, NoGhostLeapDay) {
 TEST(DateTime1904, DefaultSystemUnaffected) {
   // The default (1900) behaviour, including the ghost day, must be
   // unchanged by the added parameter.
-  EXPECT_DOUBLE_EQ(serial_from_ymd(1900, 2, 29), 60.0);
+  EXPECT_EQ(serial_from_ymd(1900, 2, 29), 60.0);
   const YMD ghost = ymd_from_serial(60.0);
   EXPECT_EQ(ghost.y, 1900);
   EXPECT_EQ(ghost.m, 2u);
   EXPECT_EQ(ghost.d, 29u);
-  EXPECT_DOUBLE_EQ(serial_from_ymd(2020, 1, 1), 43831.0);
+  EXPECT_EQ(serial_from_ymd(2020, 1, 1), 43831.0);
 }
 
 TEST(DateTime, Legacy1900YmdAliasesSerialZero) {

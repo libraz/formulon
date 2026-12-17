@@ -261,15 +261,15 @@ void ExpectEveryKind(const FilterCopy& got) {
   EXPECT_EQ(top.record.kind, 3);
   EXPECT_EQ(top.record.top, 0);
   EXPECT_EQ(top.record.percent, 1);
-  EXPECT_DOUBLE_EQ(top.record.top_val, 25.0);
+  EXPECT_EQ(top.record.top_val, 25.0);
   EXPECT_EQ(top.record.has_filter_val, 1);
-  EXPECT_DOUBLE_EQ(top.record.filter_val, 3.5);
+  EXPECT_EQ(top.record.filter_val, 3.5);
 
   const ColumnCopy& dynamic = got.columns[3];
   EXPECT_EQ(dynamic.record.kind, 4);
   EXPECT_EQ(dynamic.record.dynamic_type, 1);
   EXPECT_EQ(dynamic.record.has_dyn_val, 1);
-  EXPECT_DOUBLE_EQ(dynamic.record.dyn_val, 12.5);
+  EXPECT_EQ(dynamic.record.dyn_val, 12.5);
   EXPECT_EQ(dynamic.record.has_dyn_max_val, 0);
 
   const ColumnCopy& color = got.columns[4];

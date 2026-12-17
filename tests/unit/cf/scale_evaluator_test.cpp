@@ -317,9 +317,9 @@ TEST(CFEvaluator, ColorScalePercentCfvoInterpolatesAcrossExtremeFinitePopulation
 
 TEST(CFEvaluator, PercentileInterpolationHandlesExtremeFiniteEndpoints) {
   const std::vector<double> sorted{-9e307, 9e307};
-  EXPECT_DOUBLE_EQ(helpers::percentile_inc(sorted, 0.0), -9e307);
-  EXPECT_DOUBLE_EQ(helpers::percentile_inc(sorted, 0.5), 0.0);
-  EXPECT_DOUBLE_EQ(helpers::percentile_inc(sorted, 1.0), 9e307);
+  EXPECT_EQ(helpers::percentile_inc(sorted, 0.0), -9e307);
+  EXPECT_EQ(helpers::percentile_inc(sorted, 0.5), 0.0);
+  EXPECT_EQ(helpers::percentile_inc(sorted, 1.0), 9e307);
 }
 
 TEST(CFEvaluator, ColorScaleNonNumericCellDoesNotResolve) {
@@ -519,7 +519,7 @@ TEST(CFEvaluator, DataBarConstantPopulationIsFullLength) {
 
   auto render = scales::resolve_data_bar(rule, Value::number(42.0), context);
   ASSERT_TRUE(render.has_value());
-  EXPECT_DOUBLE_EQ(render->length_pct, 90.0);
+  EXPECT_EQ(render->length_pct, 90.0);
 }
 
 DataBarSpec MakeDataBarSpec(CfValueObject min_cfvo, CfValueObject max_cfvo, Color fill = RGB(0, 128, 255),
@@ -556,15 +556,15 @@ TEST(CFEvaluator, DataBarLengthIsLinearBetweenMinAndMax) {
   CFMatch lo = make_match(r, Value::number(10.0), ctx);
   ASSERT_TRUE(lo.data_bar_render.has_value());
   EXPECT_EQ(lo.kind, CFMatchKind::DataBar);
-  EXPECT_DOUBLE_EQ(lo.data_bar_render->length_pct, 0.0);
+  EXPECT_EQ(lo.data_bar_render->length_pct, 0.0);
 
   CFMatch hi = make_match(r, Value::number(50.0), ctx);
   ASSERT_TRUE(hi.data_bar_render.has_value());
-  EXPECT_DOUBLE_EQ(hi.data_bar_render->length_pct, 100.0);
+  EXPECT_EQ(hi.data_bar_render->length_pct, 100.0);
 
   CFMatch mid = make_match(r, Value::number(30.0), ctx);
   ASSERT_TRUE(mid.data_bar_render.has_value());
-  EXPECT_DOUBLE_EQ(mid.data_bar_render->length_pct, 50.0);
+  EXPECT_EQ(mid.data_bar_render->length_pct, 50.0);
 }
 
 TEST(CFEvaluator, DataBarExtremeFiniteThresholdsKeepHalfLengthAndAxis) {
@@ -579,18 +579,18 @@ TEST(CFEvaluator, DataBarExtremeFiniteThresholdsKeepHalfLengthAndAxis) {
 
   CFMatch mid = make_match(r, Value::number(0.0), ctx);
   ASSERT_TRUE(mid.data_bar_render.has_value());
-  EXPECT_DOUBLE_EQ(mid.data_bar_render->length_pct, 0.0);
-  EXPECT_DOUBLE_EQ(mid.data_bar_render->axis_position_pct, 50.0);
+  EXPECT_EQ(mid.data_bar_render->length_pct, 0.0);
+  EXPECT_EQ(mid.data_bar_render->axis_position_pct, 50.0);
 
   r.data_bar->axis_position = DataBarAxisPosition::Middle;
   CFMatch middle_axis = make_match(r, Value::number(0.0), ctx);
   ASSERT_TRUE(middle_axis.data_bar_render.has_value());
-  EXPECT_DOUBLE_EQ(middle_axis.data_bar_render->length_pct, 50.0);
+  EXPECT_EQ(middle_axis.data_bar_render->length_pct, 50.0);
 
   r.data_bar->axis_position = DataBarAxisPosition::None;
   CFMatch no_axis = make_match(r, Value::number(0.0), ctx);
   ASSERT_TRUE(no_axis.data_bar_render.has_value());
-  EXPECT_DOUBLE_EQ(no_axis.data_bar_render->length_pct, 50.0);
+  EXPECT_EQ(no_axis.data_bar_render->length_pct, 50.0);
 }
 
 TEST(CFEvaluator, DataBarPercentCfvosInterpolateAcrossExtremeFinitePopulation) {
@@ -606,7 +606,7 @@ TEST(CFEvaluator, DataBarPercentCfvosInterpolateAcrossExtremeFinitePopulation) {
 
   CFMatch mid = make_match(r, Value::number(0.0), SqrefContext(harness, sqref));
   ASSERT_TRUE(mid.data_bar_render.has_value());
-  EXPECT_DOUBLE_EQ(mid.data_bar_render->length_pct, 50.0);
+  EXPECT_EQ(mid.data_bar_render->length_pct, 50.0);
 }
 
 TEST(CFEvaluator, DataBarClampsValuesOutsideThresholdRange) {
@@ -619,11 +619,11 @@ TEST(CFEvaluator, DataBarClampsValuesOutsideThresholdRange) {
 
   CFMatch below = make_match(r, Value::number(-100.0), ctx);
   ASSERT_TRUE(below.data_bar_render.has_value());
-  EXPECT_DOUBLE_EQ(below.data_bar_render->length_pct, 0.0);
+  EXPECT_EQ(below.data_bar_render->length_pct, 0.0);
 
   CFMatch above = make_match(r, Value::number(1000.0), ctx);
   ASSERT_TRUE(above.data_bar_render.has_value());
-  EXPECT_DOUBLE_EQ(above.data_bar_render->length_pct, 100.0);
+  EXPECT_EQ(above.data_bar_render->length_pct, 100.0);
 }
 
 TEST(CFEvaluator, DataBarMinAndMaxLengthAreApplied) {
@@ -639,15 +639,15 @@ TEST(CFEvaluator, DataBarMinAndMaxLengthAreApplied) {
 
   CFMatch lo = make_match(r, Value::number(10.0), ctx);
   ASSERT_TRUE(lo.data_bar_render.has_value());
-  EXPECT_DOUBLE_EQ(lo.data_bar_render->length_pct, 10.0);
+  EXPECT_EQ(lo.data_bar_render->length_pct, 10.0);
 
   CFMatch mid = make_match(r, Value::number(30.0), ctx);
   ASSERT_TRUE(mid.data_bar_render.has_value());
-  EXPECT_DOUBLE_EQ(mid.data_bar_render->length_pct, 50.0);
+  EXPECT_EQ(mid.data_bar_render->length_pct, 50.0);
 
   CFMatch hi = make_match(r, Value::number(50.0), ctx);
   ASSERT_TRUE(hi.data_bar_render.has_value());
-  EXPECT_DOUBLE_EQ(hi.data_bar_render->length_pct, 90.0);
+  EXPECT_EQ(hi.data_bar_render->length_pct, 90.0);
 }
 
 TEST(CFEvaluator, DataBarAutomaticAxisAtZeroForAllNonNegativePopulation) {
@@ -661,7 +661,7 @@ TEST(CFEvaluator, DataBarAutomaticAxisAtZeroForAllNonNegativePopulation) {
 
   CFMatch match = make_match(r, Value::number(30.0), ctx);
   ASSERT_TRUE(match.data_bar_render.has_value());
-  EXPECT_DOUBLE_EQ(match.data_bar_render->axis_position_pct, 0.0);
+  EXPECT_EQ(match.data_bar_render->axis_position_pct, 0.0);
   EXPECT_FALSE(match.data_bar_render->is_negative);
 }
 
@@ -677,7 +677,7 @@ TEST(CFEvaluator, DataBarAutomaticAxisAtHundredForAllNegativePopulation) {
 
   CFMatch match = make_match(r, Value::number(-30.0), ctx);
   ASSERT_TRUE(match.data_bar_render.has_value());
-  EXPECT_DOUBLE_EQ(match.data_bar_render->axis_position_pct, 100.0);
+  EXPECT_EQ(match.data_bar_render->axis_position_pct, 100.0);
   EXPECT_TRUE(match.data_bar_render->is_negative);
 }
 
@@ -695,7 +695,7 @@ TEST(CFEvaluator, DataBarAutomaticAxisProportionalForMixedSignPopulation) {
 
   CFMatch match = make_match(r, Value::number(10.0), ctx);
   ASSERT_TRUE(match.data_bar_render.has_value());
-  EXPECT_DOUBLE_EQ(match.data_bar_render->axis_position_pct, 30.0);
+  EXPECT_EQ(match.data_bar_render->axis_position_pct, 30.0);
 }
 
 TEST(CFEvaluator, DataBarMixedSignLengthSplitsAtAxisInsteadOfWholeRangeLinear) {
@@ -727,25 +727,25 @@ TEST(CFEvaluator, DataBarMixedSignLengthSplitsAtAxisInsteadOfWholeRangeLinear) {
   // Most-negative value: full-length bar on the negative side.
   CFMatch most_negative = make_match(r, Value::number(-50.0), ctx);
   ASSERT_TRUE(most_negative.data_bar_render.has_value());
-  EXPECT_DOUBLE_EQ(most_negative.data_bar_render->length_pct, 100.0);
+  EXPECT_EQ(most_negative.data_bar_render->length_pct, 100.0);
   EXPECT_TRUE(most_negative.data_bar_render->is_negative);
 
   // -10 is 20% of the way from 0 to min (-50): a short negative bar.
   CFMatch small_negative = make_match(r, Value::number(-10.0), ctx);
   ASSERT_TRUE(small_negative.data_bar_render.has_value());
-  EXPECT_DOUBLE_EQ(small_negative.data_bar_render->length_pct, 20.0);
+  EXPECT_EQ(small_negative.data_bar_render->length_pct, 20.0);
   EXPECT_TRUE(small_negative.data_bar_render->is_negative);
 
   // 20 is 20% of the way from 0 to max (100): a short positive bar.
   CFMatch small_positive = make_match(r, Value::number(20.0), ctx);
   ASSERT_TRUE(small_positive.data_bar_render.has_value());
-  EXPECT_DOUBLE_EQ(small_positive.data_bar_render->length_pct, 20.0);
+  EXPECT_EQ(small_positive.data_bar_render->length_pct, 20.0);
   EXPECT_FALSE(small_positive.data_bar_render->is_negative);
 
   // Most-positive value (= max): full-length bar on the positive side.
   CFMatch most_positive = make_match(r, Value::number(100.0), ctx);
   ASSERT_TRUE(most_positive.data_bar_render.has_value());
-  EXPECT_DOUBLE_EQ(most_positive.data_bar_render->length_pct, 100.0);
+  EXPECT_EQ(most_positive.data_bar_render->length_pct, 100.0);
   EXPECT_FALSE(most_positive.data_bar_render->is_negative);
 }
 
@@ -764,7 +764,7 @@ TEST(CFEvaluator, DataBarAllPositiveDataKeepsWholeRangeLinearLength) {
 
   CFMatch mid = make_match(r, Value::number(30.0), ctx);
   ASSERT_TRUE(mid.data_bar_render.has_value());
-  EXPECT_DOUBLE_EQ(mid.data_bar_render->length_pct, 50.0);
+  EXPECT_EQ(mid.data_bar_render->length_pct, 50.0);
 }
 
 TEST(CFEvaluator, DataBarMiddleAxisIsAlwaysFifty) {
@@ -777,7 +777,7 @@ TEST(CFEvaluator, DataBarMiddleAxisIsAlwaysFifty) {
 
   CFMatch match = make_match(r, Value::number(30.0), ctx);
   ASSERT_TRUE(match.data_bar_render.has_value());
-  EXPECT_DOUBLE_EQ(match.data_bar_render->axis_position_pct, 50.0);
+  EXPECT_EQ(match.data_bar_render->axis_position_pct, 50.0);
 }
 
 TEST(CFEvaluator, DataBarNoneAxisIsZero) {
@@ -790,7 +790,7 @@ TEST(CFEvaluator, DataBarNoneAxisIsZero) {
 
   CFMatch match = make_match(r, Value::number(30.0), ctx);
   ASSERT_TRUE(match.data_bar_render.has_value());
-  EXPECT_DOUBLE_EQ(match.data_bar_render->axis_position_pct, 0.0);
+  EXPECT_EQ(match.data_bar_render->axis_position_pct, 0.0);
 }
 
 TEST(CFEvaluator, DataBarNoneAxisMapsMixedSignDataAcrossTheWholeSpan) {
@@ -810,14 +810,14 @@ TEST(CFEvaluator, DataBarNoneAxisMapsMixedSignDataAcrossTheWholeSpan) {
 
   const CFMatch lowest = make_match(r, Value::number(-50.0), ctx);
   ASSERT_TRUE(lowest.data_bar_render.has_value());
-  EXPECT_DOUBLE_EQ(lowest.data_bar_render->axis_position_pct, 0.0);
-  EXPECT_DOUBLE_EQ(lowest.data_bar_render->length_pct, 10.0);
+  EXPECT_EQ(lowest.data_bar_render->axis_position_pct, 0.0);
+  EXPECT_EQ(lowest.data_bar_render->length_pct, 10.0);
   const CFMatch zero = make_match(r, Value::number(0.0), ctx);
   ASSERT_TRUE(zero.data_bar_render.has_value());
-  EXPECT_DOUBLE_EQ(zero.data_bar_render->length_pct, 10.0 + 80.0 * 50.0 / 150.0);
+  EXPECT_EQ(zero.data_bar_render->length_pct, 36.666666666666664);
   const CFMatch highest = make_match(r, Value::number(100.0), ctx);
   ASSERT_TRUE(highest.data_bar_render.has_value());
-  EXPECT_DOUBLE_EQ(highest.data_bar_render->length_pct, 90.0);
+  EXPECT_EQ(highest.data_bar_render->length_pct, 90.0);
 }
 
 TEST(CFEvaluator, DataBarSelectsNegativeFillForNegativeValues) {
@@ -854,7 +854,7 @@ TEST(CFEvaluator, DataBarNumberCfvosUseLiteralThresholds) {
 
   CFMatch match = make_match(r, Value::number(50.0), ctx);
   ASSERT_TRUE(match.data_bar_render.has_value());
-  EXPECT_DOUBLE_EQ(match.data_bar_render->length_pct, 50.0);
+  EXPECT_EQ(match.data_bar_render->length_pct, 50.0);
 }
 
 TEST(CFEvaluator, DataBarNonNumericCellDoesNotResolve) {
@@ -886,7 +886,7 @@ TEST(CFEvaluator, DataBarDegenerateRangeUsesFullLength) {
   EXPECT_TRUE(match_rule(r, Value::number(7.0), ctx));
   CFMatch match = make_match(r, Value::number(7.0), ctx);
   ASSERT_TRUE(match.data_bar_render.has_value());
-  EXPECT_DOUBLE_EQ(match.data_bar_render->length_pct, 100.0);
+  EXPECT_EQ(match.data_bar_render->length_pct, 100.0);
 }
 
 TEST(CFEvaluator, DataBarValueOnlyOverloadStillReturnsFalse) {

@@ -77,19 +77,19 @@ TEST(BuiltinsStatsARegistry, ACoerceFlagOnAVariantsOnly) {
 TEST(BuiltinsAverageA, NumericOnlyMatchesAverage) {
   const Value v = EvalSource("=AVERAGEA(1,2,3,4,5)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsAverageA, DirectTrueCountsAsOne) {
   const Value v = EvalSource("=AVERAGEA(1, TRUE, 3)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), (1.0 + 1.0 + 3.0) / 3.0);
+  EXPECT_EQ(v.as_number(), (1.0 + 1.0 + 3.0) / 3.0);
 }
 
 TEST(BuiltinsAverageA, DirectFalseCountsAsZero) {
   const Value v = EvalSource("=AVERAGEA(1, FALSE, 5)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), (1.0 + 0.0 + 5.0) / 3.0);
+  EXPECT_EQ(v.as_number(), (1.0 + 0.0 + 5.0) / 3.0);
 }
 
 TEST(BuiltinsAverageA, RangeTextCountsAsZero) {
@@ -99,7 +99,7 @@ TEST(BuiltinsAverageA, RangeTextCountsAsZero) {
   wb.sheet(0).set_cell_value(2, 0, Value::number(3.0));
   const Value v = EvalSourceIn("=AVERAGEA(A1:A3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), (1.0 + 0.0 + 3.0) / 3.0);
+  EXPECT_EQ(v.as_number(), (1.0 + 0.0 + 3.0) / 3.0);
 }
 
 TEST(BuiltinsAverageA, RangeBoolCountsAsZeroOne) {
@@ -109,7 +109,7 @@ TEST(BuiltinsAverageA, RangeBoolCountsAsZeroOne) {
   wb.sheet(0).set_cell_value(2, 0, Value::boolean(false));
   const Value v = EvalSourceIn("=AVERAGEA(A1:A3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), (1.0 + 1.0 + 0.0) / 3.0);
+  EXPECT_EQ(v.as_number(), (1.0 + 1.0 + 0.0) / 3.0);
 }
 
 TEST(BuiltinsAverageA, RangeBlankIsSkipped) {
@@ -119,7 +119,7 @@ TEST(BuiltinsAverageA, RangeBlankIsSkipped) {
   wb.sheet(0).set_cell_value(2, 0, Value::number(5.0));
   const Value v = EvalSourceIn("=AVERAGEA(A1:A3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), (1.0 + 5.0) / 2.0);
+  EXPECT_EQ(v.as_number(), (1.0 + 5.0) / 2.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -134,7 +134,7 @@ TEST(BuiltinsMaxA, RangeTextCountsAsZero) {
   wb.sheet(0).set_cell_value(2, 0, Value::number(-2.0));
   const Value v = EvalSourceIn("=MAXA(A1:A3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsMaxA, RangeTrueBeatsHalf) {
@@ -143,7 +143,7 @@ TEST(BuiltinsMaxA, RangeTrueBeatsHalf) {
   wb.sheet(0).set_cell_value(1, 0, Value::boolean(true));
   const Value v = EvalSourceIn("=MAXA(A1:A2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsMinA, RangeTextCountsAsZero) {
@@ -154,7 +154,7 @@ TEST(BuiltinsMinA, RangeTextCountsAsZero) {
   wb.sheet(0).set_cell_value(2, 0, Value::number(3.0));
   const Value v = EvalSourceIn("=MINA(A1:A3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsMinA, EmptyArityIsZero) {
@@ -162,7 +162,7 @@ TEST(BuiltinsMinA, EmptyArityIsZero) {
   Workbook wb = Workbook::create();
   const Value v = EvalSourceIn("=MINA(A1:A3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -179,7 +179,7 @@ TEST(BuiltinsVarA, SampleVarianceWithBoolAndText) {
   wb.sheet(0).set_cell_value(3, 0, Value::number(4.0));
   const Value v = EvalSourceIn("=VARA(A1:A4)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsVarA, SampleRequiresAtLeastTwo) {
@@ -200,7 +200,7 @@ TEST(BuiltinsVarPA, PopulationVarianceWithBoolAndText) {
   wb.sheet(0).set_cell_value(3, 0, Value::number(4.0));
   const Value v = EvalSourceIn("=VARPA(A1:A4)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.25);
+  EXPECT_EQ(v.as_number(), 2.25);
 }
 
 TEST(BuiltinsStdevA, SqrtOfVara) {
@@ -211,7 +211,7 @@ TEST(BuiltinsStdevA, SqrtOfVara) {
   wb.sheet(0).set_cell_value(3, 0, Value::number(4.0));
   const Value v = EvalSourceIn("=STDEVA(A1:A4)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), std::sqrt(3.0));
+  EXPECT_EQ(v.as_number(), std::sqrt(3.0));
 }
 
 TEST(BuiltinsStdevPA, SqrtOfVarpa) {
@@ -222,7 +222,7 @@ TEST(BuiltinsStdevPA, SqrtOfVarpa) {
   wb.sheet(0).set_cell_value(3, 0, Value::number(4.0));
   const Value v = EvalSourceIn("=STDEVPA(A1:A4)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), std::sqrt(2.25));
+  EXPECT_EQ(v.as_number(), std::sqrt(2.25));
 }
 
 TEST(BuiltinsStatsAExtreme, EqualLargeRangeOverflowIsNumError) {
@@ -247,7 +247,7 @@ TEST(BuiltinsLegacyVarP, MatchesVarP) {
   const Value b = EvalSource("=VAR.P(1,2,3,4,5)");
   ASSERT_TRUE(a.is_number());
   ASSERT_TRUE(b.is_number());
-  EXPECT_DOUBLE_EQ(a.as_number(), b.as_number());
+  EXPECT_EQ(a.as_number(), b.as_number());
 }
 
 TEST(BuiltinsLegacyStdevP, MatchesStdevP) {
@@ -255,7 +255,7 @@ TEST(BuiltinsLegacyStdevP, MatchesStdevP) {
   const Value b = EvalSource("=STDEV.P(1,2,3,4,5)");
   ASSERT_TRUE(a.is_number());
   ASSERT_TRUE(b.is_number());
-  EXPECT_DOUBLE_EQ(a.as_number(), b.as_number());
+  EXPECT_EQ(a.as_number(), b.as_number());
 }
 
 TEST(BuiltinsLegacyVarP, SkipsRangeText) {
@@ -268,7 +268,7 @@ TEST(BuiltinsLegacyVarP, SkipsRangeText) {
   const Value modern = EvalSourceIn("=VAR.P(A1:A3)", wb, wb.sheet(0));
   ASSERT_TRUE(legacy.is_number());
   ASSERT_TRUE(modern.is_number());
-  EXPECT_DOUBLE_EQ(legacy.as_number(), modern.as_number());
+  EXPECT_EQ(legacy.as_number(), modern.as_number());
 }
 
 }  // namespace

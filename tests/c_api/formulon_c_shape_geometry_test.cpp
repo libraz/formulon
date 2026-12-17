@@ -439,7 +439,7 @@ void ExpectSameTextKeys(const fm_shape_info_t& before, const fm_shape_info_t& af
   EXPECT_EQ(after.has_text_inset_right_pt, before.has_text_inset_right_pt);
   EXPECT_EQ(after.has_text_inset_bottom_pt, before.has_text_inset_bottom_pt);
   EXPECT_EQ(after.has_font_size_pt, before.has_font_size_pt);
-  EXPECT_DOUBLE_EQ(after.font_size_pt, before.font_size_pt);
+  EXPECT_EQ(after.font_size_pt, before.font_size_pt);
   EXPECT_EQ(after.font_color.base.kind, before.font_color.base.kind);
 }
 
@@ -468,15 +468,15 @@ TEST(FormulonCApiShapeTextKeys, AddStatesAllKeysAndReadsThemBack) {
     EXPECT_EQ(info.text_anchor, FM_SHAPE_TEXT_ANCHOR_CENTER);
     EXPECT_EQ(info.text_align, FM_SHAPE_TEXT_ALIGN_RIGHT);
     EXPECT_EQ(info.has_text_inset_left_pt, 1);
-    EXPECT_DOUBLE_EQ(info.text_inset_left_pt, 1.5);
+    EXPECT_EQ(info.text_inset_left_pt, 1.5);
     EXPECT_EQ(info.has_text_inset_top_pt, 1);
-    EXPECT_DOUBLE_EQ(info.text_inset_top_pt, 2.5);
+    EXPECT_EQ(info.text_inset_top_pt, 2.5);
     EXPECT_EQ(info.has_text_inset_right_pt, 1);
-    EXPECT_DOUBLE_EQ(info.text_inset_right_pt, 3.5);
+    EXPECT_EQ(info.text_inset_right_pt, 3.5);
     EXPECT_EQ(info.has_text_inset_bottom_pt, 1);
-    EXPECT_DOUBLE_EQ(info.text_inset_bottom_pt, 4.5);
+    EXPECT_EQ(info.text_inset_bottom_pt, 4.5);
     EXPECT_EQ(info.has_font_size_pt, 1);
-    EXPECT_DOUBLE_EQ(info.font_size_pt, 14.0);
+    EXPECT_EQ(info.font_size_pt, 14.0);
     EXPECT_EQ(info.font_color.base.kind, FM_COLOR_KIND_RGB);
     EXPECT_EQ(info.font_color.base.argb & 0xFFFFFFU, 0x112233U);
   }
@@ -494,15 +494,15 @@ TEST(FormulonCApiShapeTextKeys, UpdateSetsEachKeyAndClearRemovesIt) {
   fm_shape_info_t info = ReadShape(wb.handle, id);
   EXPECT_EQ(info.text_anchor, FM_SHAPE_TEXT_ANCHOR_BOTTOM);
   EXPECT_EQ(info.text_align, FM_SHAPE_TEXT_ALIGN_CENTER);
-  EXPECT_DOUBLE_EQ(info.text_inset_left_pt, 5.0);
-  EXPECT_DOUBLE_EQ(info.text_inset_top_pt, 6.0);
-  EXPECT_DOUBLE_EQ(info.text_inset_right_pt, 7.0);
-  EXPECT_DOUBLE_EQ(info.text_inset_bottom_pt, 8.0);
+  EXPECT_EQ(info.text_inset_left_pt, 5.0);
+  EXPECT_EQ(info.text_inset_top_pt, 6.0);
+  EXPECT_EQ(info.text_inset_right_pt, 7.0);
+  EXPECT_EQ(info.text_inset_bottom_pt, 8.0);
   EXPECT_EQ(info.has_text_inset_left_pt + info.has_text_inset_top_pt + info.has_text_inset_right_pt +
                 info.has_text_inset_bottom_pt,
             4);
   EXPECT_EQ(info.has_font_size_pt, 1);
-  EXPECT_DOUBLE_EQ(info.font_size_pt, 20.0);
+  EXPECT_EQ(info.font_size_pt, 20.0);
   EXPECT_EQ(info.font_color.base.kind, FM_COLOR_KIND_THEME);
   EXPECT_EQ(info.font_color.base.theme, 4U);
 
@@ -514,7 +514,7 @@ TEST(FormulonCApiShapeTextKeys, UpdateSetsEachKeyAndClearRemovesIt) {
   info = ReadShape(wb.handle, id);
   EXPECT_EQ(info.text_anchor, FM_SHAPE_TEXT_ANCHOR_JUSTIFY);
   EXPECT_EQ(info.text_align, FM_SHAPE_TEXT_ALIGN_CENTER);
-  EXPECT_DOUBLE_EQ(info.font_size_pt, 20.0);
+  EXPECT_EQ(info.font_size_pt, 20.0);
 
   const fm_shape_patch_t clear = TextKeysClearPatch();
   ASSERT_EQ(Patch(wb.handle, id, clear), FM_STATUS_OK) << fm_get_last_error_message();
@@ -590,7 +590,7 @@ TEST(FormulonCApiShapeTextKeys, NumbersAreCheckedByTheEngine) {
   size.font_size_pt_op = FM_PATCH_OP_SET;
   size.font_size_pt = 10.557;
   ASSERT_EQ(Patch(wb.handle, id, size), FM_STATUS_OK) << fm_get_last_error_message();
-  EXPECT_DOUBLE_EQ(ReadShape(wb.handle, id).font_size_pt, 10.56);
+  EXPECT_EQ(ReadShape(wb.handle, id).font_size_pt, 10.56);
 
   fm_shape_patch_t negative = FM_STRUCT_INIT(fm_shape_patch_t);
   negative.text_inset_left_pt_op = FM_PATCH_OP_SET;
@@ -598,7 +598,7 @@ TEST(FormulonCApiShapeTextKeys, NumbersAreCheckedByTheEngine) {
   ASSERT_EQ(Patch(wb.handle, id, negative), FM_STATUS_OK) << fm_get_last_error_message();
   const fm_shape_info_t info = ReadShape(wb.handle, id);
   EXPECT_EQ(info.has_text_inset_left_pt, 1);
-  EXPECT_DOUBLE_EQ(info.text_inset_left_pt, -1.0);
+  EXPECT_EQ(info.text_inset_left_pt, -1.0);
 
   fm_shape_patch_t nan = FM_STRUCT_INIT(fm_shape_patch_t);
   nan.text_inset_bottom_pt_op = FM_PATCH_OP_SET;
@@ -683,7 +683,7 @@ TEST(FormulonCApiShapeTextKeys, ExcelSavedValuesRead) {
   EXPECT_EQ(info.text_anchor, FM_SHAPE_TEXT_ANCHOR_TOP);
   EXPECT_EQ(info.text_align, FM_SHAPE_TEXT_ALIGN_LEFT);
   EXPECT_EQ(info.has_font_size_pt, 1);
-  EXPECT_DOUBLE_EQ(info.font_size_pt, 11.0);
+  EXPECT_EQ(info.font_size_pt, 11.0);
   EXPECT_EQ(info.font_color.base.kind, FM_COLOR_KIND_NONE);
   EXPECT_EQ(info.has_text_inset_left_pt, 0);
 
@@ -695,7 +695,7 @@ TEST(FormulonCApiShapeTextKeys, ExcelSavedValuesRead) {
   EXPECT_EQ(ReadShape(wb.handle, 6).text_anchor, FM_SHAPE_TEXT_ANCHOR_BOTTOM);  // T_vbottom
   EXPECT_EQ(ReadShape(wb.handle, 7).text_align, FM_SHAPE_TEXT_ALIGN_CENTER);    // T_hcenter
   EXPECT_EQ(ReadShape(wb.handle, 8).text_align, FM_SHAPE_TEXT_ALIGN_RIGHT);     // T_hright
-  EXPECT_DOUBLE_EQ(ReadShape(wb.handle, 9).font_size_pt, 14.0);                 // T_size14
+  EXPECT_EQ(ReadShape(wb.handle, 9).font_size_pt, 14.0);                        // T_size14
 
   info = ReadShape(wb.handle, 10);  // T_red
   EXPECT_EQ(info.font_color.base.kind, FM_COLOR_KIND_RGB);
@@ -706,17 +706,17 @@ TEST(FormulonCApiShapeTextKeys, ExcelSavedValuesRead) {
 
   info = ReadShape(wb.handle, 12);  // T_mleft10
   EXPECT_EQ(info.has_text_inset_left_pt, 1);
-  EXPECT_DOUBLE_EQ(info.text_inset_left_pt, 10.0);
+  EXPECT_EQ(info.text_inset_left_pt, 10.0);
   EXPECT_EQ(info.has_text_inset_top_pt, 0);
   info = ReadShape(wb.handle, 13);  // T_mright11
   EXPECT_EQ(info.has_text_inset_right_pt, 1);
-  EXPECT_DOUBLE_EQ(info.text_inset_right_pt, 11.0);
+  EXPECT_EQ(info.text_inset_right_pt, 11.0);
   info = ReadShape(wb.handle, 14);  // T_mtop12
   EXPECT_EQ(info.has_text_inset_top_pt, 1);
-  EXPECT_DOUBLE_EQ(info.text_inset_top_pt, 12.0);
+  EXPECT_EQ(info.text_inset_top_pt, 12.0);
   info = ReadShape(wb.handle, 15);  // T_mbottom13
   EXPECT_EQ(info.has_text_inset_bottom_pt, 1);
-  EXPECT_DOUBLE_EQ(info.text_inset_bottom_pt, 13.0);
+  EXPECT_EQ(info.text_inset_bottom_pt, 13.0);
 }
 
 }  // namespace

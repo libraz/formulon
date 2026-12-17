@@ -164,7 +164,7 @@ TEST(OoxmlSaxMetadata, LargeSheetRecoversMetadataAndSharedFormulas) {
   const Cell* a10 = sheet.cell_at(9U, 0U);
   ASSERT_NE(a10, nullptr);
   ASSERT_TRUE(a10->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(a10->cached_value.as_number(), 10.0);
+  EXPECT_EQ(a10->cached_value.as_number(), 10.0);
 
   // Shared-formula follower resolved on the SAX path.
   const Cell* b2 = sheet.cell_at(1U, 1U);
@@ -258,7 +258,7 @@ void ExpectSheetsEquivalent(const Sheet& dom, const Sheet& sax) {
   for (std::size_t i = 0; i < dom.layout().columns.size(); ++i) {
     EXPECT_EQ(dom.layout().columns[i].first, sax.layout().columns[i].first);
     EXPECT_EQ(dom.layout().columns[i].last, sax.layout().columns[i].last);
-    EXPECT_DOUBLE_EQ(dom.layout().columns[i].width, sax.layout().columns[i].width);
+    EXPECT_EQ(dom.layout().columns[i].width, sax.layout().columns[i].width);
     EXPECT_EQ(dom.layout().columns[i].has_width, sax.layout().columns[i].has_width);
     EXPECT_EQ(dom.layout().columns[i].has_style, sax.layout().columns[i].has_style);
     EXPECT_EQ(dom.layout().columns[i].style_xf, sax.layout().columns[i].style_xf);
@@ -270,7 +270,7 @@ void ExpectSheetsEquivalent(const Sheet& dom, const Sheet& sax) {
   ASSERT_EQ(dom.layout().row_overrides.size(), sax.layout().row_overrides.size());
   for (std::size_t i = 0; i < dom.layout().row_overrides.size(); ++i) {
     EXPECT_EQ(dom.layout().row_overrides[i].row, sax.layout().row_overrides[i].row);
-    EXPECT_DOUBLE_EQ(dom.layout().row_overrides[i].height, sax.layout().row_overrides[i].height);
+    EXPECT_EQ(dom.layout().row_overrides[i].height, sax.layout().row_overrides[i].height);
     EXPECT_EQ(dom.layout().row_overrides[i].hidden, sax.layout().row_overrides[i].hidden);
     EXPECT_EQ(dom.layout().row_overrides[i].outline_level, sax.layout().row_overrides[i].outline_level);
     EXPECT_EQ(dom.layout().row_overrides[i].has_style, sax.layout().row_overrides[i].has_style);
@@ -344,7 +344,7 @@ TEST(OoxmlSaxMetadata, DomAndSaxPathsAgree) {
   EXPECT_TRUE(dom.layout().columns[3].has_style);
   EXPECT_EQ(dom.layout().columns[3].style_xf, 3U);
   EXPECT_TRUE(dom.layout().columns[4].has_width);
-  EXPECT_DOUBLE_EQ(dom.layout().columns[4].width, 0.0);
+  EXPECT_EQ(dom.layout().columns[4].width, 0.0);
   EXPECT_FALSE(dom.layout().columns[4].hidden);
 
   // Row s is effective only with customFormat=1. Missing s under
@@ -419,8 +419,7 @@ TEST(OoxmlSaxMetadata, ArraySpillFromCacheDoesNotCollideOnRecalc) {
 
     // Before recalc, F7/F8 are spill phantoms carrying the cached values —
     // not blocking literals.
-    EXPECT_DOUBLE_EQ(sheet.resolve_cell_value(6U, 5U).as_number(), 2.0)
-        << "F7 cached phantom (threshold=" << threshold << ")";
+    EXPECT_EQ(sheet.resolve_cell_value(6U, 5U).as_number(), 2.0) << "F7 cached phantom (threshold=" << threshold << ")";
 
     auto recalc_or = wb.recalc(eval::default_registry());
     ASSERT_TRUE(static_cast<bool>(recalc_or)) << (recalc_or ? "" : recalc_or.error().message);
@@ -428,9 +427,9 @@ TEST(OoxmlSaxMetadata, ArraySpillFromCacheDoesNotCollideOnRecalc) {
     // After recalc the anchor spills 1/2/3 with no #SPILL! collision.
     const Value f6 = wb.sheet(0).resolve_cell_value(5U, 5U);
     ASSERT_TRUE(f6.is_number()) << "F6 must spill to 1, not #SPILL! (threshold=" << threshold << ")";
-    EXPECT_DOUBLE_EQ(f6.as_number(), 1.0);
-    EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(6U, 5U).as_number(), 2.0);
-    EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(7U, 5U).as_number(), 3.0);
+    EXPECT_EQ(f6.as_number(), 1.0);
+    EXPECT_EQ(wb.sheet(0).resolve_cell_value(6U, 5U).as_number(), 2.0);
+    EXPECT_EQ(wb.sheet(0).resolve_cell_value(7U, 5U).as_number(), 3.0);
   }
 }
 

@@ -92,7 +92,7 @@ TEST(LegacyAt, AtPrefixProjectsOntoFormulaRowInsideColumn) {
 
   const Value v = StoredValue(wb, 0U, 2U, 1U);
   ASSERT_TRUE(v.is_number()) << "kind=" << static_cast<int>(v.kind());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(LegacyAt, AtPrefixOutsideColumnReturnsValueError) {
@@ -127,7 +127,7 @@ TEST(LegacyAt, AtPrefixOnSingleRowProjectsOntoFormulaCol) {
 
   const Value v = StoredValue(wb, 0U, 6U, 2U);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 30.0);
+  EXPECT_EQ(v.as_number(), 30.0);
 }
 
 TEST(LegacyAt, AtPrefixOn2DRangeReturnsValueError) {
@@ -167,7 +167,7 @@ TEST(LegacyAt, BareColumnRangeSpillsAtTopLeftOutsideRange) {
 
   const Value f1 = StoredValue(wb, 0U, 0U, 5U);
   ASSERT_TRUE(f1.is_number()) << "kind=" << static_cast<int>(f1.kind());
-  EXPECT_DOUBLE_EQ(f1.as_number(), 1.0);
+  EXPECT_EQ(f1.as_number(), 1.0);
   // StoredValue reads through cell_at(), which sees only the anchor's
   // stored record and not the phantom spill cells; F2 therefore reads
   // back blank here even though the spilled region logically covers it.
@@ -187,7 +187,7 @@ TEST(LegacyAt, BareColumnRangeSpillsAtTopLeftEvenWhenRowAligned) {
 
   const Value f3 = StoredValue(wb, 0U, 2U, 5U);
   ASSERT_TRUE(f3.is_number());
-  EXPECT_DOUBLE_EQ(f3.as_number(), 1.0);
+  EXPECT_EQ(f3.as_number(), 1.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -206,7 +206,7 @@ TEST(LegacyAt, AtPrefixOnScalarFunctionIsNoop) {
 
   const Value b1 = StoredValue(wb, 0U, 0U, 1U);
   ASSERT_TRUE(b1.is_number()) << "kind=" << static_cast<int>(b1.kind());
-  EXPECT_DOUBLE_EQ(b1.as_number(), 15.0);
+  EXPECT_EQ(b1.as_number(), 15.0);
 }
 
 TEST(LegacyAt, AtPrefixOnArrayFunctionCollapsesToAnchor) {
@@ -233,7 +233,7 @@ TEST(LegacyAt, AtPrefixOnArrayFunctionCollapsesToAnchor) {
 
   const Value b1 = StoredValue(wb, 0U, 0U, 1U);
   ASSERT_TRUE(b1.is_number()) << "kind=" << static_cast<int>(b1.kind());
-  EXPECT_DOUBLE_EQ(b1.as_number(), 1.0);
+  EXPECT_EQ(b1.as_number(), 1.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -251,7 +251,7 @@ TEST(LegacyAt, FormulaTextWithAtPrefixRoundTrips) {
   ASSERT_TRUE(static_cast<bool>(src.recalc(eval::default_registry())));
 
   // Sanity: source recalc'd to 3.0.
-  ASSERT_DOUBLE_EQ(StoredValue(src, 0U, 2U, 1U).as_number(), 3.0);
+  ASSERT_EQ(StoredValue(src, 0U, 2U, 1U).as_number(), 3.0);
 
   auto bytes_or = src.save();
   ASSERT_TRUE(static_cast<bool>(bytes_or)) << "save failed: " << bytes_or.error().message;
@@ -270,7 +270,7 @@ TEST(LegacyAt, FormulaTextWithAtPrefixRoundTrips) {
   ASSERT_TRUE(static_cast<bool>(dst.recalc(eval::default_registry())));
   const Value b3_v = StoredValue(dst, 0U, 2U, 1U);
   ASSERT_TRUE(b3_v.is_number()) << "kind=" << static_cast<int>(b3_v.kind());
-  EXPECT_DOUBLE_EQ(b3_v.as_number(), 3.0);
+  EXPECT_EQ(b3_v.as_number(), 3.0);
 }
 
 TEST(LegacyAt, FormulaTextWithAtOnSumRoundTrips) {
@@ -295,7 +295,7 @@ TEST(LegacyAt, FormulaTextWithAtOnSumRoundTrips) {
   EXPECT_EQ(b1->formula_text, "=@SUM(A1:A5)");
 
   ASSERT_TRUE(static_cast<bool>(dst.recalc(eval::default_registry())));
-  EXPECT_DOUBLE_EQ(StoredValue(dst, 0U, 0U, 1U).as_number(), 15.0);
+  EXPECT_EQ(StoredValue(dst, 0U, 0U, 1U).as_number(), 15.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -334,7 +334,7 @@ TEST(LegacyAt, BareRangeBinaryOpMultipliesElementWise) {
   ASSERT_TRUE(c1.is_number()) << "kind=" << static_cast<int>(c1.kind());
   // A1=1, B1=10 -> 1*10 = 10 (current behaviour: scalar collapse, not
   // a 5-row spill).
-  EXPECT_DOUBLE_EQ(c1.as_number(), 10.0);
+  EXPECT_EQ(c1.as_number(), 10.0);
 }
 
 TEST(LegacyAt, AtPrefixBeforeBinaryOpTakesTopLeftOfComputedArray) {
@@ -352,7 +352,7 @@ TEST(LegacyAt, AtPrefixBeforeBinaryOpTakesTopLeftOfComputedArray) {
 
   const Value c3 = StoredValue(wb, 0U, 2U, 2U);
   ASSERT_TRUE(c3.is_number()) << "kind=" << static_cast<int>(c3.kind());
-  EXPECT_DOUBLE_EQ(c3.as_number(), 2.0);
+  EXPECT_EQ(c3.as_number(), 2.0);
 }
 
 // ---------------------------------------------------------------------------

@@ -292,8 +292,8 @@ TEST(CFEvaluator, AboveAveragePreparedPopulationMatchesSingleCellPathAtStdDevThr
 
   const ColorScalePopulation population = helpers::gather_population(sqref, harness.sheet);
   ASSERT_EQ(population.sorted.size(), 3U);
-  EXPECT_DOUBLE_EQ(population.mean, 3.0);
-  EXPECT_DOUBLE_EQ(population.sample_stddev, 2.0);
+  EXPECT_EQ(population.mean, 3.0);
+  EXPECT_EQ(population.sample_stddev, 2.0);
 
   const CFEvalContext single_cell_ctx = SqrefContext(harness, sqref);
   CFEvalContext prepared_ctx = single_cell_ctx;
@@ -333,29 +333,29 @@ TEST(CFEvaluator, PopulationStatisticsUseSortedOrderAndHandleEmptyAndSingleton) 
   const std::vector<CFCellRange> sqref{MakeRange(0, 0, 2, 0)};
   ColorScalePopulation population = helpers::gather_population(sqref, harness.sheet);
   EXPECT_TRUE(population.sorted.empty());
-  EXPECT_DOUBLE_EQ(population.mean, 0.0);
-  EXPECT_DOUBLE_EQ(population.sample_stddev, 0.0);
+  EXPECT_EQ(population.mean, 0.0);
+  EXPECT_EQ(population.sample_stddev, 0.0);
 
   harness.sheet.set_cell_value(0, 0, Value::number(1.0e16));
   harness.sheet.set_cell_value(1, 0, Value::number(-1.0e16));
   harness.sheet.set_cell_value(2, 0, Value::number(1.0));
   population = helpers::gather_population(sqref, harness.sheet);
   ASSERT_EQ(population.sorted.size(), 3U);
-  EXPECT_DOUBLE_EQ(population.sorted[0], -1.0e16);
-  EXPECT_DOUBLE_EQ(population.sorted[1], 1.0);
-  EXPECT_DOUBLE_EQ(population.sorted[2], 1.0e16);
+  EXPECT_EQ(population.sorted[0], -1.0e16);
+  EXPECT_EQ(population.sorted[1], 1.0);
+  EXPECT_EQ(population.sorted[2], 1.0e16);
   // Cancellation-sensitive: the mean differs unless reduced over the sorted values.
-  EXPECT_DOUBLE_EQ(population.mean, 0.0);
-  EXPECT_DOUBLE_EQ(population.mean, helpers::mean_of(population.sorted));
-  EXPECT_DOUBLE_EQ(population.sample_stddev, helpers::sample_stddev(population.sorted, population.mean));
+  EXPECT_EQ(population.mean, 0.0);
+  EXPECT_EQ(population.mean, helpers::mean_of(population.sorted));
+  EXPECT_EQ(population.sample_stddev, helpers::sample_stddev(population.sorted, population.mean));
 
   harness.sheet.set_cell_value(0, 0, Value::number(7.0));
   harness.sheet.set_cell_value(1, 0, Value::blank());
   harness.sheet.set_cell_value(2, 0, Value::blank());
   population = helpers::gather_population(sqref, harness.sheet);
   ASSERT_EQ(population.sorted.size(), 1U);
-  EXPECT_DOUBLE_EQ(population.mean, 7.0);
-  EXPECT_DOUBLE_EQ(population.sample_stddev, 0.0);
+  EXPECT_EQ(population.mean, 7.0);
+  EXPECT_EQ(population.sample_stddev, 0.0);
 }
 
 TEST(CFEvaluator, OversizedSparsePopulationPreservesSpillsFormulaValuesAndOverlapMultiplicity) {
@@ -377,7 +377,7 @@ TEST(CFEvaluator, OversizedSparsePopulationPreservesSpillsFormulaValuesAndOverla
   const std::vector<double> expected{10.0, 15.0, 20.0, 30.0, 90.0, 20.0, 30.0};
   ASSERT_EQ(values.size(), expected.size());
   for (std::size_t i = 0; i < expected.size(); ++i) {
-    EXPECT_DOUBLE_EQ(values[i], expected[i]) << "index=" << i;
+    EXPECT_EQ(values[i], expected[i]) << "index=" << i;
   }
 
   EXPECT_EQ(helpers::count_matches_in_sqref(Value::number(20.0), sqref, harness.sheet), 2U);

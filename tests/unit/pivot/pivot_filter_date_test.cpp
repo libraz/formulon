@@ -45,8 +45,8 @@ double Serial(int year, unsigned month, unsigned day) {
 void ExpectWindow(FilterType period, const date_time::CivilTime& now, int low_y, unsigned low_m, unsigned low_d,
                   int high_y, unsigned high_m, unsigned high_d) {
   const DateWindow window = resolve_relative_period(period, now, /*date1904=*/false);
-  EXPECT_DOUBLE_EQ(window.low, Serial(low_y, low_m, low_d));
-  EXPECT_DOUBLE_EQ(window.high, Serial(high_y, high_m, high_d));
+  EXPECT_EQ(window.low, Serial(low_y, low_m, low_d));
+  EXPECT_EQ(window.high, Serial(high_y, high_m, high_d));
 }
 
 // Marks every value of `field` as a date, as a source column with a date number format reads.
@@ -153,8 +153,8 @@ TEST(RelativePeriod, TheWindowFollowsTheWorkbookEpoch) {
   // A 1904-system workbook stores every date 1462 lower, so the resolved
   // window has to shift with it or it would select the wrong records.
   const DateWindow window = resolve_relative_period(FilterType::DateThisMonth, kMay20, /*date1904=*/true);
-  EXPECT_DOUBLE_EQ(window.low, Serial(2026, 5, 1) - date_time::kDate1904EpochGap);
-  EXPECT_DOUBLE_EQ(window.high, Serial(2026, 5, 31) - date_time::kDate1904EpochGap);
+  EXPECT_EQ(window.low, Serial(2026, 5, 1) - date_time::kDate1904EpochGap);
+  EXPECT_EQ(window.high, Serial(2026, 5, 31) - date_time::kDate1904EpochGap);
 }
 
 TEST(RelativePeriod, WeekWindowsRunSundayThroughSaturday) {
@@ -173,9 +173,9 @@ TEST(RelativePeriod, WeekWindowsTileWithoutGapOrOverlap) {
   const DateWindow last = resolve_relative_period(FilterType::DateLastWeek, kMay20, /*date1904=*/false);
   const DateWindow current = resolve_relative_period(FilterType::DateThisWeek, kMay20, /*date1904=*/false);
   const DateWindow next = resolve_relative_period(FilterType::DateNextWeek, kMay20, /*date1904=*/false);
-  EXPECT_DOUBLE_EQ(current.low, last.high + 1.0);
-  EXPECT_DOUBLE_EQ(next.low, current.high + 1.0);
-  EXPECT_DOUBLE_EQ(current.high - current.low, 6.0);
+  EXPECT_EQ(current.low, last.high + 1.0);
+  EXPECT_EQ(next.low, current.high + 1.0);
+  EXPECT_EQ(current.high - current.low, 6.0);
 }
 
 TEST(RelativePeriod, AWeekWindowStartingOnSundayDoesNotShiftBack) {
@@ -193,8 +193,8 @@ TEST(RelativePeriod, WeekWindowsCrossTheYearBoundary) {
 
 TEST(RelativePeriod, TheWeekWindowFollowsTheWorkbookEpoch) {
   const DateWindow window = resolve_relative_period(FilterType::DateThisWeek, kMay20, /*date1904=*/true);
-  EXPECT_DOUBLE_EQ(window.low, Serial(2026, 5, 17) - date_time::kDate1904EpochGap);
-  EXPECT_DOUBLE_EQ(window.high, Serial(2026, 5, 23) - date_time::kDate1904EpochGap);
+  EXPECT_EQ(window.low, Serial(2026, 5, 17) - date_time::kDate1904EpochGap);
+  EXPECT_EQ(window.high, Serial(2026, 5, 23) - date_time::kDate1904EpochGap);
 }
 
 TEST(PivotEvaluator, RecurringMonthFilterKeepsEveryYearsMatchingMonth) {
@@ -215,7 +215,7 @@ TEST(PivotEvaluator, RecurringMonthFilterKeepsEveryYearsMatchingMonth) {
   ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
   ASSERT_EQ(r_or.value().rows.size(), 1U);
   EXPECT_EQ(r_or.value().rows[0].label, "North");
-  EXPECT_DOUBLE_EQ(r_or.value().values[0][0][0].as_number(), 25.0);
+  EXPECT_EQ(r_or.value().values[0][0][0].as_number(), 25.0);
 }
 
 TEST(PivotEvaluator, ARecurringQuarterSpansItsThreeMonths) {
@@ -233,7 +233,7 @@ TEST(PivotEvaluator, ARecurringQuarterSpansItsThreeMonths) {
   ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
   ASSERT_EQ(r_or.value().rows.size(), 1U);
   EXPECT_EQ(r_or.value().rows[0].label, "North");
-  EXPECT_DOUBLE_EQ(r_or.value().values[0][0][0].as_number(), 100.0);
+  EXPECT_EQ(r_or.value().values[0][0][0].as_number(), 100.0);
 }
 
 TEST(PivotEvaluator, ARecurringFilterIsIndependentOfTheClock) {
@@ -255,8 +255,8 @@ TEST(PivotEvaluator, ARecurringFilterIsIndependentOfTheClock) {
   auto late_or = evaluate(table, cache, PivotLayoutOptions{}, late);
   ASSERT_TRUE(static_cast<bool>(early_or)) << early_or.error().message;
   ASSERT_TRUE(static_cast<bool>(late_or)) << late_or.error().message;
-  EXPECT_DOUBLE_EQ(early_or.value().values[0][0][0].as_number(), 25.0);
-  EXPECT_DOUBLE_EQ(late_or.value().values[0][0][0].as_number(), 25.0);
+  EXPECT_EQ(early_or.value().values[0][0][0].as_number(), 25.0);
+  EXPECT_EQ(late_or.value().values[0][0][0].as_number(), 25.0);
 }
 
 TEST(PivotEvaluator, AuthoredPeriodFilterPrunesRecordsAgainstThePinnedClock) {
@@ -281,7 +281,7 @@ TEST(PivotEvaluator, AuthoredPeriodFilterPrunesRecordsAgainstThePinnedClock) {
   ASSERT_EQ(r_or.value().values.size(), 1U);
   ASSERT_EQ(r_or.value().values[0].size(), 1U);
   ASSERT_EQ(r_or.value().values[0][0].size(), 1U);
-  EXPECT_DOUBLE_EQ(r_or.value().values[0][0][0].as_number(), 75.0);
+  EXPECT_EQ(r_or.value().values[0][0][0].as_number(), 75.0);
 }
 
 TEST(PivotEvaluator, MovingThePinnedClockMovesWhichRecordsSurvive) {
@@ -304,7 +304,7 @@ TEST(PivotEvaluator, MovingThePinnedClockMovesWhichRecordsSurvive) {
   ASSERT_EQ(r_or.value().values.size(), 1U);
   ASSERT_EQ(r_or.value().values[0].size(), 1U);
   ASSERT_EQ(r_or.value().values[0][0].size(), 1U);
-  EXPECT_DOUBLE_EQ(r_or.value().values[0][0][0].as_number(), 100.0);
+  EXPECT_EQ(r_or.value().values[0][0][0].as_number(), 100.0);
 }
 
 TEST(PivotEvaluator, APeriodFilterOnAnOutOfRangeFieldIsInert) {
@@ -358,9 +358,9 @@ TEST(PivotEvaluator, LabelDateFilterIncludesInRange) {
     totals.push_back(row_slot[0][0].as_number());
   }
   std::sort(totals.begin(), totals.end());
-  EXPECT_DOUBLE_EQ(totals[0], 10.0);
-  EXPECT_DOUBLE_EQ(totals[1], 20.0);
-  EXPECT_DOUBLE_EQ(totals[2], 30.0);
+  EXPECT_EQ(totals[0], 10.0);
+  EXPECT_EQ(totals[1], 20.0);
+  EXPECT_EQ(totals[2], 30.0);
 }
 
 TEST(PivotEvaluator, LabelDateFilterUnboundedHighIsNoOp) {
@@ -457,7 +457,7 @@ TEST(PivotEvaluator, RelativeAndRecurringDateFiltersPassInvalidNumericRecords) {
   for (const auto& row_slot : period_or.value().values) {
     period_total += row_slot[0][0].as_number();
   }
-  EXPECT_DOUBLE_EQ(period_total, 10.0 + 20.0 + 30.0 + 100.0 + 101.0 + 102.0 + 103.0);
+  EXPECT_EQ(period_total, 10.0 + 20.0 + 30.0 + 100.0 + 101.0 + 102.0 + 103.0);
 
   PivotCache recurring_cache = build_label_date_filter_cache();
   for (std::size_t i = 0; i < std::size(invalid); ++i) {
@@ -474,7 +474,7 @@ TEST(PivotEvaluator, RelativeAndRecurringDateFiltersPassInvalidNumericRecords) {
   for (const auto& row_slot : recurring_or.value().values) {
     recurring_total += row_slot[0][0].as_number();
   }
-  EXPECT_DOUBLE_EQ(recurring_total, 10.0 + 100.0 + 101.0 + 102.0 + 103.0);
+  EXPECT_EQ(recurring_total, 10.0 + 100.0 + 101.0 + 102.0 + 103.0);
 }
 
 TEST(PivotEvaluator, ValueFiltersRetainNonFiniteComparisonSemantics) {
@@ -586,13 +586,13 @@ TEST(PivotEvaluator, DateComparisonFiltersMatchExcelOnWholeDays) {
       {45306.0, 100.0}, {45316.0, 80.0},  {45330.0, 150.0}, {45342.0, 50.0},
       {45361.0, 200.0}, {45417.0, 300.0}, {45461.0, 20.0},  {45495.0, 25.0},
   };
-  EXPECT_DOUBLE_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateEqual, 45330.0)), 150.0);
-  EXPECT_DOUBLE_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateNotEqual, 45330.0)), 775.0);
-  EXPECT_DOUBLE_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateOlderThan, 45330.0)), 180.0);
-  EXPECT_DOUBLE_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateOlderThanOrEqual, 45330.0)), 330.0);
-  EXPECT_DOUBLE_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateNewerThan, 45330.0)), 595.0);
-  EXPECT_DOUBLE_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateNewerThanOrEqual, 45330.0)), 745.0);
-  EXPECT_DOUBLE_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateNotBetween, 45316.0, 45342.0)), 645.0);
+  EXPECT_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateEqual, 45330.0)), 150.0);
+  EXPECT_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateNotEqual, 45330.0)), 775.0);
+  EXPECT_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateOlderThan, 45330.0)), 180.0);
+  EXPECT_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateOlderThanOrEqual, 45330.0)), 330.0);
+  EXPECT_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateNewerThan, 45330.0)), 595.0);
+  EXPECT_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateNewerThanOrEqual, 45330.0)), 745.0);
+  EXPECT_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateNotBetween, 45316.0, 45342.0)), 645.0);
 }
 
 // The same comparisons on items with a time of day: the serial is compared
@@ -606,14 +606,14 @@ TEST(PivotEvaluator, DateComparisonFiltersCompareTheTimeOfDay) {
       {at(45417.0, 0, 0, 1), 300.0},   {at(45316.0, 12, 0, 0), 80.0},  {at(45461.0, 7, 45, 30), 20.0},
       {at(45330.0, 18, 20, 5), 150.0}, {at(45495.0, 3, 10, 50), 25.0},
   };
-  EXPECT_DOUBLE_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateEqual, 45306.0)), 0.0);
-  EXPECT_DOUBLE_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateNotEqual, 45306.0)), 925.0);
-  EXPECT_DOUBLE_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateOlderThan, 45306.0)), 0.0);
-  EXPECT_DOUBLE_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateOlderThanOrEqual, 45306.0)), 0.0);
-  EXPECT_DOUBLE_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateNewerThan, 45306.0)), 925.0);
-  EXPECT_DOUBLE_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateNewerThanOrEqual, 45306.0)), 925.0);
-  EXPECT_DOUBLE_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateNewerThan, 45306.5)), 825.0);
-  EXPECT_DOUBLE_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateNotBetween, 45306.0, 45342.0)), 595.0);
+  EXPECT_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateEqual, 45306.0)), 0.0);
+  EXPECT_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateNotEqual, 45306.0)), 925.0);
+  EXPECT_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateOlderThan, 45306.0)), 0.0);
+  EXPECT_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateOlderThanOrEqual, 45306.0)), 0.0);
+  EXPECT_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateNewerThan, 45306.0)), 925.0);
+  EXPECT_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateNewerThanOrEqual, 45306.0)), 925.0);
+  EXPECT_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateNewerThan, 45306.5)), 825.0);
+  EXPECT_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateNotBetween, 45306.0, 45342.0)), 595.0);
 }
 
 }  // namespace

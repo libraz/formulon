@@ -51,7 +51,7 @@ TEST(ReferenceCall, CallEndpointRangeSpillsAsAValue) {
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   ASSERT_EQ(v.as_array_rows(), 3U);
   ASSERT_EQ(v.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[2].as_number(), 3.0);
+  EXPECT_EQ(v.as_array_cells()[2].as_number(), 3.0);
   ExpectNumber(EvalSourceIn("=A2:OFFSET(A1,1,0)", wb, wb.sheet(0)), 2.0, "1x1 call-endpoint range");
 }
 
@@ -254,7 +254,7 @@ TEST(RangeEndpoint, RefToOffsetSingleCol) {
   }
   const Value v = EvalSourceIn("=SUM(A1:OFFSET(A1,4,0))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 15.0);
+  EXPECT_EQ(v.as_number(), 15.0);
 }
 
 TEST(RangeEndpoint, OffsetToOffsetSingleCol) {
@@ -265,7 +265,7 @@ TEST(RangeEndpoint, OffsetToOffsetSingleCol) {
   }
   const Value v = EvalSourceIn("=SUM(OFFSET(A1,0,0):OFFSET(A1,4,0))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 15.0);
+  EXPECT_EQ(v.as_number(), 15.0);
 }
 
 TEST(RangeEndpoint, IndirectToIndirect) {
@@ -278,7 +278,7 @@ TEST(RangeEndpoint, IndirectToIndirect) {
   wb.sheet(0).set_cell_value(5, 1, Value::number(10.0));
   const Value v = EvalSourceIn("=SUM(INDIRECT(\"B2\"):INDIRECT(\"B6\"))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 30.0);
+  EXPECT_EQ(v.as_number(), 30.0);
 }
 
 TEST(RangeEndpoint, OffsetAboveRefNormalises) {
@@ -290,7 +290,7 @@ TEST(RangeEndpoint, OffsetAboveRefNormalises) {
   }
   const Value v = EvalSourceIn("=SUM(OFFSET(A5,-4,0):A5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 15.0);
+  EXPECT_EQ(v.as_number(), 15.0);
 }
 
 TEST(RangeEndpoint, RefToMultiCellOffset) {
@@ -307,7 +307,7 @@ TEST(RangeEndpoint, RefToMultiCellOffset) {
   }
   const Value v = EvalSourceIn("=SUM(A1:OFFSET(A1,2,1,2,1))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 110.0);
+  EXPECT_EQ(v.as_number(), 110.0);
 }
 
 TEST(RangeEndpoint, RefToOffsetTwoCol) {
@@ -319,7 +319,7 @@ TEST(RangeEndpoint, RefToOffsetTwoCol) {
   }
   const Value v = EvalSourceIn("=SUM(A1:OFFSET(A1,4,1))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 165.0);
+  EXPECT_EQ(v.as_number(), 165.0);
 }
 
 TEST(RangeEndpoint, RefToIndirect) {
@@ -330,7 +330,7 @@ TEST(RangeEndpoint, RefToIndirect) {
   wb.sheet(0).set_cell_value(2, 0, Value::number(300.0));
   const Value v = EvalSourceIn("=SUM(A1:INDIRECT(\"A3\"))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 600.0);
+  EXPECT_EQ(v.as_number(), 600.0);
 }
 
 TEST(ReferenceCall, IndexAsRangeEndpoint) {

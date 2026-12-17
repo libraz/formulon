@@ -1043,7 +1043,7 @@ TEST(CFHelpers, ExplicitGiantSqrefIsClampedToPopulatedExtent) {
   for (double n : numbers) {
     sum += n;
   }
-  EXPECT_DOUBLE_EQ(sum, 24.0);
+  EXPECT_EQ(sum, 24.0);
 }
 
 TEST(CFHelpers, WholeAxisExtentIncludesPhantomOnlyColumn) {
@@ -1057,9 +1057,9 @@ TEST(CFHelpers, WholeAxisExtentIncludesPhantomOnlyColumn) {
   EXPECT_EQ(helpers::count_matches_in_sqref(Value::number(4.0), sqref, sheet), 1U);
   const std::vector<double> values = helpers::collect_numeric_values(sqref, sheet);
   ASSERT_EQ(values.size(), 3U);
-  EXPECT_DOUBLE_EQ(values[0], 2.0);
-  EXPECT_DOUBLE_EQ(values[1], 4.0);
-  EXPECT_DOUBLE_EQ(values[2], 6.0);
+  EXPECT_EQ(values[0], 2.0);
+  EXPECT_EQ(values[1], 4.0);
+  EXPECT_EQ(values[2], 6.0);
 }
 
 }  // namespace

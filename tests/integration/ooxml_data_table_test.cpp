@@ -200,9 +200,9 @@ TEST(OoxmlDataTable, OneVariableColumnTableComputesLoanPayments) {
   // PMT(0.5%, 12, -10000), the textbook figure.
   EXPECT_NEAR(Number(wb, 5, 3), 860.6643, 1e-4);
   // The input and everything reading it keep their real values.
-  EXPECT_DOUBLE_EQ(Number(wb, 0, 1), 0.05);
+  EXPECT_EQ(Number(wb, 0, 1), 0.05);
   EXPECT_NEAR(Number(wb, 3, 3), Pmt(0.05, 12.0, 10000.0), 1e-9);
-  EXPECT_DOUBLE_EQ(Number(wb, 3, 4), 500.0);
+  EXPECT_EQ(Number(wb, 3, 4), 500.0);
   EXPECT_EQ(wb.recalc_engine().dirty().size(), 0U);
 }
 
@@ -219,11 +219,11 @@ TEST(OoxmlDataTable, OneVariableRowTableSubstitutesTheTopRow) {
   const double expected[2][3] = {{10, 20, 30}, {2, 3, 4}};
   for (std::uint32_t i = 0; i < 2; ++i) {
     for (std::uint32_t j = 0; j < 3; ++j) {
-      EXPECT_DOUBLE_EQ(Number(wb, 4 + i, 3 + j), expected[i][j]) << i << "," << j;
+      EXPECT_EQ(Number(wb, 4 + i, 3 + j), expected[i][j]) << i << "," << j;
     }
   }
-  EXPECT_DOUBLE_EQ(Number(wb, 0, 1), 2.0);
-  EXPECT_DOUBLE_EQ(Number(wb, 4, 2), 20.0);
+  EXPECT_EQ(Number(wb, 0, 1), 2.0);
+  EXPECT_EQ(Number(wb, 4, 2), 20.0);
 }
 
 TEST(OoxmlDataTable, TwoVariableTableIsAMultiplicationTable) {
@@ -233,12 +233,12 @@ TEST(OoxmlDataTable, TwoVariableTableIsAMultiplicationTable) {
   const double cols[] = {1, 2, 3};
   for (std::uint32_t i = 0; i < 3; ++i) {
     for (std::uint32_t j = 0; j < 3; ++j) {
-      EXPECT_DOUBLE_EQ(Number(wb, 3 + i, 3 + j), rows[i] * cols[j]) << i << "," << j;
+      EXPECT_EQ(Number(wb, 3 + i, 3 + j), rows[i] * cols[j]) << i << "," << j;
     }
   }
-  EXPECT_DOUBLE_EQ(Number(wb, 0, 5), 1.0);
-  EXPECT_DOUBLE_EQ(Number(wb, 1, 5), 1.0);
-  EXPECT_DOUBLE_EQ(Number(wb, 2, 2), 1.0);
+  EXPECT_EQ(Number(wb, 0, 5), 1.0);
+  EXPECT_EQ(Number(wb, 1, 5), 1.0);
+  EXPECT_EQ(Number(wb, 2, 2), 1.0);
 }
 
 TEST(OoxmlDataTable, SubstitutionLeavesDependentsAndInputsUntouched) {
@@ -247,18 +247,18 @@ TEST(OoxmlDataTable, SubstitutionLeavesDependentsAndInputsUntouched) {
       MultiplicationRows("<c r=\"G1\"><f>F1*100</f><v>0</v></c><c r=\"H1\"><f>G1+1</f><v>0</v></c>");
   Workbook wb = LoadOrDie(Package(rows));
   Recalc(wb);
-  EXPECT_DOUBLE_EQ(Number(wb, 0, 6), 100.0);
-  EXPECT_DOUBLE_EQ(Number(wb, 0, 7), 101.0);
-  EXPECT_DOUBLE_EQ(Number(wb, 0, 5), 1.0);
+  EXPECT_EQ(Number(wb, 0, 6), 100.0);
+  EXPECT_EQ(Number(wb, 0, 7), 101.0);
+  EXPECT_EQ(Number(wb, 0, 5), 1.0);
   // A second pass with nothing changed leaves the same values.
   Recalc(wb);
-  EXPECT_DOUBLE_EQ(Number(wb, 0, 6), 100.0);
-  EXPECT_DOUBLE_EQ(Number(wb, 3, 5), 30.0);
+  EXPECT_EQ(Number(wb, 0, 6), 100.0);
+  EXPECT_EQ(Number(wb, 3, 5), 30.0);
   // Editing the formula's precedent recomputes the table.
   ASSERT_TRUE(wb.set_cell_formula(0, 2, 2, "F1*F2*2"));
   Recalc(wb);
-  EXPECT_DOUBLE_EQ(Number(wb, 3, 5), 60.0);
-  EXPECT_DOUBLE_EQ(Number(wb, 0, 5), 1.0);
+  EXPECT_EQ(Number(wb, 3, 5), 60.0);
+  EXPECT_EQ(Number(wb, 0, 5), 1.0);
 }
 
 TEST(OoxmlDataTable, ResultRangeRefusesWrites) {
@@ -274,13 +274,13 @@ TEST(OoxmlDataTable, ResultRangeRefusesWrites) {
     EXPECT_FALSE(static_cast<bool>(wb.set_cell_text(0, row, col, "x")));
     EXPECT_FALSE(static_cast<bool>(wb.set_cell_formula(0, row, col, "1+1")));
   }
-  EXPECT_DOUBLE_EQ(Number(wb, 4, 4), before);
+  EXPECT_EQ(Number(wb, 4, 4), before);
   // The header row and column, and the input cells, stay editable.
   EXPECT_TRUE(static_cast<bool>(wb.set_cell_value(0, 2, 3, Value::number(5.0))));
   EXPECT_TRUE(static_cast<bool>(wb.set_cell_value(0, 3, 2, Value::number(11.0))));
   EXPECT_TRUE(static_cast<bool>(wb.set_cell_value(0, 0, 5, Value::number(1.0))));
   Recalc(wb);
-  EXPECT_DOUBLE_EQ(Number(wb, 3, 3), 55.0);
+  EXPECT_EQ(Number(wb, 3, 3), 55.0);
 }
 
 TEST(OoxmlDataTable, SaveKeepsTheFormulaWithEveryAttribute) {
@@ -317,7 +317,7 @@ TEST(OoxmlDataTable, SaveKeepsTheFormulaWithEveryAttribute) {
   const DataTable& t = again.sheet(0).data_tables()[0];
   EXPECT_EQ(t.ref, (MergeRange{3, 3, 4, 4}));
   EXPECT_TRUE(t.two_dimensional && t.row_oriented && t.always_calc && t.always_calc_array);
-  EXPECT_DOUBLE_EQ(Number(again, 4, 4), 40.0);
+  EXPECT_EQ(Number(again, 4, 4), 40.0);
   const std::vector<std::uint8_t> resaved = SaveOrDie(again);
   EXPECT_EQ(ReadPart(resaved, "xl/worksheets/sheet1.xml"), ReadPart(saved, "xl/worksheets/sheet1.xml"));
 }
@@ -372,8 +372,8 @@ TEST(OoxmlDataTable, InsertedRowsAndColumnsShiftRangeAndInputs) {
   EXPECT_EQ(t->r1.col, 7U);
   // The shifted table still computes against the shifted header and inputs.
   Recalc(wb);
-  EXPECT_DOUBLE_EQ(Number(wb, 3, 2), 10.0);
-  EXPECT_DOUBLE_EQ(Number(wb, 5, 4), 90.0);
+  EXPECT_EQ(Number(wb, 3, 2), 10.0);
+  EXPECT_EQ(Number(wb, 5, 4), 90.0);
 
   const std::vector<std::uint8_t> saved = SaveOrDie(wb);
   pugi::xml_document doc;
@@ -426,7 +426,7 @@ TEST(OoxmlDataTable, AnEditCuttingIntoTheTableIsRefused) {
   const DataTable* t = wb.data_table_at(0, 1, 1);
   ASSERT_NE(t, nullptr);
   EXPECT_EQ(t->ref, (MergeRange{1, 1, 3, 3}));
-  EXPECT_DOUBLE_EQ(Number(wb, 0, 2), 2.0);  // Nothing moved.
+  EXPECT_EQ(Number(wb, 0, 2), 2.0);  // Nothing moved.
 }
 
 TEST(OoxmlDataTable, DeletingTheWholeTableRemovesIt) {
@@ -459,18 +459,18 @@ TEST(OoxmlDataTable, AutoNoTableLeavesTablesToTheExplicitCalculation) {
   Workbook wb = LoadOrDie(Package(MultiplicationRows(), "<calcPr calcMode=\"autoNoTable\"/>"));
   ASSERT_EQ(wb.calc_mode(), CalcMode::kAutoNoTable);
   Recalc(wb);
-  EXPECT_DOUBLE_EQ(Number(wb, 3, 3), 0.0);  // Cached value, not recomputed.
-  EXPECT_DOUBLE_EQ(Number(wb, 2, 2), 1.0);  // Ordinary formulas still calculate.
+  EXPECT_EQ(Number(wb, 3, 3), 0.0);  // Cached value, not recomputed.
+  EXPECT_EQ(Number(wb, 2, 2), 1.0);  // Ordinary formulas still calculate.
   auto explicit_calc = wb.recalc_data_tables(eval::default_registry());
   ASSERT_TRUE(static_cast<bool>(explicit_calc)) << explicit_calc.error().message;
-  EXPECT_DOUBLE_EQ(Number(wb, 3, 3), 10.0);
-  EXPECT_DOUBLE_EQ(Number(wb, 5, 5), 90.0);
-  EXPECT_DOUBLE_EQ(Number(wb, 0, 5), 1.0);
+  EXPECT_EQ(Number(wb, 3, 3), 10.0);
+  EXPECT_EQ(Number(wb, 5, 5), 90.0);
+  EXPECT_EQ(Number(wb, 0, 5), 1.0);
   // Switching back to automatic picks the tables up on the next recalc.
   wb.set_calc_mode(CalcMode::kAuto);
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, 2, 3, Value::number(7.0))));
   Recalc(wb);
-  EXPECT_DOUBLE_EQ(Number(wb, 3, 3), 70.0);
+  EXPECT_EQ(Number(wb, 3, 3), 70.0);
 }
 
 TEST(OoxmlDataTable, AddAndRemoveBuildTheTableStructure) {
@@ -504,9 +504,9 @@ TEST(OoxmlDataTable, AddAndRemoveBuildTheTableStructure) {
   EXPECT_FALSE(t->row_oriented);
   EXPECT_EQ(t->r1.col, 5U);
   Recalc(wb);
-  EXPECT_DOUBLE_EQ(Number(wb, 2, 1), 1.0);
-  EXPECT_DOUBLE_EQ(Number(wb, 3, 1), 4.0);
-  EXPECT_DOUBLE_EQ(Number(wb, 0, 5), 3.0);
+  EXPECT_EQ(Number(wb, 2, 1), 1.0);
+  EXPECT_EQ(Number(wb, 3, 1), 4.0);
+  EXPECT_EQ(Number(wb, 0, 5), 3.0);
   EXPECT_FALSE(static_cast<bool>(wb.set_cell_value(0, 3, 1, Value::number(1.0))));
 
   // It saves as a data table with the explicit attribute set.
@@ -538,13 +538,13 @@ TEST(OoxmlDataTable, FormulaInputCellIsRestored) {
       "<row r=\"4\"><c r=\"A4\"><v>20</v></c><c r=\"B4\"><v>0</v></c></row>";
   Workbook wb = LoadOrDie(Package(rows));
   Recalc(wb);
-  EXPECT_DOUBLE_EQ(Number(wb, 2, 1), 20.0);
-  EXPECT_DOUBLE_EQ(Number(wb, 3, 1), 40.0);
+  EXPECT_EQ(Number(wb, 2, 1), 20.0);
+  EXPECT_EQ(Number(wb, 3, 1), 40.0);
   const Cell* input = wb.sheet(0).cell_at(0, 1);
   ASSERT_NE(input, nullptr);
   EXPECT_EQ(input->formula_text, "=A1+1");
-  EXPECT_DOUBLE_EQ(Number(wb, 0, 1), 6.0);
-  EXPECT_DOUBLE_EQ(Number(wb, 1, 1), 12.0);
+  EXPECT_EQ(Number(wb, 0, 1), 6.0);
+  EXPECT_EQ(Number(wb, 1, 1), 12.0);
 }
 
 }  // namespace

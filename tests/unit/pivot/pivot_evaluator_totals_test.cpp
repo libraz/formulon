@@ -32,10 +32,10 @@ TEST(PivotEvaluator, GrandTotalWhenFlagged) {
   const PivotResult& r = r_or.value();
 
   ASSERT_TRUE(r.grand_total.is_number());
-  EXPECT_DOUBLE_EQ(r.grand_total.as_number(), 675.0);  // 100 + 50 + 200 + 300 + 25
+  EXPECT_EQ(r.grand_total.as_number(), 675.0);  // 100 + 50 + 200 + 300 + 25
   ASSERT_EQ(r.grand_totals.size(), 1U);
   ASSERT_TRUE(r.grand_totals[0].is_number());
-  EXPECT_DOUBLE_EQ(r.grand_totals[0].as_number(), 675.0);
+  EXPECT_EQ(r.grand_totals[0].as_number(), 675.0);
 }
 
 TEST(PivotEvaluator, GrandTotalsCarryOneValuePerDataField) {
@@ -54,11 +54,11 @@ TEST(PivotEvaluator, GrandTotalsCarryOneValuePerDataField) {
 
   ASSERT_EQ(r.grand_totals.size(), 2U);
   ASSERT_TRUE(r.grand_totals[0].is_number());
-  EXPECT_DOUBLE_EQ(r.grand_totals[0].as_number(), 675.0);
+  EXPECT_EQ(r.grand_totals[0].as_number(), 675.0);
   ASSERT_TRUE(r.grand_totals[1].is_number());
-  EXPECT_DOUBLE_EQ(r.grand_totals[1].as_number(), 5.0);
+  EXPECT_EQ(r.grand_totals[1].as_number(), 5.0);
   ASSERT_TRUE(r.grand_total.is_number());
-  EXPECT_DOUBLE_EQ(r.grand_total.as_number(), r.grand_totals[0].as_number());
+  EXPECT_EQ(r.grand_total.as_number(), r.grand_totals[0].as_number());
 }
 
 TEST(PivotEvaluator, GrandTotalBlankWhenDisabled) {
@@ -92,8 +92,8 @@ TEST(PivotEvaluator, RowSubtotalEmittedWhenRequested) {
   // non-leaf), matching how Excel walks the tree to position them.
   std::vector<double> totals{r.subtotals[0][0].as_number(), r.subtotals[1][0].as_number()};
   std::sort(totals.begin(), totals.end());
-  EXPECT_DOUBLE_EQ(totals[0], 175.0);  // North subtotal: 100 + 50 + 25
-  EXPECT_DOUBLE_EQ(totals[1], 500.0);  // South subtotal: 200 + 300
+  EXPECT_EQ(totals[0], 175.0);  // North subtotal: 100 + 50 + 25
+  EXPECT_EQ(totals[1], 500.0);  // South subtotal: 200 + 300
 }
 
 TEST(PivotEvaluator, ColSubtotalEmittedWhenRequested) {
@@ -114,8 +114,8 @@ TEST(PivotEvaluator, ColSubtotalEmittedWhenRequested) {
 
   std::vector<double> totals{r.col_subtotals[0].values[0][0].as_number(), r.col_subtotals[1].values[0][0].as_number()};
   std::sort(totals.begin(), totals.end());
-  EXPECT_DOUBLE_EQ(totals[0], 175.0);
-  EXPECT_DOUBLE_EQ(totals[1], 500.0);
+  EXPECT_EQ(totals[0], 175.0);
+  EXPECT_EQ(totals[1], 500.0);
 }
 
 TEST(PivotEvaluator, OuterSubtotalEmittedByDefaultWithoutSubtotalTop) {

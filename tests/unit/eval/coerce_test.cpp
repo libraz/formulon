@@ -77,11 +77,11 @@ TEST(CoerceToNumberTextLocale, YenAndFullwidthNumericTextFollowProfile) {
     const auto fullwidth_digits = CoerceTextWithProfile("\xEF\xBC\x91\xEF\xBC\x92\xEF\xBC\x93", profile.profile);
     if (profile.japanese) {
       ASSERT_TRUE(yen.has_value());
-      EXPECT_DOUBLE_EQ(yen.value(), 100.0);
+      EXPECT_EQ(yen.value(), 100.0);
       ASSERT_TRUE(fullwidth_yen.has_value());
-      EXPECT_DOUBLE_EQ(fullwidth_yen.value(), 100.0);
+      EXPECT_EQ(fullwidth_yen.value(), 100.0);
       ASSERT_TRUE(fullwidth_digits.has_value());
-      EXPECT_DOUBLE_EQ(fullwidth_digits.value(), 123.0);
+      EXPECT_EQ(fullwidth_digits.value(), 123.0);
     } else {
       ASSERT_FALSE(yen.has_value());
       EXPECT_EQ(yen.error(), ErrorCode::Value);
@@ -100,11 +100,11 @@ TEST(CoerceToNumberTextLocale, CommonCurrencyAndAccountingFormsRemainShared) {
     const auto euro = CoerceTextWithProfile("100\xE2\x82\xAC", profile.profile);
     const auto accounting = CoerceTextWithProfile("(100)", profile.profile);
     ASSERT_TRUE(dollar.has_value());
-    EXPECT_DOUBLE_EQ(dollar.value(), 100.0);
+    EXPECT_EQ(dollar.value(), 100.0);
     ASSERT_TRUE(euro.has_value());
-    EXPECT_DOUBLE_EQ(euro.value(), 100.0);
+    EXPECT_EQ(euro.value(), 100.0);
     ASSERT_TRUE(accounting.has_value());
-    EXPECT_DOUBLE_EQ(accounting.value(), -100.0);
+    EXPECT_EQ(accounting.value(), -100.0);
   }
 }
 
@@ -116,7 +116,7 @@ TEST(CoerceToNumberTextRange, TextAboveTheLargestNumberIsValueNotNum) {
   }
   auto largest = coerce_to_number(Value::text("9.99999999999999E+307"));
   ASSERT_TRUE(static_cast<bool>(largest));
-  EXPECT_DOUBLE_EQ(largest.value(), 9.99999999999999e307);
+  EXPECT_EQ(largest.value(), 9.99999999999999e307);
   EXPECT_TRUE(static_cast<bool>(coerce_to_number(Value::text("9.9999999999999999e307"))));
 }
 
@@ -124,13 +124,13 @@ TEST(CoerceToNumberTextDate, IsoDashedDate) {
   // 2024-01-10 -> serial 45301 (1900-based system).
   auto r = coerce_to_number(Value::text("2024-01-10"));
   ASSERT_TRUE(r.has_value());
-  EXPECT_DOUBLE_EQ(r.value(), 45301.0);
+  EXPECT_EQ(r.value(), 45301.0);
 }
 
 TEST(CoerceToNumberTextDate, SlashSeparatedDate) {
   auto r = coerce_to_number(Value::text("2024/01/10"));
   ASSERT_TRUE(r.has_value());
-  EXPECT_DOUBLE_EQ(r.value(), 45301.0);
+  EXPECT_EQ(r.value(), 45301.0);
 }
 
 TEST(CoerceToNumberTextDate, KanjiDate) {
@@ -140,40 +140,40 @@ TEST(CoerceToNumberTextDate, KanjiDate) {
       "10\xE6\x97\xA5",
       mac_365_ja_jp_profile());
   ASSERT_TRUE(r.has_value());
-  EXPECT_DOUBLE_EQ(r.value(), 45301.0);
+  EXPECT_EQ(r.value(), 45301.0);
 }
 
 TEST(CoerceToNumberTextDate, IsoDateWithTime) {
   // 2024-01-10 12:00 -> 45301 + 0.5.
   auto r = coerce_to_number(Value::text("2024-01-10 12:00"));
   ASSERT_TRUE(r.has_value());
-  EXPECT_DOUBLE_EQ(r.value(), 45301.5);
+  EXPECT_EQ(r.value(), 45301.5);
 }
 
 TEST(CoerceToNumberTextDate, TimeOnly) {
   // No date component: result is just the fractional day.
   auto r = coerce_to_number(Value::text("12:00"));
   ASSERT_TRUE(r.has_value());
-  EXPECT_DOUBLE_EQ(r.value(), 0.5);
+  EXPECT_EQ(r.value(), 0.5);
 }
 
 TEST(CoerceToNumberTextNumeric, PlainDecimalStillFastPath) {
   // strtod must come first; the date-parse fallback only fires on rejection.
   auto r = coerce_to_number(Value::text("3.14"));
   ASSERT_TRUE(r.has_value());
-  EXPECT_DOUBLE_EQ(r.value(), 3.14);
+  EXPECT_EQ(r.value(), 3.14);
 }
 
 TEST(CoerceToNumberTextNumeric, NegativeInteger) {
   auto r = coerce_to_number(Value::text("-42"));
   ASSERT_TRUE(r.has_value());
-  EXPECT_DOUBLE_EQ(r.value(), -42.0);
+  EXPECT_EQ(r.value(), -42.0);
 }
 
 TEST(CoerceToNumberTextNumeric, ScientificNotation) {
   auto r = coerce_to_number(Value::text("1.5e3"));
   ASSERT_TRUE(r.has_value());
-  EXPECT_DOUBLE_EQ(r.value(), 1500.0);
+  EXPECT_EQ(r.value(), 1500.0);
 }
 
 TEST(CoerceToNumberTextRejection, GarbageReturnsValue) {
@@ -211,31 +211,31 @@ TEST(CoerceToNumberTextNumeric, WhitespacePaddedNumericStillCoerces) {
   // behaviour). The trim happens before strtod.
   auto r = coerce_to_number(Value::text(" 100 "));
   ASSERT_TRUE(r.has_value());
-  EXPECT_DOUBLE_EQ(r.value(), 100.0);
+  EXPECT_EQ(r.value(), 100.0);
 }
 
 TEST(CoerceToNumberOtherKinds, BlankIsZero) {
   auto r = coerce_to_number(Value::blank());
   ASSERT_TRUE(r.has_value());
-  EXPECT_DOUBLE_EQ(r.value(), 0.0);
+  EXPECT_EQ(r.value(), 0.0);
 }
 
 TEST(CoerceToNumberOtherKinds, BoolTrueIsOne) {
   auto r = coerce_to_number(Value::boolean(true));
   ASSERT_TRUE(r.has_value());
-  EXPECT_DOUBLE_EQ(r.value(), 1.0);
+  EXPECT_EQ(r.value(), 1.0);
 }
 
 TEST(CoerceToNumberOtherKinds, BoolFalseIsZero) {
   auto r = coerce_to_number(Value::boolean(false));
   ASSERT_TRUE(r.has_value());
-  EXPECT_DOUBLE_EQ(r.value(), 0.0);
+  EXPECT_EQ(r.value(), 0.0);
 }
 
 TEST(CoerceToNumberOtherKinds, NumberRoundTrips) {
   auto r = coerce_to_number(Value::number(2.5));
   ASSERT_TRUE(r.has_value());
-  EXPECT_DOUBLE_EQ(r.value(), 2.5);
+  EXPECT_EQ(r.value(), 2.5);
 }
 
 TEST(CoerceToNumberOtherKinds, ErrorPropagates) {
@@ -250,31 +250,31 @@ TEST(CoerceToNumberOtherKinds, ErrorPropagates) {
 TEST(CoerceToNumberTextPercent, SingleDigit) {
   auto r = coerce_to_number(Value::text("8%"));
   ASSERT_TRUE(r.has_value());
-  EXPECT_DOUBLE_EQ(r.value(), 0.08);
+  EXPECT_EQ(r.value(), 0.08);
 }
 
 TEST(CoerceToNumberTextPercent, Hundred) {
   auto r = coerce_to_number(Value::text("100%"));
   ASSERT_TRUE(r.has_value());
-  EXPECT_DOUBLE_EQ(r.value(), 1.0);
+  EXPECT_EQ(r.value(), 1.0);
 }
 
 TEST(CoerceToNumberTextPercent, NegativeHalf) {
   auto r = coerce_to_number(Value::text("-50%"));
   ASSERT_TRUE(r.has_value());
-  EXPECT_DOUBLE_EQ(r.value(), -0.5);
+  EXPECT_EQ(r.value(), -0.5);
 }
 
 TEST(CoerceToNumberTextPercent, ScientificBody) {
   auto r = coerce_to_number(Value::text("1.5e2%"));
   ASSERT_TRUE(r.has_value());
-  EXPECT_DOUBLE_EQ(r.value(), 1.5);
+  EXPECT_EQ(r.value(), 1.5);
 }
 
 TEST(CoerceToNumberTextPercent, LeadingPercentAccepted) {
   auto r = coerce_to_number(Value::text("%5"));
   ASSERT_TRUE(r.has_value());
-  EXPECT_DOUBLE_EQ(r.value(), 0.05);
+  EXPECT_EQ(r.value(), 0.05);
 }
 
 // Currency-prefixed/suffixed text: Mac Excel 365 (ja-JP) accepts ONLY the
@@ -285,7 +285,7 @@ TEST(CoerceToNumberTextPercent, LeadingPercentAccepted) {
 TEST(CoerceToNumberTextCurrency, LeadingDollar) {
   auto r = coerce_to_number(Value::text("$100"));
   ASSERT_TRUE(r.has_value());
-  EXPECT_DOUBLE_EQ(r.value(), 100.0);
+  EXPECT_EQ(r.value(), 100.0);
 }
 
 TEST(CoerceToNumberTextCurrency, LeadingEuro) {
@@ -293,7 +293,7 @@ TEST(CoerceToNumberTextCurrency, LeadingEuro) {
       coerce_to_number(Value::text("\xE2\x82\xAC"
                                    "100"));
   ASSERT_TRUE(r.has_value());
-  EXPECT_DOUBLE_EQ(r.value(), 100.0);
+  EXPECT_EQ(r.value(), 100.0);
 }
 
 TEST(CoerceToNumberTextCurrency, LeadingYen) {
@@ -302,7 +302,7 @@ TEST(CoerceToNumberTextCurrency, LeadingYen) {
       "1000",
       mac_365_ja_jp_profile());
   ASSERT_TRUE(r.has_value());
-  EXPECT_DOUBLE_EQ(r.value(), 1000.0);
+  EXPECT_EQ(r.value(), 1000.0);
 }
 
 TEST(CoerceToNumberTextCurrency, LeadingPoundRejected) {
@@ -317,7 +317,7 @@ TEST(CoerceToNumberTextCurrency, LeadingPoundRejected) {
 TEST(CoerceToNumberTextCurrency, LeadingDollarNegativeBody) {
   auto r = coerce_to_number(Value::text("$-100"));
   ASSERT_TRUE(r.has_value());
-  EXPECT_DOUBLE_EQ(r.value(), -100.0);
+  EXPECT_EQ(r.value(), -100.0);
 }
 
 TEST(CoerceToNumberTextCurrency, TrailingDollarRejected) {
@@ -331,7 +331,7 @@ TEST(CoerceToNumberTextCurrency, TrailingDollarRejected) {
 TEST(CoerceToNumberTextCurrency, TrailingEuro) {
   auto r = coerce_to_number(Value::text("100\xE2\x82\xAC"));
   ASSERT_TRUE(r.has_value());
-  EXPECT_DOUBLE_EQ(r.value(), 100.0);
+  EXPECT_EQ(r.value(), 100.0);
 }
 
 TEST(CoerceToNumberTextCurrency, TrailingYenRejected) {
@@ -347,19 +347,19 @@ TEST(CoerceToNumberTextCurrency, LeadingEuroPadded) {
       coerce_to_number(Value::text(" \xE2\x82\xAC"
                                    "100 "));
   ASSERT_TRUE(r.has_value());
-  EXPECT_DOUBLE_EQ(r.value(), 100.0);
+  EXPECT_EQ(r.value(), 100.0);
 }
 
 TEST(CoerceToNumberTextCurrency, TrailingEuroPadded) {
   auto r = coerce_to_number(Value::text(" 100\xE2\x82\xAC "));
   ASSERT_TRUE(r.has_value());
-  EXPECT_DOUBLE_EQ(r.value(), 100.0);
+  EXPECT_EQ(r.value(), 100.0);
 }
 
 TEST(CoerceToNumberTextCurrency, LeadingDollarPadded) {
   auto r = coerce_to_number(Value::text("  $50  "));
   ASSERT_TRUE(r.has_value());
-  EXPECT_DOUBLE_EQ(r.value(), 50.0);
+  EXPECT_EQ(r.value(), 50.0);
 }
 
 TEST(CoerceToNumberTextCurrency, BothEndsRejected) {
@@ -377,27 +377,27 @@ TEST(CoerceToNumberTextCurrency, EuroPrefixOrSuffixEachAccepted) {
       coerce_to_number(Value::text("\xE2\x82\xAC"
                                    "100"));
   ASSERT_TRUE(pre.has_value());
-  EXPECT_DOUBLE_EQ(pre.value(), 100.0);
+  EXPECT_EQ(pre.value(), 100.0);
   auto post = coerce_to_number(Value::text("100\xE2\x82\xAC"));
   ASSERT_TRUE(post.has_value());
-  EXPECT_DOUBLE_EQ(post.value(), 100.0);
+  EXPECT_EQ(post.value(), 100.0);
 }
 
 TEST(CoerceToNumberTextCurrency, SpaceBetweenSymbolAndNumber) {
   // "$ 100" -> 100 (whitespace between the currency symbol and the number).
   auto r = coerce_to_number(Value::text("$ 100"));
   ASSERT_TRUE(r.has_value());
-  EXPECT_DOUBLE_EQ(r.value(), 100.0);
+  EXPECT_EQ(r.value(), 100.0);
 }
 
 TEST(CoerceToNumberTextCurrency, SignBeforeOrAfterSymbol) {
   // The sign may sit on either side of the currency symbol.
   auto before = coerce_to_number(Value::text("-$100"));
   ASSERT_TRUE(before.has_value());
-  EXPECT_DOUBLE_EQ(before.value(), -100.0);
+  EXPECT_EQ(before.value(), -100.0);
   auto after = coerce_to_number(Value::text("$-100"));
   ASSERT_TRUE(after.has_value());
-  EXPECT_DOUBLE_EQ(after.value(), -100.0);
+  EXPECT_EQ(after.value(), -100.0);
 }
 
 TEST(CoerceToNumberTextCurrency, YenKanjiSuffixRejected) {
@@ -433,7 +433,7 @@ TEST(CoerceToNumberTextCurrency, FullWidthYenAccepted) {
       "100",
       mac_365_ja_jp_profile());
   ASSERT_TRUE(r.has_value());
-  EXPECT_DOUBLE_EQ(r.value(), 100.0);
+  EXPECT_EQ(r.value(), 100.0);
 }
 
 TEST(CoerceToNumberTextCurrency, CurrencyOnlyRejected) {
@@ -458,20 +458,20 @@ TEST(CoerceToNumberTextCurrency, NonNumericBodyRejected) {
 TEST(CoerceToNumberTextLocale, ThousandsGrouped) {
   auto r = coerce_to_number(Value::text("1,000"));
   ASSERT_TRUE(r.has_value());
-  EXPECT_DOUBLE_EQ(r.value(), 1000.0);
+  EXPECT_EQ(r.value(), 1000.0);
 }
 
 TEST(CoerceToNumberTextLocale, AccountingParensNegate) {
   auto r = coerce_to_number(Value::text("(100)"));
   ASSERT_TRUE(r.has_value());
-  EXPECT_DOUBLE_EQ(r.value(), -100.0);
+  EXPECT_EQ(r.value(), -100.0);
 }
 
 TEST(CoerceToNumberTextLocale, FullWidthDigits) {
   // "１２３" (U+FF11 U+FF12 U+FF13) folds to 123.
   auto r = CoerceTextWithProfile("\xEF\xBC\x91\xEF\xBC\x92\xEF\xBC\x93", mac_365_ja_jp_profile());
   ASSERT_TRUE(r.has_value());
-  EXPECT_DOUBLE_EQ(r.value(), 123.0);
+  EXPECT_EQ(r.value(), 123.0);
 }
 
 TEST(CoerceToNumberTextLocale, YenWithGrouping) {
@@ -481,13 +481,13 @@ TEST(CoerceToNumberTextLocale, YenWithGrouping) {
       "1,000",
       mac_365_ja_jp_profile());
   ASSERT_TRUE(r.has_value());
-  EXPECT_DOUBLE_EQ(r.value(), 1000.0);
+  EXPECT_EQ(r.value(), 1000.0);
 }
 
 TEST(CoerceToNumberTextLocale, SurroundingWhitespace) {
   auto r = coerce_to_number(Value::text(" 12 "));
   ASSERT_TRUE(r.has_value());
-  EXPECT_DOUBLE_EQ(r.value(), 12.0);
+  EXPECT_EQ(r.value(), 12.0);
 }
 
 TEST(CoerceToNumberTextLocale, MalformedGroupingRejected) {
@@ -524,7 +524,7 @@ TEST(CoerceToNumberHostLocale, UnaffectedByCommaDecimalHostLocale) {
 
   auto r = coerce_to_number(Value::text("1.5"));
   EXPECT_TRUE(r.has_value());
-  EXPECT_DOUBLE_EQ(r.value(), 1.5);
+  EXPECT_EQ(r.value(), 1.5);
 
   if (comma_locale != static_cast<locale_t>(0)) {
     uselocale(previous);
@@ -545,7 +545,7 @@ TEST(CoerceToNumberHostLocale, UnaffectedByCommaDecimalHostLocale) {
 TEST(MatrixStrictNumber, NumberPassesThrough) {
   auto r = matrix_strict_number(Value::number(2.5));
   ASSERT_TRUE(r.has_value());
-  EXPECT_DOUBLE_EQ(r.value(), 2.5);
+  EXPECT_EQ(r.value(), 2.5);
 }
 
 TEST(MatrixStrictNumber, BoolIsValueError) {
@@ -614,7 +614,7 @@ TEST(CollectNumericsDefault, ScalarNumber) {
   auto r = collect_numerics(Value::number(3.0), policy);
   ASSERT_TRUE(r.has_value());
   ASSERT_EQ(r.value().size(), 1U);
-  EXPECT_DOUBLE_EQ(r.value()[0], 3.0);
+  EXPECT_EQ(r.value()[0], 3.0);
 }
 
 TEST(CollectNumericsDefault, ScalarBoolDropped) {
@@ -658,9 +658,9 @@ TEST(CollectNumericsDefault, ArrayMixedDropsNonNumber) {
   auto r = collect_numerics(arr, policy);
   ASSERT_TRUE(r.has_value());
   ASSERT_EQ(r.value().size(), 3U);
-  EXPECT_DOUBLE_EQ(r.value()[0], 1.0);
-  EXPECT_DOUBLE_EQ(r.value()[1], 2.0);
-  EXPECT_DOUBLE_EQ(r.value()[2], 3.0);
+  EXPECT_EQ(r.value()[0], 1.0);
+  EXPECT_EQ(r.value()[1], 2.0);
+  EXPECT_EQ(r.value()[2], 3.0);
 }
 
 TEST(CollectNumericsDefault, ArrayWithErrorAborts) {
@@ -682,9 +682,9 @@ TEST(CollectNumericsIncludeBool, BoolContributesOneAndZero) {
   auto r = collect_numerics(arr, policy);
   ASSERT_TRUE(r.has_value());
   ASSERT_EQ(r.value().size(), 3U);
-  EXPECT_DOUBLE_EQ(r.value()[0], 1.0);
-  EXPECT_DOUBLE_EQ(r.value()[1], 0.0);
-  EXPECT_DOUBLE_EQ(r.value()[2], 5.0);
+  EXPECT_EQ(r.value()[0], 1.0);
+  EXPECT_EQ(r.value()[1], 0.0);
+  EXPECT_EQ(r.value()[2], 5.0);
 }
 
 TEST(CollectNumericsIncludeTextLiteral, ParseableTextContributes) {
@@ -697,8 +697,8 @@ TEST(CollectNumericsIncludeTextLiteral, ParseableTextContributes) {
   auto r = collect_numerics(arr, policy);
   ASSERT_TRUE(r.has_value());
   ASSERT_EQ(r.value().size(), 2U);
-  EXPECT_DOUBLE_EQ(r.value()[0], 3.14);
-  EXPECT_DOUBLE_EQ(r.value()[1], 2.0);
+  EXPECT_EQ(r.value()[0], 3.14);
+  EXPECT_EQ(r.value()[1], 2.0);
 }
 
 TEST(CollectNumericsIncludeTextLiteral, UnparseableTextDroppedSilentlyByDefault) {
@@ -712,7 +712,7 @@ TEST(CollectNumericsIncludeTextLiteral, UnparseableTextDroppedSilentlyByDefault)
   auto r = collect_numerics(arr, policy);
   ASSERT_TRUE(r.has_value());
   ASSERT_EQ(r.value().size(), 1U);
-  EXPECT_DOUBLE_EQ(r.value()[0], 2.0);
+  EXPECT_EQ(r.value()[0], 2.0);
 }
 
 TEST(CollectNumericsErrorOnText, UnparseableTextAborts) {
@@ -743,19 +743,19 @@ TEST(CoerceTextProvenance, NumericRungsDoNotReportDateProvenance) {
 
   auto plain = coerce_text_to_number("45366", &from_date_text);
   ASSERT_TRUE(plain.has_value());
-  EXPECT_DOUBLE_EQ(plain.value(), 45366.0);
+  EXPECT_EQ(plain.value(), 45366.0);
   EXPECT_FALSE(from_date_text) << "a plain numeric string carries no date provenance";
 
   from_date_text = true;
   auto percent = coerce_text_to_number("50%", &from_date_text);
   ASSERT_TRUE(percent.has_value());
-  EXPECT_DOUBLE_EQ(percent.value(), 0.5);
+  EXPECT_EQ(percent.value(), 0.5);
   EXPECT_FALSE(from_date_text);
 
   from_date_text = true;
   auto grouped = coerce_text_to_number("1,000", &from_date_text);
   ASSERT_TRUE(grouped.has_value());
-  EXPECT_DOUBLE_EQ(grouped.value(), 1000.0);
+  EXPECT_EQ(grouped.value(), 1000.0);
   EXPECT_FALSE(from_date_text);
 }
 
@@ -763,13 +763,13 @@ TEST(CoerceTextProvenance, OnlyTheDateRungWithACalendarDateReportsProvenance) {
   bool from_date_text = false;
   auto date = coerce_text_to_number("2024-03-15", &from_date_text);
   ASSERT_TRUE(date.has_value());
-  EXPECT_DOUBLE_EQ(date.value(), 45366.0);
+  EXPECT_EQ(date.value(), 45366.0);
   EXPECT_TRUE(from_date_text);
 
   from_date_text = false;
   auto date_time = coerce_text_to_number("2024-03-15 12:00", &from_date_text);
   ASSERT_TRUE(date_time.has_value());
-  EXPECT_DOUBLE_EQ(date_time.value(), 45366.5);
+  EXPECT_EQ(date_time.value(), 45366.5);
   EXPECT_TRUE(from_date_text);
 
   // Time-only text resolves to a day fraction, which is the same number under
@@ -778,7 +778,7 @@ TEST(CoerceTextProvenance, OnlyTheDateRungWithACalendarDateReportsProvenance) {
   from_date_text = true;
   auto time_only = coerce_text_to_number("13:30", &from_date_text);
   ASSERT_TRUE(time_only.has_value());
-  EXPECT_DOUBLE_EQ(time_only.value(), 13.5 / 24.0);
+  EXPECT_EQ(time_only.value(), 13.5 / 24.0);
   EXPECT_FALSE(from_date_text);
 }
 
@@ -801,10 +801,10 @@ TEST(CoerceTextProvenance, OmittedOutParamIsAccepted) {
   // must behave exactly like the 1-argument form used to.
   auto date = coerce_text_to_number("2024-03-15");
   ASSERT_TRUE(date.has_value());
-  EXPECT_DOUBLE_EQ(date.value(), 45366.0);
+  EXPECT_EQ(date.value(), 45366.0);
   auto via_value = coerce_to_number(Value::text("2024-03-15"));
   ASSERT_TRUE(via_value.has_value());
-  EXPECT_DOUBLE_EQ(via_value.value(), date.value());
+  EXPECT_EQ(via_value.value(), date.value());
 }
 
 TEST(CollectNumericsErrorOnErrorCellDisabled, ErrorDroppedSilently) {
@@ -818,8 +818,8 @@ TEST(CollectNumericsErrorOnErrorCellDisabled, ErrorDroppedSilently) {
   auto r = collect_numerics(arr, policy);
   ASSERT_TRUE(r.has_value());
   ASSERT_EQ(r.value().size(), 2U);
-  EXPECT_DOUBLE_EQ(r.value()[0], 1.0);
-  EXPECT_DOUBLE_EQ(r.value()[1], 2.0);
+  EXPECT_EQ(r.value()[0], 1.0);
+  EXPECT_EQ(r.value()[1], 2.0);
 }
 
 TEST(SnapNearInteger, SnapsWithinTwoToTheMinus22) {

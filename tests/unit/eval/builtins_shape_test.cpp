@@ -66,7 +66,7 @@ TEST(BuiltinsRows, RangeRectangleReturnsRowCount) {
   wb.sheet(0).set_cell_value(2, 1, Value::number(6.0));
   const Value v = EvalSourceIn("=ROWS(A1:B3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsColumns, RangeRectangleReturnsColumnCount) {
@@ -75,7 +75,7 @@ TEST(BuiltinsColumns, RangeRectangleReturnsColumnCount) {
   wb.sheet(0).set_cell_value(0, 1, Value::number(2.0));
   const Value v = EvalSourceIn("=COLUMNS(A1:B3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsRows, SingleCellRefIsOne) {
@@ -83,7 +83,7 @@ TEST(BuiltinsRows, SingleCellRefIsOne) {
   wb.sheet(0).set_cell_value(0, 0, Value::number(42.0));
   const Value v = EvalSourceIn("=ROWS(A1)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsColumns, SingleCellRefIsOne) {
@@ -91,7 +91,7 @@ TEST(BuiltinsColumns, SingleCellRefIsOne) {
   wb.sheet(0).set_cell_value(0, 0, Value::number(42.0));
   const Value v = EvalSourceIn("=COLUMNS(A1)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -104,7 +104,7 @@ TEST(BuiltinsRows, WholeColumnIsGridHeightOnEmptySheet) {
   Workbook wb = Workbook::create();
   const Value v = EvalSourceIn("=ROWS(A:A)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), static_cast<double>(Sheet::kMaxRows));
+  EXPECT_EQ(v.as_number(), static_cast<double>(Sheet::kMaxRows));
 }
 
 TEST(BuiltinsRows, WholeColumnIsGridHeightOnPopulatedSheet) {
@@ -115,50 +115,50 @@ TEST(BuiltinsRows, WholeColumnIsGridHeightOnPopulatedSheet) {
   wb.sheet(0).set_cell_value(4, 0, Value::number(5.0));
   const Value v = EvalSourceIn("=ROWS(A:A)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), static_cast<double>(Sheet::kMaxRows));
+  EXPECT_EQ(v.as_number(), static_cast<double>(Sheet::kMaxRows));
 }
 
 TEST(BuiltinsColumns, WholeColumnSpanIsSpanWidth) {
   Workbook wb = Workbook::create();
   const Value empty = EvalSourceIn("=COLUMNS(A:C)", wb, wb.sheet(0));
   ASSERT_TRUE(empty.is_number());
-  EXPECT_DOUBLE_EQ(empty.as_number(), 3.0);
+  EXPECT_EQ(empty.as_number(), 3.0);
 
   wb.sheet(0).set_cell_value(0, 1, Value::number(7.0));
   const Value populated = EvalSourceIn("=COLUMNS(A:C)", wb, wb.sheet(0));
   ASSERT_TRUE(populated.is_number());
-  EXPECT_DOUBLE_EQ(populated.as_number(), 3.0);
+  EXPECT_EQ(populated.as_number(), 3.0);
 }
 
 TEST(BuiltinsRows, WholeColumnSpanIsGridHeight) {
   Workbook wb = Workbook::create();
   const Value v = EvalSourceIn("=ROWS(A:C)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), static_cast<double>(Sheet::kMaxRows));
+  EXPECT_EQ(v.as_number(), static_cast<double>(Sheet::kMaxRows));
 }
 
 TEST(BuiltinsColumns, WholeRowIsGridWidth) {
   Workbook wb = Workbook::create();
   const Value empty = EvalSourceIn("=COLUMNS(1:1)", wb, wb.sheet(0));
   ASSERT_TRUE(empty.is_number());
-  EXPECT_DOUBLE_EQ(empty.as_number(), static_cast<double>(Sheet::kMaxCols));
+  EXPECT_EQ(empty.as_number(), static_cast<double>(Sheet::kMaxCols));
 
   wb.sheet(0).set_cell_value(0, 0, Value::number(1.0));
   const Value populated = EvalSourceIn("=COLUMNS(1:1)", wb, wb.sheet(0));
   ASSERT_TRUE(populated.is_number());
-  EXPECT_DOUBLE_EQ(populated.as_number(), static_cast<double>(Sheet::kMaxCols));
+  EXPECT_EQ(populated.as_number(), static_cast<double>(Sheet::kMaxCols));
 }
 
 TEST(BuiltinsRows, WholeRowSpanIsSpanHeight) {
   Workbook wb = Workbook::create();
   const Value empty = EvalSourceIn("=ROWS(1:3)", wb, wb.sheet(0));
   ASSERT_TRUE(empty.is_number());
-  EXPECT_DOUBLE_EQ(empty.as_number(), 3.0);
+  EXPECT_EQ(empty.as_number(), 3.0);
 
   wb.sheet(0).set_cell_value(1, 0, Value::number(7.0));
   const Value populated = EvalSourceIn("=ROWS(1:3)", wb, wb.sheet(0));
   ASSERT_TRUE(populated.is_number());
-  EXPECT_DOUBLE_EQ(populated.as_number(), 3.0);
+  EXPECT_EQ(populated.as_number(), 3.0);
 }
 
 TEST(BuiltinsRows, WholeAxisShapeIsAtLeastOne) {
@@ -185,27 +185,27 @@ TEST(BuiltinsRows, ArrayLiteralColumnShape) {
   // `{1;2;3}` is a 3x1 column literal (semicolons separate rows).
   const Value v = EvalSource("=ROWS({1;2;3})");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsRows, ArrayLiteralRowIsOne) {
   // `{1,2,3}` is a 1x3 row literal (commas separate columns).
   const Value v = EvalSource("=ROWS({1,2,3})");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsColumns, ArrayLiteralRowShape) {
   const Value v = EvalSource("=COLUMNS({1,2,3})");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsRows, ScalarFallbackIsOne) {
   // Bare number expression: treated as 1x1 per Excel's scalar treatment.
   const Value v = EvalSource("=ROWS(42)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsRows, ErrorSubtreePropagates) {
@@ -231,7 +231,7 @@ TEST(BuiltinsRow, SingleRefIsOneBasedRow) {
   Workbook wb = Workbook::create();
   const Value v = EvalSourceIn("=ROW(C5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 5.0);
+  EXPECT_EQ(v.as_number(), 5.0);
 }
 
 TEST(BuiltinsColumn, SingleRefIsOneBasedCol) {
@@ -239,7 +239,7 @@ TEST(BuiltinsColumn, SingleRefIsOneBasedCol) {
   Workbook wb = Workbook::create();
   const Value v = EvalSourceIn("=COLUMN(C5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsRow, RangeOpReturnsRowVector) {
@@ -249,8 +249,8 @@ TEST(BuiltinsRow, RangeOpReturnsRowVector) {
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), 3U);
   ASSERT_EQ(v.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(v.as_array()->cells[0].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(v.as_array()->cells[2].as_number(), 4.0);
+  EXPECT_EQ(v.as_array()->cells[0].as_number(), 2.0);
+  EXPECT_EQ(v.as_array()->cells[2].as_number(), 4.0);
 }
 
 TEST(BuiltinsColumn, RangeOpReturnsColumnVector) {
@@ -260,8 +260,8 @@ TEST(BuiltinsColumn, RangeOpReturnsColumnVector) {
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), 1U);
   ASSERT_EQ(v.as_array_cols(), 3U);
-  EXPECT_DOUBLE_EQ(v.as_array()->cells[0].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(v.as_array()->cells[2].as_number(), 4.0);
+  EXPECT_EQ(v.as_array()->cells[0].as_number(), 2.0);
+  EXPECT_EQ(v.as_array()->cells[2].as_number(), 4.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -278,8 +278,8 @@ TEST(BuiltinsRow, WholeColumnProjectsEveryGridRow) {
   ASSERT_TRUE(v.is_array()) << "kind=" << static_cast<int>(v.kind());
   EXPECT_EQ(v.as_array_rows(), Sheet::kMaxRows);
   EXPECT_EQ(v.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(v.as_array()->cells[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(v.as_array()->cells[Sheet::kMaxRows - 1U].as_number(), static_cast<double>(Sheet::kMaxRows));
+  EXPECT_EQ(v.as_array()->cells[0].as_number(), 1.0);
+  EXPECT_EQ(v.as_array()->cells[Sheet::kMaxRows - 1U].as_number(), static_cast<double>(Sheet::kMaxRows));
 }
 
 TEST(BuiltinsRow, WholeColumnSpanProjectsEveryGridRow) {
@@ -298,8 +298,8 @@ TEST(BuiltinsColumn, WholeRowProjectsEveryGridColumn) {
   ASSERT_TRUE(v.is_array()) << "kind=" << static_cast<int>(v.kind());
   EXPECT_EQ(v.as_array_rows(), 1U);
   EXPECT_EQ(v.as_array_cols(), Sheet::kMaxCols);
-  EXPECT_DOUBLE_EQ(v.as_array()->cells[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(v.as_array()->cells[Sheet::kMaxCols - 1U].as_number(), static_cast<double>(Sheet::kMaxCols));
+  EXPECT_EQ(v.as_array()->cells[0].as_number(), 1.0);
+  EXPECT_EQ(v.as_array()->cells[Sheet::kMaxCols - 1U].as_number(), static_cast<double>(Sheet::kMaxCols));
 }
 
 TEST(BuiltinsColumn, WholeRowSpanProjectsEveryGridColumn) {
@@ -318,11 +318,11 @@ TEST(BuiltinsRow, WholeAxisOffAxisProjectionStaysScalar) {
   Workbook wb = Workbook::create();
   const Value row = EvalSourceIn("=ROW(1:1)", wb, wb.sheet(0));
   ASSERT_TRUE(row.is_number()) << "kind=" << static_cast<int>(row.kind());
-  EXPECT_DOUBLE_EQ(row.as_number(), 1.0);
+  EXPECT_EQ(row.as_number(), 1.0);
 
   const Value column = EvalSourceIn("=COLUMN(A:A)", wb, wb.sheet(0));
   ASSERT_TRUE(column.is_number()) << "kind=" << static_cast<int>(column.kind());
-  EXPECT_DOUBLE_EQ(column.as_number(), 1.0);
+  EXPECT_EQ(column.as_number(), 1.0);
 }
 
 TEST(BuiltinsRow, WholeAxisSpanOffAxisProjectsItsSpan) {
@@ -350,12 +350,12 @@ TEST(BuiltinsRow, WholeAxisProjectionAggregates) {
   const Value rows = EvalSourceIn("=SUM(ROW(A:A))", wb, wb.sheet(0));
   ASSERT_TRUE(rows.is_number()) << "kind=" << static_cast<int>(rows.kind());
   const double n_rows = static_cast<double>(Sheet::kMaxRows);
-  EXPECT_DOUBLE_EQ(rows.as_number(), n_rows * (n_rows + 1.0) / 2.0);
+  EXPECT_EQ(rows.as_number(), n_rows * (n_rows + 1.0) / 2.0);
 
   const Value cols = EvalSourceIn("=SUM(COLUMN(1:1))", wb, wb.sheet(0));
   ASSERT_TRUE(cols.is_number()) << "kind=" << static_cast<int>(cols.kind());
   const double n_cols = static_cast<double>(Sheet::kMaxCols);
-  EXPECT_DOUBLE_EQ(cols.as_number(), n_cols * (n_cols + 1.0) / 2.0);
+  EXPECT_EQ(cols.as_number(), n_cols * (n_cols + 1.0) / 2.0);
 }
 
 TEST(BuiltinsRow, WholeColumnSpillsFromTheTopRowOnly) {
@@ -370,13 +370,13 @@ TEST(BuiltinsRow, WholeColumnSpillsFromTheTopRowOnly) {
   Arena arena;
   const Value at_top = evaluate_cell_for_recalc(wb, sheet, anchored, 0U, 0U, default_registry(), arena).value;
   ASSERT_TRUE(at_top.is_number()) << "kind=" << static_cast<int>(at_top.kind());
-  EXPECT_DOUBLE_EQ(at_top.as_number(), 1.0);
+  EXPECT_EQ(at_top.as_number(), 1.0);
   ASSERT_NE(sheet.spill_region_at_anchor(0U, 0U), nullptr);
   EXPECT_EQ(sheet.cell_at(Sheet::kMaxRows - 1U, 0U), nullptr) << "the region is a descriptor, not stored cells";
 
   const Value mid = EvalSourceIn("=A500000", wb, sheet);
   ASSERT_TRUE(mid.is_number()) << "kind=" << static_cast<int>(mid.kind());
-  EXPECT_DOUBLE_EQ(mid.as_number(), 500000.0) << "read back out of the committed region";
+  EXPECT_EQ(mid.as_number(), 500000.0) << "read back out of the committed region";
 
   Workbook lower = Workbook::create();
   Sheet& lower_sheet = lower.sheet(0);
@@ -431,7 +431,7 @@ TEST(BuiltinsRow, ZeroArgReturnsAnchorRowOneBased) {
   const EvalContext ctx = EvalContext(wb, wb.sheet(0), state).with_formula_cell(4U, 2U);  // C5
   const Value v = evaluate(*root, eval_arena, default_registry(), ctx);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 5.0);
+  EXPECT_EQ(v.as_number(), 5.0);
 }
 
 TEST(BuiltinsColumn, ZeroArgReturnsAnchorColumnOneBased) {
@@ -445,7 +445,7 @@ TEST(BuiltinsColumn, ZeroArgReturnsAnchorColumnOneBased) {
   const EvalContext ctx = EvalContext(wb, wb.sheet(0), state).with_formula_cell(4U, 2U);  // C5
   const Value v = evaluate(*root, eval_arena, default_registry(), ctx);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -463,7 +463,7 @@ TEST(BuiltinsSumproduct, TwoParallelRanges) {
   wb.sheet(0).set_cell_value(2, 1, Value::number(6.0));
   const Value v = EvalSourceIn("=SUMPRODUCT(A1:A3,B1:B3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 32.0);
+  EXPECT_EQ(v.as_number(), 32.0);
 }
 
 TEST(BuiltinsSumproduct, SingleRangeIsPlainSum) {
@@ -473,7 +473,7 @@ TEST(BuiltinsSumproduct, SingleRangeIsPlainSum) {
   wb.sheet(0).set_cell_value(2, 0, Value::number(3.0));
   const Value v = EvalSourceIn("=SUMPRODUCT(A1:A3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 6.0);
+  EXPECT_EQ(v.as_number(), 6.0);
 }
 
 TEST(BuiltinsSumproduct, ShapeMismatchIsValue) {
@@ -501,7 +501,7 @@ TEST(BuiltinsSumproduct, TextCellTreatedAsZero) {
   wb.sheet(0).set_cell_value(2, 1, Value::number(30.0));
   const Value v = EvalSourceIn("=SUMPRODUCT(A1:A3,B1:B3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 100.0);
+  EXPECT_EQ(v.as_number(), 100.0);
 }
 
 TEST(BuiltinsSumproduct, ErrorInRangePropagates) {
@@ -522,14 +522,14 @@ TEST(BuiltinsSumproduct, ArrayLiteralColumns) {
   // {1;2;3} * {4;5;6} = 32, identical to the range variant.
   const Value v = EvalSource("=SUMPRODUCT({1;2;3},{4;5;6})");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 32.0);
+  EXPECT_EQ(v.as_number(), 32.0);
 }
 
 TEST(BuiltinsSumproduct, ThreeArrays) {
   // {1;2} * {3;4} * {5;6} = 1*3*5 + 2*4*6 = 15 + 48 = 63.
   const Value v = EvalSource("=SUMPRODUCT({1;2},{3;4},{5;6})");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 63.0);
+  EXPECT_EQ(v.as_number(), 63.0);
 }
 
 TEST(BuiltinsSumproduct, ZeroArgsIsArityViolation) {
@@ -542,7 +542,7 @@ TEST(BuiltinsSumproduct, ScalarArgsMultiply) {
   // All 1x1 arguments: 2 * 3 * 4 = 24.
   const Value v = EvalSource("=SUMPRODUCT(2,3,4)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 24.0);
+  EXPECT_EQ(v.as_number(), 24.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -559,17 +559,17 @@ TEST(BuiltinsShapeChainedRange, WholeColumnChainSpansEveryEndpoint) {
   Workbook wb = Workbook::create();
   const Value cols = EvalSourceIn("=COLUMNS(A:C:E:G)", wb, wb.sheet(0));
   ASSERT_TRUE(cols.is_number()) << "expected a count, got an error";
-  EXPECT_DOUBLE_EQ(cols.as_number(), 7.0);
+  EXPECT_EQ(cols.as_number(), 7.0);
 
   // Out-of-order endpoints bound the same rectangle; the chain is not
   // required to run left to right.
   const Value reversed = EvalSourceIn("=COLUMNS(G:E:C:A)", wb, wb.sheet(0));
   ASSERT_TRUE(reversed.is_number());
-  EXPECT_DOUBLE_EQ(reversed.as_number(), 7.0);
+  EXPECT_EQ(reversed.as_number(), 7.0);
 
   const Value longer = EvalSourceIn("=COLUMNS(A:C:E:G:I:K)", wb, wb.sheet(0));
   ASSERT_TRUE(longer.is_number());
-  EXPECT_DOUBLE_EQ(longer.as_number(), 11.0);
+  EXPECT_EQ(longer.as_number(), 11.0);
 }
 
 TEST(BuiltinsShapeChainedRange, RepeatedEndpointsDoNotChangeTheRectangle) {
@@ -581,7 +581,7 @@ TEST(BuiltinsShapeChainedRange, RepeatedEndpointsDoNotChangeTheRectangle) {
   for (const char* src : {"=COLUMNS(H:E)", "=COLUMNS(H:H:E:E)", "=COLUMNS(h:h:h:h:e:e)"}) {
     const Value cols = EvalSourceIn(src, wb, wb.sheet(0));
     ASSERT_TRUE(cols.is_number()) << src;
-    EXPECT_DOUBLE_EQ(cols.as_number(), 4.0) << src;
+    EXPECT_EQ(cols.as_number(), 4.0) << src;
   }
 }
 
@@ -589,11 +589,11 @@ TEST(BuiltinsShapeChainedRange, WholeRowChainSpansEveryEndpoint) {
   Workbook wb = Workbook::create();
   const Value rows = EvalSourceIn("=ROWS(1:3:5:7)", wb, wb.sheet(0));
   ASSERT_TRUE(rows.is_number());
-  EXPECT_DOUBLE_EQ(rows.as_number(), 7.0);
+  EXPECT_EQ(rows.as_number(), 7.0);
   // The unbounded axis stays whole-grid, exactly as for the pair form.
   const Value cols = EvalSourceIn("=COLUMNS(1:3:5:7)", wb, wb.sheet(0));
   ASSERT_TRUE(cols.is_number());
-  EXPECT_DOUBLE_EQ(cols.as_number(), static_cast<double>(Sheet::kMaxCols));
+  EXPECT_EQ(cols.as_number(), static_cast<double>(Sheet::kMaxCols));
 }
 
 TEST(BuiltinsShapeChainedRange, BoundedChainTakesEachAxisFromADifferentEndpoint) {
@@ -603,14 +603,14 @@ TEST(BuiltinsShapeChainedRange, BoundedChainTakesEachAxisFromADifferentEndpoint)
   Workbook wb = Workbook::create();
   const Value cols = EvalSourceIn("=COLUMNS(A1:C3:E5)", wb, wb.sheet(0));
   ASSERT_TRUE(cols.is_number());
-  EXPECT_DOUBLE_EQ(cols.as_number(), 5.0);
+  EXPECT_EQ(cols.as_number(), 5.0);
   const Value rows = EvalSourceIn("=ROWS(A1:C3:E5)", wb, wb.sheet(0));
   ASSERT_TRUE(rows.is_number());
-  EXPECT_DOUBLE_EQ(rows.as_number(), 5.0);
+  EXPECT_EQ(rows.as_number(), 5.0);
 
   const Value out_of_order = EvalSourceIn("=ROWS(C1:A3:B2)", wb, wb.sheet(0));
   ASSERT_TRUE(out_of_order.is_number());
-  EXPECT_DOUBLE_EQ(out_of_order.as_number(), 3.0);
+  EXPECT_EQ(out_of_order.as_number(), 3.0);
 }
 
 TEST(BuiltinsShapeChainedRange, MixedAxisChainBoundsTheWholeGrid) {
@@ -621,10 +621,10 @@ TEST(BuiltinsShapeChainedRange, MixedAxisChainBoundsTheWholeGrid) {
   Workbook wb = Workbook::create();
   const Value cols = EvalSourceIn("=COLUMNS(A:C:1:3)", wb, wb.sheet(0));
   ASSERT_TRUE(cols.is_number()) << "a mixed-axis chain is not an error in Excel";
-  EXPECT_DOUBLE_EQ(cols.as_number(), static_cast<double>(Sheet::kMaxCols));
+  EXPECT_EQ(cols.as_number(), static_cast<double>(Sheet::kMaxCols));
   const Value rows = EvalSourceIn("=ROWS(A:C:1:3)", wb, wb.sheet(0));
   ASSERT_TRUE(rows.is_number());
-  EXPECT_DOUBLE_EQ(rows.as_number(), static_cast<double>(Sheet::kMaxRows));
+  EXPECT_EQ(rows.as_number(), static_cast<double>(Sheet::kMaxRows));
 }
 
 TEST(BuiltinsShapeChainedRange, WholeAxisChainedWithACellExtendsOnlyTheBoundedAxis) {
@@ -633,17 +633,17 @@ TEST(BuiltinsShapeChainedRange, WholeAxisChainedWithACellExtendsOnlyTheBoundedAx
   Workbook wb = Workbook::create();
   const Value col_span_cols = EvalSourceIn("=COLUMNS(A:C:E1)", wb, wb.sheet(0));
   ASSERT_TRUE(col_span_cols.is_number());
-  EXPECT_DOUBLE_EQ(col_span_cols.as_number(), 5.0);
+  EXPECT_EQ(col_span_cols.as_number(), 5.0);
   const Value col_span_rows = EvalSourceIn("=ROWS(A:C:E1)", wb, wb.sheet(0));
   ASSERT_TRUE(col_span_rows.is_number());
-  EXPECT_DOUBLE_EQ(col_span_rows.as_number(), static_cast<double>(Sheet::kMaxRows));
+  EXPECT_EQ(col_span_rows.as_number(), static_cast<double>(Sheet::kMaxRows));
 
   const Value row_span_rows = EvalSourceIn("=ROWS(1:3:E5)", wb, wb.sheet(0));
   ASSERT_TRUE(row_span_rows.is_number());
-  EXPECT_DOUBLE_EQ(row_span_rows.as_number(), 5.0);
+  EXPECT_EQ(row_span_rows.as_number(), 5.0);
   const Value row_span_cols = EvalSourceIn("=COLUMNS(1:3:E5)", wb, wb.sheet(0));
   ASSERT_TRUE(row_span_cols.is_number());
-  EXPECT_DOUBLE_EQ(row_span_cols.as_number(), static_cast<double>(Sheet::kMaxCols));
+  EXPECT_EQ(row_span_cols.as_number(), static_cast<double>(Sheet::kMaxCols));
 }
 
 TEST(BuiltinsShapeChainedRange, ChainedRangeAggregatesOverTheBoundingBox) {
@@ -657,7 +657,7 @@ TEST(BuiltinsShapeChainedRange, ChainedRangeAggregatesOverTheBoundingBox) {
   sheet.set_cell_value(0, 6, Value::number(8.0));  // G1
   const Value sum = EvalSourceIn("=SUM(A:C:E:G)", wb, sheet);
   ASSERT_TRUE(sum.is_number()) << "chained range did not reach range expansion";
-  EXPECT_DOUBLE_EQ(sum.as_number(), 15.0);
+  EXPECT_EQ(sum.as_number(), 15.0);
 }
 
 TEST(BuiltinsShapeChainedRange, EveryDistinctQualifiedSheetIsValidated) {
@@ -680,7 +680,7 @@ TEST(BuiltinsShapeChainedRange, EveryDistinctQualifiedSheetIsValidated) {
   for (const char* src : {"=SUM(Sheet1!A1:A2:A3)", "=SUM(A1:Sheet1!A2:A3)", "=SUM(Sheet1!A1:sHeEt1!A2:A3)"}) {
     const Value value = EvalSourceIn(src, wb, sheet);
     ASSERT_TRUE(value.is_number()) << src;
-    EXPECT_DOUBLE_EQ(value.as_number(), 6.0) << src;
+    EXPECT_EQ(value.as_number(), 6.0) << src;
   }
 }
 
@@ -695,19 +695,19 @@ TEST(BuiltinsColumn, OverAValueArrayMapsElementByElement) {
   const Value types = EvalSourceIn("=ERROR.TYPE(COLUMN(IF(A1:C1<>\"z\",A1:C1)))", wb, s);
   ASSERT_TRUE(types.is_array()) << types.debug_to_string();
   ASSERT_EQ(types.as_array_cols(), 3U);
-  EXPECT_DOUBLE_EQ(types.as_array()->cells[0].as_number(), 7.0);
-  EXPECT_DOUBLE_EQ(types.as_array()->cells[1].as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(types.as_array()->cells[2].as_number(), 7.0);
+  EXPECT_EQ(types.as_array()->cells[0].as_number(), 7.0);
+  EXPECT_EQ(types.as_array()->cells[1].as_number(), 3.0);
+  EXPECT_EQ(types.as_array()->cells[2].as_number(), 7.0);
   const Value picked =
       EvalSourceIn("=IFNA(INDEX(A1:C1,MATCH(3,ERROR.TYPE(COLUMN(IF(A1:C1<>\"~N/A\",A1:C1))),0)),\"\")", wb, s);
   ASSERT_TRUE(picked.is_number()) << picked.debug_to_string();
-  EXPECT_DOUBLE_EQ(picked.as_number(), 42.0);
+  EXPECT_EQ(picked.as_number(), 42.0);
   const Value rows = EvalSourceIn("=ERROR.TYPE(ROW(IF({1;0;1}=1,{5;6;7},NA())))", wb, s);
   ASSERT_TRUE(rows.is_array()) << rows.debug_to_string();
   ASSERT_EQ(rows.as_array_rows(), 3U);
-  EXPECT_DOUBLE_EQ(rows.as_array()->cells[0].as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(rows.as_array()->cells[1].as_number(), 7.0);
-  EXPECT_DOUBLE_EQ(rows.as_array()->cells[2].as_number(), 3.0);
+  EXPECT_EQ(rows.as_array()->cells[0].as_number(), 3.0);
+  EXPECT_EQ(rows.as_array()->cells[1].as_number(), 7.0);
+  EXPECT_EQ(rows.as_array()->cells[2].as_number(), 3.0);
   // A scalar that is no reference stays #VALUE!.
   const Value scalar = EvalSourceIn("=ROW(5)", wb, s);
   ASSERT_TRUE(scalar.is_error());

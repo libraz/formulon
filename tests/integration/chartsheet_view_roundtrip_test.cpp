@@ -179,8 +179,8 @@ TEST(ChartsheetViewRoundtrip, PrintSettingsAreReadFromThePart) {
     const SheetPrintSettings& print = wb.sheet(1).print_settings();
     EXPECT_EQ(print.tab_color.kind, ColorSpec::Kind::kRgb);
     EXPECT_EQ(print.tab_color.rgb, 0xFFFF0000U);
-    EXPECT_DOUBLE_EQ(print.page_margins.left, 0.7);
-    EXPECT_DOUBLE_EQ(print.page_margins.top, 0.75);
+    EXPECT_EQ(print.page_margins.left, 0.7);
+    EXPECT_EQ(print.page_margins.top, 0.75);
     EXPECT_FALSE(print.page_margins_xml.empty());
 
     const std::vector<std::uint8_t> header = ReadFixture("chartsheet_twins/header_center_HDR" + suffix);
@@ -517,12 +517,12 @@ TEST(ChartsheetOwnSettings, ModelHoldsWhatTheFileStates) {
 
     const SheetPrintSettings margins = LoadTwin("cs_margins", ext).sheet(1).print_settings();
     EXPECT_EQ(margins.page_margins_xml, kMarginsXml);
-    EXPECT_DOUBLE_EQ(margins.page_margins.left, 0.5);
-    EXPECT_DOUBLE_EQ(margins.page_margins.right, 0.75);
-    EXPECT_DOUBLE_EQ(margins.page_margins.top, 1.0);
-    EXPECT_DOUBLE_EQ(margins.page_margins.bottom, 1.25);
-    EXPECT_DOUBLE_EQ(margins.page_margins.header, 0.25);
-    EXPECT_DOUBLE_EQ(margins.page_margins.footer, 0.375);
+    EXPECT_EQ(margins.page_margins.left, 0.5);
+    EXPECT_EQ(margins.page_margins.right, 0.75);
+    EXPECT_EQ(margins.page_margins.top, 1.0);
+    EXPECT_EQ(margins.page_margins.bottom, 1.25);
+    EXPECT_EQ(margins.page_margins.header, 0.25);
+    EXPECT_EQ(margins.page_margins.footer, 0.375);
 
     EXPECT_EQ(LoadTwin("cs_page_setup_landscape_a4", ext).sheet(1).print_settings().page_setup_xml, kLandscapeXml);
     EXPECT_EQ(LoadTwin("cs_page_setup_legal", ext).sheet(1).print_settings().page_setup_xml, kLegalXml);

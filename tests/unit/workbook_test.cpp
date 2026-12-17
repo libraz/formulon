@@ -343,7 +343,7 @@ TEST(WorkbookTest, SetDefinedNameUpdatesFormulasThatReferenceIt) {
   const Cell* cell = wb.sheet(0U).cell_at(0U, 0U);
   ASSERT_NE(cell, nullptr);
   ASSERT_TRUE(cell->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(cell->cached_value.as_number(), 1.0);
+  EXPECT_EQ(cell->cached_value.as_number(), 1.0);
 
   // Retargeting the name a formula actually depends on must still dirty
   // and re-resolve that formula, even though the reindex is now scoped to
@@ -353,7 +353,7 @@ TEST(WorkbookTest, SetDefinedNameUpdatesFormulasThatReferenceIt) {
   cell = wb.sheet(0U).cell_at(0U, 0U);
   ASSERT_NE(cell, nullptr);
   ASSERT_TRUE(cell->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(cell->cached_value.as_number(), 2.0);
+  EXPECT_EQ(cell->cached_value.as_number(), 2.0);
 }
 
 namespace {
@@ -435,12 +435,12 @@ TEST(WorkbookTest, RedefiningLambdaNameRecalcsItsCallers) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=Fn(3)")));
   Value v = recalc_a1(wb);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 6.0);
+  EXPECT_EQ(v.as_number(), 6.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Fn", "=LAMBDA(x,x*10)")));
   v = recalc_a1(wb);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 30.0);
+  EXPECT_EQ(v.as_number(), 30.0);
 }
 
 TEST(WorkbookTest, AddingLambdaNameResolvesAnEarlierCall) {
@@ -453,7 +453,7 @@ TEST(WorkbookTest, AddingLambdaNameResolvesAnEarlierCall) {
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Fn", "=LAMBDA(x,x*2)")));
   v = recalc_a1(wb);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 6.0);
+  EXPECT_EQ(v.as_number(), 6.0);
 }
 
 TEST(WorkbookTest, RemovingLambdaNameTurnsItsCallersToNameError) {
@@ -486,7 +486,7 @@ TEST(WorkbookTest, RenamingLambdaNameRebindsItsCallers) {
   const Cell* a2 = wb.sheet(0U).cell_at(1U, 0U);
   ASSERT_NE(a2, nullptr);
   ASSERT_TRUE(a2->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(a2->cached_value.as_number(), 8.0);
+  EXPECT_EQ(a2->cached_value.as_number(), 8.0);
 }
 
 TEST(WorkbookTest, RedefiningLambdaNameRecalcsSheetQualifiedCallers) {
@@ -495,12 +495,12 @@ TEST(WorkbookTest, RedefiningLambdaNameRecalcsSheetQualifiedCallers) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=Sheet1!Fn(3)")));
   Value v = recalc_a1(wb);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 6.0);
+  EXPECT_EQ(v.as_number(), 6.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name_scoped("Fn", "=LAMBDA(x,x+1)", 0)));
   v = recalc_a1(wb);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 4.0);
+  EXPECT_EQ(v.as_number(), 4.0);
 }
 
 TEST(WorkbookTest, RedefiningInnerNameRecalcsCallersOfLambdaUsingIt) {
@@ -512,12 +512,12 @@ TEST(WorkbookTest, RedefiningInnerNameRecalcsCallersOfLambdaUsingIt) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=Fn(3)")));
   Value v = recalc_a1(wb);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 7.0);
+  EXPECT_EQ(v.as_number(), 7.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Inner", "=LAMBDA(x,x*3)")));
   v = recalc_a1(wb);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 10.0);
+  EXPECT_EQ(v.as_number(), 10.0);
 }
 
 TEST(WorkbookTest, DefinedNameRangeEndpointTracksCellsInsideTheBox) {
@@ -530,14 +530,14 @@ TEST(WorkbookTest, DefinedNameRangeEndpointTracksCellsInsideTheBox) {
   const Cell* cell = wb.sheet(0U).cell_at(9U, 0U);
   ASSERT_NE(cell, nullptr);
   ASSERT_TRUE(cell->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(cell->cached_value.as_number(), 5.0);
+  EXPECT_EQ(cell->cached_value.as_number(), 5.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 1U, 1U, Value::number(7.0))));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   cell = wb.sheet(0U).cell_at(9U, 0U);
   ASSERT_NE(cell, nullptr);
   ASSERT_TRUE(cell->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(cell->cached_value.as_number(), 7.0);
+  EXPECT_EQ(cell->cached_value.as_number(), 7.0);
 }
 
 TEST(WorkbookTest, RedefiningWorkbookNameRecalcsSelfBookReferences) {
@@ -547,12 +547,12 @@ TEST(WorkbookTest, RedefiningWorkbookNameRecalcsSelfBookReferences) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=[0]!G")));
   Value v = recalc_a1(wb);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 5.0);
+  EXPECT_EQ(v.as_number(), 5.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("G", "=6")));
   v = recalc_a1(wb);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 6.0);
+  EXPECT_EQ(v.as_number(), 6.0);
 }
 
 TEST(WorkbookTest, ChangingExcelProfileRecalculatesCachedFormulasAndDependents) {
@@ -569,8 +569,8 @@ TEST(WorkbookTest, ChangingExcelProfileRecalculatesCachedFormulasAndDependents) 
     ASSERT_NE(dependent, nullptr);
     ASSERT_TRUE(root->cached_value.is_number());
     ASSERT_TRUE(dependent->cached_value.is_number());
-    EXPECT_DOUBLE_EQ(root->cached_value.as_number(), count);
-    EXPECT_DOUBLE_EQ(dependent->cached_value.as_number(), count * 10.0);
+    EXPECT_EQ(root->cached_value.as_number(), count);
+    EXPECT_EQ(dependent->cached_value.as_number(), count * 10.0);
   };
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   expect_values(1.0);
@@ -632,7 +632,7 @@ TEST(WorkbookTest, RePinningNowInvalidatesRelativePivotAndFormulaCaches) {
 
   Value result = RecalcCell(wb, 0U, 1U);
   ASSERT_TRUE(result.is_number());
-  EXPECT_DOUBLE_EQ(result.as_number(), 100.0);
+  EXPECT_EQ(result.as_number(), 100.0);
   pivot::PivotTable* table = ClockPivot(wb);
   ASSERT_NE(table, nullptr);
   const auto may_snapshot = table->last_result();
@@ -644,7 +644,7 @@ TEST(WorkbookTest, RePinningNowInvalidatesRelativePivotAndFormulaCaches) {
   EXPECT_FALSE(table->has_authored_span());
   result = RecalcCell(wb, 0U, 1U);
   ASSERT_TRUE(result.is_number());
-  EXPECT_DOUBLE_EQ(result.as_number(), 200.0);
+  EXPECT_EQ(result.as_number(), 200.0);
   const auto august_snapshot = table->last_result();
   ASSERT_NE(august_snapshot, nullptr);
   EXPECT_NE(august_snapshot, may_snapshot);
@@ -669,7 +669,7 @@ TEST(WorkbookTest, DateEpochChangeInvalidatesDateFormulaAndPivotCache) {
   ASSERT_NE(date_cell, nullptr);
   ASSERT_TRUE(date_cell->cached_value.is_number());
   const double serial_1900 = date_cell->cached_value.as_number();
-  EXPECT_DOUBLE_EQ(serial_1900, date_time::serial_from_ymd(2026, 1U, 1U, false));
+  EXPECT_EQ(serial_1900, date_time::serial_from_ymd(2026, 1U, 1U, false));
   pivot::PivotTable* table = ClockPivot(wb);
   ASSERT_NE(table, nullptr);
   ASSERT_NE(table->last_result(), nullptr);
@@ -685,7 +685,7 @@ TEST(WorkbookTest, DateEpochChangeInvalidatesDateFormulaAndPivotCache) {
   date_cell = wb.sheet(0U).cell_at(0U, 2U);
   ASSERT_NE(date_cell, nullptr);
   ASSERT_TRUE(date_cell->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(date_cell->cached_value.as_number(), serial_1900 - date_time::kDate1904EpochGap);
+  EXPECT_EQ(date_cell->cached_value.as_number(), serial_1900 - date_time::kDate1904EpochGap);
 
   // Re-applying the effective epoch is a no-op and preserves the refreshed
   // pivot result and clean formula cache.

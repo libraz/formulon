@@ -169,11 +169,11 @@ TEST(PivotEmptyItemLabel, ShowAsPercentOfBaseItemResolvesTheEmptyLabelledItem) {
   EXPECT_EQ(r.rows[0].label, "");
   ASSERT_EQ(r.values.size(), 3U);
   ASSERT_TRUE(r.values[0][0][0].is_number());
-  EXPECT_DOUBLE_EQ(r.values[0][0][0].as_number(), 1.0);
+  EXPECT_EQ(r.values[0][0][0].as_number(), 1.0);
   ASSERT_TRUE(r.values[1][0][0].is_number());
-  EXPECT_DOUBLE_EQ(r.values[1][0][0].as_number(), 200.0 / 150.0);
+  EXPECT_EQ(r.values[1][0][0].as_number(), 200.0 / 150.0);
   ASSERT_TRUE(r.values[2][0][0].is_number());
-  EXPECT_DOUBLE_EQ(r.values[2][0][0].as_number(), 300.0 / 150.0);
+  EXPECT_EQ(r.values[2][0][0].as_number(), 300.0 / 150.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -210,11 +210,11 @@ TEST(PivotEmptyItemLabel, GetPivotDataAddressesTheItemByItsEmptyLabel) {
   const eval::EvalContext ctx(wb, wb.sheet(0), state);
   const Value v = eval_formula("=GETPIVOTDATA(\"Sum of Qty\", A3, \"Region\", \"\")", ctx);
   ASSERT_TRUE(v.is_number()) << "got error " << (v.is_error() ? static_cast<int>(v.as_error()) : -1);
-  EXPECT_DOUBLE_EQ(v.as_number(), 150.0);
+  EXPECT_EQ(v.as_number(), 150.0);
   // Neighbours are unaffected by the empty label.
   const Value x = eval_formula("=GETPIVOTDATA(\"Sum of Qty\", A3, \"Region\", \"X\")", ctx);
   ASSERT_TRUE(x.is_number());
-  EXPECT_DOUBLE_EQ(x.as_number(), 300.0);
+  EXPECT_EQ(x.as_number(), 300.0);
 }
 
 // 2b. Existing rule (getpivotdata_lazy_test RenamedItemMatchesItsCaptionAndItsSourceName):
@@ -228,7 +228,7 @@ TEST(PivotEmptyItemLabel, GetPivotDataStillMatchesTheSourceTextOfTheEmptyLabelle
   const eval::EvalContext ctx(wb, wb.sheet(0), state);
   const Value v = eval_formula("=GETPIVOTDATA(\"Sum of Qty\", A3, \"Region\", \"East\")", ctx);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 150.0);
+  EXPECT_EQ(v.as_number(), 150.0);
 }
 
 }  // namespace

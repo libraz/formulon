@@ -35,7 +35,7 @@ TEST(BuiltinsSeriesSum, BinaryPolynomial) {
   // 1·2^0 + 1·2^1 + 1·2^2 + 1·2^3 = 1 + 2 + 4 + 8 = 15.
   const Value v = EvalSource("=SERIESSUM(2, 0, 1, {1;1;1;1})");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 15.0);
+  EXPECT_EQ(v.as_number(), 15.0);
 }
 
 TEST(BuiltinsSeriesSum, AllPowersOfOneAreOne) {
@@ -43,14 +43,14 @@ TEST(BuiltinsSeriesSum, AllPowersOfOneAreOne) {
   // sum of coefficients: 5 + 5 + 5 = 15.
   const Value v = EvalSource("=SERIESSUM(1, 0, 1, {5;5;5})");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 15.0);
+  EXPECT_EQ(v.as_number(), 15.0);
 }
 
 TEST(BuiltinsSeriesSum, StepTwoSkipsOddPowers) {
   // 1·2^2 + 1·2^4 = 4 + 16 = 20.
   const Value v = EvalSource("=SERIESSUM(2, 2, 2, {1;1})");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 20.0);
+  EXPECT_EQ(v.as_number(), 20.0);
 }
 
 TEST(BuiltinsSeriesSum, CoefficientsFromRange) {
@@ -61,7 +61,7 @@ TEST(BuiltinsSeriesSum, CoefficientsFromRange) {
   // SERIESSUM(2, 0, 1, A1:A3) = 1·2^0 + 2·2^1 + 3·2^2 = 1 + 4 + 12 = 17.
   const Value v = EvalSourceIn("=SERIESSUM(2, 0, 1, A1:A3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 17.0);
+  EXPECT_EQ(v.as_number(), 17.0);
 }
 
 // The coefficients slot splits on provenance: a directly supplied scalar
@@ -79,11 +79,11 @@ TEST(BuiltinsSeriesSum, DirectNonNumericScalarCoefficientIsValue) {
 TEST(BuiltinsSeriesSum, DirectNumericScalarCoefficientCoerces) {
   const Value number = EvalSource("=SERIESSUM(2, 0, 1, 5)");
   ASSERT_TRUE(number.is_number());
-  EXPECT_DOUBLE_EQ(number.as_number(), 5.0);
+  EXPECT_EQ(number.as_number(), 5.0);
 
   const Value numeric_text = EvalSource("=SERIESSUM(2, 0, 1, \"5\")");
   ASSERT_TRUE(numeric_text.is_number()) << "kind=" << static_cast<int>(numeric_text.kind());
-  EXPECT_DOUBLE_EQ(numeric_text.as_number(), 5.0);
+  EXPECT_EQ(numeric_text.as_number(), 5.0);
 }
 
 TEST(BuiltinsSeriesSum, RangeSourcedNonNumericCellIsSkipped) {
@@ -95,7 +95,7 @@ TEST(BuiltinsSeriesSum, RangeSourcedNonNumericCellIsSkipped) {
   // 1·2^0 + 3·2^2 = 1 + 12 = 13.
   const Value v = EvalSourceIn("=SERIESSUM(2, 0, 1, A1:A3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 13.0);
+  EXPECT_EQ(v.as_number(), 13.0);
 }
 
 TEST(BuiltinsSeriesSum, NonNumericXIsValue) {
@@ -123,13 +123,13 @@ TEST(BuiltinsSeriesSum, NumericTextScalarsCoerce) {
        {"=SERIESSUM(\"2\", 0, 1, {1;1})", "=SERIESSUM(2, \"0\", 1, {1;1})", "=SERIESSUM(2, 0, \"1\", {1;1})"}) {
     const Value v = EvalSource(src);
     ASSERT_TRUE(v.is_number()) << src;
-    EXPECT_DOUBLE_EQ(v.as_number(), 3.0) << src;
+    EXPECT_EQ(v.as_number(), 3.0) << src;
   }
   Workbook wb = Workbook::create();
   wb.sheet(0).set_cell_value(0, 1, Value::text("2"));
   const Value v = EvalSourceIn("=SERIESSUM(B1, 0, 1, {1;1})", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsSeriesSum, BooleanScalarIsValue) {

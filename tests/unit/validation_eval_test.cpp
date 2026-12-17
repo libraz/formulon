@@ -691,7 +691,7 @@ TEST(ValidationEval, CustomFormulaUsesProposedValueForScalarRangeAndFormulaReads
   scalar.AddRule(Ty::kCustom, Op::kNone, true, "A1>3");
   EXPECT_FALSE(scalar.Check(Value::number(1.0)).valid);
   EXPECT_TRUE(scalar.Check(Value::number(5.0)).valid);
-  EXPECT_DOUBLE_EQ(scalar.sheet().resolve_cell_value(0, 0).as_number(), 5.0);
+  EXPECT_EQ(scalar.sheet().resolve_cell_value(0, 0).as_number(), 5.0);
 
   // Range materialization substitutes the candidate before aggregate evaluation.
   Fixture range;
@@ -700,7 +700,7 @@ TEST(ValidationEval, CustomFormulaUsesProposedValueForScalarRangeAndFormulaReads
   range.AddRule(Ty::kCustom, Op::kNone, true, "SUM(A1:B1)>10");
   EXPECT_FALSE(range.Check(Value::number(1.0)).valid);
   EXPECT_TRUE(range.Check(Value::number(5.0)).valid);
-  EXPECT_DOUBLE_EQ(range.sheet().resolve_cell_value(0, 0).as_number(), 5.0);
+  EXPECT_EQ(range.sheet().resolve_cell_value(0, 0).as_number(), 5.0);
 
   Fixture relative;
   relative.wb.set_cell_value(relative.sheet_index, 1, 1, Value::number(5.0));  // B2
@@ -735,7 +735,7 @@ TEST(ValidationEval, CustomFormulaUsesProposedValueForScalarRangeAndFormulaReads
   other.Store(Value::number(9.0));
   other.AddRule(Ty::kCustom, Op::kNone, true, "T!A1>3");
   EXPECT_TRUE(other.Check(Value::number(1.0)).valid);
-  EXPECT_DOUBLE_EQ(other.sheet().resolve_cell_value(0, 0).as_number(), 9.0);
+  EXPECT_EQ(other.sheet().resolve_cell_value(0, 0).as_number(), 9.0);
 }
 
 TEST(ValidationEval, CustomFormulaWholeAxisIncludesProposedValue) {
@@ -748,7 +748,7 @@ TEST(ValidationEval, CustomFormulaWholeAxisIncludesProposedValue) {
   EXPECT_TRUE(sum.Check(Value::number(5.0), 99, 0).valid);
   EXPECT_FALSE(sum.Check(Value::number(0.0), 99, 0).valid);
   EXPECT_TRUE(sum.sheet().resolve_cell_value(99, 0).is_blank());
-  EXPECT_DOUBLE_EQ(sum.sheet().resolve_cell_value(0, 0).as_number(), 0.0);
+  EXPECT_EQ(sum.sheet().resolve_cell_value(0, 0).as_number(), 0.0);
 
   Fixture countif;
   ASSERT_TRUE(static_cast<bool>(countif.wb.set_cell_value(countif.sheet_index, 0, 0, Value::number(0.0))));
@@ -841,7 +841,7 @@ TEST(ValidationEval, CustomFormulaThreeDimensionalReadsOverlayOnTargetSheet) {
 
   EXPECT_TRUE(first.resolve_cell_value(99, 0).is_blank());
   EXPECT_TRUE(first.resolve_cell_value(100, 0).is_blank());
-  EXPECT_DOUBLE_EQ(second.resolve_cell_value(0, 0).as_number(), 1.0);
+  EXPECT_EQ(second.resolve_cell_value(0, 0).as_number(), 1.0);
 }
 
 TEST(ValidationEval, CustomFormulaSeesAProposalInsideASpillBreakIt) {
@@ -882,8 +882,8 @@ TEST(ValidationEval, CustomFormulaSeesAProposalInsideASpillBreakIt) {
   EXPECT_FALSE(result.value().valid);
 
   // The committed spill and its geometry are untouched.
-  EXPECT_DOUBLE_EQ(sheet.resolve_cell_value(0U, 0U).as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(sheet.resolve_cell_value(1U, 0U).as_number(), 2.0);
+  EXPECT_EQ(sheet.resolve_cell_value(0U, 0U).as_number(), 1.0);
+  EXPECT_EQ(sheet.resolve_cell_value(1U, 0U).as_number(), 2.0);
   const SpillRegion* region = sheet.spill_region_at_anchor(0U, 0U);
   ASSERT_NE(region, nullptr);
   EXPECT_EQ(region->rows, 2U);

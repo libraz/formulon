@@ -197,11 +197,11 @@ TEST(OoxmlWriterPivot, SinglePivotCacheRoundTrips) {
   // Region is a shared field: cells store shared_items indices resolved via
   // `cell_value`. Amount carries inline numbers.
   EXPECT_EQ(pivot::cell_value(*cache, cache->records()[0], 0).as_text(), "North");
-  EXPECT_DOUBLE_EQ(cache->records()[0].cells[1].as_number(), 100.0);
+  EXPECT_EQ(cache->records()[0].cells[1].as_number(), 100.0);
   EXPECT_EQ(pivot::cell_value(*cache, cache->records()[1], 0).as_text(), "South");
-  EXPECT_DOUBLE_EQ(cache->records()[1].cells[1].as_number(), 200.0);
+  EXPECT_EQ(cache->records()[1].cells[1].as_number(), 200.0);
   EXPECT_EQ(pivot::cell_value(*cache, cache->records()[2], 0).as_text(), "North");
-  EXPECT_DOUBLE_EQ(cache->records()[2].cells[1].as_number(), 300.0);
+  EXPECT_EQ(cache->records()[2].cells[1].as_number(), 300.0);
 
   EXPECT_EQ(reloaded.sheet(0).pivot_tables().size(), 1U);
 }
@@ -304,11 +304,11 @@ TEST(OoxmlWriterPivot, EvaluatorRoundTripProducesSameAggregates) {
   ASSERT_EQ(result.values[1].size(), 1U);
   ASSERT_EQ(result.values[1][0].size(), 1U);
   EXPECT_TRUE(result.values[0][0][0].is_number());
-  EXPECT_DOUBLE_EQ(result.values[0][0][0].as_number(), 400.0);
+  EXPECT_EQ(result.values[0][0][0].as_number(), 400.0);
   EXPECT_TRUE(result.values[1][0][0].is_number());
-  EXPECT_DOUBLE_EQ(result.values[1][0][0].as_number(), 200.0);
+  EXPECT_EQ(result.values[1][0][0].as_number(), 200.0);
   EXPECT_TRUE(result.grand_total.is_number());
-  EXPECT_DOUBLE_EQ(result.grand_total.as_number(), 600.0);
+  EXPECT_EQ(result.grand_total.as_number(), 600.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -367,14 +367,14 @@ TEST(OoxmlWriterPivot, LayoutProjectionRoundTripsForGridRendering) {
   ASSERT_NE(north_sum, nullptr);
   EXPECT_EQ(north_sum->kind, pivot::PivotCellKind::Data);
   ASSERT_TRUE(north_sum->value.is_number());
-  EXPECT_DOUBLE_EQ(north_sum->value.as_number(), 400.0);
+  EXPECT_EQ(north_sum->value.as_number(), 400.0);
   EXPECT_EQ(north_sum->field_name, "Sum of Amount");
 
   const pivot::PivotCell* grand_total = find_cell(4U, 5U);
   ASSERT_NE(grand_total, nullptr);
   EXPECT_EQ(grand_total->kind, pivot::PivotCellKind::GrandTotal);
   ASSERT_TRUE(grand_total->value.is_number());
-  EXPECT_DOUBLE_EQ(grand_total->value.as_number(), 600.0);
+  EXPECT_EQ(grand_total->value.as_number(), 600.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -454,7 +454,7 @@ TEST(OoxmlWriterPivot, MultiCacheRoundTrips) {
   // Product is a shared field: the cell stores index 2, resolving to
   // "Cherry" through `cell_value`.
   EXPECT_EQ(pivot::cell_value(*b, b->records()[0], 0).as_text(), "Cherry");
-  EXPECT_DOUBLE_EQ(b->records()[0].cells[1].as_number(), 42.0);
+  EXPECT_EQ(b->records()[0].cells[1].as_number(), 42.0);
 }
 
 // ---------------------------------------------------------------------------

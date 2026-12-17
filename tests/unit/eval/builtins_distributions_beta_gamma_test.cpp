@@ -124,7 +124,7 @@ TEST(BuiltinsGammalnPrecise, AgreesWithGammaln) {
   const Value b = EvalSource("=GAMMALN.PRECISE(7.5)");
   ASSERT_TRUE(a.is_number());
   ASSERT_TRUE(b.is_number());
-  EXPECT_DOUBLE_EQ(a.as_number(), b.as_number());
+  EXPECT_EQ(a.as_number(), b.as_number());
 }
 
 TEST(BuiltinsGammaln, ZeroIsNum) {
@@ -158,7 +158,7 @@ TEST(BuiltinsGammaDist, PdfBasic) {
 TEST(BuiltinsGammaDist, CdfZero) {
   const Value v = EvalSource("=GAMMA.DIST(0, 3, 2, TRUE)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsGammaDist, NegativeXIsNum) {
@@ -194,7 +194,7 @@ TEST(BuiltinsGammaInv, RoundTrip) {
 TEST(BuiltinsGammaInv, PZeroIsZero) {
   const Value v = EvalSource("=GAMMA.INV(0, 3, 2)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsGammaInv, POneIsNum) {
@@ -223,7 +223,7 @@ TEST(BuiltinsWeibullDist, PdfAtBoundaryIsZero) {
   // oracle.
   const Value v = EvalSource("=WEIBULL.DIST(0, 1, 1, FALSE)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsWeibullDist, PdfAtBoundarySubLinearIsZero) {
@@ -231,7 +231,7 @@ TEST(BuiltinsWeibullDist, PdfAtBoundarySubLinearIsZero) {
   // "boundary is zero" rule still applies: no #NUM!, just 0.
   const Value v = EvalSource("=WEIBULL.DIST(0, 0.5, 1, FALSE)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsWeibullDist, PdfAwayFromBoundary) {
@@ -244,7 +244,7 @@ TEST(BuiltinsWeibullDist, PdfAwayFromBoundary) {
 TEST(BuiltinsWeibullDist, CdfAtZero) {
   const Value v = EvalSource("=WEIBULL.DIST(0, 2, 1, TRUE)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsWeibullDist, NegativeXIsNum) {
@@ -292,13 +292,13 @@ TEST(BuiltinsBetaDist, ScaledSupportPdfJacobian) {
 TEST(BuiltinsBetaDist, CdfLowerBound) {
   const Value v = EvalSource("=BETA.DIST(0, 2, 3, TRUE)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsBetaDist, CdfUpperBound) {
   const Value v = EvalSource("=BETA.DIST(1, 2, 3, TRUE)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsBetaDist, NegativeAlphaIsNum) {

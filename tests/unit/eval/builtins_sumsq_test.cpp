@@ -35,7 +35,7 @@ TEST(BuiltinsSumSq, TwoScalarArguments) {
   // 3^2 + 4^2 = 25.
   const Value v = EvalSource("=SUMSQ(3, 4)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 25.0);
+  EXPECT_EQ(v.as_number(), 25.0);
 }
 
 TEST(BuiltinsSumSq, Range) {
@@ -45,7 +45,7 @@ TEST(BuiltinsSumSq, Range) {
   wb.sheet(0).set_cell_value(2, 0, Value::number(5.0));
   const Value v = EvalSourceIn("=SUMSQ(A1:A3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 50.0);
+  EXPECT_EQ(v.as_number(), 50.0);
 }
 
 TEST(BuiltinsSumSq, MixedRangeAndScalar) {
@@ -56,7 +56,7 @@ TEST(BuiltinsSumSq, MixedRangeAndScalar) {
   wb.sheet(0).set_cell_value(1, 0, Value::number(4.0));
   const Value v = EvalSourceIn("=SUMSQ(A1:A2, 5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 50.0);
+  EXPECT_EQ(v.as_number(), 50.0);
 }
 
 TEST(BuiltinsSumSq, SkipsTextInRange) {
@@ -66,7 +66,7 @@ TEST(BuiltinsSumSq, SkipsTextInRange) {
   wb.sheet(0).set_cell_value(2, 0, Value::number(5.0));
   const Value v = EvalSourceIn("=SUMSQ(A1:A3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 9.0 + 25.0);
+  EXPECT_EQ(v.as_number(), 9.0 + 25.0);
 }
 
 TEST(BuiltinsSumSq, SkipsBoolAndBlankInRange) {
@@ -77,7 +77,7 @@ TEST(BuiltinsSumSq, SkipsBoolAndBlankInRange) {
   wb.sheet(0).set_cell_value(3, 0, Value::number(6.0));
   const Value v = EvalSourceIn("=SUMSQ(A1:A4)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 4.0 + 36.0);
+  EXPECT_EQ(v.as_number(), 4.0 + 36.0);
 }
 
 TEST(BuiltinsSumSq, DirectTextCoerces) {
@@ -85,7 +85,7 @@ TEST(BuiltinsSumSq, DirectTextCoerces) {
   // 3^2 + 5^2 = 34.
   const Value v = EvalSource("=SUMSQ(3, \"5\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 34.0);
+  EXPECT_EQ(v.as_number(), 34.0);
 }
 
 TEST(BuiltinsSumSq, DirectNonNumericTextIsValue) {
@@ -98,7 +98,7 @@ TEST(BuiltinsSumSq, DirectBooleanCoerces) {
   // TRUE -> 1, so =SUMSQ(3, TRUE) = 9 + 1 = 10.
   const Value v = EvalSource("=SUMSQ(3, TRUE)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 10.0);
+  EXPECT_EQ(v.as_number(), 10.0);
 }
 
 TEST(BuiltinsSumSq, ErrorInRangePropagates) {
@@ -115,7 +115,7 @@ TEST(BuiltinsSumSq, ArrayLiteral) {
   // {1;2;3;4} -> 1+4+9+16 = 30.
   const Value v = EvalSource("=SUMSQ({1;2;3;4})");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 30.0);
+  EXPECT_EQ(v.as_number(), 30.0);
 }
 
 }  // namespace

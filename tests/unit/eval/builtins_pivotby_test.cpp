@@ -37,19 +37,19 @@ TEST(PivotBy, BasicTwoByTwoLambdaAggregatorSum) {
   EXPECT_EQ(std::string(Cell(v, 0, 3).as_text()), "合計");
   // A row: [A, 1, 2, 3].
   EXPECT_EQ(std::string(Cell(v, 1, 0).as_text()), "A");
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 2).as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 3).as_number(), 3.0);
+  EXPECT_EQ(Cell(v, 1, 1).as_number(), 1.0);
+  EXPECT_EQ(Cell(v, 1, 2).as_number(), 2.0);
+  EXPECT_EQ(Cell(v, 1, 3).as_number(), 3.0);
   // B row: [B, 3, 4, 7].
   EXPECT_EQ(std::string(Cell(v, 2, 0).as_text()), "B");
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 1).as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 2).as_number(), 4.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 3).as_number(), 7.0);
+  EXPECT_EQ(Cell(v, 2, 1).as_number(), 3.0);
+  EXPECT_EQ(Cell(v, 2, 2).as_number(), 4.0);
+  EXPECT_EQ(Cell(v, 2, 3).as_number(), 7.0);
   // Bottom grand total row: ["合計", X-total=4, Y-total=6, total=10].
   EXPECT_EQ(std::string(Cell(v, 3, 0).as_text()), "合計");
-  EXPECT_DOUBLE_EQ(Cell(v, 3, 1).as_number(), 4.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 3, 2).as_number(), 6.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 3, 3).as_number(), 10.0);
+  EXPECT_EQ(Cell(v, 3, 1).as_number(), 4.0);
+  EXPECT_EQ(Cell(v, 3, 2).as_number(), 6.0);
+  EXPECT_EQ(Cell(v, 3, 3).as_number(), 10.0);
 }
 
 TEST(PivotBy, BodyPastTheArrayCellCapIsNumErrorWithoutBuildingIt) {
@@ -91,12 +91,12 @@ TEST(PivotBy, ZeroFieldHeadersAndZeroColTotalDepthStillEmitsColAxisRow) {
   EXPECT_EQ(std::string(Cell(v, 0, 2).as_text()), "Y");
   // Row 1: "A", 1, blank (no B/X data point).
   EXPECT_EQ(std::string(Cell(v, 1, 0).as_text()), "A");
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 1.0);
+  EXPECT_EQ(Cell(v, 1, 1).as_number(), 1.0);
   EXPECT_TRUE(IsPlaceholder(Cell(v, 1, 2)));
   // Row 2: "B", blank (no A/Y data point), 2.
   EXPECT_EQ(std::string(Cell(v, 2, 0).as_text()), "B");
   EXPECT_TRUE(IsPlaceholder(Cell(v, 2, 1)));
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 2).as_number(), 2.0);
+  EXPECT_EQ(Cell(v, 2, 2).as_number(), 2.0);
 }
 
 TEST(PivotBy, ZeroFieldHeadersAndZeroColTotalDepthLambdaAggregator) {
@@ -110,11 +110,11 @@ TEST(PivotBy, ZeroFieldHeadersAndZeroColTotalDepthLambdaAggregator) {
   EXPECT_EQ(std::string(Cell(v, 0, 1).as_text()), "X");
   EXPECT_EQ(std::string(Cell(v, 0, 2).as_text()), "Y");
   EXPECT_EQ(std::string(Cell(v, 1, 0).as_text()), "A");
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 1.0);
+  EXPECT_EQ(Cell(v, 1, 1).as_number(), 1.0);
   EXPECT_TRUE(IsPlaceholder(Cell(v, 1, 2)));
   EXPECT_EQ(std::string(Cell(v, 2, 0).as_text()), "B");
   EXPECT_TRUE(IsPlaceholder(Cell(v, 2, 1)));
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 2).as_number(), 2.0);
+  EXPECT_EQ(Cell(v, 2, 2).as_number(), 2.0);
 }
 
 TEST(PivotBy, FieldHeadersOneConsumesInputHeadersWithoutShowingThem) {
@@ -205,8 +205,8 @@ TEST(PivotBy, RowTotalDepthPositiveOneColumnTotalsAtBottom) {
   EXPECT_EQ(v.as_array_rows(), 4U);
   // Last row is the totals row: ["合計", X-total=4, Y-total=6].
   EXPECT_EQ(std::string(Cell(v, 3, 0).as_text()), "合計");
-  EXPECT_DOUBLE_EQ(Cell(v, 3, 1).as_number(), 4.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 3, 2).as_number(), 6.0);
+  EXPECT_EQ(Cell(v, 3, 1).as_number(), 4.0);
+  EXPECT_EQ(Cell(v, 3, 2).as_number(), 6.0);
 }
 
 TEST(PivotBy, RowTotalDepthNegativeOneColumnTotalsAtTop) {
@@ -216,8 +216,8 @@ TEST(PivotBy, RowTotalDepthNegativeOneColumnTotalsAtTop) {
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(v.as_array_rows(), 4U);
   EXPECT_EQ(std::string(Cell(v, 1, 0).as_text()), "合計");
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 4.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 2).as_number(), 6.0);
+  EXPECT_EQ(Cell(v, 1, 1).as_number(), 4.0);
+  EXPECT_EQ(Cell(v, 1, 2).as_number(), 6.0);
 }
 
 TEST(PivotBy, RowTotalDepthOutOfRangeYieldsValueError) {
@@ -243,8 +243,8 @@ TEST(PivotBy, ColTotalDepthPositiveOneRowTotalsOnRight) {
   EXPECT_EQ(v.as_array_cols(), 4U);
   // Last column on each body row is the row-total: A->3, B->7 (row 0 is
   // the col-axis label row).
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 3).as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 3).as_number(), 7.0);
+  EXPECT_EQ(Cell(v, 1, 3).as_number(), 3.0);
+  EXPECT_EQ(Cell(v, 2, 3).as_number(), 7.0);
 }
 
 TEST(PivotBy, ColTotalDepthNegativeOneRowTotalsOnLeft) {
@@ -258,9 +258,9 @@ TEST(PivotBy, ColTotalDepthNegativeOneRowTotalsOnLeft) {
   // Col layout: [row_label, row_total, X, Y]. Row 0 is the col-axis
   // label row; row 1 is the first body row (A).
   EXPECT_EQ(std::string(Cell(v, 1, 0).as_text()), "A");
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 2).as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 3).as_number(), 2.0);
+  EXPECT_EQ(Cell(v, 1, 1).as_number(), 3.0);
+  EXPECT_EQ(Cell(v, 1, 2).as_number(), 1.0);
+  EXPECT_EQ(Cell(v, 1, 3).as_number(), 2.0);
 }
 
 TEST(PivotBy, ColTotalDepthOutOfRangeYieldsValueError) {
@@ -349,9 +349,9 @@ TEST(PivotBy, OmittedColSortOrderSortsKeysAscending) {
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   // Col layout: row_label | X | Y | Z. Row 0 is the col-axis label row;
   // row 1 is the single "A" body row.
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 6.0);  // X = 2+4
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 2).as_number(), 1.0);  // Y
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 3).as_number(), 3.0);  // Z
+  EXPECT_EQ(Cell(v, 1, 1).as_number(), 6.0);  // X = 2+4
+  EXPECT_EQ(Cell(v, 1, 2).as_number(), 1.0);  // Y
+  EXPECT_EQ(Cell(v, 1, 3).as_number(), 3.0);  // Z
 }
 
 TEST(PivotBy, ColSortOrderPositiveAscendingByColTotal) {
@@ -364,9 +364,9 @@ TEST(PivotBy, ColSortOrderPositiveAscendingByColTotal) {
   // row (row 1), then the bottom totals row (row_total_depth=1, row 2).
   // col_total_depth=0 means no row-totals column. Cols sorted ascending:
   // row_label | Y | Z | X.
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 1.0);  // Y
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 2).as_number(), 3.0);  // Z
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 3).as_number(), 6.0);  // X
+  EXPECT_EQ(Cell(v, 1, 1).as_number(), 1.0);  // Y
+  EXPECT_EQ(Cell(v, 1, 2).as_number(), 3.0);  // Z
+  EXPECT_EQ(Cell(v, 1, 3).as_number(), 6.0);  // X
 }
 
 TEST(PivotBy, ColSortOrderNegativeDescendingByColTotal) {
@@ -375,9 +375,9 @@ TEST(PivotBy, ColSortOrderNegativeDescendingByColTotal) {
       "=PIVOTBY({\"A\";\"A\";\"A\";\"A\"}, {\"Y\";\"X\";\"Z\";\"X\"},"
       "         {1;2;3;4}, SUM, 0, 1,, 0, -2)");
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 6.0);  // X
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 2).as_number(), 3.0);  // Z
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 3).as_number(), 1.0);  // Y
+  EXPECT_EQ(Cell(v, 1, 1).as_number(), 6.0);  // X
+  EXPECT_EQ(Cell(v, 1, 2).as_number(), 3.0);  // Z
+  EXPECT_EQ(Cell(v, 1, 3).as_number(), 1.0);  // Y
 }
 
 TEST(PivotBy, FilterArrayBasicIncludeExclude) {
@@ -391,14 +391,14 @@ TEST(PivotBy, FilterArrayBasicIncludeExclude) {
   EXPECT_EQ(v.as_array_cols(), 3U);
   // (A, X) = 1, (A, Y) = 2, (B, Y) = 4. (B, X) row was masked out -> Blank.
   EXPECT_EQ(std::string(Cell(v, 1, 0).as_text()), "A");
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 2).as_number(), 2.0);
+  EXPECT_EQ(Cell(v, 1, 1).as_number(), 1.0);
+  EXPECT_EQ(Cell(v, 1, 2).as_number(), 2.0);
   EXPECT_EQ(std::string(Cell(v, 2, 0).as_text()), "B");
   // (B, X) has no surviving rows -> Blank cell.
   EXPECT_TRUE(IsPlaceholder(Cell(v, 2, 1))) << Cell(v, 2, 1).debug_to_string();
   EXPECT_FALSE(Cell(v, 2, 1).blank_projects_to_zero());
   EXPECT_FALSE(Cell(v, 2, 1).blank_counts_for_counta());
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 2).as_number(), 4.0);
+  EXPECT_EQ(Cell(v, 2, 2).as_number(), 4.0);
 }
 
 TEST(PivotBy, FilterArrayLengthMismatchYieldsValueError) {
@@ -431,11 +431,11 @@ TEST(PivotBy, PerCellErrorIsolation) {
   ASSERT_TRUE(Cell(v, 1, 1).is_error());
   EXPECT_EQ(Cell(v, 1, 1).as_error(), ErrorCode::Div0);
   // (A, Y) = 1/5 = 0.2.
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 2).as_number(), 0.2);
+  EXPECT_EQ(Cell(v, 1, 2).as_number(), 0.2);
   // (B, X) is empty -> Blank, no aggregator call.
   EXPECT_TRUE(IsPlaceholder(Cell(v, 2, 1)));
   // (B, Y) = 1/4 = 0.25.
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 2).as_number(), 0.25);
+  EXPECT_EQ(Cell(v, 2, 2).as_number(), 0.25);
 }
 
 TEST(PivotBy, JapaneseFoldingAppliesToRowAndColKeys) {
@@ -450,7 +450,7 @@ TEST(PivotBy, JapaneseFoldingAppliesToRowAndColKeys) {
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(v.as_array_rows(), 2U);
   EXPECT_EQ(v.as_array_cols(), 2U);
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 30.0);
+  EXPECT_EQ(Cell(v, 1, 1).as_number(), 30.0);
 }
 
 TEST(PivotBy, RowSortOrderPastTheLastColumnYieldsValueError) {
@@ -483,12 +483,12 @@ TEST(PivotBy, OmittedDefaultsDetectHeaderRowAndSortKeysAscending) {
   EXPECT_EQ(std::string(Cell(v, 0, 1).as_text()), "p");
   EXPECT_EQ(std::string(Cell(v, 0, 2).as_text()), "q");
   EXPECT_EQ(std::string(Cell(v, 1, 0).as_text()), "x");
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 2).as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 3).as_number(), 4.0);
+  EXPECT_EQ(Cell(v, 1, 1).as_number(), 1.0);
+  EXPECT_EQ(Cell(v, 1, 2).as_number(), 3.0);
+  EXPECT_EQ(Cell(v, 1, 3).as_number(), 4.0);
   EXPECT_EQ(std::string(Cell(v, 2, 0).as_text()), "y");
-  EXPECT_DOUBLE_EQ(Cell(v, 3, 2).as_number(), 5.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 3, 3).as_number(), 6.0);
+  EXPECT_EQ(Cell(v, 3, 2).as_number(), 5.0);
+  EXPECT_EQ(Cell(v, 3, 3).as_number(), 6.0);
 }
 
 TEST(PivotBy, SortOrdersOmittedSortBothAxesAscending) {
@@ -497,11 +497,11 @@ TEST(PivotBy, SortOrdersOmittedSortBothAxesAscending) {
   EXPECT_EQ(std::string(Cell(v, 0, 1).as_text()), "p");
   EXPECT_EQ(std::string(Cell(v, 0, 2).as_text()), "q");
   EXPECT_EQ(std::string(Cell(v, 1, 0).as_text()), "x");
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 1).as_number(), 2.0);
+  EXPECT_EQ(Cell(v, 1, 1).as_number(), 2.0);
   EXPECT_TRUE(IsPlaceholder(Cell(v, 1, 2)) || (Cell(v, 1, 2).is_text() && Cell(v, 1, 2).as_text().empty()));
   EXPECT_EQ(std::string(Cell(v, 2, 0).as_text()), "y");
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 1).as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 2).as_number(), 1.0);
+  EXPECT_EQ(Cell(v, 2, 1).as_number(), 3.0);
+  EXPECT_EQ(Cell(v, 2, 2).as_number(), 1.0);
 }
 
 using excel_parity::ExactCell;
@@ -1799,12 +1799,12 @@ TEST(PivotBy, ColTotalDepthThreeNestsPrefixSubtotalColumns) {
     if (a_row[c] < 0) {
       EXPECT_TRUE(IsPlaceholder(Cell(v, 3, c + 1U))) << "A col " << c;
     } else {
-      EXPECT_DOUBLE_EQ(Cell(v, 3, c + 1U).as_number(), a_row[c]) << "A col " << c;
+      EXPECT_EQ(Cell(v, 3, c + 1U).as_number(), a_row[c]) << "A col " << c;
     }
     if (b_row[c] < 0) {
       EXPECT_TRUE(IsPlaceholder(Cell(v, 4, c + 1U))) << "B col " << c;
     } else {
-      EXPECT_DOUBLE_EQ(Cell(v, 4, c + 1U).as_number(), b_row[c]) << "B col " << c;
+      EXPECT_EQ(Cell(v, 4, c + 1U).as_number(), b_row[c]) << "B col " << c;
     }
   }
 }
@@ -1816,9 +1816,9 @@ TEST(PivotByRelativeTo, ParentRowOfALeafIsTheNextShorterPrefix) {
       "PERCENTOF, 0, 1,,,,, 4)");
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   ASSERT_EQ(v.as_array_rows(), 5U);  // col-axis row + 3 body rows + grand total
-  EXPECT_DOUBLE_EQ(Cell(v, 1, 3).as_number(), 0.25);
-  EXPECT_DOUBLE_EQ(Cell(v, 2, 3).as_number(), 0.75);
-  EXPECT_DOUBLE_EQ(Cell(v, 3, 3).as_number(), 1.0);
+  EXPECT_EQ(Cell(v, 1, 3).as_number(), 0.25);
+  EXPECT_EQ(Cell(v, 2, 3).as_number(), 0.75);
+  EXPECT_EQ(Cell(v, 3, 3).as_number(), 1.0);
 }
 
 }  // namespace

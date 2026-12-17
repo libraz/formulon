@@ -102,7 +102,7 @@ Value Eval(std::string_view src, Special special, Crit crit) {
 
 void ExpectNumber(const Value& v, double expected) {
   ASSERT_TRUE(v.is_number()) << "kind=" << static_cast<int>(v.kind());
-  EXPECT_DOUBLE_EQ(v.as_number(), expected);
+  EXPECT_EQ(v.as_number(), expected);
 }
 
 void ExpectError(const Value& v, ErrorCode expected) {
@@ -172,9 +172,9 @@ double CountaWithPrefix(std::string_view prefix) {
 }
 
 TEST(DFuncEmptyCriterion, TextPrefixNeverMatchesBooleanOrNumberRecords) {
-  EXPECT_DOUBLE_EQ(CountaWithPrefix("FAL"), 1.0);
-  EXPECT_DOUBLE_EQ(CountaWithPrefix("TR"), 0.0);
-  EXPECT_DOUBLE_EQ(CountaWithPrefix("1E"), 0.0);
+  EXPECT_EQ(CountaWithPrefix("FAL"), 1.0);
+  EXPECT_EQ(CountaWithPrefix("TR"), 0.0);
+  EXPECT_EQ(CountaWithPrefix("1E"), 0.0);
 }
 
 }  // namespace

@@ -980,8 +980,8 @@ TEST(FormulonCApiChart, SeriesPointFilterAndSourceEdits) {
   fm_chart_series_info_t s = Series(chart, 0, 0);
   EXPECT_EQ(s.line.color.base.kind, FM_COLOR_KIND_RGB);
   EXPECT_EQ(s.line.color.base.argb, 0xFFFF0000U);
-  EXPECT_DOUBLE_EQ(s.line.transparency_pct, 25.0);
-  EXPECT_DOUBLE_EQ(s.line.width_pt, 2.0);
+  EXPECT_EQ(s.line.transparency_pct, 25.0);
+  EXPECT_EQ(s.line.width_pt, 2.0);
   EXPECT_EQ(s.line.has_dash, 1);
   EXPECT_EQ(s.line.dash, FM_CHART_LINE_DASH_DASH);
   ASSERT_EQ(s.has_marker, 1);
@@ -1003,7 +1003,7 @@ TEST(FormulonCApiChart, SeriesPointFilterAndSourceEdits) {
   EXPECT_EQ(s.labels.show_category, 0);
   ASSERT_NE(s.labels.number_format, nullptr);
   EXPECT_STREQ(s.labels.number_format, "0");
-  EXPECT_DOUBLE_EQ(s.labels.font_size_pt, 9.0);
+  EXPECT_EQ(s.labels.font_size_pt, 9.0);
   EXPECT_EQ(s.labels.font_color.kind, FM_COLOR_KIND_RGB);
   EXPECT_EQ(s.labels.font_color.argb, 0xFF0000FFU);
   ASSERT_NE(s.labels.separator, nullptr);
@@ -1168,7 +1168,7 @@ TEST(FormulonCApiChart, ThemeColorsRoundTripAndAreValidated) {
   EXPECT_EQ(s.line.color.base.kind, FM_COLOR_KIND_THEME);
   EXPECT_EQ(s.line.color.base.theme, 4U);
   // A tint is the input shorthand for its luminance transforms, which the read reports.
-  EXPECT_DOUBLE_EQ(s.line.color.base.tint, 0.0);
+  EXPECT_EQ(s.line.color.base.tint, 0.0);
   ASSERT_EQ(s.line.color.transform_count, 2U);
   EXPECT_STREQ(s.line.color.transforms[0].name, "lumMod");
   EXPECT_EQ(s.line.color.transforms[0].value, 60000);
@@ -1176,7 +1176,7 @@ TEST(FormulonCApiChart, ThemeColorsRoundTripAndAreValidated) {
   EXPECT_EQ(s.line.color.transforms[1].value, 40000);
   EXPECT_EQ(s.labels.font_color.kind, FM_COLOR_KIND_THEME);
   EXPECT_EQ(s.labels.font_color.theme, 1U);
-  EXPECT_DOUBLE_EQ(s.labels.font_color.tint, -0.25);
+  EXPECT_EQ(s.labels.font_color.tint, -0.25);
 
   struct Bad {
     uint8_t kind;
@@ -2146,7 +2146,7 @@ TEST(FormulonCApiChart, FillTransparencyPctRoundTripsThroughSeriesPatch) {
   patch.fill.transparency_pct = 40.0;
   ASSERT_EQ(fm_sheet_update_chart_series(wb.handle, 0, id, 0, 0, &patch), 0) << fm_get_last_error_message();
   Open(wb.handle, id, &chart);
-  EXPECT_DOUBLE_EQ(Series(chart, 0, 0).fill.transparency_pct, 40.0);
+  EXPECT_EQ(Series(chart, 0, 0).fill.transparency_pct, 40.0);
 }
 
 TEST(FormulonCApiChart, ExtendedChartReadsLayoutAndIsExtended) {

@@ -113,10 +113,10 @@ TEST(PaginationDetail, PageRectanglesStartAtTheMargins) {
   const PaginationResult& r = result.value();
   const PageLayout& first = r.pages.front();
   // Default margins: 0.7 in left, 0.75 in top.
-  EXPECT_DOUBLE_EQ(first.origin_x_pt, 0.7 * 72.0);
-  EXPECT_DOUBLE_EQ(first.origin_y_pt, 0.75 * 72.0);
-  EXPECT_DOUBLE_EQ(first.height_pt, 600.0);
-  EXPECT_DOUBLE_EQ(first.width_pt, 60.0 * 39.0 / 7.0 + 27.0 / 7.0);
+  EXPECT_EQ(first.origin_x_pt, 0.7 * 72.0);
+  EXPECT_EQ(first.origin_y_pt, 0.75 * 72.0);
+  EXPECT_EQ(first.height_pt, 600.0);
+  EXPECT_EQ(first.width_pt, 338.14285714285705);
 }
 
 TEST(PaginationDetail, ReportsPaperMarginsPrintableAndScale) {
@@ -133,13 +133,13 @@ TEST(PaginationDetail, ReportsPaperMarginsPrintableAndScale) {
   // mm * 72 / 25.4, in that order.
   EXPECT_EQ(r.paper.width_pt, 841.88976377952758);
   EXPECT_EQ(r.paper.height_pt, 210.0 * kPointsPerMm);
-  EXPECT_DOUBLE_EQ(r.margins.left, 0.7 * 72.0);
-  EXPECT_DOUBLE_EQ(r.margins.top, 0.75 * 72.0);
-  EXPECT_DOUBLE_EQ(r.margins.header, 0.3 * 72.0);
-  EXPECT_DOUBLE_EQ(r.printable.x, r.margins.left);
-  EXPECT_DOUBLE_EQ(r.printable.y, r.margins.top);
+  EXPECT_EQ(r.margins.left, 0.7 * 72.0);
+  EXPECT_EQ(r.margins.top, 0.75 * 72.0);
+  EXPECT_EQ(r.margins.header, 0.3 * 72.0);
+  EXPECT_EQ(r.printable.x, r.margins.left);
+  EXPECT_EQ(r.printable.y, r.margins.top);
   EXPECT_EQ(r.printable.width, 741.08976377952763);
-  EXPECT_DOUBLE_EQ(r.scale, 0.5);
+  EXPECT_EQ(r.scale, 0.5);
 }
 
 TEST(PaginationDetail, UnknownPaperCodeIsFlagged) {
@@ -216,8 +216,8 @@ TEST(PaginationDetail, PrintTitlesAndRepeatedOffsetsAreReported) {
   // A page past the title row / column sits behind the reprinted titles;
   // the first page holds them itself.
   const PageLayout& first = r.pages.front();
-  EXPECT_DOUBLE_EQ(first.origin_x_pt, r.printable.x);
-  EXPECT_DOUBLE_EQ(first.origin_y_pt, r.printable.y);
+  EXPECT_EQ(first.origin_x_pt, r.printable.x);
+  EXPECT_EQ(first.origin_y_pt, r.printable.y);
   const PageLayout& last = r.pages.back();
   EXPECT_GT(last.origin_x_pt, r.printable.x);
   EXPECT_GT(last.origin_y_pt, r.printable.y);

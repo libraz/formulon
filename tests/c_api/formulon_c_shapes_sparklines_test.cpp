@@ -183,7 +183,7 @@ TEST(FormulonCApiShapes, InsertReadUpdateRemoveAndReload) {
   EXPECT_EQ(out.fill.none, 0);
   EXPECT_EQ(out.line.none, 1);
   EXPECT_EQ(out.line.color.base.kind, FM_COLOR_KIND_NONE);
-  EXPECT_DOUBLE_EQ(out.rotation_deg, 5.0);
+  EXPECT_EQ(out.rotation_deg, 5.0);
   fm_drawing_object_info_t frame = ObjectById(again.handle, id);
   EXPECT_STREQ(frame.name, "Callout");
   EXPECT_EQ(frame.anchor.kind, FM_ANCHOR_KIND_TWO_CELL);
@@ -214,7 +214,7 @@ TEST(FormulonCApiShapes, InsertReadUpdateRemoveAndReload) {
   EXPECT_EQ(frame.hidden, 1);
   EXPECT_EQ(out.fill.none, 1);
   EXPECT_EQ(out.fill.color.base.kind, FM_COLOR_KIND_NONE);
-  EXPECT_DOUBLE_EQ(out.rotation_deg, 5.0);
+  EXPECT_EQ(out.rotation_deg, 5.0);
 
   EXPECT_EQ(fm_sheet_update_shape(again.handle, 0, 99, nullptr, &patch), FM_STATUS_NOT_FOUND);
   ASSERT_EQ(fm_sheet_remove_drawing(again.handle, 0, id), 0) << fm_get_last_error_message();
@@ -291,25 +291,25 @@ TEST(FormulonCApiShapes, RotationDegreesAndLineWidthPointsSurviveReload) {
   ASSERT_EQ(fm_sheet_add_shape(wb.handle, 0, &spec, &id), 0) << fm_get_last_error_message();
 
   fm_shape_info_t out = ShapeById(wb.handle, id);
-  EXPECT_DOUBLE_EQ(out.rotation_deg, 12.5);
+  EXPECT_EQ(out.rotation_deg, 12.5);
   EXPECT_EQ(out.line.has_width_pt, 1);
-  EXPECT_DOUBLE_EQ(out.line.width_pt, 2.25);
+  EXPECT_EQ(out.line.width_pt, 2.25);
 
   WorkbookGuard again;
   SaveAndReload(wb.handle, &again);
   out = ShapeById(again.handle, id);
-  EXPECT_DOUBLE_EQ(out.rotation_deg, 12.5);
+  EXPECT_EQ(out.rotation_deg, 12.5);
   EXPECT_EQ(out.line.has_width_pt, 1);
-  EXPECT_DOUBLE_EQ(out.line.width_pt, 2.25);
+  EXPECT_EQ(out.line.width_pt, 2.25);
 
   // A patch that sets only the rotation turns the shape and leaves the width.
   fm_shape_patch_t patch = FM_STRUCT_INIT(fm_shape_patch_t);
   Set(patch.rotation_deg_op, patch.rotation_deg, 90.0);
   ASSERT_EQ(fm_sheet_update_shape(again.handle, 0, id, nullptr, &patch), 0) << fm_get_last_error_message();
   out = ShapeById(again.handle, id);
-  EXPECT_DOUBLE_EQ(out.rotation_deg, 90.0);
+  EXPECT_EQ(out.rotation_deg, 90.0);
   EXPECT_EQ(out.line.has_width_pt, 1);
-  EXPECT_DOUBLE_EQ(out.line.width_pt, 2.25);
+  EXPECT_EQ(out.line.width_pt, 2.25);
 }
 
 TEST(FormulonCApiShapes, RotationIsStoredAsGivenAndRangeChecked) {
@@ -320,7 +320,7 @@ TEST(FormulonCApiShapes, RotationIsStoredAsGivenAndRangeChecked) {
   for (const double deg : {360.0, -90.0, 400.0, -30.0, 12.5, 35791.0}) {
     spec.rotation_deg = deg;
     ASSERT_EQ(fm_sheet_add_shape(wb.handle, 0, &spec, &id), 0) << deg << ": " << fm_get_last_error_message();
-    EXPECT_DOUBLE_EQ(ShapeById(wb.handle, id).rotation_deg, deg);
+    EXPECT_EQ(ShapeById(wb.handle, id).rotation_deg, deg);
   }
 
   // Each refusal leaves the shape as it was, on add and on update.
@@ -332,7 +332,7 @@ TEST(FormulonCApiShapes, RotationIsStoredAsGivenAndRangeChecked) {
     Set(patch.rotation_deg_op, patch.rotation_deg, bad);
     EXPECT_EQ(fm_sheet_update_shape(wb.handle, 0, id, nullptr, &patch), kInvalidArgument) << bad;
   }
-  EXPECT_DOUBLE_EQ(ShapeById(wb.handle, id).rotation_deg, 35791.0);
+  EXPECT_EQ(ShapeById(wb.handle, id).rotation_deg, 35791.0);
 
   // 0 removes the attribute, and a raw value survives a save in both formats.
   Set(patch.rotation_deg_op, patch.rotation_deg, -90.0);
@@ -340,11 +340,11 @@ TEST(FormulonCApiShapes, RotationIsStoredAsGivenAndRangeChecked) {
   for (const fm_workbook_format_t format : {FM_WORKBOOK_FORMAT_XLSX, FM_WORKBOOK_FORMAT_XLSB}) {
     WorkbookGuard again;
     ReloadAs(wb.handle, format, &again);
-    EXPECT_DOUBLE_EQ(ShapeById(again.handle, id).rotation_deg, -90.0) << "format " << format;
+    EXPECT_EQ(ShapeById(again.handle, id).rotation_deg, -90.0) << "format " << format;
   }
   Set(patch.rotation_deg_op, patch.rotation_deg, 0.0);
   ASSERT_EQ(fm_sheet_update_shape(wb.handle, 0, id, nullptr, &patch), 0) << fm_get_last_error_message();
-  EXPECT_DOUBLE_EQ(ShapeById(wb.handle, id).rotation_deg, 0.0);
+  EXPECT_EQ(ShapeById(wb.handle, id).rotation_deg, 0.0);
 }
 
 // Adds the shape of `Callout()` with the given flip states.
@@ -402,7 +402,7 @@ TEST(FormulonCApiShapes, FlipsReadWriteAndOmitTheAttributeWhenFalse) {
     out = ShapeById(again.handle, both);
     EXPECT_EQ(out.flip_h, 1) << "format " << format;
     EXPECT_EQ(out.flip_v, 1) << "format " << format;
-    EXPECT_DOUBLE_EQ(out.rotation_deg, -30.0) << "format " << format;
+    EXPECT_EQ(out.rotation_deg, -30.0) << "format " << format;
     out = ShapeById(again.handle, plain);
     EXPECT_EQ(out.flip_h, 0) << "format " << format;
     EXPECT_EQ(out.flip_v, 0) << "format " << format;
@@ -470,7 +470,7 @@ TEST(FormulonCApiShapes, ThemeColorsRoundTripAndAreValidated) {
   EXPECT_EQ(out.fill.color.base.kind, FM_COLOR_KIND_THEME);
   EXPECT_EQ(out.fill.color.base.theme, 4U);
   // A tint is the input shorthand for its luminance transforms, which the read reports.
-  EXPECT_DOUBLE_EQ(out.fill.color.base.tint, 0.0);
+  EXPECT_EQ(out.fill.color.base.tint, 0.0);
   ASSERT_EQ(out.fill.color.transform_count, 2U);
   EXPECT_STREQ(out.fill.color.transforms[0].name, "lumMod");
   EXPECT_EQ(out.fill.color.transforms[0].value, 60000);
@@ -553,7 +553,7 @@ TEST(FormulonCApiShapes, ClearingEveryPaintMemberRestoresTheStylesPaint) {
   EXPECT_EQ(fm_sheet_update_shape(again.handle, 0, id, nullptr, &clear_text), kInvalidArgument);
   out = ShapeById(again.handle, id);
   EXPECT_EQ(out.fill.color.base.kind, FM_COLOR_KIND_NONE);
-  EXPECT_DOUBLE_EQ(out.rotation_deg, 5.0);
+  EXPECT_EQ(out.rotation_deg, 5.0);
 }
 
 // A paint patch merges member by member into the stored paint.
@@ -578,7 +578,7 @@ TEST(FormulonCApiShapes, PaintPatchMergesIntoTheStoredPaint) {
   ASSERT_EQ(fm_sheet_update_shape(wb.handle, 0, id, nullptr, &width), 0) << fm_get_last_error_message();
   out = ShapeById(wb.handle, id);
   EXPECT_EQ(out.line.color.base.argb, 0xFF0000FFU);
-  EXPECT_DOUBLE_EQ(out.line.width_pt, 3.0);
+  EXPECT_EQ(out.line.width_pt, 3.0);
   EXPECT_EQ(out.fill.color.base.argb, 0xFFFFCC00U);
   EXPECT_EQ(out.fill.has_transparency_pct, 1);
   EXPECT_NEAR(out.fill.transparency_pct, 40.0, 1e-9);
@@ -799,7 +799,7 @@ TEST(FormulonCApiShapeUpdateAtomic, FailureChangesNothing) {
   EXPECT_STREQ(frame.name, "Callout");
   EXPECT_EQ(frame.hidden, 0);
   fm_shape_info_t out = ShapeById(wb.handle, id);
-  EXPECT_DOUBLE_EQ(out.rotation_deg, 5.0);
+  EXPECT_EQ(out.rotation_deg, 5.0);
   EXPECT_EQ(out.line.none, 1);
 
   // Text on a connector is refused with the name it came with.
@@ -822,11 +822,11 @@ TEST(FormulonCApiShapeUpdateAtomic, FailureChangesNothing) {
   fm_shape_patch_t turn = FM_STRUCT_INIT(fm_shape_patch_t);
   Set(turn.rotation_deg_op, turn.rotation_deg, 30.0);
   EXPECT_EQ(fm_sheet_update_shape(wb.handle, 0, id, &empty_name, &turn), kInvalidArgument);
-  EXPECT_DOUBLE_EQ(ShapeById(wb.handle, id).rotation_deg, 5.0);
+  EXPECT_EQ(ShapeById(wb.handle, id).rotation_deg, 5.0);
 
   // Both halves valid: one call applies both.
   ASSERT_EQ(fm_sheet_update_shape(wb.handle, 0, id, &common, &turn), 0) << fm_get_last_error_message();
-  EXPECT_DOUBLE_EQ(ShapeById(wb.handle, id).rotation_deg, 30.0);
+  EXPECT_EQ(ShapeById(wb.handle, id).rotation_deg, 30.0);
   frame = ObjectById(wb.handle, id);
   EXPECT_STREQ(frame.name, "Renamed");
   EXPECT_EQ(frame.hidden, 1);
@@ -859,7 +859,7 @@ TEST(FormulonCApiShapePaintRecord, FillLineRecords) {
   EXPECT_EQ(out.line.color.base.kind, FM_COLOR_KIND_THEME);
   EXPECT_EQ(out.line.color.base.theme, 1U);
   EXPECT_EQ(out.line.has_width_pt, 1);
-  EXPECT_DOUBLE_EQ(out.line.width_pt, 2.0);
+  EXPECT_EQ(out.line.width_pt, 2.0);
   EXPECT_EQ(out.line.has_dash, 1);
   EXPECT_EQ(out.line.dash, FM_CHART_LINE_DASH_DASH);
   EXPECT_EQ(out.line.none, 0);
@@ -874,7 +874,7 @@ TEST(FormulonCApiShapePaintRecord, FillLineRecords) {
   const fm_shape_info_t copied = ShapeById(again.handle, copy_id);
   EXPECT_EQ(copied.fill.color.base.argb, 0xFFFFCC00U);
   EXPECT_NEAR(copied.fill.transparency_pct, 25.0, 1e-9);
-  EXPECT_DOUBLE_EQ(copied.line.width_pt, 2.0);
+  EXPECT_EQ(copied.line.width_pt, 2.0);
   EXPECT_EQ(copied.line.dash, FM_CHART_LINE_DASH_DASH);
 
   // A line width beyond 1584 pt is refused.
@@ -982,9 +982,9 @@ TEST(FormulonCApiSparklines, AddReadUpdateReplaceRemoveAndReload) {
   EXPECT_EQ(out.min_axis_type, FM_SPARKLINE_AXIS_TYPE_CUSTOM);
   EXPECT_EQ(out.max_axis_type, FM_SPARKLINE_AXIS_TYPE_INDIVIDUAL);
   EXPECT_EQ(out.has_manual_min, 1);
-  EXPECT_DOUBLE_EQ(out.manual_min, -1.5);
+  EXPECT_EQ(out.manual_min, -1.5);
   EXPECT_EQ(out.has_manual_max, 0);
-  EXPECT_DOUBLE_EQ(out.line_width_pt, 1.25);
+  EXPECT_EQ(out.line_width_pt, 1.25);
   EXPECT_EQ(out.empty_cells_as, FM_BLANKS_AS_GAP);
   EXPECT_EQ(out.color_series.kind, FM_COLOR_KIND_RGB);
   EXPECT_EQ(out.color_series.argb, 0xFF336699U);
@@ -1019,7 +1019,7 @@ TEST(FormulonCApiSparklines, AddReadUpdateReplaceRemoveAndReload) {
   EXPECT_STREQ(changed.date_axis_ref, "=Sheet1!A1:D1");
   EXPECT_EQ(changed.sparkline_count, 2U);
   EXPECT_EQ(changed.negative, 1);  // KEEP fields stay
-  EXPECT_DOUBLE_EQ(changed.manual_min, -1.5);
+  EXPECT_EQ(changed.manual_min, -1.5);
 
   // SET items replaces the sparklines and keeps every attribute.
   const fm_sparkline_t replacement[] = {{"Sheet1!B1:B5", "H1"}};
@@ -1374,7 +1374,7 @@ TEST(FormulonCApiSparklineLineWidth, RoundTrip) {
   int32_t present = 0;
   ASSERT_EQ(fm_sheet_get_sparkline_group(wb.handle, 0, gid.c_str(), &present, &out), 0);
   ASSERT_EQ(present, 1);
-  EXPECT_DOUBLE_EQ(out.line_width_pt, 2.5);
+  EXPECT_EQ(out.line_width_pt, 2.5);
 
   fm_sparkline_group_patch_t patch = FM_STRUCT_INIT(fm_sparkline_group_patch_t);
   Set(patch.line_width_pt_op, patch.line_width_pt, 0.5);
@@ -1382,7 +1382,7 @@ TEST(FormulonCApiSparklineLineWidth, RoundTrip) {
   WorkbookGuard again;
   SaveAndReload(wb.handle, &again);
   ASSERT_EQ(fm_sheet_get_sparkline_group_at(again.handle, 0, 0, &out), 0);
-  EXPECT_DOUBLE_EQ(out.line_width_pt, 0.5);
+  EXPECT_EQ(out.line_width_pt, 0.5);
 }
 
 }  // namespace

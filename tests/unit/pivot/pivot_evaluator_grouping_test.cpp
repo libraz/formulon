@@ -203,7 +203,7 @@ TEST(PivotEvaluator, UnresolvedHiddenItemDoesNotFilterBlankRecords) {
   const PivotResult& result = result_or.value();
   const std::size_t blank_leaf = row_index(result, PivotLayoutOptions{}.blank_item_label);
   ASSERT_NE(blank_leaf, static_cast<std::size_t>(-1));
-  EXPECT_DOUBLE_EQ(result.values[blank_leaf][0][0].as_number(), 75.0);
+  EXPECT_EQ(result.values[blank_leaf][0][0].as_number(), 75.0);
 }
 
 TEST(PivotEvaluator, BlankAxisItemTakesThePlaceholderLabel) {
@@ -223,7 +223,7 @@ TEST(PivotEvaluator, BlankAxisItemTakesThePlaceholderLabel) {
   }
   const std::size_t blank_leaf = row_index(result, PivotLayoutOptions{}.blank_item_label);
   ASSERT_NE(blank_leaf, static_cast<std::size_t>(-1));
-  EXPECT_DOUBLE_EQ(result.values[blank_leaf][0][0].as_number(), 75.0);
+  EXPECT_EQ(result.values[blank_leaf][0][0].as_number(), 75.0);
   // The named groups are untouched.
   EXPECT_NE(row_index(result, "North"), static_cast<std::size_t>(-1));
   EXPECT_NE(row_index(result, "South"), static_cast<std::size_t>(-1));
@@ -264,7 +264,7 @@ TEST(PivotEvaluator, BlankGroupSubtotalCarriesThePlaceholderLabel) {
     ASSERT_FALSE(subtotal.labels.empty());
     if (subtotal.labels[0] == options.blank_item_label) {
       saw_blank_subtotal = true;
-      EXPECT_DOUBLE_EQ(subtotal.values[0].as_number(), 100.0);  // 75 + 25.
+      EXPECT_EQ(subtotal.values[0].as_number(), 100.0);  // 75 + 25.
     }
     EXPECT_FALSE(subtotal.labels[0].empty());
   }
@@ -292,9 +292,9 @@ TEST(PivotEvaluator, DateGroupingByDaysIntervalAutoStart) {
   EXPECT_EQ(r.rows[9].label, "1900/3/3 - 1900/3/9");
   EXPECT_EQ(r.rows[10].label, "1900/3/10 - 1900/3/11");
   for (std::size_t i = 0; i < 10; ++i) {
-    EXPECT_DOUBLE_EQ(r.values[i][0][0].as_number(), 7.0) << "bucket " << i;
+    EXPECT_EQ(r.values[i][0][0].as_number(), 7.0) << "bucket " << i;
   }
-  EXPECT_DOUBLE_EQ(r.values[10][0][0].as_number(), 1.0);
+  EXPECT_EQ(r.values[10][0][0].as_number(), 1.0);
 }
 
 TEST(PivotEvaluator, DateGroupingByDaysIntervalExplicitStartEqualsMinMatchesAuto) {
@@ -304,8 +304,8 @@ TEST(PivotEvaluator, DateGroupingByDaysIntervalExplicitStartEqualsMinMatchesAuto
   ASSERT_EQ(r.rows.size(), 11U);
   EXPECT_EQ(r.rows[0].label, "1900/1/0 - 1900/1/6");
   EXPECT_EQ(r.rows[10].label, "1900/3/10 - 1900/3/11");
-  EXPECT_DOUBLE_EQ(r.values[0][0][0].as_number(), 7.0);
-  EXPECT_DOUBLE_EQ(r.values[10][0][0].as_number(), 1.0);
+  EXPECT_EQ(r.values[0][0][0].as_number(), 7.0);
+  EXPECT_EQ(r.values[10][0][0].as_number(), 1.0);
 }
 
 TEST(PivotEvaluator, DateGroupingByDaysIntervalExplicitStartAboveMinAddsCatchAll) {
@@ -326,9 +326,9 @@ TEST(PivotEvaluator, DateGroupingByDaysIntervalExplicitStartAboveMinAddsCatchAll
   EXPECT_EQ(r.rows[8].label, "1900/2/19 - 1900/2/25");
   EXPECT_EQ(r.rows[9].label, "1900/2/26 - 1900/3/3");
   EXPECT_EQ(r.rows[10].label, "1900/3/4 - 1900/3/10");
-  EXPECT_DOUBLE_EQ(r.values[0][0][0].as_number(), 1.0);
+  EXPECT_EQ(r.values[0][0][0].as_number(), 1.0);
   for (std::size_t i = 1; i < 11; ++i) {
-    EXPECT_DOUBLE_EQ(r.values[i][0][0].as_number(), 7.0) << "bucket " << i;
+    EXPECT_EQ(r.values[i][0][0].as_number(), 7.0) << "bucket " << i;
   }
 }
 
@@ -341,9 +341,9 @@ TEST(PivotEvaluator, DateGroupingByDaysIntervalExplicitStartDeepInDataClipsLastB
   EXPECT_EQ(r.rows[0].label, "<1900/3/1");
   EXPECT_EQ(r.rows[1].label, "1900/3/1 - 1900/3/7");
   EXPECT_EQ(r.rows[2].label, "1900/3/8 - 1900/3/11");
-  EXPECT_DOUBLE_EQ(r.values[0][0][0].as_number(), 61.0);
-  EXPECT_DOUBLE_EQ(r.values[1][0][0].as_number(), 7.0);
-  EXPECT_DOUBLE_EQ(r.values[2][0][0].as_number(), 3.0);
+  EXPECT_EQ(r.values[0][0][0].as_number(), 61.0);
+  EXPECT_EQ(r.values[1][0][0].as_number(), 7.0);
+  EXPECT_EQ(r.values[2][0][0].as_number(), 3.0);
 }
 
 TEST(PivotEvaluator, DateGroupingByDaysIntervalExplicitEndAboveDataMaxAddsCatchAll) {
@@ -358,10 +358,10 @@ TEST(PivotEvaluator, DateGroupingByDaysIntervalExplicitEndAboveDataMaxAddsCatchA
   EXPECT_EQ(r.rows[8].label, "1900/2/25 - 1900/2/29");
   EXPECT_EQ(r.rows[9].label, ">1900/2/29");
   for (std::size_t i = 0; i < 8; ++i) {
-    EXPECT_DOUBLE_EQ(r.values[i][0][0].as_number(), 7.0) << "bucket " << i;
+    EXPECT_EQ(r.values[i][0][0].as_number(), 7.0) << "bucket " << i;
   }
-  EXPECT_DOUBLE_EQ(r.values[8][0][0].as_number(), 5.0);   // 1900/2/25..1900/3/1: 5 records.
-  EXPECT_DOUBLE_EQ(r.values[9][0][0].as_number(), 10.0);  // 1900/3/2..1900/3/11: 10 records.
+  EXPECT_EQ(r.values[8][0][0].as_number(), 5.0);   // 1900/2/25..1900/3/1: 5 records.
+  EXPECT_EQ(r.values[9][0][0].as_number(), 10.0);  // 1900/3/2..1900/3/11: 10 records.
 }
 
 TEST(PivotEvaluator, DateGroupingByDaysIntervalEndInsideTheDataClipsTheLastBucket) {
@@ -373,10 +373,10 @@ TEST(PivotEvaluator, DateGroupingByDaysIntervalEndInsideTheDataClipsTheLastBucke
   EXPECT_EQ(r.rows[4].label, "1900/1/28 - 1900/1/30");
   EXPECT_EQ(r.rows[5].label, ">1900/1/30");
   for (std::size_t i = 0; i < 4; ++i) {
-    EXPECT_DOUBLE_EQ(r.values[i][0][0].as_number(), 7.0) << "bucket " << i;
+    EXPECT_EQ(r.values[i][0][0].as_number(), 7.0) << "bucket " << i;
   }
-  EXPECT_DOUBLE_EQ(r.values[4][0][0].as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(r.values[5][0][0].as_number(), 40.0);
+  EXPECT_EQ(r.values[4][0][0].as_number(), 3.0);
+  EXPECT_EQ(r.values[5][0][0].as_number(), 40.0);
 }
 
 TEST(PivotEvaluator, DateGroupingRefusesValuesOutsideTheDateDomain) {
@@ -400,9 +400,9 @@ TEST(PivotEvaluator, DateGroupingByDaysKeepsFractionalBoundsAndComparesDays) {
   EXPECT_EQ(r.rows[1].label, "1900/1/1 - 1900/1/7");
   EXPECT_EQ(r.rows[9].label, "1900/2/26 - 1900/2/29");
   EXPECT_EQ(r.rows[10].label, ">1900/2/29");
-  EXPECT_DOUBLE_EQ(r.values[0][0][0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(r.values[9][0][0].as_number(), 4.0);
-  EXPECT_DOUBLE_EQ(r.values[10][0][0].as_number(), 10.0);
+  EXPECT_EQ(r.values[0][0][0].as_number(), 1.0);
+  EXPECT_EQ(r.values[9][0][0].as_number(), 4.0);
+  EXPECT_EQ(r.values[10][0][0].as_number(), 10.0);
 }
 
 TEST(PivotEvaluator, DateGroupingLastDayWithATimeEndsTheRangeInEitherEpoch) {
@@ -539,8 +539,8 @@ TEST(PivotEvaluator, GroupFieldLabelsItsNodesWithGroupItems) {
   EXPECT_EQ(*r.rows[0].identity, Value::number(1.0));
   EXPECT_EQ(*r.rows[1].identity, Value::number(3.0));
   EXPECT_TRUE(r.rows[0].number_format.empty());
-  EXPECT_DOUBLE_EQ(r.values[0][0][0].as_number(), 180.0);
-  EXPECT_DOUBLE_EQ(r.values[1][0][0].as_number(), 200.0);
+  EXPECT_EQ(r.values[0][0][0].as_number(), 180.0);
+  EXPECT_EQ(r.values[1][0][0].as_number(), 200.0);
 }
 
 TEST(PivotEvaluator, GroupFieldManualOrderFollowsItsItems) {
@@ -580,7 +580,7 @@ TEST(PivotEvaluator, HiddenGroupItemHidesItsRecords) {
   const PivotResult& r = r_or.value();
   ASSERT_EQ(r.rows.size(), 1U);
   EXPECT_EQ(r.rows[0].label, "3\xE6\x9C\x88");
-  EXPECT_DOUBLE_EQ(r.values[0][0][0].as_number(), 200.0);
+  EXPECT_EQ(r.values[0][0][0].as_number(), 200.0);
 }
 
 TEST(PivotEvaluator, UngroupedDateItemsAreLabelledInTheFieldNumberFormat) {
@@ -690,8 +690,8 @@ TEST(PivotEvaluator, PercentOfBaseItemFindsARenamedItem) {
   ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
   const PivotResult& r = r_or.value();
   ASSERT_EQ(r.values.size(), 2U);
-  EXPECT_DOUBLE_EQ(r.values[0][0][0].as_number(), 175.0 / 500.0);
-  EXPECT_DOUBLE_EQ(r.values[1][0][0].as_number(), 1.0);
+  EXPECT_EQ(r.values[0][0][0].as_number(), 175.0 / 500.0);
+  EXPECT_EQ(r.values[1][0][0].as_number(), 1.0);
 }
 
 TEST(PivotEvaluator, PercentOfBaseItemFindsAFormattedDateAndAGroupItem) {
@@ -721,7 +721,7 @@ TEST(PivotEvaluator, PercentOfBaseItemFindsAFormattedDateAndAGroupItem) {
   ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
   ASSERT_EQ(r_or.value().values.size(), 2U);
   EXPECT_EQ(r_or.value().rows[0].label, "2024/1/15");
-  EXPECT_DOUBLE_EQ(r_or.value().values[1][0][0].as_number(), 1.5);
+  EXPECT_EQ(r_or.value().values[1][0][0].as_number(), 1.5);
 
   // A group item: base item x=3 is March.
   const PivotCache months = build_month_grouped_cache();
@@ -740,8 +740,8 @@ TEST(PivotEvaluator, PercentOfBaseItemFindsAFormattedDateAndAGroupItem) {
   auto g_or = evaluate(grouped, months);
   ASSERT_TRUE(static_cast<bool>(g_or)) << g_or.error().message;
   ASSERT_EQ(g_or.value().values.size(), 2U);
-  EXPECT_DOUBLE_EQ(g_or.value().values[0][0][0].as_number(), 180.0 / 200.0);
-  EXPECT_DOUBLE_EQ(g_or.value().values[1][0][0].as_number(), 1.0);
+  EXPECT_EQ(g_or.value().values[0][0][0].as_number(), 180.0 / 200.0);
+  EXPECT_EQ(g_or.value().values[1][0][0].as_number(), 1.0);
 }
 
 TEST(PivotEvaluator, LabelFilterOnAGroupFieldReadsTheGroupItemText) {
@@ -836,7 +836,7 @@ TEST(PivotEvaluator, PercentOfBaseItemMatchesByCollationAndFallsBackToItsLabel) 
   auto r_or = evaluate(table, cache);
   ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
   ASSERT_EQ(r_or.value().values.size(), 2U);
-  EXPECT_DOUBLE_EQ(r_or.value().values[0][0][0].as_number(), 175.0 / 500.0);
+  EXPECT_EQ(r_or.value().values[0][0][0].as_number(), 175.0 / 500.0);
 
   // A years group: item 0 collects the values before the start, item 1 is 2018.
   PivotCache dates = build_date_cache();
@@ -853,7 +853,7 @@ TEST(PivotEvaluator, PercentOfBaseItemMatchesByCollationAndFallsBackToItsLabel) 
   ASSERT_TRUE(static_cast<bool>(g_or)) << g_or.error().message;
   ASSERT_EQ(g_or.value().rows.size(), 3U);
   EXPECT_EQ(g_or.value().rows[1].label, "2019\xE5\xB9\xB4");
-  EXPECT_DOUBLE_EQ(g_or.value().values[1][0][0].as_number(), 140.0 / 10.0);
+  EXPECT_EQ(g_or.value().values[1][0][0].as_number(), 140.0 / 10.0);
 }
 
 TEST(PivotEvaluator, HiddenRenamedItemIsMatchedByItsSourceName) {
@@ -923,7 +923,7 @@ TEST(PivotRecordAccess, OutOfDomainSharedItemIndexCollapsesToBlank) {
     const Value v = cell_value(cache, record, 0);
     if (c.resolves) {
       ASSERT_TRUE(v.is_number()) << "stored=" << c.stored;
-      EXPECT_DOUBLE_EQ(v.as_number(), 42.0) << "stored=" << c.stored;
+      EXPECT_EQ(v.as_number(), 42.0) << "stored=" << c.stored;
     } else {
       EXPECT_TRUE(v.is_blank()) << "stored=" << c.stored;
     }

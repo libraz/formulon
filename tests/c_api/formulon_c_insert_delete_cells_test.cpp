@@ -59,12 +59,12 @@ TEST(FormulonCApiInsertDeleteCells, InsertDownMovesBandAndReferences) {
 
   ASSERT_EQ(fm_sheet_insert_cells(wb.handle, 0, &range, FM_CELL_SHIFT_DOWN), 0) << fm_get_last_error_message();
   ASSERT_EQ(fm_workbook_recalc(wb.handle), 0);
-  EXPECT_DOUBLE_EQ(Number(wb.handle, 3, 1), 5.0);  // B4
+  EXPECT_EQ(Number(wb.handle, 3, 1), 5.0);  // B4
   EXPECT_EQ(Kind(wb.handle, 1, 1), FM_VALUE_KIND_BLANK);
-  EXPECT_DOUBLE_EQ(Number(wb.handle, 1, 0), 7.0);
+  EXPECT_EQ(Number(wb.handle, 1, 0), 7.0);
   const std::string formula = Formula(wb.handle, 0, 3);
   EXPECT_NE(formula.find("B4"), std::string::npos) << formula;
-  EXPECT_DOUBLE_EQ(Number(wb.handle, 0, 3), 5.0);
+  EXPECT_EQ(Number(wb.handle, 0, 3), 5.0);
 }
 
 TEST(FormulonCApiInsertDeleteCells, DeleteLeftDeletedRefIsRefError) {
@@ -78,13 +78,13 @@ TEST(FormulonCApiInsertDeleteCells, DeleteLeftDeletedRefIsRefError) {
 
   ASSERT_EQ(fm_sheet_delete_cells(wb.handle, 0, &range, FM_CELL_SHIFT_LEFT), 0) << fm_get_last_error_message();
   ASSERT_EQ(fm_workbook_recalc(wb.handle), 0);
-  EXPECT_DOUBLE_EQ(Number(wb.handle, 1, 1), 6.0);  // C2 moved to B2
+  EXPECT_EQ(Number(wb.handle, 1, 1), 6.0);  // C2 moved to B2
   const std::string deleted = Formula(wb.handle, 9, 0);
   EXPECT_NE(deleted.find("#REF!"), std::string::npos) << deleted;
   EXPECT_EQ(Kind(wb.handle, 9, 0), FM_VALUE_KIND_ERROR);
   const std::string moved = Formula(wb.handle, 9, 1);
   EXPECT_NE(moved.find("B2"), std::string::npos) << moved;
-  EXPECT_DOUBLE_EQ(Number(wb.handle, 9, 1), 6.0);
+  EXPECT_EQ(Number(wb.handle, 9, 1), 6.0);
 }
 
 TEST(FormulonCApiInsertDeleteCells, StraddlingRangeUnchanged) {
@@ -164,7 +164,7 @@ TEST(FormulonCApiInsertDeleteCells, PartialTableRefusedPreconditionFailed) {
   EXPECT_EQ(fm_sheet_insert_cells(wb.handle, 0, &range, FM_CELL_SHIFT_DOWN), FM_STATUS_PRECONDITION_FAILED);
   EXPECT_EQ(fm_sheet_delete_cells(wb.handle, 0, &range, FM_CELL_SHIFT_UP), FM_STATUS_PRECONDITION_FAILED);
   // The workbook is unchanged.
-  EXPECT_DOUBLE_EQ(Number(wb.handle, 1, 1), 5.0);
+  EXPECT_EQ(Number(wb.handle, 1, 1), 5.0);
   EXPECT_EQ(Kind(wb.handle, 2, 1), FM_VALUE_KIND_BLANK);
 }
 
@@ -184,7 +184,7 @@ TEST(FormulonCApiInsertDeleteCells, WrongDirectionInvalidArgument) {
   EXPECT_EQ(fm_sheet_insert_cells(wb.handle, 0, &inverted, FM_CELL_SHIFT_DOWN), FM_STATUS_INVALID_ARGUMENT);
   const fm_cell_rect_t off_grid{1U, 1U, 1U, kLastCol + 1U};
   EXPECT_EQ(fm_sheet_insert_cells(wb.handle, 0, &off_grid, FM_CELL_SHIFT_RIGHT), FM_STATUS_INVALID_ARGUMENT);
-  EXPECT_DOUBLE_EQ(Number(wb.handle, 1, 1), 5.0);
+  EXPECT_EQ(Number(wb.handle, 1, 1), 5.0);
 }
 
 TEST(FormulonCApiInsertDeleteCells, ZeroShiftOnDeleteInvalidArgument) {
@@ -193,7 +193,7 @@ TEST(FormulonCApiInsertDeleteCells, ZeroShiftOnDeleteInvalidArgument) {
   ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 1, 1, 5.0), 0);  // B2
   const fm_cell_rect_t range{0U, 1U, 0U, 1U};                  // B1
   EXPECT_EQ(fm_sheet_delete_cells(wb.handle, 0, &range, 0), FM_STATUS_INVALID_ARGUMENT);
-  EXPECT_DOUBLE_EQ(Number(wb.handle, 1, 1), 5.0);
+  EXPECT_EQ(Number(wb.handle, 1, 1), 5.0);
 }
 
 TEST(FormulonCApiInsertDeleteCells, WholeColumnDownInvalidArgument) {

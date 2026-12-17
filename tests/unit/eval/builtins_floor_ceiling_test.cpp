@@ -107,40 +107,40 @@ TEST(CeilingNegNumPosSig, ReturnsNumeric) {
 // FLOOR.MATH / CEILING.MATH exact-multiple snapping. IEEE-754 makes
 // `7.1 / 0.1 == 70.999...`, so without a snap the `.MATH` variants would
 // round an exact multiple down (FLOOR.MATH(7.1, 0.1) -> 7.0). The snap
-// helper recognises the near-integer quotient and returns the exact
-// multiple, matching the legacy FLOOR / CEILING forms and Excel 365.
+// helper recognises the near-integer quotient and returns the multiple
+// 71 * 0.1 = 7.1000000000000005, matching the legacy FLOOR / CEILING forms.
 // ---------------------------------------------------------------------------
 
 TEST(FloorMathExactMultiple, SnapsToInput) {
   const Value v = EvalSource("=FLOOR.MATH(7.1, 0.1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 7.1);
+  EXPECT_EQ(v.as_number(), 7.1000000000000005);
 }
 
 TEST(CeilingMathExactMultiple, SnapsToInput) {
   const Value v = EvalSource("=CEILING.MATH(7.1, 0.1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 7.1);
+  EXPECT_EQ(v.as_number(), 7.1000000000000005);
 }
 
 TEST(FloorMathExactMultiple, NonMultipleStillRoundsDown) {
   // 7.15 is not an exact multiple of 0.1; FLOOR.MATH rounds toward -inf.
   const Value v = EvalSource("=FLOOR.MATH(7.15, 0.1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 7.1);
+  EXPECT_EQ(v.as_number(), 7.1000000000000005);
 }
 
 TEST(CeilingMathExactMultiple, NonMultipleStillRoundsUp) {
   // 7.15 is not an exact multiple of 0.1; CEILING.MATH rounds toward +inf.
   const Value v = EvalSource("=CEILING.MATH(7.15, 0.1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 7.2);
+  EXPECT_EQ(v.as_number(), 7.2);
 }
 
 TEST(FloorMathExactMultiple, IntegerMultipleUnaffected) {
   const Value v = EvalSource("=FLOOR.MATH(63, 0.1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 63.0);
+  EXPECT_EQ(v.as_number(), 63.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -198,49 +198,49 @@ TEST(MRoundBlankScalar, BasicSanityFifteenAndFive) {
 TEST(MRoundMacCutoff, DecimalMidpoint145RoundsUp) {
   const Value v = EvalSource("=MROUND(0.145,0.01)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.15);
+  EXPECT_EQ(v.as_number(), 0.15);
 }
 
 TEST(MRoundMacCutoff, NegativeDecimalMidpoint145RoundsAwayFromZero) {
   const Value v = EvalSource("=MROUND(-0.145,-0.01)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), -0.15);
+  EXPECT_EQ(v.as_number(), -0.15);
 }
 
 TEST(MRoundMacCutoff, DecimalMidpoint605RoundsDown) {
   const Value v = EvalSource("=MROUND(6.05,0.1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 6.0);
+  EXPECT_EQ(v.as_number(), 6.0);
 }
 
 TEST(MRoundMacCutoff, DecimalMidpoint1005RoundsDown) {
   const Value v = EvalSource("=MROUND(1.005,0.01)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(MRoundMacCutoff, K90BelowHalfRoundsUp) {
   const Value v = EvalSource("=MROUND(0.5-90*2^-54,1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(MRoundMacCutoff, K91BelowHalfRoundsDown) {
   const Value v = EvalSource("=MROUND(0.5-91*2^-54,1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(MRoundMacCutoff, B14ScaledByPointOneStaysDown) {
   const Value v = EvalSource("=MROUND((14+0.5-90*2^-54)*0.1,0.1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.4);
+  EXPECT_EQ(v.as_number(), 1.4000000000000001);
 }
 
 TEST(MRoundMacCutoff, NegativeB14ScaledByPointOneStaysDown) {
   const Value v = EvalSource("=MROUND(-((14+0.5-90*2^-54)*0.1),-0.1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), -1.4);
+  EXPECT_EQ(v.as_number(), -1.4000000000000001);
 }
 
 }  // namespace

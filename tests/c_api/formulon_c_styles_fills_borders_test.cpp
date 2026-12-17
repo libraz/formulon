@@ -441,5 +441,5 @@ TEST(FormulonCApiStyles, GradientAngleDeg) {
   fm_fill_t read{};
   ASSERT_EQ(fm_workbook_get_fill_at(wb.handle, index, &read), 0);
   EXPECT_EQ(read.has_gradient, 1);
-  EXPECT_DOUBLE_EQ(read.gradient_angle_deg, 45.0);
+  EXPECT_EQ(read.gradient_angle_deg, 45.0);
 }

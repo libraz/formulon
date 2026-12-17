@@ -663,7 +663,7 @@ void ExpectExtensionlessBookScopeSurvives(WorkbookFormat format) {
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   const Value total_value = ValueAt(wb, 0, 0, 0);
   ASSERT_TRUE(total_value.is_number());
-  EXPECT_DOUBLE_EQ(total_value.as_number(), 42.0);
+  EXPECT_EQ(total_value.as_number(), 42.0);
   const Value missing = ValueAt(wb, 0, 1, 0);
   ASSERT_TRUE(missing.is_error());
   EXPECT_EQ(missing.as_error(), ErrorCode::Name);

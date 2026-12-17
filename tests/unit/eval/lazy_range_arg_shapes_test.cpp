@@ -58,11 +58,11 @@ TEST(LazyRangeArgShapes, SeriesSumMatchesAcrossCoefficientShapes) {
   // 1·2^0 + 2·2^1 + 3·2^2 = 1 + 4 + 12 = 17.
   const Value literal = EvalSource("=SERIESSUM(2, 0, 1, {1;2;3})");
   ASSERT_TRUE(literal.is_number());
-  EXPECT_DOUBLE_EQ(literal.as_number(), 17.0);
+  EXPECT_EQ(literal.as_number(), 17.0);
 
   const Value dynamic = EvalSource("=SERIESSUM(2, 0, 1, SEQUENCE(3))");
   ASSERT_TRUE(dynamic.is_number()) << "kind=" << static_cast<int>(dynamic.kind());
-  EXPECT_DOUBLE_EQ(dynamic.as_number(), literal.as_number());
+  EXPECT_EQ(dynamic.as_number(), literal.as_number());
 }
 
 TEST(LazyRangeArgShapes, SeriesSumAcceptsSpilledRange) {
@@ -70,7 +70,7 @@ TEST(LazyRangeArgShapes, SeriesSumAcceptsSpilledRange) {
   SpillSequenceAtA1(wb);
   const Value v = EvalSourceIn("=SERIESSUM(2, 0, 1, A1#)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number()) << "kind=" << static_cast<int>(v.kind());
-  EXPECT_DOUBLE_EQ(v.as_number(), 17.0);
+  EXPECT_EQ(v.as_number(), 17.0);
 }
 
 TEST(LazyRangeArgShapes, SeriesSumPropagatesCoefficientError) {
@@ -90,7 +90,7 @@ TEST(LazyRangeArgShapes, IrrMatchesAcrossValueShapes) {
 
   const Value dynamic = EvalSource("=IRR(SEQUENCE(4,1,-100,50))");
   ASSERT_TRUE(dynamic.is_number()) << "kind=" << static_cast<int>(dynamic.kind());
-  EXPECT_DOUBLE_EQ(dynamic.as_number(), literal.as_number());
+  EXPECT_EQ(dynamic.as_number(), literal.as_number());
 }
 
 TEST(LazyRangeArgShapes, IrrAcceptsSpilledRange) {
@@ -100,7 +100,7 @@ TEST(LazyRangeArgShapes, IrrAcceptsSpilledRange) {
   ASSERT_TRUE(spilled.is_number()) << "kind=" << static_cast<int>(spilled.kind());
   const Value literal = EvalSource("=IRR({-100;-50;0;50})");
   ASSERT_TRUE(literal.is_number());
-  EXPECT_DOUBLE_EQ(spilled.as_number(), literal.as_number());
+  EXPECT_EQ(spilled.as_number(), literal.as_number());
 }
 
 TEST(LazyRangeArgShapes, MirrAcceptsSpilledRange) {
@@ -110,7 +110,7 @@ TEST(LazyRangeArgShapes, MirrAcceptsSpilledRange) {
   ASSERT_TRUE(spilled.is_number()) << "kind=" << static_cast<int>(spilled.kind());
   const Value literal = EvalSource("=MIRR({-100;-50;0;50}, 0.1, 0.1)");
   ASSERT_TRUE(literal.is_number());
-  EXPECT_DOUBLE_EQ(spilled.as_number(), literal.as_number());
+  EXPECT_EQ(spilled.as_number(), literal.as_number());
 }
 
 TEST(LazyRangeArgShapes, IrrStillRejectsBareScalar) {
@@ -127,7 +127,7 @@ TEST(LazyRangeArgShapes, MirrMatchesAcrossValueShapes) {
 
   const Value dynamic = EvalSource("=MIRR(SEQUENCE(4,1,-100,50), 0.1, 0.1)");
   ASSERT_TRUE(dynamic.is_number()) << "kind=" << static_cast<int>(dynamic.kind());
-  EXPECT_DOUBLE_EQ(dynamic.as_number(), literal.as_number());
+  EXPECT_EQ(dynamic.as_number(), literal.as_number());
 }
 
 // SEQUENCE(3,1,-100,80) == {-100;-20;60}: both XIRR / XNPV argument slots
@@ -138,11 +138,11 @@ TEST(LazyRangeArgShapes, XnpvMatchesAcrossValueAndDateShapes) {
 
   const Value dynamic_dates = EvalSource("=XNPV(0.09, {-100;-20;60}, SEQUENCE(3,1,40000,100))");
   ASSERT_TRUE(dynamic_dates.is_number()) << "kind=" << static_cast<int>(dynamic_dates.kind());
-  EXPECT_DOUBLE_EQ(dynamic_dates.as_number(), literal.as_number());
+  EXPECT_EQ(dynamic_dates.as_number(), literal.as_number());
 
   const Value dynamic_values = EvalSource("=XNPV(0.09, SEQUENCE(3,1,-100,80), {40000;40100;40200})");
   ASSERT_TRUE(dynamic_values.is_number()) << "kind=" << static_cast<int>(dynamic_values.kind());
-  EXPECT_DOUBLE_EQ(dynamic_values.as_number(), literal.as_number());
+  EXPECT_EQ(dynamic_values.as_number(), literal.as_number());
 }
 
 TEST(LazyRangeArgShapes, XnpvAcceptsSpilledRange) {
@@ -152,7 +152,7 @@ TEST(LazyRangeArgShapes, XnpvAcceptsSpilledRange) {
   ASSERT_TRUE(spilled.is_number()) << "kind=" << static_cast<int>(spilled.kind());
   const Value literal = EvalSource("=XNPV(0.09, {-100;-20;60}, {40000;40100;40200})");
   ASSERT_TRUE(literal.is_number());
-  EXPECT_DOUBLE_EQ(spilled.as_number(), literal.as_number());
+  EXPECT_EQ(spilled.as_number(), literal.as_number());
 }
 
 TEST(LazyRangeArgShapes, XirrMatchesAcrossValueAndDateShapes) {
@@ -161,11 +161,11 @@ TEST(LazyRangeArgShapes, XirrMatchesAcrossValueAndDateShapes) {
 
   const Value dynamic_dates = EvalSource("=XIRR({-100;-20;60}, SEQUENCE(3,1,40000,100), 0.1)");
   ASSERT_TRUE(dynamic_dates.is_number()) << "kind=" << static_cast<int>(dynamic_dates.kind());
-  EXPECT_DOUBLE_EQ(dynamic_dates.as_number(), literal.as_number());
+  EXPECT_EQ(dynamic_dates.as_number(), literal.as_number());
 
   const Value dynamic_values = EvalSource("=XIRR(SEQUENCE(3,1,-100,80), {40000;40100;40200}, 0.1)");
   ASSERT_TRUE(dynamic_values.is_number()) << "kind=" << static_cast<int>(dynamic_values.kind());
-  EXPECT_DOUBLE_EQ(dynamic_values.as_number(), literal.as_number());
+  EXPECT_EQ(dynamic_values.as_number(), literal.as_number());
 }
 
 TEST(LazyRangeArgShapes, XirrAcceptsSpilledRange) {
@@ -175,7 +175,7 @@ TEST(LazyRangeArgShapes, XirrAcceptsSpilledRange) {
   ASSERT_TRUE(spilled.is_number()) << "kind=" << static_cast<int>(spilled.kind());
   const Value literal = EvalSource("=XIRR({-100;-20;60}, {40000;40100;40200}, 0.1)");
   ASSERT_TRUE(literal.is_number());
-  EXPECT_DOUBLE_EQ(spilled.as_number(), literal.as_number());
+  EXPECT_EQ(spilled.as_number(), literal.as_number());
 }
 
 // ---------------------------------------------------------------------------
@@ -185,11 +185,11 @@ TEST(LazyRangeArgShapes, XirrAcceptsSpilledRange) {
 TEST(LazyRangeArgShapes, RankMatchesAcrossRefShapes) {
   const Value literal = EvalSource("=RANK(3, {1;2;3;4;5})");
   ASSERT_TRUE(literal.is_number());
-  EXPECT_DOUBLE_EQ(literal.as_number(), 3.0);
+  EXPECT_EQ(literal.as_number(), 3.0);
 
   const Value dynamic = EvalSource("=RANK(3, SEQUENCE(5))");
   ASSERT_TRUE(dynamic.is_number()) << "kind=" << static_cast<int>(dynamic.kind());
-  EXPECT_DOUBLE_EQ(dynamic.as_number(), literal.as_number());
+  EXPECT_EQ(dynamic.as_number(), literal.as_number());
 }
 
 TEST(LazyRangeArgShapes, RankAcceptsSpilledRange) {
@@ -197,7 +197,7 @@ TEST(LazyRangeArgShapes, RankAcceptsSpilledRange) {
   SpillSequenceAtA1(wb);
   const Value v = EvalSourceIn("=RANK(2, A1#)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number()) << "kind=" << static_cast<int>(v.kind());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(LazyRangeArgShapes, RankEqAndAvgMatchAcrossRefShapes) {
@@ -205,13 +205,13 @@ TEST(LazyRangeArgShapes, RankEqAndAvgMatchAcrossRefShapes) {
   const Value eq_dynamic = EvalSource("=RANK.EQ(3, SEQUENCE(5))");
   ASSERT_TRUE(eq_literal.is_number());
   ASSERT_TRUE(eq_dynamic.is_number()) << "kind=" << static_cast<int>(eq_dynamic.kind());
-  EXPECT_DOUBLE_EQ(eq_dynamic.as_number(), eq_literal.as_number());
+  EXPECT_EQ(eq_dynamic.as_number(), eq_literal.as_number());
 
   const Value avg_literal = EvalSource("=RANK.AVG(3, {1;2;3;4;5})");
   const Value avg_dynamic = EvalSource("=RANK.AVG(3, SEQUENCE(5))");
   ASSERT_TRUE(avg_literal.is_number());
   ASSERT_TRUE(avg_dynamic.is_number()) << "kind=" << static_cast<int>(avg_dynamic.kind());
-  EXPECT_DOUBLE_EQ(avg_dynamic.as_number(), avg_literal.as_number());
+  EXPECT_EQ(avg_dynamic.as_number(), avg_literal.as_number());
 }
 
 TEST(LazyRangeArgShapes, PercentRankMatchesAcrossRefShapes) {
@@ -224,7 +224,7 @@ TEST(LazyRangeArgShapes, PercentRankMatchesAcrossRefShapes) {
     const std::string dynamic_src = std::string("=") + fn + "(SEQUENCE(5), 3)";
     const Value dynamic = EvalSource(dynamic_src);
     ASSERT_TRUE(dynamic.is_number()) << dynamic_src;
-    EXPECT_DOUBLE_EQ(dynamic.as_number(), expected) << dynamic_src;
+    EXPECT_EQ(dynamic.as_number(), expected) << dynamic_src;
   }
 }
 
@@ -235,7 +235,7 @@ TEST(LazyRangeArgShapes, PercentRankAcceptsSpilledRange) {
   ASSERT_TRUE(spilled.is_number()) << "kind=" << static_cast<int>(spilled.kind());
   const Value literal = EvalSource("=PERCENTRANK.INC({1;2;3}, 2)");
   ASSERT_TRUE(literal.is_number());
-  EXPECT_DOUBLE_EQ(spilled.as_number(), literal.as_number());
+  EXPECT_EQ(spilled.as_number(), literal.as_number());
 }
 
 TEST(LazyRangeArgShapes, RankStillRejectsBareScalar) {
@@ -255,7 +255,7 @@ TEST(LazyRangeArgShapes, CorrelMatchesAcrossArrayShapes) {
 
   const Value dynamic = EvalSource("=CORREL(SEQUENCE(3), SEQUENCE(3))");
   ASSERT_TRUE(dynamic.is_number()) << "kind=" << static_cast<int>(dynamic.kind());
-  EXPECT_DOUBLE_EQ(dynamic.as_number(), literal.as_number());
+  EXPECT_EQ(dynamic.as_number(), literal.as_number());
 }
 
 TEST(LazyRangeArgShapes, SlopeMatchesAcrossArrayShapes) {
@@ -264,7 +264,7 @@ TEST(LazyRangeArgShapes, SlopeMatchesAcrossArrayShapes) {
 
   const Value dynamic = EvalSource("=SLOPE(SEQUENCE(3,1,2,2), SEQUENCE(3))");
   ASSERT_TRUE(dynamic.is_number()) << "kind=" << static_cast<int>(dynamic.kind());
-  EXPECT_DOUBLE_EQ(dynamic.as_number(), literal.as_number());
+  EXPECT_EQ(dynamic.as_number(), literal.as_number());
 }
 
 TEST(LazyRangeArgShapes, ForecastMatchesAcrossArrayShapes) {
@@ -273,7 +273,7 @@ TEST(LazyRangeArgShapes, ForecastMatchesAcrossArrayShapes) {
 
   const Value dynamic = EvalSource("=FORECAST.LINEAR(4, SEQUENCE(3,1,2,2), SEQUENCE(3))");
   ASSERT_TRUE(dynamic.is_number()) << "kind=" << static_cast<int>(dynamic.kind());
-  EXPECT_DOUBLE_EQ(dynamic.as_number(), literal.as_number());
+  EXPECT_EQ(dynamic.as_number(), literal.as_number());
 }
 
 TEST(LazyRangeArgShapes, RegressionFamilyAcceptsSpilledRange) {
@@ -312,7 +312,7 @@ TEST(LazyRangeArgShapes, WorkdayIntlHolidaysMatchAcrossShapes) {
 
   const Value dynamic = EvalSource("=WORKDAY.INTL(DATE(2024,1,1), 3, 1, SEQUENCE(3,1,45292,1))");
   ASSERT_TRUE(dynamic.is_number()) << "kind=" << static_cast<int>(dynamic.kind());
-  EXPECT_DOUBLE_EQ(dynamic.as_number(), literal.as_number());
+  EXPECT_EQ(dynamic.as_number(), literal.as_number());
 }
 
 TEST(LazyRangeArgShapes, NetworkdaysHolidaysMatchAcrossShapes) {
@@ -321,7 +321,7 @@ TEST(LazyRangeArgShapes, NetworkdaysHolidaysMatchAcrossShapes) {
 
   const Value dynamic = EvalSource("=NETWORKDAYS(DATE(2024,1,1), DATE(2024,1,12), SEQUENCE(3,1,45292,1))");
   ASSERT_TRUE(dynamic.is_number()) << "kind=" << static_cast<int>(dynamic.kind());
-  EXPECT_DOUBLE_EQ(dynamic.as_number(), literal.as_number());
+  EXPECT_EQ(dynamic.as_number(), literal.as_number());
 }
 
 TEST(LazyRangeArgShapes, WorkdayHolidaysAcceptSpilledRange) {
@@ -333,13 +333,13 @@ TEST(LazyRangeArgShapes, WorkdayHolidaysAcceptSpilledRange) {
   ASSERT_TRUE(workday.is_number()) << "kind=" << static_cast<int>(workday.kind());
   const Value workday_literal = EvalSource("=WORKDAY.INTL(DATE(2024,1,1), 3, 1, {45292;45293;45294})");
   ASSERT_TRUE(workday_literal.is_number());
-  EXPECT_DOUBLE_EQ(workday.as_number(), workday_literal.as_number());
+  EXPECT_EQ(workday.as_number(), workday_literal.as_number());
 
   const Value networkdays = EvalSourceIn("=NETWORKDAYS(DATE(2024,1,1), DATE(2024,1,12), A1#)", wb, sheet);
   ASSERT_TRUE(networkdays.is_number()) << "kind=" << static_cast<int>(networkdays.kind());
   const Value networkdays_literal = EvalSource("=NETWORKDAYS(DATE(2024,1,1), DATE(2024,1,12), {45292;45293;45294})");
   ASSERT_TRUE(networkdays_literal.is_number());
-  EXPECT_DOUBLE_EQ(networkdays.as_number(), networkdays_literal.as_number());
+  EXPECT_EQ(networkdays.as_number(), networkdays_literal.as_number());
 }
 
 }  // namespace

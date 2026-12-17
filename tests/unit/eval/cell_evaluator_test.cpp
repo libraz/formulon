@@ -46,7 +46,7 @@ TEST(EvaluateCellForRecalc, BarePrefixIsStripped) {
   Arena arena;
   const Value v = evaluate_cell_for_recalc(wb, sheet, cell, /*row=*/0U, /*col=*/0U, default_registry(), arena).value;
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(EvaluateCellForRecalc, StagingHandsOverTheKeptTreeWhichIsEvaluatedInPlaceOfTheText) {
@@ -69,7 +69,7 @@ TEST(EvaluateCellForRecalc, StagingHandsOverTheKeptTreeWhichIsEvaluatedInPlaceOf
   Arena arena;
   const Value v = evaluate_cell_for_recalc(wb, sheet, staged, 0U, 0U, default_registry(), arena, opts).value;
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 5.0);
+  EXPECT_EQ(v.as_number(), 5.0);
 }
 
 TEST(EvaluateCellForRecalc, ParseFailureSurfacesNameError) {
@@ -128,7 +128,7 @@ TEST(EvaluateCellForRecalc, ArrayResultSpillsAndReturnsAnchor) {
   const Value v = evaluate_cell_for_recalc(wb, sheet, cell, /*row=*/0U, /*col=*/0U, default_registry(), arena).value;
   // Anchor scalar is the first SEQUENCE element (1).
   ASSERT_TRUE(v.is_number()) << "SEQUENCE anchor should be the first element";
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 
   // The spill region must exist on the sheet anchored at (0, 0).
   const SpillRegion* region = sheet.spill_region_at_anchor(0U, 0U);
@@ -154,7 +154,7 @@ TEST(EvaluateCellForRecalc, FormulaCellReadTakesTheCachedValueInsteadOfRecursing
   const Value v =
       evaluate_cell_for_recalc(wb, sheet, cell, /*row=*/1U, /*col=*/0U, default_registry(), arena, opts).value;
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 8.0);
+  EXPECT_EQ(v.as_number(), 8.0);
 }
 
 }  // namespace

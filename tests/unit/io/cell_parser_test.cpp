@@ -110,7 +110,7 @@ TEST(CellParser, NumberLiteral) {
   EXPECT_EQ(parsed.col, 0U);
   EXPECT_TRUE(parsed.formula.empty());
   ASSERT_TRUE(parsed.value.is_number());
-  EXPECT_DOUBLE_EQ(parsed.value.as_number(), 42.0);
+  EXPECT_EQ(parsed.value.as_number(), 42.0);
   EXPECT_FALSE(parsed.is_sst_index);
 }
 
@@ -121,7 +121,7 @@ TEST(CellParser, NumberLiteralExplicitTypeN) {
   EXPECT_EQ(parsed.row, 1U);
   EXPECT_EQ(parsed.col, 1U);
   ASSERT_TRUE(parsed.value.is_number());
-  EXPECT_DOUBLE_EQ(parsed.value.as_number(), 3.14);
+  EXPECT_EQ(parsed.value.as_number(), 3.14);
 }
 
 TEST(CellParser, BooleanTrueFalse) {
@@ -224,7 +224,7 @@ TEST(CellParser, FormulaWithCachedValue) {
   EXPECT_EQ(parsed.col, 8U);
   EXPECT_EQ(parsed.formula, "SUM(A1:A10)");
   ASSERT_TRUE(parsed.value.is_number());
-  EXPECT_DOUBLE_EQ(parsed.value.as_number(), 55.0);
+  EXPECT_EQ(parsed.value.as_number(), 55.0);
 }
 
 TEST(CellParser, FormulaWithoutCachedValue) {
@@ -390,7 +390,7 @@ TEST(CellParser, IsoDateTypeBecomesSerialNumber) {
   std::deque<std::string> storage;
   ASSERT_PARSE_OK(parsed, "<c r=\"A1\" t=\"d\"><v>1976-11-22</v></c>", doc, storage);
   ASSERT_TRUE(parsed.value.is_number());
-  EXPECT_DOUBLE_EQ(parsed.value.as_number(), 28086.0);
+  EXPECT_EQ(parsed.value.as_number(), 28086.0);
   EXPECT_TRUE(parsed.is_iso_date);
 }
 
@@ -427,7 +427,7 @@ TEST(CellParser, NumericSerialIsNotAnIsoDate) {
   std::deque<std::string> storage;
   ASSERT_PARSE_OK(parsed, "<c r=\"A1\"><v>1462</v></c>", doc, storage);
   ASSERT_TRUE(parsed.value.is_number());
-  EXPECT_DOUBLE_EQ(parsed.value.as_number(), 1462.0);
+  EXPECT_EQ(parsed.value.as_number(), 1462.0);
   EXPECT_FALSE(parsed.is_iso_date);
 }
 
@@ -454,7 +454,7 @@ TEST(CellParser, IsoDateSerialFeedsDateArithmetic) {
   ASSERT_PARSE_OK(parsed, "<c r=\"A1\" t=\"d\"><v>1976-11-22</v></c>", doc, storage);
   ASSERT_TRUE(parsed.value.is_number());
   const double serial = parsed.value.as_number();
-  EXPECT_DOUBLE_EQ(serial, 28086.0);
+  EXPECT_EQ(serial, 28086.0);
 
   const Value year = EvalSource("=YEAR(" + std::to_string(static_cast<long long>(serial)) + ")");
   ASSERT_TRUE(year.is_number());

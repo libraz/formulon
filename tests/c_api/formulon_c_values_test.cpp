@@ -74,7 +74,7 @@ TEST(FormulonCApi, NumberLiteralRoundTrip) {
   fm_value_t v{};
   ASSERT_EQ(fm_sheet_get_value(wb.handle, 0, 0, 0, &v), 0);
   EXPECT_EQ(v.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(v.u.number, 42.5);
+  EXPECT_EQ(v.u.number, 42.5);
 }
 TEST(FormulonCApi, GetValueRejectsCoordinatesOutsideTheGrid) {
   WorkbookGuard wb;
@@ -167,8 +167,8 @@ TEST(FormulonCApi, ParallelRecalcMatchesSerialOnWideIndependentDag) {
     ASSERT_EQ(fm_sheet_get_value(parallel.handle, 0U, row, 1U, &parallel_value), 0);
     ASSERT_EQ(serial_value.kind, FM_VALUE_KIND_NUMBER);
     ASSERT_EQ(parallel_value.kind, FM_VALUE_KIND_NUMBER);
-    EXPECT_DOUBLE_EQ(parallel_value.u.number, serial_value.u.number);
-    EXPECT_DOUBLE_EQ(parallel_value.u.number, static_cast<double>(row + 1U) * 2.0 + 1.0);
+    EXPECT_EQ(parallel_value.u.number, serial_value.u.number);
+    EXPECT_EQ(parallel_value.u.number, static_cast<double>(row + 1U) * 2.0 + 1.0);
   }
 }
 TEST(FormulonCApi, ParallelRecalcCountOneStartsNoWorkers) {
@@ -252,7 +252,7 @@ TEST(FormulonCApi, FormulaNumericResult) {
   fm_value_t v{};
   ASSERT_EQ(fm_sheet_get_value(wb.handle, 0, 1, 0, &v), 0);
   EXPECT_EQ(v.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(v.u.number, 20.0);
+  EXPECT_EQ(v.u.number, 20.0);
 }
 TEST(FormulonCApi, FormulaTextResult) {
   WorkbookGuard wb;
@@ -468,7 +468,7 @@ TEST(FormulonCApi, SetValueStoresEveryLiteralKind) {
   fm_value_t read{};
   ASSERT_EQ(fm_sheet_get_value(wb.handle, 0, 0, 0, &read), 0);
   EXPECT_EQ(read.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(read.u.number, 2.5);
+  EXPECT_EQ(read.u.number, 2.5);
   ASSERT_EQ(fm_sheet_get_value(wb.handle, 0, 1, 0, &read), 0);
   EXPECT_EQ(read.kind, FM_VALUE_KIND_BOOL);
   EXPECT_EQ(read.u.boolean, 1);

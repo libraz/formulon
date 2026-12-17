@@ -69,14 +69,14 @@ TEST(BuiltinsRowColumnArray, SumOfRowOverVerticalRange) {
   Workbook wb = Workbook::create();
   const Value v = EvalIn("=SUM(ROW(A1:A5))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 15.0);
+  EXPECT_EQ(v.as_number(), 15.0);
 }
 
 TEST(BuiltinsRowColumnArray, SumOfColumnOverHorizontalRange) {
   Workbook wb = Workbook::create();
   const Value v = EvalIn("=SUM(COLUMN(A1:E1))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 15.0);
+  EXPECT_EQ(v.as_number(), 15.0);
 }
 
 TEST(BuiltinsRowColumnArray, SumproductOfColumnOverHorizontalRange) {
@@ -84,14 +84,14 @@ TEST(BuiltinsRowColumnArray, SumproductOfColumnOverHorizontalRange) {
   Workbook wb = Workbook::create();
   const Value v = EvalIn("=SUMPRODUCT(COLUMN(A1:E1))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 15.0);
+  EXPECT_EQ(v.as_number(), 15.0);
 }
 
 TEST(BuiltinsRowColumnArray, SumproductOfRowOverVerticalRange) {
   Workbook wb = Workbook::create();
   const Value v = EvalIn("=SUMPRODUCT(ROW(A1:A3))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 6.0);
+  EXPECT_EQ(v.as_number(), 6.0);
 }
 
 TEST(BuiltinsRowColumnArray, SumOfRowOverOffsetRange) {
@@ -99,7 +99,7 @@ TEST(BuiltinsRowColumnArray, SumOfRowOverOffsetRange) {
   Workbook wb = Workbook::create();
   const Value v = EvalIn("=SUM(ROW(B5:B7))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 18.0);
+  EXPECT_EQ(v.as_number(), 18.0);
 }
 
 TEST(BuiltinsRowColumnArray, ProductOfRowAcceptsRange) {
@@ -107,7 +107,7 @@ TEST(BuiltinsRowColumnArray, ProductOfRowAcceptsRange) {
   Workbook wb = Workbook::create();
   const Value v = EvalIn("=PRODUCT(ROW(A2:A4))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 24.0);
+  EXPECT_EQ(v.as_number(), 24.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -119,7 +119,7 @@ TEST(BuiltinsRowColumnArray, BinaryOpOverRowBroadcasts) {
   Workbook wb = Workbook::create();
   const Value v = EvalIn("=SUM(ROW(A1:A5)*2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 30.0);
+  EXPECT_EQ(v.as_number(), 30.0);
 }
 
 TEST(BuiltinsRowColumnArray, StandaloneRowOverRangeSpills) {
@@ -128,8 +128,8 @@ TEST(BuiltinsRowColumnArray, StandaloneRowOverRangeSpills) {
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), 5U);
   ASSERT_EQ(v.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(v.as_array()->cells[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(v.as_array()->cells[4].as_number(), 5.0);
+  EXPECT_EQ(v.as_array()->cells[0].as_number(), 1.0);
+  EXPECT_EQ(v.as_array()->cells[4].as_number(), 5.0);
 }
 
 TEST(BuiltinsRowColumnArray, StandaloneColumnOverRangeSpills) {
@@ -138,8 +138,8 @@ TEST(BuiltinsRowColumnArray, StandaloneColumnOverRangeSpills) {
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), 1U);
   ASSERT_EQ(v.as_array_cols(), 5U);
-  EXPECT_DOUBLE_EQ(v.as_array()->cells[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(v.as_array()->cells[4].as_number(), 5.0);
+  EXPECT_EQ(v.as_array()->cells[0].as_number(), 1.0);
+  EXPECT_EQ(v.as_array()->cells[4].as_number(), 5.0);
 }
 
 TEST(BuiltinsRowColumnArray, RowOverRangeWithComputedEndpoint) {
@@ -150,7 +150,7 @@ TEST(BuiltinsRowColumnArray, RowOverRangeWithComputedEndpoint) {
   ASSERT_EQ(v.as_array_rows(), 3U);
   ASSERT_EQ(v.as_array_cols(), 1U);
   for (std::uint32_t r = 0; r < 3U; ++r) {
-    EXPECT_DOUBLE_EQ(v.as_array_cells()[r].as_number(), static_cast<double>(r + 1U));
+    EXPECT_EQ(v.as_array_cells()[r].as_number(), static_cast<double>(r + 1U));
   }
 }
 
@@ -200,8 +200,8 @@ TEST(BuiltinsRowColumnArray, KnownSheetReferenceKeepsDeclaredShapeWithoutReading
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), 3U);
   ASSERT_EQ(v.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(v.as_array()->cells[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(v.as_array()->cells[2].as_number(), 3.0);
+  EXPECT_EQ(v.as_array()->cells[0].as_number(), 1.0);
+  EXPECT_EQ(v.as_array()->cells[2].as_number(), 3.0);
   EXPECT_TRUE(state.observed_reads().empty());
 }
 
@@ -210,12 +210,12 @@ TEST(BuiltinsRowColumnArray, UnboundContextRetainsLocalReferenceShapes) {
   ASSERT_TRUE(row.is_array());
   ASSERT_EQ(row.as_array_rows(), 3U);
   ASSERT_EQ(row.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(row.as_array()->cells[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(row.as_array()->cells[2].as_number(), 3.0);
+  EXPECT_EQ(row.as_array()->cells[0].as_number(), 1.0);
+  EXPECT_EQ(row.as_array()->cells[2].as_number(), 3.0);
 
   const Value sum = EvalUnbound("=SUM(ROW(A1:A3))");
   ASSERT_TRUE(sum.is_number());
-  EXPECT_DOUBLE_EQ(sum.as_number(), 6.0);
+  EXPECT_EQ(sum.as_number(), 6.0);
 }
 
 }  // namespace

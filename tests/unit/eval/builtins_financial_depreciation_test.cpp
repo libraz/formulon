@@ -27,20 +27,20 @@ using formulon::test::EvalSourceIn;
 TEST(FinancialSLN, Basic) {
   const Value v = EvalSource("=SLN(10000, 1000, 5)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1800.0);
+  EXPECT_EQ(v.as_number(), 1800.0);
 }
 
 TEST(FinancialSLN, ZeroSalvage) {
   const Value v = EvalSource("=SLN(10000, 0, 10)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1000.0);
+  EXPECT_EQ(v.as_number(), 1000.0);
 }
 
 TEST(FinancialSLN, IdentitySlnTimesLifeEqualsDepreciableBase) {
   // SLN * life == cost - salvage for any legal inputs.
   const Value v = EvalSource("=SLN(10000, 1000, 5)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number() * 5.0, 10000.0 - 1000.0);
+  EXPECT_EQ(v.as_number() * 5.0, 10000.0 - 1000.0);
 }
 
 TEST(FinancialSLN, LifeZeroIsDiv0) {
@@ -54,7 +54,7 @@ TEST(FinancialSLN, NegativeLifeProducesNegativeDepreciation) {
   // (-1800 for these inputs) rather than #NUM!.
   const Value v = EvalSource("=SLN(10000, 1000, -5)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), -1800.0);
+  EXPECT_EQ(v.as_number(), -1800.0);
 }
 
 TEST(FinancialSLN, ArityMismatchIsValue) {
@@ -67,14 +67,14 @@ TEST(FinancialSYD, FirstPeriod) {
   // (10000-1000)*5*2/(5*6) = 3000
   const Value v = EvalSource("=SYD(10000, 1000, 5, 1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3000.0);
+  EXPECT_EQ(v.as_number(), 3000.0);
 }
 
 TEST(FinancialSYD, LastPeriod) {
   // (10000-1000)*1*2/(5*6) = 600
   const Value v = EvalSource("=SYD(10000, 1000, 5, 5)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 600.0);
+  EXPECT_EQ(v.as_number(), 600.0);
 }
 
 TEST(FinancialSYD, SumAcrossAllPeriodsEqualsDepreciableBase) {
@@ -108,7 +108,7 @@ TEST(FinancialSYD, FractionalPeriodAccepted) {
   //   (290-2)*(5-0.1+1)*2 / (5*6) = 288 * 5.9 * 2 / 30 = 113.28
   const Value v = EvalSource("=SYD(290, 2, 5, 0.1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 113.28);
+  EXPECT_EQ(v.as_number(), 113.28);
 }
 
 TEST(FinancialSYD, LifeZeroIsNum) {
@@ -121,21 +121,21 @@ TEST(FinancialDDB, FirstPeriod) {
   // rate = 2/5 = 0.4; dep_1 = 10000 * 0.4 = 4000
   const Value v = EvalSource("=DDB(10000, 1000, 5, 1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 4000.0);
+  EXPECT_EQ(v.as_number(), 4000.0);
 }
 
 TEST(FinancialDDB, SecondPeriod) {
   // book = 6000 after period 1; dep_2 = 6000 * 0.4 = 2400
   const Value v = EvalSource("=DDB(10000, 1000, 5, 2)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2400.0);
+  EXPECT_EQ(v.as_number(), 2400.0);
 }
 
 TEST(FinancialDDB, CustomFactorTriples) {
   // factor=3 -> rate = 3/5 = 0.6; dep_1 = 10000 * 0.6 = 6000
   const Value v = EvalSource("=DDB(10000, 1000, 5, 1, 3)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 6000.0);
+  EXPECT_EQ(v.as_number(), 6000.0);
 }
 
 TEST(FinancialDDB, SalvageFloorCaps) {

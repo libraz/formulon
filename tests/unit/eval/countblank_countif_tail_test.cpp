@@ -93,7 +93,7 @@ class CountBlankCountIfTail : public ::testing::Test {
   void ExpectNumber(const std::string& formula, double expected) {
     const Value v = Eval(formula);
     ASSERT_TRUE(v.is_number()) << formula << " -> " << v.debug_to_string();
-    EXPECT_DOUBLE_EQ(v.as_number(), expected) << formula;
+    EXPECT_EQ(v.as_number(), expected) << formula;
   }
 
   void ExpectValueError(const std::string& formula) {

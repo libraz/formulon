@@ -66,7 +66,7 @@ TEST(FormulonCApiArrayFormula, SetThenGetFromEveryCellAndRecalcDistributes) {
     fm_value_t v{};
     ASSERT_EQ(fm_sheet_get_value(wb.handle, 0, r, 2, &v), 0);
     ASSERT_EQ(v.kind, FM_VALUE_KIND_NUMBER);
-    EXPECT_DOUBLE_EQ(v.u.number, 2.0 * (r + 1));
+    EXPECT_EQ(v.u.number, 2.0 * (r + 1));
   }
 }
 

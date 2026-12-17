@@ -1624,14 +1624,14 @@ TEST(FormulonCApiPrintSettings, PageMarginsPatchTouchesOnlySetFields) {
 
   fm_page_margins_t read = FM_STRUCT_INIT(fm_page_margins_t);
   ASSERT_EQ(fm_sheet_get_page_margins(wb.handle, 0, &read), 0);
-  EXPECT_DOUBLE_EQ(read.left_in, 0.25);
-  EXPECT_DOUBLE_EQ(read.top_in, 1.5);
+  EXPECT_EQ(read.left_in, 0.25);
+  EXPECT_EQ(read.top_in, 1.5);
   EXPECT_EQ(read.has_left_in, 1);
   EXPECT_EQ(read.has_top_in, 1);
   // An unstated margin reports the OOXML default value with its presence
   // flag clear, so the caller can tell "0.7 because the file says so" from
   // "0.7 because nothing says otherwise".
-  EXPECT_DOUBLE_EQ(read.right_in, 0.7);
+  EXPECT_EQ(read.right_in, 0.7);
   EXPECT_EQ(read.has_right_in, 0);
 }
 
@@ -1990,8 +1990,8 @@ TEST(FormulonCApiPrintSettings, PageMarginsAreInchesInTheFileAndOnRead) {
 
   fm_page_margins_t read = FM_STRUCT_INIT(fm_page_margins_t);
   ASSERT_EQ(fm_sheet_get_page_margins(wb.handle, 0, &read), 0);
-  EXPECT_DOUBLE_EQ(read.left_in, 0.5);
-  EXPECT_DOUBLE_EQ(read.header_in, 0.25);
+  EXPECT_EQ(read.left_in, 0.5);
+  EXPECT_EQ(read.header_in, 0.25);
   EXPECT_EQ(read.has_header_in, 1);
 }
 
@@ -2009,9 +2009,9 @@ TEST(FormulonCApiPrintSettings, PageMarginsUpdatesMergeAcrossCalls) {
 
   fm_page_margins_t read = FM_STRUCT_INIT(fm_page_margins_t);
   ASSERT_EQ(fm_sheet_get_page_margins(wb.handle, 0, &read), 0);
-  EXPECT_DOUBLE_EQ(read.top_in, 1.25);
+  EXPECT_EQ(read.top_in, 1.25);
   EXPECT_EQ(read.has_top_in, 1);
-  EXPECT_DOUBLE_EQ(read.footer_in, 0.4);
+  EXPECT_EQ(read.footer_in, 0.4);
   EXPECT_EQ(read.has_footer_in, 1);
   EXPECT_EQ(read.has_left_in, 0);
 }

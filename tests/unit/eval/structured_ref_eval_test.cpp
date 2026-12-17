@@ -219,15 +219,15 @@ TEST(StructuredRefEval, SortProjectsTableBlankButNestedCountKeepsBlank) {
   ASSERT_TRUE(direct.is_array()) << direct.debug_to_string();
   ASSERT_EQ(direct.as_array_rows(), 3U);
   ASSERT_EQ(direct.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(direct.as_array_cells()[0].as_number(), 10.0);
-  EXPECT_DOUBLE_EQ(direct.as_array_cells()[1].as_number(), 30.0);
+  EXPECT_EQ(direct.as_array_cells()[0].as_number(), 10.0);
+  EXPECT_EQ(direct.as_array_cells()[1].as_number(), 30.0);
   ASSERT_TRUE(direct.as_array_cells()[2].is_number());
-  EXPECT_DOUBLE_EQ(direct.as_array_cells()[2].as_number(), 0.0);
+  EXPECT_EQ(direct.as_array_cells()[2].as_number(), 0.0);
 
   Arena nested_arena;
   const Value count = EvalAt(wb, "=COUNT(SORT(Sales[Amount]))", /*formula_row=*/4, nested_arena);
   ASSERT_TRUE(count.is_number()) << count.debug_to_string();
-  EXPECT_DOUBLE_EQ(count.as_number(), 2.0);
+  EXPECT_EQ(count.as_number(), 2.0);
 }
 
 TEST(StructuredRefEval, RowImplicitOnDataRow) {
@@ -356,7 +356,7 @@ TEST(StructuredRefEval, EscapedApostropheColumnNameResolves) {
   Arena arena;
   const Value v = EvalAt(wb, "=Sales[Bob''s]", /*formula_row=*/1, arena);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 42.0);
+  EXPECT_EQ(v.as_number(), 42.0);
 }
 
 TEST(StructuredRefEval, EscapedSpecialCharacterColumnNamesResolve) {
@@ -397,7 +397,7 @@ TEST(StructuredRefEval, EscapedSpecialCharacterColumnNamesResolve) {
     Arena arena;
     const Value v = EvalAt(wb, c.src, /*formula_row=*/1, arena);
     ASSERT_TRUE(v.is_number());
-    EXPECT_DOUBLE_EQ(v.as_number(), c.want);
+    EXPECT_EQ(v.as_number(), c.want);
   }
 }
 
@@ -436,7 +436,7 @@ TEST(StructuredRefEval, UnbracketedCommaAndColonNamesAreOneColumn) {
     Arena arena;
     const Value v = EvalAt(wb, c.src, /*formula_row=*/1, arena);
     ASSERT_TRUE(v.is_number()) << v.debug_to_string();
-    EXPECT_DOUBLE_EQ(v.as_number(), c.want);
+    EXPECT_EQ(v.as_number(), c.want);
   }
 }
 
@@ -469,7 +469,7 @@ TEST(StructuredRefEval, StoredDoubledApostropheColumnResolves) {
   Arena arena;
   const Value v = EvalAt(wb, "=t[a''b]", /*formula_row=*/1, arena);
   ASSERT_TRUE(v.is_number()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_number(), 7.0);
+  EXPECT_EQ(v.as_number(), 7.0);
 }
 
 TEST(StructuredRefEval, HeadersOnTableWithoutHeadersIsRef) {

@@ -145,20 +145,20 @@ TEST(PivotCacheWriter, RecordsRoundTripThroughReader) {
   // resolved value comes from the `cell_value` accessor. The range-typed
   // field (1) stores its value inline.
   EXPECT_TRUE(parsed.records()[0].cells[0].is_number());
-  EXPECT_DOUBLE_EQ(parsed.records()[0].cells[0].as_number(), 0.0);
+  EXPECT_EQ(parsed.records()[0].cells[0].as_number(), 0.0);
   EXPECT_EQ(pivot::cell_value(parsed, parsed.records()[0], 0).as_text(), "North");
   EXPECT_TRUE(parsed.records()[0].cells[1].is_number());
-  EXPECT_DOUBLE_EQ(parsed.records()[0].cells[1].as_number(), 100.0);
+  EXPECT_EQ(parsed.records()[0].cells[1].as_number(), 100.0);
 
   EXPECT_TRUE(parsed.records()[1].cells[0].is_number());
-  EXPECT_DOUBLE_EQ(parsed.records()[1].cells[0].as_number(), 1.0);
+  EXPECT_EQ(parsed.records()[1].cells[0].as_number(), 1.0);
   EXPECT_EQ(pivot::cell_value(parsed, parsed.records()[1], 0).as_text(), "South");
-  EXPECT_DOUBLE_EQ(parsed.records()[1].cells[1].as_number(), 200.0);
+  EXPECT_EQ(parsed.records()[1].cells[1].as_number(), 200.0);
 
   EXPECT_TRUE(parsed.records()[2].cells[0].is_number());
-  EXPECT_DOUBLE_EQ(parsed.records()[2].cells[0].as_number(), 0.0);
+  EXPECT_EQ(parsed.records()[2].cells[0].as_number(), 0.0);
   EXPECT_EQ(pivot::cell_value(parsed, parsed.records()[2], 0).as_text(), "North");
-  EXPECT_DOUBLE_EQ(parsed.records()[2].cells[1].as_number(), 300.0);
+  EXPECT_EQ(parsed.records()[2].cells[1].as_number(), 300.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -202,15 +202,15 @@ TEST(PivotCacheWriter, DiscreteNumericFieldReadWriteRereadIdentity) {
   // Initial read: shared field cells hold raw indices; resolution via the
   // accessor must yield the discrete numeric values.
   EXPECT_TRUE(cache1.records()[0].cells[0].is_number());
-  EXPECT_DOUBLE_EQ(cache1.records()[0].cells[0].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(pivot::cell_value(cache1, cache1.records()[0], 0).as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(pivot::cell_value(cache1, cache1.records()[1], 0).as_number(), 1.5);
-  EXPECT_DOUBLE_EQ(pivot::cell_value(cache1, cache1.records()[2], 0).as_number(), -2.0);
+  EXPECT_EQ(cache1.records()[0].cells[0].as_number(), 2.0);
+  EXPECT_EQ(pivot::cell_value(cache1, cache1.records()[0], 0).as_number(), 0.0);
+  EXPECT_EQ(pivot::cell_value(cache1, cache1.records()[1], 0).as_number(), 1.5);
+  EXPECT_EQ(pivot::cell_value(cache1, cache1.records()[2], 0).as_number(), -2.0);
 
   // Inline range-typed field 1 carries the values directly.
-  EXPECT_DOUBLE_EQ(cache1.records()[0].cells[1].as_number(), 10.0);
-  EXPECT_DOUBLE_EQ(cache1.records()[1].cells[1].as_number(), 20.0);
-  EXPECT_DOUBLE_EQ(cache1.records()[2].cells[1].as_number(), 30.0);
+  EXPECT_EQ(cache1.records()[0].cells[1].as_number(), 10.0);
+  EXPECT_EQ(cache1.records()[1].cells[1].as_number(), 20.0);
+  EXPECT_EQ(cache1.records()[2].cells[1].as_number(), 30.0);
 
   // Write back out and re-read: the resolved discrete values must survive
   // unchanged (index-vs-value confusion would corrupt them here).
@@ -224,13 +224,13 @@ TEST(PivotCacheWriter, DiscreteNumericFieldReadWriteRereadIdentity) {
   ASSERT_TRUE(static_cast<bool>(rec2_status)) << "re-read records failed: " << rec2_status.error().message;
 
   ASSERT_EQ(cache2.records().size(), 3U);
-  EXPECT_DOUBLE_EQ(pivot::cell_value(cache2, cache2.records()[0], 0).as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(pivot::cell_value(cache2, cache2.records()[1], 0).as_number(), 1.5);
-  EXPECT_DOUBLE_EQ(pivot::cell_value(cache2, cache2.records()[2], 0).as_number(), -2.0);
+  EXPECT_EQ(pivot::cell_value(cache2, cache2.records()[0], 0).as_number(), 0.0);
+  EXPECT_EQ(pivot::cell_value(cache2, cache2.records()[1], 0).as_number(), 1.5);
+  EXPECT_EQ(pivot::cell_value(cache2, cache2.records()[2], 0).as_number(), -2.0);
 
-  EXPECT_DOUBLE_EQ(cache2.records()[0].cells[1].as_number(), 10.0);
-  EXPECT_DOUBLE_EQ(cache2.records()[1].cells[1].as_number(), 20.0);
-  EXPECT_DOUBLE_EQ(cache2.records()[2].cells[1].as_number(), 30.0);
+  EXPECT_EQ(cache2.records()[0].cells[1].as_number(), 10.0);
+  EXPECT_EQ(cache2.records()[1].cells[1].as_number(), 20.0);
+  EXPECT_EQ(cache2.records()[2].cells[1].as_number(), 30.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -258,7 +258,7 @@ TEST(PivotCacheWriter, AllValueKindsInSharedItems) {
   EXPECT_TRUE(parsed.fields()[0].shared_items[0].is_text());
   EXPECT_EQ(parsed.fields()[0].shared_items[0].as_text(), "hello");
   EXPECT_TRUE(parsed.fields()[0].shared_items[1].is_number());
-  EXPECT_DOUBLE_EQ(parsed.fields()[0].shared_items[1].as_number(), 42.5);
+  EXPECT_EQ(parsed.fields()[0].shared_items[1].as_number(), 42.5);
   EXPECT_TRUE(parsed.fields()[0].shared_items[2].is_boolean());
   EXPECT_TRUE(parsed.fields()[0].shared_items[2].as_boolean());
   EXPECT_TRUE(parsed.fields()[0].shared_items[3].is_blank());
@@ -286,11 +286,11 @@ TEST(PivotCacheWriter, NumberFormatRoundTrips) {
   ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message;
   const pivot::PivotCache& parsed = parsed_or.value();
   ASSERT_EQ(parsed.fields()[0].shared_items.size(), 5U);
-  EXPECT_DOUBLE_EQ(parsed.fields()[0].shared_items[0].as_number(), 0.1);
-  EXPECT_DOUBLE_EQ(parsed.fields()[0].shared_items[1].as_number(), 1.5);
-  EXPECT_DOUBLE_EQ(parsed.fields()[0].shared_items[2].as_number(), 1e20);
-  EXPECT_DOUBLE_EQ(parsed.fields()[0].shared_items[3].as_number(), -7.0);
-  EXPECT_DOUBLE_EQ(parsed.fields()[0].shared_items[4].as_number(), 0.0);
+  EXPECT_EQ(parsed.fields()[0].shared_items[0].as_number(), 0.1);
+  EXPECT_EQ(parsed.fields()[0].shared_items[1].as_number(), 1.5);
+  EXPECT_EQ(parsed.fields()[0].shared_items[2].as_number(), 1e20);
+  EXPECT_EQ(parsed.fields()[0].shared_items[3].as_number(), -7.0);
+  EXPECT_EQ(parsed.fields()[0].shared_items[4].as_number(), 0.0);
 }
 
 // The spelling, not just the value: the cache writer shares its dtoa with
@@ -600,7 +600,7 @@ TEST(PivotCacheWriter, GroupedFieldExcludedFromRecordsAndFieldGroupSurvives) {
   ASSERT_TRUE(static_cast<bool>(rec_or)) << rec_or.error().message;
   ASSERT_EQ(cache.records().size(), 2U);
   // Cells are aligned to cache.fields(): Date populated, group slot blank.
-  EXPECT_DOUBLE_EQ(cache.records()[0].cells[0].as_number(), 3.0);
+  EXPECT_EQ(cache.records()[0].cells[0].as_number(), 3.0);
   EXPECT_TRUE(cache.records()[0].cells[1].is_blank());
 
   const std::string def_xml = write_pivot_cache_definition(cache);

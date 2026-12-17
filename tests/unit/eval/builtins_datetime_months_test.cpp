@@ -66,7 +66,7 @@ TEST(DateTimeEdate, TruncatesMonthArgument) {
 TEST(DateTimeEdate, UpperEndpointWithZeroMonths) {
   const Value v = EvalSource("=EDATE(DATE(9999, 12, 31), 0)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2958465.0);
+  EXPECT_EQ(v.as_number(), 2958465.0);
 }
 
 TEST(DateTimeEdate, CrossingUpperEndpointIsNum) {
@@ -84,7 +84,7 @@ TEST(DateTimeEdate, InputOnePastUpperEndpointIsNum) {
 TEST(DateTimeEdate, AcceptsFinalDayTimeFraction) {
   const Value endpoint = EvalSource("=EDATE(2958465.999988426, 0)");
   ASSERT_TRUE(endpoint.is_number());
-  EXPECT_DOUBLE_EQ(endpoint.as_number(), 2958465.0);
+  EXPECT_EQ(endpoint.as_number(), 2958465.0);
 }
 
 TEST(DateTimeEdate, FinalDayTimeFractionCannotCrossUpperEndpoint) {
@@ -108,7 +108,7 @@ TEST(DateTimeEdate, LeftmostErrorPrecedesGiganticMonthOffset) {
 TEST(DateTimeEdate, LowerBoundaryWithZeroMonths) {
   const Value v = EvalSource("=EDATE(DATE(1900, 1, 1), 0)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -183,7 +183,7 @@ TEST(DateTimeEomonth, RejectsBooleanArgument) {
 TEST(DateTimeEomonth, UpperEndpointWithZeroMonths) {
   const Value v = EvalSource("=EOMONTH(DATE(9999, 12, 1), 0)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2958465.0);
+  EXPECT_EQ(v.as_number(), 2958465.0);
 }
 
 TEST(DateTimeEomonth, CrossingUpperEndpointIsNum) {
@@ -195,7 +195,7 @@ TEST(DateTimeEomonth, CrossingUpperEndpointIsNum) {
 TEST(DateTimeEomonth, AcceptsFinalDayTimeFraction) {
   const Value endpoint = EvalSource("=EOMONTH(2958465.999988426, 0)");
   ASSERT_TRUE(endpoint.is_number());
-  EXPECT_DOUBLE_EQ(endpoint.as_number(), 2958465.0);
+  EXPECT_EQ(endpoint.as_number(), 2958465.0);
 }
 
 TEST(DateTimeEomonth, FinalDayTimeFractionCannotCrossUpperEndpoint) {

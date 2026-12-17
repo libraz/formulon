@@ -335,7 +335,7 @@ TEST(BuiltinsIf, ArrayConditionIsNotSpecificToSum) {
   // supplies, so the mean is over five and not over the three kept cells.
   const Value mean = EvalSourceIn("=AVERAGE(IF(A1:A5<=3,A1:A5,0))", wb, wb.sheet(0));
   ASSERT_TRUE(mean.is_number()) << "kind=" << static_cast<int>(mean.kind());
-  EXPECT_DOUBLE_EQ(mean.as_number(), 1.2);
+  EXPECT_EQ(mean.as_number(), 1.2);
 }
 
 TEST(BuiltinsIf, ArrayConditionAggregatesWhatTheBareFormSpills) {

@@ -50,7 +50,7 @@ TEST(WorkbookRecalc, RowVisibilityInvalidatesNamedAggregatesAndAliases) {
     for (std::uint32_t row = 0U; row < 3U; ++row) {
       const Value value = StoredValue(wb, 0U, row, 1U);
       ASSERT_TRUE(value.is_number());
-      EXPECT_DOUBLE_EQ(value.as_number(), 30.0);
+      EXPECT_EQ(value.as_number(), 30.0);
     }
     RowLayout layout;
     layout.row = 0U;
@@ -61,7 +61,7 @@ TEST(WorkbookRecalc, RowVisibilityInvalidatesNamedAggregatesAndAliases) {
     for (std::uint32_t row = 0U; row < 3U; ++row) {
       const Value value = StoredValue(wb, 0U, row, 1U);
       ASSERT_TRUE(value.is_number());
-      EXPECT_DOUBLE_EQ(value.as_number(), 20.0);
+      EXPECT_EQ(value.as_number(), 20.0);
     }
     wb.sheet(0U).mutable_layout().row_overrides.clear();
     wb.mark_row_visibility_dependents_dirty();
@@ -69,7 +69,7 @@ TEST(WorkbookRecalc, RowVisibilityInvalidatesNamedAggregatesAndAliases) {
     for (std::uint32_t row = 0U; row < 3U; ++row) {
       const Value value = StoredValue(wb, 0U, row, 1U);
       ASSERT_TRUE(value.is_number());
-      EXPECT_DOUBLE_EQ(value.as_number(), 30.0);
+      EXPECT_EQ(value.as_number(), 30.0);
     }
   }
 }
@@ -89,11 +89,11 @@ TEST(WorkbookRecalc, SmallChainEndToEnd) {
 
   Value a2 = StoredValue(wb, 0U, 1U, 0U);
   ASSERT_TRUE(a2.is_number());
-  EXPECT_DOUBLE_EQ(a2.as_number(), 20.0);
+  EXPECT_EQ(a2.as_number(), 20.0);
 
   Value a3 = StoredValue(wb, 0U, 2U, 0U);
   ASSERT_TRUE(a3.is_number());
-  EXPECT_DOUBLE_EQ(a3.as_number(), 25.0);
+  EXPECT_EQ(a3.as_number(), 25.0);
 
   // Mutate A1 and recalc again.
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 0U, Value::number(20.0))));
@@ -103,8 +103,8 @@ TEST(WorkbookRecalc, SmallChainEndToEnd) {
   a3 = StoredValue(wb, 0U, 2U, 0U);
   ASSERT_TRUE(a2.is_number());
   ASSERT_TRUE(a3.is_number());
-  EXPECT_DOUBLE_EQ(a2.as_number(), 40.0);
-  EXPECT_DOUBLE_EQ(a3.as_number(), 45.0);
+  EXPECT_EQ(a2.as_number(), 40.0);
+  EXPECT_EQ(a3.as_number(), 45.0);
 }
 
 TEST(WorkbookRecalc, ThousandCellCumulativeChainUsesDependencyOrderedCaches) {
@@ -121,7 +121,7 @@ TEST(WorkbookRecalc, ThousandCellCumulativeChainUsesDependencyOrderedCaches) {
     const Cell* cell = wb.sheet(0).cell_at(row, 1U);
     ASSERT_NE(cell, nullptr);
     ASSERT_TRUE(cell->cached_value.is_number()) << "row=" << row + 1U;
-    EXPECT_DOUBLE_EQ(cell->cached_value.as_number(), static_cast<double>(row + 1U)) << "row=" << row + 1U;
+    EXPECT_EQ(cell->cached_value.as_number(), static_cast<double>(row + 1U)) << "row=" << row + 1U;
   }
 }
 
@@ -164,7 +164,7 @@ TEST(WorkbookRecalc, SumAcrossRange) {
 
   Value b1 = StoredValue(wb, 0U, 0U, 1U);
   ASSERT_TRUE(b1.is_number());
-  EXPECT_DOUBLE_EQ(b1.as_number(), 6.0);
+  EXPECT_EQ(b1.as_number(), 6.0);
 
   // Mutate A2 and recalc; B1 must reflect the new sum.
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 1U, 0U, Value::number(20.0))));
@@ -172,7 +172,7 @@ TEST(WorkbookRecalc, SumAcrossRange) {
 
   b1 = StoredValue(wb, 0U, 0U, 1U);
   ASSERT_TRUE(b1.is_number());
-  EXPECT_DOUBLE_EQ(b1.as_number(), 24.0);
+  EXPECT_EQ(b1.as_number(), 24.0);
 }
 
 TEST(WorkbookRecalc, DynamicArraySpillsToAdjacentCells) {
@@ -189,15 +189,15 @@ TEST(WorkbookRecalc, DynamicArraySpillsToAdjacentCells) {
   Value a1 = wb.sheet(0).resolve_cell_value(0U, 0U);
   ASSERT_TRUE(a1.is_number()) << "A1 expected to be a number, got error="
                               << (a1.is_error() ? static_cast<int>(a1.as_error()) : -1);
-  EXPECT_DOUBLE_EQ(a1.as_number(), 1.0);
+  EXPECT_EQ(a1.as_number(), 1.0);
 
   // Phantoms B1, C1 surface via the spill table.
   Value b1 = wb.sheet(0).resolve_cell_value(0U, 1U);
   Value c1 = wb.sheet(0).resolve_cell_value(0U, 2U);
   ASSERT_TRUE(b1.is_number());
   ASSERT_TRUE(c1.is_number());
-  EXPECT_DOUBLE_EQ(b1.as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(c1.as_number(), 3.0);
+  EXPECT_EQ(b1.as_number(), 2.0);
+  EXPECT_EQ(c1.as_number(), 3.0);
 }
 
 TEST(WorkbookRecalc, SpillCollisionSurfacesSpillError) {
@@ -217,7 +217,7 @@ TEST(WorkbookRecalc, SpillCollisionSurfacesSpillError) {
   // The colliding literal at B1 must be preserved.
   Value b1 = StoredValue(wb, 0U, 0U, 1U);
   ASSERT_TRUE(b1.is_number());
-  EXPECT_DOUBLE_EQ(b1.as_number(), 99.0);
+  EXPECT_EQ(b1.as_number(), 99.0);
 }
 
 TEST(WorkbookRecalc, SpillOffGridEdgeSurfacesSpillError) {
@@ -246,12 +246,12 @@ TEST(WorkbookRecalc, DirectLambdaCallTracksBodyCellDependency) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 0U, Value::number(10.0))));      // A1 = 10
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=LAMBDA(x, x+A1)(5)")));  // B1
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 15.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 15.0);
 
   // Change A1; the lambda-call cell must reflect the new value.
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 0U, Value::number(100.0))));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 105.0)
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 105.0)
       << "direct lambda-call body dependency on A1 was not tracked";
 }
 
@@ -265,12 +265,11 @@ TEST(WorkbookRecalc, DefinedLambdaCallTracksBodyCellDependency) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=adda1(5)")));  // B1
 
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 15.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 15.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 0U, Value::number(100.0))));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 105.0)
-      << "defined-Lambda body dependency on A1 was not tracked";
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 105.0) << "defined-Lambda body dependency on A1 was not tracked";
 }
 
 TEST(WorkbookRecalc, DefinedNameInsideCallArgumentTracksItsCells) {
@@ -282,11 +281,11 @@ TEST(WorkbookRecalc, DefinedNameInsideCallArgumentTracksItsCells) {
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Base", "=A1")));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=SUM(Base,1)")));  // B1
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 5.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 5.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 0U, Value::number(9.0))));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 10.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 10.0);
 }
 
 TEST(WorkbookRecalc, RedefiningDefinedNameInvalidatesDependents) {
@@ -299,12 +298,12 @@ TEST(WorkbookRecalc, RedefiningDefinedNameInvalidatesDependents) {
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Target", "=A1")));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=Target+10")));  // B1 = Target+10
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 11.0);
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 11.0);
 
   // Retarget Target from A1 to A2; B1 must recompute to 2 + 10 = 12.
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Target", "=A2")));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
-  EXPECT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 12.0)
+  EXPECT_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 12.0)
       << "defined-name dependent kept the stale value after retarget";
 }
 
@@ -323,7 +322,7 @@ TEST(WorkbookRecalc, AddingDefinedNameRecalculatesNameErrorDependents) {
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   const Value a1 = StoredValue(wb, 0U, 0U, 0U);
   ASSERT_TRUE(a1.is_number());
-  EXPECT_DOUBLE_EQ(a1.as_number(), 20.0);
+  EXPECT_EQ(a1.as_number(), 20.0);
 }
 
 TEST(WorkbookRecalc, FormattingLiveSpillPhantomPreservesDynamicArray) {
@@ -347,9 +346,9 @@ TEST(WorkbookRecalc, FormattingLiveSpillPhantomPreservesDynamicArray) {
   ASSERT_TRUE(a1.is_number());
   ASSERT_TRUE(spill_b1.is_number());
   ASSERT_TRUE(c1.is_number());
-  EXPECT_DOUBLE_EQ(a1.as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(spill_b1.as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(c1.as_number(), 3.0);
+  EXPECT_EQ(a1.as_number(), 1.0);
+  EXPECT_EQ(spill_b1.as_number(), 2.0);
+  EXPECT_EQ(c1.as_number(), 3.0);
 }
 
 TEST(WorkbookRecalc, WritingIntoLiveSpillPhantomResurfacesSpillError) {

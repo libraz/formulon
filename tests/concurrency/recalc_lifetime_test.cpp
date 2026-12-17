@@ -134,7 +134,7 @@ TEST(RecalcLifetime, EditRecalcLoopTSanClean) {
     ASSERT_TRUE(static_cast<bool>(wb.recalc_parallel(default_registry(), cfg, nullptr)));
     Value c1 = StoredValue(wb, 0, 0, 2);
     ASSERT_TRUE(c1.is_number()) << "iter " << i;
-    EXPECT_DOUBLE_EQ(c1.as_number(), static_cast<double>(i) * 2.0 + 5.0);
+    EXPECT_EQ(c1.as_number(), static_cast<double>(i) * 2.0 + 5.0);
   }
 }
 
@@ -197,7 +197,7 @@ TEST(RecalcLifetime, ConcurrentReadOnDisjointCellsDuringRecalc) {
   // Confirm column A converged to the expected values.
   Value last = StoredValue(wb, 0, 49U, 0U);
   ASSERT_TRUE(last.is_number());
-  EXPECT_DOUBLE_EQ(last.as_number(), 51.0);  // 2 + 49 * 1
+  EXPECT_EQ(last.as_number(), 51.0);  // 2 + 49 * 1
 }
 
 // ---------------------------------------------------------------------------
@@ -328,7 +328,7 @@ TEST(RecalcLifetime, NestedRecalcParallelReturnsRecalcReentrant) {
   // Outer recalc still committed the UDF's return value (42).
   Value v = StoredValue(wb, 0, 0, 0);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 42.0);
+  EXPECT_EQ(v.as_number(), 42.0);
 
   g_reentry_workbook = nullptr;
 }
@@ -404,7 +404,7 @@ TEST(RecalcLifetime, NestedSerialRecalcReturnsRecalcReentrant) {
 
   Value v = StoredValue(wb, 0, 0, 0);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 7.0);
+  EXPECT_EQ(v.as_number(), 7.0);
 
   g_reentry_workbook = nullptr;
 }
@@ -433,7 +433,7 @@ TEST(RecalcLifetime, AlternatingParallelAndSerialRecalcTSanClean) {
     }
     Value c1 = StoredValue(wb, 0, 0, 2);
     ASSERT_TRUE(c1.is_number());
-    EXPECT_DOUBLE_EQ(c1.as_number(), static_cast<double>(i) * 2.0 + 5.0);
+    EXPECT_EQ(c1.as_number(), static_cast<double>(i) * 2.0 + 5.0);
   }
 }
 

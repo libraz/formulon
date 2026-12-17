@@ -91,7 +91,7 @@ TEST(BuiltinsLogest, ConstFalseInterceptSlotIsOne) {
   const Value v = EvalUnder("=LOGEST({2,4,8,16}, {1,2,3,4}, FALSE)", &parse_arena, &eval_arena, ctx);
   ASSERT_TRUE(v.is_array());
   EXPECT_NEAR(v.as_array_cells()[0].as_number(), 2.0, kLooseEps);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 1.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 1.0);
 }
 
 TEST(BuiltinsLogest, MultiVariableRecoversCoefficients) {

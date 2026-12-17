@@ -201,12 +201,12 @@ TEST(PivotBlankItemFixture, TheBlankGroupSortsLastAndAggregatesItsRows) {
   const std::vector<std::pair<std::string, double>> rows = EvaluateRows(workbook, pivot::PivotLayoutOptions{});
   ASSERT_EQ(rows.size(), 3U);
   EXPECT_EQ(rows[0].first, "North");
-  EXPECT_DOUBLE_EQ(rows[0].second, kNorth);
+  EXPECT_EQ(rows[0].second, kNorth);
   EXPECT_EQ(rows[1].first, "South");
-  EXPECT_DOUBLE_EQ(rows[1].second, kSouth);
+  EXPECT_EQ(rows[1].second, kSouth);
   // Last, despite a label that would sort first.
   EXPECT_EQ(rows[2].first, pivot::PivotLayoutOptions{}.blank_item_label);
-  EXPECT_DOUBLE_EQ(rows[2].second, kBlank);
+  EXPECT_EQ(rows[2].second, kBlank);
 }
 
 // The label Excel cached in the grid for the ja-JP profile, which is the
@@ -219,7 +219,7 @@ TEST(PivotBlankItemFixture, TheJaJpProfileNamesTheBlankGroupAsExcelDid) {
       EvaluateRows(workbook, pivot::pivot_layout_options_for(profile));
   ASSERT_EQ(rows.size(), 3U);
   EXPECT_EQ(rows[2].first, "(空白)");
-  EXPECT_DOUBLE_EQ(rows[2].second, kBlank);
+  EXPECT_EQ(rows[2].second, kBlank);
 }
 
 }  // namespace

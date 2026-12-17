@@ -91,14 +91,14 @@ void ExpectSameColor(const ColorSpec& a, const ColorSpec& b, const std::string& 
 
 void ExpectSameGradient(const GradientFill& a, const GradientFill& b, const std::string& where) {
   EXPECT_EQ(a.path, b.path) << where;
-  EXPECT_DOUBLE_EQ(a.degree, b.degree) << where;
-  EXPECT_DOUBLE_EQ(a.left, b.left) << where;
-  EXPECT_DOUBLE_EQ(a.right, b.right) << where;
-  EXPECT_DOUBLE_EQ(a.top, b.top) << where;
-  EXPECT_DOUBLE_EQ(a.bottom, b.bottom) << where;
+  EXPECT_EQ(a.degree, b.degree) << where;
+  EXPECT_EQ(a.left, b.left) << where;
+  EXPECT_EQ(a.right, b.right) << where;
+  EXPECT_EQ(a.top, b.top) << where;
+  EXPECT_EQ(a.bottom, b.bottom) << where;
   ASSERT_EQ(a.stops.size(), b.stops.size()) << where;
   for (std::size_t i = 0; i < a.stops.size(); ++i) {
-    EXPECT_DOUBLE_EQ(a.stops[i].position, b.stops[i].position) << where << " stop " << i;
+    EXPECT_EQ(a.stops[i].position, b.stops[i].position) << where << " stop " << i;
     ExpectSameColor(a.stops[i].color, b.stops[i].color, where + " stop " + std::to_string(i));
   }
 }
@@ -187,13 +187,13 @@ TEST(XlsbStylesFidelity, GradientBrtFillLayout) {
   EXPECT_EQ(type, 1U);
   double left = 0.0;
   std::memcpy(&left, path.data() + 32U, 8U);
-  EXPECT_DOUBLE_EQ(left, 0.2);
+  EXPECT_EQ(left, 0.2);
   std::uint32_t stops = 0;
   std::memcpy(&stops, path.data() + 64U, 4U);
   EXPECT_EQ(stops, 3U);
   double second_position = 0.0;
   std::memcpy(&second_position, path.data() + 68U + 16U + 8U, 8U);
-  EXPECT_DOUBLE_EQ(second_position, 0.5);
+  EXPECT_EQ(second_position, 0.5);
 }
 
 /// The property types of a BrtDXF payload, in order.

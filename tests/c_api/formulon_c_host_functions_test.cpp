@@ -887,14 +887,14 @@ void RunReentryCase(const std::string& context, const std::string& operation) {
     fm_value_t result{};
     ASSERT_EQ(fm_sheet_get_value(wb.handle, 0, 5, 3, &result), FM_STATUS_OK);
     ASSERT_EQ(result.kind, FM_VALUE_KIND_NUMBER);
-    EXPECT_DOUBLE_EQ(result.u.number, 1.0);
+    EXPECT_EQ(result.u.number, 1.0);
   } else if (context == "cell") {
     ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 4, 3, "=REENTRY_TRIGGER()"), FM_STATUS_OK);
     ASSERT_EQ(fm_workbook_recalc(wb.handle), FM_STATUS_OK) << fm_get_last_error_message();
     fm_value_t result{};
     ASSERT_EQ(fm_sheet_get_value(wb.handle, 0, 4, 3, &result), FM_STATUS_OK);
     ASSERT_EQ(result.kind, FM_VALUE_KIND_NUMBER);
-    EXPECT_DOUBLE_EQ(result.u.number, 1.0);
+    EXPECT_EQ(result.u.number, 1.0);
   } else if (context == "adhoc") {
     ValueArrayGuard result;
     ASSERT_EQ(fm_sheet_evaluate_formula_array(wb.handle, 0, 4, 3, "=REENTRY_TRIGGER()", &result.handle), FM_STATUS_OK)
@@ -907,7 +907,7 @@ void RunReentryCase(const std::string& context, const std::string& operation) {
     fm_value_t value{};
     ASSERT_EQ(fm_value_array_get_value_at(result.handle, 0, &value), FM_STATUS_OK);
     ASSERT_EQ(value.kind, FM_VALUE_KIND_NUMBER);
-    EXPECT_DOUBLE_EQ(value.u.number, 1.0);
+    EXPECT_EQ(value.u.number, 1.0);
   } else if (context == "cf") {
     fm_value_t result{};
     ASSERT_EQ(fm_sheet_evaluate_cf_formula(wb.handle, 0, 4, 3, 4, 3, "=REENTRY_TRIGGER()", &result), FM_STATUS_OK)

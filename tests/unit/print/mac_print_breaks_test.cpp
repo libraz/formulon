@@ -178,8 +178,8 @@ TEST(MacPrintBreaks, MatchMacExcel) {
     for (const GeometryMode mode : {GeometryMode::kDisplay, GeometryMode::kPrint}) {
       const ColumnWidthModel model = resolve_column_width_model(wb, wb.excel_profile(), mode);
       EXPECT_TRUE(model.calibrated);
-      EXPECT_DOUBLE_EQ(column_chars_to_points(width, model), c.At("width_pt").number);
-      EXPECT_DOUBLE_EQ(column_display_chars(width, model), c.At("column_width").number);
+      EXPECT_EQ(column_chars_to_points(width, model), c.At("width_pt").number);
+      EXPECT_EQ(column_display_chars(width, model), c.At("column_width").number);
     }
 
     auto page_or = paginate(wb, 0U);
@@ -480,16 +480,16 @@ TEST(MacColumnWidth, MatchMacExcelPerNormalFace) {
       const ColumnWidthModel model = resolve_column_width_model(wb, wb.excel_profile(), mode);
       EXPECT_TRUE(model.calibrated);
       EXPECT_EQ(model.max_digit_width_px, static_cast<int>(book.mdw));
-      EXPECT_DOUBLE_EQ(model.points_per_char, book.mdw);
-      EXPECT_DOUBLE_EQ(model.padding_pt, book.padding);
+      EXPECT_EQ(model.points_per_char, book.mdw);
+      EXPECT_EQ(model.padding_pt, book.padding);
       for (std::uint32_t col = 0; col < 3U; ++col) {
         const double chars = effective_column_width_chars(wb.sheet(0), col, model);
-        EXPECT_DOUBLE_EQ(column_chars_to_points(chars, model), book.cols[col].width_pt) << "column " << col;
-        EXPECT_DOUBLE_EQ(column_display_chars(chars, model), book.cols[col].column_width) << "column " << col;
+        EXPECT_EQ(column_chars_to_points(chars, model), book.cols[col].width_pt) << "column " << col;
+        EXPECT_EQ(column_display_chars(chars, model), book.cols[col].column_width) << "column " << col;
       }
     }
     const NormalFontMetrics metrics = normal_font_metrics(wb.styles(), default_theme(), wb.excel_profile());
-    EXPECT_DOUBLE_EQ(metrics.row_height_pt, book.standard_height);
+    EXPECT_EQ(metrics.row_height_pt, book.standard_height);
     EXPECT_TRUE(metrics.row_height_calibrated);
   }
 }
@@ -521,7 +521,7 @@ TEST(MacColumnWidth, PrintBreaksPerNormalFace) {
     const Workbook wb = ReadMacBook(BuildPackage(book.face, book.size, UniformCols(book.width), true));
     const ColumnWidthModel model = resolve_column_width_model(wb, wb.excel_profile(), GeometryMode::kPrint);
     EXPECT_TRUE(model.calibrated);
-    EXPECT_DOUBLE_EQ(column_chars_to_points(book.width, model), book.width_pt);
+    EXPECT_EQ(column_chars_to_points(book.width, model), book.width_pt);
     auto page_or = paginate(wb, 0U);
     ASSERT_TRUE(static_cast<bool>(page_or)) << page_or.error().message;
     std::vector<std::uint32_t> want;

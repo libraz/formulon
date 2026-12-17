@@ -212,20 +212,20 @@ TEST(BuiltinsBinomDist, ProbZeroPmfOnZeroIsOne) {
   // prob == 0 boundary: PMF(0) = 1, PMF(k>0) = 0.
   const Value zero = EvalSource("=BINOM.DIST(0, 10, 0, FALSE)");
   ASSERT_TRUE(zero.is_number());
-  EXPECT_DOUBLE_EQ(zero.as_number(), 1.0);
+  EXPECT_EQ(zero.as_number(), 1.0);
   const Value one = EvalSource("=BINOM.DIST(1, 10, 0, FALSE)");
   ASSERT_TRUE(one.is_number());
-  EXPECT_DOUBLE_EQ(one.as_number(), 0.0);
+  EXPECT_EQ(one.as_number(), 0.0);
 }
 
 TEST(BuiltinsBinomDist, ProbOnePmfOnNIsOne) {
   // prob == 1 boundary: PMF(n) = 1, PMF(k<n) = 0.
   const Value n = EvalSource("=BINOM.DIST(10, 10, 1, FALSE)");
   ASSERT_TRUE(n.is_number());
-  EXPECT_DOUBLE_EQ(n.as_number(), 1.0);
+  EXPECT_EQ(n.as_number(), 1.0);
   const Value below = EvalSource("=BINOM.DIST(9, 10, 1, FALSE)");
   ASSERT_TRUE(below.is_number());
-  EXPECT_DOUBLE_EQ(below.as_number(), 0.0);
+  EXPECT_EQ(below.as_number(), 0.0);
 }
 
 TEST(BuiltinsBinomDist, NumberGreaterThanTrialsIsNum) {
@@ -290,17 +290,17 @@ TEST(BuiltinsPoissonDist, ZeroMeanIsPointMass) {
   {
     const Value v = EvalSource("=POISSON.DIST(0, 0, FALSE)");
     ASSERT_TRUE(v.is_number());
-    EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+    EXPECT_EQ(v.as_number(), 1.0);
   }
   {
     const Value v = EvalSource("=POISSON.DIST(1, 0, FALSE)");
     ASSERT_TRUE(v.is_number());
-    EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+    EXPECT_EQ(v.as_number(), 0.0);
   }
   {
     const Value v = EvalSource("=POISSON.DIST(3, 0, TRUE)");
     ASSERT_TRUE(v.is_number());
-    EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+    EXPECT_EQ(v.as_number(), 1.0);
   }
 }
 
@@ -316,7 +316,7 @@ TEST(BuiltinsDistributionBounds, PoissonCdfAnswersFarPastTheTermCeiling) {
   // at all: this argument is 1e12 terms of summation.
   const Value v = EvalSource("=POISSON.DIST(1E12, 1, TRUE)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsDistributionBounds, PoissonCdfClosedFormAgreesWithTheSummation) {
@@ -346,7 +346,7 @@ TEST(BuiltinsDistributionBounds, BinomCdfFullSupportIsExactlyOne) {
   // no beta evaluation, so it answers regardless of the shape bound.
   const Value v = EvalSource("=BINOM.DIST(1E12, 1E12, 0.5, TRUE)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsDistributionBounds, BinomCdfBalancedShapesAnswerPromptly) {
@@ -381,13 +381,13 @@ TEST(BuiltinsExponDist, PdfAtZero) {
   // Exponential(lambda=1) PDF at 0 = lambda = 1.
   const Value v = EvalSource("=EXPON.DIST(0, 1, FALSE)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsExponDist, CdfAtZero) {
   const Value v = EvalSource("=EXPON.DIST(0, 1, TRUE)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsExponDist, CdfAtLn2IsHalf) {

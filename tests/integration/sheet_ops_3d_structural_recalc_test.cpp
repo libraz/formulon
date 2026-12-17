@@ -451,7 +451,7 @@ TEST(WorkbookSheetOps, RenameUsesAstForThreeDFormulaAndPreservesStringLiteral) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(2, 1, 0, "=\"Alpha!x\"")));
   wb.set_defined_names({DefinedName{"Span", "SUM(Alpha:Beta!A1)", -1, false, ""}});
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
-  EXPECT_DOUBLE_EQ(wb.sheet(2).cell_at(0, 0)->cached_value.as_number(), 5.0);
+  EXPECT_EQ(wb.sheet(2).cell_at(0, 0)->cached_value.as_number(), 5.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.rename_sheet(0, "Alpha New")));
   EXPECT_EQ(wb.sheet(2).cell_at(0, 0)->formula_text, "=SUM('Alpha New:Beta'!A1)");
@@ -459,7 +459,7 @@ TEST(WorkbookSheetOps, RenameUsesAstForThreeDFormulaAndPreservesStringLiteral) {
   ASSERT_EQ(wb.defined_names().size(), 1U);
   EXPECT_EQ(wb.defined_names()[0].formula, "SUM('Alpha New:Beta'!A1)");
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
-  EXPECT_DOUBLE_EQ(wb.sheet(2).cell_at(0, 0)->cached_value.as_number(), 5.0);
+  EXPECT_EQ(wb.sheet(2).cell_at(0, 0)->cached_value.as_number(), 5.0);
 }
 
 TEST(WorkbookSheetOps, RenameQuotesApostropheInThreeDEndpoint) {
@@ -503,8 +503,8 @@ TEST(WorkbookSheetOps, RemoveRewritesOnlyAffectedAstSubtreesAndDoesNotRebind) {
   EXPECT_EQ(wb.sheet(0).cell_at(3, 0)->formula_text, "=IF(A3=\"Drop!x\",1,2)");
   EXPECT_EQ(wb.sheet(0).cell_at(4, 0)->formula_text, "=#REF!A1+1");
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
-  EXPECT_DOUBLE_EQ(wb.sheet(0).cell_at(0, 0)->cached_value.as_number(), 104.0);
-  EXPECT_DOUBLE_EQ(wb.sheet(0).cell_at(3, 0)->cached_value.as_number(), 1.0);
+  EXPECT_EQ(wb.sheet(0).cell_at(0, 0)->cached_value.as_number(), 104.0);
+  EXPECT_EQ(wb.sheet(0).cell_at(3, 0)->cached_value.as_number(), 1.0);
 
   // A later sheet with the deleted display name must not rebind the frozen
   // subtree or the direct reference after the final graph rebuild.
@@ -532,7 +532,7 @@ TEST(WorkbookSheetOps, RemoveAdjustsThreeDBeginMiddleEndAndReverseSpans) {
     ASSERT_NE(summary, static_cast<std::size_t>(-1));
     EXPECT_EQ(wb.sheet(summary).cell_at(0, 0)->formula_text, expected_formula);
     ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
-    EXPECT_DOUBLE_EQ(wb.sheet(summary).cell_at(0, 0)->cached_value.as_number(), expected_value);
+    EXPECT_EQ(wb.sheet(summary).cell_at(0, 0)->cached_value.as_number(), expected_value);
   };
 
   run(0, "=SUM(Feb:Mar!A1)", 5.0, "=SUM(Jan:Mar!A1)");
@@ -640,10 +640,10 @@ TEST(WorkbookSheetOps, RenameDoesNotClearUnrelatedCommittedSpill) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(1, 0, 0, "=SEQUENCE(2,1)")));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 0, 1, "=Beta!A1")));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
-  EXPECT_DOUBLE_EQ(wb.sheet(1).resolve_cell_value(1, 0).as_number(), 2.0);
+  EXPECT_EQ(wb.sheet(1).resolve_cell_value(1, 0).as_number(), 2.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.rename_sheet(0, "Alpha New")));
-  EXPECT_DOUBLE_EQ(wb.sheet(1).resolve_cell_value(1, 0).as_number(), 2.0);
+  EXPECT_EQ(wb.sheet(1).resolve_cell_value(1, 0).as_number(), 2.0);
 }
 
 TEST(WorkbookSheetOps, RemoveReindexesSurvivingScopedNameBeforeDependentRecalc) {
@@ -674,13 +674,13 @@ TEST(WorkbookSheetOps, RemoveReindexesSurvivingScopedNameBeforeDependentRecalc) 
   ASSERT_EQ(wb.tables().size(), 1U);
   EXPECT_EQ(wb.tables()[0].sheet_index, 0U);
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
-  EXPECT_DOUBLE_EQ(wb.sheet(0).cell_at(0, 2)->cached_value.as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(wb.sheet(1).cell_at(0, 0)->cached_value.as_number(), 2.0);
+  EXPECT_EQ(wb.sheet(0).cell_at(0, 2)->cached_value.as_number(), 2.0);
+  EXPECT_EQ(wb.sheet(1).cell_at(0, 0)->cached_value.as_number(), 2.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, 1, 1, Value::number(7.0))));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
-  EXPECT_DOUBLE_EQ(wb.sheet(0).cell_at(0, 2)->cached_value.as_number(), 7.0);
-  EXPECT_DOUBLE_EQ(wb.sheet(1).cell_at(0, 0)->cached_value.as_number(), 7.0);
+  EXPECT_EQ(wb.sheet(0).cell_at(0, 2)->cached_value.as_number(), 7.0);
+  EXPECT_EQ(wb.sheet(1).cell_at(0, 0)->cached_value.as_number(), 7.0);
 }
 
 }  // namespace

@@ -37,7 +37,7 @@ void ExpectIterative(const fm_workbook_t* wb, int32_t enabled, uint32_t max_iter
   const fm_iterative_settings_info_t info = ReadIterative(wb);
   EXPECT_EQ(info.enabled, enabled);
   EXPECT_EQ(info.max_iterations, max_iterations);
-  EXPECT_DOUBLE_EQ(info.max_change, max_change);
+  EXPECT_EQ(info.max_change, max_change);
 }
 
 TEST(CApiSetIterative, RejectsNonFiniteMaxChangeAndKeepsOptions) {

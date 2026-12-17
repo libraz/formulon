@@ -225,8 +225,8 @@ TEST(PivotEvaluator, ValueTop10FilterKeepsTopRows) {
   std::sort(totals.begin(), totals.end());
   EXPECT_EQ(labels[0], "B");
   EXPECT_EQ(labels[1], "C");
-  EXPECT_DOUBLE_EQ(totals[0], 30.0);
-  EXPECT_DOUBLE_EQ(totals[1], 50.0);
+  EXPECT_EQ(totals[0], 30.0);
+  EXPECT_EQ(totals[1], 50.0);
 }
 
 TEST(PivotEvaluator, ValueGreaterThanFilterKeepsAboveThreshold) {
@@ -247,7 +247,7 @@ TEST(PivotEvaluator, ValueGreaterThanFilterKeepsAboveThreshold) {
 
   ASSERT_EQ(r.rows.size(), 1U);
   EXPECT_EQ(r.rows[0].label, "South");
-  EXPECT_DOUBLE_EQ(r.values[0][0][0].as_number(), 500.0);
+  EXPECT_EQ(r.values[0][0][0].as_number(), 500.0);
 }
 
 TEST(PivotEvaluator, ValueTop10FilterOnColAxis) {
@@ -386,8 +386,8 @@ TEST(PivotEvaluator, ValueBetweenFilterRowAxis) {
   std::sort(totals.begin(), totals.end());
   EXPECT_EQ(labels[0], "B");
   EXPECT_EQ(labels[1], "C");
-  EXPECT_DOUBLE_EQ(totals[0], 25.0);
-  EXPECT_DOUBLE_EQ(totals[1], 40.0);
+  EXPECT_EQ(totals[0], 25.0);
+  EXPECT_EQ(totals[1], 40.0);
 }
 
 TEST(PivotEvaluator, ValueBetweenFilterColAxis) {
@@ -544,7 +544,7 @@ TEST(PivotEvaluator, ValueTop10MultiLevelRowAxis) {
   const std::vector<double> expected = {50.0, 20.0, 80.0, 30.0};
   for (std::size_t leaf = 0; leaf < expected.size(); ++leaf) {
     ASSERT_EQ(r.values[leaf].size(), 1U);
-    EXPECT_DOUBLE_EQ(r.values[leaf][0][0].as_number(), expected[leaf]) << "leaf=" << leaf;
+    EXPECT_EQ(r.values[leaf][0][0].as_number(), expected[leaf]) << "leaf=" << leaf;
   }
 }
 
@@ -569,7 +569,7 @@ TEST(PivotEvaluator, ValueFilterWithUnknownFieldIsNoOpOnNestedAxis) {
   const std::vector<double> expected = {10.0, 50.0, 80.0, 30.0};
   for (std::size_t leaf = 0; leaf < expected.size(); ++leaf) {
     ASSERT_EQ(r.values[leaf].size(), 1U);
-    EXPECT_DOUBLE_EQ(r.values[leaf][0][0].as_number(), expected[leaf]) << "leaf=" << leaf;
+    EXPECT_EQ(r.values[leaf][0][0].as_number(), expected[leaf]) << "leaf=" << leaf;
   }
 }
 
@@ -749,8 +749,8 @@ TEST(PivotEvaluator, ValueGreaterThanMultiLevelColAxis) {
 
   ASSERT_EQ(r.values.size(), 1U);
   ASSERT_EQ(r.values[0].size(), 2U);
-  EXPECT_DOUBLE_EQ(r.values[0][0][0].as_number(), 40.0);
-  EXPECT_DOUBLE_EQ(r.values[0][1][0].as_number(), 100.0);
+  EXPECT_EQ(r.values[0][0][0].as_number(), 40.0);
+  EXPECT_EQ(r.values[0][1][0].as_number(), 100.0);
 }
 
 TEST(PivotEvaluator, ValueBetweenMultiLevelDropsEmptyParent) {
@@ -816,8 +816,8 @@ TEST(PivotEvaluator, ValueBetweenMultiLevelDropsEmptyParent) {
   EXPECT_EQ(r.rows[0].children[1].label, "B");
 
   ASSERT_EQ(r.values.size(), 2U);
-  EXPECT_DOUBLE_EQ(r.values[0][0][0].as_number(), 50.0);
-  EXPECT_DOUBLE_EQ(r.values[1][0][0].as_number(), 60.0);
+  EXPECT_EQ(r.values[0][0][0].as_number(), 50.0);
+  EXPECT_EQ(r.values[1][0][0].as_number(), 60.0);
 }
 
 }  // namespace

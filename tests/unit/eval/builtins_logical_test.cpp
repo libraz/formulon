@@ -579,7 +579,7 @@ TEST(BuiltinsIfs, LiteralTrueTextConditionAccepted) {
   // The case-insensitive literal "TRUE" is the allowed text form.
   const Value v = EvalSource("=IFS(\"TRUE\", 42)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 42.0);
+  EXPECT_EQ(v.as_number(), 42.0);
 }
 
 TEST(BuiltinsIfs, LiteralFalseTextConditionSkipped) {
@@ -596,7 +596,7 @@ TEST(BuiltinsIfs, WhitespaceWrappedTrueTextAccepted) {
   // takes the first branch, mirroring `AND("  TRUE  ", TRUE)`.
   const Value v = EvalSource("=IFS(\"  TRUE  \", 7)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 7.0);
+  EXPECT_EQ(v.as_number(), 7.0);
 }
 
 // ---------------------------------------------------------------------------

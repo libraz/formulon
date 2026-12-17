@@ -104,7 +104,7 @@ TEST(XlsbSparklineFidelity, ExcelGroupsAreListed) {
   EXPECT_EQ(g.color_series.rgb, 0xFF376092U);
   EXPECT_EQ(g.color_negative.rgb, 0xFFD00000U);
   EXPECT_EQ(g.min_axis_type, SparklineAxisType::kIndividual);
-  EXPECT_DOUBLE_EQ(g.line_weight, 0.75);
+  EXPECT_EQ(g.line_weight, 0.75);
   EXPECT_EQ(g.uid, "{85D01F1B-F726-4C98-8685-D838BDDBA70F}");
   ASSERT_EQ(g.items.size(), 1U);
   EXPECT_EQ(g.items[0].formula, "Sheet1!E1:E6");
@@ -142,7 +142,7 @@ TEST(XlsbSparklineFidelity, EditsOfAnXlsbLoadedGroupAreWritten) {
   EXPECT_TRUE(groups[0].markers);
   EXPECT_TRUE(groups[0].high);
   EXPECT_EQ(groups[0].max_axis_type, SparklineAxisType::kCustom);
-  EXPECT_DOUBLE_EQ(groups[0].manual_max, 9.5);
+  EXPECT_EQ(groups[0].manual_max, 9.5);
   EXPECT_EQ(groups[0].color_high.kind, ColorSpec::Kind::kTheme);
   EXPECT_EQ(groups[0].color_high.theme, 5U);
   EXPECT_EQ(groups[0].color_high.tint, -8191.0 / 32767.0);
@@ -192,10 +192,10 @@ void ExpectAuthored(const SparklineGroup& g) {
   EXPECT_TRUE(g.right_to_left);
   EXPECT_EQ(g.min_axis_type, SparklineAxisType::kGroup);
   EXPECT_EQ(g.max_axis_type, SparklineAxisType::kCustom);
-  EXPECT_DOUBLE_EQ(g.manual_max, 42.0);
+  EXPECT_EQ(g.manual_max, 42.0);
   EXPECT_TRUE(g.date_axis);
   EXPECT_EQ(g.date_axis_ref, "Data!A1:D1");
-  EXPECT_DOUBLE_EQ(g.line_weight, 2.25);
+  EXPECT_EQ(g.line_weight, 2.25);
   EXPECT_EQ(g.empty_cells_as, SparklineEmptyCells::kSpan);
   ASSERT_EQ(g.items.size(), 2U);
   EXPECT_EQ(g.items[0].formula, "Data!A2:D2");

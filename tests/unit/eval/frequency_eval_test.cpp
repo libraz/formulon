@@ -53,9 +53,9 @@ TEST(BuiltinsFrequency, BasicBucketingFromArrayLiterals) {
   ASSERT_EQ(v.as_array_rows(), 3U);
   ASSERT_EQ(v.as_array_cols(), 1U);
   const Value* c = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(c[0].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(c[1].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(c[2].as_number(), 1.0);
+  EXPECT_EQ(c[0].as_number(), 2.0);
+  EXPECT_EQ(c[1].as_number(), 2.0);
+  EXPECT_EQ(c[2].as_number(), 1.0);
 }
 
 TEST(BuiltinsFrequency, FromSheetRanges) {
@@ -76,9 +76,9 @@ TEST(BuiltinsFrequency, FromSheetRanges) {
   ASSERT_EQ(v.as_array_rows(), 3U);
   ASSERT_EQ(v.as_array_cols(), 1U);
   const Value* c = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(c[0].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(c[1].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(c[2].as_number(), 1.0);
+  EXPECT_EQ(c[0].as_number(), 2.0);
+  EXPECT_EQ(c[1].as_number(), 2.0);
+  EXPECT_EQ(c[2].as_number(), 1.0);
 }
 
 TEST(BuiltinsFrequency, BoundaryValuesGoToTheBinTheyEqual) {
@@ -94,9 +94,9 @@ TEST(BuiltinsFrequency, BoundaryValuesGoToTheBinTheyEqual) {
   const Value v = EvalUnder("=FREQUENCY({2;4}, {2;4})", &parse_arena, &eval_arena, ctx);
   ASSERT_TRUE(v.is_array());
   const Value* c = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(c[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(c[1].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(c[2].as_number(), 0.0);
+  EXPECT_EQ(c[0].as_number(), 1.0);
+  EXPECT_EQ(c[1].as_number(), 1.0);
+  EXPECT_EQ(c[2].as_number(), 0.0);
 }
 
 TEST(BuiltinsFrequency, AllValuesExceedHighestBinFillExtra) {
@@ -112,9 +112,9 @@ TEST(BuiltinsFrequency, AllValuesExceedHighestBinFillExtra) {
   const Value v = EvalUnder("=FREQUENCY({10;20;30}, {1;2})", &parse_arena, &eval_arena, ctx);
   ASSERT_TRUE(v.is_array());
   const Value* c = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(c[0].as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(c[1].as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(c[2].as_number(), 3.0);
+  EXPECT_EQ(c[0].as_number(), 0.0);
+  EXPECT_EQ(c[1].as_number(), 0.0);
+  EXPECT_EQ(c[2].as_number(), 3.0);
 }
 
 TEST(BuiltinsFrequency, NonNumericDataCellsAreSkipped) {
@@ -132,8 +132,8 @@ TEST(BuiltinsFrequency, NonNumericDataCellsAreSkipped) {
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), 2U);
   const Value* c = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(c[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(c[1].as_number(), 1.0);
+  EXPECT_EQ(c[0].as_number(), 1.0);
+  EXPECT_EQ(c[1].as_number(), 1.0);
 }
 
 TEST(BuiltinsFrequency, NonNumericBinCellsAreSkipped) {
@@ -148,9 +148,9 @@ TEST(BuiltinsFrequency, NonNumericBinCellsAreSkipped) {
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), 3U);
   const Value* c = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(c[0].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(c[1].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(c[2].as_number(), 1.0);
+  EXPECT_EQ(c[0].as_number(), 2.0);
+  EXPECT_EQ(c[1].as_number(), 2.0);
+  EXPECT_EQ(c[2].as_number(), 1.0);
 }
 
 TEST(BuiltinsFrequency, EmptyBinsArrayReturnsTotalCount) {
@@ -166,7 +166,7 @@ TEST(BuiltinsFrequency, EmptyBinsArrayReturnsTotalCount) {
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), 1U);
   ASSERT_EQ(v.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 3.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 3.0);
 }
 
 TEST(BuiltinsFrequency, AllNonNumericDataReturnsAllZeros) {
@@ -181,9 +181,9 @@ TEST(BuiltinsFrequency, AllNonNumericDataReturnsAllZeros) {
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), 3U);
   const Value* c = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(c[0].as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(c[1].as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(c[2].as_number(), 0.0);
+  EXPECT_EQ(c[0].as_number(), 0.0);
+  EXPECT_EQ(c[1].as_number(), 0.0);
+  EXPECT_EQ(c[2].as_number(), 0.0);
 }
 
 TEST(BuiltinsFrequency, ErrorInDataArrayPropagates) {
@@ -214,8 +214,8 @@ TEST(BuiltinsFrequency, ErrorInBinsArraySilentlySkipped) {
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(v.as_array_rows(), 2U);
   EXPECT_EQ(v.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(v.as_array()->cells[0].as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(v.as_array()->cells[1].as_number(), 3.0);
+  EXPECT_EQ(v.as_array()->cells[0].as_number(), 0.0);
+  EXPECT_EQ(v.as_array()->cells[1].as_number(), 3.0);
 }
 
 TEST(BuiltinsFrequency, DataErrorBeatsBinError) {
@@ -269,7 +269,7 @@ TEST(BuiltinsFrequency, CountsSitAtTheGivenBinPositions) {
     ASSERT_EQ(v.as_array_rows(), tc.want.size());
     ASSERT_EQ(v.as_array_cols(), 1U);
     for (std::size_t i = 0; i < tc.want.size(); ++i) {
-      EXPECT_DOUBLE_EQ(v.as_array_cells()[i].as_number(), tc.want[i]) << i;
+      EXPECT_EQ(v.as_array_cells()[i].as_number(), tc.want[i]) << i;
     }
   }
 }
@@ -289,9 +289,9 @@ TEST(BuiltinsFrequency, RowVectorBinsAreAcceptedAsArray) {
   ASSERT_EQ(v.as_array_rows(), 3U);
   ASSERT_EQ(v.as_array_cols(), 1U);
   const Value* c = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(c[0].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(c[1].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(c[2].as_number(), 1.0);
+  EXPECT_EQ(c[0].as_number(), 2.0);
+  EXPECT_EQ(c[1].as_number(), 2.0);
+  EXPECT_EQ(c[2].as_number(), 1.0);
 }
 
 TEST(BuiltinsFrequency, OutputIsAlwaysColumnEvenForRowVectorBins) {

@@ -144,17 +144,17 @@ TEST(FormulonCApiCellGeometry, WidthModelReportsCalibratedCalibri) {
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   fm_width_model_info_t display = FM_STRUCT_INIT(fm_width_model_info_t);
   ASSERT_EQ(fm_sheet_get_width_model(wb.handle, 0, FM_GEOMETRY_MODE_DISPLAY, &display), 0);
-  EXPECT_DOUBLE_EQ(display.points_per_char, 5.25);
-  EXPECT_DOUBLE_EQ(display.padding_pt, 3.75);
+  EXPECT_EQ(display.points_per_char, 5.25);
+  EXPECT_EQ(display.padding_pt, 3.75);
   EXPECT_EQ(display.calibrated, 1);
   EXPECT_STREQ(display.normal_font_name, "Calibri");
-  EXPECT_DOUBLE_EQ(display.normal_font_size_pt, 11.0);
+  EXPECT_EQ(display.normal_font_size_pt, 11.0);
   EXPECT_EQ(display.platform, FM_WIDTH_PLATFORM_WIN);
 
   fm_width_model_info_t print = FM_STRUCT_INIT(fm_width_model_info_t);
   ASSERT_EQ(fm_sheet_get_width_model(wb.handle, 0, FM_GEOMETRY_MODE_PRINT, &print), 0);
-  EXPECT_DOUBLE_EQ(print.points_per_char, 39.0 / 7.0);
-  EXPECT_DOUBLE_EQ(print.padding_pt, 27.0 / 7.0);
+  EXPECT_EQ(print.points_per_char, 5.5714285714285703);
+  EXPECT_EQ(print.padding_pt, 3.8571428571428577);
 
   EXPECT_EQ(fm_sheet_get_width_model(wb.handle, 0, 2, &print), kInvalidArgument);
   EXPECT_EQ(fm_sheet_get_width_model(wb.handle, 0, -1, &print), kInvalidArgument);
@@ -166,8 +166,8 @@ TEST(FormulonCApiCellGeometry, MacProfileWidthModelUsesWholePoints) {
   ASSERT_EQ(fm_workbook_set_profile_id(wb.handle, "mac-365-en_US"), 0);
   fm_width_model_info_t display = FM_STRUCT_INIT(fm_width_model_info_t);
   ASSERT_EQ(fm_sheet_get_width_model(wb.handle, 0, FM_GEOMETRY_MODE_DISPLAY, &display), 0);
-  EXPECT_DOUBLE_EQ(display.points_per_char, 6.0);
-  EXPECT_DOUBLE_EQ(display.padding_pt, 5.0);
+  EXPECT_EQ(display.points_per_char, 6.0);
+  EXPECT_EQ(display.padding_pt, 5.0);
   EXPECT_EQ(display.calibrated, 1);
   EXPECT_STREQ(display.normal_font_name, "Calibri");
   EXPECT_EQ(display.platform, FM_WIDTH_PLATFORM_MAC);
@@ -176,28 +176,28 @@ TEST(FormulonCApiCellGeometry, MacProfileWidthModelUsesWholePoints) {
   fm_width_model_info_t print = FM_STRUCT_INIT(fm_width_model_info_t);
   ASSERT_EQ(fm_sheet_get_width_model(wb.handle, 0, FM_GEOMETRY_MODE_PRINT, &print), 0);
   EXPECT_EQ(print.platform, FM_WIDTH_PLATFORM_MAC);
-  EXPECT_DOUBLE_EQ(print.points_per_char, 6.0);
-  EXPECT_DOUBLE_EQ(print.padding_pt, 5.0);
+  EXPECT_EQ(print.points_per_char, 6.0);
+  EXPECT_EQ(print.padding_pt, 5.0);
 
   // A sheet with no <sheetFormatPr> derives its default from base 10 although the base still reads 8.
   fm_sheet_format_defaults_t defaults = FM_STRUCT_INIT(fm_sheet_format_defaults_t);
   ASSERT_EQ(fm_sheet_get_format_defaults(wb.handle, 0, &defaults), 0);
-  EXPECT_DOUBLE_EQ(defaults.base_column_width_chars, 8.0);
-  EXPECT_DOUBLE_EQ(defaults.effective_default_column_width_chars, 10.83203125);
+  EXPECT_EQ(defaults.base_column_width_chars, 8.0);
+  EXPECT_EQ(defaults.effective_default_column_width_chars, 10.83203125);
 
   double pt = 0.0;
   ASSERT_EQ(fm_sheet_convert_column_chars_to_pt(wb.handle, 0, 10.83203125, FM_GEOMETRY_MODE_DISPLAY, &pt), 0);
-  EXPECT_DOUBLE_EQ(pt, 65.0);
+  EXPECT_EQ(pt, 65.0);
   ASSERT_EQ(fm_sheet_convert_column_chars_to_pt(wb.handle, 0, 10.0, FM_GEOMETRY_MODE_DISPLAY, &pt), 0);
-  EXPECT_DOUBLE_EQ(pt, 60.0);
+  EXPECT_EQ(pt, 60.0);
   double chars = 0.0;
   ASSERT_EQ(fm_sheet_convert_column_pt_to_chars(wb.handle, 0, 60.0, FM_GEOMETRY_MODE_DISPLAY, &chars), 0);
-  EXPECT_DOUBLE_EQ(chars, 10.0);
+  EXPECT_EQ(chars, 10.0);
 
   // Back to Windows: the same workbook reads the 96-DPI figures again.
   ASSERT_EQ(fm_workbook_set_profile_id(wb.handle, "win-365-en_US"), 0);
   ASSERT_EQ(fm_sheet_get_width_model(wb.handle, 0, FM_GEOMETRY_MODE_DISPLAY, &display), 0);
-  EXPECT_DOUBLE_EQ(display.points_per_char, 5.25);
+  EXPECT_EQ(display.points_per_char, 5.25);
   EXPECT_EQ(display.platform, FM_WIDTH_PLATFORM_WIN);
 }
 
@@ -208,21 +208,21 @@ TEST(FormulonCApiCellGeometry, MacNewWorkbookReportsTheThemeFace) {
   fm_width_model_info_t display = FM_STRUCT_INIT(fm_width_model_info_t);
   ASSERT_EQ(fm_sheet_get_width_model(wb.handle, 0, FM_GEOMETRY_MODE_DISPLAY, &display), 0);
   EXPECT_STREQ(display.normal_font_name, "游ゴシック");
-  EXPECT_DOUBLE_EQ(display.normal_font_size_pt, 12.0);
-  EXPECT_DOUBLE_EQ(display.points_per_char, 7.0);
-  EXPECT_DOUBLE_EQ(display.padding_pt, 5.0);
+  EXPECT_EQ(display.normal_font_size_pt, 12.0);
+  EXPECT_EQ(display.points_per_char, 7.0);
+  EXPECT_EQ(display.padding_pt, 5.0);
   EXPECT_EQ(display.calibrated, 1);
 
   fm_sheet_format_defaults_t defaults = FM_STRUCT_INIT(fm_sheet_format_defaults_t);
   ASSERT_EQ(fm_sheet_get_format_defaults(wb.handle, 0, &defaults), 0);
-  EXPECT_DOUBLE_EQ(defaults.effective_default_column_width_chars, 10.0 + 182.0 / 256.0);
+  EXPECT_EQ(defaults.effective_default_column_width_chars, 10.0 + 182.0 / 256.0);
   double pt = 0.0;
   ASSERT_EQ(fm_sheet_convert_column_chars_to_pt(wb.handle, 0, defaults.effective_default_column_width_chars,
                                                 FM_GEOMETRY_MODE_DISPLAY, &pt),
             0);
-  EXPECT_DOUBLE_EQ(pt, 75.0);
+  EXPECT_EQ(pt, 75.0);
   ASSERT_EQ(fm_sheet_convert_column_chars_to_pt(wb.handle, 0, 10.0, FM_GEOMETRY_MODE_DISPLAY, &pt), 0);
-  EXPECT_DOUBLE_EQ(pt, 70.0);
+  EXPECT_EQ(pt, 70.0);
 }
 
 TEST(FormulonCApiCellGeometry, CharsAndPointsConvertBothWays) {
@@ -231,10 +231,10 @@ TEST(FormulonCApiCellGeometry, CharsAndPointsConvertBothWays) {
   double pt = 0.0;
   // Stored width 10 is Truncate((2560 + 18) / 256 * 7) = 70 px.
   ASSERT_EQ(fm_sheet_convert_column_chars_to_pt(wb.handle, 0, 10.0, FM_GEOMETRY_MODE_DISPLAY, &pt), 0);
-  EXPECT_DOUBLE_EQ(pt, 70.0 * 0.75);
+  EXPECT_EQ(pt, 70.0 * 0.75);
   double chars = 0.0;
   ASSERT_EQ(fm_sheet_convert_column_pt_to_chars(wb.handle, 0, pt, FM_GEOMETRY_MODE_DISPLAY, &chars), 0);
-  EXPECT_DOUBLE_EQ(chars, 10.0);
+  EXPECT_EQ(chars, 10.0);
   ASSERT_EQ(fm_sheet_convert_column_chars_to_pt(wb.handle, 0, 0.0, FM_GEOMETRY_MODE_PRINT, &pt), 0);
   EXPECT_EQ(pt, 0.0);
 
@@ -257,7 +257,7 @@ TEST(FormulonCApiCellGeometry, TrackSizesFollowOverridesAndHiddenState) {
 
   double width = 0.0;
   ASSERT_EQ(fm_sheet_get_column_width_pt(wb.handle, 0, 1U, FM_GEOMETRY_MODE_DISPLAY, &width), 0);
-  EXPECT_DOUBLE_EQ(width, 140.0 * 0.75);  // Stored width 20 is 140 px.
+  EXPECT_EQ(width, 140.0 * 0.75);  // Stored width 20 is 140 px.
   ASSERT_EQ(fm_sheet_get_column_width_pt(wb.handle, 0, 2U, FM_GEOMETRY_MODE_DISPLAY, &width), 0);
   EXPECT_EQ(width, 0.0);
   double height = 0.0;
@@ -291,10 +291,10 @@ TEST(FormulonCApiCellGeometry, CellRectSpansRangeAndSkipsHiddenTracks) {
   ASSERT_EQ(fm_sheet_get_cell_rect_pt(wb.handle, 0, record_arg(fm_cell_rect_t{1U, 1U, 2U, 2U}),
                                       FM_GEOMETRY_MODE_DISPLAY, &rect),
             0);
-  EXPECT_DOUBLE_EQ(rect.x, col_a);
-  EXPECT_DOUBLE_EQ(rect.y, row_1);
-  EXPECT_DOUBLE_EQ(rect.width_pt, col_b);
-  EXPECT_DOUBLE_EQ(rect.height_pt, 30.0 + row_3);
+  EXPECT_EQ(rect.x, col_a);
+  EXPECT_EQ(rect.y, row_1);
+  EXPECT_EQ(rect.width_pt, col_b);
+  EXPECT_EQ(rect.height_pt, 30.0 + row_3);
 
   // A single cell agrees with the per-track getters exactly.
   ASSERT_EQ(fm_sheet_get_cell_rect_pt(wb.handle, 0, record_arg(fm_cell_rect_t{1U, 1U, 1U, 1U}), FM_GEOMETRY_MODE_PRINT,
@@ -326,7 +326,7 @@ TEST(FormulonCApiCellGeometry, DefaultsDriveUnoverriddenTracks) {
   ASSERT_EQ(fm_sheet_update_format_defaults(wb.handle, 0, &defaults), 0);
   double width = 0.0;
   ASSERT_EQ(fm_sheet_get_column_width_pt(wb.handle, 0, 5U, FM_GEOMETRY_MODE_DISPLAY, &width), 0);
-  EXPECT_DOUBLE_EQ(width, 84.0 * 0.75);  // Stored width 12 is 84 px.
+  EXPECT_EQ(width, 84.0 * 0.75);  // Stored width 12 is 84 px.
   double height = 0.0;
   ASSERT_EQ(fm_sheet_get_row_height_pt(wb.handle, 0, 5U, &height), 0);
   EXPECT_EQ(height, 21.0);
@@ -337,16 +337,16 @@ TEST(FormulonCApiCellGeometry, DefaultsDriveUnoverriddenTracks) {
 void ExpectUndeclaredRowGeometry(fm_workbook_t* wb, double display_row_pt) {
   double height = 0.0;
   ASSERT_EQ(fm_sheet_get_row_height_pt(wb, 0, 7U, &height), 0);
-  EXPECT_DOUBLE_EQ(height, display_row_pt);
+  EXPECT_EQ(height, display_row_pt);
   fm_rect_pt_info_t rect = FM_STRUCT_INIT(fm_rect_pt_info_t);
   ASSERT_EQ(
       fm_sheet_get_cell_rect_pt(wb, 0, record_arg(fm_cell_rect_t{3U, 0U, 5U, 0U}), FM_GEOMETRY_MODE_DISPLAY, &rect), 0);
-  EXPECT_DOUBLE_EQ(rect.y, 3.0 * display_row_pt);
-  EXPECT_DOUBLE_EQ(rect.height_pt, 3.0 * display_row_pt);
+  EXPECT_EQ(rect.y, 3.0 * display_row_pt);
+  EXPECT_EQ(rect.height_pt, 3.0 * display_row_pt);
   ASSERT_EQ(fm_sheet_get_cell_rect_pt(wb, 0, record_arg(fm_cell_rect_t{3U, 0U, 5U, 0U}), FM_GEOMETRY_MODE_PRINT, &rect),
             0);
-  EXPECT_DOUBLE_EQ(rect.y, 3.0 * (102.0 / 7.0));
-  EXPECT_DOUBLE_EQ(rect.height_pt, 3.0 * (102.0 / 7.0));
+  EXPECT_EQ(rect.y, 3.0 * (102.0 / 7.0));
+  EXPECT_EQ(rect.height_pt, 3.0 * (102.0 / 7.0));
 }
 
 TEST(FormulonCApiCellGeometry, UndeclaredDefaultRowFollowsTheNormalFont) {
@@ -381,13 +381,13 @@ void ExpectMacStatedDefaultRow(bool custom_height, double want_pt) {
   ASSERT_EQ(fm_sheet_update_format_defaults(wb.handle, 0, &stated), 0);
   fm_sheet_format_defaults_t d = FM_STRUCT_INIT(fm_sheet_format_defaults_t);
   ASSERT_EQ(fm_sheet_get_format_defaults(wb.handle, 0, &d), 0);
-  EXPECT_DOUBLE_EQ(d.default_row_height_pt, 12.75);
+  EXPECT_EQ(d.default_row_height_pt, 12.75);
   EXPECT_EQ(d.custom_height, custom_height ? 1 : 0);
-  EXPECT_DOUBLE_EQ(d.effective_default_row_height_pt, want_pt);
-  EXPECT_DOUBLE_EQ(d.effective_visible_row_height_pt, want_pt);
+  EXPECT_EQ(d.effective_default_row_height_pt, want_pt);
+  EXPECT_EQ(d.effective_visible_row_height_pt, want_pt);
   double height = 0.0;
   ASSERT_EQ(fm_sheet_get_row_height_pt(wb.handle, 0, 5U, &height), 0);
-  EXPECT_DOUBLE_EQ(height, want_pt);
+  EXPECT_EQ(height, want_pt);
 }
 
 TEST(FormulonCApiCellGeometry, MacStatedDefaultRowGivesWayToTheNormalFontWithoutCustomHeight) {
@@ -608,12 +608,12 @@ TEST(FormulonCApiPaginationDetail, ReportsPaperMarginsScaleAndTitles) {
   fm_margins_pt_info_t margins = FM_STRUCT_INIT(fm_margins_pt_info_t);
   ASSERT_EQ(fm_pagination_get_margins(p.handle, &margins), 0);
   // Margins are reported in inches, as `<pageMargins>` states them.
-  EXPECT_DOUBLE_EQ(margins.left_in, 0.7);
-  EXPECT_DOUBLE_EQ(margins.top_in, 0.75);
+  EXPECT_EQ(margins.left_in, 0.7);
+  EXPECT_EQ(margins.top_in, 0.75);
 
   fm_rect_pt_info_t printable = FM_STRUCT_INIT(fm_rect_pt_info_t);
   ASSERT_EQ(fm_pagination_get_printable(p.handle, &printable), 0);
-  EXPECT_DOUBLE_EQ(printable.x, margins.left_in * 72.0);
+  EXPECT_EQ(printable.x, margins.left_in * 72.0);
   EXPECT_GT(printable.width_pt, 0.0);
 
   double scale_pct = 0.0;
@@ -766,16 +766,16 @@ TEST(FormulonCApiPaginationDetail, ScaleIsAPercentageAndMarginsAreInches) {
   ASSERT_EQ(fm_sheet_paginate(wb.handle, 0, &p.handle), 0);
   double scale_pct = 0.0;
   ASSERT_EQ(fm_pagination_get_scale(p.handle, &scale_pct), 0);
-  EXPECT_DOUBLE_EQ(scale_pct, 50.0);
+  EXPECT_EQ(scale_pct, 50.0);
 
   fm_margins_pt_info_t margins = FM_STRUCT_INIT(fm_margins_pt_info_t);
   ASSERT_EQ(fm_pagination_get_margins(p.handle, &margins), 0);
-  EXPECT_DOUBLE_EQ(margins.left_in, 0.5);
-  EXPECT_DOUBLE_EQ(margins.header_in, 0.25);
+  EXPECT_EQ(margins.left_in, 0.5);
+  EXPECT_EQ(margins.header_in, 0.25);
   // An untouched margin keeps the OOXML default, still in inches.
-  EXPECT_DOUBLE_EQ(margins.right_in, 0.7);
+  EXPECT_EQ(margins.right_in, 0.7);
 
   fm_rect_pt_info_t printable = FM_STRUCT_INIT(fm_rect_pt_info_t);
   ASSERT_EQ(fm_pagination_get_printable(p.handle, &printable), 0);
-  EXPECT_DOUBLE_EQ(printable.x, 0.5 * 72.0);
+  EXPECT_EQ(printable.x, 0.5 * 72.0);
 }

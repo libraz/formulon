@@ -190,7 +190,7 @@ TEST(ArrayProducer, ArithmeticArrayTimesScalar) {
   EXPECT_EQ(1U, v.as_array_cols());
   for (std::size_t i = 0; i < 5; ++i) {
     ASSERT_TRUE(v.as_array_cells()[i].is_number()) << "i=" << i;
-    EXPECT_DOUBLE_EQ(static_cast<double>((i + 1) * 2), v.as_array_cells()[i].as_number()) << "i=" << i;
+    EXPECT_EQ(static_cast<double>((i + 1) * 2), v.as_array_cells()[i].as_number()) << "i=" << i;
   }
 }
 
@@ -229,9 +229,9 @@ TEST(ArrayProducer, RangePlusRangeMismatchedShapesPadsWithNA) {
   EXPECT_EQ(5U, v.as_array_rows());
   EXPECT_EQ(1U, v.as_array_cols());
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(11.0, cells[0].as_number());
-  EXPECT_DOUBLE_EQ(13.0, cells[1].as_number());
-  EXPECT_DOUBLE_EQ(15.0, cells[2].as_number());
+  EXPECT_EQ(11.0, cells[0].as_number());
+  EXPECT_EQ(13.0, cells[1].as_number());
+  EXPECT_EQ(15.0, cells[2].as_number());
   ASSERT_TRUE(cells[3].is_error());
   EXPECT_EQ(ErrorCode::NA, cells[3].as_error());
   ASSERT_TRUE(cells[4].is_error());
@@ -332,11 +332,11 @@ TEST(ArrayProducer, NestedBroadcastBooleanTimesScalar) {
   EXPECT_EQ(3U, v.as_array_rows());
   EXPECT_EQ(1U, v.as_array_cols());
   ASSERT_TRUE(v.as_array_cells()[0].is_number());
-  EXPECT_DOUBLE_EQ(0.0, v.as_array_cells()[0].as_number());
+  EXPECT_EQ(0.0, v.as_array_cells()[0].as_number());
   ASSERT_TRUE(v.as_array_cells()[1].is_number());
-  EXPECT_DOUBLE_EQ(0.0, v.as_array_cells()[1].as_number());
+  EXPECT_EQ(0.0, v.as_array_cells()[1].as_number());
   ASSERT_TRUE(v.as_array_cells()[2].is_number());
-  EXPECT_DOUBLE_EQ(1.0, v.as_array_cells()[2].as_number());
+  EXPECT_EQ(1.0, v.as_array_cells()[2].as_number());
 }
 
 }  // namespace

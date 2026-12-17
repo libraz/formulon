@@ -91,7 +91,7 @@ TEST(SheetCachedTextTest, OverwriteTextWithNonText) {
   const Cell* cell = s.cell_at(0U, 0U);
   ASSERT_NE(cell, nullptr);
   ASSERT_TRUE(cell->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(cell->cached_value.as_number(), 42.0);
+  EXPECT_EQ(cell->cached_value.as_number(), 42.0);
   EXPECT_EQ(cell->cached_text_owned, nullptr);
 }
 
@@ -121,7 +121,7 @@ TEST(SheetCachedTextTest, LiteralAndFormulaReplacementReleaseCachedText) {
   const Cell* cell = s.cell_at(0U, 0U);
   ASSERT_NE(cell, nullptr);
   EXPECT_EQ(cell->cached_text_owned, nullptr);
-  EXPECT_DOUBLE_EQ(cell->cached_value.as_number(), 12.0);
+  EXPECT_EQ(cell->cached_value.as_number(), 12.0);
   s.set_cell_cached_value(0U, 0U, Value::text(large));
   s.set_cell_formula(0U, 0U, "=1");
   cell = s.cell_at(0U, 0U);

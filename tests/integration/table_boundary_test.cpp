@@ -114,7 +114,7 @@ TEST(TableBoundary, SumOfColumnDataMatchesLiteralSum) {
 
   const Value e1 = StoredValue(wb, 0U, 0U, 4U);
   ASSERT_TRUE(e1.is_number()) << "kind=" << static_cast<int>(e1.kind());
-  EXPECT_DOUBLE_EQ(e1.as_number(), 100.0);
+  EXPECT_EQ(e1.as_number(), 100.0);
 }
 
 TEST(TableBoundary, ColumnRangeSpansMultipleColumns) {
@@ -127,7 +127,7 @@ TEST(TableBoundary, ColumnRangeSpansMultipleColumns) {
 
   const Value e1 = StoredValue(wb, 0U, 0U, 4U);
   ASSERT_TRUE(e1.is_number());
-  EXPECT_DOUBLE_EQ(e1.as_number(), 100.0);
+  EXPECT_EQ(e1.as_number(), 100.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -208,8 +208,8 @@ TEST(TableBoundary, TwoTablesSameSheetDoNotBleed) {
   const Value b6 = StoredValue(wb, 0U, 5U, 1U);
   ASSERT_TRUE(a6.is_number()) << "Alpha[Val] expected 3.0; kind=" << static_cast<int>(a6.kind());
   ASSERT_TRUE(b6.is_number()) << "Beta[Val] expected 300.0; kind=" << static_cast<int>(b6.kind());
-  EXPECT_DOUBLE_EQ(a6.as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(b6.as_number(), 300.0);
+  EXPECT_EQ(a6.as_number(), 3.0);
+  EXPECT_EQ(b6.as_number(), 300.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -231,7 +231,7 @@ TEST(TableBoundary, StructuredRefFromAnotherSheetResolvesByName) {
 
   const Value v = StoredValue(wb, 1U, 0U, 0U);
   ASSERT_TRUE(v.is_number()) << "kind=" << static_cast<int>(v.kind());
-  EXPECT_DOUBLE_EQ(v.as_number(), 100.0);
+  EXPECT_EQ(v.as_number(), 100.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -276,7 +276,7 @@ TEST(TableBoundary, RowImplicitOnDataRowResolves) {
 
   const Value v = StoredValue(wb, 0U, 2U, 4U);
   ASSERT_TRUE(v.is_number()) << "kind=" << static_cast<int>(v.kind());
-  EXPECT_DOUBLE_EQ(v.as_number(), 20.0);
+  EXPECT_EQ(v.as_number(), 20.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -290,7 +290,7 @@ TEST(TableBoundary, ResizingTableExtendsDataRange) {
   Workbook wb = MakeSalesWorkbook();
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 4U, "=SUM(Sales[Amount])")));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
-  ASSERT_DOUBLE_EQ(StoredValue(wb, 0U, 0U, 4U).as_number(), 100.0);
+  ASSERT_EQ(StoredValue(wb, 0U, 0U, 4U).as_number(), 100.0);
 
   // Add three more data rows.
   Sheet& s = wb.sheet(0);
@@ -322,7 +322,7 @@ TEST(TableBoundary, ResizingTableExtendsDataRange) {
 
   const Value e1 = StoredValue(wb, 0U, 0U, 4U);
   ASSERT_TRUE(e1.is_number()) << "kind=" << static_cast<int>(e1.kind());
-  EXPECT_DOUBLE_EQ(e1.as_number(), 280.0);
+  EXPECT_EQ(e1.as_number(), 280.0);
 }
 
 // ---------------------------------------------------------------------------

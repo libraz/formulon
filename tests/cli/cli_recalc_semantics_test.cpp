@@ -82,7 +82,7 @@ TEST(FormulonCli, RecalcRoundTripsFormulae) {
   fm_value_t v{};
   ASSERT_EQ(fm_sheet_get_value(wb, 0, 0, 1, &v), 0);
   EXPECT_EQ(v.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(v.u.number, 8.0);
+  EXPECT_EQ(v.u.number, 8.0);
   fm_workbook_destroy(wb);
 }
 
@@ -126,7 +126,7 @@ TEST(FormulonCli, RecalcThreadsUsesParallelSchedulerAndSavesWideDag) {
   fm_value_t value{};
   ASSERT_EQ(fm_sheet_get_value(wb, 0U, 47U, 1U, &value), 0);
   EXPECT_EQ(value.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(value.u.number, 97.0);
+  EXPECT_EQ(value.u.number, 97.0);
   fm_workbook_destroy(wb);
 }
 
@@ -235,7 +235,7 @@ TEST(FormulonCli, RecalcIterativePreservesExistingIterationSettings) {
   ASSERT_EQ(fm_workbook_get_iterative(wb, &settings), 0);
   EXPECT_EQ(settings.enabled, 1);
   EXPECT_EQ(settings.max_iterations, 500U);
-  EXPECT_DOUBLE_EQ(settings.max_change, 0.01);
+  EXPECT_EQ(settings.max_change, 0.01);
   fm_workbook_destroy(wb);
 }
 
@@ -272,7 +272,7 @@ TEST(FormulonCli, RecalcXlsbOutputExtensionWritesXlsbContainer) {
   fm_value_t v{};
   ASSERT_EQ(fm_sheet_get_value(wb, 0, 0, 1, &v), 0);
   EXPECT_EQ(v.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(v.u.number, 8.0);
+  EXPECT_EQ(v.u.number, 8.0);
   fm_workbook_destroy(wb);
 }
 

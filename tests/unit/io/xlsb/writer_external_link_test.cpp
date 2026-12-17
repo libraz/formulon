@@ -335,7 +335,7 @@ TEST_P(XlsbWriterExternalLinkFixture, ReloadKeepsSpellingAndValues) {
     const Value ours = Recalculated(reloaded, 0, row, 0);
     ASSERT_EQ(ours.kind(), excel.kind()) << row;
     if (excel.is_number()) {
-      EXPECT_DOUBLE_EQ(ours.as_number(), excel.as_number()) << row;
+      EXPECT_EQ(ours.as_number(), excel.as_number()) << row;
     } else if (excel.is_text()) {
       EXPECT_EQ(std::string(ours.as_text()), excel_text) << row;
     } else if (excel.is_error()) {
@@ -513,7 +513,7 @@ TEST(XlsbWriterExternalLink, EveryRecordIsWrittenInIndexOrderWithoutGaps) {
   EXPECT_EQ(FormulaAt(reloaded, 0, 0, 0), "=[Second.xlsx]T!A1");
   const Value value = Recalculated(reloaded, 0, 0, 0);
   ASSERT_TRUE(value.is_number());
-  EXPECT_DOUBLE_EQ(value.as_number(), 0.0);
+  EXPECT_EQ(value.as_number(), 0.0);
 }
 
 TEST(XlsbWriterExternalLink, AnOleLinkIsNotASupportingBook) {
@@ -656,7 +656,7 @@ TEST(XlsbWriterExternalLink, AbsentNameIsWrittenWithoutABodyAndKeepsLaterNamesIn
   }
   const Value after = Recalculated(reloaded, 0, 1, 0);
   ASSERT_TRUE(after.is_number());
-  EXPECT_DOUBLE_EQ(after.as_number(), 10.0);
+  EXPECT_EQ(after.as_number(), 10.0);
 }
 
 TEST(XlsbWriterExternalLink, UnresolvableNameKeepsItsRefErrorBody) {
@@ -688,7 +688,7 @@ TEST(XlsbWriterExternalLink, ExtensionlessBookScopeNameIsWrittenAsPtgNameX) {
   EXPECT_EQ(FormulaAt(reloaded, 0, 0, 0), "=SUM([Src2]!Total)");
   const Value value = Recalculated(reloaded, 0, 0, 0);
   ASSERT_TRUE(value.is_number());
-  EXPECT_DOUBLE_EQ(value.as_number(), 7.0);
+  EXPECT_EQ(value.as_number(), 7.0);
 }
 
 // ---------------------------------------------------------------------------

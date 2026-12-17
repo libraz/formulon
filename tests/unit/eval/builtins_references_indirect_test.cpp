@@ -33,7 +33,7 @@ TEST(BuiltinsIndirect, SingleCellLocal) {
   wb.sheet(0).set_cell_value(0, 0, Value::number(42.0));
   const Value v = EvalSourceIn("=INDIRECT(\"A1\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 42.0);
+  EXPECT_EQ(v.as_number(), 42.0);
 }
 
 TEST(BuiltinsIndirect, SingleCellAbsolute) {
@@ -41,7 +41,7 @@ TEST(BuiltinsIndirect, SingleCellAbsolute) {
   wb.sheet(0).set_cell_value(2, 1, Value::number(7.5));  // B3 = 7.5
   const Value v = EvalSourceIn("=INDIRECT(\"$B$3\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 7.5);
+  EXPECT_EQ(v.as_number(), 7.5);
 }
 
 TEST(BuiltinsIndirect, QualifiedSheetBare) {
@@ -61,10 +61,10 @@ TEST(BuiltinsIndirect, QualifiedSheetBareNonAsciiAndDot) {
   wb.sheet(2).set_cell_value(0, 0, Value::number(22.0));
   const Value a = EvalSourceIn("=INDIRECT(\"\xE5\xA3\xB2\xE4\xB8\x8A!A1\")", wb, wb.sheet(0));
   ASSERT_TRUE(a.is_number());
-  EXPECT_DOUBLE_EQ(a.as_number(), 11.0);
+  EXPECT_EQ(a.as_number(), 11.0);
   const Value b = EvalSourceIn("=INDIRECT(\"Sheet.1!A1\")", wb, wb.sheet(0));
   ASSERT_TRUE(b.is_number());
-  EXPECT_DOUBLE_EQ(b.as_number(), 22.0);
+  EXPECT_EQ(b.as_number(), 22.0);
 }
 
 TEST(BuiltinsIndirect, QualifiedSheetQuotedWithSpace) {
@@ -73,7 +73,7 @@ TEST(BuiltinsIndirect, QualifiedSheetQuotedWithSpace) {
   wb.sheet(1).set_cell_value(0, 0, Value::number(99.0));
   const Value v = EvalSourceIn("=INDIRECT(\"'My Data'!A1\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 99.0);
+  EXPECT_EQ(v.as_number(), 99.0);
 }
 
 TEST(BuiltinsIndirect, EmptyTextIsRefError) {
@@ -108,8 +108,8 @@ TEST(BuiltinsIndirect, RangeTextSpillsArray) {
   EXPECT_EQ(v.as_array_rows(), 2U);
   EXPECT_EQ(v.as_array_cols(), 1U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 2.0);
+  EXPECT_EQ(cells[0].as_number(), 1.0);
+  EXPECT_EQ(cells[1].as_number(), 2.0);
 }
 
 TEST(BuiltinsIndirect, RangeTextAdmitsRectanglesPastTheConjuredArrayCeiling) {
@@ -123,8 +123,8 @@ TEST(BuiltinsIndirect, RangeTextAdmitsRectanglesPastTheConjuredArrayCeiling) {
   ASSERT_TRUE(v.is_array()) << "a rectangle the read admits must not fail to materialise";
   EXPECT_EQ(v.as_array_rows(), 550000U);
   EXPECT_EQ(v.as_array_cols(), 2U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1099999U].as_number(), 2.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 1.0);
+  EXPECT_EQ(v.as_array_cells()[1099999U].as_number(), 2.0);
 }
 
 TEST(BuiltinsIndirect, RangeTextInSumAggregates) {
@@ -135,7 +135,7 @@ TEST(BuiltinsIndirect, RangeTextInSumAggregates) {
   wb.sheet(0).set_cell_value(2, 0, Value::number(30.0));
   const Value v = EvalSourceIn("=SUM(INDIRECT(\"A1:A3\"))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 60.0);
+  EXPECT_EQ(v.as_number(), 60.0);
 }
 
 TEST(BuiltinsIndirect, SingleCellNumericTextIsSkippedByAggregators) {
@@ -146,7 +146,7 @@ TEST(BuiltinsIndirect, SingleCellNumericTextIsSkippedByAggregators) {
   for (const char* src : {"=SUM(INDIRECT(\"A1\"))", "=PRODUCT(INDIRECT(\"A1\"))", "=SUM(A1)"}) {
     const Value v = EvalSourceIn(src, wb, wb.sheet(0));
     ASSERT_TRUE(v.is_number()) << src << ": " << v.debug_to_string();
-    EXPECT_DOUBLE_EQ(v.as_number(), 0.0) << src;
+    EXPECT_EQ(v.as_number(), 0.0) << src;
   }
 }
 
@@ -173,7 +173,7 @@ TEST(BuiltinsIndirect, RangeTextCollapsingToSingleCellIsScalar) {
   wb.sheet(0).set_cell_value(0, 0, Value::number(42.0));
   const Value v = EvalSourceIn("=INDIRECT(\"A1:A1\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 42.0);
+  EXPECT_EQ(v.as_number(), 42.0);
 }
 
 TEST(BuiltinsIndirect, R1C1AbsoluteResolvesTheCell) {
@@ -181,7 +181,7 @@ TEST(BuiltinsIndirect, R1C1AbsoluteResolvesTheCell) {
   wb.sheet(0).set_cell_value(0, 0, Value::number(1.0));
   const Value v = EvalSourceIn("=INDIRECT(\"R1C1\",FALSE)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsIndirect, R1C1RelativeResolvesAgainstTheFormulaCell) {
@@ -189,7 +189,7 @@ TEST(BuiltinsIndirect, R1C1RelativeResolvesAgainstTheFormulaCell) {
   wb.sheet(0).set_cell_value(2, 2, Value::number(7.0));
   const Value v = EvalAnchoredAt("=INDIRECT(\"R[1]C[1]\",FALSE)", wb, 1, 1);
   ASSERT_TRUE(v.is_number()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_number(), 7.0);
+  EXPECT_EQ(v.as_number(), 7.0);
 }
 
 // Mac Excel 365: reference text takes any number of row / offset digits while
@@ -202,11 +202,11 @@ TEST(BuiltinsIndirect, ZeroPaddedDigitsResolveWhileOnTheGrid) {
                           "=INDIRECT(\"R00001C00001\",FALSE)"}) {
     const Value v = EvalSourceIn(src, wb, wb.sheet(0));
     ASSERT_TRUE(v.is_number()) << src << " " << v.debug_to_string();
-    EXPECT_DOUBLE_EQ(v.as_number(), 1.0) << src;
+    EXPECT_EQ(v.as_number(), 1.0) << src;
   }
   const Value rel = EvalAnchoredAt("=INDIRECT(\"R[0001]C[01]\",FALSE)", wb, 1, 1);
   ASSERT_TRUE(rel.is_number()) << rel.debug_to_string();
-  EXPECT_DOUBLE_EQ(rel.as_number(), 7.0);
+  EXPECT_EQ(rel.as_number(), 7.0);
   for (const char* src : {"=INDIRECT(\"A001048577\")", "=INDIRECT(\"R01048577C1\",FALSE)"}) {
     const Value v = EvalSourceIn(src, wb, wb.sheet(0));
     ASSERT_TRUE(v.is_error()) << src << " " << v.debug_to_string();
@@ -219,7 +219,7 @@ TEST(BuiltinsIndirect, R1C1BareAxesAreTheFormulaCellItself) {
   wb.sheet(0).set_cell_value(1, 1, Value::number(5.0));
   const Value v = EvalAnchoredAt("=SUM(INDIRECT(\"RC\",FALSE))", wb, 1, 1);
   ASSERT_TRUE(v.is_number()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_number(), 5.0);
+  EXPECT_EQ(v.as_number(), 5.0);
 }
 
 TEST(BuiltinsIndirect, R1C1RelativeWithoutAFormulaCellIsRef) {
@@ -235,7 +235,7 @@ TEST(BuiltinsIndirect, R1C1AbsoluteWithoutAFormulaCellStillResolves) {
   wb.sheet(0).set_cell_value(1, 2, Value::number(42.0));
   const Value v = EvalSourceIn("=INDIRECT(\"R2C3\",FALSE)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_number(), 42.0);
+  EXPECT_EQ(v.as_number(), 42.0);
 }
 
 TEST(BuiltinsIndirect, R1C1RangeSumsTheRectangle) {
@@ -246,7 +246,7 @@ TEST(BuiltinsIndirect, R1C1RangeSumsTheRectangle) {
   wb.sheet(0).set_cell_value(1, 1, Value::number(4.0));
   const Value v = EvalSourceIn("=SUM(INDIRECT(\"R1C1:R2C2\",FALSE))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_number(), 10.0);
+  EXPECT_EQ(v.as_number(), 10.0);
 }
 
 TEST(BuiltinsIndirect, R1C1SingleAxisIsAWholeRow) {
@@ -256,7 +256,7 @@ TEST(BuiltinsIndirect, R1C1SingleAxisIsAWholeRow) {
   wb.sheet(0).set_cell_value(0, 0, Value::number(99.0));
   const Value v = EvalSourceIn("=SUM(INDIRECT(\"R2\",FALSE))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_number(), 30.0);
+  EXPECT_EQ(v.as_number(), 30.0);
 }
 
 TEST(BuiltinsIndirect, A1TextUnderR1C1FlagIsRef) {
@@ -272,7 +272,7 @@ TEST(BuiltinsIndirect, R1C1RelativeRowAboveTheSheetWrapsToTheBottom) {
   wb.sheet(0).set_cell_value(Sheet::kMaxRows - 1U, 0, Value::number(41.0));
   const Value v = EvalAnchoredAt("=INDIRECT(\"R[-1]C\",FALSE)", wb, 0, 0);
   ASSERT_TRUE(v.is_number()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_number(), 41.0);
+  EXPECT_EQ(v.as_number(), 41.0);
 }
 
 TEST(BuiltinsIndirect, R1C1RelativeRangeWrapsPerEndpoint) {
@@ -282,7 +282,7 @@ TEST(BuiltinsIndirect, R1C1RelativeRangeWrapsPerEndpoint) {
   wb.sheet(0).set_cell_value(0, 3, Value::number(1000.0));
   const Value v = EvalAnchoredAt("=SUM(INDIRECT(\"R[-5]C[-4]:R[-3]C[-4]\",FALSE))", wb, 4, 7);
   ASSERT_TRUE(v.is_number()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_number(), 4.0);
+  EXPECT_EQ(v.as_number(), 4.0);
 }
 
 TEST(BuiltinsIndirect, R1C1AbsoluteOutsideTheGridIsRef) {
@@ -306,7 +306,7 @@ TEST(BuiltinsIndirect, BuildFromConcat) {
   wb.sheet(0).set_cell_value(0, 0, Value::number(111.0));
   const Value v = EvalSourceIn("=INDIRECT(\"A\" & \"1\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 111.0);
+  EXPECT_EQ(v.as_number(), 111.0);
 }
 
 TEST(BuiltinsIndirect, ArityMustBeOneOrTwo) {
@@ -329,7 +329,7 @@ TEST(BuiltinsIndirect, FullColumnTextExpandsInSum) {
   wb.sheet(0).set_cell_value(1, 3, Value::number(5.0));  // D2
   const Value v = EvalSourceIn("=SUM(INDIRECT(\"D:D\"))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 9.0);
+  EXPECT_EQ(v.as_number(), 9.0);
 }
 
 TEST(BuiltinsIndirect, FullColumnTextOverAnEmptyColumnReadsAsTheBareColumn) {
@@ -352,7 +352,7 @@ TEST(BuiltinsIndirect, FullRowTextExpandsInSum) {
   wb.sheet(0).set_cell_value(4, 2, Value::number(2.0));  // C5
   const Value v = EvalSourceIn("=SUM(INDIRECT(\"5:5\"))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 // ROW / COLUMN over a reference INDIRECT returns project it exactly as over the spelled reference: a span of more
@@ -363,21 +363,21 @@ TEST(BuiltinsIndirectFullColRow, RowOfFullColumn) {
   ASSERT_TRUE(v.is_array());
   EXPECT_EQ(v.as_array_rows(), Sheet::kMaxRows);
   EXPECT_EQ(v.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(v.as_array()->cells[0].as_number(), 1.0);
+  EXPECT_EQ(v.as_array()->cells[0].as_number(), 1.0);
 }
 
 TEST(BuiltinsIndirectFullColRow, ColumnOfFullColumn) {
   Workbook wb = Workbook::create();
   const Value v = EvalSourceIn("=COLUMN(INDIRECT(\"D:D\"))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 4.0);
+  EXPECT_EQ(v.as_number(), 4.0);
 }
 
 TEST(BuiltinsIndirectFullColRow, RowOfFullRow) {
   Workbook wb = Workbook::create();
   const Value v = EvalSourceIn("=ROW(INDIRECT(\"5:5\"))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 5.0);
+  EXPECT_EQ(v.as_number(), 5.0);
 }
 
 TEST(BuiltinsIndirectFullColRow, ColumnOfFullRow) {
@@ -386,7 +386,7 @@ TEST(BuiltinsIndirectFullColRow, ColumnOfFullRow) {
   ASSERT_TRUE(v.is_array());
   EXPECT_EQ(v.as_array_rows(), 1U);
   EXPECT_EQ(v.as_array_cols(), Sheet::kMaxCols);
-  EXPECT_DOUBLE_EQ(v.as_array()->cells[0].as_number(), 1.0);
+  EXPECT_EQ(v.as_array()->cells[0].as_number(), 1.0);
 }
 
 TEST(BuiltinsIndirectFullColRow, AbsoluteMixedFullColumn) {
@@ -395,8 +395,8 @@ TEST(BuiltinsIndirectFullColRow, AbsoluteMixedFullColumn) {
   const Value v = EvalSourceIn("=COLUMN(INDIRECT(\"$FF:FG\"))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_cols(), 2U);
-  EXPECT_DOUBLE_EQ(v.as_array()->cells[0].as_number(), 162.0);
-  EXPECT_DOUBLE_EQ(v.as_array()->cells[1].as_number(), 163.0);
+  EXPECT_EQ(v.as_array()->cells[0].as_number(), 162.0);
+  EXPECT_EQ(v.as_array()->cells[1].as_number(), 163.0);
 }
 
 TEST(BuiltinsIndirectFullColRow, ReversedFullColumnNormalisedByMin) {
@@ -405,8 +405,8 @@ TEST(BuiltinsIndirectFullColRow, ReversedFullColumnNormalisedByMin) {
   const Value v = EvalSourceIn("=COLUMN(INDIRECT(\"C:A\"))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_cols(), 3U);
-  EXPECT_DOUBLE_EQ(v.as_array()->cells[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(v.as_array()->cells[2].as_number(), 3.0);
+  EXPECT_EQ(v.as_array()->cells[0].as_number(), 1.0);
+  EXPECT_EQ(v.as_array()->cells[2].as_number(), 3.0);
 }
 
 TEST(BuiltinsIndirectFullColRow, AbsoluteFullRow) {
@@ -414,15 +414,15 @@ TEST(BuiltinsIndirectFullColRow, AbsoluteFullRow) {
   const Value v = EvalSourceIn("=ROW(INDIRECT(\"$12:$23\"))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), 12U);
-  EXPECT_DOUBLE_EQ(v.as_array()->cells[0].as_number(), 12.0);
-  EXPECT_DOUBLE_EQ(v.as_array()->cells[11].as_number(), 23.0);
+  EXPECT_EQ(v.as_array()->cells[0].as_number(), 12.0);
+  EXPECT_EQ(v.as_array()->cells[11].as_number(), 23.0);
 }
 
 TEST(BuiltinsIndirectFullColRow, LastColumnXfd) {
   Workbook wb = Workbook::create();
   const Value v = EvalSourceIn("=COLUMN(INDIRECT(\"XFD:XFD\"))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 16384.0);
+  EXPECT_EQ(v.as_number(), 16384.0);
 }
 
 TEST(BuiltinsIndirectFullColRow, LowercaseColumn) {
@@ -430,7 +430,7 @@ TEST(BuiltinsIndirectFullColRow, LowercaseColumn) {
   Workbook wb = Workbook::create();
   const Value v = EvalSourceIn("=COLUMN(INDIRECT(\"s:s\"))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 19.0);
+  EXPECT_EQ(v.as_number(), 19.0);
 }
 
 TEST(BuiltinsIndirectFullColRow, LeadingZeroRow) {
@@ -438,7 +438,7 @@ TEST(BuiltinsIndirectFullColRow, LeadingZeroRow) {
   Workbook wb = Workbook::create();
   const Value v = EvalSourceIn("=ROW(INDIRECT(\"05:05\"))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 5.0);
+  EXPECT_EQ(v.as_number(), 5.0);
 }
 
 // The common idiom: ROW(INDIRECT("1:n")) is the index vector 1..n, also as an argument a scalar function lifts over.
@@ -447,10 +447,10 @@ TEST(BuiltinsIndirectFullColRow, RowOfARowSpanIsAnIndexVector) {
   const Value v = EvalSourceIn("=ROW(INDIRECT(\"1:3\"))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), 3U);
-  EXPECT_DOUBLE_EQ(v.as_array()->cells[2].as_number(), 3.0);
+  EXPECT_EQ(v.as_array()->cells[2].as_number(), 3.0);
   const Value lifted = EvalSourceIn("=SUM(--MID(\"123\",ROW(INDIRECT(\"1:3\")),1))", wb, wb.sheet(0));
   ASSERT_TRUE(lifted.is_number());
-  EXPECT_DOUBLE_EQ(lifted.as_number(), 6.0);
+  EXPECT_EQ(lifted.as_number(), 6.0);
   const Value npv = EvalSourceIn("=NPV(-0.9,--MID(\"123\",ROW(INDIRECT(\"1:3\")),1)/10)", wb, wb.sheet(0));
   ASSERT_TRUE(npv.is_number());
   EXPECT_NEAR(npv.as_number(), 321.0, 1e-9);

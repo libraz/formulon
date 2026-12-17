@@ -86,7 +86,7 @@ TEST(RecalcScaleSlow, LoadingWholeColumnWatchersStaysLinear) {
   const Cell* last = wb.sheet(0U).cell_at(kRows - 1U, 1U);
   ASSERT_NE(last, nullptr);
   ASSERT_TRUE(last->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(last->cached_value.as_number(), 1048576.0);
+  EXPECT_EQ(last->cached_value.as_number(), 1048576.0);
 }
 
 // Every formula in column A measures column A itself. The measurement reads
@@ -116,7 +116,7 @@ TEST(RecalcScaleSlow, SelfWatchingWholeColumnStaysLinear) {
   const Cell* last = wb.sheet(0U).cell_at(kRows - 1U, 0U);
   ASSERT_NE(last, nullptr);
   ASSERT_TRUE(last->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(last->cached_value.as_number(), 1048576.0);
+  EXPECT_EQ(last->cached_value.as_number(), 1048576.0);
 }
 
 // Twenty thousand watchers of one whole column over twenty thousand formulas
@@ -141,7 +141,7 @@ TEST(RecalcScaleSlow, WatchersOverFormulaColumnStayLinear) {
   const Cell* last = wb.sheet(0U).cell_at(kRows - 1U, 1U);
   ASSERT_NE(last, nullptr);
   ASSERT_TRUE(last->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(last->cached_value.as_number(), static_cast<double>(kRows));
+  EXPECT_EQ(last->cached_value.as_number(), static_cast<double>(kRows));
 }
 
 }  // namespace

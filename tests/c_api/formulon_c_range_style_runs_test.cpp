@@ -297,7 +297,7 @@ TEST(FormulonCApiRangeStyleRuns, DataTableInputOnARunReturnsToItsRun) {
     fm_value_t v{};
     ASSERT_EQ(fm_sheet_get_value(wb.handle, 0, 2U + i, 1U, &v), 0);
     ASSERT_EQ(v.kind, FM_VALUE_KIND_NUMBER);
-    EXPECT_DOUBLE_EQ(v.u.number, static_cast<double>((i + 1U) * (i + 1U)));
+    EXPECT_EQ(v.u.number, static_cast<double>((i + 1U) * (i + 1U)));
   }
   EXPECT_EQ(SheetOf(wb).cell_at(0U, 1U), nullptr);
   EXPECT_EQ(OwnXf(wb, 0U, 1U), 3);

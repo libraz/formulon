@@ -119,19 +119,19 @@ TEST(PivotLayout, ProjectsOneRowOneColumnPivotToAbsoluteGrid) {
   ASSERT_NE(north_gadget, nullptr);
   EXPECT_EQ(north_gadget->kind, PivotCellKind::Data);
   ASSERT_TRUE(north_gadget->value.is_number());
-  EXPECT_DOUBLE_EQ(north_gadget->value.as_number(), 50.0);
+  EXPECT_EQ(north_gadget->value.as_number(), 50.0);
 
   const PivotCell* south_widget = find_cell(cells, 5, 5);
   ASSERT_NE(south_widget, nullptr);
   EXPECT_EQ(south_widget->kind, PivotCellKind::Data);
   ASSERT_TRUE(south_widget->value.is_number());
-  EXPECT_DOUBLE_EQ(south_widget->value.as_number(), 200.0);
+  EXPECT_EQ(south_widget->value.as_number(), 200.0);
 
   const PivotCell* north_total = find_cell(cells, 4, 6);
   ASSERT_NE(north_total, nullptr);
   EXPECT_EQ(north_total->kind, PivotCellKind::GrandTotal);
   ASSERT_TRUE(north_total->value.is_number());
-  EXPECT_DOUBLE_EQ(north_total->value.as_number(), 175.0);
+  EXPECT_EQ(north_total->value.as_number(), 175.0);
 }
 
 TEST(PivotLayout, AddsDataFieldHeaderRowForMultipleValueFields) {
@@ -169,19 +169,19 @@ TEST(PivotLayout, AddsDataFieldHeaderRowForMultipleValueFields) {
   ASSERT_NE(north_count, nullptr);
   EXPECT_EQ(north_count->kind, PivotCellKind::Data);
   ASSERT_TRUE(north_count->value.is_number());
-  EXPECT_DOUBLE_EQ(north_count->value.as_number(), 3.0);
+  EXPECT_EQ(north_count->value.as_number(), 3.0);
 
   const PivotCell* sum_grand_total = find_cell(cells, 6, 6);
   ASSERT_NE(sum_grand_total, nullptr);
   EXPECT_EQ(sum_grand_total->kind, PivotCellKind::GrandTotal);
   ASSERT_TRUE(sum_grand_total->value.is_number());
-  EXPECT_DOUBLE_EQ(sum_grand_total->value.as_number(), 675.0);
+  EXPECT_EQ(sum_grand_total->value.as_number(), 675.0);
 
   const PivotCell* count_grand_total = find_cell(cells, 6, 7);
   ASSERT_NE(count_grand_total, nullptr);
   EXPECT_EQ(count_grand_total->kind, PivotCellKind::GrandTotal);
   ASSERT_TRUE(count_grand_total->value.is_number());
-  EXPECT_DOUBLE_EQ(count_grand_total->value.as_number(), 5.0);
+  EXPECT_EQ(count_grand_total->value.as_number(), 5.0);
 }
 
 TEST(PivotLayout, TabularLayoutWidensToColumnFieldPivot) {
@@ -543,7 +543,7 @@ TEST(PivotLayout, ColumnFieldWithoutDataFieldsLaysOutItemsAndTotalColumn) {
     // A numeric item label keeps its number in `item_value`; the projection writes that.
     ASSERT_TRUE(cell->item_value.has_value()) << r << "," << c;
     ASSERT_TRUE(cell->item_value->is_number()) << r << "," << c;
-    EXPECT_DOUBLE_EQ(cell->item_value->as_number(), v) << r << "," << c;
+    EXPECT_EQ(cell->item_value->as_number(), v) << r << "," << c;
   };
   auto expect_empty = [&](std::uint32_t r, std::uint32_t c) {
     const PivotCell* cell = find_cell(cells, r, c);

@@ -123,7 +123,7 @@ TEST_F(TextNumberRange, SinglePercentAnywhereOutsideTheDigits) {
   for (const char* t : {"%5", "-%5", "%-5", "% 5", "5 %", "+%5", "%+5"}) {
     double got = 0.0;
     ASSERT_TRUE(accepts(t, &got)) << t;
-    EXPECT_DOUBLE_EQ(std::fabs(got), 0.05) << t;
+    EXPECT_EQ(std::fabs(got), 0.05) << t;
   }
   expect_value("-%5", -0.05);
   expect_value("%-5", -0.05);

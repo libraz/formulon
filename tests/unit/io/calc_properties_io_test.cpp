@@ -548,7 +548,7 @@ TEST(CalcFeaturesIo, NewWorkbookItemsSurviveAReload) {
     const Cell* cell = loaded.sheet(0U).cell_at(0U, 0U);
     ASSERT_NE(cell, nullptr);
     ASSERT_TRUE(cell->cached_value.is_number());
-    EXPECT_DOUBLE_EQ(cell->cached_value.as_number(), 2.0);
+    EXPECT_EQ(cell->cached_value.as_number(), 2.0);
   };
 
   const Bytes xlsx_first_save = SaveXlsx(workbook);

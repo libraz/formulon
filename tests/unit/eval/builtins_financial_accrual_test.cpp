@@ -282,7 +282,7 @@ TEST(FinancialVdb, StartPeriodEqEndPeriodIsZero) {
   // Excel 365 returns 0.0 (no period of depreciation), not #NUM!.
   const Value v = EvalSource("=VDB(1000, 100, 5, 3, 3)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(FinancialVdb, StartPeriodGtEndPeriodIsNum) {
@@ -397,7 +397,7 @@ TEST(FinancialAmordegrc, TinyPositiveRateKeepsUnboundedLifeInDoubleDomain) {
   // to zero.
   const Value v = EvalSource("=AMORDEGRC(2400, DATE(2008,8,19), DATE(2008,12,31), 300, 1, 1E-20, 1)");
   ASSERT_TRUE(v.is_number()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(FinancialArgs, HugeBasisAndFrequencyAreNum) {

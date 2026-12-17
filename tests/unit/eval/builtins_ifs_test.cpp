@@ -48,8 +48,8 @@ TEST(BuiltinsCountIfs, SinglePairMatchesCountIf) {
   const Value cif = EvalSourceIn("=COUNTIF(A1:A4, 5)", wb, wb.sheet(0));
   ASSERT_TRUE(ifs.is_number());
   ASSERT_TRUE(cif.is_number());
-  EXPECT_DOUBLE_EQ(ifs.as_number(), cif.as_number());
-  EXPECT_DOUBLE_EQ(ifs.as_number(), 2.0);
+  EXPECT_EQ(ifs.as_number(), cif.as_number());
+  EXPECT_EQ(ifs.as_number(), 2.0);
 }
 
 TEST(BuiltinsCountIfs, NumericAggregatesRejectNonfiniteResults) {
@@ -87,7 +87,7 @@ TEST(BuiltinsCountIfs, TwoPairsAndLogicAcrossParallelRanges) {
   wb.sheet(0).set_cell_value(3, 1, Value::number(10.0));
   const Value v = EvalSourceIn("=COUNTIFS(A1:A4, \"x\", B1:B4, \">5\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsCountIfs, WildcardAndComparisonInSameCall) {
@@ -103,7 +103,7 @@ TEST(BuiltinsCountIfs, WildcardAndComparisonInSameCall) {
   wb.sheet(0).set_cell_value(3, 1, Value::number(30.0));
   const Value v = EvalSourceIn("=COUNTIFS(A1:A4, \"A*\", B1:B4, \">=10\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsCountIfs, ThreePairsAllMustMatch) {
@@ -121,7 +121,7 @@ TEST(BuiltinsCountIfs, ThreePairsAllMustMatch) {
   wb.sheet(0).set_cell_value(2, 2, Value::text("a"));
   const Value v = EvalSourceIn("=COUNTIFS(A1:A3, \"x\", B1:B3, 1, C1:C3, \"a\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsCountIfs, RangeSizeMismatchIsValueError) {
@@ -164,7 +164,7 @@ TEST(BuiltinsSumIfs, MatchingShapeStillAggregates) {
   // The dimension gate must not reject the ordinary same-shape case.
   const Value v = EvalSource("=SUMIFS({1;2;3}, {1;2;3}, \">1\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 5.0);
+  EXPECT_EQ(v.as_number(), 5.0);
 }
 
 TEST(BuiltinsCountIfs, OddArityIsValueError) {
@@ -192,7 +192,7 @@ TEST(BuiltinsCountIfs, CriterionErrorFiltersMatchingErrorCells) {
   wb.sheet(0).set_cell_formula(2, 1, "=1/0");
   const Value v = EvalSourceIn("=COUNTIFS(A1:A3, \">0\", B1:B3, #DIV/0!)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsCountIfs, CrossSheetRangesBothQualified) {
@@ -207,7 +207,7 @@ TEST(BuiltinsCountIfs, CrossSheetRangesBothQualified) {
   // a on rows 1, 3; >=10 on rows 2, 3 => row 3 qualifies, count = 1.
   const Value v = EvalSourceIn("=COUNTIFS(Data!A1:A3, \">=10\", Data!B1:B3, \"a\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsCountIfs, SingleCellRefActsAsOneCellRange) {
@@ -216,10 +216,10 @@ TEST(BuiltinsCountIfs, SingleCellRefActsAsOneCellRange) {
   wb.sheet(0).set_cell_value(0, 1, Value::text("hit"));
   const Value v = EvalSourceIn("=COUNTIFS(A1, \">0\", B1, \"hit\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
   const Value no = EvalSourceIn("=COUNTIFS(A1, \">0\", B1, \"miss\")", wb, wb.sheet(0));
   ASSERT_TRUE(no.is_number());
-  EXPECT_DOUBLE_EQ(no.as_number(), 0.0);
+  EXPECT_EQ(no.as_number(), 0.0);
 }
 
 TEST(BuiltinsCountIfs, ScalarFirstArgIsTreatedAsOneCellRange) {
@@ -228,10 +228,10 @@ TEST(BuiltinsCountIfs, ScalarFirstArgIsTreatedAsOneCellRange) {
   // that single value.
   const Value match = EvalSource("=COUNTIFS(1, \">0\")");
   ASSERT_TRUE(match.is_number());
-  EXPECT_DOUBLE_EQ(match.as_number(), 1.0);
+  EXPECT_EQ(match.as_number(), 1.0);
   const Value miss = EvalSource("=COUNTIFS(1, \"<0\")");
   ASSERT_TRUE(miss.is_number());
-  EXPECT_DOUBLE_EQ(miss.as_number(), 0.0);
+  EXPECT_EQ(miss.as_number(), 0.0);
 }
 
 TEST(BuiltinsCountIfs, ErrorCellInCriteriaRangeIsSkipped) {
@@ -246,7 +246,7 @@ TEST(BuiltinsCountIfs, ErrorCellInCriteriaRangeIsSkipped) {
   wb.sheet(0).set_cell_value(2, 1, Value::number(10.0));
   const Value v = EvalSourceIn("=COUNTIFS(A1:A3, \">0\", B1:B3, 10)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -265,8 +265,8 @@ TEST(BuiltinsSumIfs, SinglePairAgreesWithSumIf) {
   const Value sif = EvalSourceIn("=SUMIF(A1:A3, \"x\", B1:B3)", wb, wb.sheet(0));
   ASSERT_TRUE(ifs.is_number());
   ASSERT_TRUE(sif.is_number());
-  EXPECT_DOUBLE_EQ(ifs.as_number(), sif.as_number());
-  EXPECT_DOUBLE_EQ(ifs.as_number(), 40.0);
+  EXPECT_EQ(ifs.as_number(), sif.as_number());
+  EXPECT_EQ(ifs.as_number(), 40.0);
 }
 
 TEST(BuiltinsSumIfs, TwoPairsAndLogic) {
@@ -286,7 +286,7 @@ TEST(BuiltinsSumIfs, TwoPairsAndLogic) {
   wb.sheet(0).set_cell_value(3, 2, Value::number(40.0));
   const Value v = EvalSourceIn("=SUMIFS(C1:C4, A1:A4, \"West\", B1:B4, \"Apple\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 40.0);  // 10 + 30
+  EXPECT_EQ(v.as_number(), 40.0);  // 10 + 30
 }
 
 TEST(BuiltinsSumIfs, SumRangeShapeMismatchIsValueError) {
@@ -312,7 +312,7 @@ TEST(BuiltinsSumIfs, NonNumericSumCellsExcluded) {
   wb.sheet(0).set_cell_value(2, 1, Value::boolean(true));  // skipped
   const Value v = EvalSourceIn("=SUMIFS(B1:B3, A1:A3, \"x\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 10.0);
+  EXPECT_EQ(v.as_number(), 10.0);
 }
 
 TEST(BuiltinsSumIfs, NoMatchesReturnsZero) {
@@ -323,7 +323,7 @@ TEST(BuiltinsSumIfs, NoMatchesReturnsZero) {
   wb.sheet(0).set_cell_value(1, 1, Value::number(20.0));
   const Value v = EvalSourceIn("=SUMIFS(B1:B2, A1:A2, \">999\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsSumIfs, ArityViolations) {
@@ -351,7 +351,7 @@ TEST(BuiltinsAverageIfs, MeanOfMatchingNumerics) {
   wb.sheet(0).set_cell_value(3, 1, Value::number(30.0));
   const Value v = EvalSourceIn("=AVERAGEIFS(B1:B4, A1:A4, \"x\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 20.0);  // (10+20+30)/3
+  EXPECT_EQ(v.as_number(), 20.0);  // (10+20+30)/3
 }
 
 TEST(BuiltinsAverageIfs, NoMatchesReturnsDiv0) {
@@ -378,7 +378,7 @@ TEST(BuiltinsAverageIfs, NonNumericAvgCellsExcludedFromPool) {
   wb.sheet(0).set_cell_value(2, 1, Value::number(30.0));
   const Value v = EvalSourceIn("=AVERAGEIFS(B1:B3, A1:A3, \"x\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 20.0);  // (10+30)/2
+  EXPECT_EQ(v.as_number(), 20.0);  // (10+30)/2
 }
 
 TEST(BuiltinsAverageIfs, TwoPairsFilter) {
@@ -399,7 +399,7 @@ TEST(BuiltinsAverageIfs, TwoPairsFilter) {
   wb.sheet(0).set_cell_value(3, 2, Value::number(90.0));
   const Value v = EvalSourceIn("=AVERAGEIFS(C1:C4, A1:A4, \">=2\", B1:B4, \"<=20\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 60.0);
+  EXPECT_EQ(v.as_number(), 60.0);
 }
 
 TEST(BuiltinsAverageIfs, ArityViolations) {
@@ -425,7 +425,7 @@ TEST(BuiltinsMaxIfs, ReturnsMaxOverMatchingNumerics) {
   wb.sheet(0).set_cell_value(3, 1, Value::number(30.0));
   const Value v = EvalSourceIn("=MAXIFS(B1:B4, A1:A4, \"x\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 50.0);
+  EXPECT_EQ(v.as_number(), 50.0);
 }
 
 TEST(BuiltinsMaxIfs, NonNumericMatchesIgnored) {
@@ -440,7 +440,7 @@ TEST(BuiltinsMaxIfs, NonNumericMatchesIgnored) {
   wb.sheet(0).set_cell_value(2, 1, Value::number(30.0));
   const Value v = EvalSourceIn("=MAXIFS(B1:B3, A1:A3, \"x\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 30.0);
+  EXPECT_EQ(v.as_number(), 30.0);
 }
 
 TEST(BuiltinsMaxIfs, NoMatchesReturnsZero) {
@@ -452,7 +452,7 @@ TEST(BuiltinsMaxIfs, NoMatchesReturnsZero) {
   wb.sheet(0).set_cell_value(1, 1, Value::number(20.0));
   const Value v = EvalSourceIn("=MAXIFS(B1:B2, A1:A2, \">999\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsMaxIfs, NegativeOnlyPoolStillPicksLargest) {
@@ -466,7 +466,7 @@ TEST(BuiltinsMaxIfs, NegativeOnlyPoolStillPicksLargest) {
   wb.sheet(0).set_cell_value(2, 1, Value::number(-7.0));
   const Value v = EvalSourceIn("=MAXIFS(B1:B3, A1:A3, \"x\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), -3.0);
+  EXPECT_EQ(v.as_number(), -3.0);
 }
 
 TEST(BuiltinsMaxIfs, ArityViolations) {
@@ -503,7 +503,7 @@ TEST(BuiltinsMinIfs, ReturnsMinOverMatchingNumerics) {
   wb.sheet(0).set_cell_value(3, 1, Value::number(30.0));
   const Value v = EvalSourceIn("=MINIFS(B1:B4, A1:A4, \"x\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 10.0);
+  EXPECT_EQ(v.as_number(), 10.0);
 }
 
 TEST(BuiltinsMinIfs, NonNumericMatchesIgnored) {
@@ -516,7 +516,7 @@ TEST(BuiltinsMinIfs, NonNumericMatchesIgnored) {
   wb.sheet(0).set_cell_value(2, 1, Value::number(50.0));
   const Value v = EvalSourceIn("=MINIFS(B1:B3, A1:A3, \"x\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 50.0);
+  EXPECT_EQ(v.as_number(), 50.0);
 }
 
 TEST(BuiltinsMinIfs, NoMatchesReturnsZero) {
@@ -525,7 +525,7 @@ TEST(BuiltinsMinIfs, NoMatchesReturnsZero) {
   wb.sheet(0).set_cell_value(0, 1, Value::number(10.0));
   const Value v = EvalSourceIn("=MINIFS(B1:B1, A1:A1, \">999\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsMinIfs, PositiveOnlyPoolStillPicksSmallest) {
@@ -539,7 +539,7 @@ TEST(BuiltinsMinIfs, PositiveOnlyPoolStillPicksSmallest) {
   wb.sheet(0).set_cell_value(2, 1, Value::number(7.0));
   const Value v = EvalSourceIn("=MINIFS(B1:B3, A1:A3, \"x\")", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsMinIfs, ArityViolations) {
@@ -587,13 +587,13 @@ TEST(BuiltinsIfsSmoke, AllFiveAgreeOnSharedDataset) {
   ASSERT_TRUE(avg.is_number());
   ASSERT_TRUE(mx.is_number());
   ASSERT_TRUE(mn.is_number());
-  EXPECT_DOUBLE_EQ(cnt.as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(sum.as_number(), 40.0);
-  EXPECT_DOUBLE_EQ(avg.as_number(), 20.0);
-  EXPECT_DOUBLE_EQ(mx.as_number(), 30.0);
-  EXPECT_DOUBLE_EQ(mn.as_number(), 10.0);
+  EXPECT_EQ(cnt.as_number(), 2.0);
+  EXPECT_EQ(sum.as_number(), 40.0);
+  EXPECT_EQ(avg.as_number(), 20.0);
+  EXPECT_EQ(mx.as_number(), 30.0);
+  EXPECT_EQ(mn.as_number(), 10.0);
   // SUM / COUNT must equal AVERAGE.
-  EXPECT_DOUBLE_EQ(sum.as_number() / cnt.as_number(), avg.as_number());
+  EXPECT_EQ(sum.as_number() / cnt.as_number(), avg.as_number());
 }
 
 // ---------------------------------------------------------------------------

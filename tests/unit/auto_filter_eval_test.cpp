@@ -297,7 +297,7 @@ TEST(AutoFilterEval, ApplyMergesRowsAndPreservesMetadata) {
   const RowLayout* row1 = find_row_override(sheet.layout(), 1U);
   ASSERT_NE(row1, nullptr);
   EXPECT_FALSE(row1->hidden);
-  EXPECT_DOUBLE_EQ(row1->height, 22.0);
+  EXPECT_EQ(row1->height, 22.0);
   EXPECT_TRUE(row1->custom_height);
   EXPECT_EQ(row1->style_xf, 7U);
   const RowLayout* row2 = find_row_override(sheet.layout(), 2U);
@@ -374,7 +374,7 @@ TEST(AutoFilterEval, ApplyUnhidesMatchingRows) {
   // and the outside row alike: rows 6..8 are the only visible values.
   const Value count = test::EvalSourceIn("=SUBTOTAL(3,A2:A20)", *wb, sheet);
   ASSERT_TRUE(count.is_number());
-  EXPECT_DOUBLE_EQ(count.as_number(), 3.0);
+  EXPECT_EQ(count.as_number(), 3.0);
 }
 
 // Custom-filter conditions x cell types x and/or.

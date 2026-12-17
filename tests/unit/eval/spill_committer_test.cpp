@@ -83,7 +83,7 @@ TEST(SpillCommitter, ActiveCommitWritesSpillAndReturnsAnchorScalar) {
   EXPECT_TRUE(committer.active());
   const Value out = committer.commit(array_v);
   ASSERT_TRUE(out.is_number());
-  EXPECT_DOUBLE_EQ(out.as_number(), 10.0);
+  EXPECT_EQ(out.as_number(), 10.0);
 
   // Phantom cells of the spill region are visible via resolve_cell_value.
   EXPECT_EQ(sheet.resolve_cell_value(0U, 0U), Value::number(10.0));

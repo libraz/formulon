@@ -727,7 +727,7 @@ TEST(FormulonCApiSheetLayout, ColumnWidthAndOutline) {
   ASSERT_EQ(fm_sheet_get_column_layout_at(wb.handle, 0, 3, &d), 0);
   EXPECT_EQ(a.first, 0U);
   EXPECT_EQ(a.last, 4U);
-  EXPECT_DOUBLE_EQ(a.width_chars, 18.5);
+  EXPECT_EQ(a.width_chars, 18.5);
   EXPECT_EQ(a.has_width_chars, 1);
   EXPECT_EQ(a.has_xf_index, 0);
   EXPECT_EQ(b.first, 6U);
@@ -740,7 +740,7 @@ TEST(FormulonCApiSheetLayout, ColumnWidthAndOutline) {
   EXPECT_EQ(c.has_width_chars, 0);
   EXPECT_EQ(d.first, 12U);
   EXPECT_EQ(d.last, 12U);
-  EXPECT_DOUBLE_EQ(d.width_chars, 0.0);
+  EXPECT_EQ(d.width_chars, 0.0);
   EXPECT_EQ(d.has_width_chars, 1);
   EXPECT_EQ(d.has_xf_index, 0);
 }
@@ -777,13 +777,13 @@ TEST(FormulonCApiSheetLayout, WidthOverlayPreservesAdjacentStylesAcrossSaveLoad)
   ASSERT_EQ(fm_sheet_get_column_layout_at(wb.handle, 0, 1U, &col1), 0);
   EXPECT_EQ(col0.first, 0U);
   EXPECT_EQ(col0.last, 0U);
-  EXPECT_DOUBLE_EQ(col0.width_chars, 12.5);
+  EXPECT_EQ(col0.width_chars, 12.5);
   EXPECT_EQ(col0.has_width_chars, 1);
   EXPECT_EQ(col0.has_xf_index, 1);
   EXPECT_EQ(col0.xf_index, 1U);
   EXPECT_EQ(col1.first, 1U);
   EXPECT_EQ(col1.last, 1U);
-  EXPECT_DOUBLE_EQ(col1.width_chars, 12.5);
+  EXPECT_EQ(col1.width_chars, 12.5);
   EXPECT_EQ(col1.has_width_chars, 1);
   EXPECT_EQ(col1.has_xf_index, 1);
   EXPECT_EQ(col1.xf_index, 2U);
@@ -798,8 +798,8 @@ TEST(FormulonCApiSheetLayout, WidthOverlayPreservesAdjacentStylesAcrossSaveLoad)
   EXPECT_EQ(col1.hidden, 1);
   EXPECT_EQ(col0.outline_level, 2U);
   EXPECT_EQ(col1.outline_level, 2U);
-  EXPECT_DOUBLE_EQ(col0.width_chars, 12.5);
-  EXPECT_DOUBLE_EQ(col1.width_chars, 12.5);
+  EXPECT_EQ(col0.width_chars, 12.5);
+  EXPECT_EQ(col1.width_chars, 12.5);
   EXPECT_EQ(col0.xf_index, 1U);
   EXPECT_EQ(col1.xf_index, 2U);
 
@@ -812,11 +812,11 @@ TEST(FormulonCApiSheetLayout, WidthOverlayPreservesAdjacentStylesAcrossSaveLoad)
   EXPECT_EQ(col0.has_xf_index, 1);
   EXPECT_EQ(col0.xf_index, 1U);
   EXPECT_EQ(col0.has_width_chars, 1);
-  EXPECT_DOUBLE_EQ(col0.width_chars, 12.5);
+  EXPECT_EQ(col0.width_chars, 12.5);
   EXPECT_EQ(col1.has_xf_index, 1);
   EXPECT_EQ(col1.xf_index, 2U);
   EXPECT_EQ(col1.has_width_chars, 1);
-  EXPECT_DOUBLE_EQ(col1.width_chars, 12.5);
+  EXPECT_EQ(col1.width_chars, 12.5);
 }
 
 TEST(FormulonCApiSheetLayout, WidthOverlayDoesNotSmearAttributesIntoTargetGaps) {
@@ -849,7 +849,7 @@ TEST(FormulonCApiSheetLayout, WidthOverlayDoesNotSmearAttributesIntoTargetGaps) 
     ASSERT_EQ(fm_sheet_get_column_layout_at(wb.handle, 0, i, &column), 0);
     EXPECT_EQ(column.first, static_cast<std::uint32_t>(i));
     EXPECT_EQ(column.last, static_cast<std::uint32_t>(i));
-    EXPECT_DOUBLE_EQ(column.width_chars, 9.0);
+    EXPECT_EQ(column.width_chars, 9.0);
     EXPECT_EQ(column.has_width_chars, 1);
     if (i == 0U) {
       EXPECT_EQ(column.hidden, 1);
@@ -886,7 +886,7 @@ TEST(FormulonCApiSheetLayout, GetterNormalizesLegacyNonZeroWidthPresence) {
   ASSERT_EQ(fm_sheet_get_column_layout_at(wb.handle, 0, 0U, &column), 0);
   EXPECT_EQ(column.first, 4U);
   EXPECT_EQ(column.last, 4U);
-  EXPECT_DOUBLE_EQ(column.width_chars, 12.5);
+  EXPECT_EQ(column.width_chars, 12.5);
   EXPECT_EQ(column.has_width_chars, 1);
 }
 
@@ -909,7 +909,7 @@ TEST(FormulonCApiSheetLayout, RowOverridesUpsert) {
   ASSERT_EQ(fm_sheet_get_row_layout_at(wb.handle, 0, 0, &row4), 0);
   ASSERT_EQ(fm_sheet_get_row_layout_at(wb.handle, 0, 1, &row9), 0);
   EXPECT_EQ(row4.row, 4U);
-  EXPECT_DOUBLE_EQ(row4.height_pt, 22.0);
+  EXPECT_EQ(row4.height_pt, 22.0);
   EXPECT_EQ(row4.outline_level, 3U);
   EXPECT_EQ(row4.hidden, 0);
   EXPECT_EQ(row4.has_xf_index, 0);
@@ -999,13 +999,13 @@ TEST(FormulonCApiSheetLayout, RowHiddenDirtiesSubtotalOverTheRow) {
   fm_value_t v{};
   ASSERT_EQ(fm_sheet_get_value(wb.handle, 0, 2, 0, &v), 0);
   ASSERT_EQ(v.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(v.u.number, 30.0);
+  EXPECT_EQ(v.u.number, 30.0);
 
   ASSERT_EQ(fm_sheet_set_row_hidden(wb.handle, 0, 0U, 0U, 1), 0);
   ASSERT_EQ(fm_workbook_recalc(wb.handle), 0);
   ASSERT_EQ(fm_sheet_get_value(wb.handle, 0, 2, 0, &v), 0);
   ASSERT_EQ(v.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(v.u.number, 20.0) << "A1's row is now hidden; SUBTOTAL(109,...) must exclude it";
+  EXPECT_EQ(v.u.number, 20.0) << "A1's row is now hidden; SUBTOTAL(109,...) must exclude it";
 }
 
 TEST(FormulonCApiSheetLayout, ZeroHeightSettersAndClearsPreserveEffectiveVisibility) {
@@ -1047,7 +1047,7 @@ TEST(FormulonCApiSheetLayout, ZeroHeightVisibilitySetterDirtiesOnlyEffectiveTran
   fm_value_t value{};
   ASSERT_EQ(fm_sheet_get_value(wb.handle, 0, 2U, 0U, &value), 0);
   ASSERT_EQ(value.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(value.u.number, 0.0);
+  EXPECT_EQ(value.u.number, 0.0);
 
   // Row 0 is already effectively hidden through zeroHeight.
   ASSERT_EQ(fm_sheet_set_row_hidden(wb.handle, 0, 0U, 0U, 1), 0);
@@ -1061,7 +1061,7 @@ TEST(FormulonCApiSheetLayout, ZeroHeightVisibilitySetterDirtiesOnlyEffectiveTran
   EXPECT_GT(changed.value().cells_evaluated, 0U);
   ASSERT_EQ(fm_sheet_get_value(wb.handle, 0, 2U, 0U, &value), 0);
   ASSERT_EQ(value.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(value.u.number, 10.0);
+  EXPECT_EQ(value.u.number, 10.0);
 
   ASSERT_EQ(fm_sheet_set_row_hidden(wb.handle, 0, 0U, 0U, 0), 0);
   unchanged = wb.handle->workbook().recalc(formulon::eval::default_registry());
@@ -1125,7 +1125,7 @@ TEST(FormulonCApiSheetLayout, RejectedColumnSpanLeavesTheLayoutUntouched) {
   ASSERT_EQ(fm_sheet_get_column_layout_at(wb.handle, 0, 0U, &only), 0);
   EXPECT_EQ(only.first, 1U);
   EXPECT_EQ(only.last, 2U);
-  EXPECT_DOUBLE_EQ(only.width_chars, 14.0);
+  EXPECT_EQ(only.width_chars, 14.0);
   EXPECT_EQ(only.hidden, 0);
   EXPECT_EQ(only.outline_level, 0U);
 }
@@ -1152,7 +1152,7 @@ TEST(FormulonCApiSheetLayout, ColumnWidthRejectsNonFiniteOrNegativeWidth) {
   ASSERT_EQ(fm_sheet_get_column_layout_at(wb.handle, 0, 0U, &only), 0);
   EXPECT_EQ(only.first, 1U);
   EXPECT_EQ(only.last, 2U);
-  EXPECT_DOUBLE_EQ(only.width_chars, 14.0);
+  EXPECT_EQ(only.width_chars, 14.0);
 }
 
 // Same contract for `<row ht="...">`.
@@ -1174,7 +1174,7 @@ TEST(FormulonCApiSheetLayout, RowHeightRejectsNonFiniteOrNegativeHeight) {
   fm_row_layout_info_t only = FM_STRUCT_INIT(fm_row_layout_info_t);
   ASSERT_EQ(fm_sheet_get_row_layout_at(wb.handle, 0, 0U, &only), 0);
   EXPECT_EQ(only.row, 3U);
-  EXPECT_DOUBLE_EQ(only.height_pt, 22.0);
+  EXPECT_EQ(only.height_pt, 22.0);
 
   ASSERT_EQ(fm_sheet_set_row_height(wb.handle, 0, 3U, 3U, 0.0), 0);
 }
@@ -1203,7 +1203,7 @@ TEST(FormulonCApiSheetLayout, ColumnSettersRejectSpanPastTheGrid) {
   ASSERT_EQ(fm_sheet_get_column_layout_at(wb.handle, 0, 0U, &only), 0);
   EXPECT_EQ(only.first, 1U);
   EXPECT_EQ(only.last, 2U);
-  EXPECT_DOUBLE_EQ(only.width_chars, 14.0);
+  EXPECT_EQ(only.width_chars, 14.0);
 }
 
 // Same contract for `<row r="...">`.
@@ -1222,7 +1222,7 @@ TEST(FormulonCApiSheetLayout, RowSettersRejectRowPastTheGrid) {
   fm_row_layout_info_t only = FM_STRUCT_INIT(fm_row_layout_info_t);
   ASSERT_EQ(fm_sheet_get_row_layout_at(wb.handle, 0, 0U, &only), 0);
   EXPECT_EQ(only.row, 3U);
-  EXPECT_DOUBLE_EQ(only.height_pt, 22.0);
+  EXPECT_EQ(only.height_pt, 22.0);
 }
 
 // The grid bound is inclusive of its last coordinate; a check written with
@@ -1242,14 +1242,14 @@ TEST(FormulonCApiSheetLayout, LastGridCoordinateIsStillAccepted) {
   ASSERT_EQ(fm_sheet_get_column_layout_at(wb.handle, 0, 0U, &column), 0);
   EXPECT_EQ(column.first, kLastColumn);
   EXPECT_EQ(column.last, kLastColumn);
-  EXPECT_DOUBLE_EQ(column.width_chars, 11.0);
+  EXPECT_EQ(column.width_chars, 11.0);
   EXPECT_EQ(column.hidden, 1);
   EXPECT_EQ(column.outline_level, 2U);
 
   fm_row_layout_info_t row = FM_STRUCT_INIT(fm_row_layout_info_t);
   ASSERT_EQ(fm_sheet_get_row_layout_at(wb.handle, 0, 0U, &row), 0);
   EXPECT_EQ(row.row, kLastRow);
-  EXPECT_DOUBLE_EQ(row.height_pt, 33.0);
+  EXPECT_EQ(row.height_pt, 33.0);
   EXPECT_EQ(row.hidden, 1);
   EXPECT_EQ(row.outline_level, 2U);
 }
@@ -1318,7 +1318,7 @@ TEST(FormulonCApiSheetLayout, AutoRowHeightRefreshesTheCacheAndStaysAutomatic) {
   for (const fm_row_layout_info_t& r : {RowOverride(wb, 2U), ReloadedRowOverride(wb, 2U)}) {
     EXPECT_EQ(r.has_height_pt, 1);
     EXPECT_EQ(r.custom_height, 0);
-    EXPECT_DOUBLE_EQ(r.height_pt, 31.5);
+    EXPECT_EQ(r.height_pt, 31.5);
   }
   for (const fm_row_layout_info_t& r : {RowOverride(wb, 4U), ReloadedRowOverride(wb, 4U)}) {
     EXPECT_EQ(r.has_height_pt, 1);
@@ -1326,7 +1326,7 @@ TEST(FormulonCApiSheetLayout, AutoRowHeightRefreshesTheCacheAndStaysAutomatic) {
   }
   for (const fm_row_layout_info_t& r : {RowOverride(wb, 6U), ReloadedRowOverride(wb, 6U)}) {
     EXPECT_EQ(r.custom_height, 0);
-    EXPECT_DOUBLE_EQ(r.height_pt, 40.0);
+    EXPECT_EQ(r.height_pt, 40.0);
     EXPECT_EQ(r.has_xf_index, 1);
     EXPECT_EQ(r.xf_index, 1U);
     EXPECT_EQ(r.hidden, 1);
@@ -1408,11 +1408,11 @@ TEST(FormulonCApiSheetLayout, ClearColumnWidthSplitsSpanAndKeepsOtherState) {
   EXPECT_EQ(columns[0].first, 0U);
   EXPECT_EQ(columns[0].last, 0U);
   EXPECT_EQ(columns[0].has_width_chars, 1);
-  EXPECT_DOUBLE_EQ(columns[0].width_chars, 20.0);
+  EXPECT_EQ(columns[0].width_chars, 20.0);
   EXPECT_EQ(columns[1].first, 2U);
   EXPECT_EQ(columns[1].last, 2U);
   EXPECT_EQ(columns[1].has_width_chars, 0);
-  EXPECT_DOUBLE_EQ(columns[1].width_chars, 0.0);
+  EXPECT_EQ(columns[1].width_chars, 0.0);
   EXPECT_EQ(columns[1].hidden, 1);
   EXPECT_EQ(columns[1].outline_level, 3U);
   EXPECT_EQ(columns[2].first, 4U);
@@ -1443,7 +1443,7 @@ TEST(FormulonCApiSheetLayout, ClearColumnWidthKeepsColumnStyle) {
   EXPECT_EQ(columns[0].has_xf_index, 1);
   EXPECT_EQ(columns[0].xf_index, 1U);
   EXPECT_EQ(columns[1].has_width_chars, 1);
-  EXPECT_DOUBLE_EQ(columns[1].width_chars, 30.0);
+  EXPECT_EQ(columns[1].width_chars, 30.0);
 }
 
 TEST(FormulonCApiSheetLayout, ColumnStyleOverlayPreservesOtherAttributes) {
@@ -1502,7 +1502,7 @@ TEST(FormulonCApiSheetLayout, RowStyleUpsertAndClearPreserveOtherAttributes) {
   fm_row_layout_info_t row = FM_STRUCT_INIT(fm_row_layout_info_t);
   ASSERT_EQ(fm_sheet_get_row_layout_at(wb.handle, 0, 0U, &row), 0);
   EXPECT_EQ(row.row, 4U);
-  EXPECT_DOUBLE_EQ(row.height_pt, 22.0);
+  EXPECT_EQ(row.height_pt, 22.0);
   EXPECT_EQ(row.has_height_pt, 1);
   EXPECT_EQ(row.custom_height, 1);
   EXPECT_EQ(row.hidden, 1);
@@ -1556,7 +1556,7 @@ TEST(FormulonCApiSheetLayout, StyleOverridesSurviveSaveLoad) {
     fm_row_layout_info_t row = FM_STRUCT_INIT(fm_row_layout_info_t);
     ASSERT_EQ(fm_sheet_get_row_layout_at(reloaded.handle, 0, 0U, &row), 0);
     EXPECT_EQ(row.row, 3U);
-    EXPECT_DOUBLE_EQ(row.height_pt, 24.0);
+    EXPECT_EQ(row.height_pt, 24.0);
     EXPECT_EQ(row.has_height_pt, 1);
     EXPECT_EQ(row.has_xf_index, 1);
     EXPECT_EQ(row.xf_index, 1U);
@@ -1620,7 +1620,7 @@ TEST(FormulonCApiSheetLayout, ClearColumnWidthDropsEmptySpansAndIgnoresUncovered
   ASSERT_EQ(columns.size(), 1U);
   EXPECT_EQ(columns[0].first, 3U);
   EXPECT_EQ(columns[0].last, 4U);
-  EXPECT_DOUBLE_EQ(columns[0].width_chars, 14.0);
+  EXPECT_EQ(columns[0].width_chars, 14.0);
 }
 
 TEST(FormulonCApiSheetLayout, ClearColumnWidthRejectsBadArgumentsAndLeavesTheLayout) {
@@ -1637,7 +1637,7 @@ TEST(FormulonCApiSheetLayout, ClearColumnWidthRejectsBadArgumentsAndLeavesTheLay
   ASSERT_EQ(columns.size(), 1U);
   EXPECT_EQ(columns[0].first, 1U);
   EXPECT_EQ(columns[0].last, 2U);
-  EXPECT_DOUBLE_EQ(columns[0].width_chars, 14.0);
+  EXPECT_EQ(columns[0].width_chars, 14.0);
   EXPECT_EQ(fm_sheet_reset_column_width(wb.handle, 0, kLastColumn, kLastColumn), 0);
 }
 
@@ -1653,7 +1653,7 @@ TEST(FormulonCApiSheetLayout, ClearedColumnFollowsALaterSheetDefaultChange) {
   d.default_column_width_chars = 20.0;
   ASSERT_EQ(fm_sheet_update_format_defaults(wb.handle, 0, &d), 0);
 
-  EXPECT_DOUBLE_EQ(ColumnWidthPt(wb.handle, 0U), ColumnWidthPt(wb.handle, 1U));
+  EXPECT_EQ(ColumnWidthPt(wb.handle, 0U), ColumnWidthPt(wb.handle, 1U));
 }
 
 TEST(FormulonCApiSheetLayout, ClearColumnWidthSurvivesXlsxAndXlsbSaveLoad) {
@@ -1673,14 +1673,14 @@ TEST(FormulonCApiSheetLayout, ClearColumnWidthSurvivesXlsxAndXlsbSaveLoad) {
     ASSERT_EQ(columns.size(), 3U) << "format=" << format;
     EXPECT_EQ(columns[0].first, 0U);
     EXPECT_EQ(columns[0].has_width_chars, 1);
-    EXPECT_DOUBLE_EQ(columns[0].width_chars, 18.0);
+    EXPECT_EQ(columns[0].width_chars, 18.0);
     EXPECT_EQ(columns[1].first, 1U);
     EXPECT_EQ(columns[1].last, 1U);
     EXPECT_EQ(columns[1].has_width_chars, 0) << "format=" << format;
     EXPECT_EQ(columns[1].hidden, 1);
     EXPECT_EQ(columns[2].first, 3U);
     EXPECT_EQ(columns[2].has_width_chars, 1);
-    EXPECT_DOUBLE_EQ(columns[2].width_chars, 18.0);
+    EXPECT_EQ(columns[2].width_chars, 18.0);
   }
 }
 
@@ -1690,15 +1690,15 @@ TEST(FormulonCApiSheetLayout, EffectiveFormatDefaultsFollowTheStatedValues) {
   fm_sheet_format_defaults_t d = FM_STRUCT_INIT(fm_sheet_format_defaults_t);
   ASSERT_EQ(fm_sheet_get_format_defaults(wb.handle, 0, &d), 0);
   EXPECT_EQ(d.has_default_column_width_chars, 0);
-  EXPECT_DOUBLE_EQ(d.effective_default_column_width_chars, 2340.0 / 256.0);  // Base 8: 64 px, shown as 8.43.
-  EXPECT_DOUBLE_EQ(d.effective_default_row_height_pt, 15.0);                 // Calibri 11 on Windows.
+  EXPECT_EQ(d.effective_default_column_width_chars, 2340.0 / 256.0);  // Base 8: 64 px, shown as 8.43.
+  EXPECT_EQ(d.effective_default_row_height_pt, 15.0);                 // Calibri 11 on Windows.
 
   // zeroHeight hides rows without an explicit override, so the effective
   // layout baseline is zero even though the nominal default is retained.
   wb.handle->workbook().sheet(0).mutable_format_defaults().zero_height = true;
   ASSERT_EQ(fm_sheet_get_format_defaults(wb.handle, 0, &d), 0);
-  EXPECT_DOUBLE_EQ(d.effective_default_row_height_pt, 0.0);
-  EXPECT_DOUBLE_EQ(d.effective_visible_row_height_pt, 15.0);  // The row a shown row takes, whatever zeroHeight says.
+  EXPECT_EQ(d.effective_default_row_height_pt, 0.0);
+  EXPECT_EQ(d.effective_visible_row_height_pt, 15.0);  // The row a shown row takes, whatever zeroHeight says.
   wb.handle->workbook().sheet(0).mutable_format_defaults().zero_height = false;
 
   fm_sheet_format_defaults_patch_t next = FM_STRUCT_INIT(fm_sheet_format_defaults_patch_t);
@@ -1708,16 +1708,16 @@ TEST(FormulonCApiSheetLayout, EffectiveFormatDefaultsFollowTheStatedValues) {
   next.default_row_height_pt = 20.25;
   ASSERT_EQ(fm_sheet_update_format_defaults(wb.handle, 0, &next), 0);
   ASSERT_EQ(fm_sheet_get_format_defaults(wb.handle, 0, &d), 0);
-  EXPECT_DOUBLE_EQ(d.effective_default_column_width_chars, 12.5);
-  EXPECT_DOUBLE_EQ(d.effective_default_row_height_pt, 20.25);
-  EXPECT_DOUBLE_EQ(d.effective_visible_row_height_pt, 20.25);
+  EXPECT_EQ(d.effective_default_column_width_chars, 12.5);
+  EXPECT_EQ(d.effective_default_row_height_pt, 20.25);
+  EXPECT_EQ(d.effective_visible_row_height_pt, 20.25);
 
   next.default_column_width_chars_op = FM_PATCH_OP_CLEAR;
   next.default_row_height_pt_op = FM_PATCH_OP_CLEAR;
   ASSERT_EQ(fm_sheet_update_format_defaults(wb.handle, 0, &next), 0);
   ASSERT_EQ(fm_sheet_get_format_defaults(wb.handle, 0, &d), 0);
-  EXPECT_DOUBLE_EQ(d.effective_default_column_width_chars, 2340.0 / 256.0);  // Base 8: 64 px, shown as 8.43.
-  EXPECT_DOUBLE_EQ(d.effective_default_row_height_pt, 15.0);                 // Calibri 11 on Windows.
+  EXPECT_EQ(d.effective_default_column_width_chars, 2340.0 / 256.0);  // Base 8: 64 px, shown as 8.43.
+  EXPECT_EQ(d.effective_default_row_height_pt, 15.0);                 // Calibri 11 on Windows.
 }
 
 TEST(FormulonCApiSheetLayout, EffectiveDefaultRowHeightFollowsTheProfileNormalFont) {
@@ -1729,8 +1729,8 @@ TEST(FormulonCApiSheetLayout, EffectiveDefaultRowHeightFollowsTheProfileNormalFo
   ASSERT_EQ(fm_sheet_update_format_defaults(wb.handle, 0, &clear), 0);
   ASSERT_EQ(fm_sheet_get_format_defaults(wb.handle, 0, &d), 0);
   EXPECT_EQ(d.has_default_row_height_pt, 0);
-  EXPECT_DOUBLE_EQ(d.effective_default_row_height_pt, 18.75);  // 游ゴシック 11 on Windows.
-  EXPECT_DOUBLE_EQ(d.effective_visible_row_height_pt, 18.75);
+  EXPECT_EQ(d.effective_default_row_height_pt, 18.75);  // 游ゴシック 11 on Windows.
+  EXPECT_EQ(d.effective_visible_row_height_pt, 18.75);
 }
 
 TEST(FormulonCApiSheetLayout, SettingTheDefaultRowHeightSetsCustomHeightAndClearingResetsIt) {
@@ -1867,11 +1867,11 @@ TEST(FormulonCApiSheetLayout, ResetColumnXfIndexKeepsTheWidthAndResetRowXfIndexK
   ASSERT_EQ(fm_sheet_get_column_layout_at(wb.handle, 0, 0U, &col), 0);
   EXPECT_EQ(col.has_xf_index, 0);
   EXPECT_EQ(col.has_width_chars, 1);
-  EXPECT_DOUBLE_EQ(col.width_chars, 17.0);
+  EXPECT_EQ(col.width_chars, 17.0);
   const fm_row_layout_info_t row = RowOverride(wb, 2U);
   EXPECT_EQ(row.has_xf_index, 0);
   EXPECT_EQ(row.has_height_pt, 1);
-  EXPECT_DOUBLE_EQ(row.height_pt, 31.5);
+  EXPECT_EQ(row.height_pt, 31.5);
 }
 
 TEST(FormulonCApiSheetLayout, ResetRowHeightAndColumnWidthKeepHiddenAndOutline) {
@@ -1901,10 +1901,10 @@ TEST(FormulonCApiSheetLayout, ColumnWidthCharsAndRowHeightPtRoundTripThroughTheL
   ASSERT_EQ(fm_sheet_set_row_height(wb.handle, 0, 7U, 7U, 18.75), 0);
   fm_column_layout_info_t col = FM_STRUCT_INIT(fm_column_layout_info_t);
   ASSERT_EQ(fm_sheet_get_column_layout_at(wb.handle, 0, 0U, &col), 0);
-  EXPECT_DOUBLE_EQ(col.width_chars, 13.5);
+  EXPECT_EQ(col.width_chars, 13.5);
   EXPECT_EQ(col.collapsed, 0);
   const fm_row_layout_info_t row = RowOverride(wb, 7U);
-  EXPECT_DOUBLE_EQ(row.height_pt, 18.75);
+  EXPECT_EQ(row.height_pt, 18.75);
   EXPECT_EQ(row.custom_height, 1);
   EXPECT_EQ(row.collapsed, 0);
 }
@@ -1924,12 +1924,12 @@ TEST(FormulonCApiSheetLayout, FormatDefaultsUseUnitSuffixedFieldsAndReportEffect
   fm_sheet_format_defaults_t read = FM_STRUCT_INIT(fm_sheet_format_defaults_t);
   ASSERT_EQ(fm_sheet_get_format_defaults(wb.handle, 0, &read), 0);
   EXPECT_EQ(read.has_default_column_width_chars, 1);
-  EXPECT_DOUBLE_EQ(read.default_column_width_chars, 11.0);
+  EXPECT_EQ(read.default_column_width_chars, 11.0);
   EXPECT_EQ(read.has_default_row_height_pt, 1);
-  EXPECT_DOUBLE_EQ(read.default_row_height_pt, 19.5);
-  EXPECT_DOUBLE_EQ(read.base_column_width_chars, 9.0);
-  EXPECT_DOUBLE_EQ(read.effective_default_column_width_chars, 11.0);
-  EXPECT_DOUBLE_EQ(read.effective_default_row_height_pt, 19.5);
+  EXPECT_EQ(read.default_row_height_pt, 19.5);
+  EXPECT_EQ(read.base_column_width_chars, 9.0);
+  EXPECT_EQ(read.effective_default_column_width_chars, 11.0);
+  EXPECT_EQ(read.effective_default_row_height_pt, 19.5);
 }
 
 TEST(FormulonCApiSheetLayout, ZoomPctRoundTripsThroughTheView) {

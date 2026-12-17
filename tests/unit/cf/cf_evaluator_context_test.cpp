@@ -151,7 +151,7 @@ TEST(CFEvaluator, UncachedFormulaHelperKeepsTextResultInCallerArena) {
   const std::size_t used_after_text = harness.arena.bytes_used();
   Value number = helpers::parse_shift_evaluate("1+2", ctx);
   ASSERT_TRUE(number.is_number());
-  EXPECT_DOUBLE_EQ(number.as_number(), 3.0);
+  EXPECT_EQ(number.as_number(), 3.0);
   EXPECT_GE(harness.arena.bytes_used(), used_after_text);
   EXPECT_EQ(text.as_text(), "hello world");
 }

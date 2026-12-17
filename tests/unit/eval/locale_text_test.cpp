@@ -377,7 +377,7 @@ TEST(LocaleNumberInput, SpaceGroupCapsTheMixedFractionNumerator) {
   double v = 0.0;
   const ScopedEvalProfile scope(mac_profile(ExcelLocale::kFrFR));
   ASSERT_TRUE(parse_excel_number("1 12/345", &v));
-  EXPECT_DOUBLE_EQ(v, 1.0 + 12.0 / 345.0);
+  EXPECT_EQ(v, 1.0 + 12.0 / 345.0);
   EXPECT_FALSE(parse_excel_number("1 100/1", &v));
 }
 

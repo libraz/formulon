@@ -144,7 +144,7 @@ TEST(XlsbPivotFixture, PivotPartsDecodeIntoTheModel) {
     ASSERT_TRUE(record.cells[2].is_number());
     amount_total += record.cells[2].as_number();
   }
-  EXPECT_DOUBLE_EQ(amount_total, kExcelGrandTotal) << "the decoded records do not sum to Excel's grand total";
+  EXPECT_EQ(amount_total, kExcelGrandTotal) << "the decoded records do not sum to Excel's grand total";
 
   // `pivotTable1.bin`: Region down the rows, Qtr across the columns, one
   // summed measure, anchored on the E1:H6 rectangle Excel wrote.
@@ -184,15 +184,15 @@ TEST(XlsbPivotFixture, CachedCellValuesCarryTheExcelGetPivotDataResults) {
 
   const Value single = sheet.resolve_cell_value(kProbeRowSingleField, kProbeCol);
   ASSERT_TRUE(single.is_number()) << "E12 lost Excel's cached value";
-  EXPECT_DOUBLE_EQ(single.as_number(), kExcelSingleField);
+  EXPECT_EQ(single.as_number(), kExcelSingleField);
 
   const Value total = sheet.resolve_cell_value(kProbeRowGrandTotal, kProbeCol);
   ASSERT_TRUE(total.is_number()) << "E13 lost Excel's cached value";
-  EXPECT_DOUBLE_EQ(total.as_number(), kExcelGrandTotal);
+  EXPECT_EQ(total.as_number(), kExcelGrandTotal);
 
   const Value pair = sheet.resolve_cell_value(kProbeRowTwoFields, kProbeCol);
   ASSERT_TRUE(pair.is_number()) << "E14 lost Excel's cached value";
-  EXPECT_DOUBLE_EQ(pair.as_number(), kExcelTwoFields);
+  EXPECT_EQ(pair.as_number(), kExcelTwoFields);
 }
 
 // The pivot's rendered grid is ordinary cached cell content, so it
@@ -206,7 +206,7 @@ TEST(XlsbPivotFixture, RenderedPivotGridSurvivesAsPlainCells) {
   // H6 is the pivot's grand total (総計 row, 総計 column).
   const Value grand = sheet.resolve_cell_value(5U, 7U);
   ASSERT_TRUE(grand.is_number());
-  EXPECT_DOUBLE_EQ(grand.as_number(), kExcelGrandTotal);
+  EXPECT_EQ(grand.as_number(), kExcelGrandTotal);
 }
 
 // ---------------------------------------------------------------------------
@@ -232,7 +232,7 @@ TEST(XlsbPivotFixture, RecalcReproducesTheExcelGetPivotDataAnswers) {
   for (const Probe& probe : kProbes) {
     const Value after = wb.sheet(0).resolve_cell_value(probe.row, kProbeCol);
     ASSERT_TRUE(after.is_number()) << "row " << probe.row << ": the pivot lookup did not produce a number";
-    EXPECT_DOUBLE_EQ(after.as_number(), probe.excel_answer) << "row " << probe.row;
+    EXPECT_EQ(after.as_number(), probe.excel_answer) << "row " << probe.row;
   }
 }
 
@@ -251,7 +251,7 @@ TEST(XlsbPivotFixture, TheMeasureResolvesByDisplayNameAndBySourceColumn) {
 
   const Value by_display = wb.sheet(0).resolve_cell_value(kProbeRowGrandTotal, kProbeCol);
   ASSERT_TRUE(by_display.is_number()) << "the display-name spelling did not resolve";
-  EXPECT_DOUBLE_EQ(by_display.as_number(), kExcelGrandTotal);
+  EXPECT_EQ(by_display.as_number(), kExcelGrandTotal);
 }
 
 // ---------------------------------------------------------------------------
@@ -419,7 +419,7 @@ TEST(XlsbPivotFixture, InlineRecordDatesMatchTheXlsxTwin) {
       const bool x_date = c < x_records[r].cell_is_date.size() && x_records[r].cell_is_date[c];
       const bool b_date = c < b_records[r].cell_is_date.size() && b_records[r].cell_is_date[c];
       EXPECT_EQ(b_date, x_date);
-      EXPECT_DOUBLE_EQ(b_records[r].cells[c].as_number(), x_records[r].cells[c].as_number());
+      EXPECT_EQ(b_records[r].cells[c].as_number(), x_records[r].cells[c].as_number());
       dates += x_date ? 1U : 0U;
     }
   }

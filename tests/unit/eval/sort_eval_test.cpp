@@ -66,10 +66,10 @@ TEST(BuiltinsSort, AscendingNumbers) {
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), 4U);
   ASSERT_EQ(v.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[2].as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[3].as_number(), 4.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 1.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 2.0);
+  EXPECT_EQ(v.as_array_cells()[2].as_number(), 3.0);
+  EXPECT_EQ(v.as_array_cells()[3].as_number(), 4.0);
 }
 
 TEST(BuiltinsSort, DescendingNumbers) {
@@ -89,10 +89,10 @@ TEST(BuiltinsSort, DescendingNumbers) {
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), 4U);
   ASSERT_EQ(v.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 4.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[2].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[3].as_number(), 1.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 4.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 3.0);
+  EXPECT_EQ(v.as_array_cells()[2].as_number(), 2.0);
+  EXPECT_EQ(v.as_array_cells()[3].as_number(), 1.0);
 }
 
 TEST(BuiltinsSort, OmittedSortIndexUsesDefaultForDescendingOrder) {
@@ -107,9 +107,9 @@ TEST(BuiltinsSort, OmittedSortIndexUsesDefaultForDescendingOrder) {
   Arena eval_arena;
   const Value v = EvalUnder("=SORT(A1:A3,,-1)", &parse_arena, &eval_arena, ctx);
   ASSERT_TRUE(v.is_array());
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[2].as_number(), 1.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 3.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 2.0);
+  EXPECT_EQ(v.as_array_cells()[2].as_number(), 1.0);
 }
 
 TEST(BuiltinsSort, OmittedSortOrderUsesDefaultWithByColumn) {
@@ -128,10 +128,10 @@ TEST(BuiltinsSort, OmittedSortOrderUsesDefaultWithByColumn) {
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), 2U);
   ASSERT_EQ(v.as_array_cols(), 2U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[2].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[3].as_number(), 1.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 1.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 2.0);
+  EXPECT_EQ(v.as_array_cells()[2].as_number(), 2.0);
+  EXPECT_EQ(v.as_array_cells()[3].as_number(), 1.0);
 }
 
 TEST(BuiltinsSort, TextCaseInsensitiveLex) {
@@ -183,7 +183,7 @@ TEST(BuiltinsSort, MixedKindExcelOrder) {
   const Value* cells = v.as_array_cells();
   // Number first.
   EXPECT_TRUE(cells[0].is_number());
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 5.0);
+  EXPECT_EQ(cells[0].as_number(), 5.0);
   // Then Text.
   EXPECT_TRUE(cells[1].is_text());
   EXPECT_EQ(cells[1].as_text(), "apple");
@@ -222,13 +222,13 @@ TEST(BuiltinsSort, MultiColumnSortByIndex2) {
   ASSERT_EQ(v.as_array_cols(), 2U);
   const Value* cells = v.as_array_cells();
   EXPECT_EQ(cells[0].as_text(), "b");
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 1.0);
+  EXPECT_EQ(cells[1].as_number(), 1.0);
   EXPECT_EQ(cells[2].as_text(), "d");
-  EXPECT_DOUBLE_EQ(cells[3].as_number(), 2.0);
+  EXPECT_EQ(cells[3].as_number(), 2.0);
   EXPECT_EQ(cells[4].as_text(), "a");
-  EXPECT_DOUBLE_EQ(cells[5].as_number(), 3.0);
+  EXPECT_EQ(cells[5].as_number(), 3.0);
   EXPECT_EQ(cells[6].as_text(), "c");
-  EXPECT_DOUBLE_EQ(cells[7].as_number(), 4.0);
+  EXPECT_EQ(cells[7].as_number(), 4.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -258,14 +258,14 @@ TEST(BuiltinsSort, ByColTrueSortsColumnsByRowKey) {
   ASSERT_EQ(v.as_array_rows(), 2U);
   ASSERT_EQ(v.as_array_cols(), 4U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(cells[2].as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(cells[3].as_number(), 4.0);
-  EXPECT_DOUBLE_EQ(cells[4].as_number(), 10.0);
-  EXPECT_DOUBLE_EQ(cells[5].as_number(), 20.0);
-  EXPECT_DOUBLE_EQ(cells[6].as_number(), 30.0);
-  EXPECT_DOUBLE_EQ(cells[7].as_number(), 40.0);
+  EXPECT_EQ(cells[0].as_number(), 1.0);
+  EXPECT_EQ(cells[1].as_number(), 2.0);
+  EXPECT_EQ(cells[2].as_number(), 3.0);
+  EXPECT_EQ(cells[3].as_number(), 4.0);
+  EXPECT_EQ(cells[4].as_number(), 10.0);
+  EXPECT_EQ(cells[5].as_number(), 20.0);
+  EXPECT_EQ(cells[6].as_number(), 30.0);
+  EXPECT_EQ(cells[7].as_number(), 40.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -295,9 +295,9 @@ TEST(BuiltinsSort, CrossKindOrderingFollowsExcelRanks) {
   ASSERT_EQ(v.as_array_rows(), 8U);
   const Value* cells = v.as_array_cells();
   EXPECT_TRUE(cells[0].is_number());
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 1.0);
+  EXPECT_EQ(cells[0].as_number(), 1.0);
   EXPECT_TRUE(cells[1].is_number());
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 2.0);
+  EXPECT_EQ(cells[1].as_number(), 2.0);
   EXPECT_TRUE(cells[2].is_text());
   EXPECT_EQ(cells[2].as_text(), "a");
   EXPECT_TRUE(cells[3].is_text());
@@ -309,7 +309,7 @@ TEST(BuiltinsSort, CrossKindOrderingFollowsExcelRanks) {
   EXPECT_TRUE(cells[6].is_error());
   EXPECT_EQ(cells[6].as_error(), ErrorCode::NA);
   ASSERT_TRUE(cells[7].is_number());
-  EXPECT_DOUBLE_EQ(cells[7].as_number(), 0.0);
+  EXPECT_EQ(cells[7].as_number(), 0.0);
 }
 
 TEST(BuiltinsSort, BlanksStayLastInDescending) {
@@ -329,11 +329,11 @@ TEST(BuiltinsSort, BlanksStayLastInDescending) {
   const Value v = EvalUnder("=SORT(A1:A4, 1, -1)", &parse_arena, &eval_arena, ctx);
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), 4U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[2].as_number(), 1.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 3.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 2.0);
+  EXPECT_EQ(v.as_array_cells()[2].as_number(), 1.0);
   ASSERT_TRUE(v.as_array_cells()[3].is_number());
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[3].as_number(), 0.0);
+  EXPECT_EQ(v.as_array_cells()[3].as_number(), 0.0);
 }
 
 TEST(BuiltinsSort, RawRangeBlankProjectsAfterSortAndCountsAsValueArrayNested) {
@@ -350,21 +350,21 @@ TEST(BuiltinsSort, RawRangeBlankProjectsAfterSortAndCountsAsValueArrayNested) {
   ASSERT_TRUE(direct.is_array());
   ASSERT_EQ(direct.as_array_rows(), 3U);
   ASSERT_EQ(direct.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(direct.as_array_cells()[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(direct.as_array_cells()[1].as_number(), 2.0);
+  EXPECT_EQ(direct.as_array_cells()[0].as_number(), 1.0);
+  EXPECT_EQ(direct.as_array_cells()[1].as_number(), 2.0);
   ASSERT_TRUE(direct.as_array_cells()[2].is_number());
-  EXPECT_DOUBLE_EQ(direct.as_array_cells()[2].as_number(), 0.0);
+  EXPECT_EQ(direct.as_array_cells()[2].as_number(), 0.0);
 
   parse_arena.reset();
   eval_arena.reset();
   const Value count = EvalUnder("=COUNT(SORT(A1:A3))", &parse_arena, &eval_arena, ctx);
   ASSERT_TRUE(count.is_number());
-  EXPECT_DOUBLE_EQ(count.as_number(), 2.0);
+  EXPECT_EQ(count.as_number(), 2.0);
   parse_arena.reset();
   eval_arena.reset();
   const Value counta = EvalUnder("=COUNTA(SORT(A1:A3))", &parse_arena, &eval_arena, ctx);
   ASSERT_TRUE(counta.is_number());
-  EXPECT_DOUBLE_EQ(counta.as_number(), 3.0);
+  EXPECT_EQ(counta.as_number(), 3.0);
 }
 
 TEST(BuiltinsSort, SortTrimRangePreservesRawBlankProjection) {
@@ -380,27 +380,27 @@ TEST(BuiltinsSort, SortTrimRangePreservesRawBlankProjection) {
   ASSERT_TRUE(direct.is_array());
   ASSERT_EQ(direct.as_array_rows(), 3U);
   ASSERT_EQ(direct.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(direct.as_array_cells()[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(direct.as_array_cells()[1].as_number(), 2.0);
+  EXPECT_EQ(direct.as_array_cells()[0].as_number(), 1.0);
+  EXPECT_EQ(direct.as_array_cells()[1].as_number(), 2.0);
   ASSERT_TRUE(direct.as_array_cells()[2].is_number());
-  EXPECT_DOUBLE_EQ(direct.as_array_cells()[2].as_number(), 0.0);
+  EXPECT_EQ(direct.as_array_cells()[2].as_number(), 0.0);
 
   parse_arena.reset();
   eval_arena.reset();
   const Value raw_counta = EvalUnder("=COUNTA(TRIMRANGE(A1:A3))", &parse_arena, &eval_arena, ctx);
   ASSERT_TRUE(raw_counta.is_number());
-  EXPECT_DOUBLE_EQ(raw_counta.as_number(), 2.0);
+  EXPECT_EQ(raw_counta.as_number(), 2.0);
 
   parse_arena.reset();
   eval_arena.reset();
   const Value count = EvalUnder("=COUNT(SORT(TRIMRANGE(A1:A3)))", &parse_arena, &eval_arena, ctx);
   ASSERT_TRUE(count.is_number());
-  EXPECT_DOUBLE_EQ(count.as_number(), 2.0);
+  EXPECT_EQ(count.as_number(), 2.0);
   parse_arena.reset();
   eval_arena.reset();
   const Value counta = EvalUnder("=COUNTA(SORT(TRIMRANGE(A1:A3)))", &parse_arena, &eval_arena, ctx);
   ASSERT_TRUE(counta.is_number());
-  EXPECT_DOUBLE_EQ(counta.as_number(), 3.0);
+  EXPECT_EQ(counta.as_number(), 3.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -424,9 +424,9 @@ TEST(BuiltinsSort, ErrorCellsParticipateInOrdering) {
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), 3U);
   EXPECT_TRUE(v.as_array_cells()[0].is_number());
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 1.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 1.0);
   EXPECT_TRUE(v.as_array_cells()[1].is_number());
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 2.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 2.0);
   EXPECT_TRUE(v.as_array_cells()[2].is_error());
   EXPECT_EQ(v.as_array_cells()[2].as_error(), ErrorCode::NA);
 }
@@ -546,13 +546,13 @@ TEST(BuiltinsSort, StableSortPreservesEqualKeyOrder) {
   ASSERT_EQ(v.as_array_rows(), 4U);
   ASSERT_EQ(v.as_array_cols(), 2U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 1.0);
+  EXPECT_EQ(cells[0].as_number(), 1.0);
   EXPECT_EQ(cells[1].as_text(), "d");
-  EXPECT_DOUBLE_EQ(cells[2].as_number(), 3.0);
+  EXPECT_EQ(cells[2].as_number(), 3.0);
   EXPECT_EQ(cells[3].as_text(), "b");
-  EXPECT_DOUBLE_EQ(cells[4].as_number(), 5.0);
+  EXPECT_EQ(cells[4].as_number(), 5.0);
   EXPECT_EQ(cells[5].as_text(), "a");
-  EXPECT_DOUBLE_EQ(cells[6].as_number(), 5.0);
+  EXPECT_EQ(cells[6].as_number(), 5.0);
   EXPECT_EQ(cells[7].as_text(), "c");
 }
 
@@ -577,8 +577,8 @@ TEST(BuiltinsSort, AdmitsResultPastTheConjuredArrayCeiling) {
   EXPECT_EQ(v.as_array_rows(), 550000U);
   EXPECT_EQ(v.as_array_cols(), 2U);
   // Blanks sink to the end, so the two populated rows lead in sorted order.
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[2].as_number(), 2.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 1.0);
+  EXPECT_EQ(v.as_array_cells()[2].as_number(), 2.0);
 }
 
 // ---------------------------------------------------------------------------

@@ -220,7 +220,7 @@ TEST(TreeWalkerArith, RootCancellationSnapsEachArrayCell) {
   const Value v = EvalSource("={0.5;1}-0.4-0.1");
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(v.as_array()->cells[0].as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(v.as_array()->cells[1].as_number(), 0.5);
+  EXPECT_EQ(v.as_array()->cells[1].as_number(), 0.5);
   // A 1x1 array result: the cell shows its only element.
   const Value one = EvalSource("={0.5}*1-0.4-0.1");
   ASSERT_TRUE(one.is_array()) << one.debug_to_string();
@@ -854,9 +854,9 @@ TEST(TreeWalkerRanges, WholeColumnAndRowAggregatesIncludeSpillPhantoms) {
   ASSERT_TRUE(sum_col.is_number());
   ASSERT_TRUE(count_col.is_number());
   ASSERT_TRUE(sum_row.is_number());
-  EXPECT_DOUBLE_EQ(sum_col.as_number(), 15.0);
-  EXPECT_DOUBLE_EQ(count_col.as_number(), 5.0);
-  EXPECT_DOUBLE_EQ(sum_row.as_number(), 2.0);
+  EXPECT_EQ(sum_col.as_number(), 15.0);
+  EXPECT_EQ(count_col.as_number(), 5.0);
+  EXPECT_EQ(sum_row.as_number(), 2.0);
 }
 
 TEST(TreeWalkerRanges, PhantomOnlyWholeColumnUsesSpillRectangleExtent) {
@@ -869,8 +869,8 @@ TEST(TreeWalkerRanges, PhantomOnlyWholeColumnUsesSpillRectangleExtent) {
   const Value count = EvalInSheet(sheet, "=COUNT(B:B)");
   ASSERT_TRUE(sum.is_number());
   ASSERT_TRUE(count.is_number());
-  EXPECT_DOUBLE_EQ(sum.as_number(), 12.0);
-  EXPECT_DOUBLE_EQ(count.as_number(), 3.0);
+  EXPECT_EQ(sum.as_number(), 12.0);
+  EXPECT_EQ(count.as_number(), 3.0);
 }
 
 TEST(TreeWalkerRanges, ThreeDWholeColumnAggregatesSpillPhantomsOnEverySheet) {
@@ -896,7 +896,7 @@ TEST(TreeWalkerRanges, ThreeDWholeColumnAggregatesSpillPhantomsOnEverySheet) {
   const EvalContext ctx(wb, wb.sheet(0), state);
   const Value sum = evaluate(*root, eval_arena, default_registry(), ctx);
   ASSERT_TRUE(sum.is_number());
-  EXPECT_DOUBLE_EQ(sum.as_number(), 90.0);
+  EXPECT_EQ(sum.as_number(), 90.0);
 }
 
 TEST(TreeWalkerRanges, MultiColumnWholeRangeSums) {

@@ -254,8 +254,8 @@ TEST(StylesReader, NonFiniteFontSizeAndTintKeepTheirDefaults) {
     auto result_or = read_styles(Bytes(xml));
     ASSERT_TRUE(static_cast<bool>(result_or)) << spelling << ": " << result_or.error().message;
     ASSERT_EQ(result_or.value().fonts.size(), 1U) << spelling;
-    EXPECT_DOUBLE_EQ(result_or.value().fonts[0].size, 11.0) << spelling;
-    EXPECT_DOUBLE_EQ(result_or.value().fonts[0].color.tint, 0.0) << spelling;
+    EXPECT_EQ(result_or.value().fonts[0].size, 11.0) << spelling;
+    EXPECT_EQ(result_or.value().fonts[0].color.tint, 0.0) << spelling;
   }
 }
 
@@ -271,7 +271,7 @@ TEST(StylesReader, NegativeTintIsKeptButNegativeFontSizeIsNot) {
   ASSERT_EQ(result_or.value().fonts.size(), 1U);
   // ECMA-376 bounds `tint` to [-1.0, 1.0]; a darkening tint is ordinary.
   EXPECT_EQ(result_or.value().fonts[0].color.tint, -8191.0 / 32767.0);
-  EXPECT_DOUBLE_EQ(result_or.value().fonts[0].size, 11.0);
+  EXPECT_EQ(result_or.value().fonts[0].size, 11.0);
 }
 
 TEST(StylesReader, ReadsColorSelectorsWithoutResolvingArgb) {
@@ -423,7 +423,7 @@ TEST(StylesReader, ReadsFontFields) {
   ASSERT_TRUE(static_cast<bool>(result_or));
   ASSERT_EQ(result_or.value().fonts.size(), 2U);
   EXPECT_EQ(result_or.value().fonts[0].name, "Calibri");
-  EXPECT_FLOAT_EQ(static_cast<float>(result_or.value().fonts[0].size), 11.0F);
+  EXPECT_EQ(static_cast<float>(result_or.value().fonts[0].size), 11.0F);
   EXPECT_FALSE(result_or.value().fonts[0].bold);
   EXPECT_TRUE(result_or.value().fonts[1].bold);
   EXPECT_TRUE(result_or.value().fonts[1].italic);

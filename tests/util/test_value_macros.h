@@ -19,14 +19,13 @@
 
 #include "value.h"
 
-// Asserts `v` is a Number and its payload equals `expected` under the
-// `EXPECT_DOUBLE_EQ` (4-ULP) tolerance. Use the `_NEAR` variant for
-// tests that need a custom tolerance.
+// Asserts `v` is a Number whose payload equals `expected` exactly. Use the
+// `_NEAR` variant for tests that need a custom tolerance.
 #define EXPECT_VALUE_NUMBER(v, expected)                                            \
   do {                                                                              \
     const ::formulon::Value& _v = (v);                                              \
     ASSERT_TRUE(_v.is_number()) << "expected Number, got " << _v.debug_to_string(); \
-    EXPECT_DOUBLE_EQ(_v.as_number(), (expected));                                   \
+    EXPECT_EQ(_v.as_number(), (expected));                                          \
   } while (0)
 
 // Like `EXPECT_VALUE_NUMBER` but with caller-supplied absolute

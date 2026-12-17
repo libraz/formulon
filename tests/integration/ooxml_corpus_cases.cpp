@@ -354,7 +354,7 @@ void AssertSingleLiteral(const Workbook& wb) {
   const Cell* a1 = CellAt(wb, 0U, 0U, 0U);
   ASSERT_NE(a1, nullptr);
   ASSERT_TRUE(a1->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(a1->cached_value.as_number(), 123.5);
+  EXPECT_EQ(a1->cached_value.as_number(), 123.5);
 }
 
 void AssertLiteralsAllKinds(const Workbook& wb) {
@@ -362,7 +362,7 @@ void AssertLiteralsAllKinds(const Workbook& wb) {
   const Cell* a1 = CellAt(wb, 0U, 0U, 0U);
   ASSERT_NE(a1, nullptr);
   ASSERT_TRUE(a1->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(a1->cached_value.as_number(), 42.0);
+  EXPECT_EQ(a1->cached_value.as_number(), 42.0);
 
   const Cell* a2 = CellAt(wb, 0U, 1U, 0U);
   ASSERT_NE(a2, nullptr);
@@ -398,15 +398,15 @@ void AssertArithmetic(const Workbook& wb) {
   ASSERT_NE(b5, nullptr);
   ASSERT_NE(b7, nullptr);
   ASSERT_TRUE(b1->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(b1->cached_value.as_number(), 13.0);
+  EXPECT_EQ(b1->cached_value.as_number(), 13.0);
   ASSERT_TRUE(b2->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(b2->cached_value.as_number(), 7.0);
+  EXPECT_EQ(b2->cached_value.as_number(), 7.0);
   ASSERT_TRUE(b3->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(b3->cached_value.as_number(), 30.0);
+  EXPECT_EQ(b3->cached_value.as_number(), 30.0);
   ASSERT_TRUE(b5->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(b5->cached_value.as_number(), 1000.0);
+  EXPECT_EQ(b5->cached_value.as_number(), 1000.0);
   ASSERT_TRUE(b7->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(b7->cached_value.as_number(), -10.0);
+  EXPECT_EQ(b7->cached_value.as_number(), -10.0);
 }
 
 void AssertCrossSheet(const Workbook& wb) {
@@ -416,7 +416,7 @@ void AssertCrossSheet(const Workbook& wb) {
   const Cell* a1 = CellAt(wb, 0U, 0U, 0U);
   ASSERT_NE(a1, nullptr);
   ASSERT_TRUE(a1->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(a1->cached_value.as_number(), 99.0);
+  EXPECT_EQ(a1->cached_value.as_number(), 99.0);
 }
 
 void AssertMultiSheetIndependent(const Workbook& wb) {
@@ -431,11 +431,11 @@ void AssertMultiSheetIndependent(const Workbook& wb) {
   ASSERT_NE(south_b1, nullptr);
   ASSERT_NE(east_b1, nullptr);
   ASSERT_TRUE(north_b1->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(north_b1->cached_value.as_number(), 2.0);
+  EXPECT_EQ(north_b1->cached_value.as_number(), 2.0);
   ASSERT_TRUE(south_b1->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(south_b1->cached_value.as_number(), 4.0);
+  EXPECT_EQ(south_b1->cached_value.as_number(), 4.0);
   ASSERT_TRUE(east_b1->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(east_b1->cached_value.as_number(), 2.0);
+  EXPECT_EQ(east_b1->cached_value.as_number(), 2.0);
 }
 
 void AssertUnicodeSheetNames(const Workbook& wb) {
@@ -473,15 +473,15 @@ void AssertRangeAggregates(const Workbook& wb) {
   ASSERT_NE(mx, nullptr);
   ASSERT_NE(cnt, nullptr);
   ASSERT_TRUE(sum->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(sum->cached_value.as_number(), 55.0);
+  EXPECT_EQ(sum->cached_value.as_number(), 55.0);
   ASSERT_TRUE(avg->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(avg->cached_value.as_number(), 5.5);
+  EXPECT_EQ(avg->cached_value.as_number(), 5.5);
   ASSERT_TRUE(mn->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(mn->cached_value.as_number(), 1.0);
+  EXPECT_EQ(mn->cached_value.as_number(), 1.0);
   ASSERT_TRUE(mx->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(mx->cached_value.as_number(), 10.0);
+  EXPECT_EQ(mx->cached_value.as_number(), 10.0);
   ASSERT_TRUE(cnt->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(cnt->cached_value.as_number(), 10.0);
+  EXPECT_EQ(cnt->cached_value.as_number(), 10.0);
 }
 
 void AssertVolatileNowToday(const Workbook& wb) {
@@ -552,7 +552,7 @@ void AssertNestedFunctionCalls(const Workbook& wb) {
   // Formula text round-trips verbatim; cached value resolves to A2=3.
   EXPECT_EQ(b1->formula_text, "=IF(AND(OR(A1>0,A2<0),A3=8),IF(A1+A2>A3,A1,A2),0)");
   ASSERT_TRUE(b1->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(b1->cached_value.as_number(), 3.0);
+  EXPECT_EQ(b1->cached_value.as_number(), 3.0);
 }
 
 void AssertLargeGrid(const Workbook& wb) {
@@ -568,7 +568,7 @@ void AssertLargeGrid(const Workbook& wb) {
   const Cell* t25 = CellAt(wb, 0U, 24U, 19U);
   ASSERT_NE(t25, nullptr);
   ASSERT_TRUE(t25->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(t25->cached_value.as_number(), 499.0);
+  EXPECT_EQ(t25->cached_value.as_number(), 499.0);
 }
 
 void AssertPassthroughTheme(const Workbook& wb) {

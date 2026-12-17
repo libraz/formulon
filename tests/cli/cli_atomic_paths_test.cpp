@@ -42,7 +42,7 @@ TEST(FormulonCli, RecalcInPlaceOverwritesSamePathAndLeavesNoTemp) {
   fm_value_t v{};
   ASSERT_EQ(fm_sheet_get_value(wb, 0, 0, 1, &v), 0);
   EXPECT_EQ(v.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(v.u.number, 8.0);
+  EXPECT_EQ(v.u.number, 8.0);
   fm_workbook_destroy(wb);
 }
 
@@ -280,7 +280,7 @@ TEST(FormulonCli, RecalcOptionTerminatorAcceptsDashLeadingRelativePaths) {
   fm_value_t value{};
   ASSERT_EQ(fm_sheet_get_value(wb, 0U, 0U, 1U, &value), 0);
   EXPECT_EQ(value.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(value.u.number, 8.0);
+  EXPECT_EQ(value.u.number, 8.0);
   fm_workbook_destroy(wb);
 }
 
@@ -319,7 +319,7 @@ TEST(FormulonCli, RecalcAcceptsDoubleDashAsOutputPathValue) {
   fm_value_t value{};
   ASSERT_EQ(fm_sheet_get_value(wb, 0U, 0U, 1U, &value), 0);
   EXPECT_EQ(value.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(value.u.number, 8.0);
+  EXPECT_EQ(value.u.number, 8.0);
   fm_workbook_destroy(wb);
 }
 

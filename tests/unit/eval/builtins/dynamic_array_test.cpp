@@ -137,9 +137,9 @@ TEST(BuiltinsDynamicArray, Sequence_FractionalStartStep) {
       CallSequence(arena, {Value::number(3.0), Value::number(1.0), Value::number(0.5), Value::number(0.25)});
   ASSERT_TRUE(v.is_array());
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 0.5);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 0.75);
-  EXPECT_DOUBLE_EQ(cells[2].as_number(), 1.0);
+  EXPECT_EQ(cells[0].as_number(), 0.5);
+  EXPECT_EQ(cells[1].as_number(), 0.75);
+  EXPECT_EQ(cells[2].as_number(), 1.0);
 }
 
 TEST(BuiltinsDynamicArray, Sequence_NonIntegerRowsTruncates) {
@@ -264,7 +264,7 @@ TEST(SpillPipeline, MacHostSequenceCommitsThreeByOne) {
   Arena eval_arena;
   const EvalResult r = EvalAndDispatch("=SEQUENCE(3)", &parse_arena, &eval_arena, ctx);
   ASSERT_TRUE(r.value.is_number());
-  EXPECT_DOUBLE_EQ(r.value.as_number(), 1.0);
+  EXPECT_EQ(r.value.as_number(), 1.0);
 
   const SpillRegion* region = sheet.spill_region_at_anchor(0U, 0U);
   ASSERT_NE(region, nullptr);
@@ -294,7 +294,7 @@ TEST(SpillPipeline, MacHostSequenceCommitsTwoByThreeGrid) {
   Arena eval_arena;
   const EvalResult r = EvalAndDispatch("=SEQUENCE(2,3)", &parse_arena, &eval_arena, ctx);
   ASSERT_TRUE(r.value.is_number());
-  EXPECT_DOUBLE_EQ(r.value.as_number(), 1.0);
+  EXPECT_EQ(r.value.as_number(), 1.0);
 
   const SpillRegion* region = sheet.spill_region_at_anchor(0U, 0U);
   ASSERT_NE(region, nullptr);
@@ -331,7 +331,7 @@ TEST(SpillPipeline, MacHostSequenceCollisionEmitsSpillError) {
   const Cell* literal = sheet.cell_at(1U, 0U);
   ASSERT_NE(literal, nullptr);
   ASSERT_TRUE(literal->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(literal->cached_value.as_number(), 99.0);
+  EXPECT_EQ(literal->cached_value.as_number(), 99.0);
 }
 
 TEST(SpillPipeline, MacHostPostSpillCellReadObservesPhantom) {
@@ -366,7 +366,7 @@ TEST(SpillPipeline, MacHostPostSpillCellReadObservesPhantom) {
   ASSERT_NE(root, nullptr);
   const Value out = evaluate(*root, eval_arena, default_registry(), c1_ctx);
   ASSERT_TRUE(out.is_number());
-  EXPECT_DOUBLE_EQ(out.as_number(), 2.0);
+  EXPECT_EQ(out.as_number(), 2.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -457,14 +457,14 @@ TEST(BuiltinsTranspose, BlankReferenceCellsBecomeOccupiedArrayCells) {
   Arena eval_arena;
   const Value transposed = EvalNoDispatch("=COUNTA(TRANSPOSE(A1:D1))", &parse_arena, &eval_arena, ctx);
   ASSERT_TRUE(transposed.is_number());
-  EXPECT_DOUBLE_EQ(transposed.as_number(), 4.0);
+  EXPECT_EQ(transposed.as_number(), 4.0);
 
   Arena filter_parse_arena;
   Arena filter_eval_arena;
   const Value filtered =
       EvalNoDispatch("=COUNTA(FILTER(A1:D1,{1,1,1,1}))", &filter_parse_arena, &filter_eval_arena, ctx);
   ASSERT_TRUE(filtered.is_number());
-  EXPECT_DOUBLE_EQ(transposed.as_number(), filtered.as_number());
+  EXPECT_EQ(transposed.as_number(), filtered.as_number());
 }
 
 TEST(BuiltinsTranspose, BlankReferenceCellsStayBlankThroughTranspose) {
@@ -480,13 +480,13 @@ TEST(BuiltinsTranspose, BlankReferenceCellsStayBlankThroughTranspose) {
   Arena eval_arena;
   const Value counted = EvalNoDispatch("=COUNT(TRANSPOSE(A1:D1))", &parse_arena, &eval_arena, ctx);
   ASSERT_TRUE(counted.is_number());
-  EXPECT_DOUBLE_EQ(counted.as_number(), 0.0);
+  EXPECT_EQ(counted.as_number(), 0.0);
 
   Arena sum_parse_arena;
   Arena sum_eval_arena;
   const Value summed = EvalNoDispatch("=SUM(TRANSPOSE(A1:D1))", &sum_parse_arena, &sum_eval_arena, ctx);
   ASSERT_TRUE(summed.is_number());
-  EXPECT_DOUBLE_EQ(summed.as_number(), 0.0);
+  EXPECT_EQ(summed.as_number(), 0.0);
 }
 
 TEST(BuiltinsTranspose, Transpose_Scalar) {
@@ -697,7 +697,7 @@ TEST(BuiltinsRandarray, MinEqualsMaxIsDeterministic) {
   const Value* cells = v.as_array_cells();
   for (std::size_t i = 0; i < 4U; ++i) {
     ASSERT_TRUE(cells[i].is_number());
-    EXPECT_DOUBLE_EQ(cells[i].as_number(), 7.5);
+    EXPECT_EQ(cells[i].as_number(), 7.5);
   }
 }
 
@@ -711,7 +711,7 @@ TEST(BuiltinsRandarray, HugeIntegralSingletonsArePreserved) {
                                           Value::number(sample.second), Value::boolean(true)});
     ASSERT_TRUE(v.is_array());
     ASSERT_TRUE(v.as_array_cells()[0].is_number());
-    EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), sample.first);
+    EXPECT_EQ(v.as_array_cells()[0].as_number(), sample.first);
   }
 }
 
@@ -738,7 +738,7 @@ TEST(BuiltinsRandarray, Int64BoundaryInputsStayFiniteAndIntegral) {
     ASSERT_TRUE(v.as_array_cells()[0].is_number());
     const double x = v.as_array_cells()[0].as_number();
     EXPECT_TRUE(std::isfinite(x));
-    EXPECT_DOUBLE_EQ(x, sample.first);
+    EXPECT_EQ(x, sample.first);
     EXPECT_EQ(std::trunc(x), x);
   }
 }
@@ -867,7 +867,7 @@ TEST(BuiltinsMunit, ThreeReturns3x3Identity) {
   for (std::uint32_t r = 0; r < 3U; ++r) {
     for (std::uint32_t c = 0; c < 3U; ++c) {
       const double expected = (r == c) ? 1.0 : 0.0;
-      EXPECT_DOUBLE_EQ(cells[r * 3U + c].as_number(), expected);
+      EXPECT_EQ(cells[r * 3U + c].as_number(), expected);
     }
   }
 }
@@ -878,7 +878,7 @@ TEST(BuiltinsMunit, OneReturns1x1) {
   ASSERT_TRUE(v.is_array());
   EXPECT_EQ(v.as_array_rows(), 1U);
   EXPECT_EQ(v.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 1.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 1.0);
 }
 
 TEST(BuiltinsMunit, FractionalArgTruncates) {
@@ -892,17 +892,17 @@ TEST(BuiltinsMunit, FractionalArgTruncates) {
 TEST(BuiltinsMunit, IndexCanNavigateNestedMunit) {
   const Value diagonal = EvalMUnitFormula("=INDEX(MUNIT(3), 2, 2)");
   ASSERT_TRUE(diagonal.is_number()) << diagonal.debug_to_string();
-  EXPECT_DOUBLE_EQ(diagonal.as_number(), 1.0);
+  EXPECT_EQ(diagonal.as_number(), 1.0);
 
   const Value off_diagonal = EvalMUnitFormula("=INDEX(MUNIT(3), 1, 3)");
   ASSERT_TRUE(off_diagonal.is_number()) << off_diagonal.debug_to_string();
-  EXPECT_DOUBLE_EQ(off_diagonal.as_number(), 0.0);
+  EXPECT_EQ(off_diagonal.as_number(), 0.0);
 }
 
 TEST(BuiltinsMunit, SumproductCanNavigateNestedMunit) {
   const Value v = EvalMUnitFormula("=SUMPRODUCT(MUNIT(4))");
   ASSERT_TRUE(v.is_number()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_number(), 4.0);
+  EXPECT_EQ(v.as_number(), 4.0);
 }
 
 TEST(BuiltinsMunit, ZeroArgReturnsValue) {

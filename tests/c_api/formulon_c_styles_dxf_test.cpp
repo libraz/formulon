@@ -280,7 +280,7 @@ TEST(FormulonCApiStyles, DxfFontWithoutSizeRoundTripsAndCellFontKeepsSize) {
   fm_font_t font_out{};
   ASSERT_EQ(fm_workbook_get_font_at(wb.handle, font_index, &font_out), 0);
   EXPECT_EQ(font_out.has_size_pt, 1);
-  EXPECT_DOUBLE_EQ(font_out.size_pt, 14.0);
+  EXPECT_EQ(font_out.size_pt, 14.0);
   const std::string xml = formulon::io::write_styles(wb.handle->workbook().styles());
   const std::size_t fonts_end = xml.find("</fonts>");
   ASSERT_NE(fonts_end, std::string::npos);

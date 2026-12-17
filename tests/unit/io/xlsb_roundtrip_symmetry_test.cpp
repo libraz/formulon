@@ -63,7 +63,7 @@ TEST(XlsbCrossFormatSymmetry, DataSheetValuesMatch) {
     ASSERT_NE(bx, nullptr);
     ASSERT_TRUE(bb->cached_value.is_number());
     ASSERT_TRUE(bx->cached_value.is_number());
-    EXPECT_DOUBLE_EQ(bb->cached_value.as_number(), bx->cached_value.as_number()) << "B" << (r + 1);
+    EXPECT_EQ(bb->cached_value.as_number(), bx->cached_value.as_number()) << "B" << (r + 1);
   }
 }
 TEST(XlsbCrossFormatSymmetry, FormulaTextMatches) {
@@ -115,7 +115,7 @@ TEST(XlsbCrossFormatSymmetry, FontRecordContentsMatch) {
   for (std::size_t i = 0; i < fb.size(); ++i) {
     SCOPED_TRACE("font index " + std::to_string(i));
     EXPECT_EQ(fb[i].name, fx[i].name);
-    EXPECT_DOUBLE_EQ(fb[i].size, fx[i].size);
+    EXPECT_EQ(fb[i].size, fx[i].size);
     EXPECT_EQ(fb[i].bold, fx[i].bold);
     EXPECT_EQ(fb[i].has_bold, fx[i].has_bold);
     EXPECT_EQ(fb[i].italic, fx[i].italic);

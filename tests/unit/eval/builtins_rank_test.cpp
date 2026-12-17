@@ -43,7 +43,7 @@ TEST(BuiltinsRank, DescendingBasic) {
   // Array {30, 20, 10}: 20 has 1 strictly greater -> rank 2.
   const Value v = EvalSource("=RANK(20, {30;20;10}, 0)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsRank, PercentRankExcessiveSignificanceIsNum) {
@@ -58,7 +58,7 @@ TEST(BuiltinsRank, AscendingBasic) {
   // Array {30, 20, 10} ascending: 20 has 1 strictly less (10) -> rank 2.
   const Value v = EvalSource("=RANK(20, {30;20;10}, 1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsRank, TiesShareRank) {
@@ -66,13 +66,13 @@ TEST(BuiltinsRank, TiesShareRank) {
   // (one value strictly greater: 30).
   const Value v = EvalSource("=RANK(20, {30;20;20;10}, 0)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsRank, OrderOmittedIsDescending) {
   const Value v = EvalSource("=RANK(30, {30;20;10})");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsRank, NotPresentIsNA) {
@@ -111,7 +111,7 @@ TEST(BuiltinsRank, ErrorInRangePropagates) {
 TEST(BuiltinsRankEq, AliasMatchesRank) {
   const Value v = EvalSource("=RANK.EQ(20, {30;20;20;10}, 0)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -121,7 +121,7 @@ TEST(BuiltinsRankEq, AliasMatchesRank) {
 TEST(BuiltinsRankAvg, NoTiesMatchesEq) {
   const Value v = EvalSource("=RANK.AVG(20, {30;20;10}, 0)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsRankAvg, TiesAveraged) {
@@ -129,21 +129,21 @@ TEST(BuiltinsRankAvg, TiesAveraged) {
   // average 2.5.
   const Value v = EvalSource("=RANK.AVG(20, {30;20;20;10}, 0)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.5);
+  EXPECT_EQ(v.as_number(), 2.5);
 }
 
 TEST(BuiltinsRankAvg, FivewayTieAveraged) {
   // Five equal values occupy rank slots 1..5; average = 3.
   const Value v = EvalSource("=RANK.AVG(5, {5;5;5;5;5}, 0)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsRankAvg, AscendingTies) {
   // {1, 2, 2, 3} ascending: two 2s occupy slots 2 and 3, average 2.5.
   const Value v = EvalSource("=RANK.AVG(2, {1;2;2;3}, 1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.5);
+  EXPECT_EQ(v.as_number(), 2.5);
 }
 
 // ---------------------------------------------------------------------------
@@ -154,19 +154,19 @@ TEST(BuiltinsPercentRankInc, MidpointBasic) {
   // Array {1..5}, x = 3 (index 2 of 5). raw = 2/4 = 0.5.
   const Value v = EvalSource("=PERCENTRANK.INC({1;2;3;4;5}, 3)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.5);
+  EXPECT_EQ(v.as_number(), 0.5);
 }
 
 TEST(BuiltinsPercentRankInc, MinIsZero) {
   const Value v = EvalSource("=PERCENTRANK.INC({10;20;30}, 10)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsPercentRankInc, MaxIsOne) {
   const Value v = EvalSource("=PERCENTRANK.INC({10;20;30}, 30)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsPercentRankInc, InterpolatedDefaultSignificance) {
@@ -175,7 +175,7 @@ TEST(BuiltinsPercentRankInc, InterpolatedDefaultSignificance) {
   // significance is 3 so 0.75 is exact.
   const Value v = EvalSource("=PERCENTRANK.INC({1;2;4}, 3)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.75);
+  EXPECT_EQ(v.as_number(), 0.75);
 }
 
 TEST(BuiltinsPercentRankInc, SignificanceTwoTruncatesNotRounds) {
@@ -183,7 +183,7 @@ TEST(BuiltinsPercentRankInc, SignificanceTwoTruncatesNotRounds) {
   // Truncated (not rounded) to 2 digits -> 0.37.
   const Value v = EvalSource("=PERCENTRANK.INC({1;2;3;4;5}, 2.5, 2)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.37);
+  EXPECT_EQ(v.as_number(), 0.37);
 }
 
 TEST(BuiltinsPercentRankInc, OutOfRangeIsNA) {
@@ -201,7 +201,7 @@ TEST(BuiltinsPercentRankInc, NonNumericXIsValue) {
 TEST(BuiltinsPercentRank, LegacyMatchesInc) {
   const Value v = EvalSource("=PERCENTRANK({1;2;3;4;5}, 3)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.5);
+  EXPECT_EQ(v.as_number(), 0.5);
 }
 
 TEST(BuiltinsPercentRank, SingleElementEqualToXIsOne) {
@@ -210,7 +210,7 @@ TEST(BuiltinsPercentRank, SingleElementEqualToXIsOne) {
         "=PERCENTRANK.EXC({5}, 5)", "=PERCENTRANK.EXC(\"5\", 5)", "=PERCENTRANK({5}, 5)", "=PERCENTRANK(\"5\", 5)"}) {
     const Value v = EvalSource(formula);
     ASSERT_TRUE(v.is_number()) << formula;
-    EXPECT_DOUBLE_EQ(v.as_number(), 1.0) << formula;
+    EXPECT_EQ(v.as_number(), 1.0) << formula;
   }
 }
 
@@ -219,7 +219,7 @@ TEST(BuiltinsPercentRank, SingleCellEqualToXIsOne) {
   wb.sheet(0).set_cell_value(0, 0, Value::number(3.0));
   const Value v = EvalSourceIn("=PERCENTRANK.INC(A1, 3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsPercentRank, SingleElementOutsideXIsNA) {
@@ -258,21 +258,21 @@ TEST(BuiltinsPercentRankExc, MidpointBasic) {
   // Sorted {1..5}, x = 3 at index 2. raw = (2 + 1) / (5 + 1) = 0.5.
   const Value v = EvalSource("=PERCENTRANK.EXC({1;2;3;4;5}, 3)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.5);
+  EXPECT_EQ(v.as_number(), 0.5);
 }
 
 TEST(BuiltinsPercentRankExc, AtMinIsOneOverNPlus1) {
   // x = 1 at index 0. raw = 1/6 ~ 0.1666..., truncated to 3 digits 0.166.
   const Value v = EvalSource("=PERCENTRANK.EXC({1;2;3;4;5}, 1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.166);
+  EXPECT_EQ(v.as_number(), 0.166);
 }
 
 TEST(BuiltinsPercentRankExc, AtMaxIsNOverNPlus1) {
   // x = 5 at index 4. raw = 5/6 ~ 0.8333..., truncated to 3 digits 0.833.
   const Value v = EvalSource("=PERCENTRANK.EXC({1;2;3;4;5}, 5)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.833);
+  EXPECT_EQ(v.as_number(), 0.833);
 }
 
 TEST(BuiltinsPercentRankExc, OutOfRangeIsNA) {
@@ -308,10 +308,10 @@ TEST(BuiltinsRank, PercentRankInterpolatesPastADuplicateRun) {
   // and 56, so the anchor is the run's last index.
   const Value inc = EvalSource("=PERCENTRANK.INC({12;-1;7.5;56;12;-4;3}, 40)");
   ASSERT_TRUE(inc.is_number()) << inc.debug_to_string();
-  EXPECT_DOUBLE_EQ(inc.as_number(), 0.939);
+  EXPECT_EQ(inc.as_number(), 0.939);
   const Value exc = EvalSource("=PERCENTRANK.EXC({12;-1;7.5;56;12;-4;3}, 40)");
   ASSERT_TRUE(exc.is_number()) << exc.debug_to_string();
-  EXPECT_DOUBLE_EQ(exc.as_number(), 0.829);
+  EXPECT_EQ(exc.as_number(), 0.829);
 }
 
 // PERCENTRANK's x and significance coerce as direct arguments, and an array
@@ -326,7 +326,7 @@ TEST(BuiltinsRank, PercentRankCoercesXAndSignificance) {
         Case{"=PERCENTRANK.INC({10,20,30,40},25,TRUE)", 0.5}, Case{"=PERCENTRANK.EXC({0,1,2},TRUE)", 0.5}}) {
     const Value v = EvalSource(c.source);
     ASSERT_TRUE(v.is_number()) << c.source << ": " << v.debug_to_string();
-    EXPECT_DOUBLE_EQ(v.as_number(), c.expected) << c.source;
+    EXPECT_EQ(v.as_number(), c.expected) << c.source;
   }
   const Value text = EvalSource("=PERCENTRANK({0,1,2},\"x\")");
   ASSERT_TRUE(text.is_error());
@@ -340,8 +340,8 @@ TEST(BuiltinsRank, PercentRankArrayXEvaluatesPerElement) {
   const Value v = EvalSource("=PERCENTRANK.INC({10,20,30,40,50,60,70},{10,35})");
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   ASSERT_EQ(v.as_array()->cols, 2U);
-  EXPECT_DOUBLE_EQ(v.as_array()->cells[0].as_number(), 0.0);
-  EXPECT_DOUBLE_EQ(v.as_array()->cells[1].as_number(), 0.416);
+  EXPECT_EQ(v.as_array()->cells[0].as_number(), 0.0);
+  EXPECT_EQ(v.as_array()->cells[1].as_number(), 0.416);
 }
 
 TEST(BuiltinsRank, PercentRankOmittedSignificanceIsThree) {

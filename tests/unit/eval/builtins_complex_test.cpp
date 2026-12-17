@@ -164,8 +164,8 @@ void ExpectRoundtrip(const char* formula_real, const char* formula_imag, double 
   const Value im = EvalSource(formula_imag);
   ASSERT_TRUE(re.is_number()) << formula_real;
   ASSERT_TRUE(im.is_number()) << formula_imag;
-  EXPECT_DOUBLE_EQ(re.as_number(), expected_re);
-  EXPECT_DOUBLE_EQ(im.as_number(), expected_im);
+  EXPECT_EQ(re.as_number(), expected_re);
+  EXPECT_EQ(im.as_number(), expected_im);
 }
 
 TEST(BuiltinsComplex, RoundtripZero) {
@@ -207,19 +207,19 @@ TEST(BuiltinsComplex, RoundtripJSuffixPreserved) {
 TEST(BuiltinsComplex, ImAbsThreeFour) {
   const Value v = EvalSource("=IMABS(\"3+4i\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 5.0);
+  EXPECT_EQ(v.as_number(), 5.0);
 }
 
 TEST(BuiltinsComplex, ImAbsNegativeComponents) {
   const Value v = EvalSource("=IMABS(\"-3-4i\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 5.0);
+  EXPECT_EQ(v.as_number(), 5.0);
 }
 
 TEST(BuiltinsComplex, ImAbsPureImag) {
   const Value v = EvalSource("=IMABS(\"5i\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 5.0);
+  EXPECT_EQ(v.as_number(), 5.0);
 }
 
 TEST(BuiltinsComplex, ImAbsInvalidIsNum) {
@@ -237,49 +237,49 @@ TEST(BuiltinsComplex, ImAbsTrueIsValue) {
 TEST(BuiltinsComplex, ImAbsNumberIsMagnitude) {
   const Value v = EvalSource("=IMABS(5)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 5.0);
+  EXPECT_EQ(v.as_number(), 5.0);
 }
 
 TEST(BuiltinsComplex, ImRealExtractsRe) {
   const Value v = EvalSource("=IMREAL(\"3+4i\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsComplex, ImRealOfNumber) {
   const Value v = EvalSource("=IMREAL(5)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 5.0);
+  EXPECT_EQ(v.as_number(), 5.0);
 }
 
 TEST(BuiltinsComplex, ImRealOfPureImag) {
   const Value v = EvalSource("=IMREAL(\"5i\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsComplex, ImAginaryExtractsIm) {
   const Value v = EvalSource("=IMAGINARY(\"3+4i\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 4.0);
+  EXPECT_EQ(v.as_number(), 4.0);
 }
 
 TEST(BuiltinsComplex, ImAginaryOfBareI) {
   const Value v = EvalSource("=IMAGINARY(\"i\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsComplex, ImAginaryOfMinusI) {
   const Value v = EvalSource("=IMAGINARY(\"-i\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), -1.0);
+  EXPECT_EQ(v.as_number(), -1.0);
 }
 
 TEST(BuiltinsComplex, ImAginaryOfNumber) {
   const Value v = EvalSource("=IMAGINARY(5)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsComplex, ImConjugate) {
@@ -654,19 +654,19 @@ TEST(BuiltinsComplex, ImCschOfI) {
 TEST(BuiltinsComplex, ParseScientificNotation) {
   const Value v = EvalSource("=IMREAL(\"1e2+3i\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 100.0);
+  EXPECT_EQ(v.as_number(), 100.0);
 }
 
 TEST(BuiltinsComplex, ParseScientificInImag) {
   const Value v = EvalSource("=IMAGINARY(\"1+2e-3i\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.002);
+  EXPECT_EQ(v.as_number(), 0.002);
 }
 
 TEST(BuiltinsComplex, ParseLeadingPlusReal) {
   const Value v = EvalSource("=IMREAL(\"+3+4i\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsComplex, ParseEmptyIsNum) {

@@ -92,9 +92,9 @@ TEST(LambdaHelpersByRow, SumsEachRow) {
   EXPECT_EQ(v.as_array_rows(), 3U);
   EXPECT_EQ(v.as_array_cols(), 1U);
   ASSERT_TRUE(v.as_array_cells()[0].is_number());
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 6.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 15.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[2].as_number(), 24.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 6.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 15.0);
+  EXPECT_EQ(v.as_array_cells()[2].as_number(), 24.0);
 }
 
 TEST(LambdaHelpersByRow, SingleRowInput) {
@@ -103,7 +103,7 @@ TEST(LambdaHelpersByRow, SingleRowInput) {
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(v.as_array_rows(), 1U);
   EXPECT_EQ(v.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 10.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 10.0);
 }
 
 TEST(LambdaHelpersByRow, SingleColumnInput) {
@@ -112,9 +112,9 @@ TEST(LambdaHelpersByRow, SingleColumnInput) {
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(v.as_array_rows(), 3U);
   EXPECT_EQ(v.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 10.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 20.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[2].as_number(), 30.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 10.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 20.0);
+  EXPECT_EQ(v.as_array_cells()[2].as_number(), 30.0);
 }
 
 TEST(LambdaHelpersByRow, LambdaArityMismatchYieldsValueError) {
@@ -142,7 +142,7 @@ TEST(LambdaHelpersByRow, ErrorInRowStaysInThatRowsCell) {
   EXPECT_EQ(v.as_array_rows(), 2U);
   EXPECT_EQ(v.as_array_cols(), 1U);
   ASSERT_TRUE(v.as_array_cells()[0].is_number());
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 3.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 3.0);
   ASSERT_TRUE(v.as_array_cells()[1].is_error());
   EXPECT_EQ(v.as_array_cells()[1].as_error(), ErrorCode::Div0);
 }
@@ -154,9 +154,9 @@ TEST(LambdaHelpersByRow, GuardedLambdaRecoversFromAnErroredRow) {
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(v.as_array_rows(), 2U);
   ASSERT_TRUE(v.as_array_cells()[0].is_number()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 3.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 3.0);
   ASSERT_TRUE(v.as_array_cells()[1].is_number()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), -1.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), -1.0);
 }
 
 TEST(LambdaHelpersByRow, BareFunctionNameAcceptedLikeGroupBy) {
@@ -167,9 +167,9 @@ TEST(LambdaHelpersByRow, BareFunctionNameAcceptedLikeGroupBy) {
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(v.as_array_rows(), 3U);
   EXPECT_EQ(v.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 6.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 15.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[2].as_number(), 24.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 6.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 15.0);
+  EXPECT_EQ(v.as_array_cells()[2].as_number(), 24.0);
 }
 
 TEST(LambdaHelpersByRow, UnknownBareNameYieldsNameError) {
@@ -229,11 +229,11 @@ TEST(LambdaHelpersByRow, ByrowSingleColumnInputUnwrapsTo1x1) {
   EXPECT_EQ(v.as_array_rows(), 3U);
   EXPECT_EQ(v.as_array_cols(), 1U);
   ASSERT_TRUE(v.as_array_cells()[0].is_number());
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 10.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 10.0);
   ASSERT_TRUE(v.as_array_cells()[1].is_number());
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 20.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 20.0);
   ASSERT_TRUE(v.as_array_cells()[2].is_number());
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[2].as_number(), 30.0);
+  EXPECT_EQ(v.as_array_cells()[2].as_number(), 30.0);
 }
 
 TEST(LambdaHelpersByRow, ByrowMultiCellLambdaReturnStillCalc) {
@@ -255,9 +255,9 @@ TEST(LambdaHelpersByCol, SumsEachColumn) {
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(v.as_array_rows(), 1U);
   EXPECT_EQ(v.as_array_cols(), 3U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 12.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 15.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[2].as_number(), 18.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 12.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 15.0);
+  EXPECT_EQ(v.as_array_cells()[2].as_number(), 18.0);
 }
 
 TEST(LambdaHelpersByCol, BareFunctionNameAcceptedLikeGroupBy) {
@@ -265,9 +265,9 @@ TEST(LambdaHelpersByCol, BareFunctionNameAcceptedLikeGroupBy) {
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(v.as_array_rows(), 1U);
   EXPECT_EQ(v.as_array_cols(), 3U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 12.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 15.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[2].as_number(), 18.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 12.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 15.0);
+  EXPECT_EQ(v.as_array_cells()[2].as_number(), 18.0);
 }
 
 TEST(LambdaHelpersByCol, SingleRowInput) {
@@ -276,9 +276,9 @@ TEST(LambdaHelpersByCol, SingleRowInput) {
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(v.as_array_rows(), 1U);
   EXPECT_EQ(v.as_array_cols(), 3U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 10.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 20.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[2].as_number(), 30.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 10.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 20.0);
+  EXPECT_EQ(v.as_array_cells()[2].as_number(), 30.0);
 }
 
 TEST(LambdaHelpersByCol, SingleColumnInput) {
@@ -287,7 +287,7 @@ TEST(LambdaHelpersByCol, SingleColumnInput) {
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(v.as_array_rows(), 1U);
   EXPECT_EQ(v.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 6.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 6.0);
 }
 
 TEST(LambdaHelpersByCol, LambdaArityMismatchYieldsValueError) {
@@ -308,7 +308,7 @@ TEST(LambdaHelpersByCol, ErrorInColumnStaysInThatColumnsCell) {
   EXPECT_EQ(v.as_array_rows(), 1U);
   EXPECT_EQ(v.as_array_cols(), 2U);
   ASSERT_TRUE(v.as_array_cells()[0].is_number());
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 4.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 4.0);
   ASSERT_TRUE(v.as_array_cells()[1].is_error());
   EXPECT_EQ(v.as_array_cells()[1].as_error(), ErrorCode::Div0);
 }
@@ -322,11 +322,11 @@ TEST(LambdaHelpersByCol, BycolSingleRowInputUnwrapsTo1x1) {
   EXPECT_EQ(v.as_array_rows(), 1U);
   EXPECT_EQ(v.as_array_cols(), 3U);
   ASSERT_TRUE(v.as_array_cells()[0].is_number());
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 10.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 10.0);
   ASSERT_TRUE(v.as_array_cells()[1].is_number());
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 20.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 20.0);
   ASSERT_TRUE(v.as_array_cells()[2].is_number());
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[2].as_number(), 30.0);
+  EXPECT_EQ(v.as_array_cells()[2].as_number(), 30.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -339,10 +339,10 @@ TEST(LambdaHelpersMap, SingleArrayDoubles) {
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(v.as_array_rows(), 2U);
   EXPECT_EQ(v.as_array_cols(), 2U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 4.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[2].as_number(), 9.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[3].as_number(), 16.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 1.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 4.0);
+  EXPECT_EQ(v.as_array_cells()[2].as_number(), 9.0);
+  EXPECT_EQ(v.as_array_cells()[3].as_number(), 16.0);
 }
 
 TEST(LambdaHelpersMap, TwoArrayElementwiseSum) {
@@ -350,10 +350,10 @@ TEST(LambdaHelpersMap, TwoArrayElementwiseSum) {
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(v.as_array_rows(), 2U);
   EXPECT_EQ(v.as_array_cols(), 2U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 11.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 22.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[2].as_number(), 33.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[3].as_number(), 44.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 11.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 22.0);
+  EXPECT_EQ(v.as_array_cells()[2].as_number(), 33.0);
+  EXPECT_EQ(v.as_array_cells()[3].as_number(), 44.0);
 }
 
 TEST(LambdaHelpersMap, ThreeArrayElementwiseSum) {
@@ -361,8 +361,8 @@ TEST(LambdaHelpersMap, ThreeArrayElementwiseSum) {
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(v.as_array_rows(), 1U);
   EXPECT_EQ(v.as_array_cols(), 2U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 111.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 222.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 111.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 222.0);
 }
 
 TEST(LambdaHelpersMap, ShapeMismatchYieldsNAError) {
@@ -372,8 +372,8 @@ TEST(LambdaHelpersMap, ShapeMismatchYieldsNAError) {
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(v.as_array_rows(), 2U);
   EXPECT_EQ(v.as_array_cols(), 2U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 11.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 22.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 11.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 22.0);
   ASSERT_TRUE(v.as_array_cells()[2].is_error());
   EXPECT_EQ(v.as_array_cells()[2].as_error(), ErrorCode::NA);
   ASSERT_TRUE(v.as_array_cells()[3].is_error());
@@ -400,7 +400,7 @@ TEST(LambdaHelpersMap, ErrorInCellPropagates) {
   // slot; sibling cells continue evaluating.
   const Value v = EvalSrc("=MAP({1, #DIV/0!}, LAMBDA(x, x*2))");
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 2.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 2.0);
   ASSERT_TRUE(v.as_array_cells()[1].is_error());
   EXPECT_EQ(v.as_array_cells()[1].as_error(), ErrorCode::Div0);
 }
@@ -411,8 +411,8 @@ TEST(LambdaHelpersMap, OneDimensionalInputPreservesShape) {
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(v.as_array_rows(), 1U);
   EXPECT_EQ(v.as_array_cols(), 4U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 11.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[3].as_number(), 14.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 11.0);
+  EXPECT_EQ(v.as_array_cells()[3].as_number(), 14.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -422,13 +422,13 @@ TEST(LambdaHelpersMap, OneDimensionalInputPreservesShape) {
 TEST(LambdaHelpersReduce, Sum) {
   const Value v = EvalSrc("=REDUCE(0, {1,2,3,4}, LAMBDA(a, x, a+x))");
   ASSERT_TRUE(v.is_number()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_number(), 10.0);
+  EXPECT_EQ(v.as_number(), 10.0);
 }
 
 TEST(LambdaHelpersReduce, Product) {
   const Value v = EvalSrc("=REDUCE(1, {1,2,3,4}, LAMBDA(a, x, a*x))");
   ASSERT_TRUE(v.is_number()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_number(), 24.0);
+  EXPECT_EQ(v.as_number(), 24.0);
 }
 
 TEST(LambdaHelpersReduce, StringConcat) {
@@ -444,7 +444,7 @@ TEST(LambdaHelpersReduce, SingleCellInput) {
   // exercised indirectly by the 0-row guard in the impl.
   const Value v = EvalSrc("=REDUCE(40, {2}, LAMBDA(a, x, a+x))");
   ASSERT_TRUE(v.is_number()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_number(), 42.0);
+  EXPECT_EQ(v.as_number(), 42.0);
 }
 
 TEST(LambdaHelpersReduce, ErrorInArrayCellPropagates) {
@@ -458,7 +458,7 @@ TEST(LambdaHelpersReduce, GuardedLambdaFoldsPastAnErroredCell) {
   // fold keeps accumulating instead of returning at the first bad cell.
   const Value v = EvalSrc("=REDUCE(0, {1, #DIV/0!, 3}, LAMBDA(a, x, a + IFERROR(x, 0)))");
   ASSERT_TRUE(v.is_number()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_number(), 4.0);
+  EXPECT_EQ(v.as_number(), 4.0);
 }
 
 TEST(LambdaHelpersReduce, LambdaArityMismatchYieldsValueError) {
@@ -478,9 +478,9 @@ TEST(LambdaHelpersScan, RunningSum) {
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(v.as_array_rows(), 1U);
   EXPECT_EQ(v.as_array_cols(), 3U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[2].as_number(), 6.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 1.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 3.0);
+  EXPECT_EQ(v.as_array_cells()[2].as_number(), 6.0);
 }
 
 TEST(LambdaHelpersScan, RunningProduct) {
@@ -488,10 +488,10 @@ TEST(LambdaHelpersScan, RunningProduct) {
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(v.as_array_rows(), 1U);
   EXPECT_EQ(v.as_array_cols(), 4U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[2].as_number(), 6.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[3].as_number(), 24.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 1.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 2.0);
+  EXPECT_EQ(v.as_array_cells()[2].as_number(), 6.0);
+  EXPECT_EQ(v.as_array_cells()[3].as_number(), 24.0);
 }
 
 TEST(LambdaHelpersScan, SingleCellInput) {
@@ -505,7 +505,7 @@ TEST(LambdaHelpersScan, SingleCellInput) {
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(v.as_array_rows(), 1U);
   EXPECT_EQ(v.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 15.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 15.0);
 }
 
 TEST(LambdaHelpersScan, ErrorInCellPoisonsEveryLaterCell) {
@@ -516,7 +516,7 @@ TEST(LambdaHelpersScan, ErrorInCellPoisonsEveryLaterCell) {
   EXPECT_EQ(v.as_array_rows(), 1U);
   EXPECT_EQ(v.as_array_cols(), 3U);
   ASSERT_TRUE(v.as_array_cells()[0].is_number());
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 1.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 1.0);
   ASSERT_TRUE(v.as_array_cells()[1].is_error());
   EXPECT_EQ(v.as_array_cells()[1].as_error(), ErrorCode::Div0);
   ASSERT_TRUE(v.as_array_cells()[2].is_error());
@@ -530,9 +530,9 @@ TEST(LambdaHelpersScan, GuardedLambdaKeepsScanningPastAnErroredCell) {
   for (std::uint32_t i = 0; i < 3U; ++i) {
     ASSERT_TRUE(v.as_array_cells()[i].is_number()) << v.debug_to_string();
   }
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[2].as_number(), 4.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 1.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 1.0);
+  EXPECT_EQ(v.as_array_cells()[2].as_number(), 4.0);
 }
 
 TEST(LambdaHelpersScan, TwoDimensionalInputPreservesShape) {
@@ -541,10 +541,10 @@ TEST(LambdaHelpersScan, TwoDimensionalInputPreservesShape) {
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(v.as_array_rows(), 2U);
   EXPECT_EQ(v.as_array_cols(), 2U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[2].as_number(), 6.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[3].as_number(), 10.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 1.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 3.0);
+  EXPECT_EQ(v.as_array_cells()[2].as_number(), 6.0);
+  EXPECT_EQ(v.as_array_cells()[3].as_number(), 10.0);
 }
 
 TEST(LambdaHelpersScan, LambdaArityMismatchYieldsValueError) {
@@ -564,17 +564,17 @@ TEST(LambdaHelpersMakeArray, ProducesRectangleFromIndices) {
   EXPECT_EQ(v.as_array_rows(), 3U);
   EXPECT_EQ(v.as_array_cols(), 3U);
   // Row 1: 11, 12, 13.
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 11.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 12.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[2].as_number(), 13.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 11.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 12.0);
+  EXPECT_EQ(v.as_array_cells()[2].as_number(), 13.0);
   // Row 2: 21, 22, 23.
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[3].as_number(), 21.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[4].as_number(), 22.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[5].as_number(), 23.0);
+  EXPECT_EQ(v.as_array_cells()[3].as_number(), 21.0);
+  EXPECT_EQ(v.as_array_cells()[4].as_number(), 22.0);
+  EXPECT_EQ(v.as_array_cells()[5].as_number(), 23.0);
   // Row 3: 31, 32, 33.
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[6].as_number(), 31.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[7].as_number(), 32.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[8].as_number(), 33.0);
+  EXPECT_EQ(v.as_array_cells()[6].as_number(), 31.0);
+  EXPECT_EQ(v.as_array_cells()[7].as_number(), 32.0);
+  EXPECT_EQ(v.as_array_cells()[8].as_number(), 33.0);
 }
 
 TEST(LambdaHelpersMakeArray, OneByNShape) {
@@ -582,8 +582,8 @@ TEST(LambdaHelpersMakeArray, OneByNShape) {
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(v.as_array_rows(), 1U);
   EXPECT_EQ(v.as_array_cols(), 4U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[3].as_number(), 4.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 1.0);
+  EXPECT_EQ(v.as_array_cells()[3].as_number(), 4.0);
 }
 
 TEST(LambdaHelpersMakeArray, NByOneShape) {
@@ -591,8 +591,8 @@ TEST(LambdaHelpersMakeArray, NByOneShape) {
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(v.as_array_rows(), 4U);
   EXPECT_EQ(v.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[3].as_number(), 4.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 1.0);
+  EXPECT_EQ(v.as_array_cells()[3].as_number(), 4.0);
 }
 
 TEST(LambdaHelpersMakeArray, ZeroRowsYieldsValueError) {
@@ -666,8 +666,8 @@ TEST(LambdaHelpersOptionalParams, MapAcceptsTrailingOptional) {
   EXPECT_EQ(v.as_array_rows(), 1U);
   EXPECT_EQ(v.as_array_cols(), 2U);
   ASSERT_TRUE(v.as_array_cells()[0].is_number());
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 4.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 2.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 4.0);
 }
 
 TEST(LambdaHelpersOptionalParams, MapMatchesDirectInvocation) {
@@ -681,11 +681,11 @@ TEST(LambdaHelpersOptionalParams, MapMatchesDirectInvocation) {
     ASSERT_TRUE(v.is_number()) << v.debug_to_string();
     direct = v.as_number();
   }
-  EXPECT_DOUBLE_EQ(direct, 5.0);
+  EXPECT_EQ(direct, 5.0);
   const Value mapped = EvalSrc("=MAP({5}, LAMBDA(x, [y], IF(ISOMITTED(y), x, x+y)))");
   ASSERT_TRUE(mapped.is_array()) << mapped.debug_to_string();
   ASSERT_TRUE(mapped.as_array_cells()[0].is_number());
-  EXPECT_DOUBLE_EQ(mapped.as_array_cells()[0].as_number(), direct);
+  EXPECT_EQ(mapped.as_array_cells()[0].as_number(), direct);
 }
 
 TEST(LambdaHelpersOptionalParams, ByRowAcceptsTrailingOptional) {
@@ -693,8 +693,8 @@ TEST(LambdaHelpersOptionalParams, ByRowAcceptsTrailingOptional) {
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(v.as_array_rows(), 2U);
   EXPECT_EQ(v.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 7.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 3.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 7.0);
 }
 
 TEST(LambdaHelpersOptionalParams, ByColAcceptsTrailingOptional) {
@@ -702,14 +702,14 @@ TEST(LambdaHelpersOptionalParams, ByColAcceptsTrailingOptional) {
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(v.as_array_rows(), 1U);
   EXPECT_EQ(v.as_array_cols(), 2U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 4.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 6.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 4.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 6.0);
 }
 
 TEST(LambdaHelpersOptionalParams, ReduceAcceptsTrailingOptional) {
   const Value v = EvalSrc("=REDUCE(0, {1,2,3}, LAMBDA(a, b, [u], a+b))");
   ASSERT_TRUE(v.is_number()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_number(), 6.0);
+  EXPECT_EQ(v.as_number(), 6.0);
 }
 
 TEST(LambdaHelpersOptionalParams, ScanAcceptsTrailingOptional) {
@@ -717,9 +717,9 @@ TEST(LambdaHelpersOptionalParams, ScanAcceptsTrailingOptional) {
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(v.as_array_rows(), 1U);
   EXPECT_EQ(v.as_array_cols(), 3U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[2].as_number(), 6.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 1.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 3.0);
+  EXPECT_EQ(v.as_array_cells()[2].as_number(), 6.0);
 }
 
 TEST(LambdaHelpersOptionalParams, MakeArrayAcceptsTrailingOptional) {
@@ -727,10 +727,10 @@ TEST(LambdaHelpersOptionalParams, MakeArrayAcceptsTrailingOptional) {
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
   EXPECT_EQ(v.as_array_rows(), 2U);
   EXPECT_EQ(v.as_array_cols(), 2U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 11.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 12.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[2].as_number(), 21.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[3].as_number(), 22.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 11.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 12.0);
+  EXPECT_EQ(v.as_array_cells()[2].as_number(), 21.0);
+  EXPECT_EQ(v.as_array_cells()[3].as_number(), 22.0);
 }
 
 // The omitted slot must actually be bound to the sentinel, not merely
@@ -740,41 +740,41 @@ TEST(LambdaHelpersOptionalParams, MakeArrayAcceptsTrailingOptional) {
 TEST(LambdaHelpersOptionalParams, MapBindsOmittedSentinel) {
   const Value v = EvalSrc("=MAP({1,2}, LAMBDA(x, [y], IF(ISOMITTED(y), x*100, x)))");
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 100.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 200.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 100.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 200.0);
 }
 
 TEST(LambdaHelpersOptionalParams, ByRowBindsOmittedSentinel) {
   const Value v = EvalSrc("=BYROW({1,2;3,4}, LAMBDA(r, [u], IF(ISOMITTED(u), SUM(r), 0)))");
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 7.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 3.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 7.0);
 }
 
 TEST(LambdaHelpersOptionalParams, ByColBindsOmittedSentinel) {
   const Value v = EvalSrc("=BYCOL({1,2;3,4}, LAMBDA(c, [u], IF(ISOMITTED(u), SUM(c), 0)))");
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 4.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 6.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 4.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 6.0);
 }
 
 TEST(LambdaHelpersOptionalParams, ReduceBindsOmittedSentinel) {
   const Value v = EvalSrc("=REDUCE(0, {1,2,3}, LAMBDA(a, b, [u], IF(ISOMITTED(u), a+b, a)))");
   ASSERT_TRUE(v.is_number()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_number(), 6.0);
+  EXPECT_EQ(v.as_number(), 6.0);
 }
 
 TEST(LambdaHelpersOptionalParams, ScanBindsOmittedSentinel) {
   const Value v = EvalSrc("=SCAN(0, {1,2,3}, LAMBDA(a, b, [u], IF(ISOMITTED(u), a+b, a)))");
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[2].as_number(), 6.0);
+  EXPECT_EQ(v.as_array_cells()[2].as_number(), 6.0);
 }
 
 TEST(LambdaHelpersOptionalParams, MakeArrayBindsOmittedSentinel) {
   const Value v = EvalSrc("=MAKEARRAY(1, 2, LAMBDA(r, c, [u], IF(ISOMITTED(u), c*10, c)))");
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 10.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 20.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 10.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 20.0);
 }
 
 // Several trailing optionals in a row: the helper still supplies its fixed
@@ -782,8 +782,8 @@ TEST(LambdaHelpersOptionalParams, MakeArrayBindsOmittedSentinel) {
 TEST(LambdaHelpersOptionalParams, MultipleTrailingOptionalsAllBind) {
   const Value v = EvalSrc("=MAP({1,2}, LAMBDA(x, [y], [z], IF(AND(ISOMITTED(y), ISOMITTED(z)), x*3, 0)))");
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 6.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 3.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 6.0);
 }
 
 // A supplied optional is a normal binding: MAP over two arrays fills both
@@ -791,8 +791,8 @@ TEST(LambdaHelpersOptionalParams, MultipleTrailingOptionalsAllBind) {
 TEST(LambdaHelpersOptionalParams, SuppliedOptionalIsNotOmitted) {
   const Value v = EvalSrc("=MAP({1,2}, {10,20}, LAMBDA(a, [b], IF(ISOMITTED(b), -1, a+b)))");
   ASSERT_TRUE(v.is_array()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 11.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 22.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 11.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 22.0);
 }
 
 // The window has two hard edges, and widening it must not open either one.
@@ -837,10 +837,10 @@ TEST(LambdaHelpersOptionalParams, ByRowKeepsRangeShapedBindingWithOptional) {
   const Value with_opt = EvalSrc("=BYROW({1,2,3;4,5,6}, LAMBDA(r, [u], SUM(r)))");
   ASSERT_TRUE(with_opt.is_array()) << with_opt.debug_to_string();
   ASSERT_EQ(with_opt.as_array_rows(), 2U);
-  EXPECT_DOUBLE_EQ(with_opt.as_array_cells()[0].as_number(), 6.0);
-  EXPECT_DOUBLE_EQ(with_opt.as_array_cells()[1].as_number(), 15.0);
-  EXPECT_DOUBLE_EQ(plain_rows[0], with_opt.as_array_cells()[0].as_number());
-  EXPECT_DOUBLE_EQ(plain_rows[1], with_opt.as_array_cells()[1].as_number());
+  EXPECT_EQ(with_opt.as_array_cells()[0].as_number(), 6.0);
+  EXPECT_EQ(with_opt.as_array_cells()[1].as_number(), 15.0);
+  EXPECT_EQ(plain_rows[0], with_opt.as_array_cells()[0].as_number());
+  EXPECT_EQ(plain_rows[1], with_opt.as_array_cells()[1].as_number());
 }
 
 // ---------------------------------------------------------------------------
@@ -855,7 +855,7 @@ void ExpectNumbers(const Value& v, std::uint32_t rows, std::uint32_t cols, std::
   std::size_t i = 0;
   for (const double e : expected) {
     ASSERT_TRUE(v.as_array_cells()[i].is_number()) << formula << " cell " << i;
-    EXPECT_DOUBLE_EQ(v.as_array_cells()[i].as_number(), e) << formula << " cell " << i;
+    EXPECT_EQ(v.as_array_cells()[i].as_number(), e) << formula << " cell " << i;
     ++i;
   }
 }
@@ -869,7 +869,7 @@ TEST(LambdaHelpersEta, MapAcceptsBareFunctionName) {
 TEST(LambdaHelpersEta, ReduceAndScanAcceptBareFunctionName) {
   const Value reduced = EvalSrc("=REDUCE(0,{1,2,3},SUM)");
   ASSERT_TRUE(reduced.is_number()) << reduced.debug_to_string();
-  EXPECT_DOUBLE_EQ(reduced.as_number(), 6.0);
+  EXPECT_EQ(reduced.as_number(), 6.0);
   ExpectNumbers(EvalSrc("=SCAN(0,{1,2,3},SUM)"), 1U, 3U, {1.0, 3.0, 6.0}, "SCAN SUM");
   ExpectNumbers(EvalSrc("=SCAN(1,{1,2,3},PRODUCT)"), 1U, 3U, {1.0, 2.0, 6.0}, "SCAN PRODUCT");
 }

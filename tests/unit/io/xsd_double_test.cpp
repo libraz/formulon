@@ -26,13 +26,13 @@ double ParsedOr(const char* text, double fallback) {
 }
 
 TEST(XsdDouble, AcceptsTheOrdinaryLexicalForms) {
-  EXPECT_DOUBLE_EQ(ParsedOr("0", -1.0), 0.0);
-  EXPECT_DOUBLE_EQ(ParsedOr("42", -1.0), 42.0);
-  EXPECT_DOUBLE_EQ(ParsedOr("-42", 0.0), -42.0);
-  EXPECT_DOUBLE_EQ(ParsedOr("+3.5", 0.0), 3.5);
-  EXPECT_DOUBLE_EQ(ParsedOr("1.5e3", 0.0), 1500.0);
-  EXPECT_DOUBLE_EQ(ParsedOr("1.5E-3", 0.0), 0.0015);
-  EXPECT_DOUBLE_EQ(ParsedOr(" 2.5 ", 0.0), 2.5);
+  EXPECT_EQ(ParsedOr("0", -1.0), 0.0);
+  EXPECT_EQ(ParsedOr("42", -1.0), 42.0);
+  EXPECT_EQ(ParsedOr("-42", 0.0), -42.0);
+  EXPECT_EQ(ParsedOr("+3.5", 0.0), 3.5);
+  EXPECT_EQ(ParsedOr("1.5e3", 0.0), 1500.0);
+  EXPECT_EQ(ParsedOr("1.5E-3", 0.0), 0.0015);
+  EXPECT_EQ(ParsedOr(" 2.5 ", 0.0), 2.5);
 }
 
 TEST(XsdDouble, RejectsEmptyAndTrailingGarbage) {
@@ -40,7 +40,7 @@ TEST(XsdDouble, RejectsEmptyAndTrailingGarbage) {
   EXPECT_FALSE(parse_xsd_double("", &out));
   EXPECT_FALSE(parse_xsd_double("abc", &out));
   EXPECT_FALSE(parse_xsd_double("1.5q", &out));
-  EXPECT_DOUBLE_EQ(out, 0.0) << "a rejected value must leave *out untouched";
+  EXPECT_EQ(out, 0.0) << "a rejected value must leave *out untouched";
 }
 
 TEST(XsdDouble, RejectsHexLiterals) {
@@ -51,7 +51,7 @@ TEST(XsdDouble, RejectsHexLiterals) {
   EXPECT_FALSE(parse_xsd_double("0X10", &out));
   EXPECT_FALSE(parse_xsd_double("-0x1p4", &out));
   EXPECT_FALSE(parse_xsd_double(" 0x10", &out)) << "leading whitespace must not hide a hex literal";
-  EXPECT_DOUBLE_EQ(out, 0.0);
+  EXPECT_EQ(out, 0.0);
 }
 
 TEST(XsdDouble, RejectsInfinityAndNanSpellings) {
@@ -67,20 +67,20 @@ TEST(XsdDouble, RejectsInfinityAndNanSpellings) {
   EXPECT_FALSE(parse_xsd_double("NaN", &out));
   EXPECT_FALSE(parse_xsd_double("-nan", &out));
   EXPECT_FALSE(parse_xsd_double("  inf", &out));
-  EXPECT_DOUBLE_EQ(out, 0.0);
+  EXPECT_EQ(out, 0.0);
 }
 
 TEST(XsdDouble, RejectsOverflowToInfinity) {
   double out = 0.0;
   EXPECT_FALSE(parse_xsd_double("1e999", &out));
   EXPECT_FALSE(parse_xsd_double("-1e999", &out));
-  EXPECT_DOUBLE_EQ(out, 0.0);
+  EXPECT_EQ(out, 0.0);
 }
 
 TEST(XsdDouble, RejectsUnderflowToZero) {
   double out = 7.0;
   EXPECT_FALSE(parse_xsd_double("1e-999", &out));
-  EXPECT_DOUBLE_EQ(out, 7.0);
+  EXPECT_EQ(out, 7.0);
 }
 
 TEST(XsdDouble, AcceptsTheRepresentableExtremes) {
@@ -88,7 +88,7 @@ TEST(XsdDouble, AcceptsTheRepresentableExtremes) {
   // may carry ERANGE from the C library but is representable, and the
   // largest finite double round-trips through the writer unchanged.
   const std::string max_text = "1.7976931348623157e308";
-  EXPECT_DOUBLE_EQ(ParsedOr(max_text.c_str(), 0.0), std::numeric_limits<double>::max());
+  EXPECT_EQ(ParsedOr(max_text.c_str(), 0.0), std::numeric_limits<double>::max());
   const double denormal = ParsedOr("5e-324", 0.0);
   EXPECT_GT(denormal, 0.0);
   EXPECT_TRUE(std::isfinite(denormal));
@@ -97,13 +97,13 @@ TEST(XsdDouble, AcceptsTheRepresentableExtremes) {
 TEST(XsdNonNegDouble, AcceptsWhatTheDoubleLexerAcceptsFromZeroUp) {
   double out = 0.0;
   ASSERT_TRUE(parse_xsd_nonneg_double("0", &out));
-  EXPECT_DOUBLE_EQ(out, 0.0);
+  EXPECT_EQ(out, 0.0);
   ASSERT_TRUE(parse_xsd_nonneg_double("15", &out));
-  EXPECT_DOUBLE_EQ(out, 15.0);
+  EXPECT_EQ(out, 15.0);
   ASSERT_TRUE(parse_xsd_nonneg_double("8.43", &out));
-  EXPECT_DOUBLE_EQ(out, 8.43);
+  EXPECT_EQ(out, 8.43);
   ASSERT_TRUE(parse_xsd_nonneg_double("1.5e1", &out));
-  EXPECT_DOUBLE_EQ(out, 15.0);
+  EXPECT_EQ(out, 15.0);
 }
 
 TEST(XsdNonNegDouble, RejectsNegativeMeasurements) {
@@ -112,10 +112,10 @@ TEST(XsdNonNegDouble, RejectsNegativeMeasurements) {
   double out = 7.0;
   EXPECT_FALSE(parse_xsd_nonneg_double("-1", &out));
   EXPECT_FALSE(parse_xsd_nonneg_double("-0.5", &out));
-  EXPECT_DOUBLE_EQ(out, 7.0);
+  EXPECT_EQ(out, 7.0);
   // Negative zero is zero, and stays acceptable.
   EXPECT_TRUE(parse_xsd_nonneg_double("-0", &out));
-  EXPECT_DOUBLE_EQ(out, 0.0);
+  EXPECT_EQ(out, 0.0);
 }
 
 TEST(XsdNonNegDouble, RejectsEverythingTheDoubleLexerRejects) {
@@ -127,7 +127,7 @@ TEST(XsdNonNegDouble, RejectsEverythingTheDoubleLexerRejects) {
   EXPECT_FALSE(parse_xsd_nonneg_double("NaN", &out));
   EXPECT_FALSE(parse_xsd_nonneg_double("1e999", &out));
   EXPECT_FALSE(parse_xsd_nonneg_double("20pt", &out));
-  EXPECT_DOUBLE_EQ(out, 7.0);
+  EXPECT_EQ(out, 7.0);
 }
 
 }  // namespace

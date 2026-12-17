@@ -217,12 +217,12 @@ Shown ReportAt(fm_workbook_t* wb, const std::string& row_label, const std::strin
 void ExpectNumber(fm_workbook_t* wb, const std::string& row_label, const std::string& column, double expected) {
   const Shown shown = ReportAt(wb, row_label, column);
   ASSERT_EQ(shown.kind, FM_VALUE_KIND_NUMBER) << row_label << " / " << column;
-  EXPECT_DOUBLE_EQ(shown.number, expected) << row_label << " / " << column;
+  EXPECT_EQ(shown.number, expected) << row_label << " / " << column;
   // The sheet holds the same value at the same cell.
   fm_value_t cell{};
   ASSERT_EQ(fm_sheet_get_value(wb, 0U, shown.row, shown.col, &cell), 0);
   ASSERT_EQ(cell.kind, FM_VALUE_KIND_NUMBER) << row_label << " / " << column;
-  EXPECT_DOUBLE_EQ(cell.u.number, expected) << row_label << " / " << column;
+  EXPECT_EQ(cell.u.number, expected) << row_label << " / " << column;
 }
 
 void ExpectError(fm_workbook_t* wb, const std::string& row_label, const std::string& column,

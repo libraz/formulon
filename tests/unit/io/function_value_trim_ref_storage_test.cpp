@@ -97,8 +97,7 @@ void ExpectReadAndRecalc(Workbook& wb, const StoredFormula (&cases)[N]) {
     const Cell* cell = wb.sheet(0).cell_at(c.row, c.col);
     ASSERT_NE(cell, nullptr) << c.formula;
     EXPECT_EQ(cell->formula_text, c.formula);
-    EXPECT_DOUBLE_EQ(NumericValue(cell->cached_value), c.value)
-        << c.formula << " -> " << cell->cached_value.debug_to_string();
+    EXPECT_EQ(NumericValue(cell->cached_value), c.value) << c.formula << " -> " << cell->cached_value.debug_to_string();
   }
 }
 

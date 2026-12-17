@@ -100,10 +100,10 @@ TEST(PivotEvaluator, FieldDescendingSortReversesHierarchyAndValues) {
   EXPECT_EQ(r.rows[1].label, "North");
   EXPECT_EQ(r.cols[0].label, "Widget");
   EXPECT_EQ(r.cols[1].label, "Gadget");
-  EXPECT_DOUBLE_EQ(r.values[0][0][0].as_number(), 200.0);  // South/Widget
-  EXPECT_DOUBLE_EQ(r.values[0][1][0].as_number(), 300.0);  // South/Gadget
-  EXPECT_DOUBLE_EQ(r.values[1][0][0].as_number(), 125.0);  // North/Widget
-  EXPECT_DOUBLE_EQ(r.values[1][1][0].as_number(), 50.0);   // North/Gadget
+  EXPECT_EQ(r.values[0][0][0].as_number(), 200.0);  // South/Widget
+  EXPECT_EQ(r.values[0][1][0].as_number(), 300.0);  // South/Gadget
+  EXPECT_EQ(r.values[1][0][0].as_number(), 125.0);  // North/Widget
+  EXPECT_EQ(r.values[1][1][0].as_number(), 50.0);   // North/Gadget
 }
 
 TEST(PivotEvaluator, FieldSortByValueFieldReordersAxisAndValues) {
@@ -125,10 +125,10 @@ TEST(PivotEvaluator, FieldSortByValueFieldReordersAxisAndValues) {
   // Column totals: Widget=325, Gadget=350, so ascending by Sum of Amount puts Widget first.
   EXPECT_EQ(r.cols[0].label, "Widget");
   EXPECT_EQ(r.cols[1].label, "Gadget");
-  EXPECT_DOUBLE_EQ(r.values[0][0][0].as_number(), 200.0);  // South/Widget
-  EXPECT_DOUBLE_EQ(r.values[0][1][0].as_number(), 300.0);  // South/Gadget
-  EXPECT_DOUBLE_EQ(r.values[1][0][0].as_number(), 125.0);  // North/Widget
-  EXPECT_DOUBLE_EQ(r.values[1][1][0].as_number(), 50.0);   // North/Gadget
+  EXPECT_EQ(r.values[0][0][0].as_number(), 200.0);  // South/Widget
+  EXPECT_EQ(r.values[0][1][0].as_number(), 300.0);  // South/Gadget
+  EXPECT_EQ(r.values[1][0][0].as_number(), 125.0);  // North/Widget
+  EXPECT_EQ(r.values[1][1][0].as_number(), 50.0);   // North/Gadget
 }
 
 TEST(HierarchyBuilder, StoresRecordIndicesOnlyForValueSortedLevels) {
@@ -177,10 +177,10 @@ TEST(PivotEvaluator, NestedValueSortUsesEachParentGroupRecords) {
   EXPECT_EQ(r.rows[1].children[0].label, "Widget");
   EXPECT_EQ(r.rows[1].children[1].label, "Gadget");
   ASSERT_EQ(r.values.size(), 4U);
-  EXPECT_DOUBLE_EQ(r.values[0][0][0].as_number(), 50.0);
-  EXPECT_DOUBLE_EQ(r.values[1][0][0].as_number(), 125.0);
-  EXPECT_DOUBLE_EQ(r.values[2][0][0].as_number(), 200.0);
-  EXPECT_DOUBLE_EQ(r.values[3][0][0].as_number(), 300.0);
+  EXPECT_EQ(r.values[0][0][0].as_number(), 50.0);
+  EXPECT_EQ(r.values[1][0][0].as_number(), 125.0);
+  EXPECT_EQ(r.values[2][0][0].as_number(), 200.0);
+  EXPECT_EQ(r.values[3][0][0].as_number(), 300.0);
 }
 
 TEST(PivotEvaluator, NestedAscendingDescendingAndManualSortsPreserveHierarchy) {
@@ -295,8 +295,8 @@ TEST(PivotEvaluator, ManualSortOrdersByItemDocumentPosition) {
   ASSERT_EQ(r.rows.size(), 2U);
   EXPECT_EQ(r.rows[0].label, "South");
   EXPECT_EQ(r.rows[1].label, "North");
-  EXPECT_DOUBLE_EQ(r.values[0][0][0].as_number(), 200.0);
-  EXPECT_DOUBLE_EQ(r.values[1][0][0].as_number(), 100.0);
+  EXPECT_EQ(r.values[0][0][0].as_number(), 200.0);
+  EXPECT_EQ(r.values[1][0][0].as_number(), 100.0);
 }
 
 TEST(PivotEvaluator, SortedSubtotalWalkPreservesTypedDuplicateDisplayLabels) {
@@ -479,7 +479,7 @@ TEST(PivotEvaluatorCollation, MacItemsMergeAsExcel) {
 TEST(PivotEvaluatorCollation, MergedItemsAggregateTogether) {
   const PivotResult r = evaluate_labels({"\xEF\xBD\xB1", "\xE3\x82\xA2"}, mac(ExcelLocale::kJaJP));
   ASSERT_EQ(r.rows.size(), 1U);
-  EXPECT_DOUBLE_EQ(r.values[0][0][0].as_number(), 30.0);
+  EXPECT_EQ(r.values[0][0][0].as_number(), 30.0);
 }
 
 // Distinct items order as Mac Excel's SORT orders the same pair

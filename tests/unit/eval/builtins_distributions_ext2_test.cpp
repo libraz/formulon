@@ -56,7 +56,7 @@ TEST(BuiltinsConfidence, NormDotMatchesConfidence) {
   const Value b = EvalSource("=CONFIDENCE.NORM(0.05, 20, 100)");
   ASSERT_TRUE(a.is_number());
   ASSERT_TRUE(b.is_number());
-  EXPECT_DOUBLE_EQ(a.as_number(), b.as_number());
+  EXPECT_EQ(a.as_number(), b.as_number());
 }
 
 TEST(BuiltinsConfidence, AlphaZeroIsNum) {
@@ -152,7 +152,7 @@ TEST(BuiltinsBinomInv, CritBinomAlias) {
   const Value b = EvalSource("=CRITBINOM(100, 0.5, 0.75)");
   ASSERT_TRUE(a.is_number());
   ASSERT_TRUE(b.is_number());
-  EXPECT_DOUBLE_EQ(a.as_number(), b.as_number());
+  EXPECT_EQ(a.as_number(), b.as_number());
 }
 
 // ---------------------------------------------------------------------------
@@ -162,7 +162,7 @@ TEST(BuiltinsBinomInv, CritBinomAlias) {
 TEST(BuiltinsFisher, ZeroMapsToZero) {
   const Value v = EvalSource("=FISHER(0)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsFisher, Half) {
@@ -197,7 +197,7 @@ TEST(BuiltinsFisherInv, RoundTripWithFisher) {
 TEST(BuiltinsFisherInv, ZeroMapsToZero) {
   const Value v = EvalSource("=FISHERINV(0)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -207,7 +207,7 @@ TEST(BuiltinsFisherInv, ZeroMapsToZero) {
 TEST(BuiltinsGauss, Zero) {
   const Value v = EvalSource("=GAUSS(0)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsGauss, One) {
@@ -264,7 +264,7 @@ TEST(BuiltinsNegBinomDist, LegacyMatchesPmf) {
   const Value b = EvalSource("=NEGBINOMDIST(10, 5, 0.25)");
   ASSERT_TRUE(a.is_number());
   ASSERT_TRUE(b.is_number());
-  EXPECT_DOUBLE_EQ(a.as_number(), b.as_number());
+  EXPECT_EQ(a.as_number(), b.as_number());
 }
 
 TEST(BuiltinsNegBinomDist, ProbZeroIsNum) {
@@ -303,7 +303,7 @@ TEST(BuiltinsBinomDistRange, ThreeArgMatchesPmf) {
   const Value b = EvalSource("=BINOM.DIST(5, 10, 0.5, FALSE)");
   ASSERT_TRUE(a.is_number());
   ASSERT_TRUE(b.is_number());
-  EXPECT_DOUBLE_EQ(a.as_number(), b.as_number());
+  EXPECT_EQ(a.as_number(), b.as_number());
 }
 
 TEST(BuiltinsBinomDistRange, ReversedRangeIsNum) {
@@ -365,7 +365,7 @@ TEST(BuiltinsDistributionBounds, BinomInvAnswersPastTheTermCeiling) {
   // makes this a usable reference rather than a range check.
   const Value v = EvalSource("=BINOM.INV(1E8, 0.5, 0.5)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 5.0e7);
+  EXPECT_EQ(v.as_number(), 5.0e7);
 }
 
 TEST(BuiltinsDistributionBounds, BinomInvBalancedShapesAnswerPromptly) {
@@ -393,7 +393,7 @@ TEST(BuiltinsDistributionBounds, BinomDistRangeFullSupportIsOne) {
   // exactly 1, and neither endpoint needs a balanced beta pair.
   const Value v = EvalSource("=BINOM.DIST.RANGE(1E12, 0.5, 0, 1E12)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsDistributionBounds, BinomDistRangeMidSupportEndpointAnswers) {

@@ -44,7 +44,7 @@ TEST(SchedulerSlow, StressRandomDag) {
       Value vp = StoredValue(wp.parallel, 0, r, 0);
       ASSERT_EQ(vs.kind(), vp.kind()) << "iter=" << iter << " r=" << r;
       if (vs.is_number()) {
-        ASSERT_DOUBLE_EQ(vs.as_number(), vp.as_number()) << "iter=" << iter << " r=" << r;
+        ASSERT_EQ(vs.as_number(), vp.as_number()) << "iter=" << iter << " r=" << r;
       }
     }
   }
@@ -75,11 +75,11 @@ TEST(SchedulerSlow, ParallelSpillNoDataRace) {
     for (std::uint32_t r = 0; r < 4U; ++r) {
       const Value a = s.resolve_cell_value(r, 0U);
       ASSERT_TRUE(a.is_number()) << "iter " << iter << " A row " << r << " kind=" << static_cast<int>(a.kind());
-      EXPECT_DOUBLE_EQ(a.as_number(), static_cast<double>(r + 1U)) << "iter " << iter << " A row " << r;
+      EXPECT_EQ(a.as_number(), static_cast<double>(r + 1U)) << "iter " << iter << " A row " << r;
 
       const Value c = s.resolve_cell_value(r, 2U);
       ASSERT_TRUE(c.is_number()) << "iter " << iter << " C row " << r << " kind=" << static_cast<int>(c.kind());
-      EXPECT_DOUBLE_EQ(c.as_number(), static_cast<double>((r + 1U) * 2U)) << "iter " << iter << " C row " << r;
+      EXPECT_EQ(c.as_number(), static_cast<double>((r + 1U) * 2U)) << "iter " << iter << " C row " << r;
     }
   }
 }

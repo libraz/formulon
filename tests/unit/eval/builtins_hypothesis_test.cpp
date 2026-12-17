@@ -132,7 +132,7 @@ TEST(HypothesisTTest, LegacyAliasMatches) {
   const Value b = EvalSource("=T.TEST({1,2,3,4,5}, {6,7,8,9,10}, 2, 2)");
   ASSERT_TRUE(a.is_number());
   ASSERT_TRUE(b.is_number());
-  EXPECT_DOUBLE_EQ(a.as_number(), b.as_number());
+  EXPECT_EQ(a.as_number(), b.as_number());
 }
 
 TEST(HypothesisTTest, PairedShapeMismatchIsNA) {
@@ -184,7 +184,7 @@ TEST(HypothesisTTest, TailsTruncates) {
   const Value b = EvalSource("=T.TEST({1,2,3,4,5}, {6,7,8,9,10}, 1, 2)");
   ASSERT_TRUE(a.is_number());
   ASSERT_TRUE(b.is_number());
-  EXPECT_DOUBLE_EQ(a.as_number(), b.as_number());
+  EXPECT_EQ(a.as_number(), b.as_number());
 }
 
 // ---------------------------------------------------------------------------
@@ -206,7 +206,7 @@ TEST(HypothesisFTest, LegacyAliasMatches) {
   const Value b = EvalSource("=F.TEST({6,7,9,15,21}, {20,28,31,38,40})");
   ASSERT_TRUE(a.is_number());
   ASSERT_TRUE(b.is_number());
-  EXPECT_DOUBLE_EQ(a.as_number(), b.as_number());
+  EXPECT_EQ(a.as_number(), b.as_number());
 }
 
 TEST(HypothesisFTest, EqualVariancePEqualsOne) {
@@ -262,7 +262,7 @@ TEST(HypothesisChisqTest, LegacyAliasMatches) {
   const Value b = EvalSource("=CHISQ.TEST({58,11;35,25}, {45.35,23.65;47.65,24.85})");
   ASSERT_TRUE(a.is_number());
   ASSERT_TRUE(b.is_number());
-  EXPECT_DOUBLE_EQ(a.as_number(), b.as_number());
+  EXPECT_EQ(a.as_number(), b.as_number());
 }
 
 TEST(HypothesisChisqTest, PerfectMatchIsOne) {
@@ -291,7 +291,7 @@ TEST(HypothesisChisqTest, NonNumericCellDropsItsPair) {
   s.set_cell_value(2, 1, Value::number(3.0));
   const Value v = EvalSourceIn("=CHISQ.TEST(A1:A3, B1:B3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number()) << "kind=" << static_cast<int>(v.kind());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(HypothesisChisqTest, ExpectedZeroIsDiv0) {
@@ -358,7 +358,7 @@ TEST(HypothesisZTest, LegacyAliasMatches) {
   const Value b = EvalSource("=Z.TEST({3,6,7,8,6,5,4,2,1,9}, 4)");
   ASSERT_TRUE(a.is_number());
   ASSERT_TRUE(b.is_number());
-  EXPECT_DOUBLE_EQ(a.as_number(), b.as_number());
+  EXPECT_EQ(a.as_number(), b.as_number());
 }
 
 TEST(HypothesisZTest, NegativeSigmaIsNum) {
@@ -458,7 +458,7 @@ TEST(HypothesisProb, RangeAllInclusive) {
 TEST(HypothesisProb, NoMatchIsZero) {
   const Value v = EvalSource("=PROB({1,2,3,4}, {0.1,0.2,0.3,0.4}, 99)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(HypothesisProb, UpperLessThanLowerIsZero) {
@@ -466,7 +466,7 @@ TEST(HypothesisProb, UpperLessThanLowerIsZero) {
   // not a parameter error.
   const Value v = EvalSource("=PROB({1,2,3,4}, {0.1,0.2,0.3,0.4}, 3, 1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(HypothesisProb, ProbsSumNotOneIsNum) {
@@ -573,7 +573,7 @@ TEST(HypothesisProb, BlankLimitCellsAreZero) {
   }
   const Value v = EvalSourceIn("=PROB(A1:A6,B1:B6,D1,E1)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(HypothesisProb, TextOnlyRangesAreDiv0) {

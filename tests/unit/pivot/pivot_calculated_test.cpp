@@ -153,7 +153,7 @@ void ExpectNumbers(const std::vector<Value>& actual, const std::vector<double>& 
   ASSERT_EQ(actual.size(), expected.size());
   for (std::size_t i = 0; i < expected.size(); ++i) {
     ASSERT_TRUE(actual[i].is_number()) << "position " << i;
-    EXPECT_DOUBLE_EQ(actual[i].as_number(), expected[i]) << "position " << i;
+    EXPECT_EQ(actual[i].as_number(), expected[i]) << "position " << i;
   }
 }
 
@@ -387,7 +387,7 @@ TEST_F(PivotCalculated, PositionalReferencesCountDisplayedItems) {
   EXPECT_EQ(RowLabels(result), (std::vector<std::string>{"East", "North", "South", "Prev", "Next", "Far"}));
   const std::vector<Value> amt = Column(result, 0);
   ASSERT_EQ(amt.size(), 7U);
-  EXPECT_DOUBLE_EQ(amt[3].as_number(), 350);
+  EXPECT_EQ(amt[3].as_number(), 350);
   for (const std::size_t i : {4U, 5U, 6U}) {
     ASSERT_TRUE(amt[i].is_error()) << i;
     EXPECT_EQ(amt[i].as_error(), ErrorCode::Ref) << i;
@@ -412,21 +412,21 @@ TEST_F(PivotCalculated, LaterItemWinsAtAnIntersectionAndMoveSwapsTheWinner) {
     EXPECT_EQ(RowLabels(result), (std::vector<std::string>{"East", "North", "South", "RX"}));
     EXPECT_EQ(ColLabels(result), (std::vector<std::string>{"A", "B", "PY"}));
     EXPECT_TRUE(result.values[0][1][0].is_blank()) << "East has no B";
-    EXPECT_DOUBLE_EQ(result.values[0][2][0].as_number(), 170);
-    EXPECT_DOUBLE_EQ(result.values[3][2][0].as_number(), 520);
-    EXPECT_DOUBLE_EQ(result.values[3][2][1].as_number(), 109);
-    EXPECT_DOUBLE_EQ(result.row_leaf_totals[3][0].as_number(), 1080);
-    EXPECT_DOUBLE_EQ(result.col_leaf_totals[2][0].as_number(), 1310);
-    EXPECT_DOUBLE_EQ(result.grand_totals[0].as_number(), 2500);
+    EXPECT_EQ(result.values[0][2][0].as_number(), 170);
+    EXPECT_EQ(result.values[3][2][0].as_number(), 520);
+    EXPECT_EQ(result.values[3][2][1].as_number(), 109);
+    EXPECT_EQ(result.row_leaf_totals[3][0].as_number(), 1080);
+    EXPECT_EQ(result.col_leaf_totals[2][0].as_number(), 1310);
+    EXPECT_EQ(result.grand_totals[0].as_number(), 2500);
   }
   ASSERT_TRUE(static_cast<bool>(move_calculated_item(cache_, 1, 0)));
   EXPECT_EQ(cache_.calculated_items()[0].formula, "Product[A]+100");
   {
     const PivotResult result = Evaluate(table, cache_);
-    EXPECT_DOUBLE_EQ(result.values[3][2][0].as_number(), 620);
-    EXPECT_DOUBLE_EQ(result.values[3][2][1].as_number(), 209);
-    EXPECT_DOUBLE_EQ(result.row_leaf_totals[3][0].as_number(), 1180);
-    EXPECT_DOUBLE_EQ(result.grand_totals[0].as_number(), 2600);
+    EXPECT_EQ(result.values[3][2][0].as_number(), 620);
+    EXPECT_EQ(result.values[3][2][1].as_number(), 209);
+    EXPECT_EQ(result.row_leaf_totals[3][0].as_number(), 1180);
+    EXPECT_EQ(result.grand_totals[0].as_number(), 2600);
   }
   EXPECT_FALSE(static_cast<bool>(move_calculated_item(cache_, 0, 2)));
 }
@@ -556,7 +556,7 @@ TEST_F(PivotCalculated, ItemsNamingEachOtherFromAFileAreRefErrorsAndEvaluationEn
       EXPECT_EQ(cell.as_error(), ErrorCode::Ref);
     }
   }
-  EXPECT_DOUBLE_EQ(result.values[1][0][0].as_number(), 210);
+  EXPECT_EQ(result.values[1][0][0].as_number(), 210);
 }
 
 TEST_F(PivotCalculated, ItemsNamingBothItemsOfTheNextLevelEvaluateEachCellOnce) {
@@ -575,8 +575,8 @@ TEST_F(PivotCalculated, ItemsNamingBothItemsOfTheNextLevelEvaluateEachCellOnce) 
 
   const PivotResult result = Evaluate(table, cache_);
   ASSERT_EQ(result.values.size(), 3U + 2U * kLevels);
-  EXPECT_DOUBLE_EQ(result.values[3][0][0].as_number(), 210);
-  EXPECT_DOUBLE_EQ(result.values.back()[0][0].as_number(), 210.0 * static_cast<double>(1ULL << (kLevels - 1)));
+  EXPECT_EQ(result.values[3][0][0].as_number(), 210);
+  EXPECT_EQ(result.values.back()[0][0].as_number(), 210.0 * static_cast<double>(1ULL << (kLevels - 1)));
 }
 
 TEST_F(PivotCalculated, ItemOnAFieldWithoutItemsLandsAfterTheImplicitOnes) {
@@ -603,7 +603,7 @@ TEST_F(PivotCalculated, ShowAllDrawsItemsOtherFieldsFilteredEmpty) {
   EXPECT_EQ(ColLabels(result), (std::vector<std::string>{"B"}));
   EXPECT_TRUE(result.values[0][0][0].is_blank());
   EXPECT_TRUE(result.row_leaf_totals[0][0].is_blank());
-  EXPECT_DOUBLE_EQ(result.grand_totals[0].as_number(), 140);
+  EXPECT_EQ(result.grand_totals[0].as_number(), 140);
 
   // An item hidden on the field itself stays hidden.
   table.mutable_fields()[kRegion].items[0].visible = false;
@@ -620,7 +620,7 @@ TEST_F(PivotCalculated, ShowAllOnColumnsDrawsAnEmptyColumn) {
   const PivotResult result = Evaluate(table, cache_);
   EXPECT_EQ(RowLabels(result), (std::vector<std::string>{"East"}));
   EXPECT_EQ(ColLabels(result), (std::vector<std::string>{"A", "B"}));
-  EXPECT_DOUBLE_EQ(result.values[0][0][0].as_number(), 70);
+  EXPECT_EQ(result.values[0][0][0].as_number(), 70);
   EXPECT_TRUE(result.values[0][1][0].is_blank());
   EXPECT_TRUE(result.col_leaf_totals[1][0].is_blank());
 }
@@ -689,9 +689,9 @@ TEST_F(PivotCalculated, AnEmptyShowAllItemComparesAsZero) {
     EXPECT_EQ(RowLabels(result), c.rows) << static_cast<int>(c.type);
     ASSERT_FALSE(result.grand_totals.empty());
     ASSERT_TRUE(result.grand_totals[0].is_number()) << static_cast<int>(c.type);
-    EXPECT_DOUBLE_EQ(result.grand_totals[0].as_number(), c.grand) << static_cast<int>(c.type);
+    EXPECT_EQ(result.grand_totals[0].as_number(), c.grand) << static_cast<int>(c.type);
     ASSERT_EQ(result.col_leaf_totals.size(), 1U);
-    EXPECT_DOUBLE_EQ(result.col_leaf_totals[0][0].as_number(), c.grand) << static_cast<int>(c.type);
+    EXPECT_EQ(result.col_leaf_totals[0][0].as_number(), c.grand) << static_cast<int>(c.type);
   }
 }
 
@@ -771,8 +771,8 @@ TEST_F(PivotCalculated, ACalculatedItemTakesPartInValueFiltersWithItsCellValue) 
     const PivotResult result = Evaluate(report.table, report.cache);
     EXPECT_EQ(RowLabels(result), c.rows) << static_cast<int>(c.type);
     ASSERT_EQ(result.grand_totals.size(), 2U);
-    EXPECT_DOUBLE_EQ(result.grand_totals[0].as_number(), c.amt) << static_cast<int>(c.type);
-    EXPECT_DOUBLE_EQ(result.grand_totals[1].as_number(), c.qty) << static_cast<int>(c.type);
+    EXPECT_EQ(result.grand_totals[0].as_number(), c.amt) << static_cast<int>(c.type);
+    EXPECT_EQ(result.grand_totals[1].as_number(), c.qty) << static_cast<int>(c.type);
   }
 }
 
@@ -784,7 +784,7 @@ TEST_F(PivotCalculated, ValueFiltersScoreTheTotalsTheRowsShow) {
   table.mutable_active_filters().push_back(ValueFilter("Region", FilterType::ValueGreaterThan, 300));
   const PivotResult result = Evaluate(table, cache_);
   EXPECT_EQ(RowLabels(result), (std::vector<std::string>{"North", "South", "RX"}));
-  EXPECT_DOUBLE_EQ(result.grand_totals[0].as_number(), 2260);
+  EXPECT_EQ(result.grand_totals[0].as_number(), 2260);
 }
 
 TEST_F(PivotCalculated, AValueFilterOnACalculatedFieldReadsItsValues) {

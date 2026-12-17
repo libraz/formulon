@@ -81,41 +81,41 @@ Value EvalWithProfile(std::string_view src, ExcelProfile profile) {
 TEST(TextLenb, AsciiEachByteIsOne) {
   const Value v = EvalSource("=LENB(\"hello\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 5.0);
+  EXPECT_EQ(v.as_number(), 5.0);
 }
 
 TEST(TextLenb, EmptyStringIsZero) {
   const Value v = EvalSource("=LENB(\"\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(TextLenb, HiraganaEachIsTwoBytes) {
   // "あいう" = 3 hiragana chars * 2 bytes.
   const Value v = EvalSource("=LENB(\"あいう\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 6.0);
+  EXPECT_EQ(v.as_number(), 6.0);
 }
 
 TEST(TextLenb, KanjiEachIsTwoBytes) {
   // "日本語" = 3 kanji chars * 2 bytes.
   const Value v = EvalSource("=LENB(\"日本語\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 6.0);
+  EXPECT_EQ(v.as_number(), 6.0);
 }
 
 TEST(TextLenb, MixedAsciiAndHiragana) {
   // "abcあ" = 3 ASCII (1 byte each) + 1 hiragana (2 bytes) = 5.
   const Value v = EvalSource("=LENB(\"abcあ\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 5.0);
+  EXPECT_EQ(v.as_number(), 5.0);
 }
 
 TEST(TextLenb, HalfWidthKatakanaEachIsOneByte) {
   // "ｱｲｳ" (half-width katakana) = 3 chars * 1 byte each.
   const Value v = EvalSource("=LENB(\"ｱｲｳ\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(TextLenb, FullWidthDigitsAreTwoBytes) {
@@ -123,7 +123,7 @@ TEST(TextLenb, FullWidthDigitsAreTwoBytes) {
   // block so they should count as 2 bytes each.
   const Value v = EvalSource("=LENB(\"１２３\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 6.0);
+  EXPECT_EQ(v.as_number(), 6.0);
 }
 
 TEST(TextLenb, SupplementaryPlaneIsTwoBytes) {
@@ -132,7 +132,7 @@ TEST(TextLenb, SupplementaryPlaneIsTwoBytes) {
   // surrogate-pair-times-two would suggest.
   const Value v = EvalSource("=LENB(\"😀\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 // Mac Excel widths of the combining and half-width test strings per locale.
@@ -153,12 +153,12 @@ TEST(TextLenb, ExcelWidthsFollowTheLocaleTable) {
   }};
   for (const LenbLocaleCase& c : kCases) {
     const ExcelProfile profile{ExcelHost::kMac365, c.locale};
-    EXPECT_DOUBLE_EQ(EvalWithProfile("=LENB(\"ｱｲｳ\")", profile).as_number(), c.halfwidth_kana);
-    EXPECT_DOUBLE_EQ(EvalWithProfile("=LENB(\"e\" & UNICHAR(769))", profile).as_number(), c.e_acute);
-    EXPECT_DOUBLE_EQ(EvalWithProfile("=LENB(UNICHAR(12441))", profile).as_number(), c.dakuten);
-    EXPECT_DOUBLE_EQ(EvalWithProfile("=LENB(\"â\")", profile).as_number(), c.latin1_a_circ);
-    EXPECT_DOUBLE_EQ(EvalWithProfile("=LENB(\"abc\")", profile).as_number(), 3.0);
-    EXPECT_DOUBLE_EQ(EvalWithProfile("=LENB(\"😀\")", profile).as_number(), 2.0);
+    EXPECT_EQ(EvalWithProfile("=LENB(\"ｱｲｳ\")", profile).as_number(), c.halfwidth_kana);
+    EXPECT_EQ(EvalWithProfile("=LENB(\"e\" & UNICHAR(769))", profile).as_number(), c.e_acute);
+    EXPECT_EQ(EvalWithProfile("=LENB(UNICHAR(12441))", profile).as_number(), c.dakuten);
+    EXPECT_EQ(EvalWithProfile("=LENB(\"â\")", profile).as_number(), c.latin1_a_circ);
+    EXPECT_EQ(EvalWithProfile("=LENB(\"abc\")", profile).as_number(), 3.0);
+    EXPECT_EQ(EvalWithProfile("=LENB(\"😀\")", profile).as_number(), 2.0);
   }
 }
 
@@ -166,7 +166,7 @@ TEST(TextLenb, CoercesNumber) {
   // LENB(123) -> LENB("123") -> 3.
   const Value v = EvalSource("=LENB(123)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(TextLenb, ErrorPropagates) {
@@ -405,7 +405,7 @@ TEST(TextChar, HalfWidthKatakanaFirstSlot) {
 TEST(TextCode, AsciiLetterA) {
   const Value v = EvalSource("=CODE(\"A\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 65.0);
+  EXPECT_EQ(v.as_number(), 65.0);
 }
 
 TEST(TextCode, EmptyStringIsValueError) {
@@ -417,7 +417,7 @@ TEST(TextCode, EmptyStringIsValueError) {
 TEST(TextCode, UsesFirstCharOnly) {
   const Value v = EvalSource("=CODE(\"Apple\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 65.0);
+  EXPECT_EQ(v.as_number(), 65.0);
 }
 
 TEST(TextCode, MacHostHiraganaReturnsJisRowCell) {
@@ -425,7 +425,7 @@ TEST(TextCode, MacHostHiraganaReturnsJisRowCell) {
   // encoding (row 4, cell 2) -> ((4+0x20)<<8) | (2+0x20) = 0x2422 = 9250.
   const Value v = EvalSource("=CODE(\"あ\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 9250.0);
+  EXPECT_EQ(v.as_number(), 9250.0);
 }
 
 TEST(TextCode, MacHostEmojiFallsBackToUnderscore) {
@@ -433,29 +433,29 @@ TEST(TextCode, MacHostEmojiFallsBackToUnderscore) {
   // underscore byte) per Mac Excel's empirically confirmed behaviour.
   const Value v = EvalSource("=CODE(\"\xF0\x9F\x98\x80\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 95.0);
+  EXPECT_EQ(v.as_number(), 95.0);
 }
 
 TEST(TextCode, WinHostUsesCp932Fallbacks) {
   Value v = EvalSourceWithHost("=CODE(\"髙\")", ExcelHost::kWin365);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 38526.0);
+  EXPECT_EQ(v.as_number(), 38526.0);
 
   v = EvalSourceWithHost("=CODE(\"\xF0\x9F\x98\x80\")", ExcelHost::kWin365);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 63.0);
+  EXPECT_EQ(v.as_number(), 63.0);
 }
 
 TEST(TextCode, WinHostHangulIsQuestionMark) {
   const Value v = EvalSourceWithHost("=CODE(\"한\")", ExcelHost::kWin365);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 63.0);
+  EXPECT_EQ(v.as_number(), 63.0);
 }
 
 TEST(TextLenb, WinHostHangulIsOneByte) {
   const Value v = EvalSourceWithHost("=LENB(\"한글\")", ExcelHost::kWin365);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(TextCode, ErrorPropagates) {
@@ -487,11 +487,11 @@ TEST(TextProfileCodepage, CharAndCodeUseTheSelectedProfile) {
     const Value code_accent = EvalWithProfile("=CODE(\"é\")", test_case.profile);
     ASSERT_TRUE(code_accent.is_number());
     const double expected_accent = japanese ? 95.0 : (mac ? 142.0 : 233.0);
-    EXPECT_DOUBLE_EQ(code_accent.as_number(), expected_accent);
+    EXPECT_EQ(code_accent.as_number(), expected_accent);
 
     const Value code_hiragana = EvalWithProfile("=CODE(\"あ\")", test_case.profile);
     ASSERT_TRUE(code_hiragana.is_number());
-    EXPECT_DOUBLE_EQ(code_hiragana.as_number(), japanese ? 9250.0 : 95.0);
+    EXPECT_EQ(code_hiragana.as_number(), japanese ? 9250.0 : 95.0);
   }
 }
 
@@ -501,7 +501,7 @@ TEST(TextProfileCodepage, CharArgumentsKeepRangeAndFallbackRules) {
     const Value near_integer = EvalWithProfile("=CODE(CHAR(64.9999999))", test_case.profile);
     ASSERT_TRUE(near_integer.is_number());
     const double expected_near_integer = test_case.profile.locale == ExcelLocale::kEnUS ? 65.0 : 64.0;
-    EXPECT_DOUBLE_EQ(near_integer.as_number(), expected_near_integer);
+    EXPECT_EQ(near_integer.as_number(), expected_near_integer);
 
     const Value out_of_range = EvalWithProfile("=CHAR(256)", test_case.profile);
     ASSERT_TRUE(out_of_range.is_error());
@@ -509,7 +509,7 @@ TEST(TextProfileCodepage, CharArgumentsKeepRangeAndFallbackRules) {
 
     const Value unmapped = EvalWithProfile("=CODE(\"☃\")", test_case.profile);
     ASSERT_TRUE(unmapped.is_number());
-    EXPECT_DOUBLE_EQ(unmapped.as_number(), 95.0);
+    EXPECT_EQ(unmapped.as_number(), 95.0);
   }
 }
 
@@ -532,7 +532,7 @@ TEST(TextProfileByteFunctions, NonDbcsUsesUtf16UnitsForSupplementaryText) {
 
     const Value lenb = EvalWithProfile(lenb_formula, test_case.profile);
     ASSERT_TRUE(lenb.is_number());
-    EXPECT_DOUBLE_EQ(lenb.as_number(), japanese ? 5.0 : 4.0);
+    EXPECT_EQ(lenb.as_number(), japanese ? 5.0 : 4.0);
 
     const Value leftb = EvalWithProfile(leftb_formula, test_case.profile);
     ASSERT_TRUE(leftb.is_text());
@@ -549,11 +549,11 @@ TEST(TextProfileByteFunctions, NonDbcsUsesUtf16UnitsForSupplementaryText) {
 
     const Value findb = EvalWithProfile(findb_formula, test_case.profile);
     ASSERT_TRUE(findb.is_number());
-    EXPECT_DOUBLE_EQ(findb.as_number(), japanese ? 5.0 : 4.0);
+    EXPECT_EQ(findb.as_number(), japanese ? 5.0 : 4.0);
 
     const Value searchb = EvalWithProfile(searchb_formula, test_case.profile);
     ASSERT_TRUE(searchb.is_number());
-    EXPECT_DOUBLE_EQ(searchb.as_number(), japanese ? 5.0 : 4.0);
+    EXPECT_EQ(searchb.as_number(), japanese ? 5.0 : 4.0);
 
     const Value replaceb = EvalWithProfile(replaceb_formula, test_case.profile);
     ASSERT_TRUE(replaceb.is_text());
@@ -583,11 +583,11 @@ TEST(TextProfilePositions, SupplementaryCharacterIsOnePositionOnEveryProfile) {
       EXPECT_TRUE(v.is_number()) << formula;
       return v.is_number() ? v.as_number() : -1.0;
     };
-    EXPECT_DOUBLE_EQ(number("=LEN(" + quoted + ")"), 5.0);
-    EXPECT_DOUBLE_EQ(number("=FIND(\"b\"," + quoted + ")"), 3.0);
-    EXPECT_DOUBLE_EQ(number("=SEARCH(\"c\"," + quoted + ")"), 5.0);
-    EXPECT_DOUBLE_EQ(number("=LEN(LEFT(" + quoted + ",3))"), 3.0);
-    EXPECT_DOUBLE_EQ(number("=LEN(MID(" + quoted + ",2,3))"), 3.0);
+    EXPECT_EQ(number("=LEN(" + quoted + ")"), 5.0);
+    EXPECT_EQ(number("=FIND(\"b\"," + quoted + ")"), 3.0);
+    EXPECT_EQ(number("=SEARCH(\"c\"," + quoted + ")"), 5.0);
+    EXPECT_EQ(number("=LEN(LEFT(" + quoted + ",3))"), 3.0);
+    EXPECT_EQ(number("=LEN(MID(" + quoted + ",2,3))"), 3.0);
 
     const Value left = EvalWithProfile("=LEFT(" + quoted + ",3)", test_case.profile);
     ASSERT_TRUE(left.is_text());
@@ -609,13 +609,13 @@ TEST(TextProfilePositions, QuestionMarkMatchesOneUtf16Unit) {
       "b\"),0)",
       mac_365_ja_jp_profile());
   ASSERT_TRUE(half.is_number());
-  EXPECT_DOUBLE_EQ(half.as_number(), 0.0);
+  EXPECT_EQ(half.as_number(), 0.0);
   const Value both = EvalWithProfile(
       "=SEARCH(\"a??b\",\"a\xF0\x9F\x98\x80"
       "b\")",
       mac_365_ja_jp_profile());
   ASSERT_TRUE(both.is_number());
-  EXPECT_DOUBLE_EQ(both.as_number(), 1.0);
+  EXPECT_EQ(both.as_number(), 1.0);
 }
 
 TEST(TextProfileLazyDispatch, CodeAndLenbUseLocaleFactsOnWindows) {
@@ -626,11 +626,11 @@ TEST(TextProfileLazyDispatch, CodeAndLenbUseLocaleFactsOnWindows) {
 
     const Value code = EvalWithProfile("=CODE(\"\xF0\x9F\x98\x80\")", test_case.profile);
     ASSERT_TRUE(code.is_number());
-    EXPECT_DOUBLE_EQ(code.as_number(), japanese && win ? 63.0 : 95.0);
+    EXPECT_EQ(code.as_number(), japanese && win ? 63.0 : 95.0);
 
     const Value lenb = EvalWithProfile("=LENB(\"あ\")", test_case.profile);
     ASSERT_TRUE(lenb.is_number());
-    EXPECT_DOUBLE_EQ(lenb.as_number(), japanese ? 2.0 : 1.0);
+    EXPECT_EQ(lenb.as_number(), japanese ? 2.0 : 1.0);
   }
 }
 

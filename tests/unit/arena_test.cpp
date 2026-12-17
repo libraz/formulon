@@ -75,7 +75,7 @@ TEST(ArenaTest, CreateDefaultConstructsPod) {
   p->b = 3.14;
   p->c = 'z';
   EXPECT_EQ(42, p->a);
-  EXPECT_DOUBLE_EQ(3.14, p->b);
+  EXPECT_EQ(3.14, p->b);
   EXPECT_EQ('z', p->c);
   EXPECT_EQ(0u, reinterpret_cast<std::uintptr_t>(p) % alignof(Pod));
 }

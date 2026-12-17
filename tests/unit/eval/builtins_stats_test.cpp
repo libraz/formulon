@@ -77,40 +77,40 @@ TEST(BuiltinsStatsRegistry, AllRangeAwareAndPropagating) {
 TEST(BuiltinsMedian, SingleValue) {
   const Value v = EvalSource("=MEDIAN(42)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 42.0);
+  EXPECT_EQ(v.as_number(), 42.0);
 }
 
 TEST(BuiltinsMedian, OddCountMiddle) {
   // Sorted: 1, 3, 5, 7, 9 -> middle element is 5.
   const Value v = EvalSource("=MEDIAN(5, 1, 9, 3, 7)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 5.0);
+  EXPECT_EQ(v.as_number(), 5.0);
 }
 
 TEST(BuiltinsMedian, EvenCountAverageOfTwoMiddle) {
   // Sorted: 1, 2, 3, 4 -> (2 + 3) / 2 = 2.5.
   const Value v = EvalSource("=MEDIAN(1, 2, 3, 4)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.5);
+  EXPECT_EQ(v.as_number(), 2.5);
 }
 
 TEST(BuiltinsMedian, EvenCountExtremeFiniteValuesStayFinite) {
   const Value v = EvalSource("=MEDIAN(9E307,9E307)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 9E307);
+  EXPECT_EQ(v.as_number(), 9E307);
 }
 
 TEST(BuiltinsMedian, NegativeValues) {
   const Value v = EvalSource("=MEDIAN(-5, -3, -1, 1, 3)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), -1.0);
+  EXPECT_EQ(v.as_number(), -1.0);
 }
 
 TEST(BuiltinsMedian, DirectBoolAndNumericTextCount) {
   // Direct arguments coerce like VAR/STDEV: TRUE is 1, "5" is 5.
   const Value v = EvalSource("=MEDIAN(1, TRUE, 3, \"5\", 5)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsMedian, DirectNonNumericTextIsValue) {
@@ -135,7 +135,7 @@ TEST(BuiltinsMedian, OmittedSlotCountsAsZero) {
   const Value args[] = {Value::number(1.0), Value::blank(), Value::number(3.0), Value::number(5.0)};
   const Value v = CallDirect("MEDIAN", args, 4u);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsMedian, BlankCellReferenceIsSkipped) {
@@ -143,7 +143,7 @@ TEST(BuiltinsMedian, BlankCellReferenceIsSkipped) {
   wb.sheet(0).set_cell_value(1, 0, Value::number(4.0));
   const Value v = EvalSourceIn("=MEDIAN(A1, A2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 4.0);
+  EXPECT_EQ(v.as_number(), 4.0);
 }
 
 TEST(BuiltinsMedian, AllBlankCellsIsNum) {
@@ -160,7 +160,7 @@ TEST(BuiltinsMedian, Range) {
   wb.sheet(0).set_cell_value(2, 0, Value::number(20.0));
   const Value v = EvalSourceIn("=MEDIAN(A1:A3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 20.0);
+  EXPECT_EQ(v.as_number(), 20.0);
 }
 
 TEST(BuiltinsMedian, CrossSheetRangeSkipsNonNumeric) {
@@ -173,7 +173,7 @@ TEST(BuiltinsMedian, CrossSheetRangeSkipsNonNumeric) {
   wb.sheet(1).set_cell_value(4, 0, Value::number(5.0));
   const Value v = EvalSourceIn("=MEDIAN(Sheet2!A1:A5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -183,13 +183,13 @@ TEST(BuiltinsMedian, CrossSheetRangeSkipsNonNumeric) {
 TEST(BuiltinsMode, UniqueMode) {
   const Value v = EvalSource("=MODE(1, 2, 3, 2, 4)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsMode, TripleBeatsDouble) {
   const Value v = EvalSource("=MODE(1, 2, 2, 3, 3, 3)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsMode, TieBreakByFirstOccurrence) {
@@ -197,7 +197,7 @@ TEST(BuiltinsMode, TieBreakByFirstOccurrence) {
   // returns 7.
   const Value v = EvalSource("=MODE(7, 2, 7, 2)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 7.0);
+  EXPECT_EQ(v.as_number(), 7.0);
 }
 
 TEST(BuiltinsMode, AllUniqueIsNa) {
@@ -217,7 +217,7 @@ TEST(BuiltinsMode, NonNumericsAreSkipped) {
   // The non-numerics are ignored; only the two 4s repeat.
   const Value v = EvalSource("=MODE(1, \"4\", 4, TRUE, 4, 2)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 4.0);
+  EXPECT_EQ(v.as_number(), 4.0);
 }
 
 TEST(BuiltinsMode, SnglAliasSameAsMode) {
@@ -225,7 +225,7 @@ TEST(BuiltinsMode, SnglAliasSameAsMode) {
   const Value b = EvalSource("=MODE.SNGL(3, 1, 3, 2)");
   ASSERT_TRUE(a.is_number());
   ASSERT_TRUE(b.is_number());
-  EXPECT_DOUBLE_EQ(a.as_number(), b.as_number());
+  EXPECT_EQ(a.as_number(), b.as_number());
 }
 
 TEST(BuiltinsMode, Range) {
@@ -236,7 +236,7 @@ TEST(BuiltinsMode, Range) {
   wb.sheet(0).set_cell_value(3, 0, Value::number(5.0));
   const Value v = EvalSourceIn("=MODE(A1:A4)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -251,7 +251,7 @@ TEST(BuiltinsModeMult, SingleModeReturnsOneRowArray) {
   EXPECT_EQ(arr->rows, 1u);
   EXPECT_EQ(arr->cols, 1u);
   ASSERT_TRUE(arr->cells[0].is_number());
-  EXPECT_DOUBLE_EQ(arr->cells[0].as_number(), 2.0);
+  EXPECT_EQ(arr->cells[0].as_number(), 2.0);
 }
 
 TEST(BuiltinsModeMult, TiedModesReturnedInFirstOccurrenceOrder) {
@@ -264,8 +264,8 @@ TEST(BuiltinsModeMult, TiedModesReturnedInFirstOccurrenceOrder) {
   EXPECT_EQ(arr->cols, 1u);
   ASSERT_TRUE(arr->cells[0].is_number());
   ASSERT_TRUE(arr->cells[1].is_number());
-  EXPECT_DOUBLE_EQ(arr->cells[0].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(arr->cells[1].as_number(), 3.0);
+  EXPECT_EQ(arr->cells[0].as_number(), 2.0);
+  EXPECT_EQ(arr->cells[1].as_number(), 3.0);
 }
 
 TEST(BuiltinsModeMult, TieBreakDoesNotReorderByMagnitude) {
@@ -276,8 +276,8 @@ TEST(BuiltinsModeMult, TieBreakDoesNotReorderByMagnitude) {
   const ArrayValue* arr = v.as_array();
   EXPECT_EQ(arr->rows, 2u);
   EXPECT_EQ(arr->cols, 1u);
-  EXPECT_DOUBLE_EQ(arr->cells[0].as_number(), 7.0);
-  EXPECT_DOUBLE_EQ(arr->cells[1].as_number(), 2.0);
+  EXPECT_EQ(arr->cells[0].as_number(), 7.0);
+  EXPECT_EQ(arr->cells[1].as_number(), 2.0);
 }
 
 TEST(BuiltinsModeMult, AllUniqueIsNa) {
@@ -302,7 +302,7 @@ TEST(BuiltinsModeMult, NonNumericsAreSkippedSameAsMode) {
   const ArrayValue* arr = v.as_array();
   EXPECT_EQ(arr->rows, 1u);
   EXPECT_EQ(arr->cols, 1u);
-  EXPECT_DOUBLE_EQ(arr->cells[0].as_number(), 4.0);
+  EXPECT_EQ(arr->cells[0].as_number(), 4.0);
 }
 
 TEST(BuiltinsModeMult, ErrorPropagates) {
@@ -323,7 +323,7 @@ TEST(BuiltinsModeMult, RangeInput) {
   const ArrayValue* arr = v.as_array();
   EXPECT_EQ(arr->rows, 1u);
   EXPECT_EQ(arr->cols, 1u);
-  EXPECT_DOUBLE_EQ(arr->cells[0].as_number(), 3.0);
+  EXPECT_EQ(arr->cells[0].as_number(), 3.0);
 }
 
 TEST(BuiltinsModeMult, RangeWithMultipleModes) {
@@ -340,8 +340,8 @@ TEST(BuiltinsModeMult, RangeWithMultipleModes) {
   const ArrayValue* arr = v.as_array();
   EXPECT_EQ(arr->rows, 2u);
   EXPECT_EQ(arr->cols, 1u);
-  EXPECT_DOUBLE_EQ(arr->cells[0].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(arr->cells[1].as_number(), 4.0);
+  EXPECT_EQ(arr->cells[0].as_number(), 2.0);
+  EXPECT_EQ(arr->cells[1].as_number(), 4.0);
 }
 
 TEST(BuiltinsModeMult, ZeroArgRejected) {
@@ -356,24 +356,24 @@ TEST(BuiltinsModeMult, ZeroArgRejected) {
 TEST(BuiltinsLarge, K1IsMax) {
   const Value v = EvalSource("=LARGE({3,1,4,1,5,9,2,6}, 1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 9.0);
+  EXPECT_EQ(v.as_number(), 9.0);
 }
 
 TEST(BuiltinsLarge, K2SecondLargest) {
   // Sorted desc: 9, 6, 5, 4, 3, 2, 1, 1, 1 -> 2nd is 6.
   const Value v = EvalSource("=LARGE({3,1,4,1,5,9,2,6}, 1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 9.0);
+  EXPECT_EQ(v.as_number(), 9.0);
   const Value v2 = EvalSource("=LARGE({3,1,4,1,5,9,2,6}, 2)");
   ASSERT_TRUE(v2.is_number());
-  EXPECT_DOUBLE_EQ(v2.as_number(), 6.0);
+  EXPECT_EQ(v2.as_number(), 6.0);
 }
 
 TEST(BuiltinsLarge, KEqualsNIsMin) {
   // 5 numerics: 1, 2, 3, 4, 5. k=5 -> smallest.
   const Value v = EvalSource("=LARGE({1,2,3,4,5}, 5)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsLarge, KTooLargeIsNum) {
@@ -405,7 +405,7 @@ TEST(BuiltinsLarge, KFractionalTruncates) {
   // ground truth.)
   const Value v = EvalSource("=LARGE({1,2,3,4,5}, 2.7)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsLarge, DirectScalarTextUnparseableIsValue) {
@@ -424,28 +424,28 @@ TEST(BuiltinsLarge, DirectScalarBoolCoerces) {
   // for SMALL / LARGE, matching the Mac Excel 365 oracle.
   const Value v = EvalSource("=LARGE(TRUE, 1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsLarge, DirectScalarNumericTextCoerces) {
   // Direct scalar numeric-looking Text coerces to its number; `"3.4"` -> 3.4.
   const Value v = EvalSource("=LARGE(\"3.4\", 1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.4);
+  EXPECT_EQ(v.as_number(), 3.4);
 }
 
 TEST(BuiltinsSmall, DirectScalarNumericTextCoerces) {
   // Mirror of LARGE; IronCalc fixture J3 `=SMALL("3.4", 1)` -> 3.4.
   const Value v = EvalSource("=SMALL(\"3.4\", 1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.4);
+  EXPECT_EQ(v.as_number(), 3.4);
 }
 
 TEST(BuiltinsSmall, DirectScalarBoolCoerces) {
   // IronCalc fixture H4 `=SMALL(TRUE, 1)` -> 1.0.
   const Value v = EvalSource("=SMALL(TRUE, 1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsSmall, DirectScalarTextUnparseableIsValue) {
@@ -466,7 +466,7 @@ TEST(BuiltinsSmall, ArrayLiteralNonNumericSkipped) {
   // array literals lands, an equivalent `{1,"-1"}` case can be added.
   const Value v = EvalSource("=SMALL({1, FALSE, TRUE}, 1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsLarge, RangeAndScalarK) {
@@ -477,7 +477,7 @@ TEST(BuiltinsLarge, RangeAndScalarK) {
   wb.sheet(0).set_cell_value(3, 0, Value::number(30.0));
   const Value v = EvalSourceIn("=LARGE(A1:A4, 2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 30.0);
+  EXPECT_EQ(v.as_number(), 30.0);
 }
 
 TEST(BuiltinsLarge, CrossSheetRange) {
@@ -488,26 +488,26 @@ TEST(BuiltinsLarge, CrossSheetRange) {
   wb.sheet(1).set_cell_value(2, 0, Value::number(25.0));
   const Value v = EvalSourceIn("=LARGE(Sheet2!A1:A3, 1)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 25.0);
+  EXPECT_EQ(v.as_number(), 25.0);
 }
 
 TEST(BuiltinsSmall, K1IsMin) {
   const Value v = EvalSource("=SMALL({3,1,4,1,5,9,2,6}, 1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsSmall, K2SecondSmallest) {
   // Sorted asc: 1, 2, 3, 4, 5 -> 2nd is 2.
   const Value v = EvalSource("=SMALL({5,4,3,2,1}, 2)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsSmall, KEqualsNIsMax) {
   const Value v = EvalSource("=SMALL({1,2,3,4,5}, 5)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 5.0);
+  EXPECT_EQ(v.as_number(), 5.0);
 }
 
 TEST(BuiltinsSmall, KOutOfRangeIsNum) {
@@ -523,7 +523,7 @@ TEST(BuiltinsSmall, Range) {
   wb.sheet(0).set_cell_value(2, 0, Value::number(20.0));
   const Value v = EvalSourceIn("=SMALL(A1:A3, 2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 20.0);
+  EXPECT_EQ(v.as_number(), 20.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -533,27 +533,27 @@ TEST(BuiltinsSmall, Range) {
 TEST(BuiltinsPercentileInc, K0IsMin) {
   const Value v = EvalSource("=PERCENTILE.INC({10,20,30,40,50}, 0)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 10.0);
+  EXPECT_EQ(v.as_number(), 10.0);
 }
 
 TEST(BuiltinsPercentileInc, K1IsMax) {
   const Value v = EvalSource("=PERCENTILE.INC({10,20,30,40,50}, 1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 50.0);
+  EXPECT_EQ(v.as_number(), 50.0);
 }
 
 TEST(BuiltinsPercentileInc, KHalfIsMedian) {
   // 5 values, k=0.5 -> pos = 0.5 * 4 = 2 -> exact index -> 30.
   const Value v = EvalSource("=PERCENTILE.INC({10,20,30,40,50}, 0.5)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 30.0);
+  EXPECT_EQ(v.as_number(), 30.0);
 }
 
 TEST(BuiltinsPercentileInc, KQuarterInterpolates) {
   // 5 values, k=0.25 -> pos = 0.25 * 4 = 1 -> exact -> 20.
   const Value v = EvalSource("=PERCENTILE.INC({10,20,30,40,50}, 0.25)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 20.0);
+  EXPECT_EQ(v.as_number(), 20.0);
 }
 
 TEST(BuiltinsPercentileInc, FractionalInterpolation) {
@@ -561,7 +561,7 @@ TEST(BuiltinsPercentileInc, FractionalInterpolation) {
   // r = 20 + 0.5 * (30 - 20) = 25.
   const Value v = EvalSource("=PERCENTILE.INC({10,20,30,40}, 0.5)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 25.0);
+  EXPECT_EQ(v.as_number(), 25.0);
 }
 
 TEST(BuiltinsPercentileInc, OppositeExtremeFiniteEndpointsOverflowIsNum) {
@@ -593,7 +593,7 @@ TEST(BuiltinsPercentileInc, AliasMatchesCanonical) {
   const Value b = EvalSource("=PERCENTILE({1,2,3,4}, 0.3)");
   ASSERT_TRUE(a.is_number());
   ASSERT_TRUE(b.is_number());
-  EXPECT_DOUBLE_EQ(a.as_number(), b.as_number());
+  EXPECT_EQ(a.as_number(), b.as_number());
 }
 
 TEST(BuiltinsPercentileInc, RangeAndScalarK) {
@@ -603,7 +603,7 @@ TEST(BuiltinsPercentileInc, RangeAndScalarK) {
   }
   const Value v = EvalSourceIn("=PERCENTILE.INC(A1:A5, 0.5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 30.0);
+  EXPECT_EQ(v.as_number(), 30.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -627,11 +627,11 @@ TEST(BuiltinsQuartileInc, KnownDataset) {
   ASSERT_TRUE(q2.is_number());
   ASSERT_TRUE(q3.is_number());
   ASSERT_TRUE(q4.is_number());
-  EXPECT_DOUBLE_EQ(q0.as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(q1.as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(q2.as_number(), 7.0);
-  EXPECT_DOUBLE_EQ(q3.as_number(), 8.5);
-  EXPECT_DOUBLE_EQ(q4.as_number(), 10.0);
+  EXPECT_EQ(q0.as_number(), 1.0);
+  EXPECT_EQ(q1.as_number(), 3.0);
+  EXPECT_EQ(q2.as_number(), 7.0);
+  EXPECT_EQ(q3.as_number(), 8.5);
+  EXPECT_EQ(q4.as_number(), 10.0);
 }
 
 TEST(BuiltinsQuartileInc, QAbove4IsNum) {
@@ -652,7 +652,7 @@ TEST(BuiltinsQuartileInc, QFractionalTruncatesTowardZero) {
   const Value q1 = EvalSource("=QUARTILE.INC({1,2,3,4}, 1)");
   ASSERT_TRUE(q15.is_number());
   ASSERT_TRUE(q1.is_number());
-  EXPECT_DOUBLE_EQ(q15.as_number(), q1.as_number());
+  EXPECT_EQ(q15.as_number(), q1.as_number());
 }
 
 TEST(BuiltinsQuartileInc, AliasMatchesCanonical) {
@@ -660,7 +660,7 @@ TEST(BuiltinsQuartileInc, AliasMatchesCanonical) {
   const Value b = EvalSource("=QUARTILE({1,2,4,7,8,9,10}, 1)");
   ASSERT_TRUE(a.is_number());
   ASSERT_TRUE(b.is_number());
-  EXPECT_DOUBLE_EQ(a.as_number(), b.as_number());
+  EXPECT_EQ(a.as_number(), b.as_number());
 }
 
 // ---------------------------------------------------------------------------
@@ -681,7 +681,7 @@ TEST(BuiltinsStdevS, AliasMatchesCanonical) {
   const Value b = EvalSource("=STDEV(1, 2, 3, 4, 5)");
   ASSERT_TRUE(a.is_number());
   ASSERT_TRUE(b.is_number());
-  EXPECT_DOUBLE_EQ(a.as_number(), b.as_number());
+  EXPECT_EQ(a.as_number(), b.as_number());
 }
 
 TEST(BuiltinsStdevS, SingleValueIsDiv0) {
@@ -742,7 +742,7 @@ TEST(BuiltinsStdevP, KnownDataset) {
 TEST(BuiltinsStdevP, SingleValueIsZero) {
   const Value v = EvalSource("=STDEV.P(42)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsStdevP, DirectNonNumericTextIsValueError) {
@@ -768,7 +768,7 @@ TEST(BuiltinsVarS, AliasMatchesCanonical) {
   const Value b = EvalSource("=VAR(1, 2, 3, 4, 5)");
   ASSERT_TRUE(a.is_number());
   ASSERT_TRUE(b.is_number());
-  EXPECT_DOUBLE_EQ(a.as_number(), b.as_number());
+  EXPECT_EQ(a.as_number(), b.as_number());
 }
 
 TEST(BuiltinsVarS, SingleValueIsDiv0) {
@@ -787,7 +787,7 @@ TEST(BuiltinsVarP, KnownDataset) {
 TEST(BuiltinsVarP, SingleValueIsZero) {
   const Value v = EvalSource("=VAR.P(42)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsVarP, DirectNonNumericTextIsValueError) {
@@ -863,7 +863,7 @@ TEST(BuiltinsStatsExtreme, AdjacentLargeValuesMatchExcelPopulationVariance) {
 
   const Value variance = EvalSourceIn("=VAR.P(A1:A2)", wb, wb.sheet(0));
   ASSERT_TRUE(variance.is_number()) << variance.debug_to_string();
-  EXPECT_DOUBLE_EQ(variance.as_number(), 1.650920409798954e+268);
+  EXPECT_EQ(variance.as_number(), 1.650920409798954e+268);
 }
 
 TEST(BuiltinsStatsEdges, TrimMeanBlankPercentCellTrimsNothing) {
@@ -875,14 +875,14 @@ TEST(BuiltinsStatsEdges, TrimMeanBlankPercentCellTrimsNothing) {
   }
   const Value v = EvalSourceIn("=TRIMMEAN(A1:A9,B1)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.5888888888888886);
+  EXPECT_EQ(v.as_number(), 3.5888888888888886);
 }
 
 TEST(BuiltinsStatsEdges, FisherInvSaturatesToOne) {
   for (const char* formula : {"=FISHERINV(1000)", "=FISHERINV(10000000000)"}) {
     const Value v = EvalSource(formula);
     ASSERT_TRUE(v.is_number()) << formula;
-    EXPECT_DOUBLE_EQ(v.as_number(), 1.0) << formula;
+    EXPECT_EQ(v.as_number(), 1.0) << formula;
   }
 }
 
@@ -913,7 +913,7 @@ TEST(BuiltinsStatsScalarArg, CellKCoercesAsADirectArgument) {
                         Case{"=PERCENTILE.INC(A1:A7,B2)", 34.0}, Case{"=TRIMMEAN(A1:A7,B4)", 40.0}}) {
     const Value v = EvalSourceIn(c.source, wb, wb.sheet(0));
     ASSERT_TRUE(v.is_number()) << c.source << ": " << v.debug_to_string();
-    EXPECT_DOUBLE_EQ(v.as_number(), c.expected) << c.source;
+    EXPECT_EQ(v.as_number(), c.expected) << c.source;
   }
   for (const char* source : {"=LARGE(A1:A7,B3)", "=SMALL(A1:A7,B3)", "=PERCENTILE.EXC(A1:A7,B3)"}) {
     const Value v = EvalSourceIn(source, wb, wb.sheet(0));
@@ -927,11 +927,11 @@ TEST(BuiltinsStatsScalarArg, ArrayKEvaluatesPerElement) {
   ASSERT_TRUE(large.is_array()) << large.debug_to_string();
   ASSERT_EQ(large.as_array()->rows, 1U);
   ASSERT_EQ(large.as_array()->cols, 2U);
-  EXPECT_DOUBLE_EQ(large.as_array()->cells[0].as_number(), 40.0);
-  EXPECT_DOUBLE_EQ(large.as_array()->cells[1].as_number(), 30.0);
+  EXPECT_EQ(large.as_array()->cells[0].as_number(), 40.0);
+  EXPECT_EQ(large.as_array()->cells[1].as_number(), 30.0);
   const Value pct = EvalSource("=PERCENTILE.INC({10;20;30},{0;2})");
   ASSERT_TRUE(pct.is_array()) << pct.debug_to_string();
-  EXPECT_DOUBLE_EQ(pct.as_array()->cells[0].as_number(), 10.0);
+  EXPECT_EQ(pct.as_array()->cells[0].as_number(), 10.0);
   EXPECT_EQ(pct.as_array()->cells[1].as_error(), ErrorCode::Num);
 }
 
@@ -944,7 +944,7 @@ TEST(BuiltinsStatsScalarArg, PercentileExcAcceptsBothEndsOfThePosition) {
                         Case{"=QUARTILE.EXC({10},2)", 10.0}, Case{"=PERCENTILE.EXC({10,20},2/3)", 20.0}}) {
     const Value v = EvalSource(c.source);
     ASSERT_TRUE(v.is_number()) << c.source << ": " << v.debug_to_string();
-    EXPECT_DOUBLE_EQ(v.as_number(), c.expected) << c.source;
+    EXPECT_EQ(v.as_number(), c.expected) << c.source;
   }
   const Value past = EvalSource("=PERCENTILE.EXC({10},0.501)");
   ASSERT_TRUE(past.is_error());
@@ -1037,12 +1037,12 @@ TEST(BuiltinsAFamilyArrays, LogicalAndTextElementsOfAnArrayAreSkipped) {
     EXPECT_TRUE(v.is_number()) << src;
     return v.is_number() ? v.as_number() : -1.0;
   };
-  EXPECT_DOUBLE_EQ(number("=AVERAGEA({TRUE;1;2})"), 1.5);
-  EXPECT_DOUBLE_EQ(number("=AVERAGEA({\"x\";1;2})"), 1.0);  // AVERAGEA counts text as zero
-  EXPECT_DOUBLE_EQ(number("=MINA({\"a\";1;2})"), 1.0);
-  EXPECT_DOUBLE_EQ(number("=MAXA({TRUE})"), 0.0);
-  EXPECT_DOUBLE_EQ(number("=STDEVA({TRUE;1;2})"), 0.7071067811865476);
-  EXPECT_DOUBLE_EQ(number("=VARPA({1;\"\";3})"), 1.0);
+  EXPECT_EQ(number("=AVERAGEA({TRUE;1;2})"), 1.5);
+  EXPECT_EQ(number("=AVERAGEA({\"x\";1;2})"), 1.0);  // AVERAGEA counts text as zero
+  EXPECT_EQ(number("=MINA({\"a\";1;2})"), 1.0);
+  EXPECT_EQ(number("=MAXA({TRUE})"), 0.0);
+  EXPECT_EQ(number("=STDEVA({TRUE;1;2})"), 0.7071067811865476);
+  EXPECT_EQ(number("=VARPA({1;\"\";3})"), 1.0);
 }
 
 TEST(BuiltinsAFamilyArrays, ReferencesKeepCoercingNextToAnArray) {
@@ -1053,7 +1053,7 @@ TEST(BuiltinsAFamilyArrays, ReferencesKeepCoercingNextToAnArray) {
   sheet.set_cell_value(2, 0, Value::number(2.0));
   const Value v = EvalSourceIn("=AVERAGEA(A1:A3,{TRUE;5})", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.25);
+  EXPECT_EQ(v.as_number(), 2.25);
 }
 
 // ---------------------------------------------------------------------------
@@ -1062,7 +1062,7 @@ TEST(BuiltinsAFamilyArrays, ReferencesKeepCoercingNextToAnArray) {
 
 void ExpectNumber(const Value& v, double expected) {
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), expected);
+  EXPECT_EQ(v.as_number(), expected);
 }
 
 void ExpectError(const Value& v, ErrorCode code) {

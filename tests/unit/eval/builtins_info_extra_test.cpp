@@ -38,7 +38,7 @@ TEST(BuiltinsInfoExtra, Directory) {
 TEST(BuiltinsInfoExtra, NumFileIsOne) {
   const Value v = EvalSource("=INFO(\"numfile\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsInfoExtra, OsVersion) {

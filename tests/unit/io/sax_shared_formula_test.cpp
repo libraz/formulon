@@ -153,7 +153,7 @@ TEST(SaxSharedFormula, DataTableFormulaKeepsCachedValueAndModelsTheTable) {
   ASSERT_NE(a1, nullptr);
   EXPECT_EQ(a1->formula_text, "");
   ASSERT_TRUE(a1->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(a1->cached_value.as_number(), 42.0);
+  EXPECT_EQ(a1->cached_value.as_number(), 42.0);
   EXPECT_EQ(diagnostics.skipped_feature_count, 0U);
   ASSERT_EQ(wb.sheet(0).data_tables().size(), 1U);
   const DataTable& table = wb.sheet(0).data_tables()[0];

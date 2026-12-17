@@ -339,7 +339,7 @@ TEST(FormulonCApiDrawing, PictureTransformReadsPatchesAndKeepsTheAnchor) {
   fm_picture_info_t info = PictureInfoOf(wb.handle, id, &present);
   EXPECT_EQ(present, 1);
   EXPECT_EQ(info.object_id, id);
-  EXPECT_DOUBLE_EQ(info.rotation_deg, 0.0);
+  EXPECT_EQ(info.rotation_deg, 0.0);
   EXPECT_EQ(info.flip_h, 0);
   EXPECT_EQ(info.flip_v, 0);
 
@@ -354,7 +354,7 @@ TEST(FormulonCApiDrawing, PictureTransformReadsPatchesAndKeepsTheAnchor) {
   patch.flip_h = 1;
   ASSERT_EQ(fm_sheet_update_picture(wb.handle, 0, id, nullptr, &patch), 0) << fm_get_last_error_message();
   info = PictureInfoOf(wb.handle, id);
-  EXPECT_DOUBLE_EQ(info.rotation_deg, -90.0);
+  EXPECT_EQ(info.rotation_deg, -90.0);
   EXPECT_EQ(info.flip_h, 1);
   EXPECT_EQ(info.flip_v, 0);
   fm_drawing_object_info_t anchor_after = FM_STRUCT_INIT(fm_drawing_object_info_t);
@@ -383,14 +383,14 @@ TEST(FormulonCApiDrawing, PictureTransformReadsPatchesAndKeepsTheAnchor) {
   common.name = "Turned";
   ASSERT_EQ(fm_sheet_update_picture(wb.handle, 0, id, &common, &again), 0) << fm_get_last_error_message();
   info = PictureInfoOf(wb.handle, id);
-  EXPECT_DOUBLE_EQ(info.rotation_deg, 360.0);
+  EXPECT_EQ(info.rotation_deg, 360.0);
   EXPECT_EQ(info.flip_h, 0);
   ASSERT_EQ(fm_sheet_get_drawing_object(wb.handle, 0, id, &object_present, &anchor_after), 0);
   EXPECT_STREQ(anchor_after.name, "Turned");
 
   // Neither half given changes nothing.
   EXPECT_EQ(fm_sheet_update_picture(wb.handle, 0, id, nullptr, nullptr), 0) << fm_get_last_error_message();
-  EXPECT_DOUBLE_EQ(PictureInfoOf(wb.handle, id).rotation_deg, 360.0);
+  EXPECT_EQ(PictureInfoOf(wb.handle, id).rotation_deg, 360.0);
 }
 
 TEST(FormulonCApiDrawing, PictureTransformSurvivesReloadInBothFormats) {
@@ -417,7 +417,7 @@ TEST(FormulonCApiDrawing, PictureTransformSurvivesReloadInBothFormats) {
     int32_t present = 0;
     const fm_picture_info_t info = PictureInfoOf(reloaded.handle, id, &present);
     EXPECT_EQ(present, 1) << "format " << format;
-    EXPECT_DOUBLE_EQ(info.rotation_deg, -30.0) << "format " << format;
+    EXPECT_EQ(info.rotation_deg, -30.0) << "format " << format;
     EXPECT_EQ(info.flip_h, 1) << "format " << format;
     EXPECT_EQ(info.flip_v, 1) << "format " << format;
   }
@@ -480,14 +480,14 @@ TEST(FormulonCApiDrawing, PictureTransformRefusals) {
   bad.rotation_deg_op = FM_PATCH_OP_SET;
   bad.rotation_deg = 35791.0;
   EXPECT_EQ(fm_sheet_update_picture(wb.handle, 0, id, nullptr, &bad), 0) << fm_get_last_error_message();
-  EXPECT_DOUBLE_EQ(PictureInfoOf(wb.handle, id).rotation_deg, 35791.0);
+  EXPECT_EQ(PictureInfoOf(wb.handle, id).rotation_deg, 35791.0);
 
   // A refused common half leaves the transform as it was.
   fm_drawing_patch_t empty_name = FM_STRUCT_INIT(fm_drawing_patch_t);
   empty_name.name_op = FM_PATCH_OP_SET;
   empty_name.name = "";
   EXPECT_EQ(fm_sheet_update_picture(wb.handle, 0, id, &empty_name, &patch), kInvalidArgument);
-  EXPECT_DOUBLE_EQ(PictureInfoOf(wb.handle, id).rotation_deg, 35791.0);
+  EXPECT_EQ(PictureInfoOf(wb.handle, id).rotation_deg, 35791.0);
 }
 
 TEST(FormulonCApiDrawing, InsertSaveReloadKeepsBytes) {

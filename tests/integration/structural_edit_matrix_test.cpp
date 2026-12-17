@@ -441,14 +441,14 @@ void ExpectFrozenSpillValues(const Workbook& wb, std::uint32_t sheet_id, std::ui
   for (std::uint32_t offset = 0U; offset < 2U; ++offset) {
     const Value value = wb.sheet(sheet_id).resolve_cell_value(row + offset, col);
     ASSERT_TRUE(value.is_number()) << value.debug_to_string();
-    EXPECT_DOUBLE_EQ(value.as_number(), base + static_cast<double>(offset + 1U));
+    EXPECT_EQ(value.as_number(), base + static_cast<double>(offset + 1U));
   }
   const Value feedback = wb.sheet(sheet_id).resolve_cell_value(row, col + 1U);
   ASSERT_TRUE(feedback.is_number()) << feedback.debug_to_string();
-  EXPECT_DOUBLE_EQ(feedback.as_number(), 0.0);
+  EXPECT_EQ(feedback.as_number(), 0.0);
   const Value reader = wb.sheet(sheet_id).resolve_cell_value(row, col + 3U);
   ASSERT_TRUE(reader.is_number()) << reader.debug_to_string();
-  EXPECT_DOUBLE_EQ(reader.as_number(), (base + 1.0) * 10.0);
+  EXPECT_EQ(reader.as_number(), (base + 1.0) * 10.0);
 }
 
 void ExpectFrozenSpillCycle(const Workbook& wb, std::uint32_t sheet_id, std::uint32_t row, std::uint32_t col,
@@ -1333,9 +1333,9 @@ TEST(StructuralEditMatrix, DefinedNamesUseTheirOwningSheetTransform) {
     ASSERT_TRUE(initial_local->cached_value.is_number());
     ASSERT_TRUE(initial_other_local->cached_value.is_number());
     ASSERT_TRUE(initial_other_qualified->cached_value.is_number());
-    EXPECT_DOUBLE_EQ(initial_local->cached_value.as_number(), 7.0);
-    EXPECT_DOUBLE_EQ(initial_other_local->cached_value.as_number(), 11.0);
-    EXPECT_DOUBLE_EQ(initial_other_qualified->cached_value.as_number(), 7.0);
+    EXPECT_EQ(initial_local->cached_value.as_number(), 7.0);
+    EXPECT_EQ(initial_other_local->cached_value.as_number(), 11.0);
+    EXPECT_EQ(initial_other_qualified->cached_value.as_number(), 7.0);
 
     if (rows) {
       ASSERT_TRUE(static_cast<bool>(deletion ? wb.delete_rows(0, 0, 1) : wb.insert_rows(0, 0, 1)));
@@ -1371,12 +1371,12 @@ TEST(StructuralEditMatrix, DefinedNamesUseTheirOwningSheetTransform) {
       EXPECT_EQ(local_result->cached_value.as_error(), ErrorCode::Ref);
     } else {
       ASSERT_TRUE(local_result->cached_value.is_number());
-      EXPECT_DOUBLE_EQ(local_result->cached_value.as_number(), 7.0);
+      EXPECT_EQ(local_result->cached_value.as_number(), 7.0);
     }
     const Cell* other_local_result = wb.sheet(1).cell_at(0, 2);
     ASSERT_NE(other_local_result, nullptr);
     ASSERT_TRUE(other_local_result->cached_value.is_number());
-    EXPECT_DOUBLE_EQ(other_local_result->cached_value.as_number(), 11.0);
+    EXPECT_EQ(other_local_result->cached_value.as_number(), 11.0);
     const Cell* qualified_result = wb.sheet(1).cell_at(0, 3);
     ASSERT_NE(qualified_result, nullptr);
     if (deletion) {
@@ -1384,7 +1384,7 @@ TEST(StructuralEditMatrix, DefinedNamesUseTheirOwningSheetTransform) {
       EXPECT_EQ(qualified_result->cached_value.as_error(), ErrorCode::Ref);
     } else {
       ASSERT_TRUE(qualified_result->cached_value.is_number());
-      EXPECT_DOUBLE_EQ(qualified_result->cached_value.as_number(), 7.0);
+      EXPECT_EQ(qualified_result->cached_value.as_number(), 7.0);
     }
   };
 
@@ -1438,7 +1438,7 @@ TEST(StructuralEditMatrix, StructuralEditRemapsCompactBoundedRange) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(1, 0, 2, "=SUM(Sheet1!A1:A60000)")));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   ASSERT_NE(wb.sheet(1).cell_at(0, 2), nullptr);
-  EXPECT_DOUBLE_EQ(wb.sheet(1).cell_at(0, 2)->cached_value.as_number(), 1.0);
+  EXPECT_EQ(wb.sheet(1).cell_at(0, 2)->cached_value.as_number(), 1.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.insert_rows(0, 0, 2)));
   EXPECT_EQ(wb.sheet(1).cell_at(0, 2)->formula_text, "=SUM(Sheet1!A3:A60002)");
@@ -1448,7 +1448,7 @@ TEST(StructuralEditMatrix, StructuralEditRemapsCompactBoundedRange) {
   // change to prove the shifted literal is still inside.
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, 2, 0, Value::number(5.0))));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
-  EXPECT_DOUBLE_EQ(wb.sheet(1).cell_at(0, 2)->cached_value.as_number(), 6.0);
+  EXPECT_EQ(wb.sheet(1).cell_at(0, 2)->cached_value.as_number(), 6.0);
 }
 
 // ---------------------------------------------------------------------------

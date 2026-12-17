@@ -125,7 +125,7 @@ TEST(BuiltinsLinest, ConstFalseForcesInterceptToZero) {
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_cols(), 2U);
   EXPECT_NEAR(v.as_array_cells()[0].as_number(), 2.0, kEps);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1].as_number(), 0.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 0.0);
 }
 
 TEST(BuiltinsLinest, MultiVariableRecoversCoefficientsInReverseOrder) {
@@ -364,7 +364,7 @@ TEST(BuiltinsLinest, StatsConstFalseInterceptSeIsNA) {
   ASSERT_EQ(v.as_array_rows(), 5U);
   ASSERT_EQ(v.as_array_cols(), 2U);
   const Value* c = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(c[1].as_number(), 0.0);
+  EXPECT_EQ(c[1].as_number(), 0.0);
   EXPECT_TRUE(c[3].is_error());
   EXPECT_EQ(c[3].as_error(), ErrorCode::NA);
 }

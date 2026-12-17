@@ -208,10 +208,10 @@ TEST(PivotEvaluator, RowValueFilterCompactsEveryLeafIndexedStructure) {
   // 10*(1+2)=30 and South/B is 20*(1+2)=60. Reading the pre-filter index
   // space would surface the pruned North rows (3 and 6).
   ASSERT_EQ(r.col_subtotals[0].values[0].size(), 1U);
-  EXPECT_DOUBLE_EQ(r.col_subtotals[0].values[0][0].as_number(), 30.0);
-  EXPECT_DOUBLE_EQ(r.col_subtotals[0].values[1][0].as_number(), 60.0);
-  EXPECT_DOUBLE_EQ(r.col_subtotals[1].values[0][0].as_number(), 300.0);
-  EXPECT_DOUBLE_EQ(r.col_subtotals[1].values[1][0].as_number(), 600.0);
+  EXPECT_EQ(r.col_subtotals[0].values[0][0].as_number(), 30.0);
+  EXPECT_EQ(r.col_subtotals[0].values[1][0].as_number(), 60.0);
+  EXPECT_EQ(r.col_subtotals[1].values[0][0].as_number(), 300.0);
+  EXPECT_EQ(r.col_subtotals[1].values[1][0].as_number(), 600.0);
 }
 
 TEST(PivotEvaluator, ColValueFilterCompactsEveryLeafIndexedStructure) {
@@ -260,9 +260,9 @@ TEST(PivotEvaluator, ColValueFilterCompactsEveryLeafIndexedStructure) {
   ASSERT_EQ(north.labels.size(), 1U);
   ASSERT_EQ(north.labels[0], "North");
   ASSERT_EQ(north.col_values[0].size(), 1U);
-  EXPECT_DOUBLE_EQ(north.col_values[0][0].as_number(), 30.0);
-  EXPECT_DOUBLE_EQ(north.col_values[1][0].as_number(), 60.0);
-  EXPECT_DOUBLE_EQ(north.col_subtotal_values[0][0].as_number(), 90.0);
+  EXPECT_EQ(north.col_values[0][0].as_number(), 30.0);
+  EXPECT_EQ(north.col_values[1][0].as_number(), 60.0);
+  EXPECT_EQ(north.col_subtotal_values[0][0].as_number(), 90.0);
 }
 
 TEST(PivotEvaluator, ThreeLevelRowAxisNumbersLeavesAndSubtotalsPerDepth) {
@@ -296,7 +296,7 @@ TEST(PivotEvaluator, ThreeLevelRowAxisNumbersLeavesAndSubtotalsPerDepth) {
   };
   for (std::size_t leaf = 0; leaf < expected.size(); ++leaf) {
     for (std::size_t col = 0; col < 2U; ++col) {
-      EXPECT_DOUBLE_EQ(r.values[leaf][col][0].as_number(), expected[leaf][col]) << "leaf=" << leaf << " col=" << col;
+      EXPECT_EQ(r.values[leaf][col][0].as_number(), expected[leaf][col]) << "leaf=" << leaf << " col=" << col;
     }
   }
 
@@ -311,7 +311,7 @@ TEST(PivotEvaluator, ThreeLevelRowAxisNumbersLeavesAndSubtotalsPerDepth) {
     EXPECT_EQ(r.row_subtotals[i].labels, expected_labels[i]) << "subtotal=" << i;
     EXPECT_EQ(r.row_subtotals[i].depth, expected_labels[i].size() - 1U) << "subtotal=" << i;
     ASSERT_EQ(r.row_subtotals[i].values.size(), 1U);
-    EXPECT_DOUBLE_EQ(r.row_subtotals[i].values[0].as_number(), expected_totals[i]) << "subtotal=" << i;
+    EXPECT_EQ(r.row_subtotals[i].values[0].as_number(), expected_totals[i]) << "subtotal=" << i;
   }
 }
 
@@ -347,10 +347,10 @@ TEST(PivotEvaluator, RowValueFilterCollapsesEmptiedBranchesOfAThreeLevelAxis) {
   }
 
   ASSERT_EQ(r.values.size(), 2U);
-  EXPECT_DOUBLE_EQ(r.values[0][0][0].as_number(), 100.0);  // South/A/2025 Q1.
-  EXPECT_DOUBLE_EQ(r.values[0][1][0].as_number(), 200.0);  // South/A/2025 Q2.
-  EXPECT_DOUBLE_EQ(r.values[1][0][0].as_number(), 200.0);  // South/B/2025 Q1.
-  EXPECT_DOUBLE_EQ(r.values[1][1][0].as_number(), 400.0);  // South/B/2025 Q2.
+  EXPECT_EQ(r.values[0][0][0].as_number(), 100.0);  // South/A/2025 Q1.
+  EXPECT_EQ(r.values[0][1][0].as_number(), 200.0);  // South/A/2025 Q2.
+  EXPECT_EQ(r.values[1][0][0].as_number(), 200.0);  // South/B/2025 Q1.
+  EXPECT_EQ(r.values[1][1][0].as_number(), 400.0);  // South/B/2025 Q2.
   EXPECT_EQ(r.row_leaf_totals.size(), 2U);
 
   // Only the owners that still cover a surviving leaf keep a subtotal, and
@@ -365,8 +365,8 @@ TEST(PivotEvaluator, RowValueFilterCollapsesEmptiedBranchesOfAThreeLevelAxis) {
   // matching Excel's own Top-N grand total (verified against
   // pivot_value_date_filters.xlsx / pivot_recurring_period_filter.xlsx):
   // South/A = 100 + 200 = 300; South (both products) = 300 + 200 + 400 = 900.
-  EXPECT_DOUBLE_EQ(r.row_subtotals[0].values[0].as_number(), 300.0);
-  EXPECT_DOUBLE_EQ(r.row_subtotals[2].values[0].as_number(), 900.0);
+  EXPECT_EQ(r.row_subtotals[0].values[0].as_number(), 300.0);
+  EXPECT_EQ(r.row_subtotals[2].values[0].as_number(), 900.0);
 }
 
 TEST(PivotEvaluator, ValueFilterRecalculatesGrandTotalFromSurvivingLeavesOnly) {
@@ -390,9 +390,9 @@ TEST(PivotEvaluator, ValueFilterRecalculatesGrandTotalFromSurvivingLeavesOnly) {
   ASSERT_EQ(r.rows.size(), 1U);
   EXPECT_EQ(r.rows[0].label, "South");
   ASSERT_FALSE(r.grand_totals.empty());
-  EXPECT_DOUBLE_EQ(r.grand_totals[0].as_number(), 500.0);
+  EXPECT_EQ(r.grand_totals[0].as_number(), 500.0);
   ASSERT_TRUE(r.grand_total.is_number());
-  EXPECT_DOUBLE_EQ(r.grand_total.as_number(), 500.0);
+  EXPECT_EQ(r.grand_total.as_number(), 500.0);
 }
 
 TEST(PivotEvaluator, ValueFiltersPreserveCustomRowSubtotalAggregations) {
@@ -440,15 +440,15 @@ TEST(PivotEvaluator, ValueFiltersPreserveCustomRowSubtotalAggregations) {
       const double total = (average ? c.north_average : c.north_max) * region_scale;
       ASSERT_EQ(subtotal.values.size(), 1U);
       ASSERT_TRUE(subtotal.values[0].is_number());
-      EXPECT_DOUBLE_EQ(subtotal.values[0].as_number(), total);
+      EXPECT_EQ(subtotal.values[0].as_number(), total);
       ASSERT_EQ(result.subtotals[i].size(), 1U);
-      EXPECT_DOUBLE_EQ(result.subtotals[i][0].as_number(), total);
+      EXPECT_EQ(result.subtotals[i][0].as_number(), total);
       ASSERT_EQ(subtotal.col_values.size(), c.multipliers.size());
       for (std::size_t col = 0; col < c.multipliers.size(); ++col) {
         ASSERT_EQ(subtotal.col_values[col].size(), 1U);
         ASSERT_TRUE(subtotal.col_values[col][0].is_number());
         const double column_base = average ? c.north_column_base : 2.0;
-        EXPECT_DOUBLE_EQ(subtotal.col_values[col][0].as_number(), column_base * region_scale * c.multipliers[col]);
+        EXPECT_EQ(subtotal.col_values[col][0].as_number(), column_base * region_scale * c.multipliers[col]);
       }
     }
   }

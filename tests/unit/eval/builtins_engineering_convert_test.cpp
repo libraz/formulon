@@ -35,7 +35,7 @@ TEST(BuiltinsConvertRegistry, NameRegistered) {
 TEST(BuiltinsConvert, DistanceSimpleIdentity) {
   const Value r = EvalSource("=CONVERT(1, \"m\", \"m\")");
   ASSERT_TRUE(r.is_number());
-  EXPECT_DOUBLE_EQ(r.as_number(), 1.0);
+  EXPECT_EQ(r.as_number(), 1.0);
 }
 
 TEST(BuiltinsConvert, DistanceMiToKm) {
@@ -48,13 +48,13 @@ TEST(BuiltinsConvert, DistanceMiToKm) {
 TEST(BuiltinsConvert, WeightLbmToGram) {
   const Value r = EvalSource("=CONVERT(1, \"lbm\", \"g\")");
   ASSERT_TRUE(r.is_number());
-  EXPECT_DOUBLE_EQ(r.as_number(), 453.59237);
+  EXPECT_EQ(r.as_number(), 453.59237);
 }
 
 TEST(BuiltinsConvert, EnergyCalToJoule) {
   const Value r = EvalSource("=CONVERT(1, \"cal\", \"J\")");
   ASSERT_TRUE(r.is_number());
-  EXPECT_DOUBLE_EQ(r.as_number(), 4.1868);
+  EXPECT_EQ(r.as_number(), 4.1868);
 }
 
 TEST(BuiltinsConvert, PowerHorsepowerHIsHorsepower) {
@@ -72,28 +72,28 @@ TEST(BuiltinsConvert, PowerHorsepowerHIsHorsepower) {
 TEST(BuiltinsConvert, SiPrefixKilogramToGram) {
   const Value r = EvalSource("=CONVERT(1, \"kg\", \"g\")");
   ASSERT_TRUE(r.is_number());
-  EXPECT_DOUBLE_EQ(r.as_number(), 1000.0);
+  EXPECT_EQ(r.as_number(), 1000.0);
 }
 
 TEST(BuiltinsConvert, SiPrefixDekaMeterToMeter) {
   // `da` is the 2-character deca prefix.
   const Value r = EvalSource("=CONVERT(1, \"dam\", \"m\")");
   ASSERT_TRUE(r.is_number());
-  EXPECT_DOUBLE_EQ(r.as_number(), 10.0);
+  EXPECT_EQ(r.as_number(), 10.0);
 }
 
 TEST(BuiltinsConvert, SiPrefixOnSquaredUnitSquaresTheMultiplier) {
   // (mega-meter)^2 = 10^12 m^2; 0.05 * 10^12 = 5e10.
   const Value r = EvalSource("=CONVERT(0.05, \"Mm^2\", \"m^2\")");
   ASSERT_TRUE(r.is_number());
-  EXPECT_DOUBLE_EQ(r.as_number(), 5e10);
+  EXPECT_EQ(r.as_number(), 5e10);
 }
 
 TEST(BuiltinsConvert, SiPrefixOnCubedUnitCubesTheMultiplier) {
   // (mega-meter)^3 = 10^18 m^3; 0.0002 * 10^18 = 2e14.
   const Value r = EvalSource("=CONVERT(0.0002, \"Mm^3\", \"m^3\")");
   ASSERT_TRUE(r.is_number());
-  EXPECT_DOUBLE_EQ(r.as_number(), 2e14);
+  EXPECT_EQ(r.as_number(), 2e14);
 }
 
 TEST(BuiltinsConvert, SiPrefixRejectedOnImperialUnit) {
@@ -110,14 +110,14 @@ TEST(BuiltinsConvert, SiPrefixRejectedOnImperialUnit) {
 TEST(BuiltinsConvert, BinaryPrefixKibibit) {
   const Value r = EvalSource("=CONVERT(1, \"kibit\", \"bit\")");
   ASSERT_TRUE(r.is_number());
-  EXPECT_DOUBLE_EQ(r.as_number(), 1024.0);
+  EXPECT_EQ(r.as_number(), 1024.0);
 }
 
 TEST(BuiltinsConvert, BinaryPrefixMebibyteToBit) {
   // 1 Mibyte = 2^20 byte = 2^20 * 8 bit = 8388608 bit.
   const Value r = EvalSource("=CONVERT(1, \"Mibyte\", \"bit\")");
   ASSERT_TRUE(r.is_number());
-  EXPECT_DOUBLE_EQ(r.as_number(), 8388608.0);
+  EXPECT_EQ(r.as_number(), 8388608.0);
 }
 
 TEST(BuiltinsConvert, BinaryPrefixRejectedOutsideInformation) {
@@ -133,7 +133,7 @@ TEST(BuiltinsConvert, BinaryPrefixRejectedOutsideInformation) {
 TEST(BuiltinsConvert, CelsiusToKelvinAddsOffset) {
   const Value r = EvalSource("=CONVERT(1, \"C\", \"K\")");
   ASSERT_TRUE(r.is_number());
-  EXPECT_DOUBLE_EQ(r.as_number(), 274.15);
+  EXPECT_EQ(r.as_number(), 274.15);
 }
 
 TEST(BuiltinsConvert, FahrenheitToKelvin) {
@@ -153,7 +153,7 @@ TEST(BuiltinsConvert, CelsiusToFahrenheit) {
 TEST(BuiltinsConvert, MegaKelvinIsLinearPrefix) {
   const Value r = EvalSource("=CONVERT(12, \"MK\", \"K\")");
   ASSERT_TRUE(r.is_number());
-  EXPECT_DOUBLE_EQ(r.as_number(), 12000000.0);
+  EXPECT_EQ(r.as_number(), 12000000.0);
 }
 
 TEST(BuiltinsConvert, PrefixOnCelsiusIsRejected) {

@@ -160,9 +160,9 @@ TEST(PivotRecurringPeriodFilterFixture, EvaluationKeepsTheSameRowsExcelCached) {
   Workbook wb = LoadFixture();
   const auto rows = EvaluateRows(wb, kRecurringSheet, pivot::PivotFilterEnv{});
   ASSERT_EQ(rows.size(), 2U) << "expected only the two second-quarter dates";
-  EXPECT_DOUBLE_EQ(rows[0].second, kMay);
-  EXPECT_DOUBLE_EQ(rows[1].second, kJune);
-  EXPECT_DOUBLE_EQ(rows[0].second + rows[1].second, kQ2Total);
+  EXPECT_EQ(rows[0].second, kMay);
+  EXPECT_EQ(rows[1].second, kJune);
+  EXPECT_EQ(rows[0].second + rows[1].second, kQ2Total);
 }
 
 TEST(PivotRecurringPeriodFilterFixture, TheResultDoesNotMoveWithTheClock) {
@@ -180,8 +180,8 @@ TEST(PivotRecurringPeriodFilterFixture, TheResultDoesNotMoveWithTheClock) {
   ASSERT_EQ(late_rows.size(), 2U);
   EXPECT_EQ(early_rows[0].first, late_rows[0].first);
   EXPECT_EQ(early_rows[1].first, late_rows[1].first);
-  EXPECT_DOUBLE_EQ(early_rows[0].second, kMay);
-  EXPECT_DOUBLE_EQ(late_rows[0].second, kMay);
+  EXPECT_EQ(early_rows[0].second, kMay);
+  EXPECT_EQ(late_rows[0].second, kMay);
 }
 
 }  // namespace formulon

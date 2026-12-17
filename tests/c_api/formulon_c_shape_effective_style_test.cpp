@@ -64,10 +64,10 @@ TEST(FormulonCApiShapeEffectiveStyle, ReadsResolvedPaintOfAStyleOnlyRect) {
   EXPECT_EQ(out.line.none, 0);
   ExpectResolved(out.line.color, 0xFF042433U);
   ASSERT_EQ(out.line.has_width_pt, 1);
-  EXPECT_DOUBLE_EQ(out.line.width_pt, 1.5);
+  EXPECT_EQ(out.line.width_pt, 1.5);
   EXPECT_EQ(out.font_scheme, FM_FONT_SCHEME_MINOR);
   ExpectResolved(out.font_color, 0xFFFFFFFFU);
-  EXPECT_DOUBLE_EQ(out.font_size_pt, 11.0);
+  EXPECT_EQ(out.font_size_pt, 11.0);
 }
 
 TEST(FormulonCApiShapeEffectiveStyle, ReadsATextBox) {
@@ -79,7 +79,7 @@ TEST(FormulonCApiShapeEffectiveStyle, ReadsATextBox) {
   ExpectResolved(out.fill.color, 0xFFFFFFFFU);
   ExpectResolved(out.line.color, 0xFFBCBCBCU);
   ASSERT_EQ(out.line.has_width_pt, 1);
-  EXPECT_DOUBLE_EQ(out.line.width_pt, 0.75);
+  EXPECT_EQ(out.line.width_pt, 0.75);
 }
 
 TEST(FormulonCApiShapeEffectiveStyle, ReadsAConnector) {
@@ -90,7 +90,7 @@ TEST(FormulonCApiShapeEffectiveStyle, ReadsAConnector) {
   EXPECT_EQ(out.line.none, 0);
   ExpectResolved(out.line.color, 0xFF156082U);
   ASSERT_EQ(out.line.has_width_pt, 1);
-  EXPECT_DOUBLE_EQ(out.line.width_pt, 1.5);
+  EXPECT_EQ(out.line.width_pt, 1.5);
 }
 
 TEST(FormulonCApiShapeEffectiveStyle, ExplicitPaintOverridesTheStyle) {

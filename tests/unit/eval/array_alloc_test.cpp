@@ -36,7 +36,7 @@ TEST(ArrayAlloc, AllocatesRequestedShapeAndBuffer) {
   for (std::size_t i = 0; i < 12U; ++i) {
     buffer[i] = Value::number(static_cast<double>(i));
   }
-  EXPECT_DOUBLE_EQ(arr->cells[11].as_number(), 11.0);
+  EXPECT_EQ(arr->cells[11].as_number(), 11.0);
 }
 
 TEST(ArrayAlloc, RejectsDegenerateAxesAndClearsOutBuffer) {

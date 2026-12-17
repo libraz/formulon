@@ -201,8 +201,8 @@ TEST(WorkbookBuilder, EvaluateAndLayoutProduceAggregatedGrid) {
     ASSERT_EQ(result.values[i][0].size(), 1U);
     by_region[result.rows[i].label] = result.values[i][0][0].as_number();
   }
-  EXPECT_DOUBLE_EQ(by_region["North"], kNorthTotal);
-  EXPECT_DOUBLE_EQ(by_region["South"], kSouthTotal);
+  EXPECT_EQ(by_region["North"], kNorthTotal);
+  EXPECT_EQ(by_region["South"], kSouthTotal);
 
   // Layout projects the result into absolute cells anchored at Report!A1
   // (row 0, col 0). Flatten the data cells into a {(r,c) -> value} grid
@@ -360,10 +360,10 @@ TEST(WorkbookBuilder, CountAggregationCountsNonBlankRegardlessOfType) {
   for (std::size_t i = 0; i < result.rows.size(); ++i) {
     count_by_region[result.rows[i].label] = result.values[i][0][0].as_number();
   }
-  EXPECT_DOUBLE_EQ(count_by_region["North"], 3.0);
-  EXPECT_DOUBLE_EQ(count_by_region["South"], 2.0);
+  EXPECT_EQ(count_by_region["North"], 3.0);
+  EXPECT_EQ(count_by_region["South"], 2.0);
   ASSERT_TRUE(result.grand_total.is_number());
-  EXPECT_DOUBLE_EQ(result.grand_total.as_number(), 5.0);
+  EXPECT_EQ(result.grand_total.as_number(), 5.0);
 }
 
 // A `{kind, formula}` cell record, as the workbook case schema emits for a
@@ -507,10 +507,10 @@ TEST(WorkbookBuilder, FormulaSourceCellCountsAsNonBlankLikeAnyError) {
   for (std::size_t i = 0; i < result.rows.size(); ++i) {
     count_by_region[result.rows[i].label] = result.values[i][0][0].as_number();
   }
-  EXPECT_DOUBLE_EQ(count_by_region["North"], 3.0);
-  EXPECT_DOUBLE_EQ(count_by_region["South"], 2.0);
+  EXPECT_EQ(count_by_region["North"], 3.0);
+  EXPECT_EQ(count_by_region["South"], 2.0);
   ASSERT_TRUE(result.grand_total.is_number());
-  EXPECT_DOUBLE_EQ(result.grand_total.as_number(), 5.0);
+  EXPECT_EQ(result.grand_total.as_number(), 5.0);
 }
 
 TEST(WorkbookBuilder, SumAggregationPropagatesFormulaSourceError) {
@@ -540,7 +540,7 @@ TEST(WorkbookBuilder, SumAggregationPropagatesFormulaSourceError) {
   ASSERT_TRUE(sum_by_region("North").is_error());
   EXPECT_EQ(sum_by_region("North").as_error(), ErrorCode::Div0);
   ASSERT_TRUE(sum_by_region("South").is_number());
-  EXPECT_DOUBLE_EQ(sum_by_region("South").as_number(), 500.0);
+  EXPECT_EQ(sum_by_region("South").as_number(), 500.0);
   ASSERT_TRUE(result.grand_total.is_error());
   EXPECT_EQ(result.grand_total.as_error(), ErrorCode::Div0);
 }
@@ -564,10 +564,10 @@ TEST(WorkbookBuilder, CountNumbersAggregationExcludesFormulaSourceError) {
   for (std::size_t i = 0; i < result.rows.size(); ++i) {
     count_by_region[result.rows[i].label] = result.values[i][0][0].as_number();
   }
-  EXPECT_DOUBLE_EQ(count_by_region["North"], 2.0);
-  EXPECT_DOUBLE_EQ(count_by_region["South"], 2.0);
+  EXPECT_EQ(count_by_region["North"], 2.0);
+  EXPECT_EQ(count_by_region["South"], 2.0);
   ASSERT_TRUE(result.grand_total.is_number());
-  EXPECT_DOUBLE_EQ(result.grand_total.as_number(), 4.0);
+  EXPECT_EQ(result.grand_total.as_number(), 4.0);
 }
 
 TEST(WorkbookBuilder, FormulaSourceErrorCrossedWithColumnFieldStaysInItsOwnCell) {
@@ -628,13 +628,13 @@ TEST(WorkbookBuilder, FormulaSourceErrorCrossedWithColumnFieldStaysInItsOwnCell)
   const std::size_t q2 = col_index.at("Q2");
 
   ASSERT_TRUE(result.values[north][q1][0].is_number());
-  EXPECT_DOUBLE_EQ(result.values[north][q1][0].as_number(), 100.0);
+  EXPECT_EQ(result.values[north][q1][0].as_number(), 100.0);
   ASSERT_TRUE(result.values[north][q2][0].is_error());
   EXPECT_EQ(result.values[north][q2][0].as_error(), ErrorCode::Div0);
   ASSERT_TRUE(result.values[south][q1][0].is_number());
-  EXPECT_DOUBLE_EQ(result.values[south][q1][0].as_number(), 200.0);
+  EXPECT_EQ(result.values[south][q1][0].as_number(), 200.0);
   ASSERT_TRUE(result.values[south][q2][0].is_number());
-  EXPECT_DOUBLE_EQ(result.values[south][q2][0].as_number(), 300.0);
+  EXPECT_EQ(result.values[south][q2][0].as_number(), 300.0);
 
   // Row totals: North's is the error (Q1 + the erroring Q2); South's
   // sums normally.
@@ -642,12 +642,12 @@ TEST(WorkbookBuilder, FormulaSourceErrorCrossedWithColumnFieldStaysInItsOwnCell)
   ASSERT_TRUE(result.row_leaf_totals[north][0].is_error());
   EXPECT_EQ(result.row_leaf_totals[north][0].as_error(), ErrorCode::Div0);
   ASSERT_TRUE(result.row_leaf_totals[south][0].is_number());
-  EXPECT_DOUBLE_EQ(result.row_leaf_totals[south][0].as_number(), 500.0);
+  EXPECT_EQ(result.row_leaf_totals[south][0].as_number(), 500.0);
 
   // Column totals: Q1's is unaffected; Q2's is the error.
   ASSERT_EQ(result.col_leaf_totals.size(), 2U);
   ASSERT_TRUE(result.col_leaf_totals[q1][0].is_number());
-  EXPECT_DOUBLE_EQ(result.col_leaf_totals[q1][0].as_number(), 300.0);
+  EXPECT_EQ(result.col_leaf_totals[q1][0].as_number(), 300.0);
   ASSERT_TRUE(result.col_leaf_totals[q2][0].is_error());
   EXPECT_EQ(result.col_leaf_totals[q2][0].as_error(), ErrorCode::Div0);
 }

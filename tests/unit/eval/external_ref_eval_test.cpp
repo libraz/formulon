@@ -143,7 +143,7 @@ class ExternalRefEval : public ::testing::Test {
   void ExpectNumber(const std::string& formula, double expected) {
     const Value v = Eval(formula);
     ASSERT_TRUE(v.is_number()) << formula << " -> " << v.debug_to_string();
-    EXPECT_DOUBLE_EQ(v.as_number(), expected) << formula;
+    EXPECT_EQ(v.as_number(), expected) << formula;
   }
 
   void ExpectError(const std::string& formula, ErrorCode expected) {
@@ -437,10 +437,10 @@ class ExternalRefBlank : public ExternalRefEval {
     ASSERT_TRUE(v.is_array()) << v.debug_to_string();
     ASSERT_EQ(v.as_array_rows(), Sheet::kMaxRows);
     ASSERT_EQ(v.as_array_cols(), 1U);
-    EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), head_first);
-    EXPECT_DOUBLE_EQ(v.as_array_cells()[4].as_number(), head_last);
-    EXPECT_DOUBLE_EQ(v.as_array_cells()[5].as_number(), 0.0);
-    EXPECT_DOUBLE_EQ(v.as_array_cells()[Sheet::kMaxRows - 1U].as_number(), 0.0);
+    EXPECT_EQ(v.as_array_cells()[0].as_number(), head_first);
+    EXPECT_EQ(v.as_array_cells()[4].as_number(), head_last);
+    EXPECT_EQ(v.as_array_cells()[5].as_number(), 0.0);
+    EXPECT_EQ(v.as_array_cells()[Sheet::kMaxRows - 1U].as_number(), 0.0);
   }
 };
 
@@ -530,7 +530,7 @@ TEST_F(ExternalRefEval, WholeAxisSpillsLikeALocalWholeColumn) {
   // Only the whole formula spills; an argument reads the cached cells.
   const Value summed = EvalAt(1, 1, "=SUM([Src.xlsx]Data!A:A)");
   ASSERT_TRUE(summed.is_number()) << summed.debug_to_string();
-  EXPECT_DOUBLE_EQ(summed.as_number(), 60.0);
+  EXPECT_EQ(summed.as_number(), 60.0);
 }
 
 TEST_F(ExternalRefEval, WholeAxisSpillsOnTheReadOnlyPath) {

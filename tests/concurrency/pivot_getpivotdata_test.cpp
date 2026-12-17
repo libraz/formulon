@@ -103,7 +103,7 @@ TEST(PivotGetPivotDataConcurrency, ParallelInitialCachePublicationIsRaceFree) {
     for (std::uint32_t row = 0U; row < kFormulaCount; ++row) {
       const Value value = CachedValue(workbook, row, 1U);
       ASSERT_TRUE(value.is_number()) << "pass " << pass << " row " << row;
-      EXPECT_DOUBLE_EQ(value.as_number(), 300.0) << "pass " << pass << " row " << row;
+      EXPECT_EQ(value.as_number(), 300.0) << "pass " << pass << " row " << row;
     }
   }
 }

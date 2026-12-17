@@ -91,14 +91,14 @@ TEST(BuiltinsCellRow, RefAtA5IsFive) {
   Workbook wb = Workbook::create();
   const Value v = EvalSourceIn("=CELL(\"row\", A5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 5.0);
+  EXPECT_EQ(v.as_number(), 5.0);
 }
 
 TEST(BuiltinsCellCol, RefAtC5IsThree) {
   Workbook wb = Workbook::create();
   const Value v = EvalSourceIn("=CELL(\"col\", C5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsCellAddress, SingleRefIsAbsoluteA1) {
@@ -166,20 +166,20 @@ TEST(BuiltinsCellContents, NumberCell) {
   wb.sheet(0).set_cell_value(0, 0, Value::number(42.0));
   const Value v = EvalSourceIn("=CELL(\"contents\", A1)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 42.0);
+  EXPECT_EQ(v.as_number(), 42.0);
 }
 
 TEST(BuiltinsCellContents, BlankCellIsBlankShownAsZero) {
   Workbook wb = Workbook::create();
   const Value v = EvalSourceIn("=CELL(\"contents\", A1)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number()) << v.debug_to_string();
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
   const Value isblank = EvalSourceIn("=ISBLANK(CELL(\"contents\", A1))", wb, wb.sheet(0));
   ASSERT_TRUE(isblank.is_boolean());
   EXPECT_TRUE(isblank.as_boolean());
   const Value len = EvalSourceIn("=LEN(CELL(\"contents\", A1))", wb, wb.sheet(0));
   ASSERT_TRUE(len.is_number());
-  EXPECT_DOUBLE_EQ(len.as_number(), 0.0);
+  EXPECT_EQ(len.as_number(), 0.0);
   const Value text = EvalSourceIn("=CELL(\"contents\", A1:A2)&\"\"", wb, wb.sheet(0));
   ASSERT_TRUE(text.is_text());
   EXPECT_EQ(std::string(text.as_text()), "");
@@ -191,11 +191,11 @@ TEST(BuiltinsCellContents, BlankElementOfAGridIsBlank) {
   wb.sheet(0).set_cell_value(2, 0, Value::number(3.0));
   const Value len = EvalSourceIn("=SUMPRODUCT(LEN(CELL(\"contents\",OFFSET(A1:A3,{0;1;2},0))))", wb, wb.sheet(0));
   ASSERT_TRUE(len.is_number());
-  EXPECT_DOUBLE_EQ(len.as_number(), 2.0);
+  EXPECT_EQ(len.as_number(), 2.0);
   const Value blanks =
       EvalSourceIn("=SUMPRODUCT(--ISBLANK(CELL(\"contents\",OFFSET(A1:A3,{0;1;2},0))))", wb, wb.sheet(0));
   ASSERT_TRUE(blanks.is_number()) << blanks.debug_to_string();
-  EXPECT_DOUBLE_EQ(blanks.as_number(), 1.0);
+  EXPECT_EQ(blanks.as_number(), 1.0);
 }
 
 TEST(BuiltinsCellContents, TextCell) {
@@ -310,25 +310,25 @@ TEST(BuiltinsCellStyle, InheritedColumnStyleCoversSpillPhantomAndBlank) {
 
   const Value spill_ref = wb.sheet(0).cell_at(0U, 2U)->cached_value;
   ASSERT_TRUE(spill_ref.is_number());
-  EXPECT_DOUBLE_EQ(spill_ref.as_number(), 2.0);
+  EXPECT_EQ(spill_ref.as_number(), 2.0);
 
   EXPECT_EQ(EvalSourceIn("=CELL(\"format\", B1)", wb, wb.sheet(0)).as_text(), "P2");
-  EXPECT_DOUBLE_EQ(EvalSourceIn("=CELL(\"protect\", B1)", wb, wb.sheet(0)).as_number(), 0.0);
+  EXPECT_EQ(EvalSourceIn("=CELL(\"protect\", B1)", wb, wb.sheet(0)).as_number(), 0.0);
   EXPECT_EQ(EvalSourceIn("=CELL(\"format\", B2)", wb, wb.sheet(0)).as_text(), "P2");
-  EXPECT_DOUBLE_EQ(EvalSourceIn("=CELL(\"protect\", B2)", wb, wb.sheet(0)).as_number(), 0.0);
+  EXPECT_EQ(EvalSourceIn("=CELL(\"protect\", B2)", wb, wb.sheet(0)).as_number(), 0.0);
 
   // A coordinate-level xf, including an explicit xf 0, takes precedence
   // over the column style even when the coordinate is a spill phantom.
   wb.sheet(0).set_cell_xf_index(0U, 1U, 0U);
   EXPECT_EQ(EvalSourceIn("=CELL(\"format\", B1)", wb, wb.sheet(0)).as_text(), "G");
-  EXPECT_DOUBLE_EQ(EvalSourceIn("=CELL(\"protect\", B1)", wb, wb.sheet(0)).as_number(), 1.0);
+  EXPECT_EQ(EvalSourceIn("=CELL(\"protect\", B1)", wb, wb.sheet(0)).as_number(), 1.0);
 }
 
 TEST(BuiltinsCellColor, DefaultFormatReturnsZero) {
   Workbook wb = Workbook::create();
   const Value v = EvalSourceIn("=CELL(\"color\", A1)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsCellColor, NegativeColorDirectiveReturnsOne) {
@@ -342,7 +342,7 @@ TEST(BuiltinsCellColor, NegativeColorDirectiveReturnsOne) {
   styles.cell_xfs.push_back(colored);
   wb.set_styles(std::move(styles));
   wb.sheet(0).set_cell_xf_index(0U, 0U, 1U);
-  EXPECT_DOUBLE_EQ(EvalSourceIn("=CELL(\"color\", A1)", wb, wb.sheet(0)).as_number(), 1.0);
+  EXPECT_EQ(EvalSourceIn("=CELL(\"color\", A1)", wb, wb.sheet(0)).as_number(), 1.0);
 }
 
 TEST(BuiltinsCellColor, PositiveOnlyColorDirectiveReturnsZero) {
@@ -356,14 +356,14 @@ TEST(BuiltinsCellColor, PositiveOnlyColorDirectiveReturnsZero) {
   styles.cell_xfs.push_back(colored);
   wb.set_styles(std::move(styles));
   wb.sheet(0).set_cell_xf_index(0U, 0U, 1U);
-  EXPECT_DOUBLE_EQ(EvalSourceIn("=CELL(\"color\", A1)", wb, wb.sheet(0)).as_number(), 0.0);
+  EXPECT_EQ(EvalSourceIn("=CELL(\"color\", A1)", wb, wb.sheet(0)).as_number(), 0.0);
 }
 
 TEST(BuiltinsCellParentheses, AlwaysZero) {
   Workbook wb = Workbook::create();
   const Value v = EvalSourceIn("=CELL(\"parentheses\", A1)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsCellPrefix, AlwaysEmpty) {
@@ -413,7 +413,7 @@ TEST(BuiltinsCellProtect, DefaultCellIsLocked) {
   Workbook wb = Workbook::create();
   const Value v = EvalSourceIn("=CELL(\"protect\", A1)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsCellProtect, UnlockedCellReturnsZero) {
@@ -430,7 +430,7 @@ TEST(BuiltinsCellProtect, UnlockedCellReturnsZero) {
   wb.sheet(0).set_cell_xf_index(0, 0, 1U);  // A1 -> unlocked xf.
   const Value v = EvalSourceIn("=CELL(\"protect\", A1)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsCellProtect, ProtectionElementAbsentIsLocked) {
@@ -446,7 +446,7 @@ TEST(BuiltinsCellProtect, ProtectionElementAbsentIsLocked) {
   wb.sheet(0).set_cell_xf_index(0, 0, 1U);
   const Value v = EvalSourceIn("=CELL(\"protect\", A1)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsCellProtect, AbsentProtectionElementDefaultsLocked) {
@@ -463,7 +463,7 @@ TEST(BuiltinsCellProtect, AbsentProtectionElementDefaultsLocked) {
   wb.sheet(0).set_cell_xf_index(0U, 0U, 1U);
   const Value v = EvalSourceIn("=CELL(\"protect\", A1)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsCellProtect, AbsentCellIsLocked) {
@@ -471,7 +471,7 @@ TEST(BuiltinsCellProtect, AbsentCellIsLocked) {
   Workbook wb = Workbook::create();
   const Value v = EvalSourceIn("=CELL(\"protect\", Z9)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsCellWidth, OneByTwoArrayDefaultEightTrue) {
@@ -483,7 +483,7 @@ TEST(BuiltinsCellWidth, OneByTwoArrayDefaultEightTrue) {
   EXPECT_EQ(arr->rows, 1U);
   EXPECT_EQ(arr->cols, 2U);
   ASSERT_TRUE(arr->cells[0].is_number());
-  EXPECT_DOUBLE_EQ(arr->cells[0].as_number(), 8.0);
+  EXPECT_EQ(arr->cells[0].as_number(), 8.0);
   ASSERT_TRUE(arr->cells[1].is_boolean());
   EXPECT_TRUE(arr->cells[1].as_boolean());
 }
@@ -494,7 +494,7 @@ TEST(BuiltinsCellWidth, ExplicitColumnLayoutIsReported) {
   const Value v = EvalSourceIn("=CELL(\"width\", A1)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_array());
   // Stored 12.5 snaps to 87 px and shows as 11.71.
-  EXPECT_DOUBLE_EQ(v.as_array()->cells[0].as_number(), 12.0);
+  EXPECT_EQ(v.as_array()->cells[0].as_number(), 12.0);
   EXPECT_FALSE(v.as_array()->cells[1].as_boolean());
 }
 
@@ -516,7 +516,7 @@ TEST(BuiltinsCellWidth, RoundsDisplayedWidthHalfUp) {
     wb.sheet(0).mutable_layout().columns.push_back(ColumnLayout{0U, 0U, c.stored, false, 0U});
     const Value v = EvalSourceIn("=CELL(\"width\", A1)", wb, wb.sheet(0));
     ASSERT_TRUE(v.is_array());
-    EXPECT_DOUBLE_EQ(v.as_array()->cells[0].as_number(), c.expected) << c.stored;
+    EXPECT_EQ(v.as_array()->cells[0].as_number(), c.expected) << c.stored;
   }
 }
 
@@ -526,7 +526,7 @@ TEST(BuiltinsCellWidth, DefaultFollowsBaseColumnWidth) {
   // Base 10 rounds up to 80 px, shown as 10.71.
   const Value v = EvalSourceIn("=CELL(\"width\", A1)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_array());
-  EXPECT_DOUBLE_EQ(v.as_array()->cells[0].as_number(), 11.0);
+  EXPECT_EQ(v.as_array()->cells[0].as_number(), 11.0);
   EXPECT_TRUE(v.as_array()->cells[1].as_boolean());
 }
 
@@ -537,7 +537,7 @@ TEST(BuiltinsCellWidth, MacDefaultComesFromBaseTenInWholePoints) {
   wb.set_excel_profile(mac_365_en_us_profile());
   const Value v = EvalSourceIn("=CELL(\"width\", A1)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_array());
-  EXPECT_DOUBLE_EQ(v.as_array()->cells[0].as_number(), 10.0);
+  EXPECT_EQ(v.as_array()->cells[0].as_number(), 10.0);
   EXPECT_TRUE(v.as_array()->cells[1].as_boolean());
 }
 
@@ -548,12 +548,12 @@ TEST(BuiltinsCellWidth, MacExplicitColumnSnapsToWholePoints) {
   wb.set_excel_profile(mac_365_en_us_profile());
   const Value mac = EvalSourceIn("=CELL(\"width\", A1)", wb, wb.sheet(0));
   ASSERT_TRUE(mac.is_array());
-  EXPECT_DOUBLE_EQ(mac.as_array()->cells[0].as_number(), 9.0);
+  EXPECT_EQ(mac.as_array()->cells[0].as_number(), 9.0);
   EXPECT_FALSE(mac.as_array()->cells[1].as_boolean());
   // Windows snaps the same stored width to 70 px, shown as 9.29.
   wb.set_excel_profile(win_365_en_us_profile());
   const Value win = EvalSourceIn("=CELL(\"width\", A1)", wb, wb.sheet(0));
-  EXPECT_DOUBLE_EQ(win.as_array()->cells[0].as_number(), 9.0);
+  EXPECT_EQ(win.as_array()->cells[0].as_number(), 9.0);
 }
 
 TEST(BuiltinsCellWidth, ExplicitZeroAndStyleOnlyColumnLayoutsRemainDistinct) {
@@ -573,12 +573,12 @@ TEST(BuiltinsCellWidth, ExplicitZeroAndStyleOnlyColumnLayoutsRemainDistinct) {
 
   const Value zero = EvalSourceIn("=CELL(\"width\", A1)", wb, wb.sheet(0));
   ASSERT_TRUE(zero.is_array());
-  EXPECT_DOUBLE_EQ(zero.as_array()->cells[0].as_number(), 0.0);
+  EXPECT_EQ(zero.as_array()->cells[0].as_number(), 0.0);
   EXPECT_FALSE(zero.as_array()->cells[1].as_boolean());
 
   const Value style = EvalSourceIn("=CELL(\"width\", B1)", wb, wb.sheet(0));
   ASSERT_TRUE(style.is_array());
-  EXPECT_DOUBLE_EQ(style.as_array()->cells[0].as_number(), 8.0);
+  EXPECT_EQ(style.as_array()->cells[0].as_number(), 8.0);
   EXPECT_TRUE(style.as_array()->cells[1].as_boolean());
 }
 
@@ -590,7 +590,7 @@ TEST(BuiltinsCellCase, UppercaseRowKey) {
   Workbook wb = Workbook::create();
   const Value v = EvalSourceIn("=CELL(\"ROW\", A5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 5.0);
+  EXPECT_EQ(v.as_number(), 5.0);
 }
 
 TEST(BuiltinsCellCase, MixedCaseAddressKey) {

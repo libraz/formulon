@@ -268,7 +268,7 @@ TEST(FormulonCApiStructuredRef, DisplayFormSetsBackToTheStoredForm) {
   fm_value_t v{};
   ASSERT_EQ(fm_sheet_get_value(wb.handle, kOtherSheet, 1, 1, &v), 0);
   ASSERT_EQ(v.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(v.u.number, 3.0);
+  EXPECT_EQ(v.u.number, 3.0);
 }
 
 TEST(FormulonCApiStructuredRef, UnqualifiedReferenceOutsideEveryTableIsRefused) {
@@ -290,10 +290,10 @@ TEST(FormulonCApiStructuredRef, EvaluateFormulaBindsAtItsCell) {
   // Row 3 holds Qty 3.
   ASSERT_EQ(evaluate_top_left(wb.handle, 0, 2, kInsideCol, "=[@Qty]*10", &v), 0) << fm_get_last_error_message();
   ASSERT_EQ(v.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(v.u.number, 30.0);
+  EXPECT_EQ(v.u.number, 30.0);
   ASSERT_EQ(evaluate_top_left(wb.handle, 0, kOutsideRow, kOutsideCol, "=ROWS(tblSales)", &v), 0);
   ASSERT_EQ(v.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_DOUBLE_EQ(v.u.number, 3.0);
+  EXPECT_EQ(v.u.number, 3.0);
 }
 
 TEST(FormulonCApiStructuredRef, RenameColumnRefusesBadArguments) {

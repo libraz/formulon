@@ -134,7 +134,7 @@ TEST(XlsbDataTable, SurvivesAWriteReadCycle) {
       const Cell* cell = back.sheet(0).cell_at(3 + i, 3 + j);
       ASSERT_NE(cell, nullptr);
       ASSERT_TRUE(cell->cached_value.is_number());
-      EXPECT_DOUBLE_EQ(cell->cached_value.as_number(), static_cast<double>(10 * (i + 1) * (j + 1)));
+      EXPECT_EQ(cell->cached_value.as_number(), static_cast<double>(10 * (i + 1) * (j + 1)));
       EXPECT_TRUE(cell->formula_text.empty());
     }
   }
@@ -143,7 +143,7 @@ TEST(XlsbDataTable, SurvivesAWriteReadCycle) {
   // And it computes again.
   ASSERT_TRUE(static_cast<bool>(back.set_cell_value(0, 2, 3, Value::number(5.0))));
   ASSERT_TRUE(static_cast<bool>(back.recalc(eval::default_registry())));
-  EXPECT_DOUBLE_EQ(back.sheet(0).cell_at(3, 3)->cached_value.as_number(), 50.0);
+  EXPECT_EQ(back.sheet(0).cell_at(3, 3)->cached_value.as_number(), 50.0);
 }
 
 TEST(XlsbDataTable, KeepsOneVariableOrientationAndDeletedInputs) {
@@ -160,7 +160,7 @@ TEST(XlsbDataTable, KeepsOneVariableOrientationAndDeletedInputs) {
   row_input.col = 1;
   ASSERT_TRUE(static_cast<bool>(wb.add_data_table(0, MergeRange{1, 3, 1, 4}, row_input, DataTableInput{})));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
-  EXPECT_DOUBLE_EQ(wb.sheet(0).cell_at(1, 4)->cached_value.as_number(), 3.0);
+  EXPECT_EQ(wb.sheet(0).cell_at(1, 4)->cached_value.as_number(), 3.0);
 
   auto bytes = write_xlsb(wb);
   ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
@@ -306,11 +306,11 @@ TEST(XlsbDataTable, AnXlsxTableSurvivesAnXlsbSave) {
   EXPECT_TRUE(table.always_calc);
   EXPECT_EQ(table.r1.row, 0U);
   EXPECT_EQ(table.r1.col, 1U);
-  EXPECT_DOUBLE_EQ(back.sheet(0).cell_at(4, 1)->cached_value.as_number(), 9.0);
+  EXPECT_EQ(back.sheet(0).cell_at(4, 1)->cached_value.as_number(), 9.0);
 
   ASSERT_TRUE(static_cast<bool>(back.set_cell_formula(0, 1, 1, "=B1*10")));
   ASSERT_TRUE(static_cast<bool>(back.recalc(eval::default_registry())));
-  EXPECT_DOUBLE_EQ(back.sheet(0).cell_at(4, 1)->cached_value.as_number(), 30.0);
+  EXPECT_EQ(back.sheet(0).cell_at(4, 1)->cached_value.as_number(), 30.0);
 }
 
 }  // namespace

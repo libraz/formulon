@@ -185,7 +185,7 @@ TEST(XlsbPivotFidelity, CaptionFilterDecodesLikeTheXlsxElement) {
   const Value grand = wb.sheet(0).resolve_cell_value(kProbeRowGrandTotal, kProbeCol);
   ASSERT_TRUE(north.is_number());
   ASSERT_TRUE(grand.is_number());
-  EXPECT_DOUBLE_EQ(grand.as_number(), north.as_number());
+  EXPECT_EQ(grand.as_number(), north.as_number());
 }
 
 TEST(XlsbPivotFidelity, TopCountFilterBecomesAnActiveFilter) {

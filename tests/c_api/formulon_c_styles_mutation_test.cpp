@@ -40,7 +40,7 @@ TEST(FormulonCApiStyles, FullLifecycleSurvivesSaveLoad) {
   fm_font_t reloaded_font{};
   ASSERT_EQ(fm_workbook_get_font_at(wb2.handle, reloaded.font_index, &reloaded_font), 0);
   EXPECT_STREQ(reloaded_font.name, "Arial");
-  EXPECT_DOUBLE_EQ(reloaded_font.size_pt, 12.0);
+  EXPECT_EQ(reloaded_font.size_pt, 12.0);
   EXPECT_EQ(reloaded_font.bold, 1);
 }
 
@@ -94,7 +94,7 @@ TEST(FormulonCApiStyles, AddXfWithNonDefaultFontFillNumFmtRoundTripsThroughSaveL
   fm_font_t reloaded_font{};
   ASSERT_EQ(fm_workbook_get_font_at(wb2.handle, reloaded.font_index, &reloaded_font), 0);
   EXPECT_STREQ(reloaded_font.name, "Arial");
-  EXPECT_DOUBLE_EQ(reloaded_font.size_pt, 12.0);
+  EXPECT_EQ(reloaded_font.size_pt, 12.0);
   EXPECT_EQ(reloaded_font.bold, 1);
 
   fm_fill_t reloaded_fill{};

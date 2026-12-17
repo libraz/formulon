@@ -75,14 +75,14 @@ TEST(FinancialIPMT, TypeOneFirstPeriodIsZero) {
   // accrued. IPMT must be exactly 0.
   const Value v = EvalSource("=IPMT(0.05/12, 1, 60, 25000, 0, 1)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(FinancialIPMT, ZeroRateIsZero) {
   // No interest ever accrues at rate=0.
   const Value v = EvalSource("=IPMT(0, 5, 60, 25000)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(FinancialIPMT, ArityUnder) {
@@ -138,7 +138,7 @@ TEST(FinancialPPMT, ZeroRatePrincipalEqualsPmt) {
   const Value ppmt = EvalSource("=PPMT(0, 5, 60, 25000)");
   ASSERT_TRUE(pmt.is_number());
   ASSERT_TRUE(ppmt.is_number());
-  EXPECT_DOUBLE_EQ(ppmt.as_number(), pmt.as_number());
+  EXPECT_EQ(ppmt.as_number(), pmt.as_number());
 }
 
 TEST(FinancialCUMIPMT, FullRangeMatchesSumOfIPMT) {
@@ -248,7 +248,7 @@ TEST(FinancialCUMPRINC, FractionalStartRoundsUp) {
   const Value frac = EvalSource("=CUMPRINC(0.01, 36, 8000, 1.2, 8.53, 1)");
   ASSERT_TRUE(ref.is_number());
   ASSERT_TRUE(frac.is_number());
-  EXPECT_DOUBLE_EQ(frac.as_number(), ref.as_number());
+  EXPECT_EQ(frac.as_number(), ref.as_number());
 }
 
 TEST(FinancialCUMPRINC, FractionalTypeIsNum) {
@@ -263,7 +263,7 @@ TEST(FinancialCUMIPMT, FractionalStartRoundsUp) {
   const Value frac = EvalSource("=CUMIPMT(0.01, 36, 8000, 1.2, 8.53, 1)");
   ASSERT_TRUE(ref.is_number());
   ASSERT_TRUE(frac.is_number());
-  EXPECT_DOUBLE_EQ(frac.as_number(), ref.as_number());
+  EXPECT_EQ(frac.as_number(), ref.as_number());
 }
 
 TEST(FinancialCUMIPMT, FractionalTypeIsNum) {

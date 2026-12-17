@@ -225,12 +225,12 @@ TEST(FormulonCApiPivotFilterPersistence, EachFilterTypeSurvivesSaveAndReload) {
     EXPECT_EQ(read.field_index, c.spec.field_index);
     EXPECT_EQ(read.value_kind, c.spec.value_kind);
     EXPECT_EQ(read.value_int, c.spec.value_int);
-    EXPECT_DOUBLE_EQ(read.value_double, c.spec.value_double);
+    EXPECT_EQ(read.value_double, c.spec.value_double);
     if (c.spec.value_kind == FM_PIVOT_FILTER_OPERAND_KIND_TEXT) {
       EXPECT_STREQ(read.value_text, c.spec.value_text);
     }
     EXPECT_EQ(read.value_high_kind, c.spec.value_high_kind);
-    EXPECT_DOUBLE_EQ(read.value_high_double, c.spec.value_high_double);
+    EXPECT_EQ(read.value_high_double, c.spec.value_high_double);
     EXPECT_EQ(read.data_field_index, c.spec.data_field_index);
     EXPECT_EQ(RowLabels(back.handle), c.kept);
     // A second save re-emits the decoded entry byte for byte.

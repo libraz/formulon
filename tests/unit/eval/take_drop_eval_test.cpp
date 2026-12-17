@@ -71,8 +71,8 @@ TEST(BuiltinsTake, PositiveRowsLeadingEdge) {
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), 2U);
   ASSERT_EQ(v.as_array_cols(), 4U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[7].as_number(), 8.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 1.0);
+  EXPECT_EQ(v.as_array_cells()[7].as_number(), 8.0);
 }
 
 TEST(BuiltinsTake, ExpandBlankPadProjectsAfterTakeAndCountsAsValueArrayNested) {
@@ -87,22 +87,22 @@ TEST(BuiltinsTake, ExpandBlankPadProjectsAfterTakeAndCountsAsValueArrayNested) {
   ASSERT_TRUE(direct.is_array());
   ASSERT_EQ(direct.as_array_rows(), 3U);
   ASSERT_EQ(direct.as_array_cols(), 1U);
-  EXPECT_DOUBLE_EQ(direct.as_array_cells()[0].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(direct.as_array_cells()[1].as_number(), 1.0);
+  EXPECT_EQ(direct.as_array_cells()[0].as_number(), 2.0);
+  EXPECT_EQ(direct.as_array_cells()[1].as_number(), 1.0);
   ASSERT_TRUE(direct.as_array_cells()[2].is_number());
-  EXPECT_DOUBLE_EQ(direct.as_array_cells()[2].as_number(), 0.0);
+  EXPECT_EQ(direct.as_array_cells()[2].as_number(), 0.0);
 
   parse_arena.reset();
   eval_arena.reset();
   const Value count = EvalUnder("=COUNT(TAKE(EXPAND({2;1},3,1,),3))", &parse_arena, &eval_arena, ctx);
   ASSERT_TRUE(count.is_number());
-  EXPECT_DOUBLE_EQ(count.as_number(), 2.0);
+  EXPECT_EQ(count.as_number(), 2.0);
 
   parse_arena.reset();
   eval_arena.reset();
   const Value counta = EvalUnder("=COUNTA(TAKE(EXPAND({2;1},3,1,),3))", &parse_arena, &eval_arena, ctx);
   ASSERT_TRUE(counta.is_number());
-  EXPECT_DOUBLE_EQ(counta.as_number(), 3.0);
+  EXPECT_EQ(counta.as_number(), 3.0);
 }
 
 TEST(BuiltinsTake, NegativeRowsTrailingEdge) {
@@ -118,8 +118,8 @@ TEST(BuiltinsTake, NegativeRowsTrailingEdge) {
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), 2U);
   ASSERT_EQ(v.as_array_cols(), 4U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 5.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[7].as_number(), 12.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 5.0);
+  EXPECT_EQ(v.as_array_cells()[7].as_number(), 12.0);
 }
 
 TEST(BuiltinsTake, PositiveRowsAndColumns) {
@@ -136,12 +136,12 @@ TEST(BuiltinsTake, PositiveRowsAndColumns) {
   ASSERT_EQ(v.as_array_rows(), 2U);
   ASSERT_EQ(v.as_array_cols(), 3U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(cells[2].as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(cells[3].as_number(), 5.0);
-  EXPECT_DOUBLE_EQ(cells[4].as_number(), 6.0);
-  EXPECT_DOUBLE_EQ(cells[5].as_number(), 7.0);
+  EXPECT_EQ(cells[0].as_number(), 1.0);
+  EXPECT_EQ(cells[1].as_number(), 2.0);
+  EXPECT_EQ(cells[2].as_number(), 3.0);
+  EXPECT_EQ(cells[3].as_number(), 5.0);
+  EXPECT_EQ(cells[4].as_number(), 6.0);
+  EXPECT_EQ(cells[5].as_number(), 7.0);
 }
 
 TEST(BuiltinsTake, NegativeRowsAndColumnsTrailingCorner) {
@@ -158,10 +158,10 @@ TEST(BuiltinsTake, NegativeRowsAndColumnsTrailingCorner) {
   ASSERT_EQ(v.as_array_rows(), 2U);
   ASSERT_EQ(v.as_array_cols(), 2U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 7.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 8.0);
-  EXPECT_DOUBLE_EQ(cells[2].as_number(), 11.0);
-  EXPECT_DOUBLE_EQ(cells[3].as_number(), 12.0);
+  EXPECT_EQ(cells[0].as_number(), 7.0);
+  EXPECT_EQ(cells[1].as_number(), 8.0);
+  EXPECT_EQ(cells[2].as_number(), 11.0);
+  EXPECT_EQ(cells[3].as_number(), 12.0);
 }
 
 TEST(BuiltinsTake, RowsExceedingClampsToFullAxis) {
@@ -246,8 +246,8 @@ TEST(BuiltinsTake, OmittedRowsAndColumnsKeepSourceAxes) {
   ASSERT_TRUE(omitted_rows.is_array());
   ASSERT_EQ(omitted_rows.as_array_rows(), 3U);
   ASSERT_EQ(omitted_rows.as_array_cols(), 2U);
-  EXPECT_DOUBLE_EQ(omitted_rows.as_array_cells()[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(omitted_rows.as_array_cells()[5].as_number(), 10.0);
+  EXPECT_EQ(omitted_rows.as_array_cells()[0].as_number(), 1.0);
+  EXPECT_EQ(omitted_rows.as_array_cells()[5].as_number(), 10.0);
 
   parse_arena.reset();
   eval_arena.reset();
@@ -262,7 +262,7 @@ TEST(BuiltinsTake, OmittedRowsAndColumnsKeepSourceAxes) {
   ASSERT_TRUE(omitted_columns.is_array());
   EXPECT_EQ(omitted_columns.as_array_rows(), 2U);
   EXPECT_EQ(omitted_columns.as_array_cols(), 4U);
-  EXPECT_DOUBLE_EQ(omitted_columns.as_array_cells()[7].as_number(), 8.0);
+  EXPECT_EQ(omitted_columns.as_array_cells()[7].as_number(), 8.0);
 }
 
 TEST(BuiltinsTake, AdmitsResultPastTheConjuredArrayCeiling) {
@@ -284,8 +284,8 @@ TEST(BuiltinsTake, AdmitsResultPastTheConjuredArrayCeiling) {
   ASSERT_TRUE(v.is_array()) << "a derived copy must not be capped at the conjured-array ceiling";
   EXPECT_EQ(v.as_array_rows(), 550000U);
   EXPECT_EQ(v.as_array_cols(), 2U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[1099999U].as_number(), 2.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 1.0);
+  EXPECT_EQ(v.as_array_cells()[1099999U].as_number(), 2.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -305,8 +305,8 @@ TEST(BuiltinsDrop, PositiveRowsDropsFromTop) {
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), 2U);
   ASSERT_EQ(v.as_array_cols(), 4U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 5.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[7].as_number(), 12.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 5.0);
+  EXPECT_EQ(v.as_array_cells()[7].as_number(), 12.0);
 }
 
 TEST(BuiltinsDrop, NegativeRowsDropsFromBottom) {
@@ -322,8 +322,8 @@ TEST(BuiltinsDrop, NegativeRowsDropsFromBottom) {
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), 2U);
   ASSERT_EQ(v.as_array_cols(), 4U);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(v.as_array_cells()[7].as_number(), 8.0);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 1.0);
+  EXPECT_EQ(v.as_array_cells()[7].as_number(), 8.0);
 }
 
 TEST(BuiltinsDrop, ZeroDoesNothing) {
@@ -355,12 +355,12 @@ TEST(BuiltinsDrop, BothAxesPositive) {
   ASSERT_EQ(v.as_array_rows(), 2U);
   ASSERT_EQ(v.as_array_cols(), 3U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 6.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 7.0);
-  EXPECT_DOUBLE_EQ(cells[2].as_number(), 8.0);
-  EXPECT_DOUBLE_EQ(cells[3].as_number(), 10.0);
-  EXPECT_DOUBLE_EQ(cells[4].as_number(), 11.0);
-  EXPECT_DOUBLE_EQ(cells[5].as_number(), 12.0);
+  EXPECT_EQ(cells[0].as_number(), 6.0);
+  EXPECT_EQ(cells[1].as_number(), 7.0);
+  EXPECT_EQ(cells[2].as_number(), 8.0);
+  EXPECT_EQ(cells[3].as_number(), 10.0);
+  EXPECT_EQ(cells[4].as_number(), 11.0);
+  EXPECT_EQ(cells[5].as_number(), 12.0);
 }
 
 TEST(BuiltinsDrop, OverDropRowsReturnsCalc) {
@@ -404,12 +404,12 @@ TEST(BuiltinsDrop, NegativeColumnsDropsFromRight) {
   ASSERT_EQ(v.as_array_rows(), 3U);
   ASSERT_EQ(v.as_array_cols(), 2U);
   const Value* cells = v.as_array_cells();
-  EXPECT_DOUBLE_EQ(cells[0].as_number(), 1.0);
-  EXPECT_DOUBLE_EQ(cells[1].as_number(), 2.0);
-  EXPECT_DOUBLE_EQ(cells[2].as_number(), 5.0);
-  EXPECT_DOUBLE_EQ(cells[3].as_number(), 6.0);
-  EXPECT_DOUBLE_EQ(cells[4].as_number(), 9.0);
-  EXPECT_DOUBLE_EQ(cells[5].as_number(), 10.0);
+  EXPECT_EQ(cells[0].as_number(), 1.0);
+  EXPECT_EQ(cells[1].as_number(), 2.0);
+  EXPECT_EQ(cells[2].as_number(), 5.0);
+  EXPECT_EQ(cells[3].as_number(), 6.0);
+  EXPECT_EQ(cells[4].as_number(), 9.0);
+  EXPECT_EQ(cells[5].as_number(), 10.0);
 }
 
 TEST(BuiltinsDrop, OneArgRejected) {
@@ -438,8 +438,8 @@ TEST(BuiltinsDrop, OmittedRowsAndColumnsKeepSourceAxes) {
   ASSERT_TRUE(omitted_rows.is_array());
   ASSERT_EQ(omitted_rows.as_array_rows(), 3U);
   ASSERT_EQ(omitted_rows.as_array_cols(), 2U);
-  EXPECT_DOUBLE_EQ(omitted_rows.as_array_cells()[0].as_number(), 3.0);
-  EXPECT_DOUBLE_EQ(omitted_rows.as_array_cells()[5].as_number(), 12.0);
+  EXPECT_EQ(omitted_rows.as_array_cells()[0].as_number(), 3.0);
+  EXPECT_EQ(omitted_rows.as_array_cells()[5].as_number(), 12.0);
 
   parse_arena.reset();
   eval_arena.reset();
@@ -447,7 +447,7 @@ TEST(BuiltinsDrop, OmittedRowsAndColumnsKeepSourceAxes) {
   ASSERT_TRUE(omitted_columns.is_array());
   EXPECT_EQ(omitted_columns.as_array_rows(), 2U);
   EXPECT_EQ(omitted_columns.as_array_cols(), 4U);
-  EXPECT_DOUBLE_EQ(omitted_columns.as_array_cells()[0].as_number(), 5.0);
+  EXPECT_EQ(omitted_columns.as_array_cells()[0].as_number(), 5.0);
 }
 
 // ---------------------------------------------------------------------------

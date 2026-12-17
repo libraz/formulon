@@ -218,8 +218,8 @@ TEST(OoxmlPrintAuthoring, EmptyWorkbookToFullyConfiguredReport) {
 
   fm_page_margins_t read_margins = FM_STRUCT_INIT(fm_page_margins_t);
   ASSERT_EQ(fm_sheet_get_page_margins(reloaded.handle, 0, &read_margins), 0);
-  EXPECT_DOUBLE_EQ(read_margins.left_in, 0.5);
-  EXPECT_DOUBLE_EQ(read_margins.top_in, 0.8);
+  EXPECT_EQ(read_margins.left_in, 0.5);
+  EXPECT_EQ(read_margins.top_in, 0.8);
 
   fm_cell_rect_t ranges[1] = {};
   std::size_t range_count = 0;

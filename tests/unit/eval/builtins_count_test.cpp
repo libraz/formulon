@@ -81,19 +81,19 @@ TEST(BuiltinsCountRegistry, CountaRangeAwareAndNonPropagating) {
 TEST(BuiltinsCount, SingleNumberIsOne) {
   const Value v = EvalSource("=COUNT(42)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsCount, MultipleNumbers) {
   const Value v = EvalSource("=COUNT(1, 2, 3, 4, 5)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 5.0);
+  EXPECT_EQ(v.as_number(), 5.0);
 }
 
 TEST(BuiltinsCount, NegativeAndFractionalNumbers) {
   const Value v = EvalSource("=COUNT(-1, 0, 3.14, -2.5)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 4.0);
+  EXPECT_EQ(v.as_number(), 4.0);
 }
 
 TEST(BuiltinsCount, BooleanLiteralIsCountedAsDirectArg) {
@@ -102,7 +102,7 @@ TEST(BuiltinsCount, BooleanLiteralIsCountedAsDirectArg) {
   // (`=COUNT(TRUE)` -> 1).
   const Value v = EvalSource("=COUNT(TRUE)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsCount, NumericTextLiteralIsCoerced) {
@@ -111,13 +111,13 @@ TEST(BuiltinsCount, NumericTextLiteralIsCoerced) {
   // fixture calc_tests/COUNT.xlsx F27 (`=COUNT("23")` -> 1).
   const Value v = EvalSource("=COUNT(\"5\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsCount, NonNumericTextIsSkipped) {
   const Value v = EvalSource("=COUNT(\"hello\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsCount, DirectErrorArgIsSkipped) {
@@ -125,7 +125,7 @@ TEST(BuiltinsCount, DirectErrorArgIsSkipped) {
   // parity rule skips the error instead. See builtins.cpp block comment.
   const Value v = EvalSource("=COUNT(1, #DIV/0!)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsCount, MixedDirectArgsCountsNumbersBoolsAndCoercibleText) {
@@ -135,7 +135,7 @@ TEST(BuiltinsCount, MixedDirectArgsCountsNumbersBoolsAndCoercibleText) {
   // as a finite number -> 6. "text" fails coercion and is skipped.
   const Value v = EvalSource("=COUNT(1, TRUE, \"2\", 3, FALSE, \"text\", 4.5)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 6.0);
+  EXPECT_EQ(v.as_number(), 6.0);
 }
 
 TEST(BuiltinsCount, SingleCellBoolRefNotCounted) {
@@ -147,7 +147,7 @@ TEST(BuiltinsCount, SingleCellBoolRefNotCounted) {
   wb.sheet(0).set_cell_value(0, 0, Value::boolean(true));
   const Value v = EvalSourceIn("=COUNT(A1)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsCount, DirectLiteralTextCoerced) {
@@ -155,14 +155,14 @@ TEST(BuiltinsCount, DirectLiteralTextCoerced) {
   // IronCalc oracle fixture calc_tests/COUNT.xlsx F27 (`=COUNT("23")` -> 1).
   const Value v = EvalSource("=COUNT(\"23\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsCount, DirectLiteralTextNotCoerced) {
   // A text literal that cannot be parsed as a number is skipped.
   const Value v = EvalSource("=COUNT(\"Hello\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsCount, DirectLiteralBoolCounted) {
@@ -170,7 +170,7 @@ TEST(BuiltinsCount, DirectLiteralBoolCounted) {
   // requested naming): a direct Bool literal counts.
   const Value v = EvalSource("=COUNT(TRUE)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsCount, BlankCellInRangeIsSkipped) {
@@ -184,7 +184,7 @@ TEST(BuiltinsCount, BlankCellInRangeIsSkipped) {
   wb.sheet(0).set_cell_value(2, 0, Value::number(2.0));
   const Value v = EvalSourceIn("=COUNT(A1:A3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsCount, ZeroArgsIsArityViolation) {
@@ -200,7 +200,7 @@ TEST(BuiltinsCount, RangeWithNumbersOnly) {
   wb.sheet(0).set_cell_value(2, 0, Value::number(30.0));
   const Value v = EvalSourceIn("=COUNT(A1:A3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsCount, RangeWithMixedTypes) {
@@ -214,7 +214,7 @@ TEST(BuiltinsCount, RangeWithMixedTypes) {
   wb.sheet(0).set_cell_value(5, 0, Value::number(3.0));
   const Value v = EvalSourceIn("=COUNT(A1:A6)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsCount, RangeWithErrorCellSkipsError) {
@@ -226,7 +226,7 @@ TEST(BuiltinsCount, RangeWithErrorCellSkipsError) {
   wb.sheet(0).set_cell_value(2, 0, Value::number(2.0));
   const Value v = EvalSourceIn("=COUNT(A1:A3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -240,7 +240,7 @@ TEST(BuiltinsCount, ArrayConstantCountsNumbers) {
   // `{1,2,3}` is expanded element-wise; all three numbers count.
   const Value v = EvalSource("=COUNT({1,2,3})");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsCount, ArrayConstantTextNotCounted) {
@@ -248,14 +248,14 @@ TEST(BuiltinsCount, ArrayConstantTextNotCounted) {
   // direct `COUNT("2")` it does NOT count even when numeric-looking.
   const Value v = EvalSource("=COUNT({1,\"2\",3})");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsCount, DynamicArrayProducerCounted) {
   // SEQUENCE(3) yields the array {1;2;3}; range provenance counts all three.
   const Value v = EvalSource("=COUNT(SEQUENCE(3))");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsCount, SpilledRangeReference) {
@@ -273,7 +273,7 @@ TEST(BuiltinsCount, SpilledRangeReference) {
 
   const Value v = EvalSourceIn("=COUNT(A1#)", wb, sheet);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsCount, LetBoundRangeCounted) {
@@ -285,7 +285,7 @@ TEST(BuiltinsCount, LetBoundRangeCounted) {
   wb.sheet(0).set_cell_value(2, 0, Value::number(2.0));
   const Value v = EvalSourceIn("=LET(r, A1:A3, COUNT(r))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsCount, CrossSheetRange) {
@@ -296,7 +296,7 @@ TEST(BuiltinsCount, CrossSheetRange) {
   wb.sheet(1).set_cell_value(2, 0, Value::number(3.0));
   const Value v = EvalSourceIn("=COUNT(Sheet2!A1:A3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -306,13 +306,13 @@ TEST(BuiltinsCount, CrossSheetRange) {
 TEST(BuiltinsCountA, SingleNumberIsOne) {
   const Value v = EvalSource("=COUNTA(42)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsCountA, TextIsCounted) {
   const Value v = EvalSource("=COUNTA(\"hello\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsCountA, EmptyStringLiteralIsCounted) {
@@ -320,13 +320,13 @@ TEST(BuiltinsCountA, EmptyStringLiteralIsCounted) {
   // counts it. Matches Excel exactly.
   const Value v = EvalSource("=COUNTA(\"\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsCountA, BooleanIsCounted) {
   const Value v = EvalSource("=COUNTA(TRUE, FALSE)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsCountA, ErrorIsCounted) {
@@ -335,20 +335,20 @@ TEST(BuiltinsCountA, ErrorIsCounted) {
   // even when some cells are in an error state.
   const Value v = EvalSource("=COUNTA(1, #DIV/0!, \"x\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsCountA, MixedTypesAllCountedExceptBlank) {
   const Value v = EvalSource("=COUNTA(1, \"a\", TRUE, FALSE, \"\", 0)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 6.0);
+  EXPECT_EQ(v.as_number(), 6.0);
 }
 
 TEST(BuiltinsCountA, BlankArgIsSkipped) {
   const Value args[] = {Value::number(1.0), Value::blank(), Value::text("x"), Value::blank(), Value::boolean(true)};
   const Value v = CallDirect("COUNTA", args, 5u);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsCountA, ValueArrayProjectionBlankIsCounted) {
@@ -360,13 +360,13 @@ TEST(BuiltinsCountA, ValueArrayProjectionBlankIsCounted) {
   };
   const Value v = CallDirect("COUNTA", args, 4u);
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsCountA, SubtotalCountsValueArrayBlank) {
   const Value subtotal = EvalSource("=SUBTOTAL(3,EXPAND({2;1},3,1,))");
   ASSERT_TRUE(subtotal.is_number()) << subtotal.debug_to_string();
-  EXPECT_DOUBLE_EQ(subtotal.as_number(), 3.0);
+  EXPECT_EQ(subtotal.as_number(), 3.0);
 }
 
 TEST(BuiltinsCountA, ZeroArgsIsArityViolation) {
@@ -385,7 +385,7 @@ TEST(BuiltinsCountA, RangeMixedHalfPopulated) {
   wb.sheet(0).set_cell_value(9, 0, Value::number(-2.0));
   const Value v = EvalSourceIn("=COUNTA(A1:A10)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 5.0);
+  EXPECT_EQ(v.as_number(), 5.0);
 }
 
 TEST(BuiltinsCountA, RangeWithErrorCellIsCounted) {
@@ -395,7 +395,7 @@ TEST(BuiltinsCountA, RangeWithErrorCellIsCounted) {
   wb.sheet(0).set_cell_value(2, 0, Value::text("x"));
   const Value v = EvalSourceIn("=COUNTA(A1:A3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsCountA, CrossSheetRange) {
@@ -407,7 +407,7 @@ TEST(BuiltinsCountA, CrossSheetRange) {
   wb.sheet(1).set_cell_value(3, 0, Value::boolean(false));
   const Value v = EvalSourceIn("=COUNTA(Sheet2!A1:A4)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -418,38 +418,38 @@ TEST(BuiltinsCountBlank, EmptyStringLiteralCounts) {
   // Excel pin: a formula returning "" is counted as blank by COUNTBLANK.
   const Value v = EvalSource("=COUNTBLANK(\"\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 1.0);
+  EXPECT_EQ(v.as_number(), 1.0);
 }
 
 TEST(BuiltinsCountBlank, ZeroIsNotBlank) {
   const Value v = EvalSource("=COUNTBLANK(0)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsCountBlank, FalseIsNotBlank) {
   const Value v = EvalSource("=COUNTBLANK(FALSE)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsCountBlank, NonEmptyTextIsNotBlank) {
   const Value v = EvalSource("=COUNTBLANK(\"hello\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsCountBlank, ErrorIsNotBlank) {
   const Value v = EvalSource("=COUNTBLANK(#DIV/0!)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 0.0);
+  EXPECT_EQ(v.as_number(), 0.0);
 }
 
 TEST(BuiltinsCountBlank, MixedDirectArgsOnlyEmptyStringsCounted) {
   // Out of five args only the two "" count.
   const Value v = EvalSource("=COUNTBLANK(0, FALSE, \"\", \"x\", \"\")");
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsCountBlank, BlankArgCounts) {
@@ -460,7 +460,7 @@ TEST(BuiltinsCountBlank, BlankArgCounts) {
   wb.sheet(0).set_cell_value(3, 0, Value::number(0.0));
   const Value v = EvalSourceIn("=COUNTBLANK(A1:A5)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 3.0);
+  EXPECT_EQ(v.as_number(), 3.0);
 }
 
 TEST(BuiltinsCountBlank, ZeroArgsIsArityViolation) {
@@ -479,7 +479,7 @@ TEST(BuiltinsCountBlank, RangeHalfPopulated) {
   wb.sheet(0).set_cell_value(9, 0, Value::number(-2.0));
   const Value v = EvalSourceIn("=COUNTBLANK(A1:A10)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 5.0);
+  EXPECT_EQ(v.as_number(), 5.0);
 }
 
 TEST(BuiltinsCountBlank, RangeIncludesEmptyStringCell) {
@@ -489,7 +489,7 @@ TEST(BuiltinsCountBlank, RangeIncludesEmptyStringCell) {
   // row 2 left blank
   const Value v = EvalSourceIn("=COUNTBLANK(A1:A3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsCountBlank, RangeWithErrorCellSkipsError) {
@@ -499,7 +499,7 @@ TEST(BuiltinsCountBlank, RangeWithErrorCellSkipsError) {
   wb.sheet(0).set_cell_value(2, 0, Value::text(""));
   const Value v = EvalSourceIn("=COUNTBLANK(A1:A3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsCountBlank, CrossSheetRange) {
@@ -509,7 +509,7 @@ TEST(BuiltinsCountBlank, CrossSheetRange) {
   wb.sheet(1).set_cell_value(1, 0, Value::number(5.0));
   const Value v = EvalSourceIn("=COUNTBLANK(Sheet2!A1:A3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -534,15 +534,15 @@ TEST(BuiltinsCountCombined, OneRangeThreeCalls) {
 
   const Value c = EvalSourceIn("=COUNT(A1:A10)", wb, wb.sheet(0));
   ASSERT_TRUE(c.is_number());
-  EXPECT_DOUBLE_EQ(c.as_number(), 3.0);
+  EXPECT_EQ(c.as_number(), 3.0);
 
   const Value ca = EvalSourceIn("=COUNTA(A1:A10)", wb, wb.sheet(0));
   ASSERT_TRUE(ca.is_number());
-  EXPECT_DOUBLE_EQ(ca.as_number(), 7.0);
+  EXPECT_EQ(ca.as_number(), 7.0);
 
   const Value cb = EvalSourceIn("=COUNTBLANK(A1:A10)", wb, wb.sheet(0));
   ASSERT_TRUE(cb.is_number());
-  EXPECT_DOUBLE_EQ(cb.as_number(), 4.0);
+  EXPECT_EQ(cb.as_number(), 4.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -559,7 +559,7 @@ TEST(BuiltinsCount, UnionOfTwoAreasCountsBoth) {
   wb.sheet(0).set_cell_value(1, 1, Value::number(4.0));
   const Value v = EvalSourceIn("=COUNT((A1:A2,B1:B2))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 4.0);
+  EXPECT_EQ(v.as_number(), 4.0);
 }
 
 TEST(BuiltinsCount, UnionWithOverlapDoubleCounts) {
@@ -569,7 +569,7 @@ TEST(BuiltinsCount, UnionWithOverlapDoubleCounts) {
   wb.sheet(0).set_cell_value(1, 0, Value::number(2.0));
   const Value v = EvalSourceIn("=COUNT((A1:A2,A1:A2))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 4.0);
+  EXPECT_EQ(v.as_number(), 4.0);
 }
 
 TEST(BuiltinsCount, CountaUnionWithOverlapDoubleCounts) {
@@ -579,7 +579,7 @@ TEST(BuiltinsCount, CountaUnionWithOverlapDoubleCounts) {
   wb.sheet(0).set_cell_value(1, 0, Value::number(2.0));
   const Value v = EvalSourceIn("=COUNTA((A1:A2,A1:A2))", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 4.0);
+  EXPECT_EQ(v.as_number(), 4.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -605,13 +605,13 @@ TEST(BuiltinsCount, RangeProvenanceHoldsAcrossArgumentShapes) {
 
   const Value bare = EvalSourceIn("=COUNT(A1:A4)", wb, sheet);
   ASSERT_TRUE(bare.is_number());
-  EXPECT_DOUBLE_EQ(bare.as_number(), 2.0);
+  EXPECT_EQ(bare.as_number(), 2.0);
 
   for (const char* src : {"=COUNT(IF(TRUE,A1:A4,A1:A1))", "=COUNT(CHOOSE(1,A1:A4))", "=COUNT(OFFSET(A1,0,0,4,1))",
                           "=COUNT(A1:A4 A1:A4)", "=LET(r, A1:A4, COUNT(r))"}) {
     const Value v = EvalSourceIn(src, wb, sheet);
     ASSERT_TRUE(v.is_number()) << src << " kind=" << static_cast<int>(v.kind());
-    EXPECT_DOUBLE_EQ(v.as_number(), bare.as_number()) << src;
+    EXPECT_EQ(v.as_number(), bare.as_number()) << src;
   }
 }
 
@@ -627,11 +627,11 @@ TEST(BuiltinsCount, SpilledRangeCarriesRangeProvenance) {
 
   const Value direct = EvalSourceIn("=COUNT(A1#)", wb, sheet);
   ASSERT_TRUE(direct.is_number()) << "kind=" << static_cast<int>(direct.kind());
-  EXPECT_DOUBLE_EQ(direct.as_number(), 3.0);
+  EXPECT_EQ(direct.as_number(), 3.0);
 
   const Value bound = EvalSourceIn("=LET(s, A1#, COUNT(s))", wb, sheet);
   ASSERT_TRUE(bound.is_number()) << "kind=" << static_cast<int>(bound.kind());
-  EXPECT_DOUBLE_EQ(bound.as_number(), direct.as_number());
+  EXPECT_EQ(bound.as_number(), direct.as_number());
 }
 
 // AND / OR read the same buckets: a range-sourced Text cell is skipped while

@@ -127,7 +127,7 @@ TEST(BuiltinsVLookup, ExactTextCaseInsensitive) {
   wb.sheet(0).set_cell_value(2, 1, Value::number(3.0));
   const Value v = EvalSourceIn("=VLOOKUP(\"banana\", A1:B3, 2, FALSE)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsVLookup, ExactWildcardStar) {
@@ -141,7 +141,7 @@ TEST(BuiltinsVLookup, ExactWildcardStar) {
   // "A*" matches "Apple" first.
   const Value v = EvalSourceIn("=VLOOKUP(\"A*\", A1:B3, 2, FALSE)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 200.0);
+  EXPECT_EQ(v.as_number(), 200.0);
 }
 
 TEST(BuiltinsVLookup, ExactWildcardQuestion) {
@@ -155,7 +155,7 @@ TEST(BuiltinsVLookup, ExactWildcardQuestion) {
   // "?b" matches exactly a 2-byte string whose 2nd char is 'b' -> "ab".
   const Value v = EvalSourceIn("=VLOOKUP(\"?b\", A1:B3, 2, FALSE)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsVLookup, ExactWildcardEscape) {
@@ -169,7 +169,7 @@ TEST(BuiltinsVLookup, ExactWildcardEscape) {
   // "~*" is the literal asterisk.
   const Value v = EvalSourceIn("=VLOOKUP(\"~*\", A1:B3, 2, FALSE)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsVLookup, ExactNoMatchIsNa) {
@@ -220,7 +220,7 @@ TEST(BuiltinsVLookup, ApproximateBetweenCellsPicksSmaller) {
   wb.sheet(0).set_cell_value(2, 1, Value::number(1000.0));
   const Value v = EvalSourceIn("=VLOOKUP(7, A1:B3, 2, TRUE)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 500.0);
+  EXPECT_EQ(v.as_number(), 500.0);
 }
 
 TEST(BuiltinsVLookup, ApproximateLargerThanAllPicksLast) {
@@ -248,7 +248,7 @@ TEST(BuiltinsVLookup, OmittedRangeLookupDefaultsToTrue) {
   wb.sheet(0).set_cell_value(2, 1, Value::number(1000.0));
   const Value v = EvalSourceIn("=VLOOKUP(7, A1:B3, 2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 500.0);
+  EXPECT_EQ(v.as_number(), 500.0);
 }
 
 TEST(BuiltinsVLookup, ColIndexLessThanOneIsValueError) {
@@ -286,7 +286,7 @@ TEST(BuiltinsVLookup, SingleColumnRange) {
   wb.sheet(0).set_cell_value(2, 0, Value::number(30.0));
   const Value v = EvalSourceIn("=VLOOKUP(20, A1:A3, 1, FALSE)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 20.0);
+  EXPECT_EQ(v.as_number(), 20.0);
 }
 
 TEST(BuiltinsVLookup, CrossSheetTableArray) {
@@ -300,7 +300,7 @@ TEST(BuiltinsVLookup, CrossSheetTableArray) {
   wb.sheet(1).set_cell_value(2, 1, Value::number(3.0));
   const Value v = EvalSourceIn("=VLOOKUP(\"beta\", Data!A1:B3, 2, FALSE)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsVLookup, TwoDimensionalMixedColumns) {
@@ -382,16 +382,16 @@ TEST(BuiltinsLookup, ArrayLookupReferenceBlankPromotionForVAndHLookup) {
 
   const Value vlookup_counta = EvalSourceIn("=COUNTA(VLOOKUP(SEQUENCE(3),D1:E3,2,FALSE))", wb, wb.sheet(0));
   ASSERT_TRUE(vlookup_counta.is_number());
-  EXPECT_DOUBLE_EQ(vlookup_counta.as_number(), 3.0);
+  EXPECT_EQ(vlookup_counta.as_number(), 3.0);
   const Value vlookup_count = EvalSourceIn("=COUNT(VLOOKUP(SEQUENCE(3),D1:E3,2,FALSE))", wb, wb.sheet(0));
   ASSERT_TRUE(vlookup_count.is_number());
-  EXPECT_DOUBLE_EQ(vlookup_count.as_number(), 2.0);
+  EXPECT_EQ(vlookup_count.as_number(), 2.0);
   const Value vlookup_blank = EvalSourceIn("=ISBLANK(INDEX(VLOOKUP(SEQUENCE(3),D1:E3,2,FALSE),2,1))", wb, wb.sheet(0));
   ASSERT_TRUE(vlookup_blank.is_boolean());
   EXPECT_TRUE(vlookup_blank.as_boolean());
   const Value vlookup_scalar_counta = EvalSourceIn("=COUNTA(VLOOKUP(2,D1:E3,2,FALSE))", wb, wb.sheet(0));
   ASSERT_TRUE(vlookup_scalar_counta.is_number());
-  EXPECT_DOUBLE_EQ(vlookup_scalar_counta.as_number(), 0.0);
+  EXPECT_EQ(vlookup_scalar_counta.as_number(), 0.0);
 
   wb.sheet(0).set_cell_value(0, 6, Value::number(1.0));  // G1
   wb.sheet(0).set_cell_value(0, 7, Value::number(2.0));  // H1
@@ -402,16 +402,16 @@ TEST(BuiltinsLookup, ArrayLookupReferenceBlankPromotionForVAndHLookup) {
 
   const Value hlookup_counta = EvalSourceIn("=COUNTA(HLOOKUP(SEQUENCE(3),G1:I2,2,FALSE))", wb, wb.sheet(0));
   ASSERT_TRUE(hlookup_counta.is_number());
-  EXPECT_DOUBLE_EQ(hlookup_counta.as_number(), 3.0);
+  EXPECT_EQ(hlookup_counta.as_number(), 3.0);
   const Value hlookup_count = EvalSourceIn("=COUNT(HLOOKUP(SEQUENCE(3),G1:I2,2,FALSE))", wb, wb.sheet(0));
   ASSERT_TRUE(hlookup_count.is_number());
-  EXPECT_DOUBLE_EQ(hlookup_count.as_number(), 2.0);
+  EXPECT_EQ(hlookup_count.as_number(), 2.0);
   const Value hlookup_blank = EvalSourceIn("=ISBLANK(INDEX(HLOOKUP(SEQUENCE(3),G1:I2,2,FALSE),2,1))", wb, wb.sheet(0));
   ASSERT_TRUE(hlookup_blank.is_boolean());
   EXPECT_TRUE(hlookup_blank.as_boolean());
   const Value hlookup_scalar_counta = EvalSourceIn("=COUNTA(HLOOKUP(H1,G1:I2,2,FALSE))", wb, wb.sheet(0));
   ASSERT_TRUE(hlookup_scalar_counta.is_number());
-  EXPECT_DOUBLE_EQ(hlookup_scalar_counta.as_number(), 0.0);
+  EXPECT_EQ(hlookup_scalar_counta.as_number(), 0.0);
 }
 
 TEST(BuiltinsHLookup, ExactWildcardStar) {
@@ -424,7 +424,7 @@ TEST(BuiltinsHLookup, ExactWildcardStar) {
   wb.sheet(0).set_cell_value(1, 2, Value::number(300.0));
   const Value v = EvalSourceIn("=HLOOKUP(\"A*\", A1:C2, 2, FALSE)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 200.0);  // "Apple" is the first A* hit.
+  EXPECT_EQ(v.as_number(), 200.0);  // "Apple" is the first A* hit.
 }
 
 TEST(BuiltinsHLookup, ApproximateBetweenCellsPicksSmaller) {
@@ -437,7 +437,7 @@ TEST(BuiltinsHLookup, ApproximateBetweenCellsPicksSmaller) {
   wb.sheet(0).set_cell_value(1, 2, Value::number(1000.0));
   const Value v = EvalSourceIn("=HLOOKUP(7, A1:C2, 2, TRUE)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 500.0);
+  EXPECT_EQ(v.as_number(), 500.0);
 }
 
 TEST(BuiltinsHLookup, ApproximateSmallerThanFirstIsNa) {
@@ -461,7 +461,7 @@ TEST(BuiltinsHLookup, OmittedRangeLookupDefaultsToTrue) {
   wb.sheet(0).set_cell_value(1, 2, Value::number(1000.0));
   const Value v = EvalSourceIn("=HLOOKUP(7, A1:C2, 2)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 500.0);
+  EXPECT_EQ(v.as_number(), 500.0);
 }
 
 TEST(BuiltinsHLookup, RowIndexBeyondRowsIsRefError) {
@@ -495,7 +495,7 @@ TEST(BuiltinsHLookup, CrossSheetTableArray) {
   wb.sheet(1).set_cell_value(1, 2, Value::number(3.0));
   const Value v = EvalSourceIn("=HLOOKUP(\"beta\", Data!A1:C2, 2, FALSE)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
-  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+  EXPECT_EQ(v.as_number(), 2.0);
 }
 
 TEST(BuiltinsHLookup, WrongArityIsValueError) {
@@ -561,7 +561,7 @@ TEST(BuiltinsLookupTextScanParity, SharedCasesAcrossFunctionsAndProfiles) {
       const Value result = EvalWithProfile(hit.formula, profile);
       if (hit.returns_match_position) {
         ASSERT_TRUE(result.is_number()) << hit.formula << ": " << result.debug_to_string();
-        EXPECT_DOUBLE_EQ(result.as_number(), 2.0) << hit.formula;
+        EXPECT_EQ(result.as_number(), 2.0) << hit.formula;
       } else {
         ASSERT_TRUE(result.is_text()) << hit.formula << ": " << result.debug_to_string();
         EXPECT_EQ(result.as_text(), "first") << hit.formula;

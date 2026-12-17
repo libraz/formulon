@@ -264,7 +264,7 @@ TEST(ShapeFidelity, ListReportsEveryModelledField) {
   EXPECT_TRUE(custom.paint_line.color.has_value());
   EXPECT_EQ(custom.paint_line.color->base.kind, ColorSpec::Kind::kTheme);
   EXPECT_EQ(custom.paint_line.color->base.theme, 4U);
-  EXPECT_DOUBLE_EQ(custom.paint_line.color->base.tint, 0.0);
+  EXPECT_EQ(custom.paint_line.color->base.tint, 0.0);
   EXPECT_TRUE(custom.paint_line.color->transforms.empty());
 
   EXPECT_EQ(shapes.value()[2].object.kind, DrawingObjectKind::kConnector);
@@ -610,12 +610,12 @@ void ExpectFirstGroup(const io::SparklineGroup& g) {
   EXPECT_EQ(g.min_axis_type, io::SparklineAxisType::kCustom);
   EXPECT_EQ(g.max_axis_type, io::SparklineAxisType::kGroup);
   EXPECT_TRUE(g.has_manual_min);
-  EXPECT_DOUBLE_EQ(g.manual_min, -2.5);
+  EXPECT_EQ(g.manual_min, -2.5);
   EXPECT_TRUE(g.has_manual_max);
-  EXPECT_DOUBLE_EQ(g.manual_max, 10.0);
+  EXPECT_EQ(g.manual_max, 10.0);
   EXPECT_TRUE(g.date_axis);
   EXPECT_EQ(g.date_axis_ref, "Sheet1!A1:C1");
-  EXPECT_DOUBLE_EQ(g.line_weight, 1.5);
+  EXPECT_EQ(g.line_weight, 1.5);
   EXPECT_EQ(g.color_series.kind, ColorSpec::Kind::kTheme);
   EXPECT_EQ(g.color_series.theme, 4U);
   EXPECT_NEAR(g.color_series.tint, -0.499984740745262, 1e-12);
@@ -638,7 +638,7 @@ TEST(SparklineFidelity, EveryAttributeAndColorSurvivesAResave) {
   ASSERT_EQ(groups.size(), 2U);
   ExpectFirstGroup(groups[0]);
   EXPECT_EQ(groups[1].type, io::SparklineType::kLine);
-  EXPECT_DOUBLE_EQ(groups[1].line_weight, 0.75);
+  EXPECT_EQ(groups[1].line_weight, 0.75);
   EXPECT_EQ(groups[1].color_series.rgb, 0xFF376092U);
   EXPECT_EQ(groups[1].empty_cells_as, io::SparklineEmptyCells::kZero);
 
@@ -724,7 +724,7 @@ TEST(SparklineFidelity, UpdateKeepsSparklinesAndUnmodelledAttributes) {
   EXPECT_EQ(groups[0].color_high.rgb, 0xFF112233U);
   EXPECT_EQ(groups[0].color_axis.kind, ColorSpec::Kind::kTheme);
   EXPECT_TRUE(groups[0].date_axis_ref.empty());
-  EXPECT_DOUBLE_EQ(groups[0].line_weight, 2.25);
+  EXPECT_EQ(groups[0].line_weight, 2.25);
   EXPECT_EQ(groups[0].items.size(), 2U);
   EXPECT_NE(xml.find("rightToLeft=\"1\""), std::string::npos);
   EXPECT_NE(xml.find("{11111111-2222-3333-4444-555555555555}"), std::string::npos);

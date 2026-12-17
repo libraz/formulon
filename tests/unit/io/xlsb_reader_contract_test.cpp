@@ -302,11 +302,11 @@ TEST(XlsbRowLayout, OnlyTheUnsyncedFlagMakesAHeightCustom) {
 
   EXPECT_EQ(layout.row_overrides[0].row, 1U);
   EXPECT_TRUE(layout.row_overrides[0].has_height);
-  EXPECT_DOUBLE_EQ(layout.row_overrides[0].height, 20.0);
+  EXPECT_EQ(layout.row_overrides[0].height, 20.0);
 
   EXPECT_EQ(layout.row_overrides[1].row, 2U);
   EXPECT_FALSE(layout.row_overrides[1].has_height);
-  EXPECT_DOUBLE_EQ(layout.row_overrides[1].height, 0.0);
+  EXPECT_EQ(layout.row_overrides[1].height, 0.0);
   EXPECT_TRUE(layout.row_overrides[1].hidden);
 }
 
@@ -348,7 +348,7 @@ TEST(XlsbRowLayout, RealWorkbookMatchesItsOoxmlTwin) {
     for (std::size_t i = 0; i < rb.size(); ++i) {
       EXPECT_EQ(rb[i].row, rx[i].row) << "sheet " << s << " row override " << i;
       EXPECT_EQ(rb[i].has_height, rx[i].has_height) << "sheet " << s << " row override " << i;
-      EXPECT_DOUBLE_EQ(rb[i].height, rx[i].height) << "sheet " << s << " row override " << i;
+      EXPECT_EQ(rb[i].height, rx[i].height) << "sheet " << s << " row override " << i;
     }
   }
 }
@@ -375,7 +375,7 @@ TEST(XlsbRowLayout, CustomHeightSurvivesAWriteReadCycle) {
   ASSERT_EQ(rows.size(), 1U);
   EXPECT_EQ(rows[0].row, 3U);
   EXPECT_TRUE(rows[0].has_height);
-  EXPECT_DOUBLE_EQ(rows[0].height, 33.0);
+  EXPECT_EQ(rows[0].height, 33.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -490,7 +490,7 @@ TEST(XlsbExternalReference, ExternalSupBookKeepsTheCachedValueAndReportsTheToken
   ASSERT_NE(cell, nullptr);
   EXPECT_TRUE(cell->formula_text.empty()) << "fabricated formula: " << cell->formula_text;
   ASSERT_TRUE(cell->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(cell->cached_value.as_number(), 14.0);
+  EXPECT_EQ(cell->cached_value.as_number(), 14.0);
   EXPECT_EQ(result.value().undecoded_formula_count, 1U);
 }
 
@@ -507,7 +507,7 @@ TEST(XlsbExternalReference, ExternalSupBookAppliesToAreaTokensToo) {
   ASSERT_NE(cell, nullptr);
   EXPECT_TRUE(cell->formula_text.empty()) << "fabricated formula: " << cell->formula_text;
   ASSERT_TRUE(cell->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(cell->cached_value.as_number(), 3.0);
+  EXPECT_EQ(cell->cached_value.as_number(), 3.0);
   EXPECT_EQ(result.value().undecoded_formula_count, 1U);
 }
 
@@ -890,7 +890,7 @@ TEST(XlsbArrayFormula, AShellCellIsNotAnUndecodedFormula) {
   ASSERT_NE(cell, nullptr);
   EXPECT_TRUE(cell->formula_text.empty());
   ASSERT_TRUE(cell->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(cell->cached_value.as_number(), 42.0);
+  EXPECT_EQ(cell->cached_value.as_number(), 42.0);
 }
 
 // ---------------------------------------------------------------------------

@@ -120,7 +120,7 @@ void ExpectRenamedFont(const char* profile, const RenamedFace& row, double norma
     EXPECT_EQ(font.raw.charset, row.charset);
   }
   EXPECT_EQ(font.raw.scheme, 0);
-  EXPECT_DOUBLE_EQ(font.raw.size_pt, normal_size);
+  EXPECT_EQ(font.raw.size_pt, normal_size);
 }
 
 }  // namespace
@@ -265,7 +265,7 @@ TEST(FormulonCApiCellFormatPatch, SizeOnlyPatchKeepsTheThemeLink) {
   patch.font.size_pt = 14.0;
   ASSERT_EQ(Update(wb.handle, Cell(1, 1), patch), 0);
   const FontView font = FontOf(wb.handle, 1, 1);
-  EXPECT_DOUBLE_EQ(font.raw.size_pt, 14.0);
+  EXPECT_EQ(font.raw.size_pt, 14.0);
   EXPECT_EQ(font.raw.scheme, FM_FONT_SCHEME_MINOR);
   EXPECT_EQ(font.name, kYuGothic);
 }
@@ -312,7 +312,7 @@ TEST(FormulonCApiCellFormatPatch, ClearingTheSizeTakesTheNormalSizeAndOtherFlags
   clear.font.italic_op = FM_PATCH_OP_CLEAR;
   ASSERT_EQ(Update(wb.handle, Cell(0, 0), clear), 0);
   const FontView after = FontOf(wb.handle, 0, 0);
-  EXPECT_DOUBLE_EQ(after.raw.size_pt, FontOf(wb.handle, 9, 9).raw.size_pt);
+  EXPECT_EQ(after.raw.size_pt, FontOf(wb.handle, 9, 9).raw.size_pt);
   EXPECT_EQ(after.raw.has_bold, 0);
   EXPECT_EQ(after.raw.has_italic, 0);
 }
@@ -375,8 +375,8 @@ TEST(FormulonCApiCellFormatPatch, EachCellKeepsItsOwnOtherAttributes) {
   ASSERT_EQ(Update(wb.handle, fm_cell_rect_t{0, 0, 0, 1}, size), 0);
   const FontView a = FontOf(wb.handle, 0, 0);
   const FontView b = FontOf(wb.handle, 0, 1);
-  EXPECT_DOUBLE_EQ(a.raw.size_pt, 20.0);
-  EXPECT_DOUBLE_EQ(b.raw.size_pt, 20.0);
+  EXPECT_EQ(a.raw.size_pt, 20.0);
+  EXPECT_EQ(b.raw.size_pt, 20.0);
   EXPECT_EQ(a.raw.bold, 1);
   EXPECT_EQ(a.raw.has_italic, 0);
   EXPECT_EQ(b.raw.has_bold, 0);
@@ -438,7 +438,7 @@ TEST(FormulonCApiCellFormatPatch, AnyFillChangeDropsAGradientUnlessTheOneSetsIt)
   ASSERT_EQ(Update(wb.handle, Cell(0, 0), gradient), 0) << fm_get_last_error_message();
   fm_fill_t fill = FillOf(wb.handle, 0, 0);
   EXPECT_EQ(fill.has_gradient, 1);
-  EXPECT_DOUBLE_EQ(fill.gradient_angle_deg, 90.0);
+  EXPECT_EQ(fill.gradient_angle_deg, 90.0);
   EXPECT_EQ(fill.gradient_stop_count, 2U);
 
   fm_cell_format_patch_t pattern = NewPatch();

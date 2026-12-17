@@ -341,7 +341,7 @@ TEST(OoxmlExternalLinkWriter, NonFiniteCachedNumbersAreStoredAsNumErrors) {
   }
   const Value finite_value = book.cached_cell(0, 0, 3);
   ASSERT_TRUE(finite_value.is_number());
-  EXPECT_DOUBLE_EQ(finite_value.as_number(), 12.5);
+  EXPECT_EQ(finite_value.as_number(), 12.5);
   EXPECT_TRUE(book.cached_cell(0, 0, 4).as_boolean());
   EXPECT_EQ(book.cached_cell(0, 0, 5).as_text(), "control");
 }
@@ -469,7 +469,7 @@ TEST(OoxmlExternalLinkWriter, GeneratedBodyReadsBackToTheSameCache) {
   EXPECT_EQ(local->row_end, 1U);
   EXPECT_EQ(local->col_end, 1U);
   EXPECT_EQ(rec.book.find_name("Local"), nullptr);
-  EXPECT_DOUBLE_EQ(rec.book.cached_cell(0, 0, 0).as_number(), 10.0);
+  EXPECT_EQ(rec.book.cached_cell(0, 0, 0).as_number(), 10.0);
   EXPECT_EQ(rec.book.cached_cell(0, 0, 1).as_text(), "hi");
   EXPECT_TRUE(rec.book.cached_cell(0, 1, 0).as_boolean());
   EXPECT_EQ(rec.book.cached_cell(0, 1, 1).as_error(), ErrorCode::NA);
@@ -778,13 +778,13 @@ TEST(OoxmlExternalLinkWriter, ABareCellShapedSheetIsQuotedOnSave) {
   wb.add_sheet("S2");
   wb.sheet(1).set_cell_value(0, 0, Value::number(5.0));
   SetFormula(wb, 0, 0, "=S2!A1");
-  EXPECT_DOUBLE_EQ(ValueAt(wb, 0, 0, 0).as_number(), 5.0);
+  EXPECT_EQ(ValueAt(wb, 0, 0, 0).as_number(), 5.0);
   const std::vector<std::uint8_t> pkg = Save(wb);
   EXPECT_EQ(FormulaTexts(Part(pkg, "xl/worksheets/sheet1.xml")), (std::vector<std::string>{"'S2'!A1"}));
 
   Workbook reloaded = Load(pkg);
   EXPECT_EQ(FormulaAt(reloaded, 0, 0, 0), "='S2'!A1");
-  EXPECT_DOUBLE_EQ(ValueAt(reloaded, 0, 0, 0).as_number(), 5.0);
+  EXPECT_EQ(ValueAt(reloaded, 0, 0, 0).as_number(), 5.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -848,7 +848,7 @@ TEST(OoxmlExternalLinkWriter, AbsentNameIsStoredWithoutATargetAndReadsAsNoSuchNa
   const Cell* after = reloaded.sheet(0).cell_at(1, 0);
   ASSERT_NE(after, nullptr);
   ASSERT_TRUE(after->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(after->cached_value.as_number(), 10.0);
+  EXPECT_EQ(after->cached_value.as_number(), 10.0);
 }
 
 TEST(OoxmlExternalLinkWriter, ExtensionlessBookScopeNameIsStoredWithItsLinkOrdinal) {
@@ -869,7 +869,7 @@ TEST(OoxmlExternalLinkWriter, ExtensionlessBookScopeNameIsStoredWithItsLinkOrdin
   EXPECT_EQ(FormulaAt(reloaded, 0, 0, 0), "=[Src2]!Total");
   const Value value = ValueAt(reloaded, 0, 0, 0);
   ASSERT_TRUE(value.is_number());
-  EXPECT_DOUBLE_EQ(value.as_number(), 7.0);
+  EXPECT_EQ(value.as_number(), 7.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -899,7 +899,7 @@ TEST(OoxmlExternalLinkWriter, ExternalBookFunctionCallSavesBackToItsIndexForm) {
   const Cell* before_recalc = wb.sheet(0U).cell_at(3U, 0U);
   ASSERT_NE(before_recalc, nullptr);
   ASSERT_TRUE(before_recalc->cached_value.is_number());
-  EXPECT_DOUBLE_EQ(before_recalc->cached_value.as_number(), 30.0);
+  EXPECT_EQ(before_recalc->cached_value.as_number(), 30.0);
 
   const std::vector<std::uint8_t> saved = Save(wb);
   EXPECT_EQ(FormulaTexts(Part(saved, "xl/worksheets/sheet1.xml")),
