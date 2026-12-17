@@ -6,7 +6,6 @@
 #include <string>
 #include <string_view>
 
-#include "cell.h"
 #include "defined_name.h"
 #include "defined_name_table.h"
 #include "sheet.h"

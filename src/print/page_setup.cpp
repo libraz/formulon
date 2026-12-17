@@ -2,88 +2,54 @@
 #include "print/page_setup.h"
 
 #include <algorithm>
+#include <cstddef>
 
 namespace formulon {
 namespace print {
 namespace {
 
-// --- OOXML paperSize codes (ECMA-376 §18.3.1.63, `ST_PaperSize`). ---
-constexpr std::uint32_t kPaperLetter = 1U;
-constexpr std::uint32_t kPaperLegal = 5U;
-constexpr std::uint32_t kPaperA3 = 8U;
-constexpr std::uint32_t kPaperA4 = 9U;
-constexpr std::uint32_t kPaperA5 = 11U;
-constexpr std::uint32_t kPaperB4Jis = 12U;
-constexpr std::uint32_t kPaperB5Jis = 13U;
-constexpr std::uint32_t kPaperA6 = 70U;
-
-// --- Imperial paper sizes, in inches (portrait: width x height). ---
-constexpr double kLetterWidthInches = 8.5;
-constexpr double kLetterHeightInches = 11.0;
-constexpr double kLegalWidthInches = 8.5;
-constexpr double kLegalHeightInches = 14.0;
-
-// --- ISO A-series paper sizes, in millimetres (portrait: width x height). ---
-constexpr double kA3WidthMm = 297.0;
-constexpr double kA3HeightMm = 420.0;
-constexpr double kA4WidthMm = 210.0;
-constexpr double kA4HeightMm = 297.0;
-constexpr double kA5WidthMm = 148.0;
-constexpr double kA5HeightMm = 210.0;
-constexpr double kA6WidthMm = 105.0;
-constexpr double kA6HeightMm = 148.0;
-
-// --- JIS B-series paper sizes, in millimetres (portrait: width x height).
-// The JIS B-series is its own standard, distinct from ISO B4/B5. ---
-constexpr double kB4JisWidthMm = 257.0;
-constexpr double kB4JisHeightMm = 364.0;
-constexpr double kB5JisWidthMm = 182.0;
-constexpr double kB5JisHeightMm = 257.0;
-
 constexpr double MmToPoints(double mm) noexcept {
   return mm * kPointsPerInch / kMillimetresPerInch;
+}
+
+struct PaperSize {
+  std::uint32_t code;  // OOXML paperSize (ECMA-376 §18.3.1.63, `ST_PaperSize`)
+  PaperDimensions portrait;
+};
+
+// JIS B4/B5 are their own standard, distinct from ISO B4/B5.
+constexpr PaperSize kPaperSizes[] = {
+    {1U, {inches_to_points(8.5), inches_to_points(11.0)}},  // Letter
+    {5U, {inches_to_points(8.5), inches_to_points(14.0)}},  // Legal
+    {8U, {MmToPoints(297.0), MmToPoints(420.0)}},           // A3
+    {9U, {MmToPoints(210.0), MmToPoints(297.0)}},           // A4
+    {11U, {MmToPoints(148.0), MmToPoints(210.0)}},          // A5
+    {12U, {MmToPoints(257.0), MmToPoints(364.0)}},          // B4 (JIS)
+    {13U, {MmToPoints(182.0), MmToPoints(257.0)}},          // B5 (JIS)
+    {70U, {MmToPoints(105.0), MmToPoints(148.0)}},          // A6
+};
+constexpr std::size_t kA4Index = 3U;
+static_assert(kPaperSizes[kA4Index].code == 9U, "A4 is the fallback paper");
+
+const PaperSize* FindPaperSize(std::uint32_t code) noexcept {
+  for (const PaperSize& paper : kPaperSizes) {
+    if (paper.code == code) {
+      return &paper;
+    }
+  }
+  return nullptr;
 }
 
 }  // namespace
 
 PaperDimensions resolve_paper_dimensions(std::uint32_t paper_size) noexcept {
-  switch (paper_size) {
-    case kPaperLetter:
-      return PaperDimensions{inches_to_points(kLetterWidthInches), inches_to_points(kLetterHeightInches)};
-    case kPaperLegal:
-      return PaperDimensions{inches_to_points(kLegalWidthInches), inches_to_points(kLegalHeightInches)};
-    case kPaperA3:
-      return PaperDimensions{MmToPoints(kA3WidthMm), MmToPoints(kA3HeightMm)};
-    case kPaperA4:
-      return PaperDimensions{MmToPoints(kA4WidthMm), MmToPoints(kA4HeightMm)};
-    case kPaperA5:
-      return PaperDimensions{MmToPoints(kA5WidthMm), MmToPoints(kA5HeightMm)};
-    case kPaperB4Jis:
-      return PaperDimensions{MmToPoints(kB4JisWidthMm), MmToPoints(kB4JisHeightMm)};
-    case kPaperB5Jis:
-      return PaperDimensions{MmToPoints(kB5JisWidthMm), MmToPoints(kB5JisHeightMm)};
-    case kPaperA6:
-      return PaperDimensions{MmToPoints(kA6WidthMm), MmToPoints(kA6HeightMm)};
-    default:
-      // Unknown printer paper: fall back to A4, the locale default.
-      return PaperDimensions{MmToPoints(kA4WidthMm), MmToPoints(kA4HeightMm)};
-  }
+  const PaperSize* paper = FindPaperSize(paper_size);
+  // Unknown printer paper: fall back to A4, the locale default.
+  return (paper != nullptr ? paper : &kPaperSizes[kA4Index])->portrait;
 }
 
 bool is_known_paper_size(std::uint32_t paper_size) noexcept {
-  switch (paper_size) {
-    case kPaperLetter:
-    case kPaperLegal:
-    case kPaperA3:
-    case kPaperA4:
-    case kPaperA5:
-    case kPaperB4Jis:
-    case kPaperB5Jis:
-    case kPaperA6:
-      return true;
-    default:
-      return false;
-  }
+  return FindPaperSize(paper_size) != nullptr;
 }
 
 PrintableArea compute_printable_area(const PageSetup& setup, const PageMargins& margins) noexcept {

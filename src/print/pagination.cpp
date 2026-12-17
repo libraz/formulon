@@ -3,12 +3,10 @@
 
 #include <algorithm>
 #include <cassert>
-#include <cmath>
 #include <cstddef>
 #include <string>
 #include <vector>
 
-#include "cell.h"
 #include "print/page_setup.h"
 #include "print/print_area.h"
 #include "print/sheet_geometry.h"

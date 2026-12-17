@@ -13,7 +13,6 @@
 #define FORMULON_PRINT_SHEET_GEOMETRY_H_
 
 #include <cstdint>
-#include <string>
 #include <vector>
 
 #include "column_width.h"

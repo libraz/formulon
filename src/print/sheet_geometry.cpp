@@ -1,9 +1,7 @@
 #include "print/sheet_geometry.h"
 
 #include <algorithm>
-#include <cmath>
 #include <unordered_set>
-#include <utility>
 
 #include "sheet.h"
 #include "styles.h"
@@ -30,8 +28,6 @@ double SpanColumnWidth(const ColumnLayout& span, double default_width) {
   return HasExplicitColumnWidth(span) ? span.width : default_width;
 }
 
-}  // namespace
-
 /// The nominal default remains available to callers that need the stored
 /// height (for example, an explicitly visible row without its own `ht`). The
 /// implicit extent is zero when `<sheetFormatPr zeroHeight="1">` hides rows by
@@ -39,6 +35,8 @@ double SpanColumnWidth(const ColumnLayout& span, double default_width) {
 double implicit_row_height_pt(const Sheet& sheet, const ColumnWidthModel& model) {
   return sheet.format_defaults().zero_height ? 0.0 : default_row_height_pt(sheet, model);
 }
+
+}  // namespace
 
 double effective_column_width_chars(const Sheet& sheet, std::uint32_t col, const ColumnWidthModel& model) {
   const double default_width = default_column_width_chars(sheet, model);
