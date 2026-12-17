@@ -63,17 +63,12 @@ constexpr std::size_t kRule14ZeroFrom = 20;
 constexpr std::uint16_t kIconCustom = 0x01;
 constexpr std::uint16_t kIconOnly = 0x02;
 constexpr std::uint16_t kIconReverse = 0x04;
+/// Levels whose gte BrtBeginIconSet14 repeats in its flags (bits 3..6), floor first.
+constexpr std::size_t kIconGteFlagLevels = 4;
 
 /// KPINIL_14, spelled `NoIcons`.
 constexpr std::int32_t kKpiNil14 = -1;
 constexpr std::string_view kNoIconsName = "NoIcons";
-
-/// KPI3STARS_14 / KPI3TRIANGLES_14 / KPI5BOXES_14, which follow the 17 built-in sets.
-struct ExtraKpi14 {
-  std::int32_t id;
-  std::string_view name;
-};
-constexpr ExtraKpi14 kExtraKpi14[] = {{17, "3Stars"}, {18, "3Triangles"}, {19, "5Boxes"}};
 
 /// KPISets14 value of an `ST_IconSetType` spelling.
 std::optional<std::int32_t> Kpi14(std::string_view name) {
@@ -85,11 +80,6 @@ std::optional<std::int32_t> Kpi14(std::string_view name) {
       return static_cast<std::int32_t>(i);
     }
   }
-  for (const ExtraKpi14& extra : kExtraKpi14) {
-    if (name == extra.name) {
-      return extra.id;
-    }
-  }
   return std::nullopt;
 }
 
@@ -99,11 +89,6 @@ std::optional<std::string> Kpi14Name(std::int32_t set) {
   }
   if (set >= 0 && static_cast<std::size_t>(set) < cf::kIconSetNames.size()) {
     return std::string(cf::kIconSetNames[static_cast<std::size_t>(set)]);
-  }
-  for (const ExtraKpi14& extra : kExtraKpi14) {
-    if (set == extra.id) {
-      return std::string(extra.name);
-    }
   }
   return std::nullopt;
 }
@@ -323,7 +308,7 @@ std::optional<cf::CFRule> DecodeIconRule14(const std::vector<FramedRecord>& recs
   }
   const std::uint32_t name = load_u32(set.data + 4);
   const std::uint16_t flags = load_u16(set.data + 8);
-  if (name > static_cast<std::uint32_t>(cf::IconSetName::Five_Quarters) || (flags & ~0x7FU) != 0U) {
+  if (name >= cf::kIconSetNames.size() || (flags & ~0x7FU) != 0U) {
     return std::nullopt;
   }
   const bool custom = (flags & kIconCustom) != 0U;
@@ -333,11 +318,10 @@ std::optional<cf::CFRule> DecodeIconRule14(const std::vector<FramedRecord>& recs
   spec.reverse = (flags & kIconReverse) != 0U;
   const std::size_t icons = cf::icon_count(spec.name);
   if (!custom) {
-    // A stock set is strict, and its four gte bits cannot carry a fifth level.
+    // A stock set is strict.
     std::int32_t stock_priority = 0;
     std::string stock_id;
-    if (icons > 4U ||
-        !ParseVisualRule14Head(head, kRule14TypeIconSet, kRule14TemplateIconSet, stock_priority, stock_id) ||
+    if (!ParseVisualRule14Head(head, kRule14TypeIconSet, kRule14TemplateIconSet, stock_priority, stock_id) ||
         ((static_cast<std::uint32_t>(flags) >> 3U) & ~((1U << icons) - 1U)) != 0U) {
       return std::nullopt;
     }
@@ -349,7 +333,9 @@ std::optional<cf::CFRule> DecodeIconRule14(const std::vector<FramedRecord>& recs
     const FramedRecord& rec = recs[first + 2U + i];
     std::optional<cf::CfValueObject> v =
         rec.type == kCfvo14 ? DecodeCfvo14(rec.payload, /*icon=*/true, base, ctx) : std::nullopt;
-    if (!v || (!custom && v->gte != (((static_cast<std::uint32_t>(flags) >> (3U + i)) & 1U) != 0U))) {
+    // The flags hold the gte of the first four levels; a fifth level's lives only in its BrtCFVO14.
+    if (!v || (!custom && i < kIconGteFlagLevels &&
+               v->gte != (((static_cast<std::uint32_t>(flags) >> (3U + i)) & 1U) != 0U))) {
       return std::nullopt;
     }
     (i == 0U ? spec.floor : spec.thresholds.emplace_back()) = std::move(*v);
@@ -390,15 +376,12 @@ Expected<void, Error> EmitIconRule14(std::vector<std::uint8_t>& dst, const cf::C
   if (set.thresholds.size() + 1U != icons || (custom && set.custom_icons.size() != icons)) {
     return refuse_write("XLSB icon set needs one threshold per level, and one icon per level when custom");
   }
-  if (!custom && icons > 4U) {
-    return refuse_write("XLSB stock icon set of five levels has no x14 record form");
-  }
   ASSIGN_OR_RETURN(const auto guid, VisualRule14Guid(rule, id));
   EmitRule14Head(dst, kRule14TypeIconSet, kRule14TemplateIconSet, rule.priority, guid);
   std::uint16_t flags =
       static_cast<std::uint16_t>((custom ? kIconCustom : 0U) | (set.show_value ? 0U : kIconOnly) |
                                  (set.reverse ? kIconReverse : 0U) | ((set.floor.gte ? 1U : 0U) << 3U));
-  for (std::size_t i = 0; i < set.thresholds.size() && i < 3U; ++i) {
+  for (std::size_t i = 0; i + 1U < kIconGteFlagLevels && i < set.thresholds.size(); ++i) {
     flags = static_cast<std::uint16_t>(flags | ((set.thresholds[i].gte ? 1U : 0U) << (4U + i)));
   }
   std::vector<std::uint8_t> p(4U, 0U);

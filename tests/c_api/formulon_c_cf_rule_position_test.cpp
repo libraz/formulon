@@ -142,7 +142,8 @@ RuleView ById(const fm_workbook_t* handle, const std::string& id) {
   return RuleView{};
 }
 
-// Adds retained x14 rules (they never enter the model) to the sheet's extension list.
+// Adds retained x14 rules (icon sets of names the model does not know, so they never enter it) to the sheet's
+// extension list.
 void RetainX14Rules(fm_workbook_t* handle, const std::string& rules) {
   auto& sheet = handle->workbook().sheet(0);
   std::string xml = sheet.ext_lst_xml();
@@ -169,13 +170,13 @@ void RetainX14Rules(fm_workbook_t* handle, const std::string& rules) {
 
 std::string StarsRule(const char* priority) {
   return std::string("<x14:cfRule type=\"iconSet\" priority=\"") + priority + "\" id=\"" + kStarsId +
-         "\"><x14:iconSet iconSet=\"3Stars\"><x14:cfvo type=\"percent\"><xm:f>0</xm:f></x14:cfvo>"
+         "\"><x14:iconSet iconSet=\"3Moons\"><x14:cfvo type=\"percent\"><xm:f>0</xm:f></x14:cfvo>"
          "</x14:iconSet></x14:cfRule>";
 }
 
 std::string BoxesRule(const char* priority) {
   return std::string("<x14:cfRule type=\"iconSet\" priority=\"") + priority + "\" id=\"" + kBoxesId +
-         "\"><x14:iconSet iconSet=\"5Boxes\"><x14:cfvo type=\"percent\"><xm:f>0</xm:f></x14:cfvo>"
+         "\"><x14:iconSet iconSet=\"5Moons\"><x14:cfvo type=\"percent\"><xm:f>0</xm:f></x14:cfvo>"
          "</x14:iconSet></x14:cfRule>";
 }
 

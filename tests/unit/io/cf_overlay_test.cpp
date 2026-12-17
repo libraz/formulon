@@ -97,13 +97,13 @@ TEST(CfOverlay, RemovedRuleIsStrippedSurvivorKept) {
 }
 
 TEST(CfOverlay, RulesTheModelCannotHoldSurviveAMutationOfOthers) {
-  // A 3Stars icon set and a formula rule live only in the extension and
-  // never enter the model, so their absence from it is no removal.
+  // An icon set of an unknown name and a formula rule live only in the
+  // extension and never enter the model, so their absence from it is no removal.
   constexpr const char* kStars = "{33333333-3333-3333-3333-333333333333}";
   constexpr const char* kFormula = "{44444444-4444-4444-4444-444444444444}";
   std::string overlay = OverlayWithRules({kIdA, kIdB});
   const std::string extra = std::string("<x14:cfRule type=\"iconSet\" priority=\"3\" id=\"") + kStars +
-                            "\"><x14:iconSet iconSet=\"3Stars\"><x14:cfvo type=\"percent\"><xm:f>0</xm:f></x14:cfvo>"
+                            "\"><x14:iconSet iconSet=\"3Moons\"><x14:cfvo type=\"percent\"><xm:f>0</xm:f></x14:cfvo>"
                             "</x14:iconSet></x14:cfRule><x14:cfRule type=\"expression\" priority=\"4\" id=\"" +
                             kFormula + "\"><xm:f>Sheet2!$A$1&gt;0</xm:f></x14:cfRule>";
   overlay.insert(overlay.find("<xm:sqref>"), extra);
@@ -298,15 +298,15 @@ TEST(CfOverlay, AWholeRuleSharingAnIdWithACapturedRuleIsWrittenUnlessAPayloadHol
   rule.id = kExcelId1;
   block.rules.push_back(rule);
   const std::string whole = "<xm:f>Sheet1!$A$1&gt;0</xm:f>";
-  // An x14-only icon set the model does not hold keeps the id beside the rebuilt rule.
+  // An icon set the model does not hold keeps the id beside the rebuilt rule.
   const std::string stars = CapturedRuleAtExcelId(
       "type=\"iconSet\" priority=\"2\"",
-      "<x14:iconSet iconSet=\"3Stars\"><x14:cfvo type=\"percent\"><xm:f>0</xm:f></x14:cfvo>"
+      "<x14:iconSet iconSet=\"3Moons\"><x14:cfvo type=\"percent\"><xm:f>0</xm:f></x14:cfvo>"
       "<x14:cfvo type=\"percent\"><xm:f>33</xm:f></x14:cfvo><x14:cfvo type=\"percent\"><xm:f>67</xm:f></x14:cfvo>"
       "</x14:iconSet>");
   std::string merged = merge_x14_cf_entries(stars, {block}, nullptr, CfSheetContext{"Sheet2", 1, nullptr});
   EXPECT_TRUE(Contains(merged, whole)) << merged;
-  EXPECT_TRUE(Contains(merged, "3Stars")) << merged;
+  EXPECT_TRUE(Contains(merged, "3Moons")) << merged;
   // A legacy rule's payload at that id still claims it.
   const std::string payload = CapturedRuleAtExcelId(
       "type=\"dataBar\"", "<x14:dataBar><x14:cfvo type=\"min\"/><x14:cfvo type=\"max\"/></x14:dataBar>");

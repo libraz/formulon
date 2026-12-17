@@ -39,6 +39,19 @@ TEST(CFTypes, CfvoTypeEnumPinning) {
 TEST(CFTypes, IconSetNameEnumPinning) {
   EXPECT_EQ(static_cast<std::uint8_t>(IconSetName::Three_Arrows), 0u);
   EXPECT_EQ(static_cast<std::uint8_t>(IconSetName::Five_Quarters), 16u);
+  EXPECT_EQ(static_cast<std::uint8_t>(IconSetName::Three_Stars), 17u);
+  EXPECT_EQ(static_cast<std::uint8_t>(IconSetName::Three_Triangles), 18u);
+  EXPECT_EQ(static_cast<std::uint8_t>(IconSetName::Five_Boxes), 19u);
+}
+
+// The sets past Five_Quarters exist only in the x14 extension.
+TEST(CFTypes, X14OnlyIconSetsStartAfterTheEcmaSets) {
+  EXPECT_FALSE(is_x14_icon_set(IconSetName::Five_Quarters));
+  EXPECT_TRUE(is_x14_icon_set(IconSetName::Three_Stars));
+  EXPECT_TRUE(is_x14_icon_set(IconSetName::Five_Boxes));
+  EXPECT_EQ(icon_count(IconSetName::Three_Stars), 3U);
+  EXPECT_EQ(icon_count(IconSetName::Three_Triangles), 3U);
+  EXPECT_EQ(icon_count(IconSetName::Five_Boxes), 5U);
 }
 
 TEST(CFTypes, ColorDefaultIsOpaqueBlack) {

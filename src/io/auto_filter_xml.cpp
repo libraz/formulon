@@ -103,8 +103,9 @@ constexpr AttrSpec kDynamicAttrs[] = {
     {"maxVal", AttrKind::kNumber},
     {"maxValIso", AttrKind::kText}};
 constexpr AttrSpec kColorAttrs[] = {{"dxfId", AttrKind::kU32}, {"cellColor", AttrKind::kBool, true}};
+// Filter and sort icons take only the ECMA sets: Excel refuses a file naming an x14-only set there.
 constexpr AttrSpec kIconAttrs[] = {
-    choice_attr("iconSet", AttrKind::kChoiceRequired, cf::kIconSetNames.data(), cf::kIconSetNames.size()),
+    choice_attr("iconSet", AttrKind::kChoiceRequired, cf::kIconSetNames.data(), cf::kEcmaIconSetCount),
     {"iconId", AttrKind::kU32}};
 constexpr AttrSpec kSortStateAttrs[] = {
     {"columnSort", AttrKind::kBool, false},
@@ -120,7 +121,7 @@ constexpr AttrSpec kSortConditionAttrs[] = {
     {"ref", AttrKind::kRect},
     {"customList", AttrKind::kText},
     {"dxfId", AttrKind::kU32},
-    choice_attr("iconSet", AttrKind::kChoice, cf::kIconSetNames.data(), cf::kIconSetNames.size()),
+    choice_attr("iconSet", AttrKind::kChoice, cf::kIconSetNames.data(), cf::kEcmaIconSetCount),
     {"iconId", AttrKind::kU32}};
 constexpr std::size_t kSortConditionIconSet = 5U;
 

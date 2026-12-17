@@ -445,8 +445,19 @@ TEST(XlsbX14Visual, DataBarAxisColourWithoutAnAxisIsDropped) {
   EXPECT_EQ(X14CfRun(SaveXlsb(BookWith(rule))), plain);
 }
 
-TEST(XlsbX14Visual, FiveLevelStockIconSetIsRefused) {
-  ExpectRefused(BookWith(CrossIconSet(cf::IconSetName::Five_Arrows)));
+// A fifth level's gte is held only by its own BrtCFVO14, so a five-level stock set round-trips with it cleared.
+TEST(XlsbX14Visual, FiveLevelStockIconSetsAreWritten) {
+  for (cf::IconSetName name : {cf::IconSetName::Five_Arrows, cf::IconSetName::Five_Boxes}) {
+    cf::CFRule rule = CrossIconSet(name);
+    rule.icon_set->thresholds.back().gte = false;
+    const Workbook back = LoadXlsb(SaveXlsb(BookWith(rule)));
+    const cf::CFRule* read = FindRule(back, cf::RuleType::IconSet);
+    ASSERT_NE(read, nullptr);
+    EXPECT_EQ(read->icon_set->name, name);
+    ASSERT_EQ(read->icon_set->thresholds.size(), 4U);
+    EXPECT_TRUE(read->icon_set->thresholds[2].gte);
+    EXPECT_FALSE(read->icon_set->thresholds[3].gte);
+  }
 }
 
 // A threshold formula with an absolute same-sheet reference: BrtCFVO14's cbFmla is the future-record size (cce, as
@@ -856,6 +867,110 @@ TEST(XlsbX14Visual, AxisColourOfABarWithoutAnAxisReloadsAsExcelsSaveDoes) {
   auto bytes = write_ooxml(authored);
   ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
   EXPECT_EQ(rgba(first_bar(LoadXlsx(bytes.value())).axis_color), rgba(excel.axis_color));
+}
+
+constexpr const char* kIconSetStems[] = {"S1_3stars",     "S2_3triangles",  "S3_5boxes",      "S4_3stars_rev_iconly",
+                                         "S5_5boxes_num", "S6_5boxes_gte4", "S7_5boxes_gte1", "S8_5boxes_gte_all"};
+
+std::string IconSetFixture(const std::string& stem, const char* ext) {
+  return "x14_icon_sets/" + stem + ext;
+}
+
+// 3Stars, 3Triangles and 5Boxes exist only as x14 rules: Excel's xlsx and xlsb saves both write the CF run Excel saved
+// and no legacy twin.
+TEST(XlsbX14Visual, X14OnlyIconSetsWriteExcelsCfRun) {
+  for (const char* stem : kIconSetStems) {
+    SCOPED_TRACE(stem);
+    const std::vector<std::uint8_t> excel_file = ReadFixture(IconSetFixture(stem, ".xlsb"));
+    const RecordRun excel = X14CfRun(excel_file);
+    ASSERT_FALSE(excel.empty());
+    ASSERT_EQ(CountRecords(SheetPart(excel_file), kBrtBeginCondFmtId), 0U);
+    const std::vector<std::uint8_t> from_xlsx = SaveXlsb(LoadXlsx(ReadFixture(IconSetFixture(stem, ".xlsx"))));
+    EXPECT_EQ(X14CfRun(from_xlsx), excel);
+    EXPECT_EQ(CountRecords(SheetPart(from_xlsx), kBrtBeginCondFmtId), 0U);
+    EXPECT_EQ(X14CfRun(SaveXlsb(LoadXlsb(excel_file))), excel);
+  }
+}
+
+TEST(XlsbX14Visual, X14OnlyIconSetsReadAsModelRules) {
+  struct Case {
+    const char* stem;
+    cf::IconSetName name;
+    bool reverse;
+    bool show_value;
+    std::vector<bool> gte;
+  };
+  const std::vector<Case> cases = {
+      {"S1_3stars", cf::IconSetName::Three_Stars, false, true, {true, true}},
+      {"S2_3triangles", cf::IconSetName::Three_Triangles, false, true, {true, true}},
+      {"S3_5boxes", cf::IconSetName::Five_Boxes, false, true, {true, true, true, true}},
+      {"S4_3stars_rev_iconly", cf::IconSetName::Three_Stars, true, false, {true, true}},
+      {"S6_5boxes_gte4", cf::IconSetName::Five_Boxes, false, true, {true, true, true, false}},
+      {"S7_5boxes_gte1", cf::IconSetName::Five_Boxes, false, true, {false, true, true, true}},
+      {"S8_5boxes_gte_all", cf::IconSetName::Five_Boxes, false, true, {false, false, false, false}},
+  };
+  for (const Case& c : cases) {
+    for (const char* ext : {".xlsx", ".xlsb"}) {
+      SCOPED_TRACE(std::string(c.stem) + ext);
+      const std::vector<std::uint8_t> bytes = ReadFixture(IconSetFixture(c.stem, ext));
+      const Workbook wb = std::string(ext) == ".xlsx" ? LoadXlsx(bytes) : LoadXlsb(bytes);
+      const cf::CFRule* rule = FindRule(wb, cf::RuleType::IconSet);
+      ASSERT_NE(rule, nullptr);
+      const cf::IconSetSpec& set = *rule->icon_set;
+      EXPECT_EQ(set.name, c.name);
+      EXPECT_EQ(set.reverse, c.reverse);
+      EXPECT_EQ(set.show_value, c.show_value);
+      ASSERT_EQ(set.thresholds.size(), c.gte.size());
+      for (std::size_t i = 0; i < c.gte.size(); ++i) {
+        EXPECT_EQ(set.thresholds[i].gte, c.gte[i]) << i;
+      }
+    }
+  }
+}
+
+// A five-level legacy set keeps its fifth level's gte in its own BrtCFVO, as Excel saves it.
+TEST(XlsbX14Visual, FiveLevelLegacyIconSetWritesExcelsRecords) {
+  const std::vector<std::uint8_t> excel_file = ReadFixture("x14_icon_sets/S11_5arrows_gte4.xlsb");
+  const RecordRun excel = RunBetween(SheetPart(excel_file), kBrtBeginCondFmtId, kBrtEndCondFmtId);
+  ASSERT_FALSE(excel.empty());
+  const auto ours = [](const std::vector<std::uint8_t>& package) {
+    return RunBetween(SheetPart(package), kBrtBeginCondFmtId, kBrtEndCondFmtId);
+  };
+  EXPECT_EQ(ours(SaveXlsb(LoadXlsx(ReadFixture("x14_icon_sets/S11_5arrows_gte4.xlsx")))), excel);
+  EXPECT_EQ(ours(SaveXlsb(LoadXlsb(excel_file))), excel);
+}
+
+// The xlsx save writes an x14-only set in the extension alone, as Excel does.
+TEST(XlsbX14Visual, X14OnlyIconSetsSaveToXlsxWithoutALegacyRule) {
+  for (const char* stem : kIconSetStems) {
+    SCOPED_TRACE(stem);
+    const std::vector<std::uint8_t> excel_file = ReadFixture(IconSetFixture(stem, ".xlsx"));
+    auto bytes = write_ooxml(LoadXlsx(excel_file));
+    ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+    const std::vector<std::uint8_t> part = SheetPart(bytes.value(), "xl/worksheets/sheet1.xml");
+    const std::string xml(part.begin(), part.end());
+    EXPECT_EQ(xml.find("<conditionalFormatting "), std::string::npos);
+    const std::string excel = XlsxX14Rules(excel_file);
+    const std::size_t from = excel.find("<x14:iconSet ");
+    const std::size_t to = excel.find("</x14:iconSet>");
+    ASSERT_NE(to, std::string::npos);
+    EXPECT_NE(XlsxX14Rules(bytes.value()).find(excel.substr(from, to - from)), std::string::npos);
+  }
+}
+
+// The legacy element takes only the ECMA sets: Excel opens a legacy 3Stars rule as the default set and saves it so.
+TEST(XlsbX14Visual, LegacyElementNamingAnX14OnlySetReadsAsTheDefaultSet) {
+  for (const char* file : {"x14_icon_sets/S10_legacy_3stars_source.xlsx", "x14_icon_sets/S10_legacy_3stars.xlsx"}) {
+    SCOPED_TRACE(file);
+    const Workbook wb = LoadXlsx(ReadFixture(file));
+    const cf::CFRule* rule = FindRule(wb, cf::RuleType::IconSet);
+    ASSERT_NE(rule, nullptr);
+    EXPECT_EQ(rule->icon_set->name, cf::IconSetName::Three_TrafficLights1);
+  }
+  const std::vector<std::uint8_t> excel_file = ReadFixture("x14_icon_sets/S10_legacy_3stars.xlsb");
+  EXPECT_EQ(RunBetween(SheetPart(SaveXlsb(LoadXlsx(ReadFixture("x14_icon_sets/S10_legacy_3stars_source.xlsx")))),
+                       kBrtBeginCondFmtId, kBrtEndCondFmtId),
+            RunBetween(SheetPart(excel_file), kBrtBeginCondFmtId, kBrtEndCondFmtId));
 }
 
 }  // namespace

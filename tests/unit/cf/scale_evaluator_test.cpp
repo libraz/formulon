@@ -873,6 +873,38 @@ TEST(CFEvaluator, IconSetExactlyAtThresholdHonoursGteFlag) {
   EXPECT_EQ(at_threshold_gt.icon_render->icon_index, 0);
 }
 
+// The x14-only sets bucket like the ECMA sets of their level count; a five-level
+// set's top threshold honours its own gte.
+TEST(CFEvaluator, X14OnlyIconSetsBucketByTheirLevelCount) {
+  CFEvalHarness harness;
+  PopulateLinearPopulation(harness);
+  const std::vector<CFCellRange> sqref{MakeRange(0, 0, 4, 0)};
+  const auto ctx = SqrefContext(harness, sqref);
+  const auto index_at = [&ctx](const CFRule& rule, double v) {
+    const CFMatch m = make_match(rule, Value::number(v), ctx);
+    return m.icon_render ? m.icon_render->icon_index : -1;
+  };
+  for (IconSetName name : {IconSetName::Three_Stars, IconSetName::Three_Triangles}) {
+    CFRule r = MakeRule(RuleType::IconSet);
+    r.icon_set = ThreeIconNumberSet("20", "40", name);
+    CFMatch high = make_match(r, Value::number(50.0), ctx);
+    ASSERT_TRUE(high.icon_render.has_value());
+    EXPECT_EQ(high.icon_render->set_name, name);
+    EXPECT_EQ(high.icon_render->icon_index, 2);
+    r.icon_set->reverse = true;
+    EXPECT_EQ(index_at(r, 50.0), 0);
+  }
+  CFRule boxes = MakeRule(RuleType::IconSet);
+  IconSetSpec spec;
+  spec.name = IconSetName::Five_Boxes;
+  spec.thresholds = {IconCfvo(CfvoType::Number, "10"), IconCfvo(CfvoType::Number, "20"),
+                     IconCfvo(CfvoType::Number, "30"), IconCfvo(CfvoType::Number, "40", false)};
+  boxes.icon_set = spec;
+  EXPECT_EQ(index_at(boxes, 25.0), 2);
+  EXPECT_EQ(index_at(boxes, 40.0), 3);
+  EXPECT_EQ(index_at(boxes, 41.0), 4);
+}
+
 // In Excel, a cell below the floor gets no icon at all, for a
 // number floor, and at the floor itself when the floor's gte is off.
 TEST(CFEvaluator, IconSetDrawsNoIconBelowTheFloor) {

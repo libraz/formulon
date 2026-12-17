@@ -23,6 +23,9 @@ bool CfvoReferencesOtherSheet(const CfValueObject& v, std::string_view own_sheet
 }  // namespace
 
 bool rule_is_x14_only(const CFRule& rule, std::string_view own_sheet, const std::vector<std::string>* sheet_list) {
+  if (rule.icon_set.has_value() && is_x14_icon_set(rule.icon_set->name)) {
+    return true;
+  }
   if (own_sheet.empty()) {
     return false;
   }

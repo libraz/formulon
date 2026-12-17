@@ -462,6 +462,10 @@ cf::CfValueObject ReadX14Cfvo(const pugi::xml_node& cfvo) {
 
 void ReadIconSet(const pugi::xml_node& iset, cf::IconSetSpec* out) {
   out->name = ParseIconSetName(attr_str(iset, "iconSet"));
+  // The legacy element takes only the ECMA sets; Excel reads an x14-only name there as the default set.
+  if (cf::is_x14_icon_set(out->name)) {
+    out->name = cf::IconSetName::Three_TrafficLights1;
+  }
   // OOXML defaults: reverse=false, showValue=true, percent=true. The
   // current struct defaults map directly through `attr_bool(_, _, def)`.
   out->reverse = attr_bool(iset, "reverse", out->reverse);
@@ -798,7 +802,7 @@ Expected<std::vector<cf::ConditionalFormat>, Error> read_conditional_formats(con
     out.push_back(std::move(cfmt));
   }
   // An x14-only rule (priority, no legacy link) the model can hold is adopted, two sharing an id included, as
-  // Excel saves them; any other (3Stars, 5Boxes) stays captured. `adopted_x14` gets each adopted rule's position
+  // Excel saves them; any other (an unknown icon set) stays captured. `adopted_x14` gets each adopted rule's position
   // among the `<x14:cfRule>` elements in document order, for `strip_x14_cf_rules`.
   std::unordered_set<std::string> linked;
   for (const cf::ConditionalFormat& cfmt : out) {

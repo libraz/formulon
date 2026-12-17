@@ -87,8 +87,9 @@ enum class DataBarDirection : std::uint8_t {
   RightToLeft = 2,
 };
 
-/// Built-in icon set. Names follow ECMA-376 / OOXML
-/// (`iconSet` element `iconSet` attribute).
+/// Built-in icon set. Names follow ECMA-376 / OOXML (`iconSet` element
+/// `iconSet` attribute); `Three_Stars` .. `Five_Boxes` exist only as x14
+/// (`x14:iconSet`), which is where Excel saves a rule drawing them.
 enum class IconSetName : std::uint8_t {
   Three_Arrows = 0,
   Three_ArrowsGray = 1,
@@ -107,33 +108,39 @@ enum class IconSetName : std::uint8_t {
   Five_ArrowsGray = 14,
   Five_Rating = 15,
   Five_Quarters = 16,
+  Three_Stars = 17,
+  Three_Triangles = 18,
+  Five_Boxes = 19,
 };
 
-/// OOXML `ST_IconSetType` spellings, indexed by `IconSetName`.
-inline constexpr std::array<std::string_view, 17> kIconSetNames = {
-    "3Arrows",        "3ArrowsGray", "3Flags",      "3TrafficLights1", "3TrafficLights2", "3Signs",
-    "3Symbols",       "3Symbols2",   "4Arrows",     "4ArrowsGray",     "4RedToBlack",     "4Rating",
-    "4TrafficLights", "5Arrows",     "5ArrowsGray", "5Rating",         "5Quarters"};
+/// OOXML `ST_IconSetType` and x14 `ST_IconSetType` spellings, indexed by `IconSetName`.
+inline constexpr std::array<std::string_view, 20> kIconSetNames = {
+    "3Arrows",     "3ArrowsGray", "3Flags",      "3TrafficLights1", "3TrafficLights2", "3Signs",         "3Symbols",
+    "3Symbols2",   "4Arrows",     "4ArrowsGray", "4RedToBlack",     "4Rating",         "4TrafficLights", "5Arrows",
+    "5ArrowsGray", "5Rating",     "5Quarters",   "3Stars",          "3Triangles",      "5Boxes"};
+
+/// The leading `kIconSetNames` entries ECMA-376 `ST_IconSetType` spells; the rest are x14-only.
+inline constexpr std::size_t kEcmaIconSetCount = static_cast<std::size_t>(IconSetName::Three_Stars);
+
+/// Whether `name` exists only as an x14 icon set, outside the ECMA-376 `ST_IconSetType`.
+constexpr bool is_x14_icon_set(IconSetName name) noexcept {
+  return static_cast<std::size_t>(name) >= kEcmaIconSetCount;
+}
 
 /// Icons drawn by `name`; its rule carries `icon_count(name) - 1` thresholds.
 constexpr std::size_t icon_count(IconSetName name) noexcept {
-  return name <= IconSetName::Three_Symbols2 ? 3U : name <= IconSetName::Four_TrafficLights ? 4U : 5U;
+  constexpr std::uint8_t kCounts[] = {3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 5, 5, 5, 5, 3, 3, 5};
+  static_assert(sizeof(kCounts) == kIconSetNames.size(), "one count per icon set");
+  return kCounts[static_cast<std::size_t>(name)];
 }
 
-/// Number of icons in the `x14:cfIcon` icon set spelled `name`: the 17
-/// built-in sets, the x14-only `3Triangles` / `3Stars` / `5Boxes`, and
-/// `NoIcons` (one slot, id 0). 0 for any other spelling.
+/// Number of icons in the `x14:cfIcon` icon set spelled `name`: every
+/// `IconSetName` and `NoIcons` (one slot, id 0). 0 for any other spelling.
 constexpr std::size_t cf_icon_set_icon_count(std::string_view name) noexcept {
   for (std::size_t i = 0; i < kIconSetNames.size(); ++i) {
     if (kIconSetNames[i] == name) {
       return icon_count(static_cast<IconSetName>(i));
     }
-  }
-  if (name == "3Triangles" || name == "3Stars") {
-    return 3U;
-  }
-  if (name == "5Boxes") {
-    return 5U;
   }
   return name == "NoIcons" ? 1U : 0U;
 }
