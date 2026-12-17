@@ -11,13 +11,14 @@
 // generation. Every write that can change a name, a scope or a position goes
 // through `edit`, which bumps the generation; `formula` writes a body and
 // leaves the index alone. Lookups may run concurrently (recalc layers) and
-// race only to build the index; writes run under the engine's compound lock,
-// which no recalc overlaps.
+// race only to build the index or a parsed body; writes run under the engine's
+// compound lock, which no recalc overlaps.
 
 #ifndef FORMULON_DEFINED_NAME_TABLE_H_
 #define FORMULON_DEFINED_NAME_TABLE_H_
 
 #include <atomic>
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -28,8 +29,13 @@
 #include <vector>
 
 #include "defined_name.h"
+#include "utils/arena.h"
 
 namespace formulon {
+
+namespace parser {
+class AstNode;
+}  // namespace parser
 
 /// The scopes a lookup searches: one `local_sheet_id` compared with `==`,
 /// workbook scope (every id below zero), or every scope.
@@ -91,7 +97,7 @@ class DefinedNameTable {
   /// A move takes the entries with their index and leaves `other` empty.
   DefinedNameTable(DefinedNameTable&& other) noexcept;
   DefinedNameTable& operator=(DefinedNameTable&& other) noexcept;
-  ~DefinedNameTable() = default;
+  ~DefinedNameTable();
 
   const std::vector<DefinedName>& entries() const noexcept { return entries_; }
   std::size_t size() const noexcept { return entries_.size(); }
@@ -103,28 +109,81 @@ class DefinedNameTable {
     const Bump bump(*this);
     return std::forward<Fn>(fn)(entries_);
   }
-  /// The body of entry `i`; writing it leaves the index valid.
-  std::string& formula(std::size_t i) noexcept { return entries_[i].formula; }
+  /// The body of entry `i`; writing it leaves the index valid and drops the
+  /// entry's parsed body.
+  std::string& formula(std::size_t i) noexcept {
+    forget_body(i);
+    return entries_[i].formula;
+  }
 
   /// The index for the current entries, built on first use after a write.
   const DefinedNameIndex& index() const;
   /// Bumped by every `edit`.
   std::uint64_t generation() const noexcept { return generation_; }
 
+  /// Parses a name body into an arena; nullptr when it does not parse.
+  using BodyParser = parser::AstNode* (*)(std::string_view body, Arena& arena);
+  /// The body of `entry`, one of `entries()`, without its leading `=`, as
+  /// `parse` reads it; nullptr when the body is empty or does not parse. Every
+  /// caller passes the same `parse`. The first read after a write parses under
+  /// the cache lock; later reads take no lock. The tree stays valid until the
+  /// next write to the table.
+  const parser::AstNode* parsed_body(const DefinedName& entry, BodyParser parse) const;
+
+  /// Spans a walk that holds trees from `parsed_body`. Writes free those trees,
+  /// so they run only while no scope is open (checked in assertion builds).
+  class BodyReadScope {
+   public:
+    explicit BodyReadScope(const DefinedNameTable& table) noexcept;
+    ~BodyReadScope();
+    BodyReadScope(const BodyReadScope&) = delete;
+    BodyReadScope& operator=(const BodyReadScope&) = delete;
+
+   private:
+#ifndef NDEBUG
+    const DefinedNameTable& table_;
+#endif
+  };
+
  private:
   struct Bump {
-    explicit Bump(DefinedNameTable& owner) noexcept : table(owner) { ++table.generation_; }
+    explicit Bump(DefinedNameTable& owner) noexcept : table(owner) {
+      table.assert_no_body_readers();
+      ++table.generation_;
+    }
     ~Bump() { ++table.generation_; }
     Bump(const Bump&) = delete;
     Bump& operator=(const Bump&) = delete;
     DefinedNameTable& table;
   };
+  /// A body parsed from its own copy of the text, which the tree points into.
+  /// Most bodies are a single reference, so the first chunk is small.
+  struct ParsedBody {
+    std::string text;
+    Arena arena{512};
+    const parser::AstNode* root = nullptr;
+  };
   struct Cache {
     std::mutex mutex;
     std::atomic<std::uint64_t> built{kUnbuilt};
     DefinedNameIndex index;
+    // By entry position: `bodies` owns, `published` is what lock-free reads load.
+    std::atomic<std::uint64_t> bodies_built{kUnbuilt};
+    std::vector<std::unique_ptr<ParsedBody>> bodies;
+    std::vector<std::atomic<const ParsedBody*>> published;
+#ifndef NDEBUG
+    std::atomic<int> body_readers{0};
+#endif
   };
   static constexpr std::uint64_t kUnbuilt = ~std::uint64_t{0};
+
+  void forget_body(std::size_t i) noexcept;
+  // Trees are freed only by exclusive writes, which no walk holding one overlaps.
+  void assert_no_body_readers() const noexcept {
+#ifndef NDEBUG
+    assert(cache_->body_readers.load(std::memory_order_acquire) == 0);
+#endif
+  }
 
   std::vector<DefinedName> entries_;
   std::uint64_t generation_ = 0;

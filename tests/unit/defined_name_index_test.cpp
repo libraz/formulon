@@ -16,7 +16,9 @@
 
 #include "defined_name.h"
 #include "defined_name_table.h"
+#include "eval/builtin_names.h"
 #include "gtest/gtest.h"
+#include "parser/ast.h"
 #include "sheet_name.h"
 
 namespace formulon {
@@ -315,6 +317,54 @@ TEST(DefinedNameTable, MoveLeavesTheSourceEmpty) {
   EXPECT_EQ(target.index().resolve("alpha", NameScope::book()), 0U);
   // NOLINTNEXTLINE(bugprone-use-after-move): the moved-from state is the contract under test.
   EXPECT_EQ(moved.index().resolve("alpha", NameScope::book()), DefinedNameIndex::kNotFound);
+}
+
+TEST(DefinedNameTable, ParsedBodyFollowsTheText) {
+  DefinedNameTable table;
+  table.edit([](std::vector<DefinedName>& names) { names.push_back(Name("Alpha", -1)); });
+  table.formula(0) = "=Sheet1!$A$1";
+  const parser::AstNode* first = table.parsed_body(table.entries()[0], &eval::parse_name_body);
+  ASSERT_NE(first, nullptr);
+  EXPECT_EQ(first->kind(), parser::NodeKind::Ref);
+  EXPECT_EQ(table.parsed_body(table.entries()[0], &eval::parse_name_body), first);
+
+  table.formula(0) = "1+2";
+  const parser::AstNode* sum = table.parsed_body(table.entries()[0], &eval::parse_name_body);
+  ASSERT_NE(sum, nullptr);
+  EXPECT_EQ(sum->kind(), parser::NodeKind::BinaryOp);
+  table.formula(0) = "1+";
+  EXPECT_EQ(table.parsed_body(table.entries()[0], &eval::parse_name_body), nullptr);
+  table.formula(0) = "=";
+  EXPECT_EQ(table.parsed_body(table.entries()[0], &eval::parse_name_body), nullptr);
+}
+
+TEST(DefinedNameTable, ParsedBodyFollowsAnEdit) {
+  DefinedNameTable table;
+  table.edit([](std::vector<DefinedName>& names) {
+    names.emplace_back("Alpha", "1+2", -1, false, "");
+    names.emplace_back("Beta", "Sheet1!$A$1", -1, false, "");
+  });
+  ASSERT_EQ(table.parsed_body(table.entries()[0], &eval::parse_name_body)->kind(), parser::NodeKind::BinaryOp);
+  table.edit([](std::vector<DefinedName>& names) { names.erase(names.begin()); });
+  EXPECT_EQ(table.parsed_body(table.entries()[0], &eval::parse_name_body)->kind(), parser::NodeKind::Ref);
+}
+
+TEST(DefinedNameTable, WriteInsideABodyReadScopeIsRefused) {
+  DefinedNameTable table;
+  table.edit([](std::vector<DefinedName>& names) { names.emplace_back("Alpha", "1+2", -1, false, ""); });
+  ASSERT_NE(table.parsed_body(table.entries()[0], &eval::parse_name_body), nullptr);
+  EXPECT_DEBUG_DEATH(
+      {
+        const DefinedNameTable::BodyReadScope reading(table);
+        table.formula(0) = "3";
+      },
+      "");
+  EXPECT_DEBUG_DEATH(
+      {
+        const DefinedNameTable::BodyReadScope reading(table);
+        table.edit([](std::vector<DefinedName>& names) { names.clear(); });
+      },
+      "");
 }
 
 }  // namespace

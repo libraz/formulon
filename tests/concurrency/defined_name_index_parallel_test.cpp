@@ -1,5 +1,6 @@
 // Threads that resolve against a cold DefinedNameTable race only to build its
-// index: each gets the answer a serial lookup gives.
+// index or a parsed body: each gets the answer a serial lookup gives, and every
+// thread reads the one tree kept per body.
 
 #include <cstddef>
 #include <cstdint>
@@ -9,7 +10,9 @@
 
 #include "defined_name.h"
 #include "defined_name_table.h"
+#include "eval/builtin_names.h"
 #include "gtest/gtest.h"
+#include "parser/ast.h"
 
 namespace formulon {
 namespace {
@@ -65,6 +68,42 @@ TEST(DefinedNameIndexParallel, ColdIndexBuildsOnceForRacingReaders) {
     }
     for (std::size_t t = 0; t < kThreads; ++t) {
       EXPECT_EQ(results[t], expected) << "thread " << t << " round " << round;
+    }
+  }
+}
+
+std::vector<const parser::AstNode*> ParseAll(const DefinedNameTable& table) {
+  std::vector<const parser::AstNode*> roots;
+  for (const DefinedName& entry : table.entries()) {
+    roots.push_back(table.parsed_body(entry, &eval::parse_name_body));
+  }
+  return roots;
+}
+
+TEST(DefinedNameIndexParallel, ColdBodiesParseOnceForRacingReaders) {
+  for (int round = 0; round < 4; ++round) {
+    DefinedNameTable table;
+    table.edit([](std::vector<DefinedName>& names) {
+      for (int i = 0; i < kNames; ++i) {
+        names.emplace_back("Name" + std::to_string(i), "Sheet1!$A$" + std::to_string(i + 1) + "*2", -1, false, "");
+      }
+    });
+    std::vector<std::vector<const parser::AstNode*>> results(kThreads);
+    std::vector<std::thread> threads;
+    threads.reserve(kThreads);
+    for (std::size_t t = 0; t < kThreads; ++t) {
+      threads.emplace_back([&table, &results, t] { results[t] = ParseAll(table); });
+    }
+    for (std::thread& thread : threads) {
+      thread.join();
+    }
+    const std::vector<const parser::AstNode*> kept = ParseAll(table);
+    for (std::size_t t = 0; t < kThreads; ++t) {
+      EXPECT_EQ(results[t], kept) << "thread " << t << " round " << round;
+    }
+    for (const parser::AstNode* root : kept) {
+      ASSERT_NE(root, nullptr);
+      EXPECT_EQ(root->kind(), parser::NodeKind::BinaryOp);
     }
   }
 }

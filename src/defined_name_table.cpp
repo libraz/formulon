@@ -1,9 +1,11 @@
 #include "defined_name_table.h"
 
 #include <algorithm>
+#include <cassert>
 #include <optional>
 
 #include "sheet_name.h"
+#include "utils/formula_text.h"
 #include "utils/index_sort.h"
 
 namespace formulon {
@@ -175,8 +177,11 @@ bool DefinedNameIndex::collides(std::string_view name, NameScope scopes) const {
 
 DefinedNameTable::DefinedNameTable(const DefinedNameTable& other) : entries_(other.entries_) {}
 
+DefinedNameTable::~DefinedNameTable() = default;
+
 DefinedNameTable& DefinedNameTable::operator=(const DefinedNameTable& other) {
   if (this != &other) {
+    assert_no_body_readers();
     entries_ = other.entries_;
     ++generation_;
   }
@@ -191,6 +196,7 @@ DefinedNameTable::DefinedNameTable(DefinedNameTable&& other) noexcept
 
 DefinedNameTable& DefinedNameTable::operator=(DefinedNameTable&& other) noexcept {
   if (this != &other) {
+    assert_no_body_readers();
     entries_ = std::move(other.entries_);
     generation_ = other.generation_;
     cache_ = std::move(other.cache_);
@@ -211,5 +217,54 @@ const DefinedNameIndex& DefinedNameTable::index() const {
   }
   return cache.index;
 }
+
+const parser::AstNode* DefinedNameTable::parsed_body(const DefinedName& entry, BodyParser parse) const {
+  const auto position = static_cast<std::size_t>(&entry - entries_.data());
+  assert(&entry >= entries_.data() && position < entries_.size());
+  Cache& cache = *cache_;
+  if (cache.bodies_built.load(std::memory_order_acquire) == generation_) {
+    if (const ParsedBody* body = cache.published[position].load(std::memory_order_acquire)) {
+      return body->root;
+    }
+  }
+  const std::lock_guard<std::mutex> guard(cache.mutex);
+  // A generation is only ever read after the write that made it, so no reader holds a body of an older one.
+  if (cache.bodies_built.load(std::memory_order_relaxed) != generation_) {
+    cache.bodies = std::vector<std::unique_ptr<ParsedBody>>(entries_.size());
+    cache.published = std::vector<std::atomic<const ParsedBody*>>(entries_.size());
+    cache.bodies_built.store(generation_, std::memory_order_release);
+  }
+  std::unique_ptr<ParsedBody>& slot = cache.bodies[position];
+  if (slot == nullptr) {
+    slot = std::make_unique<ParsedBody>();
+    slot->text = entry.formula;
+    const std::string_view src = strip_formula_prefix(slot->text);
+    slot->root = src.empty() ? nullptr : parse(src, slot->arena);
+    cache.published[position].store(slot.get(), std::memory_order_release);
+  }
+  return slot->root;
+}
+
+void DefinedNameTable::forget_body(std::size_t i) noexcept {
+  assert_no_body_readers();
+  Cache& cache = *cache_;
+  const std::lock_guard<std::mutex> guard(cache.mutex);
+  if (cache.bodies_built.load(std::memory_order_relaxed) == generation_ && i < cache.bodies.size()) {
+    cache.published[i].store(nullptr, std::memory_order_relaxed);
+    cache.bodies[i].reset();
+  }
+}
+
+#ifndef NDEBUG
+DefinedNameTable::BodyReadScope::BodyReadScope(const DefinedNameTable& table) noexcept : table_(table) {
+  table_.cache_->body_readers.fetch_add(1, std::memory_order_acq_rel);
+}
+DefinedNameTable::BodyReadScope::~BodyReadScope() {
+  table_.cache_->body_readers.fetch_sub(1, std::memory_order_acq_rel);
+}
+#else
+DefinedNameTable::BodyReadScope::BodyReadScope(const DefinedNameTable&) noexcept {}
+DefinedNameTable::BodyReadScope::~BodyReadScope() = default;
+#endif
 
 }  // namespace formulon

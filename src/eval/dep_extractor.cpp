@@ -31,9 +31,7 @@
 #include "sheet.h"
 #include "sheet_name.h"
 #include "table.h"
-#include "utils/arena.h"
 #include "utils/expected.h"
-#include "utils/formula_text.h"
 #include "utils/rect_iterator.h"
 #include "utils/resource_budget.h"
 #include "utils/strings.h"
@@ -57,14 +55,13 @@ struct Footprint {
 // in `seen` so the dedup runs in one O(N) pass. `name_stack` holds the
 // definitions currently being expanded so a self-referential or mutually
 // recursive defined name (`Loop = Loop + 1`) is broken silently rather than
-// driving the walker into unbounded recursion. `arena` owns the parsed ASTs
-// produced for defined-name expansion; it is local to a single
-// `extract_deps()` invocation and never escapes.
+// driving the walker into unbounded recursion. A defined-name body's tree is
+// the one the workbook's name table keeps.
 struct WalkState {
   struct LexicalBinding {
-    // AST names are interned in the arena that owns the formula (or the
-    // extractor-local arena for a defined-name body), so the binding can
-    // borrow the view for the duration of this walk.
+    // AST names are interned in the arena that owns the formula (or the name
+    // table's kept body), so the binding can borrow the view for the duration
+    // of this walk.
     std::string_view name;
     const parser::AstNode* lambda = nullptr;
     /// The reference a LET initialiser can name; empty for LAMBDA parameters
@@ -85,7 +82,6 @@ struct WalkState {
   // or the owning sheet while a sheet-local name's body is expanded.
   std::uint16_t name_scope_sheet_id;
   const Workbook* workbook;
-  Arena* name_arena;
   std::vector<const DefinedName*> name_stack;
   std::vector<LexicalBinding> lexical_stack;
   std::vector<const parser::AstNode*> lambda_stack;
@@ -321,13 +317,13 @@ struct DefinedNameFrame {
   std::uint16_t saved_scope = 0;
 };
 
-/// Parses `def`'s formula in the extractor-local arena and returns its root
-/// with the name stack, scope and lexical shadow stack set for the walk. A
+/// Returns `def`'s parsed body, kept by the workbook's name table, with the
+/// name stack, scope and lexical shadow stack set for the walk. A
 /// cyclic (`Loop = Loop + 1`, `A = B; B = A`), empty or unparseable body
 /// yields nullptr with the state untouched: a silent skip, no volatility flag
 /// and no diagnostic, like unknown sheets and out-of-bounds coordinates. A
 /// non-null result must be paired with `leave_defined_name_body`.
-parser::AstNode* enter_defined_name_body(const DefinedName& def, WalkState& state, DefinedNameFrame& frame) {
+const parser::AstNode* enter_defined_name_body(const DefinedName& def, WalkState& state, DefinedNameFrame& frame) {
   // Cycle detection by definition identity: a mixed-case re-entry
   // (`Foo` -> `=foo+1`) resolves to the same entry, while `Sheet1!X` naming
   // `Sheet2!X` reaches a different one.
@@ -337,16 +333,9 @@ parser::AstNode* enter_defined_name_body(const DefinedName& def, WalkState& stat
     }
   }
 
-  // Strip the leading `=` if present; defined-name formulas are stored as
-  // expressions but Excel sometimes keeps the prefix on import.
-  const std::string_view src = strip_formula_prefix(def.formula);
-  if (src.empty()) {
-    return nullptr;
-  }
-
-  parser::AstNode* root = parse_name_body(src, *state.name_arena);
+  const parser::AstNode* root = state.workbook->defined_name_table().parsed_body(def, &parse_name_body);
   if (root == nullptr) {
-    return nullptr;  // Unparseable (or valid-prefix-plus-garbage) formula: skip.
+    return nullptr;  // Empty or unparseable (or valid-prefix-plus-garbage) formula: skip.
   }
 
   // Defined-name evaluation clears the caller's lexical NameEnv. Keep the
@@ -1172,12 +1161,8 @@ void walk(const parser::AstNode& node, WalkState& state) {
 
 ExtractedDeps extract_deps(const parser::AstNode& node, CellNodeId formula_cell, const Workbook& workbook) {
   ExtractedDeps deps;
-  // The arena owns any ASTs parsed for defined-name expansion. It lives only
-  // as long as this call so the parsed nodes never outlive the walk; the
-  // caller-supplied `node` is unrelated and stays in its own arena.
-  Arena name_arena;
-  WalkState state{&deps, {}, formula_cell.sheet_id, formula_cell.row, formula_cell.sheet_id, &workbook, &name_arena, {},
-                  {},    {}};
+  const DefinedNameTable::BodyReadScope reading(workbook.defined_name_table());
+  WalkState state{&deps, {}, formula_cell.sheet_id, formula_cell.row, formula_cell.sheet_id, &workbook, {}, {}, {}};
   walk(node, state);
   deps.calls_external_name = state.calls_external_name;
   deps.host_thread_affine = state.host_thread_affine;
