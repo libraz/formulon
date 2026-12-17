@@ -303,6 +303,18 @@ Expected<std::pair<parser::Reference, parser::Reference>, Error> read_checked_ar
   return area;
 }
 
+// `read_checked_area` when `area`, else `read_checked_loc` with the cell as both corners.
+Expected<std::pair<parser::Reference, parser::Reference>, Error> read_checked_operand(ByteSpan& cursor, bool area,
+                                                                                      std::string_view sheet,
+                                                                                      const char* ptg_name,
+                                                                                      std::optional<PtgBaseCell> base) {
+  if (area) {
+    return read_checked_area(cursor, sheet, ptg_name, base);
+  }
+  ASSIGN_OR_RETURN(auto ref, read_checked_loc(cursor, sheet, ptg_name, base));
+  return std::make_pair(ref, ref);
+}
+
 /// How an ExternSheet entry qualifies a 3-D reference token.
 struct IxtiTarget {
   enum class Kind { External, DeadExternal, DeadSheet, MultiSheet, SingleSheet };
@@ -1103,142 +1115,84 @@ Expected<parser::AstNode*, Error> decode_ptgs(
       }
 
       // ---- References -----------------------------------------------------
-      case PtgKind::Ref: {
-        ASSIGN_OR_RETURN(auto ref, read_checked_loc(cursor, {}, "PtgRef"));
-        parser::AstNode* n = parser::make_ref(arena, ref);
-        RETURN_IF_ERROR(push_node(stack, n, "PtgRef"));
-        break;
-      }
+      case PtgKind::Ref:
       case PtgKind::RefN:
+      case PtgKind::Area:
       case PtgKind::AreaN: {
-        if (!base) {
+        // RefN / AreaN hold offsets from the base cell and need one.
+        const bool relative = info->kind == PtgKind::RefN || info->kind == PtgKind::AreaN;
+        const bool area = info->kind == PtgKind::Area || info->kind == PtgKind::AreaN;
+        if (relative && !base) {
           return unsupported_ptg(first_byte, info->name);
         }
-        parser::AstNode* n = nullptr;
-        if (info->kind == PtgKind::RefN) {
-          ASSIGN_OR_RETURN(auto ref, read_loc(cursor, {}));
-          resolve_relative(ref, *base);
-          RETURN_IF_ERROR(check_ref_domain(ref, info->name));
-          n = parser::make_ref(arena, ref);
-        } else {
-          ASSIGN_OR_RETURN(auto area, read_area(cursor, {}, {}));
-          resolve_relative(area.first, *base);
-          resolve_relative(area.second, *base);
-          RETURN_IF_ERROR(check_area_domain(area.first, area.second, info->name));
-          n = make_area(arena, area.first, area.second);
-        }
-        RETURN_IF_ERROR(push_node(stack, n, "PtgRefN/PtgAreaN"));
+        const char* name = relative ? info->name : area ? "PtgArea" : "PtgRef";
+        ASSIGN_OR_RETURN(auto operand, read_checked_operand(cursor, area, {}, name, relative ? base : std::nullopt));
+        parser::AstNode* n =
+            area ? make_area(arena, operand.first, operand.second) : parser::make_ref(arena, operand.first);
+        RETURN_IF_ERROR(push_node(stack, n, relative ? "PtgRefN/PtgAreaN" : area ? "PtgArea range" : "PtgRef"));
         break;
       }
-      case PtgKind::Area: {
-        ASSIGN_OR_RETURN(auto area, read_checked_area(cursor, {}, "PtgArea"));
-        parser::AstNode* n = make_area(arena, area.first, area.second);
-        RETURN_IF_ERROR(push_node(stack, n, "PtgArea range"));
-        break;
-      }
-      case PtgKind::Ref3d: {
-        ASSIGN_OR_RETURN(auto ixti, read_u16(cursor));
-        // A single-cell 3-D reference can span more than one sheet
-        // (e.g. `Data:S2!B1`) entirely through the ExternSheet entry's
-        // `(itabFirst, itabLast)` — the Ptg token itself is identical to
-        // the single-sheet form. Build a `Ref3D` node when the range is
-        // genuinely multi-sheet; otherwise the plain qualified `Ref`
-        // this token already produced.
-        const IxtiTarget target = classify_ixti(ixti);
-        switch (target.kind) {
-          case IxtiTarget::Kind::External: {
-            if (target.book == 0) {
-              return make_error(FormulonErrorCode::kIoXlsbUnsupportedPtg,
-                                "PtgRef3d qualifies a sheet of an external workbook this reader cannot bind", kCtx);
-            }
-            ASSIGN_OR_RETURN(auto loc, read_checked_loc(cursor, {}, "PtgRef3d"));
-            parser::AstNode* n = parser::make_external_ref(arena, {}, std::to_string(target.book), target.sheet,
-                                                           target.sheet_end, loc, loc, /*is_range=*/false);
-            RETURN_IF_ERROR(push_node(stack, n, "PtgRef3d external"));
-            break;
-          }
-          case IxtiTarget::Kind::DeadExternal: {
-            RETURN_IF_ERROR(read_checked_loc(cursor, {}, "PtgRef3d", base));
-            parser::AstNode* n = parser::make_error_literal(arena, ErrorCode::Ref);
-            RETURN_IF_ERROR(push_node(stack, n, "PtgRef3d deleted external sheet"));
-            break;
-          }
-          case IxtiTarget::Kind::DeadSheet: {
-            ASSIGN_OR_RETURN(auto loc, read_checked_loc(cursor, {}, "PtgRef3d", base));
-            parser::AstNode* n = parser::make_dead_sheet_ref_error(arena, &loc, nullptr);
-            RETURN_IF_ERROR(push_node(stack, n, "PtgRef3d deleted sheet"));
-            break;
-          }
-          case IxtiTarget::Kind::MultiSheet: {
-            ASSIGN_OR_RETURN(auto loc, read_checked_loc(cursor, {}, "PtgRef3d", base));
-            parser::AstNode* n =
-                parser::make_ref3d(arena, arena.intern(target.sheet), arena.intern(target.sheet_end), loc);
-            RETURN_IF_ERROR(push_node(stack, n, "PtgRef3d range"));
-            break;
-          }
-          case IxtiTarget::Kind::SingleSheet: {
-            if (ixti_out_of_range(ixti)) {
-              return unbound_ixti("PtgRef3d", ixti);
-            }
-            ASSIGN_OR_RETURN(parser::Reference ref, read_checked_loc(cursor, sheet_for_ixti(ixti), "PtgRef3d", base));
-            qualify_local_sheet(ref);
-            parser::AstNode* n = parser::make_ref(arena, ref);
-            RETURN_IF_ERROR(push_node(stack, n, "PtgRef3d"));
-            break;
-          }
-        }
-        break;
-      }
+      case PtgKind::Ref3d:
       case PtgKind::Area3d: {
+        // The ExternSheet entry's `(itabFirst, itabLast)`, not the token,
+        // makes a multi-sheet `Ref3D` (`Data:S2!B1`, `Sheet1:Sheet2!A1:B2`);
+        // a single sheet keeps the plain qualified `Ref` / `RangeOp`.
+        const bool area = info->kind == PtgKind::Area3d;
+        const char* name = area ? "PtgArea3d" : "PtgRef3d";
         ASSIGN_OR_RETURN(auto ixti, read_u16(cursor));
-        // A genuine 3-D range (multiple sheets AND a cell rectangle, e.g.
-        // `Sheet1:Sheet2!A1:B2`) decodes into a range-tail `Ref3D`. A
-        // single-sheet qualified area (`Sheet2!A1:B2`) keeps the plain
-        // `RangeOp` of two qualified refs.
         const IxtiTarget target = classify_ixti(ixti);
+        parser::AstNode* n = nullptr;
+        const char* what = nullptr;
         switch (target.kind) {
           case IxtiTarget::Kind::External: {
             if (target.book == 0) {
               return make_error(FormulonErrorCode::kIoXlsbUnsupportedPtg,
-                                "PtgArea3d qualifies a sheet of an external workbook this reader cannot bind", kCtx);
+                                area ? "PtgArea3d qualifies a sheet of an external workbook this reader cannot bind"
+                                     : "PtgRef3d qualifies a sheet of an external workbook this reader cannot bind",
+                                kCtx);
             }
-            ASSIGN_OR_RETURN(auto area, read_checked_area(cursor, {}, "PtgArea3d"));
-            parser::AstNode* n = make_external_area(arena, std::to_string(target.book), target.sheet, target.sheet_end,
-                                                    area.first, area.second);
-            RETURN_IF_ERROR(push_node(stack, n, "PtgArea3d external"));
+            ASSIGN_OR_RETURN(auto operand, read_checked_operand(cursor, area, {}, name, std::nullopt));
+            n = area ? make_external_area(arena, std::to_string(target.book), target.sheet, target.sheet_end,
+                                          operand.first, operand.second)
+                     : parser::make_external_ref(arena, {}, std::to_string(target.book), target.sheet, target.sheet_end,
+                                                 operand.first, operand.first, /*is_range=*/false);
+            what = area ? "PtgArea3d external" : "PtgRef3d external";
             break;
           }
           case IxtiTarget::Kind::DeadExternal: {
-            RETURN_IF_ERROR(read_checked_area(cursor, {}, "PtgArea3d", base));
-            parser::AstNode* n = parser::make_error_literal(arena, ErrorCode::Ref);
-            RETURN_IF_ERROR(push_node(stack, n, "PtgArea3d deleted external sheet"));
+            RETURN_IF_ERROR(read_checked_operand(cursor, area, {}, name, base));
+            n = parser::make_error_literal(arena, ErrorCode::Ref);
+            what = area ? "PtgArea3d deleted external sheet" : "PtgRef3d deleted external sheet";
             break;
           }
           case IxtiTarget::Kind::DeadSheet: {
-            ASSIGN_OR_RETURN(auto area, read_checked_area(cursor, {}, "PtgArea3d", base));
-            parser::AstNode* n = make_dead_sheet_area(arena, area.first, area.second);
-            RETURN_IF_ERROR(push_node(stack, n, "PtgArea3d deleted sheet"));
+            ASSIGN_OR_RETURN(auto operand, read_checked_operand(cursor, area, {}, name, base));
+            n = area ? make_dead_sheet_area(arena, operand.first, operand.second)
+                     : parser::make_dead_sheet_ref_error(arena, &operand.first, nullptr);
+            what = area ? "PtgArea3d deleted sheet" : "PtgRef3d deleted sheet";
             break;
           }
           case IxtiTarget::Kind::MultiSheet: {
-            ASSIGN_OR_RETURN(auto area, read_checked_area(cursor, {}, "PtgArea3d", base));
-            parser::AstNode* n = parser::make_ref3d_range(arena, arena.intern(target.sheet),
-                                                          arena.intern(target.sheet_end), area.first, area.second);
-            RETURN_IF_ERROR(push_node(stack, n, "PtgArea3d range"));
+            ASSIGN_OR_RETURN(auto operand, read_checked_operand(cursor, area, {}, name, base));
+            n = area ? parser::make_ref3d_range(arena, arena.intern(target.sheet), arena.intern(target.sheet_end),
+                                                operand.first, operand.second)
+                     : parser::make_ref3d(arena, arena.intern(target.sheet), arena.intern(target.sheet_end),
+                                          operand.first);
+            what = area ? "PtgArea3d range" : "PtgRef3d range";
             break;
           }
           case IxtiTarget::Kind::SingleSheet: {
             if (ixti_out_of_range(ixti)) {
-              return unbound_ixti("PtgArea3d", ixti);
+              return unbound_ixti(name, ixti);
             }
-            ASSIGN_OR_RETURN(auto area, read_checked_area(cursor, sheet_for_ixti(ixti), "PtgArea3d", base));
-            parser::Reference first = area.first;
-            qualify_local_sheet(first);
-            parser::AstNode* n = make_area(arena, first, area.second);
-            RETURN_IF_ERROR(push_node(stack, n, "PtgArea3d range"));
+            ASSIGN_OR_RETURN(auto operand, read_checked_operand(cursor, area, sheet_for_ixti(ixti), name, base));
+            qualify_local_sheet(operand.first);
+            n = area ? make_area(arena, operand.first, operand.second) : parser::make_ref(arena, operand.first);
+            what = area ? "PtgArea3d range" : "PtgRef3d";
             break;
           }
         }
+        RETURN_IF_ERROR(push_node(stack, n, what));
         break;
       }
       case PtgKind::RefErr:
