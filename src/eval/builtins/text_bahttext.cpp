@@ -286,6 +286,18 @@ Value Bahttext(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
 void register_bahttext_builtin(FunctionRegistry& registry) {
   static constexpr builtins_detail::BuiltinRegistration functions[] = {
       {"BAHTTEXT", 1u, 1u, &Bahttext},
+      // The Thai Analysis ToolPak functions are #VALUE! in every Mac locale, th-TH
+      // included, after an error argument; win-* is an estimate from that measurement.
+      {"ISTHAIDIGIT", 1u, 1u, &builtins_detail::fixed_error_stub<ErrorCode::Value>},
+      {"ROUNDBAHTDOWN", 1u, 1u, &builtins_detail::fixed_error_stub<ErrorCode::Value>},
+      {"ROUNDBAHTUP", 1u, 1u, &builtins_detail::fixed_error_stub<ErrorCode::Value>},
+      {"THAIDAYOFWEEK", 1u, 1u, &builtins_detail::fixed_error_stub<ErrorCode::Value>},
+      {"THAIDIGIT", 1u, 1u, &builtins_detail::fixed_error_stub<ErrorCode::Value>},
+      {"THAIMONTHOFYEAR", 1u, 1u, &builtins_detail::fixed_error_stub<ErrorCode::Value>},
+      {"THAINUMSOUND", 1u, 1u, &builtins_detail::fixed_error_stub<ErrorCode::Value>},
+      {"THAINUMSTRING", 1u, 1u, &builtins_detail::fixed_error_stub<ErrorCode::Value>},
+      {"THAISTRINGLENGTH", 1u, 1u, &builtins_detail::fixed_error_stub<ErrorCode::Value>},
+      {"THAIYEAR", 1u, 1u, &builtins_detail::fixed_error_stub<ErrorCode::Value>},
   };
   builtins_detail::register_builtin_functions(registry, functions, sizeof(functions) / sizeof(functions[0]));
 }

@@ -1,0 +1,1073 @@
+{
+  "suite": "thai_functions",
+  "description": "The Thai worksheet functions with number, date and text arguments, captured per locale to separate a locale gate from an argument-type refusal.\n",
+  "environment": {
+    "excel_version": "16.115.2",
+    "excel_locale": "ja-JP",
+    "date1904": false,
+    "iterative": false,
+    "generated_at": "2026-12-17T20:45:40Z"
+  },
+  "tolerance": {
+    "abs": 0.0,
+    "rel": 0.0
+  },
+  "cases": [
+    {
+      "id": "thaiyear_serial_1",
+      "formula": "=THAIYEAR(1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaiyear_serial_0",
+      "formula": "=THAIYEAR(0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaiyear_serial_60",
+      "formula": "=THAIYEAR(60)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaiyear_serial_2024",
+      "formula": "=THAIYEAR(45000)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaiyear_jan_1",
+      "formula": "=THAIYEAR(DATE(2024,1,1))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaiyear_apr_13",
+      "formula": "=THAIYEAR(DATE(2024,4,13))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaiyear_neg",
+      "formula": "=THAIYEAR(-1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaiyear_text_date",
+      "formula": "=THAIYEAR(\"2024/1/5\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaidayofweek_serial_1",
+      "formula": "=THAIDAYOFWEEK(1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaidayofweek_serial_0",
+      "formula": "=THAIDAYOFWEEK(0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaidayofweek_serial_60",
+      "formula": "=THAIDAYOFWEEK(60)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaidayofweek_serial_2024",
+      "formula": "=THAIDAYOFWEEK(45000)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaidayofweek_jan_1",
+      "formula": "=THAIDAYOFWEEK(DATE(2024,1,1))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaidayofweek_apr_13",
+      "formula": "=THAIDAYOFWEEK(DATE(2024,4,13))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaidayofweek_neg",
+      "formula": "=THAIDAYOFWEEK(-1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaidayofweek_text_date",
+      "formula": "=THAIDAYOFWEEK(\"2024/1/5\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaimonthofyear_serial_1",
+      "formula": "=THAIMONTHOFYEAR(1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaimonthofyear_serial_0",
+      "formula": "=THAIMONTHOFYEAR(0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaimonthofyear_serial_60",
+      "formula": "=THAIMONTHOFYEAR(60)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaimonthofyear_serial_2024",
+      "formula": "=THAIMONTHOFYEAR(45000)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaimonthofyear_jan_1",
+      "formula": "=THAIMONTHOFYEAR(DATE(2024,1,1))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaimonthofyear_apr_13",
+      "formula": "=THAIMONTHOFYEAR(DATE(2024,4,13))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaimonthofyear_neg",
+      "formula": "=THAIMONTHOFYEAR(-1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaimonthofyear_text_date",
+      "formula": "=THAIMONTHOFYEAR(\"2024/1/5\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaidayofweek_day0",
+      "formula": "=THAIDAYOFWEEK(DATE(2024,1,7))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaidayofweek_day1",
+      "formula": "=THAIDAYOFWEEK(DATE(2024,1,8))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaidayofweek_day2",
+      "formula": "=THAIDAYOFWEEK(DATE(2024,1,9))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaidayofweek_day3",
+      "formula": "=THAIDAYOFWEEK(DATE(2024,1,10))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaidayofweek_day4",
+      "formula": "=THAIDAYOFWEEK(DATE(2024,1,11))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaidayofweek_day5",
+      "formula": "=THAIDAYOFWEEK(DATE(2024,1,12))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaidayofweek_day6",
+      "formula": "=THAIDAYOFWEEK(DATE(2024,1,13))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaimonthofyear_m1",
+      "formula": "=THAIMONTHOFYEAR(DATE(2024,1,1))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaimonthofyear_m2",
+      "formula": "=THAIMONTHOFYEAR(DATE(2024,2,1))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaimonthofyear_m3",
+      "formula": "=THAIMONTHOFYEAR(DATE(2024,3,1))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaimonthofyear_m4",
+      "formula": "=THAIMONTHOFYEAR(DATE(2024,4,1))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaimonthofyear_m5",
+      "formula": "=THAIMONTHOFYEAR(DATE(2024,5,1))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaimonthofyear_m6",
+      "formula": "=THAIMONTHOFYEAR(DATE(2024,6,1))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaimonthofyear_m7",
+      "formula": "=THAIMONTHOFYEAR(DATE(2024,7,1))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaimonthofyear_m8",
+      "formula": "=THAIMONTHOFYEAR(DATE(2024,8,1))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaimonthofyear_m9",
+      "formula": "=THAIMONTHOFYEAR(DATE(2024,9,1))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaimonthofyear_m10",
+      "formula": "=THAIMONTHOFYEAR(DATE(2024,10,1))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaimonthofyear_m11",
+      "formula": "=THAIMONTHOFYEAR(DATE(2024,11,1))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaimonthofyear_m12",
+      "formula": "=THAIMONTHOFYEAR(DATE(2024,12,1))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaidigit_ascii",
+      "formula": "=THAIDIGIT(\"123\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaidigit_mixed",
+      "formula": "=THAIDIGIT(\"a1b2\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaidigit_empty",
+      "formula": "=THAIDIGIT(\"\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaidigit_number",
+      "formula": "=THAIDIGIT(123)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaidigit_thai_digits",
+      "formula": "=THAIDIGIT(\"๑๒๓\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaidigit_fullwidth",
+      "formula": "=THAIDIGIT(\"１２３\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "isthaidigit_thai_digit",
+      "formula": "=ISTHAIDIGIT(\"๑\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "isthaidigit_ascii_digit",
+      "formula": "=ISTHAIDIGIT(\"1\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "isthaidigit_letter",
+      "formula": "=ISTHAIDIGIT(\"a\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "isthaidigit_empty",
+      "formula": "=ISTHAIDIGIT(\"\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "isthaidigit_multi",
+      "formula": "=ISTHAIDIGIT(\"๑๒\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "isthaidigit_number",
+      "formula": "=ISTHAIDIGIT(1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaistringlength_mark",
+      "formula": "=THAISTRINGLENGTH(\"ก่\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaistringlength_sara_am",
+      "formula": "=THAISTRINGLENGTH(\"กำ\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaistringlength_latin",
+      "formula": "=THAISTRINGLENGTH(\"abc\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaistringlength_empty",
+      "formula": "=THAISTRINGLENGTH(\"\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaistringlength_number",
+      "formula": "=THAISTRINGLENGTH(123)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thainumstring_zero",
+      "formula": "=THAINUMSTRING(0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thainumstring_one",
+      "formula": "=THAINUMSTRING(1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thainumstring_eleven",
+      "formula": "=THAINUMSTRING(11)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thainumstring_twenty_one",
+      "formula": "=THAINUMSTRING(21)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thainumstring_hundred_one",
+      "formula": "=THAINUMSTRING(101)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thainumstring_million",
+      "formula": "=THAINUMSTRING(1000000)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thainumstring_million_one",
+      "formula": "=THAINUMSTRING(1000001)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thainumstring_neg",
+      "formula": "=THAINUMSTRING(-5)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thainumstring_fraction",
+      "formula": "=THAINUMSTRING(1.5)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thainumstring_text",
+      "formula": "=THAINUMSTRING(\"21\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thainumsound_zero",
+      "formula": "=THAINUMSOUND(0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thainumsound_one",
+      "formula": "=THAINUMSOUND(1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thainumsound_eleven",
+      "formula": "=THAINUMSOUND(11)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thainumsound_twenty_one",
+      "formula": "=THAINUMSOUND(21)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thainumsound_hundred_one",
+      "formula": "=THAINUMSOUND(101)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thainumsound_million",
+      "formula": "=THAINUMSOUND(1000000)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thainumsound_million_one",
+      "formula": "=THAINUMSOUND(1000001)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thainumsound_neg",
+      "formula": "=THAINUMSOUND(-5)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thainumsound_fraction",
+      "formula": "=THAINUMSOUND(1.5)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thainumsound_text",
+      "formula": "=THAINUMSOUND(\"21\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "roundbahtdown_zero",
+      "formula": "=ROUNDBAHTDOWN(0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "roundbahtdown_p1",
+      "formula": "=ROUNDBAHTDOWN(0.1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "roundbahtdown_p24",
+      "formula": "=ROUNDBAHTDOWN(0.24)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "roundbahtdown_p25",
+      "formula": "=ROUNDBAHTDOWN(0.25)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "roundbahtdown_p26",
+      "formula": "=ROUNDBAHTDOWN(0.26)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "roundbahtdown_p5",
+      "formula": "=ROUNDBAHTDOWN(0.5)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "roundbahtdown_p75",
+      "formula": "=ROUNDBAHTDOWN(0.75)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "roundbahtdown_one_01",
+      "formula": "=ROUNDBAHTDOWN(1.01)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "roundbahtdown_one_99",
+      "formula": "=ROUNDBAHTDOWN(1.99)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "roundbahtdown_neg",
+      "formula": "=ROUNDBAHTDOWN(-1.1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "roundbahtdown_text",
+      "formula": "=ROUNDBAHTDOWN(\"1.1\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "roundbahtdown_bool",
+      "formula": "=ROUNDBAHTDOWN(TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "roundbahtup_zero",
+      "formula": "=ROUNDBAHTUP(0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "roundbahtup_p1",
+      "formula": "=ROUNDBAHTUP(0.1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "roundbahtup_p24",
+      "formula": "=ROUNDBAHTUP(0.24)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "roundbahtup_p25",
+      "formula": "=ROUNDBAHTUP(0.25)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "roundbahtup_p26",
+      "formula": "=ROUNDBAHTUP(0.26)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "roundbahtup_p5",
+      "formula": "=ROUNDBAHTUP(0.5)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "roundbahtup_p75",
+      "formula": "=ROUNDBAHTUP(0.75)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "roundbahtup_one_01",
+      "formula": "=ROUNDBAHTUP(1.01)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "roundbahtup_one_99",
+      "formula": "=ROUNDBAHTUP(1.99)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "roundbahtup_neg",
+      "formula": "=ROUNDBAHTUP(-1.1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "roundbahtup_text",
+      "formula": "=ROUNDBAHTUP(\"1.1\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "roundbahtup_bool",
+      "formula": "=ROUNDBAHTUP(TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaiyear_error",
+      "formula": "=THAIYEAR(1/0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "thaidigit_error",
+      "formula": "=THAIDIGIT(1/0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "roundbahtup_error",
+      "formula": "=ROUNDBAHTUP(1/0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "thainumstring_error",
+      "formula": "=THAINUMSTRING(1/0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "thaiyear_blank",
+      "formula": "=THAIYEAR(A1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaidigit_blank",
+      "formula": "=THAIDIGIT(A1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "thaiyear_array",
+      "formula": "=THAIYEAR({1,45000})",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          }
+        ],
+        "shape": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "id": "thaidigit_array",
+      "formula": "=THAIDIGIT({\"1\",\"a\"})",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          }
+        ],
+        "shape": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "id": "thaiyear_range",
+      "formula": "=THAIYEAR(A1:A2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          }
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    }
+  ]
+}

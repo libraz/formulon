@@ -1,0 +1,232 @@
+suite: thai_functions
+description: >
+  The Thai worksheet functions with number, date and text arguments, captured per locale to separate a locale gate from an argument-type refusal.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - id: thaiyear_serial_1
+    formula: "=THAIYEAR(1)"
+  - id: thaiyear_serial_0
+    formula: "=THAIYEAR(0)"
+  - id: thaiyear_serial_60
+    formula: "=THAIYEAR(60)"
+  - id: thaiyear_serial_2024
+    formula: "=THAIYEAR(45000)"
+  - id: thaiyear_jan_1
+    formula: "=THAIYEAR(DATE(2024,1,1))"
+  - id: thaiyear_apr_13
+    formula: "=THAIYEAR(DATE(2024,4,13))"
+  - id: thaiyear_neg
+    formula: "=THAIYEAR(-1)"
+  - id: thaiyear_text_date
+    formula: "=THAIYEAR(\"2024/1/5\")"
+  - id: thaidayofweek_serial_1
+    formula: "=THAIDAYOFWEEK(1)"
+  - id: thaidayofweek_serial_0
+    formula: "=THAIDAYOFWEEK(0)"
+  - id: thaidayofweek_serial_60
+    formula: "=THAIDAYOFWEEK(60)"
+  - id: thaidayofweek_serial_2024
+    formula: "=THAIDAYOFWEEK(45000)"
+  - id: thaidayofweek_jan_1
+    formula: "=THAIDAYOFWEEK(DATE(2024,1,1))"
+  - id: thaidayofweek_apr_13
+    formula: "=THAIDAYOFWEEK(DATE(2024,4,13))"
+  - id: thaidayofweek_neg
+    formula: "=THAIDAYOFWEEK(-1)"
+  - id: thaidayofweek_text_date
+    formula: "=THAIDAYOFWEEK(\"2024/1/5\")"
+  - id: thaimonthofyear_serial_1
+    formula: "=THAIMONTHOFYEAR(1)"
+  - id: thaimonthofyear_serial_0
+    formula: "=THAIMONTHOFYEAR(0)"
+  - id: thaimonthofyear_serial_60
+    formula: "=THAIMONTHOFYEAR(60)"
+  - id: thaimonthofyear_serial_2024
+    formula: "=THAIMONTHOFYEAR(45000)"
+  - id: thaimonthofyear_jan_1
+    formula: "=THAIMONTHOFYEAR(DATE(2024,1,1))"
+  - id: thaimonthofyear_apr_13
+    formula: "=THAIMONTHOFYEAR(DATE(2024,4,13))"
+  - id: thaimonthofyear_neg
+    formula: "=THAIMONTHOFYEAR(-1)"
+  - id: thaimonthofyear_text_date
+    formula: "=THAIMONTHOFYEAR(\"2024/1/5\")"
+  - id: thaidayofweek_day0
+    formula: "=THAIDAYOFWEEK(DATE(2024,1,7))"
+  - id: thaidayofweek_day1
+    formula: "=THAIDAYOFWEEK(DATE(2024,1,8))"
+  - id: thaidayofweek_day2
+    formula: "=THAIDAYOFWEEK(DATE(2024,1,9))"
+  - id: thaidayofweek_day3
+    formula: "=THAIDAYOFWEEK(DATE(2024,1,10))"
+  - id: thaidayofweek_day4
+    formula: "=THAIDAYOFWEEK(DATE(2024,1,11))"
+  - id: thaidayofweek_day5
+    formula: "=THAIDAYOFWEEK(DATE(2024,1,12))"
+  - id: thaidayofweek_day6
+    formula: "=THAIDAYOFWEEK(DATE(2024,1,13))"
+  - id: thaimonthofyear_m1
+    formula: "=THAIMONTHOFYEAR(DATE(2024,1,1))"
+  - id: thaimonthofyear_m2
+    formula: "=THAIMONTHOFYEAR(DATE(2024,2,1))"
+  - id: thaimonthofyear_m3
+    formula: "=THAIMONTHOFYEAR(DATE(2024,3,1))"
+  - id: thaimonthofyear_m4
+    formula: "=THAIMONTHOFYEAR(DATE(2024,4,1))"
+  - id: thaimonthofyear_m5
+    formula: "=THAIMONTHOFYEAR(DATE(2024,5,1))"
+  - id: thaimonthofyear_m6
+    formula: "=THAIMONTHOFYEAR(DATE(2024,6,1))"
+  - id: thaimonthofyear_m7
+    formula: "=THAIMONTHOFYEAR(DATE(2024,7,1))"
+  - id: thaimonthofyear_m8
+    formula: "=THAIMONTHOFYEAR(DATE(2024,8,1))"
+  - id: thaimonthofyear_m9
+    formula: "=THAIMONTHOFYEAR(DATE(2024,9,1))"
+  - id: thaimonthofyear_m10
+    formula: "=THAIMONTHOFYEAR(DATE(2024,10,1))"
+  - id: thaimonthofyear_m11
+    formula: "=THAIMONTHOFYEAR(DATE(2024,11,1))"
+  - id: thaimonthofyear_m12
+    formula: "=THAIMONTHOFYEAR(DATE(2024,12,1))"
+  - id: thaidigit_ascii
+    formula: "=THAIDIGIT(\"123\")"
+  - id: thaidigit_mixed
+    formula: "=THAIDIGIT(\"a1b2\")"
+  - id: thaidigit_empty
+    formula: "=THAIDIGIT(\"\")"
+  - id: thaidigit_number
+    formula: "=THAIDIGIT(123)"
+  - id: thaidigit_thai_digits
+    formula: "=THAIDIGIT(\"๑๒๓\")"
+  - id: thaidigit_fullwidth
+    formula: "=THAIDIGIT(\"１２３\")"
+  - id: isthaidigit_thai_digit
+    formula: "=ISTHAIDIGIT(\"๑\")"
+  - id: isthaidigit_ascii_digit
+    formula: "=ISTHAIDIGIT(\"1\")"
+  - id: isthaidigit_letter
+    formula: "=ISTHAIDIGIT(\"a\")"
+  - id: isthaidigit_empty
+    formula: "=ISTHAIDIGIT(\"\")"
+  - id: isthaidigit_multi
+    formula: "=ISTHAIDIGIT(\"๑๒\")"
+  - id: isthaidigit_number
+    formula: "=ISTHAIDIGIT(1)"
+  - id: thaistringlength_mark
+    formula: "=THAISTRINGLENGTH(\"ก่\")"
+  - id: thaistringlength_sara_am
+    formula: "=THAISTRINGLENGTH(\"กำ\")"
+  - id: thaistringlength_latin
+    formula: "=THAISTRINGLENGTH(\"abc\")"
+  - id: thaistringlength_empty
+    formula: "=THAISTRINGLENGTH(\"\")"
+  - id: thaistringlength_number
+    formula: "=THAISTRINGLENGTH(123)"
+  - id: thainumstring_zero
+    formula: "=THAINUMSTRING(0)"
+  - id: thainumstring_one
+    formula: "=THAINUMSTRING(1)"
+  - id: thainumstring_eleven
+    formula: "=THAINUMSTRING(11)"
+  - id: thainumstring_twenty_one
+    formula: "=THAINUMSTRING(21)"
+  - id: thainumstring_hundred_one
+    formula: "=THAINUMSTRING(101)"
+  - id: thainumstring_million
+    formula: "=THAINUMSTRING(1000000)"
+  - id: thainumstring_million_one
+    formula: "=THAINUMSTRING(1000001)"
+  - id: thainumstring_neg
+    formula: "=THAINUMSTRING(-5)"
+  - id: thainumstring_fraction
+    formula: "=THAINUMSTRING(1.5)"
+  - id: thainumstring_text
+    formula: "=THAINUMSTRING(\"21\")"
+  - id: thainumsound_zero
+    formula: "=THAINUMSOUND(0)"
+  - id: thainumsound_one
+    formula: "=THAINUMSOUND(1)"
+  - id: thainumsound_eleven
+    formula: "=THAINUMSOUND(11)"
+  - id: thainumsound_twenty_one
+    formula: "=THAINUMSOUND(21)"
+  - id: thainumsound_hundred_one
+    formula: "=THAINUMSOUND(101)"
+  - id: thainumsound_million
+    formula: "=THAINUMSOUND(1000000)"
+  - id: thainumsound_million_one
+    formula: "=THAINUMSOUND(1000001)"
+  - id: thainumsound_neg
+    formula: "=THAINUMSOUND(-5)"
+  - id: thainumsound_fraction
+    formula: "=THAINUMSOUND(1.5)"
+  - id: thainumsound_text
+    formula: "=THAINUMSOUND(\"21\")"
+  - id: roundbahtdown_zero
+    formula: "=ROUNDBAHTDOWN(0)"
+  - id: roundbahtdown_p1
+    formula: "=ROUNDBAHTDOWN(0.1)"
+  - id: roundbahtdown_p24
+    formula: "=ROUNDBAHTDOWN(0.24)"
+  - id: roundbahtdown_p25
+    formula: "=ROUNDBAHTDOWN(0.25)"
+  - id: roundbahtdown_p26
+    formula: "=ROUNDBAHTDOWN(0.26)"
+  - id: roundbahtdown_p5
+    formula: "=ROUNDBAHTDOWN(0.5)"
+  - id: roundbahtdown_p75
+    formula: "=ROUNDBAHTDOWN(0.75)"
+  - id: roundbahtdown_one_01
+    formula: "=ROUNDBAHTDOWN(1.01)"
+  - id: roundbahtdown_one_99
+    formula: "=ROUNDBAHTDOWN(1.99)"
+  - id: roundbahtdown_neg
+    formula: "=ROUNDBAHTDOWN(-1.1)"
+  - id: roundbahtdown_text
+    formula: "=ROUNDBAHTDOWN(\"1.1\")"
+  - id: roundbahtdown_bool
+    formula: "=ROUNDBAHTDOWN(TRUE)"
+  - id: roundbahtup_zero
+    formula: "=ROUNDBAHTUP(0)"
+  - id: roundbahtup_p1
+    formula: "=ROUNDBAHTUP(0.1)"
+  - id: roundbahtup_p24
+    formula: "=ROUNDBAHTUP(0.24)"
+  - id: roundbahtup_p25
+    formula: "=ROUNDBAHTUP(0.25)"
+  - id: roundbahtup_p26
+    formula: "=ROUNDBAHTUP(0.26)"
+  - id: roundbahtup_p5
+    formula: "=ROUNDBAHTUP(0.5)"
+  - id: roundbahtup_p75
+    formula: "=ROUNDBAHTUP(0.75)"
+  - id: roundbahtup_one_01
+    formula: "=ROUNDBAHTUP(1.01)"
+  - id: roundbahtup_one_99
+    formula: "=ROUNDBAHTUP(1.99)"
+  - id: roundbahtup_neg
+    formula: "=ROUNDBAHTUP(-1.1)"
+  - id: roundbahtup_text
+    formula: "=ROUNDBAHTUP(\"1.1\")"
+  - id: roundbahtup_bool
+    formula: "=ROUNDBAHTUP(TRUE)"
+  - id: thaiyear_error
+    formula: "=THAIYEAR(1/0)"
+  - id: thaidigit_error
+    formula: "=THAIDIGIT(1/0)"
+  - id: roundbahtup_error
+    formula: "=ROUNDBAHTUP(1/0)"
+  - id: thainumstring_error
+    formula: "=THAINUMSTRING(1/0)"
+  - id: thaiyear_blank
+    formula: "=THAIYEAR(A1)"
+  - id: thaidigit_blank
+    formula: "=THAIDIGIT(A1)"
+  - id: thaiyear_array
+    formula: "=THAIYEAR({1,45000})"
+  - id: thaidigit_array
+    formula: "=THAIDIGIT({\"1\",\"a\"})"
+  - id: thaiyear_range
+    formula: "=THAIYEAR(A1:A2)"

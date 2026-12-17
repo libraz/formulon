@@ -19,3 +19,11 @@ the case file now writes them as numbers:
 `median_even_0`, `median_even_1`, `median_even_4`, `median_even_7`,
 `median_even_8`, `median_even_9`, `median_even_10`, `median_even_11`,
 `median_even_12`.
+
+## Estimated from the Mac measurement
+
+The Thai Analysis ToolPak functions (`ISTHAIDIGIT`, `ROUNDBAHTDOWN`,
+`ROUNDBAHTUP`, `THAIDAYOFWEEK`, `THAIDIGIT`, `THAIMONTHOFYEAR`,
+`THAINUMSOUND`, `THAINUMSTRING`, `THAISTRINGLENGTH`, `THAIYEAR`) have no
+Windows capture: the engine returns `#VALUE!` after an error argument, as every
+Mac locale does, and the `win-*` profiles follow that measurement.
