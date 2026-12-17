@@ -55,7 +55,7 @@ class DefinedNameRespell final : public parser::RefTransform {
  public:
   DefinedNameRespell(const std::vector<Sheet>& sheets, const DefinedNameTable& names, std::string_view name,
                      std::int32_t scope, std::int32_t host)
-      : sheets_(sheets), names_(names), name_(name), scope_(scope), host_(host) {}
+      : sheets_(sheets), names_(names), name_(name), keys_{std::string(name)}, scope_(scope), host_(host) {}
 
   std::optional<parser::Reference> apply(const parser::Reference& ref) const override { return ref; }
 
@@ -75,6 +75,9 @@ class DefinedNameRespell final : public parser::RefTransform {
     }
     return NameRespell{name_, false};
   }
+
+  bool filters_parsed_trees() const noexcept override { return true; }
+  bool may_rewrite(const parser::AstNode& root) const override { return references_any_name(root, keys_); }
 
   std::optional<std::string_view> apply_call_name(std::string_view name) const override {
     if (!sheet_names::wide_equal(name, name_) || eval::resolve_builtin_function_name(name) != nullptr ||
@@ -100,6 +103,7 @@ class DefinedNameRespell final : public parser::RefTransform {
   const std::vector<Sheet>& sheets_;
   const DefinedNameTable& names_;
   std::string_view name_;
+  std::vector<std::string> keys_;
   std::int32_t scope_;
   std::int32_t host_;
 };

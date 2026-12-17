@@ -13,6 +13,7 @@
 #include "cf/cf_rule_traits.h"
 #include "cf/cf_types.h"
 #include "defined_name.h"
+#include "eval/builtin_names.h"
 #include "eval/dep_graph.h"
 #include "eval/recalc_engine.h"
 #include "io/ext_lst_refs.h"
@@ -145,7 +146,8 @@ std::vector<FormulaCellUpdate> rewritten_formula_cells(const Sheet& sheet, const
   std::vector<FormulaCellUpdate> updates;
   for (const auto& [row, cells] : sheet.rows()) {
     for (const auto& [col, cell] : cells) {
-      if (cell.formula_text.empty()) {
+      if (cell.formula_text.empty() ||
+          (transform.filters_parsed_trees() && cell.tree != nullptr && !transform.may_rewrite(cell.tree->root()))) {
         continue;
       }
       FormulaRewriteResult result = rewrite_formula(cell.formula_text, transform);
@@ -357,17 +359,35 @@ bool rewrite_workbook_formulas(std::vector<Sheet>& sheets, DefinedNameTable& def
 
 bool rewrite_defined_names(DefinedNameTable& names, const std::vector<const parser::RefTransform*>& per_sheet,
                            const parser::RefTransform& unowned_transform) {
-  bool any_changed = false;
-  for (std::size_t i = 0; i < names.size(); ++i) {
-    const DefinedName& entry = names.entries()[i];
-    const parser::RefTransform* transform = &unowned_transform;
+  const auto transform_of = [&](const DefinedName& entry) {
     if (entry.local_sheet_id >= 0) {
       const std::size_t owner = static_cast<std::size_t>(entry.local_sheet_id);
       if (owner < per_sheet.size() && per_sheet[owner] != nullptr) {
-        transform = per_sheet[owner];
+        return per_sheet[owner];
       }
     }
-    any_changed |= rewrite_name_body_in_place(names.formula(i), *transform);
+    return &unowned_transform;
+  };
+  // The cached parsed bodies pick the candidates; writing a body frees them, so the writes follow the walk.
+  std::vector<std::size_t> candidates;
+  {
+    const DefinedNameTable::BodyReadScope reading(names);
+    for (std::size_t i = 0; i < names.size(); ++i) {
+      const DefinedName& entry = names.entries()[i];
+      const parser::RefTransform& transform = *transform_of(entry);
+      if (!transform.filters_parsed_trees()) {
+        candidates.push_back(i);
+        continue;
+      }
+      const parser::AstNode* root = names.parsed_body(entry, &eval::parse_name_body);
+      if (root == nullptr || transform.may_rewrite(*root)) {
+        candidates.push_back(i);
+      }
+    }
+  }
+  bool any_changed = false;
+  for (const std::size_t i : candidates) {
+    any_changed |= rewrite_name_body_in_place(names.formula(i), *transform_of(names.entries()[i]));
   }
   return any_changed;
 }

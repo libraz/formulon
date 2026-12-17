@@ -154,6 +154,14 @@ class RefTransform {
   /// Respells the function name of a call that no LET / LAMBDA binding covers. The default keeps it.
   virtual std::optional<std::string_view> apply_call_name(std::string_view name) const;
 
+  /// Whether `may_rewrite` can answer no. Only then does a store consult it, so a store that would have to
+  /// parse a tree just to ask never does it for a transform that does not filter.
+  virtual bool filters_parsed_trees() const noexcept { return false; }
+
+  /// Whether a formula already parsed as `root` can change, for a transform that `filters_parsed_trees`. A store
+  /// holding a parsed tree skips the text rewrite when it cannot.
+  virtual bool may_rewrite(const AstNode& /*root*/) const { return true; }
+
   /// The LET / LAMBDA names in scope at the node being walked; `shift_refs` maintains them.
   void bind_name(std::string_view name) const { bound_names_.push_back(name); }
   void unbind_names(std::size_t count) const { bound_names_.resize(bound_names_.size() - count); }
