@@ -1100,6 +1100,31 @@ TEST(ChartXml, LineEndsAndDashPresetsReadAsStated) {
   EXPECT_FALSE(plain.tail_end.has_value());
 }
 
+// A CT_Boolean reads the four literals; a bare or malformed element is true, an absent one is the caller's.
+TEST(ChartXml, CtBooleanSpellings) {
+  const Workbook wb = Workbook::create();
+  const std::pair<const char*, Tri> kCases[] = {
+      {"", Tri::kAbsent},
+      {"<c:autoTitleDeleted/>", Tri::kTrue},
+      {"<c:autoTitleDeleted val=\"1\"/>", Tri::kTrue},
+      {"<c:autoTitleDeleted val=\"true\"/>", Tri::kTrue},
+      {"<c:autoTitleDeleted val=\"0\"/>", Tri::kFalse},
+      {"<c:autoTitleDeleted val=\"false\"/>", Tri::kFalse},
+      {"<c:autoTitleDeleted val=\"TRUE\"/>", Tri::kTrue},
+      {"<c:autoTitleDeleted val=\"\"/>", Tri::kTrue},
+  };
+  for (const auto& [element, want] : kCases) {
+    const ChartModel m = Read(Wrap(std::string(element) + "<c:plotArea><c:pieChart/></c:plotArea>"), wb);
+    EXPECT_EQ(m.auto_title_deleted, want) << element;
+  }
+  const ChartModel deleted =
+      Read(Wrap("<c:plotArea><c:barChart><c:ser><c:dLbls><c:delete val=\"TRUE\"/></c:dLbls></c:ser></c:barChart>"
+                "</c:plotArea>"),
+           wb);
+  ASSERT_TRUE(deleted.plots[0].series[0].labels.has_value());
+  EXPECT_TRUE(deleted.plots[0].series[0].labels->deleted);
+}
+
 TEST(ChartXml, ChartLevelFlagsTitleLegendAndStyle) {
   const Workbook wb = Workbook::create();
   const std::string space =

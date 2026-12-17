@@ -16,6 +16,7 @@
 #include "drawing/drawing_xml.h"
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
+#include "io/xsd_bool.h"
 #include "utils/a1_ref.h"
 #include "utils/double_parse.h"
 #include "utils/index_sort.h"
@@ -44,21 +45,10 @@ std::string_view val_of(const xml_node& node) {
   return node.attribute("val").value();
 }
 
-/// `CT_Boolean` reading: no element is absent, a bare element is true.
+/// `CT_Boolean` reading as a tri-state: no element is absent.
 Tri tri_of(const xml_node& node) {
-  if (!node) {
-    return Tri::kAbsent;
-  }
-  const std::string_view v = val_of(node);
-  return (v == "0" || v == "false") ? Tri::kFalse : Tri::kTrue;
-}
-
-bool flag_of(const xml_node& node) {
-  return tri_of(node) == Tri::kTrue;
-}
-
-bool attr_flag(const xml_node& node, const char* name) {
-  return node.attribute(name).as_bool();
+  const std::optional<bool> value = io::read_ct_boolean(node);
+  return !value ? Tri::kAbsent : *value ? Tri::kTrue : Tri::kFalse;
 }
 
 // The `val` of `node`; `absent` (the schema default) when `val` is absent or malformed, unset without `node`.
@@ -226,19 +216,19 @@ std::optional<ChartLabelPosition> label_position_of(std::string_view name) {
 ChartNumFmt read_num_fmt(const xml_node& node) {
   ChartNumFmt fmt;
   fmt.code = node.attribute("formatCode").value();
-  fmt.source_linked = attr_flag(node, "sourceLinked");
+  fmt.source_linked = io::read_xsd_bool(node, "sourceLinked", false);
   return fmt;
 }
 
 /// `c:dLbls` of a series. Per-point `c:dLbl` children are not modelled.
 ChartLabels read_labels(const ColorEnv& env, const xml_node& dlbls) {
   ChartLabels labels;
-  labels.deleted = flag_of(child_local(dlbls, "delete"));
-  labels.show_val = flag_of(child_local(dlbls, "showVal"));
-  labels.show_cat = flag_of(child_local(dlbls, "showCatName"));
-  labels.show_ser = flag_of(child_local(dlbls, "showSerName"));
-  labels.show_pct = flag_of(child_local(dlbls, "showPercent"));
-  labels.show_legend_key = flag_of(child_local(dlbls, "showLegendKey"));
+  labels.deleted = io::read_ct_boolean(child_local(dlbls, "delete")).value_or(false);
+  labels.show_val = io::read_ct_boolean(child_local(dlbls, "showVal")).value_or(false);
+  labels.show_cat = io::read_ct_boolean(child_local(dlbls, "showCatName")).value_or(false);
+  labels.show_ser = io::read_ct_boolean(child_local(dlbls, "showSerName")).value_or(false);
+  labels.show_pct = io::read_ct_boolean(child_local(dlbls, "showPercent")).value_or(false);
+  labels.show_legend_key = io::read_ct_boolean(child_local(dlbls, "showLegendKey")).value_or(false);
   if (const xml_node sep = child_local(dlbls, "separator")) {
     labels.separator = std::string(sep.child_value());
   }
@@ -418,9 +408,9 @@ ChartLegend read_legend(const xml_node& legend) {
   }
   out.present = true;
   out.position = legend_position_of(val_of(child_local(legend, "legendPos")), ChartLegendPosition::kRight);
-  out.overlay = flag_of(child_local(legend, "overlay"));
+  out.overlay = io::read_ct_boolean(child_local(legend, "overlay")).value_or(false);
   for (const xml_node& entry : children_local(legend, "legendEntry")) {
-    if (flag_of(child_local(entry, "delete"))) {
+    if (io::read_ct_boolean(child_local(entry, "delete")).value_or(false)) {
       out.hidden_series_idx.push_back(uint_of(child_local(entry, "idx")).value_or(0U));
     }
   }
@@ -437,7 +427,7 @@ ChartAxis read_axis(const xml_node& node, ChartAxisKind kind) {
   axis.kind = kind;
   axis.id = uint_of(child_local(node, "axId")).value_or(0U);
   axis.position = axis_position_of(val_of(child_local(node, "axPos")));
-  axis.deleted = flag_of(child_local(node, "delete"));
+  axis.deleted = io::read_ct_boolean(child_local(node, "delete")).value_or(false);
   axis.cross_ax = uint_of(child_local(node, "crossAx")).value_or(0U);
   const std::string_view crosses = val_of(child_local(node, "crosses"));
   if (const int i = chart_token_index(kChartCrossesTokens, std::size(kChartCrossesTokens), crosses, 1); i > 0) {
@@ -679,7 +669,7 @@ std::optional<std::int32_t> read_style(const xml_node& root) {
 void read_drawingml_chart(const Workbook& wb, const xml_node& root, ChartModel& model) {
   model.is_pivot_chart = static_cast<bool>(child_local(root, "pivotSource"));
   const xml_node date1904 = child_local(root, "date1904");
-  model.date1904 = date1904 ? flag_of(date1904) : wb.date1904();
+  model.date1904 = io::read_ct_boolean(date1904).value_or(wb.date1904());
   model.style = read_style(root);
   const ColorEnv env{wb, child_local(root, "clrMapOvr")};
 

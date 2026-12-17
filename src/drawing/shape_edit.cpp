@@ -26,6 +26,7 @@
 #include "io/ooxml/preset_geometry.h"
 #include "io/ooxml_defs.h"
 #include "io/xml_utils.h"
+#include "io/xsd_bool.h"
 #include "passthrough_part.h"
 #include "sheet.h"
 #include "utils/status_macros.h"
@@ -159,7 +160,7 @@ Expected<void, Error> check_adjust_values(const std::vector<ShapeAdjustPatch>& p
 }
 
 bool is_text_box(pugi::xml_node content) {
-  return child_local(child_local(content, "nvSpPr"), "cNvSpPr").attribute("txBox").as_bool();
+  return io::read_xsd_bool(child_local(child_local(content, "nvSpPr"), "cNvSpPr"), "txBox", false);
 }
 
 ShapeInfo read_shape(const Workbook& wb, pugi::xml_node anchor, DrawingObject object) {

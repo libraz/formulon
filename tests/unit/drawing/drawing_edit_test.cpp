@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "../small_stack.h"
+#include "drawing/drawing_edit_internal.h"
 #include "drawing/drawing_geometry.h"
 #include "excel_profile.h"
 #include "gtest/gtest.h"
@@ -1949,6 +1950,19 @@ TEST(DrawingAnchorUpdate, AnAbsoluteAnchorKeepsItsKind) {
   to_cell.anchor.kind = AnchorKind::kOneCell;
   ASSERT_TRUE(static_cast<bool>(update_drawing(wb, 0, 3, to_cell)));
   EXPECT_EQ(List(wb)[1].anchor_kind, AnchorKind::kOneCell);
+}
+
+// A transform flip attribute is an xsd:boolean: the four literals, anything else is the default (false).
+TEST(DrawingEdit, XfrmFlipReadsXsdBooleanSpellings) {
+  const std::pair<const char*, bool> kCases[] = {{"1", true},     {"true", true}, {"0", false}, {"false", false},
+                                                 {"TRUE", false}, {"yes", false}, {"", false}};
+  for (const auto& [text, want] : kCases) {
+    pugi::xml_document doc;
+    ASSERT_TRUE(doc.load_string((std::string("<a:xfrm flipH=\"") + text + "\" flipV=\"" + text + "\"/>").c_str()));
+    const drawing_edit::XfrmTransform t = drawing_edit::read_xfrm_transform(doc.first_child());
+    EXPECT_EQ(t.flip_h, want) << text;
+    EXPECT_EQ(t.flip_v, want) << text;
+  }
 }
 
 }  // namespace

@@ -1973,6 +1973,22 @@ TEST(ChartEdit, BareAutoTitleDeletedKeepsPieTitleless) {
   EXPECT_EQ(PartText(wb, c.path).find("<c:title>"), std::string::npos);
 }
 
+// A bare `invertIfNegative` on a source point reads as true and is written to the new bar point as `val="1"`.
+TEST(ChartEdit, TypeChangeCopiesBareInvertIfNegativeAsOne) {
+  Workbook wb = GridBook();
+  const std::uint32_t id = Insert(wb, K::kLine);
+  const Located c = Find(wb);
+  std::string xml = PartText(wb, c.path);
+  const std::size_t cat = xml.find("<c:cat>");
+  ASSERT_NE(cat, std::string::npos);
+  xml.insert(cat, "<c:dPt><c:idx val=\"1\"/><c:invertIfNegative/></c:dPt>");
+  ASSERT_TRUE(
+      static_cast<bool>(wb.replace_passthrough_part(c.path, std::vector<std::uint8_t>(xml.begin(), xml.end()))));
+
+  MustOk(set_chart_type(wb, c.sheet, id, 0, K::kColumn, ChartGrouping::kClustered));
+  EXPECT_NE(PartText(wb, c.path).find("<c:dPt><c:idx val=\"1\"/><c:invertIfNegative val=\"1\"/>"), std::string::npos);
+}
+
 // A filtered group whose part binds c15 under another prefix still gets c15 children, every prefix bound.
 TEST(ChartEdit, FilterUnderForeignC15PrefixKeepsC15Bound) {
   Workbook wb = GridBook();

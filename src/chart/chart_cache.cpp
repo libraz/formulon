@@ -22,6 +22,7 @@
 #include "io/passthrough_part_index.h"
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
+#include "io/xsd_bool.h"
 #include "io/xsd_double.h"
 #include "num_fmt_locale.h"
 #include "sheet.h"
@@ -484,8 +485,8 @@ bool refresh_chart_caches(const Workbook& wb, std::size_t host_sheet, pugi::xml_
       child_local(root, "pivotSource")) {
     return false;
   }
-  const Gatherer gatherer(
-      wb, chart_xml_detail::tri_of(child_local(child_local(root, "chart"), "plotVisOnly")) != Tri::kFalse);
+  const Gatherer gatherer(wb,
+                          io::read_ct_boolean(child_local(child_local(root, "chart"), "plotVisOnly")).value_or(true));
   std::vector<pugi::xml_node> refs;
   collect_refs(root, refs);
   bool changed = false;

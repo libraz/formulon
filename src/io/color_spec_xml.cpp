@@ -1,6 +1,7 @@
 #include "io/color_spec_xml.h"
 
 #include "io/xml_utils.h"
+#include "io/xsd_bool.h"
 #include "utils/number_text.h"
 
 namespace formulon {
@@ -28,7 +29,7 @@ ColorSpec read_color_spec(const pugi::xml_node& node) {
     spec.indexed = parse_xml_u32_attr(indexed, 0U);
     return spec;
   }
-  if (node.attribute("auto")) {
+  if (read_xsd_bool(node.attribute("auto"), false)) {
     spec.kind = ColorSpec::Kind::kAuto;
   }
   return spec;

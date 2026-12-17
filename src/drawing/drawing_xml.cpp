@@ -9,6 +9,7 @@
 #include "io/ooxml/part_dom.h"
 #include "io/ooxml_defs.h"
 #include "io/xml_utils.h"
+#include "io/xsd_bool.h"
 #include "passthrough_part.h"
 #include "sheet.h"
 #include "unknown_relationship.h"
@@ -240,7 +241,7 @@ DrawingObject read_drawing_object_fields(const pugi::xml_node& anchor) {
   obj.object_id = drawing_element_id(cnvpr);
   obj.name = cnvpr.attribute("name").value();
   obj.descr = cnvpr.attribute("descr").value();
-  obj.hidden = cnvpr.attribute("hidden").as_bool();
+  obj.hidden = io::read_xsd_bool(cnvpr, "hidden", false);
   if (obj.kind == DrawingObjectKind::kPicture) {
     obj.image_rel_id = attr_local(find_descendant(content, "blip"), "embed").value();
   }

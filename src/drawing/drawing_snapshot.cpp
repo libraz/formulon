@@ -15,6 +15,7 @@
 #include "io/ooxml/part_graph.h"
 #include "io/ooxml/relationship_xml.h"
 #include "io/xml_utils.h"
+#include "io/xsd_bool.h"
 #include "passthrough_part.h"
 #include "sheet.h"
 #include "utils/status_macros.h"
@@ -503,7 +504,7 @@ Expected<std::uint32_t, Error> renumber_captured(Workbook& wb, std::size_t sheet
     drop_creation_id(cnvpr);
     if (kind == DrawingObjectKind::kShape || kind == DrawingObjectKind::kConnector) {
       const std::string_view prst = child_local(child_local(content, "spPr"), "prstGeom").attribute("prst").value();
-      const bool text_box = child_local(cnvpr.parent(), "cNvSpPr").attribute("txBox").as_bool();
+      const bool text_box = io::read_xsd_bool(child_local(cnvpr.parent(), "cNvSpPr"), "txBox", false);
       if (const std::optional<std::string> name =
               renumbered_default_shape_name(wb, prst, text_box, cnvpr.attribute("name").value(), next)) {
         io::set_attr(cnvpr, "name", *name);

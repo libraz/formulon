@@ -192,16 +192,6 @@ inline std::uint32_t val_u(const xml_node& parent, std::string_view name) {
   return io::chart_attr_u32(child_local(parent, name).attribute("val"));
 }
 
-inline bool flag_attr(const xml_node& node, const char* name) {
-  const std::string_view v = node.attribute(name).value();
-  return v == "1" || v == "true";
-}
-
-/// CT_Boolean: a present element without `val` is true; an absent one is false.
-inline bool flag(const xml_node& node) {
-  return node && (!node.attribute("val") || flag_attr(node, "val"));
-}
-
 /// Parses generated XML, keeping a whitespace-only leaf text such as a one-space title run.
 inline bool load_xml(pugi::xml_document& doc, const std::string& xml) {
   return static_cast<bool>(doc.load_buffer(xml.data(), xml.size(), pugi::parse_default | pugi::parse_ws_pcdata_single));

@@ -28,9 +28,8 @@ struct ColorEnv {
 };
 
 std::string_view val_of(const xml_node& node);
-/// `CT_Boolean` reading: no element is absent, a bare element is true.
+/// `CT_Boolean` reading as a tri-state: no element is absent.
 Tri tri_of(const xml_node& node);
-bool attr_flag(const xml_node& node, const char* name);
 double double_text(std::string_view text);
 ChartFill read_fill(const ColorEnv& env, const xml_node& sp_pr);
 ChartLine read_line(const ColorEnv& env, const xml_node& sp_pr);

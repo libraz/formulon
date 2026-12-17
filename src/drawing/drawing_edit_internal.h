@@ -15,6 +15,7 @@
 #include "drawing/slicer_edit.h"
 #include "io/ooxml/part_graph.h"
 #include "io/xml_utils.h"
+#include "io/xsd_bool.h"
 #include "io/zip_reader.h"
 #include "pugixml.hpp"
 #include "utils/error.h"
@@ -176,8 +177,8 @@ struct XfrmTransform {
 inline XfrmTransform read_xfrm_transform(const pugi::xml_node& xfrm) {
   XfrmTransform t;
   t.rot = io::attr_i32(xfrm, "rot");
-  t.flip_h = xfrm.attribute("flipH").as_bool();
-  t.flip_v = xfrm.attribute("flipV").as_bool();
+  t.flip_h = io::read_xsd_bool(xfrm, "flipH", false);
+  t.flip_v = io::read_xsd_bool(xfrm, "flipV", false);
   return t;
 }
 

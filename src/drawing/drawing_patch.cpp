@@ -18,6 +18,7 @@
 #include "drawing/slicer_edit.h"
 #include "io/ooxml/part_dom.h"
 #include "io/xml_utils.h"
+#include "io/xsd_bool.h"
 #include "passthrough_part.h"
 #include "sheet.h"
 #include "utils/status_macros.h"
@@ -180,7 +181,7 @@ bool apply_cnvpr_fields(pugi::xml_node cnvpr, const DrawingCommonPatch& patch) {
     }
     changed = true;
   }
-  if (patch.hidden && cnvpr.attribute("hidden").as_bool() != *patch.hidden) {
+  if (patch.hidden && io::read_xsd_bool(cnvpr, "hidden", false) != *patch.hidden) {
     set_cnvpr_hidden(cnvpr, *patch.hidden);
     changed = true;
   }
