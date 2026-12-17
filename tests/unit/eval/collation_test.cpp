@@ -95,14 +95,14 @@ std::string decode_field(std::string_view field) {
   while (i < field.size()) {
     const std::size_t space = field.find(' ', i);
     const std::size_t end = space == std::string_view::npos ? field.size() : space;
-    out += encode_utf8_codepoint(parse_cp(field.substr(i, end - i)));
+    out += encode_utf8_scalar(parse_cp(field.substr(i, end - i)));
     i = end + 1;
   }
   return out;
 }
 
 std::string u8(std::uint32_t cp) {
-  return encode_utf8_codepoint(cp);
+  return encode_utf8_scalar(cp);
 }
 
 char sign_char(int c) {

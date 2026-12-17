@@ -684,7 +684,7 @@ std::string decode_codepoints(const std::string& field) {
   while (i < field.size()) {
     const std::size_t space = field.find(' ', i);
     const std::size_t end = space == std::string::npos ? field.size() : space;
-    out += encode_utf8_codepoint(static_cast<std::uint32_t>(std::stoul(field.substr(i + 2, end - i - 2), nullptr, 16)));
+    out += encode_utf8_scalar(static_cast<std::uint32_t>(std::stoul(field.substr(i + 2, end - i - 2), nullptr, 16)));
     i = end + 1;
   }
   return out;

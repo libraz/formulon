@@ -300,7 +300,7 @@ Value Unichar(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
   if (n < 1 || n > 0x10FFFF) {
     return Value::error(ErrorCode::Value);
   }
-  const std::string encoded = encode_utf8_codepoint(static_cast<std::uint32_t>(n));
+  const std::string encoded = encode_utf8_scalar(static_cast<std::uint32_t>(n));
   if (encoded.empty()) {
     // The encoder rejects UTF-16 surrogate halves, which are not characters on their own.
     return Value::error(ErrorCode::Value);
@@ -404,7 +404,7 @@ Value Char_(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
       return Value::error(ErrorCode::Value);
     }
   }
-  const std::string encoded = encode_utf8_codepoint(cp);
+  const std::string encoded = encode_utf8_scalar(cp);
   if (encoded.empty()) {
     return Value::error(ErrorCode::Value);
   }

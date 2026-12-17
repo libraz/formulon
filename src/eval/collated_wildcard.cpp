@@ -47,7 +47,7 @@ class CharClasses {
     if (cached != by_char_.end()) {
       return cached->second;
     }
-    const std::string key = collation_key(encode_utf8_codepoint(cp), profile_, CollationStrength::kCompare);
+    const std::string key = collation_key(encode_utf8_scalar(cp), profile_, CollationStrength::kCompare);
     const auto inserted = by_key_.emplace(key, static_cast<std::uint32_t>(by_key_.size()));
     by_char_.emplace(cp, inserted.first->second);
     return inserted.first->second;

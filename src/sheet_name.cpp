@@ -199,7 +199,7 @@ std::string fold_key(std::string_view name) {
     if (!sheet_names::decode_one(name, &offset, &scalar)) {
       return std::string(name);
     }
-    key += encode_utf8_codepoint(sheet_names::detail::fold_scalar(scalar));
+    key += encode_utf8_scalar(sheet_names::detail::fold_scalar(scalar));
   }
   return key;
 }

@@ -191,7 +191,7 @@ std::string Utf8(std::size_t i) {
     if (cp == 0) {
       break;
     }
-    out += encode_utf8_codepoint(cp);
+    out += encode_utf8_scalar(cp);
   }
   return out;
 }
@@ -247,10 +247,10 @@ TEST(CollationProlongedMark, EnUsEqualityMatchesExcel) {
 // A kana followed by the combining voiced (U+3099) or semi-voiced (U+309A) mark
 // equals the precomposed kana under `=` in both UIs.
 TEST(CollationProlongedMark, CombiningVoicingMarksCompose) {
-  const std::string ga = encode_utf8_codepoint(0x30AC);                                         // ガ
-  const std::string ka_voiced = encode_utf8_codepoint(0x30AB) + encode_utf8_codepoint(0x3099);  // カ + U+3099
-  const std::string pa = encode_utf8_codepoint(0x30D1);                                         // パ
-  const std::string ha_semi = encode_utf8_codepoint(0x30CF) + encode_utf8_codepoint(0x309A);    // ハ + U+309A
+  const std::string ga = encode_utf8_scalar(0x30AC);                                      // ガ
+  const std::string ka_voiced = encode_utf8_scalar(0x30AB) + encode_utf8_scalar(0x3099);  // カ + U+3099
+  const std::string pa = encode_utf8_scalar(0x30D1);                                      // パ
+  const std::string ha_semi = encode_utf8_scalar(0x30CF) + encode_utf8_scalar(0x309A);    // ハ + U+309A
   for (const ExcelLocale locale : {ExcelLocale::kJaJP, ExcelLocale::kEnUS}) {
     const ExcelProfile profile{ExcelHost::kMac365, locale};
     ScopedEvalProfile scope(profile);

@@ -172,7 +172,7 @@ void append_codepoint(std::string& out, std::uint32_t cp) {
   if (cp == 0) {
     return;
   }
-  append_utf8_codepoint(out, cp);
+  append_utf8_scalar(out, cp);
 }
 
 // ASC(text) - full-width to half-width conversion.

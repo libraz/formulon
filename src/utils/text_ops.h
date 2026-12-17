@@ -69,17 +69,20 @@ std::size_t text_index_to_byte_offset(std::string_view text, std::uint32_t index
 /// The `length` positions of `text` starting at position `start`, both clamped.
 std::string text_index_substring(std::string_view text, std::uint32_t start, std::uint32_t length, TextIndexUnit unit);
 
-/// Encodes a single Unicode codepoint as a UTF-8 byte sequence (1-4 bytes).
-///
-/// The caller is responsible for validating `codepoint` (rejecting values
-/// outside [0, 0x10FFFF] and the surrogate range [0xD800, 0xDFFF]) before
-/// invoking this helper. When passed an invalid codepoint, the function
-/// returns an empty string. This signature mirrors the helpers above:
-/// pure UTF-8 in, owned `std::string` out, no `Value`/`Arena` dependencies.
+/// Encodes a Unicode scalar value as UTF-8 (1-4 bytes). A surrogate
+/// (U+D800..U+DFFF) or a value above U+10FFFF is not a scalar and encodes to
+/// an empty string.
+std::string encode_utf8_scalar(std::uint32_t codepoint);
+
+/// Appends `encode_utf8_scalar(codepoint)` to `out`.
+void append_utf8_scalar(std::string& out, std::uint32_t codepoint);
+
+/// Encodes any code point as UTF-8 for text that may carry a lone surrogate:
+/// a surrogate is written as its 3-byte form, and a value above U+10FFFF as
+/// U+FFFD.
 std::string encode_utf8_codepoint(std::uint32_t codepoint);
 
-/// Appends the UTF-8 encoding of `codepoint` to `out`; an invalid codepoint
-/// appends nothing, exactly as `encode_utf8_codepoint` returns empty.
+/// Appends `encode_utf8_codepoint(codepoint)` to `out`.
 void append_utf8_codepoint(std::string& out, std::uint32_t codepoint);
 
 /// Result of decoding the first UTF-8 codepoint in a byte sequence.

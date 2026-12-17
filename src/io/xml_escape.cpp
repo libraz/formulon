@@ -205,13 +205,13 @@ void AppendOoxmlTextUnescaped(std::string& out, std::string_view in) {
       std::uint16_t low = 0;
       if (IsOoxmlEscape(in, i, &low) && low >= 0xDC00U && low <= 0xDFFFU) {
         i += 7U;
-        out.append(encode_utf8_codepoint(0x10000U + ((static_cast<std::uint32_t>(code) - 0xD800U) << 10U) +
-                                         (static_cast<std::uint32_t>(low) - 0xDC00U)));
+        out.append(encode_utf8_scalar(0x10000U + ((static_cast<std::uint32_t>(code) - 0xD800U) << 10U) +
+                                      (static_cast<std::uint32_t>(low) - 0xDC00U)));
         continue;
       }
     }
     // An unpaired surrogate has no UTF-8 form; the writer stores U+FFFD for it too.
-    out.append(encode_utf8_codepoint(code >= 0xD800U && code <= 0xDFFFU ? 0xFFFDU : code));
+    out.append(encode_utf8_scalar(code >= 0xD800U && code <= 0xDFFFU ? 0xFFFDU : code));
   }
 }
 

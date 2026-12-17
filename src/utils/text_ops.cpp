@@ -107,11 +107,8 @@ std::string text_index_substring(std::string_view text, std::uint32_t start, std
 }
 
 void append_utf8_codepoint(std::string& out, std::uint32_t codepoint) {
-  // Invalid codepoints (beyond Unicode max or in the surrogate range) append
-  // nothing. Caller is expected to validate before calling, but we
-  // double-guard so this helper never emits malformed UTF-8.
-  if (codepoint > 0x10FFFFu || (codepoint >= 0xD800u && codepoint <= 0xDFFFu)) {
-    return;
+  if (codepoint > 0x10FFFFu) {
+    codepoint = 0xFFFDu;
   }
   if (codepoint < 0x80u) {
     out.push_back(static_cast<char>(codepoint));
@@ -128,6 +125,19 @@ void append_utf8_codepoint(std::string& out, std::uint32_t codepoint) {
     out.push_back(static_cast<char>(0x80u | ((codepoint >> 6) & 0x3Fu)));
     out.push_back(static_cast<char>(0x80u | (codepoint & 0x3Fu)));
   }
+}
+
+void append_utf8_scalar(std::string& out, std::uint32_t codepoint) {
+  if (codepoint > 0x10FFFFu || (codepoint >= 0xD800u && codepoint <= 0xDFFFu)) {
+    return;
+  }
+  append_utf8_codepoint(out, codepoint);
+}
+
+std::string encode_utf8_scalar(std::uint32_t codepoint) {
+  std::string out;
+  append_utf8_scalar(out, codepoint);
+  return out;
 }
 
 std::string encode_utf8_codepoint(std::uint32_t codepoint) {

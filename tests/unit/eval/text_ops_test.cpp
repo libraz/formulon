@@ -191,41 +191,53 @@ TEST(TextOpsUtf16Substring, NonEmptyTextNeverYieldsEmptySlice) {
 }
 
 // ---------------------------------------------------------------------------
-// encode_utf8_codepoint
+// encode_utf8_scalar
 // ---------------------------------------------------------------------------
 
 TEST(TextOpsEncodeUtf8, AsciiOneByte) {
-  EXPECT_EQ(encode_utf8_codepoint(0x41u), "A");
-  EXPECT_EQ(encode_utf8_codepoint(0x00u), std::string("\x00", 1));
-  EXPECT_EQ(encode_utf8_codepoint(0x7Fu), "\x7F");
+  EXPECT_EQ(encode_utf8_scalar(0x41u), "A");
+  EXPECT_EQ(encode_utf8_scalar(0x00u), std::string("\x00", 1));
+  EXPECT_EQ(encode_utf8_scalar(0x7Fu), "\x7F");
 }
 
 TEST(TextOpsEncodeUtf8, TwoByteRange) {
   // U+00A9 = (c) -> 0xC2 0xA9.
-  EXPECT_EQ(encode_utf8_codepoint(0x00A9u), "\xC2\xA9");
+  EXPECT_EQ(encode_utf8_scalar(0x00A9u), "\xC2\xA9");
   // U+07FF -> 0xDF 0xBF (largest 2-byte).
-  EXPECT_EQ(encode_utf8_codepoint(0x07FFu), "\xDF\xBF");
+  EXPECT_EQ(encode_utf8_scalar(0x07FFu), "\xDF\xBF");
 }
 
 TEST(TextOpsEncodeUtf8, ThreeByteRange) {
   // U+3042 "あ" -> 0xE3 0x81 0x82.
-  EXPECT_EQ(encode_utf8_codepoint(0x3042u), "\xE3\x81\x82");
+  EXPECT_EQ(encode_utf8_scalar(0x3042u), "\xE3\x81\x82");
   // U+FFFD replacement char -> 0xEF 0xBF 0xBD.
-  EXPECT_EQ(encode_utf8_codepoint(0xFFFDu), "\xEF\xBF\xBD");
+  EXPECT_EQ(encode_utf8_scalar(0xFFFDu), "\xEF\xBF\xBD");
 }
 
 TEST(TextOpsEncodeUtf8, FourByteSupplementary) {
   // U+1F600 "😀" -> 0xF0 0x9F 0x98 0x80.
-  EXPECT_EQ(encode_utf8_codepoint(0x1F600u), "\xF0\x9F\x98\x80");
+  EXPECT_EQ(encode_utf8_scalar(0x1F600u), "\xF0\x9F\x98\x80");
   // U+10FFFF (max valid codepoint) -> 0xF4 0x8F 0xBF 0xBF.
-  EXPECT_EQ(encode_utf8_codepoint(0x10FFFFu), "\xF4\x8F\xBF\xBF");
+  EXPECT_EQ(encode_utf8_scalar(0x10FFFFu), "\xF4\x8F\xBF\xBF");
 }
 
 TEST(TextOpsEncodeUtf8, SurrogateAndOutOfRangeReturnEmpty) {
-  EXPECT_EQ(encode_utf8_codepoint(0xD800u), "");
-  EXPECT_EQ(encode_utf8_codepoint(0xDFFFu), "");
-  EXPECT_EQ(encode_utf8_codepoint(0x110000u), "");
-  EXPECT_EQ(encode_utf8_codepoint(0xFFFFFFFFu), "");
+  EXPECT_EQ(encode_utf8_scalar(0xD800u), "");
+  EXPECT_EQ(encode_utf8_scalar(0xDFFFu), "");
+  EXPECT_EQ(encode_utf8_scalar(0x110000u), "");
+  EXPECT_EQ(encode_utf8_scalar(0xFFFFFFFFu), "");
+}
+
+TEST(TextOpsEncodeUtf8, CodepointFormKeepsSurrogatesAndReplacesOutOfRange) {
+  EXPECT_EQ(encode_utf8_codepoint(0x3042u), "\xE3\x81\x82");
+  EXPECT_EQ(encode_utf8_codepoint(0x1F600u), "\xF0\x9F\x98\x80");
+  EXPECT_EQ(encode_utf8_codepoint(0xD800u), "\xED\xA0\x80");
+  EXPECT_EQ(encode_utf8_codepoint(0xDFFFu), "\xED\xBF\xBF");
+  EXPECT_EQ(encode_utf8_codepoint(0x110000u), "\xEF\xBF\xBD");
+  EXPECT_EQ(encode_utf8_codepoint(0xFFFFFFFFu), "\xEF\xBF\xBD");
+  std::string out = "x";
+  append_utf8_codepoint(out, 0xDC00u);
+  EXPECT_EQ(out, "x\xED\xB0\x80");
 }
 
 // ---------------------------------------------------------------------------

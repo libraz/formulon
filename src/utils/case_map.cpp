@@ -101,7 +101,7 @@ void append_code_point(std::string& out, std::string_view text, std::size_t begi
   if (mapped == original) {
     out.append(text.substr(begin, bytes));
   } else {
-    append_utf8_codepoint(out, mapped);
+    append_utf8_scalar(out, mapped);
   }
 }
 

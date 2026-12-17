@@ -18,37 +18,6 @@ namespace formulon {
 namespace eval {
 namespace {
 
-// Appends `cp` to `out` as a UTF-8 byte sequence (1..4 bytes). Codepoints
-// above U+10FFFF are silently clamped to U+FFFD.
-void encode_utf8(std::uint32_t cp, std::string* out) {
-  if (cp <= 0x7Fu) {
-    out->push_back(static_cast<char>(cp));
-    return;
-  }
-  if (cp <= 0x7FFu) {
-    out->push_back(static_cast<char>(0xC0u | (cp >> 6)));
-    out->push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
-    return;
-  }
-  if (cp <= 0xFFFFu) {
-    out->push_back(static_cast<char>(0xE0u | (cp >> 12)));
-    out->push_back(static_cast<char>(0x80u | ((cp >> 6) & 0x3Fu)));
-    out->push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
-    return;
-  }
-  if (cp <= 0x10FFFFu) {
-    out->push_back(static_cast<char>(0xF0u | (cp >> 18)));
-    out->push_back(static_cast<char>(0x80u | ((cp >> 12) & 0x3Fu)));
-    out->push_back(static_cast<char>(0x80u | ((cp >> 6) & 0x3Fu)));
-    out->push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
-    return;
-  }
-  // Out-of-range: emit replacement character.
-  out->push_back(static_cast<char>(0xEFu));
-  out->push_back(static_cast<char>(0xBFu));
-  out->push_back(static_cast<char>(0xBDu));
-}
-
 // Maps half-width katakana / punctuation U+FF61..U+FF9D to their
 // full-width equivalents using the shared `jp_kana_table` lookups.
 // Returns 0 for codepoints outside the supported range.
@@ -84,7 +53,7 @@ bool append_composed_voicing(std::string_view input, std::size_t pos, std::uint3
   if (composed == 0u) {
     return false;
   }
-  encode_utf8(composed, out);
+  append_utf8_codepoint(*out, composed);
   return true;
 }
 
@@ -100,7 +69,7 @@ std::string fold_jp_text_impl(std::string_view input, bool fold_fullwidth_digits
     // Hiragana U+3041..U+3096 -> Katakana (+0x60).
     if (cp >= 0x3041u && cp <= 0x3096u) {
       cp += 0x60u;
-      encode_utf8(cp, &out);
+      append_utf8_codepoint(out, cp);
       i += n;
       continue;
     }
@@ -110,9 +79,9 @@ std::string fold_jp_text_impl(std::string_view input, bool fold_fullwidth_digits
     if (cp >= 0xFF01u && cp <= 0xFF5Eu) {
       const bool is_fullwidth_digit = fullwidth_digit_to_ascii(cp) != '\0';
       if (is_fullwidth_digit && !fold_fullwidth_digits) {
-        encode_utf8(cp, &out);
+        append_utf8_codepoint(out, cp);
       } else {
-        encode_utf8(static_cast<std::uint32_t>(fullwidth_ascii_to_ascii(cp)), &out);
+        append_utf8_codepoint(out, static_cast<std::uint32_t>(fullwidth_ascii_to_ascii(cp)));
       }
       i += n;
       continue;
@@ -136,7 +105,7 @@ std::string fold_jp_text_impl(std::string_view input, bool fold_fullwidth_digits
         i += n + consumed;
         continue;
       }
-      encode_utf8(base, &out);
+      append_utf8_codepoint(out, base);
       i += n;
       continue;
     }
@@ -148,18 +117,18 @@ std::string fold_jp_text_impl(std::string_view input, bool fold_fullwidth_digits
     // `fold_halfwidth_kana = false`, in which case the marks pass through
     // unchanged so the comparison sees the raw FF9E / FF9F bytes.
     if (fold_halfwidth_kana && cp == 0xFF9Eu) {
-      encode_utf8(0x309Bu, &out);
+      append_utf8_codepoint(out, 0x309Bu);
       i += n;
       continue;
     }
     if (fold_halfwidth_kana && cp == 0xFF9Fu) {
-      encode_utf8(0x309Cu, &out);
+      append_utf8_codepoint(out, 0x309Cu);
       i += n;
       continue;
     }
 
     // Pass-through for every other codepoint.
-    encode_utf8(cp, &out);
+    append_utf8_codepoint(out, cp);
     i += n;
   }
   return out;
@@ -191,7 +160,7 @@ std::string compose_jp_halfwidth_voicing(std::string_view input) {
 
     // Every other codepoint (including a plain half-width base with no
     // trailing voicing mark) passes through unchanged.
-    encode_utf8(cp, &out);
+    append_utf8_codepoint(out, cp);
     i += n;
   }
   return out;

@@ -753,7 +753,7 @@ void DecodeXmlInto(std::string_view src, std::string* out, XmlNormalization norm
         }
       }
       // Empty for a surrogate or out-of-range value: the reference stays verbatim.
-      const std::string encoded = ok ? encode_utf8_codepoint(cp) : std::string();
+      const std::string encoded = ok ? encode_utf8_scalar(cp) : std::string();
       if (!encoded.empty()) {
         out->append(encoded);
         i = semi + 1;

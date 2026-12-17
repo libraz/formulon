@@ -53,7 +53,7 @@ bool is_octal_byte(char c) noexcept {
 // U+10FFFF.
 bool append_code_point(std::string& out, std::uint32_t cp) {
   const std::size_t before = out.size();
-  append_utf8_codepoint(out, cp);
+  append_utf8_scalar(out, cp);
   return out.size() != before;
 }
 
@@ -351,7 +351,7 @@ class ReplacementWriter {
       const std::uint32_t mapped = !valid                      ? cp
                                    : next_ == CaseMode::kUpper ? case_map_upper(cp)
                                                                : case_map_lower_isolated(cp);
-      emit(mapped == cp ? std::string(text.substr(0, bytes)) : encode_utf8_codepoint(mapped));
+      emit(mapped == cp ? std::string(text.substr(0, bytes)) : encode_utf8_scalar(mapped));
       next_ = CaseMode::kNone;
       text.remove_prefix(bytes);
     }
