@@ -724,10 +724,8 @@ oracle-verify:
 	@$(CMAKE) --build $(BUILD_DIR) --target formulon_workbook_oracle_tests --parallel $(JOBS)
 	@# gtest_discover_tests caches the parameter list keyed by binary
 	@# timestamp, but our goldens aren't a build input. Force
-	@# rediscovery so newly regenerated golden*/*.golden.json files land
-	@# in the ctest test list on the next run -- for both the formula
-	@# track (golden/) and the workbook track (golden_wb/).
-	@rm -f $(BUILD_DIR)/tests/oracle/formulon_oracle_tests*_tests.cmake
+	@# rediscovery so newly regenerated golden_wb/*.golden.json files land
+	@# in the ctest test list on the next run.
 	@rm -f $(BUILD_DIR)/tests/oracle/formulon_workbook_oracle_tests*_tests.cmake
 	@(cd $(BUILD_DIR) && $(CTEST) -L oracle --output-on-failure --timeout 60)
 
