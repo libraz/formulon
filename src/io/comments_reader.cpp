@@ -89,7 +89,7 @@ Expected<std::vector<CellComment>, Error> read_comments(const std::vector<std::u
         TextRun& run = cc.runs.emplace_back();
         (void)append_rich_text(r, run.text);
         if (const pugi::xml_node props = r.child("rPr")) {
-          run.font = read_font(props);
+          ASSIGN_OR_RETURN(run.font, read_font(props));
         }
       }
     }

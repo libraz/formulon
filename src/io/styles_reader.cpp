@@ -96,9 +96,29 @@ std::uint8_t ParseFillPattern(std::string_view s) {
   return FindStyleToken(kFillPatternNames, kFillPatternCount, s, 0);
 }
 
+Expected<std::int32_t, Error> ParseI32Attribute(const pugi::xml_attribute& attr, std::int32_t default_value,
+                                                std::string_view section, std::size_t index);
+
+/// The low byte of an `xsd:int` font `<family>` / `<charset>` value, as Excel
+/// keeps it (300 -> 44, -1 -> 255); a value whose low byte is 0 reads as absent,
+/// since Excel drops it on save. A value outside `xsd:int` fails the load.
+Expected<std::optional<std::uint8_t>, Error> ReadFontByte(const pugi::xml_node& font, const char* child) {
+  const pugi::xml_node node = font.child(child);
+  if (!node) {
+    return std::optional<std::uint8_t>();
+  }
+  std::size_t index = 0;
+  for (pugi::xml_node prev = font.previous_sibling(font.name()); prev; prev = prev.previous_sibling(font.name())) {
+    ++index;
+  }
+  ASSIGN_OR_RETURN(const std::int32_t value, ParseI32Attribute(node.attribute("val"), 0, child, index));
+  const auto low = static_cast<std::uint8_t>(static_cast<std::uint32_t>(value) & 0xFFU);
+  return low == 0U ? std::optional<std::uint8_t>() : std::optional<std::uint8_t>(low);
+}
+
 }  // namespace
 
-FontRecord read_font(const pugi::xml_node& f) {
+Expected<FontRecord, Error> read_font(const pugi::xml_node& f) {
   FontRecord rec;
   // A rich-text run's `<rPr>` names its font `<rFont>`.
   pugi::xml_node name = f.child("name");
@@ -155,14 +175,12 @@ FontRecord read_font(const pugi::xml_node& f) {
   if (pugi::xml_node va = f.child("vertAlign")) {
     rec.vert_align = ParseVertAlign(va.attribute("val").value());
   }
-  if (pugi::xml_node family = f.child("family")) {
-    rec.has_family = true;
-    rec.family = static_cast<std::uint8_t>(family.attribute("val").as_uint(0U));
-  }
-  if (pugi::xml_node charset = f.child("charset")) {
-    rec.has_charset = true;
-    rec.charset = static_cast<std::uint8_t>(charset.attribute("val").as_uint(0U));
-  }
+  ASSIGN_OR_RETURN(const std::optional<std::uint8_t> family, ReadFontByte(f, "family"));
+  rec.has_family = family.has_value();
+  rec.family = family.value_or(0U);
+  ASSIGN_OR_RETURN(const std::optional<std::uint8_t> charset, ReadFontByte(f, "charset"));
+  rec.has_charset = charset.has_value();
+  rec.charset = charset.value_or(0U);
   if (pugi::xml_node scheme = f.child("scheme")) {
     rec.scheme = ParseFontScheme(scheme.attribute("val").value());
   }
@@ -274,6 +292,17 @@ void ReadRecordList(const pugi::xml_node& root, const char* list_name, const cha
   }
 }
 
+Expected<void, Error> ReadFonts(const pugi::xml_node& root, std::vector<FontRecord>& out) {
+  for (pugi::xml_node n = root.child("fonts").child("font"); n; n = n.next_sibling("font")) {
+    ASSIGN_OR_RETURN(FontRecord rec, read_font(n));
+    out.push_back(std::move(rec));
+  }
+  if (out.empty()) {
+    out.emplace_back();
+  }
+  return {};
+}
+
 Expected<void, Error> ReadFills(const pugi::xml_node& root, std::vector<FillRecord>& out) {
   pugi::xml_node list = root.child("fills");
   for (pugi::xml_node n = list.child("fill"); n; n = n.next_sibling("fill")) {
@@ -313,7 +342,7 @@ std::string XfContext(std::string_view section, std::size_t index, std::string_v
 }
 
 Error InvalidXfAttribute(std::string_view section, std::size_t index, std::string_view attr, std::string_view value) {
-  return make_error(FormulonErrorCode::kIoSheetCorrupt, "styles.xml: invalid style xf attribute",
+  return make_error(FormulonErrorCode::kIoSheetCorrupt, "styles.xml: invalid style attribute",
                     XfContext(section, index, attr, value));
 }
 
@@ -649,7 +678,7 @@ Expected<DifferentialFormat, Error> read_dxf(const pugi::xml_node& dxf) {
   DifferentialFormat rec;
   if (pugi::xml_node font = dxf.child("font")) {
     rec.has_font = true;
-    rec.font = read_font(font);
+    ASSIGN_OR_RETURN(rec.font, read_font(font));
   }
   if (pugi::xml_node fill = dxf.child("fill")) {
     rec.has_fill = true;
@@ -722,7 +751,7 @@ Expected<StylesTable, Error> read_styles(const std::vector<std::uint8_t>& styles
 
   StylesTable table;
   ReadNumFmts(root, table);
-  ReadRecordList(root, "fonts", "font", table.fonts, read_font);
+  RETURN_IF_ERROR(ReadFonts(root, table.fonts));
   RETURN_IF_ERROR(ReadFills(root, table.fills));
   ReadRecordList(root, "borders", "border", table.borders, ParseBorderNode);
   RETURN_IF_ERROR(ReadCellStyleXfs(root, table));

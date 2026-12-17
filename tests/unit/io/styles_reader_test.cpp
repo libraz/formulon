@@ -329,6 +329,45 @@ TEST(StylesReader, ReadsFontVertAlignFamilyCharset) {
   EXPECT_EQ(table.fonts[0].charset, 128U);
 }
 
+// Measured in Mac Excel: an `xsd:int` family or charset keeps its low byte, a low
+// byte of 0 is dropped on save, and a value outside `xsd:int` refuses the file.
+TEST(StylesReader, FontFamilyAndCharsetKeepTheLowByteOfAnXsdInt) {
+  const auto read = [](std::string_view family, std::string_view charset) {
+    std::string xml(kXmlDecl);
+    xml.append("<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><fonts count=\"1\">");
+    xml.append("<font><sz val=\"11\"/><family val=\"").append(family).append("\"/><charset val=\"");
+    xml.append(charset).append("\"/></font></fonts></styleSheet>");
+    return read_styles(Bytes(xml));
+  };
+  struct Case {
+    std::string_view text;
+    bool present;
+    std::uint8_t value;
+  };
+  for (const Case& c :
+       {Case{"300", true, 44U}, Case{"65580", true, 44U}, Case{"+300", true, 44U}, Case{"-1", true, 255U},
+        Case{"-300", true, 212U}, Case{"255", true, 255U}, Case{"256", false, 0U}, Case{"0", false, 0U}}) {
+    const auto charset_or = read("2", c.text);
+    ASSERT_TRUE(static_cast<bool>(charset_or)) << c.text << ": " << charset_or.error().message;
+    const FontRecord& by_charset = charset_or.value().fonts[0];
+    EXPECT_EQ(by_charset.has_charset, c.present) << c.text;
+    EXPECT_EQ(by_charset.charset, c.value) << c.text;
+    const auto family_or = read(c.text, "128");
+    ASSERT_TRUE(static_cast<bool>(family_or)) << c.text << ": " << family_or.error().message;
+    const FontRecord& by_family = family_or.value().fonts[0];
+    EXPECT_EQ(by_family.has_family, c.present) << c.text;
+    EXPECT_EQ(by_family.family, c.value) << c.text;
+  }
+  for (const std::string_view bad : {"abc", "128.5", "2147483948", "4294967296"}) {
+    const auto charset_or = read("2", bad);
+    ASSERT_FALSE(static_cast<bool>(charset_or)) << bad;
+    EXPECT_EQ(charset_or.error().code, FormulonErrorCode::kIoSheetCorrupt) << bad;
+    const auto family_or = read(bad, "128");
+    ASSERT_FALSE(static_cast<bool>(family_or)) << bad;
+    EXPECT_EQ(family_or.error().code, FormulonErrorCode::kIoSheetCorrupt) << bad;
+  }
+}
+
 TEST(StylesReader, ReadsFontThemeScheme) {
   std::string xml(kXmlDecl);
   xml.append("<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">\n");
