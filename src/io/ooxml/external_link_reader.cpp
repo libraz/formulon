@@ -14,6 +14,7 @@
 #include "io/ooxml/workbook_rels_reader.h"
 #include "io/ooxml_defs.h"
 #include "io/xml_escape.h"
+#include "io/xml_utils.h"
 #include "io/zip_reader.h"
 #include "pugixml.hpp"
 #include "utils/a1_ref.h"
@@ -124,7 +125,7 @@ void DecodeExternalBook(const pugi::xml_node& book_node, ExternalBook* out) {
     ParseExternalRefersTo(refers_to.value(), *out, &entry);
     // `sheetId` makes the name local to that sheet of the supporting book.
     if (pugi::xml_attribute scope = name.attribute("sheetId"); scope) {
-      const std::uint32_t sheet_id = scope.as_uint(ExternalBook::kNoSheet);
+      const std::uint32_t sheet_id = parse_xml_u32_attr(scope, ExternalBook::kNoSheet);
       if (sheet_id >= out->sheet_names.size()) {
         continue;
       }
@@ -134,7 +135,7 @@ void DecodeExternalBook(const pugi::xml_node& book_node, ExternalBook* out) {
   }
   for (pugi::xml_node data = book_node.child("sheetDataSet").child("sheetData"); data;
        data = data.next_sibling("sheetData")) {
-    const std::uint32_t sheet_id = data.attribute("sheetId").as_uint();
+    const std::uint32_t sheet_id = attr_u32(data, "sheetId", ExternalBook::kNoSheet);
     if (sheet_id >= out->sheet_names.size()) {
       continue;
     }

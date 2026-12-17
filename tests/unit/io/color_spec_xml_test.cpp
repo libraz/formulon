@@ -71,5 +71,16 @@ TEST(ColorSpecXml, AbsentOrEmptyIsNoneAndWritesFallback) {
   EXPECT_EQ(Write(ColorSpec{}, 0x80112233U), " rgb=\"80112233\"");
 }
 
+// Index attributes take plain decimal digits, as Excel reads them: any other text reads as 0.
+TEST(ColorSpecXml, MalformedIndexReadsAsZero) {
+  for (const char* text : {"0x4", " 4", "4px", "-1", "", "4294967296"}) {
+    const std::string theme = std::string("<color theme=\"") + text + "\"/>";
+    EXPECT_EQ(Read(theme.c_str()).theme, 0U) << text;
+    const std::string indexed = std::string("<color indexed=\"") + text + "\"/>";
+    EXPECT_EQ(Read(indexed.c_str()).indexed, 0U) << text;
+  }
+  EXPECT_EQ(Read("<color theme=\"4294967295\"/>").theme, 4294967295U);
+}
+
 }  // namespace
 }  // namespace formulon::io

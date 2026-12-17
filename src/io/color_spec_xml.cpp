@@ -18,14 +18,14 @@ ColorSpec read_color_spec(const pugi::xml_node& node) {
   }
   if (pugi::xml_attribute theme = node.attribute("theme"); theme) {
     spec.kind = ColorSpec::Kind::kTheme;
-    spec.theme = theme.as_uint(0U);
+    spec.theme = parse_xml_u32_attr(theme, 0U);
     // Signed by design (ECMA-376 bounds it to [-1.0, 1.0]); attr_f64 rejects NaN and infinity.
     spec.tint = quantize_tint(attr_f64(node, "tint", 0.0));
     return spec;
   }
   if (pugi::xml_attribute indexed = node.attribute("indexed"); indexed) {
     spec.kind = ColorSpec::Kind::kIndexed;
-    spec.indexed = indexed.as_uint(0U);
+    spec.indexed = parse_xml_u32_attr(indexed, 0U);
     return spec;
   }
   if (node.attribute("auto")) {

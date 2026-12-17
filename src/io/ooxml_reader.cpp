@@ -464,7 +464,7 @@ static Expected<void, Error> ReadPivotCaches(ZipReader& zip, const pugi::xml_nod
   pugi::xml_node pivot_caches_node = wb_root.child("pivotCaches");
   std::unordered_set<std::string> listed_cache_rids;
   for (pugi::xml_node pc = pivot_caches_node.child("pivotCache"); pc; pc = pc.next_sibling("pivotCache")) {
-    const std::uint32_t cache_id = pc.attribute("cacheId").as_uint(0U);
+    const std::uint32_t cache_id = parse_xml_u32_attr(pc.attribute("cacheId"), 0U);
     // Accept both "r:id" (Office-namespaced) and bare "id" — same
     // forgiveness as the sheet relationship walk above.
     std::string rid = ooxml::relationship_ref_id(pc);

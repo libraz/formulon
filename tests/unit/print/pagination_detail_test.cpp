@@ -10,6 +10,7 @@
 #include "io/ooxml/print_settings_parse.h"
 #include "print/page_setup.h"
 #include "print/pagination.h"
+#include "pugixml.hpp"
 #include "sheet.h"
 #include "workbook.h"
 
@@ -233,6 +234,31 @@ TEST(PaginationDetail, PageOrderParsesFromPageSetup) {
   // A fragment that omits the attribute reverts to the schema default.
   io::ooxml::refresh_structured_views("pageSetup", "<pageSetup paperSize=\"9\"/>", settings);
   EXPECT_EQ(settings.page_setup.page_order, PageOrder::kDownThenOver);
+}
+
+// Numeric page-setup attributes take plain decimal digits; any other text keeps the default, and a break whose
+// id is not one is dropped, as Excel reads them.
+TEST(PaginationDetail, MalformedPageSetupNumbersReadAsAbsent) {
+  pugi::xml_document doc;
+  ASSERT_TRUE(doc.load_string(
+      "<r><pageSetup paperSize=\"0x9\" scale=\" 50\" fitToWidth=\"2px\" fitToHeight=\"-1\"/>"
+      "<rowBreaks><brk id=\"20\" max=\"16383\" man=\"1\"/><brk id=\"0x30\"/><brk id=\"+5\"/><brk id=\" 6\"/>"
+      "<brk id=\"007\" min=\"\" max=\"9x\"/></rowBreaks></r>"));
+  PageSetup setup;
+  const PageSetup defaults;
+  io::ooxml::apply_structured_page_setup(doc.child("r").child("pageSetup"), setup);
+  EXPECT_EQ(setup.paper_size, defaults.paper_size);
+  EXPECT_EQ(setup.scale, defaults.scale);
+  EXPECT_EQ(setup.fit_to_width, defaults.fit_to_width);
+  EXPECT_EQ(setup.fit_to_height, defaults.fit_to_height);
+  std::vector<ManualBreak> breaks;
+  io::ooxml::read_manual_breaks(doc.child("r").child("rowBreaks"), breaks);
+  ASSERT_EQ(breaks.size(), 2U);
+  EXPECT_EQ(breaks[0].id, 7U);
+  EXPECT_EQ(breaks[0].min, 0U);
+  EXPECT_EQ(breaks[0].max, 0U);
+  EXPECT_EQ(breaks[1].id, 20U);
+  EXPECT_EQ(breaks[1].max, 16383U);
 }
 
 }  // namespace

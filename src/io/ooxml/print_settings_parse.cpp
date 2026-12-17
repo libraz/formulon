@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -34,16 +35,16 @@ void apply_structured_page_setup(const pugi::xml_node& page_setup, PageSetup& ou
     }
   }
   if (pugi::xml_attribute attr = page_setup.attribute("paperSize"); attr) {
-    out.paper_size = static_cast<std::uint32_t>(attr.as_uint(out.paper_size));
+    out.paper_size = parse_xml_u32_attr(attr, out.paper_size);
   }
   if (pugi::xml_attribute attr = page_setup.attribute("scale"); attr) {
-    out.scale = static_cast<std::uint32_t>(attr.as_uint(out.scale));
+    out.scale = parse_xml_u32_attr(attr, out.scale);
   }
   if (pugi::xml_attribute attr = page_setup.attribute("fitToWidth"); attr) {
-    out.fit_to_width = static_cast<std::uint32_t>(attr.as_uint(out.fit_to_width));
+    out.fit_to_width = parse_xml_u32_attr(attr, out.fit_to_width);
   }
   if (pugi::xml_attribute attr = page_setup.attribute("fitToHeight"); attr) {
-    out.fit_to_height = static_cast<std::uint32_t>(attr.as_uint(out.fit_to_height));
+    out.fit_to_height = parse_xml_u32_attr(attr, out.fit_to_height);
   }
   if (pugi::xml_attribute attr = page_setup.attribute("pageOrder"); attr) {
     out.page_order =
@@ -71,6 +72,12 @@ void read_manual_breaks(const pugi::xml_node& breaks_node, std::vector<ManualBre
     return;
   }
   for (pugi::xml_node brk = breaks_node.child("brk"); brk; brk = brk.next_sibling("brk")) {
+    // Excel drops a break whose stated `id` is not an unsigned integer.
+    const pugi::xml_attribute id = brk.attribute("id");
+    const std::optional<std::uint32_t> index = id ? parse_xml_u32_attr_strict(id) : std::optional<std::uint32_t>(0U);
+    if (!index) {
+      continue;
+    }
     ManualBreak entry;
     // `id` is already the 0-based index the break precedes: Excel writes
     // `<brk id="20"/>` for a break placed before row 21, i.e. the count of
@@ -80,9 +87,9 @@ void read_manual_breaks(const pugi::xml_node& breaks_node, std::vector<ManualBre
     // read/write cycle looked clean while Formulon and Excel disagreed
     // about where the page ended. Excel 365 authors a
     // manual break before row 21 / column D produces `id="20"` / `id="3"`.
-    entry.id = static_cast<std::uint32_t>(brk.attribute("id").as_uint(0));
-    entry.min = static_cast<std::uint32_t>(brk.attribute("min").as_uint(0));
-    entry.max = static_cast<std::uint32_t>(brk.attribute("max").as_uint(0));
+    entry.id = *index;
+    entry.min = attr_u32(brk, "min", 0U);
+    entry.max = attr_u32(brk, "max", 0U);
     // `man` defaults to false (ECMA-376 §18.3.1.1): a break without it is
     // automatic and must not be re-emitted as a user break.
     entry.manual = read_xsd_bool(brk, "man", false);

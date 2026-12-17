@@ -322,7 +322,7 @@ void ReadNumFmts(const pugi::xml_node& root, StylesTable& table) {
   }
   for (pugi::xml_node n = num_fmts.child("numFmt"); n; n = n.next_sibling("numFmt")) {
     NumFmtRecord rec;
-    rec.id = static_cast<std::uint16_t>(n.attribute("numFmtId").as_uint(0U));
+    rec.id = static_cast<std::uint16_t>(parse_xml_u32_attr(n.attribute("numFmtId"), 0U));
     rec.format_string_index = static_cast<std::uint32_t>(table.num_fmt_strings.size());
     table.num_fmt_strings.emplace_back(n.attribute("formatCode").value());
     table.num_fmts.push_back(rec);
@@ -582,11 +582,11 @@ void ReadCellStyles(const pugi::xml_node& root, StylesTable& table) {
   for (pugi::xml_node cs = styles.child("cellStyle"); cs; cs = cs.next_sibling("cellStyle")) {
     CellStyleRecord rec;
     rec.name = cs.attribute("name").value();
-    rec.xf_id = cs.attribute("xfId").as_uint(0U);
+    rec.xf_id = attr_u32(cs, "xfId", 0U);
     if (pugi::xml_attribute builtin_attr = cs.attribute("builtinId"); builtin_attr) {
-      rec.builtin_id = builtin_attr.as_uint(CellStyleRecord::kBuiltinIdNone);
+      rec.builtin_id = parse_xml_u32_attr(builtin_attr, CellStyleRecord::kBuiltinIdNone);
     }
-    rec.i_level = cs.attribute("iLevel").as_uint(0U);
+    rec.i_level = attr_u32(cs, "iLevel", 0U);
     rec.hidden = cs.attribute("hidden").as_bool(false);
     rec.custom_builtin = cs.attribute("customBuiltin").as_bool(false);
     table.cell_styles.push_back(std::move(rec));
@@ -690,7 +690,7 @@ Expected<DifferentialFormat, Error> read_dxf(const pugi::xml_node& dxf) {
   }
   if (pugi::xml_node num_fmt = dxf.child("numFmt")) {
     rec.has_num_fmt = true;
-    rec.num_fmt_id = static_cast<std::uint16_t>(num_fmt.attribute("numFmtId").as_uint(0U));
+    rec.num_fmt_id = static_cast<std::uint16_t>(parse_xml_u32_attr(num_fmt.attribute("numFmtId"), 0U));
     rec.num_fmt_code = num_fmt.attribute("formatCode").value();
   }
   // `<alignment>` / `<protection>` are not modelled structurally on a dxf;
