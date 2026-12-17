@@ -1592,6 +1592,46 @@ TEST(FormulonCApiPrintSettings, PageSetupPatchRejectsScaleOutsideExcelsRange) {
   EXPECT_EQ(fm_sheet_update_page_setup(wb.handle, 0, &patch), 0);
 }
 
+TEST(FormulonCApiPrintSettings, PageSetupPatchTakesBackAHeldScaleOutsideTheRange) {
+  // A file can store a scale the setter would refuse; restating what the getter reports passes and leaves the stored
+  // value as it is, while any other out-of-range value is still refused.
+  for (const auto& [stored, reported] :
+       {std::pair<const char*, std::int32_t>{"5", 5}, std::pair<const char*, std::int32_t>{"4000000000", INT32_MAX}}) {
+    WorkbookGuard wb;
+    ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+    ASSERT_EQ(fm_sheet_set_page_setup_xml(wb.handle, 0, (std::string("<pageSetup scale=\"") + stored + "\"/>").c_str()),
+              0);
+    const std::string xml = GetPageSetupXml(wb.handle);
+    fm_page_setup_t setup = FM_STRUCT_INIT(fm_page_setup_t);
+    ASSERT_EQ(fm_sheet_get_page_setup(wb.handle, 0, &setup), 0);
+    ASSERT_EQ(setup.scale_pct, reported) << stored;
+
+    fm_page_setup_patch_t patch = FM_STRUCT_INIT(fm_page_setup_patch_t);
+    patch.scale_pct_op = FM_PATCH_OP_SET;
+    patch.scale_pct = reported;
+    EXPECT_EQ(fm_sheet_update_page_setup(wb.handle, 0, &patch), 0) << stored << fm_get_last_error_message();
+    EXPECT_EQ(GetPageSetupXml(wb.handle), xml) << stored;
+    patch.scale_pct = reported == 5 ? 6 : INT32_MAX - 1;
+    EXPECT_EQ(fm_sheet_update_page_setup(wb.handle, 0, &patch), kInvalidArgument) << stored;
+    EXPECT_EQ(GetPageSetupXml(wb.handle), xml) << stored;
+  }
+}
+
+TEST(FormulonCApiPrintSettings, PageSetupPatchStatesAnInRangeScaleEqualToTheDefault) {
+  // An absent scale reads 100; setting 100 states it rather than being taken as the held value.
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_page_setup_patch_t patch = FM_STRUCT_INIT(fm_page_setup_patch_t);
+  patch.scale_pct_op = FM_PATCH_OP_SET;
+  patch.scale_pct = 100;
+  ASSERT_EQ(fm_sheet_update_page_setup(wb.handle, 0, &patch), 0) << fm_get_last_error_message();
+  fm_page_setup_t setup = FM_STRUCT_INIT(fm_page_setup_t);
+  ASSERT_EQ(fm_sheet_get_page_setup(wb.handle, 0, &setup), 0);
+  EXPECT_EQ(setup.has_scale_pct, 1);
+  EXPECT_EQ(setup.scale_pct, 100);
+  EXPECT_NE(GetPageSetupXml(wb.handle).find("scale=\"100\""), std::string::npos) << GetPageSetupXml(wb.handle);
+}
+
 TEST(FormulonCApiPrintSettings, PageSetupPatchRoutesFitToPageToSheetPr) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);

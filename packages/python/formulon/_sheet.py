@@ -6493,7 +6493,8 @@ class Sheet(_NoCopy):
         """Update ``<pageSetup>``; an omitted argument keeps its attribute.
 
         ``paper_size`` is the OOXML code (9 = A4). ``scale_pct`` (a percentage) outside
-        ``[10, 400]`` is rejected rather than clamped -- a mis-stated print
+        ``[10, 400]``, other than the value ``get_page_setup`` reports, is
+        rejected rather than clamped -- a mis-stated print
         scale lands on paper, so rounding it silently would hide the error.
         ``fit_to_page`` sets or clears ``<sheetPr><pageSetUpPr fitToPage>``
         without disturbing anything else ``<sheetPr>`` carries; ``False``

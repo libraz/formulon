@@ -819,8 +819,8 @@ export interface Sheet {
 
   /** Applies a partial `<pageSetup>` update. `fitToPage` sets or clears `<sheetPr><pageSetUpPr fitToPage>`
    *  without disturbing anything else `<sheetPr>` carries; `false` removes the attribute. `orientation: null`
-   *  removes the `orientation` attribute. `scalePct` outside `[10, 400]` fails with
-   *  `StatusCode.InvalidArgument`. */
+   *  removes the `orientation` attribute. `scalePct` outside `[10, 400]`, other than the value `getPageSetup()`
+   *  reports, fails with `StatusCode.InvalidArgument`. */
   updatePageSetup(patch: PageSetupPatch): void;
   /** Applies a partial `<pageMargins>` update, in inches. */
   updatePageMargins(patch: PageMarginsPatch): void;

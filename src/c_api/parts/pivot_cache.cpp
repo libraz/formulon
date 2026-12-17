@@ -1237,12 +1237,14 @@ extern "C" fm_status_t fm_workbook_update_pivot_cache_options(fm_workbook_t* wb,
     return rc;
   }
   const std::optional<std::uint32_t> held = cache->missing_items_limit();
-  // A loaded value outside the settable range survives a get / set round trip unchanged.
   const std::int32_t limit = patch->missing_items_limit;
-  const bool limit_held = held.has_value() && formulon::c_api::parts::saturate_int32(*held) == limit;
-  if (patch->missing_items_limit_op == FM_PATCH_OP_SET && (limit < 0 || limit > kMaxMissingItemsLimit) && !limit_held) {
-    return invalid_argument(("missing_items_limit must be in 0.." + std::to_string(kMaxMissingItemsLimit)).c_str(),
-                            "missing_items_limit=" + std::to_string(limit));
+  const bool limit_held = formulon::c_api::parts::is_held_setting(limit, held);
+  if (patch->missing_items_limit_op == FM_PATCH_OP_SET) {
+    if (auto rc =
+            formulon::c_api::parts::check_bounded_setting(limit, 0, kMaxMissingItemsLimit, held, "missing_items_limit");
+        rc != 0) {
+      return rc;
+    }
   }
   if (patch->save_data_op == FM_PATCH_OP_KEEP && patch->missing_items_limit_op == FM_PATCH_OP_KEEP &&
       patch->refresh_on_load_op == FM_PATCH_OP_KEEP) {

@@ -25,6 +25,7 @@
 #include "workbook.h"
 
 using formulon::c_api::parts::begin_record;
+using formulon::c_api::parts::check_bounded_setting;
 using formulon::c_api::parts::check_cell_coord;
 using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_keeps_visible_sheet;
@@ -208,10 +209,12 @@ extern "C" fm_status_t fm_sheet_update_view(fm_workbook_t* wb, size_t sheet_inde
   }
   constexpr auto kMinZoom = static_cast<std::int32_t>(formulon::SheetView::kMinZoomScale);
   constexpr auto kMaxZoom = static_cast<std::int32_t>(formulon::SheetView::kMaxZoomScale);
-  if (patch->zoom_pct_op == FM_PATCH_OP_SET && (patch->zoom_pct < kMinZoom || patch->zoom_pct > kMaxZoom)) {
-    return invalid_argument(
-        ("zoom_pct must be in " + std::to_string(kMinZoom) + ".." + std::to_string(kMaxZoom)).c_str(),
-        "zoom_pct=" + std::to_string(patch->zoom_pct));
+  if (patch->zoom_pct_op == FM_PATCH_OP_SET) {
+    if (auto rc = check_bounded_setting(patch->zoom_pct, kMinZoom, kMaxZoom,
+                                        wb->workbook().sheet(sheet_index).view().zoom_scale, "zoom_pct");
+        rc != 0) {
+      return rc;
+    }
   }
   if (patch->view_mode_op == FM_PATCH_OP_SET) {
     if (auto rc = check_enum_domain(patch->view_mode, 0, FM_SHEET_VIEW_MODE_PAGE_LAYOUT, "view_mode"); rc != 0) {

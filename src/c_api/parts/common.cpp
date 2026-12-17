@@ -556,6 +556,20 @@ fm_status_t check_flag(std::int32_t value, const char* field) {
   return check_enum_domain(value, 0, 1, field);
 }
 
+bool is_held_setting(std::int32_t value, std::optional<std::uint32_t> held) {
+  return held.has_value() && saturate_int32(*held) == value;
+}
+
+fm_status_t check_bounded_setting(std::int32_t value, std::int32_t min, std::int32_t max,
+                                  std::optional<std::uint32_t> held, const char* field) {
+  if ((value >= min && value <= max) || is_held_setting(value, held)) {
+    return 0;
+  }
+  return invalid_argument(
+      (std::string(field) + " must be in " + std::to_string(min) + ".." + std::to_string(max)).c_str(),
+      std::string(field) + "=" + std::to_string(value));
+}
+
 bool num_fmt_id_known(const formulon::StylesTable& styles, std::uint32_t id) {
   if (id > std::numeric_limits<std::uint16_t>::max()) {
     return false;

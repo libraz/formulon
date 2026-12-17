@@ -475,6 +475,16 @@ fm_status_t check_color_kind(const fm_color_t& color, const char* field);
 // A 0 / 1 flag: `check_enum_domain(value, 0, 1, field)`.
 fm_status_t check_flag(std::int32_t value, const char* field);
 
+// Whether `value` is what the getter reports for the setting's held value (saturated to int32). A bounded setter
+// takes its own getter's output, even a value a file stored outside the settable range, and leaves the stored
+// value as it is.
+bool is_held_setting(std::int32_t value, std::optional<std::uint32_t> held);
+
+// The range check every bounded integer setter shares: kInvalidArgument "`field` must be in `min`..`max`" unless
+// `value` lies in that range or `is_held_setting(value, held)`.
+fm_status_t check_bounded_setting(std::int32_t value, std::int32_t min, std::int32_t max,
+                                  std::optional<std::uint32_t> held, const char* field);
+
 // Zeroes the out record `*out` while keeping the `struct_size` the caller declared.
 template <typename T>
 inline void reset_record(T* out) {

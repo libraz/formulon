@@ -671,6 +671,23 @@ TEST(FormulonCApiArgumentRange, ZoomOutsideTenToFourHundredIsRejectedNotClamped)
   }
 }
 
+TEST(FormulonCApiArgumentRange, ZoomSetterTakesBackItsOwnHeldValue) {
+  // No reader loads a zoom outside 10..400 (it falls back to 100), so the held value is planted in the model to pin
+  // the setter's side of the shared bounded-setting rule.
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  wb.handle->workbook().sheet(0).mutable_view().zoom_scale = 5U;
+  ASSERT_EQ(View(wb, 0).zoom_pct, 5);
+  fm_sheet_view_patch_t patch = FM_STRUCT_INIT(fm_sheet_view_patch_t);
+  patch.zoom_pct_op = FM_PATCH_OP_SET;
+  patch.zoom_pct = 5;
+  EXPECT_EQ(fm_sheet_update_view(wb.handle, 0, &patch), 0) << fm_get_last_error_message();
+  EXPECT_EQ(View(wb, 0).zoom_pct, 5);
+  patch.zoom_pct = 6;
+  EXPECT_EQ(fm_sheet_update_view(wb.handle, 0, &patch), kInvalidArgument);
+  EXPECT_EQ(View(wb, 0).zoom_pct, 5);
+}
+
 TEST(FormulonCApiArgumentRange, RowHeightAndColumnWidthStopAtExcelsLimits) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);

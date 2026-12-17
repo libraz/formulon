@@ -53,6 +53,7 @@
 #include "workbook.h"
 
 using formulon::c_api::parts::begin_record;
+using formulon::c_api::parts::check_bounded_setting;
 using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
@@ -63,6 +64,7 @@ using formulon::c_api::parts::fragment_within_size_limit;
 using formulon::c_api::parts::FragmentValidation;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::is_held_setting;
 using formulon::c_api::parts::load_or_create_root;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
@@ -684,25 +686,32 @@ extern "C" fm_status_t fm_sheet_update_page_setup(fm_workbook_t* wb, size_t shee
       return rc;
     }
   }
-  if (patch->scale_pct_op == FM_PATCH_OP_SET &&
-      (patch->scale_pct < kMinPrintScalePercent || patch->scale_pct > kMaxPrintScalePercent)) {
-    return invalid_argument(
-        ("scale_pct must be in " + std::to_string(kMinPrintScalePercent) + ".." + std::to_string(kMaxPrintScalePercent))
-            .c_str(),
-        "scale_pct=" + std::to_string(patch->scale_pct));
+  Sheet& sheet = wb->workbook().sheet(sheet_index);
+  SheetPrintSettings& print = sheet.mutable_print_settings();
+  const std::uint32_t held_scale = print.page_setup.scale;
+  fm_patch_op_t scale_op = patch->scale_pct_op;
+  if (scale_op == FM_PATCH_OP_SET) {
+    if (auto rc = check_bounded_setting(patch->scale_pct, kMinPrintScalePercent, kMaxPrintScalePercent, held_scale,
+                                        "scale_pct");
+        rc != 0) {
+      return rc;
+    }
+    // A held value outside the range stays as stored rather than being rewritten from its saturated report.
+    const bool in_range = patch->scale_pct >= kMinPrintScalePercent && patch->scale_pct <= kMaxPrintScalePercent;
+    if (!in_range && is_held_setting(patch->scale_pct, held_scale)) {
+      scale_op = FM_PATCH_OP_KEEP;
+    }
   }
 
   const U32Attr attrs[] = {
       {"paperSize", patch->paper_size_op, patch->paper_size},
-      {"scale", patch->scale_pct_op, static_cast<std::uint32_t>(patch->scale_pct)},
+      {"scale", scale_op, static_cast<std::uint32_t>(patch->scale_pct)},
       {"fitToWidth", patch->fit_to_width_op, patch->fit_to_width},
       {"fitToHeight", patch->fit_to_height_op, patch->fit_to_height},
   };
   const bool touches_page_setup =
       patch->orientation_op != FM_PATCH_OP_KEEP ||
       std::any_of(std::begin(attrs), std::end(attrs), [](const U32Attr& a) { return a.op != FM_PATCH_OP_KEEP; });
-  Sheet& sheet = wb->workbook().sheet(sheet_index);
-  SheetPrintSettings& print = sheet.mutable_print_settings();
   if (sheet.kind() == formulon::SheetKind::kChartsheet) {
     return update_chartsheet_page_setup(print, *patch, sheet_index);
   }

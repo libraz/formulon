@@ -6951,7 +6951,8 @@ typedef struct {
   uint32_t paper_size;
   /** `1` when the XML states `scale_pct`; `0` means it reads a default. */
   int32_t has_scale_pct;
-  /** The print scale as a percentage, 10 to 400; 100 when the attribute is absent. */
+  /** The print scale as a percentage, 10 to 400; 100 when the attribute is absent. A file can store a scale outside
+   *  that range; it reads saturated to the `int32_t` range. */
   int32_t scale_pct;
   /** 1 when the XML states `fit_to_width`; 0 means it reads a default. */
   int32_t has_fit_to_width;
@@ -6988,7 +6989,9 @@ typedef struct {
   uint32_t paper_size;
   /** Operation on `scale_pct`: keep leaves it, set writes it; it cannot be cleared. */
   fm_patch_op_t scale_pct_op;
-  /** The print scale percentage to set, in [10, 400]; a value outside it, a negative one included, is refused. */
+  /** The print scale percentage to set, in [10, 400] unless it equals the value `fm_sheet_get_page_setup` reports,
+   *  which a file can store outside that range; a held value is accepted and the stored attribute is left as it is,
+   *  and any other value outside it, a negative one included, is refused. */
   int32_t scale_pct;
   /** Operation on `fit_to_width`: keep leaves it, set writes it; it cannot be cleared. */
   fm_patch_op_t fit_to_width_op;
@@ -7218,7 +7221,8 @@ typedef struct {
  *
  * `scale_pct` outside [10, 400] is rejected rather than clamped: a
  * mis-stated print scale lands on paper, so silently rounding it would hide
- * the mistake.
+ * the mistake. A value equal to the `scale_pct` the page setup already reports
+ * is accepted and the stored attribute is left untouched.
  *
  * A `SET` `fit_to_page` sets or clears `<sheetPr><pageSetUpPr fitToPage>`
  * without disturbing any other `<sheetPr>` content: a non-zero value creates
@@ -7234,7 +7238,7 @@ typedef struct {
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is outside 0..2, `CLEAR` hits a field other than
  *           `orientation`, a `SET` `orientation` names no `fm_page_orientation_t`, or a `SET`
- *           `scale_pct` is outside [10, 400].
+ *           `scale_pct` is outside [10, 400] and not the value the page setup reports.
  */
 FM_API fm_status_t fm_sheet_update_page_setup(fm_workbook_t* wb, size_t sheet_index,
                                               const fm_page_setup_patch_t* patch);
