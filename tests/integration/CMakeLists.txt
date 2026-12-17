@@ -70,6 +70,7 @@ set(FORMULON_INTEGRATION_TEST_SOURCES
   smart_tags_save_test.cpp
   structural_edit_matrix_test.cpp
   structured_ref_range_test.cpp
+  bare_table_name_fixture_test.cpp
   spill_collision_test.cpp
   spill_anchor_test.cpp
   styles_roundtrip_test.cpp
