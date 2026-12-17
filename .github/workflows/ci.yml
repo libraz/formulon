@@ -6,8 +6,8 @@
 # Pull requests to `main` run the gates themselves, because `main` has no branch
 # protection requiring a fast-forward from `develop`.
 #
-#   - format : `make format-check` + `make lint` + the source-only drift
-#              checks, mirroring the develop workflow's job.
+#   - format : `make format-check` + `make lint` + `make checks`, mirroring
+#              the develop workflow's job.
 #   - native : Debug + gcov build, run ctest (fast labels) gated by an
 #              allowlist of pre-existing flakes (tools/ci/expected_flakes.txt),
 #              capture an lcov tracefile, and upload coverage to Codecov.
@@ -74,15 +74,12 @@ jobs:
       - name: lint
         run: make lint
 
-      # Source-only checks of the READMEs and the binding surface, plus the
-      # unit tests of those checks. They need no build, so a documentation
-      # or binding drift fails here in seconds instead of in the test job.
-      # The declaration files they read are assembled from src/wasm/dts/ first.
-      - name: Drift checks
-        run: |
-          python3 tools/codegen/assemble_dts.py
-          uv run --no-project --with pyyaml python tools/dev/check_binding_drift.py
-          uv run --no-project --with pyyaml python -m tools.dev.binding_drift_test
+      # The source-only checkers (`make checks`, also run by `make pre-push`):
+      # binding and README drift, the API ledger and CHANGELOG, codegen drift,
+      # source seams and test registration. They need no build, so a drift
+      # fails here in about a minute instead of after the test job.
+      - name: Source-only checks
+        run: make checks
 
   native:
     name: Build, test, and coverage (native, Linux)

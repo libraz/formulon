@@ -52,7 +52,7 @@ CTEST_JOBS ?= $(JOBS)
 SRC_DIRS := src tests
 CPP_GLOB := $(shell find $(SRC_DIRS) -type f \( -name '*.cpp' -o -name '*.h' \) 2>/dev/null)
 
-.PHONY: all build release build-type test test-slow test-all format format-check lint clean \
+.PHONY: all build release build-type test test-slow test-all format format-check lint checks pre-push clean \
         wasm wasm-threads wasm-debug wasm-capi test-wasm test-python size-check \
         notice dts npm-package npm-test npm-pack npm-check-dts npm-typecheck \
         node-native node-package node-test surface-parity \
@@ -227,6 +227,43 @@ lint:
 	step 'ruff check ($(RUFF_TOOL_PATHS))' $(RUFF) check $(RUFF_TOOL_PATHS); \
 	step 'package NOTICE sync' python3 tools/release/sync_notice.py --check; \
 	$(FORMAT_REPORT)
+
+# Source-only checkers: binding surface and README drift, the API ledger and
+# CHANGELOG, codegen drift, source seams and test-registration rules, plus the
+# unit tests of those checks. They need no build, so CI runs them in its first
+# job; ctest runs them again with the suite.
+CHECK_PY ?= uv run --no-project --with pyyaml python
+
+checks:
+	@$(FORMAT_STEP); \
+	step 'assemble d.ts' python3 tools/codegen/assemble_dts.py; \
+	step 'binding drift' $(CHECK_PY) tools/dev/check_binding_drift.py; \
+	step 'binding drift unit tests' $(CHECK_PY) -m tools.dev.binding_drift_test; \
+	step 'binding drift ledger rule tests' $(CHECK_PY) -m tools.dev.binding_drift.api_conventions_bindings_test; \
+	step 'binding drift consistency rule tests' $(CHECK_PY) -m tools.dev.binding_drift.api_conventions_consistency_test; \
+	step 'internal refs' $(CHECK_PY) tools/dev/check_internal_refs.py; \
+	for seam in array-alloc xml-passthrough layers limit-origin; do \
+	  step "source seam $$seam" $(CHECK_PY) tools/dev/check_source_seams.py $$seam; \
+	done; \
+	step 'source seam unit tests' $(CHECK_PY) -m unittest tools.dev.check_source_seams_test; \
+	step 'test sources listed' $(CHECK_PY) tools/dev/check_test_sources_listed.py; \
+	step 'gtest param names' $(CHECK_PY) tools/dev/check_gtest_param_names.py; \
+	for c in 'tools/api/validate_names.py' 'tools/api/check_case_tables.py' \
+	         'tools/api/gen_migration_table.py --check' 'tools/api/apply_renames.py --check' \
+	         'tools/api/apply_renames.py --check-fields' 'tools/api/check_field_docs.py' \
+	         'tools/api/gen_roundtrip_cases.py --check' 'tools/api/check_changelog_identifiers_test.py' \
+	         'tools/api/check_upgrade_guide_abi_test.py' 'tools/api/check_abi_baseline_release_test.py' \
+	         'tools/catalog/gen_rich_value_iftab.py --check' 'tools/codegen/gen_status_codes.py --check' \
+	         'tools/codegen/gen_facade_tables.py --check' 'tools/codegen/gen_error_display_names.py --check' \
+	         'tools/codegen/gen_shape_default_names.py --check' '-m unittest tools.dev.struct_init_rewrite_test' \
+	         '-m unittest tools.codegen.gen_facade_tables_adoption_test'; do \
+	  step "$$c" $(CHECK_PY) $$c; \
+	done; \
+	$(FORMAT_REPORT)
+
+# Local gate before a push: formatting and the source-only checkers. Not a hook;
+# clang-tidy (`make lint`) stays out because it is advisory and slow.
+pre-push: format-check checks
 
 # Regenerates packages/*/NOTICE from the root NOTICE; `make lint` checks for drift.
 notice:
