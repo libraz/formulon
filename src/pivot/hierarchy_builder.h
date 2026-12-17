@@ -50,6 +50,9 @@ struct HierarchyKeyLess {
 
 struct HierNode {
   std::map<HierarchyKey, HierNode, HierarchyKeyLess> children;
+  /// The child each shared-item position already landed on, sorted by position: `insert_path` collates a
+  /// position into `children` once and finds it here afterwards.
+  std::vector<std::pair<std::size_t, HierNode*>> shared_item_children;
   /// Cache-record indices below this node when its level sorts by a value
   /// field. Ordinary label, descending, and manual-sorted levels leave this
   /// empty because no consumer needs to reconstruct their record set.

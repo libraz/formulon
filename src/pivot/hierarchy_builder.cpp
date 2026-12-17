@@ -180,13 +180,31 @@ HierNode* insert_path(const PivotCache& cache, const std::vector<HierLevel>& lev
                       ExcelProfile profile) {
   HierNode* cursor = &root;
   for (const HierLevel& level : levels) {
-    const Value raw = axis_cell_value(cache, record, level.field_index);
-    auto [it, inserted] = cursor->children.try_emplace(HierarchyKey{raw});
-    if (inserted) {
-      it->second.label_override = label_override_for(level, raw, blank_item_label, date1904, profile);
-      it->second.picture = cell_picture(cache, record, level.field_index);
+    const std::optional<std::size_t> item = shared_item_index(cache, record, level.field_index);
+    std::vector<std::pair<std::size_t, HierNode*>>& memo = cursor->shared_item_children;
+    auto slot = memo.end();
+    if (item.has_value()) {
+      slot = std::lower_bound(
+          memo.begin(), memo.end(), *item,
+          [](const std::pair<std::size_t, HierNode*>& entry, std::size_t key) { return entry.first < key; });
     }
-    cursor = &it->second;
+    HierNode* child = nullptr;
+    if (item.has_value() && slot != memo.end() && slot->first == *item) {
+      child = slot->second;
+    } else {
+      // Inline values and shared items that collate equal meet here, in one node.
+      const Value raw = axis_cell_value(cache, record, level.field_index);
+      auto [it, inserted] = cursor->children.try_emplace(HierarchyKey{raw});
+      if (inserted) {
+        it->second.label_override = label_override_for(level, raw, blank_item_label, date1904, profile);
+        it->second.picture = cell_picture(cache, record, level.field_index);
+      }
+      child = &it->second;
+      if (item.has_value()) {
+        memo.insert(slot, {*item, child});
+      }
+    }
+    cursor = child;
     cursor->first_record = std::min(cursor->first_record, record_index);
     // Only value-sorted levels consume record indices.
     if (level.value_sort_field.has_value() && level.value_sort_aggregation.has_value()) {

@@ -155,6 +155,42 @@ TEST(HierarchyBuilder, StoresRecordIndicesOnlyForValueSortedLevels) {
   }
 }
 
+TEST(HierarchyBuilder, SharedAndInlineCellsThatCollateEqualShareOneNode) {
+  const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
+  PivotCache cache;
+  cache.mutable_fields().push_back(
+      PivotCacheField{"Region", {Value::text("abc"), Value::text("North"), Value::text("ABC")}});
+  cache.mutable_fields().push_back(PivotCacheField{"Product", {Value::text("Widget")}});
+  const auto add = [&](Value region, bool region_is_index, Value product, bool product_is_index) {
+    PivotCacheRecord record;
+    record.cells = {region, product};
+    record.cell_is_index = {region_is_index, product_is_index};
+    cache.mutable_records().push_back(std::move(record));
+  };
+  add(Value::number(0.0), true, Value::number(0.0), true);       // shared "abc" / shared "Widget"
+  add(Value::text("ABC"), false, Value::text("WIDGET"), false);  // inline, collates equal to both
+  add(Value::number(2.0), true, Value::number(0.0), true);       // shared "ABC", another position
+  add(Value::number(1.0), true, Value::number(0.0), true);       // shared "North"
+  const std::vector<HierLevel> levels = {
+      HierLevel{0U, true, std::nullopt, std::nullopt, nullptr},
+      HierLevel{1U, true, std::nullopt, std::nullopt, nullptr},
+  };
+  for (const std::vector<std::size_t>& order :
+       {std::vector<std::size_t>{0U, 1U, 2U, 0U, 1U, 3U}, std::vector<std::size_t>{1U, 0U, 2U, 1U, 0U, 3U}}) {
+    HierNode tree;
+    std::vector<HierNode*> leaves;
+    for (const std::size_t i : order) {
+      leaves.push_back(insert_path(cache, levels, cache.records()[i], i, tree, "(blank)"));
+    }
+    ASSERT_EQ(tree.children.size(), 2U);
+    for (std::size_t k = 1; k < 5U; ++k) {
+      EXPECT_EQ(leaves[k], leaves[0]) << "insertion " << k;
+    }
+    EXPECT_NE(leaves[5], leaves[0]);
+    EXPECT_EQ(leaves[0]->first_record, 0U);
+  }
+}
+
 TEST(PivotEvaluator, NestedValueSortUsesEachParentGroupRecords) {
   PivotCache cache = build_basic_cache();
   PivotTable table = build_sum_amount_table(/*row=*/{0, 1}, /*col=*/{});

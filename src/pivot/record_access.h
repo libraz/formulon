@@ -26,6 +26,23 @@ inline bool cell_is_shared_index(const PivotCacheRecord& record, const PivotCach
          !(i < record.cell_is_date.size() && record.cell_is_date[i]);
 }
 
+/// The `shared_items` position `(record, field_index)` resolves to, or nullopt when the cell is inline or out
+/// of range. Equal positions always yield the same `cell_value`.
+inline std::optional<std::size_t> shared_item_index(const PivotCache& cache, const PivotCacheRecord& record,
+                                                    std::size_t field_index) {
+  if (field_index >= cache.fields().size() || field_index >= record.cells.size()) {
+    return std::nullopt;
+  }
+  const auto& field = cache.fields()[field_index];
+  const Value& cell = record.cells[field_index];
+  if (!cell.is_number() || !cell_is_shared_index(record, field, field_index)) {
+    return std::nullopt;
+  }
+  // A hand-built cache carries whatever number the embedder stored, so the
+  // index is validated against `shared_items` before it is narrowed.
+  return index_from_double(cell.as_number(), field.shared_items.size());
+}
+
 /// Pulls the effective `Value` for `(record, field)`. When the field is
 /// shared (`shared_items` non-empty), the record stores a `Number` index
 /// into `shared_items`; otherwise the record stores the value inline.
@@ -38,23 +55,14 @@ inline Value cell_value(const PivotCache& cache, const PivotCacheRecord& record,
   }
   const auto& field = cache.fields()[field_index];
   const Value& cell = record.cells[field_index];
-  // An inline cell is returned verbatim even inside a shared field; an index
-  // cell is always resolved against `shared_items`.
-  if (!cell_is_shared_index(record, field, field_index)) {
+  // An inline cell is returned verbatim even inside a shared field, as is an
+  // index flag on a non-numeric cell; an index cell resolves against
+  // `shared_items`, and an invalid index collapses to Blank.
+  if (!cell.is_number() || !cell_is_shared_index(record, field, field_index)) {
     return cell;
   }
-  if (!cell.is_number()) {
-    return cell;  // Defensive: an index flag on a non-numeric cell.
-  }
-  // A hand-built cache carries whatever number the embedder stored, so the
-  // index is validated against `shared_items` before it is narrowed rather
-  // than after. Negative, NaN, infinite and oversized indices all collapse to
-  // Blank like any other out-of-range reference here.
   const std::optional<std::size_t> index = index_from_double(cell.as_number(), field.shared_items.size());
-  if (!index.has_value()) {
-    return Value::blank();
-  }
-  return field.shared_items[*index];
+  return index.has_value() ? field.shared_items[*index] : Value::blank();
 }
 
 /// The source picture behind `(record, field_index)` when its shared item is a picture item, else blank.
