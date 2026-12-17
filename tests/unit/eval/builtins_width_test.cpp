@@ -38,6 +38,26 @@ Value EvalJapanese(std::string_view src) {
   return EvalWithProfile(src, mac_365_ja_jp_profile());
 }
 
+// A lone surrogate (as a file can store one) passes through ASC and DBCS
+// unchanged, as in Mac Excel ja-JP.
+TEST(BuiltinsWidthSurrogate, LoneSurrogatesPassThroughAscAndDbcs) {
+  const std::string text = std::string("\xEF\xBC\xA1") + "\xED\xA0\xBD" + "a\xED\xB8\x80";
+  for (const char* fn : {"=ASC(A1)", "=DBCS(A1)"}) {
+    Workbook wb = Workbook::create();
+    wb.set_excel_profile(mac_365_ja_jp_profile());
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(0U, 0U, 0U, text)));
+    const Value v = EvalSourceIn(fn, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_text()) << fn;
+    const std::string expected = std::string(fn) == "=ASC(A1)" ? std::string(
+                                                                     "A\xED\xA0\xBD"
+                                                                     "a\xED\xB8\x80")
+                                                               : std::string(
+                                                                     "\xEF\xBC\xA1\xED\xA0\xBD"
+                                                                     "\xEF\xBD\x81\xED\xB8\x80");
+    EXPECT_EQ(std::string(v.as_text()), expected) << fn;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Registry pin: all three names are registered.
 // ---------------------------------------------------------------------------

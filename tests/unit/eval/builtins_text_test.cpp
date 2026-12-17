@@ -49,6 +49,30 @@ Value EvalWithProfile(std::string_view src, ExcelProfile profile) {
   return EvalSourceIn(src, wb, wb.sheet(0));
 }
 
+// A lone surrogate (as a file can store one) passes through the case,
+// TRIM, CLEAN and SUBSTITUTE functions unchanged, as in Mac Excel.
+TEST(BuiltinsTextSurrogate, LoneSurrogatesPassThroughTextFunctions) {
+  const std::string text = std::string("ab\xED\xA0\xBD") + " cd\xED\xB8\x80";
+  const struct {
+    const char* formula;
+    std::string expected;
+  } cases[] = {
+      {"=UPPER(A1)", std::string("AB\xED\xA0\xBD") + " CD\xED\xB8\x80"},
+      {"=LOWER(A1)", std::string("ab\xED\xA0\xBD") + " cd\xED\xB8\x80"},
+      {"=PROPER(A1)", std::string("Ab\xED\xA0\xBD") + " Cd\xED\xB8\x80"},
+      {"=TRIM(A1)", text},
+      {"=CLEAN(A1)", text},
+      {"=SUBSTITUTE(A1,\"a\",\"b\")", std::string("bb\xED\xA0\xBD") + " cd\xED\xB8\x80"},
+  };
+  for (const auto& c : cases) {
+    Workbook wb = Workbook::create();
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(0U, 0U, 0U, text)));
+    const Value v = EvalSourceIn(c.formula, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_text()) << c.formula;
+    EXPECT_EQ(std::string(v.as_text()), c.expected) << c.formula;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // UPPER
 // ---------------------------------------------------------------------------
