@@ -46,6 +46,7 @@
 #include "utils/error.h"
 #include "utils/expected.h"
 #include "utils/status_macros.h"
+#include "utils/strings.h"
 #include "utils/text_ops.h"
 #include "value.h"
 #include "workbook.h"
@@ -347,6 +348,60 @@ Value eval_formulatext_lazy(const parser::AstNode& call, Arena& arena, const Fun
   return map_reference_rect(target, arena, [&](std::uint32_t row, std::uint32_t col) {
     return formula_text_at(sheet, row, col, arena, ctx);
   });
+}
+
+namespace {
+
+// INFO of one `type_text`; `directory` is Excel's current directory when the book's location gives it.
+Value info_of(const Value& type_text, const std::optional<std::string>& directory, Arena& arena) {
+  if (type_text.is_error()) {
+    return type_text;
+  }
+  // A number coerces to its text ("5"), which names no info_type.
+  auto text = coerce_to_text(type_text);
+  if (!text) {
+    return Value::error(text.error());
+  }
+  const std::string_view key = text.value();
+  if (strings::case_insensitive_eq(key, "directory")) {
+    if (!directory) {
+      return Value::text("/");
+    }
+    std::string with_slash = *directory;
+    with_slash.push_back('/');
+    return Value::text(arena.intern(with_slash));
+  }
+  if (strings::case_insensitive_eq(key, "numfile")) {
+    // The single bound workbook counts as one open file.
+    return Value::number(1.0);
+  }
+  if (strings::case_insensitive_eq(key, "osversion")) {
+    return Value::text("Formulon");
+  }
+  if (strings::case_insensitive_eq(key, "recalc")) {
+    return Value::text("Automatic");
+  }
+  if (strings::case_insensitive_eq(key, "release")) {
+    return Value::text("Formulon 0.1");
+  }
+  if (strings::case_insensitive_eq(key, "system")) {
+    return Value::text("pcdos");
+  }
+  return Value::error(ErrorCode::Value);
+}
+
+}  // namespace
+
+Value eval_info_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
+                     const EvalContext& ctx) {
+  const Workbook* workbook = ctx.workbook();
+  const std::optional<std::string> directory =
+      workbook != nullptr ? app_current_directory(workbook->location()) : std::nullopt;
+  const Value arg = eval_node(call.as_call_arg(0), arena, registry, ctx);
+  if (arg.is_array()) {
+    return map_array_with(*arg.as_array(), [&](const Value& v) { return info_of(v, directory, arena); }, arena);
+  }
+  return info_of(arg, directory, arena);
 }
 
 Value eval_n_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx) {

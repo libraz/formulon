@@ -168,6 +168,12 @@ struct WorkbookLocation {
   bool operator!=(const WorkbookLocation& other) const { return !(*this == other); }
 };
 
+/// Excel's current directory for a book at `location`: the sandbox `<Data>/Documents` of the Mac Excel container
+/// (`.../Library/Containers/com.microsoft.Excel/Data`) the book's folder lies in, with no trailing separator; empty
+/// when the folder is unknown or outside that container. `INFO("directory")` reports it and a quoted sheet span
+/// before a name (`'S1:S2'!nm`) links into it.
+std::optional<std::string> app_current_directory(const std::optional<WorkbookLocation>& location);
+
 /// How `Workbook::project_pivot` answers a report range that an occupant covers or that overflows the sheet.
 enum class ReportPlacement : std::uint8_t {
   kBlock,   ///< An edit of an existing report: occupants or the sheet edge block it.

@@ -507,6 +507,17 @@ void Workbook::bind_external_books_unlocked(std::string_view formula) {
   }
 }
 
+namespace {
+
+// True when `node`, a reference into another book qualified by `sheet`, is a book-scope name (`[book]!nm`), not a
+// table of that book.
+bool IsBookScopeName(const parser::AstNode& node, std::string_view sheet) {
+  return node.kind() == parser::NodeKind::ExternalRef && sheet.empty() && !node.as_external_ref_name().empty() &&
+         node.as_external_ref_structured().empty();
+}
+
+}  // namespace
+
 void Workbook::bind_external_books_unlocked(const parser::AstNode& root) {
   const std::string main_root = MainRoot(*this);
   std::vector<const parser::AstNode*> pending{&root};
@@ -584,6 +595,15 @@ void Workbook::bind_external_books_unlocked(const parser::AstNode& root) {
       // target is percent-encoded as Excel saves it.
       created.target_path_missing = path.empty() && !parser::detail::HasWorkbookExtension(book);
       created.target = created.target_path_missing ? parser::percent_encode_target(book) : TargetForNewLink(path, book);
+      // Mac Excel takes a sheet span (`'S1:S2'!nm`) as a file of that name in its current directory. Windows is an
+      // estimate: the span stays a source it could not locate.
+      if (created.target_path_missing && excel_profile().host == ExcelHost::kMac365 &&
+          book.find(':') != std::string_view::npos && IsBookScopeName(*node, sheet)) {
+        const std::optional<std::string> documents = app_current_directory(location());
+        created.target_path_missing = false;
+        // With no container folder, the target as measured for a book saved at the container root (an estimate).
+        created.target = TargetForNewLink(documents ? *documents + "/" : std::string("Documents/"), book);
+      }
       created.created = true;
       external_links_.push_back(std::move(created));
       rec = &external_links_.back();
@@ -599,8 +619,9 @@ void Workbook::bind_external_books_unlocked(const parser::AstNode& root) {
     // body at book scope. A table there (`[1]!Tbl[v]`) lists neither.
     const std::string_view name =
         node->kind() == parser::NodeKind::ExternalRef ? node->as_external_ref_name() : std::string_view{};
-    const bool unlocated_name =
-        rec->target_path_missing && sheet.empty() && !name.empty() && node->as_external_ref_structured().empty();
+    const bool path_link = !rec->target_path_missing && path.empty() && excel_profile().host == ExcelHost::kMac365 &&
+                           book.find(':') != std::string_view::npos && !parser::detail::HasWorkbookExtension(book);
+    const bool unlocated_name = (rec->target_path_missing || path_link) && IsBookScopeName(*node, sheet);
     if (unlocated_name && rec->book.find_name(name) == nullptr) {
       ExternalBookName declared;
       declared.name = std::string(name);
@@ -608,7 +629,9 @@ void Workbook::bind_external_books_unlocked(const parser::AstNode& root) {
       rec->book.names.push_back(std::move(declared));
       rec->body_stale = rec->body_stale || !rec->part_path.empty();
     }
-    for (const std::string_view named : {unlocated_name ? book : sheet, sheet_end}) {
+    // A path link lists the span's last sheet.
+    const std::string_view listed = path_link ? book.substr(book.rfind(':') + 1U) : book;
+    for (const std::string_view named : {unlocated_name ? listed : sheet, sheet_end}) {
       if (named.empty() || rec->book.sheet_index(named) != ExternalBook::kNoSheet) {
         continue;
       }

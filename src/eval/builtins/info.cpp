@@ -15,8 +15,6 @@
 #include <cmath>
 #include <cstdint>
 #include <optional>
-#include <string>
-#include <string_view>
 
 #include "eval/builtins/numeric_helpers.h"
 #include "eval/builtins/registration_helpers.h"
@@ -26,7 +24,6 @@
 #include "utils/arena.h"
 #include "utils/expected.h"
 #include "utils/status_macros.h"
-#include "utils/strings.h"
 #include "value.h"
 
 namespace formulon {
@@ -176,67 +173,14 @@ Value ErrorType(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
   return Value::error(ErrorCode::NA);
 }
 
-// --- INFO(type_text) ----------------------------------------------------
-//
-// Returns a string describing aspects of the runtime environment. Excel's
-// real implementation probes the host OS, filesystem, and calc settings;
-// Formulon is deliberately host-agnostic (it runs embedded in WASM /
-// Python / CLI), so we return fixed, build-time-stable strings that are
-// correct for "a hypothetical calc-only sandbox".
-//
-// Divergence note: ja-JP Mac Excel 365 returns "mac" for INFO("system");
-// Formulon returns "pcdos" for all hosts. This matches Excel's historical
-// fallback on platforms without OS introspection and keeps results
-// reproducible across our build targets. The "directory", "numfile",
-// "osversion" values are similarly stubbed - the oracle corpus
-// intentionally skips INFO for this reason.
-//
-// `type_text` is compared ASCII-case-insensitively. Any unsupported
-// type_text - including a numeric argument or a non-text coercion - surfaces
-// as `#VALUE!`.
-
-Value Info(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
-  // INFO only accepts Text (and Blank -> ""); numeric / bool arguments
-  // surface as `#VALUE!` after the case-insensitive lookup fails. We
-  // still route through `coerce_to_text` to keep the contract uniform,
-  // but a Number coerces to its textual form ("5", "3.14", ...) which is
-  // never a valid info_type and therefore falls through to the #VALUE!
-  // default.
-  auto text = coerce_to_text(args[0]);
-  if (!text) {
-    return Value::error(text.error());
-  }
-  const std::string_view key = text.value();
-  std::string_view result;
-  if (strings::case_insensitive_eq(key, "directory")) {
-    result = "/";
-  } else if (strings::case_insensitive_eq(key, "numfile")) {
-    // The single bound workbook counts as one open file.
-    return Value::number(1.0);
-  } else if (strings::case_insensitive_eq(key, "osversion")) {
-    result = "Formulon";
-  } else if (strings::case_insensitive_eq(key, "recalc")) {
-    result = "Automatic";
-  } else if (strings::case_insensitive_eq(key, "release")) {
-    result = "Formulon 0.1";
-  } else if (strings::case_insensitive_eq(key, "system")) {
-    // Excel's conventional fallback on hosts without OS introspection.
-    // Mac Excel ja-JP returns "mac"; we diverge intentionally (see note
-    // above).
-    result = "pcdos";
-  } else {
-    return Value::error(ErrorCode::Value);
-  }
-  return Value::text(arena.intern(result));
-}
-
 }  // namespace
 
 void register_info_builtins(FunctionRegistry& registry) {
   // The IS* family must inspect error-typed arguments verbatim, so each
   // entry clears `propagate_errors` to opt out of the dispatcher's default
   // left-most-error short-circuit. `N` and `T`, which read a reference
-  // argument's first cell, are lazy (`eval_n_lazy` / `eval_t_lazy`).
+  // argument's first cell, are lazy (`eval_n_lazy` / `eval_t_lazy`), as is
+  // `INFO`, which reads the book's location (`eval_info_lazy`).
   static constexpr builtins_detail::BuiltinRegistration functions[] = {
       {"ISNUMBER", 1u, 1u, &IsNumber, false},
       {"ISTEXT", 1u, 1u, &IsText, false},
@@ -251,7 +195,6 @@ void register_info_builtins(FunctionRegistry& registry) {
       builtins_detail::grid_per_value(builtins_detail::analysis_toolpak({"ISODD", 1u, 1u, &IsOdd})),
       {"ISNONTEXT", 1u, 1u, &IsNonText, false},
       {"ERROR.TYPE", 1u, 1u, &ErrorType, false},
-      {"INFO", 1u, 1u, &Info},
   };
   builtins_detail::register_builtin_functions(registry, functions, sizeof(functions) / sizeof(functions[0]));
   // ROWS / COLUMNS / ROW / COLUMN are routed through the lazy dispatch

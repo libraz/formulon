@@ -88,6 +88,25 @@ Expected<void, Error> check_sheet_index(std::size_t sheet_index, std::size_t she
   return Expected<void, Error>::Ok();
 }
 
+// The Mac Excel sandbox root a book folder may lie under.
+constexpr std::string_view kMacExcelContainerData = "/Library/Containers/com.microsoft.Excel/Data";
+
+std::optional<std::string> app_current_directory(const std::optional<WorkbookLocation>& location) {
+  if (!location || !location->directory) {
+    return std::nullopt;
+  }
+  const std::string& folder = *location->directory;
+  const std::size_t at = folder.find(kMacExcelContainerData);
+  if (at == std::string::npos) {
+    return std::nullopt;
+  }
+  const std::size_t end = at + kMacExcelContainerData.size();
+  if (end != folder.size() && folder[end] != '/') {
+    return std::nullopt;
+  }
+  return folder.substr(0, end) + "/Documents";
+}
+
 Workbook::Workbook()
     : engine_(std::make_unique<eval::RecalcEngine>()),
       host_functions_(std::make_unique<eval::HostFunctionTable>()),

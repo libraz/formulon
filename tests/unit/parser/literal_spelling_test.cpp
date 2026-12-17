@@ -693,6 +693,17 @@ TEST(OrderSheetSpans, KeepsEverythingElseVerbatim) {
   EXPECT_EQ(OrderSpans("=SUM( C:A!A1 )"), "=SUM( A:C!A1 )");
 }
 
+// result13.json: Mac Excel links `'Sheet1:Sheet2'!nm` and `'a:b:c'!nm` (X4, X6) to a file named by the span, and stores
+// `'A b:Cd':Sheet2!nm` (X2) as a name ranged with `Sheet2!nm`; `'Host:Nope'!A1` is a 3-D reference.
+TEST(BindQuotedSpanNames, AQuotedSpanBeforeANameBecomesABookQualifier) {
+  EXPECT_EQ(bind_quoted_span_names("=SUM('Sheet1:Sheet2'!nm)"), "=SUM('[Sheet1:Sheet2]'!nm)");
+  EXPECT_EQ(bind_quoted_span_names("=SUM('a:b:c'!nm)"), "=SUM('[a:b:c]'!nm)");
+  for (const char* text :
+       {"=SUM('A b:Cd':Sheet2!nm)", "=SUM('Host:Nope'!A1)", "=SUM('[Sheet1:Sheet2]'!nm)", "=\"'S1:S2'!nm\""}) {
+    EXPECT_EQ(bind_quoted_span_names(text), text);
+  }
+}
+
 }  // namespace
 }  // namespace parser
 }  // namespace formulon

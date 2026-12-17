@@ -1,19 +1,23 @@
 //
 // Tests for the INFO(type_text) environment-string function. Formulon
-// intentionally returns host-agnostic, build-time-stable strings (see the
-// divergence note in `src/eval/builtins/info.cpp`), so there is no oracle
+// returns host-agnostic, build-time-stable strings except for "directory"
+// (see `eval_info_lazy` in `src/eval/info_lazy.h`), so there is no oracle
 // corpus for INFO - these unit tests are the only contract.
 
+#include <string>
 #include <string_view>
 
 #include "eval/function_registry.h"
+#include "eval/recalc_engine.h"
 #include "eval/tree_walker.h"
+#include "eval/tree_walker_lazy_table.h"
 #include "gtest/gtest.h"
 #include "parser/ast.h"
 #include "parser/parser.h"
 #include "util/test_eval_helpers.h"
 #include "utils/arena.h"
 #include "value.h"
+#include "workbook.h"
 
 namespace formulon {
 namespace eval {
@@ -21,8 +25,8 @@ namespace {
 
 using formulon::test::EvalSource;
 
-TEST(BuiltinsInfoRegistry, InfoIsRegistered) {
-  EXPECT_NE(default_registry().lookup("INFO"), nullptr);
+TEST(BuiltinsInfoRegistry, InfoIsLazy) {
+  EXPECT_NE(find_lazy_entry("INFO"), nullptr);
 }
 
 TEST(BuiltinsInfoExtra, Directory) {
@@ -57,7 +61,7 @@ TEST(BuiltinsInfoExtra, Release) {
 
 TEST(BuiltinsInfoExtra, SystemIsPcdos) {
   // Formulon always returns "pcdos"; Mac Excel ja-JP would return "mac".
-  // See the divergence note in `src/eval/builtins/info.cpp`.
+  // See `eval_info_lazy` in `src/eval/info_lazy.h`.
   const Value v = EvalSource("=INFO(\"system\")");
   ASSERT_TRUE(v.is_text());
   EXPECT_EQ(v.as_text(), "pcdos");
@@ -73,6 +77,29 @@ TEST(BuiltinsInfoExtra, UnknownKeyIsValueError) {
   const Value v = EvalSource("=INFO(\"unknown\")");
   ASSERT_TRUE(v.is_error());
   EXPECT_EQ(v.as_error(), ErrorCode::Value);
+}
+
+// backup/probes/bookloc-2026-11-11: Excel's current directory is the sandbox `.../Data/Documents/` of the
+// container the book is saved in, not the book's folder.
+TEST(BuiltinsInfoExtra, DirectoryIsTheContainerDocumentsFolder) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_location(WorkbookLocation{
+      std::string("/Users/u/Library/Containers/com.microsoft.Excel/Data/loc_probe/a b"), "Book.xlsx"})));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 0, 0, "=INFO(\"directory\")")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  const Value v = wb.sheet(0).cell_at(0, 0)->cached_value;
+  ASSERT_TRUE(v.is_text());
+  EXPECT_EQ(v.as_text(), "/Users/u/Library/Containers/com.microsoft.Excel/Data/Documents/");
+}
+
+TEST(BuiltinsInfoExtra, DirectoryOutsideTheContainerIsTheRoot) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_location(WorkbookLocation{std::string("/srv/books"), "Book.xlsx"})));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 0, 0, "=INFO(\"directory\")")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  const Value v = wb.sheet(0).cell_at(0, 0)->cached_value;
+  ASSERT_TRUE(v.is_text());
+  EXPECT_EQ(v.as_text(), "/");
 }
 
 TEST(BuiltinsInfoExtra, NumericArgIsValueError) {

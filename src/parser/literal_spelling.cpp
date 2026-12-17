@@ -560,6 +560,26 @@ std::string bind_unknown_qualifiers(std::string_view formula, const UnknownQuali
   return walk.finish();
 }
 
+std::string bind_quoted_span_names(std::string_view formula) {
+  TokenWalk walk(formula);
+  const std::vector<Token>& tokens = walk.tokens;
+  while (walk.advance()) {
+    const std::size_t i = walk.i;
+    const Token& token = tokens[i];
+    if (walk.brackets > 0 || token.kind != TokenKind::SheetName || token.text.find(':') == std::string_view::npos ||
+        token.text.find_first_of("[/\\") != std::string_view::npos || !touches(tokens, i, i + 1) ||
+        tokens[i + 1].kind != TokenKind::Bang || qualified_tail(tokens, i + 1) != QualifiedTail::kName ||
+        (i > 0 && tokens[i - 1].kind == TokenKind::Colon && touches(tokens, i - 1, i)) ||
+        is_range_operand(tokens, i + 1) || (touches(tokens, i + 2, i + 3) && tokens[i + 3].kind == TokenKind::Hash)) {
+      continue;
+    }
+    std::string spelled;
+    append_link_qualifier(token.text, {}, spelled);
+    walk.splice(walk.begin_of(token), walk.end_of(token), spelled);
+  }
+  return walk.finish();
+}
+
 namespace {
 
 bool EntryIsLocalSheet(const void* ctx, std::string_view typed) {

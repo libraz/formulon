@@ -46,6 +46,16 @@ Value eval_isformula_lazy(const parser::AstNode& call, Arena& arena, const Funct
 Value eval_formulatext_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                             const EvalContext& ctx);
 
+/// `INFO(type_text)` — a description of the environment. Formulon answers
+/// host-agnostic fixed strings ("pcdos" for "system" where Mac Excel says
+/// "mac"; "osversion", "release" and "recalc" are fixed too), except
+/// "directory": Excel's current directory with a trailing `/`
+/// (`app_current_directory`) when the book's location gives it, else "/".
+/// "numfile" is 1. Any other `type_text`, a number included, is `#VALUE!`;
+/// an array argument is answered element by element.
+Value eval_info_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
+                     const EvalContext& ctx);
+
 /// `N(value)` — the value as a number: a number unchanged, TRUE / FALSE as
 /// 1 / 0, an error propagated, text and blank as 0. A reference argument
 /// (a cell, a range, an intersection, a name or a reference-returning call)

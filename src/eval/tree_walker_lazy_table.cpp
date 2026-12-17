@@ -254,6 +254,7 @@ constexpr LazyEntry kLazyDispatch[] = {
                   ParamSet::kFourthOn),
     lifting({"INDIRECT", &eval_indirect_lazy, LazyResultShape::kArray, 1U, 2U, RefResult::kBuilds, ParamSet::kNone},
             ParamSet::kAll),
+    value_lifting({"INFO", &eval_info_lazy, LazyResultShape::kScalar, 1U, 1U}, ParamSet::kFirst),
     {"INTERCEPT", &eval_intercept_lazy, LazyResultShape::kScalar, 2U, 2U},
     {"INTRATE", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 4U, 5U},
     // ISFORMULA / ISREF inspect the un-evaluated AST of their argument;

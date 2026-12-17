@@ -541,8 +541,9 @@ EntryResult enter_outside_cell(const Workbook& book, EnteredSpellings& spellings
     *failure = whole_text_failure(ParseErrorCode::EntryParamShapedName, formula);
     return EntryResult::kRefused;
   }
+  const std::string bound = parser::bind_quoted_span_names(formula);
   PreparedFormula parsed;
-  if (parse_entered_formula(formula, formula, &parsed, failure, parse) == nullptr) {
+  if (parse_entered_formula(formula, bound, &parsed, failure, parse) == nullptr) {
     return EntryResult::kRefused;
   }
   *stored = spell_entered_names_in(book, spellings, Workbook::kNoSheet, parsed.text);
@@ -597,7 +598,7 @@ EntryResult enter_cell_formula(const Workbook& book, EnteredSpellings& spellings
     *failure = *refused;
     return EntryResult::kRefused;
   }
-  const std::string bound = book.bind_entered_structured_refs(formula, sheet, row, col);
+  const std::string bound = parser::bind_quoted_span_names(book.bind_entered_structured_refs(formula, sheet, row, col));
   if (has_entered_cell_shaped_param(bound)) {
     *failure = whole_text_failure(ParseErrorCode::EntryParamShapedName, formula);
     return EntryResult::kRefused;

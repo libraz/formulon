@@ -202,6 +202,7 @@ TEST(LazyTableColumns, LiftedSlotsAreTheDeclaredOnes) {
       {"DSUM", kDatabaseScalars, kDatabaseArrays},
       {"DVAR", kDatabaseScalars, kDatabaseArrays},
       {"DVARP", kDatabaseScalars, kDatabaseArrays},
+      {"INFO", {"\"system\""}, {"{\"system\",\"recalc\"}"}},
       {"IRR", {"{-10,6,6}", "0.1"}, {"{-10,6,6}", "{0.1,0.2}"}},
       {"MAXIFS", kIfsScalars, kIfsArrays},
       {"MINIFS", kIfsScalars, kIfsArrays},

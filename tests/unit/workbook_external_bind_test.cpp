@@ -18,6 +18,8 @@
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
+#include "io/xlsb/reader.h"
+#include "io/xlsb/writer.h"
 #include "parser/ast_format.h"
 #include "sheet.h"
 #include "sheet_passthrough.h"
@@ -923,6 +925,144 @@ TEST(WorkbookExternalBind, IngestOrdersASpanByTheLinkList) {
   wb.add_sheet("Z");
   wb.add_sheet("X");
   EXPECT_EQ(wb.ingest_stored_formula("=SUM(X:Z!A1)", Workbook::FormulaSource::kEntered), "=SUM(X:Z!A1)");
+}
+
+// ---------------------------------------------------------------------------
+// A quoted sheet span before a name links a file in Mac Excel's current directory
+// ---------------------------------------------------------------------------
+
+// Mac Excel 365 ja-JP, result13.json (backup probe ce-pathlink-2026-12-17): a book in the container's Data folder
+// defined pbody `'Sheet1:Sheet2'!nm`, then took `SUM('Sheet1:Sheet2'!nm)`, `SUM('sheet1:sheet2'!nm)` and
+// `SUM('a:b:c'!nm)` (X4..X6), all #NAME?; a book in `Data/Documents/ce_p13_sub` took X4's formula alone.
+constexpr const char* kContainerData = "/Users/u/Library/Containers/com.microsoft.Excel/Data";
+
+Workbook SpanBookAt(ExcelProfile profile, const std::string& directory) {
+  Workbook wb = Workbook::create_empty();
+  wb.set_excel_profile(profile);
+  wb.add_sheet("Sheet1");
+  wb.add_sheet("Sheet2");
+  WorkbookLocation location;
+  location.directory = directory;
+  location.file_name = "Book.xlsx";
+  EXPECT_TRUE(static_cast<bool>(wb.set_location(location)));
+  EXPECT_TRUE(static_cast<bool>(wb.set_defined_name("nm", "Sheet1!$A$1")));
+  return wb;
+}
+
+// The `<externalBook>` element of link part `n`, or of its rels the relationships.
+std::string LinkPartSlice(const std::vector<std::uint8_t>& package, int n, bool rels) {
+  const std::string part = rels ? "xl/externalLinks/_rels/externalLink" + std::to_string(n) + ".xml.rels"
+                                : "xl/externalLinks/externalLink" + std::to_string(n) + ".xml";
+  std::string xml;
+  if (!test::extract_part(test::span_of(package), part, &xml)) {
+    return "no " + part;
+  }
+  const std::size_t from = xml.find(rels ? "<Relationship " : "<externalBook");
+  const std::size_t to = xml.find(rels ? "</Relationships>" : "</externalBook>");
+  if (from == std::string::npos || to == std::string::npos) {
+    return xml;
+  }
+  // Whitespace between elements carries nothing.
+  std::string out;
+  for (std::size_t i = from; i < to; ++i) {
+    if (xml[i] == '>') {
+      out.push_back('>');
+      while (i + 1U < to && std::string_view(" \t\r\n").find(xml[i + 1U]) != std::string_view::npos) {
+        ++i;
+      }
+      continue;
+    }
+    out.push_back(xml[i]);
+  }
+  return out;
+}
+
+constexpr const char* kLinkPathType =
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/externalLinkPath";
+
+std::string LinkRel(const char* id, const std::string& target) {
+  return std::string("<Relationship Id=\"") + id + "\" Type=\"" + kLinkPathType + "\" Target=\"" + target +
+         "\" TargetMode=\"External\"/>";
+}
+
+std::string UnlocatedBook(const char* sheet, const char* alternate = "") {
+  return std::string(
+             "<externalBook xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" "
+             "r:id=\"rId1\">") +
+         alternate + "<sheetNames><sheetName val=\"" + sheet +
+         "\"/></sheetNames><definedNames><definedName name=\"nm\"/></definedNames><sheetDataSet><sheetData "
+         "sheetId=\"0\" refreshError=\"1\"/></sheetDataSet>";
+}
+
+TEST(WorkbookSpanPathLink, AMacBookLinksTheSpanInItsDocumentsFolder) {
+  Workbook wb = SpanBookAt(mac_365_ja_jp_profile(), kContainerData);
+  eval::EnteredSpellings calls;
+  std::string body;
+  parser::ParseFailure failure;
+  ASSERT_EQ(eval::enter_name_body(wb, calls, "='Sheet1:Sheet2'!nm", &body, &failure), eval::EntryResult::kStored);
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("pbody", body)));
+  Enter(wb, 0, 0, "=SUM('Sheet1:Sheet2'!nm)");
+  Enter(wb, 1, 0, "=SUM('sheet1:sheet2'!nm)");
+  Enter(wb, 2, 0, "=SUM('a:b:c'!nm)");
+  ASSERT_EQ(wb.external_links().size(), 2U);
+  const ExternalLinkRecord& span = wb.external_links()[0];
+  EXPECT_FALSE(span.target_path_missing);
+  EXPECT_EQ(span.target, std::string(kContainerData) + "/Documents/Sheet1:Sheet2");
+  EXPECT_EQ(span.book.sheet_names, std::vector<std::string>{"Sheet2"});
+  ASSERT_EQ(span.book.names.size(), 1U);
+  EXPECT_FALSE(span.book.names[0].exists);
+  EXPECT_EQ(wb.external_links()[1].book.sheet_names, std::vector<std::string>{"c"});
+
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  for (std::uint32_t row = 0; row < 3U; ++row) {
+    EXPECT_EQ(wb.sheet(0).cell_at(row, 0U)->cached_value, Value::error(ErrorCode::Name)) << row;
+  }
+  const auto saved = io::write_ooxml(wb);
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  EXPECT_EQ(StoredFormulasAndLinks(saved.value()),
+            (std::vector<std::string>{"f: SUM([1]!nm)", "f: SUM([1]!nm)", "f: SUM([2]!nm)", "name: Sheet1!$A$1",
+                                      "name: [1]!nm", "link 1: Sheet2", "link 2: c"}));
+  EXPECT_EQ(LinkPartSlice(saved.value(), 1, false), UnlocatedBook("Sheet2"));
+  EXPECT_EQ(LinkPartSlice(saved.value(), 2, false), UnlocatedBook("c"));
+  EXPECT_EQ(LinkPartSlice(saved.value(), 1, true), LinkRel("rId1", "Documents/Sheet1:Sheet2"));
+  EXPECT_EQ(LinkPartSlice(saved.value(), 2, true), LinkRel("rId1", "Documents/a:b:c"));
+}
+
+TEST(WorkbookSpanPathLink, ABookBelowTheDocumentsFolderAddsARelativeUrl) {
+  const std::string documents = std::string(kContainerData) + "/Documents";
+  Workbook wb = SpanBookAt(mac_365_ja_jp_profile(), documents + "/ce_p13_sub");
+  Enter(wb, 0, 0, "=SUM('Sheet1:Sheet2'!nm)");
+  const auto saved = io::write_ooxml(wb);
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  EXPECT_EQ(LinkPartSlice(saved.value(), 1, false),
+            UnlocatedBook("Sheet2", "<xxl21:alternateUrls><xxl21:relativeUrl r:id=\"rId2\"/></xxl21:alternateUrls>"));
+  EXPECT_EQ(LinkPartSlice(saved.value(), 1, true),
+            LinkRel("rId2", "../Sheet1:Sheet2") + LinkRel("rId1", documents + "/Sheet1:Sheet2"));
+}
+
+TEST(WorkbookSpanPathLink, TheLinkSurvivesAnXlsbRoundTrip) {
+  Workbook wb = SpanBookAt(mac_365_ja_jp_profile(), kContainerData);
+  Enter(wb, 0, 0, "=SUM('Sheet1:Sheet2'!nm)");
+  const auto bytes = io::xlsb::write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+  auto read = io::xlsb::read_xlsb(test::span_of(bytes.value()));
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  const Workbook& reloaded = read.value().workbook;
+  ASSERT_EQ(reloaded.external_links().size(), 1U);
+  const ExternalLinkRecord& link = reloaded.external_links()[0];
+  EXPECT_FALSE(link.target_path_missing);
+  EXPECT_EQ(link.target, "Documents/Sheet1:Sheet2");
+  EXPECT_EQ(link.book.sheet_names, std::vector<std::string>{"Sheet2"});
+  ASSERT_EQ(link.book.names.size(), 1U);
+  EXPECT_EQ(link.book.names[0].name, "nm");
+}
+
+// Windows is an estimate: the span stays a source Excel could not locate.
+TEST(WorkbookSpanPathLink, AWindowsBookKeepsAPathMissingLink) {
+  Workbook wb = SpanBookAt(win_365_ja_jp_profile(), "C:\\books");
+  Enter(wb, 0, 0, "=SUM('Sheet1:Sheet2'!nm)");
+  ASSERT_EQ(wb.external_links().size(), 1U);
+  ExpectPathMissingLink(wb.external_links()[0], "Sheet1:Sheet2", {"Sheet1:Sheet2"});
 }
 
 }  // namespace
