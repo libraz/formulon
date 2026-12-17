@@ -89,12 +89,62 @@ jobs:
       - name: Source-only checks
         run: make checks
 
+  # Docs-only short path: when everything since the base changes only docs/**
+  # and Markdown outside src/, tests/ and tools/, the WASM and native jobs are
+  # skipped. format always runs, and its `make checks` covers every checker that
+  # reads the READMEs, CHANGELOG and docs. The base of a push is the last green
+  # develop-ci run on the branch, not the previous push, so a docs push never
+  # turns a red code push green. Anything else, or an unknown base, runs all.
+  changes:
+    name: changed paths
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Classify the diff
+        id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          code=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            BASE=$PR_BASE
+          elif [ "$GITHUB_EVENT_NAME" = push ]; then
+            BASE=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow develop-ci.yml \
+              --branch "$GITHUB_REF_NAME" --event push --status success --limit 1 \
+              --json headSha --jq '.[0].headSha // ""' || true)
+          else
+            BASE=
+          fi
+          if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            files=$(git diff --name-only "$BASE" HEAD)
+            if [ -n "$files" ] \
+                && [ "$(grep -cvE '^docs/|\.md$' <<<"$files")" = 0 ] \
+                && [ "$(grep -cE '^(src|tests|tools)/' <<<"$files")" = 0 ]; then
+              code=false
+            fi
+          fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
   wasm:
     name: WASM
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     uses: ./.github/workflows/wasm.yml
 
   native-fast:
     name: Build and fast test (native, Linux)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     # A cold compiler cache costs a full Debug build (about half an hour
     # on the 2-core runner) on top of the fast tier (about half an hour),
