@@ -32,8 +32,10 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
+#include "cell.h"
 #include "cf/cf_types.h"
 #include "defined_name.h"
 #include "eval/function_registry.h"
@@ -752,7 +754,8 @@ TEST(StructuralEditMatrix, ShiftCellFollowsTheEditRule) {
 
 // An edit that moves a defined name re-indexes the whole book: every formula,
 // moved or not and on any sheet, is evaluated by the next recalc.
-TEST(StructuralEditMatrix, NameShiftingEditEvaluatesEveryFormulaNext) {
+// Only the name's readers and the moved formula recompute: C1 reads Rate, B6 moved and reads it.
+TEST(StructuralEditMatrix, NameShiftingEditEvaluatesTheNameReadersNext) {
   Workbook wb = Workbook::create();
   const std::size_t other = wb.add_sheet("Sheet2");
   for (std::uint32_t row = 0; row < 6U; ++row) {
@@ -768,7 +771,7 @@ TEST(StructuralEditMatrix, NameShiftingEditEvaluatesEveryFormulaNext) {
   ASSERT_TRUE(static_cast<bool>(wb.insert_rows(0, 2, 1)));
   auto stats = wb.recalc(eval::default_registry());
   ASSERT_TRUE(static_cast<bool>(stats));
-  EXPECT_EQ(stats.value().cells_evaluated, 4U);
+  EXPECT_EQ(stats.value().cells_evaluated, 2U);
   EXPECT_EQ(wb.sheet(0).cell_at(0, 2)->cached_value.as_number(), 5.0);
   EXPECT_EQ(wb.sheet(0).cell_at(6, 1)->formula_text, "=Rate+A7");
   EXPECT_EQ(wb.sheet(0).cell_at(6, 1)->cached_value.as_number(), 11.0);
@@ -776,7 +779,7 @@ TEST(StructuralEditMatrix, NameShiftingEditEvaluatesEveryFormulaNext) {
   ASSERT_TRUE(static_cast<bool>(wb.delete_rows(0, 2, 1)));
   stats = wb.recalc(eval::default_registry());
   ASSERT_TRUE(static_cast<bool>(stats));
-  EXPECT_EQ(stats.value().cells_evaluated, 4U);
+  EXPECT_EQ(stats.value().cells_evaluated, 2U);
   EXPECT_EQ(wb.sheet(0).cell_at(5, 1)->formula_text, "=Rate+A6");
   EXPECT_EQ(wb.sheet(0).cell_at(5, 1)->cached_value.as_number(), 11.0);
   EXPECT_EQ(wb.sheet(0).cell_at(0, 1)->cached_value.as_number(), 2.0);
@@ -814,6 +817,139 @@ TEST(StructuralEditMatrix, NameShiftingEditCarriesHostTouches) {
   ASSERT_TRUE(static_cast<bool>(wb.insert_rows(0, 2, 1)));
   EXPECT_TRUE(wb.host_tokens().capture_touches(before).empty());
   EXPECT_EQ(wb.host_tokens().capture_touches(eval::CellNodeId{0U, 6U, 1U}), touches);
+}
+
+// Every cell's cached value after the caller's recalc equals what a full recalc then produces.
+void ExpectValuesMatchFullRecalc(Workbook& wb) {
+  std::vector<std::vector<std::pair<CellAddress, Value>>> before(wb.sheet_count());
+  for (std::size_t s = 0; s < wb.sheet_count(); ++s) {
+    for (const auto& [row, cells] : wb.sheet(s).rows()) {
+      for (const auto& [col, cell] : cells) {
+        before[s].emplace_back(CellAddress{row, static_cast<std::uint32_t>(col)}, cell.cached_value);
+      }
+    }
+  }
+  ASSERT_TRUE(static_cast<bool>(wb.recalc_full(eval::default_registry())));
+  for (std::size_t s = 0; s < wb.sheet_count(); ++s) {
+    for (const auto& [address, value] : before[s]) {
+      const Cell* cell = wb.sheet(s).cell_at(address.row, address.col);
+      ASSERT_NE(cell, nullptr);
+      EXPECT_TRUE(cell->cached_value == value) << "sheet " << s << " row " << address.row << " col " << address.col;
+    }
+  }
+}
+
+// Rate = Sheet1!$A$5 over A1:A6 = 1..6, so an insert above row 5 moves its target to $A$6.
+Workbook MakeRateWorkbook() {
+  Workbook wb = Workbook::create();
+  wb.add_sheet("Sheet2");
+  for (std::uint32_t row = 0; row < 6U; ++row) {
+    EXPECT_TRUE(static_cast<bool>(wb.set_cell_value(0, row, 0, Value::number(row + 1.0))));
+  }
+  wb.set_defined_names({DefinedName{"Rate", "Sheet1!$A$5", -1, false, ""}});
+  return wb;
+}
+
+// A workbook name with a sheet-unqualified body keeps its text through the edit, yet its reader on the edited sheet
+// now reads the cell the edit moved into the named address.
+TEST(StructuralEditMatrix, UnqualifiedNameReaderRecomputesAfterAnEdit) {
+  Workbook wb = MakeRateWorkbook();
+  wb.set_defined_names({DefinedName{"Here", "$A$5", -1, false, ""}});
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 0, 1, "=Here")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(1, 0, 1, "=Here")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  ASSERT_EQ(wb.sheet(0).cell_at(0, 1)->cached_value.as_number(), 5.0);
+
+  ASSERT_TRUE(static_cast<bool>(wb.insert_rows(0, 2, 1)));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  EXPECT_EQ(wb.defined_names()[0].formula, "$A$5");
+  EXPECT_EQ(wb.sheet(0).cell_at(0, 1)->cached_value.as_number(), 4.0);
+  ExpectValuesMatchFullRecalc(wb);
+}
+
+// A reader whose text the edit leaves alone still sees the name's new target.
+TEST(StructuralEditMatrix, NameShiftingEditUpdatesAReaderWithNoTextChange) {
+  Workbook wb = MakeRateWorkbook();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(1, 0, 0, "=ROW(Rate)")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(1, 1, 0, "=CELL(\"address\",Rate)")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  ASSERT_EQ(wb.sheet(1).cell_at(0, 0)->cached_value.as_number(), 5.0);
+
+  ASSERT_TRUE(static_cast<bool>(wb.insert_rows(0, 2, 1)));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  EXPECT_EQ(wb.sheet(1).cell_at(0, 0)->formula_text, "=ROW(Rate)");
+  EXPECT_EQ(wb.sheet(1).cell_at(0, 0)->cached_value.as_number(), 6.0);
+  EXPECT_EQ(wb.sheet(1).cell_at(1, 0)->cached_value.as_text(), "Sheet1!$A$6");
+  ExpectValuesMatchFullRecalc(wb);
+}
+
+// Dynamic-reference readers on another sheet, neither moved nor rewritten, follow the cells the edit moved.
+TEST(StructuralEditMatrix, NameShiftingEditKeepsDynamicReadersExact) {
+  Workbook wb = MakeRateWorkbook();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(1, 0, 0, "=INDIRECT(\"Sheet1!A5\")")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(1, 1, 0, "=OFFSET(Sheet1!A1,4,0)")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  ASSERT_EQ(wb.sheet(1).cell_at(0, 0)->cached_value.as_number(), 5.0);
+  ASSERT_EQ(wb.sheet(1).cell_at(1, 0)->cached_value.as_number(), 5.0);
+
+  ASSERT_TRUE(static_cast<bool>(wb.insert_rows(0, 2, 1)));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  EXPECT_EQ(wb.sheet(1).cell_at(1, 0)->formula_text, "=OFFSET(Sheet1!A1,4,0)");
+  EXPECT_EQ(wb.sheet(1).cell_at(0, 0)->cached_value.as_number(), 4.0);
+  EXPECT_EQ(wb.sheet(1).cell_at(1, 0)->cached_value.as_number(), 4.0);
+  ExpectValuesMatchFullRecalc(wb);
+}
+
+// With iteration off, a cycle the edit does not touch keeps its values.
+TEST(StructuralEditMatrix, NameShiftingEditKeepsAnUntouchedCycleWithIterationOff) {
+  Workbook wb = MakeRateWorkbook();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(1, 0, 1, "=C1+1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(1, 0, 2, "=B1+1")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  const Value b1 = wb.sheet(1).cell_at(0, 1)->cached_value;
+  const Value c1 = wb.sheet(1).cell_at(0, 2)->cached_value;
+
+  ASSERT_TRUE(static_cast<bool>(wb.insert_rows(0, 2, 1)));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  EXPECT_TRUE(wb.sheet(1).cell_at(0, 1)->cached_value == b1);
+  EXPECT_TRUE(wb.sheet(1).cell_at(0, 2)->cached_value == c1);
+}
+
+// A spill whose anchor reads no rewritten name keeps its geometry; one that reads the name reshapes.
+TEST(StructuralEditMatrix, NameShiftingEditKeepsAnUnrelatedSpill) {
+  Workbook wb = MakeRateWorkbook();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(1, 0, 0, "=SEQUENCE(3)")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(1, 0, 2, "=SUM(A1#)")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(1, 0, 4, "=SEQUENCE(ROW(Rate))")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  ASSERT_NE(wb.sheet(1).spill_region_at_anchor(0, 4), nullptr);
+  ASSERT_EQ(wb.sheet(1).spill_region_at_anchor(0, 4)->rows, 5U);
+
+  ASSERT_TRUE(static_cast<bool>(wb.insert_rows(0, 2, 1)));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  ASSERT_NE(wb.sheet(1).spill_region_at_anchor(0, 0), nullptr);
+  EXPECT_EQ(wb.sheet(1).spill_region_at_anchor(0, 0)->rows, 3U);
+  EXPECT_EQ(wb.sheet(1).cell_at(0, 2)->cached_value.as_number(), 6.0);
+  ASSERT_NE(wb.sheet(1).spill_region_at_anchor(0, 4), nullptr);
+  EXPECT_EQ(wb.sheet(1).spill_region_at_anchor(0, 4)->rows, 6U);
+  ExpectValuesMatchFullRecalc(wb);
+}
+
+// A delete that consumes the sheet AutoFilter erases `_FilterDatabase`; its reader is evaluated next.
+TEST(StructuralEditMatrix, NameErasingEditEvaluatesTheReaders) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).set_auto_filter(io::auto_filter_from_xml("<autoFilter ref=\"D6:E7\"/>"));
+  wb.set_defined_names({DefinedName{"_xlnm._FilterDatabase", "Sheet1!$D$6:$E$7", 0, true, ""}});
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 0, 0, "=ROWS(_xlnm._FilterDatabase)")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  ASSERT_EQ(wb.sheet(0).cell_at(0, 0)->cached_value.as_number(), 2.0);
+
+  ASSERT_TRUE(static_cast<bool>(wb.delete_rows(0, 5, 2)));
+  ASSERT_TRUE(wb.defined_names().empty());
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  ASSERT_TRUE(wb.sheet(0).cell_at(0, 0)->cached_value.is_error());
+  EXPECT_EQ(wb.sheet(0).cell_at(0, 0)->cached_value.as_error(), ErrorCode::Name);
+  ExpectValuesMatchFullRecalc(wb);
 }
 
 TEST(StructuralEditMatrix, DeleteRowsShrinksTheAutoFilterRef) {

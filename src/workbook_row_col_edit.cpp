@@ -545,16 +545,6 @@ void remove_cell_objects(Workbook& wb, std::size_t sheet_index, const std::vecto
   io::ooxml::remove_orphans(wb, std::move(candidates));
 }
 
-// The pending-footprint records of every sheet, by sheet index.
-std::vector<std::vector<BlockedSpillFootprint>> snapshot_blocked_footprints(const std::vector<Sheet>& sheets) {
-  std::vector<std::vector<BlockedSpillFootprint>> blocked_before_all;
-  blocked_before_all.reserve(sheets.size());
-  for (const Sheet& sheet : sheets) {
-    blocked_before_all.push_back(sheet.blocked_spill_footprints());
-  }
-  return blocked_before_all;
-}
-
 // A band insert at the blank placeholder row of a header-only table pushes the cells below it and leaves the
 // table's range as it was, by table id.
 std::vector<std::pair<std::uint32_t, std::string>> collect_placeholder_tables(const Workbook& wb,
@@ -684,18 +674,24 @@ std::vector<std::string> shift_table_auto_filters(
   return filters_after;
 }
 
+// The key the engine records a lookup of `entry` under.
+eval::NameRefKey name_ref_key(const DefinedName& entry) {
+  return eval::NameRefKey{entry.local_sheet_id >= 0 ? entry.local_sheet_id : eval::NameRefKey::kBookScope,
+                          eval::name_record_key(entry.name)};
+}
+
+bool name_key_less(const eval::NameRefKey& a, const eval::NameRefKey& b) {
+  return a.scope != b.scope ? a.scope < b.scope : a.name < b.name;
+}
+
 // The record key of every defined name, sorted and de-duplicated.
 std::vector<eval::NameRefKey> name_record_keys(const DefinedNameTable& names) {
   std::vector<eval::NameRefKey> keys;
   keys.reserve(names.size());
   for (const DefinedName& entry : names.entries()) {
-    keys.push_back(eval::NameRefKey{entry.local_sheet_id >= 0 ? entry.local_sheet_id : eval::NameRefKey::kBookScope,
-                                    eval::name_record_key(entry.name)});
+    keys.push_back(name_ref_key(entry));
   }
-  const auto less = [](const eval::NameRefKey& a, const eval::NameRefKey& b) {
-    return a.scope != b.scope ? a.scope < b.scope : a.name < b.name;
-  };
-  std::sort(keys.begin(), keys.end(), less);
+  std::sort(keys.begin(), keys.end(), name_key_less);
   keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
   return keys;
 }
@@ -712,6 +708,37 @@ std::vector<eval::NameRefKey> erased_names(const std::vector<eval::NameRefKey>& 
   return erased;
 }
 
+using NameText = std::pair<eval::NameRefKey, std::string>;
+
+bool name_text_less(const NameText& a, const NameText& b) {
+  return a.first == b.first ? a.second < b.second : name_key_less(a.first, b.first);
+}
+
+// Every defined name's record key with its body, sorted.
+std::vector<NameText> name_texts(const DefinedNameTable& names) {
+  std::vector<NameText> texts;
+  texts.reserve(names.size());
+  for (const DefinedName& entry : names.entries()) {
+    texts.emplace_back(name_ref_key(entry), entry.formula);
+  }
+  std::sort(texts.begin(), texts.end(), name_text_less);
+  return texts;
+}
+
+// The keys in `before` whose body `names` no longer holds: the names the edit rewrote or erased.
+std::vector<eval::NameRefKey> rewritten_or_erased_names(const std::vector<NameText>& before,
+                                                        const DefinedNameTable& names) {
+  const std::vector<NameText> after = name_texts(names);
+  std::vector<eval::NameRefKey> keys;
+  for (const NameText& text : before) {
+    if (!std::binary_search(after.begin(), after.end(), text, name_text_less)) {
+      keys.push_back(text.first);
+    }
+  }
+  keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
+  return keys;
+}
+
 // The names whose readers' dependencies the edit changes other than by the cell rule, judged on the bodies before
 // the rewrite: a body with a sheet-unqualified reference (it resolves against each reader's sheet) or one whose
 // references do not all translate.
@@ -722,36 +749,20 @@ std::vector<eval::NameRefKey> reshaped_names(const Workbook& wb, const DefinedNa
   for (const DefinedName& entry : names.entries()) {
     const parser::AstNode* root = names.parsed_body(entry, &eval::parse_name_body);
     if (root != nullptr && !references_translate(*root, std::nullopt, sheet_index, edit, wb)) {
-      keys.push_back(eval::NameRefKey{entry.local_sheet_id >= 0 ? entry.local_sheet_id : eval::NameRefKey::kBookScope,
-                                      eval::name_record_key(entry.name)});
+      keys.push_back(name_ref_key(entry));
     }
   }
   return keys;
 }
 
-// A defined-name body the edit rewrote invalidates every cached formula result, as any name retarget does: every
-// spill is cleared, the learned edges go, and every formula recomputes. The other sheets keep their blocked spill
-// records; the edited sheet's come back through `restore_pending_spill_state`.
-void apply_name_rewrite_effects(std::vector<Sheet>& sheets, const eval::RecalcEngine::LockedMutator& mutator,
-                                std::size_t sheet_index,
-                                std::vector<std::vector<BlockedSpillFootprint>>& blocked_before_all) {
-  for (Sheet& sheet : sheets) {
-    sheet.clear_all_spills();
-  }
-  for (std::size_t preserved_sheet = 0; preserved_sheet < sheets.size(); ++preserved_sheet) {
-    if (preserved_sheet != sheet_index) {
-      sheets[preserved_sheet].restore_blocked_spill_footprints(std::move(blocked_before_all[preserved_sheet]));
-    }
-  }
+// A name the edit rewrote or erased changes what its readers compute even where a reader keeps its text and key,
+// so each reader clears its spill and recomputes, as a name retarget does. Learned edges go with them.
+void dirty_name_readers(std::vector<Sheet>& sheets, const eval::RecalcEngine::LockedMutator& mutator,
+                        const std::vector<eval::CellNodeId>& readers) {
   mutator.drop_learned_dependencies();
-  for (std::size_t sheet_idx = 0; sheet_idx < sheets.size(); ++sheet_idx) {
-    for (const auto& [row, cells] : sheets[sheet_idx].rows()) {
-      for (const auto& [col, cell] : cells) {
-        if (!cell.formula_text.empty()) {
-          mutator.mark_dirty(make_node(sheet_idx, row, static_cast<std::uint32_t>(col)));
-        }
-      }
-    }
+  for (const eval::CellNodeId reader : readers) {
+    sheets[reader.sheet_id].clear_spill(reader.row, reader.col);
+    mutator.mark_dirty(reader);
   }
 }
 
@@ -825,12 +836,12 @@ struct PreEditSnapshot {
   std::vector<std::pair<std::uint32_t, std::string>> placeholders;
   bool had_sheet_filter = false;
   std::vector<std::string> filters_before;
-  std::vector<std::vector<BlockedSpillFootprint>> blocked_before_all;
   std::vector<BlockedSpillFootprint> blocked_before;
   std::vector<std::pair<CellAddress, CellErrorDetail>> details_before;
   std::vector<SpillFootprint> committed_before;
   std::vector<eval::CellNodeId> three_d_owners;
   std::vector<eval::NameRefKey> name_keys_before;
+  std::vector<NameText> name_texts_before;
   // `name_record_key` of every table the edit reshapes, as predicted before the re-key.
   std::vector<std::string> reshaped_tables;
   // New keys of the formulas the re-key handed back for registration.
@@ -849,7 +860,6 @@ struct PreEditSnapshot {
   const std::vector<std::pair<std::uint32_t, std::string>>& placeholders = snapshot.placeholders;
   const bool had_sheet_filter = snapshot.had_sheet_filter;
   const std::vector<std::string>& filters_before = snapshot.filters_before;
-  std::vector<std::vector<BlockedSpillFootprint>>& blocked_before_all = snapshot.blocked_before_all;
   const std::vector<BlockedSpillFootprint>& blocked_before = snapshot.blocked_before;
   const std::vector<std::pair<CellAddress, CellErrorDetail>>& details_before = snapshot.details_before;
   const std::vector<SpillFootprint>& committed_before = snapshot.committed_before;
@@ -912,6 +922,10 @@ struct PreEditSnapshot {
     eval::sort_unique_cell_ids(again);
   }
   register_formula_cells(again, sheets, mutator, wb);
+  // What they read was reshaped, so they recompute.
+  for (const eval::CellNodeId cell : again) {
+    mutator.mark_dirty(cell);
+  }
   reregister_three_d_span_owners_after_row_col_edit(three_d_owners, sheets, mutator, wb, sheet_index, edit);
   mutator.finish_structural_edit(wb);
   // A reader of a moved or resized table keeps its text and its key, yet reads the table's position.
@@ -926,7 +940,9 @@ struct PreEditSnapshot {
     }
   }
   if (names_changed) {
-    apply_name_rewrite_effects(sheets, mutator, sheet_index, blocked_before_all);
+    dirty_name_readers(
+        sheets, mutator,
+        mutator.dependents_of_names(rewritten_or_erased_names(snapshot.name_texts_before, defined_names)));
   }
   mark_moved_range_dependents_dirty(mutator, sheet_index, edit);
   redirty_committed_spill_anchors(mutator, target, sheet_index, edit, committed_before);
@@ -978,18 +994,16 @@ struct PreEditSnapshot {
   PreEditSnapshot snapshot;
   snapshot.three_d_owners = mutator.three_d_span_owners_covering_sheet(sheet_id);
   snapshot.name_keys_before = name_record_keys(defined_names);
+  snapshot.name_texts_before = name_texts(defined_names);
   // Names are judged against their bodies before the rewrite. A formula reaching a shifted range only through a
   // name keeps its text, so its readers are found through the names they looked up.
   const std::vector<eval::NameRefKey> changed_names = reshaped_names(wb, defined_names, sheet_index, edit);
   std::vector<const parser::RefTransform*> per_sheet_transforms(sheets.size(), &name_rewrite);
   per_sheet_transforms[sheet_index] = &local_rewrite;
   bool names_changed = rewrite_defined_names(defined_names, per_sheet_transforms, name_rewrite);
-  // Snapshot the pending-footprint records before the edit, and restore the mapped records after the physical
-  // move. Keep the other sheets too: a name rewrite clears every spill, and must not discard unrelated pending
-  // producers.
-  snapshot.blocked_before_all = snapshot_blocked_footprints(sheets);
+  // Snapshot the pending-footprint records before the edit, and restore the mapped records after the physical move.
   Sheet& target = sheets[sheet_index];
-  snapshot.blocked_before = snapshot.blocked_before_all[sheet_index];
+  snapshot.blocked_before = target.blocked_spill_footprints();
   snapshot.details_before = target.error_details();
   // The edit clears committed spills; snapshot their anchors so those formulas are re-dirtied.
   snapshot.committed_before = target.committed_spill_footprints();
