@@ -95,12 +95,10 @@ class EngineProseMessageTests(_MessageCase):
 class IterativeTests(_MessageCase):
     def test_max_iterations_bounds(self) -> None:
         with Workbook.create_default() as wb:
-            for bad in (40000, 0):
+            for bad in (40000, 0, -1):
                 with self.subTest(bad=bad):
                     message = _raised(InvalidArgumentError, lambda: wb.update_iterative(max_iterations=bad))
                     self.assertEqual(message, "Workbook.update_iterative max_iterations must be in 1..32767")
-            message = _raised(InvalidArgumentError, lambda: wb.update_iterative(max_iterations=-1))
-            self.assertEqual(message, "Workbook.update_iterative max_iterations must not be negative")
             with self.assertRaises(TypeError) as caught:
                 wb.update_iterative(max_iterations=1.5)  # type: ignore[arg-type]
             self.assertEqual(str(caught.exception), "Workbook.update_iterative max_iterations must be an integer")

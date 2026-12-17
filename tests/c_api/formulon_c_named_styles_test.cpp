@@ -29,14 +29,14 @@ struct WorkbookGuard {
 };
 
 /// `builtin_id` for a custom style, which carries no `builtinId`.
-constexpr uint32_t kCustomStyle = UINT32_MAX;
+constexpr int32_t kCustomStyle = -1;
 
-fm_cell_style_t StyleRecord(const char* name, uint32_t xf_id, uint32_t builtin_id) {
+fm_cell_style_t StyleRecord(const char* name, uint32_t xf_id, int32_t builtin_id) {
   fm_cell_style_t record{};
   record.name = name;
   record.style_xf_index = xf_id;
   record.has_builtin_id = builtin_id != kCustomStyle ? 1 : 0;
-  record.builtin_id = builtin_id != kCustomStyle ? builtin_id : 0U;
+  record.builtin_id = builtin_id != kCustomStyle ? builtin_id : 0;
   return record;
 }
 
@@ -91,7 +91,7 @@ TEST(FormulonCApiNamedStyles, FreshWorkbookHasSeededNormalStyle) {
   ASSERT_NE(normal.name, nullptr);
   EXPECT_STREQ(normal.name, "Normal");
   EXPECT_EQ(normal.has_builtin_id, 1);
-  EXPECT_EQ(normal.builtin_id, 0U);
+  EXPECT_EQ(normal.builtin_id, 0);
 }
 
 TEST(FormulonCApiNamedStyles, IndexOutOfRangeReturnsInvalidArgument) {
@@ -164,8 +164,8 @@ TEST(FormulonCApiNamedStyles, RoundTripPreservesSeededNamedStyles) {
   ASSERT_NE(normal.name, nullptr);
   EXPECT_STREQ(normal.name, "Normal");
   EXPECT_EQ(normal.style_xf_index, 0U);
-  EXPECT_EQ(normal.builtin_id, 0U);
-  EXPECT_EQ(normal.outline_level, 0U);
+  EXPECT_EQ(normal.builtin_id, 0);
+  EXPECT_EQ(normal.outline_level, 0);
   EXPECT_EQ(normal.hidden, 0);
   EXPECT_EQ(normal.custom_builtin, 0);
 
@@ -199,7 +199,7 @@ TEST(FormulonCApiNamedStyles, BuiltinId53RoundTrips) {
 
   fm_cell_style_t reread{};
   ASSERT_NE(FindStyle(loaded.handle, "Explanatory Text", &reread), UINT32_MAX);
-  EXPECT_EQ(reread.builtin_id, 53U);
+  EXPECT_EQ(reread.builtin_id, 53);
 }
 
 TEST(FormulonCApiNamedStyles, SetCellStyleCarriesEveryFieldAndReplacesByName) {
@@ -222,8 +222,8 @@ TEST(FormulonCApiNamedStyles, SetCellStyleCarriesEveryFieldAndReplacesByName) {
   fm_cell_style_t reread{};
   ASSERT_NE(FindStyle(loaded.handle, "RowLevel_4", &reread), UINT32_MAX);
   EXPECT_EQ(reread.style_xf_index, xf_id);
-  EXPECT_EQ(reread.builtin_id, 1U);
-  EXPECT_EQ(reread.outline_level, 3U);
+  EXPECT_EQ(reread.builtin_id, 1);
+  EXPECT_EQ(reread.outline_level, 3);
   EXPECT_EQ(reread.hidden, 1);
   EXPECT_EQ(reread.custom_builtin, 1);
 
@@ -239,8 +239,8 @@ TEST(FormulonCApiNamedStyles, SetCellStyleCarriesEveryFieldAndReplacesByName) {
   ASSERT_NE(FindStyle(wb.handle, "RowLevel_4", &reread), UINT32_MAX);
   EXPECT_EQ(reread.style_xf_index, 0U);
   EXPECT_EQ(reread.has_builtin_id, 1);
-  EXPECT_EQ(reread.builtin_id, 1U);
-  EXPECT_EQ(reread.outline_level, 3U);
+  EXPECT_EQ(reread.builtin_id, 1);
+  EXPECT_EQ(reread.outline_level, 3);
   EXPECT_EQ(reread.hidden, 0);
   EXPECT_EQ(reread.custom_builtin, 0);
 }
@@ -259,8 +259,13 @@ TEST(FormulonCApiNamedStyles, SetCellStyleRejectsInvalidRecords) {
   record = StyleRecord("Styled", 1U, kCustomStyle);
   EXPECT_EQ(fm_workbook_set_cell_style(wb.handle, &record),
             static_cast<fm_status_t>(formulon::FormulonErrorCode::kIndexOutOfRange));
-  record = StyleRecord("Styled", 0U, 54U);
-  EXPECT_EQ(fm_workbook_set_cell_style(wb.handle, &record), kInvalidArgument);
+  for (const std::int32_t builtin_id : {54, -2, INT32_MIN}) {
+    record = StyleRecord("Styled", 0U, 16U);
+    record.builtin_id = builtin_id;
+    EXPECT_EQ(fm_workbook_set_cell_style(wb.handle, &record), kInvalidArgument) << builtin_id;
+  }
+  record = StyleRecord("Styled", 0U, 53U);
+  EXPECT_EQ(fm_workbook_set_cell_style(wb.handle, &record), 0);
 
   // An outline level belongs to RowLevel_n / ColLevel_n only, and stops at 6.
   record = StyleRecord("ColLevel_7", 0U, 2U);
@@ -268,6 +273,11 @@ TEST(FormulonCApiNamedStyles, SetCellStyleRejectsInvalidRecords) {
   EXPECT_EQ(fm_workbook_set_cell_style(wb.handle, &record), 0);
   record.outline_level = 7;
   EXPECT_EQ(fm_workbook_set_cell_style(wb.handle, &record), kInvalidArgument);
+  for (const std::int32_t level : {-1, INT32_MIN}) {
+    record = StyleRecord("ColLevel_7", 0U, 2U);
+    record.outline_level = level;
+    EXPECT_EQ(fm_workbook_set_cell_style(wb.handle, &record), kInvalidArgument) << level;
+  }
   record = StyleRecord("Heading 1", 0U, 16U);
   record.outline_level = 1;
   EXPECT_EQ(fm_workbook_set_cell_style(wb.handle, &record), kInvalidArgument);
@@ -405,6 +415,6 @@ TEST(FormulonCApiCellStyleOutlineLevel, RoundTripsOutlineLevel) {
   fm_cell_style_t read{};
   ASSERT_EQ(fm_workbook_get_cell_style(wb.handle, "ColLevel_5", &present, &read), 0);
   ASSERT_EQ(present, 1);
-  EXPECT_EQ(read.outline_level, 4U);
-  EXPECT_EQ(read.builtin_id, 2U);
+  EXPECT_EQ(read.outline_level, 4);
+  EXPECT_EQ(read.builtin_id, 2);
 }

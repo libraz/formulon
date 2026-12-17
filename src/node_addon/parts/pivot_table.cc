@@ -457,8 +457,8 @@ Napi::Value Workbook::PivotUpdateOptions(const Napi::CallbackInfo& info) {
     strings.emplace_back();
     op = PatchString(reader, spec, key, true, &strings.back(), &field);
   };
-  const auto count = [&](const char* key, fm_patch_op_t& op, uint32_t& field) {
-    op = PatchU32(reader, spec, key, &field);
+  const auto count = [&](const char* key, fm_patch_op_t& op, int32_t& field) {
+    op = PatchI32(reader, spec, key, &field);
   };
   flag("showError", o.show_error_op, o.show_error);
   text("errorCaption", o.error_caption_op, o.error_caption);

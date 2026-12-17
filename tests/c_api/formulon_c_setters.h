@@ -38,7 +38,7 @@ inline fm_status_t SetIterative(fm_workbook_t* wb, std::int32_t enabled, std::in
   }
   if (max_iterations != -1) {
     patch.max_iterations_op = FM_PATCH_OP_SET;
-    patch.max_iterations = static_cast<std::uint32_t>(max_iterations);
+    patch.max_iterations = max_iterations;
   }
   if (max_change != -1.0) {
     patch.max_change_op = FM_PATCH_OP_SET;

@@ -345,7 +345,7 @@ Napi::Value Workbook::PivotCacheUpdateOptions(const Napi::CallbackInfo& info) {
   CheckedSpecReader reader(env);
   o.save_data_op = PatchBool(reader, spec, "saveData", &o.save_data);
   // `null` is the automatic limit (no attribute).
-  o.missing_items_limit_op = PatchNullableU32(reader, spec, "missingItemsLimit", &o.missing_items_limit);
+  o.missing_items_limit_op = PatchNullableI32(reader, spec, "missingItemsLimit", &o.missing_items_limit);
   o.refresh_on_load_op = PatchBool(reader, spec, "refreshOnLoad", &o.refresh_on_load);
   if (!reader.ok()) {
     return env.Undefined();

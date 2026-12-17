@@ -235,6 +235,15 @@ void patch_u32(const JsonValue* block, const char* field, fm_patch_op_t* op, std
   }
 }
 
+/// `patch_u32` for a signed integer slot.
+void patch_i32(const JsonValue* block, const char* field, fm_patch_op_t* op, std::int32_t* out) {
+  const JsonValue* v = block->find(field);
+  if (v != nullptr && v->is_number()) {
+    *op = FM_PATCH_OP_SET;
+    *out = static_cast<std::int32_t>(v->as_number());
+  }
+}
+
 /// Reads a case `orientation` (Excel's `XlPageOrientation`: 1 = portrait,
 /// 2 = landscape) as an `fm_page_orientation_t`.
 void patch_orientation(const JsonValue* block, fm_patch_op_t* op, std::int32_t* out) {
@@ -277,7 +286,7 @@ Expected<void, Error> apply_print_settings(fm_workbook_t* wb, std::uint32_t shee
     fm_page_setup_patch_t setup = FM_STRUCT_INIT(fm_page_setup_patch_t);
     patch_orientation(block, &setup.orientation_op, &setup.orientation);
     patch_u32(block, "paper_size", &setup.paper_size_op, &setup.paper_size);
-    patch_u32(block, "scale", &setup.scale_pct_op, &setup.scale_pct);
+    patch_i32(block, "scale", &setup.scale_pct_op, &setup.scale_pct);
     patch_u32(block, "fit_to_width", &setup.fit_to_width_op, &setup.fit_to_width);
     patch_u32(block, "fit_to_height", &setup.fit_to_height_op, &setup.fit_to_height);
     patch_bool(block, "fit_to_page", &setup.fit_to_page_op, &setup.fit_to_page);

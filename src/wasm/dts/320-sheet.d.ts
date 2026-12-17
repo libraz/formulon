@@ -897,7 +897,7 @@ export interface Sheet {
   /** `setColumnHidden` over the A1 column span `span` (`"B"`, `"B:D"`). */
   setColumnHidden(span: string, hidden: boolean): void;
   /** Sets / replaces the column outline level on `[first, last]`. A level
-   *  above 7, the deepest Excel stores, fails with `StatusCode.InvalidArgument`. */
+   *  outside 0..7 (7 is the deepest Excel stores) fails with `StatusCode.InvalidArgument`. */
   setColumnOutline(first: number, last: number, level: number): void;
   /** `setColumnOutline` over the A1 column span `span` (`"B"`, `"B:D"`). */
   setColumnOutline(span: string, level: number): void;
@@ -933,7 +933,7 @@ export interface Sheet {
   /** `setRowHidden` over the A1 row span `span` (`"3"`, `"3:5"`). */
   setRowHidden(span: string, hidden: boolean): void;
   /** Sets / replaces the row outline level on `[first, last]`. A level
-   *  above 7, the deepest Excel stores, fails with `StatusCode.InvalidArgument`. */
+   *  outside 0..7 (7 is the deepest Excel stores) fails with `StatusCode.InvalidArgument`. */
   setRowOutline(first: number, last: number, level: number): void;
   /** `setRowOutline` over the A1 row span `span` (`"3"`, `"3:5"`). */
   setRowOutline(span: string, level: number): void;
@@ -1004,7 +1004,7 @@ export interface Sheet {
    *  there later take the format too. Equal formats share one style record. Every argument is checked before
    *  anything is written; the sheet changes in one step at the end, but an engine failure on the way can leave
    *  unused style records behind (`Workbook.ooxml.listCellXfs()`). Fails with `StatusCode.InvalidArgument` for an empty
-   *  `numberFormat`, an enum value outside its table, `indent` above 255, or `textRotation` outside 0..180 and
+   *  `numberFormat`, an enum value outside its table, `indent` outside 0..255, or `textRotation` outside 0..180 and
    *  255.
    *
    *  @example

@@ -26,7 +26,7 @@
 namespace {
 
 constexpr bool kWasm32 = sizeof(void*) == 4U;
-static_assert(sizeof(fm_date_group_item_t) == 28U, "fm_date_group_item_t ABI layout changed");
+static_assert(sizeof(fm_date_group_item_t) == 24U, "fm_date_group_item_t ABI layout changed");
 static_assert(sizeof(fm_filter_column_t) == (kWasm32 ? 144U : 168U), "fm_filter_column_t ABI layout changed");
 static_assert(sizeof(fm_sort_condition_t) == (kWasm32 ? 48U : 56U), "fm_sort_condition_t ABI layout changed");
 static_assert(sizeof(fm_auto_filter_t) == (kWasm32 ? 68U : 88U), "fm_auto_filter_t ABI layout changed");
@@ -567,16 +567,14 @@ fm_status_t SetDateGroup(fm_workbook_t* wb, const fm_date_group_item_t& item) {
 TEST(FormulonCApiAutoFilter, DateGroupFieldOutsideItsRangeIsRefusedBeforeTheEdit) {
   // {year, month, day, hour, minute, second, grouping} and the field the refusal names.
   const std::vector<std::pair<fm_date_group_item_t, const char*>> refused = {
-      {{2026, 1, 1, 0, 0, 0, 6}, "grouping"},  {{2026, 1, 1, 0, 0, 0, -1}, "grouping"},
-      {{-1, 0, 0, 0, 0, 0, 0}, "year"},        {{kI32Min, 0, 0, 0, 0, 0, 0}, "year"},
-      {{32768, 0, 0, 0, 0, 0, 0}, "year"},     {{65536, 0, 0, 0, 0, 0, 0}, "year"},
-      {{kI32Max, 0, 0, 0, 0, 0, 0}, "year"},   {{2026, 0, 0, 0, 0, 0, 1}, "month"},
-      {{2026, 13, 0, 0, 0, 0, 1}, "month"},    {{2026, 13, 1, 0, 0, 0, 2}, "month"},
-      {{2026, 1, 0, 0, 0, 0, 2}, "day"},       {{2026, 1, 32, 0, 0, 0, 2}, "day"},
-      {{2026, 1, 1, 24, 0, 0, 3}, "hour"},     {{2026, 1, 1, 0, 60, 0, 4}, "minute"},
-      {{2026, 1, 1, 0, 0, 60, 5}, "second"},   {{2026, -1, 0, 0, 0, 0, 0}, "month"},
-      {{2026, 65536, 0, 0, 0, 0, 0}, "month"}, {{2026, 1, 1, 65536, 0, 0, 2}, "hour"},
-      {{2026, 0, -1, 0, 0, 0, 0}, "day"},
+      {{2026, 1, 1, 0, 0, 0, 6}, "grouping"}, {{2026, 1, 1, 0, 0, 0, -1}, "grouping"},
+      {{-1, 0, 0, 0, 0, 0, 0}, "year"},       {{kI32Min, 0, 0, 0, 0, 0, 0}, "year"},
+      {{32768, 0, 0, 0, 0, 0, 0}, "year"},    {{65536, 0, 0, 0, 0, 0, 0}, "year"},
+      {{kI32Max, 0, 0, 0, 0, 0, 0}, "year"},  {{2026, 0, 0, 0, 0, 0, 1}, "month"},
+      {{2026, 13, 0, 0, 0, 0, 1}, "month"},   {{2026, 13, 1, 0, 0, 0, 2}, "month"},
+      {{2026, 1, 0, 0, 0, 0, 2}, "day"},      {{2026, 1, 32, 0, 0, 0, 2}, "day"},
+      {{2026, 1, 1, 24, 0, 0, 3}, "hour"},    {{2026, 1, 1, 0, 60, 0, 4}, "minute"},
+      {{2026, 1, 1, 0, 0, 60, 5}, "second"},
   };
   for (const auto& [item, field] : refused) {
     WorkbookGuard wb;
@@ -594,10 +592,20 @@ TEST(FormulonCApiAutoFilter, DateGroupFieldOutsideItsRangeIsRefusedBeforeTheEdit
 
 TEST(FormulonCApiAutoFilter, DateGroupReadsBackAsSetAndSurvivesAnXlsxSave) {
   const std::vector<fm_date_group_item_t> accepted = {
-      {0, 0, 0, 0, 0, 0, 0},        {32767, 0, 0, 0, 0, 0, 0},     {2026, 2, 30, 0, 0, 0, 2},
-      {2023, 2, 29, 0, 0, 0, 2},    {1900, 2, 29, 0, 0, 0, 2},     {2026, 13, 0, 0, 0, 0, 0},
-      {2026, 65535, 0, 0, 0, 0, 0}, {2026, 5, 10, 0, 0, 0, 0},     {2026, 1, 1, 0, 0, 0, 0},
-      {2026, 3, 4, 99, 0, 0, 2},    {2026, 12, 31, 23, 59, 59, 5}, {2026, 7, kI32Max, 0, 0, 0, 1},
+      {0, 0, 0, 0, 0, 0, 0},
+      {32767, 0, 0, 0, 0, 0, 0},
+      {2026, 2, 30, 0, 0, 0, 2},
+      {2023, 2, 29, 0, 0, 0, 2},
+      {1900, 2, 29, 0, 0, 0, 2},
+      {2026, 13, 0, 0, 0, 0, 0},
+      {2026, 65535, 0, 0, 0, 0, 0},
+      {2026, 5, 10, 0, 0, 0, 0},
+      {2026, 1, 1, 0, 0, 0, 0},
+      {2026, 3, 4, 99, 0, 0, 2},
+      {2026, 12, 31, 23, 59, 59, 5},
+      {2026, 7, 0xFFFFFFFFU, 0, 0, 0, 1},
+      {2026, 7, 4, 65535, 65535, 65535, 2},
+      {2026, 65535, 0xFFFFFFFFU, 65535, 65535, 65535, 0},
   };
   for (const fm_date_group_item_t& item : accepted) {
     WorkbookGuard wb;
@@ -618,10 +626,20 @@ TEST(FormulonCApiAutoFilter, DateGroupReadsBackAsSetAndSurvivesAnXlsxSave) {
     ASSERT_EQ(again.columns[0].date_groups.size(), 1U);
     // xlsx keeps only the stated fields, as Excel's xlsx save does.
     fm_date_group_item_t expected = item;
-    const std::array<std::int32_t*, 6> fields = {&expected.year, &expected.month,  &expected.day,
-                                                 &expected.hour, &expected.minute, &expected.second};
-    for (std::size_t i = static_cast<std::size_t>(item.grouping) + 1U; i < fields.size(); ++i) {
-      *fields[i] = 0;
+    if (item.grouping < 1) {
+      expected.month = 0;
+    }
+    if (item.grouping < 2) {
+      expected.day = 0;
+    }
+    if (item.grouping < 3) {
+      expected.hour = 0;
+    }
+    if (item.grouping < 4) {
+      expected.minute = 0;
+    }
+    if (item.grouping < 5) {
+      expected.second = 0;
     }
     const fm_date_group_item_t& got = again.columns[0].date_groups[0];
     EXPECT_TRUE(SameDateGroup(got, expected)) << Describe(item) << " read " << Describe(got);

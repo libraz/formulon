@@ -42,6 +42,7 @@ using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::protection_to_c;
 using formulon::c_api::parts::reset_record;
 using formulon::c_api::parts::resolve_num_fmt_code;
+using formulon::c_api::parts::saturate_int32;
 using formulon::c_api::parts::SheetUse;
 
 extern "C" fm_status_t fm_sheet_get_cell_xf_index(const fm_workbook_t* wb, size_t sheet_index, uint32_t row,
@@ -413,8 +414,8 @@ extern "C" fm_status_t fm_workbook_get_cell_style_at(const fm_workbook_t* wb, si
   out->style_xf_index = cs.xf_id;
   const bool builtin = cs.builtin_id != formulon::CellStyleRecord::kBuiltinIdNone;
   out->has_builtin_id = builtin ? 1 : 0;
-  out->builtin_id = builtin ? cs.builtin_id : 0U;
-  out->outline_level = cs.i_level;
+  out->builtin_id = builtin ? saturate_int32(cs.builtin_id) : 0;
+  out->outline_level = saturate_int32(cs.i_level);
   out->hidden = cs.hidden ? 1 : 0;
   out->custom_builtin = cs.custom_builtin ? 1 : 0;
   return 0;

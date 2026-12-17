@@ -221,7 +221,7 @@ class PivotCache(_NoCopy):
                 values["missing_items_limit_op"] = _PATCH_CLEAR
             else:
                 values["missing_items_limit_op"] = _PATCH_SET
-                values["missing_items_limit"] = _uint(missing_items_limit, "missing_items_limit")
+                values["missing_items_limit"] = _sint(missing_items_limit, "missing_items_limit")
         h, cache_id = self._call()
         with _ArgScope() as scope:
             ptr = scope.struct(S.PIVOT_CACHE_OPTIONS_PATCH)

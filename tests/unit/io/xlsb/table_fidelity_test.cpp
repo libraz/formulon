@@ -1331,7 +1331,8 @@ TEST(XlsbTableFidelity, DateGroupRecordLoadsExactlyWhenItsStatedFieldsAreInRange
       {make(2026, 1, 1, 0, 60, 0, DateTimeGrouping::kMinute), false},
       {make(2026, 1, 1, 0, 0, 60, DateTimeGrouping::kSecond), false},
       {make(2026, 1, 2147483647U, 0, 0, 0, DateTimeGrouping::kMonth), true},
-      {make(2026, 1, 2147483648U, 0, 0, 0, DateTimeGrouping::kMonth), false},
+      {make(2026, 1, 2147483648U, 0, 0, 0, DateTimeGrouping::kMonth), true},
+      {make(2026, 1, 4294967295U, 0, 0, 0, DateTimeGrouping::kMonth), true},
   };
   for (const Case& c : kCases) {
     SCOPED_TRACE(testing::Message() << c.item.year << "-" << c.item.month << "-" << c.item.day << " " << c.item.hour

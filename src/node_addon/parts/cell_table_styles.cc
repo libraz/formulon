@@ -95,9 +95,9 @@ Napi::Value Workbook::SetCellStyle(const Napi::CallbackInfo& info) {
   cs.name = name.c_str();
   cs.style_xf_index = reader.U32(record, "styleXfIndex", 0U);
   bool has_builtin_id = false;
-  cs.builtin_id = reader.U32(record, "builtinId", 0U, &has_builtin_id);
+  cs.builtin_id = reader.I32(record, "builtinId", 0, &has_builtin_id);
   cs.has_builtin_id = has_builtin_id ? 1 : 0;
-  cs.outline_level = reader.U32(record, "outlineLevel", 0U);
+  cs.outline_level = reader.I32(record, "outlineLevel", 0);
   cs.hidden = reader.Flag(record, "hidden", false);
   cs.custom_builtin = reader.Flag(record, "customBuiltin", false);
   if (!reader.ok()) {

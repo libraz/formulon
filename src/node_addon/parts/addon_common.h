@@ -377,6 +377,7 @@ class CheckedSpecReader final {
   double Double(const Napi::Object& owner, const char* key, double dflt, bool* present = nullptr);
   double Double(const Napi::Value& value, const char* key, double dflt);
   uint8_t U8(const Napi::Object& owner, const char* key, uint8_t dflt, bool* present = nullptr);
+  uint16_t U16(const Napi::Object& owner, const char* key, uint16_t dflt, bool* present = nullptr);
   uint32_t U32(const Napi::Object& owner, const char* key, uint32_t dflt, bool* present = nullptr);
   uint32_t U32(const Napi::Value& value, const char* key, uint32_t dflt);
   int32_t I32(const Napi::Object& owner, const char* key, int32_t dflt, bool* present = nullptr);

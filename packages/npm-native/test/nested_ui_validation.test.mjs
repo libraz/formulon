@@ -47,10 +47,18 @@ test('filter kind is validated without aborting and date-group fields do not wra
     const isInvalid = (e) => e instanceof mod.FormulonError && e.code === mod.StatusCode.InvalidArgument;
     assert.throws(() => setGroup({ year: 2026, month: 13, grouping: mod.DateTimeGrouping.Month }), isInvalid);
     assert.throws(() => setGroup({ year: 65536 }), isInvalid);
-    assert.throws(() => setGroup({ year: 2026, month: 65536 }), isInvalid);
+    assert.throws(() => setGroup({ year: 2026, month: -1, grouping: mod.DateTimeGrouping.Month }), isInvalid);
+    assert.throws(() => setGroup({ year: 2026, day: -1 }), isInvalid);
+    for (const field of ['month', 'hour', 'minute', 'second']) {
+      assert.throws(() => setGroup({ year: 2026, [field]: 65536 }), RangeError, field);
+    }
+    assert.throws(() => setGroup({ year: 2026, day: 2 ** 32 }), RangeError);
     assert.throws(() => setGroup({ year: 2 ** 31 }), RangeError);
     assert.throws(() => setGroup({ month: 1 }), TypeError);
     assert.deepEqual(wb.sheet(0).getAutoFilter(), before);
+    // Every field's largest value is accepted and read back unwrapped.
+    setGroup({ year: 2026, month: 65535, day: 2 ** 32 - 1, hour: 65535, minute: 65535, second: 65535 });
+    assert.equal(wb.sheet(0).getAutoFilter().columns[0].dateGroups[0].day, 2 ** 32 - 1);
 
     wb.sheet(0).setAutoFilter({ range: RANGE, columns: [{ columnOffset: 0, kind: 0 }] });
     assert.equal(wb.sheet(0).getAutoFilter().columns[0].kind, 0);

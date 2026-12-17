@@ -155,7 +155,7 @@ test('argument errors read Class.method param constraint', async () => {
       [
         () => wb.updateIterative({ maxIterations: -1 }),
         f.StatusCode.InvalidArgument,
-        'Workbook.updateIterative patch.maxIterations must not be negative',
+        'Workbook.updateIterative patch.maxIterations must be in 1..32767',
       ],
       [
         () => chart.update({ anchor: { fromRow: -1, fromCol: 0, toRow: 5, toCol: 5 } }),
@@ -258,7 +258,7 @@ test('updateIterative maxIterations -1 is InvalidArgument and 1.5 is RangeError'
     failsWith(
       () => wb.updateIterative({ maxIterations: -1 }),
       f.StatusCode.InvalidArgument,
-      'Workbook.updateIterative patch.maxIterations must not be negative',
+      'Workbook.updateIterative patch.maxIterations must be in 1..32767',
     );
     refusesWith(
       () => wb.updateIterative({ maxIterations: 1.5 }),
@@ -352,22 +352,18 @@ test('a negative integer in a record is InvalidArgument', async () => {
   await withWorkbook((wb, f) => {
     const { ws, pivot, chart } = makeHandles(f, wb);
     const invalid = f.StatusCode.InvalidArgument;
-    failsWith(() => ws.updateView({ zoomPct: -5 }), invalid, 'Sheet.updateView patch.zoomPct must not be negative');
+    failsWith(() => ws.updateView({ zoomPct: -5 }), invalid, 'Sheet.updateView patch.zoomPct must be in 10..400');
     failsWith(
       () => ws.updatePageSetup({ scalePct: -5 }),
       invalid,
-      'Sheet.updatePageSetup patch.scalePct must not be negative',
+      'Sheet.updatePageSetup patch.scalePct must be in 10..400',
     );
     failsWith(
       () => ws.updateSheetProtection({ spinCount: -3 }),
       invalid,
       'Sheet.updateSheetProtection patch.spinCount must not be negative',
     );
-    failsWith(
-      () => pivot.updateOptions({ indent: -5 }),
-      invalid,
-      'Pivot.updateOptions patch.indent must not be negative',
-    );
+    failsWith(() => pivot.updateOptions({ indent: -5 }), invalid, 'Pivot.updateOptions patch.indent must be in 0..126');
     failsWith(
       () => chart.update({ anchor: { fromRow: -1, fromCol: 0, toRow: 5, toCol: 5 } }),
       invalid,

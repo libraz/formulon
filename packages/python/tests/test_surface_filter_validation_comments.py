@@ -235,15 +235,25 @@ class AutoFilterTests(unittest.TestCase):
             for group in (
                 AutoFilterDateGroup(year=2026, month=13, grouping=DateTimeGrouping.MONTH),
                 AutoFilterDateGroup(year=65536, grouping=DateTimeGrouping.YEAR),
-                AutoFilterDateGroup(year=2026, month=65536, grouping=DateTimeGrouping.MONTH),
+                AutoFilterDateGroup(year=2026, month=-1, grouping=DateTimeGrouping.MONTH),
+                AutoFilterDateGroup(year=2026, day=-1, grouping=DateTimeGrouping.YEAR),
+                AutoFilterDateGroup(year=2026, hour=-1, grouping=DateTimeGrouping.YEAR),
             ):
                 with self.subTest(group=group):
                     with self.assertRaises(InvalidArgumentError) as caught:
                         sheet.set_auto_filter(with_group(group))
                     self.assertEqual(caught.exception.code, StatusCode.INVALID_ARGUMENT)
                     self.assertIsNone(sheet.get_auto_filter())
-            with self.assertRaises(ValueError):
-                sheet.set_auto_filter(with_group(AutoFilterDateGroup(year=2**31, grouping=DateTimeGrouping.YEAR)))
+            for group in (
+                AutoFilterDateGroup(year=2**31, grouping=DateTimeGrouping.YEAR),
+                AutoFilterDateGroup(year=2026, month=65536, grouping=DateTimeGrouping.YEAR),
+                AutoFilterDateGroup(year=2026, day=2**32, grouping=DateTimeGrouping.YEAR),
+                AutoFilterDateGroup(year=2026, hour=65536, grouping=DateTimeGrouping.YEAR),
+                AutoFilterDateGroup(year=2026, minute=65536, grouping=DateTimeGrouping.YEAR),
+                AutoFilterDateGroup(year=2026, second=65536, grouping=DateTimeGrouping.YEAR),
+            ):
+                with self.subTest(group=group), self.assertRaises(ValueError):
+                    sheet.set_auto_filter(with_group(group))
             with self.assertRaises(TypeError):
                 AutoFilterDateGroup(grouping=DateTimeGrouping.YEAR)  # type: ignore[call-arg]
             finer = AutoFilterDateGroup(year=2026, month=5, day=10, grouping=DateTimeGrouping.YEAR)
@@ -251,6 +261,19 @@ class AutoFilterTests(unittest.TestCase):
             got = sheet.get_auto_filter()
             assert got is not None
             self.assertEqual(got.columns[0].date_groups, [finer])
+            widest = AutoFilterDateGroup(
+                year=2026,
+                month=65535,
+                day=2**32 - 1,
+                hour=65535,
+                minute=65535,
+                second=65535,
+                grouping=DateTimeGrouping.YEAR,
+            )
+            sheet.set_auto_filter(with_group(widest))
+            got = sheet.get_auto_filter()
+            assert got is not None
+            self.assertEqual(got.columns[0].date_groups, [widest])
 
     def test_table_auto_filter(self) -> None:
         with Workbook.create_default() as wb:

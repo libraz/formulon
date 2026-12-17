@@ -280,10 +280,10 @@ fm_status_t validate_alignment(const fm_alignment_patch_t& p) {
       rc != 0) {
     return rc;
   }
-  if (patch_op_is_set(p.indent_op) && p.indent > kMaxIndent) {
-    return invalid_argument("alignment.indent must be in 0..255", "indent=" + std::to_string(p.indent));
+  if (auto rc = check_set_enum(p.indent_op, p.indent, kMaxIndent, "alignment.indent"); rc != 0) {
+    return rc;
   }
-  if (patch_op_is_set(p.text_rotation_op) && p.text_rotation > kMaxTextRotation &&
+  if (patch_op_is_set(p.text_rotation_op) && (p.text_rotation < 0 || p.text_rotation > kMaxTextRotation) &&
       p.text_rotation != kVerticalTextRotation) {
     return invalid_argument("alignment.text_rotation must be in 0..180 or 255",
                             "text_rotation=" + std::to_string(p.text_rotation));

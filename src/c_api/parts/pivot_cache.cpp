@@ -1189,7 +1189,7 @@ namespace {
 
 // The largest `missingItemsLimit` the API sets: one item per worksheet row.
 // @limit: excel
-constexpr std::uint32_t kMaxMissingItemsLimit = 1048576;
+constexpr std::int32_t kMaxMissingItemsLimit = 1048576;
 
 }  // namespace
 
@@ -1208,7 +1208,7 @@ extern "C" fm_status_t fm_workbook_get_pivot_cache_options(const fm_workbook_t* 
   }
   out->save_data = cache->save_data() ? 1 : 0;
   out->has_missing_items_limit = cache->missing_items_limit().has_value() ? 1 : 0;
-  out->missing_items_limit = cache->missing_items_limit().value_or(0U);
+  out->missing_items_limit = formulon::c_api::parts::saturate_int32(cache->missing_items_limit().value_or(0U));
   out->refresh_on_load = cache->refresh_on_load() ? 1 : 0;
   return 0;
 }
@@ -1238,8 +1238,9 @@ extern "C" fm_status_t fm_workbook_update_pivot_cache_options(fm_workbook_t* wb,
   }
   const std::optional<std::uint32_t> held = cache->missing_items_limit();
   // A loaded value outside the settable range survives a get / set round trip unchanged.
-  const std::uint32_t limit = patch->missing_items_limit;
-  if (patch->missing_items_limit_op == FM_PATCH_OP_SET && limit > kMaxMissingItemsLimit && held != limit) {
+  const std::int32_t limit = patch->missing_items_limit;
+  const bool limit_held = held.has_value() && formulon::c_api::parts::saturate_int32(*held) == limit;
+  if (patch->missing_items_limit_op == FM_PATCH_OP_SET && (limit < 0 || limit > kMaxMissingItemsLimit) && !limit_held) {
     return invalid_argument(("missing_items_limit must be in 0.." + std::to_string(kMaxMissingItemsLimit)).c_str(),
                             "missing_items_limit=" + std::to_string(limit));
   }
@@ -1252,8 +1253,8 @@ extern "C" fm_status_t fm_workbook_update_pivot_cache_options(fm_workbook_t* wb,
   }
   if (patch->missing_items_limit_op == FM_PATCH_OP_CLEAR) {
     cache->set_missing_items_limit(std::nullopt);
-  } else if (patch->missing_items_limit_op == FM_PATCH_OP_SET && held != limit) {
-    cache->set_missing_items_limit(limit);
+  } else if (patch->missing_items_limit_op == FM_PATCH_OP_SET && !limit_held) {
+    cache->set_missing_items_limit(static_cast<std::uint32_t>(limit));
   }
   if (patch->refresh_on_load_op == FM_PATCH_OP_SET) {
     cache->set_refresh_on_load(patch->refresh_on_load != 0);

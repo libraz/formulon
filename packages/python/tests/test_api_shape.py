@@ -1379,7 +1379,9 @@ class StatusRefusalTests(unittest.TestCase):
             wb.update_iterative(max_iterations=32767)
             self.assertEqual(wb.get_iterative().max_iterations, 32767)
             with self.assertRaises(InvalidArgumentError):
-                wb.update_iterative(max_iterations=2**32 - 1)
+                wb.update_iterative(max_iterations=2**31 - 1)
+            with self.assertRaises(ValueError):
+                wb.update_iterative(max_iterations=2**31)
             with self.assertRaises(ValueError):
                 wb.update_iterative(max_iterations=2**32)
 

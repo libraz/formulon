@@ -60,21 +60,17 @@ struct DateGroupItem {
 /// Excel reads a date group year as a signed 16-bit value and refuses a book with a negative one.
 // @limit: excel
 inline constexpr std::int64_t kMaxDateGroupYear = 32767;
-/// A finer day is carried as `int32_t` through the C ABI, so a larger one could not be read back.
-// @limit: internal
-inline constexpr std::int64_t kMaxDateGroupDay = 2147483647;
 
 /// A date group item's fields before they are narrowed into the model, year first.
 using DateGroupFields = std::array<std::int64_t, 6>;
 
 /// Names the first field of `item` outside its range, or returns nullptr. The grouping is 0..5; a stated field
 /// takes year 0..32767, month 1..12, day 1..31 (not checked against the month), hour 0..23, minute and second
-/// 0..59. A finer field is not checked, except that a day stays within `kMaxDateGroupDay`. The readers load an
-/// AutoFilter that fails it opaque; the setter refuses it.
+/// 0..59. A finer field is not checked. The readers load an AutoFilter that fails it opaque; the setter refuses it.
 const char* date_group_fault(const DateGroupItem& item) noexcept;
 
 /// Narrows `fields` and `grouping` into `*out` and checks the result with `date_group_fault`. A value past its
-/// model width (year above 32767, month and the clock fields above 65535, day above 2147483647) or below zero is
+/// model width (year above 32767, month and the clock fields above 65535, day above 4294967295) or below zero is
 /// refused before it is narrowed. Returns the name of the first bad field, or nullptr.
 const char* make_date_group_item(std::int64_t grouping, const DateGroupFields& fields, DateGroupItem* out) noexcept;
 

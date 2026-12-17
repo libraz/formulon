@@ -29,7 +29,7 @@ fm_status_t UpdateViewPair(fm_workbook_t* wb, std::size_t sheet, fm_patch_op_t f
   return fm_sheet_update_view(wb, sheet, &patch);
 }
 
-inline fm_status_t SetViewZoom(fm_workbook_t* wb, std::size_t sheet, std::uint32_t zoom_pct) {
+inline fm_status_t SetViewZoom(fm_workbook_t* wb, std::size_t sheet, std::int32_t zoom_pct) {
   return UpdateViewField(wb, sheet, &fm_sheet_view_patch_t::zoom_pct_op, &fm_sheet_view_patch_t::zoom_pct, zoom_pct);
 }
 

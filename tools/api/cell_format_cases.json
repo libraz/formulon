@@ -410,7 +410,7 @@
       "id": "indent-two-to-the-31",
       "range": "A1",
       "patch": { "alignment": { "indent": 2147483648 } },
-      "throws": { "js": "FormulonError:InvalidArgument", "py": "InvalidArgumentError" }
+      "throws": { "js": "RangeError", "py": "InvalidArgumentError" }
     }
   ]
 }

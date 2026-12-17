@@ -8,8 +8,8 @@ export interface AutoFilterDateGroup {
   readonly year: number;
   /** Month of the year, 1 to 12 when the grouping is month or finer; otherwise kept as stored, 0 to 65535. */
   readonly month: number;
-  /** Day of the month, 1 to 31 (not checked against the month) when the grouping is day or finer; otherwise 0 to
-   *  2147483647. */
+  /** Day of the month, 1 to 31 (not checked against the month) when the grouping is day or finer; otherwise kept
+   *  as stored, 0 to 4294967295. */
   readonly day: number;
   /** Hour of the day, 0 to 23 when the grouping is hour or finer; otherwise 0 to 65535. */
   readonly hour: number;
@@ -137,15 +137,20 @@ export interface AutoFilter {
 export interface AutoFilterDateGroupInput {
   /** Calendar year, 0 to 32767. Required: 0 is a valid year. */
   year: number;
-  /** Month of the year, 1 to 12 when the grouping is month or finer; omitted reads as 0. */
+  /** Month of the year, 1 to 12 when the grouping is month or finer; otherwise kept as stored, 0 to 65535. Omitted
+   *  reads as 0. */
   month?: number;
-  /** Day of the month, 1 to 31 when the grouping is day or finer; omitted reads as 0. */
+  /** Day of the month, 1 to 31 when the grouping is day or finer; otherwise kept as stored, 0 to 4294967295. Omitted
+   *  reads as 0. */
   day?: number;
-  /** Hour of the day, 0 to 23 when the grouping is hour or finer; omitted reads as 0. */
+  /** Hour of the day, 0 to 23 when the grouping is hour or finer; otherwise kept as stored, 0 to 65535. Omitted
+   *  reads as 0. */
   hour?: number;
-  /** Minute of the hour, 0 to 59 when the grouping is minute or finer; omitted reads as 0. */
+  /** Minute of the hour, 0 to 59 when the grouping is minute or finer; otherwise kept as stored, 0 to 65535.
+   *  Omitted reads as 0. */
   minute?: number;
-  /** Second of the minute, 0 to 59 when the grouping is second; omitted reads as 0. */
+  /** Second of the minute, 0 to 59 when the grouping is second; otherwise kept as stored, 0 to 65535. Omitted
+   *  reads as 0. */
   second?: number;
   /** The granularity the item matches at; omitted reads as year. */
   grouping?: DateTimeGrouping;

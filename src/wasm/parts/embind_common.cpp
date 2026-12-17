@@ -53,6 +53,9 @@ enum ArgumentErrorKind : int32_t {
 /// Largest `uint8_t`, as the double bound handed to the numeric readers.
 // @limit: format
 constexpr double kMaxU8 = 255.0;
+/// Largest `uint16_t`, as the double bound handed to the numeric readers.
+// @limit: format
+constexpr double kMaxU16 = 65535.0;
 
 }  // namespace
 
@@ -417,6 +420,13 @@ uint8_t JsNarrowNumericReader::u8(const emscripten::val& owner, const char* key,
 
 uint8_t JsNarrowNumericReader::u8_value(const emscripten::val& value, uint8_t dflt, const char* field) {
   return static_cast<uint8_t>(integer_value(value, dflt, field, 0.0, kMaxU8));
+}
+
+uint16_t JsNarrowNumericReader::u16(const emscripten::val& owner, const char* key, uint16_t dflt, const char* field) {
+  bool fetched = false;
+  const emscripten::val value = fetch(owner, key, field, &fetched);
+  return fetched ? static_cast<uint16_t>(integer_value(value, dflt, field != nullptr ? field : key, 0.0, kMaxU16))
+                 : dflt;
 }
 
 uint32_t JsNarrowNumericReader::u32_value(const emscripten::val& value, uint32_t dflt, const char* field) {

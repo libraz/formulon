@@ -310,7 +310,7 @@ void JsWorkbook::setSheetPageSetup(uint32_t sheet, emscripten::val setup) {
   fm_page_setup_patch_t out = FM_STRUCT_INIT(fm_page_setup_patch_t);
   js_patch_int(reader, setup, "orientation", "orientation", true, &out.orientation_op, &out.orientation);
   js_patch_u32(reader, setup, "paperSize", "paperSize", false, &out.paper_size_op, &out.paper_size);
-  js_patch_u32(reader, setup, "scalePct", "scalePct", false, &out.scale_pct_op, &out.scale_pct);
+  js_patch_int(reader, setup, "scalePct", "scalePct", false, &out.scale_pct_op, &out.scale_pct);
   js_patch_u32(reader, setup, "fitToWidth", "fitToWidth", false, &out.fit_to_width_op, &out.fit_to_width);
   js_patch_u32(reader, setup, "fitToHeight", "fitToHeight", false, &out.fit_to_height_op, &out.fit_to_height);
   js_patch_flag(reader, setup, "fitToPage", "fitToPage", &out.fit_to_page_op, &out.fit_to_page);

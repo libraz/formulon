@@ -380,7 +380,7 @@ class JsWorkbook {
   emscripten::val getSheetColumns(uint32_t sheet) const;
   void setColumnWidth(uint32_t sheet, uint32_t first, uint32_t last, double width);
   void setColumnHidden(uint32_t sheet, uint32_t first, uint32_t last, bool hidden);
-  void setColumnOutline(uint32_t sheet, uint32_t first, uint32_t last, uint32_t level);
+  void setColumnOutline(uint32_t sheet, uint32_t first, uint32_t last, int32_t level);
   void setColumnCollapsed(uint32_t sheet, uint32_t first, uint32_t last, bool collapsed);
   void setColumnStyle(uint32_t sheet, uint32_t first, uint32_t last, uint32_t xfIndex);
   void clearColumnStyle(uint32_t sheet, uint32_t first, uint32_t last);
@@ -389,7 +389,7 @@ class JsWorkbook {
   void setRowHeight(uint32_t sheet, uint32_t first, uint32_t last, double height);
   void setRowAutoHeight(uint32_t sheet, uint32_t first, uint32_t last, double height);
   void setRowHidden(uint32_t sheet, uint32_t first, uint32_t last, bool hidden);
-  void setRowOutline(uint32_t sheet, uint32_t first, uint32_t last, uint32_t level);
+  void setRowOutline(uint32_t sheet, uint32_t first, uint32_t last, int32_t level);
   void setRowCollapsed(uint32_t sheet, uint32_t first, uint32_t last, bool collapsed);
   void setRowStyle(uint32_t sheet, uint32_t first, uint32_t last, uint32_t xfIndex);
   void clearRowStyle(uint32_t sheet, uint32_t first, uint32_t last);

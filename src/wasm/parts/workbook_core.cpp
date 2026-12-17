@@ -658,7 +658,7 @@ void JsWorkbook::setIterative(emscripten::val patch) {
   }
   fm_iterative_settings_patch_t p = FM_STRUCT_INIT(fm_iterative_settings_patch_t);
   js_patch_flag(reader, patch, "enabled", "enabled", &p.enabled_op, &p.enabled);
-  js_patch_u32(reader, patch, "maxIterations", "maxIterations", false, &p.max_iterations_op, &p.max_iterations);
+  js_patch_int(reader, patch, "maxIterations", "maxIterations", false, &p.max_iterations_op, &p.max_iterations);
   js_patch_number(reader, patch, "maxChange", "maxChange", false, &p.max_change_op, &p.max_change);
   if (!reader.ok()) {
     return;

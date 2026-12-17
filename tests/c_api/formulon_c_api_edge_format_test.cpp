@@ -214,12 +214,12 @@ TEST(ApiEdge, FormatDefaultsExcelRefusesLoadLenientlyAndXlsbSaveWritesStandIns) 
 TEST(ApiEdge, OutlineLevel) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
-  for (const std::uint32_t level : {0U, 7U}) {
+  for (const std::int32_t level : {0, 7}) {
     EXPECT_EQ(fm_sheet_set_row_outline(wb.handle, 0, 3U, 3U, level), 0) << level;
     EXPECT_EQ(fm_sheet_set_column_outline(wb.handle, 0, 2U, 2U, level), 0) << level;
   }
-  EXPECT_EQ(fm_sheet_set_row_outline(wb.handle, 0, 3U, 3U, 8U), kInvalidArgument);
-  EXPECT_EQ(fm_sheet_set_column_outline(wb.handle, 0, 2U, 2U, 8U), kInvalidArgument);
+  EXPECT_EQ(fm_sheet_set_row_outline(wb.handle, 0, 3U, 3U, 8), kInvalidArgument);
+  EXPECT_EQ(fm_sheet_set_column_outline(wb.handle, 0, 2U, 2U, 8), kInvalidArgument);
 
   // Level 8 from an xlsx Excel refuses loads as written; an xlsb save clamps the sheet's outline summary to 7.
   for (const char* name : {"outline_row_8_src.xlsx", "outline_col_8_src.xlsx"}) {

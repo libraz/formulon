@@ -182,7 +182,7 @@ int main(void) {
       fm_sheet_update_format_defaults;
   fm_status_t (*chars_to_pt)(const fm_workbook_t*, size_t, double, int32_t, double*) =
       fm_sheet_convert_column_chars_to_pt;
-  fm_status_t (*column_outline)(fm_workbook_t*, size_t, uint32_t, uint32_t, uint32_t) = fm_sheet_set_column_outline;
+  fm_status_t (*column_outline)(fm_workbook_t*, size_t, uint32_t, uint32_t, int32_t) = fm_sheet_set_column_outline;
   fm_status_t (*get_cell_xf_index)(const fm_workbook_t*, size_t, uint32_t, uint32_t, int32_t*, uint32_t*) =
       fm_sheet_get_cell_xf_index;
   fm_status_t (*add_dxf)(fm_workbook_t*, const fm_dxf_t*, uint32_t*) = fm_workbook_add_dxf;
@@ -205,7 +205,7 @@ int main(void) {
       fm_workbook_format_value;
   // Records the AutoFilter, validation and threaded-comment entry points read
   // and write. The pointer-bearing ones are pinned per target.
-  _Static_assert(sizeof(fm_date_group_item_t) == 28, "fm_date_group_item_t ABI layout changed");
+  _Static_assert(sizeof(fm_date_group_item_t) == 24, "fm_date_group_item_t ABI layout changed");
   _Static_assert(sizeof(fm_filter_condition_t) == (sizeof(void*) == 4 ? 8 : 16),
                  "fm_filter_condition_t ABI layout changed");
   _Static_assert(sizeof(fm_filter_column_t) == (sizeof(void*) == 4 ? 144 : 168),

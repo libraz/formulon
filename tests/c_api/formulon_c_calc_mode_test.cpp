@@ -922,14 +922,14 @@ TEST(FormulonCApiCalcMode, IterativeEnabledTogglePreservesConfiguredLimits) {
 
   const fm_iterative_settings_info_t info = ReadIterative(wb.handle);
   EXPECT_EQ(info.enabled, 1);
-  EXPECT_EQ(info.max_iterations, 42U);
+  EXPECT_EQ(info.max_iterations, 42);
   EXPECT_EQ(info.max_change, 0.25);
 }
 
 // The reader clamps `iterateCount` on its own path; the setter a host reaches
 // without any file refuses a count above Excel's limit and keeps the stored one.
 TEST(FormulonCApiCalcMode, IterativeMaxIterationsAboveExcelsLimitIsRefused) {
-  constexpr uint32_t kExcelLimit = 32767U;
+  constexpr int32_t kExcelLimit = 32767;
   const std::int32_t oversized[] = {
       32768,
       100000,
@@ -938,28 +938,28 @@ TEST(FormulonCApiCalcMode, IterativeMaxIterationsAboveExcelsLimitIsRefused) {
   for (const std::int32_t requested : oversized) {
     WorkbookGuard wb;
     ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
-    const std::uint32_t before = ReadIterative(wb.handle).max_iterations;
+    const std::int32_t before = ReadIterative(wb.handle).max_iterations;
     EXPECT_EQ(SetIterative(wb.handle, 1, requested, 0.001), FM_STATUS_INVALID_ARGUMENT) << requested;
     EXPECT_STREQ(fm_get_last_error_message(), "max_iterations must be in 1..32767") << requested;
     EXPECT_EQ(ReadIterative(wb.handle).max_iterations, before) << requested;
   }
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
-  ASSERT_EQ(SetIterative(wb.handle, 1, static_cast<std::int32_t>(kExcelLimit), 0.001), 0);
+  ASSERT_EQ(SetIterative(wb.handle, 1, kExcelLimit, 0.001), 0);
   EXPECT_EQ(ReadIterative(wb.handle).max_iterations, kExcelLimit);
 }
 
 // Both ends of the accepted range are stored unchanged.
 TEST(FormulonCApiCalcMode, IterativeMaxIterationsKeepsInRangeValues) {
-  constexpr uint32_t kExcelLimit = 32767U;
+  constexpr int32_t kExcelLimit = 32767;
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
 
-  ASSERT_EQ(SetIterative(wb.handle, 1, static_cast<std::int32_t>(kExcelLimit), 0.001), 0);
+  ASSERT_EQ(SetIterative(wb.handle, 1, kExcelLimit, 0.001), 0);
   EXPECT_EQ(ReadIterative(wb.handle).max_iterations, kExcelLimit);
 
   ASSERT_EQ(SetIterative(wb.handle, 1, 1, 0.001), 0);
-  EXPECT_EQ(ReadIterative(wb.handle).max_iterations, 1U);
+  EXPECT_EQ(ReadIterative(wb.handle).max_iterations, 1);
 }
 
 TEST(FormulonCApiCalcMode, UnknownModeRejected) {
@@ -1116,7 +1116,7 @@ TEST(FormulonCApiCalcMode, IterativeOptionsRoundTripThroughCalcPr) {
   EXPECT_EQ(mode, FM_CALC_MODE_MANUAL);
   const fm_iterative_settings_info_t loaded = ReadIterative(wb2.handle);
   EXPECT_EQ(loaded.enabled, 1);
-  EXPECT_EQ(loaded.max_iterations, 25U);
+  EXPECT_EQ(loaded.max_iterations, 25);
   EXPECT_EQ(loaded.max_change, 0.005);
   // A cycle advances only with iteration on; with it off A1 would hold 0.
   ASSERT_EQ(fm_sheet_set_formula(wb2.handle, 0, 0, 0, "=B1+1"), 0);

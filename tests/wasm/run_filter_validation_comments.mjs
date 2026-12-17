@@ -285,6 +285,14 @@ export function registerFilterValidationComments(Module, test) {
       const withGroup = (group) => ({ ...good, columns: [{ ...good.columns[0], dateGroups: [group] }] });
       expectFailure(() => wb.setAutoFilter(0, withGroup({ year: 65536 })), StatusCode.InvalidArgument);
       assert.throws(() => wb.setAutoFilter(0, withGroup({ year: 2 ** 31 })), RangeError);
+      expectFailure(
+        () => wb.setAutoFilter(0, withGroup({ year: 2026, month: -1, grouping: 1 })),
+        StatusCode.InvalidArgument,
+      );
+      for (const field of ['month', 'hour', 'minute', 'second']) {
+        assert.throws(() => wb.setAutoFilter(0, withGroup({ year: 2026, [field]: 65536 })), RangeError, field);
+      }
+      assert.throws(() => wb.setAutoFilter(0, withGroup({ year: 2026, day: 2 ** 32 })), RangeError);
       assert.throws(() => wb.setAutoFilter(0, withGroup({ month: 1 })), TypeError);
       assert.deepEqual(wb.getAutoFilter(0), before);
 

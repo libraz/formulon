@@ -114,7 +114,7 @@ TEST(FormulonCApiNaturalKey, TableAndCellStyleByName) {
   ASSERT_EQ(fm_workbook_get_cell_style(wb.handle, "Normal", &present, &cell_style), 0);
   ASSERT_EQ(present, 1);
   EXPECT_STREQ(cell_style.name, "Normal");
-  EXPECT_EQ(cell_style.builtin_id, 0U);
+  EXPECT_EQ(cell_style.builtin_id, 0);
   ASSERT_EQ(fm_workbook_get_cell_style(wb.handle, "normal", &present, &cell_style), 0);
   EXPECT_EQ(present, 1);
   EXPECT_STREQ(cell_style.name, "Normal");

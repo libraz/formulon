@@ -114,7 +114,7 @@ TEST(FormulonCApiStyles, CellXfAdderRecordsDiagnostics) {
   cell_xf = fm_cell_xf_t{};
   cell_xf.has_alignment = 1;
   cell_xf.alignment.has_text_rotation = 1;
-  cell_xf.alignment.text_rotation = 181U;
+  cell_xf.alignment.text_rotation = 181;
   expect_diagnostic(fm_workbook_add_cell_xf(wb.handle, &cell_xf, &index), "text_rotation");
 }
 

@@ -369,7 +369,7 @@ void JsWorkbook::pivotCacheSetOptions(uint32_t cacheId, emscripten::val options)
   JsNarrowNumericReader reader("PivotCache.updateOptions");
   js_patch_flag(reader, options, "saveData", "saveData", &opt.save_data_op, &opt.save_data);
   // `null` is the automatic limit (no attribute).
-  js_patch_u32(reader, options, "missingItemsLimit", "missingItemsLimit", true, &opt.missing_items_limit_op,
+  js_patch_int(reader, options, "missingItemsLimit", "missingItemsLimit", true, &opt.missing_items_limit_op,
                &opt.missing_items_limit);
   js_patch_flag(reader, options, "refreshOnLoad", "refreshOnLoad", &opt.refresh_on_load_op, &opt.refresh_on_load);
   if (!reader.ok()) {

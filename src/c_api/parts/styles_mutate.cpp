@@ -35,6 +35,7 @@ using formulon::c_api::parts::alignment_from_c;
 using formulon::c_api::parts::append_custom_num_fmt;
 using formulon::c_api::parts::border_key;
 using formulon::c_api::parts::check_cell_xf_index;
+using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_finite_non_negative;
 using formulon::c_api::parts::check_font_enums;
 using formulon::c_api::parts::check_font_size_pt;
@@ -103,9 +104,9 @@ void alignment_from_c(const fm_alignment_t& src, formulon::CellXf* out) {
   out->has_shrink_to_fit = src.has_shrink_to_fit != 0;
   out->shrink_to_fit = out->has_shrink_to_fit && src.shrink_to_fit != 0;
   out->has_indent = src.has_indent != 0;
-  out->indent = out->has_indent ? src.indent : 0U;
+  out->indent = out->has_indent ? static_cast<std::uint32_t>(src.indent) : 0U;
   out->has_text_rotation = src.has_text_rotation != 0;
-  out->text_rotation = out->has_text_rotation ? src.text_rotation : 0U;
+  out->text_rotation = out->has_text_rotation ? static_cast<std::uint32_t>(src.text_rotation) : 0U;
   out->has_reading_order = src.has_reading_order != 0;
   out->reading_order = out->has_reading_order ? static_cast<std::uint32_t>(src.reading_order) : 0U;
   out->has_justify_last_line = src.has_justify_last_line != 0;
@@ -126,9 +127,9 @@ fm_alignment_t alignment_to_c(const formulon::CellXf& xf) {
   out.has_shrink_to_fit = xf.has_shrink_to_fit ? 1 : 0;
   out.shrink_to_fit = (xf.has_shrink_to_fit && xf.shrink_to_fit) ? 1 : 0;
   out.has_indent = xf.has_indent ? 1 : 0;
-  out.indent = xf.has_indent ? xf.indent : 0U;
+  out.indent = xf.has_indent ? static_cast<std::int32_t>(xf.indent) : 0;
   out.has_text_rotation = xf.has_text_rotation ? 1 : 0;
-  out.text_rotation = xf.has_text_rotation ? xf.text_rotation : 0U;
+  out.text_rotation = xf.has_text_rotation ? static_cast<std::int32_t>(xf.text_rotation) : 0;
   out.has_reading_order = xf.has_reading_order ? 1 : 0;
   out.reading_order = xf.has_reading_order ? static_cast<int32_t>(xf.reading_order) : 0;
   out.has_justify_last_line = formulon::HasJustifyLastLine(xf) ? 1 : 0;
@@ -680,15 +681,18 @@ extern "C" fm_status_t fm_workbook_set_cell_style(fm_workbook_t* wb, const fm_ce
   }
   // A custom style carries no `builtinId` attribute, which the engine spells as the sentinel.
   const bool builtin = record->has_builtin_id != 0;
-  if (builtin && record->builtin_id > formulon::CellStyleRecord::kBuiltinIdMax) {
-    return invalid_argument(
-        ("builtin_id must be in 0.." + std::to_string(formulon::CellStyleRecord::kBuiltinIdMax)).c_str(),
-        "builtin_id=" + std::to_string(record->builtin_id));
+  if (builtin) {
+    if (fm_status_t rc =
+            check_enum_domain(record->builtin_id, 0, formulon::CellStyleRecord::kBuiltinIdMax, "builtin_id");
+        rc != 0) {
+      return rc;
+    }
   }
-  const uint32_t builtin_id = builtin ? record->builtin_id : formulon::CellStyleRecord::kBuiltinIdNone;
+  const uint32_t builtin_id =
+      builtin ? static_cast<uint32_t>(record->builtin_id) : formulon::CellStyleRecord::kBuiltinIdNone;
   // Only RowLevel_n / ColLevel_n carry an outline level.
-  const uint32_t max_level = (builtin_id == 1U || builtin_id == 2U) ? 6U : 0U;
-  if (record->outline_level > max_level) {
+  const int32_t max_level = (builtin_id == 1U || builtin_id == 2U) ? 6 : 0;
+  if (record->outline_level < 0 || record->outline_level > max_level) {
     return invalid_argument(
         "outline_level out of range",
         "builtin_id=" + std::to_string(builtin_id) + " outline_level=" + std::to_string(record->outline_level));
@@ -697,7 +701,7 @@ extern "C" fm_status_t fm_workbook_set_cell_style(fm_workbook_t* wb, const fm_ce
   style.name = record->name;
   style.xf_id = record->style_xf_index;
   style.builtin_id = builtin_id;
-  style.i_level = record->outline_level;
+  style.i_level = static_cast<std::uint32_t>(record->outline_level);
   style.hidden = record->hidden != 0;
   style.custom_builtin = record->custom_builtin != 0;
   // An upsert: a custom style the name resolves to takes the record whole; a

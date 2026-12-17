@@ -480,6 +480,10 @@ uint8_t CheckedSpecReader::U8(const Napi::Object& owner, const char* key, uint8_
   return ReadIntegral<uint8_t>(owner, key, dflt, present);
 }
 
+uint16_t CheckedSpecReader::U16(const Napi::Object& owner, const char* key, uint16_t dflt, bool* present) {
+  return ReadIntegral<uint16_t>(owner, key, dflt, present);
+}
+
 uint32_t CheckedSpecReader::U32(const Napi::Object& owner, const char* key, uint32_t dflt, bool* present) {
   return ReadIntegral<uint32_t>(owner, key, dflt, present);
 }

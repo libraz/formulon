@@ -351,12 +351,12 @@ void UseJaProfile(WorkbookGuard& wb) {
   ASSERT_EQ(fm_workbook_set_profile_id(wb.handle, "mac-365-ja_JP"), 0);
 }
 
-fm_status_t PutStyle(fm_workbook_t* wb, const char* name, bool builtin, uint32_t builtin_id, uint32_t xf = 0) {
+fm_status_t PutStyle(fm_workbook_t* wb, const char* name, bool builtin, int32_t builtin_id, uint32_t xf = 0) {
   fm_cell_style_t record{};
   record.name = name;
   record.style_xf_index = xf;
   record.has_builtin_id = builtin ? 1 : 0;
-  record.builtin_id = builtin ? builtin_id : 0U;
+  record.builtin_id = builtin ? builtin_id : 0;
   return fm_workbook_set_cell_style(wb, &record);
 }
 
@@ -375,7 +375,7 @@ TEST(FormulonCApiStyles, BuiltinStyleAnswersToStoredAndLocaleName) {
   fm_cell_style_t style{};
   ASSERT_EQ(Present(wb.handle, kJaHeading1, &style), 1);
   EXPECT_STREQ(style.name, "Heading 1");
-  EXPECT_EQ(style.builtin_id, 16U);
+  EXPECT_EQ(style.builtin_id, 16);
   ASSERT_EQ(Present(wb.handle, "Heading 1", &style), 1);
   EXPECT_STREQ(style.name, "Heading 1");
 
@@ -422,7 +422,7 @@ TEST(FormulonCApiStyles, SetOnBuiltinKeepsIdentityAndTakesTheRest) {
   ASSERT_EQ(Present(wb.handle, kJaHeading1, &style), 1);
   EXPECT_STREQ(style.name, kJaHeading1);
   EXPECT_EQ(style.has_builtin_id, 1);
-  EXPECT_EQ(style.builtin_id, 16U);
+  EXPECT_EQ(style.builtin_id, 16);
   EXPECT_EQ(style.style_xf_index, xf_id);
   EXPECT_EQ(style.hidden, 1);
   EXPECT_EQ(style.custom_builtin, 1);
@@ -430,7 +430,7 @@ TEST(FormulonCApiStyles, SetOnBuiltinKeepsIdentityAndTakesTheRest) {
   // A different built-in id under the same name is refused and changes nothing.
   EXPECT_EQ(PutStyle(wb.handle, kJaHeading1, true, 17U), FM_STATUS_ALREADY_EXISTS);
   ASSERT_EQ(Present(wb.handle, kJaHeading1, &style), 1);
-  EXPECT_EQ(style.builtin_id, 16U);
+  EXPECT_EQ(style.builtin_id, 16);
 
   // A custom style it resolves to is replaced whole.
   ASSERT_EQ(PutStyle(wb.handle, "Mine", false, 0U), 0);
@@ -438,7 +438,7 @@ TEST(FormulonCApiStyles, SetOnBuiltinKeepsIdentityAndTakesTheRest) {
   ASSERT_EQ(Present(wb.handle, "Mine", &style), 1);
   EXPECT_STREQ(style.name, "mine");
   EXPECT_EQ(style.has_builtin_id, 1);
-  EXPECT_EQ(style.builtin_id, 20U);
+  EXPECT_EQ(style.builtin_id, 20);
 }
 
 TEST(FormulonCApiStyles, SetOfReadBackBuiltinByLocaleNameIsNoOp) {
@@ -459,7 +459,7 @@ TEST(FormulonCApiStyles, SetOfReadBackBuiltinByLocaleNameIsNoOp) {
   fm_cell_style_t again{};
   ASSERT_EQ(Present(wb.handle, kJaHeading1, &again), 1);
   EXPECT_STREQ(again.name, "Heading 1");
-  EXPECT_EQ(again.builtin_id, 16U);
+  EXPECT_EQ(again.builtin_id, 16);
   EXPECT_EQ(again.style_xf_index, style.style_xf_index);
   EXPECT_EQ(again.hidden, style.hidden);
   EXPECT_EQ(again.custom_builtin, style.custom_builtin);

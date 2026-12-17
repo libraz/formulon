@@ -202,11 +202,11 @@ fm_date_group_item_t pull_date_group(const emscripten::val& v, std::string_view 
   } else {
     reader.fail_required(at("year").c_str());
   }
-  d.month = reader.i32(v, "month", 0, at("month").c_str());
-  d.day = reader.i32(v, "day", 0, at("day").c_str());
-  d.hour = reader.i32(v, "hour", 0, at("hour").c_str());
-  d.minute = reader.i32(v, "minute", 0, at("minute").c_str());
-  d.second = reader.i32(v, "second", 0, at("second").c_str());
+  d.month = reader.u16(v, "month", 0, at("month").c_str());
+  d.day = reader.u32(v, "day", 0, at("day").c_str());
+  d.hour = reader.u16(v, "hour", 0, at("hour").c_str());
+  d.minute = reader.u16(v, "minute", 0, at("minute").c_str());
+  d.second = reader.u16(v, "second", 0, at("second").c_str());
   d.grouping = reader.i32(v, "grouping", 0, at("grouping").c_str());
   return d;
 }

@@ -307,3 +307,36 @@ test('an error code outside the table is InvalidArgument and a fractional one is
     assert.throws(() => ws.setError('A1', 'x'), TypeError);
   });
 });
+
+test('a bounded setting is a signed 32-bit integer: negative is InvalidArgument, 2^31 is RangeError', async () => {
+  await withWorkbook((wb, { StatusCode }) => {
+    const ws = wb.sheet(0);
+    const cache = wb.addPivotCache();
+    const pivot = ws.addPivot({ name: 'P1', cacheId: cache.cacheId, anchor: { row: 10, col: 4 } });
+    const xf = (alignment) => ({ fontIndex: 0, fillIndex: 0, borderIndex: 0, numFmtId: 0, alignment });
+    const calls = {
+      'alignment indent': (v) => wb.ooxml.addCellXf(xf({ indent: v })),
+      'alignment textRotation': (v) => wb.ooxml.addCellXf(xf({ textRotation: v })),
+      'alignment patch indent': (v) => ws.updateCellFormat('B2', { alignment: { indent: v } }),
+      'alignment patch textRotation': (v) => ws.updateCellFormat('B2', { alignment: { textRotation: v } }),
+      'pivot indent': (v) => pivot.updateOptions({ indent: v }),
+      'pivot pageWrap': (v) => pivot.updateOptions({ pageWrap: v }),
+      'pivot cache missingItemsLimit': (v) => cache.updateOptions({ missingItemsLimit: v }),
+      'iteration cap': (v) => wb.updateIterative({ maxIterations: v }),
+      'sheet zoom': (v) => ws.updateView({ zoomPct: v }),
+      'print scale': (v) => ws.updatePageSetup({ scalePct: v }),
+      'cell style builtinId': (v) => wb.setCellStyle({ name: 'S', builtinId: v }),
+      'cell style outlineLevel': (v) => wb.setCellStyle({ name: 'S', builtinId: 2, outlineLevel: v }),
+      'column outline level': (v) => ws.setColumnOutline(0, 0, v),
+      'row outline level': (v) => ws.setRowOutline(0, 0, v),
+    };
+    for (const [label, call] of Object.entries(calls)) {
+      for (const value of [-1, -(2 ** 31)]) {
+        rejectsWith(() => call(value), StatusCode.InvalidArgument, `${label} ${value}`);
+      }
+      for (const value of [2 ** 31, 2 ** 32]) {
+        assert.throws(() => call(value), RangeError, `${label} ${value}`);
+      }
+    }
+  });
+});

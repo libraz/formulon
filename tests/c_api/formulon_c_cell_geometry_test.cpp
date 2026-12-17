@@ -753,7 +753,7 @@ TEST(FormulonCApiPaginationDetail, ScaleIsAPercentageAndMarginsAreInches) {
   ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 0, 0, 1.0), 0);
   fm_page_setup_patch_t setup = FM_STRUCT_INIT(fm_page_setup_patch_t);
   setup.scale_pct_op = FM_PATCH_OP_SET;
-  setup.scale_pct = 50U;
+  setup.scale_pct = 50;
   ASSERT_EQ(fm_sheet_update_page_setup(wb.handle, 0, &setup), 0);
   fm_page_margins_patch_t margins_patch = FM_STRUCT_INIT(fm_page_margins_patch_t);
   margins_patch.left_in_op = FM_PATCH_OP_SET;

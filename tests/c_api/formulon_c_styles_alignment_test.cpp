@@ -356,9 +356,9 @@ TEST(FormulonCApiStyles, CellXfPreservesOptionalAlignmentAndPresence) {
   EXPECT_EQ(reread.style_xf_index, 0U);
   EXPECT_EQ(reread.has_alignment, 1);
   EXPECT_EQ(reread.alignment.has_text_rotation, 1);
-  EXPECT_EQ(reread.alignment.text_rotation, 255U);
+  EXPECT_EQ(reread.alignment.text_rotation, 255);
   EXPECT_EQ(reread.alignment.has_indent, 1);
-  EXPECT_EQ(reread.alignment.indent, 7U);
+  EXPECT_EQ(reread.alignment.indent, 7);
   EXPECT_EQ(reread.alignment.has_relative_indent, 1);
   EXPECT_EQ(reread.alignment.relative_indent, -3);
   EXPECT_EQ(reread.alignment.has_shrink_to_fit, 1);
@@ -391,15 +391,19 @@ TEST(FormulonCApiStyles, CellXfRejectsInvalidExcelAlignmentRanges) {
 
   xf.has_alignment = 1;
   xf.alignment.has_text_rotation = 1;
-  xf.alignment.text_rotation = 181;
-  EXPECT_NE(fm_workbook_add_cell_xf(wb.handle, &xf, &index), 0);
+  for (const std::int32_t rotation : {181, 254, 256, -1, INT32_MIN}) {
+    xf.alignment.text_rotation = rotation;
+    EXPECT_EQ(fm_workbook_add_cell_xf(wb.handle, &xf, &index), FM_STATUS_INVALID_ARGUMENT) << rotation;
+  }
   xf.alignment.text_rotation = 255;
   EXPECT_EQ(fm_workbook_add_cell_xf(wb.handle, &xf, &index), 0);
 
   xf.alignment.has_text_rotation = 0;
   xf.alignment.has_indent = 1;
-  xf.alignment.indent = 256;
-  EXPECT_NE(fm_workbook_add_cell_xf(wb.handle, &xf, &index), 0);
+  for (const std::int32_t indent : {256, -1, INT32_MIN}) {
+    xf.alignment.indent = indent;
+    EXPECT_EQ(fm_workbook_add_cell_xf(wb.handle, &xf, &index), FM_STATUS_INVALID_ARGUMENT) << indent;
+  }
   xf.alignment.indent = 255;
   EXPECT_EQ(fm_workbook_add_cell_xf(wb.handle, &xf, &index), 0);
 
@@ -457,7 +461,7 @@ TEST(FormulonCApiStyles, CellStyleXfRoundTripsOptionalAlignment) {
   fm_cell_xf_t reread{};
   ASSERT_EQ(fm_workbook_get_cell_style_xf_at(wb.handle, style_index, &reread), 0);
   EXPECT_EQ(reread.alignment.has_text_rotation, 1);
-  EXPECT_EQ(reread.alignment.text_rotation, 0U);
+  EXPECT_EQ(reread.alignment.text_rotation, 0);
   EXPECT_EQ(reread.alignment.has_relative_indent, 1);
   EXPECT_EQ(reread.alignment.relative_indent, -2);
   EXPECT_EQ(reread.alignment.has_shrink_to_fit, 1);

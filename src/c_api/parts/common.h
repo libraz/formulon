@@ -636,6 +636,13 @@ inline std::uint32_t saturate_index(std::size_t index) {
                                                            : static_cast<std::uint32_t>(index);
 }
 
+// Narrows an engine `uint32_t` to the `int32_t` a bounded C field carries. A value a loaded file holds past
+// `INT32_MAX` reads as `INT32_MAX` instead of wrapping negative.
+inline std::int32_t saturate_int32(std::uint32_t value) {
+  constexpr auto kMax = static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max());
+  return static_cast<std::int32_t>(value > kMax ? kMax : value);
+}
+
 // `check_sheet_index` followed by `check_row_index`.
 fm_status_t check_sheet_row(const fm_workbook_t* wb, std::size_t sheet_index, std::uint32_t row);
 

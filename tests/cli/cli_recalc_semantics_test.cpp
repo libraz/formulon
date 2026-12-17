@@ -234,7 +234,7 @@ TEST(FormulonCli, RecalcIterativePreservesExistingIterationSettings) {
   fm_iterative_settings_info_t settings = FM_STRUCT_INIT(fm_iterative_settings_info_t);
   ASSERT_EQ(fm_workbook_get_iterative(wb, &settings), 0);
   EXPECT_EQ(settings.enabled, 1);
-  EXPECT_EQ(settings.max_iterations, 500U);
+  EXPECT_EQ(settings.max_iterations, 500);
   EXPECT_EQ(settings.max_change, 0.01);
   fm_workbook_destroy(wb);
 }

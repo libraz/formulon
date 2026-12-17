@@ -625,7 +625,7 @@ class Pivot(_NoCopy):
                 elif name in _PIVOT_OPTION_FLAGS:
                     values[name] = int(_require_bool(value, name))
                 else:
-                    values[name] = _uint(value, name)
+                    values[name] = _sint(value, name)
                 values[name + "_op"] = _PATCH_SET
             ptr = scope.struct(S.PIVOT_OPTIONS_PATCH)
             S.PIVOT_OPTIONS_PATCH.pack(LIB, ptr, values)

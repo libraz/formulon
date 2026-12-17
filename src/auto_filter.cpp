@@ -124,17 +124,14 @@ const char* date_group_fault(const DateGroupItem& item) noexcept {
       return stated[i].name;
     }
   }
-  // A finer day still has to fit the C field it is read back through.
-  if (item.day > kMaxDateGroupDay) {
-    return "day";
-  }
   return nullptr;
 }
 
 const char* make_date_group_item(std::int64_t grouping, const DateGroupFields& fields, DateGroupItem* out) noexcept {
   constexpr std::array<const char*, 6> kNames = {"year", "month", "day", "hour", "minute", "second"};
   constexpr std::int64_t kU16 = 65535;
-  constexpr std::array<std::int64_t, 6> kWidth = {kMaxDateGroupYear, kU16, kMaxDateGroupDay, kU16, kU16, kU16};
+  constexpr std::int64_t kU32 = 4294967295;
+  constexpr std::array<std::int64_t, 6> kWidth = {kMaxDateGroupYear, kU16, kU32, kU16, kU16, kU16};
   if (grouping < 0 || grouping > static_cast<std::int64_t>(DateTimeGrouping::kSecond)) {
     return "grouping";
   }

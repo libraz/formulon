@@ -113,13 +113,13 @@ TEST(SheetXmlEmptyStrings, NullPageSetupResetsTheStructuredView) {
   fm_page_setup_t kept = FM_STRUCT_INIT(fm_page_setup_t);
   ASSERT_EQ(fm_sheet_get_page_setup(wb.handle, 0, &kept), 0);
   EXPECT_EQ(kept.orientation, FM_PAGE_ORIENTATION_LANDSCAPE);
-  EXPECT_EQ(kept.scale_pct, 50U);
+  EXPECT_EQ(kept.scale_pct, 50);
 
   ASSERT_EQ(fm_sheet_set_page_setup_xml(wb.handle, 0, nullptr), 0);
   fm_page_setup_t reset = FM_STRUCT_INIT(fm_page_setup_t);
   ASSERT_EQ(fm_sheet_get_page_setup(wb.handle, 0, &reset), 0);
   EXPECT_EQ(reset.orientation, FM_PAGE_ORIENTATION_PORTRAIT);
-  EXPECT_EQ(reset.scale_pct, 100U);
+  EXPECT_EQ(reset.scale_pct, 100);
 }
 
 // Reads the cell's phonetic guide; false when the cell has none.

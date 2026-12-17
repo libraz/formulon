@@ -396,6 +396,69 @@ def _add_pivot(wb: Workbook):
     return cache, pivot
 
 
+class BoundedSettingTests(unittest.TestCase):
+    """A bounded setting is a signed integer: a negative is an invalid argument, 2**31 and up a ``ValueError``."""
+
+    def _refused(self, call) -> None:
+        for value in (-1, -(2**31)):
+            with self.subTest(value=value), self.assertRaises(InvalidArgumentError):
+                call(value)
+        for value in (2**31, 2**32):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                call(value)
+
+    def test_alignment_indent_and_rotation(self) -> None:
+        with Workbook.create_default() as wb:
+            for name in ("indent", "text_rotation"):
+
+                def add(value, name=name):
+                    wb.ooxml.add_cell_xf(
+                        formulon.CellXfInput(
+                            font_index=0,
+                            fill_index=0,
+                            border_index=0,
+                            num_fmt_id=0,
+                            alignment=formulon.Alignment(**{name: value}),
+                        )
+                    )
+
+                with self.subTest(field=name):
+                    self._refused(add)
+
+    def test_pivot_options_indent_and_page_wrap(self) -> None:
+        with Workbook.create_default() as wb:
+            _, pivot = _add_pivot(wb)
+            for name in ("indent", "page_wrap"):
+                with self.subTest(field=name):
+                    self._refused(lambda value, name=name: pivot.update_options(**{name: value}))
+
+    def test_pivot_cache_missing_items_limit(self) -> None:
+        with Workbook.create_default() as wb:
+            cache, _ = _add_pivot(wb)
+            self._refused(lambda value: cache.update_options(missing_items_limit=value))
+
+    def test_iterative_iteration_cap(self) -> None:
+        with Workbook.create_default() as wb:
+            self._refused(lambda value: wb.update_iterative(max_iterations=value))
+
+    def test_sheet_zoom_and_print_scale(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            self._refused(lambda value: ws.update_view(zoom_pct=value))
+            self._refused(lambda value: ws.update_page_setup(scale_pct=value))
+
+    def test_cell_style_built_in_ordinal_and_outline_level(self) -> None:
+        with Workbook.create_default() as wb:
+            self._refused(lambda value: wb.set_cell_style(formulon.CellStyle("S", builtin_id=value)))
+            self._refused(lambda value: wb.set_cell_style(formulon.CellStyle("S", builtin_id=2, outline_level=value)))
+
+    def test_outline_level(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            self._refused(lambda value: ws.set_column_outline(0, 0, value))
+            self._refused(lambda value: ws.set_row_outline(0, 0, value))
+
+
 class HandleCopyTests(unittest.TestCase):
     def _handles(self, wb: Workbook) -> dict:
         ws = wb.sheet(0)

@@ -98,7 +98,7 @@ TEST(FormulonCApiSheetLayout, GetViewDefaults) {
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   fm_sheet_view_info_t v = FM_STRUCT_INIT(fm_sheet_view_info_t);
   ASSERT_EQ(fm_sheet_get_view(wb.handle, 0, &v), 0);
-  EXPECT_EQ(v.zoom_pct, 100U);
+  EXPECT_EQ(v.zoom_pct, 100);
   EXPECT_EQ(v.freeze_rows, 0U);
   EXPECT_EQ(v.freeze_cols, 0U);
   EXPECT_EQ(v.show_grid_lines, 1);
@@ -129,11 +129,11 @@ TEST(FormulonCApiSheetLayout, NewWorkbookSelectsOnlyItsFirstTab) {
 TEST(FormulonCApiSheetLayout, ViewPatchSetsZoomAndFreeze) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
-  ASSERT_EQ(SetViewZoom(wb.handle, 0, 175U), 0);
+  ASSERT_EQ(SetViewZoom(wb.handle, 0, 175), 0);
   ASSERT_EQ(SetViewFreeze(wb.handle, 0, 4U, 2U), 0);
   fm_sheet_view_info_t v = FM_STRUCT_INIT(fm_sheet_view_info_t);
   ASSERT_EQ(fm_sheet_get_view(wb.handle, 0, &v), 0);
-  EXPECT_EQ(v.zoom_pct, 175U);
+  EXPECT_EQ(v.zoom_pct, 175);
   EXPECT_EQ(v.freeze_rows, 4U);
   EXPECT_EQ(v.freeze_cols, 2U);
 }
@@ -235,7 +235,7 @@ TEST(FormulonCApiSheetLayout, ChartsheetViewTakesOnlyANewZoom) {
     LoadChartsheetFixture(ext, &wb);
     ASSERT_NE(wb.handle, nullptr);
     // The fixture's chartsheet view states zoomToFit and no zoomScale; a worksheet never fits.
-    EXPECT_EQ(ViewOf(wb.handle, 1).zoom_pct, 100U);
+    EXPECT_EQ(ViewOf(wb.handle, 1).zoom_pct, 100);
     EXPECT_EQ(ViewOf(wb.handle, 0).zoom_to_fit, 0);
     EXPECT_EQ(ViewOf(wb.handle, 1).zoom_to_fit, 1);
 
@@ -250,11 +250,11 @@ TEST(FormulonCApiSheetLayout, ChartsheetViewTakesOnlyANewZoom) {
               kInvalidArgument);
     // A refused patch writes nothing, its zoom included.
     fm_sheet_view_patch_t mixed = same;
-    mixed.zoom_pct = 80U;
+    mixed.zoom_pct = 80;
     mixed.show_grid_lines = 1 - mixed.show_grid_lines;
     EXPECT_EQ(fm_sheet_update_view(wb.handle, 1, &mixed), kInvalidArgument);
     EXPECT_EQ(std::string(fm_get_last_error_message()).rfind("patch ", 0), 0U) << fm_get_last_error_message();
-    EXPECT_EQ(ViewOf(wb.handle, 1).zoom_pct, 100U);
+    EXPECT_EQ(ViewOf(wb.handle, 1).zoom_pct, 100);
     EXPECT_EQ(ViewOf(wb.handle, 1).zoom_to_fit, 1);
 
     // The selected tab is the chartsheet's own and takes effect.
@@ -266,8 +266,8 @@ TEST(FormulonCApiSheetLayout, ChartsheetViewTakesOnlyANewZoom) {
     EXPECT_EQ(ViewOf(wb.handle, 1).tab_selected, 1 - selected);
     EXPECT_EQ(ViewOf(wb.handle, 1).zoom_to_fit, 1);
 
-    ASSERT_EQ(SetViewZoom(wb.handle, 1, 80U), 0) << fm_get_last_error_message();
-    EXPECT_EQ(ViewOf(wb.handle, 1).zoom_pct, 80U);
+    ASSERT_EQ(SetViewZoom(wb.handle, 1, 80), 0) << fm_get_last_error_message();
+    EXPECT_EQ(ViewOf(wb.handle, 1).zoom_pct, 80);
     EXPECT_EQ(ViewOf(wb.handle, 1).zoom_to_fit, 0);
   }
 }
@@ -1074,7 +1074,7 @@ TEST(FormulonCApiSheetLayout, InvalidSheetIndexRejected) {
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   fm_sheet_view_info_t v = FM_STRUCT_INIT(fm_sheet_view_info_t);
   EXPECT_EQ(fm_sheet_get_view(wb.handle, 99U, &v), FM_STATUS_SHEET_INDEX_OUT_OF_RANGE);
-  EXPECT_EQ(SetViewZoom(wb.handle, 99U, 100U), FM_STATUS_SHEET_INDEX_OUT_OF_RANGE);
+  EXPECT_EQ(SetViewZoom(wb.handle, 99U, 100), FM_STATUS_SHEET_INDEX_OUT_OF_RANGE);
   EXPECT_EQ(SetViewFreeze(wb.handle, 99U, 1U, 1U), FM_STATUS_SHEET_INDEX_OUT_OF_RANGE);
   EXPECT_EQ(SetViewVisibility(wb.handle, 99U, FM_SHEET_VISIBILITY_HIDDEN), FM_STATUS_SHEET_INDEX_OUT_OF_RANGE);
   EXPECT_EQ(fm_sheet_set_column_width(wb.handle, 99U, 0U, 1U, 10.0), FM_STATUS_SHEET_INDEX_OUT_OF_RANGE);
@@ -1935,10 +1935,10 @@ TEST(FormulonCApiSheetLayout, FormatDefaultsUseUnitSuffixedFieldsAndReportEffect
 TEST(FormulonCApiSheetLayout, ZoomPctRoundTripsThroughTheView) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
-  ASSERT_EQ(SetViewZoom(wb.handle, 0, 150U), 0);
+  ASSERT_EQ(SetViewZoom(wb.handle, 0, 150), 0);
   fm_sheet_view_info_t view = FM_STRUCT_INIT(fm_sheet_view_info_t);
   ASSERT_EQ(fm_sheet_get_view(wb.handle, 0, &view), 0);
-  EXPECT_EQ(view.zoom_pct, 150U);
+  EXPECT_EQ(view.zoom_pct, 150);
   EXPECT_EQ(view.show_row_column_headers, 1);
 }
 
@@ -1981,7 +1981,7 @@ TEST(FormulonCApiSheetLayout, ViewPatchPaneOriginInsideTheNewFreezeWritesNothing
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   fm_sheet_view_patch_t patch = FM_STRUCT_INIT(fm_sheet_view_patch_t);
   patch.zoom_pct_op = FM_PATCH_OP_SET;
-  patch.zoom_pct = 150U;
+  patch.zoom_pct = 150;
   patch.freeze_rows_op = FM_PATCH_OP_SET;
   patch.freeze_rows = 2U;
   patch.pane_top_left_row_op = FM_PATCH_OP_SET;
@@ -1989,7 +1989,7 @@ TEST(FormulonCApiSheetLayout, ViewPatchPaneOriginInsideTheNewFreezeWritesNothing
   EXPECT_EQ(fm_sheet_update_view(wb.handle, 0, &patch), kInvalidArgument);
   const fm_sheet_view_info_t v = ReadView(wb);
   EXPECT_EQ(v.freeze_rows, 0U);
-  EXPECT_EQ(v.zoom_pct, 100U);
+  EXPECT_EQ(v.zoom_pct, 100);
 }
 
 TEST(FormulonCApiSheetLayout, ViewPatchSplitWithAZeroFreezeReplacesTheFreeze) {

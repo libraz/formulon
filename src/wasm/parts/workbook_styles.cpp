@@ -61,10 +61,8 @@ void js_pull_alignment(const emscripten::val& record, std::string_view field, fm
   a->vertical = pull("vertical", &a->has_vertical, i32);
   a->wrap_text = pull("wrapText", &a->has_wrap_text, flag);
   a->shrink_to_fit = pull("shrinkToFit", &a->has_shrink_to_fit, flag);
-  a->indent = pull("indent", &a->has_indent,
-                   [&](const emscripten::val& v, const char* path) { return reader.u32_value(v, 0U, path); });
-  a->text_rotation = pull("textRotation", &a->has_text_rotation,
-                          [&](const emscripten::val& v, const char* path) { return reader.u32_value(v, 0U, path); });
+  a->indent = pull("indent", &a->has_indent, i32);
+  a->text_rotation = pull("textRotation", &a->has_text_rotation, i32);
   a->reading_order = pull("readingOrder", &a->has_reading_order, i32);
   a->justify_last_line = pull("justifyLastLine", &a->has_justify_last_line, flag);
   a->relative_indent = pull("relativeIndent", &a->has_relative_indent, i32);
@@ -773,8 +771,8 @@ void format_alignment(PatchReader& reader, const emscripten::val& alignment, fm_
   format_enum(reader, alignment, g, "vertical", true, &p->vertical_op, &p->vertical);
   format_flag(reader, alignment, g, "wrapText", true, &p->wrap_text_op, &p->wrap_text);
   format_flag(reader, alignment, g, "shrinkToFit", true, &p->shrink_to_fit_op, &p->shrink_to_fit);
-  js_patch_u32(reader, alignment, "indent", "alignment.indent", true, &p->indent_op, &p->indent);
-  js_patch_u32(reader, alignment, "textRotation", "alignment.textRotation", true, &p->text_rotation_op,
+  js_patch_int(reader, alignment, "indent", "alignment.indent", true, &p->indent_op, &p->indent);
+  js_patch_int(reader, alignment, "textRotation", "alignment.textRotation", true, &p->text_rotation_op,
                &p->text_rotation);
   format_enum(reader, alignment, g, "readingOrder", true, &p->reading_order_op, &p->reading_order);
   format_flag(reader, alignment, g, "justifyLastLine", true, &p->justify_last_line_op, &p->justify_last_line);

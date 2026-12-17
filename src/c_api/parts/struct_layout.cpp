@@ -361,14 +361,14 @@ static_assert(offsetof(fm_table_style_element_t, size) == 4U);
 static_assert(offsetof(fm_table_style_element_t, has_dxf_index) == 8U);
 static_assert(offsetof(fm_table_style_element_t, dxf_index) == 12U);
 
-static_assert(sizeof(fm_date_group_item_t) == 28U);
+static_assert(sizeof(fm_date_group_item_t) == 24U);
 static_assert(offsetof(fm_date_group_item_t, year) == 0U);
 static_assert(offsetof(fm_date_group_item_t, month) == 4U);
 static_assert(offsetof(fm_date_group_item_t, day) == 8U);
 static_assert(offsetof(fm_date_group_item_t, hour) == 12U);
-static_assert(offsetof(fm_date_group_item_t, minute) == 16U);
-static_assert(offsetof(fm_date_group_item_t, second) == 20U);
-static_assert(offsetof(fm_date_group_item_t, grouping) == 24U);
+static_assert(offsetof(fm_date_group_item_t, minute) == 14U);
+static_assert(offsetof(fm_date_group_item_t, second) == 16U);
+static_assert(offsetof(fm_date_group_item_t, grouping) == 20U);
 
 static_assert(sizeof(fm_sheet_format_defaults_t) == 72U);
 static_assert(offsetof(fm_sheet_format_defaults_t, default_column_width_chars) == 8U);

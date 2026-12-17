@@ -263,7 +263,7 @@ export interface Workbook {
 
   /** Updates the iterative-calculation settings; an omitted key keeps its value. When disabled (the default), circular
    *  components and cells that read their values keep their prior cached values (0 if none), including spills.
-   *  `maxIterations` is `1..32767` (Excel's own limit): 0 or a larger value fails with
+   *  `maxIterations` is `1..32767` (Excel's own limit): a value outside it fails with
    *  `StatusCode.InvalidArgument`, and a fractional one throws `RangeError`; `maxChange` is the absolute convergence
    *  threshold, and a negative or non-finite value fails with `StatusCode.InvalidArgument`.
    *

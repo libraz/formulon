@@ -197,14 +197,14 @@ test('iterative caps accept 1..32767 and refuse the rest by class', async () => 
       'a zero cap is rejected, not clamped',
     );
     assert.deepEqual({ ...wb.getIterative() }, { ...accepted }, 'a rejected patch changes no key');
-    for (const value of [32768, 2 ** 32 - 1, -1]) {
+    for (const value of [32768, 2 ** 31 - 1, -1]) {
       assert.throws(
         () => wb.updateIterative({ maxIterations: value }),
         (e) => e.name === 'FormulonError' && e.code === Module.StatusCode.InvalidArgument,
         `maxIterations=${String(value)}`,
       );
     }
-    for (const value of [2 ** 32, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+    for (const value of [2 ** 31, 2 ** 32 - 1, 2 ** 32, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
       assert.throws(() => wb.updateIterative({ maxIterations: value }), RangeError, `maxIterations=${String(value)}`);
     }
     for (const value of ['5', null]) {

@@ -2515,8 +2515,8 @@ class AutoFilterDateGroup:
     year: int
     #: Month of the year, 1 to 12 when the grouping is month or finer; otherwise kept as stored, 0 to 65535.
     month: int = 0
-    #: Day of the month, 1 to 31 (not checked against the month) when the grouping is day or finer; otherwise 0 to
-    #: 2147483647.
+    #: Day of the month, 1 to 31 (not checked against the month) when the grouping is day or finer; otherwise kept
+    #: as stored, 0 to 4294967295.
     day: int = 0
     #: Hour of the day, 0 to 23 when the grouping is hour or finer; otherwise 0 to 65535.
     hour: int = 0
@@ -6562,7 +6562,6 @@ def _pack_border_record(ptr: int, border: Border) -> None:
 
 _ALIGNMENT_ENUMS = {"horizontal": HorizontalAlign, "vertical": VerticalAlign, "reading_order": ReadingOrder}
 _ALIGNMENT_FLAGS = ("wrap_text", "shrink_to_fit", "justify_last_line")
-_ALIGNMENT_COUNTS = ("indent", "text_rotation")
 _ALIGNMENT_SIGNED = ("relative_indent",)
 
 
@@ -6580,8 +6579,6 @@ def _pack_alignment_fields(alignment: Optional[Alignment], label: str) -> Dict[s
         path = f"{label}.{f.name}"
         if f.name in _ALIGNMENT_FLAGS:
             packed = int(_require_bool(value, path))
-        elif f.name in _ALIGNMENT_COUNTS:
-            packed = _uint(value, path)
         else:
             packed = _sint(value, path)
         fields["has_" + f.name] = 1
@@ -9527,11 +9524,11 @@ def _pack_filter_column(ptr: int, col: AutoFilterColumn, scope: _ArgScope) -> No
                 base + i * S.DATE_GROUP_ITEM.size,
                 {
                     "year": _sint(g.year, "year"),
-                    "month": _sint(g.month, "month"),
-                    "day": _sint(g.day, "day"),
-                    "hour": _sint(g.hour, "hour"),
-                    "minute": _sint(g.minute, "minute"),
-                    "second": _sint(g.second, "second"),
+                    "month": _uint(g.month, "month", 16),
+                    "day": _uint(g.day, "day", 32),
+                    "hour": _uint(g.hour, "hour", 16),
+                    "minute": _uint(g.minute, "minute", 16),
+                    "second": _uint(g.second, "second", 16),
                     "grouping": _sint(g.grouping, "grouping"),
                 },
             )
@@ -10458,7 +10455,7 @@ class Workbook(_NoCopy):
             fields["enabled"] = int(_require_bool(enabled, "enabled"))
         if max_iterations is not UNCHANGED:
             fields["max_iterations_op"] = _PATCH_SET
-            fields["max_iterations"] = _uint(max_iterations, "max_iterations")
+            fields["max_iterations"] = _sint(max_iterations, "max_iterations")
         if max_change is not UNCHANGED:
             fields["max_change_op"] = _PATCH_SET
             fields["max_change"] = _require_number(max_change, "max_change", finite=False)
@@ -11726,8 +11723,8 @@ class Workbook(_NoCopy):
                 {
                     "style_xf_index": _uint(record.style_xf_index, "style_xf_index", role="position"),
                     "has_builtin_id": 0 if record.builtin_id is None else 1,
-                    "builtin_id": 0 if record.builtin_id is None else _uint(record.builtin_id, "builtin_id"),
-                    "outline_level": _uint(record.outline_level, "outline_level"),
+                    "builtin_id": 0 if record.builtin_id is None else _sint(record.builtin_id, "builtin_id"),
+                    "outline_level": _sint(record.outline_level, "outline_level"),
                     "hidden": _require_bool(record.hidden, "hidden") if record.hidden is not None else 0,
                     "custom_builtin": _require_bool(record.custom_builtin, "custom_builtin"),
                 },

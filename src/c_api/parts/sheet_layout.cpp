@@ -33,9 +33,9 @@ using formulon::c_api::parts::begin_counted_edit;
 using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::check_cell_xf_index;
 using formulon::c_api::parts::check_column_span;
+using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_finite_non_negative;
 using formulon::c_api::parts::check_index;
-using formulon::c_api::parts::check_limit;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_row_span;
 using formulon::c_api::parts::check_sheet;
@@ -231,7 +231,7 @@ extern "C" fm_status_t fm_sheet_set_column_hidden(fm_workbook_t* wb, size_t shee
 }
 
 extern "C" fm_status_t fm_sheet_set_column_outline(fm_workbook_t* wb, size_t sheet_index, uint32_t first, uint32_t last,
-                                                   uint32_t level) {
+                                                   int32_t level) {
   clear_last_error();
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
@@ -239,7 +239,7 @@ extern "C" fm_status_t fm_sheet_set_column_outline(fm_workbook_t* wb, size_t she
   if (auto rc = check_sheet_column_span(wb, sheet_index, first, last); rc != 0) {
     return rc;
   }
-  if (auto rc = check_limit(level, kMaxOutlineLevel + 1U, "level"); rc != 0) {
+  if (auto rc = check_enum_domain(level, 0, kMaxOutlineLevel, "level"); rc != 0) {
     return rc;
   }
   const auto outline_level = static_cast<std::uint8_t>(level);
@@ -455,7 +455,7 @@ extern "C" fm_status_t fm_sheet_set_row_hidden(fm_workbook_t* wb, size_t sheet_i
 }
 
 extern "C" fm_status_t fm_sheet_set_row_outline(fm_workbook_t* wb, size_t sheet_index, uint32_t first, uint32_t last,
-                                                uint32_t level) {
+                                                int32_t level) {
   clear_last_error();
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
@@ -463,7 +463,7 @@ extern "C" fm_status_t fm_sheet_set_row_outline(fm_workbook_t* wb, size_t sheet_
   if (auto rc = check_sheet_row_span(wb, sheet_index, first, last); rc != 0) {
     return rc;
   }
-  if (auto rc = check_limit(level, kMaxOutlineLevel + 1U, "level"); rc != 0) {
+  if (auto rc = check_enum_domain(level, 0, kMaxOutlineLevel, "level"); rc != 0) {
     return rc;
   }
   std::uint8_t outline_level = static_cast<std::uint8_t>(level);

@@ -312,7 +312,7 @@ Napi::Value Workbook::SetIterative(const Napi::CallbackInfo& info) {
   CheckedSpecReader reader(env);
   fm_iterative_settings_patch_t p = FM_STRUCT_INIT(fm_iterative_settings_patch_t);
   p.enabled_op = PatchBool(reader, patch, "enabled", &p.enabled);
-  p.max_iterations_op = PatchU32(reader, patch, "maxIterations", &p.max_iterations);
+  p.max_iterations_op = PatchI32(reader, patch, "maxIterations", &p.max_iterations);
   p.max_change_op = PatchDouble(reader, patch, "maxChange", &p.max_change);
   if (!reader.ok()) {
     return env.Undefined();

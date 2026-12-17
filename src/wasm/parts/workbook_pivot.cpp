@@ -459,8 +459,8 @@ void JsWorkbook::pivotSetOptions(uint32_t sheet, uint32_t pivotIndex, emscripten
   const auto flag = [&](const char* key, fm_patch_op_t* op, int32_t* value) {
     js_patch_flag(reader, options, key, key, op, value);
   };
-  const auto count = [&](const char* key, fm_patch_op_t* op, uint32_t* value) {
-    js_patch_u32(reader, options, key, key, false, op, value);
+  const auto count = [&](const char* key, fm_patch_op_t* op, int32_t* value) {
+    js_patch_int(reader, options, key, key, false, op, value);
   };
   // An omitted caption keeps the stored one; `null` removes it.
   std::string error_caption;

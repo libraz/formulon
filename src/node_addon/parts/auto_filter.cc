@@ -185,11 +185,11 @@ void ReadFilterColumn(CheckedSpecReader& reader, const Napi::Object& spec, AutoF
       if (!has_year) {
         reader.FailRequired("year");
       }
-      item.month = reader.I32(g, "month", 0);
-      item.day = reader.I32(g, "day", 0);
-      item.hour = reader.I32(g, "hour", 0);
-      item.minute = reader.I32(g, "minute", 0);
-      item.second = reader.I32(g, "second", 0);
+      item.month = reader.U16(g, "month", 0);
+      item.day = reader.U32(g, "day", 0U);
+      item.hour = reader.U16(g, "hour", 0);
+      item.minute = reader.U16(g, "minute", 0);
+      item.second = reader.U16(g, "second", 0);
       item.grouping = reader.I32(g, "grouping", 0);
       if (!reader.ok()) {
         break;

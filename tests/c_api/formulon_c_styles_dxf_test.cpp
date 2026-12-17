@@ -266,7 +266,7 @@ TEST(FormulonCApiStyles, DxfStoredAlignmentReadsTypedAndDedupsByWhatItStates) {
   EXPECT_EQ(partial.alignment.has_horizontal, 1);
   EXPECT_EQ(partial.alignment.horizontal, FM_HORIZONTAL_ALIGN_RIGHT);
   EXPECT_EQ(partial.alignment.has_indent, 0);
-  EXPECT_EQ(partial.alignment.indent, 0U);
+  EXPECT_EQ(partial.alignment.indent, 0);
   ASSERT_EQ(fm_workbook_add_dxf(wb.handle, &partial, &index), 0);
   EXPECT_EQ(index, base + 3U);
 
@@ -287,10 +287,23 @@ TEST(FormulonCApiStyles, DxfRefusesAStatedAlignmentOutsideItsRange) {
   fm_dxf_t record{};
   record.has_alignment = 1;
   record.alignment.has_text_rotation = 1;
-  record.alignment.text_rotation = 181U;
   std::uint32_t index = 0xFFFFFFFFU;
-  EXPECT_EQ(fm_workbook_add_dxf(wb.handle, &record, &index), FM_STATUS_INVALID_ARGUMENT);
-  EXPECT_EQ(index, 0xFFFFFFFFU);
+  for (const std::int32_t rotation : {181, -1, INT32_MIN}) {
+    record.alignment.text_rotation = rotation;
+    EXPECT_EQ(fm_workbook_add_dxf(wb.handle, &record, &index), FM_STATUS_INVALID_ARGUMENT) << rotation;
+    EXPECT_EQ(index, 0xFFFFFFFFU);
+  }
+  record.alignment.text_rotation = 0;
+  record.alignment.has_text_rotation = 0;
+  record.alignment.has_indent = 1;
+  for (const std::int32_t indent : {256, -1, INT32_MIN}) {
+    record.alignment.indent = indent;
+    EXPECT_EQ(fm_workbook_add_dxf(wb.handle, &record, &index), FM_STATUS_INVALID_ARGUMENT) << indent;
+    EXPECT_EQ(index, 0xFFFFFFFFU);
+  }
+  record.alignment.has_indent = 0;
+  record.alignment.has_text_rotation = 1;
+  record.alignment.text_rotation = 181;
   for (const int32_t order : {3, -1}) {
     fm_dxf_t reading{};
     reading.has_alignment = 1;
@@ -328,9 +341,9 @@ TEST(FormulonCApiStyles, DxfAlignmentStatingEveryAttributeReadsBackAsTheSameReco
   a.has_shrink_to_fit = 1;
   a.shrink_to_fit = 1;
   a.has_indent = 1;
-  a.indent = 255U;
+  a.indent = 255;
   a.has_text_rotation = 1;
-  a.text_rotation = 255U;
+  a.text_rotation = 255;
   a.has_reading_order = 1;
   a.reading_order = FM_READING_ORDER_RIGHT_TO_LEFT;
   a.has_justify_last_line = 1;

@@ -81,9 +81,9 @@ namespace {
 
 // Largest `indent` and `pageWrap` the options dialog accepts.
 // @limit: excel
-constexpr std::uint32_t kMaxPivotIndent = 126U;
+constexpr std::int32_t kMaxPivotIndent = 126;
 // @limit: excel
-constexpr std::uint32_t kMaxPageWrap = 255U;
+constexpr std::int32_t kMaxPageWrap = 255;
 
 // A NULL or empty caption is no caption.
 std::optional<std::string> optional_text(const char* text) {
@@ -275,11 +275,11 @@ fm_status_t apply_update_pivot_options(fm_workbook_t* wb, std::size_t sheet_inde
   if (texts[4].op != FM_PATCH_OP_KEEP) {
     table->set_grand_total_caption(next_text(texts[4]));
   }
-  if (o.indent_op == FM_PATCH_OP_SET) {
-    table->set_indent(o.indent);
+  if (o.indent_op == FM_PATCH_OP_SET && o.indent != formulon::c_api::parts::saturate_int32(table->indent())) {
+    table->set_indent(static_cast<std::uint32_t>(o.indent));
   }
-  if (o.page_wrap_op == FM_PATCH_OP_SET) {
-    table->set_page_wrap(o.page_wrap);
+  if (o.page_wrap_op == FM_PATCH_OP_SET && o.page_wrap != formulon::c_api::parts::saturate_int32(table->page_wrap())) {
+    table->set_page_wrap(static_cast<std::uint32_t>(o.page_wrap));
   }
   return edit.commit();
 }
@@ -1284,8 +1284,8 @@ const char* option_text(formulon::c_api::parts::TextStore& store, const std::opt
 
 // `value` within 0..`max`, or the value the table already holds: a loaded
 // definition keeps an out-of-range value across a get / set round trip.
-fm_status_t check_option_range(std::uint32_t value, std::uint32_t current, std::uint32_t max, const char* field) {
-  if (value <= max || value == current) {
+fm_status_t check_option_range(std::int32_t value, std::uint32_t current, std::int32_t max, const char* field) {
+  if ((value >= 0 && value <= max) || value == formulon::c_api::parts::saturate_int32(current)) {
     return 0;
   }
   return invalid_argument((std::string(field) + " must be in 0.." + std::to_string(max)).c_str(),
@@ -1326,9 +1326,9 @@ extern "C" fm_status_t fm_sheet_get_pivot_options(const fm_workbook_t* wb, std::
   out->field_print_titles = table->field_print_titles() ? 1 : 0;
   out->item_print_titles = table->item_print_titles() ? 1 : 0;
   out->merge_item = table->merge_item() ? 1 : 0;
-  out->indent = table->indent();
+  out->indent = formulon::c_api::parts::saturate_int32(table->indent());
   out->page_over_then_down = table->page_over_then_down() ? 1 : 0;
-  out->page_wrap = table->page_wrap();
+  out->page_wrap = formulon::c_api::parts::saturate_int32(table->page_wrap());
   out->multiple_field_filters = table->multiple_field_filters() ? 1 : 0;
   out->preserve_formatting = table->preserve_formatting() ? 1 : 0;
   out->custom_list_sort = table->custom_list_sort() ? 1 : 0;
@@ -1427,7 +1427,7 @@ extern "C" fm_status_t fm_sheet_update_pivot_options(fm_workbook_t* wb, std::siz
     changes = changes || text.op != FM_PATCH_OP_KEEP;
   }
   for (const auto& [op, value, current, max, field] :
-       {std::tuple<fm_patch_op_t, std::uint32_t, std::uint32_t, std::uint32_t, const char*>{
+       {std::tuple<fm_patch_op_t, std::int32_t, std::uint32_t, std::int32_t, const char*>{
             o.indent_op, o.indent, table->indent(), kMaxPivotIndent, "indent"},
         {o.page_wrap_op, o.page_wrap, table->page_wrap(), kMaxPageWrap, "page_wrap"}}) {
     if (auto rc = check_patch_op(op, field, false); rc != 0) {

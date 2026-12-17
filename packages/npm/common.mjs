@@ -7073,8 +7073,8 @@ const FORMAT_FIELDS = Object.freeze({
     vertical: enumField(VerticalAlign, true),
     wrapText: FORMAT_FLAG,
     shrinkToFit: FORMAT_FLAG,
-    indent: { kind: 'enum', max: 255, nullable: true },
-    textRotation: { kind: 'rotation', nullable: true },
+    indent: { kind: 'int32', nullable: true },
+    textRotation: { kind: 'int32', nullable: true },
     readingOrder: enumField(ReadingOrder, true),
     justifyLastLine: FORMAT_FLAG,
     relativeIndent: { kind: 'signed', nullable: true },
@@ -7136,8 +7136,12 @@ function formatValue(spec, value, label) {
     case 'enum':
       if (formatCount(value, label) > spec.max) throw outOfRange(label, value);
       return value;
-    case 'rotation':
-      if (formatCount(value, label) > 180 && value !== 255) throw outOfRange(label, value);
+    case 'int32':
+      // A bounded int32 setting: the type is checked here, the range by the engine.
+      requireNumber(value, label);
+      if (!Number.isInteger(value)) throw new RangeError(`${label} must be an integer`);
+      if (value > INT32_MAX) throw new RangeError(`${label} is too large`);
+      if (value < -INT32_MAX - 1) throw new RangeError(`${label} is too small`);
       return value;
     case 'signed':
       requireNumber(value, label);

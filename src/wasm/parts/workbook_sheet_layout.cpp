@@ -428,7 +428,7 @@ void JsWorkbook::updateSheetView(uint32_t sheet, emscripten::val patch) {
   }
   JsNarrowNumericReader reader("Sheet.updateView");
   fm_sheet_view_patch_t p = FM_STRUCT_INIT(fm_sheet_view_patch_t);
-  js_patch_u32(reader, patch, "zoomPct", "zoomPct", false, &p.zoom_pct_op, &p.zoom_pct);
+  js_patch_int(reader, patch, "zoomPct", "zoomPct", false, &p.zoom_pct_op, &p.zoom_pct);
   js_patch_u32(reader, patch, "freezeRows", "freezeRows", false, &p.freeze_rows_op, &p.freeze_rows);
   js_patch_u32(reader, patch, "freezeCols", "freezeCols", false, &p.freeze_cols_op, &p.freeze_cols);
   js_patch_flag(reader, patch, "showGridLines", "showGridLines", &p.show_grid_lines_op, &p.show_grid_lines);
@@ -512,7 +512,7 @@ void JsWorkbook::setColumnHidden(uint32_t sheet, uint32_t first, uint32_t last, 
                                : kBindingInvalidHandle);
 }
 
-void JsWorkbook::setColumnOutline(uint32_t sheet, uint32_t first, uint32_t last, uint32_t level) {
+void JsWorkbook::setColumnOutline(uint32_t sheet, uint32_t first, uint32_t last, int32_t level) {
   succeeded(handle_ != nullptr ? fm_sheet_set_column_outline(handle_, sheet, first, last, level)
                                : kBindingInvalidHandle);
 }
@@ -551,7 +551,7 @@ void JsWorkbook::setRowHidden(uint32_t sheet, uint32_t first, uint32_t last, boo
                                : kBindingInvalidHandle);
 }
 
-void JsWorkbook::setRowOutline(uint32_t sheet, uint32_t first, uint32_t last, uint32_t level) {
+void JsWorkbook::setRowOutline(uint32_t sheet, uint32_t first, uint32_t last, int32_t level) {
   succeeded(handle_ != nullptr ? fm_sheet_set_row_outline(handle_, sheet, first, last, level) : kBindingInvalidHandle);
 }
 

@@ -85,7 +85,7 @@ void activate_successor_if_hidden(formulon::Workbook& workbook, std::uint32_t in
 
 // The fields of `out` after `struct_size`, as `fm_sheet_get_view` reports `v`.
 void fill_view_info(const formulon::SheetView& v, fm_sheet_view_info_t* out) {
-  out->zoom_pct = v.zoom_scale;
+  out->zoom_pct = static_cast<std::int32_t>(v.zoom_scale);
   out->freeze_rows = v.freeze_rows;
   out->freeze_cols = v.freeze_cols;
   out->show_grid_lines = v.show_grid_lines ? 1 : 0;
@@ -206,8 +206,8 @@ extern "C" fm_status_t fm_sheet_update_view(fm_workbook_t* wb, size_t sheet_inde
       return invalid_argument("op is not a patch op", "op=" + std::to_string(flag.op));
     }
   }
-  constexpr std::uint32_t kMinZoom = formulon::SheetView::kMinZoomScale;
-  constexpr std::uint32_t kMaxZoom = formulon::SheetView::kMaxZoomScale;
+  constexpr auto kMinZoom = static_cast<std::int32_t>(formulon::SheetView::kMinZoomScale);
+  constexpr auto kMaxZoom = static_cast<std::int32_t>(formulon::SheetView::kMaxZoomScale);
   if (patch->zoom_pct_op == FM_PATCH_OP_SET && (patch->zoom_pct < kMinZoom || patch->zoom_pct > kMaxZoom)) {
     return invalid_argument(
         ("zoom_pct must be in " + std::to_string(kMinZoom) + ".." + std::to_string(kMaxZoom)).c_str(),
@@ -237,7 +237,7 @@ extern "C" fm_status_t fm_sheet_update_view(fm_workbook_t* wb, size_t sheet_inde
     }
     formulon::SheetView& view = workbook.sheet(sheet_index).mutable_view();
     if (changes(patch->zoom_pct_op, patch->zoom_pct, reported.zoom_pct)) {
-      view.zoom_scale = patch->zoom_pct;
+      view.zoom_scale = static_cast<std::uint32_t>(patch->zoom_pct);
       view.zoom_to_fit = false;
     }
     if (patch->tab_selected_op == FM_PATCH_OP_SET) {
@@ -307,7 +307,7 @@ extern "C" fm_status_t fm_sheet_update_view(fm_workbook_t* wb, size_t sheet_inde
 
   // Every check passed; nothing below can fail.
   if (patch->zoom_pct_op == FM_PATCH_OP_SET) {
-    next.zoom_scale = patch->zoom_pct;
+    next.zoom_scale = static_cast<std::uint32_t>(patch->zoom_pct);
   }
   if (patch->view_mode_op == FM_PATCH_OP_SET) {
     next.view_mode = std::string(view_mode_from_c(patch->view_mode));

@@ -101,9 +101,9 @@ void JsWorkbook::setCellStyle(emscripten::val record) {
   const emscripten::val builtin_id = reader.value(record, "builtinId", "builtinId");
   if (reader.ok() && js_value_present(builtin_id)) {
     cs.has_builtin_id = 1;
-    cs.builtin_id = reader.u32_value(builtin_id, 0U, "builtinId");
+    cs.builtin_id = reader.i32_value(builtin_id, 0, "builtinId");
   }
-  cs.outline_level = reader.u32(record, "outlineLevel", 0U, "outlineLevel");
+  cs.outline_level = reader.i32(record, "outlineLevel", 0, "outlineLevel");
   cs.hidden = reader.boolean(record, "hidden", false, "hidden") ? 1 : 0;
   cs.custom_builtin = reader.boolean(record, "customBuiltin", false, "customBuiltin") ? 1 : 0;
   if (!reader.ok()) {

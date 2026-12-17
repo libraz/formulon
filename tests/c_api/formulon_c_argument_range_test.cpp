@@ -96,11 +96,11 @@ TEST(FormulonCApiArgumentRange, FreezeAtTheLastGridCellRoundTrips) {
   EXPECT_EQ(view.freeze_cols, formulon::Sheet::kMaxCols - 1U);
 }
 
-TEST(FormulonCApiArgumentRange, OutlineLevelAboveSevenIsRejected) {
+TEST(FormulonCApiArgumentRange, OutlineLevelOutsideZeroToSevenIsRejected) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   // 263 is 7 in its low byte, so a narrower parameter would accept it.
-  for (const std::uint32_t level : {8U, 255U, 263U}) {
+  for (const std::int32_t level : {8, 255, 263, -1, INT32_MIN}) {
     EXPECT_EQ(fm_sheet_set_row_outline(wb.handle, 0, 3U, 3U, level), kInvalidArgument) << level;
     EXPECT_EQ(fm_sheet_set_column_outline(wb.handle, 0, 2U, 4U, level), kInvalidArgument) << level;
   }
@@ -439,11 +439,11 @@ TEST(FormulonCApiArgumentRange, PivotCacheOptionsPatchWritesOnlyItsSetFields) {
   fm_pivot_cache_options_patch_t patch = FM_STRUCT_INIT(fm_pivot_cache_options_patch_t);
   EXPECT_EQ(fm_workbook_update_pivot_cache_options(wb.handle, cache_id, &patch), 0) << fm_get_last_error_message();
   patch.missing_items_limit_op = FM_PATCH_OP_SET;
-  patch.missing_items_limit = 32500U;
+  patch.missing_items_limit = 32500;
   ASSERT_EQ(fm_workbook_update_pivot_cache_options(wb.handle, cache_id, &patch), 0) << fm_get_last_error_message();
   fm_pivot_cache_options_t after = CacheOptions(wb, cache_id);
   EXPECT_EQ(after.has_missing_items_limit, 1);
-  EXPECT_EQ(after.missing_items_limit, 32500U);
+  EXPECT_EQ(after.missing_items_limit, 32500);
   EXPECT_EQ(after.save_data, before.save_data);
   EXPECT_EQ(after.refresh_on_load, before.refresh_on_load);
 
@@ -469,8 +469,13 @@ TEST(FormulonCApiArgumentRange, PivotCacheOptionsPatchRefusesABadFieldAndChanges
   bad_limit.refresh_on_load_op = FM_PATCH_OP_SET;
   bad_limit.refresh_on_load = before.refresh_on_load != 0 ? 0 : 1;
   bad_limit.missing_items_limit_op = FM_PATCH_OP_SET;
-  bad_limit.missing_items_limit = 1048577U;
-  for (const fm_pivot_cache_options_patch_t* rejected : {&clear_flag, &bad_op, &bad_limit}) {
+  bad_limit.missing_items_limit = 1048577;
+  fm_pivot_cache_options_patch_t negative_limit = bad_limit;
+  negative_limit.missing_items_limit = -1;
+  fm_pivot_cache_options_patch_t min_limit = bad_limit;
+  min_limit.missing_items_limit = INT32_MIN;
+  for (const fm_pivot_cache_options_patch_t* rejected :
+       {&clear_flag, &bad_op, &bad_limit, &negative_limit, &min_limit}) {
     EXPECT_EQ(fm_workbook_update_pivot_cache_options(wb.handle, cache_id, rejected), kInvalidArgument);
   }
   const fm_pivot_cache_options_t after = CacheOptions(wb, cache_id);
@@ -510,8 +515,12 @@ TEST(FormulonCApiArgumentRange, PivotOptionsPatchClearsACaptionAndRefusesAnUncle
   bad_indent.show_error_op = FM_PATCH_OP_SET;
   bad_indent.show_error = before.show_error != 0 ? 0 : 1;
   bad_indent.indent_op = FM_PATCH_OP_SET;
-  bad_indent.indent = 127U;
-  for (const fm_pivot_options_patch_t* rejected : {&clear_indent, &bad_indent}) {
+  bad_indent.indent = 127;
+  fm_pivot_options_patch_t negative_indent = bad_indent;
+  negative_indent.indent = -1;
+  fm_pivot_options_patch_t min_indent = bad_indent;
+  min_indent.indent = INT32_MIN;
+  for (const fm_pivot_options_patch_t* rejected : {&clear_indent, &bad_indent, &negative_indent, &min_indent}) {
     EXPECT_EQ(fm_sheet_update_pivot_options(wb.handle, 0, pivot, rejected), kInvalidArgument);
   }
   EXPECT_EQ(fm_sheet_update_pivot_options(wb.handle, 0, pivot, &null_caption), FM_STATUS_INVALID_ARGUMENT);
@@ -618,7 +627,7 @@ TEST(FormulonCApiArgumentRange, ViewPatchRefusingOneFieldWritesNothing) {
 
   fm_sheet_view_patch_t freeze_and_split = FM_STRUCT_INIT(fm_sheet_view_patch_t);
   freeze_and_split.zoom_pct_op = FM_PATCH_OP_SET;
-  freeze_and_split.zoom_pct = 150U;
+  freeze_and_split.zoom_pct = 150;
   freeze_and_split.freeze_rows_op = FM_PATCH_OP_SET;
   freeze_and_split.freeze_rows = 1U;
   freeze_and_split.split_x_twips_op = FM_PATCH_OP_SET;
@@ -629,7 +638,7 @@ TEST(FormulonCApiArgumentRange, ViewPatchRefusingOneFieldWritesNothing) {
   bad_op.show_zeros_op = static_cast<fm_patch_op_t>(3);
   fm_sheet_view_patch_t bad_mode = FM_STRUCT_INIT(fm_sheet_view_patch_t);
   bad_mode.zoom_pct_op = FM_PATCH_OP_SET;
-  bad_mode.zoom_pct = 150U;
+  bad_mode.zoom_pct = 150;
   bad_mode.view_mode_op = FM_PATCH_OP_SET;
   bad_mode.view_mode = 3;
   fm_sheet_view_patch_t pane_without_panes = FM_STRUCT_INIT(fm_sheet_view_patch_t);
@@ -650,15 +659,15 @@ TEST(FormulonCApiArgumentRange, ZoomOutsideTenToFourHundredIsRejectedNotClamped)
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   fm_sheet_view_patch_t patch = FM_STRUCT_INIT(fm_sheet_view_patch_t);
   patch.zoom_pct_op = FM_PATCH_OP_SET;
-  for (const std::uint32_t zoom : {10U, 400U}) {
+  for (const std::int32_t zoom : {10, 400}) {
     patch.zoom_pct = zoom;
     ASSERT_EQ(fm_sheet_update_view(wb.handle, 0, &patch), 0) << zoom << fm_get_last_error_message();
     EXPECT_EQ(View(wb, 0).zoom_pct, zoom);
   }
-  for (const std::uint32_t zoom : {0U, 9U, 401U}) {
+  for (const std::int32_t zoom : {0, 9, 401, -1, INT32_MIN}) {
     patch.zoom_pct = zoom;
     EXPECT_EQ(fm_sheet_update_view(wb.handle, 0, &patch), kInvalidArgument) << zoom;
-    EXPECT_EQ(View(wb, 0).zoom_pct, 400U) << zoom;
+    EXPECT_EQ(View(wb, 0).zoom_pct, 400) << zoom;
   }
 }
 
@@ -784,7 +793,7 @@ TEST(FormulonCApiArgumentRange, IterationCapAboveExcelLimitIsInvalidArgument) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
 
-  for (const std::uint32_t rejected : {40000U, 0U}) {
+  for (const std::int32_t rejected : {40000, 0, -1, INT32_MIN}) {
     fm_iterative_settings_patch_t patch = FM_STRUCT_INIT(fm_iterative_settings_patch_t);
     patch.max_iterations_op = FM_PATCH_OP_SET;
     patch.max_iterations = rejected;
@@ -793,9 +802,9 @@ TEST(FormulonCApiArgumentRange, IterationCapAboveExcelLimitIsInvalidArgument) {
 
   fm_iterative_settings_patch_t limit = FM_STRUCT_INIT(fm_iterative_settings_patch_t);
   limit.max_iterations_op = FM_PATCH_OP_SET;
-  limit.max_iterations = 32767U;
+  limit.max_iterations = 32767;
   EXPECT_EQ(fm_workbook_update_iterative(wb.handle, &limit), 0) << fm_get_last_error_message();
   fm_iterative_settings_info_t info = FM_STRUCT_INIT(fm_iterative_settings_info_t);
   ASSERT_EQ(fm_workbook_get_iterative(wb.handle, &info), 0) << fm_get_last_error_message();
-  EXPECT_EQ(info.max_iterations, 32767U);
+  EXPECT_EQ(info.max_iterations, 32767);
 }

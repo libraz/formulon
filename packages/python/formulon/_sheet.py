@@ -6124,7 +6124,9 @@ class Sheet(_NoCopy):
         if not given:
             return
         values: Dict[str, object] = {}
-        for key in ("zoom_pct", "freeze_rows", "freeze_cols"):
+        if "zoom_pct" in given:
+            values["zoom_pct"] = _sint(given["zoom_pct"], "zoom_pct")
+        for key in ("freeze_rows", "freeze_cols"):
             if key in given:
                 values[key] = _uint(given[key], key)
         for key in ("split_x_twips", "split_y_twips"):
@@ -6540,6 +6542,8 @@ class Sheet(_NoCopy):
                 values[name] = _sint(value, name)
             elif name == "fit_to_page":
                 values[name] = int(_require_bool(value, name))
+            elif name == "scale_pct":
+                values[name] = _sint(value, name)
             else:
                 values[name] = _uint(value, name)
         sheet = self._index()
@@ -6912,7 +6916,7 @@ class Sheet(_NoCopy):
         """Set the column outline level (0-7) on ``[first, last]``.
 
         Raises:
-          FormulonError: with ``StatusCode.INVALID_ARGUMENT`` when ``level`` exceeds 7.
+          FormulonError: with ``StatusCode.INVALID_ARGUMENT`` when ``level`` is outside 0..7.
         """
         first, last, level = self._span_args("set_column_outline", args, kwargs, ("first", "last", "level"))
         sheet = self._index()
@@ -6923,7 +6927,7 @@ class Sheet(_NoCopy):
                 _uint(sheet, "sheet_index", role="sheet"),
                 _uint(first, "first", role="coordinate"),
                 _uint(last, "last", role="coordinate"),
-                _uint(level, "level", 32),
+                _sint(level, "level"),
             )
         )
 
@@ -7060,7 +7064,7 @@ class Sheet(_NoCopy):
         """Set the row outline level (0-7) on ``[first, last]``.
 
         Raises:
-          FormulonError: with ``StatusCode.INVALID_ARGUMENT`` when ``level`` exceeds 7.
+          FormulonError: with ``StatusCode.INVALID_ARGUMENT`` when ``level`` is outside 0..7.
         """
         first, last, level = self._span_args("set_row_outline", args, kwargs, ("first", "last", "level"))
         sheet = self._index()
@@ -7071,7 +7075,7 @@ class Sheet(_NoCopy):
                 _uint(sheet, "sheet_index", role="sheet"),
                 _uint(first, "first", role="coordinate"),
                 _uint(last, "last", role="coordinate"),
-                _uint(level, "level", 32),
+                _sint(level, "level"),
             )
         )
 

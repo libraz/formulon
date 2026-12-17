@@ -514,8 +514,8 @@ TEST(FormulonCApiCellFormatPatch, AlignmentAndProtectionWriteTheStatedAttributes
   EXPECT_EQ(xf.alignment.vertical, FM_VERTICAL_ALIGN_TOP);
   EXPECT_EQ(xf.alignment.wrap_text, 1);
   EXPECT_EQ(xf.alignment.shrink_to_fit, 1);
-  EXPECT_EQ(xf.alignment.indent, 3U);
-  EXPECT_EQ(xf.alignment.text_rotation, 255U);
+  EXPECT_EQ(xf.alignment.indent, 3);
+  EXPECT_EQ(xf.alignment.text_rotation, 255);
   EXPECT_EQ(xf.alignment.reading_order, FM_READING_ORDER_RIGHT_TO_LEFT);
   EXPECT_EQ(xf.alignment.justify_last_line, 1);
   EXPECT_EQ(xf.alignment.relative_indent, -2);
@@ -785,14 +785,18 @@ TEST(FormulonCApiCellFormatPatch, BadOperationsAndValuesAreInvalidArguments) {
     p.alignment.reading_order_op = FM_PATCH_OP_SET;
     p.alignment.reading_order = 3;
   });
-  refused([&](fm_cell_format_patch_t& p) {
-    p.alignment.indent_op = FM_PATCH_OP_SET;
-    p.alignment.indent = 256;
-  });
-  refused([&](fm_cell_format_patch_t& p) {
-    p.alignment.text_rotation_op = FM_PATCH_OP_SET;
-    p.alignment.text_rotation = 181;
-  });
+  for (const std::int32_t indent : {256, -1, INT32_MIN}) {
+    refused([&](fm_cell_format_patch_t& p) {
+      p.alignment.indent_op = FM_PATCH_OP_SET;
+      p.alignment.indent = indent;
+    });
+  }
+  for (const std::int32_t rotation : {181, 256, -1, INT32_MIN}) {
+    refused([&](fm_cell_format_patch_t& p) {
+      p.alignment.text_rotation_op = FM_PATCH_OP_SET;
+      p.alignment.text_rotation = rotation;
+    });
+  }
 }
 
 TEST(FormulonCApiCellFormatPatch, GradientAboveTheStopLimitIsAResourceLimit) {

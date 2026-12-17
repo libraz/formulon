@@ -134,14 +134,14 @@ TEST(FormulonCApiPrintSettings, NullRemovesElementAndResetsStructuredView) {
   fm_page_setup_t before = FM_STRUCT_INIT(fm_page_setup_t);
   ASSERT_EQ(fm_sheet_get_page_setup(wb.handle, 0, &before), 0);
   ASSERT_EQ(before.orientation, FM_PAGE_ORIENTATION_LANDSCAPE);
-  ASSERT_EQ(before.scale_pct, 50U);
+  ASSERT_EQ(before.scale_pct, 50);
 
   ASSERT_EQ(fm_sheet_set_page_setup_xml(wb.handle, 0, nullptr), 0);
   EXPECT_EQ(GetPageSetupXml(wb.handle), "");
   fm_page_setup_t after = FM_STRUCT_INIT(fm_page_setup_t);
   ASSERT_EQ(fm_sheet_get_page_setup(wb.handle, 0, &after), 0);
   EXPECT_EQ(after.orientation, FM_PAGE_ORIENTATION_PORTRAIT);
-  EXPECT_EQ(after.scale_pct, 100U);
+  EXPECT_EQ(after.scale_pct, 100);
   EXPECT_EQ(after.has_orientation, 0);
   EXPECT_EQ(after.has_scale_pct, 0);
 }
@@ -1580,12 +1580,12 @@ TEST(FormulonCApiPrintSettings, PageSetupPatchRejectsScaleOutsideExcelsRange) {
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   fm_page_setup_patch_t patch = FM_STRUCT_INIT(fm_page_setup_patch_t);
   patch.scale_pct_op = FM_PATCH_OP_SET;
-  patch.scale_pct = 9;
   // A mis-stated print scale lands on paper, so it is rejected rather than
   // clamped.
-  EXPECT_EQ(fm_sheet_update_page_setup(wb.handle, 0, &patch), kInvalidArgument);
-  patch.scale_pct = 401;
-  EXPECT_EQ(fm_sheet_update_page_setup(wb.handle, 0, &patch), kInvalidArgument);
+  for (const std::int32_t scale : {9, 401, 0, -1, INT32_MIN}) {
+    patch.scale_pct = scale;
+    EXPECT_EQ(fm_sheet_update_page_setup(wb.handle, 0, &patch), kInvalidArgument) << scale;
+  }
   EXPECT_EQ(GetPageSetupXml(wb.handle), "");
 
   patch.scale_pct = 400;
@@ -1945,7 +1945,7 @@ TEST(FormulonCApiPrintSettings, PageSetupUpdatesMergeAcrossCalls) {
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   fm_page_setup_patch_t first = FM_STRUCT_INIT(fm_page_setup_patch_t);
   first.scale_pct_op = FM_PATCH_OP_SET;
-  first.scale_pct = 75U;
+  first.scale_pct = 75;
   ASSERT_EQ(fm_sheet_update_page_setup(wb.handle, 0, &first), 0);
   fm_page_setup_patch_t second = FM_STRUCT_INIT(fm_page_setup_patch_t);
   second.orientation_op = FM_PATCH_OP_SET;
@@ -1954,7 +1954,7 @@ TEST(FormulonCApiPrintSettings, PageSetupUpdatesMergeAcrossCalls) {
 
   fm_page_setup_t read = FM_STRUCT_INIT(fm_page_setup_t);
   ASSERT_EQ(fm_sheet_get_page_setup(wb.handle, 0, &read), 0);
-  EXPECT_EQ(read.scale_pct, 75U);
+  EXPECT_EQ(read.scale_pct, 75);
   EXPECT_EQ(read.has_scale_pct, 1);
   EXPECT_EQ(read.orientation, FM_PAGE_ORIENTATION_LANDSCAPE);
   EXPECT_EQ(read.has_orientation, 1);
@@ -1968,7 +1968,7 @@ TEST(FormulonCApiPrintSettings, PageSetupScalePctDefaultsToOneHundredWhenAbsent)
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   fm_page_setup_t read = FM_STRUCT_INIT(fm_page_setup_t);
   ASSERT_EQ(fm_sheet_get_page_setup(wb.handle, 0, &read), 0);
-  EXPECT_EQ(read.scale_pct, 100U);
+  EXPECT_EQ(read.scale_pct, 100);
   EXPECT_EQ(read.has_scale_pct, 0);
 }
 
@@ -2214,7 +2214,7 @@ TEST(FormulonCApiPrintPatch, ClearingOrientationRemovesTheAttribute) {
   EXPECT_EQ(read.orientation, FM_PAGE_ORIENTATION_PORTRAIT);
   EXPECT_EQ(read.has_paper_size, 1);
   EXPECT_EQ(read.paper_size, 9U);
-  EXPECT_EQ(read.scale_pct, 80U);
+  EXPECT_EQ(read.scale_pct, 80);
 }
 
 TEST(FormulonCApiPrintPatch, PageSetupRejectsBadOpsAndWritesNothing) {
@@ -2224,7 +2224,7 @@ TEST(FormulonCApiPrintPatch, PageSetupRejectsBadOpsAndWritesNothing) {
   const auto with_valid_scale = [] {
     fm_page_setup_patch_t p = FM_STRUCT_INIT(fm_page_setup_patch_t);
     p.scale_pct_op = FM_PATCH_OP_SET;
-    p.scale_pct = 50U;
+    p.scale_pct = 50;
     return p;
   };
   std::vector<fm_page_setup_patch_t> rejected;

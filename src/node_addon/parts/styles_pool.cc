@@ -119,9 +119,9 @@ void PullAlignment(CheckedSpecReader& reader, const Napi::Object& record, fm_ali
   out->has_vertical = present ? 1 : 0;
   flag("wrapText", &out->has_wrap_text, &out->wrap_text);
   flag("shrinkToFit", &out->has_shrink_to_fit, &out->shrink_to_fit);
-  out->indent = reader.U32(record, "indent", 0U, &present);
+  out->indent = reader.I32(record, "indent", 0, &present);
   out->has_indent = present ? 1 : 0;
-  out->text_rotation = reader.U32(record, "textRotation", 0U, &present);
+  out->text_rotation = reader.I32(record, "textRotation", 0, &present);
   out->has_text_rotation = present ? 1 : 0;
   out->reading_order = reader.I32(record, "readingOrder", 0, &present);
   out->has_reading_order = present ? 1 : 0;
@@ -413,8 +413,8 @@ void PullAlignmentPatch(CheckedSpecReader& reader, const Napi::Object& spec, fm_
   out->vertical_op = PatchNullableI32(reader, spec, "vertical", &out->vertical);
   out->wrap_text_op = PatchNullableBool(reader, spec, "wrapText", &out->wrap_text);
   out->shrink_to_fit_op = PatchNullableBool(reader, spec, "shrinkToFit", &out->shrink_to_fit);
-  out->indent_op = PatchNullableU32(reader, spec, "indent", &out->indent);
-  out->text_rotation_op = PatchNullableU32(reader, spec, "textRotation", &out->text_rotation);
+  out->indent_op = PatchNullableI32(reader, spec, "indent", &out->indent);
+  out->text_rotation_op = PatchNullableI32(reader, spec, "textRotation", &out->text_rotation);
   out->reading_order_op = PatchNullableI32(reader, spec, "readingOrder", &out->reading_order);
   out->justify_last_line_op = PatchNullableBool(reader, spec, "justifyLastLine", &out->justify_last_line);
   out->relative_indent_op = PatchNullableI32(reader, spec, "relativeIndent", &out->relative_indent);

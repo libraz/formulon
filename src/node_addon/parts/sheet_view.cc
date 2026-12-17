@@ -307,7 +307,7 @@ Napi::Value Workbook::UpdateSheetView(const Napi::CallbackInfo& info) {
   return InvokeSheetSpec(
       info,
       [&](CheckedSpecReader& reader, const Napi::Object& spec) {
-        patch.zoom_pct_op = PatchU32(reader, spec, "zoomPct", &patch.zoom_pct);
+        patch.zoom_pct_op = PatchI32(reader, spec, "zoomPct", &patch.zoom_pct);
         patch.freeze_rows_op = PatchU32(reader, spec, "freezeRows", &patch.freeze_rows);
         patch.freeze_cols_op = PatchU32(reader, spec, "freezeCols", &patch.freeze_cols);
         patch.show_grid_lines_op = PatchBool(reader, spec, "showGridLines", &patch.show_grid_lines);

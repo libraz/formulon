@@ -110,7 +110,7 @@ TEST(FormulonCApiArgumentMessages, BindingReachableBodiesLeadWithTheField) {
   // max_iterations above the Excel limit.
   fm_iterative_settings_patch_t iterative = FM_STRUCT_INIT(fm_iterative_settings_patch_t);
   iterative.max_iterations_op = FM_PATCH_OP_SET;
-  iterative.max_iterations = 40000U;
+  iterative.max_iterations = 40000;
   EXPECT_EQ(fm_workbook_update_iterative(wb.handle, &iterative), kInvalidArgument);
   EXPECT_EQ(LastError(), "max_iterations must be in 1..32767");
   ExpectNoCOnlyVocabulary(LastError());

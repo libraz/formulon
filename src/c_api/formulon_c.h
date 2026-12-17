@@ -5365,7 +5365,7 @@ typedef struct {
    *  keep their prior cached values (0 if none), including spills. */
   int32_t enabled;
   /** The iteration cap, 1 to 32767; meaningful even while `enabled` is `0`. */
-  uint32_t max_iterations;
+  int32_t max_iterations;
   /** The absolute convergence threshold, finite and non-negative; meaningful even while `enabled` is `0`. */
   double max_change;
 } fm_iterative_settings_info_t;
@@ -5383,8 +5383,9 @@ typedef struct {
   int32_t enabled;
   /** What to do with `max_iterations`: keep, or set (clear is not supported). */
   fm_patch_op_t max_iterations_op;
-  /** With a set operation, the iteration cap, 1 to 32767; 0 or above 32767 is an invalid argument. */
-  uint32_t max_iterations;
+  /** With a set operation, the iteration cap, 1 to 32767; a value outside it, a negative one included, is an invalid
+   *  argument. */
+  int32_t max_iterations;
   /** What to do with `max_change`: keep, or set (clear is not supported). */
   fm_patch_op_t max_change_op;
   /** With a set operation, the absolute convergence threshold, finite and non-negative. */
@@ -5406,7 +5407,7 @@ typedef struct {
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `patch` is `NULL`;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is outside 0..2 or `CLEAR`, a `SET`
- *           `max_iterations` is 0 or above 32767, or a `SET` `max_change` is negative, NaN or infinite;
+ *           `max_iterations` is outside 1..32767, or a `SET` `max_change` is negative, NaN or infinite;
  *         `FM_STATUS_GRAPH_RECALC_REENTRANT` (4005) when called inside a recalc or a host function callback;
  *         the calculation's status when the calculation fails (see "Counted edits" under Status rules).
  */
@@ -6951,7 +6952,7 @@ typedef struct {
   /** `1` when the XML states `scale_pct`; `0` means it reads a default. */
   int32_t has_scale_pct;
   /** The print scale as a percentage, 10 to 400; 100 when the attribute is absent. */
-  uint32_t scale_pct;
+  int32_t scale_pct;
   /** 1 when the XML states `fit_to_width`; 0 means it reads a default. */
   int32_t has_fit_to_width;
   /** The number of pages across the fit-to-page mode targets. */
@@ -6987,8 +6988,8 @@ typedef struct {
   uint32_t paper_size;
   /** Operation on `scale_pct`: keep leaves it, set writes it; it cannot be cleared. */
   fm_patch_op_t scale_pct_op;
-  /** The print scale percentage to set, in [10, 400]. */
-  uint32_t scale_pct;
+  /** The print scale percentage to set, in [10, 400]; a value outside it, a negative one included, is refused. */
+  int32_t scale_pct;
   /** Operation on `fit_to_width`: keep leaves it, set writes it; it cannot be cleared. */
   fm_patch_op_t fit_to_width_op;
   /** The number of pages across the fit-to-page mode targets. */
@@ -8811,11 +8812,11 @@ typedef struct {
   /** Whether item labels are merged and centered. */
   int32_t merge_item;
   /** The indent per level of compact-form labels, 0 to 126 (the dialog shows this plus one). */
-  uint32_t indent;
+  int32_t indent;
   /** Whether report filter fields fill across before they go down. */
   int32_t page_over_then_down;
   /** The number of report filter fields per column or row before wrapping, 0 to 255; 0 does not wrap. */
-  uint32_t page_wrap;
+  int32_t page_wrap;
   /** Whether a field may carry more than one filter type. */
   int32_t multiple_field_filters;
   /** Whether cell formatting is kept when the report updates. */
@@ -8935,9 +8936,9 @@ typedef struct {
   /** How `indent` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it; `FM_PATCH_OP_CLEAR` is
    *  rejected. */
   fm_patch_op_t indent_op;
-  /** The indent per level to write, at most 126 unless it equals the current value. Read when `indent_op` is
-   *  `FM_PATCH_OP_SET`. */
-  uint32_t indent;
+  /** The indent per level to write, 0 to 126 unless it equals the current value; a negative value is refused. Read
+   *  when `indent_op` is `FM_PATCH_OP_SET`. */
+  int32_t indent;
   /** How `page_over_then_down` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it;
    *  `FM_PATCH_OP_CLEAR` is rejected. */
   fm_patch_op_t page_over_then_down_op;
@@ -8947,9 +8948,9 @@ typedef struct {
   /** How `page_wrap` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it; `FM_PATCH_OP_CLEAR` is
    *  rejected. */
   fm_patch_op_t page_wrap_op;
-  /** The number of report filter fields per column or row to write, at most 255 unless it equals the current value; 0
-   *  does not wrap. Read when `page_wrap_op` is `FM_PATCH_OP_SET`. */
-  uint32_t page_wrap;
+  /** The number of report filter fields per column or row to write, 0 to 255 unless it equals the current value; 0
+   *  does not wrap; a negative value is refused. Read when `page_wrap_op` is `FM_PATCH_OP_SET`. */
+  int32_t page_wrap;
   /** How `multiple_field_filters` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it;
    *  `FM_PATCH_OP_CLEAR` is rejected. */
   fm_patch_op_t multiple_field_filters_op;
@@ -9014,7 +9015,7 @@ typedef struct {
   int32_t has_missing_items_limit;
   /** The number of items kept per field after they leave the source, 0 to 1048576; read only when
    *  `has_missing_items_limit` is 1. */
-  uint32_t missing_items_limit;
+  int32_t missing_items_limit;
   /** Whether the data refreshes when the file opens. */
   int32_t refresh_on_load;
 } fm_pivot_cache_options_t;
@@ -9038,8 +9039,8 @@ typedef struct {
   fm_patch_op_t missing_items_limit_op;
   /** The number of items kept per field after they leave the source, 0 to 1048576 or the limit the cache already holds.
    *  Read when `missing_items_limit_op` is `FM_PATCH_OP_SET`. Clearing makes the limit automatic
-   *  (`has_missing_items_limit` is 0 on the read record). */
-  uint32_t missing_items_limit;
+   *  (`has_missing_items_limit` is 0 on the read record). A negative value is refused. */
+  int32_t missing_items_limit;
   /** How `refresh_on_load` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it; `FM_PATCH_OP_CLEAR`
    *  is rejected. */
   fm_patch_op_t refresh_on_load_op;
@@ -11562,7 +11563,7 @@ typedef enum {
 typedef struct {
   uint32_t struct_size;
   /** The zoom as a percentage, 10 to 400; 100 is 100%. */
-  uint32_t zoom_pct;
+  int32_t zoom_pct;
   /** The number of frozen rows at the top; 0 means no frozen rows. */
   uint32_t freeze_rows;
   /** The number of frozen columns at the left; 0 means no frozen columns. */
@@ -11625,8 +11626,9 @@ typedef struct {
   /** Operation on `zoom_pct`: keep leaves it, set writes it; it cannot be cleared. On a chartsheet, setting a zoom
    *  other than the current one ends zoom-to-fit. */
   fm_patch_op_t zoom_pct_op;
-  /** The zoom percentage to set, in [10, 400]; a value outside it is refused, not clamped. */
-  uint32_t zoom_pct;
+  /** The zoom percentage to set, in [10, 400]; a value outside it, a negative one included, is refused, not
+   *  clamped. */
+  int32_t zoom_pct;
   /** Operation on `freeze_rows`: keep leaves it, set writes it; it cannot be cleared. */
   fm_patch_op_t freeze_rows_op;
   /** The number of frozen rows to set; 0 removes the frozen rows. The first unfrozen cell (`freeze_rows`,
@@ -12156,17 +12158,19 @@ typedef enum {
 typedef struct {
   /** Calendar year, 0 to 32767. */
   int32_t year;
-  /** Month of the year, 1 to 12 when `grouping` is month or finer; otherwise kept as stored, 0 to 65535. */
-  int32_t month;
-  /** Day of the month, 1 to 31 (not checked against the month) when `grouping` is day or finer; otherwise 0 to
-   *  2147483647. */
-  int32_t day;
-  /** Hour of the day, 0 to 23 when `grouping` is hour or finer; otherwise 0 to 65535. */
-  int32_t hour;
-  /** Minute of the hour, 0 to 59 when `grouping` is minute or finer; otherwise 0 to 65535. */
-  int32_t minute;
-  /** Second of the minute, 0 to 59 when `grouping` is second; otherwise 0 to 65535. */
-  int32_t second;
+  /** Month of the year, 1 to 12 when `grouping` is month or finer; otherwise kept as stored, any value of the
+   *  field. */
+  uint16_t month;
+  /** Day of the month, 1 to 31 (not checked against the month) when `grouping` is day or finer; otherwise kept as
+   *  stored, any value of the field. */
+  uint32_t day;
+  /** Hour of the day, 0 to 23 when `grouping` is hour or finer; otherwise kept as stored, any value of the field. */
+  uint16_t hour;
+  /** Minute of the hour, 0 to 59 when `grouping` is minute or finer; otherwise kept as stored, any value of the
+   *  field. */
+  uint16_t minute;
+  /** Second of the minute, 0 to 59 when `grouping` is second; otherwise kept as stored, any value of the field. */
+  uint16_t second;
   /** The granularity the item matches at, an `fm_date_time_grouping_t`. */
   int32_t grouping;
 } fm_date_group_item_t;
@@ -12545,10 +12549,10 @@ FM_API fm_status_t fm_sheet_set_column_hidden(fm_workbook_t* wb, size_t sheet_in
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when `last < first`, `last` is past the last column (16383), or
- *         `level` is above 7, the deepest outline level Excel stores.
+ *         `level` is outside 0..7, 7 being the deepest outline level Excel stores.
  */
 FM_API fm_status_t fm_sheet_set_column_outline(fm_workbook_t* wb, size_t sheet_index, uint32_t first, uint32_t last,
-                                               uint32_t level);
+                                               int32_t level);
 
 /**
  * @brief Sets or clears the `collapsed` flag (the outline group summarised by
@@ -12653,10 +12657,10 @@ FM_API fm_status_t fm_sheet_set_row_hidden(fm_workbook_t* wb, size_t sheet_index
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when `last < first`, `last` is past the last row (1048575), or
- *         `level` is above 7, the deepest outline level Excel stores.
+ *         `level` is outside 0..7, 7 being the deepest outline level Excel stores.
  */
 FM_API fm_status_t fm_sheet_set_row_outline(fm_workbook_t* wb, size_t sheet_index, uint32_t first, uint32_t last,
-                                            uint32_t level);
+                                            int32_t level);
 
 /**
  * @brief Sets or clears the `collapsed` flag (the outline group summarised by
@@ -13415,11 +13419,11 @@ typedef struct {
   /** 1 when the indent is stated; 0 means the attribute is omitted. */
   int32_t has_indent;
   /** The indent level, 0 to 255. */
-  uint32_t indent;
+  int32_t indent;
   /** 1 when the text rotation is stated; 0 means the attribute is omitted. */
   int32_t has_text_rotation;
   /** The text rotation in degrees, 0 to 180, or 255 for vertical text. */
-  uint32_t text_rotation;
+  int32_t text_rotation;
   /** 1 when the reading order is stated; 0 means the attribute is omitted. */
   int32_t has_reading_order;
   /** The text reading order, an `fm_reading_order_t`. */
@@ -13937,12 +13941,12 @@ typedef struct {
   int32_t shrink_to_fit;
   /** Operation on `indent`. */
   fm_patch_op_t indent_op;
-  /** The indent level to set, 0 to 255. */
-  uint32_t indent;
+  /** The indent level to set, 0 to 255; a negative value is refused. */
+  int32_t indent;
   /** Operation on `text_rotation`. */
   fm_patch_op_t text_rotation_op;
-  /** The text rotation in degrees to set, 0 to 180, or 255 for vertical text. */
-  uint32_t text_rotation;
+  /** The text rotation in degrees to set, 0 to 180, or 255 for vertical text; any other value is refused. */
+  int32_t text_rotation;
   /** Operation on `reading_order`. */
   fm_patch_op_t reading_order_op;
   /** The reading order to set, an `fm_reading_order_t`. */
@@ -14038,7 +14042,7 @@ typedef struct {
  *
  * Validation runs before any write and a failure changes nothing. A value
  * outside its table (an enum, `size_pt` outside 1..409 or not finite, `charset`
- * outside 0..255, `indent` above 255, `text_rotation` outside 0..180 and not 255)
+ * outside 0..255, `indent` outside 0..255, `text_rotation` outside 0..180 and not 255)
  * and `number_format` `""` are `FM_STATUS_INVALID_ARGUMENT`; so is `CLEAR` on a field
  * that cannot be cleared and `SET` of a `NULL` string.
  *
@@ -14163,9 +14167,9 @@ typedef struct {
   /** 1 when the style is a built-in one, so `builtin_id` is read; 0 means a custom style. */
   int32_t has_builtin_id;
   /** The built-in style ordinal (0..53). Read only when `has_builtin_id` is 1. */
-  uint32_t builtin_id;
+  int32_t builtin_id;
   /** The outline level (0..6) of the RowLevel_n / ColLevel_n styles; 0 for other styles. */
-  uint32_t outline_level;
+  int32_t outline_level;
   /** Whether the style is hidden from the style gallery. */
   int32_t hidden;
   /** Whether this is a built-in style the workbook has changed; `fm_workbook_set_cell_style_xf`

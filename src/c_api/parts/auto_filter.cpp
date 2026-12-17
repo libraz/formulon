@@ -141,8 +141,8 @@ void publish(const fm_workbook_t* wb, const formulon::AutoFilter& filter, fm_aut
         std::vector<fm_date_group_item_t> groups;
         groups.reserve(in.values.date_groups.size());
         for (const formulon::DateGroupItem& g : in.values.date_groups) {
-          groups.push_back(fm_date_group_item_t{g.year, g.month, static_cast<int32_t>(g.day), g.hour, g.minute,
-                                                g.second, static_cast<int32_t>(g.grouping)});
+          groups.push_back(fm_date_group_item_t{g.year, g.month, g.day, g.hour, g.minute, g.second,
+                                                static_cast<int32_t>(g.grouping)});
         }
         c.date_group_count = static_cast<uint32_t>(groups.size());
         c.date_groups = scratch->date_group_scratch.adopt(std::move(groups));

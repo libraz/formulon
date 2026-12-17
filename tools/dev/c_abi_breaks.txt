@@ -28,3 +28,6 @@
 # current baseline, and empties again when the baseline is rebased onto the
 # release that shipped them -- at that point the new surface *is* what a
 # consumer compiled against, so there is nothing left to excuse.
+
+retyped fm_sheet_set_column_outline :: `level` is int32_t (a bounded setting, 0..7) and a negative level is refused by the C layer
+retyped fm_sheet_set_row_outline :: `level` is int32_t (a bounded setting, 0..7) and a negative level is refused by the C layer

@@ -731,9 +731,9 @@ fm_pivot_options_t ChangedOptions() {
   o.field_print_titles = 1;
   o.item_print_titles = 0;
   o.merge_item = 1;
-  o.indent = 3U;
+  o.indent = 3;
   o.page_over_then_down = 1;
-  o.page_wrap = 2U;
+  o.page_wrap = 2;
   o.multiple_field_filters = 1;
   o.preserve_formatting = 0;
   o.custom_list_sort = 0;
@@ -855,7 +855,7 @@ TEST(FormulonCApiPivotOptions, CreatedPivotStartsWithExcelsNewPivotOptions) {
   ASSERT_EQ(BuildScratchPivot(wb.handle, nullptr, nullptr), 0) << fm_get_last_error_message();
   const fm_pivot_options_t o = GetOptions(wb.handle);
   EXPECT_EQ(o.item_print_titles, 1);
-  EXPECT_EQ(o.indent, 0U);
+  EXPECT_EQ(o.indent, 0);
   EXPECT_EQ(o.multiple_field_filters, 0);
   EXPECT_EQ(o.show_error, 0);
   EXPECT_EQ(o.error_caption, nullptr);
@@ -866,7 +866,7 @@ TEST(FormulonCApiPivotOptions, CreatedPivotStartsWithExcelsNewPivotOptions) {
   EXPECT_EQ(o.show_data_tips, 1);
   EXPECT_EQ(o.grid_drop_zones, 0);
   EXPECT_EQ(o.show_data_drop_down, 1);
-  EXPECT_EQ(o.page_wrap, 0U);
+  EXPECT_EQ(o.page_wrap, 0);
   EXPECT_EQ(o.preserve_formatting, 1);
   EXPECT_EQ(o.custom_list_sort, 1);
   EXPECT_EQ(o.alt_text, nullptr);
@@ -979,17 +979,22 @@ TEST(FormulonCApiPivotOptions, OptionsArgumentBoundaries) {
 
   // indent 0..126, page_wrap 0..255.
   o = before;
-  o.indent = 126U;
-  o.page_wrap = 255U;
+  o.indent = 126;
+  o.page_wrap = 255;
   ASSERT_EQ(UpdateOptionsFrom(wb.handle, 0U, kPivot, &o), 0) << fm_get_last_error_message();
-  o.indent = 127U;
+  o.indent = 127;
   EXPECT_EQ(UpdateOptionsFrom(wb.handle, 0U, kPivot, &o), kInvalidArgument);
-  o.indent = 0xFFFFFFFFU;
+  o.indent = -1;
   EXPECT_EQ(UpdateOptionsFrom(wb.handle, 0U, kPivot, &o), kInvalidArgument);
-  o.indent = 0U;
-  o.page_wrap = 256U;
+  o.indent = 0;
+  o.indent = INT32_MIN;
   EXPECT_EQ(UpdateOptionsFrom(wb.handle, 0U, kPivot, &o), kInvalidArgument);
-  EXPECT_EQ(GetOptions(wb.handle).indent, 126U);
+  o.indent = 0;
+  for (const std::int32_t page_wrap : {256, -1, INT32_MIN}) {
+    o.page_wrap = page_wrap;
+    EXPECT_EQ(UpdateOptionsFrom(wb.handle, 0U, kPivot, &o), kInvalidArgument) << page_wrap;
+  }
+  EXPECT_EQ(GetOptions(wb.handle).indent, 126);
 
   // 255 UTF-16 units per caption and title, a surrogate pair counting two; the
   // description has no limit.
@@ -1062,13 +1067,24 @@ TEST(FormulonCApiPivotOptions, OptionsKeepALoadedOutOfRangeValue) {
   Table(wb).set_indent(200U);
   Table(wb).set_page_wrap(300U);
   fm_pivot_options_t o = GetOptions(wb.handle);
-  EXPECT_EQ(o.indent, 200U);
-  EXPECT_EQ(o.page_wrap, 300U);
+  EXPECT_EQ(o.indent, 200);
+  EXPECT_EQ(o.page_wrap, 300);
   o.show_headers = 0;
   ASSERT_EQ(UpdateOptionsFrom(wb.handle, 0U, kPivot, &o), 0) << fm_get_last_error_message();
-  EXPECT_EQ(GetOptions(wb.handle).indent, 200U);
-  o.indent = 201U;
+  EXPECT_EQ(GetOptions(wb.handle).indent, 200);
+  o.indent = 201;
   EXPECT_EQ(UpdateOptionsFrom(wb.handle, 0U, kPivot, &o), kInvalidArgument);
+}
+
+TEST(FormulonCApiPivotOptions, OptionsReadALoadedValueBeyondInt32AsTheLargestAndKeepIt) {
+  WorkbookGuard wb;
+  LoadScratchPivot(wb);
+  Table(wb).set_indent(3000000000U);
+  fm_pivot_options_t o = GetOptions(wb.handle);
+  EXPECT_EQ(o.indent, INT32_MAX);
+  o.show_headers = 0;
+  ASSERT_EQ(UpdateOptionsFrom(wb.handle, 0U, kPivot, &o), 0) << fm_get_last_error_message();
+  EXPECT_EQ(Table(wb).indent(), 3000000000U);
 }
 
 // ---------------------------------------------------------------------------
@@ -1116,7 +1132,7 @@ TEST(FormulonCApiPivotOptions, CacheOptionsRoundTripThroughSave) {
   ASSERT_EQ(fm_workbook_get_pivot_cache_options(loaded.handle, cache_id, &read), 0);
   EXPECT_EQ(read.save_data, 0);
   EXPECT_EQ(read.has_missing_items_limit, 1);
-  EXPECT_EQ(read.missing_items_limit, 0U);
+  EXPECT_EQ(read.missing_items_limit, 0);
   EXPECT_EQ(read.refresh_on_load, 1);
 }
 
@@ -1133,7 +1149,7 @@ TEST(FormulonCApiPivotOptions, CacheMissingItemsLimitMaxAndBoundaries) {
   const std::string def = ExtractZipEntry(SavedPackage(wb.handle), "xl/pivotCache/pivotCacheDefinition1.xml");
   EXPECT_NE(def.find("missingItemsLimit=\"32500\""), std::string::npos) << def;
 
-  for (const std::uint32_t limit : {0U, 1U, 1048576U}) {
+  for (const std::int32_t limit : {0, 1, 1048576}) {
     o.has_missing_items_limit = 1;
     o.missing_items_limit = limit;
     EXPECT_EQ(UpdateCacheOptionsFrom(wb.handle, cache_id, &o), 0) << limit;
@@ -1147,7 +1163,7 @@ TEST(FormulonCApiPivotOptions, CacheMissingItemsLimitMaxAndBoundaries) {
   fm_pivot_cache_options_t automatic = FM_STRUCT_INIT(fm_pivot_cache_options_t);
   ASSERT_EQ(fm_workbook_get_pivot_cache_options(wb.handle, cache_id, &automatic), 0);
   EXPECT_EQ(automatic.has_missing_items_limit, 0);
-  for (const std::uint32_t limit : {1048577U, UINT32_MAX}) {
+  for (const std::int32_t limit : {1048577, -1, INT32_MIN}) {
     o.has_missing_items_limit = 1;
     o.missing_items_limit = limit;
     EXPECT_EQ(UpdateCacheOptionsFrom(wb.handle, cache_id, &o), kInvalidArgument) << limit;

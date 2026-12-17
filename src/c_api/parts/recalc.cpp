@@ -246,7 +246,7 @@ static fm_status_t apply_update_iterative(fm_workbook_t* wb, const fm_iterative_
     opts.enabled = patch.enabled != 0;
   }
   if (patch.max_iterations_op == FM_PATCH_OP_SET) {
-    opts.max_iterations = patch.max_iterations;
+    opts.max_iterations = static_cast<std::uint32_t>(patch.max_iterations);
   }
   if (patch.max_change_op == FM_PATCH_OP_SET) {
     opts.max_change = patch.max_change;
@@ -278,7 +278,7 @@ extern "C" fm_status_t fm_workbook_update_iterative(fm_workbook_t* wb, const fm_
     return invalid_argument("max_change_op is not a patch op", "max_change_op=" + std::to_string(patch->max_change_op));
   }
   if (patch->max_iterations_op == FM_PATCH_OP_SET &&
-      (patch->max_iterations == 0U || patch->max_iterations > formulon::kMaxIterationsCap)) {
+      (patch->max_iterations < 1 || patch->max_iterations > static_cast<std::int32_t>(formulon::kMaxIterationsCap))) {
     return invalid_argument(("max_iterations must be in 1.." + std::to_string(formulon::kMaxIterationsCap)).c_str(),
                             "max_iterations=" + std::to_string(patch->max_iterations));
   }
@@ -308,7 +308,7 @@ extern "C" fm_status_t fm_workbook_get_iterative(const fm_workbook_t* wb, fm_ite
   }
   const formulon::IterativeOptions& opts = wb->workbook().iterative_options();
   out->enabled = opts.enabled ? 1 : 0;
-  out->max_iterations = opts.max_iterations;
+  out->max_iterations = formulon::c_api::parts::saturate_int32(opts.max_iterations);
   out->max_change = opts.max_change;
   return 0;
 }

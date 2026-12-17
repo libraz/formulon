@@ -352,7 +352,7 @@ TEST(FormulonCApiPivotSaveShape, CreatingAPivotOverAnotherReportCreatesNothing) 
   fm_pivot_options_t options = FM_STRUCT_INIT(fm_pivot_options_t);
   ASSERT_EQ(fm_sheet_get_pivot_options(wb.handle, 0U, created, &options), 0);
   EXPECT_EQ(options.item_print_titles, 1);
-  EXPECT_EQ(options.indent, 0U);
+  EXPECT_EQ(options.indent, 0);
   EXPECT_EQ(options.multiple_field_filters, 0);
 }
 

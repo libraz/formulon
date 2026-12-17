@@ -135,9 +135,9 @@ using formulon::io::ooxml::set_chartsheet_orientation;
 
 // `<pageSetup scale>` is a percentage Excel accepts only inside this band;
 // the UI spinner enforces the same range.
-constexpr std::uint32_t kMinPrintScalePercent = 10U;
+constexpr std::int32_t kMinPrintScalePercent = 10;
 // @limit: excel
-constexpr std::uint32_t kMaxPrintScalePercent = 400U;
+constexpr std::int32_t kMaxPrintScalePercent = 400;
 
 /// The five print-settings members reachable through the raw-XML surface,
 /// named by their OOXML element so one implementation serves all of them.
@@ -374,7 +374,7 @@ fm_status_t update_chartsheet_page_setup(SheetPrintSettings& print, const fm_pag
     const char* field;
   };
   const Stated stated[] = {
-      {patch.scale_pct_op, patch.scale_pct, reported.scale, "scale", "scale_pct"},
+      {patch.scale_pct_op, static_cast<std::uint32_t>(patch.scale_pct), reported.scale, "scale", "scale_pct"},
       {patch.fit_to_width_op, patch.fit_to_width, reported.fit_to_width, "fit to width", "fit_to_width"},
       {patch.fit_to_height_op, patch.fit_to_height, reported.fit_to_height, "fit to height", "fit_to_height"},
       {patch.fit_to_page_op, patch.fit_to_page != 0 ? 1U : 0U, reported.fit_to_page ? 1U : 0U, "fit to page",
@@ -694,7 +694,7 @@ extern "C" fm_status_t fm_sheet_update_page_setup(fm_workbook_t* wb, size_t shee
 
   const U32Attr attrs[] = {
       {"paperSize", patch->paper_size_op, patch->paper_size},
-      {"scale", patch->scale_pct_op, patch->scale_pct},
+      {"scale", patch->scale_pct_op, static_cast<std::uint32_t>(patch->scale_pct)},
       {"fitToWidth", patch->fit_to_width_op, patch->fit_to_width},
       {"fitToHeight", patch->fit_to_height_op, patch->fit_to_height},
   };
@@ -895,7 +895,7 @@ extern "C" fm_status_t fm_sheet_get_page_setup(const fm_workbook_t* wb, size_t s
   out->orientation =
       view.orientation == Orientation::kLandscape ? FM_PAGE_ORIENTATION_LANDSCAPE : FM_PAGE_ORIENTATION_PORTRAIT;
   out->paper_size = view.paper_size;
-  out->scale_pct = view.scale;
+  out->scale_pct = formulon::c_api::parts::saturate_int32(view.scale);
   out->fit_to_width = view.fit_to_width;
   out->fit_to_height = view.fit_to_height;
   out->fit_to_page = view.fit_to_page ? 1 : 0;

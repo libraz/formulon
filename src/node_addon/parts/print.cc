@@ -305,7 +305,7 @@ Napi::Value Workbook::UpdateSheetPageSetup(const Napi::CallbackInfo& info) {
       [&](CheckedSpecReader& reader, const Napi::Object& spec) {
         out.orientation_op = PatchNullableI32(reader, spec, "orientation", &out.orientation);
         out.paper_size_op = PatchU32(reader, spec, "paperSize", &out.paper_size);
-        out.scale_pct_op = PatchU32(reader, spec, "scalePct", &out.scale_pct);
+        out.scale_pct_op = PatchI32(reader, spec, "scalePct", &out.scale_pct);
         out.fit_to_width_op = PatchU32(reader, spec, "fitToWidth", &out.fit_to_width);
         out.fit_to_height_op = PatchU32(reader, spec, "fitToHeight", &out.fit_to_height);
         out.fit_to_page_op = PatchBool(reader, spec, "fitToPage", &out.fit_to_page);

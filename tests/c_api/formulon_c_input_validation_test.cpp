@@ -33,7 +33,7 @@ fm_iterative_settings_info_t ReadIterative(const fm_workbook_t* wb) {
   return info;
 }
 
-void ExpectIterative(const fm_workbook_t* wb, int32_t enabled, uint32_t max_iterations, double max_change) {
+void ExpectIterative(const fm_workbook_t* wb, int32_t enabled, int32_t max_iterations, double max_change) {
   const fm_iterative_settings_info_t info = ReadIterative(wb);
   EXPECT_EQ(info.enabled, enabled);
   EXPECT_EQ(info.max_iterations, max_iterations);
@@ -47,7 +47,7 @@ TEST(CApiSetIterative, RejectsNonFiniteMaxChangeAndKeepsOptions) {
   for (const double bad : {kNaN, kInf, -kInf}) {
     EXPECT_EQ(SetIterative(g.handle, 0, 7, bad), kInvalidArgument);
   }
-  ExpectIterative(g.handle, 1, 50U, 0.25);
+  ExpectIterative(g.handle, 1, 50, 0.25);
 }
 
 TEST(CApiSetIterative, AcceptsZeroMaxChange) {
@@ -65,12 +65,12 @@ TEST(CApiSetIterative, KeepFieldsLeaveTheStoredSettings) {
 
   const fm_iterative_settings_patch_t keep = FM_STRUCT_INIT(fm_iterative_settings_patch_t);
   ASSERT_EQ(fm_workbook_update_iterative(g.handle, &keep), 0);
-  ExpectIterative(g.handle, 1, 50U, 0.25);
+  ExpectIterative(g.handle, 1, 50, 0.25);
 
   ASSERT_EQ(SetIterative(g.handle, 0, -1, -1.0), 0);
   ASSERT_EQ(SetIterative(g.handle, -1, 9, -1.0), 0);
   ASSERT_EQ(SetIterative(g.handle, -1, -1, 0.5), 0);
-  ExpectIterative(g.handle, 0, 9U, 0.5);
+  ExpectIterative(g.handle, 0, 9, 0.5);
 
   EXPECT_NE(fm_workbook_update_iterative(g.handle, nullptr), 0);
 }
@@ -88,15 +88,15 @@ TEST(CApiSetIterative, SetOutsideTheDomainIsRejectedAndChangesNothing) {
   negative.max_change_op = FM_PATCH_OP_SET;
   negative.max_change = -1.0;
   EXPECT_EQ(fm_workbook_update_iterative(g.handle, &negative), kInvalidArgument);
-  ExpectIterative(g.handle, 1, 50U, 0.25);
+  ExpectIterative(g.handle, 1, 50, 0.25);
 
   fm_iterative_settings_patch_t zero = FM_STRUCT_INIT(fm_iterative_settings_patch_t);
   zero.enabled_op = FM_PATCH_OP_SET;
   zero.enabled = 0;
   zero.max_iterations_op = FM_PATCH_OP_SET;
-  zero.max_iterations = 0U;
+  zero.max_iterations = 0;
   EXPECT_EQ(fm_workbook_update_iterative(g.handle, &zero), kInvalidArgument);
-  ExpectIterative(g.handle, 1, 50U, 0.25);
+  ExpectIterative(g.handle, 1, 50, 0.25);
 }
 
 // No iterative field can be cleared, and an op outside 0..2 is refused;
@@ -113,7 +113,7 @@ TEST(CApiSetIterative, ClearAndUnknownOpsAreRejected) {
       const auto op = static_cast<fm_patch_op_t>(raw_op);
       if (field == 0) {
         patch.max_iterations_op = op;
-        patch.max_iterations = 5U;
+        patch.max_iterations = 5;
       } else if (field == 1) {
         patch.max_change_op = op;
         patch.max_change = 0.5;
@@ -121,7 +121,7 @@ TEST(CApiSetIterative, ClearAndUnknownOpsAreRejected) {
         patch.enabled_op = op;
       }
       EXPECT_EQ(fm_workbook_update_iterative(g.handle, &patch), kInvalidArgument) << raw_op << " " << field;
-      ExpectIterative(g.handle, 1, 50U, 0.25);
+      ExpectIterative(g.handle, 1, 50, 0.25);
     }
   }
 }
