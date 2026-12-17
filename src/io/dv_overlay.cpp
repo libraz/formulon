@@ -89,16 +89,16 @@ void append_data_validation_attrs(std::string& out, const DataValidation& v) {
     emit_xsd_bool_attr(out, "showDropDown", true);
   }
   if (!v.error_title.empty()) {
-    append_xml_attr(out, "errorTitle", v.error_title);
+    append_xml_attr_text(out, "errorTitle", v.error_title);
   }
   if (!v.error_message.empty()) {
-    append_xml_attr(out, "error", v.error_message);
+    append_xml_attr_text(out, "error", v.error_message);
   }
   if (!v.prompt_title.empty()) {
-    append_xml_attr(out, "promptTitle", v.prompt_title);
+    append_xml_attr_text(out, "promptTitle", v.prompt_title);
   }
   if (!v.prompt_message.empty()) {
-    append_xml_attr(out, "prompt", v.prompt_message);
+    append_xml_attr_text(out, "prompt", v.prompt_message);
   }
   out.append(v.extra_attrs);
 }

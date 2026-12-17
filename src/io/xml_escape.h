@@ -24,6 +24,7 @@ namespace io {
 // 1.0 outright, so both take OOXML's `_xHHHH_` notation; a literal sequence
 // that resembles that notation is escaped as `_x005F_xHHHH_` so a
 // subsequent OOXML reader preserves it literally.
+// See `AppendXmlAttrTextEscaped` for the attribute spelling: lower-case, TAB / LF / CR escaped.
 void AppendXmlEscaped(std::string& out, std::string_view in);
 
 // `AppendXmlEscaped` with `'` kept raw, as Excel writes the formula of a
@@ -44,14 +45,31 @@ void AppendOoxmlTextEscaped(std::string& out, std::string_view in);
 /// U+FFFE or U+FFFF: text an attribute carries verbatim, without references.
 bool xml_attribute_text_is_lossless(std::string_view in) noexcept;
 
-// Escapes `in` for an attribute value (`name="..."`). `& < "` become named
+// Escapes `in` for a string attribute Excel decodes OOXML `_xHHHH_` notation
+// in, read back through `attr_text`. Measured on Mac Excel for sheet @name,
+// definedName @name / @comment, table @name / @displayName, tableColumn @name,
+// data-validation @promptTitle / @prompt / @errorTitle / @error and
+// threaded-comment persons @displayName. `& < "` become named entities and
+// `>` `'` stay raw; every C0 control (TAB / LF / CR and NUL included), U+FFFE,
+// U+FFFF and a lone surrogate take lower-case `_xhhhh_`, and a
+// literal `_xHHHH_` spelling is protected as `_x005f_xHHHH_`, as Excel writes.
+// Element text (`AppendXmlEscaped`) spells the notation upper-case and keeps TAB raw.
+//
+// Every other string attribute is unmeasured and stays on the literal
+// `AppendXmlAttrEscaped`: tableColumn @totalsRowLabel, hyperlink attributes,
+// pivot captions and names, pivot
+// worksheetSource @sheet / @name, slicer-cache @sourceName, cellStyle @name,
+// numFmt @formatCode, external-link names and CF @text.
+void AppendXmlAttrTextEscaped(std::string& out, std::string_view in);
+
+// Escapes `in` for an attribute value (`name="..."`) read back literally. `& < "` become named
 // entities; `>` and `'` stay raw, as Excel writes them. Attribute-value
 // normalisation turns a literal TAB / LF / CR into a space, so those three
 // are written as the `&#9;` / `&#10;` / `&#13;` character references a
 // conforming parser restores verbatim.
 //
-// No OOXML `_xHHHH_` notation is produced. Attribute readers take the
-// parser's output directly and never call `AppendOoxmlTextUnescaped`, so an
+// No OOXML `_xHHHH_` notation is produced. Readers of these attributes take
+// the parser's output directly and never call `AppendOoxmlTextUnescaped`, so an
 // escape spelled here would survive into the value on reload and gain
 // another six bytes on the next save. Reading an attribute raw is therefore
 // the exact inverse of this function: every string an XML 1.0 attribute can

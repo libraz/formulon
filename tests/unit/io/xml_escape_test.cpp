@@ -12,6 +12,7 @@
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
 #include "io/tables_reader.h"
+#include "io/threaded_comments_io.h"
 #include "io/xlsb/reader.h"
 #include "io/xlsb/writer.h"
 #include "io/xml_utils.h"
@@ -19,6 +20,7 @@
 #include "passthrough_part.h"
 #include "pugixml.hpp"
 #include "sheet.h"
+#include "support/roundtrip_symmetry.h"
 #include "unknown_relationship.h"
 #include "workbook.h"
 
@@ -206,10 +208,10 @@ TEST(XmlEscape, AttrEscapeIsFixedPointForUnrepresentableBytes) {
 }
 
 TEST(XmlEscape, SheetNameWithOoxmlSpellingSurvivesThreeSaveLoadCycles) {
-  // A sheet name that merely looks like an OOXML escape is a legal name.
-  // Escaping the underscore would add six units per save, so this 21-unit
-  // name would pass the 31-unit sheet-name limit within three cycles and
-  // make the reader reject Formulon's own output as corrupt.
+  // A sheet name that merely looks like an OOXML escape is a legal name. It
+  // is written protected as `_x005f_` and read back decoded; were the reader
+  // to keep the protection, this 21-unit name would grow six units a save and
+  // pass the 31-unit sheet-name limit within three cycles.
   const std::string kSheetName = "Sales_x0041_Q1_Report";
 
   Workbook current = Workbook::create();
@@ -466,6 +468,179 @@ TEST(XmlEscape, LoneSurrogateFormulaLiteralSurvivesSaveAndLoad) {
   auto xlsb_read = xlsb::read_xlsb(ByteSpan{xlsb_bytes.value().data(), xlsb_bytes.value().size()});
   ASSERT_TRUE(static_cast<bool>(xlsb_read)) << xlsb_read.error().message;
   check(xlsb_read.value().workbook, "xlsb");
+}
+
+TEST(XmlEscape, AttrTextSpellsControlsAndNotationInLowerCase) {
+  std::string out;
+  AppendXmlAttrTextEscaped(out,
+                           "a&b<c>\"d'e\n\tf\r\x01\xEF\xBF\xBF\xED\xA0\xBD_x0041_\xC3\xA9\xED\xA0\xBD\xED\xB8\x80");
+  EXPECT_EQ(out,
+            "a&amp;b&lt;c>&quot;d'e_x000a__x0009_f_x000d__x0001__xffff__xd83d__x005f_x0041_\xC3\xA9\xF0\x9F\x98\x80");
+}
+
+TEST(XmlEscape, AttrTextSpellsNulAndNoncharactersInLowerCase) {
+  std::string out;
+  AppendXmlAttrTextEscaped(out, std::string_view("a\0b\xEF\xBF\xBE", 6));
+  EXPECT_EQ(out, "a_x0000_b_xfffe_");
+}
+
+TEST(XmlEscape, AttrTextReadDecodesEitherHexCase) {
+  const std::string xml = "<r v=\"a_x0041_b_x004a__xD83D__x005F_x0041__xb&#10;\" w=\"\"/>";
+  pugi::xml_document doc;
+  ASSERT_TRUE(doc.load_buffer(xml.data(), xml.size()));
+  EXPECT_EQ(attr_text(doc.child("r"), "v"), "aAbJ\xED\xA0\xBD_x0041__xb\n");
+  EXPECT_EQ(attr_text(doc.child("r"), "w"), "");
+  EXPECT_EQ(attr_text(doc.child("r"), "absent"), "");
+}
+
+TEST(XmlEscape, AttrTextWriteThenReadIsIdentity) {
+  const std::string_view cases[] = {std::string_view("a\0b", 3),
+                                    "\xED\xA0\xBDz",
+                                    "\xEF\xBF\xBE",
+                                    "plain",
+                                    "a\tb\nc\rd\x01",
+                                    "_x0041_",
+                                    "_x005F_x0041_",
+                                    "\xEF\xBF\xBF",
+                                    "\xED\xB8\x80\xED\xA0\xBD",
+                                    "x>'&<\"y",
+                                    "_xb"};
+  for (const std::string_view value : cases) {
+    std::string xml = "<r v=\"";
+    AppendXmlAttrTextEscaped(xml, value);
+    xml += "\"/>";
+    pugi::xml_document doc;
+    ASSERT_TRUE(doc.load_buffer(xml.data(), xml.size())) << xml;
+    EXPECT_EQ(attr_text(doc.child("r"), "v"), value) << xml;
+  }
+}
+
+// The attributes Excel decodes `_xHHHH_` in carry the notation through xlsx;
+// xlsb holds the same units raw.
+TEST(XmlEscape, MeasuredAttributesCarryTheNotationThroughXlsxAndXlsb) {
+  const std::string text = "a\tb_x0041_\xED\xA0\xBD";
+  const std::string spelled = "a_x0009_b_x005f_x0041__xd83d_";
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Foo", "Sheet1!$A$1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name_comment("Foo", -1, text)));
+  DataValidation validation;
+  validation.ranges.push_back(MergeRange{0U, 3U, 0U, 3U});
+  validation.type = 1;
+  validation.formula1 = "0";
+  validation.prompt_title = text;
+  validation.prompt_message = text;
+  validation.error_title = text;
+  validation.error_message = text;
+  wb.sheet(0U).mutable_validations().push_back(validation);
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(0U, 0U, 0U, "a_x0041_")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 1U, 0U, Value::number(1.0))));
+  TableMetadata table;
+  table.sheet_index = 0U;
+  table.id = 1U;
+  table.name = "T_x0041_";
+  table.display_name = "T_x0041_";
+  table.ref = "A1:A2";
+  TableColumn column;
+  column.id = 1U;
+  column.name = "a_x0041_";
+  table.columns.push_back(column);
+  wb.set_tables({table});
+
+  auto check = [&](const Workbook& loaded, const char* route) {
+    ASSERT_EQ(loaded.defined_names().size(), 1U) << route;
+    EXPECT_EQ(loaded.defined_names()[0].comment, text) << route;
+    ASSERT_EQ(loaded.sheet(0U).validations().size(), 1U) << route;
+    const DataValidation& v = loaded.sheet(0U).validations()[0];
+    EXPECT_EQ(v.prompt_title, text) << route;
+    EXPECT_EQ(v.prompt_message, text) << route;
+    EXPECT_EQ(v.error_title, text) << route;
+    EXPECT_EQ(v.error_message, text) << route;
+    ASSERT_EQ(loaded.tables().size(), 1U) << route;
+    EXPECT_EQ(loaded.tables()[0].name, "T_x0041_") << route;
+    EXPECT_EQ(loaded.tables()[0].display_name, "T_x0041_") << route;
+    ASSERT_EQ(loaded.tables()[0].columns.size(), 1U) << route;
+    EXPECT_EQ(loaded.tables()[0].columns[0].name, "a_x0041_") << route;
+  };
+
+  auto xlsx = write_ooxml(wb);
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  std::string workbook_xml;
+  std::string sheet_xml;
+  std::string table_xml;
+  ASSERT_TRUE(test::extract_part(test::span_of(xlsx.value()), "xl/workbook.xml", &workbook_xml));
+  ASSERT_TRUE(test::extract_part(test::span_of(xlsx.value()), "xl/worksheets/sheet1.xml", &sheet_xml));
+  ASSERT_TRUE(test::extract_part(test::span_of(xlsx.value()), "xl/tables/table1.xml", &table_xml));
+  EXPECT_NE(workbook_xml.find("comment=\"" + spelled + "\""), std::string::npos) << workbook_xml;
+  EXPECT_NE(sheet_xml.find("promptTitle=\"" + spelled + "\""), std::string::npos) << sheet_xml;
+  EXPECT_NE(table_xml.find("name=\"T_x005f_x0041_\" displayName=\"T_x005f_x0041_\""), std::string::npos) << table_xml;
+  EXPECT_NE(table_xml.find("name=\"a_x005f_x0041_\""), std::string::npos) << table_xml;
+  auto dom = read_ooxml(test::span_of(xlsx.value()));
+  ASSERT_TRUE(static_cast<bool>(dom)) << dom.error().message;
+  check(dom.value().workbook, "xlsx");
+
+  auto xlsb_bytes = xlsb::write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(xlsb_bytes));
+  auto xlsb_read = xlsb::read_xlsb(test::span_of(xlsb_bytes.value()));
+  ASSERT_TRUE(static_cast<bool>(xlsb_read)) << xlsb_read.error().message;
+  check(xlsb_read.value().workbook, "xlsb");
+}
+
+// Excel opens these attributes decoded, upper-case hex and a control
+// included; the reader keeps what it decodes rather than refusing the file.
+TEST(XmlEscape, ExcelSpelledAttributesDecodeOnLoad) {
+  auto xlsx = write_ooxml(Workbook::create());
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  std::string workbook_xml;
+  ASSERT_TRUE(test::extract_part(test::span_of(xlsx.value()), "xl/workbook.xml", &workbook_xml));
+  const std::string from = "name=\"Sheet1\"";
+  ASSERT_EQ(workbook_xml.find(from), workbook_xml.rfind(from));
+  workbook_xml.replace(workbook_xml.find(from), from.size(), "name=\"S_x0041__x0009__x005F_x0042_\"");
+  const std::vector<std::uint8_t> patched =
+      test::replace_part(test::span_of(xlsx.value()), "xl/workbook.xml", workbook_xml);
+  auto read = read_ooxml(test::span_of(patched));
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  EXPECT_EQ(read.value().workbook.sheet(0U).name(), "SA\t_x0042_");
+}
+
+// Excel decodes `_xHHHH_` in a threaded-comment person's display name too.
+TEST(XmlEscape, PersonDisplayNameCarriesTheNotation) {
+  Person person;
+  person.id = "{00000000-0000-0000-0000-000000000001}";
+  person.display_name = "a\tb_x0041_\xED\xA0\xBD";
+  const std::string xml = write_persons({person});
+  EXPECT_NE(xml.find("displayName=\"a_x0009_b_x005f_x0041__xd83d_\""), std::string::npos) << xml;
+  auto read = read_persons(std::vector<std::uint8_t>(xml.begin(), xml.end()));
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  ASSERT_EQ(read.value().size(), 1U);
+  EXPECT_EQ(read.value()[0].display_name, person.display_name);
+}
+
+// Attributes Excel is not known to decode stay literal on both sides.
+TEST(XmlEscape, UnmeasuredAttributeStaysLiteral) {
+  TableMetadata table;
+  table.sheet_index = 0U;
+  table.id = 1U;
+  table.name = "T1";
+  table.display_name = "T1";
+  table.ref = "A1:A3";
+  table.totals_row = true;
+  TableColumn column;
+  column.id = 1U;
+  column.name = "c";
+  column.totals_label = "t_x0041_";
+  table.columns.push_back(column);
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(0U, 0U, 0U, "c")));
+  wb.set_tables({table});
+  auto xlsx = write_ooxml(wb);
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  std::string table_xml;
+  ASSERT_TRUE(test::extract_part(test::span_of(xlsx.value()), "xl/tables/table1.xml", &table_xml));
+  EXPECT_NE(table_xml.find("totalsRowLabel=\"t_x0041_\""), std::string::npos) << table_xml;
+  auto read = read_ooxml(test::span_of(xlsx.value()));
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  ASSERT_EQ(read.value().workbook.tables().size(), 1U);
+  EXPECT_EQ(read.value().workbook.tables()[0].columns[0].totals_label, "t_x0041_");
 }
 
 }  // namespace

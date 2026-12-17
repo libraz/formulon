@@ -126,8 +126,8 @@ Expected<TableMetadata, Error> read_table(const std::vector<std::uint8_t>& table
   TableMetadata table;
   table.sheet_index = sheet_index;
   table.id = attr_u32(root, "id");
-  table.name = attr_str(root, "name");
-  table.display_name = attr_str(root, "displayName");
+  table.name = attr_text(root, "name");
+  table.display_name = attr_text(root, "displayName");
   table.root_extra_attrs = CaptureExtraAttrs(root, /*root=*/true);
 
   // `ref` is required; an absent / empty value rejects the part.
@@ -163,7 +163,7 @@ Expected<TableMetadata, Error> read_table(const std::vector<std::uint8_t>& table
     for (pugi::xml_node col = cols_node.child("tableColumn"); col; col = col.next_sibling("tableColumn")) {
       TableColumn entry;
       entry.id = attr_u32(col, "id");
-      entry.name = attr_str(col, "name");
+      entry.name = attr_text(col, "name");
       entry.totals_label = attr_str(col, "totalsRowLabel");
       entry.totals_function = attr_str(col, "totalsRowFunction");
       entry.extra_attrs = CaptureExtraAttrs(col, /*root=*/false);

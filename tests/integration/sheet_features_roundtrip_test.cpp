@@ -275,10 +275,11 @@ TEST(SheetFeaturesRoundTrip, AttributeControlCharacters) {
   auto first_sheet_or = first_zip.read_entry("xl/worksheets/sheet1.xml");
   ASSERT_TRUE(static_cast<bool>(first_sheet_or));
   const std::string first_sheet_xml(first_sheet_or.value().begin(), first_sheet_or.value().end());
-  EXPECT_NE(first_sheet_xml.find("errorTitle=\"tab&#9;value\""), std::string::npos);
-  EXPECT_NE(first_sheet_xml.find("error=\"line&#10;value\""), std::string::npos);
-  EXPECT_NE(first_sheet_xml.find("promptTitle=\"carriage&#13;value\""), std::string::npos);
-  EXPECT_NE(first_sheet_xml.find("prompt=\"both&#13;&#10;value\""), std::string::npos);
+  // Validation texts take Excel's `_xhhhh_` notation; hyperlink attributes stay literal references.
+  EXPECT_NE(first_sheet_xml.find("errorTitle=\"tab_x0009_value\""), std::string::npos);
+  EXPECT_NE(first_sheet_xml.find("error=\"line_x000a_value\""), std::string::npos);
+  EXPECT_NE(first_sheet_xml.find("promptTitle=\"carriage_x000d_value\""), std::string::npos);
+  EXPECT_NE(first_sheet_xml.find("prompt=\"both_x000d__x000a_value\""), std::string::npos);
   EXPECT_NE(first_sheet_xml.find("location=\"location&#9;value\""), std::string::npos);
   EXPECT_NE(first_sheet_xml.find("tooltip=\"tooltip&#10;value\""), std::string::npos);
   EXPECT_NE(first_sheet_xml.find("display=\"display&#13;&#10;value\""), std::string::npos);

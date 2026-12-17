@@ -236,10 +236,10 @@ void ReadDataValidationEntry(const pugi::xml_node& dv, bool x14, std::vector<Dat
     v.show_dropdown = !parse_xml_bool(sdd.value());
   }
 
-  v.error_title.assign(attr_str(dv, "errorTitle"));
-  v.error_message.assign(attr_str(dv, "error"));
-  v.prompt_title.assign(attr_str(dv, "promptTitle"));
-  v.prompt_message.assign(attr_str(dv, "prompt"));
+  v.error_title = attr_text(dv, "errorTitle");
+  v.error_message = attr_text(dv, "error");
+  v.prompt_title = attr_text(dv, "promptTitle");
+  v.prompt_message = attr_text(dv, "prompt");
   {
     std::vector<std::pair<std::string, std::string>> extra;
     capture_unknown_attrs(

@@ -49,6 +49,10 @@ inline constexpr std::string_view kXmlDeclCrLf = "<?xml version=\"1.0\" encoding
 /// without worrying about delimiters.
 void append_xml_attr(std::string& out, std::string_view name, std::string_view value);
 
+/// `append_xml_attr` through `AppendXmlAttrTextEscaped`, for the attributes
+/// `attr_text` reads.
+void append_xml_attr_text(std::string& out, std::string_view name, std::string_view value);
+
 /// Appends the namespace declaration ` xmlns="uri"` (empty `prefix`) or
 /// ` xmlns:prefix="uri"` to `out`. `uri` is a constant namespace URI and is
 /// emitted verbatim.
@@ -254,6 +258,11 @@ inline std::string_view attr_str(const pugi::xml_node& n, const char* name, std:
   }
   return v;
 }
+
+/// Value of a string attribute Excel decodes OOXML `_xHHHH_` notation in,
+/// decoded; "" when absent. The attributes it applies to, and the written
+/// side, are listed at `AppendXmlAttrTextEscaped`.
+std::string attr_text(const pugi::xml_node& n, const char* name);
 
 /// First element child of `node` (text / comment / PI children are skipped);
 /// a null node when there is none.

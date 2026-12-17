@@ -201,7 +201,7 @@ Expected<std::vector<Person>, Error> read_persons(const std::vector<std::uint8_t
   for (pugi::xml_node node = root.child("person"); node; node = node.next_sibling("person")) {
     Person p;
     p.id = node.attribute("id").value();
-    p.display_name = node.attribute("displayName").value();
+    p.display_name = attr_text(node, "displayName");
     p.user_id = node.attribute("userId").value();
     p.provider_id = node.attribute("providerId").value();
     out.push_back(std::move(p));
@@ -261,7 +261,7 @@ std::string write_persons(const std::vector<Person>& persons) {
   AppendRootOpen(out, "personList");
   for (const Person& p : persons) {
     out.append("  <person");
-    append_xml_attr(out, "displayName", p.display_name);
+    append_xml_attr_text(out, "displayName", p.display_name);
     append_xml_attr(out, "id", p.id);
     if (!p.user_id.empty()) {
       append_xml_attr(out, "userId", p.user_id);

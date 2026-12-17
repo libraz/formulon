@@ -52,6 +52,18 @@ void append_xml_attr(std::string& out, std::string_view name, std::string_view v
   out.push_back('"');
 }
 
+void append_xml_attr_text(std::string& out, std::string_view name, std::string_view value) {
+  AppendAttrOpen(out, name);
+  AppendXmlAttrTextEscaped(out, value);
+  out.push_back('"');
+}
+
+std::string attr_text(const pugi::xml_node& n, const char* name) {
+  std::string out;
+  AppendOoxmlTextUnescaped(out, n.attribute(name).value());
+  return out;
+}
+
 void append_xml_ns_decl(std::string& out, std::string_view prefix, std::string_view uri) {
   out.append(" xmlns");
   if (!prefix.empty()) {

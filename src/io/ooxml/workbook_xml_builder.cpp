@@ -355,7 +355,7 @@ void AppendDefinedNamesBlock(std::string& out, const DefinedNameTable& table,
       opened = true;
     }
     out.append("    <definedName");
-    append_xml_attr(out, "name", n.name);
+    append_xml_attr_text(out, "name", n.name);
     if (n.local_sheet_id >= 0) {
       append_xml_attr_int(out, "localSheetId", n.local_sheet_id);
     }
@@ -363,7 +363,7 @@ void AppendDefinedNamesBlock(std::string& out, const DefinedNameTable& table,
       emit_xsd_bool_attr(out, "hidden", true);
     }
     if (!n.comment.empty()) {
-      append_xml_attr(out, "comment", n.comment);
+      append_xml_attr_text(out, "comment", n.comment);
     }
     out.append(n.extra_attrs);
     out.push_back('>');
@@ -701,7 +701,7 @@ std::string BuildWorkbookXml(const Workbook& wb, const EmissionPlan& plan, Write
   const std::vector<std::uint32_t> sheet_ids = assign_sheet_ids(wb);
   for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
     out.append("    <sheet");
-    append_xml_attr(out, "name", wb.sheet(i).name());
+    append_xml_attr_text(out, "name", wb.sheet(i).name());
     append_xml_attr_uint(out, "sheetId", sheet_ids[i]);
     const std::string rid = rel_id_text(SheetRelId(i));
     append_xml_attr(out, "r:id", rid);

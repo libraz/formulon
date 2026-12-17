@@ -186,9 +186,9 @@ std::string BuildTableXml(const TableMetadata& t, std::uint32_t numeric_id, cons
   out.append(" id=\"");
   out.append(std::to_string(numeric_id));
   out.append("\" name=\"");
-  AppendXmlAttrEscaped(out, t.name);
+  AppendXmlAttrTextEscaped(out, t.name);
   out.append("\" displayName=\"");
-  AppendXmlAttrEscaped(out, t.display_name);
+  AppendXmlAttrTextEscaped(out, t.display_name);
   out.append("\" ref=\"");
   AppendXmlAttrEscaped(out, t.ref);
   out.push_back('"');
@@ -231,7 +231,7 @@ std::string BuildTableXml(const TableMetadata& t, std::uint32_t numeric_id, cons
     out.append("    <tableColumn id=\"");
     out.append(std::to_string(col.id));
     out.append("\" name=\"");
-    AppendXmlAttrEscaped(out, col.name);
+    AppendXmlAttrTextEscaped(out, col.name);
     out.push_back('"');
     if (!col.totals_label.empty()) {
       append_xml_attr(out, "totalsRowLabel", col.totals_label);

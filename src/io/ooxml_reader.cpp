@@ -157,7 +157,7 @@ static Expected<std::vector<std::string>, Error> ReadSheetList(const pugi::xml_n
   const std::unordered_map<std::string, ooxml::WorkbookRels::SheetTarget>& sheet_rels = wb_rels.sheet_targets;
   std::vector<std::string> sheet_part_paths;
   for (pugi::xml_node sn = sheets_node.child("sheet"); sn; sn = sn.next_sibling("sheet")) {
-    std::string name = sn.attribute("name").value();
+    std::string name = attr_text(sn, "name");
     // OOXML requires a non-empty name; treat blank as corrupt rather than
     // silently appending an unnamed sheet (which would round-trip to an
     // invalid workbook).
@@ -267,6 +267,7 @@ static Expected<SharedStringTable, Error> ReadWorkbookAuxParts(ZipReader& zip, c
     ConsumeIfPresent(zip, path, consumed_parts);
   }
   ConsumeIfPresent(zip, kCalcChainXmlPath, consumed_parts);
+  ConsumeIfPresent(zip, kVolatileDependenciesXmlPath, consumed_parts);
 
   // Persons: the person list the sheets' threaded comments name. The part
   // is model-owned, so its relationship leaves the unknown list with it.

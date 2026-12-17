@@ -67,12 +67,10 @@ Expected<std::vector<DefinedName>, Error> read_defined_names(const pugi::xml_doc
     }
 
     DefinedName entry;
-    entry.name = name_attr.value();
+    entry.name = attr_text(dn, "name");
     entry.local_sheet_id = ParseLocalSheetId(dn.attribute("localSheetId"));
     entry.hidden = read_xsd_bool(dn, "hidden", false);
-    if (pugi::xml_attribute comment_attr = dn.attribute("comment"); comment_attr) {
-      entry.comment = comment_attr.value();
-    }
+    entry.comment = attr_text(dn, "comment");
     {
       std::vector<std::pair<std::string, std::string>> extra;
       capture_unknown_attrs(dn, {"name", "localSheetId", "hidden", "comment"}, extra);
