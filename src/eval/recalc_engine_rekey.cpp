@@ -37,27 +37,23 @@ enum class RangeFate : std::uint8_t { kUntouched, kTranslated, kKept };
 // clamp, a band-delete shrink, a far end pushed off the grid) belong only to formulas that register again, so
 // none reaches here.
 RangeFate classify_range(const CellRangeDependency& range, const StructuralEdit& edit, CellRangeDependency* moved) {
-  const bool row_axis = edit.row_axis;
-  const std::uint32_t axial_first = row_axis ? range.row_first : range.col_first;
-  const std::uint32_t axial_last = row_axis ? range.row_last : range.col_last;
-  const std::uint32_t perp_first = row_axis ? range.col_first : range.row_first;
-  const std::uint32_t perp_last = row_axis ? range.col_last : range.row_last;
-  if (axial_last < edit.index ||
-      (edit.band.has_value() && (perp_last < edit.band->first || perp_first > edit.band->last))) {
-    return RangeFate::kUntouched;
+  MergeRange shifted;
+  switch (rect_fate(edit, MergeRange{range.row_first, range.col_first, range.row_last, range.col_last}, &shifted)) {
+    case RectFate::kUntouched:
+      return RangeFate::kUntouched;
+    case RectFate::kKept:
+      return RangeFate::kKept;
+    case RectFate::kTranslated:
+      break;
+    case RectFate::kReshaped:
+      assert(false && "a rectangle the edit reshapes belongs to formulas that register again");
+      break;
   }
-  const bool whole_axis = axial_first == 0U && axial_last == a1::axis_extent(row_axis) - 1U;
-  const bool inside_band = !edit.band.has_value() || (edit.band->first <= perp_first && perp_last <= edit.band->last);
-  if (whole_axis || !inside_band) {
-    return RangeFate::kKept;
-  }
-  assert(axial_first >= edit.index && "a rectangle straddling the edit belongs to formulas that register again");
   *moved = range;
-  const bool first_kept = shift_cell(edit, moved->row_first, moved->col_first);
-  const bool last_kept = shift_cell(edit, moved->row_last, moved->col_last);
-  assert(first_kept && last_kept && "a rectangle the edit cuts belongs to formulas that register again");
-  (void)first_kept;
-  (void)last_kept;
+  moved->row_first = shifted.first_row;
+  moved->col_first = shifted.first_col;
+  moved->row_last = shifted.last_row;
+  moved->col_last = shifted.last_col;
   return RangeFate::kTranslated;
 }
 

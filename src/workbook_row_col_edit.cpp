@@ -4,6 +4,7 @@
 // spill, AutoFilter and defined-name bookkeeping that follows it.
 
 #include <algorithm>
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -21,6 +22,8 @@
 #include "drawing/drawing_edit.h"
 #include "drawing/drawing_geometry.h"
 #include "drawing/slicer_edit.h"
+#include "eval/builtin_names.h"
+#include "eval/dep_extractor.h"
 #include "eval/dep_graph.h"
 #include "eval/host_tokens.h"
 #include "eval/recalc_engine.h"
@@ -44,6 +47,7 @@
 #include "sheet_metadata.h"
 #include "sheet_name.h"
 #include "sheet_passthrough.h"
+#include "structural_edit_shape.h"
 #include "styles.h"
 #include "table.h"
 #include "utils/arena.h"
@@ -118,57 +122,34 @@ std::vector<TableLoss> table_losses(const std::vector<TableMetadata>& tables, st
   return losses;
 }
 
-// Walks every formula cell in `sheets`, applying a row/col shift
-// transform. The transform is rebuilt per sheet so its
-// `local_means_target` flag tracks whether the current sheet's
-// unqualified references should be rewritten — a local reference on
-// the target sheet is in scope, but a local reference on any other
-// sheet refers to that other sheet and must be left alone.
-//
-// The transformed AST drives both the rewritten formula text and the
-// dep-graph re-registration; we keep the arena alive across both
-// operations so `register_formula` can read the same nodes the
-// formatter just emitted, instead of re-parsing the formatted output.
-//
-// Coordinate handling: cells on the target sheet have their keys shifted
-// by the same transform as the AST refs (the physical move happens
-// later in `Sheet::insert_rows` / `delete_rows`; here we re-key the
-// dep-graph entries and dirty marks so they match the post-shift cell
-// position). Without this re-key the dirty marks land at stale
-// coordinates and recalc evaluates the wrong cell — visible as blank
-// cached values on the band edge and `#REF!` on aggregators that span
-// the band.
-//
-// Precondition: caller holds the engine mutex for the lifetime of the
-// `LockedMutator&`. The helper drives a long per-cell loop of dep-graph
-// mutations and must share the critical section that the surrounding
-// `apply_row_col_edit_operation` takes, so the eventual
-// `Sheet::insert_rows` / `delete_rows` does not race against a
-// concurrent `recalc_parallel`.
-//
-// `graph_rebuilt` says a full re-index follows the edit; then only the text
-// and the host subscriptions move here, and the graph is left to the rebuild.
-void rewrite_formulas_for_row_col_edit(std::vector<Sheet>& sheets, const eval::RecalcEngine::LockedMutator& mutator,
-                                       const Workbook& workbook, std::string_view target_sheet,
-                                       const StructuralEdit& edit, const std::vector<TableLoss>& table_losses,
-                                       const sheet_names::NameList* table_list, bool graph_rebuilt) {
-  struct FormulaUpdate {
-    Sheet* sheet = nullptr;
-    eval::CellNodeId old_node;
-    eval::CellNodeId new_node;
-    bool dropped = false;
-    std::string formula;
-    eval::HostTouchSet host_touches;
-  };
+// One formula cell the edit moves, rewrites or removes.
+struct FormulaUpdate {
+  Sheet* sheet = nullptr;
+  eval::CellNodeId old_node;
+  eval::CellNodeId new_node;
+  bool dropped = false;
+  bool text_changed = false;
+  std::string formula;
+  eval::HostTouchSet host_touches;
+};
 
-  // Collect the complete mutation set before touching the graph. A single
-  // structural edit can map an old key onto a key that is still occupied by
-  // another formula (for example, delete row 1 moves B3 -> B2 while B2 is
-  // not yet unregistered). DepGraph::remove_node is coordinate based, so
-  // interleaving unregister/register can then delete the newly registered
-  // node's edges. The two phases below make every old key absent before any
-  // new key is registered, independent of unordered_map iteration order.
+// The formula side of a row/col edit, at pre-edit keys: what moves or changes text, which formulas register again
+// because their references do not all move by the cell rule (`references_translate`; an opaque formula always
+// does), and which had their text rewritten.
+struct RowColFormulas {
   std::vector<FormulaUpdate> updates;
+  std::vector<eval::CellNodeId> reregister;
+  std::vector<eval::CellNodeId> rewritten;
+};
+
+// Walks every formula cell in `sheets`, applying the edit's reference transform. The transform is rebuilt per
+// sheet so its `local_means_target` flag tracks whether the sheet's unqualified references point at the target.
+// Nothing is written: the texts land in `apply_row_col_texts` once the engine has been re-keyed.
+RowColFormulas collect_row_col_formulas(std::vector<Sheet>& sheets, const Workbook& workbook,
+                                        std::string_view target_sheet, std::size_t target_index,
+                                        const StructuralEdit& edit, const std::vector<TableLoss>& table_losses,
+                                        const sheet_names::NameList* table_list) {
+  RowColFormulas out;
   Arena parser_arena;
   const sheet_names::NameList sheet_list = detail::sheet_name_list(sheets);
   for (std::size_t sheet_idx = 0; sheet_idx < sheets.size(); ++sheet_idx) {
@@ -182,24 +163,22 @@ void rewrite_formulas_for_row_col_edit(std::vector<Sheet>& sheets, const eval::R
         if (cell.formula_text.empty()) {
           continue;
         }
-
-        // Resolve the cell's post-shift coordinates before parsing the formula.
-        // An opaque formula still moves with its cell; skipping it on parse
-        // failure would leave the dependency graph keyed at the old address.
+        // An opaque formula still moves with its cell.
         std::uint32_t new_row = row;
         std::uint32_t new_col = static_cast<std::uint32_t>(col);
         const bool dropped = local_means_target && !shift_cell(edit, new_row, new_col);
         const bool cell_moves = (new_row != row) || (new_col != static_cast<std::uint32_t>(col));
+        const eval::CellNodeId old_node = make_node(sheet_idx, row, static_cast<std::uint32_t>(col));
 
         const std::string_view body = strip_formula_prefix(cell.formula_text);
         const bool had_equals = body.size() != cell.formula_text.size();
-
         bool ast_changed = false;
+        bool translates = false;
         std::string rewritten;
         parser_arena.reset();
         if (!body.empty()) {
-          const parser::AstNode* root = cell_formula_root(cell, parser_arena);
-          if (root != nullptr) {
+          if (const parser::AstNode* root = cell_formula_root(cell, parser_arena); root != nullptr) {
+            translates = dropped || references_translate(*root, old_node.sheet_id, target_index, edit, workbook);
             const parser::AstNode* shifted = parser::shift_refs(*root, parser_arena, transform);
             ast_changed = (shifted != nullptr && shifted != root);
             if (ast_changed) {
@@ -210,91 +189,62 @@ void rewrite_formulas_for_row_col_edit(std::vector<Sheet>& sheets, const eval::R
             }
           }
         }
-
-        if (!ast_changed && !cell_moves && !dropped) {
-          continue;  // Cell unaffected by the edit.
+        if (!dropped && !translates) {
+          out.reregister.push_back(old_node);
         }
-
-        // Keep the rewritten text alongside the key transition. It is
-        // applied only after every disappearing / moving old key has been
-        // unregistered. Parse failures and an empty body remain opaque and
-        // therefore retain their original text exactly.
-
-        const eval::CellNodeId old_node = make_node(sheet_idx, row, static_cast<std::uint32_t>(col));
+        if (!ast_changed && !cell_moves && !dropped) {
+          continue;
+        }
+        if (ast_changed && !dropped) {
+          out.rewritten.push_back(old_node);
+        }
         const eval::CellNodeId new_node = make_node(sheet_idx, new_row, new_col);
         if (!ast_changed) {
           rewritten = cell.formula_text;
         }
-        // A moved cell keeps its host subscriptions; phase 1 releases them at the old key.
         eval::HostTouchSet host_touches;
         if (!dropped && old_node != new_node) {
           host_touches = workbook.host_tokens().capture_touches(old_node);
         }
-        updates.push_back(
-            FormulaUpdate{&sheet, old_node, new_node, dropped, std::move(rewritten), std::move(host_touches)});
+        out.updates.push_back(FormulaUpdate{&sheet, old_node, new_node, dropped, ast_changed, std::move(rewritten),
+                                            std::move(host_touches)});
       }
     }
   }
+  return out;
+}
 
-  // Phase 1: no old graph key may survive a coordinate transition.
-  for (const FormulaUpdate& update : updates) {
-    if (update.dropped || update.old_node != update.new_node) {
-      if (graph_rebuilt) {
-        workbook.host_tokens().release_cell(update.old_node);
-      } else {
-        mutator.unregister_formula(update.old_node);
-      }
-    }
-  }
-  // Carried subscriptions land only after every old key is released, so a reused key never loses them.
-  for (const FormulaUpdate& update : updates) {
-    if (!update.host_touches.empty()) {
-      workbook.host_tokens().commit_cell(update.new_node, update.host_touches);
-    }
-  }
-
-  // Phase 2: apply formula text and create the post-edit graph. A cell whose
-  // text stays keeps its tree; a rewritten one is parsed once, and that parse
-  // both registers and stays with the cell. The first-pass shifted trees
-  // expired before phase 1, which keeps memory bounded for large workbooks.
+// Writes the rewritten texts at their pre-edit coordinates; the physical move carries them. A rewritten text is
+// parsed once and its tree stays with the cell.
+void apply_row_col_texts(std::vector<FormulaUpdate>& updates, const Workbook& workbook) {
   const FormulaTree::Ledger& ledger = workbook.kept_tree_ledger();
   for (FormulaUpdate& update : updates) {
-    if (update.dropped) {
+    if (update.dropped || !update.text_changed) {
       continue;
     }
-    const std::uint32_t row = update.old_node.row;
-    const std::uint32_t col = update.old_node.col;
-    const Cell* current = update.sheet->cell_at(row, col);
-    PreparedFormula prepared;
-    const parser::AstNode* root = nullptr;
-    if (current->formula_text != update.formula) {
-      prepared = prepare_stored_formula(std::move(update.formula));
-      root = prepared.root;
-      std::unique_ptr<FormulaTree> tree = keep_formula_tree(prepared, ledger);
-      update.sheet->set_cell_formula_text(row, col, std::move(prepared.text), std::move(tree));
-    } else if (graph_rebuilt) {
-      continue;
-    } else if (current->tree != nullptr) {
-      root = &current->tree->root();
-    } else {
-      parser_arena.reset();
-      root = parse_stored_formula(current->formula_text, parser_arena);
-    }
-    if (graph_rebuilt) {
+    PreparedFormula prepared = prepare_stored_formula(std::move(update.formula));
+    std::unique_ptr<FormulaTree> tree = keep_formula_tree(prepared, ledger);
+    update.sheet->set_cell_formula_text(update.old_node.row, update.old_node.col, std::move(prepared.text),
+                                        std::move(tree));
+  }
+}
+
+// Registers the formulas at `cells` against the post-edit workbook; a cell without a parsed formula is skipped.
+void register_formula_cells(const std::vector<eval::CellNodeId>& cells, std::vector<Sheet>& sheets,
+                            const eval::RecalcEngine::LockedMutator& mutator, const Workbook& workbook) {
+  Arena parser_arena;
+  for (const eval::CellNodeId cell : cells) {
+    if (cell.sheet_id >= sheets.size()) {
       continue;
     }
-    const Cell* formula_cell = update.sheet->cell_at(row, col);
+    const Cell* formula_cell = sheets[cell.sheet_id].cell_at(cell.row, cell.col);
     if (formula_cell == nullptr || formula_cell->formula_text.empty()) {
       continue;
     }
-    if (root == nullptr) {
-      // The cell has moved, but its formula is opaque. Keep the text as-is
-      // and wake the new coordinate without inventing dependency edges.
-      mutator.mark_dirty(update.new_node);
-      continue;
+    parser_arena.reset();
+    if (const parser::AstNode* root = cell_formula_root(*formula_cell, parser_arena); root != nullptr) {
+      mutator.register_formula(cell, *root, workbook);
     }
-    mutator.register_formula(update.new_node, *root, workbook);
-    mutator.mark_dirty(update.new_node);
   }
 }
 
@@ -734,26 +684,74 @@ std::vector<std::string> shift_table_auto_filters(
   return filters_after;
 }
 
-// Re-index only after the physical move. Formula text is rewritten while
-// cells still occupy their pre-edit coordinates, so rebuilding the graph
-// before the move would register moved owners (including Ref3D owners) at
-// stale coordinates and leave duplicate registry entries behind.
-void reindex_after_row_col_edit(std::vector<Sheet>& sheets, const eval::RecalcEngine::LockedMutator& mutator,
-                                Workbook& wb, std::size_t sheet_index, bool names_changed,
-                                std::vector<std::vector<BlockedSpillFootprint>>& blocked_before_all,
-                                const std::vector<std::string>& changed_tables) {
-  if (names_changed) {
-    reindex_all_formulas(sheets, mutator, wb, nullptr);
-    for (std::size_t preserved_sheet = 0; preserved_sheet < sheets.size(); ++preserved_sheet) {
-      if (preserved_sheet == sheet_index) {
-        continue;
-      }
+// The record key of every defined name, sorted and de-duplicated.
+std::vector<eval::NameRefKey> name_record_keys(const DefinedNameTable& names) {
+  std::vector<eval::NameRefKey> keys;
+  keys.reserve(names.size());
+  for (const DefinedName& entry : names.entries()) {
+    keys.push_back(eval::NameRefKey{entry.local_sheet_id >= 0 ? entry.local_sheet_id : eval::NameRefKey::kBookScope,
+                                    eval::name_record_key(entry.name)});
+  }
+  const auto less = [](const eval::NameRefKey& a, const eval::NameRefKey& b) {
+    return a.scope != b.scope ? a.scope < b.scope : a.name < b.name;
+  };
+  std::sort(keys.begin(), keys.end(), less);
+  keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
+  return keys;
+}
+
+// The keys in `before` that `names` no longer holds: the names the edit erased.
+std::vector<eval::NameRefKey> erased_names(const std::vector<eval::NameRefKey>& before, const DefinedNameTable& names) {
+  const std::vector<eval::NameRefKey> after = name_record_keys(names);
+  std::vector<eval::NameRefKey> erased;
+  for (const eval::NameRefKey& key : before) {
+    if (std::find(after.begin(), after.end(), key) == after.end()) {
+      erased.push_back(key);
+    }
+  }
+  return erased;
+}
+
+// The names whose readers' dependencies the edit changes other than by the cell rule, judged on the bodies before
+// the rewrite: a body with a sheet-unqualified reference (it resolves against each reader's sheet) or one whose
+// references do not all translate.
+std::vector<eval::NameRefKey> reshaped_names(const Workbook& wb, const DefinedNameTable& names, std::size_t sheet_index,
+                                             const StructuralEdit& edit) {
+  std::vector<eval::NameRefKey> keys;
+  const DefinedNameTable::BodyReadScope reading(names);
+  for (const DefinedName& entry : names.entries()) {
+    const parser::AstNode* root = names.parsed_body(entry, &eval::parse_name_body);
+    if (root != nullptr && !references_translate(*root, std::nullopt, sheet_index, edit, wb)) {
+      keys.push_back(eval::NameRefKey{entry.local_sheet_id >= 0 ? entry.local_sheet_id : eval::NameRefKey::kBookScope,
+                                      eval::name_record_key(entry.name)});
+    }
+  }
+  return keys;
+}
+
+// A defined-name body the edit rewrote invalidates every cached formula result, as any name retarget does: every
+// spill is cleared, the learned edges go, and every formula recomputes. The other sheets keep their blocked spill
+// records; the edited sheet's come back through `restore_pending_spill_state`.
+void apply_name_rewrite_effects(std::vector<Sheet>& sheets, const eval::RecalcEngine::LockedMutator& mutator,
+                                std::size_t sheet_index,
+                                std::vector<std::vector<BlockedSpillFootprint>>& blocked_before_all) {
+  for (Sheet& sheet : sheets) {
+    sheet.clear_all_spills();
+  }
+  for (std::size_t preserved_sheet = 0; preserved_sheet < sheets.size(); ++preserved_sheet) {
+    if (preserved_sheet != sheet_index) {
       sheets[preserved_sheet].restore_blocked_spill_footprints(std::move(blocked_before_all[preserved_sheet]));
     }
-  } else if (!changed_tables.empty()) {
-    // A structured reference resolves through its table's `ref`, so a formula
-    // naming a moved, resized or removed table keeps its text but not its edges.
-    reindex_formulas_referencing_table(sheets, mutator, wb, changed_tables);
+  }
+  mutator.drop_learned_dependencies();
+  for (std::size_t sheet_idx = 0; sheet_idx < sheets.size(); ++sheet_idx) {
+    for (const auto& [row, cells] : sheets[sheet_idx].rows()) {
+      for (const auto& [col, cell] : cells) {
+        if (!cell.formula_text.empty()) {
+          mutator.mark_dirty(make_node(sheet_idx, row, static_cast<std::uint32_t>(col)));
+        }
+      }
+    }
   }
 }
 
@@ -822,6 +820,8 @@ void restore_pending_spill_state(const eval::RecalcEngine::LockedMutator& mutato
 // physical move compare against or restore.
 struct PreEditSnapshot {
   std::vector<std::string> table_refs_before;
+  // Table ids in the order of `table_refs_before`; the edit may remove tables, so later lookups go by id.
+  std::vector<std::uint32_t> table_ids_before;
   std::vector<std::pair<std::uint32_t, std::string>> placeholders;
   bool had_sheet_filter = false;
   std::vector<std::string> filters_before;
@@ -830,6 +830,11 @@ struct PreEditSnapshot {
   std::vector<std::pair<CellAddress, CellErrorDetail>> details_before;
   std::vector<SpillFootprint> committed_before;
   std::vector<eval::CellNodeId> three_d_owners;
+  std::vector<eval::NameRefKey> name_keys_before;
+  // `name_record_key` of every table the edit reshapes, as predicted before the re-key.
+  std::vector<std::string> reshaped_tables;
+  // New keys of the formulas the re-key handed back for registration.
+  std::vector<eval::CellNodeId> again;
 };
 
 // The fixups after the cells of `target` have moved: the tables, slicers, AutoFilters, defined names, dependency
@@ -869,32 +874,74 @@ struct PreEditSnapshot {
   update_shared_formula_groups(target, local_rewrite);
   sync_table_spill_barriers_locked(sheets, mutator, wb.tables());
   std::vector<std::string> filters_after = shift_table_auto_filters(wb, target, sheet_index, edit, placeholders);
-  // A sheet AutoFilter the edit removed takes its `_FilterDatabase` name
-  // with it; the full re-index below covers formulas naming it.
+  // A sheet AutoFilter the edit removed takes its `_FilterDatabase` name with it.
   if (had_sheet_filter && !target.has_auto_filter() && erase_filter_database_name(defined_names, sheet_index)) {
     names_changed = true;
   }
   if (filters_after != filters_before) {
     mark_row_visibility_dependents_dirty_locked(sheets, mutator, defined_names.entries());
   }
-  reindex_after_row_col_edit(sheets, mutator, wb, sheet_index, names_changed, blocked_before_all, changed_tables);
+#ifndef NDEBUG
+  // Every table whose ref changed was either predicted reshaped or moved by the cell rule. Removal keeps the
+  // survivors in order, so each one is the next snapshot entry with its id.
+  std::size_t next_before = 0;
+  for (const TableMetadata& table : wb.tables()) {
+    while (next_before < snapshot.table_ids_before.size() && snapshot.table_ids_before[next_before] != table.id) {
+      ++next_before;
+    }
+    assert(next_before < snapshot.table_ids_before.size() && "a row or column edit adds no table");
+    const std::string& ref_before = table_refs_before[next_before++];
+    if (table.ref == ref_before || std::find(snapshot.reshaped_tables.begin(), snapshot.reshaped_tables.end(),
+                                             eval::name_record_key(table.name)) != snapshot.reshaped_tables.end()) {
+      continue;
+    }
+    const std::optional<MergeRange> before = parse_a1_rectangle(ref_before);
+    MergeRange moved;
+    assert(before.has_value() && rect_fate(edit, *before, &moved) == RectFate::kTranslated &&
+           parse_a1_rectangle(table.ref) == std::optional<MergeRange>(moved) &&
+           "a table the edit reshapes was missed before the re-key");
+  }
+#endif
+  // The formulas the re-key handed back, and the readers of names the edit erased, register against the moved
+  // sheet and the updated tables.
+  std::vector<eval::CellNodeId>& again = snapshot.again;
+  if (const std::vector<eval::NameRefKey> erased = erased_names(snapshot.name_keys_before, defined_names);
+      !erased.empty()) {
+    const std::vector<eval::CellNodeId> readers = mutator.dependents_of_names(erased);
+    again.insert(again.end(), readers.begin(), readers.end());
+    eval::sort_unique_cell_ids(again);
+  }
+  register_formula_cells(again, sheets, mutator, wb);
   reregister_three_d_span_owners_after_row_col_edit(three_d_owners, sheets, mutator, wb, sheet_index, edit);
+  mutator.finish_structural_edit(wb);
+  // A reader of a moved or resized table keeps its text and its key, yet reads the table's position.
+  if (!changed_tables.empty()) {
+    std::vector<std::string> keys;
+    keys.reserve(changed_tables.size());
+    for (const std::string& name : changed_tables) {
+      keys.push_back(eval::name_record_key(name));
+    }
+    for (const eval::CellNodeId reader : mutator.dependents_of_tables(keys)) {
+      mutator.mark_dirty(reader);
+    }
+  }
+  if (names_changed) {
+    apply_name_rewrite_effects(sheets, mutator, sheet_index, blocked_before_all);
+  }
   mark_moved_range_dependents_dirty(mutator, sheet_index, edit);
   redirty_committed_spill_anchors(mutator, target, sheet_index, edit, committed_before);
   restore_pending_spill_state(mutator, target, sheet_index, edit, blocked_before, details_before);
 }
 
-// Precondition: caller holds the engine mutex for the lifetime of the
-// `LockedMutator&`. The compound edit (per-cell dep-graph re-keys plus
-// the eventual `Sheet::insert_rows` / `delete_rows` / `insert_cols` /
-// `delete_cols`) runs entirely under that single critical section so
-// a concurrent `recalc_parallel` either sees the pre-edit state or
-// the fully patched one, never a half-applied edit.
-// `rewrite_defined_names` does not touch the engine but is included
-// here to preserve the "defined-name table matches dep-graph state"
-// invariant for any other reader that consults both under the same
-// lock, and because the dep-graph re-index it can trigger has to run
-// against the rewritten table.
+// Precondition: caller holds the engine mutex for the lifetime of the `LockedMutator&`. The compound edit (the
+// engine re-key plus the eventual `Sheet::insert_rows` / `delete_rows` / `insert_cols` / `delete_cols`) runs in
+// that one critical section, so a concurrent `recalc_parallel` sees the pre-edit state or the patched one, never a
+// half-applied edit. Every step that can fail runs before the first engine mutation, so a refused edit leaves the
+// engine as it was.
+//
+// The engine moves its cell-keyed state by the cell rule (`shift_cell`) in place; only the formulas whose
+// dependencies do not follow that rule register again: reshaped references (`references_translate`), readers of
+// reshaped names and tables, opaque formulas, and the formulas the re-key hands back.
 //
 // `edit` carries a band for Insert / Delete Cells: then only the band's cells
 // move, references follow the band rule of `RowColShiftTransform`, and the row
@@ -905,27 +952,7 @@ struct PreEditSnapshot {
                                                                      std::size_t sheet_index,
                                                                      const StructuralEdit& edit) {
   RETURN_IF_ERROR(detail::apply_row_col_edit(wb, sheet_index, edit));
-  // The caches whose source this edit marks as edited, judged against the source before the edit.
-  std::vector<pivot::PivotCache*> edited_sources;
-  for (const std::unique_ptr<pivot::PivotCache>& cache : wb.mutable_pivot_caches()) {
-    if (cache != nullptr && EditMarksSourceEdited(wb, sheets, *cache, sheet_index, edit)) {
-      edited_sources.push_back(cache.get());
-    }
-  }
   const std::string target_sheet_name = sheets[sheet_index].name();
-  // `apply_row_col_edit` above rejected an out-of-range `sheet_index`, and
-  // `Workbook::kMaxSheets` bounds `sheet_count()`, so the narrowing to the
-  // dep graph's 16-bit sheet id keeps the index intact.
-  PreEditSnapshot snapshot;
-  snapshot.three_d_owners = mutator.three_d_span_owners_covering_sheet(static_cast<std::uint16_t>(sheet_index));
-  // Defined names are rewritten before cell formulas, and a change to any of
-  // them forces a full re-index afterwards. A formula that reaches a shifted
-  // range only through a name — `=MyRef*1` — is textually unchanged by the
-  // shift, because a `NameRef` node is the identity case for the transform.
-  // The per-formula rewriter only re-registers formulas whose text changed,
-  // so without the re-index that formula keeps dep-graph edges pointing at
-  // the range `MyRef` used to cover. `set_defined_name_scoped` and
-  // `remove_sheet` already take this fallback for the same reason.
   const sheet_names::NameList sheet_list = detail::sheet_name_list(sheets);
   const parser::RowColShiftTransform name_transform =
       shift_transform(target_sheet_name, edit, /*local_means_target=*/false, &sheet_list);
@@ -935,13 +962,31 @@ struct PreEditSnapshot {
   const std::vector<TableLoss> losses = table_losses(wb.tables(), sheet_index, edit);
   const TableLossTransform name_rewrite(name_transform, losses, &table_list);
   const TableLossTransform local_rewrite(local_transform, losses, &table_list);
+  // Chart refs are always sheet-qualified, so the unowned policy is the right one.
+  RETURN_IF_ERROR(chart_ref::rewrite_all(wb, name_rewrite));
+
+  // The caches whose source this edit marks as edited, judged against the source before the edit.
+  std::vector<pivot::PivotCache*> edited_sources;
+  for (const std::unique_ptr<pivot::PivotCache>& cache : wb.mutable_pivot_caches()) {
+    if (cache != nullptr && EditMarksSourceEdited(wb, sheets, *cache, sheet_index, edit)) {
+      edited_sources.push_back(cache.get());
+    }
+  }
+  // `apply_row_col_edit` above rejected an out-of-range `sheet_index`, and `Workbook::kMaxSheets` bounds
+  // `sheet_count()`, so the narrowing to the dep graph's 16-bit sheet id keeps the index intact.
+  const auto sheet_id = static_cast<std::uint16_t>(sheet_index);
+  PreEditSnapshot snapshot;
+  snapshot.three_d_owners = mutator.three_d_span_owners_covering_sheet(sheet_id);
+  snapshot.name_keys_before = name_record_keys(defined_names);
+  // Names are judged against their bodies before the rewrite. A formula reaching a shifted range only through a
+  // name keeps its text, so its readers are found through the names they looked up.
+  const std::vector<eval::NameRefKey> changed_names = reshaped_names(wb, defined_names, sheet_index, edit);
   std::vector<const parser::RefTransform*> per_sheet_transforms(sheets.size(), &name_rewrite);
   per_sheet_transforms[sheet_index] = &local_rewrite;
   bool names_changed = rewrite_defined_names(defined_names, per_sheet_transforms, name_rewrite);
-  // Snapshot the pending-footprint records before the edit, and restore the
-  // mapped records after the physical move below. Keep the other sheets too:
-  // a name rewrite can force the full graph reset, whose spill invalidation
-  // must not silently discard unrelated pending producers.
+  // Snapshot the pending-footprint records before the edit, and restore the mapped records after the physical
+  // move. Keep the other sheets too: a name rewrite clears every spill, and must not discard unrelated pending
+  // producers.
   snapshot.blocked_before_all = snapshot_blocked_footprints(sheets);
   Sheet& target = sheets[sheet_index];
   snapshot.blocked_before = snapshot.blocked_before_all[sheet_index];
@@ -965,11 +1010,52 @@ struct PreEditSnapshot {
   table_refs_before.reserve(wb.tables().size());
   for (const TableMetadata& table : wb.tables()) {
     table_refs_before.push_back(table.ref);
+    snapshot.table_ids_before.push_back(table.id);
+    if (table_reshaped(table, sheet_index, edit)) {
+      snapshot.reshaped_tables.push_back(eval::name_record_key(table.name));
+    }
   }
   snapshot.placeholders = collect_placeholder_tables(wb, sheet_index, edit);
-  // A changed name already forces the full re-index in `finish_row_col_edit`, which registers and dirties every
-  // formula, so the per-formula graph work would be discarded.
-  rewrite_formulas_for_row_col_edit(sheets, mutator, wb, target_sheet_name, edit, losses, &table_list, names_changed);
+
+  RowColFormulas formulas =
+      collect_row_col_formulas(sheets, wb, target_sheet_name, sheet_index, edit, losses, &table_list);
+  std::vector<eval::CellNodeId>& reregister = formulas.reregister;
+  if (!changed_names.empty()) {
+    const std::vector<eval::CellNodeId> readers = mutator.dependents_of_names(changed_names);
+    reregister.insert(reregister.end(), readers.begin(), readers.end());
+  }
+  if (!snapshot.reshaped_tables.empty()) {
+    const std::vector<eval::CellNodeId> readers = mutator.dependents_of_tables(snapshot.reshaped_tables);
+    reregister.insert(reregister.end(), readers.begin(), readers.end());
+  }
+  // A removed formula leaves first, waking its readers; a moved one hands its host subscriptions over below.
+  for (const FormulaUpdate& update : formulas.updates) {
+    if (update.dropped) {
+      mutator.unregister_formula(update.old_node);
+    } else if (update.old_node != update.new_node) {
+      wb.host_tokens().release_cell(update.old_node);
+    }
+  }
+  reregister.erase(std::remove_if(reregister.begin(), reregister.end(),
+                                  [&](eval::CellNodeId cell) {
+                                    return cell.sheet_id == sheet_id && !shift_cell(edit, cell.row, cell.col);
+                                  }),
+                   reregister.end());
+  eval::sort_unique_cell_ids(reregister);
+  snapshot.again = mutator.rekey_for_structural_edit(sheet_id, edit, reregister, formulas.rewritten);
+  // Carried subscriptions land only after every old key is released, so a reused key never loses them.
+  for (const FormulaUpdate& update : formulas.updates) {
+    if (!update.host_touches.empty()) {
+      wb.host_tokens().commit_cell(update.new_node, update.host_touches);
+    }
+  }
+  // Every formula the edit moved or rewrote recomputes, opaque ones included.
+  for (const FormulaUpdate& update : formulas.updates) {
+    if (!update.dropped) {
+      mutator.mark_dirty(update.new_node);
+    }
+  }
+  apply_row_col_texts(formulas.updates, wb);
   // Metadata formulas follow the same per-sheet policy as cell formulas: a
   // qualified reference to the edited sheet shifts no matter which sheet owns
   // the rule, while an unqualified one is in scope only on the edited sheet.
@@ -980,12 +1066,6 @@ struct PreEditSnapshot {
                                   {}, name_rewrite);
   for (pivot::PivotCache* cache : edited_sources) {
     cache->set_source_clean(false);
-  }
-  // Chart refs are always sheet-qualified, so the unowned policy is the right one.
-  auto charts = chart_ref::rewrite_all(wb, name_rewrite);
-  if (!charts) {
-    restore_cycle_state(sheets, mutator, std::move(cycle_state));
-    return std::move(charts.error());
   }
   apply_physical_move(wb, target, defined_names, sheet_index, edit, names_changed);
   finish_row_col_edit(wb, sheets, mutator, defined_names, sheet_index, edit, names_changed, local_rewrite, snapshot);
@@ -1003,8 +1083,7 @@ struct PreEditSnapshot {
 }  // namespace
 
 Expected<void, Error> Workbook::insert_rows(std::size_t sheet_index, std::uint32_t row, std::uint32_t count) {
-  // The whole edit — including the per-cell dep-graph re-keys done by
-  // `rewrite_formulas_for_row_col_edit` and the eventual
+  // The whole edit — including the engine re-key and the eventual
   // `Sheet::insert_rows` — must run under a single hold of the engine
   // mutex. A concurrent `recalc_parallel` holds the same mutex for its
   // full pass, so the compound mutation either runs entirely before

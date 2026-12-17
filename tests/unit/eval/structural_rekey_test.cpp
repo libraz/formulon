@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdio>
 #include <memory>
 #include <optional>
 #include <string>
@@ -18,8 +19,10 @@
 
 #include "cell.h"
 #include "defined_name.h"
+#include "eval/builtin_names.h"
 #include "eval/dep_extractor.h"
 #include "eval/dep_graph.h"
+#include "eval/function_registry.h"
 #include "eval/recalc_engine.h"
 #include "gtest/gtest.h"
 #include "merge_range.h"
@@ -27,6 +30,7 @@
 #include "parser/parser.h"
 #include "sheet.h"
 #include "sheet_metadata.h"
+#include "structural_edit_shape.h"
 #include "table.h"
 #include "utils/a1_ref.h"
 #include "utils/arena.h"
@@ -317,6 +321,56 @@ bool MovesByCellRule(const StructuralEdit& edit, const ExtractedDeps& old, const
          old.reads_this_row == fresh.reads_this_row;
 }
 
+// Whether `node` holds a 3-D reference; every 3-D span in these workbooks covers the edited sheet.
+bool HasThreeD(const parser::AstNode& node) {
+  return node.kind() == parser::NodeKind::Ref3D ||
+         parser::any_child_node(node, [](const parser::AstNode& child) { return HasThreeD(child); });
+}
+
+// The old keys the workbook's structural-edit caller registers again, built from the same public classifiers it
+// uses: formulas whose references do not all translate (opaque ones included), plus the readers of reshaped names
+// and tables, and the owners of 3-D spans over the edited sheet. Removed formulas are left out.
+std::vector<CellNodeId> CallerReregisterSet(Workbook& wb, const StructuralEdit& edit) {
+  std::vector<CellNodeId> out;
+  for (const CellNodeId cell : FormulaCells(wb)) {
+    CellNodeId moved = cell;
+    if (!Relocate(edit, 0U, moved)) {
+      continue;
+    }
+    Arena arena;
+    const parser::AstNode* ast = FormulaAst(wb, cell, arena);
+    if (ast == nullptr || HasThreeD(*ast) || !references_translate(*ast, cell.sheet_id, 0U, edit, wb)) {
+      out.push_back(cell);
+    }
+  }
+  std::vector<NameRefKey> names;
+  for (const DefinedName& entry : wb.defined_names()) {
+    Arena arena;
+    std::string_view body = entry.formula;
+    if (!body.empty() && body.front() == '=') {
+      body.remove_prefix(1U);
+    }
+    const parser::AstNode* root = parse_name_body(body, arena);
+    if (root != nullptr && !references_translate(*root, std::nullopt, 0U, edit, wb)) {
+      names.push_back(NameRefKey{entry.local_sheet_id >= 0 ? entry.local_sheet_id : NameRefKey::kBookScope,
+                                 name_record_key(entry.name)});
+    }
+  }
+  std::vector<std::string> tables;
+  for (const TableMetadata& table : wb.tables()) {
+    if (table_reshaped(table, 0U, edit)) {
+      tables.push_back(name_record_key(table.name));
+    }
+  }
+  for (const CellNodeId reader : wb.recalc_engine().dependents_of_names(names)) {
+    out.push_back(reader);
+  }
+  for (const CellNodeId reader : wb.recalc_engine().dependents_of_tables(tables)) {
+    out.push_back(reader);
+  }
+  return SortedCopy(out, CellNodeIdOrder{});
+}
+
 std::string Describe(const EditShape& s) {
   static const char* const kPositions[] = {"before", "inside", "straddle", "after"};
   return std::string(s.op == Op::kInsert ? "insert " : "delete ") + (s.axis == Axis::kRow ? "rows " : "cols ") +
@@ -342,6 +396,7 @@ bool CheckEquivalence(const EditShape& shape, const Features& features) {
     }
   }
 
+  const std::vector<CellNodeId> caller_set = CallerReregisterSet(before, edit);
   RecalcEngine& engine = before.recalc_engine();
   std::vector<CellNodeId> reregister;
   std::vector<CellNodeId> rewritten;
@@ -380,6 +435,13 @@ bool CheckEquivalence(const EditShape& shape, const Features& features) {
   }
   engine.finish_structural_edit(after);
   EXPECT_EQ(engine.structural_digest_for_testing(), fresh.structural_digest_for_testing());
+  // The caller registers again at least every formula this extraction comparison requires.
+  for (const CellNodeId cell : reregister) {
+    EXPECT_TRUE(std::binary_search(caller_set.begin(), caller_set.end(), cell, CellNodeIdOrder{}))
+        << "the caller misses " << cell.sheet_id << ":" << cell.row << ":" << cell.col;
+  }
+  // The workbook's own edit took the caller's path; its engine must match the fresh one too.
+  EXPECT_EQ(after.recalc_engine().structural_digest_for_testing(), fresh.structural_digest_for_testing());
   return true;
 }
 
@@ -465,6 +527,224 @@ TEST(StructuralRekeyEquivalence, PairwiseFeatureMatrix) {
   for (const Row& row : rows) {
     (void)CheckEquivalence(row.shape, row.features);
   }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The workbook's structural-edit caller: readers that neither move nor are rewritten, whose inputs the edit changes
+// through a translated table, a rewritten name or a learned dynamic read.
+
+double Number(const Workbook& wb, std::size_t sheet, const char* a1) {
+  std::uint32_t row = 0;
+  std::uint32_t col = 0;
+  EXPECT_TRUE(a1::parse_a1_ref(a1, &row, &col)) << a1;
+  const Cell* cell = wb.sheet(sheet).cell_at(row, col);
+  if (cell == nullptr || !cell->cached_value.is_number()) {
+    ADD_FAILURE() << a1 << " holds no number";
+    return -1.0;
+  }
+  return cell->cached_value.as_number();
+}
+
+CellNodeId Key(std::size_t sheet, const char* a1) {
+  std::uint32_t row = 0;
+  std::uint32_t col = 0;
+  EXPECT_TRUE(a1::parse_a1_ref(a1, &row, &col)) << a1;
+  return CellNodeId{static_cast<std::uint16_t>(sheet), row, col};
+}
+
+void Put(Workbook& wb, std::size_t sheet, const char* a1, const char* formula) {
+  const CellNodeId key = Key(sheet, a1);
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_formula(sheet, key.row, key.col, formula))) << formula;
+}
+
+void PutNumber(Workbook& wb, std::size_t sheet, const char* a1, double value) {
+  const CellNodeId key = Key(sheet, a1);
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_value(sheet, key.row, key.col, Value::number(value)))) << a1;
+}
+
+// The digest of an engine that registers every formula of `wb` from scratch.
+std::string FreshDigest(const Workbook& wb) {
+  RecalcEngine fresh;
+  for (const CellNodeId cell : FormulaCells(wb)) {
+    Arena arena;
+    const parser::AstNode* ast = FormulaAst(wb, cell, arena);
+    if (ast != nullptr) {
+      fresh.register_formula(cell, *ast, wb);
+    }
+  }
+  return fresh.structural_digest_for_testing();
+}
+
+// Recalculates and prints the counters the edit's recalc spent, for the run report.
+RecalcStats Recalc(Workbook& wb, const char* label) {
+  const std::uint64_t visits_before = wb.recalc_engine().closure_visits();
+  const Expected<RecalcStats, Error> stats = wb.recalc(default_registry());
+  EXPECT_TRUE(static_cast<bool>(stats));
+  const RecalcStats out = stats ? stats.value() : RecalcStats{};
+  std::printf("[counters] %s cells_evaluated=%u closure_visits=%llu\n", label, out.cells_evaluated,
+              static_cast<unsigned long long>(wb.recalc_engine().closure_visits() - visits_before));
+  return out;
+}
+
+// Table1 on Sheet1 A1:B5 with columns Name and Amt; body rows 2..5 hold Amt 10, 20, 30, 40.
+Workbook TableBook() {
+  Workbook wb = Workbook::create();
+  wb.add_sheet("Sheet2");
+  TableMetadata table;
+  table.id = 1;
+  table.name = "Table1";
+  table.display_name = "Table1";
+  table.ref = "A1:B5";
+  table.sheet_index = 0;
+  table.header_row = true;
+  for (const char* column : {"Name", "Amt"}) {
+    TableColumn entry;
+    entry.id = static_cast<std::uint32_t>(table.columns.size() + 1U);
+    entry.name = column;
+    table.columns.push_back(std::move(entry));
+  }
+  std::vector<TableMetadata> tables;
+  tables.push_back(std::move(table));
+  wb.set_tables(std::move(tables));
+  for (std::uint32_t i = 0; i < 4U; ++i) {
+    EXPECT_TRUE(static_cast<bool>(wb.set_cell_value(0U, i + 1U, 1U, Value::number(10.0 * (i + 1U)))));
+  }
+  return wb;
+}
+
+TEST(StructuralEditCaller, UnmovedReaderOfTranslatedTableIsDirtied) {
+  Workbook wb = TableBook();
+  Put(wb, 1U, "A1", "=MIN(ROW(Table1[Amt]))");
+  Recalc(wb, "translated_table.setup");
+  EXPECT_EQ(Number(wb, 1U, "A1"), 2.0);
+  ASSERT_TRUE(static_cast<bool>(wb.insert_rows(0U, 0U, 2U)));
+  EXPECT_EQ(wb.tables()[0].ref, "A3:B7");
+  const RecalcStats stats = Recalc(wb, "translated_table.edit");
+  EXPECT_EQ(Number(wb, 1U, "A1"), 4.0);
+  EXPECT_GE(stats.cells_evaluated, 1U);
+}
+
+TEST(StructuralEditCaller, UnmovedReaderOfTranslatedTableThroughNameIsDirtied) {
+  Workbook wb = TableBook();
+  std::vector<DefinedName> names;
+  names.push_back(DefinedName{"TRate", "=Table1[Amt]", -1, false, ""});
+  wb.set_defined_names(std::move(names));
+  Put(wb, 1U, "A1", "=MIN(ROW(TRate))");
+  Put(wb, 1U, "A2", "=SUM(TRate)");
+  Recalc(wb, "translated_table_name.setup");
+  EXPECT_EQ(Number(wb, 1U, "A1"), 2.0);
+  EXPECT_EQ(Number(wb, 1U, "A2"), 100.0);
+  ASSERT_TRUE(static_cast<bool>(wb.insert_rows(0U, 0U, 2U)));
+  const RecalcStats stats = Recalc(wb, "translated_table_name.edit");
+  EXPECT_EQ(Number(wb, 1U, "A1"), 4.0);
+  EXPECT_EQ(Number(wb, 1U, "A2"), 100.0);
+  EXPECT_GE(stats.cells_evaluated, 1U);
+  // The moved body still feeds the reader.
+  PutNumber(wb, 0U, "B4", 1.0);
+  Recalc(wb, "translated_table_name.input");
+  EXPECT_EQ(Number(wb, 1U, "A2"), 91.0);
+}
+
+TEST(StructuralEditCaller, UnmovedReaderOfRewrittenDirectNameIsDirtied) {
+  Workbook wb = Workbook::create();
+  wb.add_sheet("Sheet2");
+  std::vector<DefinedName> names;
+  names.push_back(DefinedName{"Rate", "=Sheet1!$C$5", -1, false, ""});
+  wb.set_defined_names(std::move(names));
+  PutNumber(wb, 0U, "C5", 3.0);
+  Put(wb, 1U, "A1", "=ROW(Rate)");
+  Put(wb, 1U, "A2", "=Rate*2");
+  Recalc(wb, "direct_name.setup");
+  EXPECT_EQ(Number(wb, 1U, "A1"), 5.0);
+  EXPECT_EQ(Number(wb, 1U, "A2"), 6.0);
+  ASSERT_TRUE(static_cast<bool>(wb.insert_rows(0U, 0U, 2U)));
+  EXPECT_EQ(wb.defined_names()[0].formula, "=Sheet1!$C$7");
+  const RecalcStats stats = Recalc(wb, "direct_name.edit");
+  EXPECT_EQ(Number(wb, 1U, "A1"), 7.0);
+  EXPECT_EQ(Number(wb, 1U, "A2"), 6.0);
+  EXPECT_GE(stats.cells_evaluated, 1U);
+  PutNumber(wb, 0U, "C7", 4.0);
+  Recalc(wb, "direct_name.input");
+  EXPECT_EQ(Number(wb, 1U, "A2"), 8.0);
+}
+
+TEST(StructuralEditCaller, UnmovedReaderOfReshapedNameRegistersAgain) {
+  Workbook wb = Workbook::create();
+  wb.add_sheet("Sheet2");
+  std::vector<DefinedName> names;
+  names.push_back(DefinedName{"Span", "=Sheet1!$C$5:$C$9", -1, false, ""});
+  wb.set_defined_names(std::move(names));
+  for (int i = 0; i < 5; ++i) {
+    EXPECT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 4U + i, 2U, Value::number(i + 1.0))));
+  }
+  Put(wb, 1U, "A1", "=SUM(Span)");
+  Recalc(wb, "reshaped_name.setup");
+  EXPECT_EQ(Number(wb, 1U, "A1"), 15.0);
+  const CellNodeId reader = Key(1U, "A1");
+  const std::vector<CellNodeId> readers =
+      wb.recalc_engine().dependents_of_names({NameRefKey{NameRefKey::kBookScope, name_record_key("Span")}});
+  EXPECT_NE(std::find(readers.begin(), readers.end(), reader), readers.end());
+
+  // Rows 6..7 go: the name shrinks to C5:C7 and loses the values 2 and 3.
+  ASSERT_TRUE(static_cast<bool>(wb.delete_rows(0U, 5U, 2U)));
+  EXPECT_EQ(wb.defined_names()[0].formula, "=Sheet1!$C$5:$C$7");
+  EXPECT_EQ(wb.recalc_engine().structural_digest_for_testing(), FreshDigest(wb));
+  const RecalcStats stats = Recalc(wb, "reshaped_name.edit");
+  EXPECT_EQ(Number(wb, 1U, "A1"), 10.0);
+  EXPECT_GE(stats.cells_evaluated, 1U);
+  PutNumber(wb, 0U, "C7", 7.0);
+  Recalc(wb, "reshaped_name.input");
+  EXPECT_EQ(Number(wb, 1U, "A1"), 12.0);
+}
+
+TEST(StructuralEditCaller, LearnedEdgesDropOnNameRewriteAndAreLearnedAgain) {
+  Workbook wb = Workbook::create();
+  wb.add_sheet("Sheet2");
+  std::vector<DefinedName> names;
+  names.push_back(DefinedName{"Rate", "=Sheet1!$C$5", -1, false, ""});
+  wb.set_defined_names(std::move(names));
+  PutNumber(wb, 0U, "C5", 1.0);
+  PutNumber(wb, 0U, "F20", 5.0);
+  // A dynamic read of a formula cell is learned as an edge.
+  Put(wb, 0U, "E20", "=F20");
+  Put(wb, 1U, "A1", "=INDIRECT(\"Sheet1!E\"&20)*2");
+  Recalc(wb, "learned.setup");
+  EXPECT_EQ(Number(wb, 1U, "A1"), 10.0);
+  EXPECT_NE(wb.recalc_engine().structural_digest_for_testing().find(" learned"), std::string::npos);
+
+  // The insert rewrites Rate, which drops every learned edge; E20 and F20 move to row 22.
+  ASSERT_TRUE(static_cast<bool>(wb.insert_rows(0U, 0U, 2U)));
+  EXPECT_EQ(wb.recalc_engine().structural_digest_for_testing().find(" learned"), std::string::npos);
+  const RecalcStats stats = Recalc(wb, "learned.edit");
+  EXPECT_EQ(Number(wb, 1U, "A1"), 0.0);
+  EXPECT_GE(stats.cells_evaluated, 1U);
+  Put(wb, 0U, "E20", "=F22");
+  Recalc(wb, "learned.target");
+  EXPECT_EQ(Number(wb, 1U, "A1"), 10.0);
+  EXPECT_NE(wb.recalc_engine().structural_digest_for_testing().find(" learned"), std::string::npos);
+  PutNumber(wb, 0U, "F22", 6.0);
+  Recalc(wb, "learned.input");
+  EXPECT_EQ(Number(wb, 1U, "A1"), 12.0);
+}
+
+TEST(StructuralEditCaller, SpillOnAnotherSheetSurvivesNameRewrite) {
+  Workbook wb = Workbook::create();
+  wb.add_sheet("Sheet2");
+  std::vector<DefinedName> names;
+  names.push_back(DefinedName{"Rate", "=Sheet1!$C$5", -1, false, ""});
+  wb.set_defined_names(std::move(names));
+  PutNumber(wb, 0U, "C5", 4.0);
+  Put(wb, 1U, "A1", "=SEQUENCE(3)*Rate");
+  Put(wb, 1U, "C1", "=SUM(A1#)");
+  Put(wb, 1U, "D1", "=A3");
+  Recalc(wb, "spill_name.setup");
+  EXPECT_EQ(Number(wb, 1U, "C1"), 24.0);
+  ASSERT_TRUE(static_cast<bool>(wb.insert_rows(0U, 0U, 2U)));
+  const RecalcStats stats = Recalc(wb, "spill_name.edit");
+  EXPECT_EQ(stats.cycle_cells, 0U);
+  EXPECT_EQ(Number(wb, 1U, "A1"), 4.0);
+  EXPECT_EQ(Number(wb, 1U, "D1"), 12.0);
+  EXPECT_EQ(Number(wb, 1U, "C1"), 24.0);
 }
 
 }  // namespace

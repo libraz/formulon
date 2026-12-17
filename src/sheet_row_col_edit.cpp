@@ -539,6 +539,35 @@ bool shift_cell(const StructuralEdit& edit, std::uint32_t& row, std::uint32_t& c
   return ShiftCoord(along, edit.count, edit.index, edit.is_delete, a1::axis_extent(edit.row_axis));
 }
 
+RectFate rect_fate(const StructuralEdit& edit, const MergeRange& rect, MergeRange* moved) noexcept {
+  const bool row_axis = edit.row_axis;
+  const std::uint32_t axial_first = row_axis ? rect.first_row : rect.first_col;
+  const std::uint32_t axial_last = row_axis ? rect.last_row : rect.last_col;
+  const std::uint32_t perp_first = row_axis ? rect.first_col : rect.first_row;
+  const std::uint32_t perp_last = row_axis ? rect.last_col : rect.last_row;
+  if (axial_last < edit.index ||
+      (edit.band.has_value() && (perp_last < edit.band->first || perp_first > edit.band->last))) {
+    return RectFate::kUntouched;
+  }
+  const bool whole_axis = axial_first == 0U && axial_last == a1::axis_extent(row_axis) - 1U;
+  const bool inside_band = !edit.band.has_value() || (edit.band->first <= perp_first && perp_last <= edit.band->last);
+  if (whole_axis || !inside_band) {
+    return RectFate::kKept;
+  }
+  if (axial_first < edit.index) {
+    return RectFate::kReshaped;
+  }
+  MergeRange shifted = rect;
+  if (!shift_cell(edit, shifted.first_row, shifted.first_col) ||
+      !shift_cell(edit, shifted.last_row, shifted.last_col)) {
+    return RectFate::kReshaped;
+  }
+  if (moved != nullptr) {
+    *moved = shifted;
+  }
+  return RectFate::kTranslated;
+}
+
 BandFit band_fit(const MergeRange& rect, const StructuralEdit& edit) noexcept {
   const Band& band = *edit.band;
   const std::uint32_t perp_first = edit.row_axis ? rect.first_col : rect.first_row;

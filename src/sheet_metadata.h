@@ -123,6 +123,18 @@ BandFit band_fit(const MergeRange& rect, const StructuralEdit& edit) noexcept;
 /// or an insert pushes it off the grid.
 bool shift_cell(const StructuralEdit& edit, std::uint32_t& row, std::uint32_t& col) noexcept;
 
+/// How a referenced rectangle on the edited sheet meets `edit` under the cell rule (`shift_cell`).
+enum class RectFate : std::uint8_t {
+  kUntouched,   ///< Misses the moving region.
+  kTranslated,  ///< Inside the moving region; both corners survive, so the extent is kept.
+  kKept,        ///< Spans the whole edited axis or crosses a band edge; keeps its extent while cells move inside.
+  kReshaped,    ///< Straddles the index, is clamped or shrunk, or a corner leaves the grid.
+};
+
+/// Classifies `rect` against `edit`. When the result is `kTranslated`, `moved` (if non-null) receives the
+/// rectangle after the edit.
+RectFate rect_fate(const StructuralEdit& edit, const MergeRange& rect, MergeRange* moved = nullptr) noexcept;
+
 /// Keeps the entries of `items` for which `move`, which shifts one in place
 /// (as `shift_cell` does), returns true, in their order.
 template <typename Item, typename Move>
