@@ -323,5 +323,27 @@ TEST(DepExtractor, RecordsEveryNamedTableAndTheThisRowSpecifier) {
   EXPECT_TRUE(this_row_deps.cell_deps.empty());
 }
 
+// A positioned table reference reads no cell, yet its result follows the table, directly or through a name.
+TEST(DepExtractor, RecordsTheTableOfAPositionedStructuredReference) {
+  Workbook wb = Workbook::create();
+  std::vector<TableMetadata> tables;
+  tables.push_back(MakeTable("Sales", "A1:C10", /*sheet_index=*/0, /*header_row=*/true, /*totals_row=*/false,
+                             {"Region", "Amount", "Date"}));
+  wb.set_tables(std::move(tables));
+  std::vector<DefinedName> names;
+  names.push_back(DefinedName{"Amt", "=Sales[Amount]", -1, false, ""});
+  wb.set_defined_names(std::move(names));
+
+  Arena arena;
+  for (const char* formula : {"ROW(Sales[Amount])", "ROWS(Amt)"}) {
+    const parser::AstNode* root = ParseFormula(formula, arena);
+    ASSERT_NE(root, nullptr) << formula;
+    const ExtractedDeps deps = extract_deps(*root, CellNodeId{0U, 20U, 5U}, wb);
+    EXPECT_EQ(deps.tables, (std::vector<std::string>{name_record_key("Sales")})) << formula;
+    EXPECT_TRUE(deps.cell_deps.empty()) << formula;
+    EXPECT_TRUE(deps.range_deps.empty()) << formula;
+  }
+}
+
 }  // namespace
 }  // namespace formulon::eval

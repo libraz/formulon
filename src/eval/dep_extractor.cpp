@@ -128,6 +128,18 @@ void record_name_key(WalkState& state, std::int32_t scope, std::string_view name
   }
 }
 
+// Records a lookup of table `table_name`; an implicit (empty) table name records nothing.
+void record_table_key(WalkState& state, std::string_view table_name) {
+  if (table_name.empty()) {
+    return;
+  }
+  std::string key = name_record_key(table_name);
+  std::vector<std::string>& tables = state.out->tables;
+  if (std::find(tables.begin(), tables.end(), key) == tables.end()) {
+    tables.push_back(std::move(key));
+  }
+}
+
 // Records a lookup in `scope` that falls back to the workbook scope.
 void record_scoped_name_lookup(WalkState& state, std::int32_t scope, std::string_view name) {
   record_name_key(state, scope, name);
@@ -495,13 +507,7 @@ bool structured_ref_rect(const parser::AstNode& node, WalkState& state, std::uin
   sel.table_name = table_name;
   // Recorded before resolving: an edit that moves the table, adds a column or moves this reader into the
   // data rows can make a reference resolve that does not now.
-  if (!table_name.empty()) {
-    std::string key = name_record_key(table_name);
-    std::vector<std::string>& tables = state.out->tables;
-    if (std::find(tables.begin(), tables.end(), key) == tables.end()) {
-      tables.push_back(std::move(key));
-    }
-  }
+  record_table_key(state, table_name);
   if ((sel.payload.specifiers & parser::StructuredRefSpecifiers::kThisRow) != 0U) {
     state.out->reads_this_row = true;
   }
@@ -724,7 +730,10 @@ bool is_static_reference(const parser::AstNode& node, WalkState& state) {
   switch (node.kind()) {
     case parser::NodeKind::Ref:
     case parser::NodeKind::Ref3D:
+      return true;
+    // A positioned table reference reads no cell, but the table's position is its result.
     case parser::NodeKind::StructuredRef:
+      record_table_key(state, node.as_structured_ref_table());
       return true;
     case parser::NodeKind::RangeOp: {
       parser::Reference lhs{};
