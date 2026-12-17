@@ -7,6 +7,8 @@
 #include <cstddef>
 #include <string_view>
 
+#include "eval/collated_wildcard.h"
+#include "excel_profile.h"
 #include "gtest/gtest.h"
 
 namespace formulon {
@@ -59,6 +61,25 @@ TEST(WildcardMatchCodepoint, SupplementaryCharacterTakesTwoQuestionMarks) {
                              "a"
                              "\xF0\x9F\x98\x80"
                              "b"));
+}
+
+TEST(WildcardMatchCodepoint, LoneSurrogateIsOneQuestionMark) {
+  // A lone surrogate in its 3-byte form is one UTF-16 unit, in both matchers.
+  const ExcelProfile profile = mac_365_ja_jp_profile();
+  for (const std::string_view text : {std::string_view("\xED\xA0\xBD"), std::string_view("\xED\xB8\x80")}) {
+    EXPECT_TRUE(wildcard_match("?", text));
+    EXPECT_FALSE(wildcard_match("??", text));
+    EXPECT_TRUE(collated_wildcard_match("?", text, profile));
+    EXPECT_FALSE(collated_wildcard_match("??", text, profile));
+  }
+  EXPECT_TRUE(wildcard_match("?a",
+                             "\xED\xA0\xBD"
+                             "a"));
+  EXPECT_TRUE(collated_wildcard_match("?a",
+                                      "\xED\xA0\xBD"
+                                      "a",
+                                      profile));
+  EXPECT_TRUE(collated_wildcard_match("??", "\xF0\x9F\x98\x80", profile));
 }
 
 TEST(WildcardMatchCodepoint, StarSwallowsMultibyteRun) {

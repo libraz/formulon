@@ -663,6 +663,41 @@ TEST(BuiltinsCountIfLift, ScalarCriterionStaysScalar) {
   EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
 }
 
+// ---------------------------------------------------------------------------
+// Wildcard `?` over lone surrogates
+// ---------------------------------------------------------------------------
+
+// `?` takes one UTF-16 unit, so a lone surrogate (as a file can store one)
+// is one `?` and a valid pair two, in COUNTIF, MATCH and XMATCH alike (Mac
+// Excel 365 ja-JP).
+TEST(BuiltinsCountIfSurrogate, QuestionMarkTakesOneUtf16Unit) {
+  const std::string hi = "\xED\xA0\xBD";
+  const std::string lo = "\xED\xB8\x80";
+  const struct {
+    std::string text;
+    bool one;  // matched by "?"; otherwise by "??"
+  } cases[] = {
+      {hi + "a", false},           {"a" + hi, false}, {hi + hi, false}, {lo + lo, false},
+      {"\xF0\x9F\x98\x80", false}, {hi, true},        {lo, true},
+  };
+  for (const auto& c : cases) {
+    Workbook wb = Workbook::create();
+    wb.set_excel_profile(mac_365_ja_jp_profile());
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(0U, 0U, 0U, c.text)));
+    for (const bool one : {true, false}) {
+      const bool expect = one == c.one;
+      const std::string q = one ? "\"?\"" : "\"??\"";
+      const Value n = EvalSourceIn("=COUNTIF(A1," + q + ")", wb, wb.sheet(0));
+      ASSERT_TRUE(n.is_number()) << q;
+      EXPECT_EQ(n.as_number(), expect ? 1.0 : 0.0) << q;
+      for (const std::string& f : {"=MATCH(" + q + ",A1,0)", "=XMATCH(" + q + ",A1,2)"}) {
+        const Value m = EvalSourceIn(f, wb, wb.sheet(0));
+        EXPECT_EQ(m.is_number(), expect) << f;
+      }
+    }
+  }
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon
