@@ -126,6 +126,33 @@ entries:
     first_noted: 2026-12-17
     last_verified_excel_version: "16.115.2"
   - ids:
+      - rank_00
+      - rank_01
+      - rank_02
+      - rank_03
+      - rank_06
+      - rank_07
+      - rank_08
+      - rank_09
+      - rank_10
+    applies_to: [mac]
+    mode: skip-oracle
+    cause: excel-no-value
+    reason: "=RANK(1,1) and the other lone-value ref forms of RANK, RANK.AVG and RANK.EQ: Excel refuses the formula at entry because the ref argument takes only a reference. This was observed by entering each one and reading the formula back empty. Formulon's entry check refuses the same forms through the reference-only parameter of these functions. The lone-value error order the cases were written for is captured by rank_04 and rank_05."
+    prefer: formulon
+    first_noted: 2026-12-17
+    last_verified_excel_version: "16.115.2"
+  - ids:
+      - trimref_name_operand
+      - trimref_offset_operand
+    applies_to: [mac]
+    mode: skip-oracle
+    cause: excel-no-value
+    reason: "=ROWS(trimstart:.A10) and =ROWS(OFFSET(A1,0,0):.A10): Excel refuses a trailing trim operator whose left operand is not a bare A1 endpoint, because the operator forms only inside one A1 reference token. This was observed by entering both formulas and reading them back empty. Formulon's parser refuses both with InvalidRange. The trailing trim over A1 operands is captured by the other trimref cases of the suite."
+    prefer: formulon
+    first_noted: 2026-12-17
+    last_verified_excel_version: "16.115.2"
+  - ids:
       - weeknum_invalid_type_is_num
       - weeknum_return_type_negative
       - weeknum_neg2
