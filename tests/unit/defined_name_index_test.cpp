@@ -174,8 +174,7 @@ std::vector<std::string> Queries(const std::vector<DefinedName>& names) {
   return queries;
 }
 
-void ExpectMatchesReference(const std::vector<DefinedName>& names) {
-  const DefinedNameIndex index(names);
+void ExpectIndexMatchesReference(const DefinedNameIndex& index, const std::vector<DefinedName>& names) {
   for (const std::string& query : Queries(names)) {
     SCOPED_TRACE(testing::Message() << "query bytes: " << testing::PrintToString(query));
     EXPECT_EQ(index.resolve(query, NameScope::book()), RefResolve(names, query, Book));
@@ -195,6 +194,20 @@ void ExpectMatchesReference(const std::vector<DefinedName>& names) {
                 RefFoldEqual(names, query, scope));
     }
   }
+}
+
+void ExpectMatchesReference(const std::vector<DefinedName>& names) {
+  ExpectIndexMatchesReference(DefinedNameIndex(names), names);
+}
+
+// Appends `names` one at a time, building the index before each append so every append updates a built index.
+void ExpectAppendedIndexMatchesReference(const std::vector<DefinedName>& names) {
+  DefinedNameTable table;
+  for (const DefinedName& entry : names) {
+    (void)table.index();
+    table.append(entry);
+  }
+  ExpectIndexMatchesReference(table.index(), names);
 }
 
 TEST(DefinedNameIndex, HandCorpusMatchesTheLinearScans) {
@@ -230,6 +243,68 @@ TEST(DefinedNameIndex, WidthAndKanaPairsAreNotANarrowMatch) {
   EXPECT_FALSE(index.has_narrow("\xE3\x81\x8B\xE3\x81\xAA", NameScope::only(0)));
   EXPECT_FALSE(index.has_narrow("ABC", NameScope::only(0)));
   EXPECT_EQ(index.has_narrow("ABC", NameScope::only(0)), RefFoldEqual(names, "ABC", 0));
+}
+
+TEST(DefinedNameTable, AppendedIndexMatchesTheLinearScans) {
+  ExpectAppendedIndexMatchesReference(HandCorpus());
+  for (const std::uint32_t seed : {1U, 7U, 42U, 2024U}) {
+    SCOPED_TRACE(testing::Message() << "seed " << seed);
+    ExpectAppendedIndexMatchesReference(GeneratedCorpus(seed));
+  }
+}
+
+TEST(DefinedNameTable, AppendToAnUnbuiltIndexBuildsItLater) {
+  DefinedNameTable table;
+  table.append(Name("Alpha", -1));
+  table.append(Name("alpha", 0));
+  EXPECT_EQ(table.index().resolve("ALPHA", NameScope::only(0)), 1U);
+  EXPECT_EQ(table.index().resolve("ALPHA", NameScope::book()), 0U);
+}
+
+TEST(DefinedNameTable, AppendBumpsTheGeneration) {
+  DefinedNameTable table;
+  const std::uint64_t generation = table.generation();
+  table.append(Name("Alpha", -1));
+  EXPECT_NE(table.generation(), generation);
+}
+
+TEST(DefinedNameTable, AttributeWritesKeepTheIndexAndBodies) {
+  DefinedNameTable table;
+  table.append(DefinedName("Alpha", "1+2", -1, false, ""));
+  ASSERT_EQ(table.index().resolve("alpha", NameScope::book()), 0U);
+  const parser::AstNode* body = table.parsed_body(table.entries()[0], &eval::parse_name_body);
+  ASSERT_NE(body, nullptr);
+  const std::uint64_t generation = table.generation();
+  table.set_hidden(0, true);
+  table.set_comment(0, "note");
+  EXPECT_EQ(table.generation(), generation);
+  EXPECT_TRUE(table.entries()[0].hidden);
+  EXPECT_EQ(table.entries()[0].comment, "note");
+  EXPECT_EQ(table.parsed_body(table.entries()[0], &eval::parse_name_body), body);
+}
+
+TEST(DefinedNameTable, AppendKeepsTheOtherBodies) {
+  DefinedNameTable table;
+  table.append(DefinedName("Alpha", "1+2", -1, false, ""));
+  const parser::AstNode* first = table.parsed_body(table.entries()[0], &eval::parse_name_body);
+  ASSERT_NE(first, nullptr);
+  table.append(DefinedName("Beta", "Sheet1!$A$1", -1, false, ""));
+  EXPECT_EQ(table.parsed_body(table.entries()[0], &eval::parse_name_body), first);
+  const parser::AstNode* second = table.parsed_body(table.entries()[1], &eval::parse_name_body);
+  ASSERT_NE(second, nullptr);
+  EXPECT_EQ(second->kind(), parser::NodeKind::Ref);
+}
+
+TEST(DefinedNameTable, AppendInsideABodyReadScopeIsRefused) {
+  DefinedNameTable table;
+  table.append(DefinedName("Alpha", "1+2", -1, false, ""));
+  ASSERT_NE(table.parsed_body(table.entries()[0], &eval::parse_name_body), nullptr);
+  EXPECT_DEBUG_DEATH(
+      {
+        const DefinedNameTable::BodyReadScope reading(table);
+        table.append(DefinedName("Beta", "3", -1, false, ""));
+      },
+      "");
 }
 
 TEST(DefinedNameTable, EditInvalidatesTheIndex) {

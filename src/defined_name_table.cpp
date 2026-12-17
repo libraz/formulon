@@ -10,6 +10,22 @@
 
 namespace formulon {
 
+namespace {
+
+// Index keys sort by scope, then key bytes, then position.
+template <typename Key>
+bool key_less(const Key& lhs, const Key& rhs) {
+  if (lhs.scope != rhs.scope) {
+    return lhs.scope < rhs.scope;
+  }
+  if (lhs.key != rhs.key) {
+    return lhs.key < rhs.key;
+  }
+  return lhs.index < rhs.index;
+}
+
+}  // namespace
+
 DefinedNameIndex::DefinedNameIndex(const std::vector<DefinedName>& names) {
   exact_.reserve(names.size());
   fold_.reserve(names.size());
@@ -25,20 +41,26 @@ DefinedNameIndex::DefinedNameIndex(const std::vector<DefinedName>& names) {
     }
     scopes_.push_back(entry.local_sheet_id);
   }
-  const auto key_less = [](const Key& lhs, const Key& rhs) {
-    if (lhs.scope != rhs.scope) {
-      return lhs.scope < rhs.scope;
-    }
-    if (lhs.key != rhs.key) {
-      return lhs.key < rhs.key;
-    }
-    return lhs.index < rhs.index;
-  };
-  sort_by_index(exact_, key_less);
-  sort_by_index(fold_, key_less);
-  sort_by_index(wide_, key_less);
+  sort_by_index(exact_, key_less<Key>);
+  sort_by_index(fold_, key_less<Key>);
+  sort_by_index(wide_, key_less<Key>);
   sort_by_index(scopes_, [](std::int32_t lhs, std::int32_t rhs) { return lhs < rhs; });
   scopes_.erase(std::unique(scopes_.begin(), scopes_.end()), scopes_.end());
+}
+
+void DefinedNameIndex::insert(const DefinedName& entry, std::uint32_t index) {
+  const auto place = [](std::vector<Key>& keys, Key key) {
+    keys.insert(std::upper_bound(keys.begin(), keys.end(), key, key_less<Key>), std::move(key));
+  };
+  place(exact_, Key{entry.local_sheet_id, index, entry.name});
+  place(fold_, Key{entry.local_sheet_id, index, collection_names::fold_key(entry.name)});
+  if (std::optional<std::string> wide = sheet_names::wide_key(entry.name); wide.has_value()) {
+    place(wide_, Key{entry.local_sheet_id, index, std::move(*wide)});
+  }
+  const auto scope = std::lower_bound(scopes_.begin(), scopes_.end(), entry.local_sheet_id);
+  if (scope == scopes_.end() || *scope != entry.local_sheet_id) {
+    scopes_.insert(scope, entry.local_sheet_id);
+  }
 }
 
 namespace {
@@ -216,6 +238,31 @@ const DefinedNameIndex& DefinedNameTable::index() const {
     }
   }
   return cache.index;
+}
+
+void DefinedNameTable::append(DefinedName entry) {
+  const std::uint64_t before = generation_;
+  {
+    const Bump bump(*this);
+    entries_.push_back(std::move(entry));
+  }
+  const auto position = static_cast<std::uint32_t>(entries_.size() - 1U);
+  Cache& cache = *cache_;
+  const std::lock_guard<std::mutex> guard(cache.mutex);
+  if (cache.built.load(std::memory_order_relaxed) == before) {
+    cache.index.insert(entries_.back(), position);
+    cache.built.store(generation_, std::memory_order_release);
+  }
+  if (cache.bodies_built.load(std::memory_order_relaxed) == before) {
+    cache.bodies.emplace_back();
+    // Atomics do not move, so the published slots are copied into a longer vector.
+    std::vector<std::atomic<const ParsedBody*>> published(entries_.size());
+    for (std::size_t i = 0; i < position; ++i) {
+      published[i].store(cache.published[i].load(std::memory_order_relaxed), std::memory_order_relaxed);
+    }
+    cache.published = std::move(published);
+    cache.bodies_built.store(generation_, std::memory_order_release);
+  }
 }
 
 const parser::AstNode* DefinedNameTable::parsed_body(const DefinedName& entry, BodyParser parse) const {

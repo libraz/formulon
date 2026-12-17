@@ -10,8 +10,9 @@
 // repeats only that step's workload (for profiling) after the setup it needs.
 // `--table` adds a two-column worksheet table below the block before any
 // step, so formula entry runs against a book that has a table.
-// `--names <n>` defines n workbook names over column A and adds two of them
-// to every formula, so entry and load resolve names throughout.
+// `--names <n>` defines n workbook names over column A (timed as its own
+// step) and adds two of them to every formula, so entry and load resolve
+// names throughout.
 //
 // Not part of the regression gate: the C ABI covers paths whose cost moves
 // with I/O features, so it is a profiling and A/B tool, not a baseline.
@@ -70,6 +71,10 @@ fm_workbook_t* new_workbook() {
     std::size_t index = 0;
     check(fm_sheet_add_table(wb, 0, &spec, &index), "add_table");
   }
+  return wb;
+}
+
+void define_names(fm_workbook_t* wb) {
   for (std::uint32_t i = 0; i < g_names; ++i) {
     const std::string name = "Rate" + std::to_string(i);
     const std::string body = "=Sheet1!$A$" + std::to_string(i % kRows + 1U);
@@ -79,7 +84,6 @@ fm_workbook_t* new_workbook() {
     def.local_sheet_id = FM_DEFINED_NAME_SCOPE_WORKBOOK;
     check(fm_workbook_set_defined_name(wb, &def), "set_defined_name");
   }
-  return wb;
 }
 
 void enter_numbers(fm_workbook_t* wb) {
@@ -153,6 +157,7 @@ void copy_sheets(fm_workbook_t* wb) {
 Timings run_once() {
   Timings t;
   fm_workbook_t* wb = new_workbook();
+  t.step("define_names", [&] { define_names(wb); });
   t.step("entry_numbers", [&] { enter_numbers(wb); });
   t.step("entry_formulas", [&] { enter_formulas(wb); });
   t.step("recalc_full", [&] { check(fm_workbook_recalc_full(wb), "recalc_full"); });
@@ -176,6 +181,11 @@ Timings run_once() {
 int profile_step(const std::string& name, int reps) {
   for (int i = 0; i < reps; ++i) {
     fm_workbook_t* wb = new_workbook();
+    define_names(wb);
+    if (name == "define_names") {
+      fm_workbook_destroy(wb);
+      continue;
+    }
     enter_numbers(wb);
     if (name == "entry_formulas") {
       enter_formulas(wb);

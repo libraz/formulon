@@ -439,9 +439,12 @@ bool contains_affected_name(const std::vector<std::string>& affected, std::strin
 
 }  // namespace
 
-std::vector<std::string> close_affected_names(const std::vector<DefinedName>& defined_names,
-                                              std::vector<std::string> affected) {
-  Arena arena;
+namespace {
+
+// Closes `affected` over the names whose body (`body_of(entry)`, nullptr when it does not parse) references one.
+template <typename BodyOf>
+std::vector<std::string> close_names_over(const std::vector<DefinedName>& defined_names,
+                                          std::vector<std::string> affected, const BodyOf& body_of) {
   bool grew = true;
   while (grew) {
     grew = false;
@@ -449,7 +452,7 @@ std::vector<std::string> close_affected_names(const std::vector<DefinedName>& de
       if (contains_affected_name(affected, entry.name)) {
         continue;
       }
-      const parser::AstNode* root = parse_stored_name_body(entry.formula, arena);
+      const parser::AstNode* root = body_of(entry);
       if (root != nullptr && references_any_name(*root, affected)) {
         affected.emplace_back(entry.name);
         grew = true;
@@ -457,6 +460,16 @@ std::vector<std::string> close_affected_names(const std::vector<DefinedName>& de
     }
   }
   return affected;
+}
+
+}  // namespace
+
+std::vector<std::string> close_affected_names(const DefinedNameTable& defined_names,
+                                              std::vector<std::string> affected) {
+  const DefinedNameTable::BodyReadScope reading(defined_names);
+  return close_names_over(defined_names.entries(), std::move(affected), [&](const DefinedName& entry) {
+    return defined_names.parsed_body(entry, &eval::parse_name_body);
+  });
 }
 
 namespace {
@@ -576,24 +589,25 @@ namespace {
 // the O(names^2) fixpoint here is cheap next to reparsing every formula
 // cell in the workbook, which the caller below does exactly once per
 // affected cell rather than once per cell regardless of relevance.
-std::vector<std::string> collect_affected_names(const std::vector<DefinedName>& defined_names,
-                                                std::string_view changed_name) {
+std::vector<std::string> collect_affected_names(const DefinedNameTable& defined_names, std::string_view changed_name) {
   return close_affected_names(defined_names, {std::string(changed_name)});
 }
 
 // Seeds the same reverse-alias closure from every defined name whose body
 // mentions `changed_sheet`. Direct sheet references are handled separately;
 // these seeds cover formulas that reach the sheet only through a name.
-std::vector<std::string> collect_affected_names_referencing_sheet(const std::vector<DefinedName>& defined_names,
+std::vector<std::string> collect_affected_names_referencing_sheet(const DefinedNameTable& defined_names,
                                                                   std::string_view changed_sheet) {
   std::vector<std::string> affected;
   const std::vector<std::string> sheet_candidates{std::string(changed_sheet)};
-  Arena arena;
-  for (const DefinedName& entry : defined_names) {
-    const parser::AstNode* root = parse_stored_name_body(entry.formula, arena);
-    if (root != nullptr && references_any_sheet(*root, sheet_candidates) &&
-        !contains_affected_name(affected, entry.name)) {
-      affected.emplace_back(entry.name);
+  {
+    const DefinedNameTable::BodyReadScope reading(defined_names);
+    for (const DefinedName& entry : defined_names.entries()) {
+      const parser::AstNode* root = defined_names.parsed_body(entry, &eval::parse_name_body);
+      if (root != nullptr && references_any_sheet(*root, sheet_candidates) &&
+          !contains_affected_name(affected, entry.name)) {
+        affected.emplace_back(entry.name);
+      }
     }
   }
   return close_affected_names(defined_names, std::move(affected));
@@ -603,7 +617,7 @@ std::vector<std::string> collect_affected_names_referencing_sheet(const std::vec
 
 void reindex_formulas_referencing_name(std::vector<Sheet>& sheets, const eval::RecalcEngine::LockedMutator& mutator,
                                        const Workbook& workbook, std::string_view changed_name) {
-  const std::vector<std::string> affected = collect_affected_names(workbook.defined_names(), changed_name);
+  const std::vector<std::string> affected = collect_affected_names(workbook.defined_name_table(), changed_name);
   reindex_formulas_if(sheets, mutator, workbook,
                       [&](const parser::AstNode& root) { return references_any_name(root, affected); });
 }
@@ -612,7 +626,7 @@ void reindex_formulas_referencing_sheet(std::vector<Sheet>& sheets, const eval::
                                         const Workbook& workbook, std::string_view changed_sheet) {
   const std::vector<std::string> sheet_candidates{std::string(changed_sheet)};
   const std::vector<std::string> affected_names =
-      collect_affected_names_referencing_sheet(workbook.defined_names(), changed_sheet);
+      collect_affected_names_referencing_sheet(workbook.defined_name_table(), changed_sheet);
   reindex_formulas_if(sheets, mutator, workbook, [&](const parser::AstNode& root) {
     return references_any_sheet(root, sheet_candidates) || references_any_name(root, affected_names);
   });
@@ -634,7 +648,10 @@ void mark_row_visibility_dependents_dirty_locked(const std::vector<Sheet>& sheet
     }
   }
   if (!affected_names.empty()) {
-    affected_names = close_affected_names(defined_names, std::move(affected_names));
+    Arena name_arena;
+    affected_names = close_names_over(defined_names, std::move(affected_names), [&](const DefinedName& entry) {
+      return parse_stored_name_body(entry.formula, name_arena);
+    });
   }
   Arena parser_arena;
   for (std::size_t sheet_idx = 0; sheet_idx < sheets.size(); ++sheet_idx) {

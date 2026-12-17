@@ -10,9 +10,12 @@
 // `DefinedNameTable` owns the list and builds its index lazily, once per
 // generation. Every write that can change a name, a scope or a position goes
 // through `edit`, which bumps the generation; `formula` writes a body and
-// leaves the index alone. Lookups may run concurrently (recalc layers) and
-// race only to build the index or a parsed body; writes run under the engine's
-// compound lock, which no recalc overlaps.
+// leaves the index alone. `append` bumps it too but carries a built index and
+// the other entries' parsed bodies forward, and the attribute writers
+// (`set_hidden`, `set_comment`) touch nothing a lookup or a body reads.
+// Lookups may run concurrently (recalc layers) and race only to build the
+// index or a parsed body; writes run under the engine's compound lock, which
+// no recalc overlaps.
 
 #ifndef FORMULON_DEFINED_NAME_TABLE_H_
 #define FORMULON_DEFINED_NAME_TABLE_H_
@@ -68,6 +71,8 @@ class DefinedNameIndex {
   bool has_narrow(std::string_view name, NameScope scopes) const;
   /// Whether writing `name` collides (`sheet_names::write_collides`) with an entry in `scopes`.
   bool collides(std::string_view name, NameScope scopes) const;
+  /// Adds `entry` at position `index`, which is past every position already indexed.
+  void insert(const DefinedName& entry, std::uint32_t index);
 
  private:
   struct Key {
@@ -109,6 +114,12 @@ class DefinedNameTable {
     const Bump bump(*this);
     return std::forward<Fn>(fn)(entries_);
   }
+  /// Appends `entry` as an `edit` would, keeping a built index and the other
+  /// entries' parsed bodies.
+  void append(DefinedName entry);
+  /// Attribute writes: no lookup or body reads them, so the generation stays.
+  void set_hidden(std::size_t i, bool hidden) noexcept { entries_[i].hidden = hidden; }
+  void set_comment(std::size_t i, std::string comment) noexcept { entries_[i].comment = std::move(comment); }
   /// The body of entry `i`; writing it leaves the index valid and drops the
   /// entry's parsed body.
   std::string& formula(std::size_t i) noexcept {

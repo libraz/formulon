@@ -149,7 +149,7 @@ void Workbook::set_defined_names(std::vector<DefinedName> names) {
   if (changed.empty()) {
     return;
   }
-  const auto affected = close_affected_names(defined_names_.entries(), std::move(changed));
+  const auto affected = close_affected_names(defined_names_, std::move(changed));
   const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
   reindex_formulas_if(sheets_, mutator, *this,
                       [&](const parser::AstNode& root) { return references_any_name(root, affected); });
@@ -296,7 +296,7 @@ Expected<void, Error> Workbook::set_defined_name_scoped(std::string name, std::s
   entry.name = std::move(name);
   entry.formula = std::move(formula);
   entry.local_sheet_id = local_sheet_id;
-  defined_names_.edit([&entry](std::vector<DefinedName>& entries) { entries.push_back(std::move(entry)); });
+  defined_names_.append(std::move(entry));
   // Adding a name can make an already-calculated #NAME? formula resolvable.
   // Only a formula that actually mentions this name (or another name that
   // expands to it) could have produced that stale #NAME?, so scope the
@@ -311,7 +311,7 @@ Expected<void, Error> Workbook::set_defined_name_hidden(std::string_view name, s
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
   if (const std::size_t index = defined_name_index(defined_names_, name, local_sheet_id);
       index != defined_names_.size()) {
-    defined_names_.edit([index, hidden](std::vector<DefinedName>& entries) { entries[index].hidden = hidden; });
+    defined_names_.set_hidden(index, hidden);
     return Expected<void, Error>::Ok();
   }
   return make_error(FormulonErrorCode::kInvalidArgument, "name matches no defined name",
@@ -323,8 +323,7 @@ Expected<void, Error> Workbook::set_defined_name_comment(std::string_view name, 
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
   if (const std::size_t index = defined_name_index(defined_names_, name, local_sheet_id);
       index != defined_names_.size()) {
-    defined_names_.edit(
-        [index, &comment](std::vector<DefinedName>& entries) { entries[index].comment = std::move(comment); });
+    defined_names_.set_comment(index, std::move(comment));
     return Expected<void, Error>::Ok();
   }
   return make_error(FormulonErrorCode::kInvalidArgument, "name matches no defined name",

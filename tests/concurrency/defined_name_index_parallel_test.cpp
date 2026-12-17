@@ -108,5 +108,46 @@ TEST(DefinedNameIndexParallel, ColdBodiesParseOnceForRacingReaders) {
   }
 }
 
+// Appends carry the built index and the published bodies forward; readers that start after them see the
+// serial answers and the bodies parsed before the appends.
+TEST(DefinedNameIndexParallel, ReadersAfterAppendsSeeTheCarriedState) {
+  const std::vector<std::string> queries = QueryList();
+  DefinedNameTable serial;
+  Fill(serial);
+  const std::vector<std::size_t> expected = ResolveAll(serial, queries);
+
+  for (int round = 0; round < 4; ++round) {
+    DefinedNameTable table;
+    std::vector<const parser::AstNode*> early;
+    for (int i = 0; i < kNames; ++i) {
+      table.append(DefinedName("Name" + std::to_string(i), "1", i % 3 == 0 ? -1 : i % 4, false, ""));
+      (void)table.index();
+      if (i < kNames / 2) {
+        early.push_back(table.parsed_body(table.entries().back(), &eval::parse_name_body));
+      }
+    }
+    std::vector<std::vector<std::size_t>> found(kThreads);
+    std::vector<std::vector<const parser::AstNode*>> roots(kThreads);
+    std::vector<std::thread> threads;
+    threads.reserve(kThreads);
+    for (std::size_t t = 0; t < kThreads; ++t) {
+      threads.emplace_back([&table, &queries, &found, &roots, t] {
+        found[t] = ResolveAll(table, queries);
+        roots[t] = ParseAll(table);
+      });
+    }
+    for (std::thread& thread : threads) {
+      thread.join();
+    }
+    for (std::size_t t = 0; t < kThreads; ++t) {
+      EXPECT_EQ(found[t], expected) << "thread " << t << " round " << round;
+      EXPECT_EQ(roots[t], roots[0]) << "thread " << t << " round " << round;
+      for (std::size_t i = 0; i < early.size(); ++i) {
+        EXPECT_EQ(roots[t][i], early[i]) << "thread " << t << " entry " << i;
+      }
+    }
+  }
+}
+
 }  // namespace
 }  // namespace formulon
